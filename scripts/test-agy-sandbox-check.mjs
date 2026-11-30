@@ -1,31 +1,39 @@
 #!/usr/bin/env node
-// A MACHINE THAT CANNOT HOLD A HARNESS'S COMMAND SANDBOX IS KNOWN BEFORE A CONVERSATION LOSES ITS TOOLS (lane lg-providers, 主开发
-// r5749 unit two / r5751). The owner's report: on a fleet instance every Antigravity command failed («connecting to sandbox
-// server … connection reset by peer») while file reads worked; the coordinator measured a container of that kind — user, mount and
-// network namespaces are made, BUT a new /proc in a nested process namespace is refused («mount: /proc: permission denied»: the
-// container's own /proc carries masked paths), so the vendor's sandbox, which hides the host's processes, cannot stand there while
-// every switch it reads says «available». THE CHECK tries WHAT FAILS (src/machine-probes.js nestedProcFact), never a switch; legs
-// with PLANTED answers only — never this machine's own namespaces, never the vendor's program.
-//   ① the verdict over planted answers: ok / refused (its own words) / unshare missing / no answer in time / not Linux / not run
-//      under VS_NO_REAL_CLI; the argv is the nested-proc check and the program is unshare (util-linux);
-//   ② a fact of THE MACHINE, kept until the next start: one run, every later ask the same answer; through the hub's starter;
-//   ③ THE HARNESS DECLARES IT (antigravity's `sandbox`: needs / failWords / refusedMode) and the route reads the declaration —
-//      /api/backend-status carries `<id>.sandbox` for a declaring harness that is installed, nothing for one that is not;
-//   ④ THE MACHINE A PARAMETER: a paired machine answers its own fact through the device op `probe-sandbox` (the daemon calls the
-//      same function: parity), classed a read, its answer bounded;
-//   ⑤ where the harness is listed (Manage agents' roster) a refused machine says so in a person's words (en/zh/ja);
-//   ⑦ THE CARD (piece 2): the REAL wrapper over the stand-in agy (scripts/fixtures/antigravity-agy `sandboxfail`: a command DONE with
-//      the sandbox's words of the person's report) says ONE card a conversation — the recipe, the machine check's answer — never a
-//      silent tool death; a resume of the same conversation says nothing new; RED: the release's wrapper says nothing;
-//   ⑧ OUR DEFAULT ON A REFUSED MACHINE (piece 3): the CLI's own mode becomes the harness's declared accept-edits (a person's
-//      mode stands; any other answer changes nothing), ws-create asks that ONE rule, the spawn carries --mode accept-edits and the
-//      conversation SAYS it once (the real wrapper); RED: the release's start (the CLI's own mode, its sandbox dying);
-//   ⑥ RED CONTROLS: a check that does not read what failed (any exit «ok», as one that reads only a switch) says «ok» on the
-//      refused machine; a check with no lane gate makes a namespace on a lane or test machine.
+// A MACHINE THAT CANNOT HOLD A HARNESS'S COMMAND SANDBOX IS KNOWN, AND SAID WHEN A COMMAND DIES (lane lg-providers, 主开发 r5749 unit
+// two / r5751; the cure of r6244 / r6246 / r6248). The owner's report: on a fleet instance every Antigravity command failed
+// («connecting to sandbox server … connection reset by peer») while file reads worked; the coordinator measured a container of that
+// kind — user, mount and network namespaces are made, BUT a new /proc in a nested process namespace is refused («mount: /proc:
+// permission denied»: the container's own /proc carries masked paths), so the vendor's sandbox, which hides the host's processes,
+// cannot stand there while every switch it reads says «available». THE CHECK tries WHAT FAILS (src/machine-probes.js
+// nestedProcFact), never a switch; legs with PLANTED answers only — never this machine's own namespaces, never the vendor's program.
+//   ① the verdict over planted answers, IN TWO STEPS read by exit codes (r6244): the bare user namespace first, the nested /proc
+//      only where it was granted — ok / REFUSED (the nested /proc refused where the user namespace was granted: the release scene,
+//      its own words) / USERNS-CLOSED (the first step refused — a host that restricts user namespaces for ordinary programs: NOT
+//      refused) / a step transient (unknown) / unshare missing / not Linux / not run under VS_NO_REAL_CLI;
+//   ②a THE ARM (r6246 (A)): the real run happens only in a hub or a device agent started as one — unarmed in a suite's process (an
+//      in-process create included) nothing runs; the census of the arm's callers (the hub behind its throwaway test, the agent behind
+//      its home); RED: a copy armed by default runs the starter in a suite's process;
+//   ② a fact of THE MACHINE, kept until the next start, through the hub's starter; AN ANSWER THAT NEVER CAME (r6246 (C)) is asked
+//      again no sooner than a pause of 60 s that doubles to 30 min; RED: a copy with no pause runs at every ask;
+//   ③ THE HARNESS DECLARES IT (antigravity's `sandbox`: needs / failWords — no default mode, r6248) and the route reads it;
+//   ④ THE MACHINE A PARAMETER: a paired machine answers its own fact through the device op `probe-sandbox` (the daemon calls the same
+//      function: parity — its real-daemon leg is in scripts/test-sysinfo-op.mjs, r6246 (H)), asked when its link comes up, never of
+//      an agent that does not advertise it (raced against a timer: a removed gate is RED, never a hang), a state kept for the link's
+//      life, no answer or «unknown» asked again after the pause;
+//   ⑤ where the harness is listed (Manage agents' roster) a refused machine says so in the check's words (en/zh/ja), the words
+//      escaped; nothing for any other answer, the first step refused included;
+//   ⑦ THE CARD: the REAL wrapper over the stand-in agy says ONE card a conversation for the CLI's words on a FAILED command — in its
+//      error, in its OUTPUT, or on stderr — never for a command that succeeded and printed them (r6246 (D)); the mark beside the
+//      conversation's mode record, temp + rename (r6246 (E)); its recipe only what is known, each with where it comes from (r6248);
+//      the machine check's answer for each state, «no answer yet» included; REDS: the tool road cut, the stderr road cut, a match on
+//      a succeeded command;
+//   ⑧ THE CREATE NEVER WAITS (r6246 (B)): ws-create reads the hub's fact (the peek) or a paired machine's (its link's answer) through a
+//      stand-in machine handle — never a promise; the spawn carries the words and the fact; RED: the tip's awaited read;
+//   ⑥ RED CONTROLS (patched copies outside the tree).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
@@ -39,50 +47,159 @@ const ROOT = scratch('agy-sandbox-check');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 process.env.HOME = ROOT;
 const MP = require(path.join(REPO, 'src/machine-probes.js'));
+const M = mutantCopies('agy-sandbox-check', REPO);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const REFUSED = { code: 1, stderr: 'mount: /proc: permission denied.\n', missing: false, timedOut: false };
+const NO_USERNS = { code: 1, stderr: 'unshare: write failed /proc/self/uid_map: Operation not permitted\n', missing: false, timedOut: false };
+const BARE = ['--user', '--map-root-user', 'true'], FULL = ['--user', '--map-root-user', '--mount', '--pid', '--fork', '--mount-proc', 'true'];
+const isFull = (argv) => argv.includes('--mount-proc');
+// THE SCENES, one planted answer a step: the container of the report (the user namespace granted, the nested /proc refused); a host
+// whose distribution restricts user namespaces for ordinary programs (every step refused at the uid map)
+const CONTAINER = (argv) => (isFull(argv) ? REFUSED : { code: 0, stderr: '' });
+const USERNS_SHUT = () => NO_USERNS;
+// a home that is NOT under a temp root, never opened — the arm's verdict reads its spelling only (a suite arms its own process only
+// beside a PLANTED starter, on the same line: the arm census below holds every such line)
+const STAND_IN_HOME = '/home/stand-in';
+const starterAnswer = (o) => (o === 'ok' ? { err: null, stdout: '', stderr: '' } : o === 'none' ? { err: Object.assign(new Error('unshare: the starter gave no answer'), { code: null, killed: false }), stdout: '', stderr: '' }
+  : { err: Object.assign(new Error('unshare: exit 1'), { code: 1, killed: false }), stdout: '', stderr: o });
+const SRC_MP = read('src/machine-probes.js');
+const mpCopy = (from, to, name) => M.load('src/machine-probes.js', anchored(SRC_MP, from, to, 'src/machine-probes.js'), name);   // a control's edit judged BY NAME
 
-console.log('① the verdict over planted answers');
+console.log('① the verdict over planted answers, in two steps');
 {
   const runs = [];
-  const planted = (answer) => (bin, argv, ms) => { runs.push({ bin, argv, ms }); return Promise.resolve(answer); };
+  const planted = (answer) => (bin, argv, ms) => { runs.push({ bin, argv, ms }); return Promise.resolve(typeof answer === 'function' ? answer(argv) : answer); };
   const okF = await MP.nestedProcFact({ run: planted({ code: 0, stderr: '' }), platform: 'linux', env: {} });
-  const refF = await MP.nestedProcFact({ run: planted(REFUSED), platform: 'linux', env: {} });
+  const okRuns = runs.splice(0);
+  const refF = await MP.nestedProcFact({ run: planted(CONTAINER), platform: 'linux', env: {} });
+  const refRuns = runs.splice(0);
+  ok(okF.state === 'ok' && refF.state === 'refused' && refF.why === 'mount: /proc: permission denied.' && refF.step === 'nested-proc',
+    'ok · REFUSED (the release scene: the user namespace granted, the nested /proc refused) with the machine\'s own words', JSON.stringify({ okF, refF }));
+  ok([okRuns, refRuns].every((rs) => rs.length === 2 && rs.every((r) => r.bin === 'unshare' && r.ms === 4000) && JSON.stringify(rs[0].argv) === JSON.stringify(BARE) && JSON.stringify(rs[1].argv) === JSON.stringify(FULL)),
+    'TWO steps, each bounded 4 s (both fit the device op\'s 9 s): the bare user namespace (unshare --user --map-root-user true), THEN the nested process namespace that mounts its own /proc — util-linux, never the vendor\'s program', JSON.stringify([okRuns, refRuns]));
+  const shut = await MP.nestedProcFact({ run: planted(USERNS_SHUT), platform: 'linux', env: {} });
+  const shutRuns = runs.splice(0);
+  ok(shut.state === 'userns-closed' && shut.step === 'userns' && shut.why === 'the user namespace is not open here (unshare: write failed /proc/self/uid_map: Operation not permitted)' && shutRuns.length === 1 && JSON.stringify(shutRuns[0].argv) === JSON.stringify(BARE),
+    'THE FIRST STEP REFUSED (a host that restricts user namespaces for ordinary programs) is its own state, «userns-closed» with the machine\'s first line — NOT «refused» — and the full command is never run', JSON.stringify({ shut, shutRuns }));
+  const shutWords = await MP.nestedProcFact({ run: planted(() => ({ code: 1, stderr: '' })), platform: 'linux', env: {} });
+  runs.splice(0);
+  ok(shutWords.state === 'userns-closed' && /unshare exited 1/.test(shutWords.why), '…read by the EXIT CODE, never by words (no words at all: still the first step refused)', JSON.stringify(shutWords));
+  const slow1 = await MP.nestedProcFact({ run: planted((argv) => (isFull(argv) ? REFUSED : { code: null, stderr: '', timedOut: true })), platform: 'linux', env: {} });
+  const slow1Runs = runs.splice(0);
+  const slow2 = await MP.nestedProcFact({ run: planted((argv) => (isFull(argv) ? { code: null, stderr: '', timedOut: true } : { code: 0 })), platform: 'linux', env: {} });
+  runs.splice(0);
+  ok(slow1.state === 'unknown' && /within 4 s/.test(slow1.why) && slow1Runs.length === 1 && slow2.state === 'unknown' && /within 4 s/.test(slow2.why),
+    'THE FIRST STEP TRANSIENT (no answer in time) is unknown and the second step is never run; the second step transient is unknown too', JSON.stringify({ slow1, slow2, n: slow1Runs.length }));
   const missF = await MP.nestedProcFact({ run: planted({ code: null, stderr: '', missing: true }), platform: 'linux', env: {} });
-  const slowF = await MP.nestedProcFact({ run: planted({ code: null, stderr: '', timedOut: true }), platform: 'linux', env: {} });
+  const missRuns = runs.splice(0);
   const macF = await MP.nestedProcFact({ run: planted({ code: 0 }), platform: 'darwin', env: {} });
-  ok(okF.state === 'ok' && refF.state === 'refused' && refF.why === 'mount: /proc: permission denied.' && missF.state === 'unknown' && /unshare/.test(missF.why) && slowF.state === 'unknown' && /within 5 s/.test(slowF.why) && macF.state === 'n/a',
-    'ok · REFUSED with the machine\'s own words · unshare missing = unknown · no answer in time = unknown · not Linux = n/a', JSON.stringify({ okF, refF, missF, slowF, macF }));
-  ok(runs.length === 4 && runs.every((r) => r.bin === 'unshare' && JSON.stringify(r.argv) === JSON.stringify(['--user', '--map-root-user', '--mount', '--pid', '--fork', '--mount-proc', 'true']) && r.ms === 5000),
-    'the check is ONE throwaway nested process namespace that mounts its own /proc (unshare, util-linux — never the vendor\'s program), bounded 5 s; not Linux runs nothing', JSON.stringify(runs));
+  const winF = await MP.nestedProcFact({ run: planted({ code: 0 }), platform: 'win32', env: {} });
+  ok(missF.state === 'unknown' && /unshare/.test(missF.why) && missRuns.length === 1 && macF.state === 'n/a' && winF.state === 'n/a' && runs.length === 0, 'unshare missing = unknown (one step tried) · not Linux (macOS, Windows) = n/a, nothing run', JSON.stringify({ missF, macF, winF }));
   const none = await MP.nestedProcFact({ platform: 'linux', env: { VS_NO_REAL_CLI: '1' } });
-  ok(none.state === 'unknown' && /not checked/.test(none.why), 'on a lane or test machine (VS_NO_REAL_CLI) the check NEVER runs: «not checked»', JSON.stringify(none));
+  ok(none.state === 'unknown' && /not checked on a lane or test machine/.test(none.why), 'on a lane or test machine (VS_NO_REAL_CLI) the check NEVER runs: «not checked»', JSON.stringify(none));
   const sig = await MP.nestedProcFact({ run: planted({ code: null, stderr: '' }), platform: 'linux', env: {} });
-  ok(sig.state === 'unknown' && !('transient' in sig), 'a run that never reached an answer (the starter failed, a signal, no exit code) is UNKNOWN — never «refused» (only unshare\'s own exit code refuses)', JSON.stringify(sig));
+  const sig2 = await MP.nestedProcFact({ run: planted((argv) => (isFull(argv) ? { code: null, stderr: '' } : { code: 0 })), platform: 'linux', env: {} });
+  ok(sig.state === 'unknown' && !('transient' in sig) && sig2.state === 'unknown', 'a run that never reached an answer (the starter failed, a signal, no exit code), at either step, is UNKNOWN — never «refused» nor «userns-closed» (only unshare\'s own exit code says either)', JSON.stringify({ sig, sig2 }));
   MP._nestedProcReset();
 }
 
-console.log('② a fact of the machine, kept until the next start (through the hub\'s starter)');
+console.log('②a the arm: the real run only in a hub or a device agent started as one (r6246 (A))');
+{
+  const arm = (agentHome, tmpdir = '/tmp') => MP.sandboxArmFor({ agentHome, tmpdir });
+  ok(arm(null) === true && arm('/home/u') === true && arm('/tmpfoo/x') === true && arm('/tmp/vs-rehome-123') === false && arm('/var/tmp/vibespace-lanes/x/.home') === false && arm('/scratch/t/h', '/scratch/t') === false && arm('/tmp') === false,
+    'THE ARM\'s VERDICT (PURE): the hub\'s call (judged by its throwaway test) arms; a device agent on a home under a temp root — a suite\'s or a lane\'s scratch home, the temp variable\'s folder too — does not', '');
+  MP._nestedProcReset();
+  let spawned = 0;
+  MP.useStarter(() => { spawned++; return Promise.resolve(starterAnswer('ok')); });
+  const inProc = await MP.nestedProcFact({ platform: 'linux', env: {} });
+  const peek0 = MP.nestedProcPeek({ platform: 'linux', env: {} });
+  await sleep(10);
+  const peek1 = MP.nestedProcPeek({ platform: 'linux', env: {} });
+  const WC = require(path.join(REPO, 'src/ws-create.js'));
+  const create = WC.sandboxFactNow(null, undefined);
+  ok(spawned === 0 && inProc.state === 'unknown' && /not started as a hub or a device agent/.test(inProc.why) && peek0 === null && peek1 && peek1.state === 'unknown' && create && create.state === 'unknown',
+    'UNARMED — a suite\'s process, the switch VS_NO_REAL_CLI unset (the hosted job, the box rows): the check, the route\'s peek and an in-process create run NOTHING — «not checked»', JSON.stringify({ spawned, inProc, peek1, create }));
+  MP.useStarter(null); MP._nestedProcReset();
+  // THE CENSUS of the arm's callers over the tracked tree: the definition; the hub's line behind its throwaway test (every suite's
+  // scratch hub is throwaway — src/server/throwaway-root.js, the ONE test); the agent's line with its own home; and in this suite only
+  // a line that plants the starter beside it. Any other caller is RED (a suite's hub or process that could reach the real run).
+  const ARM = 'armSandbox' + 'Check(';
+  const allowed = (r) => (r.file === 'src/machine-probes.js' && r.text.includes('function ' + ARM))
+    || (r.file === 'server.js' && r.text.includes('if (!throwawayRoot) machineProbes.' + ARM + ');'))
+    || (r.file === 'src/agentd/agentd.js' && r.text.includes('machineProbes.' + ARM + '{ agentHome: os.homedir() });'))
+    || (r.file === 'scripts/test-agy-sandbox-check.mjs' && r.text.includes('useStarter('));
+  const armCensus = (rows) => ({ bad: rows.filter((r) => !allowed(r)), hub: rows.filter((r) => r.file === 'server.js').length, agent: rows.filter((r) => r.file === 'src/agentd/agentd.js').length });
+  const g = spawnSync('git', ['-C', REPO, '-c', 'grep.threads=2', 'grep', '-n', '-F', ARM, '--', 'src', 'server.js', 'data', 'scripts'], { encoding: 'utf8' });
+  const rows = String(g.stdout || '').split('\n').filter(Boolean).map((l) => { const m = /^([^:]+):(\d+):(.*)$/.exec(l); return m ? { file: m[1], line: Number(m[2]), text: m[3] } : { file: '?', text: l }; });
+  const c = armCensus(rows);
+  ok(g.status === 0 && c.bad.length === 0 && c.hub === 1 && c.agent === 1 && rows.length >= 4, `THE ARM's CALLERS (printed): ${rows.map((r) => `${r.file}:${r.line}`).join(' · ')} — the hub behind its throwaway test, the agent behind its home, this suite only beside a planted starter`, JSON.stringify(c.bad));
+  const planted1 = armCensus([...rows, { file: 'scripts/test-other.mjs', line: 9, text: 'MP.' + ARM + ');' }, { file: 'server.js', line: 2, text: 'machineProbes.' + ARM + ');' }]);
+  ok(planted1.bad.length === 2 && planted1.hub === 2, 'CONTROL: a planted caller (another suite\'s, an unguarded hub line) is judged red by name', JSON.stringify(planted1.bad));
+  // RED: a copy armed by default — the same in-process ask runs the starter in a suite's process
+  const ARMED = mpCopy('let _sandboxArmed = false;', 'let _sandboxArmed = true;', 'armed-by-default');
+  let spawned2 = 0;
+  ARMED.useStarter(() => { spawned2++; return Promise.resolve(starterAnswer('ok')); });
+  const r2 = await ARMED.nestedProcFact({ platform: 'linux', env: {} });
+  ok(spawned2 === 2 && r2.state === 'ok', 'CONTROL armed-by-default: the in-process ask runs both steps in a suite\'s process — the UNARMED leg is RED there', JSON.stringify({ spawned2, r2 }));
+}
+
+console.log('② a fact of the machine, kept until the next start (through the hub\'s starter); an answer that never came is paced (r6246 (C))');
 {
   const asks = [];
-  MP.useStarter((bin, argv, o) => { asks.push({ bin, argv, o }); return Promise.resolve({ err: Object.assign(new Error('unshare: exit 1'), { code: 1, killed: false }), stdout: '', stderr: 'mount: /proc: permission denied.\n' }); });
+  MP.useStarter((bin, argv, o) => { asks.push({ bin, argv, o }); return Promise.resolve(isFull(argv) ? starterAnswer('mount: /proc: permission denied.\n') : starterAnswer('ok')); }); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
   const a = await MP.nestedProcFact({ platform: 'linux', env: {} }), b = await MP.nestedProcFact({ platform: 'linux', env: {} });
-  ok(a.state === 'refused' && a.why === 'mount: /proc: permission denied.' && b === a && asks.length === 1 && asks[0].bin === 'unshare' && asks[0].o.timeout === 5000,
-    'the first ask runs the check through the hub\'s starter (never a fork of the hub); every later ask answers the SAME fact, nothing run again', JSON.stringify({ a, asks: asks.length }));
+  ok(a.state === 'refused' && a.why === 'mount: /proc: permission denied.' && b === a && asks.length === 2 && asks.every((x) => x.bin === 'unshare' && x.o.timeout === 4000),
+    'the first ask runs the check (its two steps) through the hub\'s starter (never a fork of the hub); every later ask answers the SAME fact, nothing run again', JSON.stringify({ a, asks: asks.length }));
   MP._nestedProcReset();
+  MP.useStarter((bin, argv, o) => { asks.push({ bin, argv, o }); return Promise.resolve(isFull(argv) ? starterAnswer('mount: /proc: permission denied.\n') : starterAnswer('ok')); }); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
   const c = await MP.nestedProcFact({ platform: 'linux', env: {} });
-  ok(asks.length === 2 && c.state === 'refused', '…a new start (the memo forgotten) checks again, once');
+  ok(asks.length === 4 && c.state === 'refused', '…a new start (the memo forgotten) checks again, once');
   MP._nestedProcReset();
-  let n2 = 0;
-  MP.useStarter(() => { n2++; return Promise.resolve({ err: Object.assign(new Error('unshare: the starter gave no answer'), { code: null, killed: false }), stdout: '', stderr: '' }); });
-  const t1 = await MP.nestedProcFact({ platform: 'linux', env: {} }), t2 = await MP.nestedProcFact({ platform: 'linux', env: {} });
-  ok(t1.state === 'unknown' && t2.state === 'unknown' && n2 === 2, '…a TRANSIENT answer (the starter gave none) is not a fact of the machine: never kept, the next ask checks again', JSON.stringify({ t1, n2 }));
+  let nS = 0;
+  MP.useStarter(() => { nS++; return Promise.resolve(starterAnswer(NO_USERNS.stderr)); }); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  const u1 = await MP.nestedProcFact({ platform: 'linux', env: {} }), u2 = await MP.nestedProcFact({ platform: 'linux', env: {} });
+  ok(u1.state === 'userns-closed' && u2 === u1 && nS === 1, '…«userns-closed» is a fact of the machine kept like ok: one step run, every later ask the same answer', JSON.stringify({ u1, nS }));
   MP._nestedProcReset();
+  let nM = 0;
+  MP.useStarter(() => { nM++; return Promise.resolve({ err: Object.assign(new Error('spawn unshare ENOENT'), { code: 'ENOENT', killed: false }), stdout: '', stderr: '' }); }); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  const m1 = await MP.nestedProcFact({ platform: 'linux', env: {} }), m2 = await MP.nestedProcFact({ platform: 'linux', env: {} });
+  ok(m1.state === 'unknown' && /not on this machine/.test(m1.why) && m2 === m1 && nM === 1, '…a MISSING unshare (the starter\'s ENOENT) is a fact of the machine too: kept, not asked again (no program to ask)', JSON.stringify({ m1, nM }));
+  MP._nestedProcReset();
+  // (C) THE PACE: no answer (the starter gave none) — kept for no one, asked again only after 60 s, then 120 s … never past 30 min
+  let n2 = 0, T = 1000000;
+  const clock = () => T;
+  MP.useStarter(() => { n2++; return Promise.resolve(starterAnswer('none')); }); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  const t1 = await MP.nestedProcFact({ platform: 'linux', env: {}, now: clock });
+  const t2 = await MP.nestedProcFact({ platform: 'linux', env: {}, now: clock });
+  const p2 = MP.nestedProcPeek({ platform: 'linux', env: {}, now: clock });
+  T += 59000; const t3 = await MP.nestedProcFact({ platform: 'linux', env: {}, now: clock });
+  T += 2000; const t4 = await MP.nestedProcFact({ platform: 'linux', env: {}, now: clock });
+  const afterSecond = n2;
+  T += 119000; await MP.nestedProcFact({ platform: 'linux', env: {}, now: clock });
+  const before120 = n2;
+  T += 2000; await MP.nestedProcFact({ platform: 'linux', env: {}, now: clock });
+  ok(t1.state === 'unknown' && t1.retryAt === 1000000 + 60000 && t2 === t1 && p2 === t1 && t3 === t1 && n2 === 3 && afterSecond === 2 && before120 === 2 && t4.retryAt === 1061000 + 120000,
+    'AN ANSWER THAT NEVER CAME is not asked again at every read: the same answer (its retryAt said) until a pause of 60 s, then 120 s — the route\'s peek reads it too, nothing run', JSON.stringify({ t1, t4, n2, afterSecond, before120 }));
+  const pauses = []; let pz = 0; for (let i = 0; i < 8; i++) { pz = MP.nextSandboxPause(pz); pauses.push(pz / 1000); }
+  ok(MP.SANDBOX_RETRY_MS === 60000 && MP.SANDBOX_RETRY_MAX_MS === 1800000 && pauses.join(',') === '60,120,240,480,960,1800,1800,1800', `…the pause doubles to its cap: ${pauses.join(' → ')} s`);
+  MP.useStarter(() => { n2++; return Promise.resolve(starterAnswer('ok')); });
+  T += 1800000; const back = await MP.nestedProcFact({ platform: 'linux', env: {}, now: clock });
+  T += 1; const kept = await MP.nestedProcFact({ platform: 'linux', env: {}, now: clock });
+  ok(back.state === 'ok' && kept === back && !('retryAt' in back), '…once the machine answers, its fact is kept as any other (the pace forgotten)', JSON.stringify(back));
+  MP.useStarter(null); MP._nestedProcReset();
+  // RED: a copy with no pace — every ask runs again
+  const NOPACE = mpCopy('  if (_nestedPaused && !run && now() < _nestedPaused.until) return Promise.resolve(_nestedPaused.answer);\n', '', 'no-pace');
   let n3 = 0;
-  MP.useStarter(() => { n3++; return Promise.resolve({ err: null, stdout: '', stderr: '' }); });
+  NOPACE.useStarter(() => { n3++; return Promise.resolve(starterAnswer('none')); }); NOPACE.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  await NOPACE.nestedProcFact({ platform: 'linux', env: {}, now: () => 5 }); await NOPACE.nestedProcFact({ platform: 'linux', env: {}, now: () => 6 });
+  ok(n3 === 2, 'CONTROL no-pace (the tip: no answer, asked again at once): two reads, two runs — the pace leg is RED there', JSON.stringify({ n3 }));
+  // THE PEEK a route and a create use never waits
+  let n4 = 0;
+  MP.useStarter(() => { n4++; return Promise.resolve(starterAnswer('ok')); }); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
   const k0 = MP.nestedProcPeek({ platform: 'linux', env: {} });
-  await new Promise((r) => setTimeout(r, 20));
+  await sleep(20);
   const k1 = MP.nestedProcPeek({ platform: 'linux', env: {} });
-  ok(k0 === null && k1 && k1.state === 'ok' && n3 === 1, 'the PEEK a route uses never waits: null while the check runs (it starts it), the fact once answered — one run', JSON.stringify({ k0, k1, n3 }));
+  ok(k0 === null && k1 && k1.state === 'ok' && n4 === 2, 'the PEEK a route and a create use never waits: null while the check runs (it starts it), the fact once answered — one check (its two steps)', JSON.stringify({ k0, k1, n4 }));
   MP.useStarter(null); MP._nestedProcReset();
   const CS = require(path.join(REPO, 'src/server/child-starter.js'));
   const via = CS.execFileVia({ run: async () => ({ started: true, code: 1, stdout: '', stderr: 'mount: /proc: permission denied.\n' }) });
@@ -94,8 +211,8 @@ console.log('③ the harness declares it; the route reads the declaration');
 {
   const harnesses = require(path.join(REPO, 'src/harnesses'));
   const agy = harnesses.get('antigravity');
-  ok(!!agy.sandbox && agy.sandbox.needs === 'nested-proc' && agy.sandbox.failWords === 'connecting to sandbox server' && agy.sandbox.refusedMode === 'accept-edits' && Object.isFrozen(agy.sandbox),
-    'antigravity DECLARES its sandbox (needs nested-proc · the CLI\'s own failing words · the mode a refused machine starts in)', JSON.stringify(agy.sandbox));
+  ok(!!agy.sandbox && agy.sandbox.needs === 'nested-proc' && agy.sandbox.failWords === 'connecting to sandbox server' && !('refusedMode' in agy.sandbox) && Object.isFrozen(agy.sandbox),
+    'antigravity DECLARES its sandbox (needs nested-proc · the CLI\'s own failing words) — and NO default mode (r6248: what another mode does with the sandbox is not stated by the CLI\'s pages)', JSON.stringify(agy.sandbox));
   const others = harnesses.list().filter((h) => h.id !== 'antigravity' && h.sandbox);
   ok(others.length === 0, 'no other built-in harness declares one today (a declaration, never a vendor\'s name, decides)', others.map((h) => h.id).join(','));
   const route = (planted, installed = true) => new Promise((resolve) => {
@@ -114,42 +231,70 @@ console.log('③ the harness declares it; the route reads the declaration');
     '/api/backend-status carries the machine\'s fact on the declaring harness\'s row; none on a harness that declares none; none (and no check) where the CLI is not installed', JSON.stringify({ agy: out.antigravity && out.antigravity.sandbox, asked, gone: gone.antigravity }));
 }
 
-console.log('④ the machine a parameter: a paired machine answers its own fact (parity)');
+console.log('④ the machine a parameter: a paired machine answers its own fact (parity), asked when its link comes up');
 {
   const AG = read('src/agentd/agentd.js'), CL = read('src/agentd/client.js');
   ok(/if \(msg\.op === 'probe-sandbox'\) \{[^\n]*\n\s*machineProbes\.nestedProcFact\(\)\.then\(/.test(AG) && /'producer-bounds' \/\*[^*]*\*\/, 'probe-sandbox' \/\* lane lg-providers/.test(AG),
-    'PARITY: the device daemon answers `probe-sandbox` with the SAME function the hub calls for its own machine (no second ladder), and ADVERTISES it in its hello');
+    'PARITY: the device daemon answers `probe-sandbox` with the SAME function the hub calls for its own machine (no second ladder), and ADVERTISES it in its hello (its real-daemon leg: scripts/test-sysinfo-op.mjs, r6246 (H))');
+  const upAt = CL.indexOf('            resolve(this._conn);\n            try { this.probeSandbox(); } catch { }');
+  ok(upAt > 0, 'THE ASK AT LINK-UP (r6246 (B)): the hub asks a paired machine\'s fact right after its link opens — never at a create');
   const DC = require(path.join(REPO, 'src/agentd/client.js'));
-  const probeSandbox = Object.values(DC).map((v) => v && v.prototype && v.prototype.probeSandbox).find(Boolean);
+  const proto = Object.values(DC).map((v) => v && v.prototype).find((p) => p && p.probeSandbox && p.sandboxFactNow);
   let req = 0;
-  const old = { helloInfo: () => ({ capabilities: ['probe'] }), _request: () => { req++; return new Promise(() => { }); } };
-  const a0 = probeSandbox ? await probeSandbox.call(old) : 'no method';   // an older agent: answered at once (its request never made — `req` stays 0)
+  const handle = (o) => Object.assign(o, { probeSandbox: proto.probeSandbox, sandboxFactNow: proto.sandboxFactNow });   // a stand-in link: the real methods over a planted hello and request
+  const old = handle({ _clock: Date.now, helloInfo: () => ({ capabilities: ['probe'] }), _request: () => { req++; return new Promise(() => { }); } });
+  const a0 = proto ? await Promise.race([proto.probeSandbox.call(old), sleep(400).then(() => 'hung')]) : 'no method';
+  const a0now = proto ? proto.sandboxFactNow.call(old) : 'no method';
+  ok(a0 === null && a0now === null && req === 0,
+    'an OLDER agent (no `probe-sandbox` in its hello) is never asked — null at once, raced against a timer (a removed gate is RED by name, never a hang)', JSON.stringify({ a0, a0now, req }));
+  let T = 1000;
   const info = { capabilities: ['probe', 'probe-sandbox'] };
-  const neu = { helloInfo: () => info, _request: (m) => { req++; return Promise.resolve({ facts: { state: 'refused', why: 'w' }, op: m.op }); } };
-  const b1 = await probeSandbox.call(neu), b2 = await probeSandbox.call(neu);
-  ok(a0 === null && b1 && b1.facts.state === 'refused' && b2 === b1 && req === 1,
-    'an OLDER agent (no `probe-sandbox` in its hello) is never asked — null at once, no 9 s hang at every start; a newer one is asked ONCE for the link\'s life', JSON.stringify({ a0, req }));
+  const neu = handle({ _clock: () => T, helloInfo: () => info, _request: (m) => { req++; return Promise.resolve({ facts: { state: 'refused', why: 'w', at: 3 }, op: m.op }); } });
+  const n0 = proto.sandboxFactNow.call(neu);
+  const b1 = await proto.probeSandbox.call(neu), b2 = await proto.probeSandbox.call(neu);
+  ok(n0 === null && b1 && b1.facts.state === 'refused' && b2 === b1 && req === 1 && proto.sandboxFactNow.call(neu).state === 'refused' && req === 1,
+    'a newer agent is asked ONCE: a create reads null while the answer is on its way (never a wait), then the state, kept for the link\'s life', JSON.stringify({ n0, req }));
+  // (C) on the link: no answer (the op timed out) or «unknown» is NOT kept for the link's life — asked again only after the pause
+  req = 0; T = 5000;
+  let answer = null;
+  const flaky = handle({ _clock: () => T, helloInfo: () => info, _request: () => { req++; return answer ? Promise.resolve(answer) : Promise.reject(Object.assign(new Error('timed out'), { code: 'timeout' })); } });
+  const f1 = await proto.probeSandbox.call(flaky);
+  const f1now = proto.sandboxFactNow.call(flaky);
+  T += 59000; proto.sandboxFactNow.call(flaky);
+  const before = req;
+  answer = { facts: { state: 'unknown', why: 'the check gave no answer within 4 s', at: 9 } };
+  T += 2000; proto.sandboxFactNow.call(flaky); await sleep(5);
+  const unk = proto.sandboxFactNow.call(flaky), afterUnknown = req;
+  T += 119000; proto.sandboxFactNow.call(flaky);
+  const stillPaused = req;
+  answer = { facts: { state: 'ok', why: 'granted', at: 10 } };
+  T += 2000; proto.sandboxFactNow.call(flaky); await sleep(5);
+  const okNow = proto.sandboxFactNow.call(flaky); T += 10 * 3600000; proto.sandboxFactNow.call(flaky);
+  ok(f1 === null && f1now === null && before === 1 && afterUnknown === 2 && unk && unk.state === 'unknown' && stillPaused === 2 && okNow && okNow.state === 'ok' && req === 3,
+    'THE LINK\'s PACE: an op that timed out is not kept — asked again only after 60 s; an «unknown» answer after 120 s more; a state of the machine is then kept, never asked again on that link', JSON.stringify({ before, afterUnknown, stillPaused, req }));
   const ACTS = require(path.join(REPO, 'src/device-acts.js'));
   const CAPS = read('src/agentd/answer-caps.js');
   ok(JSON.stringify(ACTS).includes('"probe-sandbox":"read"') || read('src/device-acts.js').includes("'probe-sandbox': 'read'"), 'the op is classed a READ of the machine (device acts), its answer bounded (answer caps)', CAPS.includes("'probe-sandbox': SMALL") ? '' : 'no answer cap');
   ok(CAPS.includes("'probe-sandbox': SMALL") && read('src/lib/device-acts-dialog.js').includes("'probe-sandbox': 'Read system information'"), '…its words in the device\'s acts dialog are «Read system information»');
 }
 
-console.log('⑤ where the harness is listed, a refused machine says so');
+console.log('⑤ where the harness is listed, a refused machine says so — in the check\'s words, escaped');
 {
   const MA = await import(pathToFileURL(path.join(REPO, 'src/lib/manage-agents.js')).href);
   const html = MA.sandboxNoteHtml({ state: 'refused', why: 'mount: /proc: permission denied.' }, 'Antigravity CLI');
-  ok(/acct-sandbox-note/.test(html) && /cannot hold Antigravity CLI(&#39;|&apos;|')s command sandbox/.test(html) && /mount: \/proc: permission denied\./.test(html) && /asks before each command/.test(html), 'the roster says it in a person\'s words, with the check\'s own', html);
-  ok(['ok', 'unknown', 'n/a'].every((s) => MA.sandboxNoteHtml({ state: s, why: 'x' }, 'X') === '') && MA.sandboxNoteHtml(null, 'X') === '', '…and nothing for any other answer');
-  const K = "This machine cannot hold {cli}'s command sandbox: a nested process namespace cannot mount its own /proc ({why}). New conversations start in the mode that asks before each command.";
+  ok(/acct-sandbox-note/.test(html) && /cannot hold Antigravity CLI(&#39;|&apos;|')s command sandbox/.test(html) && /mount: \/proc: permission denied\./.test(html) && !/start|asks before/.test(html),
+    'the roster says it in a person\'s words, with the check\'s own — and nothing about a default (none rides it: r6248)', html);
+  const evil = MA.sandboxNoteHtml({ state: 'refused', why: '<img src=x onerror=alert(1)>' }, '<b>X</b>');
+  ok(evil.includes('&lt;img src=x onerror=alert(1)&gt;') && evil.includes('&lt;b&gt;X&lt;/b&gt;') && !/<img|<b>/.test(evil), '…a machine word holding markup is drawn ESCAPED (the check\'s words and the label)', evil);
+  ok(['ok', 'userns-closed', 'unknown', 'n/a', 'checking'].every((s) => MA.sandboxNoteHtml({ state: s, why: 'x' }, 'X') === '') && MA.sandboxNoteHtml(null, 'X') === '', '…and nothing for any other answer — the first step refused («userns-closed») included: no roster alarm (r6244)');
+  const K = "This machine cannot hold {cli}'s command sandbox: a nested process namespace cannot mount its own /proc ({why}).";
   ok([read('src/lib/i18n-zh.js'), read('src/lib/i18n-ja.js')].every((d) => d.includes(JSON.stringify(K) + ':')), '…in zh and ja too');
   ok(read('src/lib/manage-agents.js').includes("${sandboxNoteHtml(st.sandbox, label)}`;"), '…drawn under the roster of the harness, from its own row of /api/backend-status');
 }
 
-console.log('⑦ the card: the CLI\'s own words on a failed command, once a conversation (the real wrapper, the stand-in agy)');
+console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conversation (the real wrapper, the stand-in agy)');
 {
   const WRAPPER = path.join(REPO, 'data/bin/agy-wrapper.js'), STUB = path.join(REPO, 'scripts/fixtures/antigravity-agy');
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const start = ({ dir, env = {}, wrapper = WRAPPER }) => {
     const buf = path.join(dir, 's.buf'), meta = path.join(dir, 's.json');
     const child = spawn(process.execPath, [wrapper, buf, meta, STUB], { env: { ...process.env, HOME: ROOT, AGY_WEBUI_CWD: dir, AGY_WEBUI_BACKEND: 'antigravity', AGY_STUB_LOG: path.join(dir, 'stub.log'), AGY_WEBUI_AUTH_GRACE_MS: '400', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -166,111 +311,144 @@ console.log('⑦ the card: the CLI\'s own words on a failed command, once a conv
   };
   const SBX = { AGY_WEBUI_SANDBOX_WORDS: 'connecting to sandbox server', AGY_WEBUI_SANDBOX_FACT: JSON.stringify({ state: 'refused', why: 'mount: /proc: permission denied.' }) };
   const cards = (h) => h.all('notice', (r) => r.noticeKind === 'sandbox-refused');
+  const toolDone = (h, status) => h.all('update', (r) => r.update?.sessionUpdate === 'tool_call_update' && r.update?.status === status).length;
   const turns = (h) => h.all('prompt_end').length + h.all('result').length;
+  // ONE RUN: start the wrapper, say `text`, wait for the card (or for the turn's end where none is owed), stop
+  const once = async ({ tag, env = SBX, text, wrapper, wantCard = true }) => {
+    const dir = fs.mkdtempSync(path.join(ROOT, tag + '-'));
+    const w = start({ dir, env, wrapper });
+    w.send(text);
+    if (wantCard) await w.until(() => cards(w).length >= 1);
+    else { await w.until(() => turns(w) >= 1); await sleep(150); }
+    const out = { dir, cards: cards(w), failed: toolDone(w, 'failed'), completed: toolDone(w, 'completed') };
+    await w.stop();
+    return out;
+  };
   const D1 = fs.mkdtempSync(path.join(ROOT, 'card-'));
   const w1 = start({ dir: D1, env: SBX });
   w1.send('run sandboxfail now');
   const saw = await w1.until(() => cards(w1).length >= 1);
   w1.send('run sandboxfail again');
-  await w1.until(() => w1.all('update', (r) => r.update?.sessionUpdate === 'tool_call_update' && r.update?.status === 'failed').length >= 2);
+  await w1.until(() => toolDone(w1, 'failed') >= 2);
   await sleep(200);
   const c = cards(w1);
   ok(saw && c.length === 1 && c[0].level === 'error', 'a command the CLI\'s OWN sandbox failed ⇒ ONE card (two failed commands, one card a conversation)', JSON.stringify({ n: c.length, kinds: w1.records.map((r) => r.kind).slice(-12) }));
-  ok(c[0] && /could not run that command: its command sandbox failed on this machine \(«connecting to sandbox server»\)/.test(c[0].text) && /The machine check agrees: a nested process namespace cannot mount its own \/proc here \(mount: \/proc: permission denied\.\)/.test(c[0].text)
-    && /Accept edits — each command asks before it runs \(the CLI's sandbox belongs to its automatic mode\)/.test(c[0].text) && /Plan — reads and plans, runs nothing/.test(c[0].text) && /Bypass permissions \(your own pick\) — commands run unreviewed/.test(c[0].text) && /another harness/.test(c[0].text) && c[0].sandbox && c[0].sandbox.fact && c[0].sandbox.fact.state === 'refused',
-    '…the card says the CLI\'s words, the machine check\'s answer, and the recipe — each choice with what it gives up', c[0] && c[0].text);
+  const t0 = (c[0] && c[0].text) || '';
+  ok(/^Antigravity could not run that command: its command sandbox failed on this machine \(«connecting to sandbox server»\)\./.test(t0)
+    && t0.includes('What is known: the CLI\'s Settings page says its automatic mode «runs terminal commands inside the terminal sandbox by default», and does not say what its other modes do.')
+    && t0.includes('On a machine like this one, a person who picked Bypass permissions saw commands run — every command then runs unreviewed, with this account\'s rights.')
+    && t0.includes('Another harness can do the command work here.')
+    && t0.endsWith('For whoever runs this machine: The machine check: a user namespace is granted here, but a nested process namespace cannot mount its own /proc (mount: /proc: permission denied.).')
+    && !/Accept edits|Plan —|enableTerminalSandbox|Sandbox Mode/.test(t0) && c[0].sandbox && c[0].sandbox.fact && c[0].sandbox.fact.state === 'refused',
+    '…the card says ONLY what is known, each with where it comes from (r6248): the page\'s own sentence, what the person\'s report saw (Bypass, their own pick, with what it gives up), another harness, the check\'s answer — never a mode offered as a cure, never a setting the page does not explain', t0);
   const conv = (w1.records.find((r) => r.type === 'acp' && r.kind === 'session_created') || w1.records.find((r) => r.sessionId) || {}).sessionId || null;
   await w1.stop();
+  const MODES = path.join(D1, 'agy-conversation-modes'), marks = (() => { try { return fs.readdirSync(MODES); } catch { return []; } })();
+  const WSRC = read('data/bin/agy-wrapper.js');
+  const body = (src) => { const i = src.indexOf('function sandboxFailed(text) {'); return i < 0 ? '' : src.slice(i, src.indexOf('\n}\n', i)); };
+  const atomicMark = (src) => { const b = body(src); return b.includes('const tmp = `${mark}.${process.pid}.tmp`;') && b.includes('renameSynced(tmp, mark, ') && !b.includes('fs.writeFileSync(mark'); };
+  ok(!!conv && marks.includes(`${conv}.sandbox.json`) && !marks.some((f) => f.endsWith('.tmp')) && atomicMark(WSRC),
+    'THE MARK (r6246 (E)): beside the conversation\'s mode record, temp + rename and synced through the wrappers\' one door (renameSynced) — the file there, no temp left', JSON.stringify({ conv, marks }));
+  const markBody = body(WSRC), tipMark = WSRC.replace(markBody, markBody.replace('renameSynced(tmp, mark, ', 'fs.writeFileSync(mark, '));
+  ok(markBody.length > 0 && tipMark !== WSRC && !atomicMark(tipMark), 'CONTROL: the tip\'s plain write of the mark (inside the card\'s own function) is judged red by the same reading');
   const w2 = start({ dir: D1, env: { ...SBX, ...(conv ? { AGY_WEBUI_RESUME_ID: conv } : {}) } });
   w2.send('run sandboxfail after the resume');
-  await w2.until(() => w2.all('update', (r) => r.update?.sessionUpdate === 'tool_call_update' && r.update?.status === 'failed').length >= 1);
+  await w2.until(() => toolDone(w2, 'failed') >= 1);
   await sleep(200);
-  ok(!!conv && cards(w2).length === 0, '…a RESUME of the same conversation says nothing new (the mark beside the conversation\'s mode record)', JSON.stringify({ conv, n: cards(w2).length }));
+  ok(!!conv && cards(w2).length === 0, '…a RESUME of the same conversation says nothing new (the mark)', JSON.stringify({ conv, n: cards(w2).length }));
   await w2.stop();
-  const D3 = fs.mkdtempSync(path.join(ROOT, 'card-ok-'));
-  const w3 = start({ dir: D3, env: { ...SBX, AGY_WEBUI_SANDBOX_FACT: JSON.stringify({ state: 'ok', why: 'a nested process namespace mounted its own /proc' }) } });
-  w3.send('run sandboxfail');
-  await w3.until(() => cards(w3).length >= 1);
-  ok(cards(w3).length === 1 && /so this failure is the CLI's own/.test(cards(w3)[0].text), '…where the check found the machine CAN hold it, the card says the failure is the CLI\'s own', cards(w3)[0] && cards(w3)[0].text);
-  await w3.stop();
-  const D4 = fs.mkdtempSync(path.join(ROOT, 'card-none-'));
-  const w4 = start({ dir: D4, env: {} });
-  w4.send('run sandboxfail');
-  await w4.until(() => w4.all('update', (r) => r.update?.sessionUpdate === 'tool_call_update' && r.update?.status === 'failed').length >= 1);
-  await sleep(200);
-  ok(cards(w4).length === 0, '…a harness that declares no sandbox words gets no card (the words are the harness\'s declaration, handed by the hub)');
-  await w4.stop();
-  // RED: the release's wrapper (no card): a copy without the two calls
-  const WSRC = read('data/bin/agy-wrapper.js');
-  // a wrapper COPY lives at <root>/data/bin beside <root>/src → the repo's src (its requires of src/… resolve), as test-agy-harness-wrappers does
+  // THE MACHINE CHECK's ANSWER, each state, in the card's last sentence
+  const said = async (tag, fact) => { const r = await once({ tag, env: { ...SBX, AGY_WEBUI_SANDBOX_FACT: fact === null ? '' : JSON.stringify(fact) }, text: 'run sandboxfail' }); return (r.cards[0] && r.cards[0].text) || ''; };
+  const [sOk, sUs, sNone, sUnk] = await Promise.all([   // independent conversations, side by side
+    said('card-ok', { state: 'ok', why: 'a user namespace was granted and a nested process namespace mounted its own /proc' }),
+    said('card-userns', { state: 'userns-closed', why: 'the user namespace is not open here (unshare: write failed /proc/self/uid_map: Operation not permitted)' }),
+    said('card-none', null),
+    said('card-unk', { state: 'unknown', why: 'unshare (util-linux) is not on this machine: the check could not run' })]);
+  ok(sOk.endsWith('The machine check: a nested process namespace mounts its own /proc here, so this failure is not the one it checks.')
+    && sUs.endsWith('The machine check\'s first step was refused: the user namespace is not open here (unshare: write failed /proc/self/uid_map: Operation not permitted); its nested /proc step was not tried.') && !/CLI's own|cannot hold|cannot mount|agrees/.test(sUs)
+    && sNone.endsWith('The machine check has no answer yet.') && sUnk.endsWith('The machine check could not tell (unshare (util-linux) is not on this machine: the check could not run).'),
+    '…the check\'s answer for each state: ok · the FIRST step refused (which step, the machine\'s words — no fault named, r6244) · no answer yet (a create hands none: r6246 (B)) · could not tell', JSON.stringify({ sOk, sUs, sNone, sUnk }).slice(0, 900));
+  const noWords = await once({ tag: 'card-nowords', env: {}, text: 'run sandboxfail', wantCard: false });
+  ok(noWords.cards.length === 0 && noWords.failed >= 1, '…a harness that declares no sandbox words gets no card (the words are the harness\'s declaration, handed by the hub)');
+  // r6246 (D): THE MATCH — a FAILED command's error OR output, or stderr; never a command that succeeded
+  const [outFail, readOk, errLine] = await Promise.all([once({ tag: 'card-out', text: 'run sandboxout' }), once({ tag: 'card-read', text: 'run sandboxread', wantCard: false }), once({ tag: 'card-stderr', text: 'run sandboxstderr' })]);
+  ok(outFail.cards.length === 1 && outFail.failed === 1, '(D) a FAILED command whose OUTPUT holds the words (its error plain) ⇒ the card', JSON.stringify(outFail));
+  ok(readOk.cards.length === 0 && readOk.completed === 1, '(D) a command that SUCCEEDED and merely printed the words ⇒ no card (no failure)', JSON.stringify(readOk));
+  ok(errLine.cards.length === 1, '(D) the words on stderr alone ⇒ the card (the stderr road, a leg of its own)', JSON.stringify(errLine));
+  // THE REDS, each road its own: wrapper COPIES at <root>/data/bin beside <root>/src → the repo's src (as test-agy-harness-wrappers does)
   fs.mkdirSync(path.join(ROOT, 'data', 'bin'), { recursive: true });
   try { fs.symlinkSync(path.join(REPO, 'src'), path.join(ROOT, 'src')); } catch { }
-  const relW = path.join(ROOT, 'data', 'bin', 'agy-wrapper-release.js');
-  const relSrc = anchored(anchored(WSRC, "        if (err) sandboxFailed(err);   // r5751: a FAILED command whose error is the CLI's sandbox words ⇒ the card, once a conversation (a tool that merely READ the words is no failure)\n", '', 'the release wrapper (no card on a failed command)'), '  sandboxFailed(line);   // r5751: the same words said on stderr\n', '', 'the release wrapper (no card on stderr)');
-  fs.writeFileSync(relW, relSrc);
-  ok(relSrc !== WSRC && relSrc.split('sandboxFailed(').length === 2, 'setup: the release copy drops both calls (the function stays, never called)');
-  const D5 = fs.mkdtempSync(path.join(ROOT, 'card-rel-'));
-  const w5 = start({ dir: D5, env: SBX, wrapper: relW });
-  w5.send('run sandboxfail');
-  await w5.until(() => w5.all('update', (r) => r.update?.sessionUpdate === 'tool_call_update' && r.update?.status === 'failed').length >= 1, 8000);
-  await sleep(200);
-  ok(cards(w5).length === 0 && w5.all('update', (r) => r.update?.status === 'failed').length >= 1, 'RED CONTROL (the release\'s wrapper): the same failed command reaches the chat as a failed tool and NOTHING says why — the card leg is RED there');
-  await w5.stop();
-  // piece 3, said in the conversation: the hub started it in the declared mode — ONE note, before the CLI's first run; the CLI runs with --mode accept-edits
-  const D6 = fs.mkdtempSync(path.join(ROOT, 'mode-'));
-  const w6 = start({ dir: D6, env: { ...SBX, AGY_WEBUI_MODE: 'accept-edits', AGY_WEBUI_SANDBOX_MODE_SET: '1' } });
-  w6.send('hello there');
-  const notes = () => w6.all('notice', (r) => r.noticeKind === 'sandbox-mode');
-  await w6.until(() => notes().length >= 1 && turns(w6) >= 1);
-  w6.send('hello again');
-  await sleep(300);
-  const argvs = (() => { try { return fs.readFileSync(path.join(D6, 'stub.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => Array.isArray(x.argv) && x.argv.includes('--input-format')).map((x) => x.argv); } catch { return []; } })();   // the chat runs (not the stand-in's other asks)
-  ok(notes().length === 1 && /^This conversation started in Accept edits: this machine cannot hold Antigravity's command sandbox \(mount: \/proc: permission denied\.\) — each command asks before it runs\./.test(notes()[0].text) && argvs.length >= 1 && argvs.every((a) => a[a.indexOf('--mode') + 1] === 'accept-edits'),
-    'OUR DEFAULT, SAID: the conversation says ONCE why it runs in Accept edits (the machine check\'s own words), and the CLI runs with --mode accept-edits', JSON.stringify({ notes: notes().map((n) => n.text), argvs }));
-  await w6.stop();
-  const D7 = fs.mkdtempSync(path.join(ROOT, 'mode-chosen-'));
-  const w7 = start({ dir: D7, env: { ...SBX, AGY_WEBUI_MODE: 'plan' } });
-  w7.send('hello there');
-  await w7.until(() => turns(w7) >= 1);
-  ok(w7.all('notice', (r) => r.noticeKind === 'sandbox-mode').length === 0, '…a mode the person chose (Plan) is not ours: nothing said');
-  await w7.stop();
+  const copy = (name, from, to) => { const f = path.join(ROOT, 'data', 'bin', `agy-wrapper-${name}.js`); fs.writeFileSync(f, anchored(WSRC, from, to, `data/bin/agy-wrapper.js (${name})`)); return f; };
+  const noTool = copy('no-tool', '        if (err) sandboxFailed(', '        if (false) sandboxFailed(');
+  const noStderr = copy('no-stderr', '  sandboxFailed(line);   // r5751: the same words said on stderr\n', '');
+  const anyOut = copy('any-output', '        if (err) sandboxFailed(', '        if (true) sandboxFailed(');
+  const [r1, r2, r3] = await Promise.all([once({ tag: 'red-tool', text: 'run sandboxfail', wrapper: noTool, wantCard: false }), once({ tag: 'red-stderr', text: 'run sandboxstderr', wrapper: noStderr, wantCard: false }), once({ tag: 'red-any', text: 'run sandboxread', wrapper: anyOut })]);
+  ok(r1.cards.length === 0 && r1.failed >= 1, 'RED CONTROL (the tool road cut — the release\'s wrapper): the failed command reaches the chat as a failed tool and NOTHING says why — the card leg is RED there', JSON.stringify(r1));
+  ok(r2.cards.length === 0, 'RED CONTROL (the stderr road cut, the tool road kept): the words on stderr say nothing — the stderr leg is RED there', JSON.stringify(r2));
+  ok(r3.cards.length === 1, 'RED CONTROL (a match on any output): a command that succeeded shows the card — the «no card» leg is RED there', JSON.stringify(r3));
+  ok(!WSRC.includes('sandboxModeNote') && !WSRC.includes('AGY_WEBUI_SANDBOX_MODE_SET') && !read('src/adapters/agy.js').includes('AGY_WEBUI_SANDBOX_MODE_SET'), 'PIECE 3 LEFT THIS UNIT (r6248): no default mode, no note saying one — nothing of it in the wrapper or the adapter');
 }
 
-console.log('⑧ our default on a machine the check refuses: accept-edits, said');
+console.log('⑧ the create never waits: the hub\'s fact or a paired machine\'s, read (r6246 (B))');
 {
-  const agySbx = require(path.join(REPO, 'src/harnesses')).get('antigravity').sandbox;
-  const refused = { state: 'refused', why: 'mount: /proc: permission denied.' };
-  const r1 = MP.sandboxModeFor({ sandbox: agySbx, fact: refused, mode: '' }), r2 = MP.sandboxModeFor({ sandbox: agySbx, fact: refused, mode: 'bypassPermissions' }), r3 = MP.sandboxModeFor({ sandbox: agySbx, fact: { state: 'ok' }, mode: '' }), r4 = MP.sandboxModeFor({ sandbox: agySbx, fact: { state: 'unknown' }, mode: null }), r5 = MP.sandboxModeFor({ sandbox: null, fact: refused, mode: '' });
-  ok(r1.set === true && r1.mode === 'accept-edits' && !r2.set && r2.mode === 'bypassPermissions' && !r3.set && r3.mode === '' && !r4.set && !r5.set,
-    'THE RULE: the CLI\'s own mode on a refused machine ⇒ accept-edits (commands ask, nothing dies); a mode a person chose (even Bypass) stands; ok / unknown / a harness with no declaration change nothing', JSON.stringify([r1, r2, r3, r4, r5]));
-  const WC = read('src/ws-create.js');
-  ok(WC.includes("const sandboxMode = !(data.resume && data.resumeId) && !data.keeperSid && sessionMode === 'chat' ? require('./machine-probes').sandboxModeFor({ sandbox: harness && harness.sandbox, fact: sandboxFact, mode: data.permissionMode }) : { set: false };") && WC.includes('if (sandboxModeSet) data.permissionMode = sandboxMode.mode;')
-    && WC.indexOf('const sandboxMode = require(') < WC.indexOf('const sessionSpec = adapter.buildSessionArgs({'), 'ws-create asks THAT rule before it builds the spawn, for a NEW chat conversation only — a resume keeps the mode its conversation recorded, an adopted process its argv, a terminal shows agy\'s own');
+  const WC = require(path.join(REPO, 'src/ws-create.js'));
+  const thenable = (x) => !!x && typeof x.then === 'function';
+  MP._nestedProcReset();
+  // the create reads with the hub's own env: the lanes' switch is lifted for this leg only — the starter is PLANTED, nothing real runs
+  const laneSwitch = process.env.VS_NO_REAL_CLI;
+  delete process.env.VS_NO_REAL_CLI;
+  MP.useStarter(() => sleep(60).then(() => starterAnswer('ok'))); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  const h0 = WC.sandboxFactNow(null, undefined);
+  await sleep(250);
+  const h1 = WC.sandboxFactNow(null, undefined);
+  if (laneSwitch !== undefined) process.env.VS_NO_REAL_CLI = laneSwitch;
+  ok(h0 === null && !thenable(h0) && h1 && h1.state === 'ok', 'THE HUB\'s OWN: a create reads null while the check runs (it never waits — the CLI starts, the card says «no answer yet»), the fact once answered', JSON.stringify({ h0, h1 }));
+  MP.useStarter(null); MP._nestedProcReset();
+  let asked = 0;
+  const dmOf = (facts) => ({ sandboxFactNow: () => { asked++; return facts; } });
+  const hosts = (dm) => ({ connectedDevice: (id) => (id === 'h-1' ? dm : null) });
+  const p1 = WC.sandboxFactNow(hosts(dmOf({ state: 'refused', why: 'x'.repeat(300), at: 7, extra: 1 })), 'h-1');
+  const p2 = WC.sandboxFactNow(hosts(dmOf(null)), 'h-1');
+  const p3 = WC.sandboxFactNow(hosts({}), 'h-1');
+  const p4 = WC.sandboxFactNow(hosts(dmOf({ state: 'ok' })), 'h-2');
+  const p5 = WC.sandboxFactNow({ connectedDevice: () => { throw new Error('boom'); } }, 'h-1');
+  ok(p1 && p1.state === 'refused' && p1.why.length === 200 && p1.at === 7 && !('extra' in p1) && p2 === null && p3 === null && p4 === null && p5 === null && asked === 2 && ![p1, p2, p3, p4, p5].some(thenable),
+    'A PAIRED MACHINE (a stand-in machine handle): the answer its link holds, reshaped and bounded — none yet, an old agent, no link, a throw: null; never a promise', JSON.stringify({ p1, asked }));
+  const WCS = read('src/ws-create.js');
+  const needle = "const sandboxFact = harness && harness.sandbox && harness.sandbox.needs === 'nested-proc' ? sandboxFactNow(hosts, data.hostId) : null;";
+  const at = WCS.indexOf(needle), specAt = WCS.indexOf('const sessionSpec = adapter.buildSessionArgs({', at);
+  ok(at > 0 && specAt > at && !/await\s+sandboxFact/.test(WCS) && WCS.includes("sandbox: harness && harness.sandbox ? { words: harness.sandbox.failWords || '', fact: sandboxFact } : null,"),
+    'ws-create reads THAT fact (found, before it builds the spawn) and awaits nothing of it; the spawn carries the words and the fact', JSON.stringify({ at, specAt }));
   const { AgyAdapter } = require(path.join(REPO, 'src/adapters/agy.js'));
   const agy = new AgyAdapter({ command: '/stand-in/agy', chatWrapper: '/w.js', harnessId: 'antigravity' });
-  const spec = agy.buildSessionArgs({ mode: 'chat', permissionMode: 'accept-edits', sandbox: { words: agySbx.failWords, fact: refused, modeSet: true } });
+  const spec = agy.buildSessionArgs({ mode: 'chat', permissionMode: '', sandbox: { words: 'connecting to sandbox server', fact: { state: 'refused', why: 'w' } } });
+  const specNone = agy.buildSessionArgs({ mode: 'chat', permissionMode: '', sandbox: { words: 'connecting to sandbox server', fact: null } });
   const spec0 = agy.buildSessionArgs({ mode: 'chat', permissionMode: '' });
-  ok(spec.env.AGY_WEBUI_MODE === 'accept-edits' && spec.env.AGY_WEBUI_SANDBOX_MODE_SET === '1' && spec.env.AGY_WEBUI_SANDBOX_WORDS === 'connecting to sandbox server' && JSON.parse(spec.env.AGY_WEBUI_SANDBOX_FACT).state === 'refused'
-    && !('AGY_WEBUI_SANDBOX_MODE_SET' in spec0.env) && !('AGY_WEBUI_SANDBOX_WORDS' in spec0.env), 'the chat spawn carries the mode, the card\'s words, the machine\'s fact and the mark that OUR default set the mode — nothing of it without the declaration', JSON.stringify(spec.env));
+  ok(spec.env.AGY_WEBUI_SANDBOX_WORDS === 'connecting to sandbox server' && JSON.parse(spec.env.AGY_WEBUI_SANDBOX_FACT).state === 'refused' && specNone.env.AGY_WEBUI_SANDBOX_FACT === '' && !spec.env.AGY_WEBUI_MODE
+    && !('AGY_WEBUI_SANDBOX_WORDS' in spec0.env), 'the chat spawn carries the card\'s words and the machine\'s fact (none: empty — the card says «no answer yet»), never a mode of ours', JSON.stringify(spec.env));
+  // RED: the tip's create, which AWAITED the read
+  const WSRC0 = read('src/ws-create.js');
+  const AWAITS = M.load('src/ws-create.js', anchored(WSRC0, 'function sandboxFactNow(hosts, hostId) {', 'async function sandboxFactNow(hosts, hostId) {', 'src/ws-create.js'), 'create-awaits');
+  const red = AWAITS.sandboxFactNow(hosts(dmOf({ state: 'ok' })), 'h-1');
+  ok(thenable(red), 'CONTROL create-awaits (the tip\'s awaited read): the create holds a promise to wait on — the «never a promise» leg is RED there');
 }
 
 console.log('⑥ red controls (patched copies outside the tree)');
 {
-  const M = mutantCopies('agy-sandbox-check', REPO);
-  const SRC = read('src/machine-probes.js');
-  const one = (from, to) => anchored(SRC, from, to, 'src/machine-probes.js');   // a control's edit judged BY NAME (scratch.mjs anchored)
-  const ANY = M.load('src/machine-probes.js', one("  if (code === 0) return { state: 'ok',", "  if (true) return { state: 'ok',"), 'any-exit-ok');
+  const ANY = mpCopy('  if (a.code === 0) return null;', '  if (true) return null;', 'any-exit-ok');
   const r1 = await ANY.nestedProcFact({ run: () => Promise.resolve(REFUSED), platform: 'linux', env: {} });
   ok(r1.state === 'ok', 'CONTROL any-exit-ok (a check that does not read what failed — like one that reads only a switch): the refused machine reads «ok», so ① is RED there', JSON.stringify(r1));
-  const NOGATE = M.load('src/machine-probes.js', one("    : !run && env.VS_NO_REAL_CLI === '1' ?", "    : false ?"), 'no-lane-gate');
+  const NOGATE = mpCopy("    : !run && env.VS_NO_REAL_CLI === '1' ?", '    : false ?', 'no-lane-gate');
   let asked = 0;
-  NOGATE.useStarter(() => { asked++; return Promise.resolve({ err: null, stdout: '', stderr: '' }); });
+  NOGATE.useStarter(() => { asked++; return Promise.resolve(starterAnswer('ok')); }); NOGATE.armSandboxCheck({ agentHome: STAND_IN_HOME });
   const r2 = await NOGATE.nestedProcFact({ platform: 'linux', env: { VS_NO_REAL_CLI: '1' } });
-  ok(asked === 1 && r2.state === 'ok', 'CONTROL no-lane-gate (the check run on a lane or test machine): a namespace is made there, so ①\'s «never runs» leg is RED', JSON.stringify({ asked, r2 }));
-  const NODEF = M.load('src/machine-probes.js', one("  const set = !!(sandbox && sandbox.refusedMode && fact && fact.state === 'refused' && !mode);", '  const set = false;'), 'no-default');
-  const r3 = NODEF.sandboxModeFor({ sandbox: { refusedMode: 'accept-edits' }, fact: { state: 'refused', why: 'x' }, mode: '' });
-  ok(r3.set === false && r3.mode === '', 'CONTROL no-default (the release: the CLI\'s own mode on the refused machine — every command dies in its sandbox): ⑧\'s rule leg is RED', JSON.stringify(r3));
-  for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 3 })) ok(c.pass, c.name, c.detail);
+  ok(asked === 2 && r2.state === 'ok', 'CONTROL no-lane-gate (the check run on a lane or test machine): namespaces are made there (both steps), so ①\'s «never runs» leg is RED', JSON.stringify({ asked, r2 }));
+  // THE TIP's SINGLE STEP (主开发 r6244 (5)): only the full command, any exit above 0 «refused» — the first-step-refused host
+  const ONE = mpCopy('step(USERNS_ARGV).then(', 'Promise.resolve({ code: 0 }).then(', 'single-step');
+  const r4 = await ONE.nestedProcFact({ run: () => Promise.resolve(NO_USERNS), platform: 'linux', env: {} });
+  ok(r4.state === 'refused', 'CONTROL single-step (the tip\'s verdict: the full command alone): a host whose user namespace itself is refused reads «refused» — the roster would alarm on the most common desktop Linux — so ①\'s «userns-closed» leg is RED there', JSON.stringify(r4));
+  for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 6 })) ok(c.pass, c.name, c.detail);
 }
+MP.useStarter(null); MP._nestedProcReset();
 fs.rmSync(ROOT, { recursive: true, force: true });
 report();

@@ -462,46 +462,95 @@ async function cliBinaryIdentity(cmd) {
 
 // THE COMMAND SANDBOX CHECK (lane lg-providers, 主开发 r5749 unit two / r5751). A harness that declares `sandbox.needs:
 // 'nested-proc'` (antigravity) runs its agent's commands in a nested PID namespace that mounts its own /proc. The check tries WHAT
-// FAILS, never the switches the vendor reads: ONE throwaway `unshare --user --map-root-user --mount --pid --fork --mount-proc true`
-// (util-linux — no vendor program, no network), as this process's own user, bounded, off the loop (the hub's starter, else
-// execFile). Its answer is a fact of THIS MACHINE, kept until the next start. Under VS_NO_REAL_CLI (every lane and test machine) it
-// never runs — «not checked»; a suite plants its answer through `run`, never a machine's own namespaces.
+// FAILS, never the switches the vendor reads, as this process's own user, each step bounded, off the loop (the hub's starter, else
+// execFile; util-linux — no vendor program, no network). TWO STEPS, read by EXIT CODES only (words differ by version and locale —
+// 主开发 r6244): first the bare `unshare --user --map-root-user true`; when it does not end 0 the user namespace itself is not open
+// here — «userns-closed», a fact of the machine like ok, and NOT «refused» (a host whose distribution restricts user namespaces for
+// ordinary programs: the vendor's own switch says so, and nothing measured says a command dies there). Only when it ends 0 is the
+// full `unshare --user --map-root-user --mount --pid --fork --mount-proc true` run. THE LAW: «refused» means the nested /proc was
+// refused WHERE THE USER NAMESPACE WAS GRANTED — the one scene of the harm (the switch says «available», the helper dies at use).
+// The answer is a fact of THIS MACHINE, kept until the next start: ok, refused, userns-closed, n/a, and a missing unshare (no
+// program to ask is a fact too). An answer that never came (no answer in time, a run that never reached one) is NOT kept, and is
+// not asked again at every read either (主开发 r6246 (C)): the next run waits SANDBOX_RETRY_MS, doubling to SANDBOX_RETRY_MAX_MS.
+// THE REAL RUN happens only in a hub or a device agent STARTED AS ONE (主开发 r6246 (A)), never in a process a suite made: the hub
+// arms it at its boot unless its root is throwaway (server.js — the ONE test, src/server/throwaway-root.js: every suite's scratch
+// hub is one), the device agent at its start unless its home lies under a temp root (everything a suite starts runs on a temp
+// home: scripts/scratch.mjs). Unarmed — a suite's in-process require, a create a suite drives — and under VS_NO_REAL_CLI (every lane
+// and test machine) it never runs: «not checked». A suite plants each step's answer through `run` (or a planted starter).
+const USERNS_ARGV = Object.freeze(['--user', '--map-root-user', 'true']);
 const NESTED_PROC_ARGV = Object.freeze(['--user', '--map-root-user', '--mount', '--pid', '--fork', '--mount-proc', 'true']);
-const NESTED_PROC_MS = 5000;
-/** PURE: one run's answer → { state: 'ok' | 'refused' | 'unknown' | 'n/a', why }. */
-function nestedProcVerdict({ platform = process.platform, code = null, stderr = '', missing = false, timedOut = false, notRun = null } = {}) {
+const NESTED_PROC_MS = 4000;   // each step's bound: both steps fit the device op's own 9 s (src/agentd/client.js probeSandbox)
+const SANDBOX_RETRY_MS = 60 * 1000, SANDBOX_RETRY_MAX_MS = 30 * 60 * 1000;
+/** PURE (r6246 (C)): the pause before the next ask after an answer that never came — the first SANDBOX_RETRY_MS, then double the last,
+ *  never past SANDBOX_RETRY_MAX_MS. The hub's link to a paired machine paces its re-ask by the same rule. */
+const nextSandboxPause = (lastMs) => (Number(lastMs) > 0 ? Math.min(Number(lastMs) * 2, SANDBOX_RETRY_MAX_MS) : SANDBOX_RETRY_MS);
+/** PURE (r6246 (A)): may THIS process run the real check — a device agent's home under a temp root (a suite's or a lane's scratch
+ *  home) may not; `agentHome` null = the hub's call, already judged by its throwaway test. */
+function sandboxArmFor({ agentHome = null, tmpdir = null } = {}) {
+  if (agentHome == null) return true;
+  const h = path.resolve(String(agentHome));
+  const roots = [tmpdir || os.tmpdir(), '/tmp', '/var/tmp'].filter((t) => typeof t === 'string' && t.startsWith('/')).map((t) => path.resolve(t));
+  return !roots.some((r) => r !== '/' && (h === r || h.startsWith(r + '/')));
+}
+let _sandboxArmed = false;
+/** The real entry points arm the check: server.js (a hub not throwaway), src/agentd/agentd.js (its own home). → armed? */
+function armSandboxCheck({ agentHome = null } = {}) { _sandboxArmed = sandboxArmFor({ agentHome }); return _sandboxArmed; }
+/** PURE: one step's run → null (it ended 0) | { ended: true, line } (unshare's OWN refusal: an exit code it chose, its first line) |
+ *  { v } (no answer of the machine: unshare missing — kept —, no answer in time, a run that never reached one — transient). */
+function sandboxStep(r) {
+  const a = r || {};
+  if (a.missing) return { v: { state: 'unknown', why: 'unshare (util-linux) is not on this machine: the check could not run' } };
+  if (a.timedOut) return { v: { state: 'unknown', why: `the check gave no answer within ${NESTED_PROC_MS / 1000} s`, transient: true } };
+  if (a.failed) return { v: { state: 'unknown', why: 'the check could not start', transient: true } };
+  if (a.code === 0) return null;
+  if (!(typeof a.code === 'number' && a.code > 0)) return { v: { state: 'unknown', why: 'the check did not run to an answer', transient: true } };
+  const line = String(a.stderr || '').split('\n').map((l) => l.trim()).find(Boolean);
+  return { ended: true, line: (line || `unshare exited ${a.code}`).slice(0, 200) };
+}
+/** PURE: the two steps' answers → { state: 'ok' | 'refused' | 'userns-closed' | 'unknown' | 'n/a', why, step? }. `userns` = the
+ *  bare step's run; `nested` = the full command's (run only when the bare step ended 0 — without it nothing is «ok»). */
+function nestedProcVerdict({ platform = process.platform, notRun = null, userns = null, nested = null } = {}) {
   if (platform !== 'linux') return { state: 'n/a', why: `not Linux (${platform}): no namespace sandbox to check` };
   if (notRun) return { state: 'unknown', why: String(notRun).slice(0, 200) };
-  if (missing) return { state: 'unknown', why: 'unshare (util-linux) is not on this machine: the check could not run' };
-  if (timedOut) return { state: 'unknown', why: `the check gave no answer within ${NESTED_PROC_MS / 1000} s`, transient: true };
-  if (code === 0) return { state: 'ok', why: 'a nested process namespace mounted its own /proc' };
-  // REFUSED only on unshare's OWN refusal (an exit code it chose); a run that never ran, a signal, the starter's own failure is
-  // no fact of the machine (unknown — and never kept: the next ask checks again)
-  if (!(typeof code === 'number' && code > 0)) return { state: 'unknown', why: 'the check did not run to an answer', transient: true };
-  const line = String(stderr || '').split('\n').map((l) => l.trim()).find(Boolean);
-  return { state: 'refused', why: (line || `unshare exited ${code}`).slice(0, 200) };
+  const first = sandboxStep(userns);
+  if (first) return first.ended ? { state: 'userns-closed', why: `the user namespace is not open here (${first.line})`, step: 'userns' } : first.v;
+  const second = sandboxStep(nested);
+  if (!second) return { state: 'ok', why: 'a user namespace was granted and a nested process namespace mounted its own /proc' };
+  return second.ended ? { state: 'refused', why: second.line, step: 'nested-proc' } : second.v;
 }
 let _nestedProc = null;   // this machine's fact (a promise), kept until the next start
-/** The machine's sandbox fact → a promise of { state, why, at }. `run(bin, argv, ms)` → { code, stderr, missing, timedOut } is a
- *  suite's planted answer (it is never kept); without it the first call runs the check and every later one answers the same. */
+let _nestedPaused = null; // r6246 (C): { answer, until, pauseMs } after an answer that never came
+/** The machine's sandbox fact → a promise of { state, why, step?, at, retryAt? }. `run(bin, argv, ms)` → { code, stderr, missing,
+ *  timedOut } is a suite's planted answer for ONE step (it is never kept, never paced); without it the first call runs the check and
+ *  every later one answers the same — or, after an answer that never came, the same answer until its pause ends. */
 function nestedProcFact({ run = null, platform = process.platform, env = process.env, now = Date.now } = {}) {
   if (_nestedProc && !run) return _nestedProc;
+  if (_nestedPaused && !run && now() < _nestedPaused.until) return Promise.resolve(_nestedPaused.answer);
   const at = now();
+  const step = (argv) => Promise.resolve().then(() => (run || runNested)('unshare', [...argv], NESTED_PROC_MS)).then((r) => r || {}, () => ({ failed: true }));
   const p = (platform !== 'linux' ? Promise.resolve(nestedProcVerdict({ platform }))
     : !run && env.VS_NO_REAL_CLI === '1' ? Promise.resolve(nestedProcVerdict({ platform, notRun: 'not checked on a lane or test machine (VS_NO_REAL_CLI)' }))
-      : Promise.resolve().then(() => (run || runNested)('unshare', [...NESTED_PROC_ARGV], NESTED_PROC_MS)).then((r) => nestedProcVerdict({ platform, ...(r || {}) }), () => ({ state: 'unknown', why: 'the check could not start', transient: true })))
+      : !run && !_sandboxArmed ? Promise.resolve(nestedProcVerdict({ platform, notRun: 'not checked: this process was not started as a hub or a device agent' }))
+        : step(USERNS_ARGV).then((userns) => (userns.code === 0 ? step(NESTED_PROC_ARGV).then((nested) => nestedProcVerdict({ platform, userns, nested })) : nestedProcVerdict({ platform, userns }))))
     .then(({ transient, ...v }) => {
-      if (transient && !run && _nestedProc === p) _nestedProc = null;   // not a fact of the machine: the next ask checks again
-      return { ...v, at };
+      if (run) return { ...v, at };
+      if (!transient) { _nestedPaused = null; return { ...v, at }; }
+      const pauseMs = nextSandboxPause(_nestedPaused && _nestedPaused.pauseMs), t = now();
+      const answer = { ...v, at, retryAt: t + pauseMs };
+      _nestedPaused = { answer, until: t + pauseMs, pauseMs };
+      if (_nestedProc === p) _nestedProc = null;   // not a fact of the machine: asked again once its pause ends
+      return answer;
     });
   if (!run) _nestedProc = p;
   return p;
 }
-/** The machine's fact if already answered, else null — and the check STARTED off the loop (a route never waits for it). */
+/** The machine's fact if already answered (or the answer that never came, while its pause runs), else null — and the check STARTED
+ *  off the loop. A route and a create read it and NEVER wait (主开发 r6246 (B)). */
 let _nestedSettled = null;
-function nestedProcPeek({ platform = process.platform, env = process.env } = {}) {
+function nestedProcPeek({ platform = process.platform, env = process.env, now = Date.now } = {}) {
   if (_nestedSettled && _nestedProc) return _nestedSettled;
-  const p = nestedProcFact({ platform, env });
+  if (_nestedPaused && now() < _nestedPaused.until) return _nestedPaused.answer;
+  const p = nestedProcFact({ platform, env, now });
   p.then((v) => { if (_nestedProc === p) _nestedSettled = v; }, () => { });
   return null;
 }
@@ -514,14 +563,7 @@ function runNested(bin, argv, ms) {
     } catch (e) { resolve({ code: null, stderr: '', missing: !!(e && e.code === 'ENOENT'), timedOut: false }); }
   });
 }
-/** OUR DEFAULT ON A MACHINE THE CHECK REFUSES (主开发 r5751 line 6) — PURE: a harness that declares `sandbox.refusedMode`, started in
- *  the CLI's own mode ('' / null) on a machine whose fact is «refused», starts in that mode; any mode a person chose stands, and any
- *  other answer of the check changes nothing. → { mode, set } */
-function sandboxModeFor({ sandbox = null, fact = null, mode = '' } = {}) {
-  const set = !!(sandbox && sandbox.refusedMode && fact && fact.state === 'refused' && !mode);
-  return { mode: set ? String(sandbox.refusedMode) : (mode || ''), set };
-}
-/** Suites only: forget the machine's fact (a «restart»). */
-function _nestedProcReset() { _nestedProc = null; _nestedSettled = null; }
+/** Suites only: forget the machine's fact, its pause and the arm (a «restart» of a process nobody armed). */
+function _nestedProcReset() { _nestedProc = null; _nestedSettled = null; _nestedPaused = null; _sandboxArmed = false; }
 
-module.exports = { nestedProcFact, nestedProcPeek, nestedProcVerdict, sandboxModeFor, NESTED_PROC_ARGV, _nestedProcReset, useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, forgetLoginDir, useShellsSaid };
+module.exports = { nestedProcFact, nestedProcPeek, nestedProcVerdict, armSandboxCheck, sandboxArmFor, nextSandboxPause, SANDBOX_RETRY_MS, SANDBOX_RETRY_MAX_MS, NESTED_PROC_ARGV, _nestedProcReset, useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, forgetLoginDir, useShellsSaid };

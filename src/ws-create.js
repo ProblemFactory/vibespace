@@ -1129,19 +1129,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (ev.kind !== 'choose' || ev.changed) { data.effort = ev.effort || undefined; data._effortJudged = true; }   // a model that fixes its effort (or takes none) is sent no --effort at all
             if (ev.changed) data._effortSaid = { v: ev, model: String(judgedModel), key: `${backend}:${data.resumeId || id}:${ev.was}` };
           }
-          // THE COMMAND SANDBOX (lane lg-providers, 主开发 r5749 unit two / r5751): a harness that DECLARES one gets the fact of the
-          // machine it runs on before it spawns — this hub's by its check (src/machine-probes.js nestedProcFact, kept per start), a paired
-          // machine's by its device op (probe-sandbox, bounded; no answer = no fact). Its card words and the fact ride the spawn.
-          const sandboxFact = harness && harness.sandbox && harness.sandbox.needs === 'nested-proc' ? await sandboxFactFor(hosts, data.hostId) : null;
-          // OUR DEFAULT ON A MACHINE THE CHECK REFUSES (主开发 r5751 line 6): the CLI's own mode ('' — its automatic mode puts every command
-          // in the sandbox that dies here) becomes the harness's declared `refusedMode` (accept-edits: commands ask, nothing dies), and the
-          // conversation SAYS it (the wrapper's notice; the status bar shows the mode). A mode a person chose is never changed, and a
-          // person may still pick Bypass by their own press. It widens nothing against what the CLI's automatic mode did.
-          // only a NEW chat conversation: a resume keeps the mode its conversation recorded (the wrapper's), an adopted process the argv it
-          // runs, and a terminal (agy's own TUI) shows its own mode
-          const sandboxMode = !(data.resume && data.resumeId) && !data.keeperSid && sessionMode === 'chat' ? require('./machine-probes').sandboxModeFor({ sandbox: harness && harness.sandbox, fact: sandboxFact, mode: data.permissionMode }) : { set: false };
-          const sandboxModeSet = sandboxMode.set;
-          if (sandboxModeSet) data.permissionMode = sandboxMode.mode;
+          // THE COMMAND SANDBOX (lane lg-providers, 主开发 r5749 unit two / r5751): a harness that DECLARES one hands its wrapper the fact of
+          // the machine it runs on — this hub's (src/machine-probes.js, kept per start) or a paired machine's (its device op, asked when its
+          // link came up). A create NEVER waits for it (主开发 r6246 (B)): the fact if one is there, else none (the card then says the
+          // check has no answer yet).
+          const sandboxFact = harness && harness.sandbox && harness.sandbox.needs === 'nested-proc' ? sandboxFactNow(hosts, data.hostId) : null;
           const sessionSpec = adapter.buildSessionArgs({
             cwd,
             model: commandModel,
@@ -1216,7 +1208,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // entry label (src/claude-entry-label.js entryNameFor): its requests go to that provider's own address, not the vendor's
             accountKind: (spawnAccount && spawnAccount.kind) || null,
             // lane lg-providers (r5751): the harness's own sandbox words + the machine's fact (the wrapper's card)
-            sandbox: harness && harness.sandbox ? { words: harness.sandbox.failWords || '', fact: sandboxFact, modeSet: sandboxModeSet } : null,
+            sandbox: harness && harness.sandbox ? { words: harness.sandbox.failWords || '', fact: sandboxFact } : null,
           });
           // Resume: the harness's persisted fork chain (store.forkChain → store.forkChainEnv; codex's forked_from).
           // MODEL CONTINUITY (2.369.32) and EFFORT CONTINUITY (B-21e4 item 4)
@@ -2367,19 +2359,17 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   }, { onClientConnected });
 }
 
-// THE MACHINE's COMMAND-SANDBOX FACT for a start (lane lg-providers, 主开发 r5751): this hub's own (the check, kept per start), or a
-// paired machine's through its device op — bounded by the op's own timeout; an old daemon, a machine not connected, a failed ask =
-// null (no fact: the card then says nothing of the check, and the CLI's own default stands). Line comments ON PURPOSE: a block
+// THE MACHINE's COMMAND-SANDBOX FACT for a create (lane lg-providers, 主开发 r5751 / r6246 (B)) — read, never awaited: this hub's own
+// (machine-probes' peek: the kept fact, else null while the check runs — it starts it), or a paired machine's (the answer its link
+// holds: DeviceManager.sandboxFactNow). No machine, an old agent, no answer yet = null: no fact. Line comments ON PURPOSE: a block
 // comment's close here would pair with the `/api/agent/*` text far above for the suites' comment strippers (test-fork-flag).
-async function sandboxFactFor(hosts, hostId) {
-  if (!hostId) { try { return await require('./machine-probes').nestedProcFact(); } catch { return null; } }
+function sandboxFactNow(hosts, hostId) {
   try {
+    if (!hostId) return require('./machine-probes').nestedProcPeek();
     const dm = hosts && typeof hosts.connectedDevice === 'function' ? hosts.connectedDevice(hostId) : null;
-    if (!dm || typeof dm.probeSandbox !== 'function') return null;
-    const r = await dm.probeSandbox();
-    const f = r && r.facts;
+    const f = dm && typeof dm.sandboxFactNow === 'function' ? dm.sandboxFactNow() : null;
     return f && typeof f.state === 'string' ? { state: f.state, why: String(f.why || '').slice(0, 200), at: Number(f.at) || null } : null;
   } catch { return null; }
 }
 
-module.exports = { createWsCreateHandler, resumePoolPin };
+module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow };

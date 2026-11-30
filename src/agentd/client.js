@@ -664,6 +664,7 @@ class DeviceManager {
               this._log('[agentd] connection lost');
             };
             resolve(this._conn);
+            try { this.probeSandbox(); } catch { }   // lane lg-providers (主开发 r6246 (B)): the machine's command-sandbox fact is asked when its link comes up, never at a create
             if (held === 'ask') this._askUpgrade(msg.daemonVersion, { mux, sock, platform: msg.platform }); // lane hub-act-ask
             // self-heal reverse forwards: re-own each registered device port
             for (const [port] of this._reverseForwards) {
@@ -1313,15 +1314,34 @@ class DeviceManager {
    *  Old daemons don't know these ops — callers bound with a timeout and
    *  fall back to the legacy ssh scripts. */
   probeCli(helper = null, { level = false, version = null } = {}) { return this._request({ op: 'probe-cli', timeoutMs: 9000, ...(helper ? { helper } : {}), ...(level ? { level: true, ...(version ? { version } : {}) } : {}) }); }   // B-77ed: a start's cwd and own file; B-24e2: `level` — an older agent ignores it (no new op)
-  /** lane lg-providers (主开发 r5751): the paired machine's command-sandbox fact — the same check the hub runs for its own machine. */
+  /** lane lg-providers (主开发 r5751 / r6246 (B)(C)): the paired machine's command-sandbox fact — the same check the hub runs for its
+   *  own machine. Asked when its link comes up (never at a create), and ONLY of an agent whose hello advertises it (an unknown op
+   *  hangs to its timeout). An answer that names a state of the machine is kept for the link's life; no answer, or «unknown», is
+   *  asked again no sooner than a pause that doubles to a cap (src/machine-probes.js nextSandboxPause). */
   probeSandbox() {
-    // asked ONLY of an agent whose hello advertises it (an unknown op hangs to its timeout); the answer is kept for the link's life
     const info = this.helloInfo();
     if (!info || !Array.isArray(info.capabilities) || !info.capabilities.includes('probe-sandbox')) return Promise.resolve(null);
-    if (this._sandboxFact && this._sandboxFact.info === info) return this._sandboxFact.p;
-    const p = this._request({ op: 'probe-sandbox', timeoutMs: 9000 }).catch(() => null);
-    this._sandboxFact = { info, p };
-    return p;
+    const was = this._sandboxFact && this._sandboxFact.info === info ? this._sandboxFact : null;
+    if (was && was.p) return was.p;
+    if (was && was.kept) return Promise.resolve(was.kept);
+    if (was && this._clock() < was.retryAt) return Promise.resolve(was.answer);
+    const st = { info, p: null, kept: null, answer: was ? was.answer : null, retryAt: 0, pauseMs: was ? was.pauseMs : 0 };
+    st.p = this._request({ op: 'probe-sandbox', timeoutMs: 9000 }).catch(() => null).then((r) => {
+      st.p = null;
+      const f = r && r.facts;
+      if (f && typeof f.state === 'string' && f.state !== 'unknown') { st.kept = r; return r; }
+      st.answer = r || null; st.pauseMs = require('../machine-probes.js').nextSandboxPause(st.pauseMs); st.retryAt = this._clock() + st.pauseMs;
+      return st.answer;
+    });
+    this._sandboxFact = st;
+    return st.p;
+  }
+  /** …what a create reads (r6246 (B)): the answer this link holds, else null — NEVER a wait; a re-ask whose pause ended starts here. */
+  sandboxFactNow() {
+    const info = this.helloInfo(), s = this._sandboxFact && this._sandboxFact.info === info ? this._sandboxFact : null;
+    if (info && (!s || (!s.p && !s.kept && this._clock() >= s.retryAt))) this.probeSandbox();
+    const r = s && (s.kept || s.answer);
+    return r && r.facts && typeof r.facts === 'object' ? r.facts : null;
   }
   probeCreds() { return this._request({ op: 'probe-creds', timeoutMs: 9000 }).then((r) => { const n = Number(r && r.facts && r.facts.hostSubsLeft) || 0; if (n > 0) this._saidLeftOnce('subs', `${n} held login folder(s) left out of its accounts answer (more than 500)`); return r; }); }
   // B-5278 unit 2, the last piece: what a bounded producer left out is said ONCE a kind for this machine (this DeviceManager's life)

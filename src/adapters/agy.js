@@ -81,7 +81,7 @@ class AgyAdapter extends AcpAdapter {
           AGY_WEBUI_RESUME_ID: resumeId || '',
           AGY_WEBUI_SESSION_NAME: sessionName || '',
           // lane lg-providers (主开发 r5751): the CLI's own words on a command its sandbox failed + the machine's check (the card)
-          ...(options.sandbox && options.sandbox.words ? { AGY_WEBUI_SANDBOX_WORDS: String(options.sandbox.words), AGY_WEBUI_SANDBOX_FACT: options.sandbox.fact ? JSON.stringify({ state: options.sandbox.fact.state, why: options.sandbox.fact.why || '' }) : '', ...(options.sandbox.modeSet ? { AGY_WEBUI_SANDBOX_MODE_SET: '1' } : {}) } : {}),
+          ...(options.sandbox && options.sandbox.words ? { AGY_WEBUI_SANDBOX_WORDS: String(options.sandbox.words), AGY_WEBUI_SANDBOX_FACT: options.sandbox.fact ? JSON.stringify({ state: options.sandbox.fact.state, why: options.sandbox.fact.why || '' }) : '' } : {}),
         },
       };
     }

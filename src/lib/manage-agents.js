@@ -951,11 +951,12 @@ export function stopWords(code) {
 }
 
 /** THE COMMAND SANDBOX ON THIS MACHINE (lane lg-providers, 主开发 r5749 unit two / r5751): where a harness is listed, a machine
- *  whose check refused its sandbox (/api/backend-status `<id>.sandbox`, src/machine-probes.js nestedProcFact) says so — the
- *  check's own words, and what a new conversation does about it. '' for any other answer. PURE. */
+ *  whose check refused its sandbox (/api/backend-status `<id>.sandbox`, src/machine-probes.js nestedProcFact: the nested /proc
+ *  refused where the user namespace was granted) says so in the check's own words — nothing more (no default rides it, 主开发
+ *  r6248). '' for any other answer, the first step refused («userns-closed») included. PURE. */
 export function sandboxNoteHtml(fact, label) {
   if (!fact || fact.state !== 'refused') return '';
-  return `<div class="agents-note ob-warn acct-sandbox-note">${escHtml(t('This machine cannot hold {cli}\'s command sandbox: a nested process namespace cannot mount its own /proc ({why}). New conversations start in the mode that asks before each command.', { cli: label, why: String(fact.why || '?') }))}</div>`;
+  return `<div class="agents-note ob-warn acct-sandbox-note">${escHtml(t('This machine cannot hold {cli}\'s command sandbox: a nested process namespace cannot mount its own /proc ({why}).', { cli: label, why: String(fact.why || '?') }))}</div>`;
 }
 
 /** A NAMED ACCOUNT'S ON-DEMAND READING AS ROSTER DONUTS (lane antigravity-card-fixes): the typed limit set a person's

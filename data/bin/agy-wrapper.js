@@ -195,28 +195,29 @@ function recordConversationMode() {
 }
 function noteModes() { meta.agentMode = state.mode; meta.modes = modesOf(); scheduleMeta(); recordConversationMode(); }
 
-// THE SANDBOX CARD (lane lg-providers, 主开发 r5749 unit two / r5751): a command the CLI's OWN sandbox failed — its own words (the
-// harness's declared `sandbox.failWords`, AGY_WEBUI_SANDBOX_WORDS) on the tool's answer or on stderr — becomes ONE card a conversation
-// (marked beside the conversation's mode record, so a resume does not say it again), never a silent tool death: the recipe, each
-// choice with what it gives up, and the machine check's answer (AGY_WEBUI_SANDBOX_FACT: the hub's src/machine-probes.js
-// nestedProcFact for the machine this runs on).
+// THE SANDBOX CARD (lane lg-providers, 主开发 r5749 unit two / r5751 / r6246 / r6248): a command the CLI's OWN sandbox failed — its
+// own words (the harness's declared `sandbox.failWords`, AGY_WEBUI_SANDBOX_WORDS) in a FAILED command's error or output, or on
+// stderr — becomes ONE card a conversation (a mark beside the conversation's mode record, temp + rename and synced through the
+// wrappers' one door, so a resume does not say it again), never a silent tool death. A command that SUCCEEDED and merely printed the words is no
+// failure. The card says ONLY what is known, each with where it comes from (r6248): the CLI's Settings page's own sentence on its
+// automatic mode (docs/kb-features.md quotes it, with the page's title and the day it was read) and that the page does not say what
+// the other modes do; what the person's report saw on such a machine (Bypass permissions, picked by the person); another harness;
+// and, for whoever runs the machine, the machine check's answer (AGY_WEBUI_SANDBOX_FACT: the hub's src/machine-probes.js
+// nestedProcFact for the machine this runs on — none yet ⇒ «no answer yet»; a refused FIRST step, «userns-closed», is said as the
+// step refused, never as the machine's fault nor the CLI's own).
 const SANDBOX_WORDS = String(process.env.AGY_WEBUI_SANDBOX_WORDS || '').trim();
 let sandboxSaid = false;
-function sandboxCardWords(fact) {
-  const check = !fact || typeof fact !== 'object' ? ''
-    : fact.state === 'refused' ? ` The machine check agrees: a nested process namespace cannot mount its own /proc here (${clip(String(fact.why || ''), 200)}).`
-      : fact.state === 'ok' ? ' The machine check found this machine can hold the sandbox, so this failure is the CLI\'s own.'
-        : fact.state === 'unknown' ? ` The machine check could not tell (${clip(String(fact.why || ''), 200)}).` : '';
-  return `Antigravity could not run that command: its command sandbox failed on this machine («${SANDBOX_WORDS}»).${check} What you can do: Accept edits — each command asks before it runs (the CLI's sandbox belongs to its automatic mode) · Plan — reads and plans, runs nothing · Bypass permissions (your own pick) — commands run unreviewed, with this account's rights · or another harness for command work here.`;
+function sandboxCheckWords(fact) {
+  if (!fact || typeof fact !== 'object' || !fact.state) return 'The machine check has no answer yet.';
+  const why = clip(String(fact.why || ''), 200);
+  if (fact.state === 'refused') return `The machine check: a user namespace is granted here, but a nested process namespace cannot mount its own /proc (${why}).`;
+  if (fact.state === 'userns-closed') return `The machine check's first step was refused: ${why}; its nested /proc step was not tried.`;
+  if (fact.state === 'ok') return 'The machine check: a nested process namespace mounts its own /proc here, so this failure is not the one it checks.';
+  if (fact.state === 'n/a') return `The machine check does not apply here (${why}).`;
+  return `The machine check could not tell (${why}).`;
 }
-// …and OUR DEFAULT ON A MACHINE THE CHECK REFUSED (r5751 line 6): the hub started this conversation in the harness's declared mode
-// (AGY_WEBUI_SANDBOX_MODE_SET) instead of the CLI's own — SAID once a conversation, where the person reads the conversation
-let sandboxModeSaid = false;
-function sandboxModeNote() {
-  if (sandboxModeSaid || process.env.AGY_WEBUI_SANDBOX_MODE_SET !== '1') return;
-  sandboxModeSaid = true;   // the hub sets it for a NEW conversation only (a resume keeps its recorded mode): said once, at its start
-  const fact = safeJsonParse(process.env.AGY_WEBUI_SANDBOX_FACT || '', null);
-  notice('info', `This conversation started in Accept edits: this machine cannot hold Antigravity's command sandbox${fact && fact.why ? ` (${clip(String(fact.why), 200)})` : ''} — each command asks before it runs. Pick another mode in the status bar to change it.`, 'sandbox-mode', { sandbox: { mode: state.mode } });
+function sandboxCardWords(fact) {
+  return `Antigravity could not run that command: its command sandbox failed on this machine («${SANDBOX_WORDS}»). What is known: the CLI's Settings page says its automatic mode «runs terminal commands inside the terminal sandbox by default», and does not say what its other modes do. On a machine like this one, a person who picked Bypass permissions saw commands run — every command then runs unreviewed, with this account's rights. Another harness can do the command work here. For whoever runs this machine: ${sandboxCheckWords(fact)}`;
 }
 function sandboxFailed(text) {
   if (!SANDBOX_WORDS || sandboxSaid || !String(text || '').toLowerCase().includes(SANDBOX_WORDS.toLowerCase())) return false;
@@ -224,7 +225,9 @@ function sandboxFailed(text) {
   const f = convModeFile(meta.sessionId), mark = f ? f.replace(/\.json$/, '.sandbox.json') : null;
   if (mark) {
     try { if (fs.existsSync(mark)) return true; } catch { }
-    try { fs.mkdirSync(CONV_MODES_DIR, { recursive: true, mode: 0o700 }); fs.writeFileSync(mark, JSON.stringify({ at: Date.now() }), { mode: 0o600 }); } catch (e) { log(`the sandbox card's mark was not kept: ${e.message}`); }
+    const tmp = `${mark}.${process.pid}.tmp`;   // r6246 (E): temp + rename — synced, through the wrappers' one door (src/fd-close.js renameSynced)
+    try { fs.mkdirSync(CONV_MODES_DIR, { recursive: true, mode: 0o700 }); renameSynced(tmp, mark, JSON.stringify({ at: Date.now() }), { mode: 0o600, where: "the sandbox card's mark", say: log }); }
+    catch (e) { try { fs.unlinkSync(tmp); } catch { } log(`the sandbox card's mark was not kept: ${e.message}`); }
   }
   const fact = safeJsonParse(process.env.AGY_WEBUI_SANDBOX_FACT || '', null);
   notice('error', sandboxCardWords(fact), 'sandbox-refused', { sandbox: { words: SANDBOX_WORDS, fact: fact && typeof fact === 'object' ? { state: String(fact.state || ''), why: String(fact.why || '') } : null } });
@@ -265,7 +268,6 @@ function childArgs() {
 }
 
 function startChild() {
-  sandboxModeNote();   // r5751: said once, before the first run of the CLI
   const args = childArgs();
   childRetryBypass = retryBypass && state.mode !== 'bypassPermissions';
   try { child = spawn(cmd, args, { cwd: baseCwd, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] }); }
@@ -572,8 +574,9 @@ function handleEvent(line, from = null) {
       else if (name === 'send_message' && ti.parameters && typeof ti.parameters === 'object') noteSendTo(ti.parameters.Recipient);
       if (s.state === 'DONE') {
         const err = ti.error && (ti.error.message || ti.error.type) ? `${ti.error.type ? ti.error.type + ': ' : ''}${ti.error.message || ''}` : '';
-        const out = err || (typeof ti.output === 'string' ? ti.output : (ti.output != null ? JSON.stringify(ti.output) : ''));
-        if (err) sandboxFailed(err);   // r5751: a FAILED command whose error is the CLI's sandbox words ⇒ the card, once a conversation (a tool that merely READ the words is no failure)
+        const raw = typeof ti.output === 'string' ? ti.output : (ti.output != null ? JSON.stringify(ti.output) : '');
+        const out = err || raw;
+        if (err) sandboxFailed(`${err}\n${raw}`);   // r5751 / r6246 (D): a FAILED command whose error OR output holds the CLI's sandbox words ⇒ the card, once a conversation (a command that succeeded and printed them is no failure)
         if (lastTurn && lastTurn.tools.has(key)) lastTurn.tools.set(key, !err);
         record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: key, status: err ? 'failed' : 'completed', ...(out ? { content: [{ type: 'content', content: { type: 'text', text: clip(out, 20000) } }] } : {}) } });
       }

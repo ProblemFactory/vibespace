@@ -322,9 +322,9 @@ module.exports = {
   // sandbox that hides the host's processes — a nested PID namespace with its OWN /proc. A machine whose /proc is masked (a
   // container's) refuses that mount while every switch the vendor reads says «available», so the CLI does not fall back and its
   // helper dies at use. DECLARED here, never a branch on the vendor's name: `needs` = what the check tries (src/machine-probes.js
-  // nestedProcFact), `failWords` = the CLI's own words on a command its sandbox failed (the wrapper's card), `refusedMode` = our
-  // default on a machine the check refuses (commands ask, nothing dies), said where the conversation states its mode.
-  sandbox: Object.freeze({ needs: 'nested-proc', failWords: 'connecting to sandbox server', refusedMode: 'accept-edits' }),
+  // nestedProcFact), `failWords` = the CLI's own words on a command its sandbox failed (the wrapper's card). No default mode rides it:
+  // what another mode does with the sandbox is not stated by the CLI's pages (主开发 r6248 — a measure first).
+  sandbox: Object.freeze({ needs: 'nested-proc', failWords: 'connecting to sandbox server' }),
   quota: AGY_QUOTA,            // the wall signal (passive) + the `-p /usage` reading on a Re-check or ONE per wall (no turn — agy's own changelog)
   // AUTO-RESUME'S RESUME VERB: NONE (lane agy-wall-signal). AGY_QUOTA now classifies a limit (the wall signal), and
   // `caps.autoResume` is derived signal AND verb — the 'prompt' verb this row declared (a user line on the wrapper's

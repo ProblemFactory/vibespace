@@ -479,7 +479,7 @@ export const ROWS = Object.freeze([
   ['src/installed-apps.js', 'argv[0]', 'default', 1, "listInstalled's default; agentd hands spawnEnv() (daemonEnv), the hub its display env"],
   ['src/machine-mounts.js', "'sh'", 'probe', 1, PROBE + ' (a mount path check, 6 s)'],
   ['src/machine-probes.js', 'cmd', 'probe', 1, PROBE + ' (the machine facts probes)'],
-  ['src/machine-probes.js', 'bin', 'probe', 1, PROBE + ' (the command-sandbox check: one bounded unshare of the machine\'s own user — the device agent\'s; the hub\'s rides its starter)'],
+  ['src/machine-probes.js', 'bin', 'probe', 1, PROBE + ' (the command-sandbox check: two bounded unshare steps of the machine\'s own user — the device agent\'s; the hub\'s rides its starter)'],
   ['src/server/child-starter-proc.js', 'cmd', 'upstream', 2, "B-91aa THE STARTER: the hub's timer sites' programs (the mount liveness `ls`, the port scan's `sh`, the belt's X tools) — and (B-323e, 主开发 r1299) the DETACHED start (the mount daemon: its whole env, its log; never held) — the starter was BORN of serviceEnv (src/server/child-starter.js) and adds only the names a request carries (the X / locale names, DOCKER_*); B-323e: a request marked `whole` starts its child with exactly the request's env, built by its site through serviceEnv (WHOLE_ROWS)"],
   ['src/mounts.js', "'sh'", 'probe', 1, PROBE + ' (the rclone binary copy; the modprobe shim rides the starter since B-323e\'s part 3 remainder)'],
   ['src/mounts.js', "'curl'", 'probe', 3, PROBE + ' (the rclone download, two OAuth callback pokes)'],

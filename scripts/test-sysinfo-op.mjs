@@ -383,6 +383,29 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
   try { fs.rmSync(bin, { recursive: true, force: true }); } catch {}
 }
 
+// lane lg-providers (主开发 r6246 (H)): THE NEW DEVICE OP ON A REAL DAEMON, as the routing table asks of every new op — `probe-sandbox`
+// answered by this real agent with the hub's OWN shape. The daemon runs on this suite's temp home, so its check is unarmed (never a
+// real namespace under a suite): «not checked», word for word what the hub's own function answers in this process. An agent whose
+// hello does not advertise the op is never asked: the same link, its hello read without the word, answers null at once.
+{
+  const MP = require(REPO + '/src/machine-probes.js');
+  const own = await MP.nestedProcFact({ platform: process.platform, env: process.env });
+  const sb = await Promise.race([dm.probeSandbox(), new Promise((res) => setTimeout(() => res('no answer'), 9500))]);
+  const f = sb && sb.facts;
+  const notRun = (x) => !!x && ((x.state === 'unknown' && /^not checked/.test(String(x.why))) || x.state === 'n/a');   // the daemon's env is its own (daemonEnv): either «not checked» reason
+  ok(!!f && f.state === own.state && notRun(f) && notRun(own) && typeof f.at === 'number' && Object.keys(f).sort().join() === Object.keys(own).sort().join(),
+    `r6246 (H): the real agent answers probe-sandbox with the hub's own shape and state — unarmed on a suite's home, nothing run (${JSON.stringify({ agent: f || sb, hub: own })})`);
+  const real = dm.helloInfo(), hello0 = dm.helloInfo, req0 = dm._request;
+  let asked = 0;
+  const without = { ...real, capabilities: (real.capabilities || []).filter((c) => c !== 'probe-sandbox') };
+  dm.helloInfo = () => without;
+  dm._request = function (m) { if (m && m.op === 'probe-sandbox') asked++; return req0.call(this, m); };
+  const none = await Promise.race([dm.probeSandbox(), new Promise((res) => setTimeout(() => res('hung'), 1000))]);
+  const nowRead = dm.sandboxFactNow();
+  dm.helloInfo = hello0; dm._request = req0;
+  ok(none === null && nowRead === null && asked === 0 && (real.capabilities || []).includes('probe-sandbox'), `r6246 (H): an agent whose hello lacks the word is never asked — null at once, no request (${JSON.stringify({ none, nowRead, asked })})`);
+}
+
 try { await dm.stop?.(); } catch { }
 // B-b403 (lane bl-scratch, 2026-11-17): the daemon is setsid-detached by design (it outlives a hub), and dm.stop() drops the link
 // only — so it outlived every run, adopted by the user manager. The suite ends the daemon of its own root, and waits.
