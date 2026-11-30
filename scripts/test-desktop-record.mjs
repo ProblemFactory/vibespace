@@ -256,7 +256,17 @@ function captureKeys(text, rowsText = read('src/lib/window-layout-rows.js')) {
     if (node.type === 'Property' && !node.computed && node.key && (node.key.name || node.key.value) === 'capture' && /FunctionExpression$/.test(node.value.type)) objs(node.value.body, []).forEach((o) => propKeys(o).forEach((k) => keys.add(k)));
     for (const k of Object.keys(node)) { const c = node[k]; if (Array.isArray(c)) c.forEach(rows); else if (c && typeof c.type === 'string') rows(c); }
   };
-  if (rowsText) rows(require('acorn').parse(rowsText, { ecmaVersion: 'latest', sourceType: 'module' }));
+  // B-cfe6 slice 2: a capture row MADE by a function (the conversation kinds' `capture: conversationCapture(kind)`) — every field that
+  // maker's returned row writes (`o.<key> = …`), so the chat's and the terminal's saved keys stay in the census as captureWin's did
+  const made = (node) => {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'FunctionDeclaration' && node.id && /Capture$/.test(node.id.name)) {
+      const writes = (n) => { if (!n || typeof n.type !== 'string') return; if (n.type === 'AssignmentExpression' && n.left.type === 'MemberExpression' && !n.left.computed && n.left.object.type === 'Identifier' && n.left.object.name === 'o') keys.add(n.left.property.name); for (const k of Object.keys(n)) { const c = n[k]; if (Array.isArray(c)) c.forEach(writes); else if (c && typeof c.type === 'string') writes(c); } };
+      writes(node.body);
+    }
+    for (const k of Object.keys(node)) { const c = node[k]; if (Array.isArray(c)) c.forEach(made); else if (c && typeof c.type === 'string') made(c); }
+  };
+  if (rowsText) { const RA = require('acorn').parse(rowsText, { ecmaVersion: 'latest', sourceType: 'module' }); rows(RA); made(RA); }
   return [...keys];
 }
 /** The layer law's legs over one copy of desktop-record.js — the §7 controls re-run them on patched copies. */
@@ -1504,6 +1514,13 @@ const ringDoorFailed = await ringDoorLegs(RealDM, RealLM, loadHandler());
 
 /** §10f THE BOOT RESTORE of a NAMELESS entry (layout.js restoreState): found by its openSpec's session, attached WITH its
  *  conversation id */
+// B-cfe6 slice 2: the chat's and the terminal's restore live in their ROWS (src/lib/window-layout-rows.js, registered once on the
+// world's registry): a control that patches them writes a copy of the rows and a copy of layout.js whose dispatch takes those two
+// kinds from the patched rows (both anchored edits) — layout.js's own lines and every other kind stay the product's
+const CFE6_IMPORT = "import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './window-types.js';";
+const CFE6_DISPATCH = "      if (windowTypeRestore(ws.type)?.(this.app, ws, applyPosition, restoreCtx)) {";
+const rowsVia = (layoutSrc, rowsPath) => editAnchor(editAnchor(layoutSrc, CFE6_IMPORT, CFE6_IMPORT + "\nimport { LAYOUT_ROWS as CFE6_ROWS } from " + JSON.stringify(rowsPath) + ";", 'src/lib/layout.js'),
+  CFE6_DISPATCH, "      if ((ws.type === 'chat' || ws.type === 'terminal' ? CFE6_ROWS[ws.type].restore : windowTypeRestore(ws.type))?.(this.app, ws, applyPosition, restoreCtx)) {", 'src/lib/layout.js');
 async function ringRestoreLegs(DM, LM, { quiet = false } = {}) {
   const failed = [];
   const leg = (c, n, extra) => { if (!quiet) ok(c, n, extra); if (!c) failed.push(n); return !!c; };
@@ -1908,9 +1925,11 @@ console.log('— §7 negative controls (patched copies, scripts/mutant-copy.mjs)
     ok(f.some((n) => /THE BOOT RESTORE of 工作's NAMELESS five/.test(n)), `control ring-restore-ignores-spec (2.369.340's restoreState): a nameless chat matches nothing and builds nothing — RED (${f.length})`);
   }
   {
-    const find = "{ mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined });";
-    ok(LSRC0.includes(find), 'control ring-attach-nameless: the patched line exists in layout.js');
-    const LMx = (await import(M.write('src/lib/layout.js', editAnchor(LSRC0, find, "{ mode: 'chat', backend: alive.backend || backend, machine: true });", "src/lib/layout.js"), 'ring-attach-nameless', { esm: true }))).LayoutManager;
+    // B-cfe6 slice 2: the chat's attach is its row's now (src/lib/window-layout-rows.js conversationRestore)
+    const RSRC0 = read('src/lib/window-layout-rows.js'), find = "        ? { mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined }\n";
+    ok(RSRC0.includes(find) && LSRC0.includes(CFE6_DISPATCH) && LSRC0.includes(CFE6_IMPORT), 'control ring-attach-nameless: the patched line exists in the chat\'s row (window-layout-rows.js), and layout.js\'s dispatch and import');
+    const rowsX = M.write('src/lib/window-layout-rows.js', editAnchor(RSRC0, find, "        ? { mode: 'chat', backend: alive.backend || backend, machine: true }\n", 'src/lib/window-layout-rows.js'), 'ring-attach-nameless', { esm: true });
+    const LMx = (await import(M.write('src/lib/layout.js', rowsVia(LSRC0, rowsX), 'ring-attach-nameless', { esm: true }))).LayoutManager;
     const f = await ringRestoreLegs(RealDM, LMx, { quiet: true });
     ok(f.length === 1 && f.some((n) => /each attach CARRIES the conversation id/.test(n)), `control ring-attach-nameless (2.369.340's attach): the window's openSpec names no conversation until 'attached' — RED (${f.length})`);
   }

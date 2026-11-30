@@ -522,6 +522,13 @@ const windowList = (P, TB = TB0) => {
 };
 /** R9 (a)–(g): each shape of V's row, S's window on X (built — the record's — or (b) the person's open, still attaching) — the ⧉
  *  list opened on X, then the person's visit to V. → failed names. */
+// B-cfe6 slice 2: the chat's and the terminal's restore live in their ROWS (src/lib/window-layout-rows.js, registered once on the
+// world's registry): a control that patches them writes a copy of the rows and a copy of layout.js whose dispatch takes those two
+// kinds from the patched rows (both anchored edits) — layout.js's own lines and every other kind stay the product's
+const CFE6_IMPORT = "import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './window-types.js';";
+const CFE6_DISPATCH = "      if (windowTypeRestore(ws.type)?.(this.app, ws, applyPosition, restoreCtx)) {";
+const rowsVia = (layoutSrc, rowsPath) => editAnchor(editAnchor(layoutSrc, CFE6_IMPORT, CFE6_IMPORT + "\nimport { LAYOUT_ROWS as CFE6_ROWS } from " + JSON.stringify(rowsPath) + ";", 'src/lib/layout.js'),
+  CFE6_DISPATCH, "      if ((ws.type === 'chat' || ws.type === 'terminal' ? CFE6_ROWS[ws.type].restore : windowTypeRestore(ws.type))?.(this.app, ws, applyPosition, restoreCtx)) {", 'src/lib/layout.js');
 async function r9Legs({ DM = RealDM, LM = RealLM, install = null, quiet = false, legs = null } = {}) {
   const failed = [];
   const leg = (c, n, extra) => { if (!quiet) ok(c, n, extra); if (!c) failed.push(n); return !!c; };
@@ -2092,9 +2099,12 @@ await section('§6 MUTANTS — each fix removed turns its own legs RED', async (
     const other = await dm9(D9s.replace(key, '    const sid = !w.openSpec && w.serverSessionId && census.live.some((s) => s.id === w.serverSessionId) ? String(w.serverSessionId) : doorSessionOf(w, census.live);\n'), 'r9-two-resolvers-verdict');
     const fv = await r9Legs({ DM: other, install: install9, quiet: true, legs: ['f', 'g'] });
     ok(fv.some((n) => n.startsWith('§R9 (f):')) && fv.some((n) => n.startsWith('§R9 (g):')), `mutant r9-two-resolvers (the verdict reads the server id first, the restore keeps its own ladder): where the two names disagree the verdict and the restore part — S's copy restored (its attach raised X's window), D's real window never built — (f)(g) RED (${fv.length}: ${heads(fv)})`);
-    const alive = "        // (desktop-record liveSessionOf — r9: a row whose session, so resolved, this page shows is a copy: never restored here)\n        const alive = liveSessionOf(ws, activeSessions);\n";
-    ok(L9s.includes(alive), 'mutant r9-two-resolvers (restore side): the patched lines exist in layout.js');
-    const LMr = (await import(pathToFileURL(M.write('src/lib/layout.js', editAnchor(L9s, alive, "        const alive = (ws.serverSessionId && activeSessions.find((s) => s.id === ws.serverSessionId)) || liveSessionOf(ws, activeSessions);\n", "src/lib/layout.js"), 'r9-two-resolvers-restore', { esm: true })).href)).LayoutManager;
+    // B-cfe6 slice 2: the chat's restore ladder is its row's now (src/lib/window-layout-rows.js conversationRestore — the chat's alone,
+    // as the release's chat branch was)
+    const R9s = read('src/lib/window-layout-rows.js'), alive = "    const alive = ctx.liveSessionOf(ws, ctx.activeSessions);\n";
+    ok(R9s.includes(alive) && L9s.includes(CFE6_DISPATCH) && L9s.includes(CFE6_IMPORT), 'mutant r9-two-resolvers (restore side): the patched line exists in the chat\'s row (window-layout-rows.js), and layout.js\'s dispatch and import');
+    const rowsR = M.write('src/lib/window-layout-rows.js', editAnchor(R9s, alive, "    const alive = (kind === 'chat' && ws.serverSessionId && ctx.activeSessions.find((s) => s.id === ws.serverSessionId)) || ctx.liveSessionOf(ws, ctx.activeSessions);\n", 'src/lib/window-layout-rows.js'), 'r9-two-resolvers-restore', { esm: true });
+    const LMr = (await import(pathToFileURL(M.write('src/lib/layout.js', rowsVia(L9s, rowsR), 'r9-two-resolvers-restore', { esm: true })).href)).LayoutManager;
     const fr9 = await r9Legs({ LM: LMr, install: install9, quiet: true, legs: ['f', 'g'] });
     ok(fr9.length === 1 && fr9[0].startsWith('§R9 (g):'), `mutant r9-two-resolvers (restore side: restoreState keeps its own order — the server id first): D's row passes the verdict, its restore attaches S and raises X's window — (g) RED, (f) green (the verdict settles it first) (${fr9.length}: ${heads(fr9)})`);
     const list = "    const listed = (this.app.sidebar?._webuiSessions || []).filter((s) => s && s.id != null), named = new Set(listed.map((s) => String(s.id)));\n";

@@ -1459,60 +1459,10 @@ class LayoutManager {
           try { track('event', 'window-no-openspec:' + win.type); } catch {}
         }
       }
-      // For terminals, save both webui session id and claude session id + overrides
-      if (win.type === 'terminal' && termSession) {
-        winState.serverSessionId = termSession.sessionId;
-        const allSess = this.app.sidebar?._allSessions || [];
-        const match = allSess.find(s => s.webuiId === termSession.sessionId);
-        if (match) {
-          winState.backend = match.backend || 'claude';
-          // never the webui id (match.sessionId === match.webuiId before the
-          // CLI reports a real id — long window on remote spawns); a bogus
-          // backendSessionId makes every other client's rematch miss
-          winState.backendSessionId = match.backendSessionId
-            || (match.sessionId && match.sessionId !== match.webuiId ? match.sessionId : null);
-          winState.claudeSessionId = legacyIdFor(winState.backend, winState.backendSessionId);
-          winState.cwd = match.cwd || '';
-        }
-        // Save per-terminal overrides
-        if (termSession.overrides) winState.terminalOverrides = termSession.overrides;
-        // Save editor split-pane state (Ctrl+G)
-        if (win._editorState) winState.editorState = win._editorState;
-      }
-      // For chat windows, save session id and claude session id + cwd
-      if (win.type === 'chat' && termSession) {
-        winState.serverSessionId = termSession.sessionId;
-        const allSess = this.app.sidebar?._allSessions || [];
-        const match = allSess.find(s => s.webuiId === termSession.sessionId);
-        if (match) {
-          winState.backend = match.backend || 'claude';
-          winState.backendSessionId = match.backendSessionId
-            || (match.sessionId && match.sessionId !== match.webuiId ? match.sessionId : null); // see terminal branch
-          winState.claudeSessionId = legacyIdFor(winState.backend, winState.backendSessionId);
-          winState.cwd = match.cwd || '';
-        }
-      }
-      // Identity fallback from openSpec: a window whose server session died
-      // (stale serverId, not in _allSessions) would otherwise persist with NO
-      // backendSessionId — restoreState then can't rematch it after refresh
-      if ((win.type === 'chat' || win.type === 'terminal') && !winState.backendSessionId && win._openSpec?.backendSessionId) {
-        winState.backend = win._openSpec.backend || 'claude';
-        winState.backendSessionId = win._openSpec.backendSessionId;
-        winState.claudeSessionId = legacyIdFor(winState.backend, winState.backendSessionId);
-        if (!winState.cwd) winState.cwd = win._openSpec.cwd || '';
-      }
-      // …and a window born for a KNOWN conversation (a resume — session-lifecycle createSession's `_conversation`) names it
-      // before its create answers (lane layout-stopped-window: the resume-all's new windows were captured with no identity)
-      if ((win.type === 'chat' || win.type === 'terminal') && !winState.backendSessionId && win._conversation?.backendSessionId) {
-        winState.backend = win._conversation.backend || 'claude';
-        winState.backendSessionId = win._conversation.backendSessionId;
-        winState.claudeSessionId = legacyIdFor(winState.backend, winState.backendSessionId);
-        if (!winState.cwd) winState.cwd = win._conversation.cwd || '';
-        if (win._conversation.hostId && !win._openSpec) winState.hostId = win._conversation.hostId; // its host WITH it (r2 — hostOf: a recipe names its own)
-      }
-      // A kind's own saved fields (an explorer's folder + host, a viewer's or editor's file, a web view's URL) are ITS registration's
-      // capture row (B-cfe6: window-types windowTypeCapture), never a literal type branch here
-      Object.assign(winState, windowTypeCapture(win) || {});
+      // A kind's own saved fields (an explorer's folder + host, a viewer's or editor's file, a web view's URL; a chat's or a terminal's
+      // session identity — slice 2, r6504) are ITS registration's capture row (B-cfe6: window-types windowTypeCapture), never a
+      // literal type branch here; the context is the page's facts a conversation kind is saved by
+      Object.assign(winState, windowTypeCapture(win, { session: termSession, sessions: this.app.sidebar?._allSessions || [], legacyIdFor }) || {});
       // Tab chain persistence (+ §4.6's layout / split — a missing layout reads
       // as 'tabs', so old records need no migration; a PHONE carries the split
       // it cannot display and never writes its own flattening back)
@@ -1638,6 +1588,8 @@ class LayoutManager {
       }, 2000);
     };
 
+    // B-cfe6 slice 2 (r6504): the page's facts a conversation kind's restore row reads (window-layout-rows.js conversationRestore)
+    const restoreCtx = { activeSessions, allSessions, liveSessionOf, hostOf, savedWindowName, collectStopped, placeholder: (w) => this._placeholderAt(w, applyPosition) };
     this.app.wm._restoring = true; this.app._replayStart = replayAt && typeof replayAt === 'object' ? replayAt : null; // batch mode: suppress per-window O(all-windows) bookkeeping (see window.js _notify) · B-c87d r558: this loop's opens start at the replay's act
     try {
     for (const ws of state.windows) {
@@ -1645,89 +1597,9 @@ class LayoutManager {
       // not built; one another door built while the reads above were out (an overlapping replay — a refusal's reconcile, a
       // switch back) stands — a second build would re-key over it in wm.windows and orphan the first one's element
       if (ws.winId && this.app.wm.windows.has(String(ws.winId))) continue;
-      if (ws.type === 'terminal') {
-        const backend = ws.backend || ws.openSpec?.backend || 'claude';
-        const backendSessionId = ws.backendSessionId || ws.claudeSessionId || ws.openSpec?.backendSessionId;
-        // the conversation id, else the serverSessionId, else a NAMELESS entry's recipe (lane layout-stale-record-sync) — THE ONE
-        // resolution every copy verdict reads too (desktop-record liveSessionOf, r9)
-        const alive = liveSessionOf(ws, activeSessions);
-        if (alive) {
-          const customName = this.app.sidebar?.getCustomName(backendSessionId || alive.backendSessionId || alive.claudeSessionId);
-          const winInfo = this.app.attachSession(alive.id, customName || alive.name, alive.cwd, { backend: alive.backend || backend, mode: alive.mode || 'terminal', machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined });
-          applyPosition(winInfo, ws);
-          // Restore split-pane editor if it was active (Ctrl+G)
-          if (ws.editorState && winInfo) {
-            setTimeout(() => {
-              this.app.wm.focusWindow(winInfo.id);
-              this.app._openExternalEditor(ws.editorState.filePath, ws.editorState.signalPath);
-            }, 500);
-          }
-        } else if (backendSessionId) {
-          // Terminal session not alive — open as view-only chat history
-          const cwd = ws.cwd || '';
-          const customName = this.app.sidebar?.getCustomName(backendSessionId);
-          const stoppedMatch = allSessions.find(s =>
-            (s.backendSessionId || s.sessionId) === backendSessionId && (s.backend || 'claude') === backend
-          );
-          if (stoppedMatch) {
-            const rOpts = { backend, backendSessionId, hostId: hostOf(ws) || undefined };
-            const viewWin = this.app.viewSession(stoppedMatch.sessionId, stoppedMatch.cwd, customName || stoppedMatch.name || savedWindowName(ws) || 'Session', rOpts);
-            if (viewWin) applyPosition(viewWin, ws);
-            collectStopped(stoppedMatch.sessionId, stoppedMatch.cwd, customName || stoppedMatch.name || savedWindowName(ws) || 'Session', rOpts);
-          } else if (hostOf(ws)) {
-            // REMOTE session: /api/sessions is LOCAL discovery only, so a
-            // remote session can never stoppedMatch — restore it view-only
-            // from the openSpec identity (viewSession is host-capable and
-            // prefetches the transcript); dropping it silently lost the
-            // window on every restore (audit 2.192.0)
-            const rOpts = { backend, backendSessionId, hostId: hostOf(ws) }; // the recipe's host, else the entry's own (a born / carried name — r2)
-            const viewWin = this.app.viewSession(backendSessionId, cwd, customName || savedWindowName(ws) || 'Session', rOpts);
-            if (viewWin) applyPosition(viewWin, ws);
-            collectStopped(backendSessionId, cwd, customName || savedWindowName(ws) || 'Session', rOpts);
-          } else this._placeholderAt(ws, applyPosition); // UNBUILT IS NOT DROPPED (lane layout-stopped-window): no transcript here — a placeholder (a press resumes)
-        } else this._placeholderAt(ws, applyPosition); // …nothing names its conversation (a nameless entry): a placeholder with its name
-      } else if (ws.type === 'chat') {
-        const backend = ws.backend || ws.openSpec?.backend || 'claude';
-        const bsid0 = ws.backendSessionId || ws.claudeSessionId || ws.openSpec?.backendSessionId; // see terminal branch
-        const backendSessionId = bsid0 && bsid0 !== ws.serverSessionId ? bsid0 : null;
-        // the conversation id, else the serverSessionId, else — A NAMELESS ENTRY (lane layout-stale-record-sync — 工作's five windows
-        // after the phone's early save: no ids, it used to match nothing here and build nothing; 20 s later the page dropped it as
-        // 'unbuilt' and the server took 工作 5 → 0) — its recipe's session. THE ONE resolution: every copy verdict reads it too
-        // (desktop-record liveSessionOf — r9: a row whose session, so resolved, this page shows is a copy: never restored here)
-        const alive = liveSessionOf(ws, activeSessions);
-        if (alive) {
-          const customName = this.app.sidebar?.getCustomName(backendSessionId || alive.backendSessionId || alive.claudeSessionId);
-          // the attach CARRIES the conversation id: the window's openSpec names it before the attach answers (a capture in
-          // between — a save of the waking page — wrote the window with no identity at all)
-          const winInfo = this.app.attachSession(alive.id, customName || alive.name, alive.cwd, { mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined });
-          applyPosition(winInfo, ws);
-        } else if (backendSessionId) {
-          // Session not alive (server/machine restarted) — open as view-only
-          // so user sees history and can click Resume
-          const cwd = ws.cwd || '';
-          const customName = this.app.sidebar?.getCustomName(backendSessionId);
-          const stoppedMatch = allSessions.find(s =>
-            (s.backendSessionId || s.sessionId) === backendSessionId && (s.backend || 'claude') === backend
-          );
-          if (stoppedMatch) {
-            const rOpts = { backend, backendSessionId, hostId: hostOf(ws) || undefined };
-            const viewWin = this.app.viewSession(stoppedMatch.sessionId, stoppedMatch.cwd, customName || stoppedMatch.name || savedWindowName(ws) || 'Session', rOpts);
-            if (viewWin) applyPosition(viewWin, ws);
-            collectStopped(stoppedMatch.sessionId, stoppedMatch.cwd, customName || stoppedMatch.name || savedWindowName(ws) || 'Session', rOpts);
-          } else if (hostOf(ws)) {
-            // REMOTE session: /api/sessions is LOCAL discovery only, so a
-            // remote session can never stoppedMatch — restore it view-only
-            // from the openSpec identity (viewSession is host-capable and
-            // prefetches the transcript); dropping it silently lost the
-            // window on every restore (audit 2.192.0)
-            const rOpts = { backend, backendSessionId, hostId: hostOf(ws) }; // the recipe's host, else the entry's own (a born / carried name — r2)
-            const viewWin = this.app.viewSession(backendSessionId, cwd, customName || savedWindowName(ws) || 'Session', rOpts);
-            if (viewWin) applyPosition(viewWin, ws);
-            collectStopped(backendSessionId, cwd, customName || savedWindowName(ws) || 'Session', rOpts);
-          } else this._placeholderAt(ws, applyPosition); // UNBUILT IS NOT DROPPED (lane layout-stopped-window): see the terminal branch
-        } else this._placeholderAt(ws, applyPosition); // …a nameless entry (09:18:22's seven): a placeholder, never 'unbuilt'
-      } else if (windowTypeRestore(ws.type)?.(this.app, ws, applyPosition)) {
-        // the kind's own restore row (B-cfe6): an explorer, an editor, a viewer, a hex viewer, a web view — its registration reopens and places it
+      if (windowTypeRestore(ws.type)?.(this.app, ws, applyPosition, restoreCtx)) {
+        // the kind's own restore row (B-cfe6): a terminal and a chat (slice 2: reattached, viewed or held as a placeholder), an
+        // explorer, an editor, a viewer, a hex viewer, a web view — its registration reopens and places it
       } else if (ws.openSpec?.action) {
         // Generic fallback: any window that records an openSpec (settings,
         // desktop, usage, task detail/log, session props, workflow…) restores

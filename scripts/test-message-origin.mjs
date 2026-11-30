@@ -802,7 +802,7 @@ console.log('§5 VIBESPACE\'S OWN RECORD (B-9a2e + B-3d90 item 2): what VibeSpac
     const assigns = [], reports = [];
     const walkI = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const rel = d + '/' + e.name; if (e.isDirectory()) walkI(rel); else if (e.name.endsWith('.js')) { const t = read(rel); const a = (t.match(/\.backendSessionId = /g) || []).length, r = (t.match(/sent-record\.js'\)\.adoptFor\(/g) || []).length; if (a) assigns.push(`${rel}:${a}`); if (r) reports.push(`${rel}:${r}`); } } };
     walkI('src');
-    const NOT_A_LIVE_SESSION = { 'src/lib/layout.js:4': 'the page\'s own copy of a conversation (its window layout), never a live session' };
+    const NOT_A_LIVE_SESSION = { 'src/lib/window-layout-rows.js:3': 'the page\'s own copy of a conversation (its window layout — the chat\'s and the terminal\'s capture row since B-cfe6 slice 2, was layout.js:4), never a live session' };
     const live2 = assigns.filter((x) => !NOT_A_LIVE_SESSION[x]);
     ok(`…every road that sets a live session's id reports it (${reports.join(', ')}): codex's thread id, claude's id line, ACP's session id, the lock capture (both its callers), the codex thread match at create and at boot — the page's own copies named (${Object.keys(NOT_A_LIVE_SESSION).join(', ')})`,
       live2.join() === reports.join() && reports.join() === 'src/claude-lock-capture.js:1,src/server/boot-restore.js:1,src/server/stdout/acp-events.js:1,src/server/stdout/claude-stream-json.js:1,src/server/stdout/codex-events.js:1,src/ws-create.js:1' && assigns.length === live2.length + 1, { assigns, reports });

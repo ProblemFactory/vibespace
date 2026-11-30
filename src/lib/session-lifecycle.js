@@ -9,6 +9,7 @@ import { unknownRowOf } from './resume-pacer.js'; // B-f64b cure: a row still be
 import { stampAt as when, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { settingsDoor } from './need-line.js'; // lane ui-needs-a-button pick 5: the billing menu's setting row
 import { registerWindowType, replayOpenSpec as replayOpenSpecViaRegistry, svgIcon16 } from './window-types.js';
+import { LAYOUT_ROWS } from './window-layout-rows.js';   // B-cfe6 slice 2: the terminal's and the chat's layout rows
 import { TerminalSession } from './terminal.js';
 import { api, escHtml, estDisplayPair, fetchJson, hostStateChip, showConfirmDialog, showContextMenu, showToast, stripCwdHostLabel } from './utils.js';
 import { endNotice } from '../job-model.js'; // B-70f9 ② (PURE): a conversation's jobs that still run, named at its end
@@ -2477,10 +2478,12 @@ registerWindowType({
   type: 'terminal', label: 'Terminal', persist: false,
   icon: svgIcon16('<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4.5 7l2 2-2 2M8.5 11h3"/>'),
   action: 'attachTmuxSession', replay: (app, spec) => app.attachTmuxSession(spec.tmuxTarget, spec.name, spec.cwd, { replay: true }),
+  ...LAYOUT_ROWS.terminal,   // B-cfe6 slice 2: its layout rows (src/lib/window-layout-rows.js)
 });
 registerWindowType({
   type: 'chat', label: 'Chat', persist: false,
   icon: svgIcon16('<path d="M2 3a2 2 0 012-2h8a2 2 0 012 2v6a2 2 0 01-2 2H6l-4 3V3z"/>'),
   // attachSession opens a chat OR terminal window by spec.mode — registered on its home kind.
   actions: { attachSession: replayAttachSession, viewSession: replayViewSession, viewSubagent: replayViewSubagent },
+  ...LAYOUT_ROWS.chat,   // B-cfe6 slice 2: its layout rows (src/lib/window-layout-rows.js)
 });

@@ -43,7 +43,8 @@ export const FAMILIES = {
   foryou: { ids: FORYOU_TYPES, owners: [{ file: 'src/foryou-actions.js' }] },
   // B-cfe6 (window-restore-hook): a window KIND is ONE registration (src/lib/window-types.js registerWindowType: its icon, its replay, its
   // layout capture and restore rows) — counted in src/lib/layout.js only (`files`: the family's scope; the kinds' own names are common
-  // words elsewhere), where the literal type branches left (chat, terminal, the presets' match keys) only fall
+  // words elsewhere), where the literal type branches left (the presets' match keys, the few chat / terminal reads outside capture and
+  // restore — B-cfe6 slice 2 moved those two kinds' capture and restore onto their rows: 25 → 19) only fall
   wintype: { ids: ['terminal', 'chat', 'files', 'editor', 'viewer', 'hex-viewer', 'browser', 'stage-placeholder'], owners: [{ file: 'src/lib/window-types.js' }], files: /^src\/lib\/layout\.js$/ },
 };
 

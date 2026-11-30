@@ -294,7 +294,17 @@ function captureKeys(text, rowsText = read('src/lib/window-layout-rows.js')) {
     if (node.type === 'Property' && !node.computed && node.key && (node.key.name || node.key.value) === 'capture' && /FunctionExpression$/.test(node.value.type)) objs(node.value.body, []).forEach((o) => propKeys(o).forEach((k) => keys.add(k)));
     for (const k of Object.keys(node)) { const c = node[k]; if (Array.isArray(c)) c.forEach(rows); else if (c && typeof c.type === 'string') rows(c); }
   };
-  if (rowsText) rows(require('acorn').parse(rowsText, { ecmaVersion: 'latest', sourceType: 'module' }));
+  // B-cfe6 slice 2: a capture row MADE by a function (the conversation kinds' `capture: conversationCapture(kind)`) — every field that
+  // maker's returned row writes (`o.<key> = …`), so the chat's and the terminal's saved keys stay in the census as captureWin's did
+  const made = (node) => {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'FunctionDeclaration' && node.id && /Capture$/.test(node.id.name)) {
+      const writes = (n) => { if (!n || typeof n.type !== 'string') return; if (n.type === 'AssignmentExpression' && n.left.type === 'MemberExpression' && !n.left.computed && n.left.object.type === 'Identifier' && n.left.object.name === 'o') keys.add(n.left.property.name); for (const k of Object.keys(n)) { const c = n[k]; if (Array.isArray(c)) c.forEach(writes); else if (c && typeof c.type === 'string') writes(c); } };
+      writes(node.body);
+    }
+    for (const k of Object.keys(node)) { const c = node[k]; if (Array.isArray(c)) c.forEach(made); else if (c && typeof c.type === 'string') made(c); }
+  };
+  if (rowsText) { const RA = require('acorn').parse(rowsText, { ecmaVersion: 'latest', sourceType: 'module' }); rows(RA); made(RA); }
   return [...keys];
 }
 
@@ -311,6 +321,11 @@ console.log('— §8 THE CAPTURE CENSUS over src/lib/layout.js (COPIED VERBATIM 
   leg(LT.includes(SNAP) && J(captureKeys(LT.replace(SNAP, '      winState.dockSide = win._dock;\n' + SNAP)).filter((k) => layerOf(k) == null)) === J(['dockSide']), '§8 RED control: a capture writing a field no layer names (winState.dockSide) is RED, by name');
   const RW = read('src/lib/window-layout-rows.js');
   leg(RW.includes('{ browserUrl: win._browserUrl }') && J(captureKeys(LT, RW.replace('{ browserUrl: win._browserUrl }', '{ browserUrl: win._browserUrl, browserTab: win._tab }')).filter((k) => layerOf(k) == null)) === J(['browserTab']) && cap.includes('explorerPath') && cap.includes('browserUrl'), '§8 RED control (B-cfe6): a window kind\'s capture row returning a field no layer names (browserTab) is RED, by name — the rows\' keys are read (explorerPath, browserUrl among them)');
+  // B-cfe6 slice 2: the chat's and the terminal's saved keys come from their capture MAKER (window-layout-rows.js conversationCapture);
+  // a field it writes that no layer names is RED, by name
+  const CM = "        o.cwd = match.cwd || '';\n";
+  leg(RW.includes(CM) && J(captureKeys(LT, RW.replace(CM, CM + '        o.paneTab = win._tab;\n')).filter((k) => layerOf(k) == null)) === J(['paneTab']) && ['serverSessionId', 'backendSessionId', 'terminalOverrides', 'editorState', 'hostId'].every((k) => cap.includes(k)),
+    '§8 RED control (B-cfe6 slice 2): a field the conversation kinds\' capture maker writes that no layer names (paneTab) is RED, by name — and the chat\'s / terminal\'s saved keys are in the census', J(cap));
   leg(!captureKeys(LT.replace('  captureWin(win, id = win?.id) {', "  // winState.dockSide = win._dock; 'winState.sidebarWidth = 1'\n  captureWin(win, id = win?.id) {")).filter((k) => layerOf(k) == null).length, '§8 control: the same assignment in a comment and a string captures nothing (acorn reads code only)');
 }
 

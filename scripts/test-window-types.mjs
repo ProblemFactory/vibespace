@@ -502,22 +502,24 @@ console.log('the layout rows of a window kind (B-cfe6)');
   let threw = ''; try { wt.registerWindowType({ type: 'cfe6-bad', capture: 'nope' }); } catch (e) { threw = String(e.message); }
   ok(/capture.*must be a function/.test(threw), 'a capture row that is not a function is refused at registration', threw);
   const L = read('src/lib/layout.js');
-  ok(/Object\.assign\(winState, windowTypeCapture\(win\) \|\| \{\}\);/.test(L) && /\} else if \(windowTypeRestore\(ws\.type\)\?\.\(this\.app, ws, applyPosition\)\) \{/.test(L)
+  ok(/Object\.assign\(winState, windowTypeCapture\(win, \{ session: termSession, sessions: this\.app\.sidebar\?\._allSessions \|\| \[\], legacyIdFor \}\) \|\| \{\}\);/.test(L) && /if \(windowTypeRestore\(ws\.type\)\?\.\(this\.app, ws, applyPosition, restoreCtx\)\) \{/.test(L)
+    && !/if \(win\.type === 'terminal' && termSession\) \{/.test(L) && !/if \(win\.type === 'chat' && termSession\) \{/.test(L) && !/\(win\.type === 'chat' \|\| win\.type === 'terminal'\) && !winState\.backendSessionId/.test(L)   // stale-pins: kept (absence checks: slice 2's capture branches gone)
+    && !/\} else if \(ws\.type === 'chat'\) \{\n\s*const backend = ws\.backend \|\| ws\.openSpec\?\.backend \|\| 'claude';\n\s*const bsid0/.test(L)   // stale-pins: kept (absence checks: slice 2's chat / terminal capture and restore branches gone)
     && !/if \(win\.type === 'browser' && win\._browserUrl\) \{\n\s*winState\.browserUrl/.test(L) && !/\} else if \(ws\.type === 'files'\) \{\n\s*const winInfo = this\.app\.openFileExplorer/.test(L),   // stale-pins: kept (absence checks: the literal branches gone)
-    'layout.js captures a kind\'s own fields and restores a saved window through the rows — the literal explorer / editor / viewer / web-view branches of captureState and restoreState are gone');
-  const rows = { 'src/lib/app.js': ['files', 'editor'], 'src/lib/file-viewer.js': ['viewer', 'hex-viewer'], 'src/lib/browser-window.js': ['browser'] };
+    'layout.js captures a kind\'s own fields and restores a saved window through the rows — the literal explorer / editor / viewer / web-view branches of captureState and restoreState are gone, and (slice 2) the chat\'s and the terminal\'s too, each handed the page\'s facts as a context');
+  const rows = { 'src/lib/app.js': ['files', 'editor'], 'src/lib/file-viewer.js': ['viewer', 'hex-viewer'], 'src/lib/browser-window.js': ['browser'], 'src/lib/session-lifecycle.js': ['terminal', 'chat'] };
   const missing = [];
   for (const [f, kinds] of Object.entries(rows)) { const t = read(f); for (const k of kinds) { const i = t.indexOf(`type: '${k}', label:`); const j = i < 0 ? -1 : t.indexOf('\n});', i); const blk = i < 0 ? '' : t.slice(i, j); const spread = /^[a-z]+$/.test(k) ? `...LAYOUT_ROWS.${k},` : `...LAYOUT_ROWS['${k}'],`; if (!blk.includes(spread) || !/from '\.\/window-layout-rows\.js'/.test(t)) missing.push(`${f}:${k}`); } }
-  ok(!missing.length, 'the five stateless core kinds (explorer, editor, viewer, hex viewer, web view) each spread their layout row from the one rows module into their own registration', missing.join(', '));
+  ok(!missing.length, 'the seven core kinds (explorer, editor, viewer, hex viewer, web view; slice 2: terminal, chat) each spread their layout row from the one rows module into their own registration', missing.join(', '));
   // the rows themselves (src/lib/window-layout-rows.js, pure): each reopens on its saved state and places the window; a state not its own is declined
   const { LAYOUT_ROWS } = await import('../src/lib/window-layout-rows.js');
   const opened = [], put = [], place = (w, ws) => put.push([w && w.id, ws.left]);
   const app2 = { openFileExplorer: (p, o) => (opened.push(['files', p, o.host]), { id: 'fx' }), openEditor: (p, n, o) => (opened.push(['editor', p, n, !!o.view]), { id: 'ed' }), openBrowser: (u, o) => (opened.push(['browser', u, o.proxy]), { id: 'br' }) };
   const R2 = [LAYOUT_ROWS.files.restore(app2, { explorerPath: '/a', explorerHost: 'h1', left: 1 }, place), LAYOUT_ROWS.editor.restore(app2, { filePath: '/b/c.md', openSpec: { action: 'openFile' }, left: 2 }, place),
     LAYOUT_ROWS.browser.restore(app2, { browserUrl: 'https://x.test/', openSpec: { proxy: 'p' }, left: 3 }, place), LAYOUT_ROWS.editor.restore(app2, { left: 4 }, place), LAYOUT_ROWS.browser.restore(app2, { left: 5 }, place), LAYOUT_ROWS.viewer.restore(app2, { left: 6 }, place)];
-  ok(Object.keys(LAYOUT_ROWS).sort().join() === 'browser,editor,files,hex-viewer,viewer' && Object.values(LAYOUT_ROWS).every((r) => typeof r.capture === 'function' && typeof r.restore === 'function')
+  ok(Object.keys(LAYOUT_ROWS).sort().join() === 'browser,chat,editor,files,hex-viewer,terminal,viewer' && Object.values(LAYOUT_ROWS).every((r) => typeof r.capture === 'function' && typeof r.restore === 'function')
     && JSON.stringify(R2) === '[true,true,true,false,false,false]' && JSON.stringify(opened) === '[["files","/a","h1"],["editor","/b/c.md","c.md",true],["browser","https://x.test/","p"]]' && JSON.stringify(put) === '[["fx",1],["ed",2],["br",3]]',
-    'the rows module holds the five kinds\' rows: the explorer, the editor (a view-door window as one) and the web view reopen on their saved state and are placed; an editor, a web view or a viewer with no file / page declines (the generic replay tries it)', JSON.stringify({ R2, opened, put }));
+    'the rows module holds the seven kinds\' rows: the explorer, the editor (a view-door window as one) and the web view reopen on their saved state and are placed; an editor, a web view or a viewer with no file / page declines (the generic replay tries it)', JSON.stringify({ R2, opened, put }));
   // B-b35b (2.369.426), carried into the rows: the viewer's and the hex viewer's restore open is the restore's OWN (restored: true), so a
   // window built late yields a phone's window on show (file-viewer.js quietNow)
   const vOpen = [], vWins = new Map(), vApp = { wm: { windows: vWins }, openFile: (p0, n0, o0) => { vOpen.push([p0, n0, o0]); vWins.set('v' + vOpen.length, { id: 'v' + vOpen.length, type: o0.hex ? 'hex-viewer' : 'viewer' }); } };
@@ -551,6 +553,52 @@ console.log('the layout rows of a window kind (B-cfe6)');
   const c1 = wt.windowTypeCapture({ type: 'cfe6-files', _explorerPath: '/a' }), c2 = wt.windowTypeCapture({ type: 'cfe6-files', _explorerPath: '/a', _explorerHost: 'h1' }), c0 = wt.windowTypeCapture({ type: 'cfe6-files' });
   ok(JSON.stringify(c1) === '{"explorerPath":"/a"}' && JSON.stringify(c2) === '{"explorerPath":"/a","explorerHost":"h1"}' && c0 === null && !Object.prototype.hasOwnProperty.call(c1, 'explorerHost'),
     'an explorer\'s saved state keeps its host only when it has one — a field a row leaves undefined is not saved (the release\'s fields, byte for byte)', JSON.stringify({ c1, c2, c0 }));
+  // ── B-cfe6 SLICE 2 (主开发 r6504): THE CHAT AND THE TERMINAL — saved and restored by their session's identity, through their rows ──
+  // CAPTURE, a leg a kind against the release's saved shape (the release's own literal branches of captureState, their keys in order)
+  const legacy = (b, id) => (b === 'claude' ? id : null), sess = [{ webuiId: 'w1', backend: 'claude', backendSessionId: 'b1', cwd: '/c' }, { webuiId: 'w2', sessionId: 'w2', cwd: '/c2' }];
+  const CONV_SHAPE = [
+    ['terminal', { _editorState: { filePath: '/e' } }, { session: { sessionId: 'w1', overrides: { x: 1 } } }, '{"serverSessionId":"w1","backend":"claude","backendSessionId":"b1","claudeSessionId":"b1","cwd":"/c","terminalOverrides":{"x":1},"editorState":{"filePath":"/e"}}'],
+    ['chat', { _editorState: { filePath: '/e' } }, { session: { sessionId: 'w1', overrides: { x: 1 } } }, '{"serverSessionId":"w1","backend":"claude","backendSessionId":"b1","claudeSessionId":"b1","cwd":"/c"}'],
+    ['chat', { _openSpec: { backend: 'codex', backendSessionId: 'o1', cwd: '/o' } }, { session: { sessionId: 'w2' } }, '{"serverSessionId":"w2","backend":"codex","backendSessionId":"o1","claudeSessionId":null,"cwd":"/c2"}'],
+    ['terminal', { _conversation: { backend: 'claude', backendSessionId: 'k1', cwd: '/k', hostId: 'h1' } }, {}, '{"backend":"claude","backendSessionId":"k1","claudeSessionId":"k1","cwd":"/k","hostId":"h1"}'],
+    ['chat', { _openSpec: { action: 'attachSession' }, _conversation: { backendSessionId: 'k2', hostId: 'h2' } }, {}, '{"backend":"claude","backendSessionId":"k2","claudeSessionId":"k2","cwd":""}'],
+    ['terminal', {}, {}, '{}'],
+  ];
+  const convOff = (rows, pre) => { for (const k of ['terminal', 'chat']) if (!wt.getWindowType(pre + k)) wt.registerWindowType({ type: pre + k, label: 'x', ...rows[k] });
+    return CONV_SHAPE.filter(([k, w, c, want]) => JSON.stringify(wt.windowTypeCapture({ type: pre + k, ...w }, { sessions: sess, legacyIdFor: legacy, ...c })) !== want).map(([k, w, c]) => `${k} ${JSON.stringify(w)} ⇒ ${JSON.stringify(wt.windowTypeCapture({ type: pre + k, ...w }, { sessions: sess, legacyIdFor: legacy, ...c }))}`); };
+  const convNow = convOff(LAYOUT_ROWS, 'cfe6-conv-');
+  ok(!convNow.length, 'the terminal\'s and the chat\'s capture rows save the release\'s own shape — the session\'s ids and folder, a terminal\'s overrides and split editor (never a chat\'s), the openSpec and the resume\'s identity fallbacks, the host only with no recipe', convNow.join(' · '));
+  // RED: a copy of the rows module whose resume fallback is gone and whose terminal keeps no split editor fails the same compare, by kind
+  const RF = "    if (!o.backendSessionId && win._conversation?.backendSessionId) {", RE = "        if (win._editorState) o.editorState = win._editorState;\n";
+  const redConv = RSRC.includes(RF) && RSRC.includes(RE) ? RSRC.replace(RF, "    if (false && win._conversation?.backendSessionId) {").replace(RE, '') : null;
+  const RED_CONV = redConv ? (await import('data:text/javascript;base64,' + Buffer.from(redConv).toString('base64'))).LAYOUT_ROWS : null;
+  const convRed = RED_CONV ? convOff(RED_CONV, 'cfe6-conv-red-') : null;
+  ok(!!convRed && convRed.some((x) => x.startsWith('terminal {"_editorState"')) && convRed.some((x) => x.startsWith('terminal {"_conversation"')), 'RED CONTROL: a copy of the rows with the resume fallback gone and the terminal\'s split editor not kept fails the same compare, by kind', convRed ? convRed.join(' · ') : 'the anchors were not found');
+  // RESTORE: every road of the release's two branches — attached when alive, view-only when stopped here or remote, a placeholder otherwise
+  const roads = (rowsOf, kind) => {
+    const calls = [], app3 = { sidebar: { getCustomName: (id) => (id === 'b1' ? 'Named' : null) }, attachSession: (...a) => (calls.push(['attach', ...a]), { id: 'a-' + a[0] }), viewSession: (...a) => (calls.push(['view', ...a]), { id: 'v-' + a[0] }), wm: { focusWindow() { } }, _openExternalEditor() { } };
+    const live = [{ id: 'srv1', name: 'Live', cwd: '/l', backend: 'claude', backendSessionId: 'b1', mode: 'terminal' }], all = [{ sessionId: 'st2', backendSessionId: 'b2', backend: 'claude', cwd: '/s', name: 'Stopped' }];
+    const ctx = { activeSessions: live, allSessions: all, liveSessionOf: (ws, a) => a.find((x) => x.backendSessionId === (ws.backendSessionId || ws.openSpec?.backendSessionId)) || null, hostOf: (ws) => ws.hostId || ws.openSpec?.host || null,
+      savedWindowName: (ws) => ws.name || null, collectStopped: (...a) => calls.push(['collect', ...a]), placeholder: (ws) => calls.push(['placeholder', ws.left]) };
+    const place = (w, ws) => calls.push(['place', w && w.id, ws.left]);
+    const R0 = rowsOf(kind);
+    const got = R0 ? [{ backendSessionId: 'b1', left: 1 }, { backendSessionId: 'b2', left: 2 }, { backendSessionId: 'b3', hostId: 'h9', cwd: '/r', left: 3 }, { backendSessionId: 'b4', left: 4 }, { left: 5 }, { backendSessionId: 'w9', serverSessionId: 'w9', left: 6 }]
+      .map((ws) => R0(app3, { type: kind, ...ws }, place, ctx)) : [];
+    return { got, calls };
+  };
+  const want = (kind) => JSON.stringify([['attach', 'srv1', 'Named', '/l', kind === 'chat' ? { mode: 'chat', backend: 'claude', machine: true, backendSessionId: 'b1' } : { backend: 'claude', mode: 'terminal', machine: true, backendSessionId: 'b1' }], ['place', 'a-srv1', 1],
+    ['view', 'st2', '/s', 'Stopped', { backend: 'claude', backendSessionId: 'b2' }], ['place', 'v-st2', 2], ['collect', 'st2', '/s', 'Stopped', { backend: 'claude', backendSessionId: 'b2' }],
+    ['view', 'b3', '/r', 'Session', { backend: 'claude', backendSessionId: 'b3', hostId: 'h9' }], ['place', 'v-b3', 3], ['collect', 'b3', '/r', 'Session', { backend: 'claude', backendSessionId: 'b3', hostId: 'h9' }],
+    ['placeholder', 4], ['placeholder', 5], kind === 'chat' ? ['placeholder', 6] : ['placeholder', 6]]);
+  for (const kind of ['terminal', 'chat']) {
+    wt.registerWindowType({ type: 'cfe6-road-' + kind, label: 'x', ...LAYOUT_ROWS[kind] });
+    const r = roads((k) => wt.windowTypeRestore('cfe6-road-' + k), kind);
+    // RED: the same registration WITHOUT its rows (the hook removed) — layout.js's dispatch finds no row: nothing is reattached, viewed or held
+    wt.registerWindowType({ type: 'cfe6-norow-' + kind, label: 'x' });
+    const red = roads((k) => wt.windowTypeRestore('cfe6-norow-' + k), kind);
+    ok(r.got.every((x) => x === true) && r.got.length === 6 && JSON.stringify(r.calls) === want(kind) && red.got.length === 0 && red.calls.length === 0,
+      `the ${kind} row restores every road of the release's branch — alive: attached (its mode, its conversation id carried) and placed; stopped here: viewed, placed and collected; remote: viewed by its host; nothing to build: a placeholder (UNBUILT IS NOT DROPPED)${kind === 'chat' ? '; a chat\'s server id never taken for its conversation' : ''} || RED CONTROL, the hook removed: no row, nothing restored as before`, JSON.stringify({ got: r.got, calls: r.calls, red: red.calls.length }));
+  }
 }
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);

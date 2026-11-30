@@ -96,8 +96,11 @@ ok(/scanStoppedInDesktopStates\([\s\S]{0,200}_bootStoppedSessions\.push|_bootSto
   ok(names.length === 8 && names.every((x) => x === 'agentic-search'), 'B-ddc0 a REMOTE view-only window keeps its name across 8 reloads (the title is never read back as the name)', names.slice(-1));
   ok(savedWindowName({ cwd, title: `agentic-search — ${cwd} — ${cwd} — ${cwd}`, openSpec: { name: `agentic-search — ${cwd} — ${cwd}` } }) === 'agentic-search', 'B-ddc0 an already-grown saved name heals (every trailing " — <cwd>" is the title\'s suffix)');
   ok(savedWindowName({ cwd, title: `agentic-search — ${cwd}` }) === 'agentic-search' && savedWindowName({ title: 'T' }) === 'T' && savedWindowName({ cwd, title: cwd, openSpec: {} }) === cwd, 'B-ddc0 an old record without openSpec.name: the title minus its suffix (a bare title stays as it is)');
-  const lay = fs.readFileSync(path.join(repo, 'src/lib/layout.js'), 'utf8');
-  ok(!/ws\.title \|\|/.test(lay) && (lay.match(/savedWindowName\(ws\) \|\| 'Session'/g) || []).length === 10, 'B-ddc0 CENSUS: no restore branch reads ws.title as a name (all 10 read savedWindowName)');
+  const lay = fs.readFileSync(path.join(repo, 'src/lib/layout.js'), 'utf8'), rowsT = fs.readFileSync(path.join(repo, 'src/lib/window-layout-rows.js'), 'utf8');
+  // B-cfe6 slice 2: the chat's and the terminal's restore branches are ONE shared row now (window-layout-rows.js conversationRestore),
+  // so their eight name sites are four there; layout.js keeps the stopped-desktop scan's two (scanStoppedInDesktopStates)
+  const nameSites = (t) => (t.match(/savedWindowName\(ws\) \|\| 'Session'/g) || []).length;
+  ok(!/ws\.title \|\|/.test(lay) && !/ws\.title \|\|/.test(rowsT) && nameSites(lay) === 2 && nameSites(rowsT) === 4, 'B-ddc0 CENSUS: no restore branch reads ws.title as a name (all 6 read savedWindowName: layout.js 2, the chat\'s and the terminal\'s shared row 4)', JSON.stringify({ layout: nameSites(lay), rows: nameSites(rowsT) }));
   const M = mutantCopies('resume-name', repo);
   const pre = editAnchor(lay, "  let name = String(typeof spec === 'string' && spec.trim() ? spec : (ws?.title || ''));", "  let name = String(ws?.title || ''); return name;", "src/lib/layout.js");
   ok(pre !== lay, 'B-ddc0 (the pre-fix patch applied — the title IS the name)');
