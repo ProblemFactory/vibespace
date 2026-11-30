@@ -96,10 +96,10 @@ export function waitingWords(w, fmt) {
   if (code === 'limit' && w.until && typeof fmt === 'function') return t('{n} notices are waiting — not resumed: its account is at its limit until {when}', { n, when: fmt(w.until) });
   if (code === 'readopt-pending') return t('{n} notices are waiting — they go by themselves once VibeSpace has re-adopted the conversations left running on its paired machines', { n });
   if (code === 'spend-held') return t('{n} notices are waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears', { n });   // B-ef83 unit 1: the gate could not judge (its record held) — the wake is OWED to that hold's lift, asked once   // the stores chain's two roads: a wake that WAITS (it goes by itself), never «not resumed»
-  return t('{n} notices are waiting — not resumed: {why}', { n, why: refusalWords(code) });
+  return t('{n} notices are waiting — not resumed: {why}', { n, why: refusalWords(code, w) });
 }
 /** a refusal's code in the person's words (the ended row's «— not resumed: {why}», the resumed window's «— but …») */
-export function refusalWords(code) {
+export function refusalWords(code, x = null) {   // `x` = the answer's own facts (its pool)
   return code === 'ended_on_purpose' ? t('it was ended on purpose, and none of them may resume it')
     : code === 'ended_unknown' ? t('how it ended is not known')
       : code === 'spend' ? t('the spend ceiling refused')
@@ -119,6 +119,7 @@ export function refusalWords(code) {
                       : code === 'inbox_gone' ? t('it ended again before its agent opened its inbox')
                       : code === 'inbox_not_open' ? t('its agent did not open its inbox in time — the words wait for its next turn')   // place-8: resumed, its CLI never answered to its inbox
                       : code === 'handover_failed' ? t('the hand-over did not land')
+                      : code === 'no-member' ? t('it has no account — place it in pool «{pool}»: Manage Agents → «Members & placement…»', { pool: String((x && x.pool) || '?').slice(0, 80) })   // B-87fd (3) (A) follow's cure (主开发 r6490): no resume was tried — its pool and its door
                         : t('the resume failed');
 }
 /** who allowed a grant, and when (the job row's wakeGrantBy) → '' when none */

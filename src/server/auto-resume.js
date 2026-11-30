@@ -940,7 +940,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         let h = holdOf.get(e.id) || null;
         renew();   // every hold not reached yet lives on while this one waits its turn (U2 cure: a batch outlives one hold's TTL)
         const giveBack = () => { open.delete(e.id); holdOf.delete(e.id); if (h && releaseSpend) { try { releaseSpend(e.id, null, h.hold); } catch (err) { log('[auto-resume] releasing a batch hold failed: ' + err.message); } } h = null; };
-        const skip = (why, until = null, reason = null, member = null) => { giveBack(); rec.skipped.push({ id: e.id, name: e.name, kind: e.kind, at: e.at, why, until, ...(reason ? { reason: String(reason).slice(0, 60) } : {}), ...(member ? { member: String(member).slice(0, 80) } : {}) }); };
+        const skip = (why, until = null, reason = null, member = null, pool = null) => { giveBack(); rec.skipped.push({ id: e.id, name: e.name, kind: e.kind, at: e.at, why, until, ...(reason ? { reason: String(reason).slice(0, 60) } : {}), ...(member ? { member: String(member).slice(0, 80) } : {}), ...(pool ? { pool: String(pool).slice(0, 80) } : {}) }); };
         if (busy) { giveBack(); rec.failed.push({ id: e.id, name: e.name, why: 'storage-busy' }); continue; }   // F1: answered at once, said by its row
         const session = activeSessions.get(e.id);
         if (!session) { skip('gone'); continue; }
@@ -1011,6 +1011,9 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           const why = (v2 && v2.why) || 'refused';
           log(`[auto-resume] ${e.id}: the spend gate refused this continue of the bulk resume ${batchId} on ${(bill && (bill.name || bill.key)) || '?'} — ${why} (skipped, nothing charged)`);
           // FORM TWO AFTER THE PRESS (the cure, 主开发 20:16Z): a refusal on an ACCOUNT names it (the one it moved to, if moved) with its door
+          // r6490 (a), THE SEVENTH DOOR: the account removed while the batch runs — the re-ask is refused «no member»; its row says the place
+          // sentence with its pool (as the plan's and the race road's rows), never a plain «the spend guard refused it now»
+          if (why === 'no-member') { skip('no-member', null, null, null, (v2 && v2.pool) || null); continue; }
           if (ACCOUNT_REFUSALS.has(why)) { skip('account-refused', null, why, (bill && (bill.name || bill.key)) || null); continue; }
           skip(moved ? 'moved-refused' : 'refused', null, why); continue;
         }

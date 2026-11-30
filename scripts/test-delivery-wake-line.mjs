@@ -34,6 +34,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
@@ -68,7 +69,7 @@ const AGENT = { stopReason: 'ended', stoppedAt: T0 - 60e3, endedBy: { kind: 'age
 let seq = 0;
 
 /** the rig: the REAL ladder + park + hand-over + line + start; ONE manual clock for the park; `live` = the conversations running */
-function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = null, kept = {}, grants = {}, archived = new Set(), cap = null, limit = null, reopenHold = null, facts = {}, stated = {}, limitOf = null, refuseHandOver = false, already = new Set(), jobs = null, mod = DWO, postHook = null, backendOf = {}, rows = null, held = {}, cli = {}, tick = 0, clock = null, lineBound = null, shMod = SH } = {}) {
+function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = null, kept = {}, grants = {}, archived = new Set(), cap = null, limit = null, reopenHold = null, facts = {}, stated = {}, limitOf = null, refuseHandOver = false, already = new Set(), jobs = null, mod = DWO, postHook = null, backendOf = {}, rows = null, held = {}, cli = {}, tick = 0, clock = null, lineBound = null, shMod = SH, noMember = null } = {}) {
   const dataDir = dir || path.join(ROOT, name + '-' + (++seq));
   fs.mkdirSync(dataDir, { recursive: true });
   const c = { now: T0, timers: [] };
@@ -138,6 +139,7 @@ function rig(name, { hosts = null, gateWire = null, deliverMod = DELIVER, dir = 
     },
     spendGuard: { authorize: (q) => { R.calls.push('probe'); R.probes.push({ reason: q.reason, hold: q.hold, identity: q.identity && q.identity.key }); return cap ? { ok: false, why: 'per-identity-hour', detail: cap } : { ok: true }; } },
     identityOf: () => { R.calls.push('identity'); return { key: 'slot-1', name: 'Personal' }; },
+    ...(noMember ? { noMemberOf: () => { R.calls.push('no-member'); return { since: T0 - 60e3, by: 'mark', pool: noMember.pool }; } } : {}),   // B-87fd (3) (A): the engine's one fact, as server.js hands it
     quotaVerdictFor: (scope) => { R.calls.push('limit:' + scope); if (typeof limitOf === 'function') return limitOf(scope); return limit ? { usable: false, blockedUntil: limit } : { usable: true }; },
     usageCacheKeyFor: (payer) => (payer && payer._accountId) || 'k-1',
     jobGrantOf: (id) => R.grants[id] || { granted: false, by: null },
@@ -982,6 +984,50 @@ console.log('㉔ B-f276 1a (lane bl-windows): an ended wake whose stash holds on
   const parkCut = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, "if (r && r.outcome === 'held') {", "if (false) {", 'the park ends a held answer'), 'park-held-cut');
   const kp = await keptRun(parkCut, DWO, 'park-cut');
   ok(kp.after.reopens === 0 && kp.after.owed === 0, 'B-f276 1a CONTROL (the park ends a «held» answer like any other): nothing resumes it at the lift — red', JSON.stringify(kp));
+}
+
+console.log('㉕ B-87fd (3) (A) follow\'s cure (主开发 r6490): a wake refused «no member» — the stopped row names the pool and its door; «archived» and «ended on purpose» answer first');
+{
+  const WG = await import(pathToFileURL(path.join(REPO, 'src/lib/wake-grant-rows.js')).href);
+  const MW = mutantCopies('dwl-no-member', REPO);
+  let n = 0;
+  const scene = async (name, { kept = RESTART, archiveInLine = false, rigOpts = {} } = {}) => {
+    const X = cidOf(140 + (++n)), R = rig(name, { kept: { [X]: kept }, noMember: { pool: 'Team pool' }, ...rigOpts });
+    R.result(X, 'jb-nm', 'nightly report', 'nightly report finished');
+    if (archiveInLine) { let asks = 0; R.archived = { has: (c) => c === X && asks++ > 0 }; }   // archived WHILE its wake waits in line: the park's look (the first ask) finds it not archived, the line's own verdict (the next) does
+    await R.at(10);
+    return { R, X, w: R.view.waitingAll()[X] || null };
+  };
+  // THE MUST: the wake's end keeps the pool, the hand-over hands it to the page, the row's words say the place sentence
+  const a = await scene('no-member');
+  const words = a.w ? WG.waitingWords(a.w) : '';
+  ok(a.R.reopens.length === 0 && a.R.probes.length === 0 && a.R.posts.length === 0 && a.R.notes.length === 0 && a.R.deliver.stashCount(a.X) === 1 && !!a.w && a.w.code === 'no-member' && a.w.pool === 'Team pool'
+    && /has no account — place it in pool «Team pool»: Manage Agents → «Members & placement…»/.test(words) && !/the resume failed/.test(words),
+    `r6490 MUST: a wake refused «no member» — no resume tried, the guard not asked, nothing charged, the words wait; the end keeps the pool and the stopped row says «${words}»`, { w: a.w, calls: a.R.calls, wakes: a.R.wakes });
+  const KEY = 'it has no account — place it in pool «{pool}»: Manage Agents → «Members & placement…»';
+  const wgText = fs.readFileSync(path.join(REPO, 'src/lib/wake-grant-rows.js'), 'utf8');
+  const dictOf = (m) => m.default || m.ZH || m.JA || m.dict || m;
+  const zh = dictOf(await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)), ja = dictOf(await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href));
+  ok(wgText.includes(`code === 'no-member' ? t('${KEY}'`) && /\{pool\}/.test(zh[KEY] || '') && /\{pool\}/.test(ja[KEY] || '') && /成员与分配方式/.test(zh[KEY] || '') && /メンバーと割り当て/.test(ja[KEY] || ''),
+    '…its zh and ja words: the key the row says has both, each naming the pool and the door', { zh: zh[KEY], ja: ja[KEY] });
+  // RED 1, the tip's fall-through: the page with no row for the code says «the resume failed» — false, no pool, no door
+  const WGred = await import(pathToFileURL(MW.write('src/lib/wake-grant-rows.js', anchored(wgText, "                      : code === 'no-member' ? t(", "                      : false ? t(", 'the page without the no-member row'))).href);
+  const red1 = a.w ? WGred.waitingWords(a.w) : '';
+  ok(/the resume failed/.test(red1) && !/Team pool/.test(red1), `r6490 RED: the tip's page (no row for the code) says «${red1}»`, red1);
+  // RED 2: the end that drops the pool (the tip's ended answer) — the row cannot name it
+  const cdText = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf8');
+  const CDred = MW.load('src/server/conversation-deliver.js', anchored(cdText, "...(r.pool ? { pool: String(r.pool).slice(0, 80) } : {}), ", '', 'the ended answer without its pool', { count: 2 }));
+  const b = await scene('no-member-pool-dropped', { rigOpts: { deliverMod: CDred } });
+  const red2 = b.w ? WG.waitingWords(b.w) : '';
+  ok(!!b.w && b.w.code === 'no-member' && !b.w.pool && !/Team pool/.test(red2), `r6490 RED: the end that drops the pool leaves the row without it («${red2}»)`, b.w);
+  // (b) THE WAKE's ORDER: the gate's own first two answers come first, as on the base
+  const ar = await scene('no-member-archived', { archiveInLine: true }), ep = await scene('no-member-on-purpose', { kept: PERSON });
+  ok(!!ar.w && ar.w.code === 'archived' && !!ep.w && ep.w.code === 'ended_on_purpose' && ar.R.reopens.length + ep.R.reopens.length === 0,
+    `r6490 (b): with no account AND archived while its wake waits in line it reads «${ar.w && ar.w.code}»; with no account AND ended on purpose «${ep.w && ep.w.code}» — as on the base`, { ar: ar.w, ep: ep.w });
+  const dwText = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
+  const DWred = MW.load('src/server/delivery-wake.js', anchored(dwText, '    if (nm && (verdict || { ok: true }).ok && (ended || D.endedRule(null)).ok) return {', '    if (nm) return {', 'the fact before the gate\'s first two answers'));   // stale-pins: kept (the red's own text: the follow's order)
+  const arR = await scene('no-member-archived-red', { archiveInLine: true, rigOpts: { mod: DWred } }), epR = await scene('no-member-on-purpose-red', { kept: PERSON, rigOpts: { mod: DWred } });
+  ok(!!arR.w && !!epR.w && arR.w.code === 'no-member' && epR.w.code === 'no-member', `r6490 (b) RED: the follow's order (the fact first) reads «${arR.w && arR.w.code}» / «${epR.w && epR.w.code}»`, { ar: arR.w, ep: epR.w });
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);

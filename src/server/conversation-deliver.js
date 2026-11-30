@@ -1499,7 +1499,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** ANY answer ends an owed wake (no timer retries — the design): said once in the log and to the producers (`wake`). */
   /** the LAST answer an owed wake got, per conversation, while it stays unresumed (the row's «— not resumed: {why}»; in memory:
    *  a boot forgets it, the next delivery asks again). A delivery or a running conversation clears it. */
-  const endedAnswers = new Map();   // cid → {outcome, code, why, until, at}
+  const endedAnswers = new Map();   // cid → {outcome, code, why, until, pool?, at}
   function endedAnswerOf(cid) { return endedAnswers.get(cid) || null; }
   /** THE POSTING MARK (主开发 14:26Z): the start is about to post the wake's hand-over — the entry is stamped durably, NOW, so a hard kill
    *  before its end leaves «maybe delivered» at the next boot, never a second resume. → true when the entry was marked. */
@@ -1517,7 +1517,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function noteLateWake(cid, e, r = {}) {
     if (!cid || !e || !r) return false;
     if (r.outcome === 'delivered' || r.outcome === 'running') noteSettledHeld(cid, r.outcome);   // line 529's small (r2795 (a)): a resume whose rest delivered AFTER the line's bound is a delivery for the record too
-    if (r.outcome === 'refused' || r.outcome === 'failed') endedAnswers.set(cid, { outcome: r.outcome, code: r.code || null, why: r.why || null, until: r.until || null, at: clock.now() });
+    if (r.outcome === 'refused' || r.outcome === 'failed') endedAnswers.set(cid, { outcome: r.outcome, code: r.code || null, why: r.why || null, until: r.until || null, ...(r.pool ? { pool: String(r.pool).slice(0, 80) } : {}), at: clock.now() });   // r6490: the answer keeps its pool (the no-member row names it)
     else endedAnswers.delete(cid);
     log(`[deliver] ${cid}: the wake owed to the ended conversation (${e.id}) — its start answered after the line's bound, and then: ${r.outcome || 'ended'}${r.why ? ': ' + r.why : ''}`);
     emitRetry('wake', cid, e, { outcome: r.outcome || 'failed', why: r.why || null, code: r.code || null, until: r.until || null, sessionId: r.sessionId || null, attempts: Array.isArray(e.attempts) ? e.attempts.length : 0, late: true });
@@ -1531,7 +1531,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function endEnded(e, r = {}) {
     if (!retry[e.cid] || !retry[e.cid].includes(e)) return;
     noteSettledHeld(e.cid, r.outcome);   // line 494's follow (r2695 (1)) + line 529's small (r2795): the file's older wake for this conversation folds into this settle at the lift
-    if (r.outcome === 'refused' || r.outcome === 'failed') endedAnswers.set(e.cid, { outcome: r.outcome, code: r.code || null, why: r.why || null, until: r.until || null, at: clock.now() });
+    if (r.outcome === 'refused' || r.outcome === 'failed') endedAnswers.set(e.cid, { outcome: r.outcome, code: r.code || null, why: r.why || null, until: r.until || null, ...(r.pool ? { pool: String(r.pool).slice(0, 80) } : {}), at: clock.now() });   // r6490: the answer keeps its pool
     else endedAnswers.delete(e.cid);
     removeRetry(e);
     writeRetryNow();

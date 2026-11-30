@@ -453,27 +453,43 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
     const v = w.eng.spendGuard.authorize({ reason: 'auto-resume', session: s, hold: false }) || {};
     return { why: v.why || (v.ok ? 'ok' : '?'), on: w.name((v.identity || {}).key) }; };
   const now = await run(engX);
-  const engOld = M.load(ENG_REL, withExports(anchored(engText, "    if (session && session._accountId && heldPoolMemberFor(session, session._accountId)) return null;\n", '', 'the helper without the held member')), 'held-first-base');
+  const engOld = M.load(ENG_REL, withExports(anchored(engText, "    if (heldPoolMemberFor(session, pid)) return null;\n", '', 'the helper without the held member')), 'held-first-base');
   const red = await run(engOld);
   ck(`(A) r6464 3.: a Codex process that holds a member that still exists (it left the list; the default then unplaced) is asked under ITS member (${now.on}, ${now.why}) — never refused «no member»`, now.why !== 'no-member' && now.on === 'A', now);
   ck(`(A) RED: the helper without the held member refuses it by «no member» (${red.why})`, red.why === 'no-member', red); }
-{ // 4. «said once» is cleared at a placement: unplaced again later, said again
+{ // 4. «said once» a conversation, kind and UNPLACING (r6464 4.; r6490 (c): the memory is kept on the unplacing's own mark) — said once
+  // under one unplacing; placed, then unplaced again with NOTHING asked between (the scene the follow's lazy clearing missed): said again
   const run = async (E) => { const { w, s, sid } = await unplacedWorld({ E }); const lines = [], ol = console.log; console.log = (...x) => lines.push(x.join(' '));
     const R7 = Math.floor(Date.now() / 1000) + 3 * 86400, ev = { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.3, resets_at: R7 } };
-    try { w.eng.recordRateLimitEvent(s, ev); await tick();
-      w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'session-link' }); await tick(); w.eng.recordRateLimitEvent(s, ev); await tick();   // placed: no drop, its mark cleared
+    try { w.eng.recordRateLimitEvent(s, ev); await tick(); w.eng.recordRateLimitEvent(s, ev); await tick();   // one unplacing, two readings: said once
+      w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'session-link' }); await tick();   // placed — and nothing asked
       fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._unplace(rec, sid, w.id.B, null); w.am._save(); await tick();
       w.eng.recordRateLimitEvent(s, ev); await tick(); } finally { console.log = ol; }
     return lines.filter((l) => /a reading arrived for a conversation with no member/.test(l)).length; };
   const n = await run(engX);
-  const engOld = M.load(ENG_REL, withExports(anchored(engText, "    if (!np) { if (_noMemberSaid.size && session && session._webuiId) { _noMemberSaid.delete(`${session._webuiId}|reading`); _noMemberSaid.delete(`${session._webuiId}|wall`); } return null; }\n", '    if (!np) return null;\n', 'no clearing at a placement')), 'said-once-base');
+  const engOld = M.load(ENG_REL, withExports(anchored(engText, "  const said = mark ? (_noMemberSaid.get(mark) || new Set()) : null;\n", "  const said = globalThis.__vsSaidByConversation || (globalThis.__vsSaidByConversation = new Set());\n", 'a memory kept by the conversation alone')), 'said-once-base');
   const nr = await run(engOld);
-  ck(`(A) r6464 4.: unplaced, placed, unplaced again — said again (${n} lines)`, n === 2, n);
-  ck(`(A) RED: without the clearing the second unplacing is not said (${nr})`, nr === 1, nr); }
+  ck(`(A) r6464 4. / r6490 (c): two readings under one unplacing, then placed and unplaced again with nothing asked between — said once, then again (${n} lines)`, n === 2, n);
+  ck(`(A) RED: a memory kept by the conversation alone (the follow's: cleared only when the fact was next asked on a placed conversation) says the second unplacing nothing (${nr})`, nr === 1, nr); }
+{ // r6490 (c): THE CHEAP TEST FIRST — on a pool that carries no unplaced mark the fact walks nothing (the held-member rule is not run), the same answer
+  const run = async (E) => { const w = world({})(E), sid = 'sess-a-cheap-' + (++worlds); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'spawn' }); await tick(); const s = conv(w, sid);
+    let walks = 0; const orig = w.am.poolMemberOfSession; w.am.poolMemberOfSession = function (...x) { walks++; return orig.apply(this, x); };
+    let nm = 'threw'; try { nm = w.eng.noMemberOf(s); } finally { w.am.poolMemberOfSession = orig; }
+    return { nm, walks, bill: w.name((w.eng.sessionBillingMember(s, w.P) || {}).id) }; };
+  const now = await run(engX);
+  const engOld = M.load(ENG_REL, withExports(anchored(engText, "    if (!a || a.type !== 'pooled' || !a.unplaced) return null;   // r6490 (c)", "    if (!a) return null;   // r6490 (c)", 'the held member before the cheap test')), 'cheap-first-base');
+  const red = await run(engOld);
+  ck(`(A) r6490 (c): an ordinary pool (no unplaced mark) — the fact answers «a member» (${now.nm === null ? 'null' : JSON.stringify(now.nm)}) with ${now.walks} walk of the held-member rule; the conversation still bills ${now.bill}`, now.nm === null && now.walks === 0 && now.bill === 'B', now);
+  ck(`(A) RED: the held member asked before the cheap test walks it on every ask (${red.walks}), the same answer (${red.nm === null ? 'null' : JSON.stringify(red.nm)})`, red.walks >= 1 && red.nm === null, red); }
 { // 5. the banner's drop; the default left unplaced with its followers; the default rows naming no member
-  const { w, s } = await unplacedWorld(); const cache = path.join(w.dataDir, 'usage-cache'), f0 = fs.readdirSync(cache).sort().join(',');
-  const lines = [], ol = console.log; console.log = (...x) => lines.push(x.join(' ')); try { w.eng.markLimitBanner(s, "You've reached your 5-hour limit"); await tick(); } finally { console.log = ol; }
-  ck(`(A) r6464 5.: a BANNER for a conversation with no member is dropped with one line (${lines.filter((l) => /a wall arrived for a conversation with no member/.test(l)).length}), nothing filed`, lines.filter((l) => /a wall arrived for a conversation with no member/.test(l)).length === 1 && fs.readdirSync(cache).sort().join(',') === f0, lines.slice(0, 3));
+  const banner = async (E) => { const { w, s } = await unplacedWorld({ E }); const cache = path.join(w.dataDir, 'usage-cache'), f0 = fs.readdirSync(cache).sort().join(',');
+    const lines = [], ol = console.log; console.log = (...x) => lines.push(x.join(' ')); try { w.eng.markLimitBanner(s, "You've reached your 5-hour limit"); await tick(); } finally { console.log = ol; }
+    return { said: lines.filter((l) => /a wall arrived for a conversation with no member/.test(l)).length, filed: fs.readdirSync(cache).sort().join(',') !== f0, first: lines.slice(0, 3) }; };
+  const bn = await banner(engX);
+  ck(`(A) r6464 5.: a BANNER for a conversation with no member is dropped with one line (${bn.said}), nothing filed`, bn.said === 1 && !bn.filed, bn);
+  const engNoDrop = M.load(ENG_REL, withExports(anchored(engText, "    if (noMemberNow(session)) { noMemberDropped(session, 'wall'); return; }", "    if (false) { noMemberDropped(session, 'wall'); return; }", 'the banner without its drop')), 'banner-base');
+  const bnR = await banner(engNoDrop);
+  ck(`(A) RED (r6490 (f)): the banner without its drop is not said (${bnR.said} lines${bnR.filed ? ', and filed' : ''})`, bnR.said === 0 || bnR.filed, bnR);
   const run = async (AMC) => { const w2 = world({ AMC })(engX), sidF = 'sess-a-follow-' + (++worlds); const sF = conv(w2, sidF); await tick();
     const rec = w2.am._state.accounts.find((x) => x.id === w2.P); try { fs.unlinkSync(w2.am._poolLinkDir(rec)); } catch { } w2.am._unplace(rec, null, w2.id.A, null); w2.am._save(); await tick();
     const one = w2.am.slotTransitions.slotAt(sidF, Date.now(), { poolId: w2.P }) || {};
@@ -493,6 +509,13 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
   const keyMap = { get: () => null }; const ctx = { keyMap: new Map([['s-x', [{ key: 's-x', from: 0 }]], ['s-y', [{ key: 's-y', from: 0 }]]]), ledIdx: idx, cleanBySid: new Map() };
   let a = null, b = null, c = null; try { a = LB.slotRecordFor({ sid: 's-x', ts: 250, pool: 'p1' }, ctx); b = LB.slotRecordFor({ sid: 's-x', ts: 150, pool: 'p1' }, ctx); c = LB.slotRecordFor({ sid: 's-y', ts: 250, pool: 'p1' }, ctx); } catch (e) { a = { threw: e.message }; }
   ck(`(A) r6464 5.: the backfill refuses a reading after the unplaced row by name (${a && (a.why || a.slot || a.threw)}) while a reading before it (${b && (b.slot || b.why)}) and another conversation's (${c && (c.slot || c.why)}) still migrate`, !!a && !a.slot && /no member/.test(String(a.why || '')) && !!b && b.slot === 'm-a' && !!c && c.slot === 'm-b', { a, b, c }); }
+{ // r6490 (f): the backfill leg's RED — the migration without its refusal re-keys the reading after the unplaced row to the removed member
+  const lbText = fs.readFileSync(path.join(REPO, 'src/ledger-slot-backfill.js'), 'utf8');
+  const LBold = M.load('src/ledger-slot-backfill.js', anchored(lbText, '  if (led && led.unplaced) return { why:', '  if (false) return { why:', 'the backfill without its refusal'), 'backfill-base');
+  const bf = (() => { const idx = LBold.indexTransitions([{ sessionId: 's-x', poolId: 'p1', from: null, to: 'm-a', at: 100, why: 'spawn' }, { sessionId: 's-x', poolId: 'p1', from: 'm-a', to: 'm-a', at: 200, why: 'unplaced', unplaced: true }]);
+    const ctx = { keyMap: new Map([['s-x', [{ key: 's-x', from: 0 }]]]), ledIdx: idx, cleanBySid: new Map() };
+    try { return LBold.slotRecordFor({ sid: 's-x', ts: 250, pool: 'p1' }, ctx); } catch (e2) { return { threw: e2.message }; } })();
+  ck(`(A) RED (r6490 (f)): the migration without its refusal answers the reading after the unplaced row with «${bf && (bf.slot || bf.why || bf.threw)}» — never «no member»`, !!bf && !/no member/.test(String(bf.why || '')), bf); }
 { // 5. the mark is written ONLY inside the one writer (a third writer of the mark alone goes red)
   const writersOf = (src) => { const out = []; let i = -1; while ((i = src.indexOf('this._markUnplaced(', i + 1)) >= 0) { const head = src.lastIndexOf('\n  _unplace(', i), next = src.lastIndexOf('\n  ', i); out.push(head > 0 && src.indexOf('\n  }\n', head) > i ? '_unplace' : 'elsewhere'); } return out; };
   const now = writersOf(accText);

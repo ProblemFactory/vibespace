@@ -99,10 +99,11 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (!stated && !(meta && meta.accountId)) { try { held = typeof seams.heldAccountOf === 'function' ? seams.heldAccountOf(key) : null; } catch { held = null; } }
     if (held && held.refuse) return { ok: false, outcome: 'refused', code: 'account_unknown', why: String(held.refuse).slice(0, 300) };
     const payer = payerOf(meta, backend, stated || (held && held.accountId) || null);
-    // B-87fd (3) (A) follow (主开发 r6464 1.(f)): THE FACT FIRST — a conversation whose pool has no member to take it is refused BY THAT
-    // NAME, with its door, before any identity or the guard is asked (never «the account … cannot be named»)
+    // B-87fd (3) (A) follow (主开发 r6464 1.(f)): THE FACT before any identity or the guard — a conversation whose pool has no member to
+    // take it is refused BY THAT NAME, with its door (never «the account … cannot be named»); r6490 (b): AFTER the gate's own first two
+    // answers, «archived» and «ended on purpose», as on the base (placing it would not send this wake anyway)
     let nm = null; try { nm = typeof noMemberOf === 'function' ? noMemberOf(payer) : null; } catch { nm = null; }
-    if (nm) return { ok: false, outcome: 'refused', code: 'no-member', why: `this conversation has no account: place it — pick an account for it in pool "${String(nm.pool || 'the pool').slice(0, 80)}" (Manage Agents → «Members & placement…»)`, pool: String(nm.pool || '').slice(0, 80), ended: how.kind, by: how.by || null };
+    if (nm && (verdict || { ok: true }).ok && (ended || D.endedRule(null)).ok) return { ok: false, outcome: 'refused', code: 'no-member', why: `this conversation has no account: place it — pick an account for it in pool "${String(nm.pool || 'the pool').slice(0, 80)}" (Manage Agents → «Members & placement…»)`, pool: String(nm.pool || '').slice(0, 80), ended: how.kind, by: how.by || null };
     let identity = null;
     try { identity = typeof identityOf === 'function' ? identityOf(payer) : null; } catch { identity = null; }   // the guard's OWN identity road (the pool engine's fireIdentityFor)
     let limit = null;

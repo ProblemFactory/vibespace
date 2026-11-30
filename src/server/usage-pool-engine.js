@@ -2313,7 +2313,6 @@ function heldPoolUnknown(session, out = null) {   // `out`: r5109 — out.why = 
  *  with a mark the RECORD answers when it reads — its one answer is the unplaced row (slotAt: id null, `since`). A held ledger, or
  *  an old record with the mark and no row, is answered by the mark (today's own fact): «no member» all the same — never the pool's
  *  own id, never the default. A conversation on a paired machine is never asked here. → { since, by: 'record'|'mark' } or null */
-const _noMemberSaid = new Set();
 function unplacedOfSession(session, poolId = null) {
   try {
     const pid = poolId || (session && session._accountId) || null;
@@ -2330,26 +2329,41 @@ function unplacedOfSession(session, poolId = null) {
     return { since: Number(mark.at) || null, by: 'mark' };   // an old record (the mark, no row): the mark answers
   } catch { return null; }
 }
-/** B-87fd (3) (A) follow (主开发 r6464 3.): THE ONE HELPER every no-member door asks, in sessionBillingMember's own order — the HELD
- *  member answers first (a process that holds a member that still exists bills it), then the unplaced check. With no member its
- *  pool is named for the door. A conversation that has a member again (placed) drops its «said once» marks (r6464 4.), so a later
- *  unplacing is said again. A fact that throws answers null: the release's own road (the pool's own id), never a closed one.
- *  → { since, by, pool } or null */
+/** B-87fd (3) (A) follow (主开发 r6464 3.): THE ONE HELPER every no-member door asks. r6490 (c): THE CHEAP TEST FIRST — a pool that
+ *  carries no unplaced mark has nobody unplaced (unplacedOfSession's own fast answer, asked before anything is walked); then, in
+ *  sessionBillingMember's own order, the HELD member (a process that holds a member that still exists bills it), then the
+ *  unplaced check — the same answers. With no member its pool is named for the door. A fact that throws answers null: the
+ *  release's own road (the pool's own id), never a closed one. → { since, by, pool } or null */
 function noMemberNow(session) {
   try {
-    if (session && session._accountId && heldPoolMemberFor(session, session._accountId)) return null;
+    const pid = (session && session._accountId) || null;
+    if (!pid) return null;
+    let a = null; try { a = accounts.get(pid); } catch { a = null; }
+    if (!a || a.type !== 'pooled' || !a.unplaced) return null;   // r6490 (c): no mark on the pool — nobody of it is unplaced
+    if (heldPoolMemberFor(session, pid)) return null;
     const np = unplacedOfSession(session);
-    if (!np) { if (_noMemberSaid.size && session && session._webuiId) { _noMemberSaid.delete(`${session._webuiId}|reading`); _noMemberSaid.delete(`${session._webuiId}|wall`); } return null; }
-    let a = null; try { a = accounts.get(session._accountId); } catch { }
-    return { ...np, pool: (a && a.name) || 'the pool' };
+    if (!np) return null;
+    return { ...np, pool: a.name || 'the pool' };
   } catch { return null; }
 }
-/** r6434 (b): a wall or a reading that arrives for a conversation with NO member is filed nowhere — said ONCE a conversation and kind */
+/** r6434 (b): a wall or a reading that arrives for a conversation with NO member is filed nowhere — said ONCE a conversation, kind
+ *  and UNPLACING. r6490 (c): the memory is kept ON THE UNPLACING's OWN MARK (the record accounts._unplace writes, its own object): a
+ *  placement drops the mark and the memory with it, and a later unplacing is a new mark — said again, whether or not anything
+ *  was asked between. A mark that cannot be read says it (never silent). */
+const _noMemberSaid = new WeakMap();   // the unplacing's mark → the «conversation|kind» said under it
+function noMemberMarkOf(session) {
+  try {
+    const pid = session && session._accountId, sid = session && session._webuiId;
+    if (!pid) return null;
+    return (sid ? accounts.unplacedOf(pid, sid) : null) || accounts.unplacedOf(pid, null) || null;
+  } catch { return null; }
+}
 function noMemberDropped(session, what) {
   const k = `${(session && session._webuiId) || '?'}|${what}`;
-  if (_noMemberSaid.has(k)) return;
-  if (_noMemberSaid.size > 2000) _noMemberSaid.delete(_noMemberSaid.values().next().value);
-  _noMemberSaid.add(k);
+  const mark = noMemberMarkOf(session);
+  const said = mark ? (_noMemberSaid.get(mark) || new Set()) : null;
+  if (said && said.has(k)) return;
+  if (said) { said.add(k); _noMemberSaid.set(mark, said); }
   console.log(`[pool] ${(session && session._webuiId) || '?'}: a ${what} arrived for a conversation with no member (no-member) — filed nowhere, never under the pool's own id`);
 }
 /** THE member a pooled session's requests are BILLED to: its link, validated

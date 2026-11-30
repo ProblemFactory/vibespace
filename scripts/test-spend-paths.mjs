@@ -5511,11 +5511,11 @@ console.log('\n§10r the For-you spend notice, rendered in en / zh / ja: every f
     const o6 = Object.fromEntries(['en', 'zh', 'ja'].map((l) => [l, render(l, { i18n: nmi })]));
     ok(`§10r B-87fd (3) (A) no-member: refused BY NAME before any identity (${nmv.why}), the pool and the door named in three languages, no count said`,
       nmv.ok === false && nmv.why === 'no-member' && nmi.door === 'place' && has(o6.en, /nightly/) && has(o6.en, /has no account/) && has(o6.en, /Team pool/) && has(o6.en, /Members & placement/) && has(o6.zh, /没有账号/) && has(o6.zh, /Team pool/) && has(o6.ja, /アカウントがありません/) && has(o6.ja, /Team pool/) && !has(o6.en, /this hour/), o6.en.text);
-    // r6464 5.: the leg once called «RED (the base's road)» passed with or without the change (no red): removed. The red of this refusal is its
-    // absence — without the authorizer's no-member line an identity-less turn answers identity-unknown — read here, and the engine's road in
-    // scripts/test-billing-slot-differential.mjs (A) (the base asks under the pool's own id)
-    const without = A.authorizeUnattendedSpend({ reason: 'auto-resume', identity: null, state: null, now });
-    ok(`§10r RED: with no fact handed, the same identity-less turn is refused only as ${without.why} — never named, no door`, without.why === 'identity-unknown', without.why); }
+    // r6490 (d): THE RED, a real one — the authorizer WITHOUT its no-member line, handed the SAME fact, refuses the same turn only as
+    // identity-unknown (never named, no door), so the leg above goes red on it. The engine's road is read in the differential's (A)
+    const Mnm = mutantModule('src/spend-authorizer.js', [["  if (noMember) return no('no-member',", "  if (false) return no('no-member',"]]);
+    const redv = Mnm.mod ? Mnm.mod.authorizeUnattendedSpend({ reason: 'auto-resume', identity: null, state: null, noMember: { pool: 'Team pool' }, now }) : { why: Mnm.err };
+    ok(`§10r RED: the authorizer without its no-member line, handed the same fact, refuses the same turn only as ${redv.why} — never named, no door`, Mnm.hits === 1 && redv.ok === false && redv.why === 'identity-unknown', redv.why); }
   // CONTROL — the r1 renderer's input (b8d2d98e's refusalI18n, recreated): one generic sentence, no producer, no counts
   const r1 = { text: { key: '{account} has used its {cap} turns nobody typed this hour — VibeSpace held the next one. The next frees at {time}.', params: { account: 'acct-1', cap: 30, time: { at: Date.parse('2026-10-28T08:21:33Z') } } }, detail: [{ key: 'Turns you type, and the buttons you press that say «starts a turn», are never counted. Change the limits in Settings → Spending.' }] };
   const r1o = render('en', { i18n: r1 });

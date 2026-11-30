@@ -175,7 +175,7 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
       try { n = ((d && typeof d.stashCount === 'function') ? d.stashCount(cid) : 0) + ((jm && typeof jm.notifCount === 'function') ? jm.notifCount(cid) : 0) + ((d && typeof d.retryWaitingCount === 'function') ? d.retryWaitingCount(cid) : 0); } catch { n = 0; }
       if (!n) continue;
       const a = d && typeof d.endedAnswerOf === 'function' ? d.endedAnswerOf(cid) : null;
-      out[cid] = { n, code: (a && a.code) || (a && a.outcome === 'failed' ? 'failed' : null), until: (a && a.until) || null };
+      out[cid] = { n, code: (a && a.code) || (a && a.outcome === 'failed' ? 'failed' : null), until: (a && a.until) || null, ...(a && a.pool ? { pool: a.pool } : {}) };   // r6490: a no-member answer's pool rides to the row
     }
     return mark(out);
   }

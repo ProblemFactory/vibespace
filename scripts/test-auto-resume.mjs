@@ -1825,7 +1825,7 @@ await (async () => {
 await (async () => {
   console.log('\n17b. the bulk resume\'s loop: renewal, a session that ran since, a session the gate moved');
   const { create } = require(AR_PATH);
-  const run = async (mod, { moveTo = null, refuseMoved = false, ranSince = false, overageAfter = null, stopAfter = null, offAfter = null, hangGate = null, armB = false, fireBAfter = false, badReask = false } = {}) => {
+  const run = async (mod, { moveTo = null, refuseMoved = false, ranSince = false, overageAfter = null, stopAfter = null, offAfter = null, hangGate = null, armB = false, fireBAfter = false, badReask = false, goneAfter = null } = {}) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ar-bulk17b-'));
     const at = Date.now() - 60000;
     const active = new Map([
@@ -1833,14 +1833,14 @@ await (async () => {
       ['b', { backend: 'claude', mode: 'chat', pty: {}, name: 'B1', _slot: 'A', _stoppedBy: { kind: 'quota', at: at + 1, resetsAt: Date.now() - 1000 } }],
     ]);
     const L = { auth: [], renew: [], release: [], charge: [], sent: [] };
-    let seq = 0, overage = false, r0 = null, ar = null, bGates = 0;
+    let seq = 0, overage = false, gone = false, r0 = null, ar = null, bGates = 0;
     ar = mod.create({
       dataDir: dir, activeSessions: active, serverSetting: () => false,
-      sendToSession: (id) => { L.sent.push(id); if (overageAfter === id) overage = true; if (stopAfter === id) ar.stopBatch(r0.batchId); if (offAfter === id) ar.setEnabledAll(false); if (hangGate && id === 'a') setTimeout(() => ar.stopBatch(r0.batchId), 30); return true; },
+      sendToSession: (id) => { L.sent.push(id); if (overageAfter === id) overage = true; if (goneAfter === id) gone = true; if (stopAfter === id) ar.stopBatch(r0.batchId); if (offAfter === id) ar.setEnabledAll(false); if (hangGate && id === 'a') setTimeout(() => ar.stopBatch(r0.batchId), 30); return true; },
       fireIdentity: (id, s2) => ({ key: s2._slot, name: s2._slot }),
       beforeFire: (id, s2) => { if (hangGate && id === 'b' && !(bGates++)) return new Promise(() => { }); if (moveTo && id === 'b') s2._slot = moveTo; return true; },   // the batch's gate for b hangs; a LATER gate (a single continue's) answers
       // THE AUTHORIZER'S STATE RULES as a stand-in: paid overage in use refuses every unattended producer (a batch of one too)
-      authorizeSpendBatch: (items) => { L.auth.push(items.map((x) => `${x.id}@${x.identity && x.identity.key}`).join()); if (overage) return { ok: false, why: 'overage-in-use' }; if (badReask && items.length === 1) return { ok: true, holds: [0, 1].map(() => ({ sessionId: items[0].id, identity: items[0].identity, hold: 'h' + (++seq) })) }; if (refuseMoved && items.length === 1 && items[0].identity && items[0].identity.key === 'C') return { ok: false, why: 'hour-cap' }; return { ok: true, holds: items.map((x) => ({ sessionId: x.id, identity: x.identity, hold: 'h' + (++seq) })) }; },
+      authorizeSpendBatch: (items) => { L.auth.push(items.map((x) => `${x.id}@${x.identity && x.identity.key}`).join()); if (overage) return { ok: false, why: 'overage-in-use' }; if (gone && items.length === 1) return { ok: false, why: 'no-member', pool: 'Team pool', identity: null }; if (badReask && items.length === 1) return { ok: true, holds: [0, 1].map(() => ({ sessionId: items[0].id, identity: items[0].identity, hold: 'h' + (++seq) })) }; if (refuseMoved && items.length === 1 && items[0].identity && items[0].identity.key === 'C') return { ok: false, why: 'hour-cap' }; return { ok: true, holds: items.map((x) => ({ sessionId: x.id, identity: x.identity, hold: 'h' + (++seq) })) }; },
       renewSpend: (holds) => L.renew.push(holds.join()),
       releaseSpend: (id, s2, hold) => L.release.push(hold),
       noteBatchSpend: (id, s2, identity, hold) => L.charge.push(`${id}@${identity && identity.key}:${hold}`),
@@ -1885,6 +1885,20 @@ await (async () => {
   const m3 = mutantAr([['        try { v2 = authorizeSpendBatch ? authorizeSpendBatch([{ id: e.id, session, identity: bill }], paid.spendReason) : null; }', "        try { v2 = !moved ? { ok: true, holds: [{ sessionId: e.id, identity: bill, hold: 'kept' }] } : authorizeSpendBatch ? authorizeSpendBatch([{ id: e.id, session, identity: bill }], paid.spendReason) : null; } /* PRE-CURE: an unmoved slot is never asked again */"]]);
   const c3 = m3.mod ? await run(m3.mod, { overageAfter: 'a' }) : null;
   ok('17b. LAW 1 RED: the loop that asks again only when the gate MOVED the conversation continues b onto paid overage and charges it', m3.hits === 1 && !!c3 && c3.L.sent.join() === 'a,b' && c3.L.charge.some((x) => x.startsWith('b@A')), m3.err || JSON.stringify(c3 && c3.L));
+  // B-87fd (3) (A) follow's cure (主开发 r6490 (a)), THE SEVENTH DOOR: the account removed WHILE the batch runs — the re-ask before
+  // b's continue is refused «no member» (the guard's whole refusal of a one-item press batch: why, pool). b is skipped BY THAT NAME
+  // with its pool, nothing sent or charged; its row says the place sentence. RED: the release's row («the spend guard refused it now»)
+  { const SB7 = require(path.join(REPO, 'src/stopped-by.js'));
+    const nm = await run(real, { goneAfter: 'a' });
+    const nmSkip = nm.rec.skipped.find((x) => x.id === 'b');
+    const words = nmSkip ? SB7.skipWords(nmSkip) : '';
+    ok(`17b. r6490 (a): the account removed while the batch runs — b skipped as «no member» with its pool (${nmSkip && nmSkip.why}, ${nmSkip && nmSkip.pool}), nothing sent or charged for it; its row: «${words}»`,
+      nm.L.sent.join() === 'a' && !!nmSkip && nmSkip.why === 'no-member' && nmSkip.pool === 'Team pool' && !nm.L.charge.some((x) => x.startsWith('b@')) && /has no account — place it in pool «Team pool»/.test(words) && /Members & placement/.test(words), JSON.stringify(nm.rec.skipped));
+    const m7 = mutantAr([["          if (why === 'no-member') { skip('no-member', null, null, null, (v2 && v2.pool) || null); continue; }\n", '']]);
+    const c7 = m7.mod ? await run(m7.mod, { goneAfter: 'a' }) : null;
+    const c7Skip = c7 && c7.rec.skipped.find((x) => x.id === 'b');
+    const c7Words = c7Skip ? SB7.skipWords(c7Skip) : '';
+    ok(`17b. r6490 (a) RED: without the row the re-ask's refusal is a plain refusal with no pool and no door («${c7Words}»)`, m7.hits === 1 && !!c7Skip && c7Skip.why === 'refused' && !c7Skip.pool && !/Team pool|Members & placement/.test(c7Words), m7.err || JSON.stringify(c7 && c7.rec.skipped)); }
   // ── LAW 3: A RUNNING BATCH CAN BE STOPPED — before every conversation and after every gate; «off for every session» stops it too
   const st = await run(real, { stopAfter: 'a' });
   ok('17b. LAW 3: Stop after the first ⇒ the rest is neither continued nor charged, its hold goes back, the record counts it «stopped»', st.rec.done && st.L.sent.join() === 'a' && (st.rec.stopped || []).map((x) => x.id).join() === 'b' && !st.L.charge.some((x) => x.startsWith('b@')) && st.L.release.includes('h2') && !!st.rec.stopAsked, JSON.stringify(st));
