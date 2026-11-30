@@ -39,6 +39,8 @@
 //      sync reader's pass, every slice in its one turn (1.5 s held): 12 000 appended rows (~3 MB) taken in steps of one 1 MiB
 //      slice, the cache then = a synchronous load's; a reader mid-way takes over only within TAKEOVER_MAX_BYTES; the scan and
 //      a host batch both ask for it. CONTROL the release's road (the next reader) takes all 12 000 in one call
+//   §6 B-360d cut 3 (the pass trims as it reads — the same ledger to the byte): its scene's time is a FIXED ANCHOR (主开发 r6372: with
+//      the real clock its red's third arm formed at some hours only), witnessed formed there; the law walks across a month's end
 // Run: node scripts/test-usage-trim.mjs (no network, no worker)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -101,8 +103,8 @@ const sameView = (c) => {
   return c.sorted.length === full.length && full.every((e, i) => e === c.sorted[i]) && c.sortedSz.length === full.length && c.sortedSz.every((z, i) => z === c.sizes[at.get(c.sorted[i])]);
 };
 const v = (x) => (x === undefined || (typeof x === 'number' && Number.isNaN(x)) ? 'absent' : x === null ? 0 : x); // the columns' contract: null prices as 0, absent as NaN
-const sig = (u) => [...u._events(0, T + DAY)].map((e) => [e.ts, e.i, e.o, e.cw5, e.cw1, e.cr, e.acct || null, e.be, e.model].map(v).join(',')).sort().join('|');
-const counts = (u) => [T - 43 * DAY, T - 41 * DAY, T - 30 * DAY, T - DAY, T].map((t) => u._evCountUpTo(t));
+const sig = (u, t = T) => [...u._events(0, t + DAY)].map((e) => [e.ts, e.i, e.o, e.cw5, e.cw1, e.cr, e.acct || null, e.be, e.model].map(v).join(',')).sort().join('|');
+const counts = (u, t0 = T) => [t0 - 43 * DAY, t0 - 41 * DAY, t0 - 30 * DAY, t0 - DAY, t0].map((t) => u._evCountUpTo(t));
 
 try {
   console.log('§1 the cold indexes settle into levels');
@@ -428,9 +430,16 @@ try {
 
   console.log('§6 B-360d cut 3 (主开发 r2764 / r2798): the pass trims as it reads — the same ledger to the byte, wherever the slices fall');
   {
+    // 主开发 r6372 — THE SCENE's TIME IS A FIXED ANCHOR. Its rows are the anchor minus fixed offsets (seed 4242), written into shards by UTC
+    // month, and the pass reads the shards oldest first, each in its shuffled order. With the real clock as its time the month lines, the
+    // 64 KiB slices and the in-pass trims moved with the hour, and THE PASS's TRIM CUTTING TO HALF THE CEILING formed at some hours only
+    // (on the release .426, read at fixed times: from 06:00 to 11:00Z on 11-30 and at most times sampled in December it did not). At the anchor the
+    // scene is the same bytes on every run, in both zones (the shards are UTC); the law itself walks across a month's end at the block's end.
+    const T6 = Date.UTC(2026, 10, 29, 12), now6 = Date.now; Date.now = () => T6;
+    try {
     const base = path.join(tmp, 'cut3', 'usage-history'); fs.mkdirSync(base, { recursive: true });
     const seed0 = seed; seed = 4242;
-    const rows = Array.from({ length: 24000 }, () => mkRow(T - Math.floor(rnd() * 70 * DAY)));   // 70 days: past the 40-day window a row goes cold at its read; inside it the hot set passes its ceiling many times
+    const rows = Array.from({ length: 24000 }, () => mkRow(T6 - Math.floor(rnd() * 70 * DAY)));   // 70 days: past the 40-day window a row goes cold at its read; inside it the hot set passes its ceiling many times
     // ROWS OF ONE TIME (lane lg-providers' read): the rows of one reply share their timestamp — 150 groups of three to five rows, spread over
     // the whole span (some fall just below or just above the pass's own cuts: counted below), shuffled apart like any rows
     const groupTs = new Set();
@@ -443,10 +452,10 @@ try {
     const all = rows.concat(repeats);
     for (let k = all.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [all[k], all[j]] = [all[j], all[k]]; }
     writeRowsTo(base, all);
-    const newest = path.join(base, shardOf(T)), late = Array.from({ length: 300 }, () => mkRow(T - 50 * DAY - Math.floor(rnd() * 15 * DAY)));
+    const newest = path.join(base, shardOf(T6)), late = Array.from({ length: 300 }, () => mkRow(T6 - 50 * DAY - Math.floor(rnd() * 15 * DAY)));
     fs.appendFileSync(newest, late.map((e) => JSON.stringify(e)).join('\n') + '\n');
     // A SHARD CUT SHORT: an unfinished last row (no newline) — no road takes it
-    fs.appendFileSync(newest, JSON.stringify(mkRow(T - DAY)).slice(0, 60));
+    fs.appendFileSync(newest, JSON.stringify(mkRow(T6 - DAY)).slice(0, 60));
     seed = seed0;
     const src = fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf8');
     const MID = /\n {8}if \(\(this\.passTrim \?\? !isMainThread\) && !stepped[^\n]*\n/;
@@ -474,7 +483,7 @@ try {
       u._take = function (cc, ev, ...rest) { const id = ev.rid, f = id && repeatIds.has(id) ? firstAt.get(id) : null; if (f && f.hot && !cc.rids.has(id)) { crossed++; if ((ev.acct || null) !== f.acct) crossedRe++; } const r = take0.call(this, cc, ev, ...rest); if (id && repeatIds.has(id) && !firstAt.has(id)) firstAt.set(id, { hot: r === 1, acct: ev.acct || null }); return r; };
       u._loadEvents();
       const d = dump(u), c = u._evCache, byRid = new Map(); for (const e of c.events) if (e.rid) byRid.set(e.rid, (byRid.get(e.rid) || 0) + 1);   // after dump's settle: an id's hot rows + its places in the cold rid index
-      return { trims, peak, cuts, crossed, crossedRe, once: firsts.map((e) => (byRid.get(e.rid) || 0) + [...c.cold.idx.rid.findSorted(CB.idHash(e.rid))].length), dump: d, sig: sig(u), counts: JSON.stringify(counts(u)), totals: JSON.stringify(u.aggregate({ to: T + DAY }).totals) };
+      return { trims, peak, cuts, crossed, crossedRe, once: firsts.map((e) => (byRid.get(e.rid) || 0) + [...c.cold.idx.rid.findSorted(CB.idHash(e.rid))].length), dump: d, sig: sig(u, T6), counts: JSON.stringify(counts(u, T6)), totals: JSON.stringify(u.aggregate({ to: T6 + DAY }).totals) };
     };
     const repeatIds = new Set(firsts.map((e) => e.rid));
     const r0 = run(RELEASE, 64 * 1024), r1 = run(UsageHistory, 64 * 1024), r2 = run(UsageHistory, 4 * 1024), r3 = run(UsageHistory, 1024 * 1024);
@@ -497,6 +506,33 @@ try {
     const HALF = M.load('src/usage-history.js', editAnchor(src, 'pass.trimmed = (pass.trimmed || 0) + 1; this._trimHot();', 'pass.trimmed = (pass.trimmed || 0) + 1; { const m0 = this.ledgerHotMaxBytes; this.ledgerHotMaxBytes = Math.floor(this._ledgerHotMaxBytes() / 2); this._trimHot(); this.ledgerHotMaxBytes = m0; }', 'src/usage-history.js'), 'half').UsageHistory;
     const rh = run(HALF, 64 * 1024);
     ok(!same(r0, rd) && !same(r0, rt) && !same(r0, rh), `RED: a trim that DROPS one row, one that DOUBLES one row, and THE PASS's TRIM CUTTING TO HALF THE CEILING (an early cut above the end's: ${JSON.parse(rh.dump).hot.length} rows end hot against the release's ${JSON.parse(r0.dump).hot.length}) are each not the release's ledger by the same comparison`);
+    ok(JSON.parse(rh.dump).hot.length < JSON.parse(r0.dump).hot.length, `THE SCENE FORMED AT ITS ANCHOR (${new Date(T6).toISOString()}): the pass's trim cutting to half the ceiling ends with fewer hot rows than the release (${JSON.parse(rh.dump).hot.length} against ${JSON.parse(r0.dump).hot.length}) — a scene that does not form is red by this name`);
+    // THE LAW WALKS ACROSS A MONTH's END (主开发 r6372): the same rows' shape (5000 over 70 days, its own seed, and twenty in the scene's last
+    // minutes so its newest shard is its own month's; a ceiling of 200 KiB so the pass trims as it reads) at three times — the newest shard
+    // the old month's last hour, then the new month's first hour, then the month line inside the window's newest days — the release's pass
+    // and this pass at 64 KiB leave the same hot rows, cutoff, cold count, id sets and every reader's figure
+    const walkLaw = (Tx, tag) => {
+      const wb = path.join(tmp, `cut3w-${tag}`, 'usage-history'); fs.mkdirSync(wb, { recursive: true });
+      const s0 = seed, nowW = Date.now; seed = 4243; Date.now = () => Tx;
+      try {
+        const rs = Array.from({ length: 5000 }, () => mkRow(Tx - Math.floor(rnd() * 70 * DAY)));
+        for (let k = 1; k <= 20; k++) rs.push(mkRow(Tx - k * 60e3));   // the scene's last minutes: its newest shard is its own month's
+        for (let k = rs.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [rs[k], rs[j]] = [rs[j], rs[k]]; }
+        writeRowsTo(wb, rs);
+        const one = (U) => {
+          const u = new U({ dataDir: path.dirname(wb), homeDir: tmp }); u.ledgerWindowMs = 40 * DAY; u.ledgerHotMaxBytes = 200 * 1024; u.tailStepBytes = 64 * 1024; u.passTrim = true;
+          let trims = 0; const own = u._trimHot; u._trimHot = function () { trims++; return own.call(this); };
+          u._loadEvents(); const c = u._evCache; c.cold.settle();
+          return { trims, key: JSON.stringify({ hot: c.events.map((e) => JSON.stringify(e)), cutoff: c.cutoff, coldN: c.cold.n, rids: [...c.rids].sort(), mids: [...c.mids].sort() }), sig: sig(u, Tx), counts: JSON.stringify(counts(u, Tx)), totals: JSON.stringify(u.aggregate({ to: Tx + DAY }).totals) };
+        };
+        const a = one(RELEASE), b = one(UsageHistory);
+        return { same: a.key === b.key && a.sig === b.sig && a.counts === b.counts && a.totals === b.totals, trims: b.trims, newest: fs.readdirSync(wb).filter((f) => /^events-\d{4}-\d{2}\.ndjson$/.test(f)).sort().pop(), own: shardOf(Tx) };   // the shards alone (the product writes pricing.json beside them)
+      } finally { seed = s0; Date.now = nowW; }
+    };
+    const W1 = walkLaw(Date.UTC(2026, 10, 30, 23), 'a'), W2 = walkLaw(Date.UTC(2026, 11, 1, 1), 'b'), W3 = walkLaw(Date.UTC(2026, 11, 3, 12), 'c');
+    ok([W1, W2, W3].every((w) => w.newest === w.own) && W1.newest !== W2.newest && W1.trims > 2 && W2.trims > 2 && W3.trims > 2, `THE WALK CROSSED A MONTH's END and the pass trimmed as it read at each time (newest shard ${W1.newest} then ${W2.newest}; ${W1.trims} / ${W2.trims} / ${W3.trims} trims)`, { W1, W2, W3 });
+    ok(W1.same && W2.same && W3.same, `THE SAME LEDGER ACROSS A MONTH's END: the release's pass and this pass at 64 KiB agree at 11-30 23:00Z, 12-01 01:00Z and 12-03 12:00Z (${[W1, W2, W3].map((w) => (w.same ? 'same' : 'DIFFERENT')).join(' · ')})`, { W1: W1.same, W2: W2.same, W3: W3.same });
+    } finally { Date.now = now6; }
   }
 } finally { Date.now = realNow; }
 fs.rmSync(tmp, { recursive: true, force: true });
