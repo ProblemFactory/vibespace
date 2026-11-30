@@ -17437,4 +17437,15 @@ export default {
   "This VibeSpace's name, as the other one will see it": "这个 VibeSpace 的名字（另一个 VibeSpace 会看到它）",   // row B-98ea lane A (lane hub-loop-stalls, r7319 M5): the mint's name, typed and seen by the owner
   "Type the name the other VibeSpace will see for this one first (at most 64 characters)": "请先输入另一个 VibeSpace 会看到的这个 VibeSpace 的名字（最多 64 个字符）",   // row B-98ea lane A (lane hub-loop-stalls, r7319 M5): the mint's name, typed and seen by the owner
   "new conversations no longer test this mark: press it again or wait for a reading": "新会话不再试这个标记：再按一次，或等待一次读取",   // lane bl-accounts: a reset mark the start road asks no more (主开发 r7710)
+  "Fetch attachments by themselves up to": "自动下载附件的大小上限",   // B-5ab4 unit 2: the size fetched by itself
+  "A file a message carries, up to this size, is fetched as soon as the message is stored and kept; a larger one is fetched when you open it. A file whose size the service does not state is fetched up to this size and stops there. Nothing is ever deleted by this; while the disk is low it pauses by itself.": "消息附带的文件，不超过这个大小的会在消息存下时自动下载并保留；更大的在你打开时再下载。服务没有标明大小的文件会下载到这个大小为止。这不会删除任何东西；磁盘空间不足时会自动暂停。",   // B-5ab4 unit 2: the size fetched by itself
+  "50 MB": "50 MB",   // B-5ab4 unit 2: the size fetched by itself
+  "100 MB": "100 MB",   // B-5ab4 unit 2: the size fetched by itself
+  "200 MB": "200 MB",   // B-5ab4 unit 2: the size fetched by itself
+  "500 MB": "500 MB",   // B-5ab4 unit 2: the size fetched by itself
+  "1 GB": "1 GB",   // B-5ab4 unit 2: the size fetched by itself
+  "2 GB": "2 GB",   // B-5ab4 unit 2: the size fetched by itself
+  "5 GB": "5 GB",   // B-5ab4 unit 2: the size fetched by itself
+  "10 GB": "10 GB",   // B-5ab4 unit 2: the size fetched by itself
+  "No limit": "不限",   // B-5ab4 unit 2: the size fetched by itself
 };

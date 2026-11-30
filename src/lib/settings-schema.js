@@ -1373,6 +1373,16 @@ const SETTINGS_SCHEMA = {
     tier: 'advanced',
     category: t('Channels'), liveApply: true,
   },
+  // row B-5ab4 part B unit 2 (lane bl-vault, 主开发 r6653 / r6655): THE SIZE a channel message's files are FETCHED BY THEMSELVES up
+  // to — ONE choice row of steps (a person picks «No limit» by its name); the stored value is a number of MB, -1 the one «no limit»
+  // (src/attachment-auto.js AUTO_STEPS holds the same steps; test-attachments-auto pins them equal)
+  'channels.attachmentAutoMB': {
+    type: 'enum', numeric: true, default: 200, options: [{ value: 0, label: t('Off') }, { value: 50, label: t('50 MB') }, { value: 100, label: t('100 MB') }, { value: 200, label: t('200 MB') }, { value: 500, label: t('500 MB') }, { value: 1024, label: t('1 GB') }, { value: 2048, label: t('2 GB') }, { value: 5120, label: t('5 GB') }, { value: 10240, label: t('10 GB') }, { value: -1, label: t('No limit') }],
+    label: t('Fetch attachments by themselves up to'),
+    description: t('A file a message carries, up to this size, is fetched as soon as the message is stored and kept; a larger one is fetched when you open it. A file whose size the service does not state is fetched up to this size and stops there. Nothing is ever deleted by this; while the disk is low it pauses by itself.'),
+    tier: 'advanced',
+    category: t('Channels'), liveApply: true,
+  },
   // The per-VENDOR rows (Lark / Gmail requests per minute and per second) are DERIVED from
   // src/channel-settings.js below (deriveChannelTable, B-df40 part 3) — the Channels "Per vendor" block.
   // ── lane channel-threads (2026-09-28, spec §3.7, drain rule 20): reactions + threads ──

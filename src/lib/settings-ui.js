@@ -1293,7 +1293,7 @@ class SettingsUI {
         select.appendChild(o);
       }
       if (schema.fact === 'browser-engine') fillEngineSelect(select, this._engines || null, value, t, document); // lane engine-spi-egress r2: the engines last read, the stored value as itself
-      select.onchange = () => { this.settings.set(path, select.value); row.classList.toggle('modified', this.settings.isModified(path)); };
+      select.onchange = () => { this.settings.set(path, schema.numeric ? Number(select.value) : select.value); row.classList.toggle('modified', this.settings.isModified(path)); };   // B-5ab4 unit 2: a NUMERIC choice row stores its number
       return select;
     }
 

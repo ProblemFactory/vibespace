@@ -9,7 +9,7 @@
 // Run: node scripts/test-attachments-auto.mjs
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { anchored } from './scratch.mjs';   // FIRST after node's own (§113); anchored(): the reds' edits, by their anchor
 import { mutantCopies } from './mutant-copy.mjs';
 
@@ -78,6 +78,22 @@ console.log('④ the queue\'s overflow (r6655)');
   const R = MUT.load('src/attachment-auto.js', anchored(SRC, "owedFrom: gone.length ? (times.length ? Math.max(...times) : null) : undefined", 'owedFrom: undefined', 'the overflow owes nothing'), 'owe');
   const rr = R.enqueue([], handed, 10);
   ok(rr.owedFrom === undefined && rr.dropped === 40, 'RED: an overflow that owes nothing — forty files handed to the door would never be fetched (the keep pass runs only at the update and at a raise)');
+}
+
+console.log('⑤ the settings row (r6655): the steps as one choice row, the stored value MB');
+{
+  const { SETTINGS_SCHEMA } = await import(pathToFileURL(path.join(REPO, 'src/lib/settings-schema.js')).href);
+  const row = SETTINGS_SCHEMA['channels.attachmentAutoMB'] || {};
+  const vals = (row.options || []).map((o) => o.value);
+  ok(row.type === 'enum' && row.numeric === true && row.default === A.AUTO_DEFAULT && JSON.stringify(vals) === JSON.stringify(A.AUTO_STEPS) && /No limit/.test(String((row.options || []).slice(-1)[0] && row.options.slice(-1)[0].label)),
+    'ONE choice row, its steps the module\'s own (Off … No limit by its name), numeric (stored as a number of MB), default 200', vals);
+  const H = require(path.join(REPO, 'src/settings-held-strict.js'));
+  const strict = H.STRICT_WHILE_HELD && H.STRICT_WHILE_HELD['channels.attachmentAutoMB'];
+  ok(!!strict && strict.kind === 'vendor' && strict.strict === 0, 'while the settings are held (B-225b): its strict side is Off — nothing is fetched by itself (a vendor call)', strict);
+  const E = require('node:fs').readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+  ok(/'channels\.attachmentAutoMB': \{ dflt: 200, min: -1, max: 1048576 \}/.test(E), 'the engine\'s bound: default 200, -1 (no limit) its lowest value, 1 TB its highest');
+  const UI = require('node:fs').readFileSync(path.join(REPO, 'src/lib/settings-ui.js'), 'utf8');
+  ok(/this\.settings\.set\(path, schema\.numeric \? Number\(select\.value\) : select\.value\)/.test(UI), 'the settings window stores a numeric choice as a NUMBER (a later step added changes no stored value)');
 }
 
 console.log(failed ? `\nFAILED (${passed} passed, ${failed} failed)` : `\nALL PASS (${passed})`);

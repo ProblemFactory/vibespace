@@ -360,6 +360,7 @@ const ENGINE_BOUNDS = {
   // B-5ab4 unit 1 (r6592 A6; the fresh read's MUST 1): the person's storage limit — NONE by default and at 0 (nothing is ever
   // removed); the schema's row says the same (a 5120 / 64 row here clamped a typed 0 to 64 MB and removed the kept files beyond it)
   'channels.attachmentBudgetMB': { dflt: 0, min: 0, max: 102400 },
+  'channels.attachmentAutoMB': { dflt: 200, min: -1, max: 1048576 },   // B-5ab4 unit 2: -1 = no limit (src/attachment-auto.js NO_LIMIT), 0 = Off
   // lane channel-threads (spec §3.7, drain rule 20): the reaction list calls a reader may cause per account per
   // minute (0 = never list — events only), how long a fetched list is fresh, the per-thread walk floor
   'channels.reactionsPerMin': { dflt: 20, min: 0, max: 600 },
