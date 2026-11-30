@@ -20,8 +20,10 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { anchored } from './scratch.mjs';   // FIRST after node's own (§113); anchored(): the marks red's edit, by its anchor
+import { mutantCopies } from './mutant-copy.mjs';   // r6703: the release's sentence planted back in a copy (never src/)
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MUT = mutantCopies('one-card-vault', REPO);
 const require = createRequire(import.meta.url);
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 let passed = 0, failed = 0;
@@ -400,7 +402,7 @@ console.log('⑨ 主开发 r6578: the locked card\'s own words, the action row i
 {
   // (1) the open locked card's instruction names the button the card has — the red: the swap cut
   const one = async (script) => { const P = await page({ script, answers: () => lockedRead(pasteItem()) }); return P.text(); };
-  const t = await one(SCRIPT), red = await one(anchored(SCRIPT, "headOf(it, null, vask ? [VPASTE, w('va_pasteLocked')] : null)", 'headOf(it)', 'the locked swap cut'));
+  const t = await one(SCRIPT), red = await one(anchored(SCRIPT, "hold ? [VPASTE, ''] : vask ? [VPASTE, w('va_pasteLocked')] : null)", "hold ? [VPASTE, ''] : null)", 'the locked swap cut'));
   ok(t.includes(W_('va_pasteLocked')) && !t.includes(PASTE_LINE) && W_('va_pasteLocked').includes(W_('va_unlockSave')), 'r6578 (1): the OPEN LOCKED card\'s instruction names the button it has — «… press Unlock and save to vault …», the paste line\'s own fact kept (the agent never told the value)', t.slice(0, 200));
   ok(red.includes(PASTE_LINE) && !red.includes(W_('va_pasteLocked')), 'RED: without the swap the locked card says «press Save to vault» under a button that says «Unlock and save to vault»');
   const U = await page({ answers: () => readOf(pasteItem()) });
@@ -509,6 +511,66 @@ const stickies = (P, css = CSS) => { const kids = P.root.children, reset = /\.ac
   ok(P.first() && P.first()[1] !== W_('endAgent'), 'RED (r6578 8): without its branch a paste the agent withdrew falls to a general word', P.first());
   const Z = await page({ lang: 'zh-CN', script: anchored(SCRIPT, '"{who} asks to use a stored secret": {', '"(cut)": {', 'the head row cut'), answers: () => readOf(pasteItem({ i18n: { text: { key: '{who} asks to use a stored secret', params: { who: 'Builder' } } }, detail: 'deploy token', action: { type: 'vault-grant-ask', askId: 'vq-1' } })) });
   ok(/asks to use a stored secret/.test(Z.text()), 'RED (r6578 9): without its row the use approval\'s head stays English on a Chinese page');
+}
+
+console.log('⑪ 主开发 r6703: a producer\'s line reaches the page as the sentence the dictionaries know (the store\'s own door)');
+{
+  const UT = require(path.join(REPO, 'src/user-todos.js'));
+  const MAX = UT.I18N_KEY_MAX;   // THE STORE's OWN BOUND (L1: read from the store, never typed twice)
+  const fsx = require('node:fs');
+  const srcFiles = [];
+  const walk = (d) => { for (const e of fsx.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const r = path.join(d, e.name); if (e.isDirectory()) walk(r); else if (/\.(c?js|mjs)$/.test(e.name)) srcFiles.push(r); } };
+  walk('src');
+  // r6744: a SECOND, WEAKER NET — the pin is the census's own road (test-needs-doors reads every filing made now, a key handed in through a
+  // variable too: src/task-groups.js's two notices, which this scan cannot see). This scan reads an i18nKey( argument, or a `key:` PROPERTY of an object (after «{» or «,» — never «…-key:'» inside a log string: the gate of 2dbd6b301
+  // read src/server/migrations.js's «channel-credential-key:'» that way), in either quote
+  const overOf = (text, rel) => [...text.matchAll(/(?:\bi18nKey\(\s*|[{,]\s*key:\s*)(['"])((?:(?!\1)[^\\]|\\.)*)\1/g)].map((m) => m[2].replace(/\\(['"])/g, '$1')).filter((k) => k.length > MAX).map((k) => `${rel}: «${k.slice(0, 50)}…» ${k.length}`);
+  ok(overOf("console.log('[migrate] channel-credential-key:', JSON.stringify({ a: 1 }) + '" + 'x'.repeat(MAX) + "');", 'planted').length === 0 && overOf(`x({ key: "${'y'.repeat(MAX + 1)}" })`, 'planted').length === 1,
+    'the scan reads a key PROPERTY in either quote, never a «…-key:» inside a log string (the false find of the gate of 2dbd6b301)');
+  const over = srcFiles.flatMap((f) => overOf(read(f), f));
+  ok(Number.isInteger(MAX) && MAX > 0 && srcFiles.length > 100 && !over.length, `L1: EVERY producer's line key in src/ (${srcFiles.length} files, every i18nKey and key: literal) fits the For-you store's own bound (I18N_KEY_MAX = ${MAX}) — no sentence is cut on the real road`, over);
+  const REL = ["It said it needs it for: {hosts}. If you paste it, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read (a shell, an interpreter, an unknown program) still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.", "It said it needs it for: {hosts}. If you save the file, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.", "If you did not reinstall it, make it dial out again (Remote → {machine} → Dial-out → Remove dial-out, then Upgrade to dial-out): that makes a new pairing and stops whoever holds the old one. If you reinstalled it yourself, forget its key (Remote → {machine} → Host key…): the next agent that proves a key is pinned, and VibeSpace tells you which. Until then its dial-out link is refused; its ssh road still works.", "{member} ({provider}) was deleted and no other {provider} account in pool \"{pool}\" can take this conversation, so nothing moved it. Allow once moves it to {offer} ({offerProvider}) — it restarts and its model becomes {model}. Always for this pool lets the pool move a conversation to another provider by itself from now on, with a line in the conversation each time. Deny leaves it where it is — add or sign in a {provider} account and it moves there."];
+  const red = overOf(REL.map((k) => `i18nKey('${k.replace(/'/g, "\\'")}')`).join('\n'), 'the release');
+  ok(red.length === 4, 'RED: the release\'s four sentences (the vault\'s two grant lines, the host-key steps, the pool\'s offer) are each past the bound — the pin names all four', red);
+  // L2 ON THE REAL ROAD: the card built by the producer's own call, filed through the store's own door (its line bound applied), read back
+  const VPx = require(path.join(REPO, 'src/vault-paste.js'));
+  const dir = fsx.mkdtempSync(path.join(require('node:os').tmpdir(), 'ut-l2-'));
+  const ut = new UT.UserTodoManager({ dataDir: dir });
+  const file = (kind, hosts) => {
+    const c = VPx.cardOf({ who: 'Builder', words: 'the deploy token', purpose: 'ship it', target: { kind: 'entry', entryKind: kind, label: 'deploy token', hosts }, grant: { hosts } });
+    return ut.add('claude:asker', { text: c.text, detail: c.detail, i18n: c.i18n, kind: 'action', urgency: 'high', sessionName: 'Builder', origin: 'vault', by: 'agent',
+      action: { type: 'secret-request', requestId: 'sr-' + Math.random().toString(16).slice(2, 14).padEnd(12, '0'), kind: kind === 'file' ? 'file' : 'password', conv: 'asker', scope: 'asker', grant: true } });
+  };
+  const close = (it, by) => { ut.resolveAnswered([it.id], by); return ut.get(it.id); };
+  const H = ['api.example.com'];
+  const SAVED = VPx.SAVED_OF[VPx.GRANT_KEYS[0]];
+  const scene = async (item, lang = 'en-US') => { const P = await page({ lang, answers: () => ({ status: 200, body: { item, ...AS.askPageView(item) } }) }); return P.text(); };
+  const o = file('password', H);
+  ok(o.i18n.detail.every((l) => typeof l.key === 'string' && l.key.length <= MAX) && o.i18n.detail.some((l) => l.key === VPx.GRANT_KEYS[0]), 'the item AS THE STORE KEPT IT: the with-hosts grant line whole (its key the producer\'s own sentence, not a cut)', o.i18n.detail.map((l) => l.key.length));
+  const tz = await scene(o, 'zh-CN');
+  ok(tz.includes(ZH[VPx.GRANT_KEYS[0]].replace('{hosts}', 'api.example.com')) && !/Usable by a/.test(tz), 'L2 OPEN, with hosts, zh: the grant sentence in Chinese, whole — never English cut at «Usable by a»', tz.slice(0, 260));
+  const sv = close(file('password', H), 'stored'), rf = close(file('password', H), 'denied'), lk = close(file('password', H), 'vault_locked');
+  const [ts, tr, tl] = [await scene(sv), await scene(rf), await scene(lk)];
+  const tsz = await scene(sv, 'zh-CN');
+  ok(ts.includes(SAVED.replace('{hosts}', 'api.example.com')) && tsz.includes(ZH[SAVED].replace('{hosts}', 'api.example.com')) && !/If you paste it/.test(ts) && !/If you paste it|Usable by a\b/.test(tr + tl) && !tr.includes('8 hours') && !tl.includes('8 hours'),
+    'L2 CLOSED, with hosts: SAVED says what the save opened (its saved form, en and zh); REFUSED and LOCK-ENDED draw no grant line — as the no-hosts cards do', [ts.slice(-300), tr.slice(-200)]);
+  const fd = file('file', H), tf = await scene(fd, 'zh-CN');
+  ok(fd.i18n.detail.some((l) => l.key === VPx.GRANT_KEYS[1]) && tf.includes(ZH[VPx.GRANT_KEYS[1]].replace('{hosts}', 'api.example.com')), 'L2 the FILE request\'s door card: its grant sentence whole and in Chinese', tf.slice(0, 260));
+  // the RED: the release's sentence planted back — the store cuts it, the page draws English cut mid-word and keeps it on a SAVED card
+  const VPr = MUT.load('src/vault-paste.js', read('src/vault-paste.js').replace(VPx.GRANT_KEYS[0].replace(/'/g, "\\'"), REL[0].replace(/'/g, "\\'")), 'rel');
+  const cr = VPr.cardOf({ who: 'Builder', words: 'the deploy token', purpose: 'ship it', target: { kind: 'entry', entryKind: 'password', label: 'deploy token', hosts: H }, grant: { hosts: H } });
+  const rit = close(ut.add('claude:asker', { text: cr.text, detail: cr.detail, i18n: cr.i18n, kind: 'action', urgency: 'high', sessionName: 'Builder', origin: 'vault', by: 'agent', action: { type: 'secret-request', requestId: 'sr-0a0a0a0a0a0a', kind: 'password', conv: 'asker', scope: 'asker', grant: true } }), 'stored');
+  const trz = await scene(rit, 'zh-CN');
+  ok(/Usable by a/.test(trz) && /If you paste it/.test(trz), 'RED (371c9bf00 / the release): the 442-character sentence is cut by the store at its bound — English, mid-word, and still the condition on a SAVED card', trz.slice(-260));
+  // L3: a hold draws no line that no longer applies
+  const P = await page({ answers: (p0, o0) => (o0.method !== 'POST' ? lockedRead(pasteItem()) : 'reject') });
+  await P.wait(); P.secret().value = SECRET; P.pw().value = PW; await P.click(P.button(W_('va_unlockSave')));
+  const th = P.text();
+  ok(JSON.stringify(P.buttons()) === JSON.stringify([W.readAgain.en]) && P.secret() && P.secret().value === SECRET && !th.includes(W_('va_pasteLocked')) && !th.includes(PASTE_LINE) && !th.includes(W_('va_wrongNote')),
+    'L3 a HOLD: the pasted value may stay in its box (the person\'s own paste) — but not the instruction naming a button that is not there, nor the note about Refuse under a row with no Refuse', th.slice(-300));
+  const R3 = await page({ script: anchored(SCRIPT, "hold ? [VPASTE, ''] : vask", 'false ? [VPASTE, \'\'] : vask', 'the hold\'s instruction kept'), answers: (p0, o0) => (o0.method !== 'POST' ? lockedRead(pasteItem()) : 'reject') });
+  await R3.wait(); R3.secret().value = SECRET; R3.pw().value = PW; await R3.click(R3.button(W_('va_unlockSave')));
+  ok(R3.text().includes(W_('va_pasteLocked')), 'RED: without it the hold keeps «… press Unlock and save to vault …» above a row whose one button is «Read it again»');
 }
 
 console.log(failed ? `\nFAILED (${passed} passed, ${failed} failed)` : `\nALL PASS (${passed})`);

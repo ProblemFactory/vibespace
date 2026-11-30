@@ -9539,11 +9539,12 @@ function fileCrossProviderAsk(poolId, sid, s, fromId, d, now = Date.now(), { rem
   const title = convName(s, sid);
   const params = { title, member: xo.name || nameOf(xo.id), provider: xo.to, model: xo.toModel, from: nameOf(fromId), fromProvider: xo.from }; // (re-worded below for a deleted account)
   let TEXT = i18nKey('Moving "{title}" to {member} ({provider}) needs your OK — it restarts the conversation and its model becomes {model}');
+  let DETAIL2 = null;   // r6706: a second detail line (the deleted account's offer: its answers)
   let DETAIL = i18nKey('{from} ({fromProvider}) cannot serve it any more, and no member of that provider can take it. Allow once moves this conversation now. Always for this pool lets the pool move a conversation to another provider by itself from now on, with a line in the conversation each time. Deny keeps it where it is — nothing moves, and you are not asked again about it for 6 hours.');
   // (lane pool-provider-latents, q-055 M2) the same card when the conversation's account was DELETED: it names the provider
   // the owner may pick an account of, and the move the answers make
   if (removed) {
-    TEXT = UNPLACED_TEXT; DETAIL = UNPLACED_DETAIL_OFFER;
+    TEXT = UNPLACED_TEXT; DETAIL = UNPLACED_DETAIL_OFFER; DETAIL2 = UNPLACED_DETAIL_OFFER_ANSWERS;
     Object.assign(params, { member: nameOf(removed.member), provider: providerLabel(removed.provider), pool: accounts.get(poolId)?.name || poolId, offer: xo.name || nameOf(xo.id), offerProvider: xo.to, model: xo.toModel });
   }
   const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m0, k) => (params[k] !== undefined ? String(params[k]) : m0));
@@ -9551,8 +9552,8 @@ function fileCrossProviderAsk(poolId, sid, s, fromId, d, now = Date.now(), { rem
   try {
     const it = todos.add(bsid ? `${s.backend || 'claude'}:${bsid}` : `webui:${sid}`, {
       origin: 'pool', kind: 'action', urgency: 'high', sessionName: title,
-      text: fill(TEXT), detail: fill(DETAIL),
-      i18n: { text: { key: TEXT, params }, detail: [{ key: DETAIL, params }] },
+      text: fill(TEXT), detail: [DETAIL, DETAIL2].filter(Boolean).map(fill).join('\n'),
+      i18n: { text: { key: TEXT, params }, detail: [DETAIL, DETAIL2].filter(Boolean).map((key) => ({ key, params })) },
       action: { type: 'pool-cross-provider', askId, poolId, memberId: xo.id }, // = CROSS_ASK_TYPE (a literal: the approval census reads it)
     });
     const q = { askId, key, poolId, sid, memberId: xo.id, at: now, todoId: it && it.id ? String(it.id) : null };
@@ -9640,7 +9641,10 @@ function reconcileCrossAsks() {
 // Always for this pool / Deny) when another provider's member could take it, the words alone when none can (asked ONCE:
 // the mark keeps it across a restart). Nothing here starts a turn.
 const UNPLACED_TEXT = i18nKey('Account deleted — "{title}" needs you to pick a {provider} account');
-const UNPLACED_DETAIL_OFFER = i18nKey('{member} ({provider}) was deleted and no other {provider} account in pool "{pool}" can take this conversation, so nothing moved it. Allow once moves it to {offer} ({offerProvider}) — it restarts and its model becomes {model}. Always for this pool lets the pool move a conversation to another provider by itself from now on, with a line in the conversation each time. Deny leaves it where it is — add or sign in a {provider} account and it moves there.');
+const UNPLACED_DETAIL_OFFER = i18nKey('{member} ({provider}) was deleted and no other {provider} account in pool "{pool}" can take this conversation, so nothing moved it.');
+// r6703 L1 / r6706 (lane bl-vault, this one sentence's lines only): the answers' sentence is its OWN line — each under the For-you store's
+// I18N_KEY_MAX (src/user-todos.js), every clause kept
+const UNPLACED_DETAIL_OFFER_ANSWERS = i18nKey('Allow once moves it to {offer} ({offerProvider}) — it restarts and its model becomes {model}. Always for this pool lets the pool move a conversation to another provider by itself from now on, with a line in the conversation each time. Deny leaves it where it is — add or sign in a {provider} account and it moves there.');
 const UNPLACED_DETAIL_NONE = i18nKey('{member} ({provider}) was deleted and no other {provider} account in pool "{pool}" can take this conversation, so nothing moved it — and no other provider in the pool serves its model. Add or sign in a {provider} account and it moves there.');
 function fileUnplacedAsk(poolId, sid, s, unp, d, now = Date.now()) {
   if (d && d.crossOffer) return fileCrossProviderAsk(poolId, sid, s, unp.member, d, now, { removed: unp });

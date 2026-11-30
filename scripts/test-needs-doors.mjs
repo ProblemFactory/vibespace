@@ -2535,6 +2535,19 @@ console.log('⑩ THE VERIFIER\'S LIST FOR PICKS 3–6 (stored words — the cens
   ok(SWN.filings.length >= 60 && !SWN.exhausted && SWN.converged && SWN.filings.every((x) => !x.unparsed && !x.open.length),
     'stored words (closure 3): the census reads every For-you filing in src/ — each store\'s add / redrawItem parsed, its i18n followed to the keys its lines store (no OPEN line), within its budget, to a fixpoint',
     { n: SWN.filings.length, exhausted: SWN.exhausted, converged: SWN.converged, open: SWN.filings.filter((x) => x.unparsed || x.open.length).map((x) => `${x.f}:${x.line} ${(x.open || []).map(SWN.where).join(' | ')}`.slice(0, 160)).slice(0, 6) });
+  // r6744 (主开发, lane bl-vault's U3 follow): THE STORE's BOUND HOLDS FOR EVERY FILING MADE NOW, read by the census's OWN road — the
+  // reading above (every add / redrawItem placed at the store, its i18n followed through bindings, calls, returns, helpers' parameters and
+  // `this.k` to a literal key, to its fixpoint, no OPEN line), never a scan of literals: a key handed in through a variable (src/task-groups.js
+  // UNREAD_DETAIL, read as `[T, D] = …` then `detail: [{ key: D }]`) is read where it is filed. Each key is held under the bound read from the
+  // store's export (src/user-todos.js I18N_KEY_MAX — the one number its door cuts a line's key, and a words or clause param's key, at). Its
+  // red: the same check over the release's reading names the release's six (below). ITS LIMIT, named: words set into an item IN PLACE by
+  // reshapeItems' callback (src/server/ledger-shape-notice.js `x.i18n = w.i18n`) are no filing — that road passes no door that cuts — and
+  // words that come from outside the tree (an agent's or a plugin's own i18n through the routes) are no producer of src/
+  const KEY_MAX = require(path.join(REPO, 'src/user-todos.js')).I18N_KEY_MAX;
+  const pastNow = [...storedNow].filter((x) => x.length > KEY_MAX);
+  ok(Number.isInteger(KEY_MAX) && KEY_MAX > 0 && storedNow.size > 500 && pastNow.length === 0,
+    `stored words (r6744): every key a For-you filing makes NOW (${storedNow.size}, read by the census's own road to its fixpoint) is within the store's bound (I18N_KEY_MAX ${KEY_MAX}) — no line is cut on the real road`,
+    pastNow.map((x) => `«${x.slice(0, 60)}…» (${x.length} characters, filed at ${(SWN.words.get(x) || []).slice(0, 2).join(', ')})`));
   ok(SWN.filings.some((x) => x.pass) && SWN.filings.some((x) => x.recv === 'forYou' && x.words.size > 0),
     'stored words: a pass-through adapter (`forYou: { add(…, item) }`) stores what its callers hand in — and its callers (forYou.add) are filings the census reads', SWN.filings.filter((x) => x.pass).map((x) => `${x.f}:${x.line}`));
   // CLOSURE 4 (item 1): THE CENSUS FOLLOWS A HANDLE TO ITS STORE — the store and its filing methods read from the tree; every call of
@@ -2634,7 +2647,68 @@ console.log('⑩ THE VERIFIER\'S LIST FOR PICKS 3–6 (stored words — the cens
     const keysOf = (txt) => new Set([...String(txt || '').matchAll(/^  ("(?:[^"\\]|\\.)*"): /gm)].map((m) => { try { return JSON.parse(m[1]); } catch { return JSON.parse(m[1].replace(/\\'/g, "'")); } }));
     const relZh = keysOf(blobs.get('src/lib/i18n-zh.js'));
     const SWR = storedWordsReader({ files: REL, acorn: acornS, shared: SHARED });
-    relStored = new Set([...SWR.words.keys()].filter((x) => relZh.has(x)));
+    // r6729 (主开发, on lane bl-vault's ask in the B-3dc8 U3 follow): A RELEASE's STORED WORDS ARE READ AS ITS STORE KEPT THEM. The ONE store
+    // this census reads (closure 4: the For-you item store, src/user-todos.js UserTodoManager — add / redrawItem) keeps every i18n LINE it
+    // files (the head `text`, each `detail` line and its `more`, `fold`, `source`) through ONE door, its normalizeI18n's `line`, which cuts a
+    // key at the store's bound: read from the RELEASE's own store file (its literal or its named number), held equal to the store's export
+    // (src/user-todos.js I18N_KEY_MAX, never typed here). A sentence the release filed past it was STORED CUT — a text no dictionary knew —
+    // so the update loses nothing of it: it is EXCUSED, printed by name at every run, and each must be one of PAST_BOUND_NAMED (a new one
+    // is red). No legacy row and no row for a cut text: the items a 2.369.426 hub filed with them stay as they are (English, cut) and age
+    // out. A door that keeps a key whole cuts nothing, and an unread door excuses nothing (both: CONTROLS below).
+    const doorOf = (src) => {   // → { bound, parts } (bound Infinity: a door that keeps the key whole) | null (the door unread)
+      const fn = /\nfunction normalizeI18n\(x\) \{[\s\S]*?\n\}\n/.exec(String(src || ''));
+      const ln = fn && /\n  const line = \(l, what\) => \{[\s\S]*?\n  \};/.exec(fn[0]);
+      if (!ln) return null;
+      const parts = [/const out = \{ text: line\(x\.text, 'text'\) \}/, /line\(l, `detail\[\$\{i\}\]`\)/, /out\.source = \{ key: line\(x\.source, 'source'\)\.key \}/].every((re) => re.test(fn[0]));
+      const m = /const out = \{ key: l\.key(?:\.slice\(0, (\d+|[A-Z][A-Z0-9_]*)\))? \}/.exec(ln[0]);
+      if (!m) return null;
+      if (!m[1]) return { bound: Infinity, parts };
+      const n = /^\d+$/.test(m[1]) ? Number(m[1]) : Number((new RegExp(`\\nconst ${m[1]} = (\\d+);`).exec(String(src)) || [])[1]);
+      return Number.isInteger(n) && n > 0 ? { bound: n, parts } : null;
+    };
+    const storedOf = (keys, zhKeys, door) => new Set([...keys].map((x) => (door && x.length > door.bound ? x.slice(0, door.bound) : x)).filter((x) => zhKeys.has(x)));
+    const pastOf = (keys, zhKeys, door) => [...keys].filter((x) => door && x.length > door.bound && zhKeys.has(x));
+    const PAST_BOUND_NAMED = Object.freeze([   // r6729 (2) / r6744: the release's SIX, by their filing producer and opening words
+      ['src/server/vault-paste-door.js', 'It said it needs it for: {hosts}. If you paste it, the conversation that asked '],
+      ['src/server/vault-paste-door.js', 'It said it needs it for: {hosts}. If you save the file, the conversation that asked '],
+      ['src/server/host-key-watch.js', 'If you did not reinstall it, make it dial out again '],
+      ['src/server/usage-pool-engine.js', '{member} ({provider}) was deleted and no other {provider} account in pool "{pool}" can take this conversation, so nothing moved it. Allow once '],
+      ['src/server/task-groups-wiring.js', 'It is kept exactly as it is: nothing writes it. Until it reads, Task Groups are not shown '],   // r6744: the Task Groups holds' two
+      ['src/server/task-groups-wiring.js', 'It is kept exactly as it is: nothing writes it, and it will not read better by itself. '],
+    ]);
+    const namedOf = (x, at) => PAST_BOUND_NAMED.find(([f, s]) => x.startsWith(s) && (at || []).some((w) => w.startsWith(`${f}:`))) || null;
+    const printPast = (list, at) => list.map((x) => `«${x.slice(0, 64)}…» (${x.length} characters, filed at ${(at(x) || [])[0] || '?'})`).join(' · ');
+    const relDoor = doorOf(REL.get('src/user-todos.js'));
+    ok(!!relDoor && relDoor.parts && relDoor.bound === KEY_MAX,
+      `stored words (r6729): the release ${relVer}'s store files every i18n line (the head, each detail line, the source) through ONE door that cuts a key at ${relDoor ? relDoor.bound : '?'} characters — read from its own src/user-todos.js; the store's export says I18N_KEY_MAX ${KEY_MAX}`, relDoor);
+    const pastBound = pastOf(SWR.words.keys(), relZh, relDoor);
+    relStored = storedOf(SWR.words.keys(), relZh, relDoor);
+    console.log(`  · EXCUSED (r6729): the release ${relVer} filed ${pastBound.length} sentence(s) past its store's bound — stored cut, a text no dictionary knew; nothing of them is lost by the update: ${printPast(pastBound, (x) => SWR.words.get(x)) || 'none'}`);
+    const unnamed = pastBound.filter((x) => !namedOf(x, SWR.words.get(x)));
+    const relPast = [...SWR.words.keys()].filter((x) => x.length > KEY_MAX);   // r6744 (3): the NOW leg's own check, over the release's reading
+    ok(relPast.length === 6 && relPast.every((x) => namedOf(x, SWR.words.get(x))),
+      `RED (r6744): the NOW leg's check over the release ${relVer}'s reading names the release's six — the vault's two grant lines, the host-key steps, the pool's offer, the Task Groups holds' two (handed in through a variable)`, relPast.map((x) => `${x.slice(0, 50)}… (${x.length})`));
+    const notMet = PAST_BOUND_NAMED.filter(([f, s]) => !pastBound.some((x) => x.startsWith(s) && (SWR.words.get(x) || []).some((w) => w.startsWith(`${f}:`))));
+    if (notMet.length) console.log(`  · PAST_BOUND_NAMED rows the release ${relVer} no longer files: ${notMet.map(([f, s]) => `${f} «${s.slice(0, 40)}…»`).join(' · ')} (a release with the U3 follow files none — the rows may go)`);
+    ok(unnamed.length === 0 && pastBound.length <= PAST_BOUND_NAMED.length && PAST_BOUND_NAMED.length === 6,
+      `stored words (r6729 / r6744): each of the ${pastBound.length} sentence(s) the release ${relVer} filed past its store's bound is one of the ${PAST_BOUND_NAMED.length} named rows (the release's six) — a new one is red here, never excused unseen`, unnamed.map((x) => `${x.slice(0, 90)} (${(SWR.words.get(x) || [])[0]})`));
+    {   // r6729 (3): THE CONTROLS — the excuse cannot hide what the law catches
+      const door = { bound: KEY_MAX, parts: true };
+      const OVER = `{machine} answered with a planted sentence one past the store's bound ${'x'.repeat(KEY_MAX)}`, UNDER = '{machine} answered with a planted sentence under the store\'s bound, its zh and ja rows gone.';
+      const rel = new Set([OVER, UNDER]), at = () => ['src/server/zz-planted.js:1'];
+      const st = storedOf(rel, rel, door), past = pastOf(rel, rel, door);
+      ok(!st.has(OVER) && past.length === 1 && past[0] === OVER && printPast(past, at).includes(OVER.slice(0, 64)) && !namedOf(OVER, at()),
+        'CONTROL (r6729): a planted release sentence OVER the bound, filed through the cutting door, is EXCUSED and PRINTED by name — and, named in no row, it is red as a new one', { stored: [...st].map((x) => x.slice(0, 40)), past: past.length });
+      ok(st.has(UNDER) && lawOf(st, new Set(), ZH, JA, {}).some((x) => x.s === UNDER),
+        'CONTROL (r6729): a planted release sentence UNDER the bound whose rows are gone is STILL RED (the census\'s own law untouched)', [...st].map((x) => x.slice(0, 40)));
+      const src0 = String(REL.get('src/user-todos.js') || ''), whole = src0.replace(/const out = \{ key: l\.key\.slice\(0, (?:\d+|[A-Z][A-Z0-9_]*)\) \}/, 'const out = { key: l.key }');
+      const wd = whole !== src0 ? doorOf(whole) : null;
+      ok(!!wd && wd.bound === Infinity && storedOf(rel, rel, wd).has(OVER) && pastOf(rel, rel, wd).length === 0 && lawOf(storedOf(rel, rel, wd), new Set(), ZH, JA, {}).some((x) => x.s === OVER),
+        'CONTROL (r6729): where a door stores a key WHOLE (the release\'s own store planted with its cut taken out), a long sentence through it is read whole — and, its rows gone, RED', wd);
+      const nd = doorOf(src0.replace(/\nfunction normalizeI18n\(x\) \{/, '\nfunction normalizeI18nGone(x) {'));
+      ok(nd === null && pastOf(rel, rel, nd).length === 0 && storedOf(rel, rel, nd).has(OVER),
+        'CONTROL (r6729): a store whose door cannot be read EXCUSES NOTHING (every sentence read whole) — and the door\'s own leg above is red by name', nd);
+    }
     const lost = [...relStored].filter((x) => !storedNow.has(x));
     const gone = [...relZh].filter((k) => !has(ZH, k));
     console.log(`  · the release ${relSha.slice(0, 9)} (${relVer}): ${SWR.filings.length} filings stored ${relStored.size} sentences with a zh row; ${lost.length} are filed by no producer now; ${gone.length} of its zh rows are gone now — ${gone.filter((k) => SWR.words.has(k)).length} of them stored (the census decides, not a judgment)`);

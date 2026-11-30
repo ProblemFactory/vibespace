@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0AL72IMUAZaX14Dx4k+yhZqh5kobZV5zbMXY5ygI8c4='; style-src 'sha256-pKK+5KLFSV4Kylj5q0JNmP5SPBcDOcZXOjf5G9L//J8='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DtLtd0uqZP+49Wfqa6+1GYp++jE6NXXULTLQrPZBGFw='; style-src 'sha256-pKK+5KLFSV4Kylj5q0JNmP5SPBcDOcZXOjf5G9L//J8='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -268,7 +268,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     "Where it goes: {row} › {field} on the Integrations card ({id})": { zh: "存到哪里：集成卡片上的 {row} › {field}（{id}）", ja: "保存先：連携カードの {row} › {field}（{id}）" },
     "What: {words}": { zh: "要什么：{words}", ja: "内容：{words}" },
     "It replaces the value saved there now.": { zh: "它会替换那里现在保存的值。", ja: "現在そこに保存されている値を置き換えます。" },
-    "It said it needs it for: {hosts}. If you paste it, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read (a shell, an interpreter, an unknown program) still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "它说需要用于：{hosts}。如果你粘贴，发起请求的对话可以在接下来 8 小时内用它向这些主机发命令——向其他任何主机的命令仍会给你看卡片，无法读出目的地的新类型命令（shell、解释器、未知程序）也仍会给你看卡片；锁定保险库即结束。要不受时间限制地使用，请在保险库窗口里该条目的行上打开「可供 agent 运行使用」。", ja: "それは次の用途に必要と言っています：{hosts}。貼り付けると、依頼した会話は 8 時間だけそのホスト向けのコマンドで使えます——他のホスト向けのコマンドは引き続きカードが表示され、宛先を読み取れない新しい種類のコマンド（シェル、インタープリター、未知のプログラム）も引き続きカードが表示されます。保管庫をロックすると終了します。時間制限なしで使わせるには、保管庫ウィンドウのその行で「agent の実行で使用可」をオンにしてください。" },
+    "It said it needs it for: {hosts}. If you paste it, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "它说需要用于：{hosts}。如果你粘贴，发起请求的对话可以在接下来 8 小时内用它向这些主机发命令——向其他任何主机的命令仍会给你看卡片，无法读出目的地的新类型命令也仍会给你看卡片；锁定保险库即结束。要不受时间限制地使用，请在保险库窗口里该条目的行上打开「可供 agent 运行使用」。", ja: "それは次の用途に必要と言っています：{hosts}。貼り付けると、依頼した会話は 8 時間だけそのホスト向けのコマンドで使えます——他のホスト向けのコマンドは引き続きカードが表示され、宛先を読み取れない新しい種類のコマンドも引き続きカードが表示されます。保管庫をロックすると終了します。時間制限なしで使わせるには、保管庫ウィンドウのその行で「agent の実行で使用可」をオンにしてください。" },
     "If you paste it, the conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "如果你粘贴，发起请求的对话可以使用它，但每条命令仍会给你看卡片（它未写明主机）；锁定保险库即结束。要无需卡片地使用，请在保险库窗口里该条目的行上打开「可供 agent 运行使用」。", ja: "貼り付けると、依頼した会話は使えますが、どのコマンドでも引き続きカードが表示されます（ホストを指定していません）。保管庫をロックすると終了します。カードなしで使わせるには、保管庫ウィンドウのその行で「agent の実行で使用可」をオンにしてください。" },
     "The conversation that asked is not allowed to use it in runs until you turn on «Usable by agent runs» on its row in the Vault window.": { zh: "发起请求的对话在你于保险库窗口里该条目的行上打开「可供 agent 运行使用」之前，不能在运行里使用它。", ja: "依頼した会話は、保管庫ウィンドウのその行で「agent の実行で使用可」をオンにするまで、実行では使えません。" },
     "Paste it below and press Save to vault — it goes straight into the vault. The agent is told only that it is stored and where, never the value.": { zh: "在下面粘贴，然后点「存入保险库」——它直接进保险库。agent 只会被告知已存好、存在哪里，永远看不到值本身。", ja: "下に貼り付けて「保管庫に保存」を押してください — そのまま保管庫に入ります。エージェントには保存されたことと保存先だけが伝わり、値そのものは伝わりません。" },
@@ -301,15 +301,30 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     "{who} says the stored password for {site} as {user} no longer signs in: {purpose}": { zh: "{who} 说 {site} 上 {user} 的已存密码已无法登录：{purpose}", ja: "{who} によると、{site} の {user} の保存済みパスワードではもうサインインできません：{purpose}" },
     "{who} asks you for a two-step code (TOTP) for: {purpose}": { zh: "{who} 向你要一个两步验证码（TOTP），用途：{purpose}", ja: "{who} が 2 段階認証コード（TOTP）を依頼しています。用途：{purpose}" },
     "The name it proposes: «{name}» — you may change it": { zh: "它建议的名字：「{name}」— 你可以修改", ja: "提案された名前：「{name}」— 変更できます" },
-    "It said it needs it for: {hosts}. If you save the file, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "它说需要用于：{hosts}。保存文件后，发起请求的对话可以在 8 小时内把它用于发往这些主机的命令——发往其他主机的命令仍会给你看卡片，读不出目标的新类命令也会；锁定保险库会结束授权。要不受此限制，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。", ja: "{hosts} に使うと言っています。ファイルを保存すると、依頼した会話はそのホストへのコマンドで 8 時間これを使えます — 他のホストへのコマンドや宛先を読めない新しい種類のコマンドでは、これまでどおりカードが表示されます。保管庫をロックすると終了します。制限なしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。" },
+    "It said it needs it for: {hosts}. If you save the file, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "它说需要用于：{hosts}。保存文件后，发起请求的对话可以在 8 小时内把它用于发往这些主机的命令——发往其他主机的命令仍会给你看卡片，读不出目标的新类命令也会；锁定保险库会结束授权。要不受此限制，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。", ja: "{hosts} に使うと言っています。ファイルを保存すると、依頼した会話はそのホストへのコマンドで 8 時間これを使えます — 他のホストへのコマンドや宛先を読めない新しい種類のコマンドでは、これまでどおりカードが表示されます。保管庫をロックすると終了します。制限なしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。" },
     "If you save the file, the conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "保存文件后，发起请求的对话可以使用它，但每条命令仍会给你看卡片（它没有指明主机）；锁定保险库会结束授权。要不经卡片就能使用，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。", ja: "ファイルを保存すると、依頼した会話はこれを使えますが、コマンドごとにカードが表示されます（ホストが指定されていません）。保管庫をロックすると終了します。カードなしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。" },
-    "It said it needs it for: {hosts}. The conversation that asked may use it in commands to those hosts for 8 hours from the save — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "它说需要用于：{hosts}。发起请求的对话可以在保存后的 8 小时内把它用于发往这些主机的命令——发往其他主机的命令仍会给你看卡片，读不出目标的新类命令也会；锁定保险库会结束授权。要不受此限制，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。", ja: "{hosts} に使うと言っています。依頼した会話は、保存から 8 時間、そのホストへのコマンドでこれを使えます — 他のホストへのコマンドや宛先を読めない新しい種類のコマンドでは、これまでどおりカードが表示されます。保管庫をロックすると終了します。制限なしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。" },
-    "The conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "发起请求的对话可以使用它，但每条命令仍会给你看卡片（它没有指明主机）；锁定保险库会结束授权。要不经卡片就能使用，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。", ja: "依頼した会話はこれを使えますが、コマンドごとにカードが表示されます（ホストが指定されていません）。保管庫をロックすると終了します。カードなしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。" },
+    "It said it needs it for: {hosts}. The conversation that asked may use it in commands to those hosts for 8 hours from the save — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "它说需要用于：{hosts}。发起请求的对话可以在保存后的 8 小时内用它向这些主机发命令——向其他任何主机的命令仍会给你看卡片，无法读出目的地的新类型命令也仍会给你看卡片；锁定保险库即结束。要不受时间限制地使用，请在保险库窗口里该条目的行上打开「可供 agent 运行使用」。", ja: "それは次の用途に必要と言っています：{hosts}。依頼した会話は保存から 8 時間だけそのホスト向けのコマンドで使えます——他のホスト向けのコマンドは引き続きカードが表示され、宛先を読み取れない新しい種類のコマンドも引き続きカードが表示されます。保管庫をロックすると終了します。時間制限なしで使わせるには、保管庫ウィンドウのその行で「agent の実行で使用可」をオンにしてください。" },
+    "The conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "发起请求的对话可以使用它，但每条命令仍会给你看卡片（它未写明主机）；锁定保险库即结束。要无需卡片地使用，请在保险库窗口里该条目的行上打开「可供 agent 运行使用」。", ja: "依頼した会話は使えますが、どのコマンドでも引き続きカードが表示されます（ホストを指定していません）。保管庫をロックすると終了します。カードなしで使わせるには、保管庫ウィンドウのその行で「agent の実行で使用可」をオンにしてください。" },
     "That is too long to be a secret (at most 8192 characters)": { zh: "太长了，不像是一个密钥（最多 8192 个字符）", ja: "シークレットとしては長すぎます（最大 8192 文字）" },
     "the conversation ended before you answered": { zh: "在你回答之前该对话已结束", ja: "回答する前に会話が終了しました" },
     "VibeSpace restarted before it was answered": { zh: "回答之前 VibeSpace 已重启", ja: "回答される前に VibeSpace が再起動しました" },
     "handed back": { zh: "已交还", ja: "戻されました" },
     "{who} wants to run a command with a stored secret": { zh: "{who} 想用保险库里的密钥运行一条命令", ja: "{who} が保管庫のシークレットを使ってコマンドを実行しようとしています" },
+    "{who} asks for a standing grant on a stored secret": { zh: "{who} 请求一条常驻授权，用保险库里的一个密钥", ja: "{who} が保管庫のシークレットの常設の許可を求めています" },   // r6703 L4
+    "{who} wants to rename «{old}» to «{new}» and change its description": { zh: "{who} 想把「{old}」改名为「{new}」并修改描述", ja: "{who} が「{old}」を「{new}」に改名し、説明を変更したいと言っています" },   // r6703 L4
+    "{who} wants to rename «{old}» to «{new}»": { zh: "{who} 想把「{old}」改名为「{new}」", ja: "{who} が「{old}」を「{new}」に改名したいと言っています" },   // r6703 L4
+    "{who} wants to change the description of «{old}»": { zh: "{who} 想修改「{old}」的描述", ja: "{who} が「{old}」の説明を変更したいと言っています" },   // r6703 L4
+    "What it is: only you read its description (in the Vault window)": { zh: "它是干什么用的：它的描述只有你能看到（在保险库窗口里）", ja: "用途：説明はあなただけが読めます（保管庫ウィンドウ）" },   // r6703 L4
+    "What it is: {note}": { zh: "它是干什么用的：{note}", ja: "用途：{note}" },   // r6703 L4
+    "Secret: {label} — {ref}": { zh: "密钥：{label} — {ref}", ja: "シークレット: {label} — {ref}" },   // r6703 L4
+    "Allow once: its next run with this secret (within 8 hours). For 8 hours: every run with it. Both ask for the second password, as «Usable by agent runs» does; a new kind of command still shows you its card first, and locking the vault ends the grant.": { zh: "允许一次：它用这个密钥的下一次运行（8 小时内）。8 小时：期间每次运行都允许。两者都要再输一次第二密码，和「可供 agent 运行使用」一样；新的一种命令仍会先给你看它的卡片；锁上保险库即结束授权。", ja: "1 回許可: このシークレットを使う次の 1 回の実行（8 時間以内）。8 時間: その間のすべての実行。どちらも「エージェントの実行で使用可」と同じく第二パスワードを求めます。新しい種類のコマンドは先にカードを表示し、保管庫をロックすると許可は終わります。" },   // r6703 L4
+    "To let every conversation use it, turn on «Usable by agent runs» on its row in ⚙ System ▸ Vault….": { zh: "要让所有会话都能用它，请在 ⚙ 系统 ▸ 保险库… 里打开它那一行的「可供 agent 运行使用」。", ja: "すべての会話で使えるようにするには、⚙ システム ▸ 保管庫… でその行の「エージェントの実行で使用可」をオンにします。" },   // r6703 L4
+    "Description after: {note}": { zh: "修改后的描述：{note}", ja: "変更後の説明：{note}" },   // r6703 L4
+    "Description now: {note}": { zh: "现在的描述：{note}", ja: "現在の説明：{note}" },   // r6703 L4
+    "Description now: only you read it (in the Vault window) — Allow replaces it": { zh: "现在的描述：只有你能看到（在保险库窗口里）— 允许后会被替换", ja: "現在の説明：あなただけが読めます（保管庫ウィンドウ）— 許可すると置き換わります" },   // r6703 L4
+    "Name: «{old}» → «{new}»": { zh: "名称：「{old}」→「{new}」", ja: "名前：「{old}」→「{new}」" },   // r6703 L4
+    "(none)": { zh: "（无）", ja: "（なし）" },   // r6703 L4
+    "The entry: {ref}": { zh: "条目：{ref}", ja: "エントリ：{ref}" },   // r6703 L4
     "{who} asks to use a stored secret": { zh: "{who} 请求使用保险库里的一个密钥", ja: "{who} が保管庫のシークレットの使用を求めています" },
     "Background job «{name}» asks to use {secrets} — set up by {who}": { zh: "后台任务「{name}」请求使用 {secrets}——由 {who} 设置", ja: "バックグラウンドジョブ「{name}」が {secrets} の使用を求めています——設定したのは {who}" },
     "the vault locked before it was answered": { zh: "回答前保险库已锁定", ja: "回答の前に保管庫がロックされました" },
@@ -498,6 +513,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   const VAULT_NOTHING_MOVED = ['vault_locked', 'vault_not_set_up', 'invalid_value', 'bad_answer', 'ask_settled', 'ask_unknown', 'todos-unread', 'wrong_password', 'paced', 'human_only', 'cross_site', 'value_required', 'value_too_long'];
   const VAULT_ACCOUNT = 'VibeSpace vault';
   const V = '/api/vault/';
+  const NS_GAP = LANG === 'en' ? ' ' : '';   // r6703 L5: after «Not saved:» — a full-width colon (zh, ja) takes no space
   const VPASTE = Object.keys(VK).find((k) => k.startsWith('Paste it below and press'));   // src/vault-paste.js PASTE_SAID, read from the table (test-one-card-vault ③ holds it equal)
   let vbox = null, vboxKey = '', vpw = null, vask = null, vlast = null, vseen = null, vpaceAt = 0, vpaceLead = '', vtok = 0;   // vlast: the press's own outcome (r6489 1); vseen: the read whose lock state was taken (r6531 D)
   const vforget = () => { if (vbox) vbox.value = ''; if (vpw) vpw.value = ''; vbox = null; vboxKey = ''; vpw = null; vask = null; };
@@ -524,14 +540,14 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
       vforget(); return draw(...headOf(it, cur.end ? endWord(it) : note || vlast || endWord(it)), door());
     }
     if (vseen !== cur) { vseen = cur; if (typeof vc.locked === 'boolean') vask = vc.locked ? 'unlock' : null; }   // r6531 D: a locked vault is known when the card opens
-    const parts = headOf(it, null, vask ? [VPASTE, w('va_pasteLocked')] : null);   // r6531 G: the head of every draw; EVERY line (item 20), translated — locked: the instruction names the card's one button (r6578 (1))
+    const parts = headOf(it, null, hold ? [VPASTE, ''] : vask ? [VPASTE, w('va_pasteLocked')] : null);   // r6703 L3: a HOLD draws no instruction (its buttons are not there)   // r6531 G: the head of every draw; EVERY line (item 20), translated — locked: the instruction names the card's one button (r6578 (1))
     parts.push(el('p', 'who', w('va_storeLabel')), secretBox());
     if (vask && !hold) parts.push(el('p', 'note', w('vault_locked')), pwForm()); else { if (vpw) vpw.value = ''; vpw = null; }   // r6578 (5): a hold offers «Read it again» and nothing else — r6634 (5) the state only, (6) a dropped second word emptied first
     const row = el('div', 'row act');   // r6578 (2): the answer line and the action row, in view (sticky at the screen's lower edge)
     row.append(el('p', err ? 'answer err' : 'answer', note || ''));   // r6531 E: the answer to a press stands directly above the buttons, in the card's type
     if (hold) row.append(btn(w('readAgain'), () => load(), 'main'));   // THE HOLD: no live answer
     else row.append(vask ? btn(w('va_unlockSave'), (ev) => vunlockSave(ev), 'main') : btn(w('va_store'), (ev) => vpress('store', ev), 'main'), btn(w('va_refuse'), (ev) => vpress('deny', ev)));   // r6531 D: ONE accent action; Refuse works locked
-    parts.push(row, el('p', 'note', w('va_wrongNote')));   // the app's own note beside its box
+    parts.push(row); if (!hold) parts.push(el('p', 'note', w('va_wrongNote')));   // the app's own note beside its box — r6703 L3: never under a row with no Refuse
     if (extra) parts.push(extra);
     draw(...parts); vlook();
   }
@@ -550,7 +566,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     if (!r.net && VAULT_NOTHING_MOVED.includes(code)) {
       if (code === 'ask_settled' || code === 'ask_unknown') { vforget(); vlast = code === 'ask_settled' ? w('ask_settled') : w('ask_unknown'); return load(vlast); }
       if (code === 'vault_locked') vask = 'unlock';
-      vpaceAt = 0; renderVault(code === 'invalid_value' ? vsaid(r) : w('va_notSaved') + ' ' + vsaid(r), null, false, true); if (vpaceAt) { vpaceLead = w('va_notSaved') + ' '; vcount(); } return;   // invalid_value: the app's «Not saved — <its reason>» — r6634 (7): a pace counts down here too
+      vpaceAt = 0; renderVault(code === 'invalid_value' ? vsaid(r) : w('va_notSaved') + NS_GAP + vsaid(r), null, false, true); if (vpaceAt) { vpaceLead = w('va_notSaved') + NS_GAP; vcount(); } return;   // invalid_value: the app's «Not saved — <its reason>» — r6634 (7): a pace counts down here too
     }
     return renderVault(r.net ? w('va_holdNet', { what: w('va_maySaved') }) : w('va_holdServer', { why: r.d.words || r.d.error || r.d.code || r.status, what: w('va_maySaved') }), null, true);
   }

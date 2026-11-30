@@ -54,11 +54,12 @@ function itemOf({ machine, fp, pinned, kind = 'ssh', code = null, door = 'pairin
     const DD2 = dial
       ? i18nKey('If you did not reinstall it, make a new pairing command (Remote → {machine} → Pairing command…): it stops whoever holds the old one. If you reinstalled it yourself, forget its key (Remote → {machine} → Host key…): the next agent that proves a key is pinned, and VibeSpace tells you which. Until then this hub\'s link to its agent is refused.')
       : dials
-      ? i18nKey('If you did not reinstall it, make it dial out again (Remote → {machine} → Dial-out → Remove dial-out, then Upgrade to dial-out): that makes a new pairing and stops whoever holds the old one. If you reinstalled it yourself, forget its key (Remote → {machine} → Host key…): the next agent that proves a key is pinned, and VibeSpace tells you which. Until then its dial-out link is refused; its ssh road still works.')
+      ? i18nKey('If you did not reinstall it, make it dial out again (Remote → {machine} → Dial-out → Remove dial-out, then Upgrade to dial-out): that makes a new pairing and stops whoever holds the old one.')   /* r6703 L1 / r6706 (lane bl-vault): the first of TWO lines (DD2B the second) — each under the For-you store's I18N_KEY_MAX, every step kept */
       : i18nKey('If you reinstalled its agent yourself, forget its key (Remote → {machine} → Host key…): the next agent that proves a key is pinned, and VibeSpace tells you which. Until then this hub\'s link to its agent is refused.');
     // the record ASKS for a proof (its key was forgotten) and none came: «Let in without a key» lets in an agent that cannot prove one
     const DD3 = code === 'device-key-missing' && !pinned ? i18nKey('If its agent cannot prove a key (an empty or unreadable key file, an agent older than the key), let it in without one: Remote → {machine} → Host key… → Let in without a key.') : null;
-    const ds = [DD1, DD2, DD3].filter(Boolean);
+    const DD2B = !dial && dials ? i18nKey('If you reinstalled it yourself, forget its key (Remote → {machine} → Host key…): the next agent that proves a key is pinned, and VibeSpace tells you which. Until then its dial-out link is refused; its ssh road still works.') : null;   // r6706: the dial-out steps' second line
+    const ds = [DD1, DD2, DD2B, DD3].filter(Boolean);
     const fillD = (x) => x.replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m));
     return { text: fillD(TD), detail: ds.map(fillD).join('\n'), i18n: { text: { key: TD, params: p }, detail: ds.map((key) => ({ key, params: p })) } };
   }

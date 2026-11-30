@@ -338,16 +338,16 @@ console.log('§U A DELETED ACCOUNT\'s conversation, UNPLACED (lane pool-provider
 {
   const L = await import('../src/lib/inbox-window-layout.js');
   const TEXT = 'Account deleted — "{title}" needs you to pick a {provider} account';
-  const OFFER = '{member} ({provider}) was deleted and no other {provider} account in pool "{pool}" can take this conversation, so nothing moved it. Allow once moves it to {offer} ({offerProvider}) — it restarts and its model becomes {model}. Always for this pool lets the pool move a conversation to another provider by itself from now on, with a line in the conversation each time. Deny leaves it where it is — add or sign in a {provider} account and it moves there.';
+  const OFFER = '{member} ({provider}) was deleted and no other {provider} account in pool "{pool}" can take this conversation, so nothing moved it.', OFFER_ANSWERS = 'Allow once moves it to {offer} ({offerProvider}) — it restarts and its model becomes {model}. Always for this pool lets the pool move a conversation to another provider by itself from now on, with a line in the conversation each time. Deny leaves it where it is — add or sign in a {provider} account and it moves there.';   // r6706 (lane bl-vault, law 9): the offer is TWO lines — each under the For-you store's bound
   const NONE = '{member} ({provider}) was deleted and no other {provider} account in pool "{pool}" can take this conversation, so nothing moved it — and no other provider in the pool serves its model. Add or sign in a {provider} account and it moves there.';
   const p = { title: 'Fix the build', provider: 'DeepSeek', member: 'DS key 1', pool: 'Main', offer: 'Router', offerProvider: 'OpenRouter', model: 'deepseek-chat' };
   ok(tZh(TEXT, p) === '账号已删，「Fix the build」需要你选一个 DeepSeek 账号', 'the card\'s line in zh is the owner\'s own sentence 「账号已删，<对话> 需要你选一个 <provider> 账号」', tZh(TEXT, p));
   ok(tJa(TEXT, p) !== TEXT && tJa(TEXT, p).includes('Fix the build') && tJa(TEXT, p).includes('DeepSeek') && tEn(TEXT, p) === 'Account deleted — "Fix the build" needs you to pick a DeepSeek account', 'the line in ja / en (the conversation and its provider kept)', [tJa(TEXT, p), tEn(TEXT, p)]);
-  for (const [k, n] of [[OFFER, 'with a move to offer'], [NONE, 'with none']]) {
+  for (const [k, n, names] of [[OFFER, 'with a move to offer', ['DS key 1', 'DeepSeek', 'Main']], [OFFER_ANSWERS, 'with a move to offer, its answers', ['Router', 'OpenRouter', 'deepseek-chat', 'DeepSeek']], [NONE, 'with none', ['DS key 1', 'DeepSeek', 'Main']]]) {
     const z = tZh(k, p), j = tJa(k, p);
-    ok(z !== k && j !== k && ['DS key 1', 'DeepSeek', 'Main'].every((x) => z.includes(x) && j.includes(x)) && (k !== OFFER || ['Router', 'OpenRouter', 'deepseek-chat'].every((x) => z.includes(x) && j.includes(x))), `the detail ${n}: zh / ja name the deleted account, its provider, the pool${k === OFFER ? ', the offer and the model' : ''}`, [z, j]);
+    ok(z !== k && j !== k && names.every((x) => z.includes(x) && j.includes(x)), `the detail ${n}: zh / ja name ${names.join(', ')}`, [z, j]);
   }
-  const offerCard = { id: 'ut-u', text: tEn(TEXT, p), detail: tEn(OFFER, p), status: 'open', kind: 'action', urgency: 'high', action: { type: 'pool-cross-provider', askId: 'q9', poolId: 'pool-1', memberId: 'acct-r' } };
+  const offerCard = { id: 'ut-u', text: tEn(TEXT, p), detail: [OFFER, OFFER_ANSWERS].map((k) => tEn(k, p)).join('\n'), status: 'open', kind: 'action', urgency: 'high', action: { type: 'pool-cross-provider', askId: 'q9', poolId: 'pool-1', memberId: 'acct-r' } };
   const v = L.itemView(offerCard, { t: tEn });
   ok(JSON.stringify(v.actions.slice(0, 3)) === '["hub-once","pool-always","hub-deny"]' && v.hubAsk && v.hubAsk.askId === 'q9', 'with a move to offer it is the EXHAUSTED CASE\'S card: Allow once · Always for this pool · Deny, first', v.actions);
   const v2 = L.itemView({ ...offerCard, id: 'ut-v', detail: tEn(NONE, p), action: null }, { t: tEn });

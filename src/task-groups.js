@@ -56,14 +56,15 @@ const SR = require('./store-read.js'); // B-f276's law for THIS store (lane bl-w
 // record something is refused BY NAME, the person is told ONCE, the read is tried again at a bounded pace (and at every start).
 const STORE_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !!v.tasks && typeof v.tasks === 'object' && !Array.isArray(v.tasks) && Object.values(v.tasks).every((t) => !!t && typeof t === 'object' && !Array.isArray(t)); // a plain map of records (an array of tasks, a null record: held, never loaded into a boot that crashes or a save that drops them)
 const UNREAD_TEXT = "Task Groups cannot be read right now — {file} in VibeSpace's data folder could not be read ({code})"; // ui-words: an English KEY — the client words it through t() where the For-you item is drawn (zh / ja rows)
-const UNREAD_DETAIL = "It is kept exactly as it is: nothing writes it. Until it reads, Task Groups are not shown and nothing is recorded — an agent's progress line or a parked row is refused, and the agent is told. VibeSpace reads it again every few minutes and at every start; check the storage that holds the data folder. A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel."; // ui-words: an English KEY (zh / ja rows)
+const UNREAD_DETAIL = "It is kept exactly as it is: nothing writes it. Until it reads, Task Groups are not shown and nothing is recorded — an agent's progress line or a parked row is refused, and the agent is told. VibeSpace reads it again every few minutes and at every start; check the storage that holds the data folder."; // ui-words: an English KEY (zh / ja rows) — r6744 (lane bl-vault, the U3 follow): its first line; the lost-wake clause is its second (UNREAD_WATCHES), each within the For-you store's I18N_KEY_MAX
+const UNREAD_WATCHES = "A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel."; // ui-words: an English KEY (zh / ja rows) — r6744: the second line of the unread and the damaged holds' detail
 const UNREAD_REFUSAL = "Task Groups: {act} was refused — {file} in VibeSpace's data folder could not be read ({code}); it is kept exactly as it is and read again every few minutes. Until it reads, Task Groups are not shown and nothing is recorded.";
 // THE WAY OUT FOR DAMAGED BYTES (主开发 00:41Z (a)): bytes that do not parse or are not the store's shape never read better by
 // themselves — the store stays HELD (never set aside and started empty by itself: an empty store agents then write into is worse
 // than a stop) and the words name the door: a backup put in its place is read within minutes; a file moved aside needs a restart
 // (a start then judges an absent file: no Task Groups)
 const UNREAD_TEXT_DAMAGED = "Task Groups cannot be read — {file} in VibeSpace's data folder is damaged"; // ui-words: an English KEY (zh / ja rows) — no {code}: a damaged file's «code» is an English why
-const UNREAD_DETAIL_DAMAGED = "It is kept exactly as it is: nothing writes it, and it will not read better by itself. Put a backup of it in its place (read within minutes), or move it aside and restart VibeSpace — a start then finds no file and begins with no Task Groups. Until then Task Groups are not shown and nothing is recorded. A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel."; // ui-words: an English KEY (zh / ja rows)
+const UNREAD_DETAIL_DAMAGED = "It is kept exactly as it is: nothing writes it, and it will not read better by itself. Put a backup of it in its place (read within minutes), or move it aside and restart VibeSpace — a start then finds no file and begins with no Task Groups. Until then Task Groups are not shown and nothing is recorded."; // ui-words: an English KEY (zh / ja rows) — r6744: its first line; UNREAD_WATCHES its second
 const UNREAD_REFUSAL_DAMAGED = "Task Groups: {act} was refused — {file} in VibeSpace's data folder is damaged; it is kept exactly as it is. Put a backup in its place, or move it aside and restart VibeSpace. Until then nothing is recorded.";
 // THE FIRST LANDING (lane lg-store-writes, 主开发 r3616 / r3691): a start that found no task-groups.json lands its first write as an
 // EXCLUSIVE create — a file that appeared since is never written over: HELD «appeared», read again, ADOPTED at the lift
@@ -89,7 +90,8 @@ const fillWords = (t, p) => t.replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p
 function unreadNoticeWords(u) {
   const p = { file: u.file, code: u.code };
   const [T, D] = appearedOf(u) ? [UNREAD_TEXT_APPEARED, UNREAD_DETAIL_APPEARED] : damagedOf(u) ? [UNREAD_TEXT_DAMAGED, UNREAD_DETAIL_DAMAGED] : [UNREAD_TEXT, UNREAD_DETAIL];
-  return { text: fillWords(T, p), detail: fillWords(D, p), i18n: { text: { key: T, params: p }, detail: [{ key: D, params: p }] } };
+  const D2 = appearedOf(u) ? null : UNREAD_WATCHES;   // r6744 (lane bl-vault): the lost-wake clause as its OWN line (an «appeared» hold loses no wake)
+  return { text: fillWords(T, p), detail: [D, D2].filter(Boolean).map((x) => fillWords(x, p)).join('\n'), i18n: { text: { key: T, params: p }, detail: [D, D2].filter(Boolean).map((key) => ({ key, params: p })) } };
 }
 const crypto = require('crypto');
 const FC = require('./fd-close.js');   // B-ddf3 unit 3 (r4634): a sync the file system does not do lands, said once (syncUnsupportedLands)

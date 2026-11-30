@@ -1594,10 +1594,12 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ok(!!fn && threw === 'TASK_GROUPS_UNREAD' && readNow === 'bp-0000feed', '⑨ follow-owed: the group\'s DEFAULT profile at a create while held is UNKNOWN — the real reader throws by name (never «no group default» in silence); read, it answers the group\'s default', { threw, readNow });
         }
         // (1) the lost wake said where the person looks; (4) the create dialog's who refusal in the page's words; (3)/(card) the recorded lists
-        const TGS = readSrc('src/task-groups.js'), CLAUSE = ' A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel.';
-        const rows = ['zh', 'ja'].map((l) => (readSrc(`src/lib/i18n-${l}.js`).match(/A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel\./g) || []).length);
-        ok((TGS.match(/A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel\."/g) || []).length === 2 && TGS.includes(CLAUSE) && JSON.stringify(rows) === '[2,2]',
-          '⑨ follow-owed (1): the hold\'s For-you item says the lost wake — both detail sentences, their zh / ja rows', rows);
+        // r6744 (lane bl-vault, the U3 follow; law 9): the lost-wake clause is its OWN detail line — ONE constant, filed as the second line of
+        // the unread and the damaged holds (each line within the For-you store's bound: the store cut the one long sentence), ONE zh / ja row
+        const TGS = readSrc('src/task-groups.js'), CLAUSE = 'const UNREAD_WATCHES = "A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel.";';
+        const rows = ['zh', 'ja'].map((l) => (readSrc(`src/lib/i18n-${l}.js`).match(/"A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel\.": "/g) || []).length);
+        ok((TGS.match(/A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel\."/g) || []).length === 1 && TGS.includes(CLAUSE) && TGS.includes('  const D2 = appearedOf(u) ? null : UNREAD_WATCHES;') && JSON.stringify(rows) === '[1,1]',
+          '⑨ follow-owed (1): the hold\'s For-you item says the lost wake — the clause its own line (r6744), filed for the unread and the damaged holds, its zh / ja rows', rows);
         ok(/say\(pw \|\| createRefusalWords\(r, t\) \|\| buildRefusalWords\(r, t\) \|\| whoRefusalWords\(r, t\) \|\|/.test(readSrc('src/lib/browser-new-profile.js')) && /case 'TASK_GROUPS_UNREAD': return t\(/.test(readSrc('src/lib/browser-who-model.js')),
           '⑨ follow-owed (4): the create dialog words the who list\'s refusals — the hold among them — in the page\'s words (zh / ja rows), never the server\'s English');
         ok(/if \(require\('\.\/groups-hold\.js'\)\.held\(\) \|\| \(p\.principal && p\.principal\.groupsUnreadable === true\)\) return null;   \/\/ Task Groups held unread, or the card filed while they were/.test(readSrc('src/server/channel-api-cards.js')) && /groups: p\.principal\.groups \|\| \[\], inheritedGroups: p\.principal\.inheritedGroups === null \? null : \(p\.principal\.inheritedGroups \|\| \[\]\), \.\.\.\(p\.principal\.groupsUnreadable === true \? \{ groupsUnreadable: true \} : \{\}\), \.\.\.require\('\.\/groups-hold\.js'\)\.fact\(\) \}\);/.test(readSrc('src/server/channel-api-cards.js')),
@@ -1748,9 +1750,13 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
       try {
         const t1 = failing(w.file, 'EIO', () => start());   // the first held start: an I/O error (its words: «could not be read (EIO)»)
         const one = items().map((i) => i.text);
+        const keysOf = (it) => ((it && it.i18n && it.i18n.detail) || []).map((l) => l.key), k1 = keysOf(items()[0]);   // r6744: the detail's keys as the store kept them
         fs.writeFileSync(w.file, '{"version":1,"tasks":{"T-');
         const t2 = start();   // the second: damaged bytes — OTHER words (a words-match would file a second item; the producer identity does not)
         const two = items();
+        const k2 = keysOf(two[0]), WATCH = 'A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel.', KMAX = require(path.join(REPO, 'src/user-todos.js')).I18N_KEY_MAX;
+        ok(k1.length === 2 && k1[1] === WATCH && /check the storage that holds the data folder\.$/.test(k1[0]) && k2.length === 2 && k2[1] === WATCH && /Until then Task Groups are not shown and nothing is recorded\.$/.test(k2[0]) && [...k1, ...k2].every((k) => k.length <= KMAX),
+          '⑨ (h) r6744 (lane bl-vault, the U3 follow): the held notice\'s detail is TWO lines through the store\'s own door — its own sentence, then the lost-wake clause — each WHOLE (within I18N_KEY_MAX), for an unread file and a damaged one', { k1: k1.map((k) => k.length), k2: k2.map((k) => k.length) });
         ok(one.length === 1 && /\(EIO\)/.test(one[0]) && !!t1.unreadState() && !!t2.unreadState() && two.length === 1 && two[0].by === 'system' && /is damaged/.test(two[0].text) && !/did not parse/.test(two[0].text) && /move it aside and restart/.test(two[0].detail || ''), '⑨ (h) a second held start files NO second notice: ONE item per (task-groups-unread, store) — the For-you store\'s producer identity (itemKey); filed by the system; a damaged file\'s words name the door, no English why inside', two.map((i) => ({ text: i.text, by: i.by })));
         fs.writeFileSync(w.file, JSON.stringify(SEED));
         const t3 = start();
