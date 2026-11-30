@@ -41,6 +41,14 @@ export const namesText = (data, text) => !!(data && data.saved && data.saved.len
 // r2221 LAW C: ONE sentence for every press a save still out answers — Save, Save & Close, Reload, the code editor's ✕, the pane's ✕
 export const stillSavingWords = (name) => t('{name}: still saving…', { name });
 
+/** B-e0df (r6076 (1)(b)(c)): what a folder merge SAID, in the reader's language — another copy's stage in the folder (running, or left
+ *  by one that stopped: never removed by its look), one inside the copy, not copied, and a move that therefore kept its source */
+export function fsNoteText(n) {
+  if (n && n.code === 'stage_left') return t('another copy\'s unfinished stage stands in «{dest}»: {name} — not part of this copy (a copy still running, or one that stopped)', { dest: n.dest || '', name: n.name || '' });
+  if (n && n.code === 'stage_skipped') return t('not copied: {name} — an earlier copy\'s unfinished stage inside the copied folder', { name: n.name || '' });
+  if (n && n.code === 'source_kept') return t('the move kept its source «{name}»: it holds what was not copied', { name: n.name || '' });
+  return '';
+}
 export function fsErrorText(d) {
   const p = (d && d.params) || {};
   if (d && d.code === 'device_agent_outdated') return t("this machine's agent is {version}, too old to browse files on Windows — rerun the device's install command (Remote → {machine} → Pairing command)", { version: p.version || t('an older version'), machine: p.machine || '?' });
@@ -361,7 +369,7 @@ export function installExplorerOps(FileExplorer) {
     const srcHost = clip.host || '', destHost = here.host;
     const sameHost = srcHost === destHost;
     let overwriteAll = null, done = 0, failed = 0;
-    const stood = [], said = [];   // B-6821: names a move on one remote machine found standing (no «Overwrite?» there); a failure's own words
+    const stood = [], said = [], noted = [];   // noted: what a folder merge SAID (B-e0df)   // B-6821: names a move on one remote machine found standing (no «Overwrite?» there); a failure's own words
     // progress:1 → the server answers with an opId immediately and the copy
     // runs as a polled op (2.215.0 — a big/cross-machine paste used to hold
     // the request with ZERO feedback). The progress row only renders if the
@@ -392,15 +400,20 @@ export function installExplorerOps(FileExplorer) {
       if (!out.ok && out.error === 'exists' && clip.op === 'cut' && sameHost && here.host) { failed++; stood.push(base); continue; }
       if (!out.ok && out.error === 'exists') {
         if (overwriteAll === null) {
-          overwriteAll = await showConfirmDialog({ title: t('Overwrite?'), message: t('"{name}" already exists here. Overwrite existing item(s)?', { name: base }), confirmText: t('Overwrite'), danger: true });
+          // B-e0df (r6076 (2)): the words say what THIS road does — a Cut on this machine REPLACES a standing folder (the worker's
+          // moveOver: set aside, renamed in, removed); a copy here, and every paste across machines, MERGES (same-name files replaced)
+          const replaces = clip.op === 'cut' && sameHost && !here.host;
+          overwriteAll = await showConfirmDialog({ title: t('Overwrite?'), message: replaces ? t('"{name}" already exists here. Overwrite existing item(s)? A folder is replaced: the one standing here is removed once the moved one has landed.', { name: base }) : t('"{name}" already exists here. Overwrite existing item(s)? A folder is merged: files with the same name are replaced; every other file in it stays.', { name: base }), confirmText: t('Overwrite'), danger: true });
         }
         if (!overwriteAll) { failed++; continue; }
         out = await attempt(true);
       }
-      if (out.ok) done++; else { failed++; if (out.error && out.error !== 'exists' && !out.cancelled) said.push(out.error); }   // B-6821: a failure's words reach the toast
+      if (out.notes) noted.push(...out.notes);   // B-e0df (S-5): what a merge said, on a failure too
+      if (out.ok) { done++; } else { failed++; if (out.error && out.error !== 'exists' && !out.cancelled) said.push(out.error); }   // B-6821: a failure's words reach the toast
     }
     if (clip.op === 'cut' && done) this.app._fileClipboard = null;
-    showToast(failed ? t('Pasted {done}, failed {failed}', { done, failed }) + (stood.length ? ' — ' + t('«{name}» already stands there — a move on that machine does not replace it: move or rename it first', { name: stood[0] }) : said.length ? ' — ' + said[0] : '') : t('Pasted {n} items', { n: done }), failed ? { type: 'error' } : {});
+    const noteWords = noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '';   // B-e0df (S-5): the first note, and how many more
+    showToast(failed ? t('Pasted {done}, failed {failed}', { done, failed }) + (stood.length ? ' — ' + t('«{name}» already stands there — a move on that machine does not replace it: move or rename it first', { name: stood[0] }) : said.length ? ' — ' + said[0] : '') + noteWords : t('Pasted {n} items', { n: done }) + noteWords, failed ? { type: 'error' } : {});
     this.refresh();
   },
 
@@ -436,7 +449,7 @@ export function installExplorerOps(FileExplorer) {
           }
           setTimeout(() => { this._activeUploads.delete(key); this._updateUploadRing(); this.refresh(); }, ok ? 1200 : 3000);
         }
-        resolve({ ok, error: (st?.error && fsErrorText(st)) || null, cancelled });
+        resolve({ ok, error: (st?.error && fsErrorText(st)) || null, cancelled, notes: (st && Array.isArray(st.notes) && st.notes) || null });
       };
       const poll = setInterval(async () => {
         let st = null;
