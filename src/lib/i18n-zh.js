@@ -13983,7 +13983,7 @@ export default {
   "always allowed by you": "你已设为始终允许",
   "stored": "已存入",
   "refused by you": "你已拒绝",
-  "Wrong name or kind? Refuse — the agent can ask again with the right one.": "名称或类型不对？拒绝即可 — 助手可以用正确的名称再次请求。",
+  "Wrong name or kind? Refuse — the agent can ask again with the right one.": "名称或类型不对？拒绝即可 — agent 可以用正确的名称再次请求。",
   "This request expired on {date} — the agent can ask again": "这个请求已于 {date} 过期 — 助手可以再次请求",
   "allowed by you for 8 h": "你已允许 8 小时",
   "allowed once by you": "你已允许一次",
@@ -16784,4 +16784,6 @@ export default {
   "Something waits on the vault": "有东西在等保险库", // B-627b (r6629): the vault's locked notice, one line a waiter
   "The vault is locked — what waits on it is listed below. Enter the second password to unlock.": "保险库未解锁 — 在等它的列在下面。输入第二密码解锁", // B-627b (r6629): the vault's locked notice, one line a waiter
   "…and at least {n} more, refused while it is locked": "……另有至少 {n} 项在锁定期间被拒绝", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "It said it needs it for: {hosts}. The conversation that asked may use it in commands to those hosts for 8 hours from the save — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.": "它说需要用于：{hosts}。发起请求的对话可以在保存后的 8 小时内把它用于发往这些主机的命令——发往其他主机的命令仍会给你看卡片，读不出目标的新类命令也会；锁定保险库会结束授权。要不受此限制，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。",   // B-3dc8 U3 (r6578 (3)): a saved paste card's grant, as it now stands
+  "The conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": "发起请求的对话可以使用它，但每条命令仍会给你看卡片（它没有指明主机）；锁定保险库会结束授权。要不经卡片就能使用，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。",   // B-3dc8 U3 (r6578 (3)): a saved paste card's grant, as it now stands
 };

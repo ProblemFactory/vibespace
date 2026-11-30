@@ -436,7 +436,9 @@ const carryOutstanding = TC.createOutstanding(carryDir);
     catch (e) { console.warn(`[inject] ${s.sockName}: the seen marks were not persisted — a restart repeats this delivery: ${(e && e.message) || e}`); }
   };
 // ── vibespace-ask / vibespace-status — src/agent-routes/status.js (the status / todos family, decoupling wave 2b)
-require('./agent-routes/status.js').register(app, { activeSessions, sessionStatus, userTodos, sessionStatusKey, clearAsAgent, agentSession, toolOn, toolDisabled, bookkept, handoverItems: (b) => handoverItems(b), serverSetting, cardBase: () => { const pp = getPublishedPages(); return pp && typeof pp.publicBase === 'function' ? pp.publicBase() : ''; } }); // lane foryou-attachments: vibespace-ask --artifact reads the hand-over's argument shape
+const cardBase = () => { const pp = getPublishedPages(); return pp && typeof pp.publicBase === 'function' ? pp.publicBase() : ''; };   // the instance's address record (never a request's Host) — B-3dc8 r6520 (7): ONE function, handed to both doors
+if (app.locals) app.locals.cardBase = cardBase;   // B-3dc8 U3: read at each filing by the vault's paste request
+require('./agent-routes/status.js').register(app, { activeSessions, sessionStatus, userTodos, sessionStatusKey, clearAsAgent, agentSession, toolOn, toolDisabled, bookkept, handoverItems: (b) => handoverItems(b), serverSetting, cardBase }); // lane foryou-attachments: vibespace-ask --artifact reads the hand-over's argument shape
 // "CLEAR CONTENT…" AS AN AGENT (2026-09-28): the caller an agent's own verbs
 // hand the ONE clear entry point (src/server/record-clear.js) — its keys (the
 // status key and the pre-conversation webui key: an entry written before the

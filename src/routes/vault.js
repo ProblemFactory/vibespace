@@ -17,6 +17,7 @@
 // machine's link token — scripts/test-vault-law.mjs ⑧ pins it as the only one). A bearer refused at a person's door, and
 // every answer of the link-token door, is a USE noted through the engine's ONE writer (`vault.noteUse`: its `vault-use`
 // line, its count — the 20th failure in a day files the owner's card naming the actor and the entry).
+const { cardUrlOf } = require('../card-address.js');   // B-3dc8 U3: the paste card's own address in the request's answer
 const { ownOriginOf, pageVerdict } = require('../write-origin.js');   // THE origin rule (its strict form: a person on this page)
 const VU = require('../vault-use.js');   // PURE: the use's shape and the entry words (lane vault-use-law)
 const { sameToken } = require('../pairing-token.js');
@@ -255,6 +256,9 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
   // ── people ──
   app.get('/api/vault/state', (req, res) => res.json(vault.facts()));
   app.post('/api/vault/setup', person((req) => { const [pw] = take(req, 'password'); return vault.setup(pw, { ip: ipOf(req) }); }));
+  // B-3dc8 U3 (主开发 r6531 D): the one-card page's read of a paste card says whether the vault is LOCKED — a state, never a value; the
+  // owner's cookie read only (src/routes/user-todos-reply.js registerItemReadRoute refuses every agent credential)
+  if (app.locals) app.locals.vaultState = () => vault.state();
   app.post('/api/vault/unlock', person((req) => { const [pw] = take(req, 'password'); return vault.unlock(pw, { ip: ipOf(req) }); }));
   app.post('/api/vault/change', person((req) => { const [o, n] = take(req, 'old', 'new'); return vault.change(o, n, { ip: ipOf(req) }); }));
   app.post('/api/vault/lock', person((req) => vault.lock('door', { ip: ipOf(req) })));
@@ -591,7 +595,10 @@ function registerPasteRoutes(app, { paste, activeSessions, person, take, who = (
     try { r = await paste.request({ caller, words: b.words, purpose: b.purpose, into: b.into, kind: b.kind, name: b.name, hosts: b.hosts, note: typeof b.note === 'string' ? b.note : undefined, update, mayUse, entry: typeof b.entry === 'string' ? b.entry : undefined }); }   // entry: B-0830 U3b (`--decrypt <ref>` — the ask is judged asynchronously: the hub's readiness)   // hosts: lane vault-use-grants (`--host`) · note: lane vault-entry-description (`--note`)
     catch (e) { return refusal(res, { code: 'unfiled' }); }
     if (!r || !r.ok) return refusal(res, r || { code: 'unfiled' });
-    return res.json({ ok: true, requestId: r.requestId, target: r.target, ...(r.already ? { already: r.already } : { filed: CN.filedLine('secret-request', r.requestId, OF.tray()) }), tray: OF.tray() });
+    // B-3dc8 U3 (主开发 r6400 item 12, r6489 6): THE ONE DOOR — the paste card's own address, built from the instance's address record
+    // (app.locals.cardBase, src/agent-routes.js — never this request's Host), else the relative path, said
+    const card = (() => { try { const cb = req.app && req.app.locals && req.app.locals.cardBase; return r.todoId ? cardUrlOf(typeof cb === 'function' ? cb() : '', 'foryou', r.todoId) : null; } catch { return null; } })();
+    return res.json({ ok: true, requestId: r.requestId, target: r.target, ...(card ? { card } : {}), ...(r.already ? { already: r.already } : { filed: CN.filedLine('secret-request', r.requestId, OF.tray()) }), tray: OF.tray() });
   } catch (e) { if (!res.headersSent) res.status(500).json({ ok: false, code: 'unfiled', error: 'the request could not be filed' }); } });
   const whoOfPaste = (req) => { try { return who(req) || 'sign-in-off'; } catch { return 'sign-in-off'; } };   // B-0830 U3b: the decrypt card's answer is the page's window's (the contents door's own key)
   app.post('/api/vault/secret-requests/:id/answer', person(async (req) => { const [value, loginPassword, totpLink, totpSeed, bytes, passphrase] = take(req, 'value', 'loginPassword', 'totpLink', 'totpSeed', 'bytes', 'passphrase'); const b = req.body || {}; const dk = { passphrase: typeof passphrase === 'string' ? passphrase : null, sig: typeof b.sig === 'string' ? b.sig : null, page: pageHeader(req), signIn: whoOfPaste(req), ip: ipOf(req) }; /* dk: B-0830 U3b — the decrypt card's answer (its passphrase taken off the body) */ const fw = bytes === undefined ? null : VF.wireBytesOf(bytes, { size: b.size }); if (fw && !fw.ok) return fw; const tw = b.totp && typeof b.totp === 'object' && !Array.isArray(b.totp) ? b.totp : {}; try { return await paste.answer(String(req.params.id), { ...dk, answer: b.answer, value, by: 'user', person: true, name: typeof b.name === 'string' ? b.name : undefined, note: typeof b.note === 'string' ? b.note : undefined, login: { username: b.username, password: loginPassword, totpName: b.totpName, allow: b.allow === true, ...(typeof b.useLogin === 'string' && b.useLogin ? { useLogin: b.useLogin } : {}), ...(b.expect === 'new' || b.expect === 'update' ? { expect: b.expect } : {}) }, totp: { uri: totpLink, seed: totpSeed, name: tw.name, digits: tw.digits, period: tw.period, algorithm: tw.algorithm, allow: b.allow === true }, file: fw ? { bytes: fw.bytes, filename: typeof b.filename === 'string' ? b.filename : null } : null }); } finally { if (fw) fw.bytes.fill(0); } }));   // totp: lane totp-request-card — the link and the seed taken off the body (never logged, never echoed), the two-step dialog's own fields   // login: lane login-request-card — a website login's fields (the password off the body, as the add door's route takes it)   // name / note: lane vault-entry-description — the owner's words in the box win   // lane wake-approve-card r3: `person` — THE person verdict was asked (the record says «stored · 09:41»)   // file: lane lg-vault-file (B-0830 U2) — a FILE card's bytes (strict base64, decoded once), awaited, zeroed once the seal is on disk

@@ -242,7 +242,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (v.target.kind === P.TOTP_KIND && !(totp && typeof totp.addEntry === 'function')) return named('totp_no_door');   // lane totp-request-card
     index();
     const conv = String(caller.conversationId), place = placeOf(v.target), target = publicTarget(v.target);
-    for (const q of open.values()) if (q.conv === conv && q.place === place) return { ok: true, already: 'open', requestId: q.requestId, target };
+    for (const q of open.values()) if (q.conv === conv && q.place === place) return { ok: true, already: 'open', requestId: q.requestId, target, todoId: q.todoId };   // B-3dc8 U3: the item's id — the card's address
     if (v.target.kind === P.LOGIN_KIND && v.target.update) for (const q of open.values()) if (q.place === place) return named('login_update_open');   // r5200 should 3: ONE card a login — another conversation's open update ask of it stands for this one
     const qu = quiet.get(`${conv}\n${place}`);
     if (qu && qu > now()) return named('request_quiet', { until: new Date(qu).toISOString() });
@@ -263,7 +263,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (!it || !it.id) return named('unfiled');
     open.set(requestId, { requestId, todoId: it.id, conv, scope, sessionKey: caller.sessionKey || null, who, words: v.words, purpose: v.purpose, target: v.target, place, grant });
     audit('vault-secret-request', { by: { kind: 'agent', key: caller.sessionKey || null, name: caller.name || null }, conv: scope, place: v.target.kind === 'field' ? P.intoOf(v.target) : v.target.kind === P.LOGIN_KIND ? `a website login on ${v.target.origin}` : v.target.kind === P.TOTP_KIND ? 'a two-step code' : v.target.kind === P.DECRYPT_KIND ? `the decrypt of ${v.target.entry}` : `a new ${v.target.entryKind} entry`, purpose: v.purpose, requestId });
-    return { ok: true, requestId, target };
+    return { ok: true, requestId, target, todoId: it.id };   // B-3dc8 U3: the item's id — the card's address (the route builds it)
   }
   /** The target as an answer says it (no label of the owner's: the agent's own words and the registry's names). */
   function publicTarget(t) { if (t.kind === P.DECRYPT_KIND) return { decrypt: t.ref };   // B-0830 U3b

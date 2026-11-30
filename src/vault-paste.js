@@ -92,6 +92,27 @@ const WHAT_LINE = i18nKey('What: {words}');
 const ENTRY_LINE = i18nKey('Where it goes: a new vault entry «{label}» ({kind})');
 /** lane vault-entry-description: the new entry's DESCRIPTION as the agent wrote it (read back by its key). */
 const NOTE_LINE = i18nKey('Its description, in the agent\'s words: {note}');
+/** B-3dc8 U3 (主开发 r6520, r6531 B): THE LINES THAT SAY HOW TO ANSWER ON THE CARD — paste, choose the file, type the login or its new
+ *  password, «It still works», the two-step seed. The open value card's box is below its line; every other draw (a closed card, a
+ *  door kind on the one-card page) never says them (cardLinesOf below). */
+const PASTE_SAID = i18nKey('Paste it below and press Save to vault — it goes straight into the vault. The agent is told only that it is stored and where, never the value.');
+const FILE_SAID = i18nKey('Choose the file below (up to 1 MB) and press Save to vault — it goes straight into the vault. The agent is told only that it is stored and where, never its contents.');
+const LOGIN_SAID = i18nKey('Type its user name and password below — they go straight into the vault. VibeSpace tells the agent only that it is stored and for which site, never handing over the password.');
+const LOGIN_NEW_SAID = i18nKey('Type its new password below — it becomes the stored one, and the old one is kept as the previous one. VibeSpace never hands it to the agent.');
+const LOGIN_WORKS_SAID = i18nKey('If it still works, press «It still works» — the agent is told so, and stops asking.');
+const TOTP_SAID = i18nKey('Paste its otpauth link or type its seed below, preview it, then save — it goes straight into the vault. The agent is told that it is stored and under which name — never the seed, never a code.');
+const SAID_KEYS = Object.freeze([PASTE_SAID, FILE_SAID, LOGIN_SAID, LOGIN_NEW_SAID, LOGIN_WORKS_SAID, TOTP_SAID]);
+/** B-3dc8 U3 (主开发 r6578 (3)): the GRANT sentences — what a paste opens for the conversation that asked. Said as a CONDITION on an open
+ *  card; on a closed card: not drawn unless it was SAVED (nothing was opened), and on a saved card said as it now stands (SAVED_OF). */
+const GRANT_HOSTS = i18nKey('It said it needs it for: {hosts}. If you paste it, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read (a shell, an interpreter, an unknown program) still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.');
+const GRANT_FILE_HOSTS = i18nKey('It said it needs it for: {hosts}. If you save the file, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.');
+const GRANT_NOHOST = i18nKey('If you paste it, the conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.');
+const GRANT_FILE_NOHOST = i18nKey('If you save the file, the conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.');
+const GRANT_NOT = i18nKey('The conversation that asked is not allowed to use it in runs until you turn on «Usable by agent runs» on its row in the Vault window.');
+const GRANT_KEYS = Object.freeze([GRANT_HOSTS, GRANT_FILE_HOSTS, GRANT_NOHOST, GRANT_FILE_NOHOST, GRANT_NOT]);
+const SAVED_HOSTS = i18nKey('It said it needs it for: {hosts}. The conversation that asked may use it in commands to those hosts for 8 hours from the save — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.');
+const SAVED_NOHOST = i18nKey('The conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.');
+const SAVED_OF = Object.freeze({ [GRANT_HOSTS]: SAVED_HOSTS, [GRANT_FILE_HOSTS]: SAVED_HOSTS, [GRANT_NOHOST]: SAVED_NOHOST, [GRANT_FILE_NOHOST]: SAVED_NOHOST, [GRANT_NOT]: GRANT_NOT });
 /** lane vault-use-grants: the request box's line when the paste grants the asker (read back by its key: `grantOfItem`). */
 /** The kind's words (English keys the page says in its language — the inventory's own KIND_WORDS spelling). */
 const KIND_WORDS = Object.freeze({ 'api-key': i18nKey('API key'), password: i18nKey('Password'), secret: i18nKey('Secret'), file: i18nKey('File') });   // file: lane lg-vault-file
@@ -341,6 +362,16 @@ function targetOfAction(a, { label = '', words = '' } = {}) {
 /** lane vault-entry-description: the request's target with the description its words carry (wordsOfItem's `note`). */
 const withNote = (target, note) => (target && target.kind === 'entry' && note ? { ...target, note } : target);
 
+/** B-3dc8 U3 (主开发 r6520, r6531 B): an item's lines as the one-card page draws them — its own (its i18n lines, else its English
+ *  detail's); `answerable` false (a closed card, a door kind) leaves out the lines that say how to answer on the card (SAID_KEYS; a
+ *  said line has no params, so its English IS its key). A CLOSED card's grant sentence (r6578 (3)): its SAVED form when the end was
+ *  `stored`, else not drawn — nothing was opened. → [{key, params} | string] */
+function cardLinesOf(it, { answerable = false, end = null } = {}) {
+  const i = it && it.i18n, ls = i && Array.isArray(i.detail) && i.detail.length ? i.detail : String((it && it.detail) || '').split('\n');
+  const closed = !!it && it.status !== 'open', keyOf = (l) => (typeof l === 'object' ? l.key : l);
+  return ls.filter((l) => l && (answerable || !SAID_KEYS.includes(keyOf(l))) && !(closed && GRANT_KEYS.includes(keyOf(l)) && end !== 'stored'))
+    .map((l) => (closed && GRANT_KEYS.includes(keyOf(l)) ? (typeof l === 'object' ? { ...l, key: SAVED_OF[l.key] } : SAVED_OF[l]) : l));
+}
 /** THE CARD: the item's text (the English dedupe key) + its words as lines (i18n keys; a row's / a field's / a kind's
  *  label rides as WORDS `{key}` — the client says it in its language). `replaces` = the field holds a value of the
  *  owner's now (the paste replaces it — said). */
@@ -362,15 +393,15 @@ function cardOf({ who, words, purpose, target, replaces = false, grant = null, s
     // a time limit, read again at the paste) is the owner's own act and nothing else flips it.
     ...(target.kind === 'entry' ? [grant
       ? (target.hosts && target.hosts.length
-        ? { key: target.entryKind === FILE_KIND ? i18nKey('It said it needs it for: {hosts}. If you save the file, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.') : i18nKey('It said it needs it for: {hosts}. If you paste it, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read (a shell, an interpreter, an unknown program) still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.'), params: { hosts: target.hosts.join(', ') } }
-        : { key: target.entryKind === FILE_KIND ? i18nKey('If you save the file, the conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.') : i18nKey('If you paste it, the conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.') })
-      : { key: i18nKey('The conversation that asked is not allowed to use it in runs until you turn on «Usable by agent runs» on its row in the Vault window.') }] : []),
+        ? { key: target.entryKind === FILE_KIND ? GRANT_FILE_HOSTS : GRANT_HOSTS, params: { hosts: target.hosts.join(', ') } }
+        : { key: target.entryKind === FILE_KIND ? GRANT_FILE_NOHOST : GRANT_NOHOST })
+      : { key: GRANT_NOT }] : []),
   ];
   // lane ui-plain-words closure (B2 / law A): what the agent is told — never the value — is a DECIDING fact, said on every surface
   // that draws the card (the row, its chat card, the paste dialog, the vault band, the For-you window): it stays in `detail`, no fold
   const said = [target.kind === 'entry' && target.entryKind === FILE_KIND   // lane lg-vault-file (B-0830 U2): a FILE — chosen, never pasted
-    ? { key: i18nKey('Choose the file below (up to 1 MB) and press Save to vault — it goes straight into the vault. The agent is told only that it is stored and where, never its contents.') }
-    : { key: i18nKey('Paste it below and press Save to vault — it goes straight into the vault. The agent is told only that it is stored and where, never the value.') }];
+    ? { key: FILE_SAID }
+    : { key: PASTE_SAID }];
   const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => { const v = l.params && l.params[k]; return v == null ? m : typeof v === 'object' ? String(v.key) : String(v); });
   return {
     text: target.entryKind === FILE_KIND ? `${who} asks you for a file: ${words}` : `${who} asks you for a secret: ${words}`,
@@ -400,7 +431,7 @@ function loginCardOf({ who, words, purpose, target, site = null }) {
     { key: i18nKey('What: {words}'), params: { words } },
     { key: PURPOSE_LINE, params: { purpose } },
     // lane ui-plain-words (vault-7): LOGIN_ONLY is said ONCE — by the fields' own hint below (the add door's line), never again here
-    { key: i18nKey('Type its user name and password below — they go straight into the vault. VibeSpace tells the agent only that it is stored and for which site, never handing over the password.') },
+    { key: LOGIN_SAID },
   ];
   const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => { const v = l.params && l.params[k]; return v == null ? m : String(v); });
   return {
@@ -416,8 +447,8 @@ const LOGIN_UPDATE_HEAD = i18nKey('{who} says the stored password for {site} as 
 function loginUpdateCardOf({ who, words, purpose, target, site }) {
   const lines = [
     { key: i18nKey('What: {words}'), params: { words } },
-    { key: i18nKey('Type its new password below — it becomes the stored one, and the old one is kept as the previous one. VibeSpace never hands it to the agent.') },
-    { key: i18nKey('If it still works, press «It still works» — the agent is told so, and stops asking.') },
+    { key: LOGIN_NEW_SAID },
+    { key: LOGIN_WORKS_SAID },
   ];
   const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => { const v = l.params && l.params[k]; return v == null ? m : String(v); });
   return {
@@ -455,7 +486,7 @@ function totpCardOf({ who, words, purpose, target }) {
   const lines = [
     { key: WHAT_LINE, params: { words } },
     ...(target.name ? [{ key: TOTP_NAME_LINE, params: { name: target.name } }] : []),
-    { key: i18nKey('Paste its otpauth link or type its seed below, preview it, then save — it goes straight into the vault. The agent is told that it is stored and under which name — never the seed, never a code.') },
+    { key: TOTP_SAID },
   ];
   const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => { const v = l.params && l.params[k]; return v == null ? m : String(v); });
   return {
@@ -668,4 +699,5 @@ module.exports = {
   TOTP_KIND, TOTP_USE,   // lane totp-request-card
   FILE_KIND,   // lane lg-vault-file
   DECRYPT_KIND, decryptTargetOf,   // B-0830 U3b
+  SAID_KEYS, GRANT_KEYS, SAVED_OF, cardLinesOf,   // B-3dc8 U3 (r6520, r6531, r6578): the lines the one-card page draws
 };

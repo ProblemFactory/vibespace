@@ -374,9 +374,9 @@ console.log('⑧ THE ONE-CARD PAGE (row B-3dc8, r6400 item 11) — every `page` 
     return out;
   };
   const now = pageCensus(FA.ROWS, PAGE);
-  ok(!now.length && JSON.stringify(FA.PAGE_TYPES) === JSON.stringify(FA.ROWS.filter((r) => r.page === true).map((r) => r.type)), `the page draws exactly the page rows (${FA.PAGE_TYPES.length} today — U1 draws the plain ask only; any other item gets its words and the door)`, now);
-  ok(pageCensus([...FA.ROWS.filter((r) => r.type !== 'secret-request'), { ...FA.ROW_OF['secret-request'], page: true }], PAGE).some((x) => /row 'secret-request' says page: true/.test(x)), 'RED: a row marked page: true with no branch in the page is named');
-  ok(pageCensus(FA.ROWS, PAGE.replace('<script>', "<script>if (it.action && it.action.type === 'vault-run-ask') {}\n")).some((x) => /branches on 'vault-run-ask'/.test(x)), 'RED: a branch in the page with no page row is named');
+  ok(!now.length && JSON.stringify(FA.PAGE_TYPES) === JSON.stringify(FA.ROWS.filter((r) => r.page === true).map((r) => r.type)), `the page draws exactly the page rows (${FA.PAGE_TYPES.length} today — U1 draws the plain ask; U3 the vault's paste request — the one vault page row (r6520 8); any other item gets its words and the door)`, now);
+  ok(pageCensus([...FA.ROWS.filter((r) => r.type !== 'channel-watch-request'), { ...FA.ROW_OF['channel-watch-request'], page: true }], PAGE).some((x) => /row 'channel-watch-request' says page: true/.test(x)), 'RED: a row marked page: true with no branch in the page is named');   // B-3dc8 U3 (law 9): the vault\'s paste request is a page row now — a type the page does not draw
+  ok(pageCensus(FA.ROWS, PAGE.replace('<script>', "<script>if (it.action && it.action.type === 'channel-watch-request') {}\n")).some((x) => /branches on 'channel-watch-request'/.test(x)), 'RED: a branch in the page with no page row is named');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

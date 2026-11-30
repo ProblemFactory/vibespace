@@ -71,7 +71,7 @@ const STATUS = Object.freeze({
 });
 // who pressed it (a sign-in's handle, never the cookie) — the act a reopen starts on a device names it (src/device-audit.js)
 const byOf = (req) => { try { return require('../device-audit.js').byOfReq(req); } catch { return null; } };
-const isAgentBearer = (req) => /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || ''));
+const isAgentBearer = (req) => /^Bearer\s+(vsst_|jbt_|vsak_)/i.test(String((req.headers && req.headers.authorization) || ''));   // B-3dc8 U3 (r6489 6): + an automation key — every agent credential is refused at the card's read
 
 /** B-51dd: a reply's pictures → {ok, blocks} (the composer's image blocks, typed by their BYTES) | {ok:false, error, picture}
  *  — the first picture the rule refuses names the refusal; anything but an array (or nothing) is refused too. `limits` = the
@@ -253,7 +253,7 @@ function registerItemReadRoute(app, { userTodos }) {
     if (userTodos.isHeldUnread?.()) return res.status(503).json({ error: userTodos.unreadRefusal('reading an item'), code: 'todos-unread' });   // B-44f3: unread, never «not found»
     const item = userTodos.get(String(req.params.id));
     if (!item) return res.status(404).json({ error: 'item not found', code: 'not_found' });
-    res.json({ item, ...askPageView(item) });   // B-3dc8 U1 (r6400 items 9 to 11): + shown (the digest a press carries back), chips (the app's own), page (ask | door)
+    res.json({ item, ...askPageView(item, { vaultState: req.app && req.app.locals && req.app.locals.vaultState }) });   // B-3dc8 U1 (r6400 items 9 to 11): + shown (the digest a press carries back), chips (the app's own), page (ask | door) — U3 r6531 D: the owner's read says whether the vault is locked
   });
 }
 

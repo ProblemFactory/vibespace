@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-obZ6rVa/tLylrfRwYmYWzlDChlsyZ0JwvaVTakjKv7M='; style-src 'sha256-U7Xg0nmfouoMuPMfT82l9xao0AkKs4V4SkTjcjyoN/Q='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-H8dqzQKf4z8jymR3ym/xaQzEdyDmffaHVD84IOBb1zA='; style-src 'sha256-ZGpybx0asiJx/t8Mk/P5JORky+3jp1SkPHmHdoJflu4='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
-<style>:root{color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
+<style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
 body{margin:0;background:var(--bg);color:var(--ink)}
 main{box-sizing:border-box;max-width:34rem;margin:16px auto;padding:18px 18px 20px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 main::before{content:'VibeSpace';display:block;font-size:.75rem;font-weight:600;letter-spacing:.3px;color:var(--muted);margin-bottom:6px}
@@ -19,7 +19,9 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
 .mark{border:1px solid var(--line);border-radius:3px;padding:0 3px;margin:0 1px;font-size:.85em;color:var(--muted)}
 .body{border-left:3px solid var(--line);padding-left:8px;white-space:pre-wrap}
 .note.end{font-size:1.05rem;font-weight:600;color:var(--ink)}
-</style>
+.vault-secret-form{display:contents}
+input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-radius:8px;margin:6px 0}
+.end{font-size:1.05rem;font-weight:600;color:var(--ink);margin:.2em 0 .7em}.answer{margin:12px 0 8px}.answer:empty{display:none}.answer.err{color:var(--err)}.act{position:sticky;bottom:0;z-index:1;background:var(--card);padding:8px 0;margin-bottom:0}.act .answer,.act .note{flex-basis:100%;margin:0}main>.door{position:sticky;bottom:10px;z-index:1;box-shadow:0 0 0 10px var(--card)}</style>
 </head><body><main id="c"></main>
 <script>(() => {
   'use strict';
@@ -185,10 +187,96 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     y_signedOut: { en: "this account's sign-in has expired", zh: "这个账号的登录已过期", ja: "このアカウントのサインインが期限切れです" },
     y_partial: { en: "the chat has more members than one look-up reads", zh: "群成员多于一次查找能读完的数量", ja: "チャットのメンバーが一度の照会で読める数より多いため" },
     y_none: { en: "the chat's members were not looked up", zh: "没有查找群成员", ja: "チャットのメンバーを照会していません" },
+    // ── B-3dc8 U3 (lane bl-vault): the vault's paste card — the app's own words where it has them (src/lib/vault-paste-box.js)
+    va_store: { en: 'Save to vault', zh: '存入保险库', ja: '保管庫に保存' },
+    va_refuse: { en: 'Refuse', zh: '拒绝', ja: '拒否' },
+    va_storeLabel: { en: 'What to store', zh: '要存入的内容', ja: '保存する内容' },
+    va_value: { en: 'Paste it here', zh: '在这里粘贴', ja: 'ここに貼り付け' },
+    va_wrongNote: { en: 'Wrong name or kind? Refuse — the agent can ask again with the right one.', zh: '名称或类型不对？拒绝即可 — agent 可以用正确的名称再次请求。', ja: '名前や種類が違いますか？拒否してください — エージェントは正しい名前で再度依頼できます。' },
+    va_saved: { en: 'Saved to the vault — the agent is told it is there, never the value', zh: '已存入保险库——agent 只知道它在那里，看不到值', ja: '保管庫に保存しました — エージェントには保存されたことだけが伝わり、値は伝わりません' },
+    va_refused: { en: 'Refused — the agent is told on its next turn', zh: '已拒绝——agent 会在下一轮得知', ja: '拒否しました — エージェントには次のターンで伝わります' },
+    va_empty: { en: 'Paste the value first.', zh: '请先粘贴值。', ja: '先に値を貼り付けてください。' },
+    va_pw: { en: 'Second password', zh: '第二密码', ja: '第二パスワード' },
+    va_lockedNote: { en: 'The vault is locked — type its second password: Unlock and save to vault unlocks it and saves the value in one press.', zh: '保险库已锁定 — 输入第二密码：「解锁并存入保险库」一次点按就会解锁并存入这个值。', ja: '保管庫はロックされています — 第二パスワードを入力してください。「ロックを解除して保管庫に保存」を一度押すと、ロックを解除して値を保存します。' },
+    va_pasteLocked: { en: 'Paste it below, type the second password and press Unlock and save to vault — it goes straight into the vault. The agent is told only that it is stored and where, never the value.', zh: '在下面粘贴，输入第二密码，然后点「解锁并存入保险库」——它直接进保险库。agent 只会被告知已存好、存在哪里，永远看不到值本身。', ja: '下に貼り付け、第二パスワードを入力して「ロックを解除して保管庫に保存」を押してください — そのまま保管庫に入ります。エージェントには保存されたことと保存先だけが伝わり、値そのものは伝わりません。' },
+    endAgent: { en: 'The agent withdrew it.', zh: 'agent 撤回了它。', ja: 'エージェントが取り下げました。' },
+    va_unlockSave: { en: 'Unlock and save to vault', zh: '解锁并存入保险库', ja: 'ロックを解除して保管庫に保存' },
+    va_pwFirst: { en: 'Type the second password first.', zh: '请先输入第二密码。', ja: '先に第二パスワードを入力してください。' },
+    va_signedOut: { en: 'Signed out — sign in, then paste the value again: nothing of it was kept.', zh: '已退出登录 — 请登录，然后重新粘贴这个值：它没有被保留。', ja: 'サインアウトしました — サインインしてから値をもう一度貼り付けてください（値は保持されていません）。' },
+    refusedEnd: { en: 'Refused.', zh: '已拒绝。', ja: '拒否しました。' },
+    allowedEnd: { en: 'Allowed.', zh: '已允许。', ja: '許可しました。' },
+    va_notSaved: { en: 'Not saved:', zh: '未存入：', ja: '保存されていません：' },
+    va_holdNet: { en: 'No connection — it may or may not have been saved. Read it again before anything else.', zh: '没有连接 — 可能已经存入，也可能没有。请先再读一遍，再做别的。', ja: '接続がありません — 保存されたかどうかわかりません。ほかのことをする前に、もう一度読んでください。' },
+    va_holdServer: { en: 'The server answered with an error ({why}) — it may or may not have been saved. Read it again before anything else.', zh: '服务器返回了错误（{why}）— 可能已经存入，也可能没有。请先再读一遍，再做别的。', ja: 'サーバーがエラーを返しました（{why}）— 保存されたかどうかわかりません。ほかのことをする前に、もう一度読んでください。' },
+    va_unlockHoldNet: { en: 'No connection — the vault may or may not have been unlocked. Read it again before anything else.', zh: '没有连接 — 保险库可能已经解锁，也可能没有。请先再读一遍，再做别的。', ja: '接続がありません — 保管庫のロックが解除されたかどうかわかりません。ほかのことをする前に、もう一度読んでください。' },
+    va_unlockHoldServer: { en: 'The server answered with an error ({why}) — the vault may or may not have been unlocked. Read it again before anything else.', zh: '服务器返回了错误（{why}）— 保险库可能已经解锁，也可能没有。请先再读一遍，再做别的。', ja: 'サーバーがエラーを返しました（{why}）— 保管庫のロックが解除されたかどうかわかりません。ほかのことをする前に、もう一度読んでください。' },
+    ask_settled: { en: 'Already answered', zh: '已经回答过了', ja: '回答済みです' },
+    ask_unknown: { en: 'That request is gone', zh: '这个请求已不存在', ja: 'そのリクエストはもうありません' },
+    vault_locked: { en: 'The vault is locked.', zh: '保险库已锁定。', ja: '保管庫はロックされています。' },
+    vault_not_set_up: { en: 'The vault is not set up — set it up in VibeSpace.', zh: '保险库还没有设置 — 请在 VibeSpace 里设置。', ja: '保管庫はまだ設定されていません — VibeSpace で設定してください。' },
+    bad_answer: { en: 'This card does not take that answer.', zh: '这张卡片不接受这个回答。', ja: 'このカードはその回答を受け付けません。' },
+    human_only: { en: 'Only a person on this page may answer.', zh: '只有在这个页面上的人才能回答。', ja: 'このページにいる本人だけが回答できます。' },
+    cross_site: { en: 'Only a person on this page may answer.', zh: '只有在这个页面上的人才能回答。', ja: 'このページにいる本人だけが回答できます。' },
+  };
+  // B-3dc8 U3: the vault cards' word keys — the app's OWN zh / ja (src/lib/i18n-zh.js, -ja.js; test-one-card-vault holds them equal): EVERY key a
+  // value paste's card can be sent (r6520 1 — test-one-card-vault ③ builds every such card), the unlock's and the validator's words, the ends
+  const VK = {
+    "Where it goes: {row} › {field} on the Integrations card ({id})": { zh: "存到哪里：集成卡片上的 {row} › {field}（{id}）", ja: "保存先：連携カードの {row} › {field}（{id}）" },
+    "What: {words}": { zh: "要什么：{words}", ja: "内容：{words}" },
+    "It replaces the value saved there now.": { zh: "它会替换那里现在保存的值。", ja: "現在そこに保存されている値を置き換えます。" },
+    "It said it needs it for: {hosts}. If you paste it, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read (a shell, an interpreter, an unknown program) still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "它说需要用于：{hosts}。如果你粘贴，发起请求的对话可以在接下来 8 小时内用它向这些主机发命令——向其他任何主机的命令仍会给你看卡片，无法读出目的地的新类型命令（shell、解释器、未知程序）也仍会给你看卡片；锁定保险库即结束。要不受时间限制地使用，请在保险库窗口里该条目的行上打开「可供 agent 运行使用」。", ja: "それは次の用途に必要と言っています：{hosts}。貼り付けると、依頼した会話は 8 時間だけそのホスト向けのコマンドで使えます——他のホスト向けのコマンドは引き続きカードが表示され、宛先を読み取れない新しい種類のコマンド（シェル、インタープリター、未知のプログラム）も引き続きカードが表示されます。保管庫をロックすると終了します。時間制限なしで使わせるには、保管庫ウィンドウのその行で「agent の実行で使用可」をオンにしてください。" },
+    "If you paste it, the conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "如果你粘贴，发起请求的对话可以使用它，但每条命令仍会给你看卡片（它未写明主机）；锁定保险库即结束。要无需卡片地使用，请在保险库窗口里该条目的行上打开「可供 agent 运行使用」。", ja: "貼り付けると、依頼した会話は使えますが、どのコマンドでも引き続きカードが表示されます（ホストを指定していません）。保管庫をロックすると終了します。カードなしで使わせるには、保管庫ウィンドウのその行で「agent の実行で使用可」をオンにしてください。" },
+    "The conversation that asked is not allowed to use it in runs until you turn on «Usable by agent runs» on its row in the Vault window.": { zh: "发起请求的对话在你于保险库窗口里该条目的行上打开「可供 agent 运行使用」之前，不能在运行里使用它。", ja: "依頼した会話は、保管庫ウィンドウのその行で「agent の実行で使用可」をオンにするまで、実行では使えません。" },
+    "Paste it below and press Save to vault — it goes straight into the vault. The agent is told only that it is stored and where, never the value.": { zh: "在下面粘贴，然后点「存入保险库」——它直接进保险库。agent 只会被告知已存好、存在哪里，永远看不到值本身。", ja: "下に貼り付けて「保管庫に保存」を押してください — そのまま保管庫に入ります。エージェントには保存されたことと保存先だけが伝わり、値そのものは伝わりません。" },
+    "{who} asks you for a secret: {words}": { zh: "{who} 请你提供一个密钥：{words}", ja: "{who} がシークレットを求めています：{words}" },
+    "Where it goes: a new vault entry «{label}» ({kind})": { zh: "存到哪里：保险库里的新条目「{label}」（{kind}）", ja: "保存先：保管庫の新しい項目「{label}」（{kind}）" },
+    "Its description, in the agent's words: {note}": { zh: "它的描述（agent 写的）：{note}", ja: "説明（agent の言葉）：{note}" },
+    "API key": { zh: "API 密钥", ja: "API キー" },
+    "Password": { zh: "密码", ja: "パスワード" },
+    "Secret": { zh: "密钥", ja: "シークレット" },
+    "What for, in the agent's words: {purpose}": { zh: "用途（agent 的原话）：{purpose}", ja: "用途（エージェントの言葉）: {purpose}" },
+    "Browserbase (cloud browser)": { zh: "Browserbase（云浏览器）", ja: "Browserbase（クラウドブラウザ）" },
+    "Browserless (cloud browser)": { zh: "Browserless（云浏览器）", ja: "Browserless（クラウドブラウザ）" },
+    "Kernel (cloud browser)": { zh: "Kernel（云浏览器）", ja: "Kernel（クラウドブラウザ）" },
+    "Browser Use (cloud browser)": { zh: "Browser Use（云浏览器）", ja: "Browser Use（クラウドブラウザ）" },
+    "Amazon Bedrock AgentCore (cloud browser)": { zh: "Amazon Bedrock AgentCore（云浏览器）", ja: "Amazon Bedrock AgentCore（クラウドブラウザ）" },
+    "Dropline (voice input)": { zh: "Dropline（语音输入）", ja: "Dropline（音声入力）" },
+    "Language model (OpenAI / OpenRouter)": { zh: "语言模型（OpenAI / OpenRouter）", ja: "言語モデル（OpenAI / OpenRouter）" },
+    "Plugin Git repository": { zh: "插件 Git 仓库", ja: "プラグイン Git リポジトリ" },
+    "AWS secret access key": { zh: "AWS 私密访问密钥", ja: "AWS シークレットアクセスキー" },
+    "Dropline key": { zh: "Dropline 密钥", ja: "Dropline のキー" },
+    "Access token (https)": { zh: "访问令牌（https）", ja: "アクセストークン（https）" },
+    "Deploy key (ssh)": { zh: "部署密钥（ssh）", ja: "デプロイキー（ssh）" },
+    "That is not the second password": { zh: "第二密码不对", ja: "第二パスワードが違います" },
+    "Too many wrong passwords — try again in {n} s": { zh: "错误次数过多——{n} 秒后再试", ja: "間違いが多すぎます — {n} 秒後にもう一度" },
+    "Not saved — {why}": { zh: "没有保存——{why}", ja: "保存されませんでした — {why}" },
+    "the field does not accept that value": { zh: "这个字段不接受这个值", ja: "このフィールドはその値を受け付けません" },
+    "{who} asks you for a file: {words}": { zh: "{who} 向你要一个文件：{words}", ja: "{who} がファイルを求めています：{words}" },
+    "File": { zh: "文件", ja: "ファイル" },
+    "{who} asks you for a website login on {site} — it is typed only on that site": { zh: "{who} 向你要 {site} 的网站登录 — 它只会被填到这个网站", ja: "{who} が {site} のウェブログインを求めています — 入力されるのはこのサイトだけです" },
+    "{who} says the stored password for {site} as {user} no longer signs in: {purpose}": { zh: "{who} 说 {site} 上 {user} 的已存密码已无法登录：{purpose}", ja: "{who} によると、{site} の {user} の保存済みパスワードではもうサインインできません：{purpose}" },
+    "{who} asks you for a two-step code (TOTP) for: {purpose}": { zh: "{who} 向你要一个两步验证码（TOTP），用途：{purpose}", ja: "{who} が 2 段階認証コード（TOTP）を依頼しています。用途：{purpose}" },
+    "The name it proposes: «{name}» — you may change it": { zh: "它建议的名字：「{name}」— 你可以修改", ja: "提案された名前：「{name}」— 変更できます" },
+    "It said it needs it for: {hosts}. If you save the file, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "它说需要用于：{hosts}。保存文件后，发起请求的对话可以在 8 小时内把它用于发往这些主机的命令——发往其他主机的命令仍会给你看卡片，读不出目标的新类命令也会；锁定保险库会结束授权。要不受此限制，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。", ja: "{hosts} に使うと言っています。ファイルを保存すると、依頼した会話はそのホストへのコマンドで 8 時間これを使えます — 他のホストへのコマンドや宛先を読めない新しい種類のコマンドでは、これまでどおりカードが表示されます。保管庫をロックすると終了します。制限なしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。" },
+    "If you save the file, the conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "保存文件后，发起请求的对话可以使用它，但每条命令仍会给你看卡片（它没有指明主机）；锁定保险库会结束授权。要不经卡片就能使用，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。", ja: "ファイルを保存すると、依頼した会話はこれを使えますが、コマンドごとにカードが表示されます（ホストが指定されていません）。保管庫をロックすると終了します。カードなしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。" },
+    "It said it needs it for: {hosts}. The conversation that asked may use it in commands to those hosts for 8 hours from the save — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "它说需要用于：{hosts}。发起请求的对话可以在保存后的 8 小时内把它用于发往这些主机的命令——发往其他主机的命令仍会给你看卡片，读不出目标的新类命令也会；锁定保险库会结束授权。要不受此限制，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。", ja: "{hosts} に使うと言っています。依頼した会話は、保存から 8 時間、そのホストへのコマンドでこれを使えます — 他のホストへのコマンドや宛先を読めない新しい種類のコマンドでは、これまでどおりカードが表示されます。保管庫をロックすると終了します。制限なしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。" },
+    "The conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": { zh: "发起请求的对话可以使用它，但每条命令仍会给你看卡片（它没有指明主机）；锁定保险库会结束授权。要不经卡片就能使用，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。", ja: "依頼した会話はこれを使えますが、コマンドごとにカードが表示されます（ホストが指定されていません）。保管庫をロックすると終了します。カードなしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。" },
+    "That is too long to be a secret (at most 8192 characters)": { zh: "太长了，不像是一个密钥（最多 8192 个字符）", ja: "シークレットとしては長すぎます（最大 8192 文字）" },
+    "the conversation ended before you answered": { zh: "在你回答之前该对话已结束", ja: "回答する前に会話が終了しました" },
+    "VibeSpace restarted before it was answered": { zh: "回答之前 VibeSpace 已重启", ja: "回答される前に VibeSpace が再起動しました" },
+    "handed back": { zh: "已交还", ja: "戻されました" },
+    "{who} wants to run a command with a stored secret": { zh: "{who} 想用保险库里的密钥运行一条命令", ja: "{who} が保管庫のシークレットを使ってコマンドを実行しようとしています" },
+    "{who} asks to use a stored secret": { zh: "{who} 请求使用保险库里的一个密钥", ja: "{who} が保管庫のシークレットの使用を求めています" },
+    "Background job «{name}» asks to use {secrets} — set up by {who}": { zh: "后台任务「{name}」请求使用 {secrets}——由 {who} 设置", ja: "バックグラウンドジョブ「{name}」が {secrets} の使用を求めています——設定したのは {who}" },
+    "the vault locked before it was answered": { zh: "回答前保险库已锁定", ja: "回答の前に保管庫がロックされました" },
+    "this request is over — the agent can ask again": { zh: "这个请求已经结束 — agent 可以重新请求", ja: "このリクエストは終了しています — エージェントはもう一度依頼できます" },
   };
   const LANG = (() => { let p = null; try { p = localStorage.getItem('vibespace.lang'); } catch {} const n = (navigator.language || '').toLowerCase();
     return p && p !== 'auto' && ['en', 'zh', 'ja'].includes(p) ? p : n.startsWith('zh') ? 'zh' : n.startsWith('ja') ? 'ja' : 'en'; })();
   const w = (k, p) => String((W[k] && (W[k][LANG] || W[k].en)) || k).replace(/\{(\w+)\}/g, (m, n) => (p && n in p ? String(p[n]) : m));
+  // a word KEY line ({key, params}) in the page's language: VK's (the app's own zh / ja), else its English — the vault's cards and every door kind's lines (r6531 B)
+  const vw = (l) => { if (!l || typeof l !== 'object') return String(l == null ? '' : l); const k = String(l.key || ''); const t = (LANG !== 'en' && VK[k] && VK[k][LANG]) || k;
+    return t.replace(/\{(\w+)\}/g, (mm, n) => { const v = l.params && l.params[n]; return v == null ? mm : typeof v === 'object' ? vw(v) : String(v); }); };
   const ARM_MS = 700;
   const armVerdict = ({ armedAt = 0, now = Date.now(), trusted = true } = {}) => { const wait = Math.max(0, (Number(armedAt) || 0) - (Number(now) || 0)); return trusted ? { armed: wait === 0, waitMs: wait } : { armed: true, waitMs: 0 }; };
   const CARD_RE = /^#(foryou|outbox)\/([A-Za-z0-9_-]{1,80})$/;
@@ -199,7 +287,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   const groundOf = (c) => { const m = /(?:^|;\s*)vs_ground=([^;]*)/.exec(String(c || '')); let v = ''; try { v = m ? decodeURIComponent(m[1]).replace(/^[ \t]+|[ \t]+$/g, '') : ''; } catch { } return v.length <= 40 && GROUND_RE.test(v) ? v : null; };
   const rgbOf = (g) => { if (g[0] === '#') { let h = g.slice(1); if (h.length <= 4) h = [...h].map((x) => x + x).join(''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); } return g.match(/\d+/g).slice(0, 3).map(Number); };
   const onLight = (g) => { const [r, gg, b] = rgbOf(g).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * gg + 0.0722 * b > 0.179; };
-  { const g = groundOf(document.cookie); if (g) { const st = document.documentElement.style; st.setProperty('--bg', g); st.setProperty('--card', g); if (onLight(g)) { st.setProperty('--ink', '#1e293b'); st.setProperty('--muted', '#5b6472'); st.setProperty('--line', 'rgba(0,0,0,.14)'); st.setProperty('--plain', 'rgba(0,0,0,.08)'); document.documentElement.style.colorScheme = 'light'; } } }   // r6453 (6): the app's own ground
+  { const g = groundOf(document.cookie); if (g) { const st = document.documentElement.style; st.setProperty('--bg', g); st.setProperty('--card', g); if (onLight(g)) { st.setProperty('--ink', '#1e293b'); st.setProperty('--muted', '#5b6472'); st.setProperty('--line', 'rgba(0,0,0,.14)'); st.setProperty('--err', '#b42318'); st.setProperty('--plain', 'rgba(0,0,0,.08)'); document.documentElement.style.colorScheme = 'light'; } } }   // r6453 (6): the app's own ground
   if (window.top !== window.self) return;
   window.addEventListener('hashchange', () => location.reload());   // U1b: another card's link in this tab is that card (a fragment change alone reloads nothing)
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; };
@@ -259,23 +347,33 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     if (!r.ok) return draw(...first, el('p', 'note', r.net ? w('readOffline') : r.d.code === 'todos-unread' ? w('readUnread') : named(r)), ...held0, ...kept('typedHead'), btn(w('retry'), () => load(note, extra)));   // (2): a read's own word
     cur = r.d; render(note, extra);
   }
-  const headOf = (it) => {   // the card's own head — the question and what it carries (r6488 (1): also under a failed read)
+  // r6531 (lane bl-vault — 主开发's rulings A, B, G) ON U1b's head (r6488): ONE head on every draw of an item — its question and what it carries;
+  // a CLOSED item's END is the first line under it, in the page's language; a door kind draws its own TRANSLATED lines (the view's `lines`,
+  // src/ask-shown.js: never the line that says how to answer on the card); `swap` trades one line for the page's own (the locked vault card)
+  const linesOf = (it, swap = null) => (Array.isArray(cur.lines) ? cur.lines : String(it.detail || '').split('\n')).map((l) => (swap && (l && typeof l === 'object' ? l.key : l) === swap[0] ? swap[1] : vw(l))).filter(Boolean);
+  const headOf = (it, end = null, swap = null) => {   // the card's own head — the question and what it carries (r6488 (1): also under a failed read)
     const parts = [], notice = it.kind === 'notice', cleared = !!it.clearedAt;
     if (notice) parts.push(el('p', 'who', it.sessionName && it.sessionName !== 'For you' ? w('notice', { who: it.sessionName }) : w('noticeAnon')));   // r6468 (d): anonymous only under the tray's own name (src/user-todos.js)
     else if (it.sessionName) parts.push(el('p', 'who', w('asks', { who: it.sessionName })));
-    parts.push(el('h1', null, cleared ? w('cleared') : it.text || ''));   // r6488 (2): the page's own words for a cleared item
-    if (it.detail && !cleared) parts.push(el('p', 'detail', it.detail));
+    parts.push(el('h1', null, it.i18n && it.i18n.text && !cleared ? vw(it.i18n.text) : cleared ? w('cleared') : it.text || ''));   // r6488 (2): the page's own words for a cleared item — r6531 B: an item's word-key head
+    if (end) parts.push(el('p', 'note end', end));   // r6531 A: a closed item's END first, under its head
+    if (!cleared) { if (cur && cur.page === 'ask') { if (it.detail) parts.push(el('p', 'detail', it.detail)); } else for (const l of linesOf(it, swap)) parts.push(el('p', 'detail', l)); }   // r6531 B
     if (Array.isArray(it.artifacts) && it.artifacts.length) {
       parts.push(el('p', 'who', w('attached')));
       for (const a of it.artifacts) parts.push(el('p', 'detail', (a && (a.name || a.path || a.url)) || ''));
     }
     return parts;
   };
+  const endKnown = (it) => { const b = cur.end !== undefined ? cur.end : it.resolvedBy;   // the view's end: its record's ruled word (src/foryou-actions.js endOf)
+    return b === 'stored' ? w('va_saved') : b === 'denied' ? (cur.page === 'vault' ? w('va_refused') : w('refusedEnd')) : b === 'vault_locked' ? vw({ key: 'the vault locked before it was answered' })
+      : b === 'ask-over' ? vw({ key: 'this request is over — the agent can ask again' }) : ['expired', 'ask-expired', 'no-longer-asked'].includes(b) ? w('expired') : b === 'agent' ? w('endAgent')   // r6578 (8): every end a paste can meet
+      : b === 'conversation-gone' ? vw({ key: 'the conversation ended before you answered' }) : b === 'hub-restart' ? vw({ key: 'VibeSpace restarted before it was answered' }) : b === 'handed-back' ? vw({ key: 'handed back' }) : ['allowed', 'always', 'granted', 'late-allowed'].includes(b) ? w('allowedEnd') : ''; };
+  const endWord = (it) => endKnown(it) || (it.resolvedBy === 'reply' ? w('answered') : it.status === 'dismissed' ? w('dismissed') : it.status === 'done' ? w('markedDone') : w('answered'));
   function render(note, extra, hold = false, out = false) {
-    const it = cur.item || {}, parts = headOf(it);
-    const notice = it.kind === 'notice';
-    if (cur.page !== 'ask') { if (!notice) parts.push(el('p', 'note', w('doorWhy'))); parts.push(...kept('typedHead'), door()); return draw(...parts); }   // r6474 (5): the held text shown, not dropped
-    if (it.status !== 'open') {
+    if (cur.page === 'vault' || vlast) return renderVault(note, extra, hold);   // B-3dc8 U3 — the vault block below
+    const it = cur.item || {};
+    const notice = it.kind === 'notice', ask = cur.page === 'ask', closed = it.status !== 'open';
+    if (closed && ask) {   // r6531 A: the page looks whether the item is CLOSED before it draws a door or a form
       // r6440 THE MUST: «mine» is judged HERE, in the one closed draw every road reaches — the answer given is the text this page sent, or the
       // text it still holds (r6468: a cut press's hold, then a tab the phone discarded); that text is cleared, and the draw's mirror takes the copy
       const given = it.reply ? String(it.reply.text || '').trim() : '';   // r6479 (a): the item's KEPT reply, whatever closed it
@@ -284,10 +382,13 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
       // r6453 (1): a closed item says what it IS — «it changed» is for an OPEN item whose words moved; a press's own «Sent.» stays
       const is = mine ? w('wentThrough') : ['expired', 'ask-expired', 'ask-over', 'no-longer-asked'].includes(it.resolvedBy) ? w('expired') : it.resolvedBy === 'reply' ? w('answered') : it.status === 'done' ? w('markedDone') : it.status === 'dismissed' ? w('dismissed') : w('answered');   // r6458 (b): the store's EXPIRED_BY words first
       if (!note || note === w('changed') || note === w('answered')) note = is;
-      parts.push(el('p', 'note', note));
+    }
+    const parts = headOf(it, closed && ask ? note : closed && !notice ? endWord(it) : null);   // r6531 A (find 8): a closed door kind says its end — never «answered in VibeSpace»
+    if (!ask) { if (!notice && !closed) parts.push(el('p', 'note', w('doorWhy'))); parts.push(...kept('typedHead'), door()); return draw(...parts); }   // r6474 (5): the held text shown, not dropped
+    if (closed) {
       if (it.reply && it.reply.text) parts.push(el('p', 'note', w('answerGiven')), el('p', 'detail reply', it.reply.text));
       parts.push(...kept('unsent'));   // r6423 MUST 1: what was typed and not sent stays on screen — r6474 (i): the one draw that KNOWS
-      const row = el('div', 'row');
+      const row = el('div', 'row act');
       if (undoable) row.append(btn(w('undo'), (ev) => press('status', 'open', ev)));
       row.append(door()); parts.push(row);
       if (extra) parts.push(extra);   // r6479 (e): an Undo refused as signed out offers «Sign in»
@@ -296,12 +397,12 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     if (cur.chips && cur.chips.length && !hold) { const row = el('div', 'row'); for (const c of cur.chips) row.append(btn(c, (ev) => press('chip', c, ev))); parts.push(row); }
     const box = el('textarea'); box.placeholder = w('reply'); box.value = typed; box.addEventListener('input', () => { typed = box.value; mirror(); });
     parts.push(box);
-    const row = el('div', 'row');
+    const row = el('div', 'row act');
     if (hold) { if (note) parts.push(el('p', 'note', note)); row.append(btn(w('readAgain'), () => load(), 'main')); }   // r6423 MUST 2 / r6453 (4): the sentence first, then «Read it again»
     else row.append(btn(w('send'), (ev) => press('reply', typed, ev), out ? null : 'main'),   // r6458 (c): signed out, the sign-in link is the one accent
       btn(w('done'), (ev) => press('status', 'done', ev)), btn(w('dismiss'), (ev) => press('status', 'dismissed', ev)));
     parts.push(row);
-    if (note && !hold) parts.push(el('p', 'note', note));
+    if (note && !hold) row.append(el('p', 'note', note));   // r6578 (2): the answer line in the action row, in view (where it fits: under the buttons as before)
     if (extra) parts.push(extra);
     draw(...parts);
   }
@@ -339,6 +440,100 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     const it = cur.item || {};
     if (it.status !== 'open') { undoable = false; return render(); }   // the closed draw judges «mine» (r6440)
     render(cur.shown === shown ? and(w(reply ? 'pressAgain' : 'pressAgainStatus')) : w('changed'));
+  }
+  // ── B-3dc8 U3 (lane bl-vault, 主开发 r6400 items 19–23, r6489): THE VAULT's PASTE CARD — one block. A typed value or second password
+  // lives in its FIELD only (the same element across a redraw of the same form, gone at any other draw and at pagehide); nothing of it
+  // is logged, stored or put in an address; the For-you mirror's gate never admits this card. The marks are the app's ONE list
+  // (src/lib/person-input.js NOT_SIGN_IN_ATTRS), each set as an ATTRIBUTE as the app's notSignIn does (r6520 5: by `attrs`, this block's
+  // one attribute writer — its names and values literals of this block). «Not saved» only after a code on VAULT_NOTHING_MOVED (a refusal the
+  // route gives before any effect — test-one-card-vault's census pins each to its line); any other reply is THE HOLD. r6531: a locked vault is
+  // known at the read (D: one press unlocks and saves), the answer to a press stands above the buttons (E), the pace says its time (F).
+  const NOT_SIGN_IN = [['autocomplete', 'off'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['data-lpignore', 'true'], ['data-1p-ignore', 'true'], ['data-bwignore', 'true'], ['data-form-type', 'other']];
+  const VAULT_NOTHING_MOVED = ['vault_locked', 'vault_not_set_up', 'invalid_value', 'bad_answer', 'ask_settled', 'ask_unknown', 'todos-unread', 'wrong_password', 'paced', 'human_only', 'cross_site', 'value_required', 'value_too_long'];
+  const VAULT_ACCOUNT = 'VibeSpace vault';
+  const V = '/api/vault/';
+  const VPASTE = 'Paste it below and press Save to vault — it goes straight into the vault. The agent is told only that it is stored and where, never the value.';   // src/vault-paste.js PASTE_SAID (test-one-card-vault ③ holds it equal)
+  let vbox = null, vboxKey = '', vpw = null, vask = null, vlast = null, vseen = null, vpaceAt = 0, vpaceLead = '', vtok = 0;   // vlast: the press's own outcome (r6489 1); vseen: the read whose lock state was taken (r6531 D)
+  const vforget = () => { if (vbox) vbox.value = ''; if (vpw) vpw.value = ''; vbox = null; vboxKey = ''; vpw = null; vask = null; };
+  try { window.addEventListener('pagehide', vforget); } catch { }
+  const attrs = (i, list) => { for (const [k, x] of list) i.setAttribute(k, x); return i; };
+  const mark = (i, also) => { attrs(i, [...NOT_SIGN_IN, ...also]); i.spellcheck = false; return i; };
+  const secretBox = () => { const k = id + ':' + ((cur && cur.vault && cur.vault.id) || ''); if (vbox && vboxKey === k) return vbox;
+    vbox = mark(el('input', 'secret'), [['enterkeyhint', 'done']]); vbox.type = 'password'; vbox.placeholder = w('va_value'); vboxKey = k; return vbox; };
+  const pwForm = () => { // the vault's own form: its account-name field of one fixed value (hidden, read-only) and the second password (B-b589)
+    const f = el('form', 'vault-secret-form'); f.noValidate = true; f.addEventListener('submit', (e) => e.preventDefault());
+    const who = el('input', 'vault-secret-account'); who.type = 'text'; who.name = 'username'; who.autocomplete = 'username'; who.value = VAULT_ACCOUNT; who.readOnly = true; who.hidden = true; who.tabIndex = -1; attrs(who, [['aria-hidden', 'true']]);
+    if (!vpw) { vpw = el('input', 'secret pw'); vpw.type = 'password'; vpw.autocomplete = 'current-password'; vpw.spellcheck = false; vpw.placeholder = w('va_pw');
+      vpw.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); vunlockSave(e); } }); }   // r6520 (4) / r6531 G: Enter does the card's one action — never an input method's Enter
+    f.append(who, vpw); return f;
+  };
+  const vroute = (type, rid) => (type === 'secret-request' ? V + 'secret-requests/' + encodeURIComponent(rid) + '/answer' : null);
+  const vlook = () => { const a = root.querySelector('.answer'); if (a && a.textContent && a.scrollIntoView) try { a.scrollIntoView({ block: 'nearest' }); } catch { } };   // r6531 E: in view after the press
+  const vsay = (text, err = true) => { vtok++; const a = root.querySelector('.answer'); if (!a) return say(text); a.textContent = text; a.className = err ? 'answer err' : 'answer'; vlook(); };
+  const vout = () => { vforget(); return draw(...headOf(cur.item || {}), el('p', 'answer err', w('va_signedOut')), signInLink()); };   // r6531 C / r6578 (4): signed out at ANY press — the true sentence, ONE action
+  function renderVault(note, extra, hold = false, err = false) {
+    vtok++;
+    const it = cur.item || {}, vc = cur.vault || {};
+    if (cur.page !== 'vault' || !(vc.answers || []).length) {   // CLOSED (r6520 THE MUST, r6531 A/B): the head, its END first, its own lines less «paste it below», the door; the box forgotten (r6520 6)
+      vforget(); return draw(...headOf(it, cur.end ? endWord(it) : note || vlast || endWord(it)), door());
+    }
+    if (vseen !== cur) { vseen = cur; if (typeof vc.locked === 'boolean') vask = vc.locked ? 'unlock' : null; }   // r6531 D: a locked vault is known when the card opens
+    const parts = headOf(it, null, vask ? [VPASTE, w('va_pasteLocked')] : null);   // r6531 G: the head of every draw; EVERY line (item 20), translated — locked: the instruction names the card's one button (r6578 (1))
+    parts.push(el('p', 'who', w('va_storeLabel')), secretBox());
+    if (vask && !hold) parts.push(el('p', 'note', w('va_lockedNote')), pwForm()); else vpw = null;   // r6578 (5): a hold offers «Read it again» and nothing else
+    const row = el('div', 'row act');   // r6578 (2): the answer line and the action row, in view (sticky at the screen's lower edge)
+    row.append(el('p', err ? 'answer err' : 'answer', note || ''));   // r6531 E: the answer to a press stands directly above the buttons, in the card's type
+    if (hold) row.append(btn(w('readAgain'), () => load(), 'main'));   // THE HOLD: no live answer
+    else row.append(vask ? btn(w('va_unlockSave'), (ev) => vunlockSave(ev), 'main') : btn(w('va_store'), (ev) => vpress('store', ev), 'main'), btn(w('va_refuse'), (ev) => vpress('deny', ev)));   // r6531 D: ONE accent action; Refuse works locked
+    parts.push(row, el('p', 'note', w('va_wrongNote')));   // the app's own note beside its box
+    if (extra) parts.push(extra);
+    draw(...parts); vlook();
+  }
+  const vpaceWords = () => vw({ key: 'Too many wrong passwords — try again in {n} s', params: { n: Math.max(1, Math.ceil((vpaceAt - Date.now()) / 1000)) } });
+  const vpace = (r, lead = '') => { vpaceAt = Date.now() + Math.max(1000, Number(r.d.retryInMs) || 60e3); vpaceLead = lead; return lead + vpaceWords(); };
+  const vcount = () => { const a = root.querySelector('.answer'), t = ++vtok; const step = () => { if (t !== vtok || !a) return; const left = vpaceAt - Date.now();   // r6578 (6): the seconds count down; at the end the line clears itself
+    if (left <= 0) { vpaceAt = 0; a.textContent = ''; a.className = 'answer'; return; } a.textContent = vpaceLead + vpaceWords(); setTimeout(step, Math.min(1000, left)); }; setTimeout(step, Math.min(1000, Math.max(0, vpaceAt - Date.now()))); };
+  const vsaid = (r) => (W[r.d.code] ? w(r.d.code) : r.d.code === 'paced' ? vpace(r)   // r6520 (2) / r6531 F: the app's dialog's own words (vault-unlock.js vaultWords), the seconds the hub gives
+    : r.d.code === 'wrong_password' ? (r.d.retryInMs ? vpace(r, vw({ key: 'That is not the second password' }) + ' · ') : vw({ key: 'That is not the second password' }))   // r6531 F: the wrong word that BEGINS the pace says so, with its time
+    : r.d.code === 'invalid_value' ? vw({ key: 'Not saved — {why}', params: { why: { key: r.d.why ? String(r.d.why) : 'the field does not accept that value' } } })   // the validator's own reason (vault-paste-box.js)
+    : r.d.code === 'value_required' ? w('va_empty') : r.d.code === 'value_too_long' ? vw({ key: 'That is too long to be a secret (at most 8192 characters)' })   // r6578 (7): refused before any write (src/vault-paste.js valueOf)
+    : String(r.d.words || r.d.error || r.d.code || r.status));
+  function vrefused(r) {
+    const code = r.d && r.d.code;
+    if (r.status === 401) return vout();   // r6531 C: the sentence true (nothing kept), ONE accent action, no live answer
+    if (!r.net && VAULT_NOTHING_MOVED.includes(code)) {
+      if (code === 'ask_settled' || code === 'ask_unknown') { vforget(); vlast = code === 'ask_settled' ? w('ask_settled') : w('ask_unknown'); return load(vlast); }
+      if (code === 'vault_locked') vask = 'unlock';
+      return renderVault(code === 'invalid_value' ? vsaid(r) : w('va_notSaved') + ' ' + vsaid(r), null, false, true);   // invalid_value: the app's «Not saved — <its reason>»
+    }
+    return renderVault(r.net ? w('va_holdNet') : w('va_holdServer', { why: r.d.words || r.d.error || r.d.code || r.status }), null, true);
+  }
+  async function vpress(ans, ev) {
+    if (busy || !cur) return;
+    if (!armVerdict({ armedAt, now: Date.now(), trusted: !(ev && ev.isTrusted === false) }).armed) return say(w('arming'), 'note armnote');
+    const path = vroute(((cur.item || {}).action || {}).type, (cur.vault || {}).id), box = secretBox(), body = { answer: ans };
+    if (!path) return;
+    if (ans === 'store') { if (!box.value.trim()) return vsay(w('va_empty')); body.value = box.value; }   // r6578 (7): a value of only spaces, as an empty box
+    busy = true;
+    const r = await api(path, body);
+    busy = false;
+    if (r.ok) { vforget(); vlast = ans === 'store' ? w('va_saved') : w('va_refused'); return load(vlast); }
+    return vrefused(r);
+  }
+  async function vunlockSave(ev) {   // r6531 D: ONE press — the unlock, then the save of what is in the box; nothing of the value leaves before the unlock worked
+    if (busy || !cur) return;
+    if (!armVerdict({ armedAt, now: Date.now(), trusted: !(ev && ev.isTrusted === false) }).armed) return say(w('arming'), 'note armnote');
+    const box = secretBox(), pw = vpw ? vpw.value : '';
+    if (!box.value.trim()) return vsay(w('va_empty'));   // nothing sent — the second word neither
+    if (!pw) return vsay(w('va_pwFirst'));
+    busy = true;
+    const r = await api(V + 'unlock', { password: pw });
+    busy = false;
+    if (vpw) vpw.value = '';
+    if (r.ok) { vask = null; return vpress('store', ev); }   // then the save: a fate unknown there is the paste's own hold
+    if (r.status === 401) return vout();   // r6578 (4): signed out at the one press — never the unlock's hold
+    if (!r.net && VAULT_NOTHING_MOVED.includes(r.d.code)) { vpaceAt = 0; renderVault(vsaid(r), null, false, true); if (vpaceAt) vcount(); return; }   // r6578 (6): a pace's line counts down
+    return renderVault(r.net ? w('va_unlockHoldNet') : w('va_unlockHoldServer', { why: r.d.words || r.d.error || r.d.code || r.status }), null, true);   // r6520 (3): the UNLOCK's fate unknown — its own words
   }
   function say(text, cls = 'note say') { const k = '.' + cls.split(' ').pop(); let n = root.querySelector(k); if (!n) { n = el('p', cls); root.append(n); } n.textContent = text; }
   // ── U1b: THE OUTBOX DRAFT (r6400 items 13 to 17): every field the shown digest covers is drawn, or no Approve (DOORS) ──

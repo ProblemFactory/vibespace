@@ -36,10 +36,25 @@ function isPagePlainAsk(item) {
   if (i.i18n && (i.i18n.text || i.i18n.detail)) return false;
   return true;
 }
-/** What the one-card page's read answers beside the item: its digest, its chips (a plain ask's only) and its kind. */
-function askPageView(item) {
-  const plain = isPagePlainAsk(item);
-  return { shown: askShownDigest(item), chips: plain ? askOptions(item, item && item.detail) : [], page: plain ? 'ask' : 'door' };
+// B-3dc8 U3 (主开发 r6400 items 19–23, lane bl-vault): THE VAULT's CARDS the page draws — their rule lives with the types' owner
+// (src/foryou-actions.js vaultCardOf: the paste request of a value — the one vault page row; its answers Save / Refuse)
+const { vaultCardOf, endOf } = require('./foryou-actions.js');
+const { cardLinesOf } = require('./vault-paste.js');   // r6520 / r6531 B: the lines a card draws — never «… below» where nothing is below
+/** What the one-card page's read answers beside the item: its digest, its chips (a plain ask's only), its kind, and (a vault card)
+ *  the ids its press sends, the answers it offers and (`vaultState`, the owner's read) whether the vault is locked — a state, never a
+ *  value (r6531 D); every item not a plain ask, its lines as the page draws them; a CLOSED item, the END its record met (r6520,
+ *  r6531 A: its row's ruled word, src/foryou-actions.js endOf) — never a value (the use law: these items hold none). */
+function askPageView(item, { vaultState = null } = {}) {
+  const plain = isPagePlainAsk(item), card = plain ? null : vaultCardOf(item), a = (item && item.action) || {};
+  const live = !!card && card.answers.length > 0, closed = !!item && item.status !== 'open', e = closed ? endOf(item) : null;
+  const end = closed ? (e && e.by && !e.unknown ? String(e.by) : String((item && item.resolvedBy) || '')) : null;
+  let locked = null; if (live && typeof vaultState === 'function') { try { locked = vaultState() === 'locked'; } catch { locked = null; } }
+  return {
+    shown: askShownDigest(item), chips: plain ? askOptions(item, item && item.detail) : [], page: plain ? 'ask' : card ? 'vault' : 'door',
+    ...(card ? { vault: { id: String(a.requestId || ''), ...card, ...(locked === null ? {} : { locked }) } } : {}),
+    ...(plain ? {} : { lines: cardLinesOf(item, { answerable: live, end }) }),
+    ...(closed ? { end } : {}),
+  };
 }
 /** A press that carries `shown` is judged against the item as it stands: true when absent (the app's own card) or equal. */
 function shownHolds(item, shown) {
