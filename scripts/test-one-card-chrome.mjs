@@ -41,7 +41,7 @@ for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 // the plain ask, in the store's own file before the hub reads it (an agent's own ask: via 'ask', no action, its two options)
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
-fs.writeFileSync(path.join(wt, 'data', 'user-todos.json'), JSON.stringify({ items: [{ id: ID, sessionKey: 'claude:one-card-asker', text: 'Ship the release <b>tonight</b>?', detail: 'The gate is green.\nThe notes are written.', urgency: 'normal', kind: 'action', status: 'open', by: 'agent', sessionName: 'Builder', jobId: null, i18n: null, action: null, expiresAt: null, options: ['Yes', 'Not yet'], reply: null, origin: 'agent', via: 'ask', createdAt: Date.now(), resolvedAt: null, resolvedBy: null }] }));
+fs.writeFileSync(path.join(wt, 'data', 'user-todos.json'), JSON.stringify({ items: [{ id: ID, sessionKey: 'claude:one-card-asker', text: 'Ship the release <b>tonight</b>?', detail: 'The gate is green.\nThe notes are written.' + '\nand one more line of the ask, so the card is taller than the screen'.repeat(60), urgency: 'normal', kind: 'action', status: 'open', by: 'agent', sessionName: 'Builder', jobId: null, i18n: null, action: null, expiresAt: null, options: ['Yes', 'Not yet'], reply: null, origin: 'agent', via: 'ask', createdAt: Date.now(), resolvedAt: null, resolvedBy: null }] }));
 // U1b: ONE outbox draft awaiting the person, in the store's own file (no account behind it: the read and the drawing are this leg's)
 fs.mkdirSync(path.join(wt, 'data', 'channels'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data', 'channels', 'outbox.json'), JSON.stringify({ v: 1, seq: 1, proposals: { [PID]: { id: PID, adapterId: 'agents', convId: 'c-1', key: 'agents/c-1', title: 'Quarterly', state: 'awaiting-approval', text: 'Thanks <b>all</b> — the numbers are in.', at: Date.now(), updatedAt: Date.now(), draftedBy: { kind: 'agent', id: 'agent-1', name: 'Builder' }, sendAs: 'user', policy: { mode: 'review', reasons: ['channel-policy'] }, replyEnvelope: { to: 'dana@x.example', subject: 'Re: Q' } }, [PID2]: { id: PID2, adapterId: 'agents', convId: 'c-1', key: 'agents/c-1', title: 'Quarterly', state: 'awaiting-approval', text: 'A second draft to reject.' + '\nand one more line of it, so the card is taller than the screen'.repeat(70), at: Date.now(), updatedAt: Date.now(), draftedBy: { kind: 'agent', id: 'agent-1', name: 'Builder' }, sendAs: 'user', policy: { mode: 'review', reasons: ['channel-policy'] }, replyEnvelope: { to: 'dana@x.example', subject: 'Re: Q' } } } }));
@@ -122,6 +122,8 @@ try {
   ok(await press('Send') === true, 'a person\'s press on Send', realClick.lastMiss);
   const so = await until(`document.body.innerText.includes('Signed out — what you typed is still here.')`, { timeout: 10000 });
   const st = await evalJs(`({ box: document.querySelector('textarea') && document.querySelector('textarea').value, link: [...document.querySelectorAll('a')].map((a) => a.getAttribute('href')) })`);
+  const s1 = await evalJs(`(() => { window.scrollTo(0, 0); const a = [...document.querySelectorAll('a')].find((x) => x.textContent === 'Sign in'); if (!a) return null; const r = a.getBoundingClientRect(); return { tall: document.documentElement.scrollHeight > innerHeight + 50, top: r.top, bottom: r.bottom, h: innerHeight, inRow: !!a.closest('.act') }; })()`);
+  ok(!!s1 && s1.tall && s1.inRow && s1.top >= 0 && s1.bottom <= s1.h + 1, 'r6704 S1 (the real place): a plain ask taller than the screen, signed out at Send, read from the top — «Sign in» stands in view in the sticky row', s1);
   ok(out === 200 && so === true && st.box === 'ship it after the notes' && st.link.includes(`/login#foryou/${ID}`), 'the cookie ended elsewhere: Send answers 401 ⇒ «signed out», the typed words still in the box, a sign-in link back to THIS card', { out, st });
 
   console.log('⑤ U1b: THE OUTBOX DRAFT CARD — the sign-in road back to it, its rows as text, the real requests counted');
@@ -186,10 +188,10 @@ try {
   const ra0 = reqs.length;
   await armedNow();
   ok(await press('Approve') === true, 'a person\'s press on «Approve» (r6663 (8): the short label; the card says «this one conversation»)', realClick.lastMiss);
-  await until(`document.body.innerText.includes('Approved') || document.body.innerText.includes('Read it again')`, { timeout: 15000 });
-  await new Promise((r) => setTimeout(r, 600));
+  const approvedA = await until(`[...document.querySelectorAll('p')].some((p) => p.textContent === 'Approved') && !document.body.innerText.includes('Read it again')`, { timeout: 15000 });   // r6714 T2: the page's OWN end, drawn by its last read — never a sleep
   const raSeen = reqs.slice(ra0).filter((r) => r.path !== 'data:').map((r) => `${r.method} ${r.path}`);
-  ok(raSeen.filter((x) => x === `POST /api/channels/reach-requests/${RQA}/approve`).length === 1 && raSeen.every((x) => x === `POST /api/channels/reach-requests/${RQA}/approve` || x === `GET /api/channels/reach-requests/${RQA}`), 'APPROVE over the real decide route: exactly ONE request, then only this card\'s reads — never a second press of the page\'s own', { raSeen, text: await bodyText() });
+  const recA = await evalJs(`fetch('/api/channels/reach-requests/${RQA}').then((r) => r.json()).then((j) => j.request && j.request.status)`);
+  ok(approvedA === true && recA === 'approved' && raSeen.filter((x) => x === `POST /api/channels/reach-requests/${RQA}/approve`).length === 1 && raSeen.every((x) => x === `POST /api/channels/reach-requests/${RQA}/approve` || x === `GET /api/channels/reach-requests/${RQA}`), 'APPROVE over the real decide route (r6714 T2: «Approved» drawn by the page\'s own read AND the record reads approved): exactly ONE request, then only this card\'s reads — never a second press of the page\'s own', { raSeen, text: await bodyText() });
   await cdp('Page.navigate', { url: `${URL_}/card.html#request/${RQD}` });
   await until(`document.body.innerText.includes('to read the thread')`, { timeout: 15000 });
   await armedNow();

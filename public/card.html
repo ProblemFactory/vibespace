@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GizhJRgOLcf7GwjaXFvlQ6H821kL7IOYBV0iTxPOSVg='; style-src 'sha256-pKK+5KLFSV4Kylj5q0JNmP5SPBcDOcZXOjf5G9L//J8='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AlCRlfDvrQ94kIoZCy8lsC4nrGrBitewtYnNjNTznWE='; style-src 'sha256-pKK+5KLFSV4Kylj5q0JNmP5SPBcDOcZXOjf5G9L//J8='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -151,7 +151,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     "Approved": { en: "Approved", zh: "已批准", ja: "承認しました" },
     "{who} asks: {why}": { en: "{who} asks: {why}", zh: "{who} 请求：{why}", ja: "{who} の要求: {why}" },
     r_bound: { en: 'The grant binds this one conversation: {key}.', zh: '授权只绑定这一个会话：{key}。', ja: '許可はこの 1 つの会話だけに結び付きます: {key}。' },
-    r_grants: { en: 'Approving grants that ONE session visibility on that ONE conversation; group defaults are untouched. It starts no turn.', zh: '批准只让这一个会话看到这一个会话；群组默认设置不变。不会启动任何回合。', ja: '承認すると、その 1 つのセッションにその 1 つの会話が見えるようになります。グループの既定は変わりません。ターンは始まりません。' },
+    r_grants: { en: 'Approving grants that ONE session visibility on that ONE conversation; group defaults are untouched. It starts no turn.', zh: '批准只让发出请求的这个 agent 看到这一个会话；群组默认设置不变。不会启动任何回合。', ja: '承認すると、その 1 つのセッションにその 1 つの会話が見えるようになります。グループの既定は変わりません。ターンは始まりません。' },
     r_heldDoor: { en: 'A held digest — its Deliver starts a billed turn: decide it in VibeSpace.', zh: '一份暂存的摘要 — 投递它会启动一次计费回合：请在 VibeSpace 中决定。', ja: '保留中のダイジェスト — 配信すると課金ターンが始まります: VibeSpace で決めてください。' },
     r_manyDoor: { en: 'More than one request waits on this item — decide them in VibeSpace.', zh: '这一项上有不止一个请求在等待 — 请在 VibeSpace 中逐个决定。', ja: 'この項目には複数のリクエストが待っています — VibeSpace で決めてください。' },
     r_wordsDoor: { en: 'This request is decided in VibeSpace.', zh: '这个请求要在 VibeSpace 中决定。', ja: 'このリクエストは VibeSpace で決めます。' },
@@ -162,6 +162,10 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     r_alreadyEnded: { en: 'It had already ended — nothing more was done here.', zh: '它已经结束了——这里没有再做任何事。', ja: 'すでに終わっていました — ここでは何もしていません。' },
     r_wholeAccount: { en: 'the whole account {account}', zh: '整个账户 {account}', ja: 'アカウント全体 {account}' },
     r_counts: { en: 'Its own notifications already: {n} · wake asks waiting: {m}.', zh: '它自己的通知已有 {n} 条 · 等待中的唤醒请求 {m} 个。', ja: '自分の通知: {n} 件 · 待っている起こす要求: {m} 件。' },
+    "Proposals awaiting approval in {title}": { en: "Proposals awaiting approval in {title}", zh: "{title} 有提案等你审批", ja: "{title} に承認待ちの提案があります" },
+    "{n} proposal(s) awaiting your approval in {adapter} · {title}.": { en: "{n} proposal(s) awaiting your approval in {adapter} · {title}.", zh: "{adapter} · {title} 有 {n} 条提案等你审批。", ja: "{adapter} · {title} で {n} 件の提案が承認待ちです。" },
+    "Latest ({who}): \"{text}\"": { en: "Latest ({who}): \"{text}\"", zh: "最新（{who}）：“{text}”", ja: "最新（{who}）: 「{text}」" },
+    "Latest (your own draft): \"{text}\"": { en: "Latest (your own draft): \"{text}\"", zh: "最新（你自己的草稿）：“{text}”", ja: "最新（あなた自身の下書き）: 「{text}」" },
     readUnread: { en: 'The tray cannot be read right now — try again in a moment.', zh: '现在读不到待办列表 — 请稍后再试。', ja: '今はトレイを読めません — 少ししてからもう一度お試しください。' },
     reply_in_flight: { en: 'A reply to this is still being sent — read it again in a moment.', zh: '对这一项的回复仍在发送中 — 稍后再读一遍。', ja: 'この項目への返信はまだ送信中です — 少ししてからもう一度読んでください。' },
     readAgain: { en: 'Read it again', zh: '再读一遍', ja: 'もう一度読む' },
@@ -391,7 +395,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   // with its route line in test-one-card); only those are followed by «not sent» and a live button: every other answer is THE HOLD
   const STOOD = {
     foryou: ['agent_forbidden', 'todos-unread', 'not_found', 'changed_since_shown', 'reply_in_flight', 'bad_image', 'empty', 'too_long', 'no_live_session', 'not_chat', 'send_failed', 'resume_failed', 'decision_row', 'decision_final', 'too_large', 'input_rejected'],
-    request: ['human_only', 'cross_site', 'bad-request', 'host-not-served', 'unavailable', 'not-found', 'bad-state', 'expired', 'bad-grant'],   // U2: the decide route's
+    request: ['human_only', 'cross_site', 'bad-request', 'host-not-served', 'not-found', 'bad-state', 'expired', 'bad-grant'],   // U2: the decide route's
     outbox: ['not-found', 'bad-state', 'page-outdated', 'changed-since-shown', 'bad-proposal', 'wake-count-mismatch', 'rate-floor', 'mentions-changed', 'send-not-available', 'placement-not-offered', 'attachments-not-sendable', 'bad-request', 'host-not-served', 'unavailable'],
   };
   const stood = (r) => !r.net && (STOOD[m[1]] || []).includes(r.d.code);
@@ -464,7 +468,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
       btn(w('done'), (ev) => press('status', 'done', ev)), btn(w('dismiss'), (ev) => press('status', 'dismissed', ev)));
     parts.push(row);
     if (note && !hold) row.append(el('p', 'note', note));   // r6578 (2): the answer line in the action row, in view (where it fits: under the buttons as before)
-    if (extra) parts.push(extra);
+    if (extra) { if (out) row.append(extra); else parts.push(extra); }   // r6704 S1: signed out, «Sign in» stands IN the sticky row with its sentence — in view on a tall ask
     draw(...parts);
   }
   async function press(act, value, ev) {
@@ -789,15 +793,19 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   const rbase = () => '/api/channels/reach-requests/' + encodeURIComponent(rid);
   // r6663 (5): the lines a CLOSED wake card no longer draws; (8) the place of an account-wide ask worded by the page, the counts in a line of its own
   const R_OPEN_ONLY = ['Deny changes nothing. Without it, the agent can still ask for the news on its next turn (free).', 'Unanswered, it expires in {n} days — the agent can ask again.', 'It already has {n} notifications of its own and {m} wake asks waiting.'];
+  const R_APPROVED_ONLY = ['Approve writes: wake {agent} now (a billed turn) on messages with: {words} — in {where}, at most {cap} wakes a day.', 'Approve writes: wake {agent} now (a billed turn) on every new message in {where}, at most {cap} wakes a day.', 'As a digest: one billed turn every {n} minutes at most.'];   // r6704 S3
   const wordedR = (l, q) => { const wh = q.where || {}; if (!l || typeof l !== 'object') return l; if (l.key === 'It already has {n} notifications of its own and {m} wake asks waiting.') return { key: 'r_counts', params: l.params || {} }; return l.params && 'where' in l.params && !wh.key ? { ...l, params: { ...l.params, where: w('r_wholeAccount', { account: wh.adapterLabel || wh.adapterId || '' }) } } : l; };
+  // r6704 S2: the item's own lines (its i18n keys) worded by the page's table; a key the table lacks is not drawn (never English); the engine's bookkeeping is no line for a person
+  const R_BOOKKEEPING = 'Approve, edit or reject in the conversation window (this item opens it) or in the Outbox. This item is retracted by the channels engine when the last proposal leaves awaiting-approval.';
+  const ownLinesR = (it) => { const ii = it.i18n || {}, ls = [ii.text, ...(Array.isArray(ii.detail) ? ii.detail : [])].filter((l) => l && l.key !== R_BOOKKEEPING).map((l) => lineOf(l)).filter((x) => x !== null); if (!ls.length) return []; const h = el('h1'); revealInto(h, ls[0]); return [h, ...ls.slice(1).map((x) => marked('detail', x))]; };
   const lineOf = (l) => (l && typeof l.key === 'string' && W[l.key] ? w(l.key, l.params || {}) : null);   // a hub key the page's table words; null: not this page's
   async function loadR(note, viaItem) {
     if (viaItem) { rid = viaItem; fromItem = true; }
     const r = await api(rbase());
     const noteR = note ? [el('p', 'note', note)] : [];
     if (r.status === 401) return draw(...noteR, el('p', 'note', w('signedOutBare')), signInLink());
-    if (r.status === 404) return fromItem && cur ? draw(...headOf(cur.item || {}), el('p', 'note', w('doorWhy')), door()) : draw(...noteR, el('p', 'note', w('gone')), door());
-    if (!r.ok) return draw(...noteR, el('p', 'note', r.net ? w('readOffline') : named(r)), btn(w('retry'), () => loadR(note)));
+    if (r.status === 404) return fromItem && cur ? draw(...ownLinesR(cur.item || {}), el('p', 'note', w('doorWhy')), door()) : draw(...noteR, el('p', 'note', w('gone')), door());   // r6704 S2
+    if (!r.ok) return draw(...noteR, el('p', 'note', r.net ? w('readOffline') : named(r)), btn(w('retry'), () => loadR(note)), door());   // r6714: a refused or failed read keeps the door into the app
     curR = r.d.request || {}; if (curR.id) rid = curR.id;
     renderR(note);
   }
@@ -817,7 +825,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
       if (q.why) parts.push(el('p', 'detail', w('Reason: {reason}', { reason: q.why })));
       if (open) parts.push(el('p', 'note', w('r_bound', { key: wh.key || '' })), el('p', 'note', w('r_grants')));   // r6663 (5): a closed card draws no line that no longer applies
     } else if (q.kind === 'watch') {   // the item's own lines (one item per request: the app's card draws exactly these) — the billed turn said before the press
-      const L = q.lines || {}, ls = [L.text, ...(Array.isArray(L.detail) ? L.detail : [])].filter(Boolean).filter((l) => open || !R_OPEN_ONLY.includes(l.key)), said = ls.map((l) => lineOf(wordedR(l, q)));   // r6663 (5)(8)
+      const L = q.lines || {}, ls = [L.text, ...(Array.isArray(L.detail) ? L.detail : [])].filter(Boolean).filter((l) => open || (!R_OPEN_ONLY.includes(l.key) && (q.status === 'approved' || !R_APPROVED_ONLY.includes(l.key)))), said = ls.map((l) => lineOf(wordedR(l, q)));   // r6663 (5)(8)
       if (!ls.length || said.some((x) => x === null)) { parts.push(el('p', 'note', w('r_wordsDoor')), door()); return draw(...parts); }   // a key the table lacks: the door (item 6)
       const h1w = el('h1'); revealInto(h1w, said[0]); parts.push(h1w, ...said.slice(1).map((x) => el('p', 'detail', x)));   // r6663 (7): who asks, the main line
     } else { parts.push(el('p', 'note', w('r_wordsDoor')), door()); return draw(...parts); }

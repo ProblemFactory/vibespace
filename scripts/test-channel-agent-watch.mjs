@@ -211,10 +211,12 @@ console.log('④ W1: the agent\'s own watch');
   const readOk = await call('get', '/api/channels/reach-requests/:id', { id: todo.id }, PAGE);
   const bearers = [];
   for (const tok of ['vsst_' + 'a'.repeat(32), 'jbt_' + 'b'.repeat(32), 'vsak_' + 'C'.repeat(43)]) bearers.push(await call('get', '/api/channels/reach-requests/:id', { id: wk.request.id }, { ...PAGE, authorization: 'Bearer ' + tok }));
-  const bare = await call('get', '/api/channels/reach-requests/:id', { id: wk.request.id }, {});
+  const bare = await call('get', '/api/channels/reach-requests/:id', { id: wk.request.id }, {});   // r6714 THE MUST: this hub's own page over plain HTTP sends NEITHER header — served
+  const xsite = await call('get', '/api/channels/reach-requests/:id', { id: wk.request.id }, { 'sec-fetch-site': 'cross-site' }), foreign = await call('get', '/api/channels/reach-requests/:id', { id: wk.request.id }, { origin: 'https://evil.example' });
+  const bareBearer = await call('get', '/api/channels/reach-requests/:id', { id: wk.request.id }, { authorization: 'Bearer vsst_' + 'd'.repeat(32) });
   const proto = await call('get', '/api/channels/reach-requests/:id', { id: '__proto__' }, PAGE), none = await call('get', '/api/channels/reach-requests/:id', { id: 'wr-none-1' }, PAGE);
-  ok(readOk.status === 200 && readOk.body.request.id === wk.request.id && bearers.every((r) => r.status === 403 && r.body.code === 'human_only' && !r.body.request) && bare.status === 403 && bare.body.code === 'cross_site' && proto.status === 404 && none.status === 404,
-    'U2: GET /api/channels/reach-requests/:id answers the person\'s page by the item\'s id; an agent\'s vsst_, a job\'s jbt_ and an automation key are refused human_only and another site cross_site BEFORE anything is read; __proto__ and an unknown id 404', { readOk: readOk.status, bearers: bearers.map((r) => r.status + ':' + r.body.code), bare: bare.body.code, proto: proto.status, none: none.status });
+  ok(readOk.status === 200 && readOk.body.request.id === wk.request.id && bearers.every((r) => r.status === 403 && r.body.code === 'human_only' && !r.body.request) && bareBearer.status === 403 && bareBearer.body.code === 'human_only' && bare.status === 200 && bare.body.request && bare.body.request.id === wk.request.id && xsite.status === 403 && xsite.body.code === 'cross_site' && !xsite.body.request && foreign.status === 403 && foreign.body.code === 'cross_site' && proto.status === 404 && none.status === 404,
+    'U2 + r6714: GET /api/channels/reach-requests/:id answers the person\'s page by the item\'s id — ALSO with neither origin header (this hub\'s own page over plain HTTP); an agent\'s vsst_ (with or without a page header), a job\'s jbt_ and an automation key are refused human_only, an explicit cross-site page and a foreign Origin cross_site, BEFORE anything is read; __proto__ and an unknown id 404', { readOk: readOk.status, bearers: bearers.map((r) => r.status + ':' + r.body.code), bare: bare.body.code, proto: proto.status, none: none.status });
   const decide = (id, v) => call('post', '/api/channels/reach-requests/:id/:verdict', { id, verdict: v }, PAGE);
   const ap = await eng.decideRequest(wk.request.id, true, 'user');
   ok(ap.ok && row() && row().delivery === 'wake' && row().origin === 'agent' && row().dailyWakeCap === 5 && row().mode === 'filtered', 'the owner\'s Approve (the access request\'s decide route) writes EXACTLY the frozen row', JSON.stringify({ ap: ap.ok, row: row() }));
@@ -274,6 +276,32 @@ async function oneStateLeg(ENGM, name, settleTicks = 200) {   // r9: 5 ms ticks 
   const E3 = MUT.load('src/server/channels-engine.js', cut, 'no-one-state');
   const r = await oneStateLeg(E3, 'e3b-red', 4);
   ok(cut !== src && r.expired.item === 'expired' && r.expired.request === 'open' && r.again.already, `CONTROL: an engine without the hook — the expired item leaves its request OPEN (${r.expired.request}) and the agent's next ask is «already filed» behind an item nobody can see`, J2s(r));
+}
+
+console.log('④b U2 (r6714 T3): an item two open reach requests share is ONE card with NO Approve — on the real engine; a reach request found by its item');
+async function manyLeg(ENGM, name) {
+  const { eng } = mkEngine(name, { ENGM });
+  await eng.pass(A, { force: true });
+  await eng.setAgentDirectory(A, { groups: false });
+  const SECOND = { kind: 'agent', id: 'agent-2', name: 'Worker' };   // the SAME name: a reach item's text names its asker, and the store matches an item by its text — two askers of one name share ONE item (two conversations both called «Worker»)
+  const AG2 = { ...SECOND, groups: [], msgLevelFor: () => 'none' };
+  await eng.setReach(A, C, { principal: AGENT, level: 'requestable' });
+  await eng.setReach(A, C, { principal: SECOND, level: 'requestable' });
+  const reqsOf = () => (eng.store.index.peek(KEY) || {}).reachRequests || [];
+  const r1 = await eng.request(AG, A, C, 'the first asker');
+  const it1 = (reqsOf()[0] || {}).todoId || null, single = it1 ? eng.requestView(it1) : null;
+  const r2 = await eng.request(AG2, A, C, 'the second asker');
+  const items = [...new Set(reqsOf().map((r) => r.todoId))];
+  return { r1: !!(r1 && r1.request), r2: !!(r2 && r2.request), items, single, viaItem: items[0] ? eng.requestView(items[0]) : null, byId: r1 && r1.request ? eng.requestView(r1.request.id) : null };
+}
+{
+  const m = await manyLeg(ENG, 'u2-many');
+  ok(m.r1 && m.r2 && m.single && m.single.kind === 'reach' && m.single.id && m.items.length === 1 && m.viaItem && m.viaItem.kind === 'many' && m.byId && m.byId.kind === 'reach' && m.byId.status === 'open',
+    'r6714 T3: ONE open reach request is found by its For-you item (its reach card); two on ONE conversation from askers of ONE name share ONE item and the read by it answers {kind: many} — door-only, no Approve; each request by its own id is its own card', { single: m.single && m.single.kind, viaItem: m.viaItem, items: m.items.length });
+  const src = engineSource(REPO), anchor = "    if (!direct && viaItem.filter(({ r }) => r.status === 'open').length > 1) return { kind: 'many', todoId: key };\n";
+  const cut = editAnchor(src, anchor, '', 'src/server/channels-engine.js + its family files (the many branch)');
+  const mr = await manyLeg(MUT.load('src/server/channels-engine.js', cut, 'no-many'), 'u2-many-red');
+  ok(cut !== src && mr.viaItem && mr.viaItem.kind === 'reach', 'RED (the many branch cut): the shared item reads as ONE of the two requests — a press on its card would decide that one, meant or not', mr.viaItem && mr.viaItem.kind);
 }
 
 console.log('④c A POINTER HIDES, NEVER DECIDES (lane wake-approve-card r3): an access request\'s item is a pointer to the Reach dialog');

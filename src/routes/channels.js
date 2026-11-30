@@ -981,9 +981,11 @@ router.get('/api/channels/outbox/:id', (req, res) => {
  *  anything is read; mounted HERE, before /api/channels/:adapterId/:convId (which would take reach-requests/<id> as a conversation) (every bearer, a body or query token: human_only; another site: cross_site); 404 for none. */
 router.get('/api/channels/reach-requests/:id', (req, res) => {
   try {
-    const asker = personVerdict(req);   // the decide route's own verdict (its two lines stay that route's, once — test-wake-approve-card ④)
-    if (!asker.ok) return bad(res, 403, DECIDE_REFUSED[asker.code] || DECIDE_REFUSED.cross_site, { code: asker.code });
-    forHost(req);
+    forHost(req);   // r6714 T4: the decide route's own order — the host check, then the verdict
+    // r6714 THE MUST: an owner's READ behind the cookie gate, judged as the picture read is (pictureVerdict): any bearer refused (human_only),
+    // another site's page refused (cross_site), this hub's own page reached over plain HTTP (neither header: no secure context) SERVED
+    const reader = pictureVerdict(req);
+    if (!reader.ok) return bad(res, 403, DECIDE_REFUSED[reader.code] || DECIDE_REFUSED.cross_site, { code: reader.code });
     const v = engine().requestView(String(req.params.id));
     if (!v) return bad(res, 404, 'No such request', { code: 'not-found' });
     res.json({ request: v });

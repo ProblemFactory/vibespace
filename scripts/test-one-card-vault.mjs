@@ -472,8 +472,14 @@ const stickies = (P, css = CSS) => { const kids = P.root.children, reset = /\.ac
   const P = await page({ answers: (p, o) => (o.method !== 'POST' ? { status: 200, body: { item: ask, shown: 'S', chips: [], page: 'ask' } } : { status: 401, body: {} }) });
   await P.wait(); const box = P.root.all().find((n) => n.tagName === 'TEXTAREA'); box.value = 'main'; for (const f of box.on.input || []) f({});
   await P.click(P.button(W.send.en));
-  const one = stickies(P), two = stickies(P, CSS.replace('.act~.door{position:static;box-shadow:none}', ''));
-  ok(P.text().includes(W.signIn.en) && JSON.stringify(one) === '["row act"]' && P.act().children.some((n) => n.className === 'note'), 'r6634 (1): signed out at Send on a plain ask — ONE sticky element (its action row, the signed-out sentence inside it); the sign-in link after it stays in the card\'s flow', one);
+  const one = stickies(P);
+  // the meeting (lane card-door-in-chat, 主开发 r6704 S1): «Sign in» now stands IN the row — the rule's red is formed on the page as it was before
+  // (the sign-in after the row), where without `.act~.door` it sticks too
+  const P0 = await page({ script: anchored(SCRIPT, "    if (extra) { if (out) row.append(extra); else parts.push(extra); }", "    if (extra) parts.push(extra);", 'the sign-in after the row (before r6704 S1)'), answers: (p, o) => (o.method !== 'POST' ? { status: 200, body: { item: ask, shown: 'S', chips: [], page: 'ask' } } : { status: 401, body: {} }) });
+  await P0.wait(); const box0 = P0.root.all().find((n) => n.tagName === 'TEXTAREA'); box0.value = 'main'; for (const f of box0.on.input || []) f({});
+  await P0.click(P0.button(W.send.en));
+  const two = stickies(P0, CSS.replace('.act~.door{position:static;box-shadow:none}', ''));
+  ok(P.text().includes(W.signIn.en) && JSON.stringify(one) === '["row act"]' && P.act().children.some((n) => n.className === 'note'), 'r6634 (1) + r6704 S1: signed out at Send on a plain ask — ONE sticky element (its action row, the signed-out sentence AND «Sign in» inside it)', one);
   ok(two.length === 2, 'RED: without `.act~.door` the sign-in link sticks over the action row too', two);
   const V = await page({ answers: () => readOf(pasteItem({ status: 'done', resolvedBy: 'stored' })) });
   ok(JSON.stringify(stickies(V)) === '["door"]', 'a card with no action row (the closed vault card) keeps its lone door sticky', stickies(V));
