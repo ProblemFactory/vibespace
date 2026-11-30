@@ -33,7 +33,7 @@ for (const d of [HOME, PROFILE, chromeHome]) fs.mkdirSync(d, { recursive: true }
 const { ok, report } = checker();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SIGN_IN = 'one-card-sign-in-4';
-const ID = 'ut-0c0c0c0c0c';
+const ID = 'ut-0c0c0c0c0c', PID = 'p-onecard-1';
 
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
 for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
@@ -41,6 +41,9 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 // the plain ask, in the store's own file before the hub reads it (an agent's own ask: via 'ask', no action, its two options)
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data', 'user-todos.json'), JSON.stringify({ items: [{ id: ID, sessionKey: 'claude:one-card-asker', text: 'Ship the release <b>tonight</b>?', detail: 'The gate is green.\nThe notes are written.', urgency: 'normal', kind: 'action', status: 'open', by: 'agent', sessionName: 'Builder', jobId: null, i18n: null, action: null, expiresAt: null, options: ['Yes', 'Not yet'], reply: null, origin: 'agent', via: 'ask', createdAt: Date.now(), resolvedAt: null, resolvedBy: null }] }));
+// U1b: ONE outbox draft awaiting the person, in the store's own file (no account behind it: the read and the drawing are this leg's)
+fs.mkdirSync(path.join(wt, 'data', 'channels'), { recursive: true });
+fs.writeFileSync(path.join(wt, 'data', 'channels', 'outbox.json'), JSON.stringify({ v: 1, seq: 1, proposals: { [PID]: { id: PID, adapterId: 'mail-x', convId: 'c-1', key: 'mail-x/c-1', title: 'Quarterly', state: 'awaiting-approval', text: 'Thanks <b>all</b> — the numbers are in.', at: Date.now(), updatedAt: Date.now(), draftedBy: { kind: 'agent', id: 'agent-1', name: 'Builder' }, sendAs: 'user', policy: { mode: 'review', reasons: ['channel-policy'] }, replyEnvelope: { to: 'dana@x.example', subject: 'Re: Q' } } } }));
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: SIGN_IN } });
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic',
   '--window-size=420,860', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-one-card-chrome' });
@@ -113,6 +116,26 @@ try {
   const so = await until(`document.body.innerText.includes('Signed out — what you typed is still here.')`, { timeout: 10000 });
   const st = await evalJs(`({ box: document.querySelector('textarea') && document.querySelector('textarea').value, link: [...document.querySelectorAll('a')].map((a) => a.getAttribute('href')) })`);
   ok(out === 200 && so === true && st.box === 'ship it after the notes' && st.link.includes(`/login#foryou/${ID}`), 'the cookie ended elsewhere: Send answers 401 ⇒ «signed out», the typed words still in the box, a sign-in link back to THIS card', { out, st });
+
+  console.log('⑤ U1b: THE OUTBOX DRAFT CARD — the sign-in road back to it, its rows as text, the real requests counted');
+  await cdp('Page.navigate', { url: `${URL_}/card.html#outbox/${PID}` });
+  const atLogin2 = await until(`location.pathname === '/login' && location.hash === ${JSON.stringify('#outbox/' + PID)} && !!document.getElementById('pw')`, { timeout: 15000 });
+  ok(atLogin2 === true, 'signed out, the outbox card\'s address lands on the sign-in page with its fragment', await evalJs('location.href'));
+  const mark2 = reqs.length;
+  await evalJs(`(() => { document.getElementById('pw').value = ${JSON.stringify(SIGN_IN)}; document.getElementById('f').requestSubmit(); return true; })()`);
+  const back2 = await until(`location.pathname === '/card.html' && location.hash === ${JSON.stringify('#outbox/' + PID)} && document.body.innerText.includes('Approve')`, { timeout: 15000 });
+  ok(back2 === true, 'the sign-in goes back to THAT outbox card', await bodyText());
+  const o = await evalJs(`({ text: document.body.innerText, b: document.querySelectorAll('b').length, buttons: [...document.querySelectorAll('button')].map((x) => x.textContent) })`);
+  ok(o.text.includes('To: dana@x.example') && o.text.includes('Subject: Re: Q') && o.text.includes('Thanks <b>all</b> — the numbers are in.') && o.text.includes('Will send as you') && o.b === 0 && JSON.stringify(o.buttons) === JSON.stringify(['Reject…', 'Edit…', 'Approve']),
+    'the draft drawn: its recipient, subject and text AS TEXT, who it sends as; Reject / Edit / Approve', o);
+  await armedNow();
+  const before = reqs.length;
+  ok(await press('Edit…') === true, 'a person\'s press on Edit…', realClick.lastMiss);
+  const ed = await until(`!!document.querySelector('textarea') && document.querySelector('textarea').value.includes('the numbers are in') && [...document.querySelectorAll('button')].some((b) => b.textContent === 'Approve edited')`, { timeout: 5000 });
+  ok(ed === true && reqs.length === before, 'Edit opens the text in an editor and asks nothing of the hub; Approve says «Approve edited»');
+  const doc2 = reqs.slice(mark2).find((r) => r.path === '/card.html' && r.type === 'Document');
+  const seen2 = reqs.slice(reqs.indexOf(doc2)).filter((r) => r.path !== 'data:').map((r) => `${r.method} ${r.path}`);
+  ok(!!doc2 && JSON.stringify(seen2) === JSON.stringify(['GET /card.html', `GET /api/channels/outbox/${PID}`]), `from the outbox card's own load: exactly the page and its one read — no bundle, no socket, nothing else (${seen2.length})`, seen2);
 } catch (e) {
   ok(false, 'the run threw', String((e && e.stack) || e));
 }

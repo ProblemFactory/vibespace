@@ -1921,5 +1921,33 @@ console.log('§SPLIT (B-54a9, 主开发 r4755) — the moved sections stand in t
     'the three suites import the ONE world, scripts/channel-outbox-world.mjs — none builds a copy of its own');
 }
 
+// ── B-3dc8 U1b (主开发 r6400 item 17): THE ONE-CARD PAGE's SINGLE READ — GET /api/channels/outbox/:id over the real engine ──
+console.log('§B-3dc8 the one-card page\'s single read of one outbox proposal (the owner\'s rule, its digest, a bearer refused)');
+{
+  const W = mkEngine({ name: 'one-card-read' });
+  const { eng } = W;
+  await prime(eng);
+  const pr = await eng.propose(AGENT, A, C, { text: 'the one-card page reads me whole' });
+  const routes = require(path.join(REPO, 'src/routes/channels.js'));
+  routes.setup({ getEngine: () => eng, authEnabled: () => true });
+  const route = (method, url) => routes.router.stack.find((l) => l.route && l.route.path === url && l.route.methods[method]);
+  const hit = (method, url, params, { body = {}, headers = {} } = {}) => new Promise((resolve) => {
+    const req = { method: method.toUpperCase(), url, params, query: {}, body, headers };
+    const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(payload) { resolve({ status: this.statusCode, body: payload }); return this; }, setHeader() {} };
+    Promise.resolve(route(method, url).route.stack[0].handle(req, res, () => resolve({ status: 0, body: null }))).catch((err) => resolve({ status: 500, body: { error: String(err && err.message) } }));
+  });
+  const order = routes.router.stack.filter((l) => l.route).map((l) => l.route.path);
+  ok(!!route('get', '/api/channels/outbox/:id') && order.indexOf('/api/channels/outbox/:id') < order.indexOf('/api/channels/:adapterId/:convId'), 'the single read is mounted BEFORE /api/channels/:adapterId/:convId (which would take outbox/<id> as a conversation)', order.slice(0, 8));
+  const one = await hit('get', '/api/channels/outbox/:id', { id: pr.proposal.id });
+  const listed = eng.outboxView().proposals.find((x) => x.id === pr.proposal.id);
+  ok(one.status === 200 && one.body.proposal.id === pr.proposal.id && one.body.proposal.text === 'the one-card page reads me whole' && one.body.shown === P.shownDigest(one.body.proposal) && one.body.shown === P.shownDigest(listed),
+    'it answers the owner\'s view of ONE proposal (the Outbox window\'s own view) and `shown` = channel-policy shownDigest of it', { status: one.status, shown: one.body && one.body.shown });
+  const ap = await hit('post', '/api/channels/outbox/:id/approve', { id: pr.proposal.id }, { body: { shown: one.body.shown, expectWakes: Number(one.body.proposal.wakes) || 0 } });
+  ok(ap.status === 200 && ap.body.ok === true && ['sent', 'sending'].includes(ap.body.proposal.state), 'an approve carrying that `shown` is the record the engine judges: it goes (sent, or sending through the fake adapter)', { status: ap.status, state: ap.body && ap.body.proposal && ap.body.proposal.state, code: ap.body && ap.body.code });
+  const gone = await hit('get', '/api/channels/outbox/:id', { id: 'p-nope-1' });
+  const bearer = await hit('get', '/api/channels/outbox/:id', { id: pr.proposal.id }, { headers: { authorization: 'Bearer vsst_' + 'a'.repeat(32) } });
+  ok(gone.status === 404 && gone.body.code === 'not-found' && bearer.status === 403 && bearer.body.code === 'agent-forbidden', 'an unknown id answers 404 not-found; a bearer is refused by name (agent-forbidden)', { gone, bearer });
+}
+
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

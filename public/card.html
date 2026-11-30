@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PEZGge8fQyIJM5OMXiOz4Dmo9OutKjusj0UX5AVyiS0='; style-src 'sha256-m52yhllLmwtF7DxLG+6xOZ+aW3tRc7USqUFC/gN6ZVk='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lFtFlQA5Cok0QYDvsiL8V3GiO4fZKUy2Dz53LQ9PJVQ='; style-src 'sha256-m52yhllLmwtF7DxLG+6xOZ+aW3tRc7USqUFC/gN6ZVk='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -69,13 +69,78 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     expired: { en: 'It expired unanswered.', zh: '它已过期，未被回答。', ja: '回答されないまま期限が切れました。' },
     notice: { en: 'A notice from {who}', zh: '来自 {who} 的通知', ja: '{who} からのお知らせ' },
     noticeAnon: { en: 'A notice', zh: '一条通知', ja: 'お知らせ' },
+    o_new: { en: "New message", zh: "新消息", ja: "新規メッセージ" },
+    o_to: { en: "To", zh: "收件人", ja: "宛先" },
+    o_toAll: { en: "To (reply all)", zh: "收件人（回复全部）", ja: "宛先（全員に返信）" },
+    o_cc: { en: "Cc", zh: "抄送", ja: "Cc" },
+    o_ccAdded: { en: "Cc added by the drafter", zh: "起草者添加的抄送", ja: "起草者が追加した CC" },
+    o_subject: { en: "Subject", zh: "主题", ja: "件名" },
+    o_inReply: { en: "In reply to", zh: "回复的是", ja: "返信先" },
+    o_you: { en: "you", zh: "你", ja: "あなた" },
+    o_bot: { en: "the bot", zh: "机器人", ja: "ボット" },
+    o_sendAs: { en: "Will send as {who}", zh: "将以 {who} 的身份发送", ja: "{who} として送信します" },
+    o_wakes: { en: "Approving wakes this agent: 1 billed turn", zh: "批准会唤醒这个 agent：1 次计费回合", ja: "承認するとこの agent を起こします: 課金ターン 1 回" },
+    o_honesty: { en: "A sender line will be appended (this channel's option is on):", zh: "将附加一行发件人说明(这个渠道的选项已打开):", ja: "送信者の一行が追加されます(このチャンネルのオプションがオン):" },
+    o_quote: { en: "Quoted reply, shown in the chat", zh: "引用回复，显示在聊天中", ja: "引用返信（チャットに表示）" },
+    o_thread: { en: "Reply in thread", zh: "在话题中回复", ja: "スレッドで返信" },
+    o_threadChat: { en: "Reply in thread, also shown in the chat", zh: "在话题中回复，并同时显示在聊天中", ja: "スレッドで返信し、チャットにも表示" },
+    o_quoteQ: { en: "Quoted reply — to {author}: \"{quote}\"", zh: "引用回复 — 回复 {author}：“{quote}”", ja: "引用返信 — {author} への返信：「{quote}」" },
+    o_threadQ: { en: "Reply in thread — under {author}: \"{quote}\"", zh: "在话题中回复 — 位于 {author} 之下：“{quote}”", ja: "スレッドで返信 — {author} の下：「{quote}」" },
+    o_threadChatQ: { en: "Reply in thread, also shown in the chat — under {author}: \"{quote}\"", zh: "在话题中回复，并同时显示在聊天中 — 位于 {author} 之下：“{quote}”", ja: "スレッドで返信し、チャットにも表示 — {author} の下：「{quote}」" },
+    o_notifies: { en: "Notifies", zh: "会通知", ja: "通知先" },
+    o_nobody: { en: "nobody (no @name here was resolved)", zh: "无人（这里没有解析出任何 @名字）", ja: "なし（ここで解決された @名前はありません）" },
+    o_everyone: { en: "Notifies everyone", zh: "通知所有人", ja: "全員に通知" },
+    o_everyoneV: { en: "everyone in this chat — only where the group allows mentioning everyone", zh: "这个群里的所有人——仅在群允许 @所有人 时", ja: "このチャットの全員 — グループが全員へのメンションを許可している場合のみ" },
+    o_open: { en: "Not looked up", zh: "未能查找", ja: "照会できず" },
+    o_unchecked: { en: "Not checked", zh: "未核对", ja: "未確認" },
+    o_unread: { en: "Not read", zh: "未读取", ja: "未読み取り" },
+    o_plain: { en: "Not a member here", zh: "不是这里的成员", ja: "ここのメンバーではない" },
+    o_over: { en: "Past the mark limit", zh: "超出提及上限", ja: "メンションの上限超え" },
+    o_changed: { en: "Changed", zh: "已变更", ja: "変更あり" },
+    o_changedV: { en: "Who this message notifies changed — nothing was sent; read the rows below, then approve again", zh: "这条消息会通知的人变了 —— 没有发送；看一下下面几行，再批准一次", ja: "このメッセージが通知する相手が変わりました —— 送信していません。下の行を確認してから、もう一度承認してください" },
+    o_plainV: { en: "{names} — sent as plain words, nobody is notified", zh: "{names} —— 作为普通文字发送，不会通知任何人", ja: "{names} —— 普通の文字として送信され、誰にも通知されません" },
+    o_unreadV: { en: "{n} more @ words were not read (past the bounds of one message) — sent as plain words, nobody is notified", zh: "还有 {n} 个 @ 词没有读取（超出一条消息的上限）—— 作为普通文字发送，不会通知任何人", ja: "さらに {n} 個の @ の語は読み取っていません（1 通のメッセージの上限を超えています）—— 普通の文字として送信され、誰にも通知されません" },
+    o_overV: { en: "{names} — past the 50 mentions a message carries: sent as plain words, nobody is notified", zh: "{names}——超出一条消息可带的 50 个提及：作为普通文字发出，不通知任何人", ja: "{names} — 1 通のメッセージに付けられる 50 件のメンションを超えました：普通の文字として送り、誰にも通知しません" },
+    o_uncheckedV: { en: "{names} — taken from this chat; the whole member list was not read, so another member may bear this name: {why}", zh: "{names} —— 取自本群；没有读到完整的成员名单，可能还有别的成员同名：{why}", ja: "{names} —— このチャットから取得。メンバー一覧をすべて読めなかったため、同じ名前の別のメンバーがいるかもしれません：{why}" },
+    o_alsoSent: { en: "A reply to this message was already sent — drafted by {who}", zh: "对这条消息的一条回复已经发出 — 由 {who} 起草", ja: "このメッセージへの返信はすでに送信済みです — {who} の下書き" },
+    o_alsoSending: { en: "Another reply to this message is being sent — drafted by {who}", zh: "对这条消息的另一条回复正在发送 — 由 {who} 起草", ja: "このメッセージへの別の返信を送信中です — {who} の下書き" },
+    o_alsoWaiting: { en: "Another reply to this message is waiting — drafted by {who}", zh: "对这条消息的另一条回复正在等待 — 由 {who} 起草", ja: "このメッセージへの別の返信が承認待ちです — {who} の下書き" },
+    o_alsoAsk: { en: "Another reply to this same message is still open or already sent — press Approve again to send this one too", zh: "对同一条消息的另一条回复仍在等待或已发出 — 再按一次「批准」也发送这一条", ja: "同じメッセージへの別の返信が未決または送信済みです — これも送るにはもう一度「承認」を押してください" },
+    o_noFile: { en: "Send without the file", zh: "不带文件发送", ja: "ファイルなしで送信" },
+    o_approve: { en: "Approve", zh: "批准", ja: "承認" },
+    o_approveEdited: { en: "Approve edited", zh: "批准修改后的版本", ja: "編集版を承認" },
+    o_edit: { en: "Edit…", zh: "编辑…", ja: "編集…" },
+    o_reject: { en: "Reject…", zh: "拒绝…", ja: "却下…" },
+    o_rejectGo: { en: "Reject", zh: "拒绝", ja: "却下" },
+    o_reason: { en: "Reason (the agent reads it)", zh: "理由(agent 会读到)", ja: "理由(エージェントが読みます)" },
+    o_sent: { en: "Sent", zh: "已发送", ja: "送信しました" },
+    o_notSent: { en: "Not sent: {why}", zh: "未发送: {why}", ja: "未送信: {why}" },
+    o_rejected: { en: "Rejected", zh: "已拒绝", ja: "却下しました" },
+    o_agent: { en: "an agent", zh: "一个 agent", ja: "エージェント" },
+    o_plainText: { en: "This channel sends plain text — the Markdown marks in it ({list}) reach the reader as typed", zh: "此渠道以纯文本发送——其中的 Markdown 标记({list})会按原样显示给对方", ja: "このチャネルはプレーンテキストで送信します — 本文の Markdown 記号({list})はそのまま相手に表示されます" },
+    'mentions-changed': { en: "Who this message notifies changed — nothing was sent; the card shows it now: read it, then approve again", zh: "这条消息会通知的人变了 —— 没有发送；卡片上现在写着新的结果：看一下，再批准一次", ja: "このメッセージが通知する相手が変わりました —— 送信していません。カードに今の内容が表示されています：確認してから、もう一度承認してください" },
+    'changed-since-shown': { en: "This proposal changed since the card was drawn — nothing was sent; read it again, then decide", zh: "这条提议在卡片显示之后发生了变化——没有发送任何内容；请重新阅读后再决定", ja: "カードの表示後にこの提案が変わりました — 何も送信されていません。もう一度読んでから決めてください" },
+    o_withdrawn: { en: "The agent withdrew this proposal — there is nothing to decide", zh: "agent 已撤回这条提议 —— 没有需要决定的了", ja: "エージェントがこの提案を取り下げました —— 決めることはありません" },
+    o_noLonger: { en: "This proposal can no longer be decided", zh: "这条提案已经不能再决定了", ja: "この提案はもう決定できません" },
+    failed: { en: "The channel refused the send", zh: "频道拒绝了这次发送", ja: "チャンネルが送信を拒否しました" },
+    unknown: { en: "The send left but its answer was lost — check the conversation on the platform", zh: "消息已发出但回应丢失 —— 请到平台上核对这个会话", ja: "送信は出ましたが応答が失われました — プラットフォーム上で会話を確認してください" },
+    'wake-count-mismatch': { en: "This send wakes an agent (a billed turn) but the request did not confirm it — reload the window and send again", zh: "这次发送会唤醒一个 agent（一次计费回合），但请求没有确认这一点 —— 请重新加载窗口后再发送", ja: "この送信は agent を起こします（課金ターン）が、リクエストがそれを確認していません — ウィンドウを再読み込みしてから送り直してください" },
+    'rate-floor': { en: "Not sent: this agent was woken less than 30 s ago (sign-in is off, so your sends are paced) — send again in a moment", zh: "未发送：这个 agent 不到 30 秒前刚被唤醒过（未开启登录，所以你的发送会被限速）—— 请稍后再发", ja: "未送信: この agent は 30 秒以内に起こされたばかりです（サインインがオフのため送信はペース制限されます）— 少し待ってから送り直してください" },
+    'page-outdated': { en: "This page was opened before an update and does not show who this message notifies — nothing was sent; copy any edit you typed, reload this page, then decide", zh: "这个页面是在更新之前打开的，没有显示这条消息会通知谁 —— 什么都没有发送；请先复制你改过的文字，再刷新这个页面，然后再决定", ja: "このページは更新の前に開かれたため、このメッセージが誰に通知されるかを表示していません —— 何も送信されていません。入力した編集をコピーしてから、このページを再読み込みし、決めてください" },
+    y_dissolved: { en: "this chat was dissolved", zh: "这个群已解散", ja: "このチャットは解散されました" },
+    y_noAnswer: { en: "the channel did not answer when its members were looked up", zh: "查找成员时渠道没有响应", ja: "メンバーを照会したときチャネルが応答しませんでした" },
+    y_rate: { en: "the channel's rate limit held back the look-up of its members", zh: "渠道的频率限制挡住了成员查找", ja: "チャネルのレート制限によりメンバーの照会が保留されました" },
+    y_unreadable: { en: "this account may not read the chat's members", zh: "这个账号无权读取群成员", ja: "このアカウントはチャットのメンバーを読み取れません" },
+    y_signedOut: { en: "this account's sign-in has expired", zh: "这个账号的登录已过期", ja: "このアカウントのサインインが期限切れです" },
+    y_partial: { en: "the chat has more members than one look-up reads", zh: "群成员多于一次查找能读完的数量", ja: "チャットのメンバーが一度の照会で読める数より多いため" },
+    y_none: { en: "the chat's members were not looked up", zh: "没有查找群成员", ja: "チャットのメンバーを照会していません" },
   };
   const LANG = (() => { let p = null; try { p = localStorage.getItem('vibespace.lang'); } catch {} const n = (navigator.language || '').toLowerCase();
     return p && p !== 'auto' && ['en', 'zh', 'ja'].includes(p) ? p : n.startsWith('zh') ? 'zh' : n.startsWith('ja') ? 'ja' : 'en'; })();
   const w = (k, p) => String((W[k] && (W[k][LANG] || W[k].en)) || k).replace(/\{(\w+)\}/g, (m, n) => (p && n in p ? String(p[n]) : m));
   const ARM_MS = 700;
   const armVerdict = ({ armedAt = 0, now = Date.now(), trusted = true } = {}) => { const wait = Math.max(0, (Number(armedAt) || 0) - (Number(now) || 0)); return trusted ? { armed: wait === 0, waitMs: wait } : { armed: true, waitMs: 0 }; };
-  const CARD_RE = /^#(foryou)\/([A-Za-z0-9_-]{1,80})$/;
+  const CARD_RE = /^#(foryou|outbox)\/([A-Za-z0-9_-]{1,80})$/;
   const root = document.getElementById('c');
   document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : LANG;
   document.title = w('title');
@@ -85,6 +150,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   const onLight = (g) => { const [r, gg, b] = rgbOf(g).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * gg + 0.0722 * b > 0.179; };
   { const g = groundOf(document.cookie); if (g) { const st = document.documentElement.style; st.setProperty('--bg', g); st.setProperty('--card', g); if (onLight(g)) { st.setProperty('--ink', '#1e293b'); st.setProperty('--muted', '#5b6472'); st.setProperty('--line', 'rgba(0,0,0,.14)'); st.setProperty('--plain', 'rgba(0,0,0,.08)'); document.documentElement.style.colorScheme = 'light'; } } }   // r6453 (6): the app's own ground
   if (window.top !== window.self) return;
+  window.addEventListener('hashchange', () => location.reload());   // U1b: another card's link in this tab is that card (a fragment change alone reloads nothing)
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; };
   const btn = (text, run, cls = null) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', (ev) => run(ev)); return b; };
   const door = () => { const a = el('a', 'door', w('door')); a.href = '/'; return a; };
@@ -97,7 +163,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   };
   const m = CARD_RE.exec(location.hash);
   if (!m) { draw(el('p', 'note', w('notCard')), door()); return; }
-  const id = m[2], base = '/api/user-todos/' + encodeURIComponent(id);
+  const kind = m[1], id = m[2], base = (kind === 'outbox' ? '/api/channels/outbox/' : '/api/user-todos/') + encodeURIComponent(id);
   let cur = null, busy = false, typed = '', undoable = false, lastSent = null;
   // r6453 (2) → r6468: THE FOR-YOU REPLY IN THIS TAB's STORAGE IS THE TEXT's MIRROR, ONE WRITER — text there ⇒ stored, none ⇒ removed; called at
   // every input of the box and at the end of every draw, NOTHING ELSE sets or removes it; For-you only, the kind in the name (a vault card never
@@ -119,6 +185,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     return { net: false, status: r.status, ok: r.ok && d.ok !== false && d.success !== false, d };
   };
   const named = (r) => (W[r.d.code] ? w(r.d.code) : w('refused', { why: r.d.error || r.d.code || r.status }));   // the hub's answer by its name (a cut request is said at its own site)
+  const armed = (ev) => armVerdict({ armedAt, now: Date.now(), trusted: !(ev && ev.isTrusted === false) }).armed;
   const signInLink = () => { const a = el('a', 'door main', w('signIn')); a.href = '/login' + location.hash; return a; };
   async function load(note, extra) {
     const r = await api(base);
@@ -169,17 +236,17 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     if (extra) parts.push(extra);
     draw(...parts);
   }
-  async function press(kind, value, ev) {
+  async function press(act, value, ev) {
     if (busy || !cur) return;
-    if (!armVerdict({ armedAt, now: Date.now(), trusted: !(ev && ev.isTrusted === false) }).armed) return say(w('arming'), 'note armnote');
+    if (!armed(ev)) return say(w('arming'), 'note armnote');
     busy = true;
-    const reply = kind !== 'status';
+    const reply = act !== 'status';
     if (reply) lastSent = value;
     const r = await api(reply ? base + '/reply' : base, reply ? { text: value, shown: cur.shown } : { status: value, shown: cur.shown });
     busy = false;
     if (r.ok) {
-      if (kind === 'reply' && String(typed).trim() === String(value).trim()) typed = '';   // r6474 (6): only what was sent — words typed in flight stay; the draw that follows mirrors it
-      undoable = kind === 'status' && value !== 'open';
+      if (act === 'reply' && String(typed).trim() === String(value).trim()) typed = '';   // r6474 (6): only what was sent — words typed in flight stay; the draw that follows mirrors it
+      undoable = act === 'status' && value !== 'open';
       const warn = r.d.written === false && r.d.warning ? ' ' + r.d.warning : '';   // a reply sent but not yet on disk: the hub's warning shown
       return load((reply ? (r.d.reopened ? w('resumed') : w('sent')) : value === 'done' ? w('markedDone') : value === 'dismissed' ? w('dismissed') : w('reopened')) + warn);
     }
@@ -205,8 +272,125 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     render(cur.shown === shown ? and(w('pressAgain')) : w('changed'));
   }
   function say(text, cls = 'note say') { const k = '.' + cls.split(' ').pop(); let n = root.querySelector(k); if (!n) { n = el('p', cls); root.append(n); } n.textContent = text; }
+  // ── U1b: THE OUTBOX DRAFT (r6400 items 13 to 17): every field the shown digest covers is drawn, or no Approve (DOORS) ──
+  const DRAWS = ['id', 'adapterId', 'convId', 'text', 'replyTo', 'replyAnchor', 'replyEnvelope', 'compose', 'sendAs', 'honestyLine', 'placement', 'attachments', 'filesBlocked', 'prepared'];
+  const DOORS = ['reaction', 'recall'];
+  const PLACE = { quote: ['o_quote', 'o_quoteQ'], thread: ['o_thread', 'o_threadQ'], 'thread+chat': ['o_threadChat', 'o_threadChatQ'] };
+  const WHY = { 'chat-dissolved': 'y_dissolved', 'members-no-answer': 'y_noAnswer', 'members-rate-limited': 'y_rate', 'members-unreadable': 'y_unreadable', 'members-partial': 'y_partial', 'members-signed-out': 'y_signedOut' };
+  const at = (n) => (String(n).startsWith('<@') ? String(n) : '@' + n);
+  let editing = null, alsoAsked = false, rejecting = false, reason = '';
+  const outO = () => w(editing !== null && String(editing).trim() ? 'signedOut' : 'signedOutBare');
+  const kv = (k, v) => el('p', 'detail', w(k) + ': ' + v);
+  async function loadO(note, edit) {
+    const r = await api(base);
+    const first = note ? [el('p', 'note', note)] : [], held = edit != null && String(edit).trim() ? [el('p', 'detail kept', String(edit))] : [];
+    if (r.status === 401) return draw(...first, el('p', 'note', w(held.length ? 'signedOut' : 'signedOutBare')), ...held, signInLink());
+    if (r.status === 404) return draw(...first, el('p', 'note', w('gone')), ...(held.length ? [el('p', 'note', w('typedHead'))] : []), ...held, door());
+    if (!r.ok) return draw(...first, el('p', 'note', r.net ? w('readOffline') : named(r)), ...(held.length ? [el('p', 'note', w('typedHead'))] : []), ...held, btn(w('retry'), () => loadO(note, edit)));
+    cur = r.d; editing = edit == null ? null : String(edit); rejecting = false; renderO(note);
+  }
+  function renderO(note, extra, hold = false) {
+    const p = cur.proposal || {}, parts = [], open = p.state === 'awaiting-approval';
+    parts.push(el('p', 'who', (p.adapterLabel || p.adapterId || '') + ' · ' + (p.compose ? w('o_new') : (p.title || p.convId || ''))));
+    if (DOORS.some((k) => p[k] != null) || DOORS.includes(p.kind)) { parts.push(el('p', 'detail', p.text || ''), el('p', 'note', w('doorWhy')), door()); return draw(...parts); }
+    if (p.compose) {
+      parts.push(kv('o_to', (p.compose.to || []).join(', ')));
+      if ((p.compose.cc || []).length) parts.push(kv('o_cc', p.compose.cc.join(', ')));
+      parts.push(kv('o_subject', p.compose.subject || ''));
+    } else {
+      const a = p.replyAnchor;
+      if (a && a.vendorId) { const au = a.author || {}, who = au.isSelf ? w('o_you') : (au.name || au.id || ''); parts.push(kv('o_inReply', (who ? who + ' — ' : '') + (a.excerpt || ''))); }
+      const e = p.replyEnvelope;
+      if (e && e.to) {
+        parts.push(kv(e.all ? 'o_toAll' : 'o_to', e.to));
+        if (e.cc) parts.push(kv('o_cc', e.cc));
+        if (Array.isArray(e.added) && e.added.length) parts.push(kv('o_ccAdded', e.added.join(', ')));
+        if (e.subject) parts.push(kv('o_subject', e.subject));
+      }
+      for (const x of Array.isArray(p.also) ? p.also : []) { const by = x.by || {}, who = by.kind === 'agent' ? (by.name || by.id || w('o_agent')) : w('o_you'); parts.push(el('p', 'note', w(x.state === 'sent' ? 'o_alsoSent' : x.state === 'sending' || x.state === 'unknown' ? 'o_alsoSending' : 'o_alsoWaiting', { who }))); }
+    }
+    const pk = PLACE[p.placement];
+    if (pk) { const qt = p.replyAnchor && p.replyAnchor.vendorId ? null : (p.replyQuote || p.threadQuote || null); parts.push(el('p', 'note', qt && (qt.author || qt.text) ? w(pk[1], { author: qt.author || '?', quote: qt.text || '' }) : w(pk[0]))); }
+    if (editing !== null && open) { const box = el('textarea'); box.value = editing; box.addEventListener('input', () => { editing = box.value; }); parts.push(box); } else parts.push(el('p', 'detail', p.text || ''));
+    const marks = p.plainText && Array.isArray(p.plainText.marks) ? p.plainText.marks.filter((x) => typeof x === 'string' && x).slice(0, 8) : [];
+    if (marks.length) parts.push(el('p', 'note', w('o_plainText', { list: marks.join(' ') })));
+    for (const f of Array.isArray(p.attachments) ? p.attachments : []) parts.push(el('p', 'detail', ((f && f.name) || '') + (f && Number(f.bytes) > 0 ? ' · ' + Math.max(1, Math.round(Number(f.bytes) / 1024)) + ' KB' : '')));
+    const pr = p.prepared;
+    if (pr && typeof pr === 'object') {
+      if (p.decisionChanged && open) parts.push(kv('o_changed', w('o_changedV')));
+      parts.push(kv('o_notifies', Array.isArray(pr.notifies) && pr.notifies.length ? [...new Set(pr.notifies)].join(', ') : w('o_nobody')));
+      if (pr.everyone === true) parts.push(kv('o_everyone', w('o_everyoneV')));
+      if (Array.isArray(pr.open) && pr.open.length) parts.push(kv('o_open', w('o_plainV', { names: pr.open.map((n) => '@' + n).join(', ') })));
+      if (Array.isArray(pr.unchecked) && pr.unchecked.length) parts.push(kv('o_unchecked', w('o_uncheckedV', { names: pr.unchecked.join(', '), why: w(WHY[pr.uncheckedWhy] || 'y_none') })));
+      if (Number.isInteger(pr.unread) && pr.unread > 0) parts.push(kv('o_unread', w('o_unreadV', { n: String(pr.unread) })));
+      if (Array.isArray(pr.plain) && pr.plain.length) parts.push(kv('o_plain', w('o_plainV', { names: pr.plain.map(at).join(', ') })));
+      if (Array.isArray(pr.over) && pr.over.length) parts.push(kv('o_over', w('o_overV', { names: pr.over.map(at).join(', ') })));
+    }
+    parts.push(el('p', 'note', w('o_sendAs', { who: p.sendAs === 'bot' ? w('o_bot') : w('o_you') })));
+    if (p.wakes && open) parts.push(el('p', 'note', w('o_wakes')));
+    if (p.honestyLine) parts.push(el('p', 'note', w('o_honesty') + ' ' + p.honestyLine));
+    if (!open) {
+      const isO = p.state === 'sent' || p.state === 'sending' ? w('o_sent') : p.state === 'rejected' ? w('o_rejected') : p.state === 'withdrawn' ? w('o_withdrawn') : w('o_noLonger');
+      if (!note || note === w('changed') || note === w('changed-since-shown') || note === w('answered')) note = isO;   // r6453 (1) on this card: a closed proposal says what it IS
+      parts.push(el('p', 'note', note));
+      if (editing !== null && editing !== p.text && String(editing).trim()) parts.push(el('p', 'note', w('unsent')), el('p', 'detail', editing));   // the shell's MUST 1, on this card
+      parts.push(door()); return draw(...parts);
+    }
+    if (hold) { if (note) parts.push(el('p', 'note', note)); parts.push(btn(w('readAgain'), () => loadO(null, editing), 'main')); return draw(...parts); }
+    const acts = el('div', 'row'), noFile = !!p.filesBlocked;
+    const ap = btn(noFile ? w('o_noFile') : editing !== null ? w('o_approveEdited') : w('o_approve'), (ev) => approveO(ev), 'main');
+    if (noFile && !String(editing !== null ? editing : p.text || '').trim()) ap.disabled = true;
+    acts.append(btn(w('o_reject'), () => { rejecting = true; renderO(); }));
+    if (editing === null) acts.append(btn(w('o_edit'), () => { editing = p.text || ''; renderO(); }));
+    acts.append(ap);
+    parts.push(acts);
+    if (rejecting) { const inp = el('textarea'); inp.placeholder = w('o_reason'); inp.value = reason; inp.addEventListener('input', () => { reason = inp.value; }); parts.push(inp, btn(w('o_rejectGo'), (ev) => rejectO(ev, inp.value))); }
+    if (note) parts.push(el('p', 'note', note));
+    if (extra) parts.push(extra);
+    draw(...parts);
+  }
+  async function approveO(ev) {
+    if (busy || !cur) return;
+    if (!armed(ev)) return say(w('arming'), 'note armnote');
+    const p = cur.proposal || {};
+    if (Array.isArray(p.also) && p.also.length && !alsoAsked) { alsoAsked = true; return say(w('o_alsoAsk')); }
+    busy = true;
+    const text = editing;
+    const r = await api(base + '/approve', { shown: cur.shown, expectWakes: Number(p.wakes) || 0, ...(text !== null && text !== p.text ? { text } : {}), ...(p.filesBlocked ? { withoutFiles: true } : {}) });
+    busy = false;
+    if (r.ok) { const q = r.d.proposal || {}; return loadO(q.state === 'sent' ? w('o_sent') : w('o_notSent', { why: q.reason || q.state || '' }), editing !== null && editing !== text ? editing : null); }   // the words typed in flight stay
+    if (r.status === 401) return renderO(outO(), signInLink());
+    const c = r.d.code;
+    if (c === 'changed-since-shown' || c === 'page-outdated') return loadO(W[c] ? w(c) : named(r), text);   // a rare refusal: the short word and the hub's own (item 4)
+    if (c === 'mentions-changed') return loadO(w(c));
+    if (c === 'bad-state' || c === 'not-found') return loadO(w(r.d.state === 'withdrawn' ? 'o_withdrawn' : 'o_noLonger'));
+    if (r.net || r.status >= 500) return recheckO(r, text);
+    renderO(named(r));
+  }
+  async function recheckO(r0, text) {
+    const shown = cur.shown, r = await api(base);
+    const knownO = !r0.net && !!r0.d.code;   // the shell's r6440 (1) + r6474 (4), on this card: a fate the page cannot know holds
+    if (!knownO && (!r.ok || ((r.d.proposal || {}).state === 'awaiting-approval' && r.d.shown === shown))) { if (r.ok) cur = r.d; editing = text; return renderO(r0.net ? w('offlinePress') : w('serverPress', { why: r0.d.error || r0.status }), null, true); }
+    const said = knownO ? named(r0) : '';
+    if (!r.ok) return renderO(said + ' ' + w('pressAgain'));
+    cur = r.d;
+    const p = cur.proposal || {};
+    if (p.state !== 'awaiting-approval') { editing = text; return renderO(p.state === 'sent' || p.state === 'sending' ? w('wentThrough') : said); }
+    editing = text; renderO(cur.shown === shown ? said + ' ' + w('pressAgain') : w('changed'));
+  }
+  async function rejectO(ev, reason) {
+    if (busy || !cur) return;
+    if (!armed(ev)) return say(w('arming'), 'note armnote');
+    busy = true;
+    const r = await api(base + '/reject', { reason: String(reason || '') });
+    busy = false;
+    if (r.ok) { reason = ''; return loadO(w('o_rejected')); }
+    if (r.status === 401) return renderO(w(String(reason).trim() ? 'signedOut' : 'signedOutBare'), signInLink());
+    if (r.d.code === 'bad-state') return loadO(w('o_noLonger'));
+    renderO(named(r));
+  }
   draw(el('p', 'note', w('loading')));
-  load();
+  if (kind === 'outbox') loadO(); else load();
 })();
 </script>
 </body></html>

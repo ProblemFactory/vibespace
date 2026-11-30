@@ -963,6 +963,19 @@ router.get('/api/channels/:adapterId/emoji/:key', async (req, res) => {
 });
 const INLINE_IMAGE_RX = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
+/** B-3dc8 U1b (主开发 r6400 item 17): ONE OUTBOX PROPOSAL — the one-card page's single read: the owner's view of it (proposalView, by
+ *  the owner's rule — never the ids road's drafterSees) and `shown`, the digest the engine judges an approve against (channel-policy
+ *  shownDigest of that view). A bearer is refused by name. Mounted BEFORE `/api/channels/:adapterId/:convId`, which would take
+ *  `outbox/<id>` for a conversation. → {proposal, shown} | 404 not-found. */
+router.get('/api/channels/outbox/:id', (req, res) => {
+  try {
+    if (refuseAgentBearer(req, res, 'an outbox proposal is read on the owner\'s page — an agent reads its own through vibespace-channels status')) return;
+    forHost(req);
+    const p = (engine().outboxView({ id: String(req.params.id) }).proposals || [])[0];
+    if (!p) return bad(res, 404, 'No such proposal', { code: 'not-found' });
+    res.json({ proposal: p, shown: require('../channel-policy.js').shownDigest(p) });
+  } catch (e) { fail(res, e); }
+});
 /** OPEN — ONE conversation's FULL view (2026-09-26: the digest rows are slim;
  *  the window's bar, the editors and the reach dialog read this) + its
  *  adapter row. Never a full digest per request. */

@@ -2346,6 +2346,14 @@ app.post('/api/agent/channels/:adapterId/:convId/refresh', async (req, res) => {
   }
   catch (e) { chanFail(res, e); }
 });
+// B-3dc8 U1b (主开发 r6400 item 12): an outbox draft awaiting the person carries its one-card page's address in the answer — the
+// instance's own address record (the published pages' publicUrl), NEVER the request's Host; else the relative path, said
+const outboxCard = (r) => {
+  if (!r || !r.ok || !r.proposal || r.proposal.state !== 'awaiting-approval') return;
+  const pp = getPublishedPages();
+  const card = require('./card-address.js').cardUrlOf(pp && typeof pp.publicBase === 'function' ? pp.publicBase() : '', 'outbox', r.proposal.id);
+  if (card) r.card = card;
+};
 app.post('/api/agent/channels/reply', async (req, res) => {
   const hit = agentSession(req, res);
   if (!hit) return;
@@ -2379,6 +2387,7 @@ app.post('/api/agent/channels/reply', async (req, res) => {
     if (r && r.ok && r.proposal) touchChannel(id, [{ op: 'reply', adapterId: key.adapterId, convId: key.convId, title: r.proposal.title, account: r.proposal.adapterLabel, proposalId: r.proposal.id, placement: r.proposal.placement || null }]);   // §26 (B-099e): the drafted conversation is a row on the tool card (2026-09-28: the row says where the reply lands)
     if (r && !r.ok && (r.code === 'topic-forbidden' || r.code === 'placement-not-offered')) return rxAnswer(res, r);   // a group that forbids thread replies / a placement the channel does not offer: 409, by name
     if (r && r.ok) r.chars = cliText.chars(b.text);   // lane cli-one-text-arg: the text proposed, counted (the CLI echoes sent: N characters)
+    outboxCard(r);   // B-3dc8 U1b (r6400 item 12): THE ONE DOOR — the draft's own one-card page
     chanAnswer(res, r);
   }
   catch (e) { chanFail(res, e); }
@@ -2455,6 +2464,7 @@ app.post('/api/agent/channels/compose', async (req, res) => {
   try {
     const r = repC.id ? await eng.replaceProposal({ replaces: repC.id, by: ctxC, make: makeC }) : await makeC();
     if (r && r.ok && r.proposal) r.chars = cliText.chars(b.text);   // lane cli-one-text-arg: the text proposed, counted
+    outboxCard(r);   // B-3dc8 U1b: THE ONE DOOR
     if (r && r.ok && r.proposal) touchChannel(id, [{ op: 'compose', adapterId: r.proposal.adapterId || account, convId: r.proposal.convId || null, title: r.proposal.title, account: r.proposal.adapterLabel, proposalId: r.proposal.id }]);   // §26 (B-099e)
     chanAnswer(res, r);
   }
@@ -2469,6 +2479,7 @@ async function composeCallers(req, res, eng, s, id, b) {
   try {
     const r = await eng.composeEach(channelPrincipal(s, id), key.adapterId, key.convId, { text: b.text, why: b.why, recipients: b.caller }, { collect: b.collect === true });   // lane inline-receipts-compose-api: each caller's direct send read inline
     for (const x of (r && r.proposals) || []) if (x.ok && x.proposal) touchChannel(id, [{ op: 'compose', adapterId: key.adapterId, convId: key.convId, title: x.proposal.title, account: x.proposal.adapterLabel, proposalId: x.proposal.id }]);
+    for (const x of (r && r.proposals) || []) outboxCard(x);   // B-3dc8 U1b: each recipient's draft its own card
     if (r && Array.isArray(r.proposals) && r.proposals.length) return res.json({ ...r, chars: cliText.chars(b.text) });   // one answer per caller (a refused one says so on its row); lane cli-one-text-arg: the text, counted
     chanAnswer(res, r);
   } catch (e) { chanFail(res, e); }

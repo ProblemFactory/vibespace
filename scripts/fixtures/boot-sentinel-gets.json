@@ -158,6 +158,7 @@
   "/api/channels/oauth/mount-clients",
   "/api/channels/oauth/status",
   "/api/channels/outbox",
+  "/api/channels/outbox/:id",
   "/api/channels/outbox/:id/attachment/:n",
   "/api/channels/rows",
   "/api/channels/search",

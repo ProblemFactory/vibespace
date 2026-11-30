@@ -350,7 +350,10 @@ function create(engineCtx) {
    *  only while its DRAFTER still sees where it was filed (`drafterSees`, the receipt's rule): a conversation whose agent
    *  is no longer admitted to the channel never draws the card. ONE record, three places: the same `proposalView`. */
   const CHAT_IDS_MAX = 100;
-  function outboxView({ key = null, limit = OUTBOX_LIST_CAP, ids = null } = {}) {
+  function outboxView({ key = null, limit = OUTBOX_LIST_CAP, ids = null, id = null } = {}) {
+    // B-3dc8 U1b (主开发 r6400 item 17): ONE proposal by its id, by the OWNER's rule — the view the Outbox window draws (no drafterSees:
+    // the owner may approve a draft whose drafter lost the conversation), for the one-card page's single read
+    if (id !== null && id !== undefined) { const one = store.outbox.snapshot().proposals[String(id)]; return { proposals: one ? [proposalView(one)] : [], at: now() }; }
     const snap = Array.isArray(ids) ? store.outbox.snapshot().proposals : null;
     const list = snap ? [...new Set(ids.map(String))].slice(0, CHAT_IDS_MAX).map((id) => snap[id]).filter((p) => p && drafterSees(p)).map(proposalView)
       : proposalsFor(key).slice(0, Math.max(1, limit)).map(proposalView);

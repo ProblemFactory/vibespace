@@ -174,6 +174,9 @@ function chText(at) {
 // HERE and a webhook token (vswh_…) or a pairing code (vswp_…, it carries one — verify r1 #1) in it is withheld before any field can be printed; no verb registers a caller or mints
 // a token (the owner does, in the Channels window — an agent proposes it with vibespace-ask). test-webhook-cli holds the census.
 async function answerOf(res) { return JSON.parse(String(await res.text()).replace(/(vswh|vswp)_[A-Za-z0-9_-]*/g, '$1_[withheld]')); }
+// B-3dc8 U1b (r6400 item 12): THE ONE DOOR — an awaiting draft's own one-card page, from the hub's answer; relative = the instance has
+// no public address set
+const cardLine = (a) => { if (a && a.card && a.card.url) console.log('  on a phone: ' + a.card.url + (a.card.relative ? '  (a path on this hub: the instance has no public address set — join it to the address the user opens VibeSpace at)' : '  (the card alone — hand it to the user where you reach them)')); };
 async function call(method, p, body, cc = {}) {
   const res = await CC.call(API + p, {
     ...cc, method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + SESS },
@@ -694,7 +697,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     const defaulted = p.placementDefaulted === 'parent-in-thread' ? ' — the default: that message is already in a thread' : p.placementDefaulted === 'root' ? ' — this channel\'s default for a reply' : '';
     if (placeWords && p.placement !== 'chat') console.log(`(lands ${placeWords}${p.replyTo ? `, answering ${p.replyTo}` : ''}${p.inThread && p.threadKey ? ` — thread ${p.threadKey}` : ''}${defaulted})`);
     if (p.state === 'sent') console.log(`sent directly (policy: direct) — proposal ${p.id}, sent as ${(p.result && p.result.sentAs) || p.sendAs}`);
-    else if (p.state === 'awaiting-approval') { console.log(`proposed — proposal ${p.id} is awaiting the user's approval (${(p.policy.reasons || []).join(', ') || 'review'}); the receipt arrives in your next turn`); console.log('  the card is in this chat and in Channels › Outbox'); }   // lane chat-proposal-card: WHERE the card is — the agent's prose stopped inventing a place («Channels 里放了一条…»)
+    else if (p.state === 'awaiting-approval') { console.log(`proposed — proposal ${p.id} is awaiting the user's approval (${(p.policy.reasons || []).join(', ') || 'review'}); the receipt arrives in your next turn`); console.log('  the card is in this chat and in Channels › Outbox'); cardLine(r); }   // lane chat-proposal-card: WHERE the card is — the agent's prose stopped inventing a place («Channels 里放了一条…»)
     else console.log(`proposal ${p.id}: ${p.state}${p.reason ? ' — ' + p.reason : ''}`);
     console.log('  ' + TX.sentLine(r, text));   // lane cli-one-text-arg: the route's count — a cut is visible here
     plainLine(p);   // r6017: Markdown marks on a channel that carries text plain
@@ -731,7 +734,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     const what = `${x.op === 'remove' ? 'removing the reaction' : 'reacting'} ${em} on ${x.msg || msg}`;
     if (j.already) console.log(`already proposed — proposal ${p.id} (${what}) is ${p.state}`);
     else if (p.state === 'sent') console.log(`done directly (the account's reaction policy is direct) — ${what}; proposal ${p.id}`);
-    else if (p.state === 'awaiting-approval') { console.log(`proposed — ${what} is awaiting the user's approval (proposal ${p.id}); the receipt arrives in your next turn`); console.log('  the card is in this chat and in Channels › Outbox'); }
+    else if (p.state === 'awaiting-approval') { console.log(`proposed — ${what} is awaiting the user's approval (proposal ${p.id}); the receipt arrives in your next turn`); console.log('  the card is in this chat and in Channels › Outbox'); cardLine(j); }
     else console.log(`proposal ${p.id}: ${p.state}${p.reason ? ' — ' + p.reason : ''}`);
     return;
   }
@@ -791,7 +794,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     const p = j.proposal || {};
     const x = p.recall || {};
     if (j.already) console.log(`already proposed — proposal ${p.id} (taking back ${x.msg || msg}) is ${p.state}`);
-    else { console.log(`proposed — proposal ${p.id}: taking back the user's message ${x.msg || msg} is awaiting the user's approval (a recall always is); the receipt arrives in your next turn`); console.log('  the card is in this chat and in Channels › Outbox'); }
+    else { console.log(`proposed — proposal ${p.id}: taking back the user's message ${x.msg || msg} is awaiting the user's approval (a recall always is); the receipt arrives in your next turn`); console.log('  the card is in this chat and in Channels › Outbox'); cardLine(j); }
     if (x.quote && x.quote.text) console.log(`  the message: "${x.quote.text}"`);
     return;
   }
@@ -842,7 +845,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
         const p = x.proposal || {};
         if (x.ok === false) console.log(`${x.recipient}: refused — ${x.error || x.code}`);
         else if (p.state === 'sent') console.log(`sent directly (policy: direct) — proposal ${p.id} to ${x.recipient}`);
-        else if (p.state === 'awaiting-approval') { console.log(`proposed — proposal ${p.id} to ${x.recipient} is awaiting the user's approval (${((p.policy && p.policy.reasons) || []).join(', ') || 'review'}); the receipt arrives in your next turn`); console.log('  the card is in this chat and in Channels › Outbox'); }
+        else if (p.state === 'awaiting-approval') { console.log(`proposed — proposal ${p.id} to ${x.recipient} is awaiting the user's approval (${((p.policy && p.policy.reasons) || []).join(', ') || 'review'}); the receipt arrives in your next turn`); console.log('  the card is in this chat and in Channels › Outbox'); cardLine(x); }
         else console.log(`proposal ${p.id} to ${x.recipient}: ${p.state}${p.reason ? ' — ' + p.reason : ''}`);
         if (x.ok !== false) await showInlineReceipt(x, p);
       }
@@ -864,7 +867,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     const r = await call('POST', '/api/agent/channels/compose', body);
     const p = r.proposal;
     if (p.state === 'sent') console.log(`sent directly (policy: direct) — proposal ${p.id}, a NEW message to ${(p.compose && p.compose.to || []).join(', ')}`);
-    else if (p.state === 'awaiting-approval') { console.log(`proposed — proposal ${p.id} (a NEW message to ${(p.compose && p.compose.to || []).join(', ')}) is awaiting the user's approval (${(p.policy.reasons || []).join(', ') || 'review'}); the receipt arrives in your next turn`); console.log('  the card is in this chat and in Channels › Outbox'); }
+    else if (p.state === 'awaiting-approval') { console.log(`proposed — proposal ${p.id} (a NEW message to ${(p.compose && p.compose.to || []).join(', ')}) is awaiting the user's approval (${(p.policy.reasons || []).join(', ') || 'review'}); the receipt arrives in your next turn`); console.log('  the card is in this chat and in Channels › Outbox'); cardLine(r); }
     else console.log(`proposal ${p.id}: ${p.state}${p.reason ? ' — ' + p.reason : ''}`);
     console.log('  ' + TX.sentLine(r, text));   // lane cli-one-text-arg: the route's count
     plainLine(p);   // r6017
