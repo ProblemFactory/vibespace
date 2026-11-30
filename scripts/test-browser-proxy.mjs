@@ -375,7 +375,22 @@ let NOT_SET_UP = null;   // round 3: the server's own answers for a vault never 
   const p3 = k3.createProfile({ label: 'Survivor', proxy: proxyUrl, proxyCredential: ref });
   await k3.start(p3.id, { why: 'user' });
   const port3 = (k3._reg().browsers[p3.id].egress || {}).port, pid3 = k3._reg().browsers[p3.id].pid;
+  // B-3dbd (r6533, lane lg-providers): A RE-BIND WAITS ON ITS FACT — the old forwarder's port FREE. shutdown() closes each forwarder
+  // WITHOUT awaiting it and empties the map, so the seam's _forwardersClose() finds nothing to await; and the port came from the
+  // kernel's free range, where another socket may take it in that window (the page's «cannot listen on its port»). Before each new
+  // keeper re-binds it, the leg binds the port itself and lets it go — a port still held after FACT_MS is a named harness line, never
+  // the adoption's verdict
+  const FACT_MS = 20000;
+  const bindOnce = (port) => new Promise((res) => { const s = net.createServer(); s.once('error', () => res(false)); s.listen(port, '127.0.0.1', () => s.close(() => res(true))); });
+  const portFree = async (port, what) => { const t0 = Date.now(); while (!(await bindOnce(port))) { if (Date.now() - t0 > FACT_MS) { ok(false, `the restart leg waited ${FACT_MS} ms for ${what} to be free — it never was (a harness line, never the adoption's verdict)`); return false; } await new Promise((r) => setTimeout(r, 10)); } return true; };
   k3.shutdown?.(); await k3._forwardersClose();
+  // THE WINDOW PLACED AT WILL: another socket holds the port 300 ms after the old keeper let it go (a stall in the re-bind's own window)
+  await portFree(port3, 'the old forwarder\'s port');
+  const holder = net.createServer(); await new Promise((r) => holder.listen(port3, '127.0.0.1', r));
+  const atOnce = await bindOnce(port3);   // the release's form: the new keeper re-binds at once
+  setTimeout(() => holder.close(), 300);
+  const free3 = await portFree(port3, 'the old forwarder\'s port (held 300 ms by another socket)');
+  ok(!atOnce && free3, 'B-3dbd (r6533): the re-bind window PLACED AT WILL — another socket holds the port 300 ms: a bind at once (the release\'s form) fails, as the page\'s «cannot listen on its port»; the leg waits for the port free, then the new keeper re-binds', { atOnce, free3 });
   const k3b = mkKeeper(D3, { proxyLogins: pl });
   await k3b.adoptAll();
   const r3 = k3b._reg().browsers[p3.id];
@@ -383,7 +398,7 @@ let NOT_SET_UP = null;   // round 3: the server's own answers for a vault never 
   const t3 = port3 ? await tunnel(port3) : 'no port';
   ok(!!(r3.state === 'ready' && r3.adoptedAt && r3.pid === pid3 && (r3.egress || {}).port === port3 && /echoed/.test(t3) && seen.some((x) => x.kind === 'http' && x.line === `CONNECT ${NAME}:443 HTTP/1.1` && x.login === `${USER}:${PASS}`)),
     'a hub restart: a new keeper over the same store ADOPTS the profile\'s browser and re-binds its forwarder on the SAME port — the proxy and its login carried again', { state: r3.state, lastError: r3.lastError, port3, t3 });
-  k3b.shutdown?.(); await k3b._forwardersClose();
+  k3b.shutdown?.(); await k3b._forwardersClose(); await portFree(port3, 'the adopted forwarder\'s port');
   vault.locked = true;
   const k3c = mkKeeper(D3, { proxyLogins: pl });
   await k3c.adoptAll();
@@ -393,7 +408,7 @@ let NOT_SET_UP = null;   // round 3: the server's own answers for a vault never 
   vault.locked = false;
   ok(!!(r3c.state === 'ready' && /^HTTP\/1\.1 502/.test(t3c) && t3c.includes("a person unlocks it on this instance's page") && seen.length === 0),
     '…the vault locked at that restart: still adopted and re-bound, every request answered with the locked page — no upstream dial, never direct', { state: r3c.state, t3c });
-  k3c.shutdown?.(); await k3c._forwardersClose();
+  k3c.shutdown?.(); await k3c._forwardersClose(); await portFree(port3, 'the locked restart\'s forwarder port');
   const k3r = mkKeeper(D3, { proxyLogins: pl }, mutant('src/server/browser-keeper.js', " && !(typeof e.engine === 'string' && e.engine) && !proxyOfRecord(e.proxy)) return", " && !(typeof e.engine === 'string' && e.engine)) return"));
   await k3r.adoptAll();
   const r3r = k3r._reg().browsers[p3.id];
