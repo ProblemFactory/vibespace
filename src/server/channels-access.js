@@ -2230,11 +2230,12 @@ function create(engineCtx) {
     const msg = before !== null && before !== undefined && String(before) !== '' ? String(before).slice(0, 512) : null;
     const at = msg === null && beforeAt !== null && beforeAt !== undefined && String(beforeAt) !== '' ? Number(beforeAt) : null;
     if (at !== null && !(Number.isFinite(at) && at > 0)) return { ok: false, code: 'bad-request', error: '--before-at takes a time in ms' };
-    let pg;
-    try { pg = await store.readPageAsync(adapterId, convId, { limit: n, before: at, beforeMsg: msg }); } catch { return { ok: false, code: 'unreadable', error: 'the stored messages of this conversation could not be read right now' }; }
-    const c = convFor(adapterId, convId);   // the grants again, after the await
+    let pg = null, unread = false;
+    try { pg = await store.readPageAsync(adapterId, convId, { limit: n, before: at, beforeMsg: msg }); } catch { unread = true; }
+    const c = convFor(adapterId, convId);   // the grants again, after the await — before EVERY reply, «unreadable» too (follow r6617 R5)
     if (!c.en || !c.rec || c.rec.enabled === false) return ACL.notFound();
     if (!ACL.canSee(reachFor(ctx, c.rec, c.en).level)) return ACL.notFound();
+    if (unread) return { ok: false, code: 'unreadable', error: 'the stored messages of this conversation could not be read right now' };
     if (!pg.found) return { ok: false, code: 'before-not-found', error: 'no stored message with that id in this conversation (--before takes a message id as the read printed it, --before-at a time in ms)' };
     const r = readReply(ctx, c.en, c.rec, adapterId, convId, pg.records, since, msg === null && at === null);
     const oldest = pg.records.length ? pg.records[0] : null;
@@ -2244,7 +2245,7 @@ function create(engineCtx) {
    *  `stamp` = a read of the tail (the agent has now seen up to the newest record) */
   function readReply(ctx, en, rec, adapterId, convId, records, since, stamp) {
     // the read is of the TAIL: whatever `since` filters out, the agent has now seen up to the newest record
-    const upTo = records.length ? Number(records[records.length - 1].at) || 0 : 0;
+    const upTo = records.reduce((m, x) => Math.max(m, Number(x && x.at) || 0), 0);   // the newest time the page holds (row B-5ab4 unit one follow, r6617 R1: a page in stored order may end on an older-dated line; readFor's sorted page: its last record, as before)
     if (since !== null && Number.isFinite(Number(since))) records = records.filter((r) => Number(r.at) > Number(since));
     // lane gmail-draft-not-a-message (fb-9aa1d3bd1e): the account's unsent DRAFTS come after the messages (`kind: 'draft'` — the
     // CLI marks each one), a draft in the Trash is only counted, a draft a later save or send replaced is not served

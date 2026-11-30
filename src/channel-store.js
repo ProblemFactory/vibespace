@@ -1926,7 +1926,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         const start = Math.max(0, end - Math.max(1, Math.min(windowBytes, maxBytes - read)));
         read += end - start;
         const buf = Buffer.allocUnsafe(end - start);
-        await fh.read(buf, 0, buf.length, start);
+        const { bytesRead } = await fh.read(buf, 0, buf.length, start);
+        if (bytesRead !== buf.length) break;   // row B-5ab4 unit one follow (主开发 r6617 R4): a log cut short under the handle — its unread bytes are never parsed
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) {
           const nl = chunk.indexOf(0x0a);
@@ -1945,66 +1946,121 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     return { records: patched(adapterId, convId, out.slice(-want)), whole: end <= 0 };
   }
 
-  /** row B-5ab4 unit one (主开发 r6561 — an agent pages backwards through everything stored): ONE PAGE of a conversation's stored
-   *  log, OFF THE LOOP — the newest `limit` records ordering before a boundary (`before` = a time with `beforeId` its vendorId tie,
-   *  as readTail; or `beforeMsg` = a stored message's vendorId, resolved first to its own (at, vendorId)), oldest-first and patched
-   *  as every read; and `older` = how many records are stored BEFORE this page — the lines before it in the log, counted without
-   *  parsing (a log keeps its stored order: appends at the end, older pages prepended), plus the ones this walk read past. Windows
-   *  of TAIL_BYTES through a FileHandle: no synchronous call, each window one slice of the loop. A boundary message the log does
-   *  not hold answers `found: false` (nothing else). → {records, older, found} */
-  async function readPageAsync(adapterId, convId, { limit = 50, before = null, beforeId = null, beforeMsg = null } = {}) {
+  /** row B-5ab4 unit one follow (主开发 r6617 R3): THE KEPT COUNT of a log's newlines — counted ONCE (a pass off the loop), then moved
+   *  by the bytes appended since (the store appends at the end: only the bytes past the size it was counted at are read). A log whose
+   *  inode moved, that shrank, or whose last bytes before that size are not the ones counted (a rewrite, a trim, a prepend, a
+   *  truncate-back) is counted again once. key → {ino, size, nl, tail} */
+  const lineCounts = new Map();
+  const pageTurn = () => new Promise((r) => setImmediate(r));   // a yield between the count's windows (its own name: unit 2a's nextTurn lives in the same scope)
+  const COUNT_TAIL = 64;
+  const logChanged = () => Object.assign(new Error('the message log changed while it was read — read it again'), { code: 'ECHANGED' });
+  async function readExactly(fh, buf, n, pos) { const { bytesRead } = await fh.read(buf, 0, n, pos); if (bytesRead !== n) throw logChanged(); }   // R4: a short read is never parsed
+  async function keptNewlines(fh, key, st, windowBytes) {
+    const c = lineCounts.get(key);
+    let nl = 0, pos = 0;
+    if (c && c.ino === st.ino && st.size >= c.size) {
+      const k = Math.min(COUNT_TAIL, c.size), t = Buffer.allocUnsafe(k);
+      if (k) await readExactly(fh, t, k, c.size - k);
+      if (t.equals(c.tail)) { nl = c.nl; pos = c.size; }
+    }
+    const buf = Buffer.allocUnsafe(Math.max(1, Math.min(windowBytes, st.size - pos)));
+    while (pos < st.size) {
+      const n = Math.min(buf.length, st.size - pos);
+      await readExactly(fh, buf, n, pos);
+      for (let i = buf.indexOf(0x0a); i >= 0 && i < n; i = buf.indexOf(0x0a, i + 1)) nl++;
+      pos += n;
+      if (pos < st.size) await pageTurn();
+    }
+    const k = Math.min(COUNT_TAIL, st.size), tail = Buffer.allocUnsafe(k);
+    if (k) await readExactly(fh, tail, k, st.size - k);
+    lineCounts.set(key, { ino: st.ino, size: st.size, nl, tail });
+    return nl;
+  }
+  const pageChains = new Map();   // R3: at most one walk in flight a conversation — the next waits
+  /** row B-5ab4 unit one (主开发 r6561 / follow r6617 — an agent pages backwards through everything stored): ONE PAGE of a conversation's
+   *  stored log, OFF THE LOOP, in ONE backward walk by windows (`windowBytes`, TAIL_BYTES by default, as readTailAsync) through a
+   *  FileHandle. THREE ROADS: no boundary — the newest `limit` records IN THE LOG's OWN ORDER (its last lines); `beforeMsg` = a stored
+   *  message's vendorId — the `limit` records stored right BEFORE that line, in the log's order (R1: whatever times the records carry,
+   *  every stored record is answered exactly once across the pages; the boundary's line is found by its bytes, parsed, its OWN id
+   *  compared); `before` = a time (with `beforeId` its tie) — the newest `limit` records ordering before it, by time (as readTail;
+   *  a record filed out of time order may fall outside every page of this road — said in the manual). `older` = the records stored
+   *  BEFORE the page: the kept newline count (R3: never recounted a read) less the newlines from the page's first line to the end.
+   *  A boundary message the log does not hold answers `found: false`. A log cut short under the handle throws (R4). →
+   *  {records, older, found} */
+  function readPageAsync(adapterId, convId, opts = {}) {
+    const key = `${adapterId}/${convId}`;
+    const run = (pageChains.get(key) || Promise.resolve()).catch(() => { }).then(() => readPageNow(adapterId, convId, opts));
+    pageChains.set(key, run);
+    run.then(() => { if (pageChains.get(key) === run) pageChains.delete(key); }, () => { if (pageChains.get(key) === run) pageChains.delete(key); });
+    return run;
+  }
+  async function readPageNow(adapterId, convId, { limit = 50, before = null, beforeId = null, beforeMsg = null, windowBytes = TAIL_BYTES } = {}) {
     const fp = logPath(adapterId, convId);
     const want = Math.max(1, limit);
+    const win = Math.max(1, Number(windowBytes) || TAIL_BYTES);
     let fh;
     try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { records: [], older: 0, found: beforeMsg === null }; throw e; }
     try {
-      const size = (await fh.stat()).size;
-      // THE BACKWARD WALK (readTail's windows, never half a line): every parsed line to `take`; it ends when `take` answers true
-      // (that window read whole) or at byte 0 → where the last window began, and whether a line began before it
-      const walk = async (take) => {
-        let end = size, carry = Buffer.alloc(0);
-        while (end > 0) {
-          const start = Math.max(0, end - TAIL_BYTES);
-          const buf = Buffer.allocUnsafe(end - start);
-          await fh.read(buf, 0, buf.length, start);
-          let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
-          if (start > 0) {
-            const nl = chunk.indexOf(0x0a);
-            carry = nl < 0 ? chunk : chunk.subarray(0, nl);
-            chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1);
-          } else carry = Buffer.alloc(0);
-          let enough = false;
-          for (const line of chunk.toString('utf-8').split('\n')) {
-            if (!line) continue;
+      const st = await fh.stat();
+      const size = st.size;
+      const nlTotal = await keptNewlines(fh, `${adapterId}/${convId}`, st, win);
+      const byTime = beforeMsg === null && before !== null;
+      const idNeedle = beforeMsg !== null ? `"vendorId":${JSON.stringify(String(beforeMsg))}` : null;
+      let found = beforeMsg === null;
+      const page = [], timeHits = [];
+      let segs = 0, pageFirstSegs = 0, nlWalked = 0, lastStart = size, end = size, carry = Buffer.alloc(0), done = false;
+      // THE ONE BACKWARD WALK: windows joined as BYTES (a line, or a character, across a window's edge decodes whole); a window
+      // cut at its first newline (the line before it carried to the earlier window); every segment between newlines counted once
+      while (end > 0 && !done) {
+        const start = Math.max(0, end - win);
+        const buf = Buffer.allocUnsafe(end - start);
+        await readExactly(fh, buf, buf.length, start);
+        for (let i = buf.indexOf(0x0a); i >= 0; i = buf.indexOf(0x0a, i + 1)) nlWalked++;
+        let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
+        let skip = false;
+        if (start > 0) {
+          const nl = chunk.indexOf(0x0a);
+          if (nl < 0) { carry = chunk; skip = true; } else { carry = chunk.subarray(0, nl); chunk = chunk.subarray(nl + 1); }
+        } else carry = Buffer.alloc(0);
+        lastStart = start;
+        end = start;
+        if (skip) continue;   // a line longer than the window: carried whole
+        const segsHere = chunk.toString('utf-8').split('\n');
+        for (let k = segsHere.length - 1; k >= 0; k--) {
+          segs++;
+          const line = segsHere[k];
+          if (!line) continue;
+          if (byTime) {
             let r; try { r = JSON.parse(line); } catch { continue; }
-            if (take(r)) enough = true;
+            if (ordersBefore(r, before, beforeId)) timeHits.push(r);
+            continue;
           }
-          end = start;
-          if (enough) return { start, carried: carry.length > 0 };
+          if (!found) {   // the boundary: found by its bytes, parsed, its OWN id compared (a line that quotes it is not it)
+            if (!line.includes(idNeedle)) continue;
+            let r; try { r = JSON.parse(line); } catch { continue; }
+            if (r && String(r.vendorId || '') === String(beforeMsg)) found = true;
+            continue;
+          }
+          let r; try { r = JSON.parse(line); } catch { continue; }
+          page.push(r);
+          pageFirstSegs = segs;
+          if (page.length >= want) { done = true; break; }
         }
-        return { start: 0, carried: false };
-      };
-      if (beforeMsg !== null) {
-        let hit = null;
-        await walk((r) => { if (!hit && r && String(r.vendorId || '') === String(beforeMsg)) hit = r; return !!hit; });
-        if (!hit) return { records: [], older: 0, found: false };
-        before = Number(hit.at) || 0; beforeId = String(hit.vendorId);
+        if (byTime && timeHits.length >= want) done = true;   // that window read whole (readTail's rule)
       }
-      const out = [];
-      const last = await walk((r) => { if (before === null || ordersBefore(r, before, beforeId)) out.push(r); return out.length >= want; });
-      out.sort(cmpRecord);
-      const page = out.slice(-want);
-      // stored before the page: what this walk read past, the line its last window began inside, every line before that window
-      let older = out.length - page.length + (last.carried ? 1 : 0);
-      if (last.start > 0) {
-        const nb = Buffer.allocUnsafe(Math.min(TAIL_BYTES, last.start));
-        for (let pos = 0; pos < last.start;) {
-          const n = Math.min(nb.length, last.start - pos);
-          await fh.read(nb, 0, n, pos);
-          for (let i = nb.indexOf(0x0a); i >= 0 && i < n; i = nb.indexOf(0x0a, i + 1)) older++;
-          pos += n;
-        }
+      if (!found) return { records: [], older: 0, found: false };
+      if (byTime) {
+        timeHits.sort(cmpRecord);
+        const tp = timeHits.slice(-want);
+        // stored before a time page: what the walk read past, the line the last window began inside or right after (R2: exactly
+        // one when that window did not begin at the first byte), and every line ended before that window — the kept count less the
+        // newlines the walk read
+        const older = (timeHits.length - tp.length) + (lastStart > 0 ? 1 : 0) + (nlTotal - nlWalked);
+        return { records: patched(adapterId, convId, tp), older, found: true };
       }
+      page.reverse();   // the log's own order
+      // the newlines from the page's first line to the end = the segments counted to it, less one (k newlines bound k + 1 segments)
+      const older = page.length ? Math.max(0, nlTotal - (pageFirstSegs - 1)) : 0;
       return { records: patched(adapterId, convId, page), older, found: true };
     } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }

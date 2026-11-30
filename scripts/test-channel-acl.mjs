@@ -524,6 +524,13 @@ console.log('§P accessFor reads a conversation\'s grain only when a row of its 
 // message's id, or a time), says how many older records stand on disk, and a call still returns 200 at most; the list pages the
 // same way. The grants are unchanged: a conversation the agent may not read is refused at every page ──
 console.log('§U B-5ab4 unit one: an agent reads a conversation from its newest stored message to its first, page by page');
+// follow r6617: the engine's access context captured (test-channel-walks' seam), so a red runs a PATCHED channels-access over it
+const CAU = require(path.join(REPO, 'src/server/channels-access.js'));
+const uCtxs = [];
+{ const c0 = CAU.create; CAU.create = (c) => { uCtxs.push(c); return c0(c); }; }
+const ASRC_U = fs.readFileSync(path.join(REPO, 'src/server/channels-access.js'), 'utf8');
+const { mutantCopies: mutantU, copiesCensus: copiesU } = await import('./mutant-copy.mjs');
+const MU = mutantU('chan-acl-u5', REPO);
 {
   const dataDir = path.join(ROOT, 'e-5ab4');
   const eng = ENG.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: { log() {}, warn() {}, error() {} }, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }] });
@@ -536,12 +543,23 @@ console.log('§U B-5ab4 unit one: an agent reads a conversation from its newest 
   // THE WALK: newest page first, then --before the oldest of each page, until no older record stands
   const seen = [], pages = [];
   let pg = await eng.readForAsync(AG, A, C, { limit: 200 });
+  const tailPage = pg && pg.records ? pg.records.slice() : [];
   for (let guard = 0; pg && pg.ok && guard < 50; guard++) {
     pages.push({ n: pg.records.length, older: pg.older, next: pg.nextBefore || null });
     seen.push(...pg.records.map((r) => r.vendorId));
     if (!pg.nextBefore) break;
     pg = await eng.readForAsync(AG, A, C, { limit: 200, before: pg.nextBefore });
   }
+  // follow r6617 R6: «read up to» read RIGHT AFTER the walk, before any other read — the TAIL page's newest time; the older pages
+  // never stamp (the index's updates land in order on its chain: one more update waits behind the stamps)
+  const stampOf = () => ((eng.store.index.peek(KEY) || {}).agentReads || []).find((r) => r.id === 'agent-1');
+  await eng.store.index.update(() => { });
+  const st0 = stampOf(), tailMax = tailPage.reduce((m, r) => Math.max(m, Number(r.at) || 0), 0);
+  const oldestPageMax = (await eng.readForAsync(AG, A, C, { limit: 200, before: pages.length > 1 ? pages[pages.length - 2].next : null })).records.reduce((m, r) => Math.max(m, Number(r.at) || 0), 0);
+  await eng.store.index.update(() => { });
+  const st1 = stampOf();
+  ok(!!st0 && Number(st0.upTo) === tailMax && tailMax > 0 && !!st1 && Number(st1.upTo) === tailMax && oldestPageMax !== tailMax,
+    '§U «read up to» right after the walk is the TAIL page\'s newest time, and one more older page leaves it there — a page of older records never stamps', JSON.stringify({ st0: st0 && st0.upTo, st1: st1 && st1.upTo, tailMax, oldestPageMax }));
   const dup = seen.length - new Set(seen).size, missing = stored.filter((v) => !seen.includes(v));
   ok(stored.length >= 1000 && pages.length >= 6 && pages.every((p) => p.n <= 200) && dup === 0 && missing.length === 0 && seen.length === stored.length && pages[pages.length - 1].older === 0 && !pages[pages.length - 1].next
     && pages[0].older === stored.length - pages[0].n,
@@ -556,23 +574,164 @@ console.log('§U B-5ab4 unit one: an agent reads a conversation from its newest 
   const nf = await eng.readForAsync(AG, A, C, { limit: 200, before: 'u5-no-such-id' }), bt = await eng.readForAsync(AG, A, C, { limit: 3, beforeAt: T0 + 3000 });
   ok(nf.ok === false && nf.code === 'before-not-found' && bt.ok && bt.records.map((r) => r.vendorId).join() === 'u5-0000,u5-0001,u5-0002'.split(',').filter((v) => stored.includes(v)).join() && bt.older === stored.indexOf('u5-0000'),
     '§U a boundary the log does not hold is refused by name (before-not-found); --before-at reads the records stored before that time', { nf: nf.code, bt: bt.records && bt.records.map((r) => r.vendorId), older: bt.older });
-  const tailStamp = () => ((eng.store.index.peek(KEY) || {}).agentReads || []).find((r) => r.id === 'agent-1');
-  await new Promise((r) => setTimeout(r, 20));
-  const st = tailStamp();
-  const newestAt = Number((eng.store.readTail(A, C, { limit: 1 })[0] || {}).at);
-  ok(!!st && Number(st.upTo) === newestAt && newestAt > 0, '§U only the read of the tail stamps «read up to» (the newest stored record): a page of older records never moves it back', JSON.stringify({ st, newestAt }));
+  const uCtx = uCtxs[uCtxs.length - 1];
+  // R6's red: a copy whose every page stamps — after the walk the stamp is the OLDEST page's
+  const STAMPALL = MU.load('src/server/channels-access.js', editAnchor(ASRC_U, '    const r = readReply(ctx, c.en, c.rec, adapterId, convId, pg.records, since, msg === null && at === null);', '    const r = readReply(ctx, c.en, c.rec, adapterId, convId, pg.records, since, true);', 'src/server/channels-access.js'), 'every-page-stamps').create(uCtx);
+  { let q = await STAMPALL.readForAsync(AG, A, C, { limit: 200 }); let lastMax = 0; for (let g = 0; q && q.ok && g < 50; g++) { lastMax = q.records.reduce((m, r) => Math.max(m, Number(r.at) || 0), 0); if (!q.nextBefore) break; q = await STAMPALL.readForAsync(AG, A, C, { limit: 200, before: q.nextBefore }); }
+    await eng.store.index.update(() => { });
+    const sr = stampOf();
+    ok(!!sr && Number(sr.upTo) === lastMax && lastMax !== tailMax, 'RED CONTROL (R6): a read whose every page stamps leaves «read up to» at the OLDEST page — the leg above is red on it', JSON.stringify({ upTo: sr && sr.upTo, lastMax, tailMax })); }
+  // R5: the reach is asked again after the read's await, before EVERY reply — the grant taken away DURING the await: not answered
+  const me = { kind: 'agent', id: 'agent-1', name: 'Worker' };
+  const realPage = eng.store.readPageAsync;
+  const revokeDuring = async (inst) => {
+    eng.store.readPageAsync = async (...a) => { const r = await realPage.apply(eng.store, a); await eng.setReach(A, C, { principal: me, level: 'hidden' }); return r; };
+    try { return await inst.readForAsync(AG, A, C, { limit: 5 }); } finally { eng.store.readPageAsync = realPage; await eng.setReach(A, C, { principal: me, level: 'visible' }); }
+  };
+  const rv = await revokeDuring(eng);
+  ok(rv.ok === false && JSON.stringify(rv) === nowhere, '§U R5: the grant taken away WHILE the page is read — the page is not answered: the not-found of no conversation', JSON.stringify(rv).slice(0, 200));
+  const REASK = "    const c = convFor(adapterId, convId);   // the grants again, after the await — before EVERY reply, «unreadable» too (follow r6617 R5)\n    if (!c.en || !c.rec || c.rec.enabled === false) return ACL.notFound();\n    if (!ACL.canSee(reachFor(ctx, c.rec, c.en).level)) return ACL.notFound();\n";
+  const NOREASK = MU.load('src/server/channels-access.js', editAnchor(ASRC_U, REASK, '    const c = convFor(adapterId, convId);\n', 'src/server/channels-access.js'), 'no-reask').create(uCtx);
+  const rr = await revokeDuring(NOREASK);
+  ok(rr.ok === true && Array.isArray(rr.records) && rr.records.length > 0, 'RED CONTROL (R5): a read with no reach asked after its await ANSWERS the page to an agent whose grant was taken away during it — the leg above is red on it', JSON.stringify(rr).slice(0, 160));
+  const sb = await eng.readForAsync(AG2, A, C, { limit: 5, before: 'u5-no-such-id' });
+  ok(JSON.stringify(sb) === nowhere, '§U R5: a stranger with a boundary the log does not hold is answered not-found (the reach first), never «before-not-found»', JSON.stringify(sb).slice(0, 160));
   // THE LIST pages the same way: a boundary key lists what comes after it in the list's own order; a key the agent may not see is not-found
   const full = eng.listFor(AG).conversations.map((c) => c.key);
   const after = full.length ? eng.listFor(AG, { before: full[0] }) : null;
   const hiddenKey = eng.store.index.live() ? Object.keys(eng.store.index.live()).find((k) => !full.includes(k)) : null;
-  const hb = hiddenKey ? eng.listFor(AG, { before: hiddenKey }) : { code: 'not-found' };
-  ok(full.length >= 1 && after && after.ok && after.conversations.map((c) => c.key).join() === full.slice(1).join() && hb.code === 'not-found',
+  const hb = hiddenKey ? eng.listFor(AG, { before: hiddenKey }) : null;
+  ok(full.length >= 1 && after && after.ok && after.conversations.map((c) => c.key).join() === full.slice(1).join() && !!hiddenKey && !!hb && hb.code === 'not-found',
     '§U list --before <conv>: the conversations listed after it, in the list\'s own order; a conversation the agent may not see is no boundary (not-found)', { full, after: after && after.conversations.map((c) => c.key), hb: hb.code });
   // OFF THE LOOP: the page reader reads through a FileHandle — no synchronous call against the data folder
   const CS = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
-  const body = CS.slice(CS.indexOf('  async function readPageAsync('), CS.indexOf('\n  }\n', CS.indexOf('  async function readPageAsync(')));
-  ok(body.length > 200 && !/Sync\(/.test(body) && /fs\.promises\.open\(fp, 'r'\)/.test(body), '§U the page reader makes no synchronous call against the data folder (a FileHandle, window by window)');
+  const fnBody = (name) => { const i = CS.indexOf(name); return i < 0 ? '' : CS.slice(i, CS.indexOf('\n  }\n', i)); };
+  const body = fnBody('  async function readPageNow(') + fnBody('  async function keptNewlines(');
+  ok(body.length > 200 && !/Sync\(/.test(body) && /fs\.promises\.open\(fp, 'r'\)/.test(body), '§U the page reader (and its kept count) makes no synchronous call against the data folder (a FileHandle, window by window)');
 }
+
+// ── row B-5ab4 unit one follow (主开发 r6617 R6): THE LIST's PAGES over many granted conversations with tied and distinct times ──
+console.log('§U-list the list pages: page one + page two through «next» = the whole order, no row twice; a page by time');
+{
+  const dataDir = path.join(ROOT, 'e-5ab4-list');
+  const eng = ENG.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: { log() {}, warn() {}, error() {} }, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }] });
+  await eng.pass(A, { force: true });
+  const lctx = uCtxs[uCtxs.length - 1];
+  await eng.setAccess(A, { kind: 'account' }, [{ principal: { kind: 'agent', id: 'agent-1', name: 'Worker' } }]);
+  const T1 = Date.now() - 3600e3;
+  // 230 conversations, their times in groups of 7 (ties): row 200 falls INSIDE a tie (200 = 28 × 7 + 4)
+  await eng.store.index.update(() => { for (let i = 0; i < 230; i++) { const en = eng.store.index.entry(A, `lst-${String(i).padStart(3, '0')}`); en.title = `list ${i}`; en.kind = 'group'; en.lastAt = T1 - Math.floor(i / 7) * 1000; } });
+  const p1 = eng.listFor(AG);
+  const p2 = p1 && p1.next ? eng.listFor(AG, { before: p1.next }) : null;
+  const k1 = (p1.conversations || []).map((c) => c.key), k2 = ((p2 && p2.conversations) || []).map((c) => c.key);
+  const all = [...k1, ...k2], times = [...(p1.conversations || []), ...((p2 && p2.conversations) || [])].map((c) => Number(c.lastAt) || 0);
+  const live = Object.values(eng.store.index.live()).filter((e) => e.adapterId === A).length;
+  ok(k1.length === 200 && p1.more > 0 && !!p1.next && !!p2 && p2.ok && k2.length === p1.more && !p2.next && new Set(all).size === all.length && all.length === 200 + p1.more && times.every((t, i) => i === 0 || t <= times[i - 1]) && all.length >= 230 && live >= 230,
+    `§U-list page one (${k1.length}) + page two through «next» (${k2.length}) = the whole order (${all.length}): no row twice, none missing, newest first — the boundary inside a tie of 7`, { k1: k1.length, more: p1.more, k2: k2.length, unique: new Set(all).size });
+  const L = T1 - 30 * 1000;
+  const bt = eng.listFor(AG, { beforeAt: L });
+  ok(bt && bt.ok && (bt.conversations || []).length > 0 && bt.conversations.every((c) => Number(c.lastAt) < L) && bt.conversations.length + (bt.more || 0) === all.filter((k, i) => times[i] < L).length,
+    '§U-list a page by time (--before-at): only conversations last active before that instant, every one of them listed or counted', { n: bt && bt.conversations && bt.conversations.length, more: bt && bt.more });
+  const TIE = '          if (at > after.L || (at === after.L && (after.strict || !after.met))) continue;';
+  const NOTIE = MU.load('src/server/channels-access.js', editAnchor(ASRC_U, TIE, '          if (at > after.L) continue;   // RED: the tie rule skipped', 'src/server/channels-access.js'), 'no-tie-rule').create(lctx);
+  const r1 = NOTIE.listFor(AG), r2 = r1 && r1.next ? NOTIE.listFor(AG, { before: r1.next }) : null;
+  const rall = [...(r1.conversations || []), ...((r2 && r2.conversations) || [])].map((c) => c.key);
+  ok(rall.length !== new Set(rall).size, `RED CONTROL: a list whose boundary skips no tie answers rows of page one again on page two (${rall.length - new Set(rall).size} twice) — the leg above is red on it`);
+  eng.stop && eng.stop();
+}
+
+// ── row B-5ab4 unit one follow (主开发 r6617 R1–R4): THE PAGE READER ACROSS WINDOWS, on a store of its own ──
+console.log('§U-store the page reader across windows of a few KiB: every record once in the log\'s order, «older» exact at every page');
+{
+  const CSU = require(path.join(REPO, 'src/channel-store.js'));
+  const SSRC_U = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
+  const q = { log() { }, warn() { }, error() { } };
+  const A2 = 'acct-u5', C2 = 'conv-u5', TT = 1.9e12;
+  const mkStore = (tag, mod = CSU, from = null) => { const dir = path.join(ROOT, `u5s-${tag}`); if (from) fs.cpSync(from, dir, { recursive: true }); return { dir, st: mod.createChannelStore({ dir, log: q }) }; };
+  const recs = Array.from({ length: 1000 }, (_, i) => ({ vendorId: `w-${String(i).padStart(4, '0')}`, at: TT + i * 1000, text: i === 500 ? 'L'.repeat(6000) : i === 990 ? `an edge \u{1F642} here ${'y'.repeat(30)}` : `record ${i} 好的`, author: { id: 'p1', name: 'P' } }));
+  const base = mkStore('base');
+  for (let i = 0; i < 1000; i += 250) base.st.appendRecords(A2, C2, recs.slice(i, i + 250));
+  const ldir = path.join(base.dir, 'msgs', A2), fp = path.join(ldir, fs.readdirSync(ldir).find((x) => x.endsWith('.ndjson')));
+  const bytes = fs.readFileSync(fp), size = bytes.length;
+  const fileIds = bytes.toString('utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l).vendorId);
+  const lineStart = new Map(); { let pos = 0; for (const l of bytes.toString('utf-8').split('\n')) { if (l) lineStart.set(JSON.parse(l).vendorId, pos); pos += Buffer.byteLength(l) + 1; } }
+  const emoji = bytes.indexOf(Buffer.from('\u{1F642}'));
+  const W = size - (emoji + 2);   // a window's edge lands INSIDE the emoji's four bytes
+  const walk = async (st, opt) => { const out = []; let before = null; for (let g = 0; g < 200; g++) { const pg = await st.readPageAsync(A2, C2, { ...opt, beforeMsg: before }); out.push(pg); if (!(pg.older > 0) || !pg.records.length) break; before = pg.records[0].vendorId; } return out; };
+  const pages = await walk(base.st, { limit: 37, windowBytes: W });
+  const seenU = pages.flatMap((p) => p.records.map((r) => r.vendorId));
+  const exact = pages.every((p) => p.records.length > 0 && p.older === fileIds.indexOf(p.records[0].vendorId) && p.records.map((r) => r.vendorId).join() === fileIds.slice(p.older, p.older + p.records.length).join());
+  const edgeRec = pages.flatMap((p) => p.records).find((r) => r.vendorId === 'w-0990'), longRec = pages.flatMap((p) => p.records).find((r) => r.vendorId === 'w-0500');
+  ok(W > 200 && W < 4096 && 6000 > W && fileIds.length === 1000 && exact && seenU.length === 1000 && new Set(seenU).size === 1000 && pages[pages.length - 1].older === 0 && !!edgeRec && edgeRec.text.includes('\u{1F642}') && !!longRec && longRec.text.length === 6000,
+    `§U-store R1 + R2: 1 000 records walked by pages of 37 with a window of ${W} bytes (an edge inside a four-byte character, one record longer than a window): every record once, in the log's order, «older» exact at every page, falling to 0`, { pages: pages.length, exact, seen: seenU.length });
+  // R1: records dated out of order are answered once, where they are stored
+  const ooo = mkStore('ooo');
+  ooo.st.appendRecords(A2, C2, Array.from({ length: 60 }, (_, i) => ({ vendorId: `o-${i}`, at: i === 10 ? TT + 9e9 : i === 50 ? TT - 9e9 : TT + i * 1000, text: `o ${i}`, author: { id: 'p1', name: 'P' } })));
+  const op = await walk(ooo.st, { limit: 7, windowBytes: 256 }), oseen = op.flatMap((p) => p.records.map((r) => r.vendorId));
+  ok(oseen.length === 60 && new Set(oseen).size === 60 && oseen.includes('o-10') && oseen.includes('o-50'), '§U-store R1: a record dated in the future and one dated far back are each answered ONCE across the pages, where they are stored', { n: oseen.length });
+  // R2's fault: a time page whose last window begins EXACTLY on the newline that ends the line before it
+  let nlq = size - 1; for (let k = 0; k < 21; k++) nlq = bytes.lastIndexOf(0x0a, nlq - 1);
+  const tp = await base.st.readPageAsync(A2, C2, { limit: 5, before: TT + 9e12, windowBytes: size - nlq });
+  ok(bytes[nlq] === 0x0a && tp.records.length === 5 && tp.older === fileIds.indexOf(tp.records[0].vendorId), `§U-store R2: a page by time whose last window begins on a newline counts the line that newline ends — «older» ${tp.older}, exact`, { older: tp.older, want: fileIds.indexOf(tp.records[0] && tp.records[0].vendorId) });
+  const OBO = MU.load('src/channel-store.js', editAnchor(SSRC_U, '(lastStart > 0 ? 1 : 0)', '(carry.length > 0 ? 1 : 0)', 'src/channel-store.js'), 'older-one-short');
+  const ob = mkStore('obo', OBO, base.dir);
+  const tpr = await ob.st.readPageAsync(A2, C2, { limit: 5, before: TT + 9e12, windowBytes: size - nlq });
+  ok(tpr.older === tp.older - 1, `RED CONTROL (R2): a reader that counts that line only when it was carried answers «older» one short (${tpr.older} for ${tp.older}) — the leg above is red on it`);
+  // R3: the count is KEPT — the second read reads no more than its windows; a boundary deep in the log is one walk; one walk at a time
+  const watch = (file, { short = false } = {}) => {
+    const O0 = fs.promises.open, box = { bytes: 0, open: 0, maxOpen: 0 };
+    fs.promises.open = async function (pth, ...x) {
+      const fh = await O0.call(this, pth, ...x);
+      if (path.resolve(String(pth)) !== file) return fh;
+      box.open++; box.maxOpen = Math.max(box.maxOpen, box.open);
+      return new Proxy(fh, { get(t, k) {
+        if (k === 'read') return async (buf, off, len, pos) => {
+          const r = await t.read(buf, off, len, pos);
+          if (short && len > 64) { const half = Math.floor(len / 2), pat = Buffer.from('\n{"vendorId":"ghost","at":1}\n'.repeat(Math.ceil(len / 28) + 1)); pat.copy(buf, off + half, 0, len - half); box.bytes += half; return { bytesRead: half, buffer: buf }; }
+          box.bytes += r.bytesRead; return r;
+        };
+        if (k === 'close') return async () => { box.open--; return t.close(); };
+        const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
+      } });
+    };
+    return { box, restore: () => { fs.promises.open = O0; } };
+  };
+  const s3 = mkStore('kept', CSU, base.dir), fp3 = path.join(s3.dir, 'msgs', A2, path.basename(fp));
+  let w3 = watch(fp3); const r1 = await s3.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }); const b1 = w3.box.bytes; w3.restore();
+  w3 = watch(fp3); const r2 = await s3.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }); const b2 = w3.box.bytes; w3.restore();
+  const tailSpan = size - lineStart.get(r2.records[0].vendorId);
+  w3 = watch(fp3); const r3 = await s3.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096, beforeMsg: 'w-0100' }); const b3 = w3.box.bytes; w3.restore();
+  const deepSpan = size - lineStart.get('w-0050');
+  ok(b1 >= size && b2 <= tailSpan + 4096 + 128 && r1.older === r2.older && r3.records[0].vendorId === 'w-0050' && r3.older === 50 && b3 <= deepSpan + 4096 + 128,
+    `§U-store R3: the first read counts the log once (${b1} bytes); the second reads only its windows (${b2} ≤ ${tailSpan} + a window); a boundary deep in the log is ONE walk (${b3} ≤ ${deepSpan} + a window)`, { b1, b2, b3, size });
+  const NOKEEP = MU.load('src/channel-store.js', editAnchor(SSRC_U, '    const c = lineCounts.get(key);\n', '    const c = null;   // RED: counted every read\n', 'src/channel-store.js'), 'recount');
+  const nk = mkStore('nokeep', NOKEEP, base.dir), fpn = path.join(nk.dir, 'msgs', A2, path.basename(fp));
+  await nk.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 });
+  const wn = watch(fpn); await nk.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }); const bn = wn.box.bytes; wn.restore();
+  ok(bn >= size, `RED CONTROL (R3): a reader that recounts every read reads the whole log at the second read too (${bn} bytes) — the leg above is red on it`);
+  const w4 = watch(fp3); await Promise.all([s3.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }), s3.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096, beforeMsg: 'w-0500' }), s3.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 })]); w4.restore();
+  ok(w4.box.maxOpen === 1, `§U-store R3: three reads of one conversation at once — one walk in flight at a time (${w4.box.maxOpen}), the next waits`);
+  const CHAIN = '    const run = (pageChains.get(key) || Promise.resolve()).catch(() => { }).then(() => readPageNow(adapterId, convId, opts));';
+  const NOCHAIN = MU.load('src/channel-store.js', editAnchor(SSRC_U, CHAIN, '    const run = readPageNow(adapterId, convId, opts);   // RED: no chain', 'src/channel-store.js'), 'no-chain');
+  const nc = mkStore('nochain', NOCHAIN, base.dir), fpc = path.join(nc.dir, 'msgs', A2, path.basename(fp));
+  const w5 = watch(fpc); await Promise.all([nc.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }), nc.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 })]); w5.restore();
+  ok(w5.box.maxOpen >= 2, `RED CONTROL (R3): a reader with no chain walks twice at once (${w5.box.maxOpen} handles open) — the leg above is red on it`);
+  // R4: a log cut short under the handle — the bytes a read returned are the bytes parsed, in the page reader and the tail reader
+  const s4 = mkStore('short', CSU, base.dir), fp4 = path.join(s4.dir, 'msgs', A2, path.basename(fp));
+  let w6 = watch(fp4, { short: true }); let perr = null; try { await s4.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }); } catch (e) { perr = e; } w6.restore();
+  w6 = watch(fp4, { short: true }); const tl = await s4.st.readTailAsync(A2, C2, { limit: 50, windowBytes: 4096 }); w6.restore();
+  ok(!!perr && perr.code === 'ECHANGED' && !(tl.records || []).some((r) => r.vendorId === 'ghost'), '§U-store R4: a read that returns fewer bytes than asked (the log cut short under the handle) is never parsed — the page reader says the log changed, the tail reader parses no byte past it');
+  const TAILR = '        const { bytesRead } = await fh.read(buf, 0, buf.length, start);\n        if (bytesRead !== buf.length) break;   // row B-5ab4 unit one follow (主开发 r6617 R4): a log cut short under the handle — its unread bytes are never parsed\n';
+  const PAGER = '  async function readExactly(fh, buf, n, pos) { const { bytesRead } = await fh.read(buf, 0, n, pos); if (bytesRead !== n) throw logChanged(); }';
+  const RTAIL = MU.load('src/channel-store.js', editAnchor(SSRC_U, TAILR, '        await fh.read(buf, 0, buf.length, start);\n', 'src/channel-store.js'), 'tail-short');
+  const RPAGE = MU.load('src/channel-store.js', editAnchor(SSRC_U, PAGER, '  async function readExactly(fh, buf, n, pos) { await fh.read(buf, 0, n, pos); }', 'src/channel-store.js'), 'page-short');
+  const t5 = mkStore('tail-red', RTAIL, base.dir), p5 = mkStore('page-red', RPAGE, base.dir);
+  let w7 = watch(path.join(t5.dir, 'msgs', A2, path.basename(fp)), { short: true }); const tr = await t5.st.readTailAsync(A2, C2, { limit: 50, windowBytes: 4096 }); w7.restore();
+  w7 = watch(path.join(p5.dir, 'msgs', A2, path.basename(fp)), { short: true }); let pr = null; try { pr = await p5.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }); } catch { pr = null; } w7.restore();
+  ok((tr.records || []).some((r) => r.vendorId === 'ghost') && !!pr && (pr.records || []).some((r) => r.vendorId === 'ghost'), 'RED CONTROL (R4): readers that ignore the read\'s own count parse the bytes past it — a «ghost» record answered by both — the leg above is red on them');
+  for (const x of [base, ooo, ob, s3, nk, nc, s4, t5, p5]) { try { x.st.close(); } catch { } }
+}
+for (const x of copiesU(MU.files, MU.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit one follow ' })) ok(x.pass, x.name, x.pass ? undefined : x.detail);
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

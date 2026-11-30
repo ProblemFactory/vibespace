@@ -474,7 +474,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     // only counted (never a conversation you cannot see) and found by search
     const max = Number(r.max) || 200;
     const more = Number(r.more) || 0, moreReq = Number(r.moreRequestable) || 0;
-    if (more) console.log(`… ${more} more conversation${more === 1 ? '' : 's'} you can see — only the newest ${max} are listed${r.next ? `; the next page: vibespace-channels list${all ? ' --all' : ''} --before ${r.next}` : ''}; or search: vibespace-channels search "words" (what is stored) or add --full (the account's own search)`);
+    if (more) console.log(`… ${more} more conversation${more === 1 ? '' : 's'} you can see — only the newest ${max} are listed${r.next ? `; the next page: vibespace-channels list${all ? ' --all' : ''} --before ${shellWord(r.next)}` : ''}; or search: vibespace-channels search "words" (what is stored) or add --full (the account's own search)`);
     if (dir.length) {
       const age = (ms) => { if (!ms) return 'no activity yet'; const m = Math.max(0, Math.round((Date.now() - Number(ms)) / 60000)); return m < 90 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
       console.log(`${rows.length ? '\n' : ''}requestable — you cannot read these yet (titles only):`);
@@ -586,7 +586,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       for (const a of (m.attachments || [])) console.log(`    attachment: ${a.name || a.id}${a.mime ? ` (${a.mime})` : ''}${Number(a.bytes) > 0 ? `, ${a.bytes} bytes` : ''}${gone ? ' — the message was recalled; its attachment is not fetched' : a.id && m.vendorId ? ` — id ${a.id}; fetch: vibespace-channels attachment ${shellWord(r.conversation.key)} ${shellWord(m.vendorId)} ${shellWord(a.id)}` : ''}`);
     }
     // row B-5ab4 unit one: how many older messages are stored before this page, and the read that pages on (the server's id)
-    if (Number(r.older) > 0) console.log(`(${r.older} older message${Number(r.older) === 1 ? '' : 's'} stored before these${r.nextBefore ? ` — the next page: vibespace-channels read ${conv} --before ${r.nextBefore}` : ''})`);
+    if (Number(r.older) > 0) console.log(`(${r.older} older message${Number(r.older) === 1 ? '' : 's'} stored before these${r.nextBefore ? ` — the next page: vibespace-channels read ${shellWord(conv)} --before ${shellWord(r.nextBefore)}` : ''})`);
     return;
   }
   // lane channel-attach-read (B-d6b9, design 005 §2.A): SAVE an attachment of a conversation you may read. The server

@@ -281,8 +281,11 @@ The user gives you two DIFFERENT things, in this order:
   `(N older messages stored before these — the next page: vibespace-channels
   read <conv> --before <msg id>)`. Run that line to read the next older page;
   repeat until no such line is printed: you have read the conversation from
-  its newest stored message to its first, no message twice. `--before-at <ms>`
-  starts at a time instead. Only what VibeSpace has stored is read this way
+  its newest stored message to its first, every message once, in the order
+  they are stored (a message dated out of order stays where it is stored).
+  `--before-at <ms>` reads by TIME instead: the newest messages dated before
+  that instant (a message stored out of time order may fall outside such a
+  page — the `--before` line it prints continues in stored order). Only what VibeSpace has stored is read this way
   (the conversation's own older history, never fetched, is not in it), and only
   conversations you may read — the same grants as every read.
 - **A long list (`list`).** `list` names the newest 200 conversations you can
