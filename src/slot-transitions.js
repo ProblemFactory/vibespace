@@ -108,7 +108,7 @@ class SlotTransitions {
    *  A SAME-TARGET re-point IS recorded (it is evidence that the link was
    *  confirmed on `to` at that instant — the 740 "re-point, same target"
    *  lines in the fire-loop journal were the only trace anyone had). */
-  record({ sessionId = null, poolId = null, from = null, to = null, at = Date.now(), why = null } = {}) {
+  record({ sessionId = null, poolId = null, from = null, to = null, at = Date.now(), why = null, unplaced = false } = {}) {
     if (!to) return null;
     const k = this._key(sessionId, poolId);
     const prev = this._last.get(k);
@@ -117,8 +117,10 @@ class SlotTransitions {
     // was somewhere else in between — a re-point this ledger never saw — and
     // dropping it as "same target inside a minute" erased the only evidence of
     // that gap (the held-member rule reads the disagreement as unknown).
-    if (prev && prev.to === to && at - prev.at < DEDUP_MS && (!from || from === prev.to)) return null;
-    const row = { sessionId: sessionId || null, poolId: poolId || null, from: from || null, to, at, ...(why ? { why: String(why).slice(0, 40) } : {}) };
+    // B-87fd (3) (A), 主开发 r6417 / r6434: an UNPLACED row (the conversation, or the pool's default, has NO member since `at`; its `to`
+    // is the removed member, kept so an older reader reads today's record) is never folded into the row before it, nor one after it into it
+    if (prev && prev.to === to && !unplaced && !prev.unplaced && at - prev.at < DEDUP_MS && (!from || from === prev.to)) return null;
+    const row = { sessionId: sessionId || null, poolId: poolId || null, from: from || null, to, at, ...(why ? { why: String(why).slice(0, 40) } : {}), ...(unplaced ? { unplaced: true } : {}) };
     const st = this._st, line = JSON.stringify(row) + '\n';
     const counted = st.lines; st.lines = null;   // the trim check's count (below): not known while the append is out — a write that fails leaves it so
     try {
@@ -126,7 +128,7 @@ class SlotTransitions {
       fs.appendFileSync(this.file, line);
     } catch (e) { st.rows = null; st.gen++; this.lastWriteFail = { code: (e && e.code) || 'EWRITE', at }; return null; }   // a write that FAILED (a part of it may have landed): the next read reads the file; its code kept for a caller that says it (B-87fd (3) (B), r6418 (b))
     if (counted != null) st.lines = counted + 1;   // …landed: one line more
-    this._last.set(k, { to, at });
+    this._last.set(k, { to, at, ...(unplaced ? { unplaced: true } : {}) });
     // THE WRITE LANDS IN THE KEPT ROWS in this step, exactly as a read would give them (the line parsed back; a row whose `at` is
     // not finite is one a read drops; the order is the read's stable sort by `at`). Only on a file whose last line was whole: a
     // line glued onto a partial one is read as the file holds it, so then the next read reads the file
@@ -275,7 +277,8 @@ class SlotTransitions {
     const hit = own || dflt;
     if (!hit) return null;
     return {
-      id: hit.to, at: hit.at, scope: own ? 'session' : 'default', why: hit.why || null,
+      // B-87fd (3) (A): an UNPLACED row answers NO member (id null) and since when — never the removed member its `to` keeps
+      id: hit.unplaced ? null : hit.to, at: hit.at, scope: own ? 'session' : 'default', why: hit.why || null, ...(hit.unplaced ? { unplaced: true, since: hit.at } : {}),
       ...(!own && named.size ? { ownLinkUnknown: true } : {}),
     };
   }

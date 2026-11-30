@@ -2037,7 +2037,7 @@ class AccountManager {
             try { fs.unlinkSync(this._poolLinkDir(pool)); } catch { } // a dangling link reads as a phantom login path; absent = honestly signed-out (B-e381: the pool's own link)
             this._displayForget(pool);   // B-360d: the pool's folder is gone — never a minute of the removed member's identity on its row
             if (alive.length) {
-              this._markUnplaced(pool, null, removedId, removedProvider);
+              this._unplace(pool, null, removedId, removedProvider);   // B-87fd (3) (A): the mark and the ledger's row, one writer
               console.warn(`[pool] "${pool.name}" target was the deleted account and no other ${provWord} member is left — the default is UNPLACED (never moved to another provider)`);
             } else console.warn(`[pool] "${pool.name}" lost its only member to deletion — pool is unusable until a member logs in`);
           }
@@ -2060,7 +2060,7 @@ class AccountManager {
           else {
             try { fs.unlinkSync(l.path); } catch { }
             if (alive.length) {
-              this._markUnplaced(pool, l.sessKey, removedId, removedProvider);
+              this._unplace(pool, l.sessKey, removedId, removedProvider);   // B-87fd (3) (A): the mark and the ledger's row, one writer
               console.warn(`[pool] "${pool.name}": conversation ${l.sessKey} was on the deleted account and no ${provWord} member can take it — UNPLACED (never moved to another provider; the owner is asked)`);
             }
           }
@@ -2820,6 +2820,26 @@ class AccountManager {
     }
     return out;
   }
+  /** B-87fd (3) (A), 主开发 r6417 / r6434: THE REMOVAL's ONE WRITER of an UNPLACED conversation (or the pool's default, sessKey
+   *  null): the mark (as before) and, in the same step, the slot ledger's row that says so and since when (why `unplaced`, the
+   *  mark `unplaced`; its `to` keeps the removed member, so an older hub and every reader that does not know the mark read
+   *  today's record — slotAt answers it as NO member). The mark is the in-memory index the resolvers ask first; the row is the
+   *  record. A row that cannot be written changes no judgement (the mark answers) and is said once in the journal by its code. */
+  _unplace(pool, sessKey, removedId, provider) {
+    this._markUnplaced(pool, sessKey, removedId, provider);
+    const st = this.slotTransitions;
+    try {
+      if (st) st.lastWriteFail = null;
+      const row = st ? st.record({ sessionId: sessKey == null ? null : String(sessKey), poolId: pool.id, from: removedId, to: removedId, at: Date.now(), why: 'unplaced', unplaced: true }) : null;
+      if (!row && st && st.lastWriteFail) this._unplacedRowUnwritten(st.lastWriteFail.code);
+    } catch (e) { this._unplacedRowUnwritten((e && e.code) || 'ERROR'); }
+  }
+  _unplacedRowUnwritten(code) {
+    const said = this._unplacedRowSaid || (this._unplacedRowSaid = new Set());
+    if (said.has(code)) return;
+    said.add(code);
+    console.warn(`[pool] an unplaced conversation's row was not written to the slot ledger (${code}) — the removal's mark answers «no member», as before`);
+  }
   _markUnplaced(pool, sessKey, memberId, provider) {
     const u = pool.unplaced && typeof pool.unplaced === 'object' ? pool.unplaced : (pool.unplaced = {});
     const row = { member: memberId, name: (this._gone && this._gone.get(memberId) && this._gone.get(memberId).name) || null, provider: this._providerBrief(provider), at: Date.now() };
@@ -3258,7 +3278,7 @@ class AccountManager {
         }
         const recording = rows[0].at <= at; // the ledger's oldest retained row predates the start (a trim drops only the oldest)
         let id = null;
-        if (before) id = after && after.from && after.from !== before.to ? null : before.to;
+        if (before) id = before.unplaced ? null : (after && after.from && after.from !== before.to ? null : before.to);   // B-87fd (3) (A): an unplaced default row names no member
         else if (recording) id = after ? (after.from || null) : this.poolCurrent(poolId);
         if (id && this.get(id)) return { id, held: true, origin: 'ledger' };
       }

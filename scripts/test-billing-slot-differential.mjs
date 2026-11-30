@@ -90,9 +90,9 @@ const SCENES = [
   { key: 'H3', what: 'a Claude conversation with no link of its own: the pool\'s default moved A → B', make: async (W) => { const w = W(); const sid = 'sess-diff-h3'; const s = conv(w, sid); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: (AMC) => world({ AMC }) },
   { key: 'H4', what: 'a Claude conversation pinned to B while the default stays A', make: async (W) => { const w = W(); const sid = 'sess-diff-h4'; await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'pin' }); return { w, s: conv(w, sid) }; }, W: (AMC) => world({ AMC }) },
   { key: 'H5', what: 'a Claude conversation moved twice, A → B → A', make: async (W) => { const w = W(); const sid = 'sess-diff-h5'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'auto-switch' }); return { w, s: conv(w, sid) }; }, W: (AMC) => world({ AMC }) },
-  { key: 'H6', what: 'a Claude conversation left UNPLACED: its link gone and the pool\'s mark set, the state a member removal leaves when no member of its provider can take it (the ledger is told nothing)', make: async (W) => {
+  { key: 'H6', what: 'a Claude conversation left UNPLACED: its link gone, then the removal\'s one writer (the mark and the ledger\'s unplaced row), the state a member removal leaves when no member of its provider can take it', make: async (W) => {
     const w = W(); const sid = 'sess-diff-h6'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
-    fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._markUnplaced(rec, sid, w.id.A, null); w.am._save();
+    fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._unplace(rec, sid, w.id.A, null); w.am._save();
     return { w, s: conv(w, sid) }; }, W: (AMC) => world({ AMC }) },
   { key: 'H7', what: 'a Codex pool (no per-conversation link): the process stamped on A at its spawn and its held row written by the one writer (as ws-create does), then the default moved A → B', make: async (W) => { const w = W(); const sid = 'sess-diff-h7'; const s = conv(w, sid, { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }); w.am.noteHeldStart(w.P, sid, w.id.A); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: (AMC) => world({ backend: 'codex', AMC }) },
   { key: 'H8', what: 'a Codex pool, a process with no stamp started while A was the default, then the default moved A → B (the ledger names its start; the engine\'s memo writes its held row at the first answer)', make: async (W) => { const w = W(); const sid = 'sess-diff-h8'; const s = conv(w, sid); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: (AMC) => world({ backend: 'codex', AMC }) },
@@ -142,20 +142,8 @@ ck('RUN authorizeSpend: server.js hands the guard\'s own authorize (its own text
 ck('HANDED delivery-wake: its payer names the account and no conversation (its own text)', wakeText.includes("return { _accountId: accountId, accountId, host: (meta && meta.host) || null, backend: backend || 'claude', webuiId: null, ended: true };"));
 
 // ── THE KNOWN DISAGREEMENTS (the reading of this commit): resolver|scene → what a person is charged or shown wrongly ──
-const UNPLACED_ONE = 'the record still names A (its last own row: the removal writes no row for an UNPLACED conversation), while the conversation bills nobody';
-const OWED = {
-  'sessionBillingMember|H6': `${UNPLACED_ONE}; this resolver says nobody — the record is the wrong side`,
-  'poolMemberOfSessionFor|H6': `${UNPLACED_ONE}; this resolver says nobody — the record is the wrong side`,
-  'fireIdentityFor|H6': `${UNPLACED_ONE}; this resolver names THE POOL's OWN ID: a continue's ceiling and its charge would be counted under the pool's id, a name no member's count reads`,
-  'creditIdentityFor|H6': `${UNPLACED_ONE}; this resolver names THE POOL's OWN ID: a reset credit would be looked for under the pool's id`,
-  'spendGuard.authorize|H6': `${UNPLACED_ONE}; the guard's verdict names THE POOL's OWN ID: a refusal or a charge would be said and counted under the pool's id`,
-  'authorizeSpend|H6': `${UNPLACED_ONE}; the same guard verdict (the pool's own id)`,
-  'identityFor@src/server/spend-guard.js|H6': `${UNPLACED_ONE}; the same guard verdict (the pool's own id)`,
-  'authorizeSpendBatch|H6': `${UNPLACED_ONE}; the batch verdict names the pool's own id for it`,
-  'identityFor@src/server/auto-resume.js|H6': `${UNPLACED_ONE}; carries fireIdentityFor's answer (the pool's own id)`,
-  'stoppedPlan|H6': `${UNPLACED_ONE}; carries fireIdentityFor's answer (the pool's own id): the bulk resume would count it under the pool's id`,
-  'writeResetCredit|H6': `${UNPLACED_ONE}; carries creditIdentityFor's answer (the pool's own id)`,
-};
+// H6 (an unplaced conversation) owes nothing since B-87fd (3) (A) (主开发 r6417 / r6434): one answer, «no member».
+const OWED = {};
 // H7 / H8 (a Codex process that holds its login) owe nothing since B-87fd (3) (B) (主开发 r6417 / r6418): the record carries the hold.
 const HELD_PARTS = ['sessionBillingMember', 'fireIdentityFor', 'creditIdentityFor', 'heldPoolMemberFor', 'liveQuotaKeyFor', 'poolMemberOfSessionFor', 'spendGuard.authorize', 'authorizeSpend', 'identityFor@src/server/spend-guard.js', 'authorizeSpendBatch', 'identityFor@src/server/auto-resume.js', 'stoppedPlan', 'writeResetCredit'];
 
@@ -210,7 +198,7 @@ for (const p of [...owed].sort()) ck(`OWED ${p}: still parts (a cured row leaves
 for (const { r, k, per } of Object.values(OUT.rows)) if (k !== 'HANDED') { const agreeAll = Object.values(per).every((x) => x.v !== 'PARTS'); if (agreeAll) ck(`GUARD ${k} ${r.resolver} | ${r.file} | ${r.fn}: agrees with the ${k === 'DEFAULT' ? 'default' : 'one answer'} (or abstains by its rule) in every scene`, true); }
 const threw = Object.entries(OUT.ans).flatMap(([sc, { ans }]) => Object.entries(ans).filter(([, v]) => typeof v === 'string' && v.startsWith('THREW ')).map(([n, v]) => `${sc} ${n}: ${v}`));
 ck('no resolver threw in any scene', threw.length === 0, threw);
-ck('the scenes are what they say: H1/H2/H4/H5 a conversation row, H3 the default (no row of its own), H6 its last own row, H7/H8 the HELD row (held-start / held-ledger)', ['H1', 'H2', 'H4', 'H5', 'H6'].every((k) => OUT.one[k].scope === 'session') && OUT.one.H3.scope === 'default' && OUT.one.H7.scope === 'session' && OUT.one.H7.why === 'held-start' && OUT.one.H8.scope === 'session' && OUT.one.H8.why === 'held-ledger', OUT.one);
+ck('the scenes are what they say: H1/H2/H4/H5 a conversation row, H3 the default (no row of its own), H6 its UNPLACED row (no member), H7/H8 the HELD row (held-start / held-ledger)', ['H1', 'H2', 'H4', 'H5', 'H6'].every((k) => OUT.one[k].scope === 'session') && OUT.one.H6.id === null && OUT.one.H6.why === 'unplaced' && OUT.one.H3.scope === 'default' && OUT.one.H7.scope === 'session' && OUT.one.H7.why === 'held-start' && OUT.one.H8.scope === 'session' && OUT.one.H8.why === 'held-ledger', OUT.one);
 ck('H7/H8: the record names A, the member the process holds — the held-aware resolver says the same (no resolver\'s answer moved: A, as before r6418)', OUT.one.H7.name === 'A' && OUT.one.H8.name === 'A' && OUT.ans.H7.ans.heldPoolMemberFor === OUT.ans.H7.ans.sessionBillingMember && OUT.ans.H7.name(OUT.ans.H7.ans.sessionBillingMember) === 'A' && OUT.ans.H8.name(OUT.ans.H8.ans.sessionBillingMember) === 'A');
 
 // RED CONTROL: the default for every conversation — the differential reads the partings OWED does not list
@@ -341,6 +329,78 @@ const firstRowAt = (w) => { const r = w.am.slotTransitions.all(); return r.lengt
   const said = warns.filter((l) => /a held start's row was not written/.test(l));
   ck(`(B) r6418 (b): a held row that cannot be written changes no judgement — nothing written (${r1}, ${r2}), the stamp answers (${bill}), said ONCE in the journal by its code (${said.length}: ${String(said[0] || '').slice(0, 120)})`, r1 === null && r2 === null && bill === 'A' && said.length === 1 && /\([A-Z]{2,}\)/.test(said[0] || ''), { said, warns: warns.slice(0, 4) }); }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 7, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
+// ── (A) AN UNPLACED CONVERSATION ANSWERS «NO MEMBER» (B-87fd (3) (A), 主开发 r6417 / r6434): its red in the census, then its legs ──
+console.log('(A) AN UNPLACED CONVERSATION ANSWERS «NO MEMBER» (主开发 r6417 / r6434): the census\'s red, then the legs');
+const A = require(path.join(REPO, 'src/spend-authorizer.js'));
+const UNP = "  _unplace(pool, sessKey, removedId, provider) {\n    this._markUnplaced(pool, sessKey, removedId, provider);\n";
+ck('(A) the removal\'s two unplacing places call the one writer (its own text)', accText.split('this._unplace(pool, ').length - 1 === 2 && accText.includes('this._unplace(pool, null, removedId, removedProvider);') && accText.includes('this._unplace(pool, l.sessKey, removedId, removedProvider);'));
+{ const AMmarkOnly = amCopy(UNP, UNP + '    return;   // the old writer: the mark only, the ledger told nothing\n', 'the removal writes the mark only', 'unplaced-mark-only');
+  const back = [...partsOf(await measure(engX, AMmarkOnly))].filter((p) => !owed.has(p));
+  ck(`RED CONTROL (A): the old writer (the mark only, no row) — the record names the removed member while the resolvers say no member: H6 parts again (${back.filter((p) => p.endsWith('|H6')).length} resolvers)`, back.some((p) => p === 'sessionBillingMember|H6') && back.some((p) => p === 'fireIdentityFor|H6') && back.some((p) => p === 'spendGuard.authorize|H6'), back); }
+const unplacedWorld = async ({ AMC = AccountManager, E = engX, row = true } = {}) => {
+  const w = world({ AMC })(E), sid = 'sess-a-' + (++worlds);
+  w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
+  fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P);
+  if (row) w.am._unplace(rec, sid, w.id.A, null); else w.am._markUnplaced(rec, sid, w.id.A, null);   // row false: an OLD record (an unplacing before this unit: the mark, no row)
+  w.am._save(); await tick();
+  return { w, s: conv(w, sid), sid };
+};
+const answers = (w, s) => ({ bill: (w.eng.sessionBillingMember(s, w.P) || {}).id ?? null, fire: (w.eng.fireIdentityFor(s) || {}).key ?? null, credit: (w.eng.creditIdentityFor(s) || {}).key ?? null, live: w.eng.liveQuotaKeyFor(s) ?? null });
+{ // the guard: a turn nobody typed refused BY NAME, counted nowhere; RED the base's road (asked under the pool's own id)
+  const { w, s } = await unplacedWorld();
+  const before = JSON.stringify(w.eng.spendGuard.authorize({ reason: 'auto-resume', session: null, identity: { key: w.id.B, name: 'B' }, hold: false }).counts || {});
+  const v = w.eng.spendGuard.authorize({ reason: 'auto-resume', session: s, hold: false }) || {};
+  const after = JSON.stringify(w.eng.spendGuard.authorize({ reason: 'auto-resume', session: null, identity: { key: w.id.B, name: 'B' }, hold: false }).counts || {});
+  const words = A.refusalI18n({ ...v, reason: 'auto-resume' }, { sessionName: 'demo' }) || {};
+  const doorLine = (words.detail || []).find((d) => d && d.params && d.params.pool !== undefined) || null;
+  ck(`(A) a turn nobody typed for a conversation with NO member is REFUSED BY NAME (${v.why}), asked under no identity (${v.identity && v.identity.key}), its words name the pool and the door (${words.text && words.text.key && words.text.params.pool}, ${words.door})`, v.ok === false && v.why === 'no-member' && !(v.identity && v.identity.key) && !!words.text && /no account/.test(words.text.key) && words.text.params.pool === 'pool-diff' && words.door === 'place' && !!doorLine && /Members & placement/.test(doorLine.key), { v: { why: v.why, detail: v.detail }, words });
+  ck('(A) …and nothing was counted: the ceiling\'s counts are those before it', before === after, { before, after });
+  const bv = w.eng.spendGuard.authorizeBatch({ reason: 'auto-resume', items: [{ session: s, sessionId: s._webuiId, sessionName: s.name }] }) || {};
+  ck(`(A) the gated batch holding it is refused by the same name (${bv.why})`, bv.ok === false && bv.why === 'no-member', { why: bv.why });
+  const WS = "      return { key: b.id || (b.slotReason === 'unplaced' ? null : poolId), slotOk: !!b.slotOk && !!b.id, slotReason: b.slotReason };";
+  const NMO = "  noMemberOf: (session) => {";
+  const engBase = M.load(ENG_REL, withExports(anchored(anchored(engText, WS, '      return { key: b.id || poolId, slotOk: !!b.slotOk && !!b.id, slotReason: b.slotReason };', 'wallSlotFor\'s old fallback'), NMO, '  noMemberOfGone: (session) => {', 'the guard told nothing')), 'unplaced-base-guard');   // stale-pins: kept — the base's own text, the red's road
+  const rb = await unplacedWorld({ E: engBase });
+  const vb = rb.w.eng.spendGuard.authorize({ reason: 'auto-resume', session: rb.s, hold: false }) || {};
+  ck(`(A) RED: the base's road asks the guard under THE POOL's OWN ID (${vb.identity && vb.identity.key === rb.w.P ? 'the pool P' : vb.identity && vb.identity.key}) — never by name`, !!vb.identity && vb.identity.key === rb.w.P && vb.why !== 'no-member', { why: vb.why, id: vb.identity }); }
+{ // every resolver «no member»; an OLD record (the mark, no row) and a HELD ledger answered by the mark — never the pool's id, never the default
+  const cur = await unplacedWorld(), old = await unplacedWorld({ row: false }), hl = await unplacedWorld();
+  hl.w.eng.slotTransitions.all = () => { throw Object.assign(new Error('the ledger is held'), { code: LEDGER_HELD }); };
+  const nm = (x) => Object.values(x).every((v) => v === null);
+  const a1 = answers(cur.w, cur.s), a2 = answers(old.w, old.s), a3 = answers(hl.w, hl.s);
+  ck(`(A) the resolvers answer «no member» from the row (${JSON.stringify(a1)})`, nm(a1), a1);
+  ck(`(A) r6434 (d): an OLD record (the mark, no row) answers «no member» by the mark (${JSON.stringify(a2)}); the record itself names its last member there (${old.w.name((old.w.am.slotTransitions.slotAt(old.sid, Date.now(), { poolId: old.w.P }) || {}).id)}), as before this unit`, nm(a2), a2);
+  ck(`(A) r6434 (d): a HELD ledger answers «no member» by the mark (${JSON.stringify(a3)}) — never the pool's id, never the default`, nm(a3), a3); }
+{ // a placement ends it
+  const { w, s, sid } = await unplacedWorld();
+  w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'session-link' }); await tick();
+  const a = answers(w, s), one = w.am.slotTransitions.slotAt(sid, Date.now(), { poolId: w.P }) || {};
+  ck(`(A) a placement ends it: the owner's pick re-links the conversation, its row follows, every resolver and the one answer name B (${w.name(a.bill)}, ${w.name(one.id)})`, w.name(a.bill) === 'B' && w.name(a.fire) === 'B' && w.name(one.id) === 'B' && !one.unplaced, { a, one }); }
+{ // r6434 (b): a wall and a reading for a conversation with no member — filed nowhere, ONE journal line each, never a file named for the pool or for nobody
+  const { w, s } = await unplacedWorld();
+  const cache = path.join(w.dataDir, 'usage-cache'), files0 = fs.readdirSync(cache).sort().join(',');
+  const lines = [], ol = console.log; console.log = (...x) => lines.push(x.join(' '));
+  const R7 = Math.floor(Date.now() / 1000) + 3 * 86400;
+  try { for (let i = 0; i < 3; i++) w.eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.4, resets_at: R7 } });
+    w.eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resets_at: R7 } });
+    w.eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resets_at: R7 } });
+    await tick(); } finally { console.log = ol; }
+  const said = lines.filter((l) => /arrived for a conversation with no member \(no-member\)/.test(l));
+  const files1 = fs.readdirSync(cache).sort().join(',');
+  ck(`(A) r6434 (b): three readings and two walls for a conversation with no member: filed nowhere (the cache folder unchanged: ${files0 === files1}), said ONCE a kind by its code (${said.length}: ${said.map((l) => (/a (\w+) arrived/.exec(l) || [])[1]).join('+')})`, files0 === files1 && said.length === 2 && said.some((l) => /a reading arrived/.test(l)) && said.some((l) => /a wall arrived/.test(l)) && !said.some((l) => /null|undefined/.test(l)), { said, files0, files1 }); }
+{ // r6435's rule for (A), pinned: an unplaced row never reads as a held row (the reader takes the conversation's own LAST row, and only a held one)
+  const w = cx(), sid = 'sess-a-held';
+  const s = conv(w, sid, { createdAt: Date.now() - 1 });
+  w.am.noteHeldStart(w.P, sid, w.id.A); await tick();
+  w.am.slotTransitions.record({ sessionId: sid, poolId: w.P, from: w.id.A, to: w.id.A, at: Date.now(), why: 'unplaced', unplaced: true }); await tick();
+  const r = w.am._heldRowOf(w.P, sid, s.createdAt);
+  const AMskip = amCopy("      return /^held-/.test(String(r.why || '')) && this.get(r.to) ? (row ? r : r.to) : null;   // its last own row: a held row, or none\n", "      if (!/^held-/.test(String(r.why || ''))) continue;   // the red: walks past a later row to an earlier held one\n      return this.get(r.to) ? (row ? r : r.to) : null;\n", 'the reader walks past a later row', 'held-walks-past');
+  const w2 = cx(AMskip), s2 = conv(w2, sid, { createdAt: Date.now() - 1 }); w2.am.noteHeldStart(w2.P, sid, w2.id.A); await tick();
+  w2.am.slotTransitions.record({ sessionId: sid, poolId: w2.P, from: w2.id.A, to: w2.id.A, at: Date.now(), why: 'unplaced', unplaced: true }); await tick();
+  const r2 = w2.am._heldRowOf(w2.P, sid, s2.createdAt);
+  ck(`(A) r6435: an unplaced row after a held row is the conversation's LAST row and not a held one — the held reader names no member (${r})`, r === null, r);
+  ck(`(A) RED: a reader that walks past a later row to an earlier held one names the removed member (${w2.name(r2)})`, w2.name(r2) === 'A', r2); }
+
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 10, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

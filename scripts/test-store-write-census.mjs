@@ -1487,7 +1487,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/search-index.js", "{ groups, whole: !partial.length }", 1, "other"],
           ["src/server/search-index.js", "{ groups: copiesOf(String(gid)) }", 1, "other"],
           ["src/server/search-index.js", "{ hits: r.hits, groups: r.groups, total: r.total, ", 1, "other"],
-          ["src/server/spend-guard.js", "{ ok: false, why: list.length ? 'identity-unknown'", 1, "other"],
+          ["src/server/spend-guard.js", "{ ok: false, why: list.length ? (nmU ? 'no-member'", 1, "other"],
           ["src/server/spend-guard.js", "{ reason, groups: [...byKey.values()], state, limi", 2, "other"],
           ["src/server/usage-pool-engine.js", "{ at: 0, groups: null }", 1, "other"],
           ["src/server/usage-pool-engine.js", "{ accounts: () => accounts, todos: () => getUserTo", 1, "other"],

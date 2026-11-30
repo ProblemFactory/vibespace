@@ -115,7 +115,7 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
       calls.filter((c) => !/\bslot:/.test(c)).every((c) => /\blane:/.test(c)),
       calls.filter((c) => !/\bslot:/.test(c) && !/\blane:/.test(c)).join(' | ').slice(0, 200));
   }
-  ok('WIRING: EVERY decision — blocking and value — reads sessionBillingMember; the observation routes nothing', (eng.match(/sessionBillingMember\(/g) || []).length >= 6 && /acct = sessionBillingMember\(session, acct\)\.id \|\| acct;/.test(eng) && !/sessionReadingMember/.test(engCode) && !/sessionCurrentMember/.test(eng));
+  ok('WIRING: EVERY decision — blocking and value — reads sessionBillingMember; the observation routes nothing', (eng.match(/sessionBillingMember\(/g) || []).length >= 6 && /const b = sessionBillingMember\(session, acct\); if \(b\.slotReason === 'unplaced'\) return null; acct = b\.id \|\| acct;/.test(eng) && !/sessionReadingMember/.test(engCode) && !/sessionCurrentMember/.test(eng));
   ok('WIRING: the per-session switch excludes members that already rejected this conversation', /const rejected = \[\.\.\.sessionWalledMembers\(sid, now\)\];[\s\S]{0,400}exclude: rejected/.test(eng));
   ok('WIRING: the verdict cannot answer `usable` through a member that rejected this session', /const walled = session \? sessionWalledMembers\(session\._webuiId\) : new Set\(\);[\s\S]{0,600}walled\.has\(m\.id\) && v\.usable !== false/.test(eng));
   ok('WIRING: the near-arm ASSERTION re-reads the same store the verdict read (round 2 compared viaId to demoted.key — unreachable, and pinned as if it were the defence)', /const veto = nearArmVeto\(v\.viaId, sessionWalledMembers\(id\)\);/.test(eng) && !/v\.viaId === demoted/.test(eng) && /wall-usable-is-rejector/.test(eng));

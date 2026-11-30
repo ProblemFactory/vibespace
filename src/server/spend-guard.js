@@ -112,7 +112,7 @@ function noticeExpiry(about, now = Date.now()) {
  *        inbox is created further down the boot (TDZ otherwise).
  * @param deps.log                console.log
  */
-function create({ dataDir, serverSetting = () => undefined, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null } = {}) {
+function create({ dataDir, serverSetting = () => undefined, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, noMemberOf = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null } = {}) {
   // B-ef83: the LOCK's own timers (its heartbeat and its retry), apart from the guard's — a suite that counts the guard's timers
   // never meets them
   const lsched = typeof lockSchedule === 'function' ? lockSchedule : (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; };
@@ -664,6 +664,8 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   /** B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2), r5570 N1): the gate's fact, A FACT OF NOW computed by the engine at each ask
    *  (the pool reads «never», the conversation's member of this moment bills, it is not there by a person's pin) — never a mark: no gate
    *  reads the stop the card shows. A fact that cannot be computed is no fact. → boolean */
+  /** B-87fd (3) (A), 主开发 r6434 (c): the engine's fact that this conversation has NO member → { pool } or null (a fact it cannot compute is none) */
+  function noMemberFact(s) { try { return typeof noMemberOf === 'function' && s ? (noMemberOf(s) || null) : null; } catch { return null; } }
   function poolWaitsOf(s, identity) { try { return typeof poolWaitsNow === 'function' && !!s && poolWaitsNow(s, identity || null) === true; } catch { return false; } }
   /** r5584 P2: the fact is ASKED only where the verdict can read it — a declared turn nobody typed; never at a person's press (answered
    *  before it), never for a reason the verdict refuses unread */
@@ -678,6 +680,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       overage: overageFor(key), overagePolicy: overagePolicy(),
       credential: credentialFor(key), spendControl: spendControlFor(key),
       pending, ledger: ledgerFact(), now,
+      noMember: noMemberFact(session),   // B-87fd (3) (A): refused by name before any identity is asked (a refusal ADDED: nothing else moves)
       poolWaits: waitsAsked(reason) && poolWaitsOf(session, identity),   // B-87fd (1), the pool's own setting (r5584 P2): of the member named above, after its reading and sign-in were read — no other file
     });
     // r3060 / r3088: THE ACCOUNTS LIST UNREAD — the engine names NO identity (never a pool's own id as a fresh name whose counts
@@ -768,11 +771,12 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
           : v.why === 'ledger-lock-unwritable' ? `VibeSpace cannot write data/spend-budget.lock (${heldBy && heldBy.lockUnwritable ? heldBy.lockUnwritable : '?'}: the folder refuses it), and no other process keeps the ledger: it starts no turn nobody typed until it can. It asks again every ${LOCK_RETRY_MS / 1000} s, by itself; your own typed turns are not affected.\n\n`   // B-ef83 r1648 (b)/(c)
           : v.why === 'ledger-lock-unreadable' ? `data/spend-budget.lock is there and VibeSpace cannot read it (${heldBy && heldBy.lockUnreadable ? heldBy.lockUnreadable : '?'}), and the folder refuses a new one: it may be a live keeper's, so this process starts no turn nobody typed until the lock reads or can be made. It asks again every ${LOCK_RETRY_MS / 1000} s, by itself; your own typed turns are not affected.\n\n`   // r1801 (1)
           : v.why === 'ledger-held-elsewhere' ? `Another VibeSpace process on this data folder keeps the ledger data/spend-budget.json (pid ${heldBy ? heldBy.pid : '?'}${heldBy && heldBy.host ? ' on ' + heldBy.host : ''}): this one counts none, so none run until that process ends (or data/spend-budget.lock is removed, if none runs).\n\n`   // B-ef83
+          : v.why === 'no-member' ? `This conversation has no account: its account was removed and no account of its provider in pool «${String(v.pool || 'the pool')}» can take it, so VibeSpace sends no turn nobody typed to it. Place it: pick an account for it in Manage Agents → «Members & placement…», or answer its For-you card. Nothing was counted.\n\n`
           : v.why === 'pool-waits' ? "This conversation's pool waits by its own setting rather than bill: the account it is on bills, and it is not there by a person's pin. This is the pool's own setting, not a limit — change «When no account with quota left can take the work» in Manage Agents → «Members & placement…», or send it a message of your own: your own turns are never held.\n\n"   // r5584 (s2): its own door
           : `Unattended turns used: ${v.counts.hour}/${v.limits.perIdentityHour} this hour, ${v.counts.day}/${v.limits.perIdentityDay} today `
           + `(instance ${v.counts.instanceDay}/${v.limits.perInstanceDay}).\n\n`)
         + (wait ? `${promisedHere} of them are messages waiting behind running turns — in ${behind.slice(0, 3).map((b) => `«${b.name || '?'}»`).join(', ')}${behind.length > 3 ? ` and ${behind.length - 3} more` : ''}. They run when that turn ends, or when you stop it there.\n\n` : '')
-        + (v.why === 'pool-waits' ? '' : 'These ceilings bound every turn VibeSpace starts without you — the auto-continue after a usage limit, the Stop bookkeeping nudge, '
+        + (v.why === 'pool-waits' || v.why === 'no-member' ? '' : 'These ceilings bound every turn VibeSpace starts without you — the auto-continue after a usage limit, the Stop bookkeeping nudge, '
         + `Background Work notifications and messages from other sessions. ${A.spendRowOf(v) ? `Adjust this one in Settings → Spending — vibespace://settings/${A.spendRowOf(v)} — or act on the account named above.` : 'Adjust them in Settings → Spending, or act on the account named above.'}`),   // lane setting-doors pick 1: the row, as its link (r5584 (s2): never under the pool's own refusal)
         v.why === 'overage-in-use' || v.why === 'ledger-unreadable' || v.why === 'ledger-held-elsewhere' || v.why === 'ledger-lock-unwritable' || v.why === 'ledger-lock-unreadable' || v.why === 'settings-unread' ? 'high' : 'normal', noticeExpiry('refusal', now), A.refusalI18n(v, { sessionName: convName, behind }), wait && wait.key ? { key: wait.key } : null, v.why === 'ledger-unreadable' ? LEDGER_ITEM : v.why === 'ledger-held-elsewhere' || v.why === 'ledger-lock-unwritable' || v.why === 'ledger-lock-unreadable' ? HELD_ITEM : v.why === 'settings-unread' ? SETTINGS_ITEM : v.why === 'reading-unread' ? READING_ITEM + (key || '?') : null, { sig: inboxSig, at: now });   // B-3b0f: ONE item across restarts, resolved when the file reads again
       if (filed) { state.notices[inboxSig] = now; persist(); }
@@ -797,7 +801,8 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     const pressBatch = !!(A.SPEND_REASONS[reason] && A.SPEND_REASONS[reason].attended === true);
     const named = resolved.filter((it) => it.identity && it.identity.key);
     if (!list.length || (unnamed && (!pressBatch || !named.length))) {
-      const v = { ok: false, why: list.length ? 'identity-unknown' : 'empty-batch', detail: list.length ? `the credential slot ${(unnamed && unnamed.sessionName) || 'one conversation'} would bill could not be resolved` : 'the batch names no turn to authorize', retryAfter: 0, identity: null, reason, n: list.length, groups: [], counts: { hour: 0, day: 0, instanceDay: 0 }, limits: limits() };
+      const nmU = unnamed ? noMemberFact(unnamed.session || null) : null;   // B-87fd (3) (A): a conversation with no member is refused by its own name
+      const v = { ok: false, why: list.length ? (nmU ? 'no-member' : 'identity-unknown') : 'empty-batch', detail: list.length ? (nmU ? `this conversation has no account: place it — pick an account for it in pool "${String(nmU.pool || 'the pool').slice(0, 80)}"` : `the credential slot ${(unnamed && unnamed.sessionName) || 'one conversation'} would bill could not be resolved`) : 'the batch names no turn to authorize', ...(nmU ? { pool: String(nmU.pool || '').slice(0, 80) } : {}), retryAfter: 0, identity: null, reason, n: list.length, groups: [], counts: { hour: 0, day: 0, instanceDay: 0 }, limits: limits() };
       heldWords(v);   // 主开发 r3197: an unnamed slot while the accounts list is unread says so, as the single turn's refusal does
       if (list.length) sayRefusal({ reason, sessionId: unnamed && unnamed.sessionId, sessionName: unnamed && unnamed.sessionName, identity: null, key: null, v, now, inbox: false });
       return v;
@@ -829,7 +834,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       for (const r of off.values()) log(`[spend] bulk-resume: ${r.n} on ${r.identity.name || r.identity.key} left stopped — ${r.why}: ${r.detail || ''}`);
       return { ...v, holds: named.filter((it) => !off.has(it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, hold: null })),
         skipped: [...named.filter((it) => off.has(it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, why: off.get(it.identity.key).why })),
-          ...resolved.filter((it) => !(it.identity && it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: null, why: 'identity-unknown' }))] };
+          ...resolved.filter((it) => !(it.identity && it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: null, why: noMemberFact(it.session || null) ? 'no-member' : 'identity-unknown' }))] };
     }
     const holds = named.map((it) => {
       const hold = `h${++holdSeq}`;

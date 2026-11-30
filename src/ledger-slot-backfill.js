@@ -309,6 +309,10 @@ function slotRecordFor(row, { keyMap, ledIdx, cleanBySid }) {
   // no in-flight request on any earlier token ⇒ undefined; every re-point
   // names what it left, null = the machine login ('__global__' in the shadow
   // rule), exactly as the walk rung's predecessor entry does.
+  // B-87fd (3) (A), 主开发 r6434 (a): an UNPLACED own row says the conversation had NO member from its time on — its `to` keeps the
+  // removed member only for older readers: refused by name, never re-keyed to that member (the row stays in the index, so no
+  // earlier row answers past it)
+  if (led && led.unplaced) return { why: `the slot ledger says the conversation had no member from ${_iso(Number(led.at))} (unplaced), so no member is named` };
   if (led) return { slot: led.to, rung: 'slot-ledger', repointAt: led.at, prevSlot: FIRST_LINK_WHYS.has(led.why) ? undefined : (led.from ?? null) };
   // ② the cleaned walk
   const w = walkAt(cleanBySid.get(row.sid), ts);

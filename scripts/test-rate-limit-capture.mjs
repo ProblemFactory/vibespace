@@ -206,7 +206,7 @@ fs.rmSync(dir, { recursive: true, force: true });
   ok(/session\._turnWallRefile;\s*\n\s*if \(refile && refile\.from === key && refile\.to\) \{/.test(eng)
     && /noteWallSignal\(session, \{ bucket: hit\.kind[^}]*key: pinKey,/.test(eng),
     '⑥ …the banner\'s WRITE follows a proven re-file while its SIGNAL keeps the pin (moving the signal drops the pinned member\'s own wall)');
-  ok(/function resolveUsageKey\(session\)[\s\S]{0,900}sessionBillingMember\(session, acct\)\.id/.test(eng), '⑥ VALUES follow the credential slot as well — there is no longer a "reading member" different from the billing member');
+  ok(/function resolveUsageKey\(session\)[\s\S]{0,900}const b = sessionBillingMember\(session, acct\);[\s\S]{0,120}acct = b\.id \|\| acct/.test(eng), '⑥ VALUES follow the credential slot as well — there is no longer a "reading member" different from the billing member');
   // 2.369.164 (batch 8, B-a5c0) moved the anchor sweep — and with it the
   // same-source rule — out of the engine into usage-estimator's
   // sweepAnchorGroup; the engine now only CALLS it. The invariant is pinned

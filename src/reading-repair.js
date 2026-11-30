@@ -491,6 +491,7 @@ function repairAttribution({ dataDir, historyDir, archiveDir, markers, transitio
     if (!keys.length) res.unjoinable++;
     const why = !keys.length
       ? 'no webui session key for this conversation (session-meta is gone) ⇒ the ledger cannot be asked about it'
+      : slot && slot.unplaced ? 'the slot ledger says it had no member then (unplaced: its account removed, none of its provider left to take it)'   // B-87fd (3) (A)
       : slot ? 'only the POOL DEFAULT answers for it — its own link is unknown, and the default is not evidence about a conversation that may have had one'
         : 'no slot transition on record';
     archived.push({ migration: id, at: Date.now(), store: 'attribution', reason: `attributed to ${r.acct} at ${new Date(r.ts).toISOString()}, after that login was ${m.state} at ${new Date(m.since).toISOString()}; ${why} ⇒ cannot re-attribute`, entry: r });

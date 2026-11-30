@@ -701,6 +701,9 @@ function authorizeUnattendedSpend({
   // B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2), r5570 N1): the engine's fact OF NOW — the conversation's pool reads «never»,
   // its member of this moment bills, and it is not there by a person's pin (computed at the ask, never a mark)
   poolWaits = false,
+  // B-87fd (3) (A), 主开发 r6417 / r6434: the engine's fact that the conversation has NO member (an unplaced conversation: its
+  // account removed, none of its provider left to take it) — { pool } or null. A refusal ADDED: nothing else here moves
+  noMember = null,
 } = {}) {
   const L = { ...BUDGET_DEFAULTS, ...(limits || {}) };
   const key = identity && identity.key ? String(identity.key) : null;
@@ -722,6 +725,9 @@ function authorizeUnattendedSpend({
   // against is not a ceiling. (Structurally rare — wallSlotFor answers
   // `__global__` for a session with no pool — so this is the wiring being
   // broken, which is exactly when spending must stop.)
+  // B-87fd (3) (A): A CONVERSATION WITH NO MEMBER is refused BY NAME before it is asked under any identity (never the pool's own id,
+  // never counted) — the guard fails closed for an identity it cannot name, and this one names why
+  if (noMember) return no('no-member', `this conversation has no account: place it — pick an account for it in pool "${String(noMember.pool || 'the pool').slice(0, 80)}"`, 0, null, { pool: String(noMember.pool || '').slice(0, 80) });
   if (!key) return no('identity-unknown', 'the credential slot this turn would bill could not be resolved');
   // A credential that CANNOT serve (expired/wiped login, no long-lived token)
   // spends nothing but a failed turn and a junk card. 'unknown' passes: P6.
@@ -1045,6 +1051,7 @@ const REFUSAL_WORDS = Object.freeze({
   'reading-unread': Object.freeze(["VibeSpace held {producer} in «{conversation}»: {account}'s usage reading cannot be told right now, so whether this turn would bill paid overage is unknown; it goes on by itself once the reading tells.", "VibeSpace held {producer}: {account}'s usage reading cannot be told right now, so whether this turn would bill paid overage is unknown; it goes on by itself once the reading tells."]),   // r3136 / r3285: the account's usage reading cannot be told (its For-you item carries the way out)
   'settings-unread': Object.freeze(['VibeSpace held {producer} in «{conversation}»: its settings could not be read, so the spending limits are not known and it starts none until they read again.', 'VibeSpace held {producer}: its settings could not be read, so the spending limits are not known and it starts none until they read again.']),   // B-225b
   'pool-waits': Object.freeze(["VibeSpace held {producer} in «{conversation}»: the account it is on bills, and its pool waits by its own setting rather than bill — only your own message sends it on.", "VibeSpace held {producer}: the account it is on bills, and its pool waits by its own setting rather than bill — only your own message sends it on."]),   // B-87fd (1), the pool's own setting (r5525 (2))
+  'no-member': Object.freeze(['VibeSpace held {producer} in «{conversation}»: this conversation has no account — place it in pool «{pool}».', 'VibeSpace held {producer}: a conversation has no account — place it in pool «{pool}».']),   // B-87fd (3) (A), 主开发 r6434 (c)
   'unknown-reason': Object.freeze(['VibeSpace refused a turn nobody typed in «{conversation}»: «{producer}» is not a declared reason.', 'VibeSpace refused a turn nobody typed: «{producer}» is not a declared reason.']),
   other: Object.freeze(['VibeSpace held {producer} in «{conversation}»: the spend ceiling refused it ({why}).', 'VibeSpace held {producer}: the spend ceiling refused it ({why}).']),
 });
@@ -1083,6 +1090,7 @@ const DOOR_WORDS = Object.freeze({
   reading: "This is VibeSpace failing closed, not a limit: the account's usage reading cannot be told. Its own item in For you says the way out (refresh the account's usage, or set its unreadable file aside); your own messages are never held.",   // r3136 / r3285
   settings: 'This is VibeSpace failing closed, not a limit: the hub could not read data/settings.json, so your limits are not known. Nothing was used up: turns nobody typed are judged again against your limits the moment the file reads again. The limits in Settings → Spending cannot help here.',   // B-225b
   pool: "This is the pool's own setting, not a limit: «When no account with quota left can take the work» in Manage Agents → «Members & placement…». Your own messages are never held.",   // B-87fd (1), the pool's own setting (r5525 (2))
+  place: 'Place it: pick an account for it in pool «{pool}» — Manage Agents → «Members & placement…», or answer its For-you card. Your own messages are never held.',   // B-87fd (3) (A): the door of a conversation with no account
   wiring: 'This is VibeSpace failing closed, not a limit: the Usage window lists the accounts and the hub log’s [spend] lines name the conversation — the limits in Settings → Spending cannot help here.',
 });
 // lane setting-doors pick 1 (2026-11-14): a refusal that names a value names where to change it — THE ROW, as its link
@@ -1105,7 +1113,7 @@ function spendRowOf(v) {
 function spendRowLink(v) { const row = spendRowOf(v); return row ? SL.settingLink(row) : ''; }
 /** PURE. The ceiling an 80 % warning is about. */
 function warnRowOf(warn) { return warn ? SPEND_ROW_KEYS[warn.scope === 'hour' ? 'perIdentityHour' : warn.scope === 'instance' ? 'perInstanceDay' : 'perIdentityDay'] : null; }
-const ROW_DOOR = Object.freeze({ 'hour-cap': 'spending', 'day-cap': 'spending', 'instance-cap': 'spending', 'switched-off': 'spending', 'switched-off-instance': 'spending', 'cap-unset': 'unset', 'cap-unset-instance': 'unset', 'overage-in-use': 'overage', 'identity-cannot-serve': 'usage', 'spend-control-reached': 'vendor', 'identity-unknown': 'wiring', 'ledger-unreadable': 'ledger', 'ledger-held-elsewhere': 'held', 'ledger-lock-unwritable': 'lock', 'ledger-lock-unreadable': 'lockread', 'settings-unread': 'settings', 'reading-unread': 'reading', 'pool-waits': 'pool', 'unknown-reason': 'wiring', other: 'wiring' });
+const ROW_DOOR = Object.freeze({ 'hour-cap': 'spending', 'day-cap': 'spending', 'instance-cap': 'spending', 'switched-off': 'spending', 'switched-off-instance': 'spending', 'cap-unset': 'unset', 'cap-unset-instance': 'unset', 'overage-in-use': 'overage', 'identity-cannot-serve': 'usage', 'spend-control-reached': 'vendor', 'identity-unknown': 'wiring', 'ledger-unreadable': 'ledger', 'ledger-held-elsewhere': 'held', 'ledger-lock-unwritable': 'lock', 'ledger-lock-unreadable': 'lockread', 'settings-unread': 'settings', 'reading-unread': 'reading', 'pool-waits': 'pool', 'no-member': 'place', 'unknown-reason': 'wiring', other: 'wiring' });
 const SPENT_ROWS = 6;
 const CAP_OF = Object.freeze({ 'hour-cap': ['perIdentityHour', 'hour'], 'day-cap': ['perIdentityDay', 'day'], 'instance-cap': ['perInstanceDay', 'instance'] });
 /** a producer as words: a declared reason says its `what` in the viewer's language; a legacy stamp says so */
@@ -1131,6 +1139,7 @@ function refusalI18n(v, { sessionName = null, behind = null } = {}) {
     producer, account, ...(conversation ? { conversation } : {}), next, why: String(v.why || ''),
     ...(capOf ? { cap: Number(L[capOf[0]]) || 0, scope: capOf[1] } : {}),
     ...(row === 'identity-cannot-serve' ? { state: String(v.credentialState || 'signed out') } : {}),
+    ...(row === 'no-member' ? { pool: String(v.pool || '').slice(0, 80) } : {}),   // B-87fd (3) (A)
   };
   const text = { key: REFUSAL_WORDS[row][conversation ? 0 : 1], params };
   const c = v.counts || {};
@@ -1138,6 +1147,7 @@ function refusalI18n(v, { sessionName = null, behind = null } = {}) {
   detail.push(account ? { key: LINE_WORDS.account, params: { account } } : { key: LINE_WORDS.accountUnknown });
   if (row === 'settings-unread') { /* B-225b: no count is said against limits that are not known */ }
   else if (row === 'pool-waits') { /* r5584 (s2): the pool's own setting, never a limit — no count is said */ }
+  else if (row === 'no-member') { /* B-87fd (3) (A): a conversation with no account — no count is said, none was touched */ }
   else if (row === 'ledger-unreadable' || row === 'ledger-held-elsewhere' || row === 'ledger-lock-unwritable' || row === 'ledger-lock-unreadable') { /* B-3b0f / B-ef83: no count can be said — the ledger they live in could not be read, or another process keeps it */ }
   else if (account && v.counts) detail.push({ key: LINE_WORDS.counts, params: { hour: c.hour || 0, hourCap: Number(L.perIdentityHour) || 0, day: c.day || 0, dayCap: Number(L.perIdentityDay) || 0, instance: c.instanceDay || 0, instanceCap: Number(L.perInstanceDay) || 0 } });
   else if (v.counts) detail.push({ key: LINE_WORDS.countsInstance, params: { instance: c.instanceDay || 0, instanceCap: Number(L.perInstanceDay) || 0 } });   // r3: identity-unknown kept «(instance 7/800)» only in English
@@ -1158,7 +1168,7 @@ function refusalI18n(v, { sessionName = null, behind = null } = {}) {
   if (by.length > SPENT_ROWS) detail.push({ key: LINE_WORDS.more, params: { n: by.length - SPENT_ROWS }, more: by.slice(SPENT_ROWS).map(spentRow) });
   const door = waits ? 'waiting' : ROW_DOOR[row];
   const rowKey = spendRowOf(v);   // lane setting-doors pick 1: the row this refusal names, as its link
-  detail.push(door === 'usage' ? { key: DOOR_WORDS.usage, params: { account } } : rowKey && DOOR_LINK_WORDS[door] ? { key: DOOR_LINK_WORDS[door], params: { link: SL.settingLink(rowKey) } } : { key: DOOR_WORDS[door] });
+  detail.push(door === 'usage' ? { key: DOOR_WORDS.usage, params: { account } } : door === 'place' ? { key: DOOR_WORDS.place, params: { pool: String(v.pool || '').slice(0, 80) } } : rowKey && DOOR_LINK_WORDS[door] ? { key: DOOR_LINK_WORDS[door], params: { link: SL.settingLink(rowKey) } } : { key: DOOR_WORDS[door] });
   return { text, detail, door };
 }
 

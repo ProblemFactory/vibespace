@@ -889,6 +889,8 @@ const spendGuard = require('./spend-guard.js').create({
   dataDir: path.join(rootDir, 'data'),
   serverSetting,
   identityOf: (session) => fireIdentityFor(session),
+  // B-87fd (3) (A), 主开发 r6434 (c): a conversation with NO member — refused by name before any identity (its pool named for the door)
+  noMemberOf: (session) => { const np = unplacedOfSession(session); if (!np) return null; let a = null; try { a = accounts.get(session._accountId); } catch { } return { pool: (a && a.name) || 'the pool', since: np.since }; },
   listHeld: () => accountsHeld(),   // r3088: a refusal while the accounts list is unread names that cause
   readCacheFor: (key) => readRawReading(key),   // r3136: the guard reads the UNREAD mark as «overage unknown by name»
   readingItemOpen: (key, kind) => usageReadingForYou.noteHeld(key, kind),   // r3285 (1): the producer's item, truly OPEN (filed when not)
@@ -1414,7 +1416,7 @@ function resolveUsageKey(session) {
       // "follow the observation" filed every hot-switched session's readings
       // under the account it started on. The link, slot-validated, is the
       // only identity we can actually prove is being read.
-      acct = sessionBillingMember(session, acct).id || acct;
+      { const b = sessionBillingMember(session, acct); if (b.slotReason === 'unplaced') return null; acct = b.id || acct; }   // B-87fd (3) (A): no member → null (never the pool's id, never the machine's login below)
     }
   } catch {}
   // The two CLIs' machine logins are DIFFERENT identities and always were —
@@ -2306,6 +2308,36 @@ function heldPoolUnknown(session, out = null) {   // `out`: r5109 — out.why = 
   if (out && r) out.why = (r.origin === 'unknown' && r.why) || null;
   return !!(r && r.origin === 'unknown');
 }
+/** B-87fd (3) (A), 主开发 r6417 / r6434: does this pooled conversation have NO member? The member removal writes the mark and the
+ *  ledger's row together (accounts._unplace); the mark is the in-memory index asked FIRST (no ledger walk on the hot paths), and
+ *  with a mark the RECORD answers when it reads — its one answer is the unplaced row (slotAt: id null, `since`). A held ledger, or
+ *  an old record with the mark and no row, is answered by the mark (today's own fact): «no member» all the same — never the pool's
+ *  own id, never the default. A conversation on a paired machine is never asked here. → { since, by: 'record'|'mark' } or null */
+const _noMemberSaid = new Set();
+function unplacedOfSession(session, poolId = null) {
+  try {
+    const pid = poolId || (session && session._accountId) || null;
+    if (!pid || !session || session.host || pid !== session._accountId) return null;
+    const a = accounts.get(pid);
+    if (!a || a.type !== 'pooled' || !a.unplaced) return null;   // no mark on the pool: nothing of it is unplaced (the fast answer)
+    const sid = session._webuiId || null;
+    let mark = sid ? accounts.unplacedOf(pid, sid) : null;
+    if (!mark) { let linked = false; try { linked = !!sid && RR.entryExists(accounts.sessionPoolLinkPath(pid, sid)); } catch { } if (!linked) mark = accounts.unplacedOf(pid, null); }
+    if (!mark) return null;
+    let one = null;
+    try { one = slotTransitions.slotAt(sid, Date.now(), { poolId: pid }); } catch (e) { if (isLedgerHeld(e)) return { since: Number(mark.at) || null, by: 'mark' }; return { since: Number(mark.at) || null, by: 'mark' }; }   // HELD: the mark answers
+    if (one && one.unplaced) return { since: Number(one.since) || null, by: 'record' };
+    return { since: Number(mark.at) || null, by: 'mark' };   // an old record (the mark, no row): the mark answers
+  } catch { return null; }
+}
+/** r6434 (b): a wall or a reading that arrives for a conversation with NO member is filed nowhere — said ONCE a conversation and kind */
+function noMemberDropped(session, what) {
+  const k = `${(session && session._webuiId) || '?'}|${what}`;
+  if (_noMemberSaid.has(k)) return;
+  if (_noMemberSaid.size > 2000) _noMemberSaid.delete(_noMemberSaid.values().next().value);
+  _noMemberSaid.add(k);
+  console.log(`[pool] ${(session && session._webuiId) || '?'}: a ${what} arrived for a conversation with no member (no-member) — filed nowhere, never under the pool's own id`);
+}
 /** THE member a pooled session's requests are BILLED to: its link, validated
  *  against the credential slot. Every blocking decision uses this — the wall's
  *  demotion target, the verdict order, the per-session switch's `currentId`,
@@ -2320,6 +2352,9 @@ function sessionBillingMember(session, poolId) {
     const hs = validateHeldSlot(poolId, held);
     return { id: held, linkedId: held, slotOk: hs.ok, slotReason: hs.reason, held: true };
   }
+  // B-87fd (3) (A): a conversation with NO member answers no member — slot reason `unplaced`, never the default
+  const np = unplacedOfSession(session, poolId);
+  if (np) return { id: null, linkedId: null, slotOk: false, slotReason: 'unplaced', unplaced: np };
   let linkedId = null;
   try { linkedId = accounts.poolCurrentFor(poolId, session?._webuiId || null) || null; } catch { }
   const slot = validateBillingSlot(poolId, linkedId);
@@ -2341,7 +2376,7 @@ function wallSlotFor(session) {
     const a = poolId && accounts.get(poolId);
     if (a && a.type === 'pooled') {
       const b = sessionBillingMember(session, poolId);
-      return { key: b.id || poolId, slotOk: !!b.slotOk && !!b.id, slotReason: b.slotReason };
+      return { key: b.id || (b.slotReason === 'unplaced' ? null : poolId), slotOk: !!b.slotOk && !!b.id, slotReason: b.slotReason };   // B-87fd (3) (A): no member → null, never the pool's own id
     }
   } catch { }
   const key = usageCacheKeyFor(session);
@@ -3731,6 +3766,7 @@ function demoteWalledAccount(session, sigs) {
   if (!a || a.type !== 'pooled') return { demoted: false, reason: 'not-pooled' };
   const last = sigs.length ? sigs[sigs.length - 1] : null;
   const wallKey = (last && last.key) || wallKeyFor(session);
+  if (!wallKey) return { demoted: false, reason: 'no-member', key: null, walls: [], slotMatch: false, buckets: [] };   // B-87fd (3) (A): a conversation with no member demotes nobody
   const ids = new Set([wallKey]);
   try { for (const id of usageIdentityAccountIds(wallKey)) ids.add(id); } catch { }
   const slot = sessionBillingMember(session, poolId);
@@ -4238,7 +4274,7 @@ function liveQuotaKeyFor(session) {
   // a pool wrapper never owns quota — the reading belongs to the member its
   // app-server HOLDS (stamped at spawn: it cannot hot-switch, see
   // heldPoolMemberFor), else the pool's CURRENT member (no stamp)
-  try { const a = accounts.get(key); if (a && a.type === 'pooled') key = heldPoolMemberFor(session, key) || accounts.poolCurrentFor(key, session._webuiId) || accounts.poolCurrent(key) || key; } catch { }
+  try { const a = accounts.get(key); if (a && a.type === 'pooled') key = heldPoolMemberFor(session, key) || (unplacedOfSession(session, key) ? null : (accounts.poolCurrentFor(key, session._webuiId) || accounts.poolCurrent(key) || key)); } catch { }   // B-87fd (3) (A): no member → null, never the default
   return key;
 }
 /** B-87fd follow: a running local codex chat conversation that MIGHT hold `key` (its pool lists it, or the pool's link is it) but whose
@@ -4764,6 +4800,7 @@ function recordRateLimitEventNow(session, msg) {
     const sig = quotaSourceFor(session.backend).signalFromStream(msg);
     let ev = sig && sig.source === 'rate_limit_event' ? sig.ev : null;
     if (!ev) return;
+    if (unplacedOfSession(session)) { noMemberDropped(session, ev.status === 'rejected' ? 'wall' : 'reading'); return; }   // B-87fd (3) (A), r6434 (b)
     // r3044 (2): NOT FILED while the list is unread — said once a conversation (never under a key no account owns)
     { const lh = session && session._accountId ? accountsHeld() : null; if (lh) { sayHeldOnce('reading:' + (session._webuiId || '?'), lh, `[usage] rate-limit-event: ${session._webuiId || '?'}'s readings are not filed — the accounts list could not be read (${lh.code || 'unread'})`); return; } }
     // THE MODEL-CAP LANE IS NAMED BEFORE ANYTHING READS THE EVENT'S KIND
@@ -5801,7 +5838,7 @@ function cacheFactsOf(session, now = Date.now()) {
   const harness = s.backend || 'claude';
   let acct = null; try { acct = s._accountId ? accounts.get(s._accountId) : null; } catch { acct = null; }
   const apiKey = !!acct && (acct.type || 'api') === 'api';
-  let onCredits = false; try { onCredits = overageState(readRawUsageCache(usageCacheKeyFor(s))).inUse === 'yes'; } catch { onCredits = false; }
+  let onCredits = false; try { const k0 = usageCacheKeyFor(s); onCredits = !!k0 && overageState(readRawUsageCache(k0)).inUse === 'yes'; } catch { onCredits = false; }   // B-87fd (3) (A): no member reads no cache (never a file named for nobody)
   const inferredTtl = cacheTtlSecFor({ harness, apiKey, onCredits });
   const fact = Number(s._lastRequestAt) && s._cacheFact && typeof s._cacheFact === 'object' ? s._cacheFact : null;
   const recordTtl = fact && Number(fact.ttlSec) > 0 ? Number(fact.ttlSec) : null;
@@ -7204,6 +7241,7 @@ function markLimitBannerNow(session, text) {
     // TURN-PINNED (r3): the banner is usually the SECOND record of a rejection
     // whose first record already re-pointed the link, so asking for the slot
     // fresh here marked the member the pool had just moved TO.
+    if (unplacedOfSession(session)) { noMemberDropped(session, 'wall'); return; }   // B-87fd (3) (A), r6434 (b): a banner for a conversation with no member
     const slot = rejectionSlotFor(session);
     const pinKey = slot.key || readingSlotFor(session).key || usageCacheKeyFor(session);
     // …but the WRITE follows a re-file this turn PROVED (wallRecordTarget). The
