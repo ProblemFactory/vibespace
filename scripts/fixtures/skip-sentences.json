@@ -5,7 +5,7 @@
   "scripts/test-agy-wall-signal.mjs": 1,
   "scripts/test-architecture.mjs": 7,
   "scripts/test-auto-resume.mjs": 1,
-  "scripts/test-browser-login.mjs": 1,
+  "scripts/test-browser-login-reds.mjs": 1,
   "scripts/test-channel-agent-watch.mjs": 1,
   "scripts/test-channel-store.mjs": 1,
   "scripts/test-channel-touch.mjs": 2,
