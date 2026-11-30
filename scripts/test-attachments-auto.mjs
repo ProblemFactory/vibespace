@@ -10,7 +10,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { anchored } from './scratch.mjs';   // FIRST after node's own (§113); anchored(): the reds' edits, by their anchor
+import { anchored, scratch } from './scratch.mjs';   // FIRST after node's own (§113); anchored(): the reds' edits, by their anchor
 import { mutantCopies } from './mutant-copy.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -94,6 +94,109 @@ console.log('⑤ the settings row (r6655): the steps as one choice row, the stor
   ok(/'channels\.attachmentAutoMB': \{ dflt: 200, min: -1, max: 1048576 \}/.test(E), 'the engine\'s bound: default 200, -1 (no limit) its lowest value, 1 TB its highest');
   const UI = require('node:fs').readFileSync(path.join(REPO, 'src/lib/settings-ui.js'), 'utf8');
   ok(/this\.settings\.set\(path, schema\.numeric \? Number\(select\.value\) : select\.value\)/.test(UI), 'the settings window stores a numeric choice as a NUMBER (a later step added changes no stored value)');
+}
+
+console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fetches through the one road behind its gates');
+{
+  const fs = require('node:fs');
+  const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
+  const CH = require(path.join(REPO, 'src/channels/index.js'));
+  const fake = require(path.join(REPO, 'src/channels/fake.js'));
+  const REC = require(path.join(REPO, 'src/channel-record.js'));
+  const ROOT = scratch('att-auto');
+  const quiet = { log() {}, warn() {}, error() {} };
+  const settle = async (pred, ms = 4000) => { for (let i = 0; i < ms / 5; i++) { if (pred()) return true; await new Promise((r) => setTimeout(r, 5)); } return pred(); };
+  // a scripted vendor: one conversation, its messages each with ONE file; each file's bytes and stated size scripted
+  const worldOf = (files) => {
+    const W = { recs: [], calls: [], script: {} };
+    files.forEach((f, i) => W.recs.push({ vendorId: `m${i}`, at: Date.UTC(2026, 10, 30, 12, 0, i), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: f.name, attachments: [{ id: `f${i}`, name: f.name, mime: f.mime || 'application/pdf', bytes: f.stated }] }));
+    files.forEach((f, i) => { W.script[`f${i}`] = f; });
+    return W;
+  };
+  const moduleOf = (W) => ({
+    kind: 'pics',
+    caps: { ...fake.fakePoll.caps, receive: 'poll', attachments: 'fetch', olderHistory: 'page', budget: { unit: 'request', default: 600, settingKey: null, metered: true } },
+    create(record, deps) {
+      const meter = deps.meter || (() => {});
+      const rec = (m) => REC.makeRecord({ adapterId: record.id, convId: 'room', vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: m.attachments, threadKey: 'room', raw: {} });
+      return {
+        auth: { async state() { return { state: 'connected', expiresAt: null, scopes: ['x'], why: null }; } },
+        async listConversations() { meter(1); return { conversations: [REC.makeConversation({ id: 'room', title: 'Room', kind: 'group', lastAt: W.recs[W.recs.length - 1].at })], cursor: null, complete: true }; },
+        async convCaps() { meter(1); return { read: 'yes', sendAs: [], why: 'read-only-mailbox', at: Date.now() }; },
+        async history() { meter(1); return { records: W.recs.map(rec), anchor: W.recs[W.recs.length - 1].vendorId, reachedAnchor: true, complete: true }; },
+        async older() { meter(1); return { records: [], exhausted: true }; },
+        async fetchAttachment(id, { attachmentId } = {}) {
+          meter(1); W.calls.push(attachmentId);
+          const f = W.script[attachmentId] || {};
+          if (f.say === '429') throw new CH.ChannelError('rate-limited', 'HTTP 429', { retryable: true, detail: { retryAfterSec: 9 } });
+          return { data: Buffer.alloc(f.real || 16, 7), mime: f.mime || 'application/pdf', name: f.name };
+        },
+      };
+    },
+  });
+  const MB = 1024 * 1024;
+  async function rig(name, files, { mb = 200, seams = {} } = {}) {
+    const W = worldOf(files), registry = CH.createChannelRegistry();
+    registry.register(moduleOf(W));
+    const dataDir = path.join(ROOT, name);
+    fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'pics', kind: 'pics', label: 'pics', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0 }] }));
+    const eng = ENG.create({ dataDir, registry, env: {}, now: () => Date.now(), broadcast: () => {}, serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? mb : undefined), liveSessions: () => [], log: quiet, autoSeams: seams });
+    await eng.pass('pics', { force: true });
+    return { W, eng, dataDir };
+  }
+  const OPEN = { floorHold: async () => null, share: () => null };   // stand-ins: the floor read above it, the background share has room
+  const files = [{ name: 'small.pdf', stated: 10 * MB, real: 64 }, { name: 'big.mp4', stated: 300 * MB, real: 64 }, { name: 'lark.bin', stated: null, real: 64 }];
+  {
+    const R = await rig('held', files);   // the seams as this base ships them: every one HOLDS (r6691)
+    await new Promise((r) => setTimeout(r, 120));
+    const v = R.eng.autoView('pics');
+    ok(R.W.calls.length === 0 && v.paused && v.paused.why === 'unread' && v.queued === 3, 'r6691: in this base the floor\'s reader is not here — its seam HOLDS: three files queued, NOTHING fetched by itself, the card says paused (unread)', { calls: R.W.calls, v });
+  }
+  {
+    const R = await rig('open', files, { seams: OPEN });
+    await settle(() => R.W.calls.length >= 2);
+    await new Promise((r) => setTimeout(r, 60));
+    const spec = (i) => ({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, att: `f${i}` });
+    const g0 = await R.eng.store.files.get(spec(0)), r1 = await R.eng.store.files.recordOf(spec(1));
+    ok(JSON.stringify(R.W.calls.slice().sort()) === '["f0","f2"]' && g0 && g0.file && r1 && r1.over && r1.over.by === 'length' && r1.over.size === 200 * MB,
+      'the live sync\'s stored message: the 10 MB file and the size-less one FETCHED BY THEMSELVES and kept; the 300 MB one NOT fetched — remembered over by its length', { calls: R.W.calls, over: r1 && r1.over });
+    const before = R.W.calls.length;
+    R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
+    await new Promise((r) => setTimeout(r, 120));
+    ok(R.W.calls.length === before, 'never paid twice (A3): handed again, the kept files and the remembered over-size one are NOT asked of the vendor again', { before, after: R.W.calls.length });
+  }
+  {
+    const R = await rig('cut', [{ name: 'lark.bin', stated: null, real: 3 * MB }], { mb: 0, seams: OPEN });
+    await new Promise((r) => setTimeout(r, 120));
+    ok(R.W.calls.length === 0, 'Off: nothing is fetched by itself (the RED of the door\'s first line: the release fetched nothing either — here the size says so)');
+  }
+  {
+    // the bound cut on an unstated size (A7): a 1 MB setting is not a step a person picks — the stored number still works as itself
+    const R = await rig('bound', [{ name: 'lark.bin', stated: null, real: 3 * MB }], { mb: 1, seams: OPEN });
+    await settle(() => R.W.calls.length >= 1); await new Promise((r) => setTimeout(r, 80));
+    const spec = { account: 'pics', kind: 'pics', conv: 'room', msg: 'm0', att: 'f0' };
+    const g = await R.eng.store.files.get(spec), rc = await R.eng.store.files.recordOf(spec);
+    ok(R.W.calls.length === 1 && (!g || !g.file) && rc && rc.over && rc.over.by === 'cut' && rc.over.size === MB, 'an UNSTATED size (A7): its stream cut at the size — nothing lands by itself, remembered over by the cut', { rc: rc && rc.over });
+  }
+  {
+    const R = await rig('slow', [{ name: 'a.pdf', stated: 1 * MB, real: 16, say: '429' }], { seams: OPEN });
+    await settle(() => R.W.calls.length >= 1); await new Promise((r) => setTimeout(r, 80));
+    const v = R.eng.autoView('pics');
+    ok(R.W.calls.length === 1 && v.waiting && v.waiting.sec > 0 && v.queued === 1, 'the vendor\'s «slow down» (429) is obeyed for its stated time — the file stays queued, the card says waiting', v);
+  }
+  {
+    const R = await rig('door', files, { seams: { ...OPEN, floorHold: () => new Promise(() => {}) } });   // a floor read that never answers
+    const t0 = Date.now(), a = R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'walk' });
+    ok(a && typeof a.queued === 'number' && !(a instanceof Promise) && Date.now() - t0 < 50, 'the DOOR answers at once (a count, never a promise) — even while the worker waits on a floor read that never answers', a);
+  }
+  {
+    const R = await rig('keep', files, { seams: { ...OPEN, olderPage: async () => ({ records: [], done: true }) } });
+    const rec = () => JSON.parse(fs.readFileSync(path.join(R.dataDir, 'channels', 'adapters.json'), 'utf8')).adapters.find((x) => x.id === 'pics');
+    await settle(() => rec() && rec().autoKeep && rec().autoKeep.done === true);
+    const k1 = rec().autoKeep;
+    ok(k1 && k1.by === 'update' && k1.done === true && k1.mb === 200, 'F2: the update\'s ONE start — the keep pass ran once for the account, recorded on its record (it never starts again by itself)', k1);
+  }
 }
 
 console.log(failed ? `\nFAILED (${passed} passed, ${failed} failed)` : `\nALL PASS (${passed})`);

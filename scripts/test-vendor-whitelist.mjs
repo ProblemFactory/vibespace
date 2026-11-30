@@ -905,9 +905,25 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
     const reach = pos("if (agent && !(ctx && ctx.kind === 'agent' && stillSees(ctx, adapterId, convId))) return ACL.notFound();");
     rows.push(['AGENT REACH FIRST: an agent\'s call asks the read route\'s reach (stillSees — the uniform not-found) BEFORE the cache is asked', /const agent = by === 'agent';/.test(body) && reach > 0 && cache > reach, JSON.stringify({ reach, cache })]);
     const share = pos('if (agent) { const sh = agentShareRefusal(rec, e); if (sh) return sh; }');
-    rows.push(['AGENT SHARE: an agent\'s fetch asks the agents\' share (agentShareRefusal) after the verdict\'s `fetch` and before the one vendor call, and its charge is the agents\'', share > gate && gate > 0 && call > share && /spendAs\(agent \? 'agent' : 'owner', /.test(body.slice(share, call)), JSON.stringify({ gate, share, call })]);
+    rows.push(['AGENT SHARE: an agent\'s fetch asks the agents\' share (agentShareRefusal) after the verdict\'s `fetch` and before the one vendor call, and its charge is the agents\'', share > gate && gate > 0 && call > share && /spendAs\(agent \? 'agent' : by === 'auto' \? 'auto' : 'owner', /.test(body.slice(share, call)), JSON.stringify({ gate, share, call })]);
     const bare = E.match(/(?<![.\w$])attachment\(/g) || [];
-    rows.push(['ON-DEMAND: inside the engine `attachment(` is never INVOKED — its definition is the only bare occurrence (no ingest / timer / view prefetches a picture through it)', bare.length === 1 && /async function attachment\(/.test(E), `bare occurrences: ${bare.length}`]);
+    // B-5ab4 part B UNIT 2 (lane bl-vault, 主开发 r6691, deliberately): THE THIRD INVOKER — the fetch of a STORED message's files BY ITSELF.
+    // Its ground: the owner's own words of 2026-11-30 («附件单文件小于200MB的就自动抓下来», the size a setting whose top is no limit). Inside
+    // the engine `attachment(` is INVOKED exactly ONCE — in the worker autoOne, `by: 'auto'`, its bound the size's and its gate the
+    // account's BACKGROUND share; the worker runs only from the door attachmentsAuto (whose callers are the live sync's appends and the
+    // keep pass), pauses under the disk's floor, fetches nothing when the size is Off, obeys the vendor's «slow down» — and no timer of
+    // its own starts it (its one setTimeout RESUMES a queue a stored message filled). No other caller, no other vendor road.
+    const bareCalls = (E.match(/(?<![.\w$])attachment\((?!adapterId, convId, attId)/g) || []).length;
+    const ao = E.indexOf('async function autoOne('), aoBody = ao < 0 ? '' : E.slice(ao, E.indexOf('\n  }\n', ao));
+    const doorAt = E.indexOf('function attachmentsAuto('), door = doorAt < 0 ? '' : E.slice(doorAt, E.indexOf('\n  }\n', doorAt));
+    const autoBlock = (() => { const a = E.indexOf('const autoQ = new Map()'), b = E.indexOf('const autoView = ', a); return a < 0 || b < 0 ? '' : E.slice(a, b); })();
+    const doorCallers = (E.match(/(?<![.\w$])attachmentsAuto\(/g) || []).length;   // the definition, autoAfter's one call, the keep pass's one call
+    const afterCalls = (E.match(/autoAfter\((?:rec\.id|adapterId), convId, w\);/g) || []).length;
+    rows.push(['BY ITSELF (the third invoker, the owner\'s ruling 2026-11-30): inside the engine `attachment(` is invoked ONCE beside its definition — in autoOne, `by: \'auto\'`, the size\'s bound, the floor\'s room and the BACKGROUND share as its gate',
+      bare.length === 2 && bareCalls === 1 && /async function attachment\(/.test(E) && /await attachment\(rec\.id, it\.conv, it\.att, \{ msg: it\.msg, by: 'auto', bound: v\.bound, room: autoRoom, gate: \(r0, e0\) => seamShare\(r0, e0\) \}\)/.test(aoBody), `bare occurrences: ${bare.length}, invocations ${bareCalls}`]);
+    rows.push(['BY ITSELF: its gates before any vendor call — the size Off fetches nothing (the door), the PURE verdict and bound, the disk\'s floor (unread HOLDS), the vendor\'s «slow down» obeyed; started ONLY by a stored message (the live sync\'s appends) or the keep pass, never by a timer of its own',
+      /if \(AA\.boundOf\(autoSetting\(\)\) === 0\) return \{ queued: 0, dropped: 0 \};/.test(door) && /const v = AA\.verdictOf\(/.test(aoBody) && /const hold = await seamFloor\(\);/.test(autoBlock) && /if \(hold\) \{ autoResumeIn\(/.test(autoBlock) && /st\.slowUntil = now\(\) \+ /.test(aoBody)
+        && doorCallers === 3 && afterCalls === 4 && !/setInterval\(/.test(autoBlock) && (autoBlock.match(/setTimeout\(/g) || []).length === 1, JSON.stringify({ doorCallers, afterCalls })]);
     return rows;
   };
   const serverTexts = {};

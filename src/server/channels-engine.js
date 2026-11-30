@@ -134,6 +134,7 @@ const Drain = require('../channel-drain.js');
 const DiskFree = require('../disk-free.js');   // B-5ab4 step 3A: the by-itself floor (one rule, one reader)
 const WalkStep = require('../walk-step.js');   // B-5ab4 step 3A (主开发 r7394 / r7395): the earlier-messages walk's ONE writer, PURE
 const Budget = require('../channel-budget.js');   // lane gmail-quota-share: the per-account vendor budget is LEARNED from the vendor's refusals (AIMD, PURE)
+const AA = require('../attachment-auto.js');   // B-5ab4 part B unit 2 (lane bl-vault): a stored message's files fetched by themselves — PURE judgement
 const ChannelSettings = require('../channel-settings.js');   // B-df40 part 3: the vendor budget / pace rows SETTING_BOUNDS derives
 // R3 (2026-09-26, "lark图像不能预览吗？"): THE ONE ORDER an attachment request is
 // judged in — cache first, a remembered refusal, ours only, fetchable, enabled,
@@ -505,6 +506,10 @@ function create(deps = {}) {
     deliver = null,
     // The setting reader (`channels.pushCoalesceSeconds`, fence 12).
     serverSetting = () => undefined,
+    // B-5ab4 part B unit 2 (主开发 r6691): the fetch-by-itself's SEAMS while their readers are not in this base — each HOLDS by default
+    // (nothing is fetched by itself); the form wires the real ones (lane lg-providers' disk floor and background share, lane lg-rewind's
+    // backwards pager). A suite hands stand-ins.
+    autoSeams = {},
     // B-eca3: the collect window of a direct send's receipt (channel-policy COLLECT_WINDOW_MS) — a CONSTANT, never a setting
     // (no schema row ever named it); a suite shortens it here (null ⇒ the constant).
     collectWindowMs = null,
@@ -2530,6 +2535,7 @@ function create(deps = {}) {
   async function landById(rec, e, convId, r) {
     const key = `${rec.id}/${convId}`;
     const w = store.appendRecords(rec.id, convId, [r.record]);
+    autoAfter(rec.id, convId, w);   // B-5ab4 unit 2: the fresh records' files queued to be fetched by themselves (answers at once)
     if (r.rootPatch) store.widenPlaces(rec.id, convId, [r.rootPatch], { src: 'byid' });
     const separate = threadsRow(registry.capsOf(rec.kind)).listing === 'separate';
     const fresh = Array.isArray(w.fresh) ? w.fresh : [];
@@ -3273,6 +3279,7 @@ function create(deps = {}) {
       if (Array.isArray(r.changed)) for (const id of r.changed.slice(0, DUE_HINTS_MAX)) if (id && String(id) !== String(convId)) hints.add(String(id));
       // 1. the LOG first — durable before anything claims progress
       const w = store.appendRecords(rec.id, convId, r.records, { poll: true });   // r7787 (a): the POLL's own ingest — it comes back to this conversation (its dedup set held hot)
+      autoAfter(rec.id, convId, w);   // B-5ab4 unit 2: the fresh records' files queued to be fetched by themselves (answers at once)
       appended += w.appended; duplicates += w.duplicates;
       if (w.appended > 0) olderChanged(e, convId);   // rule 19: a record arrived — the "nothing older" memory is forgotten
       if (Array.isArray(w.freshAt)) freshAt.push(...w.freshAt);
@@ -4872,6 +4879,7 @@ function create(deps = {}) {
       // B-5ab4 step 3A U2: THE EARLIER-MESSAGES WALK as the card words it (channel-caps walkLines): the adapter's walk or why none,
       // the hub's keeping (bounded ⇒ no control), the person's record, the account's logs' size on disk (read off the loop)
       ...(() => { const c = registry.capsOf(rec.kind); return { walkKind: c.walk || null, walkWhy: c.walkWhy || null }; })(), walkBounded: !historyKept(), walk: walkView(rec), walkLogBytes: walkLogBytesOf(rec), walkLogPartial: walkLogPartialOf(rec),
+      auto: autoView(rec.id),   // B-5ab4 unit 2: what the card says of the fetch by itself
       scheduler: schedulerView(rec, t),
       attachments: { ...store.attachmentUsage(rec.id), budgetBytes: attachmentBudgetBytes(), fetch: registry.capsOf(rec.kind).attachments === 'fetch' },
       linkedAt: rec.linkedAt || null,
@@ -5407,6 +5415,7 @@ function create(deps = {}) {
         }
         const batch = [ev.record]; batch.placeSrc = 'event';   // verify r1 F6: a push-delivered copy that widens a stored place names its source
         const w = store.appendRecords(rec.id, convId, batch);   // DURABLE — the ack is this function's return
+        autoAfter(rec.id, convId, w);   // B-5ab4 unit 2: the fresh records' files queued to be fetched by themselves (answers at once)
         if (w.appended) olderChanged(e, convId);   // rule 19 (verify r7): a record the PUSH lane appended forgets the "nothing older" memory, like the poll's
         if (w.appended) { p.samples = caps.pushSamplesAdd(p.samples, { at: t, n: w.appended, p: 0 }); p.missRate = caps.pushMissRate(p.samples, t).rate; }
         afterPush(rec, e, convId, w);
@@ -6418,6 +6427,110 @@ function create(deps = {}) {
    */
   // verify r1 (lane channel-attach-read): the key names the MESSAGE too — a Gmail part id (`part:1`) repeats in every mail
   // of a thread, so one mail's formatted body and the next mail's PDF shared one cache file, one flight and one refusal
+  // ── B-5ab4 step 3 part B, UNIT 2 (lane bl-vault, 主开发 r6653 / r6655 / r6691; the rulings r6592 F1, F2, A1–A9): A STORED MESSAGE's FILES
+  // FETCHED BY THEMSELVES. The owner: «附件单文件小于200MB的就自动抓下来，其它的等我用的时候再抓，一样不删». The ONE door `attachmentsAuto`
+  // only QUEUES and answers at once (every place the live sync appends records calls it; the walk's landed records, at the form). One
+  // worker fetches one file at a time through the engine's ONE road, attachment(…, { by: 'auto' }) — the vendor whitelist's third invoker
+  // (§7, its own rows) — behind its gates: the size setting (Off fetches nothing; PURE src/attachment-auto.js judges and bounds), the
+  // disk's floor (unread HOLDS), the account's BACKGROUND share only (never ahead of a person's open), the vendor's «slow down» obeyed.
+  // The finds are written on unit 1's record (store.files.mark) and never paid twice. Started ONLY by a stored message or by the keep
+  // pass's two starts — never by a timer of its own: a «slow down» or the floor's pause RESUMES the queue a stored message filled.
+  const autoQ = new Map(), autoSt = new Map();   // adapterId → queue · adapterId → { paused, slowUntil, waitCode, said } (the keep pass: rec.autoKeep, persisted)
+  let autoBusy = false, autoWake = null;
+  const autoStOf = (id) => { let x = autoSt.get(id); if (!x) { x = { paused: null, slowUntil: 0, waitCode: null, said: false }; autoSt.set(id, x); } return x; };
+  const autoRecOf = (id) => adapterRecords().adapters.find((r) => r.id === id) || null;
+  /** THE KEEP PASS's RECORD on the account (adapters.json): { owed, from, done, mb, by } — mb the size it last started for */
+  function autoKeepSet(rec, next) { rec.autoKeep = next; saveAdapters().catch((err) => log.warn(`[channels] ${rec.id}: the keep pass's state could not be written (${err && err.message}) — it is owed again at the next start`)); }
+  /** ITS TWO STARTS (F2): the update that brings this unit — ONCE, the record says it ran — and a person's RAISE of the size (read
+   *  when the live sync next runs: a lowering is remembered, nothing started). Never a timer, never again by itself. */
+  function autoStarts(rec) {
+    const cur = AA.autoMBOf(autoSetting()), k = rec.autoKeep;
+    if (!k || typeof k !== 'object') { autoKeepSet(rec, { ...AA.owe({}, null), mb: cur, by: 'update' }); return autoKeepKick(); }
+    if (AA.isRaise(k.mb, cur)) { autoKeepSet(rec, { ...AA.owe(k, null), mb: cur, by: 'raise' }); return autoKeepKick(); }
+    if (k.mb !== cur) autoKeepSet(rec, { ...k, mb: cur });
+  }
+  const autoSetting = () => setting('channels.attachmentAutoMB');
+  // THE SEAMS (r6691): until their readers are in this base each HOLDS — nothing is fetched by itself and the keep pass stays owed
+  const seamFloor = typeof autoSeams.floorHold === 'function' ? autoSeams.floorHold : async () => ({ why: 'unread' });   // lane lg-providers' byItselfHold(await store.diskFree())
+  const seamShare = typeof autoSeams.share === 'function' ? autoSeams.share : () => ({ ok: false, code: 'background-share', error: 'the account\'s background share is not read in this build — nothing is fetched by itself', retryAfterSec: null });
+  const seamOlder = typeof autoSeams.olderPage === 'function' ? autoSeams.olderPage : null;   // lane lg-rewind's backwards pager (the keep pass's reader)
+  /** THE DOOR: queue a stored message's files; answers at once (never awaits a vendor, writes nothing). */
+  function attachmentsAuto(adapterId, convId, records, { by = 'live' } = {}) {
+    if (AA.boundOf(autoSetting()) === 0) return { queued: 0, dropped: 0 };   // Off: nothing by itself
+    const items = [];
+    for (const r0 of Array.isArray(records) ? records : []) for (const a of (r0 && Array.isArray(r0.attachments) ? r0.attachments : [])) {
+      if (!a || !a.id || a.role === 'body' || !r0.vendorId) continue;   // never the formatted BODY (§25)
+      items.push({ account: String(adapterId), conv: String(convId), msg: String(r0.vendorId), att: String(a.id), msgAt: Number.isFinite(Number(r0.at)) ? Number(r0.at) : null, stated: a.bytes == null ? null : Number(a.bytes), by });
+    }
+    if (!items.length) return { queued: 0, dropped: 0 };
+    const q = AA.enqueue(autoQ.get(adapterId) || [], items);
+    autoQ.set(adapterId, q.queue);
+    if (q.dropped) {   // r6655: NOTHING THE DOOR WAS HANDED IS SILENTLY NEVER FETCHED — the keep pass is owed again from where they stand
+      const st = autoStOf(adapterId), rec = autoRecOf(adapterId);
+      if (rec) autoKeepSet(rec, { ...AA.owe(rec.autoKeep, q.owedFrom), mb: AA.autoMBOf(autoSetting()), by: (rec.autoKeep && rec.autoKeep.by) || 'overflow' });
+      if (!st.said) { st.said = true; log.warn(`[channels] ${adapterId}: more files to fetch by themselves than the queue holds (${AA.QUEUE_MAX}) — ${q.dropped} left for the keep pass, which is owed again from there`); }
+    }
+    autoKick();
+    return { queued: q.added, dropped: q.dropped };
+  }
+  /** the live sync's call: every place records are appended hands the FRESH ones (w.fresh) */
+  const autoAfter = (adapterId, convId, w) => { try { const rec = autoRecOf(adapterId); if (rec) autoStarts(rec); if (w && Array.isArray(w.fresh) && w.fresh.length) attachmentsAuto(adapterId, convId, w.fresh, { by: 'live' }); } catch (e0) { log.warn(`[channels] ${adapterId}: the fetch by itself could not queue (${e0 && e0.message}) — nothing lost: the keep pass finds them`); } };
+  function autoKick() { if (autoBusy) return; autoBusy = true; setImmediate(() => { autoRun().catch((e0) => log.warn(`[channels] the fetch by itself stopped: ${e0 && e0.message}`)).finally(() => { autoBusy = false; }); }); }
+  /** RESUME a queue a stored message filled (a vendor's «slow down», the floor's pause) — it adds no work; one wake at a time */
+  function autoResumeIn(ms) { if (autoWake) return; autoWake = setTimeout(() => { autoWake = null; autoKick(); }, Math.max(1000, ms)); if (autoWake.unref) autoWake.unref(); }
+  const autoRoom = async () => !(await seamFloor());   // asked before the first byte and every 64 MiB (unit 1's door)
+  async function autoRun() {
+    for (;;) {
+      const t = now(), ready = [...autoQ.entries()].filter(([id, q]) => q.length && autoStOf(id).slowUntil <= t);
+      if (!ready.length) { const waits = [...autoSt.values()].map((x) => x.slowUntil).filter((u) => u > t); if (waits.length) autoResumeIn(Math.min(...waits) - t); return; }
+      const hold = await seamFloor();   // F1 / A2: below the floor — or unread — fetching by itself PAUSES; nothing is deleted
+      for (const [id] of ready) autoStOf(id).paused = hold || null;
+      if (hold) { autoResumeIn(5 * 60e3); return; }
+      for (const [id, q] of ready) {
+        const rec = adapterRecords().adapters.find((r) => r.id === id);
+        if (!rec || rec.enabled === false) { autoQ.delete(id); continue; }
+        const it = q.shift();
+        await autoOne(rec, it, autoStOf(id), q);
+        if (!q.length) autoQ.delete(id);
+      }
+    }
+  }
+  async function autoMark(spec, find) { try { if (store.files) await store.files.mark(spec, find); } catch (e0) { log.warn(`[channels] ${spec.account}/${spec.conv}: a fetch-by-itself find could not be written (${e0 && e0.message}) — it is judged again`); } }
+  async function autoOne(rec, it, st, q) {
+    const spec = { account: rec.id, kind: rec.kind, conv: it.conv, msg: it.msg, msgAt: it.msgAt, att: it.att };
+    let record = null; try { record = store.files ? await store.files.recordOf(spec) : null; } catch { record = null; }
+    const v = AA.verdictOf({ stated: it.stated, record }, autoSetting());
+    if (v.v === 'wait') return autoMark(spec, { over: { ...v.find.over, at: now() } });   // A3: larger than the size by its length — remembered
+    if (v.v !== 'fetch') return;
+    const r = await attachment(rec.id, it.conv, it.att, { msg: it.msg, by: 'auto', bound: v.bound, room: autoRoom, gate: (r0, e0) => seamShare(r0, e0) });
+    if (r && r.ok) { st.slowUntil = 0; st.waitCode = null; return; }
+    const code = r && r.code;
+    if (code === 'too-large' && r.cut) return autoMark(spec, AA.cutFind(r.cut.bound, r.cut.bytes, now()));   // A7: cut at the size — remembered
+    if (code === 'disk-low') { st.paused = { why: 'low' }; q.unshift(it); return; }
+    // the vendor's «slow down», its back-off, the share or the minute's budget: obeyed for its stated time, the file kept in the queue
+    if (['rate-limited', 'backoff', 'vendor-budget', 'background-share', 'budget'].includes(code)) { st.waitCode = code; st.slowUntil = now() + Math.max(1, Number(r.retryAfterSec) || 60) * 1000; q.unshift(it); }
+    // anything else (not-found — unit 1 wrote «gone»; a remembered refusal; an account that changed) is not asked again by itself
+  }
+  /** THE KEEP PASS (F2): ONE resumable pass per account over stored history, newest first, behind live work — started ONCE by the
+   *  update that brings this unit and by a person's RAISE of the size; never by a timer, never again by itself; it wakes no agent. */
+  function keepPassStart(adapterId, { from = null } = {}) { const rec = autoRecOf(adapterId); if (!rec) return null; autoKeepSet(rec, { ...AA.owe(rec.autoKeep, from), mb: AA.autoMBOf(autoSetting()), by: 'raise' }); autoKeepKick(); return rec.autoKeep; }
+  let keepBusy = false;
+  function autoKeepKick() { if (keepBusy || !seamOlder) return; keepBusy = true; setImmediate(() => { autoKeep().catch((e0) => log.warn(`[channels] the keep pass stopped: ${e0 && e0.message}`)).finally(() => { keepBusy = false; }); }); }
+  async function autoKeep() {
+    for (const rec of adapterRecords().adapters) {
+      if (!rec.autoKeep || !rec.autoKeep.owed) continue;
+      for (;;) {
+        if ((autoQ.get(rec.id) || []).length >= AA.QUEUE_MAX / 2) return;   // behind live work: the queue drains first (the next append kicks the pass again)
+        const pg = await seamOlder(rec.id, { before: rec.autoKeep.from, limit: 200 });
+        if (!pg || !Array.isArray(pg.records) || !pg.records.length) { autoKeepSet(rec, { ...AA.finish(rec.autoKeep) }); break; }
+        for (const g of pg.records) attachmentsAuto(rec.id, g.convId, [g.record], { by: 'keep' });
+        autoKeepSet(rec, { ...AA.step(rec.autoKeep, pg.olderThan) });
+        if (pg.done) { autoKeepSet(rec, { ...AA.finish(rec.autoKeep) }); break; }
+      }
+    }
+  }
+  /** What the account card says (en / zh / ja on the client): paused (the floor's two numbers), waiting (the vendor's «slow down»). */
+  const autoView = (adapterId) => { const st = autoSt.get(adapterId), t = now(); return { mb: AA.autoMBOf(autoSetting()), queued: (autoQ.get(adapterId) || []).length, paused: st && st.paused ? st.paused : null, waiting: st && st.slowUntil > t ? { code: st.waitCode, sec: Math.ceil((st.slowUntil - t) / 1000) } : null, keep: (autoRecOf(adapterId) || {}).autoKeep || null }; };
   const attInflight = new Map();   // `${adapterId}/${convId}/${msg}/${attId}` -> Promise of the answer
   const attRefused = new Map();    // same key -> {code, error, retryAfterSec, until} (a VENDOR's refusal, remembered)
   function rememberedRefusal(k, t = now()) {
@@ -6623,7 +6736,7 @@ function create(deps = {}) {
       let r;
       // verify r2: the OWNER's fetch names its spender too — `e.chargeBy` is the pass's, and an agent's own refresh in flight
       // (`chargeTo: 'agent'`) put the owner's opened picture on the agents' share
-      try { r = await spendAs(agent ? 'agent' : 'owner', () => vendor(rec, e, () => e.adapter.fetchAttachment(convId, { messageId: owner.vendorId, attachmentId: attId, mime: att.mime || null, name: att.name || null, answers: [owner.replyTo, owner.root].filter((x) => typeof x === 'string' && x), streamed: !!fspec }))); }
+      try { r = await spendAs(agent ? 'agent' : by === 'auto' ? 'auto' : 'owner', () => vendor(rec, e, () => e.adapter.fetchAttachment(convId, { messageId: owner.vendorId, attachmentId: attId, mime: att.mime || null, name: att.name || null, answers: [owner.replyTo, owner.root].filter((x) => typeof x === 'string' && x), streamed: !!fspec }))); }
       catch (err) {
         const code = err instanceof ChannelError ? err.code : 'vendor-error';
         const retryAfterSec = Number(err && err.detail && err.detail.retryAfterSec) || null;
@@ -7618,6 +7731,7 @@ function create(deps = {}) {
           if (!last && !cutWritten && stopAt && ours.length) { await writeThreadCut(adapterId, convId, key, stopAt); cutWritten = true; }
           ours.placeSrc = 'walk';   // verify r1 F6: a side line this walk's repeated root writes names its source (it said `history`)
           const w = store.appendRecords(adapterId, convId, ours);
+          autoAfter(adapterId, convId, w);   // B-5ab4 unit 2: the fresh records' files queued to be fetched by themselves (answers at once)
           appended += w.appended;
           if (Array.isArray(w.fresh)) fresh.push(...w.fresh);
           walkAnchor = r.anchor || walkAnchor;
@@ -11796,6 +11910,7 @@ function create(deps = {}) {
     // override, the agent refresh, the three assignment grains, the migration
     conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search, keptStates,
     walkStart, walkStop,   // B-5ab4 step 3A: the person's two doors of the earlier-messages walk
+    attachmentsAuto, keepPassStart, autoView,   // B-5ab4 part B unit 2 (lane bl-vault): the fetch by itself's door, its keep pass, its card
     // design 010: the vendor's own search (the owner's press / scroll), a hit in context, the agent's `--around`
     searchVendor, aroundOwner, readAroundFor, forgetSearchMemo,
     conversationName,   // B-c127: THE NAME LADDER by key (the touches store names a touch by it)
