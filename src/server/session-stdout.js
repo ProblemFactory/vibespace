@@ -122,7 +122,10 @@ const LADDER_GONE_MAX = 5;             // consecutive attaches refused by a GONE
 const ownExitOf = (ev) => { const c = ev && typeof ev === 'object' ? ev.exitCode : ev; return Number.isInteger(c) && c !== -1 && !(ev && ev.signal) ? c : null; };
 /** r6510 (3) WHICH SESSIONS THE LADDER JUDGES: a socket file on THIS machine — attached by this hub's own `dtach -a` or through the
  *  local daemon's. A session of another machine (an ssh host, a dialed device) never reaches this machine's rungs (they read this
- *  machine's processes); a daemon pipe session has no socket. Each keeps the release's ladder, unchanged. */
+ *  machine's processes); a daemon pipe session has no socket. Those are never ENDED by the ladder; they too lost the any-byte reset
+ *  (r6587 (5)), so a run of refused attaches now stops after five tries, BY NAME (a send says why), never re-attached for good.
+ *  WHAT STILL LOOPS AS ON THE RELEASE: an attach that CONNECTS (its preamble) and then ends, again and again (a live master that
+ *  accepts and drops; a device link that keeps dying after the connect) — each connect resets the run, as any byte did. */
 const ladderJudges = (session) => !!session && !!session.socketPath && !session.host && !session._dialDeviceId && !session.agentdPipe;
 /** The owner's parts (src/server/boot-restore.js provides them — no line of server.js): `socketOwnedNow(socketPath)` → true (owned)
  *  / false (nobody — both rungs' own clean «none») / null (NO answer — never «gone»), and `keepGoneStopped({id, session})`. */
@@ -410,6 +413,29 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     try { const keep = ladderParts().keepGoneStopped; if (typeof keep === 'function') keep({ id, session }); else console.warn(`[session] ${id}: its stopped record is not kept (the restore's part is not provided)`); } catch (e) { console.warn(`[session] ${id}: its stopped record is not kept (${e.message})`); }
     broadcastActiveSessions();
   };
+  // r6510 THE LADDER's NEXT STEP — ONE decision for an attach that ended and for a re-attach that could not START (r6587 (2): its
+  // socket file gone when the timer fires, or its spawn threw — a FAILED attach of the run, never «gone»; without it the ladder's mark
+  // stood for good with no attach and no timer, every send answered «reconnecting»)
+  const ladderNext = (lad, tries, verdict) => {
+    if (session.pty || activeSessions.get(id) !== session || session._ladder !== lad) return;   // a new attach, an end or a person's act meanwhile
+    lad.gone = verdict === 'gone' ? lad.gone + 1 : 0;   // GONE counts only in a row: an owned master or no answer breaks the run
+    if (lad.gone >= LADDER_GONE_MAX) { endGone(lad, tries); return; }
+    if (tries <= 5) {
+      setTimeout(() => {
+        if (session.pty || activeSessions.get(id) !== session || session._ladder !== lad) return;
+        let once = false;
+        const notStarted = () => { if (once) return; once = true; session._reattachAttempts = (session._reattachAttempts || 0) + 1; ladderNext(lad, session._reattachAttempts, 'not-started'); };
+        let began = false;
+        // repaint: this is a RE-attach — replay the buffer so clients aren't left blank (dtach replays nothing; shells never repaint)
+        if (session.socketPath && fs.existsSync(session.socketPath)) { try { attachToDtach(id, session.socketPath, session, { repaint: true, onNotStarted: notStarted }); began = true; } catch { } }
+        if (!began) notStarted();
+      }, 1000 * tries);
+      return;
+    }
+    // the release's stop (five tries, a master that is not proven gone): the session STAYS, never ended — said by name to a send
+    lad.stopped = verdict === 'owned' ? 'its process still owns its socket, yet five attaches in a row ended' : verdict === 'no-answer' ? 'five attaches in a row ended and the liveness check gave no answer' : verdict === 'not-started' ? 'its re-attach could not start' : 'five attaches in a row ended';
+    console.warn(`[session] ${id}: the re-attach ladder stopped after ${tries - 1} tries (${lad.stopped}) — the session is kept as it is, its socket file untouched`);
+  };
   ptyProcess.onExit((ev) => {
     // Session already torn down (e.g. this is a stale PTY exiting after kill) — nothing to do
     if (!activeSessions.has(id)) return;
@@ -430,24 +456,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       // line made the ladder re-attach once a second for good).
       session._reattachAttempts = (session._reattachAttempts || 0) + 1;
       const tries = session._reattachAttempts, lad = session._ladder || (session._ladder = { gone: 0 });
-      const step = (verdict) => {
-        if (session.pty || activeSessions.get(id) !== session || session._ladder !== lad) return;   // a new attach, an end or a person's act meanwhile
-        lad.gone = verdict === 'gone' ? lad.gone + 1 : 0;   // GONE counts only in a row: an owned master or no answer breaks the run
-        if (lad.gone >= LADDER_GONE_MAX) { endGone(lad, tries); return; }
-        if (tries <= 5) {
-          setTimeout(() => {
-            if (session.pty || !activeSessions.has(id)) return;
-            if (!session.socketPath || !fs.existsSync(session.socketPath)) return;
-            // repaint: this is a RE-attach — replay the buffer so clients aren't
-            // left blank (dtach replays nothing; shells never repaint)
-            try { attachToDtach(id, session.socketPath, session, { repaint: true }); } catch {}
-          }, 1000 * tries);
-          return;
-        }
-        // the release's stop (five tries, a master that is not proven gone): the session STAYS, never ended — said by name to a send
-        lad.stopped = verdict === 'owned' ? 'its process still owns its socket, yet five attaches in a row ended' : verdict === 'no-answer' ? 'five attaches in a row ended and the liveness check gave no answer' : 'five attaches in a row ended';
-        console.warn(`[session] ${id}: the re-attach ladder stopped after ${tries - 1} tries (${lad.stopped}) — the session is kept as it is, its socket file untouched`);
-      };
+      const step = (verdict) => ladderNext(lad, tries, verdict);
       // GONE asks the rungs only for an attach that NEVER CONNECTED and ended by its OWN exit, on a session of THIS machine
       const judge = ladderParts().socketOwnedNow;
       if (!connectedPtys.has(ptyProcess) && ownExitOf(ev) !== null && ladderJudges(session) && typeof judge === 'function') {
@@ -1134,7 +1143,7 @@ function repaintFromBuf(id, session) {
 
 // Attach a PTY to an existing dtach socket for I/O.
 // opts.repaint (the RE-attach path): repaintFromBuf above.
-function attachToDtach(id, socketPath, session, { repaint = false, restore = false, catchUp = null, fence = null } = {}) {
+function attachToDtach(id, socketPath, session, { repaint = false, restore = false, catchUp = null, fence = null, onNotStarted = null } = {}) {
   const repaintClients = () => { if (repaint) repaintFromBuf(id, session); };
   // Arm the liveness probe for THIS attach: if the bridge produced no byte at
   // all, heal it locally. The confirm stage exists because a blocked event
@@ -1263,7 +1272,8 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
     }).catch((e) => {
       console.warn(`[device] ${id}: session attach failed (${e.message}) — local pty fallback`);
       try { global.__vsEvent?.('pty-device-open-failed', e.message); } catch { }
-      localAttach();
+      // r6587 (2): a local fallback whose spawn throws is a re-attach that could not START — the ladder's caller is told (else as before)
+      try { localAttach(); } catch (e2) { if (typeof onNotStarted !== 'function') throw e2; console.warn(`[device] ${id}: the local pty fallback could not start (${e2.message})`); onNotStarted(e2); }
     });
     return;
   }
@@ -1274,6 +1284,7 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
   return { setupSessionPty, attachToDtach, readSessionMeta, writeSessionMeta, patchSessionMeta,
     deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones,
     applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos,
-    reattachLocalPty, ptyQuietSince, writeSessionInput }; // the ONE healer + the ONE liveness reader (ws-handler's input detector shares both) + the ONE typed-input write (B-c20d)
+    reattachLocalPty, ptyQuietSince, writeSessionInput,
+    attachConnected: (p) => connectedPtys.has(p) }; // r6587 (3): the attach's own CONNECTED fact, read (a suite waits on it, never a span); the ONE healer + the ONE liveness reader (ws-handler's input detector shares both) + the ONE typed-input write (B-c20d)
 }
 module.exports = { create };

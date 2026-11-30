@@ -360,6 +360,8 @@ class TerminalSession {
         }
       } else if (msg.type === 'exited') {
         if (msg.detail) this.terminal.write('\r\n\x1b[31m' + String(msg.detail).replace(/[\x00-\x1f\x7f]+/g, ' ') + '\x1b[0m');
+        // r6587 (4): the re-attach ladder's end — the terminal is told the same words as the chat window, in the person's language
+        if (msg.reason === 'process_gone') this.terminal.write('\r\n\x1b[33m' + t('Session ended — its process ended outside VibeSpace; it answered none of five reconnects.') + '\x1b[0m');
         this.terminal.write('\r\n\x1b[90m[Process exited]\x1b[0m\r\n');
         winInfo.exited = true; if (winInfo._notifyChanged) winInfo._notifyChanged();
         // A TUI that exits from its ALTERNATE screen clears it on the way

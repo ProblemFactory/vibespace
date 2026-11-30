@@ -393,6 +393,18 @@ console.log('§5 the comment');
   const rj = await W2.call('POST', '/api/design/comment', { body: { sessionId: 'w1', dir: DIR, quote, text: 'x' } });
   ok(rj.status === 400 && rj.body.code === 'input_rejected' && W2.rec.stashed.length === 0, 'a refusal of the sender itself is said by name and never stashed (stashing it would hide it)');
   await W2.close();
+  // r6587 (1): a comment sent during the re-attach ladder's seconds («reconnecting») is KEPT for the conversation's next turn, as the
+  // release kept it under «not a chat». RED: the release's list (a copy without the new word) answers «the comment was not sent»
+  const MUTR = mutantCopies('design-reconnecting', REPO);
+  const DEF = 'src/server/design-engine.js', DESRC = fs.readFileSync(path.join(REPO, DEF), 'utf8');
+  for (const [label, Eng, want] of [['the engine', DE, true], ['RED CONTROL (the release\'s list, without «reconnecting»)', MUTR.load(DEF, DESRC.replace(" && r.code !== 'reconnecting')) return fail((r && r.code) || 'send_failed', (r && r.error) || 'the comment was not sent'", ")) return fail((r && r.code) || 'send_failed', (r && r.error) || 'the comment was not sent'"), 'no-reconnecting'), false]]) {
+    const W3 = await world('reconnecting-' + (want ? 'fix' : 'red'), { Engine: Eng, sendResult: () => ({ ok: false, code: 'reconnecting', error: 'this conversation is being reconnected — this message was not sent; send it again once it answers' }) });
+    W3.design.register({ dir: DIR, sessionId: 'w1', conversationId: 'conv-local' });
+    const rr = await W3.call('POST', '/api/design/comment', { body: { sessionId: 'w1', dir: DIR, quote, text: 'during the ladder' } });
+    if (want) ok(rr.body.delivered === 'stashed' && W3.rec.stashed.length === 1 && W3.rec.stashed[0].cid === 'conv-local', `${label}: a comment sent while the conversation is being RECONNECTED is kept for its next turn (delivered ${rr.body.delivered})`, rr.body);
+    else ok(rr.status !== 200 && rr.body.code === 'reconnecting' && W3.rec.stashed.length === 0, `${label}: the comment is answered «not sent» (${rr.body.code}) and nothing is kept`, rr.body);
+    await W3.close();
+  }
 }
 
 console.log('§5b the changes strip (lane design-changes)');

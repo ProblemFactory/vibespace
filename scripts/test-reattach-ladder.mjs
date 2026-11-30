@@ -21,6 +21,12 @@
 //   §4 (h) A MESSAGE DURING THE LADDER is refused by NAME (nothing written); a line held from before is named at the end
 //      (`unsent`), never dropped silently.
 //   §5 (f) A LATER ATTACH THAT CONNECTS resets the count and lives.
+//   §6 (r6587 (4)) A TERMINAL session through the ladder's end: «exited» (process_gone) told once, its record asked of the restore;
+//      the terminal window is told the same words as the chat window (its own line, in the person's language).
+//   §7 (r6587 (4)) THE EXCLUSIONS, each with its red: an ssh session (`host`) and a daemon pipe session (`agentdPipe`) never ask this
+//      machine's rungs; an attach ended BY A SIGNAL is not the attach program's own exit — never asked. REDS: a copy without each clause.
+//   §8 (r6587 (2)) A RE-ATTACH THAT COULD NOT START (its socket file gone at the timer) is a FAILED attach of the run, never «gone»:
+//      after its tries the run stops BY NAME and the «reconnecting» mark ends; never a mark that stands for good.
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of this suite's code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,6 +62,13 @@ const SSF = 'src/server/session-stdout.js';
 // THE RELEASE's RULE, planted in ONE edit: any first bytes read as connected (the release reset the counter on any byte)
 const anyByte = require(MUT.write(SSF, editAnchor(read(SSF), '    if (!connected) return;\n    connectedPtys.add(ptyProcess);\n', '    connectedPtys.add(ptyProcess);\n', SSF), 'any-byte-resets'));
 const realSS = require(path.join(REPO, SSF));
+const SSX = read(SSF);
+const noHost = require(MUT.write(SSF, editAnchor(SSX, '!!session.socketPath && !session.host && !session._dialDeviceId', '!!session.socketPath && !session._dialDeviceId', SSF), 'no-host'));
+const noPipe = require(MUT.write(SSF, editAnchor(SSX, ' && !session._dialDeviceId && !session.agentdPipe;', ' && !session._dialDeviceId;', SSF), 'no-pipe'));
+const noSignal = require(MUT.write(SSF, editAnchor(SSX, ' && c !== -1 && !(ev && ev.signal) ? c : null;', ' && c !== -1 ? c : null;', SSF), 'no-signal'));
+const PD = require(path.join(REPO, 'src/pty-duck.js'));
+/** an attach-shaped duck the leg drives itself (no device, no process): its own bytes, then its own end */
+const duckOf = () => { const data = PD.ptyListeners(), exits = PD.ptyListeners(); return { pid: 7777, onData: (cb) => data.on(cb), onExit: (cb) => exits.on(cb), write() { }, resize() { }, kill() { }, say: (x) => data.emit(x), end: (e) => exits.emit(e) }; };
 
 const PREAMBLE = '\x1b[H\x1b[J', REFUSAL = 'dtach: /tmp/vs-sockets/cw-x: Connection refused\r\n';
 const pair = () => {
@@ -209,6 +222,53 @@ console.log('§5 (f) A LATER ATTACH THAT CONNECTS resets the count and lives');
   const r = W.send(W.id, 'hello again');
   ok(`a refused attach (gone 1), then the ladder's re-attach CONNECTS: the counts reset (tries ${W.session._reattachAttempts}, ladder ${JSON.stringify(W.session._ladder)}), the session lives and a message is sent (${r.ok})`,
     re && W.session._reattachAttempts === 0 && W.session._ladder === null && W.exited().length === 0 && r.ok === true, { opens: W.D.dev.opens, r });
+  W.end();
+}
+
+console.log('§6 (r6587 (4)) A TERMINAL session through the ladder\'s end — told once, and the terminal window has its own line');
+{
+  const W = await world(realSS, { script: ['refuse'], verdict: false, seed: () => ({ _reattachAttempts: 4, _ladder: { gone: 4 } }), session: { mode: 'terminal', backend: 'shell' } });
+  W.attach();
+  await settled(W, () => W.exited().length > 0);
+  const ex = W.exited();
+  ok(`a TERMINAL session's fifth gone attach ends it like a chat's: «exited» once (${ex[0] && ex[0].reason}), out of the live list, its record asked of the restore after it left (the restore keeps nothing for a shell — test-dead-socket-keeps-chat-meta §12)`,
+    ex.length === 1 && ex[0].reason === 'process_gone' && !W.sessions.has(W.id) && W.kept.length === 1 && W.kept[0].liveAtKeep === false, { ex, kept: W.kept });
+  W.end();
+  const TJ = read('src/lib/terminal.js'), ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js'), KEY = 'Session ended — its process ended outside VibeSpace; it answered none of five reconnects.';
+  ok('the TERMINAL window is told the same words as the chat window — its own line for reason process_gone, through t() (en / zh / ja)',
+    TJ.includes("if (msg.reason === 'process_gone') this.terminal.write('\\r\\n\\x1b[33m' + t('" + KEY + "') + '\\x1b[0m');") && [ZH, JA].every((D) => D.includes(`  "${KEY}": "`)));
+}
+
+console.log('§7 (r6587 (4)) THE EXCLUSIONS — another machine\'s ssh session, a daemon pipe session, an attach ended by a signal: never asked (each with its red)');
+for (const [label, extra, endEv, redMod, redLabel] of [
+  ['an SSH session (its master is another machine\'s)', { host: 'h-ssh' }, { exitCode: 1 }, noHost, 'a copy without the `host` clause'],
+  ['a daemon PIPE session (it has no socket of its own)', { agentdPipe: true }, { exitCode: 1 }, noPipe, 'a copy without the `agentdPipe` clause'],
+  ['an attach ended BY A SIGNAL (not the attach program\'s own exit)', {}, { exitCode: 0, signal: 9 }, noSignal, 'a copy without the signal clause'],
+]) {
+  for (const [mod, want] of [[realSS, true], [redMod, false]]) {
+    const W = await world(mod, { script: ['refuse'], verdict: false, seed: () => ({ _reattachAttempts: 3, _ladder: { gone: 4 } }), session: extra });
+    const d = duckOf();
+    W.eng.setupSessionPty(W.session, W.id, d);
+    d.say(REFUSAL); d.end(endEv);
+    // the FACT each way: ended (the red: asked, «nobody», the fifth gone) or the run broken and the ladder going on (never a bound sat out)
+    await settled(W, () => W.exited().length > 0 || (W.session._reattachAttempts === 4 && !!(W.session._ladder && W.session._ladder.gone === 0)), 1000);
+    if (want) ok(`${label}: never asks this machine's rungs (${W.judged.length}) and is never ended — its ladder goes on by the release's tries`, W.judged.length === 0 && W.exited().length === 0 && W.sessions.has(W.id), { judged: W.judged.length });
+    else ok(`RED CONTROL (${redLabel}): ${label} ASKS the rungs (${W.judged.length}) — and, «nobody» answered, is ENDED (${W.exited().length}) though its master is not this machine's to judge`, W.judged.length === 1 && W.exited().length === 1, { judged: W.judged.length, exited: W.exited().length });
+    W.end();
+  }
+}
+
+console.log('§8 (r6587 (2)) A RE-ATTACH THAT COULD NOT START is a failed attach of the run — after its tries the run stops BY NAME, the «reconnecting» mark ends');
+{
+  const W = await world(realSS, { script: ['refuse'], verdict: true, seed: () => ({ _reattachAttempts: 0, _ladder: { gone: 0 } }) });
+  W.attach();
+  await settled(W, () => W.judged.length > 0 && !W.session.pty);   // refused, owned: the ladder's own re-attach is due in 1 s (tries 1)
+  fs.rmSync(W.sock, { force: true });   // the socket file is GONE when the timer fires: the re-attach cannot start
+  W.session._reattachAttempts = 5;      // SEEDED: as if four more tries had failed meanwhile (each the same step) — this failed start is the sixth
+  const stopped = await until(() => W.session._ladder && W.session._ladder.stopped, 4000);
+  const r = W.send(W.id, 'anyone');
+  ok(`a re-attach whose socket file was gone at the timer is a FAILED attach (tries ${W.session._reattachAttempts}): the run STOPS by name («${W.session._ladder && W.session._ladder.stopped}»), never «gone» (${W.exited().length} exited), and a send says why — not «reconnecting» for good`,
+    stopped && W.session._reattachAttempts === 6 && W.exited().length === 0 && /could not start/.test(W.session._ladder.stopped) && r.ok === false && r.code === 'attach_failed' && /re-attach could not start/.test(r.error || ''), { ladder: W.session._ladder, r });
   W.end();
 }
 

@@ -859,8 +859,8 @@ console.log('\n§6 r6510 THE RE-ATTACH LADDER ENDS — a real dtach master ended
   for (const [name, SSmod, want] of [['the ladder', require(path.join(REPO, SSF)), true], ['RED CONTROL (a copy: any first bytes read as connected — the release\'s «any byte resets»)', MUT6.load(SSF, anyByte, 'any-byte'), false]]) {
     const S = await scene(SSmod, { attachCmd: COUNTED, tag: want ? 'gone' : 'gone-red' });
     S.eng.attachToDtach(S.id, S.sock, S.session);
-    const live = await until(() => !!S.session.pty && attachesOf(S.sock) === 1 && S.session._ladder == null && S.session.buffer.length >= 0, 5000);
-    await sleep(300);   // the attach's preamble landed (its first six bytes)
+    // r6587 (3): wait on the FACT — this attach CONNECTED (its first six bytes, the engine's own judgment), never a span
+    const live = await until(() => !!S.session.pty && attachesOf(S.sock) === 1 && S.eng.attachConnected(S.session.pty), 5000);
     const ino0 = fs.statSync(S.sock).ino, meta0 = fs.readFileSync(path.join(META, S.sockName + '.json'), 'utf8');
     const ids = masterIds(S.sock), hit = EBI.endIds(ids, 'SIGKILL');   // THE KILL LAW: its own master, by pid and start time
     const dropped = await until(() => !S.session.pty, 5000);

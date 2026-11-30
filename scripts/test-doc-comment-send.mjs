@@ -39,7 +39,7 @@ function engine(mode) {
   const stashed = [];
   let calls = 0;
   const activeSessions = new Map([['w1', { mode: 'chat', backend: 'claude', claudeSessionId: 'conv-1' }]]);
-  const sendUserInput = () => { calls++; if (mode === 'sent') return { ok: true, msgId: 'm' + calls }; if (mode === 'stopped') return { ok: false, code: 'not_chat', error: 'not a live chat session' }; return calls <= 1 ? { ok: true, msgId: 'm1' } : { ok: false, code: 'input_rejected', error: 'the CLI refused' }; };
+  const sendUserInput = () => { calls++; if (mode === 'sent') return { ok: true, msgId: 'm' + calls }; if (mode === 'stopped') return { ok: false, code: 'not_chat', error: 'not a live chat session' }; if (mode === 'reconnecting') return { ok: false, code: 'reconnecting', error: 'this conversation is being reconnected — this message was not sent; send it again once it answers' }; return calls <= 1 ? { ok: true, msgId: 'm1' } : { ok: false, code: 'input_rejected', error: 'the CLI refused' }; };
   const doc = DE.create({ activeSessions, getDeliver: () => ({ stashFor: (cid, e) => { stashed.push({ cid, ...e }); return { stored: true }; } }), sendUserInput, artifacts: null, now: () => 7 });
   return { send: (items) => doc.comments({ path: DOC, from: 'w1', items }), stashed };
 }
@@ -54,6 +54,19 @@ ok(stash18.ok && stash18.delivered === 'stashed' && st.stashed.length === 3, 'fi
 const sw = say(stash18, 18);
 ok(sw.kind === 'stashed' && sw.words === 'Stashed 18 comments — the conversation is not running; they are delivered when its next turn starts' && !/\bSent\b/.test(sw.words), 'stashed ⇒ "Stashed 18 comments — … delivered when its next turn starts", never "Sent"', sw);
 ok(say(engine('stopped').send(R18.slice(0, 1)), 1).words === 'Stashed 1 comment — the conversation is not running; it is delivered when its next turn starts', 'one stashed ⇒ the singular words');
+// r6587 (1): comments sent during the re-attach ladder's seconds («reconnecting») wait in the stash, as the release's «not a chat» did
+const rc = engine('reconnecting'), rcSent = rc.send(R18);
+ok(rcSent.ok && rcSent.delivered === 'stashed' && rc.stashed.length === 3, 'a conversation being RECONNECTED (the ladder\'s «reconnecting») ⇒ the engine stashes the 3 messages for its next turn', { delivered: rcSent.delivered, n: rc.stashed.length });
+{ // RED: the release's list, without the new word — the comments are answered «not sent» and nothing waits
+  const src = fs.readFileSync(fileURLToPath(new URL('../src/server/doc-engine.js', import.meta.url)), 'utf8');
+  const cut = src.replace(" && r.code !== 'reconnecting')) return fail(", ")) return fail(");
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const DEX = cut !== src ? require(mutantCopies('doc-reconnecting', path.resolve(fileURLToPath(new URL('..', import.meta.url)))).write('src/server/doc-engine.js', cut, 'no-reconnecting')) : null;
+  const stashedX = [];
+  const docX = DEX && DEX.create({ activeSessions: new Map([['w1', { mode: 'chat', backend: 'claude', claudeSessionId: 'conv-1' }]]), getDeliver: () => ({ stashFor: (cid, e) => { stashedX.push({ cid, ...e }); return { stored: true }; } }), sendUserInput: () => ({ ok: false, code: 'reconnecting', error: 'reconnecting' }), artifacts: null, now: () => 7 });
+  const rx = docX ? docX.comments({ path: DOC, from: 'w1', items: R18 }) : null;
+  ok(!!rx && !rx.ok && rx.code === 'reconnecting' && stashedX.length === 0, 'RED CONTROL (the release\'s list, without «reconnecting»): the comments are answered «not sent» and nothing waits', rx && { ok: rx.ok, code: rx.code, n: stashedX.length });
+}
 const part = engine('partial').send(R18);
 ok(!part.ok && part.sent === 7 && say(part, 18).words === 'Sent 7 of 18 — the rest are still here' && say(part, 18).kind === 'partial', 'a failure after the first message ⇒ "Sent 7 of 18 — the rest are still here"', { part: { ok: part.ok, sent: part.sent }, w: say(part, 18) });
 const long = R18.slice(0, 2).map((c) => ({ ...c, quote: '引'.repeat(200), note: '😀'.repeat(1000) })).concat(rowsOf(3, 40)), clip = engine('sent').send(long); // 4-byte notes: an item past one message alone
