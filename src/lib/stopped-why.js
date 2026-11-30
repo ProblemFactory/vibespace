@@ -20,6 +20,7 @@ export function noteStoppedRows(rows) {
 export function stoppedWhyText(reason, row = null) {
   // B-87fd (主开发 r5961): the POOL's restart keeps a restart's record (its endedBy kind 'restart') — the server was up; its resume did not start
   if (reason === 'dead-socket-at-boot') return row && row.endedBy && row.endedBy.kind === 'restart' ? t('Its pool restarted it to move it to another account, and its resume did not start.') : t('Its process ended while the server was down.');
+  if (reason === 'process-gone') return t('Its process ended outside VibeSpace.');   // r6510: the re-attach ladder's end (src/server/boot-restore.js STOP_PROCESS_GONE)
   if (reason === 'ended') {
     const by = row && row.endedBy && typeof row.endedBy === 'object' ? row.endedBy : null;
     const time = row && row.stoppedAt ? stampAt(Number(row.stoppedAt)) : '';

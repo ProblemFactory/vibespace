@@ -453,7 +453,7 @@ console.log('— §6 an end in the open\'s own read is told: the device attach\'
       const pty0 = B.session.pty, tries = B.session._reattachAttempts, r = send(B.id, 'hello after the end');
       if (want) {
         const again = await until(() => B.D6.dev.opens >= 2, 4000);   // the ladder's re-attach (1 s later) asks the device again
-        ok(wired && pty0 === null && tries === 1 && r.ok === false && r.code === 'not_chat' && r.error === 'not a live chat session' && again,
+        ok(wired && pty0 === null && tries === 1 && r.ok === false && r.code === 'reconnecting' && /being reconnected/.test(r.error || '') && again,   // r6510: the ladder's own named refusal (was «not a live chat session»)
           `${name}: (a) THE LADDER — the end in the open's own read is told: the session lets the dead attach go (pty ${pty0 === null ? 'none' : 'still the shim'}), its re-attach ladder runs (attempt ${tries}; the device asked again: ${B.D6.dev.opens} opens), and a message typed meanwhile is refused by name («${r.error}»)`,
           { wired, pty0: pty0 === null ? null : 'shim', tries, r, opens: B.D6.dev.opens });
       } else {

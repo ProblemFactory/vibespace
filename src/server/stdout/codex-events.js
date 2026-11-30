@@ -36,7 +36,6 @@ function create({ engine, deliverRef, permissionRulesRef }) {
     let lineBuf = '';
     const stripAnsi = (value) => String(value || '').replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '');
     ptyProcess.onData((output) => {
-      if (session._reattachAttempts) session._reattachAttempts = 0;
       // Append, trim only past 1.5x cap — slicing a fresh 800KB string per
       // delta chunk was hundreds of MB/s of string churn while streaming
       session.buffer += output;

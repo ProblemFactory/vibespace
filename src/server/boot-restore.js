@@ -90,6 +90,11 @@ function resumeIdOf(meta) {
 /** Why a kept meta is stopped — the one producer (a dead socket found by a boot or its re-probe); the client words it
  *  «its process ended while the server was down». A `.json.stopped` written by 2.369.365 carries no reason: the same one. */
 const STOP_DEAD_SOCKET = 'dead-socket-at-boot';
+/** r6510 (主开发 r6507 / r6510): a LOCAL session whose master the hub found GONE at RUN time — the re-attach ladder's end (five
+ *  attaches in a row refused: no preamble, their own exit, both rungs «none»; src/server/session-stdout.js). Its own reason, never
+ *  STOP_DEAD_SOCKET's: that one says «while the server was down» and lets a delivery resume it by itself (src/delivery-wake.js);
+ *  this one is resumed only by a person's press. The client words it «its process ended outside VibeSpace». */
+const STOP_PROCESS_GONE = 'process-gone';
 /** A session on a PAIRED machine (an ssh or dial session: spawn/ssh.js and spawn/dial.js set `host` to the machine's id; a dial
  *  session also `_dialDeviceId`). A kept copy is THIS machine's dead socket and its address (backend:id) names no machine — such a
  *  session consumes none, at a turn end or in the sweep. PURE. */
@@ -715,6 +720,44 @@ function locateOrDrop(sockFile, file, meta, id) {
     return false;
   })();
 }
+// r6510 THE RE-ATTACH LADDER's TWO PARTS — src/server/session-stdout.js asks them at RUN time (provided below through
+// conversation-ops: no line of server.js). Both are this restore's own, unchanged: the questions go through the hub's starter
+// (after the listen — B-323e's remainder) and the record is the boot's dead-socket record, written the boot's way.
+/** Is the socket's master alive NOW? The restore's two rungs (ownedP: fuser, then pgrep -f — never one of this hub's own attach
+ *  clients) → true (owned) / false (nobody: both tools' own clean «none») / null (NO answer — never «gone»). */
+async function socketOwnedNow(socketPath) {
+  const own = new Set([...activeSessions.values()].map((s) => s && s.pty && s.pty.pid).filter(Boolean));
+  // BOTH rungs must ANSWER for a «nobody» here (r6510 (c)): ownedP lets pgrep's «none» stand after a fuser that gave no answer (the
+  // boot's own rule, unchanged); the ladder ENDS a session on this answer, so a fuser with no answer makes it NO answer
+  let fuserSilent = false;
+  const run = (bin, args, ms) => starterP(bin, args, ms).then((r) => { if (bin === 'fuser' && noAnswer(r)) fuserSilent = true; return r; });
+  const v = await ownedP(socketPath, true, () => { }, own, run);
+  return v === false && fuserSilent ? null : v;
+}
+/** The ladder's END (r6510 (1)): the session the hub found gone is recorded STOPPED as the boot's dead-socket road records it —
+ *  `<sock>.json.stopped` (its name, account, groups: the whole record), kept in the stopped list (keepStopped) and asked of its
+ *  transcript off the loop (locateOrDrop) — with ITS OWN reason (STOP_PROCESS_GONE) and NONE of the boot's removals: the socket file
+ *  and the live record are left as they are (the next boot's own dead-socket road settles them). An unread record is kept as it is;
+ *  a record that names no conversation (a shell) keeps nothing (as the boot's road, which keeps none for it). Called AFTER the
+ *  session left the live list (the stopped list's live check reads that list). Starts nothing. → {kept, why?} */
+function keepGoneStopped({ id, session } = {}) {
+  const sockFile = session && session.sockName;
+  let dm = null; try { dm = sockFile ? readSessionMeta(sockFile) : null; } catch { dm = null; }
+  if (id) restoredSidecars.delete(id);
+  if (!dm) { console.log(`[boot-restore] ${sockFile || id}: its process is gone — no record to keep as stopped`); return { kept: false, why: 'no-record' }; }
+  if (require('./session-meta-verdict.js').isUnread(dm)) { console.log(`[boot-restore] ${sockFile}: its process is gone — its record could not be read: kept as it is (nothing written over)`); return { kept: false, why: 'unread' }; }
+  const cid = resumeIdOf(dm);
+  if (!cid) { console.log(`[boot-restore] ${sockFile}: its process is gone — it names no conversation: nothing to keep as stopped`); return { kept: false, why: 'no-conversation' }; }
+  const file = keptFile(sockFile);
+  const kept = { ...dm, status: 'stopped', stoppedAt: Date.now(), stopReason: STOP_PROCESS_GONE };
+  try { keepCopy(file, kept, (why) => console.warn(`[boot-restore] ${sockFile}: its stopped copy is not written yet (${why}) — the store writer retries it`)); }
+  catch (e) { console.warn(`[boot-restore] ${sockFile}: its stopped copy could not be written (${e.message})`); return { kept: false, why: 'write' }; }
+  keepStopped(sockFile, kept, cid);
+  const p = locateOrDrop(sockFile, file, dm, cid); settling.add(p); p.finally(() => settling.delete(p));   // never the boot's tally (deadTally): no pass of the boot
+  console.log(`[boot-restore] ${sockFile}: its process is gone (the re-attach ladder's end) — recorded as stopped (${dm.backend || 'claude'} ${cid.slice(0, 8)}…); its socket file and its record are left as they are, nothing is started`);
+  return { kept: true };
+}
+require('./conversation-ops.js').provide({ socketOwnedNow, keepGoneStopped });
 /** A stale duplicate of a conversation another socket owns — B-b2d3 step 2 (主开发 r5028 / r5032, lane nl-starts): NOTHING IS SIGNALLED BY
  *  A PATTERN, AND THE SOCKET LEAVES LAST (L1, L2). The release SIGTERMed every pid a `pgrep -f <socket path>` named (the hub's own attach,
  *  a person's own `dtach -a`, any tool naming the path) and removed the socket before its answer. Now, in this order:
@@ -1733,4 +1776,4 @@ function restoreCatchUp(rb, { max = RESTORE_CATCHUP_MAX } = {}) {
 // B-cd4b: the LAST billing source a buffer holds (the restore's backfill reads the copy the restore already holds) — PURE
 const API_KEY_SOURCE = 'apiKeySource":"';
 function lastApiKeySource(text) { const k = text.lastIndexOf(API_KEY_SOURCE); if (k < 0) return null; const m = /^apiKeySource":"([^"]*)"/.exec(text.slice(k, k + 200)); return m ? m[1] : null; }
-module.exports = { create, lastApiKeySource, restoreBufOf, restoreCatchUp, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED }; // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
+module.exports = { create, lastApiKeySource, restoreBufOf, restoreCatchUp, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE }; // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)

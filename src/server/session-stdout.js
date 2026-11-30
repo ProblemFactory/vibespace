@@ -109,6 +109,25 @@ function updateSessionTodos(session, todos) {
   } catch { }
 }
 
+// r6510 (主开发 r6507 / r6510) THE RE-ATTACH LADDER ENDS. An attach is CONNECTED iff its first six bytes are dtach's redraw kickoff:
+// `dtach -a` writes `\e[H\e[J` to its pty right after its connect() succeeded, before any byte of the session (MEASURED — the
+// attach probe's note below: 1 ms locally, 2–50 ms through the daemon; B-c20d's «a client that never spoke never connected»). Only a
+// CONNECTED attach resets the ladder's counts (their ONE owner: setupSessionPty — the stream consumers reset nothing). An attach
+// that ENDED without it never connected, whatever it wrote: its words (dtach's strerror line, locale text) are never read.
+const ATTACH_PREAMBLE = '\x1b[H\x1b[J';
+const connectedPtys = new WeakSet();   // the ptys whose first six bytes were the preamble
+const LADDER_GONE_MAX = 5;             // consecutive attaches refused by a GONE master (the ladder's own five) ⇒ recorded STOPPED
+/** The facts an attach's END carries for the ladder: its own exit code (node-pty's `exitCode`; the device's `session-exit` code) —
+ *  never the link's -1 (DeviceManager's mux.onDead, a link that died) and never a signal's end. */
+const ownExitOf = (ev) => { const c = ev && typeof ev === 'object' ? ev.exitCode : ev; return Number.isInteger(c) && c !== -1 && !(ev && ev.signal) ? c : null; };
+/** r6510 (3) WHICH SESSIONS THE LADDER JUDGES: a socket file on THIS machine — attached by this hub's own `dtach -a` or through the
+ *  local daemon's. A session of another machine (an ssh host, a dialed device) never reaches this machine's rungs (they read this
+ *  machine's processes); a daemon pipe session has no socket. Each keeps the release's ladder, unchanged. */
+const ladderJudges = (session) => !!session && !!session.socketPath && !session.host && !session._dialDeviceId && !session.agentdPipe;
+/** The owner's parts (src/server/boot-restore.js provides them — no line of server.js): `socketOwnedNow(socketPath)` → true (owned)
+ *  / false (nobody — both rungs' own clean «none») / null (NO answer — never «gone»), and `keepGoneStopped({id, session})`. */
+const ladderParts = () => { try { return require('./conversation-ops.js').provide({}) || {}; } catch { return {}; } };
+
 function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchUp = null, fence = null, newWrapper = false } = {}) {
   session.pty = ptyProcess;
 
@@ -130,6 +149,16 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   // make a bridge that spoke read «never spoke» (its held lines would be replayed: a person's keystrokes twice)
   session._ptyOpenedAt = Math.max(Date.now(), (Number(session._lastPtyDataAt) || 0) + 1); // THIS bridge's birth (verify r1): `ptyQuietSince(session, _ptyOpenedAt)` = "this pty never spoke" — the broken-stdin detector re-sends only then
   ptyProcess.onData(() => { if (session.pty === ptyProcess) session._lastPtyDataAt = Math.max(Date.now(), Number(session._ptyOpenedAt) || 0); });
+  // r6510 THE ATTACH's OWN FACT: its first six bytes decide CONNECTED, once; a connected CURRENT attach resets the ladder (its one owner)
+  { let head = ''; ptyProcess.onData((d) => {
+    if (head === null) return;
+    head += String(d);
+    if (head.length < ATTACH_PREAMBLE.length && ATTACH_PREAMBLE.startsWith(head)) return;   // not decided yet
+    const connected = head.startsWith(ATTACH_PREAMBLE); head = null;
+    if (!connected) return;
+    connectedPtys.add(ptyProcess);
+    if (session.pty === ptyProcess) { if (session._reattachAttempts) session._reattachAttempts = 0; if (session._ladder) session._ladder = null; }
+  }); }
   if (session._bridgeHeldInputs && session._bridgeHeldInputs.pty === null) replayHeldInputs(session, ptyProcess, session._bridgeHeldInputs.lines);   // the onExit ladder's carry (B-c20d verify r1)
 
   // B-cd4b (round wzvgb5033): a RESTORE's attach hands what the survivor wrote between the restore's read and this attach
@@ -205,7 +234,6 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // clear burst within 2s of attach — later clears are real program output.
     let attachPreambleUntil = Date.now() + 2000;
     ptyProcess.onData((output) => {
-      if (session._reattachAttempts) session._reattachAttempts = 0;
       if (attachPreambleUntil) {
         const inWindow = Date.now() < attachPreambleUntil;
         attachPreambleUntil = 0; // only the FIRST chunk is ever a candidate
@@ -306,39 +334,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       session._lastPtyDataAt = lastAt;   // the catch-up is the FILE's, not a byte of this bridge: the liveness probe judges the bridge alone
     }
   }
-  ptyProcess.onExit(() => {
-    // Session already torn down (e.g. this is a stale PTY exiting after kill) — nothing to do
-    if (!activeSessions.has(id)) return;
-    const isCurrent = session.pty === ptyProcess;
-
-    // Detach path: dtach socket still alive → the session survives, only this
-    // attach PTY died. Do NOT tear down watchers/normalizer listeners here —
-    // the session keeps running and clients stay attached.
-    if (cleanupOnExit && session.socketPath && fs.existsSync(session.socketPath)) {
-      // Stale PTY (a replacement was already attached, e.g. broken-stdin
-      // recovery): must not null the fresh pty or schedule re-attach.
-      if (!isCurrent) return;
-      const carry = takeHeldInputs(session);   // B-c20d verify r1: a never-spoke pty that EXITS forwarded nothing either — its held inputs ride this ladder's re-attach (setupSessionPty replays them; dropped, the message was lost)
-      session.pty = null;
-      if (carry.length) session._bridgeHeldInputs = { pty: null, lines: carry, replaying: true };
-      // Auto re-attach so the session doesn't become a zombie (LIVE in the
-      // sidebar but input-dead). Bounded retries; counter resets on data.
-      session._reattachAttempts = (session._reattachAttempts || 0) + 1;
-      if (session._reattachAttempts <= 5) {
-        setTimeout(() => {
-          if (session.pty || !activeSessions.has(id)) return;
-          if (!session.socketPath || !fs.existsSync(session.socketPath)) return;
-          // repaint: this is a RE-attach — replay the buffer so clients aren't
-          // left blank (dtach replays nothing; shells never repaint)
-          try { attachToDtach(id, session.socketPath, session, { repaint: true }); } catch {}
-        }, 1000 * session._reattachAttempts);
-      }
-      return;
-    }
-
-    // A stale PTY must never tear down a session that has a live replacement
-    if (!isCurrent && session.pty) return;
-
+  // r6510 (2) THE HOLDS A LIVE SESSION RELEASES AT ITS END — the exit teardown's own list, in its own order and words, moved here
+  // unchanged so the two ends that release a live session (the teardown below; the ladder's end, endGone) run ONE list. → midTurn.
+  const releaseLiveHolds = () => {
     // Real teardown: clean up subagent file watchers and normalizers
     if (session.subagentWatchers) {
       for (const [, entry] of session.subagentWatchers) {
@@ -381,6 +379,88 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // conversation. Same shape as `_retireCompaction` above — the consumer's
     // own named function, bound at attach, never a reach into engine state.
     try { session._settleTurnLane?.(); } catch (e) { console.warn('[wall] teardown lane settle failed:', e.message); }
+    return midTurn;
+  };
+  // r6510 (1) THE LADDER's END: five consecutive attaches refused by a GONE master (each: no preamble, its own exit, both rungs «none»).
+  // The hub did NOT see this process end — it infers it — so the end is the BOOT's dead-socket road, never the exit's: the session is
+  // recorded STOPPED (name, account, groups kept — boot-restore's keepGoneStopped), NOTHING is started by itself (no unexpected-exit
+  // rule, no resume, nothing billed), no meta is deleted, and the socket file is never touched (only the next boot's own dead-socket
+  // road removes a dead socket). THE RELEASE CENSUS (r6510 (2)) — the exit teardown's own rows:
+  //   DONE here: releaseLiveHolds (sub-agent watchers + normalizers, the normalizer's listeners, the interrupt timer, the turn's flight,
+  //     the queued hand-back noteProcessGone, the compaction claim, the turn lane); the one log line; the `exited` broadcast (reason
+  //     process_gone); the helper and main asks; the exit pairs (exitProxyRef.onSessionEnd); the live list — in the kill path's order,
+  //     the teardown before the session leaves it, and the stopped record kept only after (the stopped list's live check reads the
+  //     live list); the held inputs (said, never dropped silently: `unsent` in the exited frame and the line); the ladder's own counts.
+  //   NOT DONE, and why: the wrapper meta's settle, the CLI death's words and the «no conversation» breaker — no exit of the CLI was
+  //     SEEN, only refused attaches (their words are dtach's, never read); the exit tomb and the wrapper files' removal — the boot's
+  //     road keeps them (the resume line and the next boot's duplicate judge read the sidecar); the meta's delete — the record stands
+  //     (r6510 (1)); the unexpected-exit rule — nothing is started by an inference (r6510 (1)).
+  const endGone = (lad, tries) => {
+    if (activeSessions.get(id) !== session) return;
+    releaseLiveHolds();
+    const held = session._bridgeHeldInputs, unsent = held && held.pty === null && Array.isArray(held.lines) ? held.lines.length : 0;
+    session._bridgeHeldInputs = null; session._ladder = null; session._reattachAttempts = 0;
+    console.log(`[session] process gone ${id} "${session.name || ''}" mode=${session.mode} backend=${session.backend || 'claude'} — ${lad.gone} attaches in a row refused by a master that is gone (no preamble, its own exit, both rungs «none»; ${tries} tries): recorded as STOPPED, nothing started, its socket file left as it is${unsent ? `; ${unsent} typed line(s) never reached it` : ''}`);
+    try { global.__vsEvent?.('session-process-gone', String(session.backend || 'claude')); } catch { }
+    broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: 'process_gone', ...(unsent ? { unsent } : {}) });
+    try { require('./helper-asks').forget(session); } catch { }
+    try { require('./main-asks').forget(session); } catch { }
+    try { exitProxyRef.onSessionEnd?.(session, id); } catch { }
+    activeSessions.delete(id);
+    try { const keep = ladderParts().keepGoneStopped; if (typeof keep === 'function') keep({ id, session }); else console.warn(`[session] ${id}: its stopped record is not kept (the restore's part is not provided)`); } catch (e) { console.warn(`[session] ${id}: its stopped record is not kept (${e.message})`); }
+    broadcastActiveSessions();
+  };
+  ptyProcess.onExit((ev) => {
+    // Session already torn down (e.g. this is a stale PTY exiting after kill) — nothing to do
+    if (!activeSessions.has(id)) return;
+    const isCurrent = session.pty === ptyProcess;
+
+    // Detach path: dtach socket still alive → the session survives, only this
+    // attach PTY died. Do NOT tear down watchers/normalizer listeners here —
+    // the session keeps running and clients stay attached.
+    if (cleanupOnExit && session.socketPath && fs.existsSync(session.socketPath)) {
+      // Stale PTY (a replacement was already attached, e.g. broken-stdin
+      // recovery): must not null the fresh pty or schedule re-attach.
+      if (!isCurrent) return;
+      const carry = takeHeldInputs(session);   // B-c20d verify r1: a never-spoke pty that EXITS forwarded nothing either — its held inputs ride this ladder's re-attach (setupSessionPty replays them; dropped, the message was lost)
+      session.pty = null;
+      if (carry.length) session._bridgeHeldInputs = { pty: null, lines: carry, replaying: true };
+      // Auto re-attach so the session doesn't become a zombie (LIVE in the sidebar but input-dead). Bounded retries; the counts
+      // reset only when an attach CONNECTS (its preamble — r6510: the ONE owner above; any byte reset them, and a refused attach's own
+      // line made the ladder re-attach once a second for good).
+      session._reattachAttempts = (session._reattachAttempts || 0) + 1;
+      const tries = session._reattachAttempts, lad = session._ladder || (session._ladder = { gone: 0 });
+      const step = (verdict) => {
+        if (session.pty || activeSessions.get(id) !== session || session._ladder !== lad) return;   // a new attach, an end or a person's act meanwhile
+        lad.gone = verdict === 'gone' ? lad.gone + 1 : 0;   // GONE counts only in a row: an owned master or no answer breaks the run
+        if (lad.gone >= LADDER_GONE_MAX) { endGone(lad, tries); return; }
+        if (tries <= 5) {
+          setTimeout(() => {
+            if (session.pty || !activeSessions.has(id)) return;
+            if (!session.socketPath || !fs.existsSync(session.socketPath)) return;
+            // repaint: this is a RE-attach — replay the buffer so clients aren't
+            // left blank (dtach replays nothing; shells never repaint)
+            try { attachToDtach(id, session.socketPath, session, { repaint: true }); } catch {}
+          }, 1000 * tries);
+          return;
+        }
+        // the release's stop (five tries, a master that is not proven gone): the session STAYS, never ended — said by name to a send
+        lad.stopped = verdict === 'owned' ? 'its process still owns its socket, yet five attaches in a row ended' : verdict === 'no-answer' ? 'five attaches in a row ended and the liveness check gave no answer' : 'five attaches in a row ended';
+        console.warn(`[session] ${id}: the re-attach ladder stopped after ${tries - 1} tries (${lad.stopped}) — the session is kept as it is, its socket file untouched`);
+      };
+      // GONE asks the rungs only for an attach that NEVER CONNECTED and ended by its OWN exit, on a session of THIS machine
+      const judge = ladderParts().socketOwnedNow;
+      if (!connectedPtys.has(ptyProcess) && ownExitOf(ev) !== null && ladderJudges(session) && typeof judge === 'function') {
+        Promise.resolve().then(() => judge(session.socketPath)).then((v) => step(v === false ? 'gone' : v === true ? 'owned' : 'no-answer'), () => step('no-answer'));
+      } else step(connectedPtys.has(ptyProcess) ? 'connected' : 'not-asked');
+      return;
+    }
+
+    // A stale PTY must never tear down a session that has a live replacement
+    if (!isCurrent && session.pty) return;
+
+    // Real teardown: the holds a live session releases (releaseLiveHolds — ONE list, the ladder's end runs it too, r6510 (2))
+    const midTurn = releaseLiveHolds();
     // Child exit code from the wrapper's final meta (2.207.0 — wrappers keep
     // it instead of unlinking; a crash-looping claude previously left zero
     // process-level evidence).
@@ -1070,8 +1150,8 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
       if (!activeSessions.has(id) || session.pty !== ptyProcess) return;   // replaced/torn down — not ours to judge
       // The attach preamble landed: this bridge is alive. Clear the heal
       // counter — the bound below is on CONSECUTIVE silent attaches, the same
-      // shape as `_reattachAttempts`, which the terminal branch resets on
-      // data. A lifetime cap would spend a long-lived session's two heals on
+      // shape as `_reattachAttempts`, which an attach that CONNECTS resets
+      // (its preamble, r6510). A lifetime cap would spend a long-lived session's two heals on
       // two unrelated daemon hiccups days apart and then leave the third one
       // dark until somebody typed, which is the incident.
       if (!ptyQuietSince(session, since)) { session._attachProbeHeals = 0; return; }

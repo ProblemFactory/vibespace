@@ -33,6 +33,10 @@
 //      deleted-account refusal DRIVEN through the real create (the error arrives, nothing spawns); the seam's wiring
 // RED on 43d0f8d2d (2.369.364) and on d5b99bade (the 2.369.365 cut): every section by name (no hook, no reason, no
 // read-back, no facts line, no agy discover, no words). No count is pinned here — the suite prints its own.
+//   §12 (主开发 r6507 / r6510) THE RE-ATTACH LADDER's END — boot-restore's two run-time parts: the rungs through the hub's starter
+//      (both must answer; RED: ownedP's answer alone reads a silent fuser as nobody), and the STOPPED record kept with its own reason
+//      «process-gone», NOTHING removed (the socket inode for inode, the live record) and nothing started; no delivery resumes it
+//      (RED: the boot's reason would); a shell keeps nothing; the NEXT hub start takes the boot's own dead-socket road as before
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -777,6 +781,98 @@ await section('§11 B-a5a4 follow-up (主开发\'s reading of b4e2af305): one pr
     wired = await RS.heldAccountOfNow('antigravity', UUID(8));
   } catch (e) { wired = { threw: String(e && e.message) }; }
   ok(J(wired) === J({ accountId: 'agy-e0e0e0e0e0e0' }), '§11 WIRING: setup({ stoppedSessions }) is what the seam reads with no opts (the line dropped ⇒ null)', wired);
+});
+
+await section('§12 THE RE-ATTACH LADDER\'s END (主开发 r6507 / r6510) — boot-restore\'s two run-time parts: the rungs through the hub\'s starter (both must answer), and the STOPPED record kept with NOTHING removed and nothing started', async () => {
+  const OPS = require(path.join(REPO, 'src/server/conversation-ops.js'));
+  const CS = require(path.join(REPO, 'src/server/child-starter.js'));
+  const DW = require(path.join(REPO, 'src/delivery-wake.js'));
+  const MUTX = mutantCopies('dsk-ladder', REPO);
+  const W = world('ladder');
+  const sock = W.add(31, { name: 'Ledger two', cwd: '/srv/u/ledger', backend: 'claude', mode: 'chat', claudeSessionId: CID(3), accountId: 'acct-y', taskIds: ['T-31'], effort: 'high' });
+  const shell = W.add(32, { name: 'a shell', cwd: '/srv/u', backend: 'shell', mode: 'terminal' });
+  const sp = path.join(W.SOCK, sock), liveMeta = path.join(W.META, sock + '.json');
+  const pdir3 = path.join(HOME, '.claude', 'projects', SS.cwdToProjectDir('/srv/u/ledger')); fs.mkdirSync(pdir3, { recursive: true });   // its transcript exists: the copy's own locate keeps it
+  fs.writeFileSync(path.join(pdir3, CID(3) + '.jsonl'), J({ type: 'user', sessionId: CID(3), cwd: '/srv/u/ledger', timestamp: '2026-11-30T09:00:00.000Z', message: { role: 'user', content: 'hello' } }) + '\n');
+  const before = { ino: fs.statSync(sp).ino, bytes: fs.readFileSync(sp).toString('hex'), meta: fs.readFileSync(liveMeta, 'utf8') };
+  const started = [];
+  const active = new Map();
+  const A = BRm.create({ rootDir: W.d, PORT: 0, BUFFERS_DIR: W.BUF, META_DIR: W.META, SOCKETS_DIR: W.SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
+    activeSessions: active, sessionCounterRef: { value: 0 }, attachToDtach: (...a) => started.push(['attach', a[0]]), setupSessionPty: (...a) => started.push(['setup', a[1]]),
+    readSessionMeta: (s) => { try { return JSON.parse(fs.readFileSync(path.join(W.META, s + '.json'), 'utf8')); } catch { return null; } },
+    writeSessionMeta: (s, m) => fs.writeFileSync(path.join(W.META, s + '.json'), J(m)), deleteSessionMeta: (s) => { try { fs.unlinkSync(path.join(W.META, s + '.json')); } catch {} },
+    broadcastToSession: () => {}, broadcastActiveSessions: () => {}, refreshWebuiPids: () => {}, sbNoteServerOp: () => {}, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => {} });
+  const parts = OPS.provide({});
+  ok(typeof parts.socketOwnedNow === 'function' && typeof parts.keepGoneStopped === 'function', '§12 boot-restore PROVIDES its two parts through conversation-ops (no line of server.js): socketOwnedNow, keepGoneStopped');
+  // (c) THE RUNGS, through the hub's starter (a fake starter answers as each tool would; nothing is spawned)
+  let table = {};
+  const asked = [];
+  CS.setChildStarter({ run: async (bin, args) => { asked.push(bin); const a = table[bin]; return typeof a === 'function' ? a(args) : a || { code: 1, stdout: '' }; } });
+  const ask = async (t) => { table = t; asked.length = 0; return parts.socketOwnedNow(sp); };
+  try {
+    const none = await ask({ fuser: { code: 1, stdout: '' }, pgrep: { code: 1, stdout: '' } });
+    const ownerF = await ask({ fuser: { code: 0, stdout: ' 4242' } });
+    const ownerG = await ask({ fuser: { code: 1, stdout: '' }, pgrep: { code: 0, stdout: '5151\n' } });
+    active.set('s-own', { pty: { pid: 6161 } });
+    const onlyOwn = await ask({ fuser: { code: 1, stdout: '' }, pgrep: { code: 0, stdout: '6161\n' } });
+    active.delete('s-own');
+    const silentF = await ask({ fuser: { timedOut: true }, pgrep: { code: 1, stdout: '' } });
+    const silentG = await ask({ fuser: { code: 1, stdout: '' }, pgrep: { code: 2, stdout: '' } });
+    ok(none === false && ownerF === true && ownerG === true && onlyOwn === false && silentF === null && silentG === null && asked.every((b) => b === 'fuser' || b === 'pgrep'),
+      '§12 THE RUNGS (the restore\'s own ownedP, through the hub\'s starter): both tools\' clean «none» ⇒ nobody (false); fuser naming a holder, or pgrep naming a process that is not one of this hub\'s own attach clients ⇒ owned (true); pgrep naming only this hub\'s own attach client ⇒ nobody; a fuser with NO answer, or a pgrep with no answer ⇒ NO answer (null) — never «gone»',
+      { none, ownerF, ownerG, onlyOwn, silentF, silentG });
+    // RED: the boot's own rule (ownedP alone) reads a silent fuser + pgrep's «none» as nobody — the ladder would END a session on it
+    const BRX = require(MUTX.write('src/server/boot-restore.js', editAnchor(read('src/server/boot-restore.js'), '  return v === false && fuserSilent ? null : v;\n', '  return v;\n', 'src/server/boot-restore.js'), 'ladder-ownedp-alone'));
+    const AX = BRX.create({ rootDir: W.d, PORT: 0, BUFFERS_DIR: W.BUF, META_DIR: W.META, SOCKETS_DIR: W.SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => {}, setupSessionPty: () => {}, readSessionMeta: () => null, writeSessionMeta: () => {}, deleteSessionMeta: () => {}, broadcastToSession: () => {}, broadcastActiveSessions: () => {}, refreshWebuiPids: () => {}, sbNoteServerOp: () => {}, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => {} });
+    void AX; table = { fuser: { timedOut: true }, pgrep: { code: 1, stdout: '' } };
+    const redSilent = await OPS.provide({}).socketOwnedNow(sp);
+    ok(redSilent === false, '§12 RED CONTROL (a copy: ownedP\'s answer alone — the boot\'s rule): a fuser with no answer and pgrep\'s «none» read NOBODY — a live session the ladder could end', redSilent);
+    api(W);   // the real instance provides its parts again (a later create replaces the copy's)
+  } finally { CS.setChildStarter(null); }
+  // (1) THE RECORD — the session left the live list first (the stopped list's live check reads it), then the record is kept
+  const A2 = A; void A2;
+  const BRa = BRm.create({ rootDir: W.d, PORT: 0, BUFFERS_DIR: W.BUF, META_DIR: W.META, SOCKETS_DIR: W.SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
+    activeSessions: active, sessionCounterRef: { value: 0 }, attachToDtach: (...a) => started.push(['attach', a[0]]), setupSessionPty: (...a) => started.push(['setup', a[1]]),
+    readSessionMeta: (s) => { try { return JSON.parse(fs.readFileSync(path.join(W.META, s + '.json'), 'utf8')); } catch { return null; } },
+    writeSessionMeta: (s, m) => fs.writeFileSync(path.join(W.META, s + '.json'), J(m)), deleteSessionMeta: (s) => { try { fs.unlinkSync(path.join(W.META, s + '.json')); } catch {} },
+    broadcastToSession: () => {}, broadcastActiveSessions: () => {}, refreshWebuiPids: () => {}, sbNoteServerOp: () => {}, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => {} });
+  let r = null, rShell = null;
+  const lines = await quiet(async () => {
+    r = OPS.provide({}).keepGoneStopped({ id: 'sess-31', session: { sockName: sock } });
+    rShell = OPS.provide({}).keepGoneStopped({ id: 'sess-32', session: { sockName: shell } });
+    await BRa.stoppedSettled();
+    for (let i = 0; i < 100 && !fs.existsSync(path.join(W.META, sock + '.json.stopped')); i++) await tick(10);
+  });
+  const k = W.json(sock + '.json.stopped');
+  const rows = await BRa.stoppedSessions();
+  const row = (rows || []).find((x) => x && (x.backendSessionId === CID(3) || x.sessionId === CID(3) || x.claudeSessionId === CID(3)));
+  const after = { ino: fs.statSync(sp).ino, bytes: fs.readFileSync(sp).toString('hex'), meta: fs.existsSync(liveMeta) ? fs.readFileSync(liveMeta, 'utf8') : null };
+  ok(r && r.kept === true && k && k.status === 'stopped' && k.stopReason === 'process-gone' && typeof k.stoppedAt === 'number' && k.name === 'Ledger two' && k.accountId === 'acct-y' && J(k.taskIds) === J(['T-31']) && k.effort === 'high' && k.claudeSessionId === CID(3),
+    '§12 (1) THE END IS RECORDED STOPPED as the boot\'s dead-socket road records it — `<sock>.json.stopped` with status, stoppedAt, its NAME, ACCOUNT, GROUPS and effort — under its OWN reason «process-gone»', { r, k });
+  ok(after.ino === before.ino && after.bytes === before.bytes && after.meta === before.meta,
+    '§12 (e) …and NOTHING IS REMOVED: the socket file is the one that stood (inode for inode, byte for byte) and the live record is as it was', { before: { ino: before.ino }, after: { ino: after.ino, metaKept: after.meta === before.meta } });
+  ok(!!row && row.stopReason === 'process-gone' && started.length === 0,
+    '§12 (e) …it is a STOPPED ROW now (the stopped list reads it: Resume is one press) and NOTHING WAS STARTED (no attach, no pty, no resume)', { row: row && { stopReason: row.stopReason, name: row.name }, started });
+  const how = DW.endedHow(k), rule = DW.endedRule(how, [{ jobId: 'j-1', granted: false }]);
+  const howRed = DW.endedHow({ ...k, stopReason: 'dead-socket-at-boot' }), ruleRed = DW.endedRule(howRed, []);
+  ok(how.kind === 'unknown' && rule.ok === false && rule.code === 'ended_unknown' && ruleRed.ok === true && ruleRed.rule === 'restart',
+    '§12 (e) …and NO DELIVERY resumes it by itself (src/delivery-wake.js endedRule: «process-gone» is not a restart — it waits for a person). RED: the boot\'s own reason on the same record — a delivery would resume it', { how, rule, ruleRed });
+  ok(rShell && rShell.kept === false && rShell.why === 'no-conversation' && !W.json(shell + '.json.stopped') && fs.existsSync(path.join(W.META, shell + '.json')),
+    '§12 a record that names no conversation (a shell) keeps nothing — as the boot\'s road keeps none for it — and its record is not touched', rShell);
+  ok(lines.some((l) => l.includes(`${sock}: its process is gone (the re-attach ladder's end) — recorded as stopped`)), '§12 the journal says which record was kept and that nothing was removed or started', lines);
+  // (g) A HUB START AFTER SUCH AN END takes the boot's own dead-socket road, as before (fake tools: every socket dead)
+  const next = api(W);
+  await withPath(W, () => quiet(async () => { await next.probeSockets(); next.restoreSessions(); await next.stoppedSettled(); }));
+  for (let i = 0; i < 100 && fs.existsSync(sp); i++) await tick(10);
+  const k2 = W.json(sock + '.json.stopped');
+  ok(!fs.existsSync(sp) && !fs.existsSync(liveMeta) && k2 && k2.stopReason === 'dead-socket-at-boot' && k2.name === 'Ledger two',
+    '§12 (g) the NEXT hub start takes the boot\'s own dead-socket road as before: the dead socket and the live record go once its stopped copy landed (that road, and only it, removes a dead socket)', { sockLeft: fs.existsSync(sp), metaLeft: fs.existsSync(liveMeta), k2 });
+  // (7) the words: the stopped row's reason and the exited notice, in en / zh / ja
+  const WHY = read('src/lib/stopped-why.js'), CV = read('src/lib/chat-view.js'), ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+  const KEYS = ['Its process ended outside VibeSpace.', 'Session ended — its process ended outside VibeSpace; it answered none of five reconnects.', '{n} message(s) you sent here never reached it — send them again after Resume.'];
+  ok(WHY.includes("if (reason === 'process-gone') return t('Its process ended outside VibeSpace.');") && CV.includes("} else if (msg.reason === 'process_gone') {") && KEYS.slice(1).every((k) => CV.includes(`t('${k}'`)) && [ZH, JA].every((D) => KEYS.every((k) => D.includes(`  "${k}": "`))),
+    '§12 (7) THE WORDS: the stopped row says «Its process ended outside VibeSpace.», the chat window\'s exited notice says the process ended and what never reached it — each through t(), in en, zh and ja', KEYS.filter((k) => ![ZH, JA].every((D) => D.includes(`  "${k}": "`))));
+  try { fs.rmSync(W.d, { recursive: true, force: true }); } catch { }
 });
 
 for (const p of [W2 && W2.d]) if (p) try { fs.rmSync(p, { recursive: true, force: true }); } catch {}

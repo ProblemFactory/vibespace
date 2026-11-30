@@ -74,7 +74,6 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
     };
     session._acpLate = routeLate; // B-299b A1 r2: the warm's cards that land after the attach drew its history (agy-backfill warmCards)
     ptyProcess.onData((output) => {
-      if (session._reattachAttempts) session._reattachAttempts = 0;
       session.buffer += output;
       // the ring keeps the last 800 000 bytes FROM A WHOLE LINE (lane agy-harness-fixes): a cut mid-line left a corrupt
       // half record as the history's first line

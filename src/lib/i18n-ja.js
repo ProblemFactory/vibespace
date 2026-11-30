@@ -14350,6 +14350,9 @@ export default {
   "Session stopped — click to resume": "セッションは停止しています — クリックで再開",
   // lane dead-socket-keeps-chat-meta: a session a boot kept stopped says why (the card, the resume bar, the tile, the resume-all offer)
   "Its process ended while the server was down.": "サーバーが停止している間に、そのプロセスは終了しました。",
+  "Its process ended outside VibeSpace.": "そのプロセスは VibeSpace の外で終了しました。",
+  "Session ended — its process ended outside VibeSpace; it answered none of five reconnects.": "セッションが終了しました — そのプロセスは VibeSpace の外で終了しました。5 回の再接続にどれも応答がありませんでした。",
+  "{n} message(s) you sent here never reached it — send them again after Resume.": "ここで送信した {n} 件のメッセージは届いていません — 再開後にもう一度送信してください。",
   "Terminated by «{name}» at {time}.": "{time} に「{name}」が終了しました。", // lane end-obeys-verdict (majordomo piece 3, the design's words)
   "Terminated by hand at {time}.": "{time} に手動で終了しました。", // lane end-obeys-verdict
   "Ended mid-task by «{name}» at {time}.": "{time} に「{name}」が作業の途中で終了しました。", // lane end-obeys-verdict: a forced end (the worker was cut)

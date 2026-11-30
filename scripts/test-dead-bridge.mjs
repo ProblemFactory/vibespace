@@ -800,4 +800,111 @@ watch: {
   await stop(E, 'SIGTERM');
 }
 
+// ── §6 r6510 THE RE-ATTACH LADDER ENDS (主开发 r6507 / r6510, lane bl-chat-c) ─────────────────────────────────────────────
+// A session whose dtach master was ended from outside (its socket file left behind) was re-attached about once a second FOR GOOD:
+// each refused `dtach -a` brought its own line as bytes, any byte reset the counter, the five-try bound never came. Now an attach is
+// CONNECTED iff its first six bytes are dtach's post-connect preamble; an attach that ended without it, by its own exit, asks the
+// restore's rungs (boot-restore's socketOwnedNow — REAL here: fuser and pgrep through the hub's starter); five in a row refused by a
+// GONE master record the session STOPPED the boot's way (keepGoneStopped), start nothing, and never touch the socket file.
+// THE KILL LAW: the leg ends its OWN master by its pid and start time, read again at the signal (scripts/lib/ends-by-identity.mjs
+// procIds / endIds) — a judge that names this run's own scratch socket; no bare pid is signalled.
+console.log('\n§6 r6510 THE RE-ATTACH LADDER ENDS — a real dtach master ended from outside, its socket file left: recorded STOPPED, nothing started, the socket untouched');
+{
+  const EBI = await import('./lib/ends-by-identity.mjs');
+  const MUT6 = mutantCopies('dbridge-ladder', REPO);
+  const SSF = 'src/server/session-stdout.js', SS6 = fs.readFileSync(path.join(REPO, SSF), 'utf8');
+  // RED 1 — the release's rule, in ONE edit: any first bytes read as connected (the release reset the counter on any byte)
+  const anyByte = editAnchor(SS6, '    if (!connected) return;\n    connectedPtys.add(ptyProcess);\n', '    connectedPtys.add(ptyProcess);\n', SSF);
+  // RED 2 — «never connected» ALONE taken as gone (the rungs not asked): a live master refused for another reason would be ENDED
+  const noRungs = editAnchor(SS6, "        Promise.resolve().then(() => judge(session.socketPath)).then((v) => step(v === false ? 'gone' : v === true ? 'owned' : 'no-answer'), () => step('no-answer'));\n", "        step('gone');\n", SSF);
+  const SOCKS = path.join(ROOT, 'lad-sockets'), META = path.join(ROOT, 'lad-meta'), BUF6 = path.join(ROOT, 'lad-bufs'), LOG6 = path.join(ROOT, 'lad-attaches.log');
+  for (const d of [SOCKS, META, BUF6]) fs.mkdirSync(d, { recursive: true });
+  // the attach program the engine runs: the real dtach, each invocation counted (a refused one or a live one alike)
+  const COUNTED = path.join(ROOT, 'lad-dtach-counted.sh');
+  fs.writeFileSync(COUNTED, `#!/bin/sh\necho "$2" >> '${LOG6}'\nexec '${DTACH}' "$@"\n`, { mode: 0o755 });
+  // a live master's attach refused for ANOTHER reason (not its master gone): the attach program ends at once, never connecting
+  const REFUSER = path.join(ROOT, 'lad-dtach-refuser.sh');
+  fs.writeFileSync(REFUSER, `#!/bin/sh\necho "$2" >> '${LOG6}'\necho "dtach: the attach was refused for another reason"\nexit 1\n`, { mode: 0o755 });
+  const attachesOf = (sock) => { try { return fs.readFileSync(LOG6, 'utf8').split('\n').filter((l) => l === sock).length; } catch { return 0; } };
+  const masterIds = (sock) => EBI.procIds((pid) => { const a = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); return /dtach$/.test(a[0] || '') && a[1] === '-n' && a[2] === sock; });
+  const BRm6 = require(path.join(REPO, 'src/server/boot-restore.js'));
+  const UIm = require(path.join(REPO, 'src/server/user-input.js'));
+  const adapterRegistry6 = { get: () => ({ formatChatInput: (t) => ({ stdinPayload: JSON.stringify({ type: 'user', text: t }), userMsg: null }) }) };
+  let n6 = 0;
+  const scene = async (SSmod, { attachCmd, tag }) => {
+    const k = ++n6, sockName = `cw-lad-${tag}-${k}`, sock = path.join(SOCKS, sockName), cid = `lad-${tag}-${k}-0000`;
+    fs.writeFileSync(path.join(META, sockName + '.json'), JSON.stringify({ webuiSessionId: 'sess-' + sockName, name: 'Ladder ' + tag, cwd: ROOT, backend: 'vs-lad', mode: 'chat', backendSessionId: cid, accountId: 'acct-lad', taskIds: ['T-lad'], createdAt: Date.now() }));
+    execFileSync(DTACH, ['-n', sock, '-E', '-r', 'none', '/bin/cat']);   // a REAL master (its program ends when its pty closes)
+    await until(() => fs.existsSync(sock), 3000);
+    const activeSessions = new Map(), frames = [], started = [];
+    const eng = SSmod.create({ rootDir: REPO, BUFFERS_DIR: BUF6, META_DIR: META, DTACH_CMD: attachCmd, USAGE_SCANNER_PATH: '',
+      CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions, engine: {}, checkClaudeGoalStatus() { },
+      broadcastToSession: (s, id, m) => frames.push(m), broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { },
+      daemonPtyShim: (h) => h, agentEnv: () => process.env, sbSeenFirst() { }, getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null,
+      getTelemetry: () => null, getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null });
+    // the restore's REAL instance over the same live list and folders — it provides the ladder's two parts (no line of server.js)
+    BRm6.create({ rootDir: ROOT, PORT: 0, BUFFERS_DIR: BUF6, META_DIR: META, SOCKETS_DIR: SOCKS, DTACH_CMD: DTACH, NODE_CMD: process.execPath, CHAT_WRAPPER: '',
+      activeSessions, sessionCounterRef: { value: 0 }, attachToDtach: (...a) => started.push(['attach', a[0]]), setupSessionPty: (...a) => started.push(['setup', a[1]]),
+      readSessionMeta: (sf) => { try { return JSON.parse(fs.readFileSync(path.join(META, sf + '.json'), 'utf8')); } catch { return null; } },
+      writeSessionMeta: () => started.push(['write-meta']), deleteSessionMeta: () => started.push(['delete-meta']),
+      broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { } });
+    const id = 'sess-' + sockName;
+    const session = { mode: 'chat', backend: 'vs-lad', clients: new Map(), buffer: '', socketPath: sock, sockName, cwd: ROOT, backendSessionId: cid, name: 'Ladder ' + tag };
+    activeSessions.set(id, session);
+    const send = UIm.createUserInputSender({ activeSessions, adapterRegistry: adapterRegistry6, BUFFERS_DIR: BUF6, broadcastToSession() { }, feedLive() { }, autoResume: null,
+      reattachLocalPty: () => { }, ptyQuietSince: eng.ptyQuietSince, writeSessionInput: eng.writeSessionInput, log() { } }).send;
+    return { sock, sockName, id, cid, session, activeSessions, frames, started, eng, send, exited: () => frames.filter((f) => f.type === 'exited') };
+  };
+  // (a) THE LOCAL ROAD — a live attach, then its master SIGKILLed from outside
+  for (const [name, SSmod, want] of [['the ladder', require(path.join(REPO, SSF)), true], ['RED CONTROL (a copy: any first bytes read as connected — the release\'s «any byte resets»)', MUT6.load(SSF, anyByte, 'any-byte'), false]]) {
+    const S = await scene(SSmod, { attachCmd: COUNTED, tag: want ? 'gone' : 'gone-red' });
+    S.eng.attachToDtach(S.id, S.sock, S.session);
+    const live = await until(() => !!S.session.pty && attachesOf(S.sock) === 1 && S.session._ladder == null && S.session.buffer.length >= 0, 5000);
+    await sleep(300);   // the attach's preamble landed (its first six bytes)
+    const ino0 = fs.statSync(S.sock).ino, meta0 = fs.readFileSync(path.join(META, S.sockName + '.json'), 'utf8');
+    const ids = masterIds(S.sock), hit = EBI.endIds(ids, 'SIGKILL');   // THE KILL LAW: its own master, by pid and start time
+    const dropped = await until(() => !S.session.pty, 5000);
+    const r = S.send(S.id, 'typed while it reconnects');
+    if (want) {
+      const ended = await until(() => S.exited().length > 0, 40000, 200);
+      const n = attachesOf(S.sock);
+      await sleep(1500);
+      const kept = (() => { try { return JSON.parse(fs.readFileSync(path.join(META, S.sockName + '.json.stopped'), 'utf8')); } catch { return null; } })();
+      for (let i = 0; i < 50 && !kept; i++) await sleep(50);
+      const k = kept || (() => { try { return JSON.parse(fs.readFileSync(path.join(META, S.sockName + '.json.stopped'), 'utf8')); } catch { return null; } })();
+      ok(live && ids.length === 1 && hit.length === 1 && dropped, `(a) a LIVE attach, then its master ended from outside — found by this run's own socket and signalled by its pid and start time (${ids.length} master, ${hit.length} signalled)`, JSON.stringify({ live, ids: ids.length, hit: hit.length, dropped }));
+      ok(r.ok === false && r.code === 'reconnecting', `(h) a message typed while the ladder runs is REFUSED BY NAME («${r.error}») — never typed into an attach a gone master refuses`, JSON.stringify(r));
+      ok(ended && S.exited().length === 1 && S.exited()[0].reason === 'process_gone' && n === 6 && attachesOf(S.sock) === n,
+        `(a) THE LADDER ENDS: the live attach and then FIVE refused attaches (${n} in all: no sixth), each judged GONE by the real rungs — «exited» once (${S.exited()[0] && S.exited()[0].reason})`, JSON.stringify({ ended, attaches: n, after: attachesOf(S.sock), exited: S.exited() }));
+      ok(!!k && k.stopReason === 'process-gone' && k.status === 'stopped' && k.name === 'Ladder gone' && k.accountId === 'acct-lad' && JSON.stringify(k.taskIds) === JSON.stringify(['T-lad']),
+        '(e) …recorded STOPPED as the boot\'s dead-socket road records it — its name, account and groups — under its own reason «process-gone»', JSON.stringify(k));
+      ok(fs.existsSync(S.sock) && fs.statSync(S.sock).ino === ino0 && fs.readFileSync(path.join(META, S.sockName + '.json'), 'utf8') === meta0 && S.started.length === 0 && !S.activeSessions.has(S.id),
+        '(e) …and NOTHING started or removed: the socket file is the one that stood (inode for inode), the live record as it was, no attach / pty / meta write asked of the restore, the session out of the live list', JSON.stringify({ sock: fs.existsSync(S.sock), started: S.started }));
+    } else {
+      await sleep(16000);
+      const n = attachesOf(S.sock);
+      ok(S.exited().length === 0 && n > 7 && S.activeSessions.has(S.id), `${name}: after 16 s the dead master's session is STILL re-attached (${n} attaches — one a second, for good) and never told «exited» (${S.exited().length})`, JSON.stringify({ attaches: n, exited: S.exited().length }));
+    }
+    S.activeSessions.delete(S.id); try { S.session.pty?.kill?.(); } catch { }
+  }
+  // (c) A LIVE master whose attach is refused for ANOTHER reason — never ended
+  for (const [name, SSmod, want] of [['the ladder', require(path.join(REPO, SSF)), true], ['RED CONTROL (a copy: «never connected» alone taken as gone — the rungs not asked)', MUT6.load(SSF, noRungs, 'no-rungs'), false]]) {
+    const S = await scene(SSmod, { attachCmd: REFUSER, tag: want ? 'live' : 'live-red' });
+    S.eng.attachToDtach(S.id, S.sock, S.session);
+    if (want) {
+      const stopped = await until(() => S.session._ladder && S.session._ladder.stopped, 40000, 200);
+      const r = S.send(S.id, 'is it there');
+      ok(stopped && S.exited().length === 0 && S.activeSessions.has(S.id) && fs.existsSync(S.sock) && masterIds(S.sock).length === 1 && !fs.existsSync(path.join(META, S.sockName + '.json.stopped')),
+        `(c) a LIVE master whose attaches are refused for another reason is NEVER ended: the real rungs name its holder, the ladder stops after its tries (${attachesOf(S.sock)} attaches), the session, its socket and its master stay`, JSON.stringify({ ladder: S.session._ladder, exited: S.exited().length }));
+      ok(r.ok === false && r.code === 'attach_failed' && /its process still owns its socket/.test(r.error || ''), `(c) …and a send says why BY NAME («${r.error}»)`, JSON.stringify(r));
+    } else {
+      const ended = await until(() => S.exited().length > 0, 25000, 200);
+      ok(ended && masterIds(S.sock).length === 1, `${name}: the LIVE session is ENDED (${S.exited()[0] && S.exited()[0].reason}) while its master still runs — the rungs are what keep a live session`, JSON.stringify({ ended, master: masterIds(S.sock).length }));
+    }
+    S.activeSessions.delete(S.id);
+    EBI.endIds(masterIds(S.sock), 'SIGKILL');
+  }
+  ok(MUT6.files.every((f) => !f.startsWith(REPO)), '§6 the copies live outside the tree');
+}
+
 done();

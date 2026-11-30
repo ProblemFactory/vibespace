@@ -741,7 +741,6 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
     session._peekStamp = () => nextStampIn(lineBuf);
 
     ptyProcess.onData((output) => {
-      if (session._reattachAttempts) session._reattachAttempts = 0;
       // B-5a4d (lane bl-keys-misc): past 750 000 chars of text that is not owed the ring keeps its last 500 000 at a line, and
       // the records a person's HELD message still needs (its copy, its queue records) are carried in front, whatever their size —
       // never cut while owed (src/chat-ring.js)

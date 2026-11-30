@@ -87,6 +87,13 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // r5965 (5): TRUE WORDS by road — a dtach survivor's attach is tried again at this very use (its _attachPending above); a daemon pipe's
     // refused attach is not tried again before the hub's next start
     if (!session.pty && session._attachFailed) return { ok: false, code: 'attach_failed', error: `this conversation could not be reconnected after the restart (${session._attachFailed}) — ${session.agentdPipe ? 'it is tried again at the hub\'s next start' : 'it was tried again just now'}` };   // B-cd4b: its own words, never «not a live chat session»
+    // r6510 (h): THE RE-ATTACH LADDER (src/server/session-stdout.js) — while it runs (its attach has not CONNECTED: no preamble yet) a
+    // message is refused by NAME, never typed into an attach that a gone master may refuse (it would ride a dying bridge); once the
+    // ladder stopped on a master that is not proven gone, the send says why. Nothing is written in either case
+    if (session._ladder && session.mode === 'chat') {
+      if (session._ladder.stopped) return { ok: false, code: 'attach_failed', error: `this conversation could not be reconnected (${session._ladder.stopped}) — its process may still run; it is tried again at the hub's next start` };
+      return { ok: false, code: 'reconnecting', error: 'this conversation is being reconnected — this message was not sent; send it again once it answers' };
+    }
     if (!(session.pty && session.mode === 'chat')) return { ok: false, code: 'not_chat', error: 'not a live chat session' };
     // B-437e: a rewind is out — the CLI would run it FIRST and this message after it: the person's words wait, refused by
     // name with their door (the answer, at most the seconds left of the stated expiry; or Stop) — never past the expiry;

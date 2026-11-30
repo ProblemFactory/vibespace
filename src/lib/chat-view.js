@@ -1433,6 +1433,13 @@ class ChatView {
           this._renderers.appendSystem(t('Not logged in — please log in to continue.'));
           this._setReadOnly();
           this._showLoginBar();
+        } else if (msg.reason === 'process_gone') {
+          // r6510: the re-attach ladder's end — the hub found this conversation's process GONE (its socket refused five attaches in a
+          // row): said in the person's language, with what never reached it; the stopped row offers Resume (one press, nothing started)
+          this._renderers.appendSystem(t('Session ended — its process ended outside VibeSpace; it answered none of five reconnects.'));
+          const unsent = Number(msg.unsent) || 0;
+          if (unsent > 0) this._renderers.appendSystem(t('{n} message(s) you sent here never reached it — send them again after Resume.', { n: unsent }));
+          this._setReadOnly();
         } else {
           // Classified death detail (2.226.0): show WHY it died — "Session
           // ended." alone on a canned CLI error read as a silent failure.

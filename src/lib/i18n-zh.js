@@ -14351,6 +14351,9 @@ export default {
   "Session stopped — click to resume": "会话已停止 — 点击恢复",
   // lane dead-socket-keeps-chat-meta: a session a boot kept stopped says why (the card, the resume bar, the tile, the resume-all offer)
   "Its process ended while the server was down.": "服务器停机期间，它的进程已结束。",
+  "Its process ended outside VibeSpace.": "它的进程在 VibeSpace 之外结束了。",
+  "Session ended — its process ended outside VibeSpace; it answered none of five reconnects.": "会话已结束——它的进程在 VibeSpace 之外结束了；五次重新连接都没有回应。",
+  "{n} message(s) you sent here never reached it — send them again after Resume.": "你在这里发送的 {n} 条消息没有送达——恢复后请重新发送。",
   "Terminated by «{name}» at {time}.": "{time} 由「{name}」终止。", // lane end-obeys-verdict (majordomo piece 3, the design's words)
   "Terminated by hand at {time}.": "{time} 手动终止。", // lane end-obeys-verdict
   "Ended mid-task by «{name}» at {time}.": "{time} 由「{name}」在任务中途结束。", // lane end-obeys-verdict: a forced end (the worker was cut)
