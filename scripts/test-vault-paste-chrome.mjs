@@ -68,9 +68,9 @@ import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, realClicker, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, realClicker, CHROME_STORE, CHROME_QUIET, armProbeSource, armStep } from './scratch.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -166,7 +166,12 @@ const centerOf = (sel) => evalJs(`(() => { const el = document.querySelector(${J
 // The copy's 100 ms pause before its press rides the door's beforePress.
 const RC = realClicker({ evalJs, cdp });
 const realClick = (sel) => RC(sel, { beforePress: () => sleep(100) });
-const tap = async (sel) => { const p = await centerOf(sel); if (!p || !p.hits) return p || false; await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); await sleep(60); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(250); return true; };
+const ARM_MS9 = (await import(pathToFileURL(path.join(repo, 'src/lib/press-arm.js')).href)).ARM_MS;   // 主开发 r6699 (c): the product's arm, read from its own module
+/** r6699 (c): wait until the target's ARM (every mark the product keeps on it and its ancestors — scratch.mjs armProbeSource, the door's
+ *  own probe) has aged, a NAMED bound of three arm times; a target with no mark presses at once. → { ok, waited, step } */
+const armedWait = async (sel, boundMs = 3 * ARM_MS9) => { const t0 = Date.now(); for (;;) { let probe = null; try { probe = await evalJs(`(() => { window.__vsRealClickEl = document.querySelector(${JSON.stringify(sel)}); return ${armProbeSource()}; })()`); } catch { probe = null; } const step = armStep(probe, ARM_MS9); if (step === 'press') return { ok: true, waited: Date.now() - t0 }; if (Date.now() - t0 > boundMs) return { ok: false, waited: Date.now() - t0, step }; await sleep(Math.min(250, Math.max(20, (step && step.wait) || 50))); } };
+const tap = async (sel) => { await evalJs(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({ block: 'center' }); true`); await armedWait(sel); return tapNow(sel); };   // the scroll first (it may move the control and re-arm it), then the arm, then the press where it stands   // r6699 (c): a tap is a person's press — on an armed control it waits for the arm
+const tapNow = async (sel) => { const p = await centerOf(sel); if (!p || !p.hits) return p || false; await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); await sleep(60); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(250); return true; };
 const visible = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`;
 /** r6407: A PRESS's FATE, read from the answer's witness — never from a clock: no send ⇒ the press never left the page (the suite's
  *  own); a send with no reply ⇒ the product's; a reply ⇒ its status and the code its body names (the reply route's own answer —
@@ -521,6 +526,8 @@ try {
         await sleep(300);
         const p = await firm(sel, 2500);
         if (!p) { misses.push(lastSpot ? { at: i + 1, vis: lastSpot.vis, hits: lastSpot.hits, under: lastSpot.under } : { at: i + 1, gone: true }); continue; }
+        const aw = await armedWait(sel);   // r6699 (c): an ARMED control (a paste box's Save in the tray) is pressed only once its arm aged
+        if (!aw.ok) { misses.push({ at: i + 1, unarmed: aw }); continue; }
         await sleep(400);   // the press-arm rest: what just came to rest under the pointer is pressed once it has rested
         const q = await spotOf(sel);
         if (!q || !q.vis || !q.hits || Math.abs(q.x - p.x) > 1 || Math.abs(q.y - p.y) > 1) { misses.push({ at: i + 1, moved: true, under: q && q.under }); continue; }   // it moved (a list scrolled back to its tail): again
@@ -710,13 +717,41 @@ try {
     check('the phone card: locked said by name with 解锁… inline; unticked by a tap on its words ⇒ «Save only»', cp.state === 'locked' && /vault_locked/.test(cp.words) && !cp.tick && cp.save === 'Save only', cp);
     const fit8 = await evalJs(`(() => { const b = document.querySelector(${JSON.stringify(boxOf(l2.id))}); const vw = innerWidth; const H = (s) => { const e = b.querySelector(s); return e ? Math.round(e.getBoundingClientRect().height) : 0; }; const inputs = [...b.querySelectorAll('input.vault-pw')].map((i) => [Math.round(i.getBoundingClientRect().height), parseFloat(getComputedStyle(i).fontSize)]); const texts = [...b.querySelectorAll('*')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && e.getBoundingClientRect().height > 0).map((e) => [String(e.className || e.tagName), parseFloat(getComputedStyle(e).fontSize)]); const right = Math.max(...[...b.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.getBoundingClientRect().right)); return { vw, right: Math.round(right), inputs, small: texts.filter(([, f]) => f < 16), save: H('.ut-secret-save'), deny: H('.ut-secret-deny'), totp: H('.ut-secret-totp'), allow: H('.ut-login-allow'), unlock: H('.ut-secret-unlock') }; })()`);
     check('the phone card: every field ≥ 44 px with 16 px text (no zoom), every target ≥ 44 px, EVERY text ≥ 16 px, all inside the screen', fit8.inputs.length === 4 && fit8.inputs.every(([h, f]) => h >= 44 && f >= 16) && fit8.small.length === 0 && fit8.save >= 44 && fit8.deny >= 44 && fit8.totp >= 44 && fit8.allow >= 44 && fit8.unlock >= 44 && fit8.right <= fit8.vw, fit8);
-    check('a tap on Save only while LOCKED', (await tap(boxOf(l2.id) + ' .ut-secret-save')) === true);
+    const SAVE9 = boxOf(l2.id) + ' .ut-secret-save';
+    check('a tap on Save only while LOCKED (its arm aged first — r6699 (c))', (await tap(SAVE9)) === true);
     const cl = await until(`(() => { const c = ${C(l2.id)}; return c && c.words && /unlock/i.test(c.words) && c.state === 'locked' ? c : null; })()`, { timeout: 8000 });
     check('…the box says the vault is locked and where to unlock (解锁… inline), EVERY field kept — nothing stored', !!cl && cl.user === 'forum-user' && cl.pw === V_LOGIN2 && !cl.tick, cl);
+    const kept9 = await evalJs(`(() => { const b = document.querySelector(${JSON.stringify(boxOf(l2.id))}); return b ? { code: b.dataset.errorCode || '', error: b.dataset.error || '' } : null; })()`);
+    check('r6699 (b) …the press was TAKEN while locked: its refusal is kept on the box (vault_locked) — the scene a good unlock must clear', !!kept9 && kept9.code === 'vault_locked', kept9);
+    const p0 = await centerOf(SAVE9), sentU = answersOf(l2.id).length;   // r6699 (a): THE PLAIN TAP's POINT, read before the unlock (the release's leg read it, then pressed)
     check('a tap on 解锁… opens THE unlock dialog', (await tap(boxOf(l2.id) + ' .ut-secret-unlock')) === true && !!(await until(visible('#vault-unlock-dialog'), { timeout: 5000 })));
     await evalJs(`(() => { const i = document.getElementById('vault-unlock-pw'); i.focus(); i.value = ${JSON.stringify(SECOND)}; document.querySelector('#vault-unlock-dialog .vault-unlock-go').click(); return true; })()`);
     const cr = await until(`(() => { const c = ${C(l2.id)}; return c && c.state === 'ready' ? c : null; })()`, { timeout: 15000 });
     check('unlocked ⇒ the box is ready, its fields as typed', !!cr && cr.user === 'forum-user' && cr.pw === V_LOGIN2, cr);
+    check('r6699 (b) unlocked ⇒ the box\'s locked words LEFT (the release kept «The vault is locked … unlock it, then save» under a ready state)', !!cr && !cr.words, cr && { state: cr.state, words: cr.words });
+    // r6699 (a): the unlock resolved the vault's own item (vault-hooks onUnlock), a row of the same list; the rows under it moved. The leg
+    // waits for the Save to stand still (a fact: two equal reads), then judges what stands under the plain tap's point now
+    const still9 = await until(`(() => { const s = document.querySelector(${JSON.stringify(SAVE9)}); if (!s) return null; const r = s.getBoundingClientRect(); const y = Math.round(r.top + r.height / 2); const w = window.__vsStill9; window.__vsStill9 = y; return w === y ? { x: Math.round(r.left + r.width / 2), y } : null; })()`, { timeout: 5000, step: 150 });
+    const moved9 = !!(p0 && p0.y != null && still9) && Math.abs(still9.y - Math.round(p0.y)) > 1;
+    if (!moved9) console.log(`  ⊘ SKIP: r6699 (a) the plain tap's miss is not placed in this run — the Save did not move at the unlock (before ${p0 && Math.round(p0.y)}, after ${still9 && still9.y}): no row above it resolved`);
+    else {
+      const under9 = await evalJs(`(() => { const e = document.elementFromPoint(${p0.x}, ${p0.y}), s = document.querySelector(${JSON.stringify(SAVE9)}), card = document.querySelector(${JSON.stringify(boxOf(l2.id))}); const row = e && e.closest ? e.closest('.ut-item') : null; return { onSave: !!e && !!s && (e === s || s.contains(e)), inCard: !!e && !!card && card.contains(e), otherRow: !!row && !!card && !row.contains(card), what: e ? (e.tagName + '.' + String(e.className || '').split(' ').slice(0, 2).join('.')) : null }; })()`);
+      check(`r6699 (a) the plain tap's point, read before the unlock, stands on something else after it (the Save moved ${Math.round(p0.y)} → ${still9.y}): a tap there presses nothing of the box — the release's leg`, !under9.onSave, under9);
+      // the release's plain tap lands on what stands at its stale point now — tapped through the suite's own tap (no new press site:
+      // test-still-press's ledger), on that element, marked for the one tap; never where another row stands (a tap would open it)
+      if (!under9.otherRow && (await evalJs(`(() => { const e = document.elementFromPoint(${p0.x}, ${p0.y}); if (!e || !e.setAttribute) return false; e.setAttribute('data-r6699-stale', '1'); return true; })()`))) { await tapNow('[data-r6699-stale]'); await evalJs(`document.querySelector('[data-r6699-stale]')?.removeAttribute('data-r6699-stale'); true`); }
+      else console.log(`    (r6699 (a): the plain tap at its stale point is not dispatched — another row stands there and a tap would open it: ${under9.what})`);
+      // r6699 (c): the Save MOVED — pressed at once (tapNow: no arm wait), inside its arm, it is refused AND SAID (the tray's own sentence)
+      const probe9 = await evalJs(`(() => { window.__vsRealClickEl = document.querySelector(${JSON.stringify(SAVE9)}); return ${armProbeSource()}; })()`), step9 = armStep(probe9, ARM_MS9);
+      if (step9 === 'press') console.log(`  ⊘ SKIP: r6699 (c) the refusal inside the arm is not judged in this run — the Save's arm had aged by the read (${JSON.stringify(probe9)})`);
+      else {
+        await tapNow(SAVE9);
+        const said9 = await until(`[...document.querySelectorAll('.global-toast, .toast')].map((x) => x.textContent).find((x) => /moved under the pointer just now/.test(x)) || null`, { timeout: 3000 });
+        const sentAtOnce = answersOf(l2.id).length - sentU;
+        if (sentAtOnce > 0 && !said9) console.log(`  ⊘ SKIP: r6699 (c) the press at once was TAKEN — its arm aged between the read and the tap (${JSON.stringify(probe9)})`);
+        else check('r6699 (c) the moved Save pressed at once, inside its arm: refused AND SAID («…moved under the pointer just now — read it, then press it again»), nothing sent', !!said9 && sentAtOnce === 0, { said9, sentAtOnce, probe9 });
+      }
+    }
     // r5380 (a): the four «stored» lines wait ON THE FACT — the card's own resolved state (its box gone), then the store's own entry — under
     // ONE ceiling, never a count of tries: a slow landing (a loaded runner) is waited for; one that never comes is red by its own line
     const STORE_CEIL = ANSWER_CEIL;
@@ -724,12 +759,13 @@ try {
     // 'ready' with the locked words and nothing stored): the press goes through THE FIRM PRESS, as the suite's other presses do, and the
     // leg reads ITS OWN WITNESS that the page SENT the answer (ANSWER_SENDS). No send under the ceiling ⇒ «the press never left the page»,
     // the suite's own: said, and pressed again ONCE by its name. A send and no store ⇒ the product's: named, its scene printed whole
-    const SAVE9 = boxOf(l2.id) + ' .ut-secret-save', sent9 = answersOf(l2.id).length;
+    const sent9 = answersOf(l2.id).length;
     // r6427 (1): EVERY value the suite planted before this line is masked in the red's log tail, by what it is (never the value)
     const PLANTED9 = [['the vault\'s second password', SECOND], ['the judge key', V_FIELD], ['the phone secret', V_ENTRY], ['the mutant value', V_RED], ['a two-step seed', SEED8], ['a two-step seed', SEED10], ['a login password', V_LOGIN], ['a login password', V_LOGIN2]];
     const pressSent9 = async () => ((await firmPress(SAVE9, true)) > 0) && !!(await untilHere(() => answersOf(l2.id).length > sent9, STORE_CEIL));
     let left9 = await pressSent9();
     if (!left9) { console.log(`    ↻ ${SAVE9} — «${PRESS_NEVER_LEFT}» (the suite's own: its firm press ${JSON.stringify(PRESSES[PRESSES.length - 1])}, no POST …/answer of ${l2.id} inside ${STORE_CEIL / 1000} s) — pressed again ONCE`); left9 = await pressSent9(); }
+    check('r6699 (a)/(c) from the unlock to the firm press, the page sent ONE answer — the firm press\'s (the stale plain tap and the refused press sent none)', !left9 || answersOf(l2.id).length - sentU === 1, { sends: answersOf(l2.id).slice(0).map(({ id, ...x }) => x).slice(-4), sentU });
     check('a tap on Save only (the firm press) — and the page SENT its answer (the leg\'s own witness)', left9, left9 ? undefined : `«${PRESS_NEVER_LEFT}» — pressed again once, and again no send (the suite's own): ${JSON.stringify(PRESSES.slice(-2))}`);
     const gone9 = await until(`!document.querySelector(${JSON.stringify(boxOf(l2.id))})`, { timeout: STORE_CEIL });   // lane vp393: on a red, what the card held when the wait ended (the password as its length only) — hosted try 1 of the .393 prep mirror
     const fate9 = gone9 ? null : await answerFate(l2.id, sent9, STORE_CEIL);   // gone9 waited the whole STORE_CEIL after the send was seen

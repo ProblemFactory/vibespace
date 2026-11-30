@@ -471,7 +471,7 @@ console.log('⑧ THE CARD\'S WORDS against what the press sends — the REAL row
   ok(bad.length === 0, 'every button key says its own verb in zh (提高到 / 降低到 / 改为) and ja (上げる / 下げる / 変更), never the other', bad);
   // words-5: the tray's setting button keeps its mis-press guard (armed like the grant's) — pinned
   const panel = read('src/lib/user-todos-panel.js');
-  ok(/const setBtn = e\.target\.closest\('\.ut-action-setting'\);\n\s+if \(setBtn\) \{\n(?:\s+\/\/[^\n]*\n)*\s+armExitButtons\(\);\n\s+const pv = pressVerdict\(\{ since: setBtn\._armSince \?\? null, now: performance\.now\(\) \}\);\n\s+if \(!pv\.ok\) \{ showToast\(/.test(panel) && /\.ut-action-grant, \.ut-action-setting'\)\)/.test(panel), 'the tray\'s setting button is armed (in armExitButtons) and its press asks pressVerdict first — a button that appeared or moved within ARM_MS is not pressed');
+  ok(/const setBtn = e\.target\.closest\('\.ut-action-setting'\);\n\s+if \(setBtn\) \{\n(?:\s+\/\/[^\n]*\n)*\s+armExitButtons\(\);\n\s+const pv = pressVerdict\(\{ since: setBtn\._armSince \?\? null, now: performance\.now\(\) \}\);\n\s+if \(!pv\.ok\) \{ showToast\(/.test(panel) && /\.ut-action-grant, \.ut-action-setting(, \.ut-secret-save)?'\)\)/.test(panel), 'the tray\'s setting button is armed (in armExitButtons) and its press asks pressVerdict first — a button that appeared or moved within ARM_MS is not pressed');
 }
 
 console.log('⑨ r3004 THE STORE-READ LAW — a failed read HOLDS the holds: no timed raise taken over unread holds, nothing written over them, read again (src/store-read-hold.js)');

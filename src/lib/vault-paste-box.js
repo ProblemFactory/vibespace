@@ -140,7 +140,7 @@ async function submitFileBox(model, item, box, answer) {
   box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
   let done = false;
   try {
-    done = await model.runAction(item, answer, { ...extra, onRefusal: (code, r) => applySecretBox(box, { error: /^file_|^bytes_bad$/.test(String(code || '')) ? fileRefusalWords(code) : refusalSay(code, r) }) });
+    done = await model.runAction(item, answer, { ...extra, onRefusal: (code, r) => applySecretBox(box, { error: /^file_|^bytes_bad$/.test(String(code || '')) ? fileRefusalWords(code) : refusalSay(code, r), code }) });
   } finally {
     delete box.dataset.busy;
     box.querySelectorAll('button').forEach((b) => { b.disabled = false; });
@@ -412,17 +412,21 @@ async function submitDecryptBox(model, item, box) {
     return !!(await model.runAction(item, 'store', { decrypt: { passphrase: p, sig: h.sig(), label: h.label }, onRefusal: (code, r) => {
       if (code === 'holders_changed' && r) h.draw({ standing: r.standing, sig: r.sig, open: r.open, unknown: r.unknown });   // nothing stored: the new list drawn once
       if (code === 'reveal_needs_password') forgetReveal();
-      applySecretBox(box, { error: fileRefusalWords(code) });
+      applySecretBox(box, { error: fileRefusalWords(code), code });
     } }));
   } finally { delete box.dataset.busy; box.querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
 }
 
 /** The box's state from the vault's facts (vault-unlock.js — kept live by the `vault-state` broadcast): LOCKED ⇒ the words
  *  + 解锁…; NOT SET UP and a new entry ⇒ the words + 设置第二密码…; else the last refusal (`error`) or nothing. */
-export function applySecretBox(box, { error } = {}) {
+export function applySecretBox(box, { error, code } = {}) {
   if (!box) return;
-  if (error !== undefined) box.dataset.error = error || '';
+  if (error !== undefined) { box.dataset.error = error || ''; box.dataset.errorCode = error && code ? String(code) : ''; }
   const f = vaultFacts() || {}, st = f.state || '';
+  // 主开发 r6699 (b): A REFUSAL KEPT ON THE BOX LEAVES WHEN ITS CAUSE NO LONGER HOLDS — a press refused vault_locked (or
+  // vault_not_set_up) keeps its words only while the vault's facts still say so: the redraw the unlock (the setup) brings drops them,
+  // never a ready box under the locked words (the release kept them: a person who pressed while locked read «locked» after a good unlock)
+  if (error === undefined && ((box.dataset.errorCode === 'vault_locked' && st !== 'locked') || (box.dataset.errorCode === 'vault_not_set_up' && st !== 'not_set_up'))) { box.dataset.error = ''; box.dataset.errorCode = ''; }
   const entry = box.dataset.target === 'entry' || box.dataset.target === 'login' || box.dataset.target === 'totp' || box.dataset.target === 'file';   // a free entry, a website login, a two-step code or a file (lane lg-vault-file) needs the vault set up
   const locked = st === 'locked', notSetUp = st === 'not_set_up' && entry;
   const say = locked ? t('The vault is locked (vault_locked) — unlock it, then save') : notSetUp ? t('The vault is not set up yet — set its second password, then save') : (box.dataset.error || '');
@@ -467,7 +471,7 @@ export async function submitSecretBox(model, item, box, answer) {
   box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
   let done = false;
   try {
-    done = await model.runAction(item, answer, { value, ...words, onRefusal: (code, r) => applySecretBox(box, { error: refusalSay(code, r) }) });
+    done = await model.runAction(item, answer, { value, ...words, onRefusal: (code, r) => applySecretBox(box, { error: refusalSay(code, r), code }) });
   } finally {
     delete box.dataset.busy;
     box.querySelectorAll('button').forEach((b) => { b.disabled = false; });
@@ -501,7 +505,7 @@ async function submitLoginBox(model, item, box, answer) {
   box.dataset.busy = '1';
   box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
   let done = false;
-  try { done = await model.runAction(item, answer, { login, onRefusal: (code, r) => { if (code === 'login_would_update' && user) loginWouldUpdate(box, user); applySecretBox(box, { error: say(code, r) }); } }); }   // B-ab6c: the second press is the update
+  try { done = await model.runAction(item, answer, { login, onRefusal: (code, r) => { if (code === 'login_would_update' && user) loginWouldUpdate(box, user); applySecretBox(box, { error: say(code, r), code }); } }); }   // B-ab6c: the second press is the update
   finally { delete box.dataset.busy; box.querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
   if ((done || answer === 'deny') && pw) pw.value = '';
   return !!done;

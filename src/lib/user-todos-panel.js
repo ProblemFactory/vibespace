@@ -40,7 +40,7 @@ import { announceWords, newestFirst } from '../foryou-actions.js'; // PURE (lane
 import { filesCard } from './phone-files.js'; // lane phone-files-door: the 文件 card under the phone page's bands
 import { navOneBadge } from './title-chips.js'; // lane phone-titlebar-title: the phone bar's ONE-badge form
 import { BACK_DISMISS_EVENT } from './back-guard.js'; // lane mobile-back-guard: the phone's back closes this sheet through hidePopup
-import { pressVerdict, armAfterLayout } from './press-arm.js'; // verify-r6 V1: an Allow counts only once it sat still where it was read
+import { pressVerdict, armAfterLayout, armKeyed } from './press-arm.js'; // verify-r6 V1: an Allow counts only once it sat still where it was read
 import { replyPictures, backendOfKey, releaseBoxesIn, sweepBoxes } from './reply-pictures.js'; // B-51dd: a reply box takes a picture (button · paste · drop) through THE picture door
 import { applySecretBox, submitSecretBox } from './vault-paste-box.js'; // lane vault-paste-request: an agent's request for a secret — its paste box's presses + state
 import { onVaultFacts, showUnlock, showSetup } from './vault-unlock.js'; // … the box says a locked vault by name (live), its 解锁… is THE unlock dialog
@@ -366,14 +366,23 @@ export function installUserTodos(app) {
   };
   // verify-r6 V1: every "Allow … to run a command?" button in the page, re-stamped after each row pass — one that
   // appeared or MOVED (a resolved row above it shrank, an expiry) starts its ARM_MS again (PURE src/lib/press-arm.js)
+  // 主开发 r6699 (c): a paste box's Save is armed too, KEYED BY ITS REQUEST — a box drawn again IN PLACE (a new element where the old
+  // one stood) keeps its arm: the arm starts only when the box's place changed or it was first drawn, never at a redraw that left it
+  // where it was (the arm never eats a person's first deliberate press on a box that did not move)
+  const secretArm = new Map();
+  // …and a box that changes its OWN size (its words line shown or hidden, a field grown) moves its Save inside it: re-stamped THEN, by
+  // the box's own resize (never only at the press — that read a shift of seconds ago as «just moved» and ate a deliberate press)
+  const boxRO = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => { const now = performance.now(); for (const en of entries) { if (!en.target.isConnected) { boxRO.unobserve(en.target); continue; } const sv = en.target.querySelector('.ut-secret-save'); if (sv) stampArm(sv, now); } }) : null;
   const stampArm = (b, now) => {
     const top = b.getBoundingClientRect().top;
-    b._armSince = armAfterLayout({ prevTop: b._armTop ?? null, top, prevSince: b._armSince ?? null, now });
+    const key = b.classList.contains('ut-secret-save') ? ((b.closest('.ut-secret') || {}).dataset || {}).req || null : null;
+    b._armSince = key ? armKeyed(secretArm, key, { top, now, prevTop: b._armTop ?? null, prevSince: b._armSince ?? null }) : armAfterLayout({ prevTop: b._armTop ?? null, top, prevSince: b._armSince ?? null, now });
     b._armTop = top;
+    if (key && boxRO && !b._roBox) { const bx = b.closest('.ut-secret'); if (bx) { b._roBox = bx; boxRO.observe(bx); } }
   };
   const armExitButtons = (root = document) => {
     const now = performance.now();
-    for (const b of root.querySelectorAll('.ut-action-endprop, .ut-action-exit.ut-exit-allow, .ut-action-proposal.ut-proposal-approve, .ut-action-app.ut-app-install, .ut-action-grant, .ut-action-setting')) {   // lane login-request-card (piece 3b): + the proposal card's two // lane browser-propose: an Approve is armed the same way; design 009: so is a card's one-click Install; lane setting-doors pick 2: so is a proposed change's one button
+    for (const b of root.querySelectorAll('.ut-action-endprop, .ut-action-exit.ut-exit-allow, .ut-action-proposal.ut-proposal-approve, .ut-action-app.ut-app-install, .ut-action-grant, .ut-action-setting, .ut-secret-save')) {   // lane login-request-card (piece 3b): + the proposal card's two // lane browser-propose: an Approve is armed the same way; design 009: so is a card's one-click Install; lane setting-doors pick 2: so is a proposed change's one button
       stampArm(b, now);
       armed.add(b);
     }
@@ -1055,6 +1064,11 @@ export function installUserTodos(app) {
       if (e.target.closest('.ut-secret-unlock')) { showUnlock({ then: () => applySecretBox(sbox) }); return; }
       if (e.target.closest('.ut-secret-setup')) { showSetup(); return; }
       const pressed = e.target.closest('.ut-secret-save') ? 'store' : e.target.closest('.ut-secret-deny') ? 'deny' : null;
+      if (pressed === 'store') {   // 主开发 r6699 (c): a Save that moved under the finger inside the arm's time is refused AND SAID (the tray's own sentence)
+        armExitButtons();
+        const sv = e.target.closest('.ut-secret-save'), pv = pressVerdict({ since: sv && sv._armSince != null ? sv._armSince : null, now: performance.now() });
+        if (!pv.ok) { showToast(t('That button moved under the pointer just now — read it, then press it again'), { type: 'warn' }); return; }
+      }
       if (pressed) submitSecretBox(model, byId(id), sbox, pressed);
       return;
     }

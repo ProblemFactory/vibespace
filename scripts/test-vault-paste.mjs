@@ -2137,7 +2137,7 @@ console.log('⑬b LAW B(3) — ONE submittable card: the surface a card left red
   const STUBS = {
     'i18n.js': `export const t = (s, p) => (p ? String(s).replace(/\\{(\\w+)\\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m)) : s);`,
     'utils.js': `export const createModalShell = (o) => globalThis.__b3.shell(o); export const fetchJson = async (u, o) => (globalThis.__b3 && globalThis.__b3.fetch ? globalThis.__b3.fetch(u, o) : ({ ok: false, code: 'b3_stub' })); export const showToast = (m, o) => { if (globalThis.__b3 && globalThis.__b3.toast) globalThis.__b3.toast(m, o); }; export const latestRender = (c, build) => { let gen = 0; return async () => { const mine = ++gen; const out = document.createElement('div'); await build(out); if (mine !== gen) return false; const kids = [...out.childNodes]; while (c.firstChild) c.removeChild(c.firstChild); for (const n of kids) c.appendChild(n); return true; }; }; export const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');`,
-    'vault-unlock.js': `export const vaultFacts = () => ({ state: 'unlocked', setup: true }); export const showUnlock = () => {}; export const showSetup = () => {};`,
+    'vault-unlock.js': `export const vaultFacts = () => ((globalThis.__b3 && globalThis.__b3.facts) || { state: 'unlocked', setup: true }); export const showUnlock = () => {}; export const showSetup = () => {};`,   // r6699 (b): a leg moves the facts (locked → unlocked)
     'vault-reveal.js': `export const revealLeftMs = () => 0; export const revealHeaders = () => ({}); export const askRevealPassword = async () => false; export const forgetReveal = () => {}; export const noteRevealLeft = () => {};`,   // B-0830 U3b: the decrypt card's window (not this scene's)
     'vault-totp-row.js': `export const showTotpAddDialog = (o) => globalThis.__b3.totp(o); export const loadTotp = () => Promise.resolve({ entries: [] }); export const totpFields = () => ({ nodes: [], wipe() {}, doSave: async () => false });`,   // totpFields: lane totp-request-card (the two-step field set — a two-step card's, unused by a login scene)
     'vault-file-row.js': `export const filePickEl = () => ({ el: globalThis.__b3 && globalThis.__b3.el ? globalThis.__b3.el('div', 'vault-file-drop') : { tagName: 'DIV' } }); export const fileRefusalWords = (c) => String(c || '');`,   // B-0830 U2: the file card's box (THE 文件… box) — this scene draws login cards only
@@ -2367,6 +2367,49 @@ console.log('⑬b LAW B(3) — ONE submittable card: the surface a card left red
   const fNoLate = await fileRun((s) => s.replace("  if (r && r.ok && file && r.outcome === 'stored' && r.late) {", "  if (false) {"));
   ok(!fNoDrop[0].threw && fRedOf(fNoDrop).includes(F_DROP) && !fAsValue[0].threw && fRedOf(fAsValue).includes(F_POST) && !fNoLate[0].threw && fRedOf(fNoLate).includes(F_LATE),
     'MUTANTS of the file card: the card\'s drop refusal gone ⇒ RED by name; the bytes posted as `value` ⇒ RED by name; the late branch gone ⇒ RED by name', { drop: fRedOf(fNoDrop), post: fRedOf(fAsValue), late: fRedOf(fNoLate) });
+  // 主开发 r6699 (b) (lane lg-vault-file, the train after 2.369.427): A REFUSAL KEPT ON THE BOX LEAVES WHEN ITS CAUSE NO LONGER HOLDS.
+  // The box's REAL press while the vault is LOCKED (a login box; the model refuses vault_locked) — or NOT SET UP (a free entry; the model
+  // refuses vault_not_set_up) — then the vault's facts move on and the box is drawn again as the facts' broadcast draws it: its words are
+  // EMPTY and its state ready. The release kept the refusal's words under a ready state (a person who pressed while locked read «locked»
+  // after a good unlock — the phone's «Save only» red at 371c9bf00, read by r6693). A refusal of ANOTHER cause (ask_settled) stays.
+  const keptScene = async (M) => {
+    const D = fakeDom(), prev = globalThis.document, out = {};
+    globalThis.document = D.document;
+    globalThis.__b3 = { shell: () => ({ dialog: D.el('div'), body: D.el('div'), close() {}, raised: false }), totp() {}, facts: null };
+    try {
+      const wordsOf = (box) => { const w = box.querySelector(':scope > .ut-secret-state > .ut-secret-words'); return w ? w.textContent : null; };
+      const press = async (box, item, code) => M.submitSecretBox({ runAction: async (it, answer, x) => { x.onRefusal(code, { code }); return false; } }, item, box, 'store');
+      for (const [name, kind, code, cause] of [['login', 'login', 'vault_locked', 'locked'], ['entry', 'secret', 'vault_not_set_up', 'not_set_up'], ['other', 'login', 'ask_settled', 'unlocked']]) {
+        const id = 'sr-' + crypto.randomBytes(6).toString('hex');
+        const item = { id: 'ut-' + name, text: 'x', detail: '', action: kind === 'login' ? { type: 'secret-request', requestId: id, kind: 'login', hosts: 'https://kept.example.test', grant: false } : { type: 'secret-request', requestId: id, kind } };
+        globalThis.__b3.facts = { state: cause, setup: cause !== 'not_set_up' };
+        const box = M.secretBoxEl(item); D.body.append(box);
+        if (kind === 'login') { box.querySelector('input.vault-login-user').value = 'kept-user'; box.querySelector('input.vault-login-pass').value = 'kept-pw'; }
+        else { const i = box.querySelector('input.ut-secret-input'); if (i) i.value = 'kept-value'; }
+        await press(box, item, code);
+        const refused = { words: wordsOf(box), state: box.dataset.state };
+        globalThis.__b3.facts = { state: 'unlocked', setup: true };
+        M.applySecretBox(box);   // the facts' broadcast draws every box again (user-todos-panel onVaultFacts)
+        out[name] = { refused, after: { words: wordsOf(box), state: box.dataset.state } };
+      }
+    } catch (e) { out.threw = String((e && e.stack) || e); } finally { globalThis.document = prev; delete globalThis.__b3; }
+    return out;
+  };
+  const K_LOCKED = 'r6699 (b) a Save refused vault_locked while LOCKED, then a good unlock: the box\'s locked words LEAVE (words empty, state ready)';
+  const K_SETUP = 'r6699 (b) …and a Save refused vault_not_set_up, then the setup: the «not set up» words leave the same way';
+  const K_OTHER = 'r6699 (b) …a refusal of ANOTHER cause (ask_settled) stays after the unlock (only a cause the facts no longer hold leaves)';
+  const keptChecks = (k) => [
+    [K_LOCKED, !k.threw && !!k.login && /vault is locked/.test(k.login.refused.words || '') && k.login.after.words === '' && k.login.after.state === 'ready'],
+    [K_SETUP, !k.threw && !!k.entry && /not set up/.test(k.entry.refused.words || '') && k.entry.after.words === '' && k.entry.after.state === 'ready'],
+    [K_OTHER, !k.threw && !!k.other && !!k.other.after.words && k.other.after.words === k.other.refused.words && k.other.after.state === 'ready'],
+  ];
+  const kReal = await keptScene(require(path.join(B3DIR, 'box-real.cjs')));
+  for (const [n, c] of keptChecks(kReal)) ok(c, n, kReal);
+  const KEPT_LINE = "  if (error === undefined && ((box.dataset.errorCode === 'vault_locked' && st !== 'locked') || (box.dataset.errorCode === 'vault_not_set_up' && st !== 'not_set_up'))) { box.dataset.error = ''; box.dataset.errorCode = ''; }\n";
+  const kRelease = await keptScene(await bundleBox((x) => x.replace(KEPT_LINE, '')));
+  const kRed = keptChecks(kRelease).filter(([, c]) => !c).map(([n]) => n);
+  ok(!kRelease.threw && kRed.includes(K_LOCKED) && kRed.includes(K_SETUP) && !kRed.includes(K_OTHER) && /vault is locked/.test((kRelease.login || {}).after?.words || ''),
+    'RED: the release\'s box (no line dropping a kept refusal) — after a good unlock a ready box still says «The vault is locked … unlock it, then save» (and «not set up» after the setup)', { red: kRed, after: kRelease.login && kRelease.login.after });
   fs.rmSync(B3DIR, { recursive: true, force: true });
 }
 

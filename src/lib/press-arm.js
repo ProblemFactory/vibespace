@@ -22,3 +22,14 @@ export function armAfterLayout({ prevTop = null, top = 0, prevSince = null, now 
   if (prevTop == null || prevSince == null) return now;
   return Math.abs(Number(top) - Number(prevTop)) > 1 ? now : prevSince;
 }
+
+/** 主开发 r6699 (c): the arm of a control KEYED by what it stands for (a paste box's request) — a control drawn again IN PLACE (a new
+ *  element where the old one stood) keeps its arm; its first draw or a move starts it. The arm never eats a person's first deliberate
+ *  press on a box that did not move. `kept` = the map the caller keeps (key → { top, since }), bounded to `max` keys, the oldest
+ *  dropped first; `prevTop` / `prevSince` = the element's own reading, when it has one. → the new `since`. */
+export function armKeyed(kept, key, { top = 0, now = 0, prevTop = null, prevSince = null, max = 64 } = {}) {
+  const old = key != null && kept ? kept.get(key) : null;
+  const since = armAfterLayout({ prevTop: prevTop ?? (old ? old.top : null), top, prevSince: prevSince ?? (old ? old.since : null), now });
+  if (key != null && kept) { kept.delete(key); kept.set(key, { top, since }); if (kept.size > max) kept.delete(kept.keys().next().value); }
+  return since;
+}
