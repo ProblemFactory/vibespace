@@ -2819,7 +2819,7 @@ app.post('/api/agent/pages/publish', express.raw({ type: () => true, limit: '25m
   // hostname — both resolve nowhere else; 2.366.0 shipped exactly that link
   // to the owner). publicUrl or the relative path, and the CLI says so.
   const r = await publishedPages.publishContent({ html: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), name: String(q.title || q.name || ''), srcKey, makePublic, sessionId: a.sessionId, conversationId: a.conversationId });
-  if (r.error) return res.status(r.status === 503 ? 503 : 400).json(r);   // r3107: a held list is «try again», never a bad request
+  if (r.error) return res.status(r.status || 400).json(r);   // r3107: a held list is «try again», never a bad request; r6600: a failed list write 500
   res.json({ ...r, page: pageAnswer(r.page) }); // no origin: an agent has no browser, and the server must not guess one (2.366.1); the name through the belt (verify r6 F3)
 });
 // B-f694 (2026-10-01, 生活方式助手: a public page could only be overwritten by a placeholder — taking one down lived in
@@ -2851,7 +2851,7 @@ app.post('/api/agent/pages/unpublish', (req, res) => {
   const o = ownPage(a, req.body?.ref);
   if (o.error) return res.status(o.code).json({ error: o.held ? heldChange('the page was not taken down', o.cause) : o.error, ...(o.held ? { code: o.held } : {}) });
   const r = o.publishedPages.remove(o.page.id);
-  if (r.error) return res.status(r.status === 503 ? 503 : 404).json(r);
+  if (r.error) return res.status(r.status || 404).json(r);   // r6600: a held list 503, a failed list write 500 — never «no such page»
   res.json({ ok: true, page: pageAnswer({ ...o.page, removed: true }) });
 });
 app.post('/api/agent/pages/visibility', (req, res) => {
@@ -2861,7 +2861,7 @@ app.post('/api/agent/pages/visibility', (req, res) => {
   const o = ownPage(a, req.body?.ref);
   if (o.error) return res.status(o.code).json({ error: o.held ? heldChange(`its visibility was not changed to ${v}`, o.cause) : o.error, ...(o.held ? { code: o.held } : {}) });
   const r = o.publishedPages.setFlags(o.page.id, { makePublic: v === 'public' });
-  if (r.error) return res.status(r.status === 503 ? 503 : 404).json(r);
+  if (r.error) return res.status(r.status || 404).json(r);   // r6600: a held list 503, a failed list write 500 — never «no such page»
   res.json({ ...r, page: pageAnswer(r.page) });
 });
 app.get('/api/agent/pages', (req, res) => {

@@ -152,7 +152,13 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
   const save = () => { if (!hold.writable('a page change')) return 'held'; try { FC.renameSynced(storeFile + '.tmp', storeFile, JSON.stringify(store, null, 2), { where: 'the published pages list (published-pages.json)', say: (l) => log('[pages] ' + l) }); } catch (e) { log('[pages] store save failed:', e.message); return (e && e.code) || 'a write error'; } return null; };   // held: nothing written over it
   // 主开发 r6559 (4): A LIST WRITE THAT FAILED is answered to the person BY NAME and memory is put back as the disk has it (the release
   // answered «published» / «removed» and the change was gone at a restart: a share link answering 404, a page taken down coming back)
-  const listFailed = (code, what) => (code === 'held' ? heldAnswer() : { error: `the published pages list could not be written (${code}) — ${what}; try again` });
+  const listFailed = (code, what) => (code === 'held' ? heldAnswer() : { error: `the published pages list could not be written (${code}) — ${what}; try again`, code: 'list_write_failed', status: 500 });   // r6600: a write that failed, never «no such page»
+  /** r6600: after a publish's list write — failed: a FIRST publish removes the page file it landed; a re-publish that changed the page's kind
+   *  removes the new-kind file it landed (the old kind is put back onto its file, still there); else (landed) the other-kind twin goes */
+  const afterList = async (failed, added, landed) => {
+    if (failed) { if (added || landed.twin) await fs.promises.unlink(landed.file).catch(() => { }); return; }
+    if (landed.twin) await fs.promises.unlink(landed.twin).catch(() => { });
+  };
   const fieldsOf = (rec, keys) => Object.fromEntries(keys.map((k) => [k, rec[k]]));
   const putFields = (rec, was) => { for (const [k, v] of Object.entries(was)) { if (v === undefined) delete rec[k]; else rec[k] = v; } };
   const KEPT = ['name', 'public', 'size', 'updatedAt', 'mediaType', 'sessionId', 'conversationId'];
@@ -215,8 +221,10 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
     if (makePublic !== undefined) rec.public = !!makePublic;
     rec.size = landed.size;   // r5760 (c): the LANDED file's bytes, never a size read before the copy
     rec.updatedAt = Date.now();
-    { const failed = save(); if (failed) { if (added) store.pages.splice(store.pages.indexOf(rec), 1); else putFields(rec, was); return listFailed(failed, added ? 'the page is not published' : 'its listing is unchanged (its new content is already in place)'); } }
+    { const failed = save(); if (failed) { if (added) store.pages.splice(store.pages.indexOf(rec), 1); else putFields(rec, was); await afterList(failed, added, landed); return listFailed(failed, added ? 'the page is not published' : landed.twin ? 'nothing was changed' : 'its listing is unchanged (its new content is already in place)'); } }   // r6600: memory put back FIRST, then the file it landed removed
     notify(pub(rec), { replaced });
+    await afterList(null, added, landed);   // r6600: the other-kind twin goes only now, once the list landed
+    if (!store.pages.some((p) => p.id === rec.id)) { await fs.promises.unlink(landed.file).catch(() => { }); return { error: 'the page was taken down while it was being published — not published' }; }   // a take-down during the twin's removal stays down: read AFTER the last await (r4675 / w7e5c5694's shoulds)
     return { page: { ...pub(rec, req), replaced } };
   }
 
@@ -242,7 +250,7 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
   }
   async function landNow({ key, rec, draft, ext, buf = null, file = null }, live) {
     const prevExt = snapExt(rec), fp = path.join(pagesDir, draft.id + ext), tmp = path.join(pagesDir, `${draft.id}.${++landSeq}${ext}.tmp`);
-    let replaced = !!rec, adopted = false, size = 0;
+    let replaced = !!rec, adopted = false, size = 0, twin = null;   // r6600: the other-kind twin, removed by the caller only once the list landed
     const gone = { ok: false, answer: null };   // a landing past its bound: its answer was given (landPage), nothing more is done
     try {
       await fs.promises.mkdir(pagesDir, { recursive: true });
@@ -271,8 +279,10 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
     if (rec) {   // by its id (a lift may have read the list again into new rows)
       // A re-publish that CHANGES kind (html ⇄ binary) must not leave the old snapshot behind under the other extension — serveRaw picks
       // the file by the record's current mediaType, so a stale twin would be dead bytes on disk that a later flip would silently serve.
-      // Removed BEFORE the row is read again: no await between that read and the answer (the round's should, r4675 / w7e5c5694)
-      if (prevExt !== ext) await fs.promises.unlink(path.join(pagesDir, draft.id + prevExt)).catch(() => { });
+      // 主开发 r6600: the twin is removed only ONCE THE LIST LANDED (the caller's): a list write that fails puts the old kind back onto a file
+      // that is still there; the caller reads the row again AFTER that removal (its last await) before it answers (the round's should,
+      // r4675 / w7e5c5694)
+      if (prevExt !== ext) twin = path.join(pagesDir, draft.id + prevExt);
       const cur = store.pages.find((p) => p.id === rec.id);
       if (!cur) { await fs.promises.unlink(fp).catch(() => { }); return { ok: false, answer: { error: 'the page was taken down while it was being published — not published' } }; }
       rec = cur;
@@ -285,13 +295,13 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
         const into = path.join(pagesDir, appeared.id + ext);
         if (!live.on) { await fs.promises.unlink(fp).catch(() => { }); return gone; }   // past its bound: no adoption for a landing nobody waits for
         try { await fs.promises.rename(fp, into); } catch (e) { await fs.promises.unlink(fp).catch(() => { }); return { ok: false, answer: { error: 'store failed: ' + e.message } }; }
-        if (snapExt(appeared) !== ext) await fs.promises.unlink(path.join(pagesDir, appeared.id + snapExt(appeared))).catch(() => { });
+        if (snapExt(appeared) !== ext) twin = path.join(pagesDir, appeared.id + snapExt(appeared));   // r6600: removed once the list landed (the caller's)
         if (!store.pages.some((p) => p.id === appeared.id)) { await fs.promises.unlink(into).catch(() => { }); return { ok: false, answer: { error: 'the page was taken down while it was being published — not published' } }; }   // taken down during the rename or its twin's removal (r4675 / w7e5c5694's shoulds): read AFTER the last await
         if (hold.held()) return { ok: false, answer: heldAnswer() };   // a hold begun during the adoption's rename records nothing (w7e5c5694's should; the guard of the main road)
         rec = appeared; replaced = true; adopted = true;
       }
     }
-    return { ok: true, rec, replaced, adopted, size };
+    return { ok: true, rec, replaced, adopted, size, twin, file: adopted ? path.join(pagesDir, rec.id + ext) : fp };
   }
 
   /** Content upload publish (agent CLI / remote hosts, 2.366.0): the HTML
@@ -340,8 +350,10 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
     rec.updatedAt = Date.now();
     if (sessionId) rec.sessionId = sessionId;
     if (conversationId) rec.conversationId = conversationId;
-    { const failed = save(); if (failed) { if (added) store.pages.splice(store.pages.indexOf(rec), 1); else putFields(rec, was); return listFailed(failed, added ? 'the page is not published' : 'its listing is unchanged (its new content is already in place)'); } }
+    { const failed = save(); if (failed) { if (added) store.pages.splice(store.pages.indexOf(rec), 1); else putFields(rec, was); await afterList(failed, added, landed); return listFailed(failed, added ? 'the page is not published' : landed.twin ? 'nothing was changed' : 'its listing is unchanged (its new content is already in place)'); } }   // r6600: memory put back FIRST, then the file it landed removed
     notify(pub(rec), { replaced });
+    await afterList(null, added, landed);   // r6600: the other-kind twin goes only now, once the list landed
+    if (!store.pages.some((p) => p.id === rec.id)) { await fs.promises.unlink(landed.file).catch(() => { }); return { error: 'the page was taken down while it was being published — not published' }; }   // a take-down during the twin's removal stays down: read AFTER the last await (r4675 / w7e5c5694's shoulds)
     return { page: { ...pub(rec, req), replaced } };
   }
 
@@ -586,20 +598,20 @@ self.addEventListener('fetch', (e) => {
       const b = req.body || {};
       let r;
       try { r = await publish({ srcPath: b.path, name: b.name, makePublic: b.public, req }); } catch (e) { return res.status(500).json({ error: `the page was not published: ${(e && e.message) || 'an error'} — nothing was replaced`, code: 'publish_failed' }); }   // r5760 (the round's should): an async route answers by name, never hangs
-      if (r.error) return res.status(r.status === 503 ? 503 : 400).json(r);
+      if (r.error) return res.status(r.status || 400).json(r);   // r6600: a held list 503, a failed list write 500, else a bad request
       res.json(r);
     });
     app.post('/api/pages/:id', (req, res) => {
       if (isAgentBearer(req)) return res.status(403).json({ error: PAGE_LIST_IS_USERS, code: 'agent_forbidden' });
       const b = req.body || {};
       const r = setFlags(String(req.params.id), { makePublic: b.public, name: b.name, req });
-      if (r.error) return res.status(r.status === 503 ? 503 : 404).json(r);
+      if (r.error) return res.status(r.status || 404).json(r);   // r6600: a held list 503, a failed list write 500 — never «no such page»
       res.json(r);
     });
     app.delete('/api/pages/:id', (req, res) => {
       if (isAgentBearer(req)) return res.status(403).json({ error: PAGE_LIST_IS_USERS, code: 'agent_forbidden' });
       const r = remove(String(req.params.id));
-      if (r.error) return res.status(r.status === 503 ? 503 : 404).json(r);
+      if (r.error) return res.status(r.status || 404).json(r);   // r6600: a held list 503, a failed list write 500 — never «no such page»
       res.json(r);
     });
   }

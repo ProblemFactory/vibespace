@@ -712,7 +712,8 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
   const adoptDown = async (modPath) => {
     const dir = path.join(ROOT, `pages-adopt-${++seq}`); fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, 'report.html'); fs.writeFileSync(file, '<!doctype html><title>the person\'s own</title>');
-    const pages = require(modPath).create({ dataDir: dir });
+    // every broadcast the store makes (its onPublished: what every client's list is told) — the person's publish names its page «the person's»
+    const sent = [], pages = require(modPath).create({ dataDir: dir, onPublished: (pg, extra) => { sent.push({ id: pg && pg.id, name: pg && pg.name, removed: !!(extra && extra.removed) }); } });
     let personAsk = null, agentP = null, agentDone = null, removed = null;
     // placed, no clock: the person's Publish (outside the order) is held at ITS sync until the agent's publish has answered, so the agent's
     // row stands first and the person's Publish is the one that adopts it
@@ -720,13 +721,17 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
       (k, p) => k === 'sync' && /\.html\.tmp$/.test(String(p)) && !personAsk ? async () => { personAsk = pages.publish({ srcPath: file, name: 'the person\'s' }); }
         : k === 'sync' && /\.html\.tmp$/.test(String(p)) && personAsk ? async () => { await agentP; }
         : k === 'rename' && agentDone && agentDone.page && !removed && /\.html$/.test(String(p)) && !String(p).includes(agentDone.page.id) ? async () => { removed = pages.remove(agentDone.page.id); } : false);
-    return { ...out, dir, removed, list: pages.list({}), files: snaps(dir) };
+    return { ...out, dir, removed, sent, list: pages.list({}), files: snaps(dir) };
   };
+  const personSent = (x) => x.sent.filter((e) => e.name === 'the person\'s' && !e.removed).length;
   const ad = await adoptDown(MC.write(PP_REL, noOrderP, 'pages-noorder-adopt'));
-  ok(!!ad.removed && !!ad.r && /taken down while it was being published — not published/.test(String(ad.r.error)) && ad.list.length === 0 && ad.files.length === 0, 'the adopted row TAKEN DOWN during the adoption\'s rename: said by name, no row, no file of it left', `${JSON.stringify(ad.r)} · ${ad.files.join(', ')}`);
+  ok(!!ad.removed && !!ad.r && /taken down while it was being published — not published/.test(String(ad.r.error)) && ad.list.length === 0 && ad.files.length === 0 && personSent(ad) === 0, 'the adopted row TAKEN DOWN during the adoption\'s rename: said by name, no row, no file of it left, never broadcast as published', `${JSON.stringify(ad.r)} · ${ad.files.join(', ')}`);
   const noAdoptDown = anchored(noOrderP, "        if (!store.pages.some((p) => p.id === appeared.id)) { await fs.promises.unlink(into).catch(() => { }); return { ok: false, answer: { error: 'the page was taken down while it was being published — not published' } }; }   // taken down during the rename or its twin's removal (r4675 / w7e5c5694's shoulds): read AFTER the last await\n", '', 'no read after the adoption\'s rename');
   const ad2 = await adoptDown(MC.write(PP_REL, noAdoptDown, 'pages-noadoptdown'));
-  ok(!!ad2.r && !!ad2.r.page && ad2.list.length === 0 && ad2.files.length === 1, 'RED (no read after the adoption\'s rename): answered WITH a page whose row is gone, its file left behind', `${JSON.stringify(ad2.r && (ad2.r.page ? 'a page' : ad2.r.error))} · ${ad2.files.join(', ')}`);
+  // law 9 (lane lg-store-writes, the pages' small unit, 主开发 r6600): each publish road now reads its row again after its LAST await too (the
+  // twin's removal comes after the list landed), so without the adoption's own read the answer still says «taken down» and no file is left;
+  // what this read alone keeps is the BROADCAST: without it the gone row is written over in memory and told to every client as published
+  ok(!!ad2.r && /taken down while it was being published/.test(String(ad2.r.error)) && ad2.list.length === 0 && personSent(ad2) === 1, 'RED (no read after the adoption\'s rename): a page whose row is gone is BROADCAST to every client as published (the read after the last await still answers it taken down)', `${JSON.stringify(ad2.r && (ad2.r.page ? 'a page' : ad2.r.error))} · ${personSent(ad2)} broadcast(s) of the person\'s page · ${ad2.files.join(', ')}`);
   // ONE ORDER A SOURCE: a second re-publish arriving while the first is held at its sync waits for it (the publishing map)
   // the hold starts the second; if it BEGAN AT ONCE (no order: its first act, the list's hold read, ran inside the call) the hold waits for it
   // to end, so its write meets the first's on the same temp (placed, no clock); in order it waits behind the first, never for it
@@ -759,10 +764,14 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
   };
   const fl = await flipRun(path.join(REPO, PP_REL));
   ok(!!fl.removed && !!fl.r && /taken down while it was being published — not published/.test(String(fl.r.error)) && fl.list.length === 0 && fl.files.length === 0, 'a page re-published as ANOTHER KIND, taken down DURING its old twin\'s removal: said by name, no row, no file of it left', `${JSON.stringify(fl.r)} · ${fl.files.join(', ')}`);
-  const TWIN_NOW = "      if (prevExt !== ext) await fs.promises.unlink(path.join(pagesDir, draft.id + prevExt)).catch(() => { });\n", RET = "    return { ok: true, rec, replaced, adopted, size };\n";
-  const twinLate = anchored(anchored(PP, TWIN_NOW, '', 'the twin removed before the read'), RET, "    if (rec && !adopted && prevExt !== ext) await fs.promises.unlink(path.join(pagesDir, draft.id + prevExt)).catch(() => { });\n" + RET, 'the twin removed after the read (cfadc7e04\'s order)');
+  // 主开发 r6600 (lane lg-store-writes, the pages' small unit): the twin is removed only once the LIST landed (a list write that fails puts
+  // the old kind back onto a file still there), so each publish road reads its row again AFTER that removal, its last await (law 9: the
+  // release's in-landing removal these reds planted back is gone; the red is now that read taken out)
+  const READ_AFTER = "    if (!store.pages.some((p) => p.id === rec.id)) { await fs.promises.unlink(landed.file).catch(() => { }); return { error: 'the page was taken down while it was being published — not published' }; }   // a take-down during the twin's removal stays down: read AFTER the last await (r4675 / w7e5c5694's shoulds)\n";
+  const END_CONTENT = "    return { page: { ...pub(rec, req), replaced } };\n  }\n\n  function setFlags(", END_PERSON = "    return { page: { ...pub(rec, req), replaced } };\n  }\n\n  // THE PAGE's LANDING";
+  const twinLate = anchored(PP, READ_AFTER + END_CONTENT, END_CONTENT, 'an agent\'s publish with no read after the twin\'s removal');
   const fl2 = await flipRun(MC.write(PP_REL, twinLate, 'pages-twinlate'));
-  ok(!!fl2.removed && !!fl2.r && !!fl2.r.page && fl2.list.length === 0 && fl2.files.length === 1, 'RED (the twin removed AFTER the read, the release\'s order): answered WITH a page whose row is gone, its new file left behind', `${JSON.stringify(fl2.r && (fl2.r.page ? 'a page' : fl2.r.error))} · ${fl2.files.join(', ')}`);
+  ok(!!fl2.removed && !!fl2.r && !!fl2.r.page && fl2.list.length === 0, 'RED (no read after the twin\'s removal): answered WITH a page whose row is gone', `${JSON.stringify(fl2.r && (fl2.r.page ? 'a page' : fl2.r.error))} · ${fl2.files.join(', ')}`);
   // …and the ADOPTION's twin (the same should, its adoption branch): the person's Publish (an .html page) adopting an agent's row of
   // another kind (binary) removes that row's twin, then reads the row — a take-down placed during that removal stays down. Driven through
   // the copy whose Publish skips the order (an adoption forms only so, or by a lift), the person's Publish held at ITS sync until the
@@ -781,10 +790,9 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
   const fa = await flipAdopt(MC.write(PP_REL, noOrderP, 'pages-noorder-flipadopt'));
   ok(!!fa.removed && !!fa.r && /taken down while it was being published — not published/.test(String(fa.r.error)) && fa.list.length === 0 && fa.files.length === 0, 'the adopted row of ANOTHER KIND taken down DURING its twin\'s removal: said by name, no row, no file of it left', `${JSON.stringify(fa.r)} · ${fa.files.join(', ')}`);
   const CHECK_LINE = "        if (!store.pages.some((p) => p.id === appeared.id)) { await fs.promises.unlink(into).catch(() => { }); return { ok: false, answer: { error: 'the page was taken down while it was being published — not published' } }; }   // taken down during the rename or its twin's removal (r4675 / w7e5c5694's shoulds): read AFTER the last await\n";
-  const TWIN_ADOPT = "        if (snapExt(appeared) !== ext) await fs.promises.unlink(path.join(pagesDir, appeared.id + snapExt(appeared))).catch(() => { });\n";
-  const adoptLate = anchored(noOrderP, TWIN_ADOPT + CHECK_LINE, CHECK_LINE + TWIN_ADOPT, 'the adoption\'s twin removed after the read (cfadc7e04\'s order)');
+  const adoptLate = anchored(noOrderP, READ_AFTER + END_PERSON, END_PERSON, 'the person\'s Publish with no read after the adoption twin\'s removal');
   const fa2 = await flipAdopt(MC.write(PP_REL, adoptLate, 'pages-noorder-adoptlate'));
-  ok(!!fa2.removed && !!fa2.r && !!fa2.r.page && fa2.list.length === 0 && fa2.files.length === 1, 'RED (the adoption\'s twin removed AFTER the read, the release\'s order): answered WITH a page whose row is gone, its file left behind', `${JSON.stringify(fa2.r && (fa2.r.page ? 'a page' : fa2.r.error))} · ${fa2.files.join(', ')}`);
+  ok(!!fa2.removed && !!fa2.r && !!fa2.r.page && fa2.list.length === 0, 'RED (no read after the adoption twin\'s removal): answered WITH a page whose row is gone', `${JSON.stringify(fa2.r && (fa2.r.page ? 'a page' : fa2.r.error))} · ${fa2.files.join(', ')}`);
   // a hold begun during the adoption's rename: read again after it (the should's guard) — not driven: a hold begins only at the store's
   // first read (src/store-read-hold.js start), never during a write, and no fixture plants one by a road the product lacks (law 9) — said
   // a hold of the list begins only at the store's first read (src/store-read-hold.js start): it cannot begin during a write — the check

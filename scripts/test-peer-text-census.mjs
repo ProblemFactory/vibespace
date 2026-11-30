@@ -854,8 +854,8 @@ const PRINTS = {
   // lane cli-call-timeouts: THE ONE CALL every agent CLI requires (src/cli-call.js, walked above) prints ONE line of its own —
   // the expiry line (stderr, then exit 124) and a bad --timeout's refusal: our words around numbers, the hub's own address,
   // a step KEY the hub's 103 named (stepKey: [a-z0-9-] ≤ 40, worded by STEP_WORDS) and the caller's OWN typed value
-  // lane bl-jobs (B-bcb8 unit B): src/fd-close.js renameSynced WRITES a wrapper's record to its own temp file (fs.writeSync) — no print: these
-  // pieces go to that file, never to a terminal or an agent
+  // lane bl-jobs (B-bcb8 unit B): src/fd-close.js renameSynced WRITES a wrapper's record to its own temp file (fs.writeSync) — these first
+  // pieces go to that file, never to a terminal or an agent (its one print, since r6603, is the refused mode's line: the last rows)
   ...rows('src/fd-close.js', {
     'fd': `${V}:the descriptor of the record's own temp file (renameSynced opens it; never stdout or stderr)`,
     'b': `${V}:the record's own bytes the wrapper hands it (its sidecar, buffer, handed or exit record), written to that temp file — never printed`,
@@ -863,6 +863,11 @@ const PRINTS = {
     // r4474 (a sync that fails is a failed write): the helper THROWS node's own error — caught by each wrapper's own try, as a failed writeFileSync was
     'e': `${V}:node's own error of the temp's sync (fs.fsyncSync) or of the final rename (fs.renameSync, r4938) — its code and the call's name, no peer text — rethrown as the write's failure`,
     'failed': `${V}:node's own error of the temp's write, sync or close (or our own «a short write»), thrown once the temp is removed — the failed write`,
+    // lane lg-store-writes (B-574d, 主开发 r6600 / r6603): ONE line of its own on stderr — a refused mode change (modeRefusedLands, reached
+    // through renameSynced: both print helpers now), our words around the save site's name and node's code; the caller's sink handed along
+    'where': `${V}:the save site's own name — a literal each caller writes in our own words (a store's name, e.g. «the published pages list (published-pages.json)»), never a path or a peer's text; on the [store-write] line (stderr)`,
+    'e.code': `${V}:node's own error code of the refused mode change (one of MODE_REFUSED: EPERM, ENOTSUP, EOPNOTSUPP, ENOSYS)`,
+    'say': `${V}:the caller's own sink (a function) handed along to the once-doors — a function, never printed as text`,
   }),
   ...rows('src/cli-call.js', {
     'line': `${V}:THE expiry line (expiryLine — our words around a budget number, the hub's own address, an HTTP status number and a step KEY worded by STEP_WORDS; stderr)`,
@@ -1350,7 +1355,7 @@ console.log('§2 the census (grep-derived over the tracked tree)');
   }
   // verify r3 F1: the heads are everything that writes a stream; a stream used otherwise is red; a print helper is a head
   ok(fz.misuse.length === 0, 'no CLI uses a stream other than by a direct print call (no alias / bind / apply / destructured console, no code from a string; r4 F3: no globalThis, no bare / indexed process, no createWriteStream, no fs-writer alias, no stream-reaching builtin), no anonymous function prints its own parameter, and (r3 F5) no CLI requires a module of its own', fz.misuse);
-  eq(fz.helpers.sort(), ['data/bin/vibespace-channels :: cardLine(', 'data/bin/vibespace-channels :: plainLine(', 'data/bin/vibespace-channels :: printProposal(', 'data/bin/vibespace-channels :: printReplaced(', 'data/bin/vibespace-channels :: said(', 'data/bin/vibespace-channels :: showInlineReceipt(', 'data/bin/vibespace-job :: printJob(', 'data/bin/vibespace-job :: readArg(', 'data/bin/vibespace-msg :: oneText(', 'data/bin/vibespace-msg :: refused(', 'data/bin/vibespace-task :: fmtBacklog(', 'data/bin/vibespace-task :: oneText(', 'data/bin/vibespace-task :: printItem(', 'data/bin/vibespace-task :: printNudge(', 'data/bin/vibespace-task :: printPriorityUnrecorded(', 'src/cli-call.js :: cliStart('], 'the print HELPERS the tree has (a named function printing one of its own parameters bare — r4 F4: or a CHAIN on one) — their calls are walked like a print');
+  eq(fz.helpers.sort(), ['data/bin/vibespace-channels :: cardLine(', 'data/bin/vibespace-channels :: plainLine(', 'data/bin/vibespace-channels :: printProposal(', 'data/bin/vibespace-channels :: printReplaced(', 'data/bin/vibespace-channels :: said(', 'data/bin/vibespace-channels :: showInlineReceipt(', 'data/bin/vibespace-job :: printJob(', 'data/bin/vibespace-job :: readArg(', 'data/bin/vibespace-msg :: oneText(', 'data/bin/vibespace-msg :: refused(', 'data/bin/vibespace-task :: fmtBacklog(', 'data/bin/vibespace-task :: oneText(', 'data/bin/vibespace-task :: printItem(', 'data/bin/vibespace-task :: printNudge(', 'data/bin/vibespace-task :: printPriorityUnrecorded(', 'src/cli-call.js :: cliStart(', 'src/fd-close.js :: modeRefusedLands(', 'src/fd-close.js :: renameSynced('], 'the print HELPERS the tree has (a named function printing one of its own parameters bare — r4 F4: or a CHAIN on one) — their calls are walked like a print');
   const plantBad = (file, code) => fences((f) => (f === file ? read(f) + '\n' + code + '\n' : read(f)), files).misuse;
   for (const [i, w] of CONSOLE_WRITERS.filter((x) => x !== 'log' && x !== 'error').entries()) eq(plantCli('data/bin/vibespace-msg', `const r0 = {};\nconsole.${w}(${w === 'assert' ? 'false, ' : ''}r0.peer.words${i});`), [`data/bin/vibespace-msg :: r0.peer.words${i}`], `CONTROL (r3): console.${w} is a print — its chain is caught by name (green on r2's two-spelling set)`);
   eq(plantCli('data/bin/vibespace-msg', 'const r0 = {};\nrequire("fs").writeSync(1, r0.peer.blob);'), ['data/bin/vibespace-msg :: r0.peer.blob'], 'CONTROL (r3): fs.writeSync(1, …) is a print');

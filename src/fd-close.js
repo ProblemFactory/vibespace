@@ -52,14 +52,17 @@ function syncUnsupportedLands(e, where, say) {
   return true;
 }
 
-// 主开发 r6600 — A REFUSED MODE CHANGE NEVER FAILS A SAVE: a named mode is set on the open descriptor (r6559 (3)); a file system that
+// 主开发 r6600 — A REFUSED MODE CHANGE NEVER FAILS A SAVE: a named mode is set on the open descriptor (r6559 (3)) — so A NAMED MODE IS EXACT:
+// the process's mask no longer narrows it (an fchmod is not masked); a file system that
 // refuses a mode change at all (its own «not permitted here» or «not supported» codes) is SAID once a site (the site's name, the code —
 // no path) and the save goes on with the mode that file system gives, as the release's writes landed there; any other error fails as before
 const MODE_REFUSED = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
 const modeRefusedSaid = new Set();
 function modeRefusedLands(e, where, say) {
   if (!(e && MODE_REFUSED.has(e.code))) return false;
-  if (!modeRefusedSaid.has(where)) { modeRefusedSaid.add(where); try { if (typeof say === 'function') say(`${where}: its file system refused the file's mode (${e.code}) — saved with the mode that file system gives`); } catch { /* a sink that throws says nothing more */ } }
+  // r6603: said on its OWN line, never through the caller's sink (a sink that prints once a process keeps its later «does not do a sync»
+  // line), in words that blame no one (the cause may be the file's owner, not the file system)
+  if (!modeRefusedSaid.has(where)) { modeRefusedSaid.add(where); try { console.warn(`[store-write] ${where}: the mode change was refused (${e.code}) — saved with the mode the folder gives`); } catch { /* a console that throws says nothing more */ } }
   return true;
 }
 

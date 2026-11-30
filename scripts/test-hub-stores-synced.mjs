@@ -247,13 +247,14 @@ console.log('F the follow (r6559)');
     const o = fs.openSync, c = fs.fchmodSync, fds = new Set();
     fs.openSync = function (p, ...a) { const fd = o.call(this, p, ...a); if (typeof p === 'string' && p.startsWith(F + '.') && p.includes('tmp')) fds.add(fd); return fd; };
     fs.fchmodSync = function (fd, ...a) { if (fds.has(fd)) throw Object.assign(new Error('a placed EPERM at the mode change'), { code: 'EPERM' }); return c.call(this, fd, ...a); };
-    const got = []; let threw = null;
-    try { for (const n of ['one', 'two']) { try { got.push(t.mint({ name: n, root, mode: 'ro' })); } catch (e) { threw = e.code || e.message; } } } finally { fs.openSync = o; fs.fchmodSync = c; }
+    const got = [], warned = [], cw = console.warn; let threw = null;
+    console.warn = (...a) => { warned.push(a.map(String).join(' ')); };
+    try { for (const n of ['one', 'two']) { try { got.push(t.mint({ name: n, root, mode: 'ro' })); } catch (e) { threw = e.code || e.message; } } } finally { fs.openSync = o; fs.fchmodSync = c; console.warn = cw; }
     const again = mkT(RW, d, []);
-    return { threw, landed: got.filter((g) => !!again.resolve(g.raw)).length, said: lines.filter((l) => /refused the file's mode \(EPERM\)/.test(l)).length };
+    return { threw, landed: got.filter((g) => !!again.resolve(g.raw)).length, said: warned.filter((l) => /the mode change was refused \(EPERM\)/.test(l)).length, sink: lines.filter((l) => /mode change/.test(l)).length };   // r6603: on its own line, never the store's sink
   };
   const f6 = refusedMode(RW);
-  ok(f6.threw === null && f6.landed === 2 && f6.said === 1, `F6 A REFUSED MODE CHANGE (EPERM): both mints land (${f6.landed}), said once (${f6.said}), nothing thrown`, f6);
+  ok(f6.threw === null && f6.landed === 2 && f6.said === 1 && f6.sink === 0, `F6 A REFUSED MODE CHANGE (EPERM): both mints land (${f6.landed}), said once on its own line (${f6.said}; the store's sink untouched: ${f6.sink}), nothing thrown`, f6);
   PLANTS.clear();
   globalThis.__hsModeStrict = asModule('src/fd-close.js', anchored(FCSRC, CHMOD_LINE, '    ' + MARK('F6') + 'if (mode !== undefined) fs.fchmodSync(fd, mode);', 'the bare mode change'));
   const f6x = refusedMode(copyOf(WD, [["const FC = require('./fd-close.js');", 'const FC = globalThis.__hsModeStrict;']], 'the tokens over the bare mode change'));
@@ -338,8 +339,101 @@ console.log('F the follow (r6559)');
   ok(/published pages list could not be written \(EIO\) — the page is not published/.test(f5.pubErr || '') && /could not be written \(EIO\) — the page is still published/.test(f5.goneErr || '') && f5.listed === 'First',
     `F5 A FAILED LIST WRITE ANSWERED: a publish «${f5.pubErr}», a take-down «${f5.goneErr}»; memory as the disk has it (${f5.listed})`, f5);
   PLANTS.clear();
-  const f5x = await pages(copyOf(PP, [["    { const failed = save(); if (failed) { if (added) store.pages.splice(store.pages.indexOf(rec), 1); else putFields(rec, was); return listFailed(failed, added ? 'the page is not published' : 'its listing is unchanged (its new content is already in place)'); } }\n    notify(pub(rec), { replaced });\n    return { page: { ...pub(rec, req), replaced } };\n  }\n\n  // THE PAGE's LANDING", "    " + MARK('F5') + "save();\n    notify(pub(rec), { replaced });\n    return { page: { ...pub(rec, req), replaced } };\n  }\n\n  // THE PAGE's LANDING"]], 'the release publish'));
+  const f5x = await pages(copyOf(PP, [["    { const failed = save(); if (failed) { if (added) store.pages.splice(store.pages.indexOf(rec), 1); else putFields(rec, was); await afterList(failed, added, landed); return listFailed(failed, added ? 'the page is not published' : landed.twin ? 'nothing was changed' : 'its listing is unchanged (its new content is already in place)'); } }   // r6600: memory put back FIRST, then the file it landed removed\n    notify(pub(rec), { replaced });\n    await afterList(null, added, landed);   // r6600: the other-kind twin goes only now, once the list landed\n    if (!store.pages.some((p) => p.id === rec.id)) { await fs.promises.unlink(landed.file).catch(() => { }); return { error: 'the page was taken down while it was being published — not published' }; }   // a take-down during the twin's removal stays down: read AFTER the last await (r4675 / w7e5c5694's shoulds)\n    return { page: { ...pub(rec, req), replaced } };\n  }\n\n  // THE PAGE's LANDING", "    " + MARK('F5') + "save();\n    notify(pub(rec), { replaced });\n    return { page: { ...pub(rec, req), replaced } };\n  }\n\n  // THE PAGE's LANDING"]], 'the release publish'));
   redIf((PLANTS.get('F5') || 0) > 0, `the copy's release publish ran ${PLANTS.get('F5') || 0} time(s)`, !f5x.pubErr && f5x.listed === 'First,Second', 'F5 RED CONTROL (the release\'s publish): answered «published» and the page kept in memory though the list was not written', f5x);
+
+  // ── G — THE PAGES' SMALL UNIT (主开发 r6600 / r6603, the train after 2.369.427) ─────────────────────────────────────────────────────
+  console.log('G the pages\' small unit (r6600 / r6603)');
+  const pagesOf = (d) => { try { return fs.readdirSync(path.join(d, 'published-pages')).filter((n) => !n.includes('.tmp')).sort(); } catch { return []; } };
+  // G1 — a FIRST publish whose list write fails: answered with a write-failed status, the page file it landed removed, memory without it
+  const firstFails = async (M) => {
+    const d = dirOf('g1'), F = path.join(d, 'published-pages.json'), src = path.join(d, 'g.html'); fs.writeFileSync(src, '<!doctype html><title>g</title>');
+    const p = M.create({ dataDir: d, log: () => { } });
+    const r = (await underAsync(F, 'EIO', () => p.publish({ srcPath: src, name: 'G' }))).r;
+    return { status: r && r.status, code: r && r.code, files: pagesOf(d), listed: p.list().length };
+  };
+  const g1 = await firstFails(RP);
+  ok(g1.status === 500 && g1.code === 'list_write_failed' && g1.files.length === 0 && g1.listed === 0, `G1 A FIRST PUBLISH WHOSE LIST WRITE FAILS: answered ${g1.status} (${g1.code}), the page file it landed removed (${g1.files.length} left), nothing listed`, g1);
+  PLANTS.clear();
+  const g1x = await firstFails(copyOf(PP, [["    if (failed) { if (added || landed.twin) await fs.promises.unlink(landed.file).catch(() => { }); return; }", "    if (failed) { " + MARK('G1') + "return; }"]], 'the landed file kept'));
+  redIf((PLANTS.get('G1') || 0) > 0, `the copy's after-list ran ${PLANTS.get('G1') || 0} time(s)`, g1x.files.length === 1, `G1 RED CONTROL (the landed file kept): an orphan page file on disk (${g1x.files.join() || 'none'})`, g1x);
+  // G2 — a RE-PUBLISH THAT FLIPS THE KIND (html → binary): its list write fails ⇒ the old kind is put back onto its file, STILL THERE, the
+  // new-kind file removed; its list write lands ⇒ the other-kind twin removed only then
+  const flip = async (M, code) => {
+    const d = dirOf('g2'), F = path.join(d, 'published-pages.json'), p = M.create({ dataDir: d, log: () => { } });
+    const one = await p.publishContent({ html: Buffer.from('<!doctype html><title>k</title>'), name: 'K', srcKey: 'local:/k' });
+    const id = one && one.page && one.page.id;
+    const r = (await underAsync(F, code, () => p.publishContent({ html: Buffer.from([1, 2, 3, 4]), name: 'K', srcKey: 'local:/k', mediaType: 'application/octet-stream' }))).r;
+    const row = p.list().find((x) => x.id === id) || {};
+    return { id, status: r && r.status, err: r && r.error || null, kind: row.mediaType || 'html', files: pagesOf(d) };
+  };
+  const g2 = await flip(RP, 'EIO'), g2ok = await flip(RP, null);
+  ok(g2.status === 500 && /nothing was changed/.test(g2.err || '') && g2.kind === 'html' && g2.files.join() === `${g2.id}.html`, `G2 A KIND FLIP WHOSE LIST WRITE FAILS: the old kind put back onto its file, still there (${g2.files.join()}), the new-kind file removed; answered «nothing was changed»`, g2);
+  ok(!g2ok.err && g2ok.kind !== 'html' && g2ok.files.join() === `${g2ok.id}.bin`, `G2 A KIND FLIP THAT LANDS: the other-kind twin removed only once the list landed (${g2ok.files.join()})`, g2ok);
+  PLANTS.clear();
+  const g2x = await flip(copyOf(PP, [["      if (prevExt !== ext) twin = path.join(pagesDir, draft.id + prevExt);", "      if (prevExt !== ext) { " + MARK('G2') + "await fs.promises.unlink(path.join(pagesDir, draft.id + prevExt)).catch(() => { }); }"]], 'the twin removed before the record'), 'EIO');
+  redIf((PLANTS.get('G2') || 0) > 0, `the copy's early removal ran ${PLANTS.get('G2') || 0} time(s)`, g2x.kind === 'html' && !g2x.files.includes(`${g2x.id}.html`), `G2 RED CONTROL (b5fb02015's order: the twin removed before the record): the old kind put back onto a file that is GONE (${g2x.files.join() || 'none'})`, g2x);
+  // G3 — a failed RENAME or FLAG: answered 500 (list_write_failed), the row's name and visibility as the disk has them
+  const flags = async (M) => {
+    const d = dirOf('g3'), F = path.join(d, 'published-pages.json'), src = path.join(d, 'f.html'); fs.writeFileSync(src, '<!doctype html><title>f</title>');
+    const p = M.create({ dataDir: d, log: () => { } }), one = await p.publish({ srcPath: src, name: 'Before' });
+    const r = under(F, 'EIO', () => p.setFlags(one.page.id, { name: 'After', makePublic: true })).r;
+    const row = p.list().find((x) => x.id === one.page.id) || {};
+    return { status: r && r.status, code: r && r.code, name: row.name, pub: !!row.public };
+  };
+  const g3 = await flags(RP);
+  ok(g3.status === 500 && g3.code === 'list_write_failed' && g3.name === 'Before' && g3.pub === false, `G3 A FAILED RENAME AND FLAG: answered ${g3.status} (${g3.code}); the name and visibility as the disk has them («${g3.name}», public ${g3.pub})`, g3);
+  PLANTS.clear();
+  const g3x = await flags(copyOf(PP, [["    { const failed = save(); if (failed) { putFields(rec, was); return listFailed(failed, 'its name and visibility are unchanged'); } }", "    " + MARK('G3') + "save();"]], 'the flags without their put-back'));
+  redIf((PLANTS.get('G3') || 0) > 0, `the copy's flags ran ${PLANTS.get('G3') || 0} time(s)`, g3x.name === 'After' && !g3x.status, 'G3 RED CONTROL (the flags without their put-back): answered as done, memory renamed though the disk was not', g3x);
+  // G4 — THE ROUTES answer a write-failed status, never «no such page»: the owner's flags / take-down / publish, the agent's take-down /
+  // visibility / publish (by their text: each honours the answer's own status)
+  { const pp = srcOf(PP), ar = srcOf('src/agent-routes.js');
+    const n404 = (t) => (t.match(/if \(r\.error\) return res\.status\(r\.status \|\| 404\)\.json\(r\);/g) || []).length, n400 = (t) => (t.match(/if \(r\.error\) return res\.status\(r\.status \|\| 400\)\.json\(r\);/g) || []).length;
+    const old = (t) => (t.match(/res\.status\(r\.status === 503 \? 503 : (404|400)\)/g) || []).length;
+    ok(n404(pp) === 2 && n400(pp) === 1 && n404(ar) === 2 && n400(ar) === 1 && old(pp) === 0 && old(ar) === 0, `G4 THE ROUTES: the two owner routes and the two agent routes honour the answer's status (a held list 503, a failed write 500), the two publishes too — none maps a failed write to «no such page» (${n404(pp)}+${n404(ar)} / ${n400(pp)}+${n400(ar)})`); }
+  // G5 — THE ASYNCHRONOUS DOOR's MODE: a leftover temp at 0644 lands 0600; a refused mode change (EPERM at the handle) lands, said once on
+  // its own line; RED: the door's bare chmod (the save thrown)
+  const FHC = FHP.chmod;
+  const asyncMode = async (FCm, refuse) => {
+    const d = dirOf('g5'), F = path.join(d, 'x.json'); fs.writeFileSync(F + '.tmp', 'left', { mode: 0o644 }); fs.chmodSync(F + '.tmp', 0o644);
+    const warned = [], cw = console.warn; console.warn = (...a) => { warned.push(a.map(String).join(' ')); };
+    if (refuse) FHP.chmod = async function () { throw Object.assign(new Error('a placed EPERM at the mode change'), { code: 'EPERM' }); };
+    let threw = null;
+    try { for (let k = 0; k < 2; k++) { try { await FCm.renameSyncedAsync(F + '.tmp', F, `{"k":${k}}`, { mode: 0o600, where: 'g5 the async door', say: () => { } }); } catch (e) { threw = e.code || e.message; } } } finally { FHP.chmod = FHC; console.warn = cw; }
+    return { threw, mode: (modeOf(F) || 0).toString(8), body: bytes(F), said: warned.filter((l) => /g5 the async door: the mode change was refused \(EPERM\)/.test(l)).length };
+  };
+  const FCR = require(path.join(REPO, 'src/fd-close.js'));
+  const g5a = await asyncMode(FCR, false), g5b = await asyncMode(FCR, true);
+  ok(g5a.mode === '600' && g5a.threw === null && g5b.threw === null && g5b.body === '{"k":1}' && g5b.said === 1, `G5 THE ASYNCHRONOUS DOOR: a leftover temp at 0644 lands ${g5a.mode}; a refused mode change lands (${g5b.body}), said once (${g5b.said})`, { g5a, g5b });
+  PLANTS.clear();
+  const BARE_A = "    if (mode !== undefined) { try { await step(fh.chmod(mode)); } catch (e) { if (!modeRefusedLands(e, where, say)) throw e; } }";
+  const g5x = await asyncMode(asModule('src/fd-close.js', anchored(FCSRC, BARE_A, '    ' + MARK('G5') + 'if (mode !== undefined) await step(fh.chmod(mode));', 'the async door\'s bare chmod')), true);
+  redIf((PLANTS.get('G5') || 0) > 0, `the copy's door ran ${PLANTS.get('G5') || 0} time(s)`, g5x.threw === 'EPERM', `G5 RED CONTROL (the asynchronous door's bare chmod): a refused mode change fails the save (${g5x.threw})`, g5x);
+  // G6 — THE MARK's OWN MODE: a refused mode change at the mark's handle — the mark lands, said once, never thrown
+  { const d = dirOf('g6'), F = path.join(d, 'mount-tokens.json'), t = mkT(RW, d, [], { markQuietMs: 10, markMaxMs: 50 }), one = t.mint({ name: 'a link', root: share(d), mode: 'ro' });
+    const warned = [], cw = console.warn; console.warn = (...a) => { warned.push(a.map(String).join(' ')); };
+    FHP.chmod = async function () { throw Object.assign(new Error('a placed EPERM at the mode change'), { code: 'EPERM' }); };
+    const landed = []; let unhandled = 0; const onU = () => { unhandled++; }; process.on('unhandledRejection', onU);
+    try { for (let k = 0; k < 2; k++) { t.resolve(one.raw); landed.push(await t._saveMark()); } clearTimeout(t._saveTimer); t._markAgain = false; } finally { FHP.chmod = FHC; console.warn = cw; process.off('unhandledRejection', onU); }
+    const said = warned.filter((l) => /last-used marks \(mount-tokens\.json\): the mode change was refused \(EPERM\)/.test(l)).length;
+    ok(landed.join() === 'true,true' && said === 1 && unhandled === 0, `G6 THE MARK's OWN MODE: a refused mode change — both marks land (${landed.join()}), said once (${said}), nothing thrown`, { landed, said, unhandled }); }
+  // G7 — REDS FOR TWO LEGS THAT HAD NONE: F3c's said-once (a copy that says every failure) and F4's one save (a copy that saves an id a time)
+  { PLANTS.clear();
+    const SAY_ONCE = "      if (failed) { const code = 'mark:' + ((failed && failed.code) || 'a write error'); if (!this._failSaid.has(code)) { this._failSaid.add(code); this._say(";
+    const MS = copyOf(WD, [[SAY_ONCE, "      if (failed) { const code = 'mark:' + ((failed && failed.code) || 'a write error'); if (" + MARK('G7a').replace('; ', ' || ') + "true) { this._failSaid.add(code); this._say("]], 'the mark said every time');
+    const d = dirOf('g7a'), F = path.join(d, 'mount-tokens.json'), lines = [], t = mkT(MS, d, lines, { markQuietMs: 10, markMaxMs: 50 }), one = t.mint({ name: 'a link', root: share(d), mode: 'ro' });
+    const pm = placeMark(F, 'EIO');
+    try { for (let k = 0; k < 2; k++) { t.resolve(one.raw); await t._saveMark(); } clearTimeout(t._saveTimer); t._markAgain = false; } finally { pm.restore(); }
+    const said = lines.filter((l) => /last-used marks could not be written to mount-tokens\.json \(EIO\)/.test(l)).length;
+    redIf((PLANTS.get('G7a') || 0) > 0, `the copy's said-once ran ${PLANTS.get('G7a') || 0} time(s)`, said === 2, `G7a RED CONTROL for F3c (the mark said at every failure): said ${said} times over two`, { said }); }
+  { PLANTS.clear();
+    const MANY = "    this._state.tokens = next;\n    try { this._save(); } catch (err) { this._state.tokens = was; throw err; }   // all put back\n";
+    const MO = copyOf(WD, [[MANY, "    " + MARK('G7b') + "for (const id of want) { const keep = this._state.tokens; this._state.tokens = keep.filter((t) => t.id !== id); try { this._save(); } catch (err) { this._state.tokens = was; throw err; } }\n"]], 'a save an id');
+    const d = dirOf('g7b'), F = path.join(d, 'mount-tokens.json'), t = mkT(MO, d, []), root = share(d);
+    const ids = ['o1', 'o2', 'o3'].map((n) => t.mint({ name: n, root, mode: 'ro', kind: 'reverse-mount', owner: 'h' }).rec.id);
+    const u = under(F, null, () => t.revokeMany(ids));
+    redIf((PLANTS.get('G7b') || 0) > 0, `the copy's revokeMany ran ${PLANTS.get('G7b') || 0} time(s)`, u.asked === 3, `G7b RED CONTROL for F4 (a save an id): ${u.asked} synced writes for three orphans`, { asked: u.asked }); }
 }
 
 report();
