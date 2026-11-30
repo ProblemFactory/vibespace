@@ -39,6 +39,8 @@ fs.writeFileSync(CHILD, `import fs from 'node:fs';
 const [ciUrl, lock, name, log, hold, waitMs, poll, headPoll, staleMs] = process.argv.slice(2);
 const { acquireMachineLock } = await import(ciUrl);
 const say = (w) => fs.appendFileSync(log, Date.now() + ' ' + name + ' ' + w + '\\n');
+const gate = process.env.VS_QUEUE_GATE;   // r6145: spawned early, queued late — bounded by its own wait (a parent gone never leaves it polling)
+if (gate) { const end = Date.now() + Number(waitMs); while (!fs.existsSync(gate)) { if (Date.now() > end) process.exit(4); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5); } }
 say('waiting');
 const h = acquireMachineLock(lock, { waitMs: Number(waitMs), sha: 'lane ' + name, pollMs: Number(poll), headPollMs: Number(headPoll), staleMs: Number(staleMs),
   onWait: (holder, place, free) => say('wait ' + (holder ? holder.pid : '-') + ' ' + place + (free ? ' FREE' : '')) });
@@ -49,8 +51,8 @@ h.release(); say('released');
 `);
 const kids = [];
 /** a waiter: { pid, name } — it logs waiting / wait … / got <ticket> / released / timedout into `log`; it holds until `hold` exists ('-' = not at all) */
-const waiter = (ciUrl, lock, name, log, { hold = '-', waitMs = 20000, poll = 3000, headPoll = 200, staleMs = 15000 } = {}) => {
-  const c = spawn(process.execPath, [CHILD, ciUrl, lock, name, log, hold, String(waitMs), String(poll), String(headPoll), String(staleMs), TAG], { stdio: 'ignore' });
+const waiter = (ciUrl, lock, name, log, { hold = '-', waitMs = 20000, poll = 3000, headPoll = 200, staleMs = 15000, gate = '' } = {}) => {   // gate: the waiter queues only once that file exists (r6145)
+  const c = spawn(process.execPath, [CHILD, ciUrl, lock, name, log, hold, String(waitMs), String(poll), String(headPoll), String(staleMs), TAG], { stdio: 'ignore', ...(gate ? { env: { ...process.env, VS_QUEUE_GATE: gate } } : {}) });
   kids.push(c); return { pid: c.pid, name, child: c };
 };
 const lines = (log) => { try { return fs.readFileSync(log, 'utf-8').trim().split('\n').filter(Boolean); } catch { return []; } };
@@ -93,16 +95,60 @@ const STALE = 400, POLL = 60, BOUND = 3 * (STALE + POLL);
 // frozen between its ticket's touch and its queue read woke to read ITS OWN ticket stale, reap it and go back in line behind W1 — the
 // queue's own rule (a frozen head loses its turn), applied to the scene's live head. W2 keeps STALE: it must reap the frozen W1
 const SLEEP_W = 300, PAUSE_MAX = 2 * BOUND + SLEEP_W, W1_STALE = 4 * PAUSE_MAX, W3_STALE = 4 * PAUSE_MAX;
-async function frozenHead(ciUrl) {
-  const d = scratch('frozen'), lock = path.join(d, 'lock'), log = path.join(d, 'log');
-  const rel = (n) => path.join(d, 'rel' + n), o = { poll: POLL, headPoll: POLL, staleMs: STALE };
-  const H = waiter(ciUrl, lock, 'H', log, { ...o, hold: rel('H') });
-  await until(() => has(log, 'H', 'got'));
-  const W1 = waiter(ciUrl, lock, 'W1', log, { ...o, hold: '-', staleMs: W1_STALE }); await until(() => has(log, 'W1', 'wait'));   // (W1 judges W3's pause as life: W1_STALE, derived above)
-  const W2 = waiter(ciUrl, lock, 'W2', log, { ...o, hold: rel('W2') }); await until(() => has(log, 'W2', 'wait'));
-  const W3 = waiter(ciUrl, lock, 'W3', log, { ...o, hold: rel('W3'), staleMs: W3_STALE }); await until(() => has(log, 'W3', 'wait'));   // (W3's own pause is life: W3_STALE, derived above)
+// THE SCENE FORMS ITS PID ORDER BY A FACT (主开发 r6145, lane bl-ci, 2026-11-29): the leg shows «by ticket time, not by pid» only while W1's pid
+// is the lowest — and the box's pid counter wrapped between the spawns once (lane hub-loop-stalls' gate e6184a837-20261129195101-both: W1
+// 4193478, W3 1459; the queue served H, W2, W3, W1, right — the leg red on its precondition). A form whose pids do not rise is torn down
+// BEFORE anything is judged and formed again — at most FORMS, each said by its pids, never a re-read of a verdict; the LAST form is judged as it
+// is (its pids said by the leg). `placeFirst` PLACES the box's shape at will in the first form (W3 spawned FIRST behind a start gate: the lowest
+// pid, the youngest ticket) — a form never judged: its rise and its queue order read, then torn down
+const FORMS = 3;
+const PLACE_TRIES = 3;   // r6226: the placement formed AGAIN when it did not form — at most this, each said; after the last, the suite's red
+async function frozenHead(ciUrl, { placeFirst = false } = {}) {
+  const r = { forms: 0, unformed: [], placeTries: [] };
+  let d, lock, log, rel, o, H, W1, W2, W3;
+  const fresh = async (place) => {   // a new line: H holds, W1 and W2 queue — and, placed, an EARLY W3 spawned first that queues after W2
+    d = scratch('frozen'); lock = path.join(d, 'lock'); log = path.join(d, 'log');
+    rel = (n) => path.join(d, 'rel' + n); o = { poll: POLL, headPoll: POLL, staleMs: STALE };
+    H = waiter(ciUrl, lock, 'H', log, { ...o, hold: rel('H') });
+    await until(() => has(log, 'H', 'got'));
+    const g3 = path.join(d, 'gate3');
+    const W3x = place ? waiter(ciUrl, lock, 'W3x', log, { ...o, hold: '-', staleMs: W3_STALE, gate: g3 }) : null;   // the EARLY W3: spawned first, queued last
+    W1 = waiter(ciUrl, lock, 'W1', log, { ...o, hold: '-', staleMs: W1_STALE }); await until(() => has(log, 'W1', 'wait'));   // (W1 judges W3's pause as life: W1_STALE, derived above)
+    W2 = waiter(ciUrl, lock, 'W2', log, { ...o, hold: rel('W2') }); await until(() => has(log, 'W2', 'wait'));
+    if (W3x) { fs.writeFileSync(g3, 'go'); await until(() => has(log, 'W3x', 'wait')); }
+    return W3x;
+  };
+  const endAll = async (ks) => { for (const k of ks) { try { k.child.kill('SIGKILL'); } catch { } } await until(() => ks.every((k) => exited(k.child))); };   // by the child's own handle
+  let kept = false;
+  // THE PLACEMENT, formed by its facts: the early W3 the lowest pid, its ticket after W2's by its own millisecond — read, never judged
+  if (placeFirst) {
+    for (let k = 1; k <= PLACE_TRIES; k++) {
+      const W3x = await fresh(true);
+      const tk = tickets(lock), t2 = tk.find((n) => n.endsWith('-' + W2.pid)) || '', t3 = tk.find((n) => n.endsWith('-' + W3x.pid)) || '';
+      const msOf = (n) => Number(String(n).split('-')[0]);   // a ticket's time; its pid breaks only a same-millisecond tie
+      const f = { k, W1: W1.pid, W2: W2.pid, W3: W3x.pid, t2, t3, queued: has(log, 'W3x', 'wait') && !!t3, lowest: W3x.pid < W1.pid && W3x.pid < W2.pid, tie: !!t2 && !!t3 && msOf(t3) === msOf(t2), last: !!t2 && !!t3 && msOf(t3) > msOf(t2),
+        // a ticket that never joined: the facts that tell the queue from the gate (its exit — 4 is the gate's own bound, 3 a wait that timed out — and its own lines)
+        said: lines(log).filter((l) => l.split(' ')[1] === 'W3x').map((l) => l.split(' ').slice(2).join(' ')), exit: exited(W3x.child) ? (W3x.child.signalCode || `exit ${W3x.child.exitCode}`) : 'alive' };
+      r.placeTries.push(f);
+      if (!f.queued) { await endAll([W3x, W1, W2, H]); break; }   // a ticket that never joined: its facts are the red (the queue's own, or the gate's)
+      const formed = f.lowest && f.last;   // the box's shape: W3x the lowest pid AND queued after W2 by its own millisecond (a tie, or W3x BEFORE W2 — the gate, or a clock step — is not formed)
+      await endAll([W3x]);   // the early W3 torn down unjudged, its ticket with it (the line keeps H, W1, W2)
+      if (t3) { try { fs.rmSync(path.join(ticketDirOf(lock), t3), { force: true }); } catch { } }
+      if (formed) { r.placed = f; kept = W1.pid < W2.pid; if (!kept) await endAll([W1, W2, H]); break; }
+      await endAll([W1, W2, H]);   // not formed (a wrap among its spawns, a tie): formed AGAIN, said
+    }
+  }
+  // THE ACT's LINE: its pids formed by a fact — torn down BEFORE anything is judged and formed again (at most FORMS, each said; the last as it is)
+  for (let form = 1; form <= FORMS; form++) {
+    r.forms = form;
+    if (!(form === 1 && kept)) await fresh(false);   // the placement's kept line serves the first form
+    W3 = waiter(ciUrl, lock, 'W3', log, { ...o, hold: rel('W3'), staleMs: W3_STALE }); await until(() => has(log, 'W3', 'wait'));   // (W3's own pause is life: W3_STALE, derived above)
+    if ((W1.pid < W2.pid && W2.pid < W3.pid) || form === FORMS) break;   // a form whose pids rise is judged; so is the last, as it is
+    r.unformed.push(`form ${form}: W1 ${W1.pid} · W2 ${W2.pid} · W3 ${W3.pid}`);
+    await endAll([W1, W2, W3, H]);
+  }
   const t1 = tickets(lock).find((n) => n.endsWith('-' + W1.pid));
-  const r = { pidsRise: W1.pid < W2.pid && W2.pid < W3.pid };
+  r.pidsRise = W1.pid < W2.pid && W2.pid < W3.pid; r.judgedPids = `W1 ${W1.pid} · W2 ${W2.pid} · W3 ${W3.pid}`;
   process.kill(W1.pid, 'SIGSTOP');
   fs.writeFileSync(rel('H'), 'go'); const freed = Date.now();
   r.served = await until(() => has(log, 'W2', 'got'), BOUND);
@@ -183,12 +229,20 @@ console.log('§2 reaping');
   ok(await until(() => has(log, 'W', 'got'), 5000), '…and once its process is gone, the waiter is served');
   await until(() => exited(W.child)); }
 
-{ const r = await frozenHead(CI_URL);
+{ const r = await frozenHead(CI_URL, { placeFirst: true });   // r6145: the box's pid shape placed in its first form, the act judged on the form that rose
   ok(r.served && r.t1gone, `a FROZEN head (SIGSTOP) loses its turn: the next waiter takes the freed lock (${r.after} ms after the release; staleness ${STALE} ms + a ${POLL}-ms poll, asserted within ${BOUND} ms) and the frozen head's ticket is reaped`);
   // THE BOX'S HOLD IS SAID BY NAME (r234): a pause past the scene's own bound is the box, never «a wrong order»
   if (r.paused > W1_STALE) ok(false, `…the box held W3 for ${r.paused} ms, past the scene's own bound (W1's staleness ${W1_STALE} ms = 4 × the scene's longest pause ${PAUSE_MAX} ms) — the order (${r.order}) is not judged; tickets judged: ${(r.judged || []).join(' · ')}`);
   else ok(r.pidsRise && r.rejoined && r.noFreeTry && r.order === 'H,W2,W3,W1' && r.once, `…woken while the lock is FREE and W3 (older ticket, alive) is ahead, it takes NOTHING and rejoins at the BACK: served H, W2, W3, W1 (${r.order}) — by ticket time, not by pid (W1's is the lowest), never a free try, ONCE · W3 paused ${r.paused} ms (W1's staleness ${W1_STALE} ms, derived: 4 × ${PAUSE_MAX}) · tickets judged: ${(r.judged || []).join(' · ')}`);
   ok(r.freeSaid, '…and a waiter behind the frozen head says the lock is FREE and it waits for the waiter ahead — never «a holder whose record cannot be read»');
+  // THE PLACED PID SHAPE (r6145 / r6226) — a PLANT WITNESS that judges nothing of the queue: the box's shape formed at will (formed AGAIN
+  // when it did not form — at most PLACE_TRIES, each said), torn down unjudged; the act judged on a line that rose. A placement that never
+  // formed in its tries is the suite's RED by name; an early W3 whose ticket never joined is a RED with its facts — never a skip
+  const order = (f) => (f.tie ? ` · tickets W2 ${f.t2} and W3 ${f.t3} IN ONE MILLISECOND` : f.last ? ` · tickets W2 ${f.t2} < W3 ${f.t3}` : ` · W3 QUEUED BEFORE W2 (the gate, or a clock step): ${f.t3} < ${f.t2}`);
+  const tryWords = r.placeTries.map((f) => `try ${f.k}: W1 ${f.W1} · W2 ${f.W2} · W3 ${f.W3}${f.queued ? order(f) : ` · the early W3 NEVER QUEUED (${f.t3 ? `its ticket ${f.t3}, no wait line` : 'no ticket'}; its own lines: ${f.said.join(' | ') || 'none'}; ${f.exit})`}${f.lowest ? '' : ' (not the lowest pid: a wrap)'}`).join(' / ');
+  const neverQueued = r.placeTries.some((f) => !f.queued);
+  ok(!!r.placed && r.placed.last && !neverQueued && r.pidsRise,
+    `THE PID ORDER, FORMED BY ITS FACT (主开发 r6145 / r6226: the box's one red — its pid counter wrapped between the spawns, the order served right): ${neverQueued ? 'THE EARLY W3 NEVER JOINED THE LINE — a ticket that never queued (the queue\'s own, or the gate\'s): ' : !r.placed ? `THE PLACEMENT DID NOT FORM in ${r.placeTries.length} of ${PLACE_TRIES} tries: ` : 'the box\'s shape PLACED, a PLANT WITNESS — an early W3 spawned first (the lowest pid) and queued LAST, torn down unjudged: '}${tryWords}; on the placed shape the old leg's first clause (the pids rising) is false; the act ran at form ${r.forms} (${r.judgedPids})${r.pidsRise ? ', its pids rising' : ', its pids NOT rising — the last form, judged as it is'}${r.unformed.length ? `; before it: ${r.unformed.join(' / ')}` : ''}`);
   if (r.served) ok(r.placedOld === false && (r.placedAt > W3_STALE || r.placedNew === true), `PLACED (r5094): W3 judged by the queue's own function ${r.placedAt} ms after it was stopped — at the scene's old STALE (${STALE} ms) its own ticket is DEAD (the reds' «H,W2,W1,W3»: a W3 frozen between its touch and its queue read goes back in line), at its derived ${W3_STALE} ms it lives (in the queue at the old: ${r.placedOld}; at the derived: ${r.placedAt > W3_STALE ? `NOT JUDGED — the box held W3 ${r.placedAt} ms, past the derived ${W3_STALE} ms itself` : r.placedNew})`); }
 { const d = scratch('future'), lock = path.join(d, 'lock'), log = path.join(d, 'log');
   const holder = spawn('sleep', ['30'], { stdio: 'ignore' }); kids.push(holder);
