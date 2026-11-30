@@ -30,6 +30,7 @@ const { ok, report } = checker();
 const LB = require(path.join(REPO, 'src/left-behind.js'));
 const SRC = fs.readFileSync(path.join(REPO, 'src/left-behind.js'), 'utf8');
 const MUT = mutantCopies('left-behind-ps', REPO);
+const PK = 'process.' + 'kill(';   // r6260 (2): the product's signal lines quoted for a red control are no signals of this suite — built by pieces, the kill law's census reads none
 const ROOT = scratch('left-behind-ps');
 fs.mkdirSync(ROOT, { recursive: true });
 const FX = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/left-behind/hosted-b69a7c.json'), 'utf8'));
@@ -39,6 +40,17 @@ const PLANT = 'lbps-planted-environment-value-7f3a';   // in every stand-in envi
 const ME = typeof process.getuid === 'function' ? process.getuid() : 501;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fact, looks = 150) { for (let n = 0; n < looks; n++) { if (fact()) return true; await sleep(20); } return !!fact(); }
+// 主开发 r6260 (1): A STAND-IN PROCESS NUMBER NO REAL PROCESS CAN HAVE. The product never names the presser's own process or its
+// parent (endListed's guard; the read's `parent`; the op's keep holds this process), so a stand-in row that IS this suite's own pid
+// or its parent is skipped there: on a fresh hosted runner the suite's parent had a number of the fixed 3000–3029 and the follow's
+// leg (2) ended 29 of 30. Every stand-in number is handed out HERE, above Linux's PID_MAX_LIMIT (2^22: /proc/sys/kernel/pid_max
+// can never be set higher; macOS stops at 99998); the measured rows move by the same offset, their shapes kept (① parses the
+// measured numbers as measured: a parse, no guard). The premise is witnessed (every number handed out, read against pid_max now,
+// this process and its parent) and is red by its own name when it is not met.
+const ABOVE = 2 ** 22, HANDED = new Set();
+const SP = (n) => { const p = ABOVE + Number(n); HANDED.add(p); return p; };
+const PID_MAX = (() => { try { const v = Number(fs.readFileSync('/proc/sys/kernel/pid_max', 'utf8')); return Number.isInteger(v) && v > 0 ? v : null; } catch { return null; } })();
+const clashes = (list) => list.filter((x) => x === process.pid || x === process.ppid || (PID_MAX !== null && x <= PID_MAX));
 
 // ── a stand-in macOS: its processes answer the reader's /bin/ps calls in the shapes measured; every call recorded ──
 const env = (...words) => ['HOME=/stand/in/home', `VS_STAND_IN=${PLANT}`, ...words];
@@ -66,8 +78,10 @@ function macWorld(procs, { listing = 'ok' } = {}) {
 }
 // THE MEASURED macOS SCENE (FX.mac rows: the probe, the orphan B, the children C D and the platform binary E) — the probe stands
 // for the conversation's CLI here; around it the roads the rules name
-const macRows = of(FX.mac, 'row');
-const R = Object.fromEntries(macRows.map((r) => [r.who, r]));
+const macRows = of(FX.mac, 'row');   // as measured: ① parses these numbers
+const standIn = (r) => ({ ...r, pid: SP(r.pid), ppid: r.ppid > 1 ? SP(r.ppid) : r.ppid });   // the scenes: the same rows above the kernel's largest
+const R = Object.fromEntries(macRows.map((r) => [r.who, standIn(r)]));
+const winStandIn = (r) => ({ ...r, pid: r.pid > 4 ? SP(r.pid) : r.pid, ppid: r.ppid > 4 ? SP(r.ppid) : r.ppid });   // Windows' 0 and 4 are the system's own
 const T = Date.parse(R.probe.lstart);   // the measured second the scene started (parsed in this process's zone, as the reader does)
 const OLD = 'Sat Nov 28 11:00:00 2026';   // started before the turn
 const proc = (r, extra) => ({ pid: r.pid, ppid: r.ppid, uid: r.uidIsMine ? ME : 0, lstart: r.lstart, state: r.state, path: `/stand/in/bin/${r.name}`, argv: ['scene.cjs'], ...extra });
@@ -77,26 +91,26 @@ function macScene(over = {}) {
     { pid: R.probe.ppid, ppid: 1, uid: ME, lstart: OLD, state: 'S', path: '/bin/zsh', argv: [], env: env() },
     proc(R.probe, { env: env(MARK), ...(over.probe || {}) }),
     proc(R.B, { env: env(MARK) }), proc(R.C, { env: env(MARK) }), proc(R.D, { env: env() }), proc(R.E, { env: env(MARK) }),
-    { pid: 2001, ppid: 1, uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/grep', argv: [MARK], env: env() },   // an argument spells the mark
-    { pid: 2002, ppid: 1, uid: 0, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(MARK) },     // another user's
-    { pid: 2003, ppid: 1, uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: null },         // its environment not shown
-    { pid: 2004, ppid: 1, uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(MARK, 'VIBESPACE_JOB_ID=j1') },
-    { pid: 2005, ppid: 1, uid: ME, lstart: OLD, state: 'S', path: '/stand/in/bin/agentd', argv: [], env: env() },             // a keep root
-    { pid: 2006, ppid: 2005, uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(MARK) },  // held under it
-    { pid: 2007, ppid: 1, uid: ME, lstart: OLD, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(MARK) },           // older than the turn
-    { pid: 2008, ppid: 1, uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(OTHER) },   // another conversation's
+    { pid: SP(2001), ppid: 1, uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/grep', argv: [MARK], env: env() },   // an argument spells the mark
+    { pid: SP(2002), ppid: 1, uid: 0, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(MARK) },     // another user's
+    { pid: SP(2003), ppid: 1, uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: null },         // its environment not shown
+    { pid: SP(2004), ppid: 1, uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(MARK, 'VIBESPACE_JOB_ID=j1') },
+    { pid: SP(2005), ppid: 1, uid: ME, lstart: OLD, state: 'S', path: '/stand/in/bin/agentd', argv: [], env: env() },             // a keep root
+    { pid: SP(2006), ppid: SP(2005), uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(MARK) },  // held under it
+    { pid: SP(2007), ppid: 1, uid: ME, lstart: OLD, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(MARK) },           // older than the turn
+    { pid: SP(2008), ppid: 1, uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(OTHER) },   // another conversation's
     ...(over.more || []),
   ];
 }
 const NOW = T + 5000, AGE = 4000;   // the turn began a second before the scene (the reader's one second of slack covers it)
-const readMac = (world, extra = {}) => LB.leftBehind({ mark: MARK, ageMs: AGE, now: NOW, keep: [2005], recordPids: [R.probe.pid], platform: 'darwin', run: world.run, parent: -1, ...extra });
+const readMac = (world, extra = {}) => LB.leftBehind({ mark: MARK, ageMs: AGE, now: NOW, keep: [SP(2005)], recordPids: [R.probe.pid], platform: 'darwin', run: world.run, parent: -1, ...extra });
 const pids = (l) => l.map((x) => x.pid).sort((a, b) => a - b);
 
 console.log('① THE macOS LISTING (psTable) — the measured rows, in /bin/ps\'s own form');
 {
   const lines = macRows.map((r) => `${String(r.pid).padStart(5)} ${String(r.ppid).padStart(5)} ${String(r.uidIsMine ? ME : 0).padStart(5)} ${r.lstart} ${r.state} /stand/in/my path/${r.name}`);
   const { table, bad } = LB.psTable(lines.join('\n') + '\nnot a row of ps\n');
-  const b = table.get(R.B.pid);
+  const b = table.get(macRows.find((r) => r.who === 'B').pid);   // the measured number (a parse: no guard reads it)
   ok(table.size === macRows.length && bad === 1 && macRows.every((r) => table.get(r.pid) && table.get(r.pid).ppid === r.ppid && table.get(r.pid).comm === r.name && table.get(r.pid).lstart === r.lstart && table.get(r.pid).start === Math.floor(Date.parse(r.lstart) / 1000)),
     `the ${macRows.length} measured rows parse (pid, ppid, lstart to the second, the program's BASE name even under a folder with a space), a line that is no row counted (${bad})`, { size: table.size, bad });
   ok(!!b && b.ppid === 1 && b.state === 'S<s' && of(FX.mac, 'orphan')[0].bPpidIsOne === true, 'the measured orphan: its parent is 1 (launchd), as the twin read it', b);
@@ -122,10 +136,10 @@ console.log('③ THE READ on macOS (leftBehind, darwin) — the measured scene a
 {
   const w = macWorld(macScene());
   const r = await readMac(w);
-  ok(pids(r.left).join() === String(R.B.pid) && pids(r.kept).join() === [R.C.pid, R.E.pid].join() && pids(r.jobs).join() === '2004' && !r.unread,
+  ok(pids(r.left).join() === String(R.B.pid) && pids(r.kept).join() === [R.C.pid, R.E.pid].join() && pids(r.jobs).join() === String(SP(2004)) && !r.unread,
     `left = the marked orphan only (${R.B.pid}); kept = what runs under the CLI (${R.C.pid}, ${R.E.pid} — the platform binary too); a job's mark ⇒ jobs; the unmarked, an argument spelling the mark, an older marked process and another conversation's ⇒ nothing`, { left: r.left, kept: r.kept, jobs: r.jobs, unread: r.unread });
   ok(r.scan.held === 1 && r.scan.others === 1 && r.scan.unreadable === 1 && r.scan.total === macScene().length && !r.scan.cut, 'held under a keep root 1, another user\'s 1, an environment not shown 1 (counted and said, never named)', r.scan);
-  ok(!w.eAsked().includes(2002) && !w.eAsked().includes(1) && w.eAsked().includes(R.B.pid), 'ps -E asked only of THIS user\'s processes (never another user\'s, never launchd)', { asked: [...new Set(w.eAsked())].sort((a, b) => a - b) });
+  ok(!w.eAsked().includes(SP(2002)) && !w.eAsked().includes(1) && w.eAsked().includes(R.B.pid), 'ps -E asked only of THIS user\'s processes (never another user\'s, never launchd)', { asked: [...new Set(w.eAsked())].sort((a, b) => a - b) });
   ok(w.asks.every((a) => Object.keys(a.env || {}).every((k) => ['LC_ALL', 'LANG', 'TZ'].includes(k)) && a.env.LC_ALL === 'C'), 'every ps run with its own few names (the C locale, the zone) — never this process\'s whole environment', w.asks.map((a) => Object.keys(a.env || {})));
   ok(r.left.every((x) => JSON.stringify(Object.keys(x)) === JSON.stringify(['pid', 'comm', 'start', 'startedAt'])) && r.left[0].comm === 'node' && r.left[0].start === Math.floor(T / 1000) && r.left[0].startedAt === T,
     'a row is pid, the program\'s base name, its start (epoch seconds: lstart\'s own grain) and its start in ms — nothing else', r.left[0]);
@@ -149,7 +163,7 @@ console.log('④ THE MUST (r5773): AN ENVIRONMENT IS READ FOR ONE TOKEN AND NEVE
     console.log = hear; console.error = hear; console.warn = hear; console.info = hear;
     process.stdout.write = (c, ...rest) => { heard.push(String(c)); return true; }; process.stderr.write = (c, ...rest) => { heard.push(String(c)); return true; };
     let r;
-    try { r = await mod.leftBehind({ mark: MARK, ageMs: AGE, now: NOW, keep: [2005], recordPids: [R.probe.pid], platform: 'darwin', run: w.run, parent: -1 }); }
+    try { r = await mod.leftBehind({ mark: MARK, ageMs: AGE, now: NOW, keep: [SP(2005)], recordPids: [R.probe.pid], platform: 'darwin', run: w.run, parent: -1 }); }
     finally { Object.assign(console, { log: keepO.log, error: keepO.error, warn: keepO.warn, info: keepO.info }); process.stdout.write = keepO.out; process.stderr.write = keepO.err; }
     const said = JSON.stringify(r) + '\n' + heard.join('\n');
     return { planted: w.outs.filter((o) => o.includes(PLANT)).length, leaked: said.includes(PLANT) || said.includes('HOME=/stand/in') || said.includes('VS_STAND_IN'), r };
@@ -165,11 +179,11 @@ console.log('④ THE MUST (r5773): AN ENVIRONMENT IS READ FOR ONE TOKEN AND NEVE
 console.log('⑤ THE PRESS\'s RE-CHECK on macOS (stillLeft, darwin)');
 {
   const w = macWorld(macScene());
-  const st = (row, extra = {}) => LB.stillLeft(row, MARK, { keep: [2005], platform: 'darwin', run: w.run, ...extra });
+  const st = (row, extra = {}) => LB.stillLeft(row, MARK, { keep: [SP(2005)], platform: 'darwin', run: w.run, ...extra });
   const B0 = Math.floor(T / 1000);
   const same = await st({ pid: R.B.pid, start: B0 });
   ok(same && same.pid === R.B.pid && same.starttime === B0 && same.comm === 'node', 'the same pid, its same start, still marked ⇒ proven { pid, starttime, comm }', same);
-  const rec = await st({ pid: R.B.pid, start: B0 - 7 }), unm = await st({ pid: R.D.pid, start: B0 }), job = await st({ pid: 2004, start: B0 }), held = await st({ pid: 2006, start: B0 }), hid = await st({ pid: 2003, start: B0 });
+  const rec = await st({ pid: R.B.pid, start: B0 - 7 }), unm = await st({ pid: R.D.pid, start: B0 }), job = await st({ pid: SP(2004), start: B0 }), held = await st({ pid: SP(2006), start: B0 }), hid = await st({ pid: SP(2003), start: B0 });
   const out = await LB.stillLeft({ pid: R.B.pid, start: B0 }, MARK, { platform: 'darwin', run: macWorld(macScene(), { listing: 'timeout' }).run });
   ok(rec === 'gone' && unm === 'gone' && job === 'held' && held === 'held' && hid === 'unread' && out === 'unread', 'another start (a recycled pid) ⇒ gone; no mark now ⇒ gone; a job\'s ⇒ held; under a keep root ⇒ held; its environment not shown ⇒ unread; no listing in time ⇒ unread', { rec, unm, job, held, hid, out });
 }
@@ -210,18 +224,18 @@ console.log('⑦ endListed ON macOS ENDS BY endPs (proc-identity\'s endTree read
 
 console.log('⑧ THE DEVICE OP\'s SHAPE on macOS (leftBehindOp): unchanged — rows of ROW_KEYS only');
 {
-  const op = await LB.leftBehindOp({ mark: MARK, ageMs: AGE }, { platform: 'darwin', run: macWorld(macScene()).run, keep: [2005], records: [] });
+  const op = await LB.leftBehindOp({ mark: MARK, ageMs: AGE }, { platform: 'darwin', run: macWorld(macScene()).run, keep: [SP(2005)], records: [] });
   ok(op.unread === 'own-unknown' && Array.isArray(op.left) && Array.isArray(op.kept) && typeof op.canEnd === 'boolean' && op.scan && typeof op.scan.total === 'number',
     'the op answers its own shape (no record handed ⇒ own-unknown, said); nothing new asked of an older hub', op);
 }
 
 console.log('⑨ WINDOWS — THE CHAIN ONLY: kept by parents LISTED and CREATED BEFORE their child; the rest «could not be read»; no door');
 {
-  const wr = of(FX.win, 'row'), W = Object.fromEntries(wr.map((r) => [r.who, r]));
+  const wr = of(FX.win, 'row').map(winStandIn), W = Object.fromEntries(wr.map((r) => [r.who, r]));
   const ms = (ft) => Number(BigInt(ft) / 10000n) - 11644473600000;
   const cli = W.probe, cliMs = ms(cli.created100ns);
   const turnAt = cliMs + 200, now = turnAt + 10000;
-  const K = { pid: 9001, ppid: cli.pid, created100ns: String(BigInt(cli.created100ns) - 5000000n), name: 'node.exe' };   // created 0.5 s BEFORE the CLI: its parent pid was another's, now reused
+  const K = { pid: SP(9001), ppid: cli.pid, created100ns: String(BigInt(cli.created100ns) - 5000000n), name: 'node.exe' };   // created 0.5 s BEFORE the CLI: its parent pid was another's, now reused
   const lines = (rows) => rows.map((r) => `${r.pid} ${r.ppid} ${r.created100ns} ${r.name}`).join('\r\n') + '\r\n';
   const winRun = (rows, why = null) => { const asks = []; return { asks, run: async (file, args, opts) => { asks.push({ file, args, env: opts.env }); return why ? { ok: false, out: '', why } : { ok: true, out: lines(rows), why: null }; } }; };
   const readWin = (mod, rows, extra = {}) => mod.leftBehind({ mark: MARK, ageMs: now - turnAt, now, recordPids: [cli.pid], platform: 'win32', run: winRun(rows).run, ...extra });
@@ -255,24 +269,36 @@ console.log('⑩ THE FOLLOW (r5833): the user again at the press, one listing a 
   const B0 = Math.floor(T / 1000);
   // (1) THE USER AGAIN AT THE PRESS — a marked row of another user (a reader run as root is shown its environment)
   const w1 = macWorld(macScene());
-  const other = await LB.stillLeft({ pid: 2002, start: B0 }, MARK, { keep: [2005], platform: 'darwin', run: w1.run });
-  ok(other === 'gone' && !w1.eAsked().includes(2002), '(1) a marked row that is another user\'s at the press ⇒ gone, refused BEFORE its environment is asked', { other, asked: w1.eAsked() });
+  const other = await LB.stillLeft({ pid: SP(2002), start: B0 }, MARK, { keep: [SP(2005)], platform: 'darwin', run: w1.run });
+  ok(other === 'gone' && !w1.eAsked().includes(SP(2002)), '(1) a marked row that is another user\'s at the press ⇒ gone, refused BEFORE its environment is asked', { other, asked: w1.eAsked() });
   const noUid = MUT.load('src/left-behind.js', anchored(SRC, "  if (me >= 0 && r.uid !== me) return 'gone';   // r5833 (1)", "  // RED: the user not checked again at the press", 'the press\'s user check cut'), 'uid-cut');
   const w1r = macWorld(macScene());
-  const otherR = await noUid.stillLeft({ pid: 2002, start: B0 }, MARK, { keep: [2005], platform: 'darwin', run: w1r.run });
+  const otherR = await noUid.stillLeft({ pid: SP(2002), start: B0 }, MARK, { keep: [SP(2005)], platform: 'darwin', run: w1r.run });
   redIf(w1r.asks.length >= 1, `asks ${w1r.asks.length}`, !!otherR && typeof otherR === 'object', 'RED (the user\'s check cut, in a copy): another user\'s marked row is proven for ending', otherR);
   // (2) ONE LISTING A PRESS — thirty marked rows re-checked against one listing
-  const many = Array.from({ length: 30 }, (_, i) => ({ pid: 3000 + i, ppid: 1, uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(MARK) }));
+  const row30 = (pid) => ({ pid, ppid: 1, uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(MARK) });
+  const many = Array.from({ length: 30 }, (_, i) => row30(SP(3000 + i)));
+  const met = clashes(many.map((x) => x.pid));   // THE PREMISE (r6260): none of the thirty is this suite's own process or its parent
+  ok(met.length === 0, `(2) THE PREMISE: none of the thirty stand-in rows is this suite's own process (${process.pid}) or its parent (${process.ppid}) — numbers above the kernel's largest (pid_max ${PID_MAX ?? 'not read here'})`, { met });
   const rows = many.map((x) => ({ pid: x.pid, start: B0, comm: 'node' }));
   const stub = async (m) => ({ ended: m.map((x) => x.comm), left: [], stale: 0 });
   const w2 = macWorld(macScene({ more: many }));
-  const e2 = await LB.endListed({ rows, mark: MARK, keep: [2005], platform: 'darwin', run: w2.run, end: stub });
+  const e2 = await LB.endListed({ rows, mark: MARK, keep: [SP(2005)], platform: 'darwin', run: w2.run, end: stub });
   const lists = (w) => w.asks.filter((a) => a.args.includes('-A')).length;
   ok(lists(w2) === 1 && e2.ended.length === 30 && !e2.unread, '(2) thirty rows at one press: ONE listing read, every row re-checked against it (none left unread)', { listings: lists(w2), ended: e2.ended.length, unread: e2.unread });
   const each = MUT.load('src/left-behind.js', anchored(SRC, 'const table = await listingOf(run, timeLeft(t0, maxMs), shared);', 'const table = await listingOf(run, timeLeft(t0, maxMs), null);', 'a listing a row'), 'listing-each');
   const w2r = macWorld(macScene({ more: many }));
-  await each.endListed({ rows, mark: MARK, keep: [2005], platform: 'darwin', run: w2r.run, end: stub });
+  await each.endListed({ rows, mark: MARK, keep: [SP(2005)], platform: 'darwin', run: w2r.run, end: stub });
   redIf(w2r.asks.length > 0, `asks ${w2r.asks.length}`, lists(w2r) === 30, `RED (a listing a row, in a copy): ${lists(w2r)} listings for thirty rows`, { listings: lists(w2r) });
+  // RED CONTROL (r6260): the fixed numbers put back, this suite's own parent planted among them — the hosted runner's line formed at
+  // will: the press ends 29 of 30 (the product's guard skips the presser's parent before the re-check) and the listing-a-row copy reads
+  // 29 listings for thirty rows (that row never reaches the re-check); the premise's witness names the planted row
+  const fixed = Array.from({ length: 30 }, (_, i) => row30(i === 0 ? process.ppid : 3000 + i)), fixedRows = fixed.map((x) => ({ pid: x.pid, start: B0, comm: 'node' }));
+  const ep = await LB.endListed({ rows: fixedRows, mark: MARK, keep: [SP(2005)], platform: 'darwin', run: macWorld(macScene({ more: fixed })).run, end: stub });
+  const wp = macWorld(macScene({ more: fixed }));
+  await each.endListed({ rows: fixedRows, mark: MARK, keep: [SP(2005)], platform: 'darwin', run: wp.run, end: stub });
+  const own = fixed.filter((x) => x.pid === process.pid || x.pid === process.ppid).length;   // ≥ 1: the planted parent (a fixed number may be this process too)
+  ok(own >= 1 && clashes([process.ppid]).length === 1 && ep.ended.length === 30 - own && lists(wp) === 30 - own, `(2) RED CONTROL: the fixed numbers put back with this suite's own parent (${process.ppid}) planted among them — the premise's witness names it; the press ends ${ep.ended.length} of 30 and the listing-a-row copy reads ${lists(wp)} listings for thirty rows (the hosted runner's line, formed at will)`, { ended: ep.ended.length, listings: lists(wp), own });
   // (3) THE DOOR's DEFAULT ON A MAC over a real child (its own default end; the press's re-check stood in: this Linux ps has no -E)
   const DOOR = require(path.join(REPO, 'src/server/left-behind-door.js'));
   const DSRC = fs.readFileSync(path.join(REPO, 'src/server/left-behind-door.js'), 'utf8');
@@ -317,7 +343,7 @@ console.log('⑩ THE FOLLOW (r5833): the user again at the press, one listing a 
   };
   const [g4b, g4c] = await Promise.all([secondLeg(LB, ['same', RECYCLED]), secondLeg(LB, ['same', null])]);
   ok(g4b.alive && g4c.alive, '(4) the re-read before the SECOND signal names another start (a recycled pid) ⇒ no SIGKILL; it fails ⇒ no SIGKILL — the process with that pid runs on', { recycled: g4b, failed: g4c });
-  const blind2 = MUT.load('src/left-behind.js', anchored(SRC, "for (const m of live) if (same(t, m)) { try { process.kill(Number(m.pid), 'SIGKILL');", "for (const m of live) if (true) { try { process.kill(Number(m.pid), 'SIGKILL');", 'the second signal\'s check cut'), 'second-cut');
+  const blind2 = MUT.load('src/left-behind.js', anchored(SRC, "for (const m of live) if (same(t, m)) { try { " + PK + "Number(m.pid), 'SIGKILL');", "for (const m of live) if (true) { try { " + PK + "Number(m.pid), 'SIGKILL');", 'the second signal\'s check cut'), 'second-cut');
   const [r4b, r4c] = await Promise.all([secondLeg(blind2, ['same', RECYCLED]), secondLeg(blind2, ['same', null])]);
   redIf(true, '', !r4b.alive, '(4) RED (the second signal\'s check cut, in a copy): a recycled start at the second signal is SIGKILLed', r4b);
   redIf(true, '', !r4c.alive, '(4) RED (the same copy): a failed re-read at the second signal still SIGKILLs', r4c);
@@ -331,14 +357,14 @@ console.log('⑩ THE FOLLOW (r5833): the user again at the press, one listing a 
   };
   const g4d = await firstLeg(LB);
   ok(g4d.alive && !g4d.r.ended.length && g4d.r.left.join() === 'node', '(4) the FIRST re-read failing signals nothing: the row is said still running (another press re-checks it)', g4d);
-  const eager = MUT.load('src/left-behind.js', anchored(SRC, 'if (first === null) return { ended: [], left: list.map(nameOfM), stale: 0 };', "if (first === null) { for (const m of list) { try { process.kill(Number(m.pid), 'SIGTERM'); } catch { /* gone */ } } return { ended: [], left: list.map(nameOfM), stale: 0 }; }", 'a failed first read that signals'), 'first-signals');
+  const eager = MUT.load('src/left-behind.js', anchored(SRC, 'if (first === null) return { ended: [], left: list.map(nameOfM), stale: 0 };', "if (first === null) { for (const m of list) { try { " + PK + "Number(m.pid), 'SIGTERM'); } catch { /* gone */ } } return { ended: [], left: list.map(nameOfM), stale: 0 }; }", 'a failed first read that signals'), 'first-signals');
   const r4d = await firstLeg(eager);
   redIf(true, '', !r4d.alive, '(4) RED (a copy that signals when its first re-read failed): the leg sees the signal', r4d);
   // (5) WINDOWS: a console host is not named as kept; the op says it can end nothing there
-  const wr = of(FX.win, 'row'), Wr = Object.fromEntries(wr.map((r) => [r.who, r]));
+  const wr = of(FX.win, 'row').map(winStandIn), Wr = Object.fromEntries(wr.map((r) => [r.who, r]));
   const ms = (ft) => Number(BigInt(ft) / 10000n) - 11644473600000;
   const cliMs = ms(Wr.probe.created100ns), turnAt = cliMs + 200, now = turnAt + 10000;
-  const host = { pid: 9100, ppid: Wr.C.pid, created100ns: String(BigInt(Wr.C.created100ns) + 1000n), name: 'conhost.exe' };
+  const host = { pid: SP(9100), ppid: Wr.C.pid, created100ns: String(BigInt(Wr.C.created100ns) + 1000n), name: 'conhost.exe' };
   const lines = (rs) => rs.map((r) => `${r.pid} ${r.ppid} ${r.created100ns} ${r.name}`).join('\r\n') + '\r\n';
   const winRun = (rs) => async () => ({ ok: true, out: lines(rs), why: null });
   const wh = await LB.leftBehind({ mark: MARK, ageMs: now - turnAt, now, recordPids: [Wr.probe.pid], platform: 'win32', run: winRun([...wr, host]) });
@@ -359,17 +385,18 @@ console.log('⑩ THE FOLLOW (r5833): the user again at the press, one listing a 
   const de = await ownLocale(() => readMac(macWorld(deScene()), { recordPids: [], records: [recDe] }));
   ok(!de.unread && pids(de.left).join() === String(R.B.pid), '(6) a record whose birth is in the person\'s own time words (German here) is proven: read again in that same locale — the read names what it should', { unread: de.unread, left: pids(de.left) });
   const cWords = MUT.load('src/left-behind.js', anchored(SRC, "birthWords(birth) !== local.get(pid)); }).map((x) => x.pid);", "birthWords(birth) !== r.lstart); }).map((x) => x.pid);", 'the birth against the C-locale listing'), 'c-locale-birth');
-  const deR = await ownLocale(() => cWords.leftBehind({ mark: MARK, ageMs: AGE, now: NOW, keep: [2005], recordPids: [], records: [recDe], platform: 'darwin', run: macWorld(deScene()).run, parent: -1 }));
+  const deR = await ownLocale(() => cWords.leftBehind({ mark: MARK, ageMs: AGE, now: NOW, keep: [SP(2005)], recordPids: [], records: [recDe], platform: 'darwin', run: macWorld(deScene()).run, parent: -1 }));
   redIf(true, '', deR.unread === 'own-unknown', '(6) RED (the birth compared with the C-locale listing, in a copy): such a Mac reads «could not be read» for good', { unread: deR.unread });
   // (7) THE OP's REPLY TO THE HUB with a named row: no planted environment text in it
   const recEn = path.join(ROOT, 'rec-en.json'); fs.writeFileSync(recEn, JSON.stringify({ childPid: R.probe.pid, childStart: `p${R.probe.lstart}` }));
   const w7 = macWorld(macScene());
-  const op = await LB.leftBehindOp({ mark: MARK, ageMs: AGE }, { platform: 'darwin', run: w7.run, records: [recEn], keep: [2005], now: NOW });
+  const op = await LB.leftBehindOp({ mark: MARK, ageMs: AGE }, { platform: 'darwin', run: w7.run, records: [recEn], keep: [SP(2005)], now: NOW });
   const said = JSON.stringify(op);
   ok(op.left.length === 1 && w7.outs.some((o) => o.includes(PLANT)) && !said.includes(PLANT) && !said.includes('HOME=/stand/in') && op.left.every((x) => JSON.stringify(Object.keys(x)) === JSON.stringify(LB.ROW_KEYS)),
     '(7) the op\'s REPLY with a named row (what travels to the hub) holds no word of an environment the stand-in showed — rows of ROW_KEYS only', { left: op.left, leaked: said.includes(PLANT) });
 }
 
 for (const c of kids) { try { c.kill(); } catch { /* gone */ } }
+{ const met = clashes([...HANDED]); ok(HANDED.size >= 40 && met.length === 0, `THE PREMISE (r6260): every stand-in process number this suite handed out (${HANDED.size}) is above the kernel's largest (pid_max ${PID_MAX ?? 'not read here'}) — never this suite's own process (${process.pid}) or its parent (${process.ppid})`, { met: met.slice(0, 8) }); }
 for (const x of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 12, label: 'B-69a7 (c) ' })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail));
 report();

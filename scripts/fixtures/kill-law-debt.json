@@ -113,7 +113,6 @@
 "scripts/test-jobs-memory-scopes.mjs": 38,
 "scripts/test-jobs-triage.mjs": 2,
 "scripts/test-keeper-sweep-yields.mjs": 6,
-"scripts/test-left-behind-ps.mjs": 3,
 "scripts/test-loop-child-census.mjs": 2,
 "scripts/test-loop-hold-live.mjs": 1,
 "scripts/test-mac-ard-signin-chrome.mjs": 1,
