@@ -279,13 +279,20 @@ The user gives you two DIFFERENT things, in this order:
 - **Everything stored, page by page (`read --before`).** `read` gives the
   newest messages stored (50, at most 200 a call) and ends with ONE line,
   `(N older messages stored before these — the next page: vibespace-channels
-  read <conv> --before <msg id>)`. Run that line to read the next older page;
+  read <conv> --before <place>)` — the place is the oldest message's id with
+  `#p…` after it (where it is stored). Run that line to read the next older page;
   repeat until no such line is printed: you have read the conversation from
   its newest stored message to its first, every message once, in the order
   they are stored (a message dated out of order stays where it is stored).
   `--before-at <ms>` reads by TIME instead: the newest messages dated before
   that instant (a message stored out of time order may fall outside such a
-  page — the `--before` line it prints continues in stored order). Only what VibeSpace has stored is read this way
+  page — the `--before` line it prints continues in stored order, so in a log
+  stored out of time order a message of that time page can come again on a
+  page after it). A plain `--before <msg id>` starts from that message's newest
+  stored copy. If the conversation's stored log is rewritten while you page
+  (older history fetched in front of it, a trim), the place is found again by
+  the message's id. At most 8 pages of one conversation are read at a time: past that the read says
+  `pages-busy` — read again. Only what VibeSpace has stored is read this way
   (the conversation's own older history, never fetched, is not in it), and only
   conversations you may read — the same grants as every read.
 - **A long list (`list`).** `list` names the newest 200 conversations you can

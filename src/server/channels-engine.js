@@ -1047,6 +1047,11 @@ function create(deps = {}) {
   /** lane lark-search-miss: the measurement's rule revision — a feed row measured under an older one starts over once. */
   const FEED_MEASURE_REV = 2;
   const historyPageSize = () => Math.round(setting('channels.historyPageSize'));
+  /** row B-5ab4 unit 2b (主开发 r6561 / r6567): HOW LONG A CONVERSATION's MESSAGES ARE KEPT — `channels.retention`, read at EACH trim:
+   *  «keep» (the default: every message kept, nothing read to decide) or «bounds» (decision 14's 90 days / 5,000 records / 7-day
+   *  floor — the release's trim). Only the exact word «bounds» trims by age or count: an unset key (settings are stored sparse — the
+   *  default is never written) or a settings file held unreadable keeps every message, the side that deletes nothing */
+  const retentionOpts = () => { let v; try { v = serverSetting('channels.retention'); } catch { v = undefined; } return v === 'bounds' ? {} : { keep: true }; };
   const agentRefreshFloorSec = () => setting('channels.agentRefreshFloorSec');
   const agentBudgetSharePct = () => setting('channels.agentBudgetSharePct');
   // B-5ab4 unit 1 (r6592 A6): THE PERSON's STORAGE LIMIT — none by default (0 / unset): nothing is ever removed; a number removes the
@@ -3327,8 +3332,9 @@ function create(deps = {}) {
     // RETENTION runs where the growth happens — after a pass that actually
     // appended, on the ONE conversation that grew, at most every
     // TRIM_EVERY_MS (it rewrites the log). The bounds and the 7-day floor are
-    // the store's.
-    if (trimNow) { try { await store.trimAsync(rec.id, convId); } catch (err) { console.warn('[channels] trim failed:', err && err.message); } }   // B-0248 row 8: its read off the loop
+    // the store's; whether they apply is channels.retention's (row B-5ab4 unit 2b:
+    // «keep», the default, keeps every message — retentionOpts).
+    if (trimNow) { try { await store.trimAsync(rec.id, convId, retentionOpts()); } catch (err) { console.warn('[channels] trim failed:', err && err.message); } }   // B-0248 row 8: its read off the loop; row B-5ab4 unit 2b: the setting read at each trim
     // lane channels-list-polish: the account's own id resolved once (a sign-in that never named it), and this
     // conversation's authors handed to the people warm-up (the adapter's bounds; never awaited by the pass)
     // r3279 (1), r3188 (i) WITHDRAWN: asked while the people memo is held too, as the release did — ONE vendor call (the adapter's own
@@ -5415,7 +5421,7 @@ function create(deps = {}) {
       }
     });
     if (!stopped) notify(changed);
-    for (const c of trims) { if (stopped) break; try { await store.trimAsync(rec.id, c); } catch (err) { console.warn('[channels] trim failed:', err && err.message); } }   // one read at a time, off the loop
+    for (const c of trims) { if (stopped) break; try { await store.trimAsync(rec.id, c, retentionOpts()); } catch (err) { console.warn('[channels] trim failed:', err && err.message); } }   // one read at a time, off the loop; row B-5ab4 unit 2b: the setting read at each trim
   }
   /** A cursor kick: wake the SLEEP, not just a fetch — one kick-origin pass
    *  at most every KICK_MIN_INTERVAL_MS per adapter (a burst is one pass),
@@ -5873,7 +5879,7 @@ function create(deps = {}) {
       finally { if (olderFlights.get(key) === flight) olderFlights.delete(key); }
       const { r, w } = landed;
       const again = store.readTail(adapterId, convId, { before, beforeId, limit: n });
-      const cutoff = now() - 90 * 86400e3;
+      const cutoff = retentionOpts().keep ? -Infinity : now() - 90 * 86400e3;   // row B-5ab4 unit 2b: «truncated» = the trim will cut it — never under «keep»
       return { ok: true, records: withView(rec, again, { convId }), source: 'vendor', fetched: (r.records || []).length, appended: w.appended, exhausted: !!r.exhausted, truncated: (r.records || []).some((x) => Number(x.at) < cutoff) };
     }
   }

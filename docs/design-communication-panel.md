@@ -1749,7 +1749,7 @@ oldest stored, newest-first; Gmail: a thread's first walk is the whole thread �
 nothing older; declared by `caps.olderHistory`). The records are PREPENDED to the
 log (one rewrite, keeping `(at, vendorId)` order, dedup as always), never enter
 the wake funnel (backfill is not news), and the answer says `exhausted` (the
-vendor has nothing older) / `truncated` (retention will trim it) honestly.
+vendor has nothing older) / `truncated` (retention will trim it — only under `channels.retention` = `bounds`; under the default `keep`, never) honestly.
 
 **Attachments and images** —
 `GET /api/channels/:adapterId/:convId/attachment/:id?msg=<vendorId>`: the cache
@@ -3935,7 +3935,7 @@ they are here rather than in the code.
 | 11 | **Agent CLI** | new `vibespace-channels` / extend `vibespace-msg` | **New CLI.** `send` delivers, `reply` proposes — one verb with two authorization semantics is the twin this codebase punishes |
 | 12 | **Message rendering** | plain text in v1 / sanitized HTML now | **Plain text.** It removes an XSS class entirely; rich rendering lands later in the sandboxed-iframe pattern |
 | 13 | **Attachments** | metadata + explicit fetch / auto-download | **Metadata + explicit fetch**, with size caps |
-| 14 | **Retention numbers** | pick them | **90 days or 5,000 records per conversation, whichever is smaller, floor 7 days**; the audit log archived (never deleted) on a dated roll |
+| 14 | **Retention numbers** | pick them | **RESTATED (row B-5ab4 unit 2b, 2026-11-30): every message is kept by default** (`channels.retention` = `keep`, read at each trim); the choice `bounds` keeps the numbers first picked — **90 days or 5,000 records per conversation, whichever is smaller, floor 7 days**; the audit log archived (never deleted) on a dated roll |
 | 15 | **Fleet scope** | local-only v1 / adapters on paired devices | **Local-only v1**, with `hostId` already a parameter so the later move is not a rewrite |
 | 16 | **Does assignment imply visibility?** | yes, written as an explicit grant / no, the user must also grant reach | **Yes, as an explicit grant.** Two steps for one obviously-intended thing is how a permission model gets bypassed; writing it as a real grant keeps the reach panel truthful |
 | 17 | **Sender honesty line — REVERSED by the owner (r3/Q4)** | always append "drafted by \<agent\>" / per-channel toggle **default ON** / per-channel toggle **default OFF** / never | ~~Per-channel toggle, default ON for external~~ ⇒ **default OFF, kept as a per-channel option.** The default is **send as the user with nothing added to the body**, on every channel that allows it. What replaces it is not silence: the `identityMarking` capability states who the other side will see at **the moment of authorization** (approval card / send affordance) and in **the receipt** (§9.5). The reason is that the sentence is owed to **the person pressing approve** and to the drafting agent, not to the recipient — and r2 put it inside the message the recipient reads, which both rewrites the user's own words and happens after the user has already decided. The audit log still records `draftedBy` |

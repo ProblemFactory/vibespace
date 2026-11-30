@@ -2946,6 +2946,12 @@ the failure this design argues against.
   removes its broadcast listener by name, so it stops fetching, stops POSTing
   and releases its DOM — the teardown used to be a silent no-op and a closed
   window kept overwriting the user's unread mark.
+- **Every channel message is kept by default (row B-5ab4 unit 2b, 2026-11-30).** The setting «Keep channel messages»
+  (`channels.retention`, Settings → Channels) is `keep` by default: nothing is removed by age or count, and the trim reads
+  nothing to decide. `bounds` brings back the first rule (each conversation's last 90 days or 5,000 messages, whichever is
+  fewer, never under 7 days), applied at that conversation's next trim. The unread count stays capped at 8 000 and the
+  lookups by message id inside the engine at the newest 5 000 records. The cost of a long log is
+  docs/kb-file-structure.md's B-5ab4 paragraphs.
 - **A conversation's whole history is reachable.** History pages on a
   `(at, vendorId)` total order rather than on the timestamp alone: message
   timestamps are NOT unique (a Lark burst shares a millisecond, Gmail's

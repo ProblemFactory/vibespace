@@ -712,8 +712,8 @@ console.log('§U-store the page reader across windows of a few KiB: every record
   ok(bn >= size, `RED CONTROL (R3): a reader that recounts every read reads the whole log at the second read too (${bn} bytes) — the leg above is red on it`);
   const w4 = watch(fp3); await Promise.all([s3.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }), s3.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096, beforeMsg: 'w-0500' }), s3.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 })]); w4.restore();
   ok(w4.box.maxOpen === 1, `§U-store R3: three reads of one conversation at once — one walk in flight at a time (${w4.box.maxOpen}), the next waits`);
-  const CHAIN = '    const run = (pageChains.get(key) || Promise.resolve()).catch(() => { }).then(() => readPageNow(adapterId, convId, opts));';
-  const NOCHAIN = MU.load('src/channel-store.js', editAnchor(SSRC_U, CHAIN, '    const run = readPageNow(adapterId, convId, opts);   // RED: no chain', 'src/channel-store.js'), 'no-chain');
+  const CHAIN = '    const run = (pageChains.get(key) || Promise.resolve()).catch(() => { }).then(() => {';   // row B-5ab4 unit 2b: the chain's turn also skips a gone asker
+  const NOCHAIN = MU.load('src/channel-store.js', editAnchor(SSRC_U, CHAIN, '    const run = Promise.resolve().then(() => {   // RED: no chain', 'src/channel-store.js'), 'no-chain');
   const nc = mkStore('nochain', NOCHAIN, base.dir), fpc = path.join(nc.dir, 'msgs', A2, path.basename(fp));
   const w5 = watch(fpc); await Promise.all([nc.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }), nc.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 })]); w5.restore();
   ok(w5.box.maxOpen >= 2, `RED CONTROL (R3): a reader with no chain walks twice at once (${w5.box.maxOpen} handles open) — the leg above is red on it`);
@@ -732,7 +732,80 @@ console.log('§U-store the page reader across windows of a few KiB: every record
   ok(gateOf((tr.records || []).some((r) => r.vendorId === 'ghost')) && !!pr && verdictOf((pr.records || []).some((r) => r.vendorId === 'ghost')), 'RED CONTROL (R4): readers that ignore the read\'s own count parse the bytes past it — a «ghost» record answered by both — the leg above is red on them');
   for (const x of [base, ooo, ob, s3, nk, nc, s4, t5, p5]) { try { x.st.close(); } catch { } }
 }
-for (const x of copiesU(MU.files, MU.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit one follow ' })) ok(verdictOf(x.pass), x.name, x.pass ? undefined : x.detail);
+
+// ── row B-5ab4 unit 2b (主开发 r6700): A LOG KEPT FOR GOOD — no paging that can circle on an id stored twice; the kept count against
+// every writer; a numeric id; the walk queue's bound ──
+console.log('§U-keep an id stored twice past the dedup window: the walk by places answers every line once and ends');
+{
+  const CSK = require(path.join(REPO, 'src/channel-store.js'));
+  const SSRC_K = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
+  const qk = { log() { }, warn() { }, error() { } };
+  const AK = 'acct-keep', CK = 'conv-keep', TK = 1.7e12;   // in the past: the trim's floor (now) never holds these back
+  const mkK = (tag, mod = CSK, from = null) => { const dir = path.join(ROOT, `u5k-${tag}`); if (from) fs.cpSync(from, dir, { recursive: true }); return { dir, st: mod.createChannelStore({ dir, log: qk }) }; };
+  const r0 = (id, i) => ({ vendorId: id, at: TK + i * 1000, text: `k ${i}`, author: { id: 'p1', name: 'P' } });
+  const K = mkK('dup');
+  // 10 records, X, 8 198 more (past DEDUP_MAX 8 000: X leaves the dedup set), X again — the store keeps it twice
+  const first = [...Array.from({ length: 10 }, (_, i) => r0(`a-${i}`, i)), r0('dup-x', 10)];
+  K.st.appendRecords(AK, CK, first);
+  for (let i = 0; i < 8198; i += 1000) K.st.appendRecords(AK, CK, Array.from({ length: Math.min(1000, 8198 - i) }, (_, j) => r0(`b-${i + j}`, 11 + i + j)));
+  K.st.appendRecords(AK, CK, [r0('dup-x', 9e6)]);
+  const kdir = path.join(K.dir, 'msgs', AK), kfp = path.join(kdir, fs.readdirSync(kdir).find((x) => x.endsWith('.ndjson')));
+  const kLines = fs.readFileSync(kfp, 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l).vendorId);
+  const walkBy = async (st, nextOf, guard) => { const seen = [], byPage = []; let before = null, pages = 0; for (; pages < guard; pages++) { const pg = await st.readPageAsync(AK, CK, { limit: 200, beforeMsg: before }); const ids = pg.records.map((r) => r.vendorId); seen.push(...ids); byPage.push(ids); if (!(pg.older > 0) || !pg.records.length) return { seen, byPage, pages: pages + 1, ended: true }; before = nextOf(pg); } return { seen, byPage, pages, ended: false }; };
+  const byPlace = await walkBy(K.st, (pg) => `${pg.records[0].vendorId}#p${pg.firstAt.toString(36)}`, 120);
+  ok(kLines.length === 8210 && kLines.filter((v) => v === 'dup-x').length === 2 && byPlace.ended && byPlace.byPage.slice().reverse().flat().join() === kLines.join(),
+    `§U-keep the store holds «dup-x» twice in an 8 210-line log (the dedup window is the newest 8 000); the walk by the printed PLACES answers every stored line once, in the log's order, and ends (${byPlace.pages} pages)`, { lines: kLines.length, pages: byPlace.pages, seen: byPlace.seen.length });
+  const byId = await walkBy(K.st, (pg) => pg.records[0].vendorId, 60);
+  ok(!byId.ended && byId.seen.length > kLines.length, `RED CONTROL: a walk whose boundary is the id alone (its NEWEST copy) circles — at the page that begins with the older «dup-x» it jumps back to the end (${byId.seen.length} records answered over ${byId.pages} pages, not ended) — the leg above is red on it`);
+  // a place a rewrite moved: found again by the OLDEST copy of its id — the walk still ends, nothing answered twice from the end
+  const P0 = await K.st.readPageAsync(AK, CK, { limit: 200 });
+  const moved = `${P0.records[0].vendorId}#p${(P0.firstAt + 7).toString(36)}`;   // a place no line begins at
+  const mv = await K.st.readPageAsync(AK, CK, { limit: 200, beforeMsg: moved });
+  ok(mv.found === true && mv.records.length === 200 && mv.records[mv.records.length - 1].vendorId === kLines[kLines.indexOf(P0.records[0].vendorId) - 1], '§U-keep a place no line begins at (the log rewritten since) is found again by its id — here its one copy: the page right before it');
+  // the kept count against every writer: an older page prepended (a new file), an append, a trim — «older» exact after each
+  const W2 = mkK('writers');
+  W2.st.appendRecords(AK, CK, Array.from({ length: 300 }, (_, i) => r0(`w-${i}`, 1000 + i)));
+  const idxOf = (dir, id) => { const d = path.join(dir, 'msgs', AK); return fs.readFileSync(path.join(d, fs.readdirSync(d).find((x) => x.endsWith('.ndjson'))), 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l).vendorId).indexOf(id); };
+  const longOld = (i) => ({ ...r0(`old-${i}`, i), text: `an older page ${i} ${'o'.repeat(500)}` });   // long lines: a count that trusted the old file would read the wrong bytes
+  const o1 = await W2.st.readPageAsync(AK, CK, { limit: 50 }); const e1 = idxOf(W2.dir, o1.records[0].vendorId);
+  await W2.st.prependRecordsAsync(AK, CK, Array.from({ length: 40 }, (_, i) => longOld(i)));
+  const o2 = await W2.st.readPageAsync(AK, CK, { limit: 50 }); const e2 = idxOf(W2.dir, o2.records[0].vendorId);
+  W2.st.appendRecords(AK, CK, Array.from({ length: 25 }, (_, i) => r0(`new-${i}`, 5000 + i)));
+  const o3 = await W2.st.readPageAsync(AK, CK, { limit: 50 }); const e3 = idxOf(W2.dir, o3.records[0].vendorId);
+  await W2.st.trimAsync(AK, CK, { maxRecords: 100, floorDays: 0, days: 1e6 });
+  const o4 = await W2.st.readPageAsync(AK, CK, { limit: 50 }); const e4 = idxOf(W2.dir, o4.records[0].vendorId);
+  ok(o1.older === e1 && e1 === 250 && o2.older === e2 && e2 === 290 && o3.older === e3 && e3 === 315 && o4.older === e4 && e4 === 50,
+    `§U-keep the kept count follows every writer: after a prepend (a new file), an append and a trim, «older» is exact each time (${o1.older}, ${o2.older}, ${o3.older}, ${o4.older})`, { o: [o1.older, o2.older, o3.older, o4.older], e: [e1, e2, e3, e4] });
+  const STALE = MU.load('src/channel-store.js', editAnchor(editAnchor(editAnchor(SSRC_K, '    if (c && c.ino === st.ino && st.size >= c.size) {', '    if (c && st.size >= c.size) {   // RED: the inode not asked', 'src/channel-store.js'), '      if (t.equals(c.tail)) { nl = c.nl; pos = c.size; }', '      { nl = c.nl; pos = c.size; }   // RED: the last bytes not asked', 'src/channel-store.js'), "if (!what || what.kind !== 'append') forgetCount(adapterId, convId); ", '/* RED: the count kept across a rewrite */ ', 'src/channel-store.js'), 'stale-count');
+  const W3 = mkK('writers-red', STALE);
+  W3.st.appendRecords(AK, CK, Array.from({ length: 300 }, (_, i) => r0(`w-${i}`, 1000 + i)));
+  await W3.st.readPageAsync(AK, CK, { limit: 50 });
+  await W3.st.prependRecordsAsync(AK, CK, Array.from({ length: 40 }, (_, i) => longOld(i)));
+  const s2 = await W3.st.readPageAsync(AK, CK, { limit: 50 });
+  ok(s2.older !== idxOf(W3.dir, s2.records[0].vendorId), `RED CONTROL: a kept count trusted without its file's identity is stale after the prepend's new file («older» ${s2.older} for ${idxOf(W3.dir, s2.records[0].vendorId)}) — the leg above is red on it`);
+  // a stored id that is a NUMBER is still a boundary
+  const N = mkK('numeric');
+  N.st.appendRecords(AK, CK, [{ vendorId: 'n-1', at: TK, text: 'one', author: { id: 'p1', name: 'P' } }]);
+  { const d = path.join(N.dir, 'msgs', AK), f = path.join(d, fs.readdirSync(d).find((x) => x.endsWith('.ndjson'))); fs.appendFileSync(f, JSON.stringify({ vendorId: 12345, at: TK + 1000, text: 'numbered', author: { id: 'p1', name: 'P' } }) + '\n' + JSON.stringify({ vendorId: 'n-3', at: TK + 2000, text: 'three', author: { id: 'p1', name: 'P' } }) + '\n'); }
+  const nb = await N.st.readPageAsync(AK, CK, { limit: 5, beforeMsg: '12345' });
+  ok(nb.found === true && nb.records.map((r) => r.vendorId).join() === 'n-1', '§U-keep a stored id that is a JSON number (12345) still finds its boundary — the page before it answered');
+  const NUMRED = MU.load('src/channel-store.js', editAnchor(SSRC_K, "    const needles = [`\"vendorId\":${JSON.stringify(id)}`, ...(/^-?\\d+(\\.\\d+)?$/.test(id) ? [`\"vendorId\":${id}`] : [])];", "    const needles = [`\"vendorId\":${JSON.stringify(id)}`];   // RED: the string spelling only", 'src/channel-store.js'), 'string-needle');
+  const N2 = mkK('numeric-red', NUMRED, N.dir);
+  const nr = await N2.st.readPageAsync(AK, CK, { limit: 5, beforeMsg: '12345' });
+  ok(nr.found === false, 'RED CONTROL: a boundary sought by its string spelling only answers before-not-found for the numbered record — the leg above is red on it');
+  // the walk queue: at most 8 waiting a conversation (refused by name past it); a walk whose asker left before its turn is not run
+  const Q = mkK('queue', CSK, K.dir);
+  const tries = await Promise.allSettled(Array.from({ length: 10 }, () => Q.st.readPageAsync(AK, CK, { limit: 5 })));
+  const refused = tries.filter((t) => t.status === 'rejected' && t.reason && t.reason.code === 'EPAGESBUSY').length, answered = tries.filter((t) => t.status === 'fulfilled').length;
+  const ac = new AbortController();
+  const held = Q.st.readPageAsync(AK, CK, { limit: 5 }), left = Q.st.readPageAsync(AK, CK, { limit: 5, signal: ac.signal });
+  ac.abort();
+  const [h1, l1] = await Promise.allSettled([held, left]);
+  ok(answered === 8 && refused === 2 && h1.status === 'fulfilled' && l1.status === 'rejected' && l1.reason.code === 'EGONE',
+    `§U-keep ten pages of one conversation asked at once: eight walk one after another, two are refused by name (pages-busy); a waiting walk whose asker left is never run (gone)`, { answered, refused, left: l1.status });
+  for (const x of [K, W2, W3, N, N2, Q]) { try { x.st.close(); } catch { } }
+}
+for (const x of copiesU(MU.files, MU.dir, REPO, { minCopies: 10, label: 'B-5ab4 unit one follow + 2b ' })) ok(verdictOf(x.pass), x.name, x.pass ? undefined : x.detail);
 
 console.log('§R8831 an access request is ANSWERED ON ITS ITEM (主开发 r8831 — the owner: «没看到哪里能 approve 这个»): its own row, its words, a press on a request decided or gone, a pointer filed before the row');
 {

@@ -30,6 +30,7 @@ const STRICT_WHILE_HELD = Object.freeze({
   'agents.vibespaceIntegration': row('person-file', false, "no NEW spawn gets VibeSpace's context delivery or its agent tools (they are written into a conversation's environment), and the running conversations' context deliveries answer as with the switch off (ONE reading of the switch, src/agent-routes.js integrationOnMaster) — a person who turned it off is never overridden by the default; its hooks are neither written nor stripped (NO_WRITE_WHILE_HELD)"),
   'accounts.shipSubscriptionToRemote': row('person-file', false, 'no sign-in is shipped to another machine'),
   'agentd.autoGraduate': row('person-file', false, 'no machine is moved to another link by itself'),
+  'channels.retention': row('person-file', 'keep', "no stored message of a person's channels is removed by age or count — the trim keeps every message (row B-5ab4 unit 2b: its reader keeps on anything but «bounds»)"),
 });
 // rows of these kinds whose strict side is NO WRITE AT ALL — no value is forced: their writers write nothing while the settings
 // are held, and replay at the lift by the person's own value

@@ -15,6 +15,9 @@
 //      go, as trim drops them. RED: a door that never rewrites (nothing dropped past the bound).
 //   ④ THE PACE (B-574d, 主开发 r5834 (1)): three conversations due inside one second — ONE synced trim, the other two OWED (their stamp
 //      not written), one more each next second. RED: the push road unpaced (three in a row).
+//   ⑤ THE SETTING (row B-5ab4 unit 2b, 主开发 r6567): channels.retention, read at EACH trim — unset (the default «keep»): the trim
+//      reads NOTHING of the log and a record 120 days old stays; «bounds»: the release's trim, the record gone. RED: an engine that
+//      never reads the setting (the release's bounds always) loses the record under «keep». ② runs under «bounds» (the read it holds).
 // Run: node scripts/test-channel-push-trim.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -72,10 +75,10 @@ function slowRead(file) {
 }
 
 // a real engine with its webhook path «ci» and one caller (test-channels-engine's road); every push its own batch
-async function world(EM, tag) {
+async function world(EM, tag, { retention } = {}) {   // retention: channels.retention as the owner set it (unset = the default «keep»)
   const dataDir = tmp(tag);
   let clock = T0;
-  const e = EM.create({ dataDir, env: {}, broadcast: () => {}, log: quiet, deliver: { deliverToConversation: async () => ({ ok: true, lane: 'message' }), stashFor() {} }, serverSetting: () => undefined, liveSessions: () => [], now: () => clock, httpInbound: true });
+  const e = EM.create({ dataDir, env: {}, broadcast: () => {}, log: quiet, deliver: { deliverToConversation: async () => ({ ok: true, lane: 'message' }), stashFor() {} }, serverSetting: (k) => (k === 'channels.retention' ? retention : undefined), liveSessions: () => [], now: () => clock, httpInbound: true });
   const st = WH.callersStore(path.join(dataDir, 'channels', 'webhook'), { secrets: e.secrets, now: () => clock });
   st.putPath('ci', { title: 'CI' });
   await e.store.index.update(() => { const en = e.store.index.entry('webhook', 'ci'); en.title = 'CI'; en.kind = 'dm'; en.readAt = clock; });
@@ -124,7 +127,7 @@ async function batchesLeg(EM, tag) {
 // ═══ ② A PLACED SLOW READ ═══
 console.log('② a placed slow read of the log (the tree\'s hold): the batch\'s trim keeps the loop turning');
 async function slowLeg(EM, tag) {
-  const w = await world(EM, tag);
+  const w = await world(EM, tag, { retention: 'bounds' });   // row B-5ab4 unit 2b: the road that READS the log (under «keep» nothing is read)
   const off = quickDebounce(w.e.PUSH_NOTIFY_DEBOUNCE_MS);
   let r;
   try {
@@ -143,7 +146,7 @@ async function slowLeg(EM, tag) {
   if (typeof ENG.create !== 'function') ok(false, 'the engine has no create');
   const r = await slowLeg(ENG, 'slow');
   ok(r.file && r.reads.pool >= 1 && r.reads.sync === 0 && r.trims === 2 && r.gap < HOLD, `② the log's read placed slow by the tree's hold (${HOLD} ms): the batch's trim read it on the thread pool (pool ${r.reads.pool}, loop ${r.reads.sync}) and the loop kept turning — its longest gap ${r.gap} ms, under the hold`, r);
-  const ROAD = "    for (const c of trims) { if (stopped) break; try { await store.trimAsync(rec.id, c); } catch (err) { console.warn('[channels] trim failed:', err && err.message); } }   // one read at a time, off the loop";
+  const ROAD = "    for (const c of trims) { if (stopped) break; try { await store.trimAsync(rec.id, c, retentionOpts()); } catch (err) { console.warn('[channels] trim failed:', err && err.message); } }   // one read at a time, off the loop; row B-5ab4 unit 2b: the setting read at each trim";
   await redOf(ESRC, ROAD, async () => {
     const rn = await slowLeg(M.load('src/server/channels-engine.js', anchored(ESRC, ROAD, "    for (const c of trims) { try { store.trim(rec.id, c); } catch (err) { console.warn('[channels] trim failed:', err && err.message); } }", 'the trim read on the loop (the release\'s)'), 'read-on-loop'), 'slow-red');
     ok(rn.reads.sync === 1 && rn.gap >= HOLD * 0.8 && rn.gap > r.gap, `② RED CONTROL: a push road whose trim reads the log on the loop — the loop held ${rn.gap} ms by the same placed read (this tree's: ${r.gap} ms) — the leg above would go red`, rn);
@@ -234,6 +237,36 @@ async function paceLeg(EM, tag) {
   });
   // the poll road takes the SAME pace (its gate's own text: one road a pass, the same token)
   ok(ESRC.includes("      if (appended && (!en.trimmedAt || now() - en.trimmedAt >= TRIM_EVERY_MS) && (typeof store.rewriteTake !== 'function' || store.rewriteTake())) { en.trimmedAt = now(); trimNow = true; }"), '④ the poll road\'s gate takes the store\'s same pace before it stamps (a trim put off stays owed on both roads)');
+}
+
+// ═══ ⑤ THE SETTING (row B-5ab4 unit 2b) ═══
+console.log('⑤ channels.retention, read at each trim: unset («keep», the default) reads nothing and keeps a record past the bounds; «bounds» trims it');
+const oldRec = (i) => ({ id: `webhook:ci:old${i}`, adapterId: 'webhook', convId: 'ci', vendorId: `old${i}`, at: T0 - 120 * DAY + i * 1000, author: { id: 'u', name: 'U', isSelf: false, isBot: false }, text: `old ${i}`, mentions: [], attachments: [], replyTo: null, threadKey: null, raw: {} });
+async function settingLeg(EM, tag, retention) {
+  const w = await world(EM, tag, { retention });
+  const off = quickDebounce(w.e.PUSH_NOTIFY_DEBOUNCE_MS);
+  let r;
+  try {
+    w.e.store.appendRecords('webhook', 'ci', Array.from({ length: 6 }, (_, i) => oldRec(i)));   // 120 days old: past the 90 days and the 7-day floor
+    const file = w.logFile();
+    const slow = slowRead(file);   // every read of the log counted, the loop's and the pool's
+    try { w.calls.pending = null; await w.push(); if (w.calls.pending) await w.calls.pending; } finally { slow.restore(); }
+    const left = w.e.store.readTail('webhook', 'ci', { limit: 50 });
+    r = { file: !!file, trims: w.calls.trimAsync, reads: slow.counts(), old: left.filter((x) => String(x.vendorId).startsWith('old')).length, total: left.length };
+  } finally { off(); w.stop(); }
+  return r;
+}
+{
+  const keep = await settingLeg(ENG, 'keep', undefined), bounds = await settingLeg(ENG, 'bounds', 'bounds');
+  ok(keep.file && keep.trims === 1 && keep.old === 6 && keep.total === 7 && keep.reads.pool === 0 && keep.reads.sync === 0,
+    `⑤ channels.retention unset (the default «keep»): the batch's trim ran (${keep.trims}), read NOTHING of the log (pool ${keep.reads.pool}, loop ${keep.reads.sync}) and the six records 120 days old stay (${keep.old} of ${keep.total})`, keep);
+  ok(bounds.file && bounds.trims === 1 && bounds.old === 0 && bounds.total === 1 && bounds.reads.pool >= 1 && bounds.reads.sync === 0,
+    `⑤ channels.retention «bounds»: the release's trim — the log read off the loop (pool ${bounds.reads.pool}) and the six records past 90 days gone (${bounds.old} left of ${bounds.total})`, bounds);
+  const RO = "  const retentionOpts = () => { let v; try { v = serverSetting('channels.retention'); } catch { v = undefined; } return v === 'bounds' ? {} : { keep: true }; };";
+  await redOf(ESRC, RO, async () => {
+    const rn = await settingLeg(M.load('src/server/channels-engine.js', anchored(ESRC, RO, '  const retentionOpts = () => ({});   // RED: the setting never read — the bounds always', 'the setting never read (the release\'s bounds always)'), 'no-setting'), 'keep-red', undefined);
+    ok(rn.old === 0, `⑤ RED CONTROL: an engine that never reads the setting trims by the bounds under «keep» — the six old records gone (${rn.old} left): the leg above would go red`, rn);
+  });
 }
 
 fs.rmSync(ROOT, { recursive: true, force: true });

@@ -19,6 +19,8 @@
 //   ②b–②f THE CURE (主开发 r6752): a clear (the synchronous rewriter), the synchronous trim and prepend run between two windows — the
 //      log is byte for byte theirs (red: the shared temp name tears it and brings the cleared words back); a torn last line sealed by
 //      an append; an account purged; more than the short step's bound appended — each abandons, saying which, the log as left.
+//   ⑦ «keep» (row B-5ab4 unit 2b — channels.retention's default, the engine's {keep: true}): a log past BOTH bounds (6 200 records,
+//      the oldest 90+ days back) is neither read nor cut — not one open of it; red: the same trim without «keep» (the bounds) cuts.
 // Run: node scripts/test-channel-log-rewrites.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -219,6 +221,24 @@ console.log('⑥ the temp: the shared synced door, `<log>.tmp-<pid>`; a leftover
   ok(fs.readFileSync(left, 'utf8') === 'a crash left these bytes\n' && tail.length === 2 && tail.every((r) => /^m\d{6}$/.test(r.vendorId)) && ownLeft.length === 0
     && SRC.includes('const own = `${fp}.tmp-${process.pid}.r${++rewriteSeq}${crypto.randomBytes(4).toString(\'hex\')}`;') && SRC.includes('const renamed = await FC.renameSyncedStreamed(own, fp, {') && fs.readFileSync(path.join(REPO, 'src/fd-close.js'), 'utf8').includes("const fh = await fsp.open(tmp, 'wx',"),
     '⑥ every off-loop rewrite takes its name through the shared synced door (fd-close renameSyncedStreamed) from its OWN temp `<log>.tmp-<pid>.r<seq><random>`, made exclusively (主开发 r6752); a leftover temp of another pid is left whole, never read as the log; no temp of this rewrite remains');
+  shut(o);
+}
+
+console.log('⑦ «keep» (unit 2b): a log past both bounds is neither read nor cut');
+{
+  const o = open(); const recs = fill(o, 6200, T);
+  o.st.appendRecords(A, C, [rec(900000, T - 120 * DAY)]);   // and one 120 days old (an out-of-order arrival: past the 90 days too)
+  const before = fs.readFileSync(logOf(o));
+  const fp = logOf(o), O0 = fs.promises.open, c = countSync(fp);
+  let opens = 0;
+  fs.promises.open = async function (q, ...x) { if (String(q) === fp) opens++; return O0.call(this, q, ...x); };
+  let got;
+  try { got = await o.st.trimAsync(A, C, { keep: true }); } finally { fs.promises.open = O0; }
+  const syncBytes = c.done();
+  ok(got.removed === 0 && got.keep === true && opens === 0 && syncBytes === 0 && fs.readFileSync(fp).equals(before) && recs.length === 6200,
+    '⑦ under «keep» a log of 6 201 records (past the 5 000 bound, one 120 days old) is NOT CUT and NOT READ — not one open of it, the log byte for byte', { got, opens, syncBytes });
+  const red = await o.st.trimAsync(A, C);
+  ok(red.removed > 1000, 'RED CONTROL: the same trim without «keep» (the bounds — the release\'s) cuts the log past the 5 000 bound — the leg above is red on a trim that ignores «keep»', { removed: red.removed });
   shut(o);
 }
 

@@ -12489,8 +12489,8 @@ either. A log that cannot be read is still an EMPTY read, as in r2. Control: a
 patched copy with the walk pinned to one window strands 375 of 3,000 and
 forgets `m00000` in its set.
 
-**Row B-5ab4 unit 2a (lane lg-rewind, 2026-11-30, 主开发 r6561 / r6567) — A MESSAGE LOG IS REWRITTEN OFF THE LOOP; the default is still
-the release's bounds (90 days / 5 000 records / 7-day floor, decision 14).** Four roads that read or rewrote a whole log on the hub's loop
+**Row B-5ab4 unit 2a (lane lg-rewind, 2026-11-30, 主开发 r6561 / r6567) — A MESSAGE LOG IS REWRITTEN OFF THE LOOP** (unit 2a kept the
+release's bounds as the default; unit 2b flips it — the paragraph after this one). Four roads that read or rewrote a whole log on the hub's loop
 now go window by window (2 MiB, `TAIL_BYTES`) through a FileHandle, a yield between windows, so a log kept longer costs no long turn:
 (1) THE TRIM (`trimAsync`, the engine's two roads) decides in one pass that reads each line's time only; under the bounds with no place
 to fold nothing is rewritten; past a bound, or with a place to fold, the log is REWRITTEN OFF THE LOOP (`rewriteLog`), the bytes the
@@ -12520,6 +12520,18 @@ newest 5 000) and the thread index (`THREAD_IX_RECORDS` = 5 000) — see only th
 thread answers «not found here»; the road for an older message is `findRecordAsync`. THE UNREAD COUNT (`countSince`) reads the newest
 8 000 records: an unread count past 8 000 is CAPPED there. `locateMessage` (which conversation holds a message: Lark's reaction event)
 still reads each log WHOLE off the loop within its 64 MiB budget — a log past the budget ends its walk; named, not changed here.
+
+**Row B-5ab4 unit 2b (lane lg-rewind, 2026-11-30, 主开发 r6561 / r6567) — EVERY MESSAGE IS KEPT BY DEFAULT.** The setting
+`channels.retention` (src/lib/settings-schema.js, the Channels block; en / zh / ja) is read by the channels engine at EACH trim
+(`retentionOpts`, both roads: the poll's ingest and the push batch): `keep` (the default) asks `trimAsync(…, {keep: true})`, which
+reads NOTHING to decide — only a place patch to fold rewrites the log (off the loop, every line kept), else only the side log's own
+compaction runs; `bounds` is the design's decision 14 as first picked (90 days or 5 000 records, whichever is smaller, floor 7
+days), the release's trim byte for byte. Only the exact word `bounds` trims: settings are stored sparse (the default is never
+written), so an unset key — and a settings file held unreadable — keeps every message, the side that deletes nothing. Switching to
+`bounds` deletes a conversation's older messages at its next trim (after a pass that appended, at most every six hours). An older
+page's `truncated` (the trim will cut it) is never set under `keep`. The store's own default for a caller that names no choice
+stays the bounds (`trim`, `trimAsync` without `{keep}`). What a kept log costs is unit 2a's paragraph above; the unread count stays
+capped at 8 000 and the engine's lookups at the newest 5 000.
 
 **Agent groups (2.369.159, design §22.5): `groups.json` is the THIRD file
 behind the single-owner rule** — `store.groups.update(fn)` is the ONE door

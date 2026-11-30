@@ -130,10 +130,11 @@
  *    are a throw BEFORE the write (nothing landed — the set stays, r2) and a
  *    throw INSIDE it (a prefix landed — the set is dropped, r4).
  *
- * 5. RETENTION IS PER CONVERSATION AND DOUBLY BOUNDED: the last N records or
- *    M days, WHICHEVER IS SMALLER, with a 7-DAY FLOOR because the estimator is
- *    defined over the last 7 days. Trimming streams to a temp file and
- *    renames — never edits in place.
+ * 5. RETENTION IS PER CONVERSATION. By default EVERY MESSAGE IS KEPT (row B-5ab4
+ *    unit 2b: channels.retention = keep); the choice «bounds» keeps the last N
+ *    records or M days, WHICHEVER IS SMALLER, with a 7-DAY FLOOR because the
+ *    estimator is defined over the last 7 days. Trimming streams to a temp file
+ *    and renames — never edits in place.
  *
  * 7. A DERIVED VALUE NEVER BECOMES A STORED FACT. `unread` / `hits7d` /
  *    `msgs7d` are cached in the index for render speed and are always
@@ -208,7 +209,9 @@ const PLACE_CACHE_MAX = 500;
  *  message log at its next trim, so this bounds only a conversation that grows patches faster than it is trimmed). */
 const PLACE_KEEP_MAX = 3000;
 
-/** Decision 14: 90 days or 5,000 records, whichever is SMALLER, floor 7 days. */
+/** Decision 14 (RESTATED by row B-5ab4 unit 2b, 2026-11-30): EVERY MESSAGE IS KEPT by default (channels.retention = «keep», read by the
+ *  channels engine at each trim); these bounds are the choice «bounds» — 90 days or 5,000 records, whichever is SMALLER, floor 7 days —
+ *  and the store's own default for a caller that names no choice (trim / trimAsync without {keep}). */
 const RETENTION_DAYS = 90;
 const RETENTION_MAX_RECORDS = 5000;
 const RETENTION_FLOOR_DAYS = 7;
@@ -466,7 +469,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   /** lane channel-threads: ONE hook every log writer calls AFTER its bytes are durable — `(adapterId, convId,
    *  {kind:'append'|'prepend'|'trim'|'side', fresh?, msgs?})` — so the engine's derived caches (the thread index,
    *  the message → conversation map) follow every writer, never a list of call sites. A throwing hook is logged. */
-  const wrote = (adapterId, convId, what) => { if (typeof onWrite !== 'function') return; try { onWrite(adapterId, convId, what); } catch (e) { try { (log.warn || console.warn)('[channels] store write hook threw:', (e && e.message) || e); } catch { } } };
+  const wrote = (adapterId, convId, what) => { if (!what || what.kind !== 'append') forgetCount(adapterId, convId); if (typeof onWrite !== 'function') return; try { onWrite(adapterId, convId, what); } catch (e) { try { (log.warn || console.warn)('[channels] store write hook threw:', (e && e.message) || e); } catch { } } };
   if (!dir) throw new Error('channel-store: dir is required');
   const warn = (...a) => { try { (log.warn || log.log || console.warn).apply(log, a); } catch { } };
   /** row B-5ab4 unit 2a: a message log's handle that wrote nothing (a read, or the open that begins a log) closed ONCE — a failed close
@@ -2026,7 +2029,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  by the bytes appended since (the store appends at the end: only the bytes past the size it was counted at are read). A log whose
    *  inode moved, that shrank, or whose last bytes before that size are not the ones counted (a rewrite, a trim, a prepend, a
    *  truncate-back) is counted again once. key → {ino, size, nl, tail} */
-  const lineCounts = new Map();
+  const lineCounts = new Map();   // row B-5ab4 unit 2b (主开发 r6700): ONE entry a conversation that exists — dropped at every write that is not an append (a trim, a prepend, a rewrite, a fold) and with its account
+  function forgetCount(adapterId, convId) { lineCounts.delete(`${adapterId}/${convId}`); }
+  function forgetCounts(adapterId) { for (const k of [...lineCounts.keys()]) if (k.startsWith(`${adapterId}/`)) lineCounts.delete(k); }
   const pageTurn = () => new Promise((r) => setImmediate(r));   // a yield between the count's windows (its own name: unit 2a's nextTurn lives in the same scope)
   const COUNT_TAIL = 64;
   const logChanged = () => Object.assign(new Error('the message log changed while it was read — read it again'), { code: 'ECHANGED' });
@@ -2061,83 +2066,117 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  compared); `before` = a time (with `beforeId` its tie) — the newest `limit` records ordering before it, by time (as readTail;
    *  a record filed out of time order may fall outside every page of this road — said in the manual). `older` = the records stored
    *  BEFORE the page: the kept newline count (R3: never recounted a read) less the newlines from the page's first line to the end.
-   *  A boundary message the log does not hold answers `found: false`. A log cut short under the handle throws (R4). →
-   *  {records, older, found} */
+   *  A boundary message the log does not hold answers `found: false`. A log cut short under the handle throws (R4). Row B-5ab4 unit
+   *  2b: `beforeMsg` may be a PLACE (`<id>#p<offset>`, `firstAt` of the page before) — see idBoundaryOf; at most PAGE_WAIT_MAX walks
+   *  wait a conversation (past it: EPAGESBUSY), and a walk whose `signal` aborted before its turn is not run (EGONE). →
+   *  {records, older, found, firstAt} */
+  const PAGE_WAIT_MAX = 8;   // row B-5ab4 unit 2b (主开发 r6700): walks a conversation may hold waiting — past it a read is refused by name
+  const pageWaiting = new Map();   // key → how many walks wait or run
   function readPageAsync(adapterId, convId, opts = {}) {
     const key = `${adapterId}/${convId}`;
-    const run = (pageChains.get(key) || Promise.resolve()).catch(() => { }).then(() => readPageNow(adapterId, convId, opts));
+    const n = pageWaiting.get(key) || 0;
+    if (n >= PAGE_WAIT_MAX) return Promise.reject(Object.assign(new Error(`${PAGE_WAIT_MAX} pages of this conversation are already being read — read again when they are answered`), { code: 'EPAGESBUSY' }));
+    pageWaiting.set(key, n + 1);
+    const sig = opts && opts.signal;
+    const run = (pageChains.get(key) || Promise.resolve()).catch(() => { }).then(() => {
+      if (sig && sig.aborted) throw Object.assign(new Error('the page\'s caller is gone'), { code: 'EGONE' });   // a waiting walk whose caller left is never run
+      return readPageNow(adapterId, convId, opts);
+    });
     pageChains.set(key, run);
-    run.then(() => { if (pageChains.get(key) === run) pageChains.delete(key); }, () => { if (pageChains.get(key) === run) pageChains.delete(key); });
+    const done = () => { const m = (pageWaiting.get(key) || 1) - 1; if (m > 0) pageWaiting.set(key, m); else pageWaiting.delete(key); if (pageChains.get(key) === run) pageChains.delete(key); };
+    run.then(done, done);
     return run;
+  }
+  // row B-5ab4 unit 2b (主开发 r6700): A PAGE's BOUNDARY IS A PLACE — `<vendorId>#p<offset in base 36>` (the page's first line's byte
+  // offset beside its id). Under «keep» a log is not bounded and the dedup set holds the newest DEDUP_MAX ids only, so ONE id can be
+  // stored twice (an old message re-listed past them); a boundary by id alone would mean its NEWEST copy and a walk could circle. The
+  // place names the very line: a walk by the printed places answers every stored line once and cannot repeat. A place a rewrite moved
+  // (a trim, a prepend, a fold: the line there is not that id) is found again by the OLDEST copy of its id (one walk to the first byte
+  // — only then), so a walk still never goes back toward the end. A plain id (no place) means its newest copy, as before.
+  const PLACE_RE = /^([\s\S]+)#p([0-9a-z]{1,12})$/;
+  function idBoundaryOf(beforeMsg) {
+    if (beforeMsg === null || beforeMsg === undefined) return null;
+    const t = String(beforeMsg), m = PLACE_RE.exec(t);
+    const id = m ? m[1] : t, at = m ? parseInt(m[2], 36) : -1;
+    // a stored id may be a JSON number: both spellings found, the line's own id compared as a string
+    const needles = [`"vendorId":${JSON.stringify(id)}`, ...(/^-?\d+(\.\d+)?$/.test(id) ? [`"vendorId":${id}`] : [])];
+    return { id, at: Number.isFinite(at) ? at : -1, needles };
   }
   async function readPageNow(adapterId, convId, { limit = 50, before = null, beforeId = null, beforeMsg = null, windowBytes = TAIL_BYTES } = {}) {
     const fp = logPath(adapterId, convId);
     const want = Math.max(1, limit);
     const win = Math.max(1, Number(windowBytes) || TAIL_BYTES);
     let fh;
-    try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { records: [], older: 0, found: beforeMsg === null }; throw e; }
+    try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { records: [], older: 0, found: beforeMsg === null, firstAt: -1 }; throw e; }
     try {
       const st = await fh.stat();
       const size = st.size;
       const nlTotal = await keptNewlines(fh, `${adapterId}/${convId}`, st, win);
       const byTime = beforeMsg === null && before !== null;
-      const idNeedle = beforeMsg !== null ? `"vendorId":${JSON.stringify(String(beforeMsg))}` : null;
-      let found = beforeMsg === null;
-      const page = [], timeHits = [];
-      let segs = 0, pageFirstSegs = 0, nlWalked = 0, lastStart = size, end = size, carry = Buffer.alloc(0), done = false;
-      // THE ONE BACKWARD WALK: windows joined as BYTES (a line, or a character, across a window's edge decodes whole); a window
-      // cut at its first newline (the line before it carried to the earlier window); every segment between newlines counted once
+      const bnd = idBoundaryOf(beforeMsg);
+      const isBoundary = (line) => !!bnd && bnd.needles.some((n) => line.includes(n)) && (() => { try { const r = JSON.parse(line); return !!r && String(r.vendorId) === bnd.id; } catch { return false; } })();
+      let found = beforeMsg === null, mode = bnd ? null : 'tail', full = false;
+      let page = [], timeHits = [];
+      let segs = 0, pageFirstSegs = 0, firstAt = -1, nlWalked = 0, lastStart = size, end = size, carry = Buffer.alloc(0), done = false;
+      // THE ONE BACKWARD WALK: windows joined as BYTES (a line, or a character, across a window's edge decodes whole); a window cut at
+      // its first newline (the line before it carried to the earlier window); every segment between newlines counted once, each with
+      // its byte offset (split on the bytes, never on decoded text)
       while (end > 0 && !done) {
         const start = Math.max(0, end - win);
         const buf = Buffer.allocUnsafe(end - start);
         await readExactly(fh, buf, buf.length, start);
         for (let i = buf.indexOf(0x0a); i >= 0; i = buf.indexOf(0x0a, i + 1)) nlWalked++;
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
-        let skip = false;
+        let base = start, skip = false;
         if (start > 0) {
           const nl = chunk.indexOf(0x0a);
-          if (nl < 0) { carry = chunk; skip = true; } else { carry = chunk.subarray(0, nl); chunk = chunk.subarray(nl + 1); }
+          if (nl < 0) { carry = chunk; skip = true; } else { carry = chunk.subarray(0, nl); chunk = chunk.subarray(nl + 1); base = start + nl + 1; }
         } else carry = Buffer.alloc(0);
         lastStart = start;
         end = start;
         if (skip) continue;   // a line longer than the window: carried whole
-        const segsHere = chunk.toString('utf-8').split('\n');
-        for (let k = segsHere.length - 1; k >= 0; k--) {
+        const cuts = [];
+        for (let i = chunk.indexOf(0x0a); i >= 0; i = chunk.indexOf(0x0a, i + 1)) cuts.push(i);
+        for (let k = cuts.length; k >= 0; k--) {
+          const a = k === 0 ? 0 : cuts[k - 1] + 1, b = k === cuts.length ? chunk.length : cuts[k];
           segs++;
-          const line = segsHere[k];
-          if (!line) continue;
+          if (b <= a) continue;
+          const line = chunk.toString('utf-8', a, b), so = base + a;
           if (byTime) {
             let r; try { r = JSON.parse(line); } catch { continue; }
-            if (ordersBefore(r, before, beforeId)) timeHits.push(r);
+            if (ordersBefore(r, before, beforeId)) timeHits.push({ r, so });
             continue;
           }
-          if (!found) {   // the boundary: found by its bytes, parsed, its OWN id compared (a line that quotes it is not it)
-            if (!line.includes(idNeedle)) continue;
-            let r; try { r = JSON.parse(line); } catch { continue; }
-            if (r && String(r.vendorId || '') === String(beforeMsg)) found = true;
-            continue;
+          if (bnd && isBoundary(line)) {
+            if (bnd.at >= 0 && so === bnd.at) { found = true; mode = 'place'; page = []; full = false; continue; }   // the very line
+            if (mode !== 'place' && !(found && bnd.at < 0)) {   // a copy: a plain id takes its newest (an older copy is then a stored record of the page); a moved place, its OLDEST (each older copy starts again)
+              found = true; mode = 'copy'; page = []; full = false; continue;
+            }
           }
+          if (!found || full) continue;
           let r; try { r = JSON.parse(line); } catch { continue; }
-          page.push(r);
-          pageFirstSegs = segs;
-          if (page.length >= want) { done = true; break; }
+          page.push(r); pageFirstSegs = segs; firstAt = so;
+          if (page.length >= want) {
+            full = true;
+            if (mode !== 'copy' || bnd.at < 0) { done = true; break; }   // a moved place reads on to the first byte for an older copy
+          }
         }
         if (byTime && timeHits.length >= want) done = true;   // that window read whole (readTail's rule)
       }
-      if (!found) return { records: [], older: 0, found: false };
+      if (!found) return { records: [], older: 0, found: false, firstAt: -1 };
       if (byTime) {
-        timeHits.sort(cmpRecord);
+        timeHits.sort((x, y) => cmpRecord(x.r, y.r));
         const tp = timeHits.slice(-want);
         // stored before a time page: what the walk read past, the line the last window began inside or right after (R2: exactly
         // one when that window did not begin at the first byte), and every line ended before that window — the kept count less the
         // newlines the walk read
         const older = (timeHits.length - tp.length) + (lastStart > 0 ? 1 : 0) + (nlTotal - nlWalked);
-        return { records: patched(adapterId, convId, tp), older, found: true };
+        return { records: patched(adapterId, convId, tp.map((x) => x.r)), older, found: true, firstAt: tp.length ? tp[0].so : -1 };
       }
       page.reverse();   // the log's own order
       // the newlines from the page's first line to the end = the segments counted to it, less one (k newlines bound k + 1 segments)
       const older = page.length ? Math.max(0, nlTotal - (pageFirstSegs - 1)) : 0;
-      return { records: patched(adapterId, convId, page), older, found: true };
+      return { records: patched(adapterId, convId, page), older, found: true, firstAt };
     } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }
 
@@ -2375,25 +2414,38 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  compaction runs. Past a bound, or with a patch to fold: the log is REWRITTEN OFF THE LOOP (rewriteLog — what was appended
    *  meanwhile is kept, once), the dropped lines' side lines going after the name. A read that fails trims nothing and is said; a
    *  missing log is `trim`'s own case. `trim` (synchronous) stays the one a caller without a loop to keep asks. */
-  async function trimAsync(adapterId, convId, { days = RETENTION_DAYS, maxRecords = RETENTION_MAX_RECORDS, floorDays = RETENTION_FLOOR_DAYS } = {}) {
+  async function trimAsync(adapterId, convId, { days = RETENTION_DAYS, maxRecords = RETENTION_MAX_RECORDS, floorDays = RETENTION_FLOOR_DAYS, keep = false } = {}) {
     if (goneAccounts.has(adapterId)) return { removed: 0, kept: 0, side: null, gone: true };
     const fp = logPath(adapterId, convId);
-    let fh;
-    try { fh = await fs.promises.open(fp, 'r'); } catch (e) {
-      if (e && e.code === 'ENOENT') return closed ? { removed: 0, kept: 0, side: null } : trim(adapterId, convId, { days, maxRecords, floorDays });
-      warn(`[channels] ${adapterId}/${convId}: its message log could not be read off the loop (${(e && e.code) || (e && e.message)}) — not trimmed now, its side log kept`);
-      return { removed: 0, kept: 0, side: null, unread: true };
+    // row B-5ab4 unit 2b (主开发 r6567 (1)): UNDER «keep» (channels.retention — the engine's default) nothing is judged by age or count,
+    // so NOTHING IS READ TO DECIDE: only a place patch to fold rewrites the log (off the loop, every line kept); else only the side
+    // log's own compaction runs
+    if (keep && !placesOf(adapterId, convId).size) {
+      let side = null;
+      try { side = trimSide(adapterId, convId, { liveIds: null }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); }
+      if (side && side.removed) wrote(adapterId, convId, { kind: 'trim' });
+      return { removed: 0, kept: null, side, folded: 0, keep: true };
     }
     const ats = [];
-    try {
-      const size = (await fh.stat()).size;
-      await forEachWindow(fh, size, (lines) => { for (const l of lines) ats.push(recAtKept(l)); }, 'decide');
-    } catch (e) {
-      warn(`[channels] ${adapterId}/${convId}: its message log could not be read off the loop (${(e && e.code) || (e && e.message)}) — not trimmed now, its side log kept`);
-      return { removed: 0, kept: 0, side: null, unread: true };
-    } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
+    let cutoff = -Infinity;   // under «keep» no line is past it (only a fold rewrites)
+    if (!keep) {
+      let fh;
+      try { fh = await fs.promises.open(fp, 'r'); } catch (e) {
+        if (e && e.code === 'ENOENT') return closed ? { removed: 0, kept: 0, side: null } : trim(adapterId, convId, { days, maxRecords, floorDays });
+        warn(`[channels] ${adapterId}/${convId}: its message log could not be read off the loop (${(e && e.code) || (e && e.message)}) — not trimmed now, its side log kept`);
+        return { removed: 0, kept: 0, side: null, unread: true };
+      }
+      try {
+        const size = (await fh.stat()).size;
+        await forEachWindow(fh, size, (lines) => { for (const l of lines) ats.push(recAtKept(l)); }, 'decide');
+      } catch (e) {
+        warn(`[channels] ${adapterId}/${convId}: its message log could not be read off the loop (${(e && e.code) || (e && e.message)}) — not trimmed now, its side log kept`);
+        return { removed: 0, kept: 0, side: null, unread: true };
+      } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
+      if (closed) return { removed: 0, kept: 0, side: null };
+      cutoff = retentionCutoffAts(ats, { days, maxRecords, floorDays });
+    }
     if (closed) return { removed: 0, kept: 0, side: null };
-    const cutoff = retentionCutoffAts(ats, { days, maxRecords, floorDays });
     const pm = placesOf(adapterId, convId);
     if (!pm.size && !ats.some((a) => a < cutoff)) {   // a torn line asks no trim (kept by it)
       let side = null;
@@ -2419,7 +2471,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (out.length) await write(out.join('\n') + '\n');
       }, 'rewrite');
     });
-    if (!r.renamed) return { removed: 0, kept: ats.length, side: null, folded: 0, ...(r.abandoned ? { abandoned: true } : {}) };
+    if (!r.renamed) return { removed: 0, kept: keep ? null : ats.length, side: null, folded: 0, ...(r.abandoned ? { abandoned: true } : {}) };
     for (const id of r.tailIds) liveIds.add(id);
     dropDedup(`${adapterId}/${convId}`);
     let side = null;
@@ -4248,6 +4300,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     lruRebuilding.delete(adapterId); lruUnfinished.delete(adapterId); lruAdmitted.delete(adapterId);   // r3279 (10): a rebuild in flight ends with the account
     purgeSeq.set(adapterId, (purgeSeq.get(adapterId) || 0) + 1);
     goneAccounts.add(adapterId);
+    forgetCounts(adapterId);   // row B-5ab4 unit 2b: the account's kept page counts go with it
     // B-92fc (主开发 r2819): THE ACCOUNT'S OWN FOLDER goes too (data/channels/<account>/: its pictures, the people memo, the memos) —
     // its owed writes forgotten first (synchronously, before any wait: a late write of this account refuses from here on)
     peopleCache.delete(adapterId);

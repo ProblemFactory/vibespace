@@ -1351,6 +1351,19 @@ const SETTINGS_SCHEMA = {
     tier: 'advanced',
     category: t('Channels'), liveApply: true,
   },
+  // row B-5ab4 unit 2b (lane lg-rewind, 主开发 r6561 / r6567): HOW LONG A CONVERSATION's MESSAGES ARE KEPT — read by the channels engine
+  // at each trim (src/server/channels-engine.js retentionOpts): «keep» (the default) keeps every message; «bounds» is the design's decision 14
+  // as it stood (90 days or 5,000 records, whichever is smaller, floor 7 days). Only the exact «bounds» trims: an unset key keeps.
+  'channels.retention': {
+    type: 'enum', default: 'keep', options: [
+      { value: 'keep', label: t("Every message") },
+      { value: 'bounds', label: t("The last 90 days or 5,000 per conversation") },
+    ], label: t("Keep channel messages"),
+    description: t("Every message a connected account brings in stays on this computer, so you and your agents can read a conversation back to its first message."),
+    details: [t("The old bounds keep only each conversation's last 90 days or last 5,000 messages, whichever is fewer (never less than 7 days); older ones are removed the next time that conversation gets new messages (at most once every six hours).")],
+    tier: 'advanced',
+    category: t('Channels'), liveApply: true,
+  },
   // The per-VENDOR rows (Lark / Gmail requests per minute and per second) are DERIVED from
   // src/channel-settings.js below (deriveChannelTable, B-df40 part 3) — the Channels "Per vendor" block.
   // ── lane channel-threads (2026-09-28, spec §3.7, drain rule 20): reactions + threads ──

@@ -2295,7 +2295,7 @@ function create(engineCtx) {
    *  and `nextBefore` (the id to ask the next page with, while older ones stand). The grants are asked before the read and again
    *  after its await; a page of older records never moves the «read up to» stamp (only the read of the tail does). Every
    *  record's text toward the agent takes the one belt as readFor's (withView). */
-  async function readForAsync(ctx, adapterId, convId, { limit = 50, since = null, before = null, beforeAt = null } = {}) {
+  async function readForAsync(ctx, adapterId, convId, { limit = 50, since = null, before = null, beforeAt = null, signal = null } = {}) {
     const c0 = convFor(adapterId, convId);
     if (!c0.en || !c0.rec || c0.rec.enabled === false) return ACL.notFound();
     if (!ACL.canSee(reachFor(ctx, c0.rec, c0.en).level)) return ACL.notFound();
@@ -2303,16 +2303,20 @@ function create(engineCtx) {
     const msg = before !== null && before !== undefined && String(before) !== '' ? String(before).slice(0, 512) : null;
     const at = msg === null && beforeAt !== null && beforeAt !== undefined && String(beforeAt) !== '' ? Number(beforeAt) : null;
     if (at !== null && !(Number.isFinite(at) && at > 0)) return { ok: false, code: 'bad-request', error: '--before-at takes a time in ms' };
-    let pg = null, unread = false;
-    try { pg = await store.readPageAsync(adapterId, convId, { limit: n, before: at, beforeMsg: msg }); } catch { unread = true; }
+    let pg = null, unread = false, busy = null;
+    try { pg = await store.readPageAsync(adapterId, convId, { limit: n, before: at, beforeMsg: msg, signal }); } catch (e) { if (e && (e.code === 'EPAGESBUSY' || e.code === 'EGONE')) busy = e; else unread = true; }
     const c = convFor(adapterId, convId);   // the grants again, after the await — before EVERY reply, «unreadable» too (follow r6617 R5)
     if (!c.en || !c.rec || c.rec.enabled === false) return ACL.notFound();
     if (!ACL.canSee(reachFor(ctx, c.rec, c.en).level)) return ACL.notFound();
     if (unread) return { ok: false, code: 'unreadable', error: 'the stored messages of this conversation could not be read right now' };
+    if (busy) return { ok: false, code: busy.code === 'EGONE' ? 'gone' : 'pages-busy', error: busy.message };   // row B-5ab4 unit 2b: the walk queue's bound, by name
     if (!pg.found) return { ok: false, code: 'before-not-found', error: 'no stored message with that id in this conversation (--before takes a message id as the read printed it, --before-at a time in ms)' };
     const r = readReply(ctx, c.en, c.rec, adapterId, convId, pg.records, since, msg === null && at === null);
     const oldest = pg.records.length ? pg.records[0] : null;
-    return { ...r, older: pg.older, ...(pg.older > 0 && oldest && oldest.vendorId ? { nextBefore: agentId(String(oldest.vendorId), 512) } : {}) };
+    // row B-5ab4 unit 2b (主开发 r6700): the next page's boundary is a PLACE — the page's first line's byte offset beside its id — so a
+    // walk by the printed lines cannot repeat on an id stored twice (src/channel-store.js idBoundaryOf)
+    const place = oldest && oldest.vendorId && pg.firstAt >= 0 && pg.records.length && pg.records[0] === oldest ? `${String(oldest.vendorId)}#p${pg.firstAt.toString(36)}` : (oldest && oldest.vendorId ? String(oldest.vendorId) : '');
+    return { ...r, older: pg.older, ...(pg.older > 0 && place ? { nextBefore: agentId(place, 512) } : {}) };
   }
   /** the ONE answer of a read (readFor, readForAsync): the records through the belt, the drafts apart, the conversation's facts;
    *  `stamp` = a read of the tail (the agent has now seen up to the newest record) */

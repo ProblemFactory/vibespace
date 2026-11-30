@@ -2272,6 +2272,8 @@ app.get('/api/agent/channels/read', async (req, res) => {
   const around = req.query.around !== undefined && req.query.around !== '' ? String(req.query.around).slice(0, 512) : null;
   // lane channel-threads (spec §5.1): `thread=<msg>` = that thread's local fold — never a vendor call (walked:false says so)
   const thread = req.query.thread !== undefined && req.query.thread !== '' ? String(req.query.thread).slice(0, 512) : null;
+  // row B-5ab4 unit 2b (主开发 r6700): a page whose asker left before its turn is not walked (the store's walk queue)
+  const gone = new AbortController(); res.on('close', () => { if (!res.writableEnded) gone.abort(); });
   let r;
   try {
     r = around && typeof eng.readAroundFor === 'function' ? await eng.readAroundFor(channelPrincipal(s, id), key.adapterId, key.convId, around)
@@ -2280,7 +2282,7 @@ app.get('/api/agent/channels/read', async (req, res) => {
     // row B-5ab4 unit one (主开发 r6561): the read pages BACKWARDS through everything stored — `before=<msg id>` / `beforeAt=<ms>`,
     // still at most 200 a call; read off the loop, and the answer says how many older records stand (`older`, `nextBefore`)
     : typeof eng.readForAsync === 'function'
-    ? await eng.readForAsync(channelPrincipal(s, id), key.adapterId, key.convId, { limit: Number(req.query.limit) || 50, since: Number.isFinite(since) ? since : null, before: req.query.before !== undefined && req.query.before !== '' ? String(req.query.before).slice(0, 512) : null, beforeAt: req.query.beforeAt !== undefined && req.query.beforeAt !== '' ? String(req.query.beforeAt).slice(0, 32) : null })
+    ? await eng.readForAsync(channelPrincipal(s, id), key.adapterId, key.convId, { limit: Number(req.query.limit) || 50, since: Number.isFinite(since) ? since : null, before: req.query.before !== undefined && req.query.before !== '' ? String(req.query.before).slice(0, 512) : null, beforeAt: req.query.beforeAt !== undefined && req.query.beforeAt !== '' ? String(req.query.beforeAt).slice(0, 32) : null, signal: gone.signal })
     : eng.readFor(channelPrincipal(s, id), key.adapterId, key.convId, { limit: Number(req.query.limit) || 50, since: Number.isFinite(since) ? since : null });
   } catch (e) { return chanFail(res, e); }
   if (r && r.ok) touchChannel(id, [{ op: 'read', adapterId: key.adapterId, convId: key.convId, title: r.conversation && r.conversation.title, count: (r.records || []).length }]);
