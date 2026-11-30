@@ -1553,17 +1553,35 @@ async function crossHostTransfer(req, res, { move }) {
   // Source byte count for the staged-write size guard below (#22): `cat` ends
   // CLEANLY on a dead pipe's EOF (server death mid-copy), so byte-count
   // equality is the only truncation signal either side has.
-  let srcSize = null;
+  // B-e0df unit X (主开发 r6497): A FILE THAT IS NO LONGER THERE, OR MAY NOT BE READ THERE, IS REFUSED BY ITS NAME BEFORE ANYTHING IS
+  // WRITTEN — the listing's «a file» answers a missing path too (RemoteFs.info), and a reader that cannot read ends cleanly with no bytes
+  let srcSize = null, srcSaid = '', probeSaid = '';
   try {
-    srcSize = srcHost
-      ? parseInt(String(await inst._run(srcHost, `wc -c < ${shq(src)}`)), 10)
-      : fs.statSync(safePath(src)).size;
+    if (srcHost) {
+      // under sh whatever that machine's login shell (M-2's road); a folder that may not be entered is «may not be read», never «gone»
+      srcSaid = String(await inst._run(srcHost, `sh -c ${shq('f=$1; if [ -e "$f" ]; then if [ -r "$f" ]; then wc -c < "$f"; else echo VS-SRC-DENIED; fi; elif [ -L "$f" ]; then echo VS-SRC-DANGLING; elif [ -x "$(dirname -- "$f")" ]; then echo VS-SRC-GONE; else echo VS-SRC-DENIED; fi')} sh ${shq(src)}`)).trim();
+      srcSize = parseInt(srcSaid, 10);
+    } else srcSize = fs.statSync(safePath(src)).size;
     if (!Number.isFinite(srcSize)) srcSize = null;
-  } catch { srcSize = null; }
+  } catch (pe) { srcSize = null; probeSaid = tailWords(pe && pe.message); }
+  const verb = move ? 'moved' : 'copied';
+  if (srcSaid === 'VS-SRC-GONE') return res.status(400).json({ error: `the file ${src} is no longer there: nothing was ${verb}` });
+  if (srcSaid === 'VS-SRC-DANGLING') return res.status(400).json({ error: `the file ${src} is a link to nothing there: nothing was ${verb}` });
+  if (srcSaid === 'VS-SRC-DENIED') return res.status(400).json({ error: `the file ${src} may not be read there: nothing was ${verb}` });
+  // another machine takes the file's name when its stream ends — only the size tells it the stream was whole: with none, nothing is sent
+  if (destHost && srcSize == null) return res.status(400).json({ error: `the size of ${src} could not be read${probeSaid ? ` (${probeSaid})` : ''}: nothing was ${verb}` });
   // reader stream
-  let reader;
-  if (srcHost) reader = inst._spawn(srcHost, `cat '${String(src).replace(/'/g, `'\\''`)}'`).stdout;
-  else reader = fs.createReadStream(safePath(src));
+  // B-e0df unit X (主开发 r6497): the remote reader's END and its last words are heard from its start, in the run of the start (主开发
+  // r6493 (3)): a reader that failed or never started fails the copy in its own words before anything takes the name
+  let reader, readerFailed = Promise.resolve(null);
+  if (srcHost) {
+    const rc = inst._spawn(srcHost, `cat '${String(src).replace(/'/g, `'\\''`)}'`);
+    let rSaid = '', rErr = null;
+    rc.on('error', (e) => { rErr = e; });
+    rc.stderr?.on('data', (d) => { rSaid = (rSaid + d).slice(-4096); });
+    readerFailed = new Promise((resolve) => rc.on('close', (code, sig) => resolve(rErr ? `the copy's reader could not be started (${rErr.code || rErr.message})` : code === 0 ? null : `${src} could not be read: ${tailWords(rSaid) || sig || code}`)));
+    reader = rc.stdout;
+  } else reader = fs.createReadStream(safePath(src));
   // ckpt61 cure 3 (THE LAW, widened to streams): a remote reader that never started (its child has no stdout at a full table) is
   // refused BEFORE any stream is made; a local one has its error listener at once (its open fails on a later tick)
   if (!reader) return res.status(503).json({ error: 'the copy could not be started (its reader did not start)' });
@@ -1590,7 +1608,12 @@ async function crossHostTransfer(req, res, { move }) {
       w.stderr?.on('data', (d) => { wSaid = (wSaid + d).slice(-4096); });   // its LAST 4 KB: the failing step speaks last (主开发 r5816's one rule)
       if (!w.stdin) { try { reader.destroy(); } catch {} throw new Error('the remote write could not be started'); }
       reader.pipe(w.stdin);
-      await new Promise((resolve, reject) => { w.on('close', c => c === 0 ? resolve() : reject(new Error(wErr ? `the remote write could not be started (${wErr.code || wErr.message})` : `remote write failed${tailWords(wSaid) ? ': ' + tailWords(wSaid) : ''}`))); reader.on('error', reject); });
+      // unit X: a reader that failed has ended its stream (one that never started ends it at once, empty) — the pipe ends the other
+      // machine's write UNWHOLE, its own size test refuses it, nothing takes the name; the answer is the reader's own words
+      const now = (q) => Promise.race([q, Promise.resolve(null)]);   // the reader's verdict if it is in, never a wait on a reader still running
+      try { await new Promise((resolve, reject) => { w.on('close', c => c === 0 ? resolve() : reject(new Error(wErr ? `the remote write could not be started (${wErr.code || wErr.message})` : `remote write failed${tailWords(wSaid) ? ': ' + tailWords(wSaid) : ''}`))); reader.on('error', reject); }); }
+      catch (we) { const why = await (reader.readableEnded ? readerFailed : now(readerFailed)); throw why ? new Error(why) : we; }   // a reader whose stream ended has its end coming: awaited (its words win); one still running: never waited on
+      { const why = await readerFailed; if (why) throw new Error(why); }   // its stream ended: its end is in
     } else {
       const dPath = safePath(destPath);
       fs.mkdirSync(path.dirname(dPath), { recursive: true });
@@ -1600,7 +1623,8 @@ async function crossHostTransfer(req, res, { move }) {
       // marked partial, never a truncated file at the final name.
       const part = dPath + PARTIAL_SUFFIX;
       try {
-        await new Promise((resolve, reject) => { const w = fs.createWriteStream(part); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject); reader.pipe(w); });   // ckpt61 cure 3: the listeners before the pipe
+        await new Promise((resolve, reject) => { const w = fs.createWriteStream(part); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject); reader.pipe(w); readerFailed.then((why) => { if (why) { if (w.closed) reject(new Error(why)); else { w.once('close', () => reject(new Error(why))); w.destroy(); } } }); });   // ckpt61 cure 3: the listeners before the pipe
+        { const why = await readerFailed; if (why) throw new Error(why); }   // unit X: the reader's own end judges, its size known or not
         if (srcSize != null && fs.statSync(part).size !== srcSize) throw new Error('transfer truncated (source changed or connection dropped)');
         // B-ddf3 (lane bl-vault, r4361): the copy's bytes are on disk before its name points at them — the partial synced ONCE at its
         // end through the thread pool (never on the hub's loop); a failed sync is a failed copy, said by name (the partial removed below);

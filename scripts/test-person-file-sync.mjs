@@ -266,7 +266,7 @@ async function chtRun(modPath, fail, { stand = null } = {}) {
   const dir = path.join(ROOT, `cht-${++seq}`); fs.mkdirSync(dir, { recursive: true });
   const buf = Buffer.from('a made-up file of the person\'s\n'.repeat(4096)), dest = path.join(dir, 'copied.txt');
   if (stand) fs.writeFileSync(dest, stand);   // a destination that already stands (the copy with overwrite)
-  const stand_ = { info: async () => ({ isDirectory: false }), _run: async () => `${buf.length}\n`, _spawn: () => ({ stdout: Readable.from([buf]) }) };   // the other machine: a stand-in of the suite's own
+  const stand_ = { info: async () => ({ isDirectory: false }), _run: async () => `${buf.length}\n`, _spawn: () => { const c = new (require('node:events'))(); c.stdout = Readable.from([buf]); c.stdout.once('end', () => setImmediate(() => c.emit('close', 0, null))); return c; } };   // the other machine: a stand-in of the suite's own — a child's shape, its end said after its stream (B-e0df unit X hears a reader's end)
   const cht = require(modPath).__crossHostTransfer;
   const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } };
   const out = await recorded(() => cht({ body: { src: '/made-up/source.txt', dest, srcHost: 'h-made-up', overwrite: !!stand }, app: { locals: { getRemoteFs: () => stand_ } } }, res, { move: false }), fail);
