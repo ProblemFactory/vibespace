@@ -66,13 +66,18 @@ function create(record = {}, deps = {}) {
   const deliver = deps.deliver && typeof deps.deliver.deliverToConversation === 'function' ? deps.deliver : null;
   const clock = typeof deps.now === 'function' ? deps.now : () => Date.now();
   const roster = () => { try { return (liveSessions() || []).filter((s) => s && s.cid); } catch { return []; } };
+  // B-4f57: a roster that could not be READ is no listing — never «everyone left». It THROWS (a retryable transport error, as
+  // webhook.js's held list does), so the walk's discover and the roster pass both skip it: neither unlists a row by its silence
+  const rosterRead = () => { try { return { rows: (liveSessions() || []).filter((s) => s && s.cid), ok: true }; } catch { return { rows: [], ok: false }; } };
 
   return {
     auth: {
       async state() { return { state: 'connected', expiresAt: null, scopes: ['local'], why: null, user: 'you' }; },
     },
     async listConversations() {
-      const conversations = roster().map((s) => ({
+      const r = rosterRead();
+      if (!r.ok) { const { ChannelError } = require('./index.js'); throw new ChannelError('transport', 'the live roster could not be read', { retryable: true, detail: { why: 'roster-read-failed', named: true } }); }
+      const conversations = r.rows.map((s) => ({
         id: s.cid, vendorId: s.cid, title: s.name || s.cid, kind: 'dm', participants: s.name || s.cid, lastAt: null,
       }));
       return { conversations, cursor: null, complete: true };
@@ -117,4 +122,7 @@ const EGRESS = Object.freeze([]);
 /** lane webhook-l1-server: the DECLARED facts the engine reads (never a `builtin` branch): not removable, no consent flow,
  *  reach answered by msg-acl (the roster's own rule), not listed on the first screen, seeded by the engine. `builtin` stays
  *  on the RECORD as the client's word for "the internal watcher" (a projection, never a branch on the server). */
-module.exports = { kind: KIND, caps, create, builtin: true, label: 'Agents', policyDefault: 'direct', sendStartsTurn: true, EGRESS, removable: false, consent: null, reach: 'msg-acl', listed: false, seed: true };
+/** B-4f57 (主开发 r6599 / r6601, lane bl-ci): `rosterListing` — this account's listing IS the hub's live roster (listConversations
+ *  above: no vendor is asked), so the roster's own change lists it at once (the engine's rosterPass: births, returns, departures
+ *  through the ONE writer admitListed). A DECLARED fact the engine reads, never a kind. */
+module.exports = { kind: KIND, caps, create, builtin: true, label: 'Agents', policyDefault: 'direct', sendStartsTurn: true, EGRESS, removable: false, consent: null, reach: 'msg-acl', listed: false, seed: true, rosterListing: true };

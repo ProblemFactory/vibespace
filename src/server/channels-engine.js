@@ -1780,6 +1780,82 @@ function create(deps = {}) {
     await store.adapters.update(() => { if (!(Number(rec.linkedAt) > 0)) rec.linkedAt = now(); });
   }
 
+  // ── THE ROSTER LISTS ITS OWN ACCOUNT AT ONCE (B-4f57, 主开发 r6599 / r6601, lane bl-ci) ─────────────
+  // A conversation the hub itself started could not be messaged through the built-in Agents account for up to a cold
+  // cycle («no such conversation»): its row came only from the discovery walk. An account whose module DECLARES
+  // `rosterListing` (its listing IS the live roster: no vendor is asked) is listed by the roster's own change
+  // (`membershipChanged`, the rosterChanged hook) through the walk's ONE writer `admitListed`, inside ONE index update:
+  //   L1 a BIRTH (a listed conversation the index lacks) and A1 a RETURN (its row stands marked `unlistedAt`) are listed now;
+  //   L4 a DEPARTURE (a conversation this pass saw listed and no longer sees) is marked `unlistedAt` now — exactly what a
+  //      complete walk marks; a row this process never saw listed is left to the walk (a boot's filling roster unlists nothing);
+  //   L2 reach is unchanged: every reader judges the row by reachFor (the module's msg-acl), as the walk's row;
+  //   L3 the row is the walk's own (admitListed: a return keeps its `readAt` — A2: a flicker invents nothing unread); the
+  //      walk's state (cursor, lastCompleteAt) is not touched;
+  //   L5 memory reads and the index's own async update; ONE pass in flight, a change during it runs it once more — no timer;
+  //      while the store is held the door is paused (HELD_DOORS) and the walk lists later.
+  const rosterListed = (rec) => { try { return !!rec && rec.enabled !== false && registry.has(rec.kind) && registry.get(rec.kind).rosterListing === true; } catch { return false; } };
+  const rosterSeen = new Map();   // account id → the conversation ids this pass saw listed last (a departure = one it saw, now gone)
+  let rosterRun = null, rosterAgain = false;
+  /** PURE: one listing against what the pass saw and what the index holds → { admit, gone, ids } */
+  function rosterDiff(listed, seenBefore, rowOf) {
+    const ids = new Set(listed.map((c) => String(c.id)));
+    const admit = listed.filter((c) => { const en = rowOf(String(c.id)); return !en || !!en.unlistedAt; });
+    const gone = seenBefore ? [...seenBefore].filter((cid) => !ids.has(cid)) : [];
+    return { admit, gone, ids };
+  }
+  async function rosterPassOnce() {
+    if (store.wallHeld('rosterPass')) return 0;   // B-f276 wall: as heldPass — the walk lists it later
+    let moved = 0;
+    for (const rec of adapterRecords().adapters) {
+      if (stopped || !rosterListed(rec)) continue;
+      const e = adapterFor(rec);
+      let page;
+      try { page = await e.adapter.listConversations({ limit: 100, cursor: null }); }
+      catch (err) { log.warn(`[channels] ${rec.id}: the roster's listing failed — the walk lists it later (${(err && err.message) || err})`); continue; }
+      if (outlived(rec, e) || !page || page.complete !== true) continue;   // only a WHOLE listing judges a departure
+      const listed = (page.conversations || []).filter((c) => c && c.id);
+      const d = rosterDiff(listed, rosterSeen.get(rec.id) || null, (cid) => store.index.peek(`${rec.id}/${cid}`));
+      if (!d.admit.length && !d.gone.length) { rosterSeen.set(rec.id, d.ids); continue; }   // the roster's set did not move: no write
+      if (d.admit.length) await ensureLinked(rec);
+      if (outlived(rec, e)) continue;   // the walk's own rule: a listing that outlived its entry mints no row
+      const t = now();
+      await store.index.update(() => {
+        for (const c of d.admit) {
+          const was = store.index.entry(rec.id, String(c.id), { create: false });
+          const returning = !!(was && was.unlistedAt);
+          admitListed(rec, c, t);
+          // A1: a RETURN — an answer cached while it was away («not-a-member») is made stale, so the next draft asks again
+          const en = returning ? store.index.entry(rec.id, String(c.id), { create: false }) : null;
+          if (en && en.convCaps && en.convCaps.why === 'not-a-member') en.convCaps = { ...en.convCaps, at: 0 };
+        }
+        for (const cid of d.gone) {
+          const k = `${rec.id}/${cid}`, en = store.index.entry(rec.id, cid, { create: false });
+          if (en && en.adapterId === rec.id && en.listedAt && !en.unlistedAt) { en.unlistedAt = t; store.index.touch(k); }
+        }
+      });
+      rosterSeen.set(rec.id, d.ids);   // only once the rows are written: a write that fails leaves the departure to the next pass
+      moved += d.admit.length + d.gone.length;
+    }
+    return moved;
+  }
+  /** the roster pass, coalesced: one in flight; a call during it runs it once more after it (never a timer) → its Promise */
+  function rosterPass() {
+    if (rosterRun) { rosterAgain = true; return rosterRun; }
+    const run = (async () => {
+      let moved = 0;
+      do {
+        rosterAgain = false;
+        try { moved += await rosterPassOnce(); }
+        catch (err) { log.warn(`[channels] the roster pass failed — the next roster change, or the walk, lists it: ${(err && err.message) || err}`); }
+      } while (rosterAgain && !stopped);   // a change that arrived during a pass (failed or not) runs it once more
+      rosterRun = null;
+      return moved;
+    })();
+    rosterRun = run;
+    inflight.add(run); run.finally(() => inflight.delete(run));   // the run itself, never the variable (it is null by then)
+    return run;
+  }
+
   // ── THE CHANGE FEED (lane lark-search-poll, B-5aab, 2026-09-28 — design §27) ─────────────
   // ONE account-wide "what changed" page per drain action (rule 21): Lark's empty-query message search names every
   // conversation holding a new message — groups, single chats (which the chat listing never names), thread replies.
@@ -10922,7 +10998,8 @@ function create(deps = {}) {
     owedPass: ['paused', 'async', 'owedTimers look → onFresh channels-engine.js:8186; timer 8139; no-op answer a count'],
     judgedRoadFor: ['refused', 'sync', 'refused while paused (no allow row): decision-road state of a filter, no index channels-engine.js:8211'],
     heldPass: ['paused', 'async', 'heldTimers look → onFresh / noteRecall channels-engine.js:5636; timer 5631; no-op answer a count'],
-    membershipChanged: ['paused', 'async', 'the rosterChanged hook channels-wiring.js:235 → heldDigestPass + heldPass channels-engine.js:9669; returns a Promise'],
+    membershipChanged: ['paused', 'async', 'the rosterChanged hook channels-wiring.js:235 → rosterPass (B-4f57: the roster-listed account’s births, returns and departures, one index update) + heldDigestPass + heldPass channels-engine.js:9669; returns a Promise'],
+    rosterPass: ['paused', 'async', 'B-4f57: the roster-listed account listed by the roster’s change — admitListed / unlistedAt inside one index.update; coalesced, no timer; held ⇒ the walk lists later; no-op answer a count'],
     onFresh: ['paused', 'async', 'the hit funnel: match + wake + index ledger writes channels-engine.js:8228, 8244; pass / push work'],
     carryParked: ['paused', 'sync', 'agent-routes.js:2177 turn hook answer ignored: reads live, starts billedWake stashes channels-engine.js:8542; no-op answer 0'],
     listFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (walks an index read channels-access.js:1822; held ⇒ an empty list)'],
@@ -11106,7 +11183,8 @@ function create(deps = {}) {
     attention, setJudge, labelJudged,   // lane decision-attention: the judged rows' scan, the account's "never judge", a label
     attentionFacts: { ready: () => attnInbox.ready(), drop: () => attnInbox.drop(), stats: () => attnInbox.stats() },   // B-0f37: the kept duplicate-inbox map (its suites' reads; drop = the judge switched off)
     owedPass, judgedRoadFor,
-    heldPass, membershipChanged: () => { if (heldDigest.size) heldDigestPass(); return heldUnread.size ? track(heldPass()) : Promise.resolve(0); },   // B-43bc cure: the kept deliveries' look (the store's signal; a suite drives heldPass by hand)   // lane judged-watch-state: the owed re-judgment's look (a suite drives it by hand) + the doors' reading of a judged road
+    heldPass, membershipChanged: () => { rosterPass(); if (heldDigest.size) heldDigestPass(); return heldUnread.size ? track(heldPass()) : Promise.resolve(0); },
+    rosterPass,   // B-4f57: the roster lists its own account at once (membershipChanged runs it; a suite awaits it by hand)   // B-43bc cure: the kept deliveries' look (the store's signal; a suite drives heldPass by hand)   // lane judged-watch-state: the owed re-judgment's look (a suite drives it by hand) + the doors' reading of a judged road
     onFresh,   // lane channel-agent-watch: the hit dispatch, driven by test-channel-agent-watch ⑤ with records the store already holds
     carryParked,   // lane stash-pending-live: a member's own turn (the hook's stash drain) carries what its watchers parked
     listFor, readFor, readForAsync, statusFor,

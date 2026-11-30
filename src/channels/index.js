@@ -713,7 +713,8 @@ function validateMethods(kind, caps, mod) {
  *  (≤ 40), `integration` (an existing integration-registry row) with its `integrationTest` (a function, or absent),
  *  `OPTIONS` (a declared table: key / label / default, the default among its `choices`), `optionOf` / `effectiveOptions`
  *  / `vendorNameOf` (functions), `builtin` (boolean), `policyDefault` (a word), `manifest` (its own kind); lane
- *  webhook-l1-server: `removable` / `listed` / `seed` (booleans) and `reach` (REACH_SOURCES). */
+ *  webhook-l1-server: `removable` / `listed` / `seed` (booleans) and `reach` (REACH_SOURCES); B-4f57: `rosterListing` (a boolean —
+ *  the listing IS the hub's live roster: the roster's change lists the account at once; a seeded account's fact only). */
 function validateVendor(kind, mod) {
   const bad = (why) => { throw new Error(`channel vendor '${kind}': ${why}`); };
   if (typeof mod.label !== 'string' || !mod.label.trim() || mod.label.length > 40) bad('label must be a non-empty string of at most 40 characters');
@@ -722,7 +723,8 @@ function validateVendor(kind, mod) {
   for (const f of ['optionOf', 'effectiveOptions', 'vendorNameOf']) if (mod[f] !== undefined && typeof mod[f] !== 'function') bad(`${f} must be a function`);
   if (mod.builtin !== undefined && typeof mod.builtin !== 'boolean') bad('builtin must be a boolean');
   // lane webhook-l1-server: the DECLARED facts the engine reads instead of a `builtin` branch
-  for (const f of ['removable', 'listed', 'seed']) if (mod[f] !== undefined && typeof mod[f] !== 'boolean') bad(`${f} must be a boolean`);
+  for (const f of ['removable', 'listed', 'seed', 'rosterListing']) if (mod[f] !== undefined && typeof mod[f] !== 'boolean') bad(`${f} must be a boolean`);
+  if (mod.rosterListing === true && mod.seed !== true) bad('rosterListing (the listing IS the hub\'s live roster) is a seeded, hub-local account\'s fact — seed: true');
   if (mod.reach !== undefined && !REACH_SOURCES.includes(mod.reach)) bad(`reach must be one of ${REACH_SOURCES.join('|')}`);
   if (mod.seed === true && mod.removable !== false) bad('a seeded adapter (seed: true) is removable: false — the engine would only seed it again');
   if (mod.policyDefault !== undefined && !(typeof mod.policyDefault === 'string' && /^[a-z][a-z-]{0,31}$/.test(mod.policyDefault))) bad('policyDefault must be a policy word');

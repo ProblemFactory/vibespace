@@ -3977,6 +3977,7 @@ const HELD_WALLS = Object.freeze({
   clientSwapCheck: ['adapters.json'],                             // channels-engine.js — closes client-swap For-you items as out of date
   removeAccount: ['index.json', 'adapters.json', 'outbox.json'],  // channels-auth.js — the reference check and the purge
   heldPass: ['index.json', 'adapters.json'],                      // channels-engine.js — drops kept deliveries
+  rosterPass: ['index.json', 'adapters.json'],                    // channels-engine.js — B-4f57: unlists the roster-listed account's departed rows
   owedPass: ['index.json', 'adapters.json'],                      // channels-engine.js — drops owed deliveries
   healRow: ['poll-stamps.json'],                                  // channel-store.js — moves the poll times out of the rows (lost while the side file is held)
 });
