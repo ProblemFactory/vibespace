@@ -283,8 +283,9 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
   L.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/secret`] });
   const pl = await press(L.e, 'da-one', 'r1');
   const lw = await L.e.withdraw('wf-abcdef01', 's1');
-  ok(pl.ok && pl.result.state === 'failed' && pl.result.code === 'vault_locked' && L.places.typed.length === 0 && L.places.spans.length === 0 && lw.ok && lw.how === 'withdrawn',
-    'the vault locked: nothing is typed, the row says vault_locked (the panel asks the unlock there; the person presses again) — and r6326 (5): the value is judged BEFORE the record opens, so that first press started no span and the agent may still withdraw', { result: pl.result, spans: L.places.spans.length, withdraw: lw.code || lw.how });
+  const starts = L.places.spans.filter((x) => x[0] === 'start').length;   // (the withdraw's own end lifts unconditionally: an «end» is no span)
+  ok(pl.ok && pl.result.state === 'failed' && pl.result.code === 'vault_locked' && L.places.typed.length === 0 && starts === 0 && lw.ok && lw.how === 'withdrawn',
+    'the vault locked: nothing is typed, the row says vault_locked (the panel asks the unlock there; the person presses again) — and r6326 (5): the value is judged BEFORE the record opens, so that first press started no span and the agent may still withdraw', { result: pl.result, starts, withdraw: lw.code || lw.how });
   const R = rig();
   const codes = [await err(() => R.e.ask(f1, { handle: 'md-host1', rows: [`${LOGIN}/account`] })), await err(() => R.e.ask(f1, { handle: 'dw-4242', rows: [`${LOGIN}/account`] })), await err(() => R.e.ask({ sessionId: 's2' }, { handle: 'da-one', rows: [`${LOGIN}/account`] })), await err(() => R.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/secret=${SECRET}`] })),
     await err(() => R.e.ask(f1, { handle: 'da-shared', rows: [`${LOGIN}/account`] })), await err(() => R.e.ask(f1, { handle: 'da-rapp', rows: [`${LOGIN}/account`] }))].map((x) => x && x.code);

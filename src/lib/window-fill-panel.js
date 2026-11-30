@@ -136,8 +136,7 @@ export function mountFillPanel(host, id, live = null) {
       const tb = el('button', 'window-fill-take-btn', t('Take over'));
       tb.type = 'button';
       const other = lm.mode === 'takeover';   // another viewer drives it
-      tb.disabled = other;
-      pressSays(tb, () => (other ? t('Another viewer holds this window') : null));   // live, says why (kb §17)
+      pressSays(tb, () => (other ? t('Another viewer holds this window') : null));   // LIVE, and says why when pressed (kb §17; test-control-says-why: no state-derived .disabled)
       tb.onclick = async () => { tookHere = true; try { await live.takeOver(); } catch { /* the live view says why */ } render(); };
       tk.appendChild(tb);
       root.appendChild(tk);
