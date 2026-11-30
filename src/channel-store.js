@@ -2008,7 +2008,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         read += end - start;
         const buf = Buffer.allocUnsafe(end - start);
         const { bytesRead } = await fh.read(buf, 0, buf.length, start);
-        if (bytesRead !== buf.length) break;   // row B-5ab4 unit one follow (主开发 r6617 R4): a log cut short under the handle — its unread bytes are never parsed
+        if (bytesRead !== buf.length) throw logChanged();   // row B-5ab4 unit one follow (主开发 r6617 R4) + unit 2c (r6700): a log cut short under the handle — never parsed, and said as its doc says (it throws, as the page reader)
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) {
           const nl = chunk.indexOf(0x0a);
@@ -2645,7 +2645,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       while (end > 0) {
         const start = Math.max(0, end - TAIL_BYTES);
         const buf = Buffer.allocUnsafe(end - start);
-        await fh.read(buf, 0, buf.length, start);
+        { const { bytesRead } = await fh.read(buf, 0, buf.length, start); if (bytesRead !== buf.length) throw logChanged(); }   // row B-5ab4 unit 2c (r6700): a short read is never parsed
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) { const nl = chunk.indexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(0, nl); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1); } else carry = Buffer.alloc(0);
         let at = chunk.lastIndexOf(needle);
@@ -2660,6 +2660,81 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       }
     } catch { return null; } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
     return null;
+  }
+
+  /** row B-5ab4 unit 2c (主开发 r6567 (6)): the vendorIds a stored line names (each `"vendorId":"…"` in it, read as a JSON string) —
+   *  the line itself is not parsed */
+  function vendorIdsIn(line) {
+    const out = [];
+    for (let at = line.indexOf('"vendorId":"'); at >= 0; at = line.indexOf('"vendorId":"', at + 1)) {
+      let i = at + 12, esc = false;
+      for (; i < line.length; i++) { const c = line.charCodeAt(i); if (esc) esc = false; else if (c === 92) esc = true; else if (c === 34) break; }
+      try { out.push(JSON.parse(line.slice(at + 11, i + 1))); } catch { }
+    }
+    return out;
+  }
+  /** one window's whole lines, newest first: every line naming an id still wanted is parsed and taken (the id then leaves `want`) */
+  function takeIdsFrom(chunk, want, out, adapterId, convId) {
+    const lines = chunk.toString('utf-8').split('\n');
+    for (let k = lines.length - 1; k >= 0 && want.size; k--) {
+      const l = lines[k];
+      if (!l || l.indexOf('"vendorId":"') < 0 || !vendorIdsIn(l).some((v) => want.has(v))) continue;
+      let r = null; try { r = JSON.parse(l); } catch { continue; }
+      const v = r && r.vendorId != null ? String(r.vendorId) : '';
+      if (v && want.has(v)) { out.set(v, patchedOne(adapterId, convId, r)); want.delete(v); }
+    }
+  }
+  /** row B-5ab4 unit 2c (主开发 r6567 (6)): SEVERAL STORED RECORDS BY vendorId IN ONE WALK, AWAITING — the groups' clear and the search
+   *  index's set at a boot (they read a group's WHOLE log before: synchronously on the loop, or every record parsed into memory). Windows
+   *  of TAIL_BYTES from the end through a FileHandle, only a line naming an id still wanted parsed, a yield between windows; it ends when
+   *  every id is found or at the log's first byte. ITS COST: the bytes between the log's end and the OLDEST id asked — never the whole
+   *  log in memory. A log that is not there finds none; a read that fails THROWS (the caller says it). → Map(id → record | null) */
+  async function findRecordsAsync(adapterId, convId, ids) {
+    const want = new Set((Array.isArray(ids) ? ids : [ids]).map((x) => String(x == null ? '' : x)).filter(Boolean));
+    const out = new Map([...want].map((id) => [id, null]));
+    if (!want.size) return out;
+    let fh;
+    try { fh = await fs.promises.open(logPath(adapterId, convId), 'r'); } catch (e) { if (e && e.code === 'ENOENT') return out; throw e; }
+    try {
+      let end = (await fh.stat()).size, carry = Buffer.alloc(0);
+      while (end > 0 && want.size) {
+        const start = Math.max(0, end - TAIL_BYTES);
+        const buf = Buffer.allocUnsafe(end - start);
+        { const { bytesRead } = await fh.read(buf, 0, buf.length, start); if (bytesRead !== buf.length) throw logChanged(); }   // r6700: a short read is never parsed — the walk says the log changed
+        let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
+        if (start > 0) { const nl = chunk.indexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(0, nl); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1); } else carry = Buffer.alloc(0);
+        takeIdsFrom(chunk, want, out, adapterId, convId);
+        end = start;
+        if (end > 0 && want.size) await nextTurn();
+      }
+    } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
+    return out;
+  }
+  /** findRecordsAsync's synchronous twin for a caller that cannot await (the groups' ladder judge): the same walk, BOUNDED to the
+   *  newest FIND_SYNC_BYTES of the log — an id older than that answers null here (`past` says the bound stopped it, the caller asks the
+   *  awaiting one). A read that fails finds none and says `failed`. → {records: Map(id → record | null), past, failed?} */
+  function findRecordsBounded(adapterId, convId, ids) {
+    const want = new Set((Array.isArray(ids) ? ids : [ids]).map((x) => String(x == null ? '' : x)).filter(Boolean));
+    const records = new Map([...want].map((id) => [id, null]));
+    if (!want.size) return { records, past: false };
+    let fd;
+    try { fd = fs.openSync(logPath(adapterId, convId), 'r'); } catch (e) { return { records, past: false, ...(e && e.code === 'ENOENT' ? {} : { failed: true }) }; }   // no log: none to find; another refusal: unread
+    let end = 0;
+    try {
+      const size = fs.fstatSync(fd).size;
+      end = size;
+      let carry = Buffer.alloc(0);
+      while (end > 0 && want.size && size - end < FIND_SYNC_BYTES) {
+        const start = Math.max(0, end - TAIL_BYTES);
+        const buf = Buffer.allocUnsafe(end - start);
+        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r6700: a short read is never parsed — the read failed (partial)
+        let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
+        if (start > 0) { const nl = chunk.indexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(0, nl); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1); } else carry = Buffer.alloc(0);
+        takeIdsFrom(chunk, want, records, adapterId, convId);
+        end = start;
+      }
+    } catch { return { records, past: false, failed: true }; } finally { try { fs.closeSync(fd); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
+    return { records, past: want.size > 0 && end > 0 };
   }
 
   // ── THE SIDE LOG (invariant 8, lane channel-threads) ─────────────────────
@@ -3103,7 +3178,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         while (end > 0) {
           const start = Math.max(0, end - TAIL_BYTES);
           const buf = Buffer.allocUnsafe(end - start);
-          await fh.read(buf, 0, buf.length, start);
+          { const { bytesRead } = await fh.read(buf, 0, buf.length, start); if (bytesRead !== buf.length) throw logChanged(); }   // r6700: a log cut short under the handle — that file's walk ends unparsed
           let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
           if (start > 0) { const nl = chunk.indexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(0, nl); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1); } else carry = Buffer.alloc(0);
           const text = chunk.toString('utf-8');
@@ -4456,7 +4531,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // B-f276: fn({ file, state: 'loaded' | 'reads-again', q }) after a held family read again (the engine's words + start passes)
     onHeldRead: (fn) => { if (typeof fn === 'function') heldHooks.push(fn); },
     startDamagedEmpty,   // B-f276 1b: the damaged family's one door (a person's choice — the engine's route asks it)
-    appendRecords, readTail, readTailAsync, readPageAsync, countSince, prependRecordsAsync, findRecordAsync, trim, audit, auditTail, close,
+    appendRecords, readTail, readTailAsync, readPageAsync, countSince, prependRecordsAsync, findRecordAsync, findRecordsAsync, findRecordsBounded, trim, audit, auditTail, close,
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
     prependRecords, oldestRecord, search, attachmentGet, attachmentGetAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,

@@ -1,0 +1,225 @@
+#!/usr/bin/env node
+// test-group-log-reads — row B-5ab4 unit 2c (lane lg-rewind, 主开发 r6567 (6) / r6615): THE GROUPS ENGINE NEVER READS A GROUP's WHOLE LOG.
+// A group log is never trimmed. FAST, in-process: a real channel store on a scratch folder and the real groups engine, a stand-in
+// group log of 12 000 records (≈ 5 MB) whose cleared records lie at its HEAD. THE LOOP PROBE IS READ AS COUNTS (r6365 (3)): the bytes
+// of the log read synchronously and the whole-log reads asked — never a timing on a shared machine. Each leg with its red:
+//   ① THE CLEAR of 12 records looks them up OFF THE LOOP (the store's one walk for the set): not one byte of the log read
+//      synchronously, no whole-log read, the release's answer (red: the release's road — a clear past 8 ids reads the whole log on
+//      the loop).
+//   ② THE START's SET (clearedCopiesAsync, the search index's): the set the clear grew, by the walk — the whole-log read never asked
+//      (red: the release's async road reads every record of the log, limit 1e7).
+//   ③ C1 — A CLEARED RECORD's WORDS NEVER REACH AN AGENT WHILE THE SET IS PARTIAL: the judge's bounded read (here a store bound to
+//      2 MiB) leaves the head's cleared records unfound — the stashed wake is KEPT, then ONE refill off the loop makes the set whole
+//      and the same wake is redacted (red: a partial set judged as whole delivers the cleared words). C2 — ONE REFILL IN FLIGHT A
+//      GROUP (red: a judge with no in-flight guard starts a walk per judge); a refill that FAILS is said once, nothing reads again
+//      until the next judge, which asks again.
+//   ④ C3 — THE WALK COMPARES THE LINE's OWN ID: a newer record whose bytes name the id (a quoted record inside it) is never taken
+//      for it; an id only a message's words name finds nothing (red: a walk that takes a line by its bytes).
+//   ⑥ A CLEAR WHOSE WALK FAILS clears nothing and is refused by name («unreadable»; the door's «failed») — never «not found» for a
+//      record that is there (the deletion law's strict read, 主开发 r6783 / r6814); red: the read that finds none (every id «unknown»).
+// Run: node scripts/test-group-log-reads.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { anchored, scratch } from './scratch.mjs';   // FIRST after node's own (§113)
+import { checker } from './lib/check.mjs';
+import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+
+const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const require = createRequire(import.meta.url);
+const { ok, report } = checker();
+const ROOT = scratch('group-log-reads');
+const CS = require(path.join(REPO, 'src/channel-store.js'));
+const GE = require(path.join(REPO, 'src/server/groups-engine.js'));
+const G = require(path.join(REPO, 'src/channel-groups.js'));
+const { makeRecord } = require(path.join(REPO, 'src/channel-record.js'));
+const SSRC = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
+const ESRC = fs.readFileSync(path.join(REPO, 'src/server/groups-engine.js'), 'utf8');
+const MB = mutantCopies('group-log-reads', REPO);
+const quiet = { info() { }, log() { }, debug() { }, error() { }, warn() { } };
+const ME = 'a11ce000-0000-4000-8000-00000000a001', OTHER = 'b0b00000-0000-4000-8000-00000000b002';
+const ROSTER = [{ cid: ME, name: 'me', groups: ['tg'], reachability: null }, { cid: OTHER, name: 'other', groups: ['tg'], reachability: null }];
+const N = 12000, CLEAR = 12, T0 = 2e12;
+const nextTurn = () => new Promise((r) => setImmediate(r));
+const textOf = (i) => `message ${i} wren${i}quill ${'x'.repeat(380)}`;
+let seq = 0;
+// THE SYNCHRONOUS READS OF ONE LOG (the loop's cost): every readFileSync of its path, every readSync of an fd openSync gave for it
+function countSync(file) {
+  const fds = new Set(); let bytes = 0;
+  const o0 = fs.openSync, r0 = fs.readSync, f0 = fs.readFileSync;
+  fs.openSync = function (p, ...a) { const fd = o0.call(this, p, ...a); if (String(p) === file) fds.add(fd); return fd; };
+  fs.readSync = function (fd, buf, ...a) { const n = r0.call(this, fd, buf, ...a); if (fds.has(fd)) bytes += n; return n; };
+  fs.readFileSync = function (p, ...a) { const b = f0.call(this, p, ...a); if (String(p) === file) bytes += Buffer.byteLength(b); return b; };
+  return { done: () => { fs.openSync = o0; fs.readSync = r0; fs.readFileSync = f0; return bytes; } };
+}
+// ONE ENGINE over a store (its reads counted by name); `fail` = how many of the walks to refuse (a placed EIO)
+function engineOver(st, { GEmod = GE, fail = 0 } = {}) {
+  const calls = { walks: 0, walksDone: 0, bounded: 0, wholeSync: 0, wholeAsync: 0, fail };
+  const store = new Proxy(st, { get: (t, k) => (k === 'findRecordsAsync' ? async (...a) => { calls.walks++; try { if (calls.fail > 0) { calls.fail--; throw Object.assign(new Error('a placed EIO'), { code: 'EIO' }); } return await t.findRecordsAsync(...a); } finally { calls.walksDone++; } }
+    : k === 'findRecordsBounded' ? (...a) => { calls.bounded++; return t.findRecordsBounded(...a); }
+    : k === 'readTail' ? (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeSync++; return t.readTail(a, b, o); }
+    : k === 'readTailAsync' ? (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeAsync++; return t.readTailAsync(a, b, o); } : t[k]) });
+  const box = { judge: null, warns: [] };
+  let t = T0 + N * 1000 + 1e6;
+  const ge = GEmod.create({ store, deliver: { registerStashJudge: (f) => { box.judge = f; } }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', log: { ...quiet, warn: (...a) => box.warns.push(a.join(' ')) } });
+  return { ge, calls, box };
+}
+// A WORLD: a group, its stand-in log of N records (as post writes them), the head's CLEAR records cleared by the real engine
+async function world({ CSmod = CS, GEmod = GE } = {}) {
+  const dir = path.join(ROOT, `w${++seq}`, 'channels');
+  const st = CSmod.createChannelStore({ dir, log: quiet });
+  const e = engineOver(st, { GEmod });
+  const gid = (await e.ge.create({ by: G.OWNER, name: 'long', members: [ME, OTHER], quiet: true, consent: () => ({ ok: true }) })).group.id;
+  const recs = Array.from({ length: N }, (_, i) => makeRecord({ adapterId: 'groups', convId: gid, vendorId: `gm-${i}`, at: T0 + 1e6 + i * 1000, author: { id: ME, name: 'me', isSelf: false, isBot: false }, text: textOf(i), mentions: [], raw: { kind: 'message' } }));
+  for (let i = 0; i < N; i += 2000) st.appendRecords('groups', gid, recs.slice(i, i + 2000));
+  const gdir = path.join(dir, 'msgs', 'groups'), file = path.join(gdir, fs.readdirSync(gdir).find((x) => x.endsWith('.ndjson')));
+  return { dir, st, gid, file, ...e };
+}
+const ids = Array.from({ length: CLEAR }, (_, i) => `gm-${i}`);
+const entryOf = (gid) => ({ text: `Another session posted in a group (${gid}):\n- [11-30T10:00Z] me: ${textOf(0)}\n- [11-30T10:01Z] me: a plain line that stays` });
+const delivers = (j, e) => !(j && j.keep === true) && (j && typeof j.text === 'string' ? j.text : e.text).includes('wren0quill');
+
+console.log('① the clear of 12 head records: looked up off the loop, by the walk — not one synchronous byte of the log');
+const W = await world();
+{
+  const size = fs.statSync(W.file).size;
+  const c = countSync(W.file);
+  const r = await W.ge.clearMessages({ group: W.gid, ids, by: G.OWNER });
+  const syncBytes = c.done();
+  ok(r.ok === true && r.cleared.length === CLEAR && syncBytes <= 1 && W.calls.wholeSync === 0 && W.calls.walks === 1 && size > 4 * 1024 * 1024,
+    `① a clear of ${CLEAR} records at the head of a ${(size / 1048576).toFixed(1)} MiB group log: all cleared, looked up by ONE walk off the loop — the lookup reads no byte synchronously (${syncBytes}: the replacement's append checks the log's last byte, the release's seal), no whole-log read`, { cleared: r.cleared.length, syncBytes, calls: W.calls });
+  const ROAD = '    try { found = await originalsOfAsync(gid, want); }';
+  const REL = "    try { const all = store.readTail(A, gid, { limit: 1e7 }); const byId = new Map(all.filter((x) => x && x.vendorId && !RC.isReplacement(x)).map((x) => [x.vendorId, x])); found = new Map(want.map((v) => [v, byId.get(v) || null])); }";
+  const Wr = await world({ GEmod: MB.load('src/server/groups-engine.js', anchored(ESRC, ROAD, REL, 'the release\'s clear lookup (a whole read on the loop past 8 ids)'), 'release-clear') });
+  const cr = countSync(Wr.file);
+  const rr = await Wr.ge.clearMessages({ group: Wr.gid, ids, by: G.OWNER });
+  const relBytes = cr.done();
+  ok(relBytes >= fs.statSync(Wr.file).size - 4096 && Wr.calls.wholeSync === 1 && JSON.stringify(rr.cleared.slice().sort()) === JSON.stringify(r.cleared.slice().sort()),
+    `RED CONTROL: the release's road reads the WHOLE log on the loop at that clear (${relBytes} bytes synchronously) — the same answer; the leg above is red on it`, { relBytes, whole: Wr.calls.wholeSync });
+  Wr.st.close();
+}
+
+console.log('② the start\'s set (the search index\'s): by the walk, never every record in memory');
+{
+  const cached = W.ge.clearedCopies(W.gid, { cachedOnly: true })[W.gid];
+  const E2 = engineOver(W.st);   // a hub start: a fresh engine over the same store, its cache empty
+  const set = await E2.ge.clearedCopiesAsync();
+  const got = set.groups[W.gid];
+  ok(!!cached && !!got && set.partial.length === 0 && got.keys.length === CLEAR && JSON.stringify(got.witnesses.slice().sort()) === JSON.stringify(cached.witnesses.slice().sort()) && E2.calls.wholeAsync === 0 && E2.calls.walks === 1,
+    `② at a start the set is read by ONE walk (${E2.calls.walks}), the whole-log read never asked (${E2.calls.wholeAsync}) — the ${CLEAR} cleared records' witnesses, the set the clear grew`, { calls: E2.calls, partial: set.partial });
+  const ROAD = "    const m = typeof store.findRecordsAsync === 'function' ? await store.findRecordsAsync(A, gid, want) : new Map(want.map((v) => [v, store.findRecord(A, gid, v)]));";
+  const REL = "    const raw = await store.readTailAsync(A, gid, { limit: 1e7, windowBytes: 64 * 1024 }); const m = new Map((raw.records || []).filter((x) => x && want.includes(String(x.vendorId))).map((x) => [String(x.vendorId), x]));";
+  const E3 = engineOver(W.st, { GEmod: MB.load('src/server/groups-engine.js', anchored(ESRC, ROAD, REL, 'the release\'s async lookup (every record of the log read)'), 'release-async') });
+  const s3 = await E3.ge.clearedCopiesAsync();
+  ok(E3.calls.wholeAsync === 1 && !!s3.groups[W.gid] && s3.groups[W.gid].keys.length === CLEAR, 'RED CONTROL: the release\'s async road reads the whole log (limit 1e7) for the same set — the leg above is red on it', { calls: E3.calls });
+}
+
+console.log('③ C1: the judge withholds while its set is partial; C2: one refill a group, a failed one said once');
+const SMALL = MB.load('src/channel-store.js', anchored(SSRC, 'const FIND_SYNC_BYTES = 64 * 1024 * 1024;', 'const FIND_SYNC_BYTES = 2 * 1024 * 1024;', 'a judge\'s bound of 2 MiB'), 'small-bound');
+{
+  const W3 = await world({ CSmod: SMALL });   // a store bound to 2 MiB: the head's cleared records lie past it
+  await W3.ge.clearMessages({ group: W3.gid, ids, by: G.OWNER });   // the clear's own walk is not bounded
+  const st = W3.st;
+  const E = engineOver(st);   // a hub start: a fresh engine over the same store, its set not yet read
+  const e = entryOf(W3.gid);
+  const j1 = E.box.judge(e), j1b = E.box.judge(e);
+  const walks1 = E.calls.walks;
+  for (let i = 0; i < 20000 && E.calls.walksDone < 1; i++) await nextTurn();
+  for (let i = 0; i < 50; i++) await nextTurn();
+  const j2 = E.box.judge(e);
+  ok(!!j1 && j1.keep === true && !!j1b && j1b.keep === true && walks1 === 1 && E.calls.bounded >= 1 && !!j2 && j2.keep !== true && typeof j2.text === 'string' && !j2.text.includes('wren0quill') && j2.text.includes('a plain line that stays'),
+    `③ C1 + C2: while the bounded read leaves the head's cleared records unfound the stashed wake is KEPT (twice), ONE refill runs (${walks1}); once it lands the same wake is redacted — the cleared words gone, the plain line kept`, { j1, j2: j2 && j2.text && j2.text.slice(0, 160), calls: E.calls });
+  const KEEP = '      if (c.partial) return { keep: true };\n';
+  const Ered = engineOver(st, { GEmod: MB.load('src/server/groups-engine.js', anchored(ESRC, KEEP, '', 'a partial set judged as whole'), 'partial-as-whole') });
+  const jr = Ered.box.judge(e);
+  ok(delivers(jr, e), 'RED CONTROL (C1): a judge that takes a partial set as whole DELIVERS the cleared words to the agent — the leg above is red on it', jr);
+  const GUARD = '    if (needleRefills.has(gid)) return;\n';
+  const Eg = engineOver(st, { GEmod: MB.load('src/server/groups-engine.js', anchored(ESRC, GUARD, '', 'no refill guard'), 'no-guard') });
+  Eg.box.judge(e); Eg.box.judge(e); Eg.box.judge(e);
+  ok(Eg.calls.walks === 3, `RED CONTROL (C2): a judge with no in-flight guard starts a walk per judge (${Eg.calls.walks} for 3) — the one-refill leg is red on it`, Eg.calls);
+  for (let i = 0; i < 20000 && Eg.calls.walksDone < Eg.calls.walks; i++) await nextTurn();
+  // C2: a refill that FAILS is said once; nothing reads again until the next judge, which asks again
+  const Ef = engineOver(st, { fail: 1 });
+  const f1 = Ef.box.judge(e);
+  for (let i = 0; i < 20000 && Ef.calls.walksDone < 1; i++) await nextTurn();
+  for (let i = 0; i < 200; i++) await nextTurn();
+  const quietWalks = Ef.calls.walks, saidOnce = Ef.box.warns.filter((w) => w.includes('could not be read off the loop')).length;
+  const f2 = Ef.box.judge(e);
+  for (let i = 0; i < 20000 && Ef.calls.walksDone < 2; i++) await nextTurn();
+  for (let i = 0; i < 50; i++) await nextTurn();
+  const f3 = Ef.box.judge(e);
+  ok(!!f1 && f1.keep === true && quietWalks === 1 && saidOnce === 1 && !!f2 && f2.keep === true && Ef.calls.walks === 2 && !!f3 && f3.keep !== true && typeof f3.text === 'string' && !f3.text.includes('wren0quill'),
+    `③ C2: a refill that FAILS is said once (${saidOnce}), and nothing reads again by itself (${quietWalks} walk over 200 turns) — the next judge keeps the wake and asks again; that refill lands and the wake is redacted`, { calls: Ef.calls, warns: Ef.box.warns.length });
+  st.close();
+}
+
+console.log('④ C3: the walk compares the line\'s OWN id — a record quoting the id inside it is never taken for it');
+{
+  const st = W.st;
+  const quoting = makeRecord({ adapterId: 'groups', convId: W.gid, vendorId: 'gm-quote', at: T0 + 9e9, author: { id: OTHER, name: 'other', isSelf: false, isBot: false }, text: 'see "vendorId":"gm-5" and "vendorId":"gm-none" above', mentions: [], raw: { kind: 'message', quoted: { vendorId: 'gm-5', text: 'the quoted one' }, also: { vendorId: 'gm-none' } } });
+  st.appendRecords('groups', W.gid, [quoting]);
+  const a = await st.findRecordsAsync('groups', W.gid, ['gm-5', 'gm-none']), b = st.findRecordsBounded('groups', W.gid, ['gm-5', 'gm-none']);
+  ok(!!a.get('gm-5') && a.get('gm-5').vendorId === 'gm-5' && a.get('gm-5').text === textOf(5) && a.get('gm-none') === null && !!b.records.get('gm-5') && b.records.get('gm-5').vendorId === 'gm-5' && b.records.get('gm-none') === null,
+    '④ C3: a NEWER record whose bytes name «gm-5» (a quoted record inside it, the id in its words) is not taken for it — the walk parses the line, compares its own id and finds the real gm-5; an id only quoted finds nothing');
+  const TAKE = '      if (v && want.has(v)) { out.set(v, patchedOne(adapterId, convId, r)); want.delete(v); }\n';
+  const BYBYTES = '      { const hit = vendorIdsIn(l).find((x) => want.has(x)); if (hit) { out.set(hit, patchedOne(adapterId, convId, r)); want.delete(hit); } }\n';
+  const RB = MB.load('src/channel-store.js', anchored(SSRC, TAKE, BYBYTES, 'a walk that takes a line by its bytes'), 'by-bytes');
+  const sr = RB.createChannelStore({ dir: path.join(ROOT, 'by-bytes', 'channels'), log: quiet });
+  sr.appendRecords('groups', 'g-q', [makeRecord({ adapterId: 'groups', convId: 'g-q', vendorId: 'gm-5', at: T0, author: { id: ME, name: 'me', isSelf: false, isBot: false }, text: textOf(5), mentions: [], raw: { kind: 'message' } }), { ...quoting, convId: 'g-q' }]);
+  const ra = await sr.findRecordsAsync('groups', 'g-q', ['gm-5']);
+  ok(!!ra.get('gm-5') && ra.get('gm-5').vendorId === 'gm-quote', 'RED CONTROL (C3): a walk that takes a line because its bytes name the id returns the QUOTING record for gm-5 — the leg above is red on it', ra.get('gm-5') && ra.get('gm-5').vendorId);
+  sr.close();
+}
+W.st.close();
+
+console.log('⑤ a log cut short under the handle (r6700): the walks never parse the bytes a read did not return');
+{
+  const W5 = await world();
+  const ghostLine = '\n{"vendorId":"ghost","at":1,"text":"a planted line"}\n';
+  // every read of the group log answers HALF the bytes asked, the rest of its buffer planted with whole JSON lines
+  const O0 = fs.promises.open, R0 = fs.readSync, fds = new Set();
+  const short = () => {
+    fs.promises.open = async function (pth, ...x) { const fh = await O0.call(this, pth, ...x); if (String(pth) !== W5.file) return fh; return new Proxy(fh, { get(t, k) { if (k === 'read') return async (buf, off, len, pos) => { await t.read(buf, off, len, pos); const half = Math.floor(len / 2); Buffer.from(ghostLine.repeat(Math.ceil(len / ghostLine.length) + 1)).copy(buf, off + half, 0, len - half); return { bytesRead: half, buffer: buf }; }; const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } }); };
+    const oS = fs.openSync; fs.openSync = function (pth, ...x) { const fd = oS.call(this, pth, ...x); if (String(pth) === W5.file) fds.add(fd); return fd; };
+    fs.readSync = function (fd, buf, off, len, pos) { const n = R0.call(this, fd, buf, off, len, pos); if (!fds.has(fd) || len <= 64) return n; const half = Math.floor(len / 2); Buffer.from(ghostLine.repeat(Math.ceil(len / ghostLine.length) + 1)).copy(buf, off + half, 0, len - half); return half; };
+    return () => { fs.promises.open = O0; fs.readSync = R0; fs.openSync = oS; };
+  };
+  let undo = short(); let aerr = null, bnd = null;
+  try { await W5.st.findRecordsAsync('groups', W5.gid, ['gm-0', 'ghost']); } catch (e) { aerr = e; }
+  try { bnd = W5.st.findRecordsBounded('groups', W5.gid, ['gm-11990', 'ghost']); } finally { undo(); }
+  ok(!!aerr && aerr.code === 'ECHANGED' && !!bnd && bnd.failed === true && bnd.records.get('ghost') === null,
+    '⑤ a short read is never parsed: the awaited walk says the log changed (the start\'s set names the group partial, the clear is refused — ⑥); the bounded walk says its read failed (the judge withholds) — no planted line is ever taken for a record', { a: aerr && aerr.code, b: bnd && bnd.failed });
+  const IGN = MB.load('src/channel-store.js', anchored(SSRC, "{ const { bytesRead } = await fh.read(buf, 0, buf.length, start); if (bytesRead !== buf.length) throw logChanged(); }   // r6700: a short read is never parsed — the walk says the log changed", 'await fh.read(buf, 0, buf.length, start);   // RED: the count not asked', 'a walk that ignores the read\'s own count'), 'ignore-count');
+  W5.st.close();   // one store on the folder at a time
+  const sr = IGN.createChannelStore({ dir: W5.dir, log: quiet });
+  undo = short(); let got = null; try { got = await sr.findRecordsAsync('groups', W5.gid, ['ghost']); } catch { got = null; } finally { undo(); }
+  ok(!!got && !!got.get('ghost'), 'RED CONTROL: a walk that ignores the read\'s own count takes a planted line for the record «ghost» — the leg above is red on it');
+  try { sr.close(); } catch { }
+}
+
+console.log('⑥ a clear whose walk FAILS clears nothing and is refused by name — never «not found» for a record that is there');
+{
+  const RCS = require(path.join(REPO, 'src/server/record-clear.js'));
+  const CATCH = "return { ok: false, code: 'unreadable', error: `the group's log could not be read (${(err && err.code) || 'error'}) — nothing was cleared` }; }";
+  const OLD = 'found = new Map(want.map((v) => [v, null])); }';
+  const failedClear = async (GEmod) => {
+    const W6 = await world({ GEmod });
+    const size0 = fs.statSync(W6.file).size, cleared0 = JSON.stringify((W6.st.groups.live().groups[W6.gid] || {}).cleared || {});
+    W6.calls.fail = 1;   // the clear's one walk refused (a placed EIO)
+    const r = await W6.ge.clearMessages({ group: W6.gid, ids: ['gm-20', 'gm-21'], by: G.OWNER });
+    W6.calls.fail = 1;
+    const door = await RCS.create({ getGroups: () => W6.ge, log: () => { } }).clearMany([{ kind: 'group-message', groupId: W6.gid, id: 'gm-22' }], { caller: { role: 'owner' } });
+    const out = { r, door, sizeSame: fs.statSync(W6.file).size === size0, clearedSame: JSON.stringify((W6.st.groups.live().groups[W6.gid] || {}).cleared || {}) === cleared0 };
+    W6.st.close();
+    return out;
+  };
+  const f = await failedClear(GE);
+  ok(f.r.ok === false && f.r.code === 'unreadable' && f.sizeSame && f.clearedSame && f.door.cleared === 0 && f.door.unknown.length === 0 && f.door.refused.length === 1 && f.door.refused[0].code === 'failed',
+    '⑥ a clear whose walk fails: NOTHING cleared (no replacement appended, the cleared map as it was), refused by name («unreadable»; the door says «failed», never «not found» for a record that is there)', { r: f.r, door: f.door });
+  const FOUNDNONE = MB.load('src/server/groups-engine.js', anchored(ESRC, CATCH, OLD, 'the read that fails finds none (unit 2c as first built)'), 'fails-finds-none');
+  const fr = await failedClear(FOUNDNONE);
+  ok(fr.r.ok === true && fr.r.unknown.length === 2 && fr.door.refused.length === 0 && fr.door.unknown.length === 1, 'RED CONTROL: a clear whose failed read finds none answers every id «unknown» — the person hears «not found» for a message that is stored — the leg above is red on it', { r: fr.r, door: fr.door });
+}
+
+for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit 2c ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
+report();

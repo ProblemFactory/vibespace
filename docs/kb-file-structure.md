@@ -120,6 +120,7 @@ scripts/test-channel-att-ledger.mjs (NEW, fast — B-f276 family r3188) — chan
 scripts/test-channel-people-held.mjs (NEW, fast — B-f276 family r3188) — channels/<account>/people.json under the store-read law: held on a placed refusal, the own id unknown, nothing written over it; its lift merges a waiting update, the Lark copy, and settles the rows indexed meanwhile
 scripts/test-channel-push-trim.mjs (NEW, fast — B-0248 row 8, r3322) — the push road's retention trim gated as the poll road's (a hundred batches: one trim), its log read off the loop under a placed hold (src/loop-hold.js HOLD_MS), the store's trimAsync door
 scripts/test-channel-log-rewrites.mjs (NEW, fast — B-5ab4 unit 2a, r6567) — a channel message log rewritten off the loop: trim, prepend, search by windows, findRecordAsync, the temp; ② an append during a rewrite kept once (a placed stall); each leg with its red
+scripts/test-group-log-reads.mjs (NEW, fast — B-5ab4 unit 2c, r6615) — the groups engine never reads a group's whole log: the clear and the start's set by the store's walk for a set; C1 a partial set withholds a wake; C2 one refill a group; C3 the line's own id; reds
 scripts/test-channel-store-sync-holds.mjs (NEW, fast — B-360d r1360) — the Channels memo doors and ingest's attachment question off the loop: sync fs calls counted on the main thread, the drop's tombstone, the LRU effect, each with its red copy
 scripts/test-channel-groups-held.mjs (NEW, heavy — B-7e49) — test-channel-groups' §2b, §3g, §3g2, §4d2 moved verbatim: the torn file held, THE MISSING LAW, the r1 cures, the unread memo, the warm-up, three reports; the fast file pins them (§T)
 scripts/test-late-focus-chrome.mjs (NEW, heavy — B-c87d) — a real page: B opened with its attach answer held, A's composer pressed while B opens, typed: the text is in A's; the base's late focus re-played puts it in B's; the common road keeps it
@@ -387,6 +388,7 @@ src/channel-store.js — + (B-360d found holder 4) the index's slice test counts
 src/channel-files.js — NEW (B-5ab4 3B unit 1, r6592/r6654): THE ATTACHMENTS KEPT FOR GOOD: hub-made names <kind>-<hex>/c-<hex>/<month>/m-<hex>/f-<hex>[.ext], the streamed door put (link(2), never a clobber), the record f-<hex>.record.json, tally, trimTo ⇒ kb-file-structure.md
 src/channel-store.js — + (B-5ab4 unit 1) store.files = channels/files/ (the purge takes an account's kept folders); moveOldAttachments: the old cache's ONE move into the layout (link, never a copy or a delete), off the loop ⇒ kb-file-structure.md
 src/channel-store.js — + (B-5ab4 unit 2a) the log rewritten OFF THE LOOP: trimAsync by windows + rewriteLog, prependRecordsAsync, search by windows, findRecordAsync, findRecord bounded (64 MiB) ⇒ kb-file-structure.md
+src/channel-store.js — + (B-5ab4 unit 2c) findRecordsAsync (one walk for a set of ids, off the loop) and findRecordsBounded (its synchronous twin, the newest 64 MiB) ⇒ kb-file-structure.md
 scripts/test-channel-store-loop-free.mjs + fixtures/fs-stall.cjs — fast (channel-store-off-loop c1): a stall placed in every main-thread sync write under the store's dir over a fake-adapter pass; slow writer; outbox kill; flush behind a write ⇒ kb-file-structure.md
 scripts/test-channel-store-writer-laws.mjs + fixtures/store-stand-writer.cjs — fast (channel-store-off-loop cure r1): a sign-in warning withdrawn only on a landing, the journal bounded, a door that waits, the bounded mkdir, ⑭'s two order laws on the writer's thread ⇒ kb-file-structure.md
 src/server/session-meta-verdict.js (NEW) — r3137 / r3141: a conversation's record whose read failed or bytes do not parse is UNREAD (a symbol mark a spread carries), never «not there»; keeps(id) for the sweeps
@@ -12565,6 +12567,19 @@ pushed batch that fails is not acknowledged as stored. The person is told on the
 the first pass that lands, and Settings → Channels shows «3 failed passes (vendor error) — ENOSPC: no space left on device…»
 beside the account. The code reads «vendor error» although the cause is this computer's disk (found in this cure, not changed
 here). A rewrite (a fold, a prepend, a clear) that meets a full disk fails, its own temp removed and the log as it was.
+
+**Row B-5ab4 unit 2c (lane lg-rewind, 2026-11-30, 主开发 r6567 (6) / r6615) — THE GROUPS ENGINE NEVER READS A GROUP's WHOLE LOG** (a group
+log is never trimmed). The store's `findRecordsAsync(adapterId, convId, ids)` is ONE backward walk by 2 MiB windows for a SET of ids: a
+line is parsed only when its bytes name a wanted id, and taken only when its OWN id is one (C3: a record quoting an id inside it is
+never taken for it); it ends when every id is found or at the first byte — its cost the bytes from the end to the oldest id asked,
+its memory one window. Its synchronous twin `findRecordsBounded` reads at most the newest 64 MiB and says when the bound stopped it.
+src/server/groups-engine.js: `clearMessages` awaits the walk (a read that fails clears NOTHING and is refused by name — `unreadable`,
+the door's «failed» — never «not found» for a record that is there); `originalsOfAsync`
+(the search index's set at a start) takes the walk — never every record in memory (the release read limit 1e7); the ladder's judge
+(`clearedNeedles`, synchronous) takes the bounded twin, and a set it leaves PARTIAL (the bound stopped it, or the read failed) makes
+the judge WITHHOLD the stashed wake (C1: `{keep: true}`, judged again at every read — the release redacted only what it had found and
+delivered the rest) and starts ONE refill off the loop (C2: one a group; a refill that fails is said once and asked again at the next
+judge, never in a loop, never by a timer). None of these reads the conversation index; they read groups.json and the group's log.
 
 **Agent groups (2.369.159, design §22.5): `groups.json` is the THIRD file
 behind the single-owner rule** — `store.groups.update(fn)` is the ONE door

@@ -724,9 +724,9 @@ console.log('§U-store the page reader across windows of a few KiB: every record
   // R4: a log cut short under the handle — the bytes a read returned are the bytes parsed, in the page reader and the tail reader
   const s4 = mkStore('short', CSU, base.dir), fp4 = path.join(s4.dir, 'msgs', A2, path.basename(fp));
   let w6 = watch(fp4, { short: true }); let perr = null; try { await s4.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }); } catch (e) { perr = e; } w6.restore();
-  w6 = watch(fp4, { short: true }); const tl = await s4.st.readTailAsync(A2, C2, { limit: 50, windowBytes: 4096 }); w6.restore();
-  ok(!!perr && perr.code === 'ECHANGED' && !(tl.records || []).some((r) => r.vendorId === 'ghost'), '§U-store R4: a read that returns fewer bytes than asked (the log cut short under the handle) is never parsed — the page reader says the log changed, the tail reader parses no byte past it');
-  const TAILR = '        const { bytesRead } = await fh.read(buf, 0, buf.length, start);\n        if (bytesRead !== buf.length) break;   // row B-5ab4 unit one follow (主开发 r6617 R4): a log cut short under the handle — its unread bytes are never parsed\n';
+  w6 = watch(fp4, { short: true }); let terr = null, tl = null; try { tl = await s4.st.readTailAsync(A2, C2, { limit: 50, windowBytes: 4096 }); } catch (e) { terr = e; } w6.restore();
+  ok(!!perr && perr.code === 'ECHANGED' && !!terr && terr.code === 'ECHANGED' && tl === null, '§U-store R4 (+ unit 2c, r6700): a read that returns fewer bytes than asked (the log cut short under the handle) is never parsed — the page reader and the tail reader both say the log changed (the tail reader\'s own doc: an unreadable log throws)');
+  const TAILR = '        const { bytesRead } = await fh.read(buf, 0, buf.length, start);\n        if (bytesRead !== buf.length) throw logChanged();   // row B-5ab4 unit one follow (主开发 r6617 R4) + unit 2c (r6700): a log cut short under the handle — never parsed, and said as its doc says (it throws, as the page reader)\n';
   const PAGER = '  async function readExactly(fh, buf, n, pos) { const { bytesRead } = await fh.read(buf, 0, n, pos); if (bytesRead !== n) throw logChanged(); }';
   const RTAIL = MU.load('src/channel-store.js', editAnchor(SSRC_U, TAILR, '        await fh.read(buf, 0, buf.length, start);\n', 'src/channel-store.js'), 'tail-short');
   const RPAGE = MU.load('src/channel-store.js', editAnchor(SSRC_U, PAGER, '  async function readExactly(fh, buf, n, pos) { await fh.read(buf, 0, n, pos); }', 'src/channel-store.js'), 'page-short');

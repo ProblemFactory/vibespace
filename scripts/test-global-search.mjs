@@ -277,8 +277,10 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
   async function scene(workerFile = null, GEmod = null, SIm = SI) {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-clr-'));
     const store0 = createChannelStore({ dir: path.join(d, 'channels') });
-    const reads = { sync: 0, async: 0 }; // originalsOf's reads (a record looked up, a whole log) — the reader's F4
+    const reads = { sync: 0, async: 0 }; // originalsOf's reads (a record looked up, a whole log) — the reader's F4; row B-5ab4 unit 2c: + the store's walks for a set (bounded, awaited)
     const store = new Proxy(store0, { get: (t, k) => (k === 'findRecord' ? (...a) => { reads.sync++; return t.findRecord(...a); }
+      : k === 'findRecordsBounded' ? (...a) => { reads.sync++; return t.findRecordsBounded(...a); }
+      : k === 'findRecordsAsync' ? (...a) => { reads.async++; return t.findRecordsAsync(...a); }
       : k === 'readTail' ? (a, b, o) => { if (o && o.limit >= 1e6) reads.sync++; return t.readTail(a, b, o); }
       : k === 'readTailAsync' ? (a, b, o) => { if (o && o.limit >= 1e6) reads.async++; return t.readTailAsync(a, b, o); } : t[k]) });
     let t = 2e12;
@@ -319,9 +321,9 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
     // THE CLEAR (the engine's own door, the worker running): p1, the short p4, F1MSG, F3MSG and «done!» of g1
     const rc = await ge.clearMessages({ group: g1, ids: [p1.vendorId, p4.vendorId, pF1.vendorId, pF3.vendorId], by: G.OWNER });
     o.cleared = rc.cleared.length;
-    const r0 = reads.sync;
+    const r0 = reads.sync + reads.async;
     await ge.clearMessages({ group: g1, ids: [pDone.vendorId], by: G.OWNER });
-    o.readsAtClear = reads.sync - r0;                         // the clear's own lookup only — the set grew from its records
+    o.readsAtClear = reads.sync + reads.async - r0;           // the clear's own lookup only (row B-5ab4 unit 2c: its walk, off the loop) — the set grew from its records
     await x.call('status', {}); // the FIFO: the sweep is done
     const hits = await find('zirconquill');
     o.after = hits.length; o.afterOther = hits.filter((h) => h.sid === C1.sid).length;
@@ -468,10 +470,10 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
   {
     const d6 = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-part-'));
     const st0 = createChannelStore({ dir: path.join(d6, 'channels') });
-    // asyncReads = the asks' reads (originalsOfAsync: the whole log, limit 1e7); a boot's unread warm-up (B-b17f) reads each
+    // asyncReads = the asks' reads (originalsOfAsync: row B-5ab4 unit 2c — the store's walk for the set; the release read the whole log, limit 1e7); a boot's unread warm-up (B-b17f) reads each
     // group's log async too, a window of LOG_READ records — counted apart (warmReads), never in the asks' count
     let failAsync = false, asyncReads = 0, warmReads = 0;
-    const st6 = new Proxy(st0, { get: (t, k) => (k === 'readTailAsync' ? async (...a) => { if (a[2] && Number(a[2].limit) >= 1e7) asyncReads++; else warmReads++; if (failAsync) throw Object.assign(new Error('an unreadable log (stand-in)'), { code: 'EIO' }); return t.readTailAsync(...a); } : t[k]) });
+    const st6 = new Proxy(st0, { get: (t, k) => (k === 'readTailAsync' ? async (...a) => { if (a[2] && Number(a[2].limit) >= 1e7) asyncReads++; else warmReads++; if (failAsync) throw Object.assign(new Error('an unreadable log (stand-in)'), { code: 'EIO' }); return t.readTailAsync(...a); }  : k === 'findRecordsAsync' ? async (...a) => { asyncReads++; if (failAsync) throw Object.assign(new Error('an unreadable log (stand-in)'), { code: 'EIO' }); return t.findRecordsAsync(...a); } : t[k]) });   // row B-5ab4 unit 2c: the asks' walk
     let t6 = 2e12;
     const mk6 = () => require(path.join(REPO, GE_REL)).create({ store: st6, deliver: null, broadcast() { }, now: () => (t6 += 60000), roster: () => ROSTER, groupSetting: () => 'none', log: quiet });
     const ge6 = mk6();
@@ -479,6 +481,7 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
     const p6 = (await ge6.post({ group: g6, from: ME, text: 'the hollowfern words' })).message;
     await ge6.clearMessages({ group: g6, ids: [p6.vendorId], by: G.OWNER });
     const ge7 = mk6();                       // a boot: its cache is empty
+    asyncReads = 0;                          // row B-5ab4 unit 2c: the clear's own lookup is a walk off the loop too — the asks are counted from here
     failAsync = true; const r1 = await ge7.clearedCopiesAsync();
     failAsync = false; const r2 = await ge7.clearedCopiesAsync();
     ok(r1.partial.includes(g6) && !r1.groups[g6] && r2.partial.length === 0 && r2.groups[g6] && r2.groups[g6].keys.length === 1 && asyncReads === 2,

@@ -1588,14 +1588,18 @@ function create({
    * asked `allow(record)` (the caller's PURE clearVerdict). ONE audit line
    * (kind + ids + by, never words), ONE announce carrying the cleared records.
    * @returns {ok:true, cleared:[vid], already:[vid], unknown:[vid], refused:[{id, code, why, status}], records:[cleared]} | a refusal
+   *  ({ok:false, code:'not-found'} no such group; {ok:false, code:'unreadable'} its log could not be read — nothing cleared)
    */
   async function clearMessages({ group: gid, ids, by = G.OWNER, at = null, allow = null } = {}) {
     const g0 = getGroup(gid);
     if (!g0) return { ok: false, code: 'not-found', error: `no group ${String(gid).slice(0, 40)}` };
     const want = [...new Set((Array.isArray(ids) ? ids : [ids]).map(String))];
     const out = { ok: true, cleared: [], already: [], unknown: [], refused: [], records: [] };
-    // look every record up OUTSIDE the door (a read), decide inside it
-    const found = originalsOf(gid, want);
+    // look every record up OUTSIDE the door (a read), decide inside it — row B-5ab4 unit 2c (主开发 r6615): OFF THE LOOP, the store's one
+    // walk for the set (only the lines naming these records parsed); a read that fails clears NOTHING and is refused by name
+    // («unreadable» — the door's «failed»), never «not found» for a record that is there (the deletion law's read, r6783)
+    let found;
+    try { found = await originalsOfAsync(gid, want); } catch (err) { log.warn && log.warn(`[groups] a clear could not read its group's log (${gid}): ${(err && err.message) || err} — nothing was cleared`); return { ok: false, code: 'unreadable', error: `the group's log could not be read (${(err && err.code) || 'error'}) — nothing was cleared` }; }
     const stamp = Number.isFinite(at) ? at : now();
     const byWho = by === G.OWNER ? 'owner' : String(by);
     await store.groups.update((gr) => {
@@ -1636,26 +1640,29 @@ function create({
     }
     return out;
   }
-  /** THE CLEAR'S OWN LOOKUP: the ORIGINAL records `vids` name in group `gid` (a raw read of the log — the
-   *  replacement records are never an original; a batch past 8 reads the log once) → Map(vendorId → record | null).
-   *  Shared by `clearMessages` and the held-entry judge below (verify r4) — the ONLY two readers that may see an
+  /** THE JUDGE's OWN LOOKUP (the ladder's judge and the search's synchronous set — callers that cannot await): the ORIGINAL records
+   *  `vids` name in group `gid` (the replacement records are never an original). Row B-5ab4 unit 2c (主开发 r6615): the store's
+   *  walk for the set BOUNDED to the newest 64 MiB of the log — never the whole log on the loop (the release read it whole past 8
+   *  ids). → {map: Map(vendorId → record | null), whole} — `whole` false when the bound stopped the walk or the read failed (some
+   *  original may stand unread: the set is PARTIAL, C1). Shared by the judge below (verify r4) — the ONLY readers that may see an
    *  original after its clear, and neither serves it: the clear returns cleared copies, the judge only matches. */
   function originalsOf(gid, vids) {
     const want = [...new Set((Array.isArray(vids) ? vids : [vids]).map(String))];
-    if (want.length > 8) {
-      const all = store.readTail(A, gid, { limit: 1e7 });
-      const byId = new Map(all.filter((r) => r && r.vendorId && !RC.isReplacement(r)).map((r) => [r.vendorId, r]));
-      return new Map(want.map((v) => [v, byId.get(v) || null]));
+    if (typeof store.findRecordsBounded === 'function') {
+      const r = store.findRecordsBounded(A, gid, want);
+      const ok = !!(r && r.records instanceof Map) && !r.failed;
+      return { map: new Map(want.map((v) => { const x = ok ? r.records.get(v) : null; return [v, x && !RC.isReplacement(x) ? x : null]; })), whole: ok && !r.past };
     }
-    return new Map(want.map((v) => { const r = store.findRecord(A, gid, v); return [v, r && !RC.isReplacement(r) ? r : null]; }));
+    return { map: new Map(want.map((v) => { const x = store.findRecord(A, gid, v); return [v, x && !RC.isReplacement(x) ? x : null]; })), whole: false };   // a store with no walk: each found by id, never said whole
   }
-  /** originalsOf's ASYNC twin (B-b291, the reader's F4): the search index's set at a boot is read OFF THE LOOP — the
-   *  store's async tail in 64 KB windows; only the originals `vids` names are kept, and only until their forms are taken. */
+  /** originalsOf's ASYNC twin (B-b291, the reader's F4): the clear's lookup and the search index's set at a boot, OFF THE LOOP —
+   *  row B-5ab4 unit 2c (主开发 r6615): the store's ONE WALK for the set (windows from the end, only a line naming a wanted id parsed
+   *  and its OWN id compared — C3), ended when every id is found or at the log's first byte: always WHOLE (an id it did not find is
+   *  not in the log). Never every record in memory (the release read the log whole, limit 1e7). A read that fails THROWS. */
   async function originalsOfAsync(gid, vids) {
-    const want = new Set((Array.isArray(vids) ? vids : [vids]).map(String));
-    const raw = typeof store.readTailAsync === 'function' ? await store.readTailAsync(A, gid, { limit: 1e7, windowBytes: 64 * 1024 }) : { records: store.readTail(A, gid, { limit: 1e7 }) };
-    const byId = new Map((raw.records || []).filter((r) => r && want.has(String(r.vendorId)) && !RC.isReplacement(r)).map((r) => [String(r.vendorId), r]));
-    return new Map([...want].map((v) => [v, byId.get(v) || null]));
+    const want = [...new Set((Array.isArray(vids) ? vids : [vids]).map(String))];
+    const m = typeof store.findRecordsAsync === 'function' ? await store.findRecordsAsync(A, gid, want) : new Map(want.map((v) => [v, store.findRecord(A, gid, v)]));
+    return new Map(want.map((v) => { const x = m.get(v); return [v, x && !RC.isReplacement(x) ? x : null]; }));
   }
   /**
    * "CLEAR CONTENT…" — THE LADDER'S JUDGE (lane-redact verify r4, 2026-09-28, reproduced): the delivery ladder asks this
@@ -1692,8 +1699,31 @@ function create({
    *  per size of its index (a set missing a record — a read that failed — is read again after PARTIAL_RETRY_MS). */
   function clearedNeedles(gid, vids) {
     let c = heldNeedles.get(gid);
-    if (!needlesFresh(c, vids)) { const recs = [...originalsOf(gid, vids).values()].filter(Boolean); c = needlesOf(gid, recs, vids.length, recs.length < vids.length); heldNeedles.set(gid, c); }
+    if (!needlesFresh(c, vids)) {
+      const { map, whole } = originalsOf(gid, vids);
+      c = needlesOf(gid, [...map.values()].filter(Boolean), vids.length, !whole);
+      heldNeedles.set(gid, c);
+    }
+    if (c.partial) refillNeedles(gid, vids);   // row B-5ab4 unit 2c (C2): the whole set read off the loop — one a group
     return c;
+  }
+  /** row B-5ab4 unit 2c (主开发 r6615 C2): ONE REFILL IN FLIGHT A GROUP — the set a bounded read left partial, read WHOLE off the loop
+   *  (originalsOfAsync); it lands only if no clear moved the group's set meanwhile. A refill that FAILS is said once (its own line)
+   *  and asked again at the NEXT judge that finds the set partial — never in a loop, never by a timer. */
+  const needleRefills = new Map();   // gid → the refill in flight
+  function refillNeedles(gid, vids) {
+    if (needleRefills.has(gid)) return;
+    const want = vids.slice();
+    const run = (async () => {
+      try {
+        const m = await originalsOfAsync(gid, want);
+        if (clearedVids(all()[gid]).length !== want.length) return;   // a clear landed meanwhile: the next judge reads its own set
+        heldNeedles.set(gid, needlesOf(gid, [...m.values()].filter(Boolean), want.length, false));
+      } catch (err) {
+        log.warn && log.warn(`[groups] a cleared group's set could not be read off the loop (${gid}): ${(err && err.message) || err} — its held wakes stay held; read again at the next judge`);
+      } finally { needleRefills.delete(gid); }
+    })();
+    needleRefills.set(gid, run);
   }
   /** THE CLEAR'S OWN RECORDS grow the set without a read (the reader's F4: a group past 8 clears read its whole log at
    *  every later clear); a set that was not whole before is dropped (the next ask reads it). */
@@ -1712,6 +1742,10 @@ function create({
       const vids = clearedVids(g);
       if (!vids.length || !e.text.includes(`(${gid})`)) continue;
       const c = clearedNeedles(gid, vids);
+      // row B-5ab4 unit 2c (主开发 r6615 C1): A CLEARED RECORD's WORDS NEVER REACH AN AGENT WHILE THE SET IS PARTIAL — the entry is
+      // KEPT (the deliverer judges it again at every read) until the refill makes the set whole; the release redacted only what
+      // it had found and delivered the rest
+      if (c.partial) return { keep: true };
       const r = redactHeldReport({ ...e, ...(out || {}) }, gid, c.recs);
       if (r) out = { ...(out || {}), ...r };
     }
@@ -1752,7 +1786,7 @@ function create({
       if (!needlesFresh(c, vids)) {
         let recs;
         try { recs = [...(await originalsOfAsync(id, vids)).values()].filter(Boolean); } catch (e) { log.warn && log.warn(`[groups] a cleared group's log was not read (${id}): ${e && e.message}`); partial.push(id); continue; } // never cached: the ladder's judge and the next ask read it again
-        c = needlesOf(id, recs, vids.length, recs.length < vids.length); heldNeedles.set(id, c);
+        c = needlesOf(id, recs, vids.length, false); heldNeedles.set(id, c);   // row B-5ab4 unit 2c: the walk reads to the first byte — whole
       }
       out[id] = copyOf(c);
     }
