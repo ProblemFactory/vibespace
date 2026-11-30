@@ -1651,7 +1651,7 @@ async function readoptOrphanKeeperSessions() {
     session._artifacts = (meta.artifacts && typeof meta.artifacts === 'object') ? meta.artifacts : null; // lane artifacts-model: the deliverable rows (the user's saves live only here) survive the restart
     session._helperAskedAt = (meta.helperAskedAt && typeof meta.helperAskedAt === 'object') ? meta.helperAskedAt : null; // verify r3: each waiting helper ask's first-seen instant — the 60 s inbox clock survives the restart
     setupSessionPty(session, id, ptyProc, { newWrapper: true });   // (f) r6428: the re-adoption STARTS a new local wrapper (its predecessor's file may still be on disk)
-    writeSessionMeta(sockName, { ...meta, orphanedAt: undefined, readoptedAt: Date.now(), webuiSessionId: id, mode: 'chat' }, { bulk: true });   // 主开发 r6559: the boot's readopt runs in a loop of orphans — no sync a conversation on the loop (its synced copy by the store writer)
+    writeSessionMeta(sockName, { ...meta, orphanedAt: undefined, readoptedAt: Date.now(), webuiSessionId: id, mode: 'chat' }, { bulk: true });   // 主开发 r6559 / r6682: the boot's readopt runs in a loop of orphans — no sync a conversation on the loop (its synced copy by the store writer); one orphan alone is bulk too: its old meta is unlinked right after, and a power loss before the writer's copy loses no more than the release
     try { fs.unlinkSync(path.join(META_DIR, f)); } catch { }
     adopted++;
     console.log(`[readopt] re-adopted orphan keeper session ${meta.keeperSid} (${(meta.claudeSessionId || '').slice(0, 8)}) on ${h.name || meta.host} → ${id}${rport ? ` (tools tunnel :${rport} revived)` : ''}`);

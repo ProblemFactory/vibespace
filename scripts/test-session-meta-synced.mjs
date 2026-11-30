@@ -14,8 +14,11 @@
 //   S3 a sync the file system does not do at all (ENOTSUP): the record lands, said once (renameSynced's own law)
 //   S4 (主开发 r6559) a BULK moment's first record (a paced resume-all's create, the boot's readopt of orphans): written here and now with
 //      NO sync on the loop, its synced copy handed to the store writer at once. RED: the bulk not told apart (a sync on the loop)
-//   S5 THE CALLERS, by their text: the paced bulk resume's create passes bulk (data.resume && data.bulk), the boot's readopt passes bulk;
-//      no other caller does (a person's start and an agent's create keep the synced first record)
+//   S5 THE HUB's OWN RULE by its text (主开发 r6682): one synced first record a 5 s window, a client's bulk word only adds; the roads that
+//      start many named (the paced resume says bulk; the boot's readopt; a saved preset's loop says nothing — the window folds it)
+//   S6 five first records in ONE turn: one sync on the loop, four synced copies handed to the store writer (RED: d31541c4d's rule)
+//   S7 five 15 ms apart inside the window: one sync. S8 a single start after a quiet time: synced at its moment (RED: all made bulk)
+//   S4's second red: the bulk without its hand-off (never handed: unsynced for ever)
 // Run: node scripts/test-session-meta-synced.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -54,10 +57,13 @@ function placeSync(file, code) {
 }
 
 // the release's first write, word for word, its witness planted (the red copies)
-const NEW = "    timedSync('session-meta.write', () => FC.renameSynced(tmp, fp, text, { sync: !bulk, where: 'a conversation\\'s first record (session-meta)', say: (l) => console.warn('[session] ' + l) }));\n";
+const NEW = "    timedSync('session-meta.write', () => FC.renameSynced(tmp, fp, text, { sync: !viaWriter, where: 'a conversation\\'s first record (session-meta)', say: (l) => console.warn('[session] ' + l) }));\n";
+const RULE = "    const t0 = performance.now(), viaWriter = bulk || t0 - firstSyncedAt < firstSyncWindow;";
+const HAND = "    if (viaWriter) { pendingMeta.set(fp, text); storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: 0, produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) }); }";
 const OLD = (m) => "    timedSync('session-meta.write', () => { " + m + "fs.writeFileSync(tmp, text); fs.renameSync(tmp, fp); });\n";
 const RECORD = () => ({ name: 'A conversation', backend: 'claude', cwd: '/made/up', model: 'model-a', createdAt: 1700000000000 });   // made up
-const mk = (M, d) => M.create({ rootDir: d, BUFFERS_DIR: path.join(d, 'session-buffers'), META_DIR: path.join(d, 'session-meta'), activeSessions: new Map(), engine: {}, getHosts: () => null });
+// the hub's burst window (主开发 r6682) is the module's: a scene names its own (0: every single start syncs) — the hub's own is 5 s
+const mk = (M, d, win = 0) => M.create({ rootDir: d, BUFFERS_DIR: path.join(d, 'session-buffers'), META_DIR: path.join(d, 'session-meta'), activeSessions: new Map(), engine: {}, getHosts: () => null, firstSyncWindowMs: win });
 
 /** a conversation born: its FIRST record written by the module (the placed sync answering `code`), then read from the disk */
 const born = (M, tag, code, opts) => {
@@ -100,17 +106,65 @@ console.log('S4 a bulk moment\'s first record — no sync on the loop, its synce
   const s4 = born(REAL, 's4', null, { bulk: true });
   ok(s4.asked === 0 && s4.threw === null && s4.name === 'A conversation' && s4.temps === 0 && s4.handed, `S4 A BULK FIRST RECORD: on disk here and now (${s4.name ? 'whole' : 'missing'}), no sync on the loop (${s4.asked}), its synced copy handed to the store writer (${s4.handed})`, s4);
   PLANTS.clear();
-  const s4x = born(copyOf(SSP, [[NEW, NEW.replace('{ sync: !bulk, ', '{ sync: true, ').replace("    timedSync(", "    " + MARK('S4') + "timedSync(")]], 'the bulk not told apart'), 's4x', null, { bulk: true });
+  const s4x = born(copyOf(SSP, [[NEW, NEW.replace('{ sync: !viaWriter, ', '{ sync: true, ').replace("    timedSync(", "    " + MARK('S4') + "timedSync(")]], 'the bulk not told apart'), 's4x', null, { bulk: true });
   redIf((PLANTS.get('S4') || 0) > 0, `the copy's first write ran ${PLANTS.get('S4') || 0} time(s)`, s4x.asked >= 1, 'S4 RED CONTROL (the bulk not told apart): a sync on the loop for every conversation of a bulk', s4x);
+  PLANTS.clear();
+  const s4h = born(copyOf(SSP, [[HAND, "    " + MARK('S4h')]], 'the bulk without its synced copy'), 's4h', null, { bulk: true });
+  redIf((PLANTS.get('S4h') || 0) > 0, `the copy's hand-off site ran ${PLANTS.get('S4h') || 0} time(s)`, s4h.handed === false && s4h.asked === 0, 'S4 RED CONTROL (the bulk without its synced copy): never handed to the store writer — unsynced for ever', s4h);
 }
 
-console.log('S5 the callers of a first record, by their text');
+console.log('S5 the hub\'s own rule and the client roads, by their text (主开发 r6682)');
 {
-  const callers = ['src/ws-create.js', 'src/server/boot-restore.js', 'src/server/session-stdout.js', 'src/server/conversation-ops.js', 'server.js'];
-  const bulkAt = Object.fromEntries(callers.map((f) => [f, (srcOf(f).match(/\{ bulk: /g) || []).length]));
-  const wc = srcOf('src/ws-create.js'), br = srcOf('src/server/boot-restore.js');
-  ok(/\}, \{ bulk: !!\(data\.resume && data\.bulk === true\) \}\);/.test(wc) && /mode: 'chat' \}, \{ bulk: true \}\);/.test(br) && bulkAt['src/ws-create.js'] === 1 && bulkAt['src/server/boot-restore.js'] === 1 && bulkAt['src/server/conversation-ops.js'] === 0 && bulkAt['server.js'] === 0,
-    `S5 THE CALLERS: the paced bulk resume's create and the boot's readopt pass bulk; a person's start and an agent's create do not (${JSON.stringify(bulkAt)})`, bulkAt);
+  const ss = srcOf(SSP), wc = srcOf('src/ws-create.js'), br = srcOf('src/server/boot-restore.js'), lay = srcOf('src/lib/layout.js'), rp = srcOf('src/lib/resume-pacer.js');
+  const rule = ss.includes(RULE) && /const FIRST_SYNC_WINDOW_MS = 5000;/.test(ss) && !/bulk === false|single: true/.test(ss);
+  const hints = /\}, \{ bulk: !!\(data\.resume && data\.bulk === true\) \}\);/.test(wc) && /mode: 'chat' \}, \{ bulk: true \}\);/.test(br);
+  // the client roads that start many conversations: the paced resume (it says bulk), and a saved preset's loop of resumes (it says
+  // nothing — the hub's window folds it: this pin names the road; test-layout-dup-storm drives the real loadPreset over its own stand-in app)
+  const roads = { pacedResume: /bulk: true/.test(rp), presetLoop: /this\.app\.resumeSession\(stoppedMatch\.sessionId, stoppedMatch\.cwd/.test(lay) };
+  ok(rule && hints && roads.pacedResume && roads.presetLoop, `S5 THE HUB's OWN RULE (one synced first record a 5 s window; a client's bulk only adds, never single) and the roads that start many — the paced resume (says bulk), the boot's readopt (bulk), a saved preset's loop (says nothing: the window folds it)`, { rule, hints, roads });
+}
+
+// ── 主开发 r6682: THE HUB KEEPS THE LAW BY ITSELF — a burst of first records makes at most ONE sync on the loop ─────────────────────────
+/** a placed fsync counter over every record temp of a folder (a burst writes many files) */
+function placeDir(dir) {
+  const o = fs.openSync, s0 = fs.fsyncSync, fds = new Set(), asked = [];
+  fs.openSync = function (p, ...a) { const fd = o.call(this, p, ...a); if (typeof p === 'string' && p.startsWith(dir + path.sep) && p.includes('.json.tmp')) fds.add(fd); return fd; };
+  fs.fsyncSync = function (fd, ...a) { if (fds.has(fd)) asked.push(fd); return s0.call(this, fd, ...a); };
+  return { asked, restore: () => { fs.openSync = o; fs.fsyncSync = s0; } };
+}
+const SW = () => require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// a burst's window is the hub's own 5 s (a loaded machine's late timers stay inside it); S8 names a short one to pass it by a quiet time
+const burst = async (M, tag, { gapMs = 0, n = 5, win = 5000 } = {}) => {
+  const d = dirOf(tag), s = mk(M, d, win), dir = path.join(d, 'session-meta'), socks = Array.from({ length: n }, (_, k) => `vs-sms-${tag}-${k}`);
+  const pd = placeDir(dir); const handed = [];
+  try { for (const sock of socks) { s.writeSessionMeta(sock, RECORD()); handed.push(!!SW().pending(path.join(dir, sock + '.json'))); if (gapMs) await sleep(gapMs); } } finally { pd.restore(); }
+  const onDisk = socks.filter((k) => { try { return JSON.parse(bytes(path.join(dir, k + '.json'))).name === 'A conversation'; } catch { return false; } }).length;
+  return { syncs: pd.asked.length, handed: handed.filter(Boolean).length, onDisk, s, dir };
+};
+console.log('S6 a burst of first records in ONE turn — one sync on the loop, the rest through the store writer');
+{
+  const s6 = await burst(REAL, 's6');
+  ok(s6.syncs === 1 && s6.handed === 4 && s6.onDisk === 5, `S6 FIVE FIRST RECORDS IN ONE TURN: ${s6.syncs} sync on the loop, ${s6.handed} synced copies handed to the store writer, all ${s6.onDisk} on disk at their moment`, { syncs: s6.syncs, handed: s6.handed, onDisk: s6.onDisk });
+  PLANTS.clear();
+  const s6x = await burst(copyOf(SSP, [[RULE, "    const t0 = performance.now(), viaWriter = " + MARK('S6').replace('; ', ' || ') + "bulk;"]], 'the tip\'s rule (the client\'s word alone)'), 's6x');
+  redIf((PLANTS.get('S6') || 0) > 0, `the copy's rule ran ${PLANTS.get('S6') || 0} time(s)`, s6x.syncs === 5, `S6 RED CONTROL (d31541c4d's rule: the client's word alone): ${s6x.syncs} syncs on the loop for one burst`, { syncs: s6x.syncs });
+}
+console.log('S7 a short burst across turns — one sync on the loop');
+{
+  const s7 = await burst(REAL, 's7', { gapMs: 15 });
+  ok(s7.syncs === 1 && s7.handed === 4 && s7.onDisk === 5, `S7 FIVE FIRST RECORDS 15 ms APART (inside the window): ${s7.syncs} sync on the loop, ${s7.handed} handed`, { syncs: s7.syncs, handed: s7.handed });
+}
+console.log('S8 a single start after a quiet time — synced at its moment');
+{
+  const s8 = await burst(REAL, 's8', { n: 1, win: 100 }); await sleep(150);
+  const pd = placeDir(s8.dir); try { s8.s.writeSessionMeta('vs-sms-s8-late', RECORD()); } finally { pd.restore(); }
+  ok(s8.syncs === 1 && pd.asked.length === 1, `S8 A SINGLE START AFTER A QUIET TIME (past the window): its first record synced at its moment (${pd.asked.length})`, { first: s8.syncs, late: pd.asked.length });
+  PLANTS.clear();
+  const M8 = copyOf(SSP, [[RULE, "    const t0 = performance.now(), viaWriter = " + MARK('S8').replace('; ', ' || ') + "true;"]], 'everything made bulk');
+  const s8x = await burst(M8, 's8x', { n: 1, win: 100 }); await sleep(150);
+  const pdx = placeDir(s8x.dir); try { s8x.s.writeSessionMeta('vs-sms-s8x-late', RECORD()); } finally { pdx.restore(); }
+  redIf((PLANTS.get('S8') || 0) > 0, `the copy's rule ran ${PLANTS.get('S8') || 0} time(s)`, s8x.syncs === 0 && pdx.asked.length === 0, 'S8 RED CONTROL (everything made bulk): a person\'s single start is never synced at its moment', { first: s8x.syncs, late: pdx.asked.length });
 }
 
 report();
