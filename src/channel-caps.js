@@ -1756,6 +1756,27 @@ function consentChainText(chain, { t = defaultT } = {}) {
   if (!(page >= 1 && total >= 2 && page <= total)) return '';
   return t('Authorizing page {page}/{total}… (in the tab that opened)', { page, total });
 }
+/** B-5ab4 part B unit 2 (lane bl-vault; r6592 F1 / A8): THE ACCOUNT CARD's LINE on attachments fetched BY THEMSELVES — said only
+ *  while they are HELD: paused under the disk's floor (F1's two numbers when the read gave them), paused with the disk unread (A2),
+ *  or waiting on the vendor (its «slow down», its refusal's back-off, the background share of its minute) with the seconds left.
+ *  '' while it runs, while it is off (the size 0), or with no view. `auto` = the engine's autoView(account). */
+function autoFetchText(auto, { t = defaultT, vendor = '' } = {}) {
+  const a = auto && typeof auto === 'object' ? auto : null;
+  if (!a || num(a.mb) === 0) return '';
+  const gb = (n) => `${Math.round(n / 107374182.4) / 10} GB`;   // r6592's own form: «4.1 GB free; it pauses below 5 GB»
+  const p = a.paused && typeof a.paused === 'object' ? a.paused : null;
+  if (p && p.why === 'low') {
+    const free = num(p.free), floor = num(p.floor);
+    return free !== null && floor > 0 ? t('Fetching attachments by themselves: paused — the disk is low ({free} free; it pauses below {floor})', { free: gb(free), floor: gb(floor) })
+      : t('Fetching attachments by themselves: paused — the disk is low');
+  }
+  if (p && p.why === 'unread') return t('Fetching attachments by themselves: paused — the disk\'s free space could not be read');
+  const w = a.waiting && typeof a.waiting === 'object' ? a.waiting : null, n = w ? num(w.sec) : null;
+  if (!w || !(n > 0)) return '';
+  if (w.code === 'rate-limited') return t('Fetching attachments by themselves: waiting — {vendor} asked to slow down ({n} s)', { vendor, n });
+  if (w.code === 'backoff') return t('Fetching attachments by themselves: waiting — {vendor} refused the last fetch; it tries again ({n} s)', { vendor, n });
+  return t('Fetching attachments by themselves: waiting — the background share of {vendor}\'s minute is spent ({n} s)', { vendor, n });
+}
 /** lane lark-signin-dialog (the owner 2026-10-26: his Re-authorize dialog finished 77 s after the consent LANDED — it waited for
  *  the pass after it): THE END OF A CONSENT as the sign-in dialog reads it off ONE account's `channels-updated` row. The engine
  *  stamps `lastAuthAt` when a consent lands (success or failure), so a stamp other than `base` (the row's when the consent
@@ -1787,6 +1808,7 @@ function narrowRowVerdict(flow, scopes = []) {
 
 module.exports = {
   consentChainText, narrowRowVerdict,   // lane lark-consent-chain
+  autoFetchText,   // B-5ab4 part B unit 2 (lane bl-vault): the account card's line on the fetch by itself
   consentEndOf,   // lane lark-signin-dialog
   sendWhyText, threadWhyText, reactWhyText, reactReadText, refusedScopeText,
   CONV_CAPS_TTL_MS, HOST_FACTS_TTL_MS, PUSH_HEARTBEAT_MS, SCAN_SOURCE_ORDER, OFFER_WHAT,

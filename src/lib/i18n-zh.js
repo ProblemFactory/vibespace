@@ -17449,4 +17449,10 @@ export default {
   "5 GB": "5 GB",   // B-5ab4 unit 2: the size fetched by itself
   "10 GB": "10 GB",   // B-5ab4 unit 2: the size fetched by itself
   "No limit": "不限",   // B-5ab4 unit 2: the size fetched by itself
+  "Fetching attachments by themselves: paused — the disk is low ({free} free; it pauses below {floor})": "自动下载附件：已暂停 — 磁盘空间不足（剩余 {free}；低于 {floor} 时暂停）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
+  "Fetching attachments by themselves: paused — the disk is low": "自动下载附件：已暂停 — 磁盘空间不足",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
+  "Fetching attachments by themselves: paused — the disk's free space could not be read": "自动下载附件：已暂停 — 无法读取磁盘的剩余空间",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
+  "Fetching attachments by themselves: waiting — {vendor} asked to slow down ({n} s)": "自动下载附件：等待中 — {vendor} 要求放慢速度（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
+  "Fetching attachments by themselves: waiting — {vendor} refused the last fetch; it tries again ({n} s)": "自动下载附件：等待中 — {vendor} 拒绝了上一次下载；稍后重试（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
+  "Fetching attachments by themselves: waiting — the background share of {vendor}'s minute is spent ({n} s)": "自动下载附件：等待中 — {vendor} 每分钟额度中留给后台的份额已用完（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
 };

@@ -462,6 +462,9 @@ function accountLines(app, a, kinds) {
     if (auth.renews) hl.title = t('The sign-in renews itself while this instance runs — re-authorize only if the instance is off for more than {days} days.', { days: Math.round((Number(auth.renewWindowMs) || 7 * 86400e3) / 86400e3) });
     out.push(hl);
     if (chainWords) out.push(chainLine());   // lane lark-consent-chain
+    // B-5ab4 part B unit 2 (lane bl-vault): the fetch BY ITSELF, said only while it is held (paused: the disk; waiting: the vendor)
+    const autoWords = chanCaps.autoFetchText(a.auto, { t, vendor: a.vendor ? t(a.vendor) : (a.label || a.kind) });
+    if (autoWords) { const n = noteLine('chan-sec-note', autoWords); n.dataset.chanAuto = a.id; out.push(n); }
     // owner ruling (2026-09-28): the HELD sign-in lacks the reactions read scope — "can be read after one Re-authorize",
     // or (the last consent was narrowed because the vendor refused it) the vendor's refusal BY NAME; one verb.
     // lane lark-search-poll (§5.3): ONE line for EVERY declared grant the sign-in lacks — an account predating both lanes

@@ -17448,4 +17448,10 @@ export default {
   "5 GB": "5 GB",   // B-5ab4 unit 2: the size fetched by itself
   "10 GB": "10 GB",   // B-5ab4 unit 2: the size fetched by itself
   "No limit": "無制限",   // B-5ab4 unit 2: the size fetched by itself
+  "Fetching attachments by themselves: paused — the disk is low ({free} free; it pauses below {floor})": "添付ファイルの自動取得：一時停止中 — ディスクの空きが少なくなっています（空き {free}、{floor} を下回ると一時停止します）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
+  "Fetching attachments by themselves: paused — the disk is low": "添付ファイルの自動取得：一時停止中 — ディスクの空きが少なくなっています",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
+  "Fetching attachments by themselves: paused — the disk's free space could not be read": "添付ファイルの自動取得：一時停止中 — ディスクの空き容量を読み取れませんでした",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
+  "Fetching attachments by themselves: waiting — {vendor} asked to slow down ({n} s)": "添付ファイルの自動取得：待機中 — {vendor} から速度を落とすよう求められました（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
+  "Fetching attachments by themselves: waiting — {vendor} refused the last fetch; it tries again ({n} s)": "添付ファイルの自動取得：待機中 — {vendor} が前回の取得を拒否しました。もう一度試します（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
+  "Fetching attachments by themselves: waiting — the background share of {vendor}'s minute is spent ({n} s)": "添付ファイルの自動取得：待機中 — {vendor} の 1 分あたりの枠のうちバックグラウンド用の分を使い切りました（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
 };
