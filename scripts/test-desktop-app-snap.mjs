@@ -52,8 +52,8 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, vncEnv, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
-import { endId } from './lib/ends-by-identity.mjs';   // the kill law in a suite: a pid AND its start, read again at the signal
-import { sessionMembers, endSession, unmountKnown } from './lib/snap-teardown.mjs';   // row B-ee63: the private session's teardown
+import { idOf } from './lib/ends-by-identity.mjs';   // the kill law in a suite: a pid AND its start, read again at the signal
+import { endOwnSessions, unmountKnown, TERM_BOUND_MS } from './lib/snap-teardown.mjs';   // row B-ee63: the private sessions' teardown
 
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -94,13 +94,18 @@ let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
   if (chrome) { try { process.kill(-chrome.pid, 'SIGKILL'); } catch {} try { chrome.kill('SIGKILL'); } catch {} }
-  // ROW B-ee63 (主开发 r6548): the PRIVATE SESSION each server's own DETACHED spawn made (its session id = that spawn's pid) —
-  // its members found by their stat's session field (never a name, a pattern, a parent link or an environ), TERM by identity
-  // first (the document portal and the files service's FUSE daemon unmount themselves on TERM), a bounded wait on their end
-  // as a fact, then KILL by identity what stands (scripts/lib/snap-teardown.mjs endSession)
-  for (const s of servers) { const r = endSession(sessionMembers(s.pid)); if (r.stood.length) console.log(`  (the private session ${s.pid}: ${r.stood.length} member(s) still alive after KILL — ${r.stood.map((m) => m.pid).join(', ')})`); }
-  // the apps the product RECORDED (data/desktop-apps.json: each part's pid AND its start, the keeper's own record) — by identity
-  for (const a of worktrees.flatMap(appsOf)) for (const [part, pid] of Object.entries(a.pids || {})) if (pid) endId({ pid, starttime: (a.starts || {})[part] }, 'SIGKILL');
+  // ROW B-ee63 (主开发 r6548 / r6616): the sessions this run's own spawns made — each server's private bus (its DETACHED spawn) and
+  // each recorded app's (an app is started detached: its session id is its recorded pid) — each ANCHORED by the identity recorded
+  // at its spawn (a leader now of another start: not ours, nothing in it signalled, said); their members in ONE scan by the
+  // session field of each stat (never a name, a pattern, a parent link or an environ): TERM by identity (the document portal and
+  // the files service's FUSE daemon unmount themselves on TERM), a bounded wait on the fact, KILL by identity what stands
+  const parts = worktrees.flatMap(appsOf).flatMap((a) => Object.entries(a.pids || {}).filter(([, pid]) => pid).map(([part, pid]) => ({ pid: Number(pid), starttime: (a.starts || {})[part] })));
+  const ended = endOwnSessions([...servers.map((s) => s.lead || { pid: s.pid }), ...parts], { extra: parts });
+  for (const k of ended.skipped) console.log(`  (the session of ${k.lead && k.lead.pid}: ${k.why})`);
+  if (ended.killed.length) console.log(`  (${ended.killed.length} member(s) stood at the end of TERM's ${TERM_BOUND_MS} ms bound and were KILLed: ${ended.killed.map((m) => m.pid).join(', ')})`);
+  if (ended.survived.length) console.log(`  (${ended.survived.length} member(s) still alive after KILL: ${ended.survived.map((m) => m.pid).join(', ')})`);
+  // what no record proves is LEFT to the gate's reaper and SAID (F2): the device agent's pid file holds no start time
+  for (const h of homes) { const f = path.join(h, '.vibespace', 'agentd', 'state', 'agentd.pid'); let pid = 0; try { pid = Number(fs.readFileSync(f, 'utf8').trim()) || 0; } catch { } if (pid > 1 && idOf(pid) && !ended.members.some((m) => m.pid === pid)) console.log(`  (left to the gate's reaper: the device agent ${pid} under ${h} — its record holds no start time, so it is not signalled here)`); }
   // the KNOWN mount points of each home this run made (<home>/run/doc, <home>/run/gvfs) — never read from a mount table, each
   // asked of the unmount program once, never lazily: «not mounted» silent, «busy» said by name and its home left
   { const um = unmountKnown(homes); for (const l of um.lines) console.log(`  (${l})`); }
@@ -127,6 +132,7 @@ const bootServer = async (wt, name) => {
   const benv = { ...process.env, ...(await vncEnv()), PORT: String(port), HOME: home, XDG_RUNTIME_DIR: rt, VIBESPACE_SKIP_AGENT_HOOKS: '1', NO_AUTO_UPDATE: '1', CLAUDE_CMD: '/bin/false', CODEX_CMD: '/bin/false', DBUS_SESSION_BUS_ADDRESS: '' };
   delete benv.AT_SPI_BUS_ADDRESS;
   const s = spawn(DBUS, ['--', process.execPath, 'server.js'], { cwd: wt, detached: true, env: benv, stdio: ['ignore', 'pipe', 'pipe'] });
+  s.lead = idOf(s.pid);   // row B-ee63 F1: the session's ANCHOR — its leader's pid AND start, read at the spawn
   s.stdout.on('data', (d) => log.push(String(d))); s.stderr.on('data', (d) => log.push(String(d)));
   servers.push(s);
   let up = false; for (let i = 0; i < 160 && !up; i++) { try { await fetch(`http://127.0.0.1:${port}/api/home`); up = true; } catch { await sleep(250); } }
