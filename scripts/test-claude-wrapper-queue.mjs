@@ -10,8 +10,11 @@
 //      without the binary ($VS_CLAUDE_BIN, `claude` on PATH, $HOME/.local/bin/claude):
 //      ① Stop: the mid-turn frame never reaches the CLI (no request at the mock, nothing of it in the transcript), the
 //        wrapper says queue_dropped with its words, and nothing runs after the interrupt
-//      ② CONTROL: a copy of the wrapper with the hold switched off — the SAME frame RUNS right after the interrupt (the
-//        vendor behaviour the hold exists for; red here means the CLI changed: measure again)
+//      ② CONTROL: a copy of the wrapper with EVERY hold of ours switched off — the .354 gate and the Stop hold's branch (B-fcd6,
+//        «a Stop holds until the person speaks again»: it stops a turn the CLI begins by itself after a Stop) — the SAME frame RUNS
+//        right after the interrupt (the vendor behaviour the hold exists for; red here means the CLI changed: measure again)
+//      ②b (B-fcd6, 主开发 r6290) the SAME scene with only the .354 gate cut: the CLI begins its own turn for the frame it queued,
+//        and the Stop hold interrupts it on its init — nothing of it reaches the model, or a request already gone says so
 //      ③ the drain: held until the turn's `idle`, then ONE frame, run as a turn of its own (a plain user record in the
 //        transcript, never the CLI's queue-operation enqueue at send time)
 //      ④ a frame written in the SAME tick as the one that starts the turn (before the CLI has said a word) is held
@@ -33,6 +36,7 @@ import { spawn, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { freePorts, scratch, scratchDir, scratchHome, ONBOARDED_SOURCE, vncEnv, stopWrapper, endRootedProcesses, CHROME_STORE, CHROME_QUIET, handedCliCandidates, handedCliNamed, fencedVerdict, fencedProgram } from './scratch.mjs';
+import { anchored } from './scratch.mjs';   // B-fcd6 (主开发 r6290): the control's cuts fail by name when their line moves
 const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -157,15 +161,22 @@ if (fenced.act === 'red') {
   skips.push(`§A ①–⑤ + §B: ${n} checks`);
 } else {
   const LANE = path.join(REPO, 'data/bin/chat-wrapper.js');
-  // a copy of the wrapper with the HOLD switched off (every user frame forwarded at once — the pre-.354 behaviour)
-  const ctlDir = scratchDir('cwq-ctl-tree');
+  // a copy of the wrapper with EVERY HOLD OF OURS switched off (every user frame forwarded at once — the pre-.354 behaviour — and no
+  // Stop hold: B-fcd6, 主开发 r6290 — that hold stops the very turn this control exists to see), each cut by its named line
   const cwSrc = fs.readFileSync(LANE, 'utf8');
   const HOLD = 'if (!(turnBusy || cliOwesTurn || stopping) || !opensTurn(o)) { forwardUser(line, o, buffered); return; }';   // the gate line (2.369.361 adds the CLI-owes-a-turn clause, lane claude-steer-inject — and the Stop window, its acceptance r2)
-  const ctlSrc = cwSrc.replace(HOLD, '{ forwardUser(line, o, buffered); return; }');
-  fs.mkdirSync(path.join(ctlDir, 'data', 'bin'), { recursive: true });
-  fs.symlinkSync(path.join(REPO, 'src'), path.join(ctlDir, 'src'));
-  fs.writeFileSync(path.join(ctlDir, 'data', 'bin', 'chat-wrapper.js'), ctlSrc);
-  ok(cwSrc.split(HOLD).length === 2 && ctlSrc !== cwSrc, `the hold is ONE line in data/bin/chat-wrapper.js (the control switches exactly it off) — the CLI is ${path.basename(claudeBin)}`);
+  const STOP_HOLD = '      } else if (stopHold && !opened && !cliOwesTurn) {\n';   // B-fcd6: the Stop hold's branch at a turn's init (holdTurn)
+  const gateOff = anchored(cwSrc, HOLD, '{ forwardUser(line, o, buffered); return; }', 'the .354 gate');
+  const ctlSrc = anchored(gateOff, STOP_HOLD, '      } else if (false) {\n', 'the Stop hold\'s branch');
+  const treeOf = (name, src) => {
+    const d = scratchDir(name);
+    fs.mkdirSync(path.join(d, 'data', 'bin'), { recursive: true });
+    fs.symlinkSync(path.join(REPO, 'src'), path.join(d, 'src'));
+    fs.writeFileSync(path.join(d, 'data', 'bin', 'chat-wrapper.js'), src);
+    return path.join(d, 'data', 'bin', 'chat-wrapper.js');
+  };
+  const CTL = treeOf('cwq-ctl-tree', ctlSrc), GATE_OFF = treeOf('cwq-gate-off-tree', gateOff);
+  ok(cwSrc.split(HOLD).length === 2 && cwSrc.split(STOP_HOLD).length === 2 && ctlSrc !== gateOff && gateOff !== cwSrc, `the holds are ONE line each in data/bin/chat-wrapper.js — the .354 gate and the Stop hold's branch (the control switches exactly both off; ②b only the gate) — the CLI is ${path.basename(claudeBin)}`);
   const stopScript = async ({ send, recs, reqFor, transcript }) => {
     send(frame('LONG-A a long running turn', 'm-a'));
     await until(() => reqFor('LONG-A').length > 0, 30000);
@@ -176,14 +187,20 @@ if (fenced.act === 'red') {
     await sleep(3000); // the CLI's own queue ran the frame +27 ms after the interrupt (2.1.308) — 3 s is a hundredfold margin
     const b = reqFor('MARK-B')[0] || null;
     const tr = transcript();
-    return { bRan: !!b, bAfterStopMs: b ? b.t - stopAt : null, bInTranscript: tr.some((r) => S(r).includes('MARK-B')), drop: recs.find((r) => r.type === 'queue_dropped') || null, kinds: recs.filter((r) => r.__t >= stopAt && r.type !== '_stdin_ack' && r.type !== 'stream_event').map((r) => r.type + (r.subtype ? '/' + r.subtype : '') + (r.state ? ':' + r.state : '')) };
+    return { bRan: !!b, bAfterStopMs: b ? b.t - stopAt : null, bInTranscript: tr.some((r) => S(r).includes('MARK-B')), drop: recs.find((r) => r.type === 'queue_dropped') || null, held: recs.filter((r) => r.__t >= stopAt && r.type === 'result' && r.webui_stop_hold).map((r) => r.webui_stop_hold), kinds: recs.filter((r) => r.__t >= stopAt && r.type !== '_stdin_ack' && r.type !== 'stream_event').map((r) => r.type + (r.subtype ? '/' + r.subtype : '') + (r.state ? ':' + r.state : '')) };
   };
   const s1 = await realRun('stop', LANE, 15000, stopScript);
   ok(!s1.bRan && !s1.bInTranscript, '① Stop: the frame typed mid-turn NEVER reached the CLI — no request at the mock, nothing of it in the transcript', s1);
   ok(s1.drop && s1.drop.items.length === 1 && s1.drop.items[0].text === 'MARK-B typed while A runs' && s1.drop.items[0].msgId === 'm-b', '① …the wrapper said queue_dropped with its words and its bubble (they go back into the composer)', s1.drop);
   ok(!s1.kinds.some((k) => k === 'system/init'), '① …and NOTHING ran after the interrupt: no new turn started — no init (a frame the CLI queued itself starts with an init and NO state change)', s1.kinds);
-  const s2 = await realRun('stop-ctl', path.join(ctlDir, 'data', 'bin', 'chat-wrapper.js'), 15000, stopScript);
-  ok(s2.bRan && s2.bAfterStopMs !== null && s2.bAfterStopMs < 3000 && !s2.drop, `② CONTROL (the hold off): the CLI RUNS the frame it queued itself ${s2.bAfterStopMs} ms after the interrupt — what the hold exists for (if this goes red the CLI changed: measure again)`, s2);
+  const s2 = await realRun('stop-ctl', CTL, 15000, stopScript);
+  ok(s2.bRan && s2.bAfterStopMs !== null && s2.bAfterStopMs < 3000 && !s2.drop, `② CONTROL (every hold of ours off — the .354 gate and the Stop hold, B-fcd6): the CLI RUNS the frame it queued itself ${s2.bAfterStopMs} ms after the interrupt — what the hold exists for (if this goes red the CLI changed: measure again)`, s2);
+  // ②b (B-fcd6, 主开发 r6290): what the Stop hold adds in this scene — only the .354 gate cut, so the CLI queues the frame itself and
+  // begins its own turn for it after the interrupt: the hold interrupts that turn on its init and says it once on its result (by what
+  // woke it); nothing of it reaches the model — or a request already gone before the CLI read the hold's interrupt is said as such
+  const sh = await realRun('stop-hold', GATE_OFF, 15000, stopScript);
+  ok(!sh.drop && sh.kinds.includes('system/init') && sh.held.length === 1 && ['held', 'cli'].includes(sh.held[0].by) && (!sh.bRan || !!sh.held[0].late),
+    '②b (B-fcd6) the gate cut, the Stop hold on: the CLI begins its own turn for the frame it queued after the interrupt, and the Stop hold interrupts it on its init — said once on its result (by what woke it), nothing of it reaching the model unless its request had already gone, and then said as such', sh);
   const s3 = await realRun('drain', LANE, 4000, async ({ send, recs, reqFor, idleAt, transcript }) => {
     const aAt = send(frame('LONG-A a long running turn', 'm-a'));
     await until(() => reqFor('LONG-A').length > 0, 30000);
