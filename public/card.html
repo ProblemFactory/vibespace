@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WA0uwuqdPFgO8zwvN075uuIpay+RTmBrb61vq5NeqoI='; style-src 'sha256-G2uhfKe0J8BGy8GEhwUsCTZXDDZp1J/HoD12kjiHTIw='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UQANW4rx/A3LzW9BlkI7BMaGCfjHb/60+7H6juUfnME='; style-src 'sha256-G2uhfKe0J8BGy8GEhwUsCTZXDDZp1J/HoD12kjiHTIw='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{color-scheme:light dark;font:16px/1.45 system-ui,sans-serif}
@@ -57,7 +57,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     host_unreachable: { en: 'Its machine cannot be reached right now.', zh: '现在连不上它所在的机器。', ja: '今はそのマシンに接続できません。' },
     send_failed: { en: 'Not sent.', zh: '未发送。', ja: '送信されていません。' },
     unsent: { en: 'What you typed, not sent:', zh: '你输入但未发送的内容：', ja: '入力したが送信されていない内容：' },
-    offlinePress: { en: 'No connection — it may not have been sent.', zh: '没有连接 — 可能没有发送出去。', ja: '接続がありません — 送信されていない可能性があります。' },
+    offlinePress: { en: 'No connection — it may or may not have been sent. Read it again before anything else.', zh: '没有连接 — 可能已经发送，也可能没有。请先再读一遍，再做别的。', ja: '接続がありません — 送信されたかどうかわかりません。ほかのことをする前に、もう一度読んでください。' },
     reply_in_flight: { en: 'A reply to this is still being sent — read it again in a moment.', zh: '对这一项的回复仍在发送中 — 稍后再读一遍。', ja: 'この項目への返信はまだ送信中です — 少ししてからもう一度読んでください。' },
     readAgain: { en: 'Read it again', zh: '再读一遍', ja: 'もう一度読む' },
   };
@@ -113,6 +113,9 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     }
     if (cur.page !== 'ask') { parts.push(el('p', 'note', w('doorWhy')), door()); return draw(...parts); }
     if (it.status !== 'open') {
+      // r6440 THE MUST: «mine» is judged HERE, in the one closed draw every road reaches — the kept reply is the text this page sent
+      const mine = lastSent !== null && it.resolvedBy === 'reply' && !!it.reply && String(it.reply.text || '').trim() === String(lastSent).trim();
+      if (mine) { if (String(typed).trim() === String(lastSent).trim()) typed = ''; if (!note || note === w('changed') || note === w('answered')) note = w('wentThrough'); }   // a press's own «Sent.» stays
       if (it.reply && it.reply.text) parts.push(el('p', 'detail reply', it.reply.text));
       parts.push(el('p', 'note', note || w('answered')));
       if (typed.trim()) parts.push(el('p', 'note', w('unsent')), el('p', 'detail', typed));   // r6423 MUST 1: what was typed and not sent stays on screen
@@ -156,16 +159,13 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   }
   async function recheck(r0, reply) {
     const shown = cur.shown, r = await api(base);
-    const said = r0.net ? w('offlinePress') : r0.d.code === 'send_failed' ? '' : named(r0), and = (x) => (said ? said + ' ' + x : x);
+    // r6440 (1): a request CUT on the way may have landed — one honest sentence, and «Read it again» before any second Send
+    if (r0.net && (!r.ok || ((r.d.item || {}).status === 'open' && r.d.shown === shown))) { if (r.ok) cur = r.d; return render(w('offlinePress'), null, true); }
+    const said = r0.net ? '' : r0.d.code === 'send_failed' ? '' : named(r0), and = (x) => (said ? said + ' ' + x : x);
     if (!r.ok) return render(and(w('pressAgain')));
     cur = r.d;
     const it = cur.item || {};
-    if (it.status !== 'open') {
-      undoable = false;
-      const mine = reply && it.resolvedBy === 'reply' && it.reply && String(it.reply.text || '').trim() === String(lastSent || '').trim();   // r6423 (c): only the text THIS page sent
-      if (mine && String(typed).trim() === String(lastSent || '').trim()) typed = '';
-      return render(mine ? w('wentThrough') : w('answered'));
-    }
+    if (it.status !== 'open') { undoable = false; return render(); }   // the closed draw judges «mine» (r6440)
     render(cur.shown === shown ? and(w('pressAgain')) : w('changed'));
   }
   function say(text) { let n = root.querySelector('.say'); if (!n) { n = el('p', 'note say'); root.append(n); } n.textContent = text; }

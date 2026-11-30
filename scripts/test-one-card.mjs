@@ -46,7 +46,9 @@ const HTML = read('public/card.html');
 const SCRIPT = (HTML.match(/<script>([\s\S]*)<\/script>/) || [])[1] || '';
 const STYLE = (HTML.match(/<style>([\s\S]*)<\/style>/) || [])[1] || '';
 /** THE BUDGET (item 7): the RAW file's bytes — U1's measure; a later unit raises it only by a named line in its commit */
-const RAW_MAX = 14600;   // r6423's cure: + four words (unsent, a cut press, a reply in flight, read again) and the cure's branches — 14 464 raw
+const RAW_MAX = 15200;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw (a press's own «Sent.» kept), the cut press held (15 109 raw)
+/** THE BUDGET AS FETCHED (主开发 r6439): the whole page, every card kind, gzip at its highest level — judged at 24 KB (inside a fresh connection's second flight); ONE file */
+const GZIP_MAX = 24 * 1024;
 
 console.log('① the address (item 1): one closed list, one pattern');
 {
@@ -55,9 +57,10 @@ console.log('① the address (item 1): one closed list, one pattern');
   const bad = rows.filter(([h, want]) => CA.cardReturnOf(h) !== want).map(([h]) => h);
   ok(!bad.length && JSON.stringify(CA.CARD_KINDS) === JSON.stringify(['foryou']), `cardReturnOf: a card's fragment returns to /card.html + it, anything else nothing (${rows.length} rows; U1's one kind: foryou)`, bad);
   const u = [CA.cardUrlOf('https://hub.example', 'foryou', 'ut-1'), CA.cardUrlOf('https://hub.example/', 'foryou', 'ut-1'), CA.cardUrlOf('', 'foryou', 'ut-1'), CA.cardUrlOf(null, 'foryou', 'ut-1'),
-    CA.cardUrlOf('javascript:alert(1)', 'foryou', 'ut-1'), CA.cardUrlOf('https://hub.example/sub', 'foryou', 'ut-1'), CA.cardUrlOf('https://hub.example', 'outbox', 'p'), CA.cardUrlOf('https://hub.example', 'foryou', 'a b')];
-  ok(u[0].url === 'https://hub.example/card.html#foryou/ut-1' && !u[0].relative && u[1].url === u[0].url && u[2].url === '/card.html#foryou/ut-1' && u[2].relative && u[3].relative && u[4].relative && u[4].url === '/card.html#foryou/ut-1' && u[5].url === 'https://hub.example/sub/card.html#foryou/ut-1' && !u[5].relative && u[6] === null && u[7] === null,
-    'cardUrlOf: the instance\'s own address (an origin, or one with a path) + the card\'s path; none, or one that is not http(s) ⇒ the relative path, said; no address for a kind or id outside the rule', u);
+    CA.cardUrlOf('javascript:alert(1)', 'foryou', 'ut-1'), CA.cardUrlOf('https://hub.example/sub', 'foryou', 'ut-1'), CA.cardUrlOf('https://hub.example', 'outbox', 'p'), CA.cardUrlOf('https://hub.example', 'foryou', 'a b'),
+    CA.cardUrlOf('https://u:pw@hub.example', 'foryou', 'ut-1'), CA.cardUrlOf('https://u@hub.example/sub', 'foryou', 'ut-1')];
+  ok(u[0].url === 'https://hub.example/card.html#foryou/ut-1' && !u[0].relative && u[1].url === u[0].url && u[2].url === '/card.html#foryou/ut-1' && u[2].relative && u[3].relative && u[4].relative && u[4].url === '/card.html#foryou/ut-1' && u[5].url === 'https://hub.example/sub/card.html#foryou/ut-1' && !u[5].relative && u[6] === null && u[7] === null && u[8].relative && u[8].url === '/card.html#foryou/ut-1' && u[9].relative,
+    'cardUrlOf: the instance\'s own address (an origin, or one with a path) + the card\'s path; none, one that is not http(s), or one carrying a sign-in part (user:word@ — r6440 (3)) ⇒ the relative path, said; no address for a kind or id outside the rule', u);
   const lit = (SCRIPT.match(/const CARD_RE = \/(.+)\/;/) || [])[1];
   ok(!!lit && new RegExp(lit).source === CA.CARD_HASH_RE.source, 'the page\'s CARD_RE literal is the module\'s one pattern (the sign-in page writes the module\'s own source)', { page: lit, module: CA.CARD_HASH_RE.source });
 }
@@ -78,7 +81,7 @@ console.log('② the file (items 2, 6, 7): its policy, its census, its budget, i
   const fetches = (SCRIPT.match(/\bfetch\(/g) || []).length, paths = [...new Set([...SCRIPT.matchAll(/'(\/[^']*)'/g)].map((x) => x[1]))];
   ok(fetches === 1 && JSON.stringify(paths.sort()) === JSON.stringify(['/', '/api/user-todos/', '/login', '/reply'].sort()), 'ONE fetch in the page; its only paths: the For-you item routes (/api/user-todos/<id>, its /reply), /login (the sign-in link) and / (the door)', { fetches, paths });
   const raw = Buffer.byteLength(HTML), gz = zlib.gzipSync(Buffer.from(HTML), { level: 9 }).length;
-  ok(raw <= RAW_MAX, `the RAW bytes: ${raw} ≤ ${RAW_MAX} (item 7's ratchet) — gzip ${gz} (printed, not judged: compression is the hub's middleware)`, { raw, gz });
+  ok(raw <= RAW_MAX && gz <= GZIP_MAX, `THE BUDGET: as fetched (gzip, level 9) ${gz} ≤ ${GZIP_MAX} bytes (r6439) — and the RAW bytes ${raw} ≤ ${RAW_MAX} (item 7's deterministic ratchet)`, { raw, gz });
   const W = new Function(`return ${(SCRIPT.match(/const W = (\{[\s\S]*?\n {2}\});/) || [])[1] || 'null'};`)();
   const whole = (tbl) => Object.entries(tbl || {}).filter(([, v]) => !v || ['en', 'zh', 'ja'].some((l) => typeof v[l] !== 'string' || !v[l].trim())).map(([k]) => k);
   ok(!!W && Object.keys(W).length >= 30 && !whole(W).length, `the page's word table: ${W ? Object.keys(W).length : 0} rows, every one whole in en / zh / ja`, whole(W));
@@ -183,7 +186,7 @@ console.log('③ the page in a stand-in browser (items 1, 4, 5, 9, 10, 11)');
   await P.wait(); const gets0 = P.calls.filter((c) => c.method === 'GET').length; await P.click(P.button('Send'));
   ok(P.text().includes('Not sent — press again when ready.') && !P.text().includes('Not sent. Not sent') && P.box().value === 'my long typed reply' && P.calls.filter((c) => c.method === 'GET').length === gets0 + 1, '500 send_failed (item 4): ONE fresh read; still open with the same digest ⇒ «press again» said ONCE (r6423 (e)), the text kept, no second send by itself');
   await P.wait(); const posts0 = P.posts().length; await P.click(P.button('Send'));
-  ok(/No connection — it may not have been sent\. Not sent — press again when ready\./.test(P.text()) && P.box().value === 'my long typed reply' && P.posts().length === posts0 + 1, 'a rejected press (item 4; r6423 MUST 2): «it may not have been sent» — never «nothing was sent» — the text kept, nothing sent again by itself');
+  ok(/No connection — it may or may not have been sent\. Read it again before anything else\./.test(P.text()) && !/Not sent/.test(P.text()) && !P.button('Send') && !!P.button('Read it again') && P.box().value === 'my long typed reply' && P.posts().length === posts0 + 1, 'a CUT press (r6440 (1)): ONE honest sentence — never «not sent» — and only «Read it again» before any second Send; the text kept, nothing sent again by itself');
 }
 {
   let item = ITEM();
@@ -198,6 +201,33 @@ console.log('③ the page in a stand-in browser (items 1, 4, 5, 9, 10, 11)');
   ok(P.posts()[0].body.status === 'done' && P.posts()[0].body.shown === 'S-open' && /Marked done\./.test(P.text()) && !!P.button('Undo'), 'Done carries `shown`; drawn «Marked done.» with Undo');
   await P.wait(); await P.click(P.button('Undo'));
   ok(P.posts()[1].body.status === 'open' && P.posts()[1].body.shown === 'S-done' && /Open again\./.test(P.text()) && !!P.box(), 'Undo reopens it with the digest of the card it pressed; the open card is back');
+}
+// r6440 THE MUST: the page's OWN landed reply is never called «not sent» — «mine» is judged in the one closed draw both roads reach
+const mineRoad = async (script, road) => {
+  let item = ITEM(), gets = 0, posted = false;
+  const P = await page({ script, answers: (pth, o) => {
+    if (o.method === 'POST') { posted = true; const text = JSON.parse(o.body).text; item = { ...item, _landed: text }; return road === 'cut' ? 'reject' : { status: 409, body: { code: 'changed_since_shown' } }; }
+    gets++;
+    const landed = posted && (road === 'changed' || gets > 2);   // the cut road: the re-read right after the cut still finds it open (the hub still sending)
+    return readOf(landed ? { ...ITEM(), status: 'done', resolvedBy: 'reply', reply: { text: item._landed } } : ITEM());
+  } });
+  await P.wait(); await P.type('the reply that landed'); await P.click(P.button('Send'));
+  if (road === 'cut') { await P.wait(); await P.click(P.button('Read it again')); }
+  return P;
+};
+{
+  const cut = await mineRoad(SCRIPT, 'cut'), changed = await mineRoad(SCRIPT, 'changed');
+  ok(/It went through\./.test(cut.text()) && !cut.text().includes('What you typed, not sent') && /It went through\./.test(changed.text()) && !changed.text().includes('What you typed, not sent'),
+    'r6440 THE MUST: a cut press, the hold, «Read it again» finding the item answered by THIS page\'s text ⇒ «It went through.», no «not sent» block — and the «changed» road (the first send landed) the same', { cut: cut.text().slice(-160), changed: changed.text().slice(-160) });
+  const tip = anchored(SCRIPT, "      if (mine) { if (String(typed).trim() === String(lastSent).trim()) typed = ''; if (!note || note === w('changed') || note === w('answered')) note = w('wentThrough'); }   // a press's own «Sent.» stays\n", '', 'the closed draw\'s «mine» cut (the tip)');
+  const R = await mineRoad(tip, 'changed');
+  ok(R.text().includes('What you typed, not sent') && !/It went through/.test(R.text()), 'RED (the tip\'s draw): the same «changed» road calls the page\'s own landed reply «not sent»');
+}
+{
+  // r6440 (2): the app's own card says the new refusal through t(r.error) — the route's exact words have their zh and ja rows
+  const RT = read('src/routes/user-todos-reply.js'), words = (RT.match(/fail\(res, 'reply_in_flight', '([^']+)'\)/) || [])[1];
+  const row = (f) => read(f).includes('\n  ' + JSON.stringify(words) + ': ');
+  ok(!!words && row('src/lib/i18n-zh.js') && row('src/lib/i18n-ja.js'), 'r6440 (2): the reply_in_flight refusal\'s exact words are a row in the app\'s zh and ja dictionaries (the app card\'s t(r.error) reads them)', words);
 }
 // r6423's cure: the legs the round found missing, each red where a red can be planted
 const changedThenResolved = async (script) => {
