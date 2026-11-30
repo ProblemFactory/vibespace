@@ -916,15 +916,27 @@ console.log('⑪ THE OWN ROAD (lane vault-agent-own) — what an agent stored it
     // never the number. `shapeByNumber` is the leg as it read before (its red placed below at will: descriptors held, then freed)
     const keyOf = (c, byNumber) => ({ cmd: byNumber ? c.cmd : { form: /^\/proc\/\d+\/fd\/\d+$/.test(c.cmd || ''), names: c.cmdTarget }, args: c.args, argv0: c.argv0, detached: c.detached, stdio: c.stdio, cwd: c.cwd, env: Object.fromEntries(Object.entries(c.env || {}).filter(([k]) => k !== DOOR.MARK_ENV).sort()) });
     const shape = (c) => c && JSON.stringify(keyOf(c, false)), shapeByNumber = (c) => c && JSON.stringify(keyOf(c, true));
+    const fdOf = (c) => Number((/\/fd\/(\d+)$/.exec(c || '') || [])[1]);
     const legOf = async (mod, { hold = false, shapeOf = shape } = {}) => {
       const sets = [], P0 = capOf(), P1 = capOf(), P2 = capOf(), P3 = capOf();
-      let held = hold ? Array.from({ length: 4 }, () => fs.openSync('/dev/null', 'r')) : null;   // PLACED: four descriptors held over the first run (its program fd above them)
+      const held = [];   // r6583: THE PLACEMENT FORMED BY THE LEG'S OWN HAND — never by what the kernel happens to hand out
       const r0 = await sw.mk(mod, { isRootOwned: REAL, toolDigest: digestVouch, toolSealed: sealedVouch, spawnImpl: P0.spawn, lowerImpl: (pid, by) => sets.push(['none', pid, by]), agentEnv: ENVP }).run(RUNP);
-      if (held) { for (const fd of held) fs.closeSync(fd); held = null; }   // …and FREED between the runs (as another leg's descriptor closes under load): the next run's program fd takes a lower number
+      let placed = !hold, n0 = null;
+      if (hold) {   // the first run's program fd NUMBER is HELD by the leg across the second: it opens until it holds that very number (the lowest
+        // free one is handed first, so every lower one is then taken too) — a number another descriptor holds is waited for, a few turns,
+        // then the scene's own red by name; the second run's program fd CANNOT be that number
+        n0 = fdOf(P0.get() && P0.get().cmd);
+        for (let tries = 0; Number.isInteger(n0) && !placed && tries < 20; tries++) {
+          for (let i = 0; i < 4096; i++) { const fd = fs.openSync('/dev/null', 'r'); held.push(fd); if (fd >= n0) break; }
+          placed = held.includes(n0);
+          if (!placed) { for (const fd of held.splice(0)) fs.closeSync(fd); await new Promise((r) => setImmediate(r)); }
+        }
+      }
       const r1 = await sw.mk(mod, { isRootOwned: REAL, toolDigest: digestVouch, toolSealed: sealedVouch, spawnImpl: P1.spawn, spawnPriority: () => ({ priority: NICE }), lowerImpl: (pid, by) => sets.push(['lowered', pid, by]), agentEnv: ENVP }).run(RUNP);
+      for (const fd of held.splice(0)) fs.closeSync(fd);   // …and FREED after the second run
       const r2 = await sw.mk(mod, { isRootOwned: REAL, toolDigest: digestVouch, toolSealed: sealedVouch, spawnImpl: P2.spawn, spawnPriority: () => { throw new Error('no verdict'); }, lowerImpl: (pid, by) => sets.push(['threw', pid, by]), agentEnv: ENVP }).run(RUNP);
       const r3 = await sw.mk(mod, { isRootOwned: REAL, toolDigest: digestVouch, toolSealed: sealedVouch, spawnImpl: P3.spawn, spawnPriority: () => ({ priority: NICE }), lowerImpl: () => { throw Object.assign(new Error('gone'), { code: 'ESRCH' }); }, agentEnv: ENVP }).run(RUNP);
-      return { ok: [r0, r1, r2, r3].every((r) => r && r.ok), same: !!P0.get() && [P1, P2, P3].every((P) => shapeOf(P.get()) === shapeOf(P0.get())), sets: JSON.stringify(sets), argv0: P1.get() && P1.get().argv0, cmd: P1.get() && P1.get().cmd, cmds: [P0, P1, P2, P3].map((P) => P.get() && P.get().cmd), names: P1.get() && P1.get().cmdTarget };
+      return { ok: [r0, r1, r2, r3].every((r) => r && r.ok), same: !!P0.get() && [P1, P2, P3].every((P) => shapeOf(P.get()) === shapeOf(P0.get())), sets: JSON.stringify(sets), argv0: P1.get() && P1.get().argv0, cmd: P1.get() && P1.get().cmd, cmds: [P0, P1, P2, P3].map((P) => P.get() && P.get().cmd), names: P1.get() && P1.get().cmdTarget, placed, n0 };
     };
     const L = await legOf(DOOR);
     ok(L.ok && L.same && L.sets === JSON.stringify([['lowered', 99001, 5]]) && /^\/proc\/\d+\/fd\/\d+$/.test(L.cmd || '') && /\/gh$/.test(L.argv0 || ''),
@@ -932,10 +944,10 @@ console.log('⑪ THE OWN ROAD (lane vault-agent-own) — what an agent stored it
     // r5888 THE PLACEMENT AT WILL: descriptors held over the first run and freed before the next move the next run's program fd number. The leg reads the same
     // spawn (the same file named, the /proc form) — and the leg as it read before (the number compared) goes RED on it, as it did under load
     const Lh = await legOf(DOOR, { hold: true });
-    const fdOf = (c) => Number((/\/fd\/(\d+)$/.exec(c || '') || [])[1]);
-    ok(Lh.ok && Lh.same && fdOf(Lh.cmds[0]) !== fdOf(Lh.cmds[1]) && Lh.names === GHREAL_GH, 'B-7f18 (r5888): with descriptors PLACED over the first run and freed before the next, the program fd numbers differ, and the spawn is still the same — the same file named (the pinned gh), the same /proc form, argv, env and options', { cmds: Lh.cmds, names: Lh.names });
+    ok(Lh.placed, `r6583 THE PREMISE, FORMED: the leg holds the first run's program fd number (${Lh.n0}) across the second run — or this red says the scene could not form`, { n0: Lh.n0, cmds: Lh.cmds });
+    ok(Lh.ok && Lh.same && fdOf(Lh.cmds[0]) !== fdOf(Lh.cmds[1]) && Lh.names === GHREAL_GH, 'B-7f18 (r5888, r6583): with the first run\'s program fd number HELD by the leg across the second, the program fd numbers differ, and the spawn is still the same — the same file named (the pinned gh), the same /proc form, argv, env and options', { cmds: Lh.cmds, names: Lh.names });
     const Lr = await legOf(DOOR, { hold: true, shapeOf: shapeByNumber });
-    ok(Lr.ok && !Lr.same, 'RED (the leg as it read before: the fd NUMBER compared): the placed descriptors turn it red — the red read under load, formed at will', { cmds: Lr.cmds });
+    ok(Lr.placed && Lr.ok && !Lr.same, 'RED (the leg as it read before: the fd NUMBER compared): the held number turns it red — the red read under load, formed at will', { cmds: Lr.cmds });
     // RED CONTROL (scripts/mutant-copy.mjs, the anchor through scratch.mjs anchored()): the door with its set cut runs at the hub's priority
     const SRC7 = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
     let cut = null; try { cut = await legOf(M.load('src/server/vault-run-door.js', anchored(SRC7, 'if (by && child && child.pid) { try { lowerImpl(child.pid, by); } catch { } }', '', 'B-7f18 the set cut'), 'b7f18-noset')); } catch (e) { cut = { error: String(e && e.message).slice(0, 160) }; }
