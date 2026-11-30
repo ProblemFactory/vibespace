@@ -383,7 +383,7 @@ try {
     let echo13 = false, rcEcho13 = false, netEcho13 = false, sshDown13 = false;
     let netOut13 = 'Drive Z: is now connected to https://hub.example.test/dav.\r\n\r\nThe command completed successfully.\r\n';   // net use's answer (B-dfaf: the letter it chose)
     let netCheck13 = null;   // «net use Z:»'s own answer a leg names: a string (its table, exit 0) or a whole answer { code, stdout, stderr }; null ⇒ the table naming the mount's own address   // the stand-ins fail echoing what they were handed (S3's scenes: mount_webdav its URL, rclone its token, net use its password)
-    let netDel13 = null, base13 = null, netHold13 = null;   // netHold13: B-dfaf's cure round (its fresh read's S4) — a net use * the leg holds out until it says
+    let netDel13 = null, base13 = null, netHold13 = null, netOutSeen13 = null;   // netOutSeen13: r6271 — the machine's own receipt of a net use *, the S4 scene's premise as a FACT; netHold13: B-dfaf's cure round (its fresh read's S4) — a net use * the leg holds out until it says
     let netDel13x = null;   // B-dfaf's cure round: «net use Z: /delete /y»'s answer when a leg makes it fail; the leg's DAV base (null ⇒ the public https://hub.example.test; the tunnel's shape is http://127.0.0.1:<port>)
     // what a real `net use Z:` prints: a table — its remote name the tunnel's backslash form (the port after an at sign), or the URL form
     const table13 = (remote) => `Local name        Z:\r\nRemote name       ${remote}\r\nResource type     Disk\r\nStatus            OK\r\n# Opens           0\r\n# Connections     1\r\nThe command completed successfully.\r\n`;
@@ -396,6 +396,7 @@ try {
     const device = { runCmd: async (cmd, args, o = {}) => {
       asks.push({ cmd, args: [...args], stdin: o.stdin == null ? null : String(o.stdin), env: o.env || null });
       if (cmd === 'cmd' && args.length === 2 && /^net use [A-Z]:$/.test(args[1])) return netCheck13 && typeof netCheck13 === 'object' ? netCheck13 : { code: 0, stdout: netCheck13 || table13(own13()), stderr: '' };   // «net use Z:» — what the letter holds now
+      if (cmd === 'cmd' && netOutSeen13 && /^net use \* /.test(args[1] || '')) { const f = netOutSeen13; netOutSeen13 = null; f(); }   // r6271: the machine RECEIVED that net use — the scene's premise, a fact
       if (cmd === 'cmd' && netHold13 && /^net use \* /.test(args[1] || '')) await netHold13;   // its fresh read's S4: out until the leg says
       if (cmd === 'cmd' && args.length === 2 && /^net use [A-Z]: \/delete \/y$/.test(args[1]) && netDel13) return netDel13;   // B-dfaf's cure round: a delete that fails there
       if (cmd === 'cmd') return netEcho13 ? { code: 2, stdout: '', stderr: `System error 1326 has occurred: the password ${(o.env && o.env.VS_PASS) || ''} is not valid` } : { code: 0, stdout: netOut13, stderr: '' };   // Windows' cmd: none here — the leg reads what the device is handed
@@ -806,25 +807,38 @@ try {
       && fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8').includes('const fates = ((gone && gone.machineSides) || []).map((x) => driveFateText(x.side, x.drive, tr)).filter(Boolean);'),
       '⑬c its fresh read (S2, S3): after a hub restart this mount\'s tunnel port is not held — the letter naming its address is left and said (drive-port), never removed; the Unpair answers each mount\'s machine side (machineSides) and its toast words each — REDs: without the port check the drive is removed; the release\'s Unpair throws every answer away', JSON.stringify({ tRU, red: tR2U, ups, ups2 }));
     // its fresh read's S4: a push on the public road whose net use is out (its row not written yet) holds the same address — an Unmount meanwhile cannot tell whose the letter is
-    const fl13 = async (MMx) => {
+    // r6271 (the train's first-try red, PLACED and cured): the scene's premise is awaited as a FACT — the stand-in machine's own receipt
+    // of B's net use, or B's end (the scene unformed: red by that name) — never a count of loop turns; every part of both sides printed
+    const fl13 = async (MMx, { stall = 0, oldWait = false } = {}) => {
       clear(); const mm = mk(MMx, devHosts, 'windows'); let a = null, b = null, rel = null;
       for (const f of ['win13q1', 'win13q2']) fs.mkdirSync(path.join(D, 'share13', f), { recursive: true });
       await quiet(async () => { try { a = await mm.mountPush('h13', { folder: path.join(D, 'share13', 'win13q1'), mode: 'ro' }); } catch { } });
-      if (!a) return { err: 'not mounted' };
+      if (!a) return { scene: 'A was not mounted', out: false };
       clear(); netHold13 = new Promise((r) => { rel = r; });
+      const received = new Promise((r) => { netOutSeen13 = r; });
+      if (stall) { const f0 = mm._pushFolderChecks.bind(mm); mm._pushFolderChecks = async (...x) => { await new Promise((r) => setTimeout(r, stall)); return f0(...x); }; }   // THE WINDOW, placed: B's road to its net use held (no load, no signal)
       const netOut = () => asks.some((x) => x.cmd === 'cmd' && /^net use \* /.test(x.args[1] || ''));
       const l0 = console.log, w0 = console.warn; console.log = () => {}; console.warn = () => {};
       const bp = mm.mountPush('h13', { folder: path.join(D, 'share13', 'win13q2'), mode: 'ro' }).then((x) => { b = x; }, () => { });
-      for (let i = 0; i < 2000 && !netOut(); i++) await new Promise((r) => setImmediate(r));   // a fact, not a clock: B's net use is out
-      const out = netOut(); console.log = l0; console.warn = w0;
-      const ua = await unmount13(mm, a.id);
-      netHold13 = null; await quiet(async () => { rel(); await bp; });
-      return { out, ua, b: b && b.mountpoint };
+      let scene;
+      if (oldWait) { for (let i = 0; i < 2000 && !netOut(); i++) await new Promise((r) => setImmediate(r)); scene = netOut() ? 'out' : 'not out: the count of 2000 loop turns gave up first'; }   // stale-pins: kept — the leg's old wait, placed
+      else scene = await Promise.race([received.then(() => 'out'), bp.then(() => (netOut() ? 'out' : 'B ended before its net use'))]);
+      const out = scene === 'out';
+      console.log = l0; console.warn = w0;
+      const ua = out || oldWait ? await unmount13(mm, a.id) : null;
+      netOutSeen13 = null; netHold13 = null; await quiet(async () => { rel(); await bp; });
+      return { scene, out, ua, b: b && b.mountpoint };
     };
-    const fl = await fl13(MachineMounts);
-    const flr = await fl13(MMpre);
+    const fl = await fl13(MachineMounts), flr = await fl13(MMpre);
+    const sum13 = (x) => (x && x.ua ? `${x.ua.side || 'no side'}, asked ${x.ua.asked}, deleted ${x.ua.del.length}` : 'no Unmount');
     ok(fl.out === true && !!fl.ua && fl.ua.side === 'drive-shared' && fl.ua.asked === 0 && fl.ua.del.length === 0 && fl.b === 'Z:' && flr.out === true && !!flr.ua && JSON.stringify(flr.ua.del) === D1,
-      '⑬c its fresh read (S4): while another push of the same address is out on that machine (net use asked, its row not written), an Unmount says it cannot tell whose the letter is (drive-shared), nothing asked or removed — RED: without the count the drive that may be the new mount\'s is removed', JSON.stringify({ fl, red: flr && flr.ua }));
+      `⑬c its fresh read (S4): while another push of the same address is out on that machine (net use RECEIVED by the machine, its row not written — scene: product «${fl.scene}», red copy «${flr.scene}»), an Unmount says it cannot tell whose the letter is — product: ${sum13(fl)}; B's letter ${fl.b} — RED (without the count): ${sum13(flr)}`, JSON.stringify({ fl, flr }));
+    // r6271 PLACED AT WILL: a stall on B's road before its net use — the leg's OLD wait (a count of 2000 loop turns) gives up first and
+    // reads the scene unformed (the false conjunct the train's line did not print); the cured wait (the machine's receipt) waits it out
+    const STALL13 = 250;
+    const flo = await fl13(MMpre, { stall: STALL13, oldWait: true }), fls = await fl13(MachineMounts, { stall: STALL13 }), flsr = await fl13(MMpre, { stall: STALL13 });
+    ok(flo.out === false && fls.out === true && !!fls.ua && fls.ua.side === 'drive-shared' && fls.ua.asked === 0 && fls.ua.del.length === 0 && flsr.out === true && !!flsr.ua && JSON.stringify(flsr.ua.del) === D1,
+      `⑬c r6271 PLACED: a ${STALL13} ms stall on the other push's road before its net use — the leg's OLD wait reads «${flo.scene}» (the train's first-try red); the cured wait reads «${fls.scene}» / «${flsr.scene}»: the product ${sum13(fls)}, the red copy ${sum13(flsr)}`, JSON.stringify({ flo, fls, flsr }));
     // (d) a re-mount says the new mount's own sentence AND the removed mount's drive — never one for the other
     const tId = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? p[k] : m)), said13 = (s) => 'SAID:' + s.code;
     const rms = await push13(MMold, devHosts, 'windows', 'win13rs');
