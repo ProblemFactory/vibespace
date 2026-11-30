@@ -622,6 +622,10 @@ await guard('§8 (B-fcd6) once this CLI has named a frame, a follow-up init with
 // file it held: the WITNESS that the hold was in force (r5135 law 1). The run releases on the first of two facts: the CLI READ the
 // interrupt (the stand-in's own capture of its stdin), or the tool's turn went on without it and its result CARRIED the handed frame
 // to the model (the stand-in's record) — the B-28b1 law's red. Each call's RED CONTROL is a copy with that call where it stood.
+// THE WITNESS READS ITS FACT WHERE IT STANDS (主开发 r6272, train 2.369.426's third proof: §8b's witness and its red read «no held file»
+// on a first try, every product fact standing): the hold makes its mark EMPTY and then writes the name, and a read between the two
+// parses nothing — so each scene waits for a mark that NAMES its file, under a named bound, and is red by that name when it never
+// stands. PLACED AT WILL below: a stall between the mark's creation and its name (SYNC_HOLD_MARK_STALL_MS).
 console.log('§8b the Stop reaches the CLI before any of its road\'s file calls: the REAL chat-wrapper over the stand-in CLI, each call HELD');
 await guard('§8b', async () => {
   const { spawn } = await import('node:child_process');
@@ -646,7 +650,8 @@ await guard('§8b', async () => {
     "if (E.SYNC_HOLD_CHUNK) { const si = process.stdin, emit = si.emit; si.emit = function (ev, d, ...a) { if (ev === 'data') { const t = String(d); if (t.includes('\"subtype\":\"interrupt\"') && t.includes(E.SYNC_HOLD_CHUNK)) chunk = true; } return emit.call(this, ev, d, ...a); }; }   // the WITNESS: the Stop and the later frame in ONE stdin chunk",
     "const hold = (file) => {",
     "  done = true;",
-    "  try { fs.writeFileSync(MARK, JSON.stringify({ file: String(file || ''), chunk })); } catch (e) { }",
+    "  const text = JSON.stringify({ file: String(file || ''), chunk }), stall = Number(E.SYNC_HOLD_MARK_STALL_MS) || 0;",
+    "  try { if (!stall) fs.writeFileSync(MARK, text); else { const fd = fs.openSync(MARK, 'w'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, stall); fs.writeSync(fd, text); fs.closeSync(fd); } } catch (e) { }   // r6272 (2): the stall, placed in the witness's window",
     "  const sab = new Int32Array(new SharedArrayBuffer(4)), end = Date.now() + 30000;   // the run releases it; 30 s only names a run that never did",
     "  while (!fs.existsSync(REL) && Date.now() < end) Atomics.wait(sab, 0, 0, 10);",
     "};",
@@ -669,13 +674,18 @@ await guard('§8b', async () => {
     const step = async (name, fn, ms = 30000) => { if (out.missed) return false; const got = await until(fn, ms); if (!got) out.missed = name; return got; };
     const interrupts = () => (fs.existsSync(f.cap) ? fs.readFileSync(f.cap, 'utf8').split('\n').filter((l) => /"subtype":"interrupt"/.test(l)).length : 0);
     const logText = () => { try { return fs.readFileSync(f.log, 'utf8'); } catch { return ''; } };
-    const heldFile = () => { try { return JSON.parse(fs.readFileSync(f.mark, 'utf8')).file; } catch { return null; } };
-    return { w, f, recs, out, step, interrupts, logText, heldFile };
+    // r6272 (3): the hold's mark as a FACT — it names the file it held (a mark listed before its name was written is no mark yet)
+    const markOf = () => { try { const m = JSON.parse(fs.readFileSync(f.mark, 'utf8')); return m && typeof m.file === 'string' && m.file ? m : null; } catch { return null; } };
+    const heldFile = () => (markOf() || {}).file || null;
+    /** the step's fact: the mark names its file — and the FIRST SIGHT of the mark is kept as the release read it (once, the moment
+     *  it existed): the placement's witness that a read there can name nothing */
+    const marked = () => { if (out.firstSight === undefined && fs.existsSync(f.mark)) out.firstSight = heldFile(); return !!markOf(); };
+    return { w, f, recs, out, step, interrupts, logText, heldFile, markOf, marked };
   };
   // THE FIRST STOP's ROAD: a tool turn, a frame handed while it runs (and, for 'kept', a long frame HELD in the queue: its kept file
   // goes when the Stop drops it), then the Stop (for 'receipt' a Stop line that asks a receipt), the chosen call held
-  const scene = async (wrapperPath, tag, kind) => {
-    const S = start(wrapperPath, tag, { SYNC_HOLD_KIND: kind }), { w, f, recs, out, step } = S;
+  const scene = async (wrapperPath, tag, kind, { stallMs = 0 } = {}) => {
+    const S = start(wrapperPath, tag, { SYNC_HOLD_KIND: kind, ...(stallMs ? { SYNC_HOLD_MARK_STALL_MS: String(stallMs) } : {}) }), { w, f, recs, out, step } = S;
     try {
       await step('the wrapper wrote its session file', () => fs.existsSync(path.join(f.dir, 's.json')));
       w.stdin.write(ad.formatChatInput('TOOL-A LONG- run a slow command', 'm-a').stdinPayload + '\n');
@@ -690,7 +700,7 @@ await guard('§8b', async () => {
       fs.writeFileSync(f.arm, 'armed');   // the hold takes the FIRST such call from here on: the Stop's own
       const stopLine = kind === 'receipt' ? JSON.stringify({ ...JSON.parse(ad.formatInterrupt()), webui_receipt: true }) : ad.formatInterrupt();
       w.stdin.write(stopLine + '\n');
-      if (await step('the hold reached (the wrapper inside the call)', () => fs.existsSync(f.mark), 15000)) {
+      if (await step('the hold reached (the wrapper inside the call): its mark names the file it held', S.marked, 15000)) {
         out.heldFile = S.heldFile();
         const carried = () => lines(f.dlv).slice(d0).some((x) => x.how === 'tool_result' || x.how === 'request');
         if (!(await until(() => S.interrupts() > 0 || carried(), 10000))) out.missed = out.missed || 'neither the CLI\'s read of the interrupt nor a carried frame within 10 s of the hold';
@@ -731,6 +741,9 @@ await guard('§8b', async () => {
   const KINDS = ['handed', 'droplog', 'kept', 'receipt'];
   const firstRoad = Promise.all(KINDS.flatMap((kind) => [scene(path.join(REPO, 'data/bin/chat-wrapper.js'), 'tip-' + kind, kind), scene(RED[kind], 'release-' + kind, kind)]));
   firstRoad.catch(() => { });   // handled where it is awaited (below): never an unhandled rejection while the second road runs
+  // r6272 (2) PLACED AT WILL: the hosted first try's window — the hold's mark stands EMPTY for 500 ms before its name is written
+  const placedRun = scene(path.join(REPO, 'data/bin/chat-wrapper.js'), 'placed-droplog', 'droplog', { stallMs: 500 });
+  placedRun.catch(() => { });
   const judgeFirst = (runs) => { for (const [i, kind] of KINDS.entries()) {
     const cur = runs[2 * i], red = runs[2 * i + 1];
     ok(!cur.missed && FILE[kind].test(String(cur.heldFile || '')), `§8b WITNESS (${kind}): the hold was in force on the Stop's own call — ${WORDS[kind]}, the file it held named`, cur);
@@ -761,8 +774,8 @@ await guard('§8b', async () => {
       const both = ad.formatInterrupt() + '\n' + picFrame('MARK-C2 held after the Stop, the same picture', later) + '\n';
       out.bytes = Buffer.byteLength(both);
       w.stdin.write(both);   // ONE write under PIPE_BUF (4096 bytes): the pipe hands it over whole
-      if (await step('the hold reached (the drop\'s line, owed after the unlink)', () => fs.existsSync(f.mark), 15000)) {
-        let m = {}; try { m = JSON.parse(fs.readFileSync(f.mark, 'utf8')); } catch { }
+      if (await step('the hold reached (the drop\'s line, owed after the unlink): its mark names the file it held', S.marked, 15000)) {
+        const m = S.markOf() || {};
         out.heldFile = m.file || null; out.oneChunk = m.chunk === true;
         out.standsAtHold = out.kept.length === 1 && fs.existsSync(path.join(img, out.kept[0]));
         fs.writeFileSync(f.rel, 'go');
@@ -800,7 +813,7 @@ await guard('§8b', async () => {
       await step('the first turn\'s interrupted result (the window open, the CLI\'s turn ended)', () => recs.slice(nStop).some((r) => r.type === 'result'), 15000);
       fs.writeFileSync(f.arm, 'armed');
       w.stdin.write(ad.formatInterrupt() + '\n');   // the SECOND Stop, inside the window
-      if (await step('the hold reached (the second Stop\'s drop line)', () => fs.existsSync(f.mark), 15000)) {
+      if (await step('the hold reached (the second Stop\'s drop line): its mark names the file it held', S.marked, 15000)) {
         out.heldFile = S.heldFile();
         out.heldSaidFirst = /a second Stop inside the window: held/.test(S.logText());
         fs.writeFileSync(f.rel, 'go');
@@ -813,6 +826,9 @@ await guard('§8b', async () => {
   };
   const [runs, [cur2, red2], [cur3, red3]] = await Promise.all([firstRoad, Promise.all([second(path.join(REPO, 'data/bin/chat-wrapper.js'), 'tip-second'), second(RED2, 'release-second')]), chunkRoad]);
   judgeFirst(runs);
+  const placed = await placedRun;
+  ok(placed.firstSight === null && !placed.missed && FILE.droplog.test(String(placed.heldFile || '')) && placed.interruptWhileHeld === true && placed.carriedWhileHeld === false && placed.dropLine === true,
+    '§8b PLACED (r6272): a stall between the hold mark\'s creation and its name — read ONCE at its first sight (the release\'s witness) the mark names NO file: the hosted first try, formed at will; read where it stands (a mark that names its file, waited for) it names the drop\'s log — and every product fact stands (the interrupt read while held, nothing carried, the drop line written)', placed);
   ok(!cur3.missed && cur3.oneChunk === true && /chat-wrapper\.log$/.test(String(cur3.heldFile || '')) && cur3.bytes < 4096 && cur3.standsAtHold === true,
     '§8b THE SAME CHUNK (r5457 (1)): a Stop and a frame with the same picture in ONE stdin chunk (the preload\'s witness) — at the batch\'s end, after the owed unlink ran, the kept file the new held copy names still stands', cur3);
   ok(!red3.missed && red3.oneChunk === true && red3.standsAtHold === false,
