@@ -563,15 +563,17 @@ console.log('⑨ THE REAL CONSUMER (acp-events) under server.js\'s REAL engine l
     {
       const f = sideOf('w-r6398-tok'); side('w-r6398-tok', 'claude-sonnet-4-6');
       const late = (Mod) => {
-        let first = true, letGo; const held = new Promise((r) => { letGo = r; });
-        const fsp = { stat: (...x) => fs.promises.stat(...x), readFile: async (...x) => { if (first) { first = false; await held; return JSON.stringify({ agy: { model: 'claude-sonnet-4-6' } }); } return fs.promises.readFile(...x); } };   // the first read: what the file said when it began (Claude), answered late
-        return { facts: Mod.createSideFacts({ fsp }), letGo };
+        let first = true, letGo, entered; const held = new Promise((r) => { letGo = r; }), inside = new Promise((r) => { entered = r; });
+        // the first read: what the file said when it began (Claude), answered late — it says when it has ENTERED the reader (r6426: the
+        // renew is ordered after that fact, never after a sleep: a renew whose read met the held first read would wait for it for ever)
+        const fsp = { stat: (...x) => fs.promises.stat(...x), readFile: async (...x) => { if (first) { first = false; entered(); await held; return JSON.stringify({ agy: { model: 'claude-sonnet-4-6' } }); } return fs.promises.readFile(...x); } };
+        return { facts: Mod.createSideFacts({ fsp }), letGo, inside };
       };
       const run = async (Mod) => {
         side('w-r6398-tok', 'claude-sonnet-4-6');
-        const { facts, letGo } = late(Mod);
+        const { facts, letGo, inside } = late(Mod);
         const p1 = facts.load(f);   // the first read: the file says Claude, its answer held back
-        await alive(new Promise((r) => setTimeout(r, 20)));
+        await alive(inside);   // r6426: the first read has ENTERED the reader — only then the renew
         side('w-r6398-tok', 'gemini-4-argon-high');
         await alive(facts.renew(f, { afterMs: 0 }));   // the renew's own read: Gemini
         letGo(); await alive(p1);   // the overtaken read lands now

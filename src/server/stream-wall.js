@@ -175,8 +175,8 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
     try { if (wrapperMetaPrime) wrapperMetaPrime(session); } catch (e) { log(`[stream-wall] the side file's copy was not primed: ${e.message}`); }
     // r6398 MUST 1: the process behind the primed copy is not known here — a set-model while idle restarts an old wrapper's process at once
     // and its file names the new model only at the next turn's start, and a hub restart in between never saw that config record — so the
-    // FIRST turn start after ANY attach renews the copy as a restarted one's; a wall inside a turn already running at the attach still
-    // reads the primed copy (that turn's own write)
+    // FIRST turn start after ANY attach (a spawn, the boot's restore, a pty re-attach too) renews the copy as a restarted one's; a wall
+    // inside a turn already running at the attach still reads the primed copy (that turn's own write)
     restarted.add(session);
   }
   /** r6398 (b): only a harness whose walls the stream names — the harnesses' own «has a limit signal» fact (NULL_QUOTA's agents: none) */
