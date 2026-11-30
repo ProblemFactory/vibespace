@@ -1,0 +1,180 @@
+'use strict';
+/**
+ * B-5ab4 step 3 part B, UNIT 1 (主开发 r6565 / r6592 / r6654, lane nl-mounts): A CHANNEL MESSAGE's FILES KEPT FOR GOOD, under ONE
+ * layout of paths made with care (the owner: «能永久保存就永久保存 … 一样不删。不过要注意路径管理。»). Three parts, one module:
+ *   THE LAYOUT (PURE, `layoutOf`): <root>/<account>/<conversation>/<month>/<message>/<file> — every name the HUB makes, lowercase,
+ *     [a-z0-9.-] only (a case-blind disk is safe; no device name, no leading dot); a vendor's or a peer's file name is a DISPLAY name
+ *     kept in the record, never a path; the month (r6592 A4) the hub formats from the record's own time (UTC), `no-time` without one.
+ *   THE STREAMED STORE DOOR (`put`): a stream to a temp in its message folder (0600, `wx`), SYNCED, its final name taken by link(2) —
+ *     never over a file of another identity — the temp unlinked, the record written; a byte BOUND it never passes (the temp removed,
+ *     nothing lands: `cut`); a ROOM check (the caller's floor) before the first byte and every `roomEvery`; fs.promises only — it never
+ *     holds the hub's loop, never reads a size setting or a floor itself, never deletes anything but its own temp (a purge's late
+ *     landing excepted: what it made for a purged account it takes away again).
+ *   THE FILE's RECORD (`f-<hex>.json` beside the file, kept also without the bytes): the identity, the display name, the vendor's
+ *     stated size, and the FINDS (r6592 A3), each its own field: kept / over / gone / removed — written by `mark`, read by `recordOf`.
+ * The seam with unit 2 (lane bl-vault): /var/tmp/vibespace-lanes/int359/sched-1117/lines/nl-mounts-b5ab4-u1-seam.md (not in the tree).
+ * Hub-only: the device agent never bundles it.
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const FC = require('./fd-close.js');
+
+// the account's KIND is the caller's word (the adapter's own id), checked by its SHAPE only — a shared channel file spells no vendor
+// id (test-architecture §83); anything else is `acct`
+const kindOf = (k) => (/^[a-z][a-z0-9]{1,15}$/.test(String(k || '')) ? String(k) : 'acct');
+const MIME_EXT = Object.freeze({
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/heic': 'heic',
+  'application/pdf': 'pdf', 'text/plain': 'txt', 'text/csv': 'csv', 'text/html': 'html', 'application/json': 'json', 'application/zip': 'zip',
+  'video/mp4': 'mp4', 'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg',
+  'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.ms-powerpoint': 'ppt', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+});
+// a disk that makes no hard link (B-32f1's set): the final step falls back to a test, then rename(2) — its window, said in the kb
+const NO_HARD_LINK = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EMLINK', 'EACCES', 'EXDEV']);
+const ROOM_EVERY = 64 * 1024 * 1024;
+const hex = (s, n) => crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, n);
+const ID = (...parts) => parts.map(String).join('\n');
+
+/** The extension a kept file carries: the display name's last «.» part, lowercased, ONLY if [a-z0-9]{1,8}; else the mime table's;
+ *  else none — never a peer's text beyond that class (a look-alike letter, a dot run, a separator: none of them passes). */
+function extOf(name, mime) {
+  const n = String(name || '');
+  const dot = n.lastIndexOf('.');
+  if (dot > 0 && dot < n.length - 1) { const e = n.slice(dot + 1).toLowerCase(); if (/^[a-z0-9]{1,8}$/.test(e)) return e; }
+  return MIME_EXT[String(mime || '').toLowerCase().split(';')[0].trim()] || '';
+}
+/** The month level (r6592 A4): digits the hub formats from the record's own time, UTC; `no-time` for a record without one. */
+function monthOf(at) {
+  const t = Number(at);
+  if (at == null || !Number.isFinite(t) || t <= 0) return 'no-time';
+  const d = new Date(t);
+  if (Number.isNaN(d.getTime())) return 'no-time';
+  return `${String(d.getUTCFullYear()).padStart(4, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+/** PURE: where ONE file of ONE message lives. The identity is the four the vendor's record names; a missing one is refused by name. */
+function layoutOf(root, { account, kind, conv, msg, msgAt, att, name, mime } = {}) {
+  for (const [k, v] of Object.entries({ account, conv, msg, att })) {
+    if (v == null || String(v) === '') throw Object.assign(new Error(`a kept file's ${k} is missing`), { code: 'files_identity' });
+  }
+  const a = `${kindOf(kind)}-${hex(account, 12)}`;
+  const c = `c-${hex(ID(account, conv), 24)}`;
+  const mo = monthOf(msgAt);
+  const m = `m-${hex(ID(account, conv, msg), 24)}`;
+  const base = `f-${hex(ID(account, conv, msg, att), 16)}`;
+  const ext = extOf(name, mime);
+  const leaf = ext ? `${base}.${ext}` : base;
+  const convDir = path.join(root, a, c), msgDir = path.join(convDir, mo, m);
+  return { accountDir: path.join(root, a), convDir, msgDir, month: mo, file: path.join(msgDir, leaf), record: path.join(msgDir, `${base}.json`), rel: [a, c, mo, m, leaf].join('/') };
+}
+
+function createChannelFiles({ root, purged = () => false, say = () => {}, roomEvery = ROOM_EVERY } = {}) {
+  if (!root) throw new Error('channel-files: no root');
+  let seq = 0;
+  const where = '[channels] a kept file';
+  const sameIdentity = (r, s) => !!r && r.id === String(s.att) && r.msg === String(s.msg) && r.conv === String(s.conv) && r.account === String(s.account);
+  const unlinkQuiet = async (p) => { try { await fs.promises.unlink(p); } catch { /* gone already */ } };
+  async function readRecord(p) {
+    try { return JSON.parse(await fs.promises.readFile(p, 'utf8')); }
+    catch (e) { if (e && (e.code === 'ENOENT' || e instanceof SyntaxError)) return null; throw e; }
+  }
+  const writeSmall = (final, obj) => FC.renameSyncedAsync(`${final}.tmp-${process.pid}-${++seq}`, final, JSON.stringify(obj, null, 1), { mode: 0o600, where, say });
+  const blank = (s, L) => ({
+    v: 1, id: String(s.att), msg: String(s.msg), conv: String(s.conv), account: String(s.account), kind: kindOf(s.kind),
+    name: s.name == null ? null : String(s.name).slice(0, 256), mime: s.mime == null ? null : String(s.mime).slice(0, 128),
+    stated: s.stated == null || !Number.isFinite(Number(s.stated)) ? null : Number(s.stated), month: L.month, rel: L.rel, at: Date.now(),
+    kept: null, over: null, gone: null, removed: null,
+  });
+  // the index files a person reads beside the files (r6592 A4) — written once; a peer's text lives INSIDE them, never in a name
+  async function about(file, obj) {
+    try { await fs.promises.lstat(file); return; } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
+    await writeSmall(file, obj);
+  }
+  async function folders(L, s) {
+    await fs.promises.mkdir(L.msgDir, { recursive: true, mode: 0o700 });
+    await about(path.join(L.convDir, '_about.json'), { kind: kindOf(s.kind), conversation: s.convTitle == null ? null : String(s.convTitle).slice(0, 256), vendorId: String(s.conv) });
+    await about(path.join(L.msgDir, '_about.json'), { at: s.msgAt == null ? null : Number(s.msgAt), month: L.month, author: s.author == null ? null : String(s.author).slice(0, 256), vendorId: String(s.msg) });
+  }
+  async function landName(tmp, L, s) {   // → 'landed' | 'already' | 'stands'
+    try { await fs.promises.link(tmp, L.file); return 'landed'; }
+    catch (e) {
+      if (e && e.code === 'EEXIST') return sameIdentity(await readRecord(L.record), s) ? 'already' : 'stands';
+      if (!e || !NO_HARD_LINK.has(e.code)) throw e;
+    }
+    // no hard links on this disk: the test, then rename(2) (its window)
+    try { await fs.promises.lstat(L.file); return sameIdentity(await readRecord(L.record), s) ? 'already' : 'stands'; } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
+    await fs.promises.rename(tmp, L.file);
+    return 'landed';
+  }
+
+  /** THE STREAMED STORE DOOR — see the module's head and the seam file. */
+  async function put(s) {
+    const L = layoutOf(root, s);
+    const bound = s.bound == null ? Infinity : Number(s.bound);
+    const account = String(s.account);
+    if (purged(account)) return { gone: true };
+    await folders(L, s);
+    const tmp = path.join(L.msgDir, `.part-${process.pid}-${++seq}`);
+    const fh = await fs.promises.open(tmp, 'wx', 0o600);
+    let bytes = 0, out = null, open = true;
+    try {
+      if (s.room && !(await s.room())) out = { held: 'room' };
+      let nextRoom = roomEvery;
+      if (!out) {
+        for await (const chunk of s.stream) {
+          const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          if (bytes + b.length > bound) { out = { cut: { bound, bytes: bytes + b.length } }; break; }   // the iterator is returned: the body ends
+          if (s.room && bytes + b.length >= nextRoom) { nextRoom += roomEvery; if (!(await s.room())) { out = { held: 'room' }; break; } }
+          await fh.write(b, 0, b.length);
+          bytes += b.length;
+        }
+      }
+      if (!out) { try { await fh.sync(); } catch (e) { if (!FC.syncUnsupportedLands(e, where, say)) throw e; } }
+      open = false; await fh.close();
+      if (out) { await unlinkQuiet(tmp); return out; }
+      if (purged(account)) { await unlinkQuiet(tmp); return { gone: true }; }
+      const how = await landName(tmp, L, s);
+      await unlinkQuiet(tmp);
+      if (how === 'stands') return { stands: true };
+      const rec = { ...(await readRecord(L.record) || blank(s, L)) };
+      if (how === 'landed' || !rec.kept) rec.kept = { bytes, at: Date.now() };
+      rec.removed = null;
+      if (s.name != null) rec.name = String(s.name).slice(0, 256);
+      rec.at = Date.now();
+      await writeSmall(L.record, rec);
+      if (purged(account)) { await unlinkQuiet(L.file); await unlinkQuiet(L.record); return { gone: true }; }   // a purge landed meanwhile: what this made goes again
+      return { landed: true, file: L.file, bytes: how === 'already' ? (rec.kept && rec.kept.bytes) || bytes : bytes, record: rec, ...(how === 'already' ? { already: true } : {}) };
+    } catch (e) {
+      if (open) { try { await fh.close(); } catch (ce) { say(`${where}: its temp's close after a failure did not answer (${(ce && ce.code) || 'failed'})`); } }   // a failed close is said, never swallowed (the fd-close census)
+      await unlinkQuiet(tmp);
+      throw e;
+    }
+  }
+  /** ONE find onto a file's record (r6592 A3): { over } | { gone } | { removed }; the other fields kept; `removed` clears `kept`. */
+  async function mark(s, find) {
+    const L = layoutOf(root, s);
+    const keys = Object.keys(find || {}).filter((k) => k === 'over' || k === 'gone' || k === 'removed');
+    if (keys.length !== 1) throw Object.assign(new Error('a find is one of over / gone / removed'), { code: 'files_find' });
+    if (purged(String(s.account))) return null;
+    await fs.promises.mkdir(L.msgDir, { recursive: true, mode: 0o700 });
+    const rec = { ...(await readRecord(L.record) || blank(s, L)) };
+    rec[keys[0]] = { ...(find[keys[0]] || {}), at: Date.now() };
+    if (keys[0] === 'removed') rec.kept = null;
+    rec.at = Date.now();
+    await writeSmall(L.record, rec);
+    return rec;
+  }
+  async function recordOf(s) { return readRecord(layoutOf(root, s).record); }
+  /** { file, record } when kept and its bytes stand; { file: null, record } when only the record does; null when nothing does. */
+  async function get(s) {
+    const L = layoutOf(root, s);
+    const record = await readRecord(L.record);
+    if (!record) return null;
+    if (record.kept) { try { await fs.promises.stat(L.file); return { file: L.file, record }; } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } }
+    return { file: null, record };
+  }
+  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get };
+}
+
+module.exports = { createChannelFiles, layoutOf, extOf, monthOf, kindOf, MIME_EXT, NO_HARD_LINK, ROOM_EVERY };

@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+// A CHANNEL MESSAGE's FILES KEPT FOR GOOD, UNDER ONE LAYOUT MADE WITH CARE (B-5ab4 step 3 part B, unit 1; 主开发 r6565 / r6592 /
+// r6654, lane nl-mounts) — src/channel-files.js: the layout (PURE), the streamed store door, the file's record. In-process over a
+// scratch folder; each red is the wrong road in a copy of the module.
+//  ① every name the HUB makes (account, conversation, month, message, file): a peer's name with separators, dots, a device name,
+//     10 000 characters, a NUL, an RTL mark, a look-alike extension never reaches a path — RED (the display name as the file's
+//     name): the path leaves its folder / holds the peer's text
+//  ② a stream LANDS: its bytes, 0600 in a 0700 folder, the record's identity; the same file again ⇒ «already», nothing replaced
+//  ③ a stream over its BOUND is cut: the temp removed, nothing lands — RED (no bound): the whole stream landed
+//  ④ the caller's ROOM: asked before the first byte and every `roomEvery`; «no» ⇒ held, the temp removed, nothing lands
+//  ⑤ a name another identity holds is REFUSED (link(2)), its bytes untouched — RED (rename(2) as the final step): replaced
+//  ⑥ the FINDS on the record (r6592 A3): over / gone / removed, each its own field, the others kept; removed clears kept
+//  ⑦ the MONTH level (r6592 A4): the record's own time, UTC; no time ⇒ «no-time»; the index files hold the peer's words inside
+//  ⑧ a PURGE: before ⇒ nothing made; landing after it ⇒ what it made taken away again
+//  ⑨ a stream that FAILS: thrown, the temp removed, nothing named
+//  ⑩ never the hub's loop: no synchronous fs call in the module (a text pin), and a slow stream leaves the loop turning
+import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { checker } from './lib/check.mjs';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { ok, report } = checker();
+const MC = mutantCopies('channel-files', REPO);
+const ROOT = scratch('channel-files');
+const REL = 'src/channel-files.js';
+const SRC = fs.readFileSync(path.join(REPO, REL), 'utf8');
+const CF = require(path.join(REPO, REL));
+let seq = 0;
+const scene = () => { const d = path.join(ROOT, `s-${++seq}`, 'files'); fs.mkdirSync(d, { recursive: true }); return d; };
+const chunks = async function* (parts, { failAt = -1, slow = false } = {}) { let i = 0; for (const p of parts) { if (i++ === failAt) throw Object.assign(new Error('the vendor\'s body broke (a stand-in)'), { code: 'ECONNRESET' }); if (slow) await new Promise((r) => setTimeout(r, 1)); yield Buffer.from(p); } };
+const ID = { account: 'lark-acct-1', kind: 'lark', conv: 'oc_ABC', msg: 'om_1', msgAt: Date.UTC(2026, 10, 30, 12), att: 'file_v1', name: 'report.pdf', mime: 'application/pdf' };
+const mode = (p) => fs.statSync(p).mode & 0o777;
+const partsIn = (d) => { const out = []; const walk = (x) => { for (const n of fs.readdirSync(x)) { const p = path.join(x, n); if (fs.lstatSync(p).isDirectory()) walk(p); else out.push(n); } }; walk(d); return out; };
+
+console.log('① every name the hub makes');
+const PEER = ['../../../../../../../tmp/escaped', '../../etc/passwd', '..', 'CON', 'NUL.txt', 'x'.repeat(10000) + '.pdf', 'a\u0000b.txt', 'evil‮fdp.exe', 'report.рdf', 'A/B\\C.TXT'];
+const shapes = PEER.map((name) => CF.layoutOf('/root', { ...ID, name, att: name, msg: name, conv: name }));
+const NAME_RE = /^(lark|slack|gmail|acct)-[0-9a-f]{12}\/c-[0-9a-f]{24}\/(\d{4}-\d{2}|no-time)\/m-[0-9a-f]{24}\/f-[0-9a-f]{16}(\.[a-z0-9]{1,8})?$/;
+const WRONG = require(MC.write(REL, anchored(SRC, '  const leaf = ext ? `${base}.${ext}` : base;', '  const leaf = String(name);', 'the display name as the file\'s name'), 'wrong-leaf'));
+const wrongs = PEER.map((name) => { try { return WRONG.layoutOf('/root', { ...ID, name }); } catch (e) { return { file: `threw ${e.code}` }; } });
+const escaped = (L) => !String(L.file).startsWith('/root/') || String(L.file).includes('..');
+ok(shapes.every((L) => NAME_RE.test(L.rel) && L.file.startsWith('/root/') && !L.file.includes('..') && L.rel.length <= 120) && CF.layoutOf('/root', ID).rel.endsWith('.pdf')
+  && CF.extOf('report.\u0440df', null) === '' && CF.extOf('report.PDF', null) === 'pdf' && CF.extOf('a.tar..', null) === '' && CF.extOf('noext', 'image/png') === 'png'
+  && wrongs.some(escaped),
+  `① every component the hub's own (${shapes[0].rel}); a peer's «../../etc/passwd», «..», «CON», a 10 000-character name, a NUL, an RTL mark, a look-alike «.рdf» never reach a path (the look-alike gets no extension; «report.pdf» keeps «.pdf») — RED (the display name as the file's name): «${String((wrongs.find(escaped) || {}).file).slice(0, 60)}» left its folder`, JSON.stringify(shapes.map((L) => L.rel)));
+
+console.log('② a stream lands');
+const r2 = scene(), F2 = CF.createChannelFiles({ root: r2 });
+const a2 = await F2.put({ ...ID, stated: 11, stream: chunks(['hello ', 'world']) });
+const a2b = await F2.put({ ...ID, stream: chunks(['OTHER BYTES']) });
+const L2 = F2.layoutOf(ID);
+ok(a2.landed && a2.bytes === 11 && fs.readFileSync(L2.file, 'utf8') === 'hello world' && mode(L2.file) === 0o600 && mode(L2.msgDir) === 0o700 && mode(L2.record) === 0o600
+  && a2.record.id === 'file_v1' && a2.record.msg === 'om_1' && a2.record.name === 'report.pdf' && a2.record.stated === 11 && a2.record.kept.bytes === 11 && a2.record.over === null
+  && a2b.landed && a2b.already && fs.readFileSync(L2.file, 'utf8') === 'hello world' && !partsIn(r2).some((n) => n.startsWith('.part-')),
+  `② «report.pdf» landed (${a2.bytes} bytes, 0600 in a 0700 folder; the record names its identity and keeps «report.pdf» as its display name); the same file again: «already», nothing replaced; no part left`, JSON.stringify({ a2: { ...a2, record: undefined }, a2b: { ...a2b, record: undefined } }));
+
+console.log('③ a stream over its bound');
+const NO_BOUND = require(MC.write(REL, anchored(SRC, "          if (bytes + b.length > bound) { out = { cut: { bound, bytes: bytes + b.length } }; break; }   // the iterator is returned: the body ends\n", '', 'no bound'), 'no-bound'));
+const over = async (M) => { const r = scene(), F = M.createChannelFiles({ root: r }); const a = await F.put({ ...ID, stream: chunks(['0123456789', '0123456789', '0123456789']), bound: 15 }); const L = F.layoutOf(ID); return { a, file: fs.existsSync(L.file), record: fs.existsSync(L.record), parts: partsIn(r).filter((n) => n.startsWith('.part-')).length }; };
+const f3 = await over(CF), f3r = await over(NO_BOUND);
+ok(f3.a.cut && f3.a.cut.bound === 15 && f3.a.cut.bytes === 20 && !f3.file && !f3.record && f3.parts === 0 && f3r.a.landed && f3r.a.bytes === 30,
+  `③ a 30-byte stream with a bound of 15: cut at ${f3.a.cut && f3.a.cut.bytes} bytes read, the temp removed, nothing landed (no file, no record) — RED (no bound): ${f3r.a.bytes} bytes landed`, JSON.stringify({ f3, f3r: { landed: f3r.a.landed, bytes: f3r.a.bytes } }));
+
+console.log('④ the caller\'s room');
+const roomScene = async (answers) => { const r = scene(), F = CF.createChannelFiles({ root: r, roomEvery: 8 }); let asked = 0; const a = await F.put({ ...ID, stream: chunks(['abcd', 'efgh', 'ijkl', 'mnop']), room: async () => answers[asked++] !== false }); return { a, asked, file: fs.existsSync(F.layoutOf(ID).file), parts: partsIn(r).filter((n) => n.startsWith('.part-')).length }; };
+const r4a = await roomScene([false]), r4b = await roomScene([true, false]), r4c = await roomScene([]);
+ok(r4a.a.held === 'room' && r4a.asked === 1 && !r4a.file && r4b.a.held === 'room' && r4b.asked === 2 && !r4b.file && r4b.parts === 0 && r4c.a.landed && r4c.asked === 3,
+  `④ room «no» before the first byte: held (${r4a.asked} ask); «no» at the second ask (every 8 bytes): held, nothing landed, no part; always «yes»: landed after ${r4c.asked} asks`, JSON.stringify({ r4a, r4b, r4c: { asked: r4c.asked } }));
+
+console.log('⑤ a name another identity holds');
+const LINKED = require(MC.write(REL, anchored(SRC, "    try { await fs.promises.link(tmp, L.file); return 'landed'; }", "    try { await fs.promises.rename(tmp, L.file); return 'landed'; }", 'rename(2) as the final step'), 'renamed'));
+const stands = async (M) => { const r = scene(), F = M.createChannelFiles({ root: r }); const L = F.layoutOf(ID); fs.mkdirSync(L.msgDir, { recursive: true }); fs.writeFileSync(L.file, 'ANOTHER file\n'); fs.writeFileSync(L.record, JSON.stringify({ v: 1, id: 'someone-else', msg: 'om_x', conv: 'oc_x', account: 'x' })); const a = await F.put({ ...ID, stream: chunks(['mine']) }); return { a, bytes: fs.readFileSync(L.file, 'utf8') }; };
+const f5 = await stands(CF), f5r = await stands(LINKED);
+ok(f5.a.stands === true && f5.bytes === 'ANOTHER file\n' && f5r.a.landed && f5r.bytes === 'mine',
+  `⑤ a file of ANOTHER identity at the name: refused (stands), its bytes untouched — RED (rename(2) as the final step): replaced («${f5r.bytes}»)`, JSON.stringify({ f5: f5.a, f5r: { landed: f5r.a.landed } }));
+
+console.log('⑥ the finds on the record');
+const r6 = scene(), F6 = CF.createChannelFiles({ root: r6 });
+const SPEC6 = { ...ID, att: 'big_v1', name: 'film.mov', stated: 9e9 };
+const o6 = await F6.mark(SPEC6, { over: { by: 'length', bytes: 9e9, size: 200 * 1048576 } });
+const g6 = await F6.get(SPEC6);
+await F6.put({ ...ID, att: 'k_v1', name: 'k.txt', stream: chunks(['kept']) });
+const gone6 = await F6.mark({ ...ID, att: 'k_v1', name: 'k.txt' }, { gone: { status: 404 } });
+const rm6 = await F6.mark({ ...ID, att: 'k_v1', name: 'k.txt' }, { removed: { by: 'limit' } });
+const back6 = await F6.recordOf({ ...ID, att: 'k_v1', name: 'k.txt' });
+let bad6 = null; try { await F6.mark(SPEC6, { over: {}, gone: {} }); } catch (e) { bad6 = e.code; }
+ok(o6.over && o6.over.by === 'length' && o6.kept === null && g6 && g6.file === null && g6.record.over.bytes === 9e9
+  && gone6.gone.status === 404 && gone6.kept && gone6.kept.bytes === 4 && rm6.removed.by === 'limit' && rm6.kept === null && rm6.gone.status === 404 && back6.removed && bad6 === 'files_find',
+  '⑥ «over» on a file never fetched (its record stands alone: get → no file, the record); «gone» kept beside «kept»; «removed» clears «kept», «gone» stays; two finds at once refused by name', JSON.stringify({ o6, rm6 }));
+
+console.log('⑦ the month level');
+const r7 = scene(), F7 = CF.createChannelFiles({ root: r7 });
+await F7.put({ ...ID, convTitle: '../«标书» 群', author: 'Peer‮', stream: chunks(['x']) });
+await F7.put({ ...ID, msg: 'om_2', msgAt: null, stream: chunks(['y']) });
+const L7 = F7.layoutOf(ID), L7n = F7.layoutOf({ ...ID, msg: 'om_2', msgAt: null });
+const about7 = JSON.parse(fs.readFileSync(path.join(L7.convDir, '_about.json'), 'utf8')), msgAbout7 = JSON.parse(fs.readFileSync(path.join(L7.msgDir, '_about.json'), 'utf8'));
+ok(L7.month === '2026-11' && L7n.month === 'no-time' && fs.existsSync(L7n.file) && about7.conversation === '../«标书» 群' && about7.vendorId === 'oc_ABC' && msgAbout7.month === '2026-11' && msgAbout7.author === 'Peer‮'
+  && !partsIn(r7).some((n) => n.includes('标书') || n.includes('Peer')),
+  `⑦ the message's month «${L7.month}» (its own time, UTC); a record without one: «${L7n.month}»; the index files beside them hold the title and the author (a peer's words INSIDE, never in a name)`);
+
+console.log('⑧ a purge');
+const r8 = scene(); let purgedNow = true;
+const F8 = CF.createChannelFiles({ root: r8, purged: () => purgedNow });
+const p8a = await F8.put({ ...ID, stream: chunks(['x']) });
+const made8a = fs.existsSync(F8.layoutOf(ID).msgDir);   // read NOW, before the second scene makes the folder
+let calls = 0; const F8b = CF.createChannelFiles({ root: r8, purged: () => ++calls >= 3 });
+const p8b = await F8b.put({ ...ID, stream: chunks(['late']) });
+const L8 = F8b.layoutOf(ID);
+ok(p8a.gone === true && !made8a && p8b.gone === true && !fs.existsSync(L8.file) && !fs.existsSync(L8.record),
+  '⑧ an account purged before: nothing made; a purge that lands while the file lands: what it made taken away again (file and record)', JSON.stringify({ p8a, p8b }));
+
+console.log('⑨ a stream that fails');
+const r9 = scene(), F9 = CF.createChannelFiles({ root: r9 });
+let err9 = null; try { await F9.put({ ...ID, stream: chunks(['a', 'b', 'c'], { failAt: 2 }) }); } catch (e) { err9 = e.code; }
+ok(err9 === 'ECONNRESET' && !fs.existsSync(F9.layoutOf(ID).file) && partsIn(r9).filter((n) => n.startsWith('.part-')).length === 0, `⑨ a body that breaks mid-way: thrown (${err9}), the temp removed, nothing named`);
+
+console.log('⑩ never the hub\'s loop');
+const r10 = scene(), F10 = CF.createChannelFiles({ root: r10 });
+let turns = 0, spinning = true; const spin = () => { if (!spinning) return; turns++; setImmediate(spin); }; setImmediate(spin);
+const a10 = await F10.put({ ...ID, stream: chunks(Array.from({ length: 40 }, () => 'z'.repeat(1024)), { slow: true }) });
+spinning = false;
+const syncCalls = (SRC.match(/\bfs\.\w+Sync\(/g) || []).length;
+ok(syncCalls === 0 && a10.landed && a10.bytes === 40 * 1024 && turns >= 40, `⑩ no synchronous fs call in the module (${syncCalls}); a slow 40-chunk stream landed while the loop turned ${turns} times`);
+
+try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
+report();
