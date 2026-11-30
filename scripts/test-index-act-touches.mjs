@@ -9,7 +9,8 @@
 //       (`"key":null`, the replay's own removal), the answer waiting on that line — past the journal's bound the store makes
 //       it one whole write itself (the law allows it: said with its count);
 //   «A PURGE LEAVES NO BYTE» stands: a purging account's removal asks the index's whole write itself (`fold()`, landed before
-//       its mark), then the compaction it owes — judged over EVERY FILE in the store's folder, whatever its form (a temp too).
+//       its mark), then the compaction it owes — judged over EVERY FILE in the store's folder, whatever its form (a temp too);
+//       a fold the storage did not take STOPS the removal before the mark, the release's answer (503 «not-durable»: the account stands).
 // Every act runs under the store's whole-touch tap (`onWholeTouch`) and `flushStats()`; each has a RED CONTROL on a copy of
 // the engine carrying the RELEASE's road (the view reached: a whole touch, index.json laid out again before the answer). The
 // replies, the rows gone and the filters kept or deleted are the release's, compared act by act. Fakes only, no server.
@@ -58,8 +59,9 @@ const BY_PREFIX = mut(anchored(SRC, REMOVAL,
   '      for (const k of Object.keys(rows).filter((x) => x.startsWith(`${rec.id}/`))) { const en = rows[k]; if (en && en.adapterId === rec.id) { store.index.touch(k); delete rows[k]; } }', 'the rows by their key\'s prefix, not the store\'s list'), 'by-prefix');
 const DELETE_FIRST = mut(anchored(SRC, REMOVAL,
   '      for (const k of store.index.keysOf(rec.id)) { const en = rows[k]; if (en && en.adapterId === rec.id) { delete rows[k]; store.index.touch(k); } }', 'the row deleted before its touch'), 'delete-first');
-const NO_FOLD = mut(anchored(SRC, '      try { foldClean = (await store.index.fold()) !== false; } catch { foldClean = false; }',
-  '      void 0;', 'the purge without its fold'), 'no-fold');
+const NO_FOLD = mut(anchored(SRC, '      try { folded = (await store.index.fold()) !== false; } catch { folded = false; }',
+  '      folded = true;', 'the purge without its fold'), 'no-fold');
+const ON_PAST_FAILED_FOLD = mut(anchored(SRC, '      if (!folded) {\n', '      if (false) {\n', 'a removal that goes on past a fold that did not land'), 'past-failed-fold');
 
 // ── a world: an engine over accounts of its own, their rows written as a running hub has them on disk ──
 const siteOf = (stack) => String(stack).split('\n').slice(1).map((x) => x.trim()).filter((x) => !/channel-store\.js|node:|test-index-act-touches/.test(x)).slice(0, 1).map((x) => x.replace(/^at /, '').slice(0, 160)).join('') || '?';
@@ -129,7 +131,8 @@ async function ruleLeg(E, tag) {
   ok(b.set && !!b.pid && b.reply && b.reply.ok === true && b.ruleGone && b.gone.length >= 1 && b.otherSame && b.named.length === 0 && b.full === 0,
     `(b) a rule removed: the rule and its filter (${b.gone.join(', ')}) gone — ${said(b)}; the other account's rows untouched`, b);
   ok(br.named.length >= 1 && br.full >= 1, `(b) RED CONTROL: the release's filterReferenced — ${said(br)}`, br);
-  ok(same({ ...b.reply, id: null }, { ...br.reply, id: null }) && b.gone.length === br.gone.length && br.ruleGone, '(b) the same answer ({ ok, removed, id }) and the same filter deleted as the release\'s road', { tree: b.reply, release: br.reply });
+  ok(same({ ...b.reply, id: null }, { ...br.reply, id: null }) && b.reply.id === b.pid && br.reply.id === br.pid && b.gone.length === br.gone.length && br.ruleGone,
+    '(b) the same answer ({ ok, removed } and each its own rule\'s id) and the same filter deleted as the release\'s road', { tree: b.reply, release: br.reply });
 }
 
 console.log('\n§3 (c) setFilter(null): the filter kept while another row names it, deleted when none does');
@@ -224,7 +227,7 @@ function scan(dir) {
   walk(dir);
   return out;
 }
-async function purgeLeg(E, tag) {
+async function purgeLeg(E, tag, { foldFails = false } = {}) {
   const caps = FAKE.fakePoll.caps, had = caps.retention;
   caps.retention = 'purge-on-remove';   // the purging account (Slack alone at the release) stands in as a fake declaring it
   try {
@@ -234,7 +237,14 @@ async function purgeLeg(E, tag) {
     await w.ix.update(() => { const rows = w.ix.rows(); for (let i = 0; i < 20; i++) { const k = `pq/room-${MARK}-${i}`; rows[k].title = `${MARK} later ${i}`; w.ix.touch(k); } });
     await w.ix.journalDurable();
     const before = scan(w.chan), keep0 = rowsOf(w.ix.rows(), 'pk');
+    if (foldFails) w.ix.fold = () => Promise.resolve(false);   // the storage does not take the purge's whole write
     const m = await measure(w, () => w.e.remove('pq'));
+    if (foldFails) {
+      let pend = ''; try { pend = fs.readFileSync(path.join(w.chan, 'purge-pending.json'), 'utf8'); } catch { }
+      const r = { reply: m.reply, recordStands: (w.e.store.adapters.live().adapters || []).some((a) => a && a.id === 'pq'), marked: pend.includes('"pq"') };
+      stop(w);
+      return r;
+    }
     const after = scan(w.chan), fam = CS.readIndexFamily(w.chan);
     const r = { reply: m.reply, before, after, keepStands: rowsOf(w.ix.rows(), 'pk') === keep0 && !!fam && rowsOf(fam.conversations, 'pk') === keep0, named: m.named };
     stop(w);
@@ -249,7 +259,14 @@ async function purgeLeg(E, tag) {
     `«A PURGE LEAVES NO BYTE»: after the removal says done, no byte of its rows in any of the ${p.after.files} files of the store's folder; the keep account's rows stand`, p);
   const pr = await purgeLeg(NO_FOLD, 'purge-red');
   ok(pr.after.holding.some((x) => x.startsWith('index.json')), `RED CONTROL: the purge without its fold leaves the rows' bytes in ${pr.after.holding.join(', ')}`, pr.after);
+  // the read's SHOULD 2: a fold the storage does not take STOPS the removal before its mark — the release's answer for a whole write
+  // that did not land (503 «not-durable», applied); the account stands, nothing purged, nothing marked
+  const pf = await purgeLeg(ENG, 'purge-fold-fails', { foldFails: true });
+  ok(pf.reply && /Saved, but not on disk yet/.test(pf.reply.threw || '') && pf.recordStands && !pf.marked,
+    `a purge whose fold did not land: the removal stops before its mark, answered «not on disk yet» — the account stands (${pf.recordStands}), no purge mark (${pf.marked})`, pf);
+  const pfr = await purgeLeg(ON_PAST_FAILED_FOLD, 'purge-fold-fails-red', { foldFails: true });
+  ok(pfr.reply && pfr.reply.ok === true && !pfr.recordStands, 'RED CONTROL: a removal that goes on past a fold that did not land removes the account and purges, its rows\' bytes still in index.json', pfr);
 }
 
-for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 5 })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 6 })) ok(c.pass, c.name, c.detail);
 report();

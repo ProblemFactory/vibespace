@@ -14,7 +14,9 @@
 // B-f37d A3's last item (主开发 r6712), §7: a row of the roster-listed account that never carried anything LEAVES the index when
 // its conversation departs (one journal line, no whole touch) and is born again if it returns; a row that carries something (a
 // draft pointing at it, a person's policy, a grants row, a message) is marked as before. Reds: the B-4f57 form (every departure a
-// mark); the bare test blind to the outbox; blind to the grants rows.
+// mark); the bare test blind to the outbox; blind to the grants rows; the walk's own stamp taken as carried (its rows are walked
+// first). §8, the fresh read's MUSTs: a held channel family keeps every row (red: blind to it); a walk in flight never makes a
+// removed row again (red: the walk creating on first touch). A young flicker has no whole touch.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -218,12 +220,13 @@ console.log('\n§4 a fresh process\'s partial roster, a roster that could not be
   ok(!!R2.row('c-2') && !R2.row('c-2').unlistedAt, '(iv) after a restart, a row the new process never saw in its roster is left to the walk — not unlisted by a filling roster', R2.row('c-2'));
   // ONE pass over a roster read that fails, settled on that run itself (its own promise — never a window; no second pass to mask
   // it: the roster read again would list the conversation again): is the conversation unlisted after it?
-  const failedRead = async (V) => { V.failNext = true; await V.eng.rosterPass(); return departed(V.row('c-1')); };
+  const failedRead = async (V) => { const had = !!V.row('c-1'); V.failNext = true; await V.eng.rosterPass(); return had && departed(V.row('c-1')); };
   ok(!(await failedRead(R2)) && !R2.failNext, 'a roster that could not be READ is no listing (the adapter throws, the pass skips it): the pass over it unlists nothing');
   R2.eng.stop();
   const C = mk(SEES_ALL, { live: [S1], dataDir: W.dir });
+  const hadC = !!C.row('c-2');   // the premise: the row stands at the restart (a row never born would read «departed» too)
   await C.moved();
-  ok(departed(C.row('c-2')), '(iv) RED CONTROL: a pass that treats every row of the account as seen takes the not-yet-listed conversation as departed at boot (its bare row removed)', C.row('c-2'));
+  ok(hadC && departed(C.row('c-2')), '(iv) RED CONTROL: a pass that treats every row of the account as seen takes the not-yet-listed conversation as departed at boot (its bare row removed)', C.row('c-2'));
   C.eng.stop();
   const AG = fs.readFileSync(path.join(REPO, 'src/channels/agents.js'), 'utf8');
   const AGX = M.load('src/channels/agents.js', anchored(AG, "      if (!r.ok) { const { ChannelError } = require('./index.js'); throw new ChannelError('transport', 'the live roster could not be read', { retryable: true, detail: { why: 'roster-read-failed', named: true } }); }\n", "      if (!r.ok) return { conversations: [], cursor: null, complete: true };\n", 'a failed read answered as complete'), 'agents-complete');
@@ -387,14 +390,17 @@ async function bareLeg(E) {
   // c-g: a grants row names it — and the index row carries no copy of it (each field at its birth value): the grants store alone
   const gr = await W.eng.setGrain(A, { kind: 'conversation', convId: 'c-g' }, { access: [{ principal: { kind: 'agent', id: 'c-drafter', name: 'Drafter' }, authority: 'draft' }] }, { by: 'user' });
   await ix.update(() => { const r = ix.rows()[`${A}/c-g`]; for (const k of Object.keys(r)) if (!BIRTH_KEYS.has(k)) delete r[k]; for (const f of ['access', 'watchers', 'reachEntries']) r[f] = []; r.filterId = null; r.policy = null; r.pendingTodoId = null; r.anchor = null; r.lastAt = null; r.unread = 0; r.stats = { hits7d: 0, msgs7d: 0 }; ix.touch(`${A}/c-g`); });
-  await ix.journalDurable();
+  // the read's MUST 2: every row WALKED first, as a hub's tick walks a new row within seconds (an empty history: walkedAt stamped)
+  await W.eng.pass(A, { force: true }).catch(() => {});
+  const walked = ['c-1', 'c-other'].every((c) => Number((W.row(c) || {}).walkedAt) > 0);
+  await ix.fold(); await ix.journalDurable();   // index.json written whole: the departure below is judged on journal lines alone
   const n0 = named.length, f0 = ix.flushStats();
   W.LIVE.splice(0, W.LIVE.length);   // every conversation departs
   await W.moved();
   await ix.journalDurable();
   const f1 = ix.flushStats();
   const acts = (() => { try { return fs.readFileSync(path.join(W.dir, 'channels', 'index-acts.ndjson'), 'utf8'); } catch { return ''; } })();
-  const out = { ap: ap && ap.ok !== false, drafted, dr: dr && (dr.ok === true || !!(dr.proposal && dr.proposal.id)), grant: !!(gr && gr.ok !== false), whole: named.slice(n0), laidOut: f1.full - f0.full,
+  const out = { walked, ap: ap && ap.ok !== false, drafted, dr: dr && (dr.ok === true || !!(dr.proposal && dr.proposal.id)), grant: !!(gr && gr.ok !== false), whole: named.slice(n0), laidOut: f1.full - f0.full,
     bare: ['c-1', 'c-other'].map((c) => W.row(c)), kept: Object.fromEntries(CARRY.map((s) => [s.cid, W.row(s.cid)])), nullLine: acts.includes(`"${A}/c-1":null`) && acts.includes(`"${A}/c-other":null`) };
   W.LIVE.push(S1);   // c-1 comes back: born again
   await W.moved();
@@ -405,8 +411,8 @@ async function bareLeg(E) {
 }
 {
   const b = await bareLeg(ENG);
-  ok(b.bare.every((r) => r === null) && b.nullLine && b.whole.length === 0 && b.laidOut === 0,
-    `A3: the two conversations that never carried anything left the index at their departure — one journal line "key":null each, ${b.whole.length} whole touch(es), index.json laid out ${b.laidOut} time(s)`, b);
+  ok(b.walked && b.bare.every((r) => r === null) && b.nullLine && b.whole.length === 0 && b.laidOut === 0,
+    `A3: the two conversations that never carried anything — WALKED first, as a hub walks them — left the index at their departure: one journal line "key":null each, ${b.whole.length} whole touch(es), index.json laid out ${b.laidOut} time(s)`, b);
   ok(b.dr && b.drafted.length >= 1 && Object.values(b.kept).every((r) => !!r && Number(r.unlistedAt) > 0),
     `A3: a row that carries something is MARKED and kept — a draft points at it (${b.drafted.join(', ')}), a person's policy, a grants row, a message`, b.kept);
   ok(b.grant, 'A3: the grants row on c-g was written (the leg\'s premise)', b);
@@ -418,19 +424,75 @@ async function bareLeg(E) {
   const NO_OUTBOX = mut("    for (const p of Object.values(store.outbox.live().proposals || {})) if (p && (p.key === key || (p.adapterId === rec.id && String(p.convId) === cid))) return false;\n", '', 'the bare test blind to the outbox', 'no-outbox');
   const no1 = await bareLeg(NO_OUTBOX);
   ok(no1.kept['c-d'] === null, 'A3 RED CONTROL: a bare test blind to the outbox removes the row a draft points at — the leg above would be red', no1.kept);
+  const NO_WALKED = mut("  const ROSTER_OWN = new Set(['key', 'id', 'adapterId', 'vendorId', 'title', 'kind', 'participants', 'lane', 'readAt', 'createdAt', 'listedAt', 'unlistedAt', 'convCaps', 'named', 'app', 'tracked', 'walkedAt', ...Object.keys(ROSTER_BIRTH)]);",
+    "  const ROSTER_OWN = new Set(['key', 'id', 'adapterId', 'vendorId', 'title', 'kind', 'participants', 'lane', 'readAt', 'createdAt', 'listedAt', 'unlistedAt', 'convCaps', 'named', 'app', 'tracked', ...Object.keys(ROSTER_BIRTH)]);", 'a walked row taken as carrying something', 'no-walked');   // stale-pins: kept — the release's own text, restored in a red copy
+  const nw1 = await bareLeg(NO_WALKED);
+  ok(nw1.walked && nw1.bare.every((r) => !!r), 'A3 RED CONTROL (the read\'s MUST 2): a bare test that takes the walk\'s own stamp as carried keeps every walked row — the leg above would be red', nw1.bare);
   const NO_GRANTS = mut("        if (CG.resourcesOf(door, base).some((r) => r === base || r.startsWith(`${base}#`))) return false;\n", '', 'the bare test blind to the grants rows', 'no-grants');
   const ng1 = await bareLeg(NO_GRANTS);
   ok(ng1.kept['c-g'] === null, 'A3 RED CONTROL: a bare test blind to the grants rows removes the row a grant names — the leg above would be red', ng1.kept);
-  // said, not judged: a row whose place index.json still holds (written whole since its birth) is born again through the store's
-  // own rule for a re-born key («a row re-born before its old place was rewritten»: a whole touch) — named to lane lg-providers
-  const F = mk(ENG, { live: [S1] });
-  await F.moved();
-  await F.eng.store.index.fold();
-  const fn = []; F.eng.store.index.onWholeTouch((why) => fn.push(why));
-  F.LIVE.splice(0, 1); await F.moved(); F.LIVE.push(S1); await F.moved();
-  console.log(`   (said) a flicker of a bare row index.json holds: removed, then born again — ${fn.length} whole touch(es) at the rebirth${fn.length ? ` (${fn.join(' | ')})` : ''}: the store's rule for a re-born key, named to lane lg-providers (A1)`);
-  F.eng.stop();
+  // THE FLICKER: a bare row born since the index's last whole write leaves and is born again with NO whole touch (the law); one whose
+  // place index.json still holds is born again through the store's own rule for a re-born key («a row re-born before its old place
+  // was rewritten»: a whole touch) — SAID, not judged here: the store's file is lane lg-providers' (A1)
+  const flicker = async (foldFirst) => {
+    const F = mk(ENG, { live: [] });
+    await F.eng.store.index.fold();   // index.json exists: an act rides the journal (a missing index makes every act whole)
+    F.LIVE.push(S1); await F.moved();
+    if (foldFirst) await F.eng.store.index.fold();
+    const fn = []; F.eng.store.index.onWholeTouch((why) => fn.push(why));
+    F.LIVE.splice(0, 1); await F.moved();
+    const gone = F.row('c-1') === null;
+    F.LIVE.push(S1); await F.moved();
+    const back = !!F.row('c-1');
+    F.eng.stop();
+    return { gone, back, whole: fn };
+  };
+  const young = await flicker(false), old = await flicker(true);
+  ok(young.gone && young.back && young.whole.length === 0, `A3: a flicker of a bare row born since the last whole write — removed, born again, ${young.whole.length} whole touch(es)`, young);
+  console.log(`   (said) a flicker of a bare row index.json holds: removed (${old.gone}), born again (${old.back}) — ${old.whole.length} whole touch(es) at the rebirth${old.whole.length ? ` (${old.whole.join(' | ')})` : ''}: the store's rule for a re-born key, named to lane lg-providers (A1)`);
 }
 
-for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 14 })) ok(c.pass, c.name, c.detail);
+console.log('\n§8 the read\'s two other MUSTs: a channel family not read keeps every row; a walk in flight never makes a removed row again');
+{
+  // MUST 1: the outbox HELD (its drafts unseen) while a pass is in flight — the door's pause asked before it: every row is MARKED
+  const heldLeg = async (E) => {
+    const W = mk(E, { live: [S1] }); await W.moved();
+    const st = W.eng.store, h0 = st.heldOf;
+    W.LIVE.splice(0, 1);
+    const run = W.eng.rosterPass();   // the pass has read the roster in this call (its listing reads it before its first await)
+    st.heldOf = (names) => (Array.isArray(names) && names.includes('outbox.json') ? ['outbox.json'] : h0.call(st, names));
+    await run;
+    st.heldOf = h0;
+    const r = W.row('c-1'); W.eng.stop(); return r;
+  };
+  const hr = await heldLeg(ENG);
+  ok(!!hr && Number(hr.unlistedAt) > 0, 'MUST 1: while a channel family is held (the outbox: a draft it holds is unseen) a departing bare row is MARKED, never removed', hr);
+  const NO_HELD = mut("    if (indexHeld()) return false;   // the read's MUST 1: a channel family not read (outbox.json above all — its drafts unseen) keeps every row\n", '', 'the bare test blind to a held family', 'no-held');
+  const hrr = await heldLeg(NO_HELD);
+  ok(hrr === null, 'RED CONTROL: a bare test blind to a held outbox removes the row a draft it cannot see may point at', hrr);
+  // MUST 3: the row's first walk in flight (its index update not yet run) when the roster removes it: the walk never makes it again
+  const raceLeg = async (E) => {
+    const W = mk(E, { live: [S1] }); await W.moved();
+    const ix = W.eng.store.index, upd = ix.update;
+    let fired = false;
+    ix.update = function (fn, o) {
+      if (!fired && /en\.walkedAt = now\(\)/.test(String(fn))) {   // ingest's own update (it stamps the walk) — the conversation departs first
+        fired = true;
+        return (async () => { W.LIVE.splice(0, W.LIVE.length); await W.eng.rosterPass(); return upd.call(ix, fn, o); })();
+      }
+      return upd.call(ix, fn, o);
+    };
+    await W.eng.pass(A, { force: true }).catch(() => {});
+    ix.update = upd;
+    const r = W.row('c-1'); W.eng.stop(); return { fired, r };
+  };
+  const rc = await raceLeg(ENG);
+  ok(rc.fired && rc.r === null, 'MUST 3: a walk in flight when the roster removed the bare row never makes it again (no row without a listing, polled for ever)', rc);
+  const CREATES = mut("      const en = store.index.entry(rec.id, convId, rosterListed(rec) ? { create: false } : {});\n      if (!en) { rowGone = true; return; }\n",
+    "      const en = store.index.entry(rec.id, convId);\n", 'the walk creates on first touch for every account', 'walk-creates');   // stale-pins: kept — the release's own text, restored in a red copy
+  const rcr = await raceLeg(CREATES);
+  ok(rcr.fired && !!rcr.r && !rcr.r.listedAt, 'RED CONTROL: a walk that creates on first touch makes the removed row again — with no listedAt, no departure or walk ever takes it', rcr);
+}
+
+for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 17 })) ok(c.pass, c.name, c.detail);
 report();

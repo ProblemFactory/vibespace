@@ -1807,8 +1807,11 @@ function create(deps = {}) {
   // touched while present, then deleted from `rows()`: one journal line `"key":null`, no whole touch; a conversation that
   // returns is born again. Any other row is marked `unlistedAt`, as before.
   const ROSTER_BIRTH = Object.freeze({ lastAt: null, unread: 0, anchor: null, access: [], watchers: [], filterId: null, policy: null, pendingTodoId: null, reachEntries: [], stats: { hits7d: 0, msgs7d: 0 } });
-  const ROSTER_OWN = new Set(['key', 'id', 'adapterId', 'vendorId', 'title', 'kind', 'participants', 'lane', 'readAt', 'createdAt', 'listedAt', 'unlistedAt', 'convCaps', 'named', 'app', 'tracked', ...Object.keys(ROSTER_BIRTH)]);
+  // `walkedAt` (the read's MUST 2): a walk over the account's empty history stamps it within a tick of the birth — the walk's own
+  // bookkeeping, carried by nobody (with `lane` and `convCaps`, the pass's own facts)
+  const ROSTER_OWN = new Set(['key', 'id', 'adapterId', 'vendorId', 'title', 'kind', 'participants', 'lane', 'readAt', 'createdAt', 'listedAt', 'unlistedAt', 'convCaps', 'named', 'app', 'tracked', 'walkedAt', ...Object.keys(ROSTER_BIRTH)]);
   function rosterBare(rec, key, en) {
+    if (indexHeld()) return false;   // the read's MUST 1: a channel family not read (outbox.json above all — its drafts unseen) keeps every row
     for (const k of Object.keys(en)) {
       if (!ROSTER_OWN.has(k)) return false;
       if (Object.prototype.hasOwnProperty.call(ROSTER_BIRTH, k) && JSON.stringify(en[k] === undefined ? null : en[k]) !== JSON.stringify(ROSTER_BIRTH[k])) return false;
@@ -3252,9 +3255,13 @@ function create(deps = {}) {
 
     // 2. the index SECOND, inside ONE serialized update that describes this
     //    batch — and the cursor advances only when the pass was complete.
-    let anchorMoved = false, trimNow = false, readAt = 0;
+    let anchorMoved = false, trimNow = false, readAt = 0, rowGone = false;
     await store.index.update((ix) => {
-      const en = store.index.entry(rec.id, convId);
+      // B-f37d A3 (the read's MUST 3): a ROSTER-LISTED account's rows are born by its listing alone (admitListed) — a walk in flight
+      // when the roster removed its bare row never makes it again (it would stand with no listedAt: no departure, no walk ever
+      // unlists it); every other account's ingest creates on first touch, as ever (discovery is where a conversation is born)
+      const en = store.index.entry(rec.id, convId, rosterListed(rec) ? { create: false } : {});
+      if (!en) { rowGone = true; return; }
       if (firstWalk && !(Number(en.readAt) > 0)) en.readAt = Number(rec.linkedAt) || 0;   // a first walk: the backlog before the link is read
       if (complete && anchor && anchor !== en.anchor) { en.anchor = anchor; anchorMoved = true; }
       if (complete && !en.walkedAt) en.walkedAt = now();
@@ -3291,6 +3298,7 @@ function create(deps = {}) {
       if ('tracked' in en) delete en.tracked;
       readAt = Number(en.readAt) || 0;
     });
+    if (rowGone) return { appended, duplicates, anchorMoved: false, complete, judged, missed, readAt: 0, why: 'the row left the index during its walk' };
     if (judged) await checkDemotion(rec);
     // P2: THE FUNNEL (§6.1) — after the records are durable, the SAME
     // matcher, the SAME wake decision, whatever lane fetched them. A poll or
