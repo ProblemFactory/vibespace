@@ -105,7 +105,23 @@ try {
   ts.on('connection', () => { tlsConns++; });
   TLS_PORT = await listen(ts);
 } catch { TLS_PORT = 0; }
-const CLOSED = await (async () => { const s = net.createServer(); const p = await new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port))); await new Promise((r) => s.close(r)); return p; })();
+// r6296 — THE REFUSED PORT REFUSES AS A FACT for the legs' whole life. On 2.369.426's whole tier (Node 22, the box zone) and on a
+// lane's gate, N5 read a 404 page of ANOTHER server on its «refused» port: that port used to be bound and closed here, at the top of
+// the file, and another process took it by the time the leg asked. Now the port is the LOCAL end of a connection this suite holds open
+// to its own listener (the kernel picks it at the connect; the socket carries no address-reuse flag). No listener stands on it, so a
+// connect there is refused, and no other process can bind it while the connection stands. The premise is witnessed where each leg
+// asks, and again after it (refusedFact: a connect refused, a listen of this suite's own refused EADDRINUSE, the hold standing). A
+// scene that did not form is red by its own name.
+const refuseAnchor = net.createServer((sock) => { sock.on('error', () => { }); });
+const refuseHold = await new Promise((res, rej) => { refuseAnchor.listen(0, '127.0.0.1', () => { const c = net.connect(refuseAnchor.address().port, '127.0.0.1', () => res(c)); c.once('error', rej); }); });
+refuseHold.on('error', () => { });
+const CLOSED = refuseHold.localPort;
+const refusedFact = async () => {
+  const connect = await new Promise((res) => { const s = net.connect(CLOSED, '127.0.0.1'); s.once('connect', () => { s.destroy(); res('connected'); }); s.once('error', (e) => res((e && e.code) || String(e))); });
+  const listen = await new Promise((res) => { const s = net.createServer(); s.once('error', (e) => res((e && e.code) || String(e))); s.listen(CLOSED, '127.0.0.1', () => { s.close(); res('listened'); }); });
+  const held = !refuseHold.destroyed && refuseHold.localPort === CLOSED;
+  return { port: CLOSED, connect, listen, held, ok: connect === 'ECONNREFUSED' && listen === 'EADDRINUSE' && held };
+};
 const stubSeen = [];
 const stub = http.createServer((req, res) => { res.writeHead(405); res.end(); });
 stub.on('connect', (req, sock) => { stubSeen.push(req.url); const up = net.connect(PEER_PORT, '127.0.0.1', () => { sock.write('HTTP/1.1 200 Connection Established\r\n\r\n'); up.pipe(sock); sock.pipe(up); }); up.on('error', () => sock.destroy()); sock.on('error', () => up.destroy()); });
@@ -444,10 +460,21 @@ let ARG = null;
   ok('r4 N5 — THE HINT FILTER NAMES THE HINT: a host pve-node-2 / node-3 / xn--… keeps its own text in the detail line; Node\'s «if the root CA is installed locally, try running Node.js with --use-system-ca» is dropped by its own words',
     !!dt && dt[0].includes('Host: pve-node-2.') && dt[1] === 'ENOTFOUND — getaddrinfo ENOTFOUND node-3' && dt[2].includes('xn--bcher-kva.tail-mint.ts.net') && dt[3] === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE — unable to verify the first certificate', dt || 'DOOR.plainDetail missing');
   reachNow = { ...KERNEL };
+  const rf5 = await refusedFact();   // r6296: the premise, where the leg asks
   const down = await get(door.port(), { pathName: `http://peer-alpha:${CLOSED}/`, host: `peer-alpha:${CLOSED}` });
   const tun = await connectVia(door.port(), `peer-alpha:${CLOSED}`);
   const told = door.missFor(`https://peer-alpha:${CLOSED}/`, { failed: true, cause: 'ERR_TUNNEL_CONNECTION_FAILED', launched: { arg: ARG, mode: 'kernel', why: null } });
+  const rf5b = await refusedFact();   // …and after it
   reachNow = { ...R };
+  ok('N5 SCENE — the refused port refuses AS A FACT for the leg\'s whole life (held by this suite: a connect there refused ECONNREFUSED, a listen there refused EADDRINUSE, before the leg asks and after)', rf5.ok && rf5b.ok, { before: rf5, after: rf5b });
+  // RED CONTROL (the release's form): a port bound and closed is TAKEN at will by a listen of this suite's own (the other process of
+  // the hosted red), and a connect there then ANSWERS, so the old premise breaks; the held port refused that same listen (EADDRINUSE)
+  const oldPort = await (async () => { const s = net.createServer(); const p = await new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port))); await new Promise((r) => s.close(r)); return p; })();
+  const thief = net.createServer((sock) => { sock.on('error', () => { }); sock.end(); });
+  const stolen = await new Promise((res) => { thief.once('error', (e) => res((e && e.code) || String(e))); thief.listen(oldPort, '127.0.0.1', () => res('listened')); });
+  const oldConnect = await new Promise((res) => { const s = net.connect(oldPort, '127.0.0.1'); s.once('connect', () => { s.destroy(); res('connected'); }); s.once('error', (e) => res((e && e.code) || String(e))); });
+  await new Promise((r) => thief.close(() => r()));
+  ok('N5 RED CONTROL — the release\'s refused port (bound and closed) is TAKEN at will by a listen of this suite\'s own and a connect there answers, so the old premise breaks; the held port refused that same listen (EADDRINUSE)', stolen === 'listened' && oldConnect === 'connected' && rf5.listen === 'EADDRINUSE', { stolen, oldConnect, held: rf5.listen });
   ok('N5 — a device that refuses the port: the door\'s http answer is LAW 2\'s page by the cause («peer-alpha answered through Tailscale, but refused the connection on port N»); a CONNECT\'s 502 (Chrome: ERR_TUNNEL_CONNECTION_FAILED) is named by the failure the door saw',
     down.status === 502 && /text\/html/.test(down.type) && down.body.includes(`peer-alpha answered through Tailscale, but refused the connection on port ${CLOSED}`) && /^HTTP\/1\.1 502/.test(tun) && !!told && told.why === 'refused' && told.text.includes(`port ${CLOSED}`), { down, tun: tun.slice(0, 80), told });
   const flood = await floodLines(DOOR);
@@ -582,7 +609,9 @@ async function driveEmbedded(d, only = null) {
     out.bare = await P(port, 'http://intranet:8080/'); // a bare label no device holds (a LAN name, a compose service) — the road UP
     reachNow = { ...KERNEL };
     if (TLS_PORT) { const t0 = tlsConns; out.cert = await P(port, `https://peer-alpha:${TLS_PORT}/`); out.certConns = tlsConns - t0; }
+    out.refusedBefore = await refusedFact();   // r6296: the premise, where the leg asks
     out.refused = await P(port, `http://peer-alpha:${CLOSED}/`);
+    out.refusedAfter = await refusedFact();
     reachNow = { ...R };
   }
   return out;
@@ -605,6 +634,7 @@ const emb = await driveEmbedded(ed);
     emb.cert.status === 502 && emb.cert.body.includes('data-tailnet="untrusted-cert"') && emb.cert.body.includes('peer-alpha 经 Tailscale 有回应，但用的是页内浏览器不信任的证书（自签名？）— 在这里打不开它：给那台设备换一张可信的证书（tailscale cert）') && emb.cert.body.includes('data-error="DEPTH_ZERO_SELF_SIGNED_CERT"')
       && emb.cert.body.includes('>DEPTH_ZERO_SELF_SIGNED_CERT — self-signed certificate</p>') && !/use-system-ca|Node\.js|`/.test(emb.cert.body) && emb.certConns >= 1 && !/在线吗/.test(emb.cert.body), { cert: emb.cert, conns: emb.certConns });
   else ok('openssl present (the self-signed device leg)', false, 'no openssl');
+  ok('N5 SCENE (zh) — the refused port refuses AS A FACT for the leg\'s whole life (a connect there refused ECONNREFUSED, a listen there refused EADDRINUSE, before the leg asks and after)', !!emb.refusedBefore && emb.refusedBefore.ok === true && !!emb.refusedAfter && emb.refusedAfter.ok === true, { before: emb.refusedBefore, after: emb.refusedAfter });
   ok('N5 — a refused port ⇒ «peer-alpha 经 Tailscale 有回应，但拒绝了端口 N 上的连接…»', emb.refused.status === 502 && emb.refused.body.includes(`拒绝了端口 ${CLOSED} 上的连接`) && emb.refused.body.includes('data-tailnet="refused"'), emb.refused);
 }
 
@@ -737,4 +767,5 @@ console.log('⑤ MUTANTS (copies outside the tree)');
   ok('the copies live outside the tree', MC.files.length === 29 && MC.files.every((f) => !f.startsWith(path.join(REPO, 'src'))), MC.files);
 }
 await kdoor.close(); await ed.close();
+try { refuseHold.destroy(); refuseAnchor.close(); } catch { }   // r6296: the held port let go at the end
 done();
