@@ -32,7 +32,11 @@
 //      Save and allow ⇒ ONE web-login + ONE this-account row for this conversation; the receipt names the user + how to use it;
 //      THE PHONE over a RESTART (locked at boot): 44 px targets, every text ≥ 16 px, inside the screen; Save while locked ⇒
 //      vault_locked in the box, every field kept; 解锁… then Save only ⇒ stored with no grant; a SECOND client's card resolves
-//      live; the receipt names no user; the passwords in no DOM, frame, log line or receipt
+//      live; the receipt names no user; the passwords in no DOM, frame, log line or receipt. (r6407, B-0830's form follow) THE SAVE-ONLY
+//      PRESS after the unlock is the suite's firm press, and the leg reads ITS OWN WITNESS that the page SENT the answer (ANSWER_SENDS —
+//      the page's POST …/answer, from its own Network events): a red names one of two — «the press never left the page» (the suite's
+//      own: said, and pressed again ONCE by its name) or «the request was sent and no reply came in 30 s» (the product's: its scene
+//      printed whole)
 //   ⑨ (r3, law B) EVERY SURFACE THAT DRAWS THE CARD — the census's legs (scripts/test-vault-paste.mjs ⑬): the tray, the mini
 //      inbox, the chat's needs card, the For-you window, the Vault window's 「需要你」, the phone's page — on each: type both fields
 //      → «Two-step code…» → a press INSIDE the dialog → both fields still hold what was typed → save a code → its name lands in
@@ -50,6 +54,8 @@
 //      nothing off the screen; by taps, unticked ⇒ «Save only» ⇒ stored, the receipt says it was not given
 //   ⑦ RED CONTROL (saved by Enter in the box): a mutant hub whose paste door logs the value and files it on an item ⇒ the same checks find it in the server
 //      log, the DOM and a WebSocket frame (they see a leak when there is one)
+//   ⑦b RED CONTROL OF THE ANSWER's WITNESS (r6407 (3)): an answer the page sends and the hub never answers — HELD by CDP Fetch at its
+//      request stage ⇒ the witness says «the request was sent and no reply came in 30 s», never «the press never left the page»
 // THE RELOAD (lane vp393 — the .393 prep mirror's ⑥b red, 3 of 6 runs on the runner's Node 22 at 2 cores, with fable and without):
 //   `Page.navigate` + «no splash» passed on the NEW document before its parser reached the splash (readyState 'loading', no app),
 //   and a vault door pressed then was never heard. A reload (reload()) is over only when a NEW document (its performance.timeOrigin
@@ -134,6 +140,8 @@ const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 
 await new Promise((r) => ws.on('open', r));
 let seq = 0; const pend = new Map();
 const VAULT_READS = new Map();   // lane vp393: the page's GET /api/vault/state — requestId → {loaderId, answered, done} (reload())
+const ANSWER_SENDS = new Map();   // r6407: THE ANSWER's WITNESS — every POST the PAGE sent to a paste's reply route (…/secret-requests/<id>/answer): CDP requestId → {id, req, at, status, failed}
+const HELD = [];   // r6407 (3): the requests CDP Fetch paused (⑦b's held answer)
 const WS_FRAMES = [];   // every WebSocket frame the PAGE saw (received and sent) — the multi-client broadcasts included
 const WS_DIRS = [];     // r5380: each frame's direction, beside it (a red names a frame by direction and index, never by its payload)
 ws.on('message', (d) => {
@@ -143,6 +151,10 @@ ws.on('message', (d) => {
   if (m.method === 'Network.requestWillBeSent' && /\/api\/vault\/state(\?|$)/.test(String(m.params.request && m.params.request.url))) VAULT_READS.set(m.params.requestId, { loaderId: m.params.loaderId, answered: false, done: false });
   if (m.method === 'Network.responseReceived' && VAULT_READS.has(m.params.requestId)) VAULT_READS.get(m.params.requestId).answered = true;
   if ((m.method === 'Network.loadingFinished' || m.method === 'Network.loadingFailed') && VAULT_READS.has(m.params.requestId)) VAULT_READS.get(m.params.requestId).done = m.method === 'Network.loadingFinished' ? 'finished' : 'failed';
+  if (m.method === 'Network.requestWillBeSent' && m.params.request && m.params.request.method === 'POST') { const a = /\/api\/vault\/secret-requests\/([^/?#]+)\/answer(?:[?#]|$)/.exec(String(m.params.request.url)); if (a && !ANSWER_SENDS.has(m.params.requestId)) ANSWER_SENDS.set(m.params.requestId, { id: m.params.requestId, req: decodeURIComponent(a[1]), at: new Date().toISOString(), status: 0, failed: null }); }
+  if (m.method === 'Network.responseReceived' && ANSWER_SENDS.has(m.params.requestId)) ANSWER_SENDS.get(m.params.requestId).status = m.params.response.status;
+  if (m.method === 'Network.loadingFailed' && ANSWER_SENDS.has(m.params.requestId)) ANSWER_SENDS.get(m.params.requestId).failed = m.params.blockedReason || m.params.errorText || 'failed';
+  if (m.method === 'Fetch.requestPaused') HELD.push(m.params);
 });
 const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); ws.send(JSON.stringify({ id, method, params })); });
 const evalJs = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
@@ -155,6 +167,21 @@ const RC = realClicker({ evalJs, cdp });
 const realClick = (sel) => RC(sel, { beforePress: () => sleep(100) });
 const tap = async (sel) => { const p = await centerOf(sel); if (!p || !p.hits) return p || false; await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); await sleep(60); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(250); return true; };
 const visible = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`;
+/** r6407: A PRESS's FATE, read from the answer's witness — never from a clock: no send ⇒ the press never left the page (the suite's
+ *  own); a send with no reply ⇒ the product's; a reply ⇒ its status and the code its body names (the reply route's own answer —
+ *  {ok, code}, never a value) */
+const ANSWER_CEIL = 30000;
+const PRESS_NEVER_LEFT = 'the press never left the page';
+const SENT_NO_REPLY = (s) => `the request was sent and no reply came in ${s} s`;
+const answersOf = (reqId) => [...ANSWER_SENDS.values()].filter((x) => x.req === reqId);
+const untilHere = async (fn, timeout, step = 100) => { const t0 = Date.now(); for (;;) { const v = fn(); if (v) return v; if (Date.now() - t0 > timeout) return null; await sleep(step); } };
+const answerFate = async (reqId, from, ceilMs) => {
+  const sends = answersOf(reqId).slice(from);
+  for (const x of sends) if (x.status && x.code === undefined) { try { const b = await cdp('Network.getResponseBody', { requestId: x.id }); const j = JSON.parse(b.body); x.code = j.ok ? 'ok' : String(j.code || '?'); } catch { x.code = '?'; } }
+  const r = sends.find((x) => x.status);
+  const name = !sends.length ? PRESS_NEVER_LEFT : r ? `the request was sent and its reply came (HTTP ${r.status}, ${r.code}) — no store in ${ceilMs / 1000} s` : SENT_NO_REPLY(ceilMs / 1000);
+  return { name, whose: sends.length ? "the product's" : "the suite's own", sends: sends.map(({ id, ...x }) => x) };
+};
 const pageApi = (method, p, body) => evalJs(`fetch(${JSON.stringify(p)}, { method: ${JSON.stringify(method)}, headers: { 'Content-Type': 'application/json' }${body ? `, body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => ({})) }))`);
 /** every place a value could show on the page: the markup, the rendered text, every field's value */
 const pageText = () => evalJs(`document.documentElement.outerHTML + '\\n' + (document.body ? document.body.innerText : '') + '\\n' + [...document.querySelectorAll('input, textarea')].map((i) => i.value).join('\\n')`);
@@ -688,12 +715,23 @@ try {
     await evalJs(`(() => { const i = document.getElementById('vault-unlock-pw'); i.focus(); i.value = ${JSON.stringify(SECOND)}; document.querySelector('#vault-unlock-dialog .vault-unlock-go').click(); return true; })()`);
     const cr = await until(`(() => { const c = ${C(l2.id)}; return c && c.state === 'ready' ? c : null; })()`, { timeout: 15000 });
     check('unlocked ⇒ the box is ready, its fields as typed', !!cr && cr.user === 'forum-user' && cr.pw === V_LOGIN2, cr);
-    check('a tap on Save only', (await tap(boxOf(l2.id) + ' .ut-secret-save')) === true);
     // r5380 (a): the four «stored» lines wait ON THE FACT — the card's own resolved state (its box gone), then the store's own entry — under
     // ONE ceiling, never a count of tries: a slow landing (a loaded runner) is waited for; one that never comes is red by its own line
-    const STORE_CEIL = 30000;
+    const STORE_CEIL = ANSWER_CEIL;
+    // r6407 (B-0830's form follow — its one first-try red of three: «a tap on Save only» said it landed, and 30 s later the card stood
+    // 'ready' with the locked words and nothing stored): the press goes through THE FIRM PRESS, as the suite's other presses do, and the
+    // leg reads ITS OWN WITNESS that the page SENT the answer (ANSWER_SENDS). No send under the ceiling ⇒ «the press never left the page»,
+    // the suite's own: said, and pressed again ONCE by its name. A send and no store ⇒ the product's: named, its scene printed whole
+    const SAVE9 = boxOf(l2.id) + ' .ut-secret-save', sent9 = answersOf(l2.id).length;
+    const pressSent9 = async () => ((await firmPress(SAVE9, true)) > 0) && !!(await untilHere(() => answersOf(l2.id).length > sent9, STORE_CEIL));
+    let left9 = await pressSent9();
+    if (!left9) { console.log(`    ↻ ${SAVE9} — «${PRESS_NEVER_LEFT}» (the suite's own: its firm press ${JSON.stringify(PRESSES[PRESSES.length - 1])}, no POST …/answer of ${l2.id} inside ${STORE_CEIL / 1000} s) — pressed again ONCE`); left9 = await pressSent9(); }
+    check('a tap on Save only (the firm press) — and the page SENT its answer (the leg\'s own witness)', left9, left9 ? undefined : `«${PRESS_NEVER_LEFT}» — pressed again once, and again no send (the suite's own): ${JSON.stringify(PRESSES.slice(-2))}`);
     const gone9 = await until(`!document.querySelector(${JSON.stringify(boxOf(l2.id))})`, { timeout: STORE_CEIL });   // lane vp393: on a red, what the card held when the wait ended (the password as its length only) — hosted try 1 of the .393 prep mirror
-    check('stored ⇒ the phone\'s card resolved', !!gone9, gone9 ? undefined : await evalJs(`(() => { let c = null; try { c = ${C(l2.id)}; } catch (e) { c = { err: String(e) }; } if (c && 'pw' in c) c.pw = 'len ' + String(c.pw || '').length; const b = document.querySelector(${JSON.stringify(boxOf(l2.id))}); const sv = b && b.querySelector('.ut-secret-save'); return { at: new Date().toISOString(), card: c, save: sv ? { text: sv.textContent, disabled: sv.disabled, hidden: sv.hidden } : null, busy: b ? b.dataset.busy || null : null, error: b ? b.dataset.error || null : null, toasts: [...document.querySelectorAll('.global-toast, .toast')].map((x) => x.textContent).slice(-6) }; })()`));
+    const fate9 = gone9 ? null : await answerFate(l2.id, sent9, STORE_CEIL);
+    const scene9 = gone9 ? null : await evalJs(`(() => { let c = null; try { c = ${C(l2.id)}; } catch (e) { c = { err: String(e) }; } if (c && 'pw' in c) c.pw = 'len ' + String(c.pw || '').length; const b = document.querySelector(${JSON.stringify(boxOf(l2.id))}); const sv = b && b.querySelector('.ut-secret-save'); return { at: new Date().toISOString(), card: c, save: sv ? { text: sv.textContent, disabled: sv.disabled, hidden: sv.hidden } : null, busy: b ? b.dataset.busy || null : null, error: b ? b.dataset.error || null : null, toasts: [...document.querySelectorAll('.global-toast, .toast')].map((x) => x.textContent).slice(-6) }; })()`);
+    check('stored ⇒ the phone\'s card resolved', !!gone9, gone9 ? undefined : { red: fate9.name, whose: fate9.whose, sends: fate9.sends, scene: scene9 });
+    if (fate9) console.log(`    ↳ r6407: the red is «${fate9.name}» — ${fate9.whose}; its scene, whole: ${JSON.stringify({ sends: fate9.sends, scene: scene9, log: fs.readFileSync(LOG, 'utf8').split('\n').slice(-12).map((l) => [...formsOf(V_LOGIN), ...formsOf(V_LOGIN2)].reduce((t, f) => t.split(f).join('«a password»'), l)) })}`);   // r5380: a red says where, never the value
     check('…and the SECOND client\'s card resolved LIVE (no reload)', !!(await until2(`!document.querySelector(${JSON.stringify(boxOf(l2.id))})`, STORE_CEIL)));
     let e2 = null;   // THE STORE's WITNESS: its own entry, read back by the list the page reads (waited on, the same ceiling)
     for (const t0 = Date.now(); ;) { const wl2 = await pageApi('GET', '/api/vault/web-logins'); e2 = ((wl2.json && wl2.json.entries) || []).find((e) => e.name === 'web-login:https://forum.example.test#forum-user') || null; if (e2 || Date.now() - t0 > STORE_CEIL) break; await sleep(250); }
@@ -781,6 +819,26 @@ try {
   check('RED: the same checks find the mutant\'s leak — in the server log, the DOM (its item) and a WebSocket frame (the For-you broadcast)', red.log > 0 && red.dom > 0 && red.ws > 0, red);
   check('RED: …and the report names each place by its kind and a count, never the value (DOM node, frame, log line)', redAt.dom.length > 0 && redAt.ws.length > 0 && redAt.log.length > 0 && !whereSaid(redAt).includes(V_RED), whereSaid(redAt));
   fs.writeFileSync(doorFile, src);
+  // ⑦b r6407 (3): THE WITNESS's RED CONTROL — an answer the page SENDS and the hub never answers: the request HELD by CDP Fetch (paused
+  // at its request stage, never let through, then failed) ⇒ the witness names the SECOND name, the product's — never «the press never
+  // left the page» (a witness that missed a sent request, or that called a held one answered, is red here)
+  const aW = await ask(['a held answer', '--purpose', 'the witness red control', '--kind', 'secret'], TOKEN);
+  if (await trayOpen()) await realClick('#taskbar-user-todos');
+  await realClick('#taskbar-user-todos');
+  const boxW = !!(await until(visible(boxOf(aW.id)), { timeout: 10000 }));
+  await evalJs(`(() => { const i = document.querySelector(${JSON.stringify(boxOf(aW.id) + ' input.ut-secret-input')}); if (i) i.focus(); return !!i; })()`);
+  await cdp('Input.insertText', { text: ['held', crypto.randomBytes(6).toString('hex')].join('-') });
+  const heldFrom = HELD.length, sentW = answersOf(aW.id).length;
+  const heldOf = () => HELD.slice(heldFrom).find((x) => String(x.request && x.request.url).includes(`/secret-requests/${aW.id}/answer`)) || null;
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: `*/api/vault/secret-requests/${aW.id}/answer`, requestStage: 'Request' }] });
+  const pressW = (await realClick(boxOf(aW.id) + ' .ut-secret-save')) === true;
+  const seenW = !!(await untilHere(() => !!heldOf() && answersOf(aW.id).length > sentW, 10000));
+  const fateW = await answerFate(aW.id, sentW, ANSWER_CEIL);
+  const heldW = heldOf();
+  if (heldW) { try { await cdp('Fetch.failRequest', { requestId: heldW.requestId, errorReason: 'BlockedByClient' }); } catch { } }
+  await cdp('Fetch.disable');
+  check(`⑦b RED CONTROL (r6407 (3)): an answer HELD by CDP Fetch — sent by the page, never answered ⇒ the witness says «${SENT_NO_REPLY(ANSWER_CEIL / 1000)}» (the product's), never «${PRESS_NEVER_LEFT}»`, boxW && pressW && seenW && fateW.name === SENT_NO_REPLY(ANSWER_CEIL / 1000) && fateW.whose === "the product's", { boxW, pressW, held: !!heldW, seenW, fate: fateW });
+  await pageApi('POST', `/api/vault/secret-requests/${aW.id}/answer`, { answer: 'deny' });
 } catch (e) {
   check('the run did not throw', false, e && e.stack);
 } finally {
