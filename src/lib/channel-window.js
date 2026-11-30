@@ -348,6 +348,10 @@ function attachmentNode(rec, a, base) {
     words.appendChild(el('span', 'chanmsg-att-name', a.name || t('attachment')));
     const sz = sizeText(a.bytes);
     if (sz) words.appendChild(el('span', 'chanmsg-att-size', sz));
+    // B-5ab4 step 3 part B unit 1 (r6592 A3): the vendor NO LONGER SERVES it — said on its tile (the record's find, the messages answer's
+    // keptState); what was kept here still opens (unit 2, lane bl-vault, adds its «larger than the size» beside this)
+    const ks = a.keptState;
+    if (ks && ks.gone) words.appendChild(el('span', 'chanmsg-att-size', ks.kept ? t('No longer served by its platform — kept here') : t('No longer served by its platform')));
     c.appendChild(words);
     c.appendChild(icon('download', 12, 'chanmsg-att-dl'));
     c.title = t('Download {name} — it is saved, never opened here', { name: a.name || t('attachment') });

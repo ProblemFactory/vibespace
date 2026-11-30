@@ -1335,9 +1335,10 @@ const SETTINGS_SCHEMA = {
     category: t('Channels'), liveApply: true,
   },
   'channels.attachmentBudgetMB': {
-    type: 'number', default: 5120, min: 64, max: 102400, step: 64,
-    label: t('Attachment cache per account (MB)'),
-    description: t('Attachments and images are downloaded when you open them and kept per account up to this size; the least recently opened ones are removed first. They are never executed.'),
+    // B-5ab4 step 3 part B unit 1 (r6592 A6): the ONE door by which a person bounds the kept files — none by default (0): kept for good
+    type: 'number', default: 0, min: 0, max: 102400, step: 64,
+    label: t('Attachment storage limit per account (MB)'),
+    description: t('Without a number (0, the default) attachments are kept for good: nothing is ever removed. A number removes the least recently opened attachments beyond it, per account. They are never executed.'),
     tier: 'advanced',
     category: t('Channels'), liveApply: true,
   },

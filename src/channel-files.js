@@ -146,6 +146,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
       rec.at = Date.now();
       await writeSmall(L.record, rec);
       if (purged(account)) { await unlinkQuiet(L.file); await unlinkQuiet(L.record); return { gone: true }; }   // a purge landed meanwhile: what this made goes again
+      if (how === 'landed') tallyAdd(account, 1, bytes);
       return { landed: true, file: L.file, bytes: how === 'already' ? (rec.kept && rec.kept.bytes) || bytes : bytes, record: rec, ...(how === 'already' ? { already: true } : {}) };
     } catch (e) {
       if (open) { try { await fh.close(); } catch (ce) { say(`${where}: its temp's close after a failure did not answer (${(ce && ce.code) || 'failed'})`); } }   // a failed close is said, never swallowed (the fd-close census)
@@ -162,7 +163,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     await fs.promises.mkdir(L.msgDir, { recursive: true, mode: 0o700 });
     const rec = { ...(await readRecord(L.record) || blank(s, L)) };
     rec[keys[0]] = { ...(find[keys[0]] || {}), at: Date.now() };
-    if (keys[0] === 'removed') rec.kept = null;
+    if (keys[0] === 'removed' && rec.kept) { tallyAdd(s.account, -1, -(Number(rec.kept.bytes) || 0)); rec.kept = null; }
     rec.at = Date.now();
     await writeSmall(L.record, rec);
     return rec;
@@ -200,7 +201,64 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     rec.at = Date.now();
     await writeSmall(L.record, rec);
     try { await fs.promises.unlink(from); } catch (e) { if (!e || e.code !== 'ENOENT') say(`${where}: the old cache's name could not go after its move (${(e && e.code) || 'failed'}) — the file has both names`); }
+    tallyAdd(s.account, 1, st.size);
     return 'moved';
+  }
+  // THE TALLY (lane bl-vault's account card: «Attachments kept: N files · X GB») — per account, walked ONCE off the loop at its first
+  // ask (the kept files' own sizes: lstat, never a record parsed), then kept current in this process by each landing, move and removal
+  const tallies = new Map(), tallyStale = new Set();
+  const KEPT_NAME = /^f-[0-9a-f]{16}(\.[a-z0-9]{1,8})?$/;
+  async function walkKept(account) {
+    const out = [];
+    const walk = async (d, depth) => {
+      let names = [];
+      try { names = await fs.promises.readdir(d, { withFileTypes: true }); } catch (e) { if (e && e.code === 'ENOENT') return; throw e; }
+      for (const n of names) {
+        const q = path.join(d, n.name);
+        if (n.isDirectory()) { if (depth < 3) await walk(q, depth + 1); continue; }
+        if (!n.isFile() || !KEPT_NAME.test(n.name)) continue;
+        try { const st = await fs.promises.lstat(q); out.push({ file: q, bytes: st.size }); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
+      }
+    };
+    for (const a of await accountDirs(account)) await walk(a, 0);   // account → c- → month → m- → its files
+    return out;
+  }
+  async function tallyOf(account) {
+    const k = String(account);
+    for (;;) {
+      const v = tallies.get(k);
+      if (v && !(v instanceof Promise)) return { files: v.files, bytes: v.bytes };
+      if (v) { try { await v; } catch { /* the next turn walks again */ } continue; }
+      tallyStale.delete(k);
+      const p = walkKept(k).then((list) => { if (tallyStale.delete(k)) { tallies.delete(k); return null; } const r = { files: list.length, bytes: list.reduce((s, x) => s + x.bytes, 0) }; tallies.set(k, r); return r; }, (e) => { tallies.delete(k); throw e; });
+      tallies.set(k, p);
+      await p;
+    }
+  }
+  const tallyAdd = (account, files, bytes) => {
+    const k = String(account), v = tallies.get(k);
+    if (v instanceof Promise) tallyStale.add(k); else if (v) { v.files += files; v.bytes += bytes; }
+  };
+  /** A PERSON's STORAGE LIMIT (r6592 A6): beyond `limit` bytes the least recently opened kept files go — the time this process last
+   *  served one (`openedAt`, never written), else its landing — each said on its record (`removed`: by the limit); without a limit
+   *  (none set: the default) nothing is EVER removed. → { removed, bytes } */
+  async function trimTo(account, limit, openedAt = new Map()) {
+    if (!Number.isFinite(Number(limit)) || Number(limit) <= 0) return { removed: 0, bytes: 0 };
+    const list = await walkKept(String(account));
+    let total = list.reduce((s, x) => s + x.bytes, 0);
+    if (total <= limit) return { removed: 0, bytes: 0 };
+    const recPath = (f) => path.join(path.dirname(f), `${path.basename(f).split('.')[0]}.json`);
+    const rows = [];
+    for (const x of list) { const r = await readRecord(recPath(x.file)); rows.push({ ...x, rec: r, at: Number(openedAt.get(x.file)) || (r && r.kept && Number(r.kept.at)) || 0 }); }
+    rows.sort((a, b) => a.at - b.at);
+    const out = { removed: 0, bytes: 0 };
+    for (const x of rows) {
+      if (total <= limit) break;
+      try { await fs.promises.unlink(x.file); } catch (e) { if (!e || e.code !== 'ENOENT') { say(`${where}: a file over the person's limit could not go (${(e && e.code) || 'failed'})`); continue; } }
+      if (x.rec) { const r2 = { ...x.rec, kept: null, removed: { by: 'limit', at: Date.now() }, at: Date.now() }; try { await writeSmall(recPath(x.file), r2); } catch (e) { say(`${where}: a removal by the person's limit could not be written on its record (${(e && e.code) || 'failed'})`); } }
+      total -= x.bytes; out.removed++; out.bytes += x.bytes; tallyAdd(account, -1, -x.bytes);
+    }
+    return out;
   }
   /** An account's kept folders (its purge's), by the account's own hash — whatever kind its folder was made under. */
   async function accountDirs(account) {
@@ -209,7 +267,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     try { names = await fs.promises.readdir(root); } catch (e) { if (e && e.code === 'ENOENT') return []; throw e; }
     return names.filter((n) => n.endsWith(tail) && /^[a-z][a-z0-9]{0,15}-[0-9a-f]{12}$/.test(n)).map((n) => path.join(root, n));
   }
-  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get, accountDirs, adopt };
+  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get, accountDirs, adopt, tallyOf, trimTo };
 }
 
 module.exports = { createChannelFiles, layoutOf, extOf, monthOf, kindOf, MIME_EXT, NO_HARD_LINK, ROOM_EVERY };

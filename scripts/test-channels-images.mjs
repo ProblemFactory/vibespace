@@ -701,5 +701,26 @@ console.log('\nB-fbac cure: 410 on both routes with the chip\'s words; an answer
   for (const x of [R]) { x.server.close(); try { x.eng.stop(); } catch {} }
 }
 
+// B-5ab4 step 3 part B unit 1 (lane nl-mounts, r6592 A3 / A6): THE TILE's JOIN — a page's attachments carry their kept file's finds
+// (keptState) as COPIES (the log's records untouched); a vendor that no longer serves a kept picture is said, its bytes still kept;
+// THE PERSON's LIMIT reads 0 / unset as NONE (nothing is ever removed), a number as its bytes
+{
+  console.log('⑳ the tile\'s join and the limit\'s «none»');
+  const KR = await rig('kept-states');
+  await KR.get('pic-0');
+  const recs = KR.eng.messages('pics', 'room', { limit: 200 });
+  const r0 = recs.find((r) => (r.attachments || []).some((x) => x.id === 'pic-0'));
+  const recFiles = []; const walk = (d) => { let names = []; try { names = fs.readdirSync(d); } catch { return; } for (const n of names) { const q = path.join(d, n); if (fs.lstatSync(q).isDirectory()) walk(q); else if (n.endsWith('.json') && n !== '_about.json') recFiles.push(q); } }; walk(path.join(KR.dataDir, 'channels', 'files'));
+  const kf = recFiles.find((q) => { try { return JSON.parse(fs.readFileSync(q, 'utf-8')).id === 'pic-0'; } catch { return false; } });
+  if (kf) { const kr = JSON.parse(fs.readFileSync(kf, 'utf-8')); kr.gone = { status: 'not-found', at: clock }; fs.writeFileSync(kf, JSON.stringify(kr)); }   // the vendor's «no longer served», as the engine records it
+  const joined = await KR.eng.keptStates('pics', 'room', recs);
+  const j0 = joined.find((r) => (r.attachments || []).some((x) => x.id === 'pic-0'));
+  const ja = j0 && j0.attachments.find((x) => x.id === 'pic-0'), oa = r0 && r0.attachments.find((x) => x.id === 'pic-0');
+  ok(!!kf && ja && ja.keptState && ja.keptState.gone && ja.keptState.gone.status === 'not-found' && ja.keptState.kept && ja.keptState.kept.bytes > 0 && oa && !('keptState' in oa),
+    `the page's attachment carries its kept file's finds (gone: ${ja && ja.keptState && ja.keptState.gone && ja.keptState.gone.status}, kept: ${ja && ja.keptState && ja.keptState.kept && ja.keptState.kept.bytes} bytes) — on a COPY: the log's own record carries none`);
+  ok(ENGINE_SRC.includes('const attachmentBudgetBytes = () => { const mb = Number(setting(\'channels.attachmentBudgetMB\')); return mb > 0 ? Math.round(mb * 1024 * 1024) : Infinity; };'), 'the person\'s limit: 0 / unset reads as NONE (nothing is ever removed), a number as its bytes — the kept files and the old cache alike');
+  KR.server.close(); try { KR.eng.stop(); } catch {}
+}
+
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

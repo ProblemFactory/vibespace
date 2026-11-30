@@ -1013,7 +1013,7 @@ router.patch('/api/channels/:adapterId/authors/:id', async (req, res) => {
     res.json(r);
   } catch (e) { fail(res, e); }
 });
-router.get('/api/channels/:adapterId/:convId/messages', (req, res) => {
+router.get('/api/channels/:adapterId/:convId/messages', async (req, res) => {
   try {
     forHost(req);
     const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
@@ -1021,7 +1021,9 @@ router.get('/api/channels/:adapterId/:convId/messages', (req, res) => {
     const beforeId = req.query.beforeId ? String(req.query.beforeId) : null;
     const records = engine().messages(req.params.adapterId, req.params.convId, { before, beforeId, limit });
     if (!records) return bad(res, 404, 'No such conversation'); // a conversation the engine does not know (an agent group's log is read by its OWN route, folded)
-    res.json({ records, limit, before: before || null, beforeId });
+    // B-5ab4 unit 1: each attachment with its kept file's finds (the tile's «no longer served»), read off the loop
+    const withKept = typeof engine().keptStates === 'function' ? await engine().keptStates(req.params.adapterId, req.params.convId, records) : records;
+    res.json({ records: withKept, limit, before: before || null, beforeId });
   } catch (e) { fail(res, e); }
 });
 

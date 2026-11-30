@@ -1044,7 +1044,11 @@ function create(deps = {}) {
   const historyPageSize = () => Math.round(setting('channels.historyPageSize'));
   const agentRefreshFloorSec = () => setting('channels.agentRefreshFloorSec');
   const agentBudgetSharePct = () => setting('channels.agentBudgetSharePct');
-  const attachmentBudgetBytes = () => Math.round(setting('channels.attachmentBudgetMB') * 1024 * 1024);
+  // B-5ab4 unit 1 (r6592 A6): THE PERSON's STORAGE LIMIT — none by default (0 / unset): nothing is ever removed; a number removes the
+  // least recently opened beyond it (the old cache's ledger and the kept files alike)
+  const attachmentBudgetBytes = () => { const mb = Number(setting('channels.attachmentBudgetMB')); return mb > 0 ? Math.round(mb * 1024 * 1024) : Infinity; };
+  const keptOpenedAt = new Map();   // a kept file → when this process last served it (the limit's «least recently opened»; never written)
+  const noteOpened = (file) => { keptOpenedAt.delete(file); keptOpenedAt.set(file, now()); if (keptOpenedAt.size > 20000) keptOpenedAt.delete(keptOpenedAt.keys().next().value); };
 
   // ── THE VENDOR BUDGET: per account, per minute, in the vendor's unit ────
   /** The adapter's DECLARATION (`caps.budget`), its limit read through the
@@ -6003,6 +6007,7 @@ function create(deps = {}) {
     const specOf = (r0) => { const part = r0 && Array.isArray(r0.attachments) ? r0.attachments.find((a) => a && String(a.id) === String(attId)) : null; return part && store.files ? { account: adapterId, kind: rec.kind, conv: convId, msg: String(r0.vendorId), msgAt: r0.at, att: String(attId), name: peerName(part.name, 256) || null, mime: part.mime || null, stated: Number.isFinite(Number(part.bytes)) && part.bytes != null ? Number(part.bytes) : null, author: r0.author && r0.author.name } : null; };
     const keptSpec = scope ? specOf((typeof store.findRecord === 'function' ? store.findRecord(adapterId, convId, scope) : null) || shownCarrier(adapterId, convId, attId, msg)) : null;   // the saved copy, else what a vendor read SHOWED (B-5f20)
     const kept = keptSpec ? await store.files.get(keptSpec) : null;
+    if (kept && kept.file) noteOpened(kept.file);
     if (kept && kept.file) return answer({ ok: true, file: kept.file, meta: { id: String(attId), msg: scope, name: kept.record.name, mime: kept.record.mime, bytes: kept.record.kept && kept.record.kept.bytes, at: kept.record.at }, cached: true, kept: true });
     // the door's answers, worded as this route's (a cut by the caller's bound; a held room — the disk; a purge meanwhile; a name of another)
     const keepInto = async (spec, stream, source) => {
@@ -6011,6 +6016,9 @@ function create(deps = {}) {
       if (L.cut) return { ok: false, code: 'too-large', cut: L.cut, error: `the attachment is larger than ${Math.round(L.cut.bound / 1048576)} MB — nothing was kept` };
       if (L.held) return { ok: false, code: 'disk-low', error: 'the disk is nearly full — the attachment was not kept' };
       if (L.stands) return { ok: false, code: 'kept-name-stands', error: 'another file holds this attachment\'s place — nothing was replaced' };
+      noteOpened(L.file);
+      const lim = attachmentBudgetBytes();   // a person's number: beyond it the least recently opened go (r6592 A6); none: nothing ever
+      if (!L.already && Number.isFinite(lim)) store.files.trimTo(adapterId, lim, keptOpenedAt).then((x) => { if (x.removed) log.log(`[channels] ${adapterId}: over the attachment limit — ${x.removed} least recently opened file(s) removed`); }, (e) => log.warn(`[channels] ${adapterId}: the attachment limit could not be kept: ${(e && e.code) || e}`));
       return { ok: true, file: L.file, meta: { id: String(attId), msg: String(spec.msg), name: L.record.name, mime: L.record.mime, bytes: L.bytes, at: L.record.at }, cached: false, kept: true, source };
     };
     // a file cached under the bare id before the key named the message is the owner's window's still (it opens what it
@@ -6118,6 +6126,28 @@ function create(deps = {}) {
     })();
     attInflight.set(k, run);
     try { return answer(await run); } finally { attInflight.delete(k); }
+  }
+
+  /** B-5ab4 step 3 part B unit 1 (lane nl-mounts, r6592 A3): a page's records with each attachment's KEPT FILE's finds — `keptState`
+   *  { kept, over, gone, removed } (the tile: «no longer served», unit 2's «larger than the size»); COPIES (the log's records are
+   *  never touched), read off the loop one small read at a time; a record without a kept file's record carries none. */
+  async function keptStates(adapterId, convId, records) {
+    const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
+    if (!rec || !store.files || !Array.isArray(records)) return records;
+    const out = [];
+    for (const r of records) {
+      if (!r || !Array.isArray(r.attachments) || !r.attachments.length) { out.push(r); continue; }
+      const atts = [];
+      for (const a of r.attachments) {
+        let ks = null;
+        if (a && a.role !== 'body' && a.id != null) {
+          try { const kr = await store.files.recordOf({ account: adapterId, kind: rec.kind, conv: convId, msg: String(r.vendorId), msgAt: r.at, att: String(a.id) }); if (kr) ks = { kept: kr.kept || null, over: kr.over || null, gone: kr.gone || null, removed: kr.removed || null }; } catch (e) { log.warn(`[channels] ${adapterId}/${convId}: a kept file's record could not be read (${(e && e.code) || e})`); }
+        }
+        atts.push(ks ? { ...a, keptState: ks } : a);
+      }
+      out.push({ ...r, attachments: atts });
+    }
+    return out;
   }
 
   // ══ lane message-facts (B-f066, design 007 S5): THE FACTS OF A MESSAGE STORED BEFORE THEM ═══════════════
@@ -10913,6 +10943,7 @@ function create(deps = {}) {
     agentRefresh: ['refused', 'async', 'agent refresh → requestRefresh vendor fetch channels-engine.js:4924; convFor peek = not-found while held'],
     watch: ['refused', 'async', 'window heartbeat: marks watched/due + fires refresh and refreshConvCaps vendor asks channels-engine.js:4938; known not-found today'],
     loadOlder: ['refused', 'async', 'vendor e.adapter.older + the store’s prependRecords channels-engine.js:5034; known index.has, :4715 answers not-found while held today'],
+    keptStates: ['read', 'async', 'B-5ab4 unit 1: the attachments of a page with the finds of their kept files — the kept records only (fs.promises), never a vendor; paused or not, the records handed back as read'],
     attachment: ['refused', 'async', 'cache miss falls back to vendor e.adapter.fetchAttachment + the store’s attachmentPut channels-engine.js:5241'],
     search: ['refused', 'async', 'refused while paused (no allow row): local the store’s search, no vendor channels-engine.js:7025; NOTE store readdirs every log on disk channel-store.js:1753: held ⇒ hits from the logs with null title'],
     searchVendor: ['refused', 'async', 'vendorSearch has NO index gate channels-engine.js:7236: a real vendor search runs while held today'],
@@ -11146,7 +11177,7 @@ function create(deps = {}) {
     retryConvCaps,   // lane gmail-reply-known: the owner's Retry on a refused send row
     // 2026-09-26: the aggregated IM — the reader surface, the scheduler's
     // override, the agent refresh, the three assignment grains, the migration
-    conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search,
+    conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search, keptStates,
     // design 010: the vendor's own search (the owner's press / scroll), a hit in context, the agent's `--around`
     searchVendor, aroundOwner, readAroundFor, forgetSearchMemo,
     conversationName,   // B-c127: THE NAME LADDER by key (the touches store names a touch by it)

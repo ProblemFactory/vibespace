@@ -19,6 +19,9 @@
 //     that refuses the link (EXDEV): it STAYS, nothing copied; already kept: answered so, nothing touched
 //  ⑫ THE OLD CACHE's MOVE, a real store (moveOldAttachments): a file whose message the log holds moves; a bare id and a message the
 //     log does not hold STAY (the old look-up finds them) — RED (no move): the kept layout never finds the old cache's file
+//  ⑬ THE TALLY (the account card's count and size): walked ONCE off the loop, then kept current by a landing and a removal
+//  ⑭ A PERSON's LIMIT (r6592 A6): beyond it the least recently OPENED goes first, said on its record; none ⇒ nothing ever removed —
+//     RED (the opening ignored: the landing order alone): the file just opened is the one removed
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -181,6 +184,39 @@ const NO_MOVE = require(MC.write(STORE_REL, anchored(STORE_SRC, "    files, move
 const f12 = await moveScene(CS), f12r = await moveScene(NO_MOVE);
 ok(f12.moved && f12.moved.moved === 1 && f12.moved.stayed === 2 && f12.kept === 'DECK!' && f12.month === '2026-10' && !f12.oldStill && f12.bareStill && f12.norecStill && f12r.kept === null && f12r.oldStill,
   `⑫ a real store's old cache: the file its message names moved (${f12.moved && f12.moved.moved}) into the month of its message (${f12.month}); a bare id and a message the log does not hold STAYED (${f12.moved && f12.moved.stayed}), the old look-up still finds them — RED (no move): the kept layout finds nothing (the old cache left out of the layout)`, JSON.stringify({ f12, f12r }));
+
+console.log('⑬ the tally');
+const r13 = scene(), F13 = CF.createChannelFiles({ root: r13 });
+await F13.put({ ...ID, att: 't1', stream: chunks(['aaaa']) }); await F13.put({ ...ID, att: 't2', stream: chunks(['bbbbbb']) });
+const realReaddir = fs.promises.readdir; let walks = 0; fs.promises.readdir = async (...a) => { walks++; return realReaddir.apply(fs.promises, a); };
+let t13a, t13b, t13c, t13d, walked1, walked2;
+try {
+  t13a = await F13.tallyOf(ID.account); walked1 = walks;
+  await F13.put({ ...ID, att: 't3', stream: chunks(['cc']) });
+  t13b = await F13.tallyOf(ID.account); walked2 = walks;
+  await F13.mark({ ...ID, att: 't1' }, { removed: { by: 'limit' } });
+  t13c = await F13.tallyOf(ID.account);
+  t13d = await F13.tallyOf('another-account');
+} finally { fs.promises.readdir = realReaddir; }
+ok(t13a.files === 2 && t13a.bytes === 10 && walked1 > 0 && t13b.files === 3 && t13b.bytes === 12 && walked2 === walked1 && t13c.files === 2 && t13c.bytes === 8 && t13d.files === 0,
+  `⑬ the tally walked ONCE (${walked1} folder reads) — 2 files, 10 bytes; a landing kept it current with no second walk (3 files, 12 bytes; reads still ${walked2}); a removal took its bytes off (${t13c.files} files, ${t13c.bytes} bytes); an account with nothing kept: 0`);
+
+console.log('⑭ a person\'s limit');
+const BY_LANDING = require(MC.write(REL, anchored(SRC, "at: Number(openedAt.get(x.file)) || (r && r.kept && Number(r.kept.at)) || 0", "at: (r && r.kept && Number(r.kept.at)) || 0", 'the opening ignored'), 'by-landing'));
+const limitScene = async (M) => {
+  const r = scene(), F = M.createChannelFiles({ root: r });
+  const A = { ...ID, att: 'old' }, B = { ...ID, att: 'mid' }, C = { ...ID, att: 'new' };
+  await F.put({ ...A, stream: chunks(['A'.repeat(40)]) }); await new Promise((z) => setTimeout(z, 5));
+  await F.put({ ...B, stream: chunks(['B'.repeat(40)]) }); await new Promise((z) => setTimeout(z, 5));
+  await F.put({ ...C, stream: chunks(['C'.repeat(40)]) });
+  const none = await F.trimTo(ID.account, 0);
+  const opened = new Map([[F.layoutOf(A).file, Date.now() + 1000]]);   // «old» was OPENED just now: the least recently opened is «mid»
+  const cut = await F.trimTo(ID.account, 90, opened);
+  return { none, cut, a: !!(await F.get(A) || {}).file, b: !!(await F.get(B) || {}).file, c: !!(await F.get(C) || {}).file, bRec: await F.recordOf(B) };
+};
+const f14 = await limitScene(CF), f14r = await limitScene(BY_LANDING);
+ok(f14.none.removed === 0 && f14.cut.removed === 1 && f14.a && !f14.b && f14.c && f14.bRec && f14.bRec.removed && f14.bRec.removed.by === 'limit' && f14.bRec.kept === null && f14r.cut.removed === 1 && !f14r.a,
+  `⑭ no limit (0): ${f14.none.removed} removed; three files of 40 bytes under a limit of 90: ONE goes — «mid», the least recently OPENED («old» was opened just now), its record says removed by the limit — RED (the landing order alone): «old» removed, the file just opened`, JSON.stringify({ f14: { ...f14, bRec: undefined }, f14r: { cut: f14r.cut, a: f14r.a } }));
 
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();
