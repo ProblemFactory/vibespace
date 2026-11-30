@@ -34,7 +34,9 @@ function fileViewRestore(app, ws, place) {
 //     the stopped windows a restore collects, and the placeholder an entry nothing here can build becomes. It always handles it.
 function conversationCapture(kind) {
   return (win, ctx = {}) => {
-    const o = {}, termSession = ctx.session, legacyIdFor = ctx.legacyIdFor || ((b, id) => id);
+    // r6667: no default id door — a caller that hands none fails here (windowTypeCapture says it once and saves the window without
+    // these fields), never saving another backend's id under the claude name by mistake
+    const o = {}, termSession = ctx.session, legacyIdFor = ctx.legacyIdFor;
     // the window's session: its server id and, from the sidebar's list, its backend, its conversation id (never the webui id:
     // match.sessionId === match.webuiId before the CLI reports a real id — a bogus id makes every other client's rematch miss) and
     // its folder; a terminal also its overrides and its split-pane editor (Ctrl+G)

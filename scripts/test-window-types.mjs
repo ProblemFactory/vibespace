@@ -577,7 +577,9 @@ console.log('the layout rows of a window kind (B-cfe6)');
   // RESTORE: every road of the release's two branches — attached when alive, view-only when stopped here or remote, a placeholder otherwise
   const roads = (rowsOf, kind) => {
     const calls = [], app3 = { sidebar: { getCustomName: (id) => (id === 'b1' ? 'Named' : null) }, attachSession: (...a) => (calls.push(['attach', ...a]), { id: 'a-' + a[0] }), viewSession: (...a) => (calls.push(['view', ...a]), { id: 'v-' + a[0] }), wm: { focusWindow() { } }, _openExternalEditor() { } };
-    const live = [{ id: 'srv1', name: 'Live', cwd: '/l', backend: 'claude', backendSessionId: 'b1', mode: 'terminal' }], all = [{ sessionId: 'st2', backendSessionId: 'b2', backend: 'claude', cwd: '/s', name: 'Stopped' }];
+    // r6667 (1): the list holds a stopped row for w9 too, so the sixth case tells the kinds apart: a terminal opens its view, a chat
+    // (its saved id IS its server id: never taken for its conversation) stays a placeholder
+    const live = [{ id: 'srv1', name: 'Live', cwd: '/l', backend: 'claude', backendSessionId: 'b1', mode: 'terminal' }], all = [{ sessionId: 'st2', backendSessionId: 'b2', backend: 'claude', cwd: '/s', name: 'Stopped' }, { sessionId: 'st9', backendSessionId: 'w9', backend: 'claude', cwd: '/w', name: 'W9' }];
     const ctx = { activeSessions: live, allSessions: all, liveSessionOf: (ws, a) => a.find((x) => x.backendSessionId === (ws.backendSessionId || ws.openSpec?.backendSessionId)) || null, hostOf: (ws) => ws.hostId || ws.openSpec?.host || null,
       savedWindowName: (ws) => ws.name || null, collectStopped: (...a) => calls.push(['collect', ...a]), placeholder: (ws) => calls.push(['placeholder', ws.left]) };
     const place = (w, ws) => calls.push(['place', w && w.id, ws.left]);
@@ -589,16 +591,37 @@ console.log('the layout rows of a window kind (B-cfe6)');
   const want = (kind) => JSON.stringify([['attach', 'srv1', 'Named', '/l', kind === 'chat' ? { mode: 'chat', backend: 'claude', machine: true, backendSessionId: 'b1' } : { backend: 'claude', mode: 'terminal', machine: true, backendSessionId: 'b1' }], ['place', 'a-srv1', 1],
     ['view', 'st2', '/s', 'Stopped', { backend: 'claude', backendSessionId: 'b2' }], ['place', 'v-st2', 2], ['collect', 'st2', '/s', 'Stopped', { backend: 'claude', backendSessionId: 'b2' }],
     ['view', 'b3', '/r', 'Session', { backend: 'claude', backendSessionId: 'b3', hostId: 'h9' }], ['place', 'v-b3', 3], ['collect', 'b3', '/r', 'Session', { backend: 'claude', backendSessionId: 'b3', hostId: 'h9' }],
-    ['placeholder', 4], ['placeholder', 5], kind === 'chat' ? ['placeholder', 6] : ['placeholder', 6]]);
+    ['placeholder', 4], ['placeholder', 5], ...(kind === 'chat' ? [['placeholder', 6]] : [['view', 'st9', '/w', 'W9', { backend: 'claude', backendSessionId: 'w9' }], ['place', 'v-st9', 6], ['collect', 'st9', '/w', 'W9', { backend: 'claude', backendSessionId: 'w9' }]])]);
+  // r6667 (2): THE RED, a copy of the rows module with ONE road cut (the remote session's view-only restore): its third case becomes a
+  // placeholder — the same recorded compare fails, by kind
+  const REMOTE = "      } else if (ctx.hostOf(ws)) {\n";
+  const cutSrc = RSRC.split(REMOTE).length === 2 ? RSRC.replace(REMOTE, "      } else if (false && ctx.hostOf(ws)) {   // the plant: the remote road cut\n") : null;
+  const CUT_ROWS = cutSrc ? (await import('data:text/javascript;base64,' + Buffer.from(cutSrc).toString('base64'))).LAYOUT_ROWS : null;
   for (const kind of ['terminal', 'chat']) {
     wt.registerWindowType({ type: 'cfe6-road-' + kind, label: 'x', ...LAYOUT_ROWS[kind] });
     const r = roads((k) => wt.windowTypeRestore('cfe6-road-' + k), kind);
-    // RED: the same registration WITHOUT its rows (the hook removed) — layout.js's dispatch finds no row: nothing is reattached, viewed or held
-    wt.registerWindowType({ type: 'cfe6-norow-' + kind, label: 'x' });
-    const red = roads((k) => wt.windowTypeRestore('cfe6-norow-' + k), kind);
-    ok(r.got.every((x) => x === true) && r.got.length === 6 && JSON.stringify(r.calls) === want(kind) && red.got.length === 0 && red.calls.length === 0,
-      `the ${kind} row restores every road of the release's branch — alive: attached (its mode, its conversation id carried) and placed; stopped here: viewed, placed and collected; remote: viewed by its host; nothing to build: a placeholder (UNBUILT IS NOT DROPPED)${kind === 'chat' ? '; a chat\'s server id never taken for its conversation' : ''} || RED CONTROL, the hook removed: no row, nothing restored as before`, JSON.stringify({ got: r.got, calls: r.calls, red: red.calls.length }));
+    const red = CUT_ROWS ? roads((k) => CUT_ROWS[k].restore, kind) : null;
+    const redOk = !!red && JSON.stringify(red.calls) !== want(kind) && red.calls.some((c) => c[0] === 'placeholder' && c[1] === 3) && !red.calls.some((c) => c[0] === 'view' && c[1] === 'b3');
+    ok(r.got.every((x) => x === true) && r.got.length === 6 && JSON.stringify(r.calls) === want(kind) && redOk,
+      `the ${kind} row restores every road of the release's branch — alive: attached (its mode, its conversation id carried) and placed; stopped here: viewed, placed and collected; remote: viewed by its host; nothing to build: a placeholder (UNBUILT IS NOT DROPPED)${kind === 'chat' ? '; a chat\'s server id never taken for its conversation' : ''} || RED CONTROL, a copy of the rows with the remote road cut: its remote case held as a placeholder, the compare fails`, JSON.stringify({ got: r.got, calls: r.calls, red: red && red.calls }));
   }
+  // r6667 (3): A TERMINAL's OWN TWO: its split-pane editor (Ctrl+G) reopened on its window half a second after the attach, and its mode
+  // carried from the live session or, with none, 'terminal' — RED: a copy of the rows with the editor's reopen cut opens no editor
+  const termRoad = async (rows) => {
+    const ev = [], app4 = { sidebar: { getCustomName: () => null }, attachSession: (...a) => (ev.push(['attach', a[3].mode]), { id: 'a-' + a[0] }), viewSession: () => null, wm: { focusWindow: (id) => ev.push(['focus', id]) }, _openExternalEditor: (f, sp) => ev.push(['editor', f, sp]) };
+    const ctx4 = { activeSessions: [{ id: 'srvA', name: 'A', cwd: '/a', backendSessionId: 'kA' }, { id: 'srvB', name: 'B', cwd: '/b', backendSessionId: 'kB', mode: 'raw' }], allSessions: [], liveSessionOf: (ws, a) => a.find((x) => x.backendSessionId === ws.backendSessionId) || null,
+      hostOf: () => null, savedWindowName: () => null, collectStopped() { }, placeholder() { } };
+    rows.terminal.restore(app4, { type: 'terminal', backendSessionId: 'kA', editorState: { filePath: '/e.md', signalPath: '/sig' } }, () => { }, ctx4);
+    rows.terminal.restore(app4, { type: 'terminal', backendSessionId: 'kB' }, () => { }, ctx4);
+    await new Promise((res) => setTimeout(res, 600));
+    return ev;
+  };
+  const EDITOR = "          app._openExternalEditor(ws.editorState.filePath, ws.editorState.signalPath);\n";
+  const noEdSrc = RSRC.split(EDITOR).length === 2 ? RSRC.replace(EDITOR, "          /* the plant: the editor's reopen cut */\n") : null;
+  const NOED_ROWS = noEdSrc ? (await import('data:text/javascript;base64,' + Buffer.from(noEdSrc).toString('base64'))).LAYOUT_ROWS : null;
+  const te = await termRoad(LAYOUT_ROWS), teRed = NOED_ROWS ? await termRoad(NOED_ROWS) : null;
+  ok(JSON.stringify(te) === JSON.stringify([['attach', 'terminal'], ['attach', 'raw'], ['focus', 'a-srvA'], ['editor', '/e.md', '/sig']]) && !!teRed && !teRed.some((x) => x[0] === 'editor'),
+    'a terminal\'s restore: its mode carried from the live session (raw) or, with none, \'terminal\'; its split-pane editor reopened on its own window after the attach (focus, then the editor) || RED CONTROL, a copy with the editor\'s reopen cut opens no editor', JSON.stringify({ te, teRed }));
 }
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);
