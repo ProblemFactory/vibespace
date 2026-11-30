@@ -480,6 +480,7 @@ export const ROWS = Object.freeze({
   'scripts/test-ci-gate-reaper.mjs': 'process-table FIXTURES for the scratch reaper (mk / mk3 rows whose argv or raw command names a headless Chrome)',
   'scripts/test-ci-gate-tiers.mjs': 'a tier census\'s own REGEX table and a planted suite TEXT (a string) that holds the markers',
   'scripts/test-ci-gate.mjs': 'a sentence naming the headless switch, and markers BUILT by concatenation for the gate\'s own census controls',
+  'scripts/test-userns-check.mjs': 'stand-in probe FACTS (row B-51c6): the one-pod check script\'s two browser commands (--headless=new) compared as STRINGS and answered by a stand-in run — it launches no Chrome, and neither does anything it imports',
   'scripts/test-memory-pressure.mjs': 'process-table FIXTURES (P rows: pid, ppid, rss, name, a command line naming a Chrome) for the pressure reader',
   // read by the lane beyond 主开发's list (they hold Chrome's basic store flag literally, or are scripts/ modules a suite imports)
   'scripts/test-browser-keeper.mjs': 'the PRODUCT\'s launch argv it asserts (WANT, argvVerdict, the sync census\'s planted literal) — never a real Chrome (B-7e49: its legs over the fake are in test-browser-keeper-launch)',

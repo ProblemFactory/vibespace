@@ -5484,6 +5484,7 @@ await section(async () => {
     'test-mounts-dialog-extract.mjs': [[53682], 'CONTRACT: rclone\'s OAuth loopback port, as the dialog prints it'],
     'test-port-forward.mjs': [[22, 3000, 5173, 8080, 49999], 'ss / lsof output text the sweep parses'],
     'test-slack-relay.mjs': [[3000], 'the redirect-URL classifier table — ' + PURE],
+    'test-userns-check.mjs': [[3456], 'CONTRACT: the one request the one-pod check script may make, the loopback sign-in page (deploy/helm/vibespace-user/userns-check.mjs LOGIN_URL), compared as text — the stand-in probe dials nothing'],
     'test-vault-use-grants.mjs': [[5432], 'a host-with-port example in the grant host-grammar list — ' + PURE],
     'test-tailnet-reach.mjs': [[3000, 8080, 1055, 40123], 'lane tailnet-names: the hosts a road verdict judges + the PAC text it builds (1055 = the Tailscale plugin\'s SOCKS5 port as the PAC names it, 40123 a door port in the text) — ' + PURE],
     'test-tailnet-browsers.mjs': [[1055], 'CONTRACT: the Tailscale plugin\'s SOCKS5 port (src/plugins/tailscale.js SOCKS_PORT) as the PAC the door serves names it — the PAC is evaluated, nothing dials it'],

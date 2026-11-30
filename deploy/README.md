@@ -684,10 +684,24 @@ holds inside its own namespace and its root is not the node's root.
   `hostNetwork: true`, `hostIPC: true`, `hostPID: true`» and «No container can use `volumeDevices` (raw block volumes,
   like /dev/sda) either.» (…/concepts/workloads/pods/user-namespaces/, «Limitations»). This chart asks none of them.
 
-**Turning it on (or off) REBUILDS the pod**: the conversations running in it end with it. **Try it on ONE pod first**
-(`helm upgrade <release> deploy/helm/vibespace-user --reuse-values --set userNamespace.enabled=true`), walk the instance's
-functions and the isolation's read-only checks there, and only then on the rest. The way back is the same command with
-`false` — the pod is rebuilt as it was.
+**Turning it on (or off) REBUILDS the pod**: the conversations running in it end with it. **Try it on ONE pod first**, in
+three steps, and only then on the rest:
+
+1. **The check script, the switch still off** — inside the pod, as the instance's own user (a terminal of the instance, or an
+   exec shell with a terminal into the pod), after adding a folder mount in Storage → Mounts and opening a desktop app:
+   `node ~/vibespace/deploy/helm/vibespace-user/userns-check.mjs before`. It prints one line a check — the reply and «as
+   expected», «NOT as expected» or «does not apply here» — and records the replies in ONE file, `~/.vibespace-userns-check.json`.
+   It is read-only otherwise: no write to any kernel control file, a writability check is the access test only (`test -w`),
+   no request but the loopback's sign-in page, no vendor program; each of its two headless-browser commands uses a throwaway
+   temp folder it removes at once (`--no-browser` skips both).
+2. **The switch** — `helm upgrade <release> deploy/helm/vibespace-user --reuse-values --set userNamespace.enabled=true`; the
+   pod is rebuilt. Add the folder mount and open the desktop app again.
+3. **The same script, the switch on** — `node ~/vibespace/deploy/helm/vibespace-user/userns-check.mjs after` compares with the
+   record; any «NOT as expected» line is the trial's answer. The script ends with what it cannot do — a real conversation
+   (in which the agent CLI runs a command in its own sandbox) and a real update in place — and those, with the sights the
+   list names (the sign-in, the desktop windows, the vault, a paired machine), are a person's steps.
+
+The way back is the same `helm upgrade` with `false` — the pod is rebuilt as it was.
 
 **Measured on the test pod, never guessed in the chart.** Each of these is LIKELY refused inside a user namespace and is
 NOT MEASURED yet: a kernel CephFS mount the instance makes inside the pod — a person's storage (`cephfs.mons`) and the
