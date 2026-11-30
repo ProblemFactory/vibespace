@@ -122,6 +122,7 @@ const OWNERS = Object.freeze([
       name('model-core'),   // batch 21's cure: a Claude model id's core — the catalog's name rule the lock's verdict shares (PURE)
       name('settings-file-words'),   // B-8dcf part two: a person's own settings file at a claude start (PURE; the adapter, the create, jobs wiring)
       name('attach-read'),   // lane resume-all-paced L3: every attach reads a codex history off the loop, acked while it waits (ws-handler)
+      name('webui-pids'),   // lane hub-loop-stalls unit 1 of (g) (主开发 r6456): the hub's pid set in ONE pass off the loop (server.js refreshWebuiPids; the readers that judge await it)
       name('subagent-transcript'),   // lane lg-recovery (主开发 r2374): a finished agent's transcript found and read off the loop — the sub-agent attach, the route, the live watcher's finder
       name('bulk-read'),   // B-cd4b r1062: the bulk mark's ONE place — a paced resume's FIRST history read only (PURE; transcript-service, ws-handler)
       name('billing-pick'),   // unit «billing pick alive»: a subscription pick sets the machine's key helper aside (PURE; the create)

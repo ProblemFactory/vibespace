@@ -831,6 +831,9 @@ function setup(ctx) {
     }
     let kept = [];
     try { kept = typeof ctx.stoppedSessions === 'function' ? await ctx.stoppedSessions() : []; } catch (e) { console.warn('[sessions] the kept stopped metas:', e.message); }
+    // lane hub-loop-stalls unit 1 of (g) (主开发 r6456): the set and the child pids below are read by the hub's pid pass OFF the loop —
+    // this sweep calls a running claude «external» when its pid is not in the set, so it awaits the pass in flight: never older than the release's
+    await require('../server/webui-pids.js').settled();
     const active = [];
     for (const [id, s] of activeSessions) if (s && s.claudeSessionId) active.push([id, { claudeSessionId: s.claudeSessionId, _childPid: s._childPid || null }]);
     // THE BOUND ON WHAT CROSSES THE THREAD (the readers' small (a)): in — the rows of the other harnesses and the kept metas,

@@ -127,9 +127,9 @@ async function boot() {
   file = path.join(place.dir, LI.indexFileOf(digestOf(cfg.rootDir)));
   if (hubFacts.throwaway) say('log', `[local-index] a throwaway hub (${hubFacts.throwaway}): its sessions index is ${file} under its own root — never the person's ~/.vibespace; \`${path.join(String(cfg.rootDir), 'data', 'bin', 'vibespace')} ls\` reads it`);
   else say('log', `[local-index] sessions index for the person's CLI: ${file} (${place.why}) — \`${place.bin}/vibespace ls\` works with no hub`);
-  beat = setInterval(() => { write('heartbeat'); }, cfg.heartbeatMs);
+  beat = setInterval(() => { writeSettled('heartbeat'); }, cfg.heartbeatMs);
   if (beat.unref) beat.unref();
-  const ok = await write('boot');
+  const ok = await writeSettled('boot');
   if (!hubFacts.throwaway && cfg.install && place.bin) {
     const r = await bounded(installPersonCli(), INSTALL_BOUND_MS);
     if (!r.ok) say('warn', `[local-index] the person's CLI not installed in ${place.bin}: ${r.late ? `no answer in ${INSTALL_BOUND_MS / 1000} s` : (r.e && r.e.message)}`);
@@ -142,7 +142,7 @@ async function boot() {
 function note(reason = 'sessions', id = null) {
   if (reason === 'attach' && id) attachedAt.set(String(id), Date.now());
   if (!cfg || stopped || timer || !file) return;   // before the boot's write: that write lists everything
-  timer = setTimeout(() => { timer = null; write(reason); }, NOTE_MS);
+  timer = setTimeout(() => { timer = null; writeSettled(reason); }, NOTE_MS);
   if (timer.unref) timer.unref();
 }
 
@@ -204,6 +204,13 @@ const secsOf = (ms) => `${(ms / 1000).toFixed(ms < 100000 ? 1 : 0)} s`;
 function slowWriteWords(file, waitedMs, heldMs, boundMs = WRITE_BOUND_MS) {
   if (Number.isFinite(heldMs) && heldMs > 0 && waitedMs - heldMs < boundMs) return { kind: 'loop', line: `[local-index] the write to ${file} has waited ${secsOf(waitedMs)} — the main loop was held ${secsOf(heldMs)} of it, so its answer could not run: the loop, not the disk` };
   return { kind: 'disk', line: `[local-index] the write to ${file} has not returned in ${boundMs / 1000} s — the next waits for it (that disk is not answering)${Number.isFinite(heldMs) && heldMs >= 1000 ? `; the main loop was held ${secsOf(heldMs)} of the ${secsOf(waitedMs)}` : ''}` };
+}
+
+// lane hub-loop-stalls unit 1 of (g) (主开发 r6456): a row's `child` is the hub's pid pass's (read OFF the loop) — a write awaits the
+// pass in flight, so no row is older than the release's (another hub's sweep removes this file only when none of its children runs)
+function writeSettled(reason) {
+  let p = null; try { p = require('./webui-pids.js').settled(); } catch { p = null; }
+  return Promise.resolve(p).then(() => write(reason), () => write(reason));
 }
 
 /** ONE write at a time, async (tmp + rename): a note during a write is carried by the next. → Promise<boolean>. */

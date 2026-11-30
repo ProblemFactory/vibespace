@@ -1,0 +1,94 @@
+'use strict';
+// THE HUB'S PID SET, ONE PASS OFF THE LOOP (lane hub-loop-stalls, unit 1 of (g), 主开发 r6456). The set (webuiPids: every live
+// session's wrapper pid, its CLI child and that child's direct children) and each session's _childPid / _childIdentity were rebuilt
+// by refreshWebuiPids IN ONE TURN: a readFileSync of EVERY live session's side file, in a row — at the restore's finish, 3 s after every
+// create, at every kill, at the re-adoption. Measured (the boot suite's clock, a side file placed slow as a FIFO, no signal): one
+// side file read in 400 ms held the start 836 ms (the registration's read + this one, the same turn) and the loop 396 ms at a create's
+// +3 s and 414 ms at a kill. Now ONE PASS reads them by fs.promises, all at once; the new set is built aside and SWAPPED at the pass's
+// end in one turn (the same Set object every reader holds); a session's _childPid / _childIdentity are set from its read when the
+// pass lands, only on the very session object it read for. PASSES NEVER OVERLAP: a call during a pass asks for ONE more after it
+// (any number of calls, one more pass), and its promise settles once the pass that began after it has landed.
+// A READER THAT JUDGES on the set or on a child pid (signals, removes, sweeps, or calls a process «not ours») awaits settled():
+// the pass in flight, if any — never a set older than the release's. The kill law is unchanged: a pid is signalled by its birth
+// read again at the signal (proc-identity's signalIdentity).
+// THE BOUND (READ_MS): a read not landed by then is NOT evidence — the session keeps what its last landed read put in the set
+// (none on its first pass), said once by name; an unreadable or unparsable side file contributes nothing, as the release's catch.
+// The /proc children of a child (readChildPids) stay procfs reads, made as each read lands — not the data folder.
+const fs = require('fs');
+const path = require('path');
+
+const READ_MS = 5000;
+
+/** PURE: one pass's reads → the set's next contribution per session. `live` = [[id, session], …] as the pass began; `reads` = Map
+ *  id → {meta} (landed) | {unread} (absent, unreadable, unparsable: nothing, as the release) | {late} (past the bound: its last landed
+ *  contribution kept); `held` = Map id → [pids] from the last landed read; `childrenOf(pid)` → that pid's direct children.
+ *  → { held: the next Map, pids: Set, facts: Map id → {childPid, childStart, childBoot} (only where this read names a child) } */
+function foldPass(live, reads, held, childrenOf) {
+  const next = new Map(), facts = new Map();
+  for (const [id] of live) {
+    const r = reads.get(id);
+    if (!r || r.late) { if (held.has(id)) next.set(id, held.get(id)); continue; }
+    const meta = r.meta, pids = [];
+    if (meta && meta.childPid) {
+      pids.push(meta.childPid);
+      facts.set(id, { childPid: meta.childPid, childStart: meta.childStart, childBoot: meta.childBoot });
+      for (const p of childrenOf(meta.childPid)) pids.push(p);   // claude forks from the node-pty spawn
+    }
+    if (meta && meta.pid) pids.push(meta.pid);
+    next.set(id, pids);
+  }
+  const pids = new Set();
+  for (const list of next.values()) for (const p of list) pids.add(p);
+  return { held: next, pids, facts };
+}
+
+let current = null;   // the hub's one pass (create) — the module's settled() / pending() answer for it
+
+/** → { refresh, settled, pending, passes } over the hub's live sessions and its one set. */
+function create({ activeSessions, buffersDir, set, readChildPids = () => [], identityFromToken = null, fsp = fs.promises, readMs = READ_MS, log = console } = {}) {
+  let held = new Map(), inFlight = null, again = false, passes = 0;
+  const lateSaid = new Set();
+  const idOf = identityFromToken || ((pid, start, boot) => require('../proc-identity').identityFromToken(pid, start, boot));
+  const readOne = (id) => {
+    let t = null;
+    const read = fsp.readFile(path.join(buffersDir, id + '.json'), 'utf-8')
+      .then((text) => { try { return { meta: JSON.parse(text) }; } catch { return { unread: 'unparsable' }; } }, () => ({ unread: 'unreadable' }));
+    const late = new Promise((res) => { t = setTimeout(() => res({ late: true }), readMs); if (t && t.unref) t.unref(); });
+    return Promise.race([read, late]).finally(() => clearTimeout(t));
+  };
+  async function onePass() {
+    const live = [...activeSessions];
+    const reads = new Map();
+    await Promise.all(live.map(async ([id]) => { reads.set(id, await readOne(id)); }));
+    const out = foldPass(live, reads, held, (p) => { try { return readChildPids(p) || []; } catch { return []; } });
+    held = out.held;
+    set.clear();
+    for (const p of out.pids) set.add(p);   // THE SWAP: one turn, the same Set object
+    for (const [id, s] of live) {
+      const f = out.facts.get(id);
+      if (!f || !s || activeSessions.get(id) !== s) continue;   // replaced or gone while the pass read: a later pass reads the new one
+      s._childPid = f.childPid;
+      s._childIdentity = f.childStart ? idOf(f.childPid, f.childStart, f.childBoot) : null;   // its birth (B-5ee1); null = a legacy wrapper's record
+    }
+    for (const [id, r] of reads) {
+      if (r && r.late && !lateSaid.has(id)) { lateSaid.add(id); try { log.warn(`[webui-pids] ${id}: its side file was not read within ${readMs} ms — the set keeps what its last read named`); } catch { } }
+      else if (r && !r.late) lateSaid.delete(id);
+    }
+    passes++;
+  }
+  async function run() {
+    try { while (again) { again = false; try { await onePass(); } catch (e) { try { log.warn(`[webui-pids] a pass failed: ${(e && e.message) || e}`); } catch { } } } }
+    finally { inFlight = null; }
+  }
+  /** a pass now — or, during one, ONE more after it; → the promise of the pass that answers this call */
+  function refresh() { again = true; if (!inFlight) inFlight = run(); return inFlight; }
+  const self = { refresh, settled: () => inFlight || Promise.resolve(), pending: () => !!inFlight, passes: () => passes };
+  current = self;
+  return self;
+}
+
+/** for a reader in another module: the pass in flight (none: resolved now) / whether one is */
+const settled = () => (current ? current.settled() : Promise.resolve());
+const pending = () => !!(current && current.pending());
+
+module.exports = { create, foldPass, settled, pending, READ_MS };

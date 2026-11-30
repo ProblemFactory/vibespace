@@ -1302,8 +1302,10 @@ function restoreSessions() {
     else armReprobe();
   }
 
-  // Populate webuiPids cache after all sessions are restored
-  refreshWebuiPids();
+  // Populate webuiPids cache after all sessions are restored — lane hub-loop-stalls unit 1 of (g) (主开发 r6456): ONE PASS OFF THE LOOP
+  // (src/server/webui-pids.js; the release read every survivor's side file again here, in the restore's own turn). Its two readers
+  // below (the billing backfill's /proc probe, the 3 s environment check) await THIS pass: the child pid is there when they read
+  const pidsLanded = Promise.resolve(refreshWebuiPids()).catch(() => { });
 
   // Backfill billing identity for sessions restored WITHOUT a recorded
   // apiKeySource (spawned before tracking): chat sessions carry the init
@@ -1319,7 +1321,7 @@ function restoreSessions() {
   // chip) shows the spawn-time guess marked `guessed`, or «unknown» — never a confirmed source it did not read
   // A conversation this restore did not read (an R6 pipe re-open, a re-adopted remote keeper session) falls back to the copy it
   // holds (`s.buffer`); one with an EMPTY copy stays unset until its live stream says its init (the chip: guessed / unknown meanwhile)
-  setTimeout(() => {
+  setTimeout(() => pidsLanded.then(() => {
     let changed = false;
     for (const [, s] of activeSessions) {
       if (!s.backend || capsOf(s.backend).streamProtocol !== 'stream-json' || s._apiKeySource) continue;   // the live stream said it (its own word wins)
@@ -1340,7 +1342,7 @@ function restoreSessions() {
     }
     billingRead.clear();
     if (changed) broadcastActiveSessions();
-  }, 3000);
+  }), 3000);
 
   // Re-arm live subagent monitoring for agents that span the restart: the
   // wrapper meta's task map (captured into _restoreAgentTasks above) still
@@ -1409,7 +1411,7 @@ function restoreSessions() {
   // keep their poisoned env until recreated: their conversations are NOT being
   // written to any transcript and will be lost on terminate+resume.
   if (process.platform === 'linux') {
-    setTimeout(() => {
+    setTimeout(() => pidsLanded.then(() => {
       const affected = [];
       for (const [id, s] of activeSessions) {
         const pid = s._childPid;
@@ -1422,7 +1424,7 @@ function restoreSessions() {
       if (affected.length) {
         console.warn(`[env] ${affected.length} running session(s) were spawned with CLAUDE_CODE_CHILD_SESSION=1 and are NOT persisting transcripts — finish + recreate them to restore persistence:\n  - ${affected.join('\n  - ')}`);
       }
-    }, 3000); // after refreshWebuiPids has populated _childPid
+    }), 3000); // after refreshWebuiPids' pass has populated _childPid (awaited: pidsLanded)
   }
   };
   // B-cd4b unit 3 (主开发 r688 / r844): THE REGISTRATION IN BATCHES — its pass grows with the count (~1.3 ms a survivor on the first

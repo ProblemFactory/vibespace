@@ -270,26 +270,20 @@ const { CHAT_WRAPPER, agentdDialDevices, agentdDials,
 });
 // ── Cached webuiPids (PIDs managed by webui dtach sessions) ──
 // childPid from the pty-wrapper meta file + that wrapper's children from /proc
-// (readChildPids) — NEVER a fork per session: this runs IN-BAND on every kill
-// and 3 s after every create, and the `pgrep -P` it replaces cost 9.16 s of
-// blocked loop at 61 sessions / 1.5 GB RSS. Fork essay: src/cli-identity.js.
+// (readChildPids) — NEVER a fork per session: this runs on every kill and 3 s
+// after every create, and the `pgrep -P` it replaces cost 9.16 s of blocked
+// loop at 61 sessions / 1.5 GB RSS. Fork essay: src/cli-identity.js.
+// lane hub-loop-stalls, unit 1 of (g) (主开发 r6456): NO READ ON THE LOOP — the side files are read in ONE PASS by fs.promises
+// (src/server/webui-pids.js), the new set swapped at the pass's end (this same Set), passes never overlapping (a call during one asks
+// for one more after it). The release read every live session's side file in a row, in-band: one slow file held a start, a create's
+// +3 s and a kill each for its whole read. A reader that judges on the set or a child pid awaits the pass in flight (settled()).
 const webuiPids = new Set();
-
-function refreshWebuiPids() {
-  webuiPids.clear();
-  for (const [id, s] of activeSessions) {
-    try {
-      const metaPath = path.join(BUFFERS_DIR, id + '.json');
-      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
-      if (meta.childPid) {
-        webuiPids.add(meta.childPid);
-        s._childPid = meta.childPid; s._childIdentity = meta.childStart ? require('./src/proc-identity').identityFromToken(meta.childPid, meta.childStart, meta.childBoot) : null; // its birth (B-5ee1); null = a legacy wrapper's meta
-        for (const p of readChildPids(meta.childPid)) webuiPids.add(p);  // claude forks from the node-pty spawn
-      }
-      if (meta.pid) { webuiPids.add(meta.pid); }
-    } catch {}
-  }
-}
+const webuiPidsPass = require('./src/server/webui-pids.js').create({ activeSessions, buffersDir: BUFFERS_DIR, set: webuiPids, readChildPids });
+// the claude adapter's Stop fallback (a SIGINT by the child's birth, 2 s after a Stop) awaits the pass in flight when the child is not
+// yet known — handed through its config, as cliCmds hands claudeCmd (the adapter is a device input: it requires no hub module)
+{ const ad = adapterRegistry.get('claude'); if (ad) { ad.config.pidsPending = () => webuiPidsPass.pending(); ad.config.pidsSettled = () => webuiPidsPass.settled(); } }
+// a pass of the pid set (one more after the one in flight) → its promise; callers that only ask need not await it
+function refreshWebuiPids() { return webuiPidsPass.refresh(); }
 
 // ── Broadcast helper (avoids duplicating per-session WebSocket iteration) ──
 const WS_OPEN = 1;

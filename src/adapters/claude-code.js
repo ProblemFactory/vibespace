@@ -506,10 +506,13 @@ class ClaudeCodeAdapter extends BackendAdapter {
     // — claude-stream-json clears it at that word; the group press refuses while it stands (src/server/user-input.js)
     if (session._turnLive === true || session._isStreaming === true) session._stopAskedAt = Date.now();   // a Stop at idle opens no window (the wrapper's own rule: only a live or owed turn)
     if (session.host) return;
-    if (!session._childPid) return;
+    // lane hub-loop-stalls unit 1 of (g) (主开发 r6456): the child is read by the hub's pid pass OFF the loop — a Stop while that pass
+    // is in flight (a start, a create's +3 s) arms the fallback too, and the fallback awaits the pass before it judges (the hub hands
+    // pidsPending / pidsSettled through this config; none = the release's road: no child known, no fallback)
+    if (!session._childPid && !(typeof this.config.pidsPending === 'function' && this.config.pidsPending())) return;
     if (session._interruptTimer) clearTimeout(session._interruptTimer);
-    session._interruptTimer = setTimeout(() => {
-      session._interruptTimer = null;
+    const fallback = () => {
+      if (!session._childPid) return;   // the pass landed without a child: no fallback, as the release with none known
       // Check if the control_request interrupt worked by reading wrapper meta
       try {
         const metaPath = path.join(this.config.buffersDir, sessionId + '.json');
@@ -526,6 +529,11 @@ class ClaudeCodeAdapter extends BackendAdapter {
         PI.legacyOnce('interrupt', session._childPid);
         try { process.kill(session._childPid, 'SIGINT'); } catch {}
       }
+    };
+    session._interruptTimer = setTimeout(() => {
+      session._interruptTimer = null;
+      const settled = !session._childPid && typeof this.config.pidsSettled === 'function' ? this.config.pidsSettled() : null;   // the pass in flight, awaited
+      if (settled) Promise.resolve(settled).then(fallback, fallback); else fallback();
     }, 2000);
   }
 

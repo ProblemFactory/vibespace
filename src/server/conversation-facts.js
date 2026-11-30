@@ -302,7 +302,8 @@ function sourcesFrom({ hosts = null, getJobs = () => null, userTodos = null, per
         ended: { at: r.stoppedAt || null, by: r.stopReason === 'dead-socket-at-boot' ? 'restart' : r.stopReason === 'ended' ? (r.endedBy && typeof r.endedBy === 'object' ? r.endedBy : { kind: 'person', actorId: null, name: null }) : (r.stopReason || null) } }));
     },
     machineMem: async () => { const h = sysinfo && typeof sysinfo.history === 'function' ? sysinfo.history(5 * 60 * 1000) : null; const p = Array.isArray(h) && h.length ? h[h.length - 1] : null; return p && Number.isFinite(p.l) ? { memTotal: p.l, memAvailable: Number.isFinite(p.m) ? Math.max(0, p.l - p.m) : null } : { why: WHY.measuring }; },
-    memOf: treeUsage ? async (s) => { const pid = s && s._childPid; if (!pid) return { why: WHY.noProcess }; const u = await treeUsage(pid); return u && Number.isFinite(u.memBytes) && u.memBytes > 0 ? u.memBytes : { why: WHY.noProcess }; } : null,
+    memOf: treeUsage ? async (s) => { let pid = s && s._childPid; if (!pid && require('./webui-pids.js').pending()) { await require('./webui-pids.js').settled(); pid = s && s._childPid; } if (!pid) return { why: WHY.noProcess };   // unit 1 of (g): a child the pid pass is still reading is awaited, never said «no process»
+      const u = await treeUsage(pid); return u && Number.isFinite(u.memBytes) && u.memBytes > 0 ? u.memBytes : { why: WHY.noProcess }; } : null,
     // the age pass of the day-report unit itself (no copy, no stand-in): one fs.promises.stat per output file, null once cancelled
     agesOf: (entries, signal) => LDR.outputTimes(entries, buffersDir, { signal }),
   };
