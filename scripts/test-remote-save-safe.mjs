@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { endChild } from './lib/ends-by-identity.mjs';   // r6238 (A): the hang-up goes by the handle's own identity (the kill law)
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -103,7 +104,7 @@ try {
     // the hang-up is sent once the temp STANDS (a fact, polled with a counted ceiling), never after a fixed wait
     // the hang-up is sent once the write is UNDER WAY (a fact, polled with a counted ceiling): our temp stands / the release's file was cut
     const hang = async (cmd, s, ready) => new Promise((resolve) => { const c = cp.spawn('sh', ['-c', cmd], { env: s.e, detached: true, stdio: ['pipe', 'ignore', 'ignore'] }); c.stdin.write(NEW.slice(0, 300));
-      let tries = 0; const go = () => { if (!ready() && ++tries < 500) return setTimeout(go, 10); try { process.kill(-c.pid, 'SIGHUP'); } catch { } }; go(); c.on('close', () => resolve(tries)); });
+      let tries = 0; const go = () => { if (!ready() && ++tries < 500) return setTimeout(go, 10); endChild(c, 'SIGHUP', { group: true }); }; go(); c.on('close', () => resolve(tries)); });   // its own group (detached), signalled only while the child is still ours
     const s = scene(), f = path.join(s.d, 'notes.txt'); fs.writeFileSync(f, OLD); const tries = await hang(cmdOf(f, 'abc124'), s, () => temps(s.d).some((x) => { try { return fs.statSync(path.join(s.d, x)).size > 0; } catch { return false; } }));   // the temp holds bytes: cat runs only after the temp is marked ours (r6035 S5: a signal before that mark leaves it, said)
     const s0 = scene(), f0 = path.join(s0.d, 'notes.txt'); fs.writeFileSync(f0, OLD); await hang(RELEASE(f0), s0, () => fs.readFileSync(f0, 'utf8') !== OLD);
     const sc3 = made.get(cmdOf(f, 'abc124')).script, TRAP = `trap '[ -z "$own" ] || [ -n "$copying" ] || rm -f -- "$t"; exit 1' HUP INT TERM`, trapFirst = sc3.indexOf(TRAP) > 0 && sc3.indexOf(TRAP) < sc3.indexOf('mko "$t"') && sc3.includes('} && own=1 && bs=1 ||');
