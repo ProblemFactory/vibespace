@@ -5797,6 +5797,7 @@ export default {
   "Host unreachable — reconnect, then reply": "ホストに到達できません — 再接続してから返信してください",
   "You replied: {text}": "あなたの返信：{text}",
   "by your reply": "あなたの返信で完了",
+  "It may have been sent — look at the conversation before sending again.": "送信された可能性があります — もう一度送る前に会話を確認してください。",
   "Could not reply: {why}": "返信できませんでした：{why}",
   "Reply sent": "返信を送信しました",
   "running (mid-turn)": "実行中（ターン処理中）",

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hdj4kt2rzZ+yNCrU0Joo2/QnAmgXmXIcwhDlG91Im74='; style-src 'sha256-m52yhllLmwtF7DxLG+6xOZ+aW3tRc7USqUFC/gN6ZVk='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CEbXiW/UKAhcIsV6C3EKOtvDme12I5i1vzXIhWC9E/w='; style-src 'sha256-ejUTE6azQGzyt0/fdSD9/ku74hXkooicaI/X5Zw+368='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -16,6 +16,7 @@ button,.door{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid va
 .main{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
 textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .arming button{opacity:.55}
+.mark{border:1px solid var(--line);border-radius:3px;padding:0 3px;margin:0 1px;font-size:.85em;color:var(--muted)}
 </style>
 </head><body><main id="c"></main>
 <script>(() => {
@@ -79,10 +80,11 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     a_workspace: { en: "everyone in the workspace", zh: "工作区里的所有人", ja: "ワークスペースの全員" },
     o_wakesName: { en: 'Approving wakes {name} now: a billed turn', zh: '批准会立刻唤醒 {name}：1 次计费回合', ja: '承認すると {name} を今すぐ起こします: 課金ターン 1 回' },
     o_filesOnly: { en: 'This draft is only its files, and this account cannot send files: without them nothing is left to send. Reject it, or re-authorize the account in VibeSpace and approve again.', zh: '这份草稿只有文件，而这个账户无法发送文件：去掉文件就没有可发送的内容了。拒绝它，或在 VibeSpace 中重新授权账户后再批准。', ja: 'この下書きはファイルだけで、このアカウントはファイルを送信できません。ファイルを除くと送るものが残りません。却下するか、VibeSpace でアカウントを再認可してからもう一度承認してください。' },
-    o_hiddenDoor: { en: 'This draft carries invisible characters that change how it reads ({list}) — open it in VibeSpace, which shows each as a mark.', zh: '这份草稿含有会改变阅读方式的不可见字符（{list}）— 请在 VibeSpace 中打开，那里会把每个字符显示为标记。', ja: 'この下書きには読み方を変える見えない文字（{list}）が含まれています — 各文字を記号で表示する VibeSpace で開いてください。' },
-    o_idDoor: { en: 'This draft carries a warning about who it is sent as — decide it in VibeSpace, where the warning is shown.', zh: '这份草稿带有关于以谁的身份发送的警告 — 请在显示该警告的 VibeSpace 中决定。', ja: 'この下書きには誰として送信されるかについての警告があります — 警告が表示される VibeSpace で決めてください。' },
     o_sendingNow: { en: 'Approved — it is being sent.', zh: '已批准 — 正在发送。', ja: '承認しました — 送信中です。' },
-    cleared: { en: "[cleared at the user's request]", zh: '已按用户要求清除', ja: 'ユーザーの要請により消去済み' },
+    cleared: { en: "[cleared at the user's request]", zh: '[已按用户要求清除]', ja: '[ユーザーの要請により消去済み]' },
+    o_idMarked: { en: "The recipient sees this as sent by the app, not by you.", zh: "收件人看到的是这条消息由应用发出, 而不是你本人。", ja: "受信者にはアプリからの送信として表示され、あなた本人としては表示されません。" },
+    o_idUnknown: { en: "It is not verified whose name the recipient sees on this message.", zh: "收件人在这条消息上看到的是谁的名字, 尚未经过验证。", ja: "このメッセージで受信者に誰の名前が表示されるかは未検証です。" },
+    o_hiddenWarn: { en: "The text carries invisible characters that change how it reads ({list}) — each is shown as a mark and is sent as it is", zh: "正文含有会改变阅读顺序的不可见字符({list})——每个都显示为一个标记，并会原样发送", ja: "本文に読み方を変える不可視の文字が含まれています({list}) — それぞれ記号として表示し、そのまま送信されます" },
     readUnread: { en: 'The tray cannot be read right now — try again in a moment.', zh: '现在读不到待办列表 — 请稍后再试。', ja: '今はトレイを読めません — 少ししてからもう一度お試しください。' },
     reply_in_flight: { en: 'A reply to this is still being sent — read it again in a moment.', zh: '对这一项的回复仍在发送中 — 稍后再读一遍。', ja: 'この項目への返信はまだ送信中です — 少ししてからもう一度読んでください。' },
     readAgain: { en: 'Read it again', zh: '再读一遍', ja: 'もう一度読む' },
@@ -100,7 +102,6 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     o_you: { en: "you", zh: "你", ja: "あなた" },
     o_bot: { en: "the bot", zh: "机器人", ja: "ボット" },
     o_sendAs: { en: "Will send as {who}", zh: "将以 {who} 的身份发送", ja: "{who} として送信します" },
-    o_wakes: { en: "Approving wakes this agent: 1 billed turn", zh: "批准会唤醒这个 agent：1 次计费回合", ja: "承認するとこの agent を起こします: 課金ターン 1 回" },
     o_honesty: { en: "A sender line will be appended (this channel's option is on):", zh: "将附加一行发件人说明(这个渠道的选项已打开):", ja: "送信者の一行が追加されます(このチャンネルのオプションがオン):" },
     o_quote: { en: "Quoted reply, shown in the chat", zh: "引用回复，显示在聊天中", ja: "引用返信（チャットに表示）" },
     o_thread: { en: "Reply in thread", zh: "在话题中回复", ja: "スレッドで返信" },
@@ -213,7 +214,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   // r6481 MUST 1: ONE CLOSED LIST a kind of the codes that mean NOTHING MOVED (a refusal the hub answers before any effect — each a census row
   // with its route line in test-one-card); only those are followed by «not sent» and a live button: every other answer is THE HOLD
   const STOOD = {
-    foryou: ['agent_forbidden', 'todos-unread', 'not_found', 'changed_since_shown', 'reply_in_flight', 'bad_image', 'empty', 'too_long', 'no_live_session', 'not_chat', 'send_failed', 'resume_failed', 'decision_row', 'decision_final'],
+    foryou: ['agent_forbidden', 'todos-unread', 'not_found', 'changed_since_shown', 'reply_in_flight', 'bad_image', 'empty', 'too_long', 'no_live_session', 'not_chat', 'send_failed', 'resume_failed', 'decision_row', 'decision_final', 'too_large', 'input_rejected'],
     outbox: ['not-found', 'bad-state', 'page-outdated', 'changed-since-shown', 'bad-proposal', 'wake-count-mismatch', 'rate-floor', 'mentions-changed', 'send-not-available', 'placement-not-offered', 'attachments-not-sendable', 'bad-request', 'host-not-served', 'unavailable'],
   };
   const stood = (r) => !r.net && (STOOD[m[1]] || []).includes(r.d.code);
@@ -320,8 +321,25 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   const at = (n) => (String(n).startsWith('<@') ? String(n) : '@' + n);
   let editing = null, alsoAsked = false, rejecting = false, reason = '', keptO = null;
   try { if (m[1] === 'outbox') { const k = sessionStorage.getItem(KEEP); keptO = k ? JSON.parse(k) : null; } } catch { }
+  if (keptO && keptO.reason) reason = String(keptO.reason);   // r6502 (a): on every draw from the first, whatever the draft's state
   const outO = () => w(editing !== null && String(editing).trim() ? 'signedOut' : 'signedOutBare');
-  const kv = (k, v) => el('p', 'detail', w(k) + ': ' + v);
+  // r6502: THE APP's OWN MARKS for a character that is not drawn or reorders a line — a twin of src/hidden-chars.js HIDDEN_RE as
+  // channel-policy revealSegments asks it (U+200C / U+200D and CR allowed), held equal to the module by test-one-card; each drawn as `U+XXXX`
+  const HIDDEN_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2028\u2029\u3164\uffa0\p{Cf}]/gu;
+  const ALLOWED = ['\r', '\u200c', '\u200d'];
+  const revealInto = (node, s0) => {
+    const str = String(s0 == null ? '' : s0), names = []; let last = 0;
+    for (const mm of str.matchAll(HIDDEN_RE)) {
+      if (ALLOWED.includes(mm[0])) continue;
+      if (mm.index > last) node.append(el('span', null, str.slice(last, mm.index)));
+      const code = 'U+' + mm[0].codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
+      node.append(el('span', 'mark', code)); if (!names.includes(code)) names.push(code);
+      last = mm.index + mm[0].length;
+    }
+    if (last < str.length) node.append(el('span', null, str.slice(last)));
+    return names;
+  };
+  const kv = (k, v) => { const row = el('p', 'detail', w(k) + ': '); revealInto(row, v); return row; };
   async function loadO(note, edit) {
     const r = await api(base);
     const first = note ? [el('p', 'note', note)] : [], held = [edit, reason].filter((x) => x != null && String(x).trim()).map((x) => el('p', 'detail kept', String(x)));
@@ -330,14 +348,13 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     if (!r.ok) return draw(...first, el('p', 'note', r.net ? w('readOffline') : named(r)), ...(held.length ? [el('p', 'note', w('typedHead'))] : []), ...held, btn(w('retry'), () => loadO(note, edit)));
     cur = r.d; editing = edit == null ? null : String(edit);
     const p0 = cur.proposal || {};
-    if (keptO && p0.state === 'awaiting-approval') { if (keptO.edit && editing === null) editing = String(keptO.edit); if (keptO.reason && !String(reason).trim()) reason = String(keptO.reason); }   // r6481 (h): back from the sign-in
+    if (keptO) { if (keptO.edit && editing === null) editing = String(keptO.edit); if (keptO.reason && !String(reason).trim()) reason = String(keptO.reason); }   // r6481 (h) + r6502 (a): back from the sign-in, whatever the state
     keptO = null; rejecting = p0.state === 'awaiting-approval' && !!String(reason).trim(); renderO(note);
   }
+  const heldWordsOf = (oc) => w('o_heldV', { vendor: oc.vendor || w('o_platform'), time: oc.until ? new Date(oc.until).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : '' });
   function renderO(note, extra, hold = false) {
     const p = cur.proposal || {}, parts = [], open = p.state === 'awaiting-approval';
     parts.push(el('p', 'who', (p.adapterLabel || p.adapterId || '') + ' · ' + (p.compose ? w('o_new') : (p.title || p.convId || ''))));
-    if (Array.isArray(cur.hidden) && cur.hidden.length) { parts.push(el('p', 'note', w('o_hiddenDoor', { list: cur.hidden.slice(0, 8).join(', ') })), door()); return draw(...parts); }   // r6481 (a)
-    if (p.identityWarning) { parts.push(el('p', 'note', w('o_idDoor')), door()); return draw(...parts); }   // r6481 (a)
     if (DOORS.some((k) => p[k] != null) || DOORS.includes(p.kind)) { parts.push(el('p', 'detail', p.text || ''), el('p', 'note', w('doorWhy')), door()); return draw(...parts); }
     if (p.compose) {
       parts.push(kv('o_to', (p.compose.to || []).join(', ')));
@@ -359,10 +376,10 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     if (au && au.kind) { const orgs = Array.isArray(au.orgs) ? au.orgs : [], ttl = au.title ? au.title + ' · ' : ''; parts.push(kv('o_seenBy', au.kind === 'dm' ? w('a_dm') : au.kind === 'private' ? ttl + (Number.isInteger(au.members) ? w('a_members', { n: au.members }) : w('a_membersAny')) : au.kind === 'external' ? ttl + w('a_external', { orgs: orgs.slice(1).join(', ') || w('a_otherOrg') }) : ttl + (orgs[0] ? w('a_org', { org: orgs[0] }) : w('a_workspace')) + (Number.isInteger(au.members) ? ` (${au.members})` : ''))); }
     const pk = PLACE[p.placement];
     if (pk) { const qt = p.replyAnchor && p.replyAnchor.vendorId ? null : (p.replyQuote || p.threadQuote || null); parts.push(el('p', 'note', qt && (qt.author || qt.text) ? w(pk[1], { author: qt.author || '?', quote: qt.text || '' }) : w(pk[0]))); }
-    if (editing !== null && open) { const box = el('textarea'); box.value = editing; box.addEventListener('input', () => { editing = box.value; mirror(); }); parts.push(box); } else parts.push(el('p', 'detail', p.text || ''));
+    if (editing !== null && open) { const box = el('textarea'); box.value = editing; box.addEventListener('input', () => { editing = box.value; mirror(); }); parts.push(box); } else { const body = el('p', 'detail'), hm = revealInto(body, p.text || ''); parts.push(body); if (hm.length) parts.push(el('p', 'note', w('o_hiddenWarn', { list: hm.join(', ') }))); }   // r6502: marked as the app's card marks them
     const marks = p.plainText && Array.isArray(p.plainText.marks) ? p.plainText.marks.filter((x) => typeof x === 'string' && x).slice(0, 8) : [];
     if (marks.length) parts.push(el('p', 'note', w('o_plainText', { list: marks.join(' ') })));
-    for (const f of Array.isArray(p.attachments) ? p.attachments : []) parts.push(el('p', 'detail', ((f && f.name) || '') + (f && Number(f.bytes) > 0 ? ' · ' + Math.max(1, Math.round(Number(f.bytes) / 1024)) + ' KB' : '')));
+    for (const f of Array.isArray(p.attachments) ? p.attachments : []) { const fr = el('p', 'detail'); revealInto(fr, (f && f.name) || ''); if (f && Number(f.bytes) > 0) fr.append(el('span', null, ' · ' + Math.max(1, Math.round(Number(f.bytes) / 1024)) + ' KB')); parts.push(fr); }
     const pr = p.prepared;
     if (pr && typeof pr === 'object') {
       if (p.decisionChanged && open) parts.push(kv('o_changed', w('o_changedV')));
@@ -374,11 +391,13 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
       if (Array.isArray(pr.plain) && pr.plain.length) parts.push(kv('o_plain', w('o_plainV', { names: pr.plain.map(at).join(', ') })));
       if (Array.isArray(pr.over) && pr.over.length) parts.push(kv('o_over', w('o_overV', { names: pr.over.map(at).join(', ') })));
     }
+    const idw = p.identityWarning;   // r6502 THE MUST: the identity warning DRAWN as the app's card draws it (a line, while deciding) — the buttons stay
+    if (idw && idw.level === 'warn' && (open || p.state === 'sending')) parts.push(el('p', 'note', idw.verbatim ? String(idw.verbatim) : w(idw.marking === 'marked' ? 'o_idMarked' : 'o_idUnknown')));
     parts.push(el('p', 'note', w('o_sendAs', { who: p.sendAs === 'bot' ? w('o_bot') : w('o_you') })));
     if (p.wakes && open) parts.push(el('p', 'note', w('o_wakesName', { name: (p.draftedBy && (p.draftedBy.name || p.draftedBy.id)) || w('o_agent') })));   // r6481 (d): item 15 as written
     if (p.honestyLine) parts.push(el('p', 'note', w('o_honesty') + ' ' + p.honestyLine));
     if (!open) {
-      const oc = p.outcome || {}, heldO = p.state === 'sending' && oc.kind === 'held' ? w('o_heldV', { vendor: oc.vendor || w('o_platform'), time: oc.until ? new Date(oc.until).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : '' }) : null;
+      const oc = p.outcome || {}, heldO = p.state === 'sending' && oc.kind === 'held' ? heldWordsOf(oc) : null;
       const isO = heldO ? heldO : p.state === 'sending' ? w('o_sendingNow') : p.state === 'sent' ? w('o_sent') : p.state === 'failed' ? w('failed') : p.state === 'unknown' ? w('unknown') : p.state === 'expired' ? w('o_expiredV') : p.state === 'rejected' ? w('o_rejected') : p.state === 'withdrawn' ? w('o_withdrawn') : w('o_noLonger');
       if (!note || note === w('changed') || note === w('changed-since-shown') || note === w('answered')) note = isO;   // r6453 (1) on this card: a closed proposal says what it IS
       parts.push(el('p', 'note', note));
@@ -386,7 +405,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
       if (heldT.length) parts.push(el('p', 'note', w('typedHead')), ...heldT.map((x) => el('p', 'detail kept', String(x))));   // the shell's MUST 1, on this card
       parts.push(door()); return draw(...parts);
     }
-    if (hold) { if (note) parts.push(el('p', 'note', note)); parts.push(btn(w('readAgain'), () => loadO(null, editing), 'main')); return draw(...parts); }
+    if (hold) { if (note) parts.push(el('p', 'note', note)); const hh = [editing !== null && editing !== p.text ? editing : null, reason].filter((x) => x != null && String(x).trim()); if (hh.length) parts.push(el('p', 'note', w('typedHead')), ...hh.map((x) => el('p', 'detail kept', String(x)))); parts.push(btn(w('readAgain'), () => loadO(null, editing), 'main')); return draw(...parts); }   // r6502 (d)
     const acts = el('div', 'row'), noFile = !!p.filesBlocked;
     const filesOnly = noFile && !String(editing !== null ? editing : p.text || '').trim();   // r6481 (e): no greyed control — no send, one line why
     const ap = filesOnly ? null : btn(noFile ? w('o_noFile') : editing !== null ? w('o_approveEdited') : w('o_approve'), (ev) => approveO(ev), 'main');
@@ -409,7 +428,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     const text = editing;
     const r = await api(base + '/approve', { shown: cur.shown, expectWakes: Number(p.wakes) || 0, ...(text !== null && text !== p.text ? { text } : {}), ...(p.filesBlocked ? { withoutFiles: true } : {}) });
     busy = false;
-    if (r.ok) { const q = r.d.proposal || {}; return loadO(q.state === 'sent' ? w('o_sent') : q.state === 'sending' ? null : w('o_notSent', { why: q.reason || q.state || '' }), editing !== null && editing !== text ? editing : null); }   // r6481 (b): a held or sending one is said by the closed draw   // the words typed in flight stay
+    if (r.ok) { const q = r.d.proposal || {}; return loadO(q.state === 'sent' ? w('o_sent') : q.state === 'sending' ? (q.outcome && q.outcome.kind === 'held' ? heldWordsOf(q.outcome) : w('o_sendingNow')) : w('o_notSent', { why: q.reason || q.state || '' }), editing !== null && editing !== text ? editing : null); }   // r6481 (b): a held or sending one is said by the closed draw   // the words typed in flight stay
     if (r.status === 401) return renderO(outO(), signInLink());
     const c = r.d.code;
     if (c === 'changed-since-shown' || c === 'page-outdated') return loadO(W[c] ? w(c) : named(r), editing);   // r6481 MUST 2: the box as it is now   // a rare refusal: the short word and the hub's own (item 4)
@@ -427,7 +446,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     if (!r.ok) return renderO(said + ' ' + w(rej ? 'pressAgainStatus' : 'pressAgain'));
     cur = r.d;
     const p = cur.proposal || {};
-    if (p.state !== 'awaiting-approval') return renderO(said);   // the closed draw says which end it met (r6481 (c))
+    if (p.state !== 'awaiting-approval') return renderO();   // the closed draw says which end it met (r6481 (c)) — its own word, never a refusal's (r6502 (c))
     renderO(cur.shown === shown ? said + ' ' + w(rej ? 'pressAgainStatus' : 'pressAgain') : w('changed'));
   }
   async function rejectO(ev, why) {
@@ -443,7 +462,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     renderO(named(r));
   }
   draw(el('p', 'note', w('loading')));
-  if (kind === 'outbox') loadO(); else load();
+  if (kind === 'outbox') loadO(null, keptO && keptO.edit ? keptO.edit : null); else load();
 })();
 </script>
 </body></html>

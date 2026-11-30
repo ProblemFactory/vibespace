@@ -46,7 +46,7 @@ const HTML = read('public/card.html');
 const SCRIPT = (HTML.match(/<script>([\s\S]*)<\/script>/) || [])[1] || '';
 const STYLE = (HTML.match(/<style>([\s\S]*)<\/style>/) || [])[1] || '';
 /** THE BUDGET (item 7): the RAW file's bytes — U1's measure; a later unit raises it only by a named line in its commit */
-const RAW_MAX = 55500;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 590 raw); r6458's: one keep helper, the copy's lifetime, the smalls (19 645 raw); r6468's: the copy the text's mirror, the text shown on every draw that holds it (19 803 raw); r6474's: the law about words — four words in three languages (a read's own, a heading that claims nothing, an unknown server error, a bare «Signed out.»), the press's outcome kept before a failed read (21 639 raw); U1b: + the outbox card (r6474's law on it: a read's own word, an unnamed error held, the reason and the in-flight edit kept) — its 65 rows of words in en / zh / ja copied from the app's own dictionaries (no person's words cut for size, r6439), its draw, its cut-press hold and the reload on a fragment change (44 678 raw, gzip 15 396); U1b's follow (r6479): four words in three languages (a Done's «done» twice, «Not done», the unread tray's read word) and the kept reply read whatever closed it (46 445 raw, gzip 15 671); and r6481 + r6488 in the same follow: the closed lists of codes that prove nothing moved, the outbox card's held text and its mirror, its warnings («Seen by», the doors for hidden characters and the identity warning), the held send and every end said, the cleared item's word, the card kept under a failed read (55 352 raw, gzip 18 551)
+const RAW_MAX = 57500;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 590 raw); r6458's: one keep helper, the copy's lifetime, the smalls (19 645 raw); r6468's: the copy the text's mirror, the text shown on every draw that holds it (19 803 raw); r6474's: the law about words — four words in three languages (a read's own, a heading that claims nothing, an unknown server error, a bare «Signed out.»), the press's outcome kept before a failed read (21 639 raw); U1b: + the outbox card (r6474's law on it: a read's own word, an unnamed error held, the reason and the in-flight edit kept) — its 65 rows of words in en / zh / ja copied from the app's own dictionaries (no person's words cut for size, r6439), its draw, its cut-press hold and the reload on a fragment change (44 678 raw, gzip 15 396); U1b's follow (r6479): four words in three languages (a Done's «done» twice, «Not done», the unread tray's read word) and the kept reply read whatever closed it (46 445 raw, gzip 15 671); and r6481 + r6488 in the same follow: the closed lists of codes that prove nothing moved, the outbox card's held text and its mirror, its warnings («Seen by», the doors for hidden characters and the identity warning), the held send and every end said, the cleared item's word, the card kept under a failed read (55 352 raw, gzip 18 551); r6502's cure: the app's marks and identity line drawn, the ridden text kept whatever the state (57 394 raw, gzip 19 445)
 /** THE BUDGET AS FETCHED (主开发 r6439): the whole page, every card kind, gzip at its highest level — judged at 24 KB, headroom inside a fresh connection's SECOND flight (~43 KB); ONE file stays */
 const GZIP_MAX = 24 * 1024;
 
@@ -446,7 +446,8 @@ const typedInFlight = async (script) => {   // words typed while the Send was in
     ["render(cur.shown === shown ? and(w(reply ? 'pressAgain' : 'pressAgainStatus')) : w('changed'));", "(ii) still open as shown after a refusal the hub NAMED"],
     // U1b, the outbox card
     ["const outO = () => w(editing !== null && String(editing).trim() ? 'signedOut' : 'signedOutBare');", "draws none: two signed-out sentences"],
-    ["const kv = (k, v) => el('p', 'detail', w(k) + ': ' + v);", "draws none: a row's label (each value a line of this census)"],
+    ["const kv = (k, v) => { const row = el('p', 'detail', w(k) + ': ');", "draws none: a row's label (its value marked as the app marks it)"],
+    ["w(idw.marking === 'marked' ? 'o_idMarked' : 'o_idUnknown')", "draws none: the identity warning, as the app words it (r6502)"],
     ["el('p', 'note', w(held.length ? 'signedOut' : 'signedOutBare'))", "draws none: two signed-out sentences"],
     ["el('p', 'note', r.net ? w('readOffline') : named(r)), ...(held.length", "a READ's own words: the outbox read answers agent_forbidden, not-found — none says «not sent»"],
     ["w(x.state === 'sent' ? 'o_alsoSent'", "draws none: another reply's state, the hub's record"],
@@ -457,7 +458,7 @@ const typedInFlight = async (script) => {   // words typed while the Send was in
     ["w('o_notSent', { why: q.reason || q.state || '' })", "(ii) the hub's own answer names the draft's state"],
     ["if (c === 'changed-since-shown' || c === 'page-outdated') return loadO(W[c] ? w(c) : named(r), editing);", "(ii) refusals the hub NAMED, on the closed list"],
     ["if (c === 'mentions-changed') return loadO(w(c), editing !== text ? editing : null);", "(ii) a refusal the hub NAMED, on the closed list"],
-    ["if (c === 'send-not-available') return loadO(named(r), editing);", "(ii) on the closed list: nothing was sent — the draft read again (r6481 (f))"],
+    ["if (c === 'send-not-available') return loadO(named(r), editing);", "(ii) on the closed list: nothing was sent, the draft's state moved to failed, the card read again (r6481 (f), r6502 (f))"],
     ["return renderO(r0.net ? w(rej ? 'offlineStatus' : 'offlinePress') : w(rej ? 'serverStatus' : 'serverPress'", "draws none: the hold's «may or may not», the hub's own words inside"],
     ["    foryou: ['agent_forbidden',", "draws none: the For-you card's closed list of codes that prove nothing moved (r6481) — each code a row of the STOOD census"],
     ["    outbox: ['not-found',", "draws none: the outbox card's closed list (r6481) — each code a row of the STOOD census"],
@@ -555,6 +556,8 @@ const typedInFlight = async (script) => {   // words typed while the Send was in
     ['foryou', 'resume_failed', 'src/routes/user-todos-reply.js', "if (!o || !o.ok) return fail(res, 'resume_failed',"],
     ['foryou', 'decision_row', 'src/user-todos.js', "{ code: 'decision_row',"],
     ['foryou', 'decision_final', 'src/user-todos.js', "{ code: 'decision_final',"],
+    ['foryou', 'too_large', 'src/server/user-input.js', "return { ok: false, code: 'too_large', error: refusal"],
+    ['foryou', 'input_rejected', 'src/server/user-input.js', "return { ok: false, code: 'input_rejected', error: e.message };"],
     ['outbox', 'not-found', 'src/server/channels-outbound.js', "if (!p0) return { ok: false, code: 'not-found', error: 'no such proposal' };"],
     ['outbox', 'bad-state', 'src/server/channels-outbound.js', "code: 'bad-state', error: `proposal is ${p0.state}, not awaiting approval`"],
     ['outbox', 'page-outdated', 'src/server/channels-outbound.js', "return { ok: false, code: 'page-outdated'"],
@@ -901,15 +904,31 @@ const readO = (proposal, v = '') => ({ status: 200, body: { proposal, shown: 'O-
   ok(r2.includes('What you typed:') && r2.includes('not this week, and here is why'), 'r6481 MUST 2: a Reject whose draft was decided elsewhere — its reason stays on screen', r2.slice(-160));
   const r2r = await rjd(anchored(SCRIPT, "const heldT = [editing !== null && editing !== p.text ? editing : null, reason]", "const heldT = [editing !== null && editing !== p.text ? editing : null]", 'the reason not drawn on the closed card'));
   ok(!r2r.includes('here is why'), 'RED (the reason kept in memory, not drawn): the reason is gone from the screen');
-  // (a) never a weaker door than the app's card: invisible characters and the identity warning ⇒ door-only, said; «Seen by» drawn
-  const hid = await page({ hash: '#outbox/p-1', answers: () => ({ status: 200, body: { proposal: PROP({ text: 'pay ‮evil' }), shown: 'O-x', hidden: ['U+202E'] } }) });
-  ok(!hid.button('Approve') && /invisible characters that change how it reads \(U\+202E\)/.test(hid.text()) && hid.links().some((l) => l.href === '/'), 'r6481 (a): a draft whose text carries an invisible character that changes the reading: door-only, said with its name', hid.text().slice(-160));
-  const hidR = await page({ hash: '#outbox/p-1', script: anchored(SCRIPT, "if (Array.isArray(cur.hidden) && cur.hidden.length) {", 'if (false) {', 'the hidden-character door cut'), answers: () => ({ status: 200, body: { proposal: PROP({ text: 'pay ‮evil' }), shown: 'O-x', hidden: ['U+202E'] } }) });
-  ok(!!hidR.button('Approve'), 'RED (the door cut): Approve offered on a text whose reading is reversed by a hidden character');
-  const idw = await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ identityWarning: { kind: 'bot-as-user' } })) });
-  ok(!idw.button('Approve') && /a warning about who it is sent as/.test(idw.text()), 'r6481 (a): a draft with the identity warning: door-only, said');
-  const idwR = await page({ hash: '#outbox/p-1', script: anchored(SCRIPT, 'if (p.identityWarning) {', 'if (false) {', 'the identity door cut'), answers: () => readO(PROP({ identityWarning: { kind: 'bot-as-user' } })) });
-  ok(!!idwR.button('Approve'), 'RED (the identity door cut): Approve offered with the warning unseen');
+  // r6502 THE MUST: the identity warning DRAWN as the app's card draws it — a line while deciding, the buttons stay — on a view shaped as
+  // the REAL engine makes it for each adapter kind (channel-caps identityWarning over each adapter's own declared marking)
+  const CC = require(path.join(REPO, 'src/channel-caps.js'));
+  const kinds = ['lark', 'slack', 'gmail', 'agents', 'webhook'].map((k) => { const src = read(`src/channels/${k}.js`); const mk = (src.match(/identityMarking: '(none|marked|unknown)'/) || [])[1]; const vt = (src.match(/identityMarkingText: '([^']*)'/) || [])[1]; return { k, warn: CC.identityWarning({ identityMarking: mk, ...(vt ? { identityMarkingText: vt } : {}) }) }; });
+  const idSeen = [];
+  for (const { k, warn } of kinds) { const P = await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ adapterId: k, identityWarning: warn })) }); idSeen.push({ k, level: warn.level, approve: !!P.button('Approve'), line: warn.level === 'warn' ? P.text().includes(CC.identityWarningText(warn)) : true }); }
+  ok(idSeen.length === 5 && idSeen.every((x) => x.approve && x.line) && idSeen.some((x) => x.level === 'warn'), 'r6502 THE MUST: Lark, Slack, Gmail, agents and webhook drafts (the real engine\'s identity warning: each warns) — the app\'s line drawn, Approve offered', idSeen);
+  const tipDoor = anchored(SCRIPT, '    const idw = p.identityWarning;', "    if (p.identityWarning) { parts.push(el('p', 'note', w('o_idMarked')), door()); return draw(...parts); }\n    const idw = p.identityWarning;", 'the tip: door-only on any identity warning');
+  const idR = await page({ hash: '#outbox/p-1', script: tipDoor, answers: () => readO(PROP({ identityWarning: kinds[0].warn })) });
+  ok(!idR.button('Approve'), 'RED (the tip: door-only on the identity warning): no real draft can be approved on a phone');
+  // r6502: the hidden characters MARKED as the app's card marks them — the page's twin of src/hidden-chars.js, held equal to it
+  const HCsrc = read('src/hidden-chars.js'), HCm = require(path.join(REPO, 'src/hidden-chars.js')), CPm = require(path.join(REPO, 'src/channel-policy.js'));
+  const reTwin = (SCRIPT.match(/const HIDDEN_RE = (\/[^\n]+\/gu);/) || [])[1], reMod = (HCsrc.match(/const HIDDEN_RE = (\/[^\n]+\/gu);/) || [])[1];
+  ok(!!reTwin && reTwin === reMod && /const ALLOWED = \['\\r', '\\u200c', '\\u200d'\];/.test(SCRIPT) && /const JOINERS = new Set\(\['\\u200c', '\\u200d'\]\);/.test(HCsrc) && /allowJoiners: true, allowCR: true/.test(read('src/channel-policy.js')), 'r6502: the page\'s marks are a twin of src/hidden-chars.js — its HIDDEN_RE literal equal, the joiners and CR allowed as channel-policy revealSegments asks', { reTwin, reMod });
+  const cases = ['pay to \u202Eevil', 'x\u200by', 'soft\u00adhyphen', '👩\u200d💻 at work', 'flag 🏳️\u200d🌈', 'line\r\nend', 'tag\u{E0041}', 'plain'];
+  const marksOf = async (str) => { const P = await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ text: str })) }); return P.nodes().filter((n) => n.className === 'mark').map((n) => n.textContent); };
+  const diffs = [];
+  for (const c0 of cases) { const app = CPm.revealSegments(c0).filter((x) => x.hidden).map((x) => x.hidden), pg = await marksOf(c0); if (JSON.stringify(app) !== JSON.stringify(pg)) diffs.push({ c0: JSON.stringify(c0), app, pg }); }
+  ok(!diffs.length, `r6502: over ${cases.length} texts (a reversing control, a zero-width space, a soft hyphen, emoji joined by U+200D, CR, a tag character) the page marks EXACTLY what the app\'s card marks — the joiners inside emoji are not marked`, diffs);
+  const HM = await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ text: 'pay to \u202Eevil' })) });
+  ok(!!HM.button('Approve') && HM.nodes().some((n) => n.className === 'mark' && n.textContent === 'U+202E') && /The text carries invisible characters that change how it reads \(U\+202E\)/.test(HM.text()), 'r6502: a draft with a reversing character in its text is drawn with the mark and the app\'s warning line — and can be approved', HM.text().slice(-200));
+  const QM = await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ replyAnchor: { vendorId: 'm1', author: { name: 'Dana' }, excerpt: 'see you\u200b tomorrow' } })) });
+  ok(!!QM.button('Approve') && QM.nodes().some((n) => n.className === 'mark' && n.textContent === 'U+200B') && !/The text carries invisible characters/.test(QM.text()), 'r6502: a zero-width space in somebody else\'s quoted line is marked there and changes nothing of the draft\'s buttons (no warning about the draft\'s own text)');
+  const plainMarks = await page({ hash: '#outbox/p-1', script: anchored(SCRIPT, "const body = el('p', 'detail'), hm = revealInto(body, p.text || '');", "const body = el('p', 'detail', p.text || ''), hm = [];", 'the body drawn unmarked'), answers: () => readO(PROP({ text: 'pay to \u202Eevil' })) });
+  ok(!plainMarks.nodes().some((n) => n.className === 'mark'), 'RED (the body drawn unmarked): the reversing character hides in the text');
   const seen = await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ audience: { kind: 'external', title: 'Partners', orgs: ['Acme', 'Globex'] } })) }), seenDm = await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ audience: { kind: 'dm' } })) });
   ok(/Seen by: Partners · everyone in it — includes people from Globex/.test(seen.text()) && /Seen by: only the person in this direct message/.test(seenDm.text()), 'r6481 (a): «Seen by» drawn as the app\'s card says it (a shared conversation names the other organization; a direct message its one person)', seen.text().slice(-200));
   const seenR = await page({ hash: '#outbox/p-1', script: anchored(SCRIPT, "if (au && au.kind) {", 'if (false) {', 'the audience line cut'), answers: () => readO(PROP({ audience: { kind: 'dm' } })) });
@@ -944,6 +963,30 @@ const readO = (proposal, v = '') => ({ status: 200, body: { proposal, shown: 'O-
   ok(!!h.kept && JSON.parse(h.kept).edit === 'my edit before the cookie ran out' && h.back === 'my edit before the cookie ran out' && !h.after && !h.fy, 'r6481 (h): the edit rides the sign-in under the outbox kind\'s own name, comes back into the editor, and is removed once the draft closes — the For-you gate untouched', h);
   const hR = await ride(anchored(SCRIPT, "    if (m[1] === 'outbox') {", "    if (false) {", 'the outbox branch of the mirror cut'));
   ok(!hR.kept && !hR.back, 'RED (the outbox branch cut): the edit is lost at the sign-in');
+  // r6502 (a): the edit that rode the sign-in comes back WHATEVER the draft's state — here it was sent elsewhere meanwhile
+  const rideSent = async (script) => { const session = new Map(); const P = await page({ hash: '#outbox/p-1', script, session, answers: (pth, o) => (o.method === 'POST' ? { status: 401, body: {} } : readO(PROP())) }); await P.wait(); await P.click(P.button('Edit…')); await P.type('my edit, then it was sent elsewhere'); await P.wait(); await P.click(P.button('Approve edited')); const B = await page({ hash: '#outbox/p-1', script, session, answers: () => readO(PROP({ state: 'sent' })) }); return B.text(); };
+  const rs = await rideSent(SCRIPT);
+  ok(rs.includes('What you typed:') && rs.includes('my edit, then it was sent elsewhere'), 'r6502 (a): the ridden edit is shown after the return even though the draft was sent elsewhere meanwhile', rs.slice(-200));
+  const rsR = await rideSent(anchored(anchored(SCRIPT, '    if (keptO) { if (keptO.edit && editing === null)', "    if (keptO && p0.state === 'awaiting-approval') { if (keptO.edit && editing === null)", 'restored only while it awaits (the tip)'), 'loadO(null, keptO && keptO.edit ? keptO.edit : null)', 'loadO()', 'the first read without the ridden edit (the tip)'));
+  ok(!rsR.includes('my edit, then it was sent elsewhere'), 'RED (restored only while the draft awaits, the tip): the edit is dropped without a word');
+  // r6502 (b): an ok Approve whose send is HELD, then a read that fails: the approval's own outcome first
+  const heldThenCut = async (script) => { let after = false; const P = await page({ hash: '#outbox/p-1', script, answers: (pth, o) => { if (o.method === 'POST') { after = true; return { status: 200, body: { ok: true, proposal: PROP({ state: 'sending', outcome: { kind: 'held', vendor: 'Slack', until: Date.UTC(2026, 10, 30, 18, 5) } }) } }; } return after ? 'reject' : readO(PROP()); } }); await P.wait(); await P.click(P.button('Approve')); return P.text(); };
+  const hc = await heldThenCut(SCRIPT);
+  ok(/Slack asked to slow down — sends at/.test(hc) && hc.indexOf('Slack asked') < hc.indexOf('No connection — it could not be read.'), 'r6502 (b): an Approve the hub took and holds, then a read that fails — the approval\'s own outcome FIRST, then the read\'s word', hc.slice(0, 200));
+  const hcR = await heldThenCut(anchored(SCRIPT, "q.state === 'sending' ? (q.outcome && q.outcome.kind === 'held' ? heldWordsOf(q.outcome) : w('o_sendingNow')) :", "q.state === 'sending' ? null :", 'no outcome for a held send (the tip)'));
+  ok(!/Slack asked/.test(hcR), 'RED (no outcome said for a held send, the tip): the read\'s failure alone, the approval unsaid');
+  // r6502 (c): a press refused by a listed code with a server status while the draft was sent elsewhere — the closed draw says «Sent»
+  const sentElse = async (script) => { let st = 'awaiting-approval'; const P = await page({ hash: '#outbox/p-1', script, answers: (pth, o) => { if (o.method === 'POST') { st = 'sent'; return { status: 503, body: { code: 'unavailable', error: 'Channels are not available on this instance' } }; } return readO(PROP({ state: st })); } }); await P.wait(); await P.click(P.button('Approve')); return P; };
+  const se = await sentElse(SCRIPT);
+  ok(se.nodes().some((n) => n.tagName === 'P' && n.textContent === 'Sent') && !/not available on this instance/.test(se.text()), 'r6502 (c): a listed code with a server status while the draft was sent elsewhere: the closed draw says «Sent», not the refusal\'s words', se.text().slice(-160));
+  const seR = await sentElse(anchored(SCRIPT, "    if (p.state !== 'awaiting-approval') return renderO();", "    if (p.state !== 'awaiting-approval') return renderO(said);", 'the refusal\'s words on the closed draw (the tip)'));
+  ok(/not available on this instance/.test(seR.text()), 'RED (the refusal\'s words on the closed draw, the tip)');
+  // r6502 (d): the hold after a Reject shows the held reason
+  const rjHold = async (script) => { const P = await page({ hash: '#outbox/p-1', script, answers: (pth, o) => (o.method === 'POST' ? 'reject' : readO(PROP())) }); await P.wait(); await P.click(P.button('Reject…')); await P.type('the reason, held through the hold'); await P.wait(); await P.click(P.button('Reject')); return { text: P.text(), again: !!P.button('Read it again') }; };
+  const rh = await rjHold(SCRIPT);
+  ok(rh.again && rh.text.includes('What you typed:') && rh.text.includes('the reason, held through the hold'), 'r6502 (d): a Reject cut on the way — the hold shows the held reason under «What you typed:»', rh);
+  const rhR = await rjHold(anchored(SCRIPT, "const hh = [editing !== null && editing !== p.text ? editing : null, reason]", "const hh = [editing !== null && editing !== p.text ? editing : null]", 'the reason left out of the hold'));
+  ok(!rhR.text.includes('the reason, held through the hold'), 'RED (the reason left out of the hold, the tip)');
 }
 
 console.log('④ the digest and the chips on the real routes (items 9, 10, 11)');
@@ -1015,16 +1058,19 @@ console.log('④ the digest and the chips on the real routes (items 9, 10, 11)')
     const shown = (await ask('/api/user-todos/' + it.id)).json.shown;
     const r = await ask(`/api/user-todos/${it.id}/reply`, { text: 'go', shown });
     s3.close();
-    return { status: r.status, code: r.json.code || null, error: r.json.error || '', sends: sends.length };
+    return { status: r.status, code: r.json.code || null, error: r.json.error || '', flag: r.json.mayHaveSent === true, sends: sends.length };
   };
   const live = await afterSend(R, true), viaReopen = await afterSend(R, false);
   ok(live.sends === 1 && live.status === 500 && live.code === null && /may have been sent/.test(live.error) && viaReopen.sends === 1 && viaReopen.status === 500 && viaReopen.code === null && /may have been sent/.test(viaReopen.error), 'r6479 (b) on the real route: the store throwing AFTER the reply was typed into the conversation (live, and through the reopen) answers 500 with NO code — never send_failed / resume_failed — so the page re-reads, never «not sent»', { live, viaReopen });
-  const oldCatch = mutantCopies('one-card-reply-catch', REPO).load('src/routes/user-todos-reply.js', anchored(anchored(read('src/routes/user-todos-reply.js'), "res.status(500).json(sent.done ? { error: 'the reply may have been sent, then: ' + e.message } : { error: e.message, code: 'send_failed' });", "res.status(500).json({ error: e.message, code: 'send_failed' });", 'the live catch names send_failed always'), "if (sent.done) res.status(500).json({ error: 'the reply may have been sent to the reopened conversation, then: ' + e.message, reopened: true }); else fail(", 'fail(', 'the reopen catch names resume_failed always'), 'oldcatch');
+  const oldCatch = mutantCopies('one-card-reply-catch', REPO).load('src/routes/user-todos-reply.js', anchored(anchored(read('src/routes/user-todos-reply.js'), "res.status(500).json(sent.done ? { error: 'the reply may have been sent, then: ' + e.message, mayHaveSent: true } : { error: e.message, code: 'send_failed' });", "res.status(500).json({ error: e.message, code: 'send_failed' });", 'the live catch names send_failed always'), "if (sent.done) res.status(500).json({ error: 'the reply may have been sent to the reopened conversation, then: ' + e.message, reopened: true, mayHaveSent: true }); else fail(", 'fail(', 'the reopen catch names resume_failed always'), 'oldcatch');
   const liveR = await afterSend(oldCatch, true), reopenR = await afterSend(oldCatch, false);
+  // r6502 (g): THE APP's OWN CARD reads the plain flag in its own words — look at the conversation before sending again, never «Could not reply»
+  const UA = read('src/lib/user-todos-actions.js'), KEYW = 'It may have been sent — look at the conversation before sending again.';
+  ok(/if \(r && r\.mayHaveSent\) \{ showToast\(t\('It may have been sent — look at the conversation before sending again\.'\)/.test(UA) && UA.indexOf('if (r && r.mayHaveSent)') < UA.indexOf("t('Could not reply: {why}'") && read('src/lib/i18n-zh.js').includes(JSON.stringify(KEYW) + ':') && read('src/lib/i18n-ja.js').includes(JSON.stringify(KEYW) + ':'), 'r6502 (g): the app\'s card meets the reply route\'s «may have been sent» flag with its own words (en, zh, ja) before any «Could not reply»');
   ok(liveR.code === 'send_failed' && reopenR.code === 'resume_failed', 'RED (the catches as they were): a reply already in the conversation answered «send_failed» / «resume_failed» — named codes the page reads as «nothing was sent»', { liveR, reopenR });
   // r6481: the send itself THROWS after the frame went in (the bookkeeping after the write) — the catch cannot know: no code
   const inSend = await afterSend(R, true, true);
-  ok(inSend.sends === 1 && inSend.status === 500 && inSend.code === null && /may have been sent/.test(inSend.error), 'r6481: the send throwing AFTER its write (live road) answers 500 with NO code — the mark is set before the send is called', inSend);
+  ok(inSend.sends === 1 && inSend.status === 500 && inSend.code === null && inSend.flag && live.flag && viaReopen.flag && /may have been sent/.test(inSend.error), 'r6481: the send throwing AFTER its write (live road) answers 500 with NO code — the mark is set before the send is called', inSend);
   const lateMark = mutantCopies('one-card-reply-mark', REPO).load('src/routes/user-todos-reply.js', anchored(read('src/routes/user-todos-reply.js'), "      sent.done = true;   // r6481: a throw from here on may come after the frame was typed in — answered with no code (a returned refusal stays named)\n", '', 'the mark set only after the send returned'), 'latemark');
   const inSendR = await afterSend(lateMark, true, true);
   ok(inSendR.code === 'send_failed', 'RED (the mark only after the send returned): a reply already typed in answered «send_failed» — «nothing was sent» on the page', inSendR);

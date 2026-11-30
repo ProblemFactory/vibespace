@@ -1957,11 +1957,8 @@ console.log('§B-3dc8 the one-card page\'s single read of one outbox proposal (t
   // r6481: a SECOND Approve after an ok one is refused at the hub by its name — the engine never sends twice
   const again = await hit('post', '/api/channels/outbox/:id/approve', { id: pr.proposal.id }, { body: { shown: one.body.shown, expectWakes: 0 } });
   ok(again.status === 409 && again.body.code === 'bad-state', 'r6481: a second Approve of the same proposal after an ok one is refused 409 bad-state — nothing sent again', { status: again.status, code: again.body && again.body.code });
-  // r6481 (a): the read names every invisible character the view's strings carry (the app card's own revealSegments), so the page can be door-only
-  const hidP = await eng.propose(AGENT, A, C, { text: 'pay to \u202Eevil' });
-  const hidR = await hit('get', '/api/channels/outbox/:id', { id: hidP.proposal.id });
-  const plainR = await hit('get', '/api/channels/outbox/:id', { id: pr.proposal.id });
-  ok(hidR.status === 200 && Array.isArray(hidR.body.hidden) && hidR.body.hidden.includes('U+202E') && Array.isArray(plainR.body.hidden) && plainR.body.hidden.length === 0, 'r6481 (a): the read answers `hidden` — the invisible characters by name (U+202E here); none for a plain draft', { hidden: hidR.body.hidden, plain: plainR.body.hidden });
+  // r6502: the read answers no `hidden` list any more — the page marks the characters itself, in the fields the app's card marks
+  ok(!('hidden' in one.body), 'r6502: the single read answers {proposal, shown} — no whole-view hidden walk (it made a draft door-only for a peer\'s quoted line)');
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

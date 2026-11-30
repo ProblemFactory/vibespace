@@ -973,12 +973,7 @@ router.get('/api/channels/outbox/:id', (req, res) => {
     forHost(req);
     const p = (engine().outboxView({ id: String(req.params.id) }).proposals || [])[0];
     if (!p) return bad(res, 404, 'No such proposal', { code: 'not-found' });
-    // r6481 (a): every invisible character the view's strings carry, named as the app's card names them (channel-policy revealSegments):
-    // the page draws text as text, so a draft that carries one is door-only there — never a weaker door than the app's card
-    const CP = require('../channel-policy.js'), hidden = [];
-    const walk = (v, depth) => { if (v == null || depth > 6) return; if (typeof v === 'string') { for (const seg of CP.revealSegments(v)) if (seg.hidden && !hidden.includes(seg.hidden)) hidden.push(seg.hidden); } else if (typeof v === 'object') for (const k of Object.keys(v)) walk(v[k], depth + 1); };
-    walk(p, 0);
-    res.json({ proposal: p, shown: CP.shownDigest(p), hidden });
+    res.json({ proposal: p, shown: require('../channel-policy.js').shownDigest(p) });   // r6502: the page marks hidden characters itself, as the app's card does
   } catch (e) { fail(res, e); }
 });
 /** OPEN — ONE conversation's FULL view (2026-09-26: the digest rows are slim;

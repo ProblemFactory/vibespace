@@ -5798,6 +5798,7 @@ export default {
   "Host unreachable — reconnect, then reply": "主机不可达 — 重新连接后再回复",
   "You replied: {text}": "你回复了：{text}",
   "by your reply": "由你的回复处理",
+  "It may have been sent — look at the conversation before sending again.": "可能已经发送 — 再次发送前请先查看这个会话。",
   "Could not reply: {why}": "回复失败：{why}",
   "Reply sent": "回复已发送",
   "running (mid-turn)": "运行中（正在回合中）",

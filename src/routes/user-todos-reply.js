@@ -151,7 +151,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
     const updated = userTodos.resolveByReply(item.id, text, undefined, { pictures });
     const body = { ok: true, reopened: true, sessionId: o.sessionId, conversation: o.conversation || null, msgId: r.msgId, item: updated };
     return answerDurable(res, body, { sent: true });
-  }).catch((e) => { if (res.headersSent) return; if (sent.done) res.status(500).json({ error: 'the reply may have been sent to the reopened conversation, then: ' + e.message, reopened: true }); else fail(res, 'resume_failed', 'the conversation could not be reopened: ' + e.message); });
+  }).catch((e) => { if (res.headersSent) return; if (sent.done) res.status(500).json({ error: 'the reply may have been sent to the reopened conversation, then: ' + e.message, reopened: true, mayHaveSent: true }); else fail(res, 'resume_failed', 'the conversation could not be reopened: ' + e.message); });
   // B-3dc8 U1 cure (主开发 r6423 MUST 2): ONE REPLY TO AN ITEM AT A TIME — the item is resolved only after its send lands, and a send
   // through a reopen takes seconds: a phone whose request was cut while the hub went on re-read an item still open with the same
   // digest and pressed again — the same words typed twice into the conversation. An item with a reply in flight refuses a second by
@@ -198,7 +198,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       const updated = userTodos.resolveByReply(item.id, t.text, undefined, { pictures: pics.blocks.length });   // B-51dd: the reply keeps how many pictures it carried
       return answerDurable(res, { ok: true, msgId: r.msgId, item: updated }, { sent: true });
       } finally { if (!later) replying.delete(item.id); }
-    } catch (e) { if (res.headersSent) return; res.status(500).json(sent.done ? { error: 'the reply may have been sent, then: ' + e.message } : { error: e.message, code: 'send_failed' }); }
+    } catch (e) { if (res.headersSent) return; res.status(500).json(sent.done ? { error: 'the reply may have been sent, then: ' + e.message, mayHaveSent: true } : { error: e.message, code: 'send_failed' }); }
   });
 }
 
