@@ -176,11 +176,13 @@ console.log('② THE STDIN ROAD — the value on xdotool\'s stdin, never its arg
 }
 
 /** the stand-in vault (made-up values) and the owner's two-step code road */
-function stores({ locked = false } = {}) {
-  const uses = [];
+function stores({ locked = false, lockedState = false } = {}) {
+  const uses = [], reads = [];
   const loginRec = JSON.stringify({ v: 1, schema: 2, origin: ORIGIN, username: ACCOUNT, current: { password: SECRET }, totpName: 'mailcode' });
   const vault = {
+    ...(lockedState ? { state: () => 'locked' } : {}),
     secretGet: (name) => {
+      reads.push(name);
       if (locked) return { ok: false, code: 'key-unreadable:vault_locked' };
       if (name === LOGIN) return { ok: true, value: Buffer.from(loginRec, 'utf8') };
       if (name === 'secret:lic') return { ok: true, value: Buffer.from(LICENCE, 'utf8') };
@@ -190,14 +192,14 @@ function stores({ locked = false } = {}) {
     noteUse: (name, use, o) => { uses.push({ name, use, o }); return { receipt: null }; },
   };
   const totp = { view: (who, name) => (name === 'mailcode' ? { ok: true, code: CODE } : { ok: false, code: 'not_found' }) };
-  return { vault, totp, uses };
+  return { vault, totp, uses, reads };
 }
 /** The fill engine over stand-ins — every place a value could go, recorded. `windows` overrides the stand-in doors (the real
  *  window engine's, in ⑤); `disp` overrides da-one's display facts at the moment they are read; `live` = the live sessions. */
-function rig(EM = FE, { locked = false, typeResults = [], windows: over = {}, disp = {}, live = null } = {}) {
-  const places = { log: [], broadcast: [], todos: [], resolved: [], announce: [], uses: null, typed: [], spans: [], listeners: [] };
-  const st = stores({ locked });
-  places.uses = st.uses;
+function rig(EM = FE, { locked = false, lockedState = false, typeResults = [], windows: over = {}, disp = {}, live = null } = {}) {
+  const places = { log: [], broadcast: [], todos: [], resolved: [], announce: [], uses: null, reads: null, typed: [], spans: [], listeners: [] };
+  const st = stores({ locked, lockedState });
+  places.uses = st.uses; places.reads = st.reads;
   const windows = {
     infoOf: (h) => (['da-one', 'da-shared', 'da-rapp'].includes(h) ? { id: h, label: 'Sign in — ExampleMail', app: 'examplemail', ownsDisplay: h !== 'da-shared', remote: h === 'da-rapp' ? 'rdp-loopback' : null, ...(h === 'da-one' ? disp : {}) } : null),
     reach: (h, facts) => { if (facts.sessionId !== 's1') throw Object.assign(new Error('the user has not shared this window with you'), { code: 'not_exposed' }); return true; },
@@ -220,6 +222,10 @@ console.log('③ THE USE LAW AND THE LEAK CENSUS — a purpose, then one sentenc
   const { e, places } = rig();
   const asked = e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`, `${LOGIN}/secret`, `${LOGIN}/code`, 'secret:lic/value'], plains: [{ label: 'Server', value: PLAIN }], why: 'ExampleMail asks for the server, the account, the secret word and a code' });
   ok(asked.ok && asked.purpose === 'wf-abcdef01' && asked.rows === 5 && !carriesValue(asked.answer) && places.todos.length === 1, 'the agent\'s ask answers a purpose and a count of rows proposed — never a value', asked.answer.slice(0, 160));
+  const card = places.todos[0].item, one = rig(); one.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/secret`] });
+  const card1 = one.places.todos[0].item;
+  ok(card.i18n && card.i18n.text && card.i18n.text.key === 'Type into «{label}» from the vault? {n} rows proposed' && card.i18n.text.params.n === 5 && card.i18n.text.params.label === 'Sign in — ExampleMail' && card1.i18n.text.key === 'Type into «{label}» from the vault? 1 row proposed' && /^Type into «Sign in — ExampleMail» from the vault\? 5 rows proposed$/.test(card.text),
+    'r6436 (5): the For-you card files its sentence as WORDS (a key and its params — the page says it in the person\'s language; one row has its own sentence); the English text stays the store\'s dedupe key', { key: card.i18n && card.i18n.text, key1: card1.i18n && card1.i18n.text.key });
   for (const r of ['r5', 'r1', 'r2', 'r3', 'r4']) await press(e, 'da-one', r);
   ok(JSON.stringify(places.typed) === JSON.stringify([PLAIN, ACCOUNT, SECRET, CODE, LICENCE]) && places.spans.filter((s) => s[0] === 'start').length === 1,
     'each press types its ONE row\'s value, read at the press (the plain row as written, the ACCOUNT NAME AS THE VAULT KEEPS IT — r6256 M5, the secret word, the two-step code made at the press, a key no card holds); the span opened at the FIRST press only', places.spans);
@@ -283,6 +289,13 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
   L.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/secret`] });
   const pl = await press(L.e, 'da-one', 'r1');
   const lw = await L.e.withdraw('wf-abcdef01', 's1');
+  // 主开发 r6441 (A): the fill's own read checks the LOCK FIRST — a vault that says it is locked is never read (so the hub files
+  // no notice in English: the panel says it in the person's language and opens the unlock there); RED: a copy that reads first
+  const lockFirst = async (EM) => { const X = rig(EM, { locked: true, lockedState: true }); X.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/secret`, 'secret:lic/value'] }); const a = await press(X.e, 'da-one', 'r1'), b = await press(X.e, 'da-one', 'r2'); return { codes: [a.result && a.result.code, b.result && b.result.code], reads: X.places.reads.length, typed: X.places.typed.length }; };
+  const lf = await lockFirst(FE);
+  ok(lf.codes.join() === 'vault_locked,vault_locked' && lf.reads === 0 && lf.typed === 0, 'r6441 (A): the vault says it is locked — the fill refuses vault_locked WITHOUT reading it (no read, so no hub notice), nothing typed', lf);
+  const lfr = await lockFirst(mutFE("    if (vaultLocked()) return { ok: false, code: 'vault_locked' };\n", '', '④ the lock not checked first'));
+  ok(lfr.reads > 0, 'RED CONTROL: a copy that does not check the lock first reads the locked vault (the hub would file its notice)', lfr);
   const starts = L.places.spans.filter((x) => x[0] === 'start').length;   // (the withdraw's own end lifts unconditionally: an «end» is no span)
   ok(pl.ok && pl.result.state === 'failed' && pl.result.code === 'vault_locked' && L.places.typed.length === 0 && starts === 0 && lw.ok && lw.how === 'withdrawn',
     'the vault locked: nothing is typed, the row says vault_locked (the panel asks the unlock there; the person presses again) — and r6326 (5): the value is judged BEFORE the record opens, so that first press started no span and the agent may still withdraw', { result: pl.result, starts, withdraw: lw.code || lw.how });
@@ -584,7 +597,7 @@ console.log('⑥ THE DOORS — the person\'s panel refuses every bearer and a re
   // r6321 (THE PANEL CARRIES THE DOOR): the panel's Take over IS the live view's own — the window hands its own takeover / hand back
   // handlers in, the panel calls them and sends no request of its own to a takeover door (nothing new behind it)
   const panelSrc = SRC('src/lib/window-fill-panel.js'), winSrc = SRC('src/lib/desktop-app-window.js');
-  ok(/mountFillPanel\(winInfo\.content, id, \{ mode: \(\) => windowLiveMode\(\{ lease, viewerTag: myTag \}\), takeOver: \(\) => takeBtn\.onclick\(\), handBack: \(\) => handBtn\.onclick\(\),/.test(winSrc) && !/\/takeover|\/handback/.test(panelSrc) && /await live\.takeOver\(\)/.test(panelSrc) && /if \(tookHere\) \{ tookHere = false;/.test(panelSrc) && /if \(lm && lm\.leased && !lm\.mine/.test(panelSrc),
+  ok(/mountFillPanel\(winInfo\.content, id, \{ mode: \(\) => windowLiveMode\(\{ lease, viewerTag: myTag \}\), takeOver: \(\) => takeBtn\.onclick\(\), handBack: \(\) => handBtn\.onclick\(\),/.test(winSrc) && !/\/takeover|\/handback/.test(panelSrc) && /await live\.takeOver\(\)/.test(panelSrc) && /if \(tookHere\) \{ tookHere = false;/.test(panelSrc) && /show\(take, !!\(lm && lm\.leased && !lm\.mine/.test(panelSrc),
     'r6321: the panel\'s Take over is the live view\'s own (its takeover and hand-back handlers handed in; no takeover request of the panel\'s own), shown only while the view watches, and handed back at Done / Close when the panel took the window');
   await new Promise((r) => srv.close(r));
   DA.setup(null); WR.setup(null);

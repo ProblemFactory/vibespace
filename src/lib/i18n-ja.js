@@ -16624,7 +16624,11 @@ export default {
   "two-step code": "2段階認証コード",   // B-47aa U1: the window fill panel
   "value": "値",   // B-47aa U1: the window fill panel
   "not known whether it was typed — look at the window, then press again if it is not there": "入力されたかどうか不明です — ウィンドウを確認し、入っていなければもう一度押してください",   // B-47aa U1: the window fill panel
-  "the vault is locked — For you names what waits on it; Unlock… in the dialog that opened, then press again": "保管庫がロックされています — 「あなた宛て」に待っているものが表示されます。開いたダイアログでロックを解除してから、もう一度押してください",   // B-47aa U1: the window fill panel
+  "the vault is locked — Unlock… in the dialog that opened, then press again": "保管庫がロックされています — 開いたダイアログで「ロック解除…」を押してから、もう一度押してください",   // B-47aa U1 (r6441 (A)): the fill panel's locked row — the panel IS the telling (no hub notice), the unlock opens there
+  "typed into the box": "入力欄に入力しました",   // B-47aa U1 (r6436): the window fill — the panel
+  "a stored key or password": "保存されたキーまたはパスワード",   // B-47aa U1 (r6436): the window fill — the panel
+  "Type into «{label}» from the vault? 1 row proposed": "「{label}」に保管庫から入力しますか？1 行が提案されています",   // B-47aa U1 (r6436): the window fill — its For-you card
+  "Type into «{label}» from the vault? {n} rows proposed": "「{label}」に保管庫から入力しますか？{n} 行が提案されています",   // B-47aa U1 (r6436): the window fill — its For-you card
   "a row is being typed — press again when it ends": "行を入力中です — 終わってからもう一度押してください",   // B-47aa U1: the window fill panel
   "not typed ({code})": "入力されませんでした（{code}）",   // B-47aa U1: the window fill panel
   "not typed — the stored value holds a tab, a line break or a control character; type it yourself": "入力されませんでした — 保存された値にタブ・改行・制御文字が含まれています。ご自身で入力してください",   // B-47aa U1 (r6256): the window fill panel — a press refused by name

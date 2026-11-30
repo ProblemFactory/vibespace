@@ -833,14 +833,17 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
     if (tr === 'took-over') showToast(t('You are driving this window directly — the agent is not injecting until you hand back'), { duration: 4000 });
     else if (tr === 'handed-back') showToast(t('Control handed back to the agent'), { duration: 3500 });
     else if (tr === 'lapsed') showToast(t('Your takeover lapsed (no input) — the agent is driving again'), { duration: 5000 });
-    else if (tr === 'other-took') showToast(t('Another viewer took over this window'), { duration: 3500 });
+    else if (tr === 'other-took' && !takingNow) showToast(t('Another viewer took over this window'), { duration: 3500 });   // r6436 (8): this page's own Take over in flight (its tag not yet known) is never «another viewer»
     renderLease(); render();
   };
+  let takingNow = false;   // r6436 (8): this page's Take over is in flight — the lease's broadcast can arrive before its answer names the tag
   takeBtn.onclick = async () => {
     const at = openClock();   // B-c87d: «Take over» began NOW; the lease answers later
     const m = windowLiveMode({ lease, viewerTag: myTag });
     if (m.mine) return;
-    const r = await fetchJson(`/api/desktop/apps/${encodeURIComponent(id)}/takeover`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ viewerId }) });
+    takingNow = true;
+    let r;
+    try { r = await fetchJson(`/api/desktop/apps/${encodeURIComponent(id)}/takeover`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ viewerId }) }); } finally { takingNow = false; }
     if (!r || r.error) { showToast(r?.error || t('Could not take over'), { type: 'error' }); return; }
     myTag = r.lease && r.lease.takenBy && r.lease.takenBy.tag ? String(r.lease.takenBy.tag) : null; // my takeover's public name — the only way this pane learns it
     if (r.viewers) applyViewers(r.viewers); // x5: the human who took over is the ACTIVE viewer

@@ -28,6 +28,10 @@ const crypto = require('crypto');
 const F = require('../window-fill.js');
 
 const named = (code, why, extra = {}) => Object.assign(new Error(why || code), { code, ...extra });
+const i18nKey = (s) => s;   // extraction marker (scripts/i18n-extract.mjs) — the For-you card words it with t() (zh + ja in src/lib/i18n-*.js)
+// r6436 (5): the card's sentence in the person's language (the English `text` stays the store's dedupe key)
+const CARD_ONE = i18nKey('Type into «{label}» from the vault? 1 row proposed');
+const CARD_MANY = i18nKey('Type into «{label}» from the vault? {n} rows proposed');
 const SWEEP_MS = 5000;
 const NOT_PRESSED = 'a row is typed, edited and handed back only by the person\'s own press on the fill panel — this request is not one';
 const byTheirPress = (o) => !!o && o.byPress === true;   // the person's door judged the press (ownerPageWhy) and says so — a word, never a press
@@ -46,6 +50,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
   const changed = (h) => { try { broadcast?.({ type: 'window-fill-updated', handle: h }); } catch { /* */ } };
   // r6256 (4): the asker's conversation ENDED — known only as «not live» (an unanswerable look is live: nothing ends on unknown)
   const askerGone = (rec) => { if (typeof sessionLive !== 'function' || !rec || !rec.sessionId) return false; try { return sessionLive(rec.sessionId) === false; } catch { return false; } };
+  const vaultLocked = () => { try { return typeof vault.state === 'function' && vault.state() !== 'unlocked'; } catch { return false; } };
   const displayRefusal = (h) => { const info = windows.infoOf(h); return info ? F.displayVerdict(h, info) : { code: 'not-found', why: `no window ${h}` }; };
 
   /** THE AGENT ASKS. → `{ok, purpose, answer}`; a refusal by name (thrown) with its recipe. */
@@ -69,7 +74,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
     if (todos && typeof todos.add === 'function' && rec.conversationKey) {
       try {
         // the card names the window and the agent's words (its why) — never a row's value; its door opens the window's live view
-        const r = todos.add(rec.conversationKey, { origin: 'server', by: 'agent', urgency: 'normal', sessionName: rec.label, text: `Type into «${rec.label}» from the vault? ${rec.rows.length} row${rec.rows.length === 1 ? '' : 's'} proposed`, detail: rec.why || null, action: { type: 'window-fill', handle: h, purpose: rec.id } });   // (= F.ACTION_TYPE; the registry's census reads the literal)
+        const r = todos.add(rec.conversationKey, { origin: 'server', by: 'agent', urgency: 'normal', sessionName: rec.label, text: `Type into «${rec.label}» from the vault? ${rec.rows.length} row${rec.rows.length === 1 ? '' : 's'} proposed`, i18n: { text: rec.rows.length === 1 ? { key: CARD_ONE, params: { label: rec.label } } : { key: CARD_MANY, params: { label: rec.label, n: rec.rows.length } } }, detail: rec.why || null, action: { type: 'window-fill', handle: h, purpose: rec.id } });   // (= F.ACTION_TYPE; the registry's census reads the literal)
         rec.itemId = (r && (r.id || (r.item && r.item.id))) || null;
       } catch { rec.itemId = null; }
     }
@@ -93,6 +98,9 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
   /** THE VALUE OF ONE ROW, read AT THE PRESS for the one typing — `{ok, value: Buffer}` | a refusal before anything is typed. */
   function valueOf(rec, row) {
     if (row.kind === 'plain') return { ok: true, value: Buffer.from(String(row.value), 'utf8') };
+    // 主开发 r6441 (A): the lock is checked FIRST — no vault read, so no hub notice (the panel says it in the person's language and
+    // opens the unlock right there)
+    if (vaultLocked()) return { ok: false, code: 'vault_locked' };
     if (row.kind === 'code' || (row.kind === 'login' && row.field === 'code')) {
       let name = row.kind === 'code' ? row.entry.slice('totp:'.length) : null;
       if (!name) {

@@ -10551,33 +10551,37 @@ html[data-standalone] #main-wrapper { position: fixed; top: 0; right: 0; bottom:
 }
 
 /* B-47aa U1: the window fill panel on a shared app window's live view (theme variables only) */
-.window-fill-panel { position: absolute; top: 40px; right: 10px; z-index: 6; width: min(560px, calc(100% - 20px)); max-height: calc(100% - 60px); overflow: auto; background: var(--bg-dialog); border: 1px solid var(--border-active); border-radius: var(--radius); box-shadow: var(--shadow-window); padding: 10px 12px; font-size: 12.5px; color: var(--text); }
+.window-content.window-fill-open.fill-side { padding-right: var(--fill-room, 360px); }   /* r6436 (2): the panel's OWN room — the live view fits beside it, never under it */
+.window-content.window-fill-open.fill-below { padding-bottom: var(--fill-room, 300px); }
+.window-fill-panel { position: absolute; z-index: 6; overflow: auto; box-sizing: border-box; background: var(--bg-dialog); padding: 10px 12px; font-size: 12.5px; color: var(--text); }
+.window-content.fill-side > .window-fill-panel { top: 0; right: 0; bottom: 0; width: var(--fill-room, 360px); border-left: 1px solid var(--border-active); }
+.window-content.fill-below > .window-fill-panel { left: 0; right: 0; bottom: 0; height: var(--fill-room, 300px); border-top: 1px solid var(--border-active); }
 .window-fill-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-.window-fill-claim { color: var(--text-secondary); font-size: 11.5px; margin: 2px 0; }
-.window-fill-rows { margin: 8px 0; display: flex; flex-direction: column; gap: 4px; }
-.window-fill-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 1fr) minmax(80px, auto) auto auto auto auto; align-items: center; gap: 6px; padding: 5px 8px; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.window-fill-claim { color: var(--text-secondary); font-size: 11.5px; margin: 2px 0; overflow-wrap: anywhere; }
+.window-fill-rows { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.window-fill-row { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.window-fill-row-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.window-fill-name { flex: 1 1 100%; min-width: 0; font-weight: 600; overflow-wrap: break-word; }   /* r6436 (1): the Vault window's name of the entry, then its field — its own line, the whole width */
+.window-fill-by { flex: 0 0 auto; font-size: 10.5px; color: var(--text-dim); white-space: nowrap; }
+.window-fill-by.by-agent { color: var(--accent); }
+.window-fill-row-body { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.window-fill-value { flex: 1 1 140px; min-width: 0; font-family: var(--font-mono, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }   /* r6256 M2: what is typed is shown WHOLE — wrapped, never cut */
+.window-fill-value.is-secret { letter-spacing: 2px; color: var(--text-secondary); }
+.window-fill-acts { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.window-fill-state { font-size: 11px; color: var(--text-dim); overflow-wrap: break-word; }
 .window-fill-row.is-typed { opacity: 0.6; }
 .window-fill-row.is-unknown .window-fill-state, .window-fill-row.is-failed .window-fill-state { color: var(--yellow); }
 .window-fill-row.is-typed .window-fill-state { color: var(--green); }
-.window-fill-label { display: flex; flex-direction: column; min-width: 0; }
-.window-fill-name { overflow-wrap: anywhere; }
-.window-fill-by { font-size: 10.5px; color: var(--text-dim); }
-.window-fill-by.by-agent { color: var(--accent); }
-.window-fill-value { font-family: var(--font-mono, monospace); min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }   /* r6256 M2: what is typed is shown WHOLE — wrapped, never cut */
-.window-fill-value.is-secret { letter-spacing: 2px; color: var(--text-secondary); }
-.window-fill-state { font-size: 11px; color: var(--text-dim); }
 .window-fill-press { background: var(--accent); color: var(--accent-fg); border: none; border-radius: var(--radius-sm); padding: 4px 10px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.window-fill-press:disabled { opacity: 0.5; cursor: default; }
 .window-fill-icon { background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.window-fill-icon:disabled { opacity: 0.4; cursor: default; }
 .window-fill-take { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border-active); border-radius: var(--radius-sm); }   /* r6321: the panel carries the live view's own Take over */
 .window-fill-take-why { flex: 1; min-width: 0; font-size: 11.5px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .window-fill-take-btn { background: var(--accent); color: var(--accent-fg); border: none; border-radius: var(--radius-sm); padding: 4px 10px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.window-fill-take-btn:disabled { opacity: 0.5; cursor: default; }
 .window-fill-warn { color: var(--text-secondary); border-left: 2px solid var(--yellow); padding-left: 8px; margin: 6px 0; font-size: 11.5px; }
 .window-fill-add summary { color: var(--accent); cursor: pointer; font-weight: 600; margin: 6px 0; }
-.window-fill-add-line { display: flex; gap: 6px; margin: 4px 0; }
-.window-fill-add-line select, .window-fill-add-line input { flex: 1; background: var(--bg-input); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px 6px; }
+.window-fill-add-line { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.window-fill-add-line select, .window-fill-add-line input { flex: 1 1 140px; min-width: 0; background: var(--bg-input); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px 6px; }
+.window-fill-add-btn { background: transparent; color: var(--accent); border: 1px solid var(--accent); border-radius: var(--radius-sm); padding: 4px 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }   /* r6436 (7): the app's own button */
+.window-fill-add-btn:hover { background: var(--accent); color: var(--accent-fg); }
 .window-fill-bar { display: flex; justify-content: flex-end; margin-top: 8px; }
 .window-fill-done { background: transparent; color: var(--text); border: 1px solid var(--border-active); border-radius: var(--radius-sm); padding: 5px 14px; font-weight: 600; cursor: pointer; }
-.window-fill-icon-gap { width: 22px; height: 22px; display: inline-block; }

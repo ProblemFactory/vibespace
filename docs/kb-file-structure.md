@@ -1528,6 +1528,7 @@ src/server/window-targets-engine.js — B-50e7: its reads through ONE memo; held
 src/server/window-targets-engine.js — B-f276 slice window-targets: window-leases.json + window-reach.json under the store-read law; held ⇒ readers/writers refused by name (window_leases_unread / window_reach_unread, 503), nothing written over, nothing dropped or pruned
 src/server/window-targets-engine.js — B-47aa U1: THE FILL SPAN (fillSpanStart/End): every agent verb on the window — attach, detach, watch too — answers window_paused; at its end the agent's refs go; typeForPerson = the stdin keys road
 src/server/window-fill-engine.js — ORCH (B-47aa U1) one open fill a window: the agent's ask (a purpose), the person's rows / press / end, the vault read AT the press, ONE typing over the stdin road, the span, the For-you item, ONE sentence on the window-request stash; gate test-window-fill
+scripts/test-window-fill-panel-chrome.mjs — heavy (B-47aa U1, 主开发 r6436): the REAL fill panel in Chrome — rows named as the Vault names them (≥ 24 ch, ≤ 2 lines), its own room beside/below the view (rects apart), fold + half-typed row through redraws, zh words; a red per leg
 scripts/test-window-stores-held.mjs (fast, B-f276 slice window-targets) — the two window stores held: placed EIO / torn bytes, refused by name, byte for byte, the heal; reds = the release's read, the reconcile blind, the gate that throws
 src/server/desktop-app-keeper.js — r3189: the keeper hands desktop-serve's held / heldWords on (its own entries), so the local copy the wiring gives the window engine carries the store's hold
 src/server/window-live-wiring.js — the desktop scene's ONE composition (P9b): the bridge's input policy IS the engine's lease verdict, viewer-left IS the handback, holderAlive IS the socket fact, both route families + the shared announcer; boot after restoreSessions ⇒ kb-file-structure.md
@@ -10090,6 +10091,14 @@ road, any app); U2 adds the boxes the app shows and their pairing, U3 the steps.
   window-request stash (the asker's next turn, free): «the user typed N rows in «<title>» by their own presses (purpose …;
   how) — …», never which, never a value, never a length. The journal says only that a fill opened and how many rows it ended
   with; the window audit records `fill` / `fill-end` with the purpose, no length.
+- **The panel as a person meets it** (主开发 r6436, the owner's pictures): each row is NAMED as the Vault window names its entry
+  (GET /api/vault/contents's label; while the vault is locked: «account · site» for a website login, a two-step code by its
+  name, «a stored key or password»), then its field, on its own line; the panel takes its OWN ROOM — the window's content
+  keeps a margin the panel's size (beside the live view from 720 px, 300–420 px; below it on a narrow window) so the view
+  fits its whole picture beside it; the rows are PATCHED by their id and the add form is made once (keyed-row
+  reconciliation — the fold and a half-typed plain row survive every redraw); every word in the person's language (the
+  card's sentence filed as words; the vault is «保险库» in zh; a typed row «typed into the box»). Gate:
+  scripts/test-window-fill-panel-chrome.mjs (heavy) measures each on a real page with its red control.
 - **The panel carries the door** (主开发 r6321): while an agent holds the window the live view only watches, so the panel shows
   the live view's OWN Take over as its button (the window hands its takeover / hand-back handlers in — no new relay, the same
   door and laws), with one line why; a window the panel's button took is handed back at Done / Close.

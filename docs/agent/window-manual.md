@@ -466,7 +466,8 @@ vibespace-window fill-ask <handle> --row "web-login:https://mail.example.test#me
   live view, **as your words, not checked**, beside the window's own title; they may add, remove and reorder rows. Each row
   is typed by ONE press of theirs into the box that holds the cursor; they press the app's own sign-in button.
 * **From their first press until they are done, every verb of yours on that window answers `window_paused`** — attach,
-  detach and watch too (on your own browser, size, mode and stop too). Do not retry in a loop.
+  detach and watch too (on your own browser, size, mode and stop too); a verb that needs your lease answers `not_attached`
+  if you never attached — both refuse. Do not retry in a loop.
 * At the end you get **ONE sentence** in your next turn: how many rows were typed, never which. `vibespace-window
   fill-status <purpose>` reads it too (waiting / typing — from the first press on / ended). Then `snapshot` again: what you
   knew of the window is stale. The ask also ends when your conversation ends (a row being typed then finishes first), and when the user clears its card in

@@ -1,0 +1,220 @@
+#!/usr/bin/env node
+// test-window-fill-panel-chrome — B-47aa U1, THE FILL PANEL AS A PERSON MEETS IT, MEASURED THROUGH A REAL PAGE (主开发 r6436, the
+// owner's pictures of ae0509635: the rows' names one character a line, the panel over the very boxes it types into, the «+ Add a
+// row» fold closing itself, an added row named by an id, English under a Chinese interface). HEAVY (a browser). The REAL panel
+// (src/lib/window-fill-panel.js with the real utils / i18n), bundled by esbuild, on a page served here with the real stylesheet,
+// inside a stand-in desktop-app window (its `.window-content` holding a picture shell as the live view's does); a stand-in hub
+// answers the person's fill doors and the Vault's contents (made-up values only). MEASURED, never a rule's presence:
+//   (1) every row's NAME is the Vault window's label of its entry, then its field, and its box is at least 24 characters wide (24 ×
+//       the width of «0» in its own font) on at most 2 lines — at the narrowest side panel (300 px) and below the view;
+//   (2) the panel never covers the live view: the picture shell's rectangle and the panel's do not intersect — beside it on a wide
+//       window, below it on a narrow one — and the picture keeps ≥ half the window's width (side) or ≥ 40 % of its height (below);
+//   (3) the «+ Add a row» fold opened stays open while its entries load and through every redraw, and a plain row half typed keeps
+//       its words and its very input elements;
+//   (4) a row the person adds from the picker is named as the picker named it;
+//   (5) in zh the panel's own words are Chinese (no English word in them), the vault is «保险库», a typed row says «已输入到输入框»,
+//       and the For-you card's sentence is said in zh.
+// RED CONTROLS (each must turn ITS leg red): (1) the row rule as ae0509635 shipped it (the grid of 7 columns); (2) the stylesheet
+// without the panel's room (it lies over the view again); (3) the taken redraw (every part of the panel re-made: the fold comes
+// back closed, a typed row lost); (4) the taken naming (the raw entry's id after the field).
+// PNGs: the scratch dir (removed at the end).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { freePort, ONBOARDED_SOURCE, CHROME_QUIET } from './scratch.mjs';
+import { waitPageTarget } from './cdp-page-target.mjs';
+import { checker } from './lib/check.mjs';
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
+const { ok, report } = checker();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+if (!CHROME) { console.log('SKIP: no chrome binary on this machine'); process.exit(0); }
+const WS = require(path.join(REPO, 'node_modules/ws'));
+const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-fillpanel-'));
+const PNG = dir;
+const CSS = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
+const PANEL = fs.readFileSync(path.join(REPO, 'src/lib/window-fill-panel.js'), 'utf8');
+// the controls' texts — written here (the shipped forms), the cure's text found by its own anchor (a control that builds nothing is red)
+const ROW_RULE = /\.window-fill-row \{ display: flex; flex-direction: column;[^}]*\}/;
+const SHIPPED_ROW_RULE = '.window-fill-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 1fr) minmax(80px, auto) auto auto auto auto; align-items: center; gap: 6px; padding: 5px 8px; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); }';   // stale-pins: kept — the RED CONTROL's text: the row rule as ae0509635 shipped it, gone from the product on purpose
+const ROOM_RULES = /\.window-content\.window-fill-open\.fill-side \{[^}]*\}[^\n]*\n\.window-content\.window-fill-open\.fill-below \{[^}]*\}\n/;
+const REDRAW_AT = '    patchPicker();\n  }\n  refresh();';
+const REDRAW_TAKEN = "    patchPicker();\n    for (const k of [...root.children]) { const c = k.cloneNode(true); if (c.tagName === 'DETAILS') c.removeAttribute('open'); k.replaceWith(c); }   // the taken redraw: every part re-made\n  }\n  refresh();";
+const NAME_AT = "const nameOf = (r) => (r.kind === 'plain' ? r.label : `${labels.get(r.entry) || entryFallbackName(r.entry)} · ${fieldWord(r.field)}`);";
+const NAME_TAKEN = "const nameOf = (r) => (r.kind === 'plain' ? r.label : `${fieldWord(r.field)} · ${String(r.entry || '').replace(/^(web-login|totp|secret):/, '')}`);";
+// the stand-in hub's made-up world
+const LOGIN = 'web-login:https://mail.example.test#me@example.test';
+const CONTENTS = [
+  { entry: LOGIN, field: 'password', label: 'me@example.test · mail.example.test', kind: 'password' },
+  { entry: 'secret:653f1c78e6', field: 'value', label: 'ExampleCAD licence', kind: 'license' },
+  { entry: 'totp:mail', field: 'seed', label: 'mail', kind: 'totp' },
+];
+const ROWS0 = () => [
+  { id: 'r1', kind: 'login', entry: LOGIN, field: 'account', label: 'account name', secret: false, shown: 'me@example.test', by: 'agent', state: 'waiting', why: null },
+  { id: 'r2', kind: 'login', entry: LOGIN, field: 'secret', label: 'secret word', secret: true, shown: null, by: 'agent', state: 'failed', why: 'vault_locked' },
+  { id: 'r3', kind: 'login', entry: LOGIN, field: 'code', label: 'two-step code', secret: true, shown: null, by: 'agent', state: 'typed', why: null },
+  { id: 'r4', kind: 'plain', entry: null, field: null, label: 'Server', secret: false, shown: 'imap.example.test', by: 'agent', state: 'waiting', why: null },
+];
+let rows = ROWS0(), nextRow = 5;
+const viewOf = () => ({ id: 'wf-0a1b2c3d', handle: 'da-one', label: 'ExampleMail - Add account', app: 'examplemail', why: 'ExampleMail asks for its server, the account, the secret word, then a code', state: 'open', rows });
+let chrome = null, srv = null;
+try {
+  const stub = { name: 'stub', setup(b) {
+    b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'bv', namespace: 'stub' }));
+    b.onResolve({ filter: /vault-unlock\.js$/ }, () => ({ path: 'vu', namespace: 'stub' }));
+    b.onLoad({ filter: /^bv$/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' }));
+    b.onLoad({ filter: /^vu$/, namespace: 'stub' }, () => ({ contents: 'export const showUnlock = () => { window.__unlocks = (window.__unlocks || 0) + 1; };', loader: 'js' }));
+  } };
+  const panelAs = (text) => ({ name: 'panel-as', setup(b) { b.onLoad({ filter: /window-fill-panel\.js$/ }, () => ({ contents: text, loader: 'js' })); } });
+  const entry = `import { mountFillPanel } from './window-fill-panel.js';
+import { t } from './i18n.js';
+window.t = t;
+window.mountAt = (w, h) => {
+  document.body.textContent = '';
+  const win = document.createElement('div'); win.className = 'fill-test-win'; win.style.cssText = 'position:absolute;left:8px;top:8px;width:' + w + 'px;height:' + h + 'px;display:flex;flex-direction:column;border:1px solid #444';
+  const content = document.createElement('div'); content.className = 'window-content';
+  const shell = document.createElement('div'); shell.className = 'picture-shell'; shell.style.cssText = 'display:flex;flex-direction:column;height:100%;background:#000';
+  const mount = document.createElement('div'); mount.style.cssText = 'flex:1;min-height:0;position:relative;overflow:hidden;background:#fff'; shell.append(mount);
+  content.append(shell); win.append(content); document.body.append(win);
+  const live = { mode: () => ({ leased: true, mine: false, mode: 'agent' }), takeOver: async () => { window.__took = (window.__took || 0) + 1; }, handBack: async () => { }, onChange: () => () => { } };
+  window.__panel = mountFillPanel(content, 'da-one', live);
+  return true;
+};
+window.ready = true;`;
+  fs.mkdirSync(path.join(dir, 'www'), { recursive: true });
+  const bundle = async (name, text) => {
+    const r = await esbuild.build({ stdin: { contents: entry, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'fill-panel-entry.js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'www', name + '.js'), plugins: [stub, ...(text ? [panelAs(text)] : [])], logLevel: 'silent' });
+    return r;
+  };
+  ok(PANEL.includes(REDRAW_AT) && PANEL.includes(NAME_AT), 'CONTROL setup: the panel holds the two lines the redraw and naming controls replace (each found once)');
+  await bundle('cure', null);
+  await bundle('redraw', PANEL.replace(REDRAW_AT, REDRAW_TAKEN));
+  await bundle('rawname', PANEL.replace(NAME_AT, NAME_TAKEN));
+  fs.writeFileSync(path.join(dir, 'www/cure.css'), CSS);
+  ok(ROW_RULE.test(CSS) && ROOM_RULES.test(CSS), 'CONTROL setup: the stylesheet holds the row rule and the panel\'s room rules the controls take out');
+  fs.writeFileSync(path.join(dir, 'www/rowrule.css'), CSS.replace(ROW_RULE, SHIPPED_ROW_RULE));
+  fs.writeFileSync(path.join(dir, 'www/noroom.css'), CSS.replace(ROOM_RULES, ''));
+  const JS_OF = { cure: 'cure', rowrule: 'cure', noroom: 'cure', redraw: 'redraw', rawname: 'rawname' };
+  const CSS_OF = { cure: 'cure', rowrule: 'rowrule', noroom: 'noroom', redraw: 'cure', rawname: 'cure' };
+  const html = (variant, lang) => `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="/${CSS_OF[variant]}.css"><style>body{background:var(--bg-window);margin:0}</style></head><body>
+<script>localStorage.setItem("vibespace.lang", ${JSON.stringify(lang)})</` + `script><script src="/${JS_OF[variant]}.js"></` + `script></body></html>`;
+  const body = (q) => new Promise((r) => { let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => { try { r(JSON.parse(b || '{}')); } catch { r({}); } }); });
+  const json = (r, o) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
+  srv = http.createServer(async (q, r) => {
+    const u = new URL(q.url, 'http://x');
+    const m = /^\/page\/(cure|rowrule|noroom|redraw|rawname)\/(en|zh)$/.exec(u.pathname);
+    if (m) { rows = ROWS0(); nextRow = 5; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html(m[1], m[2])); return; }
+    if (u.pathname === '/api/desktop/apps/da-one/fill' && q.method === 'GET') return json(r, { ok: true, fill: viewOf() });
+    if (u.pathname === '/api/vault/contents') { await sleep(150); return json(r, { ok: true, state: 'unlocked', rows: CONTENTS }); }   // the entries arrive AFTER the fold opened (the redraw the taken panel lost it to)
+    if (u.pathname === '/api/desktop/apps/da-one/fill/rows' && q.method === 'POST') {
+      const op = await body(q);
+      if (op.op === 'add' && op.spec) {
+        const cut = op.spec.lastIndexOf('/'), entry = op.spec.slice(0, cut), field = op.spec.slice(cut + 1), kind = entry.split(':')[0] === 'secret' ? 'secret' : entry.startsWith('totp:') ? 'code' : 'login';
+        rows = [...rows, { id: 'r' + nextRow++, kind, entry, field, label: field, secret: field !== 'account', shown: null, by: 'person', state: 'waiting', why: null }];
+      } else if (op.op === 'add' && op.plain) rows = [...rows, { id: 'r' + nextRow++, kind: 'plain', entry: null, field: null, label: op.plain.label, secret: false, shown: op.plain.value, by: 'person', state: 'waiting', why: null }];
+      else if (op.op === 'up' || op.op === 'down') { const i = rows.findIndex((x) => x.id === op.row), j = op.op === 'up' ? i - 1 : i + 1; if (i >= 0 && j >= 0 && j < rows.length) { const c = rows.slice(); [c[i], c[j]] = [c[j], c[i]]; rows = c; } }
+      else if (op.op === 'remove') rows = rows.filter((x) => x.id !== op.row);
+      return json(r, { ok: true, fill: viewOf() });
+    }
+    const f = path.join(dir, 'www', path.basename(u.pathname)); if (fs.existsSync(f)) { r.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'text/javascript' }); r.end(fs.readFileSync(f)); return; }
+    r.writeHead(404); r.end();
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const ORIGIN = 'http://127.0.0.1:' + srv.address().port;
+  const home = path.join(dir, 'home'); fs.mkdirSync(home, { recursive: true });
+  const env = { ...process.env, HOME: home }; delete env.DISPLAY; delete env.WAYLAND_DISPLAY; delete env.DBUS_SESSION_BUS_ADDRESS;
+  const port = await freePort();
+  chrome = spawn(CHROME, [...CHROME_QUIET, '--headless=new', '--remote-debugging-port=' + port, '--no-first-run', '--disable-gpu', '--password-store=basic', '--user-data-dir=' + path.join(home, 'p'), 'about:blank'], { stdio: 'ignore', env });
+  const tgt = await waitPageTarget(port, { polls: 80, everyMs: 200, deadlineMs: 16000, child: chrome });
+  if (!tgt) throw new Error('chrome never came up: ' + waitPageTarget.lastSeen + ' (a 16 s deadline, asked every 200 ms)');
+  const sock = new WS(tgt.webSocketDebuggerUrl); await new Promise((r, j) => { sock.on('open', r); sock.on('error', j); });
+  let seq = 0; const pend = new Map(), errors = [];
+  sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); return; } if (m.method === 'Runtime.exceptionThrown') errors.push(m.params?.exceptionDetails?.exception?.description || m.params?.exceptionDetails?.text); });
+  const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); sock.send(JSON.stringify({ id, method, params })); });
+  const ev = async (e) => { const r = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || 'threw'); return r.result.value; };
+  await cdp('Page.enable'); await cdp('Runtime.enable');
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1100, height: 760, deviceScaleFactor: 1, mobile: false });
+  const until = async (expr, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
+  const open = async (variant, lang, w, h, { labels = true } = {}) => {
+    await cdp('Page.navigate', { url: `${ORIGIN}/page/${variant}/${lang}` });
+    await until('window.ready === true');
+    await ev(`window.mountAt(${w}, ${h})`);
+    return until("!!document.querySelector('.window-fill-panel') && document.querySelector('.window-fill-panel').style.display !== 'none' && document.querySelectorAll('.window-fill-row').length >= 4" + (labels ? " && document.querySelector('.window-fill-entry').options.length > 1" : ''), 6000);   // (labels: the Vault's contents came)
+  };
+  const shoot = async (name) => { const s = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PNG, name), Buffer.from(s.data, 'base64')); };
+  // (1) + (2): the rows' names and the two rectangles
+  const LOOK = `(() => { const R = (e) => e.getBoundingClientRect(); const cross = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    const panel = document.querySelector('.window-fill-panel'), shell = document.querySelector('.picture-shell'), win = document.querySelector('.fill-test-win');
+    const ctx = document.createElement('canvas').getContext('2d');
+    const names = [...document.querySelectorAll('.window-fill-row')].map((li) => { const n = li.querySelector('.window-fill-name'), cs = getComputedStyle(n); ctx.font = cs.font; const zero = ctx.measureText('0').width; const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2; const b = R(n); return { text: n.textContent, width: Math.round(b.width), chars: Math.floor(b.width / zero), lines: Math.round(b.height / lh) }; });
+    const p = R(panel), s = R(shell), w = R(win);
+    return { names, overlap: Math.round(cross(p, s)), side: panel.parentElement.classList.contains('fill-side'), below: panel.parentElement.classList.contains('fill-below'), panelW: Math.round(p.width), panelH: Math.round(p.height), shellW: Math.round(s.width), shellH: Math.round(s.height), winW: Math.round(w.width), winH: Math.round(w.height) }; })()`;
+  const looks = {};
+  for (const variant of ['cure', 'rowrule', 'noroom']) for (const [tag, w, h] of [['wide', 1000, 640], ['narrowest-side', 760, 600], ['below', 600, 640]]) {
+    const up = await open(variant, 'en', w, h);
+    looks[`${variant}/${tag}`] = { up, ...(await ev(LOOK)) };
+    if (variant === 'cure') await shoot(`${variant}-${tag}.png`);
+  }
+  const namesFine = (l) => l.up && l.names.length === 4 && l.names.every((n) => n.chars >= 24 && n.lines <= 2);
+  const roomFine = (l) => l.up && l.overlap === 0 && (l.side ? l.shellW >= l.winW / 2 : l.below && l.shellH >= l.winH * 0.4);
+  for (const tag of ['wide', 'narrowest-side', 'below']) {
+    const l = looks[`cure/${tag}`];
+    ok(namesFine(l) && l.names[0].text === 'me@example.test · mail.example.test · account name' && l.names[3].text === 'Server', `(1) ${tag}: every row is NAMED as the Vault window names its entry, then its field («${l.names[0] && l.names[0].text}»), its box ≥ 24 characters wide on ≤ 2 lines — ${l.names.map((n) => `${n.chars} ch / ${n.lines} line(s)`).join(', ')}`, l.names);
+    ok(roomFine(l), `(2) ${tag}: the panel takes its OWN room ${l.side ? 'beside' : 'below'} the live view — the rectangles share ${l.overlap} px²; the picture keeps ${l.side ? `${l.shellW} of ${l.winW} px wide` : `${l.shellH} of ${l.winH} px high`} (panel ${l.panelW} × ${l.panelH})`, l);
+  }
+  ok(looks['cure/narrowest-side'].side && looks['cure/narrowest-side'].panelW === 300 && looks['cure/below'].below, 'the room: beside the view at 760 px (the narrowest side panel, 300 px), below it at 600 px', { side: looks['cure/narrowest-side'].panelW, below: looks['cure/below'].below });
+  ok(['wide', 'narrowest-side'].some((tag) => !namesFine(looks[`rowrule/${tag}`])), 'RED CONTROL (1): the row rule as ae0509635 shipped it (a grid of 7 columns) collapses a name under 24 characters or past 2 lines', ['wide', 'narrowest-side'].map((tag) => looks[`rowrule/${tag}`].names.map((n) => `${n.chars} ch / ${n.lines}`)));
+  ok(['wide', 'narrowest-side', 'below'].every((tag) => looks[`noroom/${tag}`].overlap > 0), 'RED CONTROL (2): without the panel\'s room it lies over the live view again', ['wide', 'narrowest-side', 'below'].map((tag) => looks[`noroom/${tag}`].overlap));
+  // (3) the fold and a half-typed plain row through every redraw
+  const FOLD = async (variant) => {
+    const up = await open(variant, 'en', 1000, 640, { labels: false });   // the fold is opened while the Vault's contents are still on their way (150 ms)
+    await ev("(() => { const f = document.querySelector('.window-fill-add'); f.querySelector('summary').click(); const l = document.querySelector('.window-fill-plain-label'), v = document.querySelector('.window-fill-plain-value'); l.value = 'Tenant'; v.value = 'acme-half'; l.__mark = 1; v.__mark = 1; return true; })()");
+    await until("document.querySelector('.window-fill-entry').options.length > 4", 4000);   // the entries arrived: the panel redrew
+    await ev('window.__panel.refresh()');
+    await ev("(() => { const ups = [...document.querySelectorAll('.window-fill-row')][1].querySelectorAll('.window-fill-icon')[0]; ups.click(); return true; })()");
+    await sleep(300);
+    return { up, ...(await ev("(() => { const f = document.querySelector('.window-fill-add'), l = document.querySelector('.window-fill-plain-label'), v = document.querySelector('.window-fill-plain-value'); return { open: !!(f && f.open), label: l && l.value, value: v && v.value, same: !!(l && l.__mark && v && v.__mark) }; })()")) };
+  };
+  const fc = await FOLD('cure'), fr = await FOLD('redraw');
+  ok(fc.up && fc.open && fc.label === 'Tenant' && fc.value === 'acme-half' && fc.same, '(3) the «+ Add a row» fold stays open while the entries load and through a refresh and a row moved; the half-typed plain row keeps its words in its very inputs', fc);
+  ok(!(fr.open && fr.label === 'Tenant' && fr.value === 'acme-half'), 'RED CONTROL (3): the taken redraw (every part re-made) closes the fold or loses the half-typed row', fr);
+  // (4) a row the person adds from the picker is named as the picker named it
+  const ADD = async (variant) => {
+    const up = await open(variant, 'en', 1000, 640);
+    const pick = await ev("(() => { const f = document.querySelector('.window-fill-add'); f.open = true; const s = document.querySelector('.window-fill-entry'); const o = [...s.options].find((x) => x.value === 'secret:653f1c78e6/value'); s.value = o.value; document.querySelector('.window-fill-add-entry').click(); return o.textContent; })()");
+    await until("document.querySelectorAll('.window-fill-row').length === 5", 4000);
+    return { up, pick, name: await ev("(() => { const r = [...document.querySelectorAll('.window-fill-row')]; return r.length === 5 ? r[4].querySelector('.window-fill-name').textContent : null; })()") };
+  };
+  const ac = await ADD('cure'), ar = await ADD('rawname');
+  ok(ac.up && ac.pick === 'ExampleCAD licence · value' && ac.name === ac.pick, `(4) the row the person added is named as the picker named it: «${ac.name}»`, ac);
+  ok(ar.name !== ar.pick, `RED CONTROL (4): the taken naming draws the entry's id («${ar.name}»), not the picker's label`, ar);
+  // (5) zh: the panel's own words, the vault's word, the typed row, the card's sentence
+  const zhUp = await open('cure', 'zh', 1000, 640);
+  await shoot('cure-zh.png');
+  const zh = await ev(`(() => { const own = [...document.querySelectorAll('.window-fill-head b, .window-fill-take-why, .window-fill-take-btn, .window-fill-warn, .window-fill-add summary, .window-fill-press, .window-fill-done, .window-fill-by, .window-fill-add-btn')].map((e) => e.textContent);
+    const ph = [...document.querySelectorAll('.window-fill-plain-label, .window-fill-plain-value')].map((e) => e.placeholder);
+    const typed = [...document.querySelectorAll('.window-fill-row.is-typed .window-fill-state')].map((e) => e.textContent);
+    const locked = [...document.querySelectorAll('.window-fill-row.is-failed .window-fill-state')].map((e) => e.textContent);
+    const card = window.t('Type into «{label}» from the vault? {n} rows proposed', { label: 'ExampleMail - Add account', n: 4 }), card1 = window.t('Type into «{label}» from the vault? 1 row proposed', { label: 'X' });
+    return { own: [...own, ...ph], typed, locked, card, card1, head: document.querySelector('.window-fill-head b').textContent }; })()`);
+  const english = (s) => /[A-Za-z]{3,}/.test(s.replace(/«[^»]*»/g, '').replace(/\b(?:Agent|VibeSpace)\b/g, ''));   // the app's own terms its zh words keep
+  ok(zhUp && zh.own.length >= 12 && zh.own.every((s) => /[一-鿿]/.test(s) && !english(s)), '(5) zh: every word of the panel\'s own is Chinese — no English word in its buttons, lines, tags or placeholders', zh.own.filter((s) => !/[一-鿿]/.test(s) || english(s)));
+  ok(/保险库/.test(zh.head) && !/密码库/.test(JSON.stringify(zh)), `(5)/(6) zh: the vault is the app's own word «保险库» («${zh.head}»)`, zh.head);
+  ok(zh.typed.length === 1 && zh.typed[0] === '已输入到输入框' && zh.locked.length === 1 && /保险库/.test(zh.locked[0]) && /解锁/.test(zh.locked[0]) && !/待你处理/.test(zh.locked[0]), `(6) zh: a typed row says «${zh.typed[0]}» (never «手动填写»); the locked row says the vault is locked and Unlock… in the dialog that opened — no For-you notice is claimed (r6441 (A)): «${zh.locked[0]}»`, zh);
+  ok(/保险库/.test(zh.card) && /ExampleMail - Add account/.test(zh.card) && /4/.test(zh.card) && !english(zh.card.replace('ExampleMail - Add account', '')) && /1/.test(zh.card1) && !english(zh.card1.replace('X', '')), `(5) zh: the For-you card's sentence is said in zh: «${zh.card}» / «${zh.card1}»`, zh);
+  ok(errors.length === 0, 'no page exception', errors);
+  sock.close();
+} catch (e) { ok(false, 'the suite ran to its end', String((e && e.stack) || e)); }
+finally {
+  try { chrome && chrome.kill('SIGKILL'); } catch { }
+  try { srv && srv.close(); } catch { }
+  await sleep(200);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+report();

@@ -16625,11 +16625,15 @@ export default {
   "two-step code": "两步验证码",   // B-47aa U1: the window fill panel
   "value": "值",   // B-47aa U1: the window fill panel
   "not known whether it was typed — look at the window, then press again if it is not there": "不知道是否已输入 — 请看一下窗口，如果没有输入就再按一次",   // B-47aa U1: the window fill panel
-  "the vault is locked — For you names what waits on it; Unlock… in the dialog that opened, then press again": "密码库已锁定 — 「待你处理」列出了等它的事；在弹出的对话框中解锁，然后再按一次",   // B-47aa U1: the window fill panel
+  "the vault is locked — Unlock… in the dialog that opened, then press again": "保险库已锁定 — 在弹出的对话框里「解锁…」，然后再按一次",   // B-47aa U1 (r6441 (A)): the fill panel's locked row — the panel IS the telling (no hub notice), the unlock opens there
+  "typed into the box": "已输入到输入框",   // B-47aa U1 (r6436): the window fill — the panel
+  "a stored key or password": "一个保存的密钥或密码",   // B-47aa U1 (r6436): the window fill — the panel
+  "Type into «{label}» from the vault? 1 row proposed": "从保险库输入到「{label}」？提议了 1 行",   // B-47aa U1 (r6436): the window fill — its For-you card
+  "Type into «{label}» from the vault? {n} rows proposed": "从保险库输入到「{label}」？提议了 {n} 行",   // B-47aa U1 (r6436): the window fill — its For-you card
   "a row is being typed — press again when it ends": "正在输入一行 — 输入结束后再按",   // B-47aa U1: the window fill panel
   "not typed ({code})": "未输入（{code}）",   // B-47aa U1: the window fill panel
   "not typed — the stored value holds a tab, a line break or a control character; type it yourself": "未输入 — 保存的值含有制表符、换行或控制字符；请自己输入",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
-  "not typed — no such entry in the vault": "未输入 — 密码库中没有这个条目",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
+  "not typed — no such entry in the vault": "未输入 — 保险库中没有这个条目",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
   "not typed — this app is on the shared Desktop, where keys go to whatever holds its focus; type it there yourself": "未输入 — 这个应用在共享桌面上，按键会进入当前拥有焦点的窗口；请在那里自己输入",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
   "not typed — this app runs on a paired machine; type it there yourself": "未输入 — 这个应用运行在配对的机器上；请在那里自己输入",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
   "Could not change the rows": "无法修改这些行",   // B-47aa U1: the window fill panel
@@ -16641,10 +16645,10 @@ export default {
   "you added": "你添加的",   // B-47aa U1: the window fill panel
   "Type into the focused box": "输入到光标所在的输入框",   // B-47aa U1: the window fill panel
   "+ Add a row": "+ 添加一行",   // B-47aa U1: the window fill panel
-  "A field of a vault entry…": "密码库条目的一个字段…",   // B-47aa U1: the window fill panel
+  "A field of a vault entry…": "保险库条目的一个字段…",   // B-47aa U1: the window fill panel
   "A plain row — what the box asks for (Server)": "普通行 — 输入框要求的内容（如服务器）",   // B-47aa U1: the window fill panel
   "its value, shown and typed as written": "它的值，会原样显示并输入",   // B-47aa U1: the window fill panel
-  "Type into this window from the vault": "从密码库输入到这个窗口",   // B-47aa U1: the window fill panel
+  "Type into this window from the vault": "从保险库输入到这个窗口",   // B-47aa U1: the window fill panel
   "Close the fill (the agent is told how many rows were typed)": "关闭这次填写（Agent 只会知道输入了几行）",   // B-47aa U1: the window fill panel
   "The agent proposes these rows — its words, not checked: «{why}»": "Agent 提议了这些行 — 这是它的说法，未经核实：«{why}»",   // B-47aa U1: the window fill panel
   "The window's own title: «{label}». VibeSpace cannot tell which site a desktop window belongs to.": "窗口自己的标题：«{label}»。VibeSpace 无法判断一个桌面窗口属于哪个网站。",   // B-47aa U1: the window fill panel
@@ -16653,5 +16657,5 @@ export default {
   "An agent holds this window, so your clicks reach it only after you take it over — to click into the box the row will be typed into.": "Agent 正持有这个窗口，你的点击要在接管之后才会到达 — 接管后才能点进要输入这一行的输入框。",   // B-47aa U1 (r6321): the fill panel's own Take over — why it is there
   "Done — hand back": "完成 — 交还",   // B-47aa U1: the window fill panel
   "Open the window": "打开窗口",   // B-47aa U1: the window fill card's door
-  "Open the window to type into it from the vault, one press a row": "打开这个窗口，从密码库逐行输入（每按一次输入一行）",   // B-47aa U1: the window fill card's door
+  "Open the window to type into it from the vault, one press a row": "打开这个窗口，从保险库逐行输入（每按一次输入一行）",   // B-47aa U1: the window fill card's door
 };
