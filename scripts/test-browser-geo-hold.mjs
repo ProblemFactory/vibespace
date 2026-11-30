@@ -16,6 +16,8 @@
 //      context granted between its tab's place and release; an unplaced tab CLOSED with a list; a re-arm grants after its places.
 //   REDs (anchored): released before its place; no bound; a re-arm judged by state; a mid-job death said as unplaced; the re-arm on
 //   the address it was armed with; the timer that keeps its socket; rearmNow that only ends a socket; the open handler's race.
+//   THE REDs RUN IN THE HEAVY TWIN scripts/test-browser-geo-hold-reds.mjs (B-7e49, lane bl-tests-a, 主开发 r6517): moved there
+//   verbatim, each over this file's own legs (its prelude is this file's, byte for byte); §T pins it.
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +40,8 @@ async function fakeBrowser({ pages = [{ targetId: 'T0', type: 'page', url: 'abou
   await new Promise((r) => wss.on('listening', r));
   const f = { calls: [], conns: 0, sockets: [], gone: 0, mode: { place: 'ok', close: 'ok', autoAttach: 'ok' }, refuseConnect: false, sid: 0, targets: new Map(pages.map((p) => [p.targetId, { ...p }])), closed: [], paused: new Set(), sessions: new Map() };   // paused: the targets a dead socket left paused (attached again «waiting»)
   f.url = `ws://127.0.0.1:${wss.address().port}/devtools/browser/fake`;
+  f.sent = 0;   // r6534 (B-3dbd, lane bl-tests-a): every message the hold SENDS on a socket of f.WS, counted — a leg judges once each one reached this browser
+  f.WS = class extends WebSocket { send(d, ...a) { f.sent++; return super.send(d, ...a); } };
   wss.on('connection', (ws) => {
     if (f.refuseConnect) { ws.terminate(); return; }
     f.conns++; f.sockets.push(ws); ws.on('close', () => { f.gone++; });
@@ -45,7 +49,12 @@ async function fakeBrowser({ pages = [{ targetId: 'T0', type: 'page', url: 'abou
     const attach = (t, waiting) => { const sessionId = `S${++f.sid}`; f.sessions.set(sessionId, t); send({ method: 'Target.attachedToTarget', params: { sessionId, targetInfo: t, waitingForDebugger: waiting } }); return sessionId; };
     f.open = (targetId, extra = {}) => { const t = { targetId, type: 'page', url: 'about:blank', browserContextId: 'D0', ...extra }; f.targets.set(targetId, t); return attach(t, true); };   // extra may carry its browserContextId
     ws.on('message', (d) => {
-      const m = JSON.parse(String(d)); f.calls.push({ ...m, at: Date.now(), conn: f.conns });
+      const m = JSON.parse(String(d));
+      if (f.heldIn && f.heldIn.method === m.method) { setTimeout(() => take(m), f.heldIn.ms); return; }   // r6534 PLACED: a method's messages taken in LATE (a stall in the window between the hold's send and this browser's read)
+      take(m);
+    });
+    const take = (m) => {
+      f.calls.push({ ...m, at: Date.now(), conn: f.conns });
       const answer = (result = {}) => send({ id: m.id, result });
       if (m.method === 'Target.setAutoAttach') { if (f.mode.autoAttach === 'never') return; for (const t of f.targets.values()) attach(t, f.paused.has(t.targetId)); return answer(); }
       if (m.method === 'Target.getTargets') return answer({ targetInfos: [...f.targets.values()] });
@@ -54,7 +63,7 @@ async function fakeBrowser({ pages = [{ targetId: 'T0', type: 'page', url: 'abou
       if (m.method === 'Emulation.setGeolocationOverride') { if (f.mode.place === 'never') return; if (f.mode.place === 'delay') { setTimeout(() => answer(), f.placeDelayMs || 150); return; } if (f.mode.place === 'refuse') return send({ id: m.id, error: { code: -32000, message: 'refused (a stand-in)' } }); return answer(); }
       if (m.method === 'Target.closeTarget') { if (f.mode.close === 'never') return; f.closed.push(m.params.targetId); f.targets.delete(m.params.targetId); return answer({ success: true }); }
       return answer();
-    });
+    };
   });
   f.dropAll = () => { for (const s of f.sockets) { try { s.terminate(); } catch { /* gone */ } } f.sockets = []; };
   f.close = () => new Promise((r) => { f.dropAll(); wss.close(() => r()); });
@@ -64,7 +73,7 @@ const of = (f, method, pred = () => true) => f.calls.filter((c) => c.method === 
 const idx = (f, method, pred = () => true) => f.calls.findIndex((c) => c.method === method && pred(c));
 const quiet = { log() { }, warn() { }, error() { } };
 
-async function legsOf(G, only = null) {
+async function legsOf(G, only = null, { heldIn = null } = {}) {
   const out = {};
   const evs = [];
   const run = (k) => !only || only.includes(k);
@@ -247,10 +256,17 @@ async function legsOf(G, only = null) {
   if (run('taintD')) {
     const SITE = SITE_T;
     const f = await fakeBrowser({ pages: [{ targetId: 'T0', type: 'page', url: 'about:blank', browserContextId: 'D' }] });
-    const h = G.create({ WebSocketImpl: WebSocket, log: quiet, boundMs: 300, closeMs: 100, armMs: 3000, rearmMs: [600000] });
+    // r6534 (B-3dbd, lane bl-tests-a): the arm's bound is generous (it only ends an arm that will never answer); the verdict waits on
+    // its FACT — every call the hold sent has reached the browser. The release judged at the arm's answer: a grant call sent past its
+    // own bound (300 ms) and not yet read by this browser was not there, so the empty-name copy's grant read as none (its RED green)
+    const h = G.create({ WebSocketImpl: f.WS, log: quiet, boundMs: 300, closeMs: 100, armMs: 60000, rearmMs: [600000] });
     f.mode.place = 'refuse'; f.mode.close = 'never';
-    await h.arm('bp-0000000d', { url: () => f.url, plan: { ...PLACE, sites: [SITE] } });
-    out.taintDefault = of(f, 'Browser.setPermission', (c) => c.params.setting === 'granted').length === 0 && of(f, 'Browser.setPermission', (c) => !c.params.browserContextId).length === 0;
+    if (heldIn) f.heldIn = heldIn;
+    const r = await h.arm('bp-0000000d', { url: () => f.url, plan: { ...PLACE, sites: [SITE] } });
+    const none = () => of(f, 'Browser.setPermission', (c) => c.params.setting === 'granted').length === 0 && of(f, 'Browser.setPermission', (c) => !c.params.browserContextId).length === 0;
+    out.taintDefaultAtAnswer = none();   // the release's form, judged at the arm's answer (kept for its RED CONTROL)
+    out.taintDArrived = await until(() => f.calls.length >= f.sent, 10000);
+    out.taintDefault = r.ok === true && out.taintDArrived && none();
     h.dispose(); await f.close();
   }
   if (run('taintG')) {
@@ -396,7 +412,7 @@ ok(R.raceQuiet, 'r1707 (7): a re-arm whose socket goes while its tabs are placed
 ok(R.sitesOrder && R.sitesExact, 'B-9584 (B): a listed site — every open tab holds the place FIRST, then the every-origin denial, then the grant of the EXACT origin (a path dropped, once), on the hold\'s own socket', R);
 ok(R.sitesNewCtx, '(B) a new browser context: its tab placed, THEN its grants, THEN its release', R);
 ok(R.sitesClosed, '(B) with sites on the list, a tab whose place is refused is CLOSED (never released), said with its target id', R);
-ok(R.taintDefault, 'r2311 (2a) a tab in the DEFAULT context (named by its id) that the hold could neither place nor close: no grant reaches that context — none under the empty name', R);
+ok(R.taintDefault, 'r2311 (2a) a tab in the DEFAULT context (named by its id) that the hold could neither place nor close: no grant reaches that context — none under the empty name (judged once every call the hold sent reached the browser, r6534)', R);
 ok(R.taintGranted, 'r2311 (2b) a context ALREADY granted that then holds a tab the hold could neither place nor close: its listed origins set back to «denied» there at once (the tab said closed: false)', R);
 ok(R.grantBound, `r2311 (small) the grant phase has its OWN bound: a browser that never answers its permission calls held the arm ${R.grantBoundMs} ms for twenty sites (the phase\'s bound 300 ms; inside ONE call\'s bound, 900 ms, never twenty), every site counted ungranted, the tab still released`, R);
 ok(R.twoTabs, 'r2311 two tabs born at once in a NEW context: the second waits for the first one\'s grants still in flight — neither is released before them', R);
@@ -409,54 +425,33 @@ ok(R.sitesRearmRelease, '(B) r1898 (7) the hold armed again: a tab its dead sock
 ok(R.sitesRearm && R.noOriginInEvents, '(B) the hold armed again: on its new socket every place BEFORE its grants (between the death and then, «denied»); no event names a site', R);
 ok(R.refusedArm, 'an arm with no loopback address, nothing to hold, or «blocked» ⇒ refused by name (place_not_held), nothing held', R);
 
-// REDs — copies of the hold, anchored
-const src = (await import('node:fs')).readFileSync(path.join(REPO, 'src/server/browser-geo-hold.js'), 'utf8');
-const MUT = mutantCopies('geo-hold-reds', REPO);
-const early = MUT.load('src/server/browser-geo-hold.js', anchored(src, "    const o = await call(h, 'Emulation.setGeolocationOverride', overrideOf(h.plan), sid, Math.max(1, deadline - now()));", "    call(h, 'Runtime.runIfWaitingForDebugger', {}, sid, closeMs); const o = await call(h, 'Emulation.setGeolocationOverride', overrideOf(h.plan), sid, Math.max(1, deadline - now()));", 'geo RED early'), 'released-early');
-ok(!(await legsOf(early, ['place'])).placeOrder, 'RED — released BEFORE its place: the order leg goes red (the tab\'s first script would run without the place)', null);
-const noBound = MUT.load('src/server/browser-geo-hold.js', anchored(src, '    const deadline = now() + boundMs;', '    const deadline = now() + 600000;', 'geo RED no bound'), 'no-bound');
-ok(!(await legsOf(noBound, ['bound'])).neverReleased, 'RED — no bound: a place never answered keeps the tab paused (not released inside the bound)', null);
-const byState = MUT.load('src/server/browser-geo-hold.js', anchored(src, "    if (h.state === 'gone' || h.ws !== ws0 || ws0.readyState !== 1) return false;", "    if (h.state === 'gone' || h.state === 'lost') return false;", 'geo RED re-arm by state'), 're-arm-by-state');
-ok(!(await legsOf(byState, ['place'])).rearmReleased, 'RED — a re-arm that judges «gone» by the hold\'s STATE (it reads «lost» until it holds): no tab it finds is released (a tab a dead hold left paused would hang)', null);
-const midSaid = MUT.load('src/server/browser-geo-hold.js', anchored(src, "    if (h.state === 'gone' || h.ws !== ws0 || ws0.readyState !== 1) return false;", "    if (h.state === 'gone' || h.ws !== ws0) return false;", 'geo RED mid-job said'), 'mid-job-said');
-ok(!(await legsOf(midSaid, ['midjob'])).midJobQuiet, 'RED — a socket that died mid-job read as a refusal: a FALSE «unplaced» is said', null);
-const stale = MUT.load('src/server/browser-geo-hold.js', anchored(src, "      const url = typeof h.url === 'function' ? h.url() : h.url;", "      const url = typeof h.url === 'function' ? (h.url0 = h.url0 || h.url()) : h.url;", 'geo RED stale address'), 'stale-address');
-ok(!(await legsOf(stale, ['moved'])).movedHeld, 'RED — the re-arm on the address it was ARMED with: the relaunched browser is never reached (down against the dead one)', null);
-const reTerm = MUT.load('src/server/browser-geo-hold.js', anchored(src, 'const tArm = timer(() => { try { ws.terminate ? ws.terminate() : ws.close(); } catch { /* gone */ } done(', 'const tArm = timer(() => { done(', 'geo RED timer keeps its socket'), 'timer-keeps');
-ok(!(await legsOf(reTerm, ['retimer'])).retimerEnds, 'RED — the arm\'s timer that leaves its socket open: on the re-arm path a second auto-attach stays beside the next try', null);
-const downStuck = MUT.load('src/server/browser-geo-hold.js', anchored(src, "    if (h.state !== 'arming' && !h.rearming) lost(h, ws);", '    void ws;', 'geo RED rearm after down'), 'down-stuck');
-ok(!(await legsOf(downStuck, ['downmoved'])).downMovedHeld, 'RED — rearmNow that only ends a socket: after «down» there is none to end, the relaunched browser is never held again', null);
-const raceHeld = MUT.load('src/server/browser-geo-hold.js', anchored(src, '        if (h.ws !== ws || ws.readyState !== 1) return done(', '        if (false) return done(', 'geo RED race said held', { count: 2 }), 'race-held');   // (B): the check before the grants AND the one after them
-ok(!(await legsOf(raceHeld, ['race'])).raceQuiet, 'RED — the open handler without its socket check: a FALSE «held» (the place «given again») over a dead socket', null);
-// B-9584 (B) and r2311: these REDs run SIDE BY SIDE — each on its own fake browser and port, each judging an ORDER, a call
-// made or not, or (gbound's) a time its mutant spends at least three times over: the fast tier's time, never a verdict moved
-const BRED = [];
-const grantEarly = MUT.load('src/server/browser-geo-hold.js', anchored(anchored(src, '        await grantAll(h, now() + grantMs);\n', '', 'geo RED grants early (drop)'), "        if (!fine(a)) { clearTimeout(tArm);", "        await grantAll(h, now() + grantMs);\n        if (!fine(a)) { clearTimeout(tArm);", 'geo RED grants early (add)'), 'grants-early');
-BRED.push([legsOf(grantEarly, ['sites']), (o) => !o.sitesOrder, 'RED — the grants before the open tabs hold the place: a listed site\'s running tab would read this machine\'s position in between']);
-// r2497 (3): the empty name is refused in TWO places (grantCtx's guard and grantAll's filter) — a RED that allows it again takes out both
-const emptyAllowed = (t) => anchored(anchored(t, '    if (!ctx) return Promise.resolve(false);', '    void 0;', 'geo RED empty name (guard)'), '    const left = () => [...h.ctxs].filter((c) => c && !h.granting.has(c) && !h.dirty.has(c));', '    const left = () => [...h.ctxs].filter((c) => !h.granting.has(c) && !h.dirty.has(c));', 'geo RED empty name (filter)');
-const seedEmpty = MUT.load('src/server/browser-geo-hold.js', anchored(emptyAllowed(src), '      h.ctxs = new Set(); h.granting = new Map();', "      h.ctxs = new Set(['']); h.granting = new Map();", 'geo RED empty seed'), 'empty-seed');
-BRED.push([legsOf(seedEmpty, ['taintD']), (o) => !o.taintDefault, 'RED — the empty name seeded again: the default context is granted under it while its own id is tainted (a listed site there reads this machine\'s position)']);
-const noTakeBack = MUT.load('src/server/browser-geo-hold.js', anchored(src, '    if (!job && !h.granted.has(ctx)) return;', '    return;', 'geo RED taint keeps grants'), 'taint-keeps');
-BRED.push([legsOf(noTakeBack, ['taintG']), (o) => !o.taintGranted, 'RED — a tainted context keeps the grants it had: a listed site in the unplaced tab runs granted with no position']);
-const callBound = MUT.load('src/server/browser-geo-hold.js', anchored(src, '    const ms = () => Math.max(1, Math.min(boundMs, deadline - now()));', '    const ms = () => boundMs;', 'geo RED grant phase unbounded'), 'grant-unbounded');
-BRED.push([legsOf(callBound, ['gbound']), (o) => !o.grantBound, 'RED — each grant call on its own bound: the arm waits a call\'s whole bound, past the phase\'s']);
-const notAwaited = MUT.load('src/server/browser-geo-hold.js', anchored(src, '    if (h.granting.has(ctx)) return h.granting.get(ctx);', '    if (h.granting.has(ctx)) return Promise.resolve(true);', 'geo RED in-flight grant not awaited'), 'grant-not-awaited');
-BRED.push([legsOf(notAwaited, ['twotabs']), (o) => !o.twoTabs, 'RED — a second tab of a new context not waiting for the grants in flight: released before them']);
-const ctxless = MUT.load('src/server/browser-geo-hold.js', emptyAllowed(src), 'ctxless-granted');
-BRED.push([legsOf(ctxless, ['noctx']), (o) => !o.noCtx, 'RED — a target naming no context granted under the empty name: the default context\'s grant, whatever it holds']);
-const takeOneByOne = MUT.load('src/server/browser-geo-hold.js', anchored(src, "    const takeBack = (origin) => call(h, 'Browser.setPermission', { permission: { name: 'geolocation' }, setting: 'denied', origin, ...at }, null, Math.max(1, Math.min(boundMs, by - now())));\n    const back = (await Promise.all(h.plan.sites.map(takeBack))).filter(fine).length;\n", "    let back = 0;\n    for (const origin of h.plan.sites) { const r = await call(h, 'Browser.setPermission', { permission: { name: 'geolocation' }, setting: 'denied', origin, ...at }); if (fine(r)) back++; }\n", 'geo RED take-back one by one'), 'takeback-serial');
-BRED.push([legsOf(takeOneByOne, ['taintBound']), (o) => !o.taintBound, 'RED — the take-back one call at a time, each on its own bound: five bounds before the tab is said']);
-const noClear = MUT.load('src/server/browser-geo-hold.js', anchored(src, '    h.granting = new Map();\n    return grantAll(h, now() + grantMs)', '    return grantAll(h, now() + grantMs)', 'geo RED regrant keeps its jobs'), 'regrant-keeps');
-BRED.push([legsOf(noClear, ['regrant']), (o) => !o.regrantGrants, 'RED — a regrant that keeps the old jobs: every context reads as granted, nothing is sent (the listed site stays «denied»)']);
-const notTold = MUT.load('src/server/browser-geo-hold.js', anchored(src, "  function told(h, failed, ctx = '') { if (h.plan.sites.length) emit(", "  function told(h, failed, ctx = '') { if (false) emit(", 'geo RED grants not told'), 'grants-untold');
-const earlyReturn = MUT.load('src/server/browser-geo-hold.js', anchored(src, '    if (!job && !h.granted.has(ctx)) return;', '    if (!job) return;', 'geo RED taint returns on no job'), 'taint-early-return');
-BRED.push([legsOf(earlyReturn, ['regrantTaint']), (o) => !o.regrantTaint, 'RED — the take-back returns when it finds no job: a context a regrant in flight had not reached keeps its grants (a listed site runs granted with no place)']);
-BRED.push([legsOf(notTold, ['regrant']), (o) => !o.grantsTold, 'RED — a failed grant only counted, never told']);
-const releaseEarly = MUT.load('src/server/browser-geo-hold.js', anchored(src, "    if (placed && h.state !== 'held') { h.release.add(sid); return placed; }\n", '', 'geo RED arm releases before grants'), 'release-early');
-BRED.push([legsOf(releaseEarly, ['sites']), (o) => !o.sitesRearmRelease, 'RED — the arm releases each placed tab at its place: a paused tab of a listed site reads «denied» before its grant']);
-const releaseUnplaced = MUT.load('src/server/browser-geo-hold.js', anchored(src, '      if (h.plan.sites.length) {   // B-9584 (B, 主开发 r1791)', '      if (false) {   // B-9584 (B, 主开发 r1791)', 'geo RED unplaced released'), 'unplaced-released');
-BRED.push([legsOf(releaseUnplaced, ['sites']), (o) => !o.sitesClosed, 'RED — an unplaced tab RELEASED with sites on the list: a listed site there reads this machine\'s position']);
-for (const [o, bad, name] of await Promise.all(BRED.map(async ([p, bad, name]) => [await p, bad, name]))) ok(bad(o), name, null);
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { label: 'geo hold REDs: ' })) ok(c.pass, c.name, c.detail);
+// ── §T THE HEAVY TWIN HOLDS THE REDs (B-7e49, lane bl-tests-a, 主开发 r6517: a red cannot fall between the two files) ─────
+// The REDs (copies of the hold, anchored, each over a leg of legsOf) moved VERBATIM to the heavy twin
+// scripts/test-browser-geo-hold-reds.mjs: most of them spend a bound their broken copy never answers — 6.7 of this file's 10.6 s in
+// the never-lined probe b332a3942. This file runs none of them (each line below is here once: in this list). The twin's prelude
+// (every line from the first import through legsOf) is THIS file's, byte for byte, so each red judges the legs this file runs.
+console.log('§T the heavy twin holds the REDs');
+{
+  const fsx = await import('node:fs');
+  const twinRel = 'scripts/test-browser-geo-hold-reds.mjs';
+  const twin = fsx.existsSync(path.join(REPO, twinRel)) ? fsx.readFileSync(path.join(REPO, twinRel), 'utf8') : '';
+  const here = fsx.readFileSync(fileURLToPath(import.meta.url), 'utf8');
+  const MOVED = ["'RED — released BEFORE its place", "'RED — rearmNow that only ends a socket", "BRED.push([legsOf(takeOneByOne, ['taintBound'])", "copiesCensus(MUT.files, MUT.dir, REPO, { label: 'geo hold REDs: ' })", "const placedTaint = await legsOf(seedEmpty, ['taintD']"];
+  const holds = (t) => MOVED.every((h) => t.split(h).length === 2);
+  const preludeOf = (t) => { const a = t.indexOf("import path from 'node:path';"), b = a < 0 ? -1 : t.indexOf('\n  return out;\n}\n', a); return b > a ? t.slice(a, b) : null; };
+  const same = (t) => preludeOf(here) !== null && preludeOf(t) === preludeOf(here);
+  ok(holds(twin) && MOVED.every((h) => here.split(h).length === 2), '§T the heavy twin holds the REDs — the released-early red, rearmNow\'s, the serial take-back\'s, the copies\' census and the taint leg\'s placed control (r6534) — and this file runs none of them',
+    MOVED.map((h) => `${twin.split(h).length - 1} in the twin, ${here.split(h).length - 1} here: ${h.slice(0, 50)}`).join(' | '));
+  ok(same(twin), '§T the twin\'s prelude (the first import through legsOf) is this file\'s, byte for byte: its REDs judge the legs this file runs',
+    `${(preludeOf(twin) || '').length} / ${(preludeOf(here) || '').length} characters`);
+  ok(/\{ name: 'test-browser-geo-hold-reds', tier: 'heavy',/.test(fsx.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8')), '§T the twin is a HEAVY row of the tier');
+  // RED CONTROLS, each judged on its witness (r5135 law 1): a plant is in force only if it changed the twin's text
+  const noRed = twin.replace(MOVED[1], '');
+  if (noRed === twin) ok(false, '§T RED CONTROL: its plant took rearmNow\'s red out of the twin', 'the plant was not in force — the twin holds no such line; nothing judged');
+  else ok(!holds(noRed), 'RED CONTROL — a twin without rearmNow\'s red no longer holds the moved REDs: §T goes red');
+  const drift = twin.replace("const h = G.create({ WebSocketImpl: WebSocket, log: quiet, boundMs: 400, closeMs: 300, armMs: 3000, rearmMs: [40, 80], onEvent: (e) => evs.push(e) });", "const h = G.create({ WebSocketImpl: WebSocket, log: quiet, boundMs: 401, closeMs: 300, armMs: 3000, rearmMs: [40, 80], onEvent: (e) => evs.push(e) });");
+  if (drift === twin) ok(false, '§T RED CONTROL: its plant changed one line of the twin\'s prelude (the place leg\'s bound)', 'the plant was not in force — the twin holds no such line; nothing judged');
+  else ok(!same(drift), 'RED CONTROL — a twin whose prelude differs by one line (the place leg\'s bound 400 → 401 ms) judges other legs than this file runs: §T goes red');
+}
+
 report();
