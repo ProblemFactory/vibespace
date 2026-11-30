@@ -1828,6 +1828,12 @@ async function crossHostTransfer(req, res, { move }) {
   }
   // a Cancel asked while the road read the source's size or made the destination's folder: nothing has started — said so (fresh read S4)
   if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was sent', cancelled: true });
+  // 主开发 r6632 (1): THE CANCEL IS A FACT EVERY WAIT ON THE FAR SIDE RACES — the reader's end (its output may be over while its link hangs)
+  // and the far write (stuck after every byte): a Cancel ends the wait; the catch below ends the children by their handles. Made HERE,
+  // before any start (THE READER LAW: nothing that turns the loop between a start and its consumer — its census reads the text)
+  let cancelled = () => { };
+  const cancelAsked = new Promise((resolve) => { cancelled = resolve; });
+  const farEnd = () => Promise.race([readerFailed, cancelAsked.then(() => { throw new Error('cancelled'); })]);
   let readerChild = null, writerChild = null;   // the two processes this road starts — a failed transfer ends both by their handles (主开发 r6513 (b))
   // reader stream
   // B-e0df unit X (主开发 r6497): the remote reader's END and its last words are heard from its start, in the run of the start (主开发
@@ -1848,12 +1854,7 @@ async function crossHostTransfer(req, res, { move }) {
   reader.on('error', () => { });   // heard here; the transfer's own promise below answers it
   count(reader);
   if (op) op.cancel = () => { try { reader.destroy(new Error('cancelled')); } catch {} };
-  // 主开发 r6632 (1): THE CANCEL IS A FACT EVERY WAIT ON THE FAR SIDE RACES — the reader's end (its output may be over while its link hangs)
-  // and the far write (stuck after every byte): a Cancel ends the wait; the catch below ends the children by their handles
-  let cancelled = () => { };
-  const cancelAsked = new Promise((resolve) => { cancelled = resolve; });
-  if (op) { const readerCancel = op.cancel; op.cancel = () => { try { readerCancel(); } finally { cancelled(); } }; }
-  const farEnd = () => Promise.race([readerFailed, cancelAsked.then(() => { throw new Error('cancelled'); })]);
+  if (op) { const readerCancel = op.cancel; op.cancel = () => { try { readerCancel(); } finally { cancelled(); } }; }   // r6632 (1): the Cancel's fact (made above, before any start)
   try {
     if (destHost) {
       const h = inst._host(destHost);
