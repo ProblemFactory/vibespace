@@ -17437,7 +17437,8 @@ export default {
   "Type the name the other VibeSpace will see for this one first (at most 64 characters)": "先に、相手の VibeSpace に表示されるこの VibeSpace の名前を入力してください（64 文字まで）",   // row B-98ea lane A (lane hub-loop-stalls, r7319 M5): the mint's name, typed and seen by the owner
   "new conversations no longer test this mark: press it again or wait for a reading": "新しい会話はもうこの印を試しません：もう一度押すか、読み取りを待ってください",   // lane bl-accounts: a reset mark the start road asks no more (主开发 r7710)
   "Fetch attachments by themselves up to": "添付ファイルを自動で取得する上限",   // B-5ab4 unit 2: the size fetched by itself
-  "A file a message carries, up to this size, is fetched as soon as the message is stored and kept; a larger one is fetched when you open it. A file whose size the service does not state is fetched up to this size and stops there. Nothing is ever deleted by this; while the disk is low it pauses by itself.": "メッセージに付いたファイルのうち、このサイズまでのものはメッセージの保存時に自動で取得して保管します。それより大きいものは開いたときに取得します。サイズが示されないファイルはこのサイズまで取得して止まります。これで何かが削除されることはありません。ディスクの空きが少ないときは自動で一時停止します。",   // B-5ab4 unit 2: the size fetched by itself
+  "A file a message carries, up to this size, is fetched as soon as the message is stored and kept; a larger one is fetched when you open it.": "メッセージに付いたファイルのうち、このサイズまでのものはメッセージの保存時に自動で取得して保管します。それより大きいものは開いたときに取得します。",   // B-5ab4 unit 2: the size fetched by itself
+  "A file whose size the service does not state is fetched up to this size and stops there. Nothing is ever deleted by this; while the disk is low it pauses by itself.": "サイズが示されないファイルはこのサイズまで取得して止まります。これで何かが削除されることはありません。ディスクの空きが少ないときは自動で一時停止します。",   // B-5ab4 unit 2: the size fetched by itself
   "50 MB": "50 MB",   // B-5ab4 unit 2: the size fetched by itself
   "100 MB": "100 MB",   // B-5ab4 unit 2: the size fetched by itself
   "200 MB": "200 MB",   // B-5ab4 unit 2: the size fetched by itself
