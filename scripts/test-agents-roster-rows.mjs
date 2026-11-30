@@ -6,8 +6,14 @@
 // ONE writer admitListed: births, returns (A1) and departures, under the same reach (msg-acl) as the walk's rows.
 // Every LAW has a RED CONTROL on a copy of the engine (the pass cut, births only, an extra conversation, every row taken as
 // seen, the stale reset undone, the seen set written before the rows) or of the adapter (a failed read answered as complete).
+// The round's follow (主开发 r6712): F1 the failed-read legs settle on the pass's own run, never a window; F2 the engine's settle
+// (settleWakes) is driven in a CHILD process under a bound this process holds (a run left in flight starves its own loop), red
+// = the in-flight entry deleted by the variable; F3 L3 judges the hook's row against the RELEASE walk's row over the same
+// roster, red = a pass writing the row its own way; and two cheap reds — a change arriving during a pass (red: no coalesced
+// second turn) and (vii) (red: every account taken as roster-listed).
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // §113's order: the first import after node's own
 import { scratch, anchored } from './scratch.mjs';
@@ -45,9 +51,9 @@ const drafter = (W, groups = ['T-a']) => ({ kind: 'agent', id: 'c-drafter', name
 const S1 = { cid: 'c-1', name: 'Quarterly', groups: ['T-a'] };
 const SO = { cid: 'c-other', name: 'Other', groups: ['T-b'] };
 const factWait = async (fn, ms = 3000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) return false; await new Promise((r) => setTimeout(r, 10)); } return true; };
-// a run kept in flight would make the engine's settle loop forever in microtasks (no timer could win a race): the leg asks the
-// pass's own promise has SETTLED and then that a fresh pass resolves — both by a bounded fact wait on timers, never the settle itself
-const settles = async (eng) => { let done = false; eng.rosterPass().then(() => { done = true; }); return factWait(() => done, 2000); };
+// a LATER pass resolves (the coalesced run ended, a fresh one ran) — a bounded fact wait on timers. It is NOT the engine's settle:
+// a finished run left in the engine's in-flight set resolves a later pass too; §5 drives the settle itself in a child process
+const laterPassResolves = async (eng) => { let done = false; eng.rosterPass().then(() => { done = true; }); return factWait(() => done, 2000); };
 const visibleKeys = (W, ctx) => (W.eng.listFor(ctx).conversations || []).filter((c) => c.adapterId === A && c.level !== 'hidden').map((c) => c.key).sort();
 
 const M = mutantCopies('agents-roster-rows', REPO);
@@ -70,7 +76,7 @@ console.log('\n§1 a birth: listed at once, under msg-acl — the same rows and 
   ok(pol.ok === true && p.ok === true && !!(p.proposal && p.proposal.id), '(i) an agent of the same Task Group drafts to it at once: a proposal, waiting for review', p);
   const hid = await W.eng.propose(drafter(W, ['T-z']), A, 'c-1', { text: 'hello' });
   ok(hid.code === 'not-found', '(ii) a drafter msg-acl does not let see it (another Task Group, no visibility row): «not found», as for the walk\'s row', hid);
-  ok(await settles(W.eng), '(vi) nothing of the pass is left in flight: the engine\'s settle returns (a run kept in flight would never settle)');
+  ok(await laterPassResolves(W.eng), '(vi) a later pass resolves once the coalesced run ended (the settle itself: §5, in a child process)');
   // L2 against the WALK: the release's engine, after its own walk over the same roster, shows each drafter the same rows
   const C = mk(ECUT, { live: [S1, SO] });
   await C.moved();
@@ -96,7 +102,35 @@ console.log('\n§1 a birth: listed at once, under msg-acl — the same rows and 
   X.eng.stop();
 }
 
-console.log('\n§2 the walk after the early row changes nothing but its own stamp');
+console.log('\n§2 the early row IS the row the release\'s walk bears, and the walk after it changes nothing but its own stamp');
+// L3 (主开发 r6712 F3): the hook's row against the row the RELEASE's engine (the pass cut) bears after its own walk over the same
+// roster — EVERY FIELD THE HOOK'S ROW HOLDS but the instants each engine stamps itself (listedAt, createdAt) and the read mark,
+// which is each account's own link instant (linkedAt); the fields the walk's own poll adds after its listing are named, not
+// judged (the hook's row gets them at its first walk). RED: a pass that writes the row its own way (a title of its own)
+const linkedAt = (W) => Number(((W.eng.store.adapters.live().adapters || []).find((r) => r.id === A) || {}).linkedAt) || 0;
+const STAMPS = ['listedAt', 'createdAt', 'readAt'];
+const diff = (a, b) => Object.keys(a || {}).filter((k) => !STAMPS.includes(k) && JSON.stringify(a[k]) !== JSON.stringify((b || {})[k]));
+const sameRow = (a, b) => !!a && !!b && diff(a, b).length === 0;
+const walkRow = async (E) => { const V = mk(E, { live: [S1] }); await V.moved(); await V.eng.pass(A, { force: true }); const r = { row: V.row('c-1'), linked: linkedAt(V) }; V.eng.stop(); return r; };
+{
+  const rel = await walkRow(ECUT);   // the release's engine: the row only by its walk
+  const H = mk(ENG, { live: [S1] });
+  H.eng.membershipChanged();
+  ok(await factWait(() => !!H.row('c-1')), 'L3: the hook alone made the row');
+  await H.eng.rosterPass();
+  const hook = H.row('c-1'), hl = linkedAt(H);
+  H.eng.stop();
+  const added = Object.keys(rel.row || {}).filter((k) => !(k in (hook || {})));
+  ok(sameRow(hook, rel.row) && hl > 0 && hook.readAt === hl && rel.row.readAt === rel.linked,
+    `L3: the hook's row IS the release walk's row over the same roster — every field it holds but the stamps (differing: ${diff(hook, rel.row).join(', ') || 'none'}; the walk's poll adds: ${added.join(', ') || 'none'}); its read mark = the account's link instant (${hook && hook.readAt} = ${hl})`, { hook, walk: rel.row });
+  const OWN = mut("          admitListed(rec, c, t);\n          // A1: a RETURN",
+    "          admitListed(rec, { ...c, title: `${c.title || ''} ` }, t);\n          // A1: a RETURN", 'the pass writes the row its own way', 'own-row');
+  const O = mk(OWN, { live: [S1] });
+  await O.moved();
+  const own = O.row('c-1');
+  O.eng.stop();
+  ok(!sameRow(own, rel.row) && diff(own, rel.row).includes('title'), 'L3 RED CONTROL: a pass that writes the row its own way (a title of its own) — the comparison above would be red', { own });
+}
 {
   const W = mk(ENG, { live: [S1] });
   await W.moved();
@@ -175,9 +209,10 @@ console.log('\n§4 a fresh process\'s partial roster, a roster that could not be
   const R2 = mk(ENG, { live: [S1], dataDir: W.dir });   // a restart: the roster fills, c-2 not in it yet
   await R2.moved();
   ok(!!R2.row('c-2') && !R2.row('c-2').unlistedAt, '(iv) after a restart, a row the new process never saw in its roster is left to the walk — not unlisted by a filling roster', R2.row('c-2'));
-  // the hook ALONE (no second pass to mask it): does an unlisting appear within the bound after a roster read that failed?
-  const failedRead = async (V) => { V.failNext = true; V.eng.membershipChanged(); return factWait(() => Number((V.row('c-1') || {}).unlistedAt) > 0, 500); };
-  ok(!(await failedRead(R2)) && !R2.failNext, 'a roster that could not be READ is no listing (the adapter throws, the pass skips it): the hook alone unlists nothing');
+  // ONE pass over a roster read that fails, settled on that run itself (its own promise — never a window; no second pass to mask
+  // it: the roster read again would list the conversation again): is the conversation unlisted after it?
+  const failedRead = async (V) => { V.failNext = true; await V.eng.rosterPass(); return Number((V.row('c-1') || {}).unlistedAt) > 0; };
+  ok(!(await failedRead(R2)) && !R2.failNext, 'a roster that could not be READ is no listing (the adapter throws, the pass skips it): the pass over it unlists nothing');
   R2.eng.stop();
   const C = mk(SEES_ALL, { live: [S1], dataDir: W.dir });
   await C.moved();
@@ -237,10 +272,60 @@ console.log('\n§5 under the store\'s wall, coalescing, no timer');
   await W.eng.rosterPass();
   ix.update = upd;
   ok(still === 0 && writes === 1 && !!W.row('c-3'), `(vi) ten broadcasts over a roster that did not move write nothing (${still}); five over one new session write ONCE (${writes})`);
-  ok(await settles(W.eng), '(vi) after the passes nothing is left in flight (the engine\'s settle returns)');
+  // a change DURING a pass: the hook reads the roster in its own call (the adapter's listing reads it before its first await), so
+  // a session added after that read and announced while the pass is in flight is listed by the pass's ONE more turn
+  const during = async (V) => { const r0 = V.reads; V.eng.membershipChanged(); const readNow = V.reads > r0; V.LIVE.push({ cid: 'c-6', name: 'During', groups: ['T-a'] }); V.eng.membershipChanged(); await V.eng.rosterPass(); return { readNow, listed: !!V.row('c-6') }; };
+  const dw = await during(W);
+  ok(dw.readNow && dw.listed, '(vi) a session announced while a pass is in flight (after its roster read) is listed by the pass\'s one more turn', dw);
+  const NOAGAIN = mut("    if (rosterRun) { rosterAgain = true; return rosterRun; }", "    if (rosterRun) { return rosterRun; }", 'no coalesced second turn', 'no-again');
+  const NA = mk(NOAGAIN, { live: [S1] });
+  await NA.moved();
+  const na = await during(NA);
+  NA.eng.stop();
+  ok(na.readNow && !na.listed, '(vi) RED CONTROL: a pass that drops a change arriving during it (no coalesced second turn) leaves the new session unlisted until the next change', na);
+  ok(await laterPassResolves(W.eng), '(vi) after the passes a later pass resolves (the settle itself: below, in a child process)');
   const body = SRC.slice(SRC.indexOf('  // ── THE ROSTER LISTS ITS OWN ACCOUNT AT ONCE'), SRC.indexOf('  function rosterPass() {') + 900);
   ok(body.length > 900 && !/setTimeout|setInterval|setImmediate/.test(body) && !/fs\.\w+Sync/.test(body), '(vi) the pass\'s text holds no timer and no synchronous file call (L5)');
   W.eng.stop();
+}
+// THE SETTLE ITSELF (主开发 r6712 F2; the first read's MUST): a finished roster run left in the engine's in-flight set makes its
+// settle (settleWakes) loop for ever in microtasks — a loop that starves every timer of its own process, so no in-process bound
+// can judge it. A CHILD process runs the hook, awaits the pass, then the settle; this process holds the bound on its own loop
+// and ends the child at it. RED: the release-of-the-fix form (the in-flight entry deleted by the variable, null by then).
+{
+  const CHILD = path.join(ROOT, 'settle-child.cjs');
+  fs.writeFileSync(CHILD, `'use strict';
+const [enginePath, dir] = process.argv.slice(2);
+const E = require(enginePath), quiet = { log() {}, warn() {}, error() {} };
+const LIVE = [{ cid: 'c-1', name: 'Quarterly', groups: ['T-a'] }];
+const eng = E.create({ dataDir: dir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast() {}, log: quiet, liveSessions: () => LIVE });
+(async () => {
+  eng.membershipChanged();
+  await eng.rosterPass();
+  process.stdout.write('SETTLING\\n');
+  await eng.settleWakes();
+  process.stdout.write('SETTLED\\n');
+  try { eng.stop(); } catch {}
+  process.exit(0);
+})().catch((e) => { process.stdout.write('THREW ' + String(e && e.message || e) + '\\n'); process.exit(3); });
+`);
+  // the bound: 8 s from the child's SETTLING line (a settle with nothing in flight returns in its own turn); 60 s for it to get there
+  const settleIn = (enginePath, tag) => new Promise((done) => {
+    const dir = path.join(ROOT, `settle-${tag}`); fs.mkdirSync(dir, { recursive: true });
+    const ch = spawn(process.execPath, [CHILD, enginePath, dir], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '', settling = false, timer = null, killed = false;
+    const end = (why) => { if (timer) clearTimeout(timer); timer = null; if (why === 'bound') { killed = true; try { ch.kill('SIGKILL'); } catch { } } };
+    timer = setTimeout(() => end('bound'), 60e3);
+    ch.stdout.on('data', (b) => { out += b; if (!settling && out.includes('SETTLING')) { settling = true; clearTimeout(timer); timer = setTimeout(() => end('bound'), 8e3); } });
+    ch.stderr.on('data', (b) => { err += b; });
+    ch.on('exit', (code, sig) => { end('exit'); done({ settling, settled: out.includes('SETTLED'), code, sig, killed, err: err.slice(-400) }); });
+  });
+  const real = await settleIn(path.join(REPO, 'src/server/channels-engine.js'), 'tree');
+  ok(real.settling && real.settled && real.code === 0, '(vi) THE SETTLE: after the hook\'s pass the engine\'s settleWakes returns — nothing of the pass is left in flight (a child process, bounded from outside its loop)', real);
+  const VAR = M.write('src/server/channels-engine.js', anchored(SRC, "    rosterRun = run;\n    inflight.add(run); run.finally(() => inflight.delete(run));",
+    "    rosterRun = run;\n    inflight.add(rosterRun); run.finally(() => inflight.delete(rosterRun));", 'the in-flight entry deleted by the variable'), 'by-variable');
+  const red = await settleIn(VAR, 'red');
+  ok(red.settling && !red.settled && red.killed, '(vi) RED CONTROL: the in-flight entry deleted by the variable (null once the run ended) — the settle never returns, the child is ended at the bound', red);
 }
 
 console.log('\n§6 only a module that declares its listing is the roster');
@@ -260,7 +345,17 @@ console.log('\n§6 only a module that declares its listing is the roster');
   const added = Object.keys(W.eng.store.index.rows()).filter((k) => !keys0.has(k));
   ok(added.length === 1 && added[0] === `${A}/c-5`, `(vii) a roster change adds rows to the roster-listed account only (${added.join(', ') || 'none'})`);
   W.eng.stop();
+  const ALL = mut("  const rosterListed = (rec) => { try { return !!rec && rec.enabled !== false && registry.has(rec.kind) && registry.get(rec.kind).rosterListing === true; } catch { return false; } };",
+    "  const rosterListed = (rec) => !!rec && rec.enabled !== false;", 'every account taken as roster-listed', 'all-listed');
+  const V = mk(ALL, { live: [S1] });
+  await V.eng.pass(A, { force: true }).catch(() => {});
+  const k1 = new Set(Object.keys(V.eng.store.index.rows()));
+  V.LIVE.push({ cid: 'c-5', name: 'Five', groups: ['T-a'] });
+  await V.moved();
+  const added1 = Object.keys(V.eng.store.index.rows()).filter((k) => !k1.has(k));
+  V.eng.stop();
+  ok(added1.some((k) => !k.startsWith(`${A}/`)), `(vii) RED CONTROL: a pass that takes every account as roster-listed adds a vendor account's rows (${added1.filter((k) => !k.startsWith(`${A}/`)).slice(0, 3).join(', ') || 'none'})`, added1);
 }
 
-for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 7 })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 11 })) ok(c.pass, c.name, c.detail);
 report();
