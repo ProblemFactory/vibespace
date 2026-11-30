@@ -514,7 +514,12 @@ leg('§3 IN-PROCESS ⑰ A PASS WAITS ONE READ — the runs are judged first, the
   E._within = (p, ms) => w(p, ms).then((x) => { if (x === null) seen.push({ judged: [...H, B].filter((j) => j.runs[0].endedAt).length, calls }); return x; });
   E._scopeProcs = (s) => { calls++; return sp(s); };
   await E._sweep();
-  await until(() => E._reapLater.size === 3, 500, 5);
+  // r6409 (B-3dbd, lane bl-tests-a): the scene's premise is a FACT — the three reaps deferred AND the first read's give-up seen. The
+  // pass starts each reap beside it, unawaited; the release waited 500 ms for the deferral, read no answer of that wait and judged what
+  // it found: an EMPTY scene ({}) read red once in the box zone at load 21.4 (run 67fc15c2a-20261130075807-both) — the legs run at once
+  // and the background reaps had not given up yet. Waited on its fact under a generous bound; an expiry is a named harness line
+  const formed = await until(() => E._reapLater.size === 3 && seen.length > 0, 20000, 5);
+  if (!formed) { ok(false, `HARNESS: the scene did not form in 20 s (${E._reapLater.size} of 3 reaps deferred, ${seen.length} give-ups seen) — the suite's bound, not a verdict`); stopEngine(E); return; }
   const firstGiveUp = seen[0] || {};
   seen.length = 0; calls = 0;
   await E._sweep(); // the deferred reaps: retried
@@ -522,6 +527,29 @@ leg('§3 IN-PROCESS ⑰ A PASS WAITS ONE READ — the runs are judged first, the
   ok(firstGiveUp.judged === 4 && B.runs[0].endedAt, `judged FIRST: all ${firstGiveUp.judged} runs (the job behind three hung scopes too) were judged before the first read gave up (ef0012b5: ${'0'} — each scope's read awaited in turn)`, firstGiveUp);
   ok(retryGiveUp.calls === 3, `the deferred reaps are retried at once: ${retryGiveUp.calls} reads begun before the first gave up (ef0012b5: 1 — in series)`, retryGiveUp);
   stopEngine(E);
+  // r6409 PLACED AT WILL (never by load): the same scene with each background reap HELD behind a gate opened HOLD ms after the pass —
+  // past the release's 500 ms. Its RED CONTROL is the release's form (a 500 ms wait for the deferral, its answer unread): it judges an
+  // empty scene; the fact wait sees the same scene form, every run judged first
+  {
+    const HOLD = 600;
+    const dir2 = tmp('vs-jobs-mem-'), root2 = tmp('vs-jobs-mem-cg-');
+    const held = [1, 2, 3].map((i) => fakeScope(root2, `held${i}`));
+    for (const s of held) Object.assign(FAULTS.get(s.unit), { readHang: true, writeHang: true });
+    const E2 = engine(dir2, { reapReadMs: 6, reapConfirmMs: 10, cgroupRoot: root2 });
+    const H2 = held.map((s, i) => { const j = deadJob(dir2, `jb-held0${i + 1}`, { scope: s, exit: { code: 0, signal: null, endedAt: Date.now() } }); E2.jobs.set(j.id, j); return j; });
+    const B2 = deadJob(dir2, 'jb-behind2', { exit: { code: 0, signal: null, endedAt: Date.now() } }); E2.jobs.set(B2.id, B2);
+    const w2 = E2._within.bind(E2), seen2 = [];
+    E2._within = (p, ms) => w2(p, ms).then((x) => { if (x === null) seen2.push({ judged: [...H2, B2].filter((j) => j.runs[0].endedAt).length }); return x; });
+    let open = null; const gate = new Promise((r) => { open = r; }); const ro = E2._reapOnce.bind(E2);
+    E2._reapOnce = (job, run) => gate.then(() => ro(job, run));
+    await E2._sweep();
+    const t = setTimeout(open, HOLD);
+    const oldWait = await until(() => E2._reapLater.size === 3, 500, 5), oldScene = seen2[0] || {};   // the release's form
+    const formed2 = await until(() => E2._reapLater.size === 3 && seen2.length > 0, 20000, 5);
+    clearTimeout(t); open();
+    ok(oldWait === false && oldScene.judged === undefined && formed2 && seen2[0].judged === 4, `RED CONTROL (the release's form: a 500 ms wait for the deferral, its answer unread): with the reaps held ${HOLD} ms it judges an EMPTY scene (${JSON.stringify(oldScene)}); the fact wait sees the scene form, all ${seen2[0] ? seen2[0].judged : '?'} runs judged first`, { oldWait, oldScene, formed2, seen: seen2.slice(0, 2) });
+    stopEngine(E2);
+  }
 });
 
 leg('§3 IN-PROCESS ⑱ THE EXIT RECORD\'S OWN WORDS WIN — an out-of-memory end it names, the owner\'s stop pressed after it, is still counted (ef0012b5: erased — interrupted)', async (ok) => {
