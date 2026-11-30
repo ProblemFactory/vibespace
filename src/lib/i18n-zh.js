@@ -16650,7 +16650,7 @@ export default {
   "The window's own title: «{label}». VibeSpace cannot tell which site a desktop window belongs to.": "窗口自己的标题：«{label}»。VibeSpace 无法判断一个桌面窗口属于哪个网站。",   // B-47aa U1: the window fill panel
   "Click the box in the window first and look where the cursor is: each press types ONE row as keys into whatever holds the cursor — only your eyes check where it goes. You press the app's own Sign in.": "请先在窗口里点击输入框，看清光标在哪里：每按一次，就把一行作为按键输入到光标所在的地方 — 输入到哪里，只能靠你的眼睛确认。应用自己的「登录」按钮由你来按。",   // B-47aa U1: the window fill panel
   "A secret typed into a box that shows its text stays readable in the window after Done — clear it or sign in first.": "输入到会显示文字的框里的密码，在完成之后仍可在窗口中看到 — 请先清除它或先登录。",   // B-47aa U1: the window fill panel
-  "While an agent holds this window, your clicks reach it only after Take over — press it first, then click the box.": "当 Agent 持有这个窗口时，你的点击只有在「接管」之后才会到达窗口 — 请先按「接管」，再点击输入框。",   // B-47aa U1 (r6256 round): the window fill panel — the live view is Watch while an agent holds the window
+  "An agent holds this window, so your clicks reach it only after you take it over — to click into the box the row will be typed into.": "Agent 正持有这个窗口，你的点击要在接管之后才会到达 — 接管后才能点进要输入这一行的输入框。",   // B-47aa U1 (r6321): the fill panel's own Take over — why it is there
   "Done — hand back": "完成 — 交还",   // B-47aa U1: the window fill panel
   "Open the window": "打开窗口",   // B-47aa U1: the window fill card's door
   "Open the window to type into it from the vault, one press a row": "打开这个窗口，从密码库逐行输入（每按一次输入一行）",   // B-47aa U1: the window fill card's door

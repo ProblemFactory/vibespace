@@ -802,7 +802,9 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
   let barFold = null;
   // the badge's words come from the PURE tables; t() needs the literal keys below to be extractable
   void [t('Agent is driving'), t('You are driving — agent asked to pause'), t('Another viewer is driving — agent asked to pause'), t('You are driving'), t('Another viewer is driving')];
+  const liveChanged = new Set();   // B-47aa U1 (r6321): who redraws when the lease moves (the fill panel's Take over)
   const renderLease = () => {
+    for (const fn of liveChanged) { try { fn(); } catch { /* the listener's own */ } }   // B-47aa U1 (r6321): the fill panel's Take over follows the lease
     const m = windowLiveMode({ lease, viewerTag: myTag });
     const show = m.leased;
     for (const el of [originChip, agentChip, modeBadge]) el.style.display = show ? '' : 'none';
@@ -1212,7 +1214,8 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
   shareChip.onclick = () => openShareDialog(app, id, { label: titleText() });
   const refetchReach = async () => { if (!shareable()) { applyReach(null); return; } const r = await fetchJson(`/api/desktop/apps/${encodeURIComponent(id)}/reach`); if (closed) return; applyReach(r && !r.error ? r : null); };
   winInfo._desktopAppShareable = shareable;
-  const fillPanel = mountFillPanel(winInfo.content, id); // B-47aa U1: shown only while an agent's fill of this window is open
+  // B-47aa U1: shown only while an agent's fill of this window is open; r6321 — it carries THIS view's own Take over / Hand back
+  const fillPanel = mountFillPanel(winInfo.content, id, { mode: () => windowLiveMode({ lease, viewerTag: myTag }), takeOver: () => takeBtn.onclick(), handBack: () => handBtn.onclick(), onChange: (fn) => { liveChanged.add(fn); return () => liveChanged.delete(fn); } });
   winInfo._desktopAppShare = () => openShareDialog(app, id, { label: titleText() });
   winInfo._desktopAppAsk = () => openAskDialog(app, id, { label: titleText() });
 

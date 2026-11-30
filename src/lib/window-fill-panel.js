@@ -28,12 +28,18 @@ const stateWord = (r) => {
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const iconBtn = (name, title) => { const b = el('button', 'window-fill-icon'); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.innerHTML = ICON[name]; return b; };
 
-/** Mount the panel in a desktop-app window's content; → { refresh, destroy }. */
-export function mountFillPanel(host, id) {
+/** Mount the panel in a desktop-app window's content; → { refresh, destroy }. `live` (主开发 r6321 — THE PANEL CARRIES THE DOOR):
+ *  the live view's OWN takeover, handed in by the window — { mode() (window-live-mode's verdict), takeOver(), handBack(),
+ *  onChange(fn) } — so where the view only watches (an agent holds the window) the panel shows that same Take over as its own
+ *  button: one press, the same door and laws, nothing new behind it; a window the panel's button took is handed back at Done /
+ *  Close, as a takeover's end does. A plain button, no tabindex or key handler (the input-surface census reads no surface). */
+export function mountFillPanel(host, id, live = null) {
   const root = el('div', 'window-fill-panel');
   root.style.display = 'none';
   host.appendChild(root);
-  let view = null, busy = false, entries = null;
+  let view = null, busy = false, entries = null, tookHere = false;   // tookHere: the panel's own Take over took the window
+  const modeNow = () => { try { return live && typeof live.mode === 'function' ? live.mode() : null; } catch { return null; } };
+  const offLive = live && typeof live.onChange === 'function' ? live.onChange(() => { if (view) render(); }) : null;
   const url = (p = '') => `/api/desktop/apps/${encodeURIComponent(id)}/fill${p}`;
   const post = (p, body) => fetchJson(url(p), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 
@@ -60,6 +66,8 @@ export function mountFillPanel(host, id) {
     const r = await post('/done', { how });
     if (!r || r.error) { showToast(r?.error || t('Could not end the fill'), { type: 'error' }); return; }
     view = null; render();
+    // r6321: where the panel's own Take over took the window, its Done / Close hands it back — as a takeover's end does
+    if (tookHere) { tookHere = false; const m = modeNow(); if (m && m.mine && typeof live.handBack === 'function') { try { await live.handBack(); } catch { /* the live view says why */ } } }
     showToast(how === 'done' ? t('Done — the agent is told how many rows were typed, never which') : t('Closed — the agent is told how many rows were typed'), { duration: 3500 });
   }
   async function loadEntries() {
@@ -120,12 +128,25 @@ export function mountFillPanel(host, id) {
     root.appendChild(head);
     root.appendChild(el('div', 'window-fill-claim', t('The agent proposes these rows — its words, not checked: «{why}»', { why: view.why || '—' })));
     root.appendChild(el('div', 'window-fill-claim', t('The window\'s own title: «{label}». VibeSpace cannot tell which site a desktop window belongs to.', { label: view.label || id })));
+    // r6321: the live view only WATCHES while an agent holds the window — the panel carries the existing Take over as its own button
+    const lm = modeNow();
+    if (lm && lm.leased && !lm.mine && typeof live.takeOver === 'function') {
+      const tk = el('div', 'window-fill-take');
+      tk.appendChild(el('span', 'window-fill-take-why', t('An agent holds this window, so your clicks reach it only after you take it over — to click into the box the row will be typed into.')));
+      const tb = el('button', 'window-fill-take-btn', t('Take over'));
+      tb.type = 'button';
+      const other = lm.mode === 'takeover';   // another viewer drives it
+      tb.disabled = other;
+      pressSays(tb, () => (other ? t('Another viewer holds this window') : null));   // live, says why (kb §17)
+      tb.onclick = async () => { tookHere = true; try { await live.takeOver(); } catch { /* the live view says why */ } render(); };
+      tk.appendChild(tb);
+      root.appendChild(tk);
+    }
     const list = el('div', 'window-fill-rows');
     view.rows.forEach((r, i) => list.appendChild(rowLine(r, i, view.rows.length)));
     root.appendChild(list);
     root.appendChild(el('div', 'window-fill-warn', t('Click the box in the window first and look where the cursor is: each press types ONE row as keys into whatever holds the cursor — only your eyes check where it goes. You press the app\'s own Sign in.')));
     root.appendChild(el('div', 'window-fill-warn', t('A secret typed into a box that shows its text stays readable in the window after Done — clear it or sign in first.')));
-    root.appendChild(el('div', 'window-fill-warn', t('While an agent holds this window, your clicks reach it only after Take over — press it first, then click the box.')));   // the live view is Watch under an agent's lease
     root.appendChild(addForm());
     const bar = el('div', 'window-fill-bar');
     const done = el('button', 'window-fill-done', t('Done — hand back'));
@@ -134,5 +155,5 @@ export function mountFillPanel(host, id) {
     root.appendChild(bar);
   }
   refresh();
-  return { refresh, destroy: () => { root.remove(); } };
+  return { refresh, destroy: () => { try { offLive?.(); } catch { /* */ } root.remove(); } };
 }

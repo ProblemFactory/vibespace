@@ -241,7 +241,7 @@ console.log('③ THE USE LAW AND THE LEAK CENSUS — a purpose, then one sentenc
   ok(places.broadcast.every((m) => Object.keys(m).sort().join(',') === 'handle,type' && m.type === 'window-fill-updated'), 'a broadcast carries the window\'s handle only (the pane reads its rows through the person\'s door)', places.broadcast.slice(0, 2));
   ok(!/account|secret word|two-step|Server|imap|me@example/i.test(census.sentence) && /typed 5 rows/.test(census.sentence), `the sentence names how many rows, never which: «${census.sentence}»`);
   // RED CONTROL: a copy that journals the typed value — the census sees it
-  const LEAK = mutFE('      const cv = F.valueVerdict(text);\n', '      say(`[window-fill] typed ${text}`); const cv = F.valueVerdict(text);\n', '③ the journal leak');
+  const LEAK = mutFE('    const cv = F.valueVerdict(text);\n', '    say(`[window-fill] typed ${text}`); const cv = F.valueVerdict(text);\n', '③ the journal leak');
   const bad = rig(LEAK);
   bad.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/secret`] });
   await press(bad.e, 'da-one', 'r1');
@@ -282,10 +282,20 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
   const L = rig(FE, { locked: true });
   L.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/secret`] });
   const pl = await press(L.e, 'da-one', 'r1');
-  ok(pl.ok && pl.result.state === 'failed' && pl.result.code === 'vault_locked' && L.places.typed.length === 0, 'the vault locked: nothing is typed, the row says vault_locked (the panel asks the unlock there; the person presses again)', pl.result);
+  const lw = await L.e.withdraw('wf-abcdef01', 's1');
+  ok(pl.ok && pl.result.state === 'failed' && pl.result.code === 'vault_locked' && L.places.typed.length === 0 && L.places.spans.length === 0 && lw.ok && lw.how === 'withdrawn',
+    'the vault locked: nothing is typed, the row says vault_locked (the panel asks the unlock there; the person presses again) — and r6326 (5): the value is judged BEFORE the record opens, so that first press started no span and the agent may still withdraw', { result: pl.result, spans: L.places.spans.length, withdraw: lw.code || lw.how });
   const R = rig();
   const codes = [await err(() => R.e.ask(f1, { handle: 'md-host1', rows: [`${LOGIN}/account`] })), await err(() => R.e.ask(f1, { handle: 'dw-4242', rows: [`${LOGIN}/account`] })), await err(() => R.e.ask({ sessionId: 's2' }, { handle: 'da-one', rows: [`${LOGIN}/account`] })), await err(() => R.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/secret=${SECRET}`] })),
     await err(() => R.e.ask(f1, { handle: 'da-shared', rows: [`${LOGIN}/account`] })), await err(() => R.e.ask(f1, { handle: 'da-rapp', rows: [`${LOGIN}/account`] }))].map((x) => x && x.code);
+  // r6326 (3): the REACH first — a conversation with no grant on a shared-Desktop or RemoteApp window gets not_exposed and learns
+  // nothing of its kind (RED: the display judged first names it)
+  const blind = [await err(() => R.e.ask({ sessionId: 's2' }, { handle: 'da-shared', rows: [`${LOGIN}/account`] })), await err(() => R.e.ask({ sessionId: 's2' }, { handle: 'da-rapp', rows: [`${LOGIN}/account`] }))].map((x) => x && x.code);
+  const SEEN = mutFE("    windows.reach(h, facts);   // not_exposed FIRST (r6326 (3)): a conversation with no grant learns nothing of the window's kind\n    const d = F.displayVerdict(h, info);   // r6256 M3: only THAT window — a display the app owns, on this machine\n    if (d) throw named(d.code, d.why);\n",
+    "    const d = F.displayVerdict(h, info);\n    if (d) throw named(d.code, d.why);\n    windows.reach(h, facts);\n", '④ the display judged before the reach');
+  const blindR = [await err(() => rig(SEEN).e.ask({ sessionId: 's2' }, { handle: 'da-shared', rows: [`${LOGIN}/account`] })), await err(() => rig(SEEN).e.ask({ sessionId: 's2' }, { handle: 'da-rapp', rows: [`${LOGIN}/account`] }))].map((x) => x && x.code);
+  ok(blind.join() === 'not_exposed,not_exposed', 'r6326 (3): at the ask the reach is judged before the display — a conversation with no grant gets not_exposed for a shared-Desktop and a RemoteApp window alike', blind);
+  ok(blindR.join() === 'fill_ask_shared_desktop,fill_ask_remote', 'RED CONTROL: the display judged first tells a conversation with no grant what kind of window it is', blindR);
   R.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] });
   const again = await err(() => R.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }));
   ok(JSON.stringify(codes) === JSON.stringify(['fill_ask_remote', 'fill_ask_real_desktop', 'not_exposed', 'fill_ask_row', 'fill_ask_shared_desktop', 'fill_ask_remote']) && !!again && again.code === 'fill_ask_open',
@@ -303,9 +313,9 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
   const M4 = rig(FE, { windows: { typeValue: typeReal } });
   M4.e.ask(f1, { handle: 'da-one', rows: ['secret:tabbed/value'] });
   const m4 = await press(M4.e, 'da-one', 'r1');
-  ok(m4.ok && m4.result.state === 'failed' && m4.result.code === 'value_has_control' && read('argv').length === 0 && read('stdin').length === 0 && M4.places.uses.length === 0,
+  ok(m4.ok && m4.result.state === 'failed' && m4.result.code === 'value_has_control' && read('argv').length === 0 && read('stdin').length === 0 && M4.places.uses.length === 0 && M4.places.spans.length === 0,
     'r6256 M4: a stored value holding a tab and a line break is refused BY NAME before anything is typed — the typing program is never started, no use noted', { result: m4.result, argv: read('argv').length });
-  const NOCTL = mutFE('      if (!cv.ok) return { result: { ok: false, code: cv.code }, shown: null };\n', '', '④ the control-character check cut');
+  const NOCTL = mutFE('    if (!cv.ok) { try { val.value.fill(0); } catch { /* */ } return { ok: false, code: cv.code }; }\n', '', '④ the control-character check cut');
   const M4r = rig(NOCTL, { windows: { typeValue: typeReal } });
   M4r.e.ask(f1, { handle: 'da-one', rows: ['secret:tabbed/value'] });
   await press(M4r.e, 'da-one', 'r1');
@@ -359,6 +369,14 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
   const W = rig(); W.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }); await press(W.e, 'da-one', 'r1');
   const w2 = await W.e.withdraw('wf-abcdef01', 's1');
   ok(w1.ok && w1.how === 'withdrawn' && !w2.ok && w2.code === 'window_paused' && !!W.e.openOn('da-one'), 'the agent may withdraw BEFORE the first press; after it the span is the person\'s — only their Done or their closing ends it', { w1, w2 });
+  // r6326 (4): TWO Dones at once (two devices) — both answered as done, the second «already»; a later one too (RED: a copy that
+  // answers no fill as fill_done — the device reads «Could not end the fill» for a fill that ended)
+  const twoDone = async (EM) => { const X = rig(EM); X.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }); await press(X.e, 'da-one', 'r1'); const [a, b] = await Promise.all([X.e.personEnd('da-one', 'done', { byPress: true }), X.e.personEnd('da-one', 'done', { byPress: true })]); const c = await X.e.personEnd('da-one', 'closed', { byPress: true }); return { a, b, c, announced: X.places.announce.length }; };
+  const td = await twoDone(FE);
+  ok(td.a.ok && td.a.how === 'done' && td.a.typed === 1 && td.b.ok && td.b.already === true && td.b.how === 'done' && td.b.typed === 1 && td.c.ok && td.c.already === true && td.announced === 1, 'r6326 (4): two Dones at once — the fill ends ONCE (one sentence); the second Done, and a later Close, are answered as that end (already)', td);
+  const ONEDONE = mutFE("    if (!openOn(h)) {\n", '    if (false) {\n', '④ the second Done not answered');
+  const tdr = await twoDone(ONEDONE);
+  ok(!tdr.b.ok && tdr.b.code === 'fill_done', 'RED CONTROL: without it the second device is told fill_done for a fill that ended', tdr.b);
   const C = rig(); C.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }); await press(C.e, 'da-one', 'r1');
   const cl = await C.e.viewerClosed('da-one');
   ok(cl.ok && cl.how === 'closed' && C.places.spans.some((s) => s[0] === 'end') && /closed the fill panel/.test(C.places.announce[0].text), 'the panel or the window closed without Done ends the fill THE SAME WAY: the pause lifts, the sentence says how many rows', C.places.announce[0].text);
@@ -403,9 +421,11 @@ console.log('⑤ THE SPAN — every agent verb on the window answers window_paus
   const doors = (E, typeValue) => ({ infoOf: (h) => E.fillInfoOf(h), reach: (h, f) => E.fillReach(h, f), fillSpanStart: (h, o) => E.fillSpanStart(h, o), fillSpanEnd: (h, o) => E.fillSpanEnd(h, o), typeValue });
   const fi = [eng.fillInfoOf('da-desk'), eng.fillInfoOf('da-rapp'), eng.fillInfoOf('da-one')];
   const RD = rig(FE, { windows: doors(eng, async () => ({ ok: true })) });
+  const nog = [await err(() => RD.e.ask(a2, { handle: 'da-desk', rows: [`${LOGIN}/secret`] })), await err(() => RD.e.ask(a2, { handle: 'da-rapp', rows: [`${LOGIN}/secret`] }))].map((x) => x && x.code);
+  eng.grantReach('da-desk', { kind: 'session', id: 's1' }); eng.grantReach('da-rapp', { kind: 'session', id: 's1' });
   const rd = [await err(() => RD.e.ask(a1, { handle: 'da-desk', rows: [`${LOGIN}/secret`] })), await err(() => RD.e.ask(a1, { handle: 'da-rapp', rows: [`${LOGIN}/secret`] }))].map((x) => x && x.code);
-  ok(fi[0].ownsDisplay === false && fi[1].ownsDisplay === true && fi[1].remote === 'rdp-loopback' && fi[2].ownsDisplay === true && fi[2].remote === null && rd.join() === 'fill_ask_shared_desktop,fill_ask_remote',
-    'r6256 M3: the window engine names a desktop-singleton app (a display it does not own) and a RemoteApp window (its table row\'s remote road); the fill refuses both by name', { fi, rd });
+  ok(fi[0].ownsDisplay === false && fi[1].ownsDisplay === true && fi[1].remote === 'rdp-loopback' && fi[2].ownsDisplay === true && fi[2].remote === null && rd.join() === 'fill_ask_shared_desktop,fill_ask_remote' && nog.join() === 'not_exposed,not_exposed',
+    'r6256 M3: the window engine names a desktop-singleton app (a display it does not own) and a RemoteApp window (its table row\'s remote road); the fill refuses both by name to a conversation they are shared with — and r6326 (3): one with no grant gets not_exposed, nothing of their kind', { fi, rd, nog });
   /** a typing of the person's that HOLDS until the leg lets it end (the child and its release pass), honouring the end's abort */
   const typer = () => { const t = { started: 0, aborted: false, gate: held() }; t.fn = (h, text, { signal } = {}) => { t.started++; if (signal) signal.addEventListener('abort', () => { t.aborted = true; }, { once: true }); return t.gate.p.then(() => (signal && signal.aborted ? { ok: false, partial: true, cancelled: true, code: 'inject_failed' } : { ok: true })); }; return t; };
   /** r6256 M1 + (2): an END during the held FIRST typing */
@@ -428,15 +448,59 @@ console.log('⑤ THE SPAN — every agent verb on the window answers window_paus
   const m1 = await endDuringFirst(FE, 'cure');
   ok(m1.started && m1.status === 'typing' && m1.withdraw === 'window_paused' && m1.aborted && m1.whileWinding === true && m1.ended && m1.after === false && m1.press === 'fill_done' && /for 1 row it is not known/.test(m1.sentence || ''),
     'r6256 M1 + (2): from the FIRST press\'s start the status says «typing» and the withdraw is refused; an end while that typing runs aborts it, the span STANDS until it settled (its release pass), then the pause lifts — the row not known, the sentence says so', m1);
-  const TAKEN = MUT.load('src/server/window-fill-engine.js', anchored(anchored(FE_SRC,
-    '        rec = F.openRecord(rec, { at: now() });   // r6256 M1: the span is ON THE RECORD before any await\n        fills.set(h, rec);\n', '', 'test-window-fill ⑤ the taken end (1)'),
-    "      try { await windows.fillSpanEnd(h, { purpose: rec.id }); } catch { /* the window may be gone */ }   // r6256 M1: UNCONDITIONAL\n",
-    "      if (rec.state === 'open') { try { await windows.fillSpanEnd(h, { purpose: rec.id }); } catch { /* the window may be gone */ } }\n", 'test-window-fill ⑤ the taken end (2)'), 'taken-end');
+  const TAKEN = MUT.load('src/server/window-fill-engine.js', anchored(anchored(anchored(FE_SRC,
+    '          rec = F.openRecord(rec, { at: now() });   // r6256 M1: the span is ON THE RECORD before any await\n          fills.set(h, rec);\n', '', 'test-window-fill ⑤ the taken end (1)'),
+    "      await lift();   // r6256 M1: UNCONDITIONAL — here, before the sentence says the agent's verbs run again\n",
+    "      if (rec.state === 'open') await lift();\n", 'test-window-fill ⑤ the taken end (2)'),
+    '    } finally { await lift(); closing.delete(h); finish(answer); if (!fills.size) stopSweep(); }\n',
+    '    } finally { closing.delete(h); finish(answer); if (!fills.size) stopSweep(); }\n', 'test-window-fill ⑤ the taken end (3)'), 'taken-end');
   const m1r = await endDuringFirst(TAKEN, 'taken');
   ok(m1r.ended && m1r.after === true, 'RED CONTROL: the taken form (the state opened only after the typing, the end lifting the pause only when open) — an end during the first typing leaves the window paused for good', m1r);
-  const NOWAIT = mutFE('        const out = await t.done;   // r6256 (2): the killed child AND its release pass have ended\n', '        const out = null;\n', '⑤ the end that does not wait');
+  const NOWAIT = mutFE('        const out = await t.done;   // r6256 (2): the killed child AND its release pass have ended (or, uncut, the typing finished)\n', '        const out = null;\n', '⑤ the end that does not wait');
   const m2r = await endDuringFirst(NOWAIT, 'no-wait');
   ok(m2r.whileWinding === false, 'RED CONTROL: an end that does not wait for the aborted typing lifts the pause while its child and release pass still run', m2r);
+  // r6326 (1): THE ASKER's END NEVER CUTS A TYPING IN FLIGHT — its conversation ends while the person's row types: the typing goes
+  // on to its end (not aborted), the span stands meanwhile, then the fill ends «your conversation ended» with the row TYPED
+  const askerDuringTyping = async (EM) => {
+    const live = new Set(['s1']), T = typer();
+    const X = rig(EM, { windows: doors(eng, T.fn), live });
+    X.e.ask(a1, { handle: 'da-one', rows: ['secret:lic/value'] });
+    const pr = press(X.e, 'da-one', 'r1');
+    const started = await until(() => T.started === 1);
+    live.delete('s1');
+    const swept = X.e.sweep();
+    await flush();
+    const mid = { aborted: T.aborted, paused: eng.fillOpen('da-one'), status: (X.e.statusFor('wf-abcdef01', 's1') || {}).state };
+    T.gate.open();
+    await pr;
+    await until(() => X.places.announce.length === 1);
+    const out = { started, swept, mid, after: eng.fillOpen('da-one'), sentence: X.places.announce[0] && X.places.announce[0].text };
+    if (eng.fillOpen('da-one')) await eng.fillSpanEnd('da-one', {});
+    return out;
+  };
+  const ad = await askerDuringTyping(FE);
+  ok(ad.started && ad.swept === 1 && ad.mid.aborted === false && ad.mid.paused === true && ad.mid.status === 'typing' && ad.after === false && /typed 1 row/.test(ad.sentence || '') && /your conversation ended/.test(ad.sentence || ''),
+    'r6326 (1): the asking conversation ends while a row types — the typing is NOT cut (the span stands, the status says «typing»), it finishes, then the fill ends: 1 row typed, «your conversation ended»', ad);
+  const CUTS = mutFE("    for (const [h, rec] of [...fills]) if (F.isOpen(rec) && askerGone(rec)) { void end(h, 'asker-ended', { cut: false }); n++; }", "    for (const [h, rec] of [...fills]) if (F.isOpen(rec) && askerGone(rec)) { void end(h, 'asker-ended'); n++; }", '⑤ the asker end that cuts');
+  const adr = await askerDuringTyping(CUTS);
+  ok(adr.mid.aborted === true && !/typed 1 row/.test(adr.sentence || ''), 'RED CONTROL: an asker end that cuts kills the person\'s typing part-way (a secret left half typed)', adr);
+  // r6326 (2): THE LIFT STANDS IN THE END's FINALLY — a throw planted right before it in the end's body still leaves the window
+  // unpaused (RED: the same throw on a copy whose finally does not lift leaves it paused for good)
+  const plantedThrow = async (src, tag) => {
+    const EMx = MUT.load('src/server/window-fill-engine.js', anchored(src, "      await lift();   // r6256 M1: UNCONDITIONAL — here, before the sentence says the agent's verbs run again\n", "      throw new Error('planted before the lift (test)');\n", `test-window-fill ⑤ the planted throw (${tag})`), `planted-throw-${tag}`);
+    const X = rig(EMx, { windows: doors(eng, async () => ({ ok: true })) });
+    X.e.ask(a1, { handle: 'da-one', rows: ['secret:lic/value'] });
+    await press(X.e, 'da-one', 'r1');
+    const during = eng.fillOpen('da-one');
+    const r = await X.e.end('da-one', 'done');
+    const out = { during, end: r.code || (r.ok ? 'ok' : '?'), after: eng.fillOpen('da-one') };
+    if (eng.fillOpen('da-one')) await eng.fillSpanEnd('da-one', {});
+    return out;
+  };
+  const pt = await plantedThrow(FE_SRC, 'cure');
+  const ptr = await plantedThrow(anchored(FE_SRC, '    } finally { await lift(); closing.delete(h); finish(answer); if (!fills.size) stopSweep(); }\n', '    } finally { closing.delete(h); finish(answer); if (!fills.size) stopSweep(); }\n', 'test-window-fill ⑤ the finally without its lift'), 'no-finally');
+  ok(pt.during === true && pt.end === 'fill_end_failed' && pt.after === false, 'r6326 (2): a throw before the lift in the end\'s body — the end answers fill_end_failed and its finally still lifts the pause', pt);
+  ok(ptr.during === true && ptr.after === true, 'RED CONTROL: a finally without the lift leaves the window paused for good after that throw', ptr);
   // r6256 (2): the AGENT's cancelled injection settles before the person's typing starts — a real act in flight (the engine's
   // keys module injected: an agent's type that runs until the abort, then settles only when the leg lets its release pass end)
   const agentRace = async (EN, tag) => {
@@ -512,9 +576,15 @@ console.log('⑥ THE DOORS — the person\'s panel refuses every bearer and a re
   ok(look.status === 200 && !!look.json && !!look.json.fill && look.json.fill.rows.length === 2 && !carriesValue(look.raw) && look.raw.includes(PLAIN), 'the person\'s panel reads its rows — the plain row shown, a secret never on the wire', look.json && look.json.fill && look.json.fill.rows.map((r) => r.state));
   const bare = [await call('POST', '/api/desktop/apps/da-one/fill/press', { row: 'r2' }), await call('POST', '/api/desktop/apps/da-one/fill/rows', { op: 'remove', row: 'r2' }), await call('POST', '/api/desktop/apps/da-one/fill/done', {})];
   const pg = await call('POST', '/api/desktop/apps/da-one/fill/press', { row: 'r2' }, PG);
-  const done = await call('POST', '/api/desktop/apps/da-one/fill/done', {}, PG);
-  ok(bare.every((d) => d.status === 403 && !!d.json && d.json.code === 'not_pressed') && pg.status === 200 && !!pg.json && pg.json.result.state === 'typed' && done.status === 200 && !!done.json && done.json.how === 'done' && done.json.typed === 1,
-    'r6256 (1): a request with no page verdict (a header-less local call, no bearer) is refused not_pressed at the press, the rows and Done; the page\'s own press types, and its Done answers once the pause lifted', { bare: bare.map((d) => d.status), pg: pg.status, done: done.json });
+  const [done, done2] = await Promise.all([call('POST', '/api/desktop/apps/da-one/fill/done', {}, PG), call('POST', '/api/desktop/apps/da-one/fill/done', {}, PG)]);
+  const dd = [done, done2].sort((x, y) => (x.json && x.json.already ? 1 : 0) - (y.json && y.json.already ? 1 : 0));
+  ok(bare.every((d) => d.status === 403 && !!d.json && d.json.code === 'not_pressed') && pg.status === 200 && !!pg.json && pg.json.result.state === 'typed' && dd.every((d) => d.status === 200 && !!d.json && d.json.how === 'done' && d.json.typed === 1) && !dd[0].json.already && dd[1].json.already === true,
+    'r6256 (1): a request with no page verdict (a header-less local call, no bearer) is refused not_pressed at the press, the rows and Done; the page\'s own press types, its Done answers once the pause lifted — and r6326 (4): a second Done at the same moment (another device) answers 200 done too, «already»', { bare: bare.map((d) => d.status), pg: pg.status, done: dd.map((d) => d.json) });
+  // r6321 (THE PANEL CARRIES THE DOOR): the panel's Take over IS the live view's own — the window hands its own takeover / hand back
+  // handlers in, the panel calls them and sends no request of its own to a takeover door (nothing new behind it)
+  const panelSrc = SRC('src/lib/window-fill-panel.js'), winSrc = SRC('src/lib/desktop-app-window.js');
+  ok(/mountFillPanel\(winInfo\.content, id, \{ mode: \(\) => windowLiveMode\(\{ lease, viewerTag: myTag \}\), takeOver: \(\) => takeBtn\.onclick\(\), handBack: \(\) => handBtn\.onclick\(\),/.test(winSrc) && !/\/takeover|\/handback/.test(panelSrc) && /await live\.takeOver\(\)/.test(panelSrc) && /if \(tookHere\) \{ tookHere = false;/.test(panelSrc) && /if \(lm && lm\.leased && !lm\.mine/.test(panelSrc),
+    'r6321: the panel\'s Take over is the live view\'s own (its takeover and hand-back handlers handed in; no takeover request of the panel\'s own), shown only while the view watches, and handed back at Done / Close when the panel took the window');
   await new Promise((r) => srv.close(r));
   DA.setup(null); WR.setup(null);
 }

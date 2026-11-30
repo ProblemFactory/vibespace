@@ -38,6 +38,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
                               //   with its answer once its child AND its release pass have ended
   const closing = new Map();  // handle → { purpose, sessionId } — an end in progress (it waits for a typing to settle)
   const ended = new Map();    // purpose → { sessionId, sentence } — the last 64 ended fills, read by their asker alone
+  const lastEnd = new Map();  // handle → the last end's answer (r6326 (4): a second Done answers as done) — dropped at a new ask
   let timer = null;
   const say = (line) => { try { log.log?.(line); } catch { /* */ } };
   // the owner's live views are told THAT a window's fill changed — its handle only (never a row, a value or a length); the pane
@@ -54,9 +55,9 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
     if (windows.isRealDesktop(h)) throw named('fill_ask_real_desktop', `${h} is a window on the user's own desktop — no fill panel there; ask the user to type it themselves`);
     const info = windows.infoOf(h);
     if (!info) throw named('not-found', `no window ${h} — \`vibespace-window list\` names the windows shared with you`);
+    windows.reach(h, facts);   // not_exposed FIRST (r6326 (3)): a conversation with no grant learns nothing of the window's kind
     const d = F.displayVerdict(h, info);   // r6256 M3: only THAT window — a display the app owns, on this machine
     if (d) throw named(d.code, d.why);
-    windows.reach(h, facts);   // not_exposed — the window is not shared with this session
     const cur = fills.get(h);
     if (cur && F.isOpen(cur)) throw named('fill_ask_open', `a fill of ${h} is already waiting for the user (purpose ${cur.id}) — wait for its sentence`);
     if (closing.has(h)) throw named('fill_ask_open', `the last fill of ${h} is ending — ask again once its sentence came`);
@@ -64,6 +65,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
     if (!r.ok) throw named(r.code, r.why);
     const rec = r.rec;
     fills.set(h, rec);
+    lastEnd.delete(h);   // a new fill on the window: a later Done answers for it, not for the last one
     if (todos && typeof todos.add === 'function' && rec.conversationKey) {
       try {
         // the card names the window and the agent's words (its why) — never a row's value; its door opens the window's live view
@@ -130,18 +132,27 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
     text = null;
     return rec ? { ok: true, rec } : { ok: false, code: 'unreadable', why: 'the entry is not a website login' };
   }
-  /** ONE row's typing: the value read, judged, typed, its use noted → `{ result, shown }` (`shown`: the account name the vault
-   *  typed — the person's panel shows what was typed; never a secret). The answer carries no words of the keys road. */
-  async function typeOne(rec, row, signal) {
+  /** ONE row's value, read and JUDGED — `{ok, value: Buffer}` | `{ok:false, code}` (nothing typed, no use noted). r6326 (5): asked
+   *  BEFORE the record opens, so a first press refused here (a locked vault, a value with a control character, an entry not there)
+   *  starts no span and leaves the agent's withdraw as it was. The caller zeroes the Buffer. */
+  function readJudged(rec, row) {
     const val = valueOf(rec, row);
-    if (!val.ok) return { result: { ok: false, code: val.code }, shown: null };   // refused before anything is typed — no use noted
+    if (!val.ok) return { ok: false, code: val.code };
+    let text = null;
+    try { text = val.value.toString('utf8'); } catch { text = null; }
+    // r6256 M4: a stored value holding a tab, a line break or any control character is refused BY NAME before anything is typed
+    const cv = F.valueVerdict(text);
+    text = null;
+    if (!cv.ok) { try { val.value.fill(0); } catch { /* */ } return { ok: false, code: cv.code }; }
+    return { ok: true, value: val.value };
+  }
+  /** ONE row's typing of a value already judged, its use noted → `{ result, shown }` (`shown`: the account name the vault typed —
+   *  the person's panel shows what was typed; never a secret). The answer carries no words of the keys road. */
+  async function typeOne(rec, row, pre, signal) {
     let text = null;
     try {
-      text = val.value.toString('utf8');
-      // r6256 M4: a stored value holding a tab, a line break or any control character is refused BY NAME before anything is typed
-      const cv = F.valueVerdict(text);
-      if (!cv.ok) return { result: { ok: false, code: cv.code }, shown: null };
       if (signal.aborted) return { result: { ok: false, code: 'fill_done' }, shown: null };
+      text = pre.value.toString('utf8');
       let r;
       try { r = await windows.typeValue(rec.handle, text, { signal }); } catch (e) { r = { ok: false, partial: true, code: (e && e.code) || 'inject_failed' }; }
       // r6256 (3): nothing of the keys road's own answer goes on (its words, its bound, its release) — typed, not known, or a code
@@ -152,7 +163,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
         try { vault.noteUse(row.entry, { by: 'human', door: 'window-fill', conv: rec.conversationKey }, { outcome: result.ok ? 'ok' : 'failed', purpose: `typed into the window «${rec.label}» by the user's press (purpose ${rec.id})` }); } catch { /* the use's own */ }
       }
       return { result, shown: row.kind === 'login' && row.field === 'account' ? text : null };
-    } finally { text = null; try { val.value.fill(0); } catch { /* */ } }
+    } finally { text = null; }
   }
 
   /** THE PERSON's PRESS — ONE typing of ONE row into the focused box. → `{ok, view, result: {state, code?}}` (never a value). */
@@ -163,23 +174,28 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
     const v = F.pressVerdict(rec, rowId);
     if (!v.ok) return v;
     if (typing.has(h)) return { ok: false, code: 'fill_busy', why: 'a row is being typed — press again when it ends' };
-    if (askerGone(rec)) { void end(h, 'asker-ended'); return { ok: false, code: 'fill_done', why: 'the conversation that asked has ended — the fill ended with it' }; }
+    if (askerGone(rec)) { void end(h, 'asker-ended', { cut: false }); return { ok: false, code: 'fill_done', why: 'the conversation that asked has ended — the fill ended with it' }; }
     const d = displayRefusal(h);   // r6256 M3: at the press too — nothing typed, the span not started
     if (d) { rec = F.afterPress(rec, rowId, { ok: false, code: d.code }, { at: now() }); fills.set(h, rec); changed(h); return { ok: true, view: F.personView(rec), result: { state: 'failed', code: d.code } }; }
     let settle = null;
     const t = { ac: new AbortController(), rowId, done: new Promise((r) => { settle = r; }) };
     typing.set(h, t);   // from here: a second press is fill_busy, the status says «typing», the end waits for this typing to settle
     let out = { result: { ok: false, code: 'fill_done' }, shown: null };
+    let pre = null;
     try {
-      if (v.opens) {
-        rec = F.openRecord(rec, { at: now() });   // r6256 M1: the span is ON THE RECORD before any await
-        fills.set(h, rec);
-        say(`[window-fill] ${h}: the user's first press — the agent's verbs on this window answer window_paused until the fill ends (purpose ${rec.id})`);
-        await windows.fillSpanStart(h, { purpose: rec.id });   // r6256 (2): the agent's cancelled injection settles first
+      pre = readJudged(rec, v.row);   // r6326 (5): the value judged BEFORE the record opens
+      if (!pre.ok) out = { result: { ok: false, code: pre.code }, shown: null };
+      else {
+        if (v.opens) {
+          rec = F.openRecord(rec, { at: now() });   // r6256 M1: the span is ON THE RECORD before any await
+          fills.set(h, rec);
+          say(`[window-fill] ${h}: the user's first press — the agent's verbs on this window answer window_paused until the fill ends (purpose ${rec.id})`);
+          await windows.fillSpanStart(h, { purpose: rec.id });   // r6256 (2): the agent's cancelled injection settles first
+        }
+        if (!t.ac.signal.aborted) out = await typeOne(rec, v.row, pre, t.ac.signal);
       }
-      if (!t.ac.signal.aborted) out = await typeOne(rec, v.row, t.ac.signal);
     } catch (e) { out = { result: { ok: false, partial: true, code: (e && e.code) || 'inject_failed' }, shown: null }; }
-    finally { typing.delete(h); settle(out); }
+    finally { if (pre && pre.ok) { try { pre.value.fill(0); } catch { /* */ } } typing.delete(h); settle(out); }
     rec = fills.get(h);
     if (!rec || !F.isOpen(rec)) return { ok: false, code: 'fill_done', why: 'the fill ended while the row was typed' };   // the end wrote the row
     rec = F.afterPress(rec, rowId, out.result, { at: now(), shown: out.shown });
@@ -190,22 +206,27 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
   }
 
   /** THE END — Done, the panel closed, the window gone, the card cleared, the asker gone, the agent withdrew (before any press).
-   *  The pause lifts (always, once a running typing has settled) and ONE sentence goes back. Never throws. */
-  async function end(handle, how = 'done') {
+   *  The pause lifts (always, once a running typing has settled) and ONE sentence goes back. Never throws. `cut: false` (the
+   *  asker's conversation ended — r6326 (1)): a typing in flight is NOT aborted — the end waits for it to finish, then ends. */
+  async function end(handle, how = 'done', { cut = true } = {}) {
     const h = String(handle || '');
     const rec = fills.get(h);
     if (!rec || !F.isOpen(rec)) return { ok: false, code: 'fill_done', why: 'no open fill on this window' };
     fills.delete(h);   // no press, edit or second end reaches it from here
-    closing.set(h, { purpose: rec.id, sessionId: rec.sessionId });
+    let finish = null;
+    closing.set(h, { purpose: rec.id, sessionId: rec.sessionId, done: new Promise((r) => { finish = r; }) });
+    let lifted = false, answer = { ok: false, code: 'fill_end_failed', why: 'the fill could not end cleanly' };
+    // r6256 M1: the lift is UNCONDITIONAL; r6326 (2): it stands in the finally too, so no throw before it leaves the window paused
+    const lift = async () => { if (lifted) return; lifted = true; try { await windows.fillSpanEnd(h, { purpose: rec.id }); } catch { /* the window may be gone */ } };
     try {
       let cur = rec;
       const t = typing.get(h);
       if (t) {
-        try { t.ac.abort(); } catch { /* */ }
-        const out = await t.done;   // r6256 (2): the killed child AND its release pass have ended
+        if (cut) { try { t.ac.abort(); } catch { /* */ } }
+        const out = await t.done;   // r6256 (2): the killed child AND its release pass have ended (or, uncut, the typing finished)
         if (out && out.result) cur = F.afterPress(cur, t.rowId, out.result, { at: now(), shown: out.shown });
       }
-      try { await windows.fillSpanEnd(h, { purpose: rec.id }); } catch { /* the window may be gone */ }   // r6256 M1: UNCONDITIONAL
+      await lift();   // r6256 M1: UNCONDITIONAL — here, before the sentence says the agent's verbs run again
       if (rec.itemId && todos && typeof todos.get === 'function') { try { const it = todos.get(rec.itemId); if (it && it.status === 'open') todos.setStatus(rec.itemId, 'done', 'agent'); } catch { /* the person cleared it */ } }
       const fin = F.endRecord(cur, how, { at: now() });
       const sentence = F.sentenceOf(fin);
@@ -214,14 +235,27 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
       try { announce(rec.sessionId, sentence, { conversationKey: rec.conversationKey, handle: h, purpose: rec.id }); } catch { /* the conversation may be gone */ }
       say(`[window-fill] ${h}: the fill ended (${fin.how}) with ${F.typedCount(fin)} row(s) typed (purpose ${rec.id})`);
       changed(h);
-      return { ok: true, how: fin.how, typed: F.typedCount(fin) };
+      answer = { ok: true, how: fin.how, typed: F.typedCount(fin) };
+      lastEnd.set(h, answer);
+      return answer;
     } catch (e) {
       say(`[window-fill] ${h}: the fill's end stopped part-way — ${e && e.message} (purpose ${rec.id})`);
-      return { ok: false, code: 'fill_end_failed', why: 'the fill could not end cleanly' };
-    } finally { closing.delete(h); if (!fills.size) stopSweep(); }
+      return answer;
+    } finally { await lift(); closing.delete(h); finish(answer); if (!fills.size) stopSweep(); }
   }
-  /** The person's Done / Close on the panel — their press alone. */
-  const personEnd = (handle, how, by = {}) => (byTheirPress(by) ? end(handle, how === 'closed' ? 'closed' : 'done') : Promise.resolve({ ok: false, code: 'not_pressed', why: NOT_PRESSED }));
+  /** The person's Done / Close on the panel — their press alone. r6326 (4): a second Done (two devices at once) is answered AS DONE:
+   *  an end in progress answers when it has, an end already made answers its own words (`already: true`) — never «could not end». */
+  const personEnd = async (handle, how, by = {}) => {
+    if (!byTheirPress(by)) return { ok: false, code: 'not_pressed', why: NOT_PRESSED };
+    const h = String(handle || '');
+    if (!openOn(h)) {
+      const c = closing.get(h);
+      if (c && c.done) { const r = await c.done; return r && r.ok ? { ...r, already: true } : r; }
+      const last = lastEnd.get(h);
+      if (last) return { ...last, already: true };
+    }
+    return end(h, how === 'closed' ? 'closed' : 'done');
+  };
   const windowGone = (handle) => end(handle, 'window-gone');
   const viewerClosed = (handle) => end(handle, 'closed');
   /** Is a fill open on this handle (the window engine asks — its gaps: list / attach / watch / detach). */
@@ -231,7 +265,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
   // (✓ / ✕ / «mark all seen» — any door but the fill's own close) ends it too
   function sweep() {
     let n = 0;
-    for (const [h, rec] of [...fills]) if (F.isOpen(rec) && askerGone(rec)) { void end(h, 'asker-ended'); n++; }
+    for (const [h, rec] of [...fills]) if (F.isOpen(rec) && askerGone(rec)) { void end(h, 'asker-ended', { cut: false }); n++; }   // r6326 (1): never cuts a typing
     return n;
   }
   function ensureSweep() { if (!timer && typeof sessionLive === 'function' && Number(sweepMs) > 0) { timer = setInterval(() => { try { sweep(); } catch { /* the next tick */ } }, Number(sweepMs)); timer.unref?.(); } }

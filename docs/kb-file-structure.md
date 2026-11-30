@@ -10083,15 +10083,22 @@ road, any app); U2 adds the boxes the app shows and their pairing, U3 the steps.
   attach, detach, watch; size, mode and stop on an agent's own browser); an agent's detach can never end it; the agent's
   cancelled injection SETTLES before the person's typing starts; at its end the lease's refs go (the agent snapshots again).
   The end — Done, the panel closed, the last view closed, the window gone, the card cleared, the asker's conversation ended,
-  a withdraw before any press — waits for a running typing to settle, then ALWAYS lifts the pause, resolves the For-you item, and sends ONE sentence on the
+  a withdraw before any press — waits for a running typing to settle (the asker's end never cuts it: the typing finishes
+  first — r6326 (1)), then ALWAYS lifts the pause (the lift stands in the end's finally too — r6326 (2)); a second Done from
+  another device is answered as that end (r6326 (4)); a first press refused before anything is typed starts no span (the
+  value is judged before the record opens — r6326 (5)), resolves the For-you item, and sends ONE sentence on the
   window-request stash (the asker's next turn, free): «the user typed N rows in «<title>» by their own presses (purpose …;
   how) — …», never which, never a value, never a length. The journal says only that a fill opened and how many rows it ended
   with; the window audit records `fill` / `fill-end` with the purpose, no length.
+- **The panel carries the door** (主开发 r6321): while an agent holds the window the live view only watches, so the panel shows
+  the live view's OWN Take over as its button (the window hands its takeover / hand-back handlers in — no new relay, the same
+  door and laws), with one line why; a window the panel's button took is handed back at Done / Close.
 - **Said limits**: a secret the person types into a box that SHOWS its text stays readable in the window after Done (the
   panel says to clear it or sign in first); a hub restart ends a fill and its span without a sentence (both are in memory).
 - **Gate**: scripts/test-window-fill.mjs (fast) — the rows, the stdin road over a stand-in xdotool (RED: injectType's argv;
   the release's argv keys), the use law and the leak census (RED: a copy that journals the value), one typing a press, the
-  span over a stand-in keeper (RED: the release's detach; the taken end; an end or a start that does not wait), the doors,
+  span over a stand-in keeper (RED: the release's detach; the taken end; an end or a start that does not wait; an asker end
+  that cuts; a finally without its lift), the doors,
   and the wiring's two end roads (a real live-view socket closed; the window gone). Box rows on the coordinator's order:
   test-window-target, test-window-binding, test-desktop-app-window.
 

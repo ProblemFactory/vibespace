@@ -16649,7 +16649,7 @@ export default {
   "The window's own title: «{label}». VibeSpace cannot tell which site a desktop window belongs to.": "ウィンドウ自身のタイトル：«{label}»。VibeSpace はデスクトップのウィンドウがどのサイトのものか判断できません。",   // B-47aa U1: the window fill panel
   "Click the box in the window first and look where the cursor is: each press types ONE row as keys into whatever holds the cursor — only your eyes check where it goes. You press the app's own Sign in.": "まずウィンドウ内の入力欄をクリックし、カーソルの位置を確認してください。1回押すごとに1行がキー入力としてカーソルのある場所に入力されます — 入力先を確認できるのはあなたの目だけです。アプリ自身の「サインイン」はあなたが押してください。",   // B-47aa U1: the window fill panel
   "A secret typed into a box that shows its text stays readable in the window after Done — clear it or sign in first.": "文字が表示される入力欄に入力した秘密は、完了後もウィンドウ内で読める状態のままです — 先に消すか、サインインしてください。",   // B-47aa U1: the window fill panel
-  "While an agent holds this window, your clicks reach it only after Take over — press it first, then click the box.": "エージェントがこのウィンドウを保持している間は、「引き継ぐ」を押すまでクリックは届きません — 先に押してから入力欄をクリックしてください。",   // B-47aa U1 (r6256 round): the window fill panel — the live view is Watch while an agent holds the window
+  "An agent holds this window, so your clicks reach it only after you take it over — to click into the box the row will be typed into.": "エージェントがこのウィンドウを保持しているため、引き継ぐまでクリックは届きません — この行を入力する入力欄をクリックするために引き継ぎます。",   // B-47aa U1 (r6321): the fill panel's own Take over — why it is there
   "Done — hand back": "完了 — 返す",   // B-47aa U1: the window fill panel
   "Open the window": "ウィンドウを開く",   // B-47aa U1: the window fill card's door
   "Open the window to type into it from the vault, one press a row": "このウィンドウを開き、保管庫から1回押すごとに1行ずつ入力します",   // B-47aa U1: the window fill card's door

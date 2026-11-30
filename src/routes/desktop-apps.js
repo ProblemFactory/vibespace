@@ -1057,7 +1057,7 @@ router.post('/api/desktop/apps/:id/fill/done', async (req, res) => {
   const how = req.body?.how === 'closed' ? 'closed' : 'done';
   const r = await fill.personEnd(req.params.id, how, { byPress: true });   // r6256 (1)+(2): judged above; answered once the pause lifted
   if (!r.ok) return res.status(r.code === 'not_pressed' ? 403 : 409).json({ error: r.why, code: r.code });
-  res.json({ ok: true, how: r.how, typed: r.typed });
+  res.json({ ok: true, how: r.how, typed: r.typed, ...(r.already ? { already: true } : {}) });   // r6326 (4): a second Done is answered as done
 });
 
 // ── lane E: reach + the share mode + the window request (human-only; the engine decides) ──

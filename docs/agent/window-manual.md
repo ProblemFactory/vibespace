@@ -469,7 +469,8 @@ vibespace-window fill-ask <handle> --row "web-login:https://mail.example.test#me
   detach and watch too (on your own browser, size, mode and stop too). Do not retry in a loop.
 * At the end you get **ONE sentence** in your next turn: how many rows were typed, never which. `vibespace-window
   fill-status <purpose>` reads it too (waiting / typing — from the first press on / ended). Then `snapshot` again: what you
-  knew of the window is stale. The ask also ends when your conversation ends, and when the user clears its card in For you.
+  knew of the window is stale. The ask also ends when your conversation ends (a row being typed then finishes first), and when the user clears its card in
+  For you.
 * `fill-withdraw <purpose>` takes your ask back — only before the user's first press.
 * Refused by name: `not_exposed` (not shared with you), `fill_ask_remote` (a paired machine's window, or its app shown here
   as a local window — RemoteApp), `fill_ask_shared_desktop` (an app on the shared Desktop: a display it does not own),

@@ -10570,6 +10570,10 @@ html[data-standalone] #main-wrapper { position: fixed; top: 0; right: 0; bottom:
 .window-fill-press:disabled { opacity: 0.5; cursor: default; }
 .window-fill-icon { background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .window-fill-icon:disabled { opacity: 0.4; cursor: default; }
+.window-fill-take { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border-active); border-radius: var(--radius-sm); }   /* r6321: the panel carries the live view's own Take over */
+.window-fill-take-why { flex: 1; min-width: 0; font-size: 11.5px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.window-fill-take-btn { background: var(--accent); color: var(--accent-fg); border: none; border-radius: var(--radius-sm); padding: 4px 10px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.window-fill-take-btn:disabled { opacity: 0.5; cursor: default; }
 .window-fill-warn { color: var(--text-secondary); border-left: 2px solid var(--yellow); padding-left: 8px; margin: 6px 0; font-size: 11.5px; }
 .window-fill-add summary { color: var(--accent); cursor: pointer; font-weight: 600; margin: 6px 0; }
 .window-fill-add-line { display: flex; gap: 6px; margin: 4px 0; }
