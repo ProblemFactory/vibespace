@@ -43,6 +43,9 @@
 //      its tail as it is and names the capability in its hello. Its follow (r5757): the END is read BEFORE the open is said (attach-roads
 //      endOf: a missing file 0, any other failure thrown by name ⇒ the attach refused, never an open handle with no tail) — the order
 //      pinned in the handler (its control: slice 1's handler fails it); endOf's three answers
+//   §11 (主开发 r6498) THE END IN THE OPEN'S OWN READ — a terminal whose command ended at once: the device's open, its line and its
+//      end in ONE read reach the attach side as the open, the line, then the end, once (the handle keeps an end that came before its
+//      listener). An end in a later read is told as before. RED: the release's handle — the end dropped, the terminal left open.
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
@@ -92,7 +95,7 @@ const chunk = (i) => Buffer.alloc(CHUNK, i);
 const indices = (bufs) => { const all = Buffer.concat(bufs); const out = []; for (let o = 0; o + CHUNK <= all.length; o += CHUNK) { const v = all[o]; out.push(all.subarray(o, o + CHUNK).every((x) => x === v) ? v : -1); } return out; };
 const seq = (n, from = 0) => Array.from({ length: n }, (_, i) => from + i);
 
-async function world(lib, { optIn = true } = {}) {
+async function world(lib, { optIn = true, DM = DeviceManager, endAtOnce = null } = {}) {
   const [hubEnd, devEnd] = pair();
   const dev = { chans: [], credited: new Map(), got: [], credits: true, onOpen: null };
   const D = new Mux(devEnd, {
@@ -100,20 +103,25 @@ async function world(lib, { optIn = true } = {}) {
     onControl: (m) => {
       if (m.op === 'hello') { D.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: 'fake-device', platform: 'linux', arch: 'x64', nodeVersion: process.version, capabilities: [] }); return; }
       if (m.op === 'attach-pipe-session' || m.op === 'open-pipe-session') { dev.chans.push(m.chan); D.control({ op: 'pipe-session-open', chan: m.chan, pid: 4242, existing: true }); dev.onOpen?.(m.chan); return; }
-      if (m.op === 'open-session') { dev.chans.push(m.chan); D.control({ op: 'session-open', chan: m.chan, pid: 4343 }); dev.onOpen?.(m.chan); }
+      if (m.op === 'open-session') {
+        dev.chans.push(m.chan); D.control({ op: 'session-open', chan: m.chan, pid: 4343 });
+        // §11 (主开发 r6498): a process that ended at once — its open, its one line and its end written together: ONE read at the hub
+        if (endAtOnce) { D.data(m.chan, Buffer.from(endAtOnce.text)); D.control({ op: 'session-exit', chan: m.chan, code: endAtOnce.code }); }
+        dev.onOpen?.(m.chan);
+      }
     },
     onData: (c, b) => { dev.got.push(b); if (dev.credits) D.credit(c, b.length); },
   });
   const dFrame = D._onFrame.bind(D);
   D._onFrame = (type, chan, payload) => { if (type === 2 && payload.length === 4) dev.credited.set(chan, (dev.credited.get(chan) || 0) + payload.readUInt32BE(0)); return dFrame(type, chan, payload); };
-  const dm = new DeviceManager({ dataDir: fs.mkdtempSync(path.join(tmp, 'data-')), bundlePath: path.join(tmp, 'no-bundle.js'), version: '0.0.0', transport: { kind: 'stream', getStream: () => hubEnd, hostToken: 'device-fixture-' + 'secret' }, log: () => { } });
+  const dm = new DM({ dataDir: fs.mkdtempSync(path.join(tmp, 'data-')), bundlePath: path.join(tmp, 'no-bundle.js'), version: '0.0.0', transport: { kind: 'stream', getStream: () => hubEnd, hostToken: 'device-fixture-' + 'secret' }, log: () => { } });
   const bridge = new lib.DialSessionBridge({ deviceForDial: async () => dm, hostTokenFor: () => ATTACH_TOKEN, log: () => { } });
   const port = await bridge.ensure({ sid: SID, deviceId: 'dev-fixture' });
   const W = { D, dev, dm, bridge, attaches: [], last: () => dev.chans[dev.chans.length - 1], credOf: (c) => dev.credited.get(c) || 0 };
   W.attach = async ({ op = 'attach-pipe-session' } = {}) => {
     const sock = net.connect(port, '127.0.0.1'); await new Promise((r) => sock.once('connect', r));
-    const att = { sock, ctl: [], got: [], credited: 0, credits: false };
-    const A = new Mux(sock, { heartbeat: false, onControl: (m) => att.ctl.push(m), onData: (c, b) => { att.got.push(b); if (att.credits) A.credit(c, b.length); } });
+    const att = { sock, ctl: [], got: [], seq: [], credited: 0, credits: false };
+    const A = new Mux(sock, { heartbeat: false, onControl: (m) => { att.ctl.push(m); att.seq.push('c:' + m.op); }, onData: (c, b) => { att.got.push(b); att.seq.push('d'); if (att.credits) A.credit(c, b.length); } });
     const aFrame = A._onFrame.bind(A);
     A._onFrame = (type, chan, payload) => { if (type === 2 && chan === 1 && payload.length === 4) att.credited += payload.readUInt32BE(0); return aFrame(type, chan, payload); };
     att.A = A; att.bytes = () => att.got.reduce((n, b) => n + b.length, 0);
@@ -546,6 +554,44 @@ console.log('§10 attach at the END (B-5a4d): the daemon\'s tail sends only what
   let thrown = null; try { AR.endOf({ file: ef2, fs: refusing }); } catch (e) { thrown = e; }
   ok(`endOf: a real file's size (${AR.endOf({ file: ef2, fs })}); a file not there yet: 0 (${AR.endOf({ file: ef2 + '.none', fs })}); a refused read THROWS by name (${thrown && thrown.code}: «${thrown && thrown.message}»)`,
     AR.endOf({ file: ef2, fs }) === 77 && AR.endOf({ file: ef2 + '.none', fs }) === 0 && !!thrown && thrown.code === 'pipe_end_unread' && /could not be read \(EACCES\)/.test(thrown.message), { thrown: thrown && thrown.message });
+}
+
+// §11 (主开发 r6498, row B-early-end): THE END IN THE OPEN'S OWN READ. A terminal on a dialed machine whose command ended at once:
+// the device writes `session-open`, its one line and `session-exit` together, and the link dispatches the whole read in one run —
+// before the bridge's `await handle.ready` resumes and sets its exit listener. The device client's handle keeps that exit and hands
+// it over once the listener is set; the bridge then tells the attach side the open, the kept line, and the end, in that order, once.
+// RED: the release's handle (the exit dropped when no listener is set yet) — the attach side has the open and the line, never the end.
+console.log('§11 the end in the open\'s own read (主开发 r6498): a dialed terminal whose command ended at once is told its end');
+{
+  const KEEP = 'else if (exitFn) exitFn(code); else keptExit = { code }; },';
+  const releaseHandle = clMutant([[KEEP, 'else handle.onExit?.(code); },']], 'release-handle');
+  const LINE = 'sh: no-such-command: not found\r\n';
+  const endOf = (att) => att.ctl.filter((m) => m.op === 'session-exit');
+  const order = (att) => att.seq.filter((x) => x === 'c:session-open' || x === 'c:session-exit' || x === 'd');
+  for (const [name, DM, want] of [['the device client', DeviceManager, true], ['RED CONTROL (the release\'s handle: an exit with no listener yet is dropped)', releaseHandle, false]]) {
+    if (!DM) { ok(name + ': the copy could be made (its anchor stands once)', false); continue; }
+    const W = await world(real, { DM, endAtOnce: { text: LINE, code: 127 } });
+    const att = await W.attach({ op: 'open-session' });
+    // the fact the verdict waits on: the open and the kept line reached the attach side (the end, if told, rides the same read)
+    const landed = await until(() => att.ctl.some((m) => m.op === 'session-open') && Buffer.concat(att.got).toString().includes('not found'));
+    await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));   // one more turn of the pair: nothing more is on its way
+    const ends = endOf(att), seen = order(att), text = Buffer.concat(att.got).toString();
+    if (want) ok(`${name}: the open, the kept line, then the END (code ${ends[0] && ends[0].code}) — once, in that order (${seen.join(' ')})`,
+      landed && att.opened && text === LINE && ends.length === 1 && ends[0].code === 127 && seen.indexOf('c:session-exit') > seen.lastIndexOf('d') && seen.indexOf('d') > seen.indexOf('c:session-open'),
+      { landed, seen, ends, text });
+    else ok(`${name}: the attach side has the open and the line (${landed}) and NO end — the terminal stays open, silent, listed as running`, landed && ends.length === 0, { seen, ends });
+    W.end();
+  }
+  // AS BEFORE: an end that comes after the listener is set (a later read) is told once
+  const W2 = await world(real, { DM: DeviceManager });
+  const att2 = await W2.attach({ op: 'open-session' });
+  const chan2 = W2.last();
+  W2.D.control({ op: 'session-exit', chan: chan2, code: 3 });
+  const told2 = await until(() => endOf(att2).length > 0);
+  await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
+  ok(`an end in a LATER read (the listener already set) is told as before — once, code ${endOf(att2)[0] && endOf(att2)[0].code}`, att2.opened && told2 && endOf(att2).length === 1 && endOf(att2)[0].code === 3, { ctl: att2.ctl.map((m) => m.op) });
+  W2.end();
+  ok('the release copy lives outside the tree', MUT.files.every((f) => !f.startsWith(REPO)));
 }
 
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);

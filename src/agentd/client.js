@@ -751,14 +751,28 @@ class DeviceManager {
    * Open a device-side session: the daemon spawns the pty and relays bytes.
    * Returns a handle { write(str), resize(cols,rows), kill(), onData, onExit,
    * ready } — onData/onExit are set by the caller before/after; ready resolves
-   * with {pid} on session-open or rejects on session-error.
+   * with {pid} on session-open or rejects on session-error. An exit that
+   * arrives before onExit is set is KEPT and handed over once it is set.
    */
   async openSession({ cmd, args, cols, rows, cwd, env, manualCredit = false }) {
     const conn = await this.connect();
     const noShell = posixShellRefusal(conn.info, cmd); if (noShell) throw noShell; // lane windows-device-fs: THE DOOR
     const noFlag = this._policyError(conn, { op: 'open-session' }, true); if (noFlag) throw noFlag; // lane device-allow-flags
     const chan = conn.nextChan++;
-    const handle = { chan, onData: null, onExit: null };
+    const handle = { chan, onData: null };
+    // THE END THAT ARRIVES BEFORE ITS LISTENER (主开发 r6498): the link dispatches every frame of one read in one synchronous run, so the
+    // `session-open` and the `session-exit` of a process that ended at once (a missing command, an attach refused because its master
+    // is gone) can share a read. Both callers set onExit only after `ready` settled and some promise hops, and the channel is forgotten
+    // at the exit: the end was dropped and never told. The handle KEEPS such an exit and hands it over a microtask after a listener is
+    // set — each caller sets its listener and then, in the same run, finishes its own wiring (the shim's consumers; the bridge's open
+    // and its kept bytes), so the end follows them and never overtakes them. One exit per handle; before the open it rejects `ready`.
+    let exitFn = null, keptExit = null;
+    const handOver = () => {
+      if (!keptExit || !exitFn) return;   // already handed, or the listener was taken away again: kept for the next one
+      const f = exitFn, code = keptExit.code; keptExit = null;
+      try { f(code); } catch (e) { try { this._log(`[agentd] session ${chan}: its exit listener threw (${String((e && e.message) || e).slice(0, 200)})`); } catch { } }
+    };
+    Object.defineProperty(handle, 'onExit', { enumerable: true, get: () => exitFn, set: (f) => { exitFn = typeof f === 'function' ? f : null; if (exitFn && keptExit) queueMicrotask(handOver); } });
     let resolveReady, rejectReady, readySettled = false;
     handle.ready = new Promise((res, rej) => {
       resolveReady = (v) => { readySettled = true; res(v); };
@@ -774,7 +788,7 @@ class DeviceManager {
       onData: (buf) => handle.onData?.(buf),
       // Pre-ready link death (2.271.0 T1-6): reject `ready` so a terminal-on-
       // dial open that races a link drop fails visibly instead of hanging.
-      onExit: (code) => { if (!readySettled) rejectReady(new Error('device link lost before session opened')); else handle.onExit?.(code); },
+      onExit: (code) => { if (!readySettled) rejectReady(new Error('device link lost before session opened')); else if (exitFn) exitFn(code); else keptExit = { code }; },
       onClose: () => { if (!readySettled) rejectReady(new Error('device link lost before session opened')); },
     });
     handle.write = (b) => conn.mux.data(chan, Buffer.isBuffer(b) ? b : Buffer.from(String(b), 'utf-8'));   // text or bytes; false = queued for the device's credit (onWritable follows)

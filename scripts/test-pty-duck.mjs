@@ -373,5 +373,108 @@ console.log('— §5 a bridge\'s life signs are its own: a replaced bridge\'s go
   ok(MUT5.files.every((f) => !f.startsWith(REPO)), 'the release copy lives outside the tree');
 }
 
+// ── § 6 THE END IN THE OPEN'S OWN READ (主开发 r6498) ─────────────────────────
+// session-stdout's device attach (a `dtach -a` the device daemon runs): a refused attach — its master gone — lives a few ms, so its
+// `session-open`, its one line and its `session-exit` can share ONE read of the link, which the Mux dispatches in one run. The exit
+// listener is set only after `ready` settled and some promise hops (daemonPtyShim, then setupSessionPty's listeners), so the release
+// dropped that end: the session stayed «attached» to a dead shim, its ladder never ran, and a typed message was accepted and never
+// answered. Here: the REAL device client over an in-memory link that delivers each turn's writes as ONE read, a fake device that
+// answers each open with its open, a line and its end, the REAL engine and the REAL daemonPtyShim. RED: the release's handle.
+console.log('— §6 an end in the open\'s own read is told: the device attach\'s ladder runs, a send is refused by name, the teardown says «exited» —');
+{
+  const { EventEmitter } = await import('node:events');
+  const { mutantCopies } = await import(path.join(REPO, 'scripts/mutant-copy.mjs'));
+  const { Mux, PROTO_VERSION } = require(path.join(REPO, 'src/agentd/mux.js'));
+  const MUT6 = mutantCopies('pty-duck-end', REPO);
+  const CLF = 'src/agentd/client.js', CLS = read(CLF);
+  const KEEP = 'else if (exitFn) exitFn(code); else keptExit = { code }; },';
+  const releaseDM = require(MUT6.write(CLF, editAnchor(CLS, KEEP, 'else handle.onExit?.(code); },', CLF), 'release-handle')).DeviceManager;
+  const { DeviceManager } = require(path.join(REPO, CLF));
+  const UI = require(path.join(REPO, 'src/server/user-input.js'));
+  const until = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await sleep(2); } return !!f(); };
+  const turn = () => new Promise((r) => setImmediate(r));
+  // a link that delivers each turn's writes as ONE read (what a socket does with frames written together)
+  const pair = () => {
+    const a = new EventEmitter(), b = new EventEmitter();
+    const side = (to) => { let q = [], sched = false; return (d) => { q.push(Buffer.from(d)); if (!sched) { sched = true; setImmediate(() => { sched = false; const all = Buffer.concat(q); q = []; to.emit('data', all); }); } return true; }; };
+    a.write = side(b); b.write = side(a); return [a, b];
+  };
+  const LINE = 'dtach: the master is gone: Connection refused\r\n';
+  const deviceOf = async (DM) => {
+    const [hubEnd, devEnd] = pair();
+    const dev = { opens: 0 };
+    const D = new Mux(devEnd, {
+      heartbeat: false,
+      onControl: (m) => {
+        if (m.op === 'hello') { D.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: 'fake-device', platform: 'linux', arch: 'x64', nodeVersion: process.version, capabilities: [] }); return; }
+        if (m.op === 'open-session') { dev.opens++; D.control({ op: 'session-open', chan: m.chan, pid: 4545 }); D.data(m.chan, Buffer.from(LINE)); D.control({ op: 'session-exit', chan: m.chan, code: 1 }); }
+      },
+      onData: () => { },
+    });
+    const dm = new DM({ dataDir: fs.mkdtempSync(path.join(ROOT, 'dm-')), bundlePath: path.join(ROOT, 'no-bundle.js'), version: '0.0.0', transport: { kind: 'stream', getStream: () => hubEnd, hostToken: 'device-fixture-' + 'secret' }, log: () => { } });
+    await dm.connect();
+    return { dm, dev, end: () => { try { dm.stop?.(); } catch { } try { hubEnd.emit('close'); devEnd.emit('close'); } catch { } } };
+  };
+  let curDM = null;
+  const frames6 = [], sessions6 = new Map(), healed = [], shims6 = [];
+  const eng6 = require(path.join(REPO, 'src/server/session-stdout.js')).create({
+    rootDir: REPO, BUFFERS_DIR: path.join(ROOT, 'buffers'), META_DIR: path.join(ROOT, 'meta'),
+    DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: '', CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(),
+    activeSessions: sessions6, engine: {}, checkClaudeGoalStatus: () => { },
+    broadcastToSession: (s, id, m) => frames6.push({ id, ...m }), broadcastActiveSessions: () => { },
+    noteModelSeen: () => { }, noteHarnessModels: () => { }, recordUsageAttribution: () => { },
+    daemonPtyShim: (h) => { const sh = dial.daemonPtyShim(h); shims6.push(sh); return sh; }, agentEnv: () => process.env, sbSeenFirst: () => { },
+    getDeviceMgr: () => curDM, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null,
+    getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null,
+  });
+  const adapterRegistry = { get: () => ({ formatChatInput: (t) => ({ stdinPayload: JSON.stringify({ type: 'user', text: t }), userMsg: null }) }) };
+  const send = UI.createUserInputSender({ activeSessions: sessions6, adapterRegistry, BUFFERS_DIR: path.join(ROOT, 'buffers'), broadcastToSession() { }, feedLive() { }, autoResume: null,
+    reattachLocalPty: (id, sess, why) => healed.push({ id, why }), ptyQuietSince: eng6.ptyQuietSince, writeSessionInput: eng6.writeSessionInput, log() { } }).send;
+  let n6 = 0;
+  // one attach through the device road; resolves once the attach is WIRED (its shim made — the REAL daemonPtyShim, recorded as made: with
+  // the cure the shim is the session's pty for one run only — and its kept line in the buffer) and a few turns more: the moment the end,
+  // if it was kept, has been handed over
+  const attachOnce = async (DM, { socketThere }) => {
+    const D6 = await deviceOf(DM); curDM = D6.dm;
+    const id = 'sess-end-' + (++n6), sock = path.join(ROOT, `end-${n6}.sock`);
+    if (socketThere) fs.writeFileSync(sock, '');   // the dtach socket FILE still there (a master SIGKILLed): the detach road — the ladder
+    const session = { mode: 'chat', backend: 'vs-end', clients: new Map(), buffer: '', socketPath: sock, cwd: ROOT };
+    sessions6.set(id, session);
+    const made0 = shims6.length;
+    eng6.attachToDtach(id, sock, session);   // the device road: the link is up, the session is not a host's
+    const wired = await until(() => shims6.length > made0 && session.buffer.includes('Connection refused'));
+    for (let i = 0; i < 3; i++) await turn();
+    return { D6, id, session, shim: shims6[made0] || null, wired };
+  };
+  for (const [name, DM, want] of [['the device client', DeviceManager, true], ['RED CONTROL (the release\'s handle)', releaseDM, false]]) {
+    // (a) THE LADDER: the socket file is there — the exit is the detach road's: the pty let go, its re-attach asked again
+    {
+      const B = await attachOnce(DM, { socketThere: true }), wired = B.wired;
+      const pty0 = B.session.pty, tries = B.session._reattachAttempts, r = send(B.id, 'hello after the end');
+      if (want) {
+        const again = await until(() => B.D6.dev.opens >= 2, 4000);   // the ladder's re-attach (1 s later) asks the device again
+        ok(wired && pty0 === null && tries === 1 && r.ok === false && r.code === 'not_chat' && r.error === 'not a live chat session' && again,
+          `${name}: (a) THE LADDER — the end in the open's own read is told: the session lets the dead attach go (pty ${pty0 === null ? 'none' : 'still the shim'}), its re-attach ladder runs (attempt ${tries}; the device asked again: ${B.D6.dev.opens} opens), and a message typed meanwhile is refused by name («${r.error}»)`,
+          { wired, pty0: pty0 === null ? null : 'shim', tries, r, opens: B.D6.dev.opens });
+      } else {
+        ok(wired && pty0 === B.shim && tries === undefined && r.ok === true,
+          `${name}: (a) the end is dropped — the session reads as attached to the dead shim, no ladder (attempts ${tries}), and the message is ACCEPTED (ok ${r.ok}) into a channel the device forgot`,
+          { wired, pty0: pty0 === B.shim ? 'shim' : pty0, tries, r });
+      }
+      sessions6.delete(B.id); B.D6.end();
+    }
+    // (b) THE TEARDOWN: no socket file — the exit ends the session: «exited» is broadcast
+    {
+      const A = await attachOnce(DM, { socketThere: false }), wired = A.wired;
+      const exited = frames6.filter((f) => f.id === A.id && f.type === 'exited').length;
+      if (want) ok(wired && exited === 1, `${name}: (b) THE TEARDOWN — with no socket file left the end ends the session: «exited» told once (${exited})`, { wired, exited });
+      else ok(wired && exited === 0, `${name}: (b) no «exited» is ever told (${exited}): the session reads as running`, { wired, exited });
+      sessions6.delete(A.id); A.D6.end();
+    }
+  }
+  curDM = null;
+  ok(MUT6.files.every((f) => !f.startsWith(REPO)), '§6: the release copy lives outside the tree');
+}
+
 console.log(fail ? `\nFAIL (${fail} failed, ${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
