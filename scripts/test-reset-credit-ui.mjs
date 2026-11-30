@@ -1164,7 +1164,9 @@ console.log('\n§3 the route over the real engine');
       const past4 = (t, ms = 11 * 60e3) => { for (let x = t; x; x = x.prior) { x.at -= ms; if (x.sentAt) x.sentAt -= ms; if (x.outcomeAt) x.outcomeAt -= ms; if (x.supersededAt) x.supersededAt -= ms; if (x.settled && x.settled.at) x.settled.at -= ms; try { clearTimeout(x.timer); clearTimeout(x.ackTimer); } catch { } } };
       const makeTorn = (w) => fs.writeFileSync(path.join(w.root, 'data', 'reset-credit-tries.json'), '{"v":1,"tries":[{"key":"x","at":1');
       // THE RESTART: a new engine over the same root; the old one's timers never run again (a dead process has none)
-      const boot4 = (engine) => async (w, o = {}) => { w.killTimers(); await sleep(600); const todos = { add: () => { w2.tornFiled = true; return { id: 'ut-r4' }; } }; const w2 = world({ root: w.root, credits: null, acct: w.A, engine, ...w.opts, ...o, todos }); return w2; };
+      // the For-you box is first asked during the new engine's first preview, INSIDE world(): it names w2 only once w2 exists (it threw
+      // «Cannot access 'w2' before initialization» there, the engine logged «could not file the For-you notice» and filed at a later preview)
+      const boot4 = (engine) => async (w, o = {}) => { w.killTimers(); await sleep(600); let w2 = null, filed = false; const todos = { add: () => { filed = true; if (w2) w2.tornFiled = true; return { id: 'ut-r4' }; } }; w2 = world({ root: w.root, credits: null, acct: w.A, engine, ...w.opts, ...o, todos }); if (filed) w2.tornFiled = true; return w2; };
       const depsFor = (engine = engMod) => ({ world: (o) => world({ engine, ...o }), stubEnv: stubEnv4, STUB, RC, until, past: past4, boot: boot4(engine), quietly: quietly4, sleep, makeTorn });
       const rows = await runScenarios(depsFor());
       for (const r of rows) ok(`r4 T1 ${r.id}: ${r.title}`, r.agree.engine && r.agree.table && r.agree.oracle, (r.why.join('; ') || '') + ' | chain ' + r.chain);
