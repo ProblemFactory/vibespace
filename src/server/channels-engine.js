@@ -1787,7 +1787,8 @@ function create(deps = {}) {
   // (`membershipChanged`, the rosterChanged hook) through the walk's ONE writer `admitListed`, inside ONE index update:
   //   L1 a BIRTH (a listed conversation the index lacks) and A1 a RETURN (its row stands marked `unlistedAt`) are listed now;
   //   L4 a DEPARTURE (a conversation this pass saw listed and no longer sees) is marked `unlistedAt` now — exactly what a
-  //      complete walk marks; a row this process never saw listed is left to the walk (a boot's filling roster unlists nothing);
+  //      complete walk marks (a row that never carried anything LEAVES the index instead: B-f37d A3, rosterBare below); a row
+  //      this process never saw listed is left to the walk (a boot's filling roster unlists nothing);
   //   L2 reach is unchanged: every reader judges the row by reachFor (the module's msg-acl), as the walk's row;
   //   L3 the row is the walk's own (admitListed: a return keeps its `readAt` — A2: a flicker invents nothing unread); the
   //      walk's state (cursor, lastCompleteAt) is not touched;
@@ -1796,6 +1797,34 @@ function create(deps = {}) {
   const rosterListed = (rec) => { try { return !!rec && rec.enabled !== false && registry.has(rec.kind) && registry.get(rec.kind).rosterListing === true; } catch { return false; } };
   const rosterSeen = new Map();   // account id → the conversation ids this pass saw listed last (a departure = one it saw, now gone)
   let rosterRun = null, rosterAgain = false;
+  // B-f37d A3's last item (主开发 r6712): A ROW OF THE ROSTER-LISTED ACCOUNT THAT NEVER CARRIED ANYTHING LEAVES THE INDEX WHEN
+  // ITS CONVERSATION DEPARTS — the index is rows in the hub's memory, and the roster lists every session the hub starts (a
+  // person's, an automation's or an agent's, a fork once it has its own id), however brief. «Carried nothing» is read from
+  // memory alone, and conservatively: every field of the row is one a listed row is born with, at its birth value where a
+  // person or an agent would set it (no message, nothing unread, no policy, no filter, no grant copy, no For-you item, no held
+  // hit); no outbox proposal, in any state, points at it (the outbox never reads the listed mark: a waiting draft KEEPS its
+  // row); no grants row names it (a grants store not read keeps every row). Such a row is removed by the store's own road —
+  // touched while present, then deleted from `rows()`: one journal line `"key":null`, no whole touch; a conversation that
+  // returns is born again. Any other row is marked `unlistedAt`, as before.
+  const ROSTER_BIRTH = Object.freeze({ lastAt: null, unread: 0, anchor: null, access: [], watchers: [], filterId: null, policy: null, pendingTodoId: null, reachEntries: [], stats: { hits7d: 0, msgs7d: 0 } });
+  const ROSTER_OWN = new Set(['key', 'id', 'adapterId', 'vendorId', 'title', 'kind', 'participants', 'lane', 'readAt', 'createdAt', 'listedAt', 'unlistedAt', 'convCaps', 'named', 'app', 'tracked', ...Object.keys(ROSTER_BIRTH)]);
+  function rosterBare(rec, key, en) {
+    for (const k of Object.keys(en)) {
+      if (!ROSTER_OWN.has(k)) return false;
+      if (Object.prototype.hasOwnProperty.call(ROSTER_BIRTH, k) && JSON.stringify(en[k] === undefined ? null : en[k]) !== JSON.stringify(ROSTER_BIRTH[k])) return false;
+    }
+    const cid = key.slice(rec.id.length + 1);
+    for (const p of Object.values(store.outbox.live().proposals || {})) if (p && (p.key === key || (p.adapterId === rec.id && String(p.convId) === cid))) return false;
+    try {
+      if (CG.unread()) return false;
+      const base = CG.RES.conversation(key);
+      for (const door of Object.values(CG.DOORS)) {
+        if (CG.rowOf(door, base).unreadable) return false;
+        if (CG.resourcesOf(door, base).some((r) => r === base || r.startsWith(`${base}#`))) return false;
+      }
+    } catch { return false; }
+    return true;
+  }
   /** PURE: one listing against what the pass saw and what the index holds → { admit, gone, ids } */
   function rosterDiff(listed, seenBefore, rowOf) {
     const ids = new Set(listed.map((c) => String(c.id)));
@@ -1830,7 +1859,9 @@ function create(deps = {}) {
         }
         for (const cid of d.gone) {
           const k = `${rec.id}/${cid}`, en = store.index.entry(rec.id, cid, { create: false });
-          if (en && en.adapterId === rec.id && en.listedAt && !en.unlistedAt) { en.unlistedAt = t; store.index.touch(k); }
+          if (!(en && en.adapterId === rec.id && en.listedAt && !en.unlistedAt)) continue;
+          if (rosterBare(rec, k, en)) { store.index.touch(k); delete store.index.rows()[k]; }   // A3: one journal line "key":null — born again if it returns
+          else { en.unlistedAt = t; store.index.touch(k); }
         }
       });
       rosterSeen.set(rec.id, d.ids);   // only once the rows are written: a write that fails leaves the departure to the next pass

@@ -11,6 +11,10 @@
 // = the in-flight entry deleted by the variable; F3 L3 judges the hook's row against the RELEASE walk's row over the same
 // roster, red = a pass writing the row its own way; and two cheap reds — a change arriving during a pass (red: no coalesced
 // second turn) and (vii) (red: every account taken as roster-listed).
+// B-f37d A3's last item (主开发 r6712), §7: a row of the roster-listed account that never carried anything LEAVES the index when
+// its conversation departs (one journal line, no whole touch) and is born again if it returns; a row that carries something (a
+// draft pointing at it, a person's policy, a grants row, a message) is marked as before. Reds: the B-4f57 form (every departure a
+// mark); the bare test blind to the outbox; blind to the grants rows.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -50,6 +54,8 @@ const drafter = (W, groups = ['T-a']) => ({ kind: 'agent', id: 'c-drafter', name
   msgLevelFor: (t) => { const ep = W.LIVE.find((s) => s && s.cid === t); return ep ? msgAcl.levelFor({ cid: ep.cid, groups: ep.groups || [] }, groups, () => []) : 'none'; } });
 const S1 = { cid: 'c-1', name: 'Quarterly', groups: ['T-a'] };
 const SO = { cid: 'c-other', name: 'Other', groups: ['T-b'] };
+/** a departure as the pass makes it: the row marked no longer listed, or — a row that never carried anything (§7) — gone */
+const departed = (r) => !r || Number(r.unlistedAt) > 0;
 const factWait = async (fn, ms = 3000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) return false; await new Promise((r) => setTimeout(r, 10)); } return true; };
 // a LATER pass resolves (the coalesced run ended, a fresh one ran) — a bounded fact wait on timers. It is NOT the engine's settle:
 // a finished run left in the engine's in-flight set resolves a later pass too; §5 drives the settle itself in a child process
@@ -153,6 +159,7 @@ console.log('\n§3 a departure, a return (A1) and a flicker (A2)');
   const pid = draft && draft.proposal && draft.proposal.id;
   const stateOf = (id) => { const q = (W.eng.outboxView().proposals || []).find((x) => x && x.id === id); return q ? q.state : null; };
   const st0 = stateOf(pid);
+  await W.eng.setPolicy(A, 'c-1', 'review');   // a person's setting: the row carries it, so its departure is a MARK (a bare row leaves: §7)
   W.LIVE.splice(W.LIVE.indexOf(S1), 1);
   await W.moved();
   const gone = W.row('c-1');
@@ -185,11 +192,11 @@ console.log('\n§3 a departure, a return (A1) and a flicker (A2)');
   W.eng.stop();
   const C = mk(mut("const admit = listed.filter((c) => { const en = rowOf(String(c.id)); return !en || !!en.unlistedAt; });",
     "const admit = listed.filter((c) => { const en = rowOf(String(c.id)); return !en; });", 'births only', 'births-only'), { live: [S1] });
-  await C.moved(); C.LIVE.splice(0, 1); await C.moved(); C.LIVE.push(S1); await C.moved();
+  await C.moved(); await C.eng.setPolicy(A, 'c-1', 'review'); C.LIVE.splice(0, 1); await C.moved(); C.LIVE.push(S1); await C.moved();
   ok(Number((C.row('c-1') || {}).unlistedAt) > 0, 'A1 RED CONTROL: a pass that admits only the conversations the index lacks leaves the returning one unlisted', C.row('c-1'));
   C.eng.stop();
   const K = mk(mut("          if (en && en.convCaps && en.convCaps.why === 'not-a-member') en.convCaps = { ...en.convCaps, at: 0 };\n", '', 'the stale reset undone', 'no-stale'), { live: [S1] });
-  await K.moved(); K.LIVE.splice(0, 1); await K.moved();
+  await K.moved(); await K.eng.setPolicy(A, 'c-1', 'review'); K.LIVE.splice(0, 1); await K.moved();
   await K.eng.refreshConvCaps(A, 'c-1').catch(() => {});
   K.LIVE.push(S1); await K.moved();
   await K.eng.setPolicy(A, 'c-1', 'review');
@@ -211,12 +218,12 @@ console.log('\n§4 a fresh process\'s partial roster, a roster that could not be
   ok(!!R2.row('c-2') && !R2.row('c-2').unlistedAt, '(iv) after a restart, a row the new process never saw in its roster is left to the walk — not unlisted by a filling roster', R2.row('c-2'));
   // ONE pass over a roster read that fails, settled on that run itself (its own promise — never a window; no second pass to mask
   // it: the roster read again would list the conversation again): is the conversation unlisted after it?
-  const failedRead = async (V) => { V.failNext = true; await V.eng.rosterPass(); return Number((V.row('c-1') || {}).unlistedAt) > 0; };
+  const failedRead = async (V) => { V.failNext = true; await V.eng.rosterPass(); return departed(V.row('c-1')); };
   ok(!(await failedRead(R2)) && !R2.failNext, 'a roster that could not be READ is no listing (the adapter throws, the pass skips it): the pass over it unlists nothing');
   R2.eng.stop();
   const C = mk(SEES_ALL, { live: [S1], dataDir: W.dir });
   await C.moved();
-  ok(Number((C.row('c-2') || {}).unlistedAt) > 0, '(iv) RED CONTROL: a pass that treats every row of the account as seen unlists the not-yet-listed conversation at boot', C.row('c-2'));
+  ok(departed(C.row('c-2')), '(iv) RED CONTROL: a pass that treats every row of the account as seen takes the not-yet-listed conversation as departed at boot (its bare row removed)', C.row('c-2'));
   C.eng.stop();
   const AG = fs.readFileSync(path.join(REPO, 'src/channels/agents.js'), 'utf8');
   const AGX = M.load('src/channels/agents.js', anchored(AG, "      if (!r.ok) { const { ChannelError } = require('./index.js'); throw new ChannelError('transport', 'the live roster could not be read', { retryable: true, detail: { why: 'roster-read-failed', named: true } }); }\n", "      if (!r.ok) return { conversations: [], cursor: null, complete: true };\n", 'a failed read answered as complete'), 'agents-complete');
@@ -243,7 +250,7 @@ console.log('\n§4 a fresh process\'s partial roster, a roster that could not be
     await V.moved();   // its write fails once; the next pass (a change during it, or the next broadcast) writes it
     await V.moved();
     ix.update = upd;
-    const u = Number((V.row('c-1') || {}).unlistedAt) > 0;
+    const u = departed(V.row('c-1'));
     if (E === ENG) ok(u, 'a departure whose write failed is written by the next pass — the seen set moves only once the rows are written');
     else ok(!u, 'RED CONTROL: a pass that records the seen set before its write loses the departure until the next walk');
     V.eng.stop();
@@ -357,5 +364,73 @@ console.log('\n§6 only a module that declares its listing is the roster');
   ok(added1.some((k) => !k.startsWith(`${A}/`)), `(vii) RED CONTROL: a pass that takes every account as roster-listed adds a vendor account's rows (${added1.filter((k) => !k.startsWith(`${A}/`)).slice(0, 3).join(', ') || 'none'})`, added1);
 }
 
-for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 11 })) ok(c.pass, c.name, c.detail);
+console.log('\n§7 B-f37d A3\'s last item: a row that never carried anything leaves the index when its conversation departs');
+// 主开发 r6712: the index is rows in the hub's memory, and the roster lists every session the hub starts, however brief. A row
+// of the roster-listed account that never carried anything (no message, no draft or proposal pointing at it, no grant, no policy
+// a person set) leaves by the store's own removal of one row — one journal line "key":null, no whole touch; a conversation that
+// returns is born again; a row that carries something is MARKED, as before (the outbox never reads the mark: a waiting draft
+// keeps its row). REDS: the B-4f57 form (every departure a mark); the bare test blind to the outbox; blind to the grants rows.
+const BIRTH_KEYS = new Set(['key', 'id', 'adapterId', 'vendorId', 'title', 'kind', 'participants', 'lane', 'readAt', 'createdAt', 'listedAt', 'unlistedAt', 'convCaps', 'named', 'app', 'tracked', 'lastAt', 'unread', 'anchor', 'access', 'watchers', 'filterId', 'policy', 'pendingTodoId', 'reachEntries', 'stats']);
+const CARRY = [{ cid: 'c-d', name: 'Drafted', groups: ['T-a'] }, { cid: 'c-p', name: 'Policy', groups: ['T-a'] }, { cid: 'c-g', name: 'Granted', groups: ['T-a'] }, { cid: 'c-m', name: 'Message', groups: ['T-a'] }];
+async function bareLeg(E) {
+  const W = mk(E, { live: [S1, SO, ...CARRY] });
+  await W.moved();
+  const ix = W.eng.store.index, named = [];
+  ix.onWholeTouch((why) => named.push(why));
+  // c-d: a draft points at it (the ACCOUNT's policy asks review: the row itself carries no policy)
+  const ap = await W.eng.setAccountPolicy(A, 'review').catch((e) => ({ threw: String(e && e.message || e) }));
+  const dr = await W.eng.propose(drafter(W), A, 'c-d', { text: 'waiting for the owner' });
+  const drafted = Object.values(W.eng.store.outbox.live().proposals || {}).filter((q) => q && q.key === `${A}/c-d`).map((q) => q.state);
+  // c-p: a person's policy; c-m: a message (its last instant and one unread)
+  await W.eng.setPolicy(A, 'c-p', 'review');
+  await ix.update(() => { const r = ix.rows()[`${A}/c-m`]; r.lastAt = Date.now(); r.unread = 1; ix.touch(`${A}/c-m`); });
+  // c-g: a grants row names it — and the index row carries no copy of it (each field at its birth value): the grants store alone
+  const gr = await W.eng.setGrain(A, { kind: 'conversation', convId: 'c-g' }, { access: [{ principal: { kind: 'agent', id: 'c-drafter', name: 'Drafter' }, authority: 'draft' }] }, { by: 'user' });
+  await ix.update(() => { const r = ix.rows()[`${A}/c-g`]; for (const k of Object.keys(r)) if (!BIRTH_KEYS.has(k)) delete r[k]; for (const f of ['access', 'watchers', 'reachEntries']) r[f] = []; r.filterId = null; r.policy = null; r.pendingTodoId = null; r.anchor = null; r.lastAt = null; r.unread = 0; r.stats = { hits7d: 0, msgs7d: 0 }; ix.touch(`${A}/c-g`); });
+  await ix.journalDurable();
+  const n0 = named.length, f0 = ix.flushStats();
+  W.LIVE.splice(0, W.LIVE.length);   // every conversation departs
+  await W.moved();
+  await ix.journalDurable();
+  const f1 = ix.flushStats();
+  const acts = (() => { try { return fs.readFileSync(path.join(W.dir, 'channels', 'index-acts.ndjson'), 'utf8'); } catch { return ''; } })();
+  const out = { ap: ap && ap.ok !== false, drafted, dr: dr && (dr.ok === true || !!(dr.proposal && dr.proposal.id)), grant: !!(gr && gr.ok !== false), whole: named.slice(n0), laidOut: f1.full - f0.full,
+    bare: ['c-1', 'c-other'].map((c) => W.row(c)), kept: Object.fromEntries(CARRY.map((s) => [s.cid, W.row(s.cid)])), nullLine: acts.includes(`"${A}/c-1":null`) && acts.includes(`"${A}/c-other":null`) };
+  W.LIVE.push(S1);   // c-1 comes back: born again
+  await W.moved();
+  const back = W.row('c-1'), linked = Number(((W.eng.store.adapters.live().adapters || []).find((r) => r.id === A) || {}).linkedAt) || 0;
+  out.back = back; out.bornAgain = !!back && !back.unlistedAt && back.readAt === linked;
+  W.eng.stop();
+  return out;
+}
+{
+  const b = await bareLeg(ENG);
+  ok(b.bare.every((r) => r === null) && b.nullLine && b.whole.length === 0 && b.laidOut === 0,
+    `A3: the two conversations that never carried anything left the index at their departure — one journal line "key":null each, ${b.whole.length} whole touch(es), index.json laid out ${b.laidOut} time(s)`, b);
+  ok(b.dr && b.drafted.length >= 1 && Object.values(b.kept).every((r) => !!r && Number(r.unlistedAt) > 0),
+    `A3: a row that carries something is MARKED and kept — a draft points at it (${b.drafted.join(', ')}), a person's policy, a grants row, a message`, b.kept);
+  ok(b.grant, 'A3: the grants row on c-g was written (the leg\'s premise)', b);
+  ok(b.bornAgain, 'A3: a conversation that returns is born again — a fresh row, its read mark the account\'s link instant', b.back);
+  const bareAnchor = "          if (rosterBare(rec, k, en)) { store.index.touch(k); delete store.index.rows()[k]; }   // A3: one journal line \"key\":null — born again if it returns\n";
+  const MARK = mut(bareAnchor, "          if (false) { }\n", 'every departure a mark (the B-4f57 form)', 'mark-only');
+  const mk1 = await bareLeg(MARK);
+  ok(mk1.bare.every((r) => !!r && Number(r.unlistedAt) > 0), 'A3 RED CONTROL: the B-4f57 form (every departure a mark) keeps the rows that carried nothing — the leg above would be red', mk1.bare);
+  const NO_OUTBOX = mut("    for (const p of Object.values(store.outbox.live().proposals || {})) if (p && (p.key === key || (p.adapterId === rec.id && String(p.convId) === cid))) return false;\n", '', 'the bare test blind to the outbox', 'no-outbox');
+  const no1 = await bareLeg(NO_OUTBOX);
+  ok(no1.kept['c-d'] === null, 'A3 RED CONTROL: a bare test blind to the outbox removes the row a draft points at — the leg above would be red', no1.kept);
+  const NO_GRANTS = mut("        if (CG.resourcesOf(door, base).some((r) => r === base || r.startsWith(`${base}#`))) return false;\n", '', 'the bare test blind to the grants rows', 'no-grants');
+  const ng1 = await bareLeg(NO_GRANTS);
+  ok(ng1.kept['c-g'] === null, 'A3 RED CONTROL: a bare test blind to the grants rows removes the row a grant names — the leg above would be red', ng1.kept);
+  // said, not judged: a row whose place index.json still holds (written whole since its birth) is born again through the store's
+  // own rule for a re-born key («a row re-born before its old place was rewritten»: a whole touch) — named to lane lg-providers
+  const F = mk(ENG, { live: [S1] });
+  await F.moved();
+  await F.eng.store.index.fold();
+  const fn = []; F.eng.store.index.onWholeTouch((why) => fn.push(why));
+  F.LIVE.splice(0, 1); await F.moved(); F.LIVE.push(S1); await F.moved();
+  console.log(`   (said) a flicker of a bare row index.json holds: removed, then born again — ${fn.length} whole touch(es) at the rebirth${fn.length ? ` (${fn.join(' | ')})` : ''}: the store's rule for a re-born key, named to lane lg-providers (A1)`);
+  F.eng.stop();
+}
+
+for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 14 })) ok(c.pass, c.name, c.detail);
 report();
