@@ -252,7 +252,7 @@ console.log('— §4 the healer on an R6-shaped session: it refuses the pipe duc
   if (ctl.err && /ENOENT|spawn/i.test(ctl.err)) console.log(`  - SKIP: dtach is not installed here (${ctl.err}) — the control leg needs it`);
   else ok(ctl.healed === true && ctl.killed === 1, 'CONTROL: without the refusal the healer KILLS the pipe handle (a false "silent" verdict ends a healthy session — the pre-fix shape)', ctl);
   const wsc = read('src/ws-create.js');
-  const r6 = (/\} else if \(r6Handle\) \{([\s\S]*?)setupSessionPty\(session, id, pipePtyShim\(r6Handle\)\);/.exec(wsc) || [])[1] || '';
+  const r6 = (/\} else if \(r6Handle\) \{([\s\S]*?)setupSessionPty\(session, id, pipePtyShim\(r6Handle\), \{ newWrapper: true \}\);/.exec(wsc) || [])[1] || '';   // (f) r6410: the birth names a NEW wrapper
   ok(/^\s*session\.socketPath = null;/m.test(r6), 'ws-create\'s r6Handle branch nulls the socketPath it never creates (the braces: no detector, no dead-bridge watch on a pipe)');
   ok(/^\s*_pipe: true,/m.test(read('src/pty-duck.js')), 'pipePtyShim marks its duck `_pipe` (what the healer refuses)');
 }

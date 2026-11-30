@@ -103,7 +103,7 @@ function updateSessionTodos(session, todos) {
   } catch { }
 }
 
-function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchUp = null, fence = null } = {}) {
+function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchUp = null, fence = null, newWrapper = false } = {}) {
   session.pty = ptyProcess;
 
   // LIVENESS STAMP — the ONE place every pty (local node-pty, daemonPtyShim,
@@ -151,7 +151,8 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   // (f) (lane hub-loop-stalls, 主开发 r6367): A PTY's BIRTH IS A NEW — OR RE-ATTACHED — WRAPPER PROCESS (a spawn, a restore, a re-attach,
   // a resume's new session, a restart under the same id): its caps' held copy is DROPPED here, in this turn, and PRIMED off the loop
   // (src/server/wrapper-files.js primeWrapperCaps); until it lands an ask reads the side file once, as the release did
-  if (session.mode === 'chat') { try { WF.primeWrapperCaps(BUFFERS_DIR, id, session.socketPath, { remote: !!session.host }); } catch (e) { console.warn(`[caps] ${id}: the wrapper's caps were not primed: ${e.message}`); } }
+  // r6410 (a): a birth that STARTS a new wrapper (ws-create's spawns say so) refuses the identity last taken for this session
+  if (session.mode === 'chat') { try { WF.primeWrapperCaps(BUFFERS_DIR, id, session.socketPath, { remote: !!session.host, newWrapper: !!newWrapper }); } catch (e) { console.warn(`[caps] ${id}: the wrapper's caps were not primed: ${e.message}`); } }
   if (session.mode === 'chat') {
     // Dispatch by DECLARED protocol (P4 → S5): the harness descriptor's caps
     // row NAMES the stream protocol (capsOf() IS that row — harness-contract

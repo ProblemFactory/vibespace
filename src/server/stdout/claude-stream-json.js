@@ -27,6 +27,7 @@
 const { notifyCompactionEnd } = require('../../server/compaction-watch.js');
 const { liveWallOf } = require('../../signin-model.js'); // PURE (lane signin-card-real-screen): the CLI's live login refusal, a table row   // lane worker-dispatch: endCompaction notifies the ONE observer (spelled from src/ like every require here — patched copies rebase '../../')
 const fs = require('fs');
+const WF = require('../../server/wrapper-files.js');   // (f) r6410: the held caps renewed on the wrapper's own verbs publication
 const { trimRing } = require('../../chat-ring.js');   // B-5a4d: THE ONE TRIM of a claude chat's ring (a held message's copy + its queue records are carried while owed)
 const WD = require('../../watch-door.js');   // 主开发 2026-11-19: every file watch through the one door (a refused watch is a poll, never a throw)
 const os = require('os');
@@ -630,6 +631,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             console.log(`[claude] new stream record type from the CLI: ${msg.type} (unhandled — see Diagnostics)`);
           }
           if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { session._stdinAckReceived = true; continue; }
+          // (f) r6410: THE ADVERT MOVED — the claude wrapper's own publication of its verbs (queue_changed `verbs`, written to its side file
+          // just before: chat-wrapper proveState adds the steer pair at the CLI's first state word): a difference renews the held caps
+          if (msg.type === 'queue_changed' && Array.isArray(msg.verbs)) { try { WF.noteAdvertVerbs(id, msg.verbs); } catch { } }
           if (msg.type === '_fence') continue;   // B-cd4b: a wrapper's fence record (src/said-journal.js), read back from its file — the restore's mark, never the stream's   // a nack (a torn line, lane human-cli r2) proves the pipe too; its warning rides a system/informational record
           // Remote transport state from the chat-wrapper (2.125.0): the ssh
           // pipe died and the wrapper is reconnecting to the host-side keeper

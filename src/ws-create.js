@@ -1892,7 +1892,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // (boot restore, the broken-stdin re-attach) at a file that never
             // existed; the pty's persistence story is the serve's, not ours.
             session.socketPath = null;
-            setupSessionPty(session, id, ocPty.shim);
+            setupSessionPty(session, id, ocPty.shim, { newWrapper: true });   // (f) r6410: a NEW wrapper process
           } else if (r6Handle) {
             // pipe → pty-shaped duck: setupSessionPty consumes onData(string)/
             // onExit({exitCode})/write/kill/pid; resize is a chat no-op. The
@@ -1908,8 +1908,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // Null it the way the ocPty branch does (the R6 boot re-open never
             // set one); the healer refuses a pipe duck as the belt.
             session.socketPath = null;
-            setupSessionPty(session, id, pipePtyShim(r6Handle));
-          } else setupSessionPty(session, id, createPty);
+            setupSessionPty(session, id, pipePtyShim(r6Handle), { newWrapper: true });
+          } else setupSessionPty(session, id, createPty, { newWrapper: true });   // (f) r6410: each spawn is a NEW wrapper process
 
           session._cwdRecreated = cwdRecreated; // B-7812: prompt-context tells the agent once
           activeSessions.set(id, session);

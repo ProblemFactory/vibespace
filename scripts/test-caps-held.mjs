@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// test-caps-held.mjs — A WRAPPER's CAPS ARE A FACT OF ITS PROCESS, HELD IN MEMORY (lane hub-loop-stalls, (f) of 主开发 r6052; the form
-// r6367 corrected). Every wrapper sets meta.caps ONCE at the top of its script, so the caps a running wrapper adverts never change while
-// it runs. The thirteen synchronous callers of src/server/wrapper-files.js wrapperCaps (a delivery's routing, one of them over EVERY
+// test-caps-held.mjs — A WRAPPER's CAPS, HELD IN MEMORY, ANSWER WHAT THE RELEASE's READ WOULD AT EVERY ASK (lane hub-loop-stalls, (f)
+// of 主开发 r6052; the form r6367 corrected; r6410's cure). Every wrapper sets meta.caps at the top of its script and ONE writes them again
+// in the same process (the census, ⑪: chat-wrapper proveState adds the steer pair at the CLI's first state word, writes its side file,
+// then publishes queue_changed with its verbs). The thirteen synchronous callers of src/server/wrapper-files.js wrapperCaps (a delivery's routing, one of them over EVERY
 // session; the permission rules; the pool; a person's send; ws-handler) read them from a copy held per session: dropped and PRIMED off
 // the loop at each pty's birth (session-stdout setupSessionPty), taken only when the side file names a LIVE wrapper process, dropped with
-// the session's files. NO JUDGEMENT CHANGES: an ask before the copy lands reads the file once, as the release did. The witness
+// the session's files, RENEWED when the stream's publication of the verbs differs. NO JUDGEMENT CHANGES: an ask before the copy lands
+// reads the file once, as the release did. The witness
 // throughout is the tree's own: src/server/loop-blame.js's wrapper of every synchronous fs call of this main thread.
 //   ① THE STEADY STATE — a delivery's loop over N sessions answers from the copies: ZERO synchronous calls, every answer the release's.
 //      RED: the release (no copy held): N reads of N side files, each with its resolver's existence check.
@@ -18,8 +20,15 @@
 //      with no walk of /proc per ask. RED: the release walks /proc at every ask (a socket path given).
 //   ⑥ THE END: the session's files removed ⇒ its copy dropped. THE BOUND: a side file that never names a live process ⇒ said by
 //      name, and each ask reads the file, as the release did.
-//   ⑦ THE WIRING: setupSessionPty primes for a chat session before its consumer; removeWrapperFiles drops; the thirteen callers read
-//      through wrapperCaps.
+//   ⑦ THE WIRING: setupSessionPty primes for a chat session before its consumer (ws-create's spawns name a NEW wrapper); the claude
+//      consumer renews on queue_changed's verbs; removeWrapperFiles drops; the thirteen callers read through wrapperCaps.
+//   ⑧ THE ADVERT MOVES INSIDE ONE PROCESS (r6410's must) — through the REAL callers (user-input's send door: the group hand-over's
+//      steer judgement; ws-handler's queue press): the boot's hold verbs refuse steer, the proven verbs after the publication steer (the
+//      gap reading the file once). RED: the tip's frozen copy (the publication not heeded) keeps refusing.
+//   ⑨ LIVENESS IS A PID AND ITS START (r6410 (a)): a NEW wrapper's birth while the OLD process still lives does not take the old file
+//      (RED: the tip's pid-only liveness takes it); a reused pid (another start) is never taken.
+//   ⑩ A PAIRED CONVERSATION (r6410 (c)): the held answer equals the release's, field by field, for each caller kind.
+//   ⑪ THE CENSUS of every caps write in every wrapper script: the one after a start is proveState's, followed by its publication.
 import './scratch.mjs';   // FIRST (§113): the re-home before any of this suite's code
 import fs from 'node:fs';
 import os from 'node:os';
@@ -38,7 +47,8 @@ const alive = async (p) => { const k = setInterval(() => { }, 20); try { return 
 const sleep = (ms) => alive(new Promise((r) => setTimeout(r, ms)));
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-caps-held-'));
 const BUF = path.join(TMP, 'session-buffers'); fs.mkdirSync(BUF, { recursive: true });
-const PROC = path.join(TMP, 'proc'); fs.mkdirSync(PROC, { recursive: true });   // a stand-in /proc: <pid>/cmdline
+const PROC = path.join(TMP, 'proc'); fs.mkdirSync(PROC, { recursive: true });   // a stand-in /proc: <pid>/cmdline, <pid>/stat, the boot id
+const BOOT = 'boot-caps-held-0001'; fs.mkdirSync(path.join(PROC, 'sys', 'kernel', 'random'), { recursive: true }); fs.writeFileSync(path.join(PROC, 'sys', 'kernel', 'random', 'boot_id'), BOOT + '\n');
 
 // THE WITNESS: the tree's own wrapper of every synchronous fs call of this thread, installed before the product loads
 const LB = require(path.join(REPO, 'src/server/loop-blame.js'));
@@ -50,11 +60,19 @@ const words = (calls) => (calls.length ? calls.map((c) => `${c.fn} ${path.basena
 
 const WF = require(path.join(REPO, 'src/server/wrapper-files.js'));
 let pidSeq = 4194304 + 100;   // above every pid_max a stand-in /proc entry is all that names it
-const liveWrapper = () => { const pid = ++pidSeq; fs.mkdirSync(path.join(PROC, String(pid)), { recursive: true }); fs.writeFileSync(path.join(PROC, String(pid), 'cmdline'), ['node', '/opt/vibespace/data/bin/chat-wrapper.js', 'x.buf', 'x.json'].join('\0')); return pid; };
-const deadPid = () => ++pidSeq;   // no /proc entry: the previous process, gone
+// a process in the stand-in /proc: its stat (field 22 = its start, after a comm with a parenthesis) and its command line
+const procOf = (pid, start, { cmd = ['node', '/opt/vibespace/data/bin/chat-wrapper.js', 'x.buf', 'x.json'], state = 'S' } = {}) => {
+  fs.mkdirSync(path.join(PROC, String(pid)), { recursive: true });
+  const rest = [state, '1', String(pid), String(pid), '0', '-1', '4194560']; while (rest.length < 19) rest.push('0'); rest[19] = String(start); rest.push('0', '0');
+  fs.writeFileSync(path.join(PROC, String(pid), 'stat'), `${pid} (node (x)) ${rest.join(' ')}\n`);
+  fs.writeFileSync(path.join(PROC, String(pid), 'cmdline'), cmd.join('\0'));
+};
+let startSeq = 1000;
+const liveWrapper = () => { const pid = ++pidSeq, start = ++startSeq; procOf(pid, start); return { pid, start }; };
+const deadPid = () => ({ pid: ++pidSeq, start: ++startSeq });   // no /proc entry: the previous process, gone
 const CAPS_A = { frameFile: true, peerMessage: false, inputQueue: false };
 const CAPS_B = { frameFile: true, peerMessage: true, inputQueue: true, queueVerbs: ['remove', 'steer', 'steer-all', 'reorder'], queueResync: true };
-const side = (id, pid, caps) => fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ pid, startedAt: Date.now(), mode: 'chat', caps }));
+const side = (id, w, caps) => fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ pid: w.pid, pidStart: 'l' + w.start, pidBoot: BOOT, startedAt: Date.now(), mode: 'chat', caps }));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const releaseAnswer = (id, sock = null) => WF.capsOfMeta((() => { try { return JSON.parse(fs.readFileSync(path.join(BUF, id + '.json'), 'utf8')); } catch { return null; } })());
 const prime = (id, o = {}) => WF.primeWrapperCaps(BUF, id, o.sock || null, { procDir: PROC, everyMs: 20, boundMs: 2000, log: () => { }, ...o });
@@ -112,7 +130,7 @@ console.log('— ③ A SPAWN WHOSE FIRST READ MEETS THE PREVIOUS PROCESS\'s FILE
   const pidB = liveWrapper(); side(id, pidB, CAPS_B);   // the new process writes its own
   const got = await alive(p);
   const after = syncIn(() => WF.wrapperCaps(BUF, id, null));
-  ok(got && got.pid === pidB && after.calls.length === 0 && same(after.r, releaseAnswer(id)) && after.r.inputQueue === true, `the new process's file taken once it is there (pid ${got && got.pid}): its caps, read nothing on the loop`);
+  ok(got && got.pid === pidB.pid && after.calls.length === 0 && same(after.r, releaseAnswer(id)) && after.r.inputQueue === true, `the new process's file taken once it is there (pid ${got && got.pid}): its caps, read nothing on the loop`);
 }
 
 console.log('— ④ A RESTARTED WRAPPER\'s FIRST SEND is judged on the new process\'s caps');
@@ -161,19 +179,125 @@ console.log('— ⑥ THE END and THE BOUND');
   const said = [];
   const got = await alive(WF.primeWrapperCaps(BUF, idb, null, { procDir: PROC, everyMs: 20, boundMs: 120, log: (l) => said.push(l) }));
   const after = syncIn(() => WF.wrapperCaps(BUF, idb, null));
-  ok(got === null && said.some((l) => l.includes(`[caps] ${idb}: its wrapper's caps were not held within 120 ms (its side file names no live wrapper process)`)) && same(after.r, releaseAnswer(idb)) && after.calls.some((c) => c.fn === 'readFileSync'), 'a side file that never names a live wrapper: said by name at the bound, and each ask reads the file, as the release did');
+  ok(got === null && said.some((l) => l.includes(`[caps] ${idb}: its wrapper's caps were not held within 120 ms (its side file names no live wrapper process by its pid and start)`)) && same(after.r, releaseAnswer(idb)) && after.calls.some((c) => c.fn === 'readFileSync'), 'a side file that never names a live wrapper: said by name at the bound, and each ask reads the file, as the release did');
 }
 
 console.log('— ⑦ THE WIRING');
 {
   const ss = read('src/server/session-stdout.js'), wf = read('src/server/wrapper-files.js');
-  const i = ss.indexOf('WF.primeWrapperCaps(BUFFERS_DIR, id, session.socketPath, { remote: !!session.host })'), j = ss.indexOf("    const streamProto = capsOf(session.backend).streamProtocol;");
+  const i = ss.indexOf('WF.primeWrapperCaps(BUFFERS_DIR, id, session.socketPath, { remote: !!session.host, newWrapper: !!newWrapper })'), j = ss.indexOf("    const streamProto = capsOf(session.backend).streamProtocol;");
   const fnAt = ss.lastIndexOf('function setupSessionPty(', i);
   ok(i > 0 && j > i && fnAt > 0 && ss.indexOf('\nfunction ', fnAt + 10) > j && /if \(session\.mode === 'chat'\) \{ try \{ WF\.primeWrapperCaps/.test(ss), 'setupSessionPty primes a chat session\'s caps at its pty\'s birth, before its stream consumer is chosen');
   ok(/function removeWrapperFiles\(BUFFERS_DIR, id\) \{\n  dropWrapperCaps\(id\);/.test(wf), 'removeWrapperFiles (every end path\'s one list) drops the copy');
+  const cs = read('src/server/stdout/claude-stream-json.js'), wc = read('src/ws-create.js');
+  ok(/if \(msg\.type === 'queue_changed' && Array\.isArray\(msg\.verbs\)\) \{ try \{ WF\.noteAdvertVerbs\(id, msg\.verbs\); \} catch \{ \} \}/.test(cs) && /const WF = require\('\.\.\/\.\.\/server\/wrapper-files\.js'\);/.test(cs),
+    'the claude consumer hands every queue_changed carrying verbs to noteAdvertVerbs (r6410: the wrapper\'s own publication, after its side file)');
+  ok((wc.match(/setupSessionPty\(session, id, [^\n]*\{ newWrapper: true \}\)/g) || []).length === 3 && /primeWrapperCaps\(BUFFERS_DIR, id, session\.socketPath, \{ remote: !!session\.host, newWrapper: !!newWrapper \}\)/.test(ss),
+    'ws-create\'s three spawns name a NEW wrapper process at the birth, and setupSessionPty hands it to the prime (r6410 (a))');
   const CLASS = { 'src/server/conversation-deliver.js': 4, 'src/server/permission-rules.js': 1, 'src/server/usage-pool-engine.js': 2, 'src/server/user-input.js': 3, 'src/ws-handler.js': 3 };
   const counts = Object.fromEntries(Object.keys(CLASS).map((f) => [f, read(f).split('\n').filter((l) => /\bwrapperCaps\(/.test(l) && !/^\s*(\*|\/\/)/.test(l)).length]));   // code lines, never a comment's
   ok(Object.entries(CLASS).every(([f, n]) => counts[f] === n), `the thirteen callers read through wrapperCaps, none around it (${JSON.stringify(counts)})`);
+}
+
+console.log('— ⑧ THE ADVERT MOVES INSIDE ONE PROCESS (r6410): through the REAL send door and the REAL queue press');
+{
+  const HOLD = ['remove', 'reorder', 'edit'], PROVEN = ['remove', 'steer', 'steer-all', 'reorder', 'edit'];   // chat-wrapper's CLAUDE_HOLD_VERBS / CLAUDE_QUEUE_VERBS
+  const capsWith = (verbs) => ({ frameFile: true, inputQueue: true, queueVerbs: verbs, receipts: true });
+  const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
+  const ad = new ClaudeCodeAdapter({ buffersDir: BUF });
+  const { createUserInputSender } = require(path.join(REPO, 'src/server/user-input.js'));
+  const WSH = require(path.join(REPO, 'src/ws-handler.js'));
+  const scene = (id) => {
+    const wrote = [], lines = [], frames = [];
+    const session = { pty: { write: (t) => wrote.push(String(t)) }, mode: 'chat', backend: 'claude', buffer: '', _turnLive: true, socketPath: null, clients: new Map(), name: 'caps scene', sockName: 'cw-' + id };
+    const sessions = new Map([[id, session]]);
+    const send = createUserInputSender({ activeSessions: sessions, adapterRegistry: { get: () => ad }, BUFFERS_DIR: BUF, broadcastToSession() { }, feedLive() { }, autoResume: null, reattachLocalPty() { }, ptyQuietSince: () => false, writeSessionInput: (s, l) => lines.push(l), log() { } }).send;
+    const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, adapterRegistry: { get: () => ad }, BUFFERS_DIR: BUF, SOCKETS_DIR: TMP, fs, path, os, telemetry: { record() { } },
+      serverNotice: () => 1, activeSessionsPayload: () => [], broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { },
+      readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), readLayouts: () => ({}), writeLayouts() { } },
+      { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+    const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
+    WSH.registerWsHandler(wss, ctx);
+    const h = {}, sock = { readyState: 1, bufferedAmount: 0, send: (t) => frames.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } };
+    wss.clients.add(sock); on.connection(sock);
+    const press = async () => {
+      const n = frames.length, w = wrote.length;
+      await h.message(JSON.stringify({ type: 'queue-op', op: 'steer', id: 'q-1', sessionId: id }));
+      for (let k = 0; k < 6; k++) await sleep(5);
+      const refused = frames.slice(n).find((f) => f.type === 'error' && f.code === 'queue-op-unsupported');
+      return { refused: refused ? refused.reason : null, sent: wrote.length > w };
+    };
+    const handOver = () => { const r = send(id, 'a group message', { msgId: 'h-' + Math.random().toString(36).slice(2, 7), origin: 'group-handover' }); return r && r.code === 'not_steerable' ? 'refused' : 'steered'; };
+    return { press, handOver };
+  };
+  const run = async (id, heed) => {
+    const w = liveWrapper(); side(id, w, capsWith(HOLD));   // a brand-new claude conversation: its wrapper booted with the hold verbs
+    await alive(prime(id));
+    const S = scene(id);
+    const boot = { hand: S.handOver(), press: await S.press() };
+    side(id, w, capsWith(PROVEN));   // the CLI's first state word: proveState writes the proven verbs, then publishes queue_changed
+    const renew = heed ? WF.noteAdvertVerbs(id, PROVEN) : null;   // what the claude consumer does with that record
+    const g0 = WF.capsGapReads();
+    const gap = S.handOver();
+    const gapReads = WF.capsGapReads() - g0;
+    if (renew) await alive(renew);
+    const proven = { hand: S.handOver(), press: await S.press() };
+    return { boot, renewed: !!renew, gap, gapReads, proven, release: releaseAnswer(id).queueVerbs.includes('steer') };
+  };
+  const r = await run('w-prove', true);
+  ok(r.boot.hand === 'refused' && r.boot.press.refused === 'wrapper-verb-skew' && r.renewed && r.gap === 'steered' && r.gapReads === 1 && r.proven.hand === 'steered' && r.proven.press.refused === null && r.proven.press.sent && r.release,
+    'the claude wrapper proves its turn state (the steer pair added in the SAME process): before it, the hand-over and the steer press are refused as at the release; after its publication the hand-over steers (the gap reading the file once) and the press reaches the wrapper', r);
+  const red = await run('w-prove-red', false);
+  ok(red.boot.hand === 'refused' && red.proven.hand === 'refused' && red.proven.press.refused === 'wrapper-verb-skew' && red.release,
+    'RED — the tip (the publication not heeded, the copy frozen at the boot file): the hand-over stays refused «not steerable» and the steer press refused «an older build», though the file the release reads says steer', red);
+}
+
+console.log('— ⑨ LIVENESS IS A PID AND ITS START (r6410 (a))');
+{
+  const id = 'w-old-alive', wA = liveWrapper(); side(id, wA, CAPS_A);
+  await alive(prime(id));
+  const p = prime(id, { newWrapper: true });   // a NEW wrapper's birth — the old process still lives, its file still there
+  await sleep(80);
+  const meanwhile = syncIn(() => WF.wrapperCaps(BUF, id, null));
+  const wB = liveWrapper(); side(id, wB, CAPS_B);
+  const got = await alive(p);
+  ok(meanwhile.calls.some((c) => c.fn === 'readFileSync' && c.file.endsWith(id + '.json')) && got && got.pid === wB.pid && got.inputQueue === true,
+    `a NEW wrapper's birth while the OLD process (pid ${wA.pid}) still lives: its file is not taken (the asks read the file, as the release did); the new process's (pid ${wB.pid}) taken once there`);
+  const M = mutantCopies('caps-held-pidonly', REPO);
+  const MW = M.load('src/server/wrapper-files.js', anchored(read('src/server/wrapper-files.js'), '      if (remote || (ident && !sameIdent(ident, retired))) {', '      if (remote || ident) {', 'the previous process refused'), 'pid-only');
+  const idr = 'w-old-alive-red', wR = liveWrapper(); side(idr, wR, CAPS_A);
+  await alive(MW.primeWrapperCaps(BUF, idr, null, { procDir: PROC, everyMs: 20, boundMs: 2000, log: () => { } }));
+  const gotR = await alive(MW.primeWrapperCaps(BUF, idr, null, { procDir: PROC, everyMs: 20, boundMs: 2000, log: () => { }, newWrapper: true }));
+  ok(!!gotR && gotR.pid === wR.pid && gotR.inputQueue === false, `RED — the tip's liveness (a live pid is enough): the new wrapper's birth takes the OLD process's file (pid ${gotR && gotR.pid}, no queue) at its first read`);
+  const idu = 'w-reused', wU = liveWrapper(); procOf(wU.pid, wU.start + 777);   // the pid now names ANOTHER process (another start)
+  side(idu, wU, CAPS_B);
+  const said = []; const gotU = await alive(WF.primeWrapperCaps(BUF, idu, null, { procDir: PROC, everyMs: 20, boundMs: 100, log: (l) => said.push(l) }));
+  ok(gotU === null && said.some((l) => l.includes('names no live wrapper process by its pid and start')), 'a reused pid (the same number, another start) is never taken: said at the bound, the asks read the file');
+}
+
+console.log('— ⑩ A PAIRED CONVERSATION (r6410 (c)): the held answer equals the release\'s, field by field, for each caller kind');
+{
+  const id = 'w-paired-kinds', sock = '/run/vibespace/paired-sock-2';
+  await alive(prime(id, { remote: true, sock }));
+  const held = syncIn(() => WF.wrapperCaps(BUF, id, sock)).r;
+  const rel = WF.wrapperCaps(BUF, id + '-release', sock, { procDir: PROC });
+  const KINDS = { 'the delivery\'s routing (conversation-deliver)': ['peerMessage', 'frameFile'], 'holderOf (conversation-deliver)': ['pid'], 'the attach re-ask (noteAttached)': ['queueResync'],
+    'the permission rules': ['permissionRules'], 'the pool (resetCreditKey / read-first)': ['caps'], 'a person\'s send and the queue press': ['inputQueue', 'queueVerbs'], 'the attach advert (ws-handler)': ['notificationSteer', 'responseStyle', 'startedAt', 'reason'] };
+  const diff = Object.entries(KINDS).filter(([, fields]) => fields.some((f) => !same(held[f], rel[f]))).map(([k]) => k);
+  ok(diff.length === 0 && same(held, rel), `a paired conversation's held answer equals the release's for every caller kind (${Object.keys(KINDS).length} kinds, ${Object.values(KINDS).flat().length} fields)`, { diff, held, rel });
+}
+
+console.log('— ⑪ THE CENSUS: every caps write in every wrapper script');
+{
+  const sites = (f) => read(f).split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /meta\.caps\.[A-Za-z]+\s*=[^=]|meta\.caps\s*=[^=]/.test(l) && !/^\s*(\/\/|\*)/.test(l)).map(([n, l]) => l.trim().replace(/;.*$/, ''));
+  const KNOWN = {
+    'data/bin/chat-wrapper.js': ['meta.caps.receipts = true', 'meta.caps.undeliveredActs = 1', 'if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION', "try { CF = require(path.join(__dirname, '..', '..', 'src', 'conversation-facts.js'))", 'meta.caps.queueVerbs = CLAUDE_QUEUE_VERBS'],
+    'data/bin/codex-chat-wrapper.js': ['if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION'], 'data/bin/acp-wrapper.js': [], 'data/bin/agy-wrapper.js': [],
+  };
+  const got = Object.fromEntries(Object.keys(KNOWN).map((f) => [f, sites(f)]));
+  const cw = read('data/bin/chat-wrapper.js'), i = cw.indexOf('function proveState() {'), body = cw.slice(i, cw.indexOf('\n}\n', i));
+  ok(same(got, KNOWN) && /meta\.caps\.queueVerbs = CLAUDE_QUEUE_VERBS;[\s\S]*persistMeta\(\);[\s\S]*publishQueue\(\);/.test(body) && /record\('queue_changed', \{ items, turn_id: null, verbs: queueVerbs\(\) \}\);/.test(cw),
+    'the census by reading: every caps write in the four wrapper scripts is at its start but ONE — chat-wrapper\'s proveState, which writes the side file and THEN publishes queue_changed with its verbs (the renewal\'s fact); a new caps write anywhere goes red here, named', got);
 }
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { }
