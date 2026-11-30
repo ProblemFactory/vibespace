@@ -401,7 +401,8 @@ export function inboxModel(app) {
     // just-reopened conversation cannot take yet carries its words as a key (`words`) — said in the page's language (batch 20 cure)
     // B-3dc8 r6502 (g): the route could not place the failure (the send was called; its fate unknown) — never «could not reply», which
     // invites a second send: the app's own words, look at the conversation first; the box keeps the text
-    if (r && r.mayHaveSent) { showToast(t('It may have been sent — look at the conversation before sending again.'), { type: 'warn', duration: 12000 }); return false; }
+    // r6552 (8): the caller's own failure words carry it (a press that changed something says so), and the box's note keeps it after the toast
+    if (r && r.mayHaveSent) { const may = t('It may have been sent — look at the conversation before sending again.'); replyFailures.set(id, { code: 'may_have_sent', why: may }); showToast(failWords ? failWords(may) : may, { type: 'warn', duration: 12000 }); return false; }
     const why = r && r.code === 'bad_image' && r.picture ? pictureRefusalText([r.picture], t) : r && r.words && r.words.key ? t(r.words.key, r.words.params || {}) : r && r.i18n && r.i18n.key ? t(r.i18n.key, i18nParams(r.i18n)) : r && r.error ? t(r.error) : t('server unreachable');   // B-a5a4 follow-up r2: a refusal naming an account (its i18n); batch 20's: a picture by its harness's numbers, a reopen's words
     replyFailures.set(id, { code: (r && r.code) || 'unreachable', why });
     if (r && r.reopened && r.sessionId) openReopened(r, at); // reopened, but the reply did not go: the conversation is open — show it

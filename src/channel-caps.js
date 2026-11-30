@@ -905,7 +905,7 @@ function reactReadText(grant, { t = defaultT, vendor = '' } = {}) {
 function identityWarningText(warn, { t = defaultT } = {}) {
   const w = warn || {};
   if (w.level !== 'warn') return '';
-  if (w.verbatim) return String(w.verbatim);
+  if (w.verbatim) return t(String(w.verbatim));   // B-3dc8 r6552 (5): the adapter's own sentence in the reader's language (each has its zh and ja rows)
   return w.marking === 'marked'
     ? t('The recipient sees this as sent by the app, not by you.')
     : t('It is not verified whose name the recipient sees on this message.');

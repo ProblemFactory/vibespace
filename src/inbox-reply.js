@@ -181,7 +181,8 @@ function replyBoxView(rs, failure = null) {
   const r = rs && typeof rs === 'object' ? rs : {};
   const reopen = !r.enabled && REOPEN_CODES.includes(r.code);
   const f = failure && typeof failure === 'object' && typeof failure.why === 'string' && failure.why ? failure : null;
-  const note = f ? { key: f.code === 'resume_failed' ? 'Could not reopen the conversation: {why}' : 'Could not reply: {why}', why: f.why }
+  // B-3dc8 r6552 (8): a reply whose fate is unknown (the route's mayHaveSent) is never «could not reply» — the app's own sentence stays under the box
+  const note = f ? { key: f.code === 'resume_failed' ? 'Could not reopen the conversation: {why}' : f.code === 'may_have_sent' ? 'It may have been sent — look at the conversation before sending again.' : 'Could not reply: {why}', why: f.why }
     : !r.enabled && r.why ? { key: String(r.why) } : null;
   return {
     reopen, note,
