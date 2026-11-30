@@ -36,6 +36,14 @@ const ok = (name, cond, got) => { if (typeof name !== 'string' || name === '' ||
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (cond, ms) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await sleep(20); return cond(); };   // the condition, not a clock
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dir-slice-remote-'));
+// B-3dbd (r6533, lane lg-providers): a wait that judges a HEALTHY run ends on its fact under a generous bound (FACT_MS) whose expiry is
+// a NAMED harness line, never the leg's verdict (was: a healthy sh+ls killed at 3 s, the listing of / at 8 s with its rejection uncaught,
+// the stand-in scene's waits read on at 3 s); ④'s slow folder is HELD by a gate the leg opens after its first reply (was: sleep 0.3
+// against the hub's 200 ms — two clocks 100 ms apart)
+const FACT_MS = 20000;
+const harness = (what) => ok(`the suite waited ${FACT_MS} ms for ${what} — it never came (a harness line, never the leg's verdict)`, false);
+const SLOWGATE = path.join(TMP, 'slow.gate'), SLOW2GATE = path.join(TMP, 'slow2.gate');
+const HOMEHOLD = path.join(TMP, 'home.hold');   // B-3dbd (r6533): present ⇒ the home's own listing is HELD 400 ms (the placed stall of the healthy-run leg)
 
 console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source there never costs a healthy typed folder its listing — the state in the hub ──');
 {
@@ -61,7 +69,7 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
   fs.writeFileSync(path.join(FB, 'grep'), `#!/bin/sh\nfor a; do case "$a" in */net/package.json|*/pkgl/package.json) ${STALL};; esac; done\nexec ${realGrep} "$@"\n`, { mode: 0o755 });
   const realStat = ['/usr/bin/stat', '/bin/stat'].find((p) => fs.existsSync(p));   // (r949) a test of the mount child «stallm» (its stat) is the placed stall
   fs.writeFileSync(path.join(FB, 'stat'), `#!/bin/sh\nfor a; do case "$a" in */stallm) ${STALL};; esac; done\nexec ${realStat} "$@"\n`, { mode: 0o755 });
-  const OVR = `ls1() { case "$1" in "$H"/net|"$H"/net/*|"$H"/dead|"$H"/dead/*) ${STALL};; "$H"/slow|"$H"/slow2) sleep 0.3; ls1_real "$@";; *) ls1_real "$@";; esac; }\npr() { case "$1" in "$H"/net/*|"$H"/lost) ${STALL};; *) pr_real "$@";; esac; }\n`;
+  const OVR = `ls1() { case "$1" in "$H"/net|"$H"/net/*|"$H"/dead|"$H"/dead/*) ${STALL};; "$H") [ ! -e '${HOMEHOLD}' ] || sleep 0.4; ls1_real "$@";; "$H"/slow) while [ ! -e '${SLOWGATE}' ]; do sleep 0.02; done; ls1_real "$@";; "$H"/slow2) while [ ! -e '${SLOW2GATE}' ]; do sleep 0.02; done; ls1_real "$@";; *) ls1_real "$@";; esac; }\npr() { case "$1" in "$H"/net/*|"$H"/lost) ${STALL};; *) pr_real "$@";; esac; }\n`;
   const INM = 'inm() { case "$NL$2$NL" in *"$NL$1$NL"*) return 0;; esac; return 1; }';
   const plant = (script, { mount = true } = {}) => anchored(anchored(anchored(script, '\nls1() {', '\nls1_real() {', 'B-99b9 the lister renamed'), '\npr() {', '\npr_real() {', 'B-99b9 the prober renamed'),
     INM, INM + (mount ? '\nMP="$MP$NL$H/net$NL' + REALMH + '/real/stallm"' : '') + '\n' + OVR, 'B-99b9 the plant after the mount table');
@@ -157,11 +165,22 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     // stalls on it — only a read through that link reaches it); the home listing ends
     const homeScript = DSS.sliceScript({ list: ['~'], files: false });
     const [pk0, pk] = await Promise.all([
-      shOf(plant(homeScript), 3000).then((o) => ({ done: DSS.parseSlice(o).done }), (e) => ({ killed: !!(e && e.killed) })),
+      shOf(plant(homeScript), FACT_MS).then((o) => ({ done: DSS.parseSlice(o).done }), (e) => { if (e && e.killed) harness('the healthy home listing to end'); return { killed: !!(e && e.killed) }; }),
       shOf(plant(anchored(homeScript, '[ ! -L "$e/package.json" ] && ', '', 'B-99b9 the marker link followed')), 600).then(() => ({ killed: false }), (e) => ({ killed: !!(e && e.killed) })),
     ]);
     ok('B-99b9 (r949) a child\'s marker file is never read THROUGH A LINK named like it (~/pkgl/package.json): the home listing ends — RED CONTROL: the link followed (the release\'s road) stalls on it, killed at 600 ms',
       pk0.done === true && pk.killed === true, { pk0, pk });
+    // B-3dbd (r6533): THE HEALTHY RUN'S WINDOW PLACED AT WILL — the home's own listing HELD 400 ms (a stall in its own window): the leg's
+    // wait (FACT_MS) reads it to its end; RED CONTROL, kept: the release's bound (3 s, scaled to 200 ms) under the same stall kills the
+    // same healthy run — the clock's verdict on a run that was never stuck
+    fs.writeFileSync(HOMEHOLD, '');
+    const [hf, hc] = await Promise.all([
+      shOf(plant(homeScript), FACT_MS).then((o) => ({ done: DSS.parseSlice(o).done }), (e) => { if (e && e.killed) harness('the held home listing to end'); return { killed: !!(e && e.killed) }; }),
+      shOf(plant(homeScript), 200).then((o) => ({ done: DSS.parseSlice(o).done, killed: false }), (e) => ({ killed: !!(e && e.killed) })),
+    ]);
+    fs.rmSync(HOMEHOLD, { force: true });
+    ok('B-3dbd (r6533): the healthy home listing HELD 400 ms (placed at will) — the leg\'s wait reads it to its end; RED CONTROL: the release\'s bound (3 s, scaled to 200 ms) under the same stall kills the same healthy run',
+      hf.done === true && hc.killed === true, { hf, hc });
     // 3. A LINK NEVER FOLLOWED: ~/work/two → ../hop1 → net/inner (into the stalled mount): the parent listing lands, the link by its target as written
     const L3 = await landedAsk('h-99a', () => field('h-99a', '~/work/'), path.join('home', 'me', 'work')), a3 = L3.again;   // r2691
     const UC = (a3.listing || {}).unchecked || {}, LK = (a3.listing || {}).links || {}, D3 = (a3.listing || {}).dirs || {};
@@ -178,7 +197,7 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     const L3r = stubbed.sliceListing({ home: MH, machine: 'h-99a', dirs: [{ path: path.join(MH, 'work'), exists: true, isDir: true, kids: [{ name: 'deploy', git: false, link: path.join(MH, 'tools', 'deploy.sh'), unchecked: true }] }] });
     ok('RED CONTROL: the road that made every link a folder (the unchecked branch cut) STUBS the file link\'s target as a folder (~/tools/deploy.sh in the dirs)', !!L3r.dirs['~/tools/deploy.sh'] && L3r.links['~/work/deploy'] === '~/tools/deploy.sh', Object.keys(L3r.dirs));
     // (M2) listing «/»: its children are /x (never //x), so the machine's own mount points directly under / are said by name only
-    const rootOut = await shOf(DSS.sliceScript({ list: ['/'] }), 8000);
+    const rootOut = await shOf(DSS.sliceScript({ list: ['/'] }), FACT_MS).catch((e) => { harness(`the listing of «/» to end (${String((e && e.message) || e).slice(0, 80)})`); return ''; });
     const rootRow = DSS.parseSlice(rootOut).dirs.find((d) => d.path === '/') || { kids: [] };
     ok('B-99b9 listing / on that machine: /proc (a mount point in its own table) is a child said by NAME ONLY (flagged `mount`), never tested — the children are /x, never //x', rootRow.kids.some((k) => k.name === 'proc' && k.mount === true), rootRow.kids.filter((k) => k.mount).map((k) => k.name));
     // (M3) ONE TYPED ASK A TYPED FOLDER: a relative text against a healthy base and a dead one — the healthy one lands, NOT partial, the dead one said late
@@ -191,7 +210,8 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     ok(`B-99b9 THE CAP: «x/» against six bases asks ${asked} typed folders (the cap 4, the bases' order) and NAMES the two past it unread (rowsCapped 4, sourcesUnread ~/b5/x ~/b6/x), never dropped`,
       asked === 4 && a3d.rowsCapped === 4 && ['~/b5/x', '~/b6/x'].every((p) => (a3d.sourcesUnread || []).includes(p)), { asked, capped: a3d.rowsCapped, unread: a3d.sourcesUnread });
     // 4. SLOW IS NOT HUNG: a typed folder that lists in 0.3 s (past the hub's wait) — partial, never marked; its landing KEPT for the next ask
-    const a4 = await field('h-99b', '~/slow/');
+    const a4 = await field('h-99b', '~/slow/');   // its run HELD at the gate: the first reply is partial by the fact, not by a margin
+    fs.writeFileSync(SLOWGATE, '');
     const e4 = () => [...(hmOf('h-99b')._sliceCache.get('h-99b').r1.values())].find((e) => e.raw && e.raw.dirs.some((d) => d.path.endsWith('/slow')));
     const landed4 = await until(() => !!e4(), 10e3);   // r2789: the slow run's landing waited on as a fact (its run carries the net — never killed for being slow)
     const notHung4 = ![...hmOf('h-99b')._sliceCache.get('h-99b').hung.keys()].includes('~/slow');   // its read: «never marked» read off the hub's own hung marks
@@ -200,7 +220,8 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
       a4.partial === true && landed4 && notHung4 && !a4b.verdict && listed(a4b, '~/slow', 'kid') && a4b.partial === false, { landed4, notHung4, a4: [a4.partial, a4.verdict], a4b: [a4b.partial, a4b.verdict] });
     // 5. TEN ASKS IN TWO SECONDS ARE ONE R1 (joined)
     const n0 = runs.filter((r) => r.id === 'h-99b' && r.sc.includes("ls1 \"$H\"'/slow2'")).length;
-    await Promise.all(Array.from({ length: 10 }, (_, i) => sleep(i * 20).then(() => field('h-99b', '~/slow2/'))));
+    await Promise.all(Array.from({ length: 10 }, (_, i) => sleep(i * 20).then(() => field('h-99b', '~/slow2/'))));   // the run HELD at its gate while the ten ask
+    fs.writeFileSync(SLOW2GATE, '');
     const n1 = runs.filter((r) => r.id === 'h-99b' && r.sc.includes("ls1 \"$H\"'/slow2'")).length;
     ok(`B-99b9 ten asks for one typed folder within a second are ONE run there (${n1 - n0}): the run in flight is joined`, n1 - n0 === 1, { runs: n1 - n0 });
     // 6. A TYPED FOLDER THAT IS ITSELF HUNG: marked only when its run never lands by the run's own bound; 30 s, text under it too, no new run
@@ -236,7 +257,7 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     const via = DSS.sliceScript({ list: ['~/viaw'], files: true });
     const viaRow = (out) => (DSS.parseSlice(out).dirs.find((d) => d.path === path.join(MH, 'viaw')) || { kids: [] }).kids.find((k) => k.name === 'stallm');
     const [r8, r8t] = await Promise.all([
-      shOf(plant(via), 3000).then((o) => ({ row: viaRow(o) || null }), (e) => ({ killed: !!(e && e.killed) })),
+      shOf(plant(via), FACT_MS).then((o) => ({ row: viaRow(o) || null }), (e) => { if (e && e.killed) harness('the healthy listing through the link to end'); return { killed: !!(e && e.killed) }; }),
       shOf(plant(anchored(via, ' || { [ "$rp" != "$p" ] && inm "$rp/$b" "$MP"; }', '', 'B-99b9 the textual compare')), 600).then((o) => ({ row: viaRow(o) || null }), (e) => ({ killed: !!(e && e.killed) })),
     ]);
     ok('…the run there says it as a MOUNT row (`mount`, by name) — RED CONTROL: the children compared only AS TYPED test it and stall (killed at 600 ms)', !!(r8.row && r8.row.mount === true) && r8t.killed === true, { r8, r8t });
@@ -339,7 +360,7 @@ console.log('\n── ③ (主开发 r949 MUST 2) A HANG IS TOLD BY THE RUN\'S O
     hm._state.hosts.push({ id, name: 'nas-' + id, host: (host.refuse ? 'refuse-' : '') + id + '.example.test', user: 'me', port: 22, ...host });
     hm.refuseUnreachable = async () => {};
     hm._clock = 1_800_000_000_000; hm._now = () => hm._clock;
-    hm._sliceRunMs = 300;   // the run's own bound there (the seam): 300 ms, the product's 6 s
+    hm._sliceRunMs = host.refuse ? FACT_MS : 300;   // the run's own bound there (the seam): 300 ms ENDS the silent stand-in (the product's 6 s); a REFUSE host's ssh exits at once — its bound never ends it (B-3dbd r6533: was 300 ms, a late start read as a hang)
     return hm;
   };
   const ask = (hm, id) => hm.dirSlice(id, { text: '~/work/', waitMs: 2000 }).catch((e) => ({ threw: String((e && e.message) || e).slice(0, 120) }));
@@ -347,9 +368,9 @@ console.log('\n── ③ (主开发 r949 MUST 2) A HANG IS TOLD BY THE RUN\'S O
   const scene = async (hm, id) => {
     const c = () => hm._sliceCache.get(id), n0 = runsOf(id);
     const first = await ask(hm, id);
-    await until(() => !!c() && [...c().r1.values()].every((e) => !e.p) && !c().r2.p, 3000);
+    if (!(await until(() => !!c() && [...c().r1.values()].every((e) => !e.p) && !c().r2.p, FACT_MS))) harness(`${id}'s first runs to end`);   // B-3dbd r6533: the result read (was thrown away at 3 s)
     const n1 = runsOf(id), again = await ask(hm, id);
-    await until(() => [...c().r1.values()].every((e) => !e.p) && !c().r2.p, 3000);   // every run the second ask started ended too (its bound): nothing left running
+    if (!(await until(() => [...c().r1.values()].every((e) => !e.p) && !c().r2.p, FACT_MS))) harness(`${id}'s second runs to end`);   // every run the second ask started ended too (its bound): nothing left running
     return { first: first.threw || (first.partial ? 'partial' : 'listed'), runs: n1 - n0, hung: [...c().hung.keys()], miss: c().r2.miss, again: again.threw || (again.verdict ? again.verdict.kind : 'none'), newRuns: runsOf(id) - n1 };
   };
   const NEW_REJECT = "          return reject(Object.assign(new Error((stderr?.toString() || err.message || '').trim().slice(0, 300)), { killed: !!err.killed, signal: err.signal || null }));";
