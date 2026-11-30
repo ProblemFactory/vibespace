@@ -1229,18 +1229,35 @@ function create(engineCtx) {
     // would fire into a grain that is gone
     const patIds = new Set(patternsOf(rec.id).map((pa) => pa.id));
     for (const [key, w] of [...wakeTimers.entries()]) if (key.startsWith(rec.id + '/') || key.startsWith(`scope:acct:${rec.id}|`) || (key.startsWith('scope:pat:') && patIds.has(key.slice(10, key.lastIndexOf('|'))))) { clearTimeout(w.timer); wakeTimers.delete(key); }
+    // B-f37d A3 (主开发 r6646 / r6705): AN ACCOUNT'S REMOVAL GOES OVER ITS OWN ROWS BY THE STORE'S OWN LIST OF THEM — `keysOf`
+    // (its kept keys with any row whose key and account disagree: a superset, never a missed row; the same test keeps a row).
+    // Each row is TOUCHED while it is still in the map, then deleted from the read-only `rows()`: the act's journal line says
+    // it gone (`"key":null`, the replay's own removal) and its reply waits on that line, never on a whole write of every
+    // account's rows — except past the journal's bound, where the store makes it one whole write itself. A purging account
+    // asks the whole write it needs itself, just below («a purge leaves no byte»).
     await store.index.update((ix) => {
-      for (const k of Object.keys(ix.conversations)) if (ix.conversations[k] && ix.conversations[k].adapterId === rec.id) delete ix.conversations[k];
+      const rows = store.index.rows();
+      for (const k of store.index.keysOf(rec.id)) { const en = rows[k]; if (en && en.adapterId === rec.id) { store.index.touch(k); delete rows[k]; } }
       if (ix.accountAssignments) delete ix.accountAssignments[rec.id];
       if (ix.patternAssignments) for (const [id, pa] of Object.entries(ix.patternAssignments)) if (pa && pa.adapterId === rec.id) delete ix.patternAssignments[id];
     }, { durable: true });
+    // B-f37d A3: «A PURGE LEAVES NO BYTE» — a purging account's rows leave index.json ITSELF here, LANDED before its mark and its
+    // record go, where the removal's own whole write landed before: the purge alone asks that whole write (`fold()`: index.json
+    // written now without the rows, the journal folded into it). A crash after the journal line and before this landing leaves
+    // the account standing (its record, no mark, its local copy; its rows come back by its walk) and nothing purged; a write the
+    // storage did not take stays owed (the writer retries) and is said, and the person's answer says the data is not erased yet
+    let foldClean = true;
+    if (purgesOnRemove(rec) && typeof store.index.fold === 'function') {
+      try { foldClean = (await store.index.fold()) !== false; } catch { foldClean = false; }
+      if (!foldClean) log.warn(`[channels] ${rec.id}: its rows are out of the index, but index.json could not be written without them now (the storage did not take it): they leave at the index's next whole write`);
+    }
     // 主开发 r2878 + r2943: the purge's MARK on disk BEFORE the record leaves — a crash from here on leaves its local copy LISTED on the
     // Channels panel (never removed by itself); a mark not written is answered to the person with what is left (markUnwritten)
     let marked = true;
     if (purgesOnRemove(rec) && typeof store.purgeBegin === 'function') { marked = await store.purgeBegin(rec.id, { service: (registry.vendor(rec.kind) || {}).label || rec.kind, label: rec.label || '' }).catch(() => false); if (marked === false) log.warn(`[channels] ${rec.id}: the purge's mark could not be written — a crash in the middle of this removal would leave its local copy unlisted, for a person to remove`); }
     try { await store.adapters.update((a) => { const i = a.adapters.indexOf(rec); if (i >= 0) a.adapters.splice(i, 1); }); }
     catch (e) { try { if (store.purgeNotBegun) store.purgeNotBegun(rec.id); } catch { } throw e; }
-    const purged = await purgeIfDeclared(rec);   // r1542 (1): its answer reaches the person (remove())
+    const purged = await purgeIfDeclared(rec, { foldClean });   // r1542 (1): its answer reaches the person (remove())
     return marked === false && purged && Array.isArray(purged.left) && purged.left.length ? { ...purged, markUnwritten: true } : purged;
   }
   /** design 012: THE SETUP REPORT an adapter writes into its record's state (`state.setup.probes` — the first real
@@ -1263,17 +1280,17 @@ function create(engineCtx) {
    *  account with its staged files (a live one refuses the removal by name first — referencesOf). Slack's Developer
    *  Policy: the data goes when the app does. Every other adapter keeps its logs (archive-never-destroy). */
   const purgesOnRemove = (rec) => { let c = null; try { c = registry.capsOf(rec.kind); } catch { c = null; } return !!(c && c.retention === 'purge-on-remove'); };
-  async function purgeIfDeclared(rec) {
+  async function purgeIfDeclared(rec, { foldClean = true } = {}) {
     if (!purgesOnRemove(rec)) return { purged: false };
     const ended = [];
     await store.outbox.update((ob) => { for (const [id, q] of Object.entries(ob.proposals)) if (q && q.adapterId === rec.id && P.isTerminal(q.state)) { ended.push(id); delete ob.proposals[id]; } });
     for (const id of ended) { try { OF.remove(store.dir, id); } catch { /* the sweep takes it */ } }
     const r = await store.purgeAccount(rec.id);   // B-92fc: off the loop, the account's own folder too
-    // B-360d unit 1 (law 11): A PURGE LEAVES NO BYTE — the rows left index.json in the removal's whole write; their older
-    // journal lines leave with the compaction that write owes: it LANDS before the removal says done
-    let journalClean = true;
-    try { if (store.index.journalDurable) journalClean = (await store.index.journalDurable()) !== false; } catch { journalClean = false; }
-    if (!journalClean) log.warn(`[channels] ${rec.id}: removed — its rows left index.json, but the index's journal could not be rewritten now (the storage did not take it): its older lines leave at the next compaction`);
+    // B-360d unit 1 (law 11): A PURGE LEAVES NO BYTE — the rows left index.json in removeRecord's fold (B-f37d A3); their older
+    // journal lines leave with the compaction it owes, LANDED before the removal says done (a failed fold: answered as owed)
+    let journalClean = foldClean;
+    try { if (store.index.journalDurable) journalClean = (await store.index.journalDurable()) !== false && foldClean; } catch { journalClean = false; }
+    if (foldClean && !journalClean) log.warn(`[channels] ${rec.id}: removed — its rows left index.json, but the index's journal could not be rewritten now (the storage did not take it): its older lines leave at the next compaction`);
     // B-360d (r1556's MUST, kept at the move): the account's POLL STAMPS leave the disk before the removal says done — a compaction
     // made after the purge, landed; one that could not land is said, and answered as the index's journal is (journalClean)
     let stampsClean = true;

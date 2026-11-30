@@ -3064,9 +3064,12 @@ function create(engineCtx) {
   function auditGrant(op, principal, site, t, by) {
     try { store.audit({ kind: 'acl', op, principal, scope: site.scope, level: op === 'grant' ? 'visible' : null, origin: 'access', at: t, by }); } catch {}
   }
-  /** Does any watcher, conversation filter or rule still name `fid`? */
+  /** Does any watcher, conversation filter or rule still name `fid`? Called inside an update with its view `ix`.
+   *  B-f37d A3 (主开发 r6646 / r6705): A CHECK THAT ONLY READS DOES NOT MARK THE MAP TOUCHED — the rows are read through the
+   *  store's read-only `rows()` (reaching `ix.conversations` through the view made the act's write a WHOLE one, and its
+   *  durable answer waited on it); the two rule tables are top-level ones, read through the view as before. */
   function filterReferenced(ix, fid) {
-    for (const en of Object.values(ix.conversations || {})) {
+    for (const en of Object.values(store.index.rows() || {})) {
       if (!en) continue;
       if (en.filterId === fid) return true;
       if ((Array.isArray(en.watchers) ? en.watchers : []).some((w) => w && w.filterId === fid)) return true;
@@ -3539,7 +3542,7 @@ function create(engineCtx) {
     const en = store.index.peek(key);
     if (input === null) {
       if (en.filterId && convGrainOf(en).watchers.some((w) => w.mode === 'filtered' && w.filterId === en.filterId)) return { ok: false, code: 'filter-in-use', error: 'this filter is what a notification wakes on — switch that notification to all messages or remove it first' };
-      await store.index.update((ix) => { const e2 = store.index.entry(adapterId, convId, { create: false }); if (!e2) return; const fid = e2.filterId; e2.filterId = null; if (fid && !Object.values(ix.conversations).some((x) => x.filterId === fid)) delete filtersOf(ix)[fid]; }, { durable: true });
+      await store.index.update((ix) => { const e2 = store.index.entry(adapterId, convId, { create: false }); if (!e2) return; const fid = e2.filterId; e2.filterId = null; if (fid && !Object.values(store.index.rows()).some((x) => x.filterId === fid)) delete filtersOf(ix)[fid]; }, { durable: true });   // B-f37d A3: the rows read through rows() (read-only), never the view's whole map
       notify([convId]);
       return { ok: true, filter: null };
     }
