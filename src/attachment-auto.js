@@ -27,6 +27,10 @@ function boundOf(v) { const mb = autoMBOf(v); return mb === NO_LIMIT ? Infinity 
 /** A raise: the new setting lands more than the old one (Off → anything, anything → no limit). It starts the keep pass (F2). */
 function isRaise(from, to) { return boundOf(to) > boundOf(from); }
 
+/** The finds unit 2 writes on the record (files.mark): `at` the caller's clock. */
+const cutFind = (bound, bytes, at) => ({ over: { by: 'cut', bytes, size: bound, at } });
+const lengthFind = (bytes, bound, at) => ({ over: { by: 'length', bytes, size: bound, at } });
+const goneFind = (status, at) => ({ gone: { status, at } });
 const sizeOf = (o) => { const n = Number(o && o.size); return Number.isFinite(n) ? n : Infinity; };
 /**
  * THE VERDICT for one file of a stored message — its vendor-stated size (null when the vendor states none: every Lark file),
@@ -48,13 +52,9 @@ function verdictOf({ stated = null, record = null } = {}, setting) {
   if (r.removed) return { v: 'removed' };
   if (r.over && !(bound > sizeOf(r.over))) return { v: 'over' };
   const s = Number(stated);
-  if (stated != null && stated !== '' && Number.isFinite(s) && s > bound) return { v: 'wait', find: { over: { by: 'length', bytes: s, size: bound } } };
+  if (stated != null && stated !== '' && Number.isFinite(s) && s > bound) return { v: 'wait', find: lengthFind(s, bound) };
   return { v: 'fetch', bound };
 }
-/** The finds unit 2 writes on the record (files.mark): `at` the caller's clock. */
-const cutFind = (bound, bytes, at) => ({ over: { by: 'cut', bytes, size: bound, at } });
-const lengthFind = (bytes, bound, at) => ({ over: { by: 'length', bytes, size: bound, at } });
-const goneFind = (status, at) => ({ gone: { status, at } });
 /** A vendor's answer that means «no longer served»: 404, 410, or its own «deleted» code (the adapter names it `gone`). */
 const isGoneAnswer = (a) => !!a && (a.status === 404 || a.status === 410 || a.code === 'gone' || a.code === 'not-found');
 
