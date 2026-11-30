@@ -293,6 +293,14 @@ console.log('⑧ B-b589 (主开发 r6115): A BROWSER\'s FILL NEVER BECOMES A PER
     ok(/const titleOwn = \(\) => personPut\(add\);/.test(tl) && (tl.match(/add\.value\.trim\(\) && titleOwn\(\) && e\.relatedTarget !== /g) || []).length === 2 && !/personsOwn/.test(tl)
       && /const typed = add\.value, typedDetail = how === 'blur' && !personPut\(addDetail\) \? '' : addDetail\.value;/.test(tl),
       '⑧n the Backlog add box: leaving either box commits when the TITLE is the person\'s; a fill in the detail box stays in it, uncommitted, and never holds back the typed title'); }
+  // ⑧o r6227 (the form on 2.369.426): the train's own boxes meet the law. The session card's model row now mends and WRITES the effort
+  // on a change of its select or its custom box: a fill's change there writes nothing. The file card's name box (lane lg-vault-file's
+  // B-0830 card) wears the whole marks list as its twin does; its description is a textarea, never paired by a sign-in store, as the others
+  { const sc = read('src/lib/session-card.js'), pb = read('src/lib/vault-paste-box.js');
+    ok(/for \(const el of modelRow\.querySelectorAll\('select, input'\)\) el\.addEventListener\('change', \(\) => \{ if \(personPut\(el\)\) judgeEffort\(true\); \}\);/.test(sc) && !/el\.addEventListener\('change', \(\) => judgeEffort\(true\)\)/.test(sc),
+      '⑧o the session card\'s model row: its change writes the mended effort only when the box\'s value is the person\'s (personPut)');
+    const names = pb.match(/const name = mk\('input', 'vault-pw ut-secret-name'\);[^\n]*/g) || [];
+    ok(names.length === 2 && names.every((l) => /name\.autocomplete = 'off'; notSignIn\(name\);/.test(l)), '⑧o the paste box\'s two name boxes (the secret card\'s and the file card\'s) wear the whole marks list', names.length); }
   // RED: the release's form (2.369.425: blurCommits committed whatever stood in the box when left) — a copy without the helper's word
   const BCSRC = read('src/lib/blur-commit.js');
   const relFrom = "input.addEventListener('blur', () => { if (input.value.trim() && personPut(input)) afterPointerUp(() => commit('blur')); });";

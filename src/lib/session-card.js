@@ -1,4 +1,4 @@
-import { personChange } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
+import { personChange, personPut } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { agoText, escHtml, copyText, createPopover, showConfirmDialog, showContextMenu, uiScale } from './utils.js';
 import { t as tr, tc } from './i18n.js';
 import { staleTip } from './stale-words.js'; // B-5278 (r951): a machine that replied is never called unreachable
@@ -1039,7 +1039,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         effSel.value = dv.value;
         if (dv.write) { overrides.effort = dv.value; persistOverrides(); }   // a draw never writes; a person's press writes the mended value
       };
-      for (const el of modelRow.querySelectorAll('select, input')) el.addEventListener('change', () => judgeEffort(true));
+      for (const el of modelRow.querySelectorAll('select, input')) el.addEventListener('change', () => { if (personPut(el)) judgeEffort(true); });   // B-b589 (r6227): the custom box's change mends and WRITES the effort — a fill's change writes nothing (a select is never wired: personPut true)
       judgeEffort(false);
       pop.appendChild(modelRow);
       pop.appendChild(effortRow);

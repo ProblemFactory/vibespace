@@ -490,7 +490,7 @@ console.log('— ⑦b 主开发 r5979: a page\'s list judges nothing; a saved ch
   const dvRow = MAm.effortDoorViewFor('codex', { options: pageList, model: 'gpt-x', row: { id: 'gpt-x', efforts: ['low', 'medium'] }, effort: 'ultra' });
   ok(dvRow.value === '' && dvRow.note === 'not-offered', '…a model whose OWN held row lacks it is judged «not offered» (the row decides)', { value: dvRow.value, note: dvRow.note });
   const card = read('src/lib/session-card.js');
-  ok(card.includes("        if (dv.write) { overrides.effort = dv.value; persistOverrides(); }") && card.includes("el.addEventListener('change', () => judgeEffort(true))") && card.includes('judgeEffort(false);') && card.includes('const dv = effortPopoverRow(backend, {'),
+  ok(card.includes("        if (dv.write) { overrides.effort = dv.value; persistOverrides(); }") && card.includes("el.addEventListener('change', () => { if (personPut(el)) judgeEffort(true); });")   /* B-b589 (r6227, law 9): a fill's change of the custom box writes nothing */ && card.includes('judgeEffort(false);') && card.includes('const dv = effortPopoverRow(backend, {'),
     'M1: the parameters popover draws THROUGH effortPopoverRow and writes only what it says to write (a press)');
   // r6090 (3): THE POPOVER OPENED AND CLOSED WITH NOTHING PRESSED — the row's own decision driven, the saved effort read back
   const held = [{ id: 'gpt-x', efforts: ['low', 'medium'] }];

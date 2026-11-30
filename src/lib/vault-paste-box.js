@@ -107,7 +107,7 @@ function fileBoxEl(item) {
   box.dataset.req = String(item.action.requestId);
   box.dataset.target = 'file';
   const meta = mk('div', 'ut-secret-meta');
-  const name = mk('input', 'vault-pw ut-secret-name'); name.type = 'text'; name.maxLength = 80; name.autocomplete = 'off'; name.spellcheck = false; name.value = name.dataset.was = lineParam(item, ENTRY_KEY, 'label'); name.setAttribute('aria-label', t('Name'));
+  const name = mk('input', 'vault-pw ut-secret-name'); name.type = 'text'; name.maxLength = 80; name.autocomplete = 'off'; notSignIn(name); name.spellcheck = false; name.value = name.dataset.was = lineParam(item, ENTRY_KEY, 'label'); name.setAttribute('aria-label', t('Name'));   // B-b589 (r6227): the file card's name box wears the whole marks list, as its twin above
   const desc = mk('textarea', 'vault-pw ut-secret-desc'); desc.rows = 2; desc.maxLength = 400; desc.value = desc.dataset.was = lineParam(item, NOTE_KEY, 'note'); desc.setAttribute('aria-label', t('Description'));
   desc.placeholder = t('What it is for — which system, which account, what it may do (agents that may use it read this)');
   const lab = (w, c) => { const l = mk('label', 'ut-secret-field'); l.append(mk('span', 'ut-secret-label', w), c); return l; };
