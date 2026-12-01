@@ -312,6 +312,11 @@ export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, 
     for (const n of near) {
       if (said.has(`${n.pid}:${n.starttime}`)) continue;
       said.add(`${n.pid}:${n.starttime}`);
+      // B-574d's placement (主开发 r7011 / r7012, lane lg-store-writes): an identity THIS stop already signalled (pid AND start time — the done
+      // map's own form) is never REPORTED left — SIGKILLed and mid-exit, a process's memory goes before its files, so its environ reads empty
+      // while its cwd still lies in the root (the hub, signalled first by endHub). Only the report changes, never who is signalled; a NEW
+      // process that took the pid (another start time) and a cwd-only stranger never signalled are still left and said
+      if (done.has(`${n.pid}:${n.starttime}`)) continue;
       left.push({ pid: n.pid, why: `its ${n.near} only` });
       say(`left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${root}, but its environ carries no HOME or daemon root the helper handed out`);
     }

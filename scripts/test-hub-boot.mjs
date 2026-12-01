@@ -272,6 +272,24 @@ ok(r7c.left.length === 1 && r7c.left[0].why === 'not ours to signal' && !r7c.sig
 const rec3 = [];
 const r7d = HB.endHub({ pid: 6001, starttime: null, root: R, hubOnly: true, procRoot: FAKE2, kill: (pid) => rec3.push(pid) });
 ok(!rec3.length && r7d.left.length === 1 && r7d.left[0].why === 'no start time recorded at its spawn', 'a hub with no start time recorded at its spawn is never signalled by its pid', r7d);
+// 主开发 r7011 / r7012 (lane lg-store-writes — a hosted red of test-deliveries-resume-hub placed): A HUB MID-EXIT IS NOT «LEFT». endHub signals
+// the hub, then endRooted lists the root; SIGKILLed, a process's memory goes before its files, so its environ reads EMPTY while its cwd
+// still lies in the root — the near list met it as «its cwd only» and the stop called the hub it had just signalled «left». An identity this
+// stop signalled (pid AND start time) is never reported left; a NEW process on that pid and a cwd-only stranger never signalled still are
+const hubMidExit = (H, tag, { newOwner = false } = {}) => {
+  const F = scratchDir('hb-fake-' + tag), f = fakeIn(F);
+  f(7001, { cwd: path.join(R, 'in'), env: { HOME: path.join(R, 'h') }, starttime: 1000 });   // the hub, its HOME in the root
+  f(7002, { cwd: path.join(R, 'in'), starttime: 1000 });                                      // a cwd-only stranger, never signalled
+  const recK = [];
+  const kill = (pid) => { recK.push(pid); if (pid !== 7001) return; fs.rmSync(path.join(F, '7001', 'environ'), { force: true });   // mid-exit: its environ empty, its cwd stays
+    if (newOwner) fs.writeFileSync(path.join(F, '7001', 'stat'), '7001 (x) S 1 7001 7001 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2000 0 0'); };   // …or the pid already another process's
+  const { out, said: s9 } = saidDuring(() => H.endHub({ pid: 7001, starttime: 1000, root: R, procRoot: F, kill }));
+  return { killed: recK, left: out.left.map((x) => `${x.pid}:${x.why}`), said: s9.filter((l) => /left pid 700[12]/.test(l)).map((l) => (/left pid (\d+)/.exec(l) || [])[1]) };
+};
+const m9 = hubMidExit(HB, 'midexit');
+ok(JSON.stringify(m9.killed) === '[7001]' && JSON.stringify(m9.left) === '["7002:its cwd only"]' && JSON.stringify(m9.said) === '["7002"]', 'THE HUB MID-EXIT (signalled, its environ empty, its cwd in the root) is NOT reported left; the cwd-only stranger never signalled is left and said — who is signalled unchanged (the hub only)', m9);
+const n9 = hubMidExit(HB, 'newowner', { newOwner: true });
+ok(JSON.stringify(n9.killed) === '[7001]' && n9.left.includes('7001:its cwd only') && n9.said.includes('7001'), 'a NEW process on the signalled pid (another start time) is a stranger: left and said', n9);
 
 // ── ⑧ THE EXIT ────────────────────────────────────────────────────────────────
 console.log('⑧ a suite that exits without a stop leaves nothing of its hub — and never the outsider');
@@ -397,6 +415,9 @@ const hubA = { pid: a1.hub.pid, starttime: a1.hub.starttime, root: A };
 const endedOver = (H) => { const got = new Set(); saidDuring(() => H.endHub({ ...hubA, procRoot: SNAP, kill: (pid) => got.add(pid) })); return got; };
 const same = (s) => s.size === aSet.size && [...aSet].every((p) => s.has(p));
 ok(same(endedOver(HB)), 'THE HELPER over the snapshot: exactly A\'s four (the hub, g1, g2, g3), never the outsider — the snapshot controls are judged against this');
+const NEAR = await mutant('near-unfiltered', patch("      if (done.has(`${n.pid}:${n.starttime}`)) continue;\n", ''));
+const m9x = hubMidExit(NEAR, 'midexit-red');
+ok(m9x.left.includes('7001:its cwd only') && m9x.said.includes('7001'), 'CONTROL (the release\'s near list, not filtered by what this stop signalled): RED — the hub it had just signalled is reported «left … its cwd only» and said', m9x);
 const CWD = await mutant('cwd-selects', patch("return { via: null, near: 'cwd' };", "return { via: 'cwd', near: null };"));
 const sC = endedOver(CWD);
 ok(sC.has(O.pid) && '5001' in jF(CWD).sel, 'CONTROL (snapshot) a cwd selects — RED: the outsider is signalled (and the fake shell 5001 is selected)', [...sC]);
