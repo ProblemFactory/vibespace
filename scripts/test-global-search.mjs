@@ -896,6 +896,29 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
     const br = await boundScene(TIP2C);
     ok(br.prePartial && br.hits >= 1, `RED CONTROL (2c as first lined: the partial cache handed as whole, the refill's landing told no one): the cleared words are found (${br.hits}) — the leg above is red on it`, JSON.stringify(br));
   }
+  // §10c the chain's last commit (主开发 r7024, P4): THE INDEX's OWN PARTIAL MARK (the notice road) — a group a clear's notice hands AS
+  // PARTIAL is said («a cleared word may be found», stats clearedPartial) until its whole set lands; red: the notice that ignores the mark
+  {
+    const pmScene = async (SIm) => {
+      const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-pm-'));
+      let partialNow = true;
+      SIm.setClearedSource(() => ({ G1: { keys: ['G1:1'], witnesses: [], wholes: [], ...(partialNow ? { partial: true } : {}) } }), () => Promise.resolve({ groups: {}, partial: [] }));
+      const x = SIm.use(SIm.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 20 })); x.start();
+      await x.search({ q: 'nothing', scope: 'chats', limit: 1 });   // the start's whole set landed (a search waits for it)
+      const a0 = !!x.stats().clearedPartial;
+      SIm.noteCleared('G1'); await x.call('status', {});
+      const a1 = !!x.stats().clearedPartial;
+      partialNow = false; SIm.noteCleared('G1'); await x.call('status', {});
+      const a2 = !!x.stats().clearedPartial;
+      await x.close({ final: true }); SIm.setClearedSource(null);
+      return [a0, a1, a2];
+    };
+    const pm = await pmScene(SI);
+    ok(JSON.stringify(pm) === '[false,true,false]', `§10c r7024: the index's own partial mark — a clear's notice that hands a group AS PARTIAL makes a search say a cleared word may be found; its whole set landing lifts it (${JSON.stringify(pm)})`);
+    const NOMARK = MUT.load('src/server/search-index.js', anchored(read('src/server/search-index.js'), "    if (g && g.partial) partialGroups.add(String(gid)); else partialGroups.delete(String(gid));", "    void g;   // RED: the mark ignored", 'a notice that ignores the partial mark'), 'notice-ignores-mark');
+    const pr = await pmScene(NOMARK);
+    ok(pr[1] === false, `RED CONTROL: a notice that ignores the partial mark says nothing (${JSON.stringify(pr)}) — the leg above is red on it`);
+  }
 }
 console.log('§11 who wrote a hit (B-19bd): a user row the person never typed carries the person-row verdict');
 {

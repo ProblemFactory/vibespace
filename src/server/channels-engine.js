@@ -5885,7 +5885,7 @@ function create(deps = {}) {
           // as «vendor-error»; this refusal is this computer's own, marked for the flight's catch below)
           // row B-5ab4 unit 2a (主开发 r6567): the page lands OFF THE LOOP (prependRecordsAsync: streamed, the old bytes behind a new head;
           // an append during it kept, once)
-          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error('the log was rewritten while the page was written'), { code: 'EABANDONED' }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }
+          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error(`the log was rewritten while the page was written (${w.why || 'abandoned'})`), { code: 'EABANDONED' }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }
           e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), { type: 'landed', exhausted: !!r.exhausted }, now()));
           return { r, w };
         } catch (err) { e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), 'failed', now())); throw err; }   // the flight ended without an answer: nothing remembered, the floor's clock kept
@@ -6036,6 +6036,7 @@ function create(deps = {}) {
     if (agent) {
       // B-5f20: the archive FIRST; a message the saved copy does not hold, once a vendor read SHOWED it here (never body)
       const carrier = (msg ? await findStored(adapterId, convId, String(msg)) : null) || shownCarrier(adapterId, convId, attId, msg);
+      if (!(ctx && ctx.kind === 'agent' && stillSees(ctx, adapterId, convId))) return ACL.notFound();   // r7024: the reach again after the carrier lookup's await — a revoke inside it answers the uniform not-found
       if (!carrier) return { ok: false, code: 'not-found', error: NOT_IN_EITHER };
       const part = carrier && Array.isArray(carrier.attachments) ? carrier.attachments.find((a) => a && String(a.id) === String(attId)) : null;
       if (!part || part.role === 'body') return { ok: false, code: 'not-found', error: 'no message in this conversation carries that attachment' };
@@ -8729,7 +8730,7 @@ function create(deps = {}) {
       i18nKey('Or choose «The last 90 days or 5,000 per conversation» under Settings → Channels → Keep channel messages: older messages are then removed, and are not restored.'),
       i18nKey('Fetching tries again by itself; this item goes away when a pass lands.'),
     ];
-    const text = HEAD.replace('{label}', label);
+    const text = HEAD.replace('{label}', () => label);   // a function: a label holding $& or $' is taken as it is
     const sysWords = String((err && err.message) || err || '').slice(0, 300);
     try {
       const item = userTodos.add(INBOX_KEY, {

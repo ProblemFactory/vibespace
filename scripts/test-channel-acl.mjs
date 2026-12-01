@@ -912,9 +912,9 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
   ok(PG.pageFailSay({ code: 'page-unreadable', said: false }) === true && PG.pageFailSay({ code: 'page-unreadable', said: true }) === false && PG.pageFailSay({ code: 'not-found', said: false }) === false,
     '§W r6836 (2): the window says an unread page ONCE until a page lands (pageFailSay: said → silent; another code → not this sentence)');
   ok(routeW.includes("if (records && records.ok === false) return bad(res, 503, records.error, { code: records.code });") && /code === 'page-unreadable' \|\| code === 'disk-full' \? 503/.test(routeW)
-    && /if \(pageFailSay\(\{ code: r && r\.code, said: unreadSaid \}\)\) \{ unreadSaid = true; showToast\(routeErrorText\(r\), \{ type: 'warn' \}\); \}\n      return 0;/.test(winW) && winW.includes('    unreadSaid = false;   // a page landed')
+    && /if \(pageFailSay\(\{ code: r && r\.code, said: unreadSaid \}\)\) \{ unreadSaid = true; showToast\(prepend \? routeErrorText\(r\) : t\('The messages of this conversation could not be read just now — open it again to try once more'\), \{ type: 'warn' \}\); \}[^\n]*\n      return 0;/.test(winW) && winW.includes('    unreadSaid = false;   // a page landed')
     && wordsW.includes("case 'page-unreadable': return t('Older messages could not be read just now — scroll up again to try once more');"),
-    '§W r6836 (2): the route answers 503 by the code; the window says it (the words: «Older messages could not be read just now — scroll up again to try once more») and returns no rows — no start marked');
+    '§W r6836 (2) / r7024: the route answers 503 by the code; the window says it — an older page «Older messages could not be read just now — scroll up again to try once more», the FIRST page its own words («… open it again …») — and returns no rows: no start marked');
   for (const x of [W, Wr, We]) { try { x.eng.stop(); } catch { } }
 }
 

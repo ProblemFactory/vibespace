@@ -1541,7 +1541,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     if (!r || r.error) {
       // row B-5ab4's chain follow (主开发 r6836 (2)): a page this computer could not read is SAID (once until a page lands) — never an
       // end that is not the end: nothing is marked, scrolling again asks again
-      if (pageFailSay({ code: r && r.code, said: unreadSaid })) { unreadSaid = true; showToast(routeErrorText(r), { type: 'warn' }); }
+      if (pageFailSay({ code: r && r.code, said: unreadSaid })) { unreadSaid = true; showToast(prepend ? routeErrorText(r) : t('The messages of this conversation could not be read just now — open it again to try once more'), { type: 'warn' }); }   // r7024: the first page's own words
       return 0;
     }
     let recs = r.records || [];

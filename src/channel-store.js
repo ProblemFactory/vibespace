@@ -2185,7 +2185,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         }
         if (byTime && timeHits.length >= want) done = true;   // that window read whole (readTail's rule)
       }
-      if (!found) return settled({ records: [], older: 0, found: false, firstAt: -1 });
+      if (!found) return await settled({ records: [], older: 0, found: false, firstAt: -1 });
       if (byTime) {
         timeHits.sort((x, y) => cmpRecord(x.r, y.r));
         const tp = timeHits.slice(-want);
@@ -2193,12 +2193,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         // one when that window did not begin at the first byte), and every line ended before that window — the kept count less the
         // newlines the walk read
         const older = (timeHits.length - tp.length) + (lastStart > 0 ? 1 : 0) + (nlTotal - nlWalked);
-        return settled({ records: patched(adapterId, convId, tp.map((x) => x.r)), older, found: true, firstAt: tp.length ? tp[0].so : -1 });
+        return await settled({ records: patched(adapterId, convId, tp.map((x) => x.r)), older, found: true, firstAt: tp.length ? tp[0].so : -1 });
       }
       page.reverse();   // the log's own order
       // the newlines from the page's first line to the end = the segments counted to it, less one (k newlines bound k + 1 segments)
       const older = page.length ? Math.max(0, nlTotal - (pageFirstSegs - 1)) : 0;
-      return settled({ records: patched(adapterId, convId, page), older, found: true, firstAt });
+      return await settled({ records: patched(adapterId, convId, page), older, found: true, firstAt });
     } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }
 
@@ -2652,12 +2652,20 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  FileHandle: windows of TAIL_BYTES from the end, a raw-bytes search for the id in each, only the matching line parsed; a yield
    *  between windows. ITS COST: the bytes between the log's end and the message, read in 2 MiB windows off the loop — one window for a
    *  message in the newest 2 MiB, the whole log for its first. → the record (patched) | null */
+  /** the chain's last commit (主开发 r7024, the follow's round's should): THE RECORD FROM THE FILE THAT STANDS — a walk whose log a clear
+   *  or a fold renamed in under it (sameFile, asked while its handle is open), or that came back short (ECHANGED), is walked ONCE more;
+   *  after two walks the answer is the second's (not found, as before) — the moved callers never get the words from before a clear */
   async function findRecordAsync(adapterId, convId, vendorId) {
+    for (let i = 0; i < 2; i++) { const out = { again: false }; const r = await findRecordOnce(adapterId, convId, vendorId, out); if (!out.again) return r; }
+    return null;
+  }
+  async function findRecordOnce(adapterId, convId, vendorId, out) {
     const id = String(vendorId || '');
     if (!id) return null;
     const needle = Buffer.from(`"vendorId":${JSON.stringify(id)}`, 'utf-8');
     let fh;
-    try { fh = await fs.promises.open(logPath(adapterId, convId), 'r'); } catch { return null; }
+    const fp = logPath(adapterId, convId);
+    try { fh = await fs.promises.open(fp, 'r'); } catch { return null; }
     try {
       let end = (await fh.stat()).size, carry = Buffer.alloc(0);
       while (end > 0) {
@@ -2670,13 +2678,14 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         while (at >= 0) {
           const ls = chunk.lastIndexOf(0x0a, at) + 1;
           let le = chunk.indexOf(0x0a, at); if (le < 0) le = chunk.length;
-          try { const r = JSON.parse(chunk.subarray(ls, le).toString('utf-8')); if (r && String(r.vendorId) === id) return patchedOne(adapterId, convId, r); } catch { }
+          let r = null; try { r = JSON.parse(chunk.subarray(ls, le).toString('utf-8')); } catch { r = null; }
+          if (r && String(r.vendorId) === id) { if (!(await sameFile(fh, fp))) { out.again = true; return null; } return patchedOne(adapterId, convId, r); }   // r7024: the file it read is the file that stands
           at = ls > 0 ? chunk.lastIndexOf(needle, ls - 1) : -1;
         }
         end = start;
         if (end > 0) await nextTurn();
       }
-    } catch { return null; } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
+    } catch (e) { if (e && e.code === 'ECHANGED') out.again = true; return null; } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }   // r7024: a short read walks once more
     return null;
   }
 

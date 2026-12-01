@@ -3270,7 +3270,7 @@ console.log('\n⑭ the server belt under /older: one flight, the floor, the reme
     const u = await unsaved(T); T.close();
     ok(u.asked === 1, '⑥b PLANT: the store\'s prepend of the page was asked (its gate)', JSON.stringify(u));
     ok(u.status === 503 && u.ok === false && u.code === 'older-not-saved' && verdictOf(u.kept), `⑥b a page that came but could not be saved: 503 «older-not-saved» (${u.status} ${u.code}), nothing kept — never a vendor's error`, JSON.stringify(u)); }
-  { const NOSAVE = "          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error('the log was rewritten while the page was written'), { code: 'EABANDONED' }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }";
+  { const NOSAVE = "          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error(`the log was rewritten while the page was written (${w.why || 'abandoned'})`), { code: 'EABANDONED' }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }";
     const U = await belt('belt-unsaved-red', { engineEdits: [[NOSAVE, "          w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []);"]] });
     const ur = await unsaved(U);
     ok(gateOf(U.setup) && ur.asked === 1 && ur.code === 'vendor-error' && ur.status === 502, 'RED CONTROL (the release: the refused write taken for the vendor\'s) — 502 «vendor-error»: ⑥b would redden', JSON.stringify(ur));
@@ -3283,11 +3283,14 @@ console.log('\n⑭ the server belt under /older: one flight, the floor, the reme
     BB.eng.store.prependRecordsAsync = async () => { asked++; return { appended: 0, duplicates: 0, widened: [], abandoned: true }; };
     const n0 = BB.localCount('deep'), b = BB.boundary('deep');
     let x; try { x = await BB.post('deep', b); } finally { BB.eng.store.prependRecordsAsync = real; }
-    return { asked, status: x.status, code: x.json.code, ok: x.json.ok, kept: BB.localCount('deep') === n0 };
+    const kept = BB.localCount('deep') === n0;   // judged BEFORE the next ask: that one lands a real page (the store's own prepend)
+    // r7024 (the follow's round): NOTHING WAS RECORDED AS LANDED — the next ask past the floor reaches the vendor again (one call)
+    const calls1 = BB.world.older; BB.tick(2000); const y = await BB.post('deep', b);
+    return { asked, status: x.status, code: x.json.code, ok: x.json.ok, kept, again: y.json.source === 'vendor' && BB.world.older === calls1 + 1 };
   };
   { const T = await belt('belt-abandoned'); const a = await abandoned(T); T.close();
-    ok(a.asked === 1 && a.status === 503 && a.ok === false && a.code === 'older-not-saved' && a.kept, `⑥c an ABANDONED prepend (the log rewritten meanwhile): 503 «older-not-saved» (${a.status} ${a.code}), nothing kept, never recorded as landed`, JSON.stringify(a)); }
-  { const ABN = "if (w && w.abandoned) throw Object.assign(new Error('the log was rewritten while the page was written'), { code: 'EABANDONED' }); ";
+    ok(a.asked === 1 && a.status === 503 && a.ok === false && a.code === 'older-not-saved' && a.kept && a.again, `⑥c an ABANDONED prepend (the log rewritten meanwhile): 503 «older-not-saved» (${a.status} ${a.code}), nothing kept, never recorded as landed — the next ask past the floor reaches the vendor again`, JSON.stringify(a)); }
+  { const ABN = "if (w && w.abandoned) throw Object.assign(new Error(`the log was rewritten while the page was written (${w.why || 'abandoned'})`), { code: 'EABANDONED' }); ";
     const U2 = await belt('belt-abandoned-red', { engineEdits: [[ABN, '']] });
     const ar = await abandoned(U2);
     ok(U2.setup && ar.asked === 1 && ar.ok === true, 'RED CONTROL: an engine that takes an abandoned prepend for a landed page answers ok (the vendor\'s page fetched, never stored) — ⑥c would redden', JSON.stringify(ar));

@@ -15,6 +15,8 @@
 //      until the next judge, which asks again.
 //   ④ C3 — THE WALK COMPARES THE LINE's OWN ID: a newer record whose bytes name the id (a quoted record inside it) is never taken
 //      for it; an id only a message's words name finds nothing (red: a walk that takes a line by its bytes).
+//   ⑨ THE CHAIN's LAST COMMIT (主开发 r7024): A CLEAR THAT LANDS DURING A REFILL — the refill a moved set abandoned asks ONE more; the
+//      search index is handed the WHOLE set (both clears' marks) in the end (red: the refill that abandons and tells no one).
 //   ⑥ A CLEAR WHOSE WALK FAILS clears nothing and is refused by name («unreadable»; the door's «failed») — never «not found» for a
 //      record that is there (the deletion law's strict read, 主开发 r6783 / r6814); red: the read that finds none (every id «unknown»).
 //   ⑦ 2c's CURE (主开发 r6878): THE START's SET — a cached PARTIAL set (the bounded twin's, on a healthy long log) is never handed to a
@@ -57,15 +59,19 @@ function countSync(file) {
   return { done: () => { fs.openSync = o0; fs.readSync = r0; fs.readFileSync = f0; return bytes; } };
 }
 // ONE ENGINE over a store (its reads counted by name); `fail` = how many of the walks to refuse (a placed EIO)
-function engineOver(st, { GEmod = GE, fail = 0 } = {}) {
-  const calls = { walks: 0, walksDone: 0, bounded: 0, wholeSync: 0, wholeAsync: 0, fail };
-  const store = new Proxy(st, { get: (t, k) => (k === 'findRecordsAsync' ? async (...a) => { calls.walks++; try { if (calls.fail > 0) { calls.fail--; throw Object.assign(new Error('a placed EIO'), { code: 'EIO' }); } return await t.findRecordsAsync(...a); } finally { calls.walksDone++; } }
+function engineOver(st, { GEmod = GE, fail = 0, holdAt = 0, notice = false } = {}) {
+  // holdAt: the walk (1-based) held until `calls.release()` — a clear PLACED inside a refill's walk (r7024); notice: the search index's
+  // own road at each notice — it reads the copies (clearedCopies → the bounded twin) as src/server/search-index.js noteCleared does
+  let release = () => { }; const held = holdAt ? new Promise((res) => { release = res; }) : null;
+  const calls = { walks: 0, walksDone: 0, bounded: 0, wholeSync: 0, wholeAsync: 0, fail, release: () => release() };
+  const store = new Proxy(st, { get: (t, k) => (k === 'findRecordsAsync' ? async (...a) => { const nth = ++calls.walks; try { if (held && nth === holdAt) await held; if (calls.fail > 0) { calls.fail--; throw Object.assign(new Error('a placed EIO'), { code: 'EIO' }); } return await t.findRecordsAsync(...a); } finally { calls.walksDone++; } }
     : k === 'findRecordsBounded' ? (...a) => { calls.bounded++; return t.findRecordsBounded(...a); }
     : k === 'readTail' ? (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeSync++; return t.readTail(a, b, o); }
     : k === 'readTailAsync' ? (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeAsync++; return t.readTailAsync(a, b, o); } : t[k]) });
-  const box = { judge: null, warns: [], notes: [] };   // notes: the search index's notices (onCleared) — 2c's cure (r6878)
+  const box = { judge: null, warns: [], notes: [], copies: [] };   // notes: the search index's notices (onCleared) — 2c's cure (r6878); copies: what each notice read (r7024)
   let t = T0 + N * 1000 + 1e6;
-  const ge = GEmod.create({ store, deliver: { registerStashJudge: (f) => { box.judge = f; } }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared: (gid, keys) => box.notes.push([gid, (keys || []).length]), log: { ...quiet, warn: (...a) => box.warns.push(a.join(' ')) } });
+  const ge = GEmod.create({ store, deliver: { registerStashJudge: (f) => { box.judge = f; } }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared: (gid, keys) => { box.notes.push([gid, (keys || []).length]); if (notice && box.ge) { const c = box.ge.clearedCopies(gid)[gid] || null; box.copies.push(c ? { keys: c.keys.length, partial: !!c.partial } : null); } }, log: { ...quiet, warn: (...a) => box.warns.push(a.join(' ')) } });
+  box.ge = ge;
   return { ge, calls, box };
 }
 // A WORLD: a group, its stand-in log of N records (as post writes them), the head's CLEAR records cleared by the real engine
@@ -271,5 +277,35 @@ console.log('⑧ 2c\'s cure (r6878): the refill\'s landing hands the whole set t
   ok(fm.warns === 2, `RED CONTROL: a refill said at every failure says it twice (${fm.warns}) — the leg above is red on it`);
 }
 
-for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 11, label: 'B-5ab4 unit 2c + its cure ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
+console.log('⑨ the chain\'s last commit (r7024): a clear that lands during a refill — one more refill, the whole set handed to the search in the end');
+{
+  const duringRefill = async (GEmod) => {
+    const W9 = await world({ CSmod: SMALL });   // the head's 12 records cleared (their originals past the 2 MiB bound)
+    await W9.ge.clearMessages({ group: W9.gid, ids, by: G.OWNER });
+    W9.st.close();
+    const st = SMALL.createChannelStore({ dir: W9.dir, log: quiet });
+    // a hub start (the cache empty); walk 1 = clear A's own walk, walk 2 = the refill its notice starts — HELD until clear B has landed
+    const E9 = engineOver(st, { GEmod, holdAt: 2, notice: true });
+    await E9.ge.clearMessages({ group: W9.gid, ids: ['gm-100'], by: G.OWNER });   // A: the notice reads a PARTIAL set, the refill starts (held)
+    for (let i = 0; i < 2000 && E9.calls.walks < 2; i++) await nextTurn();
+    await E9.ge.clearMessages({ group: W9.gid, ids: ['gm-101'], by: G.OWNER });   // B, two quick presses: partial again; a refill is in flight
+    const beforeLanding = E9.box.copies.slice();
+    E9.calls.release();   // the first refill walks on — and finds the set moved
+    for (let i = 0; i < 20000 && (E9.calls.walksDone < E9.calls.walks || E9.calls.walks < 3); i++) await nextTurn();
+    for (let i = 0; i < 20000 && E9.calls.walksDone < E9.calls.walks; i++) await nextTurn();
+    for (let i = 0; i < 100; i++) await nextTurn();
+    const last = E9.box.copies[E9.box.copies.length - 1] || null, landing = E9.box.notes.filter((n) => n[1] === 0).length;
+    const now = E9.ge.clearedCopies(W9.gid)[W9.gid] || {};
+    st.close();
+    return { beforeLanding, last, landing, walks: E9.calls.walks, nowKeys: (now.keys || []).length, nowPartial: !!now.partial };
+  };
+  const d = await duringRefill(GE);
+  ok(d.beforeLanding.length === 2 && d.beforeLanding.every((c) => c && c.partial) && d.landing === 1 && !!d.last && d.last.partial === false && d.last.keys === CLEAR + 2,
+    `⑨ two clears, the second while the first's refill walks: both notices said partial; the first refill found the set moved and ONE more refill ran (${d.walks} walks) — its landing told the index once, the WHOLE set (${d.last && d.last.keys} keys: the head's ${CLEAR} + A + B)`, d);
+  const ABANDON = "        if (clearedVids(all()[gid]).length !== want.length) { again = true; return; }";
+  const dr = await duringRefill(MB.load('src/server/groups-engine.js', anchored(ESRC, ABANDON, "        if (clearedVids(all()[gid]).length !== want.length) { return; }", 'the refill that abandons and asks for none'), 'abandons-tells-no-one'));
+  ok(dr.landing === 0 && dr.nowPartial, `RED CONTROL (2c's cure as lined): the abandoned refill asks for none — no landing is told (${dr.landing}), the set stays partial and the search keeps it — the leg above is red on it`, dr);
+}
+
+for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 12, label: 'B-5ab4 unit 2c + its cure + the chain\'s last ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

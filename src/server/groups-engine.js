@@ -1715,10 +1715,11 @@ function create({
   function refillNeedles(gid, vids) {
     if (needleRefills.has(gid)) return;
     const want = vids.slice();
+    let again = false;   // the chain's last commit (主开发 r7024): a clear that landed DURING this walk moved the set — read once more after it
     const run = (async () => {
       try {
         const m = await originalsOfAsync(gid, want);
-        if (clearedVids(all()[gid]).length !== want.length) return;   // a clear landed meanwhile: the next judge reads its own set
+        if (clearedVids(all()[gid]).length !== want.length) { again = true; return; }   // a clear landed meanwhile: this set is stale — ONE more refill after this one (below)
         heldNeedles.set(gid, needlesOf(gid, [...m.values()].filter(Boolean), want.length, false));
         refillSaid.delete(gid);
         // row B-5ab4 unit 2c's cure (主开发 r6878): the refill LANDED — the search index is handed the WHOLE set now (the clears'
@@ -1726,7 +1727,13 @@ function create({
         try { onCleared(gid, []); } catch (e) { log.warn && log.warn(`[groups] the search index was not handed the whole cleared set (${gid}): ${(e && e.message) || e}`); }
       } catch (err) {
         if (!refillSaid.has(gid)) { refillSaid.add(gid); log.warn && log.warn(`[groups] a cleared group's set could not be read off the loop (${gid}): ${(err && err.message) || err} — its held wakes stay held; read again at the next judge`); }   // said ONCE until one lands (r6878)
-      } finally { needleRefills.delete(gid); }
+      } finally {
+        needleRefills.delete(gid);
+        // r7024: the clear that moved the set asked for no refill (this one was in flight) — so ONE more starts now, for the set as it
+        // stands, while the cache is not whole; still one refill a group at a time, no timer. Only a clear landing during a walk asks
+        // for the next one, so when clears stop the last refill lands and hands the WHOLE set to the search index (its notice)
+        if (again) { const v = clearedVids(all()[gid]); const c = heldNeedles.get(gid); if (v.length && (!c || c.partial || c.n !== v.length)) refillNeedles(gid, v); }
+      }
     })();
     needleRefills.set(gid, run);
   }

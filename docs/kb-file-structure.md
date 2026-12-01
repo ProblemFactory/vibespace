@@ -12517,11 +12517,13 @@ and 4 MiB (two of the readers' windows) copies in tens of milliseconds on a loca
 temp of a crash is never read as the log, never removed on a timer and never written over. WHAT THEY ARE (主开发 r6783 (3)): a file
 `<conversation>.ndjson.tmp-<pid>.r<n><8 hex>` beside a message log in data/channels/msgs/<account>/ is a rewrite the hub did not finish
 (it stopped mid-rewrite); nothing reads it and nothing removes it — a person may delete it; the log beside it is whole. One rewrite of a conversation at a time (a per-conversation chain).
-WHAT STAYS WITHIN THE NEWEST RECORDS (unchanged, said): the engine's lookups that read `readTail(limit 5 000)` — a picture's owner
-record (`ownerRecordOf`: the message's own record by the bounded `findRecord` first, then the newest 5 000), the attachment route's
-carriers (`attachment`), a message's details (`messageFacts`), a stored record by id (`storedOf`: the bounded `findRecord`, then the
-newest 5 000) and the thread index (`THREAD_IX_RECORDS` = 5 000) — see only the newest 5 000 records: an older message's picture or
-thread answers «not found here»; the road for an older message is `findRecordAsync`. THE UNREAD COUNT (`countSince`) reads the newest
+WHAT STAYS WITHIN THE NEWEST RECORDS (restated by the chain's follow, r6748 (4) / r7024): every lookup of a message a person or an
+agent NAMES — a picture's owner record (`ownerRecordOf`), the attachment route's carrier (`attachment`), a message's details
+(`storedOf` → `messageFacts`), react, unreact, recall, a reply's anchor — AWAITS `findRecordAsync` (any stored message, at any depth,
+from the file that stands: a walk a clear or a fold renamed in under, or that came back short, is walked once more); the newest-5 000
+reads left are the fallbacks after it and the thread index (`THREAD_IX_RECORDS` = 5 000): an older message's thread answers «not
+found here». A REFILL a clear abandoned (the group's set moved during its walk) asks ONE more refill once it is gone — only a clear
+landing during a walk asks for the next, so when clears stop the last one lands and hands the whole set to the search index. THE UNREAD COUNT (`countSince`) reads the newest
 8 000 records: an unread count past 8 000 is CAPPED there. `locateMessage` (which conversation holds a message: Lark's reaction event)
 still reads each log WHOLE off the loop within its 64 MiB budget — a log past the budget ends its walk; named, not changed here.
 

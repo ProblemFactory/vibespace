@@ -30,6 +30,9 @@
 //      page (its new file renamed in while the page's walk holds the old one) — the person's page (readTailSettled) and the agents'
 //      (readPageAsync) are read once more from the file that stands: the answer carries no cleared word (red: the page read once,
 //      the tip before the follow — the words from before the clear; a store whose agents' page asks nothing).
+//   ⑩ THE LOOKUP BY ID READS FROM THE FILE THAT STANDS (the chain's last commit, 主开发 r7024): a clear placed between two windows of
+//      one findRecordAsync walk — the record comes back cleared, never with the words from before the clear (red: a lookup that asks
+//      nothing after its walk).
 // Run: node scripts/test-channel-log-rewrites.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -349,5 +352,29 @@ console.log('⑨ WHAT WAS CLEARED STAYS CLEARED ON THE PAGE TOO (the chain\'s fo
   const pr = await pageOf(NOASKP, (o) => o.st.readPageAsync(A, C, { limit: 50, beforeMsg: 'm000100' }));
   ok(pr.fired && wordsOf(pr.r.records).some((x) => /tok6[0-4]z/.test(x)), 'RED CONTROL: an agents\' page that does not ask which file it read answers the words from before the clear — the leg above is red on it');
 }
-for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 7, label: 'B-5ab4 unit 2a + 2b\'s cure + the chain\'s follow ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
+console.log('⑩ the lookup by id reads from the file that stands (the chain\'s last commit, r7024): a clear placed inside one findRecordAsync walk');
+{
+  const look = async (Smod) => {
+    const o = open({}, Smod); fill(o, 6200, T);
+    const O0 = fs.promises.open, file = path.resolve(logOf(o)); let fired = false;
+    fs.promises.open = async function (pth, ...x) {
+      const fh = await O0.call(this, pth, ...x);
+      if (path.resolve(String(pth)) !== file) return fh;
+      let reads = 0;
+      return new Proxy(fh, { get(t, k) {
+        if (k === 'read') return async (...a) => { if (++reads === 2 && !fired) { fired = true; o.st.rewriteRecords(A, C, ['m000060'], (r) => ({ ...r, text: 'CLEARED' })); } return t.read(...a); };
+        const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
+      } });
+    };
+    let r; try { r = await o.st.findRecordAsync(A, C, 'm000060'); } finally { fs.promises.open = O0; }
+    shut(o);
+    return { fired, text: r && String(r.text).slice(0, 20) };
+  };
+  const l = await look(S);
+  ok(l.fired && l.text === 'CLEARED', `⑩ a clear renamed in between two windows of one lookup by id (the walk held the old file): the record comes back as the file that stands has it (${l.text}) — never the words from before the clear`, l);
+  const NOASKF = MB.load('src/channel-store.js', anchored(SRC, "if (r && String(r.vendorId) === id) { if (!(await sameFile(fh, fp))) { out.again = true; return null; } return patchedOne(adapterId, convId, r); }", "if (r && String(r.vendorId) === id) { return patchedOne(adapterId, convId, r); }", 'a lookup that asks nothing after its walk'), 'lookup-asks-nothing');
+  const lr = await look(NOASKF);
+  ok(lr.fired && /tok60z/.test(lr.text || ''), `RED CONTROL: a lookup that asks nothing after its walk answers the words from before the clear (${lr.text}) — the leg above is red on it`, lr);
+}
+for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit 2a + 2b\'s cure + the chain\'s follow + its last ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

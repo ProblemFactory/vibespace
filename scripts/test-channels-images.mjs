@@ -440,11 +440,19 @@ async function chargeLeg(engineMod, name) {
 {
   const ESRC = ENGINE_SRC;
   const cut = (label, from, to = '') => { ok(ESRC.split(from).length === 2, `CONTROL ${label}: the anchor is spelled once in the engine`); return MUT.load('src/server/channels-engine.js', editAnchor(ESRC, from, to, "src/server/channels-engine.js + its family files (scripts/channels-engine-src.mjs engineSource)"), label); };
-  const noReach = cut('agent-no-reach', "if (agent && !(ctx && ctx.kind === 'agent' && stillSees(ctx, adapterId, convId))) return ACL.notFound();");
-  // the answer is re-judged after the await (agentAttachmentAnswer), so a copy without the FIRST check still answers 404 —
-  // what the first check alone stops is the VENDOR CALL (and its charge) for a conversation the agent may not read
-  const hc = await hiddenLeg(noReach, 'ctl-agent-reach'), hp = await hiddenLeg(ENG, 'agent-hidden-again');
-  ok(hc.calls === 1 && hp.calls === 0 && hp.status === 404, `CONTROL: an engine whose agent call skips the reach check FETCHES a hidden conversation's picture from the vendor (${hc.calls} call, answer ${hc.status}) — the REACH FIRST leg's "no vendor call" reddens on it (the product: ${hp.calls} calls, ${hp.status})`);
+  const FIRST_REACH = "if (agent && !(ctx && ctx.kind === 'agent' && stillSees(ctx, adapterId, convId))) return ACL.notFound();";
+  // r7024 (B-5ab4 chain's last commit): the reach is asked AGAIN after the carrier lookup's await, before any vendor call — anchored
+  // with its own comment (the bare check is spelled in the family's other re-asks too)
+  const AFTER_LOOKUP = "      if (!(ctx && ctx.kind === 'agent' && stillSees(ctx, adapterId, convId))) return ACL.notFound();   // r7024: the reach again after the carrier lookup's await — a revoke inside it answers the uniform not-found\n";
+  const noReach = cut('agent-no-reach', FIRST_REACH);
+  ok(ESRC.split(AFTER_LOOKUP).length === 2, 'CONTROL agent-no-reach-both: the after-lookup re-ask is spelled once in the engine');
+  const noReachBoth = MUT.load('src/server/channels-engine.js', editAnchor(editAnchor(ESRC, FIRST_REACH, '', 'src/server/channels-engine.js'), AFTER_LOOKUP, '', 'src/server/channels-engine.js'), 'agent-no-reach-both');
+  // the answer is re-judged after the await (agentAttachmentAnswer), so a copy without the FIRST check still answers 404 — and
+  // since r7024 the re-ask after the carrier lookup ALSO stops the VENDOR CALL: each check alone keeps the vendor uncalled (and
+  // uncharged) for a conversation the agent may not read; a copy without BOTH fetches
+  const h1 = await hiddenLeg(noReach, 'ctl-agent-reach'), hc = await hiddenLeg(noReachBoth, 'ctl-agent-reach-both'), hp = await hiddenLeg(ENG, 'agent-hidden-again');
+  ok(h1.calls === 0 && h1.status === 404, `r7024: a copy without the FIRST reach check still calls no vendor (${h1.calls} calls, answer ${h1.status}) — the re-ask after the carrier lookup stops it`);
+  ok(hc.calls === 1 && hp.calls === 0 && hp.status === 404, `CONTROL: an engine whose agent call skips BOTH reach checks FETCHES a hidden conversation's picture from the vendor (${hc.calls} call, answer ${hc.status}) — the REACH FIRST leg's "no vendor call" reddens on it (the product: ${hp.calls} calls, ${hp.status})`);
   const noShare = cut('agent-no-share', 'if (agent) { const sh = agentShareRefusal(rec, e); if (sh) return sh; }');
   const ns = await shareLeg(noShare, 'ctl-agent-share');
   ok(ns.three.status === 200, `CONTROL: an engine without the agents' share fetches past it (${ns.three.status}) — the share leg reddens on it`);

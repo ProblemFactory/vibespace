@@ -32,7 +32,7 @@ const MOVED = {
 // THE SYNCHRONOUS LOOKUPS LEFT, each with why a miss past the bound is not a loss a person meets
 const LEFT = {
   'src/server/channels-engine.js': {
-    msgHeld: 'judges records the feed or a pass names as NEWER than the newest stored — always inside the newest 64 MiB',
+    msgHeld: 'its two callers: the pass\'s «already stored?» for records NEWER than the newest stored — always inside the newest 64 MiB; and fetchMissing\'s judge of a feed hit — a miss past the bound costs one paced, metered messageById read (deduped on store), no loss to a person (r7024)',
     storedHit: "a vendor search hit's «already stored?»: past the bound it shows once, as the vendor's addition (the local search, the same 64 MiB budget, did not show it either)",
     vendorSearch: "the `storedAt` hint the adapter calls synchronously per item: past the bound it costs that hit one metadata read, nothing lost (awaiting would walk the log once per hit)",
   },
