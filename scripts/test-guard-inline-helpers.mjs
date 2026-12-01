@@ -232,7 +232,7 @@ function verdicts(G, only = null) {
     // the fixture holds no import, after the last import where it does (an earlier run's, on its last line); none where nothing is wrapped
     const imp = Object.keys(R).filter((k) => R[k].p.edits.some((e) => e.kind === 'wrap-open')), noWrap = Object.keys(R).filter((k) => !imp.includes(k));
     const nImp = (t) => (t.match(new RegExp(IMPORT_RE.source, 'gm')) || []).length;   // (a fixture may hold an earlier run's import: one more, or none added)
-    const ownLine = imp.every((k) => { const ls = R[k].o.split('\n'), e = R[k].p.edits.find((x) => x.kind === 'import'), st = e ? e.text.replace(/\n/g, '') : null, had = nImp(FIX[k]) > 0;
+    const ownLine = imp.every((k) => { const ls = R[k].o.split('\n'), e = R[k].p.edits.find((x) => x.kind === 'import'), st = e ? e.text.replace(/\n/g, '') : null, had = acorn.parse(FIX[k], G0.PARSE_OPTS).body.some((n) => n.type === 'ImportDeclaration');   // read from the parse (an import of another name than IMPORT_RE's, crossImport's, counts too)
       return nImp(R[k].o) === nImp(FIX[k]) + 1 && !!st && (had ? ls[ls.length - 1] === st : ls[0] === st); }) && noWrap.every((k) => nImp(R[k].o) === nImp(FIX[k]));
     want.push([String(ownLine), 'true']);
     want.push([R.functionNameFirst.o.split('\n')[0], STATEMENT]);

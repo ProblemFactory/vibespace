@@ -12,8 +12,8 @@
 //   CONTROLS: planted lines the rule must see (each spelling) and must not (another file read relative to this one; a script
 //   excluding itself from a scope by name).
 // The consequences are READ at the dry (主开发 r6852 point 6): the whole fast tier and every suite of ① at the generated tip.
-// In-process: three `git grep` over the tracked texts — two by fixed strings (the read calls, the self-bound names), one by a
-// short pattern for the citations (`<name>.mjs:<n>`, `<name>.mjs, line <n>`); nothing is read whole. Its search words are built
+// In-process: three `git grep` over the tracked texts, each by FIXED strings (the read calls, the self-bound names, the lines that
+// may cite a script's line) — the citations are read from those lines here; nothing is read whole. Its search words are built
 // in pieces, so this file reads as no self-reader. NOT SEEN (said): a read call split across lines, a path in a template literal,
 // a name bound to its own path through another call (path.resolve), and a census that reads EVERY script, itself among them.
 import './scratch.mjs';
@@ -176,19 +176,22 @@ const CITERS = {
   'docs/kb-file-structure.md': 'prose',
   'scripts/test-jobs-memory-scopes.mjs': 'prose',   // a comment citing a line of scripts/lib/stop-scenes.mjs
 };
-const citedName = (m) => m.replace(/(?::|, line )\d+$/, '');   // `<name>.mjs:<n>` and `<name>.mjs, line <n>` → the name
+// `<name>.mjs:<n>` and `<name>.mjs, line <n>`: the lines are found by FIXED strings (a pattern over the docs read 10 s on the test
+// machine), the citations read from them here
+const CITE_RE = /([a-z0-9-]+\.mjs)(?::|, line )\d+/g;
+const citesIn = (text) => [...String(text).matchAll(CITE_RE)].map((m) => m[1]);
 const isMachine = (f, cls) => (/\.json$/.test(f) || f.startsWith('scripts/fixtures/')) && cls !== 'sample';   // a fixture or a JSON a rule reads
-const cites = rows(grep(['-o', '-E', '-e', '[a-z0-9-]+\\.mjs:[0-9]+', '-e', '[a-z0-9-]+\\.mjs, line [0-9]+'], ['docs', 'scripts', 'src', 'CLAUDE.md']));
+const citeLines = rows(grep(['-F', '-e', ['.mjs', ':'].join(''), '-e', ['.mjs', ', line '].join('')], ['docs', 'scripts', 'src', 'CLAUDE.md']));
 const citing = new Map();
-for (const c of cites) {
-  const name = citedName(c.text);
+for (const c of citeLines) for (const m of c.text.matchAll(CITE_RE)) {
+  const name = m[1];
   if (!SCOPE.has(name) && !SCOPE.has('lib/' + name)) continue;
   if (!citing.has(c.file)) citing.set(c.file, new Set());
-  citing.get(c.file).add(c.text);
+  citing.get(c.file).add(m[0]);
 }
 const unclassedC = [...citing.keys()].filter((f) => !CITERS[f]).sort(), goneC = Object.keys(CITERS).filter((f) => !citing.has(f)).sort();
 const machine = [...citing.keys()].filter((f) => isMachine(f, CITERS[f]));
-ok(citedName(['ci', 'mjs:12'].join('.')) === 'ci.mjs' && citedName(['ci', 'mjs, line 12'].join('.')) === 'ci.mjs' && isMachine('scripts/fixtures/x.json', 'prose') && isMachine('docs/x.json', 'prose')
+ok(citesIn(['ci', 'mjs:12'].join('.')).join() === 'ci.mjs' && citesIn(['see ci', 'mjs, line 12 and lib/x', 'mjs:3'].join('.')).join() === 'ci.mjs,x.mjs' && citesIn(['a', 'mjs) not', 'mjs:x'].join('.')).length === 0 && isMachine('scripts/fixtures/x.json', 'prose') && isMachine('docs/x.json', 'prose')
    && !isMachine('scripts/fixtures/x.json', 'sample') && !isMachine('docs/kb.md', 'prose') && !isMachine('scripts/test-x.mjs', 'prose'),
   'CONTROL ②: both citation forms read as the cited script; a fixture or a JSON citing a line is machine-read unless it is a sample; a doc or a script\'s comment is prose');
 ok(unclassedC.length === 0, `② every file citing a script's line has a row (${citing.size} files, ${[...citing.values()].reduce((n, s) => n + s.size, 0)} citations)${unclassedC.length ? ' — UNCLASSED: ' + unclassedC.map((f) => `${f} (${[...citing.get(f)].slice(0, 3).join(', ')})`).join(' · ') : ''}`, unclassedC);
