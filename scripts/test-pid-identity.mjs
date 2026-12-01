@@ -438,6 +438,22 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   const fR = fed(FT + '\r\n'); PI.winBirthOf(NOPID, { run: fR.run, env: { SystemRoot: 'C:\\Windows' } });
   ok(PI.powershellPath({ SystemRoot: 'C:\\Windows' }) === PSP && PI.powershellPath({ SYSTEMROOT: 'C:\\Windows' }) === PSP && PI.powershellPath({}) === 'powershell.exe' && fR.seen.length === 1 && fR.seen[0].cmd === PSP,
     `the read starts ${PSP} (built from SystemRoot), never a bare name found first in the agent's folder; no root named → the bare name`);
+  // r6859 (1): a system root that is NOT an absolute path (a bare word, a relative one, separators only) is not trusted — no program is
+  // started, the birth reads «not read»; a trailing separator on a true root is dropped
+  const fT = fed(FT + '\r\n'); const rT = PI.winBirthOf(NOPID, { run: fT.run, env: { SystemRoot: 'C:\\Windows\\' } });
+  const untrusted = ['Windows', '..\\Windows', '\\\\', '/', '.'].map((root) => { const f = fed(FT + '\r\n'); const r = PI.winBirthOf(NOPID, { run: f.run, env: { SystemRoot: root } }); return [root, f.seen.length, r.ran, r.gone]; });
+  ok(fT.seen.length === 1 && fT.seen[0].cmd === PSP && rT.filetime === FT && untrusted.every(([, n, ran, gone]) => n === 0 && ran === false && gone === false),
+    `a trailing separator is dropped (${fT.seen[0] && fT.seen[0].cmd}); a root that is not absolute starts NOTHING and reads «not read» (${untrusted.map(([r, n]) => JSON.stringify(r) + ':' + n).join(', ')})`);
+  // r6859 (2): a pid that is not PLAIN (a leading zero, a decimal point, an exponent, a space) reads «NOT READ», never «gone» — a damaged
+  // record is exactly where the answer must be the careful one (the judge then answers unknown, never gone)
+  const damaged = ['012', '1.5', '1e3', ' 12', '12 '].map((x) => { const f = fed(FT + '\r\n'); const r = PI.winBirthOf(x, { run: f.run }); return [x, f.seen.length, r.ran, r.gone]; });
+  const jDam = PI.judge({ pid: '012', filetime: FT }, { winBirth: undefined, run: fed(FT).run }).verdict;
+  ok(damaged.every(([, n, ran, gone]) => n === 0 && ran === false && gone === false) && jDam === 'unknown', `a damaged pid: no run, NOT READ — never gone (${damaged.map(([x]) => JSON.stringify(x)).join(', ')}; judge: ${jDam})`);
+  const damSrc = editAnchor(src, "  if (!plainPid(pid)) return { ran: false, filetime: null, gone: false };", "  if (!plainPid(pid)) return { ran: true, filetime: null, gone: true };", 'src/proc-identity.js');   // stale-pins: kept
+  fs.writeFileSync(path.join(tmp, 'proc-identity-damaged-gone.js'), damSrc);
+  const DAM = require(path.join(tmp, 'proc-identity-damaged-gone.js'));
+  const jDamRel = DAM.judge({ pid: '012', filetime: FT }, { run: fed(FT).run }).verdict;
+  ok(damSrc !== src && jDamRel === 'gone', `CONTROL: the follow's «gone» for a damaged pid makes the judge answer «${jDamRel}» (the kill would say stopped of a process nobody looked at) — RED`);
 }
 
 // ── B-0bd4 U1 (主开发 r6722 / r6725 / r6740): ONE WAY TO READ A BIRTH, AN UNREAD ONE NEVER «GONE», A RECORD WITH NO BIRTH NEVER SIGNALLED

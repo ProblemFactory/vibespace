@@ -105,15 +105,20 @@ const isWin = (opts) => ((opts && opts.platform) || process.platform) === 'win32
 // the bare name only where the system names no root
 function powershellPath(env) {
   const root = env && (env.SystemRoot || env.SYSTEMROOT);
-  return root ? String(root).replace(/[\\/]+$/, '') + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' : 'powershell.exe';   // builtins only (fs, child_process): no path module here
+  if (!root) return 'powershell.exe';
+  // r6859 (1): a root that is not an ABSOLUTE path (a bare word, separators only) is not trusted — null: no program is started
+  const r = String(root).replace(/[\\/]+$/, '');
+  return /^[A-Za-z]:(?:[\\/]|$)/.test(r) || /^\\\\[^\\/]+[\\/][^\\/]+/.test(r) ? r + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' : null;   // builtins only (fs, child_process): no path module here
 }
 // r6796 (4): only a PLAIN integer reaches a run ('0x10', '1e3', '12; calc', -5, 1.5 never do)
 const plainPid = (pid) => /^[1-9][0-9]*$/.test(String(pid)) && Number(pid) > 1;
 function winBirthOf(pid, opts) {
-  if (!plainPid(pid)) return { ran: true, filetime: null, gone: true };
+  if (!plainPid(pid)) return { ran: false, filetime: null, gone: false };   // r6859 (2): a damaged pid is NOT READ, never «gone»
   if (opts && typeof opts.winBirth === 'function') return opts.winBirth(Number(pid));
   const cmd = `$p = Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue; if ($p) { $p.StartTime.ToFileTimeUtc() } else { 'gone' }`;
-  const r = ((opts && opts.run) || spawnSync)(powershellPath((opts && opts.env) || process.env), ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', timeout: WIN_BIRTH_MS, windowsHide: true });
+  const prog = powershellPath((opts && opts.env) || process.env);
+  if (!prog) return { ran: false, filetime: null, gone: false };   // r6859 (1): an untrusted system root — no program started, not read
+  const r = ((opts && opts.run) || spawnSync)(prog, ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', timeout: WIN_BIRTH_MS, windowsHide: true });
   if (r.error || r.status !== 0) return { ran: false, filetime: null, gone: false };
   const out = String(r.stdout || '').trim();
   if (out === 'gone') return { ran: true, filetime: null, gone: true };
