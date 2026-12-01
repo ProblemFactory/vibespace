@@ -82,7 +82,7 @@ const capture = () => { const lines = []; return { lines, log: { log: (...a) => 
 const services = [], open = [];
 /** THE FAKE SERVICE: opens every request with the wire's own openRequest under the row's public key, then answers as told */
 async function serviceOf(mode = { state: 'released' }) {
-  const s = { asked: 0, opened: [], raw: [], mode, sockets: new Set(), onReceipt: null, deferred: [] };
+  const s = { asked: 0, opened: [], raw: [], mode, sockets: new Set(), onReceipt: null, deferred: [], read: 0 };
   s.server = http.createServer((req, res) => {
     const parts = []; req.on('data', (c) => parts.push(c));
     req.on('end', () => {
@@ -103,7 +103,9 @@ async function serviceOf(mode = { state: 'released' }) {
   await new Promise((r) => s.server.listen(0, '127.0.0.1', r));
   s.origin = `http://127.0.0.1:${s.server.address().port}`;
   s.road = { url: s.origin, key: SEED };
-  s.answer = (m) => { const text = W.buildReply(m); for (const res of s.deferred.splice(0)) { res.writeHead(200, { 'content-type': 'application/json', connection: 'close' }); res.end(text); } };
+  // a held reply, written now; `read` counts each one the ENGINE has read: its connection closes only after the engine's end()
+  // read the whole answer and handed it on (the engine and the stand-in share this process, so its answer() has run by then)
+  s.answer = (m) => { const text = W.buildReply(m); for (const res of s.deferred.splice(0)) { res.socket.once('close', () => { s.read++; }); res.writeHead(200, { 'content-type': 'application/json', connection: 'close' }); res.end(text); } };
   s.close = () => new Promise((r) => { for (const c of s.sockets) c.destroy(); s.server.close(() => r()); });
   services.push(s);
   return s;
@@ -300,18 +302,20 @@ console.log('a withdraw while a call is OUT: its answer, landing while the flag 
     const wp = s.post(WITHDRAW, { id: T.id });
     await until(() => s.writer.held.length === 1);
     svc.answer({ state: 'held' });
-    if (red) await until(() => svc.asked > 1, 3000); else await sleep(400);
+    const read = await until(() => svc.read === 1, 5000);   // THE FACT: the engine has read the answer that was out
+    const shown = (s.rel() || {}).state;   // stale: still «asking»; taken: «held» (and a retry armed)
+    if (red) await until(() => svc.asked > 1, 5000);   // the red's own fact: the retry that answer armed calls
     const during = svc.asked;
     s.writer.release(true);
     const w = await wp;
-    const out = { during, status: w.status, state: w.body && w.body.state, rel: s.rel() };
+    const out = { read, shown, during, status: w.status, state: w.body && w.body.state, rel: s.rel() };
     await s.close();
     return out;
   };
   const r = await run();
-  ok(r.during === 1 && r.status === 200 && r.state === 'asked' && r.rel === undefined, 'the answer that was out lands while the withdraw\'s flag is owed: it moves nothing and arms nothing (no second call)', r);
+  ok(r.read && r.shown === 'asking' && r.during === 1 && r.status === 200 && r.state === 'asked' && r.rel === undefined, 'the answer that was out, read by the engine while the withdraw\'s flag is owed, moves nothing and arms nothing (no second call)', r);
   const red = await run(engineMutant("      cancelRetry(); callSeq++;   // K2: the retry is CANCELLED before the flag lands, and an answer still out moves nothing\n", "      cancelRetry();   // K2: the retry is CANCELLED before the flag lands\n", 'withdraw-no-stale'), true);
-  ok(red.during > 1, 'RED control: a withdraw that cancels the retry but leaves the answer out fresh lets that answer arm a retry that calls while the flag is owed (the leg above bites)', red);
+  ok(red.read && red.shown === 'held' && red.during > 1, 'RED control: a withdraw that cancels the retry but leaves the answer out fresh takes it («held») and lets it arm a retry that calls while the flag is owed (the leg above bites)', red);
 }
 
 // ═══ THE HUB's START ══════════════════════════════════════════════════════
@@ -380,19 +384,27 @@ console.log('no road, a malformed road, a local box, a paused target: no call');
   presets.set({ podUpdate: { ...T, paused: false } });
   ok(await until(() => svc.asked === 1 && s.state() === 'released', 1500), 'the target open again: the wish THIS hub landed, still fresh, follows by itself (r6795 (a))', { asked: svc.asked, rel: s.rel() });
   await s.close();
-  for (const [state, code] of [['released'], ['refused', 'paused']]) {
+  // settle runs inside each set(): what a pause keeps, and whether an open target asks again (callNow says «asking» at once), is
+  // decided before set() returns — no window decides it
+  const pauseKeeps = async (state, code, mod) => {
     const svc2 = await serviceOf({ state, ...(code ? { code } : {}) });
     const p2 = presetsOf({ road: svc2.road });
-    const s2 = await serve({ presets: p2 });
+    const s2 = await serve({ presets: p2, mod });
     await s2.post(CONSENT, { id: T.id });
     await settled(s2);
     p2.set({ podUpdate: { ...T, paused: true } });
     const during = s2.eng.view();
     p2.set({ podUpdate: { ...T, paused: false } });
-    await sleep(150);
-    ok(during.variant === 'paused' && during.release && during.release.state === state && s2.state() === state && svc2.asked === 1, `r6967: a pause keeps the ${state} it already showed, and the target open again asks nothing a second time`, { during, now: s2.rel(), asked: svc2.asked });
+    const out = { during, now: s2.state(), asked: svc2.asked };
     await s2.close();
+    return out;
+  };
+  for (const [state, code] of [['released'], ['refused', 'paused']]) {
+    const k = await pauseKeeps(state, code);
+    ok(k.during.variant === 'paused' && k.during.release && k.during.release.state === state && k.now === state && k.asked === 1, `r6967: a pause keeps the ${state} it already showed, and the target open again asks nothing a second time`, k);
   }
+  const kr = await pauseKeeps('released', undefined, engineMutant("      const keep = !!release && (release.state === 'released' || release.state === 'refused');\n", '      const keep = false;\n', 'pause-drops-shown'));
+  ok(!kr.during.release && kr.now === 'asking', 'RED control: a pause that keeps nothing wipes the released it showed, and the target open again asks a second time (the leg above bites)', kr);
   for (const [what, patch] of [['a pause', (p) => p.set({ podUpdate: { ...T, paused: true } })], ['the road removed', (p) => p.set({ podRelease: undefined })]]) {
     const svc3 = await serviceOf({ state: 'held' });
     const p3 = presetsOf({ road: svc3.road });
@@ -400,9 +412,8 @@ console.log('no road, a malformed road, a local box, a paused target: no call');
     await s3.post(CONSENT, { id: T.id });
     await settled(s3);
     const n = svc3.asked;
-    patch(p3);
-    await sleep(350);
-    ok(svc3.asked === n && s3.rel() === undefined, `${what} while a retry waits: the retry is cancelled, no call follows, and the body has no release`, { n, asked: svc3.asked, rel: s3.rel() });
+    patch(p3);   // the drop (the retry cancelled with the state, in one settle) is decided inside this call
+    ok(svc3.asked === n && s3.rel() === undefined, `${what} while a retry waits: the retry is cancelled with the state in the same settle, and the body has no release`, { n, asked: svc3.asked, rel: s3.rel() });
     await s3.close();
   }
 }
@@ -438,18 +449,18 @@ console.log('r6967 (THE MUST): a road moved while a call is OUT: the old road\'s
     const s = await serve({ presets, mod });
     await s.post(CONSENT, { id: T.id });
     await until(() => one.deferred.length === 1);
-    presets.set({ podRelease: two.road });
-    if (red) await sleep(150); else await until(() => two.asked >= 1 && s.state() === 'released', 3000);
+    presets.set({ podRelease: two.road });   // settle runs inside this call: a drop (or none) is decided before it returns
+    if (!red) await until(() => two.asked >= 1 && s.state() === 'released', 5000);   // the new road answered
     one.answer({ state: 'refused', code: 'not-known' });
-    await sleep(150);
-    const out = { one: one.asked, two: two.asked, state: s.state(), code: (s.rel() || {}).code };
+    const read = await until(() => one.read === 1, 5000);   // THE FACT: the engine has read the old road's answer and handed it on
+    const out = { read, one: one.asked, two: two.asked, state: s.state(), code: (s.rel() || {}).code };
     await s.close();
     return out;
   };
   const r = await run();
-  ok(r.one === 1 && r.two === 1 && r.state === 'released' && r.code === undefined, 'the new road is asked at once, and the old road\'s «refused / not-known» lands after it and moves nothing', r);
+  ok(r.read && r.one === 1 && r.two === 1 && r.state === 'released' && r.code === undefined, 'the new road is asked at once, and the old road\'s «refused / not-known», read by the engine after it, moves nothing', r);
   const red = await run(engineMutant("    if ((retry && retry.kind === 'retry' && retry.mark !== mark) || (out && out.mark !== mark)) drop();\n", "    if (retry && retry.kind === 'retry' && retry.mark !== mark) drop();\n", 'call-out-kept'), true);
-  ok(red.two === 0 && red.state === 'refused', 'RED control: a check that looks only at a waiting retry takes the old road\'s «said no» and never asks the new road (the leg above bites)', red);
+  ok(red.read && red.two === 0 && red.state === 'refused', 'RED control: a check that looks only at a waiting retry takes the old road\'s «said no», once the engine has read it, and never asks the new road (the leg above bites)', red);
 }
 
 // ═══ r6876 (3): A NAME THE WIRE REFUSES ════════════════════════════════════
@@ -508,6 +519,6 @@ console.log('maybe keeps the progress view until ten minutes, then late; the pre
 
 for (const s of open) { try { await s.close(); } catch { } }
 for (const s of services) { try { await s.close(); } catch { } }
-for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 10 })) ok(row.pass, row.name, row.detail);
+for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 11 })) ok(row.pass, row.name, row.detail);
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
