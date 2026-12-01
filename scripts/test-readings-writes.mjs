@@ -95,7 +95,24 @@ function slotScene(M, place, tag) {
 /** SL4 (主开发 r5124): an archive shard whose last line is a TORN piece, then a clean trim. `how` 'tail': the piece (the first 12
  *  bytes of a row, no line break) is written before the trim; 'short': PLACED — the archive's first write puts 12 bytes, its next
  *  answers ENOSPC (nothing is cut), then the clean trim. → what every file holds after it */
-function slotTorn(M, how, tag) {
+// r6842 (lane bl-tests-a): A SUITE's READING NEVER DEPENDS ON THE HOUR OR THE DAY IT RUNS. The archive shard is a UTC DAY named from
+// the clock — by the product at its trim (src/slot-transitions.js: «new Date()» at the rotation) and by this scene at its plant and its
+// read. Across 00:00Z the two named two files: the torn piece in one, the half appended to the next — the scene never formed, and its
+// red (the half without its line break) could not bite. The scene now runs under ONE PLANTED instant well inside a day (a Date stand-in
+// for the scene's own span, restored after): the plant, the product's trim and the read name the same file by construction.
+// `plantAt` / `trimAt` move it — the red control below splits the scene across a planted midnight.
+const NOON = Date.UTC(2026, 5, 15, 12);
+function underClock(clock, fn) {
+  const Real = Date;
+  class Planted extends Real { constructor(...a) { if (a.length) super(...a); else super(clock.t); } static now() { return clock.t; } }
+  globalThis.Date = Planted;
+  try { return fn(); } finally { globalThis.Date = Real; }
+}
+function slotTorn(M, how, tag, { plantAt = NOON, trimAt = plantAt } = {}) {
+  const clock = { t: plantAt };
+  return underClock(clock, () => slotTornAt(M, how, tag, clock, trimAt));
+}
+function slotTornAt(M, how, tag, clock, trimAt) {
   const d = world('torn-' + tag), { SlotTransitions } = M, L = new SlotTransitions({ dataDir: d, max: 4 });
   const live = path.join(d, 'slot-transitions.jsonl'); fs.writeFileSync(live, LINES.join('\n') + '\n');
   const arch = path.join(d, 'archive'), shardOf = () => path.join(arch, `slot-transitions-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.jsonl`);
@@ -114,11 +131,13 @@ function slotTorn(M, how, tag) {
       try { L._st.lines = null; L._maybeTrim(); } finally { fs.openSync = o; fs.writeSync = ws; }
       first = { liveWhole: (bytes(live) || '').split('\n').filter(Boolean).join('\n') === LINES.join('\n'), writes: n };
     }
+    clock.t = trimAt;   // r6842: the clean trim at the scene's own instant (the red control's planted midnight moves it a day)
     L._st.lines = null; L._maybeTrim();
   } finally { console.warn = w0; }
   const keys = new Set(L.all().map((r) => r.key)), archKeys = new Set();
   for (const line of (bytes(shardOf()) || '').split('\n')) { try { archKeys.add(JSON.parse(line).key); } catch { } }
-  return { first, liveLines: (bytes(live) || '').split('\n').filter(Boolean).length, rows: keys.size, lost: LINES.map((l) => JSON.parse(l).key).filter((k) => !keys.has(k)),
+  let files = 0; try { files = fs.readdirSync(arch).length; } catch { }
+  return { first, files, liveLines: (bytes(live) || '').split('\n').filter(Boolean).length, rows: keys.size, lost: LINES.map((l) => JSON.parse(l).key).filter((k) => !keys.has(k)),
     halfBack: [0, 1, 2, 3, 4].every((i) => archKeys.has(`acct-${i}`)), saidNoSpace: said.filter((l) => /\[slots\] the slot ledger's trim did not happen \(ENOSPC\)/.test(l)).length };
 }
 const SL_BREAK = "const half = Buffer.from('\\n' + lines.slice(0, cut).join('\\n') + '\\n');";
@@ -155,6 +174,15 @@ console.log('SL the slot ledger\'s trim: the archive\'s half synced first, the k
     console.log(`    RED torn ${how}: ${JSON.stringify(red || why)}`);
     ok(!!red && red.rows === 9 && red.lost.length === 1 && red.lost[0] === 'acct-0' && !red.halfBack,
       `SL4 RED CONTROL (${how}): the trim WITHOUT the line break in front of its half glues its first row to the torn piece — the reader drops it, the live file no longer has it: one row in neither`, red || why);
+  }
+  // r6842 RED CONTROL, THE CLOCK PLANTED (never waited for): the release's scene across 00:00Z — the torn piece planted at 23:59:59.900Z,
+  // the product's trim at 00:00:00.100Z — names TWO day files: the piece in one, the half in the next, and the red above (the half
+  // without its line break) reads nothing lost: it could not bite. Under one instant well inside a day: one file, and it bites
+  { let mid = null, why = null;
+    try { mid = slotTorn(noBreak(), 'tail', 'tail-midnight', { plantAt: Date.UTC(2026, 5, 15, 23, 59, 59, 900), trimAt: Date.UTC(2026, 5, 16, 0, 0, 0, 100) }); } catch (e) { why = e.message; }
+    const one = slotTorn(noBreak(), 'tail', 'tail-noon');
+    ok(!!mid && mid.files === 2 && mid.lost.length === 0 && one.files === 1 && one.lost.length === 1 && one.lost[0] === 'acct-0',
+      `SL4 RED CONTROL (r6842, the clock planted across 00:00Z): the release's scene names ${mid ? mid.files : '?'} day files and the red without the line break loses ${mid ? mid.lost.length : '?'} rows — it judged nothing; under one instant inside a day: ${one.files} file, ${one.lost.length} row lost (acct-0)`, { mid: mid || why, one });
   }
 }
 
