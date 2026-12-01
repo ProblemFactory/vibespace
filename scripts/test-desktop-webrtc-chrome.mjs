@@ -367,7 +367,7 @@ const HDR_MOCK = (screen, decoder) => `(() => { const mq = { matches: ${!!screen
   const mc = navigator.mediaCapabilities; if (mc) { const di = mc.decodingInfo.bind(mc); mc.decodingInfo = async (c) => (c && c.type === 'webrtc' && /av1/i.test((c.video && c.video.contentType) || '') ? { ...window.__hdrDecoder } : di(c)); } })();`;
 // ⑲ (lane werift-lite-multihomed): every RTCPeerConnection the page makes, kept — with the candidates it gathered
 const PC_HOOK = `(() => { const R = window.RTCPeerConnection; if (!R) return; window.__pcs = []; const W = function (...a) { const pc = new R(...a); window.__pcs.push(pc); pc.__cands = []; pc.addEventListener('icecandidate', (e) => { if (e.candidate) pc.__cands.push(e.candidate.candidate); }); return pc; }; W.prototype = R.prototype; Object.setPrototypeOf(W, R); window.RTCPeerConnection = W; })();`;
-async function page(w, h, winCss, { at = '/', mac = false, touch = false, hdr = null, pcs = false } = {}) {
+async function page(w, h, winCss, { at = '/', mac = false, touch = false, hdr = null, pcs = false, lang = 'zh' } = {}) {
   const tg = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(tg.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => ws.on('open', r));
@@ -380,7 +380,7 @@ async function page(w, h, winCss, { at = '/', mac = false, touch = false, hdr = 
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "(() => { const md = navigator.mediaDevices; window.__gum = 0; window.__micTracks = []; if (!md || !md.getUserMedia) return; const g = md.getUserMedia.bind(md); md.getUserMedia = async (c) => { window.__gum++; const s = await g(c); for (const t of s.getAudioTracks()) window.__micTracks.push(t); return s; }; })();" });
   if (hdr) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: HDR_MOCK(hdr.screen, hdr.decoder) });
   if (pcs) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: PC_HOOK });
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', 'zh'); } catch {} window.__winCss = ${JSON.stringify(winCss)};${mac ? " Object.defineProperty(navigator, 'userAgentData', { value: { platform: 'macOS' }, configurable: true });" : ''}` });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {} window.__winCss = ${JSON.stringify(winCss)};${mac ? " Object.defineProperty(navigator, 'userAgentData', { value: { platform: 'macOS' }, configurable: true });" : ''}` });
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
   if (touch) await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -711,17 +711,36 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
     await feedR(null); await pr.close();
     ok(!!red && red.held && red.did === 'posted' && red.posts === 1, 'r6834 (4) RED CONTROL: the window WITHOUT its re-check after the encode posts the frame encoded under a hand-over that paused meanwhile', red);
   }
+  // 主开发 r7278: the stand-in Mac's VNC road asks its sign-in over the whole page (its backdrop blurs the strip and the toast) — the
+  // scene CANCELS it as a person would (the picture area then says «已取消登录»; the strip and its doors stay), so every picture of the
+  // re-grant road is taken with nothing over the page. → was a sign-in asked
+  const dismissSignin = async (pp, waitMs = 8000) => {
+    const asked = waitMs > 0 ? await pp.until("!!document.querySelector('.machine-desktop-signin')", waitMs) : !!(await pp.ev("!!document.querySelector('.machine-desktop-signin')"));   // 0: read once (until's loop would not)
+    if (asked) {
+      await pp.ev("(() => { const d = document.querySelector('.machine-desktop-signin'); const b = d && d.querySelector('.desktop-install-actions .file-tool-btn'); if (b) b.click(); return !!b; })()");
+      await pp.until("!document.querySelector('.machine-desktop-signin')", 5000);
+    }
+    return asked;
+  };
+  // the words a person reads, each as its own picture too (as strip-before.png): the strip scrolled to the notice, the toast, the note
+  const wordShots = async (pp, base, { notice = true, toast = true, note = false } = {}) => {
+    if (!SHOTS) return;
+    if (notice) { await pp.ev(`(() => { const e = document.querySelector('${WIN} .desktop-strip-tcc'), st = e && e.closest('.desktop-strip'); if (st) st.scrollLeft = Math.max(0, e.offsetLeft - st.offsetLeft - 8); return true; })()`); await pp.shot(`${base}-notice.png`, `${WIN} .desktop-strip-tcc`); }
+    if (note) { await pp.ev(`(() => { const e = document.querySelector('${WIN} .desktop-strip-note'), st = e && e.closest('.desktop-strip'); if (st) st.scrollLeft = Math.max(0, e.offsetLeft - st.offsetLeft - 8); return true; })()`); await pp.shot(`${base}-note.png`, `${WIN} .desktop-strip-note`); }
+    if (toast) await pp.shot(`${base}-toast.png`, '#global-toasts');
+  };
   for (const mode of ['tcc-ok', 'tcc-old']) {
     p = await page(1280, 800, DESK);
     await p.ev(WRAP); await p.ev(`window.__macMode = ${JSON.stringify(mode)}`);
     await p.ev(`window.__open(${JSON.stringify(MM)})`);
     const door = await p.until(`(() => { const e = document.querySelector('${WIN} .desktop-strip-tcc'); return !!e && !e.hidden; })()`, 10000);
+    if (SHOTS && mode === 'tcc-ok') await dismissSignin(p);
     if (door) await p.ev(`document.querySelector('${WIN} .desktop-strip-tcc-open').click()`);
     await p.until(`/打开系统设置 ›|已复制/.test((document.getElementById('global-toasts') || {}).textContent || '')`, 5000);
     const r = await p.ev(`({ asked: window.__asked, copied: window.__copied || null, toast: (document.getElementById('global-toasts') || {}).textContent || '', words: document.querySelector('${WIN} .desktop-strip-tcc').textContent })`);
     if (mode === 'tcc-ok') {
       ok(gateOf(door) && gateOf(same(r.asked[1], { host: 'win-a', pane: 'screen' })) && gateOf(/已在 Macbook 上打开系统设置 › 录屏与系统录音/.test(r.toast)) && r.copied === null, '⑫ 「打开系统设置」 opens the pane ON the Mac (POST settings-open {pane: screen}): 已在 Macbook 上打开系统设置 › 录屏与系统录音 — nothing copied', r);
-      await p.shot('mac-tcc-door.png', WIN);
+      if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-tcc-door.png', WIN); await wordShots(p, 'mac-tcc-door');
     } else ok(gateOf(door) && gateOf(r.asked[1]) && r.asked[1].pane === 'screen' && r.copied === 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture' && verdictOf(/已复制/.test(r.toast)), '⑫ an agent that predates it (agent_too_old): the pane\'s link is copied, as before — the fallback only', r);
     await p.close();
   }
@@ -735,21 +754,46 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
     await p.ev(`window.__open(${JSON.stringify(MM)})`);
     const door = await p.until(`(() => { const e = document.querySelector('${WIN} .desktop-strip-tcc'); return !!e && !e.hidden && /移除 vibespace-screen/.test(e.textContent); })()`, 10000);
     const words = await p.ev(`(document.querySelector('${WIN} .desktop-strip-tcc') || {}).textContent || ''`), label = await p.ev(`(document.querySelector('${WIN} .desktop-strip-tcc-open') || {}).textContent || ''`);
+    if (SHOTS) await dismissSignin(p);
     if (door) await p.ev(`document.querySelector('${WIN} .desktop-strip-tcc-open').click()`);
     await p.until(`/访达/.test((document.getElementById('global-toasts') || {}).textContent || '')`, 5000);
     const r = await p.ev(`({ asked: window.__asked, toast: (document.getElementById('global-toasts') || {}).textContent || '' })`);
     if (mode === 'regrant-ok') {
       ok(door && !/关掉再打开/.test(words) && /再把它加回去/.test(words) && label === '打开设置和访达' && same(r.asked[1], { host: 'win-a', pane: 'screen', reveal: 'helper' }) && /选中了 vibespace-screen 的访达窗口/.test(r.toast), 'B-cef0 U1: helper_changed_regrant — the strip says the recipe that works (remove vibespace-screen, add it again — never «off and on»), its ONE press «打开设置和访达» posts reveal: helper and the toast names both halves', { words, label, r });
-      await p.shot('mac-regrant-door.png', WIN);
-    } else { await p.shot('mac-regrant-old-agent.png'); ok(door && !!r.asked[1] && r.asked[1].reveal === 'helper' && /~\/\.vibespace\/helpers\/vibespace-screen/.test(r.toast) && /⌘⇧G/.test(r.toast) && /复制路径/.test(r.toast) && /更新它的 agent/.test(r.toast), 'B-cef0 U1: an agent older than settings-reveal — the pane alone was opened and the toast gives the helper\'s path in words, ⌘⇧G, «复制路径» and the old agent\'s door', r); }
+      if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-door.png', WIN); await wordShots(p, 'mac-regrant-door');
+    } else { if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-old-agent.png'); await wordShots(p, 'mac-regrant-old-agent'); ok(door && !!r.asked[1] && r.asked[1].reveal === 'helper' && /~\/\.vibespace\/helpers\/vibespace-screen/.test(r.toast) && /⌘⇧G/.test(r.toast) && /复制路径/.test(r.toast) && /更新它的 agent/.test(r.toast), 'B-cef0 U1: an agent older than settings-reveal — the pane alone was opened and the toast gives the helper\'s path in words, ⌘⇧G, «复制路径» and the old agent\'s door', r); }
     const vis = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()`;
     const giveUp = await p.until(vis(`${WIN} .desktop-strip-handover-give`), 5000);
     if (giveUp) await p.ev(`document.querySelector('${WIN} .desktop-strip-handover-give').click()`);
     const said = (await p.until(`/交给 agent 依靠串流/.test((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '')`, 3000)) ? await p.ev(`document.querySelector('${WIN} .desktop-strip-note').textContent`) : null;
     const dlg = await p.ev(`!!document.querySelector('.machine-desktop-handover')`);
     ok(giveUp && !!said && /「打开设置和访达」/.test(said) && !dlg, 'B-cef0 U1 L3: the picture without the stream still draws 「交给 agent」; its press says why in the strip\'s note (the stream is not playing: the strip\'s own reason) and names the strip\'s own door «打开设置和访达» — no dialog', { giveUp, said, dlg });
-    if (mode === 'regrant-ok') await p.shot('mac-regrant-give.png', WIN);
+    if (mode === 'regrant-ok') { if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-give.png', WIN); await wordShots(p, 'mac-regrant-give', { notice: false, toast: false, note: true }); }
     await p.close();
+  }
+  // 主开发 r7278: THE SAME FOUR SCENES IN ENGLISH — pictures only (the legs above read the Chinese words), taken only with --shots
+  if (SHOTS) {
+    for (const mode of ['tcc-ok', 'regrant-ok', 'regrant-old']) {
+      const pe = await page(1280, 800, DESK, { lang: 'en' });
+      await pe.ev(WRAP); await pe.ev(`window.__macMode = ${JSON.stringify(mode)}`);
+      await pe.ev(`window.__open(${JSON.stringify(MM)})`);
+      const doorE = await pe.until(`(() => { const e = document.querySelector('${WIN} .desktop-strip-tcc'); return !!e && !e.hidden; })()`, 10000);
+      await dismissSignin(pe);
+      if (doorE) await pe.ev(`document.querySelector('${WIN} .desktop-strip-tcc-open').click()`);
+      await pe.until(`!!((document.getElementById('global-toasts') || {}).textContent || '').trim()`, 5000);
+      await dismissSignin(pe, 0);
+      const base = mode === 'tcc-ok' ? 'mac-tcc-door-en' : mode === 'regrant-ok' ? 'mac-regrant-door-en' : 'mac-regrant-old-agent-en';
+      if (mode === 'regrant-old') await pe.shot(`${base}.png`); else await pe.shot(`${base}.png`, WIN);
+      await wordShots(pe, base);
+      if (mode === 'regrant-ok') {
+        const giveE = await pe.until(`(() => { const e = document.querySelector('${WIN} .desktop-strip-handover-give'); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()`, 5000);
+        if (giveE) await pe.ev(`document.querySelector('${WIN} .desktop-strip-handover-give').click()`);
+        await pe.until(`!!((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '').trim()`, 3000);
+        await dismissSignin(pe, 0);
+        await pe.shot('mac-regrant-give-en.png', WIN); await wordShots(pe, 'mac-regrant-give-en', { notice: false, toast: false, note: true });
+      }
+      await pe.close();
+    }
   }
 }
 console.log('⑩ the machine\'s own screen: the HDR road, NVENC on the strip — and its capture dying');
