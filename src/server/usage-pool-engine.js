@@ -4279,6 +4279,7 @@ const restartLineKeys = () => ({   // lazy: create()'s i18nKey marker is declare
   waitsLine: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits for a moment the hub can restart it (another restart is in line). The pool asks again on its next pass.'),
   waitsPage: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits for a page that has it open (it runs on a paired machine). The pool asks again on its next pass.'),
   waitsLeft: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: {target} has left the pool. The pool asks again on its next pass.'),
+  waitsNothing: i18nKey('Pool "{pool}": conversation "{title}" is not restarted for now — no account of the pool is placed for it, so nothing was ended and nothing was counted. The pool asks again on its next pass.'),   // r6742 (3): the wait's own words (no guard is asked on that branch)
   waitsEnd: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: its program could not be ended now. The pool asks again on its next pass.'),
   waitsTerminal: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits for a page that has it open (it runs in a terminal window). The pool asks again on its next pass.'),
   notFinished: i18nKey('Pool "{pool}": conversation "{title}" could not be restarted on {target}. It was not resumed by itself — resume it from its window.'),
@@ -4338,6 +4339,11 @@ function sendColdRestart(poolId, affected, now = Date.now()) {
     if (!s) continue;
     if (!t.backendSessionId) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: no conversation id to resume it by — nothing asked`); continue; }
     const landsOn = t.to || linkMemberOf(s);   // WHERE IT LANDS: the move's own target (a fallback provider's member too), else its link's member now
+    // r6742 (1) — WHEN NOTHING LANDS, NOTHING IS ASKED, NOTHING IS ENDED, NOTHING IS COUNTED: a wait by name BEFORE the guard, on both roads
+    // (the hub's road reads its member again at its place: hubStart). A process still HELD on a member that exists (its stamp) while its
+    // link is gone would answer the guard through that held member — the guard could allow, and the restart would end the person's live
+    // conversation and reopen it with nothing carried
+    if (!landsOn) { out.waits.push({ serverId: t.serverId, why: 'nothing-lands' }); restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); continue; }
     const identity = landsOn ? { key: wallKeyFor({ _accountId: landsOn, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsOn) } : null;
     const page = openPageOf(s);
     if (page) {   // the page that has it open keeps its own restart — counted when it is asked
@@ -4390,7 +4396,9 @@ async function hubStart(poolId, t, road, identity) {
   // (r5961 (c)) it LANDS where it is judged and charged: a member the pool no longer lists (nor its fallback) is caught here — nothing done
   { const listed = poolMembershipOf(poolId), fb = poolFallbackSet(accounts.get(poolId)) || new Set();
     if (landsNow && Array.isArray(listed) && listed.length > 0 && !listed.includes(landsNow) && !fb.has(landsNow)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, Object.assign({}, t, { to: landsNow }), s, 'waitsLeft', 'left-the-pool'); waited('left-the-pool'); return { ok: false, why: 'its member left the pool' }; } }
-  identity = landsNow ? { key: wallKeyFor({ _accountId: landsNow, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsNow) } : null;   // r6721: the handed member is where it lands NOW — nothing lands, nothing is handed (the guard's «no member» then stands; nothing ended, it waits)
+  // r6742 (1): its member taken while its place waited (nothing lands NOW) — a wait by name BEFORE the guard: nothing asked, ended or counted
+  if (!landsNow) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); waited('nothing-lands'); return { ok: false, why: 'nothing lands: no member of the pool is placed for it now — nothing asked, ended or counted' }; }
+  identity = { key: wallKeyFor({ _accountId: landsNow, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsNow) };   // r6721: the handed member is where it lands NOW
   const tl = landsNow ? { ...t, to: landsNow } : t;   // its lines name the member it is judged and charged on
   let av = null;
   try { av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }

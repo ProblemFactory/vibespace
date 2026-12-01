@@ -752,21 +752,43 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     ck(`㉔ a BATCH larger than the line's room (5 asked, the line runs 2 and holds 1): only what has a place running is ended (${endedWhileRunning}), the two past its room are not ended and say they wait (${r.waits.length})`,
       endedWhileRunning === 2 && r.hub.length === 3 && r.waits.length === 2 && r.waits.every((x) => x.why === 'line_full') && ids.slice(3).every((sid) => w.sessions.has(sid)), { ended: holder.road.ended, waits: r.waits });
     for (const f of hold || []) f(); }
-  // r6721: THE HANDED MEMBER FOLLOWS WHERE THE RESTART LANDS AT ITS RUN — the conversation's member taken while its place waited (its link
-  // gone: unplaced): nothing lands, so nothing is handed; the guard's «no member» stands, nothing ended, nothing counted. RED: the stale hand
-  { const stale = async (E) => { const w = cold(E, { road: { maxStarts: 1 } }), sid = 'sess-rs-gone'; conv(w, sid); const D = w.id.D, c0 = countOfKey(w, D);
+  // r6721 + r6742: WHEN NOTHING LANDS, NOTHING IS ASKED, NOTHING IS ENDED, NOTHING IS COUNTED — a wait by name BEFORE the guard, on the
+  // hub's road (its member read again at its place) and on the page's road; the wait's own words are the line (no guard refusal is made).
+  //  · the conversation's member taken while its place waited (its link gone: unplaced) — RED: a door that asks the guard there anyway;
+  //  · the same with a process still HELD on a member that exists (its stamp — the guard answers through the hold and allows): RED: the
+  //    hub's road then ENDS the person's live conversation and reopens it with nothing carried;
+  //  · the page's twin (a page has it open, its member already gone): RED: the page is asked and the restart counted
+  { const NOTHING_HUB = "  if (!landsNow) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); waited('nothing-lands'); return { ok: false, why: 'nothing lands: no member of the pool is placed for it now — nothing asked, ended or counted' }; }\n";
+    const NOTHING_DOOR = "    if (!landsOn) { out.waits.push({ serverId: t.serverId, why: 'nothing-lands' }); restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); continue; }\n";
+    const engAskHub = M.load(ENG_REL, anchored(engText, NOTHING_HUB, '', 'the hub asks the guard when nothing lands'), 'nothing-hub-asks');
+    const engAskDoor = M.load(ENG_REL, anchored(anchored(engText, NOTHING_DOOR, '', 'the door asks the guard when nothing lands'), NOTHING_HUB, '', 'the hub asks too'), 'nothing-door-asks');
+    const heldOn = (w, sid, D) => { const was = w.am.poolMemberOfSession.bind(w.am); w.am.poolMemberOfSession = (pid, sess, k) => (sess && sess._webuiId === sid ? { id: D, held: true, origin: 'stamp' } : was(pid, sess, k)); };   // its process HOLDS D (a stamp — a harness that cannot switch hot)
+    const unplace = (w, sid, D) => { try { fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, sid)); } catch { } const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._unplace(rec, sid, D, null); w.am._save(); };
+    const asking = (w) => { const asks = []; const g = w.eng.spendGuard, orig = g.authorize; g.authorize = (q) => { const v = orig.call(g, q); if (q && q.reason === 'pool-restart' && q.session) asks.push({ key: (q.identity && q.identity.key) || null, why: v && v.ok ? 'ok' : (v && v.why) }); return v; }; return asks; };
+    const said = (w) => w.notices.some((n) => /-waitsNothing-\d+$/.test(n.key));
+    const stale = async (E, { held = false } = {}) => { const w = cold(E, { road: { maxStarts: 1 } }), sid = 'sess-rs-gone'; conv(w, sid); const D = w.id.D, c0 = countOfKey(w, D);
+      if (held) heldOn(w, sid, D);
       let release = null; holder.road.line.submit({ target: 'claude:c-blocker', by: 'inbox-reply', payload: { run: () => new Promise((res) => { release = () => res({ ok: true }); }) } });
-      const asks = []; const g = w.eng.spendGuard, orig = g.authorize; g.authorize = (q) => { const v = orig.call(g, q); if (q && q.reason === 'pool-restart' && q.session) asks.push({ key: (q.identity && q.identity.key) || null, why: v && v.ok ? 'ok' : (v && v.why) }); return v; };
+      const asks = asking(w);
       await until(() => !!release, 2000);   // the blocker holds the line's one start (its run has begun)
       const r = quietSync(() => w.eng.sendColdRestart(w.P, target(sid)));
-      try { fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, sid)); } catch { } const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._unplace(rec, sid, D, null); w.am._save();   // its member taken while the place waited
-      if (release) release(); await until(() => asks.length > 0, 3000); await until(() => false, 100);
-      return { hub: r.hub.length, asks, ended: holder.road.ended.includes(sid), live: w.sessions.has(sid), counted: countOfKey(w, D) - c0, D }; };
-    const now = await stale(engMod);
-    const engStale = M.load(ENG_REL, anchored(engText, "  identity = landsNow ? { key: wallKeyFor({ _accountId: landsNow, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsNow) } : null;", "  if (landsNow) identity = { key: wallKeyFor({ _accountId: landsNow, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsNow) };", 'the stale hand'), 'stale-hand');   // stale-pins: kept (the red's own text: the stale hand)
-    const red = await stale(engStale);
-    ck(`㉔ r6721: its member taken while its place waited — nothing lands, nothing handed: the guard answers «${(now.asks[0] || {}).why}», nothing ended (${now.ended}), nothing counted (${now.counted})`, now.hub === 1 && now.asks.length === 1 && !now.asks[0].key && now.asks[0].why === 'no-member' && !now.ended && now.live && now.counted === 0, now);
-    ck(`㉔ RED: the stale hand — the restart judged under the member it no longer lands on (${(red.asks[0] || {}).key === red.D ? 'that member' : '?'}, ${(red.asks[0] || {}).why})`, red.asks.length >= 1 && red.asks[0].key === red.D && red.asks[0].why !== 'no-member', red); }
+      unplace(w, sid, D);   // its member taken while the place waited
+      if (release) release(); await until(() => asks.length > 0 || said(w), 3000); await until(() => false, 100);
+      return { hub: r.hub.length, asks, ended: holder.road.ended.includes(sid), live: w.sessions.has(sid), counted: countOfKey(w, D) - c0, said: said(w), D }; };
+    const now = await stale(engMod), red = await stale(engAskHub);
+    ck(`㉔ r6742: its member taken while its place waited — nothing lands: NOTHING ASKED (${now.asks.length} guard asks), nothing ended (${now.ended}), nothing counted (${now.counted}), the wait's own words said (${now.said})`, now.hub === 1 && now.asks.length === 0 && !now.ended && now.live && now.counted === 0 && now.said, now);
+    ck(`㉔ RED: a hub road that asks the guard when nothing lands (${red.asks.length} ask(s), «${(red.asks[0] || {}).why}»)`, red.asks.length >= 1, red);
+    const nowH = await stale(engMod, { held: true }), redH = await stale(engAskHub, { held: true });
+    ck(`㉔ r6742: …a process still HELD on a member that exists, its link gone — nothing asked (${nowH.asks.length}), the live conversation NOT ended (${nowH.ended}), nothing counted (${nowH.counted}), the wait said`, nowH.hub === 1 && nowH.asks.length === 0 && !nowH.ended && nowH.live && nowH.counted === 0 && nowH.said, nowH);
+    ck(`㉔ RED: …the guard answers through the hold («${(redH.asks[0] || {}).why}») and the hub's road ENDS the person's live conversation (${redH.ended}) with nothing carried`, redH.asks.length >= 1 && redH.asks[0].why === 'ok' && redH.ended === true, redH);
+    // the page's twin: a page has it open and its member is already gone (held on D)
+    const pageTwin = async (E) => { const pg = page(), w = cold(E, { extra: { wss: { clients: new Set([pg]) } } }), sid = 'sess-rs-page-gone'; conv(w, sid, { page: pg }); const D = w.id.D, c0 = countOfKey(w, D);
+      heldOn(w, sid, D); unplace(w, sid, D); const asks = asking(w);
+      const r = quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await until(() => false, 50);
+      return { page: r.page.length, sent: pg.sent.filter((x) => /pool-auto-switched/.test(x)).length, asks, counted: countOfKey(w, D) - c0, waits: r.waits.map((x) => x.why), said: said(w), live: w.sessions.has(sid) }; };
+    const pNow = await pageTwin(engMod), pRed = await pageTwin(engAskDoor);
+    ck(`㉔ r6742: the PAGE's twin — its member gone, its process held: nothing asked (${pNow.asks.length}), the page NOT asked (${pNow.sent}), nothing counted (${pNow.counted}), a wait by name (${pNow.waits.join(',')}) in its own words`, pNow.page === 0 && pNow.sent === 0 && pNow.asks.length === 0 && pNow.counted === 0 && pNow.waits.join() === 'nothing-lands' && pNow.said && pNow.live, pNow);
+    ck(`㉔ RED: a page road that asks the guard when nothing lands — the guard allows through the hold, the page is asked (${pRed.sent}) and the restart counted (${pRed.counted})`, pRed.asks.length >= 1 && pRed.sent === 1 && pRed.counted === 1, pRed); }
   // a terminal conversation: nothing ended, it waits for a page
   { const w = cold(), sid = 'sess-rs-term'; conv(w, sid, { mode: 'terminal' });
     const r = quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await until(() => false, 50);
