@@ -549,7 +549,10 @@ question about another machine is the failure the rule exists to stop.
   GOOD pass — "last sync"; `lastPass` is stamped by a failure too) and
   `backoffUntil` (the retry instant while a failed pass backs off, else null),
   `attachments {files, bytes,
-  budgetBytes, fetch}`, `linkedAt`, `assignment` (the account grain),
+  budgetBytes, fetch}`, `auto {mb, queued, paused, waiting, keep, kept}` (B-5ab4
+  unit 2: the fetch by itself — `paused {why: 'low'|'unread', free?, floor?}`,
+  `waiting {code, sec}`, `keep` the keep pass's record, `kept {files, bytes}`
+  unit 1's tally or null), `linkedAt`, `assignment` (the account grain),
   `patterns[]` (the rule grain), `auth.renews` + `renewWindowMs` (Lark), and
   `options` AS APPLIED (an adapter's `effectiveOptions`). **`channels-updated`
   is PARTIAL** after a pass: `{partial:true, changedKeys:[…], digest}` carries
