@@ -7,7 +7,8 @@
 //   ① THE COUNT: a task, a service and a lowered task each start 0 programs from the main process (the starter answers each; the
 //      answered pid IS the wrapper's own stamp's); RED the release's road (the starter line cut) ⇒ one main-process start each
 //   ② A JOB STARTED THROUGH THE STARTER SURVIVES THE STARTER'S END (its pipe closed: it ends by itself) AND A HUB RESTART (a second
-//      engine over the same folder adopts it by its stamp); RED a starter that holds its detached child ⇒ the wrapper dies with it
+//      engine over the same folder adopts it by its stamp); RED a starter that holds its detached child ⇒ the wrapper dies with it —
+//      its END awaited as a fact within a bound (r6779); ②b THE PLACED STALL: that kill landing late read «outlived» by the old clock
 //   ③ THE KILL LAW: a stop signals the job's own pid BY ITS STAMP — never the pid an answer named (placed: a decoy of ours under that
 //      pid); RED a stop that signals the answered pid ⇒ the decoy dies
 //   ④ A START THE STARTER CANNOT DO IS A FAILED START, SAID — never a guess, never a silent «starting»: a placed start error, a placed
@@ -43,6 +44,9 @@ const PI = require(path.join(ROOT, 'src/proc-identity.js'));
 const { ok, report } = checker();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(20); } return !!(await fn()); };
+// r6779: a process's END awaited as a fact — true once it no longer runs as that identity (gone, recycled or a zombie), within `ms`
+const endedWithin = (identity, ms) => until(() => PI.aliveIdentity(identity) !== true, ms);
+const END_BOUND_MS = 10000, LATE_MS = 600;   // the bound can be true (a landed SIGKILL ends a process in ms); the placed stall's first kill delay
 const D = scratch('job-start-starter'); fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(D, { recursive: true });
 const mine = [];   // every identity this suite made (a wrapper: its group) — ended at exit, by identity
 const endMine = () => { for (const m of mine) { try { PI.signalIdentity(m, 'SIGKILL', { group: !!m.group }); } catch { } } };
@@ -128,7 +132,7 @@ console.log('① a job\'s start starts no program from the main process — the 
 // ════════ ② IT SURVIVES THE STARTER'S END AND A HUB RESTART ════════
 console.log('② a job started through the starter outlives the starter and a hub restart');
 {
-  const scene = async (starter, tag) => {
+  const scene = async (starter, tag, { awaitEnd = false } = {}) => {
     CS.setChildStarter(starter);
     await starter.run(process.execPath, ['-e', '0'], { timeoutMs: 10000 });
     const dd = folder('survive-' + tag), jm = engine(JM, dd);
@@ -139,19 +143,39 @@ console.log('② a job started through the starter outlives the starter and a hu
     const sp = starter._proc(); starter.closePipe();
     const ended = await until(() => sp.exitCode !== null || sp.signalCode !== null, 5000);
     await sleep(100);
-    const outlived = !!st && PI.aliveIdentity(st) === true;
+    const at100 = !!st && PI.aliveIdentity(st) === true;   // THE OLD READ: a clock after the starter's exit — it read a kill still landing as «outlived» (r6774 / r6779)
+    const outlived = awaitEnd ? !!st && !(await endedWithin(st, END_BOUND_MS)) : at100;   // a RED scene: the wrapper's END awaited as a fact, in a bound that can be true; the good scene: its adoption below is the later fact
     jm.shutdown(); await until(() => !fs.existsSync(jm.lockFile), 5000);
     const j2 = engine(JM, dd), job2 = j2.jobs.get(job.id), st2 = job2 && j2._readStamp(job2);
     const adopted = !!job2 && job2.state === 'up' && !!st2 && j2._verifyAlive(st2) && Number(st2.pid) === Number(st && st.pid);
     j2.shutdown();
-    return { ended, endCode: sp.exitCode, endSignal: sp.signalCode, outlived, adopted, kids: kids.length };
+    return { ended, endCode: sp.exitCode, endSignal: sp.signalCode, at100, outlived, adopted, kids: kids.length };
   };
   const good = await scene(CS.createChildStarter(), 'now');
   ok(good.ended && good.endCode === 0 && !good.endSignal && good.outlived && good.adopted, '② the starter\'s pipe closed: it ends by itself (code 0, no signal) — the job\'s wrapper runs on, and a second engine over the same folder (a hub restart) adopts it by its own stamp', good);
   const HELD = "  c.on('error', (e) => { if (said) return; said = true; no(e); });\n";
-  const heldScript = MJ.write('src/server/child-starter-proc.js', anchored(PSRC, HELD, "  held.set(id, c);   /* MUTANT: a detached child HELD */\n" + HELD, 'red-detach-held'), 'held');
-  const red = await scene(CS.createChildStarter({ script: heldScript }), 'red');
+  const HELD_SRC = anchored(PSRC, HELD, "  held.set(id, c);   /* MUTANT: a detached child HELD */\n" + HELD, 'red-detach-held');
+  const heldScript = MJ.write('src/server/child-starter-proc.js', HELD_SRC, 'held');
+  const red = await scene(CS.createChildStarter({ script: heldScript }), 'red', { awaitEnd: true });
   ok(red.ended && !red.outlived && !red.adopted, 'RED (a starter that holds its detached child): the starter\'s end kills the job\'s wrapper', red);
+  // ②b r6779 — THE PLACED STALL (the placement of 0fb45f410-20261130231351-both's UTC red, {ended, code 0, outlived, not adopted}): the
+  // held copy's bye leaves its kill to a detached helper that signals each held child BY ITS IDENTITY `ms` after the bye — the kill
+  // LANDS LATE. The old read (100 ms after the starter's exit) sees the wrapper alive; the wrapper's END, awaited, is read. Its PREMISE
+  // is a fact, no clock: the old read saw the wrapper ALIVE (the kill had not landed yet) — a scene not formed is asked again with a
+  // doubled stall, at most three tries, and the last one not formed is this suite's red BY ITS NAME (r6219)
+  const BYE = "  for (const c of held.values()) { try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); }";
+  const lateBye = (ms) => "  { const PIP = require.resolve('../proc-identity.js'), ids = [...held.values()].map((c) => ({ pid: c.pid, starttime: require('../proc-identity.js').starttimeOf(c.pid) })).filter((x) => x.starttime != null);   /* MUTANT: the kill LANDS LATE */\n"
+    + "    const k = require('child_process').spawn(process.execPath, ['-e', `setTimeout(() => { const PI = require(${JSON.stringify(PIP)}); for (const id of ${JSON.stringify(ids)}) { try { PI.signalIdentity(id, 'SIGKILL'); } catch { } } }, " + ms + ");`], { detached: true, stdio: 'ignore' }); k.unref(); }";
+  let late = null;
+  for (let k = 1, ms = LATE_MS; k <= 3; k++, ms *= 2) {
+    const z = await scene(CS.createChildStarter({ script: MJ.write('src/server/child-starter-proc.js', anchored(HELD_SRC, BYE, lateBye(ms), 'the kill lands late'), 'held-late-' + k) }), 'late' + k, { awaitEnd: true });
+    late = { ...z, lateMs: ms, tries: k, formed: z.at100 === true };
+    if (late.formed) break;
+  }
+  ok(late.formed && late.ended && late.endCode === 0 && !late.outlived && !late.adopted,
+    late.formed ? `②b THE PLACED STALL (r6779, try ${late.tries} of 3): the held child's kill lands ${late.lateMs} ms after the bye — the OLD read, 100 ms after the starter's exit, saw the wrapper ALIVE (a clock: the UTC red's reading); its END awaited within ${END_BOUND_MS} ms reads it ended`
+      : `THE SCENE «②b the kill lands late» DID NOT FORM in ${late.tries} tries (its premise — the old read saw the wrapper alive, the kill not landed yet; the last stall ${late.lateMs} ms): the suite's own red, its last reading`, late);
+  ok(await endedWithin(PI.identityOf(process.pid), 200) === false, 'CONTROL (r6779): the bounded wait on a LIVE process reads it alive at its bound — the red\'s measure still reads a wrapper that survives');
   ok(good.kids >= 1 && red.kids >= 1, '② the job\'s own command under each wrapper is recorded by its identity before the starter ends — the red copy kills the wrapper alone, and its orphan is this suite\'s to end at its exit (the kit\'s leftovers read it alive after the suite, 11-26)', { good: good.kids, red: red.kids });
   CS.setChildStarter(S);
 }
