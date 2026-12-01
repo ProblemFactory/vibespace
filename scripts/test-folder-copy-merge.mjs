@@ -750,7 +750,7 @@ try {
     const live = await run(FILES, 'early-cancel');
     const LATE = anchored(anchored(anchored(FILES, "  if (op) op.holdsCancel = true;   // r6470 (1): held from the road's start", "  if (false) op.holdsCancel = true;   // r6470 (1): held from the road's start", 'the hold from the road\'s start'),
       "    if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was sent', cancelled: true });\n", "    if (op) op.holdsCancel = true;\n", 'the hold after the checks (the cure\'s tip)'),
-      "      if (op && op.cancelAsked) op.cancel();   // r6470 (1): a Cancel asked while the road set up (its awaits) is applied now\n", '', 'a Cancel asked during the setup applied on its arrival');   // RED: the cure's tip — the hold after the checks, nothing applied late
+      "      if (op && op.cancelAsked) throw new Error('cancelled before anything was sent');   // a Cancel asked during the road's first checks (fresh read 2, M2): nothing started, the source kept\n", '', 'a Cancel asked during the road\'s first checks refused');   // RED: the hold after the checks and the checks' own refusal cut — round 3's late apply of that Cancel is gone (the refusal is in the same run as the starts: nothing to apply late)
     const red = await run(LATE, 'early-cancel-late');
     ok(live.seen === 'cancelled' && live.body && live.body.cancelled === true && !live.kids && live.src && !live.dest
       && red.seen === 'cancelled' && !red.src && red.dest,

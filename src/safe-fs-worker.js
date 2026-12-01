@@ -203,7 +203,7 @@ function moveMerge(src, dest, tag, o = {}) {
   if (o.open) for (const st = [src]; st.length;) { const p = st.pop(), l = fs.lstatSync(p); if (!l.isDirectory()) continue; if ((l.mode & 0o700) !== 0o700) { was.set(path.relative(src, p), l.mode & 0o7777); fs.chmodSync(p, (l.mode & 0o7777) | 0o700); } for (const x of fs.readdirSync(p)) if (!(o.skipTop && p === src && x.startsWith('.vs-partial-'))) st.push(path.join(p, x)); }
   if (o.skipTop) for (const x of fs.readdirSync(src)) if (x.startsWith('.vs-partial-')) (o.notes || []).push({ code: 'stage_skipped', name: x });
   const skip = (s, n) => o.skipTop && s === src && n.startsWith('.vs-partial-');
-  const no = (o.refusal || mergeRefusal)(src, dest, skip);
+  const no = o.refusal ? o.refusal(src, dest, skip) : mergeRefusal(src, dest);   // the form's mergeRefusal takes r6651 (6)'s count third, never a skip
   if (no) throw no;
   // fresh read 3 (S6): the source stands INSIDE the destination at `up`, and holds `up` again — the walk would land files inside the very
   // folder it removes after: refused by name before anything moved

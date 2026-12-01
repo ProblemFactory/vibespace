@@ -70,7 +70,11 @@ const uncaught = async (fn, tail = 2) => { const seen = [], keep = process.liste
 const BIG = Buffer.alloc(2 * 1024 * 1024, 120);   // over a pipe's buffer: a writer that refused at once meets it as EPIPE
 const RFS = require(path.join(REPO, 'src/remote-fs.js')).RemoteFs;
 const PROBE = /^(?:sh -c 'if \[ -e |\[ -e )/;   // the probe's own text (standsAt's, the release's): PROBE_FAIL fails it as a machine out of reach
-const transfer = async (cht, s, { src, dest, overwrite = true, move = false, local = false, hosts = null, op = null, penv = {} }) => {
+// B-e0df round 3 (r6340 law (A)): THIS machine's landing is the worker's merge — the real src/safe-fs-worker.js (a copy), its pool a direct
+// call (as test-folder-copy-merge has it)
+const SFW_REL = 'src/safe-fs-worker.js', SFW = fs.readFileSync(path.join(REPO, SFW_REL), 'utf8');
+const W_LIVE = require(MC.write(SFW_REL, SFW, 'w-live', { same: true })), pool = (W) => ({ call: async (op, x) => W.runOp(op, x).result });   // the live copy: unpatched, said
+const transfer = async (cht, s, { src, dest, overwrite = true, move = false, local = false, hosts = null, op = null, penv = {}, W = W_LIVE, P = null }) => {
   const run = (h, cmd) => (s.e.PROBE_FAIL && PROBE.test(cmd) ? Promise.reject(new Error('ssh: connect to host made-up-host port 22: Connection refused'))
     : new Promise((resolve, reject) => cp.execFile('sh', ['-c', cmd], { env: s.e, encoding: 'utf8' }, (e, out) => (e ? reject(e) : resolve(out)))));
   const inst = { info: async (h, p) => ({ isDirectory: fs.statSync(p).isDirectory() }), _run: run, _spawn: (h, cmd) => { const c = cp.spawn('sh', ['-c', cmd], { env: s.e }); (s.kids = s.kids || []).push(c); return c; },
@@ -80,7 +84,7 @@ const transfer = async (cht, s, { src, dest, overwrite = true, move = false, loc
   const body = hosts ? { src, dest, overwrite, ...hosts } : local ? { src, dest, overwrite } : { src, dest, srcHost: 'h-from', destHost: 'h-to', overwrite };
   const here = local || !!hosts;   // a machine of the copy is THIS one (hosts: one named, one '')
   const keep = { ...process.env }; if (here) Object.assign(process.env, { PATH: s.e.PATH, ...penv });   // this machine's tar is the same tool
-  try { await cht({ body, app: { locals: { getRemoteFs: () => inst } }, ...(op ? { _transferOp: op } : {}) }, res, { move }); }
+  try { await cht({ body, app: { locals: { getRemoteFs: () => inst, safeFs: P || pool(W) } }, ...(op ? { _transferOp: op } : {}) }, res, { move }); }
   finally { if (here) { for (const k of Object.keys(penv)) { if (k in keep) process.env[k] = keep[k]; else delete process.env[k]; } process.env.PATH = keep.PATH; } }
   return res;
 };
