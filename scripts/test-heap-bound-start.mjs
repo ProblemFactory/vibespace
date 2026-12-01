@@ -36,7 +36,7 @@ async function start(tag, env, nodeArgs = []) {
   const a = await start('big', { VIBESPACE_HEAP_MEMORY_MB: '131072' });
   ok(!!a.line && /heap bound 8192 MB — the ceiling \(a quarter of the control group's 131072 MB is more\)/.test(a.line), '① 128 GB injected: the boot line says 8192 MB and where it came from (the ceiling)', a.line);
   ok(!!a.cmd && a.cmd.includes('--max-old-space-size=8192') && a.up, '① the hub runs with the bound — its own pid, replaced in place (the pid recorded at the spawn carries the flag)', a.cmd);
-  ok((String(a.log).match(/replaces itself once for its heap bound/g) || []).length === 1, '① ONE exec for the bound, never two');
+  ok((String(a.log).match(/replaces itself once for its heap bound/g) || []).length === 1 && !/switched from/.test(String(a.log)), '① ONE exec for the bound, never two — and the boot names no runtime switch that did not happen (r7030 (b))', String(a.log).split('\n').filter((l) => /\[runtime\]/.test(l)));
   await a.hub.stop();
 }
 {

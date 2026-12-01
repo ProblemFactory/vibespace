@@ -17,7 +17,7 @@ const SHARE = 0.25;
 const CEILING_MB = 8192;
 /** THE FLOOR is the runtime's own limit this process started with (v8's heap_size_limit): never lower than what the runtime gives
  *  today, so a small pod changes nothing. It is an input, not a constant: each runtime decides its own default. */
-const HEAP_FLAG_RE = /(?:^|\s)--max[-_]old[-_]space[-_]size(?:=|\s|$)/;
+const HEAP_FLAG_RE = /(?:^|\s)--max[-_](?:old[-_]space[-_]size(?:[-_]percentage)?|heap[-_]size)(?:=|\s|$)/;   // the runtime's own spellings: the old space (either separator), its percentage form, the engine's whole-heap size
 
 /** an operator's own heap flag: in the process's arguments or in NODE_OPTIONS — either spelling */
 function operatorFlag({ execArgv = [], nodeOptions = '' } = {}) {
@@ -44,16 +44,23 @@ function tightestLimitOf(rows = []) {
   }
   return { mb, cg };
 }
-/** THE BOUND → { mb, source, flag, line }. `limitBytes` the control group's limit or null; `totalBytes` the machine's; `runtimeMb`
- *  the runtime's own limit (the floor). A bound that is the floor gives NO flag: nothing to re-execute for. */
-function heapBoundOf({ limitBytes = null, totalBytes = 0, runtimeMb = 0, execArgv = [], nodeOptions = '' } = {}) {
+/** THE BOUND → { mb, floorMb, source, flag, line }. `limitBytes` the control group's limit (null: every file read says «max»);
+ *  `limitRead` false when NO control group memory file could be read at any level (cgroup v1, a hybrid layout, no memory
+ *  controller): then nothing is guessed — the runtime's own bound (主开发 r7030 (a), V2). `totalBytes` the machine's; a limit above
+ *  it (an overcommitted pod) counts as the machine's. `runtimeMb` the runtime's own limit (the floor). A bound equal to the floor
+ *  gives NO flag: nothing to re-execute for. */
+function heapBoundOf({ limitBytes = null, limitRead = true, totalBytes = 0, runtimeMb = 0, execArgv = [], nodeOptions = '' } = {}) {
   const floor = Math.max(0, Math.round(Number(runtimeMb) || 0));
   if (operatorFlag({ execArgv, nodeOptions })) return { mb: null, floorMb: floor, source: 'operator', flag: null, line: '[runtime] heap bound: the operator\'s own flag, left as it stands' };
-  const fromLimit = Number.isFinite(limitBytes) && limitBytes > 0;
-  const mem = fromLimit ? limitBytes : Number(totalBytes) || 0, memMb = Math.floor(mem / 1048576);
+  if (!limitRead) return { mb: floor, floorMb: floor, source: 'unread', flag: null, line: `[runtime] heap bound ${floor} MB — the runtime's own: no control group's memory file could be read (cgroup v1, a hybrid layout or no memory controller), so no share is guessed` };
+  const total = Math.max(0, Number(totalBytes) || 0);
+  const hasLimit = limitBytes !== null && limitBytes !== undefined && Number.isFinite(Number(limitBytes)) && Number(limitBytes) >= 0;
+  const byLimit = hasLimit && !(total > 0 && total < Number(limitBytes));   // a limit above the machine's memory is the machine's
+  const mem = byLimit ? Number(limitBytes) : total, memMb = Math.floor(mem / 1048576);
   const share = Math.floor(memMb * SHARE), mb = Math.max(floor, Math.min(CEILING_MB, share));
-  const whose = fromLimit ? `the control group's ${memMb} MB` : `the machine's ${memMb} MB`;
+  const whose = byLimit ? `the control group's ${memMb} MB` : hasLimit ? `the machine's ${memMb} MB (below the control group's ${Math.floor(Number(limitBytes) / 1048576)} MB)` : `the machine's ${memMb} MB`;
   if (mb <= floor) return { mb: floor, floorMb: floor, source: 'runtime', flag: null, line: `[runtime] heap bound ${floor} MB — the runtime's own (a quarter of ${whose} is not more)` };
-  return { mb, floorMb: floor, source: fromLimit ? 'control group' : 'machine', flag: `--max-old-space-size=${mb}`, line: `[runtime] heap bound ${mb} MB — ${share > CEILING_MB ? `the ceiling (a quarter of ${whose} is more)` : `a quarter of ${whose}`}` };
+  return { mb, floorMb: floor, source: byLimit ? 'control group' : 'machine', flag: `--max-old-space-size=${mb}`, line: `[runtime] heap bound ${mb} MB — ${share > CEILING_MB ? `the ceiling (a quarter of ${whose} is more)` : `a quarter of ${whose}`}` };
 }
+
 module.exports = { SHARE, CEILING_MB, HEAP_FLAG_RE, operatorFlag, cgroupDirsOf, tightestLimitOf, heapBoundOf };

@@ -91,6 +91,7 @@ function boot({ rootDir, env = process.env, log = (l) => console.log(l) } = {}) 
   if (booted) return booted;
   const switched = NR.reexecOnOwnRuntime({ root: path.join(rootDir, 'data'), env, log, heapBound: true });   // INCIDENT H1: the hub's start asks for its heap bound
   delete env.VIBESPACE_RUNTIME_REEXEC;
+  delete env.VIBESPACE_HEAP_REEXEC;   // INCIDENT H1: the heap-only replace's own mark (state 'heap-bound': never said as a runtime switch)
   const heapLine = (switched && switched.heap && switched.heap.line) || null;   // INCIDENT H1: the heap bound and where it came from, said once
   delete env.VIBESPACE_HEAP_LINE;
   // B-ba47 shape H: THE FIRST ACT after the switch, before any module reads a home — a copy run from a git worktree uses its own

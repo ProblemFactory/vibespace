@@ -273,7 +273,7 @@ function switchOrState(heapArgs, heapLine /* the bound: { line, floorMb } */, { 
   try { said = (probe || ((n) => execFileSync(n, ['-p', 'process.version'], { encoding: 'utf8', timeout: 10000, env: { PATH: env.PATH || '' }, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })))(cur.node).trim(); } catch { said = ''; }
   if (said !== cur.version) return { state: 'broken', version: cur.version, said };
   log(`[runtime] node ${version} → ${cur.version} (${cur.node}): this server replaces itself with the instance's own runtime`);
-  execve(cur.node, [cur.node, ...execArgv, ...heapArgs, ...argv.slice(1)], { ...env, VIBESPACE_RUNTIME_REEXEC: version, ...(heapArgs.length ? { VIBESPACE_HEAP_LINE: heapLine.line, VIBESPACE_HEAP_FLOOR_MB: String(heapLine.floorMb || '') } : {}) });   // INCIDENT H1: the bound rides THIS execve
+  execve(cur.node, [cur.node, ...execArgv, ...heapArgs, ...argv.slice(1)], { ...env, VIBESPACE_RUNTIME_REEXEC: version, ...(heapArgs.length ? { VIBESPACE_HEAP_REEXEC: 'switch', VIBESPACE_HEAP_LINE: heapLine.line, VIBESPACE_HEAP_FLOOR_MB: String(heapLine.floorMb || '') } : {}) });   // INCIDENT H1: the bound rides THIS execve (marked «switch»: the second image clears it for the Workers)
   return { state: 'exec-returned' }; // unreachable unless a fake execve returns
 }
 
@@ -281,14 +281,15 @@ function switchOrState(heapArgs, heapLine /* the bound: { line, floorMb } */, { 
  *  PURE steps): the tightest memory.max of the hub's own cgroup and its ancestors (a pod: the container's; a host unit: its own
  *  MemoryMax or its slice's). Synchronous at the first statement: /proc/self/cgroup, then one small memory.max per level —
  *  procfs and cgroupfs only, the kernel answers (never a storage mount); none numeric → null (the machine's total then). cgroup v1
- *  is not read. → bytes | null */
+ *  is not read. → { bytes: the tightest limit | null (every file read says «max»), read: how many memory files were read } —
+ *  read 0 is NOT «no limit»: it is a reading that could not be had, and the bound then keeps the runtime's own (r7030 (a)). */
 function readCgroupLimit({ readFile = (f) => fs.readFileSync(f, 'utf8') } = {}) {
   let proc;
-  try { proc = readFile('/proc/self/cgroup'); } catch { return null; }
+  try { proc = readFile('/proc/self/cgroup'); } catch { return { bytes: null, read: 0 }; }
   const rows = [];
-  for (const [cg, dir] of HB.cgroupDirsOf(proc)) { try { rows.push([cg, readFile(dir + '/memory.max')]); } catch { /* an unread level is no limit */ } }
+  for (const [cg, dir] of HB.cgroupDirsOf(proc)) { try { rows.push([cg, readFile(dir + '/memory.max')]); } catch { /* a level with no file read */ } }
   const t = HB.tightestLimitOf(rows);
-  return t.mb === null ? null : t.mb * 1048576;
+  return { bytes: t.mb === null ? null : t.mb * 1048576, read: rows.length };
 }
 /** INCIDENT H1 — THE FLAG IS THE MAIN ISOLATE's ALONE. --max-old-space-size is a process-wide V8 flag, read when EVERY isolate is
  *  made, and it REPLACES a Worker's resourceLimits whatever the Worker's execArgv (src/usage-cold-worker.js; test-cache-bounds-walks
@@ -302,8 +303,8 @@ function clearHeapFlagForWorkers({ setFlags = (f) => require('v8').setFlagsFromS
 function heapOf({ env = process.env, execArgv = process.execArgv, readLimit = readCgroupLimit, totalMem = () => require('os').totalmem(), runtimeMb = () => require('v8').getHeapStatistics().heap_size_limit / 1048576 } = {}) {
   const suite = env.VS_NO_REAL_CLI === '1', inj = suite ? Number(env.VIBESPACE_HEAP_MEMORY_MB) : NaN;
   if (suite && !(Number.isFinite(inj) && inj > 0)) return { mb: null, source: 'suite', flag: null, line: '[runtime] heap bound: kept — a suite\'s hub (no injected memory reading)' };
-  const limitBytes = suite ? inj * 1048576 : readLimit();
-  return HB.heapBoundOf({ limitBytes, totalBytes: suite ? 0 : totalMem(), runtimeMb: runtimeMb(), execArgv, nodeOptions: env.NODE_OPTIONS || '' });
+  const lim = suite ? { bytes: inj * 1048576, read: 1 } : (readLimit() || { bytes: null, read: 0 });
+  return HB.heapBoundOf({ limitBytes: lim.bytes, limitRead: lim.read > 0, totalBytes: suite ? 0 : totalMem(), runtimeMb: runtimeMb(), execArgv, nodeOptions: env.NODE_OPTIONS || '' });
 }
 /** THE SERVER'S FIRST STATEMENT (see switchOrState): the runtime switch, and THE HEAP BOUND riding it (INCIDENT H1, 主开发 r6929):
  *  when a switch is due the flag joins that ONE execve; when none is due and the bound gives a flag, ONE execve of the SAME binary
@@ -314,17 +315,28 @@ function reexecOnOwnRuntime(o = {}) {
   const env = o.env || process.env, execve = 'execve' in o ? o.execve : process.execve, execPath = o.execPath || process.execPath;
   const version = o.version || process.version, argv = o.argv || process.argv, execArgv = o.execArgv || process.execArgv, platform = o.platform || process.platform;
   if (o.heapBound !== true) return switchOrState([], null, o);   // the switch alone, byte for byte as before: the bound is the HUB's (runtime-boot asks for it) — the device agent's call (src/agentd/agentd.js) never takes it
-  if (env.VIBESPACE_RUNTIME_REEXEC) {   // the second image: the line its first image carried (or this start's own)
-    const ours = !!env.VIBESPACE_HEAP_LINE;   // only this boot's exec carries the line: the bound is ours, the Workers get their own back
-    if (ours) (o.clearFlag || clearHeapFlagForWorkers)();
-    return { state: 'already', from: env.VIBESPACE_RUNTIME_REEXEC, heap: { line: env.VIBESPACE_HEAP_LINE || heapOf({ env, execArgv }).line, workersCleared: ours } };
+  const clear = o.clearFlag || clearHeapFlagForWorkers;
+  if (env.VIBESPACE_HEAP_REEXEC === 'heap') {   // the second image of a HEAP-ONLY replace: its OWN state — no runtime switch happened (r7030 (b))
+    clear();
+    return { state: 'heap-bound', heap: { line: env.VIBESPACE_HEAP_LINE || '[runtime] heap bound: set at the start (its line was not carried)', workersCleared: true } };
+  }
+  if (env.VIBESPACE_RUNTIME_REEXEC) {   // the second image of a RUNTIME switch
+    const ours = env.VIBESPACE_HEAP_REEXEC === 'switch';   // our flag rode the switch: the Workers get their own limit back
+    if (ours) clear();
+    let line = env.VIBESPACE_HEAP_LINE;
+    if (!ours) { const h = heapOf({ env, execArgv }); line = h.flag ? '[runtime] heap bound: kept — the runtime\'s own (the start before the switch found no bound above its floor)' : h.line; }
+    return { state: 'already', from: env.VIBESPACE_RUNTIME_REEXEC, heap: { line, workersCleared: ours } };
   }
   const heap = o.heap || heapOf({ env, execArgv });
   const heapArgs = heap.flag && platform !== 'win32' && typeof execve === 'function' && env[START_WORD] === undefined ? [heap.flag] : [];
   const r = switchOrState(heapArgs, heap, o);
   if (!heapArgs.length || r.state === 'supervised' || r.state === 'exec-returned') return { ...r, heap: heapArgs.length || !heap.flag ? heap : { ...heap, line: `[runtime] heap bound: kept — ${env[START_WORD] !== undefined ? 'a supervised start never re-executes (its supervisor passes the bound: the follow)' : 'no execve here'}` } };
   (o.log || ((l) => console.log(l)))(`[runtime] this server replaces itself once for its heap bound (${heap.flag})`);
-  execve(execPath, [execPath, ...execArgv, ...heapArgs, ...argv.slice(1)], { ...env, VIBESPACE_RUNTIME_REEXEC: version, VIBESPACE_HEAP_LINE: heap.line, VIBESPACE_HEAP_FLOOR_MB: String(heap.floorMb || '') });
+  try { execve(execPath, [execPath, ...execArgv, ...heapArgs, ...argv.slice(1)], { ...env, VIBESPACE_HEAP_REEXEC: 'heap', VIBESPACE_HEAP_LINE: heap.line, VIBESPACE_HEAP_FLOOR_MB: String(heap.floorMb || '') }); }
+  catch (e) {   // a refusal the runtime REPORTS: the hub starts on its own bound, said (an abort instead: the kb names the off road out of it)
+    const code = String((e && e.code) || (e && e.message) || 'error').slice(0, 60);
+    return { ...r, refused: code, heap: { ...heap, flag: null, line: `[runtime] heap bound: kept — the replace was refused (${code}): the runtime's own bound` } };
+  }
   return { state: 'exec-returned', heap };   // unreachable unless a fake execve returns
 }
 
