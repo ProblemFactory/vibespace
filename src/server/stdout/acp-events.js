@@ -116,6 +116,10 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
               session.backendSessionId = msg.sessionId;
               session.claudeSessionId = null;
               changed = true;
+              // B-4373 unit B (主开发 r6902): a conversation of a member-bound pool — its id is known now, so its pool mark goes to its ONE home
+              // (src/server/pool-marks.js; a start never writes over a standing entry). A write refused (its store held) is said; the
+              // live row keeps its mirror, and the conversation's next resume reads the home (held ⇒ refused by name, never a default)
+              if (session._poolMark && session._poolMark.pool) { try { const PM = require('../pool-marks.js').shared(); if (PM) PM.setMark(session.backend, msg.sessionId, session._poolMark.pool, { by: 'start' }); } catch (e) { console.warn(`[pool-marks] ${id}: the conversation's pool mark was not written (${(e && e.code) || (e && e.message) || 'refused'}) — its mirror stays on the live row`); } }
               try { deliverRef?.noteAttached?.(session); } catch (e) { console.warn(`[deliver] ${id}: queue re-ask failed: ${e.message}`); }   // the id is known now (queued-is-not-woke)
             }
             if (msg.sessionId) require('../sent-record.js').adoptFor(session);   // B-9a2e part 2: an id report (new or the same) — the sends made before the first one follow it

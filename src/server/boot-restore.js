@@ -1295,6 +1295,7 @@ function restoreSessions() {
       _settingsFileGoverns: Array.isArray(meta.settingsFileGoverns) && meta.settingsFileGoverns.some((k) => typeof k === 'string') ? [...SFW.GOVERNED_KINDS] : [],   // B-8dcf item two — a governing file governs EVERY kind (batch 21's cure 3: a 2.369.410 meta holds only the kinds that stood down at its start)
       _initialGroupId: meta.taskId || null, // group spawned into; belonging is live-derived, this only covers the pre-bind window
       _initialGroupIds: spawnGroupIds(meta), // lane new-session-form: every group it was spawned into (meta `taskIds`; an older meta's one `taskId`)
+      _poolMark: meta.poolMark && typeof meta.poolMark.pool === 'string' && /^pool-[0-9a-f]{6,32}$/.test(meta.poolMark.pool) ? { pool: meta.poolMark.pool } : null, // B-4373 unit B: the pool mark's MIRROR (its one home: src/server/pool-marks.js)
       _heldPoolMember: typeof meta.heldPoolMember === 'string' ? meta.heldPoolMember : null, // the pool member the surviving (non-hot) process holds (design-reset-credits r2)
       _poolFallback: poolFallbackOf(meta), // B-d578 F2: the record of a move onto the pool's fallback provider (its first member and model) — the surviving process stays on the fallback
       _poolFallbackDwell: Number(meta.poolFallbackDwell) || null, // B-d578 F3a: a conversation the pool moved back is not moved onto the fallback again for one dwell
@@ -1514,6 +1515,7 @@ function restoreAgentdPipeSessions() {
       mode: 'chat', backend: meta.backend || 'claude',
       name: meta.name || 'Session', sockName: sockFile,
       buffer: '', taskId: meta.taskId || null,
+      _poolMark: meta.poolMark && typeof meta.poolMark.pool === 'string' && /^pool-[0-9a-f]{6,32}$/.test(meta.poolMark.pool) ? { pool: meta.poolMark.pool } : null, // B-4373 unit B: the pool mark's MIRROR (its one home: src/server/pool-marks.js)
       _heldPoolMember: typeof meta.heldPoolMember === 'string' ? meta.heldPoolMember : null, // design-reset-credits r2: the member the surviving pipe process holds
       _poolFallback: poolFallbackOf(meta), // B-d578 F2: the record of a move onto the pool's fallback provider
       _poolFallbackDwell: Number(meta.poolFallbackDwell) || null, // B-d578 F3a: the dwell after a move back

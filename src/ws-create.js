@@ -439,6 +439,20 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // conversation's stopped row names it (a kept meta's, the account root whose index lists it); a harness that keeps
           // a conversation in its account's own store with no account named is refused by name — never the default, whose
           // store does not hold it (acceptance r1: a For-you reply started agy on the default and adopted a NEW conversation).
+          // B-4373 unit B (the memo's unit 3; its home ruled by 主开发 r6902): A CONVERSATION's POOL MARK is read from its ONE home by its own
+          // id (src/server/pool-marks.js) — never the page's word; asked only for a harness whose pools are member-bound (capsOf … memberBound).
+          // A mark that cannot be read refuses the resume BY NAME (r6902 law 4) — never a default. A resume that STATES a member-bound pool
+          // (it has no current account) lands on the account that HOLDS the conversation — the seam just below answers it — never a pick
+          delete data._poolMarkOf;
+          if (data.resume && data.resumeId && !data.hostId && !data.fork && capsOf(backend).memberBound === true) {
+            const PM = require('./server/pool-marks.js').shared();
+            let mk = null;
+            try { mk = PM ? PM.markOf(backend, String(data.resumeId)) : null; }
+            catch (e) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: (e && e.code) || 'store_unread', resumeId: data.resumeId, message: `this conversation's pool mark could not be read (${String((e && e.message) || 'held').slice(0, 160)}) — it is not resumed until it reads` })); break; }
+            if (mk) data._poolMarkOf = mk.pool;
+            let stated = null; try { stated = data.accountId ? accounts.get(data.accountId) : null; } catch { stated = null; }
+            if (stated && accounts.memberBoundPool(stated)) data.accountId = null;   // no account to resume on: the holder answers below
+          }
           if (data.resume && data.resumeId && !data.hostId && !data.accountId && !data.fork) {
             let held = null;
             try { held = await require('./routes/sessions').heldAccountOfNow(backend, data.resumeId); } catch { held = null; }   // B-a5a4 (3): before the first sweep too
@@ -1276,6 +1290,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // env); a linked account spawns via the host's login but IS that
             // account — keep its identity (2.241.0)
             _accountId: spawnAccount?.id || linkedAccountId || null,
+            // B-4373 unit B: the pool mark's MIRROR (its one home: src/server/pool-marks.js) — a new start on a member-bound pool (written
+            // to the home when the conversation's id is first known: src/server/stdout/acp-events.js), or the mark its resume read
+            _poolMark: spawnAccount && spawnAccount.pool && spawnAccount.pool.id ? { pool: spawnAccount.pool.id } : (data._poolMarkOf ? { pool: data._poolMarkOf } : null),
             _poolFallback: poolFallbackRec, // B-d578 F2 cure: the fallback move's record, in the create's FIRST meta write (poolFallback)
             _heldPoolMember: heldPoolMember, // the pool member this (non-hot) process bills for its life — src/server/usage-pool-engine.js heldPoolMemberFor
             _oatRoad: oatEnvRoad ? 'env' : (spawnAccount && !data.hostId ? 'file' : null), // src/server/usage-pool-engine.js tokenGenOf
@@ -2144,6 +2161,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // its long-lived token rides and its GENERATION survive a restart — boot-restore's sessionFromMeta restores them, so a
             // restored conversation's readings are never guessed to be the login's (src/server/usage-pool-engine.js readingRoad)
             billingHow: session._billingHow || undefined, oatRoad: session._oatRoad || undefined, oatGen: session._oatGen || undefined,
+            poolMark: session._poolMark || undefined,   // B-4373 unit B: the mark's MIRROR (its one home: src/server/pool-marks.js)
             heldPoolMember: session._heldPoolMember || undefined, // the member a non-hot pool process holds — survives a server restart with the process it describes
             poolFallback: session._poolFallback || undefined, // B-d578 F2: the record of a move onto the pool's fallback provider (the engine stamps it on the resumed conversation)
             poolFallbackDwell: session._poolFallbackDwell || undefined, // B-d578 F3a: the dwell after a move back (the engine stamps it)
@@ -2288,6 +2306,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               accountId: session._accountId || null,
               how: session._billingHow || null,
               name: session._accountId ? (() => { try { return accounts?.get?.(session._accountId)?.name || null; } catch { return null; } })() : null,
+              // B-4373 unit B: a conversation of a member-bound pool names its pool beside the member (accountId above) — and a NEW start the
+              // pick's basis, its room, the age of the reading it rests on and when a limit lifts (the line after the create says them)
+              ...(session._poolMark ? { pool: { id: session._poolMark.pool, name: (() => { try { return accounts?.get?.(session._poolMark.pool)?.name || null; } catch { return null; } })() },
+                ...(spawnAccount && spawnAccount.pool && spawnAccount.pool.pick ? { pick: { basis: spawnAccount.pool.pick.basis, pct: spawnAccount.pool.pick.pct, readAt: spawnAccount.pool.pick.readAt, liftsAt: spawnAccount.pool.pick.liftsAt } } : {}) } : {}),
             },
             // The CREATOR never gets an 'attached' payload, so the live style /
             // auto-resume state must ride here or the resumed window shows

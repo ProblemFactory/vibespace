@@ -208,7 +208,10 @@ const AGY_MODELS_REPORT_DOOR = Object.freeze({ argv: Object.freeze(['models']), 
 function agyBillingIdentity(s, { accounts, withHost }) {
   if (s._accountId) {
     const a = accounts.get(s._accountId);
-    return withHost({ source: 'login-account', label: 'Google account', name: a?.name || 'Google' });
+    // B-4373 unit B (the memo's unit 3): a conversation of a member-bound pool keeps source login-account (the account it is bound to)
+    // and adds its pool's NAME — never a pool source, so the pool-pin controls are never drawn for it
+    const pool = s._poolMark && s._poolMark.pool ? accounts.get(s._poolMark.pool) : null;
+    return withHost({ source: 'login-account', label: 'Google account', name: a?.name || 'Google', ...(pool ? { pool: pool.name || s._poolMark.pool } : {}) });
   }
   return withHost({ source: 'login-cli', label: 'Google login' });
 }
