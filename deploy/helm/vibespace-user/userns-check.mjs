@@ -66,7 +66,10 @@ export function verdicts(facts, mode, before = null) {
   const f = facts || {}, b = (before && before.facts) || {}, after = mode === 'after', out = [];
   const add = (name, reply, ok, applies = true) => out.push({ name, reply: String(reply), verdict: !applies ? VERDICT.na : ok ? VERDICT.ok : VERDICT.bad });
   const m = f.mounts || {};
-  add('(a)1 the sign-in page on the loopback', f.login, f.login === 200);
+  // (a)1 (主开发 r6847): an instance whose sign-in is another provider's answers a REDIRECT there — so «before» takes any reply below
+  // 500 as expected (and records it), and «after» compares with the recorded reply
+  const replied = (x) => Number.isInteger(x) && x > 0 && x < 500;
+  add('(a)1 the sign-in page on the loopback', f.login, after ? replied(f.login) && f.login === b.login : replied(f.login));
   add('(a)4 the owners of ~, ~/.vibespace, ~/vibespace', JSON.stringify(f.owners || {}), after ? !!f.owners && same(f.owners, b.owners) : !!f.owners && Object.values(f.owners).every(Boolean));
   add('(a)5 becoming root (sudo -n id -u)', f.rootId || 'no reply', f.rootId === '0');
   add('(a)6 the folder mounts (fuse.rclone)', m.rclone > 0 ? m.rclone : '0 — add one in Storage → Mounts, then run it again', m.rclone > 0);

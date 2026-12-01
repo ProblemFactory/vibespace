@@ -132,6 +132,8 @@ console.log('§3 the verdicts');
     ['the capability sets changed', { caps: 'CapEff:\t0000000000000000\nCapBnd:\t000001ffffffffff\n' }, ['(b)5']],
     ['the volume\'s owners changed', { owner: '65534:65534' }, ['(a)4']],
     ['no sign-in page', { login: 'no answer' }, ['(a)1']],
+    ['a sign-in reply other than the recorded one', { login: 302 }, ['(a)1']],
+    ['a server error on the sign-in page', { login: 503 }, ['(a)1']],
     ['root not reached', { rootId: '' }, ['(a)5']],
     ['not a terminal', { tty: null }, ['(a)8']],
     ['the nested sandbox still failing', { nested: false }, ['(a)13']],
@@ -139,6 +141,12 @@ console.log('§3 the verdicts');
   for (const [what, faults, want] of FAULTS) {
     const rows = C.verdicts(await factsOf({ on: true, faults }), 'after', record), got = bads(rows);
     ok(got.length === want.length && want.every((w) => got.some((g) => g.startsWith(w))), `after with ${what}: exactly ${want.join(' + ')} NOT as expected`, got);
+  }
+  { // r6847: another provider's sign-in answers a REDIRECT on the loopback — expected before (below 500, recorded), compared after
+    const red302 = await factsOf({ faults: { login: 302 } });
+    ok(rowOf(C.verdicts(red302, 'before'), '(a)1').verdict === V.ok && rowOf(C.verdicts(await factsOf({ faults: { login: 503 } }), 'before'), '(a)1').verdict === V.bad && rowOf(C.verdicts(await factsOf({ faults: { login: 'no answer' } }), 'before'), '(a)1').verdict === V.bad,
+      '(a)1 before: a redirect (another provider\'s sign-in) is as expected; a server error or no answer is not');
+    ok(rowOf(C.verdicts(await factsOf({ on: true, faults: { login: 302 } }), 'after', { facts: red302 }), '(a)1').verdict === V.ok, '(a)1 after: the same reply as recorded is as expected');
   }
   const noMounts = C.verdicts(await factsOf({ on: true, mounts: table('root', 'pts') }), 'after', record);
   ok(JSON.stringify(bads(noMounts).map((n) => n.split(' (')[0])) === JSON.stringify(['(a)6 the folder mounts', '(a)6 the files service and the document portal']) && /add one in Storage → Mounts/.test(rowOf(noMounts, '(a)6 the folder').reply) && /open a desktop app/.test(rowOf(noMounts, '(a)6 the files').reply), 'no folder mount, no desktop app: both lines NOT as expected, each reply saying what to do first', bads(noMounts));
