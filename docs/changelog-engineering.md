@@ -4,6 +4,51 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.427 — 2026-11-30
+
+### The train, its two candidates and what each taught (主开发 r6833, r6861)
+- THE LIST. Ninety lines of the record on 2.369.426 (rows B-5d6c, B-7024, B-bcb8, B-8d94, B-64d9, B-b589, B-47aa, B-0830,
+  B-3620, B-a13a, B-1217, B-dfaf, B-3dbd, B-9a24, B-e0df, B-32f1). No unit of this train wrote a block here: each unit's own
+  notes stand in its commit message and in the kb files it touched (docs/kb-file-structure.md, docs/kb-bugfix-invariants.md,
+  docs/kb-features.md, docs/kb-api.md). This block is the train's own.
+- THE FIRST CANDIDATE (the pick, one picked tests cure, and a GENERATED commit: row B-1747 part 2, a guard on every inline
+  assertion helper of the suites) passed its whole fast tier in both zones (4096 rows, no red, no first-try red) and was then
+  read red by the hosted proof and by the test machines in six places, each on lines the train itself had added:
+  1. test-record-clear-census-interp: four receivers of a person's label had no census row. Cured: four rows.
+  2. test-ci-gate-tiers-deep: a constant named PORTRAIT_MAX3B = 866 in a chrome suite was read as a claimed fixed port by
+     the gate's own rule. Cured: the constant renamed.
+  3. test-folder-copy-merge: one leg's order was left to the file system's listing order (cured in the suite), and THE
+     PRODUCT's race: a Cancel that lands before the partial file's write stream has opened left an empty partial behind.
+     Cured in src/routes/files.js: the catch ends the stream and awaits its close, bounded at two seconds, before it removes
+     the partial; past the bound the partial is removed at once and again when the late close lands.
+  4. test-boot-resume-shape: its scene's premise was not witnessed before the restart. Cured in the suite: an unformed scene
+     is the suite's red by its own name.
+  5. test-writer-sweep: the generated commit's own red. Its import was placed on the file's last code line, where this
+     suite's reader of its own import lines did not see it. THE GENERATED COMMIT LEFT THE TRAIN (the rule: a red of its own
+     drops it) and returns as a unit of its own, with the import where a file's imports stand.
+  6. test-windows-device-fs: THE PRODUCT. A path under the tilde on a paired machine (src/remote-fs.js) was resolved before
+     the Windows gate, so an OLDER Windows agent was asked its shell a second time and answered 502 where the gate refuses
+     409 by name. Cured: the gate first; a fast leg now reads the scene on every gate. The law it restates: an older agent
+     is never asked what its capabilities say it cannot do.
+  Also cured, tests only: test-reset-credit-ui (a 600 ms timer read as 599 on the clock its witness reads).
+- THE LESSON. A heavy census that scans the whole tree is read by no lane gate and by no dry of a pick unless it is put
+  there: two such reds reached a candidate and cost a second one. The heavy tree-wide scanners join every lane gate after
+  this release, and a hosted proof is pushed early, beside the candidate's tier, not after it.
+- THE SECOND CANDIDATE: the pick's base, the six cure lines, and the cap commit as at the first (the fast tier's stated sum
+  2808 s, the cap 2810 s). Its tree was proven equal to the first candidate's with the six lines' diffs in and the generated
+  commit's diff out, nothing else. Its whole fast tier: 4096 rows, no red, no first-try red, both zones, alone on a held
+  machine in 2204 s; test-spend-paths alone green in both zones. Its hosted proof, pushed beside the tier: eighteen jobs on
+  two Node versions, every one green, no job run twice.
+- THE DEVICE AGENT, signed anew at the second candidate: 5 403 585 bytes, +0.197 per cent on 2.369.426 (the bound: 2), the
+  SAME bytes and digest as at the first signing: none of the six cure lines touches a bundle input.
+- KNOWN AND SAID, for the next train: a first-try red of test-phone-six-chrome's scene 3b premise is the suite's own form
+  (at a width 30 px too wide the state word stands whole at the pick); the file road's partial carries no tag of its call
+  (a transfer removes only the file it made: a follow); test-channel-api-hour-admit and test-channel-api-window-door wait
+  for each world's own start sweep (cured for the next train); test-ledger-readers-census reads red in a UTC month's first
+  twenty minutes (its stamps straddle two month shards; cured for the next train, with its two siblings).
+- THE HUB BOX. One box row ended without a reading when the machine ran out of memory. The rows resumed under a memory
+  gate that is read before every row, the runner's own bound unchanged.
+
 ## 2.369.426 — 2026-11-29
 
 ### bl-phone-ui — the automation keys ticked at New Session (主开发 r5756 — r5746 unit two; the owner's «可以» to the mock)

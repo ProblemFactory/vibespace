@@ -2,6 +2,45 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.427 — 2026-11-30
+
+### Added
+- An agent's question in For you opens on its own page from the link the agent gives you, on a phone too; answer there, and what you typed survives signing in.
+- A message an agent drafts for your approval opens on its own page from the link the agent gives you: approve, edit or reject it there, without the whole app.
+- An agent can ask to type Vault entries into a Desktop app window: a panel in that window types each row into the focused box when you press it.
+- An agent can ask you to decrypt a passphrase-protected OpenSSH key in the Vault: type the passphrase on its For you card and press Decrypt and store, or Refuse.
+- An encrypted OpenSSH key in the Vault now has Decrypt and store…: type its passphrase once, and commands that use the key no longer ask for it.
+- Manage Agents says when this machine cannot run Antigravity's command sandbox, and a command that fails in it shows a card in the chat with what is known.
+
+### Changed
+- A pool moving a chat that must restart now restarts it on the new account itself, even with no page open; one in a terminal or on a paired machine still waits.
+- If removing an account leaves a conversation with none, turns nobody typed are held, and For you, Resume all and its stopped row say which pool to place it in.
+- When the mode you picked for Antigravity is not available for its account, the conversation now says once that it runs in the default mode.
+- A browser's password manager now keeps the Vault's password under the name «VibeSpace vault» and pairs it only with the Vault's own password fields.
+
+### Fixed
+- Waiting after a usage limit, a conversation set to auto-continue also goes on when a refresh or another conversation shows its account has room, one at a time.
+- A browser's saved-password fill no longer adds a Backlog item or changes a setting by itself: a box that saves when you leave it saves only what you typed.
+- Stopping a Background Work job also ends programs it started that later left its process tree, and the run's line says when the stop could not check them all.
+- After a Stop, a turn the agent began by itself and that was stopped at once now says its request may already have reached the model.
+- A terminal on a paired device whose program exits at once is shown as ended instead of staying open, silent and listed as running.
+- Copying or moving a file from another machine no longer leaves an empty file when the original is unreadable or gone; it says why and keeps the original.
+- A folder copied or moved to another machine in Files lands under its own name; Overwrite merges it into the folder there, and a stop says how many files landed.
+- Saving on another machine uses a temporary copy there, so a dropped connection leaves the file as it was; with no place for one, the editor says so once.
+- In Pick a folder, a New folder name you are typing is no longer wiped, and the focus no longer jumps to the search box when the list finishes loading.
+- Renaming in Files no longer replaces a file or an empty folder that already has the new name: the rename is refused and says what to do next.
+- A message refused while a rewind is on its way, or as too large, comes back in front of what you typed since, or into your draft while you edit a queued one.
+- A reply from For you that fails after VibeSpace handed it to the conversation says it may have been sent, so you look before sending it again.
+- Pressing send again on a For you reply that is still on its way no longer sends it twice: the second press is refused and nothing more is sent.
+- Publishing, renaming or unpublishing a page reports an error when the change could not be saved, instead of reporting success.
+- The Usage window puts a pooled conversation's requests on the account it was moved to; before, they could fall to the pool's default or this machine's login.
+- A picture under ~ in a Markdown file on a paired machine now shows, and the Doc window says why when a picture cannot be shown.
+- After a Windows machine's link drops, Unmount from this machine leaves the folder's drive there and says so, as that drive may now be another mount's.
+- One slow check of rclone no longer leaves storage mounts without its newer options until VibeSpace restarts; it is checked again, up to three times.
+- In an Antigravity CLI conversation still running from an older version, a usage limit hit after a restart or model change counts for the model running.
+- In an Antigravity conversation, a command that failed or was refused now shows as failed, instead of staying in progress or showing as done.
+- If an agent's browser ended just before its browser command, the command asks for it again and runs once it is back, else refuses instead of starting another.
+
 ## 2.369.426 — 2026-11-29
 
 ### Added
