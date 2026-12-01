@@ -43,16 +43,33 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
   const keyOf = (account) => (account && account.id && account.type !== 'provider' && account.type !== 'pooled' ? account.id : 'machine');
   const reports = (backend) => !!(modelsDoor && modelsDoor.declares(backend));
   const acctGet = (id) => { try { return id && accounts && typeof accounts.get === 'function' ? accounts.get(id) : null; } catch { return null; } };
+  // B-4373 unit B (the memo's unit 3): a MEMBER-BOUND pool (no link, no current member) has no CLI of its own to ask — its menu is the
+  // lists its SIGNED-IN members' CLIs already reported (held, never listed here), and its open / refresh ask nobody (no-report): a
+  // pooled key never reaches the door's ask, so no `agy models` runs under a sign-in the pick did not name (the machine's least of all)
+  const memberBoundOf = (a) => { try { return !!(a && accounts && typeof accounts.memberBoundPool === 'function' && accounts.memberBoundPool(a)); } catch { return false; } };
+  const heldUnion = (backend, pool) => {
+    const seen = new Map(); let listedAt = null, members = 0;
+    let list = []; try { list = (accounts.poolMembers(pool.id) || []); } catch { list = []; }
+    for (const m of list) {
+      let r = null; try { r = modelsDoor.report(backend, m.id); } catch { r = null; }
+      if (!r || !Array.isArray(r.rows)) continue;
+      members++; if (Number(r.listedAt) > 0 && (listedAt == null || r.listedAt < listedAt)) listedAt = r.listedAt;
+      for (const row of r.rows) if (row && row.id && !seen.has(row.id)) seen.set(row.id, row);
+    }
+    return { rows: seen.size ? [...seen.values()] : null, listedAt, members };
+  };
   const menu = (backend, account, host = null) => {
     const provider = account ? providers.forAccount(account) : providers.forAccount({ backend });
     // THE CLI'S OWN REPORT (lane agy-models-report): no provider record + a harness that reports ⇒ the rows its CLI reported
     // for THIS account, the Default row kept first; before any report (or for another machine) the shipped rows, and `report`
     // says which. Nothing derived is ever added (the owner's ruling, 2026-11-10: only what the vendor offers).
-    const rep = !provider && !host && reports(backend) ? modelsDoor.report(backend, keyOf(account)) : null;
+    const pooledHeld = !provider && !host && reports(backend) && memberBoundOf(account) ? heldUnion(backend, account) : null;   // B-4373 unit B
+    const rep = pooledHeld ? { rows: pooledHeld.rows, listedAt: pooledHeld.listedAt, lastError: null, listing: false, by: modelsDoor.report(backend, 'machine').by, pool: true, members: pooledHeld.members }
+      : !provider && !host && reports(backend) ? modelsDoor.report(backend, keyOf(account)) : null;
     const m = MP.menuOf(provider, rep && rep.rows ? [{ id: '', label: 'Default' }, ...rep.rows] : catalogOf(backend));
     const report = !provider && reports(backend)
       ? (host ? { source: 'shipped', host: String(host), listedAt: null, lastError: null, listing: false, account: keyOf(account), by: modelsDoor.report(backend, 'machine').by }
-        : { source: rep && rep.rows ? 'reported' : 'shipped', listedAt: rep ? rep.listedAt : null, lastError: rep ? rep.lastError : null, listing: !!(rep && rep.listing), account: keyOf(account), by: rep.by })
+        : { source: rep && rep.rows ? (rep.pool ? 'held-members' : 'reported') : 'shipped', listedAt: rep ? rep.listedAt : null, lastError: rep ? rep.lastError : null, listing: !!(rep && rep.listing), account: rep && rep.pool ? account.id : keyOf(account), by: rep.by, ...(rep && rep.pool ? { members: rep.members } : {}) })
       : undefined;
     return {
       backend,
@@ -117,6 +134,8 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
     if (!m.ok) return res.status(403).json({ ok: false, error: 'only a person on this page can ask a CLI for its models', code: m.code });
     if (t.error) return res.status(t.error[0]).json({ ok: false, code: t.error[1], error: t.error[2] });
     if (!reports(t.backend) || (t.account && providers.forAccount(t.account))) return res.status(400).json({ ok: false, code: 'no-report', error: 'this menu is not a CLI\u2019s own list' });
+    // B-4373 unit B: a member-bound pool's menu is its accounts' lists as held — nothing is asked of a CLI for a pool (no-report)
+    if (t.account && memberBoundOf(t.account)) return res.status(400).json({ ok: false, code: 'no-report', error: 'a pool\u2019s menu is the lists its accounts\u2019 CLIs already reported \u2014 nothing is asked of a CLI for a pool' });
     // another machine's CLI is not read yet (R4 — the device op is deferred): its menu answers the shipped list and says so
     if (t.host) return res.status(409).json({ ok: false, code: 'other-machine', error: 'that machine\u2019s CLI is not read yet' });
     const r = await modelsDoor.ask(t.backend, keyOf(t.account), { press: m.press, kind });
