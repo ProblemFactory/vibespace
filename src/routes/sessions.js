@@ -110,12 +110,26 @@ function setup(ctx) {
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
     const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, host: req.query.host, memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
-    const { gap, fp, hostFetchError, refused } = await transcripts.gapInfo(ref);
+    // E1 (主开发 r7068 / r7081 (d)): `sid` = the page's hub session. Taken ONLY when it is an active session of THIS conversation —
+    // anything else is never an error: the release's ids and ceiling are answered (no conversation's cards for another's sid; the
+    // route's own sign-in check is unchanged). Its stamp (the load's resident start) is the ceiling of every older read.
+    const seamOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : ''; const S = sid && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(sid) : null;
+      if (!S || req.query.host || !(S.claudeSessionId === resolvedSessionId || S.backendSessionId === resolvedSessionId)) return { prefix: 'gap', stamp: null };
+      const st = S._residentStart; return { prefix: sid, stamp: st && Number.isFinite(st.byte) && st.ino != null ? st : null }; };
+    const seam = seamOf();
+    const { gap, fp, hostFetchError, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte } : null });
     // Carry a remote failure to the client: "no transcript" and "the machine
     // holding it was unreachable" produce the same empty view otherwise.
-    if (!fp) return res.json({ gap: null, ...(hostFetchError ? { error: hostFetchError } : {}) });
+    // E1 (主开发 r7081 (b)): a machine that did not answer is a CAUSE (503, a code word) — never an OK «no gap» the page reads as the
+    // conversation's start; its raw words (a host, an address) go to the journal, never to the page
+    if (!fp && hostFetchError) { console.warn(`[transcript] an older read's machine did not answer: ${hostFetchError}`); return res.status(503).json({ error: 'device-unreachable', code: 'device-unreachable' }); }
+    if (!fp) return res.json({ gap: null });
+    if (unreadable) return res.status(503).json({ error: unreadable.code, code: unreadable.code });   // E1: an unreadable transcript is not «no gap»
     // row B-422c (主开发 r1006): the transcript reader REFUSED (a pool failure) — said by name, never «no gap» (the page: a toast)
-    const readerRefused = (e) => { const a = readerRefusedAnswer(e); return res.status(a.status).set('Retry-After', a.retryAfter).json(a.body); };   // r1243 / r1461: which door refused, when again (the pure answer below)
+    const readerRefused = (e) => { const a = readerRefusedAnswer(e); return res.status(a.status).set('Retry-After', a.retryAfter).json(a.body); };
+    // E1 (r7081 (b)): a cause is a CODE WORD (the page words it in its own sentence); the raw error words went to the journal
+    const SEAM_CAUSES = new Set(['device-unreachable', 'transcript-unreadable']);
+    const causeOf = (e) => (e && SEAM_CAUSES.has(e.code) ? e.code : null);   // r1243 / r1461: which door refused, when again (the pure answer below)
     if (refused) return readerRefused(refused);
     if (!gap) return res.json({ gap: null });
     if (req.query.info) return res.json({ gap });
@@ -134,19 +148,20 @@ function setup(ctx) {
           const { total, truncated } = await transcripts.searchFullStream(ref, fp, req.query.search,
             (m) => { res.write(JSON.stringify(m) + '\n'); }, { signal: ac.signal });
           if (!ac.signal.aborted) res.write(JSON.stringify({ done: true, total, truncated }) + '\n');
-        } catch {
-          if (!ac.signal.aborted) res.write(JSON.stringify({ done: true, total: 0, truncated: false, error: true }) + '\n');
+        } catch (e) {
+          const code = causeOf(e);   // E1: the search names why it could not finish (the page: never «No results»)
+          if (!ac.signal.aborted) res.write(JSON.stringify({ done: true, total: 0, truncated: false, error: true, ...(code ? { code } : {}) }) + '\n');
         }
         return res.end();
       }
       let result = { matches: [], truncated: false };
-      try { result = await transcripts.searchFull(ref, fp, req.query.search); } catch {}   // ALSO CURED (B-cd4b r1093): an async search spread as a Promise replied no match at all
+      try { result = await transcripts.searchFull(ref, fp, req.query.search); } catch (e) { const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); }   // ALSO CURED (B-cd4b r1093): an async search spread as a Promise replied no match at all
       return res.json({ ...result, ...gap });
     }
 
     if (req.query.fullturnmap) {
       let turns = [];
-      try { turns = await transcripts.fullTurnmap(ref, fp); } catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); turns = []; }
+      try { turns = await transcripts.fullTurnmap(ref, fp); } catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); turns = []; }
       const firstTs = turns.length ? turns[0].ts : 0;
       const lastTs = turns.length ? turns[turns.length - 1].ts : 0;
       return res.json({ fullTurns: turns, firstTs, lastTs, ...(turns.unjudged ? { unjudged: turns.unjudged } : {}), ...gap });   // E3 (r7106 (C)): a line no road could judge, said by its code word
@@ -169,9 +184,12 @@ function setup(ctx) {
       return res.status(400).json({ error: 'endLine or startLine required' });
     }
     if (fromLine >= toLine) return res.json({ messages: [], fromLine: 0, toLine: 0, tailStartLine: gap.tailStartLine });
-    let messages;
-    try { messages = await transcripts.gapSlab(ref, fp, fromLine, toLine); } catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); throw e; }
-    res.json({ messages, fromLine, toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines });
+    // E1: the slab begins (and a downward read ends) at a RUN START; the answer says the lines it REALLY covers, and its own exit
+    let slab;
+    const cutKey = gap.ceiling === 'stamp' && toLine === gap.tailStartLine && seam.stamp && seam.stamp.runCut ? seam.stamp.runCut : null;
+    try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), totalLines: gap.totalLines, cutKey }); }
+    catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
+    res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}) });
   });
 
   // The SUB-AGENT ROSTER of a conversation (B-7473) — the click-through

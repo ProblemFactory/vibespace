@@ -1414,6 +1414,12 @@ function bufferRecordsOf(session, buffer, kept, resolve) {
 // is not in it (gone, refused, past the cap, never written) stays a reference marked `gone` — the placeholder that says so.
 const KC = require('./kept-copies.js');
 
+// E1 (主开发 r7068): the load's resident start, keyed by the records array a rebuild converts (nothing grows: a WeakMap)
+const SEAM = require('./history-seam.js');   // PURE: the run rule
+const _residentStarts = new WeakMap();
+/** The stamp of the records a rebuild was handed (src/normalizers.js rebuildHistory carries it to the session), else null. */
+function residentStartOf(records) { return (records && typeof records === 'object' && _residentStarts.get(records)) || null; }
+
 class SessionMessages {
   constructor(session, sessionId, { buffersDir, permissionModes, ringOnly = false } = {}) {
     this._ringOnly = ringOnly === true;   // STAGE B (r7043): a window not on screen — the output ring alone, no transcript byte
@@ -1457,6 +1463,7 @@ class SessionMessages {
       this._all = memo.all;
       this._display = this._all.filter(isDisplayMessage);
       this._drawHanded(session, historySessionId);
+      this._seamCut(jsonl, historySessionId);   // E1 (主开发 r7068): the resident starts at a run start, stamped
       return;
     }
     // (B-299b A5: the two Sets of every record's uuid and message.id built here were read by nothing — gone. The dedup is the
@@ -1520,6 +1527,29 @@ class SessionMessages {
     _mergeMemo.set(jsonl, { buffer, kept, all: this._all, perms: { ...this._pendingPerms }, helperResults: this._helperResults });
     this._display = this._all.filter(isDisplayMessage);
     this._drawHanded(session, historySessionId);
+    this._seamCut(jsonl, historySessionId);   // E1 (主开发 r7068): the resident starts at a run start, stamped
+  }
+
+  /** E1 «THE SEAM TELLS THE TRUTH» (主开发 r7068 / r7081 / r7092): THE RESIDENT START, stamped from the VERY tail entry these
+   *  records came from (the identity `spanFromStart` already judges: `messages === jsonl`) — {file, ino, dev, byte, runCut}. When the
+   *  tail does not begin at the file's first byte, its leading records of ONE claude message (they may continue a run that began
+   *  above the tail) are not handed on: the stamp is the first record after them, and the first older slab shows that message whole
+   *  with the ids a full load gives (src/history-seam.js). THE EXIT: the whole tail is one message ⇒ nothing is dropped and `runCut`
+   *  names its key (the slab below mints that key's cards apart). Only claude assistant records form runs, so nothing that waits
+   *  for a person is dropped: an open ask holds its turn, so its run reaches the tail's END (the exit), never its top; a permission
+   *  or a queued message is not an assistant record. Shared arrays are never touched: `_all` / `_display` are filtered copies. */
+  _seamCut(jsonl, historySessionId) {
+    this._residentStart = null;
+    const entry = historySessionId ? (_jsonlCache.get(historySessionId) || _handoffGet(historySessionId)) : null;
+    if (!entry || entry.messages !== jsonl || !Array.isArray(entry.starts) || !Number.isFinite(entry.spanStart)) return;
+    const lead = entry.spanStart > 0 ? SEAM.leadingRun(jsonl) : { n: 0, key: null, whole: false };   // r7092 (a): a tail from byte 0 skips nothing
+    const k = lead.whole ? 0 : lead.n;
+    const byte = k && Number.isFinite(entry.starts[k]) ? entry.starts[k] : entry.spanStart;
+    this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: lead.whole ? lead.key : null };
+    if (!k) return;
+    const gone = new Set(jsonl.slice(0, k));
+    this._all = this._all.filter((x) => !gone.has(x));
+    if (this._display) this._display = this._display.filter((x) => !gone.has(x));
   }
 
   /** B-5a4d's root (unit 1): THE ONE DRAWER of a frame the person handed to a CLI that died — its record, named by the conversation
@@ -1563,7 +1593,7 @@ class SessionMessages {
   tail(n = 50) { this._ensureParsed(); return this._display.slice(-n); }
   slice(offset, limit) { this._ensureParsed(); return this._display.slice(offset, offset + limit); }
   all() { this._ensureParsed(); return this._display; }
-  raw() { this._ensureParsed(); return this._all; }
+  raw() { this._ensureParsed(); if (this._residentStart) _residentStarts.set(this._all, this._residentStart); return this._all; }   // E1: the stamp rides the array the rebuild converts
   /** the records reach back to the transcript's first byte (B-437e files tier: the rebuild says it to the normalizer) */
   get fromStart() { this._ensureParsed(); return this._fromStart === true; }
   /** B-80cb: THE DOOR every reader takes (readOffLoop, src/attach-read.js — as codex's reader has one): the transcript's tail parsed
@@ -2220,7 +2250,7 @@ function dedupWebuiSockets(entries) {
   return { winners, retire };
 }
 
-module.exports = { setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, stuckSaid,
+module.exports = { residentStartOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, stuckSaid,
   warmSessionJsonlAsync, jsonlCacheClear, jsonlCacheCensus, onHistoryReadable, cachedCopyWins, warmHandoffStats, _warmHandoffTestSeam, warmLineStats,   // B-80cb cure
   taskLinesSince, warmTaskEvents, TASK_EVENT_CACHE_MAX, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,
   extractSessionMeta,

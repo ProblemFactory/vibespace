@@ -5,6 +5,7 @@ import { retryAtOf } from './history-reask.js';
 import { readerAskWords } from './reader-words.js';   // row B-422c (r3077): the refusal in the words of the cause it has   // row B-422c: the hub's next try counted on this page's clock
 import { metric } from './telemetry-client.js';
 import { enterSubmits } from './chat-enter-keys.js';
+import { searchFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 
 /**
  * ChatSearch — extracted search functionality for ChatView.
@@ -100,8 +101,11 @@ class ChatSearch {
     this._input.value = query;
     await this._executeSearch(query);
     const res = this._serverSearchResults || [];
-    const i = mid && !this._fullFileMode ? res.findIndex((m) => String(m.id || '').endsWith(':' + mid)) : -1;
-    if (i > 0) { this._searchResultIdx = i; this._updateSearchStatus(); await this._jumpToSearchResult(i); }
+    // E1 (主开发 r7068): in file mode the match carries its record KEY (a card's id is `<session>:<key>[.n]`) and is compared too;
+    // hit 0 lands like any other (the release jumped only `i > 0`)
+    const base = mid ? String(mid).replace(/\.\d+$/, '') : '';
+    const i = !mid ? -1 : !this._fullFileMode ? res.findIndex((m) => String(m.id || '').endsWith(':' + mid)) : res.findIndex((m) => m && m.key && (m.key === mid || m.key === base));
+    if (i >= 0) { this._searchResultIdx = i; this._updateSearchStatus(); await this._jumpToSearchResult(i); }
     return res.length;
   }
 
@@ -194,7 +198,7 @@ class ChatSearch {
     this._serverSearchResults = [];
     this._searchResultIdx = -1;
     this._updateSearchStatus();
-    let jumped = false;
+    let jumped = false, failed = null;   // E1: the code word of a search that could not finish
     try {
       // &host= is MANDATORY for a remote session (2.272.1): without it the
       // server searched the LOCAL projects dir — on a remote conversation the
@@ -203,6 +207,7 @@ class ChatSearch {
       // same release).
       const url = `/api/session-history-gap?backend=${encodeURIComponent(backend || 'claude')}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&search=${encodeURIComponent(q)}&stream=1${host ? `&host=${encodeURIComponent(host)}` : ''}`;
       const res = await fetch(url, { signal: ac.signal });
+      if (!res.ok) { let j = null; try { j = await res.json(); } catch { j = null; } failed = (j && typeof j.code === 'string' && j.code) || 'unknown'; throw Object.assign(new Error('search refused'), { name: 'SearchRefused' }); }   // E1: a refusal is said, never «No results»
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = '';
@@ -216,7 +221,7 @@ class ChatSearch {
         for (const ln of lines) {
           if (!ln) continue;
           let obj; try { obj = JSON.parse(ln); } catch { continue; }
-          if (obj.done) { this._searching = false; this._truncated = !!obj.truncated; continue; }
+          if (obj.done) { this._searching = false; this._truncated = !!obj.truncated; if (obj.error) failed = obj.code || 'unknown'; continue; }   // E1: a search that could not finish says so
           if (typeof obj.line !== 'number') continue; // gap-info preamble line
           this._serverSearchResults.push(obj);
           if (!jumped) { jumped = true; this._searchResultIdx = 0; this._jumpToSearchResult(0); }
@@ -225,12 +230,14 @@ class ChatSearch {
       }
     } catch (e) {
       if (e?.name === 'AbortError') return;
+      failed = failed || 'unknown';   // E1: a read that broke is not «No results»
     } finally {
       this._searching = false;
     }
     if (stale()) return;
     metric('chat-search-ms', performance.now() - _t0);
-    if (!this._serverSearchResults.length) this._searchStatus.textContent = t('No results');
+    if (failed && !this._serverSearchResults.length) this._searchStatus.textContent = searchFailedWords(failed);
+    else if (!this._serverSearchResults.length) this._searchStatus.textContent = t('No results');
     else this._updateSearchStatus();
   }
 

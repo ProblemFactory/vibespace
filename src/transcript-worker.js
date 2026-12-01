@@ -200,7 +200,7 @@ function runOp(op, payload = {}) {
     }
     case 'gapInfo': {
       // Builds/extends the worker-side line index as a side effect.
-      return { result: _codex().jsonlGapInfo(payload.fp) };
+      return { result: _codex().jsonlGapInfo(payload.fp, payload.ceil || null) };   // E1 (主开发 r7081): the load's stamp, the ceiling of older reads
     }
     case 'lineRange': {
       return { result: _codex().readJsonlLineRange(payload.fp, payload.startLine, payload.endLine) };

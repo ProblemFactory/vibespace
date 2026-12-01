@@ -1626,7 +1626,9 @@ class ChatView {
     // front, so the scrollbar reflects the full timeline without waiting for
     // the user to scroll up to the seam marker. (info probe is free for normal
     // sessions — jsonlGapInfo returns null without building an index.)
-    if (this._total > 50 && this._canPaginate && !ringSlab) this._initGapMinimap();
+    // E1 (主开发 r7068 / r7081): the probe runs for EVERY conversation that can paginate (the release: past 50 cards only — a short
+    // window over a long transcript was never told it had earlier messages); a short conversation's answer is the hub's free null
+    if (this._canPaginate && !ringSlab) this._initGapMinimap();
   }
   loadHistory(messages, totalCount, isStreaming, meta) {
     const _t0 = performance.now();
@@ -4115,6 +4117,9 @@ class ChatView {
       // next caller re-probes instead of leaving a huge session without its
       // whole-conversation minimap + seek sentinel forever.
       const data = r.ok ? r.data : null;
+      // E1 (r7081): a FAILED probe latches its CAUSE (a code word) — the wheel at the top then draws the retry row with it, never
+      // «No earlier messages»; an answered probe (a gap or none) clears it
+      this._gapProbeFailed = r.ok ? null : { code: r.code || null };
       if (this._disposed || !data?.fullTurns?.length) return;
       this._gapMinimapActive = true;
       this._gapBounds = { tailStartLine: data.tailStartLine, totalLines: data.totalLines };
@@ -4674,7 +4679,10 @@ class ChatView {
     if (this._wheelCarryDir === 'up') this._clearWheelCarry('noEarlier');
     if (!atEdge || this._noEarlierSaid || this._historyInFlight) return;
     this._noEarlierSaid = true;
-    this._trace('noEarlier', { st: Math.round(this._messageList?.scrollTop || 0), ws: this._windowStart, total: this._total });
+    this._trace('noEarlier', { st: Math.round(this._messageList?.scrollTop || 0), ws: this._windowStart, total: this._total, probeFailed: this._gapProbeFailed ? 1 : 0 });
+    // E1 (主开发 r7068 / r7081): «No earlier messages» only where the START IS KNOWN — a probe that failed knows nothing: the retry
+    // row with its cause (a code word's own sentence), and Retry probes again
+    if (this._gapProbeFailed) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap(); } }); return; }
     this._showHistoryStatus(t('No earlier messages'), { kind: 'info', autoHideMs: 2500 });
   }
 

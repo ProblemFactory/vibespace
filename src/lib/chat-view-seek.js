@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
+import { slabFailedWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 
 // THE CARD A PERSON IS READING STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT; every notch moves the view exactly
 // its own distance, once (主开发 r2251 / r2395; the block's hosted run, test-chat-paging gap-up-hold-1). Measured (three probes,
@@ -30,6 +31,8 @@ const GAP_SETTLE_BURST_MS = 50;   // scroll moves this close together are one bu
  */
 export function installChatSeek(ChatView) {
   Object.assign(ChatView.prototype, {
+    /** E1 (主开发 r7081 (b)): a failed probe's cause in its own sentence — the view's «No earlier messages» row asks it here */
+    _probeFailedWords(code) { return probeFailedWords(code); },
     _installSeekSentinel() {
     if (this._seekSentinel && this._seekSentinel.isConnected) return this._seekSentinel;
     const el = document.createElement('div');
@@ -444,9 +447,9 @@ export function installChatSeek(ChatView) {
     // Retry backoff for the sentinel's scroll-driven auto-load: without it a
     // persistent failure (host down, transcript unreadable) would re-fire on
     // every scroll frame.
-    const failed = (retryable = true) => {
+    const failed = (retryable = true, code = null) => {
       if (retryable) markerEl._gapRetryAt = Date.now() + 5000;
-      this._showHistoryStatus(t('Couldn\'t load earlier messages'), {
+      this._showHistoryStatus(slabFailedWords(code), {   // E1 (主开发 r7081 (b)): the cause's own sentence (a code word from the hub)
         kind: 'error',
         // an explicit retry CLICK is intent — never gated by _autoPagingBlocked
         retry: () => { markerEl._gapRetryAt = 0; this._loadEarlierGap(markerEl, btn, { auto: false }); },
@@ -488,7 +491,10 @@ export function installChatSeek(ChatView) {
       // tail that no longer starts at 0 (verifier r1)
       const epoch = markerEl._gapEpoch || 0;
       this._trace?.('gapUp:req', { cursor: markerEl._gapCursor, via, whole: whole ? 1 : 0 });
-      const r = await this._gapFetch(`/api/session-history-gap?${base}&endLine=${markerEl._gapCursor}&count=2000${whole}`);
+      // E1 (主开发 r7068): the hub session id rides the ask — the hub mints the slab's ids in this conversation's own form (and
+      // answers the release's when it is not this conversation's), so a card the page already holds is dropped below by id
+      const sidQ = this.sessionId ? `&sid=${encodeURIComponent(this.sessionId)}` : '';
+      const r = await this._gapFetch(`/api/session-history-gap?${base}&endLine=${markerEl._gapCursor}&count=2000${whole}${sidQ}`);
       if ((markerEl._gapEpoch || 0) !== epoch) { this._trace?.('gapUp:stale', { epoch, now: markerEl._gapEpoch }); return; }
       // THE incident this whole function was hardened for: `.catch(()=>null)`
       // made a transient failure (server restart mid-scroll, remote slab
@@ -497,7 +503,7 @@ export function installChatSeek(ChatView) {
       // permanently unreachable for the window's lifetime and the conversation
       // appeared to begin at the blip, with no error at all. A failure now
       // leaves the cursor untouched and never reaches _finishSeek.
-      if (!r.ok) { this._trace?.('gapUp:fail', { why: 'fetch' }); failed(); return; }
+      if (!r.ok) { this._trace?.('gapUp:fail', { why: 'fetch', code: r.code || null }); failed(true, r.code || null); return; }
       const data = r.data;
       const msgs = data?.messages || [];
       const scrollHeightBefore = this._messageList.scrollHeight;
@@ -527,9 +533,15 @@ export function installChatSeek(ChatView) {
         // corrupted ordering by appending older records below the live tail).
         const insRef = markerEl._gapAnchor && markerEl._gapAnchor.parentNode === this._messageList
           ? markerEl._gapAnchor : markerEl.nextSibling;
+        // E1 (主开发 r7068): ONE ID A CARD — a slab card whose id the page already holds (its window, or a slab drawn before) is not
+        // drawn again (the release inserted every card: no id check)
+        const held = new Set((this._messages || []).map((m) => m && m.id).filter(Boolean));
+        for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) held.add(g.dataset.gapId);
         for (const msg of msgs) {
+          if (msg && msg.id && held.has(msg.id)) continue;
           const el = this._renderGapMsg(msg);
           if (!el) continue;
+          if (msg && msg.id) { el.dataset.gapId = msg.id; held.add(msg.id); }
           this._messageList.insertBefore(el, insRef);
           inserted.push(el);
           if (!firstInserted) firstInserted = el;

@@ -1,0 +1,297 @@
+#!/usr/bin/env node
+// E1 «THE SEAM TELLS THE TRUTH» (主开发 r7068 / r7081 / r7092; memo-3 §3) — the chat history's seam between the resident tail and
+// the older slabs, over MADE-UP claude transcripts written at run time (no fixture). The readers' tail bound is handed small through a
+// patched copy of src/adapters/codex.js (64 KiB, not 32 MiB: the fast tier writes no 32 MiB file — the heavy twin does); the real
+// session store, the real transcript service and its real worker read the same files.
+//   §1 THE STAMP: a conversation that grew after its load is never offered a line the hub holds (red: the release's ceiling at the
+//      current size); the line that starts exactly at `size − TAIL` is in a slab (red: the release's `<`, in neither)
+//   §2 THE RESIDENT's RUN START (src/session-store.js _seamCut): a tail cut inside a message hands the rebuild the records after that
+//      message, stamped at the first kept one; a tail from byte 0 skips nothing; a tail inside ONE message skips nothing, `runCut` said
+//   §3 PARITY: the resident + every older slab = the whole conversion, by id and in order, with a message cut at the tail's bound AND at
+//      slab bounds (red: no run snap — an id drawn twice / out of order); a downward read ends at a run start
+//   §4 ONE ID FORM: a slab mints the conversation's own ids (red: the release's `gap:`)
+//   §5 THE PLACEHOLDER: a prompt the hub keyed by hash live (its stdout copy carried the placeholder uuid) is never re-read by a slab
+//      (red: the release's ceiling offers its file twin — the prompt twice)
+//   §6 THE EXIT: a message longer than a slab — no card dropped, none twice, the answer says `runCut`
+//   §7 A PAIRED MACHINE THAT DID NOT ANSWER is a cause on a slab, a search, a streamed search and the turn map — a code word, none of
+//      the machine's raw words (red: the release's empty slab)
+//   §8 THE LANDING and THE PAGE: a file-mode match carries its record key; the landing compares it and takes hit 0; the probe at every
+//      size; «No earlier messages» only where the start is known; every cause sentence in zh and ja with no slot for raw words
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { anchored, scratch } from './scratch.mjs';   // FIRST after node's own (§113)
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+
+const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const require = createRequire(import.meta.url);
+const { ok, report } = checker();
+const ROOT = scratch('history-seam');
+const MB = mutantCopies('history-seam', REPO);
+const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const SEAM = require(path.join(REPO, 'src/history-seam.js'));
+const SS = require(path.join(REPO, 'src/session-store.js'));
+const { MessageManager } = require(path.join(REPO, 'src/message-manager.js'));
+const { createTranscriptService } = require(path.join(REPO, 'src/transcript-service.js'));
+const TAIL = 64 * 1024, HEAD = 4 * 1024;
+const CODEX_SRC = read('src/adapters/codex.js');
+const SMALL = require(MB.write('src/adapters/codex.js', anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'the readers\' bounds, small'), 'small-bounds'));
+const RELEASE_EDGE = require(MB.write('src/adapters/codex.js', anchored(anchored(CODEX_SRC, 'const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n', `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'small'), '  else while (tailStartLine < totalLines && offsets[tailStartLine] <= tailStartByte) tailStartLine++;\n', '  else while (tailStartLine < totalLines && offsets[tailStartLine] < tailStartByte) tailStartLine++;\n', 'the release\'s edge'), 'release-edge'));
+
+// ── made-up transcripts ──
+let uN = 100, tN = 1788550000000;
+const uid = () => `5e000000-0000-4000-8000-${String(++uN).padStart(12, '0')}`;
+const ts = () => new Date(tN += 1000).toISOString();
+const PAD = (n) => 'w'.repeat(n);
+const userRec = (i, extra = {}) => ({ type: 'user', uuid: uid(), timestamp: ts(), message: { role: 'user', content: `seam question ${i} ${PAD(300)}` }, ...extra });
+const resultRec = (tu) => ({ type: 'user', uuid: uid(), timestamp: ts(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: tu, content: `out ${tu} ${PAD(120)}` }] } });
+/** ONE claude message written as `n` lines sharing its id (thinking, tool_use, thinking, text, …) + the tool results after it */
+const message = (mid, n = 4, { tools = true } = {}) => {
+  const lines = [], tus = [];
+  for (let k = 0; k < n; k++) {
+    const kind = k === n - 1 ? 'text' : k % 2 === 0 || !tools ? 'thinking' : 'tool_use';
+    const block = kind === 'thinking' ? { type: 'thinking', thinking: `thinking ${mid}/${k} ${PAD(260)}` } : kind === 'tool_use' ? { type: 'tool_use', id: `toolu_${mid}_${k}`, name: 'Bash', input: { command: `ls ${k}` } } : { type: 'text', text: `answer ${mid} ${PAD(260)}` };
+    if (kind === 'tool_use') tus.push(block.id);
+    lines.push({ type: 'assistant', uuid: uid(), timestamp: ts(), message: { id: mid, role: 'assistant', model: 'claude-x', content: [block] } });
+  }
+  return [...lines, ...tus.map(resultRec)];
+};
+const conversation = (turns, n = 4) => { const out = []; for (let i = 0; i < turns; i++) out.push(userRec(i), ...message(`msg_${i}`, n)); return out; };
+let fN = 0;
+const writeT = (recs) => { const fp = path.join(ROOT, `t${++fN}.jsonl`); fs.writeFileSync(fp, recs.map((r) => JSON.stringify(r)).join('\n') + '\n'); return fp; };
+const append = (fp, recs) => fs.appendFileSync(fp, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+const fileRecs = (fp) => fs.readFileSync(fp, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const lineStarts = (fp) => { const b = fs.readFileSync(fp); const out = [0]; for (let i = 0; i < b.length; i++) if (b[i] === 10 && i + 1 < b.length) out.push(i + 1); return out; };
+/** a transcript whose tail (the small bound) begins INSIDE a message — appended to until the first tail line continues a run */
+const midRunFile = (turns) => {
+  const recs = conversation(turns);
+  const fp = writeT(recs);
+  for (let k = 0; k < 400; k++) {
+    const e = SMALL.readJsonlTail(fp, null, { dropSubagent: true }).entry;
+    const before = fileRecs(fp)[lineStarts(fp).indexOf(e.starts[0]) - 1];
+    if (e.spanStart > 0 && SEAM.runKeyOf(e.messages[0]) && SEAM.runKeyOf(before) === SEAM.runKeyOf(e.messages[0])) return fp;
+    append(fp, [{ type: 'system', subtype: 'informational', uuid: uid(), timestamp: ts(), content: 'x'.repeat(37) }]);
+  }
+  return null;
+};
+const idsOf = (cards) => cards.map((m) => m.id);
+const convert = (prefix, recs) => { const mm = new MessageManager(prefix); mm.convertHistory(recs); return mm.tail(mm.total); };
+const svc = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+const REF = { backend: 'claude', sessionId: 'seam-conv', cwd: '/tmp' };
+/** the resident exactly as the load hands it: the session store's own `_seamCut` over the tail entry of the small readers */
+const residentOf = (fp, id) => {
+  const e = SMALL.readJsonlTail(fp, null, { dropSubagent: true }).entry;
+  const put = SS.jsonlCacheTestPut(id, e.spanEnd);
+  Object.assign(put, e);
+  const sm = Object.create(SS.SessionMessages.prototype);
+  sm._all = put.messages; sm._display = put.messages.slice();
+  sm._seamCut(put.messages, id);
+  sm._ensureParsed = () => { };
+  const records = sm.raw();
+  return { entry: e, records, stamp: SS.residentStartOf(records), sm };
+};
+/** every older slab, from the stamp's line down to line 0, as the page asks them (endLine = the cursor; the answer's fromLine moves it) */
+const slabsDown = async (S, fp, ceilLine, count, opts = {}) => {
+  const out = []; let cursor = ceilLine, guard = 0;
+  while (cursor > 0 && guard++ < 10000) {
+    const from = Math.max(0, cursor - count);
+    const r = await S.gapSlabAt(REF, fp, from, cursor, { prefix: 'S', ...opts });
+    r.asked = from;
+    out.unshift(r);
+    if (!(r.fromLine < cursor)) break;
+    cursor = r.fromLine;
+  }
+  return out;
+};
+
+console.log('§1 the stamp: the ceiling of every older read');
+{
+  const fp = midRunFile(60);
+  ok(!!fp, 'PLANT: a made-up transcript whose small tail begins inside a message');
+  const R = residentOf(fp, 'seam-1');
+  const st = fs.statSync(fp);
+  ok(!!R.stamp && R.stamp.ino === st.ino && R.stamp.byte > R.entry.spanStart && R.stamp.skipped > 0, `the load stamped its resident start past the message it cut (byte ${R.stamp && R.stamp.byte}, ${R.stamp && R.stamp.skipped} records handed to the slab below)`, JSON.stringify(R.stamp));
+  const held = new Set(R.records.map((r) => r.uuid));
+  append(fp, conversation(30).map((r) => ({ ...r, uuid: uid() })));   // the conversation GREW while open (past the tail bound)
+  const st2 = fs.statSync(fp);
+  const stamped = SMALL.jsonlGapInfo(fp, { ino: R.stamp.ino, byte: R.stamp.byte });
+  const release = SMALL.jsonlGapInfo(fp);
+  const below = (n) => fileRecs(fp).slice(0, n);
+  const over = (n) => below(n).filter((r) => held.has(r.uuid)).length;
+  ok(stamped.ceiling === 'stamp' && over(stamped.tailStartLine) === 0 && lineStarts(fp)[stamped.tailStartLine] === R.stamp.byte, `GREW from ${st.size} to ${st2.size} bytes: the older reads end at the stamp (line ${stamped.tailStartLine}) — no line the hub holds is offered (${over(stamped.tailStartLine)})`, JSON.stringify(stamped));
+  ok(release.ceiling === 'current' && over(release.tailStartLine) > 0, `RED (the release's ceiling at the CURRENT size, line ${release.tailStartLine}): ${over(release.tailStartLine)} lines the hub holds are offered again`, JSON.stringify(release));
+  const other = SMALL.jsonlGapInfo(fp, { ino: R.stamp.ino + 1, byte: R.stamp.byte });
+  ok(other.ceiling === 'current' && other.tailStartLine === release.tailStartLine, 'a file that is not the stamp\'s (another inode: an adopted fork, a replaced file) gets the release\'s ceiling AND says so (`ceiling: current`)', JSON.stringify(other));
+  // the line that starts EXACTLY at size − TAIL: the tail drops it (jsonlTailLower: strictly after), so the slab must hold it
+  const fe = writeT(conversation(70));
+  let edge = null;
+  { // ONE padded record makes a line start land exactly at size − TAIL: delta = starts[L] + TAIL − size, written to the byte
+    const size = fs.statSync(fe).size, starts = lineStarts(fe);
+    const L = starts.findIndex((b) => b + TAIL - size >= 400);
+    const delta = starts[L] + TAIL - size;
+    const base = JSON.stringify({ type: 'system', subtype: 'informational', uuid: uid(), timestamp: ts(), content: '' }) + '\n';
+    const rec = JSON.parse(base); rec.content = 'y'.repeat(delta - base.length);
+    fs.appendFileSync(fe, JSON.stringify(rec) + '\n');
+    const size2 = fs.statSync(fe).size;
+    if (size2 - TAIL === starts[L]) edge = { line: L, size: size2 };
+  }
+  ok(!!edge, 'PLANT: a line that starts exactly at size − TAIL');
+  if (edge) {
+    const g = SMALL.jsonlGapInfo(fe), gR = RELEASE_EDGE.jsonlGapInfo(fe);
+    const tailHas = SMALL.readJsonlTail(fe, null, {}).entry.starts.includes(fs.statSync(fe).size - TAIL);
+    ok(!tailHas && g.tailStartLine > edge.line, `the line at exactly size − TAIL (line ${edge.line}) is not in the tail and IS below the ceiling (line ${g.tailStartLine}): a slab holds it`);
+    ok(gR.tailStartLine === edge.line, `RED (the release's \`<\`): the ceiling is that very line (${gR.tailStartLine}) — it was in neither the tail nor any slab`);
+  }
+}
+
+console.log('§2 the resident starts at a run start (src/session-store.js _seamCut)');
+{
+  const small = writeT(conversation(3));
+  const R0 = residentOf(small, 'seam-2a');
+  ok(R0.entry.spanStart === 0 && !!R0.stamp && R0.stamp.skipped === 0 && R0.stamp.byte === 0 && R0.records.length === R0.entry.messages.length, 'r7092 (a): a tail that begins at the file\'s first byte skips NOTHING (stamp 0)', JSON.stringify(R0.stamp));
+  const one = writeT([userRec(0), ...message('msg_long', 900, { tools: false })]);
+  const R1 = residentOf(one, 'seam-2b');
+  ok(R1.entry.spanStart > 0 && !!R1.stamp && R1.stamp.skipped === 0 && R1.stamp.runCut === 'm:msg_long' && R1.records.length === R1.entry.messages.length,
+    `THE EXIT: a tail lying whole inside ONE message (${R1.entry.messages.length} records of one id) skips nothing — the stamp names the run (${R1.stamp && R1.stamp.runCut})`, JSON.stringify(R1.stamp));
+  const fp = midRunFile(60), R = residentOf(fp, 'seam-2c');
+  const first = R.records[0], before = R.entry.messages[R.stamp.skipped - 1];
+  ok(R.stamp.skipped > 0 && SEAM.runKeyOf(first) !== SEAM.runKeyOf(before) && R.sm._display.length <= R.records.length, `a tail cut inside a message: its ${R.stamp.skipped} leading records of that message are not handed on — the resident begins at a run start`);
+  ok(R.entry.messages.length === R.records.length + R.stamp.skipped && R.entry.messages.slice(R.stamp.skipped).every((r, i) => r === R.records[i]), 'the shared tail array is never touched (a filtered copy); the kept records are the tail\'s, in order');
+  const waits = R.entry.messages.slice(0, R.stamp.skipped).filter((r) => r.type !== 'assistant');
+  ok(waits.length === 0, `r7092 (d): only assistant records of one message were skipped — nothing that waits for a person (an ask, a permission, a queued message) is among them (${waits.length})`);
+}
+
+console.log('§3 parity: the resident + every older slab = the whole conversion');
+{
+  const fp = midRunFile(90), R = residentOf(fp, 'seam-3');
+  const g = SMALL.jsonlGapInfo(fp, { ino: R.stamp.ino, byte: R.stamp.byte });
+  const whole = idsOf(convert('S', fileRecs(fp)));
+  for (const count of [37, 50, 113]) {
+    const slabs = await slabsDown(svc, fp, g.tailStartLine, count);
+    const ids = [...slabs.flatMap((s) => idsOf(s.messages)), ...idsOf(convert('S', R.records))];
+    const dup = ids.length - new Set(ids).size;
+    const cutInside = slabs.some((s) => s.fromLine > s.asked);   // r7092 (e): an answer says the line it REALLY began at
+    ok(dup === 0 && JSON.stringify(ids) === JSON.stringify(whole) && slabs[0].fromLine === 0, `slabs of ${count} lines (bounds inside messages: ${cutInside}) + the resident = the whole conversion: ${ids.length} cards, by id and in order, none twice`, dup ? `dup ${dup}` : `${ids.length} vs ${whole.length}`);
+  }
+  const TS = read('src/transcript-service.js');
+  const NOSNAP = require(MB.write('src/transcript-service.js', anchored(TS, '      else if (lead.n) { records = records.slice(lead.n); from = lineOf(records[0], fromLine); }\n', '', 'the slab\'s run snap'), 'no-snap'));
+  const svcR = NOSNAP.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+  const slabsR = await slabsDown(svcR, fp, g.tailStartLine, 37);
+  const idsR = [...slabsR.flatMap((s) => idsOf(s.messages)), ...idsOf(convert('S', R.entry.messages))];
+  ok(idsR.length !== new Set(idsR).size || JSON.stringify(idsR) !== JSON.stringify(whole), `RED (no run snap, the resident from the tail's first line): ${idsR.length - new Set(idsR).size} ids drawn twice — a page dropping held ids would drop a real card`);
+  // a downward read ends at a run start: the next one begins there (asked to end INSIDE a message)
+  const recs = fileRecs(fp);
+  const L = recs.findIndex((r, i) => i > 20 && !!SEAM.runKeyOf(r) && SEAM.runKeyOf(r) === SEAM.runKeyOf(recs[i - 1]));
+  const down = await svc.gapSlabAt(REF, fp, 10, L, { prefix: 'S', snapEnd: true, totalLines: g.totalLines });
+  const k1 = SEAM.runKeyOf(recs[down.toLine - 1]), k2 = SEAM.runKeyOf(recs[down.toLine]);
+  ok(L > 20 && down.toLine < L && down.toLine > 10 && (!k1 || k1 !== k2), `r7092 (e): a downward read asked to end inside a message (line ${L}) answers the line it REALLY ended at (${down.toLine}), a run start — the next one begins there`, JSON.stringify({ L, from: down.fromLine, to: down.toLine }));
+}
+
+console.log('§4 one id form');
+{
+  const fp = midRunFile(40), R = residentOf(fp, 'seam-4');
+  const g = SMALL.jsonlGapInfo(fp, { ino: R.stamp.ino, byte: R.stamp.byte });
+  const live = new Set(idsOf(convert('hub-sid-1', fileRecs(fp))));
+  const mine = await svc.gapSlabAt(REF, fp, 0, g.tailStartLine, { prefix: 'hub-sid-1' });
+  const rel = await svc.gapSlabAt(REF, fp, 0, g.tailStartLine);
+  ok(mine.messages.length > 0 && mine.messages.every((m) => live.has(m.id)), `a slab's card ids are the conversation's own (${mine.messages[0] && mine.messages[0].id}) — the live card's id for the same record`);
+  ok(rel.messages.length > 0 && rel.messages.every((m) => !live.has(m.id) && m.id.startsWith('gap:')), `RED (the release's prefix): \`${rel.messages[0] && rel.messages[0].id}\` — no slab card has the live card's id, the page can drop none`);
+}
+
+console.log('§5 the placeholder: a prompt keyed by hash live is never re-read at the edge');
+{
+  const fp = midRunFile(40), R = residentOf(fp, 'seam-5');
+  const twin = userRec('live-twin');   // its FILE copy (a real uuid); the hub drew its STDOUT copy, keyed by hash (the placeholder uuid)
+  append(fp, [twin]);
+  append(fp, conversation(40).map((r) => ({ ...r, uuid: uid() })));   // then the conversation grows past the tail bound
+  const g = SMALL.jsonlGapInfo(fp, { ino: R.stamp.ino, byte: R.stamp.byte }), gR = SMALL.jsonlGapInfo(fp);
+  const has = (n) => fileRecs(fp).slice(0, n).some((r) => r.uuid === twin.uuid);
+  ok(!has(g.tailStartLine), 'the prompt\'s file twin lies past the stamp: no older read offers it — the hub\'s hash-keyed card is the only one (never twice, never dropped)');
+  ok(has(gR.tailStartLine), 'RED (the release\'s ceiling at the current size): the twin is offered by a slab, keyed `u:` — the person\'s prompt drawn twice');
+}
+
+console.log('§6 the exit: a message longer than a slab');
+{
+  const fp = writeT([...conversation(5), userRec('big'), ...message('msg_huge', 120), ...conversation(5)]);
+  const total = fileRecs(fp).length;
+  const slabs = await slabsDown(svc, fp, total, 20);
+  const ids = slabs.flatMap((s) => idsOf(s.messages));
+  const whole = convert('S', fileRecs(fp));
+  const cut = slabs.filter((s) => s.runCut === 'inside-one-message');
+  const all = JSON.stringify(slabs.map((x) => x.messages));
+  const lost = [];
+  for (let k = 0; k < 119; k += 2) if (!all.includes(`thinking msg_huge/${k} `)) lost.push(k);
+  ok(cut.length > 0 && ids.length === new Set(ids).size && lost.length === 0, `slabs of 20 lines over a 120-line message: ${cut.length} said \`runCut\`; no id twice (${ids.length} cards, the whole conversion ${whole.length}); none of its 60 thinking blocks dropped (${lost.length})`);
+  ok(cut.every((s) => s.messages.filter((m) => /:m:msg_huge/.test(m.id)).every((m) => /@L\d+/.test(m.id))), 'the exit\'s cards of that message take the piece\'s first line in their id (`@L<line>`) — they collide with nothing');
+}
+
+console.log('§7 a paired machine that did not answer is a cause');
+{
+  const HOST = 'secret-box-17.internal', ADDR = '10.9.8.7:4242';
+  const quiet = console.warn; const warned = []; console.warn = (...a) => warned.push(a.join(' '));
+  const dsvc = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: { deviceBounded: async () => { throw new Error(`connect ECONNREFUSED ${ADDR} (${HOST})`); } } });
+  const ref = { ...REF, host: HOST }, handle = '\u0000device:' + HOST;
+  const tryIt = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
+  const got = [await tryIt(() => dsvc.gapSlabAt(ref, handle, 0, 10)), await tryIt(() => dsvc.searchFull(ref, handle, 'x')), await tryIt(() => dsvc.searchFullStream(ref, handle, 'x', () => { })), await tryIt(() => dsvc.fullTurnmap(ref, handle))];
+  const rel = await dsvc.gapSlab(ref, handle, 0, 10);
+  console.warn = quiet;
+  ok(got.every((e) => e && e.code === 'device-unreachable'), `a slab, a search, a streamed search and the turn map each answer the code word \`device-unreachable\` — never an empty answer (${got.map((e) => e && e.code).join(', ')})`);
+  ok(got.every((e) => e && !String(e.message).includes(HOST) && !String(e.message).includes('10.9.8.7')), 'r7081 (b): none carries the machine\'s raw words (its name, its address) — they went to the journal only');
+  ok(warned.some((w) => w.includes('10.9.8.7')), 'the journal said the raw words (tryDevice\'s warning)');
+  ok(Array.isArray(rel) && rel.length === 0, 'RED (the release\'s slab road, kept for its callers): the same dead link answers an EMPTY slab — walked as history');
+}
+
+console.log('§8 the landing and the page');
+{
+  const fp = writeT([userRec('alpha', { uuid: 'aaaaaaaa-0000-4000-8000-0000000000aa' }), ...message('msg_land'), userRec('ph', { uuid: 'bbbbbbbb-0000-4000-8000-000000000001' })]);
+  const m = await SMALL.searchJsonlFull(fp, 'claude', 'seam question');
+  const keys = (m.matches || []).map((x) => x.key || null);
+  ok(keys[0] === 'u:aaaaaaaa-0000-4000-8000-0000000000aa' && keys.length === 2 && keys[1] === null, `a file-mode match carries its record KEY (the manager's rule); a placeholder uuid gives none (${JSON.stringify(keys)})`);
+  const a = await SMALL.searchJsonlFull(fp, 'claude', 'answer msg_land');
+  ok((a.matches || [])[0] && a.matches[0].key === 'm:msg_land', 'an assistant line\'s key is its message id');
+  const cs = read('src/lib/chat-search.js');
+  ok(/if \(i >= 0\) \{/.test(cs) && /res\.findIndex\(\(m\) => m && m\.key && \(m\.key === mid \|\| m\.key === base\)\)/.test(cs) && !/if \(i > 0\)/.test(cs), 'the landing compares the key in file mode and takes hit 0 (src/lib/chat-search.js seek)');
+  ok(/failed = obj\.code \|\| 'unknown'/.test(cs) && /searchFailedWords\(failed\)/.test(cs), 'a search that could not finish says its cause, never «No results»');
+  const rs = read('src/routes/sessions.js');
+  ok(/if \(!fp && hostFetchError\) \{ console\.warn\([^\n]*return res\.status\(503\)\.json\(\{ error: 'device-unreachable', code: 'device-unreachable' \}\); \}/.test(rs) && !/error: hostFetchError/.test(rs), 'a machine that did not answer (no local copy) is 503 `device-unreachable` — its raw words to the journal, never `{gap: null, error: <its words>}` (the release)');
+  const cv = read('src/lib/chat-view.js');
+  ok(/\n    if \(this\._canPaginate\) this\._initGapMinimap\(\);\n/.test(cv) && !/this\._total > 50 && this\._canPaginate\) this\._initGapMinimap\(\)/.test(cv), 'the probe runs for every conversation that can paginate (the release: past 50 cards only)');
+  ok(/this\._gapProbeFailed = r\.ok \? null : \{ code: r\.code \|\| null \};/.test(cv) && /if \(this\._gapProbeFailed\) \{ this\._showHistoryStatus\(this\._probeFailedWords\(this\._gapProbeFailed\.code\)/.test(cv), 'a failed probe latches its cause; the top then draws the retry row, never «No earlier messages»');
+  const words = [...read('src/lib/history-causes.js').matchAll(/t\('((?:[^'\\]|\\.)*)'\)/g)].map((x) => x[1].replace(/\\'/g, "'"));
+  const dict = (f) => { const t = read(f); const out = new Map(); for (const x of t.matchAll(/^ {2}("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),$/gm)) out.set(JSON.parse(x[1]), JSON.parse(x[2])); return out; };
+  const ZH = dict('src/lib/i18n-zh.js'), JA = dict('src/lib/i18n-ja.js');
+  ok(words.length === 9 && words.every((w) => ZH.has(w) && JA.has(w)) && words.every((w) => !/\{/.test(w)), `every cause sentence (${words.length}) is whole in en, zh and ja, with no slot a raw error could fill`, words.filter((w) => !ZH.has(w) || !JA.has(w)).join(' | '));
+}
+
+console.log('§9 a short read is never taken for the whole (主开发 r7299 (1); lane lg-store-writes\' find): the slab\'s line range counts its read');
+{
+  const fp = writeT(conversation(30));
+  const total = fileRecs(fp).length;
+  const shortRead = (mod) => {
+    mod.readJsonlLineRange(fp, 0, total);   // the line index built FIRST (its own reads are not the range's)
+    const oo = fs.openSync, rr = fs.readSync, lp = path.resolve(fp); const fds = new Set(); let fired = false;
+    fs.openSync = function (pth, ...x) { const fd = oo.call(this, pth, ...x); if (path.resolve(String(pth)) === lp) fds.add(fd); return fd; };
+    fs.readSync = function (fd, buf, off, len, pos) { if (fds.has(fd) && !fired && len > 1024) { fired = true; return rr.call(this, fd, buf, off, Math.floor(len / 2), pos); } return rr.call(this, fd, buf, off, len, pos); };
+    let out; try { out = { recs: mod.readJsonlLineRange(fp, 0, total).length }; } catch (e) { out = { threw: e.code || e.message }; } finally { fs.openSync = oo; fs.readSync = rr; }
+    return { fired, ...out };
+  };
+  const g = shortRead(SMALL);
+  // a short count that the loop completes (the read asked again for the rest) is the whole; only a read that ENDS short is «not read»
+  ok(g.fired && (g.recs === total || g.threw === 'ESHORTREAD'), `a planted half read: the line range reads the rest or answers «not read» (${g.threw || g.recs + ' of ' + total}) — never half a slab as the whole`, g);
+  const ends = (mod) => {
+    mod.readJsonlLineRange(fp, 0, total);   // the line index built FIRST
+    const oo = fs.openSync, rr = fs.readSync, lp = path.resolve(fp); const fds = new Set(); let n = 0;
+    fs.openSync = function (pth, ...x) { const fd = oo.call(this, pth, ...x); if (path.resolve(String(pth)) === lp) fds.add(fd); return fd; };
+    fs.readSync = function (fd, buf, off, len, pos) { if (fds.has(fd) && len > 1024) { n++; return n === 1 ? rr.call(this, fd, buf, off, Math.floor(len / 2), pos) : 0; } return rr.call(this, fd, buf, off, len, pos); };
+    let out; try { out = { recs: mod.readJsonlLineRange(fp, 0, total).length }; } catch (e) { out = { threw: e.code || e.message }; } finally { fs.openSync = oo; fs.readSync = rr; }
+    return out;
+  };
+  const e1 = ends(SMALL);
+  ok(e1.threw === 'ESHORTREAD', `a read that ENDS short (the file cut under it): «not read» by name (${e1.threw})`, e1);
+  const REL = require(MB.write('src/adapters/codex.js', anchored(CODEX_SRC.replace("const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n", `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`), "    if (n !== len) throw Object.assign(new Error('the transcript changed while its lines were read — read it again'), { code: 'ESHORTREAD' });\n", '', 'the release\'s one read'), 'lr-uncounted'));
+  const er = ends(REL);
+  ok(!er.threw && er.recs < total, `RED (the release's single read): half a slab answered as the whole — ${er.recs} of ${total} records, no «not read»`, er);
+}
+
+report();

@@ -997,7 +997,7 @@ async function poolRead(op, payload, opts) {
   poolAnswered(fp, op);
   return out;
 }
-async function jsonlGapInfoAsync(fp) { return poolRead('gapInfo', { fp }); }
+async function jsonlGapInfoAsync(fp, ceil = null) { return poolRead('gapInfo', { fp, ...(ceil ? { ceil } : {}) }); }   // E1: the stamp rides the op
 async function readJsonlLineRangeAsync(fp, startLine, endLine) { return poolRead('lineRange', { fp, startLine, endLine }); }
 async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRead('userTurns', { fp, backend, sent }); }
 /** readJsonlTail's FULL read in the worker (the async warm's cold path, chunk
@@ -1400,18 +1400,25 @@ async function transcriptWorkerCall(op, payload, whenRefused = () => null) {
   try { return await poolRead(op, payload); } catch (e) { return whenRefused(e); }
 }
 
-function jsonlGapInfo(fp) {
+function jsonlGapInfo(fp, ceil = null) {
   fp = plainJsonlPath(fp);
   const stat = fs.statSync(fp);
-  if (stat.size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES) return null;
+  // E1 (主开发 r7068 / r7081): THE STAMP — the resident start the load stamped (the file's identity + the byte of its first kept
+  // line) is the ceiling of every older read, so a conversation that grew while open is never offered a line the hub holds. A file
+  // that is not the stamp's (an adopted fork, a replaced file) gets the release's ceiling at the CURRENT size, and says so.
+  const stamped = !!(ceil && Number.isFinite(ceil.byte) && ceil.byte >= 0 && ceil.ino === stat.ino && ceil.byte <= stat.size);
+  if (stat.size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES && !(stamped && ceil.byte > 0)) return null;
   const { offsets, totalLines } = getJsonlLineIndex(fp);
   const tailStartByte = stat.size - JSONL_TAIL_BYTES;
   // first line whose start is within the head budget is excluded once offset > head
   let headEndLine = 0;
   while (headEndLine < totalLines && offsets[headEndLine] < JSONL_HEAD_BYTES) headEndLine++;
   let tailStartLine = headEndLine;
-  while (tailStartLine < totalLines && offsets[tailStartLine] < tailStartByte) tailStartLine++;
-  return { headEndLine, tailStartLine, totalLines, gapRecords: Math.max(0, tailStartLine - headEndLine) };
+  // E1: the tail keeps lines starting STRICTLY after `size − TAIL` (jsonlTailLower) — a line starting exactly there was in neither
+  // the tail nor any slab; the stamp's line is the first at or after its byte (the resident's first kept line)
+  if (stamped) { tailStartLine = 0; while (tailStartLine < totalLines && offsets[tailStartLine] < ceil.byte) tailStartLine++; }
+  else while (tailStartLine < totalLines && offsets[tailStartLine] <= tailStartByte) tailStartLine++;
+  return { headEndLine: Math.min(headEndLine, tailStartLine), tailStartLine, totalLines, gapRecords: Math.max(0, tailStartLine - Math.min(headEndLine, tailStartLine)), ceiling: stamped ? 'stamp' : 'current' };
 }
 
 // Full-file user-turn scan for a whole-conversation minimap. Streams the file
@@ -1508,7 +1515,10 @@ function _matchJsonlLine(raw, line, backend, q) {
     : (rec.message?.role || rec.type || '');
   const from = Math.max(0, idx - 30);
   const preview = (from > 0 ? '…' : '') + text.slice(from, idx + q.length + 50).replace(/\s+/g, ' ') + (idx + q.length + 50 < text.length ? '…' : '');
-  return { line, ts, role, preview };
+  // E1 (主开发 r7068): the record's KEY (the manager's rule: a claude message id first, else a real uuid) — the global landing compares it
+  const mid = rec.message && typeof rec.message.id === 'string' && rec.message.id !== '<synthetic>' ? rec.message.id : null;
+  const key = mid ? 'm:' + mid : (typeof rec.uuid === 'string' && rec.uuid && !/-0{11,}1?$/.test(rec.uuid) ? 'u:' + rec.uuid : null);
+  return { line, ts, role, preview, ...(key ? { key } : {}) };
 }
 
 function searchJsonlFull(fp, backend, query, maxResults = 500) {
@@ -1593,7 +1603,12 @@ function readJsonlLineRange(fp, startLine, endLine) {
   const fd = fs.openSync(fp, 'r');
   try {
     const buf = Buffer.alloc(len);
-    const n = fs.readSync(fd, buf, 0, len, startByte);
+    // 主开发 r7299 (1) (lane lg-store-writes' find, in E1's hunk): A SHORT READ IS NEVER TAKEN FOR THE WHOLE — the release read once and
+    // parsed what came back: a transcript cut or rewritten between its line index and this read handed half a slab as the whole. The
+    // count is checked; a short one is «not read» (ESHORTREAD — the route answers transcript-unreadable), never a shorter slab
+    let n = 0;
+    while (n < len) { const r = fs.readSync(fd, buf, n, len - n, startByte + n); if (!(r > 0)) break; n += r; }
+    if (n !== len) throw Object.assign(new Error('the transcript changed while its lines were read — read it again'), { code: 'ESHORTREAD' });
     const text = buf.toString('utf-8', 0, n);
     const records = [];
     let li = s;

@@ -58,6 +58,12 @@ function picturePool() {
   return _picturePool;
 }
 const isDeviceHandle = (fp) => typeof fp === 'string' && fp.startsWith(DEVICE_HANDLE);
+const SEAM = require('./history-seam.js');   // PURE (E1, 主开发 r7068): the run rule every cut of the seam lands on
+/** E1 (主开发 r7081 hold (b)): a paired machine that did not answer is a CAUSE, never an empty answer — a CODE WORD the page words
+ *  in its own sentence; the machine's raw words went to the journal (tryDevice's warn), never to the page. */
+const deviceRefusal = () => Object.assign(new Error('the paired machine did not answer this read'), { code: 'device-unreachable' });
+/** E1: a local read of the transcript that failed is a cause too (a slab is never answered empty in its place); its words → the journal. */
+const readRefusal = (e) => { console.warn(`[transcript] an older range could not be read: ${(e && (e.code || e.message)) || e}`); return Object.assign(new Error('the transcript could not be read'), { code: 'transcript-unreadable' }); };
 
 const BULK = require('./bulk-read');   // B-cd4b r1062: the bulk mark's ONE place
 function createTranscriptService({ activeSessions, createSessionMessages, hosts, loadLine = null }) {
@@ -392,7 +398,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  truthiness and passes it back), so the whole family switches atomically
    *  or not at all. Streaming search over the device degrades to ONE batch
    *  (no streaming op yet): matches still arrive as NDJSON, just together. */
-  async function gapInfo(ref) {
+  async function gapInfo(ref, { ceil = null } = {}) {   // E1: `ceil` = the load's stamp {ino, byte} (local files only; a device has no resident list)
     const r = norm(ref);
     const viaDev = await tryDevice(r, 'gapInfo', {});
     if (viaDev && viaDev.hasFile) return { gap: viaDev.gap, fp: DEVICE_HANDLE + r.host, hostFetchError: null };
@@ -400,9 +406,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const hostFetchError = await refreshRemote(r, { throttled: true });
     const fp = await localTranscriptPathAsync(r);
     if (!fp || !fs.existsSync(fp)) return { gap: null, fp: null, hostFetchError };
-    let gap = null, refused = null;
-    try { gap = await jsonlGapInfoAsync(fp); } catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; }   // row B-422c: the reader's refusal carried to the route, never «no gap»
-    return { gap, fp, hostFetchError, ...(refused ? { refused } : {}) };
+    let gap = null, refused = null, unreadable = null;
+    try { gap = await jsonlGapInfoAsync(fp, ceil); } catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
+    return { gap, fp, hostFetchError, ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };
   }
 
   /** Normalize one raw line-range slab (subagent records dropped to match the
@@ -414,6 +420,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (viaDev) return viaDev.messages || [];
       return []; // handle said device; a mid-family fallback would mix line spaces
     }
+    // (the release's answer, kept for its callers; the route asks gapSlabAt below)
     let records = [];
     try { records = await readJsonlLineRangeAsync(fp, fromLine, toLine); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; }   // row B-422c: the refusal reaches the route
     records = records.filter((rec) => !isSubagentMessage(rec));
@@ -423,8 +430,46 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return mm.tail(mm.total);
   }
 
+  /** E1 «THE SEAM TELLS THE TRUTH» (主开发 r7068 / r7081 / r7092): the slab the ROUTE answers — {messages, fromLine, toLine, runCut}.
+   *  - IDS: minted with `prefix` (the conversation's own hub session id, once the route has judged it; else the release's 'gap').
+   *  - RUN STARTS: a slab starting past line 0 skips its leading records of one message (they may continue a run that began above);
+   *    the answered fromLine is the first kept line, so the next older slab ends exactly at a run start. A downward read (`snapEnd`)
+   *    drops its trailing records of one message the same way, unless it reached the file's end.
+   *  - THE EXIT: a slab that lies whole inside ONE message skips nothing; that key's cards take its first line in the discriminator
+   *    (history-seam exitId) and `runCut` says it; `cutKey` (the stamp's own exit: the resident began inside a message) does the same
+   *    to this slab's cards of that key.
+   *  - CAUSES: a paired machine that did not answer, a local read that failed → a named refusal, never an empty slab. */
+  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null } = {}) {
+    if (isDeviceHandle(fp)) {
+      const viaDev = await tryDevice(norm(ref), 'gapSlab', { fromLine, toLine });
+      if (!viaDev) throw deviceRefusal();
+      return { messages: viaDev.messages || [], fromLine, toLine, runCut: null };   // a device slab: the release's lines (no stamp there)
+    }
+    let records = [];
+    try { records = await readJsonlLineRangeAsync(fp, fromLine, toLine); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
+    records = records.filter((rec) => !isSubagentMessage(rec));
+    let from = fromLine, to = toLine, runCut = null;
+    const lineOf = (rec, dflt) => (rec && Number.isFinite(rec.__line) ? rec.__line : dflt);
+    if (fromLine > 0 && records.length) {
+      const lead = SEAM.leadingRun(records);
+      if (lead.whole) runCut = { key: lead.key, line: fromLine };
+      else if (lead.n) { records = records.slice(lead.n); from = lineOf(records[0], fromLine); }
+    }
+    if (snapEnd && toLine < totalLines && records.length && !runCut) {
+      const tail = SEAM.trailingRun(records);
+      if (tail.n && !tail.whole) { to = lineOf(records[records.length - tail.n], toLine); records = records.slice(0, records.length - tail.n); }
+    }
+    const r = norm(ref);
+    const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); // a slab carries no session_meta — only the reader knows the file
+    gateRun(r, () => mm.convertHistory(records));   // a paired machine's slab read here: the device road's gate
+    let messages = mm.tail(mm.total);
+    const exits = [runCut, cutKey ? { key: cutKey, line: from } : null].filter(Boolean);
+    if (exits.length) messages = messages.map((m) => { let id = m.id; for (const x of exits) id = SEAM.exitId(id, prefix, x.key, x.line); return id === m.id ? m : { ...m, id }; });
+    return { messages, fromLine: from, toLine: to, runCut: runCut ? 'inside-one-message' : null };
+  }
+
   async function searchFull(ref, fp, q) {
-    if (isDeviceHandle(fp)) return (await tryDevice(norm(ref), 'searchFull', { q })) || { matches: [], truncated: false };
+    if (isDeviceHandle(fp)) { const res = await tryDevice(norm(ref), 'searchFull', { q }); if (!res) throw deviceRefusal(); return res; }   // E1: a cause, never «no match»
     return searchJsonlFull(fp, norm(ref).backend, q);
   }
   /** Device mode has no streaming op yet: run the device's one-shot search and
@@ -433,7 +478,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  the wire carries matches, not the whole transcript). */
   async function searchFullStream(ref, fp, q, onMatch, opts) {
     if (isDeviceHandle(fp)) {
-      const res = (await tryDevice(norm(ref), 'searchFull', { q })) || { matches: [], truncated: false };
+      const res = await tryDevice(norm(ref), 'searchFull', { q });
+      if (!res) throw deviceRefusal();   // E1: a cause, never «no results»
       for (const m of (res.matches || [])) { if (opts?.signal?.aborted) break; onMatch(m); }
       return { total: (res.matches || []).length, truncated: !!res.truncated };
     }
@@ -442,6 +488,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   async function fullTurnmap(ref, fp) {
     if (isDeviceHandle(fp)) {
       const viaDev = await tryDevice(norm(ref), 'fullTurnmap', {});
+      if (!viaDev) throw deviceRefusal();   // E1: a cause, never a blank map
       { const t = viaDev?.turns || []; if (viaDev && viaDev.unjudged) t.unjudged = viaDev.unjudged; return t; }   // E3 r7410 (7): the device's code word kept
     }
     return scanJsonlUserTurnsAsync(fp, norm(ref).backend, require('./sent-provenance.js').rowsOf(norm(ref).sessionId));   // B-9a2e: the conversation's own record, as data (the PURE source: the hub's store on the hub, none on a device)
@@ -603,7 +650,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
+  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }
