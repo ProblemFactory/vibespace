@@ -1817,6 +1817,7 @@ The person's declared command-line connections (src/routes/connections.js; the m
 - `POST /api/connections` {the declared fields} → `{ok, row}`; refusals `400 bad_declaration` (with `field`), `400 runtime_fact` (a body carrying `lastReading` or `waiters`), `409 too_many`, `503 store_unreadable`, `503 not_written` (kept, owed).
 - `PUT /api/connections/:id` {declared fields to change} → `{ok, row}` — the last reading kept only when the command, the verbs, the reading rule and the plain names are unchanged; `404 no_such_connection`.
 - `DELETE /api/connections/:id` → `{ok, removed}` — the grant rows of door `connection` FIRST, then the row; `503 grants_not_removed` leaves the row standing.
+  U2 (r7075): only once the store has deleted the row does the engine end its running sign-in and close its For-you cards — a remove the store refuses ends, closes and drops nothing; a store that could not be read says nothing about any row (a restart closes no card then, nor a card of a row it keeps unread).
 - The mirror: StateSync store `connections` (server-owned; a page's write is refused) — `set` / `delete` of a row by its id.
 
 U2 — the sign-in and the renewal (src/server/connection-engine.js; 主开发 r6825). The person's own presses, the same owner verdict and switch:

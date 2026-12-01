@@ -132,6 +132,9 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       return land().then((landed) => (landed ? { ok: true, removed: was.id } : { ok: false, code: 'not_written', removed: was.id, error: 'removed, but not yet on disk: VibeSpace writes it again by itself' }));
     },
     health: () => ({ readable: !unread(), rows: rows.size, unreadable: kept.length }),
+    /** r7075: whether the store reads now, and the ids of the rows on disk it keeps unread — about these it says nothing */
+    readable: () => !unread(),
+    keptIds: () => kept.map((r) => (r && typeof r === 'object' ? String(r.id || '') : '')).filter((id) => CM.ID_RE.test(id)),
     /** U2 — the ENGINE's runtime doors (no route reaches them): the reading it read, kept and written; the live sign-in it shows,
      *  mirrored only (never written) */
     noteReading(id, reading) {

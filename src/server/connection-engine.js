@@ -104,10 +104,15 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   }
   const refused = (code, why) => ({ ok: false, code, error: why });
 
+  // r7075 — THE LAW (said once, held at every site below): NOTHING OF A ROW IS ENDED, CLOSED, DROPPED OR FILED BECAUSE THE ROW IS
+  // GONE OR CHANGED UNTIL THE STORE ITSELF SAYS SO; AND A STORE THAT COULD NOT BE READ SAYS NOTHING ABOUT ANY ROW. Its sites: the
+  // re-checks after each wait (sameRow), the edit (afterEdit — after the store's answer), the remove (afterRemoved — only once the
+  // store deleted the row), the restart (notSeen — not while the store is unreadable, never for a row it keeps unread).
+  const storeReads = () => { try { return typeof store.readable === 'function' ? store.readable() === true : true; } catch { return false; } };
   // r6944 (U2's round): WHAT LANDS WHILE THE ENGINE WAITS IS SEEN WHEN IT RESUMES — after each wait (the shell's answer, the run,
   // the reading, each after-sign-in command) the row is read again: gone, or changed in what produces a reading ⇒ nothing more
   // starts or runs, and no card is filed for a row that is gone
-  const sameRow = (begun) => { const now0 = begun && store.get(begun.id); return !!now0 && CM.readingKept(begun, now0); };
+  const sameRow = (begun) => { if (!storeReads()) return true; const now0 = begun && store.get(begun.id); return !!now0 && CM.readingKept(begun, now0); };   // an unread store says nothing: the run goes on
   const still = (id, l) => live.get(id) === l && sameRow(l.row);
   /** the ended reason as a CODE the page words in its own language (src/lib/connection-sign-in.js), the English beside it */
   const WHY = Object.freeze({ stopped: 'stopped by you', edited: 'the connection was changed', removed: 'the connection was removed', changed: 'the connection changed while it ran',
@@ -201,7 +206,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   }
   /** a remove or an edit landed while the engine waited: a gone row files nothing; a changed one ends, said once */
   function resumedGone(id, l) {
-    if (live.get(id) !== l) return;   // removed: beforeRemove dropped the entry and cleared the mirror — nothing more is said
+    if (live.get(id) !== l) return;   // removed: afterRemoved dropped the entry and cleared the mirror once the store said the row is gone
     const row = store.get(id);
     if (!row) { live.delete(id); show(id); return; }
     l.phase = 'ended'; if (!l.whyCode || l.whyCode === 'exit') setWhy(l, l.stopped ? 'edited' : 'changed'); show(id); card(row, 'ended');
@@ -247,24 +252,33 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
    *  stands (r7006: an edit the store refused never ends the child nor says «the connection was changed» for a row that stands);
    *  a removal ends it, closes the row's cards, drops the engine's entry and clears the mirror's live part, then the grants, then the row */
   function afterEdit(id, was) {
+    if (!storeReads()) return;   // r7075: an unread store says nothing
     const l = was && live.get(was.id), now0 = was && store.get(was.id);
     if (!l || !now0 || !(l.child || l.phase === 'starting' || ALIVE.includes(l.phase))) return;
     if (!CM.readingKept(was, now0)) { l.stopped = true; setWhy(l, 'edited'); endEntry(l); }
   }
-  function beforeRemove(id) {
-    cardsClosed(String(id), RESOLVED_GONE);   // r7006: every open card of the row, BEFORE the row goes
-    const l = live.get(String(id)); if (!l) return;
+  /** r7075: called right after the store's remove (the store deletes the row before its first wait): ONLY once the store says the
+   *  row is gone — a remove it refused (its grants, its hold) leaves the cards, the running sign-in and the live entry as they were */
+  function afterRemoved(id) {
+    id = String(id);
+    if (!storeReads() || store.get(id)) return false;
+    cardsClosed(id, RESOLVED_GONE);   // r7006: every open card of the row — the store has said it is gone
+    const l = live.get(id); if (!l) return true;
     l.stopped = true; setWhy(l, 'removed');
     if (l.child) endEntry(l);
-    live.delete(String(id)); show(String(id));   // r6944: a remove the store then refuses leaves no stale part (link, code) in the mirror
+    live.delete(String(id)); show(String(id));
+    return true;
   }
 
   // ── A RESTART: a card whose child was alive says its end was not seen; the orphan is never signalled ──
   const notSeen = () => {
     try {
       if (!userTodos || typeof userTodos.idsWhere !== 'function') return;
+      if (!storeReads()) return;   // r7075: an unread store says nothing about any row — no card is closed as «gone»
+      const keptUnread = new Set(typeof store.keptIds === 'function' ? store.keptIds() : []);
       for (const iid of userTodos.idsWhere((i) => i.status === 'open' && i.action && i.action.type === CARD_TYPE)) {
         const it = userTodos.get(iid), row = it && store.get(it.action.connection);
+        if (it && keptUnread.has(it.action.connection)) continue;   // r7075: a row on disk the store keeps unread is no gone row
         if (!row) userTodos.setStatus(iid, 'done', RESOLVED_GONE);   // r7006: a gone row's card, whatever its phase
         else if (ALIVE.includes(it.action.phase)) card(row, 'notSeen');
       }
@@ -272,7 +286,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   };
   if (userTodos && typeof userTodos.whenRead === 'function') userTodos.whenRead(notSeen, "the last run's sign-in cards"); else notSeen();
 
-  return { read, signIn, stop, afterEdit, beforeRemove, live: (id) => publicLive(live.get(String(id))), CARD_TYPE };
+  return { read, signIn, stop, afterEdit, afterRemoved, live: (id) => publicLive(live.get(String(id))), CARD_TYPE };
 }
 
 module.exports = { create, CARD_TYPE, SIGN_IN_BOUND_MS, RUN_BOUND_MS, STOP_GRACE_MS, AGENT_READ_MS, KEEP_LINES };

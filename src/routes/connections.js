@@ -6,7 +6,8 @@
 //   GET    /api/connections        → { on, connections: [publicRow…], unread?, unreadable? }
 //   POST   /api/connections        { declaration } → { ok, row } — a new connection
 //   PUT    /api/connections/:id    { declared fields } → { ok, row } — an edit (the reading kept only when nothing that produces it changed)
-//   DELETE /api/connections/:id    → { ok, removed } — a running sign-in ended first, then its grants, then the row
+//   DELETE /api/connections/:id    → { ok, removed } — its grants, then the row; ONLY once the store deleted it the engine ends a running
+//                                     sign-in and closes the row's cards (r7075: nothing of a row is ended before the store says it is gone)
 // U2 (主开发 r6825) — THE SIGN-IN, the person's own presses (the engine: src/server/connection-engine.js):
 //   POST   /api/connections/:id/check          → { ok, reading } — ONE status read (an event, never a timer)
 //   POST   /api/connections/:id/sign-in        → { ok, started, verb } | sign_in_running — the sign-in child, started by the hub
@@ -44,7 +45,7 @@ function registerConnectionRoutes(app, { store, engine = null, serverSetting = (
   });
   app.post('/api/connections', act((req) => store.declare(body(req))));
   app.put('/api/connections/:id', act(async (req) => { const was = store.get(req.params.id); const r = await store.edit(req.params.id, body(req)); if (engine) engine.afterEdit(req.params.id, was); return r; }));   // r7006: the running sign-in judged on the row as the store left it
-  app.delete('/api/connections/:id', act((req) => { if (engine) engine.beforeRemove(req.params.id); return store.remove(req.params.id); }));
+  app.delete('/api/connections/:id', act((req) => { const p = store.remove(req.params.id); if (engine) engine.afterRemoved(req.params.id); return p; }));   // r7075: the store deletes the row before its first wait — the engine acts only once it is really gone
   if (engine) {
     app.post('/api/connections/:id/check', act((req) => engine.read(req.params.id, 'person')));
     app.post('/api/connections/:id/sign-in', act((req) => engine.signIn(req.params.id)));

@@ -93,7 +93,7 @@ function fakeTodos() {
 const CHILDREN = [];
 function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs, timers } = {}) {
   const starts = [], runs = [], shows = [], kids = [], ends = [];
-  const counted = { get: (i) => store.get(i), noteReading: (i, r) => store.noteReading(i, r), showLive: (i, p) => { shows.push(i); return store.showLive(i, p); } };
+  const counted = { get: (i) => store.get(i), noteReading: (i, r) => store.noteReading(i, r), showLive: (i, p) => { shows.push(i); return store.showLive(i, p); }, readable: () => (typeof store.readable === 'function' ? store.readable() : true), keptIds: () => (typeof store.keptIds === 'function' ? store.keptIds() : []) };
   const E = mod.create({ store: counted, userTodos: todos, ...(timers ? { timers } : {}), serverSetting: (k) => (k === 'connections.cliLogins' ? on : undefined), env: ENV, log: quiet, graceMs: 300, ...(boundMs ? { boundMs } : {}),
     ask: typeof ask === 'function' ? ask : async () => ask,
     starter: () => ({ run: (file, argv, o) => { runs.push({ file, argv, o }); return new Promise((res) => cp.execFile(file, argv, { env: o.env, timeout: o.timeoutMs, maxBuffer: o.maxBuffer }, (e, so, se) => { ends.push(argv[0]); res({ started: true, code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, signal: (e && e.signal) || null, stdout: String(so || ''), stderr: String(se || ''), timedOut: !!(e && e.killed) }); })); } }),
@@ -262,20 +262,41 @@ console.log('⑨ r6944: an edit / a remove ends what runs · approved is never t
     await route(RRm.E)('DELETE /api/connections/:id', idR2);
     ok(RRm.kids.length === 1 && RRm.kids[0].killed === false, 'MUST 1 RED: a copy whose remove ends nothing leaves the removed connection\'s child running (the leg above can fail)');
     await endKids(RRm); }
+  // r7075 THE LAW: «nothing of a row is ended, closed, dropped or filed because the row is gone or changed until the store itself says so;
+  // and a store that could not be read says nothing about any row»
   { clean(); const stF = CS.create({ dataDir: dirOf('data-refused'), wss: fakeWss(), grants: { remove: () => ({ ok: false, code: 'store_unreadable', error: 'held' }) }, writer: diskWriter(), log: quiet });
     const idF = await declare('Stand-in refused remove', {}, stF);
     const RF = rig({ store: stF });
     await RF.E.signIn(idF); await until(() => RF.E.live(idF) && RF.E.live(idF).code);
+    const cardF = RF.todos.items.find((i) => i.action && i.action.connection === idF);
     const dF = await route(RF.E, { st: stF })('DELETE /api/connections/:id', idF);
     const part = stF.sync.data[idF] && stF.sync.data[idF].signIn;
-    ok(dF.statusCode === 503 && dF.body.code === 'grants_not_removed' && !!stF.get(idF) && part === null, 'r6944: a remove the store REFUSES (its grants could not go) leaves the row standing and NO stale part in the mirror — no link, no code', { status: dF.statusCode, part });
-    await until(() => exists('got-term')); await endKids(RF);
+    ok(!!(dF.statusCode === 503 && dF.body.code === 'grants_not_removed' && stF.get(idF) && cardF && cardF.status === 'open' && RF.kids.every((c) => !c.killed) && RF.E.live(idF).phase === 'waiting' && part && part.code === CODE), 'r7075 THE LAW (a): a remove the store REFUSES ends, closes and drops NOTHING — the row stands, its card stays open, its sign-in keeps waiting with its link and code', { status: dF.statusCode, card: cardF && cardF.status, live: RF.E.live(idF) && RF.E.live(idF).phase });
     clean(); const idF2 = await declare('Stand-in refused remove red', {}, stF);
-    const RFm = rig({ store: stF, mod: mutant('    live.delete(String(id)); show(String(id));   // r6944', '    live.delete(String(id));   // r6944', 'stale-part') });
+    const RFm = rig({ store: stF, mod: mutant('    if (!storeReads() || store.get(id)) return false;', '    if (false) return false;', 'acts-before-the-store') });
     await RFm.E.signIn(idF2); await until(() => RFm.E.live(idF2) && RFm.E.live(idF2).code);
     await route(RFm.E, { st: stF })('DELETE /api/connections/:id', idF2);
-    ok(!!(stF.sync.data[idF2] && stF.sync.data[idF2].signIn && stF.sync.data[idF2].signIn.code === CODE), 'RED: a copy that does not clear the mirror keeps the stale link and code after a refused remove (the leg above can fail)');
-    await endKids(RFm); }
+    ok(RFm.kids.some((c) => c.killed) && !RFm.todos.items.some((i) => i.status === 'open' && i.action && i.action.connection === idF2), 'THE LAW RED: a copy that acts without the store\'s word ends the sign-in and closes the card of a row that stands (the leg above can fail)');
+    await endKids(RFm); await endKids(RF); rm('got-term'); }
+  { // (c) THE RESTART: an unread store says nothing — no card is closed as gone; a row the store keeps unread is no gone row
+    const torn = dirOf('data-torn'); fs.writeFileSync(path.join(torn, 'connections.json'), '{ "connections": [ torn');
+    const stT = CS.create({ dataDir: torn, wss: fakeWss(), writer: diskWriter(), log: quiet });
+    const someId = 'cn-' + '1'.repeat(12), TT = fakeTodos();
+    TT.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: someId, phase: 'needed' } });
+    rig({ store: stT, todos: TT });
+    ok(stT.readable() === false && TT.items[0].status === 'open', 'r7075 THE LAW (c): at a restart over a store that could NOT be read, no card is closed as «gone» — its row may stand on disk', { readable: stT.readable(), card: TT.items[0].status });
+    const TTm = fakeTodos(); TTm.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: someId, phase: 'needed' } });
+    rig({ store: stT, todos: TTm, mod: mutant("      if (!storeReads()) return;   // r7075: an unread store says nothing about any row — no card is closed as «gone»\n", '', 'unread-closes') });
+    ok(TTm.items[0].status === 'done', 'THE LAW RED: a copy without the store\'s word closes every card at an unread start (the leg above can fail)');
+    const keptDir = dirOf('data-kept'), keptId = 'cn-' + '2'.repeat(12);
+    fs.writeFileSync(path.join(keptDir, 'connections.json'), JSON.stringify({ v: 1, connections: [{ id: keptId, label: 'a row from a later release', command: 'vs-standin-gate', verbs: { status: ['standin-state'], signIn: ['standin-enter'], laterKind: true } }] }));
+    const stK = CS.create({ dataDir: keptDir, wss: fakeWss(), writer: diskWriter(), log: quiet });
+    const TK = fakeTodos(); TK.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: keptId, phase: 'ended' } });
+    rig({ store: stK, todos: TK });
+    ok(stK.readable() === true && stK.keptIds().includes(keptId) && !stK.get(keptId) && TK.items[0].status === 'open', 'r7075 THE LAW (c): a row on disk the store keeps unread (here a later release\'s row) is no gone row — its card stays open', { kept: stK.keptIds(), card: TK.items[0].status });
+    const TKm = fakeTodos(); TKm.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: keptId, phase: 'ended' } });
+    rig({ store: stK, todos: TKm, mod: mutant("        if (it && keptUnread.has(it.action.connection)) continue;   // r7075: a row on disk the store keeps unread is no gone row\n", '', 'kept-closed') });
+    ok(TKm.items[0].status === 'done', 'THE LAW RED: a copy that forgets the kept rows closes a standing row\'s card (the leg above can fail)'); }
 
   // THE HOLE — a remove that lands while the login shell answers: the press starts nothing, files no card; the bound and Stop hold the entry
   clean();
@@ -379,7 +400,7 @@ console.log('⑨ r6944: an edit / a remove ends what runs · approved is never t
   const delC = await callC('DELETE /api/connections/:id', idC);
   ok(!!(cardC && cardC.action.phase === 'needed' && delC.statusCode === 200 && cardC.status === 'done' && cardC.resolvedBy === 'gone' && !RC.todos.items.some((i) => i.status === 'open' && i.action && i.action.connection === idC)), 'r7006 MUST 1: a remove CLOSES the row\'s open card (here «signed out — sign in») by the tray\'s own road before the row goes — no card left open and false', cardC && { status: cardC.status, by: cardC.resolvedBy });
   { clean(); const idC2 = await declare('Stand-in card on remove red');
-    const RCm = rig({ store, mod: mutant("    cardsClosed(String(id), RESOLVED_GONE);   // r7006: every open card of the row, BEFORE the row goes\n", '', 'card-left-open') });
+    const RCm = rig({ store, mod: mutant("    cardsClosed(id, RESOLVED_GONE);   // r7006: every open card of the row — the store has said it is gone\n", '', 'card-left-open') });
     await RCm.E.read(idC2); await route(RCm.E)('DELETE /api/connections/:id', idC2);
     ok(RCm.todos.items.some((i) => i.status === 'open' && i.action && i.action.connection === idC2), 'MUST 1 RED: a copy whose remove closes no card leaves «signed out — sign in» open for a gone row (the leg above can fail)'); }
   { const gone = 'cn-' + '0'.repeat(11) + '9', T9 = fakeTodos();
