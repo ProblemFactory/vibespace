@@ -149,6 +149,10 @@ console.log('③ THE READ on macOS (leftBehind, darwin) — the measured scene a
   const wrong = await readMac(macWorld(macScene()), { recordPids: [], records: [recFile('pSat Nov 28 11:30:44 2026')] });
   const right = await readMac(macWorld(macScene()), { recordPids: [], records: [recFile(`p${R.probe.lstart.replace(' 2', '  2')}`)] });
   ok(wrong.unread === 'own-unknown' && !right.unread && pids(right.left).join() === String(R.B.pid), 'a record proves the chain only of its recorded birth (\'p\' + lstart): another second ⇒ own-unknown; its own (spaces folded) ⇒ read', { wrong: wrong.unread, right: pids(right.left) });
+  // B-0bd4 U1 (L-mac): a 'u' birth was read in the C locale and UTC — read again the SAME way, whatever this process's locale and zone
+  const uWrong = await readMac(macWorld(macScene()), { recordPids: [], records: [recFile('uSat Nov 28 11:30:44 2026')] });
+  const uRight = await readMac(macWorld(macScene()), { recordPids: [], records: [recFile(`u${R.probe.lstart}`)] });
+  ok(uWrong.unread === 'own-unknown' && !uRight.unread && pids(uRight.left).join() === String(R.B.pid), 'a \'u\' birth (the C locale, UTC) proves the chain read the same way: another second ⇒ own-unknown; its own ⇒ read', { wrong: uWrong.unread, right: pids(uRight.left) });
   const cut = await readMac(macWorld(macScene(), { listing: 'timeout' }));
   const none = await readMac(macWorld(macScene(), { listing: 'failed' }));
   ok(cut.scan.cut === true && !cut.left.length && !cut.unread && none.unread === 'no-proc' && !none.left.length, 'a listing past its bound ⇒ cut (said), nothing named; no ps ⇒ «could not be read»', { cut: cut.scan, none: none.unread });
