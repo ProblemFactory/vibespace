@@ -16767,6 +16767,10 @@ export default {
   "A conversation waits to use an automation key": "ある会話が自動化キーの使用を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
   "Conversation “{who}” waits to ask you for a value": "会話「{who}」があなたに値を求めるのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
   "A conversation waits to ask you for a value": "ある会話があなたに値を求めるのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits to sign in to {thing} with a stored web login": "会話「{who}」が保存済みのウェブログインで {thing} へのサインインを待っています", // B-627b follow 2: the vault's locked notice, one line a waiter
+  "A conversation waits to sign in to {thing} with a stored web login": "ある会話が保存済みのウェブログインで {thing} へのサインインを待っています", // B-627b follow 2: the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits to sign in to a website with a stored web login": "会話「{who}」が保存済みのウェブログインでウェブサイトへのサインインを待っています", // B-627b follow 2: the vault's locked notice, one line a waiter
+  "A conversation waits to sign in to a website with a stored web login": "ある会話が保存済みのウェブログインでウェブサイトへのサインインを待っています", // B-627b follow 2: the vault's locked notice, one line a waiter
   "Conversation “{who}” waits to run a command with its secrets": "会話「{who}」がシークレットを使ってコマンドを実行するのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
   "A conversation waits to run a command with its secrets": "ある会話がシークレットを使ってコマンドを実行するのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
   "Machine “{who}” waits for its device link": "マシン「{who}」がデバイスリンクを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter

@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const BL = require('../browser-login.js');
 const GM = require('../grant-model.js');
 const FC = require('../fd-close.js');
+const VB = require('../vault-blocked.js');   // B-627b follow 2: the lock's KINDS OF WAIT (PURE) — a website sign-in with a stored web login
 // B-574d (主开发 r5834 — the row's next unit, a person's sign-ins first): THE REMINDERS' LEDGER IS A SYNCED REPLACE through the tree's
 // one door (src/fd-close.js renameSynced) — the release renamed an UNSYNCED temp over it (channel-store.js writeJsonAtomic): after a
 // power cut it could come back empty or torn (then HELD: no reminder until it reads). The bytes are the release's (`_`-prefixed keys
@@ -153,7 +154,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
   }
 
   const rowsOf = (resource) => { const g = store(); return g ? g.rowsFor(BL.DOOR, resource) : []; };
-  const blocked = (actor, origin) => { try { vault.blocked?.(str(actor) || 'An agent', `a website login (${BL.hostOf(origin) || origin || 'web-login'})`); } catch { /* */ } };
+  const blocked = (actor, origin) => { try { const host = BL.hostOf(origin); vault.blocked?.(VB.actorOf(actor), host ? VB.wait('web-login', host) : VB.wait('web-login-any')); } catch { /* */ } };   // B-627b follow 2: a kind of wait (the site's host its thing), the caller's name or none — never an English verb or «An agent»
   const use = (name, { conv = null, actor = null, outcome = 'filled', purpose = '' } = {}) => {
     try { return vault.noteUse(name, { by: 'agent', door: BL.DOOR, conv }, { outcome, purpose, actor }) || { receipt: null }; }
     catch (e) { say(`[browser-login] the use was not noted — ${e && e.message}`); return { receipt: null }; }

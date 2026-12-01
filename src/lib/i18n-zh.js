@@ -16768,6 +16768,10 @@ export default {
   "A conversation waits to use an automation key": "一个对话等着使用一个自动化密钥", // B-627b (r6629): the vault's locked notice, one line a waiter
   "Conversation “{who}” waits to ask you for a value": "对话「{who}」等着向你要一个值", // B-627b (r6629): the vault's locked notice, one line a waiter
   "A conversation waits to ask you for a value": "一个对话等着向你要一个值", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits to sign in to {thing} with a stored web login": "对话「{who}」等着用保存的账号登录 {thing}", // B-627b follow 2: the vault's locked notice, one line a waiter
+  "A conversation waits to sign in to {thing} with a stored web login": "一个对话等着用保存的账号登录 {thing}", // B-627b follow 2: the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits to sign in to a website with a stored web login": "对话「{who}」等着用保存的账号登录一个网站", // B-627b follow 2: the vault's locked notice, one line a waiter
+  "A conversation waits to sign in to a website with a stored web login": "一个对话等着用保存的账号登录一个网站", // B-627b follow 2: the vault's locked notice, one line a waiter
   "Conversation “{who}” waits to run a command with its secrets": "对话「{who}」等着用它的机密运行命令", // B-627b (r6629): the vault's locked notice, one line a waiter
   "A conversation waits to run a command with its secrets": "一个对话等着用它的机密运行命令", // B-627b (r6629): the vault's locked notice, one line a waiter
   "Machine “{who}” waits for its device link": "机器「{who}」等着它的设备链路", // B-627b (r6629): the vault's locked notice, one line a waiter

@@ -5,7 +5,7 @@ import { scratchDir } from './scratch.mjs';   // FIRST (§113): the scratch impo
 // LINE A WAITER, each the word of its KIND OF WAIT (src/vault-blocked.js WAITS), its params STRINGS only — the For-you store's law word
 // for word (src/user-todos.js normalizeI18n); the release's renderer (src/lib/user-todos-layout.js saidLine) draws it in the page's
 // language:
-//   ① ONE LEG PER DOOR FAMILY (eight): the family's refusals through the kinds its door passes, the item filed by THE builder
+//   ① ONE LEG PER DOOR FAMILY (nine — the ninth, a website sign-in with a stored web login, B-627b follow 2): the family's refusals through the kinds its door passes, the item filed by THE builder
 //      (vault-hooks blockedItemWords) AND by the REAL store (it takes the item as it is), drawn in zh and ja — no English phrase of
 //      the family's door words left, every name a person typed as typed. ITS CONTROL IS THE JUDGE's (主开发 r6835 (4)): a copy of the
 //      release's drawer written in this suite (releaseI18n + RELEASE_VERB), not a mutant of the product — it shows the judge tells the
@@ -52,7 +52,7 @@ const releaseI18n = (s, englishVerbs) => {
   return { text: { key: VH.BLOCKED_TEXT, params: { who } }, detail: all.slice(0, 11).map((r) => ({ key: VH.ROW_LINE, params: { who: name(r), what: `${what(r)} · ${r.n}×` } })) };
 };
 /** the release's English words for a kind (the doors' strings of 1509228d5) */
-const RELEASE_VERB = { 'store-accounts': 'the accounts store', 'secret-weblogin': 'a website login', 'secret-host': 'a device link token', 'secret-provider': "a model provider's key", 'sealed-file': (t) => `the sealed file ${t}`, 'relay-token': 'set its token', 'relay-start': 'start', 'relay-publish': 'publish a public URL', link: (t) => `its link to ${t}`, 'link-any': 'its link to a paired machine', 'device-link': 'device link', 'channel-signin': 'its sign-in', api: 'vibespace-api conversations.rename', 'vault-request': 'vibespace-vault request', 'vault-run': 'vibespace-vault run', 'job-start': 'start' };
+const RELEASE_VERB = { 'store-accounts': 'the accounts store', 'secret-weblogin': 'a website login', 'secret-host': 'a device link token', 'secret-provider': "a model provider's key", 'sealed-file': (t) => `the sealed file ${t}`, 'relay-token': 'set its token', 'relay-start': 'start', 'relay-publish': 'publish a public URL', link: (t) => `its link to ${t}`, 'link-any': 'its link to a paired machine', 'device-link': 'device link', 'channel-signin': 'its sign-in', api: 'vibespace-api conversations.rename', 'vault-request': 'vibespace-vault request', 'vault-run': 'vibespace-vault run', 'job-start': 'start', 'web-login': (t) => `a website login (${t})`, 'web-login-any': 'a website login (web-login)' };
 const RELEASE_WHO = { relay: 'the relay', conversation: 'a conversation', machine: 'a paired machine', channel: 'a channel account', job: 'Background job' };
 const englishVerbs = { verb: (v) => { const e = RELEASE_VERB[v.wait]; return typeof e === 'function' ? e(v.thing) : e; }, actorOf: (r) => RELEASE_WHO[r.cls] || 'an unnamed caller' };
 const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
@@ -84,6 +84,9 @@ const FAMILIES = [
   { n: 8, name: 'background jobs (src/jobs.js → src/server/vault-job-door.js)', notes: [[A('nightly backup'), W('job-start')]],
     english: ['Background job', 'start'], names: ['nightly backup'],
     pins: [['src/server/vault-job-door.js', /vault\.blocked\(VB\.actorOf\(label\), VB\.wait\('job-start'\)\)/, 1], ['src/jobs.js', /door\.blocked\(this\.labelOf\(job\)\);/, 1], ['src/jobs.js', /door\.blocked\(`Background job/, 0]] },
+  { n: 9, name: 'a website sign-in with a stored web login (src/server/browser-logins.js — B-627b follow 2)', notes: [[A('Lane W'), W('web-login', 'shop.example.test')], [A(''), W('web-login-any')]],
+    english: ['a website login', 'An agent', 'sign in', 'web login'], names: ['Lane W', 'shop.example.test'],
+    pins: [['src/server/browser-logins.js', /vault\.blocked\?\.\(VB\.actorOf\(actor\), host \? VB\.wait\('web-login', host\) : VB\.wait\('web-login-any'\)\)/, 1], ['src/server/browser-logins.js', /'An agent'|`a website login \(/, 0]] },
 ];
 const judge = (lang, i18n, f) => { const lines = draw(lang, i18n), all = lines.join('\n'); return { left: f.english.filter((p) => all.includes(p)), missing: f.names.filter((n) => !all.includes(n)), lines }; };
 const flat = (i18n) => [i18n.text, ...i18n.detail].every((l) => !l.params || Object.values(l.params).every((v) => typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))));
@@ -103,7 +106,16 @@ for (const f of FAMILIES) {
 
 console.log('② THE CENSUS — the kinds the doors pass are exactly the table\'s rows');
 {
-  const doors = ['src/server/vault-engine.js', 'src/server/sealed-json.js', 'src/plugins/frp.js', 'src/server/host-tokens.js', 'src/server/channels-engine.js', 'src/server/automation-engine.js', 'src/server/vault-run-door.js', 'src/server/vault-job-door.js'];
+  const doors = ['src/server/browser-logins.js', 'src/server/vault-engine.js', 'src/server/sealed-json.js', 'src/plugins/frp.js', 'src/server/host-tokens.js', 'src/server/channels-engine.js', 'src/server/automation-engine.js', 'src/server/vault-run-door.js', 'src/server/vault-job-door.js'];
+  // B-627b follow 2: THE DOORS ARE READ FROM THE TREE — every file that calls the lock's helper (vault.blocked / v.blocked, the engine's
+  // own reads aside) is one of the doors above; a door the list misses is red BY NAME (the ninth, browser-logins.js, was missed)
+  const HELPER = /\b(?:vault|v)\.blocked\??\.?\(/;
+  // the hub's side only (the page's src/lib never holds the engine): src/*.js, src/server/, src/plugins/, src/routes/
+  const walk = (rel, deep) => fs.readdirSync(path.join(REPO, rel), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? (deep ? walk(`${rel}/${d.name}`, true) : []) : /\.(c?js|mjs)$/.test(d.name) ? [`${rel}/${d.name}`] : []));
+  const callers = [...walk('src', false), ...walk('src/server', true), ...walk('src/plugins', true), ...walk('src/routes', true)].filter((rel) => rel !== 'src/vault-blocked.js' && HELPER.test(src(rel)));
+  const missed = callers.filter((rel) => !doors.includes(rel)), stale = doors.filter((rel) => rel !== 'src/server/vault-engine.js' && !callers.includes(rel));
+  ok(callers.length >= 8 && missed.length === 0 && stale.length === 0 && HELPER.test("try { vault.blocked?.('Lane', 'x'); } catch {}") && !HELPER.test('DOOR.blocked(p)'),
+    `every caller of the lock's helper in src/ is a door of this census (${callers.length}: ${callers.map((r) => r.split('/').pop()).join(', ')}); CONTROL: the matcher takes the optional call and refuses a storage door's blocked()`, { missed, stale });
   const direct = new Set(doors.flatMap((rel) => [...src(rel).matchAll(/VB\.wait\('([a-z-]+)'/g)].map((m) => m[1])));
   // r6835 (2): THE HUB's OWN LIST of stores — every store a key read can name has its own kind; a planted new store falls to «other»
   const hubStores = require(path.join(REPO, 'src/server/vault-engine.js')).STORE_KEYS.map((k) => k.store);
@@ -113,7 +125,7 @@ console.log('② THE CENSUS — the kinds the doors pass are exactly the table\'
   const viaBuilders = new Set([...[...hubStores, 'other-store'].map((x) => VB.storeWait(x).wait), ...['host:h', 'apikey:k', 'file:f', 'keyfile:k', 'agent:a', 'secret:s', 'web-login:w', 'provider:p', 'other:o'].map((x) => VB.secretWait(x).wait)]);
   const used = new Set([...direct, ...viaBuilders]), rows = Object.keys(VB.WAITS);
   const outside = [...used].filter((k) => !VB.WAITS[k]), unused = rows.filter((k) => !used.has(k));
-  ok(outside.length === 0 && unused.length === 0 && rows.length === 27, `every kind a door passes is a row, and every row is passed by a door (${rows.length} rows)`, { outside, unused });
+  ok(outside.length === 0 && unused.length === 0 && rows.length === 29, `every kind a door passes is a row, and every row is passed by a door (${rows.length} rows)`, { outside, unused });
   const lit = doors.concat(['src/jobs.js']).flatMap((rel) => (src(rel).match(/\.blocked\([^)\n]*'(a conversation|a paired machine|a channel account|the relay|an unnamed caller|start|device link|its sign-in|set its token|publish a public URL|a stored credential)'/g) || []).map((m) => `${rel}: ${m}`));
   ok(lit.length === 0, 'no door passes an English door word as text any more', lit);
 }
@@ -182,7 +194,7 @@ console.log('⑦ every word in zh and ja, with the same parameters');
   const keys = [...new Set([...Object.values(VB.WAITS).flatMap((r) => [r.named, r.anon].filter(Boolean)), VB.UNKNOWN.named, VB.UNKNOWN.anon, VH.WAITING_TEXT, VH.MORE_PLUS])];
   const ps = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
   const bad = keys.filter((k) => !(k in DICT.zh) || !(k in DICT.ja) || ps(DICT.zh[k]) !== ps(k) || ps(DICT.ja[k]) !== ps(k));
-  ok(keys.length === 39 && bad.length === 0, `${keys.length} words, each in zh and ja with its parameters`, bad);
+  ok(keys.length === 43 && bad.length === 0, `${keys.length} words, each in zh and ja with its parameters (39 + the four web-login words of follow 2)`, bad);
 }
 
 console.log('⑧ the store\'s law stands: a word inside a word is refused by name');

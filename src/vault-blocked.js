@@ -59,6 +59,8 @@ const WAITS = Object.freeze({
   'link-any': { cls: 'conversation', named: i18nKey('Conversation “{who}” waits for its link to a paired machine'), anon: i18nKey('A conversation waits for its link to a paired machine') },
   api: { cls: 'conversation', named: i18nKey('Conversation “{who}” waits to use an automation key'), anon: i18nKey('A conversation waits to use an automation key') },   // no CLI command, no verb id in a visible word (test-plain-words)
   'vault-request': { cls: 'conversation', named: i18nKey('Conversation “{who}” waits to ask you for a value'), anon: i18nKey('A conversation waits to ask you for a value') },
+  'web-login': { cls: 'conversation', named: i18nKey('Conversation “{who}” waits to sign in to {thing} with a stored web login'), anon: i18nKey('A conversation waits to sign in to {thing} with a stored web login'), thing: true },   // B-627b follow 2: src/server/browser-logins.js (the site's host)
+  'web-login-any': { cls: 'conversation', named: i18nKey('Conversation “{who}” waits to sign in to a website with a stored web login'), anon: i18nKey('A conversation waits to sign in to a website with a stored web login') },
   'vault-run': { cls: 'conversation', named: i18nKey('Conversation “{who}” waits to run a command with its secrets'), anon: i18nKey('A conversation waits to run a command with its secrets') },
   'device-link': { cls: 'machine', named: i18nKey('Machine “{who}” waits for its device link'), anon: i18nKey('A paired machine waits for its device link') },
   'channel-signin': { cls: 'channel', named: i18nKey('Channel account “{who}” waits to sign in'), anon: i18nKey('A channel account waits to sign in') },
