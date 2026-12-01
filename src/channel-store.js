@@ -784,6 +784,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // B-360d unit 1: replayed acts owe NO whole write — the journal holds them (the bound or a stop folds them)
     if (actsReplayed || unreadable || wrongShape || backwards || openTail || partialRows || wrongTop) warn(`[channels] index-acts.ndjson: ${actsReplayed} act${actsReplayed === 1 ? '' : 's'} the index did not hold yet replayed${openTail ? '; its last line had no newline (a write that may not have finished) — the journal is written whole before the next act' : ''}${partialRows ? `; ${partialRows} row${partialRows === 1 ? '' : 's'} not a whole conversation row (no key of its own) applied as written` : ''}${wrongTop ? `; ${wrongTop} top-level table${wrongTop === 1 ? '' : 's'} of another type than the index's own not applied (the index's kept)` : ''}${unreadable ? `; ${unreadable} line${unreadable === 1 ? '' : 's'} not readable dropped (a line cut short — a write that did not finish)` : ''}${wrongShape ? `; ${wrongShape} line${wrongShape === 1 ? '' : 's'} of JSON that is not an act's (no seq, no rows of rows) dropped` : ''}${backwards ? `; ${backwards} out of order dropped` : ''}${skippedHeld ? `; ${skippedHeld} the index already holds skipped` : ''}`);
   }
+  // row B-f37d A1 (lane lg-providers, 主开发 r6689): THE KEPT ROW COUNT — the rows of the map NOW, O(1) for every reader (lane
+  // hub-loop-stalls' start in turns reads it in place of a walk). Kept at each birth through entry(); counted once here at the open
+  // (the replay has run); RECOUNTED once at the end of an act that reached the whole map (its fn may add or delete rows by its own
+  // hand — the touch that already owes the whole file), the one walk the count keeps. 0 while the index is held (its map is empty).
+  let rowCount = Object.keys(ix.conversations).length;
+  const recount = () => { rowCount = Object.keys(ix.conversations).length; };
   let interval = null;
   let closed = false;
   const dedup = new Map(); // `${adapterId}/${convId}` -> Set<vendorId>
@@ -1044,7 +1050,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // B-360d unit 1: a census's tap — fn(why) AT the whole touch, in the scope that made it (its stack names it; the hooks
   // above hear it after the update ended, its scope gone). Nothing is kept: no tap, no cost.
   const wholeTaps = [];
-  function touchAll(why) { for (const h of wholeTaps) { try { h(why); } catch { } } if (!allDirty) flushStats.lastFull = why; allDirty = true; if (warm) warm.stale = true; if (curTouch) curTouch.all = true; else { fire(null); if (!closed && !ixLoad.blocked) oweWhole(); } }
+  function touchAll(why) { for (const h of wholeTaps) { try { h(why); } catch { } } if (!allDirty) flushStats.lastFull = why; allDirty = true; if (warm) warm.stale = true; if (curTouch) curTouch.all = true; else { recount(); fire(null); if (!closed && !ixLoad.blocked) oweWhole(); } }   // B-f37d A1: a touch of the whole map recounts the rows
   // the view an update's fn receives: the live root, except that reaching `conversations` through it is a whole-map touch
   const touchView = new Proxy(ix, {
     get(t, p) { if (p === 'conversations') touchAll('update reached ix.conversations'); else if (curTouch) curTouch.top = true; return t[p]; },   // B-360d unit 1: a top-level table reached — the end compares the top
@@ -1460,7 +1466,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       const t = curTouch = new Set();   // B-360d unit 1: no «before» kept — the end compares each touched row with its PERSISTED line (rowFp)
       // verify r1: the rows are marked again at the update's END — a write inside an async fn's await cleared their
       // marks, and the fn may change them after it (a no-op for a sync fn: no write can run inside it)
-      const done = () => { curTouch = null; if (t.all) { touchAll('update reached the whole map'); } else for (const k of t) { dirtyKeys.add(k); fire(k); } };
+      const done = () => { curTouch = null; if (t.all) { touchAll('update reached the whole map'); } else for (const k of t) { dirtyKeys.add(k); fire(k); } };   // (touchAll outside the act recounts: B-f37d A1)
       const end = (v) => { done(); if (closed) whole = true; else { const k = actOf(t, durable); whole = k === 'whole'; none = k === 'none'; } return v; };   // B-360d unit 1: EVERY update rides the journal (a change after close: markDirty → flush, the release's road)
       let r;
       const afterThrow = () => { done(); if (!closed) { const k = actOf(t, false); if (k === 'whole') oweWhole(); } };   // B-360d unit 1: what it changed before it threw is persisted
@@ -1654,6 +1660,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         lane: { via: 'poll', lastPushAt: null, firstSeenByPoll: 0, firstSeenTotal: 0 },   // the poll stamps: `stamps` (design 011 lane 2)
         readAt: 0, createdAt: now(),
       };
+      rowCount++;   // B-f37d A1: the kept row count — a birth
     }
     touchKey(key);
     return e;
@@ -3995,7 +4002,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       // landedStats(): the GATES' read only — its «owed» walks every kept entry once (a suite's count, never a road of the product)
       landedStats: () => ({ ...landedStats, entries: unlanded.size, owed: [...unlanded.values()].filter((g) => g > landedGen).length, sweeping: !!sweepIt }),   // B-360d found holder 1: the generations' counts (the gates')
       // B-360d unit 1 (law 11): `journalDurable()` — the journal as it stands written (a compaction owed: landed), for a purge
-      update, snapshot, peek, has, live: liveConversations, rows, touch, table: liveTable, entry, flush, durable: durableIndex, journalStats: () => ({ journalBytes, owedBytes, lines: actLines.length, actSeq, appendedSeq, compactOwed, wholeOwed, indexOwed: dirty }), journalDurable: () => { if (closed) return Promise.resolve(true); if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked)); askActs(); return W().durable(actsFile); },   // r1542's law: held — refused by name
+      update, snapshot, peek, has, live: liveConversations, rows, touch, table: liveTable, entry, flush, durable: durableIndex,
+      count: () => rowCount,   // row B-f37d A1: THE KEPT ROW COUNT (O(1); never a walk on the caller's turn)
+      journalStats: () => ({ journalBytes, owedBytes, lines: actLines.length, actSeq, appendedSeq, compactOwed, wholeOwed, indexOwed: dirty }), journalDurable: () => { if (closed) return Promise.resolve(true); if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked)); askActs(); return W().durable(actsFile); },   // r1542's law: held — refused by name
       // B-360d unit 1: `fold()` — the index written WHOLE now (the journal folded into it), as the bound asks it — its promise
       // resolves when that write landed (a suite's whole write; the bound's own road)
       fold: () => { if (closed) { try { flush(); } catch { return Promise.resolve(false); } return Promise.resolve(!ixLoad.blocked); } if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked)); markDirty(true); return W().durable(indexFile); }, isDirty: () => dirty, blocked: () => ixLoad.blocked || null, held: () => !!ixLoad.held,   // fold: r1542's law — held, refused by name
