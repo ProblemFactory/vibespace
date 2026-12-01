@@ -2204,38 +2204,50 @@ console.log('⑧ attachments: nosniff, sandbox, attachment unless a raster image
   const calls0 = W.calls.attach;
   await get('c0001-img', '&inline=1');
   ok(W.calls.attach === calls0, 'a second request is served from the cache (no vendor call)');
-  const dir = path.join(dirMain, 'channels', 'attachments', 'many', 'c0001');
-  const files = fs.readdirSync(dir);
-  ok(files.length === 6 && files.every((f) => (fs.statSync(path.join(dir, f)).mode & 0o777) === 0o600), 'every cached file and its meta are mode 0600', files.map((f) => (fs.statSync(path.join(dir, f)).mode & 0o777).toString(8)).join());
-  // CONCURRENT first fetches of ONE attachment (the blob is written async): each write has its own temp
-  // file, every answer is whole, nothing half-written is left behind
+  // RESTATED by B-5ab4 step 3 part B unit 1 (lane nl-mounts, law 9): an opened attachment is KEPT FOR GOOD under the layout the hub
+  // names (channels/files/<kind>-<hex>/c-<hex>/<month>/m-<hex>/f-<hex>[.ext], its record f-<hex>.record.json beside it) — the old
+  // cache's folder is no longer where an open lands; the same four laws read there: 0600 files in 0700 folders, three concurrent
+  // first fetches one whole answer and no temp left, a person's limit removing the least recently OPENED, never an opened one
+  const keptRoot = path.join(dirMain, 'channels', 'files');
+  const keptWalk = () => { const files = [], dirs = [], recs = new Map(); const walk = (d) => { let names = []; try { names = fs.readdirSync(d); } catch { return; } for (const n of names) { const q = path.join(d, n); const st = fs.lstatSync(q); if (st.isDirectory()) { dirs.push(q); walk(q); } else { files.push(q); if (n.endsWith('.record.json')) { try { const r = JSON.parse(fs.readFileSync(q, 'utf-8')); recs.set(r.id, { ...r, path: q }); } catch { /* a record being written */ } } } } }; walk(keptRoot); return { files, dirs, recs }; };
+  const keptFileOf = (id) => { const r = keptWalk().recs.get(id); return r && r.kept && r.rel ? path.join(keptRoot, r.rel) : null; };
+  const k1 = keptWalk();
+  const c1Kept = ['c0001-img', 'c0001-doc', 'c0001-svg'].map(keptFileOf);
+  ok(c1Kept.every((f) => f && fs.existsSync(f)) && k1.files.length > 0 && k1.files.every((f) => (fs.statSync(f).mode & 0o777) === 0o600) && k1.dirs.every((d) => (fs.statSync(d).mode & 0o777) === 0o700),
+    'every kept file, its record and its index files are mode 0600, their folders 0700 (the three attachments kept for good)', JSON.stringify({ kept: c1Kept.map((f) => !!f), modes: k1.files.map((f) => (fs.statSync(f).mode & 0o777).toString(8)).join() }));
+  // CONCURRENT first fetches of ONE attachment (its kept file and record taken away first): each answer whole, ONE landing, no
+  // temp left behind
   {
-    const h = require('crypto').createHash('sha1').update(`${rec.vendorId}\nc0001-svg`).digest('hex');   // verify r1 (channel-attach-read): the cache slot names the message
-    for (const f of [h, h + '.json']) fs.unlinkSync(path.join(dir, f));
+    const f0 = keptFileOf('c0001-svg'), r0 = keptWalk().recs.get('c0001-svg');
+    fs.unlinkSync(f0); fs.unlinkSync(r0.path);
     const rs = await Promise.all([1, 2, 3].map(() => get('c0001-svg').then(async (r) => ({ status: r.status, body: Buffer.from(await r.arrayBuffer()).toString('hex') }))));
-    const left0 = fs.readdirSync(dir);
-    ok(rs.every((r) => r.status === 200 && r.body === rs[0].body && r.body.length > 0) && !left0.some((f) => /\.tmp-/.test(f)) && left0.includes(h) && (fs.statSync(path.join(dir, h)).mode & 0o777) === 0o600,
-      'three CONCURRENT first fetches of one attachment all answer the same whole bytes, and no temp file is left (0600 kept)', JSON.stringify({ statuses: rs.map((r) => r.status), left: left0.length }));
+    const k2 = keptWalk(), f2 = keptFileOf('c0001-svg');
+    ok(rs.every((r) => r.status === 200 && r.body === rs[0].body && r.body.length > 0) && !k2.files.some((q) => path.basename(q).startsWith('.part-') || /\.tmp-/.test(path.basename(q))) && !!f2 && (fs.statSync(f2).mode & 0o777) === 0o600,
+      'three CONCURRENT first fetches of one attachment all answer the same whole bytes, and no temp file is left (0600 kept)', JSON.stringify({ statuses: rs.map((r) => r.status), files: k2.files.length }));
   }
   const forged = await fetch(`${base}/api/channels/many/c0001/attachment/img_not_ours?msg=${encodeURIComponent(rec.vendorId)}`);
   ok(forged.status === 404, 'an id no record of this conversation names is refused (not a proxy for arbitrary vendor keys)');
-  // THE BUDGET: 64 MB (the setting's floor) with 25 MB images ⇒ the third evicts the least-recently-used
+  // THE PERSON's LIMIT: 64 MB with 25 MB files ⇒ the third removes the least recently OPENED. Each step a minute apart on the
+  // engine's clock: a file served in the last minute is never its trim's (the fresh read's MUST 4)
   SET['channels.attachmentBudgetMB'] = 64;
   W.bigAttachments = 25 * 1024 * 1024;
   for (const i of [10, 11, 12]) W.convs.get(`c00${i}`).recs.push({ vendorId: `c00${i}-big`, at: clock + i, author: { id: 'u-1', name: 'Brook' }, text: 'a big picture', attachments: [{ id: `big-${i}`, name: `big-${i}.png`, mime: 'image/png' }] });
   clock += 31e3;
   for (const i of [10, 11, 12]) await eng.refresh('many', `c00${i}`);
   const big = async (i) => { const res = await fetch(`${base}/api/channels/many/c00${i}/attachment/big-${i}?msg=c00${i}-big`); await res.arrayBuffer(); return res.status; };
-  const s10 = await big(10); clock += 1000;
-  const s11 = await big(11); clock += 1000;
+  const s10 = await big(10); clock += 61e3;
+  const s11 = await big(11); clock += 61e3;
   ok(s10 === 200 && s11 === 200, 'two 25 MB attachments fit under 64 MB');
-  await get('c0001-img', '&inline=1'); clock += 1000;   // touch the small image
-  const touchedBig11 = await big(11); clock += 1000;    // …and big-11 again: big-10 is now the least recently used
-  ok(await big(12) === 200, 'the third 25 MB attachment is admitted…');
-  const left = (i) => { const d0 = path.join(dirMain, 'channels', 'attachments', 'many', `c${String(i).padStart(4, '0')}`); return fs.existsSync(d0) ? fs.readdirSync(d0).length : 0; };
-  ok(touchedBig11 === 200 && left(10) === 0 && left(11) === 2 && left(12) === 2 && left(1) >= 2, '…by EVICTING the least-recently-used one (big-10), never the touched ones', JSON.stringify([left(10), left(11), left(12)]));
-  const usage = eng.store.attachmentUsage('many');
-  ok(usage.bytes <= 64 * 1024 * 1024, `the account's cache is under its budget (${Math.round(usage.bytes / 1048576)} MB of 64)`);
+  await get('c0001-img', '&inline=1'); clock += 61e3;   // open the small image
+  const touchedBig11 = await big(11); clock += 61e3;    // …and big-11 again: big-10 is now the least recently opened
+  ok(await big(12) === 200, 'the third 25 MB attachment is kept…');
+  const recOf = (id) => keptWalk().recs.get(id);
+  for (let w = 0; w < 100 && !(recOf('big-10') && recOf('big-10').removed); w++) await sleep(50);   // the trim runs after the landing's answer
+  const keptNow = (id) => { const r = recOf(id); return !!(r && r.kept); };
+  ok(touchedBig11 === 200 && !keptNow('big-10') && recOf('big-10') && recOf('big-10').removed && recOf('big-10').removed.by === 'limit' && keptNow('big-11') && keptNow('big-12') && keptNow('c0001-img'),
+    '…by REMOVING the least recently opened one (big-10, said on its record), never the opened ones', JSON.stringify(['big-10', 'big-11', 'big-12', 'c0001-img'].map((id) => [id, keptNow(id)])));
+  const usage = await eng.store.files.tallyOf('many');
+  ok(usage.bytes <= 64 * 1024 * 1024, `the account's kept files are under the person's limit (${Math.round(usage.bytes / 1048576)} MB of 64)`);
   delete SET['channels.attachmentBudgetMB'];
   W.bigAttachments = 0;
   // the search route: async, over the account's logs
