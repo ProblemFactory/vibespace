@@ -223,6 +223,8 @@ const NEEDS = Object.freeze([
     match: /^Agents on your real desktop: off$/, door: { present: { marker: /settingsDoor\(app, \(d && d\.setting\) \|\| 'window\.realDesktopTargets'/, surfaces: ['src/lib/desktop-app-launcher.js'] } } },
   { id: 'group-manager', need: 'a group manager also needs the global switch — «Turn on…» on the line (task-groups-15)',
     match: /^Also needs “Allow agents to manage Task Groups” — it is off\.$/, door: { present: { marker: /settingsDoor\(app, 'agents\.allowGroupManagement'/, surfaces: ['src/lib/session-props.js'] } } },
+  { id: 'connections-off', need: 'Connections are off — «Open in Settings…» on the refused press\'s toast, to the Connections switch (row B-2565 U2 follow, 主开发 r7170)',
+    match: /^Connections are off — turn on «Connections» in Settings first\.$/, door: { present: { marker: /settingsDoor\(app, 'connections\.cliLogins'\)/, surfaces: ['src/lib/connection-sign-in.js'], shape: { toast: true, words: 'refusalWords(' } } } },
   { id: 'policy-judge', need: 'the vault\'s policy judge is off — «Turn on…» on the line (vault-grants-4)',
     match: /^The policy judge is off — these words are kept for when you turn it on\.$/, door: { present: { marker: /settingsDoor\(app, 'vault\.policyJudge'/, surfaces: ['src/lib/vault-use-row.js'] } } },
   { id: 'files-check-off', need: 'the files switch waits on the hub\'s own check of a Claude version, whose setting is off — «Turn on…» on the line (row B-437e U1, r5839 (3))',

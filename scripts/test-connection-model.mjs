@@ -262,7 +262,8 @@ const docs = () => {
   const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const p = d + '/' + e.name; if (e.isDirectory()) walk(p); else if (/\.(?:js|mjs|cjs)$/.test(e.name) && /connections\.cliLogins/.test(fs.readFileSync(path.join(REPO, p), 'utf8'))) readers.push(p); } };
   walk('src');
   const ROUTES = read('src/routes/connections.js');
-  ok(row && J(readers.sort()) === J(['src/lib/settings-schema.js', 'src/routes/connections.js', 'src/server/connection-engine.js']) && /serverSetting\('connections\.cliLogins'\) === true/.test(ROUTES), '⑤ the switch is a schema row (boolean, default false) read on the server by serverSetting in the routes only', readers);
+  const DLG_SW = read('src/lib/connection-sign-in.js').match(/connections\.cliLogins/g) || [];   // U2 follow (r7170): the refused press's door to the switch — a Settings door's target, never a read
+  ok(row && J(readers.sort()) === J(['src/lib/connection-sign-in.js', 'src/lib/settings-schema.js', 'src/routes/connections.js', 'src/server/connection-engine.js']) && DLG_SW.length === 1 && read('src/lib/connection-sign-in.js').includes("settingsDoor(app, 'connections.cliLogins')") && /serverSetting\('connections\.cliLogins'\) === true/.test(ROUTES), '⑤ the switch is a schema row (boolean, default false) read on the server by serverSetting in the routes only', readers);
   const CI = read('scripts/ci.mjs');
   const rows = [...CI.matchAll(/\{ name: 'test-connection-model', tier: '(\w+)'/g)].map((m) => m[1]);
   ok(J(rows) === J(['fast']), '⑥ this suite sits in exactly one tier: fast', rows);

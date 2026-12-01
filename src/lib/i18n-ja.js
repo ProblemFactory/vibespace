@@ -17101,4 +17101,15 @@ export default {
   "your login shell did not answer": "ログインシェルが応答しませんでした",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
   "it was ended by a signal": "シグナルで終了しました",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
   "after the sign-in, command {step}: {reason}": "サインイン後のコマンド {step}：{reason}",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
+  "Connections are off — turn on «Connections» in Settings first.": "接続はオフです — まず設定で「接続」をオンにしてください。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "This connection is no longer declared.": "この接続はもう宣言されていません。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "The connection changed or was removed meanwhile — nothing was started.": "その間に接続が変更または削除されました — 何も開始されていません。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "A sign-in of this connection is already running.": "この接続のサインインはすでに実行中です。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "No sign-in of this connection is running.": "この接続で実行中のサインインはありません。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "Your login shell did not find the tool — nothing was started.": "ログインシェルでツールが見つかりませんでした — 何も開始されていません。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "Your login shell did not answer — nothing was started.": "ログインシェルが応答しませんでした — 何も開始されていません。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "The tool could not be started.": "ツールを起動できませんでした。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "VibeSpace could not save that yet — it tries again by itself.": "VibeSpace はまだ保存できていません — 自動でもう一度試します。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "Renew the sign-in…": "更新…",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "VibeSpace could not do that now ({code}).": "VibeSpace は今それを実行できませんでした（{code}）。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
 };

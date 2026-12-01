@@ -500,6 +500,20 @@ console.log('⑨ r6944: an edit / a remove ends what runs · approved is never t
   const dialogOk = (t) => /const renews = !!\(row\.verbs && row\.verbs\.renew\) && !\(row\.lastReading && row\.lastReading\.signedIn === false\);/.test(t) && /afterList\.textContent = s && Array\.isArray\(s\.after\) \? s\.after\.map\(afterWords\)/.test(t) && /case 'reading_signed_out':/.test(t) && /case 'after_failed':/.test(t) && /: t\('after the sign-in, command \{step\}: \{reason\}', \{ step: a\.step, reason: stepReason\(a\) \}\)/.test(t) && !/innerHTML|insertAdjacentHTML|outerHTML/.test(t);
   ok(dialogOk(DLG) && !dialogOk(edit(DLG, '    said.textContent = s && Array.isArray(s.lines)', '    said.innerHTML = s && Array.isArray(s.lines)', 'src/lib/connection-sign-in.js'))
     && !dialogOk(edit(DLG, 'const renews = !!(row.verbs && row.verbs.renew) && ', 'const renews = ', 'src/lib/connection-sign-in.js')) && !dialogOk(edit(DLG, '    afterList.textContent = s && Array.isArray(s.after) ? s.after.map(afterWords).join', '    afterList.textContent = \'\' && [].join', 'src/lib/connection-sign-in.js')), 'r6944 smalls: the dialog says «Renew…» only where a renew verb is declared (the engine\'s rule), draws each after-sign-in result, words the ended reason by its code in the page\'s language, and writes the tool\'s words as text only (RED: an innerHTML planted is found)');
+  // r7170: ONE act, ONE word — the card's «renew» and the dialog's button agree in English, Chinese and Japanese (the button has its own
+  // key: the vault window's «Renew…» keeps its own word); a refused press is said by its CODE from the page's own table, in its language
+  { const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+    const valOf = (txt, key) => { const h = `\n  "${key}": "`, i = txt.indexOf(h); if (i < 0) return null; const s = i + h.length; return txt.slice(s, txt.indexOf('"', s)); };
+    const CARD = '{label}: the sign-in ended — renew again', BTN = 'Renew the sign-in…';
+    const words = { zh: [valOf(ZH, CARD), valOf(ZH, BTN)], ja: [valOf(JA, CARD), valOf(JA, BTN)] };
+    ok(DLG.includes("t('Renew the sign-in…')") && !DLG.includes("t('Renew…')") && /renew/.test(CARD) && /^Renew/.test(BTN) && words.zh.every((v) => /续期/.test(v || '')) && words.ja.every((v) => /更新/.test(v || '')),
+      'r7170: ONE act, ONE word — the card\'s «renew» and the dialog\'s button agree in English, Chinese (续期) and Japanese (更新); the button has its own key', words);
+    const CODES = ['connections_off', 'no_such_connection', 'connection_changed', 'sign_in_running', 'no_sign_in', 'tool_not_found', 'shell_unanswered', 'not_started', 'not_written'];
+    const rows = [...DLG.matchAll(/^  (\w+): \(\) => t\('([^']+)'\),$/gm)].map((m) => [m[1], m[2]]);
+    const worded = CODES.every((c) => rows.some(([k, s]) => k === c && !!valOf(ZH, s) && !!valOf(JA, s)));
+    const toastOk = (t) => t.includes("if (!r || !r.ok) showToast(refusalWords(r), { type: 'error', ...(r && r.code === 'connections_off' ? { action: settingsDoor(app, 'connections.cliLogins') } : {}) });") && !t.includes('showToast((r && r.error)');
+    ok(worded && toastOk(DLG) && !toastOk(edit(DLG, "if (!r || !r.ok) showToast(refusalWords(r), { type: 'error',", "if (!r || !r.ok) showToast((r && r.error) || t('VibeSpace could not do that now.'), { type: 'error',", 'src/lib/connection-sign-in.js')),
+      'r7170: a refused press is said by its CODE in the page\'s language — every code the three presses are answered with has its sentence in zh and ja, never the hub\'s raw words; the switch off carries its «Open in Settings…» door (RED: a copy that shows `error` raw)', rows); }
   clean(); }
 
 // ── ⑧ THE LAWS ──

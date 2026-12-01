@@ -17102,4 +17102,15 @@ export default {
   "your login shell did not answer": "你的登录 shell 没有回应",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
   "it was ended by a signal": "它被一个信号结束了",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
   "after the sign-in, command {step}: {reason}": "登录后的第 {step} 条命令：{reason}",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
+  "Connections are off — turn on «Connections» in Settings first.": "连接已关闭——请先在设置中打开「连接」。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "This connection is no longer declared.": "这个连接已不再声明。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "The connection changed or was removed meanwhile — nothing was started.": "这期间连接被修改或移除了——没有启动任何东西。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "A sign-in of this connection is already running.": "这个连接已有一次登录正在进行。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "No sign-in of this connection is running.": "这个连接没有正在进行的登录。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "Your login shell did not find the tool — nothing was started.": "你的登录 shell 找不到这个工具——没有启动任何东西。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "Your login shell did not answer — nothing was started.": "你的登录 shell 没有回应——没有启动任何东西。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "The tool could not be started.": "无法启动这个工具。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "VibeSpace could not save that yet — it tries again by itself.": "VibeSpace 还没能保存——它会自己再试。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "Renew the sign-in…": "续期…",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "VibeSpace could not do that now ({code}).": "VibeSpace 现在无法完成这个操作（{code}）。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
 };

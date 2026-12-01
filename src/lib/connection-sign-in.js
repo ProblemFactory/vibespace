@@ -9,9 +9,25 @@
 import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell, getStateSync } from './utils.js';
 import { btn, el } from './channel-chrome.js';
+import { settingsDoor } from './need-line.js';
 
 const post = (url) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 const RUNNING = Object.freeze(['starting', 'waiting', 'reading', 'after']);
+/** r7170: a refused press is said by its CODE in this page's language — never the hub's raw words. Every code the three presses
+ *  (Check now, Sign in / Renew, Stop) are answered with has its sentence; a code this page does not know: its cleaned code word */
+const REFUSED = Object.freeze({
+  connections_off: () => t('Connections are off — turn on «Connections» in Settings first.'),
+  no_such_connection: () => t('This connection is no longer declared.'),
+  connection_changed: () => t('The connection changed or was removed meanwhile — nothing was started.'),
+  sign_in_running: () => t('A sign-in of this connection is already running.'),
+  no_sign_in: () => t('No sign-in of this connection is running.'),
+  tool_not_found: () => t('Your login shell did not find the tool — nothing was started.'),
+  shell_unanswered: () => t('Your login shell did not answer — nothing was started.'),
+  not_started: () => t('The tool could not be started.'),
+  not_written: () => t('VibeSpace could not save that yet — it tries again by itself.'),
+});
+const refusalWords = (r) => (r && Object.prototype.hasOwnProperty.call(REFUSED, r.code) ? REFUSED[r.code]()
+  : r && r.code ? t('VibeSpace could not do that now ({code}).', { code: String(r.code).replace(/[^\w.-]/g, '').slice(0, 40) }) : t('VibeSpace could not do that now.'));
 /** r6944: the ended reason in THIS page's language — the engine sends a code from its closed set and its numbers (the English `why` only
  *  for a code this page does not know) */
 const whyWords = (s) => {
@@ -68,8 +84,9 @@ export async function openConnectionSignIn(app, id) {
   const afterList = el('div', 'bnew-hint conn-signin-after', '');
   body.append(state, linkRow, code, vendor, afterList, saidHead, said, acts);
   const press = async (path) => {
-    let r; try { r = await post(`/api/connections/${encodeURIComponent(id)}/${path}`); } catch (e) { r = { ok: false, error: e && e.message }; }
-    if (!r || !r.ok) showToast((r && r.error) || t('VibeSpace could not do that now.'), { type: 'error' });
+    const r = await post(`/api/connections/${encodeURIComponent(id)}/${path}`);   // fetchJson: the answer's body, or null when nothing came back
+    // the switch off: the toast carries its door — «Open in Settings…» on the Connections switch (src/ui-needs.js row connections-off)
+    if (!r || !r.ok) showToast(refusalWords(r), { type: 'error', ...(r && r.code === 'connections_off' ? { action: settingsDoor(app, 'connections.cliLogins') } : {}) });
   };
   function draw() {
     if (!row) { state.textContent = t('This connection was removed.'); linkRow.replaceChildren(); code.textContent = ''; said.textContent = ''; saidHead.style.display = 'none'; acts.replaceChildren(); return; }
@@ -92,7 +109,7 @@ export async function openConnectionSignIn(app, id) {
     if (!running) {
       // r6944: «Renew…» only where a renew verb is declared and the reading does not say signed out — the engine's own rule
       const renews = !!(row.verbs && row.verbs.renew) && !(row.lastReading && row.lastReading.signedIn === false);
-      acts.appendChild(btn(renews ? t('Renew…') : t('Sign in…'), () => press('sign-in')));
+      acts.appendChild(btn(renews ? t('Renew the sign-in…') : t('Sign in…'), () => press('sign-in')));   // r7170: the card's word (its own key: the vault window's «Renew…» keeps its own)
       acts.appendChild(btn(t('Check now'), () => press('check')));
     }
   }
