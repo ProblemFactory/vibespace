@@ -31,7 +31,7 @@ export const RESOLVERS = Object.freeze(['fireIdentityFor', 'sessionBillingMember
   // them — a spawn's member, the default's fallback, the spend identity through the guard (its verdict) and auto-resume, the credit's
   // identity, the reading's slot, the billing chip. «name@file» = a generic name read in that file only; «spendGuard.authorize» = the
   // guard's verdict called through its own handle (another handle is the alias gap)
-  'poolDefaultOf', '_resolveHomeSpawn', 'resolveForSpawn', 'poolChooserForModel', 'fallbackDefaultTarget', 'fallbackBackTarget', 'fallbackBackVerdict', '_wallScope', 'cliTarget', 'identityOf@src/server/spend-guard.js',
+  'poolDefaultOf', '_resolveHomeSpawn', '_resolveMemberBoundSpawn', 'resolveForSpawn', 'poolChooserForModel', 'fallbackDefaultTarget', 'fallbackBackTarget', 'fallbackBackVerdict', '_wallScope', 'cliTarget', 'identityOf@src/server/spend-guard.js',
   'identityFor@src/server/spend-guard.js', 'fireIdentity@src/server/auto-resume.js', 'identityFor@src/server/auto-resume.js', 'setConversationPin', 'resetCreditOffer',
   'writeResetCredit', 'writeCodexReading', 'demoteWalledAccount', 'refreshCodexForPerson', 'resetCreditPreview', 'projectionBillingIndex', 'claudeBillingIdentity',
   'codexBillingIdentity', 'poolAuth@src/harnesses/claude.js', 'poolAuth@src/harnesses/codex.js', 'billingIdentity@server.js', 'sessionAuth@server.js', 'sessionAuth@src/routes/sessions.js',
@@ -294,6 +294,8 @@ export const ROWS = Object.freeze([
   ['poolChooser@src/ws-create.js', 'src/ws-create.js', 'createBody', 'pile', 1],   // B-d578 F2 cure (r2939 (1)): the create asks the engine's chooser for the fallback move's RECORD (carryRecord) — no member is chosen there
   ['chooseMember@src/accounts.js', 'src/accounts.js', 'resolveForSpawn', 'pile', 4],   // the member a new pooled start bills (+1, B-d578 F2: the PEEK before the self-heal — the fallback a conversation was moved to, nothing else)
   ['chooseMember@src/accounts.js', 'src/accounts.js', '_resolveHomeSpawn', 'pile', 1],
+  ['chooseMember@src/accounts.js', 'src/accounts.js', '_resolveMemberBoundSpawn', 'pile', 1],   // B-4373 unit A: a member-bound pool's start — the pick (decideBoundStart) IS the real account the spawn binds
+  ['_resolveMemberBoundSpawn', 'src/accounts.js', '_resolveHomeSpawn', 'pile', 1],   // B-4373 unit A: its answer is the home spawn's (the member as the account, the pool a mark)
   ['chooseMember@src/accounts.js', 'src/accounts.js', 'activeAlt', 'pile', 1],   // resolveForSpawn's own closure (INNER)
   ['chooseMember@src/accounts.js', 'src/accounts.js', 'updatePool', 'pool', 1],   // the pool's default pointed at the chooser's pick
   // ── B-87fd's product cure: the pooled codex reading filed under the member its process holds ──
@@ -325,6 +327,7 @@ export const HOME = Object.freeze({
   "poolCurrent": ["src/accounts.js"],
   "poolDefaultOf": ["src/server/usage-pool-engine.js"],
   "_resolveHomeSpawn": ["src/accounts.js"],
+  "_resolveMemberBoundSpawn": ["src/accounts.js"],
   "resolveForSpawn": ["src/accounts.js"],
   "poolChooserForModel": ["src/server/usage-pool-engine.js"],
   "fallbackDefaultTarget": ["src/server/usage-pool-engine.js"],

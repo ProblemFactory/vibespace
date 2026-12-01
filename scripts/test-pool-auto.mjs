@@ -4371,7 +4371,11 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   // THE PICK READS ONLY WHAT IT IS HANDED: no file, no clock, no harness name, no vendor word
   const apaSrc = fsx.readFileSync(path.resolve('src/account-pool-auto.js'), 'utf8');
   const body = apaSrc.slice(apaSrc.indexOf('const secOf = (v)'), apaSrc.indexOf('module.exports = {\n  decideBoundStart'));
-  ck('unit A ⑱ the decisions\' text names no file call, no clock, no harness and no vendor word', body.length > 500 && !/\bfs\.|readFile|Date\.now|nowSecOf\(|antigravity|\bagy\b|Gemini|Google|codex|claude/i.test(body));
+  // (no harness named: the registry's own ids and programs are asked at run time — a list keyed by harness here would be a fence)
+  const HR = require(path.resolve('src/harnesses'));
+  const harnessWords = HR.ids().flatMap((id) => [id, HR.get(id)?.exe?.command]).filter((x) => typeof x === 'string' && x);
+  const namesHarness = harnessWords.some((w) => new RegExp('\\b' + w.replace(/[^\w-]/g, '') + '\\b', 'i').test(body));
+  ck('unit A ⑱ the decisions\' text names no file call, no clock, no harness and no vendor word', body.length > 500 && harnessWords.length >= 3 && !namesHarness && !/\bfs\.|readFile|Date\.now|nowSecOf\(|Gemini|Google/.test(body));
   // REDS — each law's own copy
   {
     const { mutantCopies: mc } = await import('./mutant-copy.mjs');

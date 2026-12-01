@@ -138,6 +138,7 @@ let pinTip = null;   // 8a1ade3b7's pin block in a copy (scene 5 builds it; the 
   // THE CENSUS (主开发 r5067): EVERY return of the chooser, in its order, named — a new one breaks it until it is named here
   const RETURNS = [
     ['return null;', 'not a pooled account'],
+    ['return memberBoundChoice(a, poolId, { model, hinted, forDefault, resumeOf, how: arguments[1] || {} });', "B-4373 unit A: a member-bound pool's one decision, a new conversation's start (memberBoundChoice — decideBoundStart's, never decideStart's; no default, no carry)"],
     ['return rec;', "the create's question: the record a move onto a fallback left (no placement)"],
     ['return null;', "the store's peek: nothing to peek at"],
     ['return to && /^pv-/.test(String(to)) && memberCanServe(poolId, to, null, null, Date.now(), hinted ? null : fam) ? to : null;', "the store's peek: the fallback provider the conversation was moved to, when it can serve"],

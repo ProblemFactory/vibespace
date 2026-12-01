@@ -456,7 +456,10 @@ const P = amP.createPool({ name: 'Pool' }).id;
   // (B-e381's second unit, 主开发 r4614: ensureSessionPoolLink decides by the POOL's harness — a member of another harness refused by
   // name, a per-session link only where the capability row's planC says its process reads one — and the helper that names the link's
   // target JOINS this table, so the target is pinned as the function is)
-  const PIN = { ensureSessionPoolLink: 'b7f49c7bb8ea09e2', _memberSignIn: '19070c53aea36534', _noteSlot: 'f7c6d00977b723ab', setPoolTarget: 'd5e1be9cf1471633', repointPoolSymlink: '90eae116e782737a' };
+  // (B-4373 unit A, 主开发 r6755 / r6758 — the memo's law (1): setPoolTarget + ONE refusal at its head — a MEMBER-BOUND pool (a pool of a harness
+  // whose conversation lives in one account's own store) is refused by name before anything is read or written; for every other pool the
+  // function is the release's byte for byte below that line — the slot, the link and the ledger unchanged)
+  const PIN = { ensureSessionPoolLink: 'b7f49c7bb8ea09e2', _memberSignIn: '19070c53aea36534', _noteSlot: 'f7c6d00977b723ab', setPoolTarget: '0a8e540709c17fa8', repointPoolSymlink: '90eae116e782737a' };   // setPoolTarget was 'd5e1be9cf1471633' before B-4373 unit A
   const now = { ensureSessionPoolLink: h(fnText(src, 'ensureSessionPoolLink')), _memberSignIn: h(fnText(src, '_memberSignIn')), _noteSlot: h(fnText(src, '_noteSlot')), setPoolTarget: h(fnText(src, 'setPoolTarget')), repointPoolSymlink: h(fnTop(mat, 'repointPoolSymlink')) };
   ok(JSON.stringify(now) === JSON.stringify(PIN), 'THE SLOT LAW (invariant 3): ensureSessionPoolLink / _memberSignIn / _noteSlot / setPoolTarget / repointPoolSymlink are byte-identical to their pins (sha pins)', now);
   const mutated = h(fnText(src.replace("const from = this.poolCurrentFor(poolId, sessKey);", "const from = this.poolCurrentFor(poolId, sessKey) ;"), 'ensureSessionPoolLink'));

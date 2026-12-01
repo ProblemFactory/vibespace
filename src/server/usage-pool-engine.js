@@ -1151,33 +1151,35 @@ function noteCreditsParking(poolId, memberId, sentence, now) {
  *  anything for one: its only decision is a new conversation's start (memberBoundPick); its conversations are bound to real accounts. */
 function memberBoundPool(a) { try { return !!(a && a.type === 'pooled' && capsOf(a.backend || 'claude').memberBound === true); } catch { return false; } }
 /** B-4373 unit A — THE START's PICK on a member-bound pool: decideBoundStart (account-pool-auto, PURE) over the pool's signed-in members in
- *  order (healthyPoolMembers) and the readings ALREADY HELD (each member's raw cache — its typed limits; a wall the stream named is one
- *  of them, at 100 % until its reset); the model's limit from the descriptor's quota.limitIdOf (a model nobody named — `hinted` — is
+ *  order (healthyPoolMembers) and the readings ALREADY HELD (THE reading door poolReadReading — its typed limits; a wall the stream named
+ *  is one of them, at 100 % until its reset); the model's limit from the descriptor's quota.limitIdOf (a model nobody named — `hinted` — is
  *  judged by the tightest limit). No read is made for it. → the decision ({member, basis, pct, readAt, liftsAt}) | null (not such a pool) */
 function memberBoundPick(poolId, { model = null, hinted = false, now = Date.now() } = {}) {
   const a = accounts.get(poolId);
   if (!memberBoundPool(a)) return null;
   let limitIdOf = null; try { limitIdOf = require('../harnesses').get(a.backend)?.quota?.limitIdOf || null; } catch { limitIdOf = null; }
   let limitId = null; try { limitId = !hinted && model && typeof limitIdOf === 'function' ? (limitIdOf(model) || null) : null; } catch { limitId = null; }
-  const members = healthyPoolMembers(poolId).map((m) => { const r = readRawUsageCache(m.id); return { id: m.id, limits: r && Array.isArray(r.limits) ? r.limits : [] }; });
+  const rd = poolReadReading();   // THE reading door (r3136 / B-9a24): the member's reading, its identity group's stand-in; a held or unread mark carries no numbers (unread)
+  const members = healthyPoolMembers(poolId).map((m) => { const r = rd(m.id); return { id: m.id, limits: r && Array.isArray(r.limits) ? r.limits : [] }; });
   return require('../account-pool-auto.js').decideBoundStart({ members, limitId, walls: [], left: [], pinned: false, nowSec: nowSecOf(now) });
+}
+/** B-4373 unit A — THE CHOOSER's ANSWER for a member-bound pool: a NEW conversation's start, answered as { boundPick } (the store binds the
+ *  conversation to that real account and keeps the pool as its mark); it has no default to place, no carry and no fallback (null); a
+ *  resume never picks (it lands on the account that holds the conversation) — asked, it is refused by name; nobody signed in: refused */
+function memberBoundChoice(a, poolId, { model = null, hinted = false, forDefault = false, resumeOf = null, how = {} } = {}) {
+  if (how.fallbackOnly || how.carryRecord || how.verdictOnly || forDefault) return null;
+  if (resumeOf) return { refuse: { code: 'pool_resume_member', message: `A conversation of pool "${a.name || poolId}" is resumed on the account that holds it — never on the pool.` } };
+  const pick = memberBoundPick(poolId, { model, hinted });
+  if (!pick || !pick.member) { console.log(`[pool] spawn on "${a.name || poolId}": refused — no signed-in member`); return { refuse: { code: 'pool_no_member', message: `Pool "${a.name || poolId}" has no signed-in account to start a conversation on.` } }; }
+  console.log(`[pool] spawn on "${a.name || poolId}": ${nameOf(pick.member)} (${pick.basis}${pick.pct != null ? `, ${Math.round(pick.pct)} % left` : ''}${pick.readAt ? `, read ${Math.max(0, Math.round((Date.now() - pick.readAt) / 60000))} min ago` : ''}${pick.liftsAt ? `, lifts ${new Date(pick.liftsAt * 1000).toISOString()}` : ''})`);
+  return { boundPick: pick };
 }
 function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDefault = false, resumeOf = null } = {}) {
   try {
     const a = accounts.get(poolId);
     if (!a || a.type !== 'pooled') return null;
-    // B-4373 unit A: a MEMBER-BOUND pool's one decision — a NEW conversation's start, answered as { boundPick } (the store binds the
-    // conversation to that real account and keeps the pool as its mark); it has no default to place, no carry and no fallback; a resume
-    // never picks (it lands on the account that holds the conversation) — asked, it is refused by name
-    if (memberBoundPool(a)) {
-      const o = arguments[1] || {};
-      if (o.fallbackOnly || o.carryRecord || o.verdictOnly || forDefault) return null;
-      if (resumeOf) return { refuse: { code: 'pool_resume_member', message: `A conversation of pool "${a.name || poolId}" is resumed on the account that holds it — never on the pool.` } };
-      const pick = memberBoundPick(poolId, { model, hinted });
-      if (!pick || !pick.member) { console.log(`[pool] spawn on "${a.name || poolId}": refused — no signed-in member`); return { refuse: { code: 'pool_no_member', message: `Pool "${a.name || poolId}" has no signed-in account to start a conversation on.` } }; }
-      console.log(`[pool] spawn on "${a.name || poolId}": ${nameOf(pick.member)} (${pick.basis}${pick.pct != null ? `, ${Math.round(pick.pct)} % left` : ''}${pick.readAt ? `, read ${Math.max(0, Math.round((Date.now() - pick.readAt) / 60000))} min ago` : ''}${pick.liftsAt ? `, lifts ${new Date(pick.liftsAt * 1000).toISOString()}` : ''})`);
-      return { boundPick: pick };
-    }
+    // B-4373 unit A: a MEMBER-BOUND pool's one decision — a NEW conversation's start (memberBoundChoice, below the pick: decideBoundStart's, never decideStart's)
+    if (memberBoundPool(a)) return memberBoundChoice(a, poolId, { model, hinted, forDefault, resumeOf, how: arguments[1] || {} });
     const fam = familyOfModel(model);
     const cur = accounts.poolCurrent(poolId);
     const base = poolReadCache(poolId);
