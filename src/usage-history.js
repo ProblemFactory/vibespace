@@ -1850,7 +1850,10 @@ class UsageHistory {
       const capMb = (rb ? this.rebuildWorkerHeapMb : this.coldWorkerHeapMb) || COLD_WORKER_HEAP_MB; // the hard limit never under 64 MB: below ~16 MB V8 dies PROCESS-WIDE deserializing the isolate (measured)
       // …and a rebuild gets at least the MAIN thread's own heap limit: it builds what the on-loop rebuild built there (the pass's id set
       // holds every rid of the ledger) — a smaller cap would fail it forever on a big ledger
-      const heapMb = rb && !this.rebuildWorkerHeapMb ? Math.max(capMb, Math.round(v8.getHeapStatistics().heap_size_limit / 1048576)) : capMb;
+      // INCIDENT H1: the main thread's bound may now be a share of the machine (up to 16 GB) — the rebuild keeps the RUNTIME's own limit
+      // (the floor the boot carried in VIBESPACE_HEAP_FLOOR_MB when it raised the bound; else the main limit, which then IS the runtime's or the operator's)
+      const mainMb = Number(process.env.VIBESPACE_HEAP_FLOOR_MB) > 0 ? Number(process.env.VIBESPACE_HEAP_FLOOR_MB) : Math.round(v8.getHeapStatistics().heap_size_limit / 1048576);
+      const heapMb = rb && !this.rebuildWorkerHeapMb ? Math.max(capMb, mainMb) : capMb;
       // execArgv [] (r3, verify #1/#12): a parent --max-old-space-size would otherwise replace resourceLimits
       const threads = EH.threadsNow(); // the diff around the constructor names the worker's thread (the exit hook's judge)
       try { w = new Worker(file, { execArgv: [], resourceLimits: { maxOldGenerationSizeMb: Math.max(64, heapMb), maxYoungGenerationSizeMb: 32 } }); } catch (e) { reject(e); return; }

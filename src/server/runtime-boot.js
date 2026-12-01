@@ -89,8 +89,10 @@ let booted = null;
  *  with NO_AUTO_UPDATE; the boot pull that once shared this rule is gone — lane hub-sync-holds rank 12a). GET /api/runtime (src/server/ops-routes.js) answers `answer()`. */
 function boot({ rootDir, env = process.env, log = (l) => console.log(l) } = {}) {
   if (booted) return booted;
-  const switched = NR.reexecOnOwnRuntime({ root: path.join(rootDir, 'data'), env, log });
+  const switched = NR.reexecOnOwnRuntime({ root: path.join(rootDir, 'data'), env, log, heapBound: true });   // INCIDENT H1: the hub's start asks for its heap bound
   delete env.VIBESPACE_RUNTIME_REEXEC;
+  const heapLine = (switched && switched.heap && switched.heap.line) || null;   // INCIDENT H1: the heap bound and where it came from, said once
+  delete env.VIBESPACE_HEAP_LINE;
   // B-ba47 shape H: THE FIRST ACT after the switch, before any module reads a home — a copy run from a git worktree uses its own
   // home (src/server/throwaway-root.js rehomeAtBoot: home-verdict.js's verdict, the env BUILT from the hub's rows); every module
   // server.js requires next, and every child, reads the re-homed env by construction. scripts/test-throwaway-boot.mjs is the guard.
@@ -98,7 +100,7 @@ function boot({ rootDir, env = process.env, log = (l) => console.log(l) } = {}) 
   TR.rehomeAtBoot({ root: rootDir, env });
   TR.dropHandedAtBoot({ env });   // r2271: a hub started inside a VibeSpace drops what its parent handed (the handed mark) — before any child
   booted = create({ rootDir, switched, log });
-  const said = [TR.bootLine(), TR.unruledLine(), TR.handedLine()].filter(Boolean);   // the unruled names: THE BOUND (主开发 r1222), said once
+  const said = [heapLine, TR.bootLine(), TR.unruledLine(), TR.handedLine()].filter(Boolean);   // the unruled names: THE BOUND (主开发 r1222), said once
   setImmediate(() => { log(booted.line()); for (const l of said) log(l); });
   // B-9dd0 / B-ba47 shape H: a suite's hub (VS_NO_REAL_CLI=1) or a THROWAWAY copy (the one test) never runs the runtime check —
   // it would ask nodejs.org (runtimeCheckArmed: the update check's own verdict); the timer is set only when armed

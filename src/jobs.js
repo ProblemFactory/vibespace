@@ -11,6 +11,7 @@ const path = require('path');
 const net = require('net');
 const http = require('http');
 const PI = require('./proc-identity.js'); // B-1cc6: a pid is never an identity
+const HB = require('./heap-bound.js'); // INCIDENT H1 (主开发 r6948 (4)): the instance's limit by ONE rule — the hub's boot reads its heap bound by the same
 const WRAPPER_HELD = new Set(['up', 'starting', 'awaiting-user']);   // B-c134 cure: a job state whose wrapper the engine holds (an «unverified» one is a previous boot's pid: never kept out)
 const LOGS_SAY_AT_ONCE = 50;   // B-c330: a job-logs pass that removes this many run dirs or more is said at once (the steadier ones fold into a day's line)
 const crypto = require('crypto');
@@ -4349,15 +4350,11 @@ class JobManager {
     try {
       const dirs = [];
       if (typeof this.d.memoryLimitDir === 'string') dirs.push(['/', this.d.memoryLimitDir]);
-      else {
-        const rel = (fs.readFileSync('/proc/self/cgroup', 'utf8').split('\n').find((l) => l.startsWith('0::')) || '0::/').slice(3) || '/';
-        for (let p = rel; ; p = path.dirname(p)) { dirs.push([p, path.join('/sys/fs/cgroup', p)]); if (p === '/' || p === '.') break; }
-      }
-      for (const [cg, dir] of dirs) {
-        let v = '';
-        try { v = fs.readFileSync(path.join(dir, 'memory.max'), 'utf8').trim(); } catch { continue; }
-        if (/^\d+$/.test(v)) { const m = Math.floor(Number(v) / 1048576); if (mb === null || m < mb) { mb = m; of = M.limitHolder(cg); } }
-      }
+      else dirs.push(...HB.cgroupDirsOf(fs.readFileSync('/proc/self/cgroup', 'utf8')));   // the hub's cgroup and its ancestors (the one rule)
+      const rows = [];
+      for (const [cg, dir] of dirs) { try { rows.push([cg, fs.readFileSync(path.join(dir, 'memory.max'), 'utf8')]); } catch { continue; } }
+      const t = HB.tightestLimitOf(rows);   // the tightest numeric memory.max, in MB («max» is none)
+      if (t.mb !== null) { mb = t.mb; of = M.limitHolder(t.cg); }
     } catch { }
     this._limitRead = { at: now(), mb, of };
     return this._limitRead;
@@ -4370,15 +4367,11 @@ class JobManager {
       let mb = null, of = null;
       const dirs = [];
       if (typeof this.d.memoryLimitDir === 'string') dirs.push(['/', this.d.memoryLimitDir]);
-      else {
-        const rel = ((await fs.promises.readFile('/proc/self/cgroup', 'utf8')).split('\n').find((l) => l.startsWith('0::')) || '0::/').slice(3) || '/';
-        for (let p = rel; ; p = path.dirname(p)) { dirs.push([p, path.join('/sys/fs/cgroup', p)]); if (p === '/' || p === '.') break; }
-      }
-      for (const [cg, dir] of dirs) {
-        let v = '';
-        try { v = (await fs.promises.readFile(path.join(dir, 'memory.max'), 'utf8')).trim(); } catch { continue; }
-        if (/^\d+$/.test(v)) { const m = Math.floor(Number(v) / 1048576); if (mb === null || m < mb) { mb = m; of = M.limitHolder(cg); } }
-      }
+      else dirs.push(...HB.cgroupDirsOf(await fs.promises.readFile('/proc/self/cgroup', 'utf8')));   // the same dirs (the one rule)
+      const rows = [];
+      for (const [cg, dir] of dirs) { try { rows.push([cg, await fs.promises.readFile(path.join(dir, 'memory.max'), 'utf8')]); } catch { continue; } }
+      const t = HB.tightestLimitOf(rows);
+      if (t.mb !== null) { mb = t.mb; of = M.limitHolder(t.cg); }
       return { at: now(), mb, of };
     };
     this._limitReading = withinMs(read(), M.BUDGET.readBoundMs).then((r) => { if (r) this._limitRead = r; }, () => { }).finally(() => { this._limitReading = null; });

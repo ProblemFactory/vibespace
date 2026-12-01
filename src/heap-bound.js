@@ -1,0 +1,56 @@
+'use strict';
+// INCIDENT H1 (lane bl-jobs; 主开发 r6929 / r6931 — the owner's word «改»): THE HEAP BOUND FOLLOWS THE MACHINE. A hub on the runtime's
+// fixed default (4 144 MB on a 128 GB machine) died of its heap sixteen times in nineteen minutes. PURE (a row of test-architecture's
+// PURE set): the decisions only — the reads of the control group's limit, the one re-execution and the flag's clearing for the
+// Workers live in src/node-runtime.js. A bound alone moves the cliff, it does not remove it (the tree's storm measurement: peak
+// resident memory rises with the limit while the live heap stays equal), and a pod's limit is shared with every conversation —
+// so the bound is a share with a ceiling, never the whole limit.
+
+/** A QUARTER of the memory the hub may use: the hub shares it with every conversation's CLI process, the page's processes and the
+ *  page cache — three quarters stay theirs. */
+const SHARE = 0.25;
+/** 16 GB AT MOST: a single JavaScript heap past that pays full-collection pauses of seconds on the loop, and the incident's need
+ *  (3.1–3.6 GB at the day's peak) sits far under it. */
+const CEILING_MB = 16384;
+/** THE FLOOR is the runtime's own limit this process started with (v8's heap_size_limit): never lower than what the runtime gives
+ *  today, so a small pod changes nothing. It is an input, not a constant: each runtime decides its own default. */
+const HEAP_FLAG_RE = /(?:^|\s)--max[-_]old[-_]space[-_]size(?:=|\s|$)/;
+
+/** an operator's own heap flag: in the process's arguments or in NODE_OPTIONS — either spelling */
+function operatorFlag({ execArgv = [], nodeOptions = '' } = {}) {
+  return (execArgv || []).some((a) => HEAP_FLAG_RE.test(' ' + String(a))) || HEAP_FLAG_RE.test(' ' + String(nodeOptions || ''));
+}
+/** THE JOBS' RULE, ONE RULE (主开发 r6948 (4); src/jobs.js _instanceLimit and _refreshLimit read through these two): the hub's own
+ *  cgroup and every ancestor up to the root, from /proc/self/cgroup's text (cgroup v2's «0::» line; none → the root) → [[cgroup,
+ *  its folder under /sys/fs/cgroup]] */
+function cgroupDirsOf(procText) {
+  const rel = (String(procText == null ? '' : procText).split('\n').find((l) => l.startsWith('0::')) || '0::/').slice(3) || '/';
+  const dirs = [];
+  for (let p = rel; ; p = p.lastIndexOf('/') > 0 ? p.slice(0, p.lastIndexOf('/')) : '/') {
+    dirs.push([p, p === '/' || p === '.' ? '/sys/fs/cgroup' : '/sys/fs/cgroup' + (p.startsWith('/') ? '' : '/') + p]);
+    if (p === '/' || p === '.') break;
+  }
+  return dirs;
+}
+/** …and the tightest numeric memory.max among [[cgroup, text]] in MB («max» and an unread file are no limit) → { mb, cg } */
+function tightestLimitOf(rows = []) {
+  let mb = null, cg = null;
+  for (const [c, text] of rows || []) {
+    const v = String(text == null ? '' : text).trim();
+    if (/^\d+$/.test(v)) { const m = Math.floor(Number(v) / 1048576); if (mb === null || m < mb) { mb = m; cg = c; } }
+  }
+  return { mb, cg };
+}
+/** THE BOUND → { mb, source, flag, line }. `limitBytes` the control group's limit or null; `totalBytes` the machine's; `runtimeMb`
+ *  the runtime's own limit (the floor). A bound that is the floor gives NO flag: nothing to re-execute for. */
+function heapBoundOf({ limitBytes = null, totalBytes = 0, runtimeMb = 0, execArgv = [], nodeOptions = '' } = {}) {
+  const floor = Math.max(0, Math.round(Number(runtimeMb) || 0));
+  if (operatorFlag({ execArgv, nodeOptions })) return { mb: null, floorMb: floor, source: 'operator', flag: null, line: '[runtime] heap bound: the operator\'s own flag, left as it stands' };
+  const fromLimit = Number.isFinite(limitBytes) && limitBytes > 0;
+  const mem = fromLimit ? limitBytes : Number(totalBytes) || 0, memMb = Math.floor(mem / 1048576);
+  const share = Math.floor(memMb * SHARE), mb = Math.max(floor, Math.min(CEILING_MB, share));
+  const whose = fromLimit ? `the control group's ${memMb} MB` : `the machine's ${memMb} MB`;
+  if (mb <= floor) return { mb: floor, floorMb: floor, source: 'runtime', flag: null, line: `[runtime] heap bound ${floor} MB — the runtime's own (a quarter of ${whose} is not more)` };
+  return { mb, floorMb: floor, source: fromLimit ? 'control group' : 'machine', flag: `--max-old-space-size=${mb}`, line: `[runtime] heap bound ${mb} MB — ${share > CEILING_MB ? `the ceiling (a quarter of ${whose} is more)` : `a quarter of ${whose}`}` };
+}
+module.exports = { SHARE, CEILING_MB, HEAP_FLAG_RE, operatorFlag, cgroupDirsOf, tightestLimitOf, heapBoundOf };
