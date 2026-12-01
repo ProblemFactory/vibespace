@@ -94,7 +94,7 @@ function livenessReader({ liveSessions = () => [], readUserState = () => ({}), c
   return reader;
 }
 
-function create({ app, dataDir, lineageOf = null, bcastAll = () => {}, now = () => Date.now(), env = process.env, integrations = null, userTodos = null, deliver = null, serverSetting = () => undefined, liveSessions = () => [], rosterFingerprint = null, rosterRead = null, sweepGapMs = 5000, transcriptIndex = null, readUserState = () => ({}), convIndex = () => null, groupSetting = () => 'none', authEnabled = () => false, publicUrl = () => null, getMounts = () => null, sessions = () => null, sessionMeta = () => null, onGroupsPending = () => {}, decisionEngine = null, serverNotice = null, bootStep = (name, fn) => fn() } = {}) {   // serverNotice: r5809 — a call under the hour is shown
+function create({ app, dataDir, lineageOf = null, bcastAll = () => {}, now = () => Date.now(), env = process.env, integrations = null, userTodos = null, deliver = null, serverSetting = () => undefined, liveSessions = () => [], rosterFingerprint = null, rosterRead = null, sweepGapMs = 5000, transcriptIndex = null, readUserState = () => ({}), convIndex = () => null, groupSetting = () => 'none', authEnabled = () => false, publicUrl = () => null, getMounts = () => null, sessions = () => null, sessionMeta = () => null, onGroupsPending = () => {}, decisionEngine = null, serverNotice = null, bootStep = null } = {}) {   // serverNotice: r5809 — a call under the hour is shown
   if (!app) throw new Error('channels-wiring: app is required');
   if (!dataDir) throw new Error('channels-wiring: dataDir is required');
   // lane roster-per-pass: THE live roster, built ONCE per pass for every reader below — the channels engine (access,
@@ -127,7 +127,10 @@ function create({ app, dataDir, lineageOf = null, bcastAll = () => {}, now = () 
     head: (mountId, opts = {}) => { const m = getMounts(); if (!m || typeof m.oauthClientIdOf !== 'function') noMounts(); return m.oauthClientIdOf(mountId, opts); },
     of: (mountId, opts = {}) => { const m = getMounts(); if (!m || typeof m.oauthClientOf !== 'function') noMounts(); return m.oauthClientOf(mountId, opts); },
   };
-  const channels = createEngine({ dataDir, broadcast: (msg) => bcastAll(msg), now, env, integrations, userTodos, deliver, serverSetting, liveSessions, lineageOf, readMembership, mountClients, httpInbound: true, decisionEngine, publicUrl, bootStep });   // lane pod-oauth-callback: the instance's address (a redirect consent lands on its route)   // + D1's ONE decision engine: lane decision-attention's judged rows + lane decision-rule's pre-judge
+  // B-f37d A2: a boot step named in this process's boot trace (src/server/boot-trace.js current(): server.js started it at its sixth line);
+  // none started (a suite's world) — the step simply runs
+  const step = typeof bootStep === 'function' ? bootStep : (name, fn) => { const bt = require('./boot-trace.js').current(); return bt && typeof bt.step === 'function' ? bt.step(name, fn) : fn(); };
+  const channels = createEngine({ dataDir, broadcast: (msg) => bcastAll(msg), now, env, integrations, userTodos, deliver, serverSetting, liveSessions, lineageOf, readMembership, mountClients, httpInbound: true, decisionEngine, publicUrl, bootStep: step });   // lane pod-oauth-callback: the instance's address (a redirect consent lands on its route)   // + D1's ONE decision engine: lane decision-attention's judged rows + lane decision-rule's pre-judge
   // B-2198: the raw API pass-through's orchestrator (src/server/channel-api.js) — reached by the agent and owner routes as `channels.rawApi`
   channels.rawApi = createChannelApi({ dataDir, engine: channels, getMounts, now, notice: typeof serverNotice === 'function' ? serverNotice : null, broadcast: (msg) => { bcastAll(msg); if (channels.apiCards) channels.apiCards.onUpdate(msg); } });
   // B-2198 part 2: ONE card per proposal in the chat, the Outbox and For you; the next-turn receipt; the 24 h expiry + withdrawal
@@ -229,7 +232,7 @@ function create({ app, dataDir, lineageOf = null, bcastAll = () => {}, now = () 
   webhookRoutes.setup({ getEngine: () => channels, dataDir, serverSetting, now });
   app.use(webhookRoutes.router);
   app.use(channelsRoutes.router);
-  bootStep('channels-start', () => channels.start());   // B-f37d A2: the start's own turn, named in the boot trace (each account's re-judge is a step of its own after it)
+  step('channels-start', () => channels.start());   // B-f37d A2: the start's own turn, named in the boot trace (each account's re-judge is a step of its own after it)
   // B-43bc cure: rosterChanged (the Task Groups' change signal — a read that landed among them) also re-judges the channels
   // engine's KEPT deliveries (membershipChanged → heldPass)
   return { channels, groups, touches, flushGroupCards, liveness, roster: liveSessions, rosterChanged: () => { rosterPass.invalidate(); try { if (channels && typeof channels.membershipChanged === 'function') channels.membershipChanged(); } catch { } }, rosterBuilds: () => rosterPass.builds(), shutdown: () => { try { channels.apiCards.stop(); } catch {} try { touches.flush(); } catch (e) { console.warn('[channel-touches] flush:', e && e.message); } try { flushGroupCards(); } catch (e) { console.warn('[groups] card flush:', e && e.message); } try { channels.stop(); } catch (e) { console.warn('[channels] shutdown:', e && e.message); } } };

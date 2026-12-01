@@ -320,4 +320,7 @@ function cpuSampler({ now }) {
   };
 }
 
-module.exports = { start, wrapSync, sitesOf, cpuSampler, fills, blockedHold, TICK_MS, HOLD_MS, WINDOW_MS, FOLD_MS, ARG_KEY_MAX, CPU_SAMPLE_US, NAME_MIN_MS, BLOCKED_SHARE };
+/** B-f37d A2: this process's boot trace once server.js started it (else null) — a module that is not server.js names a boot step
+ *  through it (src/server/channels-wiring.js: the channels engine's start and each account's boot re-judge), never a new dep */
+function current() { return one; }
+module.exports = { start, current, wrapSync, sitesOf, cpuSampler, fills, blockedHold, TICK_MS, HOLD_MS, WINDOW_MS, FOLD_MS, ARG_KEY_MAX, CPU_SAMPLE_US, NAME_MIN_MS, BLOCKED_SHARE };
