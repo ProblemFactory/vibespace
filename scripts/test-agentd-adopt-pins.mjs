@@ -71,14 +71,15 @@ console.log('— B-0bd4 U0: the birth road at the spawn and the signal, the kill
   const c0 = link(['probe']);
   const r0 = await dmOn(c0).killPipeSession('s-0');
   check('an older agent (no kill-result): the frame goes with no id, and the answer is {ok: null} — as before', r0.ok === null && !r0.why && c0.sent.length === 1 && c0.sent[0].op === 'kill-pipe-session' && c0.sent[0].sid === 's-0' && !('id' in c0.sent[0]) && c0.pending.size === 0, JSON.stringify({ r0, sent: c0.sent }));
-  const asked = async (answer) => { const c = link(['probe', 'kill-result']); const p = dmOn(c).killPipeSession('s-1'); await tick(); const f = c.sent[0] || {}; const cb = c.pending.get(f.id); if (cb) cb(answer(f.id)); const r = await p; return { r, f, left: c.pending.size }; };
+  const asked = async (answer) => { const c = link(['probe', 'kill-result']); const p = dmOn(c).killPipeSession('s-1'); await tick(); const f = c.sent[0] || {}; const cb = c.pending.get(f.id); if (cb) { c.pending.delete(f.id); cb(answer(f.id)); } const r = await p; return { r, f, left: c.pending.size }; };   // as the client's router: the ask taken out, then answered
   const a1 = await asked((id) => ({ op: 'kill-result', id, ok: false, why: 'unprovable', pid: 4321 }));
   const a2 = await asked((id) => ({ op: 'kill-result', id, ok: true }));
   const a3 = await asked(() => ({ error: 'device link lost', linkLost: true }));
   check('a new agent: the ask carries an id; a refusal comes back whole ({ok: false, why: unprovable, pid}); ok → {ok: true}; a lost link → {ok: null, why: link-lost}',
     a1.f.id === 7 && a1.f.sid === 's-1' && a1.r.ok === false && a1.r.why === 'unprovable' && a1.r.pid === 4321 && a2.r.ok === true && !a2.r.why && a3.r.ok === null && a3.r.why === 'link-lost' && [a1, a2, a3].every((a) => a.left === 0), JSON.stringify([a1, a2, a3].map((a) => a.r)));
   const c4 = link(['kill-result']);
-  const r4 = await dmOn(c4).killPipeSession('s-4', { waitMs: 30 });
+  const hold = setInterval(() => { }, 1000);   // the client's bound timer is unref'd (in the hub the loop is held by the hub): the suite holds its own loop across the wait
+  let r4; try { r4 = await dmOn(c4).killPipeSession('s-4', { waitMs: 30 }); } finally { clearInterval(hold); }
   check('no answer within the bound → {ok: null, why: no-answer}, its ask cleared', r4.ok === null && r4.why === 'no-answer' && c4.pending.size === 0, JSON.stringify(r4));
 }
 
