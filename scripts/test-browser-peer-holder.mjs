@@ -11,6 +11,8 @@
 //     lease now. RED: the release's re-judge (no session carries the key ⇒ «undecided», kept).
 //   ⑤ ITS OWN LIVENESS WITNESS: while its link stands it outlives the reconcile's grace; the witness gone, the lease is dropped after
 //     the grace. RED: no witness (the release's live keys) drops it.
+//   ⑥ (主开发 r6995 (1)) the keeper's one raw hand-out on the mediated road: currentTabOf reads a mediated lease's tabs under its own
+//     mediated view (its grant's address). RED: the release's read (leaseCliOpts on every road: the raw endpoint).
 // Run: node scripts/test-browser-peer-holder.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -159,6 +161,34 @@ async function graced(Kmod, tag, witnessOn) {
   ok(!(await graced(K, 'live-off', false)), 'the witness gone (an ended link, an idle holder): the lease is dropped after the grace');
   const REL = anchored(KSRC, "    try { if (peerHolders && typeof peerHolders.live === 'function') for (const l of reg.leases)", "    try { if (false) for (const l of reg.leases)", 'no witness: the release live keys');
   ok(!(await graced(M.load('src/server/browser-keeper.js', REL, 'no-witness'), 'live-red', true)), 'RED (the release\'s live keys, no witness): the linked lease is dropped though its link stands');
+}
+console.log('⑥ the keeper\'s one raw hand-out on the mediated road (currentTabOf), cured (主开发 r6995 (1))');
+const GRANT = `ws://127.0.0.1:${DEAD_CDP}/m/${'G'.repeat(32)}/devtools/browser`;
+/** a stand-in mediating proxy: its grant's address, every other ask a no-op (no connection is ever made: the read is what the leg sees) */
+const mediatorStandIn = () => new Proxy({ available: () => true, port: 0, list: () => [], urlFor: () => null, interruptionOf: () => null, adopt: async () => { },
+  grantFor: async () => ({ token: 'G'.repeat(32), url: GRANT, httpBase: '', view: {} }) }, { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? () => undefined : undefined) });
+async function mediatedTab(Kmod, tag) {
+  const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
+  const rtEnv = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME };
+  const rt0 = F.createBrowserRuntime({ env: rtEnv }), calls = [];
+  const rt = { ...rt0, exec: async (ns, argv, opts) => { calls.push({ ns, argv: [...argv], env: (opts && opts.extraEnv) || {} }); return rt0.exec(ns, argv, opts); } };
+  const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
+    liveKeys: () => new Set([LOCAL]), runtime: rt, facts: F.createBrowserFacts({ env: rtEnv }), log: quiet, now, install: false, mediator: mediatorStandIn() });
+  k.createProfile({ label: 'Shared with every conversation' }, { id: 'bp-0000a009', legacy: true });
+  const p = k.profile('bp-0000a009'); p.legacy = false; p.sharing = 'instance'; p.grantUse = rowAsRead(`${tag}-m`, p.id, [{ kind: 'everyone' }]);   // an instance-shared profile (the mediated road)
+  const a = await tryAttach(k, { profileId: p.id, browserKey: LOCAL, sessionId: 'sess-m' });
+  calls.length = 0;
+  const c = await k.currentTabOf({ profileId: p.id, browserKey: LOCAL });
+  const tl = calls.find((x) => x.argv[0] === 'tab' && x.argv[1] === 'list');
+  k.shutdown();
+  return { attached: a.ok, err: a.ok ? null : a.code, answer: c && (c.ok ? 'ok' : c.code), tabList: tl ? { ns: tl.ns, cdp: tl.env.AGENT_BROWSER_CDP || null, namespace: tl.env.AGENT_BROWSER_NAMESPACE || null } : null };
+}
+{
+  const c = await mediatedTab(K, 'med-cure');
+  ok(c.attached && !!c.tabList && c.tabList.cdp === GRANT && c.tabList.ns === null && !!c.tabList.namespace && c.tabList.namespace !== 'vs-bp-0000a009', 'A MEDIATED lease\'s current tab is read under its OWN mediated view (its grant\'s address, its own namespace) — never the raw endpoint', c);
+  const REL = anchored(KSRC, "    } else o = await leaseCliOpts(p.id, bk);\n", "    } else o = await leaseCliOpts(p.id, bk);\n    if (isMediated(p)) { o = await leaseCliOpts(p.id, bk); ns = nsOf(p.id); }\n", 'the release read: the raw endpoint under the lease session');   // the release's read (leaseCliOpts on every road), planted as the RED
+  const r = await mediatedTab(M.load('src/server/browser-keeper.js', REL, 'raw-tab'), 'med-red');
+  ok(r.attached && !!r.tabList && r.tabList.cdp !== GRANT && /^ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\//.test(String(r.tabList.cdp)), 'RED (the release\'s read: leaseCliOpts on the mediated road): the tab list is asked over the RAW endpoint under the lease\'s session', r);
 }
 reapAll();
 report();

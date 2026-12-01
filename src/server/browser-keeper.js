@@ -4683,9 +4683,19 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const rec = reg.browsers[p.id];
     if (p.host || !B.isLiveBrowser(rec) || !isLocalRec(rec)) return no('the browser is not running on this machine', `start it (\`vibespace-browser use ${p.label || p.id}\`), then fill again`);
     if (!B.findLease(reg.leases, p.id, bk)) return no('this conversation holds no lease on it', `\`vibespace-browser use ${p.label || p.id}\` first`);
-    const o = await leaseCliOpts(p.id, bk);
+    // row B-98ea lane A (主开发 r6995 (1)): A MEDIATED lease's tab list is read under ITS OWN mediated view — its namespace, its grant's
+    // address (the env its CLI runs with, as attach's rebind does) — never the raw endpoint under its session name (leaseCliOpts answers
+    // the raw one off the scope road: the keeper's one raw hand-out on that road, cured here)
+    let o = null, ns = nsOf(p.id);
+    if (isMediated(p)) {
+      if (!mediationOn() || !rec.cdpUrl) return no('its mediating CDP proxy is not available');
+      let g = null; try { g = await mediator.grantFor({ profileId: p.id, browserKey: bk, upstream: rec.cdpUrl }); } catch { g = null; }
+      const env = g && g.url ? require('../browser-stream.js').pairsToEnv(M.mediatedEnvFor({ browserKey: bk, profileId: p.id, url: g.url, idleMs: idleMs() })) : null;
+      if (!env || !env.AGENT_BROWSER_CDP) return no('its grant answered no address');
+      o = { extraEnv: env }; ns = null;
+    } else o = await leaseCliOpts(p.id, bk);
     if (!o) return no('the browser answered no CDP url');
-    const rows = await tabListUnder(nsOf(p.id), { ...o, timeout: CURRENT_TAB_READ_MS });
+    const rows = await tabListUnder(ns, { ...o, timeout: CURRENT_TAB_READ_MS });
     if (!rows) return no('its tab list did not answer');
     const act = rows.filter((x) => x && x.active);
     if (act.length !== 1) return no(act.length ? 'more than one tab is marked current' : 'no tab is marked current');
