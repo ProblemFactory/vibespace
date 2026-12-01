@@ -312,6 +312,7 @@ function mintProgressId(taken) {
 // a Task Group delete removes its directory. Reads page backwards by `before` (readProgress), bounded per request.
 const LIVE_PROGRESS = 500;
 const ARCHIVE_DIR = 'task-groups-archive';
+const ARCHIVE_MONTH_WHERE = 'a Task Group\'s archived Activity month (task-groups-archive)';   // B-574d: the synced replace's site name (said once)
 const MONTH_FILE_RE = /^(\d{4}-\d{2})\.ndjson$/;
 const ARCHIVE_CHUNK = 128 * 1024;          // ≥ one entry's line (note 2000 + detail 6000 chars, JSON-escaped)
 const ARCHIVE_READ_BUDGET = 4 * 1024 * 1024; // bytes one page may read from the archive
@@ -3457,7 +3458,11 @@ class TaskGroupManager {
       if (applyClear(p, { kind: 'activity', by, at }).changed) changed.add(p.id);
       return JSON.stringify(p);
     });
-    if (changed.size) { fs.writeFileSync(f + '.tmp', lines.join('\n')); fs.renameSync(f + '.tmp', f); }
+    // B-574d (lane lg-store-writes, 主开发 r6872): THE SYNCED REPLACE in place (src/fd-close.js renameSynced: its temp synced before its rename)
+    // — still here, at the clear's act (a person's or an agent's clear; an entry cleared while its append flew, at that append's landing):
+    // a rare act, never per message. ARCHIVE FIRST holds: a write, sync or rename that fails throws, the temp removed, the month as it
+    // was, and nothing live changes; a sync the file system does not do at all lands, said once
+    if (changed.size) FC.renameSynced(f + '.tmp', f, lines.join('\n'), { where: ARCHIVE_MONTH_WHERE, say: (l) => console.warn('[tasks] ' + l) });
     return [...changed];
   }
   /**
@@ -3792,8 +3797,9 @@ class TaskGroupManager {
       }
       const dir = path.join(this._archiveRoot, id), f = path.join(dir, m + '.ndjson');
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(f + '.tmp', [...byId.values()].sort((a, b) => a.at - b.at).map((p) => JSON.stringify(p) + '\n').join(''));
-      fs.renameSync(f + '.tmp', f);
+      // B-574d (lane lg-store-writes, 主开发 r6872): each month by THE SYNCED REPLACE, after EVERY month was read (above): a write, sync or
+      // rename that fails throws to the import, the temp removed and that month as it was
+      FC.renameSynced(f + '.tmp', f, [...byId.values()].sort((a, b) => a.at - b.at).map((p) => JSON.stringify(p) + '\n').join(''), { where: ARCHIVE_MONTH_WHERE, say: (l) => console.warn('[tasks] ' + l) });
     }
   }
 
