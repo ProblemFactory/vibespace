@@ -19,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
+import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
@@ -46,7 +47,7 @@ const sessFile = (sid, ext) => path.join(ROOT, 'state', 'sessions', sid + ext);
 const daemonPid = () => Number(fs.readFileSync(path.join(ROOT, 'state', 'agentd.pid'), 'utf8'));
 const killDaemon = async () => {
   const pid = daemonPid();
-  try { process.kill(pid, 'SIGTERM'); } catch { }
+  endAgent(path.join(ROOT, 'state'), 'SIGTERM');   // B-0bd4 U1: by the agent's own birth record, never the pid file's number
   await until(() => !alive(pid), 5000);
   return !alive(pid);
 };

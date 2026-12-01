@@ -1,7 +1,7 @@
 {
 "scripts/test-agent-env.mjs": 2,
 "scripts/test-agent-lock.mjs": 3,
-"scripts/test-agentd-adopt.mjs": 3,
+"scripts/test-agentd-adopt.mjs": 2,
 "scripts/test-agentd-debts.mjs": 1,
 "scripts/test-agentd-dial.mjs": 3,
 "scripts/test-agentd-session.mjs": 3,
@@ -147,7 +147,6 @@
 "scripts/test-sysinfo-op.mjs": 2,
 "scripts/test-tailscale-dns.mjs": 1,
 "scripts/test-task-detail-chrome.mjs": 2,
-"scripts/test-transcript-parity.mjs": 2,
 "scripts/test-undelivered-acts.mjs": 1,
 "scripts/test-unexpected-exit-e2e.mjs": 2,
 "scripts/test-usage-events-push.mjs": 1,

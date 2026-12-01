@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 
@@ -415,13 +416,13 @@ os.homedir = origHomedir;
   let pid = 0;
   try { pid = parseInt(fs.readFileSync(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state', 'agentd.pid'), 'utf-8')) || 0; } catch { }
   if (pid) {
-    try { process.kill(pid); } catch { }
+    endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGTERM');   // B-0bd4 U1: by its own birth record
     const until = Date.now() + 5000;
     while (Date.now() < until) {
       try { process.kill(pid, 0); } catch { break; }
       await new Promise((r) => setTimeout(r, 50));
     }
-    try { process.kill(pid, 'SIGKILL'); } catch { }
+    endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGKILL');   // the same proof again (a gone one: nothing sent)
   }
   for (const d of [home, dataDir]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
