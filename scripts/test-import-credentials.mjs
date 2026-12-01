@@ -50,7 +50,7 @@ const call = (R, method, p, { body = {}, headers = {} } = {}) => new Promise((re
   catch (e) { if (!done) { done = true; resolve({ threw: String((e && (e.code || e.message)) || e) }); } }
   setTimeout(() => { if (!done) { done = true; resolve({ status: null, body: null, silent: true }); } }, 3000).unref();
 });
-const importBody = (keys) => ({ file: { app: 'vibespace-config', sections: {}, sensitive: seal({ claudeCreds: CREDS, codexCreds: CODEX_CREDS }, 'a pass') }, sections: [], includeSensitive: keys, passphrase: 'a pass' });
+const importBody = (keys, sections = {}) => ({ file: { app: 'vibespace-config', sections, sensitive: seal({ claudeCreds: CREDS, codexCreds: CODEX_CREDS }, 'a pass') }, sections: Object.keys(sections), includeSensitive: keys, passphrase: 'a pass' });
 const reset = () => { fs.rmSync(path.join(HOME, '.claude'), { recursive: true, force: true }); fs.rmSync(path.join(HOME, '.codex'), { recursive: true, force: true }); };
 const oldFile = () => { fs.mkdirSync(path.dirname(CLAUDE), { recursive: true }); fs.writeFileSync(CLAUDE, 'THE OLD SIGN-IN'); fs.chmodSync(CLAUDE, 0o644); };
 const modeOf = (f) => { try { return (fs.statSync(f).mode & 0o777).toString(8); } catch { return null; } };
@@ -65,6 +65,8 @@ const recordOrder = (file) => {
   return { seq, restore: () => { fs.openSync = o; fs.fsyncSync = s; fs.renameSync = r; fs.writeFileSync = w; } };
 };
 
+const OLDLINE = "        if (failed) return afterAll(movedOf(), () => { exitSafe(res); res.status(500).json({ error: `${what} was not imported (${failed}) — the file it had stands${applied.length ? `; imported before it: ${applied.join(', ')}` : ''}`, code: 'credential_not_written', what: key, applied }); });";   // stale-pins: kept (U2 as lined — the red's own copy of the line this follow replaced)
+const NEWLINE = "        if (failed) return afterAll(movedOf(), () => { exitSafe(res); res.status(500).json({ error: `${what} was not imported (${failed}) — the file it had stands${applied.length ? `; imported before it: ${applied.join(', ')}` : ''}${setAsideSaid.length ? `; set aside first under a dated name (kept whole, nothing deleted): ${setAsideSaid.join(', ')}` : ''}`, code: 'credential_not_written', what: key, errCode: failed, applied, ...(setAsideSaid.length ? { setAside: setAsideSaid } : {}) }); });";
 const WRITE_LINE = "      FCM.renameSynced(`${file}.${process.pid}.tmp`, file, JSON.stringify(obj), { mode: 0o600, where: `[import] ${what}`, say: (l) => console.warn(l) });";
 const CALL_LINE = '        const failed = importCredential(file, sens[key], what);';
 
@@ -99,16 +101,46 @@ console.log('§2 a FAILED write: answered by name, the old file stands, no temp,
     console.warn = (...x) => { warns.push(x.map(String).join(' ')); };
     let a; try { a = await call(R, 'post', '/api/config/import', { body: importBody(['claudeCreds', 'codexCreds']), headers: PAGE_HEADERS }); } finally { fs.openSync = o; fs.fsyncSync = s; fs.writeFileSync = w; console.warn = cw; }
     const words = JSON.stringify(a.body || a);
-    return { status: a.status, threw: a.threw || null, code: a.body && a.body.code, what: a.body && a.body.what, error: a.body && a.body.error, kept: fs.readFileSync(CLAUDE, 'utf8') === 'THE OLD SIGN-IN', temps: temps(path.dirname(CLAUDE)), codex: fs.existsSync(CODEX),
+    return { status: a.status, threw: a.threw || null, code: a.body && a.body.code, what: a.body && a.body.what, errCode: a.body && a.body.errCode, error: a.body && a.body.error, kept: fs.readFileSync(CLAUDE, 'utf8') === 'THE OLD SIGN-IN', temps: temps(path.dirname(CLAUDE)), codex: fs.existsSync(CODEX),
       bytesSaid: words.includes(SECRET) || warns.some((l) => l.includes(SECRET)), pathSaid: words.includes(HOME) || warns.some((l) => l.includes(HOME)), said: warns.filter((l) => /\[import\] the Claude Code sign-in was not imported \(EIO\)/.test(l)).length };
   };
   const t = await run(fresh(), 'tip');
-  ok(t.status === 500 && t.code === 'credential_not_written' && t.what === 'claudeCreds' && /^the Claude Code sign-in was not imported \(EIO\) — the file it had stands/.test(t.error || ''),
+  ok(t.status === 500 && t.code === 'credential_not_written' && t.what === 'claudeCreds' && t.errCode === 'EIO' && /^the Claude Code sign-in was not imported \(EIO\) — the file it had stands/.test(t.error || ''),
     'the person is answered BY NAME: which sign-in was not imported and the code (500, credential_not_written)', t);
   ok(t.kept && t.temps.length === 0 && t.codex === false, 'the old file stands byte for byte, no temp is left, and the import stopped there (the Codex sign-in was not written)', t);
   ok(t.bytesSaid === false && t.pathSaid === false && t.said === 1, 'no credential byte and no path in the answer or the journal; the journal says the sign-in and the code, once', t);
   const rel = await run(M.load(PREL, anchored(PSRC, CALL_LINE, '        fs.writeFileSync(file, JSON.stringify(sens[key]), { mode: 0o600 }); const failed = null;   /* the plant: the release\'s step */', 'imp-release-step'), 'imp-release-step'), 'red');
   ok(rel.threw === 'EIO' && rel.code !== 'credential_not_written', `RED (the release's step): the failed write throws out of the route (${rel.threw}) — no answer by name`, rel);
+}
+
+console.log('§2b (主开发 r6854) a failed RENAME; the stores set aside first are SAID with the failure');
+{
+  reset(); oldFile();
+  const d = scratchDir('impcred-2b'); roots.push(d);
+  const R = world(fresh(), d);
+  const r0 = fs.renameSync, cw = console.warn;
+  fs.renameSync = function (a, b, ...x) { if (String(b) === CLAUDE && String(a).startsWith(CLAUDE + '.')) throw Object.assign(new Error('a placed EXDEV at the rename'), { code: 'EXDEV' }); return r0.call(this, a, b, ...x); };
+  console.warn = () => { };
+  let a; try { a = await call(R, 'post', '/api/config/import', { body: importBody(['claudeCreds']), headers: PAGE_HEADERS }); } finally { fs.renameSync = r0; console.warn = cw; }
+  const rn = { status: a.status, code: a.body && a.body.code, errCode: a.body && a.body.errCode, kept: fs.readFileSync(CLAUDE, 'utf8') === 'THE OLD SIGN-IN', temps: temps(path.dirname(CLAUDE)) };
+  ok(rn.status === 500 && rn.code === 'credential_not_written' && rn.errCode === 'EXDEV' && rn.kept && rn.temps.length === 0, 'a failed RENAME: answered by name with the rename\'s own code, the old file stands byte for byte, no temp left (the door removes it)', rn);
+  const aside = async (P, tag) => {
+    reset(); oldFile();
+    const d2 = scratchDir('impcred-2c-' + tag); roots.push(d2);
+    fs.writeFileSync(path.join(d2, 'bookmarks.json'), 'not a list {');   // a DAMAGED store: the person's whole replace sets it aside first
+    const R2 = world(P, d2);
+    const o = fs.openSync, s = fs.fsyncSync, fds = new Set(), cw2 = console.warn;
+    fs.openSync = function (p, ...x) { const fd = o.call(this, p, ...x); if (typeof p === 'string' && p.startsWith(CLAUDE + '.') && p.includes('tmp')) fds.add(fd); return fd; };
+    fs.fsyncSync = function (fd, ...x) { if (fds.has(fd)) throw Object.assign(new Error('a placed EIO at the sync'), { code: 'EIO' }); return s.call(this, fd, ...x); };
+    console.warn = () => { };
+    let a2; try { a2 = await call(R2, 'post', '/api/config/import', { body: importBody(['claudeCreds'], { bookmarks: [] }), headers: PAGE_HEADERS }); } finally { fs.openSync = o; fs.fsyncSync = s; console.warn = cw2; }
+    return { status: a2.status, setAside: (a2.body && a2.body.setAside) || null, said: /; set aside first under a dated name \(kept whole, nothing deleted\): bookmarks\.json/.test((a2.body && a2.body.error) || ''), asideKept: fs.readdirSync(d2).filter((n) => n.startsWith('bookmarks') && n !== 'bookmarks.json').length };
+  };
+  const t2 = await aside(fresh(), 'tip');
+  ok(t2.status === 500 && Array.isArray(t2.setAside) && t2.setAside.includes('bookmarks.json') && t2.said && t2.asideKept >= 1,
+    'the store this import set aside FIRST (a damaged bookmarks.json, kept whole under a dated name) is said with the failure — in the words and as setAside', t2);
+  const r2 = await aside(M.load(PREL, anchored(PSRC, NEWLINE, OLDLINE + '   /* the plant: U2 as lined (ffc92194a) — the set-aside part dropped */', 'imp-no-aside'), 'imp-no-aside'), 'red');
+  ok(r2.asideKept >= 1 && r2.setAside === null && r2.said === false, 'RED (U2 as lined, the set-aside part dropped): a store moved aside and nothing says so', r2);
 }
 
 console.log('§3 no folder is made at a read; the first save makes it (the store hold\'s direct write)');
@@ -125,6 +157,9 @@ console.log('§3 no folder is made at a read; the first save makes it (the store
   const t = await run(fresh(), 'tip');
   ok(t.get === 200 && t.userState === 200 && t.absentAfterReads === true, 'the first reads (the settings, the conversation list) answer and make NO folder — a folder not there is a first run', t);
   ok(t.save === 200 && t.saved === 'a first save', 'the first save makes the folder and lands (the store hold\'s direct write — nothing else makes it now)', t);
+  // RED (主开发 r6854 (3)): the release's folder making put back AT THE READ (a copy) — «no folder at a read» fails on it
+  const MK = await run(M.load(PREL, anchored(PSRC, '    if (!_settingsRead) { settingsHold.readAtStart(); _settingsRead = true; }', '    if (!_settingsRead) { fs.mkdirSync(dataDir, { recursive: true }); settingsHold.readAtStart(); _settingsRead = true; } /* the plant: the release\'s folder made at the read */', 'p-mk-at-read'), 'p-mk-at-read'), 'red-mk');
+  ok(MK.absentAfterReads === false, 'RED (the release\'s folder made at the read, put back in a copy): the folder exists after the first reads — the leg above fails on it', MK);
   // RED: the store hold whose direct write makes no folder, in a closed world (the persistence copy requires that copy)
   const NOMK = M.write(SHREL, anchored(SHSRC, '    fs.mkdirSync(path.dirname(file), { recursive: true });\n', '    /* the plant: the direct write makes no folder */\n', 'sh-nomk'), 'sh-nomk', { name: 'store-hold-nomk' });
   const PR = M.load(PREL, anchored(PSRC, "const SH = require('../store-hold.js');", `const SH = require(${JSON.stringify(NOMK)});`, 'p-nomk'), 'p-nomk');

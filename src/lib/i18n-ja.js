@@ -16678,4 +16678,7 @@ export default {
   "Connections (command-line tools with their own sign-in)": "接続（独自のサインインを持つコマンドラインツール）",   // row B-2565 «Connections» U1 (lane bl-tests-chrome): the switch
   "ON: you may declare a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in. OFF (the default): nothing can be declared, changed or removed.": "オン：サインインを自分のフォルダーに保持するコマンドラインツールを宣言できます。VibeSpace はそのサインインをコピーも読み取りもしません。オフ（既定）：何も宣言・変更・削除できません。",   // row B-2565 «Connections» U1 (lane bl-tests-chrome): the switch
   "your declared connections": "宣言した接続",   // row B-2565 «Connections» U1 (lane bl-tests-chrome): the store's plain name while held
+  "{which} were not imported ({code}) — the file you had stands.": "{which}はインポートされませんでした（{code}）— 元のファイルはそのまま残っています。",   // B-574d U2's follow (lane bl-windows, 主开发 r6854 (2)): the import's sign-in write that failed, in the reader's language
+  "Imported before them: {sections}.": "それより前にインポート済み：{sections}。",   // B-574d U2's follow (lane bl-windows, 主开发 r6854 (2)): the import's sign-in write that failed, in the reader's language
+  "Set aside first under a dated name, kept whole: {files}.": "先に日付付きの名前で退避し、そのまま保管しています：{files}。",   // B-574d U2's follow (lane bl-windows, 主开发 r6854 (2)): the import's sign-in write that failed, in the reader's language
 };

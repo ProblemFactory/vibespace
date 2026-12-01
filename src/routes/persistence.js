@@ -2302,7 +2302,9 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       for (const [key, file, what] of [['claudeCreds', CLAUDE_CREDS, 'the Claude Code sign-in'], ['codexCreds', CODEX_CREDS, 'the Codex sign-in']]) {
         if (!includeSensitive.includes(key) || !sens[key]) continue;
         const failed = importCredential(file, sens[key], what);
-        if (failed) return afterAll(movedOf(), () => { exitSafe(res); res.status(500).json({ error: `${what} was not imported (${failed}) — the file it had stands${applied.length ? `; imported before it: ${applied.join(', ')}` : ''}`, code: 'credential_not_written', what: key, applied }); });
+        // (U2's follow, 主开发 r6854 (1)): the stores this import had ALREADY set aside under a dated name are said too, as the release's
+        // stop said them — a person must know a store was moved aside; `errCode` + `setAside` let the page say it in the reader's language
+        if (failed) return afterAll(movedOf(), () => { exitSafe(res); res.status(500).json({ error: `${what} was not imported (${failed}) — the file it had stands${applied.length ? `; imported before it: ${applied.join(', ')}` : ''}${setAsideSaid.length ? `; set aside first under a dated name (kept whole, nothing deleted): ${setAsideSaid.join(', ')}` : ''}`, code: 'credential_not_written', what: key, errCode: failed, applied, ...(setAsideSaid.length ? { setAside: setAsideSaid } : {}) }); });
         applied.push(key);
       }
       if (includeSensitive.includes('hosts') && sens.hosts) {

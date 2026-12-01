@@ -16679,4 +16679,7 @@ export default {
   "Connections (command-line tools with their own sign-in)": "连接（自带登录的命令行工具）",   // row B-2565 «Connections» U1 (lane bl-tests-chrome): the switch
   "ON: you may declare a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in. OFF (the default): nothing can be declared, changed or removed.": "开启：可以声明一个把登录保存在自己文件夹里的命令行工具。VibeSpace 从不复制或读取那份登录。关闭（默认）：不能声明、修改或删除任何连接。",   // row B-2565 «Connections» U1 (lane bl-tests-chrome): the switch
   "your declared connections": "你声明的连接",   // row B-2565 «Connections» U1 (lane bl-tests-chrome): the store's plain name while held
+  "{which} were not imported ({code}) — the file you had stands.": "{which}未能导入（{code}）——你原来的文件保持不变。",   // B-574d U2's follow (lane bl-windows, 主开发 r6854 (2)): the import's sign-in write that failed, in the reader's language
+  "Imported before them: {sections}.": "在此之前已导入：{sections}。",   // B-574d U2's follow (lane bl-windows, 主开发 r6854 (2)): the import's sign-in write that failed, in the reader's language
+  "Set aside first under a dated name, kept whole: {files}.": "已先以带日期的名字另存，完整保留：{files}。",   // B-574d U2's follow (lane bl-windows, 主开发 r6854 (2)): the import's sign-in write that failed, in the reader's language
 };
