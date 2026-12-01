@@ -295,6 +295,11 @@ const STORED_WORDS_LEGACY = Object.freeze({
   // «who — what» rows a hub up to 2.369.426 filed stay drawable
   'vault-blocked-head': Object.freeze({ left: '2.369.428', filedBy: 'src/server/vault-hooks.js', key: 'The vault is locked — waiting on it: {who}. Enter the second password to unlock.' }),
   'vault-blocked-row': Object.freeze({ left: '2.369.428', filedBy: 'src/server/vault-hooks.js', key: '{who} — {what}' }),
+  // B-edbe (lane bl-scratch, 主开发 r7240): a parked mount is tried again by itself — its item says the next try now; the words of the
+  // parked item a hub up to 2.369.427 filed stay drawable (B-5ce7's: «kept disconnected», «does not reconnect it by itself»)
+  'mount-park-text': Object.freeze({ left: '2.369.427', filedBy: 'src/server/mount-for-you.js', key: 'Storage {name} is kept disconnected: its listing hung {n} times in a row while {provider} answered' }),
+  'mount-park-text-noprov': Object.freeze({ left: '2.369.427', filedBy: 'src/server/mount-for-you.js', key: 'Storage {name} is kept disconnected: its listing hung {n} times in a row while its provider answered' }),
+  'mount-park-detail': Object.freeze({ left: '2.369.427', filedBy: 'src/server/mount-for-you.js', key: 'A reconnect usually hangs it again, so VibeSpace does not reconnect it by itself. Anything written into its folder meanwhile stays on this machine and is moved aside at the next connect. Press Reconnect when it should be tried again.' }),
   // B-574d (lane nl-paired, 主开发 r5047): a machine pinning this hub whose key it could not read — the item's detail says what to check and
   // when it is read again now; the detail a hub up to 2.369.422 filed stays drawable (r5422: the last release that stored it — the hotfix
   // 2.369.422 still stores it; the row moved onto the train's first candidate by r5384 named 2.369.421)

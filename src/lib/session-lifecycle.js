@@ -321,7 +321,11 @@ export function installSessionLifecycle(App, ctx = {}) {
         const folderWaits = (msg.code === 'vault_locked' && !!msg.cwd && !hostId) || msg.code === 'mount_down';
         if (msg.code === 'vault_locked' && !folderWaits) { try { window.dispatchEvent(new CustomEvent('vs-vault-door')); } catch { } }   // lane vault-e2e-password-fix-r2: a machine's session waits for the vault — its door
         const where = { name: msg.waitsFor || msg.cwd };
-        const folderWords = !folderWaits ? '' : msg.code === 'mount_down' && msg.held   // r3360: a mounts list held — the folder MAY be on a mount
+        // B-edbe (主开发 r7242 (c)): a PARKED storage — the door's own sentence (its next try in the reader's clock), said where the person
+        // started; the toast below keeps the row's door («Show in Remote»)
+        const parkedWords = (p, t) => { const at = Number(p && p.at) > 0 ? when(Number(p.at)) : '', name = (p && p.name) || ''; return p && p.stopped ? t('“{name}” is disconnected: its provider refused the sign-in — sign in again on its row.', { name }) : (p && p.trying) || !(Number(p && p.at) > 0) ? t('“{name}” is reconnecting by itself (its listing kept hanging) — trying now; press Connect on its row to try again.', { name }) : t('“{name}” is reconnecting by itself (its listing kept hanging) — the next try is at {at}; press Connect on its row to try now.', { name, at }); };
+        const folderWords = !folderWaits ? '' : msg.code === 'mount_down' && msg.parked ? parkedWords({ ...msg.parked, name: msg.waitsFor || '' }, t)
+          : msg.code === 'mount_down' && msg.held   // r3360: a mounts list held — the folder MAY be on a mount
           ? (resumeId ? t('This conversation’s folder may be on a mount: VibeSpace cannot read its list of mounts right now — nothing was started and nothing was made there; resume it once the list reads again.') : t('The folder may be on a mount: VibeSpace cannot read its list of mounts right now — start again once it reads.'))
           : msg.code === 'mount_down'
           ? (resumeId ? t('This conversation\u2019s folder is on {name}, which is not mounted right now \u2014 nothing was started; resume it once the mount is back.', where) : t('The folder is on {name}, which is not mounted right now \u2014 start again once it is back.', where))

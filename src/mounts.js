@@ -869,7 +869,7 @@ class MountManager {
         canCephShare: this.canCephShare(m),
         path: this.pathOf(m), desired: m.desired, expiresAt: m.expiresAt || null,
         mounted: this.isMounted(m), error: this._errors.get(m.id) || null, ...this._errorCodeOf(m.id),
-        parked: m.parked ? { at: m.parked.at, verdict: m.parked.verdict } : null,   // B-5ce7: kept disconnected until the person's Reconnect
+        parked: m.parked ? { at: m.parked.at, verdict: m.parked.verdict, n: m.parked.n || 1, nextAt: m.parked.nextAt || 0, trying: !!m.parked.trying, stopped: m.parked.stopped || null } : null,   // B-5ce7 + B-edbe: parked, tried again by itself at nextAt
         ...(BOX_CIPHERTEXT_RE.test(JSON.stringify(conn)) && keyOf() ? { keyFile: keyOf() } : {}),   // { code, file } only on a refusal: a row with a secret says restore the key file
         ...((lv) => lv ? { probe: { verdict: lv.verdict, strikes: lv.strikes, lastMs: lv.lastMs } } : {})(this._liveness?.get(m.id)),   // the sweep's last verdict (lane mount-liveness)
         // A connect legitimately spends 10-25s in mount()'s window (mountpoint
@@ -1324,11 +1324,13 @@ class MountManager {
       .then((r) => !!r && !r.unknown && !!r.started && !r.timedOut && r.code !== 0 && /AccessDenied|Access Denied|status code: 403/i.test(String(r.stderr || '')), () => false);
   }
 
-  async mount(id) {
+  // B-edbe: `via` 'person' (a press, an edit, a re-authorization) | 'auto' (restore, the sweep's reconnect) | 'parkTry' (a parked
+  // mount's own try) — only the person's connect ends a park and resets its ladder
+  async mount(id, { via = 'person' } = {}) {
     { const dj = this._pressJoins?.get(id); if (dj) await dj.catch(() => { }); }   // its follow (r1890 (1)): bounded by that road itself — the trio (10 s each), the daemon's wait (8 looks 0.5 s apart, each a bounded walk) and its end; a throw in it answers by what is known, so it always settles   // B-323e (r1501 (8)): a Disconnect in flight ends first — its daemon wait would kill a new one
     // B-5ce7: a connect ends a PARK — the automatic roads (restore, the sweep's reconnect) never call mount() for a parked
     // record, so a mount() here is the person's (the Reconnect door, Connect, an edit, a re-authorization)
-    { const pm = this._state.mounts.find((x) => x.id === id); if (pm && pm.parked) this._unpark(pm, 'reconnect'); if (pm) { try { this._forgetHeldProbes(this.pathOf(pm)); } catch { } } }
+    { const pm = this._state.mounts.find((x) => x.id === id); if (pm && pm.parked && via !== 'parkTry') this._unpark(pm, 'reconnect'); if (pm && via === 'person' && pm.ladder) { delete pm.ladder; this._save(); } if (pm) { try { this._forgetHeldProbes(this.pathOf(pm)); } catch { } } }   // B-edbe: a person's Reconnect resets the count
     // One connect in flight per record — the watchdog's auto-reconnect must
     // never race a user-initiated connect (or itself).
     // A second connect JOINS the one in flight (2.369.213: one daemon per
@@ -1673,8 +1675,12 @@ class MountManager {
   // threadpool — an open file-explorer window pointed at a dead mountpoint
   // stuffed the pool during the 6s probe window and degraded the whole server
   // for minutes even with the watchdog (real outage tail).
-  blockPath(mp, ms) { (this._blockedPaths = this._blockedPaths || new Map()).set(mp, Date.now() + ms); }
-  unblockPath(mp) { this._blockedPaths?.delete(mp); }
+  blockPath(mp, ms) { (this._blockedPaths = this._blockedPaths || new Map()).set(mp, Date.now() + (this._parkHolds(mp) ? Math.max(ms, MountManager.PARK_BLOCK_MS) : ms)); }
+  unblockPath(mp) { if (this._parkHolds(mp)) return; this._blockedPaths?.delete(mp); }   // B-edbe: only _unpark lifts a parked path (it ends the park first)
+  /** B-edbe: is `mp` the path a PARKED record blocked? (an array walk, no fs) */
+  _parkHolds(mp) { for (const m of this._state?.mounts || []) { if (!m.parked) continue; let pmp = m.parked.mp || ''; if (!pmp) { try { pmp = this.pathOf(m); } catch { continue; } } if (pmp === mp) return true; } return false; }
+  /** B-edbe: the manager's clock for the park's ladder (a suite hands one in; the hub reads its own) */
+  _nowMs() { return typeof this._clockNow === 'function' ? Number(this._clockNow()) : Date.now(); }
   /** Blocked mount root containing p, or false. */
   pathBlocked(p) {
     if (!p || !this._blockedPaths?.size) return false;
@@ -2104,7 +2110,17 @@ class MountManager {
     const v = LIVENESS.livenessStep(this._liveness.get(m.id)?.state, w, rowFor(this, m));
     if (!this._state.mounts.some((x) => x.id === m.id) || (w && 'gen0' in w && this._mountGen?.get(m.id) !== w.gen0)) return { ...v, verdict: 'moved', teardown: false, park: false, dropped: true };   // B-e783: removed, or moved while its witnesses were gathered — dropped whole (no strikes, no words, no teardown; its callers see no verdict to act on)
     this._liveness.set(m.id, { state: v.state, verdict: v.verdict, strikes: v.strikes.n, lastMs: Math.round((w.list && w.list.state !== 'skipped' ? w.list.ms : w.attr?.ms) || 0), at: Date.now(), seq: (this._livenessSeq = (this._livenessSeq || 0) + 1) });   // `seq`: B-5ce7's Reconnect reads only a verdict of THIS connect (a counter, never the clock: two verdicts in one millisecond are told apart)
+    // B-edbe (主开发 r7243 (a)): THE WEDGE's EVIDENCE, strike one — the listing hung once while the provider answered: the daemon is asked
+    // to log at DEBUG through its own control socket (rclone rc options/set, as rclone's rc documentation names it); the chain
+    // broken (an alive verdict), it is set back to NOTICE (the hub's level) — the level is the daemon's own and ends with it
+    if (v.verdict === 'slow' && v.state && v.state.wedged === 1 && !(this._wedgeDebug = this._wedgeDebug || new Set()).has(m.id)) { this._wedgeDebug.add(m.id); await this._wedgeStrikeOne(m, v).catch(() => false); }
+    if (v.verdict === 'alive' && this._wedgeDebug?.delete(m.id)) await this._wedgeLogLevel(m, 'NOTICE', 'the chain broken: the listing answered').catch(() => false);
     if (v.verdict === 'alive') {
+      // B-edbe: a parked mount's TRY counts back at the sweep's first alive verdict (the root check AND a listing answered) — the
+      // park ends (path unblocked, item resolved), its ladder kept for the probation; a probation of PARK_RETRY.probationMs of alive
+      // sweeps returns the count to 0
+      if (m.parked && m.parked.trying) this._parkBack(m);
+      else if (m.ladder && this._nowMs() - Number(m.ladder.backAt || 0) >= LIVENESS.PARK_RETRY.probationMs) { delete m.ladder; this._save(); }
       if (v.unblock) this.unblockPath(mp);
       // B-5ce7 (B-f230): the stopped-process notice resolves itself at the answer — and the FIRST answer after a boot resolves one
       // a hub before this one filed (r1 #9: the said-set lives in memory)
@@ -2121,13 +2137,17 @@ class MountManager {
       // desired stays 'mounted' → the sweep's dead-mount branch reconnects with backoff; only a user Unmount ends supervision —
       // B-5ce7: unless the verdict PARKS (a wedge: the reconnect re-wedges — the flap loop): kept disconnected, said, a For-you
       // item with the Reconnect door; nothing automatic connects it again
+      // B-edbe (主开发 r7243 (b)): THE WEDGE's EVIDENCE, strike two — BEFORE the teardown, the daemon's own account of itself through its
+      // control socket, into ONE file beside its log (its path in the park's item); bounded children, never on the loop
+      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v).catch(() => null) : null;
+      this._wedgeDebug?.delete(m.id);
       await this.unmount(m.id, { internal: true });
       await this._killMountDaemon(mp);
       this._forgetHeldProbes(mp);   // r1 #11: a stuck `ls` of the OLD daemon must not read «hung (still)» on the next mount
       // r1 #10: the teardown awaited up to seconds — a person's Unmount / Remove in that window wins (no park, no backoff)
       const live = this._state.mounts.find((x) => x.id === m.id);
       if (live && live.desired === 'mounted') {
-        if (v.park) this._park(live, v, w);
+        if (v.park) this._park(live, v, w, evidence);
         else this._noteReconnectBackoff(m.id);
         // B-5ce7 (merged B-f230): its process was stopped (silent, or its storage unreachable past the ceiling) — the person
         // KNOWS it until it answers again
@@ -2299,7 +2319,7 @@ class MountManager {
     for (const m of this._state.mounts) {
       if (!m.parked) continue;
       let mp = m.parked.mp || ''; if (!mp) { try { mp = this.pathOf(m); } catch { continue; } }   // the path it was parked AT (an edit may move the record's)
-      if (mp && (rp === mp || rp.startsWith(mp + '/'))) return { id: m.id, name: m.name || m.id, mp };
+      if (mp && (rp === mp || rp.startsWith(mp + '/'))) return { id: m.id, name: m.name || m.id, mp, n: m.parked.n || 1, nextAt: m.parked.nextAt || 0, trying: !!m.parked.trying, stopped: m.parked.stopped || null };   // B-edbe: its next try
     }
     return null;
   }
@@ -2329,18 +2349,80 @@ class MountManager {
   /** B-5ce7: PARK a torn-down record — persisted (`m.parked`, so a restart keeps it disconnected), its words on the row, its
    *  path BLOCKED while parked (r1 #6: the hub's own doors answer, never write into the bare folder), and the For-you producer
    *  told (`onPark`, wired to src/server/mount-for-you.js). The record id in the journal, never its name. */
-  _park(m, v, w) {
+  _park(m, v, w, evidence = null) {
     const n = (v.strikes && v.strikes.n) || 0;
+    // B-edbe: THE LADDER — a re-park of a TRY (still parked) or a wedge inside the probation of a try that came back climbs one
+    // step; any other park starts at 1. The next try's time is persisted with the park (a restart keeps it).
+    const now = this._nowMs(), R = LIVENESS.PARK_RETRY;
+    const inProbation = !!m.ladder && now - Number(m.ladder.backAt || 0) < R.probationMs;
+    const rung = (m.parked ? Number(m.parked.n) || 1 : inProbation ? Number(m.ladder.n) || 1 : 0) + 1;
+    const firstAt = (m.parked && m.parked.firstAt) || (inProbation && m.ladder.firstAt) || now;
+    delete m.ladder;
     let provider = ''; try { provider = String(this._sourceLabel(m) || ''); } catch { }
     const mp = this.pathOf(m);
-    m.parked = { at: Date.now(), verdict: v.verdict, reason: String(v.reason || '').slice(0, 240), strikes: n, provider, mp };   // provider + path kept: the same at every re-filing, unblocked where blocked
+    m.parked = { at: now, verdict: v.verdict, reason: String(v.reason || '').slice(0, 240), strikes: n, provider, mp, n: rung, nextAt: now + LIVENESS.parkWaitMs(rung), firstAt, evidence: evidence || (m.parked && m.parked.evidence) || null };   // provider + path kept: the same at every re-filing, unblocked where blocked; B-edbe: its ladder (n wedges, the next try, the first wedge)
     this._reconnects?.delete(m.id);
     this._save();
     this.blockPath(mp, MountManager.PARK_BLOCK_MS);
     if (this._killedSaid?.delete(m.id)) { try { this.onAnswered?.(m); } catch { } }   // r1 #8: a stopped-process notice ends with the park
     this._errors.set(m.id, this._parkedWords(m));
-    console.warn(`[mounts] ${m.id} PARKED after the ${v.verdict} teardown (${n} strikes) — no automatic reconnect until the person's Reconnect`);   // the record id and the verdict only (the record-clear census)
-    try { this.onPark?.(m, { verdict: v.verdict, reason: m.parked.reason, strikes: n, provider }); } catch (e) { console.warn(`[mounts] ${m.id}: the parked notice was not filed: ${e.message}`); }
+    console.warn(`[mounts] ${m.id} PARKED after the ${v.verdict} teardown (${n} strikes) — tried again by itself in ${Math.round(LIVENESS.parkWaitMs(rung) / 60e3)} min (try ${rung})`);   // the record id and the verdict only (the record-clear census)
+    try { this.onPark?.(m, this._parkInfo(m)); } catch (e) { console.warn(`[mounts] ${m.id}: the parked notice was not filed: ${e.message}`); }
+  }
+  /** B-edbe: what the For-you item says of a park — its cause and its ladder (the next try, or the refusal that stopped the tries). */
+  _parkInfo(m) {
+    const pk = m.parked || {};
+    return { verdict: pk.verdict, reason: pk.reason, strikes: pk.strikes, provider: String(pk.provider || ''), n: pk.n || 1, nextAt: pk.nextAt || 0, firstAt: pk.firstAt || pk.at || 0, trying: !!pk.trying, stopped: pk.stopped || null, evidence: pk.evidence || null };
+  }
+  /** B-edbe: A TRY CAME BACK — the sweep's first alive verdict after it: the park ends (path unblocked, item resolved) and the
+   *  ladder is kept for the probation (a wedge inside it re-parks one step up). The record id in the journal, never its name. */
+  _parkBack(m) {
+    const n = Number(m.parked.n) || 1, firstAt = m.parked.firstAt || m.parked.at || 0;
+    this._unpark(m, 'back');
+    m.ladder = { n, backAt: this._nowMs(), firstAt };
+    this._save();
+    console.warn(`[mounts] ${m.id} back after try ${n} — the count is kept for ${Math.round(LIVENESS.PARK_RETRY.probationMs / 3600e3)} h of alive sweeps`);
+  }
+  /** B-edbe: THE PARKED MOUNT's OWN TRY, asked by the sweep's dead-mount branch (every 60 s, single-flight): at its time, ONE
+   *  whole mount through the same road as a connect (children with deadlines only), the record still parked and its path still
+   *  blocked until the sweep's first alive verdict (_parkBack); a try whose road ended without one counted and its wait
+   *  lengthened; a try that met a REFUSAL (the sign-in words) stops the tries — the person's Reconnect or Unmount ends it. */
+  async _parkTry(m) {
+    const pk = m.parked;
+    if (!pk || pk.stopped || m.desired !== 'mounted') return;
+    if (this._connecting?.has(m.id) || this._starting?.has(m.id)) return;   // its road is still in flight
+    const mp = pk.mp || this.pathOf(m), now = this._nowMs();
+    if (pk.trying) {   // the try's road ended without the alive verdict that would have ended the park: counted, the wait lengthened
+      pk.trying = false;
+      if (this._authRefused(m)) { pk.stopped = 'refused'; console.warn(`[mounts] ${m.id} parked: try ${pk.n || 1} met a refusal — no more tries until the person's Reconnect`); }
+      else { pk.n = (Number(pk.n) || 1) + 1; pk.nextAt = now + LIVENESS.parkWaitMs(pk.n); console.warn(`[mounts] ${m.id} parked: try ${pk.n - 1} did not come back — the next in ${Math.round(LIVENESS.parkWaitMs(pk.n) / 60e3)} min`); }
+      this._save(); this.blockPath(mp, MountManager.PARK_BLOCK_MS);
+      if (!pk.stopped) this._errors.set(m.id, this._parkedWords(m));
+      try { this.onPark?.(m, this._parkInfo(m)); } catch { }
+      this._notify();
+      return;
+    }
+    if (now < (Number(pk.nextAt) || 0)) return;
+    pk.trying = true; pk.triedAt = now; this._save();
+    this._errors.set(m.id, this._sayCoded(m.id, LIVENESS.wordsFor('parkedTrying', 'en', { n: pk.n || 1 }), MW.LIVE + 'parkedTrying', { n: pk.n || 1 }));
+    console.warn(`[mounts] ${m.id} parked: try ${pk.n || 1} — mounting it again`);
+    try { this.onPark?.(m, this._parkInfo(m)); } catch { }
+    this._notify();
+    // the clearing pair (a dead endpoint blocks the fresh mount), as the sweep's reconnect: by the starter, each bounded 10 s
+    if (rowFor(this, m).daemon !== false) {
+      const S = require('./server/child-starter').childStarter(), envAdd = { PATH: process.env.PATH || '' };
+      await S.run('fusermount3', ['-uz', mp], { timeoutMs: 10000, envAdd }).catch(() => null);
+      await S.run('fusermount', ['-uz', mp], { timeoutMs: 10000, envAdd }).catch(() => null);
+    }
+    await this.mount(m.id, { via: 'parkTry' }).catch(() => false);
+  }
+  /** The auth class of a row's error (a refused sign-in) — B-edbe: a parked mount's try stops on it. The SAME test as the sweep's
+   *  reconnect (_maybeAutoRemount, B-323e: a mount point's OWN refusal (mp_*) is never one): test-mount-park-tries pins the two
+   *  regular expressions as one text. */
+  _authRefused(m) {
+    const words = this._errors.get(m.id) || '', coded = this._errorCodes && this._errorCodes.get(m.id);
+    const pointOwn = !!coded && coded.words === words && /^mp_/.test(String(coded.code || ''));
+    return !pointOwn && /denied|revoked|expired|AccessDenied|SignatureDoesNotMatch|self-mount|bucket-scoped|credential|log ?in|invalid_grant|unauthorized|401|403/i.test(words);
   }
   /** B-5ce7: END a park (the person's connect / Unmount, the record removed) — the For-you item resolves (`onUnpark`). */
   _unpark(m, why) {
@@ -2366,7 +2448,9 @@ class MountManager {
   }
 
   _parkedWords(m) {
-    const N = (m.parked && m.parked.strikes) || 2, words = this._sayCoded(m.id, LIVENESS.wordsFor('wedged', 'en', { N }), MW.LIVE + 'wedged', { N });   // the one verdict that parks
+    // B-edbe: a resting park names its next try (the page words {at} in the reader's clock)
+    const N = (m.parked && m.parked.strikes) || 2, n = (m.parked && m.parked.n) || 1, at = (m.parked && m.parked.nextAt) || 0;
+    const words = this._sayCoded(m.id, LIVENESS.wordsFor('parked', 'en', { N, n, at }), MW.LIVE + 'parked', { N, n, at });   // the one verdict that parks
     (this._parkedSaid = this._parkedSaid || new Map()).set(m.id, words);
     return words;
   }
@@ -2381,7 +2465,7 @@ class MountManager {
   }
 
   async _maybeAutoRemount(m) {
-    if (m.parked) return;   // B-5ce7: a parked mount waits for the person's Reconnect — never a remount loop
+    if (m.parked) return this._parkTry(m);   // B-5ce7 + B-edbe: a parked mount is never in the remount loop — it is tried by its own ladder
     const mp = this.pathOf(m);
     if (this.pathBlocked(mp) || this._connecting?.has(m.id) || this._starting?.has(m.id)) return; // connect/start/teardown in flight
     if (m.expiresAt && Date.now() > m.expiresAt) return;             // expired — user must re-import
@@ -2405,7 +2489,7 @@ class MountManager {
       await S.run('fusermount3', ['-uz', mp], { timeoutMs: 10000, envAdd }).catch(() => null);
       await S.run('fusermount', ['-uz', mp], { timeoutMs: 10000, envAdd }).catch(() => null);
     }
-    const ok = await this.mount(m.id).catch(() => false);
+    const ok = await this.mount(m.id, { via: 'auto' }).catch(() => false);   // B-edbe: an automatic road — never resets a ladder
     if (ok) this._reconnects.delete(m.id); // mount() already cleared the error
   }
 
@@ -2505,6 +2589,108 @@ class MountManager {
     }
   }
 
+  /** B-edbe (主开发 r7243 / r7251): the evidence's bounds — the file keeps its last `keep` wedges; the stacks cut at `stacksBytes`, each
+   *  stats answer at `answerBytes`; each question bounded at `askMs`. A wedge's account: its strike one's stacks, and at strike two the
+   *  stacks + three stats answers (at most 352 KiB); the file keeps `keep` of them and never passes `capBytes` (a strike one that heals
+   *  writes no wedge's end). */
+  // THE LAW OF THE STATS (主开发 r7251, measured by the coordinator on real data at the pinned v1.69.3: every stats ask through its
+  // control socket leaves ONE more goroutine behind — the stats average loop it starts and never ends):
+  // the stats are asked `statsPerDaemon` (1) time a daemon, at strike two of a wedge, right before its teardown ends it — never at
+  // strike one, never on a timer, never by a row's status. The other caller at the release (_mountInner: a STALE daemon's vfs/queue)
+  // asks once, right before that daemon is killed. test-mount-park-tries pins every caller of the socket.
+  static EVIDENCE = Object.freeze({ keep: 3, answerBytes: 32 * 1024, stacksBytes: 128 * 1024, askMs: 3000, statsPerDaemon: 1, capBytes: 1536 * 1024 });
+  _evidenceFile(id) { return path.join(this._logDir, `${id}.evidence`); }
+  /** B-edbe: ONE rc question to the mount's own daemon over its own control socket — a child bounded at `timeoutMs`, never on the
+   *  loop. → {ok, out, ms} | {ok: false, error, ms}: a socket that does not answer is said by its words, never «nothing». */
+  async _rcAsk(m, cmd, args = [], timeoutMs = MountManager.EVIDENCE.askMs) {
+    const t0 = Date.now(), pick = this._rcSocketPick(m);
+    if (!pick.path) return { ok: false, error: `no control socket: ${pick.why}`, ms: 0 };
+    try { if (!(await fs.promises.stat(pick.path)).isSocket()) return { ok: false, error: `${pick.path} is not a socket`, ms: Date.now() - t0 }; }
+    catch { return { ok: false, error: `no control socket at ${pick.path}`, ms: Date.now() - t0 }; }
+    const r = await viaStarter(this.rcloneBin(), ['rc', '--unix-socket', pick.path, cmd, ...args], { timeoutMs, capture: true, maxBuffer: 1024 * 1024, envAdd: { PATH: process.env.PATH || '' } });
+    const ms = Date.now() - t0;
+    if (!endedOk(r)) return { ok: false, error: r && r.timedOut ? `no answer in ${timeoutMs} ms` : noAnswer(r) ? 'no answer from the starter' : String((r && r.stderr) || failWords(r)).trim().split('\n').pop(), ms };
+    return { ok: true, out: String(r.stdout || ''), ms };
+  }
+  /** B-edbe (主开发 r7268, measured by the coordinator on real data: the control socket ANSWERED through the owner's hang):
+   *  STRIKE ONE takes the runtime's stacks FIRST — the one moment sure to precede the teardown, and they cost the daemon nothing —
+   *  then asks DEBUG logging (r7243 (a)). A socket that does not answer is said (evidence too), but it is not the expected case. */
+  async _wedgeStrikeOne(m, v) {
+    const E = MountManager.EVIDENCE, why = `strike 1/${v.strikes.N}: the listing hung while the provider answered`, stacks = await this._rcStacks(m);
+    await this._evidenceWrite(m, `=== ${new Date().toISOString()} ${why} — its goroutine stacks through its control socket (/debug/pprof/goroutine?debug=1: ${stacks.ok ? 'answered' : 'no answer'} in ${stacks.ms} ms${stacks.cut ? `; cut at ${E.stacksBytes} bytes` : ''})\n${stacks.ok ? stacks.out.replace(/\n?$/, '') : `NOT answered (${stacks.error})`}\n`);
+    return this._wedgeLogLevel(m, 'DEBUG', why);
+  }
+  /** B-edbe (r7243 (a)): the daemon's log level through its socket (rc options/set {"main": {"LogLevel": …}}), said in the file. */
+  async _wedgeLogLevel(m, level, why) {
+    const r = await this._rcAsk(m, 'options/set', ['--json', JSON.stringify({ main: { LogLevel: level } })]);
+    await this._evidenceWrite(m, `=== ${new Date().toISOString()} ${why} — the daemon asked to log at ${level} through its control socket: ${r.ok ? `answered in ${r.ms} ms` : `NOT answered (${r.error})`}\n`);
+    return r.ok;
+  }
+  /** B-edbe (主开发 r7251 (2)): THE RUNTIME's OWN STACKS — the profile path the control socket serves (rclone's rc documentation at
+   *  v1.69.3: «If you use the `--rc` flag this will also enable the use of the go profiling tools on the same port.»; «See all active
+   *  go routines using» …/debug/pprof/goroutine?debug=1), read by ONE request over the socket — it costs the daemon nothing (no
+   *  stats loop), async, bounded by askMs and stacksBytes, never on the loop. → {ok, out, cut, ms} | {ok: false, error, ms} */
+  _rcStacks(m) {
+    const E = MountManager.EVIDENCE, t0 = Date.now(), pick = this._rcSocketPick(m);
+    if (!pick.path) return Promise.resolve({ ok: false, error: `no control socket: ${pick.why}`, ms: 0 });
+    return new Promise((resolve) => {
+      let done = false, n = 0, req = null, timer = null; const chunks = [];
+      const end = (r) => { if (done) return; done = true; clearTimeout(timer); try { req && req.destroy(); } catch { } resolve({ ...r, ms: Date.now() - t0 }); };
+      timer = setTimeout(() => end({ ok: false, error: `no answer in ${E.askMs} ms` }), E.askMs);
+      req = require('http').get({ socketPath: pick.path, path: '/debug/pprof/goroutine?debug=1', headers: { Host: 'localhost' } }, (res) => {
+        if (res.statusCode !== 200) { res.resume(); return end({ ok: false, error: `HTTP ${res.statusCode}` }); }
+        res.on('data', (d) => { if (n < E.stacksBytes) chunks.push(d.subarray(0, E.stacksBytes - n)); n += d.length; if (n > 4 * E.stacksBytes) end({ ok: true, out: Buffer.concat(chunks).toString(), cut: true }); });
+        res.on('end', () => end({ ok: true, out: Buffer.concat(chunks).toString(), cut: n > E.stacksBytes }));
+        res.on('error', (e) => end({ ok: false, error: String((e && e.message) || e) }));
+      });
+      req.on('error', (e) => end({ ok: false, error: String((e && (e.code || e.message)) || e) }));
+    });
+  }
+  /** B-edbe (r7243 (b) / r7251 / r7276): THE DAEMON's OWN ACCOUNT before the teardown — FIRST its full goroutine stacks (they cost it
+   *  nothing), then core/stats, vfs/queue, core/memstats (each named by rclone's rc documentation at v1.69.3), each a child of askMs —
+   *  the stats ONCE a daemon (the law above: a second account of the same daemon asks only its stacks).
+   *  NEVER vfs/stats (主开发 r7276, measured by the coordinator on real data): at v1.69.3 it walks the folder tree (vfs.root.walk),
+   *  taking each cached folder's lock and holding it on the way down, so under a provider's throttle it waits on the folder whose read
+   *  waits in the pacer — holding the root's lock, which hangs every attribute read of the mount. The three kept wait on no folder's
+   *  lock: vfs/queue takes the write-back's own mutex, core/stats the accounting's, core/memstats none. → the file's path */
+  async _wedgeEvidence(m, v) {
+    const E = MountManager.EVIDENCE, asks = ['core/stats', 'vfs/queue', 'core/memstats'];
+    const key = `${m.id}:${this._mountGen?.get(m.id) ?? 0}`, asked = (this._statsAsked = this._statsAsked || new Map());   // the daemon: its record and its generation
+    const stats = (asked.get(key) || 0) < E.statsPerDaemon;
+    const stacks = await this._rcStacks(m);
+    let text = `=== ${new Date().toISOString()} strike ${v.strikes.n}/${v.strikes.N}, before the teardown — the daemon's own account of itself through its control socket\n`;
+    text += `--- its goroutine stacks (/debug/pprof/goroutine?debug=1: ${stacks.ok ? 'answered' : 'no answer'} in ${stacks.ms} ms${stacks.cut ? `; cut at ${E.stacksBytes} bytes` : ''})\n${stacks.ok ? stacks.out.replace(/\n?$/, '') : `NOT answered (${stacks.error})`}\n`;
+    if (!stats) { text += `--- its stats: not asked again of this daemon (once a daemon: each ask leaves a goroutine in it)\n--- end of this wedge's account\n`; return this._evidenceWrite(m, text, { wedge: true }); }
+    asked.set(key, (asked.get(key) || 0) + 1);
+    const answers = await Promise.all(asks.map((c) => this._rcAsk(m, c)));
+    asks.forEach((c, i) => {
+      const a = answers[i], body = a.ok ? a.out : `NOT answered (${a.error})`, cut = Buffer.byteLength(body) > E.answerBytes;
+      text += `--- ${c} (${a.ok ? 'answered' : 'no answer'} in ${a.ms} ms${cut ? `; cut at ${E.answerBytes} bytes` : ''})\n${cut ? Buffer.from(body).subarray(0, E.answerBytes).toString() : body.replace(/\n?$/, '')}\n`;
+    });
+    text += "--- end of this wedge's account\n";
+    return this._evidenceWrite(m, text, { wedge: true });
+  }
+  /** B-edbe: the evidence file, ONE per mount beside its log, mode 0600, never sent anywhere: a wedge's account opens a section
+   *  («=== … strike n/N, before the teardown»); only the last `keep` wedges are kept (a strike one's line belongs to the wedge it
+   *  precedes). Off the loop: fs.promises, a temp then a rename. → the path */
+  async _evidenceWrite(m, text, { wedge = false } = {}) {
+    const f = this._evidenceFile(m.id), E = MountManager.EVIDENCE;
+    let old = ''; try { old = await fs.promises.readFile(f, 'utf8'); } catch { }
+    let next = old + text;
+    if (wedge) {
+      const ends = [...next.matchAll(/^--- end of this wedge's account$/gm)].map((x) => x.index + x[0].length + 1);   // each wedge's end
+      if (ends.length > E.keep) next = next.slice(ends[ends.length - E.keep - 1]);
+    }
+    // and never past capBytes: the oldest sections go first, cut at a section's start
+    if (Buffer.byteLength(next) > E.capBytes) { const from = Buffer.from(next).subarray(Buffer.byteLength(next) - E.capBytes).toString(); const k = from.indexOf('\n=== '); next = k >= 0 ? from.slice(k + 1) : ''; }
+    await fs.promises.mkdir(this._logDir, { recursive: true });
+    const tmp = `${f}.${process.pid}.tmp`;
+    const fh = await fs.promises.open(tmp, 'w', 0o600);
+    try { await fh.writeFile(next); await fh.sync(); } finally { await fh.close(); }   // synced before its name (the census's synced-in-place)
+    await fs.promises.chmod(tmp, 0o600);
+    await fs.promises.rename(tmp, f);
+    return f;
+  }
   /** The owner's rclone daemon, asked for its own stats over its rc socket (a SEAM: nothing in the sweep calls it
    *  yet). `core/stats` (transfers, errors, retries) + `vfs/queue` (the dirty items still to upload), each ONE
    *  `rclone rc` child bounded at `timeoutMs` — never on the loop. → {stats, queue} | {error}. */
@@ -2903,12 +3089,12 @@ class MountManager {
     for (const m of this._state.mounts) {
       if (m.desired !== 'mounted') continue;
       if (m.parked) {   // B-5ce7: kept disconnected across a restart — said, its path blocked, its For-you item re-filed (merged)
-        try { this.onPark?.(m, { verdict: m.parked.verdict, reason: m.parked.reason, strikes: m.parked.strikes, provider: String(m.parked.provider || '') }); } catch { }
+        try { this.onPark?.(m, this._parkInfo(m)); } catch { }   // B-edbe: with its ladder
         continue;
       }
       if (m.expiresAt && Date.now() > m.expiresAt) { this._errors.set(m.id, 'credential expired'); continue; }
       if (this.isMounted(m)) continue; // adopted — detached rclone survived
-      try { await this.mount(m.id); } catch (e) { this._errors.set(m.id, this._sayE(m.id, e)); }
+      try { await this.mount(m.id, { via: 'auto' }); } catch (e) { this._errors.set(m.id, this._sayE(m.id, e)); }   // B-edbe: the boot's restore is automatic
     }
     this._notify();
   }

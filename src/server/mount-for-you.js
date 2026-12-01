@@ -13,10 +13,17 @@
 const i18nKey = (s) => s;   // a DECLARED human-visible string (scripts/i18n-extract.mjs): zh + ja beside the mount-health entries
 const ITEM_KEY = 'mounts';
 const TYPE = 'mount-reconnect';
-const TEXT = i18nKey('Storage {name} is kept disconnected: its listing hung {n} times in a row while {provider} answered');
+// B-edbe (主开发 r7240 / r7243, the owner's word): a parked mount is TRIED AGAIN BY ITSELF — the ONE item says its next try ({at}, this
+// machine's clock) and the try's number; a try updates it in place (the itemKey merges: no new filing, no toast); a try that met a
+// refusal says the sign-in words
+const TEXT = i18nKey('Storage {name} is disconnected: its listing hung {n} times in a row while {provider} answered — VibeSpace tries again by itself at {at} (try {t})');
 // no provider label known: a WHOLE sentence of its own (translated as one) — never a protocol value or an English filler in a zh / ja one
-const TEXT_NOPROV = i18nKey('Storage {name} is kept disconnected: its listing hung {n} times in a row while its provider answered');
-const DETAIL = i18nKey('A reconnect usually hangs it again, so VibeSpace does not reconnect it by itself. Anything written into its folder meanwhile stays on this machine and is moved aside at the next connect. Press Reconnect when it should be tried again.');
+const TEXT_NOPROV = i18nKey('Storage {name} is disconnected: its listing hung {n} times in a row while its provider answered — VibeSpace tries again by itself at {at} (try {t})');
+const TEXT_TRYING = i18nKey('Storage {name} is disconnected: VibeSpace is trying to reconnect it now (try {t}) — its folder stays closed until it answers');
+const TEXT_REFUSED = i18nKey('Storage {name} is disconnected: its provider refused the sign-in when VibeSpace tried again — sign in again to reconnect it');
+const DETAIL = i18nKey('A reconnect often hangs it again, so VibeSpace waits longer between its own tries: {first} minutes at first, at most {cap} minutes. Anything written into its folder meanwhile stays on this machine and is moved aside at the next connect. Press Reconnect to try now.');
+const SINCE = i18nKey('Its listing has hung {k} times in a row since {since}.');
+const EVIDENCE = i18nKey('What the mount said of itself while it hung is kept on this machine in {path}.');
 // the merged B-f230 (the mount's STARTING state too): what the person must KNOW, said once and kept until it is over —
 //   KILLED: the mount's own process stopped answering and was stopped to keep VibeSpace responsive (it reconnects by itself;
 //           the notice resolves itself at the mount's next answer, a park, an Unmount, the record removed);
@@ -46,14 +53,20 @@ const namesOf = (need) => {
 };
 const SWAP_L2 = i18nKey('Re-authorize opens the first; this item resolves when none is left.');
 const { clientSwapStep } = require('../client-swap-step.js');
+const LIVENESS = require('../mount-liveness.js');   // B-edbe: the ladder's ONE place (its numbers in the item's words) and its clock words
 
 /** The item's words (PURE): {text, detail, i18n} — the record's own name, the provider's label, the strikes. */
 function itemOf(m, info = {}) {
   const provider = String(info.provider || '');
-  const key = provider ? TEXT : TEXT_NOPROV;
-  const params = { name: String((m && (m.name || m.id)) || ''), n: String(Number(info.strikes) || 2), ...(provider ? { provider } : {}) };
-  const fill = (s) => s.replace(/\{(\w+)\}/g, (_, k) => params[k]);
-  return { text: fill(key), detail: DETAIL, i18n: { text: { key, params }, detail: [{ key: DETAIL }] } };
+  const key = info.stopped ? TEXT_REFUSED : info.trying ? TEXT_TRYING : provider ? TEXT : TEXT_NOPROV;
+  const params = { name: String((m && (m.name || m.id)) || ''), n: String(Number(info.strikes) || 2), t: String(Number(info.n) || 1), at: LIVENESS.clockOf(info.nextAt, 'en'), ...(provider ? { provider } : {}) };
+  const fill = (s, p) => s.replace(/\{(\w+)\}/g, (_, k) => (p[k] != null ? p[k] : ''));
+  // the detail's lines: the ladder (its numbers read from the ONE place), the count after sayAfter wedges, the evidence's path
+  const R = LIVENESS.PARK_RETRY, dp = { first: String(Math.round(R.stepsMs[0] / 60e3)), cap: String(Math.round(R.stepsMs[R.stepsMs.length - 1] / 60e3)) };
+  const lines = [{ key: DETAIL, params: dp }];
+  if ((Number(info.n) || 1) > R.sayAfter) lines.push({ key: SINCE, params: { k: String(Number(info.n) || 1), since: require('../foryou-actions.js').clockWords(Number(info.firstAt) || 0) } });   // the For-you module's own clock words, never a sliced ISO time
+  if (info.evidence) lines.push({ key: EVIDENCE, params: { path: String(info.evidence) } });
+  return { text: fill(key, params), detail: lines.map((l) => fill(l.key, l.params || {})).join(' '), i18n: { text: { key, params }, detail: lines } };
 }
 
 function create({ getUserTodos, mountCount = () => 0, log = () => { }, onReopen = null }) {

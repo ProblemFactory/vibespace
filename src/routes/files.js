@@ -164,9 +164,9 @@ router.use((req, res, next) => {
   if (!raw || req.query.host || req.body?.host) return next();
   let p; try { p = safePath(String(raw)); } catch { return next(); }
   if (mounts.pathBlocked(p)) {
-    // B-5ce7 cure: a PARKED mount says so and names its doors (nothing reconnects it by itself — «try again» would be false)
+    // B-5ce7 cure + B-edbe: a PARKED mount says so, its next try (it is tried again by itself, on its ladder) and its door
     const pk = mounts.parkedAt?.(p);
-    if (pk) return res.status(503).json({ error: require('../mount-door.js').parkedSentence(pk.name), code: 'storage_parked', params: { name: pk.name } });
+    if (pk) return res.status(503).json({ error: require('../mount-door.js').parkedSentence(pk.name, pk), code: 'storage_parked', params: { name: pk.name, at: pk.nextAt || 0, trying: !!pk.trying, stopped: pk.stopped || null } });   // B-edbe: its next try (the page words it in the reader's clock)
     return res.status(503).json({ error: require('../mount-door.js').sentenceFor(p) });   // the door's own words (one spelling)
   }
   // A registered storage that is NOT mounted: its mount point is a bare local

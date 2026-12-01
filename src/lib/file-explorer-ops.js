@@ -97,8 +97,9 @@ export function fsErrorText(d) {
   if (d && d.code === 'read_failed_after_landed') return p.move ? t('{why} — the file now stands whole at {dest} (its size matched); the move kept its source', { why: p.why || '', dest: p.dest || '' }) : t('{why} — the file now stands whole at {dest} (its size matched)', { why: p.why || '', dest: p.dest || '' });
   if (d && d.code === 'file_not_there') return t('there is no such file yet');   // r1733 (6): the looks hold every worker: one press, one worker
   if (d && d.code === 'storage_path_hung') return t('this folder or file did not answer in time — try again in {s} s', { s: (d.params && d.params.s) || 30 });   // B-23e5
-  // B-5ce7's cure: a PARKED storage's folder — its name and its doors, in the reader's language (src/routes/files.js storage_parked)
-  if (d && d.code === 'storage_parked') return t('“{name}” is kept disconnected (its listing kept hanging) — press Connect on its row, or Reconnect in For you.', { name: p.name || '' });
+  // B-5ce7's cure: a PARKED storage's folder — its name and its doors, in the reader's language (src/routes/files.js storage_parked);
+  // B-edbe (主开发 r7240's named exception, this one row): it is tried again by itself — its next try in the reader's clock
+  if (d && d.code === 'storage_parked') return ((p, t) => { const at = Number(p && p.at) > 0 ? when(Number(p.at)) : '', name = (p && p.name) || ''; return p && p.stopped ? t('“{name}” is disconnected: its provider refused the sign-in — sign in again on its row.', { name }) : (p && p.trying) || !(Number(p && p.at) > 0) ? t('“{name}” is reconnecting by itself (its listing kept hanging) — trying now; press Connect on its row to try again.', { name }) : t('“{name}” is reconnecting by itself (its listing kept hanging) — the next try is at {at}; press Connect on its row to try now.', { name, at }); })(p, t);
   // B-fcc7: a pull mount's folder while it is not mounted (src/routes/files.js pullShadowBody) — the row's state, never an empty folder
   // the B-f276 remainder (round wojcq4hn4): the machines list is HELD — said as the hold, never «offline»
   if (d && d.code === 'hosts-unread') return t('“{machine}”’s folder: {why}', { machine: p.machine || '?', why: hostsHeldWords() });

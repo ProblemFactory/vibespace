@@ -1117,7 +1117,7 @@ await section('⑦ B-5ce7', async () => {
     finally { srv.close(); }
   };
   const a = await askOn(files, PARK + '/Docs'), b = await askOn(files, SLOW);
-  ok('a parked storage\'s folder: 503 storage_parked, its name for the reader\'s language, the words naming Connect and Reconnect', a.status === 503 && a.body.code === 'storage_parked' && gateOf(a.body.params) && a.body.params.name === 'OneDrive' && a.body.error === DOOR.parkedSentence('OneDrive'), a);
+  ok('a parked storage\'s folder: 503 storage_parked, its name for the reader\'s language, the door\'s own words (B-edbe: it reconnects by itself — this stand-in names no next try)', a.status === 503 && a.body.code === 'storage_parked' && a.body.params && a.body.params.name === 'OneDrive' && a.body.error === DOOR.parkedSentence('OneDrive', { id: 'od', name: 'OneDrive', mp: PARK }), a);
   ok('…a storage merely blocked (connecting, slow) keeps «try again in a moment»', b.status === 503 && b.body.error === DOOR.SENTENCE && !b.body.code, b);
   // RED CONTROL: the files router's parked branch removed (a patched copy) — the parked folder says «try again» again
   const from = "    const pk = mounts.parkedAt?.(p);\n    if (pk) return res.status(503).json(";

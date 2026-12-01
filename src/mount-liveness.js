@@ -25,6 +25,18 @@ const DEFAULTS = Object.freeze({
 });
 const FLOORS = Object.freeze({ strikes: 2, wedgedStrikes: 2 });
 
+/** B-edbe (主开发 r7240 / r7243 — the coordinator's numbers, the owner's word «重试应该更频繁»; in ONE place): A PARKED MOUNT IS
+ *  TRIED AGAIN BY ITSELF. The first try TWO minutes after the park, then 5, 10, 20, 40, capped at 60 minutes; a try counts BACK
+ *  only at the sweep's first alive verdict; the count returns to 0 after a probation of TWO hours of alive sweeps; after
+ *  `sayAfter` wedges in a row the item says the count and the first wedge's time (still trying at the cap). The hub's loop is
+ *  safe at this pace: every step of a try is a child with its deadline (src/mounts.js _parkTry). */
+const PARK_RETRY = Object.freeze({ stepsMs: Object.freeze([2, 5, 10, 20, 40, 60].map((min) => min * 60e3)), probationMs: 2 * 3600e3, sayAfter: 8 });
+/** The wait before the next try of a park whose ladder holds `n` wedges (n = 1: the park itself) — never 0, never past the cap. */
+function parkWaitMs(n) {
+  const k = Math.max(1, Math.floor(Number(n)) || 1), S = PARK_RETRY.stepsMs;
+  return S[Math.min(k, S.length) - 1];
+}
+
 /** A row's effective probe cell: the row's `probe` over the table's defaults; strikes never below 2. */
 function probeCell(row) {
   const own = (row && row.probe) || {};
@@ -80,6 +92,18 @@ const WORDS = Object.freeze({
     zh: '存储卡住 — 服务商有回应，但列目录连续 {N} 次挂起；已断开且不再自动重连（重连后通常会再次挂起）— 点「连接」（或「待你处理」里的「重新连接」）再试',
     ja: 'ストレージが停止状態 — プロバイダーは応答するのに一覧が {N} 回続けて止まりました。切断したまま自動では再接続しません（再接続すると通常また止まります）— 「接続」（または「あなたへ」の「再接続」）で再試行できます',
   },
+  // B-edbe: a PARKED mount is tried again by itself — its row names the next try ({at}: a time, worded in the reader's own clock
+  // and language by wordsFor) and the try's number; a try in flight says so (its folder stays closed until the sweep says alive)
+  parked: {
+    en: 'storage stuck — its listing hung {N} times in a row while the provider answered; disconnected, trying again by itself at {at} (try {n}) — Connect it to try now',
+    zh: '存储卡住 — 服务商有回应，但列目录连续 {N} 次挂起；已断开，将在 {at} 自动重试（第 {n} 次）— 点「连接」可立即重试',
+    ja: 'ストレージが停止状態 — プロバイダーは応答するのに一覧が {N} 回続けて止まりました。切断中で、{at} に自動で再試行します（{n} 回目）— 「接続」で今すぐ再試行できます',
+  },
+  parkedTrying: {
+    en: 'storage stuck — trying to reconnect it now (try {n}); its folder stays closed until it answers',
+    zh: '存储卡住 — 正在自动重新连接（第 {n} 次）；在它回应之前，文件夹保持关闭',
+    ja: 'ストレージが停止状態 — いま再接続を試しています（{n} 回目）。応答するまでフォルダーは閉じたままです',
+  },
   // the wedge whose provider answered with a REFUSAL (a dead token: the cold listing hangs, a fresh lsf says 401) — not parked:
   // the reconnect meets the refusal and says its re-authorize words (adversarial r1 #3)
   wedgedRetry: {
@@ -98,11 +122,19 @@ const WORDS = Object.freeze({
     ja: 'マウントプロセスが終了しました — 再接続しています…',
   },
 });
+/** B-edbe: a time var (`at`, epoch ms) is worded in the reader's language and clock — hours and minutes, nothing read but the value. */
+const LOCALE = Object.freeze({ en: 'en-GB', zh: 'zh-CN', ja: 'ja-JP' });
+function clockOf(ms, lang) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  // page-time: a shared CJS table (the hub's words and the page's row through src/mount-error-words.js) cannot import the page's ESM clock
+  try { return new Date(n).toLocaleTimeString(LOCALE[lang] || LOCALE.en, { hour: '2-digit', minute: '2-digit' }); } catch { return ''; }   // page-time: the table's own words, in the reader's language
+}
 function wordsFor(key, lang, vars) {
   const w = WORDS[key];
   if (!w) return '';
   const s = w[lang] || w.en;
-  return s.replace(/\{(\w+)\}/g, (_, k) => (vars && vars[k] != null ? String(vars[k]) : ''));
+  return s.replace(/\{(\w+)\}/g, (_, k) => (vars && vars[k] != null ? (k === 'at' ? clockOf(vars[k], lang) : String(vars[k])) : ''));
 }
 
 const STATES = Object.freeze(['ok', 'error', 'hung', 'skipped']);
@@ -190,4 +222,4 @@ function verdictLine(name, v, w) {
   return `[mounts] ${name} ${v.verdict}: attr ${fmt(w.attr)} · list ${fmt(w.list)} · backend ${b} · cpu ${cpu} · strike ${v.strikes.n}/${v.strikes.N}${tail}`;
 }
 
-module.exports = { DEFAULTS, probeCell, cellProblems, WORDS, wordsFor, livenessStep, verdictLine, STATES };
+module.exports = { DEFAULTS, probeCell, cellProblems, WORDS, wordsFor, clockOf, livenessStep, verdictLine, STATES, PARK_RETRY, parkWaitMs };

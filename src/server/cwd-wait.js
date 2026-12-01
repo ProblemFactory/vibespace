@@ -55,6 +55,12 @@ function downMountOf(cwd) {
   return null;
 }
 
+/** B-edbe: the PARKED record whose folder holds `cwd` (the manager's parkedAt: an array walk, no fs) — or null. */
+function parkedOf(cwd) {
+  const p = String(cwd || ''), mounts = reg.mounts;
+  return p && mounts && typeof mounts.parkedAt === 'function' ? call(() => mounts.parkedAt(p), null) : null;
+}
+
 /** B-f276 family unit 2, the reader table (r3230): a mounts list HELD (its read failed) holds an EMPTY memory because it is unread —
  *  «no mount on the path» is then unknown: the words of the list that cannot be read, or null */
 function heldListOf() {
@@ -66,8 +72,13 @@ function heldListOf() {
 }
 
 /** Why a local `cwd` waits, or cannot start, because of the mount it sits on (see the head) — or null. A MISSING folder while a mounts
- *  list is held is `mount_down` by that list's words: never «gone», never recreated (it may sit on a mount point that is not up). */
+ *  list is held is `mount_down` by that list's words: never «gone», never recreated (it may sit on a mount point that is not up).
+ *  B-edbe (主开发 r7242 (a)): a PARKED mount (resting between its own tries, or trying) is refused WHETHER ITS FOLDER STANDS OR NOT —
+ *  its own folder stays a bare directory after the internal unmount (the `test -d` passes), and a try's mount is not back before
+ *  the sweep says so: `mount_down` with the parked mark (its next try), worded by the door's own sentence. */
 function verdict(cwd, { missing = true, now = Date.now() } = {}) {
+  const pk = parkedOf(cwd);
+  if (pk) return { why: 'mount_down', root: pk.mp || null, name: String(pk.name || ''), parked: { at: Number(pk.nextAt) || 0, trying: !!pk.trying, stopped: pk.stopped || null } };
   const d = downMountOf(cwd);
   if (!d) { const held = missing ? heldListOf() : null; return held ? { why: 'mount_down', root: null, name: held, held: true } : null; }
   const f = reg.vault && typeof reg.vault.facts === 'function' ? call(() => reg.vault.facts(), null) : null;
@@ -91,7 +102,8 @@ async function whenBack(cwd, { ms = BACK_MS, now = () => Date.now(), sleep = (t)
 
 /** The refusal's words (the hub's own log and an older page; the page words it itself, src/lib/session-lifecycle.js). */
 const lockedWords = (cwd, w) => `the vault is locked — the folder ${cwd} is on ${w.name}, which opens after the owner unlocks the vault with the second password (nothing was started; the conversation resumes once it is unlocked)`;
-const downWords = (cwd, w) => (w && w.held ? `the folder ${cwd} may be on a mount: ${w.name} — nothing was started and nothing was made there (an empty folder would hide the mount); resume once it reads`   // r3360: «may be»
+const downWords = (cwd, w) => (w && w.parked ? `${require('../mount-door.js').parkedSentence(w.name, { nextAt: w.parked.at, trying: w.parked.trying, stopped: w.parked.stopped })} (nothing was started in ${cwd})`   // B-edbe: the door's own sentence
+  : w && w.held ? `the folder ${cwd} may be on a mount: ${w.name} — nothing was started and nothing was made there (an empty folder would hide the mount); resume once it reads`   // r3360: «may be»
   : `the folder ${cwd} is on ${w.name}, which is not mounted right now — nothing was started and nothing was made there (an empty folder would hide the mount); resume once it is back`);
 
 module.exports = { register, verdict, whenBack, lockedWords, downWords, HEAL_MS, BACK_MS };

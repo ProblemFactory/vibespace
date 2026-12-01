@@ -571,7 +571,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               }
               if (w && (w.why === 'vault_locked' || w.why === 'mount_down')) {
                 global.__vsEvent?.('spawn-cwd-waits', `${w.why}/${data.resume ? 'resume' : 'new'}`);
-                ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: w.why, cwd, waitsFor: w.name, ...(w.held ? { held: true } : {}), message: w.why === 'vault_locked' ? CW.lockedWords(cwd, w) : CW.downWords(cwd, w) }));
+                // B-edbe (主开发 r7242 (b)): a PARKED storage's refusal carries its mark — its next try, a try in flight, or the refusal that
+                // stopped the tries — so the page says the door's own sentence (its dictionary form) where the person started it
+                ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: w.why, cwd, waitsFor: w.name, ...(w.held ? { held: true } : {}), ...(w.parked ? { parked: w.parked } : {}), message: w.why === 'vault_locked' ? CW.lockedWords(cwd, w) : CW.downWords(cwd, w) }));
                 break;
               }
             }

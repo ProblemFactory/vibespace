@@ -100,7 +100,7 @@ const cuts = [
   ['turnWait', "{ this._cantTell?.delete(this.pathOf(m)); return false; }", "{ if (!globalThis.__mpCut.turnWait) this._cantTell?.delete(this.pathOf(m)); return false; }"],
   ['desired', "      m.desired = 'mounted'; this._save();   // re-authorize's bounce", "      if (!globalThis.__mpCut.desired) { m.desired = 'mounted'; this._save(); }   // re-authorize's bounce"],
   ['spawnErr', " && !r.spawnErr; }", " && (globalThis.__mpCut.spawnErr || !r.spawnErr); }"],
-  ['bumpEarly', "  async mount(id) {\n", "  async mount(id) {\n    if (globalThis.__mpCut.bumpEarly) this._bumpGen(id);\n"],
+  ['bumpEarly', "  async mount(id, { via = 'person' } = {}) {\n", "  async mount(id, { via = 'person' } = {}) {\n    if (globalThis.__mpCut.bumpEarly) this._bumpGen(id);\n"],   // B-edbe: mount() takes its `via`
   ['adoptStrict', "await this._daemonPids(mp, { strict: true })", "await this._daemonPids(mp, { strict: !globalThis.__mpCut.adoptStrict })"],
   ['realBound', "      await read(null, p);   // bounded like every read of the walk", "      await (globalThis.__mpCut.realBound ? p : read(null, p));"],
   ['realOne', "const p = this._logDirRealP || (this._logDirRealP = ", "const p = (globalThis.__mpCut.realOne ? null : this._logDirRealP) || (this._logDirRealP = "],

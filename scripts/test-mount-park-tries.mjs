@@ -1,0 +1,336 @@
+#!/usr/bin/env node
+// test-mount-park-tries — B-edbe (lane bl-scratch, 主开发 r7236 / r7240 / r7242 / r7243; the owner's ask of 12-01: «a mount that
+// wedges is parked and then never tried again»; the owner's word «重试应该更频繁»): A PARKED MOUNT IS TRIED AGAIN BY ITSELF. FAST, in-process:
+// the REAL MountManager over stand-ins (a mount program whose listing hangs while a fresh check of the provider answers; no mount of
+// any kind), a clock the suite HANDS IN (mm._clockNow — never a sleep), a recording child starter (no process is started).
+//   (a) a parked mount is tried at its ladder's first step (2 min of the handed clock), not before
+//   (b) a try that wedges again is re-parked one step up (n 2, the next at +5 min); the ladder 2 · 5 · 10 · 20 · 40 · 60 (the cap)
+//   (c) a try counts BACK only at the sweep's first alive verdict — never at its mount() (the park, the path's block, the item)
+//   (d) a wedge inside the probation re-parks one step up; past the probation of alive sweeps the count returns to 0
+//   (e) the person's Reconnect acts at once and resets the count
+//   (f) a try that met a refusal (the sign-in words) stops the tries — no more mounts
+//   (g) a restart keeps the park's ladder (persisted)
+//   (h) ONE For-you item across the tries (the real producer over the real store), its words naming the next try
+//   (i) every step of a try is a child with its deadline, and no synchronous call touches the mount point
+//   the start road (r7242): (s1) src/server/cwd-wait.js refuses a PARKED storage whether its folder stands or not; (s2) ws-create's
+//   ONE send carries the parked mark; (s3) the REAL page says the door's own sentence where the person started, with the row's door
+// Each with its RED, a copy through anchored(). Run: node scripts/test-mount-park-tries.mjs
+import './scratch.mjs';   // FIRST (B-ba47)
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { checker } from './lib/check.mjs';
+import { anchored, scratchDir } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { REPO, tick, S, T, DOC, hub, loadHandler, pageOn, loadLifecycle } from './layout-dup-world.mjs';
+
+const require = createRequire(import.meta.url);
+const { ok, report } = checker();
+const MC = mutantCopies('mount-park-tries', REPO);
+const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+const LIVENESS = require(path.join(REPO, 'src/mount-liveness.js'));
+const CS = require(path.join(REPO, 'src/server/child-starter.js'));
+const MOUNTS_SRC = read('src/mounts.js');
+const MIN = 60e3;
+const ROOT = scratchDir('mount-park-tries');   // every scene's data dir lives under it (the suite's own scratch, ended at exit)
+
+// THE RECORDING STARTER: every child a try asks for, with its deadline; none is started (the fusermount pair answers «not mounted»)
+// and the daemon's control socket (`rclone rc --unix-socket …`, B-edbe's evidence): its answers as the scene sets them
+const kids = [], rc = { order: [], answer: 'none', big: false };
+CS.setChildStarter({ run: async (cmd, args, o = {}) => {
+  const a = (args || []).map(String); kids.push({ cmd: String(cmd), args: a, timeoutMs: o.timeoutMs });
+  if (a[0] === 'rc') {
+    rc.order.push(a[3] === 'options/set' ? `options/set ${a[5]}` : a[3]);
+    if (rc.answer === 'silent') return { started: true, timedOut: true };
+    if (rc.answer === 'none') return { started: true, code: 1, stderr: 'Failed to rc: connection failed' };
+    return { started: true, code: 0, stdout: a[3] === 'core/stats' && rc.big ? JSON.stringify({ lastError: 'x'.repeat(100 * 1024) }) : JSON.stringify({ asked: a[3] }) };
+  }
+  return { started: true, code: 1, stdout: '', stderr: 'not mounted' };
+} });
+
+function rig(MM, tag, { refuse = false } = {}) {
+  const D = fs.mkdtempSync(path.join(ROOT, tag + '-'));
+  const clock = { t: Date.UTC(2026, 11, 1, 10, 0, 0) };
+  const st = { mounted: true, hung: true, mounts: 0, parks: [], unparks: [] };
+  const mm = new MM({ dataDir: D, broadcast: () => {} });
+  mm.maybeUpgradePinnedRclone = () => {}; mm.rcloneAvailable = () => true;
+  mm._clockNow = () => clock.t;
+  mm.isMounted = (m) => m.id === 'od' && st.mounted; mm._daemonAlive = async () => st.mounted; mm._daemonPids = async () => []; mm._kindOf = () => 'mount';
+  mm._probeMountpoint = async (mp, ms, verb) => verb === 'attr' ? { health: 'ok', ms: 4 } : (st.hung ? { health: 'hung', ms } : { health: 'ok', ms: 900 });
+  mm._probeBackendAccess = async () => 'ok'; mm._accessErrorFor = async () => null; mm._killMountDaemon = async () => [];
+  mm.unmount = async (id, o) => { st.mounted = false; const r = mm._state.mounts.find((x) => x.id === id); if (!(o && o.internal) && r) { r.desired = 'unmounted'; if (r.parked) mm._unpark(r, 'unmounted'); } };
+  // the mount program's start: up at once, then the REAL first check (_afterMounted: _probeLiveness → _livenessApply)
+  mm._mountInner = async (id) => {
+    st.mounts++;
+    if (refuse) { mm._errors.set(id, 'connected but access denied — this share credential has expired'); return false; }
+    st.mounted = true; const r = mm._state.mounts.find((x) => x.id === id); return mm._afterMounted(r, mm.pathOf(r));
+  };
+  mm.onPark = (m, info) => st.parks.push([m.id, { ...info }]); mm.onUnpark = (m, why) => st.unparks.push([m.id, why]);
+  mm._state.mounts.push({ id: 'od', name: 'OneDrive', type: 'onedrive', desired: 'mounted', customPath: path.join(D, 'mnt', 'od') });
+  const rec = () => mm._state.mounts.find((x) => x.id === 'od');
+  return { D, mm, st, rec, clock, sweep: () => mm._healthSweep(), at: (min) => { clock.t += min * MIN; } };
+}
+const quiet = async (fn) => { const w = console.warn; console.warn = () => {}; try { return await fn(); } finally { console.warn = w; } };
+const MM = require(path.join(REPO, 'src/mounts.js')).MountManager;
+const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).MountManager;
+
+// THE LADDER SCENE: park → (a) not before 2 min → the try → (c) not back at its mount() → (b) wedged again: one step up → back at alive
+async function ladder(M, tag) {
+  return quiet(async () => {
+    const R = rig(M, tag), out = {};
+    await R.sweep(); await R.sweep();   // the listing hung twice while the provider answered: wedged ⇒ parked
+    const p1 = R.rec().parked;
+    out.park = { n: p1 && p1.n, wait: p1 && (p1.nextAt - R.clock.t) / MIN, blocked: !!R.mm.pathBlocked(R.mm.pathOf(R.rec())), row: R.mm.list().find((x) => x.id === 'od') };
+    R.at(1); await R.sweep(); out.before = R.st.mounts;   // (a) one minute: no try
+    R.at(1.05); kids.length = 0;
+    await R.sweep(); out.tryMounts = R.st.mounts; out.kids = kids.slice();
+    const p2 = R.rec().parked;
+    out.afterMount = { parked: !!p2, trying: !!(p2 && p2.trying), blocked: !!R.mm.pathBlocked(R.mm.pathOf(R.rec())), unparks: R.st.unparks.length };
+    R.at(1); await R.sweep();   // its listing still hangs: the second strike ⇒ wedged again, re-parked
+    const p3 = R.rec().parked;
+    out.again = { n: p3 && p3.n, wait: p3 && (p3.nextAt - R.clock.t) / MIN, trying: !!(p3 && p3.trying) };
+    R.at(5.05); R.st.hung = false; await R.sweep();   // the second try: its first check answers ⇒ BACK
+    const p4 = R.rec().parked;
+    out.back = { parked: !!p4, unparks: R.st.unparks.slice(), ladder: R.rec().ladder ? { n: R.rec().ladder.n } : null, blocked: !!R.mm.pathBlocked(R.mm.pathOf(R.rec())) };
+    return { ...out, R };
+  });
+}
+// THE HANDED HOUR: the listing hangs throughout; a sweep a minute — how many tries (mounts) the ladder makes
+async function hour(M, tag) {
+  return quiet(async () => { const R = rig(M, tag); for (let i = 0; i < 62; i++) { await R.sweep(); R.at(1); } return R.st.mounts; });
+}
+
+console.log('(a)–(c) the ladder: tried at its first step, never before; one step up when it wedges again; back only at the sweep\'s alive');
+{
+  const L = await ladder(MM, 'live');
+  const steps = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => LIVENESS.parkWaitMs(n) / MIN);
+  ok(JSON.stringify(steps) === JSON.stringify([2, 5, 10, 20, 40, 60, 60, 60]) && LIVENESS.PARK_RETRY.probationMs === 2 * 3600e3,
+    `the ladder in ONE place: ${steps.join(' · ')} min (the cap 60), the probation ${LIVENESS.PARK_RETRY.probationMs / 3600e3} h`);
+  ok(L.park.n === 1 && L.park.wait === 2 && L.park.blocked && L.park.row.parked && L.park.row.parked.nextAt > 0 && L.park.row.errorCode === 'liveness_parked' && L.park.row.errorParams.at === L.park.row.parked.nextAt,
+    `(a) parked at step 1: its next try in ${L.park.wait} min, its path blocked, its row's words by code with the time (${L.park.row.error})`);
+  ok(L.before === 0 && L.tryMounts === 1, `(a) no try at +1 min (${L.before} mounts); ONE try at +2 min (${L.tryMounts})`);
+  ok(L.afterMount.parked && L.afterMount.trying && L.afterMount.blocked && L.afterMount.unparks === 0,
+    '(c) the try\'s mount() returned while its listing still hangs: still PARKED (trying), its path still blocked, its item not resolved');
+  ok(L.again.n === 2 && L.again.wait === 5 && !L.again.trying, `(b) wedged again: re-parked one step up (n ${L.again.n}, the next in ${L.again.wait} min)`);
+  ok(!L.back.parked && JSON.stringify(L.back.unparks) === JSON.stringify([['od', 'back']]) && L.back.ladder && L.back.ladder.n === 2 && !L.back.blocked,
+    `(c) the second try's first check answered: BACK — the park ended (${JSON.stringify(L.back.unparks)}), the path unblocked, the count kept for the probation (n ${L.back.ladder && L.back.ladder.n})`);
+  // (d) the probation: a wedge inside it re-parks ONE STEP UP; past it (alive sweeps), the count returns to 0
+  const R = L.R;
+  await quiet(async () => { R.at(30); R.st.hung = true; await R.sweep(); await R.sweep(); });
+  const pd = R.rec().parked;
+  ok(pd && pd.n === 3 && (pd.nextAt - R.clock.t) / MIN === 10, `(d) a wedge 30 min after it came back (inside the 2 h probation): parked at step ${pd && pd.n} (the next in ${pd && (pd.nextAt - R.clock.t) / MIN} min)`);
+  // (e) the person's Reconnect acts at once and resets the count
+  const rc = await quiet(async () => { R.st.hung = false; const r = await R.mm.reconnect('od'); return { r, parked: !!R.rec().parked, ladder: R.rec().ladder || null, last: R.st.unparks[R.st.unparks.length - 1] }; });
+  ok(rc.r && rc.r.ok && !rc.parked && rc.ladder === null && JSON.stringify(rc.last) === JSON.stringify(['od', 'reconnect']), `(e) Reconnect: at once (${JSON.stringify(rc.r)}), the park ended, the count reset (ladder ${JSON.stringify(rc.ladder)})`);
+  await quiet(async () => { R.at(10); R.st.hung = true; await R.sweep(); await R.sweep(); });
+  const pe = R.rec().parked;
+  ok(pe && pe.n === 1 && (pe.nextAt - R.clock.t) / MIN === 2, `(e) a wedge after the Reconnect starts the ladder again at step ${pe && pe.n}`);
+  // (d) past the probation: back after a try, then 2 h of alive sweeps ⇒ the count returns to 0
+  await quiet(async () => { R.at(2.05); R.st.hung = false; await R.sweep(); for (let i = 0; i < 4; i++) { R.at(31); await R.sweep(); } });
+  ok(!R.rec().parked && !R.rec().ladder, `(d) back, then ${4 * 31} min of alive sweeps: the count returned to 0 (no ladder kept)`);
+  // (i) every step of the try: a child with its deadline (the clearing pair; the start is the manager's own detached road)
+  ok(L.kids.length >= 2 && L.kids.every((k) => Number(k.timeoutMs) > 0) && L.kids.some((k) => k.cmd === 'fusermount3' && k.args[0] === '-uz'),
+    `(i) the try's children, each with its deadline: ${L.kids.map((k) => `${k.cmd} ${k.timeoutMs} ms`).join(' · ')}`);
+}
+
+console.log('(i) no synchronous call touches the mount point while a try runs');
+{
+  const R = await quiet(async () => { const R = rig(MM, 'sync'); await R.sweep(); await R.sweep(); R.at(2.05); return R; });
+  const mp = R.mm.pathOf(R.rec()), touched = [];
+  const names = ['statSync', 'lstatSync', 'readdirSync', 'existsSync', 'realpathSync', 'accessSync', 'openSync', 'readFileSync', 'mkdirSync', 'writeFileSync'];
+  const keep = Object.fromEntries(names.map((n) => [n, fs[n]]));
+  for (const n of names) fs[n] = function watched(p, ...a) { if (String(p).startsWith(mp)) touched.push(`${n} ${p}`); return keep[n].call(fs, p, ...a); };
+  try { await quiet(() => R.sweep()); } finally { Object.assign(fs, keep); }
+  ok(R.st.mounts === 1 && touched.length === 0, `the try ran (${R.st.mounts} mount) and no synchronous fs call touched ${mp} (${touched.join(', ') || 'none'})`);
+}
+
+console.log('(f) a try that met a refusal stops the tries; (g) a restart keeps the ladder');
+{
+  const R = await quiet(async () => { const R = rig(MM, 'refused', { refuse: true }); R.st.mounted = true; await R.sweep(); await R.sweep(); R.at(2.05); await R.sweep(); R.at(1); await R.sweep(); for (let i = 0; i < 30; i++) { R.at(5); await R.sweep(); } return R; });
+  ok(R.st.mounts === 1 && R.rec().parked && R.rec().parked.stopped === 'refused', `(f) ONE try met the refusal: the tries stopped (${R.st.mounts} mount in 2.5 h), the park says ${R.rec().parked && R.rec().parked.stopped}`);
+  const MS = read('src/mounts.js'), sweepRe = (MS.match(/if \(!mpOwn && \/([^\n]+?)\/i\.test\(err\)\) return;/) || [])[1], tryRe = (MS.match(/return !pointOwn && \/([^\n]+?)\/i\.test\(words\);/) || [])[1];
+  ok(!!sweepRe && sweepRe === tryRe, `(f) a try stops on the SAME auth test as the sweep's reconnect — one text (${sweepRe ? sweepRe.slice(0, 48) + '…' : 'not found'})`);
+  const L2 = await quiet(async () => { const R = rig(MM, 'restart'); await R.sweep(); await R.sweep(); const before = { ...R.rec().parked };
+    const mm2 = new MM({ dataDir: R.D, broadcast: () => {} }); const r2 = mm2._state.mounts.find((x) => x.id === 'od'); return { before, after: r2 && r2.parked }; });
+  ok(L2.after && L2.after.n === L2.before.n && L2.after.nextAt === L2.before.nextAt && L2.after.firstAt === L2.before.firstAt, `(g) a restart reads the park back with its ladder (n ${L2.after && L2.after.n}, its next try kept)`);
+}
+
+console.log('(h) ONE For-you item across the tries, its words naming the next try');
+{
+  const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
+  const MP = require(path.join(REPO, 'src/server/mount-for-you.js'));
+  const items = async (FY, tag) => quiet(async () => {
+    const D = fs.mkdtempSync(path.join(ROOT, 'fy-' + tag + '-'));
+    const u = new UserTodoManager({ dataDir: D, onChange: () => {}, expirySweepMs: 0 });
+    const fy = FY.create({ getUserTodos: () => u });
+    const R = rig(MM, 'fy-' + tag); R.mm.onPark = (m, info) => fy.park(m, info); R.mm.onUnpark = (m) => fy.unpark(m);
+    await R.sweep(); await R.sweep(); R.at(2.05); await R.sweep(); R.at(1); await R.sweep();   // parked, tried, wedged again
+    const open = u.forSession([FY.ITEM_KEY]).filter((i) => i.status === 'open');
+    return { open, n: R.rec().parked && R.rec().parked.n };
+  });
+  const live = await items(MP, 'live');
+  const it = live.open[0] || {};
+  ok(live.open.length === 1 && live.n === 2 && /tries again by itself at \d\d:\d\d \(try 2\)$/.test(it.text || '') && it.i18n && it.i18n.text.key === MP.TEXT && it.i18n.text.params.t === '2',
+    `(h) ONE open item after the park and a try (n ${live.n}): «${it.text}»`);
+  const KEYED = anchored(read('src/server/mount-for-you.js'), "itemKey: `park:${m.id}`", "itemKey: `park:${m.id}:${(info && info.n) || 1}`", 'the one item per park');
+  const red = await items(require(MC.write('src/server/mount-for-you.js', KEYED, 'refiled')), 'refiled');
+  ok(KEYED !== read('src/server/mount-for-you.js') && red.open.length === 2, `RED (an item per try, in a copy): ${red.open.length} open items`);
+}
+
+console.log('REDs of the ladder, each a copy of src/mounts.js');
+{
+  const live = await hour(MM, 'hour');
+  const ZERO = anchored(anchored(MOUNTS_SRC, 'nextAt: now + LIVENESS.parkWaitMs(rung)', 'nextAt: now', 'the first wait'), 'pk.nextAt = now + LIVENESS.parkWaitMs(pk.n);', 'pk.nextAt = now;', 'the next wait');
+  const red0 = await hour(copyMM(ZERO, 'no-wait'), 'hour-red');
+  ok(live <= 5 && red0 >= 10, `the handed hour, the listing hung throughout: ${live} tries by the ladder; RED (the wait cut to 0, in a copy): ${red0} tries — a tight loop`);
+  const EARLY = anchored(MOUNTS_SRC, "if (pm && pm.parked && via !== 'parkTry') this._unpark(pm, 'reconnect');", "if (pm && pm.parked) this._unpark(pm, 'reconnect');", 'the try keeps the park');   // stale-pins: kept — the RED restores the release's line
+  const re = await ladder(copyMM(EARLY, 'early-back'), 'early');
+  ok(!re.afterMount.parked && re.afterMount.unparks === 1, `RED (a try counted back at its mount(), in a copy): the park ended — its item resolved — while the listing still hung (parked ${re.afterMount.parked}, ${re.afterMount.unparks} unpark)`);
+  const RESET = anchored(MOUNTS_SRC, '    m.ladder = { n, backAt: this._nowMs(), firstAt };\n', '    delete m.ladder;\n', 'the count kept for the probation');
+  const rr = await ladder(copyMM(RESET, 'reset'), 'reset');
+  await quiet(async () => { rr.R.at(30); rr.R.st.hung = true; await rr.R.sweep(); await rr.R.sweep(); });
+  ok(rr.R.rec().parked && rr.R.rec().parked.n === 1, `RED (the count reset at the end of a park, in a copy): a wedge inside the probation parks at step ${rr.R.rec().parked && rr.R.rec().parked.n}`);
+  // (e) a Reconnect DURING THE PROBATION (the count kept from a try that came back): the next wedge starts at step 1 — RED: step 3
+  const NORESET = anchored(MOUNTS_SRC, " if (pm && via === 'person' && pm.ladder) { delete pm.ladder; this._save(); }", '', 'the Reconnect resets');
+  const afterReconnect = async (M, tag) => { const L = await ladder(M, tag); await quiet(async () => { const R = L.R; R.at(30); R.st.hung = false; await R.mm.reconnect('od'); R.at(10); R.st.hung = true; await R.sweep(); await R.sweep(); }); return L.R.rec().parked; };
+  const ln = await afterReconnect(MM, 'reset-live'), rn = await afterReconnect(copyMM(NORESET, 'no-reset'), 'no-reset');
+  ok(ln && ln.n === 1 && rn && rn.n === 3, `(e) a Reconnect inside the probation resets the count: the next wedge parks at step ${ln && ln.n}; RED (the Reconnect not resetting, in a copy): step ${rn && rn.n}`);
+}
+
+console.log('(s1)–(s3) the start road: a conversation is never started in the bare folder of a parked storage');
+{
+  const NEXT = Date.UTC(2026, 11, 1, 10, 7, 0), MP = '/srv/vs-park/od';
+  const mgr = { parkedAt: (p) => (p === MP || String(p).startsWith(MP + '/')) ? { id: 'od', name: 'OneDrive', mp: MP, n: 2, nextAt: NEXT, trying: false, stopped: null } : null, shadowedBy: () => null, pathOf: () => MP };
+  const CWSRC = read('src/server/cwd-wait.js');
+  const judge = (CW) => { CW.register({ mounts: mgr }); const w = CW.verdict(MP + '/proj', { missing: false }); return { w, words: w ? CW.downWords(MP + '/proj', w) : '' }; };
+  const live = judge(require(path.join(REPO, 'src/server/cwd-wait.js')));
+  const DOOR = require(path.join(REPO, 'src/mount-door.js'));
+  ok(live.w && live.w.why === 'mount_down' && live.w.parked && live.w.parked.at === NEXT && live.words.startsWith(DOOR.parkedSentence('OneDrive', { nextAt: NEXT })),
+    `(s1) the folder STANDS (a bare directory) and its storage is parked: refused — mount_down, the parked mark, the door's own sentence («${live.words}»)`);
+  const NOPARK = anchored(CWSRC, "  const pk = parkedOf(cwd);\n  if (pk) return { why: 'mount_down', root: pk.mp || null, name: String(pk.name || ''), parked: { at: Number(pk.nextAt) || 0, trying: !!pk.trying, stopped: pk.stopped || null } };\n", '', 'the parked storage refused');
+  const red = judge(require(MC.write('src/server/cwd-wait.js', NOPARK, 'no-park')));
+  ok(red.w === null, `RED (the release's verdict, in a copy): ${JSON.stringify(red.w)} — the conversation starts in the bare folder`);
+  // (s2) ws-create's ONE send carries the mark (a pin of the send, its plant checked)
+  const WS = read('src/ws-create.js'), SEND = /code: w\.why, cwd, waitsFor: w\.name, \.\.\.\(w\.held \? \{ held: true \} : \{\}\), \.\.\.\(w\.parked \? \{ parked: w\.parked \} : \{\}\), message: w\.why === 'vault_locked' \? CW\.lockedWords\(cwd, w\) : CW\.downWords\(cwd, w\)/;
+  const planted = anchored(WS, '...(w.parked ? { parked: w.parked } : {}), ', '', 'the parked mark sent');
+  ok(SEND.test(WS) && !SEND.test(planted), '(s2) ws-create\'s refusal send carries the parked mark beside the door\'s words; RED (the release\'s send, in a copy): the pin goes red');
+  // (s3) THE PAGE (the REAL session-lifecycle on the stand-in hub): the door's sentence where the person started it, with the row's door
+  const toasts = [];
+  globalThis.__edbeToast = (tag) => (m, o = {}) => { toasts.push({ tag, m: String(m), o }); return { remove() {} }; };
+  const SRC = read('src/lib/session-lifecycle.js');
+  const seamed = (src, tag) => loadLifecycle(anchored(src, 'showToast(', `globalThis.__edbeToast(${JSON.stringify(tag)})(`, tag, { count: 'any' }));
+  const page = (install) => {
+    const H = hub(loadHandler(), DOC({ 'desk-v': [] }), { alive: [S, T] });
+    const P = pageOn(H, install, 'desk-v', { attachMs: 60000 });
+    class Life {} install(Life);
+    for (const k of ['resumeSession', 'createSession', '_openMountsAt', '_windowPending', '_snapshotWinBounds', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin', '_respawnAfterExit']) if (Life.prototype[k]) P.app[k] = Life.prototype[k].bind(P.app);
+    Object.assign(P.app, { isMobile: false, _getBackendSessionDefaults: () => ({}), _viewIntoWindow: () => null });
+    P.app.sidebar.getSessionConfig = () => ({}); P.app.sidebar._getSessionTasks = () => [];
+    P.creates = [];
+    P.app.ws.request = (m, cb, o = {}) => { if (m && m.type === 'create') P.creates.push({ m, cb, o }); return () => {}; };
+    return P;
+  };
+  const refuse = async (inst, tag) => {
+    const P = page(inst);
+    P.app.resumeSession('fade0000-0000-4000-8000-00000000edbe', MP + '/proj', 'Conv on OneDrive', { backend: 'claude', backendSessionId: 'fade0000-0000-4000-8000-00000000edbe' });
+    await tick(20);
+    const c = P.creates[0];
+    if (!c) return null;
+    c.cb({ type: 'error', reqId: c.m.reqId, code: 'mount_down', cwd: c.m.cwd, waitsFor: 'OneDrive', parked: { at: NEXT, trying: false, stopped: null }, message: live.words });
+    await tick(5);
+    return toasts.find((x) => x.tag === tag && x.o && x.o.type === 'error') || null;
+  };
+  const t = await refuse(await seamed(SRC, 'edbe-live'), 'edbe-live');
+  // the rig's t() hands the dictionary form back unfilled: the key itself proves the sentence chosen
+  ok(t && /^“(?:OneDrive|\{name\})” is reconnecting by itself \(its listing kept hanging\) — the next try is at .+; press Connect on its row to try now\.$/.test(t.m) && t.o.action && t.o.action.label === 'Show in Remote',
+    `(s3) where the person started it: «${t && t.m}», with the row's door «${t && t.o.action && t.o.action.label}»`);
+  const NOWORDS = anchored(SRC, "msg.code === 'mount_down' && msg.parked ? parkedWords({ ...msg.parked, name: msg.waitsFor || '' }, t)\n          : ", '', 'the parked words');
+  const tr = await refuse(await seamed(NOWORDS, 'edbe-red'), 'edbe-red');
+  ok(tr && !/reconnecting by itself/.test(tr.m) && /not mounted right now/.test(tr.m), `RED (the page without the parked words, in a copy): «${tr && tr.m}»`);
+}
+
+console.log('the wedge\'s evidence (r7243): strike one asks DEBUG; strike two, BEFORE the teardown, the daemon\'s own account in ONE 0600 file');
+{
+  const http = require('node:http');
+  // the daemon's control socket as the runtime serves it: /debug/pprof/goroutine?debug=1 (its stacks); `rc.answer === 'silent'` never answers
+  const stackServer = () => http.createServer((req, res) => { rc.order.push(req.url === '/debug/pprof/goroutine?debug=1' ? 'stacks' : `http ${req.url}`); if (rc.answer === 'silent') return; res.writeHead(200, { 'content-type': 'text/plain' }); res.end('goroutine profile: total 14\n1 @ 0x43a1e5\n#\t0x43a1e4\truntime.gopark+0xc4\n'); });
+  const EVSRC = MOUNTS_SRC;
+  const scene = async (M, tag, { answer = 'json', big = false, heal = false } = {}) => quiet(async () => {
+    const R = rig(M, tag), sock = path.join(R.D, 'od.sock');
+    const srv = stackServer(); await new Promise((r) => srv.listen(sock, r));   // the daemon's socket: its runtime's stack page (the rc questions are the stand-in starter's)
+    R.mm._rcSocketPick = () => ({ path: sock });
+    const un = R.mm.unmount; R.mm.unmount = async (id, o) => { rc.order.push('teardown'); return un(id, o); };
+    rc.order = []; rc.answer = answer; rc.big = big; kids.length = 0;
+    try {
+      await R.sweep();
+      if (heal) R.st.hung = false;
+      await R.sweep();
+    } finally { srv.close(); rc.answer = 'none'; rc.big = false; }
+    const f = R.mm._evidenceFile('od'); let text = '', mode = 0;
+    try { text = fs.readFileSync(f, 'utf8'); mode = fs.statSync(f).mode & 0o777; } catch { }
+    return { R, order: rc.order.slice(), kids: kids.filter((k) => k.args[0] === 'rc'), text, mode, file: f, info: R.rec() && R.rec().parked ? R.mm._parkInfo(R.rec()) : null };
+  });
+  const ACC = ['core/stats', 'vfs/queue', 'core/memstats'];
+  const L = await scene(MM, 'ev');
+  const td = L.order.indexOf('teardown');
+  const sx = L.order.indexOf('stacks', 2);   // strike two's stacks (strike one's are the first thing asked)
+  ok(L.order[0] === 'stacks' && L.order[1] === 'options/set {"main":{"LogLevel":"DEBUG"}}' && sx > 1 && ACC.every((c) => L.order.indexOf(c) > sx && L.order.indexOf(c) < td) && td > 0,
+    `(ev1) the order: ${L.order.join(' → ')} — strike one: the STACKS first (主开发 r7268), then DEBUG; strike two: the stacks first, then the stats, all BEFORE the teardown`);
+  ok(L.kids.length === 4 && L.kids.every((k) => k.timeoutMs === 3000 && k.args[1] === '--unix-socket'), `(ev2) each question a child with its deadline, through the daemon's own socket (${L.kids.map((k) => `${k.args[3]} ${k.timeoutMs} ms`).join(' · ')})`);
+  ok(L.mode === 0o600 && L.file.endsWith(path.join('mount-logs', 'od.evidence')) && ACC.every((c) => L.text.includes(`--- ${c} (answered in `)) && L.text.indexOf('--- its goroutine stacks (/debug/pprof/goroutine?debug=1: answered') >= 0 && L.text.indexOf('--- its goroutine stacks') < L.text.indexOf('--- core/stats') && /runtime\.gopark/.test(L.text) && L.info && L.info.evidence === L.file,
+    `(ev3) ONE file beside the mount's log (${path.basename(L.file)}, mode ${L.mode.toString(8)}): the stacks FIRST, then each stats answer; the park's item names its path`);
+  const S2 = await scene(MM, 'ev-silent', { answer: 'silent' });
+  ok(ACC.every((c) => S2.text.includes(`--- ${c} (no answer in `)) && /--- its goroutine stacks \(\/debug\/pprof\/goroutine\?debug=1: no answer in \d+ ms\)\nNOT answered \(no answer in 3000 ms\)/.test(S2.text) && S2.order.indexOf('teardown') > 0,
+    '(ev4) a socket that does not answer is itself evidence: «NOT answered (no answer in 3000 ms)» under each question, and the teardown goes on');
+  const H = await scene(MM, 'ev-heal', { heal: true });
+  ok(JSON.stringify(H.order) === JSON.stringify(['stacks', 'options/set {"main":{"LogLevel":"DEBUG"}}', 'options/set {"main":{"LogLevel":"NOTICE"}}']) && !H.info && /strike 1\/2: the listing hung while the provider answered — its goroutine stacks/.test(H.text),
+    `(ev5) the chain broken at strike one (the listing answered): its stacks, DEBUG, then NOTICE again — no stats asked (${H.order.join(' → ')})`);
+  // (ev6) BOUNDED: five wedges' accounts, a 100 KiB answer among them ⇒ the last three kept, the big answer cut
+  const B = await quiet(async () => {
+    const R = rig(MM, 'ev-bound'), sock = path.join(R.D, 'od.sock'), srv = stackServer(); await new Promise((r) => srv.listen(sock, r));
+    R.mm._rcSocketPick = () => ({ path: sock }); rc.answer = 'json'; rc.big = true; R.mm._mountGen = R.mm._mountGen || new Map();
+    try { for (let i = 0; i < 5; i++) { R.mm._mountGen.set('od', 100 + i); await R.mm._wedgeEvidence(R.rec(), { strikes: { n: 2, N: 2 } }); } } finally { srv.close(); rc.answer = 'none'; rc.big = false; }   // five daemons, each wedged once
+    const text = fs.readFileSync(R.mm._evidenceFile('od'), 'utf8');
+    return { wedges: (text.match(/before the teardown — the daemon's own account/g) || []).length, cut: (text.match(/; cut at 32768 bytes\)/g) || []).length, bytes: Buffer.byteLength(text) };
+  });
+  ok(B.wedges === 3 && B.cut === 3 && B.bytes < 3 * (131072 + 4 * 32768 + 4096), `(ev6) bounded: ${B.wedges} wedges kept of 5, each 100 KiB answer cut at 32768 bytes (${B.cut}), ${B.bytes} bytes in all`);
+  // (ev7) THE LAW OF THE STATS (主开发 r7251: each stats ask leaves one goroutine in the daemon): ONCE a daemon — a second account of the
+  // same daemon asks its stacks only; RED: the law's number raised, in a copy — the stats asked twice
+  const once = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag), sock = path.join(R.D, 'od.sock'), srv = stackServer(); await new Promise((r) => srv.listen(sock, r));
+    R.mm._rcSocketPick = () => ({ path: sock }); rc.answer = 'json'; rc.order = [];
+    try { await R.mm._wedgeEvidence(R.rec(), { strikes: { n: 2, N: 2 } }); await R.mm._wedgeEvidence(R.rec(), { strikes: { n: 2, N: 2 } }); } finally { srv.close(); rc.answer = 'none'; }
+    return { stats: rc.order.filter((x) => x === 'core/stats').length, stacks: rc.order.filter((x) => x === 'stacks').length, said: /--- its stats: not asked again of this daemon/.test(fs.readFileSync(R.mm._evidenceFile('od'), 'utf8')) };
+  });
+  const o1 = await once(MM, 'ev-once'), o2 = await once(copyMM(anchored(EVSRC, 'statsPerDaemon: 1,', 'statsPerDaemon: 99,', 'the law of the stats'), 'ev-twice'), 'ev-twice');
+  ok(o1.stats === 1 && o1.stacks === 2 && o1.said && o2.stats === 2, `(ev7) the stats ONCE a daemon (${o1.stats} core/stats in two accounts, the stacks ${o1.stacks} times, the second said); RED (the law's number raised, in a copy): ${o2.stats}`);
+  // (ev8) EVERY CALLER OF THE CONTROL SOCKET, pinned (r7251 (1)): the stats only at strike two before the teardown (and the release's stale
+  // daemon, right before its kill); no sweep, timer or status asks; no other src file speaks to rclone's rc
+  const census = (src) => {
+    const count = (re) => (src.match(re) || []).length;
+    const stale = /rcQueue = \(await this\._rcStats\(m\)\)\.queue[^\n]*\n[^\n]*\n\s*await this\._killMountDaemon\(mp\);/.test(src);
+    const before = /const evidence = v\.verdict === 'wedged' \? await this\._wedgeEvidence\(m, v\)[^\n]*\n[^\n]*\n\s*await this\.unmount\(m\.id, \{ internal: true \}\);/.test(src);
+    return { socketArgs: count(/'--unix-socket'/g), socketPath: count(/socketPath: /g), rcStats: count(/this\._rcStats\(/g), evidence: count(/this\._wedgeEvidence\(/g), strikeOne: count(/this\._wedgeStrikeOne\(/g), rcAsk: count(/this\._rcAsk\(/g), stacks: count(/this\._rcStacks\(/g), level: count(/this\._wedgeLogLevel\(/g), stale, before };
+  };
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.m?js$/.test(e.name) ? [path.join(d, e.name)] : []));
+  const others = walk(path.join(REPO, 'src')).filter((f) => !f.endsWith(path.join('src', 'mounts.js')) && /\['rc', '--unix-socket'|rcloneBin\(\), \['rc'/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(REPO, f));
+  const C = census(EVSRC), want = { socketArgs: 2, socketPath: 1, rcStats: 1, evidence: 1, strikeOne: 1, rcAsk: 2, stacks: 2, level: 2, stale: true, before: true };
+  const planted = census(anchored(EVSRC, "  _evidenceFile(id) {", "  _rowStatus(m) { return this._rcStats(m); }\n  _evidenceFile(id) {", 'a status that asks the stats'));
+  ok(JSON.stringify(C) === JSON.stringify(want) && others.length === 0 && planted.rcStats === 2,
+    `(ev8) the callers of the control socket: ${JSON.stringify(C)}; no other src file asks rclone's rc (${others.join(', ') || 'none'}); RED (a status that asks the stats, planted): rcStats ${planted.rcStats}`);
+  const LATE = anchored(EVSRC, "      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v).catch(() => null) : null;\n      this._wedgeDebug?.delete(m.id);\n      await this.unmount(m.id, { internal: true });\n",
+    "      await this.unmount(m.id, { internal: true });\n      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v).catch(() => null) : null;\n      this._wedgeDebug?.delete(m.id);\n", 'the account before the teardown');
+  const RL = await scene(copyMM(LATE, 'ev-late'), 'ev-late');
+  ok(RL.order.indexOf('teardown') < RL.order.indexOf('core/stats'), `RED (the account taken after the teardown, in a copy): ${RL.order.join(' → ')}`);
+  const OPEN = anchored(anchored(EVSRC, "    const fh = await fs.promises.open(tmp, 'w', 0o600);\n", "    const fh = await fs.promises.open(tmp, 'w', 0o644);\n", 'the file made 0600'), "    await fs.promises.chmod(tmp, 0o600);\n", "    await fs.promises.chmod(tmp, 0o644);\n", 'the file kept 0600');
+  const RO = await scene(copyMM(OPEN, 'ev-open'), 'ev-open');
+  ok(RO.mode === 0o644, `RED (the file made readable by others, in a copy): mode ${RO.mode.toString(8)}`);
+  // (ev9) THE EVIDENCE NEVER ASKS WHAT NEEDS A FOLDER's LOCK (主开发 r7276): no vfs/stats — at v1.69.3 its walk holds each cached
+  // folder's lock on the way down, so under a provider's throttle it waits holding the root's; RED: the ask planted back, in a copy
+  const FOLD = anchored(EVSRC, "asks = ['core/stats', 'vfs/queue', 'core/memstats'];", "asks = ['core/stats', 'vfs/stats', 'vfs/queue', 'core/memstats'];", 'the asks of the evidence');   // stale-pins: kept (the RED restores the release's ask)
+  const RF = await scene(copyMM(FOLD, 'ev-fold'), 'ev-fold');
+  ok(!L.order.includes('vfs/stats') && !S2.order.includes('vfs/stats') && L.kids.every((k) => k.args[3] !== 'vfs/stats') && RF.order.includes('vfs/stats'),
+    `(ev9) no ask of the evidence needs a folder's lock: never vfs/stats (asked: ${L.order.filter((x) => x !== 'stacks').join(' · ')}); RED (the ask planted back, in a copy): ${RF.order.includes('vfs/stats') ? 'vfs/stats asked' : 'not asked'}`);
+}
+
+report();

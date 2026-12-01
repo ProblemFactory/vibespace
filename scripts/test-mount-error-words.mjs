@@ -124,12 +124,12 @@ console.log('③ the producers carry code + params');
   cm._errors.set('c1', cm._sayW('c1', 'reconnecting', { n: 2 })); rows.push(['reconnect', cm._errorCodeOf('c1'), { errorCode: 'reconnecting', errorParams: { n: 2 } }]);
   cm._errors.set('c1', 'rclone: Failed to create file system: some tail'); rows.push(['an rclone tail after it', cm._errorCodeOf('c1'), {}]);
   cm._errors.set('c1', 'credential expired'); rows.push(['a paramless sentence of ours (by its words)', cm._errorCodeOf('c1'), { errorCode: 'credential_expired', errorParams: {} }]);
-  cm._errors.set('c1', cm._parkedWords(rec)); rows.push(['the parked verdict', cm._errorCodeOf('c1'), { errorCode: 'liveness_wedged', errorParams: { N: 3 } }]);
+  cm._errors.set('c1', cm._parkedWords(rec)); rows.push(['the parked verdict', cm._errorCodeOf('c1'), { errorCode: 'liveness_parked', errorParams: { N: 3, n: 1, at: 0 } }]);   // B-edbe: the parked words name the next try
   cm._errors.set('c1', cm._sayE('c1', MW.refusal('root_denied'))); rows.push(['a thrown refusal', cm._errorCodeOf('c1'), { errorCode: 'root_denied', errorParams: {} }]);
   cm._errors.set('c1', cm._sayE('c1', Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }))); rows.push(['a system error', cm._errorCodeOf('c1'), {}]);
   const bad = rows.filter(([, got, want]) => !same(got, want));
   ok(bad.length === 0 && cm._errors.get('c1') === 'EACCES: permission denied', `③ MountManager: a row's code only while ITS words are the row's — ${rows.map((r) => r[0]).join(' · ')}`, bad);
-  ok(cm._parkedWords(rec) === LIVENESS.wordsFor('wedged', 'en', { N: 3 }), '③ the parked words are the verdict table\'s English, unchanged');
+  ok(cm._parkedWords(rec) === LIVENESS.wordsFor('parked', 'en', { N: 3, n: 1, at: 0 }), '③ the parked words are the verdict table\'s English (B-edbe: `parked`, its next try named)');
   const MSx = read('src/mounts.js');
   ok(MSx.includes("detail: String(stderr || err?.message || 'unknown').slice(0, 200 - 'CephFS mount failed: '.length)") && ['cephfs', 's3', 'sftp', 'vibespace', 'webdav'].every((n) => read(`src/mount-providers/${n}.js`).includes('throw new Error(`${k} required`)')),
     '③ its read 3: the producers\' own pieces — CephFS cuts its detail so the words are the release\'s 200 characters; the providers\' `${k} required` loops are what `{field} required` finds');   // stale-pins: kept — the producers' runtime spelling

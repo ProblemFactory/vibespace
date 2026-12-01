@@ -10,8 +10,17 @@
 const SENTENCE = 'This storage is connecting or not responding — try again in a moment.';   // the one spelling: every door asks sentenceFor
 // B-5ce7 cure (主开发's must): a PARKED mount is no «try again in a moment» — nothing reconnects it by itself; its refusal
 // names it and its doors (the row's Connect, For you's Reconnect). The one spelling; src/routes/files.js reads it too.
-const PARKED = '“{name}” is kept disconnected (its listing kept hanging) — press Connect on its row, or Reconnect in For you.';
-const parkedSentence = (name) => PARKED.replace('{name}', () => String(name || 'This storage'));   // a function replacer: a «$&» in a name stays itself
+// B-edbe (主开发 r7240 / r7243): a parked mount is TRIED AGAIN BY ITSELF — the door names its next try ({at}: this machine's clock; the
+// page words its own, src/lib/file-explorer-ops.js storage_parked), a try in flight, or the refusal that stopped the tries
+const PARKED_NEXT = '“{name}” is reconnecting by itself (its listing kept hanging) — the next try is at {at}; press Connect on its row to try now.';
+const PARKED_TRYING = '“{name}” is reconnecting by itself (its listing kept hanging) — trying now; press Connect on its row to try again.';
+const PARKED_REFUSED = '“{name}” is disconnected: its provider refused the sign-in — sign in again on its row.';
+const clock = (ms) => { const n = Number(ms); if (!(n > 0)) return ''; const d = new Date(n); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+/** The parked sentence — `pk` the manager's parkedAt answer (its ladder); with none (or no next time), the words of a try under way. */
+const parkedSentence = (name, pk = null) => {
+  const text = pk && pk.stopped ? PARKED_REFUSED : !pk || pk.trying || !(Number(pk.nextAt) > 0) ? PARKED_TRYING : PARKED_NEXT;
+  return text.replace('{name}', () => String(name || 'This storage')).replace('{at}', () => clock(pk && pk.nextAt));   // a function replacer: a «$&» in a name stays itself
+};
 let _mgr = null;
 
 function register(mgr) { _mgr = mgr && typeof mgr.pathBlocked === 'function' ? mgr : null; }
@@ -28,13 +37,13 @@ function parked(p) {
 /** The refusal a reader throws / rejects with: a 503 by name — a PARKED mount's own words when it is one. */
 function refusal(mp) {
   const pk = parked(mp);
-  return Object.assign(new Error(pk ? parkedSentence(pk.name) : SENTENCE), { status: 503, code: 'storage-blocked', blockedRoot: mp || null, ...(pk ? { parked: pk.id } : {}) });
+  return Object.assign(new Error(pk ? parkedSentence(pk.name, pk) : SENTENCE), { status: 503, code: 'storage-blocked', blockedRoot: mp || null, ...(pk ? { parked: pk.id } : {}) });
 }
 
 /** THE sentence a reader answers for a blocked p (round 2 of the cure: every door asks this, none spells SENTENCE itself) —
  *  a parked mount's own words, else the blocked path's. */
-function sentenceFor(p) { const pk = parked(blocked(p) || p); return pk ? parkedSentence(pk.name) : SENTENCE; }
+function sentenceFor(p) { const pk = parked(blocked(p) || p); return pk ? parkedSentence(pk.name, pk) : SENTENCE; }
 /** B-891e: the blocked roots [[mountpoint, until]], for a worker that asks blocked() the same way (src/sessions-assemble.js setFacts). */
 function snapshot() { const m = _mgr && _mgr._blockedPaths; return m && typeof m.entries === 'function' ? [...m.entries()] : []; }
 
-module.exports = { register, blocked, parked, refusal, sentenceFor, SENTENCE, PARKED, parkedSentence, snapshot };
+module.exports = { register, blocked, parked, refusal, sentenceFor, SENTENCE, PARKED_NEXT, PARKED_TRYING, PARKED_REFUSED, parkedSentence, snapshot };

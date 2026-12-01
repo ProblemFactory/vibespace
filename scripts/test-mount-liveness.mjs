@@ -226,8 +226,8 @@ const heldSeq = (Lx) => run(Lx, [W('ok', 'hung', 'ok'), H('skipped'), H('skipped
 // ⑦'s mounts.js controls share ONE patched copy (one compile, not three): each edit is guarded by its own switch, set only
 // while its control runs — A: the park removed (the backoff instead), B: the auto-remount's park check removed, K: the alive
 // branch's resolve of the stopped-process notice removed, F: Reconnect's freshness rule removed. Each anchor must exist or its control is red by name.
-const MUT7 = { A: ["        if (v.park) this._park(live, v, w);\n", "        if (v.park && !globalThis.__vsMut7.A) this._park(live, v, w);\n"],
-  B: ["    if (m.parked) return;   // B-5ce7: a parked mount waits", "    if (m.parked && !globalThis.__vsMut7.B) return;   // B-5ce7: a parked mount waits"],
+const MUT7 = { A: ["        if (v.park) this._park(live, v, w, evidence);\n", "        if (v.park && !globalThis.__vsMut7.A) this._park(live, v, w, evidence);\n"],   // B-edbe: the park carries its evidence
+  B: ["    if (m.parked) return this._parkTry(m);   // B-5ce7 + B-edbe", "    if (m.parked && !globalThis.__vsMut7.B) return this._parkTry(m);   // B-5ce7 + B-edbe"],   // B-edbe: a parked mount's own try (its ladder) — removed, it falls into the remount loop
   K: ["      if (first || this._killedSaid?.has(m.id)) {", "      if (!globalThis.__vsMut7.K && (first || this._killedSaid?.has(m.id))) {"],
   F: ["    if (ok !== 'starting' && lv && lv.verdict === 'alive' && lv.seq > s0) return", "    if (ok !== 'starting' && (globalThis.__vsMut7.F ? (!lv || lv.verdict === 'alive') : (lv && lv.verdict === 'alive' && lv.seq > s0))) return"] };
 let mut7mod = null;
@@ -290,7 +290,8 @@ async function parkLegs(MM, tag, { upTo = null, race = false } = {}) {   // upTo
     if (race) return out;
     // two minutes later (the owner's journal: the remount came 2 min after each teardown): the backoff and EVERY path block
     // (the park's own too) are lifted here — so only the park check can stop the sweep's dead-mount branch
-    mm._reconnects?.clear(); try { mm.unblockPath(mm.pathOf(rec())); } catch { }
+    // B-edbe: unblockPath no longer lifts a PARKED path (only the park's end does) — the park's own block is taken out of the map here
+    mm._reconnects?.clear(); try { mm._blockedPaths?.delete(mm.pathOf(rec())); } catch { }
     await mm._healthSweep(); await mm._healthSweep();   // the sweep's dead-mount branch: no reconnect for a parked record
     out.noRemount = { mount: calls.mount, still: !!(rec() && rec().parked) };
     if (upTo === 'noRemount') return out;
@@ -344,15 +345,15 @@ async function parkLegs(MM, tag, { upTo = null, race = false } = {}) {   // upTo
   const P = await parkLegs(mod.MountManager, 'real');
   ok(!P.err && gateOf(P.parked.parked) && P.parked.parked.verdict === 'wedged' && P.parked.parked.strikes === 2 && P.parked.internal === 1 && P.parked.backoff === 0 && JSON.stringify(P.parked.parks) === JSON.stringify([['od', 'wedged', 2]]),
     '⑦ the manager: two wedged sweeps ⇒ ONE internal teardown, the record PARKED on disk (no reconnect backoff armed), the producer told once', JSON.stringify(P.parked || P.err));
-  ok(gateOf(P.parked) && gateOf(P.parked.row) && gateOf(P.parked.row.parked) && P.parked.row.parked.verdict === 'wedged' && gateOf(/Reconnect in For you/.test(P.parked.row.error || '')) && verdictOf(P.parked.blocked), '⑦ list(): the row carries `parked` and says why, with its doors; its path is BLOCKED while parked (the hub\'s own doors answer — r1 #6)', JSON.stringify(P.parked && P.parked.row && { parked: P.parked.row.parked, error: P.parked.row.error, blocked: P.parked.blocked }));
-  ok(gateOf(P.noRemount) && P.noRemount.mount === 0 && verdictOf(P.noRemount.still), '⑦ the sweep\'s dead-mount branch never reconnects a parked mount, even with every block lifted (the flap loop is gone)', JSON.stringify(P.noRemount));
-  ok(gateOf(P.restore) && P.restore.mount === 0 && gateOf(P.restore.still) && gateOf(/Reconnect in For you/.test(P.restore.error || '')) && gateOf(P.restore.refiled) && verdictOf(P.restore.blocked), '⑦ restore() keeps it disconnected, says why, blocks its path and re-files its item (merged by its key — r1 #16)', JSON.stringify(P.restore));
-  ok(gateOf(P.restore) && gateOf(P.restore.provider[0]) && P.restore.provider[0] === P.restore.provider[1], '⑦ the cure: the item names the SAME provider at the park and at every restore (kept on the record)', JSON.stringify(P.restore && P.restore.provider));
+  ok(P.parked && P.parked.row && P.parked.row.parked && P.parked.row.parked.verdict === 'wedged' && /trying again by itself at \d\d:\d\d \(try 1\) — Connect it to try now/.test(P.parked.row.error || '') && P.parked.blocked, '⑦ list(): the row carries `parked` and says why, with its doors; its path is BLOCKED while parked (the hub\'s own doors answer — r1 #6)', JSON.stringify(P.parked && P.parked.row && { parked: P.parked.row.parked, error: P.parked.row.error, blocked: P.parked.blocked }));
+  ok(P.noRemount && P.noRemount.mount === 0 && P.noRemount.still, '⑦ the sweep\'s dead-mount branch never reconnects a parked mount BEFORE its own try\'s time (B-edbe: 2 min), even with every block lifted (the flap loop is gone)', JSON.stringify(P.noRemount));
+  ok(P.restore && P.restore.mount === 0 && P.restore.still && /trying again by itself at \d\d:\d\d \(try 1\) — Connect it to try now/.test(P.restore.error || '') && P.restore.refiled && P.restore.blocked, '⑦ restore() keeps it disconnected, says why, blocks its path and re-files its item (merged by its key — r1 #16)', JSON.stringify(P.restore));
+  ok(P.restore && P.restore.provider[0] && P.restore.provider[0] === P.restore.provider[1], '⑦ the cure: the item names the SAME provider at the park and at every restore (kept on the record)', JSON.stringify(P.restore && P.restore.provider));
   { const DOOR = require(path.join(REPO, 'src/mount-door.js'));
-    ok(gateOf(P.refusal) && P.refusal.message === DOOR.parkedSentence('OneDrive') && P.refusal.sentence === P.refusal.message && gateOf(/press Connect on its row, or Reconnect in For you/.test(P.refusal.message)) && P.refusal.message !== DOOR.SENTENCE && P.refusal.parked === 'od' && P.refusal.at === 'od' && P.refusal.sibling === null,
-      '⑦ the cure (the must): a PARKED mount\'s folder is refused with ITS words — it is kept disconnected, press Connect on its row or Reconnect in For you — never «try again in a moment»; a sibling path is not it', JSON.stringify(P.refusal)); }
-  ok(gateOf(P.restart) && P.restart.mount === 0 && gateOf(P.restart.still) && verdictOf(P.restart.blockedAtBoot), '⑦ a RESTART keeps the park (persisted on the record; the new manager\'s restore connects nothing) and its path is blocked BEFORE any connect of the boot is awaited (cure r2)', JSON.stringify(P.restart));
-  ok(gateOf(P.reconnect) && P.reconnect.mount === 1 && !P.reconnect.parked && JSON.stringify(P.reconnect.unparks) === JSON.stringify([['od', 'reconnect']]) && !P.reconnect.error && !P.reconnect.blocked && P.refusalAfter === null, '⑦ the person\'s Reconnect (any mount()) ends the park — the producer told, the words cleared, the path unblocked, no parked refusal left', JSON.stringify(P.reconnect));
+    ok(P.refusal && /^“OneDrive” is reconnecting by itself \(its listing kept hanging\) — the next try is at \d\d:\d\d; press Connect on its row to try now\.$/.test(P.refusal.message) && P.refusal.sentence === P.refusal.message && P.refusal.message !== DOOR.SENTENCE && P.refusal.parked === 'od' && P.refusal.at === 'od' && P.refusal.sibling === null,
+      '⑦ the cure (the must): a PARKED mount\'s folder is refused with ITS words — B-edbe: it reconnects by itself, its next try named, press Connect on its row to try now — never «try again in a moment»; a sibling path is not it', JSON.stringify(P.refusal)); }
+  ok(P.restart && P.restart.mount === 0 && P.restart.still && P.restart.blockedAtBoot, '⑦ a RESTART keeps the park (persisted on the record; the new manager\'s restore connects nothing) and its path is blocked BEFORE any connect of the boot is awaited (cure r2)', JSON.stringify(P.restart));
+  ok(P.reconnect && P.reconnect.mount === 1 && !P.reconnect.parked && JSON.stringify(P.reconnect.unparks) === JSON.stringify([['od', 'reconnect']]) && !P.reconnect.error && !P.reconnect.blocked && P.refusalAfter === null, '⑦ the person\'s Reconnect (any mount()) ends the park — the producer told, the words cleared, the path unblocked, no parked refusal left', JSON.stringify(P.reconnect));
   { const FA = require(path.join(REPO, 'src/foryou-actions.js'));
     ok(gateOf(P.reconnect) && P.reconnect.ok === true && P.reconnect.state === 'pass' && FA.ROW_OF['mount-reconnect'].checkSaid.done === 'Reconnected — the storage answers again',
       '⑦ the cure: Reconnect on a parked mount whose storage answers — through the REAL first check (_afterMounted) — answers «pass»: the client says «Reconnected — the storage answers again»', JSON.stringify({ state: P.reconnect && P.reconnect.state }));
@@ -372,11 +373,12 @@ async function parkLegs(MM, tag, { upTo = null, race = false } = {}) {   // upTo
   try {
     const pk = MP.create({ getUserTodos: () => u });
     const m = { id: 'od', name: 'Work OneDrive' };
-    pk.park(m, { strikes: 2, provider: 'OneDrive' }); pk.park({ ...m, name: 'Work OneDrive (renamed)' }, { strikes: 3, provider: 'OneDrive' });
+    const NEXT7 = Date.UTC(2026, 11, 1, 10, 7, 0), AT7 = require(path.join(REPO, 'src/mount-liveness.js')).clockOf(NEXT7, 'en');   // B-edbe: the item names its next try
+    pk.park(m, { strikes: 2, provider: 'OneDrive', n: 1, nextAt: NEXT7 }); pk.park({ ...m, name: 'Work OneDrive (renamed)' }, { strikes: 3, provider: 'OneDrive', n: 1, nextAt: NEXT7 });
     const open = u.forSession([MP.ITEM_KEY]);
     const it = open[0] || {};
-    ok(open.length === 1 && it.origin === 'server' && it.kind === 'action' && gateOf(it.action) && it.action.type === 'mount-reconnect' && it.action.mountId === 'od'
-      && it.text === 'Storage Work OneDrive (renamed) is kept disconnected: its listing hung 3 times in a row while OneDrive answered' && gateOf(it.i18n) && it.i18n.text.key === MP.TEXT,
+    ok(open.length === 1 && it.origin === 'server' && it.kind === 'action' && it.action && it.action.type === 'mount-reconnect' && it.action.mountId === 'od'
+      && it.text === `Storage Work OneDrive (renamed) is disconnected: its listing hung 3 times in a row while OneDrive answered — VibeSpace tries again by itself at ${AT7} (try 1)` && it.i18n && it.i18n.text.key === MP.TEXT,
       '⑦ the producer: a re-park with OTHER words (a renamed mount, another count) updates the ONE open item — its itemKey (r1 #18) — origin server, action mount-reconnect {mountId}', JSON.stringify(open.map((x) => ({ origin: x.origin, kind: x.kind, action: x.action, text: x.text }))));
     const FA = require(path.join(REPO, 'src/foryou-actions.js'));
     const row = FA.ROW_OF['mount-reconnect'] || {};
@@ -453,7 +455,7 @@ async function killedLegs(MM, tag) {   // the merged B-f230: a hung process stop
   const FA = require(path.join(REPO, 'src/foryou-actions.js'));
   const MP = require(path.join(REPO, 'src/server/mount-for-you.js'));
   const row = FA.ROW_OF['mount-reconnect'] || { checkSaid: {} };
-  const keys = [row.checkAgain, row.checkLabel, ...['done', 'started', 'none', 'failed'].map((k) => row.checkSaid[k]), MP.TEXT, MP.TEXT_NOPROV, MP.DETAIL, MP.KILLED, MP.STRANDED, MP.STRANDED_MAYBE, require(path.join(REPO, 'src/mount-door.js')).PARKED];
+  const keys = [row.checkAgain, row.checkLabel, ...['done', 'started', 'none', 'failed'].map((k) => row.checkSaid[k]), MP.TEXT, MP.TEXT_NOPROV, MP.DETAIL, MP.KILLED, MP.STRANDED, MP.STRANDED_MAYBE, ...['PARKED_NEXT', 'PARKED_TRYING', 'PARKED_REFUSED'].map((k) => require(path.join(REPO, 'src/mount-door.js'))[k])];   // B-edbe: the door's three parked sentences
   const miss = keys.filter((k) => typeof k !== 'string' || !Z[k] || !J[k]);
   ok(miss.length === 0, '⑦ every word of the mounts\' items and the door is in the zh and ja dictionaries', miss.join(' | '));
   const UTA = fs.readFileSync(path.join(REPO, 'src/lib/user-todos-actions.js'), 'utf8');
@@ -462,9 +464,9 @@ async function killedLegs(MM, tag) {   // the merged B-f230: a hung process stop
   const IW = fs.readFileSync(path.join(REPO, 'src/lib/inbox-window.js'), 'utf8'), IWL = fs.readFileSync(path.join(REPO, 'src/lib/inbox-window-layout.js'), 'utf8');
   ok(gateOf(IW.includes("FY_ROW[ty].checkLabel ? t(FY_ROW[ty].checkLabel) : t('Check again')")) && verdictOf(IWL.includes("i.action.type === 'mount-reconnect'")), '⑦ the For-you window draws the parked item\'s verb (Reconnect, the row\'s label) in the check-again family');
   const WIRE = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  ok(gateOf(/Object\.assign\(mounts, \{ onPark: \(m, info\) => fy\.park\(m, info\), onUnpark: \(m\) => fy\.unpark\(m\), onKilled: \(m, info\) => fy\.killed\(m, info\), onAnswered: \(m\) => fy\.answered\(m\), onStranded: \(m, info\) => fy\.stranded\(m, info\), onRemoved: \(m\) => fy\.removed\(m\), onClientSwaps: \(g, memos\) => fy\.clientSwaps\(g, memos\) \}\);/.test(WIRE))
-    && gateOf(/app\.post\('\/api\/mounts\/:id\/reconnect', async \(req, res\) => \{\n  try \{ res\.json\(await mounts\.reconnect\(req\.params\.id\)\); \}/.test(WIRE)) && gateOf(/mountCount: \(\) => mounts\._state\.mounts\.length/.test(WIRE))
-    && verdictOf(/const pk = mounts\.parkedAt\?\.\(p\);\n\s*if \(pk\) return res\.status\(503\)\.json\(\{ error: require\('\.\.\/mount-door\.js'\)\.parkedSentence\(pk\.name\)/.test(fs.readFileSync(path.join(REPO, 'src/routes/files.js'), 'utf8'))),
+  ok(/Object\.assign\(mounts, \{ onPark: \(m, info\) => fy\.park\(m, info\), onUnpark: \(m\) => fy\.unpark\(m\), onKilled: \(m, info\) => fy\.killed\(m, info\), onAnswered: \(m\) => fy\.answered\(m\), onStranded: \(m, info\) => fy\.stranded\(m, info\), onRemoved: \(m\) => fy\.removed\(m\), onClientSwaps: \(g, memos\) => fy\.clientSwaps\(g, memos\) \}\);/.test(WIRE)
+    && /app\.post\('\/api\/mounts\/:id\/reconnect', async \(req, res\) => \{\n  try \{ res\.json\(await mounts\.reconnect\(req\.params\.id\)\); \}/.test(WIRE) && /mountCount: \(\) => mounts\._state\.mounts\.length/.test(WIRE)
+    && /const pk = mounts\.parkedAt\?\.\(p\);\n\s*if \(pk\) return res\.status\(503\)\.json\(\{ error: require\('\.\.\/mount-door\.js'\)\.parkedSentence\(pk\.name, pk\)/.test(fs.readFileSync(path.join(REPO, 'src/routes/files.js'), 'utf8')),
     '⑦ the wiring: the manager\'s hooks are the producer\'s (mounts-plugins-wiring); the Reconnect route is MountManager.reconnect; the files route answers a parked folder with its words (r1 #17)');
   // THE DOOR CENSUS (cure r2): no reader spells the blocked sentence itself — every one asks DOOR.sentenceFor / refusal, so a
   // parked mount's words reach it; the 503 catches keep the door's own words
