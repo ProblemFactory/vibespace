@@ -2043,6 +2043,35 @@ const LEGS = {
     return { ok: res.r.code === 200 && !res.r.threw && !!(res.r.body && res.r.body.accounts && res.r.body.accounts[id]) && served, detail: `a claims file with a string «lanes» and a null entry: GET /api/usage ${res.r.code}${res.r.threw ? ' threw ' + res.r.threw : ''}, the claims served ${served}` };
   },
   // MUST 4 — the owner's morning: oat-only, the row's fact vault_locked, the pool's wall cli-unmeasured
+  // 主开发 r7182 (the reset mark's proof, its must): THE 429's WAIT FOLLOWS THE SIGN-IN THAT WAS SENT. A press on A — no sign-in of its
+  // own — borrows B's (a fellow of its identity group); the vendor answers 429 with its wait; then a press on B, the LENDER, inside that
+  // wait sends NOTHING (held: the vendor's wait), never the same sign-in again. And the roads on a timer still read the wait of ANY account.
+  async 'borrowed-backoff'(T) {
+    const r = reqOf(T);
+    const { AccountManager } = r('./src/accounts.js');
+    const root = fs.mkdtempSync(path.join(ROOT, 'bb-')), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');
+    fs.mkdirSync(cacheDir, { recursive: true });
+    const am = new AccountManager({ dataDir });
+    const A = am.createSubscription({ name: 'acct-borrows' }).id, B = am.createSubscription({ name: 'acct-lends' }).id;
+    fs.writeFileSync(path.join(am.subDir(B), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-lender', refreshToken: 'r-lender', expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } }), { mode: 0o600 });
+    const routes = {};
+    const app = { get: (p, ...f) => { routes['GET ' + p] = f[f.length - 1]; }, post: (p, ...f) => { routes['POST ' + p] = f[f.length - 1]; }, put() { }, delete() { }, use() { }, locals: { usageIdentityAccountIds: (k) => (k === A || k === B ? [A, B] : [k]) } };
+    const https = r('https'), was = https.request, sent = [];
+    const EE = r('events');
+    https.request = (u, o, cb) => { sent.push(String((o && o.headers && o.headers.authorization) || '')); const res = new EE(); res.statusCode = 429; res.headers = { 'retry-after': '300' }; const req = new EE(); req.end = () => { setImmediate(() => { cb(res); res.emit('end'); }); }; return req; };
+    try {
+      await quiet(() => r('./src/usage-routes.js').setupUsage({ app, accounts: am, hosts: null, usageHistory: null, activeSessions: new Map(), serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
+        USAGE_CACHE_FILE: path.join(dataDir, 'usage-cache.json'), USAGE_CACHE_DIR: cacheDir, CODEX_SESSIONS_DIR: path.join(root, 'codex'), META_DIR: path.join(dataDir, 'session-meta'),
+        AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(dataDir, 'buffers'), probeUsageForAccountKey: async () => false, onMemberReadingFresh: () => ({}), CLAUDE_CMD: '/bin/false' }));
+      const press = async (acct) => (await quiet(() => new Promise((ok2) => { const o = { code: 200 }; routes['POST /api/usage/refresh']({ headers: {}, params: {}, body: { account: acct }, ip: '127.0.0.1', socket: {} }, { status(c) { o.code = c; return this; }, json(b) { o.body = b; ok2(o); return this; }, set() { return this; } }); }))).r;
+      const a1 = await press(A); const n1 = sent.length;
+      const b1 = await press(B); const n2 = sent.length;
+      const src = fs.readFileSync(path.join(T, 'src/usage-routes.js'), 'utf8');
+      const timers = /function refreshRateLimit\(\) \{\n  if \(Date\.now\(\) < backoffAny\(\)\) return;/.test(src) && (src.match(/if \(Date\.now\(\) < backoffAny\(\)\) return;/g) || []).length >= 2;
+      return { ok: n1 === 1 && sent[0] === 'Bearer tok-lender' && n2 === 1 && !!b1.body && b1.body.throttled === true && b1.body.reason === 'backoff' && timers,
+        detail: `A sent B's sign-in (${sent[0] === 'Bearer tok-lender'}) and met a 429 (${JSON.stringify((a1.body && (a1.body.error || a1.body)) || null).slice(0, 120)}); B's own press then ${n2 > n1 ? 'SENT the same sign-in again' : 'sent nothing'} (${JSON.stringify(b1.body || null).slice(0, 160)}); the timer roads read any account's wait (${timers})` };
+    } finally { https.request = was; }
+  },
   async 'refresh-answer'(T) {
     const r = reqOf(T);
     const { AccountManager } = r('./src/accounts.js');
@@ -2230,6 +2259,7 @@ if (CONTROLS) {
     ['not-durable-unsaid', 'K2: a claim not on disk answered as on disk (no code)', "const notDurable = () => res.status(503).json({ ...body, code: 'not-durable', error: NOT_DURABLE_WORDS });", 'const notDurable = () => res.json(body);', 'route', 'src/usage-routes.js'],
     ['page-unsaid', 'K2: the page says only «Marked … as reset» over a not-durable answer', "return r && r.code === 'not-durable' ? t('", "return r && r.code === 'never' ? t('", 'route', 'src/lib/account-wall-words.js'],
     ['units-raw', 'K3: the age mark\'s units raw', "return min < 120 ? t('{n}m', { n: min }) : min < 48 * 60 ? t('{n}h', { n: Math.round(min / 60) }) : t('{n}d', { n: Math.round(min / 1440) });", "return min < 120 ? `${min}m` : min < 48 * 60 ? `${Math.round(min / 60)}h` : `${Math.round(min / 1440)}d`;", 'page-k3', 'src/lib/account-wall-words.js'],
+    ['borrowed-wait-pressed', '主开发 r7182: a borrowed sign-in\'s 429 kept under the PRESSED row alone (eb9f6370d as lined)', 'const sentKeys = (() => { const s = new Set([String(key), String(tokenKey)]); try { for (const id of app.locals.usageIdentityAccountIds?.(tokenKey) || []) s.add(String(id)); } catch { } return [...s]; })();', 'const sentKeys = [String(key)];', 'borrowed-backoff', 'src/usage-routes.js'],
     ['flip-silent', 'a flip said by nobody', "    console.log(`[pool] ${(p && p.name) || pid}: ${raw ?", "    if (0) console.log(`[pool] ${(p && p.name) || pid}: ${raw ?", 'pool-own'],
     // B-9a24 U1 (主开发 r4778 ruling 1): 'local-copy' RETIRED — its plant (the pass's reader with no claim view) IS the law now (the pool never
     // reads a mark), so it can never turn the engine leg red; that the pass reads THE ONE DOOR stays pinned (the wiring leg's switchPassOnTheDoor)

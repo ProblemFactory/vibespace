@@ -239,8 +239,10 @@ let _codexRateLimitCacheAt = 0;
 // ran, no row, nothing said). A timer road (the opt-in poll) still honors ANY standing backoff (backoffAny); a person's press reads its
 // own account's (backoffFor) — and a read that does not run says why and when (the route's `reason` / `retryAt`, worded by the page)
 const _rateLimitBackoffUntil = new Map();   // account key ('__hub__' when the setter names none) → until (ms)
-const backoffSet = (key, until) => { _rateLimitBackoffUntil.set(String(key || '__hub__'), until); };
-const backoffFor = (key) => Math.max(_rateLimitBackoffUntil.get(String(key)) || 0, _rateLimitBackoffUntil.get('__hub__') || 0);
+// 主开发 r7182: a key or a LIST of keys — a press's read is kept and asked under every key of the sign-in it sends (the row pressed, the
+// account that lent the sign-in, that lender's identity group)
+const backoffSet = (keys, until) => { for (const k of (Array.isArray(keys) ? keys : [keys])) _rateLimitBackoffUntil.set(String(k || '__hub__'), until); };
+const backoffFor = (keys) => Math.max(_rateLimitBackoffUntil.get('__hub__') || 0, ...(Array.isArray(keys) ? keys : [keys]).map((k) => _rateLimitBackoffUntil.get(String(k)) || 0));
 const backoffAny = () => { let m = 0; for (const v of _rateLimitBackoffUntil.values()) if (v > m) m = v; return m; };
 
 function refreshRateLimit() {
@@ -286,7 +288,7 @@ function _deviceSaid(e, peek) {
 }
 
 // cb(usageObj) on a 200; cb(null) on any failure (caller keeps last-known).
-/** the same read, its 429 backoff keyed by the account `bkey` names (r6978) */
+/** the same read, its 429 backoff keyed by the account(s) `bkey` names (r6978; r7182: every key of the sign-in sent) */
 const _fetchOAuthUsageFor = (bkey, token, cb) => _fetchOAuthUsage(token, cb, bkey);
 function _fetchOAuthUsage(token, cb, bkey = null) {
   cb = cb || ((u) => { if (u) { _rateLimitCache = u; writeUsageCache(); } });
@@ -1450,6 +1452,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   // THE USAGE BEARER LAW (acceptance r3, login-expiry usageBearerOk — kb-design-lessons §9): every rung of this ladder hands
   // only the CLI's own login token, never a long-lived one (ours or planted without our mark) — a usage read is never made with one
   let token = isGlobal ? getOAuthToken() : accounts.usageToken(key);
+  let tokenKey = key;   // 主开发 r7182: the account whose sign-in this read SENDS (a fallback below lends another's)
   // Same-account fallback (2.181.0, real report): a named subscription's dir
   // token is only refreshed while a session RUNS on that dir — but when the
   // machine's global CLI login IS the same Anthropic account (email link),
@@ -1466,10 +1469,10 @@ app.post('/api/usage/refresh', async (req, res) => {
       const rowsNow = accounts.decisionList({ since }).accounts || [];
       if (!isGlobal) {
         const email = String((rowsNow.find((x) => x.id === key) || {}).email || '').toLowerCase();
-        if (email && gl?.loggedIn && String(gl.email || '').toLowerCase() === email) token = getOAuthToken();
+        if (email && gl?.loggedIn && String(gl.email || '').toLowerCase() === email) { token = getOAuthToken(); tokenKey = '__global__'; }
       } else if (gl?.email) {
         const linked = rowsNow.find((x) => x.type === 'subscription' && String(x.email || '').toLowerCase() === String(gl.email).toLowerCase());
-        if (linked) token = accounts.usageToken(linked.id);
+        if (linked) { token = accounts.usageToken(linked.id); tokenKey = linked.id; }
       }
     } catch { }
   }
@@ -1484,7 +1487,7 @@ app.post('/api/usage/refresh', async (req, res) => {
       for (const id of app.locals.usageIdentityAccountIds?.(key) || []) {
         if (id === key) continue;
         token = id === '__global__' ? getOAuthToken() : accounts.usageToken(id);
-        if (token) break;
+        if (token) { tokenKey = id; break; }
       }
     } catch { }
   }
@@ -1493,8 +1496,14 @@ app.post('/api/usage/refresh', async (req, res) => {
   // the folder holds a long-lived token and nothing else serves: refused BY NAME (the usage bearer law, acceptance r3 F4)
   if (!token && !isGlobal && typeof accounts.usageTokenRefusal === 'function' && accounts.usageTokenRefusal(key) === 'long-lived') return res.json({ error: 'not refreshed — the account\'s folder holds a long-lived token, and a long-lived token is never sent as a usage bearer (it is an inference credential; the CLI itself never reads usage with it) — its usage refreshes when a session uses it, or re-login', rung: 'token', identityVerified: false, skipped });
   if (!token) return res.json({ error: 'no currently-valid token for this account (nor its linked machine login) — run a session on it (the CLI refreshes its own login), then retry' });
+  // 主开发 r7182 — THE 429's WAIT FOLLOWS THE SIGN-IN THAT IS SENT, not the row that was pressed: every key of it (the row, the account
+  // that lent its sign-in, that lender's identity group) is asked before the send and keeps a 429's wait. Keyed per account so that one
+  // account's wait never eats another's read (r6978); the release kept ONE wait for the hub, and a borrowed sign-in's wait kept under
+  // the pressed row alone let the lender's own press send the same sign-in again inside it
+  const sentKeys = (() => { const s = new Set([String(key), String(tokenKey)]); try { for (const id of app.locals.usageIdentityAccountIds?.(tokenKey) || []) s.add(String(id)); } catch { } return [...s]; })();
+  { const until = backoffFor(sentKeys); if (Date.now() < until) return res.json({ throttled: true, reason: 'backoff', retryAt: until }); }
   _onDemandUsageAt[key] = Date.now(); _onDemandUsageBy[key] = 'token';
-  _fetchOAuthUsageFor(key, token, (u) => {
+  _fetchOAuthUsageFor(sentKeys, token, (u) => {
     if (!u) return res.json({ error: 'refresh failed (rate-limited or offline) — kept last-known' });
     u.source = 'on-demand';
     u.scopedFetchedAt = Date.now(); // scoped buckets only ever come from here — track their own age
