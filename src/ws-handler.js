@@ -1628,6 +1628,7 @@ function registerWsHandler(wss, ctx) {
           const attachId = Number.isSafeInteger(data.attachId) ? data.attachId : null;   // a malformed id acts as an old page's (none), never a mixed-type comparison
           if (attachId != null) { const M = ws.__attachLatest || (ws.__attachLatest = new Map()), was = M.get(data.sessionId); if (was == null || attachId > was) M.set(data.sessionId, attachId); }   // the NEWEST (the page's ids rise), never the last to arrive
           try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}) })); } catch {} try { require('./server/local-index.js').note('attach', data.sessionId); } catch {} // lane human-cli: the person's index notes the attach
+          if (attachId != null) { try { LOAD_LINE.dropUnwanted(ws); } catch { } }   // r7039 (c): the waiters of this socket a newer attach supersedes leave the load line NOW (unread, their acks stopped)
           if (attachId != null && ws.__attachLatest && ws.__attachLatest.get(data.sessionId) > attachId) break;   // r4708 (its delta read): an attach KNOWN older at its arrival (one queued while its socket was closing, flushed after the reconnect's own) does nothing at all — no join, no warm, no read
           // Virtual subagent session: sub-{parentToolUseId} or sub-agent-{agentId}
           if (data.sessionId?.startsWith('sub-')) {
@@ -1760,7 +1761,8 @@ function registerWsHandler(wss, ctx) {
                   wanted: () => ws.readyState === WS_OPEN && !(attachId != null && ws.__attachLatest && ws.__attachLatest.get(data.sessionId) > attachId),
                   loaded: () => !!s0._historyLoaded || activeSessions.get(data.sessionId) !== s0,
                   ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } } });
-                if (!loadTicket) { if (s0.clients.get(ws)?.pending) s0.clients.delete(ws); break; }   // it left while it waited: nothing read, nothing answered
+                if (!loadTicket) { if ((ws.readyState === 2 || ws.readyState === 3) && s0.clients.get(ws)?.pending) s0.clients.delete(ws); break; }   // it left while it waited: nothing read, nothing answered; the pending entry goes only with a closed socket (r7039 (a): a newer attach of the window owns it)
+                if (loadTicket.kind === 'slot') loadTicket.ackWhileLoading(() => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } });   // r7039 (d): told from the admission
               }
               await warmTaskStateFor(s0);
               // lane resume-all-paced L3 P1 on THIS rule (every wait of an attach here, never between the join and the verdict): a
@@ -1831,6 +1833,7 @@ function registerWsHandler(wss, ctx) {
                 // P2 (lane resume-all-paced L3 cure, 主开发 23:16Z): WHILE AN ATTACH WAITS, THE WINDOW IS TOLD — the acks start HERE, before the
                 // warm and the off-loop read: a read waits its turn in the hub's one-read-at-a-time line (minutes behind a storm), and a
                 // window late in it went silent after its first ack; `queued` until the rebuild starts converting (session._rebuildProgress)
+                if (loadTicket) loadTicket.quiet?.();   // r7039 (d): the rebuild's own progress acks take over from the admission's
                 const progressTimer = setInterval(() => {
                   const p = session._rebuildProgress;
                   try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: p ? { done: p.done, total: p.total } : null, queued: !p, ...(attachId != null ? { attachId } : {}) })); } catch { }
@@ -1842,6 +1845,7 @@ function registerWsHandler(wss, ctx) {
                   // L3: its turn in the hub's line — a person's window first, the first attach of a bulk resume's conversation after them
                   await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });   // r6974 belt: a socket gone (or a session replaced) while its read waited reads nothing
                   if (ws.readyState !== WS_OPEN) break;   // r6974 belt: no rebuild started for a socket that is gone (nor its records parsed on the loop by raw())
+                  if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }   // r7039 (1): stopped or replaced while its read waited — no read ON THE LOOP (raw()), no rebuild of a dead history; the release's own answer
                   await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
                 }
                 finally { clearInterval(progressTimer); if (loadTicket) loadTicket.leave(); }   // r6974: the slot leaves at «rebuild settled» (or at a throw in it)

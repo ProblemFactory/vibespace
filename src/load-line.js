@@ -31,6 +31,15 @@ function boundOf(text) {
   return BOUND_DEFAULT;
 }
 
+/** r7039 (2): the seam as read at the hub's start → null when it is not set, «off» / «none», or a positive whole number; otherwise ONE
+ *  warning naming the value read and the bound in force — a rollback typed «0», «false» or «disabled» never leaves the line on in silence. */
+function seamWords(text) {
+  if (text == null) return null;
+  const raw = String(text), s = raw.trim().toLowerCase();
+  if (s === 'off' || s === 'none' || /^[1-9]\d{0,5}$/.test(s)) return null;
+  return `[load-line] VIBESPACE_LOAD_LINE=${JSON.stringify(raw.slice(0, 40))} is neither «off» nor a positive whole number — the line keeps its bound of ${BOUND_DEFAULT} (to turn it off: VIBESPACE_LOAD_LINE=off)`;
+}
+
 /** What an attach's ask meets at the line.
  *  `loaded` — the conversation's history is loaded (a re-attach): it never passes through the line;
  *  `held` — the conversation already holds a slot (another asker is loading it): it JOINS — no second slot, no second read;
@@ -70,4 +79,4 @@ function letGoWords({ key, waitedMs = 0, heldMs = 0, deadlineMs = SLOT_DEADLINE_
   return `[load-line] ${String(key)}: its history load held a slot ${s(heldMs)} (it waited ${s(waitedMs)} for it) — past the ${s(deadlineMs)} bound the line lets go of the slot; the load itself goes on (${Number(waiting) || 0} waiting)`;
 }
 
-module.exports = { BOUND_DEFAULT, SLOT_DEADLINE_MS, boundOf, admitVerdict, nextWaiter, overdue, letGoWords };
+module.exports = { BOUND_DEFAULT, SLOT_DEADLINE_MS, boundOf, seamWords, admitVerdict, nextWaiter, overdue, letGoWords };

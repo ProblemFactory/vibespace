@@ -741,6 +741,84 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   ok(iKept > 0 && iEnter > iKept && iWarm > iEnter && wshSrc.split('await warmTaskStateFor(s0);').length === 2, 'THE LOAD LINE (wiring): the entry stands after the kept copies\' wait and before the task-state warm, in the pending window', JSON.stringify({ iKept, iEnter, iWarm }));
   ok(/await readOffLoop\(sm, \{ bulk: bulkRead, label: data\.sessionId, wanted: \(\) => ws\.readyState === WS_OPEN && activeSessions\.get\(data\.sessionId\) === session \}\);/.test(wshSrc) && /ws\.on\('close', \(\) => \{[\s\S]{0,700}try \{ LOAD_LINE\.dropSocket\(ws\); \} catch \{ \}/.test(wshSrc) && wshSrc.split('} finally { if (loadTicket) loadTicket.leave(); }').length === 2,
     'THE LOAD LINE (wiring): the first read passes `wanted`; the close handler drops the socket\'s waiters; ONE finally leaves at every exit of the case');
+  // ── r7039: THE ROUND's TWO MUSTS and the page's items (a), (c), (d), each with its red ──
+  // MUST (1): a conversation STOPPED (or replaced) while its first read waited — the page open — reads nothing of its reader ON THE LOOP
+  // (raw(): the stand-in COUNTS it) and rebuilds no dead history; it answers «ended during attach». RED: the belt that tests the socket only
+  const endedScene = async (WSHx, tag, how) => {
+    LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+    const R = rig(WSHx, 1, tag), c = R.connect(), sid = R.sids[0];
+    c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1 }));
+    await until(() => R.cnt.reads >= 1, 4000);
+    if (how === 'stop') R.sessions.delete(sid); else R.sessions.set(sid, { ...R.sessions.get(sid), clients: new Map(), name: sid + ' (replaced)' });
+    R.openGates();
+    const said = await until(() => c.frames.some((f) => f.type === 'error' && f.sessionId === sid && f.code === 'ended-during-attach'), 4000);
+    await turns(20);
+    return { said, raws: R.cnt.raws, attached: R.attached(c, sid).length, slots: LLQ.stats().slots };
+  };
+  const stopped = await endedScene(WSH, 'ended-stop', 'stop'), replaced = await endedScene(WSH, 'ended-repl', 'replace');
+  const socketOnly = copy('belt-socket-only', [["                  if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach'", "                  if (false) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach'"]]);
+  const stoppedRed = await endedScene(socketOnly, 'ended-red', 'stop');
+  ok(stopped.said && stopped.raws === 0 && stopped.attached === 0 && stopped.slots === 0 && replaced.said && replaced.raws === 0 && replaced.slots === 0,
+    'r7039 MUST (1): a conversation STOPPED — or REPLACED under its id — while its first read waited (the page open): no synchronous read of its reader on the loop (raw() never ran), no rebuild of a dead history, the answer «ended during attach», its slot left', JSON.stringify({ stopped, replaced }));
+  ok(stoppedRed.said && stoppedRed.raws === 1, `RED CONTROL (the belt testing the socket only — the line's first tip): the dead conversation's reader was read on the loop (${stoppedRed.raws} raw()) and rebuilt before «ended during attach»`, JSON.stringify(stoppedRed));
+
+  // MUST (2): A MALFORMED SEAM IS SAID — once, at the start, the value read and the bound in force; «off», «none», a positive number: nothing
+  const words = (v) => LLP.seamWords(v);
+  ok(['0', 'false', 'disabled', '', ' -1 '].every((v) => (words(v) || '').includes(`VIBESPACE_LOAD_LINE=${JSON.stringify(v)}`) && /keeps its bound of 2/.test(words(v)) && /VIBESPACE_LOAD_LINE=off/.test(words(v))) && [undefined, null, 'off', 'NONE', ' 3 ', '2'].every((v) => words(v) === null),
+    'r7039 MUST (2) (PURE): «0», «false», «disabled», empty, «-1» are each said by their value, the bound kept (2) and the way to turn it off; unset, «off», «none», a positive number say nothing');
+  const qSrc = fs.readFileSync(path.join(REPO, 'src/server/load-line.js'), 'utf8');
+  const loadWith = (text, tag, value) => { const said = [], cw = console.warn, was = process.env.VIBESPACE_LOAD_LINE; console.warn = (...x) => said.push(x.join(' ')); process.env.VIBESPACE_LOAD_LINE = value;
+    try { const m = MC.load('src/server/load-line.js', text, tag, { same: text === qSrc }); return { said, bound: m.stats().bound }; } finally { console.warn = cw; if (was === undefined) delete process.env.VIBESPACE_LOAD_LINE; else process.env.VIBESPACE_LOAD_LINE = was; } };
+  const zero = loadWith(qSrc, 'seam-zero', '0'), offLoaded = loadWith(qSrc, 'seam-off', 'off');
+  const zeroRed = loadWith(anchored(qSrc, "{ const said = LL.seamWords(process.env.VIBESPACE_LOAD_LINE); if (said) journal(said); }", '{ }', 'r7039 (2) red: no word'), 'seam-silent', '0');
+  ok(zero.said.length === 1 && /VIBESPACE_LOAD_LINE="0" is neither «off» nor a positive whole number — the line keeps its bound of 2/.test(zero.said[0]) && zero.bound === 2 && offLoaded.said.length === 0 && offLoaded.bound === Infinity,
+    `r7039 MUST (2): the queue loaded with VIBESPACE_LOAD_LINE=0 says so ONCE at its start (the value read, the bound in force: ${zero.bound}); «off» turns it off and says nothing`, JSON.stringify({ zero, offLoaded }));
+  ok(zeroRed.said.length === 0 && zeroRed.bound === 2, 'RED CONTROL (the line\'s first tip): «0» left the line on at 2 in silence', JSON.stringify(zeroRed));
+
+  // (a) + (c): a NEWER attach of a window that waits in the line: its older waiter leaves AT ONCE (unread, its acks stopped — (c)), and
+  // the socket's pending entry — the newer attach's own — stays (a). RED (a): the release's delete; RED (c): no purge — the older waits on
+  const newer = async (WSHx, tag) => {
+    LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+    // D waits AHEAD of C's older attach: the line's own pump meets D first, so only the purge at the newer attach's arrival reaches C's
+    const R = rig(WSHx, 4, tag), c = R.connect(), [A, B, D, C] = R.sids;
+    c.h.message(JSON.stringify({ type: 'attach', sessionId: A, attachId: 1 })); c.h.message(JSON.stringify({ type: 'attach', sessionId: B, attachId: 2 }));
+    await until(() => R.cnt.reads >= 2, 4000);
+    c.h.message(JSON.stringify({ type: 'attach', sessionId: D, attachId: 3 }));
+    await until(() => LLQ.stats().waiting === 1, 4000);
+    c.h.message(JSON.stringify({ type: 'attach', sessionId: C, attachId: 4 }));
+    await until(() => LLQ.stats().waiting === 2, 4000);
+    c.h.message(JSON.stringify({ type: 'attach', sessionId: C, attachId: 5 }));
+    await turns(30);
+    const at = { waiting: LLQ.stats().waiting, acks: LLQ.stats().ackTimers, pending: !!(R.sessions.get(C).clients.get(c.sock) || {}).pending };
+    await until(() => { R.openGates(); return R.attached(c, C).length >= 1; }, 4000); await turns(20);
+    const answers = R.attached(c, C);
+    return { ...at, answered: answers.length, answeredId: answers[0] ? answers[0].attachId : null, slots: LLQ.stats().slots };
+  };
+  const nw = await newer(WSH, 'newer');
+  const deletes = copy('pending-delete', [["                if (!loadTicket) { if ((ws.readyState === 2 || ws.readyState === 3) && s0.clients.get(ws)?.pending) s0.clients.delete(ws); break; }", "                if (!loadTicket) { if (s0.clients.get(ws)?.pending) s0.clients.delete(ws); break; }"]]);   // stale-pins: kept — the red copy's form of the line's first tip
+  const nwA = await newer(deletes, 'newer-a');
+  const noPurge = copy('no-purge', [["          if (attachId != null) { try { LOAD_LINE.dropUnwanted(ws); } catch { } }", '          /* r7039 RED: no purge */']]);
+  const nwC = await newer(noPurge, 'newer-c');
+  ok(nw.waiting === 2 && nw.acks === 2 && nw.pending === true && nw.answered === 1 && nw.answeredId === 5 && nw.slots === 0,
+    'r7039 (a) + (c): a NEWER attach of a waiting window (another window\'s waiter ahead of it) — the older waiter left at once (two waiters, two ack timers: D\'s and the newer\'s), the socket\'s pending entry stayed for the newer attach, which answered once (attachId 5)', JSON.stringify(nw));
+  ok(nwA.pending === false, 'RED CONTROL (a) (the line\'s first tip): the older waiter\'s leave deleted the socket\'s pending entry — the newer attach\'s own', JSON.stringify(nwA));
+  ok(nwC.waiting === 3 && nwC.acks === 3, 'RED CONTROL (c) (no purge): the superseded waiter stayed in the line behind D, acking under its older attach', JSON.stringify(nwC));
+
+  // (d): from the ADMISSION the window is told at the attach's cadence until the rebuild's own progress acks take over (a slot ticket's
+  // ackWhileLoading / quiet) — at the queue, its timer read off the line; and its wiring in the attach
+  {
+    LLQ.resetLoadLine(); LLQ.setLoadLineBound(2); LLQ.setLoadLineTimes({ ackMs: 10 });
+    const t = await LLQ.enter('d-conv'); let n = 0;
+    t.ackWhileLoading(() => { n++; });
+    const told = await untilMs(() => n >= 3);
+    const during = LLQ.stats().loadingAcks; t.quiet(); const n1 = n; const after = LLQ.stats().loadingAcks;
+    const t2 = await LLQ.enter('d-conv-2'); t2.ackWhileLoading(() => { }); t2.leave(); const afterLeave = LLQ.stats().loadingAcks;
+    LLQ.setLoadLineTimes({ ackMs: 10000 }); t.leave();
+    const wsrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
+    const iAck = wsrc.indexOf("if (loadTicket.kind === 'slot') loadTicket.ackWhileLoading("), iQuiet = wsrc.indexOf('if (loadTicket) loadTicket.quiet?.();'), iProg = wsrc.indexOf('const progressTimer = setInterval(() => {');
+    ok(told && n1 >= 3 && during === 1 && after === 0 && afterLeave === 0 && iAck > 0 && iQuiet > iAck && iProg > iQuiet && iProg - iQuiet < 200,
+      `r7039 (d): a slot ticket acks from its admission (${n1} acks, its timer on the line) until quiet() — or its leave — stops it; the attach starts it at admission and quiets it right before the rebuild's own progress acks`, JSON.stringify({ n1, during, after, afterLeave, iAck, iQuiet, iProg }));
+  }
   LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
   try { fs.rmSync(scratchDir, { recursive: true, force: true }); } catch { }
 }

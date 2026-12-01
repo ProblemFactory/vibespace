@@ -21,11 +21,13 @@ let deadlineMs = LL.SLOT_DEADLINE_MS;
 let ackMs = 10000;   // the attach's one clock (src/attach-read.js ATTACH_ACK_MS) — handed in by the attach; settable for the legs
 let now = () => Date.now();
 let journal = (line) => { try { console.warn(line); } catch { } };
+{ const said = LL.seamWords(process.env.VIBESPACE_LOAD_LINE); if (said) journal(said); }   // r7039 (2): a malformed seam is SAID once at the start
 
 const slots = new Map();      // key → { key, since, waitedMs, loader: ticket, joiners: [entry], timer, letGo: bool }
 const waiting = [];           // entries waiting for a slot: { key, bulk, seq, at, sock, wanted, loaded, ack, timer, resolve }
 let seq = 0;
 const st = { admitted: 0, joined: 0, passed: 0, left: 0, letGo: 0, peak: 0, handedOver: 0 };
+const loadingAcks = new Set();   // r7039 (d): slot tickets acking from their admission until the rebuild's own progress acks
 
 const counted = () => { let n = 0; for (const s of slots.values()) if (!s.letGo) n++; return n; };
 const notePeak = () => { const n = counted(); if (n > st.peak) st.peak = n; };
@@ -39,7 +41,11 @@ function passTicket(key) { st.passed++; return { key, kind: 'pass', leave() { } 
 
 function takeSlot(e) {
   const t = now();
-  const ticket = { key: e.key, kind: 'slot', left: false, leave() { leave(ticket); } };
+  const ticket = { key: e.key, kind: 'slot', left: false, acking: null, leave() { leave(ticket); },
+    /** r7039 (d): from the admission the window is told at the attach's cadence — the warm and a remote fetch can be long */
+    ackWhileLoading(fn) { if (ticket.left || ticket.acking || typeof fn !== 'function') return; ticket.acking = setInterval(() => { try { fn(); } catch { } }, ackMs); if (ticket.acking.unref) ticket.acking.unref(); loadingAcks.add(ticket); },
+    /** …until the rebuild's own progress acks take over (or the ticket leaves) */
+    quiet() { if (ticket.acking) { clearInterval(ticket.acking); ticket.acking = null; } loadingAcks.delete(ticket); } };
   const slot = { key: e.key, since: t, waitedMs: Math.max(0, t - (e.at || t)), loader: ticket, joiners: [], timer: null, letGo: false };
   slot.timer = setTimeout(() => letGo(slot), deadlineMs);
   if (slot.timer && slot.timer.unref) slot.timer.unref();
@@ -61,6 +67,7 @@ function letGo(slot) {
 function leave(ticket) {
   if (!ticket || ticket.left) return;
   ticket.left = true;
+  if (typeof ticket.quiet === 'function') ticket.quiet();
   const slot = slots.get(ticket.key);
   if (!slot || slot.loader !== ticket) return;
   if (slot.timer) { clearTimeout(slot.timer); slot.timer = null; }
@@ -122,8 +129,19 @@ function dropSocket(sock) {
   return n;
 }
 
+/** r7039 (c): a NEWER attach of a window arrived on this socket — the older waiters it supersedes (their `wanted` false now) leave at
+ *  once, unread, their acks stopped; never waiting for the pump to reach them. */
+function dropUnwanted(sock) {
+  if (!sock) return 0;
+  let n = 0;
+  for (let i = waiting.length - 1; i >= 0; i--) if (waiting[i].sock === sock && !isWanted(waiting[i])) { const [e] = waiting.splice(i, 1); st.left++; n++; settle(e, null); }
+  for (const s of slots.values()) for (let i = s.joiners.length - 1; i >= 0; i--) if (s.joiners[i].sock === sock && !isWanted(s.joiners[i])) { const [e] = s.joiners.splice(i, 1); st.left++; n++; settle(e, null); }
+  if (n) pump();
+  return n;
+}
+
 const ackTimers = () => waiting.filter((e) => e.timer).length + [...slots.values()].reduce((m, s) => m + s.joiners.filter((e) => e.timer).length, 0);
-const stats = () => ({ ...st, bound, inMaking: counted(), slots: slots.size, waiting: waiting.length, joined: [...slots.values()].reduce((m, s) => m + s.joiners.length, 0), ackTimers: ackTimers(), deadlineMs, ackMs });
+const stats = () => ({ ...st, bound, inMaking: counted(), slots: slots.size, waiting: waiting.length, joined: [...slots.values()].reduce((m, s) => m + s.joiners.length, 0), ackTimers: ackTimers(), loadingAcks: loadingAcks.size, deadlineMs, ackMs });
 /** THE SEAM: n ≥ 1, or Infinity (no bound — the release's road). The legs' red control; a rollback without a release. */
 function setLoadLineBound(n) { bound = n === Infinity ? Infinity : (Number.isInteger(n) && n >= 1 ? n : LL.BOUND_DEFAULT); pump(); return bound; }
 /** For the legs: the deadline, the ack cadence, the clock and the journal (in-process only). Nothing reads a setting. */
@@ -137,8 +155,9 @@ function setLoadLineTimes(o = {}) {
 function resetLoadLine() {
   for (const s of slots.values()) if (s.timer) clearTimeout(s.timer);
   for (const e of waiting) stopAck(e);
+  for (const t of [...loadingAcks]) t.quiet();
   slots.clear(); waiting.length = 0; seq = 0;
   for (const k of Object.keys(st)) st[k] = 0;
 }
 
-module.exports = { enter, dropSocket, stats, setLoadLineBound, setLoadLineTimes, resetLoadLine };
+module.exports = { enter, dropSocket, dropUnwanted, stats, setLoadLineBound, setLoadLineTimes, resetLoadLine };
