@@ -196,6 +196,7 @@ const PURE = new Set(['src/heap-bound.js' /* INCIDENT H1 (lane bl-jobs, 主开�
   // registry + lease model and the keeper's verdicts — imports nothing (P0/P1); and the ONE
   // constants home every process keeper counts and bounds by (src/keeper-limits.js)
   'src/browser-profiles.js', 'src/keeper-limits.js',
+  'src/fleet-manifest.js', // row B-079b K5's runners R1 (lane bl-jobs, 主开发 r7254): the manifest reader — helm's streams cut into kinds, names and digests by their text, the facts of a release typed, the status words; requires nothing
   'src/fleet-stage-plan.js', // row B-079b K5 (lane bl-jobs): the owner's stage commands' decisions over cluster FACTS handed in — the preflight, the classes, the diff, the acts and their argument arrays; never a cluster call
   'src/conversation-spec.js', // lane automation-verbs (design q-046 L2): an automation's open spec (closed fields, each refusal named), the caller's `by`, its audit subject and spend identity
   'src/helper-fact.js', // B-bc9f: a Claude settings file's key-helper fact — ONE rule for this machine's start and a paired machine's probe (bundled)

@@ -82,7 +82,7 @@ const OWNERS = Object.freeze([
       lead('pod-update'),   // row B-079b (主开发 r6772 (c)): the pod update's model, engine, route and page half — the instance's own restart for its image
       lead('pod-release'),   // row B-079b K1 (主开发 r6837): the wire of the pod's signed call to the fleet's release service (and the call's own files)
       lead('fleet-release'),   // row B-079b K4 (主开发 r6839): the fleet's release service's PURE plan (its script and standing files live under deploy/fleet-release)
-      name('fleet-stage-plan'),   // row B-079b K5: the release road's stage plan (PURE — the owner's stage and close commands read it)
+      name('fleet-stage-plan|fleet-manifest'),   // row B-079b K5: the release road's stage plan and its runners' manifest reader (PURE — the owner's stage and close commands read it)
       name('ui-needs'),   // lane ui-needs-a-button: the need table of the page's sentences (PURE, no state; read by test-needs-doors)
       name('temp-sweepers')] },   // r1213: the table of the hub's own temp-root sweepers at boot (PURE data; scripts/scratch.mjs reads it)
   { id: 'vault', words: 'the vault: the key and every sealed entry, the mask and its belt, the integration credentials, web logins',

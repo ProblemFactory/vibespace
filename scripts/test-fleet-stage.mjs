@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+// ROW B-079b K5's RUNNERS, part R1 (lane bl-jobs; 主开发 r7245 / r7254): THE OWNER's COMMANDS (deploy/fleet-release/stage.mjs,
+// status.mjs, check-rights.sh) RUN AGAINST FAKE helm AND kubectl — HEAVY by the tier rule (real child processes). NO CLUSTER: every
+// act on a cluster is the owner's own hand; here each command runs in its own process with PATH = the fakes' folder and node's
+// folder ONLY, and the fakes (scripts/fixtures/fleet-stage/fake-cluster.cjs) keep a made-up fleet in a state file and log every
+// call (the program, its argument array, its environment's NAMES). Each scene's whole output is printed (the owner's view: the
+// lane's scenes file is cut from it). The laws, each judged over the fakes' log, four with a RED on a mutated copy of the runners:
+//   the hold on every upgrade (RED) · never a forbidden flag, never `rollout status` / `rollout restart` · nothing written without
+//   --yes · the proving release first, then the rest · a re-run writes nothing · a proving pod that does not come back stops all ·
+//   a refusal writes nothing · the seed in no argument, no output (RED) · its private folder 0700 / file 0600 and GONE after (RED) ·
+//   an interrupted run prints the closing block and leaves no folder · a leftover folder NAMED, never removed · the child's
+//   environment an allowlist plus --pass-env (RED) · a child that fails before the server is told so with the flag · a child's
+//   timeout · the status lines · the rights read, read-only
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawnSync, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import './scratch.mjs';
+import { checker } from './lib/check.mjs';
+import { scratchDir, removeOwnTree } from './scratch.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { ok, report } = checker();
+const S = fs.realpathSync(scratchDir('fleet-stage'));
+process.on('exit', () => { try { removeOwnTree(S); } catch { } });
+const FORBIDDEN = ['--atomic', '--force', '--install', '--wait', '--wait-for-jobs', '--recreate-pods', '--reset-values', '--cleanup-on-fail', '--rollback-on-failure'];
+const ALLOW = new Set(['PATH', 'HOME', 'KUBECONFIG', 'USER', 'LOGNAME', 'TZ', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'all_proxy', 'LANG', 'LANGUAGE', 'LC_ALL']);
+const ORIGIN = 'http://releaser.rollout-system.svc:8080';   // made up
+const seed = () => crypto.randomBytes(32).toString('base64');
+const REL = (user, o = {}) => ({ status: 'deployed', revision: 3, stuck: !!o.stuck,
+  values: { user, presets: { volume: true }, podUpdate: { generation: '2026-11-a' }, ...(o.adopted === false ? {} : { rollout: { hold: true }, podRelease: { url: ORIGIN, key: seed() } }) },
+  deployment: { kind: 'Deployment', metadata: { name: `vibespace-${user}`, generation: 3 }, spec: { replicas: 1, paused: !(o.adopted === false || o.midRollout), template: { metadata: { annotations: { 'vibespace-built-for': '2026-11-a' } }, spec: { containers: [{ name: 'vibespace' }] } } }, status: { observedGeneration: o.midRollout ? 2 : 3, updatedReplicas: 1 } } });
+let n = 0;
+/** a fresh world: a copy of the runner tree (a mutant when asked), the fakes, the fleet, a runtime folder of the user's own */
+function world(releases, { mutate = null, extra = {} } = {}) {
+  const w = path.join(S, `w${++n}`), W = { w, tree: path.join(w, 't'), fake: path.join(w, 'fake'), run: path.join(w, 'run'), home: path.join(w, 'home') };
+  for (const d of [path.join(W.tree, 'deploy/fleet-release'), path.join(W.tree, 'src'), path.join(W.fake, 'bin'), W.run, W.home]) fs.mkdirSync(d, { recursive: true });
+  fs.chmodSync(W.run, 0o700);
+  for (const f of ['runner.mjs', 'facts.mjs', 'stage.mjs', 'status.mjs', 'check-rights.sh']) fs.copyFileSync(path.join(ROOT, 'deploy/fleet-release', f), path.join(W.tree, 'deploy/fleet-release', f));
+  for (const f of ['fleet-stage-plan.js', 'fleet-manifest.js', 'pod-release-wire.js', 'pod-update-model.js']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(W.tree, 'src', f));
+  if (mutate) { const [rel, from, to] = mutate, p = path.join(W.tree, rel), t = fs.readFileSync(p, 'utf8'); if (t.split(from).length !== 2) throw new Error(`a mutant's anchor is not in ${rel} once: ${from.slice(0, 60)}`); fs.writeFileSync(p, t.replace(from, to)); }
+  fs.copyFileSync(path.join(ROOT, 'scripts/fixtures/fleet-stage/fake-cluster.cjs'), path.join(W.fake, 'fake-cluster.cjs'));
+  for (const p of ['helm', 'kubectl']) fs.writeFileSync(path.join(W.fake, 'bin', p), `#!${process.execPath}\nrequire('../fake-cluster.cjs')(${JSON.stringify(p)}, process.argv.slice(2));\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(W.fake, 'state.json'), JSON.stringify({ releases, pods: {}, ...extra }));
+  return W;
+}
+const envOf = (W, extra = {}) => ({ PATH: `${path.join(W.fake, 'bin')}:${path.dirname(process.execPath)}`, HOME: W.home, XDG_RUNTIME_DIR: W.run, KUBECONFIG: path.join(W.home, 'made-up-kubeconfig'), LANG: 'C.UTF-8', ...extra });
+/** a command as the owner types it */
+function cmd(W, script, args, { extra = {}, timeoutMs = 120000 } = {}) {
+  const prog = script.endsWith('.sh') ? '/bin/bash' : process.execPath, t0 = Date.now();
+  const r = spawnSync(prog, [path.join(W.tree, 'deploy/fleet-release', script), ...args], { env: envOf(W, extra), encoding: 'utf8', timeout: timeoutMs });
+  return { code: r.status, out: String(r.stdout || '') + String(r.stderr || ''), ms: Date.now() - t0 };
+}
+const acts = (W) => { try { return fs.readFileSync(path.join(W.fake, 'acts.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+const stateOf = (W) => JSON.parse(fs.readFileSync(path.join(W.fake, 'state.json'), 'utf8'));
+const writes = (as) => as.filter((a) => (a.prog === 'helm' && a.argv[0] === 'upgrade' && !a.argv.includes('--dry-run=server')) || (a.prog === 'kubectl' && a.argv[0] === 'patch'));
+const holdLaw = (as) => as.filter((a) => a.prog === 'helm' && a.argv[0] === 'upgrade').every((a) => a.argv.some((x, i) => x === 'rollout.hold=true' && a.argv[i - 1] === '--set'));
+const cleanLaw = (as) => as.every((a) => !a.argv.some((x) => FORBIDDEN.includes(x)) && !(a.prog === 'kubectl' && a.argv[0] === 'rollout'));
+const leftIn = (W) => fs.readdirSync(W.run).filter((x) => x.startsWith('vs-fleet-stage-'));
+const scene = (title, r) => console.log(`\n----- SCENE: ${title} (exit ${r.code}) -----\n${r.out.trimEnd()}\n----- END OF SCENE -----\n`);
+const STAGE = ['--id', '2026-12-a', '--chart', './made-up-chart.tgz', '--prove', 'u-ada'];
+const ADOPT = ['--adopt', '--chart', './made-up-chart.tgz', '--url', ORIGIN];
+
+console.log('§1 the stage: the plan first, the second word, the proving release first, a re-run, the laws');
+const A = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') });
+{
+  const r = cmd(A, 'stage.mjs', STAGE);
+  scene('the printed plan, nothing written (no --yes)', r);
+  ok(r.code === 0 && /NOTHING WRITTEN: add --yes/.test(r.out) && /WRITE stage u-ada/.test(r.out) && /WRITE release u-ada/.test(r.out) && /WHAT STANDS NOW:/.test(r.out) && writes(acts(A)).length === 0, 'without the second word the plan is printed and NOTHING is written (only reads and server dry runs)', r.out);
+  const before = acts(A).length, s = cmd(A, 'stage.mjs', [...STAGE, '--yes']);
+  scene('a clean stage', s);
+  const w = writes(acts(A).slice(before)), st = stateOf(A);
+  ok(s.code === 0 && /STAGED: every listed release held for 2026-12-a/.test(s.out) && w.map((a) => `${a.prog} ${a.argv[0]} ${a.argv[1] === 'deployment' ? a.argv[2] : a.argv[1]}`).join() === 'helm upgrade u-ada,kubectl patch vibespace-ada,helm upgrade u-bo', 'with --yes: the proving release staged, released by the owner\'s own patch and back first; then the rest staged HELD', w.map((a) => a.argv.slice(0, 3).join(' ')));
+  ok(st.releases['u-ada'].deployment.spec.paused === false && st.pods.ada[0].metadata.annotations['vibespace-built-for'] === '2026-12-a' && st.releases['u-bo'].deployment.spec.paused === true && st.releases['u-bo'].deployment.status.updatedReplicas === 0 && /u-bo: held; template for 2026-12-a/.test(s.out), 'what stands: the proving pod rebuilt on the target, the rest HELD with the target pending (the closing block reads it again)');
+  ok(holdLaw(acts(A)) && cleanLaw(acts(A)) && acts(A).filter((a) => a.argv[0] === 'upgrade').every((a) => a.argv.includes('--reuse-values')), 'every upgrade carries the hold and --reuse-values; never --atomic, --force, --install, --wait; never rollout status or restart');
+  const b2 = acts(A).length, again = cmd(A, 'stage.mjs', [...STAGE, '--yes']);
+  ok(again.code === 0 && writes(acts(A).slice(b2)).length === 0 && /skip u-ada \(already released on this id: never held again\)/.test(again.out) && /skip u-bo \(already staged for this id\)/.test(again.out), 'a re-run writes NOTHING: the released proving release is never held again, the staged one is skipped', again.out);
+  const M = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }, { mutate: ['src/fleet-stage-plan.js', "'--set', 'rollout.hold=true', '--set', `podUpdate.generation=${id}`", "'--set', `podUpdate.generation=${id}`"] });
+  cmd(M, 'stage.mjs', [...STAGE, '--yes']);
+  ok(writes(acts(M)).length > 0 && !holdLaw(acts(M)), 'RED: a copy whose stage drops the hold stages unheld — the hold law over the fakes\' log bites');
+}
+
+console.log('§2 a proving pod that does not come back; a refusal');
+{
+  const B = world({ 'u-ada': REL('ada', { stuck: true }), 'u-bo': REL('bo') });
+  const r = cmd(B, 'stage.mjs', [...STAGE, '--yes', '--pod-wait-minutes', '0.05']);
+  scene('a proving pod that does not come back', r);
+  ok(r.code === 1 && /STOPPED: the proving pod of u-ada did not come back on 2026-12-a in 0.05 min \(the kubelet says ImagePullBackOff\) — no other release was touched/.test(r.out) && !writes(acts(B)).some((a) => a.argv[1] === 'u-bo') && /WHAT STANDS NOW:/.test(r.out), 'it STOPS at the deadline with the kubelet\'s own word; no other release was touched', r.out);
+  const C = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo', { midRollout: true }) });
+  const c = cmd(C, 'stage.mjs', [...STAGE, '--yes']);
+  scene('a refusal: a release mid-rollout', c);
+  ok(c.code === 1 && /REFUSED u-bo: mid-rollout/.test(c.out) && /NOTHING WRITTEN: the plan above has a refusal/.test(c.out) && writes(acts(C)).length === 0, 'a refusal by name writes NOTHING, even with --yes', c.out);
+}
+
+console.log('§3 the adopt and the seed');
+{
+  const D = world({ 'u-ada': REL('ada', { adopted: false }), 'u-bo': REL('bo', { adopted: false }) });
+  const r = cmd(D, 'stage.mjs', [...ADOPT, '--yes']);
+  scene('the adopt', r);
+  const st = stateOf(D), seeds = Object.values(st.releases).map((x) => x.values.podRelease && x.values.podRelease.key).filter(Boolean);
+  const files = fs.readFileSync(path.join(D.fake, 'files.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  ok(r.code === 0 && /ADOPTED/.test(r.out) && seeds.length === 2 && Object.values(st.releases).every((x) => x.deployment.spec.paused === true && x.deployment.status.updatedReplicas === 1 && x.values.rollout.hold === true), 'each release adopted: HELD, its road\'s field in place, nothing restarted', r.out);
+  ok(files.length >= 2 && files.every((f) => f.mode === '600' && f.dirMode === '700' && f.file.startsWith(D.run + path.sep)), 'the seed rides a values FILE only: 0600, in a 0700 folder of the user\'s runtime folder', files);
+  const seen = JSON.stringify(acts(D)) + r.out;
+  ok(seeds.every((k) => !seen.includes(k)) && leftIn(D).length === 0, 'THE SEED IN NO ARGUMENT AND NO OUTPUT; its private folder is GONE after the run');
+  const L = world({ 'u-ada': REL('ada', { adopted: false }) }, { mutate: ['deploy/fleet-release/runner.mjs', "      fs.writeFileSync(p, text, { mode: 0o600, flag: 'wx' });", "      fs.writeFileSync(p, text, { mode: 0o600, flag: 'wx' }); process.stdout.write(text);"] });
+  const lr = cmd(L, 'stage.mjs', [...ADOPT, '--yes']), lk = (stateOf(L).releases['u-ada'].values.podRelease || {}).key;
+  ok(!!lk && lr.out.includes(lk), 'RED: a copy that prints the values file puts the seed in the output — the leg above bites');
+  const K = world({ 'u-ada': REL('ada', { adopted: false }) }, { mutate: ['deploy/fleet-release/stage.mjs', '  try { closing(why); if (ctx) for (const n of ctx.run.notes) out(n); } finally { if (scratch) scratch.remove(); }', '  try { closing(why); if (ctx) for (const n of ctx.run.notes) out(n); } finally { }'] });
+  cmd(K, 'stage.mjs', [...ADOPT, '--yes']);
+  ok(leftIn(K).length === 1, 'RED: a copy that skips the removal leaves the private folder (and its seed) behind — the leg above bites');
+}
+
+console.log('§4 an interruption; a leftover folder');
+{
+  const E = world({ 'u-ada': REL('ada', { adopted: false }), 'u-bo': REL('bo', { adopted: false }) }, { extra: { slow: 3 } });
+  const child = spawn(process.execPath, [path.join(E.tree, 'deploy/fleet-release/stage.mjs'), ...ADOPT, '--yes'], { env: envOf(E) });
+  let text = ''; child.stdout.on('data', (d) => { text += d; }); child.stderr.on('data', (d) => { text += d; });
+  const closed = new Promise((res) => child.on('close', (code) => res(code)));
+  const until = Date.now() + 30000;
+  while (!fs.existsSync(path.join(E.fake, 'inflight')) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  child.kill('SIGTERM');   // OUR OWN child, through the handle we hold
+  const code = await closed;
+  ok(code === 130 && /INTERRUPTED \(SIGTERM\) — the last act begun: /.test(text) && /WHAT STANDS NOW:/.test(text) && leftIn(E).length === 0 && !writes(acts(E)).some((a) => a.argv[1] === 'u-bo'), 'an interrupted run prints the closing block (read again), says the last act begun, leaves no private folder and starts no further act', text);
+  const F = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }), old = path.join(F.run, 'vs-fleet-stage-older');
+  fs.mkdirSync(old, { mode: 0o700 });
+  const r = cmd(F, 'stage.mjs', STAGE);
+  ok(r.out.includes(`a private folder of an earlier run, left by a hard stop: ${old} (not removed by this command`) && fs.existsSync(old), 'a folder of the command\'s prefix left by a hard stop is NAMED at the start, never removed');
+}
+
+console.log('§5 the child\'s environment, a failure before the server, a child\'s timeout');
+{
+  const G = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') });
+  const extra = { SECRET_NOT_PASSED: 'x', HELM_MADEUP_DEBUG: '1', XDG_DATA_HOME: G.home, EXTRA_NAME: 'y' };
+  cmd(G, 'status.mjs', ['--id', '2026-12-a', '--pass-env', 'EXTRA_NAME'], { extra });
+  const names = new Set(acts(G).flatMap((a) => a.env)), allowed = (k) => ALLOW.has(k) || /^(LC_|XDG_|HELM_)/.test(k) || k === 'EXTRA_NAME';
+  ok(names.size > 0 && [...names].every(allowed) && names.has('HELM_MADEUP_DEBUG') && names.has('XDG_DATA_HOME') && names.has('EXTRA_NAME') && !names.has('SECRET_NOT_PASSED'), 'helm and kubectl get the allowlist (PATH, HOME, KUBECONFIG, proxies, locale, XDG_*, HELM_*) plus the NAMES passed — nothing else', [...names]);
+  const H = world({ 'u-ada': REL('ada') }, { mutate: ['deploy/fleet-release/runner.mjs', "  for (const [k, v] of Object.entries(env || {})) if (", "  for (const [k, v] of Object.entries(env || {})) if (true || "] });
+  cmd(H, 'status.mjs', ['--id', '2026-12-a'], { extra });
+  ok(acts(H).some((a) => a.env.includes('SECRET_NOT_PASSED')), 'RED: a copy that hands the whole environment on passes a name outside the list — the leg above bites');
+  const I = world({ 'u-ada': REL('ada') }, { extra: { beforeServer: true } });
+  const b = cmd(I, 'status.mjs', ['--id', '2026-12-a']);
+  ok(/a child failed before it reached the server — .*SHORT environment.*--pass-env NAME/.test(b.out), 'a child that failed before it reached the server is told so: the short environment and the flag named', b.out);
+  const J = world({ 'u-ada': REL('ada') }, { extra: { hang: { helm: 'list' } } });
+  const t = cmd(J, 'stage.mjs', [...STAGE, '--timeout-seconds', '1']);
+  ok(t.code === 1 && /no answer in 1 s — stopped \(its own child only\)/.test(t.out) && t.ms < 20000, 'every child has a timeout: a hung read is stopped through its own handle and said', t.out);
+}
+
+console.log('§6 the status lines and the rights read');
+{
+  const s = cmd(A, 'status.mjs', ['--id', '2026-12-a']);
+  scene('the status after the clean stage', s);
+  ok(s.code === 0 && /u-ada: at the target/.test(s.out) && /u-bo: staged and held/.test(s.out) && /THE FENCE: its policy absent · its binding absent/.test(s.out) && /THE GRANT: the access rule absent · its binding absent/.test(s.out), 'one line a release in closed words; the fence and the grant present or absent', s.out);
+  const c = cmd(A, 'check-rights.sh', []);
+  ok(c.code === 0 && /what system:serviceaccount:rollout-system:releaser may do in fleet-users/.test(c.out) && acts(A).some((a) => a.prog === 'kubectl' && a.argv.join(' ') === 'auth can-i --list --as=system:serviceaccount:rollout-system:releaser -n fleet-users'), 'the rights read as the service\'s account, read-only (a can-i list)', c.out);
+  ok(cmd(A, 'check-rights.sh', ['--namespace', 'A B']).code === 2, 'a name that is no name is refused before any read');
+}
+report();

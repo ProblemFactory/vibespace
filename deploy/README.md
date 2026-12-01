@@ -582,8 +582,27 @@ What it holds, said plainly:
 - `close` scales the service to 0 AND deletes its Role and binding: that is the provable off.
 
 The service reads no Secret, creates and deletes nothing, runs no helm or kubectl and dials no pod. The names in these files
-are made up: the owner's commands write the real ones. Those commands (stage, open, status, close) come in a later unit;
-until then nothing here is applied by a script.
+are made up: the owner's commands write the real ones.
+
+**The owner's commands, first part (stage, status, rights; row B-079b K5's runners R1).** They run from the checkout with the
+owner's own rights and end; nothing of theirs stands in the cluster. Each reads the fleet first and PRINTS its plan; a writing
+act runs only with `--yes` on the same line, and at every exit — a failure's and an interruption's too — the block «WHAT STANDS
+NOW» is read again and printed.
+- `deploy/fleet-release/stage.mjs --adopt --chart <chart> --url <the service's origin> [--yes]` — one upgrade a release: the new
+  chart, HELD, the release's road (its address and a freshly minted seed) from a private values file; nothing restarts. The
+  seed is written only into a private folder (the user's runtime folder when set, else the temp folder; mode 0700, the file
+  0600), handed to helm by `-f` and removed at every exit; a folder of the command's prefix left by a hard stop is NAMED at the
+  next start, never removed by the command.
+- `deploy/fleet-release/stage.mjs --id <target> --chart <chart> [--set key=value …] --prove <release>[,…] [--side-objects-reviewed] [--yes]`
+  — the preflight and the diff for every release (refusals by name; a person's volume or the workload's kind is never staged),
+  then each proving release staged held, released by the owner's own patch and read back on its pod (a bounded wait: it never
+  runs `kubectl rollout status`), then every other release staged HELD. A re-run writes nothing it already wrote.
+- `deploy/fleet-release/status.mjs --id <target>` — one line a release (at the target · staged and held · releasing · not back ·
+  not staged · no road), the loud lines first, the fence and the grant present or absent. Read-only.
+- `deploy/fleet-release/check-rights.sh` — what the service's account may do (kinds, verbs, names). Read-only.
+helm and kubectl run with a SHORT environment (PATH, HOME, KUBECONFIG, the proxy and locale names, XDG_* and HELM_*): a sign-in
+helper your cluster's config starts may need one more NAME — pass it with `--pass-env NAME`. The open (the record, the access
+rule, the proofs, the service, the target), close and the by-hand verbs are the commands' second part.
 
 ## App system — installed apps that survive a pod rebuild (optional)
 

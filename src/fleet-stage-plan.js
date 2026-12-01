@@ -251,11 +251,15 @@ function planLines({ id, pre, acts }) {
 }
 /** THE CLOSING BLOCK (r6851 (3)): what stands, read back from the cluster at every exit — the runner hands the facts */
 function closingBlock(f) {
-  const x = f || {}, yes = (b) => (b ? 'present' : 'absent'), out = ['WHAT STANDS NOW:'];
+  const x = f || {}, yes = (b) => (b === true ? 'present' : b === false ? 'absent' : 'not read'), out = ['WHAT STANDS NOW:'];   // a presence never read is said so, never «absent»
   for (const r of x.releases || []) out.push(`  ${shown(r.release)}: ${r.paused ? 'held' : 'not held'}; template for ${named(ID_RE, r.builtFor) ? r.builtFor : 'no id'}`);
-  out.push(`  the record ${yes(x.record)} · the code ${yes(x.code)} · the access rule ${yes(x.role)} · its binding ${yes(x.binding)} · the service ${x.serviceReplicas > 0 ? 'running' : 'at zero'} · the target ${yes(x.target)}`);
+  out.push(`  the record ${yes(x.record)} · the code ${yes(x.code)} · the access rule ${yes(x.role)} · its binding ${yes(x.binding)} · the service ${Number.isInteger(x.serviceReplicas) ? (x.serviceReplicas > 0 ? 'running' : 'at zero') : 'not read'} · the target ${yes(x.target)}`);
+  out.push(`  the fence ${yes(x.policy)} · its binding ${yes(x.policyBinding)}`);
   return out;
 }
 
-module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, shown, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
+/** the names of a release's facts that are not of their read type (the preflight's own judgement, for the status command) */
+const unreadOf = (r) => Object.keys(FACT_TYPES).filter((f) => !readAs(FACT_TYPES[f], (r || {})[f]));
+
+module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, shown, unreadOf, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
   ORIGIN_SRC, ORIGIN_RE, urlOk, keyNeeded, seedValuesText, recordRow, adoptArgv, adoptDiffOk };
