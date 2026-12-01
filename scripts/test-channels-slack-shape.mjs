@@ -366,6 +366,15 @@ console.log('⑥ files');
   ok(Buffer.isBuffer(f.data) && f.mime === 'application/pdf' && v.calls.some((c) => c.host === 'files.slack.com' && c.auth === 'ok'), 'a file: files.info, then the private URL on files.slack.com with the token');
   const e = await threw(() => a.fetchAttachment('C0GENERAL', { attachmentId: 'F0EVIL001' }));
   ok(e && e.code === 'forbidden' && e.detail.why === 'file-host' && !v.calls.some((c) => c.host !== 'slack.com' && c.host !== 'files.slack.com'), 'a file URL on another host is refused BEFORE any request — the token goes to Slack only');
+  // B-5ab4 unit 1 (lane nl-mounts, 6/n): a person's OPEN asks `streamed` — the download AS IT COMES (never a whole buffer here),
+  // files.info's size said first (the engine refuses by ITS bound before a byte is read), the same type and name; the host check
+  // still holds before any request
+  const fs1 = await a.fetchAttachment('C0GENERAL', { attachmentId: 'F0PLAN001', streamed: true });
+  const fsParts = []; if (fs1 && fs1.stream) for await (const ch of fs1.stream) fsParts.push(ch);
+  ok(fs1 && !('data' in fs1) && Buffer.concat(fsParts).equals(f.data) && fs1.length === 2048 && fs1.mime === 'application/pdf' && fs1.name === 'plan.pdf' && typeof fs1.stream.cancel === 'function',
+    `streamed: the same file as it comes (${Buffer.concat(fsParts).length} bytes), files.info's size said first (${fs1 && fs1.length}), its type and name — a body the caller can end`);
+  const es = await threw(() => a.fetchAttachment('C0GENERAL', { attachmentId: 'F0EVIL001', streamed: true }));
+  ok(es && es.code === 'forbidden' && es.detail.why === 'file-host', 'streamed: a file URL on another host is refused before any request, as for the bytes');
 }
 
 // ── ⑦ patched-copy controls ──

@@ -569,6 +569,10 @@ question about another machine is the failure the rule exists to stop.
     Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`,
     `Content-Disposition: attachment` unless png/jpeg/gif/webp with
     `inline=1`; 413-class refusal `too-large` past 100 MB; 429 on the budget.
+    **B-5ab4 unit 1 (2026-11-30):** a file KEPT FOR GOOD (src/channel-files.js) is served
+    first; a fetched body streams into the kept layout (`too-large` by the said length before
+    a byte, or by the count; `transport` for a body broken mid-way; `disk-low`;
+    `kept-name-stands`); the vendor's not-found is remembered on the file's record.
     **R3 (2026-09-26, design §23.1):** the steps are PURE `fetchVerdict`
     (cache first · a remembered vendor refusal · ours only — `msg` looked up
     directly, however old · fetchable · enabled · a fetch in flight JOINED ·
@@ -721,6 +725,8 @@ question about another machine is the failure the rule exists to stop.
   disconnect persists that for the whole account before its one whole
   `channels-updated` digest.
 - `GET /api/channels/:adapterId/:convId/messages?before=&beforeId=&limit=` —
+  (B-5ab4 unit 1: each attachment of the page carries `keptState {kept, over, gone, removed}`
+  when a kept file's record stands — copies, the log's records untouched)
   ONE page of normalized `ChannelRecord`s, oldest-first by `(at, vendorId)`,
   strictly before the BOUNDARY RECORD `(before, beforeId)`. `limit` is clamped
   to 200. **The boundary is a PAIR, not an instant**: `at` is not unique (a

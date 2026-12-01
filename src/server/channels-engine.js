@@ -5981,7 +5981,7 @@ function create(deps = {}) {
       mime: meta.mime ? agentText(meta.mime, { kind: 'line', max: 128 }) : null, from: who ? agentText(who, { kind: 'line', max: 200 }) : null, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId) },
     };
   }
-  async function attachment(adapterId, convId, attId, { msg = null, retry = false, by = 'owner', principal: ctx = null, bound = Infinity, room = null, gate = null } = {}) {
+  async function attachment(adapterId, convId, attId, { msg = null, retry = false, by = 'owner', principal: ctx = null, bound = ATTACHMENT_MAX_BYTES, room = null, gate = null } = {}) {
     // lane channel-attach-read (B-d6b9): AN AGENT'S FETCH is the read route's reach FIRST — a conversation it may not
     // read (hidden, requestable, a disabled account, none at all) is the uniform not-found, before the cache is asked
     const agent = by === 'agent';
@@ -6011,7 +6011,15 @@ function create(deps = {}) {
     if (kept && kept.file) return answer({ ok: true, file: kept.file, meta: { id: String(attId), msg: scope, name: kept.record.name, mime: kept.record.mime, bytes: kept.record.kept && kept.record.kept.bytes, at: kept.record.at }, cached: true, kept: true });
     // the door's answers, worded as this route's (a cut by the caller's bound; a held room — the disk; a purge meanwhile; a name of another)
     const keepInto = async (spec, stream, source) => {
-      const L = await store.files.put({ ...spec, stream, bound, room });
+      let L;
+      try { L = await store.files.put({ ...spec, stream, bound, room }); }
+      catch (err) {
+        // the vendor's body broke while it streamed (its own typed refusal), or the disk refused the bytes: NOTHING kept (the door
+        // removed its temp); a person's Retry asks again at once (no remembered refusal for a broken body)
+        if (err instanceof ChannelError) return { ok: false, code: err.code, error: String(err.message || err.code) };
+        if (err && (err.code === 'ENOSPC' || err.code === 'EDQUOT')) return { ok: false, code: 'disk-low', error: 'the disk is full — the attachment was not kept' };
+        throw err;
+      }
       if (L.gone) return { ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' };
       if (L.cut) return { ok: false, code: 'too-large', cut: L.cut, error: `the attachment is larger than ${Math.round(L.cut.bound / 1048576)} MB — nothing was kept` };
       if (L.held) return { ok: false, code: 'disk-low', error: 'the disk is nearly full — the attachment was not kept' };
@@ -6075,11 +6083,12 @@ function create(deps = {}) {
     if (agent) { const sh = agentShareRefusal(rec, e); if (sh) return sh; }
     if (typeof gate === 'function') { const g = gate(rec, e); if (g) return g; }   // B-5ab4 unit 2's share and hold (its caller's gate)
     const att = owner.attachments.find((a) => String(a.id) === String(attId));
+    const fspec = specOf(owner);   // the kept files' identity: the vendor's body is STREAMED into it (by an adapter that answers one)
     const run = (async () => {
       let r;
       // verify r2: the OWNER's fetch names its spender too — `e.chargeBy` is the pass's, and an agent's own refresh in flight
       // (`chargeTo: 'agent'`) put the owner's opened picture on the agents' share
-      try { r = await spendAs(agent ? 'agent' : 'owner', () => vendor(rec, e, () => e.adapter.fetchAttachment(convId, { messageId: owner.vendorId, attachmentId: attId, mime: att.mime || null, name: att.name || null, answers: [owner.replyTo, owner.root].filter((x) => typeof x === 'string' && x) }))); }
+      try { r = await spendAs(agent ? 'agent' : 'owner', () => vendor(rec, e, () => e.adapter.fetchAttachment(convId, { messageId: owner.vendorId, attachmentId: attId, mime: att.mime || null, name: att.name || null, answers: [owner.replyTo, owner.root].filter((x) => typeof x === 'string' && x), streamed: !!fspec }))); }
       catch (err) {
         const code = err instanceof ChannelError ? err.code : 'vendor-error';
         const retryAfterSec = Number(err && err.detail && err.detail.retryAfterSec) || null;
@@ -6111,14 +6120,29 @@ function create(deps = {}) {
         if (code === 'rate-limited' && !ended) e.attBackoffUntil = now() + (ttl || Att.NEGATIVE_TTL.transient);
         return { ok: false, code, error, ...(Att.TRANSIENT.includes(code) || code === 'vendor-error' ? { retryAfterSec: Math.max(1, Math.ceil((ttl || Att.NEGATIVE_TTL.transient) / 1000)) } : {}) };
       }
-      if (outlived(rec, e)) return { ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' }; // R5 verify: an answer that outlived its entry keeps nothing
+      const drop = () => { if (r && r.stream && typeof r.stream.cancel === 'function') r.stream.cancel(); };   // a body never read is ENDED (its socket freed)
+      if (outlived(rec, e)) { drop(); return { ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' }; } // R5 verify: an answer that outlived its entry keeps nothing
+      const tooLarge = () => { if (bound === ATTACHMENT_MAX_BYTES) attRefused.set(k, { code: 'too-large', error: 'too large', retryAfterSec: null, until: now() + Att.negativeTtlMs('too-large') }); };   // the release's bound is remembered; a caller's own is its find (A3)
+      if (r && r.stream) {
+        // B-5ab4 unit 1: A STREAMED BODY — its said length over the bound is refused BEFORE a byte is read; else it streams into the
+        // kept files' door, which cuts it at the bound by its own count (a length that lies is no way past it)
+        const said = Number(r.length);
+        if (!fspec || (Number.isFinite(said) && said > bound)) {
+          drop();
+          if (!fspec) return { ok: false, code: 'vendor-error', error: 'the adapter answered a stream where bytes were asked — nothing was kept' };
+          tooLarge();
+          return { ok: false, code: 'too-large', cut: { by: 'length', bound, bytes: said }, error: `the attachment is ${Math.round(said / 1048576)} MB — larger than ${Math.round(bound / 1048576)} MB` };
+        }
+        const out = await keepInto({ ...fspec, name: fspec.name || peerName(r.name, 256) || null, mime: r.mime || fspec.mime || null }, r.stream, owner.shown ? 'vendor' : 'archive');
+        if (out && out.code === 'too-large') tooLarge();
+        return out;
+      }
       const data = r && Buffer.isBuffer(r.data) ? r.data : Buffer.from((r && r.data) || '');
       if (data.length > ATTACHMENT_MAX_BYTES) {
         attRefused.set(k, { code: 'too-large', error: 'too large', retryAfterSec: null, until: now() + Att.negativeTtlMs('too-large') });
         return { ok: false, code: 'too-large', error: `the attachment is ${Math.round(data.length / 1048576)} MB — larger than ${ATTACHMENT_MAX_BYTES / 1048576} MB` };
       }
-      const fspec = specOf(owner);
-      if (fspec) return keepInto({ ...fspec, name: fspec.name || peerName(r && r.name, 256) || null, mime: (r && r.mime) || fspec.mime || null }, r && r.stream ? r.stream : Readable.from([data]), owner.shown ? 'vendor' : 'archive');
+      if (fspec) return keepInto({ ...fspec, name: fspec.name || peerName(r && r.name, 256) || null, mime: (r && r.mime) || fspec.mime || null }, Readable.from([data]), owner.shown ? 'vendor' : 'archive');
       const put = await store.attachmentPut(adapterId, convId, attId, { msg: scope, data, name: peerName(att.name, 256) || peerName(r && r.name, 256) || null, mime: (r && r.mime) || att.mime || null }, { budgetBytes: attachmentBudgetBytes() });
       if (!put) return { ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' };   // r2878 (a)
       if (put.evicted.length) log.log(`[channels] ${adapterId}: attachment cache over ${Math.round(attachmentBudgetBytes() / 1048576)} MB — evicted ${put.evicted.length} least-recently-used file(s)`);

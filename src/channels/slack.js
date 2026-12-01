@@ -62,7 +62,7 @@
  * record before this lane: no field reads as `false`) sends byte-identical requests.
  */
 const { makeRecord, makeConversation, peerName, validateFacts } = require('../channel-record.js');
-const { ChannelError, notConnectedError, retryAfterSeconds, sentSecrets, withoutSent } = require('./index.js');
+const { ChannelError, notConnectedError, retryAfterSeconds, sentSecrets, withoutSent, bodyChunks } = require('./index.js');
 const { budgetOf, paceOf } = require('../channel-settings.js');
 const MANIFEST = require('./slack/manifest.js');   // lane dc-channels-manifest: this vendor's declarations (PURE) — its settings table, integration row, option rows
 const Text = require('./slack-text.js');
@@ -1231,14 +1231,14 @@ function create(record = {}, deps = {}) {
       } else { const b = Buffer.from(await r.arrayBuffer()); if (b.length > AVATAR_MAX_BYTES) throw new ChannelError('too-large', 'slack avatar: over the 256 KiB bound', { retryable: false }); parts.push(b); }
       return { data: Buffer.concat(parts), mime: null };
     },
-    async fetchAttachment(convId, { attachmentId } = {}) {
+    async fetchAttachment(convId, { attachmentId, streamed = false } = {}) {
       const id = String(attachmentId || '');
       if (!ID_RE.test(id)) throw new ChannelError('not-found', 'slack: a file is named by its id', { retryable: false });
       const d = await api('files.info', { file: id }, { convId });
       const f = (d && d.file) || {};
       const url = String(f.url_private_download || f.url_private || '');
       if (!url.startsWith(FILES_ORIGIN)) throw new ChannelError('forbidden', 'slack: the file is not served from files.slack.com — not fetched (the token goes to Slack only)', { retryable: false, detail: { why: 'file-host' } });
-      if (Number(f.size) > ATTACH_MAX_BYTES) throw new ChannelError('too-large', `slack: the file is ${Number(f.size)} bytes, over the 100 MB bound`, { retryable: false });
+      if (!streamed && Number(f.size) > ATTACH_MAX_BYTES) throw new ChannelError('too-large', `slack: the file is ${Number(f.size)} bytes, over the 100 MB bound`, { retryable: false });
       const v = buckets.take('files.download', now(), { convId });
       if (!v.go) throw new ChannelError('rate-limited', `slack files.download: again in ${v.retryAfterSec || 60} s`, { retryable: true, detail: { method: 'files.download', retryAfterSec: v.retryAfterSec || 60, bucket: true } });
       await pace(1);
@@ -1251,6 +1251,9 @@ function create(record = {}, deps = {}) {
       if (!r.ok) throw new ChannelError(r.status === 404 ? 'not-found' : r.status === 403 ? 'forbidden' : r.status === 429 ? 'rate-limited' : 'transport', `slack file: HTTP ${r.status}`, { retryable: r.status >= 500 || r.status === 429, detail: { status: r.status } });
       const ct = String((r.headers && r.headers.get && r.headers.get('content-type')) || '');
       if (/text\/html/.test(ct)) throw new ChannelError('auth-expired', 'slack file: Slack answered a sign-in page instead of the file (the token cannot read it)', { retryable: false, detail: { why: 'file-auth' } });
+      // B-5ab4 step 3 part B unit 1 (lane nl-mounts): a person's OPEN takes the body AS IT COMES — the engine streams it into the kept
+      // files' door and holds it to ITS bound (files.info's size said here before a byte is read, then the stream's own count)
+      if (streamed) { const said = Number(f.size) > 0 ? Number(f.size) : Number((r.headers && r.headers.get && r.headers.get('content-length')) || 0); return { stream: bodyChunks(r, 'slack file'), length: said > 0 ? said : null, mime: (ct.split(';')[0].trim() || (typeof f.mimetype === 'string' ? f.mimetype : null)), name: peerName(f.name, 256) || null }; }
       let data;
       if (r.body && typeof r.body.getReader === 'function') {
         const rd = r.body.getReader(), parts = [];

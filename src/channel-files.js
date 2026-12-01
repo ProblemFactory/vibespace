@@ -109,14 +109,25 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     return 'landed';
   }
 
-  /** THE STREAMED STORE DOOR — see the module's head and the seam file. */
+  /** THE STREAMED STORE DOOR — see the module's head and the seam file. The door OWNS the body it is handed: on every way out
+   *  (landed, already, cut, held, a purge, a name of another, an error) a body it did not read to its end is ENDED — a vendor's
+   *  answer cancelled (`cancel`), a Node stream destroyed — so no socket is left reading. */
   async function put(s) {
+    try { return await putBody(s); } finally { endBody(s && s.stream); }
+  }
+  function endBody(st) {
+    try {
+      if (st && typeof st.cancel === 'function') Promise.resolve(st.cancel()).catch((e) => say(`${where}: a body not needed could not be ended (${(e && e.code) || 'failed'})`));
+      else if (st && typeof st.destroy === 'function') st.destroy();
+    } catch (e) { say(`${where}: a body not needed could not be ended (${(e && e.code) || 'failed'})`); }
+  }
+  async function putBody(s) {
     const L = layoutOf(root, s);
     const bound = s.bound == null ? Infinity : Number(s.bound);
     const account = String(s.account);
     if (purged(account)) return { gone: true };
     const prior = await get(s);
-    if (prior && prior.file) { try { if (s.stream && typeof s.stream.destroy === 'function') s.stream.destroy(); } catch (e) { say(`${where}: a body not needed could not be ended (${(e && e.code) || 'failed'})`); } return { landed: true, file: prior.file, bytes: prior.record.kept.bytes, record: prior.record, already: true }; }
+    if (prior && prior.file) { return { landed: true, file: prior.file, bytes: prior.record.kept.bytes, record: prior.record, already: true }; }
     await folders(L, s);
     const tmp = path.join(L.msgDir, `.part-${process.pid}-${++seq}`);
     const fh = await fs.promises.open(tmp, 'wx', 0o600);

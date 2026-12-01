@@ -175,7 +175,7 @@ function worldModule(kind, W, { budgetDefault = 100 } = {}) {
           return { records: page.map(rec), anchor: page.length ? page[page.length - 1].vendorId : anchor, reachedAnchor: drained, complete: drained };
         },
         async older() { meter(1); return { records: [], exhausted: true }; },
-        async fetchAttachment(id, { messageId, attachmentId } = {}) {
+        async fetchAttachment(id, { messageId, attachmentId, streamed = false } = {}) {
           const s = W.script[attachmentId] || 'ok';
           if (s === 'late') { W.lateArrived = (W.lateArrived || 0) + 1; await W.late; }   // verify r1: Lark meters AFTER `await pace(1)` — the units land past an await
           meter(1); W.calls.attach.push(attachmentId);
@@ -185,7 +185,7 @@ function worldModule(kind, W, { budgetDefault = 100 } = {}) {
           if (s === 'recalled') throw new CH.ChannelError('not-found', 'vendor: the message was deleted or recalled', { retryable: false, detail: { recalled: true } });   // B-fbac
           // B-fbac cure: the message it ANSWERS refused as deleted (Lark's alt road: named, the reply's own record untouched — no `recalled`)
           if (s === 'parent-deleted') throw new CH.ChannelError('not-found', `lark resource: asking p-${messageId} (the message ${messageId} answers) for this attachment — Lark says message p-${messageId} was deleted or recalled (230110)`, { retryable: false, detail: { askedAnswered: `p-${messageId}`, notInMessage: true } });   // the shape src/channels/lark.js throws on that road
-          if (W.byMsg && W.byMsg[messageId]) return W.byMsg[messageId];
+          if (W.byMsg && W.byMsg[messageId]) return typeof W.byMsg[messageId] === 'function' ? W.byMsg[messageId]({ streamed }) : W.byMsg[messageId];   // ㉑: a scripted answer that reads what was asked
           return { data: fake.fixturePng(attachmentId), mime: 'image/png', name: 'image' };
         },
       };
@@ -720,6 +720,38 @@ console.log('\nB-fbac cure: 410 on both routes with the chip\'s words; an answer
     `the page's attachment carries its kept file's finds (gone: ${ja && ja.keptState && ja.keptState.gone && ja.keptState.gone.status}, kept: ${ja && ja.keptState && ja.keptState.kept && ja.keptState.kept.bytes} bytes) — on a COPY: the log's own record carries none`);
   ok(ENGINE_SRC.includes('const attachmentBudgetBytes = () => { const mb = Number(setting(\'channels.attachmentBudgetMB\')); return mb > 0 ? Math.round(mb * 1024 * 1024) : Infinity; };'), 'the person\'s limit: 0 / unset reads as NONE (nothing is ever removed), a number as its bytes — the kept files and the old cache alike');
   KR.server.close(); try { KR.eng.stop(); } catch {}
+}
+
+// B-5ab4 unit 1 (6/n, the seam's one fetch road): A PERSON's OPEN STREAMS the vendor's body into the kept layout (the adapter is
+// asked `streamed`; never a whole buffer); a SAID length over the bound is refused BEFORE a byte is read (the body ended); a body
+// that breaks mid-way keeps nothing (no part left) and says the vendor's own word
+{
+  console.log('㉑ the open streamed');
+  const body = (chunks, { breakAt = -1 } = {}) => {
+    const st = { pulled: 0, cancelled: false }; let i = 0;
+    st.body = new ReadableStream({ pull(c) { if (i === breakAt) { c.error(new Error('the connection dropped (a stand-in)')); return; } if (i >= chunks.length) { c.close(); return; } st.pulled++; c.enqueue(new Uint8Array(Buffer.from(chunks[i++]))); }, cancel() { st.cancelled = true; } }, { highWaterMark: 0 });
+    return st;
+  };
+  const answerOf = (st, length) => ({ stream: CH.bodyChunks({ body: st.body }, 'pics file'), length, mime: 'image/png', name: 'streamed.png' });
+  const partsLeft = (d) => { let n = 0; const walk = (x) => { let names = []; try { names = fs.readdirSync(x); } catch { return; } for (const m of names) { const q = path.join(x, m); if (fs.lstatSync(q).isDirectory()) walk(q); else if (m.startsWith('.part-')) n++; } }; walk(path.join(d, 'channels', 'files')); return n; };
+  const scene = async (engineMod, name) => {
+    const S = await rig(name, { engineMod });
+    const asked = [];
+    const sa = body(['PNG-', 'BYTES-', 'STREAMED']), sb = body(['xx', 'yy']), sc = body(['AAAA', 'BBBB'], { breakAt: 1 });
+    S.W.byMsg = { m1: ({ streamed }) => { asked.push(streamed); return answerOf(sa, 18); }, m2: () => answerOf(sb, 200 * 1024 * 1024), m3: () => answerOf(sc, 8) };
+    const a = await S.get('pic-1'), b = await S.get('pic-2'), c = await S.get('pic-3');
+    await new Promise((z) => setTimeout(z, 20));   // the ended body's own callback, settled
+    const tally = await S.eng.store.files.tallyOf('pics');
+    const out = { asked, a: { status: a.status, body: a.buf.toString() }, b: { status: b.status, code: b.json && b.json.code, by: b.json && b.json.cut && b.json.cut.by, pulled: sb.pulled, cancelled: sb.cancelled }, c: { status: c.status, code: c.json && c.json.code }, tally: { files: tally.files, bytes: tally.bytes }, parts: partsLeft(S.dataDir) };
+    S.server.close(); try { S.eng.stop(); } catch {}
+    return out;
+  };
+  const LEN = '        if (!fspec || (Number.isFinite(said) && said > bound)) {';
+  const noLength = MUT.load('src/server/channels-engine.js', editAnchor(ENGINE_SRC, LEN, '        if (!fspec) {', 'src/server/channels-engine.js'), 'eng-no-length');
+  const s = await scene(ENG, 'streamed'), sr = await scene(noLength, 'streamed-ctl');
+  ok(s.asked[0] === true && s.a.status === 200 && s.a.body === 'PNG-BYTES-STREAMED' && s.b.status === 413 && s.b.code === 'too-large' && s.b.by === 'length' && s.b.pulled === 0 && s.b.cancelled
+    && s.c.code === 'transport' && s.tally.files === 1 && s.tally.bytes === 18 && s.parts === 0 && sr.b.status === 200,
+    `㉑ an open asked the vendor's body streamed (${s.asked[0]}) and it landed in the kept layout («${s.a.body}»); a said 200 MB over the bound: «${s.b.code}» by its length before a byte was read (${s.b.pulled} pulled, the body ended: ${s.b.cancelled}); a body broken mid-way: «${s.c.code}», nothing kept (${s.tally.files} kept file, ${s.parts} part left) — RED (no length check): the said 200 MB was streamed and kept (${sr.b.status})`, JSON.stringify({ s, sr }));
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

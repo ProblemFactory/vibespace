@@ -918,7 +918,7 @@ function gateCensus(src, { gateRe, ungatedIds }) {
   const liarRes = () => {
     const chunk = new Uint8Array(1024 * 1024);
     let n = 0;
-    const body = new ReadableStream({ pull(c) { if (n >= 120) { c.close(); return; } n++; liar.pulled++; c.enqueue(chunk); } });
+    const body = new ReadableStream({ pull(c) { if (n >= 120) { c.close(); return; } n++; liar.pulled++; c.enqueue(chunk); }, cancel() { liar.cancelled = true; } });
     return { ok: true, status: 200, headers: { get: (k) => ({ 'content-type': 'application/octet-stream', 'content-length': '4' })[String(k).toLowerCase()] ?? null }, body, arrayBuffer: () => new Response(body).arrayBuffer() };
   };
   const fetchFn = async (url, init = {}) => {
@@ -929,6 +929,7 @@ function gateCensus(src, { gateRe, ungatedIds }) {
     if (res.mode === 'refused') return binRes(Buffer.from(JSON.stringify({ code: 230002, msg: 'the bot is not in the chat' })), { 'content-type': 'application/json; charset=utf-8' }, 400);
     if (res.mode === 'json200') return binRes(Buffer.from(JSON.stringify({ code: 230001, msg: 'message not found' })), { 'content-type': 'application/json; charset=utf-8' }, 200);
     if (res.mode === 'liar') return liarRes();
+    if (res.mode === 'broken') { let n = 0; const body = new ReadableStream({ pull(c) { if (n++ === 0) c.enqueue(new Uint8Array(8)); else c.error(new Error('socket hang up (a stand-in)')); } }); return { ok: true, status: 200, headers: { get: (k) => ({ 'content-type': 'application/octet-stream' })[String(k).toLowerCase()] ?? null }, body }; }
     if (res.mode === 'huge') return binRes(Buffer.alloc(4), { 'content-type': 'application/octet-stream', 'content-length': String(200 * 1024 * 1024) });
     return binRes(JPEG, { 'content-type': 'image/jpeg', 'content-length': String(JPEG.length), 'content-disposition': "attachment; filename*=UTF-8''%E5%9B%BE.jpg" });
   };
@@ -957,7 +958,28 @@ function gateCensus(src, { gateRe, ungatedIds }) {
   ok(lark.EGRESS.includes(got[0].host), 'the resource host is one the adapter DECLARES (test-channels-egress judges the file)');
   res.mode = 'liar';
   const e5 = await threw(() => a.fetchAttachment(C, { messageId: 'om_liar', attachmentId: 'file_liar', mime: null }));
-  ok(e5 && e5.code === 'too-large' && liar.pulled <= 102, `a resource that SAYS 4 bytes and streams 120 MB is cancelled at the 100 MB bound (a bounded read, not the header's word; the stream reads one chunk ahead): ${e5 ? e5.code : 'returned'}, ${liar.pulled} MB pulled`);
+  // B-5ab4 unit 1 (lane nl-mounts, 6/n): a person's OPEN asks `streamed` — the body AS IT COMES (never a whole buffer here), its
+  // said length (no 100 MB word here: the engine refuses by ITS bound before a byte is read), the same type and name; a body that
+  // breaks is the vendor's `transport`; a consumer that stops early ENDS the body
+  const e5pulled = liar.pulled;
+  res.mode = 'jpeg';
+  const s1 = await a.fetchAttachment(C, { messageId: 'om_ops_008', attachmentId: 'img_v2_fixture_0008', mime: 'image/*', streamed: true });
+  const s1parts = []; if (s1 && s1.stream) for await (const ch of s1.stream) s1parts.push(ch);
+  ok(s1 && !('data' in s1) && Buffer.concat(s1parts).equals(JPEG) && s1.length === JPEG.length && s1.mime === 'image/jpeg' && s1.name === '图.jpg', `streamed: the same bytes as they come, the said length (${s1 && s1.length}), the concrete type and the name`);
+  res.mode = 'huge';
+  const s2 = await a.fetchAttachment(C, { messageId: 'om_big', attachmentId: 'file_big', mime: null, streamed: true });
+  ok(s2 && s2.length === 200 * 1024 * 1024 && typeof s2.stream.cancel === 'function', 'streamed: a said 200 MB is not refused HERE — its length rides the answer, a body the caller can end');
+  if (s2 && s2.stream) await s2.stream.cancel();
+  res.mode = 'liar';
+  const p0 = liar.pulled;
+  const s3 = await a.fetchAttachment(C, { messageId: 'om_liar', attachmentId: 'file_liar', mime: null, streamed: true });
+  let n3 = 0; for await (const ch of s3.stream) { if (ch.length && ++n3 === 3) break; }
+  ok(liar.pulled - p0 <= 5 && liar.cancelled === true, `streamed: a consumer that stops after 3 chunks ENDS the body (${liar.pulled - p0} pulled of 120, cancelled: ${liar.cancelled})`);
+  res.mode = 'broken';
+  const s4 = await a.fetchAttachment(C, { messageId: 'om_broken', attachmentId: 'file_broken', mime: null, streamed: true });
+  const e6 = await threw(async () => { for await (const ch of s4.stream) void ch; });
+  ok(e6 && e6.code === 'transport' && e6.retryable === true && /lark resource: the body broke/.test(e6.message), 'streamed: a body that breaks while it is read is the vendor\'s typed `transport` (retryable), never a raw socket error', e6 && `${e6.code} ${e6.message}`);
+  ok(e5 && e5.code === 'too-large' && e5pulled <= 102, `a resource that SAYS 4 bytes and streams 120 MB is cancelled at the 100 MB bound (a bounded read, not the header's word; the stream reads one chunk ahead): ${e5 ? e5.code : 'returned'}, ${e5pulled} MB pulled`);
 }
 // ── B-fbac (userW 2026-11-09: a QUOTE-REPLY's picture, listed with its fetch command, answered «File not in msg.
 //    (234003)» while the message existed): Lark's 234003 = the key is not THIS message's (the doc: the two must match). A

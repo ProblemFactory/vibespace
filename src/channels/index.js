@@ -1276,8 +1276,44 @@ function validateConsent(kind, row) {
   return row;
 }
 
+/** B-5ab4 step 3 part B unit 1 (lane nl-mounts): A VENDOR's BODY AS IT COMES — an async iterable of Buffers over a fetch answer's
+ *  body, for a person's open that streams it into the kept files' door (src/channel-files.js put): never a whole buffer here. A
+ *  read that breaks is the vendor's typed `transport` refusal; `cancel()` (also `destroy()`, a Node stream's word) ENDS a body
+ *  not read to its end — a consumer that stops early (a bound, a cut, a door that answers before its first byte) leaves no
+ *  socket reading. `what` names the vendor's call in the refusal's words. */
+function bodyChunks(r, what) {
+  const body = r && r.body && typeof r.body.getReader === 'function' ? r.body : null;
+  let rd = null, finished = false;
+  const cancel = async () => {
+    if (finished) return;
+    finished = true;
+    try { if (rd) await rd.cancel(); else if (body) await body.cancel(); } catch { }   // an answer that already ended has nothing left to end
+  };
+  return {
+    cancel, destroy: cancel,
+    async *[Symbol.asyncIterator]() {
+      if (!body) {
+        finished = true;
+        let ab;
+        try { ab = await r.arrayBuffer(); } catch (e) { throw new ChannelError('transport', `${what}: the body broke while it was read — ${(e && e.message) || e}`, { retryable: true }); }
+        yield Buffer.from(ab);
+        return;
+      }
+      rd = body.getReader();
+      try {
+        for (;;) {
+          let x;
+          try { x = await rd.read(); } catch (e) { finished = true; throw new ChannelError('transport', `${what}: the body broke while it was read — ${(e && e.message) || e}`, { retryable: true }); }
+          if (x.done) { finished = true; return; }
+          yield Buffer.from(x.value.buffer, x.value.byteOffset, x.value.byteLength);
+        }
+      } finally { await cancel(); }
+    },
+  };
+}
+
 module.exports = {
-  createChannelRegistry, ChannelError, notConnectedError, vaultLockedWhy, validateCaps, validateMethods, validateApi, API_ROW_KEYS,
+  createChannelRegistry, ChannelError, bodyChunks, notConnectedError, vaultLockedWhy, validateCaps, validateMethods, validateApi, API_ROW_KEYS,
   CHANNEL_ERROR_CODES, RETENTION_MODES, AUDIENCE_KINDS, RECEIVE_MODES, SCAN_SOURCES, HISTORY_MODES, SEND_IDENTITIES, IDENTITY_MARKING, TOS_RISK, METHOD_GATES, OLDER_HISTORY, BUDGET_UNITS, PACE_COSTS, RENDER_MODES, GLYPHS, TITLE_FORMS, FEED_METHODS, BY_ID_KINDS,
   SEARCH_METHODS, SEARCH_HIT_FIELDS, searchRowOf,
   peerName,

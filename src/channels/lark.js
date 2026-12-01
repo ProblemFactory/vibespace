@@ -58,7 +58,7 @@ const crypto = require('crypto');
 const diagnostics = require('diagnostics_channel');   // lane lark-refresh-stall r2: did the refresh's first byte leave (undici's sendHeaders)
 const { AsyncLocalStorage } = require('async_hooks');
 const { makeRecord, makeConversation, peerName, validateFacts } = require('../channel-record.js');   // peerName: THE name door (the .197 integration — the D3 app names pass it, lark-search-poll ④g)
-const { ChannelError, notConnectedError, vaultLockedWhy, retryAfterSeconds, sentSecrets, withoutSent } = require('./index.js');
+const { ChannelError, notConnectedError, vaultLockedWhy, retryAfterSeconds, sentSecrets, withoutSent, bodyChunks } = require('./index.js');
 const Holds = require('./vendor-hold.js');   // lane lark-send-hold: the ACCOUNT's send hold (the one shape Slack's per-method hold uses)
 const { namelessSentence } = require('../channel-identity.js');   // verify r6: a consent must name its account
 const { createLarkLive, NAMES_WAIT_MS, UNAVAILABLE_WORDS, UNAVAILABLE_CAUSES, PUSH_SETUP } = require('./live/lark.js');
@@ -2925,7 +2925,7 @@ function create(record = {}, deps = {}) {
       if (!r.ok) throw typedFailure(r.status || 500, null, 'lark avatar', retryAfterSeconds(r.headers));
       return { data: await readAvatarBytes(r, 'lark avatar'), mime: null };
     },
-    async fetchAttachment(convId, { messageId, attachmentId, mime = null, answers = null } = {}) {
+    async fetchAttachment(convId, { messageId, attachmentId, mime = null, answers = null, streamed = false } = {}) {
       if (!messageId || !attachmentId) throw new ChannelError('not-found', 'lark: an attachment needs its message id and key', { retryable: false });
       let at = await accessToken();
       const type = /^image\//.test(String(mime || '')) ? 'image' : 'file';
@@ -2969,6 +2969,11 @@ function create(record = {}, deps = {}) {
       if (got.refused) throw got.refused;
       const r = got.r;
       const len = Number((r.headers && r.headers.get && r.headers.get('content-length')) || 0);
+      // the file's name from the answer's Content-Disposition (a malformed escape keeps the raw text, never a throw with the body unread)
+      const named = () => { const cd = String((r.headers && r.headers.get && r.headers.get('content-disposition')) || ''); const nm = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd); if (!nm) return null; try { return decodeURIComponent(nm[1]); } catch { return nm[1]; } };
+      // B-5ab4 step 3 part B unit 1 (lane nl-mounts): a person's OPEN takes the body AS IT COMES — the engine streams it into the kept
+      // files' door and holds it to ITS bound (the length said here before a byte is read, then the stream's own count)
+      if (streamed) return { stream: bodyChunks(r, 'lark resource'), length: len > 0 ? len : null, mime: String(got.ct || '').split(';')[0].trim() || null, name: named() };
       if (len > 100 * 1024 * 1024) throw new ChannelError('too-large', `lark resource: ${len} bytes is over the 100 MB bound`, { retryable: false });
       // verify r1 (lane channel-attach-read): the declared length is the vendor's word — the READ is bounded too (a chunked
       // answer says no length; a wrong one says less): past 100 MB the transfer is cancelled, nothing is kept
@@ -2985,9 +2990,7 @@ function create(record = {}, deps = {}) {
         }
         data = Buffer.concat(parts);
       } else data = Buffer.from(await r.arrayBuffer());
-      const cd = String((r.headers && r.headers.get && r.headers.get('content-disposition')) || '');
-      const nm = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
-      return { data, mime: String(got.ct || '').split(';')[0].trim() || null, name: nm ? decodeURIComponent(nm[1]) : null };
+      return { data, mime: String(got.ct || '').split(';')[0].trim() || null, name: named() };
     },
   };
 }
