@@ -16,6 +16,7 @@
 //
 // The arithmetic is src/lib/browser-who-model.js (PURE); the words are the device's t(), by the server's CODE.
 import { t } from './i18n.js';
+import { stampAt } from './page-time.js';
 import { fetchJson, showToast, createModalShell, copyText } from './utils.js';
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
 import { principalPicker } from './principal-picker.js';
@@ -141,7 +142,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   (async () => {
     const lr = await fetchJson('/api/peer-link/links');
     if (!closed && lr && !lr.error && Array.isArray(lr.links)) for (const l of lr.links) {
-      const head = el('div', 'bwho-peer-head chat-status-dim', t('{name}, a linked VibeSpace · added from {from} at {time} · the name is its own', { name: String(l.name || ''), from: String(l.from || '?'), time: new Date(Number(l.at) || 0).toLocaleString() }));
+      const head = el('div', 'bwho-peer-head chat-status-dim', t('{name}, a linked VibeSpace · added from {from} at {time} · the name is its own', { name: String(l.name || ''), from: String(l.from || '?'), time: stampAt(Number(l.at) || 0) }));
       const label = document.createElement('label'); label.className = 'bwho-peer-row';
       const box = document.createElement('input'); box.type = 'checkbox'; box.checked = peerTicksAtOpen.includes(String(l.id));
       box.addEventListener('change', () => refreshPeers());

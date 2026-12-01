@@ -154,6 +154,7 @@ const RANDOM_EXPR = new Map([
   ['src/server/rfb-ard-math.js', [1, 'the ARD Diffie-Hellman private exponent, the length of the machine\'s prime — ephemeral for ONE sign-in, never persisted (it lives in the agreement\'s worker only)']], // lane desktop-vnc-remember; B-e16b (lane nl-mounts, r7231): moved with the agreement off the hub\'s loop
   ['src/server/vault-run-door.js', [1, 'shredFile: random bytes the length of a run file being destroyed (the 0600 file a vibespace-vault run child read) — never a key']], // lane vault-run-door
   ['src/secret-file.js', [1, 'shredFile: random bytes the length of a git credential file being destroyed (the 0600 token / deploy-key file a plugin clone read) — never a key']], // lane engine-distribution
+  ['src/server/peer-link-engine.js', [1, 'random(n), the engine\'s one draw: a link id or holder key (pl- / bk-, 4 bytes: names a page shows) and the one-time code\'s nonce (16 bytes, one use; only its hash is kept) — never a key file; the link secret is the asking side\'s draw']], // row B-98ea lane A
 ]);
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? walk(path.join(dir, d.name)) : d.name.endsWith('.js') ? [path.join(dir, d.name)] : []);
 const SRC = new Map(walk(path.join(REPO, 'src')).map((f) => [path.relative(REPO, f), fs.readFileSync(f, 'utf-8')]));

@@ -20,6 +20,7 @@ import { createRequire } from 'node:module';
 import { scratch, deadPort, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -46,6 +47,7 @@ process.env.PATH = PATH_ENV;
 // The fake agent-browser (the takeover suite's: a daemon that is a real `sleep`).
 fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const PI = require(${JSON.stringify(path.join(REPO, 'src', 'proc-identity.js'))});   // 主开发 r5980: its daemon is signalled only by its identity, recorded at its birth
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default';
 const f = path.join(st, ns + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
@@ -56,16 +58,15 @@ const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab');
 const [a, b] = argv;
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
-if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
+if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, id: PI.identityOf(c.pid), profile: process.env.AGENT_BROWSER_PROFILE || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
 if (a === 'get' && b === 'box') { out({ success: true, data: { x: 10, y: 20, width: 100, height: 30 } }); process.exit(0); }
 if (a === 'record') { fs.appendFileSync(path.join(st, 'records.log'), JSON.stringify({ argv, ns, session: process.env.AGENT_BROWSER_SESSION || null }) + '\\n'); out({ success: true, data: {} }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid) && s.id && PI.signalIdentity(s.id, 'SIGKILL').ok) closed = 1; try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
 `, { mode: 0o755 });
 const launches = () => { try { return fs.readFileSync(path.join(AB_STATE, 'launches.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
-const spawnedPids = new Set();
-function reapAll() { for (const l of launches()) if (l.pid) spawnedPids.add(l.pid); for (const pid of spawnedPids) { try { process.kill(pid, 'SIGKILL'); } catch { } } }
+function reapAll() { for (const l of launches()) endId(l.id, 'SIGKILL'); }   // each daemon by the identity its birth recorded (a pid alone is never signalled)
 const servers = [];
 let realKeeper = null;
 function cleanup() { try { realKeeper?.shutdown?.(); } catch { } reapAll(); for (const s of servers) { try { s.close(); } catch { } } fs.rmSync(ROOT, { recursive: true, force: true }); }
@@ -139,7 +140,7 @@ async function narrowed(Kmod, tag) {
 {
   const c = await narrowed(K, 're-cure');
   ok(c.attached && c.written && !c.kept, 'A LIST NARROWED BY ANOTHER WRITER to a Task Group: the linked lease is judged by its stored facts and DETACHED now (never «undecided»)', c);
-  const REL = anchored(KSRC, "      if (l.peer) {\n", "      if (false) {\n", 'the release re-judge: the live facts road');   // the release's re-judge (the session-table road), planted as the RED
+  const REL = anchored(KSRC, "      const peerRoad = !!l.peer;\n", "      const peerRoad = false;\n", 'the release re-judge: the live facts road');   // the release's re-judge (the session-table road), planted as the RED
   const r = await narrowed(M.load('src/server/browser-keeper.js', REL, 'release-rejudge'), 're-red');
   ok(r.attached && r.written && r.kept, 'RED (the release\'s re-judge: no session carries the key, its groups unread): the linked lease is KEPT «undecided»', r);
 }
@@ -165,8 +166,8 @@ async function graced(Kmod, tag, witnessOn) {
 console.log('⑥ the keeper\'s one raw hand-out on the mediated road (currentTabOf), cured (主开发 r6995 (1))');
 const GRANT = `ws://127.0.0.1:${DEAD_CDP}/m/${'G'.repeat(32)}/devtools/browser`;
 /** a stand-in mediating proxy: its grant's address, every other ask a no-op (no connection is ever made: the read is what the leg sees) */
-const mediatorStandIn = () => new Proxy({ available: () => true, port: 0, list: () => [], urlFor: () => null, interruptionOf: () => null, adopt: async () => { },
-  grantFor: async () => ({ token: 'G'.repeat(32), url: GRANT, httpBase: '', view: {} }) }, { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? () => undefined : undefined) });
+const mediatorStandIn = () => new Proxy({ available: () => true, port: 0, list: () => [], interruptionOf: () => null, adopt: async () => { },
+  grantFor: async () => ({ token: 'G'.repeat(32), url: GRANT, httpBase: '', view: {} }), urlFor: () => GRANT }, { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? () => undefined : undefined) });
 async function mediatedTab(Kmod, tag) {
   const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
   const rtEnv = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME };

@@ -60,7 +60,7 @@ console.log('— ① THE FUNCTION: five kinds, pure, its graph, the door lines v
   const inDoor = (src.match(/return next\(\);/g) || []).length;   // a door may span lines (the device bundles' door does): count its «through a door» calls
   const asrc = read('src/auth.js'), mwBody = asrc.slice(asrc.indexOf('  middleware() {'), asrc.indexOf('  /** Issue a login token'));
   const predicates = (mwBody.match(/\bp === '|\bp\.startsWith\(|\.test\(p\)/g) || []).length;
-  ok(inDoor === 15 && predicates === 0, `the middleware's door lines live in src/door.js (${inDoor} «through a door» calls) and src/auth.js middleware() holds no path predicate any more (${predicates})`);
+  ok(inDoor === 16 && predicates === 0, `the middleware's door lines live in src/door.js (${inDoor} «through a door» calls) and src/auth.js middleware() holds no path predicate any more (${predicates})`);
   const mw = read('src/auth.js');
   ok(/const d = doorClassOf\(\{ method: req\.method, path: req\.path, headers: req\.headers, encrypted: !!\(req\.socket && req\.socket\.encrypted\) \}, \{ enabled: this\.enabled \}\);/.test(mw), 'src/auth.js middleware() judges every request THROUGH doorClassOf (one source)');
 }

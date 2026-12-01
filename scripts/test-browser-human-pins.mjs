@@ -136,6 +136,9 @@ console.log('— ③ THE HOLDER CENSUS');
     // B-9584 (B, 主开发 r1791): a tab the place's hold CLOSED (sites on the list, its place not given) marks the CONVERSATION lease
     // that bound it (its next command says why by name); the person's own row binds no tab of ours
     onGeoEvent: 1,
+    // row B-98ea lane A (lane hub-loop-stalls): the live set's LINKED holders — a lease whose stored facts name a link adds its own
+    // key while that link and record stand (the engine's witness); the person's own row is no lease and never in the live set
+    liveKeys: 1,
   };
   // holder: "who holds this browser / is it used" — through holdersOn (the conversations' leases + their row)
   const HOLDER = { list: 1, holdersOn: 1 };

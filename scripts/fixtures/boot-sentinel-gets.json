@@ -264,6 +264,7 @@
   "/api/loop-holds/cpu-profiles/:name",
   "/api/machine-mounts",
   "/api/maintenance",
+  "/api/peer-link/links",
   "/api/throwaway",
   "/api/may-use",
   "/api/mount-tokens",

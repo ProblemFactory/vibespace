@@ -79,6 +79,7 @@ const STORES = Object.freeze({
   'channel-api-cards.write': row('write', 'channels/api-cards', 'src/server/channel-api-cards.js', ['save']),   // B-574d slice «channels-small-stores» (lane nl-journals, r4939): each proposal's For-you item, answered mark and receipt — a sweep's write, through the store writer
   'channels-acts.write': row('write', 'channels/index-acts', 'src/channel-store.js', ['actOf', 'indexWritten']),   // a person's acts' journal, through the store writer (lane hub-loop-stalls commit 2)
   'channels-acts.read': row('read', 'channels/index-acts', 'src/channel-store.js'),
+  'peer-links.write': row('write', 'peer-links', 'src/server/peer-link-engine.js', ['persist']),   // row B-98ea lane A (lane hub-loop-stalls): every save of peer-links.json (the links, the codes' hashes, the holders), through the store writer
   'hosts.write': row('write', 'hosts', 'src/hosts.js', ['_save']),   // B-48a4: every save of hosts.json, through the store writer (the coordinator's word (e))
   'remote-sessions-cache.write': row('write', 'remote-sessions-cache', 'src/hosts.js', ['_persistDiscovery']),   // B-574d (lane nl-paired, 主开发 r4752): the paired machines' last-known sessions, through the store writer (paced: a cache)
   'accounts.write': row('write', 'accounts', 'src/accounts.js', ['_save']),   // B-574d unit 1 (lane lg-store-writes, 主开发 r3455 / r3486): every save of accounts.json, through the store writer (a person's act answers after its landing)

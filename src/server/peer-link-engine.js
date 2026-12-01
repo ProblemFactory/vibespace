@@ -92,7 +92,7 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     st.links[id] = { id, name: v.write.name, proof: v.write.proof, from: v.write.from, at: v.write.at, lastUsedAt: 0 };
     const landed = await persist('pair');
     if (!landed) { delete st.links[id]; st.pending = st.pending.map((p) => (p.nonceHash === v.spend ? { ...p, spent: false } : p)); return { ok: false, code: 'not_written', error: 'the link could not be kept on disk — nothing was made' }; }
-    log.log?.(`[peer-link] ${id}: a linked VibeSpace («${v.write.name}», its own name) was added from ${v.write.from || 'an unknown address'} — it may use nothing until the owner ticks a profile for it`);
+    log.log?.(`[peer-link] ${id}: a linked VibeSpace was added (its own name and address are on its row, never in this journal) — it may use nothing until the owner ticks a profile for it`);
     const minted = st.pending.find((p) => p.nonceHash === v.spend);
     return { ok: true, link: id, name: (minted && minted.m) || '' };
   }

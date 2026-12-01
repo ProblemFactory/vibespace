@@ -10,6 +10,7 @@
     "p === '/api/telemetry/ingest'": "other: remote instances — the collector's shared Bearer token",
     "(req.method === 'POST' && p === '/api/feedback/forward') || (req.method === 'GET' && p === '/api/feedback/forward/marks')": "other: remote instances — the collector's shared Bearer token, then the caller's origin key",
     "req.method === 'POST' && p === '/api/csp-report'": "other: a browser's CSP report — no credential; the route judges a report content type, 32 KB and a per-address pace; it answers nothing stored",
+    "req.method === 'POST' && (p === '/api/peer-link/pair' || p === '/api/peer-link/ask')": "other: a linked VibeSpace (row B-98ea) — the pair door judges a one-time code's proof, the ask door its vslk_ link secret by its hash, never a session or job token; both behind the stranger gate and refused while no one signs in (src/routes/peer-link.js)",
     "req.method === 'GET' && /^\\/frame-host\\/f\\/[A-Za-z0-9_-]{24}\\//.test(p)": "other: the editor preview's folder token, minted on a signed-in navigation for ONE folder",
     "p === '/svc' || p.startsWith('/svc/')": "other: path-mounted services — per mount; a private mount asks requestAuthed (the cookie)",
     "p.startsWith('/otel/')": "other: the local CLI's OTLP ingest — loopback + the persisted x-vibespace-otel token (a session's CLI env carries it, OTEL_EXPORTER_OTLP_HEADERS); write-only: every answer is { partialSuccess: {} } or a refusal, no stored fact",

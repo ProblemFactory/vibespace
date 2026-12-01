@@ -35,7 +35,7 @@
 // SVG icons only. A frame is a SECRET of a logged-in page (§6.4): the dialog
 // says how long it is kept, and nothing here caches a byte.
 import { t, tc, deviceLocale } from './i18n.js';
-import { clockOf, dateOf } from './page-time.js';
+import { clockOf, dateOf, stampAt } from './page-time.js';
 import { needLine, needDoorButton, settingsDoor } from './need-line.js'; // lane ui-needs-a-button pick 5: the trace switches' doors
 import { fetchJson, createModalShell, showToast, showConfirmDialog, showInputDialog, showContextMenu, escHtml, attachPopoverClose, heldWordsOf } from './utils.js';   // B-50e7: heldWordsOf — the settings held, said by the family's one table
 import { registerWindowType, svgIcon16 } from './window-types.js';
@@ -910,11 +910,11 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     linked.style.display = links.length ? '' : 'none';
     for (const l of links) {
       const row = el('div', 'bprof-linked-row');
-      row.append(el('span', 'bprof-linked-name', String(l.name || '')), el('span', 'chat-status-dim', ' · ' + t('added from {from} at {time} · the name is its own', { from: String(l.from || '?'), time: new Date(Number(l.at) || 0).toLocaleString() }) + ' · ' + (l.lastUsedAt ? t('last used {time}', { time: new Date(Number(l.lastUsedAt)).toLocaleString() }) : t('never used'))));
+      row.append(el('span', 'bprof-linked-name', String(l.name || '')), el('span', 'chat-status-dim', ' · ' + t('added from {from} at {time} · the name is its own', { from: String(l.from || '?'), time: stampAt(Number(l.at) || 0) }) + ' · ' + (l.lastUsedAt ? t('last used {time}', { time: stampAt(Number(l.lastUsedAt)) }) : t('never used'))));
       const end = el('button', 'file-tool-btn bprof-btn', t('End link'));
       end.onclick = async () => {
         const n = (Array.isArray(l.holders) ? l.holders : []).reduce((a, h) => a + (Array.isArray(h.profiles) ? h.profiles.length : 0), 0);
-        if (!(await showConfirmDialog({ title: t('End link'), message: t('{name} loses the use of {n} profile(s) here', { name: String(l.name || ''), n }), danger: true }))) return;
+        if (!(await showConfirmDialog({ title: t('End link'), message: t('{name} loses the use of {n} profile(s) here', { name: String(l.name || ''), n }), confirmText: t('End link'), danger: true }))) return;
         await act(`/api/peer-link/links/${encodeURIComponent(l.id)}/end`, jsonInit('POST'), t('End link'));
         loadLinked(); load();
       };
@@ -928,7 +928,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
         linkedRows.append(hr);
         // 主开发 r7022: what it did there — its newest commands, the verb and the time only (the action trace lists a linked holder from unit 2 on)
         const recent = Array.isArray(h.recent) ? h.recent : [];
-        if (recent.length) linkedRows.append(el('div', 'bprof-linked-recent chat-status-dim', t('its last commands: {list}', { list: recent.slice().reverse().map((c) => `${String(c.verb || '?')} ${new Date(Number(c.at) || 0).toLocaleTimeString()}`).join(' · ') })));
+        if (recent.length) linkedRows.append(el('div', 'bprof-linked-recent chat-status-dim', t('its last commands: {list}', { list: recent.slice().reverse().map((c) => `${String(c.verb || '?')} ${clockOf(Number(c.at) || 0)}`).join(' · ') })));
       }
     }
   }

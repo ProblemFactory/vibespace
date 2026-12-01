@@ -153,7 +153,7 @@ console.log('⑦ the grants store admits a linked VibeSpace\'s row only for a li
   const RED = anchored(SRC, "return l instanceof Set || Array.isArray(l) ? l : [];", "return l instanceof Set || Array.isArray(l) ? l : new Set((Array.isArray(to) ? to : []).map((e) => e && e.peer).filter(Boolean));", 'no getter admits the form');
   const Gr = M.load('src/server/grants-store.js', RED, 'open-default');
   const r = Gr.create({ memory: true }).set('browser-profile', 'bp-0000d005', ROW(L1), 'user');
-  ok(r.ok, 'RED (a store with no getter that admits the form): the linked row is written though no link was ever said to stand', r);
+  ok(r.ok === true, 'RED (a store with no getter that admits the form): the linked row is written though no link was ever said to stand', r);
 }
 
 console.log('⑥ the doors');
@@ -176,11 +176,11 @@ console.log('⑥ the doors');
   auth = true;
   const c = await call('POST', '/api/peer-link/codes', { name: 'Studio A' });
   const p = await call('POST', '/api/peer-link/pair', { v: 1, nonce: nonceOf(c.body.code), proof: sha(secretOf(6)), name: 'Desk B' });
-  ok(c.status === 200 && p.status === 200 && p.body.ok && /^pl-/.test(p.body.link) && p.body.name === 'Studio A' && Array.isArray(p.body.asks) && p.body.limits && p.body.limits.asksPerMinute === 120, 'the mint and the pair through the doors: the pair answers the link, the minted name, the asks and the limits', p.body);
+  ok(c.status === 200 && p.status === 200 && !!p.body.ok && /^pl-/.test(p.body.link) && p.body.name === 'Studio A' && Array.isArray(p.body.asks) && p.body.limits && p.body.limits.asksPerMinute === 120, 'the mint and the pair through the doors: the pair answers the link, the minted name, the asks and the limits', p.body);
   const u = await call('POST', '/api/peer-link/ask', { v: 1, ask: 'status', conversation: { key: 'conv-b-1' } }, { authorization: 'Bearer ' + secretOf(7) });
   ok(u.status === 401 && u.body && u.body.code === 'unauthorized' && Object.keys(u.body).length === 2, 'an unknown secret hears the ONE shape (401)', u);
   const s = await call('POST', '/api/peer-link/ask', { v: 1, ask: 'status', conversation: { key: 'conv-b-1' } }, { authorization: 'Bearer ' + secretOf(6) });
-  ok(s.status === 200 && s.body.ok && s.body.limits, 'its own secret: the status ask answers', s.body);
+  ok(s.status === 200 && !!s.body.ok && !!s.body.limits, 'its own secret: the status ask answers', s.body);
   const h = await e.holderFor({ link: p.body.link, key: 'conv-b-1' });
   const end = await call('POST', `/api/peer-link/links/${p.body.link}/end`);
   ok(end.status === 200 && end.body.detached === 1 && detached.length === 1 && detached[0].browserKey === h.browserKey && detached[0].by === 'user', 'END LINK through the owner\'s door detaches the link\'s holders\' leases', { end: end.body, detached });

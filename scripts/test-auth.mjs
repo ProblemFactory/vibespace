@@ -508,6 +508,7 @@ const DOORS = [
   [/^\/otel\//, 'the local CLI\'s OTLP exporter: loopback + the persisted otel token'],
   [/^\/svc(\/|$)/, 'path-mounted services: per mount — a private one asks requestAuthed (the same verdict)'],
   [/^\/p\//, 'published pages: per page — a private one asks requestAuthed (the same verdict)'],
+  [/^\/api\/peer-link\/(pair|ask)$/, 'a linked VibeSpace (row B-98ea): the pair door judges a one-time code\'s proof, the ask door its vslk_ link secret by hash, both behind the stranger gate (src/routes/peer-link.js)'],
   [/^\/api\/csp-report$/, 'the browser\'s CSP reports (lane app-page-csp): no cookie, and a sandboxed frame posts Origin null — the route judges its own: a report content type only, 32 KB, a per-address pace (src/server/csp-reports.js)'],
 ];
 const concrete = (p) => p.replace(/:[A-Za-z_]\w*(\([^)]*\))?\??/g, 'x').replace(/\*/g, 'x').replace(/\/+$/, '') || '/';

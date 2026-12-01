@@ -2467,26 +2467,21 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!p || isEph(p)) return out;
     for (const l of reg.leases.filter((x) => x.profileId === profileId && (!onlyKey || B.parentKeyOf(x.browserKey) === onlyKey))) {
       // row B-98ea lane A: a LINKED holder's lease is judged by the facts stored on it — its link's entries only — and is NEVER left
-      // undecided (no session of this VibeSpace carries it, so live facts never come): admitted ⇒ kept, else detached now
-      const lp = B.leasePeerOf(l);
-      if (l.peer) {
-        const mayP = lp ? B.mayAttach(p, { browserKey: l.browserKey, conversationKeys: [lp.key], peer: lp.link }) : { ok: false };
-        if (mayP.ok) continue;
-        try { detach({ profileId, browserKey: l.browserKey, by: 'user' }); out.detached.push({ browserKey: l.browserKey, sessionId: null, peer: lp ? lp.link : null }); closeLeaseSession(p, l.browserKey, why); }
-        catch (e) { log.warn?.(`[browser] ${profileId}: ${why} could not detach the linked holder ${l.browserKey} — ${e && e.message}`); }
-        continue;
-      }
-      const g = facts || groupsOfKey(l.browserKey);
+      // undecided (no session of this VibeSpace carries it, so live facts never come): admitted ⇒ kept, else detached below (the ONE detach)
+      const peerRoad = !!l.peer;
+      const lp = peerRoad ? B.leasePeerOf(l) : null;
+      const g = peerRoad ? {} : (facts || groupsOfKey(l.browserKey));
       // a holder whose Task Groups cannot be read NOW — the store threw, or NO running session carries its key (a
       // stopped conversation) — is judged by its key alone; with a Task Group row on the list it is UNDECIDED and kept:
       // its next command asks with live facts (verify 2026-09-28: "stopped" read as "in no group" let a WIDENING detach
       // a stopped member of the listed group — a tab closed for a change that kept it)
       const notNow = !!g.unreadable || g.live === false;
-      const may = mayAttachL(p, { browserKey: l.browserKey, conversationKeys: g.keys || keysOfKey(l.browserKey), taskIds: g.ids, groupsUnreadable: notNow });
+      const may = peerRoad ? (lp ? mayAttachL(p, { browserKey: l.browserKey, conversationKeys: [lp.key], peer: lp.link }) : { ok: false, code: 'not_granted' })   // THE one judge (mayAttachL), its link's entries only
+        : mayAttachL(p, { browserKey: l.browserKey, conversationKeys: g.keys || keysOfKey(l.browserKey), taskIds: g.ids, groupsUnreadable: notNow });
       if (may.ok) continue;
       if (may.code === 'groups_unreadable') { out.undecided.push(l.browserKey); if (!quietUndecided) log.log?.(`[browser] ${profileId} "${p.label}": ${l.browserKey} kept (${why}) — ${g.live === false && !g.unreadable ? 'no running session carries it, so its Task Groups are judged at its next command' : 'its Task Groups could not be read'}; whether the list still admits it is undecided`); continue; }
-      try { detach({ profileId, browserKey: l.browserKey, by: 'user' }); out.detached.push({ browserKey: l.browserKey, sessionId: l.sessionId || null }); closeLeaseSession(p, l.browserKey, why); }
-      catch (e) { log.warn?.(`[browser] ${profileId}: ${why} could not detach ${l.browserKey} — ${e && e.message}`); }
+      try { detach({ profileId, browserKey: l.browserKey, by: 'user' }); out.detached.push({ browserKey: l.browserKey, sessionId: l.sessionId || null, ...(lp ? { peer: lp.link } : {}) }); closeLeaseSession(p, l.browserKey, why); }
+      catch (e) { log.warn?.(`[browser] ${profileId}: ${why} could not detach ${lp ? 'the linked holder ' : ''}${l.browserKey} — ${e && e.message}`); }
     }
     return out;
   }
@@ -4690,8 +4685,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     let o = null, ns = nsOf(p.id);
     if (isMediated(p)) {
       if (!mediationOn() || !rec.cdpUrl) return no('its mediating CDP proxy is not available');
-      let g = null; try { g = await mediator.grantFor({ profileId: p.id, browserKey: bk, upstream: rec.cdpUrl }); } catch { g = null; }
-      const env = g && g.url ? require('../browser-stream.js').pairsToEnv(M.mediatedEnvFor({ browserKey: bk, profileId: p.id, url: g.url, idleMs: idleMs() })) : null;
+      // the lease's STANDING grant's address (urlFor: no grant is minted here — attach mints it; test-browser-identity-census's fence)
+      let url = null; try { url = mediator.urlFor(p.id, bk); } catch { url = null; }
+      const env = url ? require('../browser-stream.js').pairsToEnv(M.mediatedEnvFor({ browserKey: bk, profileId: p.id, url, idleMs: idleMs() })) : null;
       if (!env || !env.AGENT_BROWSER_CDP) return no('its grant answered no address');
       o = { extraEnv: env }; ns = null;
     } else o = await leaseCliOpts(p.id, bk);
