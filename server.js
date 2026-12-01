@@ -1296,6 +1296,7 @@ const channelsWiring = require('./src/server/channels-wiring.js').create({
 // data/peer-links.json), the in-process executor over the keeper and the dialog watch, the routes (two doors of src/door.js; the
 // owner's cookie doors); the keeper takes the engine's witness of its linked holders
 const peerLinks = require('./src/server/peer-link-engine.js').create({ dataDir: path.join(__dirname, 'data'), broadcast: (m) => bcastAll(m), keyTaken: (bk) => { try { return !!(browserKeeper && browserKeeper.keyNamed(bk)); } catch { return true; } } });
+try { grants.setStandingLinks?.(() => peerLinks.standingIds()); } catch (e) { console.warn('[peer-link] the grants store did not take the standing links:', e && e.message); }   // r7041: closed by default
 try { browserKeeper?.setPeerHolders?.({ held: (bk) => peerLinks.heldKey(bk), live: (bk, f) => peerLinks.live(bk, f), unread: () => { const h = peerLinks.held(); return !!(h && h.code === 'peer_links_unread'); } }); } catch (e) { console.warn('[peer-link] the keeper did not take the linked holders\' witness:', e && e.message); }
 app.use(require('./src/routes/peer-link.js').create({ engine: peerLinks, door: require('./src/server/browser-peer-door.js').create({ keeper: () => browserKeeper, dialogs: () => browserDialogs, engine: peerLinks }), keeper: () => browserKeeper, authEnabled: () => auth.enabled, address: () => instanceUrl.url(), serverSetting }).router);
 // Backend readiness for onboarding (src/server/backend-status-route.js)

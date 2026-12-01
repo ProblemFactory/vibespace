@@ -154,7 +154,9 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     return Object.values(st.links).map((l) => ({ id: l.id, name: l.name, from: l.from, at: l.at, lastUsedAt: l.lastUsedAt || null, holders: Object.entries(st.holders).filter(([, x]) => x.link === l.id).map(([bk, x]) => ({ browserKey: bk, name: x.name, lastUsedAt: x.lastUsedAt, recent: (x.recent || []).slice() })) }));
   }
   const holderOf = (bk) => { const x = st.holders[String(bk || '')]; return x ? { ...x } : null; };
-  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, file, _state: () => st };
+  /** 主开发 r7041: the link ids that STAND — the grants store reads them at each write (a record not read: none stands) */
+  const standingIds = () => (state === 'read' ? Object.keys(st.links) : []);
+  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, standingIds, file, _state: () => st };
 }
 
 module.exports = { create, readDoc, HOLDER_IDLE_MS, HOLDERS_PER_LINK, RECENT_MAX, FILE, sha256 };

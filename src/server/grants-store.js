@@ -63,6 +63,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   if (!dataDir && !memory) throw new Error('grants-store: dataDir is required (or memory: true — a store that keeps nothing on disk)');
   const file = memory ? null : path.join(dataDir, 'grants.json');
   const auditFile = memory ? null : path.join(dataDir, 'grants-audit.jsonl');
+  let standingLinksOf = null;   // row B-98ea lane A (主开发 r7041): the link engine's getter of the standing link ids (none: closed)
   const rows = new Map();          // door\0resource → the normalized row
   const bad = [];                  // rows on disk this release cannot read (kept, reported, never matched)
   let syncVersion = 0, unreadable = null;
@@ -127,6 +128,8 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     return p.unknown ? { unknown: true, why: p.why, to: [], except: [] } : { to: p.to, except: p.except };
   };
   api.health = () => ({ readable: !unreadable, why: unreadable, rows: rows.size, bad: bad.length, memory: !file });
+  /** row B-98ea lane A (主开发 r7041): the getter of the link ids that stand (the link engine's), handed once at the hub's start */
+  api.setStandingLinks = (fn) => { standingLinksOf = typeof fn === 'function' ? fn : null; };
 
   /** ONE landed write of one or more row changes `[{k, next, line}]`: memory, then the file (all or nothing — a failed
    *  write restores memory), then the mirror, the audit lines and the listeners. */
@@ -156,7 +159,10 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   const endedWindows = (was, row, t) => { const kept = new Set(windowsOfRow(row)); return ((was && Array.isArray(was.to)) ? was.to : []).flatMap((e) => (e && Array.isArray(e.windows) ? e.windows.filter((w) => Number(w.until) > t && !kept.has(JSON.stringify([GM.principalKey(e), w]))).map((w) => ({ conv: e.key, cls: w.cls, until: w.until })) : [])); };
   const addsWindow = (was, row) => { const stored = new Set(windowsOfRow(was)); return windowsOfRow(row).some((w) => !stored.has(w)); };
   function plan(door, resource, { to = [], except = [], removeExcept = [], rule = undefined, blocks = undefined, cleared = undefined } = {}, by, at, { named = true, windowDoor = false } = {}) {   // lane lg-group-parents B-526c: + what a channel row carries (GM.rowFieldsOf)
-    let v = GM.validateWrite(door, resource, { to, except, rule, blocks, cleared }, { at, by });
+    // row B-98ea lane A (主开发 r7041): the links that STAND, read AT THIS WRITE (never an earlier one) — CLOSED BY DEFAULT: no getter, a
+    // getter that throws or answers nothing ⇒ no link stands ⇒ no peer entry is admitted (refused by name, as the release)
+    const standingLinks = (() => { try { const l = typeof standingLinksOf === 'function' ? standingLinksOf() : null; return l instanceof Set || Array.isArray(l) ? l : []; } catch { return []; } })();
+    let v = GM.validateWrite(door, resource, { to, except, rule, blocks, cleared }, { at, by, standingLinks });
     if (!v.ok) return v;
     const k = keyOf(door, v.row.resource);
     const was = rows.get(k) || null;
@@ -167,7 +173,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     // lane lg-group-parents: «仅本组» leaves by name only (GM.onlyCarried) — a write silent on the flag keeps it; a marked entry ⇒ only_unnamed
     const co = GM.onlyCarried(was, to);
     if (co.refused) return { ok: false, code: 'only_unnamed', error: GM.ONLY_UNNAMED_WORDS, principal: co.refused };
-    if (co.to !== to) { v = GM.validateWrite(door, resource, { to: co.to, except, rule, blocks, cleared }, { at, by }); if (!v.ok) return v; }
+    if (co.to !== to) { v = GM.validateWrite(door, resource, { to: co.to, except, rule, blocks, cleared }, { at, by, standingLinks }); if (!v.ok) return v; }
     // lane held-except-doors r4 (主开发's acceptance of r3, MAJOR): a row this release cannot read (kept «judged as it is» at load)
     // holds NO exception a door could have shown (GM.publicRow publishes none for it) — so none can be named, and the Save
     // that replaces it is a REPAIR (the dialogs promise it: «save it again»). The writer accepts it and names what it drops

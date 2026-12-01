@@ -133,6 +133,29 @@ console.log('⑤ the record');
   ok(!/\b(readFileSync|writeFileSync|appendFileSync|renameSync|openSync)\b/.test(src), 'the engine makes no synchronous file call (its read is fs.promises, its write the store writer\'s)');
 }
 
+console.log('⑦ the grants store admits a linked VibeSpace\'s row only for a link that STANDS (主开发 r7041: closed by default)');
+{
+  const GS = require('../src/server/grants-store.js');
+  const ROW = (peer) => ({ to: [{ kind: 'peer', peer, of: 'everyone' }], except: [] });
+  const L1 = 'pl-1a2b3c4d', L2 = 'pl-5e6f7a8b';
+  const st = GS.create({ memory: true });
+  const none = st.set('browser-profile', 'bp-0000d001', ROW(L1), 'user');
+  let links = [L1];
+  st.setStandingLinks(() => links);
+  const own = st.set('browser-profile', 'bp-0000d001', ROW(L1), 'user');
+  const other = st.set('browser-profile', 'bp-0000d002', ROW(L2), 'user');
+  links = [];
+  const ended = st.set('browser-profile', 'bp-0000d003', ROW(L1), 'user');
+  st.setStandingLinks(() => { throw new Error('the engine is gone'); });
+  const threw = st.set('browser-profile', 'bp-0000d004', ROW(L1), 'user');
+  ok(!none.ok && own.ok && !other.ok && !ended.ok && !threw.ok && [none, other, ended, threw].every((x) => x.code && x.code !== 'ok'), `THE STORE's WRITE: no getter refused (${none.code}); a standing link's «All conversations» admitted; another link refused (${other.code}); a link that ended a moment ago refused — read AT the write (${ended.code}); a getter that throws refused (${threw.code})`, { none, own: own.ok, other, ended, threw });
+  const SRC = fs.readFileSync(path.join(REPO, 'src/server/grants-store.js'), 'utf8');
+  const RED = anchored(SRC, "return l instanceof Set || Array.isArray(l) ? l : [];", "return l instanceof Set || Array.isArray(l) ? l : new Set((Array.isArray(to) ? to : []).map((e) => e && e.peer).filter(Boolean));", 'no getter admits the form');
+  const Gr = M.load('src/server/grants-store.js', RED, 'open-default');
+  const r = Gr.create({ memory: true }).set('browser-profile', 'bp-0000d005', ROW(L1), 'user');
+  ok(r.ok, 'RED (a store with no getter that admits the form): the linked row is written though no link was ever said to stand', r);
+}
+
 console.log('⑥ the doors');
 {
   const R = require('../src/routes/peer-link.js');
