@@ -150,7 +150,7 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
   deleteSessionMeta, broadcastToSession, broadcastActiveSessions,
-  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam)
+  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { } }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam)
   const hosts = mk(getHosts);
   const dialBridge = mk(getDialBridge);
   const exitProxyRef = mk(getExitProxy); // B-92a4: a session the re-probe un-adopts ends its exit pairs + waiting asks like any ended one
@@ -1426,12 +1426,15 @@ function restoreSessions() {
   }
   // r6695 (1): what the late registration needs besides the read that landed, read OFF the loop: the socket's look and the pin record
   async function lateInHand(socketPath, meta, sockFile) {
-    let sockOk = true; try { await fs.promises.stat(socketPath); } catch (e) { sockOk = e && e.code === 'ENOENT' ? false : null; }   // r6829: only «not there» ends it; another error (a flaky mount) keeps it listed
+    let sockOk = true, sockErr = null; try { await fs.promises.stat(socketPath); } catch (e) { sockOk = e && e.code === 'ENOENT' ? false : null; sockErr = (e && e.code) || 'an error'; }   // r6829: only «not there» ends it; another error (a flaky mount) keeps it listed
     let pin = null; try { pin = await pinInHand(meta, sockFile); } catch { pin = null; }
-    return { sockOk, pin };
+    return { sockOk, sockErr, pin };
   }
   function lateRegister(sockFile, listed, meta, pre) {
-    if (activeSessions.get(sockFile) !== listed || listed._exitAsked || (pre && pre.sockOk === null)) return;   // r6829: a socket whose look failed (not «not there») stays listed; stopped (or replaced) while its files were read — a Stop in flight too (its end awaits the process reader before the listing leaves): nothing to register
+    if (activeSessions.get(sockFile) !== listed || listed._exitAsked) return;   // stopped (or replaced) while its files were read — a Stop in flight too (its end awaits the process reader before the listing leaves): nothing to register
+    // r6829 / r6937 (3): a socket whose look failed with another error than «not there» (an input-output error of a flaky mount) STAYS
+    // LISTED — nothing ended, nothing removed — said ONCE here; what ends that listing is a person's Stop or the next start
+    if (pre && pre.sockOk === null) { console.log(`  ⏳ ${sockFile}: its files were read, but its socket could not be looked at (${pre.sockErr}) — it STAYS LISTED, nothing of it removed, until a person stops it or VibeSpace starts again`); return; }
     try { exitProxyRef.onSessionEnd?.(listed, sockFile); } catch { }   // the LISTING's id leaves the live map (the exit path's rule: THE ONE re-judge told first); the survivor comes back under its own id
     activeSessions.delete(sockFile);
     if (!pre || !pre.sockOk) {   // its socket went while its files were read: the conversation ended while listed — nothing to register (the release skips a gone socket at its registration)
@@ -1560,8 +1563,9 @@ function restoreSessions() {
       }
     }
     billingRead.clear(); backfilled = true;
+    try { onBackfilled(); } catch { }   // r6937 (1): a scene's witness of the backfill (its late billing write comes after it)
     if (changed) broadcastActiveSessions();
-  }), 3000);
+  }), backfillMs);   // r6937 (1): 3 s after the pids landed; a scene may shorten it (its witness above)
 
   // Re-arm live subagent monitoring for agents that span the restart: the
   // wrapper meta's task map (captured into _restoreAgentTasks above) still

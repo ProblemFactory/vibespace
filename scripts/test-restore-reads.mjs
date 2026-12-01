@@ -45,7 +45,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 10)); } };
 
 /** a scene: N survivors (socket files the fake fuser owns, each one's record, side file and history) and a REAL boot-restore over the folders */
-const sceneOf = (tag, survivors, { mod = path.join(REPO, BR_REL), seed = null } = {}) => {
+const sceneOf = (tag, survivors, { mod = path.join(REPO, BR_REL), seed = null, backfillMs = undefined } = {}) => {
   const d = path.join(DIR, tag), bin = path.join(d, 'bin'), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
   for (const x of [bin, SOCK, META, BUF]) fs.mkdirSync(x, { recursive: true });
   for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), '#!/bin/sh\necho 4242\nexit 0\n', { mode: 0o755 });
@@ -59,7 +59,7 @@ const sceneOf = (tag, survivors, { mod = path.join(REPO, BR_REL), seed = null } 
     if (sv.buf !== undefined) fs.writeFileSync(path.join(BUF, id + '.buf'), sv.buf);
     ids.push({ id, sock });
   });
-  const active = new Map(), attached = [], lates = { n: 0 };
+  const active = new Map(), attached = [], lates = { n: 0 }, backfills = { n: 0 };
   const readMeta = (s) => { try { return JSON.parse(fs.readFileSync(path.join(META, s + '.json'), 'utf8')); } catch { return {}; } };
   const pass = seed ? WP.create({ activeSessions: active, buffersDir: BUF, set: seed.set, fsp: seed.fsp, readMs: 60000, log: quiet }) : null;
   const api = require(mod).create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
@@ -70,8 +70,10 @@ const sceneOf = (tag, survivors, { mod = path.join(REPO, BR_REL), seed = null } 
     broadcastToSession: () => { }, broadcastActiveSessions: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { },
     refreshWebuiPids: pass ? () => pass.refresh() : () => { }, ...(pass && seed.seeding !== false ? { seedWebuiPids: (e) => pass.seed(e) } : {}),
     // the restore's own step wrapper (the boot trace's): a late survivor's turn is counted once it has RUN — a scene waits on that fact
-    step: (name, fn) => { try { return fn(); } finally { if (name === 'restore-late') lates.n++; } } });
-  return { api, bin, BUF, SOCK, META, ids, active, attached, pass, lates };
+    step: (name, fn) => { try { return fn(); } finally { if (name === 'restore-late') lates.n++; } },
+    // r6937 (1): the start's billing backfill — its witness, and (a scene that asks) its 3 s wait made 0
+    onBackfilled: () => { backfills.n++; }, ...(backfillMs !== undefined ? { backfillMs } : {}) });
+  return { api, bin, BUF, SOCK, META, ids, active, attached, pass, lates, backfills };
 };
 /** probes (optional) and the restore with the fake fuser on PATH and the restore's own lines quiet; `reads` = false: the release's road */
 const restore = async (sc, { probes = true, reads = true, countSync = false } = {}) => {
@@ -197,7 +199,7 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
   const cap0 = process.env.VIBESPACE_PROBE_CAP_MS;
   process.env.VIBESPACE_PROBE_CAP_MS = '200';
   const servedBy = (w) => { const st = { n: 0 }; w.on('message', (n) => { st.n = n; }); return st; };
-  const LR = '    if (activeSessions.get(sockFile) !== listed || listed._exitAsked || (pre && pre.sockOk === null)) return;';
+  const LR = '    if (activeSessions.get(sockFile) !== listed || listed._exitAsked) return;';
   try {
     // A STOP WHILE LISTED, THEN ITS READ LANDS: never registered — its end in flight (the end awaits the process reader before the
     // listing leaves the live map: _exitAsked marked) and its end done (the listing gone)
@@ -221,10 +223,28 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
     ok(a1.listedNow && a1.served > 0 && a1.late === 1 && !a1.registered && a1.attached === 0, `A STOP IN FLIGHT while it was listed (its end awaiting the process reader, the listing still in the map): its read landed (${a1.served} served), its late turn ran (${a1.late}) and it is NOT registered, never attached`, a1);
     const a2 = await stopScene('stop-done', path.join(REPO, BR_REL), ended);
     ok(a2.listedNow && a2.served > 0 && a2.late === 1 && !a2.registered && a2.attached === 0, 'A STOP DONE while it was listed: its late read lands, its late turn runs and nothing comes back', a2);
-    const r1 = await stopScene('stop-flight-red', M.write(BR_REL, anchored(BR_SRC, LR, '    if (activeSessions.get(sockFile) !== listed || (pre && pre.sockOk === null)) return;', 'the guard without the Stop in flight'), 'stop-flight-red'), inFlight);   // stale-pins: kept — unit 2's guard (the Stop in flight not read), planted back as the RED
+    const r1 = await stopScene('stop-flight-red', M.write(BR_REL, anchored(BR_SRC, LR, '    if (activeSessions.get(sockFile) !== listed) return;', 'the guard without the Stop in flight'), 'stop-flight-red'), inFlight);   // stale-pins: kept — unit 2's guard (the Stop in flight not read), planted back as the RED
     ok(r1.registered, 'RED (unit 2\'s guard, the Stop in flight not read): the stopped survivor is registered when its read lands', r1);
     const r2 = await stopScene('stop-done-red', M.write(BR_REL, anchored(BR_SRC, LR, '    if (false) return;', 'no guard'), 'stop-done-red'), ended);
     ok(r2.registered, 'RED (no guard): a survivor stopped while listed comes back running when its read lands', r2);
+
+    // r6937 small (3): A SOCKET WHOSE LOOK FAILS WITH ANOTHER ERROR than «not there» (an input-output error of a flaky mount, placed in
+    // process on that one path): the listing STAYS, nothing of it removed, and ONE journal line names its socket and the error
+    const eioScene = async (tag, mod) => {
+      const sc = sceneOf(tag, [{ fifo: true, buf: 'on a flaky mount\n' }], { mod });
+      const fifo = path.join(sc.BUF, sc.ids[0].id + '.json'), sock = sc.ids[0].sock, sockPath = path.join(sc.SOCK, sock);
+      await restore(sc);
+      const listed = sc.active.get(sock), st0 = fs.promises.stat, l0 = console.log, said = [];
+      fs.promises.stat = async function (f, ...a) { if (typeof f === 'string' && f.endsWith(path.sep + sock)) { const e = new Error(`EIO: i/o error, stat '${f}'`); e.code = 'EIO'; throw e; } return st0.call(this, f, ...a); };
+      console.log = (...a) => { said.push(a.map(String).join(' ')); };
+      const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: 50, text: JSON.stringify({ pid: 851, childPid: 852 }) } });
+      try { await until(() => sc.lates.n > 0, 3000); } finally { fs.promises.stat = st0; console.log = l0; w.postMessage('stop'); }
+      await settleFifo(fifo, JSON.stringify({ pid: 851, childPid: 852 }));
+      const lines = said.filter((x) => x.includes(sock) && x.includes('EIO'));
+      return { late: sc.lates.n, stays: !!listed && sc.active.get(sock) === listed, registered: sc.active.has(sc.ids[0].id), lines: lines.length, line: lines[0] || null, kept: fs.existsSync(sockPath) && fs.existsSync(path.join(sc.META, sock + '.json')) };
+    };
+    const e1 = await eioScene('sock-eio', path.join(REPO, BR_REL));
+    ok(e1.late === 1 && e1.stays && !e1.registered && e1.kept && e1.lines === 1, `A SOCKET WHOSE LOOK FAILS WITH ANOTHER ERROR (EIO, a flaky mount): its late turn ran and it STAYS LISTED, nothing of it removed, said in ONE journal line («${e1.line && e1.line.trim().slice(0, 140)}»)`, e1);
 
     // A READ THAT NEVER LANDS (a dead mount): the start and the other survivors finish whole; it stays listed
     {
@@ -285,33 +305,42 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
     // S3, the piece unit 3 of (g) takes, r6456) is counted apart and named, never slowed here
     const REC_MS = 400;   // a turn that makes one such call holds at least this; one that makes none stays under half of it
     const SYNC_OPS = ['readFileSync', 'statSync', 'lstatSync', 'existsSync', 'openSync', 'readSync', 'readlinkSync', 'readdirSync', 'fstatSync'];
+    // r6829 + r6937 (1): the survivor makes ALL THREE late writes — the pin write-back (pool-billed, its pin record naming a member its
+    // meta does not), the held-start write (a pool-billed record that never kept its start: persistNoStart) and the billing write (its
+    // history's apiKeySource, written once the start's backfill ran: the scene waits on the backfill's own witness, its 3 s made 0)
+    const WROTE_ALL = (rec) => !!rec.poolPin && rec.poolPin.memberId === 'member-2' && rec.heldPoolOrigin === 'no-start' && rec.apiKeySource === 'ANTHROPIC_API_KEY';
     const late = async (tag, mod) => {
-      // r6829: the survivor WRITES on the late road — pool-billed, its pin record naming a member its meta does not (the write-back)
-      const sc = sceneOf(tag, [{ fifo: true, buf: 'late on a slow disk\n', meta: { accountId: 'pool-1' } }], { mod });
+      const sc = sceneOf(tag, [{ fifo: true, buf: '{"type":"system","subtype":"init","apiKeySource":"ANTHROPIC_API_KEY"}\nlate on a slow disk\n', meta: { accountId: 'pool-1', createdAt: undefined } }], { mod, backfillMs: 0 });
       require(path.join(REPO, 'src/pool-pin-record.js')).write(path.dirname(sc.META), 'pool-1', sc.ids[0].sock, { memberId: 'member-2', at: 1793300000500, by: 'user' });
       const fifo = path.join(sc.BUF, sc.ids[0].id + '.json'), root = path.dirname(sc.META), bufDir = sc.BUF + path.sep;
       await restore(sc);
       const listed = !!sc.active.get(sc.ids[0].sock);
+      await until(() => sc.backfills.n > 0, 4000);   // the late billing write is the one AFTER the start's backfill (a fact, its witness)
       const real = {}, wait = new Int32Array(new SharedArrayBuffer(4));
       let calls = 0, attachReads = 0;
       for (const op of SYNC_OPS) { real[op] = fs[op]; fs[op] = function (f, ...a) { if (typeof f === 'string' && f.startsWith(root)) { if (f.startsWith(bufDir)) attachReads++; else { calls++; Atomics.wait(wait, 0, 0, REC_MS); } } return real[op].call(this, f, ...a); }; }
-      let worst = 0, last = performance.now();
-      const clock = setInterval(() => { const t = performance.now(); worst = Math.max(worst, t - last); last = t; }, 10);
+      let worst = 0, last = performance.now(), ticks = 0;
+      const clock = setInterval(() => { const t = performance.now(); worst = Math.max(worst, t - last); last = t; ticks++; }, 10);
       const ws = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: 50, text: JSON.stringify({ pid: 841, childPid: 842 }) } });
       let reg = null;
-      try { reg = await until(() => sc.active.has(sc.ids[0].id), 4000); await sleep(100); }
+      try { reg = await until(() => sc.active.has(sc.ids[0].id), 4000); const t0 = ticks; await until(() => ticks >= t0 + 3, 1000); }   // the turns after it read by the clock (three of its ticks)
       finally { clearInterval(clock); for (const op of SYNC_OPS) fs[op] = real[op]; ws.postMessage('stop'); }
       await settleFifo(fifo, JSON.stringify({ pid: 841, childPid: 842 }));
-      let wrote = false; try { wrote = JSON.parse(fs.readFileSync(path.join(sc.META, sc.ids[0].sock + '.json'), 'utf8')).poolPin.memberId === 'member-2'; } catch { }
+      let wrote = false; try { wrote = WROTE_ALL(JSON.parse(fs.readFileSync(path.join(sc.META, sc.ids[0].sock + '.json'), 'utf8'))); } catch { }
       return { listed, reg: !!reg, worst: Math.round(worst), calls, attachReads, wrote };
     };
     const lt = await late('late-loop', path.join(REPO, BR_REL));
-    ok(lt.listed && lt.reg && lt.wrote && lt.calls === 0 && lt.worst < REC_MS / 2, `THE LATE REGISTRATION READS NOTHING SYNCHRONOUSLY ON THE RUNNING LOOP (r6695 (1), r6829): on a slow disk under its record, its socket and its pin record (each synchronous call waits ${REC_MS} ms) it is registered when its read lands AND WRITES its pin back (the record in hand handed to the writer) with ${lt.calls} synchronous calls there; the running loop's longest turn meanwhile ${lt.worst} ms`, lt);
+    ok(lt.listed && lt.reg && lt.wrote && lt.calls === 0 && lt.worst < REC_MS / 2, `THE LATE REGISTRATION READS NOTHING SYNCHRONOUSLY ON THE RUNNING LOOP (r6695 (1), r6829): on a slow disk under its record, its socket and its pin record (each synchronous call waits ${REC_MS} ms) it is registered when its read lands AND MAKES ITS THREE WRITES — the pin back, the held start, the billing source (r6937 (1)), each handed the record in hand — with ${lt.calls} synchronous calls there; the running loop's longest turn meanwhile ${lt.worst} ms`, lt);
     ok(lt.attachReads === 1, `NAMED, NOT CURED HERE: its ATTACH's catch-up opens the history once (${lt.attachReads}), in the attach's own turn as every survivor's — S3, unit 3 of (g)'s (r6456)`, lt);
     const lr = await late('late-loop-red', M.write(BR_REL, anchored(BR_SRC, 'it = registerEach([sockFile], queue, inHand);', 'it = registerEach([sockFile], queue);', 'the late road\'s ordinary registration'), 'late-red'));   // stale-pins: kept — unit 2's late road (the ordinary registration after the listen), planted back as the RED
     const lw = await late('late-write-red', M.write(BR_REL, anchored(BR_SRC, 'writeSessionMeta(sockFile, { ...inHand.meta, ...inHand.patch }, { prev });', 'writeSessionMeta(sockFile, { ...inHand.meta, ...inHand.patch });', 'the late write with no earlier record'), 'late-write-red'));   // stale-pins: kept — the follow's write with no earlier record, planted back as the RED
     ok(lw.reg && lw.wrote && lw.calls >= 1 && lw.worst >= REC_MS * 0.85, `RED (the follow's late write with no earlier record handed, 87c51a689): the writer's owner check read the record on the slow disk (${lw.calls} synchronous call), the running loop held ${lw.worst} ms`, lw);
     ok(lr.reg && lr.calls >= 2 && lr.worst >= REC_MS * 0.85, `RED (unit 2's late road: the ordinary registration again after the listen): ${lr.calls} synchronous calls on the slow disk (its socket's look, its record's read) held the running loop ${lr.worst} ms`, lr);
+    // r6937 small (1): THE OTHER TWO LATE WRITES each read the record when it is not handed: the green above makes all three writes with
+    // 0 synchronous calls; with the held-start write's and the billing write's earlier record both taken away (the pin write's kept) the
+    // same scene makes EXACTLY two — one a write, so a later change that drops either is red above
+    const l2 = await late('late-two-red', M.write(BR_REL, anchored(anchored(BR_SRC, 'writeSessionMeta: (s, m, o) => writeSessionMeta(s, m, { ...(o || {}), prev: { ...inHand.meta, ...inHand.patch } })', 'writeSessionMeta: (s, m, o) => writeSessionMeta(s, m, o)', 'the held-start write with no earlier record'), 'writeSessionMeta(late.sockName, { ...inHand.meta, ...inHand.patch, apiKeySource: src }, { prev: { ...inHand.meta, ...inHand.patch } })', 'writeSessionMeta(late.sockName, { ...inHand.meta, ...inHand.patch, apiKeySource: src })', 'the billing write with no earlier record'), 'late-two-red'));   // stale-pins: kept — the follow's two late writes with no earlier record, planted back as the RED
+    ok(l2.reg && l2.wrote && l2.calls === 2 && l2.worst >= REC_MS * 0.85, `RED (the held-start write and the billing write handed no earlier record): the writer's owner check read the record on the slow disk ${l2.calls} times — once a write — the loop held ${l2.worst} ms`, l2);
   } finally { if (cap0 === undefined) delete process.env.VIBESPACE_PROBE_CAP_MS; else process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
 }
 
