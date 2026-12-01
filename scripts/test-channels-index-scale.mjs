@@ -469,6 +469,7 @@ console.log('⑦ source census');
 
 console.log('⑧ the engine\'s own writers are incremental');
 {
+  fs.mkdirSync(path.join(ROOT, 'writers', 'channels', 'msgs', 'planted'), { recursive: true }); fs.writeFileSync(path.join(ROOT, 'writers', 'channels', 'msgs', 'planted', 'c.ndjson'), '');   // row B-f37d A1 (4): a folder where NO message log and NO journal stand lands an EMPTY index at the open; this fixture's first write is the release's road — the boot's births owing the index's FIRST WHOLE WRITE — which A1 keeps where a log stands (H3's start): one is planted
   const e8 = ENG.create({ dataDir: path.join(ROOT, 'writers'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, now, log: quiet });
   const x8 = e8.store.index;
   const step = async (what, run) => { x8.flush(); const a = x8.flushStats(); await run(); x8.flush(); const b = x8.flushStats(); return { what, full: b.full - a.full, incremental: b.incremental - a.incremental, journaled: (b.journaled || 0) - (a.journaled || 0), owed: x8.isDirty(), why: b.lastFull }; };

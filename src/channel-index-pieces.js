@@ -47,15 +47,17 @@ function createSplitter({ chunkRows = CHUNK_ROWS, chunkBytesMax = CHUNK_BYTES_MA
   let inConvs = false, convs = null, rows = 0;
   let row = 'key';               // key | keystr | colon | value | instr | deep | scalar | after
   let rowStartAbs = 0, rowKeyFrom = 0, rowKeyParts = [], rowKey = null;
-  let chunkN = 0, chunkParts = [], chunkFrom = -1, chunkBytes = 0, chunks = 0;
+  let chunkN = 0, chunkParts = [], chunkFrom = -1, chunkBytes = 0, chunks = 0, chunkMaxKey = null, chunkMaxSize = 0;
+  let scalar = null, scalarBytes = 0;   // a document that is a single value (A1 follow, r6968 (4)): its bytes, judged at the end
   const fail = (why, words, extra) => { if (!failed) failed = { ok: false, why, words, ...(extra || {}) }; };
   const rowWords = (k, size, atLeast) => `one conversation's row in index.json is ${atLeast ? 'at least ' : ''}${size} bytes — past the bound of ${rowBytesMax} bytes a row${rowBytesMax >= ROW_BYTES_MAX ? ' (the engine\'s longest string: no release reads this file either)' : ''} (${k === null ? 'its key unreadable' : `the row «${String(k).slice(0, 200)}»`}); the index is held as it stands, nothing of it changed`;
   function parseChunk(buf, end) {
     if (chunkFrom >= 0 && end > chunkFrom) chunkParts.push(buf.subarray(chunkFrom, end));
     const body = chunkParts.length === 1 ? chunkParts[0] : Buffer.concat(chunkParts);
-    chunkParts = []; chunkFrom = -1; chunkN = 0; chunkBytes = 0; chunks++;
+    const maxKey = chunkMaxKey, maxSize = chunkMaxSize;
+    chunkParts = []; chunkFrom = -1; chunkN = 0; chunkBytes = 0; chunks++; chunkMaxKey = null; chunkMaxSize = 0;
     let o;
-    try { o = JSON.parse(Buffer.concat([OPEN, body, SHUT]).toString('utf8')); } catch (e) { if (e && e.code === 'ERR_STRING_TOO_LONG') { fail('row', rowWords(rowKey, body.length, false), { key: rowKey, size: body.length }); return; }   // only a file past the wall: no release reads it either
+    try { o = JSON.parse(Buffer.concat([OPEN, body, SHUT]).toString('utf8')); } catch (e) { if (e && e.code === 'ERR_STRING_TOO_LONG') { fail('row', rowWords(maxKey, maxSize, false) + ` (its chunk of rows, ${body.length} bytes, is past the engine's longest string)`, { key: maxKey, size: maxSize }); return; }   // only a file past the wall: no release reads it either
       fail('parse', `index.json is not JSON inside its «conversations» (${String((e && e.message) || e).slice(0, 160)})`); return; }
     for (const k in o) { if (!has(o, k)) continue; const born = !has(convs, k); setOwn(convs, k, o[k]); if (born) { rows++; if (onRow) onRow(k); } }
     if (has(o, '__proto__')) { const born = !has(convs, '__proto__'); setOwn(convs, '__proto__', o.__proto__); if (born) rows++; }
@@ -63,7 +65,7 @@ function createSplitter({ chunkRows = CHUNK_ROWS, chunkBytesMax = CHUNK_BYTES_MA
   function rowEnded(buf, end) {   // `end` exclusive, in this piece
     const size = pos + end - rowStartAbs;
     if (size > rowBytesMax) { fail('row', rowWords(rowKey, size, false), { key: rowKey, size }); return; }
-    chunkN++; chunkBytes += size;
+    chunkN++; chunkBytes += size; if (size > chunkMaxSize) { chunkMaxSize = size; chunkMaxKey = rowKey; }
     row = 'after';
     if (chunkN >= chunkRows || chunkBytes >= chunkBytesMax) parseChunk(buf, end);
   }
@@ -97,6 +99,7 @@ function createSplitter({ chunkRows = CHUNK_ROWS, chunkBytesMax = CHUNK_BYTES_MA
   function push(buf) {
     if (failed || !buf.length) return;
     sha.update(buf);
+    if (scalar) { scalar.push(Buffer.from(buf)); scalarBytes += buf.length; if (scalarBytes > topBytesMax) fail('parse', `index.json is not an index: a single value past ${topBytesMax} bytes`); return; }
     const n = buf.length;
     if (cap) cap.from = 0;
     if (inConvs && chunkN + (row !== 'key' && row !== 'after' ? 1 : 0) > 0) chunkFrom = 0;   // a chunk open across the piece's start
@@ -178,7 +181,8 @@ function createSplitter({ chunkRows = CHUNK_ROWS, chunkBytesMax = CHUNK_BYTES_MA
       if (depth === 0) {
         if (state === 'start') {
           if (c === OB) { depth = 1; state = 'key'; i++; continue; }
-          fail(c === OA ? 'shape' : 'parse', c === OA ? 'index.json is JSON but not an index (an array, not an object with an object «conversations»)' : `index.json is not JSON (byte ${pos + i})`); break;
+          if (c === OA) { fail('shape', 'index.json is JSON but not an index (an array, not an object with an object «conversations»)'); break; }
+          scalar = [Buffer.from(buf.subarray(i))]; scalarBytes = n - i; i = n; break;   // a single value: judged whole at the end (JSON ⇒ shape, as the release; else parse)
         }
         fail('parse', `index.json is not JSON (bytes after its end, at byte ${pos + i})`); break;
       }
@@ -215,6 +219,7 @@ function createSplitter({ chunkRows = CHUNK_ROWS, chunkBytesMax = CHUNK_BYTES_MA
   }
   function end() {
     if (failed) return failed;
+    if (scalar) { let json = false; try { JSON.parse(Buffer.concat(scalar).toString('utf8')); json = true; } catch { } return json ? { ok: false, why: 'shape', words: 'index.json is JSON but not an index (a single value, not an object with an object «conversations»)' } : { ok: false, why: 'parse', words: 'index.json is not JSON (a single value that does not parse)' }; }
     if (inStr || depth !== 0 || state !== 'done') return { ok: false, why: 'parse', words: `index.json is not JSON (it ends inside ${inStr ? 'a string' : 'an object'}, at byte ${pos})` };
     const c = doc.conversations;
     if (!c || typeof c !== 'object') return { ok: false, why: 'shape', words: 'index.json is JSON but not an index (no object «conversations»)' };

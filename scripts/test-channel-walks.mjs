@@ -343,26 +343,31 @@ console.log('⑥ the list reads from the index only the rows it can list (2 000 
 }
 
 // ═══ ③ THE MAP VOID: built in slices, never whole in a road's turn ═════════════════════════════════════════════════════════
-console.log('③ the per-account map void: its sliced build starts at the first road, the roads answer as the release meanwhile, a search waits');
+console.log('③ the per-account map after a whole-map touch: its sliced build starts at the touch (row B-f37d A1 follow), the roads answer as the release meanwhile, a search waits');
 {
   let seam = null, slices = 0;
   const W2 = await world('void', { walk: { syncRows: 50, sliceMs: 0, onSlice: async (i, what) => { if (what !== 'account-keys') return; slices++; if (seam) { const f = seam; seam = null; await f(i); } } } });
   const REL2 = REL.create(W2.ectx);
   const voidIt = async (k) => { await W2.ix.update((x) => { delete x.conversations[`${W2.A[0]}/c${String(k).padStart(6, '0')}`]; }); await W2.ix.durable(); };
-  await voidIt(229);
-  const st0 = W2.ix.keysStats();
-  const c0 = W2.eng.reachCountFor(ASKERS.wide()), c0rel = REL2.reachCountFor(ASKERS.wide());
-  const st1 = W2.ix.keysStats();
-  ok(!st0.kept && !st0.warming && st1.warming && !st1.kept && st1.builds === st0.builds + 1 && J(c0) === J(c0rel), `③ the first count after a whole-map touch starts the SLICED build (kept ${st1.kept}, building ${st1.warming}) and answers «${c0}» by the release's walk («${c0rel}»)`, { st0, st1 });
-  const rows = Object.keys(W2.ix.live()).length;
+  // row B-f37d A1 follow (主开发 r6968 (6)): the WHOLE-MAP TOUCH starts the sliced build itself (was: the first road). The race is PLACED: the
+  // seam stands before the touch and holds the build's first slice on a promise the leg owns, let go once the first count has answered
+  let letGo = null; const held = new Promise((z) => { letGo = z; });
+  let rows = 0, during = null, searches = null;
   slices = 0;
-  let during = null, searches = null;
   seam = async () => {
+    await held;
     const sync = ['count', 'list', 'listAll'];
     const m = await answersOf(W2.eng, W2, { only: sync }), r = await answersOf(REL2, W2, { only: sync });
     during = { d: diffOf(m, r), n: compares(m), building: W2.ix.keysStats().warming };
     searches = Promise.all([W2.eng.searchFor(ASKERS.wide(), 'invoice', { limit: 50 }), W2.eng.searchFor(ASKERS.blind(), 'invoice', { limit: 50 })]).then((x) => ({ x, keptAtAnswer: W2.ix.keysStats().kept }));
   };
+  await voidIt(229);
+  const st0 = W2.ix.keysStats();
+  const c0 = W2.eng.reachCountFor(ASKERS.wide()), c0rel = REL2.reachCountFor(ASKERS.wide());
+  const st1 = W2.ix.keysStats();
+  rows = Object.keys(W2.ix.live()).length;
+  letGo();
+  ok(!st0.kept && st0.warming && st1.warming && !st1.kept && st1.builds === st0.builds && J(c0) === J(c0rel), `③ a whole-map touch STARTS the sliced build (kept ${st0.kept}, building ${st0.warming}; the first count starts none) and the first count answers «${c0}» by the release's walk («${c0rel}»)`, { st0, st1 });
   await W2.ix.keysReady();
   const st2 = W2.ix.keysStats();
   ok(!!during && during.building && during.d.length === 0, `③ during the build every count and list (${during && during.n}) is the release's`, during && during.d.slice(0, 3));
@@ -373,11 +378,10 @@ console.log('③ the per-account map void: its sliced build starts at the first 
   const after = await answersOf(W2.eng, W2), afterRel = await answersOf(REL2, W2);
   ok(diffOf(after, afterRel).length === 0, `③ after its landing every road reads the kept map and answers as the release (${compares(after)})`, diffOf(after, afterRel).slice(0, 3));
   // CONTROL: the release's search during the build reads rowsOf, which finishes the build in that turn (the slices stop short)
-  await voidIt(228);
-  W2.eng.reachCountFor(ASKERS.wide());
   slices = 0;
   let relDuring = null;
-  seam = async () => { const p = REL2.searchFor(ASKERS.blind(), 'invoice', { limit: 50 }); relDuring = W2.ix.keysStats(); await p; };
+  seam = async () => { const p = REL2.searchFor(ASKERS.blind(), 'invoice', { limit: 50 }); relDuring = W2.ix.keysStats(); await p; };   // placed BEFORE the touch (A1 follow: the touch starts the build)
+  await voidIt(228);
   await W2.ix.keysReady();
   await new Promise((r) => setImmediate(r));
   ok(!!relDuring && relDuring.kept && slices < Object.keys(W2.ix.live()).length - 1, `CONTROL: the release's search during the build finished it in its own turn (kept at once; ${slices} seams, the slices stopped short)`, relDuring);

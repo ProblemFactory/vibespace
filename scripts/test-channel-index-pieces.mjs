@@ -4,7 +4,9 @@
 // server, no vendor). ① THE KEPT ROW COUNT (store.index.count(): O(1), kept at each birth, counted at the open, recounted once after an
 // act that reached the whole map; 0 while held) equals the map's keys after every step; RED: a copy without the whole-map recount.
 // ⑤b THE TWO NO-ENGINE MIGRATIONS over a foreign index (r6728 (b)): failed by name at each start, retried; the start whole; one word
-// each a start. RED: the release's road records them done. ⑦ THE OWED ROW OF r6677 (line 9): the store's writeJsonAtomic — its temp opened, SYNCED, then renamed (a recorded order); a leftover temp
+// each a start. RED: the release's road records them done. ⑧ (r6968 (2)) a list of rows past 20 000: refused by name, said once; REDs: the
+// bound removed, said at every refusal. ⑨ (r6968 (6)) after a whole act the per-account keys are rebuilt in slices; RED: the release's lazy
+// whole build. ⑦ THE OWED ROW OF r6677 (line 9): the store's writeJsonAtomic — its temp opened, SYNCED, then renamed (a recorded order); a leftover temp
 // never keeps its old mode. RED: the release's body (no sync).
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
 import fs from 'node:fs';
@@ -44,6 +46,11 @@ async function countWalk(mod) {
   step('a whole-map act deleting an account\'s rows');
   await st.index.update(() => { st.index.entry('a9', 'late'); });
   step('a birth after it');
+  st.index.flush();   // every row's print known (the keyed removal's certain road)
+  await st.index.update(() => { delete st.index.rows()['a0/c3']; st.index.touch('a0/c3'); });   // r6968 (3): a KEYED removal through the rows door
+  step('a keyed removal through the rows door');
+  await st.index.update(() => { st.index.rows()['a0/door'] = { key: 'a0/door', id: 'door', adapterId: 'a0' }; st.index.touch('a0/door'); });
+  step('a birth through the rows door');
   st.close();
   const st2 = createChannelStore({ dir, log: quiet });
   steps.push({ what: 'the next open (the index + its journal replayed)', count: st2.index.count(), keys: Object.keys(st2.index.rows()).length });
@@ -58,12 +65,17 @@ async function countWalk(mod) {
 {
   const steps = await countWalk(require(path.join(REPO, 'src/channel-store.js')));
   const bad = steps.filter((x) => x.count !== x.keys);
-  ok(bad.length === 0 && steps.length === 7 && steps[1].count === 40 && steps[3].count === 27 && steps[4].count === 28 && steps[5].count === 28 && steps[6].count === 0 && steps[6].held === true,
-    'store.index.count() equals the map\'s keys after EVERY step — births, a touch that is no birth, a whole-map act deleting rows by its own hand (recounted), a birth after it, the next open (the journal replayed), a held start (0)', JSON.stringify(steps));
+  ok(bad.length === 0 && steps.length === 9 && steps[1].count === 40 && steps[3].count === 27 && steps[4].count === 28 && steps[5].count === 27 && steps[6].count === 28 && steps[7].count === 28 && steps[8].count === 0 && steps[8].held === true,
+    'store.index.count() equals the map\'s keys after EVERY step — births, a touch that is no birth, a whole-map act deleting rows by its own hand (recounted), a birth after it, a keyed removal and a birth through the rows door (r6968 (3)), the next open (the journal replayed), a held start (0)', JSON.stringify(steps));
   const anchor = 'if (curTouch) curTouch.all = true; else { recount(); fire(null);';
-  const mut = MUTE.load('src/channel-store.js', anchored(STORE_SRC, anchor, 'if (curTouch) curTouch.all = true; else { fire(null);', 'the whole-map recount removed'), 'count-no-recount');
+  const mut = MUTE.load('src/channel-store.js', anchored(anchored(STORE_SRC, anchor, 'if (curTouch) curTouch.all = true; else { fire(null);', 'the whole-map recount removed'), "if (k === 'whole' || countUnsure) recount();", 'if (countUnsure) recount();', 'the whole act\'s recount removed'), 'count-no-recount');
   const red = mut ? await countWalk(mut) : null;
   ok(!!red && red[3].count !== red[3].keys, 'RED CONTROL: a copy without the whole-map recount keeps a stale count after the act that deleted rows by its own hand', JSON.stringify(red && red[3]));
+  const keyed = MUTE.load('src/channel-store.js', anchored(STORE_SRC, "      if (!fpReady) { if (!bornNow) countUnsure = true; } else if (bornNow) { if (!has) rowCount--; } else if (!has && prev !== undefined) rowCount--; else if (prev === undefined) countUnsure = true;\n", '', 'the keyed changes not followed (A1 before its follow)'), 'count-no-keyed');
+  const rk = await countWalk(keyed);
+  // (a keyed REMOVAL through touch() is a whole-map touch in this tree — «a removal moves the map's order» — so it is recounted on every
+  // road; the keyed change that only the follow counts is a BIRTH through the rows door: step 6)
+  ok(rk[6].count !== rk[6].keys, `RED CONTROL: A1 before its follow (no keyed change followed) keeps ${rk[6].count} for ${rk[6].keys} rows after a birth through the rows door — the leg above would go red`, JSON.stringify(rk[6]));
 }
 
 // ── ② THE SPLITTER (src/channel-index-pieces.js, PURE): the same object JSON.parse makes, at every piece size ─────────────
@@ -107,6 +119,7 @@ console.log('② the splitter: equal to JSON.parse of the whole text on every fi
     shapeNoConvs: split('{"v":1}', 2),
     shapeNull: split('{"conversations":null}', 3),
     row: split(`{"conversations":{"a/small":{},"a/big":{"t":"${'x'.repeat(5000)}"}}}`, 512, { rowBytesMax: 4096 }),
+    scalarNum: split('5', 1), scalarStr: split('"an index"', 3), scalarNull: split(' null ', 2), scalarBad: split('nul', 2),
   };
   const r = refusals;
   ok(r.parse.ok === false && r.parse.why === 'parse' && r.parseRow.why === 'parse' && r.trailing.why === 'parse' && r.after.why === 'parse' && r.shapeArray.why === 'shape' && r.shapeNoConvs.why === 'shape' && r.shapeNull.why === 'shape',
@@ -118,6 +131,8 @@ console.log('② the splitter: equal to JSON.parse of the whole text on every fi
   const byBytes = split(heavyRows, 64, { chunkBytesMax: 1000 }), byRows = split(heavyRows, 64);
   ok(byBytes.ok && byRows.ok && byBytes.chunks >= 10 && byRows.chunks === 1 && JSON.stringify(byBytes.doc) === JSON.stringify(JSON.parse(heavyRows)) && JSON.stringify(byRows.doc) === JSON.stringify(JSON.parse(heavyRows)),
     `a chunk is cut by bytes as well as by rows: 40 rows of ~320 bytes under a 1 000-byte chunk bound parse in ${byBytes.chunks} chunks (one chunk under the default bounds: ${byRows.chunks}), the map equal to JSON.parse each time`, { byBytes: byBytes.chunks, byRows: byRows.chunks });
+  ok(r.scalarNum.why === 'shape' && r.scalarStr.why === 'shape' && r.scalarNull.why === 'shape' && r.scalarBad.why === 'parse' && /not an index/.test(r.scalarNum.words),
+    'a valid JSON document that is a single value (5, a string, null) is refused under the SHAPE\'s name, as the release said it; one that does not parse (nul) as not JSON (r6968 (4))', JSON.stringify({ n: r.scalarNum.why, s: r.scalarStr.why, z: r.scalarNull.why, b: r.scalarBad.why }));
   const arrConvs = split('{"conversations":[1,2]}', 3);
   ok(arrConvs.ok === true && Array.isArray(arrConvs.doc.conversations) && Array.isArray(JSON.parse('{"conversations":[1,2]}').conversations), 'an array «conversations» passes as the release\'s test passes it (an object of any kind): the verdict unchanged in meaning');
 }
@@ -289,6 +304,56 @@ function syncedOrder(mod, tag) {
   const mut = MUTE.load('src/channel-store.js', anchored(STORE_SRC, "  if (mode != null) { try { fs.unlinkSync(tmp); } catch { /* none left */ } }\n  FC.renameSynced(tmp, file, JSON.stringify(obj, RUNTIME_KEYS, 1), { mode: mode == null ? undefined : mode, where: '[channels] a small store (writeJsonAtomic)' });", "  fs.writeFileSync(tmp, JSON.stringify(obj, RUNTIME_KEYS, 1), mode == null ? undefined : { mode });\n  if (mode != null) { try { fs.chmodSync(tmp, mode); } catch { } }\n  fs.renameSync(tmp, file);", 'the release\'s body (no sync)'), 'release-wja');
   const red = mut ? syncedOrder(mut, 'red') : null;
   ok(!!red && !/sync/.test(red.seen) && red.mode === '600', `RED CONTROL: the release's body (temp + rename, no sync) went «${red && red.seen}» — no sync before the rename — the leg above would go red`, red);
+}
+
+// ── ⑧ THE ONE-STRING SIDE ROAD BOUNDED (r6968 (2)): a map whose rows are a LIST (a hand-made document) past 20 000 rows ───────
+console.log('⑧ a map whose rows are not plain rows past 20 000: refused by name, said once, index.json untouched');
+async function oneStringScene(mod, tag) {
+  const dir = path.join(ROOT, `onestring-${tag}`); fs.mkdirSync(dir, { recursive: true });
+  const text = JSON.stringify({ v: 1, conversations: Array.from({ length: 20001 }, (_, i) => ({ key: `a/x${i}` })) });
+  fs.writeFileSync(path.join(dir, 'index.json'), text);
+  const said = [];
+  const st = mod.createChannelStore({ dir, log: { log() {}, warn: (m) => said.push(String(m)), error() {} } });
+  await st.index.update((ix) => { ix.policies = { a: { mode: 'x' } }; });   // a change the index owes
+  const flushes = [st.index.flush(), st.index.flush()];
+  let closeThrew = null; try { st.close(); } catch (e) { closeThrew = String((e && e.message) || e); }
+  return { held: st.heldOf(['index.json']).length, flushes, closeThrew, refusals: said.filter((m) => /EINDEXONESTRING/.test(m)).length, words: (said.find((m) => /EINDEXONESTRING/.test(m)) || '').slice(0, 200), untouched: fs.readFileSync(path.join(dir, 'index.json'), 'utf8') === text };
+}
+{
+  const STORE = require(path.join(REPO, 'src/channel-store.js'));
+  const r = await oneStringScene(STORE, 'a1');
+  ok(r.held === 0 && r.flushes.every((x) => x === false) && !r.closeThrew && r.refusals === 1 && /more than 20000/.test(r.words) && r.untouched, `a list of 20 001 rows: two flushes and the stop wrote nothing (${JSON.stringify(r.flushes)}, the stop ${r.closeThrew ? 'threw' : 'quiet'}), refused by name ONCE (${r.refusals}: EINDEXONESTRING), index.json byte for byte`, r);
+  const open = MUTE.load('src/channel-store.js', anchored(STORE_SRC, '  const oneStringRefused = () => !plainRows(ix.conversations) && countRowsTo(ix.conversations, ONE_STRING_ROWS_MAX) > ONE_STRING_ROWS_MAX;', '  const oneStringRefused = () => false;', 'the bound removed'), 'onestring-open');
+  const ro = await oneStringScene(open, 'red-open');
+  ok(!ro.untouched, `RED CONTROL: the bound removed — the one-string road rewrote index.json (untouched: ${ro.untouched}) — the leg above would go red`, ro);
+  const again = MUTE.load('src/channel-store.js', anchored(STORE_SRC, '  const sayOneString = () => { if (oneStringSaid) return; oneStringSaid = true;', '  const sayOneString = () => {', 'said at every refusal'), 'onestring-again');
+  const ra = await oneStringScene(again, 'red-again');
+  ok(ra.refusals > 1, `RED CONTROL: said at every refusal — ${ra.refusals} lines — the leg above would go red`, ra);
+}
+
+// ── ⑨ THE PER-ACCOUNT KEYS AFTER A WHOLE ACT: rebuilt IN SLICES (r6968 (6)), never whole in the next reader's turn ─────────
+console.log('⑨ a whole-map act: the per-account keys rebuilt in slices (a reader awaits them), the kept keys equal a walk');
+async function keysScene(mod, tag) {
+  const dir = path.join(ROOT, `keys-${tag}`); fs.mkdirSync(dir, { recursive: true });
+  const st = mod.createChannelStore({ dir, log: quiet, walk: { syncRows: 64, sliceMs: 0 } });
+  await st.index.update(() => { for (let i = 0; i < 300; i++) st.index.entry(`k${i % 2}`, `c${i}`); });
+  st.index.keysOf('k0'); await st.index.keysReady();
+  const b0 = st.index.keysStats().builds;
+  await st.index.update((ix) => { for (const k of Object.keys(ix.conversations)) ix.conversations[k].unread = 1; });   // reaches the whole map
+  const warming = st.index.keysStats().warming;
+  await st.index.keysReady();
+  const kept = st.index.keysOf('k0'), walked = Object.keys(st.index.rows()).filter((k) => k.startsWith('k0/'));
+  const out = { warming, builds: st.index.keysStats().builds - b0, same: JSON.stringify(kept) === JSON.stringify(walked), rows: kept.length };
+  st.close();
+  return out;
+}
+{
+  const STORE = require(path.join(REPO, 'src/channel-store.js'));
+  const r = await keysScene(STORE, 'a1');
+  ok(r.warming && r.same && r.rows === 150, `after a whole-map act the per-account keys are being rebuilt in slices at once (warming: ${r.warming}); awaited, the kept keys equal a walk of the map (${r.rows} rows, in order: ${r.same})`, r);
+  const lazy = MUTE.load('src/channel-store.js', anchored(STORE_SRC, '    if (key === null && !closed) acctWarmStart();', '', 'the whole touch starts no build'), 'keys-lazy');
+  const rl = await keysScene(lazy, 'red');
+  ok(!rl.warming, `RED CONTROL: the release's whole touch (the keys dropped, built whole by the next reader in its turn) — warming: ${rl.warming} — the leg above would go red`, rl);
 }
 
 report();

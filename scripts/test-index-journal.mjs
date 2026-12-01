@@ -685,7 +685,7 @@ async function purgeLeg(fails, tag) {
   ok(!gr.kept, `⑬ (d) RED CONTROL: serializeChunk without the guard — its print taken at the produce, the change read as quiet and lost (${gr.kept}) — the leg above would go red`, gr);
   const t = await throwLeg(CS, 'throw');
   ok(t.kept, `⑬ (e) A FN THAT THREW after changing a row: the row reached the journal (${t.kept})`, t);
-  const XM = M.load('src/channel-store.js', anchored(SRC, "      const afterThrow = () => { done(); if (!closed) { const k = actOf(t, false); if (k === 'whole') oweWhole(); } };", "      const afterThrow = () => { done(); };", 'afterThrow without its compare'), 'throw-bare');
+  const XM = M.load('src/channel-store.js', anchored(SRC, "      const afterThrow = () => { done(); if (!closed) { const k = actCounted(t, false); if (k === 'whole') oweWhole(); } };", "      const afterThrow = () => { done(); };", 'afterThrow without its compare'), 'throw-bare');
   const tx = await throwLeg(XM, 'throw-red');
   ok(!tx.kept, `⑬ (e) RED CONTROL: afterThrow without its compare — the row is lost (${tx.kept}) — the leg above would go red`, tx);
   const pf = await purgeLeg(true, 'purge-fails');

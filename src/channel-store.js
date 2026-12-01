@@ -321,7 +321,7 @@ const INDEX_KEYS = (k, v) => {
 
 /** Atomic JSON write: tmp + fsync + rename through the ONE synced door (src/fd-close.js renameSynced) — row B-f37d A1 (主开发 r6677): it
  *  renamed an unsynced temp (the temp-rename census's OWED row of this file). `_`-prefixed keys are runtime-only. Its one product caller is
- *  the avatars' refusal memo (a vendor's refusal of a person's picture, re-derived when lost); the suites call it as the store's export. */
+ *  no product caller since A1's follow (r6968 (1): the avatars' refusal goes through the async twin); the suites call it as the store's export. */
 function writeJsonAtomic(file, obj, { mode = null } = {}) {
   const tmp = `${file}.tmp-${process.pid}`;
   // `mode` applies only when the temp is CREATED: a leftover temp of a crashed write (the door removes its own on a failure) is
@@ -835,7 +835,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const recount = () => { rowCount = Object.keys(ix.conversations).length; };
   // row B-f37d A1 (g): the write's two ONE-STRING side roads (a map that is not plain rows; the VERIFY check) are refused past this many rows
   const ONE_STRING_ROWS_MAX = 20000;
-  let verifySkipSaid = false;
+  let verifySkipSaid = false, oneStringSaid = false;
+  // row B-f37d A1 follow (主开发 r6968 (2)): a map whose rows are NOT plain rows (only a hand-made document: its rows as a list) past the
+  // bound is refused by name — SAID ONCE; the index stays owed in memory (the writer is answered LATER, never a failure it retries and says)
+  const oneStringRefused = () => !plainRows(ix.conversations) && countRowsTo(ix.conversations, ONE_STRING_ROWS_MAX) > ONE_STRING_ROWS_MAX;
+  const sayOneString = () => { if (oneStringSaid) return; oneStringSaid = true; warn(`[channels] index.json not written (EINDEXONESTRING): its rows are not plain rows and there are more than ${ONE_STRING_ROWS_MAX} — the one-string road (JSON.stringify of the whole index) is refused past that bound (row B-f37d A1); the index stays owed in memory`); };
   const countRowsTo = (o, cap) => { let n = 0; if (o && typeof o === 'object') for (const k in o) { if (++n > cap) break; } return n; };   // a bounded count
   let interval = null;
   let closed = false;
@@ -1082,6 +1086,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const fire = (key) => {
     if (acctWarm) { if (key === null) acctWarm = null; else acctWarm.touched.add(key); }   // B-dfa4 cut 3: placed at its landing / void (byAcct is null until it lands)
     if (byAcct) { if (key === null) byAcct = null; else acctPlace(key); }   // B-dfa4 U2: before the hooks (a hook may walk an account)
+    if (key === null && !closed) acctWarmStart();   // row B-f37d A1 follow (主开发 r6968 (6)): rebuilt IN SLICES from here, as at the load (a reader that awaits keysReady never builds them whole in its turn)
     for (const h of touchHooks) { try { h(key); } catch (e) { warn('[channels] index touch hook threw:', (e && e.message) || e); } }
   };
   let outsideTouched = new Set(), outsideArmed = false;
@@ -1092,7 +1097,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function touchKey(key) {
     dirtyKeys.add(key);
     if (curTouch) { curTouch.add(key); }   // B-360d unit 1: no «before» kept (the end compares the persisted print)
-    else { fire(key); outsideTouched.add(key); if (!outsideArmed) { outsideArmed = true; Promise.resolve().then(() => { outsideArmed = false; const o = outsideTouched; outsideTouched = new Set(); if (closed || !o.size) return; if (ixLoad.blocked) { sayHeldOnce(); return; } try { const k = actOf(o, false); if (k === 'whole') oweWhole(); } catch (e) { warn('[channels] index-acts.ndjson: a touch outside an update was not journaled:', (e && e.message) || e); oweWhole(); } }); } }   // B-360d unit 1: a row touched outside an update rides the journal too
+    else { fire(key); outsideTouched.add(key); if (!outsideArmed) { outsideArmed = true; Promise.resolve().then(() => { outsideArmed = false; const o = outsideTouched; outsideTouched = new Set(); if (closed || !o.size) return; if (ixLoad.blocked) { sayHeldOnce(); return; } try { const k = actCounted(o, false); if (k === 'whole') oweWhole(); } catch (e) { warn('[channels] index-acts.ndjson: a touch outside an update was not journaled:', (e && e.message) || e); oweWhole(); } }); } }   // B-360d unit 1: a row touched outside an update rides the journal too
   }
   // B-360d unit 1: a census's tap — fn(why) AT the whole touch, in the scope that made it (its stack names it; the hooks
   // above hear it after the update ended, its scope gone). Nothing is kept: no tap, no cost.
@@ -1142,6 +1147,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       if (ixLoad.q && ixLoad.q.kind === 'appeared') throw Object.assign(new Error('index.json held: ' + ixLoad.blocked), { code: 'EEXIST', familyHeld: true });
       warn('[channels] index.json not written: ' + ixLoad.blocked); dirty = false; return null;
     }
+    if (oneStringRefused()) { sayOneString(); dirty = true; return (LATER); }   // row B-f37d A1 follow (r6968 (2))
     const full = fullOwed; fullOwed = false;
     if (actSeq > 0 && ix.actsSeq !== actSeq) ix.actsSeq = actSeq;   // the last act this write holds (the load replays past it)
     pendingActsSeq = actSeq;
@@ -1188,6 +1194,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // row B-f37d A1 (f): AT THE STOP (`stop`, close() only) the journal's landed lines are the journal's (index + journal = the map) — only
     // lines memory holds that the journal did not land ride the index
     if (!dirty && (stop ? actSeq > appendedSeq : actLines.length)) dirty = true;
+    if (oneStringRefused()) { sayOneString(); return false; }   // row B-f37d A1 follow (r6968 (2)): refused before the writer is asked — said once, never a throw at the stop
     if (!dirty && !W().pending(indexFile)) return false;   // a clean index is not rewritten (`full` = HOW, when there is something to write)
     if (full) fullOwed = true;
     W().dirty(indexFile, { name: 'channels-index.write', produce: produceIndex, debounceMs: FLUSH_DEBOUNCE_MS, mode: 0o600, ...firstWrite(indexFile, indexWritten) });
@@ -1423,7 +1430,6 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function prepareIndex(full, sync = false) {
     const conv = ix.conversations;
     if (!sync && (laterOwed || laterJobs >= LATER_MAX)) { if (!laterOwed) warn(`[channels] the index's write waited for ${laterJobs} sliced builds (rows touched faster than they are laid out) — this write is made in one turn`); laterOwed = false; laterJobs = 0; sync = true; }
-    if (!plainRows(conv) && countRowsTo(conv, ONE_STRING_ROWS_MAX) > ONE_STRING_ROWS_MAX) throw Object.assign(new Error(`index.json not written: its rows are not plain rows and there are more than ${ONE_STRING_ROWS_MAX} — the one-string road (JSON.stringify of the whole index) is refused past that bound (row B-f37d A1); the index stays owed`), { code: 'EINDEXONESTRING' });
     if (!plainRows(conv)) { readPrint = null; flushStats.fallback++; layout = null; allDirty = true; ix.updatedAt = now(); const s0 = JSON.stringify(ix, INDEX_KEYS, 1); allDirty = false; dirtyKeys.clear(); bytesOwed = true; lastTop = null; return { parts: [Buffer.from(s0, 'utf8')], top: null }; }
     if (sync && warm) { if (warm.keys) takeBack(warm.keys); warm.stale = true; warm = null; }   // B-dfa4 cut 3: a synchronous write takes over a sliced build (its rows back in dirtyKeys)
     if (full || allDirty || !layout) {
@@ -1518,9 +1524,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       // verify r1: the rows are marked again at the update's END — a write inside an async fn's await cleared their
       // marks, and the fn may change them after it (a no-op for a sync fn: no write can run inside it)
       const done = () => { curTouch = null; if (t.all) { touchAll('update reached the whole map'); } else for (const k of t) { dirtyKeys.add(k); fire(k); } };   // (touchAll outside the act recounts: B-f37d A1)
-      const end = (v) => { done(); if (closed) whole = true; else { const k = actOf(t, durable); whole = k === 'whole'; none = k === 'none'; } return v; };   // B-360d unit 1: EVERY update rides the journal (a change after close: markDirty → flush, the release's road)
+      const end = (v) => { done(); if (closed) whole = true; else { const k = actCounted(t, durable); whole = k === 'whole'; none = k === 'none'; } return v; };   // B-360d unit 1: EVERY update rides the journal (a change after close: markDirty → flush, the release's road)
       let r;
-      const afterThrow = () => { done(); if (!closed) { const k = actOf(t, false); if (k === 'whole') oweWhole(); } };   // B-360d unit 1: what it changed before it threw is persisted
+      const afterThrow = () => { done(); if (!closed) { const k = actCounted(t, false); if (k === 'whole') oweWhole(); } };   // B-360d unit 1: what it changed before it threw is persisted
       try { r = fn(touchView); } catch (e) { afterThrow(); throw e; }
       if (r && typeof r.then === 'function') return Promise.resolve(r).then(end, (e) => { afterThrow(); throw e; });
       return end(r);
@@ -1550,6 +1556,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // B-360d unit 1: THE PERSISTED TOP (the top-level tables as the base or the journal last holds them, `actsSeq` aside)
   const topCmp = () => { let t = ''; for (const k of Object.keys(ix)) { if (k === 'conversations' || k === 'updatedAt' || k === 'actsSeq' || k.startsWith('_')) continue; t += JSON.stringify(k) + ':' + JSON.stringify(ix[k], INDEX_KEYS) + ','; } return t; };
   let persistedTop = null, topLineSeq = 0, pendingTopCmp = null, pendingTopSeq = 0, wholeOwed = 0, wholeAsked = 0, pendingWhole = 0;
+  // row B-f37d A1 follow (主开发 r6968 (3)): THE KEPT COUNT FOLLOWS A KEYED CHANGE through the rows door too — a birth through entry() is
+  // counted at the birth; a removal of a row whose line was persisted is counted at the act's end; any other keyed presence change (a row
+  // born through the rows door, a row never persisted removed, the prints not ready yet) recounts ONCE; a whole act recounts
+  let countUnsure = false;
+  function actCounted(t, durable = false) { countUnsure = false; const k = actOf(t, durable); if (k === 'whole' || countUnsure) recount(); return k; }
   function actOf(t, durable = false) {
     // B-360d unit 1 × B-f276 1b (主开发 r1542's law): WHILE THE INDEX IS HELD NOTHING OF ITS FAMILY IS WRITTEN — no journal line
     // is made: the change is owed to the index's OWN whole write, which the hold refuses by name (the train's road — an update
@@ -1574,6 +1585,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       const line = has ? rowLine(k, conv[k]) : null;
       const f = line === null ? null : fpOf(line);
       const prev = rowFp.has(k) ? rowFp.get(k) : undefined;
+      const bornNow = !!(t.born && t.born.has(k));   // A1 follow (r6968 (3)): the count, before any skip
+      if (!fpReady) { if (!bornNow) countUnsure = true; } else if (bornNow) { if (!has) rowCount--; } else if (!has && prev !== undefined) rowCount--; else if (prev === undefined) countUnsure = true;
       if (prev !== undefined && prev === f) continue;             // QUIET IS FREE (law 3): its persisted bytes, unchanged
       if (prev === undefined && f === null && fpReady) continue;  // never persisted, absent now
       const s0 = has ? JSON.stringify(conv[k], INDEX_KEYS) : null;   // the journal's form (the release's replay reads it)
@@ -1715,6 +1728,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         readAt: 0, createdAt: now(),
       };
       rowCount++;   // B-f37d A1: the kept row count — a birth
+      if (curTouch) (curTouch.born || (curTouch.born = new Set())).add(key);   // A1 follow (r6968 (3)): counted here — the act's end skips it
     }
     touchKey(key);
     return e;
@@ -2982,7 +2996,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const d = avDir(adapterId);
     fs.mkdirSync(d, { recursive: true, mode: 0o700 });
     const meta = { code: String(code).slice(0, 64), error: String(error || '').slice(0, 300), until: Number(until) || 0, at: now() };
-    writeJsonAtomic(path.join(d, attHash(author)) + '.json', meta, { mode: 0o600 });
+    // row B-f37d A1 follow (主开发 r6968 (1)): through the synced door's ASYNC twin, as its sibling writes above (a picture, its record) —
+    // never a synchronous sync on the loop; a refusal not written is said and re-derived (the vendor asked again after its own wait)
+    const file = path.join(d, attHash(author)) + '.json';
+    FC.renameSyncedAsync(`${file}.tmp-${process.pid}-${++attSeq}`, file, JSON.stringify(meta, RUNTIME_KEYS, 1), { mode: 0o600, where: '[channels] a picture\'s refusal', say: saySync })
+      .catch((e) => warn(`[channels] a picture's refusal was not written (${(e && e.code) || (e && e.message) || e}) — the vendor is asked again after its own wait`));
     return { file: null, meta };
   }
   /** lane channels-list-polish: THE ACCOUNT'S PEOPLE MEMO (`<account>/people.json`, beside `avatars/`) — who the account
