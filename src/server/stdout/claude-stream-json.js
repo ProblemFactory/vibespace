@@ -82,8 +82,9 @@ function markRearm(session, tuid, agentId) {
   return rq;
 }
 let countChain = Promise.resolve();
-function countEarlierRecords(file, end, { readSlice = null, skip = null } = {}) {   // skip: uuids told while the mark was pending
+function countEarlierRecords(file, end, { readSlice = null, skip = null, alive = null } = {}) {   // skip: uuids told while the mark was pending; alive: its conversation still listed
   const run = async () => {
+    if (alive && !alive()) return { count: 0, partial: true };   // r7140: its conversation was stopped while it waited — nothing counted, nobody delayed
     const { StringDecoder } = require('string_decoder');
     const dec = new StringDecoder('utf8'), limit = Math.min(end, COUNT_MAX_BYTES);
     let fh = null, pos = 0, rest = '', count = 0, partial = end > COUNT_MAX_BYTES;
@@ -380,7 +381,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
     // Watch a subagent JSONL file for new messages (fills gap: text/thinking not in stream-json)
     const startSubagentWatcher = (toolUseId, agentId, attempt = 0, found = undefined, opts = null) => {   // opts.fromEnd: a RESTORE's re-arm (H3)
       if (session.subagentWatchers.has(toolUseId)) return;
-      if (opts && opts.fromEnd) markRearm(session, toolUseId, agentId);   // r7108: marked from the re-arm's first instant (a mark the restore set stays)
+      if (opts && opts.fromEnd && attempt === 0 && found === undefined) markRearm(session, toolUseId, agentId);   // r7108: marked at the re-arm's first call (a mark the restore set stays); r7140: a late finder's or a retry's call makes none again
       // THE FINDER (lane lg-recovery, 主开发 r2374, the unit's commit 2; wholly in src/server/subagent-transcript.js since r2874):
       // the place kept and the cwd's folder first, then the hub's ONE listing of the projects root — asynchronous, shared, at most
       // once a second for the hub, bounded (r2881), each place judged by its real path below its project folder (r2865, r2991). The
@@ -418,7 +419,13 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
         // failed before writing its JSONL never gets a task_notification, so
         // an uncapped 1s retry (each with a full projects-dir scan) would
         // spin for the session's lifetime
-        if (attempt >= 30) { session.subagentWatchers.delete(toolUseId); return; }
+        if (attempt >= 30) {
+          session.subagentWatchers.delete(toolUseId);
+          // H3 (主开发 r7140): a helper whose transcript is never found: a mark still PENDING is dropped — the release's own words
+          // answer its viewer (nothing found), never «earlier records not shown» for a log that does not exist
+          if (session._helperRearm?.get(toolUseId)?.pending) session._helperRearm.delete(toolUseId);
+          return;
+        }
         const delay = Math.min(10000, 1000 * Math.pow(1.3, attempt));
         // Belt-and-braces liveness: a killed session must not keep re-scanning
         // the projects dir through this retry chain (audit round-2)
@@ -551,7 +558,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           }
         } catch { lookFailed = true; } finally { if (ah) await ah.close().catch((e) => console.warn(`[stream] a re-armed helper's look at its file's end: the file did not close (${(e && e.code) || (e && e.message) || e})`)); }
         const mark = session._helperRearm?.get(toolUseId);
-        const c = end > 0 ? await countEarlierRecords(watchFile, end, { skip: mark && mark.toldUuids }) : { count: 0, partial: false };
+        const c = end > 0 ? await countEarlierRecords(watchFile, end, { skip: mark && mark.toldUuids, alive: () => activeSessions.has(id) }) : { count: 0, partial: false };
         if (!activeSessions.has(id)) return;
         const rq = session._helperRearm?.get(toolUseId);
         if (!rq) return;   // the round's should: the helper ended and was collected while its count waited — nothing is marked again

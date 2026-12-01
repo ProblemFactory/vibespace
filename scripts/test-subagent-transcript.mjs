@@ -1002,6 +1002,30 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
     H.close(); fs.rmSync(fp, { force: true });
     ok(!!cnt && cnt.earlier === 2 && cnt.partial === true, `a line past the count's cap is not gathered whole: the count ${cnt && cnt.earlier} of 3, said partial (${cnt && cnt.partial})`);
   }
+  // (12) A HELPER LISTED RUNNING WHOSE TRANSCRIPT IS NEVER FOUND (主开发 r7140): its watch gives up at its last try — a mark still
+  // pending is DROPPED, and its viewer gets the release's answer (nothing found), never «earlier records not shown» for a log that does
+  // not exist. RED: the tip bc71e435b (the mark kept pending for the conversation's life)
+  const gone = async (consumer) => {
+    const tu = 'tu-gone', id = 'f00000000000dead';
+    const H = harness(consumer), sess = H.session(k++, { _restoreAgentTasks: [{ tuid: tu, agentId: id }], clients: new Map() });
+    const marked = !!(sess._helperRearm && sess._helperRearm.get(tu) && sess._helperRearm.get(tu).pending);
+    sess._startSubagentWatcher(tu, id, 30, undefined, { fromEnd: true });   // its tries driven to their cap: the last one
+    for (let i = 0; i < 400 && sess.subagentWatchers.has(tu); i++) await sleep(10);
+    const left = !!(sess._helperRearm && sess._helperRearm.has(tu));
+    const Hh = hub(require(WSH_PATH), { activeSessions: new Map([['sess-gone', sess]]), broadcastToSession: () => { } }), sock = Hh.connect();
+    sock.send({ type: 'attach', sessionId: `sub-${tu}`, parentSessionId: 'sess-gone', claudeSessionId: SID, cwd: CWD });
+    for (let i = 0; i < 400 && !sock.frames.find((x) => x.type === 'attached' && x.sessionId === `sub-${tu}`); i++) await sleep(25);
+    const at = sock.frames.find((x) => x.type === 'attached' && x.sessionId === `sub-${tu}`) || null;
+    H.close();
+    return { marked, gaveUp: !sess.subagentWatchers.has(tu), left, total: at && at.totalCount, ens: at && at.earlierNotShown };
+  };
+  T._resetForTest();
+  const x1 = await gone(require(CS_PATH));
+  const tipGone = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CS, "          if (session._helperRearm?.get(toolUseId)?.pending) session._helperRearm.delete(toolUseId);\n", '', 'the pending mark dropped at the give-up'), 'pending-kept');
+  T._resetForTest();
+  const x0 = await gone(tipGone);
+  ok(x1.marked && x1.gaveUp && !x1.left && x1.total === 0 && !x1.ens && x0.gaveUp && x0.left && !!x0.ens,
+    `a helper listed running with no transcript: marked at the attach (${x1.marked}), its watch gave up at its last try (${x1.gaveUp}), the pending mark dropped (left ${x1.left}); its viewer gets the release's answer (${x1.total} records, no sentence); RED CONTROL (the tip): the mark kept (${x0.left}) and the viewer told «earlier records not shown» about a log that does not exist`);
   // (6) THE PAGE: the card adds the count; a partial count is drawn with a «+»; the viewer says the records not shown — in three languages
   const CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf-8');
   ok(/msg\.type === 'subagent-count' && msg\.sessionId === sessionId\) \{\n\s*this\._onSubagentCount\(msg\.parentToolUseId, msg\.earlier, msg\.partial\);/.test(CV) && CV.includes('const count = (this._subagentCounts.get(parentToolUseId) || 0) + (early ? early.n : 0);') && CV.includes("const countText = early && early.partial ? `${count}+` : count;"),
