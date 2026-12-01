@@ -233,6 +233,9 @@ const listen1 = rep1 && rep1.listenAt != null ? j1.gaps.find((g) => g.at <= rep1
 console.log(`  the listen tick: ${listen1 ? `${listen1.ms} ms on the clock, ${listen1.cpu} ms of main-thread CPU (run-queue wait ${listen1.wait ?? '?'}, control ${listen1.ctl})` : 'under 20 ms on the clock'} (kb-design-lessons §19: re-measured each release)`);
 const reconnected = (log1.match(/✓ Reconnected:/g) || []).length;
 check(`the ${SESSIONS} sessions were restored (the restore really ran)`, !!b1 && reconnected === SESSIONS, reconnected);
+// B-f37d A2 (lane lg-providers' find): THE CHANNELS ENGINE REALLY STARTED over the shape — its stamps family read (the store's own fields and keys), so
+// no pause was said; the fixture's old field list held that family at every boot and the engine's walks never ran here
+check('the channels engine STARTED over the production shape (its families read: no «the engine does not start» said)', !/\[channels\][^\n]*the engine does not start/.test(log1), log1.split('\n').filter((l) => /\[channels\]/.test(l)).slice(0, 4));
 const span = (r, n) => ((r && r.spans) || []).find((s) => s.name === n) || null;
 const warm1 = span(rep1, 'usage-ledger-warm');
 check('the ledger warm joined the first load in the fold worker (lane ledger-boot-load: no slice parsed on the loop) and loaded the shape\'s ledger', !!warm1 && warm1.worker === true && warm1.slices === 0 && warm1.rows > shape.rows.ledger * 0.5, warm1);
