@@ -473,7 +473,7 @@ const M = mutantCopies('cli-env', REPO); // ONE copy set for ④ and ⑦ — its
 
 /** ⑤ THE SHELL RUNG — rows over a module (the real one or a mutant copy). The groups touch disjoint scratch state (each its
  *  own shell and files), so they run SIDE BY SIDE; rows come back in a fixed order. */
-async function rungLegs(mod, { groups = ['noisy', 'kinds', 'env', 'sleepy'], boundGuardMs = 0, printDeaths = false, deathMs = DEATH_MS } = {}) {
+async function rungLegs(mod, { groups = ['noisy', 'kinds', 'env', 'sleepy'], boundGuardMs = 0, printDeaths = false, deathMs = DEATH_MS, controls = false } = {}) {
   if (typeof mod.askShell !== 'function') return [{ name: 'THE SHELL RUNG exists: cli-cmd.js exports askShell (the person\'s login shell asked where a CLI is)', pass: false, detail: 'no askShell' }];
   const S = require(path.join(REPO, 'src/login-shell.js'));
   const G = {
@@ -514,12 +514,43 @@ async function rungLegs(mod, { groups = ['noisy', 'kinds', 'env', 'sleepy'], bou
     },
     async sleepy(leg) {
       let r = null;
+      // r6907 (a) (lane bl-tests-a — red once, machine 1's UTC zone, bl-jobs' gate 703dd4e6f-20261201060512-both: «unanswered:timeout
+      // — ended by the bound, not the guard … {"kind":"GUARD"}», both pids written). THE PLACEMENT: the guard's clock started at the ask
+      // (bound × 3 from here, in this process) while the product's bound starts in the hub's STARTER, after the ask reached it and the
+      // shell was spawned (child-starter-proc.js: the timer armed after spawn), and its answer comes after the shell's exit and its
+      // pipes' close or the session drain (SESSION_DRAIN_MS), then the reply — the guard's window held all of that, the product's bound
+      // none of it, so a slow hop read «the guard answered» with the bound on time. The leg means: an rc that never returns is ended
+      // BY THE PRODUCT'S BOUND (unanswered:timeout) while the loop runs; the guard exists only so a product with no bound cannot hang
+      // the suite (the mutant «the bound removed»). So the guard now judges the bound's OWN ACT: it fires only when the shell (its pid,
+      // the shell's own first write) is still running — not gone, no SIGKILL pending, not exiting — bound × 3 after the shell's OWN
+      // start; a shell the bound ended is waited on for the product's answer, under the suite's wall clock for a kill's effects
+      // (DEATH_MS, r1649's measure) — a HARNESS end, never the leg's verdict. One look a /proc read (readTask); an ended shell latches.
+      const guardOf = (bound) => {
+        let stopped = false, seenAt = 0, ended = false; const t0 = Date.now();
+        const p = new Promise((res) => {
+          const look = () => {
+            if (stopped) return;
+            const sp = readPid('sleepy.pid'), now = Date.now();
+            if (sp > 1 && !seenAt) seenAt = now;
+            if (seenAt && !ended) {
+              const t = readTask(sp);
+              if (t.gone || t.pending || (t.flags & PF_EXITING)) ended = true;
+              else if (now - seenAt >= (boundGuardMs || bound * 3)) return res({ kind: 'GUARD', why: `no answer by the guard: the shell ${sp} still running ${now - seenAt} ms after its own start (${t.state}, no SIGKILL pending) — its bound did not end it` });
+            }
+            if (now - t0 >= DEATH_MS) return res({ kind: 'GUARD', why: `HARNESS: no answer within ${DEATH_MS} ms of the ask (${seenAt ? 'the shell ended by its bound' : 'the shell wrote no pid'}) — the suite's wall clock, not the leg's verdict` });
+            setTimeout(look, 5);
+          };
+          look();
+        });
+        return { p, stop: () => { stopped = true; } };
+      };
       // 40 ms, then 320 ms on a box too loaded for the shell to have written its pids inside the first bound
       for (const bound of [40, 320]) {
         fs.rmSync(F('sleepy.pid'), { force: true }); fs.rmSync(F('sleepy-child.pid'), { force: true });
         let ticks = 0; const tick = setInterval(() => { ticks++; }, 5);
-        const guard = new Promise((res) => setTimeout(() => res({ kind: 'GUARD', why: `no answer by the guard` }), boundGuardMs || bound * 3));
-        const a = await Promise.race([mod.askShell(NAME, { shell: SLEEPY, timeoutMs: bound }), guard]);
+        const guard = guardOf(bound);
+        const a = await Promise.race([mod.askShell(NAME, { shell: SLEEPY, timeoutMs: bound }), guard.p]);
+        guard.stop();
         clearInterval(tick);
         r = { a, ticks, at: Date.now() };   // the bound's answer: the product killed both just before it resolved
         if (a.kind === 'GUARD' || (readPid('sleepy.pid') > 1 && readPid('sleepy-child.pid') > 1)) break;
@@ -540,6 +571,21 @@ async function rungLegs(mod, { groups = ['noisy', 'kinds', 'env', 'sleepy'], bou
       if (!dead) {   // nobody's kill ended them (a mutant, the guard): reaped here — after the shell had a bounded moment to write its pids
         for (const t0r = Date.now(); Date.now() - t0r < 1000 && !(readPid('sleepy.pid') > 1 && readPid('sleepy-child.pid') > 1);) await new Promise((res) => setTimeout(res, 20));
         reapSleepy(); reapGroup(readPid('sleepy.pid'));
+      }
+      if (controls) {
+        // r6907 (a) RED CONTROL, PLACED (the bound on time, its answer delivered late): the product's own answer is HELD until the
+        // release's guard (bound × 3 from the ask) has fired — the release's reading says GUARD; this reading, on the same ask, waits
+        // for the answer the bound produced and says unanswered:timeout
+        fs.rmSync(F('sleepy.pid'), { force: true }); fs.rmSync(F('sleepy-child.pid'), { force: true });
+        const cb = 40, own = guardOf(cb);
+        const releaseGuard = new Promise((res) => setTimeout(() => res({ kind: 'GUARD', why: 'no answer by the guard' }), cb * 3));
+        const held = mod.askShell(NAME, { shell: SLEEPY, timeoutMs: cb }).then((x) => releaseGuard.then(() => x));
+        const [rel, mine] = await Promise.all([Promise.race([held, releaseGuard]), Promise.race([held, own.p])]);
+        own.stop();
+        const cp = readPid('sleepy.pid'), cc = readPid('sleepy-child.pid');
+        await Promise.all([diedWithin(cp, Date.now(), deathMs), diedWithin(cc, Date.now(), deathMs)]);
+        reapSleepy(); reapGroup(cp);
+        leg('RED CONTROL (r6907 (a), placed: the bound on time, its answer HELD past the release\'s guard): the release\'s reading says GUARD; this one waits for the answer and says unanswered:timeout', rel.kind === 'GUARD' && mine.kind === 'unanswered' && mine.why === 'timeout', JSON.stringify({ release: rel, cure: mine }));
       }
     },
   };
@@ -625,7 +671,7 @@ async function registryLegs(mod, { slow = true } = {}) {
 }
 
 console.log('⑤ the login-shell rung over scratch shells');
-for (const r of await rungLegs(CLI, { printDeaths: true })) ok(r.name, r.pass, r.detail);
+for (const r of await rungLegs(CLI, { printDeaths: true, controls: true })) ok(r.name, r.pass, r.detail);
 let LSmod = null; try { LSmod = require(path.join(REPO, 'src/login-shell.js')); } catch (e) { ok('THE LADDER is spelled once: src/login-shell.js loads (the dial road\'s S0 and the local ask read it)', false, e.message.split('\n')[0]); }
 if (LSmod && typeof CLI.loginShellOf === 'function') {
   const LS = LSmod;
