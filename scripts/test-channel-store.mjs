@@ -681,6 +681,7 @@ function rebuildUnderFault(PS, name, code) {
 
 // ── ⑥ atomic index + coalesced flush ──
 {
+  fs.mkdirSync(path.join(ROOT, 'flush', 'msgs', 'planted'), { recursive: true }); fs.writeFileSync(path.join(ROOT, 'flush', 'msgs', 'planted', 'c.ndjson'), '');   // row B-f37d A1 (4): a folder where NO message log and NO journal stand lands an EMPTY index at the open (its births ride the journal); this scene's subject is the release's road — births owing the index's FIRST WHOLE WRITE — which A1 keeps where a log stands (H3's start): one is planted
   const st = mk('flush');
   await st.index.update(() => { st.index.entry('a', 'c').tracked = true; });
   ok(st.index.isDirty() === true, 'an update marks the index dirty rather than writing per change');

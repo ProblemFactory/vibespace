@@ -169,6 +169,7 @@ async function failLandLeg(mod, tag, place = {}) {
   fs.writeFileSync(path.join(dir, 'fault.json'), JSON.stringify({ fault: 'enospc', trunc: 'eio', late: !!place.late }));
   const st = mod.createChannelStore({ dir, log: quiet, writer: w });
   await seed(st, 20);
+  await st.index.journalDurable();   // row B-f37d A1 (4): a fresh folder's births ride the journal and the seed's fold owes its compaction — landed here, so the born row's line meets the faulted APPEND (the release's scene)
   fs.writeFileSync(path.join(dir, 'fault'), '1');   // the next append fails as asked (4 KB, then ENOSPC; the truncate-back fails too)
   await st.index.update(() => { st.index.entry('a', 'born-2').note = 'z'.repeat(9000); });
   for (let k = 0; k < 100 && fs.existsSync(path.join(dir, 'fault')); k++) await new Promise((z) => setTimeout(z, 20));

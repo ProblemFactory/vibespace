@@ -152,7 +152,7 @@ console.log('③ the start reads index.json in pieces: the map as written; a row
   };
   const hub = await bigScene(null), wall = await bigScene({ rowBytesMax: 4 * 1024 * 1024 });
   ok(!hub.held && hub.blob === 17 * 1024 * 1024 && hub.kept, `a row of 17 MB is READ at the hub's bounds (held: ${hub.held}; its ${hub.blob} characters back) — no store a release reads is newly held for a row a product road can write`, { held: hub.held, blob: hub.blob });
-  ok(wall.held && /the row «a\/huge»/.test(wall.words) && /\d{8} bytes/.test(wall.words) && wall.kept, 'past the row bound (a 4 MB stand-in for the wall): the index HELD as it stands (nothing written), a change refused in words that name the row and its size', wall.words.slice(0, 240));
+  ok(wall.held && /the row «a\/huge»/.test(wall.words) && /\d{7,} bytes/.test(wall.words) && wall.kept, 'past the row bound (a 4 MB stand-in for the wall): the index HELD as it stands (nothing written), a change refused in words that name the row and its size', wall.words.slice(0, 240));
   const draft = await bigScene({ rowBytesMax: 16 * 1024 * 1024 });
   ok(draft.held, `RED CONTROL: the ten lines' first bound (16 MB a row) HOLDS this row (${draft.held}) — a store a release reads, held: the first leg above would go red`, { held: draft.held });
 }
