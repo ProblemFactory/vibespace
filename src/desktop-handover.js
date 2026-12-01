@@ -293,8 +293,9 @@ const WINDOW_STILL = Object.freeze({
   maxSide: 16384,                 // a frame's width / height
 });
 const STILL_WHY = Object.freeze({
-  timeout: `no window of the owner played this desktop within ${WINDOW_STILL.askMs / 1000} s — the owner's window must be open, in view and playing it`,
-  hidden: 'the owner\'s window showing this desktop is not in view (a hidden window draws no new picture) — the still comes when that window is on screen and playing',
+  timeout: `no window of the owner played this desktop within ${WINDOW_STILL.askMs / 1000} s — the owner's window must be open and playing it, its browser tab in front`,
+  // r6834 (1) MEASURED: a window minimised or on another desktop keeps playing a current frame (Chrome 158) — `visible` is its browser TAB's
+  hidden: 'the owner\'s browser tab with this desktop\'s window is in the background — the still comes when that tab is in front again and the window plays (minimised or on another desktop is fine)',
   not_playing: 'the owner\'s window is not playing this desktop\'s stream now (it is reconnecting, stalled, or the Mac is locked) — the still comes when the window plays again',
   no_picture: 'the owner\'s window had no picture of this desktop to give yet — the still comes once the window plays it',
   lease_ended: 'the hand-over ended while the still was asked — nothing of the screen was handed',
@@ -318,6 +319,11 @@ function windowStillVerdict(ask, lease, a) {
   const png = Buffer.from(x.png64, 'base64');
   if (png.length > WINDOW_STILL.maxBytes) return { code: 'still_too_big', error: `the picture is ${png.length} bytes (at most ${WINDOW_STILL.maxBytes})` };
   if (png.length < PNG_MAGIC.length || !png.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)) return { code: 'still_failed', error: 'the window\'s answer is not a PNG' };
+  // r6834 (3): THE STATED SIZE IS THE PICTURE's — read from the PNG's own header (IHDR, the first chunk: width at byte 16, height at 20);
+  // the clicks map in the stated size, so a picture of another size is refused by name, never handed
+  if (png.length < 24 || png.toString('latin1', 12, 16) !== 'IHDR') return { code: 'still_failed', error: 'the window\'s answer is not a PNG (its first chunk is not IHDR)' };
+  const pw = png.readUInt32BE(16), ph = png.readUInt32BE(20);
+  if (pw !== w || ph !== h) return { code: 'still_wrong_size', error: `the picture is ${pw}×${ph} but the window said ${w}×${h} — the clicks map in the picture's size, so it is refused` };
   const ageMs = Number.isFinite(Number(x.ageMs)) && Number(x.ageMs) >= 0 ? Math.round(Number(x.ageMs)) : null;
   return { ok: true, png, w, h, ageMs };
 }

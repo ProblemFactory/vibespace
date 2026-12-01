@@ -45,7 +45,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -357,9 +357,14 @@ console.log('⑥b B-cef0 U2 — THE MAC\'s STILL: one frame of the owner\'s wind
     size: V(ask, lease, { ...good, w: 0 }), notPng: V(ask, lease, { ...good, png64: Buffer.from('GIF89a……').toString('base64') }),
   };
   ok(vs.ok.ok && vs.ok.png.equals(PNG) && vs.ok.w === STILL.w && vs.ok.ageMs === 40 && vs.gone.drop && vs.gone.code === 'still_not_asked' && vs.otherAsk.drop && vs.other.drop && vs.other.code === 'still_other_stream'
-    && vs.ended.code === 'desktop_not_handed' && !vs.ended.drop && vs.handedOn.code === 'desktop_not_handed' && vs.hidden.code === 'still_stale' && /not in view/.test(vs.hidden.error) && vs.stalled.code === 'still_stale' && /not playing/.test(vs.stalled.error) && vs.locked.code === 'still_stale'
+    && vs.ended.code === 'desktop_not_handed' && !vs.ended.drop && vs.handedOn.code === 'desktop_not_handed' && vs.hidden.code === 'still_stale' && /tab with this desktop's window is in the background/.test(vs.hidden.error) && vs.stalled.code === 'still_stale' && /not playing/.test(vs.stalled.error) && vs.locked.code === 'still_stale'
     && vs.none.code === 'no_still' && vs.size.code === 'still_failed' && vs.notPng.code === 'still_failed' && /not a PNG/.test(vs.notPng.error) && DH.WINDOW_STILL.maxBytes === SM.STREAM_LIMITS.stillMaxBytes,
     'B-cef0 U2 (the PURE verdict): a frame is believed only for its ask, its lease and its stream (another stream\'s page and a gone ask are DROPPED — never believed); a hidden window, a stream not playing or a locked Mac ⇒ still_stale with its cure; no picture, a size that is no picture\'s, bytes that are no PNG — each by name; the cap is the device still\'s own number', Object.fromEntries(Object.entries(vs).map(([k, v]) => [k, v.ok ? 'ok' : v.code])));
+  // r6834 (3): THE STATED SIZE IS THE PICTURE's — the verdict reads the PNG's own header (IHDR) and refuses another size by name
+  const sizedAs = (b, w, h) => { const c = Buffer.from(b); c.writeUInt32BE(w, 16); c.writeUInt32BE(h, 20); return c.toString('base64'); }; // a header that says another size
+  const vSz = { statedW: V(ask, lease, { ...good, w: STILL.w - 1 }), pictureH: V(ask, lease, { ...good, png64: sizedAs(PNG, STILL.w, STILL.h + 2) }), noIhdr: V(ask, lease, { ...good, png64: Buffer.concat([PNG.subarray(0, 12), Buffer.from('JUNK'), PNG.subarray(16)]).toString('base64') }) };
+  ok(vSz.statedW.code === 'still_wrong_size' && vSz.statedW.error.includes(`is ${STILL.w}×${STILL.h} but the window said ${STILL.w - 1}×${STILL.h}`) && vSz.pictureH.code === 'still_wrong_size' && vSz.pictureH.error.includes(`is ${STILL.w}×${STILL.h + 2} but the window said ${STILL.w}×${STILL.h}`) && vSz.noIhdr.code === 'still_failed' && /first chunk is not IHDR/.test(vSz.noIhdr.error) && vs.ok.ok,
+    'r6834 (3): the stated size is the picture\'s own — the PNG\'s IHDR against the stated width and height: a stated size that is not the picture\'s, or a picture whose header says another size, is refused BY NAME (still_wrong_size: the clicks map in that size); no IHDR first ⇒ not a PNG', Object.fromEntries(Object.entries(vSz).map(([k, v]) => [k, v.code])));
   // the engine: a Mac's device answers mac_still_pending; the screenshot asks the lease's OWN window
   const dataM = scratch('dho-mac'); fs.mkdirSync(dataM, { recursive: true });
   const callsM = [];
@@ -394,8 +399,8 @@ console.log('⑥b B-cef0 U2 — THE MAC\'s STILL: one frame of the owner\'s wind
     const homeS = scratch('dho-still-home'); fs.mkdirSync(homeS, { recursive: true });
     const nudge0 = wrM.nudge, seen = new Set();
     wrM.nudge = (k) => { nudge0(k); const a = (engM.hooks.factsOf(k) || {}).stillAsk; if (a && !seen.has(a.id)) { seen.add(a.id); setImmediate(() => engM.stillAnswer('mac1', { ...good, id: a.id, ageMs: 1234 })); } };
-    const viaCli = async (text, tag) => {
-      const mod = MS.load('src/routes/window-targets.js', text, tag);
+    const viaCli = async (text, tag, opts = {}) => {
+      const mod = MS.load('src/routes/window-targets.js', text, tag, opts);
       const a = express(); a.use(express.json({ limit: '1mb' })); mod.setup({ engine: windowEngine, handover: engM }); a.use(mod.router);
       const s = await new Promise((res) => { const x = http.createServer(a).listen(0, '127.0.0.1', () => res(x)); });
       try {
@@ -407,7 +412,7 @@ console.log('⑥b B-cef0 U2 — THE MAC\'s STILL: one frame of the owner\'s wind
       } finally { s.close(); }
     };
     try {
-      const said = await viaCli(srcWT, 'still-route');
+      const said = await viaCli(srcWT, 'still-route', { same: true });   // the route as it is: a fresh module of its own (its own setup), deliberately unpatched
       const file = (said.out.split(' (')[0] || '').trim();
       const notes = said.out.split('\n').filter((l) => /taken from the owner's window/.test(l));
       ok(said.code === 0 && !!file && fs.existsSync(file) && fs.readFileSync(file).equals(PNG) && notes.length === 1 && notes[0].includes(`(${STILL.w}x${STILL.h} at its rate's quality, its last frame 1234 ms old — the screen sends none while nothing changes)`) && !/next version/.test(said.out + said.err),
@@ -424,7 +429,7 @@ console.log('⑥b B-cef0 U2 — THE MAC\'s STILL: one frame of the owner\'s wind
   // a hidden window, a stream not playing, no picture ⇒ refused by name; no window answers ⇒ still_timeout (here 300 ms)
   const askAgain = async (answer) => { const pp = engM.screenshot('md-mac1', A).then((x) => x, (e) => e); await turns(() => !!(engM.hooks.factsOf('mA') || {}).stillAsk); const i = (engM.hooks.factsOf('mA') || {}).stillAsk.id; if (answer) engM.stillAnswer('mac1', { ...answer, id: i }); return pp; };
   const hid = await askAgain({ ...good, visible: false }), stl = await askAgain({ ...good, state: 'stalled' }), nop = await askAgain({ ...good, png64: '' }), tmo = await askAgain(null);
-  ok(hid.code === 'still_stale' && /not in view/.test(hid.message) && stl.code === 'still_stale' && /not playing/.test(stl.message) && nop.code === 'no_still' && tmo.code === 'still_timeout' && /must be open, in view and playing/.test(tmo.message),
+  ok(hid.code === 'still_stale' && /in the background/.test(hid.message) && stl.code === 'still_stale' && /not playing/.test(stl.message) && nop.code === 'no_still' && tmo.code === 'still_timeout' && /must be open and playing it, its browser tab in front/.test(tmo.message),
     'B-cef0 U2: a hidden window, a stream not playing, no picture ⇒ refused BY NAME with what cures it; no window answers ⇒ still_timeout at the bound — never an old picture as now', { hid: hid.code, stl: stl.code, nop: nop.code, tmo: tmo.code });
   // the lease ends while the still is asked ⇒ settled at once; a frame the window answers after it is dropped
   const pe = engM.screenshot('md-mac1', A).then((x) => x, (e) => e);
@@ -442,13 +447,48 @@ console.log('⑥b B-cef0 U2 — THE MAC\'s STILL: one frame of the owner\'s wind
   engM.revoke('win9');
   // RED CONTROL: the release's road (a Mac's still = the device's alone) answers mac_still_pending with «the helper's next version»
   const srcE = fs.readFileSync(path.join(REPO, 'src/server/desktop-handover-engine.js'), 'utf8');
-  const mutE = srcE.replace("if (r && r.code === 'mac_still_pending') {", "if (false && r && r.code === 'mac_still_pending') {").replace(/require\('\.\.\/([^']+)'\)/g, (m, f) => `require(${J(path.join(REPO, 'src', f))})`).replace(/require\('\.\/([^']+)'\)/g, (m, f) => `require(${J(path.join(REPO, 'src/server', f))})`);
+  // the engine's copy beside the scratch: its relative requires made absolute, every edit through anchored() (B-0d3e: an anchor that is gone throws by name)
+  const absReq = (text) => anchored(text, /require\('\.\.\/([^']+)'\)/, (m, f) => `require(${J(path.join(REPO, 'src', f))})`, 'the engine copy: its hub requires', { count: 'any' });   // the engine requires only ../ (a ./ one added later fails the copy by name)
+  const mutE = absReq(anchored(srcE, "if (r && r.code === 'mac_still_pending') {", "if (false && r && r.code === 'mac_still_pending') {", 'B-cef0 U2 red: the window road'));
   const mutFile = path.join(scratch('dho-mac-mut'), 'engine-release-road.js'); fs.mkdirSync(path.dirname(mutFile), { recursive: true }); fs.writeFileSync(mutFile, mutE);
   const engR = mkEng(require(mutFile));
   await engR.give({ hostId: 'mac1', streamKey: 'mA', principal: 'agent:cid-1' });
   const red = await engR.screenshot('md-mac1', A).then((x) => x, (e) => e);
   ok(mutE !== srcE && red.code === 'mac_still_pending' && /next version/.test(red.message) && !(engR.hooks.factsOf('mA') || {}).stillAsk, 'B-cef0 U2 RED CONTROL: the release\'s road (an engine copy without the window\'s frame) hands the agent mac_still_pending and «the helper\'s next version» — the window road is what this unit adds', red.code);
   engR.revoke('mac1');
+  // r6834 (2): ONE ASK A LEASE — two screenshot calls at once JOIN one ask: the window is asked once, its ONE picture answers both
+  const mutOf = (from, to, name) => absReq(anchored(srcE, from, to, name));
+  const burst = async (e) => {
+    await e.give({ hostId: 'mac1', streamKey: 'mA', principal: 'agent:cid-1' });
+    const c2 = callsM.length;
+    const j1 = e.screenshot('md-mac1', A).then((x) => x, (x) => x), j2 = e.screenshot('md-mac1', A).then((x) => x, (x) => x);
+    await turns(() => callsM.length === c2 + 2 && !!(e.hooks.factsOf('mA') || {}).stillAsk);
+    const id1 = e.hooks.factsOf('mA').stillAsk.id, a1 = e.stillAnswer('mac1', { ...good, id: id1 });
+    const r1 = await j1; await turns(() => true, 5);
+    const second = (e.hooks.factsOf('mA') || {}).stillAsk || null;   // a second ask standing after the first was answered = the page asked twice
+    if (second) e.stillAnswer('mac1', { ...good, id: second.id });
+    const r2 = await j2, again = e.stillAnswer('mac1', { ...good, id: id1 });
+    e.revoke('mac1');
+    return { a1: a1.ok, r1: !!(r1 && r1.png && r1.png.equals(PNG)), r2: !!(r2 && r2.png && r2.png.equals(PNG)), asks: second ? 2 : 1, again: again.code };
+  };
+  const one1 = await burst(engM);
+  ok(one1.a1 && one1.r1 && one1.r2 && one1.asks === 1 && one1.again === 'still_not_asked', 'r6834 (2) ONE ASK A LEASE: two screenshot calls at once join ONE ask — the owner\'s window is asked once and its one picture answers both; that answer again is dropped', one1);
+  const joinLine = 'if (standing) { standing.joined += 1; return standing.done; }';
+  const mutJ = mutOf(joinLine, 'if (false) { standing.joined += 1; return standing.done; }', 'r6834 (2) red: the join');
+  const mutJFile = path.join(scratch('dho-mac-join'), 'engine-no-join.js'); fs.mkdirSync(path.dirname(mutJFile), { recursive: true }); fs.writeFileSync(mutJFile, mutJ);
+  const two = await burst(mkEng(require(mutJFile)));
+  ok(!!two && two.asks === 2 && two.r1 && two.r2, 'r6834 (2) RED CONTROL: an engine copy without the join asks the owner\'s window TWICE for the same burst (one encode per call)', two);
+  // r6834 (4): every lease step settles the ask in flight, each by name, and the frame answered after it is dropped — a pause, a display
+  // switch (rebinding) and a give to another holder (the revoke is above)
+  await engM.give({ hostId: 'mac1', streamKey: 'mA', principal: 'agent:cid-1' });
+  const inFlight = async (key, act) => { const pp = engM.screenshot('md-mac1', A).then((x) => x, (x) => x); await turns(() => !!(engM.hooks.factsOf(key) || {}).stillAsk); const i = engM.hooks.factsOf(key).stillAsk.id; await act(); const r = await pp; return { code: r.code, msg: r.message, late: engM.stillAnswer('mac1', { ...good, id: i, key }).code }; };
+  const onPause = await inFlight('mA', () => engM.pause('mac1')); engM.resume('mac1');
+  const onSwitch = await inFlight('mA', () => engM.hooks.ended('mA', 'switched', 'mac1'));
+  addM('mA2', 'sid-mA2'); engM.hooks.started('mA2', 'mac1', 'mA');
+  const onGive = await inFlight('mA2', () => engM.give({ hostId: 'mac1', streamKey: 'mA2', principal: 'agent:cid-2' }));
+  engM.revoke('mac1');
+  ok(onPause.code === 'window_paused' && onPause.late === 'still_not_asked' && onSwitch.code === 'desktop_switching' && onSwitch.late === 'still_not_asked' && onGive.code === 'desktop_not_handed' && /ended while the still was asked/.test(onGive.msg || '') && onGive.late === 'still_not_asked',
+    'r6834 (4): the ask in flight is settled by EVERY lease step, by name — a pause (window_paused), a display switch (desktop_switching), a give to another holder (desktop_not_handed: nothing of the screen was handed) — and the frame answered after each is dropped', { onPause, onSwitch, onGive });
 }
 
 console.log('⑦ the routes');

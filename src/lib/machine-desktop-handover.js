@@ -28,7 +28,7 @@ export function blockedText(why, door) {
 }
 /** The give's sentence by the machine's platform (B-cef0 U2: a Mac's agent sees the screen through THIS window — its screenshot is this window's frame). */
 export function giveNote(platform) {
-  if (platform === 'darwin') return t('It sees this display through this window: its screenshot is the frame this window shows (keep this window open and in view while it works), and it clicks, types, presses keys and scrolls through the stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.'); // B-cef0 U2: its screenshot is this window's frame
+  if (platform === 'darwin') return t('It sees this display through this window: its screenshot is the frame this window shows (keep this window open and its browser tab in front while it works — minimised or on another desktop is fine), and it clicks, types, presses keys and scrolls through the stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.'); // B-cef0 U2: its screenshot is this window's frame
   return t('It sees this display and uses its keyboard and pointer through this window’s stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.');
 }
 /** A refused give, in words (by the hub's code; its own sentence otherwise). */
@@ -64,6 +64,10 @@ export function createHandover({ app, hostId, machine, strip, before = null, pan
   let st = null, isPlaying = false, pausing = false, lastEnd = null, disposed = false, switchPaused = false;
   let blockedBy = null; // B-cef0 U1: { why, door } while the window shows a picture WITHOUT the stream (the give is drawn, its press says why)
   let stillDone = null; // B-cef0 U2: the last still ask this window answered (one answer an ask)
+  // r6834 (4): what this window did with each still ask — asked → posted | dropped (the lease changed while it encoded); not_driving (asked
+  // while the hand-over is paused or switching: nothing answered). The window's own record (the last 8): a leg reads it, never a clock
+  const stillMarks = new Map();
+  const markStill = (id, did) => { stillMarks.set(id, did); while (stillMarks.size > 8) stillMarks.delete(stillMarks.keys().next().value); };
   const shown = () => !st && (isPlaying || !!blockedBy);
   const give = button('desktop-strip-btn desktop-strip-handover-give', t('Hand to an agent'), () => pick());
   give.hidden = true;
@@ -99,7 +103,10 @@ export function createHandover({ app, hostId, machine, strip, before = null, pan
     st = live;
     // B-cef0 U2 — THE MAC's STILL (road a): the hub asks the window that plays the lease's OWN stream for one frame; it answers only
     // while it shows that window handed to that agent (driving, not paused or switching) — on the owner's road (a people-only route)
-    if (live && live.own !== false && live.stillAsk && live.stillAsk.id && live.stillAsk.id !== stillDone && live.state === 'agent') { stillDone = live.stillAsk.id; answerStill(live.stillAsk.id, live.holder && live.holder.key); }
+    if (live && live.own !== false && live.stillAsk && live.stillAsk.id && live.stillAsk.id !== stillDone) {
+      if (live.state === 'agent') { stillDone = live.stillAsk.id; markStill(stillDone, 'asked'); answerStill(live.stillAsk.id, live.holder && live.holder.key); }
+      else if (!stillMarks.has(live.stillAsk.id)) markStill(live.stillAsk.id, 'not_driving'); // paused or switching: nothing of the screen is answered
+    }
     if (!live || live.state !== 'rebinding') switchPaused = false;
     const name = (live && live.holder && live.holder.name) || t('The agent');
     box.hidden = !live;
@@ -111,10 +118,12 @@ export function createHandover({ app, hostId, machine, strip, before = null, pan
     }
     drawCursor();
   }
-  /** B-cef0 U2: ONE frame of this window's stream, its own state with it (the hub judges: in view, playing, this stream, this lease). The
+  /** B-cef0 U2: ONE frame of this window's stream, its own state with it (the hub judges: its tab in front, playing, this stream, this lease). The
    *  encode is the browser's asynchronous toBlob — off the drawing turn; nothing is posted once the window no longer shows it handed. */
   async function answerStill(id, holderKey) {
     const s = streamOf(), v = s && s.video;
+    // r6834 (1) MEASURED (headless Chrome 158, test machine 1): a window minimised (display none) or on another desktop (visibility
+    // hidden) keeps decoding — its <video> frame stays current and its frame callbacks keep firing — so `visible` is the TAB's state
     const base = { host: hostId, id, key: s && s.key ? s.key : null, state: s ? s.state : null, paused: !!(s && s.paused), visible: document.visibilityState === 'visible', ageMs: s && s.frameAgeMs != null ? Math.round(s.frameAgeMs) : null };
     let shot = null;
     if (v && v.videoWidth > 0 && v.videoHeight > 0 && base.visible && base.state === 'playing' && !base.paused) {
@@ -125,7 +134,8 @@ export function createHandover({ app, hostId, machine, strip, before = null, pan
         if (blob) { const url = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); }); shot = { png64: url.slice(url.indexOf(',') + 1), w: c.width, h: c.height }; }
       } catch { /* answered without a picture: the hub says so by name */ }
     }
-    if (disposed || !st || st.state !== 'agent' || !st.holder || st.holder.key !== holderKey) return; // the lease ended or changed while it encoded: nothing leaves
+    if (disposed || !st || st.state !== 'agent' || !st.holder || st.holder.key !== holderKey) { markStill(id, 'dropped'); return; } // the lease ended or changed while it encoded: nothing leaves
+    markStill(id, 'posted');
     await post(`${BASE}/still`, { ...base, ...(shot || {}) }).catch(() => null);
   }
   async function pick() {
@@ -179,6 +189,8 @@ export function createHandover({ app, hostId, machine, strip, before = null, pan
     blocked(why, door = null) { blockedBy = why ? { why: String(why), door: door || null } : null; give.hidden = !shown(); },
     redraw: drawCursor,
     get state() { return st; },
+    /** r6834 (4): { askId: 'asked' | 'posted' | 'dropped' | 'not_driving' } — what this window did with its last still asks. */
+    get stills() { return Object.fromEntries(stillMarks); },
     dispose() { disposed = true; give.remove(); box.remove(); cursor.remove(); },
   };
 }

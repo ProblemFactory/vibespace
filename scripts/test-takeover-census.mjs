@@ -275,6 +275,7 @@ export const CENSUS = [
   ['device-acts-dialog.js', 'details', 'control', 'Activity…\'s rows (a <details> per act: its summary opens the output head — lane device-act-audit)'],
   ['device-acts-dialog.js', 'select', 'choice', 'Activity…\'s "Who asked" filter'],
   ['machine-app.js', 'tabindex', 'control', 'one window\'s stream: the stats chip (role=button, 0; a click / Enter / Space open the details — lane stream-stats-popup)'],
+  ['machine-desktop-handover.js', 'canvas', 'none', 'B-cef0 U2: a Mac\'s still — one frame of the window\'s <video> encoded to a PNG (never in the document; no tabindex, no listener)'],
   ['machine-displays.js', 'canvas', 'none', 'THE STILL: a display\'s last picture held through a switch (pointer-events none, no tabindex, no listener — lane desktop-display-modes)'],
   ['stream-stats.js', 'canvas', 'none', 'the stream details\' three charts (a hover / a tap reads a second; no keys, no tabindex; the pinned panel sits beside the picture shell, never in it)'],
   ['vault-automation.js', 'input', 'text+control', 'Mint an automation key: its name (text); the verbs\' and Grant to\'s checkboxes (control) — design q-046'],

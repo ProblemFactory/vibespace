@@ -11441,7 +11441,7 @@ export default {
   "A hand-over rides the stream, and the stream is not playing: {why} — «{door}» on this strip cures it": "交给 agent 依靠串流，而串流现在没有在播放：{why}——这条栏上的「{door}」可以解决",
   "A hand-over rides the stream, and the stream is not playing: {why}": "交给 agent 依靠串流，而串流现在没有在播放：{why}",
   "the stream is not playing": "串流没有在播放",
-  "It sees this display through this window: its screenshot is the frame this window shows (keep this window open and in view while it works), and it clicks, types, presses keys and scrolls through the stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.": "它通过这个窗口看这块屏幕：它的截图就是这个窗口正在显示的那一帧（它操作时请让这个窗口开着、在屏幕上），并通过串流点击、输入、按键和滚动。你在这里按任何键、点击或滚动都会让它暂停；「收回」随时结束——关掉这个窗口也会结束。", // B-cef0 U2: a Mac's screenshot is the window's frame
+  "It sees this display through this window: its screenshot is the frame this window shows (keep this window open and its browser tab in front while it works — minimised or on another desktop is fine), and it clicks, types, presses keys and scrolls through the stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.": "它通过这个窗口看这块屏幕：它的截图就是这个窗口正在显示的那一帧（它操作时请让这个窗口开着、浏览器标签页在前台——窗口最小化或在别的桌面上都可以），并通过串流点击、输入、按键和滚动。你在这里按任何键、点击或滚动都会让它暂停；「收回」随时结束——关掉这个窗口也会结束。", // B-cef0 U2: a Mac's screenshot is the window's frame
   "Hand over": "交给它", // lane desktop-handover
   "{name} drives {machine}’s desktop — any key or click of yours pauses it": "{name} 正在操作 {machine} 的桌面——你按任何键或点击都会让它暂停", // lane desktop-handover
   "No agent conversation is running — start one, then come back.": "没有正在运行的 agent 会话——先开一个再回来。", // lane desktop-handover

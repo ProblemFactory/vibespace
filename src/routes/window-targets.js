@@ -89,7 +89,7 @@ const STATUS = {
   capture_needs_portal: 503, capture_unavailable: 503,
   // lane desktop-handover (src/desktop-handover.js + the engine): a machine's desktop handed to the caller
   desktop_not_handed: 403, chord_refused: 403, desktop_switching: 409, screenshot_first: 409, outside_display: 400, type_too_long: 400, not_ascii: 400,
-  host_needs_update: 409, mac_still_pending: 409, no_still: 409, still_stale: 409 /* B-cef0 U2: the owner's window not in view / not playing */, still_too_big: 413, 'answer-too-large': 413 /* B-7f0b D8: a reply over its op's cap */, still_timeout: 504, still_failed: 502, device_unreachable: 502,
+  host_needs_update: 409, mac_still_pending: 409, no_still: 409, still_stale: 409 /* B-cef0 U2: the owner's window not in view / not playing */, still_wrong_size: 502 /* r6834: the picture's own size is not the stated one */, still_too_big: 413, 'answer-too-large': 413 /* B-7f0b D8: a reply over its op's cap */, still_timeout: 504, still_failed: 502, device_unreachable: 502,
   uipi_blocked: 409, accessibility_permission: 409, unmapped_key: 400, input_unsupported: 409,
   not_found: 404, // fix r2: the machine's stream session is gone (its agent restarted) — the lease ended daemon_gone
   // B-47aa U1 (src/window-fill.js): the window fill's refusals, each with its recipe in the words

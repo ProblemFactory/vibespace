@@ -88,17 +88,21 @@ function create({ dataDir, activeSessions, log = console, now = Date.now, tickMs
       if (v) a.settle({ code: v.code, error: v.code === 'desktop_not_handed' ? DH.STILL_WHY.lease_ended : v.error });
     }
   }
-  /** B-cef0 U2: ONE frame of the window that plays the lease's own stream → the verdict's { ok, png, w, h, ageMs } | { code, error }. */
+  /** B-cef0 U2: ONE frame of the window that plays the lease's own stream → the verdict's { ok, png, w, h, ageMs } | { code, error }.
+   *  r6834 (2): ONE ASK A LEASE — a second ask while one stands JOINS it (one picture, every caller answered with it), so a burst of
+   *  screenshot calls cannot make the owner's page encode in a row. */
   function askWindow(lease) {
+    const standing = [...stillAsks.values()].find((a) => a.hostId === lease.hostId && a.streamKey === lease.streamKey && a.holderKey === lease.holder.key);
+    if (standing) { standing.joined += 1; return standing.done; }
     const id = crypto.randomBytes(12).toString('base64url');
-    return new Promise((resolve) => {
-      const ask = { id, hostId: lease.hostId, streamKey: lease.streamKey, holderKey: lease.holder.key, at: now(), timer: null,
-        settle: (r) => { if (!stillAsks.has(id)) return; clearTimeout(ask.timer); stillAsks.delete(id); nudge(ask.streamKey); resolve(r); } };
-      ask.timer = setTimeout(() => ask.settle({ code: 'still_timeout', error: DH.STILL_WHY.timeout }), stillAskMs);
-      if (ask.timer && ask.timer.unref) ask.timer.unref();
-      stillAsks.set(id, ask);
-      nudge(lease.streamKey);
-    });
+    let resolve = null;
+    const ask = { id, hostId: lease.hostId, streamKey: lease.streamKey, holderKey: lease.holder.key, at: now(), timer: null, joined: 1, done: new Promise((r) => { resolve = r; }),
+      settle: (r) => { if (!stillAsks.has(id)) return; clearTimeout(ask.timer); stillAsks.delete(id); nudge(ask.streamKey); resolve(r); } };
+    ask.timer = setTimeout(() => ask.settle({ code: 'still_timeout', error: DH.STILL_WHY.timeout }), stillAskMs);
+    if (ask.timer && ask.timer.unref) ask.timer.unref();
+    stillAsks.set(id, ask);
+    nudge(lease.streamKey);
+    return ask.done;
   }
   /** B-cef0 U2: the owner's window answers a still ask (POST …/handover/still — people-only). The answer settles the agent's ask only
    *  when the PURE verdict believes it (that ask, that lease, that stream); another stream's page or a gone ask is dropped. */

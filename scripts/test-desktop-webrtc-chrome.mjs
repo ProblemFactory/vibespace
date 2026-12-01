@@ -109,7 +109,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { freePort, scratch, endDaemonsOf, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePort, scratch, endDaemonsOf, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, anchored } from './scratch.mjs';
 import { writeFakeFfmpeg, factsLine, calibrationFrame } from './fixtures/stream/screen-fakes.mjs';
 import { writeFakeWgc, writeFakeCsc } from './fixtures/stream/window-fakes.mjs';
 import { writeFakeMic, winFacts, toneRatio, writeFakeDecoder, pcmPages, realFfmpeg } from './fixtures/stream/mic-fakes.mjs'; // lane stream-mic-road ⑰: the machine's microphone, a fake sink
@@ -279,6 +279,10 @@ const MOVE = '  const moved = modifierKeyOf({ key: e && e.key, code: e && e.code
 const noTable = { name: 'no-table', setup(b) { b.onLoad({ filter: /stream-input\.js$/ }, (a) => { const src = fs.readFileSync(a.path, 'utf8'); if (!src.includes(MOVE)) throw new Error('the door\'s table line moved'); return { contents: src.replace(MOVE, '  const moved = null;\n'), loader: 'js' }; }); } };
 await esbuild.build({ stdin: { contents: entry, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(root, 'page.js'), loader: { '.css': 'empty' }, logLevel: 'error' });
 await esbuild.build({ stdin: { contents: entry, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(root, 'page-notable.js'), loader: { '.css': 'empty' }, logLevel: 'error', plugins: [noTable] });
+// r6834 (4)'s RED control: the window WITHOUT its re-check after the encode (a frame encoded under a lease that then changed is posted)
+const RECHECK = "    if (disposed || !st || st.state !== 'agent' || !st.holder || st.holder.key !== holderKey) { markStill(id, 'dropped'); return; }";
+const noRecheck = { name: 'no-recheck', setup(b) { b.onLoad({ filter: /machine-desktop-handover\.js$/ }, (a) => ({ contents: anchored(fs.readFileSync(a.path, 'utf8'), RECHECK, '    /* r6834 RED: no re-check after the encode */', 'r6834 (4) red: the window\'s re-check after the encode'), loader: 'js' })); } };
+await esbuild.build({ stdin: { contents: entry, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(root, 'page-norecheck.js'), loader: { '.css': 'empty' }, logLevel: 'error', plugins: [noRecheck] });
 // ⑦'s RED control (lane stream-relay-udp-ci; lane stream-stats-popup): a numbers sentence of its length put back AHEAD of the
 // firewall notice (the strip before the relay-udp-ci fix — the numbers left the strip in lane stream-stats-popup)
 const FW_ORDER = '  strip.append(fwEl, tccEl, ffEl, noteEl);\n'; // + lane machine-needs-at-pairing pick 2's ffmpeg need (ffEl, hidden unless a Windows machine has no ffmpeg that passes); + lane stream-p3m-build's Mac permission notice (tccEl, hidden off a Mac — int304)
@@ -317,6 +321,7 @@ const CSS = ['style', 'viewers', 'chat', 'fonts'].filter((n) => fs.existsSync(pa
 for (const n of CSS) app.get(`/${n}.css`, (q, s) => s.type('text/css').send(fs.readFileSync(path.join(REPO, `public/${n}.css`))));
 app.get('/page.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page.js'))));
 app.get('/page-notable.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page-notable.js'))));
+app.get('/page-norecheck.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page-norecheck.js')))); // r6834 (4)'s red
 app.get('/page-fwlast.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page-fwlast.js'))));
 app.get('/page-prelane.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page-prelane.js'))));
 app.get('/page-prepin.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page-prepin.js'))));
@@ -325,6 +330,7 @@ app.get('/novnc.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(NO
 const HTML = `<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${CSS.map((n) => `<link rel="stylesheet" href="/${n}.css">`).join('')}<style>body{margin:0;background:var(--bg-root);height:100vh;overflow:hidden}</style></head><body><script src="/page.js"></script></body></html>`;
 app.get('/', (q, s) => s.type('text/html').send(HTML));
 app.get('/notable', (q, s) => s.type('text/html').send(HTML.replace('/page.js', '/page-notable.js')));
+app.get('/norecheck', (q, s) => s.type('text/html').send(HTML.replace('/page.js', '/page-norecheck.js'))); // r6834 (4)'s red
 app.get('/fwlast', (q, s) => s.type('text/html').send(HTML.replace('/page.js', '/page-fwlast.js')));
 app.get('/prelane', (q, s) => s.type('text/html').send(HTML.replace('/page.js', '/page-prelane.js')));
 app.get('/prepin', (q, s) => s.type('text/html').send(HTML.replace('/page.js', '/page-prepin.js')));
@@ -620,13 +626,13 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   const asked = await p.ev('window.__asked');
   const seg2 = await segOf();
   ok(gateOf(again) && gateOf(same(asked[1].source, { kind: 'display', id: '2' })) && !asked[0].source && seg2.length === 3 && seg2[0][2] === 'true' && seg2[1][2] === 'false', '⑫ a pick restarts the stream ON that display (start {source: {kind: display, id: 2}}) and it plays; the pick is pressed', { asked, seg2 });
-  // B-cef0 U1 (L4) → U2: THE GIVE ON A MAC SAYS THE TRUTH — its screenshot is the frame this window shows (the window stays open, in view)
+  // B-cef0 U1 (L4) → U2: THE GIVE ON A MAC SAYS THE TRUTH — its screenshot is the frame this window shows (the window open, its tab in front; r6834 (1): minimised or on another desktop is fine — measured below)
   const vis = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()`;
   const giveM = await p.until(vis(`${WIN} .desktop-strip-handover-give`), 5000);
   if (giveM) await p.ev(`document.querySelector('${WIN} .desktop-strip-handover-give').click()`);
   const noteM = (await p.until(`!!document.querySelector('.machine-desktop-handover-note')`, 5000)) ? await p.ev(`document.querySelector('.machine-desktop-handover-note').textContent`) : null;
   if (noteM) await p.shot('mac-give-form.png', '.machine-desktop-handover'); // B-cef0 U1: the picture of a Mac's give form
-  ok(giveM && !!noteM && /截图就是这个窗口正在显示的那一帧/.test(noteM) && /开着、在屏幕上/.test(noteM) && !/它能看到这块屏幕，并通过/.test(noteM), 'B-cef0 U1 L4 → U2: a Mac\'s give says the truth — its screenshot is the frame THIS window shows, so the window stays open and in view (a Windows machine\'s words stay)', noteM);
+  ok(giveM && !!noteM && /截图就是这个窗口正在显示的那一帧/.test(noteM) && /开着、浏览器标签页在前台/.test(noteM) && /窗口最小化或在别的桌面上都可以/.test(noteM) && !/它能看到这块屏幕，并通过/.test(noteM), 'B-cef0 U1 L4 → U2: a Mac\'s give says the truth — its screenshot is the frame THIS window shows, so the window stays open, its tab in front — minimised or on another desktop is fine (a Windows machine\'s words stay)', noteM);
   await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`).catch(() => null);
   // B-cef0 U2 (the page's half): the window that plays a handed Mac's stream answers a still ask with ONE frame of its own <video> — its
   // size, its stream's key, in view, playing; a window whose hand-over is paused answers nothing (nothing of the screen leaves)
@@ -635,14 +641,75 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   const fed = await feed({ state: 'agent', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' }, stillAsk: { id: 'ask-page-1' } });
   const got1 = await p.until('(window.__stillPosts || []).length > 0', 8000);
   const post1 = got1 ? await p.ev(`(() => { const b = window.__stillPosts[0], v = document.querySelector('${WIN} video'); return { id: b.id, host: b.host, key: b.key, streamKey: window.__streamKey, w: b.w, h: b.h, vw: v && v.videoWidth, vh: v && v.videoHeight, state: b.state, visible: b.visible, paused: b.paused, head: (b.png64 || '').slice(0, 11), len: (b.png64 || '').length, ageMs: b.ageMs }; })()`) : null;
+  // r6834 (4): «a paused hand-over answers nothing» by the window's OWN mark, read right after the facts landed (draw is synchronous) — no clock
+  const marksOf = (pp) => pp.ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x._handover); return { stills: w ? w._handover.stills : null, posts: (window.__stillPosts || []).length }; })()`);
+  const mark1 = await marksOf(p);
   await p.ev('window.__stillPosts = []; true');
   await feed({ state: 'user', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' }, stillAsk: { id: 'ask-page-2' } });
-  const got2 = await p.until('(window.__stillPosts || []).length > 0', 1500);
+  const mark2 = await marksOf(p);
+  const got2 = mark2.posts > 0;
+  ok(fed && got1 && !!post1 && post1.id === 'ask-page-1' && post1.host === MM.hostId && !!post1.key && post1.key === post1.streamKey && post1.w === post1.vw && post1.h === post1.vh && post1.w > 0 && post1.state === 'playing' && post1.visible === true && !post1.paused && post1.head === 'iVBORw0KGgo' && post1.len > 100 && (post1.ageMs === null || post1.ageMs >= 0) && !!mark1.stills && mark1.stills['ask-page-1'] === 'posted' && !!mark2.stills && mark2.stills['ask-page-2'] === 'not_driving' && !got2,
+    'B-cef0 U2: the window that plays a handed Mac\'s stream answers a still ask with ONE PNG frame of its own <video> — its size (the stream picture\'s), its stream\'s key, in view, playing, the frame\'s age; a paused hand-over\'s window answers nothing (r6834: its own mark says not_driving the moment the facts land — no wait)', { post1, mark1, mark2 });
+  // r6834 (1) «IN VIEW» IS MEASURED, NOT BELIEVED: the window hidden each way the product hides one — MINIMISED (src/lib/window.js minimize:
+  // its inline display none) and ON ANOTHER DESKTOP (PURE src/lib/view-visibility.js windowMarks: visibility hidden) — then the stream's
+  // picture CHANGES after the hide (the fixture's frame number: 15 frames presented by the <video> itself, never a clock), then the still
+  // is asked: the answered PNG's own frame number is past the one at the hide (read off the PNG as __band reads the <video>). The measure
+  // (scratch 4c0cfb47a, test machine 1, Chrome 158, two tries): both ways +45 frames in 1.5 s, +180 in 6 s, frame callbacks firing,
+  // the strip playing — so the code stays and the words say the window may be minimised or on another desktop (its TAB in front)
+  const VV = require(path.join(REPO, 'src/lib/view-visibility.js'));
+  const deskMarks = VV.windowMarks(VV.hiddenReasons({ desktop: true }), { type: 'machine-desktop' });
+  const minLine = fs.readFileSync(path.join(REPO, 'src/lib/window.js'), 'utf8').includes("win.element.style.display='none'; win.isMinimized=true;");
+  const hiddenAsk = async (how, id) => {
+    await p.ev('window.__stillPosts = []; true');
+    const h = await p.ev(`(async () => { const v = document.querySelector('${WIN} video'), el = v && v.closest('.vs-win'); if (!el) return null;
+      const b0 = window.__band();
+      if (${JSON.stringify(how)} === 'minimized') el.style.display = 'none'; else { el.style.visibility = ${JSON.stringify(deskMarks.visibility)}; el.style.pointerEvents = ${JSON.stringify(deskMarks.pointerEvents)}; el.setAttribute('aria-hidden', 'true'); }
+      const shown = el.checkVisibility({ visibilityProperty: true });
+      let n = 0; const frames = await Promise.race([new Promise((res) => { const f = () => { if (++n >= 15) res(n); else v.requestVideoFrameCallback(f); }; v.requestVideoFrameCallback(f); }), new Promise((res) => setTimeout(() => res(-n), 5000))]);
+      return { b0, shown, frames }; })()`);
+    await feed({ state: 'agent', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' }, stillAsk: { id } });
+    const got = await p.until('(window.__stillPosts || []).length > 0', 8000);
+    const r = got ? await p.ev(`(async () => { const b = window.__stillPosts[0]; if (!b.png64) return { none: true, visible: b.visible, state: b.state };
+      const bin = atob(b.png64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const bm = await createImageBitmap(new Blob([u], { type: 'image/png' })); const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; const g = c.getContext('2d'); g.drawImage(bm, 0, 0);
+      let k = 0; for (let i = 0; i < 16; i++) { const d = g.getImageData(i * 80 + 40, 670, 1, 1).data; k = k * 2 + (d[0] > 128 ? 1 : 0); }
+      return { band: k, visible: b.visible, state: b.state, w: b.w, h: b.h }; })()`) : null;
+    await p.ev(`(() => { const el = document.querySelector('${WIN} video').closest('.vs-win'); el.style.display = ''; el.style.visibility = ''; el.style.pointerEvents = ''; el.removeAttribute('aria-hidden'); return true; })()`);
+    return { how, ...(h || {}), got, ...(r || {}), adv: r && h && r.band != null && h.b0 != null ? (r.band - h.b0 + 300) % 300 : null };
+  };
+  const hidMin = await hiddenAsk('minimized', 'ask-hidden-min'), hidDesk = await hiddenAsk('desktop', 'ask-hidden-desk');
+  const hiddenOk = (x) => x.shown === false && x.frames >= 15 && x.got && x.visible === true && x.state === 'playing' && x.adv != null && x.adv >= 12 && x.adv < 150;
+  ok(minLine && deskMarks.visibility === 'hidden' && hiddenOk(hidMin) && hiddenOk(hidDesk),
+    'r6834 (1) «in view» MEASURED: a window MINIMISED (display none, as src/lib/window.js minimize writes it) and one ON ANOTHER DESKTOP (visibility hidden, view-visibility.js\'s marks) — each truly not shown (checkVisibility false) — keep playing: 15 frames presented after the hide, and the still answered then carries a frame number past the one at the hide (the picture CHANGED after it was hidden) — the code stays, the words say minimised or on another desktop is fine, its tab in front', { minLine, hidMin, hidDesk });
+  // r6834 (4): THE WINDOW's RE-CHECK AFTER THE ENCODE — the encode's callback (toBlob's) is HELD in the page, the owner's input pauses the
+  // hand-over meanwhile, then the callback lands: nothing is posted, the window marks the ask dropped. Its RED: the page without the re-check
+  const holdOnce = async (pp, feedFn, id) => {
+    await pp.ev('window.__stillPosts = []; true');
+    await pp.ev(`(() => { window.__realToBlob = window.__realToBlob || HTMLCanvasElement.prototype.toBlob; window.__heldBlob = null; HTMLCanvasElement.prototype.toBlob = function (cb, ...a) { return window.__realToBlob.call(this, (b) => { window.__heldBlob = () => cb(b); }, ...a); }; return true; })()`);
+    await feedFn({ state: 'agent', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' }, stillAsk: { id } });
+    const held = await pp.until('typeof window.__heldBlob === "function"', 8000);   // the frame drawn and encoded; its callback held
+    await feedFn({ state: 'user', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' } });   // the owner's input paused it meanwhile
+    await pp.ev('(window.__heldBlob && window.__heldBlob(), true)');
+    const settled = await pp.until(`(() => { const w = [...app.wm.windows.values()].find((x) => x._handover); const d = w && w._handover.stills[${JSON.stringify(id)}]; return d === 'dropped' || (d === 'posted' && (window.__stillPosts || []).length > 0); })()`, 8000);
+    const r = await marksOf(pp);
+    await pp.ev('(HTMLCanvasElement.prototype.toBlob = window.__realToBlob, true)');
+    return { held, settled, did: r.stills ? r.stills[id] : null, posts: r.posts };
+  };
+  const hold1 = await holdOnce(p, feed, 'ask-page-3');
   await feed(null);
-  ok(fed && got1 && !!post1 && post1.id === 'ask-page-1' && post1.host === MM.hostId && !!post1.key && post1.key === post1.streamKey && post1.w === post1.vw && post1.h === post1.vh && post1.w > 0 && post1.state === 'playing' && post1.visible === true && !post1.paused && post1.head === 'iVBORw0KGgo' && post1.len > 100 && (post1.ageMs === null || post1.ageMs >= 0) && !got2,
-    'B-cef0 U2: the window that plays a handed Mac\'s stream answers a still ask with ONE PNG frame of its own <video> — its size (the stream picture\'s), its stream\'s key, in view, playing, the frame\'s age; a paused hand-over\'s window answers nothing', { post1, got2 });
+  ok(hold1.held && hold1.settled && hold1.did === 'dropped' && hold1.posts === 0, 'r6834 (4): the window re-checks the lease AFTER the encode — the hand-over paused while the frame encoded (its callback held) ⇒ nothing posted, the window marks the ask dropped', hold1);
   await p.ev("localStorage.removeItem('vibespace.desktopModes')"); // lane desktop-display-modes: the pick is remembered per machine — the later legs open the main display
   await p.close();
+  {
+    const pr = await page(1280, 800, DESK, { at: '/norecheck' });
+    await pr.ev(WRAP); await pr.ev(`window.__macMode = 'displays'`);
+    await pr.ev(`window.__open(${JSON.stringify(MM)})`);
+    const upR = await playing(pr);
+    const feedR = (facts) => pr.ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x._handover); if (!w) return false; w._handover.facts(${JSON.stringify(facts)}); return true; })()`);
+    const red = upR ? await holdOnce(pr, feedR, 'ask-red-1') : null;
+    await feedR(null); await pr.close();
+    ok(!!red && red.held && red.did === 'posted' && red.posts === 1, 'r6834 (4) RED CONTROL: the window WITHOUT its re-check after the encode posts the frame encoded under a hand-over that paused meanwhile', red);
+  }
   for (const mode of ['tcc-ok', 'tcc-old']) {
     p = await page(1280, 800, DESK);
     await p.ev(WRAP); await p.ev(`window.__macMode = ${JSON.stringify(mode)}`);
