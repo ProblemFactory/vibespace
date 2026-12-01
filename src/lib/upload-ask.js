@@ -28,10 +28,17 @@ export async function askUploadStands(files, { destDir, host, sessionId = '', up
   }
   const d = { stand };
   let word = false;
-  if (d.stand.length) word = await showConfirmDialog({ title: t('Overwrite?'), message: t('{names} already exist here. Overwrite existing item(s)?', { names: listNames(d.stand) }), confirmText: t('Overwrite'), danger: true });
+  if (d.stand.length) word = await showConfirmDialog({ title: t('Overwrite?'), message: standsWords(d.stand), confirmText: t('Overwrite'), danger: true });
   const plan = planUpload(names, d.stand, !!word);
   return { files: plan.keep.map((i) => list[i]), overwrite: plan.overwrite, skipped: plan.skipped };
 }
 
+/** THE SHARED HALF of every «Overwrite?» — an upload's, a paste's, a cut-paste's (主开发 r6992 (a) / (c), from the pictures): ONE wording
+ *  in every language; one name «exists», several «exist». A paste adds its own second sentence only for a folder. */
+export function standsWords(names) {
+  return names.length === 1 ? t('{names} already exists here. Overwrite existing item(s)?', { names: listNames(names) }) : t('{names} already exist here. Overwrite existing item(s)?', { names: listNames(names) });
+}
+/** A PASTE the person's Cancel left out (r6992 (b)): said as the upload's Cancel says it, never a failure. */
+export function notPastedWords(names) { return t('Not pasted (already here): {names}', { names: listNames(names) }); }
 /** The words for the files a Cancel left out — the caller shows them beside its own outcome. */
 export function skippedWords(skipped) { return t('Not uploaded (already here): {names}', { names: listNames(skipped) }); }

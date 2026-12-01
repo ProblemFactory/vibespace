@@ -695,8 +695,10 @@ try {
   }
   console.log('⑲ the page says what each road does before the press (r6340 (9): the ONE choice a pure function, held by behaviour) — en / zh / ja; the notes worded');
   {
-    const MERGE_W = '"{name}" already exists here. Overwrite existing item(s)? A folder is merged: files with the same name are replaced; every other file in it stays.';
-    const REPLACE_W = '"{name}" already exists here. Overwrite existing item(s)? A folder is replaced: the one standing here is removed once the moved one has landed.';
+    // restated by the B-1db4 form's follow (主开发 r6992 (c), law 9): the road's own sentence stands ALONE now, after the ONE shared half of
+    // every «Overwrite?» (src/lib/upload-ask.js standsWords), and only when the pasted item is a folder
+    const MERGE_W = 'A folder is merged: files with the same name are replaced; every other file in it stays.';
+    const REPLACE_W = 'A folder is replaced: the one standing here is removed once the moved one has landed.';
     const LEFT_W = 'another copy\'s unfinished stage stands in «{dest}»: {name} — not part of this copy (a copy still running, or one that stopped)', SKIP_W = 'not copied: {name} — an earlier copy\'s unfinished stage inside the copied folder', KEPT_W = 'the move kept its source «{name}»: it holds what was not copied';
     const OPS = fs.readFileSync(path.join(REPO, 'src/lib/file-explorer-ops.js'), 'utf8'), zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
     const PQ_REL = 'src/lib/paste-question.js', PQ = fs.readFileSync(path.join(REPO, PQ_REL), 'utf8');
@@ -704,7 +706,7 @@ try {
     const live = await says(PQ, 'live'), red = await says(anchored(PQ, "op === 'cut' && sameHost && !destHost", "op === 'cut' && sameHost", 'the choice keyed on this machine'), 'red');
     const keyed = (d, w) => d.includes(`${JSON.stringify(w)}: "`);
     ok(JSON.stringify(live) === JSON.stringify(['replaced', 'merged', 'merged', 'merged', 'merged', 'merged']) && red[1] === 'replaced'
-      && OPS.includes("const replaces = overwriteSays({ op: clip.op, sameHost, destHost: here.host }) === 'replaced';") && OPS.includes(`message: replaces ? t('${REPLACE_W}', { name: base }) : t('${MERGE_W}', { name: base })`)
+      && OPS.includes("const replaces = overwriteSays({ op: clip.op, sameHost, destHost: here.host }) === 'replaced';") && OPS.includes(`message: standsWords([base]) + (folder ? ' ' + (replaces ? t('${REPLACE_W}') : t('${MERGE_W}')) : '')`)
       && OPS.includes('fsNoteText(noted[0])') && [MERGE_W, REPLACE_W, LEFT_W, SKIP_W, KEPT_W].every((w) => keyed(zh, w) && keyed(ja, w)),
       `the choice per road (this machine's Cut, one remote machine's Cut, this machine's copy, a remote copy, a cross-machine Cut, a cross-machine copy): ${live.join(' / ')}; RED (keyed on the Cut alone, in a copy): a remote machine's Cut said «${red[1]}»; the page asks through it; zh and ja hold all five`);
   }

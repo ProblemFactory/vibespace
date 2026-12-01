@@ -1,4 +1,5 @@
 import { overwriteSays } from './paste-question.js';
+import { standsWords, notPastedWords } from './upload-ask.js';   // r6992: the ONE wording of «already here», and a Cancel's own words
 import { showToast, showInputDialog, showConfirmDialog, copyText, formatSize, createModalShell, freshKey, attachPopoverClose, placeMenu, absUrl as absUrlShared, hostsHeldWords, heldWordsOf, pagesHeldWords } from './utils.js';
 import { t, resolveLang } from './i18n.js';
 import { wordsFor as mountWords } from '../mount-error-words.js'; // B-02f6: a pull folder's hold worded by its code (the row's own words)
@@ -359,7 +360,8 @@ export function installExplorerOps(FileExplorer) {
     _clipboardSet(op) {
     const paths = [...this._selection].map(n => this.currentPath + '/' + n);
     if (!paths.length) return;
-    this.app._fileClipboard = { op, paths, host: this._host || '' };
+    const dirs = paths.filter((p) => (this.items || []).some((i) => i && i.isDirectory && this.currentPath + '/' + i.name === p));   // r6992 (c): the folder sentence only for a folder
+    this.app._fileClipboard = { op, paths, dirs, host: this._host || '' };
     showToast(op === 'cut' ? t('Cut {n} items', { n: paths.length }) : t('Copied {n} items', { n: paths.length }));
     this._applySelectionClasses();
   },
@@ -385,7 +387,7 @@ export function installExplorerOps(FileExplorer) {
     const srcHost = clip.host || '', destHost = here.host;
     const sameHost = srcHost === destHost;
     let overwriteAll = null, done = 0, failed = 0;
-    const stood = [], said = [], noted = [];   // noted: what a folder merge SAID (B-e0df)   // B-6821: names a move on one remote machine found standing (no «Overwrite?» there); a failure's own words
+    const stood = [], said = [], noted = [], declined = [];   // declined: names the person's own Cancel left out (r6992 (b): never a failure) · noted: what a folder merge SAID (B-e0df)   // B-6821: names a move on one remote machine found standing (no «Overwrite?» there); a failure's own words
     // progress:1 → the server answers with an opId immediately and the copy
     // runs as a polled op (2.215.0 — a big/cross-machine paste used to hold
     // the request with ZERO feedback). The progress row only renders if the
@@ -419,9 +421,11 @@ export function installExplorerOps(FileExplorer) {
           // B-e0df (r6076 (2)): the words say what THIS road does — a Cut on this machine REPLACES a standing folder (the worker's
           // moveOver: set aside, renamed in, removed); a copy here, and every paste across machines, MERGES (same-name files replaced)
           const replaces = overwriteSays({ op: clip.op, sameHost, destHost: here.host }) === 'replaced';   // r6340 (9): the one pure choice (src/lib/paste-question.js)
-          overwriteAll = await showConfirmDialog({ title: t('Overwrite?'), message: replaces ? t('"{name}" already exists here. Overwrite existing item(s)? A folder is replaced: the one standing here is removed once the moved one has landed.', { name: base }) : t('"{name}" already exists here. Overwrite existing item(s)? A folder is merged: files with the same name are replaced; every other file in it stays.', { name: base }), confirmText: t('Overwrite'), danger: true });
+          // r6992 (c): ONE wording of «already here» on every road (the upload's); the road's own second sentence only for a FOLDER
+          const folder = (clip.dirs || []).includes(src);
+          overwriteAll = await showConfirmDialog({ title: t('Overwrite?'), message: standsWords([base]) + (folder ? ' ' + (replaces ? t('A folder is replaced: the one standing here is removed once the moved one has landed.') : t('A folder is merged: files with the same name are replaced; every other file in it stays.')) : ''), confirmText: t('Overwrite'), danger: true });
         }
-        if (!overwriteAll) { failed++; continue; }
+        if (!overwriteAll) { declined.push(base); continue; }   // the person's own Cancel: left out and said so, never a failure
         out = await attempt(true);
       }
       if (out.notes) noted.push(...out.notes);   // B-e0df (S-5): what a merge said, on a failure too
@@ -429,7 +433,10 @@ export function installExplorerOps(FileExplorer) {
     }
     if (clip.op === 'cut' && done) this.app._fileClipboard = null;
     const noteWords = noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '';   // B-e0df (S-5): the first note, and how many more
-    showToast(failed ? t('Pasted {done}, failed {failed}', { done, failed }) + (stood.length ? ' — ' + t('«{name}» already stands there — a move on that machine does not replace it: move or rename it first', { name: stood[0] }) : said.length ? ' — ' + said[0] : '') + noteWords : t('Pasted {n} items', { n: done }) + noteWords, failed ? { type: 'error' } : {});
+    const declinedWords = declined.length ? notPastedWords(declined) : '';   // r6992 (b): what the person's Cancel left out, in the upload's own words
+    if (failed) showToast(t('Pasted {done}, failed {failed}', { done, failed }) + (stood.length ? ' — ' + t('«{name}» already stands there — a move on that machine does not replace it: move or rename it first', { name: stood[0] }) : said.length ? ' — ' + said[0] : '') + (declinedWords ? ' — ' + declinedWords : '') + noteWords, { type: 'error' });
+    else if (declined.length) showToast((done ? t('Pasted {n} items', { n: done }) + ' — ' : '') + declinedWords + noteWords);
+    else showToast(t('Pasted {n} items', { n: done }) + noteWords);
     this.refresh();
   },
 

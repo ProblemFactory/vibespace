@@ -141,13 +141,13 @@ const wires = {
   chatWord: CI.includes('overwrite: asked.overwrite,'),
   batchedWord: UT.includes("if (overwrite) fd.append('overwrite', '1');"),
   unansweredSendsNothing: ASK.includes("if (!r || !r.ok || !d || !Array.isArray(d.stand)) return { error:"),
-  pasteQuestion: ASK.includes("showConfirmDialog({ title: t('Overwrite?'), message: t('{names} already exist here. Overwrite existing item(s)?'"),
+  pasteQuestion: ASK.includes("showConfirmDialog({ title: t('Overwrite?'), message: standsWords(d.stand), confirmText: t('Overwrite'), danger: true })"),   // restated (r6992): the shared half, one name «exists»
 };
 ok(Object.values(wires).every(Boolean), `⑧ every upload road asks BEFORE it sends (Files: ${wires.explorerAsksFirst}; the chat composer: ${wires.chatAsksFirst}); the word rides both roads and the retry (${wires.explorerWord && wires.chatWord && wires.batchedWord}); a check that cannot answer sends nothing (${wires.unansweredSendsNothing}); the paste's own question (${wires.pasteQuestion}); the explorer's retry never sends a landed file again (${wires.explorerRetryRest})`, JSON.stringify(wires));
 
 console.log('⑨ the words, in en, zh and ja');
 const zh = src('src/lib/i18n-zh.js'), ja = src('src/lib/i18n-ja.js'), OPS = src('src/lib/file-explorer-ops.js');
-const KEYS = ['«{name}» already stands there: not uploaded — upload it again to be asked whether to replace it', '{names} already exist here. Overwrite existing item(s)?', 'Not uploaded (already here): {names}', 'the folder could not be checked — nothing was uploaded', '{names}: there now — the first send may have placed them; nothing was replaced', 'more than {max} names in one check — upload fewer at a time'];
+const KEYS = ['«{name}» already stands there: not uploaded — upload it again to be asked whether to replace it', '{names} already exist here. Overwrite existing item(s)?', '{names} already exists here. Overwrite existing item(s)?', 'Not pasted (already here): {names}', 'Not uploaded (already here): {names}', 'the folder could not be checked — nothing was uploaded', '{names}: there now — the first send may have placed them; nothing was replaced', 'more than {max} names in one check — upload fewer at a time'];
 const valueOf = (dict, key) => { const row = dict.split('\n').find((l) => l.startsWith('  ' + JSON.stringify(key) + ':')) || ''; const at = row.indexOf('": "'); return at < 0 ? '' : row.slice(at + 4).replace(/",\s*$/, ''); };
 const CJK = /[぀-ヿ一-鿿]/;
 ok(OPS.includes(`if (d && d.code === 'upload_target_stands') return t('${KEYS[0]}', { name: p.name || '' });`) && f1.body.error === KEYS[0].replace('{name}', 'b.txt')
@@ -208,6 +208,20 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
   && JSON.stringify(k4.r) === JSON.stringify({ sent: ['new.txt'], overwrite: false, skipped: ['report.docx', 'proj'] }) && k4.dialogs === 1 && k5.r.overwrite === true && k5.r.sent.length === 3
   && JSON.stringify(k6.asks) === JSON.stringify([2000, 500]) && k6.r.sent.length === 2500 && k1r.r.sent && k1r.r.sent.length === 3,
   `⑬ the ask itself: a check that throws or answers a 404 page ⇒ «${k1.r.error}», nothing sent, no question; nothing standing ⇒ no question, every file; Cancel ⇒ «${(k4.r.skipped || []).join('», «')}» left out, «new.txt» sent; Overwrite ⇒ every file with the word; 2 500 names ⇒ checks of ${k6.asks.join(' + ')} — RED (a failed check read as «nothing stands»): ${k1r.r.sent && k1r.r.sent.length} files sent unasked`, JSON.stringify({ k1, k2: k2.r, k4: k4.r, k6: k6.asks }));
+
+// ⑬b (主开发 r6992 (a) / (b) / (c), from the pictures): THE SHARED HALF of every «Overwrite?» — one name «exists», several «exist» (the
+// upload's ask, a paste, a cut-paste: one wording); a paste the person's Cancel left out is said in the upload's own words, never a
+// failure; the paste's folder sentence only for a folder (text pins: the explorer is not loaded in node)
+{
+  const wordsOf = (text) => { const ctx = vm.createContext({ t: (k, p) => k.replace(/\{(\w+)\}/g, (_, x) => (p && p[x] != null ? p[x] : `{${x}}`)), listNames: PLAN.listNames }); vm.runInContext(askCode(text) + '\nglobalThis.__sw = standsWords; globalThis.__np = notPastedWords;', ctx); return { one: ctx.__sw(['a.txt']), two: ctx.__sw(['a.txt', 'b.txt']), np: ctx.__np(['a.txt']) }; };
+  const ALWAYS_MANY = anchored(ASK_SRC, "  return names.length === 1 ? t('{names} already exists here. Overwrite existing item(s)?', { names: listNames(names) }) : t('{names} already exist here. Overwrite existing item(s)?', { names: listNames(names) });", "  return t('{names} already exist here. Overwrite existing item(s)?', { names: listNames(names) });", 'one wording for one name and many');
+  const w = wordsOf(ASK_SRC), wr = wordsOf(ALWAYS_MANY);
+  const OPS_TEXT = src('src/lib/file-explorer-ops.js');
+  ok(w.one === '«a.txt» already exists here. Overwrite existing item(s)?' && w.two === '«a.txt», «b.txt» already exist here. Overwrite existing item(s)?' && w.np === 'Not pasted (already here): «a.txt»' && wr.one.includes('already exist here')
+    && OPS_TEXT.includes('if (!overwriteAll) { declined.push(base); continue; }') && OPS_TEXT.includes("const declinedWords = declined.length ? notPastedWords(declined) : '';") && OPS_TEXT.includes('else if (declined.length) showToast((done ? t(') && !OPS_TEXT.includes('if (!overwriteAll) { failed++; continue; }')   // stale-pins: kept (an absence check: a Cancel is no failure)
+    && OPS_TEXT.includes("message: standsWords([base]) + (folder ? ' ' + (replaces ? t('A folder is replaced: the one standing here is removed once the moved one has landed.') : t('A folder is merged: files with the same name are replaced; every other file in it stays.')) : '')") && OPS_TEXT.includes("const folder = (clip.dirs || []).includes(src);"),
+    `⑬b one name: «${w.one}»; two: «${w.two}»; a paste's Cancel: «${w.np}» — RED (one wording for one and many): «${wr.one}»; (text pins) a paste's Cancel is left out and said, never counted a failure; one wording on every road, the folder sentence only for a folder`, { w, wr });
+}
 
 console.log('⑭ the explorer\'s retry arithmetic');
 const NAMES = ['one.txt', 'two.txt', 'three.txt', 'four.txt'];
