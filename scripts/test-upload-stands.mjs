@@ -255,7 +255,7 @@ ok(f17.code === 200 && f17.x === 'X\n' && !f17.isLink && f17r.code === 400 && f1
   `⑰ «proj» (a folder) moved with Overwrite onto «proj», a link to nothing: the move-over road — the link set aside, the folder in its place (${f17.code}) — RED (a test following the link): a plain rename, ${f17r.code} «${String(f17r.error).slice(0, 40)}…», the link kept`, JSON.stringify({ f17, f17r }));
 
 console.log('⑱ Overwrite onto a link to a file outside the folder');
-const THROUGH = require(MC.write(WORKER_REL, anchored(src(WORKER_REL), "    stageCopy(s, d, tag);", "    fs.copyFileSync(s, d);", 'a copy that writes through the link'), 'through'));
+const THROUGH = require(MC.write(WORKER_REL, anchored(src(WORKER_REL), "      else stageCopy(s, d, tag);", "      else fs.copyFileSync(s, d);", 'a copy that writes through the link'), 'through'));
 const outside = async (Wx) => { const d = scene(), out = path.join(d, 'outside.txt'), b = path.join(d, 'dest', 'b.txt'); fs.writeFileSync(out, 'OUTSIDE, untouched\n'); fs.symlinkSync(out, b); const res = await upload(LIVE.upload, Wx, d, [['b.txt', 'the upload\n']], { overwrite: true }); let isLink = false; try { isLink = fs.lstatSync(b).isSymbolicLink(); } catch { } return { code: res.code, out: read(out), b: read(b), isLink }; };
 const f18 = await outside(W), f18r = await outside(THROUGH);
 ok(f18.code === 200 && f18.out === 'OUTSIDE, untouched\n' && !f18.isLink && f18.b === 'the upload\n' && f18r.out === 'the upload\n',

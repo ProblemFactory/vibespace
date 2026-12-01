@@ -261,10 +261,11 @@ try {
       // there: the hub's file (a real file: the transfer reads its kind first) onto m1's «dl», a link to nothing
       const mine = path.join(sc.d, 'mine.txt'); fs.writeFileSync(mine, 'the hub\'s file\n'); fs.symlinkSync('nowhere', path.join(sc.home, 'dl'));
       const there = await call(fns.move, sc, m, { src: mine, dest: path.join(sc.home, 'dl'), srcHost: '', destHost: 'm1', overwrite: false });
-      // here: m1's file onto the hub's «dh», a link to nothing (an async lstat — never a synchronous test on the hub's loop)
-      fs.mkdirSync(path.dirname(sc.onHub(path.join(sc.home, 'dh'))), { recursive: true }); fs.symlinkSync('nowhere', sc.onHub(path.join(sc.home, 'dh')));
+      // here: m1's file onto the hub's «dh», a link to nothing — planted where the route's OWN async lstat reads (the 427 form tests this
+      // machine's name by an lstat on the hub's loop, never through the pool: this harness maps only the pool's calls to the hub's root)
+      fs.symlinkSync('nowhere', path.join(sc.home, 'dh'));
       const here = await call(fns.move, sc, m, { src: path.join(sc.home, 'proj/a.txt'), dest: path.join(sc.home, 'dh'), srcHost: 'm1', destHost: '', overwrite: false });
-      let thereLink = null, hereLink = null; try { thereLink = fs.readlinkSync(path.join(sc.home, 'dl')); } catch { } try { hereLink = fs.readlinkSync(sc.onHub(path.join(sc.home, 'dh'))); } catch { }
+      let thereLink = null, hereLink = null; try { thereLink = fs.readlinkSync(path.join(sc.home, 'dl')); } catch { } try { hereLink = fs.readlinkSync(path.join(sc.home, 'dh')); } catch { }
       return { there: there.code, thereErr: there.body && there.body.error, here: here.code, hereErr: here.body && here.body.error, thereLink, hereLink, stood: sc.calls.pool.some((c) => c.op === 'standing') };
     };
     const b8 = await between(LIVE), b8r = await between(BETWEEN0);
