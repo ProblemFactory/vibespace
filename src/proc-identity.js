@@ -79,9 +79,11 @@ function statOf(pid, opts) {
   catch (e) { return e && (e.code === 'ENOENT' || e.code === 'ESRCH') ? null : undefined; }
 }
 /** The no-/proc rung: `ps -o stat= -o lstart= -p <pid>` → { ran, state, lstart } (lstart null = no such pid). */
-function psOf(pid, opts) {
+/** B-0bd4 U1 (r6855): the release's way to read an older 'p' birth — THIS reader's own locale and zone, by name (never its whole env) */
+function psOwnEnv() { const e = { PATH: process.env.PATH || '/usr/bin:/bin' }; for (const k of ['LANG', 'LC_ALL', 'LC_TIME', 'TZ']) if (process.env[k]) e[k] = process.env[k]; return e; }
+function psOf(pid, opts, ownEnv) {   // ownEnv: read the release's way (this reader's own locale and zone) — an older 'p' record (r6855)
   if (opts && typeof opts.ps === 'function') return opts.ps(Number(pid));
-  const r = spawnSync('ps', ['-o', 'stat=', '-o', 'lstart=', '-p', String(Number(pid))], { encoding: 'utf8', timeout: 3000, env: psBirthEnv() });   // B-0bd4 U1 (L-mac): the C locale and UTC
+  const r = spawnSync('ps', ['-o', 'stat=', '-o', 'lstart=', '-p', String(Number(pid))], { encoding: 'utf8', timeout: 3000, env: ownEnv ? psOwnEnv() : psBirthEnv() });   // B-0bd4 U1 (L-mac): the C locale and UTC (an older 'p' record: the release's way)
   if (r.error) return { ran: false, state: null, lstart: null };
   const out = String(r.stdout || '').trim();
   if (!out) return { ran: true, state: null, lstart: null };
@@ -164,7 +166,7 @@ function judge(identity, opts) {
     return { verdict: r[0] === 'Z' ? 'zombie' : 'same', cur };
   }
   if (!rec.lstart) return { verdict: rec.starttime == null ? 'unknown-identity' : 'unknown', cur: null };
-  const p = psOf(rec.pid, opts);
+  const p = psOf(rec.pid, opts, rec.lform === 'p');   // B-0bd4 U1 (r6855): an earlier release's text read again ITS way
   if (!p.ran) return { verdict: 'unknown', cur: null };
   if (!p.lstart) return { verdict: 'gone', cur: null };
   // B-0bd4 U1 (L-mac): only a text read the same way (the C locale and UTC: lform 'u') can name ANOTHER process; any other text
@@ -534,15 +536,22 @@ function startTokenOf(pid, io) {   // io = { read, ps, procfs } — a suite's st
   return { token: '', unread: true };
 }
 function startToken(pid) { return startTokenOf(pid).token; }
+/** B-0bd4 U1 (主开发 r6855, THE UPDATE ITSELF): an EARLIER release recorded 'p' + `ps -o lstart=` read in ITS reader's own locale and
+ *  zone — read again that way (this reader's own env), its spaces folded: equal ⇒ the same process (still ours after the update);
+ *  a text that differs is unknown, never another process (L-mac) */
+function legacyLstartOf(pid, io) {
+  try { const r = ((io && io.ps) || spawnSync)('ps', ['-p', String(pid), '-o', 'lstart='], { encoding: 'utf-8', timeout: 3000 }); return String(r.stdout || '').trim().replace(/\s+/g, ' '); } catch { return ''; }
+}
 /** This box's boot id ('' with no procfs) — recorded beside a token: a reboot ends every process a record names. */
 function bootToken() { try { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf-8').trim(); } catch { return ''; } }
 /** A RECORDED birth (startToken's form) against the pid now → same | zombie | pid-recycled | gone | unknown-identity
  *  (no birth recorded) | unknown (the recorded rung is not readable here). Only `same` may be signalled. */
-function tokenVerdict(pid, token, bootId) {
+function tokenVerdict(pid, token, bootId, io) {
   if (!(Number(pid) > 1) || !token) return 'unknown-identity';
   if (bootId) { const b = bootToken(); if (b && b !== bootId) return 'gone'; }
-  const read = startTokenOf(pid), cur = read.token;
+  const read = startTokenOf(pid, io), cur = read.token;
   if (!cur) return read.unread ? 'unknown' : 'gone';   // B-0bd4 U1: an unread birth is never «gone»
+  if (String(token)[0] === 'p' && cur[0] === 'u') { const t = legacyLstartOf(pid, io); return t && t === String(token).slice(1).trim().replace(/\s+/g, ' ') ? 'same' : 'unknown'; }   // r6855
   if (cur[0] !== String(token)[0]) return 'unknown';
   if (cur !== String(token)) return 'pid-recycled';
   try { const st = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8'); if (st[st.lastIndexOf(')') + 2] === 'Z') return 'zombie'; } catch { }
@@ -558,13 +567,21 @@ function tokenVerdict(pid, token, bootId) {
 async function tokenVerdicts(list, { procfs = process.platform === 'linux' && hasProc(), listing = processListing } = {}) {
   const items = Array.isArray(list) ? list : [];
   if (procfs) return items.map((x) => tokenVerdict(x && x.pid, x && x.token, x && x.bootId));
-  let rows = null;
-  if (items.some((x) => x && Number(x.pid) > 1 && x.token)) { try { rows = await listing(); } catch { rows = null; } }
+  let rows = null, own = null;
+  if (items.some((x) => x && Number(x.pid) > 1 && x.token && String(x.token)[0] !== 'p')) { try { rows = await listing(); } catch { rows = null; } }
+  // B-0bd4 U1 (r6855): an earlier release's 'p' births — ONE listing read the release's way (this reader's own locale and zone)
+  if (items.some((x) => x && Number(x.pid) > 1 && String(x.token || '')[0] === 'p')) { try { own = await listing({ own: true }); } catch { own = null; } }
   const norm = (t) => String(t || '').trim().replace(/\s+/g, ' ');
   return items.map((x) => {
     if (!x || !(Number(x.pid) > 1) || !x.token) return 'unknown-identity';
-    if (!(rows instanceof Map) || !rows.size) return 'unknown';
     const t = String(x.token);
+    if (t[0] === 'p') {   // equal ⇒ the same process; a text that differs is unknown, never another (L-mac)
+      if (!(own instanceof Map) || !own.size) return 'unknown';
+      const orow = own.get(Number(x.pid));
+      if (!orow) return 'gone';
+      return norm(orow.lstart) !== norm(t.slice(1)) ? 'unknown' : (/Z/.test(String(orow.stat || '')) ? 'zombie' : 'same');
+    }
+    if (!(rows instanceof Map) || !rows.size) return 'unknown';
     if (t[0] !== 'u') return 'unknown';   // a birth another rung recorded (a procfs's ticks), or an older 'p' text read in its writer's locale and zone (B-0bd4 U1), is not readable here
     const row = rows.get(Number(x.pid));
     if (!row) return 'gone';
@@ -574,10 +591,10 @@ async function tokenVerdicts(list, { procfs = process.platform === 'linux' && ha
 }
 /** ONE `ps` listing of every process — pid, state, start (startToken's off-procfs rung, the same env: the same words) → Map, or null
  *  when it failed, passed its bound or listed nothing */
-function processListing({ timeoutMs = 3000 } = {}) {
+function processListing({ timeoutMs = 3000, own = false } = {}) {   // own: the release's way (this reader's own env) — r6855
   return new Promise((resolve) => {
     try {
-      execFile('ps', ['-A', '-o', 'pid=,stat=,lstart='], { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, env: psBirthEnv() }, (err, stdout) => {   // B-0bd4 U1: the birth's own reading (C, UTC)
+      execFile('ps', ['-A', '-o', 'pid=,stat=,lstart='], { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, env: own ? psOwnEnv() : psBirthEnv() }, (err, stdout) => {   // B-0bd4 U1: the birth's own reading (C, UTC); an older 'p' birth the release's way
         if (err) { resolve(null); return; }
         const m = new Map();
         for (const line of String(stdout || '').split('\n')) { const r = /^\s*(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line); if (r) m.set(Number(r[1]), { stat: r[2], lstart: r[3] }); }
@@ -622,6 +639,10 @@ function procIdentityShellFns() {
     if [ -n "$vs_sp_ps" ]; then vs_sp_cur=u$vs_sp_ps; elif [ "$vs_sp_rc" != 1 ]; then VS_SAME_WHY=unknown; return 1; fi
   fi
   [ -n "$vs_sp_cur" ] || { VS_SAME_WHY=gone; return 1; }
+  case "$vs_sp_cur" in u*) case "$2" in p*)
+    vs_sp_old=$(ps -p "$1" -o lstart= 2>/dev/null | sed 's/^ *//;s/ *$//;s/  */ /g'); vs_sp_tok=$(printf '%s\\n' "$2" | sed 's/^p//;s/^ *//;s/ *$//;s/  */ /g')
+    if [ -n "$vs_sp_old" ] && [ "$vs_sp_old" = "$vs_sp_tok" ]; then VS_SAME_WHY=same; return 0; fi
+    VS_SAME_WHY=unknown; return 1;; esac;; esac
   case "$vs_sp_cur" in l*) case "$2" in l*) ;; *) VS_SAME_WHY=unknown; return 1;; esac;; *) case "$2" in u*) ;; *) VS_SAME_WHY=unknown; return 1;; esac;; esac
   [ "$vs_sp_cur" = "$2" ] || { VS_SAME_WHY=pid-recycled; return 1; }
   [ "$vs_sp_state" = Z ] && { VS_SAME_WHY=zombie; return 1; }

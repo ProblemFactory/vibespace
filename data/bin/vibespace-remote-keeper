@@ -121,15 +121,22 @@ function startTokenOf(pid, io) {   // io = { read, ps, procfs } — a suite's st
   return { token: '', unread: true };
 }
 function startToken(pid) { return startTokenOf(pid).token; }
+/** B-0bd4 U1 (主开发 r6855, THE UPDATE ITSELF): an EARLIER release recorded 'p' + `ps -o lstart=` read in ITS reader's own locale and
+ *  zone — read again that way (this reader's own env), its spaces folded: equal ⇒ the same process (still ours after the update);
+ *  a text that differs is unknown, never another process (L-mac) */
+function legacyLstartOf(pid, io) {
+  try { const r = ((io && io.ps) || spawnSync)('ps', ['-p', String(pid), '-o', 'lstart='], { encoding: 'utf-8', timeout: 3000 }); return String(r.stdout || '').trim().replace(/\s+/g, ' '); } catch { return ''; }
+}
 /** This box's boot id ('' with no procfs) — recorded beside a token: a reboot ends every process a record names. */
 function bootToken() { try { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf-8').trim(); } catch { return ''; } }
 /** A RECORDED birth (startToken's form) against the pid now → same | zombie | pid-recycled | gone | unknown-identity
  *  (no birth recorded) | unknown (the recorded rung is not readable here). Only `same` may be signalled. */
-function tokenVerdict(pid, token, bootId) {
+function tokenVerdict(pid, token, bootId, io) {
   if (!(Number(pid) > 1) || !token) return 'unknown-identity';
   if (bootId) { const b = bootToken(); if (b && b !== bootId) return 'gone'; }
-  const read = startTokenOf(pid), cur = read.token;
+  const read = startTokenOf(pid, io), cur = read.token;
   if (!cur) return read.unread ? 'unknown' : 'gone';   // B-0bd4 U1: an unread birth is never «gone»
+  if (String(token)[0] === 'p' && cur[0] === 'u') { const t = legacyLstartOf(pid, io); return t && t === String(token).slice(1).trim().replace(/\s+/g, ' ') ? 'same' : 'unknown'; }   // r6855
   if (cur[0] !== String(token)[0]) return 'unknown';
   if (cur !== String(token)) return 'pid-recycled';
   try { const st = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8'); if (st[st.lastIndexOf(')') + 2] === 'Z') return 'zombie'; } catch { }

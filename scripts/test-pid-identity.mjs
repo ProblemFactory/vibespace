@@ -479,8 +479,22 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   const LF = require(path.join(tmp, 'proc-identity-text-recycled.js'));
   const lfv = LF.judge(LF.identityFromToken(4242, 'p' + T1, ''), { procRoot: noproc2, ps: () => ({ ran: true, state: 'S', lstart: T2 }) }).verdict;
   ok(lfSrc !== src && lfv === 'pid-recycled', `CONTROL: a judge that calls any differing text another process answers «${lfv}» for an older text — RED`);
-  const TV = await PI.tokenVerdicts([{ pid: 11, token: 'u' + T1 }, { pid: 12, token: 'u' + T1 }, { pid: 13, token: 'p' + T1 }, { pid: 14, token: 'u' + T1 }], { procfs: false, listing: async () => new Map([[11, { stat: 'S', lstart: T1 }], [12, { stat: 'S', lstart: T2 }], [13, { stat: 'S', lstart: T1 }]]) });
-  ok(TV.join() === 'same,pid-recycled,unknown,gone', `the one listing: u same · u another · an older p unknown · not listed gone (${TV.join(', ')})`);
+  // r6855 THE UPDATE ITSELF: an earlier release's 'p' birth is compared with a listing read ITS way (this reader's own locale and zone)
+  const L15 = 'Mon Nov 30 15:04:51 2026', L16 = 'Mon Nov 30 15:04:52 2026';   // the same instants in the reader's own zone
+  const cMap = new Map([[11, { stat: 'S', lstart: T1 }], [12, { stat: 'S', lstart: T2 }], [13, { stat: 'S', lstart: T1 }], [15, { stat: 'S', lstart: T1 }]]);
+  const oMap = new Map([[11, { stat: 'S', lstart: L15 }], [12, { stat: 'S', lstart: L16 }], [13, { stat: 'S', lstart: L15 }], [15, { stat: 'S', lstart: L15 }]]);
+  const TV = await PI.tokenVerdicts([{ pid: 11, token: 'u' + T1 }, { pid: 12, token: 'u' + T1 }, { pid: 13, token: 'p' + L15 }, { pid: 14, token: 'u' + T1 }, { pid: 15, token: 'p' + L16 }], { procfs: false, listing: async (o) => (o && o.own ? oMap : cMap) });
+  ok(TV.join() === 'same,pid-recycled,same,gone,unknown', `the listings: u same · u another · an earlier release's p, equal read its way → SAME (still ours after the update) · not listed gone · a p that differs → unknown, never another (${TV.join(', ')})`);
+  // …and one record at a time (tokenVerdict): the C/UTC read says 'u', the release's way reads the p birth again
+  const psBoth = (cmd, args, o) => ({ status: 0, error: null, stdout: (o && o.env && o.env.TZ === 'UTC0' ? T1 : L15) + '\n' });
+  const tvP = (tok) => PI.tokenVerdict(99999998, tok, '', { read: readSeq(errOf('ENOENT')), procfs: false, ps: psBoth });
+  const TP = [tvP('p' + L15), tvP('p' + 'Mon Nov 30  15:04:51 2026'), tvP('p' + L16), tvP('u' + T1), tvP('u' + T2)];
+  ok(TP.join() === 'same,same,unknown,same,pid-recycled', `tokenVerdict: a release-form p birth equal read its way → same (spaces folded); differing → unknown; u compared with u (${TP.join(', ')})`);
+  const nopSrc = editAnchor(src, "  if (String(token)[0] === 'p' && cur[0] === 'u') { const t = legacyLstartOf(pid, io); return t && t === String(token).slice(1).trim().replace(/\\s+/g, ' ') ? 'same' : 'unknown'; }   // r6855\n", '', 'src/proc-identity.js');
+  fs.writeFileSync(path.join(tmp, 'proc-identity-no-release-p.js'), nopSrc);
+  const NOP = require(path.join(tmp, 'proc-identity-no-release-p.js'));
+  const tvNop = NOP.tokenVerdict(99999998, 'p' + L15, '', { read: readSeq(errOf('ENOENT')), procfs: false, ps: psBoth });
+  ok(nopSrc !== src && tvNop === 'unknown', `CONTROL (r6855): a reader that cannot read an earlier release's p birth its way answers «${tvNop}» — the process that release started is orphaned by the update — RED`);
   // (4) r6740: a device agent is ended by ITS OWN birth record, never its pid file's number — no record, or one with no birth: nothing sent
   const E = await import('./lib/ends-by-identity.mjs');
   const A1 = sleeper(), A2 = sleeper(); await new Promise((r) => setTimeout(r, 50));
