@@ -135,7 +135,7 @@ function remoteReadScript(dir) {
     `cd -- ${shq(dir)} 2>/dev/null || { printf '@@NODIR\\n'; exit 0; }`,
     `[ -d . ] || { printf '@@NODIR\\n'; exit 0; }`,
     `printf '@@VSD1\\n'; t=0; h=0; a=0`,
-    `emit() { s=$(wc -c < "$1" 2>/dev/null | tr -d ' '); [ -n "$s" ] || return 0; m=$(stat -c %Y -- "$1" 2>/dev/null || stat -f %m -- "$1" 2>/dev/null || echo 0); nb=$(printf '%s' "$1" | base64 | tr -d '\\n'); if [ "$s" -le ${M.LIMITS.artboardBytes} ] && [ $((t + s)) -le ${M.LIMITS.readBytes} ]; then t=$((t + s)); printf '@@F %s %s %s 1\\n' "$s" "$m" "$nb"; base64 < "$1"; printf '@@E\\n'; else printf '@@F %s %s %s 0\\n' "$s" "$m" "$nb"; fi; }`,
+    `emit() { s=$(wc -c < "$1" 2>/dev/null | tr -d ' '); [ -n "$s" ] || return 0; m=$(stat -c %Y -- "$1" 2>/dev/null); case $m in ""|*[!0-9]*) m=$(stat -f %m -- "$1" 2>/dev/null) ;; esac; case $m in ""|*[!0-9]*) m=0 ;; esac; nb=$(printf '%s' "$1" | base64 | tr -d '\\n'); if [ "$s" -le ${M.LIMITS.artboardBytes} ] && [ $((t + s)) -le ${M.LIMITS.readBytes} ]; then t=$((t + s)); printf '@@F %s %s %s 1\\n' "$s" "$m" "$nb"; base64 < "$1"; printf '@@E\\n'; else printf '@@F %s %s %s 0\\n' "$s" "$m" "$nb"; fi; }`,
     `[ -L ${M.USER_FILE} ] && printf '@@ULINK\\n'`,
     `for f in design.json ${M.USER_FILE} ${HTML_GLOB}; do [ -f "$f" ] && [ ! -L "$f" ] || continue; case "$f" in design.json|${M.USER_FILE}) ;; *) h=$((h + 1)) ;; esac; [ $h -le ${M.LIMITS.artboards} ] && emit "$f"; done`,
     `for f in ${IMAGE_GLOBS.join(' ')}; do [ -f "$f" ] && [ ! -L "$f" ] || continue; a=$((a + 1)); [ $a -le ${ASSETS_PER_READ} ] && emit "$f"; done`,
@@ -177,7 +177,7 @@ function remoteMetaScript(dir) {
     `cd -- ${shq(dir)} 2>/dev/null || { printf '@@NODIR\\n'; exit 0; }`,
     `printf '@@VSD1\\n'`,
     `[ -L ${M.USER_FILE} ] && printf '@@ULINK\\n'`,
-    `for f in ${M.MANIFEST_FILE} ${M.USER_FILE}; do [ -f "$f" ] && [ ! -L "$f" ] || continue; s=$(wc -c < "$f" 2>/dev/null | tr -d ' '); [ -n "$s" ] || continue; m=$(stat -c %Y -- "$f" 2>/dev/null || stat -f %m -- "$f" 2>/dev/null || echo 0); nb=$(printf '%s' "$f" | base64 | tr -d '\\n'); if [ "$s" -le ${M.LIMITS.artboardBytes} ]; then printf '@@F %s %s %s 1\\n' "$s" "$m" "$nb"; base64 < "$f"; printf '@@E\\n'; else printf '@@F %s %s %s 0\\n' "$s" "$m" "$nb"; fi; done`,
+    `for f in ${M.MANIFEST_FILE} ${M.USER_FILE}; do [ -f "$f" ] && [ ! -L "$f" ] || continue; s=$(wc -c < "$f" 2>/dev/null | tr -d ' '); [ -n "$s" ] || continue; m=$(stat -c %Y -- "$f" 2>/dev/null); case $m in ""|*[!0-9]*) m=$(stat -f %m -- "$f" 2>/dev/null) ;; esac; case $m in ""|*[!0-9]*) m=0 ;; esac; nb=$(printf '%s' "$f" | base64 | tr -d '\\n'); if [ "$s" -le ${M.LIMITS.artboardBytes} ]; then printf '@@F %s %s %s 1\\n' "$s" "$m" "$nb"; base64 < "$f"; printf '@@E\\n'; else printf '@@F %s %s %s 0\\n' "$s" "$m" "$nb"; fi; done`,
     `printf '@@HTML 0\\n@@END\\n'`,
   ].join('\n');
 }

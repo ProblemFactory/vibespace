@@ -333,7 +333,8 @@ function buildRemoteTranscriptProbe(cids) {
 const REMOTE_SCRIPT = (cids, sc = scenes()) => `
 probe_transcript() {
   echo "--- $1 [$2]"
-  stat -c 'size=%s mtime=%y' "$1" 2>/dev/null || stat -f 'size=%z mtime=%Sm' "$1" 2>/dev/null
+  # r6759 (the stat forms): each form asked on its own, taken only when it starts «size=<digit>» (GNU's -f is the file system's form)
+  vs_v=$(stat -c 'size=%s mtime=%y' -- "$1" 2>/dev/null); case $vs_v in size=[0-9]*) ;; *) vs_v=$(stat -f 'size=%z mtime=%Sm' -- "$1" 2>/dev/null) ;; esac; case $vs_v in size=[0-9]*) printf '%s\\n' "$vs_v" ;; esac
   echo "lines=$(wc -l < "$1" 2>/dev/null)"
   echo "sha256=$( (sha256sum "$1" 2>/dev/null || shasum -a 256 "$1" 2>/dev/null) | awk '{print $1}')"
   echo "lastts=$(tail -c 20000 "$1" 2>/dev/null | grep -ao '"timestamp":"[^"]*"' | tail -3 | tr '\\n' ' ')"

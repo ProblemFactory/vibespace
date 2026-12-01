@@ -1492,8 +1492,11 @@ class HostManager {
       // the 2.114.1 identity class: a cached roles-derived orgEmail OLDER than
       // the creds file describes the PREVIOUS login and must not be preferred
       // (real report: on-host /login switch kept showing the old account 2h).
-      + `M=$(stat -c %Y "$HOME/.claude/.credentials.json" 2>/dev/null || stat -f %m "$HOME/.claude/.credentials.json" 2>/dev/null); echo "CMT:$M"; `
-      + `MX=$(stat -c %Y "$HOME/.codex/auth.json" 2>/dev/null || stat -f %m "$HOME/.codex/auth.json" 2>/dev/null); echo "XMT:$MX"; `
+      // 主开发 r6759 (the stat forms): each form asked ON ITS OWN and only digits taken — on GNU `-f` is the FILE SYSTEM's form: a `-c` that
+      // failed (a stat without it: a minimal busybox) fell into it and its text stood where a time was read
+      + `vsmt(){ vs_v=$(stat -c %Y -- "$1" 2>/dev/null); case $vs_v in ""|*[!0-9]*) vs_v=$(stat -f %m -- "$1" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9]*) return 1 ;; esac; printf '%s' "$vs_v"; }; `
+      + `M=$(vsmt "$HOME/.claude/.credentials.json"); echo "CMT:$M"; `
+      + `MX=$(vsmt "$HOME/.codex/auth.json"); echo "XMT:$MX"; `
       // Per-account subscription logins held ON the host (2.199.0): isolated
       // creds dirs under ~/.vibespace/subs/<acctId> minted by an on-host
       // login (or a past opt-in ship) — a session picking that account runs
@@ -3493,7 +3496,10 @@ class HostManager {
         this._warnDegradeOnce(id, `[hosts] ${id}: data-plane transcript fetch failed (${e2 && e2.message || e2}) — falling back to the ssh rung`);
       }
     }
-    const probe = `f=$(find ${root} ${findExpr} 2>/dev/null | sort | head -1); [ -n "$f" ] && { stat -c '%s %Y' "$f" 2>/dev/null || stat -f '%z %m' "$f"; } && echo "$f"`;
+    // 主开发 r6759 (the stat forms): each form asked ON ITS OWN and only «<digits> <digits>» taken, wc the size's fallback (its time then 0);
+    // A FORM's FAILURE IS NEVER THE MACHINE's: the probe always ends 0 — `_ssh` rejects any other end and the catch below reads that as
+    // «host unreachable» (a minute's down memo, the stale transcript served). «Nothing found» ends 0 too: it reaches «gone remotely» below
+    const probe = `f=$(find ${root} ${findExpr} 2>/dev/null | sort | head -1); if [ -n "$f" ]; then vs_v=$(stat -c '%s %Y' -- "$f" 2>/dev/null); case $vs_v in ""|*[!0-9' ']*) vs_v=$(stat -f '%z %m' -- "$f" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9' ']*) vs_n=$(wc -c 2>/dev/null < "$f") && vs_v="$(($vs_n)) 0" || vs_v= ;; esac; [ -n "$vs_v" ] && printf '%s\\n%s\\n' "$vs_v" "$f"; fi; exit 0`;
     let out;
     try {
       out = (await this._ssh(h, probe, { timeoutMs: 15000 })).toString().trim();
@@ -3687,7 +3693,7 @@ class HostManager {
     const script = `P="$HOME/.claude/projects"; S=""; D=""; ${targeted}`
       + `[ -n "$S" ] || S=$(find "$P" -maxdepth 4 -name ${JSON.stringify(runId + '.json')} -path '*/workflows/*' 2>/dev/null | head -1); `
       + `[ -n "$D" ] || D=$(find "$P" -maxdepth 5 -name ${JSON.stringify(runId)} -type d -path '*/subagents/workflows/*' 2>/dev/null | head -1); `
-      + `mt(){ stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null; }; `
+      + `mt(){ vs_v=$(stat -c %Y -- "$1" 2>/dev/null); case $vs_v in ""|*[!0-9]*) vs_v=$(stat -f %m -- "$1" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9]*) return 1 ;; esac; printf '%s\\n' "$vs_v"; }; `   // r6759: each form on its own, digits only
       + `echo "SNAPMT:$( [ -n "$S" ] && mt "$S" )"; `
       + `echo "JMT:$( [ -n "$D" ] && mt "$D/journal.jsonl" )"; `
       + `echo "AMT:$( [ -n "$D" ] && for f in "$D"/agent-*.jsonl; do [ -f "$f" ] && mt "$f"; done | sort -n | tail -1 )"; `

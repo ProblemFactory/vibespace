@@ -50,8 +50,10 @@ function sliceScript({ list = [], probes = [], files = false, index = false, nam
   L.push(`inm() { case "$NL$2$NL" in *"$NL$1$NL"*) return 0;; esac; return 1; }`);
   // r949: the HOME's real path, asked once of the home itself (only by the steps that walk it): the table holds real paths
   L.push(`RH=; rh() { [ -n "$RH" ] && return 0; RH=$(cd -P "$H" 2>/dev/null && pwd -P) || RH=$H; RH=\${RH%/}; }`);
-  L.push(`mt() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null; }`);
-  L.push(`sz() { stat -c %s "$1" 2>/dev/null || stat -f %z "$1" 2>/dev/null; }`);
+  // 主开发 r6759 (the stat forms): each form asked ON ITS OWN and only digits taken — on GNU `-f` is the FILE SYSTEM's form: a `-c` that
+  // failed (a stat without it: a minimal busybox) put its text where a time or a size was read
+  L.push(`mt() { vs_v=$(stat -c %Y -- "$1" 2>/dev/null); case $vs_v in ""|*[!0-9]*) vs_v=$(stat -f %m -- "$1" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9]*) return 1 ;; esac; printf '%s\\n' "$vs_v"; }`);
+  L.push(`sz() { vs_v=$(stat -c %s -- "$1" 2>/dev/null); case $vs_v in ""|*[!0-9]*) vs_v=$(stat -f %z -- "$1" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9]*) return 1 ;; esac; printf '%s\\n' "$vs_v"; }`);
   // B-99b9: a child that IS a mount point, and every child of an autofs folder, BY NAME ONLY (no test of it); a link's target as
   // read (never tested, never followed); a name with a tab or a newline never listed
   L.push(`ls1() { d=$1; f=$2; k=$3; if [ ! -d "$d" ]; then printf 'X\\t%s\\n' "$d"; return; fi; p=\${d%/}; rp=$(cd -P "$d" 2>/dev/null && pwd -P) || rp=$p; rp=\${rp%/}; au=0; { inm "$d" "$AP" || inm "\${rp:-/}" "$AP"; } && au=1; g=0; [ $au = 1 ] || [ -L "$d/.git" ] || { [ -e "$d/.git" ] && g=1; }; printf 'D\\t%s\\t%s\\t%s\\n' "$d" "$(mt "$d")" "$g"; n=0; p=\${d%/}; `

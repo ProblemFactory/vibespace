@@ -64,8 +64,11 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
   if (!dm) throw new Error('device offline');
   const BY = 'system:ctx-sync'; // lane device-act-audit: the Task Group context folder's two-way sync
   const inv = await dm.runCmd('sh', ['-c',
+    // 主开发 r6759 (the stat forms): each form asked ON ITS OWN and only digits taken (0 when neither gives them, as before) — on GNU `-f`
+    // is the FILE SYSTEM's form: a `-c` that failed put its text in the time's column
+    `vsmt(){ vs_v=$(stat -c %Y -- "$1" 2>/dev/null); case $vs_v in ""|*[!0-9]*) vs_v=$(stat -f %m -- "$1" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9]*) vs_v=0 ;; esac; printf '%s' "$vs_v"; }; ` +
     `mkdir -p ${shq(remoteDir)}; cd ${shq(remoteDir)} && find . -type f ! -path './.vibespace/*' 2>/dev/null | while IFS= read -r f; do ` +
-    `printf '%s\\t%s\\t%s\\n' "$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null || echo 0)" ` +
+    `printf '%s\\t%s\\t%s\\n' "$(vsmt "$f")" ` +
     `"$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f" 2>/dev/null) | cut -d' ' -f1)" "$f"; done`], { timeoutMs: 25000, by: BY });
   const remote = new Map(); // rel → {mt, sha}
   for (const line of String(inv?.stdout || '').split('\n')) {
