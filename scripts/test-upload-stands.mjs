@@ -218,9 +218,69 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
   const w = wordsOf(ASK_SRC), wr = wordsOf(ALWAYS_MANY);
   const OPS_TEXT = src('src/lib/file-explorer-ops.js');
   ok(w.one === '«a.txt» already exists here. Overwrite existing item(s)?' && w.two === '«a.txt», «b.txt» already exist here. Overwrite existing item(s)?' && w.np === 'Not pasted (already here): «a.txt»' && wr.one.includes('already exist here')
-    && OPS_TEXT.includes('if (!overwriteAll) { declined.push(base); continue; }') && OPS_TEXT.includes("const declinedWords = declined.length ? notPastedWords(declined) : '';") && OPS_TEXT.includes('else if (declined.length) showToast((done ? t(') && !OPS_TEXT.includes('if (!overwriteAll) { failed++; continue; }')   // stale-pins: kept (an absence check: a Cancel is no failure)
+    && OPS_TEXT.includes('if (!overwriteAll) { declined.push(base); continue; }') && OPS_TEXT.includes("const declinedWords = declined.length ? notPastedWords(declined) : '';") && OPS_TEXT.includes("if (!failed && declined.length) showToast((done ? pastedWords + ' — ' : '') + declinedWords") && !OPS_TEXT.includes('if (!overwriteAll) { failed++; continue; }')   // stale-pins: kept (an absence check: a Cancel is no failure)
     && OPS_TEXT.includes("message: standsWords([base]) + (folder ? ' ' + (replaces ? t('A folder is replaced: the one standing here is removed once the moved one has landed.') : t('A folder is merged: files with the same name are replaced; every other file in it stays.')) : '')") && OPS_TEXT.includes("const folder = (clip.dirs || []).includes(src);"),
     `⑬b one name: «${w.one}»; two: «${w.two}»; a paste's Cancel: «${w.np}» — RED (one wording for one and many): «${wr.one}»; (text pins) a paste's Cancel is left out and said, never counted a failure; one wording on every road, the folder sentence only for a folder`, { w, wr });
+}
+
+// ⑬c (主开发 r6999 / r7003): THE PASTE DOOR's WORDS name the folder it lands in — one item «Paste 1 item into «x»», several «Paste N
+// items into «x»», a long name cut in the middle BY WHAT A PERSON SEES AS ONE CHARACTER (an emoji's pair, a flag never split); the row menus offer it after Cut (one
+// row and several), only while the clipboard holds something (the window's menu: test-contributions). THE OFFER freezes the folder
+// when the menu is drawn (the press pastes there — verify-r6 E1), offers nothing before a folder is shown (never «/») and nothing for
+// a Cut back into its own folder. One item takes the singular (r7042 «Pasted 1 item»; the empty place's «Paste 1 item», a Copy's and
+// a Cut's toast); a Copy or a Cut tells the bar (its ⋯ comes in the regular class)
+{
+  const intoOf = (text) => { const ctx = vm.createContext({ t: (k, p) => k.replace(/\{(\w+)\}/g, (_, x) => (p && p[x] != null ? p[x] : `{${x}}`)), listNames: PLAN.listNames }); vm.runInContext(askCode(text) + '\nglobalThis.__in = pasteIntoWords; globalThis.__mc = middleCut;', ctx); const long = 'a'.repeat(30) + '-the-middle-' + 'z'.repeat(30); return { one: ctx.__in(1, 'proj'), many: ctx.__in(3, 'proj'), long: ctx.__in(2, long), cut: ctx.__mc(long), emo: ctx.__mc('\u{1F4C1}'.repeat(40)), flag: ctx.__mc(FLAG.repeat(40)) }; };
+  const FLAG = '\u{1F1EF}\u{1F1F5}';   // one flag: two code points, one character to a person
+  const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+  const NO_CUT = anchored(ASK_SRC, "  if (a.length <= max) return a.join('');", "  return a.join('');", 'a long name never cut');
+  const A_LINE = "  const s = String(name || ''), a = typeof Intl !== 'undefined' && Intl.Segmenter ? Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s), (g) => g.segment) : Array.from(s);";
+  const BY_UNITS = anchored(ASK_SRC, A_LINE, "  const s = String(name || ''), a = s.split('');", 'a name cut by UTF-16 units');
+  const BY_POINTS = anchored(ASK_SRC, A_LINE, "  const s = String(name || ''), a = Array.from(s);", 'a name cut by code points');
+  const p = intoOf(ASK_SRC), pr = intoOf(NO_CUT), pu = intoOf(BY_UNITS), pp = intoOf(BY_POINTS);
+  ok(p.one === 'Paste 1 item into «proj»' && p.many === 'Paste 3 items into «proj»' && p.cut.length === 32 && p.cut.includes('…') && p.cut.startsWith('aaaa') && p.cut.endsWith('zzzz') && p.long.includes(p.cut) && pr.cut.length > 32
+    && Array.from(p.emo).length === 32 && !LONE.test(p.emo) && LONE.test(pu.emo) && p.flag === FLAG.repeat(16) + '…' + FLAG.repeat(15) && pp.flag !== p.flag,
+    `⑬c one item: «${p.one}»; three: «${p.many}»; a long folder: «${p.long}» (cut to ${p.cut.length}); forty emoji cut to ${Array.from(p.emo).length} characters, no half pair; forty flags cut to 16 + 15 whole flags — RED: never cut (${pr.cut.length} characters); cut by UTF-16 units (a half pair: ${LONE.test(pu.emo)}); cut by code points (a flag split: ${pp.flag !== p.flag})`, { p, pr, pu, pp });
+  const OPS2 = src('src/lib/file-explorer-ops.js');
+  // the offer, as written: its method run over a stand-in explorer (its _here() the frozen snapshot)
+  const methodOf = (text, sig) => { const i = text.indexOf('    ' + sig + ' {'); const j = i < 0 ? -1 : text.indexOf('\n  },', i); return i < 0 || j < 0 ? '' : text.slice(i + 4, j + 4); };
+  const offerOf = (text) => { const m = methodOf(text, 'pasteOffer()'); return m ? vm.runInContext('(function ' + m + ')', vm.createContext({ pasteIntoWords: (n, f) => `${n}@${f}` })) : null; };
+  const FE = src('src/lib/file-explorer.js'), hereAt = FE.indexOf('  _here() {');
+  const realHere = hereAt < 0 ? null : vm.runInContext('(function ' + FE.slice(hereAt + 2, FE.indexOf('\n  }\n', hereAt) + 4) + ')', vm.createContext({}));   // the explorer's OWN snapshot (its path join), never a copy
+  const ex = (o) => ({ app: { _fileClipboard: o.clip }, currentPath: o.at, _host: o.host || '', _here: realHere });
+  const scenes = (fn) => { const call = (o) => (fn ? fn.call(ex(o)) : 'absent'); return {
+    copy: call({ clip: { op: 'copy', paths: ['/w/a.txt', '/w/b.txt'], host: '' }, at: '/w/proj' }),
+    none: call({ clip: null, at: '/w/proj' }),
+    unshown: call({ clip: { op: 'copy', paths: ['/w/a.txt'], host: '' }, at: '' }),
+    cutHome: call({ clip: { op: 'cut', paths: ['/w/proj/a.txt', '/w/proj/b.txt'], host: '' }, at: '/w/proj' }),
+    cutElse: call({ clip: { op: 'cut', paths: ['/w/proj/a.txt'], host: '' }, at: '/w/other' }),
+    cutOtherHost: call({ clip: { op: 'cut', paths: ['/w/proj/a.txt'], host: 'h1' }, at: '/w/proj' }),
+    copyHome: call({ clip: { op: 'copy', paths: ['/w/proj/a.txt'], host: '' }, at: '/w/proj' }),
+    root: call({ clip: { op: 'copy', paths: ['/w/a.txt'], host: '' }, at: '/' }),
+  }; };
+  const o = scenes(offerOf(OPS2));
+  const NO_SHOWN = anchored(OPS2, '    if (!this.currentPath) return null;\n', '', 'a window with no folder shown offers one');
+  const NO_CUTHOME = anchored(OPS2, "    if (clip.op === 'cut' && (clip.host || '') === here.host && clip.paths.every((src) => here.path(String(src).split('/').pop()) === src)) return null;\n", '', 'a Cut offered back into its own folder');
+  const r1 = scenes(offerOf(NO_SHOWN)), r2 = scenes(offerOf(NO_CUTHOME));
+  const L = (x) => (x && x.label) || x;
+  ok(!!realHere && L(o.copy) === '2@proj' && Object.isFrozen(o.copy.here) && o.copy.here.dir === '/w/proj' && o.copy.clip && o.copy.clip.paths.length === 2 && o.none === null && o.unshown === null && o.cutHome === null && L(o.cutElse) === '1@other' && L(o.cutOtherHost) === '1@proj' && L(o.copyHome) === '1@proj' && L(o.root) === '1@/'
+    && L(r1.unshown) === '1@/' && L(r2.cutHome) === '2@proj',
+    `⑬c the offer: a copy of two into proj → «${L(o.copy)}», its folder and its clipboard frozen (${o.copy && Object.isFrozen(o.copy.here)}, ${o.copy && o.copy.clip && o.copy.clip.paths.length} items); no clipboard → ${o.none}; no folder shown yet → ${o.unshown}; a Cut back into its own folder → ${o.cutHome} (elsewhere «${L(o.cutElse)}», from another machine «${L(o.cutOtherHost)}», a Copy there «${L(o.copyHome)}»); the root «${L(o.root)}» — RED: without the shown-folder line a failed window offers «${L(r1.unshown)}»; without the Cut line its own folder is offered («${L(r2.cutHome)}»)`, { o, r1, r2 });
+  const TB = src('src/lib/trailing-bar.js');
+  const at = (k) => OPS2.indexOf(k);
+  ok(OPS2.includes("    if (!clip || !Array.isArray(clip.paths) || !clip.paths.length) return null;")
+    && OPS2.includes("if (pasteOne) items.push({ label: pasteOne.label, action: () => this._paste(pasteOne.here, pasteOne.clip) });") && OPS2.includes("if (pasteMulti) items.push({ label: pasteMulti.label, action: () => this._paste(pasteMulti.here, pasteMulti.clip) });")
+    && at("if (pasteOne) items.push(") > at("items.push({ label: t('Cut'), action: () => this._clipboardSet('cut') });") && at("if (pasteOne) items.push(") - at("items.push({ label: t('Cut'), action: () => this._clipboardSet('cut') });") < 400
+    && at("if (pasteMulti) items.push(") > at("items.push({ label: t('Cut ({n})', { n: sel.length }), action: () => this._clipboardSet('cut') });") && at("if (pasteMulti) items.push(") - at("items.push({ label: t('Cut ({n})', { n: sel.length }), action: () => this._clipboardSet('cut') });") < 400
+    && OPS2.includes("    const here = at && typeof at.path === 'function' ? at : this._here();") && OPS2.includes("    const clip = clipAt && Array.isArray(clipAt.paths) ? clipAt : this.app._fileClipboard;")
+    && OPS2.includes("    if (!here.dir) { showToast(t('Nothing was pasted: this window shows no folder yet'), { type: 'error' }); return; }")
+    && OPS2.includes("if (clip.op === 'cut' && done && this.app._fileClipboard === clip) { this.app._fileClipboard = null; clipboardMoved(); }")
+    && OPS2.includes("const pastedWords = done === 1 ? t('Pasted 1 item') : t('Pasted {n} items', { n: done });")
+    && OPS2.includes("label: clip.paths.length === 1 ? t('Paste 1 item') : t('Paste {n} items', { n: clip.paths.length })")
+    && OPS2.includes("(paths.length === 1 ? t('Cut 1 item') : t('Cut {n} items', { n: paths.length }))") && OPS2.includes("(paths.length === 1 ? t('Copied 1 item') : t('Copied {n} items', { n: paths.length }))")
+    && OPS2.includes("new CustomEvent('vs-file-clipboard')") && OPS2.split('clipboardMoved();').length - 1 === 2 && TB.includes("window.addEventListener('vs-file-clipboard', () => update());"),
+    '⑬c (text pins) the row menus offer it right after Cut and Cut (n), only with a clipboard, and paste the offer\'s frozen folder and clipboard; no door pastes before a folder is shown (said, never the root); a Cut\'s end clears only its own clipboard; one item takes the singular (Pasted / the empty place\'s Paste / Copied / Cut); a Copy and a Cut\'s paste tell the bar');
+  ok(['Paste {n} items into «{folder}»', 'Paste 1 item into «{folder}»', 'Pasted 1 item', 'Paste 1 item', 'Copied 1 item', 'Cut 1 item', 'Nothing was pasted: this window shows no folder yet'].every((k) => [src('src/lib/i18n-zh.js'), src('src/lib/i18n-ja.js')].every((d) => CJK.test(valueOf(d, k)) && (!k.includes('{folder}') || valueOf(d, k).includes('{folder}')))), '⑬c the paste door\'s words in zh and ja');
 }
 
 console.log('⑭ the explorer\'s retry arithmetic');

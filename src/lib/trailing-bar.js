@@ -219,6 +219,7 @@ export function installTrailingBar(app) {
   try { new ResizeObserver(() => fitColumn(nav)).observe(nav); } catch { }
   window.addEventListener('resize', () => fitColumn(nav));
   window.addEventListener('vs-viewport-class', () => update());
+  window.addEventListener('vs-file-clipboard', () => update());   // the paste door (r6999): a Copy gives a Files window's menu a row — ⋯ comes
   return { update, onList, el: nav, state: stateEl, windowMenuAt, fitColumn: () => fitColumn(nav) };   // the head's state word (mobile-nav.js _paintState reads it here)
 }
 

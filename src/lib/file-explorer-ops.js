@@ -1,5 +1,5 @@
 import { overwriteSays } from './paste-question.js';
-import { standsWords, notPastedWords } from './upload-ask.js';   // r6992: the ONE wording of «already here», and a Cancel's own words
+import { standsWords, notPastedWords, pasteIntoWords } from './upload-ask.js';   // r6992: the ONE wording of «already here», and a Cancel's own words
 import { showToast, showInputDialog, showConfirmDialog, copyText, formatSize, createModalShell, freshKey, attachPopoverClose, placeMenu, absUrl as absUrlShared, hostsHeldWords, heldWordsOf, pagesHeldWords } from './utils.js';
 import { t, resolveLang } from './i18n.js';
 import { wordsFor as mountWords } from '../mount-error-words.js'; // B-02f6: a pull folder's hold worded by its code (the row's own words)
@@ -7,6 +7,9 @@ import { agentUpdateAction, isAgentOld } from './agent-update-door.js'; // B-bd2
 import { stampAt as when, num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { startFileDownload } from './file-download.js';
 import { isOfficeFile } from '../office-open.js'; // §7.9: which files offer "Open with LibreOffice" (the PURE table)
+/** the app's file clipboard changed (a Copy, a Cut, a Cut's paste): the bar's ⋯ judges again whether the window's menu holds a row
+ *  (the paste door, r6999) — trailing-bar.js listens */
+const clipboardMoved = () => { try { window.dispatchEvent(new CustomEvent('vs-file-clipboard')); } catch { } };
 
 /**
  * FileExplorer ops mixin — context/background menus, clipboard (copy/cut/
@@ -161,6 +164,8 @@ export function installExplorerOps(FileExplorer) {
       items.push({ label: t('Compress {n} items\u2026', { n: sel.length }), action: () => this._compressSelection(sel) });
       items.push({ label: t('Copy ({n})', { n: sel.length }), action: () => this._clipboardSet('copy') });
       items.push({ label: t('Cut ({n})', { n: sel.length }), action: () => this._clipboardSet('cut') });
+      const pasteMulti = this.pasteOffer();   // 主开发 r6999: a row's own menu offers Paste too — into the WINDOW's folder, said by its name, frozen at the open
+      if (pasteMulti) items.push({ label: pasteMulti.label, action: () => this._paste(pasteMulti.here, pasteMulti.clip) });
       items.push({ sep: true });
       items.push({ label: t('Delete {n} items', { n: sel.length }), action: () => this._deleteSelection() });
       return this._buildMenu(x, y, items);
@@ -201,6 +206,8 @@ export function installExplorerOps(FileExplorer) {
     items.push({ sep: true });
     items.push({ label: t('Copy'), action: () => this._clipboardSet('copy') });
     items.push({ label: t('Cut'), action: () => this._clipboardSet('cut') });
+    const pasteOne = this.pasteOffer();   // 主开发 r6999 / r7003: Paste on a row's menu (a phone whose list fills the window has no empty place)
+    if (pasteOne) items.push({ label: pasteOne.label, action: () => this._paste(pasteOne.here, pasteOne.clip) });   // what the entry names, where it names: frozen at the open (verify-r6 E1)
     items.push({ label: t('Duplicate'), action: () => this._duplicate(dataset.name) });
     items.push({ label: t('Compress to Archive\u2026'), action: () => this._compressSelection([dataset.name]) });
     if (isDir) items.push({ label: t('Download as Zip'), action: () => { window.open(`/api/download-zip?path=${encodeURIComponent(fullPath)}${this._hp()}`); } });
@@ -274,7 +281,7 @@ export function installExplorerOps(FileExplorer) {
     _showBackgroundMenu(x, y) {
     const clip = this.app._fileClipboard;
     const items = [];
-    if (clip?.paths?.length) items.push({ label: t('Paste {n} items', { n: clip.paths.length }), action: () => this._paste() });
+    if (clip?.paths?.length) items.push({ label: clip.paths.length === 1 ? t('Paste 1 item') : t('Paste {n} items', { n: clip.paths.length }), action: () => this._paste() });   // one item takes the singular (the entry's words otherwise as they were, r7003)
     items.push({ label: t('New File'), action: () => this.createFile() });
     items.push({ label: t('Open Terminal Here'), action: () => this.app.openShellTerminal(this.currentPath, { hostId: this._host || undefined }) });
     items.push({ label: t('New Folder'), action: () => this.createDir() });
@@ -357,12 +364,28 @@ export function installExplorerOps(FileExplorer) {
     return menu; // §7.9: the caller may patch rows in place (_patchMenuRows)
   },
 
+    /** THE PASTE DOOR (主开发 r6999 / r7003): the entry a row's menu and the window's menu offer — «Paste N items into «folder»», the
+     *  folder the window SHOWS by its name (cut in the middle when long) — as an OFFER { label, here, clip }: the folder, the machine and the clipboard FROZEN when the menu is drawn (verify-r6 E1: a layout sync
+     *  that moves this window while the menu is open never lands the paste anywhere but where the entry said). null with nothing to
+     *  paste, with no folder shown yet (a first listing that failed: never «/»), or for a Cut whose every item already stands in
+     *  this very folder (its paste would move nothing) */
+    pasteOffer() {
+    const clip = this.app && this.app._fileClipboard;
+    if (!clip || !Array.isArray(clip.paths) || !clip.paths.length) return null;
+    if (!this.currentPath) return null;
+    const here = this._here();
+    if (clip.op === 'cut' && (clip.host || '') === here.host && clip.paths.every((src) => here.path(String(src).split('/').pop()) === src)) return null;
+    const folder = String(this.currentPath).split('/').filter(Boolean).pop() || '/';
+    return { label: pasteIntoWords(clip.paths.length, folder), here, clip };
+  },
+
     _clipboardSet(op) {
     const paths = [...this._selection].map(n => this.currentPath + '/' + n);
     if (!paths.length) return;
     const dirs = paths.filter((p) => (this.items || []).some((i) => i && i.isDirectory && this.currentPath + '/' + i.name === p));   // r6992 (c): the folder sentence only for a folder
     this.app._fileClipboard = { op, paths, dirs, host: this._host || '' };
-    showToast(op === 'cut' ? t('Cut {n} items', { n: paths.length }) : t('Copied {n} items', { n: paths.length }));
+    clipboardMoved();
+    showToast(op === 'cut' ? (paths.length === 1 ? t('Cut 1 item') : t('Cut {n} items', { n: paths.length })) : (paths.length === 1 ? t('Copied 1 item') : t('Copied {n} items', { n: paths.length })));
     this._applySelectionClasses();
   },
 
@@ -376,14 +399,15 @@ export function installExplorerOps(FileExplorer) {
     return (here ? here.dir : this.currentPath) + '/' + cand;
   },
 
-    async _paste() {
-    const clip = this.app._fileClipboard;
+    async _paste(at = null, clipAt = null) {
+    const clip = clipAt && Array.isArray(clipAt.paths) ? clipAt : this.app._fileClipboard;   // an entry's offer: what it named (the clipboard when its menu was drawn)
     if (!clip || !clip.paths.length) return;
     const api = clip.op === 'cut' ? '/api/file/move' : '/api/file/copy';
     // Cross-host aware: clipboard remembers its SOURCE host; posting with
     // srcHost/destHost routes same-host ops to cp/mv and cross-host (or
     // host↔local) ops through the server relay.
-    const here = this._here(); // verify-r6 E1: the folder and machine the paste lands in, frozen before any await (an Overwrite? confirm)
+    const here = at && typeof at.path === 'function' ? at : this._here(); // verify-r6 E1: the folder and machine the paste lands in, frozen before any await (an Overwrite? confirm) — or when the menu that offered it was drawn
+    if (!here.dir) { showToast(t('Nothing was pasted: this window shows no folder yet'), { type: 'error' }); return; }   // a first listing that failed: never the machine's root (every door: a row's, the window's, the empty place's, Ctrl/⌘+V)
     const srcHost = clip.host || '', destHost = here.host;
     const sameHost = srcHost === destHost;
     let overwriteAll = null, done = 0, failed = 0;
@@ -431,12 +455,13 @@ export function installExplorerOps(FileExplorer) {
       if (out.notes) noted.push(...out.notes);   // B-e0df (S-5): what a merge said, on a failure too
       if (out.ok) { done++; } else { failed++; if (out.error && out.error !== 'exists' && (!out.cancelled || /^landed \d+ of \d+ in /.test(out.error))) said.push(out.error); }   // B-6821: a failure's words reach the toast — r6399 M2: a Cancel that stopped a merge says how many files already stand, and where
     }
-    if (clip.op === 'cut' && done) this.app._fileClipboard = null;
+    if (clip.op === 'cut' && done && this.app._fileClipboard === clip) { this.app._fileClipboard = null; clipboardMoved(); }   // only THIS Cut's clipboard: a Copy made while it ran stays
     const noteWords = noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '';   // B-e0df (S-5): the first note, and how many more
     const declinedWords = declined.length ? notPastedWords(declined) : '';   // r6992 (b): what the person's Cancel left out, in the upload's own words
     if (failed) showToast(t('Pasted {done}, failed {failed}', { done, failed }) + (stood.length ? ' — ' + t('«{name}» already stands there — a move on that machine does not replace it: move or rename it first', { name: stood[0] }) : said.length ? ' — ' + said[0] : '') + (declinedWords ? ' — ' + declinedWords : '') + noteWords, { type: 'error' });
-    else if (declined.length) showToast((done ? t('Pasted {n} items', { n: done }) + ' — ' : '') + declinedWords + noteWords);
-    else showToast(t('Pasted {n} items', { n: done }) + noteWords);
+    const pastedWords = done === 1 ? t('Pasted 1 item') : t('Pasted {n} items', { n: done });   // r7042: one item takes the singular
+    if (!failed && declined.length) showToast((done ? pastedWords + ' — ' : '') + declinedWords + noteWords);
+    else if (!failed) showToast(pastedWords + noteWords);
     this.refresh();
   },
 

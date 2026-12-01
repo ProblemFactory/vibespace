@@ -38,6 +38,18 @@ export async function askUploadStands(files, { destDir, host, sessionId = '', up
 export function standsWords(names) {
   return names.length === 1 ? t('{names} already exists here. Overwrite existing item(s)?', { names: listNames(names) }) : t('{names} already exist here. Overwrite existing item(s)?', { names: listNames(names) });
 }
+/** THE PASTE DOOR's WORDS (主开发 r6999 / r7003): the entry NAMES the folder it lands in — the window's folder, cut in the middle
+ *  when long — on a row's menu and the window's menu alike (on a folder row «this folder» read as that row). */
+export function middleCut(name, max = 32) {
+  const s = String(name || ''), a = typeof Intl !== 'undefined' && Intl.Segmenter ? Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s), (g) => g.segment) : Array.from(s);   // by what a person sees as ONE character (a flag, a family, a skin tone kept whole)
+  if (a.length <= max) return a.join('');
+  const keep = max - 1, head = Math.ceil(keep / 2), tail = Math.floor(keep / 2);
+  return a.slice(0, head).join('') + '…' + a.slice(a.length - tail).join('');
+}
+export function pasteIntoWords(n, folder) {
+  const f = middleCut(folder);
+  return n === 1 ? t('Paste 1 item into «{folder}»', { folder: f }) : t('Paste {n} items into «{folder}»', { n, folder: f });
+}
 /** A PASTE the person's Cancel left out (r6992 (b)): said as the upload's Cancel says it, never a failure. */
 export function notPastedWords(names) { return t('Not pasted (already here): {names}', { names: listNames(names) }); }
 /** The words for the files a Cancel left out — the caller shows them beside its own outcome. */

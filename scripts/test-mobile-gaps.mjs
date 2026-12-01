@@ -566,7 +566,47 @@ try {
   const dbl1 = await evalJs(`(() => { const r = document.querySelector(${JSON.stringify(dirSel)}); return { path: document.querySelector('.file-path-input').value, sel: r?.classList.contains('selected'), bar: getComputedStyle(document.querySelector('.file-select-bar')).display !== 'none', count: document.querySelector('.file-select-count')?.textContent, editors: [...app.wm.windows.values()].filter((w) => w.type === 'editor' || w.type === 'viewer').length }; })()`);
   check(`a double-tap on the "${dbl0.name}" folder row in Select mode keeps the path (${dbl1.path}), keeps the mode (${dbl1.count}) and toggles it twice (selected ${dbl0.sel} → ${dbl1.sel})`, gateOf(dbl0.name) && dbl1.path === dbl0.path && gateOf(dbl1.bar) && dbl1.sel === dbl0.sel && dbl1.count === dbl0.count && dbl1.editors === 0, { dbl0, dbl1 });
   await evalJs(`document.querySelector('.file-select-btn.file-select-done').click(); true`); await sleep(100);
-  check('Done leaves the mode and clears the selection', verdictOf(await evalJs(`getComputedStyle(document.querySelector('.file-select-bar')).display === 'none' && document.querySelectorAll('.file-item.selected').length === 0`)));
+  check('Done leaves the mode and clears the selection', await evalJs(`getComputedStyle(document.querySelector('.file-select-bar')).display === 'none' && document.querySelectorAll('.file-item.selected').length === 0`));
+  // 主开发 r6999 / r7003 — THE PASTE DOOR ON A PHONE: a row's own menu offers Paste — into the folder the WINDOW shows, by its name — only
+  // while the clipboard holds something; a long-press on a FOLDER row names the window's folder, never that row; its press lands the copy
+  {
+    // the folder's name is cut HERE, in the suite (a «\/» inside this template reached the page as «//», a comment: the page threw)
+    const here0 = await evalJs(`({ path: document.querySelector('.file-path-input').value, rows: document.querySelectorAll('.file-explorer .file-item').length })`);
+    const hereP = String(here0.path || '').replace(/\/+$/, '');
+    const here = { path: hereP, name: hereP.split('/').filter(Boolean).pop() || '/', rows: here0.rows };
+    const menuRows = async () => evalJs(`[...document.querySelectorAll('.context-menu .context-menu-item')].map((el) => el.textContent.trim())`);
+    await evalJs(`(app._fileClipboard = null, true)`);
+    await longPress(dirSel);
+    const noClip = await menuRows(); await escape(); await evalJs(`document.querySelectorAll('.context-menu').forEach((m) => m.remove()); true`);
+    const fileSel = '.file-explorer .file-item[data-is-dir="false"]';
+    await longPress(fileSel);
+    await evalJs(`[...document.querySelectorAll('.context-menu .context-menu-item')].find((el) => el.textContent.trim() === 'Copy')?.click(); true`); await sleep(150);   // a missing row fails the check below, never throws
+    await longPress(dirSel);
+    const withClip = await menuRows();
+    // the folder's name as the entry says it: cut in the middle by characters past 32 (src/lib/upload-ask.js middleCut — this home's
+    // name, vs-mobile-gaps-home-<pid>, reaches 32+ when a leftover root is set aside with a suffix)
+    const cutName = (n, max = 32) => { const a = Array.from(n); if (a.length <= max) return n; const h = Math.ceil((max - 1) / 2); return a.slice(0, h).join('') + '…' + a.slice(a.length - Math.floor((max - 1) / 2)).join(''); };
+    const want = `Paste 1 item into «${cutName(here.name)}»`;
+    const dirName = await evalJs(`document.querySelector(${JSON.stringify(dirSel)}).dataset.name`);
+    await evalJs(`[...document.querySelectorAll('.context-menu .context-menu-item')].find((el) => el.textContent.trim() === ${JSON.stringify(want)})?.click(); true`);
+    const landed = await waitFor(`document.querySelectorAll('.file-explorer .file-item').length === ${here.rows + 1}`, 8000);
+    await evalJs(`document.querySelectorAll('.context-menu').forEach((m) => m.remove()); true`);   // a menu left open (no such entry) never lies over the next leg's row
+    check(`the paste door on a phone: with nothing copied a row's menu has no Paste (${noClip.filter((r) => r.startsWith('Paste')).length}); with a file copied, a long-press on the FOLDER row «${dirName}» offers «${want}» — the window's folder, never the row's; its press lands the copy in that folder (${here.rows} → ${here.rows + 1} rows)`,
+      !noClip.some((r) => r.startsWith('Paste')) && withClip.includes(want) && !withClip.some((r) => r.includes(`«${dirName}»`)) && !!landed, { noClip, withClip, here, dirName });
+    await evalJs(`(app._fileClipboard = null, true)`);
+    // WHAT THIS LEG LEAVES, ENDED HERE (主开发 r7139: the cure is in the leg): ITS COPY's RING. A copy that runs past 400 ms shows a
+    // progress row, and 1.2 s after it ENDS the explorer refreshes ITS folder of that moment (src/lib/file-explorer-ops.js
+    // _trackTransferOp → refresh() = navigate(currentPath)) — a navigation that lands REWRITES the path bar's value. On a loaded box
+    // that refresh fell inside B-d027's typing below (the folder by then ~/work): «payments» wiped, Enter at ~/work — red at 25466c1ee
+    // / 08ace5306 / 897710735 / c20826b4c, green at the base 27d973049 (no copy); four probes that only ADDED TIME before B-d027
+    // (151329db9, never lined) made it green. The leg waits for the FACT — its ring gone (the refresh is called in that same turn) —
+    // then lands its own navigation of the folder, which supersedes the refresh's (navigate's own sequence): nothing of the copy is
+    // left to land later
+    const ring = await evalJs(`app.wm.windows.get(app.wm.activeWindowId)._explorer._activeUploads.size`);
+    const ringGone = await waitFor(`app.wm.windows.get(app.wm.activeWindowId)._explorer._activeUploads.size === 0`, 8000);
+    await evalJs(`(async () => { const ex = app.wm.windows.get(app.wm.activeWindowId)._explorer; await ex.navigate(ex.currentPath); return true; })()`);
+    check(`the paste leg leaves nothing to land later: its copy's ring ${ring ? 'was shown — gone now, its folder refresh superseded by the leg\'s own navigation' : 'was never shown (under 400 ms: no later refresh)'}`, !!ringGone, { ring });
+  }
   // negative control: OUTSIDE Select mode the same double-tap still navigates into the folder
   await tapTwice(dirSel, 150);
   const dbl2 = await waitFor(`document.querySelector('.file-path-input').value === ${JSON.stringify(dbl0.path.replace(/\/$/, '') + '/' + dbl0.name)}`, 8000);

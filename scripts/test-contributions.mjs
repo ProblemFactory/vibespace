@@ -544,6 +544,27 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
   ok(!bad, `window menu: registry output ≡ legacy builder over ${n} states (labels/separators/kinds/submenus/close label)`, bad && `first diff ${J({ ...bad, got: undefined, want: undefined })}\n    got  ${bad.got}\n    want ${bad.want}`);
   const plain = menuItems('window', { app: { sidebar: null, wm: { windows: new Map() } }, id: 'x', win: {}, s: null, switchSubmenu: false, closeLabel: '✕ Close' });
   ok(J(plain.map((i) => (i.separator ? '|' : i.label))) === J(['✥ Move', '– Minimize', '✕ Close']), 'no-session window menu has NO rule between Minimize and Close (the case VS Code\'s auto-separator rule cannot express — separators are explicit)');
+  // 主开发 r6999 / r7003 — THE PASTE DOOR on every width: a Files window's own menu offers its explorer's «Paste N items into «folder»»
+  // FIRST while the clipboard holds something (a rule after it), and nothing without; another window's menu never; its press pastes
+  // THE OFFER drawn (its folder frozen when the menu opened — verify-r6 E1). A GROUP's menu (its frame, its taskbar button: ctx.group)
+  // holds the HOST tab as c.win: the offer is the tab ON SHOW's, never a hidden tab's (the release's menu had no such entry: red there)
+  {
+    const pasted = [];
+    const ex = (label) => ({ pasteOffer: () => (label ? { label, here: { tag: label } } : null), _paste: (at) => pasted.push(at ? at.tag : '(no offer)') });
+    const rowsOf = (win) => menuItems('window', { app: { sidebar: null, wm: { windows: new Map() } }, id: 'f', win, s: null, switchSubmenu: false, closeLabel: '✕ Close' });
+    const shape = (rs) => J(rs.map((i) => (i.separator ? '|' : i.label)));
+    const withClip = rowsOf({ type: 'files', _explorer: ex('Paste 2 items into «proj»') }), without = rowsOf({ type: 'files', _explorer: ex(null) }), other = rowsOf({ type: 'terminal', _explorer: ex('Paste 2 items into «proj»') });
+    const row = withClip.find((i) => i.label === 'Paste 2 items into «proj»'); if (row) row.action();
+    ok(shape(withClip) === J(['Paste 2 items into «proj»', '|', '✥ Move', '– Minimize', '✕ Close']) && shape(without) === J(['✥ Move', '– Minimize', '✕ Close']) && shape(other) === J(['✥ Move', '– Minimize', '✕ Close']) && J(pasted) === J(['Paste 2 items into «proj»']),
+      `the paste door: a Files window with a clipboard → ${shape(withClip)}; without one → ${shape(without)}; a terminal → ${shape(other)}; its press pastes the offer drawn (${J(pasted)})`);
+    const hostF = { type: 'files', _explorer: ex('Paste 1 item into «hidden»') };
+    const groupRows = (active, tab) => { const ch = { tabs: ['f', 'g'], active }; hostF._tabChain = ch; tab._tabChain = ch; return menuItems('window', { app: { sidebar: null, wm: { windows: new Map([['f', hostF], ['g', tab]]) } }, id: 'f', win: hostF, s: null, switchSubmenu: false, closeLabel: '✕ Close group', group: true }); };
+    const pastes = (rs) => rs.filter((i) => !i.separator && String(i.label || '').startsWith('Paste')).map((i) => i.label);
+    const gTerm = groupRows(1, { type: 'terminal' }), gFiles = groupRows(1, { type: 'files', _explorer: ex('Paste 1 item into «shown»') }), gHost = groupRows(0, { type: 'files', _explorer: ex('Paste 1 item into «shown»') });
+    pasted.length = 0; const gRow = gFiles.find((i) => i.label === 'Paste 1 item into «shown»'); if (gRow) gRow.action();
+    ok(J(pastes(gTerm)) === J([]) && J(pastes(gFiles)) === J(['Paste 1 item into «shown»']) && J(pastes(gHost)) === J(['Paste 1 item into «hidden»']) && J(pasted) === J(['Paste 1 item into «shown»']),
+      `the paste door in a GROUP's menu follows the tab on show: a terminal on show → ${J(pastes(gTerm))} (the hidden Files host never offered); another Files tab on show → ${J(pastes(gFiles))}, its press pastes there (${J(pasted)}); the host on show → ${J(pastes(gHost))}`);
+  }
   // window actions drive the same wm/app calls
   const calls = [];
   const app = new Proxy({ wm: new Proxy({ windows: new Map([['win-1', { isMinimized: true }]]) }, { get: (t, k) => (k in t ? t[k] : (...a) => calls.push(['wm.' + k, ...a])) }), sidebar: { _tasks: [], renameSession: (s, nm) => calls.push(['renameSession', s.name, nm]) }, desktopManager: { getDesktopMenuItems: () => [] } }, { get: (t, k) => (k in t ? t[k] : (...a) => calls.push([k, ...a])) });

@@ -487,6 +487,16 @@ export function registerWindowMenu() {
   // could not draw beside the window's name (its Split door, its billing chip) is HERE, first, under the words the row showed
   registerMenuItem({ menu: M, group: 'navigation', order: 1, id: 'window/phone-row-yielded', when: (c) => !!c.rowYielded?.length, expand: (c) => c.rowYielded });
   registerMenuItem({ menu: M, group: 'navigation', order: 2, when: (c) => !!c.rowYielded?.length, separator: true });
+  // 主开发 r6999 / r7003 — THE PASTE DOOR on every width: a Files window's own menu offers «Paste N items into «folder»» (the folder
+  // the window shows, by its name) while the clipboard holds something — absent without (no greyed entry); the explorer's one _paste
+  // A GROUP's menu (its frame, its taskbar button: ctx.group) holds the HOST tab as c.win — the folder is the tab ON SHOW's, never a
+  // hidden tab's. The offer is made when the menu is drawn (its folder frozen: verify-r6 E1) and the press pastes THAT offer.
+  const pasteWin = (c) => { const ch = c.group && c.win && c.win._tabChain; const w = ch && Array.isArray(ch.tabs) && ch.tabs.length >= 2 ? c.app?.wm?.windows?.get(ch.tabs[ch.active]) : c.win; return w && w.type === 'files' && w._explorer && typeof w._explorer.pasteOffer === 'function' ? w : null; };
+  const PASTE_OFFERS = new WeakMap();   // ctx → { w, o }: the same ctx draws the row and runs it (contributions.js menuItems)
+  const pasteOffer = (c) => { const w = pasteWin(c), o = w ? w._explorer.pasteOffer() : null; if (o) PASTE_OFFERS.set(c, { w, o }); else PASTE_OFFERS.delete(c); return o; };
+  registerCommand({ id: 'window.filesPaste', title: (c) => pasteOffer(c)?.label || t('Paste'), run: (c) => { const k = PASTE_OFFERS.get(c); return k ? k.w._explorer._paste(k.o.here, k.o.clip) : undefined; } });   // no offer drawn: nothing (never a paste nobody was offered)
+  registerMenuItem({ menu: M, group: 'navigation', order: 4, id: 'window/files-paste', command: 'window.filesPaste', when: (c) => !!pasteOffer(c) });
+  registerMenuItem({ menu: M, group: 'navigation', order: 5, when: (c) => !!pasteOffer(c), separator: true });
   registerMenuItem({ menu: M, group: 'navigation', order: 10, id: 'window/switch-window', when: (c) => !!c.switchSubmenu, label: () => t('Switch window'), children: (c) => switchWindowItems(c.app, c.id) });
   registerMenuItem({ menu: M, group: 'navigation', order: 20, when: (c) => !!c.switchSubmenu, separator: true });
   registerMenuItem({ menu: M, group: '1_window', order: 10, command: 'window.move', kind: 'move', when: wmVerbs, label: (c, title) => '✥ ' + title });
