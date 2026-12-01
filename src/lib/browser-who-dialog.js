@@ -142,7 +142,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   (async () => {
     const lr = await fetchJson('/api/peer-link/links');
     if (!closed && lr && !lr.error && Array.isArray(lr.links)) for (const l of lr.links) {
-      const head = el('div', 'bwho-peer-head chat-status-dim', t('{name}, a linked VibeSpace · added from {from} at {time} · the name is its own', { name: String(l.name || ''), from: String(l.from || '?'), time: stampAt(Number(l.at) || 0) }));
+      const head = el('div', 'bwho-peer-head chat-status-dim', t('{name}, a linked VibeSpace · added from {from} at {time} · the name is its own', { name: String(l.name || ''), from: String(l.from || '?'), time: stampAt(Number(l.at) || 0, { words: true }) }));
       const label = document.createElement('label'); label.className = 'bwho-peer-row';
       const box = document.createElement('input'); box.type = 'checkbox'; box.checked = peerTicksAtOpen.includes(String(l.id));
       box.addEventListener('change', () => refreshPeers());

@@ -910,7 +910,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     linked.style.display = links.length ? '' : 'none';
     for (const l of links) {
       const row = el('div', 'bprof-linked-row');
-      row.append(el('span', 'bprof-linked-name', String(l.name || '')), el('span', 'chat-status-dim', ' · ' + t('added from {from} at {time} · the name is its own', { from: String(l.from || '?'), time: stampAt(Number(l.at) || 0) }) + ' · ' + (l.lastUsedAt ? t('last used {time}', { time: stampAt(Number(l.lastUsedAt)) }) : t('never used'))));
+      row.append(el('span', 'bprof-linked-name', String(l.name || '')), el('span', 'chat-status-dim', ' · ' + t('added from {from} at {time} · the name is its own', { from: String(l.from || '?'), time: stampAt(Number(l.at) || 0, { words: true }) }) + ' · ' + (l.lastUsedAt ? t('last used {time}', { time: stampAt(Number(l.lastUsedAt), { words: true }) }) : t('never used'))));
       const end = el('button', 'file-tool-btn bprof-btn', t('End link'));
       end.onclick = async () => {
         const n = (Array.isArray(l.holders) ? l.holders : []).reduce((a, h) => a + (Array.isArray(h.profiles) ? h.profiles.length : 0), 0);
