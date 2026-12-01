@@ -41,7 +41,8 @@ const __sshNotice = (() => { const module = { exports: {} }; const exports = mod
 //     judged when it has a key's shape), a shell's `-c` string judged as a line of its own. THE WHOLE LAW (r7031): a key-use command
 //     is NOT held when the key is its CREDENTIAL and IS held when the key is its CARGO — the users (ssh, scp, sftp, sshfs, autossh,
 //     mosh, rsync, git, ssh-add, ssh-copy-id, ssh-keygen, ansible, ansible-playbook) pass, their cargo judged: an INPUT redirect's file (for
-//     every command), scp / sftp / rsync operands past their valued options and a remote host:path, git add / hash-object paths, an
+//     every command), scp / rsync SOURCE operands (past their valued options, a remote host:path and the destination — the last of
+//     two or more), git add / hash-object paths, an
 //     ssh-keygen -i import's file, an ansible module's words (its private-key options are the credential); a folder copied is every
 //     file in it. NOT held: a file MANAGED (chmod, chown, chgrp, ls, stat, test, [, [[, rm) or words printed (echo, printf). HELD,
 //     act 'name': any other command whose words (its arguments, an output redirect's file, a NAME=value) name a private file under
@@ -189,11 +190,11 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   // the options of the cargo carriers that TAKE A VALUE — that value is the credential's or the transport's (the identity, the config,
   // an option string, the remote shell, the port and their kin), never cargo
   const VALUED = {
-    scp: /^-[cDFiJloPSX]$/,
-    sftp: /^-[BbcDFiJloPRSsX]$/,
-    rsync: /^(-[efBTM]|--(rsh|rsync-path|exclude|include|filter|files-from|exclude-from|include-from|password-file|log-file|temp-dir|partial-dir|backup-dir|compare-dest|copy-dest|link-dest|port|chmod|chown|suffix|timeout|bwlimit|out-format|info|debug|block-size|max-size|min-size|remote-option|sockopts|iconv|usermap|groupmap))$/,
-    ansible: /^--(private-key|key-file)$/,
-    'ansible-playbook': /^--(private-key|key-file)$/,
+    scp: { short: 'cDFiJloPSX', long: null },
+    sftp: { short: 'BbcDFiJloPRSsX', long: null },
+    rsync: { short: 'efBTM', long: /^--(rsh|rsync-path|exclude|include|filter|files-from|exclude-from|include-from|password-file|log-file|temp-dir|partial-dir|backup-dir|compare-dest|copy-dest|link-dest|port|chmod|chown|suffix|timeout|bwlimit|out-format|info|debug|block-size|max-size|min-size|remote-option|sockopts|iconv|usermap|groupmap)$/ },
+    ansible: { short: '', long: /^--(private-key|key-file)$/ },
+    'ansible-playbook': { short: '', long: /^--(private-key|key-file)$/ },
   };
   const KEYNAME = /^(id_[\w.-]+|[\w.-]+_(rsa|dsa|ecdsa|ed25519|key)|[\w.-]+\.(pem|key))$/;   // a key's usual names (a word reached only through a cd)
   const baseName = (x) => String(x || '').replace(/^.*\//, '');
@@ -230,7 +231,9 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   const judgeWord = (x, base, folderIsAll) => {
     if (typeof x !== 'string' || !x || x.length > WORD_MAX) return null;
     const p = pathOfWord(x);
-    if (!p.includes('.ssh') && !KEYNAME.test(baseName(p))) return null;   // reached only through a cd into ~/.ssh: a key-shaped name only
+    // «.» and «./» in the keys folder (or inside it) are that folder, for a cargo carrier (r7074 (2): cd ~/.ssh && scp -r . box:)
+    const dot = folderIsAll && /^\.\/?$/.test(p) && typeof base === 'string' && base.includes('.ssh');
+    if (!dot && !p.includes('.ssh') && !KEYNAME.test(baseName(p))) return null;   // reached only through a cd into ~/.ssh: a key-shaped name only
     const rel = underSsh(p, base);
     if (rel === '' && folderIsAll) return judge('*', 'name');
     return judge(rel, 'name');
@@ -248,7 +251,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     if (name === 'git') {
       // past git's own options (-C <path>, -c <name=value>, --git-dir=…): add and hash-object CARRY their path operands into a repository
       let k = 0, base = here;
-      while (k < args.length && args[k].startsWith('-')) { const o = args[k++]; if (o === '-C' && k < args.length) { const a = absOf(args[k++], base); if (a) base = a; } else if (o === '-c' && k < args.length) k++; }
+      while (k < args.length && args[k].startsWith('-')) { const o = args[k++]; if (o === '-C' && k < args.length) { const a = absOf(args[k++], base); if (a) base = a; } else if (/^(-c|--git-dir|--work-tree|--namespace|--config-env|--super-prefix)$/.test(o) && k < args.length) k++; }   // their spaced values too (r7074 (3))
       const sub = args[k];
       if (sub !== 'add' && sub !== 'hash-object') return null;
       for (let j = k + 1; j < args.length; j++) { const x = args[j]; if (isRedir(x)) { j++; continue; } if (sub === 'hash-object' && x === '-t') { j++; continue; } if (x === '--') continue; if (x.startsWith('-')) continue; const n = judgeWord(x, base, true); if (n) return n; }
@@ -257,12 +260,28 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     const V = VALUED[name];
     if (!V) return null;   // ssh, sshfs, autossh, ssh-add, ssh-copy-id: the key is the credential (their stdin is judged with every command's)
     const ansible = name.startsWith('ansible');
+    const ops = [];   // the command's operands, in order
+    let rest = false;   // past a «--»: every word an operand
     for (let k = 0; k < args.length; k++) {
       const x = args[k];
       if (isRedir(x)) { k++; continue; }
-      if (V.test(x)) { k++; continue; }   // the value of an option that takes one: the credential's or the transport's
-      if (x.startsWith('-')) continue;
+      if (!rest && x === '--') { rest = true; continue; }
+      if (!rest && x.startsWith('--')) { if (V.long && V.long.test(x)) k++; continue; }   // a long option; its spaced value when it takes one
+      if (!rest && /^-[A-Za-z0-9]+$/.test(x)) {
+        // a short option or a CLUSTER of them: the first letter that takes a value takes the rest of the word, or the next word when
+        // it is the cluster's last (`scp -ri KEY …` — the identity, never cargo: r7074 (4))
+        const L = x.slice(1), at = [...L].findIndex((ch) => V.short.includes(ch));
+        if (at === L.length - 1) k++;
+        continue;
+      }
+      if (!rest && x.startsWith('-')) continue;
       if (ansible && /(private[_-]?key|key[_-]?file)[\w-]*=/i.test(x)) continue;   // a key handed as the play's credential
+      ops.push(x);
+    }
+    // a copy's DESTINATION is not cargo (r7074 (1)): with two operands or more the last is where the copy lands (a fetch INTO the keys
+    // folder passes); a lone operand is judged. An ansible play has no destination of its own.
+    const cargo = !ansible && ops.length >= 2 ? ops.slice(0, -1) : ops;
+    for (const x of cargo) {
       if (!ansible && /^[^/]*:/.test(x)) continue;   // host:path — a file of the remote machine, not this one's
       const n = judgeWord(x, here, true);
       if (n) return n;

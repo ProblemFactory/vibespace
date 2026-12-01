@@ -53,6 +53,7 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
   const byAsk = new Map();    // askId → the open record
   const once = new Map();     // `${conversationKey}\n${kind}` → until (the card's own end) — one pass, spent by the next try
   const saidNo = new Map();   // `${conversationKey}\n${kind}` → { until, noticeId }
+  const rekeyRefused = new Set();   // `${kind}\n${from}` — a re-key the store refused, said ONCE (it is tried again at each later call)
   const pairOf = (conversationKey, kind) => `${conversationKey}\n${kind}`;
   const keysOf = (caller) => [...new Set([caller.conversationKey, ...(Array.isArray(caller.conversationKeys) ? caller.conversationKeys : [])].filter((k) => typeof k === 'string' && k))];
   const alwaysFor = (caller, kind) => {
@@ -74,6 +75,7 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
       const list = was.to.filter((p) => !(p && p.kind === 'conversation' && (String(p.key) === from || String(p.key) === to)));
       const r = g.set(DOOR, kind, { to: [...list, { kind: 'conversation', key: to }], except: was.except || [] }, 'sign-in-notice');
       if (r && r.ok) log(`[sign-in] an «Always» written before its conversation had its id now follows the id (${kind})`);
+      else if (!rekeyRefused.has(`${kind}\n${from}`)) { rekeyRefused.add(`${kind}\n${from}`); log(`[sign-in] an «Always» written before its conversation had its id could not follow the id (${(r && r.code) || 'refused'}) — tried again at its next call`); }
     } catch { }
   }
   /** settle an open card whose ask this hub no longer holds (a restart lost it) — its own end word, never «that request is gone» */
@@ -119,8 +121,8 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
       const it = userTodos.add(sk, {
         origin: 'agent', urgency: 'urgent', kind: 'action', by: 'agent', sessionName: who, expiresAt: t + CARD_TTL_MS,
         text: key.replace('{who}', () => who).replace('{file}', () => file),   // a function replacer: a name holding «$&» stays its own words
-        detail: `Seen: ${rec.tool} on ${file}. The step did not run. The agent was told to use the vault instead (a key stored there is used for a command without being read).`,
-        i18n: { text: { key, params: { who, file } }, detail: [{ key: 'Seen: {tool} on {file}. The step did not run. The agent was told to use the vault instead (a key stored there is used for a command without being read).', params: { tool: rec.tool, file } }] },
+        detail: `Seen: ${rec.tool}. The step did not run. The agent was told to use the vault instead (a key stored there is used for a command without being read).`,   // r7117 (3): the title already names the file
+        i18n: { text: { key, params: { who, file } }, detail: [{ key: 'Seen: {tool}. The step did not run. The agent was told to use the vault instead (a key stored there is used for a command without being read).', params: { tool: rec.tool } }] },
         action: { type: ACTION_TYPE, askId, kind, noticeId },
       });
       rec.todoId = it && it.id;

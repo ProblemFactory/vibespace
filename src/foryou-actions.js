@@ -37,6 +37,9 @@
  *             DECISION_ENDS: allowed / denied / expired)
  *   answers   (B-1bdf unit 1) the DECLARED answer door of a held ask's buttons: the page POSTs {answer: once | always | deny} to
  *             `<answers><askId>` (a person-only route) — read by the client from the row, never a branch on its type
+ *   plainWords (B-1bdf, r7117) true ⇒ the item's words are drawn as PLAIN TEXT on every surface (the tray, the chat card, its band,
+ *             the resolved rows, the For-you window) — no path or link in them is ever made pressable (a sign-in notice names a key
+ *             file: no press may open it, a slip while a screen is shared is the mistake it guards)
  *   stamp     the decided stamp's words (STAMPS): 'approve' «approved by you · 09:41» (the default) · 'allow' «allowed by you» /
  *             «always allowed by you» (a held ask's Allow once / Always) · 'store' «stored · 09:41» (a paste request) ·
  *             'grant' «allowed once by you» / «allowed by you for 8 h» (an agent's request for a stored secret — r4)
@@ -132,7 +135,8 @@ const ROWS = Object.freeze([
   { type: 'exit-run-ask', identity: 'askId', producer: 'src/exit-proxy.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-exit', 'run / push / pull', 'wait'), scope: 'conversation' },
   { type: 'hub-act-ask', identity: 'askId', producer: 'src/server/hub-act-ask.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'about', decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'ask-expired', 'ask-over'], stamp: 'allow' },   // r3: `about` = the asking conversation (an agent's act) — its chat draws the card
   { type: 'sign-in-ask', identity: 'askId', producer: 'src/server/sign-in-notice.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation', localizeDetail: true, decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'restarted'], stamp: 'allow', answers: '/api/sign-in-notices/asks/',
-    endWords: Object.freeze({ restarted: i18nKey('VibeSpace restarted before you answered — the agent is asked again at its next try') }) },   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): a conversation's tool call named one of its user's SSH keys — the PreToolUse hook held the step; Allow once lets its NEXT try through, Always is a grants row (door sign-in-place), Deny refuses with no new card for the hour
+    plainWords: true,   // r7117 (1): its file word is never a link (no press opens a key file)
+    endWords: Object.freeze({ always: i18nKey('allowed for this conversation'), restarted: i18nKey('VibeSpace restarted before you answered — the agent is asked again at its next try') }) },   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): a conversation's tool call named one of its user's SSH keys — the PreToolUse hook held the step; Allow once lets its NEXT try through, Always is a grants row (door sign-in-place), Deny refuses with no new card for the hour
   // lane ledger-dedup-law F3 / r9: a background subject's ONE standing item — a NOTICE: no answer drawn (`answer: 'reply'`,
   // `card: 'none'` — ✓ ✕ and its door to Manage Agents → Machines), no `decide`; its 60 s cards stay hub-act-ask
   { type: 'hub-act-standing', identity: 'askId', producer: 'src/server/hub-act-ask.js', waits: false, answer: 'reply', card: 'none', handled: false, chat: true, kind: 'check', scope: 'group' },
@@ -719,6 +723,8 @@ const DECISION_ENDS = Object.freeze(['allowed', 'denied', 'expired']);
 /** A decision row's own ends (its row's `ends`, else DECISION_ENDS) — what src/user-todos.js lets close its item. */
 /** A row's DECLARED end words (`endWords` — code → i18n key), or null: what a resolved row says for an end its producer wrote. */
 function endWordsOf(type) { const r = ROW_OF[type]; return r && r.endWords && typeof r.endWords === 'object' ? r.endWords : null; }
+/** B-1bdf (r7117): does a row draw its item's words as PLAIN TEXT (no pressable path or link on any surface)? */
+function plainWordsOf(type) { const r = ROW_OF[type]; return !!(r && r.plainWords === true); }
 function endsOf(item) { const r = item && item.action && ROW_OF[item.action.type]; return r && Array.isArray(r.ends) ? r.ends : DECISION_ENDS; }
 /** The `decide: 'person'` rows whose item DRAWS its two verbs (`card: 'row'`) — the wake request. open-channel is not one: its
  *  item is a door to the Reach dialog (where its Approve / Deny are), and the Outbox's pointer item shares its type (its
@@ -1440,5 +1446,5 @@ function headWordOf(name, t) { return typeof name === 'string' && Object.prototy
 module.exports = {
   receiptWords,   // r5176 (4)
   arrivalWords,
-  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
+  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, plainWordsOf, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
 };
