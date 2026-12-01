@@ -802,5 +802,29 @@ console.log('\nB-fbac cure: 410 on both routes with the chip\'s words; an answer
     `㉒ the vendor's «not found» (${g.g1}): remembered on the file's record (gone: ${g.s1 && g.s1.gone && g.s1.gone.status}, nothing kept); the person's Retry landed it (${g.g2}): «gone» over, its bytes kept — RED (no find remembered): the tile has nothing to say`, JSON.stringify({ g, gr }));
 }
 
+// B-5ab4 unit 1's follow (主开发 r6985, from the pictures): (2a) A FILE NEITHER SERVED NOR KEPT has nothing to open or download — the
+// PURE chip verdict says 'gone' and the window asks it BEFORE it builds a link: no href, no download, no arrow, its words its title;
+// (2b) the setting's words say «0 (the default) = no limit»; both in zh and ja
+{
+  console.log('㉓ the chip of a file neither served nor kept; the setting\'s words');
+  const cases = [[{ keptState: { gone: { status: 'not-found' }, kept: null } }, 'gone'], [{ keptState: { gone: { status: 'not-found' }, kept: { bytes: 3 } } }, 'file'], [{ keptState: { over: { by: 'cut' } } }, 'file'], [{}, 'file'], [null, 'file']];
+  const NOT_GONE = require(MUT.write('src/channel-attachments.js', editAnchor(ATT_SRC, "  return ks && ks.gone && !ks.kept ? 'gone' : 'file';", "  return 'file';", 'src/channel-attachments.js'), null, { esm: false, name: `att-not-gone-${process.pid}` }));
+  const said = cases.map(([a]) => Att.chipVerdict(a)), saidR = cases.map(([a]) => NOT_GONE.chipVerdict(a));
+  const WIN = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf-8');
+  const at = WIN.indexOf("    if (Att.chipVerdict(a) === 'gone') {"), link = WIN.indexOf("    const c = document.createElement('a');", at);
+  const branch = at > 0 && link > at ? WIN.slice(at, link) : '';
+  const GONE_EN = '{name}: no longer served by its platform, and nothing of it was kept here';
+  const NEW_EN = '0 (the default) = no limit: attachments are kept for good, nothing is ever removed. A number removes the least recently opened attachments beyond it, per account. They are never executed.';
+  const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
+  const SCH = fs.readFileSync(path.join(REPO, 'src/lib/settings-schema.js'), 'utf8');
+  const has = (dict, k) => new RegExp(`^  "${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}": "[^"]*[\\u3040-\\u30ff\\u4e00-\\u9fff][^"]*",$`, 'm').test(dict);
+  ok(said.join() === cases.map(([, v]) => v).join() && saidR[0] === 'file',
+    `㉓ the chip's verdict: neither served nor kept → «${said[0]}», gone but kept / larger than the size / nothing found / none → «file» (${said.slice(1).join(', ')}) — RED (a verdict that never says gone): «${saidR[0]}», the chip a link with its arrow`, JSON.stringify({ said, saidR }));
+  ok(!!branch && branch.includes("el('span', 'chanmsg-att chanmsg-file chanmsg-att-gone')") && !/href|setAttribute\('download'|icon\('download'|openAttachment/.test(branch) && branch.includes('g.title = said;') && branch.includes('g.onclick = () => showToast(said);'),
+    '(a TEXT pin: the window is not loaded in node) the chip asks the verdict BEFORE it builds a link; the gone chip is a span with no href, no download, no arrow and no viewer; its title and a press say the same words');
+  ok(has(zh, GONE_EN) && has(ja, GONE_EN) && has(zh, NEW_EN) && has(ja, NEW_EN) && SCH.includes(`t('${NEW_EN}')`) && !SCH.includes('Without a number (0, the default)'),
+    '(2b) the setting says «0 (the default) = no limit» — what a person sees in its box; the gone chip\'s words and the setting\'s in zh and ja');
+}
+
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

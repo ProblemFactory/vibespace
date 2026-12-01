@@ -44,6 +44,9 @@
  *                         ONE occurrence of the token its adapter wrote for it
  *                         (Lark's "[image]"); the record's `text` is never
  *                         changed (agents, search and the wake block read it).
+ *   chipVerdict(a)        THE CHIP's (B-5ab4 unit 1's follow): 'gone' — the platform
+ *                         no longer serves it and nothing of it was kept here
+ *                         (no link, no arrow); 'file' — every other chip.
  */
 
 /** Codes a WAIT fixes: the picture exists, this minute / this back-off does not allow fetching it. */
@@ -137,7 +140,15 @@ function bodyShown(text, placeholders = []) {
   return out.join('\n').trim();
 }
 
+/** B-5ab4 unit 1's follow (主开发 r6985 (2a), from the pictures): WHAT A FILE's CHIP IS. 'gone' — the platform no longer serves it AND
+ *  nothing of it was kept here (its record's finds, the messages answer's `keptState`): nothing to open or download, so the chip is
+ *  no link and draws no arrow (its title and a press say the state's own words); 'file' — every other chip, as before. PURE. */
+function chipVerdict(a) {
+  const ks = a && a.keptState;
+  return ks && ks.gone && !ks.kept ? 'gone' : 'file';
+}
+
 module.exports = {
   TRANSIENT, AUTO_RETRIES, MAX_RETRY_WAIT_SEC, NEGATIVE_TTL, NEVER_REMEMBERED, INLINE_IMAGE,
-  isImage, fetchVerdict, negativeTtlMs, thumbVerdict, bodyShown,
+  isImage, fetchVerdict, negativeTtlMs, thumbVerdict, bodyShown, chipVerdict,
 };

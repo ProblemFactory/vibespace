@@ -1338,7 +1338,7 @@ const SETTINGS_SCHEMA = {
     // B-5ab4 step 3 part B unit 1 (r6592 A6): the ONE door by which a person bounds the kept files — none by default (0): kept for good
     type: 'number', default: 0, min: 0, max: 102400, step: 64,
     label: t('Attachment storage limit per account (MB)'),
-    description: t('Without a number (0, the default) attachments are kept for good: nothing is ever removed. A number removes the least recently opened attachments beyond it, per account. They are never executed.'),
+    description: t('0 (the default) = no limit: attachments are kept for good, nothing is ever removed. A number removes the least recently opened attachments beyond it, per account. They are never executed.'),
     tier: 'advanced',
     category: t('Channels'), liveApply: true,
   },

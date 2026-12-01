@@ -336,6 +336,24 @@ function sizeText(n) {
 function attachmentNode(rec, a, base) {
   const url = `${base}/attachment/${encodeURIComponent(a.id)}?msg=${encodeURIComponent(rec.vendorId || '')}`;
   const chipOf = () => {
+    // B-5ab4 unit 1's follow (主开发 r6985 (2a)): a file the platform no longer serves and that was never kept here has NOTHING to
+    // open or download — no link, no arrow (not a greyed control: the control is not there); its title and a press on its name
+    // say the state's own words, once a press (no viewer of nothing)
+    if (Att.chipVerdict(a) === 'gone') {
+      const g = el('span', 'chanmsg-att chanmsg-file chanmsg-att-gone');
+      g.dataset.channelAttachment = a.id;
+      g.appendChild(fileIcon(a.name, 16, 'chanmsg-att-type'));
+      const gw = el('span', 'chanmsg-att-words');
+      gw.appendChild(el('span', 'chanmsg-att-name', a.name || t('attachment')));
+      const gsz = sizeText(a.bytes);
+      if (gsz) gw.appendChild(el('span', 'chanmsg-att-size', gsz));
+      gw.appendChild(el('span', 'chanmsg-att-size', t('No longer served by its platform')));
+      g.appendChild(gw);
+      const said = t('{name}: no longer served by its platform, and nothing of it was kept here', { name: a.name || t('attachment') });
+      g.title = said;
+      g.onclick = () => showToast(said);
+      return g;
+    }
     const c = document.createElement('a');
     c.className = 'chanmsg-att chanmsg-file';
     c.href = url;
