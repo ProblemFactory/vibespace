@@ -490,15 +490,19 @@ function registerWsHandler(wss, ctx) {
       const pre = activeSessions.get(data.sessionId);
       let h0 = null;
       if (pre && pre.host && pre.mode === 'chat' && hosts && !(typeof hosts.held === 'function' && hosts.held())) { try { h0 = hosts.get(pre.host); } catch { h0 = null; } }
-      if (h0 && h0.transport === 'dial') {
+      // the hub's OWN local agent road too (a local pipe conversation: device(null)) — the same question, the same words
+      let askDm = null, where = '';
+      if (h0 && h0.transport === 'dial') { askDm = () => hosts.deviceBounded(pre.host, 8000); where = h0.name; }
+      else if (pre && !pre.host && pre.agentdSession && pre.keeperSid && hosts) { askDm = () => hosts.device(null); where = 'this machine'; }
+      if (askDm) {
         const sidSafe = String(pre.keeperSid || data.sessionId).replace(/[^\w-]/g, '');
         let ans = null;
-        try { const dm = await hosts.deviceBounded(pre.host, 8000); ans = (await dm.killPipeSession(sidSafe)) || null; } catch (e) { console.warn('[dial] terminate: the agent could not be asked first:', e.message); }
+        try { const dm = await askDm(); ans = (await dm.killPipeSession(sidSafe)) || null; } catch (e) { console.warn('[session] terminate: the agent could not be asked first:', e.message); }
         if (ans && ans.ok === false && (ans.why === 'unprovable' || ans.why === 'unread')) {
           const nm = pre.name || sidSafe;
-          console.warn(`[dial] terminate ${data.sessionId} on ${h0.name}: REFUSED by the agent (${ans.why}${ans.pid ? ', pid ' + ans.pid : ''}) — nothing signalled, the conversation stays listed`);
-          if (ans.why === 'unprovable') notifyKillNoBirth(nm, h0.name);
-          else { const w = PI.notReadWords(nm, h0.name); try { ctx.serverNotice?.(`kill-not-read:${h0.name}:${nm}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }
+          console.warn(`[session] terminate ${data.sessionId} on ${where}: REFUSED by the agent (${ans.why}${ans.pid ? ', pid ' + ans.pid : ''}) — nothing signalled, the conversation stays listed`);
+          if (ans.why === 'unprovable') notifyKillNoBirth(nm, where);
+          else { const w = PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${where}:${nm}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }
           try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: false, reason: ans.why === 'unprovable' ? 'no-birth' : 'not-read' }); } catch { }
           return;
         }
@@ -688,7 +692,7 @@ function registerWsHandler(wss, ctx) {
       try { if (session._accountId && accounts?.get?.(session._accountId)?.type === 'pooled') accounts.dropSessionPoolLink(session._accountId, data.sessionId); } catch { }
       // R6: a LOCAL daemon pipe session has no dtach socket — kill the
       // daemon-side child explicitly (mirrors the dial branch's shape)
-      if (!session.host && session.agentdSession && session.keeperSid) {
+      if (!session.host && session.agentdSession && session.keeperSid && !session._killAnswered) {   // B-0bd4 U1: asked first above ⇒ never twice
         try { hosts.device(null).then((dm) => dm.killPipeSession(session.keeperSid)).catch(() => { }); } catch { }
       }
       try { require('./server/helper-asks').forget(session); } catch { } // lane S1 verify r1: a killed parent's helper asks wait for nobody — timers cleared, For-you items resolved
