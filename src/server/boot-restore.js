@@ -1565,7 +1565,8 @@ function restoreSessions() {
     billingRead.clear(); backfilled = true;
     try { onBackfilled(); } catch { }   // r6937 (1): a scene's witness of the backfill (its late billing write comes after it)
     if (changed) broadcastActiveSessions();
-  }), backfillMs);   // r6937 (1): 3 s after the pids landed; a scene may shorten it (its witness above)
+    // r6937 (1): 3 s after the pids landed (backfillMs); a scene may shorten it (its witness above)
+  }), backfillMs);
 
   // Re-arm live subagent monitoring for agents that span the restart: the
   // wrapper meta's task map (captured into _restoreAgentTasks above) still
