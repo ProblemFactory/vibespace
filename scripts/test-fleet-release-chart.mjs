@@ -52,6 +52,8 @@ function lawsOf(main, notes = NOTES, others = OTHERS) {
   if (!main.includes('{{- $origin := "^https?://(?:(?:[a-z0-9_-]+\\\\.)*(?:[a-z_-][a-z0-9_-]*|[1-9][0-9]*[a-z_-][a-z0-9_-]*|0[a-wyz_-][a-z0-9_-]*|0[0-9]+[a-z_-][a-z0-9_-]*)\\\\.?|(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(?:\\\\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3})(?::(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9][0-9]|6[0-4][0-9][0-9][0-9]|[1-5][0-9][0-9][0-9][0-9]|[1-9][0-9]{0,3}|0))?/?$" -}}') || !main.includes('{{- if and $prUrl (or (gt (len $prUrl) 200) (not (regexMatch $origin $prUrl)) (regexMatch "^http://[^/]*:80/?$" $prUrl) (regexMatch "^https://[^/]*:443/?$" $prUrl) (contains "xn--" $prUrl)) }}{{ fail')) bad.push('the address an origin, as strict as a pattern can be');
   if (!main.includes('{{- $peerV := $pr.peer | default dict -}}') || !main.includes('{{- if and $peerV (not (and $peerV.namespace (kindIs "map" $peerV.podLabels) $peerV.podLabels (regexMatch "^[1-9][0-9]{0,4}$" (toString $peerV.port)) (le (int64 $peerV.port) 65535))) }}{{ fail')) bad.push('the peer refused at render unless whole');
   if (!/\{\{- if and \$ro\.hold \.Release\.IsUpgrade \}\}\nNOTE: this release is HELD \(rollout\.hold, row B-079b\)[^\n]*Never\n`kubectl rollout restart` \(refused on a held Deployment\) nor `kubectl rollout status`/.test(notes) || !/\{\{- if and \$vol \$pr\.url \}\}\nNOTE: the release road's address is judged by the pod itself/.test(notes)) bad.push('the notes say the hold and that the pod judges the address');
+  const declared = [...main.matchAll(/\{\{-?\s*(\$\w+)\s*:=/g)].map((m) => m[1]).filter((n) => n !== '$_');
+  if (declared.some((n, i) => declared.indexOf(n) !== i)) bad.push('every variable of the template declared once');   // row 1926: the probes' second «$pr :=» shadowed the release road's for the rest of the template — the egress peer entry never rendered
   if (!/^kind: Deployment$/m.test(dep) || (dep.match(/^\s*replicas:.*$/gm) || []).join() !== '  replicas: 1' || !dep.includes('\n  strategy: { type: Recreate }   # single RWO PVC — never two pods at once\n')) bad.push('the default branch as today');
   return bad;
 }
@@ -100,6 +102,16 @@ console.log('§1c the generation IS the target\'s id; the address IS the stage c
   ok(loose.test(BOTH[0] + '/v1/release') && !pod(BOTH[0] + '/v1/release'), 'RED: the released pattern took the render sample with the wire\'s path — an address the pod reads as no road (the law above bites)');
 }
 
+console.log('§1d every variable of EVERY chart template is declared once (主开发 r7107)');
+{
+  const TPL = path.join(DIR, 'templates'), files = fs.readdirSync(TPL).sort();
+  // a second «:=» of a name shadows the first for the rest of its template (row 1926: the probes' map shadowed the release road's)
+  const dupsOf = (t) => { const d = [...t.matchAll(/\{\{-?\s*(\$\w+)\s*:=/g)].map((m) => m[1]).filter((n) => n !== '$_'); return [...new Set(d.filter((n, i) => d.indexOf(n) !== i))]; };
+  const bad = files.map((f) => [f, dupsOf(fs.readFileSync(path.join(TPL, f), 'utf8'))]).filter(([, d]) => d.length);
+  ok(files.length === 3 && bad.length === 0, `every variable of each of the chart's ${files.length} templates (${files.join(', ')}) is declared once («$_» aside)`, bad);
+  ok(dupsOf(NOTES + '\n{{- $pr := dict }}\n').join() === '$pr' && dupsOf(NOTES).length === 0, 'RED: the same fault planted in ANOTHER template (the notes declaring $pr again) is caught — the law reads every file, not main.yaml alone');
+}
+
 console.log('§2 each law with its red');
 {
   const M = (anchor, to, name) => anchored(MAIN, anchor, to, name);
@@ -118,6 +130,7 @@ console.log('§2 each law with its red');
     ['the peer refused at render unless whole', M('{{- if and $peerV (not (and $peerV.namespace', '{{- if and false (not (and $peerV.namespace', 'the peer check dropped')],
     ['the generation\'s three renders behind one guard', M('            {{- if $gen }}\n            - name: VIBESPACE_POD_GENERATION', '            {{- if true }}\n            - name: VIBESPACE_POD_GENERATION', 'the env out of its guard')],
     ['the workload stands', M('kind: Deployment\n', 'kind: StatefulSet\n', 'the workload changed')],
+    ['every variable of the template declared once', M('          {{- $probeSet := dict }}', '          {{- $pr := dict }}', 'the road\'s variable declared again')],
     ['the default branch as today', M('  strategy: { type: Recreate }   # single RWO PVC — never two pods at once\n', '  strategy: { type: RollingUpdate }\n', 'the strategy changed')],
   ];
   for (const [law, text] of MUT) { const L = lawsOf(text); ok(L.includes(law), `RED: «${law}» — a mutant of the template breaks it`, L); }

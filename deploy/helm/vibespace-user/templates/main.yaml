@@ -441,7 +441,8 @@ spec:
           # one after another, so every window would grow past its arithmetic — a startup with a long
           # timeout could quietly outgrow the liveness window the render compared it with).
           {{- $probes := .Values.probes | default dict }}
-          {{- $pr := dict }}
+          {{- /* the probes' map has a name of its own: the release road's variable is declared at the top, and a second «:=» of a name shadows the first for the rest of the template (row 1926: the egress peer entry never rendered) */}}
+          {{- $probeSet := dict }}
           {{- range $probe, $dflt := dict "startup" (dict "periodSeconds" 10 "timeoutSeconds" 5 "failureThreshold" 91) "readiness" (dict "periodSeconds" 10 "timeoutSeconds" 5 "failureThreshold" 3) "liveness" (dict "periodSeconds" 30 "timeoutSeconds" 5 "failureThreshold" 31) }}
           {{- $given := index $probes $probe | default dict }}
           {{- $one := dict }}
@@ -453,11 +454,11 @@ spec:
           {{- $_ := set $one $k (int $v) }}
           {{- end }}
           {{- if gt $one.timeoutSeconds $one.periodSeconds }}{{ fail (printf "probes.%s: timeoutSeconds %d is over its periodSeconds %d — the kubelet runs a probe's tries one after another, so its window would grow past its arithmetic (B-b1f7)" $probe $one.timeoutSeconds $one.periodSeconds) }}{{ end }}
-          {{- $_ := set $pr $probe $one }}
+          {{- $_ := set $probeSet $probe $one }}
           {{- end }}
-          {{- $sp := $pr.startup }}
-          {{- $rp := $pr.readiness }}
-          {{- $lp := $pr.liveness }}
+          {{- $sp := $probeSet.startup }}
+          {{- $rp := $probeSet.readiness }}
+          {{- $lp := $probeSet.liveness }}
           {{- $sPeriod := $sp.periodSeconds }}
           {{- $sFail := $sp.failureThreshold }}
           {{- $sBoot := mul (sub $sFail 1) $sPeriod }}
