@@ -59,7 +59,7 @@ const sceneOf = (tag, survivors, { mod = path.join(REPO, BR_REL), seed = null } 
     if (sv.buf !== undefined) fs.writeFileSync(path.join(BUF, id + '.buf'), sv.buf);
     ids.push({ id, sock });
   });
-  const active = new Map(), attached = [];
+  const active = new Map(), attached = [], lates = { n: 0 };
   const readMeta = (s) => { try { return JSON.parse(fs.readFileSync(path.join(META, s + '.json'), 'utf8')); } catch { return {}; } };
   const pass = seed ? WP.create({ activeSessions: active, buffersDir: BUF, set: seed.set, fsp: seed.fsp, readMs: 60000, log: quiet }) : null;
   const api = require(mod).create({ rootDir: d, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
@@ -68,8 +68,10 @@ const sceneOf = (tag, survivors, { mod = path.join(REPO, BR_REL), seed = null } 
     // record handed (`prev`), its owner check READS the record first — r6829: the late road's writes hand the record in hand
     readSessionMeta: readMeta, writeSessionMeta: (s, m, o) => { if (!o || o.prev === undefined) readMeta(s); fs.writeFileSync(path.join(META, s + '.json'), JSON.stringify(m)); }, deleteSessionMeta: () => { },
     broadcastToSession: () => { }, broadcastActiveSessions: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { },
-    refreshWebuiPids: pass ? () => pass.refresh() : () => { }, ...(pass && seed.seeding !== false ? { seedWebuiPids: (e) => pass.seed(e) } : {}) });
-  return { api, bin, BUF, SOCK, META, ids, active, attached, pass };
+    refreshWebuiPids: pass ? () => pass.refresh() : () => { }, ...(pass && seed.seeding !== false ? { seedWebuiPids: (e) => pass.seed(e) } : {}),
+    // the restore's own step wrapper (the boot trace's): a late survivor's turn is counted once it has RUN — a scene waits on that fact
+    step: (name, fn) => { try { return fn(); } finally { if (name === 'restore-late') lates.n++; } } });
+  return { api, bin, BUF, SOCK, META, ids, active, attached, pass, lates };
 };
 /** probes (optional) and the restore with the fake fuser on PATH and the restore's own lines quiet; `reads` = false: the release's road */
 const restore = async (sc, { probes = true, reads = true, countSync = false } = {}) => {
@@ -208,17 +210,17 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
       const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: 50, text: JSON.stringify({ pid: 801, childPid: 802 }) } });
       const st = servedBy(w);
       await until(() => st.n > 0, 3000);
-      await sleep(300);   // its read landed; its late turn ran (or found nothing to do)
+      await until(() => sc.lates.n > 0, 3000);   // its read landed and its late turn RAN (the step's own count: a fact, never a fixed wait)
       w.postMessage('stop');
       await settleFifo(fifo, JSON.stringify({ pid: 801, childPid: 802 }));
-      return { listedNow: !!listed, registered: sc.active.has(sc.ids[0].id), attached: sc.attached.length, served: st.n };
+      return { listedNow: !!listed, registered: sc.active.has(sc.ids[0].id), attached: sc.attached.length, served: st.n, late: sc.lates.n };
     };
     const inFlight = (sc, sock, l) => { l._exitAsked = { by: 'terminate', at: Date.now() }; };
     const ended = (sc, sock, l) => { l._exitAsked = { by: 'terminate', at: Date.now() }; sc.active.delete(sock); };
     const a1 = await stopScene('stop-flight', path.join(REPO, BR_REL), inFlight);
-    ok(a1.listedNow && a1.served > 0 && !a1.registered && a1.attached === 0, `A STOP IN FLIGHT while it was listed (its end awaiting the process reader, the listing still in the map): its read landed (${a1.served} served) and it is NOT registered, never attached`, a1);
+    ok(a1.listedNow && a1.served > 0 && a1.late === 1 && !a1.registered && a1.attached === 0, `A STOP IN FLIGHT while it was listed (its end awaiting the process reader, the listing still in the map): its read landed (${a1.served} served), its late turn ran (${a1.late}) and it is NOT registered, never attached`, a1);
     const a2 = await stopScene('stop-done', path.join(REPO, BR_REL), ended);
-    ok(a2.listedNow && a2.served > 0 && !a2.registered && a2.attached === 0, 'A STOP DONE while it was listed: its late read lands and nothing comes back', a2);
+    ok(a2.listedNow && a2.served > 0 && a2.late === 1 && !a2.registered && a2.attached === 0, 'A STOP DONE while it was listed: its late read lands, its late turn runs and nothing comes back', a2);
     const r1 = await stopScene('stop-flight-red', M.write(BR_REL, anchored(BR_SRC, LR, '    if (activeSessions.get(sockFile) !== listed || (pre && pre.sockOk === null)) return;', 'the guard without the Stop in flight'), 'stop-flight-red'), inFlight);   // stale-pins: kept — unit 2's guard (the Stop in flight not read), planted back as the RED
     ok(r1.registered, 'RED (unit 2\'s guard, the Stop in flight not read): the stopped survivor is registered when its read lands', r1);
     const r2 = await stopScene('stop-done-red', M.write(BR_REL, anchored(BR_SRC, LR, '    if (false) return;', 'no guard'), 'stop-done-red'), ended);
@@ -228,7 +230,7 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
     {
       const sc = sceneOf('never', [{ fifo: true, buf: 'on a dead mount\n' }, { side: { pid: 811, childPid: 812 }, buf: 'fast one\n' }, { side: { pid: 821, childPid: 822 }, buf: 'fast two\n' }]);
       await restore(sc);
-      await sleep(400);
+      await until(() => sc.attached.length === 2, 3000);   // the start finished whole: the other two attached (a fact, never a fixed wait)
       const sock = sc.ids[0].sock, l = sc.active.get(sock);
       ok(!!l && !!l._metaUnread && l._metaUnread.why === 'files' && sc.active.has(sc.ids[1].id) && sc.active.has(sc.ids[2].id) && sc.attached.length === 2 && !sc.attached.includes(sc.ids[0].id),
         'A READ THAT NEVER LANDS: the start finishes whole (the other survivors registered and attached once each, the finish run) and the one on the dead mount stays LISTED, nothing of it removed', { keys: [...sc.active.keys()], attached: sc.attached });
