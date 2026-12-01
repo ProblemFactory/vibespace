@@ -20,13 +20,13 @@ const POOL_RE = /^pool-[0-9a-f]{6,32}$/;
 const valid = (v) => !!v && typeof v === 'object' && v.v === 1 && !!v.marks && typeof v.marks === 'object' && !Array.isArray(v.marks);
 const empty = () => ({ v: 1, marks: {} });
 
-function create({ dataDir, writer = null, log = console } = {}) {
+function create({ dataDir, writer, log = console } = {}) {   // writer: omitted ⇒ the hub's store writer (off the loop); null ⇒ at the call (a suite)
   if (!dataDir) throw new Error('pool-marks: dataDir is required');
   const file = path.join(dataDir, 'pool-marks.json');
   let cache = null, startRead = false;
   const hold = SH.create({
     file, valid, log,
-    writer: writer || (() => require('../store-writer.js').storeWriter()),
+    writer: writer === undefined ? (() => require('../store-writer.js').storeWriter()) : writer,
     onLift: (v) => { cache = valid(v) ? v : empty(); try { log.log('[pool-marks] the pool marks are read again (their hold lifted)'); } catch { } },
     onSaid: (h) => { try { log.warn(`[pool-marks] ${h.file} still cannot be read (${h.kind}${h.code ? `, ${h.code}` : ''}) — the pool marks are HELD: a conversation of a pool is not resumed until they read, nothing is written over them`); } catch { } },
   });
