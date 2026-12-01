@@ -388,12 +388,11 @@ if (!OTHER && leg('d')) {
     table.runs.tree1100 = { inFlight, seen: seen && seen.grew, marks: marks.length, answered: answered.length, lost: lost.length, flying, indexUntouched: old, words: words.slice(0, 6) }; save();
     info(`(e) ${words.length} witness line(s) named a path of the bindfs data dir${words[0] ? ': ' + words[0].slice(0, 260) : ''}`);
     ok(words.length > 0 && !words.some((l) => /not under a mount/.test(l)), `(e) the canary / witness never says «not under a mount» for the bindfs data dir (${words.length} line(s); ${words.filter((l) => /fuse\.bindfs/.test(l)).length} name fuse.bindfs)`);
-    // (d2) THE LEG'S FIRST SCENE KEPT (the r2061 chain's fresh read): index.json is still written WHOLE — at a stop (a fold,
-    // the bound, a burst too). The hub restarted over this very family (its journal replayed at the load), one more mark
-    // answered, a stop asked (SIGTERM), and the SIGKILL lands INSIDE the exit's whole index write (its temp file seen, its
-    // fsync and rename held 1.1 s each): the family parses whole — index.json the old version or the new — nothing lost.
-    // 主开发 r2287 (3): the scene LEANS ON the exit's whole index write (close()'s flush({ full: true }) at a stop): an exit
-    // that skipped an equal write would show «no temp file of index.json seen» — a red that names it, never a false green
+    // (d2) THE STOP WITHOUT ONE TURN (row B-f37d A1, 主开发 r6728 — THE LAW MOVED; was r2287 (3)'s scene, which leaned on the exit's
+    // whole index write, close()'s flush({ full: true })): the hub restarted over this very family (its journal replayed at the load),
+    // one more mark answered (its journal line landed), a stop asked (SIGTERM) — the exit lands the journal and writes NO index.json
+    // (no temp file of it seen until the hub has ended; index + journal = the map), then a SIGKILL after it: the family parses
+    // whole, nothing lost. A release stop (a whole write at the exit) is named by its temp file: «the exit wrote index.json»
     const h2 = await boot('tree1100b', TREE, DELAY_KILL, {}, { reuseOf: 'tree1100' });
     if (!h2.readyAt || !h2.hub) ok(false, '(d2) the hub restarted over the killed family at 1.1 s per call', fs.readFileSync(h2.logf, 'utf8').slice(-1500));
     else {
@@ -402,6 +401,7 @@ if (!OTHER && leg('d')) {
       try { process.kill(h2.hub, 'SIGTERM'); } catch { }
       let tmp2 = null; const t2 = Date.now();
       while (Date.now() - t2 < 60000 && !tmp2) { tmp2 = fs.readdirSync(dir).find((f) => /^index\.json\.tmp/.test(f)) || null; if (!tmp2) { try { process.kill(h2.hub, 0); } catch { break; } await sleep(20); } }
+      const ended = (() => { try { process.kill(h2.hub, 0); return false; } catch { return true; } })();   // read BEFORE the SIGKILL below
       await sleep(150);
       const inWhole = !!tmp2 && fs.existsSync(path.join(dir, tmp2));
       await stopHub(h2, 'SIGKILL', 5000);
@@ -409,9 +409,9 @@ if (!OTHER && leg('d')) {
       const rows2 = (fam2 && fam2.conversations) || {}, on2 = (m) => !!rows2[`agents/${m.id}`] && rows2[`agents/${m.id}`].readAt === m.at;
       const all2 = [...answered, ...(m2.code === 200 ? [m2] : [])], lost2 = all2.filter((m) => !on2(m)).map((m) => m.id.slice(0, 8));
       const old2 = fs.readFileSync(path.join(dir, 'index.json')).equals(before2);
-      ok(m2.code === 200 && inWhole, `(d2) restarted over that family, a mark answered (${m2.code}), then a stop: the SIGKILL landed INSIDE the exit's whole index write (${tmp2 || 'no temp file of index.json seen in 60 s — the scene needs the exit to write index.json whole at a stop'})`);
+      ok(m2.code === 200 && ended && !tmp2, `(d2) restarted over that family, a mark answered (${m2.code}), then a stop: the exit ${tmp2 ? `WROTE index.json (its temp ${tmp2} seen${inWhole ? ', the SIGKILL inside it' : ''})` : 'wrote no index.json'} and the hub ${ended ? 'ended by itself' : 'had not ended in 60 s (the harness bound) — then SIGKILL'} — the stop lands the journal only (row B-f37d A1)`);
       ok(!!fam2 && Object.keys(rows2).length === CONVS && !lost2.length, `(d2) after that SIGKILL the family parses whole — index.json the ${old2 ? 'OLD' : 'NEW'} version, ${Object.keys(rows2).length} conversations — and every answered mark is on disk (${all2.length - lost2.length} of ${all2.length}${lost2.length ? '; lost: ' + lost2.join(' ') : ''})`, err2);
-      table.runs.tree1100.whole = { inWhole, tmp: tmp2, version: old2 ? 'old' : 'new', lost: lost2.length }; save();
+      table.runs.tree1100.whole = { exitWroteIndex: !!tmp2, inWhole, ended, tmp: tmp2, version: old2 ? 'old' : 'new', lost: lost2.length }; save();
     }
   }
 }

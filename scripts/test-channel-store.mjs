@@ -1387,7 +1387,7 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
   const HEAL2 = ['      if (has) healRow(k, conv[k]);\n', ''];   // 主开发 r2081: the update's end heals too
   const SKIP = ['    if (!bytesOwed && top === lastTop) { flushStats.skipped++; return null; }\n', ''];
   const QUIET = ['      if (prev !== undefined && prev === f) continue;', '      void 0;'];   // B-360d unit 1: the journal's compare — the first wall a quiet pass meets
-  const CLOSE = ['    flush({ full: true });   // B-f32b: the last write is the whole serialization, not the cache\n    stampsFlush();\n', '    flush({ full: true });\n'];
+  const CLOSE = ['    flush({ stop: true });\n    stampsFlush();\n', '    flush({ stop: true });\n'];   // row B-f37d A1 (主开发 r6728): the stop's index write is flush({stop:true}) now (the journal first; no whole serialization)
   // channel-store-off-loop (.407 cure): THE ORDER LAW kept, its carrier changed — a healed stamp reaches the disk in the
   // JOURNAL (one synchronous append on the main thread, at the heal), before the index that no longer holds it is handed
   // to the writer's thread (was: the side file written first, inline). The control cuts that append.

@@ -319,14 +319,15 @@ const INDEX_KEYS = (k, v) => {
   return v;
 };
 
-/** Atomic JSON write (tmp + rename). `_`-prefixed keys are runtime-only. */
+/** Atomic JSON write: tmp + fsync + rename through the ONE synced door (src/fd-close.js renameSynced) — row B-f37d A1 (主开发 r6677): it
+ *  renamed an unsynced temp (the temp-rename census's OWED row of this file). `_`-prefixed keys are runtime-only. Its one product caller is
+ *  the avatars' refusal memo (a vendor's refusal of a person's picture, re-derived when lost); the suites call it as the store's export. */
 function writeJsonAtomic(file, obj, { mode = null } = {}) {
   const tmp = `${file}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(obj, RUNTIME_KEYS, 1), mode == null ? undefined : { mode });
-  // `mode` only applies when the tmp file is CREATED; a leftover tmp from a
-  // crashed write keeps its old bits, so the file that lands is chmod-ed too.
-  if (mode != null) { try { fs.chmodSync(tmp, mode); } catch { /* a filesystem without modes */ } }
-  fs.renameSync(tmp, file);
+  // `mode` applies only when the temp is CREATED: a leftover temp of a crashed write (the door removes its own on a failure) is
+  // removed first, so the file that lands carries the mode asked (the release chmod-ed the leftover)
+  if (mode != null) { try { fs.unlinkSync(tmp); } catch { /* none left */ } }
+  FC.renameSynced(tmp, file, JSON.stringify(obj, RUNTIME_KEYS, 1), { mode: mode == null ? undefined : mode, where: '[channels] a small store (writeJsonAtomic)' });
 }
 
 /** Two lists of buffers joined with `,\n` (the chunk separator) — the same byte stream? (a whole rebuild's equal-bytes
@@ -832,6 +833,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // hand — the touch that already owes the whole file), the one walk the count keeps. 0 while the index is held (its map is empty).
   let rowCount = Object.keys(ix.conversations).length;
   const recount = () => { rowCount = Object.keys(ix.conversations).length; };
+  // row B-f37d A1 (g): the write's two ONE-STRING side roads (a map that is not plain rows; the VERIFY check) are refused past this many rows
+  const ONE_STRING_ROWS_MAX = 20000;
+  let verifySkipSaid = false;
+  const countRowsTo = (o, cap) => { let n = 0; if (o && typeof o === 'object') for (const k in o) { if (++n > cap) break; } return n; };   // a bounded count
   let interval = null;
   let closed = false;
   const dedup = new Map(); // `${adapterId}/${convId}` -> Set<vendorId>
@@ -1112,7 +1117,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function oweWhole(act = false) { if (!closed) wholeOwed = ++wholeAsked; markDirty(act); }
   // the journal's write asked now (its owed lines, or the compaction owed — a journal read at open with lines the index
   // already held is compacted only when asked: law 11's purge asks it)
-  function askActs() { if (closed || ixLoad.blocked) return; if (compactOwed || actSeq > appendedSeq) W().dirty(actsFile, { name: 'channels-acts.write', produce: produceActs, debounceMs: FLUSH_DEBOUNCE_MS, mode: 0o600, rank: 0, allowEmpty: true, ...actsOwn() }); }   // B-f276 1c (the meeting with B-360d unit 1): every journal write under the index's law
+  function askActs(atClose = false) { if ((closed && !atClose) || ixLoad.blocked) return false; if (compactOwed || actSeq > appendedSeq) W().dirty(actsFile, { name: 'channels-acts.write', produce: produceActs, debounceMs: FLUSH_DEBOUNCE_MS, mode: 0o600, rank: 0, allowEmpty: true, ...actsOwn() }); return W().pending(actsFile); }   // → is a journal write owed (row B-f37d A1 (f): close() asks it atClose and writes it first)   // B-f276 1c (the meeting with B-360d unit 1): every journal write under the index's law
   function markDirty(act = false) {
     dirty = true;
     // R4 verify r4: a change that lands AFTER close() (a wake queued behind one
@@ -1176,11 +1181,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   /** THE SYNCHRONOUS WRITE (close, a suite, a change after close): through the writer — a write of the index in flight
    *  settles first (never two writes of one file at once), then the index's bytes are written on this thread. During the
    *  hub's exit the writer only keeps it dirty: its exit flush writes every store once, bounded. */
-  function flush({ full = false } = {}) {
+  function flush({ full = false, stop = false } = {}) {
     if (ixLoad.blocked) { if (dirty) warn('[channels] index.json not written: ' + ixLoad.blocked); return false; }   // B-f276 1c: a held index is never written — refused before its producer is asked (it answers a held «appeared» by name)
-    // B-360d unit 1: a change the JOURNAL alone holds is not in index.json yet — the synchronous write (close, a suite, a
-    // change after close) writes the index whole, so index.json alone holds every change (law 7's clean stop)
-    if (!dirty && actLines.length) dirty = true;
+    // B-360d unit 1: a change the JOURNAL alone holds is not in index.json yet — the synchronous write (a suite, a change after
+    // close) writes the index, so index.json alone holds every change; the STOP (close) no longer: its law 7 is index + journal
+    // row B-f37d A1 (f): AT THE STOP (`stop`, close() only) the journal's landed lines are the journal's (index + journal = the map) — only
+    // lines memory holds that the journal did not land ride the index
+    if (!dirty && (stop ? actSeq > appendedSeq : actLines.length)) dirty = true;
     if (!dirty && !W().pending(indexFile)) return false;   // a clean index is not rewritten (`full` = HOW, when there is something to write)
     if (full) fullOwed = true;
     W().dirty(indexFile, { name: 'channels-index.write', produce: produceIndex, debounceMs: FLUSH_DEBOUNCE_MS, mode: 0o600, ...firstWrite(indexFile, indexWritten) });
@@ -1416,6 +1423,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function prepareIndex(full, sync = false) {
     const conv = ix.conversations;
     if (!sync && (laterOwed || laterJobs >= LATER_MAX)) { if (!laterOwed) warn(`[channels] the index's write waited for ${laterJobs} sliced builds (rows touched faster than they are laid out) — this write is made in one turn`); laterOwed = false; laterJobs = 0; sync = true; }
+    if (!plainRows(conv) && countRowsTo(conv, ONE_STRING_ROWS_MAX) > ONE_STRING_ROWS_MAX) throw Object.assign(new Error(`index.json not written: its rows are not plain rows and there are more than ${ONE_STRING_ROWS_MAX} — the one-string road (JSON.stringify of the whole index) is refused past that bound (row B-f37d A1); the index stays owed`), { code: 'EINDEXONESTRING' });
     if (!plainRows(conv)) { readPrint = null; flushStats.fallback++; layout = null; allDirty = true; ix.updatedAt = now(); const s0 = JSON.stringify(ix, INDEX_KEYS, 1); allDirty = false; dirtyKeys.clear(); bytesOwed = true; lastTop = null; return { parts: [Buffer.from(s0, 'utf8')], top: null }; }
     if (sync && warm) { if (warm.keys) takeBack(warm.keys); warm.stale = true; warm = null; }   // B-dfa4 cut 3: a synchronous write takes over a sliced build (its rows back in dirtyKeys)
     if (full || allDirty || !layout) {
@@ -1436,7 +1444,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (!bytesOwed && top === lastTop) { flushStats.skipped++; return null; }
     ix.updatedAt = now();
     let parts = assemble();
-    if (verifyTo && !wasFull) {
+    if (verifyTo && !wasFull && rowCount > ONE_STRING_ROWS_MAX && !verifySkipSaid) { verifySkipSaid = true; warn(`[channels] VIBESPACE_CHANNELS_INDEX_VERIFY: the index has more than ${ONE_STRING_ROWS_MAX} rows — its check (one string of the whole index) is not made past that bound (row B-f37d A1)`); }
+    if (verifyTo && !wasFull && rowCount <= ONE_STRING_ROWS_MAX) {
       const want = JSON.stringify(ix, INDEX_KEYS, 1);
       const got = Buffer.concat(parts).toString('utf8');
       if (got !== want) {
@@ -1650,6 +1659,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    * policy are all PURE and take their inputs as arguments.
    */
   function snapshot() { return JSON.parse(JSON.stringify(ix)); }
+  // row B-f37d A1 (主开发 r6728 (c)): THE ONE WHOLE COPY LEFT — one string of the whole index (V8's string wall ≈ 512 MiB: past it this throws).
+  // Its one product caller is the grants-unify migration (src/server/migrations.js, at most once by the runner; a throw here hands it null and
+  // src/server/grants-migration.js reads readIndexFamily instead — in pieces); a new caller reads has / peek / live.
   // B-f32b (lane channel-index-copy): `snapshot()` is the WHOLE index — 0.56 s at 50 274 conversations, and opening one
   // Channel window called it up to five times through known()/convFor(). A read of ONE conversation is `has(key)` (no
   // copy) or `peek(key)` (that row only); a scan reads `live()`. The engine calls `snapshot()` nowhere (its census).
@@ -3766,7 +3778,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     for (const h of holds.values()) { try { h.fam.H.stop(); } catch { } }
     for (const H of peopleHolds.values()) { try { H.stop(); } catch { } }   // r3188: the people memos' holds
     if (interval) { clearInterval(interval); interval = null; }
-    flush({ full: true });   // B-f32b: the last write is the whole serialization, not the cache
+    // row B-f37d A1 (f) (主开发 r6728): THE STOP WITHOUT ONE TURN — the journal FIRST (its owed lines land: index + journal is the map, the
+    // release's own replay reads them), then the index ONLY when the journal cannot carry what memory holds (a whole write owed: a burst, a
+    // whole-map act; or lines that did not land), through the incremental road — the dirty chunks over the kept layout, or with none yet the
+    // rows serialized 256 at a time into their own Buffers (buildLayout) — never flush({full:true}), never one string. THE LAW MOVED (L5): after
+    // a clean stop index.json alone no longer equals the map; index plus journal does (test-index-journal, by the frozen release reader).
+    if (askActs(true)) { try { writeNow(actsFile); } catch (e) { warn(`[channels] index-acts.ndjson not written at close: ${(e && e.message) || e} — its lines ride the index`); } }
+    flush({ stop: true });
     stampsFlush();
     // channel-store-off-loop (commit 1): every file this store handed to the writer, through it now (a suite that reads
     // the file after close reads its last bytes)

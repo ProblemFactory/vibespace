@@ -3,6 +3,8 @@
 // INDEX FILE, READ IN PIECES AND STOPPED WITHOUT ONE TURN. FAST, in-process: the real channels store in scratch folders (no engine, no
 // server, no vendor). ① THE KEPT ROW COUNT (store.index.count(): O(1), kept at each birth, counted at the open, recounted once after an
 // act that reached the whole map; 0 while held) equals the map's keys after every step; RED: a copy without the whole-map recount.
+// ⑦ THE OWED ROW OF r6677 (line 9): the store's writeJsonAtomic — its temp opened, SYNCED, then renamed (a recorded order); a leftover temp
+// never keeps its old mode. RED: the release's body (no sync).
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -213,6 +215,34 @@ async function freshScene(mod, tag, plant = null) {
   const mut = STORE_SRC.split(anchor).length === 2 ? MUTE.load('src/channel-store.js', STORE_SRC.replace(anchor, '  if (false) {'), 'no-empty-landing') : null;
   const red = mut ? await freshScene(mut, 'red') : null;
   ok(!!red && !red.landed && red.wholeOwedAfterBirth, 'RED CONTROL: the release\'s road — no index at the open, the first birth journals nothing and owes the whole file (the 5× loss road)', red);
+}
+
+// ── ⑦ THE OWED ROW OF r6677 CURED (line 9): the store's writeJsonAtomic syncs its temp before the rename ─────────────────
+console.log('⑦ writeJsonAtomic: open, write, SYNC, close, rename — a recorded order; a leftover temp never keeps its old mode');
+function syncedOrder(mod, tag) {
+  const dir = path.join(ROOT, `wja-${tag}`); fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'memo.json'), tmp = `${file}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, 'a crashed write\'s leftover', { mode: 0o644 }); fs.chmodSync(tmp, 0o644);
+  const seen = [], fds = new Set(), real = { openSync: fs.openSync, fsyncSync: fs.fsyncSync, renameSync: fs.renameSync };
+  fs.openSync = function (p, ...a) { const fd = real.openSync.call(fs, p, ...a); if (p === tmp) { fds.add(fd); seen.push('open'); } return fd; };
+  fs.fsyncSync = function (fd, ...a) { if (fds.has(fd)) seen.push('sync'); return real.fsyncSync.call(fs, fd, ...a); };
+  fs.renameSync = function (from, to, ...a) { if (from === tmp && to === file) seen.push('rename'); return real.renameSync.call(fs, from, to, ...a); };
+  let threw = null;
+  try { mod.writeJsonAtomic(file, { code: 'refused', _runtime: 1 }, { mode: 0o600 }); } catch (e) { threw = String((e && e.message) || e); }
+  finally { Object.assign(fs, real); }
+  let body = null; try { body = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { }
+  return { seen: seen.join(' → '), threw, body, mode: (() => { try { return (fs.statSync(file).mode & 0o777).toString(8); } catch { return null; } })(), tmpLeft: fs.existsSync(tmp) };
+}
+{
+  const STORE = require(path.join(REPO, 'src/channel-store.js'));
+  const r = syncedOrder(STORE, 'a1');
+  ok(r.seen === 'open → sync → rename' && !r.threw && r.body && r.body.code === 'refused' && !('_runtime' in r.body) && r.mode === '600' && !r.tmpLeft, `the store's writeJsonAtomic (its one product caller: the avatars' refusal memo) went «${r.seen}» — the temp synced before it took the name; the landed file reads back (runtime keys dropped), mode ${r.mode} over a leftover 644 temp; no temp left`, r);
+  const a = 'function writeJsonAtomic(file, obj, { mode = null } = {}) {\n';
+  const i = STORE_SRC.indexOf(a), j = i >= 0 ? STORE_SRC.indexOf('\n}\n', i) : -1;
+  const release = 'function writeJsonAtomic(file, obj, { mode = null } = {}) {\n  const tmp = `${file}.tmp-${process.pid}`;\n  fs.writeFileSync(tmp, JSON.stringify(obj, RUNTIME_KEYS, 1), mode == null ? undefined : { mode });\n  if (mode != null) { try { fs.chmodSync(tmp, mode); } catch { } }\n  fs.renameSync(tmp, file);';
+  const mut = i >= 0 && j > i && STORE_SRC.split(a).length === 2 ? MUTE.load('src/channel-store.js', STORE_SRC.slice(0, i) + release + STORE_SRC.slice(j), 'release-wja') : null;
+  const red = mut ? syncedOrder(mut, 'red') : null;
+  ok(!!red && !/sync/.test(red.seen) && red.mode === '600', `RED CONTROL: the release's body (temp + rename, no sync) went «${red && red.seen}» — no sync before the rename — the leg above would go red`, red);
 }
 
 report();

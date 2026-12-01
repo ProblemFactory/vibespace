@@ -36,7 +36,11 @@
 //   ⑰ THE LANDING'S ROADS (r1850): a birth after a produced whole write, a rebirth with its old line in flight, the boot, a burst's
 //      whole road, the order across a fold and a compaction, the hold's own guard — with their red controls.
 //   ⑤ LAW 7 — A ROLLBACK FINDS EVERYTHING: the RELEASE'S OWN replay (scripts/fixtures/release-index-replay.cjs, frozen) over
-//      every kill copy equals the new store's map; after close(), index.json alone equals it.
+//      every kill copy equals the new store's map; after close(), index.json PLUS its journal equal it (row B-f37d A1, 主开发 r6728:
+//      THE LAW MOVED — the stop writes no whole index for lines the journal holds).
+//   ⑤b THE STOP WITHOUT ONE TURN (row B-f37d A1 (f)): lines landed, lines not landed, a whole write owed — close() lands the journal
+//      first and writes index.json only for what the journal cannot carry, never a whole rebuild; the frozen release reader over
+//      index + journal equals the map each time. REDs: the release's stop (flush({full:true})); the journal's landing removed.
 //   ⑱ AN IN-ROW STAMP (主开发 r2081): a poll stamp written into the row past the door reaches the stamp journal at the
 //      update's end — a kill before any fold keeps it; the update's heals are ONE append (r2287). REDs: no heal at the
 //      update's end; the heals unbatched.
@@ -187,10 +191,40 @@ console.log('④ a lawful prefix at every kill · ⑤ the release\'s own reader 
     return { what, prefix: want.includes(kNow), family: same(fam, m), release: same(rel, m) };
   });
   shut(o);
-  const fin = JSON.parse(read(path.join(dir, 'index.json')));
   ok(verdicts.every((v) => v.prefix), `④ LAW 5: a row removed (a whole write between) and born again — every kill copy (${verdicts.length}: while each step is written and after it) is a lawful prefix (${verdicts.map((v) => `${v.what}: ${v.prefix}`).join(' · ')})`, verdicts);
   ok(verdicts.every((v) => v.family && v.release), `⑤ LAW 7: at all ${verdicts.length} kill points the RELEASE'S OWN replay (frozen) and readIndexFamily equal the new store's map`, verdicts);
-  ok(same(fin.conversations, live), '⑤ LAW 7: after close() index.json ALONE equals the map (a clean stop folds the journal)');
+  ok(same(releaseMap(dir), live) && same(familyMap(dir), live), '⑤ LAW 7 (moved by row B-f37d A1, 主开发 r6728): after close() index.json PLUS its journal equal the map — the RELEASE\'S OWN replay (frozen) and readIndexFamily read them');
+}
+
+// ═══ ⑤b THE STOP WITHOUT ONE TURN ═══
+console.log('⑤b the stop lands the journal first; the index only for what the journal cannot carry');
+// three scenes: «landed» (every line on disk before the stop), «unlanded» (lines memory holds, their append not yet made — the
+// premise READ: actSeq past appendedSeq), «burst» (a whole write owed — the premise READ: the index owed)
+async function stopLeg(mod, scene, tag) {
+  const dir = tmp(tag), o = open(mod, dir, scene === 'burst' ? { actsMaxBytes: 64 * 1024 } : {});
+  await seed(o.st, 400);
+  if (scene === 'burst') await o.st.index.update(() => { for (let i = 0; i < 300; i++) o.st.index.entry('a', `c${i}`).unread = 7; });
+  else for (let i = 0; i < 40; i++) { await o.st.index.update(() => { o.st.index.entry('a', `c${i}`).title = `s${i}`; }); if (scene === 'landed') await o.st.index.durable(); }
+  const js = o.st.index.journalStats(), premise = scene === 'landed' ? js.actSeq === js.appendedSeq && !js.indexOwed : scene === 'unlanded' ? js.actSeq > js.appendedSeq && !js.indexOwed : js.indexOwed;
+  const live = mapOf(o.st), w0 = statOf(o.w, 'channels-index.write').writes, f0 = { ...o.st.index.flushStats() };
+  try { o.st.close(); } catch (e) { return { scene, premise, threw: String((e && e.message) || e) }; }
+  const f1 = o.st.index.flushStats(), after = o.st.index.journalStats();
+  const r = { scene, premise, indexWrites: statOf(o.w, 'channels-index.write').writes - w0, rebuilds: f1.full - f0.full, journalLanded: after.actSeq === after.appendedSeq, release: same(releaseMap(dir), live), family: same(familyMap(dir), live) };
+  try { o.w.stop(); } catch { }
+  return r;
+}
+{
+  const want = { landed: 0, unlanded: 0, burst: 1 };
+  for (const scene of ['landed', 'unlanded', 'burst']) {
+    const r = await stopLeg(CS, scene, `stop-${scene}`);
+    ok(r.premise && r.indexWrites === want[scene] && r.rebuilds === 0 && r.journalLanded && r.release && r.family, `⑤b THE STOP (${scene}): the premise held (${r.premise}); close() wrote index.json ${r.indexWrites} time(s) (owed: ${want[scene]}), ${r.rebuilds} whole rebuild(s); the journal landed: ${r.journalLanded}; the frozen release reader over index + journal equals the map: ${r.release}, readIndexFamily: ${r.family}`, r);
+  }
+  const RELEASE_STOP = M.load('src/channel-store.js', anchored(SRC, '    flush({ stop: true });\n    stampsFlush();\n', '    flush({ full: true });\n    stampsFlush();\n', 'the release\'s stop: the whole serialization'), 'release-stop');
+  const rc = [await stopLeg(RELEASE_STOP, 'landed', 'stop-red-landed'), await stopLeg(RELEASE_STOP, 'burst', 'stop-red-burst')];
+  ok(rc[0].indexWrites === 1 && rc[1].rebuilds === 1, `⑤b RED CONTROL: the release's stop (flush({full:true})) — «landed» wrote index.json ${rc[0].indexWrites} time(s), «burst» rebuilt the whole index ${rc[1].rebuilds} time(s) — the leg above would go red`, rc);
+  const NO_LANDING = M.load('src/channel-store.js', anchored(SRC, '    if (askActs(true)) { try { writeNow(actsFile); }', '    if (false) { try { writeNow(actsFile); }', 'the journal\'s landing at the stop removed'), 'no-landing');
+  const rn = await stopLeg(NO_LANDING, 'unlanded', 'stop-red-nolanding');
+  ok(rn.premise && rn.indexWrites === 1, `⑤b RED CONTROL: the journal's landing at the stop removed — the unlanded lines rode a write of index.json (${rn.indexWrites}) — the leg above would go red`, rn);
 }
 
 // ═══ ⑥ LAW 11 ═══
