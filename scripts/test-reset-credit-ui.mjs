@@ -1200,7 +1200,11 @@ console.log('\n§3 the route over the real engine');
         const CURED34 = '    if (r.code === 200 && after && after !== before && this.ackMs < wallMs) clearTimeout(after.ackTimer);\n';
         let OLD34 = null; try { OLD34 = await import(MUTRC.write('scripts/reset-credit-scenarios.mjs', editAnchor(rcsSrc34, CURED34, '', 'scripts/reset-credit-scenarios.mjs'), 'ack34', { esm: true })); } catch (e) { OLD34 = { err: String((e && e.message) || e).slice(0, 160) }; }
         const holds = [];
-        HMs.consumeResetCreditViaAppServer = (o) => { const h = { at: Date.now(), end: 0, done: null }; holds.push(h); h.done = new Promise((res) => setTimeout(res, START_MS)).then(() => { h.end = Date.now(); return startOrig(o); }); return h.done; };
+        // 主开发 r6817 (the 427 candidate's hosted proof, red on try 1: «held 599 ms»): a timer fires on the event loop's cached millisecond, so
+        // one setTimeout of START_MS can end 1 ms short on the Date.now clock the witness below reads. The hold keeps its WHOLE span on that very
+        // clock — it sleeps again for any millisecond it fell short (each sleep ≥ 1 ms: it ends) — so «the hold ran its whole span» is a fact
+        const holdSpan = async (h) => { for (let left = START_MS - (Date.now() - h.at); left > 0; left = START_MS - (Date.now() - h.at)) await sleep(left); };
+        HMs.consumeResetCreditViaAppServer = (o) => { const h = { at: Date.now(), end: 0, done: null }; holds.push(h); h.done = holdSpan(h).then(() => { h.end = Date.now(); return startOrig(o); }); return h.done; };
         const run34 = async (mod) => { const row = (await mod.runScenarios(depsFor(), { only: ['S34'] }))[0] || null; const judgedAt = Date.now(), hs = holds.splice(0); for (const h of hs) await Promise.race([h.done.catch(() => { }), sleep(35000)]); return { row, judgedAt, hs }; };
         const holdSaid = (x) => x.hs.map((h) => `held ${h.end ? h.end - h.at : 'still'} ms, judged ${x.judgedAt - h.at} ms after the hold began`).join(', ') || 'no hold ran';
         let old34 = null, cured34 = null;
