@@ -86,7 +86,7 @@ const OWNERS = Object.freeze([
       name('ui-needs'),   // lane ui-needs-a-button: the need table of the page's sentences (PURE, no state; read by test-needs-doors)
       name('temp-sweepers')] },   // r1213: the table of the hub's own temp-root sweepers at boot (PURE data; scripts/scratch.mjs reads it)
   { id: 'vault', words: 'the vault: the key and every sealed entry, the mask and its belt, the integration credentials, web logins',
-    rules: [lead('vault|secret|key-file|sealed-json|totp|integrations?|app-secrets|cluster-presets|preset-layers|ssh-key|credential-words|agent-output-belt|webauthn-sign|login-hold-words'),
+    rules: [lead('vault|secret|key-file|sealed-json|totp|integrations?|app-secrets|cluster-presets|preset-layers|ssh-key|credential-words|agent-output-belt|webauthn-sign|login-hold-words|sign-in-notice'),   // + B-1bdf unit 1: the sign-in notice's engine and doors (src/ssh-key-notice.js leads with ssh-key)
       name(`browser-(?:${BROWSER_VAULT})`)] },
   { id: 'channels', words: 'the channels: mail and chat sign-ins, the index and message logs, the scheduler, vendor calls, the outbox, webhooks, the OAuth landing',
     rules: [dir('channels'), lead('channels'), but('channel-', 'groups(?:-[\\w.-]*)?'),

@@ -264,6 +264,28 @@ function registerHookEntries(root, events, hookCmd) {
   }
   return changed;
 }
+/** B-1bdf unit 1 (lane bl-windows, 主开发 r6856): OUR MATCHED ENTRIES (the hub's own machine: a plan's `hooks.local`) — one group per
+  *  entry {matcher, hooks: [{command}]}; with a `prefilter` the command is a shell gate that starts our hook only when the call's input
+  *  names it, and ALWAYS exits 0 (the vendor reads exit 2 as a block: never). Idempotent, NON-DESTRUCTIVE: only our own group (the
+  *  marker in its command) is added or updated. Returns changed. */
+function registerMatchedHookEntries(root, entries, hookCmd) {
+  if (!root.hooks || typeof root.hooks !== 'object' || Array.isArray(root.hooks)) root.hooks = {};
+  const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+  let changed = false;
+  for (const e of entries || []) {
+    if (!e || typeof e.event !== 'string' || !e.event) continue;
+    const pf = e.prefilter ? String(e.prefilter).replace(/[^A-Za-z0-9._-]/g, '') : '';
+    const command = pf ? '/bin/sh -c ' + shq('in=$(cat); case "$in" in *' + pf + '*) printf %s "$in" | ' + hookCmd + ';; esac; exit 0') : hookCmd;
+    if (!Array.isArray(root.hooks[e.event])) root.hooks[e.event] = [];
+    const group = root.hooks[e.event].find((g) => g && Array.isArray(g.hooks) && g.hooks.some((x) => x && typeof x.command === 'string' && x.command.includes(HOOK_MARKER)));
+    if (group) {
+      const h = group.hooks.find((x) => x && typeof x.command === 'string' && x.command.includes(HOOK_MARKER));
+      if (h.command !== command) { h.command = command; changed = true; }
+      if ((group.matcher || '') !== (e.matcher || '')) { if (e.matcher) group.matcher = e.matcher; else delete group.matcher; changed = true; }
+    } else { root.hooks[e.event].push({ ...(e.matcher ? { matcher: e.matcher } : {}), hooks: [{ type: 'command', command, timeout: 10 }] }); changed = true; }
+  }
+  return changed;
+}
 /** Strip ONLY our entries from every event (a managed key is never touched). Returns changed. */
 function stripHookEntries(root, events = null) {
   if (!root.hooks || typeof root.hooks !== 'object' || Array.isArray(root.hooks)) return false;
@@ -604,6 +626,7 @@ function applyConfigPlan(plan, { home = null, hookCmd = null, uninstall = false 
   for (const f of (plan && Array.isArray(plan.files)) ? plan.files : []) {
     const sets = uninstall ? [] : (Array.isArray(f.set) ? f.set : []);
     const hooks = f.hooks && Array.isArray(f.hooks.events) && f.format === 'json' && hookCmd ? f.hooks.events : null;
+    const localHooks = f.hooks && Array.isArray(f.hooks.local) && f.hooks.local.length && f.format === 'json' && hookCmd ? f.hooks.local : null;   // B-1bdf unit 1: the hub's own
     const touchesHooks = !!hooks || (uninstall && f.format === 'json' && !!f.hooks);
     if (!sets.length && !touchesHooks) continue;
     const badRel = checkRel(f.rel); // the plan is trusted nowhere: a `..` here would leave $HOME
@@ -622,6 +645,7 @@ function applyConfigPlan(plan, { home = null, hookCmd = null, uninstall = false 
           let changed = false;
           if (uninstall) { if (stripHookEntries(root)) { changed = true; out.hooks = 'stripped'; } }
           else if (hooks) { if (registerHookEntries(root, hooks, hookCmd)) { changed = true; out.hooks = 'registered'; } }
+          if (!uninstall && localHooks && registerMatchedHookEntries(root, localHooks, hookCmd)) { changed = true; out.hooks = 'registered'; }
           for (const s of sets) {
             const cur = getJsonPath(root, s.path);
             before[s.key] = cur;
@@ -722,7 +746,7 @@ function decodePlan(b64) {
 
 module.exports = {
   HOOK_MARKER, RECEIPT_STATES, CREATE_RULES, cliConfigFile, createRule, missingKind, checkRel,
-  getJsonPath, setJsonPath, writeJsonManaged, findOurHookIn, registerHookEntries, stripHookEntries, stableNodePath, keepsHookCommand,
+  getJsonPath, setJsonPath, writeJsonManaged, findOurHookIn, registerHookEntries, registerMatchedHookEntries, stripHookEntries, stableNodePath, keepsHookCommand,
   tomlTokenize, tomlGet, tomlSet, formatTomlValue, writeTomlManaged,
   applyConfigPlan, readConfigPlan, ensureCliConfig, formatReceiptLines, parseReceiptLines, encodePlan, decodePlan,
 };

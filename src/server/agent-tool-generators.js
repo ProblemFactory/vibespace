@@ -204,6 +204,7 @@ async function userStatuslineCmd({ unread = null } = {}) {
 const HOOK_CMD = path.join(AGENT_BIN_DIR, 'vibespace-hook.mjs');
 function createHookHelper() {
   ensureDir(AGENT_BIN_DIR);
+  const SSH_NOTICE_TEXT = fs.readFileSync(path.join(__dirname, '..', 'ssh-key-notice.js'), 'utf8');   // B-1bdf unit 1: the matcher's FILE TEXT, embedded verbatim
   const script = `#!/usr/bin/env node
 // vibespace-hook — delivers VibeSpace task context through the harness's OWN
 // native hooks (never by rewriting the user's message):
@@ -218,6 +219,32 @@ function createHookHelper() {
 // CLI keeps a hook's stderr out of the model's context (measured) and hands it to the chat wrapper's log.
 let buf = '';
 let ran = false;
+// B-1bdf unit 1 (lane bl-windows, 主开发 r6856): THE SIGN-IN NOTICE (PreToolUse, the hub's own machine) — a tool call that NAMES
+// one of the user's SSH private keys (the PURE matcher below: src/ssh-key-notice.js's FILE TEXT, embedded verbatim — never
+// Function.toString) is asked of the hub with a kind and a path word only, never the command's text; the hub's «deny» is printed
+// as the vendor's PreToolUse answer (hookSpecificOutput.permissionDecision 'deny' + its reason, shown to Claude). EVERY failure
+// passes the step: exit 0 and nothing printed — never exit 2 (the vendor's exit 2 blocks). VIBESPACE_SKIP_AGENT_HOOKS honoured.
+const __sshNotice = (() => { const module = { exports: {} }; const exports = module.exports;
+${SSH_NOTICE_TEXT}
+return module.exports; })();
+async function preTool(input, api, token) {
+  try {
+    if (process.env.VIBESPACE_SKIP_AGENT_HOOKS) return process.exit(0);
+    const n = __sshNotice.sshKeyNoticeOf(input.tool_name, input.tool_input, process.env.HOME || '', input.cwd);
+    if (!n) return process.exit(0);
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 3000);
+    const r = await fetch(api + '/api/agent/sign-in-notice', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ tool: String(input.tool_name || ''), kind: n.kind, file: n.file }), signal: ctl.signal });
+    clearTimeout(timer);
+    if (!r.ok) return process.exit(0);
+    const d = await r.json();
+    if (d && d.decision === 'deny' && typeof d.reason === 'string') {
+      process.stdout.on('error', () => { });
+      await new Promise((resolve) => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.reason } }), () => resolve()));
+    }
+  } catch { }
+  process.exit(0);
+}
 async function run(input) {
   if (ran) return;
   ran = true;
@@ -226,6 +253,7 @@ async function run(input) {
     const api = process.env.VIBESPACE_API;
     const token = process.env.VIBESPACE_SESSION_TOKEN;
     if (!api || !token) return process.exit(0);
+    if (event === 'PreToolUse') return preTool(input, api, token);   // B-1bdf unit 1: the sign-in notice (below)
     let path;
     if (event === 'SessionStart') {
       // Which Task Group(s) this session belongs to is resolved SERVER-SIDE from

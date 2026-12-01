@@ -830,6 +830,8 @@ const CATALOG = {
   // the card's store — both start nothing when built (no timer, no spawn); a press reaches only the stand-in doors of the census world
   'src/server/mounts-plugins-wiring.js:listFacts': { kind: 'eval', why: 'conversations.list\'s ONE builder (conversation-facts.js), real, over the census world\'s sessions and stores' },
   'src/server/mounts-plugins-wiring.js:endProposals': { kind: 'eval', why: 'THE proposal card\'s store (end-proposals.js), real over THE For-you store: one card per proposer, nothing pressed in the census' },
+  // B-1bdf unit 1 (lane bl-windows): the sign-in notice — its engine keeps its state in memory and starts nothing when built
+  'src/server/mounts-plugins-wiring.js:signInNotice': { kind: 'eval', why: 'B-1bdf: the sign-in notice\'s engine (sign-in-notice.js), real over THE For-you store and THE grants store — no timer, no process, no file; the hook\'s door answers a conversation\'s own token, the owner\'s door is a person\'s' },
   // ── src/server/apps-wiring.js / window-live-wiring.js ──
   'src/server/apps-wiring.js:engine': { kind: 'eval', why: 'THE apps engine, real (apps-engine.js) on the scratch data dir — its access stand-in installs nothing' },
   'src/server/window-live-wiring.js:engine': { kind: 'eval', why: 'THE window targets engine, real (window-targets-engine.js) on the scratch data dir — no window is open' },

@@ -345,7 +345,7 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
   const stands = { standingLinks: [L1] };
   // 主开发 r7161 (2): a resource EACH door reads, read from the model's own shapes (GM.resourceShapeOk) — a door another row adds (the train's
   // connection: cn-<12 hex>) is judged on its peer entry, never refused for its resource first; a door no sample fits is NAMED below
-  const RES_SAMPLES = ['x', '*', 'secret:x#value', 'cn-000000000000'];
+  const RES_SAMPLES = ['x', '*', 'secret:x#value', 'cn-000000000000', 'ssh'];   // 'ssh': the sign-in-place door's own shape (B-1bdf unit 1, its pick form, 主开发 r7205)
   const resOf = (d) => (d === 'browser-profile' ? 'bp-0000000a' : RES_SAMPLES.find((r) => GM.resourceShapeOk(d, r)) || null);   // a resource each door reads, so the peer entry is the one thing judged
   ok(GM.DOORS.every((d) => resOf(d) !== null), `every door (${GM.DOORS.length}) has a sample resource its own shape reads — a new door's shape adds its sample to RES_SAMPLES`, GM.DOORS.filter((d) => resOf(d) === null));
   const writeOf = (to, opts = stands, door = 'browser-profile', except = []) => GM.validateWrite(door, resOf(door), { to, except }, opts);

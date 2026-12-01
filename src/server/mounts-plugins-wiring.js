@@ -146,6 +146,10 @@ const vaultUseFacts = (caller) => {
   }
   return { conversationKeys: caller && caller.conversationId ? [caller.conversationId] : [] };
 };
+// B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the SIGN-IN NOTICE — the PreToolUse hook's verdict (a kind and a path word) and the
+// owner's card (once / always / deny; «always» is a grants row) — src/server/sign-in-notice.js, its doors src/routes/sign-in-notice.js
+const signInNotice = require('./sign-in-notice.js').create({ userTodos, grants: () => require('./grants-store.js').store(), log: (m) => console.log(m) });
+require('../routes/sign-in-notice.js').register(app, { engine: signInNotice, activeSessions, log: (m) => console.log(m) });
 const vaultRun = require('./vault-run-door.js').create({ dataDir: path.join(rootDir, 'data'), vault, sources: vaultSources, userTodos, log: (m) => console.log('[vault-run]', m),
   spawnPriority: () => require('./spawn-priority.js').priorityFor({ serverSetting, local: true, log: console }),   // B-7f18: a run's command starts below the hub, as a conversation does (the setting read per run)
   useGrants: vaultUseGrants, useFacts: vaultUseFacts, groupNameOf: (id) => { const tk = getTasks && getTasks(); return tk ? tk.lineageNameOf(id) : null; },

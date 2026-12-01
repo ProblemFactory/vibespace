@@ -35,6 +35,8 @@
  *   ends      a DECISION ROW's ends (acceptance round 3): the `resolvedBy` values its producer may close its item with — its
  *             verbs and its own ends (a held ask's 60 s, a locked vault, a gone conversation); nothing else closes it (absent =
  *             DECISION_ENDS: allowed / denied / expired)
+ *   answers   (B-1bdf unit 1) the DECLARED answer door of a held ask's buttons: the page POSTs {answer: once | always | deny} to
+ *             `<answers><askId>` (a person-only route) — read by the client from the row, never a branch on its type
  *   stamp     the decided stamp's words (STAMPS): 'approve' «approved by you · 09:41» (the default) · 'allow' «allowed by you» /
  *             «always allowed by you» (a held ask's Allow once / Always) · 'store' «stored · 09:41» (a paste request) ·
  *             'grant' «allowed once by you» / «allowed by you for 8 h» (an agent's request for a stored secret — r4)
@@ -129,6 +131,7 @@ const ROWS = Object.freeze([
     endWords: Object.freeze({ handed: i18nKey('they were handed to it'), 'turn-ended': i18nKey('the turn ended') }) },
   { type: 'exit-run-ask', identity: 'askId', producer: 'src/exit-proxy.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-exit', 'run / push / pull', 'wait'), scope: 'conversation' },
   { type: 'hub-act-ask', identity: 'askId', producer: 'src/server/hub-act-ask.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'about', decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'ask-expired', 'ask-over'], stamp: 'allow' },   // r3: `about` = the asking conversation (an agent's act) — its chat draws the card
+  { type: 'sign-in-ask', identity: 'askId', producer: 'src/server/sign-in-notice.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation', localizeDetail: true, decide: 'person', ends: ['allowed', 'always', 'denied', 'expired'], stamp: 'allow', answers: '/api/sign-in-notices/asks/' },   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): a conversation's tool call named one of its user's SSH keys — the PreToolUse hook held the step; Allow once lets its NEXT try through, Always is a grants row (door sign-in-place), Deny refuses with no new card for the hour
   // lane ledger-dedup-law F3 / r9: a background subject's ONE standing item — a NOTICE: no answer drawn (`answer: 'reply'`,
   // `card: 'none'` — ✓ ✕ and its door to Manage Agents → Machines), no `decide`; its 60 s cards stay hub-act-ask
   { type: 'hub-act-standing', identity: 'askId', producer: 'src/server/hub-act-ask.js', waits: false, answer: 'reply', card: 'none', handled: false, chat: true, kind: 'check', scope: 'group' },

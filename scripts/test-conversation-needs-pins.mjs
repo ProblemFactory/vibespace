@@ -43,6 +43,7 @@ const PRODUCERS = {
   'src/server/hub-act-ask.js': { origin: 'machines', scope: 'group', types: ['hub-act-ask', 'hub-act-standing'], why: 'the asker is named only in the act\'s `by` — OPEN: no `about` yet; lane ledger-dedup-law F3: + a background subject\'s ONE standing notice (no conversation asks it)' },
   'src/server/automation-engine.js': { origin: 'vault', scope: 'conversation', types: ['automation-ask'] },
   'src/server/vault-run-door.js': { origin: 'vault', scope: 'mixed', types: ['vault-run-ask', 'vault-grant-ask', 'vault-store-refused', 'vault-grant-stale', 'vault-policy-approved'] },
+  'src/server/sign-in-notice.js': { origin: 'agent', scope: 'conversation', types: ['sign-in-ask'], why: 'B-1bdf unit 1 (lane bl-windows): the sign-in notice\'s card, filed under the asking conversation\'s own key (its chat draws the card)' },
   'src/server/vault-hooks.js': { origin: 'vault', scope: 'group', types: ['vault-unlock', 'vault-use-failed', 'vault-rotate'] },
   'src/server/dial-health-watch.js': { origin: 'machines', scope: 'group', types: [] },
   'src/server/usage-pool-engine.js': { origin: 'pool', scope: 'mixed', types: ['reset-credit', 'pool-cross-provider'] },

@@ -710,7 +710,8 @@ function buildConfigPlan(specs) {
         if (isOff(row, value)) continue;
         set.push({ key: row.key, path: [...row.apply.path], value, onUninstall: row.apply.onUninstall });
       }
-      const hooks = facts.hooks && Array.isArray(facts.hooks.events) && facts.hooks.events.length ? { events: [...facts.hooks.events] } : null;
+      const local = facts.hooks && Array.isArray(facts.hooks.local) ? facts.hooks.local.filter((e) => e && typeof e.event === 'string').map((e) => ({ event: e.event, matcher: String(e.matcher || ''), prefilter: e.prefilter ? String(e.prefilter) : null })) : [];   // B-1bdf unit 1: the hub's own hooks
+      const hooks = facts.hooks && Array.isArray(facts.hooks.events) && facts.hooks.events.length ? { events: [...facts.hooks.events], ...(local.length ? { local } : {}) } : null;
       if (!set.length && !hooks) continue;
       // the create rule rides as its closed-set value (false | 'dir-exists' — harness-config.js CREATE_RULES; the legacy
       // `true` is the same rule): an older helper reads it truthy and applies the same rule, a newer one by name

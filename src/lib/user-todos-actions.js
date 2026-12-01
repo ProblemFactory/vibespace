@@ -648,6 +648,16 @@ export function inboxModel(app) {
         : code === 'ask_changed' ? t('The request changed after it was shown — nothing ran') : code === 'ask_redrawn' ? t('What this card writes changed since you saw it — read it again and answer again') : (r && r.error) || t('server unreachable'), { type: 'error' });   // lane vault-standing-request r4 (B): the card is drawn again in place
       return false;
     }
+    const declaredDoor = rec && rec.action && rec.action.askId && FORYOU_ROW_OF[rec.action.type] ? FORYOU_ROW_OF[rec.action.type].answers : null;
+    if (typeof declaredDoor === 'string' && declaredDoor.startsWith('/api/')) {
+      // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): a row that DECLARES its answer door (src/foryou-actions.js `answers` — the
+      // sign-in notice): the person's answer (a cookie route; a bearer is refused by name) — once (the agent's NEXT try passes) /
+      // always (this conversation, a grants row) / deny (refused, no new card for the hour)
+      const r = await fetchJson(`${declaredDoor}${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer: answer === 'always' ? 'always' : answer === 'once' ? 'once' : 'deny' }) });
+      if (r && r.ok) { showToast(r.outcome === 'always' ? t('Allowed for this conversation — its tool calls reach that key without asking') : r.outcome === 'once' ? t('Allowed once — the agent\'s next try goes through') : t('Refused — the agent is told on its next try')); return true; }
+      showToast((r && r.code) === 'ask_unknown' ? t('That request is gone') : (r && r.error) || t('server unreachable'), { type: 'error' });
+      return false;
+    }
     if (rec && rec.action && rec.action.type === 'vault-words-ask') {
       // lane vault-entry-description: THE person's answer to an agent's proposal of an entry's new name / description (cookie
       // route; any bearer refused) — words, never a value: a click (no second password). Allow writes them; Deny keeps them.

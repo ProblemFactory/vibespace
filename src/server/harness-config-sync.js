@@ -46,14 +46,14 @@ const SFW = require('../settings-file-words.js'); // B-8dcf item two (PURE): loa
  *  here). `valueOf(path)` reads a persisted value; `hooksOnly` drops every
  *  managed key. Which file is ALSO the hook file is decided by IDENTITY
  *  (`inject.hookFile === configFiles.<id>`), never by a second spelling. */
-function configPlanSpecs(harnessList, { valueOf = () => undefined, hooksOnly = false } = {}) {
+function configPlanSpecs(harnessList, { valueOf = () => undefined, hooksOnly = false, thisMachine = false } = {}) {   // thisMachine (B-1bdf unit 1): the hub's own plan — + a harness's localHooks
   const specs = [];
   for (const h of harnessList) {
     if (!h.settings) continue;
     const files = {};
     for (const [id, spec] of Object.entries(h.configFiles || {})) {
       files[id] = { createIfMissing: spec.createIfMissing };   // the descriptor's create rule as declared (false | 'dir-exists')
-      if (h.inject && h.inject.hookFile === spec && Array.isArray(h.inject.hookEvents)) files[id].hooks = { events: h.inject.hookEvents };
+      if (h.inject && h.inject.hookFile === spec && Array.isArray(h.inject.hookEvents)) files[id].hooks = { events: h.inject.hookEvents, ...(thisMachine && Array.isArray(h.inject.localHooks) && h.inject.localHooks.length ? { local: h.inject.localHooks } : {}) };
     }
     const values = {};
     if (!hooksOnly) for (const row of rowsOfKind(h.settings, 'cli-config')) values[row.key] = valueOf(settingPath(h.settings.prefix, row.key));
@@ -116,8 +116,8 @@ function create({ serverSetting, harnesses, adapterRegistry, activeSessions, hoo
    *  file and its events) + the current values. `hooksOnly` = a plan carrying
    *  no managed keys (the helper's embedded DEFAULT for a run without the env,
    *  e.g. an --uninstall from an older server). */
-  function cliConfigPlan({ hooksOnly = false } = {}) {
-    return buildConfigPlan(configPlanSpecs(harnesses.list(), { valueOf: serverSetting, hooksOnly }));
+  function cliConfigPlan({ hooksOnly = false, thisMachine = false } = {}) {
+    return buildConfigPlan(configPlanSpecs(harnesses.list(), { valueOf: serverSetting, hooksOnly, thisMachine }));
   }
   const cliConfigPlanB64 = (opts) => encodePlan(cliConfigPlan(opts));
 
@@ -138,7 +138,7 @@ function create({ serverSetting, harnesses, adapterRegistry, activeSessions, hoo
   const cliRunner = runner || (helperPath ? require('./cli-config-runner.js').createCliConfigRunner({ starter: starter || require('./child-starter.js').childStarter(), helperPath, home, journal: log, warn }) : null);
   /** the plan for THIS machine: the managed keys, with our hook entries only when they are wanted (integration on, no opt-out) */
   function planFor({ hooks = false } = {}) {
-    const plan = cliConfigPlan();
+    const plan = cliConfigPlan({ thisMachine: true });   // B-1bdf unit 1: THIS machine's plan alone carries the local hooks (the sign-in notice)
     if (!hooks) for (const f of plan.files || []) delete f.hooks;
     return plan;
   }

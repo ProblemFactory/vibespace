@@ -94,14 +94,18 @@
  *    connection            <connectionId>   (row B-2565 «Connections», lane bl-tests-chrome, 主开发 r6781 / r6784: which conversations
  *                          VibeSpace tells about a declared command-line connection, serves with its command and wakes after an
  *                          approval — NOT a wall: a plain command works anyway; the id is src/connection-model.js's `cn-` + 12 hex;
- *                          a connection's removal drops its rows through the grants store's own writer, before the row) */
-const DOORS = Object.freeze(['browser-profile', 'automation-key-use', 'automation-key-reach', 'channel-reach', 'channel-watch', 'channel-api', 'exit', 'window', 'group-visibility', 'browser-login', 'vault-use', 'vault-job', 'connection']);
+ *                          a connection's removal drops its rows through the grants store's own writer, before the row)
+ *    sign-in-place         <kind> = ssh   (B-1bdf unit 1, lane bl-windows: the owner's «Always for this conversation» on a
+ *                          sign-in notice — a conversation's tool call that names one of its user's SSH private keys passes the
+ *                          PreToolUse hook with no card; the reader and the writer are src/server/sign-in-notice.js) */
+const DOORS = Object.freeze(['browser-profile', 'automation-key-use', 'automation-key-reach', 'channel-reach', 'channel-watch', 'channel-api', 'exit', 'window', 'group-visibility', 'browser-login', 'vault-use', 'vault-job', 'connection', 'sign-in-place']);
 /** lane browser-login: a door whose resource has a SHAPE of its own (the rest: any id RESOURCE_RE takes). browser-login: an
  *  origin (scheme + lower-case host + a port, as src/browser-login.js originOf spells it) `#` a lower-cased user name (no white
  *  space, no `#`) or `*`; or `*` alone. */
 const RESOURCE_SHAPES = Object.freeze({
   'browser-login': /^(?:\*|https?:\/\/(?:[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,20}|\[[0-9a-f:.]{2,45}\])(?::\d{1,5})?#(?:\*|[^\s#A-Z\u0000-\u001f\u007f]{1,160}))$/,
-  'vault-use': /^[a-z][a-z-]{0,30}:[^\s\u0000-\u001f\u007f]{1,330}#[\w.:-]{1,60}$/,   // lane vault-use-grants: the Vault window's row id (src/vault-inventory.js refOf)
+  'vault-use': /^[a-z][a-z-]{0,30}:[^\s\u0000-\u001f\u007f]{1,330}#[\w.:-]{1,60}$/,
+  'sign-in-place': /^ssh$/,   // B-1bdf unit 1: the place kinds the sign-in notice knows (unit 1: the SSH keys alone)   // lane vault-use-grants: the Vault window's row id (src/vault-inventory.js refOf)
   'vault-job': /^[a-z][a-z-]{0,30}:[^\s\u0000-\u001f\u007f]{1,330}#[\w.:-]{1,60}$/,   // lane vault-job-road: the same row id as vault-use's
   'connection': /^cn-[0-9a-f]{12}$/,   // row B-2565: a declared connection's id (src/connection-model.js ID_RE — the store mints it)
 });
