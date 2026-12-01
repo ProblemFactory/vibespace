@@ -4879,6 +4879,7 @@ function cannotBillSinceWall(key, session) {
 // out, as it forgets the proving map. Members are named by their codes in the journal.
 const MARK_PROOF_HOLD_MS = 10 * 60e3;
 const MARK_PROOF_NEAR_MS = 45e3;   // the usable road's own near arm (onWalledTurn)
+const MARK_PROOF_SENT_HOLD_MS = 2 * 3600e3;   // 主开发 r7270: a SENT proof is held until its turn tells (ran / refused) — at most this long from its SENDING
 const _markProofs = new Map();       // conversation server id → { member, poolId, keys, at } — a proof OUT (placed, its turn not told)
 const _markProofSpent = new Set();   // `${member}|${lane}|${claimedAt}` — a mark that has had its one proof
 const _markProofSaid = new Set();
@@ -4886,14 +4887,21 @@ function markProofHeld(sid, now = Date.now()) {
   const p = _markProofs.get(sid);
   if (!p) return false;
   const gone = !activeSessions.has(sid);
-  if (now - p.at >= MARK_PROOF_HOLD_MS || gone) { markProofEnded(sid, p, gone ? 'gone' : 'expired'); return false; }
+  // 主开发 r7270: a proof the gate SENT was tried — held until its turn tells (markProofRan / markProofRefused), its bound counted from the
+  // SENDING; an UNSENT one is held from its placing (its continue is due in 45 s)
+  const bound = p.sentAt ? now - p.sentAt >= MARK_PROOF_SENT_HOLD_MS : now - p.at >= MARK_PROOF_HOLD_MS;
+  if (bound || gone) { markProofEnded(sid, p, gone ? 'gone' : p.sentAt ? 'sent-bound' : 'expired'); return false; }
   return true;
 }
 // 主开发 r7182 (a) + (d): A PROOF OVER UNSENT — whoever notices first (its hold, its conversation gone, its gate) — GIVES ITS MARK BACK (the
 // mark may ask again) and, its «tries» said, says ONCE in the conversation that it was not tried and why, in plain words
-const MARK_PROOF_WHY = Object.freeze({ gone: 'its conversation is gone', expired: 'its turn did not start within its hold', moved: 'the conversation no longer lands on it', settled: 'a reading settled the mark first', pinned: 'pinned since', paying: 'a turn there could be paid for', 'other-limit': 'another limit of the member is spent' });
+const MARK_PROOF_WHY = Object.freeze({ gone: 'its conversation is gone', expired: 'its turn did not start within its hold', 'sent-bound': 'its turn did not tell within two hours of its sending', moved: 'the conversation no longer lands on it', settled: 'a reading settled the mark first', pinned: 'pinned since', paying: 'a turn there could be paid for', 'other-limit': 'another limit of the member is spent' });
 function markProofEnded(sid, p, why) {
-  _markProofs.delete(sid); markProofSpend(p.keys, false);
+  _markProofs.delete(sid);
+  // 主开发 r7270 THE LAW: only a proof ended UNSENT says «not tried» and gives its mark back — a SENT one was tried: its end is said in the
+  // journal only, and the mark keeps its one proof
+  if (p.sentAt) { console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} was sent and ended (${MARK_PROOF_WHY[why] || why}) before its turn told — the mark keeps its one proof; nothing is said in the conversation`); return; }
+  markProofSpend(p.keys, false);
   console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} ended unsent (${MARK_PROOF_WHY[why] || why}) — the mark may ask again`);
   const s = activeSessions.get(sid);
   if (s) markProofLine(s, p, 'notTried', why);
@@ -4965,7 +4973,11 @@ function markProofPlace(id, session, armWall, now = Date.now()) {
   const armed = ar.armIfEnabled(id, session, now + MARK_PROOF_NEAR_MS, 'tries a member marked reset', { ...armWall, cause: { kind: 'mark-proof', member: pm.member } });
   if (!armed) return false;
   try { accounts.ensureSessionPoolLink(session._accountId, id, pm.member, { why: 'mark-proof' }); }
-  catch (e) { console.warn(`[pool] ${id}: the reset mark's proof could not be placed on ${pm.member} (${e.message}) — the wall's own wait is armed over it`); return false; }   // the caller arms the wall's own wait over the near one
+  catch (e) {   // 主开发 r7270 (1): the near arm landed, the link did not — the near arm is TAKEN BACK (never a «continues at» for a proof never placed); the caller arms the wall's own wait
+    console.warn(`[pool] ${id}: the reset mark's proof could not be placed on ${pm.member} (${e.message}) — its near arm is taken back; the wall's own wait follows`);
+    try { ar.noteRecovered(id, 'the proof of a reset mark was not placed', { worked: false }); } catch { }
+    return false;
+  }
   const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, at: now };
   _markProofs.set(id, mp); markProofSpend(mp.keys);
   console.log(`[pool] ${id}: ${pm.member}, marked reset by a person and unconfirmed, takes this conversation as its one proof — its own continue in ${MARK_PROOF_NEAR_MS / 1000} s`);
@@ -4975,7 +4987,7 @@ function markProofPlace(id, session, armWall, now = Date.now()) {
 /** AT THE FIRE (beforeAutoResumeFire): the proof's own gate — no pool pass, no probe (its turn is the test). true ⇒ its continue is
  *  sent; false ⇒ the proof is over unsent (its mark may ask again) and the pool's own gate decides, as for any continue */
 function markProofGate(id, session, mp, now = Date.now()) {
-  if (!markProofHeld(id, now)) { console.log(`[auto-resume] ${id}: the reset mark's proof on ${mp.member} is not sent (its hold passed) — the pool's own gate decides`); return false; }   // markProofHeld ended it, said
+  if (!markProofHeld(id, now)) return false;   // markProofHeld ended it and said so (主开发 r7270 (3): one journal line an end)
   let why = null, code = null;
   if (poolPinOf(session)) { why = 'pinned since'; code = 'pinned'; }
   else {
@@ -4984,7 +4996,7 @@ function markProofGate(id, session, mp, now = Date.now()) {
     else if (!markLaneStands(mp)) { why = 'the mark is settled'; code = 'settled'; }
     else { why = markProofGates(mp.member, mp.poolId, sessionModelFor(session), session, now); code = why === 'other-limit' ? 'other-limit' : 'paying'; }
   }
-  if (!why) { console.log(`[auto-resume] ${id}: the reset mark's proof — its own continue goes to ${mp.member}, the marked member (one turn tells)`); return true; }
+  if (!why) { mp.sentAt = now; console.log(`[auto-resume] ${id}: the reset mark's proof — its own continue goes to ${mp.member}, the marked member (one turn tells)`); return true; }   // 主开发 r7270: stamped SENT
   console.log(`[auto-resume] ${id}: the reset mark's proof on ${mp.member} is not sent (${why}) — the pool's own gate decides`);
   markProofEnded(id, mp, code);
   return false;

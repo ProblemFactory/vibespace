@@ -51,6 +51,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     refused: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at its limit, and your reset mark on it is cleared. The conversation waits for its reset.',
     refusedKept: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at a limit. Your reset mark is not confirmed and asks no more tries; the conversation waits for its reset.',
     moved: 'Pool "{pool}": conversation "{title}" was not tried on {member} — it moved to another account first. The pool decides its next turn as before.',
+    expired: 'Pool "{pool}": conversation "{title}" was not tried on {member} — its turn did not start in time. The pool decides its next turn as before.',
     paying: 'Pool "{pool}": conversation "{title}" was not tried on {member} — a turn there could be paid for. The pool decides its next turn as before.' };
   // A WORLD: Work (X, the pool's default), Home (M, marked reset by a person), Spare (Y) — each at its weekly limit by its reading
   const world = ({ E = engReal, mark = { 'plan:7d': 100 }, readM = reading({ days: 2 }), arOn = true, codex = false, armNull = false, firesOut = null, reuse = null } = {}) => {
@@ -76,10 +77,10 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   // the engine (and its auto-resume stand-in) over a world's stores — a FRESH one over the same stores is the hub after a restart
   const engineOver = (st, { E = engReal, arOn = true, armNull = false, firesOut = null } = {}) => {
     const { root, dataDir, cacheDir, am, X, M, Y, P, put, codex, realLink } = st;
-    const sessions = new Map(), notices = [], arms = [], lines = [];
+    const sessions = new Map(), notices = [], arms = [], lines = [], disarms = [];
     let on_ = arOn;
     const ar = { armIfEnabled(id, s, at, why, opts) { if (!on_ || armNull) return null; arms.push({ id, at, why, cause: (opts && opts.cause) || null }); return { id, resetsAt: at }; }, enabledFor: () => on_,
-      noteFireOutcome: () => false, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, fireNow() { }, armedIds: () => [], fireNowOnClaim: () => null, firesOutOn: (m) => (firesOut && m === firesOut ? [{ id: 'z', at: Date.now(), until: Date.now() + 60000 }] : []) };
+      noteFireOutcome: () => false, noteRecovered(id, why, o) { disarms.push({ id, why: String(why || ''), worked: !(o && o.worked === false) }); }, noteNoPoolTarget() { }, statusFor: () => null, fireNow() { }, armedIds: () => [], fireNowOnClaim: () => null, firesOutOn: (m) => (firesOut && m === firesOut ? [{ id: 'z', at: Date.now(), until: Date.now() + 60000 }] : []) };
     const eng = E.create({
       app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
       wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t, o) => notices.push({ t, key: (o && o.i18n && o.i18n.key) || null }), serverSetting: () => undefined, getAccounts: () => am,
@@ -99,7 +100,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const on = (sid) => { const id = am.poolCurrentFor(P, sid); return id === X ? 'X' : id === M ? 'M' : id === Y ? 'Y' : String(id); };
     const proofArms = (sid) => arms.filter((a) => a.id === sid && a.cause && a.cause.kind === 'mark-proof');
     const said = (k) => notices.filter((n) => n.key === KEYS[k]).length;
-    return { ...st, eng, ar, sessions, notices, arms, lines, mk, wall, on, cap, capA, proofArms, said, arOn: (v) => { on_ = v; } };
+    return { ...st, eng, ar, sessions, notices, arms, lines, disarms, mk, wall, on, cap, capA, proofArms, said, arOn: (v) => { on_ = v; } };
   };
   const J = JSON.stringify;
   const w = world();
@@ -314,7 +315,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const goneScene = (E) => { const v = world({ E }); if (!v) return null; const s = v.mk('s'), t = v.mk('t'); v.wall(s, v.X); v.sessions.delete('s'); v.wall(t, v.X); return { t: v.on('t'), arms: v.proofArms('t').length, said: v.lines.some((l) => /\[pool\] s: the reset mark's proof on .* ended unsent \(its conversation is gone\)/.test(l)) }; };
     const r = goneScene(engReal);
     ck(`mark proof (r7182 (a)) the proof's conversation closed before its fire: the proof ends unsent, said in the journal, and its mark is given back — the next wall ("t") takes it (${J(r)})`, !!r && r.t === 'M' && r.arms === 1 && r.said);
-    const red = engRed('hold-keeps-spent', [["  _markProofs.delete(sid); markProofSpend(p.keys, false);\n  console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} ended unsent", "  _markProofs.delete(sid);\n  console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} ended unsent"]]);
+    const red = engRed('hold-keeps-spent', [["  markProofSpend(p.keys, false);\n  console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} ended unsent", "  console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} ended unsent"]]);
     const b = red ? goneScene(red) : null;
     ck(`mark proof RED ((a)): an end that keeps the mark spent leaves the mark asking nothing — "t" stays (${J(b)})`, !!b && b.t === 'X' && b.arms === 0);
   }
@@ -328,6 +329,9 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const red = engRed('fires-out-dropped', [["    if (markProofFiresOut(m.id, now)) continue;   // 主开发 r7182 (b): the press's own test still out on it\n", ""]]);
     const b = red ? fo(red) : null;
     ck(`mark proof RED ((b)): without it the wall's proof goes onto a member whose press's test is still out — two tests of one member (${J(b && { on: b.on })})`, !!b && b.on === 'M');
+    const red2 = engRed('fires-out-start-dropped', [["      if (!m || flying.has(m.id) || markProofOutFor(m.id, now) || markProofFiresOut(m.id, now) || !standingPlanMark(m.id)) continue;", "      if (!m || flying.has(m.id) || markProofOutFor(m.id, now) || !standingPlanMark(m.id)) continue;"]]);   // stale-pins: kept — the RED plants back the start's line without its one-out clause
+    const b2 = red2 ? fo(red2) : null;
+    ck(`mark proof RED ((b), r7270 (2): the START's own clause): without it a new conversation starts on a member whose press's test is still out (${J(b2 && { start: b2.start })})`, !!b2 && b2.start === 'M');
   }
   // (c) THE ARM's ANSWER FIRST: an arm that answers nothing moves nothing, says nothing, spends nothing
   {
@@ -352,7 +356,52 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const f1r = rf ? pressScene(rf, { codex: true }) : null;
     ck(`mark proof RED ((f)): without the harness clause (every gate passing in the copy) the press promises a wall's check a Codex pool never makes (${J(f1r)})`, !!f1r && f1r.proof === true);
   }
-  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 17, label: 'mark proof: ' })) ck(r.name, r.pass);
+
+  // ══ 主开发 r7270: THE LAW — what a person is told is true in every branch that can say it: only a proof ended UNSENT says «not tried» and
+  // gives its mark back. A proof the gate SENT is held until its turn tells (ran / refused); its bound counts from the SENDING and ends it
+  // SILENTLY (the journal only), its mark kept spent ══
+  {
+    const sentScene = async (E) => {
+      const v = world({ E }); if (!v) return null;
+      const s = v.mk('s'), t = v.mk('t'), u = v.mk('u');
+      v.wall(s, v.X); const g = await v.capA(() => v.eng.beforeAutoResumeFire('s', s));
+      const real = Date.now; let out = null;
+      try {
+        Date.now = () => real() + 11 * 60e3;   // the placing + ten minutes: the proof's turn runs on (no turn end)
+        v.cap(() => { v.eng._poolAutoLast.clear(); v.eng._poolSwitchAt.clear(); v.eng.maybePoolAutoSwitchForPool(v.P, { force: true }); });
+        v.wall(t, v.X);
+        const at10 = { s: v.on('s'), notTried: v.said('expired'), tArms: v.proofArms('t').length };
+        Date.now = () => real() + 3 * 3600e3;   // past the bound counted from the sending
+        v.wall(u, v.X);
+        out = { gate: g, at10, uArms: v.proofArms('u').length, silent: v.lines.some((l) => /\[pool\] s: the reset mark's proof on .* was sent and ended \(its turn did not tell within two hours of its sending\)/.test(l)), notTried: v.said('expired') };
+      } finally { Date.now = real; }
+      return out;
+    };
+    const r = await sentScene(engReal);
+    ck(`mark proof (r7270 THE MUST) a proof SENT whose turn runs past the placing's ten minutes: no «not tried» line, the conversation left on Home, still counted as out (a later wall takes none); past its bound from the sending it ends in the journal ONLY, its mark kept spent (a wall after it takes none) (${J(r)})`,
+      !!r && r.gate === true && r.at10.s === 'M' && r.at10.notTried === 0 && r.at10.tArms === 0 && r.uArms === 0 && r.silent && r.notTried === 0);
+    const red = engRed('sent-unstamped', [["  if (!why) { mp.sentAt = now; console.log(", "  if (!why) { console.log("]]);   // stale-pins: kept — the RED plants back the gate's line without the SENT stamp
+    const b = red ? await sentScene(red) : null;
+    ck(`mark proof RED (r7270): a gate that does not stamp the proof SENT — ten minutes into its turn the conversation is told «not tried» while that turn runs on Home, and its mark is given back (another conversation takes a second proof) (${J(b && b.at10)})`, !!b && b.at10.notTried === 1 && b.at10.tArms === 1);
+  }
+  // r7270 (1): the near arm landed and the link's write failed — the near arm is taken back (no «continues at» for a proof never placed),
+  // and the wall's own wait is armed over it
+  {
+    const failScene = (E) => {
+      const v = world({ E }); if (!v) return null;
+      const s = v.mk('s');
+      const real = v.am.ensureSessionPoolLink; v.am.ensureSessionPoolLink = (p, sid, m, o) => { if (o && o.why === 'mark-proof') throw new Error('planted: the link was not written'); return real(p, sid, m, o); };
+      v.wall(s, v.X);
+      const arms = v.arms.filter((a) => a.id === 's');
+      return { on: v.on('s'), taken: v.disarms.some((d) => d.id === 's' && !d.worked && /the proof of a reset mark was not placed/.test(d.why)), last: arms.length ? (arms[arms.length - 1].cause && arms[arms.length - 1].cause.kind) || 'wall' : null, tries: v.said('tries') };
+    };
+    const r = failScene(engReal);
+    ck(`mark proof (r7270 (1)) the link's write fails after the near arm: the near arm is taken back, the wall's own wait armed after it, no «tries» said, the conversation still on Work (${J(r)})`, !!r && r.taken && r.last !== 'mark-proof' && r.tries === 0 && r.on === 'X');
+    const red = engRed('near-arm-kept', [["    try { ar.noteRecovered(id, 'the proof of a reset mark was not placed', { worked: false }); } catch { }\n", ""]]);
+    const b = red ? failScene(red) : null;
+    ck(`mark proof RED (r7270 (1)): without the take-back the near arm stands for a proof never placed (${J(b && { taken: b.taken })})`, !!b && !b.taken);
+  }
+  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 20, label: 'mark proof: ' })) ck(r.name, r.pass);
 }
 
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
