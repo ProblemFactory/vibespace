@@ -21,6 +21,7 @@ import { UI_ICONS } from './icons.js';
 import { waitServerReady } from './boot-ladder.js';
 import { bootDeps } from './boot-splash.js';
 import { STALE_WORDS } from './stale-watch.js';
+import { dateOf as pageDate } from './page-time.js';   // the page's own date (its zone, its language) — test-ui-language ⑦
 
 const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed']);
 const LATE_MS = 20 * 60 * 1000;   // the memo's 20 minutes of patience (not the startup probe's 15: values.yaml:61-77)
@@ -61,7 +62,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const stateOf = (b) => (b && b.ok === true && typeof b.state === 'string' ? b.state : 'none');
 /** The owner's reason in the page's language, else its English — the owner's own text (law 3: never through t()). */
 const reasonOf = (target) => { const r = target && target.reason; if (!r || typeof r !== 'object') return ''; const lang = resolveLang(); return String(r[lang] || r.en || ''); };
-const dateOf = (iso) => { const d = new Date(String(iso || '')); return Number.isFinite(d.getTime()) ? d.toLocaleDateString(resolveLang() === 'en' ? undefined : resolveLang(), { year: 'numeric', month: 'long', day: 'numeric' }) : ''; };
+const dateOf = (iso) => { const ms = Date.parse(String(iso || '')); return Number.isFinite(ms) ? pageDate(ms, { full: true, words: true }) : ''; };
 const minutesOf = (target) => { const m = Number(target && target.minutes); return Number.isInteger(m) && m >= 1 && m <= 120 ? m : null; };
 
 /** The strip's place: after the last present standing strip (each inserts itself at the top or after another), else first. */
@@ -167,7 +168,7 @@ const WHY_IMAGE = '(system image {image})';
 export function openCostDialog(b = body) {
   if (stateOf(b) !== 'asked') return;
   const target = b.target || {};
-  const sh = createModalShell({ id: 'pod-update-dialog', title: t('Restart for the update'), kind: 'decision', escapeToClose: true });
+  const sh = createModalShell({ id: 'pod-update-dialog', title: t('Restart for the update'), kind: 'decision', escapeToClose: true }); // decision: a consent — the person agrees to restart for the update after reading its cost; Escape and the backdrop decide nothing
   if (!sh || !sh.body) return;
   const box = el('div', 'pud-body');
   const why = el('p', 'pud-why');

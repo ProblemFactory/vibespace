@@ -218,22 +218,25 @@ console.log('⑧ THE PAGE\'S OWN WIRING');
   const app = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf-8');
   const a = app.indexOf('  async _checkBundleFreshness() {'), M = a >= 0 ? app.slice(a, app.indexOf('\n  }\n', a) + 4) : '';
   const b = app.indexOf('  _staleSay(v, why) {'), S = b >= 0 ? app.slice(b, app.indexOf('\n  }\n', b) + 4) : '';
+  // row B-079b U4 (主开发 r6768 (3)): the unsaved reader is the page's ONE hold, _pageHoldsWork (the stale watch and the pod update's
+  // progress view ask it, never a copy) — read with the method that asks it
+  const h = app.indexOf('  _pageHoldsWork() {'), H = h >= 0 ? app.slice(h, app.indexOf('\n  }\n', h) + 4) : '';
   const RELEASE_GIVE_UP = "if (!(await waitServerReady({ ...bootDeps() })).ok) { navNote({ k: 'stale', b: BUILD_VERSION, s: srv, d2: 'wait' }); return; } // gave up — the next reconnect checks again";   // stale-pins: kept (the release's / a regressed form, absent on purpose — this red plants it)
-  const wired = (m) => /await staleLook\(\{/.test(m) && /clearTimeout\(this\._staleTimer\); this\._staleTimer = null;/.test(m)
+  const wired = (m) => /await staleLook\(\{/.test(m) && /clearTimeout\(this\._staleTimer\); this\._staleTimer = null;/.test(m) && /unsaved: \(\) => this\._pageHoldsWork\(\),/.test(m)
     && /schedule: \(ms\) => \{ clearTimeout\(this\._staleTimer\); this\._staleTimer = setTimeout\(\(\) => this\._checkBundleFreshness\(\), ms\); \},/.test(m)
     && /Date\.now\(\) - this\._staleTyping\.at < TYPING_QUIET_MS/.test(m) && /typeof w\._editorDirty === 'function' && w\._editorDirty\(\)/.test(m)
     && /heldWords\(\[\.\.\.document\.querySelectorAll\('textarea, input'\)\]\.filter\(\(x\) => !x\.matches\('\.chat-input, \.browser-live-kbd, \.xpra-ime, \.xterm-helper-textarea'\)\)\.map\(\(x\) => \(\{ typed: wasTyped\(x\), text: x\.value/.test(m)
     && /if \(!e\.isTrusted && !e\[Symbol\.for\('vibespace\.voice\.spoken'\)\]\) return; T\.at = Date\.now\(\); if \(e\.target\?\.tagName === 'TEXTAREA'\) markTyped\(e\.target\);/.test(m)
     && /if \(this\._staleBusy\) \{ this\._staleAgain = true; return; \}/.test(m)
     && /say: \(v, why\) => this\._staleSay\(v, why\),/.test(m) && !m.includes(RELEASE_GIVE_UP);
-  ok(wired(M), `app.js _checkBundleFreshness runs staleLook with ONE timer (a new look cancels the old), the typing reader (${'TYPING_QUIET_MS'}) and the unsaved reader (editors' unsaved files, composers' words — never a chat box, whose draft comes back), ONE look at a time, the ready wait — and the release's give-up line is gone`);
+  ok(wired(M + H), `app.js _checkBundleFreshness runs staleLook with ONE timer (a new look cancels the old), the typing reader (${'TYPING_QUIET_MS'}) and the unsaved reader (editors' unsaved files, composers' words — never a chat box, whose draft comes back), ONE look at a time, the ready wait — and the release's give-up line is gone`);
   ok(/const n = staleNotice\(\{ v, why, hidden: !!\(hideKey && sessionStorage\.getItem\(hideKey\)\) \}\);/.test(S) && /if \(el && el\.isConnected && el\.dataset\.why === why\) return;/.test(S)
     && /pinned: true, action: \{ label: t\(n\.door\), run: \(\) => location\.reload\(\) \}/.test(S)
     && /el\._toastTtl = pinned \? 0 : ttl;/.test(fs.readFileSync(path.join(REPO, 'src/lib/utils.js'), 'utf-8')) && /function _toastRun\(el\) \{\s*if \(!el\._toastTtl \|\| el\._toastTimer\) return;/.test(fs.readFileSync(path.join(REPO, 'src/lib/utils.js'), 'utf-8'))
     && /const others = \[\.\.\.stack\.children\]\.filter\(\(c\) => c !== el && !c\.classList\.contains\('global-toast-pinned'\)\);/.test(fs.readFileSync(path.join(REPO, 'src/lib/utils.js'), 'utf-8')) && /\.global-toast-x'\)\?\.addEventListener\('click', \(\) => \{ try \{ sessionStorage\.setItem\(hideKey, '1'\); \} catch \{ \} \}\);/.test(S),
     '_staleSay: the ONE notice PINNED (showToast\'s own flag: no timer at all; the toast stack\'s cap of 4 never drops it) with Reload as one press, never a second toast for the same reason, its ✕ hides it for THAT version (per tab)');
   const M2 = swapped(M, "      await staleLook({", "      " + RELEASE_GIVE_UP + "\n      await staleLook({", "the release's give-up planted back");
-  ok(M2 !== null && !wired(M2), 'RED CONTROL: the release\'s give-up line planted back into the method is caught');
+  ok(M2 !== null && !wired(M2 + H), 'RED CONTROL: the release\'s give-up line planted back into the method is caught');
 }
 
 // A MUTANT COPY of the real module (the copy's own WeakMap and functions), one changed line each — the red controls of ⑨ / ⑨b

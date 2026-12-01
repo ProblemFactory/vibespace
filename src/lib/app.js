@@ -534,8 +534,8 @@ class App {
     this._setupUsage();
     installUserTodos(this); // global "For you" inbox (agent-filed user TODOs)
     this._initMaintenanceBanner(); // operator-onsite transparency strip
-    initPodUpdate(this); // row B-079b U4: the pod update's strip (after the standing strips), drawn from GET /api/pod-update and its push
     this._initThrowawayBanner(); // B-ba47 shape H: a copy run from a git worktree says so on its first screen
+    initPodUpdate(this); // row B-079b U4: the pod update's strip (seated after the standing strips at each draw), drawn from GET /api/pod-update and its push
     this._commandMode = new CommandMode(this, this.settings);
 
     // Listen for editor open/close requests (from editor-helper.sh via server HTTP→WebSocket)

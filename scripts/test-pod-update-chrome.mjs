@@ -26,6 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { startChrome } from './cdp-page-target.mjs';
+import { endChild } from './lib/ends-by-identity.mjs';   // the browser ends through what its handle proves (test-pid-identity's ring)
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const { WebSocket } = require('ws');
@@ -239,6 +240,6 @@ console.log('⑨ the pins');
 }
 
 try { cdp.close(); } catch { }
-try { process.kill(-child.pid, 'SIGKILL'); } catch { }
+endChild(child, 'SIGKILL', { group: true });
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

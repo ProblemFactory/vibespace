@@ -204,7 +204,10 @@ async function staleReplay(src, { afterBundle = '2.369.357' } = {}) {
     location: { reload: () => { ev.push(`RELOAD@${doc}`); doc++; } }, setTimeout: (fn, ms) => { timers.push({ fn, ms }); },
   });
   const make = (bundle) => { const d = deps(bundle); return new Function(...Object.keys(d), text.replace('  async _checkBundleFreshness() {', 'return async function () {'))(...Object.values(d)); };
-  const page = () => ({ _staleSay() {}, wm: { windows: new Map() } }), page1 = page(), check1 = make('2.369.357');
+  // row B-079b U4: the stale watch's unsaved reader is the page's ONE hold, _pageHoldsWork — the app's own text too, over the same stand-ins
+  const hA = src.indexOf('  _pageHoldsWork() {'), hText = hA >= 0 ? src.slice(hA, src.indexOf('\n  }\n', hA) + 4) : null;
+  const holds = hText ? (() => { const d = deps(null); return new Function(...Object.keys(d), hText.replace('  _pageHoldsWork() {', 'return function () {'))(...Object.values(d)); })() : () => false;
+  const page = () => ({ _staleSay() {}, wm: { windows: new Map() }, _pageHoldsWork: holds }), page1 = page(), check1 = make('2.369.357');
   await check1.call(page1); // a reconnect
   await check1.call(page1); // another, 300 ms later — inside the reload's 800 ms (its timer has not fired)
   timers.splice(0).forEach((x) => x.fn()); // the reload fires
