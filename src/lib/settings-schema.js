@@ -1359,7 +1359,8 @@ const SETTINGS_SCHEMA = {
       { value: 'keep', label: t("Every message") },
       { value: 'bounds', label: t("The last 90 days or 5,000 per conversation") },
     ], label: t("Keep channel messages"),
-    description: t("Every message a connected account brings in stays on this computer, so you and your agents can read a conversation back to its first message."),
+    // row B-5ab4 unit 2b cure (主开发 r6814 MUST 2, D4 + D1): ON THE FACE — the disk it takes, where, and what the bound removes (never in the fold)
+    description: t("With «Every message» they all stay in the channels folder of VibeSpace's data folder, and the disk they take only grows. With the bound, older ones are removed when a conversation next gets new messages, and are not restored."),
     details: [t("The old bounds keep only each conversation's last 90 days or last 5,000 messages, whichever is fewer (never less than 7 days); older ones are removed the next time that conversation gets new messages (at most once every six hours).")],
     tier: 'advanced',
     category: t('Channels'), liveApply: true,

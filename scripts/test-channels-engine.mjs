@@ -2942,9 +2942,11 @@ console.log('⑰ the generic messages reader answers only a KNOWN conversation (
   // NEGATIVE CONTROL: the reader without the gate serves the group log's ORIGINAL line by path
   const esrc = engineSource(REPO);
   const GATE = '    if (!known(adapterId, convId)) return null;\n';
-  ok(esrc.split(GATE).length === 2, 'the gate line is present once (the control removes exactly it)');
+  // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the route reads through messagesAsync (off the loop) — its own gate line, removed with it
+  const GATE_ASYNC = "    if (!known(adapterId, convId)) return null;   // messagesAsync's gate — the same as messages' (row B-5ab4 unit 2b cure)\n";
+  ok(esrc.split(GATE).length === 2 && esrc.split(GATE_ASYNC).length === 2, 'the gate lines are present once each (the control removes exactly them: messages\' and the route\'s messagesAsync)');
   const engCopy = patchPath('src/server', 'channels-engine');
-  writeCopy(engCopy, esrc.replace(GATE, ''));
+  writeCopy(engCopy, esrc.replace(GATE, '').replace(GATE_ASYNC, ''));
   const PE = require(engCopy);
   const pre = PE.create({ dataDir: path.join(ROOT, 'messages-gate-pre'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {} });
   engines.push(pre);

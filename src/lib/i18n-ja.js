@@ -6502,7 +6502,7 @@ export default {
   "{name}: no longer served by its platform, and nothing of it was kept here": "{name}：プラットフォームでは提供されなくなり、ここにも何も保存されていません",
   "Keep channel messages": "チャンネルのメッセージの保持",
   "The last 90 days or 5,000 per conversation": "会話ごとに直近 90 日または 5,000 件",
-  "Every message a connected account brings in stays on this computer, so you and your agents can read a conversation back to its first message.": "接続したアカウントが取り込んだメッセージはすべてこのコンピューターに残り、あなたとエージェントは会話を最初のメッセージまで読み返せます。",
+  "With «Every message» they all stay in the channels folder of VibeSpace's data folder, and the disk they take only grows. With the bound, older ones are removed when a conversation next gets new messages, and are not restored.": "「すべてのメッセージ」では、すべて VibeSpace のデータフォルダー内の channels フォルダーに保存され、使うディスク容量は増える一方です。上限を選ぶと、古いメッセージはその会話に次に新しいメッセージが届いたときに削除され、元には戻りません。",
   "The old bounds keep only each conversation's last 90 days or last 5,000 messages, whichever is fewer (never less than 7 days); older ones are removed the next time that conversation gets new messages (at most once every six hours).": "以前の上限を選ぶと、各会話で直近 90 日または直近 5,000 件（少ない方。ただし 7 日未満にはしません）だけを保持し、それより古いものはその会話に次に新しいメッセージが届いたときに削除されます（最大で 6 時間に 1 回）。",
   "Lark: requests per minute per account": "Lark：アカウントごとの 1 分あたりリクエスト数",
   "Gmail": "Gmail",

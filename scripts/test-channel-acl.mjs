@@ -13,6 +13,10 @@
 //      byte-for-byte; the request → For-you item → approve → one grant flow;
 //      a hidden conversation is absent from list/read and answers the same
 //      not-found as a nonexistent id.
+//   §W (row B-5ab4 unit 2b cure, 主开发 r6814 MUST 1) THE PERSON's WINDOW PAGES A LOG KEPT FOR GOOD OFF THE LOOP: a log of
+//      several windows paged near its head — the route's messagesAsync and loadOlder (its local page, and the page after a vendor's
+//      records landed) read NOT ONE byte of it synchronously, the release's answer; RED: an engine whose page reader is the
+//      synchronous readTail (the walk from the end, on the loop). §U-keep also: a REACTION keeps the kept line count (r6814 (c)).
 //   §P (B-dfa4 r5450, hold (i); its follow r5495) accessFor reads a conversation's grain only when a row of its own names it: PARITY with the
 //      release's whole walk over every kind and asker, the grains read counted; RED: a kind left out of the own-keys set.
 import fs from 'node:fs';
@@ -776,13 +780,41 @@ console.log('§U-keep an id stored twice past the dedup window: the walk by plac
   const o4 = await W2.st.readPageAsync(AK, CK, { limit: 50 }); const e4 = idxOf(W2.dir, o4.records[0].vendorId);
   ok(o1.older === e1 && e1 === 250 && o2.older === e2 && e2 === 290 && o3.older === e3 && e3 === 315 && o4.older === e4 && e4 === 50,
     `§U-keep the kept count follows every writer: after a prepend (a new file), an append and a trim, «older» is exact each time (${o1.older}, ${o2.older}, ${o3.older}, ${o4.older})`, { o: [o1.older, o2.older, o3.older, o4.older], e: [e1, e2, e3, e4] });
-  const STALE = MU.load('src/channel-store.js', editAnchor(editAnchor(editAnchor(SSRC_K, '    if (c && c.ino === st.ino && st.size >= c.size) {', '    if (c && st.size >= c.size) {   // RED: the inode not asked', 'src/channel-store.js'), '      if (t.equals(c.tail)) { nl = c.nl; pos = c.size; }', '      { nl = c.nl; pos = c.size; }   // RED: the last bytes not asked', 'src/channel-store.js'), "if (!what || what.kind !== 'append') forgetCount(adapterId, convId); ", '/* RED: the count kept across a rewrite */ ', 'src/channel-store.js'), 'stale-count');
+  const STALE = MU.load('src/channel-store.js', editAnchor(editAnchor(editAnchor(SSRC_K, '    if (c && c.ino === st.ino && st.size >= c.size) {', '    if (c && st.size >= c.size) {   // RED: the inode not asked', 'src/channel-store.js'), '      if (t.equals(c.tail)) { nl = c.nl; pos = c.size; }', '      { nl = c.nl; pos = c.size; }   // RED: the last bytes not asked', 'src/channel-store.js'), "if (!what || (what.kind !== 'append' && what.kind !== 'side')) forgetCount(adapterId, convId); ", '/* RED: the count kept across a rewrite */ ', 'src/channel-store.js'), 'stale-count');
   const W3 = mkK('writers-red', STALE);
   W3.st.appendRecords(AK, CK, Array.from({ length: 300 }, (_, i) => r0(`w-${i}`, 1000 + i)));
   await W3.st.readPageAsync(AK, CK, { limit: 50 });
   await W3.st.prependRecordsAsync(AK, CK, Array.from({ length: 40 }, (_, i) => longOld(i)));
   const s2 = await W3.st.readPageAsync(AK, CK, { limit: 50 });
   ok(s2.older !== idxOf(W3.dir, s2.records[0].vendorId), `RED CONTROL: a kept count trusted without its file's identity is stale after the prepend's new file («older» ${s2.older} for ${idxOf(W3.dir, s2.records[0].vendorId)}) — the leg above is red on it`);
+  // r6814 (c): a REACTION writes the side file alone — the message log and its kept count stay; the next page reads only its windows
+  const meter = (file) => {
+    const O0 = fs.promises.open, box = { bytes: 0 };
+    fs.promises.open = async function (pth, ...x) {
+      const fh = await O0.call(this, pth, ...x);
+      if (path.resolve(String(pth)) !== file) return fh;
+      return new Proxy(fh, { get(t, k) { if (k === 'read') return async (...a) => { const r = await t.read(...a); box.bytes += r.bytesRead; return r; }; const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } });
+    };
+    return { box, restore: () => { fs.promises.open = O0; } };
+  };
+  const sideWorld = (mod) => {
+    const W = mkK(`side-${mod === CSK ? 'kept' : 'red'}`, mod);
+    W.st.appendRecords(AK, CK, Array.from({ length: 3000 }, (_, i) => ({ ...r0(`s-${i}`, 1000 + i), text: `side ${i} ${'s'.repeat(300)}` })));
+    const d = path.join(W.dir, 'msgs', AK); W.fp = path.join(d, fs.readdirSync(d).find((x) => x.endsWith('.ndjson'))); W.size = fs.statSync(W.fp).size;
+    return W;
+  };
+  const afterReaction = async (W) => {
+    await W.st.readPageAsync(AK, CK, { limit: 50, windowBytes: 4096 });   // the count taken once
+    const sa = W.st.appendSide(AK, CK, [{ msg: 's-2990', kind: 'reaction', at: TK + 9e6, by: 'u1', emoji: 'tada' }]);
+    const m = meter(W.fp); const pg = await W.st.readPageAsync(AK, CK, { limit: 50, windowBytes: 4096 }); m.restore();
+    return { appended: sa.appended, bytes: m.box.bytes, older: pg.older };
+  };
+  const W4 = sideWorld(CSK), ks = await afterReaction(W4);
+  ok(ks.appended === 1 && ks.bytes < W4.size / 4 && ks.older === 2950, `§U-keep r6814: a REACTION (kind «side»: the side file alone) keeps the log's kept count — the next page reads only its windows (${ks.bytes} of ${W4.size} bytes), «older» exact (${ks.older})`, ks);
+  const SIDEDROP = MU.load('src/channel-store.js', editAnchor(SSRC_K, "if (!what || (what.kind !== 'append' && what.kind !== 'side')) forgetCount(adapterId, convId); ", "if (!what || what.kind !== 'append') forgetCount(adapterId, convId); /* RED: the count dropped at a reaction */ ", 'src/channel-store.js'), 'side-drop');
+  const W5 = sideWorld(SIDEDROP), rs = await afterReaction(W5);
+  ok(rs.appended === 1 && rs.bytes >= W5.size, `RED CONTROL: a store that drops the count at a reaction recounts the whole log at the next page (${rs.bytes} of ${W5.size} bytes) — the leg above is red on it`, rs);
+  for (const x of [W4, W5]) { try { x.st.close(); } catch { } }
   // a stored id that is a NUMBER is still a boundary
   const N = mkK('numeric');
   N.st.appendRecords(AK, CK, [{ vendorId: 'n-1', at: TK, text: 'one', author: { id: 'p1', name: 'P' } }]);
@@ -805,7 +837,64 @@ console.log('§U-keep an id stored twice past the dedup window: the walk by plac
     `§U-keep ten pages of one conversation asked at once: eight walk one after another, two are refused by name (pages-busy); a waiting walk whose asker left is never run (gone)`, { answered, refused, left: l1.status });
   for (const x of [K, W2, W3, N, N2, Q]) { try { x.st.close(); } catch { } }
 }
-for (const x of copiesU(MU.files, MU.dir, REPO, { minCopies: 10, label: 'B-5ab4 unit one follow + 2b ' })) ok(verdictOf(x.pass), x.name, x.pass ? undefined : x.detail);
+console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s window pages a log kept for good OFF THE LOOP');
+{
+  const ESRC_W = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+  // THE SYNCHRONOUS READS OF ONE LOG (the loop's cost): every readFileSync of its path, every readSync of a descriptor openSync gave for it
+  const countSync = (file) => {
+    const fds = new Set(); let bytes = 0;
+    const o0 = fs.openSync, r0s = fs.readSync, f0 = fs.readFileSync;
+    fs.openSync = function (p, ...a) { const fd = o0.call(this, p, ...a); if (path.resolve(String(p)) === file) fds.add(fd); return fd; };
+    fs.readSync = function (fd, buf, ...a) { const n = r0s.call(this, fd, buf, ...a); if (fds.has(fd)) bytes += n; return n; };
+    fs.readFileSync = function (p, ...a) { const b = f0.call(this, p, ...a); if (path.resolve(String(p)) === file) bytes += Buffer.byteLength(b); return b; };
+    return { done: () => { fs.openSync = o0; fs.readSync = r0s; fs.readFileSync = f0; return bytes; } };
+  };
+  // a world: the fake conversation, then 9 000 stand-in records (≈ 6.6 MB, past three of the reader's 2 MiB windows) stored after it
+  const world = async (E, tag) => {
+    const eng = E.create({ dataDir: path.join(ROOT, `e-5ab4-win-${tag}`), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: { log() {}, warn() {}, error() {} }, liveSessions: () => [] });
+    await eng.pass(A, { force: true });
+    const TW = Date.now() + 120e3;
+    const stand = Array.from({ length: 9000 }, (_, i) => ({ vendorId: `w5-${String(i).padStart(5, '0')}`, at: TW + i * 1000, text: `window ${i} ${'w'.repeat(700)}`, author: { id: 'p1', name: 'P' } }));
+    for (let i = 0; i < stand.length; i += 1000) eng.store.appendRecords(A, C, stand.slice(i, i + 1000));
+    return { eng, stand, file: path.resolve(eng.store.logPath(A, C)) };
+  };
+  const W = await world(ENG, 'kept');
+  const size = fs.statSync(W.file).size, edge = W.stand[60];
+  const ids = (recs) => (recs || []).map((r) => r.vendorId).join();
+  const want = W.stand.slice(10, 60).map((r) => r.vendorId).join();
+  const head = W.eng.store.readTail(A, C, { limit: 100000 })[0];   // the fixture's own look at the log's head (before any meter)
+  // the conversation's VIEW warmed first: its thread index reads the newest THREAD_IX_RECORDS (5 000) records once — a COUNT, the
+  // release's bound (a log under the bounds held no more), cached for the conversation; judged on its own below
+  const lines5 = fs.readFileSync(W.file, 'utf8').split('\n').filter(Boolean), newest5k = lines5.slice(-5000).reduce((n, l) => n + Buffer.byteLength(l) + 1, 0);
+  const cw = countSync(W.file); const newest = await W.eng.messagesAsync(A, C, { limit: 50 }); const warm = cw.done();
+  let c = countSync(W.file);
+  const page = await W.eng.messagesAsync(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 });
+  const local = await W.eng.loadOlder(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 });
+  let syncBytes = c.done();
+  const relC = countSync(W.file); const rel = W.eng.store.readTail(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 }); const relBytes = relC.done();
+  ok(size > 3 * 2 * 1048576 && ids(page) === want && ids(rel) === want && local.ok && local.source === 'local' && ids(local.records) === want && syncBytes === 0,
+    `§W a page 60 records from the head of a ${(size / 1048576).toFixed(1)} MiB log: the route's messagesAsync and loadOlder's local page answer the release's 50 records, and NOT ONE byte of the log is read synchronously (${syncBytes})`, { size, syncBytes, page: (page || []).length, local: local.source });
+  ok(Array.isArray(newest) && newest.length === 50 && warm > 0 && warm <= newest5k + 2 * 1048576 && warm < size - 2 * 1048576,
+    `§W the view's one synchronous read is its thread index — the newest 5 000 records, once a conversation (a count, the release's bound): ${warm} bytes of ${size}, never a walk to a boundary`, { warm, newest5k, size });
+  ok(relBytes >= size - 60 * 800 - 2 * 1048576, `RED CONTROL (the release's reader): the synchronous tail reader reads the log back from its end to that boundary on the loop — ${relBytes} of ${size} bytes in one turn`, { relBytes, size });
+  c = countSync(W.file);
+  const top = await W.eng.loadOlder(A, C, { before: head.at, beforeId: head.vendorId, limit: 50 });
+  syncBytes = c.done();
+  ok(top.ok === true && top.source === 'vendor' && syncBytes === 0, `§W loadOlder at the log's head (the stored copy ends: a vendor page asked, landed in front, the page read again): NOT ONE byte of the log read synchronously (${syncBytes}; source ${top.source}, ${top.fetched || 0} fetched)`, { top: { ok: top.ok, source: top.source, code: top.code, fetched: top.fetched }, syncBytes });
+  let threw = null; try { W.eng.messages(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 }); } catch (e) { threw = e; }
+  ok(!!threw && threw.code === 'EPAGEASYNC' && Array.isArray(W.eng.messages(A, C, { limit: 5 })), 'the synchronous messages() serves the newest page only — a page before a boundary is refused by name (EPAGEASYNC: read it off the loop)');
+  const routeSrc = fs.readFileSync(path.join(REPO, 'src/routes/channels.js'), 'utf8');
+  ok(/router\.get\('\/api\/channels\/:adapterId\/:convId\/messages', async \(req, res\) =>/.test(routeSrc) && routeSrc.includes('const records = await engine().messagesAsync(req.params.adapterId, req.params.convId, { before, beforeId, limit });'), 'the window\'s route awaits messagesAsync (the page off the loop)');
+  // RED: an engine whose page reader is the synchronous walk (the release's readTail) reads the log on the loop at the same pages
+  const SYNCPAGE = MU.load('src/server/channels-engine.js', editAnchor(ESRC_W, '    try { return (await store.readTailAsync(adapterId, convId, opts)).records; }', '    try { return store.readTail(adapterId, convId, opts); }   // RED: the synchronous walk', 'src/server/channels-engine.js'), 'sync-page');
+  const Wr = await world(SYNCPAGE, 'red');
+  const cr = countSync(Wr.file);
+  const rp = await Wr.eng.messagesAsync(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 });
+  const rb = cr.done();
+  ok(ids(rp) === want && rb >= fs.statSync(Wr.file).size - 60 * 800 - 2 * 1048576, `RED CONTROL: an engine whose page reader is the synchronous readTail answers the same page and reads ${rb} bytes of the log on the loop — the legs above are red on it`, { rb });
+  for (const x of [W, Wr]) { try { x.eng.stop(); } catch { } }
+}
+for (const x of copiesU(MU.files, MU.dir, REPO, { minCopies: 12, label: 'B-5ab4 unit one follow + 2b + its cure ' })) ok(verdictOf(x.pass), x.name, x.pass ? undefined : x.detail);
 
 console.log('§R8831 an access request is ANSWERED ON ITS ITEM (主开发 r8831 — the owner: «没看到哪里能 approve 这个»): its own row, its words, a press on a request decided or gone, a pointer filed before the row');
 {

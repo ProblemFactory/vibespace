@@ -175,13 +175,17 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       if (!container) return { error: RC.refuse('bad_items') };
       const allow = verdictFor('channel-webhook', caller);
       const out = { cleared: [], already: [], unknown: [], refused: [] };
-      const r = ch.store.rewriteRecords('webhook', container, ids, (rec) => {
+      // row B-5ab4 unit 2b cure (主开发 r6814: the round's should, law D2): under «keep» a webhook log is never trimmed — the clear
+      // streams it OFF THE LOOP (the store's rewriteRecordsAsync); an abandoned rewrite cleared nothing and is answered «failed»
+      const rewrite = typeof ch.store.rewriteRecordsAsync === 'function' ? ch.store.rewriteRecordsAsync : ch.store.rewriteRecords;
+      const r = await rewrite('webhook', container, ids, (rec) => {
         const v = allow ? allow(rec) : { ok: true };
         if (!v || !v.ok) { out.refused.push({ id: String(rec.vendorId), code: (v && v.code) || 'not_yours', why: (v && v.why) || '', status: (v && v.status) || 403 }); return null; }
         if (rec.clearedAt) { out.already.push(String(rec.vendorId)); return null; }
         out.cleared.push(String(rec.vendorId));
         return RC.clearedRecord(rec, { kind, by, at });
       });
+      if (r.abandoned) return { error: RC.refuse('failed') };   // another writer met it: the log stands as that writer left it
       out.unknown = r.unknown;
       return out;
     }

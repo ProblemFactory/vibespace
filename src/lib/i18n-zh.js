@@ -6503,7 +6503,7 @@ export default {
   "{name}: no longer served by its platform, and nothing of it was kept here": "{name}：平台已不再提供，这里也没有保存它的任何内容",
   "Keep channel messages": "保留频道消息",
   "The last 90 days or 5,000 per conversation": "每个会话最近 90 天或 5,000 条",
-  "Every message a connected account brings in stays on this computer, so you and your agents can read a conversation back to its first message.": "连接的账号带进来的每条消息都留在这台电脑上，你和你的智能体可以把一个会话一直读回到第一条。",
+  "With «Every message» they all stay in the channels folder of VibeSpace's data folder, and the disk they take only grows. With the bound, older ones are removed when a conversation next gets new messages, and are not restored.": "选「每一条消息」时，所有消息都保存在 VibeSpace 数据文件夹里的 channels 文件夹中，占用的磁盘空间只增不减。选上限时，较早的消息会在该会话下次收到新消息时被删除，且不会恢复。",
   "The old bounds keep only each conversation's last 90 days or last 5,000 messages, whichever is fewer (never less than 7 days); older ones are removed the next time that conversation gets new messages (at most once every six hours).": "选旧的上限，则每个会话只保留最近 90 天或最近 5,000 条（取较少者，且不少于 7 天）；更早的会在该会话下次收到新消息时删除（最多每六小时一次）。",
   "Lark: requests per minute per account": "飞书：每个账号每分钟请求数",
   "Gmail": "Gmail",

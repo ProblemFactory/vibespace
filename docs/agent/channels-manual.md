@@ -291,7 +291,10 @@ The user gives you two DIFFERENT things, in this order:
   page after it). A plain `--before <msg id>` starts from that message's newest
   stored copy. If the conversation's stored log is rewritten while you page
   (older history fetched in front of it, a trim), the place is found again by
-  the message's id. At most 8 pages of one conversation are read at a time: past that the read says
+  the message's id — at its OLDEST stored copy. A message stored twice (an old
+  one listed again much later) whose NEWER copy was your page's edge then
+  skips the messages stored between its two copies on that walk: none is
+  answered twice, and the walk still ends. At most 8 pages of one conversation are read at a time: past that the read says
   `pages-busy` — read again. Only what VibeSpace has stored is read this way
   (the conversation's own older history, never fetched, is not in it), and only
   conversations you may read — the same grants as every read.

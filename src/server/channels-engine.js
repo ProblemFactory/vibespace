@@ -5828,6 +5828,15 @@ function create(deps = {}) {
     if (!e || !e.older || !e.older.has(convId)) return;
     e.older.set(convId, Drain.olderApply(e.older.get(convId), 'changed', now()));
   }
+  /** row B-5ab4 unit 2b cure (主开发 r6814 MUST 1, law D2: NO READER TAKES A WHOLE LOG ON THE LOOP): a page of a conversation's
+   *  log — the newest, or BEFORE a boundary — read OFF THE LOOP through the store's readTailAsync: readTail's own backward walk,
+   *  order and patches through a FileHandle, an await between windows, no synchronous read. Under «keep» a log has no bound, and
+   *  the synchronous walk from the end back to a boundary near the head read the whole log in one turn (twice a vendor page in
+   *  loadOlder). A log that cannot be read answers an empty page, as readTail did — said, once a read. */
+  async function pageBefore(adapterId, convId, opts) {
+    try { return (await store.readTailAsync(adapterId, convId, opts)).records; }
+    catch (err) { console.warn(`[channels] ${adapterId}/${convId}: a page of its log could not be read (${(err && err.code) || (err && err.message) || err}) — answered empty`); return []; }
+  }
   async function loadOlder(adapterId, convId, { before = null, beforeId = null, limit = null } = {}) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
     if (!rec || !known(adapterId, convId)) return { ok: false, code: 'not-found', error: 'No such conversation' };
@@ -5835,7 +5844,7 @@ function create(deps = {}) {
     const key = `${adapterId}/${convId}`;
     let joined = false;
     for (;;) {
-      const local = store.readTail(adapterId, convId, { before, beforeId, limit: n });
+      const local = await pageBefore(adapterId, convId, { before, beforeId, limit: n });   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): off the loop
       if (local.length >= n) return { ok: true, records: withView(rec, local, { convId }), source: joined ? 'joined' : 'local', fetched: 0, exhausted: false };
       const c = registry.capsOf(rec.kind);
       if (c.olderHistory !== 'page' || rec.enabled === false) return { ok: true, records: withView(rec, local, { convId }), source: 'local', fetched: 0, exhausted: true, vendorHasNoOlder: c.olderHistory !== 'page' };
@@ -5878,7 +5887,7 @@ function create(deps = {}) {
       catch (err) { return { ok: false, code: err && err.olderNotSaved ? 'older-not-saved' : err instanceof ChannelError ? err.code : 'vendor-error', error: String((err && err.message) || err), records: local }; }   // r5834 (4): a refused save is named as a write
       finally { if (olderFlights.get(key) === flight) olderFlights.delete(key); }
       const { r, w } = landed;
-      const again = store.readTail(adapterId, convId, { before, beforeId, limit: n });
+      const again = await pageBefore(adapterId, convId, { before, beforeId, limit: n });   // the page the vendor's records landed in front of — off the loop
       const cutoff = retentionOpts().keep ? -Infinity : now() - 90 * 86400e3;   // row B-5ab4 unit 2b: «truncated» = the trim will cut it — never under «keep»
       return { ok: true, records: withView(rec, again, { convId }), source: 'vendor', fetched: (r.records || []).length, appended: w.appended, exhausted: !!r.exhausted, truncated: (r.records || []).some((x) => Number(x.at) < cutoff) };
     }
@@ -8597,10 +8606,21 @@ function create(deps = {}) {
    *  <gid>/messages` after a clear — the groups engine's own read folds the
    *  clears, this one knew nothing of them. */
   function messages(adapterId, convId, { before = null, beforeId = null, limit = 50 } = {}) {
+    // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): a page BEFORE a boundary is read off the loop (messagesAsync, the route's) — this
+    // synchronous form serves the newest page only (a bounded read: `limit` records from the end)
+    if (before !== null && before !== undefined) throw Object.assign(new Error('a page before a boundary is read off the loop — messagesAsync'), { code: 'EPAGEASYNC' });
     if (!known(adapterId, convId)) return null;
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId) || null;
     // lane channel-threads: the READ SHAPE — each record's place + reactions (§3.5)
     return withView(rec, store.readTail(adapterId, convId, { before, beforeId, limit }), { convId });
+  }
+  /** row B-5ab4 unit 2b cure (主开发 r6814 MUST 1, law D2): THE WINDOW's PAGE OFF THE LOOP — the route's reader (GET …/messages,
+   *  `before` / `beforeId` the store's `(at, vendorId)` boundary). The same gate and read shape as `messages`; the log read by
+   *  pageBefore (the store's readTailAsync), so a page near the head of a log kept for good never holds the loop. */
+  async function messagesAsync(adapterId, convId, { before = null, beforeId = null, limit = 50 } = {}) {
+    if (!known(adapterId, convId)) return null;   // messagesAsync's gate — the same as messages' (row B-5ab4 unit 2b cure)
+    const rec = adapterRecords().adapters.find((r) => r.id === adapterId) || null;
+    return withView(rec, await pageBefore(adapterId, convId, { before, beforeId, limit }), { convId });
   }
 
   // ── failures SPOKEN and RETRACTED by the same producer (fence 8) ─────────
@@ -11224,7 +11244,7 @@ function create(deps = {}) {
     startedCount: () => starts,   // B-f276 A3: how many times the start ran (the start-on-read leg)
     pausedState: () => (indexHeld() ? { code: 'store-blocked', error: pausedWords(), held: store.heldOf(CHAN_FAMILIES) } : null),
     startDamagedEmpty: async (file) => (typeof store.startDamagedEmpty === 'function' ? store.startDamagedEmpty(file) : { ok: true, state: 'none' }),   // B-f276 1b: the damaged door   // B-f276 A2: the pause, asked by the routes and the raw API
-    store, registry, digest, notify, pass, refreshConvCaps, markRead, messages,
+    store, registry, digest, notify, pass, refreshConvCaps, markRead, messages, messagesAsync,
     noteHandedOver,   // lane owner-press-attended: a hand-over delivered a held wake's block — the row's «last wake held» clears
     retryConvCaps,   // lane gmail-reply-known: the owner's Retry on a refused send row
     // 2026-09-26: the aggregated IM — the reader surface, the scheduler's

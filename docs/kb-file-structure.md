@@ -12533,6 +12533,39 @@ page's `truncated` (the trim will cut it) is never set under `keep`. The store's
 stays the bounds (`trim`, `trimAsync` without `{keep}`). What a kept log costs is unit 2a's paragraph above; the unread count stays
 capped at 8 000 and the engine's lookups at the newest 5 000.
 
+**Row B-5ab4 unit 2b's cure (lane lg-rewind, 2026-12-01, 主开发 r6814) — WHO READS A LOG KEPT FOR GOOD, AND WHAT «keep» COSTS.**
+THE PERSON's WINDOW PAGES OFF THE LOOP (law D2: no reader takes a whole log on the loop): the messages route
+(`GET /api/channels/:adapterId/:convId/messages`) awaits the engine's `messagesAsync`, and `loadOlder` reads its local page and
+the page the vendor's records landed in front of through `pageBefore` — the store's `readTailAsync` with readTail's own boundary
+(`before` / `beforeId`, `ordersBefore`): the same backward walk, order and patches through a FileHandle, an await between
+windows, no synchronous read (a log that cannot be read answers an empty page, said, as readTail did). The synchronous
+`messages()` serves only the newest page; asked for a page before a boundary it throws `EPAGEASYNC`. The engine's other
+synchronous tail reads are bounded by a count (the newest 1 to 5 000 records), never by a boundary deep in the log. THE WORDS:
+the setting's face says where the kept messages are (the channels folder of the data folder), that the disk they take only
+grows, and what the bound removes (older messages, when a conversation next gets new messages, not restored); the details keep
+the numbers. A WEBHOOK CALL's CLEAR (record-clear's `channel-webhook` door) streams the log through unit 2a's rewrite,
+`rewriteRecordsAsync` (its own temp; what was appended meanwhile copied once; a line parsed only when its bytes name a wanted
+id; nothing to change, nothing renamed); a rewrite another writer met clears nothing and is answered `failed`. Under «keep» a
+webhook log is never trimmed (its calls reach the push batch's trim), so the synchronous `rewriteRecords` — kept for a caller with
+no loop, none in the product — would read and write all of it on the loop. THE KEPT LINE COUNT stays at a reaction (kind
+`side` writes the side file alone); every other write that is not an append drops it.
+SAID, NOT BUILT (r6814's shoulds): (1) A PLACE THAT MOVED is found again at its id's OLDEST copy: when the id is stored twice
+(an old message re-listed past the newest 8 000 ids, or a prepended page overlapping the middle of the log), the printed place
+was the NEWER copy and a prepend or a fold moved it between two pages, the records stored between the two copies are not
+answered on that walk — none twice, the walk still ends (the agents' manual says it). (2) THE FOLD's COST UNDER «keep»: a trim
+that finds a place patch waiting rewrites the whole log off the loop — its bytes read once and written once, and its size again
+on disk for the temp until the rename — at most once every six hours a conversation that got new messages, and only when a patch
+waits. A fold by a threshold is not built: an unfolded patch waits in the side file, whose compaction keeps only the newest
+3 000 place lines of a conversation (`PLACE_KEEP_MAX`), so folding at each trim is what keeps every patch. (3) WHEN THE DATA
+DISK FILLS under «keep» (D5): nothing is deleted to make room — no trim runs by space, none by age or count. An append that
+fails (`ENOSPC`, `EDQUOT`) fails its pass before anything claims progress: the conversation's cached id set is dropped and the
+anchor does not move, so the next pass offers the same records again (nothing is skipped while the vendor still holds it); a
+pushed batch that fails is not acknowledged as stored. The person is told on the account: at the third failed pass in a row
+(`FAILURES_BEFORE_LOUD`) a «For you» item «Channel <name>: 3 consecutive failed passes (vendor-error)» is filed, retracted at
+the first pass that lands, and Settings → Channels shows «3 failed passes (vendor error) — ENOSPC: no space left on device…»
+beside the account. The code reads «vendor error» although the cause is this computer's disk (found in this cure, not changed
+here). A rewrite (a fold, a prepend, a clear) that meets a full disk fails, its own temp removed and the log as it was.
+
 **Agent groups (2.369.159, design §22.5): `groups.json` is the THIRD file
 behind the single-owner rule** — `store.groups.update(fn)` is the ONE door
 (a promise chain, `writeJsonAtomic` after every run), `groups.live()` the

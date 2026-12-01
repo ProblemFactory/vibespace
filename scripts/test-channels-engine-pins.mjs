@@ -18,7 +18,8 @@ console.log('— the messages route, the thread pane, the vendor-neutral engine 
 {
   // The messages route forwards BOTH halves of the page boundary.
   const msrc = fs.readFileSync(path.join(REPO, 'src/routes/channels.js'), 'utf-8').replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  ok(/beforeId/.test(msrc) && /messages\(req\.params\.adapterId, req\.params\.convId, \{ before, beforeId, limit \}\)/.test(msrc),
+  // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the route reads its page OFF THE LOOP — the engine's messagesAsync, awaited
+  ok(/beforeId/.test(msrc) && /await engine\(\)\.messagesAsync\(req\.params\.adapterId, req\.params\.convId, \{ before, beforeId, limit \}\)/.test(msrc),
     'the messages route forwards `beforeId` — dropping it would put the paging loss straight back');
 }
 {

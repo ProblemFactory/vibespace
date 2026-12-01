@@ -21,6 +21,11 @@
 //      an append; an account purged; more than the short step's bound appended — each abandons, saying which, the log as left.
 //   ⑦ «keep» (row B-5ab4 unit 2b — channels.retention's default, the engine's {keep: true}): a log past BOTH bounds (6 200 records,
 //      the oldest 90+ days back) is neither read nor cut — not one open of it; red: the same trim without «keep» (the bounds) cuts.
+//   ⑧ THE WEBHOOK CLEAR OFF THE LOOP (row B-5ab4 unit 2b cure, 主开发 r6814 — under «keep» a webhook log is never trimmed):
+//      rewriteRecordsAsync answers the release's rewriteRecords and leaves its bytes, reading NOT ONE byte synchronously (red: the
+//      release's road reads the whole log on the loop); a call appended while it streams is in the log after it, once; nothing to
+//      change renames nothing (red: a store that renames anyway — a new inode); at the door, a clear another writer met clears
+//      nothing and is answered «failed» (red: a door that does not ask — «cleared» while the words stand).
 // Run: node scripts/test-channel-log-rewrites.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -242,5 +247,66 @@ console.log('⑦ «keep» (unit 2b): a log past both bounds is neither read nor 
   shut(o);
 }
 
-for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 4, label: 'B-5ab4 unit 2a ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
+console.log('⑧ THE WEBHOOK CLEAR OFF THE LOOP (row B-5ab4 unit 2b cure, 主开发 r6814): rewriteRecordsAsync — the release\'s answer and bytes, no synchronous read; an append meanwhile kept once; nothing to change, nothing renamed; an abandoned clear answered «failed»');
+{
+  const J = (x) => JSON.stringify([...(x || [])].sort());
+  const CL = ['m000003', 'm006199', 'm999999'];   // the head, the newest, an id the log does not hold
+  const clearFn = (r) => ({ ...r, text: 'CLEARED' });
+  const o = open(); fill(o, 6200, T);
+  const t = twin(o);
+  const ref = t.st.rewriteRecords(A, C, CL, clearFn);   // the release's road (synchronous), on a copy
+  const c = countSync(logOf(o));
+  const got = await o.st.rewriteRecordsAsync(A, C, CL, clearFn);
+  const syncBytes = c.done();
+  ok(J(got.changed) === J(['m000003', 'm006199']) && J(got.changed) === J(ref.changed) && J(got.unknown) === J(ref.unknown) && J(got.unknown) === J(['m999999'])
+    && fs.readFileSync(logOf(o)).equals(fs.readFileSync(logOf(t))) && syncBytes === 0,
+    `⑧ the webhook clear over a 6 200-record log: the release\'s answer (changed, unknown) and its log byte for byte — and NOT ONE byte of the log read synchronously (${syncBytes})`, { got, ref, syncBytes });
+  const rr = open(); fill(rr, 6200, T); const rsize = fs.statSync(logOf(rr)).size;
+  const cr = countSync(logOf(rr)); rr.st.rewriteRecords(A, C, CL, clearFn); const relBytes = cr.done();
+  ok(relBytes >= rsize, `RED CONTROL: the release\'s road (rewriteRecords) reads the whole log on the loop (${relBytes} of ${rsize} bytes) — the leg above is red on it`);
+  // nothing to change: no rename (the log keeps its inode), no temp left
+  const ino0 = fs.statSync(logOf(o)).ino;
+  const g3 = await o.st.rewriteRecordsAsync(A, C, ['m999998'], clearFn);
+  const g4 = await o.st.rewriteRecordsAsync(A, C, ['m000004'], () => null);   // a verdict that changes nothing (refused, already)
+  const left = fs.readdirSync(path.dirname(logOf(o))).filter((n) => n.includes('.tmp-'));
+  ok(g3.changed.length === 0 && J(g3.unknown) === J(['m999998']) && g4.changed.length === 0 && g4.unknown.length === 0 && fs.statSync(logOf(o)).ino === ino0 && left.length === 0,
+    '⑧ nothing to change (an id the log does not hold; a verdict that changes nothing): nothing renamed — the log keeps its inode — and no temp left', { g3, g4, left });
+  const RENAMES = MB.load('src/channel-store.js', anchored(SRC, 'if (unchanged) return false;', 'if (false) return false;   // RED: renamed when nothing changed', 'the rename taken when nothing changed'), 'renames-anyway');
+  const n = open({}, RENAMES); fill(n, 6200, T); const inoN = fs.statSync(logOf(n)).ino;
+  await n.st.rewriteRecordsAsync(A, C, ['m000004'], () => null);
+  ok(fs.statSync(logOf(n)).ino !== inoN, 'RED CONTROL: a store that renames when nothing changed gives the log a new inode — the leg above is red on it');
+  // a call appended while the clear streams (the stall PLACED between its windows): in the log after it, once
+  const box = { fired: false, act: null };
+  box.o = open({ rewritePause: async ({ phase, window }) => { if (phase === 'rewrite' && window === 1 && !box.fired && box.act) { box.fired = true; await box.act(); } } });
+  fill(box.o, 6200, T);
+  box.act = async () => { box.o.st.appendRecords(A, C, [rec(999990, T + 60e3)]); };
+  const g2 = await box.o.st.rewriteRecordsAsync(A, C, ['m000003'], clearFn);
+  const lines = fs.readFileSync(logOf(box.o), 'utf8').split('\n').filter(Boolean);
+  ok(box.fired && J(g2.changed) === J(['m000003']) && lines.length === 6201 && lines.filter((l) => l.includes('"vendorId":"m999990"')).length === 1 && JSON.parse(lines[3]).text === 'CLEARED' && JSON.parse(lines[4]).text !== 'CLEARED',
+    '⑧ a call appended WHILE the clear streams (the stall placed between its windows): in the log after it, once — and the named call cleared', { fired: box.fired, n: lines.length });
+  // THE DOOR (record-clear's channel-webhook): a clear another writer met (abandoned) clears NOTHING and says «failed»
+  const RCS = require(path.join(REPO, 'src/server/record-clear.js'));
+  const RCSRC = fs.readFileSync(path.join(REPO, 'src/server/record-clear.js'), 'utf8');
+  const RCm = require(path.join(REPO, 'src/record-clear.js'));
+  const doorWorld = async (mod) => {
+    const w = { fired: false };
+    w.o = open({ rewritePause: async ({ phase, window }) => { if (phase === 'rewrite' && window === 1 && !w.fired) { w.fired = true; w.o.st.rewriteRecords('webhook', 'ci', ['m000010'], (r) => ({ ...r, text: 'OTHER' })); } } });
+    const recs = Array.from({ length: 6200 }, (_, i) => rec(i, T - (6199 - i) * 180e3));
+    for (let i = 0; i < recs.length; i += 1000) w.o.st.appendRecords('webhook', 'ci', recs.slice(i, i + 1000));
+    const door = mod.create({ getChannels: () => ({ store: w.o.st }), log: () => { } });
+    w.res = await door.clearMany([{ kind: 'channel-webhook', path: 'ci', id: 'm000003' }], { caller: { role: 'owner' } });
+    w.lines = fs.readFileSync(path.join(w.o.dir, 'msgs', 'webhook', 'ci.ndjson'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    shut(w.o);
+    return w;
+  };
+  const dw = await doorWorld(RCS);
+  ok(dw.fired && dw.res.cleared === 0 && dw.res.refused.length === 1 && dw.res.refused[0].code === 'failed' && dw.lines[3].text !== RCm.CLEARED_TEXT && /message 3 tok3z/.test(dw.lines[3].text) && dw.lines[10].text === 'OTHER',
+    '⑧ the door: a webhook clear whose rewrite another writer met (abandoned) clears NOTHING and is answered «failed» by name — the log is that writer\'s, the call\'s words still there', { res: dw.res });
+  const NOASK = MB.load('src/server/record-clear.js', anchored(RCSRC, "      if (r.abandoned) return { error: RC.refuse('failed') };", "      // RED: the abandon not asked", 'the door that does not ask'), 'door-no-abandon');
+  const dr = await doorWorld(NOASK);
+  ok(dr.fired && dr.res.cleared === 1 && /message 3 tok3z/.test(dr.lines[3].text), 'RED CONTROL: a door that does not ask answers «cleared» while the call\'s words stand in the log — the leg above is red on it', { res: dr.res });
+  for (const x of [o, t, rr, n]) shut(x);
+  shut(box.o);
+}
+for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 6, label: 'B-5ab4 unit 2a + 2b\'s cure ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

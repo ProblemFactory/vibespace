@@ -15,7 +15,7 @@
 //      go, as trim drops them. RED: a door that never rewrites (nothing dropped past the bound).
 //   ④ THE PACE (B-574d, 主开发 r5834 (1)): three conversations due inside one second — ONE synced trim, the other two OWED (their stamp
 //      not written), one more each next second. RED: the push road unpaced (three in a row).
-//   ⑤ THE SETTING (row B-5ab4 unit 2b, 主开发 r6567): channels.retention, read at EACH trim — unset (the default «keep»): the trim
+//   ⑤ THE SETTING (row B-5ab4 unit 2b, 主开发 r6567; the poll road's pin: its cure, r6814): channels.retention, read at EACH trim — unset (the default «keep»): the trim
 //      reads NOTHING of the log and a record 120 days old stays; «bounds»: the release's trim, the record gone. RED: an engine that
 //      never reads the setting (the release's bounds always) loses the record under «keep». ② runs under «bounds» (the read it holds).
 // Run: node scripts/test-channel-push-trim.mjs
@@ -267,6 +267,13 @@ async function settingLeg(EM, tag, retention) {
     const rn = await settingLeg(M.load('src/server/channels-engine.js', anchored(ESRC, RO, '  const retentionOpts = () => ({});   // RED: the setting never read — the bounds always', 'the setting never read (the release\'s bounds always)'), 'no-setting'), 'keep-red', undefined);
     ok(rn.old === 0, `⑤ RED CONTROL: an engine that never reads the setting trims by the bounds under «keep» — the six old records gone (${rn.old} left): the leg above would go red`, rn);
   });
+  // 主开发 r6814 (the round's should): THE POLL ROAD (the main ingest of a polled account) asks the same reader — a pin of its one trim
+  // line in the engine (this suite drives the push batch only); its red: the line with the setting dropped is not found
+  const POLL = /if \(trimNow\) \{ try \{ await store\.trimAsync\(rec\.id, convId, retentionOpts\(\)\); \}/;
+  const pollLines = ESRC.split('\n').filter((l) => /\bstore\.trimAsync\(rec\.id, convId\b/.test(l));
+  ok(pollLines.length === 1 && POLL.test(pollLines[0]), '⑤ the poll road\'s one trim asks channels.retention too (retentionOpts) — the same reader as the push batch', pollLines);
+  const dropped = pollLines.map((l) => l.replace('retentionOpts()', '')).join('\n');
+  ok(pollLines.length === 1 && !POLL.test(dropped), '⑤ RED CONTROL: the poll road\'s trim with the setting dropped (the store\'s own default, the bounds) fails the pin above');
 }
 
 fs.rmSync(ROOT, { recursive: true, force: true });

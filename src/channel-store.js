@@ -469,7 +469,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   /** lane channel-threads: ONE hook every log writer calls AFTER its bytes are durable — `(adapterId, convId,
    *  {kind:'append'|'prepend'|'trim'|'side', fresh?, msgs?})` — so the engine's derived caches (the thread index,
    *  the message → conversation map) follow every writer, never a list of call sites. A throwing hook is logged. */
-  const wrote = (adapterId, convId, what) => { if (!what || what.kind !== 'append') forgetCount(adapterId, convId); if (typeof onWrite !== 'function') return; try { onWrite(adapterId, convId, what); } catch (e) { try { (log.warn || console.warn)('[channels] store write hook threw:', (e && e.message) || e); } catch { } } };
+  const wrote = (adapterId, convId, what) => { if (!what || (what.kind !== 'append' && what.kind !== 'side')) forgetCount(adapterId, convId); if (typeof onWrite !== 'function') return; try { onWrite(adapterId, convId, what); } catch (e) { try { (log.warn || console.warn)('[channels] store write hook threw:', (e && e.message) || e); } catch { } } };
   if (!dir) throw new Error('channel-store: dir is required');
   const warn = (...a) => { try { (log.warn || log.log || console.warn).apply(log, a); } catch { } };
   /** row B-5ab4 unit 2a: a message log's handle that wrote nothing (a read, or the open that begins a log) closed ONCE — a failed close
@@ -1990,8 +1990,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   /** readTail's ASYNC twin (lane queued-is-not-woke laws 2 + 3, shape C — the wait reading's log read, OFF THE LOOP): the same backward window
    *  walk, order and patches, through a FileHandle — no synchronous call. An unreadable log throws (never an empty read):
    *  its caller says nothing until it can read. `maxBytes` bounds what it reads and `windowBytes` each window (the wait
-   *  reading: 64 KB windows, 256 KB in all — every parse a small slice of the loop). → {records, whole: it reached the start} */
-  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES } = {}) {
+   *  reading: 64 KB windows, 256 KB in all — every parse a small slice of the loop). → {records, whole: it reached the start}
+   *  Row B-5ab4 unit 2b cure (主开发 r6814 MUST 1, law D2): `before` / `beforeId` page BEFORE a boundary by readTail's own rule
+   *  (ordersBefore) — the person's window pages through it (the engine's messagesAsync and loadOlder), never the synchronous walk. */
+  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null } = {}) {
     const fp = logPath(adapterId, convId);
     const want = Math.max(1, limit);
     const out = [];
@@ -2016,6 +2018,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         for (const line of chunk.toString('utf-8').split('\n')) {
           if (!line) continue;
           let r; try { r = JSON.parse(line); } catch { continue; }
+          if (before !== null && !ordersBefore(r, before, beforeId)) continue;   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): readTail's boundary, off the loop
           out.push(r);
         }
         end = start;
@@ -2029,7 +2032,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  by the bytes appended since (the store appends at the end: only the bytes past the size it was counted at are read). A log whose
    *  inode moved, that shrank, or whose last bytes before that size are not the ones counted (a rewrite, a trim, a prepend, a
    *  truncate-back) is counted again once. key → {ino, size, nl, tail} */
-  const lineCounts = new Map();   // row B-5ab4 unit 2b (主开发 r6700): ONE entry a conversation that exists — dropped at every write that is not an append (a trim, a prepend, a rewrite, a fold) and with its account
+  const lineCounts = new Map();   // row B-5ab4 unit 2b (主开发 r6700): ONE entry a conversation that exists — dropped at every write that is not an append (a trim, a prepend, a rewrite, a fold) and with its account — a reaction's side line
+  // (kind 'side': the side file alone) leaves the message log and its count as they are (row B-5ab4 unit 2b cure, 主开发 r6814)
   function forgetCount(adapterId, convId) { lineCounts.delete(`${adapterId}/${convId}`); }
   function forgetCounts(adapterId) { for (const k of [...lineCounts.keys()]) if (k.startsWith(`${adapterId}/`)) lineCounts.delete(k); }
   const pageTurn = () => new Promise((r) => setImmediate(r));   // a yield between the count's windows (its own name: unit 2a's nextTurn lives in the same scope)
@@ -2215,6 +2219,42 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     }
     return { changed, unknown: [...want].filter((x) => !seen.has(x)) };
   }
+  /** row B-5ab4 unit 2b cure (主开发 r6814, the round's should + law D2): THE SAME CLEAR OFF THE LOOP — record-clear's
+   *  `channel-webhook` door. Under «keep» (channels.retention's default) a webhook log is never trimmed, so `rewriteRecords` above
+   *  would read and write, on the loop, a log that grows with every call ever received. Here the log streams through `rewriteLog`
+   *  (its own temp; what was appended meanwhile copied in the short step, once): a line is parsed only when its bytes name a wanted
+   *  id, and changed only when its OWN vendorId is one; `fn(record)` as above. Nothing to change: nothing renamed.
+   *  → {changed, unknown} | {changed: [], unknown, abandoned: true, why} (another writer met: the log stands as it was left and
+   *  NOTHING was cleared — the door answers «failed») | {gone: true}. A read or write that fails throws (the door: «failed»). */
+  async function rewriteRecordsAsync(adapterId, convId, vendorIds, fn) {
+    if (goneAccounts.has(adapterId)) return { changed: [], unknown: [], gone: true };   // 主开发 r2878: a purged account's log is never renamed back
+    const want = new Set((Array.isArray(vendorIds) ? vendorIds : []).map(String));
+    const needles = [...want].flatMap((id) => [`"vendorId":${JSON.stringify(id)}`, ...(/^-?\d+(\.\d+)?$/.test(id) ? [`"vendorId":${id}`] : [])]);   // a stored number too (the place walk's rule)
+    const seen = new Set(), changed = [];
+    const r = await rewriteLog(adapterId, convId, 'a clear', async ({ src, size, write }) => {
+      await forEachWindow(src, size, async (lines) => {
+        const out = [];
+        for (const l of lines) {
+          if (!needles.some((n) => l.includes(n))) { out.push(l); continue; }
+          const id = recVendorId(l);
+          if (!id || !want.has(id)) { out.push(l); continue; }
+          seen.add(id);
+          let rec; try { rec = JSON.parse(l); } catch { out.push(l); continue; }
+          const next = fn(rec);
+          if (!next) { out.push(l); continue; }
+          changed.push(id);
+          out.push(JSON.stringify(next));
+        }
+        if (out.length) await write(out.join('\n') + '\n');
+      }, 'rewrite');
+      return changed.length > 0;
+    });
+    const unknown = [...want].filter((x) => !seen.has(x));
+    if (r.missing) return { changed: [], unknown: [...want] };
+    if (r.abandoned) return { changed: [], unknown, abandoned: true, why: r.why };
+    if (r.renamed) wrote(adapterId, convId, { kind: 'rewrite' });
+    return { changed: r.renamed ? changed : [], unknown };
+  }
   function findRecord(adapterId, convId, vendorId) {
     const id = String(vendorId || '');
     if (!id) return null;
@@ -2367,6 +2407,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     try { src = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { renamed: false, missing: true, tailIds: [] }; throw e; }
     const tailIds = [];
     let abandoned = false, abandonWhy = null;
+    let unchanged = false;   // the clear's rewrite (rewriteRecordsAsync): its `emit` answered false — nothing to change, so nothing is renamed
     try {
       const st0 = await src.stat();
       const n0 = st0.size, ino0 = st0.ino;
@@ -2375,11 +2416,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         mode: 0o600, where: `[channels] a message log (${where})`, say: saySync,
         fill: async (out) => {
           const write = async (b) => { const buf = Buffer.isBuffer(b) ? b : Buffer.from(String(b), 'utf-8'); for (let o = 0; o < buf.length;) { const { bytesWritten } = await out.write(buf, o, buf.length - o); if (!(bytesWritten > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += bytesWritten; } };
-          await emit({ src, size: n0, write });
+          if ((await emit({ src, size: n0, write })) === false) unchanged = true;
         },
         last: (outFd) => {
           // r6752 (L-b, L-c): an abandoned rewrite touched nothing but its own temp — the log stands as the other writer left it, and the
           // words say which of the three ends it met
+          if (unchanged) return false;   // nothing changed: the temp goes, the log is not touched (no new inode, no count dropped)
           let st; try { st = fs.statSync(fp); } catch { abandoned = true; abandonWhy = 'removed'; return false; }   // gone (an account purged)
           if (st.ino !== ino0) { abandoned = true; abandonWhy = 'replaced'; return false; }   // another writer renamed its own file onto the log
           if (st.size < n0) { abandoned = true; abandonWhy = 'cut'; return false; }   // cut back under it
@@ -2393,6 +2435,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           return true;
         },
       });
+      if (unchanged) return { renamed: false, unchanged: true, tailIds: [] };
       if (abandoned) {
         const how = abandonWhy === 'removed' ? 'was removed while it was rewritten' : abandonWhy === 'cut' ? 'was cut back while it was rewritten' : abandonWhy === 'tail' ? `took more than ${TAIL_COPY_MAX / 1048576} MiB of new messages while it was rewritten` : 'was replaced by another writer while it was rewritten';
         warn(`[channels] ${adapterId}/${convId}: its message log ${how} (${where}) — that rewrite was not kept; ${abandonWhy === 'removed' ? 'nothing was written back' : abandonWhy === 'tail' ? 'the log stands as it is, every message in it, and the next trim tries again' : 'the log stands as the other writer left it'}`);
@@ -4421,6 +4464,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     feedMissRead, feedMissWrite, feedMissDrop,
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush
     findRecord, rewriteRecords, lruFlush, trimAsync,
+    rewriteRecordsAsync,   // row B-5ab4 unit 2b cure (主开发 r6814): the webhook clear off the loop
     // lane channel-threads: the side log (invariant 8) + which conversation holds a message
     rewriteTake,   // r5834 (1): the one pace of the unasked synced rewrites (the engine's retention trim takes it)
     appendSide, readSide, trimSide, sidePath, locateMessage,
