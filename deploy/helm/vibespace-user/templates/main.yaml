@@ -28,8 +28,8 @@
 {{- if or (and $prUrl (not $prKey)) (and $prKey (not $prUrl)) }}{{ fail "podRelease: url and key are given together or not at all" }}{{ end -}}
 {{- if and $prUrl (or (gt (len $prUrl) 200) (not (regexMatch "^https?://[^/@\\s]+(/[^\\s]*)?$" $prUrl))) }}{{ fail "podRelease.url is an http or https address of at most 200 characters with no user part" }}{{ end -}}
 {{- /* the seed's form is the WIRE's (src/pod-release-wire.js, lane card-door-in-chat's unit K1, lined at 233ca064c: «the pod's seed
-     … the 44-character base64 of 32 raw bytes») — ONE truth: a change there is a change here */ -}}
-{{- if and $prKey (not (regexMatch "^[A-Za-z0-9+/]{43}=$" $prKey)) }}{{ fail "podRelease.key is the 44-character base64 of 32 bytes (its value is not shown)" }}{{ end -}}
+     … the 44-character base64 of 32 raw bytes») — ONE truth: the pattern below IS its KEY_RE (scripts/test-fleet-release-chart.mjs pins it) */ -}}
+{{- if and $prKey (not (regexMatch "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$" $prKey)) }}{{ fail "podRelease.key is the 44-character base64 of 32 bytes (its value is not shown)" }}{{ end -}}
 {{- /* the staged mark and the road's field ride THIS release's override file only — the volume form (presets.volume=false has none:
      its pod cannot ask the release service and stays on the by-hand road; NOTES says so). The key: never an env, never the Deployment */ -}}
 {{- if and $vol $gen }}{{- $_ := set $fleet "podStaged" $gen -}}{{- end -}}

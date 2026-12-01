@@ -813,7 +813,7 @@ console.log('K the release road — the hold, the generation, the road\'s field,
 // from the integrator's box row at its tip.)
 {
   const UP = ['--is-upgrade'], HOLD = ['--set', 'rollout.hold=true'], GEN = ['--set', 'podUpdate.generation=2026-12-a'];
-  const KEY = ['QUJD', 'REVG'].join('').repeat(6).slice(0, 43) + '=', URL = 'http://releaser.rollout-system.svc:8080/v1/release';   // made up; the key built at run time
+  const KEY = Buffer.alloc(32, 7).toString('base64'), URL = 'http://releaser.rollout-system.svc:8080/v1/release';   // made up; the key built at run time
   const PEER = { namespace: 'rollout-system', podLabels: { app: 'releaser' }, port: 8080 };
   const nameOf = (doc) => (doc.match(/^metadata:\n\s+name: (\S+)$/m) || [])[1];
   const OV = 'vibespace-alice-preset-override';

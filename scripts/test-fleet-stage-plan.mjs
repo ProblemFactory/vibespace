@@ -104,4 +104,29 @@ console.log('§5 the acts, the read-back, the printed plan, the closing block');
   const cb = P.closingBlock({ releases: [base({ builtFor: '2026-12-a' })], record: false, code: false, role: false, binding: false, serviceReplicas: 0, target: false });
   ok(cb[0] === 'WHAT STANDS NOW:' && /u-ada: held; template for 2026-12-a/.test(cb[1]) && /the access rule absent · its binding absent · the service at zero · the target absent/.test(cb[2]), 'the closing block: each release held or not, the records, the access rule, its binding, the service and the target', cb);
 }
+
+console.log('§6 the seed (the wire\'s form) and the adopt');
+{
+  const crypto = require('node:crypto');
+  const W = require(path.join(ROOT, 'src/pod-release-wire.js'));
+  const seed = crypto.randomBytes(32).toString('base64'), URL = 'http://releaser.rollout-system.svc:8080/v1/release';   // made up; the seed made at run time
+  const txt = P.seedValuesText({ url: URL, key: seed }), parsed = JSON.parse(txt);
+  ok(parsed.podRelease.url === URL && parsed.podRelease.key === seed && Object.keys(parsed).length === 1 && Object.keys(parsed.podRelease).length === 2, 'the values text: exactly { podRelease: { url, key } } — the file the runner writes 0600 and hands Helm by -f');
+  for (const [k, u, re] of [['not a seed', URL, /44-character base64/], [seed.slice(0, 43) + 'B=', URL, /44-character base64/], [seed, 'http://user@releaser/x', /no user part/], [seed, 'ftp://releaser/x', /http or https/], [seed, 'http://' + 'a'.repeat(200), /at most 200/]]) {
+    const m = threw(() => P.seedValuesText({ url: u, key: k }));
+    ok(re.test(m || '') && !(m || '').includes(seed), `a bad pair is refused, naming the field and never the seed (${re})`, m);
+  }
+  const row = P.recordRow({ who: 'ada', deployment: 'vibespace-ada', seed }, crypto);
+  ok(row.pub === W.publicOfSeed(seed, crypto) && W.KEY_RE.test(row.pub) && Object.keys(row).join() === 'who,deployment,pub' && !JSON.stringify(row).includes(seed), 'the record\'s row: the name, the Deployment and the public half through the WIRE\'s own publicOfSeed — never the seed');
+  ok(P.keyNeeded({ hasKey: false }) && P.keyNeeded({}) && !P.keyNeeded({ hasKey: true }), 'a seed is minted only where the stored values carry none');
+  const ad = P.adoptArgv({ release: 'u-ada', namespace: 'fleet-users', chart: './c.tgz', valuesFile: '/tmp/vs-stage-x/u-ada.json' });
+  ok(JSON.stringify(ad) === JSON.stringify(['upgrade', 'u-ada', './c.tgz', '-n', 'fleet-users', '--reuse-values', '--set', 'rollout.hold=true', '-f', '/tmp/vs-stage-x/u-ada.json', '--description', 'adopt the release road']) && !ad.join(' ').includes(seed), 'the adopt: the new chart, HELD, the road\'s field by the values FILE — the seed on no argument');
+  ok(/absolute path/.test(threw(() => P.adoptArgv({ release: 'u-ada', namespace: 'fleet-users', chart: 'c', valuesFile: 'rel.json' })) || '') && P.stageArgv({ release: 'u-ada', namespace: 'fleet-users', chart: 'c', id: '2026-12-a', valuesFile: '/tmp/vs-stage-x/a.json' }).slice(-4).join(' ') === '-f /tmp/vs-stage-x/a.json --description pod-update 2026-12-a', 'a values file only by an absolute path; a stage may carry a freshly minted seed\'s file');
+  const good = { template: false, side: [{ kind: 'Deployment', name: 'vibespace-ada', change: 'changed outside its pod template' }, { kind: 'Secret', name: 'vibespace-ada-preset-override', change: 'changed' }, { kind: 'NetworkPolicy', name: 'vibespace-ada', change: 'changed' }], removedKeys: [] };
+  ok(P.adoptDiffOk(good, { deployment: 'vibespace-ada' }).ok, 'the adopt\'s diff accepted EXACTLY: the paused line, the override key, the egress entry');
+  const bad = P.adoptDiffOk({ ...good, side: [...good.side, { kind: 'Service', name: 'vibespace-ada', change: 'changed' }] }, { deployment: 'vibespace-ada' }), tpl = P.adoptDiffOk({ ...good, template: true }, { deployment: 'vibespace-ada' });
+  ok(!bad.ok && JSON.stringify(bad.extra) === '["Service/vibespace-ada/changed"]' && !tpl.ok, 'anything more — another object, a pod-template change (a restart) — refuses the adopt by name', { bad, tpl });
+  const red = mutant("  return { ok: !d.template && extra.length === 0 && (d.removedKeys || []).length === 0, extra, template: !!d.template };", "  return { ok: extra.length === 0 && (d.removedKeys || []).length === 0, extra, template: !!d.template };", 'the template change let through');
+  ok(red.adoptDiffOk({ ...good, template: true }, { deployment: 'vibespace-ada' }).ok === true, 'RED: an adopt that lets a pod-template change through would restart pods (the law above bites)');
+}
 report();

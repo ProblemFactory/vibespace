@@ -5,8 +5,11 @@
 // leave this module — never a value of a release, a Secret's bytes or a seed.
 // BUILT NOW: the preflight, the classes of pod template, the diff (T / S and the Secret-key rule), the stage acts and their argument
 // arrays, the read-back, the owner's own release patch, the printed plan and the closing block.
-// WAITING FOR THEIR LINES: the seed (its form is the wire's — unit K1) and the open (the record, the access rule and its proofs —
-// unit K4's ONE renderer, imported when it stands, never re-written here).
+// THE SEED (part 2): the mint decision, the values text the runner writes into its private folder, the record's row through the
+// WIRE's own publicOfSeed (src/pod-release-wire.js — one truth for the key's form), the adopt act and its accept-list.
+// WAITING FOR ITS LINE: the open (the record, the access rule and its proofs — unit K4's ONE renderer, imported when it stands).
+
+const W = require('./pod-release-wire.js');
 
 /** the pod-template annotation the chart renders (unit K3) — the release service's plan takes the SAME string */
 const BUILT_FOR = 'vibespace-built-for';
@@ -107,12 +110,13 @@ function checkedSet(s) {
 }
 /** THE STAGE's argument array (helm): today's upgrade, HELD, the generation, the owner's checked --set list, a description — never
  *  a forbidden flag, never a value of the seed (the seed rides a values FILE, unit K1's form, wired later) */
-function stageArgv({ release, namespace, chart, id, sets = [] }) {
+function stageArgv({ release, namespace, chart, id, sets = [], valuesFile = null }) {
   if (!named(RELEASE_RE, release) || !named(NS_RE, namespace)) throw refusal('the release or its namespace is not a name');
   if (typeof chart !== 'string' || !chart || chart.startsWith('-') || /[\r\n]/.test(chart)) throw refusal('the chart is a path');
   if (!named(ID_RE, id)) throw refusal('the target id is not an id');
   const argv = ['upgrade', release, chart, '-n', namespace, '--reuse-values', '--set', 'rollout.hold=true', '--set', `podUpdate.generation=${id}`];
   for (const s of sets) argv.push('--set', checkedSet(s));
+  if (valuesFile !== null) { if (!fileOk(valuesFile)) throw refusal('the values file is an absolute path'); argv.push('-f', valuesFile); }   // a release's freshly minted seed
   argv.push('--description', `pod-update ${id}`);
   return argv;
 }
@@ -130,6 +134,41 @@ function releasePatch(id) {
 function releaseArgv({ deployment, namespace, id }) {
   if (!named(NAME_RE, deployment) || !named(NS_RE, namespace)) throw refusal('the Deployment or its namespace is not a name');
   return ['patch', 'deployment', deployment, '-n', namespace, '--type', 'json', '-p', JSON.stringify(releasePatch(id))];
+}
+
+/** THE ADDRESS of the release service as the chart takes it: http or https, at most 200 characters, no user part */
+const urlOk = (u) => typeof u === 'string' && u.length <= 200 && /^https?:\/\/[^/@\s]+(\/\S*)?$/.test(u);
+/** a release needs a seed minted when its stored values carry none (`hasKey`, a boolean the runner reads; never the value) */
+const keyNeeded = (f) => !(f && f.hasKey === true);
+/** THE VALUES TEXT the runner writes (mode 0600) into its own private folder and hands Helm by `-f` — the ONLY way the seed travels:
+ *  never an argument, never printed. JSON (a values file may be JSON). The seed's form is the wire's (KEY_RE). */
+function seedValuesText({ url, key }) {
+  if (!urlOk(url)) throw refusal('the release service\'s address is not an http or https address of at most 200 characters with no user part');
+  if (typeof key !== 'string' || !W.KEY_RE.test(key)) throw refusal('the seed is not the 44-character base64 of 32 bytes (its value is not shown)');
+  return JSON.stringify({ podRelease: { url, key } }) + '\n';
+}
+/** THE RECORD's ROW of one release (unit K4's record shape: { who, deployment, pub }): `who` is the chart's VIBESPACE_INSTANCE_NAME
+ *  (the release's user), the public half through the wire's own publicOfSeed — the seed itself never enters the record */
+function recordRow({ who, deployment, seed }, crypto) {
+  if (!named(W.WHO_RE, who) || !named(NAME_RE, deployment)) throw refusal('the row\'s name or Deployment is not a name');
+  if (typeof seed !== 'string' || !W.KEY_RE.test(seed)) throw refusal('the seed is not the 44-character base64 of 32 bytes (its value is not shown)');
+  return { who, deployment, pub: W.publicOfSeed(seed, crypto) };
+}
+/** a values file's path: absolute, one line, never a flag */
+const fileOk = (f) => typeof f === 'string' && f.startsWith('/') && !/[\r\n]/.test(f);
+/** THE ADOPT act (memo-3 «howTheRoadArrives» (2)): the new chart, HELD, the road's field from the values FILE — restarting nothing */
+function adoptArgv({ release, namespace, chart, valuesFile }) {
+  if (!named(RELEASE_RE, release) || !named(NS_RE, namespace)) throw refusal('the release or its namespace is not a name');
+  if (typeof chart !== 'string' || !chart || chart.startsWith('-') || /[\r\n]/.test(chart)) throw refusal('the chart is a path');
+  if (!fileOk(valuesFile)) throw refusal('the values file is an absolute path');
+  return ['upgrade', release, chart, '-n', namespace, '--reuse-values', '--set', 'rollout.hold=true', '-f', valuesFile, '--description', 'adopt the release road'];
+}
+/** the adopt's dry-run diff is accepted EXACTLY: the Deployment changed outside its template (the paused line), this release's
+ *  override Secret (the road's field), its egress policy (the one entry) — nothing in the pod template, nothing added or removed */
+function adoptDiffOk(d, { deployment }) {
+  const allowed = new Set([`Deployment/${deployment}/changed outside its pod template`, `Secret/${deployment}-preset-override/changed`, `NetworkPolicy/${deployment}/changed`]);
+  const extra = (d.side || []).map((x) => `${x.kind}/${x.name}/${x.change}`).filter((k) => !allowed.has(k));
+  return { ok: !d.template && extra.length === 0 && (d.removedKeys || []).length === 0, extra, template: !!d.template };
 }
 
 /** THE READ-BACK of a staged release (the Deployment's own fields, platform read D1): held, observed, nothing rebuilt, the pending
@@ -180,4 +219,5 @@ function closingBlock(f) {
   return out;
 }
 
-module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock };
+module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
+  urlOk, keyNeeded, seedValuesText, recordRow, adoptArgv, adoptDiffOk };

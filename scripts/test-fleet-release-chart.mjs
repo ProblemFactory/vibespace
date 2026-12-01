@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { anchored } from './scratch.mjs';
+import { createRequire } from 'node:module';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
@@ -55,6 +56,16 @@ console.log('§1 the chart keeps every law');
   const L = lawsOf(MAIN);
   ok(L.length === 0, 'the templates keep every law of the release road (K3)', L);
   ok(/^rollout:\n(?:\s*#.*\n)*\s+hold: false\n/m.test(VALUES) && /^podUpdate:\n(?:\s*#.*\n)*\s+generation: ""\n/m.test(VALUES) && /^podRelease:\n(?:\s*#.*\n)*\s+url: ""\n\s+key: ""\n(?:\s*#.*\n)*\s+peer: \{\}\n/m.test(VALUES), 'values.yaml: every new key OFF — no hold, no generation, no road, no peer');
+}
+
+console.log('§1b the seed\'s form is the wire\'s — one truth');
+{
+  const WIRE = createRequire(import.meta.url)(path.join(ROOT, 'src/pod-release-wire.js'));
+  const m = /regexMatch "([^"]+)" \$prKey/.exec(MAIN);
+  ok(!!m && m[1] === WIRE.KEY_RE.source, `the chart's seed pattern IS the wire's KEY_RE (src/pod-release-wire.js): ${m && m[1]}`, { chart: m && m[1], wire: WIRE.KEY_RE.source });
+  const red = anchored(MAIN, `regexMatch "${WIRE.KEY_RE.source}" $prKey`, 'regexMatch "^[A-Za-z0-9+/]{43}=$" $prKey', 'a looser seed pattern');
+  const rm = /regexMatch "([^"]+)" \$prKey/.exec(red);
+  ok(!!rm && rm[1] !== WIRE.KEY_RE.source, 'RED: a looser pattern in the chart reads as another truth (the law above bites)');
 }
 
 console.log('§2 each law with its red');
