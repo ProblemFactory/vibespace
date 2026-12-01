@@ -36,9 +36,10 @@ const ROOT = scratchDir('mount-park-tries');   // every scene's data dir lives u
 
 // THE RECORDING STARTER: every child a try asks for, with its deadline; none is started (the fusermount pair answers «not mounted»)
 // and the daemon's control socket (`rclone rc --unix-socket …`, B-edbe's evidence): its answers as the scene sets them
-const kids = [], rc = { order: [], answer: 'none', big: false };
+const kids = [], rc = { order: [], answer: 'none', big: false, fuse: null };
 CS.setChildStarter({ run: async (cmd, args, o = {}) => {
   const a = (args || []).map(String); kids.push({ cmd: String(cmd), args: a, timeoutMs: o.timeoutMs });
+  if (/^fusermount/.test(String(cmd)) && rc.fuse) await rc.fuse();   // the cure's (S1): a person's press inside the clearing pair's window
   if (a[0] === 'rc') {
     rc.order.push(a[3] === 'options/set' ? `options/set ${a[5]}` : a[3]);
     if (rc.answer === 'silent') return { started: true, timedOut: true };
@@ -48,8 +49,8 @@ CS.setChildStarter({ run: async (cmd, args, o = {}) => {
   return { started: true, code: 1, stdout: '', stderr: 'not mounted' };
 } });
 
-function rig(MM, tag, { refuse = false } = {}) {
-  const D = fs.mkdtempSync(path.join(ROOT, tag + '-'));
+function rig(MM, tag, { refuse = false, D: dir = null } = {}) {
+  const D = dir || fs.mkdtempSync(path.join(ROOT, tag + '-'));   // `D`: a NEW manager over the same state (a restart)
   const clock = { t: Date.UTC(2026, 11, 1, 10, 0, 0) };
   const st = { mounted: true, hung: true, mounts: 0, parks: [], unparks: [] };
   const mm = new MM({ dataDir: D, broadcast: () => {} });
@@ -66,7 +67,7 @@ function rig(MM, tag, { refuse = false } = {}) {
     st.mounted = true; const r = mm._state.mounts.find((x) => x.id === id); return mm._afterMounted(r, mm.pathOf(r));
   };
   mm.onPark = (m, info) => st.parks.push([m.id, { ...info }]); mm.onUnpark = (m, why) => st.unparks.push([m.id, why]);
-  mm._state.mounts.push({ id: 'od', name: 'OneDrive', type: 'onedrive', desired: 'mounted', customPath: path.join(D, 'mnt', 'od') });
+  if (!dir) mm._state.mounts.push({ id: 'od', name: 'OneDrive', type: 'onedrive', desired: 'mounted', customPath: path.join(D, 'mnt', 'od') });
   const rec = () => mm._state.mounts.find((x) => x.id === 'od');
   return { D, mm, st, rec, clock, sweep: () => mm._healthSweep(), at: (min) => { clock.t += min * MIN; } };
 }
@@ -240,9 +241,10 @@ console.log('(s1)–(s3) the start road: a conversation is never started in the 
     await tick(5);
     return toasts.find((x) => x.tag === tag && x.o && x.o.type === 'error') || null;
   };
-  const t = await refuse(await seamed(SRC, 'edbe-live'), 'edbe-live');
+  const SPY = anchored(SRC, "parkedWords({ ...msg.parked, name: msg.waitsFor || '' }, t)", "parkedWords({ ...msg.parked, name: msg.waitsFor || '' }, (k, p) => { (globalThis.__edbeParams = globalThis.__edbeParams || []).push(p || {}); return t(k, p); })", 'the words\' params seen');   // the cure (r7301 S7): the name handed, never an unfilled «{name}»
+  const t = await refuse(await seamed(SPY, 'edbe-live'), 'edbe-live');
   // the rig's t() hands the dictionary form back unfilled: the key itself proves the sentence chosen
-  ok(t && /^“(?:OneDrive|\{name\})” is reconnecting by itself \(its listing kept hanging\) — the next try is at .+; press Connect on its row to try now\.$/.test(t.m) && t.o.action && t.o.action.label === 'Show in Remote',
+  ok((globalThis.__edbeParams || []).some((p) => p.name === 'OneDrive') && t && /^“(?:OneDrive|\{name\})” is reconnecting by itself \(its listing kept hanging\) — the next try is at .+; press Connect on its row to try now\.$/.test(t.m) && t.o.action && t.o.action.label === 'Show in Remote',
     `(s3) where the person started it: «${t && t.m}», with the row's door «${t && t.o.action && t.o.action.label}»`);
   const NOWORDS = anchored(SRC, "msg.code === 'mount_down' && msg.parked ? parkedWords({ ...msg.parked, name: msg.waitsFor || '' }, t)\n          : ", '', 'the parked words');
   const tr = await refuse(await seamed(NOWORDS, 'edbe-red'), 'edbe-red');
@@ -314,12 +316,12 @@ console.log('the wedge\'s evidence (r7243): strike one asks DEBUG; strike two, B
   };
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.m?js$/.test(e.name) ? [path.join(d, e.name)] : []));
   const others = walk(path.join(REPO, 'src')).filter((f) => !f.endsWith(path.join('src', 'mounts.js')) && /\['rc', '--unix-socket'|rcloneBin\(\), \['rc'/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(REPO, f));
-  const C = census(EVSRC), want = { socketArgs: 2, socketPath: 1, rcStats: 1, evidence: 1, strikeOne: 1, rcAsk: 2, stacks: 2, level: 2, stale: true, before: true };
+  const C = census(EVSRC), want = { socketArgs: 2, socketPath: 1, rcStats: 1, evidence: 1, strikeOne: 1, rcAsk: 2, stacks: 2, level: 3, stale: true, before: true };
   const planted = census(anchored(EVSRC, "  _evidenceFile(id) {", "  _rowStatus(m) { return this._rcStats(m); }\n  _evidenceFile(id) {", 'a status that asks the stats'));
   ok(JSON.stringify(C) === JSON.stringify(want) && others.length === 0 && planted.rcStats === 2,
     `(ev8) the callers of the control socket: ${JSON.stringify(C)}; no other src file asks rclone's rc (${others.join(', ') || 'none'}); RED (a status that asks the stats, planted): rcStats ${planted.rcStats}`);
-  const LATE = anchored(EVSRC, "      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v).catch(() => null) : null;\n      this._wedgeDebug?.delete(m.id);\n      await this.unmount(m.id, { internal: true });\n",
-    "      await this.unmount(m.id, { internal: true });\n      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v).catch(() => null) : null;\n      this._wedgeDebug?.delete(m.id);\n", 'the account before the teardown');
+  const LATE = anchored(EVSRC, "      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v).catch(() => null) : null;\n      this._wedgeDebugDrop(m, dkey);",
+    "      await this.unmount(m.id, { internal: true });\n      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v).catch(() => null) : null;\n      this._wedgeDebugDrop(m, dkey); // late", 'the account before the teardown');
   const RL = await scene(copyMM(LATE, 'ev-late'), 'ev-late');
   ok(RL.order.indexOf('teardown') < RL.order.indexOf('core/stats'), `RED (the account taken after the teardown, in a copy): ${RL.order.join(' → ')}`);
   const OPEN = anchored(anchored(EVSRC, "    const fh = await fs.promises.open(tmp, 'w', 0o600);\n", "    const fh = await fs.promises.open(tmp, 'w', 0o644);\n", 'the file made 0600'), "    await fs.promises.chmod(tmp, 0o600);\n", "    await fs.promises.chmod(tmp, 0o644);\n", 'the file kept 0600');
@@ -331,6 +333,96 @@ console.log('the wedge\'s evidence (r7243): strike one asks DEBUG; strike two, B
   const RF = await scene(copyMM(FOLD, 'ev-fold'), 'ev-fold');
   ok(!L.order.includes('vfs/stats') && !S2.order.includes('vfs/stats') && L.kids.every((k) => k.args[3] !== 'vfs/stats') && RF.order.includes('vfs/stats'),
     `(ev9) no ask of the evidence needs a folder's lock: never vfs/stats (asked: ${L.order.filter((x) => x !== 'stacks').join(' · ')}); RED (the ask planted back, in a copy): ${RF.order.includes('vfs/stats') ? 'vfs/stats asked' : 'not asked'}`);
+}
+
+console.log('THE CURE (主开发 r7301): the item\'s times are instants; DEBUG set back after a restart and bounded; an alive parked record is back; the shoulds');
+{
+  const http = require('node:http');
+  const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
+  const MP = require(path.join(REPO, 'src/server/mount-for-you.js')), DOOR = require(path.join(REPO, 'src/mount-door.js'));
+  const sockOf = async (R, name = 'od.sock') => { const sock = path.join(R.D, name), srv = http.createServer((q, s) => { s.writeHead(200); s.end('goroutine profile: total 1\n'); }); await new Promise((r) => srv.listen(sock, r)); R.mm._rcSocketPick = () => ({ path: sock }); return srv; };
+  const asked = () => rc.order.filter((x) => x.startsWith('options/set')).map((x) => x.replace(/.*"LogLevel":"(\w+)".*/, '$1'));
+  // (M1) THE ITEM's TIMES ARE INSTANTS: the stored params are epochs the page words in the reader's zone; the English fill renders them
+  const it = MP.itemOf({ id: 'od', name: 'OneDrive' }, { provider: 'OneDrive', strikes: 2, n: 9, nextAt: Date.UTC(2026, 11, 1, 6, 5), firstAt: Date.UTC(2026, 11, 1, 1, 0) });
+  const since = (it.i18n.detail.find((l) => l.params && 'since' in l.params) || {}).params;
+  ok(JSON.stringify(it.i18n.text.params.at) === JSON.stringify({ at: Date.UTC(2026, 11, 1, 6, 5) }) && since && JSON.stringify(since.since) === JSON.stringify({ at: Date.UTC(2026, 11, 1, 1, 0) }) && !/object Object/.test(it.text + it.detail) && it.text.includes(LIVENESS.clockOf(Date.UTC(2026, 11, 1, 6, 5), 'en')),
+    `(M1) the item stores INSTANTS (at ${JSON.stringify(it.i18n.text.params.at)}, since ${JSON.stringify(since && since.since)}), the English fill renders them: «${it.text.slice(0, 110)}…»`);
+  // (M2) DEBUG IS SET BACK AFTER A RESTART: strike one raises it; a NEW manager over the same state; the first alive asks NOTICE
+  const restart = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag), srv = await sockOf(R); rc.order = []; rc.answer = 'json';
+    try { await R.sweep(); const raised = !!R.rec().wedgeDebug;   // strike one: DEBUG, the mark kept on the record
+      // the record's landing is the store writer's, off the loop: the restart comes once the mark is ON DISK (a fact, its ceiling 3 s)
+      const onDisk = () => { try { return fs.readFileSync(path.join(R.D, 'mounts.json'), 'utf8').includes('"wedgeDebug"'); } catch { return false; } };
+      for (let i = 0; i < 300 && !onDisk(); i++) await tick(10);
+      const R2 = rig(M, tag + '-2', { D: R.D }), srv2 = await sockOf(R2, 'od-2.sock'); R2.st.hung = false;   // the restarted hub's own socket file (the first still listens); its listing answers
+      const loaded = !!(R2.rec() && R2.rec().wedgeDebug);
+      try { await R2.sweep(); } finally { srv2.close(); }
+      return { raised, loaded, levels: asked(), kept: !!(R2.rec() && R2.rec().wedgeDebug), verdict: R2.mm._liveness && R2.mm._liveness.get('od') && R2.mm._liveness.get('od').verdict };
+    } finally { srv.close(); rc.answer = 'none'; }
+  });
+  const MEMONLY = copyMM(anchored(MOUNTS_SRC, "if (v.verdict === 'alive' && (this._wedgeDebug?.delete(dkey) || m.wedgeDebug)) {", "if (v.verdict === 'alive' && this._wedgeDebug?.delete(dkey)) {", 'the mark kept on the record'), 'cure-memonly');
+  const A = await restart(MM, 'cure-restart'), RA = await restart(MEMONLY, 'cure-memonly');
+  ok(A.raised && A.loaded && A.verdict === 'alive' && A.levels.join() === 'DEBUG,NOTICE' && !A.kept && RA.levels.join() === 'DEBUG', `(M2) strike one, then a NEW manager over the same state (its mark read back: ${A.loaded}), then ${A.verdict}: ${A.levels.join(' → ')}, the mark cleared (${!A.kept}); RED (the memory-only mark, in a copy): ${RA.levels.join(' → ')} — left at DEBUG`);
+  // (M2) …AND BOUNDED: while raised, the daemon's log past EVIDENCE.debugLogBytes since the raise sets it back, said once
+  const bound = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag), srv = await sockOf(R), log = path.join(R.D, 'mount-logs', 'od.log'); fs.mkdirSync(path.dirname(log), { recursive: true }); fs.writeFileSync(log, 'started\n');
+    rc.order = []; rc.answer = 'json';
+    try { await R.sweep(); R.mm._probeBackendAccess = async () => 'unknown'; fs.truncateSync(log, 9 * 1024 * 1024); R.at(1); await R.sweep(); R.at(1); await R.sweep(); return { levels: asked(), kept: !!R.rec().wedgeDebug }; }
+    finally { srv.close(); rc.answer = 'none'; }
+  });
+  const NOBOUND = copyMM(anchored(MOUNTS_SRC, "    else if (v.verdict !== 'alive' && m.wedgeDebug) await this._wedgeDebugBound(m, dkey);\n", '', 'the bound while raised'), 'cure-nobound');
+  const B = await bound(MM, 'cure-bound'), RB = await bound(NOBOUND, 'cure-nobound');
+  ok(B.levels.join() === 'DEBUG,NOTICE' && !B.kept && MM.EVIDENCE.debugLogBytes === 8 * 1024 * 1024 && RB.levels.join() === 'DEBUG', `(M2) the log grew 9 MiB at DEBUG (the bound ${MM.EVIDENCE.debugLogBytes / 1048576} MiB): ${B.levels.join(' → ')}, ONCE across two sweeps; RED (no bound, in a copy): ${RB.levels.join(' → ')}`);
+  // (M3) AN ALIVE VERDICT ON A PARKED RECORD IS THE BACK, whatever «trying» says (a restart mid-try: the daemon came up after it)
+  const back = async (M, tag) => quiet(async () => { const R = rig(M, tag); await R.sweep(); await R.sweep(); R.rec().parked.trying = false; R.st.mounted = true; R.st.hung = false; await R.sweep(); return { parked: !!R.rec().parked, unparks: R.st.unparks.slice() }; });
+  const OLDBACK = copyMM(anchored(MOUNTS_SRC, '      if (m.parked) this._parkBack(m);', '      if (m.parked && m.parked.trying) this._parkBack(m);', 'the back at alive'), 'cure-oldback');   // stale-pins: kept — the RED restores the line before the cure
+  const C = await back(MM, 'cure-back'), RC3 = await back(OLDBACK, 'cure-oldback');
+  ok(!C.parked && JSON.stringify(C.unparks) === JSON.stringify([['od', 'back']]) && RC3.parked, `(M3) parked, not trying, mounted and alive: BACK (${JSON.stringify(C.unparks)}); RED (the back only while trying, in a copy): parked for good`);
+  // (S1) a person's Unmount INSIDE the clearing pair's window wins: no mount after it
+  const pair = async (M, tag) => quiet(async () => { const R = rig(M, tag); await R.sweep(); await R.sweep(); R.at(2.05); rc.fuse = () => { rc.fuse = null; return R.mm.unmount('od'); }; try { await R.sweep(); } finally { rc.fuse = null; } return { mounts: R.st.mounts, desired: R.rec().desired }; });
+  const NOREASK = copyMM(anchored(MOUNTS_SRC, "    if (!(m.parked && m.desired === 'mounted' && !this._connecting?.has(m.id))) return;   // the cure (r7301 S1)", '    // (cut)', 'the ask after the pair'), 'cure-noreask');
+  const P1 = await pair(MM, 'cure-pair'), RP1 = await pair(NOREASK, 'cure-noreask');
+  ok(P1.mounts === 0 && P1.desired === 'unmounted' && RP1.mounts === 1, `(S1) an Unmount inside the pair's window: ${P1.mounts} mount, desired «${P1.desired}»; RED (no second ask, in a copy): ${RP1.mounts} mount against the person's word`);
+  // (S4) a clock that went back: a next time further ahead than its own step is due now
+  const jump = async (M, tag) => quiet(async () => { const R = rig(M, tag); await R.sweep(); await R.sweep(); R.rec().parked.nextAt = R.clock.t + 10 * 3600e3; R.at(0.1); await R.sweep(); return R.st.mounts; });
+  const NOJUMP = copyMM(anchored(MOUNTS_SRC, '    if ((Number(pk.nextAt) || 0) - now > LIVENESS.parkWaitMs(pk.n)) pk.nextAt = now;', '    // (cut)', 'the clock that went back'), 'cure-nojump');
+  const J1 = await jump(MM, 'cure-jump'), RJ1 = await jump(NOJUMP, 'cure-nojump');
+  ok(J1 === 1 && RJ1 === 0, `(S4) a next try 10 h ahead (its step 2 min): tried now (${J1}); RED (no cap, in a copy): ${RJ1} tries — the park sits for the jump`);
+  // (S5) the probation is two hours of ALIVE sweeps: a verdict that is not alive starts it again
+  const prob = async (M, tag) => quiet(async () => { const R = rig(M, tag); await R.sweep(); await R.sweep(); R.at(2.05); R.st.hung = false; await R.sweep(); R.at(60); R.st.hung = true; R.mm._probeBackendAccess = async () => 'unknown'; await R.sweep(); R.st.hung = false; for (let i = 0; i < 5; i++) { R.at(15); await R.sweep(); } return !!R.rec().ladder; });
+  const NOPROB = copyMM(anchored(MOUNTS_SRC, '    if (m.ladder && !m.parked) { m.ladder.backAt = this._nowMs(); this._save(); }', '    // (cut)', 'the alive probation'), 'cure-noprob');
+  const S5 = await prob(MM, 'cure-prob'), RS5 = await prob(NOPROB, 'cure-noprob');
+  ok(S5 === true && RS5 === false, `(S5) back, a slow sweep at +1 h, then 75 min of alive sweeps (2 h 15 since the back): the count KEPT (${S5}); RED (two hours since the back, in a copy): cleared`);
+  // (S2) a park item the person DISMISSED is not re-opened by a try's update; a change of state files it again
+  const dismiss = async (FY, tag) => quiet(async () => {
+    const D = fs.mkdtempSync(path.join(ROOT, 'cure-fy-' + tag + '-')), u = new UserTodoManager({ dataDir: D, onChange: () => {}, expirySweepMs: 0 }), fy = FY.create({ getUserTodos: () => u });
+    const R = rig(MM, 'cure-fy-' + tag); R.mm.onPark = (m, info) => fy.park(m, info); R.mm.onUnpark = (m) => fy.unpark(m);
+    await R.sweep(); await R.sweep();
+    const open = () => (u.forSession([MP.ITEM_KEY]) || []).filter((i) => i.status === 'open' && i.action && i.action.type === MP.TYPE);
+    const first = open()[0]; u.setStatus(first.id, 'done', 'user');   // the person's own dismiss (the store's default door: no decision stamped)
+    R.at(2.05); await R.sweep(); R.at(1); await R.sweep();   // a try, and its count
+    return { reopened: open().length, tries: R.st.mounts };
+  });
+  const FYSRC = read('src/server/mount-for-you.js');
+  const ALWAYS = require(MC.write('src/server/mount-for-you.js', anchored(FYSRC, "    if (info && info.update && !openOf(t, m.id).some((i) => i.status === 'open')) return null;\n", '', 'a try updates an open item only'), 'cure-always'));
+  const S2 = await dismiss(MP, 'live'), RS2 = await dismiss(ALWAYS, 'red');
+  ok(S2.tries === 1 && S2.reopened === 0 && RS2.reopened === 1, `(S2) dismissed by the person, then a try and its count: ${S2.reopened} item re-opened; RED (every try files, in a copy): ${RS2.reopened} — asked again at every try`);
+  // (S6) the evidence leaves with its record; its temp name is unique a write
+  const S6 = await quiet(async () => { const R = rig(MM, 'cure-rm'), f = R.mm._evidenceFile('od'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x\n'); R.st.mounted = false; await R.mm.remove('od').catch((e) => e); await tick(50); return fs.existsSync(f); });
+  ok(S6 === false && /\$\{process\.pid\}\.\$\{\(this\._evidenceSeq = \(this\._evidenceSeq \|\| 0\) \+ 1\)\}\.tmp/.test(MOUNTS_SRC), `(S6) the record removed: its evidence file ${S6 ? 'LEFT' : 'gone'}; the temp is unique a write`);
+  // (S7) A PARK THE RELEASE MADE (no ladder fields): its first try due at the first sweep, ONE try, its item's words naming a time
+  const rel = await quiet(async () => {
+    const R = rig(MM, 'cure-release'); R.st.mounted = false;
+    R.rec().parked = { at: R.clock.t - 3600e3, verdict: 'wedged', reason: 'the listing hung 2 sweeps in a row while the backend answered each time', strikes: 2, provider: 'OneDrive', mp: R.mm.pathOf(R.rec()) };
+    R.mm.restore = R.mm.restore.bind(R.mm); await R.mm.restore().catch(() => null);
+    const due = R.rec().parked && R.rec().parked.nextAt, words = MP.itemOf(R.rec(), R.mm._parkInfo(R.rec())).text;
+    await R.sweep(); return { due, now: R.clock.t, words, tries: R.st.mounts };
+  });
+  ok(rel.due === rel.now && rel.tries === 1 && !/at\s+\(/.test(rel.words) && rel.words.includes(LIVENESS.clockOf(rel.now, 'en')), `(S7) a park the release made: due at the first sweep (${rel.tries} try), its words «${rel.words.slice(0, 120)}…»`);
+  // (S7) the refused words: the item's and the door's
+  const refusedItem = MP.itemOf({ id: 'od', name: 'OneDrive' }, { provider: 'OneDrive', n: 3, stopped: 'refused' }).text, refusedDoor = DOOR.parkedSentence('OneDrive', { stopped: 'refused', n: 3 });
+  ok(/sign/i.test(refusedItem) && refusedItem.includes('OneDrive') && /OneDrive/.test(String(refusedDoor)) && String(refusedDoor) !== DOOR.parkedSentence('OneDrive', { nextAt: Date.now() + 60e3, n: 2 }),
+    `(S7) the tries stopped by a refusal: the item «${refusedItem.slice(0, 100)}…», the door «${String(refusedDoor).slice(0, 100)}…»`);
 }
 
 report();

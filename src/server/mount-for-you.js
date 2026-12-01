@@ -59,12 +59,14 @@ const LIVENESS = require('../mount-liveness.js');   // B-edbe: the ladder's ONE 
 function itemOf(m, info = {}) {
   const provider = String(info.provider || '');
   const key = info.stopped ? TEXT_REFUSED : info.trying ? TEXT_TRYING : provider ? TEXT : TEXT_NOPROV;
-  const params = { name: String((m && (m.name || m.id)) || ''), n: String(Number(info.strikes) || 2), t: String(Number(info.n) || 1), at: LIVENESS.clockOf(info.nextAt, 'en'), ...(provider ? { provider } : {}) };
-  const fill = (s, p) => s.replace(/\{(\w+)\}/g, (_, k) => (p[k] != null ? p[k] : ''));
+  // the cure (主开发 r7301 M1): the item's times are INSTANTS ({at}: the page words them in the READER's zone, as the row does) — a time
+  // string made here would be the hub's zone, unnamed; the English fill below renders an instant with the table's clock
+  const params = { name: String((m && (m.name || m.id)) || ''), n: String(Number(info.strikes) || 2), t: String(Number(info.n) || 1), at: Number(info.nextAt) > 0 ? { at: Number(info.nextAt) } : '', ...(provider ? { provider } : {}) };
+  const fill = (s, p) => s.replace(/\{(\w+)\}/g, (_, k) => (p[k] != null ? (typeof p[k] === 'object' && Number(p[k].at) > 0 ? LIVENESS.clockOf(p[k].at, 'en') : p[k]) : ''));
   // the detail's lines: the ladder (its numbers read from the ONE place), the count after sayAfter wedges, the evidence's path
   const R = LIVENESS.PARK_RETRY, dp = { first: String(Math.round(R.stepsMs[0] / 60e3)), cap: String(Math.round(R.stepsMs[R.stepsMs.length - 1] / 60e3)) };
   const lines = [{ key: DETAIL, params: dp }];
-  if ((Number(info.n) || 1) > R.sayAfter) lines.push({ key: SINCE, params: { k: String(Number(info.n) || 1), since: require('../foryou-actions.js').clockWords(Number(info.firstAt) || 0) } });   // the For-you module's own clock words, never a sliced ISO time
+  if ((Number(info.n) || 1) > R.sayAfter) lines.push({ key: SINCE, params: { k: String(Number(info.n) || 1), since: Number(info.firstAt) > 0 ? { at: Number(info.firstAt) } : '' } });   // the For-you module's own clock words, never a sliced ISO time
   if (info.evidence) lines.push({ key: EVIDENCE, params: { path: String(info.evidence) } });
   return { text: fill(key, params), detail: lines.map((l) => fill(l.key, l.params || {})).join(' '), i18n: { text: { key, params }, detail: lines } };
 }
@@ -79,6 +81,9 @@ function create({ getUserTodos, mountCount = () => 0, log = () => { }, onReopen 
   function park(m, info) {
     const t = todos();
     if (!t || !m) return null;
+    // the cure (主开发 r7301 S2): a try's update (`info.update`) reaches the item ONLY while it is open — a person who dismissed it is
+    // not asked again at every try (hourly at the cap); a change of STATE (a park, the tries stopped) files it again
+    if (info && info.update && !openOf(t, m.id).some((i) => i.status === 'open')) return null;
     const it = itemOf(m, info);
     // ONE item per mount: the store merges by text unless an itemKey is given (adversarial r1 #18) — a re-park with another
     // strike count or a renamed mount updates the same item

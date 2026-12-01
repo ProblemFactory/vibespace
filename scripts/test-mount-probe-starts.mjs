@@ -102,7 +102,7 @@ const REC = {
 const mmOf = (M, { env = builtEnv } = {}) => {
   const mm = Object.create(M.MountManager.prototype);
   Object.assign(mm, {
-    _state: { mounts: Object.values(REC).map((r) => ({ ...r })), shares: [] }, _errors: new Map(), _notify() { },
+    _state: { mounts: Object.values(REC).map((r) => ({ ...r })), shares: [] }, _errors: new Map(), _notify() { }, _save() { },   // B-edbe's cure: strike one keeps its mark on the record (a save)
     isMounted: () => true, pathOf: (m) => path.join(T, 'mnt-' + m.id), _daemonAlive: () => true, _daemonPids: () => [],
     _probeMountpoint: async (mp, _t, verb) => (verb !== 'attr' && mp.endsWith(REC.hang.id) ? { health: 'hung', ms: 6000 } : { health: 'ok', ms: 1 }),
     _rcloneFor: () => ({ env: env(), remote: 'VS:' }), rcloneBin: () => RCLONE,
