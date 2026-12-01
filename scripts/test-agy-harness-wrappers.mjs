@@ -329,14 +329,32 @@ const peerLane = (async () => {
         r.ok === true && r.mode === 'queued' && startsAtAnswer === 1 && second >= 0 && log.findIndex((x) => x.stdin) > second && log[second].argv.includes('gemini-3.8-flash-medium') && lines(w)[0] === 'Message from session D:\nduring the restart', { r, startsAtAnswer, second, lines: lines(w) });
     } finally { await w.stop(); }
   };
-  const notSignedIn = async () => {
-    const w = startWrapper({ env: { AGY_STUB_AUTH: 'wait', AGY_STUB_AUTH_WAIT_MS: '20000' } });
+  // r6869 (1) (lane bl-tests-a; the hosted proof 46569652758, heavy 6/7 — this leg red on a first try: ONE answer {ok:true,
+  // mode:'turn'}). The wrapper writes its first line once agy spoke or the auth grace passed with no sign-in request (this
+  // file's seam: 400 ms); the «wait» stand-in speaks only on stderr, so whether its request came inside the grace was decided
+  // by load — that run's grace ended first and the line went to agy (where a real one reads it as the pasted code). Now each
+  // order is PLACED: the stand-in holds its request until a release file exists. The leg's order: the frame taken (its peer
+  // card) under a grace none of this leg's waits outlives, THEN the request. The RED CONTROL's: the request held until the
+  // line reached the stand-in (its own log of the code it read) — the same reading is red, the hosted shape. «agy never got
+  // the line» reads the code read too (a «wait» agy takes a line as its code, never as a turn's stdin).
+  const notSignedInHolds = (rs, stub) => rs.length === 1 && rs[0].ok === false && rs[0].text === 'are you there, agy' && rs[0].fromName === 'session E' && /not signed in|exited/.test(rs[0].reason) && !stub.some((x) => x.stdin || x.authCodeLine);
+  const notSignedInScene = async (order) => {
+    const release = path.join(ROOT, `auth-release-${order}`);
+    const w = startWrapper({ env: { AGY_STUB_AUTH: 'wait', AGY_STUB_AUTH_WAIT_MS: '20000', AGY_STUB_AUTH_RELEASE: release, ...(order === 'line-first' ? {} : { AGY_WEBUI_AUTH_GRACE_MS: '600000' }) } });
     try {
       w.send({ type: 'peer-message', text: 'are you there, agy', fromName: 'session E', kind: 'peer' });
+      if (order === 'line-first') await w.until(() => w.stub().some((x) => x.authCodeLine), 8000, 'RED: the line reached the held stand-in (its code read)');
+      else await w.until(() => w.find('user', (r) => r.peer && r.peer.name === 'session E'), 8000, 'the wrapper took the frame (its peer card)');
+      fs.writeFileSync(release, '');
       await w.until(() => w.exited, 6000, 'the wrapper exit');
-      const rs = w.all('peer_result');
-      ck('NOT SIGNED IN ⇒ ONE honest answer {ok:false} carrying the words + the sender (the hub re-stashes them) and its reason; agy never got the line', rs.length === 1 && rs[0].ok === false && rs[0].text === 'are you there, agy' && rs[0].fromName === 'session E' && /not signed in|exited/.test(rs[0].reason) && !w.stub().some((x) => x.stdin), rs);
-    } finally { await w.stop(); }
+      const stub = w.stub();
+      return { rs: w.all('peer_result'), stub, codeRead: stub.filter((x) => x.authCodeLine).map((x) => x.authCodeLine) };
+    } finally { fs.writeFileSync(release, ''); await w.stop(); }
+  };
+  const notSignedIn = async () => {
+    const [own, red] = await Promise.all([notSignedInScene('request-at-gate'), notSignedInScene('line-first')]);
+    ck('NOT SIGNED IN ⇒ ONE honest answer {ok:false} carrying the words + the sender (the hub re-stashes them) and its reason; agy never got the line — the order PLACED (the sign-in request while the frame waits at the gate); RED CONTROL placed (the request held until the line reached agy): the same reading is red, the hosted {ok:true, mode:\'turn\'} with the line read as the code',
+      notSignedInHolds(own.rs, own.stub) && !notSignedInHolds(red.rs, red.stub) && red.rs.length === 1 && red.rs[0].ok === true && red.rs[0].mode === 'turn' && red.codeRead.some((c) => c.includes('are you there, agy')), { own: own.rs, ownCodeRead: own.codeRead, red: red.rs, redCodeRead: red.codeRead });
   };
   const exitWithQueue = async () => {
     const w = startWrapper({ env: { AGY_STUB_SLOW_MS: '3000' } });
