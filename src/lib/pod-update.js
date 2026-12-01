@@ -15,6 +15,13 @@
 //   6 NOTHING IS DRAWN unless the state says so: none, done (the hub's verdict, «no third sign»), a state this build does not know (the
 //     reserved restarting / failed / overdue / announced, K6's release states) — nothing.
 // The progress line lives IN the strip, never a modal over the page (r6768 (3)): a page that holds unsaved words keeps them reachable.
+// K6 (row B-079b, lane card-door-in-chat — 主开发 r7033 / r7035; memo-3 row K6): THE SENTENCES OF THE ROAD, a delta on this file. Only
+// «waiting» with K2's optional `release` (a pod with the road, record line 2803) changes, and the progress view's words on such a pod;
+// without the field every sentence above stays word for word. Each state names its moment: asking and released and maybe draw no
+// button (a release on its way cannot be called back — said); held and unreached keep [Cancel]; refused says the service's code in
+// the page's own words with [Restart now] (a fresh consent: the hub calls again, and the service answers again — the same words while
+// its cause stands); late draws [Restart now] and [Cancel], the one two-button state (memo-3). The cost dialog's button says what a
+// press does NOW on every kind of pod («Allow the restart»): the page cannot tell the road before the press.
 import { t, resolveLang } from './i18n.js';
 import { createModalShell, fetchJson } from './utils.js';
 import { UI_ICONS } from './icons.js';
@@ -55,6 +62,29 @@ const REFUSAL_WORDS = Object.freeze({
   'bad-request': 'That press could not be read — reload the page and try again',
 });
 const NO_ANSWER = 'No answer — nothing was changed; try again';
+/** K6: the road's sentences (the strip, «waiting» with `release`; the progress view on such a pod) */
+const R = Object.freeze({
+  asking: 'Restart allowed. Asking for it now; it begins within seconds.',
+  held: 'Restart allowed. It begins as soon as the update service can take it.',
+  released: 'VibeSpace is restarting for the update. This page comes back by itself. A restart already on its way cannot be called back.',
+  releasedMinutes: 'VibeSpace is restarting for the update. This page comes back by itself, usually in about {m} minutes. A restart already on its way cannot be called back.',
+  maybe: 'The restart may be starting. If it does, this page comes back by itself.',
+  unreached: 'The update service did not answer. This VibeSpace runs as before; it is asked again shortly.',
+  refused: 'The update service said no: {why}. Nothing stopped.',
+  refusedBare: 'Nothing stopped.',
+  late: 'The restart did not start in time. Nothing stopped.',
+  restartNow: 'Restart now',
+});
+/** K6: the service's refusal codes (K2's closed list), worded by the page — never a word of the service */
+const RELEASE_CODE_WORDS = Object.freeze({
+  'not-known': 'it does not know this VibeSpace',
+  clock: 'this VibeSpace\'s clock does not match',
+  'not-the-target': 'the update has changed',
+  paused: 'updates are paused for now',
+  'not-staged': 'the update is not prepared for this VibeSpace yet',
+  closed: 'the update round is closed',
+  gone: 'it could not find this VibeSpace',
+});
 
 let app = null, body = null, view = null /* null | 'gone' | 'held' | 'late' */, waitSeq = 0, lateTimer = null, said = '';
 
@@ -64,6 +94,23 @@ const stateOf = (b) => (b && b.ok === true && typeof b.state === 'string' ? b.st
 const reasonOf = (target) => { const r = target && target.reason; if (!r || typeof r !== 'object') return ''; const lang = resolveLang(); return String(r[lang] || r.en || ''); };
 const dateOf = (iso) => { const ms = Date.parse(String(iso || '')); return Number.isFinite(ms) ? pageDate(ms, { full: true, words: true }) : ''; };
 const minutesOf = (target) => { const m = Number(target && target.minutes); return Number.isInteger(m) && m >= 1 && m <= 120 ? m : null; };
+/** K6: the call's state when the body carries it (a pod with the road), else null */
+const releaseOf = (b) => { const r = b && b.release; return r && typeof r === 'object' && typeof r.state === 'string' ? r : null; };
+const releasedWords = (target) => { const m = minutesOf(target); return m ? t(R.releasedMinutes, { m }) : t(R.released); };
+/** K6: the road's sentence into `parts`, and its buttons [first, second] (null = none); null for a state this build does not know */
+function roadDraw(rel, target, parts) {
+  const cancel = [t(W.cancel), () => withdraw()], again = [t(R.restartNow), () => restartNow()];
+  switch (rel.state) {
+    case 'asking': parts.push(t(R.asking)); return [null, null];
+    case 'held': parts.push(t(R.held)); return [cancel, null];
+    case 'released': parts.push(releasedWords(target)); return [null, null];
+    case 'maybe': parts.push(t(R.maybe)); return [null, null];
+    case 'unreached': parts.push(t(R.unreached)); return [cancel, null];
+    case 'refused': { const why = RELEASE_CODE_WORDS[rel.code]; parts.push(why ? t(R.refused, { why: t(why) }) : t(R.refusedBare)); return [again, null]; }
+    case 'late': parts.push(t(R.late)); return [again, cancel];
+    default: return null;
+  }
+}
 
 /** The strip's place: after the last present standing strip (each inserts itself at the top or after another), else first. */
 function seat(strip) {
@@ -90,10 +137,10 @@ function draw() {
   const ic = el('span', 'pus-ic'); ic.innerHTML = UI_ICONS.refresh || '';
   const text = el('span', 'pus-text');
   const parts = [];
-  let button = null;
+  let button = null, second = null;   // K6: late alone draws a second
   if (view === 'held') { parts.push(t(STALE_WORDS.unsaved)); button = [t(W.reload), () => location.reload()]; }
   else if (view === 'late') { parts.push(t(W.late)); if (target && target.contact) parts.push({ own: String(target.contact) }); button = [t(W.reload), () => location.reload()]; }
-  else if (view === 'gone') { const m = minutesOf(target); parts.push(m ? t(W.goneMinutes, { m }) : t(W.gone)); }
+  else if (view === 'gone') { const m = minutesOf(target); parts.push(releaseOf(body) ? releasedWords(target) : m ? t(W.goneMinutes, { m }) : t(W.gone)); }   // K6: a pod with the road was released by the press, not by the administrator
   else if (st === 'not-placed') parts.push(t(W.notPlaced));
   else if (st === 'app-first') { parts.push(t(W.appFirst)); if (app && app._repoDir && typeof app._showUpdateConfirmDialog === 'function') button = [t('Update VibeSpace…'), () => app._showUpdateConfirmDialog()]; }
   else if (st === 'asked') {
@@ -103,12 +150,19 @@ function draw() {
     const by = dateOf(target && target.deadline); if (by) parts.push(' ' + t(W.askedBy, { date: by }));
     button = [t(W.whatItDoes), () => openCostDialog()];
   } else if (st === 'waiting') {
-    parts.push(body.variant === 'paused' ? t(W.waitingPaused) : t(W.waitingByHand));
-    button = [t(W.cancel), () => withdraw()];
+    // K6: with the road, its state's sentence — but a paused target keeps U4's paused words unless a release is already on its way
+    const rel = releaseOf(body);
+    const road = rel && (body.variant !== 'paused' || rel.state === 'released' || rel.state === 'maybe') ? roadDraw(rel, target, parts) : null;
+    if (road) [button, second] = road;
+    else {
+      parts.push(body.variant === 'paused' ? t(W.waitingPaused) : t(W.waitingByHand));
+      button = [t(W.cancel), () => withdraw()];
+    }
   }
   for (const p of parts) text.append(typeof p === 'string' ? document.createTextNode(p) : el('span', 'pus-own', p.own));
   const kids = [ic, text];
   if (button) { const b = el('button', 'pus-go', button[0]); b.type = 'button'; b.addEventListener('click', button[1]); kids.push(b); }
+  if (second) { const b = el('button', 'pus-go pus-second', second[0]); b.type = 'button'; b.addEventListener('click', second[1]); kids.push(b); }
   if (said) kids.push(el('span', 'pus-said', said));
   strip.replaceChildren(...kids);
   strip.dataset.state = view || st;
@@ -124,6 +178,8 @@ async function press(kind) {
   return wordsOfRefusal(r);
 }
 async function withdraw() { const why = await press('withdraw'); if (why) { said = why; draw(); } }
+/** K6: [Restart now] — a fresh consent (with the road the hub renews the wish's time and calls at once) */
+async function restartNow() { const why = await press('consent'); if (why) { said = why; draw(); } }
 
 /** THE COST DIALOG (law 1): bl-jobs' settled sentences, in their groups; the owner's reason as text; the press records the wish. */
 const COST = Object.freeze([
@@ -183,7 +239,7 @@ export function openCostDialog(b = body) {
   }
   const saidEl = el('p', 'pud-said'); saidEl.setAttribute('role', 'alert'); saidEl.hidden = true;
   const actions = el('div', 'dialog-actions');
-  const go = el('button', 'pud-go', t('Restart for the update')); go.type = 'button';
+  const go = el('button', 'pud-go', t('Allow the restart')); go.type = 'button';   // K6 (r7033): what the press does NOW on every pod; the strip then says the moment
   const later = el('button', 'pud-later', t('Not now')); later.type = 'button';
   go.addEventListener('click', async () => {
     go.hidden = true; later.hidden = true;   // law 4: no greyed button — while the press is in flight there is none

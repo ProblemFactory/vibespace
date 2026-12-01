@@ -19,6 +19,10 @@ import { scratch, freePort, ONBOARDED_SOURCE, CHROME_QUIET } from './scratch.mjs
 //      ready → a RELOAD when nothing is held, the release's own held words + «Reload the page» when the app's ONE hold says unsaved work;
 //      a blip (the hub answers at once) → no reload; 20 minutes → the late words, the contact as text, «Reload the page»
 //   ⑨ the pins: app.js's stale watch and this module ask the ONE hold (app._pageHoldsWork); no page value stored; zh and ja drawn
+//   ⑩ K6 (lane card-door-in-chat — 主开发 r7033 / r7035): «waiting» with K2's optional `release` — each state's sentence and buttons
+//      (asking, released and maybe none; held and unreached [Cancel]; refused by each code [Restart now]; late [Restart now] [Cancel]),
+//      zh and ja; a paused target keeps its words unless a release is on its way; Restart now posts a consent; the progress view on a
+//      road pod says the release, never «the administrator has probably started it»; the phone holds late's two buttons
 //   REDS (mutants of src/lib/pod-update.js served to esbuild by a load hook — nothing written into the tree): the reason through innerHTML
 //   (law 3), the hold not asked (law 2)
 // Scratch: the suite's own scratch root only. No server, no network, no sign-in.
@@ -38,6 +42,7 @@ if (!CHROME) { console.log('SKIP: no chrome on this machine'); process.exit(0); 
 const ROOT = scratch('pod-update-chrome'); fs.mkdirSync(ROOT, { recursive: true });
 const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const ZH = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default;
+const JA = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default;
 const { STALE_WORDS } = await import(path.join(REPO, 'src/lib/stale-watch.js'));
 
 // ── the page: the module (or a mutant of it), a fake app, the fetch stub, the standing strips' own insertion rules ──
@@ -75,6 +80,10 @@ fs.writeFileSync(path.join(ROOT, 's0.css'), src('public/style.css'));
 await bundleOf('real');
 await bundleOf('red-markup', (t) => anchorIn(t, "  for (const p of parts) text.append(typeof p === 'string' ? document.createTextNode(p) : el('span', 'pus-own', p.own));", "  for (const p of parts) { if (typeof p === 'string') text.append(document.createTextNode(p)); else { const s = el('span', 'pus-own'); s.innerHTML = p.own; text.append(s); } }", 'red-markup'));
 await bundleOf('red-hold', (t) => anchorIn(t, "  if (app && typeof app._pageHoldsWork === 'function' && app._pageHoldsWork()) { view = 'held'; draw(); return; }\n", '', 'red-hold'));
+// K6's reds: a Cancel drawn once released; the administrator's words on a road pod's progress view; a code outside the list shown raw
+await bundleOf('red-k6-cancel', (t) => anchorIn(t, "    case 'released': parts.push(releasedWords(target)); return [null, null];\n", "    case 'released': parts.push(releasedWords(target)); return [cancel, null];\n", 'red-k6-cancel'));
+await bundleOf('red-k6-admin', (t) => anchorIn(t, 'parts.push(releaseOf(body) ? releasedWords(target) : m ? t(W.goneMinutes, { m }) : t(W.gone)); }', 'parts.push(m ? t(W.goneMinutes, { m }) : t(W.gone)); }', 'red-k6-admin'));
+await bundleOf('red-k6-raw', (t) => anchorIn(t, '    case \'refused\': { const why = RELEASE_CODE_WORDS[rel.code];', '    case \'refused\': { const why = RELEASE_CODE_WORDS[rel.code] || rel.code;', 'red-k6-raw'));
 
 // ── Chrome, through the door ──
 const CDP = await freePort();
@@ -176,7 +185,7 @@ console.log('⑥ the cost dialog: the settled sentences, no count; a refusal sai
   await ev('document.querySelector("#pod-update-strip .pus-go").click()'); await until('document.getElementById("pod-update-dialog")');
   const d = await ev(`(() => { const d = document.getElementById('pod-update-dialog'); return { heads: [...d.querySelectorAll('.pud-head')].map((h) => h.textContent), items: d.querySelectorAll('.pud-list li').length, text: d.textContent,
     buttons: [...d.querySelectorAll('.dialog-actions button')].map((b) => b.textContent), own: d.querySelector('.pud-why .pus-own')?.textContent }; })()`);
-  ok(d && d.heads.length === 5 && d.items === 22 && d.own === 'Security fixes in the system image.' && /system image 9\.9\.9/.test(d.text) && /about 4 minutes/.test(d.text) && !/\{[a-z]+\}/.test(d.text) && !/working right now|\/tmp|quiet|has been told/.test(d.text) && d.buttons.join('|') === 'Restart for the update|Not now',
+  ok(d && d.heads.length === 5 && d.items === 22 && d.own === 'Security fixes in the system image.' && /system image 9\.9\.9/.test(d.text) && /about 4 minutes/.test(d.text) && !/\{[a-z]+\}/.test(d.text) && !/working right now|\/tmp|quiet|has been told/.test(d.text) && d.buttons.join('|') === 'Allow the restart|Not now',
     'the reason as text, the five groups of the settled sentences (22 lines with this page\'s own), the measured minutes; no count, no path, no quiet-road line; two buttons', d);
   await ev(`window.__pu.answers['/api/pod-update/consent'] = [409, { ok: false, code: 'not-placed', error: 'x' }]`);
   await ev('document.querySelector("#pod-update-dialog .pud-go").click()'); await until('!document.querySelector("#pod-update-dialog .pud-said").hidden');
@@ -226,6 +235,86 @@ console.log('⑧ the progress view (law 2)');
   await until('document.getElementById("pod-update-strip")?.dataset.state === "late"', 8000);
   const late = await strip();
   ok(late && late.state === 'late' && /has not come back yet/.test(late.text) && late.own === '<b>the help channel</b>' && late.ownKids === 0 && late.buttons.join() === 'Reload the page', '20 minutes (timers sped up): the late words, the contact as TEXT, «Reload the page» — the wait goes on', late);
+}
+
+console.log('⑩ K6: the road\'s sentences, from `release` (lane card-door-in-chat; 主开发 r7033 / r7035)');
+const RD = (state, code, extra = {}) => drawn('waiting', { variant: 'by-hand', wish: { by: 'person', at: 2 }, release: { state, ...(code ? { code } : {}), at: 3 }, ...extra });
+{
+  const want = [
+    ['asking', 'Restart allowed. Asking for it now; it begins within seconds.', []],
+    ['held', 'Restart allowed. It begins as soon as the update service can take it.', ['Cancel']],
+    ['released', 'VibeSpace is restarting for the update. This page comes back by itself. A restart already on its way cannot be called back.', []],
+    ['maybe', 'The restart may be starting. If it does, this page comes back by itself.', []],
+    ['unreached', 'The update service did not answer. This VibeSpace runs as before; it is asked again shortly.', ['Cancel']],
+    ['late', 'The restart did not start in time. Nothing stopped.', ['Restart now', 'Cancel']],
+  ];
+  await open('real'); await ev(`window.__pu.start(${JSON.stringify(RD('asking'))})`); await until('document.getElementById("pod-update-strip")');
+  const seen = [];
+  for (const [st, words, buttons] of want) {
+    await ev(`window.__pu.push(${JSON.stringify(RD(st))})`); await until(`document.getElementById("pod-update-strip")?.textContent.includes(${JSON.stringify(words)})`);
+    const s = await strip(); seen.push([st, s && s.buttons]);
+    ok(s && s.text.includes(words) && s.buttons.join() === buttons.join() && s.disabled === 0 && s.closers === 0 && !/administrator/.test(s.text), `${st}: its sentence and its buttons [${buttons.join(', ')}], nothing greyed, never the by-hand words`, s);
+  }
+  const CODES = { 'not-known': 'it does not know this VibeSpace', clock: 'this VibeSpace\'s clock does not match', 'not-the-target': 'the update has changed', paused: 'updates are paused for now', 'not-staged': 'the update is not prepared for this VibeSpace yet', closed: 'the update round is closed', gone: 'it could not find this VibeSpace' };
+  const refusals = [];
+  for (const [code, why] of Object.entries(CODES)) {
+    await ev(`window.__pu.push(${JSON.stringify(RD('refused', code))})`); await until(`document.getElementById("pod-update-strip")?.textContent.includes(${JSON.stringify(why)})`);
+    const s = await strip(); refusals.push([code, s && s.text.includes(`The update service said no: ${why}. Nothing stopped.`) && s.buttons.join() === 'Restart now']);
+  }
+  ok(refusals.every(([, good]) => good), `refused: each of the ${refusals.length} codes in the page's own words, «Nothing stopped.», and [Restart now]`, refusals);
+  const RAW = '<img src=x onerror="window.__xss=1">raw-word';
+  await ev(`window.__pu.push(${JSON.stringify(RD('refused', RAW))})`); await sleep(100);
+  const raw = await strip();
+  ok(raw && raw.text.includes('Nothing stopped.') && !raw.text.includes('raw-word') && raw.imgs === 0 && !(await ev('!!window.__xss')), 'a code outside the list: «Nothing stopped.» alone — no word of the service on the page', raw);
+  await ev(`window.__pu.push(${JSON.stringify(RD('released', null, { target: { ...T0, minutes: 4 } }))})`); await until('/about 4 minutes/.test(document.getElementById("pod-update-strip")?.textContent || "")');
+  ok(/usually in about 4 minutes\. A restart already on its way cannot be called back\./.test((await strip()).text), 'released with the target\'s minutes: «usually in about 4 minutes»');
+  await ev(`window.__pu.push(${JSON.stringify(RD('held', null, { variant: 'paused' }))})`); await until('/paused updates/.test(document.getElementById("pod-update-strip")?.textContent || "")');
+  const ph = await strip();
+  await ev(`window.__pu.push(${JSON.stringify(RD('released', null, { variant: 'paused' }))})`); await until('/restarting for the update/.test(document.getElementById("pod-update-strip")?.textContent || "")');
+  const pr = await strip();
+  ok(ph && /paused updates/.test(ph.text) && ph.buttons.join() === 'Cancel' && pr && /restarting for the update/.test(pr.text) && pr.buttons.length === 0, 'a paused target keeps its own words and [Cancel] — unless a release is already on its way (a pause cannot recall it)', { ph, pr });
+  // Restart now: a fresh consent; Cancel in late: a withdraw
+  await ev(`window.__pu.push(${JSON.stringify(RD('late'))})`); await until('/did not start in time/.test(document.getElementById("pod-update-strip")?.textContent || "")');
+  await ev(`window.__pu.answers['/api/pod-update/consent'] = [200, ${JSON.stringify(RD('asking'))}]`);
+  await ev('document.querySelector("#pod-update-strip .pus-go").click()'); await until('/Asking for it now/.test(document.getElementById("pod-update-strip")?.textContent || "")');
+  const cons = await ev('window.__pu.calls.filter((c) => c[0] === "/api/pod-update/consent")');
+  await ev(`window.__pu.push(${JSON.stringify(RD('late'))})`); await until('/did not start in time/.test(document.getElementById("pod-update-strip")?.textContent || "")');
+  await ev(`window.__pu.answers['/api/pod-update/withdraw'] = [200, ${JSON.stringify(drawn('asked', { firstShownAt: 1 }))}]`);
+  await ev('document.querySelector("#pod-update-strip .pus-second").click()'); await until('document.getElementById("pod-update-strip")?.dataset.state === "asked"');
+  const wd = await ev('window.__pu.calls.filter((c) => c[0] === "/api/pod-update/withdraw")');
+  ok(cons.length === 1 && JSON.parse(cons[0][2]).id === '2026-12-a' && wd.length === 1 && (await strip()).state === 'asked', 'late: [Restart now] posts a fresh consent and the strip says «asking» from its answer; [Cancel] posts a withdraw', { cons, wd });
+  // zh and ja, each from its own rows
+  for (const [lang, table] of [['zh', ZH], ['ja', JA]]) {
+    await open('real', `lang=${lang}`); await ev(`window.__pu.start(${JSON.stringify(RD('late'))})`); await until('document.getElementById("pod-update-strip")');
+    const s = await strip();
+    await ev(`window.__pu.push(${JSON.stringify(RD('refused', 'paused'))})`); await sleep(100);
+    const r = await strip();
+    const frame = table['The update service said no: {why}. Nothing stopped.'].replace('{why}', table['updates are paused for now']);
+    ok(s && s.text.includes(table['The restart did not start in time. Nothing stopped.']) && s.buttons.join() === [table['Restart now'], table['Cancel']].join() && r && r.text.includes(frame), `${lang}: late and refused / paused drawn from its own rows, the code's words inside the frame`, { s, r });
+  }
+  // the progress view on a road pod: the release's words, never the administrator's
+  const toGoneRoad = async (name) => {
+    await open(name); await ev(`window.__pu.start(${JSON.stringify(RD('released'))}); window.__pu.boot = ["down"];`); await until('document.getElementById("pod-update-strip")');
+    await ev('window.__pu.socket(false)'); await until('document.getElementById("pod-update-strip")?.dataset.state === "gone"');
+    return strip();
+  };
+  const g = await toGoneRoad('real');
+  ok(g && g.state === 'gone' && /restarting for the update/.test(g.text) && !/administrator/.test(g.text) && g.buttons.length === 0, 'the socket falls on a road pod: the progress view says the release — never «the administrator has probably started it»', g);
+  const ga = await toGoneRoad('red-k6-admin');
+  ok(ga && /administrator has probably started it/.test(ga.text), 'RED: a progress view that ignores the release says the administrator\'s words on a road pod', ga);
+  // the reds of the strip
+  await open('red-k6-cancel'); await ev(`window.__pu.start(${JSON.stringify(RD('released'))})`); await until('document.getElementById("pod-update-strip")');
+  const rc = await strip();
+  ok(rc && rc.buttons.join() === 'Cancel', 'RED: a Cancel drawn once released (a release cannot be recalled) is seen by the leg above', rc);
+  await open('red-k6-raw'); await ev(`window.__pu.start(${JSON.stringify(RD('refused', RAW))})`); await until('document.getElementById("pod-update-strip")');
+  const rr = await strip();
+  ok(rr && rr.text.includes('raw-word'), 'RED: a code outside the list shown raw puts a word of the service on the page (the leg above bites)', rr);
+  // the phone: late's two buttons inside the screen (ja)
+  await metrics(390, 844, true);
+  await open('real', 'lang=ja'); await ev(`window.__pu.start(${JSON.stringify(RD('late'))})`); await until('document.getElementById("pod-update-strip")');
+  const p = await ev(`(() => { const vw = window.innerWidth; return [...document.querySelectorAll('#pod-update-strip .pus-go')].map((b) => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, vw }; }); })()`);
+  ok(p.length === 2 && p.every((b) => b.l >= 0 && b.r <= b.vw + 0.5), 'the phone (390 × 844, ja): late\'s two buttons stand inside the screen', p);
+  await metrics(1280, 800);
 }
 
 console.log('⑨ the pins');

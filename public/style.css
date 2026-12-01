@@ -918,8 +918,8 @@ html, body {
 }
 #vault-lock-strip .vls-unlock:hover { background: color-mix(in srgb, var(--red, #ef4444) 18%, transparent); }
 /* row B-079b U4 (lane lg-vault-file): THE POD UPDATE's STRIP (src/lib/pod-update.js) — the vault strip's shape, seated after the last
-   standing strip; amber from the theme; one sentence, at most one button, no close control; it wraps on a phone. Its dialog's words are
-   lists under small heads. */
+   standing strip; amber from the theme; one sentence, at most one button (K6: two in the road's «late», Restart now and Cancel), no close
+   control; it wraps on a phone. Its dialog's words are lists under small heads. */
 #pod-update-strip {
   display: flex; align-items: center; justify-content: center; gap: 10px;
   padding: 5px 12px; font-size: 12px; flex-shrink: 0; text-align: center; flex-wrap: wrap;

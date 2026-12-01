@@ -16892,4 +16892,22 @@ export default {
   "A stopped conversation is resumed when something is delivered to it: the report of a task this restart cut, a reminder, a message from another conversation. This is the same rule as after any restart.": "当有东西送达一个已停下的对话时，它会被恢复：被这次重启中断的任务报告、提醒、另一个对话发来的消息。这与任何一次重启后的规则相同。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "This page reconnects by itself when the restart is over. It says so if that takes more than 20 minutes.": "重启结束后，这个页面会自己重新连接。如果超过 20 分钟，它会告诉你。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
   "This page reconnects by itself when the restart is over, usually in about {m} minutes. It says so if that takes more than 20 minutes.": "重启结束后，这个页面会自己重新连接，通常大约 {m} 分钟。如果超过 20 分钟，它会告诉你。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Restart allowed. Asking for it now; it begins within seconds.": "已允许重启。正在申请，几秒内开始。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "Restart allowed. It begins as soon as the update service can take it.": "已允许重启。更新服务一有空就会开始。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "VibeSpace is restarting for the update. This page comes back by itself. A restart already on its way cannot be called back.": "VibeSpace 正在为更新重启。这个页面会自己恢复。已经开始的重启无法撤回。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "VibeSpace is restarting for the update. This page comes back by itself, usually in about {m} minutes. A restart already on its way cannot be called back.": "VibeSpace 正在为更新重启。这个页面会自己恢复，通常大约 {m} 分钟。已经开始的重启无法撤回。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "The restart may be starting. If it does, this page comes back by itself.": "重启可能正在开始。如果开始了，这个页面会自己恢复。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "The update service did not answer. This VibeSpace runs as before; it is asked again shortly.": "更新服务没有回应。这个 VibeSpace 照常运行；稍后会再次询问。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "The update service said no: {why}. Nothing stopped.": "更新服务拒绝了：{why}。什么都没有停止。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "Nothing stopped.": "什么都没有停止。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "The restart did not start in time. Nothing stopped.": "重启没有按时开始。什么都没有停止。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "Restart now": "立即重启",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "it does not know this VibeSpace": "它不认识这个 VibeSpace",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "this VibeSpace's clock does not match": "这个 VibeSpace 的时钟对不上",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "the update has changed": "更新已经变了",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "updates are paused for now": "更新暂时停止了",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "the update is not prepared for this VibeSpace yet": "这个 VibeSpace 的更新还没准备好",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "the update round is closed": "这一轮更新已经结束",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "it could not find this VibeSpace": "它找不到这个 VibeSpace",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "Allow the restart": "允许重启",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
 };
