@@ -11651,6 +11651,12 @@ export default {
   "It came through a passkey in an agent browser.": "エージェントブラウザのパスキー経由です", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through a vault door.": "保管庫の入口のひとつ経由です", // lane lg-vault-file r6891: the daily failing card, flat words
   "Its last answer was the code “{code}”.": "最後の応答はコード「{code}」でした", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Its last answer was:": "最後の応答：", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
+  "{who} used “{name}” — refused": "{who} がキー「{name}」を使おうとして拒否されました", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
+  "“{name}” was refused": "キー「{name}」は拒否されました", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
+  "{who} used an automation key — refused": "{who} が自動化キーを使おうとして拒否されました", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
+  "An automation key was refused": "自動化キーは拒否されました", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
+  "a conversation it did not name": "指定されていない会話", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
   "The credentials VibeSpace stores (accounts, mounts, channels, integrations, app logins, passkeys, the links to paired machines, the relay and voice sign-ins) stay locked until you enter the second password — after every restart and every lock.": "VibeSpace が保存している認証情報（アカウント、マウント、チャンネル、連携、アプリのログイン、パスキー、ペアリング済みマシンの接続、リレーと音声のサインイン）は、第二パスワードを入力するまでロックされたままです — 再起動とロックのたびに。", // lane vault-e2e-password (r2: machines, relay, voice; every lock)
   "Second password": "第二パスワード", // lane vault-e2e-password
   "Unlock": "ロック解除", // lane vault-e2e-password

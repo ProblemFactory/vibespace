@@ -127,6 +127,12 @@ const FAIL_CODE_WORDS = Object.freeze({
   vault_not_set_up: 'The vault is not set up yet', already_set_up: 'The vault is already set up', busy: 'The vault is being set up — try again in a moment', human_only: 'Only a person can do this',
 });
 const FAIL_CODE_ANY = i18nKey('Its last answer was the code “{code}”.');
+/** 主开发 r7136 (2): a WORDED last answer is drawn under ITS FRAME, as the unworded one is — the page's own sentence alone read as an
+ *  instruction to the person; this lead line says it was the caller's last answer. */
+const FAIL_ANSWER_LEAD = i18nKey('Its last answer was:');
+/** r7136 (1): a door's or a code's name is looked up among the table's OWN names only — a name like an inherited property
+ *  (constructor, toString) is no row, never a function in a line (the store would refuse the whole card). */
+const ownWord = (table, name) => (Object.prototype.hasOwnProperty.call(table, name) ? table[name] : null);
 /** The callers' own English fallbacks for «no name» (the census: every fallback-shaped literal an actor of noteUse can carry). */
 const FAIL_FALLBACKS = Object.freeze(['a conversation', 'a job', 'someone', 'someone on this instance', 'an unnamed caller', 'An agent']);
 
@@ -158,18 +164,20 @@ function failEntryLine(entry) {
   if (kind === 'agent') { const t = failClean(n.slice(n.lastIndexOf('/') + 1), 64); return t ? { key: FAIL_ENTRY.agent, params: { thing: t } } : { key: FAIL_ENTRY.none }; }
   const store = /^(?:\.([a-z][a-z-]*)-key|([a-z][a-z-]*)\.key)$/.exec(n);
   if (store) { const id = (store[1] || store[2]).replace(/^browser-/, ''); return FAIL_ENTRY[`store-${id}`] ? { key: FAIL_ENTRY[`store-${id}`] } : { key: FAIL_ENTRY['store-other'], params: { thing: id } }; }
-  const t = failClean(n, 80);
-  return kind ? { key: FAIL_ENTRY.secret, params: { thing: t } } : t ? { key: FAIL_ENTRY.named, params: { thing: t } } : { key: FAIL_ENTRY.none };
+  // r7136 (4): a kind's own entry is named WITHOUT its kind prefix (the line's word already says the kind) — «smtp-relay», never «secret:smtp-relay»
+  const t = failClean(kind ? n.slice(n.indexOf(':') + 1) : n, 80);
+  return kind ? (t ? { key: FAIL_ENTRY.secret, params: { thing: t } } : { key: FAIL_ENTRY.none }) : t ? { key: FAIL_ENTRY.named, params: { thing: t } } : { key: FAIL_ENTRY.none };
 }
 function failingCardWords(c) {
   const pw = c.entry === VU.VAULT_ENTRY && c.by === 'human';
   const { cls, name } = failWho(c), n = Number(c.n) || 0;
   const head = pw ? (name ? { key: FAIL_PW_HEAD.named, params: { who: name, n } } : { key: FAIL_PW_HEAD.anon, params: { n } })
     : (name && FAIL_HEAD[cls].named ? { key: FAIL_HEAD[cls].named, params: { who: name, n } } : { key: FAIL_HEAD[cls].anon, params: { n } });
-  const door = { key: FAIL_DOOR[c.door] || FAIL_DOOR.any };
+  const door = { key: ownWord(FAIL_DOOR, String(c.door || '')) || FAIL_DOOR.any };
   const code = String(c.outcome || '');
-  const answer = pw && code === 'wrong_password' ? null : FAIL_CODE_WORDS[code] ? { key: FAIL_CODE_WORDS[code] } : { key: FAIL_CODE_ANY, params: { code } };   // the second password's head already says «wrong»
-  const lines = [...(pw ? [] : [failEntryLine(c.entry)]), door, ...(answer ? [answer] : []), { key: pw ? FAILING_PW_HINT : FAILING_ONCE }];
+  const worded = ownWord(FAIL_CODE_WORDS, code);
+  const answer = pw && code === 'wrong_password' ? null : worded ? [{ key: FAIL_ANSWER_LEAD }, { key: worded }] : [{ key: FAIL_CODE_ANY, params: { code } }];   // the second password's head already says «wrong»
+  const lines = [...(pw ? [] : [failEntryLine(c.entry)]), door, ...(answer || []), { key: pw ? FAILING_PW_HINT : FAILING_ONCE }];
   const who = VB.actorName(c.actor, c.by === 'job' ? 'a job' : c.by === 'human' ? 'someone' : 'a conversation');   // THE IDENTITY's words — the release's, byte for byte
   return { pw, urgency: pw ? 'urgent' : 'high', text: `${FAILING_TEXT} — ${who}: ${VU.entryLabel(c.entry)}`, detail: lines.map(VB.english).join('\n'), i18n: { text: head, detail: lines } };
 }
@@ -296,4 +304,4 @@ function createVaultAttention({ userTodos = null, now = () => Date.now(), log = 
 
 module.exports = { wireVaultHooks, blockedItemWords, WAITING_TEXT, MORE_PLUS, createVaultAttention, SIGNED_OUT_CODE, VAULT_INBOX_KEY, RELOCK_TEXT, LOCKED_TEXT, VAULT_ITEM_TEXT, BLOCKED_TEXT, NOTHING_YET, ROW_LINE, MORE_LINE,
   FAILING_TEXT, FAILING_LINE, FAILING_PW_LINE, FAILING_DOOR, FAILING_ONCE, FAILING_PW_HINT,
-  failingCardWords, FAIL_HEAD, FAIL_PW_HEAD, FAIL_ENTRY, FAIL_DOOR, FAIL_CODE_WORDS, FAIL_CODE_ANY, FAIL_FALLBACKS };   // lane lg-vault-file r6891: the card's flat words   // lane vault-use-law: the daily-failure card
+  failingCardWords, FAIL_HEAD, FAIL_PW_HEAD, FAIL_ENTRY, FAIL_DOOR, FAIL_CODE_WORDS, FAIL_CODE_ANY, FAIL_ANSWER_LEAD, FAIL_FALLBACKS };   // lane lg-vault-file r6891: the card's flat words   // lane vault-use-law: the daily-failure card

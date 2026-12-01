@@ -457,6 +457,16 @@ const USE_FAIL_CAUSES = Object.freeze({
 // door (ONE i18n sentence per cause — a param is never translated); the rest (the hour's count, the last target, the last
 // caller) sit under the fold. The English sentence the store dedupes by = the head + the cause, so one hour's failures of
 // one (key, verb, reason) stay ONE item, as before. The locked line says WHERE in a person's words: Unlock… (test-vault-words).
+/** 主开发 r7136 (the lane's find of the failing card's class): a verb the automation keys' table does not word is NOT named in the head
+ *  (its raw id read as a command) — these heads say the refusal without it; the raw id stays in the card's English identity only. */
+const USE_FAIL_HEADS_NO_VERB = Object.freeze({
+  named: i18nKey('{who} used “{name}” — refused'),
+  key: i18nKey('“{name}” was refused'),
+  who: i18nKey('{who} used an automation key — refused'),
+  none: i18nKey('An automation key was refused'),
+});
+/** …and a cause whose target was not named says so in words, never a bare «—» */
+const USE_FAIL_NO_TARGET = i18nKey('a conversation it did not name');
 const USE_FAIL_HEADS = Object.freeze({
   named: i18nKey('{who} used “{name}” for “{verb}” — refused'),
   key: i18nKey('“{name}” was refused for “{verb}”'),
@@ -509,14 +519,17 @@ function useFailCard({ name = null, verb = null, verbLabel = null, target = null
   const tg = String((next && next.target) || target || '—').slice(0, 80);
   const caller = String((next && next.who) || who || '').slice(0, 80);
   const verbWords = verbLabel ? { key: String(verbLabel).slice(0, 120) } : v;
-  const head = { key: name ? (caller ? USE_FAIL_HEADS.named : USE_FAIL_HEADS.key) : caller ? USE_FAIL_HEADS.who : USE_FAIL_HEADS.none,
-    params: { ...(caller ? { who: caller } : {}), ...(name ? { name: String(name).slice(0, 80) } : {}), verb: verbWords } };
+  const HEADS = verbLabel ? USE_FAIL_HEADS : USE_FAIL_HEADS_NO_VERB;   // r7136: an unworded verb is not drawn (see USE_FAIL_HEADS_NO_VERB)
+  const head = { key: name ? (caller ? HEADS.named : HEADS.key) : caller ? HEADS.who : HEADS.none,
+    params: { ...(caller ? { who: caller } : {}), ...(name ? { name: String(name).slice(0, 80) } : {}), ...(verbLabel ? { verb: verbWords } : {}) } };
+  const identityHead = { key: name ? (caller ? USE_FAIL_HEADS.named : USE_FAIL_HEADS.key) : caller ? USE_FAIL_HEADS.who : USE_FAIL_HEADS.none, params: { ...head.params, verb: verbWords } };   // the release's identity words (the store's dedupe key)
   const line = name && code === 'not_granted' && USE_FAIL_REACH_LINES[reach] ? USE_FAIL_REACH_LINES[reach] : !name && USE_FAIL_NAMELESS[code] ? USE_FAIL_NAMELESS[code] : USE_FAIL_LINES[code] || null;
-  const cause = line ? { key: line, params: { target: tg } } : null;
+  const cause = line ? { key: line, params: { target: (next && next.target) || target ? tg : { key: USE_FAIL_NO_TARGET } } } : null;
+  const identityCause = line ? { key: line, params: { target: tg } } : null;   // the release's identity words (the store's dedupe key: «—»)
   const detail = [...(cause ? [cause] : []), { key: i18nKey('{n} refused within the hour'), params: { n: (next && next.n) || 0 } }];
   if (next && next.lastTarget && next.lastTarget !== tg) detail.push({ key: i18nKey('Last: {target}'), params: { target: next.lastTarget } });
   if (next && next.lastWho && next.lastWho !== caller) detail.push({ key: i18nKey('Last asked by {who}'), params: { who: next.lastWho } });
-  return { text: head, detail, english: cause ? `${fillWords(head)}. ${fillWords(cause)}` : fillWords(head) };
+  return { text: head, detail, english: identityCause ? `${fillWords(identityHead)}. ${fillWords(identityCause)}` : fillWords(identityHead) };   // r7136: the identity the release's, byte for byte
 }
 /** The rotate suggestion's words: an agent stored a value it had seen (q-043 §9 put) — ONE card per entry, filed when it
  *  is stored; once answered it never comes back by itself. */
@@ -593,5 +606,5 @@ module.exports = {
   inventoryOf, searchRows, SEARCHED_FIELDS, SORTS, sortRows, REVEAL_MS, REVEAL_PACE_MAX, REVEAL_PACE_CEILING, REVEAL_PACE_MS, CLIPBOARD_CLEAR_MS, PAGE_RE, revealVerdict, paceVerdict, codePaceVerdict, countdownText,
   // lane vault-window-v2 (design q-047 §3): the purposes, the provenance, the state chips, the window's view, the band, the two producers' rules
   ORIGINS, PURPOSES, PURPOSE_IDS, purposeOf, groupByPurpose, PROVENANCES, PROVENANCE_IDS, PROVENANCE_FILTERS, provenanceOf, provenanceFilterOf, EXPIRY_WARN_MS, stateChipsOf, viewOf,
-  BAND_MAX, bandItemsOf, bandDoorsOf, USE_FAIL_CAUSES, USE_FAIL_MERGE_MS, USE_FAIL_HEADS, USE_FAIL_LINES, USE_FAIL_REACH_LINES, USE_FAIL_NAMELESS, useFailVerdict, useFailCard, rotateCard, keysRevokedCard,
+  BAND_MAX, bandItemsOf, bandDoorsOf, USE_FAIL_CAUSES, USE_FAIL_MERGE_MS, USE_FAIL_HEADS, USE_FAIL_HEADS_NO_VERB, USE_FAIL_NO_TARGET, USE_FAIL_LINES, USE_FAIL_REACH_LINES, USE_FAIL_NAMELESS, useFailVerdict, useFailCard, rotateCard, keysRevokedCard,
 };

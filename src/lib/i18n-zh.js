@@ -11600,38 +11600,38 @@ export default {
   "Nothing has been refused yet — whatever the lock stops is named here as it happens.": "还没有操作被拒绝 — 锁定挡住的每一项都会随时列在这里", // lane vault-locked-refusal-notice: the item's detail before any refusal
   "{who} — {what}": "{who} — {what}", // lane vault-locked-refusal-notice: one blocked caller and what it was refused
   "…and {n} more, refused while it is locked": "……另有 {n} 项在锁定期间被拒绝", // lane vault-locked-refusal-notice: past the item's lines
-  "{who} was refused {what} {n} times in a day — the vault handed nothing out. Look at what it is doing.": "{who} 一天内 {n} 次被拒绝使用 {what} — 保险库什么都没有交出。看看它在做什么", // lane vault-use-law: the daily-failure card (design q-043 D7)
+  "{who} was refused {what} {n} times in a day — the vault handed nothing out. Look at what it is doing.": "{who} 一天内 {n} 次被拒绝使用 {what} — 保险库什么都没有交出。看看在做什么", // lane vault-use-law: the daily-failure card (design q-043 D7)
   "{who} entered a wrong second password {n} times in a day.": "{who} 一天内输错第二密码 {n} 次", // lane vault-use-law: the daily-failure card (design q-043 D7)
   "Through {door}; the last answer was {code}.": "经由 {door}；最后一次的回答是 {code}", // lane vault-use-law: the daily-failure card (design q-043 D7)
   "Filed once a day for this caller and this entry — mark it done when you have looked.": "同一调用方与同一条目每天只提醒一次 — 看过后标记为完成", // lane vault-use-law: the daily-failure card (design q-043 D7)
   "If it was not you: lock the vault and change the sign-in password.": "如果不是你：锁定保险库，并更改登录密码", // lane vault-use-law: the daily-failure card (design q-043 D7)
-  "Conversation “{who}” was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "对话「{who}」一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看它在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
-  "A conversation was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "一个对话一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看它在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
-  "Background job “{who}” was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "后台任务「{who}」一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看它在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
-  "A background job was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "一个后台任务一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看它在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
-  "Automation key “{who}” was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "自动化密钥「{who}」一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看它在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
-  "An automation key was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "一个自动化密钥一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看它在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
-  "Someone at {who} was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "来自 {who} 的人一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看它在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
-  "Someone on this instance was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "这个实例上的某人一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看它在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
-  "VibeSpace itself was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "VibeSpace 自身一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看它在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Conversation “{who}” was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "对话「{who}」一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
+  "A conversation was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "一个对话一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Background job “{who}” was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "后台任务「{who}」一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
+  "A background job was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "一个后台任务一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Automation key “{who}” was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "自动化密钥「{who}」一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
+  "An automation key was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "一个自动化密钥一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Someone at {who} was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "来自 {who} 的人一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Someone on this instance was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "这个实例上的某人一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
+  "VibeSpace itself was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "VibeSpace 自身一天内 {n} 次被拒绝 — 保险库什么都没有交出。看看在做什么", // lane lg-vault-file r6891: the daily failing card, flat words
   "Someone at {who} entered a wrong second password {n} times in a day.": "来自 {who} 的人一天内输错第二密码 {n} 次", // lane lg-vault-file r6891: the daily failing card, flat words
   "Someone on this instance entered a wrong second password {n} times in a day.": "这个实例上的某人一天内输错第二密码 {n} 次", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for the second password.": "它要的是第二密码", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for the stored values.": "它要的是保存的值", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for a machine link token.": "它要的是一个机器链路令牌", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for a sealed file key.": "它要的是一个加密文件的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for an automation key.": "它要的是一个自动化密钥", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for the agent secret “{thing}”.": "它要的是 agent 机密「{thing}」", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for the key of the accounts store.": "它要的是账号存储的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for the key of the mounts store.": "它要的是挂载存储的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for the key of the integrations store.": "它要的是集成存储的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for the key of the channels store.": "它要的是渠道存储的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for the key of the app secrets store.": "它要的是应用机密存储的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for the key of the passkeys store.": "它要的是通行密钥存储的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for the key of the store “{thing}”.": "它要的是存储「{thing}」的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for the stored secret “{thing}”.": "它要的是保存的机密「{thing}」", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for “{thing}”.": "它要的是「{thing}」", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It asked for a stored value.": "它要的是一个保存的值", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the second password.": "要的是第二密码", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the stored values.": "要的是保存的值的列表", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for a machine link token.": "要的是一个机器链路令牌", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for a sealed file key.": "要的是一个加密文件的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for an automation key.": "要的是一个自动化密钥", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the agent secret “{thing}”.": "要的是 agent 机密「{thing}」", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the accounts store.": "要的是账号存储的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the mounts store.": "要的是挂载存储的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the integrations store.": "要的是集成存储的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the channels store.": "要的是渠道存储的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the app secrets store.": "要的是应用机密存储的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the passkeys store.": "要的是通行密钥存储的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the store “{thing}”.": "要的是存储「{thing}」的密钥", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the stored secret “{thing}”.": "要的是保存的机密「{thing}」", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for “{thing}”.": "要的是「{thing}」", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for a stored value.": "要的是一个保存的值", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through the vault’s setup.": "经由保险库的设置", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through the vault’s unlock.": "经由保险库的解锁", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through a change of the second password.": "经由修改第二密码", // lane lg-vault-file r6891: the daily failing card, flat words
@@ -11643,7 +11643,7 @@ export default {
   "It came through a website sign-in in an agent browser.": "经由 agent 浏览器里的网站登录", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through an agent browser’s proxy.": "经由 agent 浏览器的代理", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through a background job’s start.": "经由后台任务的启动", // lane lg-vault-file r6891: the daily failing card, flat words
-  "It came through running a command with its secrets.": "经由用它的机密运行命令", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through running a command with its secrets.": "经由带机密运行命令", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through a paste box.": "经由一个粘贴框", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through an agent storing a value it made.": "经由 agent 保存它生成的值", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through an agent storing a value it was given.": "经由 agent 保存别人给它的值", // lane lg-vault-file r6891: the daily failing card, flat words
@@ -11652,6 +11652,12 @@ export default {
   "It came through a passkey in an agent browser.": "经由 agent 浏览器里的通行密钥", // lane lg-vault-file r6891: the daily failing card, flat words
   "It came through a vault door.": "经由保险库的一个入口", // lane lg-vault-file r6891: the daily failing card, flat words
   "Its last answer was the code “{code}”.": "最后一次的回答是代码「{code}」", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Its last answer was:": "最后一次的回答是：", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
+  "{who} used “{name}” — refused": "{who} 用 key「{name}」被拒", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
+  "“{name}” was refused": "key「{name}」被拒", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
+  "{who} used an automation key — refused": "{who} 用自动化 key 被拒", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
+  "An automation key was refused": "自动化 key 被拒", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
+  "a conversation it did not name": "一个未指明的对话", // 主开发 r7136: the failing card's follow (a worded answer's frame; the use-failed card's unworded verb or target)
   "The credentials VibeSpace stores (accounts, mounts, channels, integrations, app logins, passkeys, the links to paired machines, the relay and voice sign-ins) stay locked until you enter the second password — after every restart and every lock.": "VibeSpace 保存的凭据（账号、挂载、渠道、集成、应用登录、通行密钥、已配对机器的连接、中继与语音登录）在你输入第二密码之前一直锁着——每次重启、每次锁定之后都是。", // lane vault-e2e-password (r2: machines, relay, voice; every lock)
   "Second password": "第二密码", // lane vault-e2e-password
   "Unlock": "解锁", // lane vault-e2e-password
