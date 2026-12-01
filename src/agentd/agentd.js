@@ -1681,7 +1681,7 @@ const pipeSessions = {
   // session forever (keeper parity: vibespace-remote-keeper does the same).
   _adopt(sid, m) {
     try {
-      if (!m.startTime) {
+      if (!m.startTime && m.birth !== 'unread') {   // B-0bd4 U1: a birth SAID unread at the spawn is never minted later (the rest of this minting: U2)
         const st = pidStartTime(m.childPid);
         if (st) { m.startTime = st; fs.writeFileSync(this._paths(sid).meta, JSON.stringify(m)); }
       }
