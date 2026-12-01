@@ -124,6 +124,8 @@ function startTokenOf(pid, io, own) {   // io = { read, ps, procfs } — a suite
   return { token: '', unread: true };
 }
 function startToken(pid) { return startTokenOf(pid).token; }
+/** This box's boot id ('' with no procfs) — recorded beside a token: a reboot ends every process a record names. */
+function bootToken() { try { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf-8').trim(); } catch { return ''; } }
 function tokenVerdict(pid, token, bootId, io) {
   if (!(Number(pid) > 1) || !token) return 'unknown-identity';
   if (bootId) { const b = bootToken(); if (b && b !== bootId) return 'gone'; }
