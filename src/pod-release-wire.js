@@ -23,6 +23,9 @@
  * of the last accepted time is gone — a replayed request can only ask AGAIN for the pod that asked: the signature binds the
  * name, the id, the time and the word, and the act is that row's own release, once a target. That is the design, not a gap:
  * no stored file is added to «fix» it (a file of times would be a store the service does not keep).
+ *
+ * WHAT A CALLER CAN LEARN, SAID PLAINLY (r6866): a caller can TIME which names have a row (a name with no row is refused before
+ * any signature check; one with a row costs a verify). An instance's name is no secret here: it is the instance's own host name.
  */
 
 const PATH = '/v1/release';
@@ -41,7 +44,9 @@ const REPLY_FIELDS = Object.freeze(['v', 'state', 'code']);
 const WHO_RE = /^[a-z0-9](?:[a-z0-9-]{0,51}[a-z0-9])?$/;
 // the target's id — EQUAL to src/pod-update-model.js ID_RE (copied: this file requires nothing; its suite holds them equal)
 const ID_RE = /^[a-z0-9](?:[a-z0-9.-]{0,38}[a-z0-9])?$/;
-const SIG_RE = /^[A-Za-z0-9+/]{86}==$/;                    // the base64 of a 64-byte Ed25519 signature
+// the base64 of a 64-byte Ed25519 signature, in its ONE spelling (r6866 (1)): the 86th character carries only 2 bits, so it is
+// one of the canonical four — sixteen spellings of one signature would all decode to the same bytes
+const SIG_RE = /^[A-Za-z0-9+/]{85}[AQgw]==$/;
 const KEY_RE = /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/;  // the base64 of 32 bytes (a seed or a public key)
 const NAME_RE = /^[a-z]{1,8}$/;                            // a field's name: own, plain — never «__proto__», never escaped
 const PKCS8_ED25519 = '302e020100300506032b657004220420';  // the fixed DER head of an Ed25519 private key, before its seed
@@ -111,13 +116,14 @@ function shapeOf(input) {
   if (!p || p.size !== FIELDS.length || [...p.keys()].some((k) => !FIELDS.includes(k))) return null;
   const f = { v: p.get('v'), who: p.get('who'), id: p.get('id'), t: p.get('t'), say: p.get('say'), sig: p.get('sig') };
   if (!fieldsOk(f)) return null;
-  return { who: f.who, sig: f.sig, line: signedLine(f), id: f.id, t: f.t, say: f.say };
+  return Object.freeze({ who: f.who, sig: f.sig, line: signedLine(f), id: f.id, t: f.t, say: f.say });
 }
 
 /** THE CHECK STAGE (r6848 (b): the order is a law): the row's key BY THE NAME, the signature over the line — reading the
  *  name, the line and the signature ONLY; id, t and say are read only once the signature holds. → the proven fields | the
  *  one refusal */
-function verifiedOf(shaped, { pubOf, crypto }) {
+function verifiedOf(shaped, opts) {
+  const { pubOf, crypto } = opts || {};   // r6866 (3): no options at all, or null in their place: the one refusal, never a throw
   let pub = null;
   try { pub = pubOf(shaped.who); } catch { pub = null; }
   if (typeof pub !== 'string' || !KEY_RE.test(pub)) return NOT_KNOWN;
@@ -128,10 +134,10 @@ function verifiedOf(shaped, { pubOf, crypto }) {
 }
 
 /** THE OPEN: the cap, the strict shape, the row's key by the name, the signature — then the fields. One refusal for all. */
-function openRequest(input, { pubOf, crypto } = {}) {
+function openRequest(input, opts) {
   const shaped = shapeOf(input);
   if (!shaped) return NOT_KNOWN;
-  return verifiedOf(shaped, { pubOf, crypto });
+  return verifiedOf(shaped, opts);
 }
 
 /** THE WINDOW: within WINDOW_MS of the service's clock AND newer than the last time accepted for the row → 'ok' | 'clock' */
@@ -186,6 +192,6 @@ function parseReply(input) {
 module.exports = {
   PATH, METHOD, TAG, REQUEST_MAX, REPLY_MAX, WINDOW_MS, SAYS, REPLY_STATES, REPLY_CODES, FIELDS,
   WHO_RE, ID_RE, SIG_RE, KEY_RE,
-  signedLine, buildRequest, shapeOf, verifiedOf, openRequest, timeVerdict, buildReply, parseReply,
+  signedLine, buildRequest, flatPairs, shapeOf, verifiedOf, openRequest, timeVerdict, buildReply, parseReply,
   keyOfSeed, keyOfPublic, publicOfSeed,
 };

@@ -18319,7 +18319,7 @@ The owner chose THE STANDING SERVICE: a pod whose person agreed CALLS a small se
 | `id` | the target's id, its pattern EQUAL to src/pod-update-model.js's |
 | `t` | milliseconds, a safe integer |
 | `say` | `'go'` (a closed list) |
-| `sig` | the base64 of a 64-byte Ed25519 signature |
+| `sig` | the base64 of a 64-byte Ed25519 signature, in its ONE spelling: `^[A-Za-z0-9+/]{85}[AQgw]==$` (the 86th character carries 2 bits, r6866) |
 
 **THE ONE SIGNED LINE.** `signedLine` = `[TAG, who, id, t, say].join('\n')`, with `TAG` `'vibespace-pod-release/1'`. It is pinned byte for byte by the suite.
 
@@ -18339,6 +18339,8 @@ The check reads the name, the line and the signature ONLY. `id`, `t` and `say` a
 
 In either, a replayed request can only ask AGAIN for the pod that asked. The signature binds the name, the id, the time and the word, and the act is that row's own release, once a target. This is the design, NOT a gap: do not «fix» it with a stored file of times (the service keeps no store).
 
+**WHAT A CALLER CAN LEARN, SAID PLAINLY (r6866).** A caller can TIME which names have a row: a name with no row is refused before any signature check, while one with a row costs a verify. An instance's name is no secret here: it is the instance's own host name.
+
 **THE REPLY.** `{ v: 1, state, code? }`, at most 256 bytes, unsigned (the service holds no key):
 - states: `released`, `maybe`, `held`, `refused`;
 - codes: `not-known`, `clock`, `not-the-target`, `paused`, `not-staged`, `closed`, `gone`, ONLY with `refused`.
@@ -18347,7 +18349,17 @@ In either, a replayed request can only ask AGAIN for the pod that asked. The sig
 
 **THE KEYS.** The seed and a row's public key are each the 44-character base64 of 32 raw bytes, taken through the fixed Ed25519 PKCS#8 and SPKI heads (`keyOfSeed`, `keyOfPublic`, `publicOfSeed`). The runtime's acceptance of the raw seed is settled by the suite.
 
-**THE GATES.** scripts/test-pod-release-wire.mjs, fast, with every seed, key and signature made at run time. Its eight red controls:
+**THE PARSE's OWN REFUSALS (r6866).** `flatPairs` is exported for its suite, and each refusal has an exact-bytes leg at the parse itself:
+- an escape in a name or a value;
+- a leading zero, a decimal point, an exponent, minus zero, seventeen digits;
+- a byte order mark;
+- a trailing comma;
+- a nested value;
+- the name pattern.
+
+The byte road's cap has its own. The open fails CLOSED with no options or null, and the shaped result is frozen.
+
+**THE GATES.** scripts/test-pod-release-wire.mjs, fast, with every seed, key and signature made at run time. Its eighteen red controls are the eight below and the ten of r6866 (a second spelling of the signature, a parse that decodes escapes, a loose number reader, a skipped byte order mark, a closing comma, a skipped nested object, any name, the byte road without its cap, an open that throws on null, an unfrozen shape). The eight:
 - an open without its verify (forged, neighbour);
 - no cap;
 - extra fields taken;

@@ -14,6 +14,10 @@
 // §6 THE REPLY: the closed lists, the 256-byte cap, a code only with «refused»; anything else parses to null (the pod's
 //    «unreached»). RED: a reply parser that passes an unknown word.
 // §7 PURE: no require, import, process, clock, timer or socket in the module's code.
+// §8 r6866: the signature's ONE spelling (its 86th character from the canonical four); each of the parser's own refusals at the
+//    parse itself with exact bytes and a red that removes exactly it (an escape in a name or a value; the number forms; a byte
+//    order mark; a trailing comma; a nested value; the name pattern; the byte road's cap); the open fails CLOSED with no options
+//    or null; the shaped result frozen.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -169,6 +173,64 @@ console.log('§7 PURE: the module requires nothing and has no clock, timer or so
   ok(/\n\s*'src\/pod-release-wire\.js', \/\/ /.test(arch), 'it stands in test-architecture\'s PURE list');
 }
 
-for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 8 })) ok(row.pass, row.name, row.detail);
+// ═══ §8 r6866: ONE SPELLING, THE PARSER's OWN REFUSALS, FAIL CLOSED, FROZEN ═══
+console.log('§8 r6866: the signature\'s one spelling; each of the parser\'s own refusals at the parse itself; fail closed; frozen');
+{
+  const BS = String.fromCharCode(92), BOM = String.fromCharCode(0xfeff);
+  const text = W.buildRequest(REQ, ADA, crypto), body = JSON.parse(text);
+  // (1) THE SIGNATURE's ONE SPELLING: the 86th character carries 2 bits — a sibling spelling decodes to the SAME bytes
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const last = body.sig[85], sibling = body.sig.slice(0, 85) + B64[B64.indexOf(last) + 1] + '==';
+  ok(['A', 'Q', 'g', 'w'].includes(last) && Buffer.from(sibling, 'base64').equals(Buffer.from(body.sig, 'base64')), 'the runtime writes the canonical spelling, and a sibling spelling decodes to the same 64 bytes (the premise)', { last, sibling: sibling.slice(-3) });
+  const siblingBody = JSON.stringify({ ...body, sig: sibling });
+  ok(same(W.openRequest(siblingBody, { pubOf, crypto }), NOT_KNOWN) && W.openRequest(text, { pubOf, crypto }).ok === true, 'r6866 (1): ONE text a request — the sibling spelling of a valid signature ⇒ not-known; the canonical one opens');
+  const anySpelling = mutant('const SIG_RE = /^[A-Za-z0-9+/]{85}[AQgw]==$/;', 'const SIG_RE = /^[A-Za-z0-9+/]{86}==$/;', 'sig-any-spelling');
+  ok(anySpelling.openRequest(siblingBody, { pubOf, crypto }).ok === true, 'RED control: the pattern without the canonical four opens a second text of the same request');
+  // (2) THE PARSER's OWN REFUSALS, each at the parse itself (W.flatPairs), each with a red that removes exactly that refusal
+  const P = W.flatPairs;
+  ok(P('{"v":1,"t":0,"who":"ada"}') instanceof Map && P('{ "v" : 1 ,\n"t":2 }') instanceof Map && P('{}') instanceof Map, 'the controls: a plain object, one with spaces and a newline, the empty object — each parses');
+  const ESC_NAME = '{"' + BS + 'u0076":1}', ESC_VALUE = '{"who":"a' + BS + 'u0064a"}';
+  ok(P(ESC_NAME) === null && P(ESC_VALUE) === null, 'a field NAME written with an escape and an escape INSIDE a value ⇒ refused (the bytes are read as written, never decoded)');
+  const strBody = SRC.split('\n').find((l) => l.includes("const c = s.charCodeAt(j); if (c < 0x20 || c > 0x7e || c === 0x5c) return null;"));
+  const decodes = M.load(REL, anchored(anchored(SRC, strBody, '    for (; j < n && s[j] !== \'"\'; j++) { if (s[j] === String.fromCharCode(92)) j++; }', 'decode-escapes'), '    const v = s.slice(i + 1, j); i = j + 1; return v;', '    let v; try { v = JSON.parse(s.slice(i, j + 1)); } catch { return null; } i = j + 1; return v;', 'decode-escapes'), 'decode-escapes');
+  ok(decodes.flatPairs(ESC_NAME) instanceof Map && decodes.flatPairs(ESC_NAME).get('v') === 1 && decodes.flatPairs(ESC_VALUE).get('who') === 'ada', 'RED control: a parse that DECODES escapes reads «v» and «ada» from bytes that name neither');
+  const NUMS = ['{"t":01}', '{"t":1.0}', '{"t":1e3}', '{"t":-0}', '{"t":12345678901234567}'];
+  ok(NUMS.every((b) => P(b) === null), 'the number forms ⇒ refused: a leading zero, a decimal point, an exponent, minus zero, seventeen digits', NUMS.filter((b) => P(b) !== null));
+  const intLine = SRC.split('\n').find((l) => l.includes('const int = () =>'));
+  const loose = M.load(REL, anchored(SRC, intLine, '  const int = () => { const m = /^-?[0-9][0-9.eE+-]*/.exec(s.slice(i, i + 40)); if (!m) return null; i += m[0].length; const x = Number(m[0]); return Number.isNaN(x) ? null : x; };', 'loose-number'), 'loose-number');
+  ok(NUMS.every((b) => loose.flatPairs(b) instanceof Map), 'RED control: a loose number reader takes all five (01 → 1, 1.0 → 1, 1e3 → 1000, -0, a seventeen-digit value rounded)');
+  ok(P(BOM + '{"v":1}') === null, 'a BYTE ORDER MARK before the brace ⇒ refused');
+  const wsLine = SRC.split('\n').find((l) => l.includes('const ws = () =>'));
+  const bomOk = M.load(REL, anchored(SRC, wsLine, wsLine.replace("(s[i] === ' ' ||", '(s.charCodeAt(i) === 0xfeff || s[i] === \' \' ||'), 'bom-skipped'), 'bom-skipped');
+  ok(bomOk.flatPairs(BOM + '{"v":1}') instanceof Map, 'RED control: a parse that skips the mark takes the body');
+  ok(P('{"v":1,}') === null && P('{,}') === null, 'a TRAILING comma (and a lone one) ⇒ refused');
+  const trailing = mutant("    if (s[i] === ',') { i++; continue; }", "    if (s[i] === ',') { i++; ws(); if (s[i] === '}') { i++; ws(); return i === n ? pairs : null; } continue; }", 'trailing-comma');
+  ok(trailing.flatPairs('{"v":1,}') instanceof Map, 'RED control: a parse that lets a comma close the object takes it');
+  ok(P('{"v":{"x":1}}') === null && P('{"v":[1]}') === null && P('{"v":true}') === null && P('{"v":null}') === null, 'a NESTED value (an object, an array) and the words true / null ⇒ refused');
+  const nested = mutant("    const v = s[i] === '\"' ? str() : int();", "    const v = s[i] === '\"' ? str() : s[i] === '{' ? (() => { let d = 0; for (; i < n; i++) { if (s[i] === '{') d++; else if (s[i] === '}' && --d === 0) { i++; return {}; } } return null; })() : int();", 'nested-value');
+  ok(nested.flatPairs('{"v":{"x":1}}') instanceof Map, 'RED control: a parse that skips a nested object takes the body');
+  const NAMES = ['{"V":1}', '{"__proto__":1}', '{"verylongname":1}', '{"a1":1}', '{"":1}'];
+  ok(NAMES.every((b) => P(b) === null), 'THE NAME PATTERN\'s own refusal, at the parse: an upper-case name, the prototype slot, nine letters, a digit, an empty name', NAMES.filter((b) => P(b) !== null));
+  const anyName = mutant('const NAME_RE = /^[a-z]{1,8}$/;', 'const NAME_RE = /^[^"]*$/;', 'name-any');
+  ok(NAMES.every((b) => anyName.flatPairs(b) instanceof Map), 'RED control: without the name pattern the parse takes all five');
+  // THE BYTE ROAD's CAP: a body handed as BYTES over the cap ⇒ refused, nothing parsed (no key asked)
+  let asked = 0;
+  const big = Buffer.from(text.slice(0, -1) + ' '.repeat(W.REQUEST_MAX + 1 - text.length) + '}');
+  ok(big.length === W.REQUEST_MAX + 1 && same(W.openRequest(big, { pubOf: (w) => { asked++; return pubOf(w); }, crypto }), NOT_KNOWN) && asked === 0, `a body handed as BYTES over the cap (${big.length}) ⇒ not-known, no key asked`);
+  const noByteCap = mutant('    if (input.length > max) return null;\n', '', 'no-byte-cap');
+  ok(noByteCap.openRequest(big, { pubOf, crypto }).ok === true, 'RED control: the byte road without its cap opens the oversized bytes');
+  // (3) FAIL CLOSED: no options at all, or nothing in their place
+  const thrown = (f) => { try { return f(); } catch (e) { return 'threw ' + (e && e.name); } };
+  ok(same(thrown(() => W.openRequest(text)), NOT_KNOWN) && same(thrown(() => W.openRequest(text, null)), NOT_KNOWN) && same(thrown(() => W.openRequest(text, undefined)), NOT_KNOWN) && same(thrown(() => W.verifiedOf(W.shapeOf(text), null)), NOT_KNOWN),
+    'r6866 (3): the open (and the check) with no second argument, undefined or null in its place ⇒ the one refusal, never a throw');
+  const throwsOnNull = mutant('function openRequest(input, opts) {\n  const shaped = shapeOf(input);', 'function openRequest(input, { pubOf, crypto } = {}) {\n  const opts = { pubOf, crypto };\n  const shaped = shapeOf(input);', 'open-destructures');
+  ok(String(thrown(() => throwsOnNull.openRequest(text, null))).startsWith('threw'), 'RED control: the open that destructures its options throws on null');
+  // (4) THE SHAPED RESULT FROZEN
+  ok(Object.isFrozen(W.shapeOf(text)), 'r6866 (4): the shaped result is frozen like the others');
+  const unfrozen = mutant('  return Object.freeze({ who: f.who, sig: f.sig, line: signedLine(f), id: f.id, t: f.t, say: f.say });', '  return { who: f.who, sig: f.sig, line: signedLine(f), id: f.id, t: f.t, say: f.say };', 'shape-unfrozen');
+  ok(!Object.isFrozen(unfrozen.shapeOf(text)), 'RED control: a shape stage that hands out a plain object');
+}
+
+for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 18 })) ok(row.pass, row.name, row.detail);
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
