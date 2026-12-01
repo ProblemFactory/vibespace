@@ -161,7 +161,7 @@ const CODE_WORDS = Object.freeze({
   bad_address: i18nKey('That code names an address this VibeSpace cannot use'),
   expired: i18nKey('That code has expired — ask for a new one'),   // the decode's expiry: the same words as the other side's
   bad_time: i18nKey('This VibeSpace could not read its own clock — nothing was done; try again'),
-  bad_name: i18nKey('A VibeSpace name is needed (1 to 64 characters)'),
+  bad_name: i18nKey('That VibeSpace name is empty or longer than 64 characters'),
   bad_nonce: i18nKey('The code could not be made — nothing was done; try again'),
   bad_request: i18nKey('That ask could not be read — nothing was done'),
   bad_proof: i18nKey('That link could not be proven — nothing was done'),

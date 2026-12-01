@@ -16731,7 +16731,7 @@ export default {
   "That is not a link code — copy the whole code again": "これはリンクのコードではありません — コード全体をもう一度コピーしてください",   // row B-98ea r6970: this side's own refusals, in its own words
   "That code names an address this VibeSpace cannot use": "そのコードが示すアドレスは、この VibeSpace では使えません",   // row B-98ea r6970: this side's own refusals, in its own words
   "This VibeSpace could not read its own clock — nothing was done; try again": "この VibeSpace は自分の時計を読めませんでした — 何もしていません。もう一度試してください",   // row B-98ea r6970: this side's own refusals, in its own words
-  "A VibeSpace name is needed (1 to 64 characters)": "VibeSpace の名前が必要です（1〜64 文字）",   // row B-98ea r6970: this side's own refusals, in its own words
+  "That VibeSpace name is empty or longer than 64 characters": "その VibeSpace の名前は空か、64 文字を超えています",   // row B-98ea r6970: this side's own refusals, in its own words (an outcome — never a need)
   "The code could not be made — nothing was done; try again": "コードを作れませんでした — 何もしていません。もう一度試してください",   // row B-98ea r6970: this side's own refusals, in its own words
   "That ask could not be read — nothing was done": "その依頼を読み取れませんでした — 何もしていません",   // row B-98ea r6970: this side's own refusals, in its own words
   "That link could not be proven — nothing was done": "そのリンクを証明できませんでした — 何もしていません",   // row B-98ea r6970: this side's own refusals, in its own words
