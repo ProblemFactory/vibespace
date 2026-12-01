@@ -1,0 +1,147 @@
+#!/usr/bin/env node
+import { scratch, freePort, deadPort, CHROME_QUIET } from './scratch.mjs';   // FIRST (§113): the scratch import before any other
+// THE VAULT's FOCUS PIN ON THE REAL KERNEL (the owner's word 2026-12-01; 主开发 r7052 / r7070; the contract
+// int359/board/kernel-focus-pin/contract.md) — HEAVY, the integrator's BOX ROW only (r7070): never in a lane's gate, never on a test
+// machine. Its fence, each a NAMED SKIP («SKIPPED: …», which the gate counts as a skip and never as a green, B-4829), never a pass and
+// never a fallback run:
+//   ① the kernel's binary BY ITS PATH ONLY: VIBESPACE_FOCUS_PIN_KERNEL = an absolute path to a regular, executable file (never PATH,
+//     never a plugin's install folder, never a downloaded build, never a stock Chrome)
+//   ② its browser-level session answers VibeSpace.getVersion within 2 s
+//   ③ a first pin taken on the page's password field answers ok with a lease (a stock Chrome is refused by the pin's own answer)
+//   ④ the page's bytes are the copy this suite pins (scripts/fixtures/vault-focus-pin-fixture.html, the kernel side's test page)
+// The browser: a fresh profile under this suite's own scratch root (removed at its end); headless; no extension; the tree's quiet set
+// (scratch.mjs CHROME_QUIET: no background network, no sync, its names rule); a proxy at a closed port; started by this suite and ended by its
+// own handle (scripts/lib/ends-by-identity.mjs endChild), nothing else signalled. The page is served from 127.0.0.1 (the fill's
+// secure-origin rule admits a local host). The value is made at run time and only typed.
+// THE ONE --no-sandbox (主开发 r7152, from the kernel side): an unpacked build with no setuid sandbox helper does not start without it
+// (no debugging port, so the row would be a skip and no reading). It is right for THIS launch only, never the product's and never a
+// launcher's default: the page is this suite's own pinned page from the loopback, every other road goes to a proxy at a closed port,
+// the profile is a scratch one removed at the end, no real site is ever opened, and the binary is taken by its path only.
+// THE LEGS (law 6): the REAL fillVaultElement with the pin's seam (as src/server/browser-dialogs.js builds it): the value typed and read
+// back while the page's own observers record ZERO mutations — RED: today's road (no seam) on the same page records its writes; a focus
+// moved by the page between the pin and the insert: nothing typed, no input event, the release's moved-focus refusal; after each fill
+// the pin is let go (a new pin on the same node is taken at once). A field inside a same-process frame is NOT READ here (the page's
+// frame holds a focus thief, not a field the vault fills).
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import { launchChrome } from './cdp-page-target.mjs';
+import { endChild } from './lib/ends-by-identity.mjs';
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const WebSocket = require(path.join(REPO, 'node_modules/ws'));
+
+const KERNEL_ENV = 'VIBESPACE_FOCUS_PIN_KERNEL';
+const FIXTURE = path.join(REPO, 'scripts/fixtures/vault-focus-pin-fixture.html');
+const FIXTURE_SHA256 = '9cb5dc3b293a3bd304252dadf8b263c8aa23425d6e575b14a4ae37224bcad828';
+let pass = 0, fail = 0;
+const ok = (c, n, e) => { if (typeof n !== 'string') throw new TypeError(`ok(cond, name): the name is a ${typeof n} — the arguments are swapped`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 700) : '')); } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let child = null, server = null, ROOT = null;
+const cleanup = () => { try { if (child) endChild(child, 'SIGKILL'); } catch { } try { server && server.close(); } catch { } try { if (ROOT) fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
+const skip = (why) => { console.log(`SKIPPED: ${why} — nothing judged (the vault's focus pin on the real kernel is the integrator's box row)`); cleanup(); process.exit(0); };
+
+// ① the kernel by its path only
+const KERNEL = String(process.env[KERNEL_ENV] || '');
+if (!KERNEL) skip(`no kernel path (${KERNEL_ENV} is not set)`);
+if (!path.isAbsolute(KERNEL)) skip(`the kernel path is not absolute (${KERNEL_ENV})`);
+let st = null; try { st = fs.statSync(KERNEL); } catch { st = null; }
+if (!st || !st.isFile()) skip(`the kernel path is not a regular file (${KERNEL_ENV})`);
+try { fs.accessSync(KERNEL, fs.constants.X_OK); } catch { skip(`the kernel path is not executable (${KERNEL_ENV})`); }
+// ④ the page is the pinned copy
+const PAGE = fs.readFileSync(FIXTURE);
+if (crypto.createHash('sha256').update(PAGE).digest('hex') !== FIXTURE_SHA256) skip('the kernel side\'s test page differs from the copy this suite pins');
+
+const LF = require(path.join(REPO, 'src/server/browser-login-fill.js'));
+const ENG = require(path.join(REPO, 'src/browser-engines.js'));
+ROOT = scratch('vfp-kernel');
+fs.mkdirSync(ROOT, { recursive: true });
+const PROFILE = path.join(ROOT, 'profile');
+const VALUE = 'Kfp#' + crypto.randomBytes(6).toString('hex');
+
+// the page, from the loopback only
+server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(PAGE); });
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const ORIGIN = `http://127.0.0.1:${server.address().port}`;
+const CDP = await freePort(), CLOSED = await deadPort();
+child = launchChrome(KERNEL, ['--headless=new', '--no-sandbox', ...CHROME_QUIET, '--password-store=basic', '--disable-extensions', `--user-data-dir=${PROFILE}`,   // §47c/d: the quiet set carries the names rule
+  `--remote-debugging-port=${CDP}`, `--proxy-server=127.0.0.1:${CLOSED}`, 'about:blank'],
+  { stdio: ['ignore', 'ignore', 'pipe'], detached: true, env: { ...process.env, HOME: ROOT, XDG_RUNTIME_DIR: ROOT, DISPLAY: '', DBUS_SESSION_BUS_ADDRESS: '' } });
+let version = null;
+const ended = () => child.exitCode !== null || child.signalCode !== null;
+for (let i = 0; i < 150 && !version && !ended(); i++) { try { version = await (await fetch(`http://127.0.0.1:${CDP}/json/version`)).json(); } catch { await sleep(100); } }
+if (!version || !version.webSocketDebuggerUrl) {   // r7152: a start that fails places itself — the browser's own last error lines, kept by the launcher
+  if (ended() && child.stderr && !child.stderr.destroyed) await new Promise((r) => { const t = setTimeout(r, 500); child.stderr.once('close', () => { clearTimeout(t); r(); }); });
+  const how = child.exitCode !== null ? `it ended with code ${child.exitCode}` : child.signalCode !== null ? `it ended by ${child.signalCode}` : version ? 'its port answered with no browser session address' : 'it still runs after 15 s';
+  const last = child.lastLines(8);
+  for (const l of last) console.log(`  · the browser's last error line: ${l}`);
+  skip(`the kernel did not open its debugging port (${how}; ${last.length ? `its last ${last.length} error line(s) above` : 'it wrote no error line'})`);
+}
+const ws = new WebSocket(version.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
+await new Promise((r, e) => { ws.on('open', r); ws.on('error', e); });
+let seq = 0; const pend = new Map();
+ws.on('message', (d) => { const m = JSON.parse(String(d)); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
+const send = (method, params = {}, sessionId = undefined, ms = 5000) => new Promise((resolve) => { const id = ++seq; const t = setTimeout(() => { if (pend.delete(id)) resolve({ timeout: true }); }, ms); pend.set(id, (m) => { clearTimeout(t); resolve(m); }); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+// ② the browser-level session answers the kernel's own hello
+const hello = await send('VibeSpace.getVersion', {}, undefined, 2000);
+if (!hello || hello.timeout || hello.error || !hello.result) skip('the browser-level session does not answer VibeSpace.getVersion within 2 s');
+
+/** a fresh tab on the page, attached (flattened) → {targetId, sid, ev(expr)} */
+async function freshPage() {
+  const ct = await send('Target.createTarget', { url: ORIGIN + '/' });
+  const targetId = ct && ct.result && ct.result.targetId;
+  const at = await send('Target.attachToTarget', { targetId, flatten: true });
+  const sid = at && at.result && at.result.sessionId;
+  await send('Runtime.enable', {}, sid); await send('Page.enable', {}, sid); await send('DOM.enable', {}, sid);
+  const ev = async (expression) => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sid); return r && r.result && r.result.result ? r.result.result.value : undefined; };
+  for (let i = 0; i < 100; i++) { if (await ev('document.readyState === "complete" && !!window.__ev')) break; await sleep(50); }
+  return { targetId, sid, ev };
+}
+const nodeIdOf = async (pg, sel) => { const d = await send('DOM.getDocument', {}, pg.sid); const q = await send('DOM.querySelector', { nodeId: d.result.root.nodeId, selector: sel }, pg.sid); const dn = await send('DOM.describeNode', { nodeId: q.result.nodeId }, pg.sid); return dn.result.node.backendNodeId; };
+const seamOf = (said) => ({
+  take: async (q) => ENG.vaultFocusPinAnswer(await send(ENG.VAULT_FOCUS_PIN_COMMAND, q)),
+  release: async (leaseId) => ENG.vaultFocusPinReleaseAnswer(await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: false, leaseId })),
+  journalCode: (code) => said.push(code),
+});
+const fill = (pg, { seam, guard }) => LF.fillVaultElement({ call: (m, p) => send(m, p, pg.sid), browserCall: (m, p) => send(m, p), targetId: pg.targetId, trackedUrl: ORIGIN + '/', origin: ORIGIN, target: '#pw1',
+  slot: 'current', value: VALUE, secret: true, focusPin: seam || null, ...(guard ? { guardBeforeInsert: guard } : {}) });
+
+try {
+  // ③ the first pin answers ok with a lease
+  const p0 = await freshPage();
+  const first = ENG.vaultFocusPinAnswer(await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: true, targetId: p0.targetId, backendNodeId: await nodeIdOf(p0, '#pw1'), ttlMs: 1000 }));
+  if (!first.ok) skip(`the kernel does not pin (${first.code})`);
+  await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: false, leaseId: first.leaseId });
+
+  console.log('law 6: what the page observes under the pin');
+  const p1 = await freshPage();
+  const said = [];
+  const r1 = await fill(p1, { seam: seamOf(said) });
+  const seen1 = await p1.ev('({ dom: window.__ev.domMutations, frame: window.__ev.iframeMutations, untrusted: window.__ev.untrustedCount, inputs: window.__ev.inputTypes.length, value: document.getElementById("pw1").value })');
+  ok(r1 && r1.ok === true && seen1.value === VALUE && seen1.dom === 0 && seen1.frame === 0 && seen1.untrusted === 0 && said.length === 0,
+    'a pinned fill: the value typed and read back while the page\'s own observers record ZERO mutations (no attribute, no style, no frame touched)', { r1: r1 && { ok: r1.ok, code: r1.code }, seen1, said });
+  const again = ENG.vaultFocusPinAnswer(await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: true, targetId: p1.targetId, backendNodeId: await nodeIdOf(p1, '#pw1'), ttlMs: 1000 }));
+  ok(again.ok === true, 'the pin was let go after the fill: a new pin on the same node is taken at once', again);
+  if (again.ok) await send(ENG.VAULT_FOCUS_PIN_COMMAND, { pinned: false, leaseId: again.leaseId });
+  const p2 = await freshPage();
+  const r2 = await fill(p2, { seam: null });
+  const seen2 = await p2.ev('({ dom: window.__ev.domMutations, frame: window.__ev.iframeMutations })');
+  ok(r2 && r2.ok === true && seen2.dom > 0 && seen2.frame > 0, 'RED control: today\'s road (no seam) on the same page records its writes in the page\'s own observers (the leg above bites)', seen2);
+
+  console.log('a focus moved by the page between the pin and the insert');
+  const p3 = await freshPage();
+  const inputsBefore = await p3.ev('window.__ev.inputTypes.length');
+  const steal = (info) => { if (info && info.stage === 'before-insert') send('Runtime.evaluate', { expression: 'document.getElementById("i1").focus()' }, p3.sid); return { ok: true }; };
+  const r3 = await fill(p3, { seam: seamOf([]), guard: steal });
+  const seen3 = await p3.ev('({ pw: document.getElementById("pw1").value, i1: document.getElementById("i1").value, inputs: window.__ev.inputTypes.length })');
+  ok(r3 && r3.ok === false && r3.code === 'login_form_changed' && /focus moved away/.test(r3.error || '') && r3.insUncertain === false && seen3.pw === '' && seen3.i1 === '' && seen3.inputs === inputsBefore,
+    'the insert answered focus_moved: nothing typed anywhere, no input event, the release\'s moved-focus refusal', { r3: r3 && { ok: r3.ok, code: r3.code, error: r3.error }, seen3, inputsBefore });
+  console.log('  · a field inside a same-process frame: NOT READ here (the page\'s frame holds a focus thief, not a field the vault fills)');
+} finally {
+  try { ws.close(); } catch { }
+  cleanup();
+}
+console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
+process.exit(fail ? 1 : 0);

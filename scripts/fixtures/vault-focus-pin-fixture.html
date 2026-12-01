@@ -1,0 +1,73 @@
+<!-- the kernel side's test page -->
+<!doctype html><html><head><meta charset="utf-8"><style>
+  body { margin: 0; background: #ffffff; font-family: sans-serif; height: 2600px; }
+  .row { padding: 32px; display: flex; gap: 24px; align-items: center; }
+  input, button, select { font-size: 16px; padding: 8px 12px; }
+</style></head><body>
+  <div class="row">
+    <input id="i1" placeholder="short">
+    <input id="i2" value="OldInitial">
+    <input id="pw1" type="password" placeholder="vault-pw">
+    <button id="b1" type="button">Action</button>
+    <iframe id="embedFrame" srcdoc="<!doctype html><input id='innerSteal'><script>window.trySteal = () => { window.focus(); document.getElementById('innerSteal').focus(); };</script>" width="120" height="40"></iframe>
+  </div>
+  <div style="height: 1950px"></div>
+  <button id="bBottom" type="button">Bottom Target</button>
+  <script>
+    window.__ev = {
+      pointermoves: 0,
+      mousedowns: 0,
+      mouseups: 0,
+      holdMs: [],
+      keydowns: 0,
+      keyups: 0,
+      pastes: 0,
+      wheels: 0,
+      untrustedCount: 0,
+      inputTypes: [],
+      iframeMutations: 0,
+      domMutations: 0,
+    };
+    new MutationObserver((list) => {
+      window.__ev.iframeMutations += list.length;
+    }).observe(document.getElementById("embedFrame"), { attributes: true, attributeFilter: ["style", "inert"] });
+    new MutationObserver((list) => {
+      window.__ev.domMutations += list.length;
+    }).observe(document.documentElement, { subtree: true, attributes: true, childList: true });
+    let lastDownTs = 0;
+    window.addEventListener("pointermove", (e) => {
+      if (!e.isTrusted) window.__ev.untrustedCount++;
+      window.__ev.pointermoves++;
+    }, true);
+    window.addEventListener("mousedown", (e) => {
+      if (!e.isTrusted) window.__ev.untrustedCount++;
+      window.__ev.mousedowns++;
+      lastDownTs = performance.now();
+    }, true);
+    window.addEventListener("mouseup", (e) => {
+      if (!e.isTrusted) window.__ev.untrustedCount++;
+      window.__ev.mouseups++;
+      if (lastDownTs > 0) window.__ev.holdMs.push(performance.now() - lastDownTs);
+    }, true);
+    window.addEventListener("keydown", (e) => {
+      if (!e.isTrusted) window.__ev.untrustedCount++;
+      window.__ev.keydowns++;
+    }, true);
+    window.addEventListener("keyup", (e) => {
+      if (!e.isTrusted) window.__ev.untrustedCount++;
+      window.__ev.keyups++;
+    }, true);
+    window.addEventListener("paste", (e) => {
+      if (!e.isTrusted) window.__ev.untrustedCount++;
+      window.__ev.pastes++;
+    }, true);
+    window.addEventListener("input", (e) => {
+      if (!e.isTrusted) window.__ev.untrustedCount++;
+      window.__ev.inputTypes.push(e.inputType || "raw");
+    }, true);
+    window.addEventListener("wheel", (e) => {
+      if (!e.isTrusted) window.__ev.untrustedCount++;
+      window.__ev.wheels++;
+    }, true);
+  </script>
+</body></html>

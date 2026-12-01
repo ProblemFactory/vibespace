@@ -107,6 +107,7 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
   let autoAttach = false, ctxSeq = 10, objSeq = 100, reqSeq = 0;
   const isoContexts = new Map(); // contextId → { targetId, frameId, sandbox }
   const objMap = new Map();      // objectId → { target, fid, node, ctxId }
+  const pinCalls = [], insertSnaps = []; let pinLease = null, pinSeq = 0;   // the vault's focus pin (主开发 r7052): every pin call; each insert's count of inert nodes; the one lease standing
   const pendingFetches = new Map(); // requestId → { targetId, resourceType, resolve }
   newTarget(firstUrl);
   // lane chrome-157 (vault-login round 32): THE DOCUMENT'S ID as Chrome keeps it — a new loaderId per new document (a navigation,
@@ -841,7 +842,7 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
       }
       case 'DOM.describeNode': {
         const x = t || [...targets.values()][0];
-        const el = x ? x.domNodes.get(Number(p.backendNodeId)) : null;
+        const el = p.objectId ? ((objMap.get(String(p.objectId)) || {}).node || null) : x ? x.domNodes.get(Number(p.backendNodeId)) : null;   // (the vault's focus pin: the selector road describes the isolated world's target by its object)
         if (!el || el.isConnected === false) return { __error: { code: -32000, message: 'Could not find node with given id' } };
         return { node: { nodeId: el.backendNodeId, backendNodeId: el.backendNodeId, nodeName: el.tagName, localName: el._tag, frameId: el._fid } };
       }
@@ -878,6 +879,10 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
         }
       }
       case 'Input.insertText': {
+        // the vault's focus pin (主开发 r7052): what stands INERT in the tab's top document at the insert (the fill's writes to the page,
+        // counted), and the pin's own refusal of an insert — a protocol ERROR «focus_moved», nothing typed
+        if (t) { const topF0 = t.frames.get(t.targetId); insertSnaps.push({ inert: topF0 ? topF0.nodes.filter((n) => n && n.inert === true).length : 0 }); }
+        if (mode.insertFocusMoved) return { __error: { code: -32000, message: 'focus_moved' } };
         const doInsert = () => {
           if (t) {
             const topF = t.frames.get(t.targetId);
@@ -973,6 +978,23 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
         return { result: { type: 'string', value: t ? (/title/.test(expr) ? t.title : t.url) : '' } };
       }
       case 'VibeSpace.getVersion': return { protocol: 1, kinds: [...KINDS], features: feats() };
+      case 'VibeSpace.setVaultFocusPin': {   // the vault's focus pin (the contract int359/board/kernel-focus-pin/contract.md): mode.focusPin decides a take
+        pinCalls.push({ ...p });
+        if (p.pinned === false) {
+          if (mode.pinReleaseFails) return { __error: { code: -32000, message: 'release failed' } };
+          if (typeof p.leaseId !== 'string' || !p.leaseId) return { ok: false, pinned: false, code: 'missing_lease_id' };
+          if (p.leaseId !== pinLease) return { ok: false, pinned: false, leaseId: p.leaseId, code: 'lease_not_found' };
+          pinLease = null; return { ok: true, pinned: false, leaseId: p.leaseId };
+        }
+        const fm = mode.focusPin || 'ok';
+        if (fm === 'unknown') return { __error: { code: -32601, message: "'VibeSpace.setVaultFocusPin' wasn't found" } };
+        if (fm === 'timeout') return new Promise(() => {});   // never answers
+        if (fm === 'malformed') return { ok: 'yes', lease: 7 };
+        if (fm !== 'ok') return { ok: false, pinned: false, code: String(fm) };
+        if (pinLease) return { ok: false, pinned: false, code: 'already_pinned' };
+        pinLease = `lease-${++pinSeq}`;
+        return { ok: true, pinned: true, targetId: p.targetId, leaseId: pinLease, ttlMs: Math.max(100, Math.min(10000, Number(p.ttlMs) || 5000)) };
+      }
       case 'VibeSpace.enable': {
         if (p.expectedProtocol !== undefined && p.expectedProtocol !== null && Number(p.expectedProtocol) !== 1) return { ok: false, code: 'protocol_mismatch', protocol: 1, expectedProtocol: p.expectedProtocol };
         if (ss && p.surfaces !== false) ss.vs = true;
@@ -1034,6 +1056,7 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
     loaderIdOf: (targetId) => { const t = targets.get(targetId); return t ? loaderOf(t) : null; },   // (lane chrome-157: the id of a tab's present document, as Page.getFrameTree names it)
     setSite: (targetId, reg) => { const t = targets.get(targetId); if (t) t.site = String(reg || ''); },   // (lane chrome-157, L1: the registrable domain Chrome would name for the tab's document)
     setDom, setTitle, readDomValues, readDomInputCounts, simulateSubmitRequest, // lane vault-login r22/r23: DOM + Fetch simulation for `fill --vault`
+    pinCalls: () => pinCalls.map((x) => ({ ...x })), insertSnaps: () => insertSnaps.slice(), setMode: (patch) => Object.assign(mode, patch || {}), pinHeld: () => pinLease,   // the vault's focus pin (主开发 r7052)
     navigate: (tid, url) => { const x = targets.get(tid); if (!x) return false; x.doc = (x.doc || 0) + 1; /* (lane chrome-157, P4: a page's own navigation is a new document — a new loaderId) */ x.url = String(url); x.title = x.url; x.domOrigin = undefined; x.frames.clear(); x.domNodes.clear(); loaded(x); return true; }, // lane browser-login: a page's own navigation (a new document)
     dropSockets: () => { for (const ws of sockets) { try { ws.terminate(); } catch { /* gone */ } } },
     egress: () => egressLog.slice() }; // lane engine-spi-egress: every navigation's fetch (through the proxy or direct)

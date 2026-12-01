@@ -54,6 +54,40 @@ const TAB_WATCH_LIMIT = 4;
  *  absent (an older plugin), false or any other shape reads false, never a refusal — the owner's rule for the kernel's own top-level
  *  facts (B-9584 r2911 / r2916, geolocationIsolated, on the .420 train: its row joins this table there). */
 const PROBE_FLAGS = Object.freeze({ [TAB_WATCH_WORD]: 'a watched tab draws and streams while it is not the front tab of its window (VibeSpace.setTabWatch)' });
+// THE VAULT's FOCUS PIN (the vault's fill under the custom kernel's pin — the owner's word 2026-12-01; 主开发 r7052 / r7070; the
+// contract int359/board/kernel-focus-pin/contract.md): the kernel pins the fill's target control, so a typed insert lands IN THAT NODE
+// OR NOWHERE, with NO write to the page. Known ONLY from the plugin's probe (`capabilities.vaultFocusPin`), before a fill — the probe
+// alone (r7070): nothing rests on the word, since a pin that is not there answers a refusal and today's road runs. Stock Chrome: no call.
+const VAULT_FOCUS_PIN_WORD = 'vaultFocusPin';
+const VAULT_FOCUS_PIN_COMMAND = 'VibeSpace.setVaultFocusPin';
+const VAULT_FOCUS_PIN_CODES = Object.freeze(['already_pinned', 'no_such_target', 'not_a_frame_or_page', 'target_detached', 'missing_target_id', 'missing_backend_node_id']);
+const VAULT_FOCUS_PIN_RELEASE_CODES = Object.freeze(['missing_lease_id', 'lease_not_found']);
+const VAULT_FOCUS_PIN_TTL_MAX = 10000;   // the kernel's own ceiling (it clamps a ttl to 100..10000 ms)
+/** The probe's `capabilities` BOOLEANS this VibeSpace reads (the plugin answers them NESTED, unlike PROBE_FLAGS) — a closed set, ONE
+ *  ROW each (its meaning); read true ONLY when exactly true: absent, false or another shape reads false, never a refusal. */
+const PROBE_CAPABILITIES = Object.freeze({ [VAULT_FOCUS_PIN_WORD]: 'a vault fill\'s target control can be pinned: a typed insert lands in that node or nowhere, with no write to the page (VibeSpace.setVaultFocusPin)' });
+/** The kernel's answer to a TAKE of the pin, judged — `reply` = the CDP reply as `call` resolves it (`{result}` | `{error}` |
+ *  `{timeout}`) → `{ok:true, leaseId, ttlMs}` | `{ok:false, code}`: the kernel's six refusals by name (they ride the RESULT); no answer
+ *  in the bound ⇒ `pin_unanswered`; an unknown method ⇒ `pin_unknown`; any other error or shape ⇒ `pin_failed`. Only «ok with a lease
+ *  string» is a pin. */
+function vaultFocusPinAnswer(reply) {
+  if (!reply || reply.timeout) return { ok: false, code: 'pin_unanswered' };
+  if (reply.error) return { ok: false, code: reply.error.code === -32601 || /wasn't found|unknown method/i.test(String(reply.error.message || '')) ? 'pin_unknown' : 'pin_failed' };
+  const r = isObj(reply.result) ? reply.result : null;
+  if (!r) return { ok: false, code: 'pin_failed' };
+  if (r.ok === true && r.pinned === true && typeof r.leaseId === 'string' && r.leaseId.length > 0 && r.leaseId.length <= 200) return { ok: true, leaseId: r.leaseId, ttlMs: Number.isInteger(r.ttlMs) ? r.ttlMs : null };
+  if (r.ok === false && VAULT_FOCUS_PIN_CODES.includes(r.code)) return { ok: false, code: r.code };
+  return { ok: false, code: 'pin_failed' };
+}
+/** The kernel's answer to a RELEASE by its lease, judged → `{ok:true}` | `{ok:false, code}` (missing_lease_id, lease_not_found by name;
+ *  `pin_unanswered`; `pin_failed`) — a failed release is said by its code and nothing more (the kernel's own clock lets it go). */
+function vaultFocusPinReleaseAnswer(reply) {
+  if (!reply || reply.timeout) return { ok: false, code: 'pin_unanswered' };
+  const r = !reply.error && isObj(reply.result) ? reply.result : null;
+  if (r && r.ok === true && r.pinned === false) return { ok: true };
+  if (r && r.ok === false && VAULT_FOCUS_PIN_RELEASE_CODES.includes(r.code)) return { ok: false, code: r.code };
+  return { ok: false, code: 'pin_failed' };
+}
 /** Does this manifest's `capabilities` STATE that the engine draws a watched tab that is not in front? */
 function statesTabWatch(capabilities) {
   const w = capabilities && typeof capabilities === 'object' ? capabilities.browserEngine : null;
@@ -344,6 +378,7 @@ function engineAnswerVerdict(verb, reply, { id = '', label = '', settings = null
     return { ok: true, fact: { id: String(id), installed: body.installed, executable: body.executable, binaryPath: typeof body.binaryPath === 'string' ? body.binaryPath : null, version: body.version === null ? null : clip(body.version, 120), protocol: body.protocol, kinds: body.kinds.slice(0, 64).map((k) => clip(k, 40)), features, egress: egress ? { setting: egressRowPath(id), default: egress.default } : null,
       declaredVersion: typeof dv === 'string' && dv ? clip(dv, 64) : null, integrity: isObj(ig) ? { verified: ig.verified, sha256: ig.sha256 == null ? null : String(ig.sha256), verifiedAt: Number.isFinite(Number(ig.verifiedAt)) && ig.verifiedAt != null ? Number(ig.verifiedAt) : null } : null,
       ...Object.fromEntries(Object.keys(PROBE_FLAGS).filter((k) => body[k] === true).map((k) => [k, true])), // r4691: a probe flag rides the fact only when TRUE (r4745: every other engine's fact unchanged)
+      ...Object.fromEntries(Object.keys(PROBE_CAPABILITIES).filter((k) => isObj(body.capabilities) && body.capabilities[k] === true).map((k) => [k, true])), // the focus pin (r7070): a NESTED capability rides the fact only when exactly TRUE
       // B-9584, the owner's decision (主开发 r2911 / r2916): the kernel's OWN fact that it has no source of the machine's real place (a
       // build carrying the isolation patch; the plugin reads it from the binary, never VibeSpace) — the TOP-LEVEL boolean only; absent (an
       // older plugin), false or any other shape reads as false, never a refusal
@@ -508,6 +543,7 @@ function placeIsolatedVerdict({ choice = null, host = null, ephemeral = false, r
 
 module.exports = { placeIsolatedVerdict, ENGINE_CODES, PROTOCOL, ENGINE_ENV_KEYS, ENGINE_VERBS, ID_RE, OWN_ARG_RE, ENGINE_FEATURES, EGRESS_FEATURE, EGRESS_ROW_KEY,
   ENVIRONMENT_WORD, APPLIED_ECHO, APPLIED_LOCATIONS, statesEnvironment, appliedEchoOf, echoMismatch,   // B-9584 U2a
+  VAULT_FOCUS_PIN_WORD, VAULT_FOCUS_PIN_COMMAND, VAULT_FOCUS_PIN_CODES, VAULT_FOCUS_PIN_RELEASE_CODES, VAULT_FOCUS_PIN_TTL_MAX, PROBE_CAPABILITIES, vaultFocusPinAnswer, vaultFocusPinReleaseAnswer,   // the vault's focus pin (主开发 r7052 / r7070)
   TAB_WATCH_WORD, TAB_WATCH_COMMAND, TAB_WATCH_CODES, TAB_WATCH_LIMIT, PROBE_FLAGS, statesTabWatch, tabWatchAnswer,   // 主开发 r4689 / r4691: a watched tab draws while not in front
   platformOf, engineWords, engineAnswerVerdict, kernelLiveVerdict, KERNEL_FEATURES, unansweredOf, missingOf, majorOfVersion, engineChoiceVerdict, engineArgs, engineLaunchEnv, engineWrapperText, choiceOfDefault, isDefaultEngineValue, defaultEngineOf,
   egressRowOf, egressRowPath, egressArgs, PROXY_ARG_RE, withoutProxyArgs, PROXY_UDP_ARG, PROXY_UDP_RE,

@@ -1126,6 +1126,20 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
    *  code}. The tabs it watches are kept here (`w.tabWatched`) so the freeze never puts one frozen; the kernel ends every lease when
    *  this socket disconnects (a restart of VibeSpace, a watch that went down), so nothing here outlives it. Only the keeper asks
    *  (and only for a browser whose launch had the word stated AND measured). */
+  /** THE VAULT's FOCUS PIN's seam for ONE fill (主开发 r7052 / r7070): NULL — and so not one new call — unless THIS browser's launch
+   *  recorded the kernel's `vaultFocusPin` (rec.browserChoice: the plugin probe's word, at that launch); else {take, release, journalCode} on
+   *  the browser-level session (the tab watch's road), each answer judged by the PURE verdicts (src/browser-engines.js). The release
+   *  goes by the raw call, never the fill's abortable one, so a cancelled fill still lets its pin go. */
+  function focusPinSeam(w, profileId) {
+    let rec = null; try { rec = keeper && typeof keeper.browserOf === 'function' ? keeper.browserOf(String(profileId)) : null; } catch { rec = null; }
+    if (!rec || !rec.browserChoice || rec.browserChoice.vaultFocusPin !== true) return null;
+    const ENGN = require('../browser-engines.js');
+    return {
+      take: async (params) => ENGN.vaultFocusPinAnswer(await settle(call(w, ENGN.VAULT_FOCUS_PIN_COMMAND, params, null, callTimeoutMs))),
+      release: async (leaseId) => ENGN.vaultFocusPinReleaseAnswer(await settle(call(w, ENGN.VAULT_FOCUS_PIN_COMMAND, { pinned: false, leaseId }, null, callTimeoutMs))),
+      journalCode: (code) => { try { log.warn?.(`[browser-dialog] the vault's focus pin: ${String(code || '').replace(/[^a-z_]/g, '').slice(0, 40)}`); } catch { /* */ } },   // a code word only
+    };
+  }
   async function setTabWatch(profileId, targetId, watch) {
     const w = watches.get(String(profileId || ''));
     const tid = String(targetId || '').toUpperCase();
@@ -5887,6 +5901,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       trackedUrl: frameRoad ? () => frameRoad.url() : () => tabLoginUrlOf(e),
       iso: frameRoad ? frameRoad.iso : iso,
       frameRoad: frameRoad ? (frameRoad.frameTid ? 'own-process' : 'tab-process') : false,   // B-5f2e (r5720); r5747 (b): the tab-process road asks the page's focus
+      focusPin: focusPinSeam(w, pid),   // the vault's focus pin (主开发 r7052 / r7070): null unless this browser's launch recorded the kernel's word
       profileId: pid,
       origin: pre.origin,
       target: tgtStr,
