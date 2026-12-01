@@ -4510,6 +4510,80 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     ck('unit A RED (the hunt can fail): a store whose create makes the link leaves a pool-* path the hunt names', wr.poolPaths().length === 1);
     fsx.rmSync(wr.root, { recursive: true, force: true });
   }
+  // ── B-4373 UNIT B: THE CREATE AND THE RESUME SEAMS (the memo's unit 3; the mark's home 主开发 r6902) — through the REAL ws-create ──
+  {
+    const WS = require(path.resolve('src/ws-create.js'));
+    const { createAdapterRegistry } = require(path.resolve('src/adapters/index.js'));
+    const PMk = require(path.resolve('src/server/pool-marks.js'));
+    const SESS = require(path.resolve('src/routes/sessions.js'));
+    const quietlyA = async (f) => { const o = console.log, ww = console.warn; console.log = () => { }; console.warn = () => { }; try { return await f(); } finally { console.log = o; console.warn = ww; } };
+    const sw0 = mbWorld();
+    const [sW, sH] = sw0.ids;
+    sw0.reading(sW, [rlim(G, [['7d', 70, rwk]])]); sw0.reading(sH, [rlim(G, [['7d', 20, rwk]])]);
+    const SP = quietly(() => sw0.am.createPool({ name: 'Team', backend: MBID })).id;
+    const CV = '00000000-0000-4000-8000-0000000000cc';
+    const homeOf = (id, w2 = sw0) => path.join(w2.dataDir, 'mbx-subs', id);
+    const run = async (frame, WSmod = WS, sw = sw0) => {
+      const registry = createAdapterRegistry({ claudeCmd: '/opt/bin/claude', codexCmd: '/opt/bin/codex', chatWrapper: '/w/chat-wrapper.js', codexChatWrapper: '/w/codex-chat-wrapper.js', acpWrapper: '/w/acp-wrapper.js', acpCommands: {}, ptyWrapper: '/w/pty-wrapper.js', buffersDir: '/b' });
+      const sent = [], spawned = [], active = new Map(), noop = () => undefined;
+      const base = fsx.mkdtempSync(path.join(scr, 'ws-')), SOCK = path.join(base, 'sock'), BUF = path.join(base, 'buf'), CWD = path.join(base, 'cwd');
+      for (const d of [SOCK, BUF, CWD]) fsx.mkdirSync(d, { recursive: true });
+      const ctx = new Proxy({
+        activeSessions: active, WS_OPEN: 1, sessionCounterRef: { value: 0 }, adapterRegistry: registry, hosts: null, accounts: sw.am, fs: fsx, path,
+        execFileSync: require('child_process').execFileSync, ensureDir: (d) => fsx.mkdirSync(d, { recursive: true }), SOCKETS_DIR: SOCK, BUFFERS_DIR: BUF, PTY_WRAPPER: '/w/pty-wrapper.js', CHAT_WRAPPER: '/w/chat-wrapper.js',
+        NODE_CMD: '/n/node', DTACH_CMD: '/stub/dtach', ENV_CMD: '/usr/bin/env', CLAUDE_CMD: '/opt/bin/claude', EDITOR_CMD: '/stub/editor/code', AGENT_BIN_DIR: '/stub/bin', PORT: 1, X_ENV: {},
+        cliCmds: { forSpawn: async (b, c) => c }, USAGE_STATUSLINE_CMD: '/stub/vibespace-usage', userStatuslineCmd: () => '', serverSetting: () => undefined, harnessSetting: noop, harnessDeclares: () => false, harnessSpawnSettings: () => ({}),
+        integrationEnabled: () => true, readSessionMeta: () => null, readLayouts: () => ({}), getSyncStore: () => null, writeSessionMeta: noop, serverNotice: () => 1,
+        poolChooser: (pid, o) => sw.eng.poolChooserForModel(pid, o),
+        pty: { spawn: (cmd, args, opts) => { spawned.push({ cmd, args, env: opts.env }); return { pid: 4242, onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }; } },
+        setupSessionPty: (s2, id, pp) => { s2.pty = pp; },
+      }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
+      const handler = WSmod.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: process.env.HOME }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() }, execFileAsync: async () => ({ stdout: '', stderr: '' }), pickCodexThreadCandidate: () => null, getSessionKey: (s2) => `${s2.backend}:${s2.backendSessionId}`, normalizeComparablePath: (q) => q });
+      await quietlyA(() => handler({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', mode: 'terminal', backend: MBID, cwd: CWD, reqId: 'r1', ...frame }));
+      return { err: sent.find((f) => f && f.type === 'error') || null, created: sent.find((f) => f && f.type === 'created') || null, spawned, live: [...active.values()] };
+    };
+    const homes = (dir, text = null) => { fsx.rmSync(dir, { recursive: true, force: true }); fsx.mkdirSync(dir, { recursive: true }); if (text != null) fsx.writeFileSync(path.join(dir, 'pool-marks.json'), text); return PMk.configure({ dataDir: dir, writer: null, log: { log() { }, warn() { } } }); };
+    // (c) a NEW start on the pool: the real account its pick names, the pool a mark, its HOME that account's own folder
+    homes(path.join(scr, 'marks-ok'));
+    const c1 = await run({ accountId: SP, model: 'g-pro' });
+    const b1 = c1.created && c1.created.billing;
+    ck('unit B ⑧ a NEW start on the pool: created.billing names the pool, the picked REAL account (Home: the most room for G) and the pick\'s basis; the live row is bound to Home with the pool as its mirror; its HOME is Home\'s own folder',
+      !!b1 && b1.pool && b1.pool.id === SP && b1.pool.name === 'Team' && b1.accountId === sH && b1.pick && b1.pick.basis === 'read' && c1.live.length === 1 && c1.live[0]._accountId === sH && c1.live[0]._poolMark && c1.live[0]._poolMark.pool === SP
+      && c1.spawned.length === 1 && c1.spawned[0].env.HOME === homeOf(sH), { err: c1.err, billing: b1, spawned: c1.spawned.length, home: c1.spawned[0] && c1.spawned[0].env.HOME });
+    // (b) a resume that STATES the pool lands on the account that HOLDS the conversation; its mark is read from the home by its id
+    PMk.shared().setMark(MBID, CV, SP, { by: 'start' });
+    SESS._noteSweptRows([{ status: 'stopped', backend: MBID, backendSessionId: CV, sessionId: CV, accountId: sW }]);
+    const c2 = await run({ resume: true, resumeId: CV, accountId: SP });
+    ck('unit B ⑨ a resume that states the pool lands on the account that HOLDS it (Work — never a pick: Home has more room), its mark read from the home by the conversation\'s id',
+      !c2.err && c2.live.length === 1 && c2.live[0]._accountId === sW && c2.live[0]._poolMark && c2.live[0]._poolMark.pool === SP && c2.spawned.length === 1 && c2.spawned[0].env.HOME === homeOf(sW), { err: c2.err, acct: c2.live[0] && c2.live[0]._accountId });
+    // (a) law 4: a home that cannot be read — the resume is refused BY NAME, nothing spawns (never a default)
+    homes(path.join(scr, 'marks-torn'), '{"v":1,"marks":{"x');
+    const c3 = await run({ resume: true, resumeId: CV, accountId: sW });
+    ck('unit B ⑩ (law 4) a home that cannot be read: the resume is refused BY NAME (store_unread), nothing spawns', !!c3.err && c3.err.code === 'store_unread' && c3.spawned.length === 0 && c3.live.length === 0, c3.err);
+    {
+      const { mutantCopies: mc } = await import('./mutant-copy.mjs');
+      const { anchored: an } = await import('./scratch.mjs');
+      const wsrc = fsx.readFileSync(path.resolve('src/ws-create.js'), 'utf8');
+      const WSred = mc('ws-mark-held', path.resolve('.')).load('src/ws-create.js', an(wsrc, /            catch \(e\) \{ ws\.send\(JSON\.stringify\(\{ type: 'error', reqId: data\.reqId, code: \(e && e\.code\) \|\| 'store_unread'[^\n]*\n/, "            catch (e) { mk = null; }\n", 'a held home read as no mark'), 'ws-mark-held');
+      const c3r = await run({ resume: true, resumeId: CV, accountId: sW }, WSred);
+      ck('unit B RED ⑩: a seam that reads a held home as «no mark» resumes the conversation anyway — out of its pool', !c3r.err && c3r.spawned.length === 1 && c3r.live[0] && !c3r.live[0]._poolMark, { err: c3r.err && c3r.err.code });
+    }
+    // (d) every account at its limit: a start nobody pressed is refused by name with the pool and the first lift; a person's starts
+    homes(path.join(scr, 'marks-ok2'));
+    const sw2 = mbWorld();   // a world whose every account is at its limit for G (Work lifts first)
+    const [dW, dH] = sw2.ids;
+    sw2.reading(dW, [rlim(G, [['7d', 100, rwk]])]); sw2.reading(dH, [rlim(G, [['7d', 100, rwk + 3600]])]);
+    const SP2 = quietly(() => sw2.am.createPool({ name: 'Team', backend: MBID })).id;
+    const c4 = await run({ accountId: SP2, model: 'g-pro', unattended: true }, WS, sw2);
+    const c5 = await run({ accountId: SP2, model: 'g-pro' }, WS, sw2);
+    ck('unit B ⑪ every account at its limit: a start NOBODY PRESSED is refused by name (pool_all_at_limit, the pool and the first lift named), nothing spawns',
+      !!c4.err && c4.err.code === 'pool_all_at_limit' && c4.err.pool === SP2 && c4.err.liftsAt === rwk && /Team/.test(c4.err.message) && c4.spawned.length === 0, c4.err);
+    ck('unit B ⑪b …a PERSON\'s create starts on the account whose limit lifts first (Work), the pick\'s basis all-at-limit said in created.billing',
+      !c5.err && c5.created && c5.created.billing.accountId === dW && c5.created.billing.pick.basis === 'all-at-limit' && c5.created.billing.pick.liftsAt === rwk, { err: c5.err, billing: c5.created && c5.created.billing });
+    SESS._noteSweptRows([]);
+    homes(path.join(scr, 'marks-end'));
+    fsx.rmSync(sw0.root, { recursive: true, force: true }); fsx.rmSync(sw2.root, { recursive: true, force: true });
+  }
   fsx.rmSync(w.root, { recursive: true, force: true });
   H.unregister(MBID);
 }
