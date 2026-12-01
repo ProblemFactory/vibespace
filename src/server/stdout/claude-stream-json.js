@@ -50,6 +50,11 @@ const SUBAGENT_TAIL_BYTES = 64;   // r2874 (1): the bytes just before a watcher'
 // when a view asks for it (src/ws-handler.js's sub-view branch).
 const REARM_TAIL_LOOK = 64 * 1024, COUNT_SLICE_BYTES = 1024 * 1024, COUNT_MAX_BYTES = 256 * 1024 * 1024;
 const REARM_KEEP_RECORDS = 2000, REARM_KEEP_BYTES = 8 * 1024 * 1024;
+// THE SEAM (主开发 r7000 — lane bl-tests-a's storm scene, every re-arm leg's red control, the unit's rollback): VIBESPACE_HELPER_REARM,
+// read ONCE at the hub's start — «off» is the release's road (a restore re-arms from offset 0: every record read, told and kept, no
+// bound); unset or any other word is this unit's. In-process: setHelperRearm(false | true), read at each watch's start
+let helperRearm = String(process.env.VIBESPACE_HELPER_REARM || '').trim().toLowerCase() !== 'off';
+function setHelperRearm(on) { helperRearm = on !== false; return helperRearm; }
 let countChain = Promise.resolve();
 function countEarlierRecords(file, end, { readSlice = null } = {}) {
   const run = async () => {
@@ -392,7 +397,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
       const emitted = session.subagentEmittedUuids.get(toolUseId);
       let offset = 0, held = [], heldLen = 0;   // held: the bytes of a line still being written — read ONCE and kept until its newline
       // H3: a restore's re-arm (opts.fromEnd) reads NOTHING until its end is found and its earlier records' count is told
-      const fromEnd = !!(opts && opts.fromEnd);
+      const fromEnd = helperRearm && !!(opts && opts.fromEnd);   // THE SEAM off: the release's re-arm
       let armed = !fromEnd;
       // OFF THE LOOP (主开发 r2874 (2)): every read of new lines goes through fs.promises — the helper's transcript is the CLI's file in
       // the home, and a home on a mount that hangs must not hold the hub. ONE read at a time a watcher: a change while it reads asks once more.
@@ -1726,4 +1731,4 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
   }
   return { protocol, attach };
 }
-module.exports = { protocol, create };
+module.exports = { protocol, create, setHelperRearm };

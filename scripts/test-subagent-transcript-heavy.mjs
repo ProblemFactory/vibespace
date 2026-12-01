@@ -220,9 +220,11 @@ console.log('⑭b THE HELPER WATCH\'s LOOP TURN (incident hotfix H3, 主开发 r
   const mine = await turnOf(require(CS_PATH), (H) => H.counts() > 0);
   ok(mine.done && mine.earlier === hl.lines && mine.partial === false && mine.told === 0 && mine.maxMs < 250,
     `a 32 MB helper log of ${hl.lines} records re-armed at a restore: counted whole (${mine.earlier}, partial ${mine.partial}), none told (${mine.told}), the longest turn ${mine.maxMs} ms (< 250), ${mine.ms} ms in all`);
-  const relCS = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CS, 'const fromEnd = !!(opts && opts.fromEnd);', 'const fromEnd = false;', 'the re-arm from the end'), 'release-rearm');
-  const rel = await turnOf(relCS, (H) => H.told() >= hl.lines);
-  ok(rel.done && rel.maxMs >= 250, `RED CONTROL: the release's re-arm tells all ${rel.told} records in one pass — its longest turn ${rel.maxMs} ms`);
+  const CSM = require(CS_PATH);
+  CSM.setHelperRearm(false);   // RED, BY THE SEAM (主开发 r7000: = VIBESPACE_HELPER_REARM=off, the release's re-arm)
+  let rel;
+  try { rel = await turnOf(CSM, (H) => H.told() >= hl.lines); } finally { CSM.setHelperRearm(true); }
+  ok(rel.done && rel.maxMs >= 250, `RED CONTROL (the seam off): the release's re-arm tells all ${rel.told} records in one pass — its longest turn ${rel.maxMs} ms`);
   fs.rmSync(hl.fp, { force: true });
 }
 

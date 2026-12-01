@@ -809,12 +809,24 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
   const fr = a1.H.frames(), iCount = fr.findIndex((m) => m.type === 'subagent-count'), iRec = fr.findIndex((m) => m.type === 'subagent-message' && m.parentToolUseId === TU);
   ok(a1.H.told(HW) === 1 && iCount >= 0 && iRec > iCount && (a1.sess.subagentBuffers.get(TU) || []).length === 1, `a live record after the re-arm: told once (${a1.H.told(HW)}), AFTER the count (frames ${iCount} → ${iRec}), kept alone`);
   a1.H.close();
-  // RED: the release's re-arm (from offset 0, every record told — and its sub-view's ops — to every page of the parent)
-  const relCS = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CS, 'const fromEnd = !!(opts && opts.fromEnd);', 'const fromEnd = false;', 'the re-arm from the end'), 'release-rearm');
-  const r1 = await arm(relCS, (H) => H.told(HW) >= RECS);
+  // RED, BY THE SEAM (主开发 r7000: setHelperRearm(false) = VIBESPACE_HELPER_REARM=off, the release's re-arm — from offset 0, every
+  // record told, and its sub-view's ops, to every page of the parent)
+  const CSM = require(CS_PATH);
+  CSM.setHelperRearm(false);
+  let r1;
+  try { r1 = await arm(CSM, (H) => H.told(HW) >= RECS); } finally { CSM.setHelperRearm(true); }
   const relRec = r1.H.told(HW), relOps = r1.H.frames().filter((m) => m.type === 'msg' && m.sessionId === SUBV).length;
-  ok(relRec >= RECS && relOps > 0, `RED CONTROL: the release's re-arm tells every earlier record (${relRec}) and their sub-view ops (${relOps}) to every page`);
+  ok(relRec >= RECS && relOps > 0, `RED CONTROL (the seam off): the release's re-arm tells every earlier record (${relRec}) and their sub-view ops (${relOps}) to every page`);
   r1.H.close();
+  // THE SEAM's ENVIRONMENT FORM, read once at the hub's start: a hub started with VIBESPACE_HELPER_REARM=off re-arms the release's way
+  const envWas = process.env.VIBESPACE_HELPER_REARM;
+  process.env.VIBESPACE_HELPER_REARM = 'off';
+  let envCS;
+  try { envCS = MUT.load('src/server/stdout/claude-stream-json.js', CS, 'env-off', { same: true }); } finally { if (envWas === undefined) delete process.env.VIBESPACE_HELPER_REARM; else process.env.VIBESPACE_HELPER_REARM = envWas; }
+  const e1 = await arm(envCS, (H) => H.told(HW) >= RECS);
+  const e2 = await arm(envCS, (H) => H.told(HW) >= RECS);   // the word was read at the start: the environment changed since, the road did not
+  ok(e1.H.told(HW) >= RECS && !e1.H.frames().some((m) => m.type === 'subagent-count') && e2.H.told(HW) >= RECS, `a hub started with VIBESPACE_HELPER_REARM=off re-arms the release's way (${e1.H.told(HW)} records told, no count frame), and keeps that road after its environment changed`);
+  e1.H.close(); e2.H.close();
   // (3) PARTIAL: a count the hub cannot have whole (past its bound) is SAID partial — the card then draws a «+»
   const smallCS = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CS, 'COUNT_MAX_BYTES = 256 * 1024 * 1024', 'COUNT_MAX_BYTES = 4096', 'the count\'s bound'), 'count-bound');
   const p1 = await arm(smallCS);
@@ -828,11 +840,13 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
   const kept = (b1.sess.subagentBuffers.get(TU) || []).length, rq = b1.sess._helperRearm && b1.sess._helperRearm.get(TU);
   ok(kept === 2000 && !!rq && rq.trimmed >= 1, `2001 records after the re-arm: ${kept} kept, ${rq && rq.trimmed} dropped and counted (the bound: 2000 records / 8 MiB)`);
   b1.H.close();
-  const unbounded = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CS, 'REARM_KEEP_RECORDS = 2000', 'REARM_KEEP_RECORDS = 1e9', 'the keep bound'), 'no-keep-bound');
-  const b2 = await arm(unbounded);
+  CSM.setHelperRearm(false);   // RED, BY THE SEAM: the release's re-arm keeps every record, the earlier ones too — no bound
+  let b2;
+  try { b2 = await arm(CSM, (H) => H.told(HW) >= 1); } finally { CSM.setHelperRearm(true); }
+  const before = b2.H.told(HW);
   append(3000, 2001);
-  for (let i = 0; i < 600 && b2.H.told(HW) < 2001; i++) await sleep(10);
-  ok((b2.sess.subagentBuffers.get(TU) || []).length >= 2001, `RED CONTROL: with no bound the re-armed helper keeps every record (${(b2.sess.subagentBuffers.get(TU) || []).length})`);
+  for (let i = 0; i < 600 && b2.H.told(HW) < before + 2001; i++) await sleep(10);
+  ok((b2.sess.subagentBuffers.get(TU) || []).length >= 2001, `RED CONTROL (the seam off): the release's re-arm keeps every record (${(b2.sess.subagentBuffers.get(TU) || []).length})`);
   b2.H.close();
   // (5) THE VIEWER (the sub-view branch of src/ws-handler.js): a re-armed helper's view answers its WHOLE log — the earlier part from
   // disk joined with the kept records by uuid — and, when the disk cannot be read, SAYS how many earlier records it does not show
