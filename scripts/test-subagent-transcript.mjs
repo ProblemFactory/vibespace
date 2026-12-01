@@ -886,7 +886,8 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
     amap.set('sess-late', parent);
     STM.agentTranscript = async (o) => { const r = await realRead(o); parent.subagentBuffers.set(TU, [lateRec]); return r; };
     try {
-      const H = hub(WSH, { activeSessions: amap }), sock = H.connect();
+      const told = [];   // the hub's broadcast (the release's attach never fed a record here: its stand-in had none — the catch-up does)
+      const H = hub(WSH, { activeSessions: amap, broadcastToSession: (x, id, m) => told.push(m) }), sock = H.connect();
       sock.send({ type: 'attach', sessionId: SUBV, parentSessionId: 'sess-late', claudeSessionId: SID, cwd: CWD });
       for (let i = 0; i < 400 && !sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBV); i++) await sleep(25);
       const at = sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBV) || null;
