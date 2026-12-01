@@ -1529,7 +1529,7 @@ console.log('— ④n B-079b N5b: on a pod a same-host lock written before this 
   const decoyStart = decoyFormed ? startOf(decoyPid) : null, decoyBase = decoyFormed ? (() => { try { return path.basename(fs.readlinkSync(`/proc/${decoyPid}/exe`)); } catch { return null; } })() : null;
   const T = Date.now();   // the PLANTED pod start
   const lockTo = (dir, pid, atMs = null) => { for (const n of SN) { try { fs.unlinkSync(path.join(dir, n)); } catch { } } fs.symlinkSync(`${HOST}-${pid}`, path.join(dir, 'SingletonLock')); if (atMs != null) fs.lutimesSync(path.join(dir, 'SingletonLock'), atMs / 1000, atMs / 1000); };
-  const plantAt = (dir, atMs) => { lockTo(dir, decoyPid, atMs); fs.symlinkSync('/tmp/n5b-gone/SingletonSocket', path.join(dir, 'SingletonSocket')); fs.symlinkSync('n5b-cookie', path.join(dir, 'SingletonCookie')); };
+  const plantAt = (dir, atMs) => { lockTo(dir, decoyPid, atMs); fs.symlinkSync(path.join(ROOT, 'n5b-gone', 'SingletonSocket'), path.join(dir, 'SingletonSocket'));   /* r7167: the dangling socket's target under the suite's own scratch root, never a machine-wide name */ fs.symlinkSync('n5b-cookie', path.join(dir, 'SingletonCookie')); };
   const left = (dir) => SN.filter((n) => { try { fs.lstatSync(path.join(dir, n)); return true; } catch { return false; } });
   const lockOf = (dir) => { try { return fs.readlinkSync(path.join(dir, 'SingletonLock')); } catch { return null; } };
   const decoyUntouched = () => !!decoy && decoy.exitCode === null && decoy.signalCode === null && startOf(decoyPid) === decoyStart;   // its handle and its start read again — never a signal
