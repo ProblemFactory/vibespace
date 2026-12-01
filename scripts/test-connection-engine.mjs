@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import cp from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -422,7 +422,7 @@ console.log('⑨ r6944: an edit / a remove ends what runs · approved is never t
   ok(!exists('pulled2') && !RS.runs.some((x) => x.argv[0] === 'standin-pull2') && !RS.todos.items.some((i) => i.status === 'open' && i.action && i.action.connection === idS), 'r7006 MUST 2: a remove during step one of two after-sign-in commands — step two never runs and no card is filed for the gone row', { pulled2: exists('pulled2') });
   { clean(); touch('pull-hold');
     const idS2 = await declare('Stand-in remove in step one red', { verbs: { ...DECL.verbs, afterSignIn: [['standin-pull'], ['standin-pull2']] } });
-    const SRC = ENGINE0.split("          const at = await locate(row);\n          if (!still(id, l)) return resumedGone(id, l);\n").join("          const at = await locate(row);\n").split("          if (!still(id, l)) return resumedGone(id, l);\n          l.after.push(a); show(id);").join("          l.after.push(a); show(id);");
+    const SRC = anchored(anchored(ENGINE0, "          const at = await locate(row);\n          if (!still(id, l)) return resumedGone(id, l);\n", "          const at = await locate(row);\n", 'steps-unchecked (before the run)'), "          if (!still(id, l)) return resumedGone(id, l);\n          l.after.push(a); show(id);", "          l.after.push(a); show(id);", 'steps-unchecked (after the run)');
     const RSm = rig({ store, mod: M.load('src/server/connection-engine.js', SRC, 'steps-unchecked') });
     await RSm.E.signIn(idS2); await waits(RSm, idS2); touch('approve');
     await until(() => RSm.runs.some((x) => x.argv[0] === 'standin-pull'));
