@@ -47,6 +47,7 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
@@ -67,7 +68,7 @@ const started = [];
 const rootOf = (h) => path.join(h, 'agentd-root');
 let chrome = null, srv = null, vnc = null;
 const cleanup = () => {
-  for (const h of started) { try { process.kill(Number(fs.readFileSync(path.join(rootOf(h), 'state', 'agentd.pid'), 'utf8')), 'SIGKILL'); } catch { /* gone */ } }
+  for (const h of started) { try { endAgent(path.join(rootOf(h), 'state'), 'SIGKILL'); } catch { /* gone */ } }
   try { chrome && chrome.kill('SIGKILL'); } catch { /* gone */ }
   try { srv && srv.close(); } catch { /* gone */ }
   try { vnc && vnc.server.close(); } catch { /* gone */ }

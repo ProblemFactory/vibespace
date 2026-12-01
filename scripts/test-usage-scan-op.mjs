@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 
@@ -183,7 +184,7 @@ ok(snapChild.jsonls[0].tailIds?.includes(SID), 'tail-id enrichment survives the 
   ok(shipEvs.length >= 5 && shipEvs.some((l) => JSON.parse(l).be === 'codex'), `ship-lane emits the full fixture incl. codex (${shipEvs.length} events, own default cursor)`);
 }
 
-try { const pid = parseInt(fs.readFileSync(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state', 'agentd.pid'), 'utf-8')); if (pid) process.kill(pid); } catch { }
+try { endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGTERM'); } catch { }
 fs.rmSync(home, { recursive: true, force: true });
 fs.rmSync(dataDir, { recursive: true, force: true });
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);

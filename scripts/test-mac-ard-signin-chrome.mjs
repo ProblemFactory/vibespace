@@ -33,6 +33,7 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { freePort, scratch, endRootedProcesses, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chromeNames } from './scratch.mjs';
+import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 import { gitEnvFrom } from './git-env.mjs';
 
 const require = createRequire(import.meta.url);
@@ -63,7 +64,7 @@ const rootOf = (h) => path.join(h, 'agentd-root');
 let chrome = null, ard = null;
 const servers = [];
 const cleanup = () => {
-  for (const h of started) { try { process.kill(Number(fs.readFileSync(path.join(rootOf(h), 'state', 'agentd.pid'), 'utf8')), 'SIGKILL'); } catch { /* gone */ } }
+  for (const h of started) { try { endAgent(path.join(rootOf(h), 'state'), 'SIGKILL'); } catch { /* gone */ } }
   try { chrome && chrome.kill('SIGKILL'); } catch { /* gone */ }
   for (const s of servers) { try { s.close(); } catch { /* gone */ } }
   try { ard && ard.server.close(); } catch { /* gone */ }

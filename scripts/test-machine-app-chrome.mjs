@@ -24,6 +24,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -45,7 +46,7 @@ const homes = {}, started = [];
 const rootOf = (h) => path.join(h, 'agentd-root');
 let chrome = null, srv = null, vnc = null;
 const cleanup = () => {
-  for (const h of started) { try { process.kill(Number(fs.readFileSync(path.join(rootOf(h), 'state', 'agentd.pid'), 'utf8')), 'SIGKILL'); } catch { /* gone */ } }
+  for (const h of started) { try { endAgent(path.join(rootOf(h), 'state'), 'SIGKILL'); } catch { /* gone */ } }
   try { chrome && chrome.kill('SIGKILL'); } catch { /* gone */ }
   try { srv && srv.close(); } catch { /* gone */ }
   try { vnc && vnc.server.close(); } catch { /* gone */ }
