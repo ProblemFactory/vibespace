@@ -31,13 +31,39 @@ if [ ! -e "$APP/server.js" ]; then
 fi
 mkdir -p "$APP/data"
 
-# Chromium's profile SingletonLock (in the PVC ~/.config/chromium) records the
-# hostname+pid of the last pod that ran it. After a pod recreation the lock is
-# STALE — it points at a dead pod, and chromium refuses to launch ("the profile
-# appears to be in use ... on another computer"), so the desktop browser is
-# dead until cleared (real report). The lock is only meaningful within one pod
-# lifetime; clear the stale one every boot.
-rm -f "$HOME/.config/chromium/Singleton"* 2>/dev/null || true
+# THE PROFILE LOCKS OF THE POD BEFORE THIS ONE (row B-079b N5a, lane bl-jobs; 主开发 r6797). A Chrome-family profile holds
+# three lock files while its browser runs (SingletonLock = «<hostname>-<pid>», SingletonSocket, SingletonCookie). Every process
+# of a pod ends at a rebuild, so HERE — before the server, before any browser of this pod — every such lock is the dead pod's.
+# A NEW hostname made Chromium refuse the profile («in use … on another computer», the desktop browser's old report); the SAME
+# hostname (one fixed pod name, or this container restarted inside its pod) is worse: Chrome trusts the lock's pid, which this
+# pod may have given to ANOTHER browser — about 20 s of tries on the dead pod's socket, then that process is killed
+# (Chromium's process_singleton_posix.cc). So the three lock names, and NOTHING ELSE of a profile, are removed in the product's
+# own profile roots: the conversations' kept profiles (data/browser-profiles/<key>), the named profiles (~/.agent-browser/
+# vs-bp-<id>) and the Chrome-family desktop profiles by their fixed names (src/desktop-browser-app.js's table). A root that is
+# absent is no error; a link is never followed (a folder whose physical path is not the one spelled here is left whole); no
+# wildcard reaches a folder a person names. This script runs only in the image (a machine that is not a pod never runs it).
+vs_clear_profile_locks() {   # $1 = one profile folder (a Chrome user-data-dir)
+  local d=$1 f
+  [ -d "$d" ] && [ ! -L "$d" ] || return 0
+  [ "$(cd -P -- "$d" 2>/dev/null && pwd -P)" = "$d" ] || return 0
+  for f in SingletonLock SingletonSocket SingletonCookie; do
+    if [ -L "$d/$f" ] || [ -e "$d/$f" ]; then rm -f -- "$d/$f" 2>/dev/null || true; fi
+  done
+  return 0
+}
+vs_clear_profile_roots() {   # $1 = the home folder, $2 = the application's data folder
+  local h=$1 data=$2 d
+  for d in "$data/browser-profiles"/*/; do vs_clear_profile_locks "${d%/}"; done
+  for d in "$h/.agent-browser"/vs-bp-*/; do vs_clear_profile_locks "${d%/}"; done
+  for d in .config/google-chrome .config/google-chrome-beta .config/google-chrome-unstable .config/chromium \
+    .config/microsoft-edge .config/microsoft-edge-beta .config/microsoft-edge-dev \
+    .config/BraveSoftware/Brave-Browser .config/BraveSoftware/Brave-Browser-Beta .config/BraveSoftware/Brave-Browser-Nightly \
+    .config/vivaldi .config/vivaldi-snapshot; do
+    vs_clear_profile_locks "$h/$d"
+  done
+  return 0
+}
+vs_clear_profile_roots "$HOME" "$APP/data"
 
 
 # XFCE: seed the curated defaults into the user config ONCE (PVC-persisted).
