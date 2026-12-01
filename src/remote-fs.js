@@ -133,7 +133,15 @@ class RemoteFs {
   async _tildeAbs(id, p) {
     const s = String(p || '');
     if (!(s === '~' || s.startsWith('~/'))) return s;
-    if (this._host(id)?.transport === 'dial') { const dm = await this._dev(id); return dm ? this._devAbs(id, dm, s) : s; }
+    if (this._host(id)?.transport === 'dial') {
+      const dm = await this._dev(id);
+      if (!dm) return s;
+      // 主开发 r6823 (the release's pick, test-windows-device-fs §4): THE WINDOWS GATE FIRST — an agent older than the fs ops is
+      // never asked what its capabilities say it cannot do: with no `sh` it is refused BY NAME here (409, its ONE probe a link,
+      // cached), never asked its shell for the home folder; one WITH the fs ops expands the tilde itself (_devAbs keeps it)
+      await this._win(id);
+      return this._devAbs(id, dm, s);
+    }
     if (!this._homes.has(id)) { const h = homeFromOutput(await this._run(id, 'echo "$HOME"', { timeoutMs: 15000 })); if (h) this._homes.set(id, h); }
     const home = this._homes.get(id);
     return home ? (s === '~' ? home : home + s.slice(1)) : s;

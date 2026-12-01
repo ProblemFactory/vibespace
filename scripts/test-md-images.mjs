@@ -316,6 +316,28 @@ console.log('— a paired machine\'s picture under the tilde is read from THAT m
     const bt = bannerOf(Trim, HOMED), bt1 = await read2(bt, '~/pics/d.png');
     ok(bt._asked === 1 && bt1.status === 404 && /^Welcome to box/.test(String(bt._homes.get('h-7') || '')),
       'RED CONTROL: with the whole output trimmed the banner is cached as the home for good and the picture is not found', { asked: bt._asked, status: bt1.status, kept: bt._homes.get('h-7') });
+    // 主开发 r6823 (the release's pick: test-windows-device-fs §4, read on the first machine only — the hosted runner skips it):
+    // AN OLD WINDOWS AGENT (no fs-portable, no `sh`) and a path under the tilde — the Windows gate FIRST: refused 409 by name
+    // after its ONE probe a link, never asked its shell for the home folder (an older agent is never asked what its
+    // capabilities say it cannot do)
+    const fakeRes = () => { const r = { code: 200, body: null, headers: {}, headersSent: false }; r.done = new Promise((res) => { r.end = () => { r.headersSent = true; res(); }; });
+      r.status = (c) => { r.code = c; return r; }; r.json = (b) => { r.body = b; r.end(); return r; };
+      r.setHeader = (k, v) => { r.headers[String(k).toLowerCase()] = v; }; r.removeHeader = (k) => { delete r.headers[String(k).toLowerCase()]; }; return r; };
+    const oldWinOf = (Cls) => { const asked = [];
+      const INFO = { platform: 'win32', capabilities: ['run-cmd'], daemonVersion: '0.9.0' };   // ONE hello a link (the probe's cache is keyed by it, as a real link's)
+      const odm = { status: () => ({ info: INFO }),
+        runCmd: async (cmd, args) => { asked.push([cmd, ...args].join(' ')); throw Object.assign(new Error('this needs a POSIX shell (sh), and this Windows machine has none'), { code: 'windows_no_shell' }); } };
+      return { asked, rf: new Cls({ get: (id) => ({ id, name: 'WIN-OLD', transport: 'dial' }), dataPlaneOn: () => true, deviceBounded: async () => odm }) }; };
+    const ow = oldWinOf(RemoteFs), ow1 = fakeRes(), ow2 = fakeRes();
+    ow.rf.downloadTo('h-7', '~/pics/d.png', ow1, { attachment: true }); await ow1.done;
+    ow.rf.downloadTo('h-7', '~/pics/d.png', ow2, { attachment: true }); await ow2.done;
+    ok(ow1.code === 409 && /too old to browse files on Windows/.test(String(ow1.body && ow1.body.error)) && !ow1.headers['content-disposition'] && ow2.code === 409 && JSON.stringify(ow.asked) === JSON.stringify(['sh -c exit 0']),
+      'r6823: an OLD Windows agent (no fs ops, no sh) asked for a picture under the tilde — refused 409 by name, no name, after its ONE probe a link (twice asked, once probed); never asked its shell for the home', { first: [ow1.code, ow1.body], second: ow2.code, asked: ow.asked });
+    // RED CONTROL: the release pick's form (the gate after the tilde): the old agent is asked `sh -c echo "$HOME"` and the answer is 502
+    const { RemoteFs: NoGate } = M2.load('src/remote-fs.js', anchored(RFS, '      await this._win(id);\n      return this._devAbs(id, dm, s);', '      return this._devAbs(id, dm, s);', 'the gate after the tilde'), 'tilde-before-gate');
+    const og = oldWinOf(NoGate), og1 = fakeRes();
+    og.rf.downloadTo('h-7', '~/pics/d.png', og1, { attachment: true }); await og1.done;
+    ok(og1.code === 502 && og.asked.includes('sh -c echo "$HOME"'), 'RED CONTROL: with the tilde resolved before the Windows gate the old agent IS asked its shell for the home and the answer is 502 (the pick\'s four red legs)', { code: og1.code, asked: og.asked });
   } finally { srv2.closeAllConnections?.(); await new Promise((r) => srv2.close(() => r())); fs.rmSync(RHOME, { recursive: true, force: true }); }
 }
 
