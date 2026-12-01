@@ -81,7 +81,7 @@ function statOf(pid, opts) {
 /** The no-/proc rung: `ps -o stat= -o lstart= -p <pid>` → { ran, state, lstart } (lstart null = no such pid). */
 function psOf(pid, opts) {
   if (opts && typeof opts.ps === 'function') return opts.ps(Number(pid));
-  const r = spawnSync('ps', ['-o', 'stat=', '-o', 'lstart=', '-p', String(Number(pid))], { encoding: 'utf8', timeout: 3000 });
+  const r = spawnSync('ps', ['-o', 'stat=', '-o', 'lstart=', '-p', String(Number(pid))], { encoding: 'utf8', timeout: 3000, env: psBirthEnv() });   // B-0bd4 U1 (L-mac): the C locale and UTC
   if (r.error) return { ran: false, state: null, lstart: null };
   const out = String(r.stdout || '').trim();
   if (!out) return { ran: true, state: null, lstart: null };
@@ -117,6 +117,13 @@ function winBirthOf(pid, opts) {
   if (out === 'gone') return { ran: true, filetime: null, gone: true };
   return /^\d{12,20}$/.test(out) ? { ran: true, filetime: out, gone: false } : { ran: false, filetime: null, gone: false };
 }
+/** B-0bd4 U1: the WRITER's birth read → { token, unread } — Windows: winBirthOf (a powershell that did not answer = unread); elsewhere
+ *  startTokenOf. A writer records `token`, and where it is '' because the kernel could not be read NOW, says so (`birth: 'unread'`). */
+function birthOf(pid, opts) {
+  if (!isWin(opts)) return startTokenOf(pid);
+  const b = winBirthOf(pid, opts);
+  return { token: b.filetime ? 'w' + b.filetime : '', unread: !b.ran };
+}
 /** The BIRTH a writer records at the spawn and a signal proves — Windows: 'w' + FILETIME (one read); elsewhere startToken's. */
 function birthToken(pid, opts) {
   if (!isWin(opts)) return startToken(pid);
@@ -133,7 +140,7 @@ function identityOf(pid, opts) {
     return starttime == null ? null : { pid: Number(pid), starttime, bootId: bootIdOf(opts) };
   }
   const p = psOf(pid, opts);
-  return p.lstart ? { pid: Number(pid), starttime: null, lstart: p.lstart, bootId: '' } : null;
+  return p.lstart ? { pid: Number(pid), starttime: null, lstart: p.lstart, lform: 'u', bootId: '' } : null;   // B-0bd4 U1: read in the C locale and UTC
 }
 
 /** The verdict on a recorded identity: { verdict, cur } — see the header. */
@@ -160,7 +167,9 @@ function judge(identity, opts) {
   const p = psOf(rec.pid, opts);
   if (!p.ran) return { verdict: 'unknown', cur: null };
   if (!p.lstart) return { verdict: 'gone', cur: null };
-  if (p.lstart !== String(rec.lstart).replace(/\s+/g, ' ')) return { verdict: 'pid-recycled', cur: p.lstart };
+  // B-0bd4 U1 (L-mac): only a text read the same way (the C locale and UTC: lform 'u') can name ANOTHER process; any other text
+  // (an older 'p' record, read in its writer's locale and zone) cannot be compared — unknown, never pid-recycled
+  if (p.lstart !== String(rec.lstart).replace(/\s+/g, ' ')) return { verdict: rec.lform === 'u' ? 'pid-recycled' : 'unknown', cur: p.lstart };
   return { verdict: /^Z/.test(p.state || '') ? 'zombie' : 'same', cur: p.lstart };
 }
 
@@ -485,23 +494,45 @@ function treeNotice(r, scan, name) {
 // ── SHIPPED TWIN BEGIN — data/bin/vibespace-remote-keeper carries these lines byte-for-byte: it ships to a host as ONE
 // file and cannot require src/ (the vibespace-usage-scan precedent). test-pid-identity pins the copy to this source. ──
 /** agentd's spawn-proof token (moved verbatim from src/agentd/agentd.js pidStartTime): 'l' + field 22 on a
- *  procfs, else 'p' + the `ps -o lstart=` string, else ''. Kept because session metas persist it as `startTime`. */
+ *  procfs, else 'u' + the `ps -o lstart=` string read in the C locale and UTC (B-0bd4 U1; an older 'p' was read in its writer's
+ *  locale and zone), else ''. Kept because session metas persist it as `startTime`. */
 let _procfs = null;   // B-f64b: Linux's procfs, read once (a platform fact)
-function startToken(pid) {
-  try {
-    const st = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8');
-    const rest = st.slice(st.lastIndexOf(')') + 2).split(' ');
-    if (rest[19]) return 'l' + rest[19];
-  } catch { }
+/** B-0bd4 U1 (主开发 r6725, L-mac — read on a real Mac: ps's start text moves with the reader's LOCALE and with its ZONE): every ps
+ *  read of a birth runs in the C locale and UTC, whatever the reader's own env, so the writer and the checker read the SAME text —
+ *  token 'u'. Only these names, never this process's env. An older 'p' text was read in its writer's locale and zone: unknown. */
+function psBirthEnv() { return { PATH: process.env.PATH || '/usr/bin:/bin', LC_ALL: 'C', LANG: 'C', TZ: 'UTC0' }; }
+const BIRTH_RETRY_MS = 10;
+function birthPause(ms) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { } }
+/** B-0bd4 U1 (line 8 (b)): a birth read → { token, unread }. «Unread» is NOT «gone»: the kernel answered nothing NOW (a full file
+ *  table, a refused or failed read, a ps that could not start) for a process that may live — read again twice, 10 ms apart, then said
+ *  (a writer records no birth and says why; a checker answers unknown). Gone = /proc has no such pid (ENOENT / ESRCH) or ps found none. */
+function startTokenOf(pid) {
+  for (let i = 0; i < 3; i++) {
+    let code = '';
+    try {
+      const st = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8');
+      const rest = st.slice(st.lastIndexOf(')') + 2).split(' ');
+      if (rest[19]) return { token: 'l' + rest[19], unread: false };
+      code = 'EIO';   // a stat line read but not understood
+    } catch (e) { code = (e && e.code) || 'EIO'; }
+    if (code === 'ENOENT' || code === 'ESRCH') break;
+    if (i === 2) return { token: '', unread: true };
+    birthPause(BIRTH_RETRY_MS);
+  }
   if (_procfs === null) { try { _procfs = process.platform === 'linux' && fs.statSync('/proc/self').isDirectory(); } catch { _procfs = false; } }
-  if (_procfs) return '';   // B-f64b: on Linux's procfs its silence is the answer (gone) — ps reads the same /proc
-  try {
-    const r = spawnSync('ps', ['-p', String(pid), '-o', 'lstart='], { encoding: 'utf-8', timeout: 3000 });   // B-f64b cure: never unbounded (macOS / BSD)
-    const s = String(r.stdout || '').trim();
-    if (s) return 'p' + s;
-  } catch { }
-  return '';
+  if (_procfs) return { token: '', unread: false };   // B-f64b: on Linux's procfs its silence is the answer (gone) — ps reads the same /proc
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = spawnSync('ps', ['-p', String(pid), '-o', 'lstart='], { encoding: 'utf-8', timeout: 3000, env: psBirthEnv() });   // B-f64b cure: never unbounded (macOS / BSD)
+      const s = String(r.stdout || '').trim().replace(/\s+/g, ' ');
+      if (s) return { token: 'u' + s, unread: false };
+      if (!r.error && r.status === 1) return { token: '', unread: false };   // ps found no such pid: gone
+      if (!(r.error && r.error.code === 'EAGAIN')) break;   // a ps that could not fork is tried once more; any other failure is said
+    } catch { break; }
+  }
+  return { token: '', unread: true };
 }
+function startToken(pid) { return startTokenOf(pid).token; }
 /** This box's boot id ('' with no procfs) — recorded beside a token: a reboot ends every process a record names. */
 function bootToken() { try { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf-8').trim(); } catch { return ''; } }
 /** A RECORDED birth (startToken's form) against the pid now → same | zombie | pid-recycled | gone | unknown-identity
@@ -509,8 +540,8 @@ function bootToken() { try { return fs.readFileSync('/proc/sys/kernel/random/boo
 function tokenVerdict(pid, token, bootId) {
   if (!(Number(pid) > 1) || !token) return 'unknown-identity';
   if (bootId) { const b = bootToken(); if (b && b !== bootId) return 'gone'; }
-  const cur = startToken(pid);
-  if (!cur) return 'gone';
+  const read = startTokenOf(pid), cur = read.token;
+  if (!cur) return read.unread ? 'unknown' : 'gone';   // B-0bd4 U1: an unread birth is never «gone»
   if (cur[0] !== String(token)[0]) return 'unknown';
   if (cur !== String(token)) return 'pid-recycled';
   try { const st = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8'); if (st[st.lastIndexOf(')') + 2] === 'Z') return 'zombie'; } catch { }
@@ -533,7 +564,7 @@ async function tokenVerdicts(list, { procfs = process.platform === 'linux' && ha
     if (!x || !(Number(x.pid) > 1) || !x.token) return 'unknown-identity';
     if (!(rows instanceof Map) || !rows.size) return 'unknown';
     const t = String(x.token);
-    if (t[0] !== 'p') return 'unknown';   // a birth another rung recorded (a procfs's ticks) is not readable here
+    if (t[0] !== 'u') return 'unknown';   // a birth another rung recorded (a procfs's ticks), or an older 'p' text read in its writer's locale and zone (B-0bd4 U1), is not readable here
     const row = rows.get(Number(x.pid));
     if (!row) return 'gone';
     if (norm(row.lstart) !== norm(t.slice(1))) return 'pid-recycled';
@@ -545,7 +576,7 @@ async function tokenVerdicts(list, { procfs = process.platform === 'linux' && ha
 function processListing({ timeoutMs = 3000 } = {}) {
   return new Promise((resolve) => {
     try {
-      execFile('ps', ['-A', '-o', 'pid=,stat=,lstart='], { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+      execFile('ps', ['-A', '-o', 'pid=,stat=,lstart='], { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, env: psBirthEnv() }, (err, stdout) => {   // B-0bd4 U1: the birth's own reading (C, UTC)
         if (err) { resolve(null); return; }
         const m = new Map();
         for (const line of String(stdout || '').split('\n')) { const r = /^\s*(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line); if (r) m.set(Number(r[1]), { stat: r[2], lstart: r[3] }); }
@@ -560,7 +591,8 @@ function processListing({ timeoutMs = 3000 } = {}) {
 function identityFromToken(pid, token, bootId) {
   const t = String(token || '');
   if (t[0] === 'l' && /^\d+$/.test(t.slice(1))) return { pid: Number(pid), starttime: Number(t.slice(1)), bootId: bootId || '' };
-  if (t[0] === 'p' && t.length > 1) return { pid: Number(pid), starttime: null, lstart: t.slice(1), bootId: '' };
+  if (t[0] === 'u' && t.length > 1) return { pid: Number(pid), starttime: null, lstart: t.slice(1), lform: 'u', bootId: '' };   // B-0bd4 U1: C locale, UTC
+  if (t[0] === 'p' && t.length > 1) return { pid: Number(pid), starttime: null, lstart: t.slice(1), lform: 'p', bootId: '' };   // an older text: compared only if equal
   if (t[0] === 'w' && /^\d{12,20}$/.test(t.slice(1))) return { pid: Number(pid), starttime: null, filetime: t.slice(1), bootId: '' };   // B-0bd4 U0: a Windows birth
   return { pid: Number(pid), starttime: null, bootId: '' };
 }
@@ -584,11 +616,12 @@ function procIdentityShellFns() {
     [ -n "$vs_sp_st" ] && [ -n "$vs_sp_t" ] && { vs_sp_cur=l$vs_sp_t; vs_sp_state=$(printf '%s\\n' "$vs_sp_rest" | cut -d' ' -f1); }
   fi
   if [ -z "$vs_sp_cur" ]; then
-    vs_sp_ps=$(ps -p "$1" -o lstart= 2>/dev/null | sed 's/^ *//;s/ *$//')
-    [ -n "$vs_sp_ps" ] && vs_sp_cur=p$vs_sp_ps
+    vs_sp_ps=$(LC_ALL=C LANG=C TZ=UTC0 ps -p "$1" -o lstart= 2>/dev/null); vs_sp_rc=$?
+    vs_sp_ps=$(printf '%s\\n' "$vs_sp_ps" | sed 's/^ *//;s/ *$//;s/  */ /g')
+    if [ -n "$vs_sp_ps" ]; then vs_sp_cur=u$vs_sp_ps; elif [ "$vs_sp_rc" != 1 ]; then VS_SAME_WHY=unknown; return 1; fi
   fi
   [ -n "$vs_sp_cur" ] || { VS_SAME_WHY=gone; return 1; }
-  case "$vs_sp_cur" in l*) case "$2" in l*) ;; *) VS_SAME_WHY=unknown; return 1;; esac;; *) case "$2" in p*) ;; *) VS_SAME_WHY=unknown; return 1;; esac;; esac
+  case "$vs_sp_cur" in l*) case "$2" in l*) ;; *) VS_SAME_WHY=unknown; return 1;; esac;; *) case "$2" in u*) ;; *) VS_SAME_WHY=unknown; return 1;; esac;; esac
   [ "$vs_sp_cur" = "$2" ] || { VS_SAME_WHY=pid-recycled; return 1; }
   [ "$vs_sp_state" = Z ] && { VS_SAME_WHY=zombie; return 1; }
   VS_SAME_WHY=same; return 0
@@ -669,6 +702,6 @@ module.exports = {
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
   hasProc, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, reportOnce, startToken,
   bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, withheldWords, noBirthWords, killAnswerOutcome, legacyOnce,
-  wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS, powershellPath,
+  wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS, powershellPath, startTokenOf, birthOf, psBirthEnv,
   _resetReported: () => { _reported.clear(); _legacySaid.clear(); },
 };

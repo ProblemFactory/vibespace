@@ -13,7 +13,7 @@ let FC = null; try { FC = require(path.join(__dirname, '..', '..', 'src', 'fd-cl
 // write. Taken only where /proc exists (no program is started for it); a failed require or read leaves the birth-less record, which the hub
 // judges UNKNOWN and never signals. A child's birth is written WITH its pid at each spawn ('' when unread), never left from an older child.
 let PI = null; try { PI = require(path.join(__dirname, '..', '..', 'src', 'proc-identity.js')); if (!PI.hasProc()) PI = null; } catch { PI = null; }
-const birthOf = (pid) => { try { const start = PI && pid ? PI.startToken(pid) : ''; return start ? { start, boot: PI.bootToken() } : null; } catch { return null; } };
+const birthOf = (pid) => { try { const r = PI && pid ? PI.startTokenOf(pid) : null; return r && r.token ? { start: r.token, boot: PI.bootToken() } : (r && r.unread ? { start: '', boot: '', unread: true } : null); } catch { return null; } };   // B-0bd4 U1: a birth the kernel could not give NOW is said (unread), never guessed
 const closeWritten = FC ? FC.closeWritten : (fd, where, say) => { if (fd === null || fd === undefined) return null; try { fs.closeSync(fd); } catch (e) { try { say(`${where}: the file could not be closed (${(e && e.code) || 'error'}) — what was written may not be on disk`); } catch { } } return null; };
 const os = require('os');
 
@@ -50,7 +50,7 @@ if (!bufferFile || !cmd) {
 // Write initial metadata
 try { fs.mkdirSync(path.dirname(metaFile), { recursive: true }); } catch {}
 const meta = { pid: process.pid, startedAt: Date.now() };
-{ const b = birthOf(process.pid); if (b) { meta.pidStart = b.start; meta.pidBoot = b.boot; } }   // its own birth, in its first record
+{ const b = birthOf(process.pid); if (b) { meta.pidStart = b.start; meta.pidBoot = b.boot; if (b.unread) meta.pidBirth = 'unread'; } }   // its own birth, in its first record
 try { fs.writeFileSync(metaFile, JSON.stringify(meta)); } catch (e) { log(`meta write failed: ${e.message}`); }
 
 // REMOTE RETRY (2.124.0, env VIBESPACE_REMOTE_RETRY set by the server for
@@ -88,7 +88,7 @@ function spawnChild() {
   log(`Spawned child PID=${child.pid}${REMOTE_RETRY ? ` retry=${retries}` : ''}`);
   // Update metadata with child PID — server reads this for direct PID matching
   meta.childPid = child.pid;
-  { const b = birthOf(child.pid); meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : ''; }   // its child's birth, with the pid
+  { const b = birthOf(child.pid); meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : ''; if (b && b.unread) meta.childBirth = 'unread'; else delete meta.childBirth; }   // its child's birth, with the pid
   try { fs.writeFileSync(metaFile, JSON.stringify(meta)); } catch {}
   child.onData(onChildData);
   child.onExit(onChildExit);

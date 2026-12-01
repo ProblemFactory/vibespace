@@ -40,7 +40,7 @@ console.log('— B-0bd4 U0: the birth road at the spawn and the signal, the kill
   const pins = (ag) => {
     const alive = bodyOf(ag, '  _childAlive(m) {'), proven = bodyOf(ag, '  _childProven(m) {'), kill = bodyOf(ag, '  kill(sid) {');
     return {
-      spawn: /fs\.writeFileSync\(P2\.meta, JSON\.stringify\(\{ childPid: child\.pid, startedAt: Date\.now\(\), cmd: \[cmd, \.\.\.\(args \|\| \[\]\)\], startTime: PI\.birthToken\(child\.pid\) \}\)\);/.test(ag),
+      spawn: /const born = PI\.birthOf\(child\.pid\);\n\s*fs\.writeFileSync\(P2\.meta, JSON\.stringify\(\{ childPid: child\.pid, startedAt: Date\.now\(\), cmd: \[cmd, \.\.\.\(args \|\| \[\]\)\], startTime: born\.token, \.\.\.\(born\.unread \? \{ birth: 'unread' \} : \{\}\) \}\)\);/.test(ag),   // U1: the birth by the one road, an unread one said
       proven: proven.includes('const birth = PI.birthToken(m.childPid);') && proven.includes('return birth === m.startTime;'),
       poll: alive.indexOf("if (String(m.startTime || '')[0] === 'w') return true;") > 0 && alive.indexOf("if (String(m.startTime || '')[0] === 'w') return true;") < alive.indexOf('pidStartTime(') && !alive.includes('birthToken'),
       answer: kill.includes("if (!m) return { ok: false, why: 'no-session' };") && kill.includes("out = { ok: false, why: !m.startTime ? 'unprovable' : b ? 'recycled' : 'unread', pid: m.childPid };") && /\n    return out;$/.test(kill),
@@ -56,7 +56,7 @@ console.log('— B-0bd4 U0: the birth road at the spawn and the signal, the kill
   check('the client routes kill-result to its pending ask (the same list as cmd-result)', /m\.op === 'cmd-result'[^\n]*m\.op === 'kill-result'[^\n]*\) \{\n\s*const r = pending\.get\(m\.id\);/.test(CL));
   // CONTROLS: the release's lines fail these pins
   // the two plants below are the release's own lines (its spawn's pidStartTime, its silent handler): the control's copy
-  const rel = AG.replace('startTime: PI.birthToken(child.pid) }));', 'startTime: pidStartTime(child.pid) }));')   // stale-pins: kept
+  const rel = AG.replace("startTime: born.token, ...(born.unread ? { birth: 'unread' } : {}) }));", 'startTime: pidStartTime(child.pid) }));')   // stale-pins: kept
     .replace("if (String(m.startTime || '')[0] === 'w') return true;", '')
     .replace("if (msg.op === 'kill-pipe-session') { let r = { ok: false, why: 'error' }; try { r = pipeSessions.kill(msg.sid) || r; } catch { } if (msg.id != null) mux.control({ op: 'kill-result', id: msg.id, ...r }); return; }", "if (msg.op === 'kill-pipe-session') { try { pipeSessions.kill(msg.sid); } catch { } return; }");   // stale-pins: kept
   const R = pins(rel);

@@ -55,7 +55,7 @@ const ROOT = scratch('wrapper-births');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(path.join(ROOT, 'bin'), { recursive: true });
 const M = mutantCopies('wrapper-births', REPO);
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
-const BIRTH_LINE = "const birthOf = (pid) => { try { const start = PI && pid ? PI.startToken(pid) : ''; return start ? { start, boot: PI.bootToken() } : null; } catch { return null; } };\n";
+const BIRTH_LINE = "const birthOf = (pid) => { try { const r = PI && pid ? PI.startTokenOf(pid) : null; return r && r.token ? { start: r.token, boot: PI.bootToken() } : (r && r.unread ? { start: '', boot: '', unread: true } : null); } catch { return null; } };   // B-0bd4 U1: a birth the kernel could not give NOW is said (unread), never guessed\n";   // B-0bd4 U1: the helper says an unread birth
 const NO_BIRTH = "const birthOf = () => null;   // RED: the release's record — a pid with no birth\n";
 const env0 = (() => { const e = { ...process.env }; for (const k of Object.keys(e)) if (/^(VIBESPACE_|ACP_WEBUI_|AGY_|CODEX_WEBUI_|CLAUDE_CODE_)/.test(k)) delete e[k]; return { ...e, VIBESPACE_SKIP_AGENT_HOOKS: '1' }; })();
 const STANDIN = [process.execPath, ['-e', 'setInterval(() => { }, 1e5)', 'vs-births-standin']];

@@ -1279,6 +1279,14 @@ function deviceProof(nonceH) {
 log(`vibespace-device ${VERSION} starting (proto ${PROTO_VERSION}, pid ${process.pid})`);
 fs.writeFileSync(path.join(STATE, 'agentd.pid'), String(process.pid));
 machineProbes.armSandboxCheck();   // lane lg-providers (主开发 r6246 (A) / r6325): the command-sandbox check runs only in an agent started as one — never on a suite's or a lane's temp home (the rule reads this process's own home)
+// B-0bd4 U1 (主开发 r6740): the agent's OWN birth beside its pid file — the pid, its start by the one road, the boot identity — written by
+// the agent itself at its start (the pid file keeps its bare number: its readers parse a number). Whoever ends an agent by its pid
+// proves it by this record, or leaves it to the reaper. Written whole (a side name, then the rename)
+try {
+  const born = PI.birthOf(process.pid), bf = path.join(STATE, 'agentd.birth');
+  fs.writeFileSync(bf + '.' + process.pid + '.tmp', JSON.stringify({ pid: process.pid, start: born.token, boot: PI.bootToken(), ...(born.unread ? { birth: 'unread' } : {}) }));
+  fs.renameSync(bf + '.' + process.pid + '.tmp', bf);
+} catch (e) { log('the agent\'s own birth record could not be written (' + (e && e.message) + ') — it is ended by its own road only'); }
 // TOFU (design q-042 D2): the first start of an install pins the release keys shipped IN this bundle
 if (!fs.existsSync(TRUST_FILE) && RK.RELEASE_KEYS.length) { try { pinTrust(RK.RELEASE_KEYS, 'bundle'); log(`release keys pinned: ${RK.RELEASE_KEYS.map((k) => k.keyId).join(', ')} (the first start of this install)`); } catch (e) { log(`release keys NOT pinned: ${e.message}`); } }
 // THE FLOOR (fix r2, verify-r1 RED-1): the newest version this install ever ran — a release older than it lands only as
@@ -1749,7 +1757,10 @@ const pipeSessions = {
       return { pid: null, existing: false };
     }
     this._own.add(child.pid);
-    fs.writeFileSync(P2.meta, JSON.stringify({ childPid: child.pid, startedAt: Date.now(), cmd: [cmd, ...(args || [])], startTime: PI.birthToken(child.pid) }));   // B-0bd4 U0: its BIRTH by the one road (Windows: its creation time)
+    // B-0bd4 U0: its BIRTH by the one road (Windows: its creation time). U1: a birth the kernel could not give NOW is SAID in the record
+    // (birth: 'unread' beside an empty startTime: never signalled, never guessed later)
+    const born = PI.birthOf(child.pid);
+    fs.writeFileSync(P2.meta, JSON.stringify({ childPid: child.pid, startedAt: Date.now(), cmd: [cmd, ...(args || [])], startTime: born.token, ...(born.unread ? { birth: 'unread' } : {}) }));
     // we CAN wait on our own detached child — write the real exit sentinel
     // (code, signal) — B-3052 r2: a killed CLI is `code null` + the signal;
     // `code ?? 0` stays the exit every reader acts on, `signal` is ADDED so the

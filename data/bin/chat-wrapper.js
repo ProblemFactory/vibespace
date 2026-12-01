@@ -1758,7 +1758,9 @@ function startChild() {
   meta.childPid = child.pid;
   // its BIRTH beside the pid, same write (B-5ee1): the server's interrupt signals meta.childPid only while this names it;
   // a birth is a record, never a reason for the wrapper to die at spawn — a failed read leaves a birth-less (legacy) record
-  try { meta.childStart = child.pid && PI ? PI.startToken(child.pid) : ''; meta.childBoot = PI ? PI.bootToken() : ''; } catch { meta.childStart = ''; meta.childBoot = ''; }
+  // B-0bd4 U1: a birth the kernel could not give NOW (a full file table, a refused read) is SAID beside the empty one (childBirth:
+  // 'unread') — that record is never signalled, by name, and never given a birth later from a weaker check
+  try { const born = child.pid && PI ? PI.startTokenOf(child.pid) : { token: '', unread: false }; meta.childStart = born.token; meta.childBoot = PI ? PI.bootToken() : ''; if (born.unread) meta.childBirth = 'unread'; else delete meta.childBirth; } catch { meta.childStart = ''; meta.childBoot = ''; }
   scheduleMeta();
 
   // Child stdout → parse JSON lines → buffer + tee to our stdout (dtach PTY).

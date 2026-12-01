@@ -470,7 +470,7 @@ export const ROWS = Object.freeze([
   ['src/agentd/stream-window-source.js', 'plan.helper', 'upstream', 1, DAEMON + ' (the window helper)'],
   ['src/app-serve.js', 'cmd', 'probe', 1, PROBE + ' (an app probe; its callers hand the display env, process.env only when none)'],
   ['src/cli-identity.js', "'pgrep'", 'probe', 1, PROBE + ' (pgrep, 2 s)'],
-  ['src/proc-identity.js', "'ps'", 'probe', 1, PROBE + " (B-5a4d root, r3282: ONE listing of every process for a chat wrapper's start on a machine with no procfs, 3 s — the same env as startToken's ps, so a recorded start reads in the same words)"],
+  // B-0bd4 U1: src/proc-identity.js's ONE listing (processListing) left this list — its ps runs on psBirthEnv(): PATH, the C locale and UTC, BY NAME (named)
   ['src/codex-thread-read.js', 'cmd', 'probe', 1, 'codex app-server for ONE thread read, killed after the answer; the callers hand agentEnv (process.env only when none)'],
   ['src/desktop-display.js', 'binPath', 'default', 1, "rdpBuildFacts's default; desktop-serve hands the display's env (agentEnv-based)"],
   ['src/hosts.js', "'ssh-keygen'", 'probe', 3, PROBE + " (the hub's own key, once; and a machine key's PUBLIC half derived on a person's read — ui-needs-a-button publicKeyOf; B-2ca0: keyFileVerdict — a key file the person named, judged usable by BatchMode at the add, public half only)"],

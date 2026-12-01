@@ -1429,11 +1429,11 @@ function createServeLocator({
     } catch (e) { state.lastError = `spawn failed: ${e.message}`; state.crashes++; if (state.crashes >= maxCrashes) { state.parked = true; state.parkedKind = 'crash'; state.retryAfter = 0; } notify(); return null; }
     if (typeof child.unref === 'function') child.unref();
     state.child = child; state.pid = child.pid || null; state.startedAt = Date.now();
-    state.start = child.pid ? PI.startToken(child.pid) || null : null; state.bootId = PI.bootToken() || null; // its BIRTH, at the spawn tick (B-5ee1)
+    { const born = child.pid ? PI.startTokenOf(child.pid) : { token: '', unread: false }; state.start = born.token || null; state.birth = born.unread ? 'unread' : null; } state.bootId = PI.bootToken() || null; // its BIRTH, at the spawn tick (B-5ee1); B-0bd4 U1: an unread one said (state.birth), never guessed
     child.once('error', (e) => { state.lastError = `spawn failed: ${e.message}`; });
     child.on('exit', (code, signal) => onChildExit(child, code, signal, port));
     if (torn && torn.decided && !torn.started) { torn.started = true; afterTornKids.add(child); }   // r3334: the person's Start after torn bytes
-    writeRecord({ port, pid: child.pid || null, start: state.start, bootId: state.bootId, startedAt: state.startedAt, command: cmd, cwd: state.cwd || cwd || null });
+    writeRecord({ port, pid: child.pid || null, start: state.start, bootId: state.bootId, ...(state.birth ? { birth: state.birth } : {}), startedAt: state.startedAt, command: cmd, cwd: state.cwd || cwd || null });
     const probe = mkClient(port);
     const t0 = Date.now();
     /** A boot we walk away from must not leave the child behind. `stop()` ran

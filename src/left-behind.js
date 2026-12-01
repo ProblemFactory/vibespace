@@ -403,15 +403,19 @@ async function leftBehindPs({ mark, ageMs, keep, own, records, recordPids, maxRo
   const rw = recordPidsOf(records).then((l) => { named = l; }, () => { named = []; });
   if (!(await raced(rw, timeLeft(t0, maxMs)))) { out.scan.cut = true; return out; }
   const rec = [...pidsOf(recordPids).map((p) => ({ pid: p, birth: null })), ...named];
-  // a record's 'p' birth is lstart in its WRITER's locale (startToken's ps): read those pids' lstart again in this process's own locale
-  const born = rec.filter((x) => typeof x.birth === 'string' && x.birth.startsWith('p') && table.has(x.pid)), local = new Map();
-  if (born.length) {
-    const B = await run(PS, ['-o', 'pid=', '-o', 'lstart=', '-p', [...new Set(born.map((x) => x.pid))].join(',')], { timeout: timeLeft(t0, maxMs), env: localeEnv() });
+  // a record's 'p' birth is lstart in its WRITER's locale (an older startToken's ps): read those pids' lstart again in this process's own
+  // locale — a text that differs proves nothing (own-unknown: unread, never «another process»). B-0bd4 U1 (L-mac): a 'u' birth was read
+  // in the C locale and UTC — read again the SAME way (proc-identity's psBirthEnv), whatever this process's locale and zone
+  const local = new Map();
+  for (const [k, env] of [['p', localeEnv()], ['u', require('./proc-identity.js').psBirthEnv()]]) {
+    const born = rec.filter((x) => typeof x.birth === 'string' && x.birth[0] === k && table.has(x.pid));
+    if (!born.length) continue;
+    const B = await run(PS, ['-o', 'pid=', '-o', 'lstart=', '-p', [...new Set(born.map((x) => x.pid))].join(',')], { timeout: timeLeft(t0, maxMs), env });
     if (!B.ok && B.why === 'timeout') { out.scan.cut = true; return out; }
-    for (const l of B.out.split('\n')) { const x = /^\s*(\d+)\s+(.*\S)\s*$/.exec(l); if (x) local.set(Number(x[1]), x[2].replace(/\s+/g, ' ')); }
+    for (const l of B.out.split('\n')) { const x = /^\s*(\d+)\s+(.*\S)\s*$/.exec(l); if (x) local.set(k + Number(x[1]), x[2].replace(/\s+/g, ' ')); }
   }
-  // a record proves the chain only while its pid is listed, not a zombie, of its recorded birth ('p' + lstart, in ONE locale) and marked
-  const alive = rec.filter(({ pid, birth }) => { const r = table.get(pid); return !!r && r.state[0] !== 'Z' && !(typeof birth === 'string' && birth.startsWith('p') && birthWords(birth) !== local.get(pid)); }).map((x) => x.pid);
+  // a record proves the chain only while its pid is listed, not a zombie, of its recorded birth ('p' / 'u' + lstart, each read its own way) and marked
+  const alive = rec.filter(({ pid, birth }) => { const r = table.get(pid); const k = typeof birth === 'string' ? birth[0] : ''; return !!r && r.state[0] !== 'Z' && !((k === 'p' || k === 'u') && birthWords(birth) !== local.get(k + pid)); }).map((x) => x.pid);
   if (!(await envOf([...alive, ...[...alive, ...pidsOf(own)].flatMap(chainOf)]))) { out.scan.cut = true; return out; }
   const proven = alive.filter(markOf);
   if (!proven.length) { out.unread = 'own-unknown'; return out; }
