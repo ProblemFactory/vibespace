@@ -482,6 +482,29 @@ function registerWsHandler(wss, ctx) {
         if ((es.claudeSessionId || es.backendSessionId) === data.backendSessionId) { data.sessionId = eid; break; }
       }
     }
+    // B-0bd4 U1 (主开发 r6796): A DIAL CHAT's TERMINATE ASKS THE AGENT FIRST — the conversation stays LISTED until the agent answers.
+    // An ANSWERED refusal (its record holds no birth; its birth not read now) tears nothing down: the conversation stays as it is,
+    // said by name at every press, and a later Terminate asks again. No answer, a lost link, an unreachable machine: today's road
+    // (the teardown, and the unconfirmed words); an older agent (no kill-result) answers nothing — the teardown as before
+    {
+      const pre = activeSessions.get(data.sessionId);
+      let h0 = null;
+      if (pre && pre.host && pre.mode === 'chat' && hosts && !(typeof hosts.held === 'function' && hosts.held())) { try { h0 = hosts.get(pre.host); } catch { h0 = null; } }
+      if (h0 && h0.transport === 'dial') {
+        const sidSafe = String(pre.keeperSid || data.sessionId).replace(/[^\w-]/g, '');
+        let ans = null;
+        try { const dm = await hosts.deviceBounded(pre.host, 8000); ans = (await dm.killPipeSession(sidSafe)) || null; } catch (e) { console.warn('[dial] terminate: the agent could not be asked first:', e.message); }
+        if (ans && ans.ok === false && (ans.why === 'unprovable' || ans.why === 'unread')) {
+          const nm = pre.name || sidSafe;
+          console.warn(`[dial] terminate ${data.sessionId} on ${h0.name}: REFUSED by the agent (${ans.why}${ans.pid ? ', pid ' + ans.pid : ''}) — nothing signalled, the conversation stays listed`);
+          if (ans.why === 'unprovable') notifyKillNoBirth(nm, h0.name);
+          else { const w = PI.notReadWords(nm, h0.name); try { ctx.serverNotice?.(`kill-not-read:${h0.name}:${nm}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }
+          try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: false, reason: ans.why === 'unprovable' ? 'no-birth' : 'not-read' }); } catch { }
+          return;
+        }
+        if (ans) pre._killAnswered = ans;   // the remote stop below reads this answer, never asks twice
+      }
+    }
     { const ks = activeSessions.get(data.sessionId); if (ks && ks._bridgePort) { try { dialBridge?.close(data.sessionId); } catch { } if (ks._dialDeviceId && ks._dialReversePort) { hosts.device(ks.host).then((dm) => dm.reverseUnforward(ks._dialReversePort)).catch(() => {}); } } }
     const session = activeSessions.get(data.sessionId);
     // Reply to the REQUESTER either way (2.369.16): 'exited' only
@@ -611,7 +634,8 @@ function registerWsHandler(wss, ctx) {
                 // said by name, never «stopped»; an unread birth, no answer or a lost link: it may run on (the unconfirmed words); an
                 // older agent answers nothing — as before
                 let outcome = 'unconfirmed';
-                try { outcome = PI.killAnswerOutcome(await dm.killPipeSession(sidSafe)); } catch (e) { console.warn('[dial] kill-pipe-session failed:', e.message); }
+                // B-0bd4 U1: the answer the Terminate asked for FIRST (above) is read here — the agent is never asked twice
+                try { outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe)); } catch (e) { console.warn('[dial] kill-pipe-session failed:', e.message); }
                 try { await dm.runCmd('sh', ['-c', `rm -f "$HOME/.vibespace/bin/.tok-${sidSafe}"`], { timeoutMs: 10000, by: actBy || 'system:session-end' }); } catch {}
                 try { hosts.invalidateDiscovery(session.host); } catch {}
                 if (outcome === 'no-birth') { console.warn(`[dial] kill-pipe-session ${sidSafe} on ${h.name}: refused — its record has no birth, not signalled`); notifyKillNoBirth(session.name || sidSafe, h.name); }

@@ -374,7 +374,7 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   // (7) THE HUB'S DOOR reads that outcome: no-birth → the named words; anything not stopped → the unconfirmed words
   const WSH = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
   const dialOf = (w) => w.slice(w.indexOf("hosts.deviceBounded(session.host, 8000).then(async (dm) => {"), w.indexOf("}).catch((e) => { console.warn('[dial] terminate teardown unreachable:'"));
-  const doorPin = (w) => { const dial = dialOf(w); return dial.includes('outcome = PI.killAnswerOutcome(await dm.killPipeSession(sidSafe));') && /if \(outcome === 'no-birth'\) \{[^\n]*notifyKillNoBirth\(session\.name \|\| sidSafe, h\.name\); \}\n\s*else if \(outcome !== 'stopped'\) notifyKillUnconfirmed\(h\.name\);/.test(dial)
+  const doorPin = (w) => { const dial = dialOf(w); return dial.includes('outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe));') && /if \(outcome === 'no-birth'\) \{[^\n]*notifyKillNoBirth\(session\.name \|\| sidSafe, h\.name\); \}\n\s*else if \(outcome !== 'stopped'\) notifyKillUnconfirmed\(h\.name\);/.test(dial)
     && /const notifyKillNoBirth = \(name, hostName\) => \{\n\s*const w = PI\.noBirthWords\(name, hostName\);/.test(w); };
   ok(doorPin(WSH), 'the dial Terminate reads the answer: no-birth → «no stop was sent … if it still runs there, end it on that machine» by name; not stopped → the unconfirmed words');
   // r6796 (1): EVERY refusal is said — neither notice is kept (a kept key silences the second Terminate of that conversation for the hub's life)
@@ -391,7 +391,7 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   reads = 0; const relTok = REL.birthToken(NOPID, { ...W, winBirth: birthOf({ [NOPID]: FT }) });
   ok(relSrc !== src && relTok === '' && reads === 0, `CONTROL (the release's road): a reader with no Windows branch records NO birth for a live Windows process ('${relTok}', ${reads} read) — every kill refused, said nowhere`);
   // the release's hub door, planted back (any answer read as stopped: `killed = true`), fails the door pin
-  const relDoor = editAnchor(WSH, "                let outcome = 'unconfirmed';\n                try { outcome = PI.killAnswerOutcome(await dm.killPipeSession(sidSafe)); }", "                let killed = false;\n                try { await dm.killPipeSession(sidSafe); killed = true; }", 'src/ws-handler.js');
+  const relDoor = editAnchor(WSH, "                try { outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe)); }", "                let killed = false;\n                try { await dm.killPipeSession(sidSafe); killed = true; }", 'src/ws-handler.js');
   ok(relDoor !== WSH && !doorPin(relDoor), 'CONTROL (the release\'s hub): a Terminate that reads any answer as stopped fails the door pin');
   // r6796 (4) THE MISSING REDS: (a) ONE road compared with ITSELF, no tolerance — a read two ticks LOWER (the CIM road's measured
   // disagreement) is ANOTHER process; a judge with a ±2-tick window is RED
