@@ -586,9 +586,23 @@ question about another machine is the failure the rule exists to stop.
     `history-bounded` (the hub keeps history bounded: the trim would delete what
     it fetched), `not-found`, `forbidden` (not the person's press), and a
     window's stop inside the account's walk `account-walk`. `walk` = `{on, by,
-    at, scope: 'account'|{convs}, convs: {done, all}, oldestAt, fetched,
-    waitingSince, waitingWhy, waitingWords, limit: {code, words, at}|null,
-    doneAt, endedAt}`.
+    at, scope: 'account'|{convs}, convs: {done, all, failed}, oldestAt, fetched,
+    waitingSince, waitingWhy, waitingFacts, limit: {code, words, at}|null,
+    doneAt, endedAt}`. `convs.failed` = the conversations a failure or a
+    refusal ended (a walk done with `failed` > 0 is never «all here»).
+    `waitingWhy` codes: the hold's `not-supported`, `disabled`, `bounds`,
+    `index-held` (the store paused), `vault-locked`, `sign-in`, `backoff`,
+    `budget`, `share`, `live`, `disk`; a step's `live-sync`, `vendor-limit`,
+    `account-changed`, `log-unread` (the log's oldest record not read:
+    nothing asked), `page-landing` (a page of that conversation is still
+    being saved: no second request), `not-saved` (a page came and could not
+    be saved here: the account pauses), `failed` (a paused failure), `error`
+    (the walk met an error: it looks again in a minute). `limit.code` (the
+    walk ENDED): `missing-scope`, `sign-in` (expired three times in a row),
+    `not-saved` (four saves in a row failed). A conversation's end on its
+    index row (`olderEnd.code`): none = the vendor has nothing older;
+    `no-progress`, `log-unread`, `forbidden`, `not-found`, or a failure's
+    code. `convs` is recounted from those ends at every queue build.
   - `GET /api/channels/:a/:c/attachment/:id?msg=<vendorId>[&inline=1]` — cache
     first, else the adapter's `fetchAttachment` (charged); `X-Content-Type-
     Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`,

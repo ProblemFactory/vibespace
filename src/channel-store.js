@@ -1910,6 +1910,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const x = String(a.vendorId || ''), y = String(b.vendorId || '');
     return x < y ? -1 : x > y ? 1 : 0;
   };
+  /** r7267 (A): the oldest record of a landed page, by the store's own order — `{at, vendorId}`; null when nothing landed. */
+  const oldestLandedOf = (list) => { const m = list.filter((x) => x && Number.isFinite(Number(x.at)) && Number(x.at) > 0).reduce((o, x) => (!o || cmpRecord(x, o) < 0 ? x : o), null); return m ? { at: Number(m.at), vendorId: m.vendorId } : null; };   // a record with no real time never counts as moving the walk
   /** Is `r` strictly before the boundary `(before, beforeId)`? With no
    *  `beforeId` the whole equal-`at` group is at-or-after — the old, lossy
    *  behaviour, kept ONLY so a caller that cannot name a boundary record still
@@ -2642,7 +2644,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     for (const r of fresh) rememberVendorId(set, r.vendorId);
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const r of fresh) notePlace(bp, r); }
     wrote(adapterId, convId, { kind: 'prepend', fresh });
-    return { appended: fresh.length, duplicates, widened };
+    return { appended: fresh.length, duplicates, widened, oldestLanded: oldestLandedOf(fresh) };   // r7267 (A): the walk's progress is what landed
   }
 
   /** row B-5ab4 unit 2a: THE OLDER PAGE's LANDING, OFF THE LOOP (POST /older → loadOlder) — `prependRecords`' answer and its law (every
@@ -2695,7 +2697,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     for (const x of fresh) rememberVendorId(set, x.vendorId);
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const x of fresh) notePlace(bp, x); }
     wrote(adapterId, convId, { kind: 'prepend', fresh });
-    return { appended: fresh.length, duplicates, widened };
+    return { appended: fresh.length, duplicates, widened, oldestLanded: oldestLandedOf(fresh) };   // r7267 (A): the walk's progress is what landed
   }
 
   /** row B-5ab4 unit 2a (主开发 r6567 (5)): ONE STORED RECORD BY ITS vendorId, AWAITING — the lookup by id that works for ANY stored
@@ -3116,17 +3118,35 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     return null;
   }
   /** B-5ab4 step 3A U1's cure (主开发 r7111 (3)): the oldest stored record of a conversation read OFF THE LOOP — the walk asks it at every
-   *  step; the same 64 KB head as oldestRecord's, through a FileHandle. null = no log, or a head with no record that parses. */
+   *  step, through a FileHandle. r7267 (A): «NOT READ» IS NEVER «NONE» — the answer is `{record}` (`record: null` = ABSENT: no log,
+   *  or an empty one) or `{unread: why}` (UNREAD: any other failure, or a head with no line that is a record within HEAD_LINE_MAX — the
+   *  window grows from 64 KB to the store's tail window, so one long message as the oldest is read whole). The record is the stored
+   *  line as it is (the walk reads its time and id — no side line is applied, so nothing is read on the loop). No deadline here: the
+   *  caller races it (the walk's walkHeadRead, one read in flight a log). */
+  const HEAD_LINE_MAX = TAIL_BYTES;
+  /** r7267's readers: a line is the oldest RECORD only when it parses to one (an object with a time and the vendor's id) — `null`,
+   *  `{}` or a torn piece is never taken for it (nor for «no log»). */
+  const headRecordOf = (line) => { let x = null; try { x = JSON.parse(line); } catch { return null; } return x && typeof x === 'object' && !Array.isArray(x) && Number.isFinite(Number(x.at)) && Number(x.at) > 0 && x.vendorId ? x : null; };
   async function oldestRecordAsync(adapterId, convId) {
     let fh = null;
-    try { fh = await fs.promises.open(logPath(adapterId, convId), 'r'); } catch { return null; }
+    try { fh = await fs.promises.open(logPath(adapterId, convId), 'r'); } catch (e) { return e && e.code === 'ENOENT' ? { record: null } : { unread: (e && e.code) || 'open' }; }
     try {
       const { size } = await fh.stat();
-      const buf = Buffer.allocUnsafe(Math.min(size, 64 * 1024));
-      const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
-      for (const line of buf.subarray(0, bytesRead).toString('utf-8').split('\n')) { if (!line) continue; try { return patchedOne(adapterId, convId, JSON.parse(line)); } catch { continue; } }
-      return null;
-    } catch { return null; } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
+      if (!size) return { record: null };
+      let buf = Buffer.alloc(0), at = 0;
+      for (let want = 64 * 1024; ; want = Math.min(HEAD_LINE_MAX, want * 4)) {
+        const more = Buffer.allocUnsafe(Math.max(0, Math.min(want, size) - at));
+        const { bytesRead } = more.length ? await fh.read(more, 0, more.length, at) : { bytesRead: 0 };
+        buf = Buffer.concat([buf, more.subarray(0, bytesRead)]); at += bytesRead;
+        // the COMPLETE lines read so far (the last piece is a line only at the file's end), the first that is a record wins; none yet
+        // and more to read within the window ⇒ the window grows (a torn first line before one long record is read past, r7267's readers)
+        const lines = buf.toString('utf-8').split('\n');
+        const whole = at >= size ? lines : lines.slice(0, -1);
+        for (const line of whole) { if (!line) continue; const x = headRecordOf(line); if (x) return { record: x }; }   // the stored line as it is: the walk's cursor (its time, its id) — no side line read on the loop
+        if (at >= size) return { unread: 'head-unparsed' };
+        if (at >= HEAD_LINE_MAX || !bytesRead) return { unread: whole.some(Boolean) ? 'head-unparsed' : 'head-past-window' };
+      }
+    } catch (e) { return { unread: (e && e.code) || 'read' }; } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }
   /** The oldest stored record of a conversation (the backfill boundary). */
   function oldestRecord(adapterId, convId) {

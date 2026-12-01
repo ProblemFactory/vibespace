@@ -1444,7 +1444,8 @@ console.log('§FS the full search: the call sites (a press, an explicit --full �
 // §WALK B-5ab4 step 3A (lane lg-providers, 主开发 r6564 / r6571): THE EARLIER-MESSAGES WALK IS A PERSON'S ACT. Its vendor road is
 // loadOlder's own (`olderFlight` → `e.adapter.older(`), reached from the person's scroll (`loadOlder`) and the walk's step
 // (`walkStep`) only; `walkStep` from `walkPump` only; `walkPump` from `walkStart` (the two person doors), `walkResume` (the start:
-// a record a PERSON wrote) and its own next look (`walkLater`) only; `walkStart` / `walkStop` from the four routes only, each
+// a record a PERSON wrote) and its own next look (`walkLater`) only — the look armed by the pump, or by a person's narrowing
+// (`walkNarrowed`, from `walkStop` only: one conversation stopped, the others' look comes at once; U1's second cure, r7267); `walkStart` / `walkStop` from the four routes only, each
 // refusing every bearer. No timer, no ingest, no feed tick starts one. A derived census over the function bodies; CONTROLS: a
 // walkStart planted in the feed's tick, and a resume that drops the person's mark, are each caught by name.
 console.log('§WALK the earlier-messages walk: a person\'s press starts it — never a timer, an ingest, a feed tick');
@@ -1458,11 +1459,11 @@ console.log('§WALK the earlier-messages walk: a person\'s press starts it — n
     const resume = code(b.get('walkResume') || ''), pump = code(b.get('walkPump') || '');
     return {
       adapterOlder: callers(b, /e\.adapter\.older\(/), olderFlight: callers(b, /\bolderFlight\(/, 'olderFlight'), walkStep: callers(b, /\bwalkStep\(/, 'walkStep'),
-      walkPump: callers(b, /\bwalkPump\(/, 'walkPump'), walkLater: callers(b, /\bwalkLater\(/, 'walkLater'), walkStart: callers(b, /\bwalkStart\(/, 'walkStart'), walkResume: callers(b, /\bwalkResume\(/, 'walkResume'),
+      walkPump: callers(b, /\bwalkPump\(/, 'walkPump'), walkLater: callers(b, /\bwalkLater\(/, 'walkLater'), walkNarrowed: callers(b, /\bwalkNarrowed\(/, 'walkNarrowed'), walkStart: callers(b, /\bwalkStart\(/, 'walkStart'), walkResume: callers(b, /\bwalkResume\(/, 'walkResume'),
       personMarkResume: /w\.by !== 'owner'/.test(resume), personMarkPump: /w\.by !== 'owner'/.test(pump),
     };
   };
-  const want = { adapterOlder: 'olderFlight', olderFlight: 'loadOlder,walkStep', walkStep: 'walkPump', walkPump: 'walkLater,walkResume,walkStart', walkLater: 'walkPump', walkStart: '', walkResume: 'start', personMarkResume: true, personMarkPump: true };
+  const want = { adapterOlder: 'olderFlight', olderFlight: 'loadOlder,walkStep', walkStep: 'walkPump', walkPump: 'walkLater,walkResume,walkStart', walkLater: 'walkNarrowed,walkPump', walkNarrowed: 'walkStop', walkStart: '', walkResume: 'start', personMarkResume: true, personMarkPump: true };
   const ENGS = engineSource(REPO);
   const j = judge(ENGS);
   ok(JSON.stringify(j) === JSON.stringify(want), 'the walk\'s vendor road (olderFlight → e.adapter.older) is reached only from the person\'s scroll and the walk\'s step; the step only from the pump; the pump only from the person\'s start, the start\'s resume of a PERSON\'s record and its own next look', JSON.stringify(j));
