@@ -372,6 +372,7 @@ function scratchRepo(name) {
   w('package.json', '{ "name": "guard-inline-fixture", "private": true }\n');
   fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(dir, 'node_modules'));
   for (const [rel, t] of Object.entries(TREE_FILES)) w(rel, t);
+  fs.chmodSync(path.join(dir, 'scripts/a.mjs'), 0o755);   // an executable suite: the apply keeps its mode (B-1747, the dry's find)
   w('scripts/fixtures/unguarded-helpers.json', JSON.stringify({ '//': 'a fixture list', files: TREE_LISTED }, null, 1) + '\n');
   return { dir, read: (rel) => fs.readFileSync(path.join(dir, rel), 'utf8') };
 }
@@ -396,12 +397,14 @@ async function treeRun(G, name) {
   const applied = await G.runTree(dir, { apply: true, log: (l) => logs[1].push(l), io: { dirty: () => [] } });
   const wrote = read('scripts/a.mjs') !== files['scripts/a.mjs'] && read('scripts/lib/d.mjs') !== files['scripts/lib/d.mjs'] && read('scripts/b.mjs') === files['scripts/b.mjs'];
   const list = JSON.parse(read('scripts/fixtures/unguarded-helpers.json'));
+  const modeKept = (fs.statSync(path.join(dir, 'scripts/a.mjs')).mode & 0o777) === 0o755;
   const again = await G.runTree(dir, { log: (l) => logs[2].push(l) });
   const want = { 'b.mjs': 1, 'c.mjs': 4 };
   const verdict = dry.guards === 3 && dryKept && applied.guards === 3 && wrote && JSON.stringify(list.files) === JSON.stringify(want) && list['//'] === 'a fixture list'
     && again.edited === 0 && logs[2].some((l) => /NOTHING TO DO/.test(l)) && logs[2].some((l) => /no row falls/.test(l))
-    && logs[1].some((l) => /the import's place \(B-1747[^)]*\): 0 took a blank line there \(no line moved\), 2 on a new line/.test(l));   // a.mjs and lib/d.mjs: no import, no blank above
-  return { verdict, say: `dry run: ${dry.guards} guards, nothing written (${dryKept}) · apply: ${applied.guards} guards, written (${wrote}), the list ${JSON.stringify(listed)} → ${JSON.stringify(list.files)} (gone and guarded rows fall; e.mjs's unlisted helper is not added) · again: ${again.edited} files — «${(logs[2].find((l) => /NOTHING|guards \d/.test(l)) || '').trim().slice(0, 70)}»`, logs };
+    && logs[1].some((l) => /the import's place \(B-1747[^)]*\): 0 took a blank line there \(no line moved\), 2 on a new line/.test(l))   // a.mjs and lib/d.mjs: no import, no blank above
+    && modeKept;   // B-1747 (the dry's find): an executable suite stays executable
+  return { verdict, say: `a.mjs still executable after the apply: ${modeKept} · dry run: ${dry.guards} guards, nothing written (${dryKept}) · apply: ${applied.guards} guards, written (${wrote}), the list ${JSON.stringify(listed)} → ${JSON.stringify(list.files)} (gone and guarded rows fall; e.mjs's unlisted helper is not added) · again: ${again.edited} files — «${(logs[2].find((l) => /NOTHING|guards \d/.test(l)) || '').trim().slice(0, 70)}»`, logs };
 }
 
 console.log('\n①–⑧ the guarantees, on the fixtures (the real tool)');
@@ -495,9 +498,11 @@ const tr2Red = await treeRestore(await mutant('red-no-restore', ['for (let j = 0
 ok(tr2Red.verdict === false, 'RED «nothing put back»: the first renamed file stays edited', tr2Red.say);
 const tfPartial = await treeFault(await mutant('red-partial-temp', ['for (const p of [...made, (all[made.length] || [])[0]].filter(Boolean))', 'for (const p of made)']), 'guard-inline-repo-fault-partial');
 ok(tfPartial.verdict === false, 'RED «the failing file\'s partial temp kept»: a temp is left while the refusal says every temp removed', tfPartial.say);
-const tfRed = await treeFault(await mutant('red-direct-write', ["io.writeFile(p + '.guard-tmp', out); made.push(p);", "io.writeFile(p, out); made.push(p);"]), 'guard-inline-repo-fault-red');
+const tfRed = await treeFault(await mutant('red-direct-write', ["io.writeFile(p + '.guard-tmp', out); io.keepMode(p + '.guard-tmp', p); made.push(p);", "io.writeFile(p, out); made.push(p);"]), 'guard-inline-repo-fault-red');
 ok(tfRed.verdict === false, 'RED «each file written in place, no temp first»: a failure at the second file leaves the first one changed', tfRed.say);
 const TWICE_RED = Object.keys(mutants)[REDS.findIndex(([k, what]) => k === 'twice' && what.startsWith('a guard the census cannot read'))];   // by its LABEL, never its place in REDS (the read of B-1747: a red put in front moved it)
+const trMode = await treeRun(await mutant('red-mode', ["io.writeFile(p + '.guard-tmp', out); io.keepMode(p + '.guard-tmp', p); made.push(p);", "io.writeFile(p + '.guard-tmp', out); made.push(p);"]), 'guard-inline-repo-mode');
+ok(trMode.verdict === false, 'RED «the temp written with the default mode» (the dry\'s find: 27 executable suites lost their bit): the tree run\'s apply leaves scripts/a.mjs no longer executable', trMode.say);
 const trRed = await treeRun(mutants[TWICE_RED], 'guard-inline-repo-red');
 ok(trRed.verdict === false, 'RED «a guard the census cannot read»: the tree run is refused or runs again', `${trRed.say} — ${trRed.logs[1].find((l) => /APPLY|APPLIED/.test(l)) || ''}`);
 console.log('    ' + (trRed.logs[1].find((l) => /APPLY|APPLIED/.test(l)) || '').slice(0, 160));

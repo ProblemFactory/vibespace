@@ -667,7 +667,9 @@ export function gitDirty(repo) {
   catch (e) { return [`(git cannot read this tree: ${String(e.message).split('\n')[0].slice(0, 80)})`]; }
 }
 export async function runTree(repo, { apply = false, list = false, log = (l) => console.log(l), io = {} } = {}) {
-  io = { writeFile: (p, t) => fs.writeFileSync(p, t), rename: (a, b) => fs.renameSync(a, b), unlink: (p) => fs.unlinkSync(p), dirty: gitDirty, ...io };
+  // B-1747 (the dry's find): a temp takes its file's MODE before the rename — written fresh it had the default, and 27 executable
+  // suites lost their executable bit in the dry's generated commit
+  io = { writeFile: (p, t) => fs.writeFileSync(p, t), keepMode: (tmp, orig) => { try { fs.chmodSync(tmp, fs.statSync(orig).mode & 0o7777); } catch { } }, rename: (a, b) => fs.renameSync(a, b), unlink: (p) => fs.unlinkSync(p), dirty: gitDirty, ...io };
   const C = await import(pathToFileURL(path.join(repo, 'scripts', 'lib', 'check.mjs')).href);
   const acorn = createRequire(path.join(repo, 'package.json'))('acorn');
   const wcc = path.join(repo, 'scripts', 'wall-clock-census.mjs'), W = fs.existsSync(wcc) ? await import(pathToFileURL(wcc).href) : null;
@@ -714,7 +716,7 @@ export async function runTree(repo, { apply = false, list = false, log = (l) => 
   if (writes) {
     // every file whole to a temp first (the originals held in memory); only when every temp stands are they renamed in
     const all = [...T.writes, ...(listMoves ? [[listPath, JSON.stringify({ ...listJson, files: lowered }, null, 1) + '\n', fs.readFileSync(listPath, 'utf8')]] : [])], made = [];
-    try { for (const [p, out] of all) { io.writeFile(p + '.guard-tmp', out); made.push(p); } } catch (e) {
+    try { for (const [p, out] of all) { io.writeFile(p + '.guard-tmp', out); io.keepMode(p + '.guard-tmp', p); made.push(p); } } catch (e) {
       for (const p of [...made, (all[made.length] || [])[0]].filter(Boolean)) { try { io.unlink(p + '.guard-tmp'); } catch { } }   // the failing file's partial temp too
       writes = false; ioFault = `a temp could not be written (${e.code || e.message}) at ${path.relative(repo, (all[made.length] || [''])[0])}: every temp removed, NOTHING CHANGED`;
     }
