@@ -14,7 +14,7 @@ const MODEL = require('./pod-update-model.js');   // the pod's own model: its pa
 
 /** the pod-template annotation the chart renders (unit K3) — the release service's plan takes the SAME string */
 const BUILT_FOR = 'vibespace-built-for';
-const ID_RE = /^[a-z0-9][a-z0-9.-]{0,39}$/;                       // a target's id (the chart refuses any other)
+const ID_RE = MODEL.ID_RE;                                          // a target's id: THE MODEL's own (one source; the wire's copy and the chart's pattern are held equal to it)
 const RELEASE_RE = /^[a-z0-9](?:[-a-z0-9]{0,51}[a-z0-9])?$/;      // a Helm release name
 const NAME_RE = /^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/;       // an object's name
 const NS_RE = /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/;            // a namespace
@@ -27,6 +27,13 @@ const FORBIDDEN_FLAGS = Object.freeze(['--atomic', '--force', '--install', '--wa
 const WRITING = Object.freeze(new Set(['stage', 'release']));
 
 const named = (re, x) => typeof x === 'string' && re.test(x);
+/** a name or a word FROM THE FACTS, as printed to the owner's terminal: a closed form — no line break, no escape (r7201 (d)) */
+const shown = (x, max = 64) => String(x).replace(/[^A-Za-z0-9._:/=|,+-]/g, '?').slice(0, max);
+/** the workload objects and the person's volume: a change to them is REFUSED by name, never reviewed through (r7201 (1)) */
+const WORKLOAD = new Set(['Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet', 'Pod']);
+/** THE FACTS the runner hands in, each judged by its read type — an unread one REFUSES by its name (r7201 (2)) */
+const FACT_TYPES = Object.freeze({ adopted: 'boolean', paused: 'boolean', pendingTemplate: 'boolean', overrideFile: 'boolean', generation: 'count', observedGeneration: 'count', replicas: 'count', updatedReplicas: 'count', revisionStatus: 'word', templateClass: 'word', kind: 'word', builtFor: 'id-or-none' });
+const readAs = (t, v) => (t === 'boolean' ? typeof v === 'boolean' : t === 'count' ? Number.isInteger(v) && v >= 0 : t === 'word' ? typeof v === 'string' && v.length > 0 : v === null || typeof v === 'string');
 const refusal = (why) => { const e = new Error(why); e.refusal = true; return e; };
 
 /** THE CLASS of a pod template (a parsed pod spec, JSON): what a template's proof must cover — the capabilities added, the device
@@ -48,28 +55,35 @@ function classOf(podSpec) {
   return `caps=${list(caps)}|dev=${list(dev)}|vol=${list(vol)}|sec=${list(sec)}`;
 }
 
-/** THE PREFLIGHT over every release's facts (read-only, the owner's rights; booleans, names and status words only):
- *  { release, namespace, deployment, revisionStatus, adopted, paused, pendingTemplate, generation, observedGeneration, replicas,
- *    updatedReplicas, overrideFile, builtFor, templateClass }
+/** THE PREFLIGHT over every release's facts (read-only, the owner's rights; booleans, counts, names and status words only):
+ *  { release, namespace, deployment, kind, revisionStatus, adopted, paused, pendingTemplate, generation, observedGeneration,
+ *    replicas, updatedReplicas, overrideFile, builtFor (an id, or null when the template carries none), templateClass }
+ *  — every fact judged by its read type: a fact the runner could not read REFUSES by its name, never passes (r7201 (2)); a
+ *  workload not of the chart's kind refuses (r7201 (c)); a release already HELD for ANOTHER target refuses — release it or roll
+ *  it back first, never a silent replacement (r7201 (b)); every name from the facts printed in a closed form (r7201 (d)).
  *  → { ok, refused: [{ release, why }], byHand: [release], classes: { class: [release] }, unproved: [class], proving: [release] } */
-function preflight(releases, { proving = [] } = {}) {
+function preflight(releases, { proving = [], id = null } = {}) {
   const refused = [], byHand = [], classes = {}, seen = new Set();
   for (const r of releases || []) {
     const name = r && r.release;
-    if (!named(RELEASE_RE, name) || seen.has(name)) { refused.push({ release: String(name), why: 'not a release name, or named twice' }); continue; }
+    if (!named(RELEASE_RE, name) || seen.has(name)) { refused.push({ release: shown(name), why: 'not a release name, or named twice' }); continue; }
     seen.add(name);
     if (!named(NS_RE, r.namespace) || !named(NAME_RE, r.deployment)) { refused.push({ release: name, why: 'its namespace or Deployment name is not a name' }); continue; }
+    const unread = Object.keys(FACT_TYPES).filter((f) => !readAs(FACT_TYPES[f], r[f]));
+    if (unread.length) { refused.push({ release: name, why: `a fact unread: ${unread.join(', ')}` }); continue; }
+    if (r.kind !== 'Deployment') { refused.push({ release: name, why: `a workload not of the chart's kind (${shown(r.kind, 20)})` }); continue; }
     if (r.revisionStatus !== 'deployed') { refused.push({ release: name, why: `its last revision is ${/^[a-z-]{1,30}$/.test(String(r.revisionStatus)) ? r.revisionStatus : 'unknown'}: settle it first (a pending one by the owner's rollback)` }); continue; }
     if (r.adopted !== true) { refused.push({ release: name, why: 'not adopted yet: --adopt first' }); continue; }
     if (r.pendingTemplate === true && r.paused !== true) { refused.push({ release: name, why: 'a pending template, NOT held' }); continue; }
+    if (id !== null && r.paused === true && r.pendingTemplate === true && r.builtFor !== id) { refused.push({ release: name, why: `already held for another target (${r.builtFor === null ? 'no id' : shown(r.builtFor, 40)}): release it or roll it back first` }); continue; }
     if (r.paused !== true && (r.observedGeneration !== r.generation || r.updatedReplicas !== r.replicas)) { refused.push({ release: name, why: 'mid-rollout' }); continue; }
     if (r.overrideFile !== true) { byHand.push(name); continue; }   // named: its pod cannot ask the release service (no override file)
-    const k = typeof r.templateClass === 'string' && r.templateClass ? r.templateClass : 'unknown';
+    const k = r.templateClass;
     (classes[k] = classes[k] || []).push(name);
   }
   const ok_ = new Set(Object.values(classes).flat());
   const prov = (proving || []).filter((p) => ok_.has(p));
-  for (const p of proving || []) if (!ok_.has(p)) refused.push({ release: String(p), why: 'named to prove, but not a release this plan stages' });
+  for (const p of proving || []) if (!ok_.has(p)) refused.push({ release: shown(p), why: 'named to prove, but not a release this plan stages' });
   const unproved = Object.keys(classes).filter((k) => !classes[k].some((n) => prov.includes(n))).sort();
   return { ok: refused.length === 0 && unproved.length === 0, refused, byHand: byHand.sort(), classes, unproved, proving: prov };
 }
@@ -80,14 +94,18 @@ function preflight(releases, { proving = [] } = {}) {
  *  → { template: bool, side: [{ kind, name, change }], removedKeys: [{ secret, key }], ok, needsSideReview } */
 function diffOf({ stored = [], rendered = [], secretRefs = [] } = {}, { sideReviewed = false } = {}) {
   const key = (o) => `${o.kind}/${o.name}`, S = new Map(stored.map((o) => [key(o), o])), R = new Map(rendered.map((o) => [key(o), o]));
-  const side = []; let template = false;
+  // A PERSON's VOLUME AND THE WORKLOAD's KIND ARE REFUSED, NEVER REVIEWED (r7201 (1)): a volume claim added, removed or changed
+  // (its digest covers its metadata, so a change of its keeping is a change), and a workload object added or removed (a change of
+  // kind is one of each) — whatever the review flag says: a reviewed list must never delete a person's home
+  const side = [], refusedObjects = []; let template = false;
+  const sideOr = (o, change) => ((o.kind === 'PersistentVolumeClaim' || (WORKLOAD.has(o.kind) && change !== 'changed outside its pod template')) ? refusedObjects : side).push({ kind: o.kind, name: o.name, change });
   for (const [k, o] of R) {
     const s = S.get(k);
-    if (!s) { side.push({ kind: o.kind, name: o.name, change: 'added' }); continue; }
+    if (!s) { sideOr(o, 'added'); continue; }
     if (o.kind === 'Deployment') { if (o.templateDigest !== s.templateDigest) template = true; if (o.specDigest !== s.specDigest) side.push({ kind: o.kind, name: o.name, change: 'changed outside its pod template' }); continue; }
-    if (o.digest !== s.digest || (o.kind === 'Secret' && JSON.stringify([...(o.keys || [])].sort()) !== JSON.stringify([...(s.keys || [])].sort()))) side.push({ kind: o.kind, name: o.name, change: 'changed' });
+    if (o.digest !== s.digest || (o.kind === 'Secret' && JSON.stringify([...(o.keys || [])].sort()) !== JSON.stringify([...(s.keys || [])].sort()))) sideOr(o, 'changed');
   }
-  for (const [k, s] of S) if (!R.has(k)) side.push({ kind: s.kind, name: s.name, change: 'removed' });
+  for (const [k, s] of S) if (!R.has(k)) sideOr(s, 'removed');
   // STAGING ONLY ADDS KEYS: a Secret key the RUNNING (old) template names, gone from the render, would stop that pod's next
   // container start (platform read B6) — refused outright, never reviewed through
   const removedKeys = [];
@@ -95,8 +113,8 @@ function diffOf({ stored = [], rendered = [], secretRefs = [] } = {}, { sideRevi
     const now = R.get(`Secret/${ref.secret}`);
     if (!now || !(now.keys || []).includes(ref.key)) removedKeys.push({ secret: ref.secret, key: ref.key });
   }
-  side.sort((a, b) => key(a).localeCompare(key(b)));
-  return { template, side, removedKeys, needsSideReview: side.length > 0, ok: removedKeys.length === 0 && (side.length === 0 || sideReviewed === true) };
+  side.sort((a, b) => key(a).localeCompare(key(b))); refusedObjects.sort((a, b) => key(a).localeCompare(key(b)));
+  return { template, side, removedKeys, refusedObjects, needsSideReview: side.length > 0, ok: removedKeys.length === 0 && refusedObjects.length === 0 && (side.length === 0 || sideReviewed === true) };
 }
 
 /** one owner's `--set key=value`, checked: a key path of plain names, never the road's own keys, a value of one line (≤ 200) */
@@ -107,6 +125,9 @@ function checkedSet(s) {
   if (!SET_KEY_RE.test(k)) throw refusal(`--set ${JSON.stringify(k.slice(0, 60))}: the key is not a path of plain names`);
   if (SET_RESERVED.includes(k.split('.')[0])) throw refusal(`--set ${k}: the road's own keys are set by the plan, never by --set`);
   if (/[\r\n]/.test(v) || v.length > 200) throw refusal(`--set ${k}: one line of at most 200 characters`);
+  // HELM SPLITS ONE --set ON ITS COMMAS (and reads a backslash as an escape): «image.tag=2.4,rollout.hold=false» would reach the
+  // road's own keys after the plan's hold (r7201 (3)) — one key per --set, refused by name
+  if (/[,\\]/.test(v)) throw refusal(`--set ${k}: one key per --set — a value with a comma or a backslash is refused (helm would split it); a list goes in a values file (-f)`);
   return `${k}=${v}`;
 }
 /** THE STAGE's argument array (helm): today's upgrade, HELD, the generation, the owner's checked --set list, a description — never
@@ -148,7 +169,9 @@ const urlOk = (u) => typeof u === 'string' && u.length <= 200 && ORIGIN_RE.test(
 /** a release needs a seed minted when its stored values carry none (`hasKey`, a boolean the runner reads; never the value) */
 const keyNeeded = (f) => !(f && f.hasKey === true);
 /** THE VALUES TEXT the runner writes (mode 0600) into its own private folder and hands Helm by `-f` — the ONLY way the seed travels:
- *  never an argument, never printed. JSON (a values file may be JSON). The seed's form is the wire's (KEY_RE). */
+ *  never an argument, never printed. JSON (a values file may be JSON). The seed's form is the wire's (KEY_RE). «The pod is the
+ *  judge» (the model's parseRoad, unit K2) is NOT in this tree yet: until the runners' unit brings it, that check does nothing and
+ *  the origin pattern alone stands (r7201 (f)). */
 function seedValuesText({ url, key }, { parseRoad = MODEL.parseRoad } = {}) {
   if (!urlOk(url)) throw refusal('the release service\'s address is not an http or https ORIGIN of at most 200 characters, written as the pod reads it (a lower-case scheme and host, a port only when not the scheme\'s own, at most one trailing slash; no user part, path, query or fragment)');
   if (typeof key !== 'string' || !W.KEY_RE.test(key) || !MODEL.KEY_RE.test(key)) throw refusal('the seed is not the 44-character base64 of 32 bytes (its value is not shown)');
@@ -176,7 +199,7 @@ function adoptArgv({ release, namespace, chart, valuesFile }) {
 function adoptDiffOk(d, { deployment }) {
   const allowed = new Set([`Deployment/${deployment}/changed outside its pod template`, `Secret/${deployment}-preset-override/changed`, `NetworkPolicy/${deployment}/changed`]);
   const extra = (d.side || []).map((x) => `${x.kind}/${x.name}/${x.change}`).filter((k) => !allowed.has(k));
-  return { ok: !d.template && extra.length === 0 && (d.removedKeys || []).length === 0, extra, template: !!d.template };
+  return { ok: !d.template && extra.length === 0 && (d.removedKeys || []).length === 0 && (d.refusedObjects || []).length === 0, extra, template: !!d.template };
 }
 
 /** THE READ-BACK of a staged release (the Deployment's own fields, platform read D1): held, observed, nothing rebuilt, the pending
@@ -196,7 +219,9 @@ function readBack(f, id) {
 function stageActs({ id, releases, proving = [], chart, sets = [] }) {
   if (!named(ID_RE, id)) throw refusal('the target id is not an id');
   const byName = new Map((releases || []).map((r) => [r.release, r])), acts = [];
-  const stageOf = (r) => (r.builtFor === id && r.paused === true ? [{ act: 'skip', release: r.release, why: 'already staged for this id' }]
+  // a release whose template already carries the id is never staged again: held → it waits for its release; RELEASED (a proving
+  // release on a second run) → it is never held again (r7201 (b))
+  const stageOf = (r) => (r.builtFor === id ? [{ act: 'skip', release: r.release, why: r.paused === true ? 'already staged for this id' : 'already released on this id: never held again' }]
     : [{ act: 'stage', release: r.release, argv: stageArgv({ release: r.release, namespace: r.namespace, chart, id, sets }) }, { act: 'readBack', release: r.release }]);
   for (const p of proving) {
     const r = byName.get(p); if (!r) throw refusal(`${p}: not a release of this plan`);
@@ -213,19 +238,19 @@ function stageActs({ id, releases, proving = [], chart, sets = [] }) {
  *  each act in closed words, what stands afterwards. Names and the id only. */
 function planLines({ id, pre, acts }) {
   const out = [`target ${id}: ${Object.values(pre.classes).flat().length} release(s) in ${Object.keys(pre.classes).length} class(es); ${pre.byHand.length} by hand (no override file)`];
-  for (const k of Object.keys(pre.classes).sort()) out.push(`  class ${k}: ${pre.classes[k].join(', ')}${pre.classes[k].some((n) => pre.proving.includes(n)) ? '' : '  — NO PROVING RELEASE'}`);
-  for (const r of pre.refused) out.push(`  REFUSED ${r.release}: ${r.why}`);
-  for (const a of acts || []) out.push(`  ${WRITING.has(a.act) ? 'WRITE' : 'read '} ${a.act} ${a.release}${a.why ? ` (${a.why})` : ''}`);
+  for (const k of Object.keys(pre.classes).sort()) out.push(`  class ${shown(k, 300)}: ${pre.classes[k].map((n) => shown(n)).join(', ')}${pre.classes[k].some((n) => pre.proving.includes(n)) ? '' : '  — NO PROVING RELEASE'}`);
+  for (const r of pre.refused) out.push(`  REFUSED ${shown(r.release)}: ${r.why}`);
+  for (const a of acts || []) out.push(`  ${WRITING.has(a.act) ? 'WRITE' : 'read '} ${a.act} ${shown(a.release)}${a.why ? ` (${a.why})` : ''}`);
   out.push(`afterwards: every listed release staged for ${id} and HELD; each proving release rebuilt on it; nothing opened yet`);
   return out;
 }
 /** THE CLOSING BLOCK (r6851 (3)): what stands, read back from the cluster at every exit — the runner hands the facts */
 function closingBlock(f) {
   const x = f || {}, yes = (b) => (b ? 'present' : 'absent'), out = ['WHAT STANDS NOW:'];
-  for (const r of x.releases || []) out.push(`  ${r.release}: ${r.paused ? 'held' : 'not held'}; template for ${named(ID_RE, r.builtFor) ? r.builtFor : 'no id'}`);
+  for (const r of x.releases || []) out.push(`  ${shown(r.release)}: ${r.paused ? 'held' : 'not held'}; template for ${named(ID_RE, r.builtFor) ? r.builtFor : 'no id'}`);
   out.push(`  the record ${yes(x.record)} · the code ${yes(x.code)} · the access rule ${yes(x.role)} · its binding ${yes(x.binding)} · the service ${x.serviceReplicas > 0 ? 'running' : 'at zero'} · the target ${yes(x.target)}`);
   return out;
 }
 
-module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
+module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, shown, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
   ORIGIN_SRC, ORIGIN_RE, urlOk, keyNeeded, seedValuesText, recordRow, adoptArgv, adoptDiffOk };
