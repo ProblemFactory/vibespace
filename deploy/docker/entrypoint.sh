@@ -31,35 +31,46 @@ if [ ! -e "$APP/server.js" ]; then
 fi
 mkdir -p "$APP/data"
 
-# THE PROFILE LOCKS OF THE POD BEFORE THIS ONE (row B-079b N5a, lane bl-jobs; 主开发 r6797). A Chrome-family profile holds
-# three lock files while its browser runs (SingletonLock = «<hostname>-<pid>», SingletonSocket, SingletonCookie). Every process
-# of a pod ends at a rebuild, so HERE — before the server, before any browser of this pod — every such lock is the dead pod's.
-# A NEW hostname made Chromium refuse the profile («in use … on another computer», the desktop browser's old report); the SAME
-# hostname (one fixed pod name, or this container restarted inside its pod) is worse: Chrome trusts the lock's pid, which this
-# pod may have given to ANOTHER browser — about 20 s of tries on the dead pod's socket, then that process is killed
-# (Chromium's process_singleton_posix.cc). So the three lock names, and NOTHING ELSE of a profile, are removed in the product's
-# own profile roots: the conversations' kept profiles (data/browser-profiles/<key>), the named profiles (~/.agent-browser/
-# vs-bp-<id>) and the Chrome-family desktop profiles by their fixed names (src/desktop-browser-app.js's table). A root that is
-# absent is no error; a link is never followed (a folder whose physical path is not the one spelled here is left whole); no
-# wildcard reaches a folder a person names. This script runs only in the image (a machine that is not a pod never runs it).
-vs_clear_profile_locks() {   # $1 = one profile folder (a Chrome user-data-dir)
-  local d=$1 f
-  [ -d "$d" ] && [ ! -L "$d" ] || return 0
-  [ "$(cd -P -- "$d" 2>/dev/null && pwd -P)" = "$d" ] || return 0
+# THE PROFILE LOCKS OF THE POD BEFORE THIS ONE (row B-079b N5a, lane bl-jobs; 主开发 r6797 / r6889) — THE ONE EXCEPTION to «nothing
+# is deleted at a start». A Chrome-family profile holds three lock files while its browser runs, each a LINK the browser writes
+# (SingletonLock → «<hostname>-<pid>», SingletonSocket, SingletonCookie). Every process of a pod ends at a rebuild, so HERE —
+# before the server, before any browser of this pod — every such lock is the previous run's. A NEW hostname made Chromium refuse
+# the profile («in use … on another computer», the desktop browser's old report); the SAME hostname (this container restarted
+# inside its pod: a crash, a probe's restart) is worse: Chrome trusts the lock's pid, which this run may have given to ANOTHER
+# browser — about 20 s of tries on the gone socket, then that process is killed (Chromium's process_singleton_posix.cc). So the
+# three lock names, and NOTHING ELSE of a profile, are removed — and only where the entry IS a link (a plain file of such a name
+# is somebody else's and stays) — in the product's own profile roots: the conversations' kept profiles (data/browser-profiles/
+# <key>), the named profiles (~/.agent-browser/vs-bp-<id>) and the Chrome-family desktop profiles by their fixed names
+# (src/desktop-browser-app.js's table). An absent root is no error; a folder with a link on its path (itself or above) is left
+# whole and SAID, one line on this script's error stream with the folder's own id only (no path of the home, no account); a lock
+# that could not be removed is said the same way. This script runs only in the image (a machine that is not a pod never runs it).
+vs_link_on_path() { [ -L "$1" ] || [ "$(cd -P -- "$1" 2>/dev/null && pwd -P)" != "$1" ]; }
+vs_root_ok() {   # $1 = a profile root, $2 = its id: absent → no (silent); a link on its path → no, said once
+  [ -d "$1" ] || return 1
+  if vs_link_on_path "$1"; then echo "[entrypoint] profile locks left: $2 has a link on its path" >&2; return 1; fi
+  return 0
+}
+vs_clear_profile_locks() {   # $1 = one profile folder (a Chrome user-data-dir), $2 = its id for a line (never a path)
+  local d=$1 id=$2 f
+  vs_root_ok "$d" "$id" || return 0
   for f in SingletonLock SingletonSocket SingletonCookie; do
-    if [ -L "$d/$f" ] || [ -e "$d/$f" ]; then rm -f -- "$d/$f" 2>/dev/null || true; fi
+    if [ -L "$d/$f" ]; then rm -f -- "$d/$f" 2>/dev/null || echo "[entrypoint] a profile lock could not be removed: ${id}/${f}" >&2; fi
   done
   return 0
 }
 vs_clear_profile_roots() {   # $1 = the home folder, $2 = the application's data folder
   local h=$1 data=$2 d
-  for d in "$data/browser-profiles"/*/; do vs_clear_profile_locks "${d%/}"; done
-  for d in "$h/.agent-browser"/vs-bp-*/; do vs_clear_profile_locks "${d%/}"; done
+  if vs_root_ok "$data/browser-profiles" browser-profiles; then
+    for d in "$data/browser-profiles"/*/; do d=${d%/}; vs_clear_profile_locks "$d" "browser-profiles/${d##*/}"; done
+  fi
+  if vs_root_ok "$h/.agent-browser" .agent-browser; then
+    for d in "$h/.agent-browser"/vs-bp-*/; do d=${d%/}; vs_clear_profile_locks "$d" ".agent-browser/${d##*/}"; done
+  fi
   for d in .config/google-chrome .config/google-chrome-beta .config/google-chrome-unstable .config/chromium \
     .config/microsoft-edge .config/microsoft-edge-beta .config/microsoft-edge-dev \
     .config/BraveSoftware/Brave-Browser .config/BraveSoftware/Brave-Browser-Beta .config/BraveSoftware/Brave-Browser-Nightly \
     .config/vivaldi .config/vivaldi-snapshot; do
-    vs_clear_profile_locks "$h/$d"
+    vs_clear_profile_locks "$h/$d" "$d"
   done
   return 0
 }
