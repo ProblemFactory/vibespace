@@ -72,6 +72,9 @@ function portListening(port, timeoutMs = 700) {
 
 /** /proc start time (clock ticks since boot, field 22) — with the pid, the
  *  identity of a process; null when gone or unreadable (non-Linux). */
+const XL = require('./x-display-leftovers.js');   // r7311 (lane bl-windows): the stopped Xvnc's own socket + lock
+const VNC_STOP_WAIT_MS = 3000;   // r7311: how long stop()'s tail waits for its Xvnc to be gone (asynchronous; stop() answers at once)
+
 function procStart(pid) {
   try {
     const s = fs.readFileSync(`/proc/${pid}/stat`, 'latin1');
@@ -96,7 +99,9 @@ function recordKey(o) {
 
 class VncManager {
   /** `display` / `port` / `xvncBin` default to the env / PATH (server.js passes none; the suites pass stand-ins). */
-  constructor({ dataDir, stopOnShutdown = false, display = VNC_DISPLAY, port = VNC_PORT, xvncBin = null, storeWriter = null }) {
+  constructor({ dataDir, stopOnShutdown = false, display = VNC_DISPLAY, port = VNC_PORT, xvncBin = null, storeWriter = null, xFilesRoot = XL.X_ROOT }) {
+    this._xFilesRoot = xFilesRoot;   // r7311 (lane bl-windows): where the X server's socket + lock live (X's own folder; a suite's scratch folder)
+    this.afterStop = null;           // r7311: the judgement of the stopped Xvnc's own files (a promise; a suite awaits it)
     this._storeWriter = storeWriter;   // B-574d «doors-small-state» (主开发 r4867 / r4874, lane nl-mounts): the store writer vnc.json is written by (a suite's; else the process's)
     this._pidFile = path.join(dataDir, 'vnc.pid');
     this._stateFile = path.join(dataDir, STATE_FILE);
@@ -165,7 +170,7 @@ class VncManager {
     if (!r.display) throw new Error(`VNC server failed to start (${r.why})`);
     const x = r.child;
     this.display = r.display;
-    if (x.pid) this._own = { pid: x.pid, start: procStart(x.pid) };
+    if (x.pid) this._own = { pid: x.pid, start: procStart(x.pid), display: r.display };   // r7311: the number it took, recorded with its identity
     try { fs.writeFileSync(this._pidFile, String(x.pid)); } catch {}
     this._record(x.pid);   // B-574d (r4935): handed to the writer at once (urgent) — the start waits on no landing, whoever called it
     // Wait for the RFB port, then start the desktop session on that display.
@@ -314,6 +319,15 @@ class VncManager {
     if (!own || !(own.pid > 1) || !own.start || procStart(own.pid) !== own.start) return false;
     try { process.kill(own.pid, 'SIGTERM'); } catch { return false; }
     try { if (parseInt(fs.readFileSync(this._pidFile, 'utf-8'), 10) === own.pid) fs.unlinkSync(this._pidFile); } catch {}
+    // r7304 / r7311 (lane bl-windows): once THIS Xvnc is gone (bounded: VNC_STOP_WAIT_MS), its OWN socket + lock — the number it
+    // took at its start, under the identity recorded with it (src/x-display-leftovers.js: never a link, never a listened-on
+    // socket, never a listing). A SIGTERMed Xvnc removes them itself; this takes them only when it died without doing so.
+    // Asynchronous: stop() answers at once, as before (only the hub's own shutdown calls it)
+    const disp = own.display || this.display;
+    this.afterStop = XL.waitServerGone({ pid: own.pid, start: own.start, waitMs: VNC_STOP_WAIT_MS })
+      .then((gone) => (gone ? XL.removeEndedDisplayFiles({ display: disp, serverPid: own.pid, serverStart: own.start, root: this._xFilesRoot })
+        : { display: disp, removed: [], said: `display ${disp}: its Xvnc outlived ${VNC_STOP_WAIT_MS} ms — its files are its own` }))
+      .then((r) => { if (r && r.removed && r.removed.length) console.log(`[vnc] ${r.said} (the Xvnc ended without removing them)`); return r; }, (e) => { console.warn(`[vnc] the Desktop display's own files could not be judged (${e.message})`); return null; });
     return true;
   }
 

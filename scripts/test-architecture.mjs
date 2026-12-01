@@ -625,6 +625,10 @@ const SHARED = new Set(['src/agentd/durable-file.js' /* B-93e7: THE device's one
   // + the `desktop-serve` op table and runner; the daemon bundles it and the hub keeper runs it in-process for
   // device #0 (fs/os/path + the PURE model + desktop-display). The policy stays in src/server/desktop-app-keeper.js
   'src/desktop-serve.js',
+  // lane bl-windows (主开发 r7304 / r7311): THE DISPLAY's OWN LEFTOVERS — an ended X server's socket + lock removed only by the number
+  // and identity recorded at its start (never a link, never a listened-on socket, never a listing); desktop-serve (the daemon bundles
+  // it), vnc.js and the suites call it — node builtins only (fs, net, path)
+  'src/x-display-leftovers.js',
   // lane stream-mic-road: THE MICROPHONE ROAD the daemon runs — the helper built on the machine, its facts, the default pair,
   // the receiver a stream's audio m-line feeds (node builtins + the PURE mic model + stream-plan's ffmpeg candidates)
   'src/desktop-mic.js',
@@ -8636,6 +8640,7 @@ await section(async () => {
 await section(async () => {
   console.log('\n§110 the hub\'s temp folders are its own (B-3767)');
   const ROWS110 = [
+    ["src/x-display-leftovers.js", "const X_ROOT = '/tmp';", "system", "the X servers' own place (X fixes /tmp/.X11-unix and /tmp/.X<n>-lock); the helper removes only a display its caller started, by its recorded number (lane bl-windows, r7311)"],
     ["data/bin/acp-wrapper.js", "bufferFile || '/tmp/acp-wrapper'", "by-hand", "the log beside the buffer; /tmp only when the wrapper is started by hand with no buffer (the hub always hands one)"],
     ["data/bin/agy-wrapper.js", "'agy-wrapper.log'", "by-hand", "the same: the log beside the buffer"],
     ["data/bin/agy-wrapper.js", "'agy-conversation-modes'", "by-hand", "the conversation modes beside the buffer; /tmp only by hand"],

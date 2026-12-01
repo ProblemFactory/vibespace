@@ -219,6 +219,7 @@ const SP = require('./storage-path.js'); // lane hub-fuse-sync-guard: the witnes
 const DFILE = require('./agentd/durable-file.js'); // B-93e7's last site (lane bl-machines-b, 主开发 r5680): THE device's one door — the desktop apps' store on a paired machine
 const SR = require('./store-read.js'); // lane lg-store-writes (主开发 2026-11-20 03:10Z): THE STORE-READ LAW — a record file that cannot be read is HELD, never read as empty
 const M = require('./desktop-apps');
+const XL = require('./x-display-leftovers.js'); // r7311 (lane bl-windows): the ended display's OWN socket + lock, by the law there
 const { parsePin, pinOf, pinSupportVerdict } = require('./desktop-pin'); // lane e2b (§E2.2): the record's fact `pin` (PURE); lane launch-picture-size: which rungs can be born pinned
 const O = require('./office-open'); // §7.9: the LibreOffice rows as a machine serves them, the open-with verdict, the argv
 const LIMITS = require('./keeper-limits');
@@ -1560,6 +1561,24 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     try { census = evidenceCensus([rec]); } catch (e) { log.warn?.(`[desktop] ${rec.id}: marker census failed after the teardown (${e.message}) — a member that left the sid table cannot be found`); return []; }
     return census.get(rec.id) || [];
   }
+  /** r7304 / r7311 (lane bl-windows) — THE DISPLAY's OWN LEFTOVERS: an X server ended HARD (the grace's SIGKILL) leaves its
+   *  socket and lock file behind, and every later reader of the display folder pays for them. Once the `x` part is verified
+   *  gone, its OWN two files are judged by src/x-display-leftovers.js — ONLY the number this record took at its start
+   *  (`rec.display`), ONLY under the identity recorded with it (`rec.pids.x` + `rec.starts.x`), never through a link, never
+   *  a socket somebody listens on, never by listing the folder. Asynchronous and NEVER awaited by the teardown: a person's
+   *  Stop answers when it answered before (its bound stays the grace: STOP_GRACE_MS + 1.5 s a part). The xpra rung's `x`
+   *  is xpra itself: its Xvfb writes the lock under ITS pid, so the files stay («another's lock») until that Xvfb ends them —
+   *  said in the log; the heavy measure of the xpra Stop decides whether that display needs an end of its own. `display.xFilesRoot`
+   *  = the suites' seam (a scratch folder; '/tmp' otherwise). → the judgement's promise (null when nothing was recorded). */
+  function displayFilesAfter(rec) {
+    const args = { display: rec.display, serverPid: rec.pids && rec.pids.x, serverStart: rec.starts && rec.starts.x, root: display.xFilesRoot || XL.X_ROOT };
+    if (!args.display || !args.serverPid || args.serverStart == null) return null;
+    return XL.removeEndedDisplayFiles(args).then((r) => {
+      if (r.removed && r.removed.length) log.log?.(`[desktop] ${rec.id}: ${r.said} (its X server ended without removing them)`);
+      else if (/kept: (?!its server lives)/.test(`${r.socket} ${r.lock}`)) log.warn?.(`[desktop] ${rec.id}: ${r.said}`);
+      return r;
+    }, (e) => { log.warn?.(`[desktop] ${rec.id}: its display's own files could not be judged (${e.message})`); return null; });
+  }
   /** app → picture server → WM → X, each session verified empty (ONE fresh
    *  session-table read for the whole pass), THEN whatever still carries the
    *  session marker (rule 10 — the members the sid table lost). Every
@@ -1572,16 +1591,20 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const own = M.capsOf(rec, backends).ownsDisplay;
     let clean = true;
     display.refreshSessions();
+    let xGone = false;
     for (const part of PARTS) {
       if (!own && part !== 'app') continue;
       if (part === 'server' && rec.pids.server && rec.pids.server === rec.pids.x) continue; // one pid, signalled as `x`
-      if (!(await killSessionVerified(rec, part, handles, { fresh: false }))) clean = false;
+      const gone = await killSessionVerified(rec, part, handles, { fresh: false });
+      if (!gone) clean = false;
+      if (part === 'x') xGone = gone;
     }
     const escaped = markerLeftovers(rec);
     if (escaped.length) {
       log.warn?.(`[desktop] ${rec.id}: ${escaped.length} process(es) still carry its marker after the session teardown (in no recorded leader's session: a member that setsid()'d, or a part that arrived after the sweep): ${escaped.join(', ')} — reaping`);
       if (!(await signalVerified(rec, 'session marker leftover', escaped, null))) clean = false;
     }
+    if (own && xGone) displayFilesAfter(rec); // r7311: NOT awaited — a person's Stop answers exactly as before
     if (rec.portal === 'on') { try { await display.unmountUnder(path.join(logRoot, rec.id, 'portal')); } catch (e) { log.warn?.(`[desktop] ${rec.id}: portal unmount failed: ${e.message}`); } } // the document portal's FUSE outlives a killed portal
     // lane display-secret-fd: the key is handed over ONCE — the service unlinks it as it starts. An app that never asked
     // its keyring leaves the file behind, so the display's teardown takes it with it (never at rest beside the store).
