@@ -80,6 +80,7 @@ const OWNERS = Object.freeze([
       name('runtime-boot|throwaway-root|root-facts|runtime-floor|node-runtime|heap-bound|boot-phase|boot-trace|migration-runner|migration-reads|ops-routes|exit-hook|exit-settle|child-starter|child-starter-proc|store-writer|store-writer-worker|store-read|store-hold|store-read-hold|store-reads|store-folder|held-lists|settings-held-strict|fd-close|store-exit-keeper|telemetry|telemetry-summary-worker|opslog|timed-sync|fd-budget|fd-gauge|memory-census|memory-sampler|memory-enforce|worker-memory|cpu-capture|sync-fs-witness|sync-fs-witness-worker'),
       lead('loop|incident'),
       lead('pod-update'),   // row B-079b (主开发 r6772 (c)): the pod update's model, engine, route and page half — the instance's own restart for its image
+      lead('pod-release'),   // row B-079b K1 (主开发 r6837): the wire of the pod's signed call to the fleet's release service (and the call's own files)
       name('ui-needs'),   // lane ui-needs-a-button: the need table of the page's sentences (PURE, no state; read by test-needs-doors)
       name('temp-sweepers')] },   // r1213: the table of the hub's own temp-root sweepers at boot (PURE data; scripts/scratch.mjs reads it)
   { id: 'vault', words: 'the vault: the key and every sealed entry, the mask and its belt, the integration credentials, web logins',

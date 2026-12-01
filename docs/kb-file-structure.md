@@ -556,6 +556,7 @@ src/files-door.js (lane phone-files-door) — the files door's verdicts: filesCa
 src/lib/phone-files.js (lane phone-files-door) — the phone's way to the files: the nav 文件 (one tap; day-one word), the For-you page's 文件 card, the explorer's ‹ / crumbs / «New session here»; reveals via app.goToWinId; filesDoorWindow / filesDoorName (the «+» 文件 row) ⇒ kb-file-structure.md
 src/server/cluster-presets.js fleet.json (lane oauth-relay-one-source) — THE FLEET FACTS: <dir>/fleet.json + override/fleet.json, one object each, merged per FIELD (PURE preset-layers mergeFleet), watched with the rows («relay page changed»), fleet() ⇒ kb-file-structure.md
 src/pod-update-model.js (row B-079b U1, 主开发 r6762) — PURE: the fleet's pod update target (fleet.json podUpdate; malformed = no target), THE ONE state table noticeOf, the read's body viewOf, the presses' REFUSALS, the flag file parseFlag / flagBytes ⇒ kb-file-structure.md
+src/pod-release-wire.js (row B-079b K1, 主开发 r6837 / r6848) — PURE, requires nothing: the wire of a pod's signed call to the fleet's release service — six fields, the ONE signed line, the strict own-fields parse, the order, the 120 s window, the closed replies ⇒ kb-file-structure.md
 src/server/integration-store.js fleetRelayUrl (lane oauth-relay-one-source) — THE one reader of the fleet's relay page: fleet.json › env VIBESPACE_OAUTH_RELAY_URL (ONE release, said once at boot) › ''; the channels engine asks it ⇒ kb-file-structure.md
 src/consent-road.js relayOf (lane oauth-relay-one-source) · landingLang/landingUser (lane oauth-landing-words) — the fleet's page (`fleetRelayUrl()`) is the presets' fleet.json through the store, live; the landing in ONE language, the address as typed ⇒ kb-file-structure.md
 deploy/helm/vibespace-user presets.relayUrl (lane oauth-relay-one-source) — the relay page → the override Secret's `fleet` key (oauthRelayUrl = a one-release alias + NOTES WARNING); no env; Deployment identical with/without; test-helm-render L/N ⇒ kb-file-structure.md
@@ -18304,3 +18305,56 @@ test-cluster-presets §7 covers the fleet fields:
 - the journal names ids only: a planted reason and contact reach no line;
 - an application without the rows ignores them.
 Its red controls: words that name the reason, and a merge without the release-only rule.
+
+### src/pod-release-wire.js — THE WIRE OF A POD's SIGNED CALL TO THE FLEET's RELEASE SERVICE (row B-079b K1; 主开发 r6837 / r6848; design round 3)
+
+The owner chose THE STANDING SERVICE: a pod whose person agreed CALLS a small service, which lifts the hold of that pod's own staged Deployment (the one right it holds while a target is open). The pod proves WHICH POD it is with an Ed25519 seed the owner's stage command placed in that release's own override fleet file. This module is THE ONE implementation of the wire. The hub's engine (K2) and the service's script (K4, deploy/fleet-release/) both load this same file, and it requires nothing, so the service's code carries ONE file and a one-sided edit cannot exist. It is PURE: no file, no socket, no clock of its own. The caller hands `now`, `last` and the runtime's crypto.
+
+**THE REQUEST.** POST `/v1/release`, a JSON object of EXACTLY six own fields, at most 1 KiB:
+
+| Field | Value |
+|---|---|
+| `v` | 1 |
+| `who` | the instance name, a DNS label of at most 53 characters (so `vibespace-<who>` stays a 63-character name) |
+| `id` | the target's id, its pattern EQUAL to src/pod-update-model.js's |
+| `t` | milliseconds, a safe integer |
+| `say` | `'go'` (a closed list) |
+| `sig` | the base64 of a 64-byte Ed25519 signature |
+
+**THE ONE SIGNED LINE.** `signedLine` = `[TAG, who, id, t, say].join('\n')`, with `TAG` `'vibespace-pod-release/1'`. It is pinned byte for byte by the suite.
+
+**THE OPEN, AND ITS ORDER (a law, r6848 (b)).** `openRequest` refuses with ONE word, `not-known`, every caller it did not prove. It runs:
+1. **The cap:** checked before anything parses.
+2. **The strict shape:** a parse of its own, never JSON.parse. Own fields only, each name plain lower case, none repeated: a field named like the prototype slot or an inherited one, or a field given twice, is refused, never «the last one wins» (r6848 (a)).
+3. **The row's key BY THE NAME.**
+4. **The signature** over the line the SHAPE stage built.
+
+The check reads the name, the line and the signature ONLY. `id`, `t` and `say` are read once the signature holds, never before (the suite counts each getter: 0, 0, 0 under a bad signature). A neighbour's name under a caller's seed fails the NAMED row's key.
+
+**THE WINDOW.** `timeVerdict`: within 120 s of the service's clock AND newer than the last time it accepted for the row. A stale or a replayed time answers `clock`.
+
+**WHAT A REPLAY CAN DO, SAID PLAINLY (r6848 (c)).** There are two cases:
+- inside the 120 s window;
+- after a restart of the service, whose memory of the last accepted time is gone.
+
+In either, a replayed request can only ask AGAIN for the pod that asked. The signature binds the name, the id, the time and the word, and the act is that row's own release, once a target. This is the design, NOT a gap: do not «fix» it with a stored file of times (the service keeps no store).
+
+**THE REPLY.** `{ v: 1, state, code? }`, at most 256 bytes, unsigned (the service holds no key):
+- states: `released`, `maybe`, `held`, `refused`;
+- codes: `not-known`, `clock`, `not-the-target`, `paused`, `not-staged`, `closed`, `gone`, ONLY with `refused`.
+
+`parseReply` answers null for anything else, and the pod reads that as `unreached`.
+
+**THE KEYS.** The seed and a row's public key are each the 44-character base64 of 32 raw bytes, taken through the fixed Ed25519 PKCS#8 and SPKI heads (`keyOfSeed`, `keyOfPublic`, `publicOfSeed`). The runtime's acceptance of the raw seed is settled by the suite.
+
+**THE GATES.** scripts/test-pod-release-wire.mjs, fast, with every seed, key and signature made at run time. Its eight red controls:
+- an open without its verify (forged, neighbour);
+- no cap;
+- extra fields taken;
+- the closed word list cut;
+- a parse by JSON.parse (a repeated field collapses);
+- a check that rebuilds the line from the fields (reads them before the signature);
+- a window without «newer»;
+- a reply parser without the closed states.
+
+Also: test-architecture's PURE list; src/loop-census.js lead('pod-release') under the interface.
