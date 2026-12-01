@@ -16,6 +16,7 @@ const V = 1;
 const HOLDER_IDLE_MS = 30 * 60 * 1000;   // 主开发 r6995 (6): a linked holder unused this long is closed (its lease drops at the reconcile)
 const HOLDERS_PER_LINK = 8;              // 主开发 r6995 (6): at most 8 leases (holders) a link
 const ENDED_MAX = 200;                   // tombstones kept (the oldest leave first)
+const RECENT_MAX = 5;                    // 主开发 r7022: a holder's newest commands kept for its row (the verb and the time only)
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
@@ -31,7 +32,7 @@ function readDoc(raw) {
   for (const p of Array.isArray(raw.pending) ? raw.pending : []) if (p && /^[0-9a-f]{64}$/.test(String(p.nonceHash || ''))) out.pending.push({ nonceHash: String(p.nonceHash), e: Number(p.e) || 0, spent: !!p.spent, at: Number(p.at) || 0, m: String(p.m || '').slice(0, 64) });
   for (const [bk, h] of Object.entries(raw.holders || {})) {
     if (!/^bk-[0-9a-f]{8}$/.test(bk) || !h || !out.links[h.link]) continue;
-    out.holders[bk] = { link: String(h.link), key: String(h.key || ''), name: String(h.name || '').slice(0, 120), at: Number(h.at) || 0, lastUsedAt: Number(h.lastUsedAt) || 0 };
+    out.holders[bk] = { link: String(h.link), key: String(h.key || ''), name: String(h.name || '').slice(0, 120), at: Number(h.at) || 0, lastUsedAt: Number(h.lastUsedAt) || 0, recent: (Array.isArray(h.recent) ? h.recent : []).filter((r) => r && typeof r.verb === 'string').slice(-RECENT_MAX).map((r) => ({ verb: String(r.verb).slice(0, 32), at: Number(r.at) || 0, ok: r.ok !== false })) };
   }
   return out;
 }
@@ -133,6 +134,14 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     await persist('holder');
     return { ok: true, browserKey: bk, created: true };
   }
+  /** 主开发 r7022: what a linked holder did, for its row (the audit has no page today; the action trace lists it from unit 2 on) —
+   *  the newest RECENT_MAX commands, the verb, the time and whether it ran */
+  function noteCommand(bk, { verb, at, ok = true } = {}) {
+    const x = st.holders[String(bk || '')];
+    if (!x) return;
+    x.recent = [...(Array.isArray(x.recent) ? x.recent : []), { verb: String(verb || '?').slice(0, 32), at: Number(at) || now(), ok: ok !== false }].slice(-RECENT_MAX);
+    persist('command');
+  }
   /** the keeper's two asks (src/server/browser-keeper.js peerHolders) */
   const heldKey = (bk) => !!st.holders[String(bk || '')];
   function live(bk, facts) {
@@ -142,10 +151,10 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
   }
   /** the page's list (the owner's own view; every string a linked VibeSpace supplied is its own words, escaped where drawn) */
   function list() {
-    return Object.values(st.links).map((l) => ({ id: l.id, name: l.name, from: l.from, at: l.at, lastUsedAt: l.lastUsedAt || null, holders: Object.entries(st.holders).filter(([, x]) => x.link === l.id).map(([bk, x]) => ({ browserKey: bk, name: x.name, lastUsedAt: x.lastUsedAt })) }));
+    return Object.values(st.links).map((l) => ({ id: l.id, name: l.name, from: l.from, at: l.at, lastUsedAt: l.lastUsedAt || null, holders: Object.entries(st.holders).filter(([, x]) => x.link === l.id).map(([bk, x]) => ({ browserKey: bk, name: x.name, lastUsedAt: x.lastUsedAt, recent: (x.recent || []).slice() })) }));
   }
   const holderOf = (bk) => { const x = st.holders[String(bk || '')]; return x ? { ...x } : null; };
-  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, file, _state: () => st };
+  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, file, _state: () => st };
 }
 
-module.exports = { create, readDoc, HOLDER_IDLE_MS, HOLDERS_PER_LINK, FILE, sha256 };
+module.exports = { create, readDoc, HOLDER_IDLE_MS, HOLDERS_PER_LINK, RECENT_MAX, FILE, sha256 };

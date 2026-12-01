@@ -17318,4 +17318,5 @@ export default {
   "End link": "リンクを終了",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "{name} loses the use of {n} profile(s) here": "{name} はここの {n} 個のプロファイルを使えなくなります",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "in use by {who} of {name} · {label}": "{name} の {who} が使用中 · {label}",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "its last commands: {list}": "最近のコマンド：{list}",   // row B-98ea lane A (lane hub-loop-stalls, r7022): a linked holder's newest commands on its row
 };

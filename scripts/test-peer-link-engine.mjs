@@ -98,6 +98,9 @@ console.log('③ the ask\'s link by the secret\'s hash; ④ the holders; End lin
   for (let i = 2; i <= 8; i++) { const h = await e.holderFor({ link, key: 'conv-b-' + i }); keys.push(h.browserKey); }
   const ninth = await e.holderFor({ link, key: 'conv-b-9' });
   ok(!ninth.ok && ninth.code === 'peer_lease_cap' && ninth.cap === 8, `at most 8 holders a link (${ninth.code})`);
+  for (let i = 0; i < 7; i++) e.noteCommand(h1.browserKey, { verb: 'click', at: clock + i, ok: true });
+  const rec = (e.list()[0].holders.find((x) => x.browserKey === h1.browserKey) || {}).recent || [];
+  ok(rec.length === E.RECENT_MAX && E.RECENT_MAX === 5 && rec[rec.length - 1].at === clock + 6 && rec.every((r) => r.verb === 'click' && Object.keys(r).join() === 'verb,at,ok'), 'ITS ROW\'s LAST COMMANDS (主开发 r7022): the newest five, the verb and the time — what a person reads of a linked holder in unit 1', rec);
   clock += E.HOLDER_IDLE_MS + 1000;
   ok(!e.live(h1.browserKey, { link, key: 'conv-b-1' }), '30 minutes unused: the holder is not live (its lease drops at the reconcile)');
   const end = await e.end(link);

@@ -17319,4 +17319,5 @@ export default {
   "End link": "结束关联",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "{name} loses the use of {n} profile(s) here": "{name} 将失去这里 {n} 个浏览器配置的使用权",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "in use by {who} of {name} · {label}": "正被 {name} 的 {who} 使用 · {label}",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "its last commands: {list}": "最近的命令：{list}",   // row B-98ea lane A (lane hub-loop-stalls, r7022): a linked holder's newest commands on its row
 };

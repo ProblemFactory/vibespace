@@ -926,6 +926,9 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
         close.onclick = async () => { await act(`/api/peer-link/holders/${encodeURIComponent(h.browserKey)}/close`, jsonInit('POST', { profileId: p.profileId }), t('Close its tab')); loadLinked(); load(); };
         hr.append(close);
         linkedRows.append(hr);
+        // 主开发 r7022: what it did there — its newest commands, the verb and the time only (the action trace lists a linked holder from unit 2 on)
+        const recent = Array.isArray(h.recent) ? h.recent : [];
+        if (recent.length) linkedRows.append(el('div', 'bprof-linked-recent chat-status-dim', t('its last commands: {list}', { list: recent.slice().reverse().map((c) => `${String(c.verb || '?')} ${new Date(Number(c.at) || 0).toLocaleTimeString()}`).join(' · ') })));
       }
     }
   }

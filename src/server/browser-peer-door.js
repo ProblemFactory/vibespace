@@ -76,6 +76,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       if (d.passkey || d.prompt) { r.endVerb(f, profileId); return no('peer_needs_owner'); }   // a person's prompt: answered on this page only
       const x = await k.execForLease(profileId, bk, argv, { timeout: COMMAND_MS });
       try { k.audit({ sessionId: null, browserKey: bk, profileId, verb, ok: !!(x && x.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }
+      try { if (typeof engine.noteCommand === 'function') engine.noteCommand(bk, { verb, at, ok: !!(x && x.ok) }); } catch { /* its row's last commands (主开发 r7022) */ }
       try { if (typeof argv[1] === 'string' && (argv[0] === 'open' || (argv[0] === 'tab' && argv[1] === 'new'))) k.noteLeaseUrl(bk, profileId, argv[argv.length - 1]); } catch { /* optional */ }
       let interrupted = null;
       try { await k.awaitInterruptionSettled({ browserKey: bk, profileId }); interrupted = k.interruptionFor({ browserKey: bk, profileId, since: at, verb }); } catch { interrupted = null; }
