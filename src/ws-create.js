@@ -444,20 +444,37 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // A mark that cannot be read refuses the resume BY NAME (r6902 law 4) — never a default. A resume that STATES a member-bound pool
           // (it has no current account) lands on the account that HOLDS the conversation — the seam just below answers it — never a pick
           delete data._poolMarkOf;
+          // 主开发 r7105 (B3): A RESUME THAT STATES A MEMBER-BOUND POOL OR CARRIES A MARK (`boundResume`) LANDS ONLY ON THE ONE ACCOUNT TOLD
+          // TO HOLD IT: the conversation's OWN files in each account's store (the harness's `store.holders` — the r6946 measure: never the
+          // shared index), else the seam's stopped row. «Not known» and «two accounts each hold a copy» are REFUSED BY NAME, nothing spawns
+          // — never the machine's own login (whose store does not hold it), never «the first that matches» (a stale copy is two histories)
+          let boundResume = null;
+          if (data.fork && data.accountId && !data.hostId && capsOf(backend).memberBound === true) {   // (b) a FORK that states such a pool
+            let fp = null; try { fp = accounts.get(data.accountId); } catch { fp = null; }
+            if (fp && accounts.memberBoundPool(fp)) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'pool_fork_member', resumeId: data.resumeId || null, pool: fp.id, message: `a conversation of pool "${fp.name || fp.id}" is not forked into the pool — the fork would start on an account whose store does not hold the conversation it copies; fork it on the account that holds it` })); break; }
+          }
           if (data.resume && data.resumeId && !data.hostId && !data.fork && capsOf(backend).memberBound === true) {
             const PM = require('./server/pool-marks.js').shared();
             let mk = null;
             try { mk = PM ? PM.markOf(backend, String(data.resumeId)) : null; }
             catch (e) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: (e && e.code) || 'store_unread', resumeId: data.resumeId, message: `this conversation's pool mark could not be read (${String((e && e.message) || 'held').slice(0, 160)}) — it is not resumed until it reads` })); break; }
-            if (mk) data._poolMarkOf = mk.pool;
+            if (mk) { data._poolMarkOf = mk.pool; boundResume = mk.pool; }
             let stated = null; try { stated = data.accountId ? accounts.get(data.accountId) : null; } catch { stated = null; }
-            if (stated && accounts.memberBoundPool(stated)) data.accountId = null;   // no account to resume on: the holder answers below
+            if (stated && accounts.memberBoundPool(stated)) { data.accountId = null; boundResume = stated.id; }   // no account to resume on: the holder answers below
+            if (boundResume && !data.accountId) {
+              let hs = null; try { const st = harnessOf(backend)?.store; hs = st && typeof st.holders === 'function' ? await st.holders(String(data.resumeId)) : null; } catch { hs = null; }
+              if (Array.isArray(hs) && hs.length > 1) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-two-holders', resumeId: data.resumeId, accounts: hs.map((x) => x || 'subscription'), message: `${hs.length} accounts each hold a copy of this conversation (${hs.map((x) => { let a = null; try { a = x ? accounts.get(x) : null; } catch { a = null; } return (a && a.name) || x || 'this machine\'s own login'; }).join(', ')}) — it is not resumed on any of them: a conversation of this pool lives under one account at a time` })); break; }
+              if (Array.isArray(hs) && hs.length === 1) data.accountId = hs[0] || 'subscription';   // its own files name its one holder (null: this machine's own login)
+              if (Array.isArray(hs) && hs.length === 0) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-holder-unknown', resumeId: data.resumeId, pool: boundResume, message: 'no account\'s store on this machine holds this conversation — it is not resumed on another account' })); break; }
+            }
           }
           if (data.resume && data.resumeId && !data.hostId && !data.accountId && !data.fork) {
             let held = null;
             try { held = await require('./routes/sessions').heldAccountOfNow(backend, data.resumeId); } catch { held = null; }   // B-a5a4 (3): before the first sweep too
             if (held && held.refuse) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-unknown', resumeId: data.resumeId, message: held.refuse })); break; }
             if (held && held.accountId) data.accountId = held.accountId;
+            // 主开发 r7105 (B3): a bound resume whose holder nobody can tell is REFUSED BY NAME — «nothing said» is no account to start on
+            if (boundResume && !data.accountId) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-holder-unknown', resumeId: data.resumeId, pool: boundResume, message: 'the account that holds this conversation cannot be told yet — it is not resumed on another account; try again once the hub has read its accounts\' conversations' })); break; }
           } else if (data.resume && data.resumeId && !data.hostId && data.accountId && !data.fork) {
             // B-a5a4 r1 (1): an account-bound harness resumes ONLY on the account its conversation's row names
             let wrong = null;

@@ -4406,9 +4406,10 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   const { BackendAdapter } = require(path.resolve('src/adapters/base.js'));
   class MbAdapter extends BackendAdapter { buildSessionArgs() { return { cmd: 'mb-cli', args: [], env: {}, mode: 'terminal' }; } }
   const SIGN = '.mb-signed-in', MBID = 'mbx-fixture';
+  const MB_HOLDERS = new Map();   // 主开发 r7105 (B3): the fixture store's holders by a conversation's own files (unset: it answers none)
   if (!H.has(MBID)) H.register({
     id: MBID, label: 'Member-bound fixture', kind: 'terminal', caps: { pool: true, accountBound: true, hotSwitch: 'unverified' },
-    Adapter: MbAdapter, adapterConfig: () => ({}), wrapper: null, Normalizer: null, store: { accountBound: true }, resume: null,
+    Adapter: MbAdapter, adapterConfig: () => ({}), wrapper: null, Normalizer: null, store: { accountBound: true, holders: async (id) => (MB_HOLDERS.has(id) ? MB_HOLDERS.get(id) : null) }, resume: null,
     quota: { ...NULL_QUOTA, predict: { none: 'a fixture harness' }, limitIdOf: (x) => (/^g-/.test(String(x)) ? G : /^c-/.test(String(x)) ? Cg : null) },
     creds: { subsDirName: 'mbx-subs', idPrefix: 'mbx', spawnForm: 'isolated-home', loginLabel: 'Fixture', defaultIdField: 'defaultMbxAccountId', localOnly: true, files: [], authFile: SIGN,
       bumpFile: null, longLivedToken: false, supportsApiKeys: false, remoteSymlinks: {}, ensureTargets: [], probe: null, keychainSensitive: false, hostFactsKey: 'mbx', ledgerType: 'mbx-subscription', keyEnvVars: [],
@@ -4433,7 +4434,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     ck('unit A r6904: the hunt\'s readings hang on the run\'s own clock — Home on the run\'s day and three hours later alike (the engine legs read the real clock)',
       at(runForm, RUN).member === 'Home' && at(runForm, RUN + 3 * 3600).member === 'Home' && at(runForm, RUN).basis === 'read');
   }
-  const mbWorld = (AM = AccountManager) => {
+  const mbWorld = (AM = AccountManager, E = null) => {   // E: an engine module (a red's copy)
     const root = fsx.mkdtempSync(path.join(scr, 'mb-')), dataDir = path.join(root, 'data');
     const am = new AM({ dataDir });
     const ids = ['Work', 'Home', 'Spare'].map((name) => am.createHomeSubscription(MBID, { name }).id);
@@ -4442,7 +4443,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     const W = require(path.resolve('src/usage-cache-write.js'));
     const reading = (id, limits) => W.writeCacheObject({ cacheDir, key: id, obj: { backend: MBID, source: 'cli-usage' }, set: QM.makeLimitSet({ identity: id, fetchedAt: RAT, source: 'cli-usage', limits }), measuredAt: RAT, source: 'cli-usage', backend: MBID });
     const sessions = new Map(), orders = [], notices = [];
-    const eng = require(path.resolve('src/server/usage-pool-engine.js')).create({
+    const eng = (E || require(path.resolve('src/server/usage-pool-engine.js'))).create({
       app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
       wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t) => notices.push(t), serverSetting: () => undefined, getAccounts: () => am,
       getHosts: () => ({ device: async () => ({ poolOrders: async (o) => { orders.push(o); }, ackPoolOrdersLog() { } }) }),
@@ -4542,7 +4543,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       await quietlyA(() => handler({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', mode: 'terminal', backend: MBID, cwd: CWD, reqId: 'r1', ...frame }, new Set()));
       return { err: sent.find((f) => f && f.type === 'error') || null, created: sent.find((f) => f && f.type === 'created') || null, spawned, live: [...active.values()] };
     };
-    const homes = (dir, text = null) => { fsx.rmSync(dir, { recursive: true, force: true }); fsx.mkdirSync(dir, { recursive: true }); if (text != null) fsx.writeFileSync(path.join(dir, 'pool-marks.json'), text); return PMk.configure({ dataDir: dir, writer: null, log: { log() { }, warn() { } } }); };
+    const homes = (dir, text = null) => { fsx.rmSync(dir, { recursive: true, force: true }); fsx.mkdirSync(dir, { recursive: true }); if (text != null) fsx.writeFileSync(path.join(dir, 'pool-marks.json'), text); try { PMk.shared()?.stop(); } catch { } return PMk.configure({ dataDir: dir, writer: null, log: { log() { }, warn() { } } }); };   // r7105 (should): the last home's hold stopped first (no re-read ladder left running)
     // (c) a NEW start on the pool: the real account its pick names, the pool a mark, its HOME that account's own folder
     homes(path.join(scr, 'marks-ok'));
     const c1 = await run({ accountId: SP, model: 'g-pro' });
@@ -4580,6 +4581,113 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       !!c4.err && c4.err.code === 'pool_all_at_limit' && c4.err.pool === SP2 && c4.err.liftsAt === rwk && /Team/.test(c4.err.message) && c4.spawned.length === 0, c4.err);
     ck('unit B ⑪b …a PERSON\'s create starts on the account whose limit lifts first (Work), the pick\'s basis all-at-limit said in created.billing',
       !c5.err && c5.created && c5.created.billing.accountId === dW && c5.created.billing.pick.basis === 'all-at-limit' && c5.created.billing.pick.liftsAt === rwk, { err: c5.err, billing: c5.created && c5.created.billing });
+    // ── 主开发 r7105 (B3): A BOUND RESUME LANDS ONLY ON THE ONE ACCOUNT TOLD TO HOLD IT — else REFUSED BY NAME, nothing spawns ──
+    {
+      const { mutantCopies: mc } = await import('./mutant-copy.mjs');
+      const { anchored: an } = await import('./scratch.mjs');
+      const wsrc = fsx.readFileSync(path.resolve('src/ws-create.js'), 'utf8');
+      const MW = mc('ws-bound-resume', path.resolve('.'));
+      homes(path.join(scr, 'marks-b3'));
+      SESS._noteSweptRows([]);
+      const CU = '00000000-0000-4000-8000-0000000000d1', C2 = '00000000-0000-4000-8000-0000000000d2', C1 = '00000000-0000-4000-8000-0000000000d3', C0 = '00000000-0000-4000-8000-0000000000d4';
+      const u1 = await run({ resume: true, resumeId: CU, accountId: SP });
+      ck('unit B cure ⑫ (主开发 r7105 B3) a resume that states the pool, its holder told by NOBODY (no swept row, no kept copy, no own file answered): REFUSED BY NAME (resume-holder-unknown), nothing spawns — never the machine\'s own login',
+        !!u1.err && u1.err.code === 'resume-holder-unknown' && u1.err.pool === SP && u1.spawned.length === 0 && u1.live.length === 0, u1.err);
+      PMk.shared().setMark(MBID, CU, SP, { by: 'start' });
+      const u1m = await run({ resume: true, resumeId: CU });
+      ck('unit B cure ⑫b …a resume that names NO account but CARRIES a mark: refused by name the same way', !!u1m.err && u1m.err.code === 'resume-holder-unknown' && u1m.spawned.length === 0, u1m.err);
+      const redU = MW.load('src/ws-create.js', an(wsrc, /            \/\/ 主开发 r7105 \(B3\): a bound resume whose holder nobody can tell is REFUSED BY NAME[^\n]*\n            if \(boundResume && !data\.accountId\) \{[^\n]*\n/, '', 'no unknown-holder refusal'), 'ws-no-unknown');
+      const u1r = await run({ resume: true, resumeId: CU, accountId: SP }, redU);
+      ck('unit B cure RED ⑫: a seam without that refusal STARTS the conversation with no account (unit B as lined: «nothing said» read as «no account»)', !u1r.err && u1r.spawned.length === 1, { err: u1r.err && u1r.err.code, spawned: u1r.spawned.length });
+      MB_HOLDERS.set(C2, [sW, sH]);
+      SESS._noteSweptRows([{ status: 'stopped', backend: MBID, backendSessionId: C2, sessionId: C2, accountId: sW }]);
+      const u2 = await run({ resume: true, resumeId: C2, accountId: SP });
+      ck('unit B cure ⑬ (r7105 B3 (a)) TWO accounts each hold a copy (its own files in both stores): REFUSED BY NAME (resume-two-holders, both named), nothing spawns — though the sweep\'s one row names Work',
+        !!u2.err && u2.err.code === 'resume-two-holders' && Array.isArray(u2.err.accounts) && u2.err.accounts.length === 2 && /Work/.test(u2.err.message) && /Home/.test(u2.err.message) && u2.spawned.length === 0, u2.err);
+      const red2 = MW.load('src/ws-create.js', an(wsrc, /              if \(Array\.isArray\(hs\) && hs\.length > 1\) \{[^\n]*\n/, '', 'no two-holders refusal'), 'ws-no-two');
+      const u2r = await run({ resume: true, resumeId: C2, accountId: SP }, red2);
+      ck('unit B cure RED ⑬: without that refusal the resume lands on «the first that matches» (Work) — a stale copy resumed is two histories', !u2r.err && u2r.spawned.length === 1 && !!u2r.live[0] && u2r.live[0]._accountId === sW, { err: u2r.err && u2r.err.code, acct: u2r.live[0] && u2r.live[0]._accountId });
+      MB_HOLDERS.set(C1, [sH]); MB_HOLDERS.set(C0, []);
+      SESS._noteSweptRows([]);
+      const u3 = await run({ resume: true, resumeId: C1, accountId: SP }), u4 = await run({ resume: true, resumeId: C0, accountId: SP });
+      ck('unit B cure ⑭ its own files name ONE holder: the resume lands there (Home, its HOME Home\'s own folder) with no swept row; NO store holds it: refused by name',
+        !u3.err && u3.spawned.length === 1 && u3.live[0]._accountId === sH && u3.spawned[0].env.HOME === homeOf(sH) && !!u4.err && u4.err.code === 'resume-holder-unknown' && u4.spawned.length === 0, { e3: u3.err, e4: u4.err });
+      const u5 = await run({ fork: true, resume: true, resumeId: C1, accountId: SP });
+      ck('unit B cure ⑮ (r7105 B3 (b)) a FORK that states the pool is REFUSED BY NAME (pool_fork_member, the pool named), nothing spawns', !!u5.err && u5.err.code === 'pool_fork_member' && u5.err.pool === SP && u5.spawned.length === 0, u5.err);
+      const red5 = MW.load('src/ws-create.js', an(wsrc, /            if \(fp && accounts\.memberBoundPool\(fp\)\) \{[^\n]*\n/, '', 'no fork refusal'), 'ws-no-fork');
+      const u5r = await run({ fork: true, resume: true, resumeId: C1, accountId: SP }, red5);
+      ck('unit B cure RED ⑮: without it the fork is not refused by name (it goes on to the pool\'s pick)', !(u5r.err && u5r.err.code === 'pool_fork_member'), u5r.err);
+      MB_HOLDERS.clear(); SESS._noteSweptRows([]);
+    }
+    // ── 主开发 r7105 leg must (1): THE MARK's WRITE AT THE ID's ADOPTION — the REAL acp-events reader fed the CLI's first frame ──
+    {
+      const { mutantCopies: mc } = await import('./mutant-copy.mjs');
+      const { anchored: an } = await import('./scratch.mjs');
+      const evSrc = fsx.readFileSync(path.resolve('src/server/stdout/acp-events.js'), 'utf8');
+      const feed = async (S, recs, mod = require(path.resolve('src/server/stdout/acp-events.js'))) => {
+        let onData = null;
+        quietly(() => mod.create({ engine: { noteTurnEnd() { } }, noteHarnessModels() { }, deliverRef: null, permissionRulesRef: null })
+          .attach(S, 'sx', { onData: (cb) => { onData = cb; } }, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } }));
+        await quietlyA(async () => { onData(recs.map((r) => JSON.stringify(r)).join('\r\n') + '\r\n'); await new Promise((r) => setImmediate(r)); });
+      };
+      const CA = '00000000-0000-4000-8000-0000000000a1', CB = '00000000-0000-4000-8000-0000000000a2';
+      homes(path.join(scr, 'marks-adopt'));
+      await feed({ backend: MBID, mode: 'chat', buffer: '', sockName: 'cw-a', _poolMark: { pool: SP } }, [{ type: 'acp', kind: 'session', sessionId: CA }]);
+      const a1 = PMk.shared().markOf(MBID, CA);
+      await feed({ backend: MBID, mode: 'chat', buffer: '', sockName: 'cw-b', _poolMark: { pool: SP2 } }, [{ type: 'acp', kind: 'session', sessionId: CA }]);
+      const a2 = PMk.shared().markOf(MBID, CA);
+      await feed({ backend: MBID, mode: 'chat', buffer: '', sockName: 'cw-c' }, [{ type: 'acp', kind: 'session', sessionId: CB }]);
+      const a3 = PMk.shared().markOf(MBID, CB);
+      ck(`unit B cure (r7105 leg 1) the REAL stream reader, at the CLI's first frame naming the conversation's id, writes the live row's pool to its home under the harness and THAT id (${JSON.stringify(a1 && a1.pool === SP)}); a second start over a standing entry changes nothing (${JSON.stringify(a2 && a2.pool === SP)}); a row with no pool writes nothing (${JSON.stringify(a3)})`,
+        !!a1 && a1.pool === SP && !!a2 && a2.pool === SP && a3 === null);
+      const redA = mc('acp-adopt', path.resolve('.')).load('src/server/stdout/acp-events.js', an(evSrc, "              if (session._poolMark && session._poolMark.pool) {", "              if (false) {", 'no adoption write'), 'acp-no-adopt');
+      homes(path.join(scr, 'marks-adopt-red'));
+      await feed({ backend: MBID, mode: 'chat', buffer: '', sockName: 'cw-r', _poolMark: { pool: SP } }, [{ type: 'acp', kind: 'session', sessionId: CA }], redA);
+      ck('unit B cure RED (leg 1): a reader without that line leaves the home empty — the next resume would read «no mark» and leave the pool', PMk.shared().markOf(MBID, CA) === null);
+    }
+    // ── 主开发 r7105 leg must (2): THE MARK's PERSON-ONLY ROAD — its route's gate (a pin) and the REAL engine's checks, each with a red ──
+    {
+      const { mutantCopies: mc } = await import('./mutant-copy.mjs');
+      const { anchored: an } = await import('./scratch.mjs');
+      const aur = fsx.readFileSync(path.resolve('src/server/account-usage-routes.js'), 'utf8');
+      const ROUTE_GATE = /app\.post\('\/api\/accounts\/pool-mark', \(req, res\) => \{\s*try \{\s*const who = require\('\.\.\/routes\/vault\.js'\)\.personVerdict\(req\);\s*if \(!who\.ok\) return res\.status\(who\.status \|\| 403\)/;
+      const GATE_TXT = "    const who = require('../routes/vault.js').personVerdict(req);\n    if (!who.ok) return res.status(who.status || 403)";
+      ck('unit B cure (r7105 leg 2) the mark\'s route asks THE person verdict FIRST — every bearer (an agent\'s, a job\'s, an automation key) refused before anything is read or written', ROUTE_GATE.test(aur) && aur.split(GATE_TXT).length >= 2);
+      ck('unit B cure RED (leg 2, the route): a route without it fails that pin', !ROUTE_GATE.test(aur.replace(/(app\.post\('\/api\/accounts\/pool-mark'[^\n]*\n  try \{\n)    const who = require\('\.\.\/routes\/vault\.js'\)\.personVerdict\(req\);/, '$1    const who = { ok: true };')));
+      // 主开发 r7105 (the must 主开发 raised): the pool's removal reads the marks' home only for a MEMBER-BOUND pool, judged before the delete
+      const DROP_GATE = /const _wasBoundPool = _wasPool && \(\(\) => \{ try \{ return accounts\.memberBoundPool\(accounts\.get\(req\.params\.id\)\) === true; \} catch \{ return false; \} \}\)\(\);[^\n]*\n[\s\S]{0,8000}?if \(_wasBoundPool\) \{ try \{ const n = require\('\.\/pool-marks\.js'\)\.shared\(\)\?\.dropPool\(req\.params\.id\);/;
+      ck('unit B cure (r7105) the pool\'s removal drops marks ONLY for a member-bound pool (judged before the delete) — a hub with none never reads data/pool-marks.json', DROP_GATE.test(aur) && !/if \(_wasPool\) \{ try \{ const n = require\('\.\/pool-marks\.js'\)/.test(aur));   // stale-pins: kept — an ABSENCE check: the release's unguarded drop must not come back
+      const markRun = (E) => {
+        const v = mbWorld(AccountManager, E);
+        const [vW, vH] = v.ids;
+        const VP = quietly(() => v.am.createPool({ name: 'Team', backend: MBID })).id;
+        const VQ = quietly(() => v.am.createPool({ name: 'HomeOnly', backend: MBID })).id;
+        quietly(() => v.am.updatePool(VQ, { members: [vH] }));
+        const CL = v.am.createSubscription({ name: 'Claude one' }).id;   // a Claude pool needs a signed-in Claude account of its own
+        fsx.writeFileSync(path.join(v.am.subDir(CL), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-cl', refreshToken: 'r-cl', expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } }), { mode: 0o600 });
+        const VC = quietly(() => v.am.createPool({ name: 'Claude pool' })).id;
+        const s = { backend: MBID, mode: 'chat', host: null, _webuiId: 'sm', backendSessionId: '00000000-0000-4000-8000-0000000000e1', _accountId: vW, sockName: 'cw-sm' };
+        v.sessions.set('sm', s);
+        homes(path.join(scr, 'marks-route-' + (E ? 'red' : 'ok') + '-' + Math.random().toString(36).slice(2, 7)));
+        const r1 = quietly(() => v.eng.setConversationPoolMark('sm', VP)), home1 = PMk.shared().markOf(MBID, s.backendSessionId), live1 = s._poolMark && s._poolMark.pool;
+        const other = quietly(() => v.eng.setConversationPoolMark('sm', VC)), nonMember = quietly(() => v.eng.setConversationPoolMark('sm', VQ));
+        homes(path.join(scr, 'marks-route-torn-' + Math.random().toString(36).slice(2, 7)), '{"v":1,"marks":{"x');
+        const held = quietly(() => v.eng.setConversationPoolMark('sm', null)), live2 = s._poolMark && s._poolMark.pool;
+        fsx.rmSync(v.root, { recursive: true, force: true });
+        return { ok: !!(r1 && r1.ok) && !!home1 && home1.pool === VP && live1 === VP, other: other && other.code, nonMember: nonMember && nonMember.code, held: held && held.code, mirrorKept: live2 === VP };
+      };
+      const r = markRun(null);
+      ck(`unit B cure (r7105 leg 2) the REAL engine's setConversationPoolMark: a member pool — the home first, then the live mirror; a pool of ANOTHER harness refused (not_member_bound_pool); a pool that does not list the account refused (not_a_member); a held home answers store_unread with the live mirror UNCHANGED (${JSON.stringify(r)})`,
+        r.ok && r.other === 'not_member_bound_pool' && r.nonMember === 'not_a_member' && r.held === 'store_unread' && r.mirrorKept);
+      const ESRC = fsx.readFileSync(path.resolve('src/server/usage-pool-engine.js'), 'utf8');
+      const ME = mc('mark-route-engine', path.resolve('.'));
+      const eRed = (tag, from, to) => ME.load('src/server/usage-pool-engine.js', an(ESRC, from, to, tag), tag);
+      const rH = markRun(eRed('no-harness-check', "    if (!memberBoundPool(pool) || (pool.backend || 'claude') !== be) return", "    if (false) return"));
+      const rM = markRun(eRed('no-member-check', "    if (!(poolMembershipOf(pool.id) || []).includes(acct.id)) return", "    if (false) return"));
+      const rF = markRun(eRed('mirror-first', "  try { PM.setMark(be, conv, pool ? pool.id : null, { by: 'person' }); }", "  s._poolMark = pool ? { pool: pool.id } : null; try { PM.setMark(be, conv, pool ? pool.id : null, { by: 'person' }); }"));
+      ck(`unit B cure RED (leg 2, the engine): without the harness check another harness's pool is not refused by that name (${rH.other}); without the membership check a pool that does not list the account is taken (${rM.nonMember}); a mirror written before the home changes the live row though the home refused (${rF.mirrorKept ? 'kept' : 'changed'})`,
+        rH.other !== 'not_member_bound_pool' && rM.nonMember !== 'not_a_member' && !rF.mirrorKept);
+    }
     SESS._noteSweptRows([]);
     homes(path.join(scr, 'marks-end'));
     fsx.rmSync(sw0.root, { recursive: true, force: true }); fsx.rmSync(sw2.root, { recursive: true, force: true });
@@ -4621,7 +4729,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   const still = (() => { try { return fsx.readFileSync(path.join(dir, 'pool-marks.json'), 'utf8') === TORN; } catch { return false; } })();
   torn.stop();
   ck('unit B ⑦ (law 4) a torn home HOLDS: its read is refused by name (store_unread), never «no mark»; a change is refused, nothing written over it',
-    !!e4 && e4.code === 'store_unread' && !!e5 && still, { read: e4 && e4.code, change: e5 && e5.code, still });
+    !!e4 && e4.code === 'store_unread' && !!e5 && e5.code === 'store_unread' && still, { read: e4 && e4.code, change: e5 && e5.code, still });   // r7105 (should): the change's refusal by its NAME
   {
     const { mutantCopies: mc } = await import('./mutant-copy.mjs');
     const { anchored: an } = await import('./scratch.mjs');

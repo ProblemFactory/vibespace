@@ -86,4 +86,15 @@ async function discover({ activeSessions, harnessId, dataDir = DATA_DIR, now = D
   return out.sort((x, y) => y.startedAt - x.startedAt);
 }
 
-module.exports = { discover, rootsOf, runIndexChild, useStarter, CHECK_MS, _cache: cache };
+/** 主开发 r7105 (B3) — THE ACCOUNTS THAT HOLD conversation `id`, told by its OWN file in each account root (conversations/<id>.db — the
+ *  r6946 measure: a conversation owns exactly that file and brain/<id>/; the shared index and presence/ are no listing) → [accountId |
+ *  null (this machine's own login)] | null (not a conversation id). One stat a root, off the loop; nothing is opened. */
+async function holdersOf(id, dataDir = DATA_DIR) {
+  const p = AS.storePaths(String(id || ''));
+  if (!p) return null;
+  const out = [];
+  for (const r of await rootsOf(dataDir)) { try { if ((await fs.promises.stat(path.join(r.home, '.gemini', 'antigravity-cli', p.db))).isFile()) out.push(r.accountId); } catch { } }
+  return out;
+}
+
+module.exports = { discover, rootsOf, holdersOf, runIndexChild, useStarter, CHECK_MS, _cache: cache };

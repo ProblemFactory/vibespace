@@ -448,6 +448,7 @@ app.post('/api/accounts/kept/:id/wipe', (req, res) => {
 app.delete('/api/accounts/:id', (req, res) => {
   try {
     const _wasPool = accounts.get(req.params.id)?.type === 'pooled';
+    const _wasBoundPool = _wasPool && (() => { try { return accounts.memberBoundPool(accounts.get(req.params.id)) === true; } catch { return false; } })();   // 主开发 r7105: a hub with no member-bound pool never reads the marks' home
     // a deleted MEMBER leaves every pool that listed it: the default and each conversation's link go where the ENGINE
     // decides (verify r2 — the store alone re-points to the first live member / the default)
     let unlanded = null, removed = null;   // r3977 (2): the removal FINISHED in memory and on the hub; its follow-ups on the machines run too, then the landing is said; B-e381: its answer (a kept folder)
@@ -459,7 +460,7 @@ app.delete('/api/accounts/:id', (req, res) => {
     try { modelsDoor.forget(req.params.id); } catch { } // the models its CLI reported go with it (lane agy-models-report, E2)
     // B-4373 unit B (主开发 r6902 law 2): a member-bound pool's OWN removal is the one road (beside the person's route) by which its marks
     // leave their home — every «in pool X» naming it goes with it; a home that cannot be read keeps them, said (nothing lost)
-    if (_wasPool) { try { const n = require('./pool-marks.js').shared()?.dropPool(req.params.id); if (n) console.log(`[pool-marks] pool ${req.params.id} removed — ${n} conversation mark(s) left with it`); } catch (e) { console.warn(`[pool-marks] pool ${req.params.id} removed — its conversation marks were NOT dropped (${(e && e.code) || (e && e.message) || 'refused'}): they name a pool that is gone`); } }
+    if (_wasBoundPool) { try { const n = require('./pool-marks.js').shared()?.dropPool(req.params.id); if (n) console.log(`[pool-marks] pool ${req.params.id} removed — ${n} conversation mark(s) left with it`); } catch (e) { console.warn(`[pool-marks] pool ${req.params.id} removed — its conversation marks were NOT dropped (${(e && e.code) || (e && e.message) || 'refused'}): they name a pool that is gone`); } }
     // (lane pool-provider-latents, q-055 M2) a conversation the deletion left UNPLACED (nobody of its provider left) is decided
     // NOW — onto its own provider when one can serve, else the owner's card — not at the pool's next tick
     if (typeof engine.maybePoolAutoSwitchForPool === 'function') for (const pid of accounts.unplacedPools()) { try { engine.maybePoolAutoSwitchForPool(pid, { force: true }); } catch { } }

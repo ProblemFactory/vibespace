@@ -10368,13 +10368,6 @@ function persistPoolPin(session, cleared = null) {   // r1070: `cleared` = a cle
     return sessionMetaStore.writeSessionMeta?.(session.sockName, { ...prev, poolPin: session._poolPin || (cleared ? PinRecord.copyOf(cleared) : null) });   // B-526c unit 2: paced — the record (PinRecord) is the pin's durable half
   } catch (e) { console.warn('[pool] pin not persisted:', e.message); }
 }
-/** THE ONE WRITER of a conversation's pin. `memberId` = a member of the conversation's pool, or
- *  null = automatic ("自动", or the pool row itself). Returns {ok, pinned, placed, reason, code?,
- *  current} | {ok:false, code, status, error}. A pool that can re-point a running conversation
- *  (hot + verified + its own link) places it NOW (mid-turn included — a manual choice is never
- *  held) unless the pinned member cannot serve (then it waits, the pin kept); any other pool
- *  records it and it applies at the next restart/resume (never a restart by itself). Clearing
- *  moves nothing: automatic placement resumes from wherever the conversation is. */
 /** B-4373 unit B (the memo's unit 3; its home ruled by 主开发 r6902) — THE POOL MARK's OWN PERSON-ONLY ROAD (POST /api/accounts/pool-mark):
  *  a live conversation of a member-bound pool's harness is put IN pool `poolId` or OUT of it (null — «Stay on this account»: never offered
  *  a move, never moved). Its ONE home is written first (src/server/pool-marks.js, by 'person'): a refusal there (held) changes nothing, by
@@ -10405,6 +10398,13 @@ function setConversationPoolMark(sid, poolId) {
   console.log(`[pool] mark ${sid}: ${pool ? `in pool "${pool.name || pool.id}"` : 'stays on its account (no pool)'} — a person's press`);
   return { ok: true, mark: s._poolMark };
 }
+/** THE ONE WRITER of a conversation's pin. `memberId` = a member of the conversation's pool, or
+ *  null = automatic ("自动", or the pool row itself). Returns {ok, pinned, placed, reason, code?,
+ *  current} | {ok:false, code, status, error}. A pool that can re-point a running conversation
+ *  (hot + verified + its own link) places it NOW (mid-turn included — a manual choice is never
+ *  held) unless the pinned member cannot serve (then it waits, the pin kept); any other pool
+ *  records it and it applies at the next restart/resume (never a restart by itself). Clearing
+ *  moves nothing: automatic placement resumes from wherever the conversation is. */
 function setConversationPin(sid, memberId, { by = 'user', now = Date.now(), quiet = false } = {}) {   // quiet: B-2083 unit B's one press says ONE notice for every pin it made
   const s = sid ? activeSessions.get(sid) : null;
   if (!s) return { ok: false, status: 404, code: 'no_session', error: 'no live session with that id' };

@@ -308,6 +308,8 @@ module.exports = {
     // THE LIST (lane dead-socket-keeps-chat-meta): every account root's own index (conversation_summaries.db) — a title and
     // the last write per conversation, read by a child (src/agy-discover.js); a stopped one resumes with its row's account
     discover: (opts) => require('../agy-discover').discover({ ...(opts || {}), harnessId: 'antigravity' }),
+    // 主开发 r7105 (B3): the accounts that HOLD a conversation, by its own file in each account root (a pool's resume lands only on one)
+    holders: (id) => require('../agy-discover').holdersOf(id),
     // agy keeps conversations in its own sqlite (~/.gemini/antigravity-cli/conversation_summaries.db) — no per-
     // conversation file to locate; the wrapper journal is the history (the ACP rule) — read with the cards of subs that
     // already ran under a wrapper older than the cards (src/agy-backfill.js, the cards' addendum) and, before the
