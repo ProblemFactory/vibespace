@@ -453,7 +453,7 @@ const I_RECV = {
   'src/server/browser-dialogs.js|rec': ['browser surface', 'a kernel prompt\'s record — a suppressed prompt\'s kind + reason (the kernel\'s words) on its ONE journal line'],
   'src/channel-groups.js|c': ['member', 'B-ff04: a candidate MEMBER\'s name in the @ refusal (unknown / ambiguous-mention) — a session name, not a message'],
   'src/channel-groups.js|group': ['agent group', 'a group\'s NAME — the group, not a message (a rename\'s previous name, raw.from, is the cleared field)'],
-  'src/channel-record.js|b': ['channel block', 'a render block\'s own kind word'], 'src/channel-record.js|BLOCK_LIMITS': ['constant', 'a length limit'],
+  'src/channel-record.js|b': ['channel block', 'a render block\'s own kind word'], 'src/channel-record.js|BLOCK_LIMITS': ['constant', 'a length limit'], 'src/connection-model.js|LIMITS': ['constant', 'a length limit (row B-2565: a declaration\'s bounds — `LIMITS.label` is the label\'s most characters, a number, never a record\'s words)'],
   'src/desktop-fit.js|rec': ['desktop app', 'an app label'], 'src/desktop-apps.js|row': ['desktop app', 'an app label'], 'src/desktop-browser-app.js|row': ['desktop app', 'an app label'], // rv-desktop-apps F-S1: the window / browser families' own files
   'src/desktop-serve.js|rec': ['desktop app', 'an app label'], 'src/desktop-serve.js|row': ['desktop app', 'an app label / refusal reason'],
   'src/desktop-serve.js|busy': ['desktop app', 'lane remoteapp-r1a: the RemoteApp session already running on that machine — its app label + id in the rdp_session_busy refusal'], 'src/desktop-serve.js|rq': ['desktop app', 'lane remoteapp-r1a: a RemoteApp request\'s app name (the window label) in the launch journal line'],
