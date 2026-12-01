@@ -16,6 +16,7 @@
 import './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
+import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -364,6 +365,48 @@ console.log('— ④ locator / keeper');
   ok('an unreadable /proc (a reused instance on another machine, a vanished pid) never parks anything', (() => { const l = serve.createServeLocator({ dataDir: dir9, command: 'opencode', log: null, guardSampleMs: 0, readProc: () => null }); l._sampleGuard(); const s = l.state(); l.stop(); return !s.parked && s.cpuPct === null; })());
   loc9.stop(); await mock9.close();
   for (const d of [dir, dir2, dir3, dir4, dir5, dir5b, dir6, dir7, dir8, dir9]) fs.rmSync(d, { recursive: true, force: true });
+}
+
+// THE PORT TAKEN IN THE GAP (主开发 r7172, lane bl-ci — test-opencode-serve@UTC red once at the B-1747 second dry, leg ④'s
+// «a dead record → spawn … adopted once healthy»): the locator (freePort) closes the port it probed before it spawns, and the
+// stand-in listens on it after its boot delay; on a machine running many suites another process held it in between, the
+// stand-in's listen failed unhandled and it exited 1 («opencode serve exited (code 1)»). PLACED here: the spawn hands the port
+// to a holder of this suite's own BEFORE the stand-in starts, and lets it go only when the stand-in has said what it met (a fact,
+// never a clock). The stand-in listens again and says so; RED (today's stand-in: ONE try, MOCK_OPENCODE_LISTEN_TRIES=1): the same
+// placed stall ends the serve and the locator adopts nothing.
+console.log('— ④b a port taken in the gap');
+async function takenGap(tries) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-gap-')), said = [];
+  const scene = { held: false, released: false, spawns: 0 };
+  const spawnHeld = (cmd, args, opts) => {
+    scene.spawns++;
+    const port = Number(args[args.indexOf('--port') + 1]);
+    const holder = net.createServer();
+    holder.once('listening', () => { scene.held = true; });
+    holder.on('connection', (s) => s.destroy());   // the locator's health probe may reach the holder: refused at once, so close() ends
+    holder.once('error', (e) => { said.push(`(the holder could not take port ${port}: ${e.code})`); });
+    holder.listen(port, '127.0.0.1');   // an IP literal: bound in this very call, before the stand-in exists
+    let going = false;
+    const release = () => { if (going) return; going = true; holder.close(() => { scene.released = true; }); };
+    const ch = spawn(process.execPath, [MOCK, ...args], { ...opts, stdio: ['ignore', 'ignore', 'pipe'], detached: false, env: { ...process.env, ...(opts.env || {}) } });
+    ch.stderr.on('data', (d) => { said.push(String(d)); if (/is taken|failed/.test(said.join(''))) release(); });
+    ch.once('exit', release);
+    setTimeout(release, 6000).unref();   // a bound, never the scene's premise
+    children.add(ch.pid);
+    return ch;
+  };
+  const loc = serve.createServeLocator({ dataDir: dir, command: () => 'opencode', log: null, spawnImpl: spawnHeld, env: () => (tries ? { MOCK_OPENCODE_LISTEN_TRIES: String(tries) } : {}), bootTimeoutMs: 8000 });
+  const c = await loc.ensure().catch(() => null);
+  const healthy = !!c && (await c.health().catch(() => ({}))).healthy === true;
+  const st = loc.state();
+  loc.stop();
+  return { healthy, source: st.source, lastError: st.lastError, ...scene, said: said.join('').trim() };
+}
+{
+  const gap = await takenGap(null);
+  ok('a port taken in the gap (held by the spawn, placed): the stand-in listens again, SAYS SO, and the locator adopts it healthy', gap.held && gap.released && gap.healthy && gap.source === 'spawned' && /port \d+ is taken \(EADDRINUSE\) — listening again in 100 ms \(try 2 of 50\)/.test(gap.said), gap);
+  const red = await takenGap(1);
+  ok('RED (today\'s stand-in, one try): the same placed stall ends the serve — the locator adopts nothing, the exit and its cause said', red.held && !red.healthy && /exited \(code 1\)/.test(String(red.lastError)) && /listen on port \d+ failed \(EADDRINUSE\) after 1 of 1 tries/.test(red.said), red);
 }
 
 console.log('— ⑤ serve-backed reader + the harness store contract');

@@ -409,6 +409,7 @@ export function startMockServe({ port = 0, state = null, pty = false } = {}) {
 // child mode: `node mock-opencode-serve.mjs serve --port N [--hostname H] [--log-level L]`
 //   MOCK_OPENCODE_CRASH=1 exits 3 at once (keeper crash loop), MOCK_OPENCODE_NO_FORK=1 hides the fork endpoint,
 //   MOCK_OPENCODE_BOOT_DELAY_MS delays the listen (boot-wait path),
+//   MOCK_OPENCODE_LISTEN_TRIES (default 50) — how many times it listens while its port is taken (see below),
 //   MOCK_OPENCODE_WORKTREE overrides GET /project/current's worktree (default: the child's own cwd —
 //   so the keeper's isolated-cwd spawn reports a SAFE project and a hand-started '/' serve reports '/')
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv[2] === 'serve') {
@@ -417,5 +418,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && pro
   const port = Number(argv[argv.indexOf('--port') + 1] || 0);
   const st = createMockState({ withFork: !argv.includes('--no-fork') && process.env.MOCK_OPENCODE_NO_FORK !== '1', currentWorktree: process.env.MOCK_OPENCODE_WORKTREE || process.cwd() });
   const delay = Number(process.env.MOCK_OPENCODE_BOOT_DELAY_MS || 0);
-  setTimeout(() => { startMockServe({ port, state: st }).then((m) => { process.stdout.write(`mock opencode serve listening on ${m.url}\n`); }); }, delay);
+  // THE PORT TAKEN IN THE GAP (主开发 r7172, lane bl-ci — test-opencode-serve@UTC red once at the B-1747 second dry): the locator
+  // (src/opencode-serve.js freePort) closes the port it probed before it spawns the serve, and this stand-in listens on it only
+  // after its boot delay. On a machine running many suites another process can hold that port in between (its own probe, a
+  // client socket's local end); the listen then failed unhandled and the stand-in exited 1, said nowhere. Now it LISTENS AGAIN
+  // while the port is taken, 100 ms apart, and SAYS SO each time; any other error, or the last try, is said and exits 1.
+  const tries = Math.max(1, Number(process.env.MOCK_OPENCODE_LISTEN_TRIES || 50));
+  const listen = (k) => startMockServe({ port, state: st }).then(
+    (m) => { process.stdout.write(`mock opencode serve listening on ${m.url}\n`); },
+    (e) => {
+      if (e && e.code === 'EADDRINUSE' && k < tries) { process.stderr.write(`mock opencode serve: port ${port} is taken (EADDRINUSE) — listening again in 100 ms (try ${k + 1} of ${tries})\n`); setTimeout(() => listen(k + 1), 100); return; }
+      process.stderr.write(`mock opencode serve: listen on port ${port} failed (${(e && e.code) || e}) after ${k} of ${tries} tries\n`);
+      process.exit(1);
+    });
+  setTimeout(() => listen(1), delay);
 }
