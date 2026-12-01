@@ -149,7 +149,7 @@ const KEEPER = path.join(REPO, 'data/bin/vibespace-remote-keeper');
 const twinOf = (t) => { const b = t.indexOf('// ── SHIPPED TWIN BEGIN'), e = t.indexOf('// ── SHIPPED TWIN END ──'); return b >= 0 && e > b ? t.slice(b, e) : null; };
 const twinSame = (a, b) => twinOf(a) != null && twinOf(a) === twinOf(b);
 const keeperSrc = fs.readFileSync(KEEPER, 'utf8');
-ok(twinSame(src, keeperSrc) && /function tokenVerdict\(pid, token, bootId\)/.test(twinOf(keeperSrc)), `the keeper carries the SHIPPED TWIN byte-for-byte (${(twinOf(src) || '').length} chars: startToken, bootToken, tokenVerdict)`);
+ok(twinSame(src, keeperSrc) && /function tokenVerdict\(pid, token, bootId, io\)/.test(twinOf(keeperSrc)), `the keeper carries the SHIPPED TWIN byte-for-byte (${(twinOf(src) || '').length} chars: startToken, bootToken, tokenVerdict)`);
 ok(!twinSame(src, keeperSrc.replace("if (cur !== String(token)) return 'pid-recycled';", "if (cur != String(token)) return 'pid-recycled';")), 'CONTROL: a keeper copy whose twin drifted by one character is RED');
 
 // ── THE REAL KEEPER's stop over a stub child (a scratch sleep standing in for claude): a meta per case, `stop <sid>`
