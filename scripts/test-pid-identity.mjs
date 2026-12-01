@@ -440,6 +440,73 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
     `the read starts ${PSP} (built from SystemRoot), never a bare name found first in the agent's folder; no root named → the bare name`);
 }
 
+// ── B-0bd4 U1 (主开发 r6722 / r6725 / r6740): ONE WAY TO READ A BIRTH, AN UNREAD ONE NEVER «GONE», A RECORD WITH NO BIRTH NEVER SIGNALLED
+console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told from gone), the agent ended by its own birth record');
+{
+  const errOf = (code) => Object.assign(new Error(code), { code });
+  const STAT = (t) => `4242 (sleep) S 1 4242 4242 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 ${t} 1000 10\n`;
+  const readSeq = (...outs) => { let n = 0; const f = () => { const o = outs[Math.min(n, outs.length - 1)]; n++; if (o instanceof Error) throw o; return o; }; f.count = () => n; return f; };
+  // (1) procfs: ENOENT is gone (one read); a refused read is tried again — three reads — then UNREAD, never gone; a read that comes back gives the birth
+  const g1 = readSeq(errOf('ENOENT')), u1 = readSeq(errOf('EMFILE')), b1 = readSeq(errOf('EMFILE'), STAT(777));
+  const rg = PI.startTokenOf(4242, { read: g1, procfs: true }), ru = PI.startTokenOf(4242, { read: u1, procfs: true }), rb = PI.startTokenOf(4242, { read: b1, procfs: true });
+  ok(rg.token === '' && !rg.unread && g1.count() === 1 && ru.token === '' && ru.unread && u1.count() === 3 && rb.token === 'l777' && b1.count() === 2,
+    `procfs: ENOENT → gone (1 read) · EMFILE ×3 → UNREAD (3 reads) · EMFILE then the line → its birth (${JSON.stringify([rg, ru, rb])})`);
+  // RED: the release's rule (any error read as gone) answers the refused read «gone»
+  const goneSrc = editAnchor(src, "    if (code === 'ENOENT' || code === 'ESRCH') break;", '    break;', 'src/proc-identity.js');
+  fs.writeFileSync(path.join(tmp, 'proc-identity-any-error-gone.js'), goneSrc);
+  const AEG = require(path.join(tmp, 'proc-identity-any-error-gone.js'));
+  const ra = AEG.startTokenOf(4242, { read: readSeq(errOf('EMFILE')), procfs: true });
+  ok(goneSrc !== src && ra.token === '' && !ra.unread, `CONTROL: a copy that reads every failed read as gone answers a refused read «gone» (${JSON.stringify(ra)}) — RED`);
+  // (2) L-mac: ps in the C locale and UTC — token 'u', its spaces folded; ps found none = gone; ps could not run = unread (EAGAIN tried once more)
+  const psSeen = [];
+  const psOut = (stdout, status = 0, error = null) => (cmd, args, o) => { psSeen.push({ args, env: o.env }); return { stdout, status, error }; };
+  const ru2 = PI.startTokenOf(4242, { read: readSeq(errOf('ENOENT')), procfs: false, ps: psOut('Mon Nov 30 23:04:51 2026    \n') });
+  const e0 = psSeen[0] || { env: {} };
+  const rgone = PI.startTokenOf(4242, { read: readSeq(errOf('ENOENT')), procfs: false, ps: psOut('', 1) });
+  psSeen.length = 0; const rta = PI.startTokenOf(4242, { read: readSeq(errOf('ENOENT')), procfs: false, ps: psOut('', null, errOf('ETIMEDOUT')) }); const nTimeout = psSeen.length;
+  psSeen.length = 0; const rea = PI.startTokenOf(4242, { read: readSeq(errOf('ENOENT')), procfs: false, ps: psOut('', null, errOf('EAGAIN')) }); const nAgain = psSeen.length;
+  ok(ru2.token === 'uMon Nov 30 23:04:51 2026' && JSON.stringify(Object.keys(e0.env).sort()) === JSON.stringify(['LANG', 'LC_ALL', 'PATH', 'TZ']) && e0.env.LC_ALL === 'C' && e0.env.LANG === 'C' && e0.env.TZ === 'UTC0'
+    && rgone.token === '' && !rgone.unread && rta.unread && nTimeout === 1 && rea.unread && nAgain === 2,
+    `ps: read in the C locale and UTC (PATH, LC_ALL, LANG, TZ only) → 'u' + its words; none found → gone; a timeout → unread (1 run); a fork refused → unread (2 runs) (${ru2.token})`);
+  // (3) a 'u' text compared with a 'u' text: another process when it differs; an older 'p' text cannot be compared — unknown, never recycled
+  const noproc2 = path.join(tmp, 'noproc-u1'); fs.mkdirSync(noproc2, { recursive: true });
+  const T1 = 'Mon Nov 30 23:04:51 2026', T2 = 'Mon Nov 30 23:04:52 2026';
+  const jv = (tok, now) => PI.judge(PI.identityFromToken(4242, tok, ''), { procRoot: noproc2, ps: () => ({ ran: true, state: 'S', lstart: now }) }).verdict;
+  const J = [jv('u' + T1, T1), jv('u' + T1, T2), jv('p' + T1, T1), jv('p' + T1, T2), jv('p月 11/30 15:04:51 2026', T1)];
+  ok(J.join() === 'same,pid-recycled,same,unknown,unknown', `judge: u=u same · u≠u another process · an older p text equal → same, unequal (another locale or zone) → UNKNOWN, never recycled (${J.join(', ')})`);
+  const lfSrc = editAnchor(src, "return { verdict: rec.lform === 'u' ? 'pid-recycled' : 'unknown', cur: p.lstart };", "return { verdict: 'pid-recycled', cur: p.lstart };", 'src/proc-identity.js');
+  fs.writeFileSync(path.join(tmp, 'proc-identity-text-recycled.js'), lfSrc);
+  const LF = require(path.join(tmp, 'proc-identity-text-recycled.js'));
+  const lfv = LF.judge(LF.identityFromToken(4242, 'p' + T1, ''), { procRoot: noproc2, ps: () => ({ ran: true, state: 'S', lstart: T2 }) }).verdict;
+  ok(lfSrc !== src && lfv === 'pid-recycled', `CONTROL: a judge that calls any differing text another process answers «${lfv}» for an older text — RED`);
+  const TV = await PI.tokenVerdicts([{ pid: 11, token: 'u' + T1 }, { pid: 12, token: 'u' + T1 }, { pid: 13, token: 'p' + T1 }, { pid: 14, token: 'u' + T1 }], { procfs: false, listing: async () => new Map([[11, { stat: 'S', lstart: T1 }], [12, { stat: 'S', lstart: T2 }], [13, { stat: 'S', lstart: T1 }]]) });
+  ok(TV.join() === 'same,pid-recycled,unknown,gone', `the one listing: u same · u another · an older p unknown · not listed gone (${TV.join(', ')})`);
+  // (4) r6740: a device agent is ended by ITS OWN birth record, never its pid file's number — no record, or one with no birth: nothing sent
+  const E = await import('./lib/ends-by-identity.mjs');
+  const A1 = sleeper(), A2 = sleeper(); await new Promise((r) => setTimeout(r, 50));
+  const st1 = fs.mkdtempSync(path.join(tmp, 'agent-a-')), st2 = fs.mkdtempSync(path.join(tmp, 'agent-b-')), st3 = fs.mkdtempSync(path.join(tmp, 'agent-c-'));
+  fs.writeFileSync(path.join(st1, 'agentd.pid'), String(A1.c.pid)); fs.writeFileSync(path.join(st1, 'agentd.birth'), JSON.stringify({ pid: A1.c.pid, start: PI.startToken(A1.c.pid), boot: PI.bootToken() }));
+  fs.writeFileSync(path.join(st2, 'agentd.pid'), String(A2.c.pid)); fs.writeFileSync(path.join(st2, 'agentd.birth'), JSON.stringify({ pid: A2.c.pid, start: '', boot: PI.bootToken(), birth: 'unread' }));
+  fs.writeFileSync(path.join(st3, 'agentd.pid'), String(A2.c.pid));
+  const e1 = E.endAgent(st1, 'SIGKILL'), e2 = E.endAgent(st2, 'SIGKILL'), e3 = E.endAgent(st3, 'SIGKILL');
+  const sig1 = await Promise.race([A1.gone, new Promise((r) => setTimeout(() => r('timeout'), 3000))]);
+  ok(e1.ok && sig1 === 'SIGKILL' && !e2.ok && e2.why === 'no-birth' && !e3.ok && e3.why === 'no-birth-record' && isAlive(A2.c.pid),
+    `endAgent: its birth record proves it → ended (${sig1}); a record with no birth, or none at all → nothing sent (${e2.why}, ${e3.why}), the other lives`);
+  E.endChild(A2.c, 'SIGKILL');
+  // (5) THE DOORS, read off their own text: the Terminate asks the agent FIRST (before the dial bridge closes) and an answered refusal
+  // tears nothing down; the interrupt's second step is never sent without a birth, said once; each spawn ladder refuses the resume by name
+  const W1 = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8'), CC = fs.readFileSync(path.join(REPO, 'src/adapters/claude-code.js'), 'utf8');
+  const body = W1.slice(W1.indexOf('const endSessionBody = async (data'), W1.indexOf('const remoteStop = () =>'));
+  const iAsk = body.indexOf('ans = (await dm.killPipeSession(sidSafe)) || null;'), iRef = body.indexOf("if (ans && ans.ok === false && (ans.why === 'unprovable' || ans.why === 'unread')) {"), iRet = body.indexOf("reason: ans.why === 'unprovable' ? 'no-birth' : 'not-read' }); } catch { }\n          return;"), iBridge = body.indexOf('dialBridge?.close(data.sessionId)'), iTear = body.indexOf('if (session.pty) session.pty.kill();');
+  ok(iAsk > 0 && iRef > iAsk && iRet > iRef && iBridge > iRet && iTear > iBridge, 'the Terminate asks the agent first; an answered refusal replies «not stopped» and returns before the bridge closes or anything is torn down');
+  const intr = CC.slice(CC.indexOf('  postInterrupt(session, sessionId, opts = {})'), CC.indexOf('  formatPermissionResponse('));
+  ok(intr.includes("if (session._childIdentity) PI.signalIdentity(") && intr.includes('else if (!session._secondStepSaid) {') && !/process\.kill\(/.test(intr) && intr.includes('opts.say(w)'), 'the interrupt: a birth signals by proof; no birth → no SIGINT at all, the withheld step said once');
+  const ccRel = CC.replace('else if (!session._secondStepSaid) {', "else if (require('../cli-identity').isCliProcess(session._childPid, 'claude')) { try { " + 'process.kill' + "(session._childPid, 'SIGINT'); } catch { }");
+  ok(ccRel !== CC && /process\.kill\(/.test(ccRel.slice(ccRel.indexOf('  postInterrupt('), ccRel.indexOf('  formatPermissionResponse('))), 'CONTROL: the release\'s cmdline rung planted back is a signal in the interrupt — the pin above is RED for it');
+  const lad = ['dial', 'ssh', 'local'].map((n) => [n, fs.readFileSync(path.join(REPO, `src/spawn/${n}.js`), 'utf8')]);
+  ok(lad.every(([n, t]) => t.includes('sweepBlock(r, ') && /if \(sweepRefused\) \{[^\n]*ws\.send\(JSON\.stringify\(\{ type: 'error', reqId: data\.reqId, sessionId: (c\.)?id, \.\.\.sweepRefused \}\)\); return( null)?; \}/.test(t)), 'each spawn ladder (dial, ssh, local) refuses a resume beside an unproven writer by name, and starts nothing');
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

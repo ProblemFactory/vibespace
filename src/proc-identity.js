@@ -506,11 +506,12 @@ function birthPause(ms) { try { Atomics.wait(new Int32Array(new SharedArrayBuffe
 /** B-0bd4 U1 (line 8 (b)): a birth read → { token, unread }. «Unread» is NOT «gone»: the kernel answered nothing NOW (a full file
  *  table, a refused or failed read, a ps that could not start) for a process that may live — read again twice, 10 ms apart, then said
  *  (a writer records no birth and says why; a checker answers unknown). Gone = /proc has no such pid (ENOENT / ESRCH) or ps found none. */
-function startTokenOf(pid) {
+function startTokenOf(pid, io) {   // io = { read, ps, procfs } — a suite's stand-ins (the file read, the ps run, the platform fact)
+  const read = (io && io.read) || ((f) => fs.readFileSync(f, 'utf-8')), runPs = (io && io.ps) || spawnSync;
   for (let i = 0; i < 3; i++) {
     let code = '';
     try {
-      const st = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8');
+      const st = read('/proc/' + pid + '/stat');
       const rest = st.slice(st.lastIndexOf(')') + 2).split(' ');
       if (rest[19]) return { token: 'l' + rest[19], unread: false };
       code = 'EIO';   // a stat line read but not understood
@@ -520,10 +521,10 @@ function startTokenOf(pid) {
     birthPause(BIRTH_RETRY_MS);
   }
   if (_procfs === null) { try { _procfs = process.platform === 'linux' && fs.statSync('/proc/self').isDirectory(); } catch { _procfs = false; } }
-  if (_procfs) return { token: '', unread: false };   // B-f64b: on Linux's procfs its silence is the answer (gone) — ps reads the same /proc
+  if (io && typeof io.procfs === 'boolean' ? io.procfs : _procfs) return { token: '', unread: false };   // B-f64b: on Linux's procfs its silence is the answer (gone) — ps reads the same /proc
   for (let i = 0; i < 2; i++) {
     try {
-      const r = spawnSync('ps', ['-p', String(pid), '-o', 'lstart='], { encoding: 'utf-8', timeout: 3000, env: psBirthEnv() });   // B-f64b cure: never unbounded (macOS / BSD)
+      const r = runPs('ps', ['-p', String(pid), '-o', 'lstart='], { encoding: 'utf-8', timeout: 3000, env: psBirthEnv() });   // B-f64b cure: never unbounded (macOS / BSD)
       const s = String(r.stdout || '').trim().replace(/\s+/g, ' ');
       if (s) return { token: 'u' + s, unread: false };
       if (!r.error && r.status === 1) return { token: '', unread: false };   // ps found no such pid: gone
