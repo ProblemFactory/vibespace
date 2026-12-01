@@ -161,9 +161,9 @@ console.log('§4 the hub\'s ordinary stop writes what is queued (the store write
   const disk0 = textOf(w.file);
   for (let i = 0; i < 20; i++) { w.ho.pause('pc1'); w.ho.resume('pc1'); }
   const queued = w.J.pending().length;
-  const f = SW.storeWriter().flushSync([w.file]);
+  const f = SW.storeWriter().flushSync(null, { deadline: Infinity, waitedBy: 'the exit' });   // THE EXIT's OWN FORM (src/store-writer.js exitFlush: every store, no names — the round's should)
   const onDisk = verbsOf(textOf(w.file).slice(disk0.length));
-  ok(queued === 40 && onDisk.length === 40 && w.J.pending().length === 0 && onDisk.every((v, i) => v === (i % 2 ? 'lease-resume' : 'lease-pause')), `the stop's one flush writes every queued line (${onDisk.length} of ${queued}), in order, none left queued`, { written: f.written, left: f.left });
+  ok(queued === 40 && onDisk.length === 40 && w.J.pending().length === 0 && onDisk.every((v, i) => v === (i % 2 ? 'lease-resume' : 'lease-pause')), `the stop's flush in the exit's own form (every store, no names) writes every queued line (${onDisk.length} of ${queued}), in order, none left queued`, { written: f.written, left: f.left });
   w.end();
 }
 
@@ -176,11 +176,12 @@ console.log('§5 the screenshot road\'s re-check answers in the SAME TURN (主�
     const body = (/\n  function heldOrUnlink\(rec, facts, file\) \{\n([\s\S]*?)\n  \}/.exec(src) || [])[1] || '';
     const sites = (src.match(/\{ const lost = heldOrUnlink\(rec, facts, out\); if \(lost\) await lost; \}/g) || []).length;
     const awaited = (src.match(/await heldOrUnlink\(/g) || []).length;   // stale-pins: kept (U1's first form, an absence check / its red)
-    return { syncHeld: /try \{ stillHeld\(rec, facts, 'screenshot'\); return null; \} catch \(e\) \{ return fs\.promises\.unlink\(file\)\.catch\(\(\) => \{ \/\* not written \*\/ \}\)\.then\(\(\) => \{ throw e; \}\); \}/.test(body), sites, awaited };
+    return { syncHeld: /try \{ stillHeld\(rec, facts, 'screenshot'\); return null; \} catch \(e\) \{ return fs\.promises\.unlink\(file\)\.catch\(\(u\) => \{[^\n]*\}\)\.then\(\(\) => \{ throw e; \}\); \}/.test(body), failSaid: /if \(!u \|\| u\.code !== 'ENOENT'\) log\.warn\?\.\([^\n]*path\.basename\(file\)[^\n]*could not be removed/.test(body), sites, awaited };
   };
   const SRC = fs.readFileSync(path.join(REPO, WTE_REL), 'utf8');
   const tip = judge(SRC);
   ok(tip.syncHeld && tip.sites === 3 && tip.awaited === 0, 'the re-check answers null synchronously when the window is held; its three calls await only a LOST window\'s promise (the image removed, then the refusal)', tip);
+  ok(tip.failSaid, 'r6754 (3): a removal that FAILS (not «not written») is said in the hub\'s log by the file\'s name — «the image is gone» is never silent when false', tip);
   const U1 = SRC.replace(/\{ const lost = heldOrUnlink\(rec, facts, out\); if \(lost\) await lost; \}/g, 'await heldOrUnlink(rec, facts, out);');   // stale-pins: kept (U1's first form, an absence check / its red)
   const red = judge(U1);
   ok(red.awaited === 3 && red.sites === 0, 'RED (U1\'s first form: every call awaited — a microtask hop between the re-check and the answer): the pin fails on it', red);

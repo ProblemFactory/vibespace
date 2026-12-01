@@ -1817,9 +1817,10 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
    *  B-574d U1 (its cure, 主开发 r6741's hard point): HELD ⇒ null, SYNCHRONOUSLY — each caller answers in the same turn as the
    *  re-check (`if (lost) await lost` awaits nothing on this road), so no revoke can land between the re-check and the answer, as
    *  with the release's synchronous re-check; LOST ⇒ a promise that removes the image off the loop, then rejects with the refusal
-   *  (the image gone before the refusal answers). */
+   *  (the image gone before the refusal answers). U1's small (r6754 (3)): a removal that FAILS (not «not written») is said in the
+   *  hub's log by the file's name — the claim «the image is gone» is never silent when it is false (the release said nothing). */
   function heldOrUnlink(rec, facts, file) {
-    try { stillHeld(rec, facts, 'screenshot'); return null; } catch (e) { return fs.promises.unlink(file).catch(() => { /* not written */ }).then(() => { throw e; }); }
+    try { stillHeld(rec, facts, 'screenshot'); return null; } catch (e) { return fs.promises.unlink(file).catch((u) => { if (!u || u.code !== 'ENOENT') log.warn?.(`[window] ${path.basename(file)}: a revoked grab's image could not be removed (${(u && u.code) || u}) — it stays in ${SHOT_DIR}`); }).then(() => { throw e; }); }
   }
   // ── screenshot (the pixel road's read) ──
   async function screenshot(handle0, facts) {
@@ -2132,7 +2133,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     // lane E: reach + the share mode (the user's side)
     reachOf, reachViews, grantReach, revokeReach, setReachOnly, setReachExcept, setShareMode, shareAtLaunch, endHold, addressable, modeInfo, reachFile, resolvePrincipal, shareAct, [Symbol.for('vibespace:window targets:handed')]: (which) => HANDED.get(which === 'lease' ? leaseFile : reachFile), storesLanded: () => storesLandedNow([leaseFile, reachFile]),   // 5/8 (+ follow 1, suites only — a Symbol key: a file's record, the writer's states staged on it)
     takeover, handback, noteUserInput, inputPolicy, leaseInput, viewerLeft, sweepIdleTakeovers, onInput, setViewerProbe, inputStateFor, inputSummaryFor, takeoverIdleMs, leaseOf,
-    leases: () => allViews(), auditFile: path.join(dataDir, AUDIT_FILE), auditWritten: () => auditJournal.whenWritten(), leaseFile, ORIGIN, storesReadable,
+    leases: () => allViews(), auditFile: path.join(dataDir, AUDIT_FILE), auditWritten: () => (auditJournal ? auditJournal.whenWritten() : Promise.resolve(true)), leaseFile, ORIGIN, storesReadable,
     // P10: the other class
     desktopEnabled, enforceConsent, dropDesktopLeases, liveDesktop: (h) => liveDesktop(h, { trustPid: leases.has(String(h || '')) }), desktopLeases: () => allViews().filter((v) => v.origin === 'desktop'), DESKTOP_SETTING: DESK.SETTING_KEY };
 }
