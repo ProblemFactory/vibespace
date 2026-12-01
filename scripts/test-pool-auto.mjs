@@ -4514,5 +4514,51 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   H.unregister(MBID);
 }
 
+// ── B-4373 UNIT B: THE POOL MARK's ONE HOME (主开发 r6902 — the memo's unit 3, its home ruled over the memo's) ─────────────────────
+// src/server/pool-marks.js by its four laws: (2) a start never writes over a standing entry, an entry leaves only by the pool's own
+// removal or the person's route; (3) a pool by its own id, never a display name; (4) a store that cannot be read HOLDS — refused by
+// name, never «no mark». RED: a copy whose start writes over a standing entry
+{
+  console.log('— B-4373 unit B: the pool mark\'s home');
+  const fsx = require('node:fs');
+  const { scratch } = await import('./scratch.mjs');
+  const dir = scratch('pool-marks'); fsx.rmSync(dir, { recursive: true, force: true }); fsx.mkdirSync(dir, { recursive: true });
+  const PMk = require(path.resolve('src/server/pool-marks.js'));
+  const quiet = { log() { }, warn() { } };
+  const P1 = 'pool-0a1b2c3d4e5f', P2 = 'pool-ffeeddccbbaa', CV = '00000000-0000-4000-8000-0000000000aa', CV2 = '00000000-0000-4000-8000-0000000000bb';
+  const pm = PMk.create({ dataDir: dir, writer: null, log: quiet });
+  ck('unit B ① no file: no mark (the file is born by the first mark)', pm.markOf('antigravity', CV) === null && !fsx.existsSync(pm.file));
+  ck('unit B ② a start writes its mark, read back by the conversation\'s own id; the file names the pool by its own id',
+    pm.setMark('antigravity', CV, P1, { by: 'start', now: 1000 }) === true && pm.markOf('antigravity', CV).pool === P1 && JSON.parse(fsx.readFileSync(pm.file, 'utf8')).marks['antigravity:' + CV].pool === P1);
+  ck('unit B ③ (law 2) a start NEVER writes over a standing entry', pm.setMark('antigravity', CV, P2, { by: 'start' }) === false && pm.markOf('antigravity', CV).pool === P1);
+  ck('unit B ④ the person\'s route moves it to another pool and clears it («stay on this account»)',
+    pm.setMark('antigravity', CV, P2, { by: 'person' }) === true && pm.markOf('antigravity', CV).pool === P2 && pm.markOf('antigravity', CV).by === 'person'
+    && pm.setMark('antigravity', CV, null, { by: 'person' }) === true && pm.markOf('antigravity', CV) === null);
+  let e3 = null; try { pm.setMark('antigravity', CV, 'Team', { by: 'person' }); } catch (e) { e3 = e; }
+  ck('unit B ⑤ (law 3) an entry names a pool by its own id — a display name is refused by name', !!e3 && e3.code === 'not_a_pool');
+  pm.setMark('antigravity', CV, P1, { by: 'start' }); pm.setMark('antigravity', CV2, P2, { by: 'start' }); pm.setMark('codex', CV, P1, { by: 'start' });
+  ck('unit B ⑥ (law 2) a pool\'s OWN removal drops exactly its entries (two), the other pool\'s stays',
+    pm.dropPool(P1) === 2 && pm.markOf('antigravity', CV) === null && pm.markOf('codex', CV) === null && pm.markOf('antigravity', CV2).pool === P2);
+  const TORN = '{"v":1,"marks":{"antigravity:x';
+  fsx.writeFileSync(path.join(dir, 'pool-marks.json'), TORN, 'utf8');
+  const torn = PMk.create({ dataDir: dir, writer: null, log: quiet });
+  let e4 = null; try { torn.markOf('antigravity', CV2); } catch (e) { e4 = e; }
+  let e5 = null; try { torn.setMark('antigravity', CV2, P1, { by: 'person' }); } catch (e) { e5 = e; }
+  const still = (() => { try { return fsx.readFileSync(path.join(dir, 'pool-marks.json'), 'utf8') === TORN; } catch { return false; } })();
+  torn.stop();
+  ck('unit B ⑦ (law 4) a torn home HOLDS: its read is refused by name (store_unread), never «no mark»; a change is refused, nothing written over it',
+    !!e4 && e4.code === 'store_unread' && !!e5 && still, { read: e4 && e4.code, change: e5 && e5.code, still });
+  {
+    const { mutantCopies: mc } = await import('./mutant-copy.mjs');
+    const { anchored: an } = await import('./scratch.mjs');
+    const src = fsx.readFileSync(path.resolve('src/server/pool-marks.js'), 'utf8');
+    const R = mc('pool-marks-red', path.resolve('.')).load('src/server/pool-marks.js', an(src, "      if (by !== 'person' && was) return false;   // law 2: a start never writes over a standing entry\n", '', 'a start writes over'), 'start-over');
+    const d2 = scratch('pool-marks-red'); fsx.rmSync(d2, { recursive: true, force: true }); fsx.mkdirSync(d2, { recursive: true });
+    const r = R.create({ dataDir: d2, writer: null, log: quiet });
+    r.setMark('antigravity', CV, P1, { by: 'person' }); r.setMark('antigravity', CV, P2, { by: 'start' });
+    ck('unit B RED ③: a store whose start writes over a standing entry loses the person\'s pool', r.markOf('antigravity', CV).pool === P2);
+  }
+}
+
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -47,6 +47,7 @@ function create({ dataDir, writer, log = console } = {}) {   // writer: omitted 
   return {
     file,
     held: () => hold.held(),
+    stop: () => { try { hold.stop(); } catch { } },   // the hold's re-read ladder ended (a suite, the hub's own stop)
     /** the conversation's mark → { pool, at, by } | null (none); throws the hold's refusal by name while held (law 4) */
     markOf(harness, conv) {
       const k = keyOf(harness, conv);
