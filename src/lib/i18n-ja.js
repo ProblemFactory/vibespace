@@ -15083,7 +15083,7 @@ export default {
   "No stopped conversation is waiting on this account right now.": "いまこのアカウントを待っている停止中の会話はありません。",
   "No stopped conversation is waiting on this account right now; one it stopped is parked on another account and moves here once a reading confirms.": "いまこのアカウントを待っている停止中の会話はありません。このアカウントが停止させた 1 件は別のアカウントに置かれていて、読み取りで確認されるとここへ移ります。",
   "No stopped conversation is waiting on this account right now; {m} it stopped are parked on other accounts and move here once a reading confirms.": "いまこのアカウントを待っている停止中の会話はありません。このアカウントが停止させた {m} 件は別のアカウントに置かれていて、読み取りで確認されるとここへ移ります。",
-  "No stopped conversation is waiting on this account right now. The first conversation of its pool that needs another account will check it: one turn there; if it is refused, you are told, and the mark asks no more tries.": "いまこのアカウントを待っている停止中の会話はありません。プールで別のアカウントが必要になった最初の会話がここで確かめます：ここで 1 ターン。拒否されたらお知らせし、このマークではもう試しません。",   // lane bl-accounts, the reset mark's proof (主开发 r6978): the press's «nobody» when the first that needs it takes the proof
+  "No stopped conversation is waiting on this account right now. The first conversation of its pool that has to change account will check it: one turn there; if it is refused, you are told, and the mark asks no more tries.": "いまこのアカウントを待っている停止中の会話はありません。プールでアカウントを替えなければならない最初の会話がここで確かめます：ここで 1 ターン。拒否されたらお知らせし、このマークではもう試しません。",   // lane bl-accounts, the reset mark's proof (主开发 r6978): the press's «nobody» when the first that needs it takes the proof
   "Nothing was sent: another limit of this account is still used up.": "何も送信していません: このアカウントの別の上限がまだ使い切られています。",
   "Nothing was sent: {why}.": "何も送信していません: {why}。",
   "its sign-in cannot serve a request right now": "そのサインインはいまリクエストを処理できません",

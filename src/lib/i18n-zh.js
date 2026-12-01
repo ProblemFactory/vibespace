@@ -15084,7 +15084,7 @@ export default {
   "No stopped conversation is waiting on this account right now.": "目前没有已停止的会话在等这个账号。",
   "No stopped conversation is waiting on this account right now; one it stopped is parked on another account and moves here once a reading confirms.": "目前没有已停止的会话在等这个账号；它停下的一个会话停放在另一个账号上，读数确认后会移到这里。",
   "No stopped conversation is waiting on this account right now; {m} it stopped are parked on other accounts and move here once a reading confirms.": "目前没有已停止的会话在等这个账号；它停下的 {m} 个会话停放在其他账号上，读数确认后会移到这里。",
-  "No stopped conversation is waiting on this account right now. The first conversation of its pool that needs another account will check it: one turn there; if it is refused, you are told, and the mark asks no more tries.": "目前没有已停止的会话在等这个账号。池里第一个需要换账号的会话会来验证它：在这里跑一轮；若被拒绝，会告诉你，这个标记也不再试。",   // lane bl-accounts, the reset mark's proof (主开发 r6978): the press's «nobody» when the first that needs it takes the proof
+  "No stopped conversation is waiting on this account right now. The first conversation of its pool that has to change account will check it: one turn there; if it is refused, you are told, and the mark asks no more tries.": "目前没有已停止的会话在等这个账号。池里第一个必须换账号的会话会来验证它：在这里跑一轮；若被拒绝，会告诉你，这个标记也不再试。",   // lane bl-accounts, the reset mark's proof (主开发 r6978): the press's «nobody» when the first that needs it takes the proof
   "Nothing was sent: another limit of this account is still used up.": "没有发送任何内容：这个账号的另一项限额仍已用完。",
   "Nothing was sent: {why}.": "没有发送任何内容：{why}。",
   "its sign-in cannot serve a request right now": "它的登录现在无法处理请求",

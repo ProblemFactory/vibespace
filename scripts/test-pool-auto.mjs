@@ -4536,6 +4536,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   const copyOf = (file, text, tag, swaps) => { let x = text; for (const [a, b] of swaps) { const n = x.split(a).length - 1; if (n !== 1) { ck(`mark proof RED (${tag}): its anchor hits once — found ${n}: ${JSON.stringify(a.slice(0, 90))}`, false); return null; } x = x.replace(a, b); } return MPM.load(file, x, tag); };
   const engRed = (tag, swaps) => copyOf('src/server/usage-pool-engine.js', ENG_SRC, tag, swaps);
   const engReal = require(path.resolve('src/server/usage-pool-engine.js'));
+  const GATES_FN = 'function markProofGates(member, poolId, model, session = null, now = Date.now()) {\n', GATES_PASS = '  return null;   // PATCHED: every gate passes (one other clause alone stands)\n';
   const scr = scratch('mark-proof'); fs.rmSync(scr, { recursive: true, force: true }); fs.mkdirSync(scr, { recursive: true });
   const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: 'tok-' + id, refreshToken: 'r-' + id, expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } });
   const nowS = () => Math.floor(Date.now() / 1000);
@@ -4569,7 +4570,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     const eng = E.create({
       app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
       wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t, o) => notices.push({ t, key: (o && o.i18n && o.i18n.key) || null }), serverSetting: () => undefined, getAccounts: () => am,
-      getHosts: () => null, getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
+      getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }), getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
       getAutoResume: () => ar, getQuotaProbe: () => null, getSessionMetaStore: () => null,
     });
     eng.usageEstimator.burnFor = () => ({});
@@ -4661,12 +4662,12 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   }
   // ② A CAP-ONLY MARK ASKS NO PROOF (the law of 2026-11-18) — Home blocked for this Fable conversation only by its Fable cap, marked reset
   {
-    const capScene = (E) => { const v = world({ E, mark: { 'model:fable': 100 }, readM: reading({ u7: 0.5, days: 2, fable: 1 }) }); if (!v) return null; const s = v.mk('s', v.X, 'claude-fable-5-1'); v.wall(s, v.X); return { on: v.on('s'), arms: v.proofArms('s').length }; };
+    const capScene = (E) => { const v = world({ E, mark: { 'model:fable': 100 } }); if (!v) return null; const s = v.mk('s'); v.wall(s, v.X); return { on: v.on('s'), arms: v.proofArms('s').length }; };
     const r = capScene(engReal);
     ck(`mark proof ②: a mark that names only a model's cap asks no proof — "s" stays on Work with the wall's own wait (${J(r)})`, !!r && r.on === 'X' && r.arms === 0);
-    const red = engRed('cap-filter-dropped', [["  return Object.entries((c && c.lanes) || {}).filter(([l]) => !String(l).startsWith('model:')).map(", "  return Object.entries((c && c.lanes) || {}).map(   /* PATCHED: caps too */"]]);
+    const red = engRed('cap-filter-dropped', [["  return Object.entries((c && c.lanes) || {}).filter(([l]) => !String(l).startsWith('model:')).map(", "  return Object.entries((c && c.lanes) || {}).map(   /* PATCHED: caps too */"], [GATES_FN, GATES_FN + GATES_PASS]]);
     const b = red ? capScene(red) : null;
-    ck(`mark proof ② RED: a copy that reads a cap's mark as a plan lane's sends the Fable conversation onto Home for a proof (${J(b)})`, !!b && b.on === 'M' && b.arms === 1);
+    ck(`mark proof ② RED: a copy that reads a cap's mark as a plan lane's (every gate passing in it, so the filter alone stands) sends the conversation onto Home for a proof (${J(b)})`, !!b && b.on === 'M' && b.arms === 1);
   }
   // ③ A PROOF THAT COULD BILL IS NOT PLACED — Home's record does not say paid overage is off (whether a test would be paid: unknown)
   {
@@ -4706,12 +4707,12 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   }
   // r6547 (standing): A CODEX POOL's conversation never reaches the per-conversation link for a proof (its process holds its member)
   {
-    const cxScene = (E) => { const v = world({ E, codex: true }); if (!v) return null; const s = v.mk('s'); const n0 = v.links(); v.wall(s, v.X); v.wall(v.mk('t'), v.X); return { links: v.links() - n0, said: v.lines.filter((l) => /a member marked reset is proven here by a reading only/.test(l)).length }; };
+    const cxScene = (E) => { const v = world({ E, codex: true }); if (!v) return null; const s = v.mk('s'); const n0 = v.links(); v.wall(s, v.X); v.wall(v.mk('t'), v.X); return { links: v.links() - n0, said: v.lines.filter((l) => /a member marked reset is proven here by a reading only/.test(l)).length, lines: v.lines.filter((l) => /mark|proof|\[wall\]/.test(l)).map((l) => l.slice(0, 160)).slice(0, 6) }; };
     const r = cxScene(engReal);
-    ck(`mark proof r6547: a Codex pool's walled conversations never reach the per-conversation link for a proof, said once in the journal (${J(r)})`, !!r && r.links === 0 && r.said === 1);
-    const red = engRed('codex-dropped', [['  if (!capsOf(a.backend || \'claude\').planC) {', '  if (false) {   // PATCHED']]);
+    ck(`mark proof r6547: a Codex pool's walled conversations never reach the per-conversation link for a proof, said once in the journal (${J(r && { links: r.links, said: r.said })})`, !!r && r.links === 0 && r.said === 1);
+    const red = engRed('codex-dropped', [['  if (!capsOf(a.backend || \'claude\').planC) {', '  if (false) {   // PATCHED'], [GATES_FN, GATES_FN + GATES_PASS]]);
     const b = red ? cxScene(red) : null;
-    ck(`mark proof r6547 RED: without the harness clause a Codex conversation's wall reaches the per-conversation link writer (${J(b)})`, !!b && b.links >= 1);
+    ck(`mark proof r6547 RED: without the harness clause (every gate passing in the copy) a Codex conversation's wall reaches the per-conversation link writer (${J(b)})`, !!b && b.links >= 1);
   }
   // AT A START: the proving spawn takes the marked member as ONE more guess — the real chooser, then the pure decision and its red
   {
@@ -4728,13 +4729,14 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     const spentM = (D, marked) => D.decidePoolSwitch({ ...base, readCache: (id) => R(1), marked });
     const floorM = (D, marked) => D.decidePoolSwitch({ ...base, readCache: (id) => (id === 'm' ? R(0.93) : R(1)), marked });
     const a = spentM(dec, new Set(['m'])), b = floorM(dec, new Set(['m'])), c = spentM(dec, null);
-    ck(`mark proof at a start (the decision): a marked member that its old reading calls spent (${J({ to: a.to, reason: a.reason, state: a.proving && a.proving.state })}) or holds by the reserve floor — the owner's scene (${J({ to: b.to, reason: b.reason })}) — is the spawn's one guess; unmarked, nobody is (${J({ to: c.to, reason: c.reason })})`,
-      a.to === 'm' && a.reason === 'proving' && a.proving.state === 'marked' && b.to === 'm' && b.reason === 'proving' && c.reason !== 'proving');
+    const tp = (d) => (d ? { to: d.to, reason: d.reason, state: d.proving ? d.proving.state : null } : null);   // a decision that holds answers null
+    ck(`mark proof at a start (the decision): a marked member that its old reading calls spent (${J(tp(a))}) or holds by the reserve floor — the owner's scene (${J(tp(b))}) — is the spawn's one guess; unmarked, nobody is (${J(tp(c))})`,
+      !!a && a.to === 'm' && a.reason === 'proving' && a.proving.state === 'marked' && !!b && b.to === 'm' && b.reason === 'proving' && (!c || c.reason !== 'proving'));
     const redD = copyOf('src/account-pool-auto.js', DEC_SRC, 'marked-rows-dropped', [[', ...ranked, ...markedRows.map((r) => ({ ...r, marked: true }))];', ', ...ranked];   // PATCHED']]);
     const rd = redD ? floorM(redD, new Set(['m'])) : null;
-    ck(`mark proof at a start RED: a decision that never offers the marked rows leaves the owner's scene held by the floor — no proof (${J(rd && { to: rd.to, reason: rd.reason })})`, !!rd && rd.reason !== 'proving');
+    ck(`mark proof at a start RED: a decision that never offers the marked rows leaves the owner's scene held by the floor — no proof (${J(tp(rd))})`, !!redD && (!rd || rd.reason !== 'proving'));
     const pinned = dec.decidePoolSwitch({ ...base, readCache: () => R(1), marked: new Set(['m']), pinned: true });
-    ck(`mark proof at a start: a pinned conversation's start takes no guess (${J({ to: pinned.to, reason: pinned.reason })})`, pinned.reason !== 'proving');
+    ck(`mark proof at a start: a pinned conversation's start takes no guess (${J(tp(pinned))})`, !pinned || pinned.reason !== 'proving');
   }
   // THE PRESS's «nobody»: the words say who takes the proof — only for a plan lane of an account a pool lists, unpaid
   {
@@ -4747,7 +4749,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         !!n1 && n1.code === 'nobody' && n1.proof === true && !!n2 && n2.code === 'nobody' && !n2.proof && !!n3 && n3.code === 'nobody' && !n3.proof);
       const wd = AW.claimTestWords({ code: 'nobody', m: 0, proof: true }), w0 = AW.claimTestWords({ code: 'nobody', m: 0 }), w2 = AW.claimTestWords({ code: 'nobody', m: 2, proof: true });
       ck(`mark proof, the press's words: the proof's sentence (${J(wd)}); without it, today's (${J(w0)}); with stopped ones parked elsewhere, today's (${J(w2)})`,
-        /The first conversation of its pool that needs another account will check it/.test(wd) && w0 === 'No stopped conversation is waiting on this account right now.' && /2 it stopped are parked on other accounts/.test(w2));
+        /The first conversation of its pool that has to change account will check it/.test(wd) && w0 === 'No stopped conversation is waiting on this account right now.' && /2 it stopped are parked on other accounts/.test(w2));
     }
   }
   for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 9, label: 'mark proof: ' })) ck(r.name, r.pass);

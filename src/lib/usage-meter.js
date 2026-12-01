@@ -200,7 +200,7 @@ export function installUsageMeter(App, ctx = {}) {
       // 主开发 r6988: a read that did NOT run is SAID, with its reason and when — never dropped (a throttled answer carries no error; a null
       // answer is no answer at all)
       if (!rr) showToast(t('{name} was not read: its read was not answered', { name }), { type: 'error', duration: 9000 });
-      else if (rr.throttled && rr.reason === 'backoff') showToast(t('{name} was not read now: the vendor asked to wait until {time}', { name, time: rr.retryAt ? new Date(rr.retryAt).toLocaleTimeString() : '?' }), { duration: 9000 });
+      else if (rr.throttled && rr.reason === 'backoff') showToast(t('{name} was not read now: the vendor asked to wait until {time}', { name, time: rr.retryAt ? clockOf(rr.retryAt) : '?' }), { duration: 9000 });
       else if (rr.throttled) showToast(t('{name} was not read now: it was read less than a minute ago — read it again in {s} s', { name, s: rr.retryAt ? Math.max(1, Math.ceil((rr.retryAt - Date.now()) / 1000)) : 60 }), { duration: 9000 });
       if (rr && rr.error) { if (rr.wall) { const w = wallWords(rr.wall, { t, name }); showToast(w.text, { type: 'error', duration: 9000, action: this._wallDoorAction(w.door, key) }); } else showToast(t('{name} was not refreshed: {why}', { name, why: String(rr.error).slice(0, 300) }), { type: 'error', duration: 9000 }); }   // r5: the refresh's own reason, said
     }
