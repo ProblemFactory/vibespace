@@ -17081,4 +17081,5 @@ export default {
   "No link is shown: the tool gave none on the declared host.": "不显示链接：工具没有给出声明主机上的链接。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "Code: {code}": "验证码：{code}",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "Stop this sign-in": "停止这次登录",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Connections": "连接",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card's group head
 };

@@ -104,7 +104,7 @@ function hostsOf(src) {
   return out;
 }
 // a stand-in host: under .example.test (RFC 2606), or an address of the documentation ranges (RFC 5737)
-const standIn = (h) => h === 'example.test' || h.endsWith('.example.test') || /^(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d{1,3}$/.test(h);
+const standIn = (h) => h === 'example.test' || h.endsWith('.example.test') || /^(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d{1,3}$/.test(h) || /^\[2001:db8:[0-9a-f:]*\]$/i.test(h);   // + the IPv6 documentation prefix (RFC 3849)
 const off2 = [];
 for (const f of FILES2) for (const h of hostsOf(read(f))) if (!standIn(h)) off2.push(`${f}: ${h}`);
 ok(!off2.length && standIn(DECL.approvalHost), `② every link host in ${FILES2.length} files is a stand-in (under .example.test, or a documentation address), and the stand-in's declared host too`, off2);
@@ -152,7 +152,7 @@ const lv = {
 ok(lv.good.ok && lv.caseOnly.ok && lv.dflt443.ok && lv.withPort.ok, 'admitted: the declared host, the same name in other letter case, the default port written out, a declared port matched', lv);
 ok(lv.http.code === 'not_https' && lv.other.code === 'another_host' && lv.suffix.code === 'another_host' && lv.user.code === 'user_part' && lv.userPart.code === 'user_part' && lv.empty.code === 'not_a_link' && lv.rel.code === 'not_a_link',
   'refused by name: http, another host, a lookalike suffix, a declared host used as a user part (the link\'s host is another), a user part, an empty and a relative link', Object.fromEntries(Object.entries(lv).map(([k, v]) => [k, v.code || 'ok'])));
-ok(lv.port.code === 'another_port' && lv.withPortNone.code === 'another_port' && lv.dot.code === 'another_host' && lv.addr.code === 'another_host' && lv.none.code === 'no_declared_host',
+ok(lv.port.code === 'another_port' && lv.withPortNone.code === 'another_port' && lv.dot.code === 'trailing_dot' && lv.addr.code === 'another_host' && lv.none.code === 'no_declared_host',
   'r6784 (3): another port of the same name, a trailing dot, an address literal where a name was declared, no declared host: refused', [lv.port.code, lv.withPortNone.code, lv.dot.code, lv.addr.code, lv.none.code]);
 { const idn = LV('https://gäte.example.test/standin-confirm'), redir = LV('https://evil.example.test/?next=https://gate.example.test/'), redir2 = LV('https://evil.example.test/gate.example.test'), pathOk = LV('https://gate.example.test/evil.example.test');
   ok(idn.code === 'another_host' && redir.code === 'another_host' && redir2.code === 'another_host' && pathOk.ok === true,
@@ -291,8 +291,8 @@ const u2model = () => {
   ok(inh.signedIn === 'unknown', 'U1\'s round: an inherited name («constructor») is never a present field — `{}` with a zero exit reads unknown', inh);
   { const inMut = M.load('src/connection-model.js', edit(MODEL0, '!Object.prototype.hasOwnProperty.call(v, p)', '!(p in v)', 'src/connection-model.js'), 'inherited');
     ok(inMut.readStatus(inMut.validateDeclaration(decl({ statusReading: { signedIn: { fields: ['constructor'] } } })).row, { exit: 0, stdout: '{}' }).signedIn === true, '⑦ RED: with `p in v` (the U1 form) the inherited name reads «signed in»'); }
-  const h6 = CM.validateDeclaration(decl({ approvalHost: '[0:0::1]:8443' })), hU = CM.validateDeclaration(decl({ approvalHost: 'bücher.example.test' }));
-  ok(h6.ok && h6.row.approvalHost === '[::1]:8443' && CM.linkVerdict('https://[::1]:8443/x', h6.row).ok && hU.ok && hU.row.approvalHost === 'xn--bcher-kva.example.test' && CM.linkVerdict('https://bücher.example.test/x', hU.row).ok, 'U1\'s round: a declared host in ONE spelling — an IPv6 literal compressed, a Unicode name in punycode — and its own link passes', [h6.row && h6.row.approvalHost, hU.row && hU.row.approvalHost]);
+  const h6 = CM.validateDeclaration(decl({ approvalHost: '[2001:db8:0:0::1]:8443' })), hU = CM.validateDeclaration(decl({ approvalHost: 'bücher.example.test' }));
+  ok(h6.ok && h6.row.approvalHost === '[2001:db8::1]:8443' && CM.linkVerdict('https://[2001:db8::1]:8443/x', h6.row).ok && hU.ok && hU.row.approvalHost === 'xn--bcher-kva.example.test' && CM.linkVerdict('https://bücher.example.test/x', hU.row).ok, 'U1\'s round: a declared host in ONE spelling — an IPv6 literal compressed, a Unicode name in punycode — and its own link passes', [h6.row && h6.row.approvalHost, hU.row && hU.row.approvalHost]);
   const td = CM.linkVerdict(`https://${HOST}./standin-confirm`, d);
   ok(!td.ok && td.code === 'trailing_dot', 'U1\'s round: a link host with a trailing dot is refused by its own name', td);
 };

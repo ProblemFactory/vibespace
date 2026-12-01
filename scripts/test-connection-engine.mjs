@@ -102,7 +102,7 @@ const store = CS.create({ dataDir: DATA, wss: fakeWss(), writer: diskWriter(), l
 const id = (await store.declare(JSON.parse(J(DECL)))).row.id;
 const ENGINE0 = read('src/server/connection-engine.js');
 const mutant = (from, to, tag) => M.load('src/server/connection-engine.js', edit(ENGINE0, from, to, 'src/server/connection-engine.js'), tag);
-const card = (todos) => todos.items.find((i) => i.action && i.action.type === CE.CARD_TYPE && i.action.connection === id) || null;
+const card = (todos) => [...todos.items].reverse().find((i) => i.action && i.action.type === CE.CARD_TYPE && i.action.connection === id) || null;   // the newest: a closed card is never reopened here
 
 // ── ① THE CLI LOCATION LAW · ② NEVER THE LOOP's · ③ THE ENV ──
 console.log('① the login shell finds the command · ② a status read rides the starter · ③ the env, by name');
@@ -207,14 +207,14 @@ console.log('⑧ the laws: memory only · no fetch · only the held handle is si
   const inFiles = files.filter((f) => { const t = fs.readFileSync(f, 'utf8'); return t.includes(CODE) || t.includes('standin-confirm'); });
   const inLogs = LOGS.filter((x) => x.includes(CODE) || x.includes('standin-confirm')), inItems = R.todos.items.filter((i) => J(i).includes(CODE) || J(i).includes('standin-confirm'));
   ok(files.length > 0 && inFiles.length === 0 && inLogs.length === 0 && inItems.length === 0, `r6825 (i): the planted code is in no file of the data folder (${files.length} read), no journal line and no For-you item — nor the approval address`, { inFiles, inLogs, inItems: inItems.map((i) => i.id) });
-  const leaky = rig({ store, mod: mutant('    const action = { type: CARD_TYPE, connection: row.id, phase };', '    const action = { type: CARD_TYPE, connection: row.id, phase, code: (live.get(row.id) || {}).code || null };', 'code-in-card') });
+  const leaky = rig({ store, mod: mutant('const filing = { action: { type: CARD_TYPE, connection: row.id, phase },', 'const filing = { action: { type: CARD_TYPE, connection: row.id, phase, code: (live.get(row.id) || {}).code || null },', 'code-in-card') });
   rm('approve', 'approved'); await leaky.E.signIn(id); await until(() => leaky.E.live(id) && leaky.E.live(id).code);
   leaky.E.stop(id); await until(() => leaky.E.live(id).phase === 'ended'); rm('got-term');   // its end re-words the card: the copy's action then carries the code
   ok(leaky.todos.items.some((i) => J(i).includes(CODE)), '(i) RED: a copy that puts the code into the card\'s action is found by the search (the leg above can fail)');
   const NET = /\bfetch\(|\bhttps?\.(?:get|request)\(|\bnet\.connect\(|require\('(?:https?|net|undici)'\)/g;
   ok((ENGINE0.match(NET) || []).length === 0 && (edit(ENGINE0, '  function end(id) {', '  function end(id) { fetch(\'https://\' + id);', 'src/server/connection-engine.js').match(NET) || []).length === 1, 'r6825 (ii): the engine fetches nothing from any address (RED: a planted fetch is counted)');
   const kills = (src) => ({ proc: (src.match(/\bprocess\.kill\(/g) || []).length, held: (src.match(/\bc\.kill\('SIG(?:TERM|KILL)'\)/g) || []).length });
-  ok(J(kills(ENGINE0)) === J({ proc: 0, held: 2 }) && kills(edit(ENGINE0, '  function end(id) {', '  function end(id) { process.kill(-1);', 'src/server/connection-engine.js')).proc === 1, 'r6825 (iii): the only signals are SIGTERM and SIGKILL to the HELD handle — no process.kill, no pid, no pattern (RED: a planted process.kill is counted)');
+  ok(J(kills(ENGINE0)) === J({ proc: 0, held: 2 }) && kills(edit(ENGINE0, '  function end(id) {', '  function end(id) { ' + ['process', 'kill(-1);'].join('.'), 'src/server/connection-engine.js')).proc === 1, 'r6825 (iii): the only signals are SIGTERM and SIGKILL to the HELD handle — no process.kill, no pid, no pattern (RED: a planted process.kill is counted)');
   const T = fakeTodos(); T.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: id, phase: 'waiting' } });
   rig({ store, todos: T });
   const it = T.items[0];

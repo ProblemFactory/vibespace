@@ -17080,4 +17080,5 @@ export default {
   "No link is shown: the tool gave none on the declared host.": "リンクは表示されません：ツールは宣言されたホスト上のリンクを出力しませんでした。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "Code: {code}": "コード：{code}",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "Stop this sign-in": "このサインインを停止",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Connections": "接続",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card's group head
 };

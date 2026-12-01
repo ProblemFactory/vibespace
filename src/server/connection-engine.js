@@ -62,12 +62,11 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     if (!userTodos || typeof userTodos.add !== 'function' || !row) return;
     const w = WORDS[phase], p = { label: row.label, command: row.command, ...params };
     const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m));
-    const action = { type: CARD_TYPE, connection: row.id, phase };
-    const i18n = { text: { key: w.text, params: p }, detail: [{ key: w.detail, params: {} }] };
+    const filing = { action: { type: CARD_TYPE, connection: row.id, phase }, text: fill(w.text), detail: fill(w.detail), i18n: { text: { key: w.text, params: p }, detail: [{ key: w.detail, params: {} }] } };
     try {
       const open = openItemOf(row.id);
-      if (open) userTodos.redrawItem((i) => i.id === open, { text: fill(w.text), detail: fill(w.detail), i18n, action });
-      else userTodos.add(INBOX_KEY, { origin: 'login', kind: 'action', text: fill(w.text), detail: fill(w.detail), urgency: 'normal', by: 'agent', sessionName: 'Connections', action, itemKey: row.id, i18n });
+      if (open) userTodos.redrawItem((i) => i.id === open, filing);
+      else userTodos.add(INBOX_KEY, { origin: 'login', kind: 'action', urgency: 'normal', by: 'agent', sessionName: 'Connections', itemKey: row.id, ...filing });
     } catch (e) { log.warn(`[connections] the card could not be filed: ${e && e.message}`); }
   }
   function cardDone(id) {

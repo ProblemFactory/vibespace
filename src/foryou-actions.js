@@ -1431,6 +1431,7 @@ function buttonsNoteOf(type) { const r = ROW_OF[type]; return r && typeof r.note
  *  sessionName head anywhere in src/ that this table does not hold — a new producer adds its row here. */
 const FORYOU_HEADS = Object.freeze({
   'Channels': i18nKey('Channels'),
+  'Connections': i18nKey('Connections'),   // row B-2565 U2: a declared connection's sign-in card
   'Vault': i18nKey('Vault'),
   'Agent browser': i18nKey('Agent browser'),
   'Machines': i18nKey('Machines'),
