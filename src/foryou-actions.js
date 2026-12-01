@@ -275,8 +275,8 @@ const ROW_OF = Object.freeze(Object.fromEntries(ROWS.map((r) => [r.type, r])));
 const STORED_WORDS_LEGACY = Object.freeze({
   // B-627b (主开发 r6629, lane lg-vault-file): the vault's locked item is a head line then ONE LINE A WAITER now — the joined head and its
   // «who — what» rows a hub up to 2.369.426 filed stay drawable
-  'vault-blocked-head': Object.freeze({ left: '2.369.426', filedBy: 'src/server/vault-hooks.js', key: 'The vault is locked — waiting on it: {who}. Enter the second password to unlock.' }),
-  'vault-blocked-row': Object.freeze({ left: '2.369.426', filedBy: 'src/server/vault-hooks.js', key: '{who} — {what}' }),
+  'vault-blocked-head': Object.freeze({ left: '2.369.427', filedBy: 'src/server/vault-hooks.js', key: 'The vault is locked — waiting on it: {who}. Enter the second password to unlock.' }),
+  'vault-blocked-row': Object.freeze({ left: '2.369.427', filedBy: 'src/server/vault-hooks.js', key: '{who} — {what}' }),
   // B-574d (lane nl-paired, 主开发 r5047): a machine pinning this hub whose key it could not read — the item's detail says what to check and
   // when it is read again now; the detail a hub up to 2.369.422 filed stays drawable (r5422: the last release that stored it — the hotfix
   // 2.369.422 still stores it; the row moved onto the train's first candidate by r5384 named 2.369.421)
