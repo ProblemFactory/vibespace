@@ -5058,3 +5058,5 @@ A paused target keeps its own words unless a release is already on its way. When
 - On a pod with the road, the connection's fall says a release is on its way ONLY when the release WAS on its way (released, or asking). After a refusal, held, unreached or late it says the paused words, or that the restart may be starting.
 - A strip press with no answer within its own bound draws its button again, and says the choice could not be confirmed and may still take effect.
 - A code's name finds the page's own words only.
+
+**The cost dialog's two answers (主开发 r7204).** «Not now» and «Allow the restart» are the dialog's own footer, drawn with the app's own buttons (the consent the one filled button, «Not now» the plain one). They stay in view while the dialog's text scrolls, on a desktop and on a phone. A refused consent is said just above them.

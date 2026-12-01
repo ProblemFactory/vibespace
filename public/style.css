@@ -942,7 +942,7 @@ html, body {
 #pod-update-dialog .pud-head { margin: 12px 0 4px; font-size: 12px; color: var(--text-secondary); text-transform: none; }
 #pod-update-dialog .pud-list { margin: 0; padding-left: 18px; }
 #pod-update-dialog .pud-list li { margin: 2px 0; }
-#pod-update-dialog .pud-said { color: var(--red, #ef4444); }
+#pod-update-dialog .pud-said { color: var(--red, #ef4444); margin: 0; padding: 8px 14px 0; } /* 主开发 r7204: seated between the scrolled body and the dialog's footer */
 /* B-225b (lane lg-store-writes, R7): THE ONE STRIP for a HELD store (src/lib/store-held.js) — the vault strip's shape and place (a flex
    child of #main-wrapper, below the maintenance banner and the lock strip), an amber tone, kept for the whole hold, NOT dismissable;
    Details opens the rows (the file, its kind, its code) and a damaged store's door. */

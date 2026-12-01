@@ -23,6 +23,8 @@ import { scratch, freePort, ONBOARDED_SOURCE, CHROME_QUIET } from './scratch.mjs
 //      (asking, released and maybe none; held and unreached [Cancel]; refused by each code [Restart now]; late [Restart now] [Cancel]),
 //      zh and ja; a paused target keeps its words unless a release is on its way; Restart now posts a consent; the progress view on a
 //      road pod says the release, never «the administrator has probably started it»; the phone holds late's two buttons
+//   ⑬ THE COST DIALOG's TWO ANSWERS (主开发 r7204): the app's own buttons (their computed look, never the bare button face) in the dialog's
+//      footer outside the scrolled body, both inside the viewport with the body at its top — a phone (en, zh) and a desktop; red: today's tree
 //   REDS (mutants of src/lib/pod-update.js served to esbuild by a load hook — nothing written into the tree): the reason through innerHTML
 //   (law 3), the hold not asked (law 2)
 // Scratch: the suite's own scratch root only. No server, no network, no sign-in.
@@ -90,6 +92,10 @@ await bundleOf('red-k6-admin', (t) => anchorIn(t, "  if (rel) return rel.state =
 // K6's cure (主开发 r7137): the gone words by the field alone (the tip before the cure); a lookup that reads inherited names; a press with no bound
 await bundleOf('red-gone-any', (t) => anchorIn(t, "  if (rel) return rel.state === 'released' || rel.state === 'asking' ? releasedWords(target) : paused ? t(W.gonePaused) : t(R.maybe);\n", '  if (rel) return releasedWords(target);\n', 'red-gone-any'));
 await bundleOf('red-inherited', (t) => anchorIn(t, "const ownWord = (table, code) => (typeof code === 'string' && Object.prototype.hasOwnProperty.call(table, code) ? table[code] : null);", 'const ownWord = (table, code) => (table[code] ? String(table[code]) : null);', 'red-inherited'));
+// 主开发 r7204: today's tree — the two answers as bare buttons appended INSIDE the scrolled body
+await bundleOf('red-bare-buttons', (t) => [["el('div', 'dialog-footer');", "el('div', 'dialog-actions');"], ["el('button', 'btn-create pud-go',", "el('button', 'pud-go',"],
+  ["el('button', 'btn-cancel pud-later',", "el('button', 'pud-later',"], ['  sh.body.append(box);\n  sh.dialog.append(saidEl, actions);', '  box.append(saidEl, actions);\n  sh.body.append(box);']]
+  .reduce((x, [a, b]) => anchorIn(x, a, b, 'red-bare-buttons'), t));
 await bundleOf('red-no-bound', (t) => anchorIn(t, '  try { why = await Promise.race([press(kind), new Promise((r) => { bound = setTimeout(() => r(t(NOT_CONFIRMED)), PRESS_BOUND_MS); })]); }', '  try { why = await press(kind); }', 'red-no-bound'));
 // U4's round (主开发 r7114): an unguarded strip press; a refusal lost behind a closed dialog; a state added to the drawn set; the reason through t()
 await bundleOf('red-unguarded', (t) => anchorIn(t, "  if (pressing) return;\n  pressing = true; said = ''; draw();", "  pressing = true; said = ''; draw();", 'red-unguarded'));
@@ -202,8 +208,8 @@ console.log('⑥ the cost dialog: the settled sentences, no count; a refusal sai
   await open('real'); await ev(`window.__pu.start(${JSON.stringify(drawn('asked', { target: { ...T0, minutes: 4, image: '9.9.9' } }))})`); await until('document.getElementById("pod-update-strip")');
   await ev('document.querySelector("#pod-update-strip .pus-go").click()'); await until('document.getElementById("pod-update-dialog")');
   const d = await ev(`(() => { const d = document.getElementById('pod-update-dialog'); return { heads: [...d.querySelectorAll('.pud-head')].map((h) => h.textContent), items: d.querySelectorAll('.pud-list li').length, text: d.textContent,
-    buttons: [...d.querySelectorAll('.dialog-actions button')].map((b) => b.textContent), own: d.querySelector('.pud-why .pus-own')?.textContent }; })()`);
-  ok(d && d.heads.length === 5 && d.items === 22 && d.own === 'Security fixes in the system image.' && /system image 9\.9\.9/.test(d.text) && /about 4 minutes/.test(d.text) && !/\{[a-z]+\}/.test(d.text) && !/working right now|\/tmp|quiet|has been told/.test(d.text) && d.buttons.join('|') === 'Allow the restart|Not now',
+    buttons: [...d.querySelectorAll('.dialog-footer button')].map((b) => b.textContent), own: d.querySelector('.pud-why .pus-own')?.textContent }; })()`);
+  ok(d && d.heads.length === 5 && d.items === 22 && d.own === 'Security fixes in the system image.' && /system image 9\.9\.9/.test(d.text) && /about 4 minutes/.test(d.text) && !/\{[a-z]+\}/.test(d.text) && !/working right now|\/tmp|quiet|has been told/.test(d.text) && d.buttons.join('|') === 'Not now|Allow the restart',
     'the reason as text, the five groups of the settled sentences (22 lines with this page\'s own), the measured minutes; no count, no path, no quiet-road line; two buttons', d);
   await ev(`window.__pu.answers['/api/pod-update/consent'] = [409, { ok: false, code: 'not-placed', error: 'x' }]`);
   await ev('document.querySelector("#pod-update-dialog .pud-go").click()'); await until('!document.querySelector("#pod-update-dialog .pud-said").hidden');
@@ -421,6 +427,29 @@ console.log('⑫ K6\'s cure (主开发 r7137): the gone words by the release\'s 
   ok(bd && bd.said === 'The choice could not be confirmed. It may still take effect.' && bd.buttons.join() === 'Cancel', 'a press whose request never settles: after its own bound the button is drawn again, with the sentence that the choice could not be confirmed', bd);
   const bn = await bounded('red-no-bound');
   ok(bn && !bn.said && bn.buttons.length === 0, 'RED control: a press with no bound leaves the strip with no button (the leg above bites)', bn);
+}
+
+console.log('⑬ the cost dialog\'s two answers (主开发 r7204): the app\'s own buttons, in the row that stays in view');
+{
+  const LOOK = `(() => { const d = document.getElementById('pod-update-dialog'); if (!d) return null; const dg = d.querySelector('.dialog'), b = d.querySelector('.dialog-body');
+    if (dg) dg.scrollTop = 0; if (b) b.scrollTop = 0;
+    const bare = document.createElement('button'); bare.textContent = 'x'; document.body.append(bare); const face = getComputedStyle(bare).backgroundColor; bare.remove();
+    const one = (sel) => { const e = d.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+      return { bg: cs.backgroundColor, row: !!e.closest('.dialog-footer') && !e.closest('.dialog-body'), seen: r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight + 0.5 && r.right <= innerWidth + 0.5 }; };
+    return { face, go: one('.pud-go'), later: one('.pud-later'), scrolls: !!b && b.scrollHeight > b.clientHeight + 1, vh: innerHeight }; })()`;
+  const scene = async (name, q, w, h, mobile) => {
+    await metrics(w, h, mobile);
+    await open(name, q); await ev(`window.__pu.start(${JSON.stringify(drawn('asked', { target: { ...T0, minutes: 4, image: '9.9.9' } }))})`); await until('document.getElementById("pod-update-strip")');
+    await ev('document.querySelector("#pod-update-strip .pus-go").click()'); await until('document.getElementById("pod-update-dialog")');
+    return ev(LOOK);
+  };
+  const good = (v, phone) => !!v && !!v.go && !!v.later && v.go.bg !== v.face && v.later.bg !== v.face && v.go.bg !== v.later.bg && v.go.row && v.later.row && v.go.seen && v.later.seen && (!phone || v.scrolls);
+  const seen = [];
+  for (const [q, w, h, mobile] of [['lang=en', 390, 844, true], ['lang=zh', 390, 844, true], ['lang=en', 1280, 800, false]]) seen.push([q, w, await scene('real', q, w, h, mobile)]);
+  ok(seen.every(([, w, v]) => good(v, w < 500)), 'the two answers are the app\'s own buttons (each computed look is not the bare button face; the consent the one filled, «Not now» the plain), in the dialog\'s footer outside the scrolled body, BOTH inside the viewport with the body scrolled to its top: a phone (en, zh; the body longer than its box) and a desktop', seen);
+  const red = await scene('red-bare-buttons', 'lang=en', 390, 844, true);
+  ok(!good(red, true), 'RED control: today\'s tree (bare buttons appended inside the scrolled body) fails it (the leg above bites)', red);
+  await metrics(1280, 800);
 }
 
 console.log('⑨ the pins');

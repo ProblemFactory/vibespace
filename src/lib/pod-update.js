@@ -268,9 +268,9 @@ export function openCostDialog(b = body) {
     box.append(ul);
   }
   const saidEl = el('p', 'pud-said'); saidEl.setAttribute('role', 'alert'); saidEl.hidden = true;
-  const actions = el('div', 'dialog-actions');
-  const go = el('button', 'pud-go', t('Allow the restart')); go.type = 'button';   // K6 (r7033): what the press does NOW on every pod; the strip then says the moment
-  const later = el('button', 'pud-later', t('Not now')); later.type = 'button';
+  const actions = el('div', 'dialog-footer');   // 主开发 r7204: the shell's own action row, OUTSIDE the scrolled body — it stays in view while the text scrolls, on a desktop and a phone
+  const go = el('button', 'btn-create pud-go', t('Allow the restart')); go.type = 'button';   // K6 (r7033): what the press does NOW on every pod; the strip then says the moment
+  const later = el('button', 'btn-cancel pud-later', t('Not now')); later.type = 'button';
   go.addEventListener('click', async () => {
     go.hidden = true; later.hidden = true;   // law 4: no greyed button — while the press is in flight there is none
     const why2 = await press('consent');
@@ -279,9 +279,9 @@ export function openCostDialog(b = body) {
     saidEl.textContent = why2; saidEl.hidden = false; go.hidden = false; later.hidden = false;   // said where it was pressed
   });
   later.addEventListener('click', () => sh.close?.());
-  actions.append(go, later);
-  box.append(saidEl, actions);
+  actions.append(later, go);   // the app's action rows: the plain answer on the left, the ONE filled button (the consent) on its right
   sh.body.append(box);
+  sh.dialog.append(saidEl, actions);   // the refusal's sentence stays where it is pressed: just above the two answers, in view with them
 }
 
 /** THE PROGRESS VIEW (law 2): the socket fell while a restart was allowed. «Unreachable, then reachable» is the restart; a blip whose
