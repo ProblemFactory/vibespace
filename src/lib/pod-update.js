@@ -1,0 +1,231 @@
+// THE POD UPDATE ON THE PAGE (row B-079b unit U4, lane lg-vault-file — 主开发 r6764, the ten lines accepted with r6768's rulings, r6776,
+// r6793, r6840; the memo int359/board/pod-self-update/memo.md B6 / B7 / «whatAPersonSees»; the settled cost words of lane bl-jobs' U3
+// read, bl-jobs/work/b079b/u3-cost-words.md): ONE strip #pod-update-strip drawn from ONE body — the read GET /api/pod-update and the
+// push `pod-update` (lane card-door-in-chat's U2 contract, lines/card-door-in-chat-b079b-u2.md: none · done · app-first · asked ·
+// waiting · not-placed). THE LAWS:
+//   1 THE COST WORDS ARE TRUE OR ABSENT: the dialog draws bl-jobs' settled sentences only; a count the read does not carry is not drawn;
+//     the quiet road's words (slice 2) are not drawn; the date is said only as the administrator's own asked date (r6768 (1)).
+//   2 THE PROGRESS VIEW NEVER RELOADS A PAGE THAT HOLDS UNSAVED WORK: it asks the app's ONE hold (app._pageHoldsWork — the stale watch's
+//     own rule, moved, not copied) and says the release's own held words (stale-watch STALE_WORDS.unsaved) with a Reload button.
+//   3 THE OWNER's REASON AND CONTACT ARE ANOTHER PARTY's TEXT: set by textContent, never through the dictionary, never as markup.
+//   4 NO GREYED BUTTON (a state that offers nothing draws none); no close control on the strip; ONE button; the phone's size holds.
+//   5 NO EXISTING STRIP's CODE CHANGES (it seats itself after the last present of the maintenance banner, the vault strip and the held
+//     store strip — each of those inserts itself at the top or after the others); theme variables; the project's dialog shell; every
+//     sentence in zh and ja; no stored page value.
+//   6 NOTHING IS DRAWN unless the state says so: none, done (the hub's verdict, «no third sign»), a state this build does not know (the
+//     reserved restarting / failed / overdue / announced, K6's release states) — nothing.
+// The progress line lives IN the strip, never a modal over the page (r6768 (3)): a page that holds unsaved words keeps them reachable.
+import { t, resolveLang } from './i18n.js';
+import { createModalShell, fetchJson } from './utils.js';
+import { UI_ICONS } from './icons.js';
+import { waitServerReady } from './boot-ladder.js';
+import { bootDeps } from './boot-splash.js';
+import { STALE_WORDS } from './stale-watch.js';
+
+const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed']);
+const LATE_MS = 20 * 60 * 1000;   // the memo's 20 minutes of patience (not the startup probe's 15: values.yaml:61-77)
+const PROBE_MS = 4000;
+
+const W = Object.freeze({
+  notPlaced: 'An update is on its way but is not ready here yet. Nothing to do for now.',
+  appFirst: 'This update needs a newer VibeSpace first. Nothing stops for that.',
+  asked: 'A restart is needed for an update: {reason}',
+  askedBy: 'The administrator asks for the restart by {date}.',
+  waitingByHand: 'Restart allowed. The administrator does the restart at the next round; it may come at any moment from now.',
+  waitingPaused: 'Restart allowed. The administrator has paused updates for now.',
+  gone: 'VibeSpace has stopped answering. A restart for the update was allowed, so the administrator has probably started it. This page comes back by itself.',
+  goneMinutes: 'VibeSpace has stopped answering. A restart for the update was allowed, so the administrator has probably started it. This page comes back by itself, usually in about {m} minutes.',
+  late: 'VibeSpace has not come back yet. Nothing in the home folder is lost.',
+  whatItDoes: 'What a restart does…',
+  cancel: 'Cancel',
+  reload: 'Reload the page',
+});
+/** A press's refusal, by its code (the U2 contract's closed REFUSALS) — said where it was pressed. */
+const REFUSAL_WORDS = Object.freeze({
+  bearer: 'Only a person on this page can do this',
+  'not-the-page': 'This press did not come from this page — reload it and press again',
+  none: 'There is no update to restart for now',
+  'not-the-target': 'The update changed — read it again',
+  'app-first': 'VibeSpace must be updated first',
+  'not-placed': 'This update is not ready here yet',
+  'already-there': 'This update is already done',
+  'store-unread': 'The update record could not be read — nothing was changed; try again',
+  'not-written': 'The choice could not be saved — nothing was changed; try again',
+  'bad-request': 'That press could not be read — reload the page and try again',
+});
+const NO_ANSWER = 'No answer — nothing was changed; try again';
+
+let app = null, body = null, view = null /* null | 'gone' | 'held' | 'late' */, waitSeq = 0, lateTimer = null, said = '';
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const stateOf = (b) => (b && b.ok === true && typeof b.state === 'string' ? b.state : 'none');
+/** The owner's reason in the page's language, else its English — the owner's own text (law 3: never through t()). */
+const reasonOf = (target) => { const r = target && target.reason; if (!r || typeof r !== 'object') return ''; const lang = resolveLang(); return String(r[lang] || r.en || ''); };
+const dateOf = (iso) => { const d = new Date(String(iso || '')); return Number.isFinite(d.getTime()) ? d.toLocaleDateString(resolveLang() === 'en' ? undefined : resolveLang(), { year: 'numeric', month: 'long', day: 'numeric' }) : ''; };
+const minutesOf = (target) => { const m = Number(target && target.minutes); return Number.isInteger(m) && m >= 1 && m <= 120 ? m : null; };
+
+/** The strip's place: after the last present standing strip (each inserts itself at the top or after another), else first. */
+function seat(strip) {
+  const wrap = document.getElementById('main-wrapper');
+  if (!wrap) return false;
+  const after = ['store-held-strip', 'vault-lock-strip', 'maintenance-banner'].map((id) => document.getElementById(id)).find((x) => x && x.parentNode === wrap);
+  const before = after ? after.nextSibling : wrap.firstChild;
+  if (strip.parentNode !== wrap || strip.previousSibling !== (after || null)) wrap.insertBefore(strip, before);
+  return true;
+}
+
+/** THE ONE DRAW, from the body (and the page's own progress view). */
+function draw() {
+  const st = stateOf(body);
+  let strip = document.getElementById('pod-update-strip');
+  if (!view && !DRAWN.includes(st)) { strip?.remove(); return; }
+  if (!strip) {
+    strip = el('div', 'pod-update-strip');
+    strip.id = 'pod-update-strip';
+    strip.setAttribute('role', 'status');
+  }
+  if (!seat(strip)) return;
+  const target = body && body.target;
+  const ic = el('span', 'pus-ic'); ic.innerHTML = UI_ICONS.refresh || '';
+  const text = el('span', 'pus-text');
+  const parts = [];
+  let button = null;
+  if (view === 'held') { parts.push(t(STALE_WORDS.unsaved)); button = [t(W.reload), () => location.reload()]; }
+  else if (view === 'late') { parts.push(t(W.late)); if (target && target.contact) parts.push({ own: String(target.contact) }); button = [t(W.reload), () => location.reload()]; }
+  else if (view === 'gone') { const m = minutesOf(target); parts.push(m ? t(W.goneMinutes, { m }) : t(W.gone)); }
+  else if (st === 'not-placed') parts.push(t(W.notPlaced));
+  else if (st === 'app-first') { parts.push(t(W.appFirst)); if (app && app._repoDir && typeof app._showUpdateConfirmDialog === 'function') button = [t('Update VibeSpace…'), () => app._showUpdateConfirmDialog()]; }
+  else if (st === 'asked') {
+    // law 3: the frame is worded, the reason stays the owner's text (a text node of its own, never handed to t())
+    const [before, after] = t(W.asked).split('{reason}');
+    parts.push(before || '', { own: reasonOf(target) }, after || '');
+    const by = dateOf(target && target.deadline); if (by) parts.push(' ' + t(W.askedBy, { date: by }));
+    button = [t(W.whatItDoes), () => openCostDialog()];
+  } else if (st === 'waiting') {
+    parts.push(body.variant === 'paused' ? t(W.waitingPaused) : t(W.waitingByHand));
+    button = [t(W.cancel), () => withdraw()];
+  }
+  for (const p of parts) text.append(typeof p === 'string' ? document.createTextNode(p) : el('span', 'pus-own', p.own));
+  const kids = [ic, text];
+  if (button) { const b = el('button', 'pus-go', button[0]); b.type = 'button'; b.addEventListener('click', button[1]); kids.push(b); }
+  if (said) kids.push(el('span', 'pus-said', said));
+  strip.replaceChildren(...kids);
+  strip.dataset.state = view || st;
+}
+
+function take(b) { body = b && b.ok === true ? b : { ok: true, state: 'none' }; said = ''; if (!view) draw(); }
+async function read() { take(await fetchJson('/api/pod-update')); }
+const wordsOfRefusal = (r) => t(r && REFUSAL_WORDS[r.code] ? REFUSAL_WORDS[r.code] : NO_ANSWER);
+async function press(kind) {
+  const id = body && body.target && body.target.id;
+  const r = await fetchJson(`/api/pod-update/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+  if (r && r.ok === true) { take(r); return null; }
+  return wordsOfRefusal(r);
+}
+async function withdraw() { const why = await press('withdraw'); if (why) { said = why; draw(); } }
+
+/** THE COST DIALOG (law 1): bl-jobs' settled sentences, in their groups; the owner's reason as text; the press records the wish. */
+const COST = Object.freeze([
+  ['What stops', [
+    'Every running conversation stops. A reply being written at that moment is cut off where it is. Everything already written stays in its history.',
+    'Terminals close for good. A terminal cannot be resumed and its earlier output is not shown again; a new one must be opened.',
+    'Background tasks running at that moment end and are marked interrupted. They are not run again by themselves.',
+    'A one-time schedule whose time falls inside the restart is reported as missed. It is not run.',
+    'A conversation set to auto-continue when a usage limit resets loses that setting.',
+    'A message waiting in a conversation\'s queue is not sent after the restart and does not come back into the message box. It must be sent again.',
+    'Agent browsers and desktop app windows close.',
+    'Programs installed by hand outside the home folder (system packages, global tools) and the system\'s temporary files are gone.',
+    'Text typed in an editor and not saved lives only in that browser tab. Save first.',
+  ]],
+  ['What is kept', [
+    'Every file in the home folder, every conversation\'s history, settings, layouts, and what the vault holds.',
+    'VibeSpace\'s own version: an update made with “Update VibeSpace…” stays.',
+    'The sign-in to this page.',
+    'A conversation running on a paired machine keeps running there. After the restart it shows as stopped; Resume joins the same running conversation.',
+    'An agent browser\'s sign-ins stay: its profile is kept in the home folder. A browser set not to keep its state starts empty.',
+  ]],
+  ['What comes back by itself', [
+    null,   // this page's own line: with or without the measured minutes
+    'Services set to stay up start again. One that needs the vault waits for the unlock.',
+    'Scheduled jobs run at their next time.',
+    'Storage mounts are mounted again. A storage mount whose key is in the vault connects again by itself as soon as the vault is unlocked.',
+    'Files still being sent to a storage mount are sent when that storage connects again (one whose key is in the vault: after the unlock).',
+  ]],
+  ['What must be done after', [
+    'Unlock the vault (the second password). Until then device links, the relay and account switching wait, and so does a conversation whose folder is on a machine or a storage mount.',
+    'Resume the conversations. “Resume all” is offered when two or more were stopped; a single one has its own Resume bar.',
+  ]],
+  ['One thing that may happen by itself', [
+    'A stopped conversation is resumed when something is delivered to it: the report of a task this restart cut, a reminder, a message from another conversation. This is the same rule as after any restart.',
+  ]],
+]);
+const PAGE_BACK = 'This page reconnects by itself when the restart is over. It says so if that takes more than 20 minutes.';
+const PAGE_BACK_MINUTES = 'This page reconnects by itself when the restart is over, usually in about {m} minutes. It says so if that takes more than 20 minutes.';
+const WHY_IMAGE = '(system image {image})';
+
+/** (exported for the phone census's opener, with a body of its own; the strip opens it on the read's body) */
+export function openCostDialog(b = body) {
+  if (stateOf(b) !== 'asked') return;
+  const target = b.target || {};
+  const sh = createModalShell({ id: 'pod-update-dialog', title: t('Restart for the update'), kind: 'decision', escapeToClose: true });
+  if (!sh || !sh.body) return;
+  const box = el('div', 'pud-body');
+  const why = el('p', 'pud-why');
+  why.append(el('span', 'pus-own', reasonOf(target)));   // law 3: the owner's reason, as text
+  if (target.image) { why.append(document.createTextNode(' ' + t(WHY_IMAGE, { image: String(target.image) }))); }
+  box.append(why);
+  for (const [head, lines] of COST) {
+    box.append(el('h4', 'pud-head', t(head)));
+    const ul = el('ul', 'pud-list');
+    for (const l of lines) { const m = minutesOf(target); ul.append(el('li', null, l === null ? (m ? t(PAGE_BACK_MINUTES, { m }) : t(PAGE_BACK)) : t(l))); }
+    box.append(ul);
+  }
+  const saidEl = el('p', 'pud-said'); saidEl.setAttribute('role', 'alert'); saidEl.hidden = true;
+  const actions = el('div', 'dialog-actions');
+  const go = el('button', 'pud-go', t('Restart for the update')); go.type = 'button';
+  const later = el('button', 'pud-later', t('Not now')); later.type = 'button';
+  go.addEventListener('click', async () => {
+    go.hidden = true; later.hidden = true;   // law 4: no greyed button — while the press is in flight there is none
+    const why2 = await press('consent');
+    if (!why2) { sh.close?.(); return; }
+    saidEl.textContent = why2; saidEl.hidden = false; go.hidden = false; later.hidden = false;   // said where it was pressed
+  });
+  later.addEventListener('click', () => sh.close?.());
+  actions.append(go, later);
+  box.append(saidEl, actions);
+  sh.body.append(box);
+}
+
+/** THE PROGRESS VIEW (law 2): the socket fell while a restart was allowed. «Unreachable, then reachable» is the restart; a blip whose
+ *  hub answers at once is no restart (the strip is drawn again from a fresh read). At ready: a reload — unless the page holds unsaved
+ *  work (the app's ONE hold), then the release's own held words and a Reload button. After 20 minutes it says so; the wait goes on. */
+async function gone() {
+  if (view) return;
+  view = 'gone'; draw();
+  const seq = ++waitSeq;
+  clearTimeout(lateTimer);
+  lateTimer = setTimeout(() => { if (seq === waitSeq && view === 'gone') { view = 'late'; draw(); } }, LATE_MS);
+  let down = false;
+  try { const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), PROBE_MS); const r = await fetch('/api/boot', { cache: 'no-store', signal: ac.signal }); clearTimeout(tm); down = !r.ok; } catch { down = true; }
+  if (seq !== waitSeq) return;
+  if (!down) { view = null; clearTimeout(lateTimer); await read(); return; }
+  for (;;) {
+    const r = await waitServerReady({ ...bootDeps() });
+    if (seq !== waitSeq) return;
+    if (r && r.ok) break;
+  }
+  clearTimeout(lateTimer);
+  if (app && typeof app._pageHoldsWork === 'function' && app._pageHoldsWork()) { view = 'held'; draw(); return; }
+  location.reload();
+}
+
+/** app.js's ONE init line: the first read, the push, the socket's fall and return. Nothing stored on the page. */
+export function initPodUpdate(a) {
+  app = a;
+  read();
+  a?.ws?.onGlobal?.((m) => { if (m && m.type === 'pod-update') { const { type, ...b } = m; take(b); } });
+  a?.ws?.onStateChange?.((connected) => {
+    if (!connected) { if (stateOf(body) === 'waiting') gone(); return; }
+    if (!view) read();
+  });
+}

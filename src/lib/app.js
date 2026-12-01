@@ -105,6 +105,7 @@ import { sessionGivenName } from '../session-name.js'; // lane session-title-rec
 import { noteVoicePlugins, followFocus } from './voice-input.js'; // lane voice-everywhere: every microphone follows the voice plugin (absent when off); lane voice-follows-focus: dictation follows the focus
 import { enterSubmits } from './chat-enter-keys.js';
 import { placeWarmthChip } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): the prompt-cache warmth summary chip follows For-you like the lock chip
+import { initPodUpdate } from './pod-update.js'; // row B-079b U4 (lane lg-vault-file): the pod update's strip, its cost dialog and its progress view
 import { initVault, listenVaultDoor, maybeNagVault, unlockFirst, placeVaultChip } from './vault-unlock.js'; // lane vault-e2e-password: the unlock modal after every start, the setup ask until set (lane vault-locked-loud: the ⚙ press unlocks first)
 import { initHeldLists, applyHeldLists, placeHeldChip, refreshHeldLists } from './held-lists.js'; // B-f276 family unit B: THE ONE NOTICE of the held lists (the chip; the system panel's section)
 import { insideFolder, membershipCwds } from '../task-membership.js'; // PURE (lane open-task-binds): THE Task Group folder rule (a folder includes itself); B-df5f: the page's cwds of a row
@@ -533,6 +534,7 @@ class App {
     this._setupUsage();
     installUserTodos(this); // global "For you" inbox (agent-filed user TODOs)
     this._initMaintenanceBanner(); // operator-onsite transparency strip
+    initPodUpdate(this); // row B-079b U4: the pod update's strip (after the standing strips), drawn from GET /api/pod-update and its push
     this._initThrowawayBanner(); // B-ba47 shape H: a copy run from a git worktree says so on its first screen
     this._commandMode = new CommandMode(this, this.settings);
 
@@ -2587,8 +2589,7 @@ class App {
         // a box of any kind holds when a person's PRESS filled it and marked it (a drafter's billed proposal: learn-card.js, settings-ui.js).
         // NOT the chat box: its draft is saved 300 ms after a keystroke and comes back at load; key proxies (the live view's,
         // xpra's, xterm's) hold nothing — their keys are already sent
-        unsaved: () => [...this.wm.windows.values()].some((w) => typeof w._editorDirty === 'function' && w._editorDirty())
-          || heldWords([...document.querySelectorAll('textarea, input')].filter((x) => !x.matches('.chat-input, .browser-live-kbd, .xpra-ime, .xterm-helper-textarea')).map((x) => ({ typed: wasTyped(x), text: x.value, enabled: !x.disabled && !x.readOnly, connected: x.isConnected }))),
+        unsaved: () => this._pageHoldsWork(),   // row B-079b U4: the ONE hold (below), shared with the pod update's progress view
         // B-0ece: reload onto a server READY for a page, not one still booting (else the tab sits on the splash)
         waitReady: () => waitServerReady({ ...bootDeps() }),
         gaveUp: memo,
@@ -2612,6 +2613,13 @@ class App {
     }
   }
 
+  /** THE ONE HOLD (moved here unchanged from the stale watch's `unsaved` — row B-079b U4, lane lg-vault-file, 主开发 r6768 (3)): work a
+   *  reload would LOSE — an editor window's unsaved file, or words a person typed in a box during this page's life that no landed save
+   *  or send released (stale-watch heldWords). The stale watch and the pod update's progress view ask THIS, never a copy. */
+  _pageHoldsWork() {
+    return [...this.wm.windows.values()].some((w) => typeof w._editorDirty === 'function' && w._editorDirty())
+          || heldWords([...document.querySelectorAll('textarea, input')].filter((x) => !x.matches('.chat-input, .browser-live-kbd, .xpra-ime, .xterm-helper-textarea')).map((x) => ({ typed: wasTyped(x), text: x.value, enabled: !x.disabled && !x.readOnly, connected: x.isConnected })));
+  }
   /** THE ONE PINNED NOTICE of a page that is behind and will not reload now (stale-watch.js staleNotice): why, in words, with
    *  Reload as one press. Patched in place when the reason changes; its ✕ hides it FOR THAT VERSION (per tab); `v` null takes it
    *  away. The tries and the hold go on in silence whatever it shows. */

@@ -194,6 +194,7 @@ export const OPENERS = {
   'dialog:vault-file-add': { open: `M['vault-file-row'].showFileAddDialog({})`, mods: ['src/lib/vault-file-row.js'] },   // lane lg-vault-file (B-0830 U1b): 添加… › 文件…
   'dialog:vault-totp-add': { open: `M['vault-totp-row'].showTotpAddDialog({})`, mods: ['src/lib/vault-totp-row.js'] },
   'dialog:vault-unlock-dialog': { open: `M['vault-unlock'].showUnlock({})`, mods: ['src/lib/vault-unlock.js'] },
+  'dialog:pod-update-dialog': { open: `M['pod-update'].openCostDialog({ ok: true, state: 'asked', variant: null, target: { id: 'census-1', reason: { en: 'Security fixes in the system image.' }, deadline: '2030-01-08T00:00:00Z' }, wish: null, firstShownAt: null })`, mods: ['src/lib/pod-update.js'] },   // row B-079b U4: the pod update's cost dialog, on a made-up target
   'dialog:vault-setup-dialog': { open: `M['vault-unlock'].showSetup({})`, mods: ['src/lib/vault-unlock.js'] },
   'dialog:vault-change-dialog': { open: `M['vault-unlock'].showChange()`, mods: ['src/lib/vault-unlock.js'] },
   'dialog:static:dialog-new-session': { open: `app.showNewSessionDialog({})`, root: '#dialog-new-session', close: `document.querySelector('#dialog-new-session .dialog-close').click()` },

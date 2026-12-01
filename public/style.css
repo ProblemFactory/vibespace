@@ -917,6 +917,32 @@ html, body {
   font-size: 11px; padding: 2px 10px; cursor: pointer;
 }
 #vault-lock-strip .vls-unlock:hover { background: color-mix(in srgb, var(--red, #ef4444) 18%, transparent); }
+/* row B-079b U4 (lane lg-vault-file): THE POD UPDATE's STRIP (src/lib/pod-update.js) — the vault strip's shape, seated after the last
+   standing strip; amber from the theme; one sentence, at most one button, no close control; it wraps on a phone. Its dialog's words are
+   lists under small heads. */
+#pod-update-strip {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 5px 12px; font-size: 12px; flex-shrink: 0; text-align: center; flex-wrap: wrap;
+  background: color-mix(in srgb, var(--yellow, #f59e0b) 15%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--yellow, #f59e0b) 40%, transparent);
+  color: var(--text);
+}
+#pod-update-strip .pus-ic { display: inline-flex; align-items: center; width: 14px; height: 14px; }
+#pod-update-strip .pus-ic svg { width: 14px; height: 14px; }
+#pod-update-strip .pus-text { overflow-wrap: anywhere; }
+#pod-update-strip .pus-go {
+  background: none; border: 1px solid color-mix(in srgb, var(--yellow, #f59e0b) 55%, transparent);
+  border-radius: var(--radius-sm, 4px); color: var(--text);
+  font-size: 11px; padding: 2px 10px; cursor: pointer;
+}
+#pod-update-strip .pus-go:hover { background: color-mix(in srgb, var(--yellow, #f59e0b) 20%, transparent); }
+#pod-update-strip .pus-said { flex-basis: 100%; color: var(--red, #ef4444); }
+#pod-update-dialog .pud-body { max-width: 640px; line-height: 1.45; }
+#pod-update-dialog .pud-why { margin: 0 0 10px; overflow-wrap: anywhere; }
+#pod-update-dialog .pud-head { margin: 12px 0 4px; font-size: 12px; color: var(--text-secondary); text-transform: none; }
+#pod-update-dialog .pud-list { margin: 0; padding-left: 18px; }
+#pod-update-dialog .pud-list li { margin: 2px 0; }
+#pod-update-dialog .pud-said { color: var(--red, #ef4444); }
 /* B-225b (lane lg-store-writes, R7): THE ONE STRIP for a HELD store (src/lib/store-held.js) — the vault strip's shape and place (a flex
    child of #main-wrapper, below the maintenance banner and the lock strip), an amber tone, kept for the whole hold, NOT dismissable;
    Details opens the rows (the file, its kind, its code) and a damaged store's door. */

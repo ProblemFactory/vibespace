@@ -16841,4 +16841,55 @@ export default {
   "Its owner sees this name when choosing what your agents may use. This VibeSpace sends no other name.": "它的所有者在决定你的 agent 可以使用什么时会看到这个名字。这个 VibeSpace 不会发送其他名字。",   // row B-98ea lane B cure (主开发 r7199): the name typed at the pairing; Remove's true words
   "Type the name its owner will see for this VibeSpace.": "请输入它的所有者会看到的、这个 VibeSpace 的名字。",   // row B-98ea lane B cure (主开发 r7199): the name typed at the pairing; Remove's true words
   "Removed here; its file is written again by itself. {name} keeps its row until its owner ends it.": "已在这里移除；它的文件会自动重新写入。{name} 那边的记录会保留，直到它的所有者结束它。",   // row B-98ea lane B cure (主开发 r7199): the name typed at the pairing; Remove's true words
+  "An update is on its way but is not ready here yet. Nothing to do for now.": "有一个更新正在路上，但这里还没准备好。现在无需做任何事。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "This update needs a newer VibeSpace first. Nothing stops for that.": "这个更新需要先把 VibeSpace 更新到较新的版本。这一步不会让任何东西停下。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "A restart is needed for an update: {reason}": "需要重启以完成一个更新：{reason}",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "The administrator asks for the restart by {date}.": "管理员希望在 {date} 之前完成重启。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Restart allowed. The administrator does the restart at the next round; it may come at any moment from now.": "已允许重启。管理员会在下一轮执行重启；从现在起随时可能发生。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Restart allowed. The administrator has paused updates for now.": "已允许重启。管理员暂时停止了更新。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "VibeSpace has stopped answering. A restart for the update was allowed, so the administrator has probably started it. This page comes back by itself.": "VibeSpace 已停止响应。已允许为更新重启，所以管理员很可能已经开始重启。这个页面会自己恢复。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "VibeSpace has stopped answering. A restart for the update was allowed, so the administrator has probably started it. This page comes back by itself, usually in about {m} minutes.": "VibeSpace 已停止响应。已允许为更新重启，所以管理员很可能已经开始重启。这个页面会自己恢复，通常大约 {m} 分钟。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "VibeSpace has not come back yet. Nothing in the home folder is lost.": "VibeSpace 还没有恢复。主文件夹里的内容都没有丢失。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "What a restart does…": "重启会带来什么…",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Only a person on this page can do this": "只有在这个页面上的人才能这样做",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "This press did not come from this page — reload it and press again": "这次点击不是来自这个页面 — 请刷新后再点一次",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "There is no update to restart for now": "目前没有需要重启的更新",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "The update changed — read it again": "更新已变化 — 请重新阅读",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "VibeSpace must be updated first": "需要先更新 VibeSpace",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "This update is not ready here yet": "这个更新在这里还没准备好",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "This update is already done": "这个更新已经完成",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "The update record could not be read — nothing was changed; try again": "无法读取更新记录 — 没有任何改动；请再试一次",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "The choice could not be saved — nothing was changed; try again": "无法保存这个选择 — 没有任何改动；请再试一次",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "That press could not be read — reload the page and try again": "无法读取这次点击 — 请刷新页面后再试",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "No answer — nothing was changed; try again": "没有回应 — 没有任何改动；请再试一次",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Restart for the update": "为更新而重启",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "(system image {image})": "（系统镜像 {image}）",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "What stops": "会停下的",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "What is kept": "会保留的",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "What comes back by itself": "会自己恢复的",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "What must be done after": "之后需要做的",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "One thing that may happen by itself": "可能自己发生的一件事",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Every running conversation stops. A reply being written at that moment is cut off where it is. Everything already written stays in its history.": "所有正在运行的对话都会停下。那一刻正在写的回复会在原处被截断。已经写好的内容都会留在历史里。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Terminals close for good. A terminal cannot be resumed and its earlier output is not shown again; a new one must be opened.": "终端会彻底关闭。终端无法恢复，之前的输出也不会再显示；需要打开一个新的。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Background tasks running at that moment end and are marked interrupted. They are not run again by themselves.": "那一刻正在运行的后台任务会结束并标记为已中断。它们不会自己重新运行。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "A one-time schedule whose time falls inside the restart is reported as missed. It is not run.": "时间落在重启期间的一次性计划会被报告为已错过，不会运行。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "A conversation set to auto-continue when a usage limit resets loses that setting.": "设为在用量额度重置时自动继续的对话会失去这个设置。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "A message waiting in a conversation's queue is not sent after the restart and does not come back into the message box. It must be sent again.": "在对话队列里等待的消息，重启后不会被发送，也不会回到输入框里。需要重新发送。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Agent browsers and desktop app windows close.": "Agent 浏览器和桌面应用窗口会关闭。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Programs installed by hand outside the home folder (system packages, global tools) and the system's temporary files are gone.": "在主文件夹之外手动安装的程序（系统软件包、全局工具）和系统的临时文件都会消失。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Text typed in an editor and not saved lives only in that browser tab. Save first.": "在编辑器里输入但未保存的文字只存在于那个浏览器标签页里。请先保存。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Every file in the home folder, every conversation's history, settings, layouts, and what the vault holds.": "主文件夹里的每个文件、每个对话的历史、设置、布局，以及保险库里保存的内容。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "VibeSpace's own version: an update made with “Update VibeSpace…” stays.": "VibeSpace 自身的版本：用「更新 VibeSpace…」做的更新会保留。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "The sign-in to this page.": "这个页面的登录状态。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "A conversation running on a paired machine keeps running there. After the restart it shows as stopped; Resume joins the same running conversation.": "在已配对机器上运行的对话会在那边继续运行。重启后它显示为已停止；点「恢复」会接上同一个正在运行的对话。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "An agent browser's sign-ins stay: its profile is kept in the home folder. A browser set not to keep its state starts empty.": "Agent 浏览器的登录状态会保留：它的配置保存在主文件夹里。设为不保留状态的浏览器会以空白状态启动。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Services set to stay up start again. One that needs the vault waits for the unlock.": "设为保持运行的服务会重新启动。需要保险库的服务会等待解锁。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Scheduled jobs run at their next time.": "计划任务会在下一次的时间运行。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Storage mounts are mounted again. A storage mount whose key is in the vault connects again by itself as soon as the vault is unlocked.": "存储挂载会重新挂载。密钥保存在保险库里的存储挂载，会在保险库解锁后立即自动重新连接。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Files still being sent to a storage mount are sent when that storage connects again (one whose key is in the vault: after the unlock).": "仍在发往存储挂载的文件，会在该存储重新连接时发送（密钥在保险库里的：在解锁之后）。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Unlock the vault (the second password). Until then device links, the relay and account switching wait, and so does a conversation whose folder is on a machine or a storage mount.": "解锁保险库（第二密码）。在此之前，设备链路、中继和账号切换都会等待，文件夹位于某台机器或存储挂载上的对话也会等待。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "Resume the conversations. “Resume all” is offered when two or more were stopped; a single one has its own Resume bar.": "恢复对话。停下的对话有两个或以上时，会提供「全部恢复」；只有一个时，它有自己的恢复栏。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "A stopped conversation is resumed when something is delivered to it: the report of a task this restart cut, a reminder, a message from another conversation. This is the same rule as after any restart.": "当有东西送达一个已停下的对话时，它会被恢复：被这次重启中断的任务报告、提醒、另一个对话发来的消息。这与任何一次重启后的规则相同。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "This page reconnects by itself when the restart is over. It says so if that takes more than 20 minutes.": "重启结束后，这个页面会自己重新连接。如果超过 20 分钟，它会告诉你。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
+  "This page reconnects by itself when the restart is over, usually in about {m} minutes. It says so if that takes more than 20 minutes.": "重启结束后，这个页面会自己重新连接，通常大约 {m} 分钟。如果超过 20 分钟，它会告诉你。",   // row B-079b U4 (lane lg-vault-file): the pod update's strip and its cost dialog
 };
