@@ -2142,6 +2142,12 @@ deliberately, and while it is open every such row is marked as "your desktop".
 
 ### 6.2 Who may attach to a profile
 
+> **A linked VibeSpace (row B-98ea, 主开发 r6913 / r6995, 2026-12-01) amends «there is no cross-instance sharing» below: no profile ever
+> moves; a linked VibeSpace may be let in to USE one.** The driver runs on the instance that owns the profile (A); a conversation of
+> the other instance (B) sends one command at a time over a link made once by a one-time code; A's owner lets it in by ticking «All
+> conversations of ‹B›» in «Who can use it» (only for a profile on A's own computer, on the scoped road). Cookies, saved logins,
+> passkeys and the folder stay on A; an untick or «End link» closes the tab at once. Its design: row B-98ea, round 1.
+
 `sharing: "owner"` (default) = the owning task's sessions only. `sharing: "instance"` = any
 session on this instance. There is no cross-instance sharing: a profile is live credentials, and
 it travels only as an explicit, human-driven export.

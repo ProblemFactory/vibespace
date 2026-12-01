@@ -1621,6 +1621,15 @@ The probe runs against a machine HANDLE (`hostId` is a parameter): locally a bou
 - WS: client → server `design-watch {host, dir, reqId?}` / `design-unwatch {host, dir}` → `design-watch-ack {op, host, dir, ok, watchers?, polled?, code?, error?}` (NO sessionId); server → client `designs-updated {design, created?}` (every registry write, every client), `design-open {sessionId, design, openSpec:{action:'openDesign', host, dir, sessionId}}` (the registering session's clients), `file-changed {host, path, mtime, by:'design'}` (the 2 s poll of a watched local folder, or the notify rung).
 - DOCS (lane design-docs): `GET /api/agent/docs/design` (vsst_ / jbt_) = docs/agent/design-manual.md, a `---` line, then docs/agent/design-skill.md — an `AGENT_DOC_TOPICS` entry may be a LIST, printed in order; a topic is looked up as an own property (an inherited name is the 404 that lists the topics).
 
+## A linked VibeSpace's doors (row B-98ea unit 1, lane A, 2026-12-01)
+
+- `POST /api/peer-link/codes` {name} — the owner's (cookie): a one-time code `vsil_…` → {ok, code, e}; refusals `open_instance` 403, `no_address`, `too_many_codes` 429, `not_written`.
+- `GET /api/peer-link/links` — the owner's: {links:[{id, name, from, at, lastUsedAt, holders:[{browserKey, name, lastUsedAt, profiles:[{profileId, label}]}]}], limits}.
+- `POST /api/peer-link/links/:id/end` — the owner's: End link → {ok, ended, detached}.
+- `POST /api/peer-link/holders/:bk/close` {profileId} — the owner's: Close its tab (the holder's lease detached).
+- `POST /api/peer-link/pair` {v:1, nonce, proof, name} — a DOOR (src/door.js, POST only), the stranger gate: → {ok, v, link, name, asks, limits} | {ok:false, v, code}; `open_instance` first.
+- `POST /api/peer-link/ask` Bearer `vslk_…` {v:1, ask, conversation:{key, name}, profile?, argv?} — a DOOR: `status` · `browser.profiles` ({id, label} the link's row admits) · `browser.run` → {ok, v, exit, out, cut?, total?, lease:'new'|'kept', at} | {ok:false, v, code}; an unknown secret 401 {error, code:'unauthorized'} (one shape), an ended link 410 `link_ended`, `peer_rate` 429.
+
 ## Agent browser profiles (P1, 2026-09-16 — docs/design-agent-browser-v2.md §3.3–§3.5, §5.1)
 
 Every route takes `host` (query on GET, body otherwise) and REFUSES a non-local one BY NAME (`400 unsupported-host`); every failure answers `{error, code}` with a status by code (`not-found` 404 · `label_taken`/`leased`/`running`/`cap`/`ambiguous` 409 (`runaway-parked` retired 2026-09-25; housekeeping rows carry `usage` = the keeper's live resource row) · `not_owner` 403 · `launch_failed` 502 · `unavailable` 503). Src: `src/routes/browser.js`; the decisions are PURE `src/browser-profiles.js`, the lifecycle `src/server/browser-keeper.js`.
