@@ -89,7 +89,7 @@ function countEarlierRecords(file, end, { readSlice = null } = {}) {
         await new Promise((r) => setImmediate(r));   // a yield between slices: no turn of the loop is held by the count
       }
       if (!partial && rest.trim()) countLines(rest + '\n');
-    } catch { partial = true; } finally { if (fh) await fh.close().catch(() => { }); }
+    } catch { partial = true; } finally { if (fh) await fh.close().catch((e) => console.warn(`[stream] a helper's earlier records were counted; its file did not close (${(e && e.code) || (e && e.message) || e})`)); }
     return { count, partial };
   };
   const p = countChain.then(run, run);
@@ -498,20 +498,20 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
       // H3: A RESTORE's RE-ARM STARTS AT THE END — one async look finds the last whole line; the records before it are counted (off the
       // loop, one helper at a time) and that count told in ONE frame; only then does this watch read, from there on
       const armFromEnd = async () => {
-        let fh = null, end = 0, part = null, look = Buffer.alloc(0);
+        let ah = null, end = 0, part = null, look = Buffer.alloc(0);   // its own handle (ah): the look at the end, closed here
         try {
-          fh = await fs.promises.open(watchFile, 'r');
-          const stat = await fh.stat();
+          ah = await fs.promises.open(watchFile, 'r');
+          const stat = await ah.stat();
           ino = stat.ino;
           const n = Math.min(stat.size, REARM_TAIL_LOOK), buf = Buffer.allocUnsafe(n);
-          const got = n ? (await fh.read(buf, 0, n, stat.size - n)).bytesRead : 0;
+          const got = n ? (await ah.read(buf, 0, n, stat.size - n)).bytesRead : 0;
           look = buf.subarray(0, got);
           const nl = look.lastIndexOf(0x0a);
           // just after the last whole line; the bytes after it are a line still being written (held, told when whole). No newline in the
           // tail looked at: its end (a line longer than the look is told from its next one)
           end = nl >= 0 ? stat.size - got + nl + 1 : stat.size;
           if (nl >= 0 && nl + 1 < got) part = Buffer.from(look.subarray(nl + 1));
-        } catch { end = 0; } finally { if (fh) await fh.close().catch(() => { }); }
+        } catch { end = 0; } finally { if (ah) await ah.close().catch((e) => console.warn(`[stream] a re-armed helper's look at its file's end: the file did not close (${(e && e.code) || (e && e.message) || e})`)); }
         const c = end > 0 ? await countEarlierRecords(watchFile, end) : { count: 0, partial: false };
         if (!activeSessions.has(id)) return;
         offset = end; held = part ? [part] : []; heldLen = part ? part.length : 0;
