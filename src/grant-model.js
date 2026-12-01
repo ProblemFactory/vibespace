@@ -117,7 +117,8 @@ const GROUP_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
 const CONVERSATION_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 /** row B-98ea (lane lg-vault-file, 主开发 r6912 / r6919; memo int359/board/cross-instance-profiles/memo-1.md «theForm»): a LINKED VibeSpace's link id —
  *  the `peer` principal `{kind:'peer', peer:'pl-<8 hex>', of:'everyone'|'conversation', key?}` names the conversations of that ONE linked
- *  instance (all of them, or one by the key that instance states). Read on the browser-profile door only; written by no door yet (dark). */
+ *  instance (all of them, or one by the key that instance states). Read on the browser-profile door only. WRITTEN (r7017) in ONE form on that
+ *  door only — «all conversations of a link» (of everyone), for a link the writer is told STANDS (validateWrite's `standingLinks`). */
 const PEER_LINK_RE = /^pl-[0-9a-f]{8}$/;
 const PEER_OF = Object.freeze(['everyone', 'conversation']);
 const RESOURCE_RE = /^[^\u0000-\u001f\u007f]{1,400}$/;
@@ -482,12 +483,30 @@ function normRow(r) {
 }
 
 /**
+ * row B-98ea r7017 (lane lg-vault-file): THE ONE peer entry a write stores — on the browser-profile door, «all conversations of a link»
+ * `{kind:'peer', peer, of:'everyone'}` (with the annotations any entry carries), for a well-formed link id that STANDS. Whether a link
+ * stands is not this model's to know: the store's one writer is handed the standing link ids (`standingLinks`, an Array or a Set;
+ * absent or any other shape ⇒ none stands) by the link's engine. → the refusal's words | null (admitted). Every other peer entry is
+ * refused by name here; a peer EXCEPTION is refused by the except loop (normExcept reads none).
+ */
+function peerWriteRefused(e, door, standingLinks) {
+  if (door !== 'browser-profile') return `a linked VibeSpace (peer) entry is written on the browser-profile door only, never on ${door} — nothing was written`;
+  const peer = str(e.peer);
+  if (!PEER_LINK_RE.test(peer)) return `${JSON.stringify(peer.slice(0, 40))} is not a link id (pl- and 8 hex digits) — nothing was written`;
+  if (e.of === 'conversation' || (e.key !== undefined && e.key !== null)) return 'one conversation of a linked VibeSpace is not written by this release — only all of its conversations; nothing was written';
+  if (e.of !== 'everyone') return `a linked VibeSpace entry is all of its conversations (of everyone), never ${JSON.stringify(str(e.of).slice(0, 40))} — nothing was written`;
+  const stands = standingLinks instanceof Set ? standingLinks.has(peer) : Array.isArray(standingLinks) ? standingLinks.includes(peer) : false;
+  return stands ? null : `the linked VibeSpace ${peer} is not linked now — nothing was written`;
+}
+/**
  * THE WRITE'S VERDICT (the ONE writer, src/server/grants-store.js `set`, asks it) — strict where the read is
  * tolerant: every entry must be one (`bad_principal` / `bad_except` by name, never dropped quietly), at most LIST_MAX
  * each (`too_many`), a principal both given and excepted is a contradiction (`except_conflicts` — the picker greys a
  * member with its own row «有自己的授权»). → `{ok:true, row}` | `{ok:false, code, error}`.
+ * row B-98ea r7017: `standingLinks` (the second options object — the link ids that STAND now, an Array or a Set) is what the store's one
+ * writer is handed by the link's engine; absent ⇒ no link stands, so every peer entry is refused (peerWriteRefused).
  */
-function validateWrite(door, resource, { to = [], except = [], rule = undefined, blocks = undefined, cleared = undefined } = {}, { at = null, by = null } = {}) {   // lane lg-group-parents B-526c: + what a channel row carries
+function validateWrite(door, resource, { to = [], except = [], rule = undefined, blocks = undefined, cleared = undefined } = {}, { at = null, by = null, standingLinks = null } = {}) {   // lane lg-group-parents B-526c: + what a channel row carries
   const no = (code, error) => ({ ok: false, code, error });
   if (!DOORS.includes(door)) return no('unknown_door', `no door "${str(door).slice(0, 40)}" — one of ${DOORS.join(', ')}`);
   if (!RESOURCE_RE.test(str(resource))) return no('bad_resource', 'a resource is a non-empty id (≤ 400 characters, no control characters)');
@@ -497,7 +516,7 @@ function validateWrite(door, resource, { to = [], except = [], rule = undefined,
   if (to.length > LIST_MAX || except.length > LIST_MAX) return no('too_many', `at most ${LIST_MAX} entries in "to" and in "except"`);
   const outTo = [], seen = new Set();
   for (const e of to) {
-    if (e && typeof e === 'object' && e.kind === 'peer') return no('bad_principal', 'a linked VibeSpace (peer) entry is not written by this release yet — nothing was written');   // row B-98ea, DARK: the ONE writer stores no peer entry on any door
+    if (e && typeof e === 'object' && e.kind === 'peer') { const why = peerWriteRefused(e, door, standingLinks); if (why) return no('bad_principal', why); }   // row B-98ea r7017: ONE peer form, ONE door, a link that stands
     const n = normEntry(e, door);
     if (!n) return no('bad_principal', `${JSON.stringify(e).slice(0, 80)} is not one of: everyone, a Task Group {kind:'group', id}, a conversation {kind:'conversation', key}${ENTRY_FIELDS[door] ? ` (with ${Object.keys(ENTRY_FIELDS[door]).join(' / ')} as this door allows)` : ''}`);
     if (seen.has(principalKey(n))) { widerOf(outTo, n); continue; }

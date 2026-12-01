@@ -1388,17 +1388,19 @@ console.log('⑩ lane lg-group-parents: «仅本组» (only:true) leaves by name
   } finally { try { fs.rmSync(MZ.dir, { recursive: true, force: true }); } catch { } }
 }
 
-// ═══ row B-98ea (lane lg-vault-file, 主开发 r6912 / r6919): DARK — the ONE writer stores no linked-VibeSpace (peer) entry ═══
+// ═══ row B-98ea (lane lg-vault-file, 主开发 r6912 / r6919 / r7017): the ONE writer stores no linked-VibeSpace (peer) entry YET ═══
 // The store reads every row through the model's normRow (src/server/grants-store.js — test-grant-model reads the peer entry there: kept on
-// the browser-profile door, dropped on another, a peer exception voiding the row); nothing in this commit can WRITE one, on any door.
-console.log('\nrow B-98ea — DARK: the ONE writer stores no peer entry on any door');
+// the browser-profile door, dropped on another, a peer exception voiding the row). r7017: the model's validateWrite admits ONE peer form
+// on the browser-profile door for a link it is told STANDS (`standingLinks`); this store hands it none (the link's engine wires that), so
+// every door still refuses — the model says «not linked now» on the browser-profile door, «browser-profile door only» on the others.
+console.log('\nrow B-98ea — the ONE writer, handed no standing link, stores no peer entry on any door');
 {
   const d = dirOf('peer');
   const st = GS.create({ dataDir: d, now: () => 1000 });
   const P = { kind: 'peer', peer: 'pl-1a2b3c4d', of: 'everyone', name: 'Branch office' };
   const resOf = (door) => (door === 'browser-login' ? '*' : /^vault-(?:use|job)$/.test(door) ? 'secret:x#value' : door === 'browser-profile' ? 'bp-0000000a' : 'x');
   const answers = GM.DOORS.map((door) => [door, st.set(door, resOf(door), { to: [P] }, 'user')]);
-  ok(answers.every(([, r]) => r && r.ok === false && r.code === 'bad_principal') && !fs.existsSync(path.join(d, 'grants.json')), `every door (${GM.DOORS.length}) refuses a peer entry by name — nothing is written`, answers.map(([door, r]) => [door, r && r.code]));
+  ok(answers.every(([door, r]) => r && r.ok === false && r.code === 'bad_principal' && (door === 'browser-profile' ? /is not linked now/ : /browser-profile door only/).test(r.error)) && !fs.existsSync(path.join(d, 'grants.json')), `every door (${GM.DOORS.length}) refuses a peer entry by name — no link stands at this store, nothing is written`, answers.map(([door, r]) => [door, r && r.code]));
   ok(st.set('browser-profile', 'bp-0000000a', { to: [{ kind: 'everyone' }] }, 'user').changed === true, 'the same profile\'s row without it is written');
   const before = fs.readFileSync(path.join(d, 'grants.json'), 'utf-8');
   const r = st.set('browser-profile', 'bp-0000000a', { to: [{ kind: 'everyone' }, P] }, 'user');

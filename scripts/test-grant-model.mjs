@@ -339,10 +339,40 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
   ok(!GM.normRow({ door: 'browser-profile', resource: 'bp-0000000a', to: [{ kind: 'everyone' }], except: [peerOne] }).ok, 'a peer EXCEPTION cannot be read: the row is voided (fail closed, as an older release voids it)');
   const other = GM.normRow({ door: 'automation-key-use', resource: 'ak-1', to: [peerAll, { kind: 'everyone' }], except: [] });
   ok(other.ok && other.row.to.length === 1 && other.row.to[0].kind === 'everyone', 'a peer entry on any other door is DROPPED at the read (narrowing)', other);
-  const w = GM.validateWrite('browser-profile', 'bp-0000000a', { to: [peerAll] });
-  const resOf = (d) => (d === 'browser-login' ? '*' : /^vault-(?:use|job)$/.test(d) ? 'secret:x#value' : 'x');   // a resource each door reads, so the peer entry is the one thing refused
-  const perDoor = GM.DOORS.map((d) => [d, GM.validateWrite(d, resOf(d), { to: [peerAll] }).code, GM.validateWrite(d, resOf(d), { to: [{ kind: 'everyone' }] }).ok]);
-  ok(!w.ok && w.code === 'bad_principal' && perDoor.every(([, code, plain]) => code === 'bad_principal' && plain === true), `DARK: the ONE write refuses a peer entry on EVERY door (${GM.DOORS.length}; the same row without it is written) — no writer can store one in this commit`, perDoor);
+  // r7017: THE WRITER — validateWrite admits exactly ONE peer form on ONE door: «all conversations of a link» (of everyone) on the
+  // browser-profile door, for a well-formed link id the writer is told STANDS (`standingLinks`, its second options object — the store's
+  // one writer is handed the standing link ids by the link's engine). Every other peer entry is refused by name; so is a link that does not stand
+  const stands = { standingLinks: [L1] };
+  const resOf = (d) => (d === 'browser-login' ? '*' : /^vault-(?:use|job)$/.test(d) ? 'secret:x#value' : d === 'browser-profile' ? 'bp-0000000a' : 'x');   // a resource each door reads, so the peer entry is the one thing judged
+  const writeOf = (to, opts = stands, door = 'browser-profile', except = []) => GM.validateWrite(door, resOf(door), { to, except }, opts);
+  const w = GM.validateWrite('browser-profile', 'bp-0000000a', { to: [{ kind: 'everyone' }, peerAll] }, { ...stands, at: 5, by: 'user' });
+  ok(w.ok && JSON.stringify(w.row.to[1]) === JSON.stringify({ kind: 'peer', peer: L1, of: 'everyone', name: 'Branch office' }) && w.row.at === 5,
+    'THE ONE FORM: «all conversations of a link» on the browser-profile door, its link standing, is written as that entry', w);
+  ok(writeOf([peerAll], { standingLinks: new Set([L1]) }).ok, 'the standing link ids may be handed as a Set too');
+  const one = { ...w.row, to: [w.row.to[1]] };
+  ok(GM.normRow(w.row).ok && GM.admits([w.row], linked()).via === 'peer' && !GM.admits([one], { conversationKeys: ['conv-b-1'] }).ok && !GM.admits([one], linked('conv-b-1', L2)).ok,
+    'the written row reads back and is judged by the two rules: its own link admitted (via peer); a local caller and another link never meet the entry');
+  const FORMS = [
+    ['a conversation of a link', writeOf([peerOne]), 'bad_principal', /^one conversation of a linked VibeSpace is not written/],
+    ['«all conversations» carrying a key', writeOf([{ ...peerAll, key: 'conv-b-1' }]), 'bad_principal', /^one conversation of a linked VibeSpace is not written/],
+    ['a peer entry among the exceptions', writeOf([{ kind: 'everyone' }], stands, 'browser-profile', [peerAll]), 'bad_except', /cannot be an exception/],
+    ['a malformed link id', writeOf([{ ...peerAll, peer: 'pl-XYZ' }], { standingLinks: ['pl-XYZ'] }), 'bad_principal', /is not a link id/],
+    ['a link id in capitals', writeOf([{ ...peerAll, peer: 'PL-1A2B3C4D' }], { standingLinks: ['PL-1A2B3C4D'] }), 'bad_principal', /is not a link id/],
+    ['a link id one digit longer', writeOf([{ ...peerAll, peer: `${L1}0` }], { standingLinks: [`${L1}0`] }), 'bad_principal', /is not a link id/],
+    ['an `of` this release does not read', writeOf([{ ...peerAll, of: 'group' }]), 'bad_principal', /is all of its conversations \(of everyone\), never "group"/],
+    ['an entry with no `of`', writeOf([{ kind: 'peer', peer: L1 }]), 'bad_principal', /is all of its conversations \(of everyone\)/],
+    ['«only this group» on a peer entry', writeOf([{ ...peerAll, only: true }]), 'bad_principal', /is not one of/],
+    ['a link that does not stand (none handed — the store today)', writeOf([peerAll], {}), 'bad_principal', /^the linked VibeSpace pl-1a2b3c4d is not linked now/],
+    ['a link that does not stand (another one stands)', writeOf([peerAll], { standingLinks: [L2] }), 'bad_principal', /is not linked now/],
+    ['a link that does not stand (an empty list)', writeOf([peerAll], { standingLinks: [] }), 'bad_principal', /is not linked now/],
+    ['standing links in a shape the model does not read (one id as text)', writeOf([peerAll], { standingLinks: L1 }), 'bad_principal', /is not linked now/],
+  ];
+  for (const [what, r, code, words] of FORMS) ok(!r.ok && r.code === code && words.test(r.error) && /nothing was written|cannot be an exception|is not one of/.test(r.error), `refused by name: ${what} (${code})`, r);
+  const perDoor = GM.DOORS.filter((d) => d !== 'browser-profile').map((d) => [d, writeOf([peerAll], stands, d), GM.validateWrite(d, resOf(d), { to: [{ kind: 'everyone' }] }).ok]);
+  ok(perDoor.length === GM.DOORS.length - 1 && perDoor.every(([d, r, plain]) => r.code === 'bad_principal' && r.error.startsWith(`a linked VibeSpace (peer) entry is written on the browser-profile door only, never on ${d}`) && plain === true),
+    `a peer entry on EVERY other door (${GM.DOORS.length - 1}) is refused by name, its link standing — the same row without it is written`, perDoor.map(([d, r]) => [d, r.code]));
+  const mixed = writeOf([{ kind: 'everyone' }, peerAll, peerOne]);
+  ok(!mixed.ok && mixed.code === 'bad_principal' && !mixed.row, 'a write holding the one form AND a refused one is refused whole', mixed);
   // mayAttach: a linked caller is never judged as `unknown-caller` (the holder's own key)
   const BP = require('../src/browser-profiles.js');
   const prof = (to) => ({ id: 'bp-0000000a', label: 'Shop', grantUse: { to, except: [] } });
@@ -373,6 +403,13 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
     ok(MB.mayAttach(prof([{ kind: 'everyone' }]), asLinked).ok, 'RED: the release\'s mayAttach (the holder\'s own key stands in) admits a linked holder under «All agents»');
     const ME = MP.load('src/browser-profiles.js', anchored(bsrc, '    if (!linked && K && U.who[0].id === K) return { ok: true, via: \'own\' };', '    if (K && U.who[0].id === K) return { ok: true, via: \'own\' };', 'own-guard-cut'), 'own-guard-cut');
     ok(ME.mayAttach(eph, { browserKey: 'bk-0a0b0c0d', peer: L1, conversationKeys: ['conv-b-1'] }).via === 'own', 'RED: without the guard a linked caller holding the key is «own» of the temporary browser');
+    // r7017's red: THE DOOR OPENED ONE FORM WIDER — a writer that lets a conversation of a link through (its standing link still read)
+    const wider = anchored(anchored(gsrc, "  if (e.of === 'conversation' || (e.key !== undefined && e.key !== null)) return 'one conversation of a linked VibeSpace is not written by this release — only all of its conversations; nothing was written';\n", '', 'one-form'),
+      "  if (e.of !== 'everyone') return `a linked VibeSpace entry", "  if (!PEER_OF.includes(e.of)) return `a linked VibeSpace entry", 'one-form-of');
+    const MW = MP.load('src/grant-model.js', wider, 'peer-writer-wider');
+    const wv = MW.validateWrite('browser-profile', 'bp-0000000a', { to: [peerOne] }, stands);
+    ok(wv.ok && wv.row.to[0].of === 'conversation' && wv.row.to[0].key === 'conv-b-1' && !MW.validateWrite('browser-profile', 'bp-0000000a', { to: [peerOne] }, {}).ok,
+      'RED: the writer opened one form wider stores a conversation of a link (the «refused by name: a conversation of a link» leg would be red)', wv);
   } finally { try { fs.rmSync(MP.dir, { recursive: true, force: true }); } catch { } }
 }
 
