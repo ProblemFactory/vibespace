@@ -10,7 +10,7 @@
  *     nothing lands: `cut`); a ROOM check (the caller's floor) before the first byte and every `roomEvery`; fs.promises only — it never
  *     holds the hub's loop, never reads a size setting or a floor itself, never deletes anything but its own temp (a purge's late
  *     landing excepted: what it made for a purged account it takes away again).
- *   THE FILE's RECORD (`f-<hex>.json` beside the file, kept also without the bytes): the identity, the display name, the vendor's
+ *   THE FILE's RECORD (`f-<hex>.record.json` beside the file, kept also without the bytes): the identity, the display name, the vendor's
  *     stated size, and the FINDS (r6592 A3), each its own field: kept / over / gone / removed — written by `mark`, read by `recordOf`.
  * The seam with unit 2 (lane bl-vault): /var/tmp/vibespace-lanes/int359/sched-1117/lines/nl-mounts-b5ab4-u1-seam.md (not in the tree).
  * Hub-only: the device agent never bundles it.
@@ -66,7 +66,8 @@ function layoutOf(root, { account, kind, conv, msg, msgAt, att, name, mime } = {
   const ext = extOf(name, mime);
   const leaf = ext ? `${base}.${ext}` : base;
   const convDir = path.join(root, a, c), msgDir = path.join(convDir, mo, m);
-  return { accountDir: path.join(root, a), convDir, msgDir, month: mo, file: path.join(msgDir, leaf), record: path.join(msgDir, `${base}.json`), rel: [a, c, mo, m, leaf].join('/') };
+  // the RECORD is `f-<hex>.record.json` — never a name a kept file can take (a vendor's «x.json» lands as f-<hex>.json: its own path)
+  return { accountDir: path.join(root, a), convDir, msgDir, month: mo, file: path.join(msgDir, leaf), record: path.join(msgDir, `${base}.record.json`), rel: [a, c, mo, m, leaf].join('/') };
 }
 
 function createChannelFiles({ root, purged = () => false, say = () => {}, roomEvery = ROOM_EVERY } = {}) {
@@ -247,7 +248,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     const list = await walkKept(String(account));
     let total = list.reduce((s, x) => s + x.bytes, 0);
     if (total <= limit) return { removed: 0, bytes: 0 };
-    const recPath = (f) => path.join(path.dirname(f), `${path.basename(f).split('.')[0]}.json`);
+    const recPath = (f) => path.join(path.dirname(f), `${path.basename(f).split('.')[0]}.record.json`);
     const rows = [];
     for (const x of list) { const r = await readRecord(recPath(x.file)); rows.push({ ...x, rec: r, at: Number(openedAt.get(x.file)) || (r && r.kept && Number(r.kept.at)) || 0 }); }
     rows.sort((a, b) => a.at - b.at);

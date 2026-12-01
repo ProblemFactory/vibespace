@@ -10943,7 +10943,7 @@ function create(deps = {}) {
     agentRefresh: ['refused', 'async', 'agent refresh → requestRefresh vendor fetch channels-engine.js:4924; convFor peek = not-found while held'],
     watch: ['refused', 'async', 'window heartbeat: marks watched/due + fires refresh and refreshConvCaps vendor asks channels-engine.js:4938; known not-found today'],
     loadOlder: ['refused', 'async', 'vendor e.adapter.older + the store’s prependRecords channels-engine.js:5034; known index.has, :4715 answers not-found while held today'],
-    keptStates: ['read', 'async', 'B-5ab4 unit 1: the attachments of a page with the finds of their kept files — the kept records only (fs.promises), never a vendor; paused or not, the records handed back as read'],
+    keptStates: ['allow', 'async', 'B-5ab4 unit 1: the attachments of a page with the finds of their kept files — the kept records only (fs.promises), never a vendor or a held file; it answers the records it was handed'],
     attachment: ['refused', 'async', 'cache miss falls back to vendor e.adapter.fetchAttachment + the store’s attachmentPut channels-engine.js:5241'],
     search: ['refused', 'async', 'refused while paused (no allow row): local the store’s search, no vendor channels-engine.js:7025; NOTE store readdirs every log on disk channel-store.js:1753: held ⇒ hits from the logs with null title'],
     searchVendor: ['refused', 'async', 'vendorSearch has NO index gate channels-engine.js:7236: a real vendor search runs while held today'],

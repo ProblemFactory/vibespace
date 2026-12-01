@@ -7,6 +7,7 @@
 //     name): the path leaves its folder / holds the peer's text
 //  ② a stream LANDS: its bytes, 0600 in a 0700 folder, the record's identity; the same file again ⇒ «already», nothing replaced;
 //     ②b its extension decided once: a lookup by another mime finds it by its record's path — RED: a second name made
+//     ②c a vendor's JSON file and its record: two names (f-<hex>.json, f-<hex>.record.json) — RED: the record over the file's bytes
 //  ③ a stream over its BOUND is cut: the temp removed, nothing lands — RED (no bound): the whole stream landed
 //  ④ the caller's ROOM: asked before the first byte and every `roomEvery`; «no» ⇒ held, the temp removed, nothing lands
 //  ⑤ a name another identity holds is REFUSED (link(2)), its bytes untouched — RED (rename(2) as the final step): replaced
@@ -75,6 +76,14 @@ const extScene = async (M) => { const r = scene(), F = M.createChannelFiles({ ro
 const e2 = await extScene(CF), e2r = await extScene(COMPUTED);
 ok(e2.found && e2.already && e2.names.length === 1 && !e2r.found && e2r.names.length === 2,
   `②b landed as «.png» (the adapter's mime), asked with the record's «image/*»: found by its record's own path, a second landing «already» — ONE file (${e2.names.join(', ')}) — RED (the lookup by the computed path): not found, a second name made (${e2r.names.join(', ')})`, JSON.stringify({ e2, e2r }));
+
+// ②c (the 4/n gate's find): a vendor's JSON file lands as f-<hex>.json — its RECORD has a name of its own (f-<hex>.record.json),
+// never the file's: the bytes stand as they came, the record reads back, the tally counts the file and not the record
+const SAME_NAME = require(MC.write(REL, anchored(SRC, "record: path.join(msgDir, `${base}.record.json`)", "record: path.join(msgDir, `${base}.json`)", 'the record named as a JSON file'), 'same-name'));
+const jsonScene = async (M) => { const r = scene(), F = M.createChannelFiles({ root: r }); const S = { ...ID, att: 'json_1', name: 'data.json', mime: 'application/json' }; const a = await F.put({ ...S, stream: chunks(['{"rows":[1,2,3]}']) }); const L = F.layoutOf(S); const g = await F.get(S); return { landed: !!a.landed, two: L.file !== L.record, bytes: fs.existsSync(L.file) ? fs.readFileSync(L.file, 'utf8') : null, rec: !!(g && g.record && g.record.id === 'json_1'), tally: await F.tallyOf(S.account) }; };
+const j2 = await jsonScene(CF), j2r = await jsonScene(SAME_NAME);
+ok(j2.landed && j2.two && j2.bytes === '{"rows":[1,2,3]}' && j2.rec && j2.tally.files === 1 && j2.tally.bytes === 16 && j2r.bytes !== '{"rows":[1,2,3]}',
+  `②c a vendor's «data.json» landed: its 16 bytes stand as they came, its record beside it under a name of its own, the tally ${j2.tally.files} file / ${j2.tally.bytes} bytes — RED (the record named as a JSON file): the file's bytes replaced by its record («${String(j2r.bytes).slice(0, 40)}»)`, JSON.stringify({ j2, j2r }));
 
 console.log('③ a stream over its bound');
 const NO_BOUND = require(MC.write(REL, anchored(SRC, "          if (bytes + b.length > bound) { out = { cut: { bound, bytes: bytes + b.length } }; break; }   // the iterator is returned: the body ends\n", '', 'no bound'), 'no-bound'));
