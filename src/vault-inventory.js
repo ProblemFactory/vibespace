@@ -63,7 +63,7 @@ const GROUP_IDS = Object.freeze(GROUPS.map((s) => s.store));
 const storeOf = (id) => GROUPS.find((s) => s.store === id) || null;
 /** NEVER SHOWN (int317): a machine's link token runs commands on that machine (an RCE credential) and a sealed file's key is
  *  infrastructure — both refused by name (`not_revealable`, audited); the relay token is the owner's own, shown like a key. */
-const NEVER_SHOWN_RE = /^(?:host|file):/;
+const NEVER_SHOWN_RE = /^(?:host|file|peer-link):/;   // row B-98ea: a linked VibeSpace's link secret is never shown either (the hub's own bearer)
 const revealableOf = (store, entry) => !(store === 'secrets' && NEVER_SHOWN_RE.test(String(entry || '')));
 const NEVER_SHOWN = 'Never shown — VibeSpace uses it itself';
 /** One engine secret entry `{ name, at }` → its raw row (NAMES and dates only: no cipher, so no length class either);
@@ -72,6 +72,8 @@ const SECRET_ROWS = Object.freeze([   // the entry name's shape → its row's fi
   { re: /^host:(.+)$/, field: 'token', kind: 'token', label: (rest, nameOf) => `Machine link token · ${nameOf(rest)}`, detail: NEVER_SHOWN },
   { re: /^frp:(token)$/, field: 'token', kind: 'token', label: () => 'Relay token', detail: '' },
   { re: /^file:(.+)$/, field: 'key', kind: 'secret-key', label: (rest) => `Sealed file key · ${rest}`, detail: NEVER_SHOWN },
+  // row B-98ea (lane bl-tests-chrome): a linked VibeSpace's link secret — this hub's own bearer of its asks; the row names the entry only
+  { re: /^peer-link:([\w.-]{1,160})$/, field: 'token', kind: 'token', label: (rest) => `Linked VibeSpace link secret · ${rest}`, detail: NEVER_SHOWN },   // ui-words: the Vault window words a hub secret's head and detail through t() (labelWord, t(row.detail)); zh / ja rows exist
   // design q-047 L1 (lane vault-totp): a two-step code — its row names the entry only (the issuer, the account and the
   // settings are the entry's VALUE: shown with the seed, behind 显示 — owner decision ① as amended); the code is its own door
   { re: /^totp:([\w.-]{1,120})$/, field: 'seed', kind: 'totp', label: (rest) => rest, detail: '' },

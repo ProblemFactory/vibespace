@@ -16810,4 +16810,5 @@ export default {
   "Allowed once — the agent's next try goes through": "已允许一次——智能体下一次尝试会通过",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
   "Refused — the agent is told on its next try": "已拒绝——智能体下一次尝试时会被告知",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
   'No stop was sent to «{name}» on {machine}: its start was never recorded — if it still runs there, end it on that machine.': '没有向 {machine} 上的「{name}」发送停止：它的启动从未被记录——如果它仍在那里运行，请在那台机器上结束它。',   // B-0bd4 U0 (lane bl-chat-c, r6725 / r6796 (2)): a stop refused — the record holds no birth; only what is known
+  "Linked VibeSpace link secret": "关联 VibeSpace 的链接密钥",   // row B-98ea (lane bl-tests-chrome): the Vault window's head of a peer-link entry
 };

@@ -120,6 +120,7 @@ const FAMILIES = Object.freeze([
       delete: NONE('unpairing the machine forgets it'), cli: NONE('no agent verb — VibeSpace uses it itself'), route: NONE('listed by the Vault window only — never shown, no door of its own'), words: NONE('the paired machine names it'), doc: 'the hub\'s `host:` / `frp:` entries' } }),
   // row B-98ea (lane bl-tests-chrome, 主开发 r6922 (3)): the asking side's link secret — this hub seals it at the person's «Add» and uses it
   // ITSELF as the bearer of its asks to the linked VibeSpace; no reveal, no agent door (the use law: an agent gets a reply and a receipt)
+  // ui-words: the kind's name in the census's own table (scripts/test-vault-kinds-census prints it) — no window draws a family's label
   fam({ id: 'peer-link', label: 'A linked VibeSpace\'s link secret', category: 'machines', stores: ['secrets'], entryRe: /^peer-link:/, sample: 'peer-link:census',
     surfaces: { request: NONE('the person pastes the other VibeSpace\'s code and presses Add — nobody types one in'), list: true, row: 'base', add: NONE('«Add a linked VibeSpace…» in the Agent browser panel makes it'), reveal: false, use: SYSTEM('this hub asks the linked VibeSpace with it — never handed to an agent'),
       delete: NONE('«Remove» on the linked VibeSpace\'s row in the Agent browser panel forgets it'), cli: NONE('no agent verb — VibeSpace uses it itself'), route: NONE('listed by the Vault window only — never shown, no door of its own'), words: NONE('the linked VibeSpace\'s own name names it'), doc: 'the hub\'s `peer-link:` entries' } }),

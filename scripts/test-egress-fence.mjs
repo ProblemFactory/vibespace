@@ -6,7 +6,7 @@
 // answer judged (one private answer refuses the lot), a 3xx answered but never followed, `lost` (sent, no answer) vs
 // `refused` (nothing left), the response cut at 64 KiB. Loopback stub servers only — no outbound network.
 // Run: node scripts/test-egress-fence.mjs
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -79,7 +79,7 @@ try {
   ok(!rN.ok && rN.code === 'bad-bounds' && rN.sent === false && !rN.address, 'row B-98ea: an unknown bound set is refused before anything resolves or leaves', rN);
   { const REPO = path.resolve(new URL('..', import.meta.url).pathname), MC = mutantCopies('egress-fence', REPO);
     const src = fs.readFileSync(path.join(REPO, 'src/egress-fence.js'), 'utf8'), from = 'command: Object.freeze({ timeoutMs: 75 * 1000, maxBytes: 512 * 1024 })';
-    const mut = src.split(from).length === 2 ? MC.load('src/egress-fence.js', src.replace(from, 'command: Object.freeze({ timeoutMs: FENCE_TIMEOUT_MS, maxBytes: FENCE_MAX_BYTES })'), 'command-as-reply') : null;
+    const mut = MC.load('src/egress-fence.js', anchored(src, from, 'command: Object.freeze({ timeoutMs: FENCE_TIMEOUT_MS, maxBytes: FENCE_MAX_BYTES })', 'command-as-reply'), 'command-as-reply');
     ok(!!mut && mut.boundsOf({ bounds: 'command' }).maxBytes === 65536, 'RED: a copy whose `command` set is the reply\'s reads 64 KiB of a command (the leg above can fail)'); }
 } catch (e) { fail++; console.error('  ✗ threw:', e.stack || e.message); }
 finally { for (const s of [okSrv, second, redir, silent, huge, notFound]) { try { s.closeAllConnections && s.closeAllConnections(); s.close(); } catch { } } }
