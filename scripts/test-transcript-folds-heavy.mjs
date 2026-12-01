@@ -66,7 +66,7 @@ console.log(`the made-up transcripts: claude ${fs.statSync(FC).size} bytes, code
 
 // ── (a) + (b): THE REAL POOL ──
 const P = C.transcriptPool();
-const ops = [];
+const ops = [], figures = [];   // the measuring run's table (lane bl-tests-a): said again in the LAST line, which the kit keeps on a green run
 { const call = P.call.bind(P); P.call = (op, payload, opts) => { const t = performance.now(); return call(op, payload, opts).finally(() => ops.push({ op, fp: payload && payload.fp, page: !!(opts && opts.page), ms: performance.now() - t })); }; }
 const small = path.join(DIR, (() => { for (let k = 0; ; k++) if (FOLDS.laneOf(path.join(DIR, `shown-${k}.jsonl`)) === FOLDS.laneOf(FX)) return `shown-${k}.jsonl`; })());
 fs.writeFileSync(small, claudeBlock(0));
@@ -83,6 +83,7 @@ for (const [name, fp, backend] of [['claude', FC, 'claude'], ['codex', FX, 'code
   const mine = ops.slice(before).filter((x) => x.fp === fp), longest = Math.max(...mine.map((x) => x.ms));
   const st = await P.lane(FOLDS.laneOf(fp)).call('folds', { fp, backend, q: { kind: 'status' } });
   const gib = fs.statSync(fp).size / GiB;
+  figures.push(`${name} ${gib.toFixed(2)} GiB: ${mine.length} pages, longest ${Math.round(longest)} ms, ${Math.round(ms / 1000)} s, folds ${(st.counted / MiB / gib).toFixed(2)} MiB a GiB (${st.indexed && st.indexed.lines} lines, ${st.turns && st.turns.count} turns), heap ${st.heap != null ? (st.heap / MiB).toFixed(1) : '?'} MiB`);
   console.log(`  · ${name}: ${mine.length} ops (pages), ${Math.round(ms / 1000)} s in all, the longest page ${Math.round(longest)} ms; folds kept ${(st.counted / MiB).toFixed(2)} MiB for ${gib.toFixed(2)} GiB (${(st.counted / MiB / gib).toFixed(2)} MiB a GiB): ${st.indexed && st.indexed.lines} lines, ${st.turns && st.turns.count} turns; the worker's heap ${st.heap != null ? (st.heap / MiB).toFixed(1) + ' MiB' : '?'}`);
   ok(!got.e && Array.isArray(got.r) && got.r.length > 1000 && mine.length > 16 && longest < 60000 && P.lane(FOLDS.laneOf(fp)).stats().restarts === 0,
     `(a) ${name}: folded in ${mine.length} pages of at most 64 MiB, the longest ${Math.round(longest)} ms, no deadline met (${got.r ? got.r.length : 0} turns)${got.e ? ` — ${got.e.code}: ${got.e.message}` : ''}`);
@@ -97,6 +98,7 @@ C._setTranscriptPoolForTest({ inPlace: true, call: async (op, payload) => (await
   const h = monitorEventLoopDelay({ resolution: 10 }); h.enable();
   const t = performance.now(); const turns = await C.scanJsonlUserTurnsAsync(FC, 'claude'); const ms = performance.now() - t;
   h.disable(); const maxMs = h.max / 1e6;
+  figures.push(`in place: ${Math.round(ms / 1000)} s, longest turn ${Math.round(maxMs)} ms`);
   ok(maxMs < 250 && J(turns) === J(workerTurns), `(c) in place (a device agent's own loop): the 1 GiB claude pass in ${Math.round(ms / 1000)} s, its longest loop turn ${Math.round(maxMs)} ms (under 250 ms); its turns equal the lanes'`);
 }
 // RED: the release's in-place road (its scan, one synchronous call) on the same file
@@ -111,5 +113,5 @@ if (R) {
   ok(maxMs > 1000 && J(turns) === J(workerTurns), `(c) RED (the release's in-place road): one turn of ${Math.round(maxMs)} ms — and the same turns`);
 }
 C._setTranscriptPoolForTest(null);
-console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
+console.log(fail ? `✗ ${fail} failed, ${pass} passed · ${figures.join(' · ')}` : `ALL PASS (${pass}) · ${figures.join(' · ')}`);
 process.exit(fail ? 1 : 0);

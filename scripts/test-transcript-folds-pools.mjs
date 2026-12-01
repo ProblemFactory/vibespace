@@ -95,6 +95,9 @@ const inLane = (lane, tag) => { for (let k = 0; ; k++) { const p = path.join(DIR
 FOLDS._setForTest({ chunk: 16 * KiB });   // this thread's folds read in 16 KiB chunks (a pass of a few hundred KiB is many reads)
 
 // ── THE REAL POOLS: the lanes, their pages, their deadlines ──
+// the pools' workers and their respawn timers are unref'd by design (a pool never holds a process open): while a leg waits on a
+// worker that is starting again, THIS keeps the suite's own process alive (the kit read an unsettled await without it)
+const keepAlive = setInterval(() => { }, 1000);
 const TWP = path.join(REPO, 'src/transcript-worker.js');
 const FOLD_LANE = { resourceLimits: { maxOldGenerationSizeMb: 96 }, hungMs: 0 };
 ok(CX_SRC.includes("laneFor: (op, p) => (FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null),") && CX_SRC.includes('laneOpts: { fold: FOLD_LANE, fold2: FOLD_LANE, history: {') && CX_SRC.includes("const FOLD_LANE = { resourceLimits: { maxOldGenerationSizeMb: 96 }, hungMs: 0 };"),
@@ -134,9 +137,10 @@ console.log('F8 the hung page');
   ok(!!err && err.code === 'transcript_reader_restarting' && err.storageHung === true && lane.stats().restarts === 1 && !P._hungOf({ fp }, 'lineRange', 0) && seen.filter((x) => x.fp === fp).length === 1,
     `F8 a page held past its deadline: refused as the STORAGE's (storageHung ${err && err.storageHung}), its lane's worker replaced (${lane.stats().restarts}), the hung memory unwritten, the driver asked no more (${seen.filter((x) => x.fp === fp).length} op)`);
   const XC = loadAt(CX_PATH, anchored(CX_SRC, 'catch (e) { if (e && e.deadline === true) e.foldPage = true; throw e; }', 'catch (e) { if (e && e.deadline === true && n < 2) { e.foldPage = true; continue; } throw e; }', 'a driver that asks again after a deadline'));
-  const P2 = mkPool(SF, 'folds-f8-red', { lineRange: 600 }); XC._setTranscriptPoolForTest(P2); XC._setPageForTest({ bytes: 16 * KiB, ms: 60000, chunk: 16 * KiB, holdMs: 1500 });
+  const seen2 = [], P2 = counted(mkPool(SF, 'folds-f8-red', { lineRange: 600 }), seen2); XC._setTranscriptPoolForTest(P2); XC._setPageForTest({ bytes: 16 * KiB, ms: 60000, chunk: 16 * KiB, holdMs: 1500 });
   const fq = fileOf(claudeText(0, 30)); try { await XC.readJsonlLineRangeAsync(fq, 0, 5); } catch { }
-  ok(P2.lane(FOLDS.laneOf(fq)).stats().restarts >= 2, `F8 RED CONTROL — a driver that asks again after a deadline ends another worker (${P2.lane(FOLDS.laneOf(fq)).stats().restarts} ended)`);
+  const asks2 = seen2.filter((x) => x.fp === fq).length;
+  ok(asks2 >= 2, `F8 RED CONTROL — a driver that asks again after a deadline sends the hung page again (${asks2} asks; its lane's workers ended: ${P2.lane(FOLDS.laneOf(fq)).stats().restarts})`);
   P2.close(); C._setPageForTest(null); C._setTranscriptPoolForTest(null); P.close();
 }
 
@@ -206,5 +210,6 @@ console.log('F10 one worker a file');
   Q.close();
 }
 
+clearInterval(keepAlive);
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
