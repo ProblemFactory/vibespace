@@ -42,7 +42,7 @@ const ID = (...parts) => parts.map(String).join('\n');
 function extOf(name, mime) {
   const n = String(name || '');
   const dot = n.lastIndexOf('.');
-  if (dot > 0 && dot < n.length - 1) { const e = n.slice(dot + 1).toLowerCase(); if (/^[a-z0-9]{1,8}$/.test(e)) return e; }
+  if (dot > 0 && dot < n.length - 1) { const e = n.slice(dot + 1); if (/^[A-Za-z0-9]{1,8}$/.test(e)) return e.toLowerCase(); }   // tested BEFORE lowercasing: a look-alike that lowercases to ASCII (the Kelvin sign → «k») never passes
   return MIME_EXT[String(mime || '').toLowerCase().split(';')[0].trim()] || '';
 }
 /** The month level (r6592 A4): digits the hub formats from the record's own time, UTC; `no-time` for a record without one. */
@@ -72,15 +72,17 @@ function layoutOf(root, { account, kind, conv, msg, msgAt, att, name, mime } = {
 
 function createChannelFiles({ root, purged = () => false, say = () => {}, roomEvery = ROOM_EVERY } = {}) {
   if (!root) throw new Error('channel-files: no root');
-  let seq = 0;
   const where = '[channels] a kept file';
   const sameIdentity = (r, s) => !!r && r.id === String(s.att) && r.msg === String(s.msg) && r.conv === String(s.conv) && r.account === String(s.account);
   const unlinkQuiet = async (p) => { try { await fs.promises.unlink(p); } catch { /* gone already */ } };
+  // A PURGE THAT LANDED WHILE A WRITER WORKED (the fresh read's should 5): the account's WHOLE kept folder goes again — the files, the
+  // records and the index files with a peer's words (the purge's own look ran before this writer made them)
+  const dropLate = async (L, account) => { try { await fs.promises.rm(L.accountDir, { recursive: true, force: true }); } catch (e) { say(`${where}: what a writer made after its account's purge could not go (${(e && e.code) || 'failed'})`); } tallies.delete(String(account)); };
   async function readRecord(p) {
     try { return JSON.parse(await fs.promises.readFile(p, 'utf8')); }
     catch (e) { if (e && (e.code === 'ENOENT' || e instanceof SyntaxError)) return null; throw e; }
   }
-  const writeSmall = (final, obj) => FC.renameSyncedAsync(`${final}.tmp-${process.pid}-${++seq}`, final, JSON.stringify(obj, null, 1), { mode: 0o600, where, say });
+  const writeSmall = (final, obj) => FC.renameSyncedAsync(`${final}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`, final, JSON.stringify(obj, null, 1), { mode: 0o600, where, say });
   const blank = (s, L) => ({
     v: 1, id: String(s.att), msg: String(s.msg), conv: String(s.conv), account: String(s.account), kind: kindOf(s.kind),
     name: s.name == null ? null : String(s.name).slice(0, 256), mime: s.mime == null ? null : String(s.mime).slice(0, 128),
@@ -129,7 +131,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     const prior = await get(s);
     if (prior && prior.file) { return { landed: true, file: prior.file, bytes: prior.record.kept.bytes, record: prior.record, already: true }; }
     await folders(L, s);
-    const tmp = path.join(L.msgDir, `.part-${process.pid}-${++seq}`);
+    const tmp = path.join(L.msgDir, `.part-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);   // never a name a restarted process (the same pid) meets again
     const fh = await fs.promises.open(tmp, 'wx', 0o600);
     let bytes = 0, out = null, open = true;
     try {
@@ -147,17 +149,23 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
       if (!out) { try { await fh.sync(); } catch (e) { if (!FC.syncUnsupportedLands(e, where, say)) throw e; } }
       open = false; await fh.close();
       if (out) { await unlinkQuiet(tmp); return out; }
-      if (purged(account)) { await unlinkQuiet(tmp); return { gone: true }; }
+      if (purged(account)) { await unlinkQuiet(tmp); await dropLate(L, account); return { gone: true }; }
+      // THE RECORD BEFORE THE NAME (the fresh read's MUST 2): a file that took its name and then lost its record write (a full disk,
+      // a restart) stood with no record — every later open fetched it again and met «kept-name-stands» for good. Now the identity
+      // is on disk first: such a file is THIS identity's, met as «already» and its record completed by the next landing
+      if (!(await readRecord(L.record))) await writeSmall(L.record, blank(s, L));
       const how = await landName(tmp, L, s);
       await unlinkQuiet(tmp);
       if (how === 'stands') return { stands: true };
       const rec = { ...(await readRecord(L.record) || blank(s, L)) };
       if (how === 'landed' || !rec.kept) rec.kept = { bytes, at: Date.now() };
       rec.removed = null;
+      rec.gone = null;   // its body came now: the platform serves it (a «no longer served» said before is over)
+      rec.rel = L.rel; rec.month = L.month;   // where it stands NOW (a record first written by a find named the part's leaf)
       if (s.name != null) rec.name = String(s.name).slice(0, 256);
       rec.at = Date.now();
       await writeSmall(L.record, rec);
-      if (purged(account)) { await unlinkQuiet(L.file); await unlinkQuiet(L.record); return { gone: true }; }   // a purge landed meanwhile: what this made goes again
+      if (purged(account)) { await dropLate(L, account); return { gone: true }; }   // a purge landed meanwhile: what this made goes again
       if (how === 'landed') tallyAdd(account, 1, bytes);
       return { landed: true, file: L.file, bytes: how === 'already' ? (rec.kept && rec.kept.bytes) || bytes : bytes, record: rec, ...(how === 'already' ? { already: true } : {}) };
     } catch (e) {
@@ -175,9 +183,16 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     await fs.promises.mkdir(L.msgDir, { recursive: true, mode: 0o700 });
     const rec = { ...(await readRecord(L.record) || blank(s, L)) };
     rec[keys[0]] = { ...(find[keys[0]] || {}), at: Date.now() };
-    if (keys[0] === 'removed' && rec.kept) { tallyAdd(s.account, -1, -(Number(rec.kept.bytes) || 0)); rec.kept = null; }
+    if (keys[0] === 'removed' && rec.kept) {   // REMOVED means its bytes go: the file with it (the tally follows the disk, never a count alone)
+      const at = rec.rel && /^[a-z0-9.\/-]+$/.test(rec.rel) && !rec.rel.includes('..') ? path.join(root, rec.rel) : L.file;
+      let went = true;
+      try { await fs.promises.unlink(at); } catch (e) { went = false; if (!e || e.code !== 'ENOENT') throw e; }
+      if (went) tallyAdd(s.account, -1, -(Number(rec.kept.bytes) || 0));
+      rec.kept = null;
+    }
     rec.at = Date.now();
     await writeSmall(L.record, rec);
+    if (purged(String(s.account))) { await dropLate(L, s.account); return null; }
     return rec;
   }
   async function recordOf(s) { return readRecord(layoutOf(root, s).record); }
@@ -202,18 +217,23 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     try { st = await fs.promises.lstat(from); } catch (e) { return `stays:${(e && e.code) || 'gone'}`; }
     if (!st.isFile()) return 'stays:not-a-file';
     await folders(L, s);
+    if (!(await readRecord(L.record))) await writeSmall(L.record, blank(s, L));   // the record BEFORE the name (as put)
+    let fresh = true;
     try { await fs.promises.link(from, L.file); }
     catch (e) {
       if (!e || e.code !== 'EEXIST') return `stays:${(e && e.code) || 'link'}`;
       if (!sameIdentity(await readRecord(L.record), s)) return 'stays:stands';
+      fresh = false;   // this identity's file stood already (counted by the tally when it landed)
     }
     const rec = { ...(await readRecord(L.record) || blank(s, L)) };
     rec.kept = { bytes: st.size, at: Number.isFinite(Number(at)) && at ? Number(at) : Date.now() };
     if (s.name != null) rec.name = String(s.name).slice(0, 256);
     rec.at = Date.now();
+    rec.rel = L.rel; rec.month = L.month;
     await writeSmall(L.record, rec);
+    if (purged(String(s.account))) { await dropLate(L, s.account); return 'stays:purged'; }
     try { await fs.promises.unlink(from); } catch (e) { if (!e || e.code !== 'ENOENT') say(`${where}: the old cache's name could not go after its move (${(e && e.code) || 'failed'}) — the file has both names`); }
-    tallyAdd(s.account, 1, st.size);
+    if (fresh) tallyAdd(s.account, 1, st.size);
     return 'moved';
   }
   // THE TALLY (lane bl-vault's account card: «Attachments kept: N files · X GB») — per account, walked ONCE off the loop at its first
@@ -228,6 +248,10 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
       for (const n of names) {
         const q = path.join(d, n.name);
         if (n.isDirectory()) { if (depth < 3) await walk(q, depth + 1); continue; }
+        if (n.isFile() && n.name.startsWith('.part-') && !n.name.startsWith(`.part-${process.pid}-`)) {   // a temp an ENDED process left (a restart mid-landing): it goes
+          try { await fs.promises.unlink(q); } catch (e) { if (!e || e.code !== 'ENOENT') say(`${where}: a temp left by an ended process could not go (${(e && e.code) || 'failed'})`); }
+          continue;
+        }
         if (!n.isFile() || !KEPT_NAME.test(n.name)) continue;
         try { const st = await fs.promises.lstat(q); out.push({ file: q, bytes: st.size }); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
       }
@@ -237,6 +261,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
   }
   async function tallyOf(account) {
     const k = String(account);
+    if (purged(k)) { tallies.delete(k); return { files: 0, bytes: 0 }; }
     for (;;) {
       const v = tallies.get(k);
       if (v && !(v instanceof Promise)) return { files: v.files, bytes: v.bytes };
@@ -254,7 +279,18 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
   /** A PERSON's STORAGE LIMIT (r6592 A6): beyond `limit` bytes the least recently opened kept files go — the time this process last
    *  served one (`openedAt`, never written), else its landing — each said on its record (`removed`: by the limit); without a limit
    *  (none set: the default) nothing is EVER removed. → { removed, bytes } */
-  async function trimTo(account, limit, openedAt = new Map()) {
+  //  ONE AT A TIME per account (the fresh read's should 1: two landings' trims removed one file twice in the count); `spare` = files
+  //  never removed by this trim — the one just landed and those served in the last minute (its MUST 4: a 90 MB open under a 64 MB
+  //  number removed itself, and a file between its stat and its read went from under the route)
+  const trimming = new Map();
+  function trimTo(account, limit, openedAt = new Map(), { spare = null } = {}) {
+    const k = String(account);
+    const run = (trimming.get(k) || Promise.resolve()).catch(() => null).then(() => trimOnce(k, limit, openedAt, spare));
+    const tail = run.catch(() => null).finally(() => { if (trimming.get(k) === tail) trimming.delete(k); });
+    trimming.set(k, tail);
+    return run;
+  }
+  async function trimOnce(account, limit, openedAt, spare) {
     if (!Number.isFinite(Number(limit)) || Number(limit) <= 0) return { removed: 0, bytes: 0 };
     const list = await walkKept(String(account));
     let total = list.reduce((s, x) => s + x.bytes, 0);
@@ -266,9 +302,14 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     const out = { removed: 0, bytes: 0 };
     for (const x of rows) {
       if (total <= limit) break;
-      try { await fs.promises.unlink(x.file); } catch (e) { if (!e || e.code !== 'ENOENT') { say(`${where}: a file over the person's limit could not go (${(e && e.code) || 'failed'})`); continue; } }
-      if (x.rec) { const r2 = { ...x.rec, kept: null, removed: { by: 'limit', at: Date.now() }, at: Date.now() }; try { await writeSmall(recPath(x.file), r2); } catch (e) { say(`${where}: a removal by the person's limit could not be written on its record (${(e && e.code) || 'failed'})`); } }
+      if (spare && spare.has(x.file)) continue;
+      try { await fs.promises.unlink(x.file); } catch (e) {
+        if (e && e.code === 'ENOENT') { total -= x.bytes; continue; }   // gone meanwhile (another road): not this trim's removal
+        say(`${where}: a file over the person's limit could not go (${(e && e.code) || 'failed'})`); continue;
+      }
       total -= x.bytes; out.removed++; out.bytes += x.bytes; tallyAdd(account, -1, -x.bytes);
+      const cur = await readRecord(recPath(x.file)).catch(() => null);   // the record AS IT IS NOW (a find written meanwhile is kept)
+      if (cur) { try { await writeSmall(recPath(x.file), { ...cur, kept: null, removed: { by: 'limit', at: Date.now() }, at: Date.now() }); } catch (e) { say(`${where}: a removal by the person's limit could not be written on its record (${(e && e.code) || 'failed'})`); } }
     }
     return out;
   }
@@ -279,7 +320,9 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     try { names = await fs.promises.readdir(root); } catch (e) { if (e && e.code === 'ENOENT') return []; throw e; }
     return names.filter((n) => n.endsWith(tail) && /^[a-z][a-z0-9]{0,15}-[0-9a-f]{12}$/.test(n)).map((n) => path.join(root, n));
   }
-  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get, accountDirs, adopt, tallyOf, trimTo };
+  /** An account purged: its tally goes (a re-added id counts again from its own walk). */
+  function forget(account) { tallies.delete(String(account)); tallyStale.delete(String(account)); }
+  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get, accountDirs, adopt, tallyOf, trimTo, forget };
 }
 
 module.exports = { createChannelFiles, layoutOf, extOf, monthOf, kindOf, MIME_EXT, NO_HARD_LINK, ROOM_EVERY };

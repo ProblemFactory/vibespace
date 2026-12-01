@@ -3066,6 +3066,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  a stream (the messages its files name, nothing else parsed), a yield between files. NEVER a delete of bytes, NEVER a copy across
    *  file systems (files.adopt: link(2) or it STAYS); a sidecar with no message (a bare id) or a message the log does not hold STAYS
    *  — the old look-up still finds it. A moved file's old sidecar goes with it. → { moved, stayed } */
+  const filesMovedLedger = path.join(dir, 'files-moved.json');
+  /** the old cache's move already recorded in its ledger (read off the loop; an unreadable ledger is «not yet»: the runner says why) */
+  async function oldAttachmentsMoved(id) {
+    try { const j = JSON.parse(await fs.promises.readFile(filesMovedLedger, 'utf-8')); return !!(j && j.applied && j.applied[id]); } catch { return false; }
+  }
   async function moveOldAttachments({ accounts = [], convsOf = () => [] } = {}) {
     const out = { moved: 0, stayed: 0 };
     const yieldNow = () => new Promise((r) => setImmediate(r));
@@ -3110,7 +3115,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           if (!r0) { out.stayed++; continue; }
           const part = Array.isArray(r0.attachments) ? r0.attachments.find((a) => a && String(a.id) === String(meta.id)) : null;
           const spec = { account: String(acct.id), kind: acct.kind, conv: convId, msg: String(meta.msg), msgAt: r0.at, att: String(meta.id), name: meta.name || (part && part.name) || null, mime: meta.mime || (part && part.mime) || null, stated: part && part.bytes != null && Number.isFinite(Number(part.bytes)) ? Number(part.bytes) : null };
-          const how = await files.adopt(spec, path.join(cDir, n.slice(0, -5)), { at: meta.at || null });
+          let how;
+          try { how = await files.adopt(spec, path.join(cDir, n.slice(0, -5)), { at: meta.at || null }); }
+          catch (e) { how = `stays:${(e && e.code) || 'error'}`; console.warn(`[channels] ${acct.id}: an old cached file could not move (${(e && e.code) || 'failed'}) — it stays where it is, the old look-up finds it`); }   // one file never stalls the move
           if (how === 'moved') { out.moved++; try { await fs.promises.unlink(path.join(cDir, n)); } catch (e) { if (!e || e.code !== 'ENOENT') console.warn(`[channels] ${acct.id}: a moved file's old record could not go (${(e && e.code) || 'failed'})`); } }
           else if (how !== 'kept-already') out.stayed++;
         }
@@ -3946,6 +3953,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       if (again.state === 'left') r[k] = r[k].state === 'left' ? r[k] : again; else if (r[k].state === 'left') r[k] = { state: 'removed' };
     }
     const NAMES = { logs: `msgs/${seg}`, files: `attachments/${seg}`, own: seg };
+    for (const k of Object.keys(folders)) if (k.startsWith('kept')) NAMES[k] = `${OWN_FOLDERS.files}/${path.basename(folders[k])}`;   // B-5ab4 unit 1: a kept folder left is named
+    files.forget(adapterId);
     const left = Object.keys(folders).filter((k) => r[k].state === 'left').map((k) => ({ what: k, folder: NAMES[k], code: r[k].code }));
     // the mark REMEMBERS what is left (by kind and code) for the panel's line — or ends; never written while it is held (L4), and a
     // failed write is ANSWERED (markUnwritten), never a rejection after the record and folders are gone
@@ -3973,7 +3982,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   return {
     rootClosed,   // the root closed to other accounts: resolves true once it is (or already was), false when the filesystem refused (said once)
     dir, indexFile, adaptersFile, auditFile, archiveDir, outboxFile, groupsFile, aliasesFile, logPath, purgeAccount, purgeBegin, purgeNotBegun, pendingList, joinedOf, purgeRunning,
-    files, moveOldAttachments,   // B-5ab4 step 3 part B unit 1: the kept files (src/channel-files.js) and the old cache's one move
+    files, moveOldAttachments, oldAttachmentsMoved, filesMovedLedger,   // B-5ab4 step 3 part B unit 1: the kept files (src/channel-files.js) and the old cache's one move
     // `blocked()` = the refusal sentence while a family's file could not be set aside (null = writable)
     index: {
       // B-526c × B-360d unit 1 (主开发 r1765): a row has LANDED exactly when its own change is on disk by the road that carries it —

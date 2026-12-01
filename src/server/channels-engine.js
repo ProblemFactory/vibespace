@@ -352,7 +352,9 @@ const ENGINE_BOUNDS = {
   'channels.agentRefreshFloorSec': { dflt: 20, min: 5, max: 900 },
   'channels.agentBudgetSharePct': { dflt: 25, min: 5, max: 100 },
   'channels.historyPageSize': { dflt: 50, min: 10, max: 200 },
-  'channels.attachmentBudgetMB': { dflt: 5120, min: 64, max: 102400 },
+  // B-5ab4 unit 1 (r6592 A6; the fresh read's MUST 1): the person's storage limit — NONE by default and at 0 (nothing is ever
+  // removed); the schema's row says the same (a 5120 / 64 row here clamped a typed 0 to 64 MB and removed the kept files beyond it)
+  'channels.attachmentBudgetMB': { dflt: 0, min: 0, max: 102400 },
   // lane channel-threads (spec §3.7, drain rule 20): the reaction list calls a reader may cause per account per
   // minute (0 = never list — events only), how long a fetched list is fresh, the per-thread walk floor
   'channels.reactionsPerMin': { dflt: 20, min: 0, max: 600 },
@@ -6004,7 +6006,7 @@ function create(deps = {}) {
     // B-5ab4 step 3 part B unit 1 (lane nl-mounts, 主开发 r6565 / r6592 / r6654): A FILE KEPT FOR GOOD under the layout the hub names
     // (store.files, src/channel-files.js) is served FIRST — found by the record the vendor's message names (its own time: the month
     // level; its part: the display name), never by a vendor's text in a path; what is fetched lands through the streamed door
-    const specOf = (r0) => { const part = r0 && Array.isArray(r0.attachments) ? r0.attachments.find((a) => a && String(a.id) === String(attId)) : null; return part && store.files ? { account: adapterId, kind: rec.kind, conv: convId, msg: String(r0.vendorId), msgAt: r0.at, att: String(attId), name: peerName(part.name, 256) || null, mime: part.mime || null, stated: Number.isFinite(Number(part.bytes)) && part.bytes != null ? Number(part.bytes) : null, author: r0.author && r0.author.name } : null; };
+    const specOf = (r0) => { const part = r0 && Array.isArray(r0.attachments) ? r0.attachments.find((a) => a && String(a.id) === String(attId)) : null; return part && store.files ? { account: adapterId, kind: rec.kind, convTitle: conversationName(adapterId, convId), conv: convId, msg: String(r0.vendorId), msgAt: r0.at, att: String(attId), name: peerName(part.name, 256) || null, mime: part.mime || null, stated: Number.isFinite(Number(part.bytes)) && part.bytes != null ? Number(part.bytes) : null, author: r0.author && r0.author.name } : null; };
     const keptSpec = scope ? specOf((typeof store.findRecord === 'function' ? store.findRecord(adapterId, convId, scope) : null) || shownCarrier(adapterId, convId, attId, msg)) : null;   // the saved copy, else what a vendor read SHOWED (B-5f20)
     const kept = keptSpec ? await store.files.get(keptSpec) : null;
     if (kept && kept.file) noteOpened(kept.file);
@@ -6018,7 +6020,9 @@ function create(deps = {}) {
         // removed its temp); a person's Retry asks again at once (no remembered refusal for a broken body)
         if (err instanceof ChannelError) return { ok: false, code: err.code, error: String(err.message || err.code) };
         if (err && (err.code === 'ENOSPC' || err.code === 'EDQUOT')) return { ok: false, code: 'disk-low', error: 'the disk is full — the attachment was not kept' };
-        throw err;
+        // any other refusal of the disk (a read-only or refused folder, an I/O error): said in words, the path in the hub's log only
+        log.warn(`[channels] ${adapterId}/${convId}: an attachment could not be kept: ${(err && err.message) || err}`);
+        return { ok: false, code: 'store-error', error: `the attachment could not be kept on this hub (${(err && err.code) || 'error'})` };
       }
       if (L.gone) return { ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' };
       if (L.cut) return { ok: false, code: 'too-large', cut: L.cut, error: `the attachment is larger than ${Math.round(L.cut.bound / 1048576)} MB — nothing was kept` };
@@ -6026,7 +6030,8 @@ function create(deps = {}) {
       if (L.stands) return { ok: false, code: 'kept-name-stands', error: 'another file holds this attachment\'s place — nothing was replaced' };
       noteOpened(L.file);
       const lim = attachmentBudgetBytes();   // a person's number: beyond it the least recently opened go (r6592 A6); none: nothing ever
-      if (!L.already && Number.isFinite(lim)) store.files.trimTo(adapterId, lim, keptOpenedAt).then((x) => { if (x.removed) log.log(`[channels] ${adapterId}: over the attachment limit — ${x.removed} least recently opened file(s) removed`); }, (e) => log.warn(`[channels] ${adapterId}: the attachment limit could not be kept: ${(e && e.code) || e}`));
+      const spareOf = () => { const s = new Set([L.file]); const recent = now() - 60000; for (const [f, at] of keptOpenedAt) if (at >= recent) s.add(f); return s; };   // never the file just landed, nor one served this minute
+      if (!L.already && Number.isFinite(lim)) store.files.trimTo(adapterId, lim, keptOpenedAt, { spare: spareOf() }).then((x) => { if (x.removed) log.log(`[channels] ${adapterId}: over the attachment limit — ${x.removed} least recently opened file(s) removed`); }, (e) => log.warn(`[channels] ${adapterId}: the attachment limit could not be kept: ${(e && e.code) || e}`));
       return { ok: true, file: L.file, meta: { id: String(attId), msg: String(spec.msg), name: L.record.name, mime: L.record.mime, bytes: L.bytes, at: L.record.at }, cached: false, kept: true, source };
     };
     // a file cached under the bare id before the key named the message is the owner's window's still (it opens what it
@@ -6158,20 +6163,20 @@ function create(deps = {}) {
   async function keptStates(adapterId, convId, records) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
     if (!rec || !store.files || !Array.isArray(records)) return records;
-    const out = [];
-    for (const r of records) {
-      if (!r || !Array.isArray(r.attachments) || !r.attachments.length) { out.push(r); continue; }
-      const atts = [];
-      for (const a of r.attachments) {
-        let ks = null;
-        if (a && a.role !== 'body' && a.id != null) {
-          try { const kr = await store.files.recordOf({ account: adapterId, kind: rec.kind, conv: convId, msg: String(r.vendorId), msgAt: r.at, att: String(a.id) }); if (kr) ks = { kept: kr.kept || null, over: kr.over || null, gone: kr.gone || null, removed: kr.removed || null }; } catch (e) { log.warn(`[channels] ${adapterId}/${convId}: a kept file's record could not be read (${(e && e.code) || e})`); }
-        }
-        atts.push(ks ? { ...a, keptState: ks } : a);
+    // the records' small reads EIGHT AT A TIME (the fresh read's should 11: one after another, a page of 200 waited on each)
+    const asks = [];
+    records.forEach((r, i) => { if (r && Array.isArray(r.attachments)) r.attachments.forEach((a, j) => { if (a && a.role !== 'body' && a.id != null) asks.push({ i, j, spec: { account: adapterId, kind: rec.kind, conv: convId, msg: String(r.vendorId), msgAt: r.at, att: String(a.id) } }); }); });
+    const found = new Map();
+    let next = 0;
+    const worker = async () => {
+      while (next < asks.length) {
+        const q = asks[next++];
+        try { const kr = await store.files.recordOf(q.spec); if (kr) found.set(`${q.i}/${q.j}`, { kept: kr.kept || null, over: kr.over || null, gone: kr.gone || null, removed: kr.removed || null }); } catch (e) { log.warn(`[channels] ${adapterId}/${convId}: a kept file's record could not be read (${(e && e.code) || e})`); }
       }
-      out.push({ ...r, attachments: atts });
-    }
-    return out;
+    };
+    await Promise.all(Array.from({ length: Math.min(8, asks.length) }, worker));
+    if (!found.size) return records;
+    return records.map((r, i) => (r && Array.isArray(r.attachments) && r.attachments.some((a, j) => found.has(`${i}/${j}`)) ? { ...r, attachments: r.attachments.map((a, j) => (found.has(`${i}/${j}`) ? { ...a, keptState: found.get(`${i}/${j}`) } : a)) } : r));
   }
 
   // ══ lane message-facts (B-f066, design 007 S5): THE FACTS OF A MESSAGE STORED BEFORE THEM ═══════════════
@@ -10773,10 +10778,12 @@ function create(deps = {}) {
     // own runner with its own ledger beside the store (never the boot's file), at most once, a failure retried at the next start;
     // off the loop in small steps (src/channel-store.js moveOldAttachments); never a delete of bytes, never a copy across disks
     if (typeof store.moveOldAttachments === 'function') {
-      track(Promise.resolve().then(() => require('../migration-runner.js').runMigrations({
-        ledgerPath: path.join(store.dir, 'files-moved.json'), log: (l) => log.log(l), warn: (l) => log.warn(l),
-        migrations: [{ id: '2026-11-b5ab4-old-attachments-kept', note: 'the old attachment cache moved into the kept files\' layout (B-5ab4 step 3 part B unit 1)',
-          run: () => store.moveOldAttachments({ accounts: adapterRecords().adapters.map((r) => ({ id: r.id, kind: r.kind })), convsOf: (id) => { const rows = store.index.rows(), out = []; for (const k in rows) { const en = rows[k]; if (en && en.adapterId === id) out.push(en.id); } return out; } })
+      // its ledger read OFF the loop first (the fresh read's MUST 3): once the move is recorded, nothing synchronous runs at a start
+      const MOVE_ID = '2026-11-b5ab4-old-attachments-kept';
+      track(store.oldAttachmentsMoved(MOVE_ID).then((done) => done ? null : require('../migration-runner.js').runMigrations({
+        ledgerPath: store.filesMovedLedger, log: (l) => log.log(l), warn: (l) => log.warn(l),
+        migrations: [{ id: MOVE_ID, note: 'the old attachment cache moved into the kept files\' layout (B-5ab4 step 3 part B unit 1)',
+          run: () => store.moveOldAttachments({ accounts: adapterRecords().adapters.map((r) => ({ id: r.id, kind: r.kind })), convsOf: (id) => store.index.rowsOf(id).filter((en) => en && en.adapterId === id).map((en) => en.id) })
             .then((r) => { log.log(`[channels] the old attachment cache: ${r.moved} file(s) moved into the kept layout, ${r.stayed} stayed where they were`); }) }],
       })).catch((err) => log.warn(`[channels] boot: the old attachment cache's move failed (it is tried again at the next start): ${(err && err.message) || err}`)));
     }

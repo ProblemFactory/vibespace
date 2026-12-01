@@ -181,6 +181,7 @@ function worldModule(kind, W, { budgetDefault = 100 } = {}) {
           meter(1); W.calls.attach.push(attachmentId);
           if (W.gate) await W.gate;
           if (s === 'forbidden') throw new CH.ChannelError('forbidden', `vendor refuses ${attachmentId}`);
+          if (s === 'not-found') throw new CH.ChannelError('not-found', `vendor: no such file ${attachmentId}`);   // ㉒: the platform no longer serves it
           if (s === 'rate-limited') throw new CH.ChannelError('rate-limited', 'HTTP 429', { retryable: true, detail: { retryAfterSec: 9 } });
           if (s === 'recalled') throw new CH.ChannelError('not-found', 'vendor: the message was deleted or recalled', { retryable: false, detail: { recalled: true } });   // B-fbac
           // B-fbac cure: the message it ANSWERS refused as deleted (Lark's alt road: named, the reply's own record untouched — no `recalled`)
@@ -654,7 +655,7 @@ console.log('\nB-fbac: a recalled message\'s attachment is said by name and the 
   ok(before.ok && after.ok && after.cached === true, 'a copy fetched BEFORE the recall is still served', JSON.stringify({ before: before.ok, after: after.ok, cached: after.cached }));
   const ESRC = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
   const LINE = "        if (err && err.detail && err.detail.recalled === true) {";
-  ok(ESRC.split(LINE).length === 2 && ESRC.includes("answers: [owner.replyTo, owner.root].filter((x) => typeof x === 'string' && x) })"), 'control setup: the recall branch is present once; the engine hands the adapter what the message answers (its replyTo / root)');
+  ok(ESRC.split(LINE).length === 2 && ESRC.includes("answers: [owner.replyTo, owner.root].filter((x) => typeof x === 'string' && x), streamed: !!fspec })"), 'control setup: the recall branch is present once; the engine hands the adapter what the message answers (its replyTo / root) — and, restated by B-5ab4 unit 1 6/n, whether it takes the body streamed');
   const Pre = MUT.load('src/server/channels-engine.js', editAnchor(ESRC, LINE, '        if (false) {', "src/server/channels-engine.js"), 'b-fbac-pre');
   const P = await rig('recalled-pre', { engineMod: Pre });
   P.W.script['pic-5'] = 'recalled';
@@ -718,7 +719,14 @@ console.log('\nB-fbac cure: 410 on both routes with the chip\'s words; an answer
   const ja = j0 && j0.attachments.find((x) => x.id === 'pic-0'), oa = r0 && r0.attachments.find((x) => x.id === 'pic-0');
   ok(!!kf && ja && ja.keptState && ja.keptState.gone && ja.keptState.gone.status === 'not-found' && ja.keptState.kept && ja.keptState.kept.bytes > 0 && oa && !('keptState' in oa),
     `the page's attachment carries its kept file's finds (gone: ${ja && ja.keptState && ja.keptState.gone && ja.keptState.gone.status}, kept: ${ja && ja.keptState && ja.keptState.kept && ja.keptState.kept.bytes} bytes) — on a COPY: the log's own record carries none`);
-  ok(ENGINE_SRC.includes('const attachmentBudgetBytes = () => { const mb = Number(setting(\'channels.attachmentBudgetMB\')); return mb > 0 ? Math.round(mb * 1024 * 1024) : Infinity; };'), 'the person\'s limit: 0 / unset reads as NONE (nothing is ever removed), a number as its bytes — the kept files and the old cache alike');
+  // restated (the fresh read's MUST 1): the ENGINE's own row decides what a stored or unset value reads as — unset → its default,
+  // else clamped to its min / max (setting()); the row before (5120 / 64) read unset as 5 GB and a typed 0 as 64 MB: files removed
+  const LB = ENG.SETTING_BOUNDS['channels.attachmentBudgetMB'];
+  const clampOf = (b, v) => (v == null ? b.dflt : Math.min(b.max, Math.max(b.min, v)));
+  const OLD_ROW = { dflt: 5120, min: 64, max: 102400 };
+  ok(!!LB && clampOf(LB, null) === 0 && clampOf(LB, 0) === 0 && clampOf(LB, 500) === 500 && clampOf(OLD_ROW, 0) === 64 && clampOf(OLD_ROW, null) === 5120
+    && ENGINE_SRC.includes('const attachmentBudgetBytes = () => { const mb = Number(setting(\'channels.attachmentBudgetMB\')); return mb > 0 ? Math.round(mb * 1024 * 1024) : Infinity; };'),
+    `the person's limit: unset and a typed 0 read as NONE (the engine's row ${JSON.stringify(LB)}: nothing is ever removed), a number as itself — RED (the row before, 5120 / 64): unset removed beyond 5 GB, a typed 0 beyond 64 MB`);
   KR.server.close(); try { KR.eng.stop(); } catch {}
 }
 
@@ -752,6 +760,29 @@ console.log('\nB-fbac cure: 410 on both routes with the chip\'s words; an answer
   ok(s.asked[0] === true && s.a.status === 200 && s.a.body === 'PNG-BYTES-STREAMED' && s.b.status === 413 && s.b.code === 'too-large' && s.b.by === 'length' && s.b.pulled === 0 && s.b.cancelled
     && s.c.code === 'transport' && s.tally.files === 1 && s.tally.bytes === 18 && s.parts === 0 && sr.b.status === 200,
     `㉑ an open asked the vendor's body streamed (${s.asked[0]}) and it landed in the kept layout («${s.a.body}»); a said 200 MB over the bound: «${s.b.code}» by its length before a byte was read (${s.b.pulled} pulled, the body ended: ${s.b.cancelled}); a body broken mid-way: «${s.c.code}», nothing kept (${s.tally.files} kept file, ${s.parts} part left) — RED (no length check): the said 200 MB was streamed and kept (${sr.b.status})`, JSON.stringify({ s, sr }));
+}
+
+// B-5ab4 unit 1 (r6592 A3; the fresh read's should 3 / 13): THE VENDOR's «NOT FOUND» is remembered on the kept file's record (the
+// tile's «No longer served by its platform»), and a LATER LANDING ends it (its body came: the platform serves it again)
+{
+  console.log('㉒ «no longer served», remembered and ended');
+  const GONE = "        if (!ended && code === 'not-found' && owner.shown !== false) { const gspec = specOf(owner);";
+  const noGone = MUT.load('src/server/channels-engine.js', editAnchor(ENGINE_SRC, GONE, "        if (false) { const gspec = specOf(owner);", 'src/server/channels-engine.js'), 'eng-no-gone');
+  const scene = async (engineMod, name) => {
+    const S = await rig(name, { engineMod });
+    const stateOf = async () => { const recs = S.eng.messages('pics', 'room', { limit: 200 }); const j = await S.eng.keptStates('pics', 'room', recs); const r = j.find((x) => (x.attachments || []).some((a) => a.id === 'pic-4')); const a = r && r.attachments.find((x) => x.id === 'pic-4'); return a && a.keptState ? { gone: a.keptState.gone, kept: a.keptState.kept } : null; };
+    S.W.script['pic-4'] = 'not-found';
+    const g1 = await S.get('pic-4');
+    const s1 = await stateOf();
+    S.W.script['pic-4'] = 'ok';
+    const g2 = await S.get('pic-4', '&inline=1&retry=1');
+    const s2 = await stateOf();
+    S.server.close(); try { S.eng.stop(); } catch {}
+    return { g1: g1.status, s1, g2: g2.status, s2 };
+  };
+  const g = await scene(ENG, 'gone-said'), gr = await scene(noGone, 'gone-ctl');
+  ok(g.g1 === 404 && g.s1 && g.s1.gone && g.s1.gone.status === 'not-found' && g.s1.kept === null && g.g2 === 200 && g.s2 && g.s2.gone === null && g.s2.kept && g.s2.kept.bytes > 0 && !gr.s1,
+    `㉒ the vendor's «not found» (${g.g1}): remembered on the file's record (gone: ${g.s1 && g.s1.gone && g.s1.gone.status}, nothing kept); the person's Retry landed it (${g.g2}): «gone» over, its bytes kept — RED (no find remembered): the tile has nothing to say`, JSON.stringify({ g, gr }));
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

@@ -23,6 +23,8 @@
 //  ⑬ THE TALLY (the account card's count and size): walked ONCE off the loop, then kept current by a landing and a removal
 //  ⑭ A PERSON's LIMIT (r6592 A6): beyond it the least recently OPENED goes first, said on its record; none ⇒ nothing ever removed —
 //     RED (the opening ignored: the landing order alone): the file just opened is the one removed
+//  ⑭b the trim SPARES the file just landed (and those served this minute) — RED: it removed itself; ⑥b a find then a landing:
+//     found where it stands now, «gone» over; ⑮ a file that landed without its record is met as its own; an ended process's temp swept
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -116,8 +118,17 @@ const rm6 = await F6.mark({ ...ID, att: 'k_v1', name: 'k.txt' }, { removed: { by
 const back6 = await F6.recordOf({ ...ID, att: 'k_v1', name: 'k.txt' });
 let bad6 = null; try { await F6.mark(SPEC6, { over: {}, gone: {} }); } catch (e) { bad6 = e.code; }
 ok(o6.over && o6.over.by === 'length' && o6.kept === null && g6 && g6.file === null && g6.record.over.bytes === 9e9
-  && gone6.gone.status === 404 && gone6.kept && gone6.kept.bytes === 4 && rm6.removed.by === 'limit' && rm6.kept === null && rm6.gone.status === 404 && back6.removed && bad6 === 'files_find',
-  '⑥ «over» on a file never fetched (its record stands alone: get → no file, the record); «gone» kept beside «kept»; «removed» clears «kept», «gone» stays; two finds at once refused by name', JSON.stringify({ o6, rm6 }));
+  && gone6.gone.status === 404 && gone6.kept && gone6.kept.bytes === 4 && rm6.removed.by === 'limit' && rm6.kept === null && rm6.gone.status === 404 && back6.removed && bad6 === 'files_find'
+  && !fs.existsSync(F6.layoutOf({ ...ID, att: 'k_v1', name: 'k.txt' }).file),
+  '⑥ «over» on a file never fetched (its record stands alone: get → no file, the record); «gone» kept beside «kept»; «removed» clears «kept» AND takes its bytes, «gone» stays; two finds at once refused by name', JSON.stringify({ o6, rm6 }));
+
+// ⑥b (the fresh read's should 3 / 4): «gone» said on a record a FIND wrote first (no mime: no extension in its path), then the file
+// LANDS (the adapter's mime gives «.png»): found where it stands NOW, and «gone» is over (its body came: the platform serves it)
+const REL_FROZEN = require(MC.write(REL, anchored(SRC, "      rec.rel = L.rel; rec.month = L.month;   // where it stands NOW", '      rec.month = L.month;   // where it stands NOW', 'the path kept from the first write'), 'rel-frozen'));
+const findThenLand = async (M) => { const r = scene(), F = M.createChannelFiles({ root: r }); const S = { ...ID, att: 'pic_gone', name: null, mime: null }; await F.mark(S, { gone: { status: 'not-found' } }); const a = await F.put({ ...S, mime: 'image/png', stream: chunks(['PNG']) }); const g = await F.get(S); return { landed: !!a.landed, found: !!(g && g.file && g.file.endsWith('.png')), gone: g && g.record ? g.record.gone : 'no record' }; };
+const f6b = await findThenLand(CF), f6br = await findThenLand(REL_FROZEN);
+ok(f6b.landed && f6b.found && f6b.gone === null && f6br.landed && !f6br.found,
+  `⑥b a record a find wrote first, then the file landed as «.png»: found where it stands now, «gone» over (${JSON.stringify(f6b.gone)}) — RED (the path kept from the first write): not found, every open fetched it again`, JSON.stringify({ f6b, f6br }));
 
 console.log('⑦ the month level');
 const r7 = scene(), F7 = CF.createChannelFiles({ root: r7 });
@@ -137,8 +148,8 @@ const made8a = fs.existsSync(F8.layoutOf(ID).msgDir);   // read NOW, before the 
 let calls = 0; const F8b = CF.createChannelFiles({ root: r8, purged: () => ++calls >= 3 });
 const p8b = await F8b.put({ ...ID, stream: chunks(['late']) });
 const L8 = F8b.layoutOf(ID);
-ok(p8a.gone === true && !made8a && p8b.gone === true && !fs.existsSync(L8.file) && !fs.existsSync(L8.record),
-  '⑧ an account purged before: nothing made; a purge that lands while the file lands: what it made taken away again (file and record)', JSON.stringify({ p8a, p8b }));
+ok(p8a.gone === true && !made8a && p8b.gone === true && !fs.existsSync(L8.file) && !fs.existsSync(L8.record) && !fs.existsSync(L8.accountDir),
+  '⑧ an account purged before: nothing made; a purge that lands while the file lands: what it made taken away again — the file, the record and the account\'s folder with its index files (a peer\'s words)', JSON.stringify({ p8a, p8b }));
 
 console.log('⑨ a stream that fails');
 const r9 = scene(), F9 = CF.createChannelFiles({ root: r9 });
@@ -207,7 +218,7 @@ try {
   t13c = await F13.tallyOf(ID.account);
   t13d = await F13.tallyOf('another-account');
 } finally { fs.promises.readdir = realReaddir; }
-ok(t13a.files === 2 && t13a.bytes === 10 && walked1 > 0 && t13b.files === 3 && t13b.bytes === 12 && walked2 === walked1 && t13c.files === 2 && t13c.bytes === 8 && t13d.files === 0,
+ok(t13a.files === 2 && t13a.bytes === 10 && walked1 > 0 && t13b.files === 3 && t13b.bytes === 12 && walked2 === walked1 && t13c.files === 2 && t13c.bytes === 8 && t13d.files === 0 && !fs.existsSync(F13.layoutOf({ ...ID, att: 't1' }).file),
   `⑬ the tally walked ONCE (${walked1} folder reads) — 2 files, 10 bytes; a landing kept it current with no second walk (3 files, 12 bytes; reads still ${walked2}); a removal took its bytes off (${t13c.files} files, ${t13c.bytes} bytes); an account with nothing kept: 0`);
 
 console.log('⑭ a person\'s limit');
@@ -221,11 +232,31 @@ const limitScene = async (M) => {
   const none = await F.trimTo(ID.account, 0);
   const opened = new Map([[F.layoutOf(A).file, Date.now() + 1000]]);   // «old» was OPENED just now: the least recently opened is «mid»
   const cut = await F.trimTo(ID.account, 90, opened);
-  return { none, cut, a: !!(await F.get(A) || {}).file, b: !!(await F.get(B) || {}).file, c: !!(await F.get(C) || {}).file, bRec: await F.recordOf(B) };
+  const a1 = !!(await F.get(A) || {}).file, b1 = !!(await F.get(B) || {}).file, c1 = !!(await F.get(C) || {}).file, bRec = await F.recordOf(B);
+  const spared = await F.trimTo(ID.account, 1, new Map(), { spare: new Set([F.layoutOf(C).file]) });   // the fresh read's MUST 4: the file just landed is never its own trim's
+  return { none, cut, a: a1, b: b1, c: c1, bRec, spared, c2: !!(await F.get(C) || {}).file };
 };
-const f14 = await limitScene(CF), f14r = await limitScene(BY_LANDING);
+const NO_SPARE = require(MC.write(REL, anchored(SRC, '      if (spare && spare.has(x.file)) continue;\n', '', 'no file spared'), 'no-spare'));
+const f14 = await limitScene(CF), f14r = await limitScene(BY_LANDING), f14s = await limitScene(NO_SPARE);
+ok(f14.spared.removed === 1 && f14.c2 && f14s.spared.removed === 2 && !f14s.c2,
+  `⑭b a limit of 1 byte with «new» just landed: ${f14.spared.removed} removed («old»), «new» spared (${f14.c2}) — RED (no file spared): the file just landed removed by its own trim`, JSON.stringify({ spared: f14.spared, ctl: f14s.spared }));
 ok(f14.none.removed === 0 && f14.cut.removed === 1 && f14.a && !f14.b && f14.c && f14.bRec && f14.bRec.removed && f14.bRec.removed.by === 'limit' && f14.bRec.kept === null && f14r.cut.removed === 1 && !f14r.a,
   `⑭ no limit (0): ${f14.none.removed} removed; three files of 40 bytes under a limit of 90: ONE goes — «mid», the least recently OPENED («old» was opened just now), its record says removed by the limit — RED (the landing order alone): «old» removed, the file just opened`, JSON.stringify({ f14: { ...f14, bRec: undefined }, f14r: { cut: f14r.cut, a: f14r.a } }));
+
+console.log('⑮ a file that landed without its record; a temp an ended process left');
+// the fresh read's MUST 2: a file that took its name and then lost its record write (a full disk, a restart) stood with no record —
+// every later open fetched it again and met «kept-name-stands» for good; and a temp an ENDED process left is swept at the walk
+const NO_RECORD_FIRST = require(MC.write(REL, anchored(SRC, '      if (!(await readRecord(L.record))) await writeSmall(L.record, blank(s, L));\n      const how = await landName(tmp, L, s);\n', '      const how = await landName(tmp, L, s);\n', 'the record after the name (the release order)'), 'no-record-first'));
+const orphan = async (M) => {
+  const r = scene(), F = M.createChannelFiles({ root: r }); const L = F.layoutOf(ID);
+  fs.mkdirSync(L.msgDir, { recursive: true }); fs.writeFileSync(L.file, 'hello world'); fs.writeFileSync(path.join(L.msgDir, '.part-0-0123456789ab'), 'left by an ended process');
+  const a = await F.put({ ...ID, stream: chunks(['hello world']) }); const g = await F.get(ID);
+  const tally = await M.createChannelFiles({ root: r }).tallyOf(ID.account);
+  return { a: { landed: !!a.landed, already: !!a.already, stands: !!a.stands }, found: !!(g && g.file), tally, partLeft: fs.existsSync(path.join(L.msgDir, '.part-0-0123456789ab')) };
+};
+const o15 = await orphan(CF), o15r = await orphan(NO_RECORD_FIRST);
+ok(o15.a.landed && o15.a.already && o15.found && o15.tally.files === 1 && o15.tally.bytes === 11 && !o15.partLeft && o15r.a.stands && !o15r.found,
+  `⑮ a file standing with no record: the next landing meets it as THIS identity's («already»), its record completed, found; the tally ${o15.tally.files} file / ${o15.tally.bytes} bytes; an ended process's temp swept at the walk — RED (the record after the name): «kept-name-stands» for good, never found`, JSON.stringify({ o15, o15r }));
 
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

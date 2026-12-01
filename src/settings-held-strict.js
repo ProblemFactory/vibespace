@@ -48,7 +48,7 @@ const NOT_OF_THESE_KINDS = Object.freeze({
   'chat.showStopHookErrorNotice': 'a view row',
   'chat.hideEmptyHooks': 'a view row',
   'channels.agentBudgetSharePct': "a share of a channel's own API rate (no money billed)",
-  'channels.attachmentBudgetMB': 'a disk bound for attachments',
+  'channels.attachmentBudgetMB': 'a person\'s storage limit for kept attachments (its default, none, removes nothing while the settings are held)',
   'pool.reserveFloorPct': "the share of a pool kept free (its default is the shipped floor; no account is billed by it)",
 });
 // rows of the same no-kind, BY THEIR SHAPE (a row per connected channel vendor, derived from its table)
