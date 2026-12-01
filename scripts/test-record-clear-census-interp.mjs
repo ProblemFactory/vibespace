@@ -474,6 +474,8 @@ const I_RECV = {
   'src/lib/stash-strip.js|w': ['words', 'a PURE outcome\'s sentence (handOverRefusalWords: a refusal code + an account name, a cap, a time)'],
   'src/server/browser-handback.js|verdict': ['words', 'a PURE verdict\'s spend-reason CODE (announceVerdict: which reason the ladder is asked under)'],
   'src/lib/browser-trace-view.js|e': ['browser profile', 'a profile label'], 'src/lib/browser-trace-view.js|f': ['browser profile', 'a profile / its file'], 'src/lib/browser-trace-view.js|o': ['browser profile', 'an orphan profile dir'],
+  'src/server/browser-peer-client.js|wordsOf()': ['words', 'row B-98ea lane B: src/peer-link.js wordsOf — a refusal sentence by its code from the closed CODE_WORDS table (an unknown code: its cleaned code word only); never a record\'s text'],
+  'src/server/browser-peer-client.js|r': ['peer link', 'row B-98ea lane B: this side\'s copy of a link (data/peer-link-copies.json) — its name is the linked VibeSpace\'s own name, cleaned at the add; not one of the five kinds a clear reaches'],
   'src/lib/browser-trace-view.js|wordsOf()': ['words', 'a PURE refusal sentence by its code (B-53df restartRefusalWords: the row\'s label at most)'],
   'src/lib/browser-trace-view.js|res.profile': ['browser profile', 'a profile label'], 'src/lib/browser-trace-view.js|res': ['browser profile', 'the profile adopted from'], 'src/lib/browser-trace-view.js|r': ['browser profile', 'a profile label'],
   'src/lib/browser-trace-view.js|k': ['browser profile', 'a kept conversation browser\'s label (the session name it was kept for — lane browser-resume §3.9)'], 'src/server/browser-kept.js|e': ['browser profile', 'a kept conversation browser\'s label (the session name it was kept for — lane browser-resume §3.9)'],

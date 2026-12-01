@@ -16813,4 +16813,24 @@ export default {
   "Let a linked VibeSpace be reached on a private address": "リンク先の VibeSpace にプライベートアドレスで接続する",   // row B-98ea lane B: the private-address setting
   "ON: this VibeSpace may ask a linked VibeSpace whose address is private (a cluster-internal or home network). OFF (the default): only a public address is asked.": "オン：この VibeSpace は、アドレスがプライベート（クラスター内部や家庭のネットワーク）のリンク先 VibeSpace に依頼できます。オフ（既定）：公開アドレスだけに依頼します。",   // row B-98ea lane B: the private-address setting
   "your linked VibeSpaces": "リンク済みの VibeSpace の一覧",   // row B-98ea lane B: the held store's plain name
+  "Add a linked VibeSpace": "リンクする VibeSpace を追加",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Add a linked VibeSpace…": "リンクする VibeSpace を追加…",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Agents here that {name} allows will be able to use its browser profiles. What is typed there can be seen by its owner.": "{name} が許可した、ここのエージェントは、そのブラウザプロファイルを使えるようになります。向こうで入力された内容は、その所有者に見えます。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "{host} · added {when}": "{host} · {when} に追加",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "It could not be removed now.": "今は削除できませんでした。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Its picture is shown only on {name}.": "その画面は {name} でのみ表示されます。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Linked.": "リンク済み。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Linked: {name}": "リンクしました：{name}",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "{name} ended the link.": "{name} がリンクを終了しました。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "{name} ({host}) offers a link — its own name, as the code says.": "{name}（{host}）がリンクを提供しています — コードに書かれた、それ自身の名前です。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "{name} · its own name": "{name} · それ自身の名前",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "No linked VibeSpace yet.": "リンク済みの VibeSpace はまだありません。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Paste the code its owner gave you. Nothing is asked until you press Add.": "その所有者から受け取ったコードを貼り付けてください。「追加」を押すまで、何も依頼されません。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Removed here. {name} keeps its row until its owner ends it.": "ここで削除しました。{name} 側の行は、その所有者が終了するまで残ります。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "That is not a link code.": "これはリンクコードではありません。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "That VibeSpace could not be linked.": "その VibeSpace とリンクできませんでした。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "The browser profile on {name} cannot start until its owner unlocks the vault there.": "所有者が {name} の保管庫のロックを解除するまで、そこのブラウザプロファイルは起動できません。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "The code": "コード",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "The last ask did not go through ({code}).": "前回の依頼は通りませんでした（{code}）。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "The last ask got no answer: whether it ran there is unknown.": "前回の依頼に応答がありませんでした：向こうで実行されたかどうかは不明です。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
 };

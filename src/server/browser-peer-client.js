@@ -49,7 +49,12 @@ function handleOf(h) { const m = HANDLE_RE.exec(String(h || '')); return m ? { l
 /** THE BELT ROWS (scripts/test-peer-text-census.mjs): every string the linked VibeSpace supplied, toward an agent */
 function peerRunText(out) { return toAgentText(String(out == null ? '' : out), { max: OUT_MAX, kind: 'block' }); }
 function peerProfileLine({ label, aName, handle }) { return `${handle}  «${toAgentText(label, { kind: 'line' })}» of ${toAgentText(aName, { kind: 'line' })} (linked VibeSpace)`; }
+// 主开发 r6996: the linked side's vault locked is said where it is and whose it is (this side's own lock is lockedRefusal below)
+const A_LOCKED_WORDS = 'The browser profile on {name} cannot start until its owner unlocks the vault there.';
+/** a code the other side supplied, said only if the closed table knows it (any other string is never repeated) */
+const saidCode = (c, fallback) => (typeof c === 'string' && Object.prototype.hasOwnProperty.call(PL.CODE_WORDS, c) ? c : fallback);
 function peerRefusalText(code, { aName = '' } = {}) {
+  if (code === 'vault_locked') return toAgentText(A_LOCKED_WORDS.replace('{name}', () => aName || 'the linked VibeSpace'), { kind: 'line' });
   const w = PL.wordsOf(code);
   const said = w.params ? String(w.key).replace(/\{(\w+)\}/g, (m, k) => (w.params[k] !== undefined ? w.params[k] : m)) : w.key;
   return toAgentText(`${said}${aName ? ` (${aName})` : ''}`, { kind: 'line' });
@@ -133,7 +138,10 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
       if (r && r.code === 'lost') return refused('outcome_unknown', 'The other VibeSpace did not answer after the request left: whether the link was made is unknown. Nothing was kept here. The code works once — ask its owner for a NEW code to try again.');
       let j = null; try { j = r && r.body ? JSON.parse(r.body) : null; } catch { j = null; }
       if (r && (r.status === 404 || r.status === 401) && !(j && j.code)) return refused('too_old', PL.wordsOf('too_old').key);
-      return refused((j && typeof j.code === 'string' && j.code) || (r && r.code) || 'pair_refused', PL.wordsOf((j && j.code) || (r && r.code) || 'pair_refused').key);
+      const said = saidCode(j && j.code, null);
+      if (said) return refused(said, PL.wordsOf(said).key);
+      if (isObj(j) && typeof j.code === 'string') return refused('pair_refused', peerRefusalText(j.code));   // a code this release does not know: its cleaned word only
+      return refused((r && r.code) || 'pair_refused', `${d.host} could not be reached (${(r && r.error) || 'no answer'}) — nothing was linked`);   // the fence's own code and words
     }
     let j = null; try { j = JSON.parse(r.body); } catch { j = null; }
     if (!isObj(j) || j.v !== PL.V || !GM.PEER_LINK_RE.test(String(j.link || '')) || rows.has(j.link)) { drop(); return refused('v_unknown', PL.wordsOf('v_unknown').key); }
@@ -174,11 +182,12 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     const bearer = Buffer.from(g.value).toString('utf8'); try { g.value.fill(0); } catch { }
     const body = JSON.stringify({ v: PL.V, ask: what, conversation: { key: str(conversation && conversation.key, 200), name: str(conversation && conversation.name, 80) }, ...(profile ? { profile } : {}), ...(argv ? { argv } : {}) });
     let a; try { a = await fenced(`${r.address}/api/peer-link/ask`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body, bounds: what === 'browser.run' ? 'command' : 'reply', allowPrivate: allowPrivate() === true }); } catch (e) { a = { ok: false, code: 'refused', sent: false, error: e && e.message }; }
-    r.last = { at: now(), outcome: a && a.ok ? 'answered' : (a && a.code) || 'refused' }; sync.set(r.id, pub(r));
-    if (a && a.code === 'lost') return refused('outcome_unknown', 'the command may or may not have run on the page; take a snapshot before repeating it');
     let j = null; try { j = a && a.body ? JSON.parse(a.body) : null; } catch { j = null; }
+    // the row's state: answered, the other side's refusal by a code the closed table knows, or this side's fence code
+    r.last = { at: now(), outcome: a && a.ok && isObj(j) && j.ok === true ? 'answered' : saidCode(isObj(j) ? j.code : null, null) || (a && a.code) || 'refused' }; sync.set(r.id, pub(r));
+    if (a && a.code === 'lost') return refused('outcome_unknown', 'the command may or may not have run on the page; take a snapshot before repeating it');
     if (!a || (!a.ok && !isObj(j))) return refused((a && a.code) || 'unreachable', (a && a.sent === false) ? `${r.name} could not be reached (${(a && a.error) || 'no answer'}) — nothing ran there` : 'the command may or may not have run on the page; take a snapshot before repeating it');
-    if (!isObj(j) || j.ok !== true) return refused((j && typeof j.code === 'string' && j.code) || 'refused', peerRefusalText((j && j.code) || 'refused', { aName: r.name }));
+    if (!isObj(j) || j.ok !== true) { const c = saidCode(j && j.code, 'refused'); return refused(c, peerRefusalText(isObj(j) && typeof j.code === 'string' ? j.code : 'refused', { aName: r.name })); }
     return { ok: true, code: typeof j.code === 'number' ? j.code : 0, out: what === 'browser.run' ? peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true };
   }
 

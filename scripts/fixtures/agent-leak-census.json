@@ -132,6 +132,10 @@
       "n": 7,
       "why": "a design verb names a folder by its absolute path (or an artboard by file name); the probe bag names B's ids, never B's folder (its name is a sentinel) — A naming B's folder is not swept"
     },
+    "/api/agent/browser/peer-run": {
+      "n": 1,
+      "why": "row B-98ea lane B: a linked profile is named by a handle peer:<link>/<profile> of a link this side holds; the world holds no link, so the probe bag's handle is refused by its shape before any ask — the asking side's own suite (test-peer-link-client) owns the reach"
+    },
     "/api/agent/window/": {
       "n": 10,
       "why": "a window verb names a window handle (vibespace-window list); no window is open in the world (B-47aa U1: + fill-ask)"

@@ -134,6 +134,13 @@ const rawArgs = process.argv.slice(2);
 const C = V.classify(rawArgs, { ours: true });
 // `--profile <handle>` is ours anywhere; VIBESPACE_BROWSER is the shell-level default (§3.7)
 let handle = C.profile != null ? C.profile : (process.env.VIBESPACE_BROWSER || '');
+// row B-98ea (lane B, 主开发 r6914 / r6996): a handle naming a LINKED VibeSpace's profile — peer:<link>/<profile> — starts
+// nothing here. ONE POST to this hub's /api/agent/browser/peer-run asks the linked VibeSpace; what comes back is its driver's
+// own one-line record, already passed through this hub's belt. The linked side answers within 75 s (the fence's command
+// bound); the wait here is that plus the hub's own turn.
+const PEER_HANDLE_RE = /^peer:pl-[0-9a-f]{8}\/bp-[0-9a-f]{8}$/;
+const peerHandle = PEER_HANDLE_RE.test(String(handle || ''));
+const PEER_RUN_WAIT_MS = 90000;
 const args = C.argv;
 const verb = C.verb;
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? (args[i + 1] ?? '') : undefined; };
@@ -730,7 +737,7 @@ async function runPage(c) {
   // directory, an environment or a config file for it, so none of those checks can refuse it: a conversation whose HOME the
   // PRODUCT moved (an Antigravity account's own root, harnesses/antigravity spawnEnv) asks the hub like any other. A verb that
   // DOES start the program keeps every one of them (the HOME fence of composeConfig included).
-  const startsNothing = Boolean((isVaultFill && vaultFillArgs) || cls.ours);
+  const startsNothing = Boolean((isVaultFill && vaultFillArgs) || cls.ours || peerHandle);   // B-98ea: a linked profile runs on its own VibeSpace
   // lane L r2: an upload from a credential store is refused HERE, by name — before the binary is looked up,
   // before /resolve (server-independent)
   if (cls.uploadFiles && cls.uploadFiles.length) {
@@ -783,6 +790,15 @@ async function runPage(c) {
   }
   needSession();
   const rest = cls.argv;
+  // B-98ea: a linked profile — the hub asks the linked VibeSpace; nothing runs here, nothing is audited here (its own side audits)
+  if (peerHandle) {
+    const pr = await call('POST', '/api/agent/browser/peer-run', { handle, argv: rest.map(String) }, { soft: true, ms: PEER_RUN_WAIT_MS });
+    // the hub's own words: a refusal names what did not run, a lost answer says the outcome is unknown
+    if (pr._failed) { console.error(`${pr.error || 'HTTP ' + pr._status}${pr.code ? ` [${pr.code}]` : ''}`); process.exit(pr.code === 'peer_verb_refused' ? 2 : 1); }
+    if (typeof pr.out === 'string' && pr.out) console.log(pr.out);
+    if (pr.cut) console.error('note: the linked VibeSpace\'s record was cut at its bound [peer_record_cut]');
+    process.exit(Number.isInteger(pr.code) && pr.code >= 0 && pr.code < 256 ? pr.code : 1);
+  }
   // ONE call decides which browser this command acts on (§3.7) — after the
   // one-time profile_changed check (§3.8 layer ①). Refusals are typed.
   // lane browser-viewport-answer (B-6dae ①; the 2026-10-14 ruling 「a pin RULES」): the agent's own `set viewport|device` — the

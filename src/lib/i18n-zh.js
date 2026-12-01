@@ -16814,4 +16814,24 @@ export default {
   "Let a linked VibeSpace be reached on a private address": "允许在私有地址上访问关联的 VibeSpace",   // row B-98ea lane B: the private-address setting
   "ON: this VibeSpace may ask a linked VibeSpace whose address is private (a cluster-internal or home network). OFF (the default): only a public address is asked.": "开启：这个 VibeSpace 可以访问地址为私有地址（集群内部或家庭网络）的关联 VibeSpace。关闭（默认）：只访问公共地址。",   // row B-98ea lane B: the private-address setting
   "your linked VibeSpaces": "你的关联 VibeSpace 列表",   // row B-98ea lane B: the held store's plain name
+  "Add a linked VibeSpace": "添加关联的 VibeSpace",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Add a linked VibeSpace…": "添加关联的 VibeSpace…",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Agents here that {name} allows will be able to use its browser profiles. What is typed there can be seen by its owner.": "{name} 允许的、这里的 agent 将可以使用它的浏览器配置。在那边输入的内容，它的所有者可以看到。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "{host} · added {when}": "{host} · 添加于 {when}",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "It could not be removed now.": "现在无法移除。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Its picture is shown only on {name}.": "它的画面只在 {name} 上显示。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Linked.": "已关联。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Linked: {name}": "已关联：{name}",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "{name} ended the link.": "{name} 已结束这个关联。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "{name} ({host}) offers a link — its own name, as the code says.": "{name}（{host}）提供一个关联 — 这是代码里写的它自己的名字。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "{name} · its own name": "{name} · 它自己的名字",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "No linked VibeSpace yet.": "还没有关联的 VibeSpace。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Paste the code its owner gave you. Nothing is asked until you press Add.": "粘贴它的所有者给你的代码。在你按下“添加”之前，不会发出任何请求。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Removed here. {name} keeps its row until its owner ends it.": "已在这里移除。{name} 那边的记录会保留，直到它的所有者结束它。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "That is not a link code.": "这不是关联代码。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "That VibeSpace could not be linked.": "无法关联那个 VibeSpace。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "The browser profile on {name} cannot start until its owner unlocks the vault there.": "在所有者解锁 {name} 上的保险库之前，那里的浏览器配置无法启动。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "The code": "代码",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "The last ask did not go through ({code}).": "上一次请求没有成功（{code}）。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "The last ask got no answer: whether it ran there is unknown.": "上一次请求没有收到回答：不知道它在那边是否已执行。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
 };
