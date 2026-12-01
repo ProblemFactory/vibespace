@@ -54,6 +54,10 @@ stub('tar', `if [ -n "\${TAR_C_EXIT-}" ]; then case " $* " in *" -cf "*) ${real(
 // exits — the hub's next write meets the closed pipe (EPIPE) while the child still lives (Node destroys a child's stdin at its exit, which
 // cancels a pending write with no EPIPE: without the linger the RED's EPIPE came only by timing)
 stub('cat', `if [ -n "\${CAT_SAID-}" ]; then : > "$CAT_SAID"; fi; if [ -n "\${CAT_HOLD-}" ]; then i=0; while [ ! -e "$CAT_HOLD" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i+1)); done; fi; exec ${real('cat')} "$@"`);
+// r6805: FIND_ORDER — a find whose listing order is PLACED (parent | child: a record before its folder's children, or after), for the
+// `find … -type f -name P -exec CMD {} +` form only; any other find is the machine's own. find walks a folder in its own listing order —
+// on ext4 a hash order fixed per file system — so an order a leg leans on is formed here, never left to the disk of the day
+stub('find', `if [ -n "\${FIND_ORDER-}" ] && [ "$2" = -type ] && [ "$6" = -exec ]; then d=$1; pat=$5; shift 6; first=1; for a; do if [ -n "$first" ]; then set --; first=; fi; [ "$a" = '{}' ] && break; set -- "$@" "$a"; done; if [ "$FIND_ORDER" = parent ]; then o=-n; else o=-rn; fi; ${real('find')} "$d" -type f -name "$pat" | awk -F/ '{ print NF "\\t" $0 }' | sort -s $o -k1,1 | cut -f2- | tr '\\n' '\\0' | xargs -0 "$@"; exit 0; fi; exec ${real('find')} "$@"`);
 const ZSH = real('zsh'), GNU_TAR = /GNU tar/.test(cp.spawnSync(real('tar') || 'tar', ['--version'], { encoding: 'utf8' }).stdout || '');
 const ROOTED = typeof process.getuid === 'function' && process.getuid() === 0;   // root writes any folder: the permission legs have no meaning there
 let seq = 0;
@@ -426,17 +430,20 @@ try {
   console.log('㉙ r6340 (2): the made folders\' modes put back DEEPEST FIRST — a folder closed to its owner (no enter bit) leaves its children their own modes');
   if (ROOTED || !GNU_TAR) console.log(`    · ㉙ SKIP — ${ROOTED ? 'run as root, a closed folder closes nothing' : 'no GNU tar --mode to form the archive'}`);
   else {
-    const run = async (cht, tag, local) => {
-      const sc = sceneOf({ TAR_C_MODE: 'u-x' }), site = path.join(sc.P, 'site'); tree(sc.src, { 'a/b/z.txt': 'z\n' }); tree(site, { 'keep.txt': 'k\n' });
+    const run = async (cht, tag, local, order = '') => {
+      const sc = sceneOf({ TAR_C_MODE: 'u-x', ...(order ? { FIND_ORDER: order } : {}) }), site = path.join(sc.P, 'site'); tree(sc.src, { 'a/b/z.txt': 'z\n' }); tree(site, { 'keep.txt': 'k\n' });
       const res = await transfer(cht, sc.s, { src: sc.src, dest: site, local, penv: local ? { TAR_C_MODE: 'u-x' } : {} });
       const a = path.join(site, 'a'), ma = modeOf(a); if (fs.existsSync(a)) fs.chmodSync(a, 0o700);
       return { res, ma, mb: modeOf(path.join(a, 'b')) };
     };
-    const live = await run(LIVE, 'deep', false), here = await run(LIVE, 'deep-here', true);
+    // r6805 (the hosted proof's red): round 2's line is red only when made/a lists its record BEFORE the folder b (a closed first, a/b out of
+    // reach) — a listing order the disk chooses; the hosted runner's listed b first. Both orders are PLACED now (FIND_ORDER, above)
+    const live = await run(LIVE, 'deep', false, 'parent'), liveC = await run(LIVE, 'deep-child', false, 'child'), here = await run(LIVE, 'deep-here', true);
     const PRE = anchored(FILES, /    `if \[ -d "\$K\/made" \]; then d=\$\(find [^\n]*\n/, "    `[ ! -d \"$K/made\" ] || find \"$K/made\" -type f -name '.vs-mode-*' -exec sh -c '${MODES}' sh \"$T\" \"$K\" {} +`,\n", 'the modes in find\'s own order (round 2)');   // stale-pins: kept (the RED: round 2's line)
-    const red = await run(load(PRE, 'pre-order'), 'pre', false);
-    ok(live.res.code === 200 && (live.ma & 0o100) === 0 && (live.mb & 0o100) === 0 && here.res.code === 200 && (here.mb & 0o100) === 0 && red.res.code === 200 && (red.mb & 0o100) !== 0,
-      `another machine: a 0${live.ma.toString(8)}, a/b 0${live.mb.toString(8)} (both closed as the copy's); this machine: a/b 0${here.mb.toString(8)} (a witness: its finally runs in reverse); RED (find's order, in a copy): a/b kept 0${red.mb.toString(8)} — its chmod could not reach it`, { live: live.res.body });
+    const red = await run(load(PRE, 'pre-order'), 'pre', false, 'parent'), redC = await run(load(PRE, 'pre-order'), 'pre-child', false, 'child');
+    ok(live.res.code === 200 && (live.ma & 0o100) === 0 && (live.mb & 0o100) === 0 && liveC.res.code === 200 && (liveC.ma & 0o100) === 0 && (liveC.mb & 0o100) === 0 && here.res.code === 200 && (here.mb & 0o100) === 0
+      && red.res.code === 200 && (red.mb & 0o100) !== 0 && redC.res.code === 200 && (redC.mb & 0o100) === 0,
+      `another machine, find's order placed: a 0${live.ma.toString(8)}, a/b 0${live.mb.toString(8)} (a record before its children) and a 0${liveC.ma.toString(8)}, a/b 0${liveC.mb.toString(8)} (after) — both closed as the copy's; this machine: a/b 0${here.mb.toString(8)} (a witness: its finally runs in reverse); RED (find's order, round 2's line): a record first — a/b kept 0${red.mb.toString(8)}, its chmod could not reach it; children first (the hosted runner's order) — 0${redC.mb.toString(8)}, the line happened to close it`, { live: live.res.body, red: red.res.body });
   }
   console.log('㉚ r6340 (3): every sentence with a name is printf\'s — a destination holding a backslash sequence is said whole (dash\'s echo reads it)');
   {
@@ -548,14 +555,25 @@ try {
   }
   console.log('㊷ r6399 M3: a Cancel of a FILE copy between machines says «Cancelled» at once, as at the base — only the folder road holds its own cancel');
   {
-    const run = async (text, tag) => {
+    // r6805 (the hosted proof's red, its first try): the Cancel landed BEFORE the partial's write stream had opened its file — the open is
+    // HELD here (fs.open of the partial waits for the Cancel), so that order is formed at will
+    const run = async (text, tag, { holdOpen = false } = {}) => {
       const H = path.join(ROOT, `cat-${tag}`), sc = sceneOf({ CAT_HOLD: H }), src = path.join(sc.s.d, 'from', 'big.bin'); fs.writeFileSync(src, BIG);
       const dest = path.join(sc.P, 'big.bin'), op = { done: 0, total: 0, status: 'running' };
-      const pending = transfer(load(text, tag), sc.s, { src, dest, overwrite: false, hosts: { srcHost: 'h-from', destHost: '' }, op });
-      let i = 0; while (!op.cancel && i < 400) { await turn(); i++; }
-      op.cancelAsked = true; if (!op.holdsCancel) op.status = 'cancelled'; try { op.cancel && op.cancel(); } catch { }   // the DELETE route's own three steps
-      fs.writeFileSync(H, '');   // the held read goes on into its closed pipe
-      const res = await pending;
+      const open0 = fs.open; let release = () => { }; const opened = new Promise((z) => { release = z; });
+      if (holdOpen) fs.open = function heldOpen(p, ...a) { if (String(p).endsWith('.vs-partial')) { opened.then(() => open0.call(fs, p, ...a)); return; } return open0.call(fs, p, ...a); };
+      let res;
+      try {
+        const pending = transfer(load(text, tag), sc.s, { src, dest, overwrite: false, hosts: { srcHost: 'h-from', destHost: '' }, op });
+        let i = 0; while (!op.cancel && i < 400) { await turn(); i++; }
+        op.cancelAsked = true; if (!op.holdsCancel) op.status = 'cancelled'; try { op.cancel && op.cancel(); } catch { }   // the DELETE route's own three steps
+        if (holdOpen === true) { await turn(); release(); }   // the partial's open lands only AFTER the Cancel
+        fs.writeFileSync(H, '');   // the held read goes on into its closed pipe
+        res = await pending;
+        if (holdOpen === 'past-answer') {   // r6810: the open held past the ANSWER (the bound reached): released now — its late close removes the partial
+          release(); for (let k = 0; k < 40 && (fs.existsSync(dest) || fs.readdirSync(sc.P).some((n) => n.includes('.vs-partial'))); k++) await turn();   // the fact awaited, a ceiling of turns
+        }
+      } finally { fs.open = open0; }
       const seen = op.status === 'cancelled' ? 'cancelled' : (res.body && res.body.cancelled) ? 'cancelled' : (res.body && res.body.error) ? 'error' : 'done';   // opSink's own verdict
       return { seen, body: res.body, left: fs.existsSync(dest) || fs.readdirSync(sc.P).some((n) => n.includes('.vs-partial')) };
     };
@@ -563,8 +581,16 @@ try {
     const TOP = anchored(anchored(FILES, "    if (op) op.holdsCancel = true;   // r6340 (4)(b): the FOLDER road answers whether a Cancel stopped it — r6399 M3: only it; a file's copy keeps the release's cancel («Cancelled» at once)\n", '', 'the hold on the folder road only'),
       "  const inst = remoteFsFor(req);\n  const op = req._transferOp || null;\n", "  const inst = remoteFsFor(req);\n  const op = req._transferOp || null;\n  if (op) op.holdsCancel = true;\n", 'the follow\'s hold over the whole road');
     const red = await run(TOP, 'file-cancel-top');
-    ok(live.seen === 'cancelled' && !live.left && red.seen === 'error',
-      `the row says «Cancelled», nothing left; RED (the follow's hold over the whole road, in a copy): «${red.seen}» («${red.body && red.body.error}»)`, { live, red });
+    const held = await run(FILES, 'file-cancel-held', { holdOpen: true });
+    const TAKEN = anchored(FILES, /        \/\/ r6805 \(the hosted proof of 2\.369\.427\)[^\n]*\n(?:        \/\/[^\n]*\n)*        if \(w && !w\.closed\)[^\n]*\n/, '', 'the stream closed before the partial goes');   // stale-pins: kept — the RED restores the catch as the chain took it
+    const heldRed = await run(TAKEN, 'file-cancel-held-taken', { holdOpen: true });
+    // r6810: THE BOUND (PARTIAL_CLOSE_MS): an open that never answers holds no answer — read in a copy at 50 ms, the open held past the answer,
+    // then released: its late close removes the partial too; RED: the late removal cut (the partial left once the open lands)
+    const B50 = anchored(FILES, 'const PARTIAL_CLOSE_MS = 2000;', 'const PARTIAL_CLOSE_MS = 50;', 'the bound at 50 ms');
+    const bound = await run(B50, 'file-cancel-bound', { holdOpen: 'past-answer' });
+    const boundRed = await run(anchored(B50, " if (!closed) ws.once('close', () => { fs.promises.rm(part, { force: true }).catch(() => { }); });", '', 'the late removal'), 'file-cancel-bound-red', { holdOpen: 'past-answer' });
+    ok(live.seen === 'cancelled' && !live.left && red.seen === 'error' && held.seen === 'cancelled' && !held.left && heldRed.left === true && bound.seen === 'cancelled' && !bound.left && boundRed.left === true,
+      `the row says «Cancelled», nothing left — and with the partial's open HELD until after the Cancel (the hosted runner's order) nothing left either; RED (the follow's hold over the whole road, in a copy): «${red.seen}» («${red.body && red.body.error}»); RED (the catch as the chain took it, the open held): the empty partial LEFT in the person's folder; THE BOUND (50 ms in a copy, the open held past the answer): answered, and the late close removed the partial; RED (the late removal cut): left`, { live, red, held, heldRed, bound, boundRed });
   }
   console.log('㊸ r6399 (a): the source ends badly AFTER a whole archive on a rename-in road of the other machine — the folder now stands at its name, said; the move keeps its source');
   {

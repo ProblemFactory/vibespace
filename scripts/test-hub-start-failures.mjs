@@ -158,7 +158,7 @@ try {
     const streamClaims = (src) => {
       const at = (needle, from = 0) => src.indexOf(needle, from);
       const r0 = at('else reader = fs.createReadStream(safePath(src));'), g = at('if (!reader) return res.status(503)', r0), rl = at("reader.on('error', () => { });", r0), rc = at('count(reader);', r0);
-      const w0 = at('const w = fs.createWriteStream(part);'), we = at("w.on('error', reject);", w0), wp = at('reader.pipe(w);', w0);
+      const w0 = at('{ w = fs.createWriteStream(part);'), we = at("w.on('error', reject);", w0), wp = at('reader.pipe(w);', w0);
       const o0 = at('const outStream = fs.createWriteStream(outPath);'), oe = at("outStream.on('error'", o0), sp = at('const child = spawn(cmd, args', o0), cg = at('if (!child.stdout)', o0), cp = at('child.stdout.pipe(outStream);', o0);
       return {
         'a reader that never started is refused before any stream is made': r0 >= 0 && g > r0 && g < rc && at('createWriteStream(part)', r0) > g && at('const w = spawn(', r0) > g,
@@ -171,7 +171,7 @@ try {
     const filesSrc = fs.readFileSync(path.join(REPO, 'src/routes/files.js'), 'utf8'), sGreen = streamClaims(filesSrc);
     const sReds = [
       ['the reader guard removed', 'a reader that never started is refused before any stream is made', streamClaims(anchored(filesSrc, /\n {2}if \(!reader\) return res\.status\(503\)[^\n]*/, '', 'stream-guard'))],
-      ['the write stream order reverted', 'the write stream heard before the pipe', streamClaims(anchored(filesSrc, "const w = fs.createWriteStream(part); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject); reader.pipe(w);", "const w = fs.createWriteStream(part); reader.pipe(w); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject);", 'stream-order'))],
+      ['the write stream order reverted', 'the write stream heard before the pipe', streamClaims(anchored(filesSrc, "{ w = fs.createWriteStream(part); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject); reader.pipe(w);", "{ w = fs.createWriteStream(part); reader.pipe(w); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject);", 'stream-order'))],
       ['the out stream listener removed', 'the archive entry out stream heard at its creation', streamClaims(anchored(filesSrc, "  outStream.on('error', (e) => { outErr = outErr || e; });\n", '', 'stream-out'))],
     ].map(([what, claim, r]) => [what, claim, r[claim] === false && Object.entries(r).filter(([k, v]) => k !== claim && !v).length === 0]);
     ok(Object.values(sGreen).every(Boolean) && sReds.every(([, , flipped]) => flipped),

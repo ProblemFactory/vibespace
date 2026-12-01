@@ -1393,6 +1393,9 @@ const transferOps = new Map(); // opId → {done,total,status,error,dest,cancel}
 // poll must watch both names. B-ddf3 (r5732): the tag is the call's own (`partTag`), handed to the worker so the poll watches that
 // very name — two copies of one name at once never share a partial
 const PARTIAL_SUFFIX = '.vs-partial';
+// r6810: how long a failed or cancelled copy waits for its partial's write stream to close before it removes the partial anyway (this
+// machine's own stream only: a folder on a storage that hangs never holds the answer); a close that lands later removes it then
+const PARTIAL_CLOSE_MS = 2000;
 const partTag = () => `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 router.get('/api/file/transfer-status', (req, res) => {
   const op = transferOps.get(String(req.query.id || ''));
@@ -1869,8 +1872,9 @@ async function crossHostTransfer(req, res, { move }) {
       // mid-stream still 'end's cleanly) — an interrupted transfer leaves the
       // marked partial, never a truncated file at the final name.
       const part = dPath + PARTIAL_SUFFIX;
+      let w = null;   // the partial's write stream — ended and closed before the partial is removed (r6805, below)
       try {
-        await new Promise((resolve, reject) => { const w = fs.createWriteStream(part); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject); reader.pipe(w); readerFailed.then((why) => { if (why) { if (w.closed) reject(new Error(why)); else { w.once('close', () => reject(new Error(why))); w.destroy(); } } }); });   // ckpt61 cure 3: the listeners before the pipe
+        await new Promise((resolve, reject) => { w = fs.createWriteStream(part); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject); reader.pipe(w); readerFailed.then((why) => { if (why) { if (w.closed) reject(new Error(why)); else { w.once('close', () => reject(new Error(why))); w.destroy(); } } }); });   // ckpt61 cure 3: the listeners before the pipe
         { const why = await readerFailed; if (why) throw new Error(why); }   // unit X: the reader's own end judges, its size known or not
         if (srcSize != null && fs.statSync(part).size !== srcSize) throw new Error('transfer truncated (source changed or connection dropped)');
         // B-ddf3 (lane bl-vault, r4361): the copy's bytes are on disk before its name points at them — the partial synced ONCE at its
@@ -1879,6 +1883,11 @@ async function crossHostTransfer(req, res, { move }) {
         { let h = null, fault = null; try { h = await fs.promises.open(part, 'r+'); } catch (oe) { fault = oe; } if (h) { try { await h.sync(); } catch (se) { if (!FC.syncUnsupportedLands(se, 'a copy between machines', (l) => console.warn(`[files] ${l}`))) fault = se; } const c = await h.close().then(() => null, (x) => x); if (!fault && c) fault = c; } if (fault) throw new Error(`${path.basename(dPath)} could not be put on disk (${(fault && fault.code) || 'failed'}) — not saved, nothing was replaced`); }
         fs.renameSync(part, dPath);
       } catch (e) {
+        // r6805 (the hosted proof of 2.369.427): a Cancel can land BEFORE the partial's write stream has opened its file — removed first,
+        // the open landing after made it again (an empty `<name>.vs-partial` left in the person's folder): the stream is ended and its
+        // close (its open included) awaited BEFORE the partial's removal — r6810: BOUNDED (PARTIAL_CLOSE_MS, this machine's own stream:
+        // never a wait on the far side); past the bound the partial is removed now AND once more when the late close lands
+        if (w && !w.closed) { const ws = w; let closed = false; await Promise.race([new Promise((z) => { ws.once('close', () => { closed = true; z(); }); ws.destroy(); }), new Promise((z) => { const t = setTimeout(z, PARTIAL_CLOSE_MS); if (t.unref) t.unref(); })]); if (!closed) ws.once('close', () => { fs.promises.rm(part, { force: true }).catch(() => { }); }); }
         try { fs.rmSync(part, { force: true }); } catch {}
         // a reader whose stream ended has its end coming: its words win (a write failed by its death — a signal mid-stream — says the reader's, never «write after a stream was destroyed»); one still running: never waited on
         const why = await (reader.readableEnded || reader.destroyed ? readerFailed : Promise.race([readerFailed, Promise.resolve(null)]));
