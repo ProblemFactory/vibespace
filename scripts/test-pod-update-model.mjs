@@ -151,6 +151,10 @@ console.log('§3 viewOf: the read\'s body (GET /api/pod-update and the pod-updat
   ok(!text.includes('appFloor') && !text.includes('2.400.0') && !text.includes(KEY) && !text.includes('callerKey') && !text.includes('9.9.8') && !text.includes('2026-11-z') && !text.includes('generation') && !text.includes('staged'), 'never the appFloor, the callerKey, the stamp, the generation or the staged mark', text);
   const np = P.viewOf({ ...F, staged: null, target: without('image') });
   ok(np.state === 'not-placed' && np.variant === null && !('image' in np.target) && np.target.id === T0.id, 'not-placed is drawn with the same body; an image the target does not name is absent', np);
+  const npStamp = P.viewOf({ ...F, staged: 'another-id' });
+  ok(npStamp.state === 'not-placed' && npStamp.firstShownAt === null && P.viewOf(F).firstShownAt === 1000, 'not-placed says NO stamp, even one recorded while the notice asked (the contract: always null in not-placed; r6903): the same facts staged say it', npStamp);
+  const stampAny = mutant("  const firstShownAt = n.state !== 'not-placed' && isObj(s)", '  const firstShownAt = isObj(s)', 'stamp-in-not-placed');
+  ok(stampAny.viewOf({ ...F, staged: 'another-id' }).firstShownAt === 1000, 'RED control: a body that hands the stamp in every drawn state says it in not-placed (the leg above bites)');
   const w = P.viewOf({ ...F, wish: { targetId: T0.id, by: 'person', at: 4242 } });
   ok(w.state === 'waiting' && w.variant === 'by-hand' && same(w.wish, { by: 'person', at: 4242 }), 'waiting: the wish as {by: person, at}', w);
   ok(P.viewOf({ ...F, firstShownAt: { targetId: 'other', at: 5 } }).firstShownAt === null && P.viewOf({ ...F, app: '1.0.0' }).state === 'app-first', 'a first-shown stamp of another id is not this one\'s; app-first is drawn with the same body');

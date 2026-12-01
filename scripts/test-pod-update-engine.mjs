@@ -288,6 +288,11 @@ console.log('law 4: the presses are a person\'s — every refusal by name, none 
   await red.eng.ready;
   const rb = await red.post(CONSENT, { id: T.id }, { authorization: 'Bearer ' + 'vsst_' + 'x'.repeat(24) });
   ok(rb.status === 200, 'RED control: an engine without its verdict answers a token caller 200 (the refusal above bites)', rb);
+  const openRead = engineMutant("    if (pressBearer(req.headers)) return res.status(403).json({ ok: false, error: 'the person\\'s page only', code: 'agent_forbidden' });\n", '', 'read-no-bearer');
+  const redR = await serve({ mod: openRead });
+  await redR.eng.ready;
+  const rr = await redR.get('/api/pod-update', { authorization: 'Bearer ' + 'vsst_' + 'x'.repeat(24) });
+  ok(rr.status === 200, 'RED control: a read without its bearer check answers a token caller 200 (the read\'s refusal above bites)', rr);
   const auth = fs.readFileSync(path.join(REPO, 'scripts/test-auth.mjs'), 'utf8');
   ok(/'src\/server\/pod-update-engine\.js'\]\) ok\(c\.rows\.some\(\(r\) => r\.file === want\)/.test(auth), 'test-auth\'s route census reads this file: both presses are driven through the real sign-in gate there');
 }
@@ -420,7 +425,7 @@ console.log('the road: at the target, another id\'s wish, app-first, paused, the
   // the wiring (r6772 (a)): mounted by the presets wiring, after the sign-in gate; the read among the start's smoke reads
   const wiring = fs.readFileSync(path.join(REPO, 'src/server/integrations-wiring.js'), 'utf8'), sentinel = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/boot-sentinel-gets.json'), 'utf8'));
   const server = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
-  ok(wiring.includes("require('./pod-update-engine.js').create({ app, dataDir, presets: reader,") && !server.includes('pod-update') && sentinel.smoke.includes('/api/pod-update') && server.indexOf('app.use(auth.middleware());') < server.indexOf("require('./src/server/integrations-wiring.js').create("), 'the engine is made by the presets wiring on its reader (server.js names it nowhere), which server.js creates AFTER the sign-in gate; the read is a smoke read of the start');
+  ok(wiring.includes("require('./pod-update-engine.js').create({ app, dataDir, presets: reader,") && !server.includes('pod-update') && sentinel.smoke.includes('/api/pod-update') && server.indexOf('app.use(auth.middleware());') >= 0 && server.indexOf('app.use(auth.middleware());') < server.indexOf("require('./src/server/integrations-wiring.js').create("), 'the engine is made by the presets wiring on its reader (server.js names it nowhere), which server.js creates AFTER the sign-in gate; the read is a smoke read of the start');
 }
 
 for (const s of open) { try { await s.close(); } catch { } }

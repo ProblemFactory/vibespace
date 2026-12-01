@@ -165,7 +165,9 @@ function viewOf(facts) {
   const w = facts.wish;
   const wish = n.state === 'waiting' && msOk(w.at) ? { by: 'person', at: w.at } : null;
   const s = facts.firstShownAt;
-  const firstShownAt = isObj(s) && s.targetId === t.id && msOk(s.at) ? s.at : null;
+  // not-placed says NO stamp (the contract's part 3, r6820: «always null in not-placed»): a stamp recorded while the notice
+  // asked stays on the flag, unsaid while the staged mark is elsewhere (主开发 r6903's round)
+  const firstShownAt = n.state !== 'not-placed' && isObj(s) && s.targetId === t.id && msOk(s.at) ? s.at : null;
   return { ok: true, state: n.state, variant: n.variant, target, wish, firstShownAt };
 }
 

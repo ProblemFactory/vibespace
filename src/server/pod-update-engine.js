@@ -139,7 +139,9 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
   }
 
   /** r6775 THE SEAM: what a consent does once its flag has LANDED — the ONE place a later unit attaches the start of the
-   *  rebuild. In this unit: nothing more. */
+   *  rebuild. In this unit: nothing more. FOR THE CALL (unit K2, 主开发 r6903): a press answered not-written because the
+   *  writer's landing was not confirmed in time may still land its bytes, and they stand on disk until the re-asked write
+   *  replaces them. So the call reads the flag in MEMORY (memory took the consent only on a confirmed landing), never the file. */
   function afterConsentLanded(landed) { return landed; }
   /** r6775 THE SEAM: what a withdraw does once its flag has LANDED. In this unit: nothing more. */
   function afterWithdrawLanded(landed) { return landed; }

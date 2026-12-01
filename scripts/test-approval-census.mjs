@@ -549,7 +549,7 @@ const ROWS = [
     doors: [['S', 'src/server/pod-update-engine.js', /^\/api\/pod-update\/withdraw$/]],
     a: [decl('the press names the target id the page drew; the engine acts on the ONE flag record of that id (data/pod-update.json), the record the read answers from')],
     b: [decl('re-checked at the press: the id must be the standing target\'s (not-the-target, by name), the store read (store-unread), the pod not at the target (already-there); with no wish standing it answers the same body and writes nothing')],
-    c: [decl('the flag has ONE writer, the engine (one press at a time, staged, then landed on disk before the answer); a bearer is refused by name and no agent route reaches it')],
+    c: [decl('the flag has ONE writer among the routes, the engine (one press at a time, staged, then landed on disk before the answer); a bearer is refused by name and no agent route reaches it. Said plainly (主开发 r6903): the file lies on the instance\'s own volume, written by the same system user that runs every agent, so an agent CAN write it directly: the refusal of a token caller defends against a mistake, not against an agent that sets out to forge a yes')],
     d: [decl('the page draws the owner\'s reason as text only (U1\'s caps refuse control and direction characters); the press carries only the id, of a closed pattern')],
     gate: [['scripts/test-pod-update-engine.mjs', 'not-the-target, naming the standing id'], ['scripts/test-pod-update-engine.mjs', 'a withdraw with nothing to take back answers the same body']] },
   // lane stream-p1a-transport: a machine desktop window's WebRTC signaling — "answer" / "restart" are WebRTC's words, not an approval

@@ -9,8 +9,8 @@ const NAMES = Object.freeze({
   'accounts.json': i18nKey('your accounts list'),
   'window-leases.json': i18nKey('the record of which agent holds which window'), 'window-reach.json': i18nKey('the share mode of each window'),   // lg-recovery (B-f276 slice window-targets): the window engine's two stores
   'port-forwards.json': i18nKey('the list of port forwards'),   // bl-machines-a (lines 702 + 749): the Ports panel's list
-  'instance-url.json': i18nKey('the publish setting of this VibeSpace'),
-  'pod-update.json': i18nKey('the record of the system update of this VibeSpace'),   // row B-079b U2: the pod update flag (a person reads the product's word, not «pod»)   // bl-machines-a (line 646): «Publish this VibeSpace»
+  'instance-url.json': i18nKey('the publish setting of this VibeSpace'),   // bl-machines-a (line 646): «Publish this VibeSpace»
+  'pod-update.json': i18nKey('the record of the system update of this VibeSpace'),   // row B-079b U2: the pod update flag (a person reads the product's word, not «pod»)
   'instance.json': i18nKey('this VibeSpace’s own id'),   // 主开发 r3336 (src/auth.js): the sign-in's id file (a notice never names the folder)
   'app-proposals.json': i18nKey('the app proposals'),
   'auto-resume.json': i18nKey('the record of waiting continues'),
