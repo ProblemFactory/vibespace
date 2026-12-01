@@ -170,14 +170,23 @@ const PLACE = {
   noImport: [lines("// a header", HEAD, HELPER, ...TAIL), 2, false],
   // a statement begun on the last import's line and running on: the import goes ABOVE that line, still among the imports
   runsOn: [lines("import './scratch.mjs';", "import fs from 'node:fs'; const conf = {", '  k: 1 };', HEAD, HELPER, ...TAIL), 2, false],
+  // a statement after the last import ON ITS OWN LINE (ended there): above that line, never after the statement
+  sharesLine: [lines("import './scratch.mjs';", "import fs from 'node:fs'; extra.push(fs ? 1 : 0);", HEAD.replace('const extra = [];', ''), 'const extra = [];', HELPER, ...TAIL), 2, false],
+  // no import, a header comment that closes on the first statement's line: above the comment
+  commentClose: [lines('/* a header', '   that closes here */ ' + HEAD, HELPER, ...TAIL), 1, false],
+};
+// the self-check REFUSES a plan that puts the import where the imports do not stand, or with a statement after it on its line
+const PLANTED_PLACES = {
+  atTheEnd: ['does not stand among the imports', (t) => ({ at: t.length, text: '\n' + STATEMENT })],
+  sharesItsLine: ["a statement shares the import's line", (t) => { const i = t.indexOf(HEAD); return { at: i, text: STATEMENT + ' ' }; }],
 };
 const STATEMENT = "import { verdictOf } from './lib/check.mjs';";
 // ⑫ test-writer-sweep's OWN import reader, taken from that suite's text (the regex literal of its ownImports), never retyped
-const WS_READER = (() => {
+const readerOf = (src) => {
   let re = null;
   const found = [];   // EXACTLY ONE regex literal under its ownImports, or none taken (a second one — a pre-step — fails ⑫ by name)
   try {
-    const ast = acorn.parse(fs.readFileSync(path.join(REPO, 'scripts/test-writer-sweep.mjs'), 'utf8'), G0.PARSE_OPTS);
+    const ast = acorn.parse(src, G0.PARSE_OPTS);
     const walk = (n, mine) => {
       if (!n || typeof n.type !== 'string') return;
       if (n.type === 'VariableDeclarator' && n.id && n.id.name === 'ownImports') mine = true;
@@ -188,7 +197,10 @@ const WS_READER = (() => {
     if (found.length === 1) re = new RegExp(found[0].pattern, found[0].flags.includes('g') ? found[0].flags : found[0].flags + 'g');
   } catch { re = null; }
   return re;
-})();
+};
+const WS_READER = readerOf(fs.readFileSync(path.join(REPO, 'scripts/test-writer-sweep.mjs'), 'utf8'));
+// ⑫'s CONTROL: a reader with a second regex literal (a pre-step) under its ownImports is no reader at all — never the first one taken
+const TWO_REGEX = readerOf("const ownImports = (src) => [...String(src).replace(/\\r/g, '').matchAll(/^import\\s+['\"]([^'\"]+)['\"]/gm)].map((m) => m[1]);");
 const wsImports = (text) => [...String(text).matchAll(new RegExp(WS_READER.source, WS_READER.flags))].map((m) => m[1]);
 const callsOf = (text) => { const out = [], ast = acorn.parse(text, G0.PARSE_OPTS); const v = (n) => { if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name in NAME_SLOT) out.push(n); for (const k in n) { const x = n[k]; if (x && typeof x === 'object' && k !== 'loc') (Array.isArray(x) ? x : [x]).forEach((y) => y && typeof y.type === 'string' && v(y)); } }; v(ast); return out.sort((a, b) => a.start - b.start); };
 
@@ -235,11 +247,17 @@ function verdicts(G, only = null) {
       const p = plan(text), o = G.applyEdits(text, p.edits), got = o.split('\n').indexOf(STATEMENT) + 1, chk = G.selfCheck(text, o, p, { C, acorn });
       return [line === got && nl(o) === nl(text) + (took ? 0 : 1) && chk.ok, `${k} line ${got}${got === line ? '' : ` (want ${line})`}, lines ${nl(text)} → ${nl(o)}${chk.ok ? '' : ', self-check: ' + chk.why.join('; ').slice(0, 120)}`];
     });
-    say.place = `the import where the imports stand, a line of its own — ${rows.map((r) => r[1]).join(' · ')}`;
-    return rows.every((r) => r[0]);
+    // planted plans over the newLine text: the self-check refuses each by its own words
+    const [nt] = PLACE.newLine, np = plan(nt), planted = Object.entries(PLANTED_PLACES).map(([k, [words, mk]]) => {
+      const e = mk(nt), p2 = { ...np, edits: np.edits.map((x) => (x.kind === 'import' ? { ...x, at: e.at, text: e.text, addsLine: (e.text.match(/\n/g) || []).length > 0, rest: false, took: false } : x)) };
+      const chk = G.selfCheck(nt, G.applyEdits(nt, p2.edits), p2, { C, acorn });
+      return [!chk.ok && chk.why.some((w) => w.includes(words)), `${k}: ${chk.ok ? 'GREEN (should refuse)' : chk.why.join('; ').slice(0, 80)}`];
+    });
+    say.place = `the import where the imports stand, a line of its own — ${rows.map((r) => r[1]).join(' · ')}; planted, refused: ${planted.map((r) => r[1]).join(' · ')}`;
+    return rows.every((r) => r[0]) && planted.every((r) => r[0]);
   });
   judge('reader', () => {
-    if (!WS_READER) { say.reader = 'test-writer-sweep\'s own import reader (const ownImports, EXACTLY ONE regex literal) was not found in its text'; return false; }
+    if (!WS_READER || TWO_REGEX !== null) { say.reader = !WS_READER ? 'test-writer-sweep\'s own import reader (const ownImports, EXACTLY ONE regex literal) was not found in its text' : 'CONTROL: a reader holding two regex literals was taken'; return false; }
     const got = Object.entries(PLACE).map(([k, [text]]) => [k, wsImports(G.applyEdits(text, plan(text).edits))]);
     say.reader = `test-writer-sweep's OWN import reader (/${WS_READER.source}/) over each edited suite: ${got.map(([k, l]) => `${k} → ${JSON.stringify(l)}`).join(' · ')}`;
     return got.every(([, l]) => l.includes('./lib/check.mjs'));
@@ -404,11 +422,14 @@ for (const [k, label] of Object.entries(LEG_NAMES)) ok(real.V[k] === true, label
 for (const k of ['applied', 'behaviour', 'later', 'plants', 'vacuous', 'gate', 'place', 'reader']) console.log(`    ${k}: ${String(real.say[k]).slice(0, 400)}`);
 
 console.log('\n②–⑧ RED CONTROLS: each guarantee\'s leg goes red on a tool that breaks it');
-const RELEASE_PLACE = ["    const place = importPlace(src, code, importStatement(file, NM, { verdict: needV, gate: needG }));\n    res.edits.push({ at: place.at, len: 0, text: place.text, kind: 'import', addsLine: place.addsLine, took: place.took });",
+const RELEASE_PLACE = ["    const place = importPlace(src, code, importStatement(file, NM, { verdict: needV, gate: needG }));\n    res.edits.push({ at: place.at, len: 0, text: place.text, kind: 'import', addsLine: place.addsLine, took: place.took, rest: place.rest });",
   "    const end = code.ast.body[code.ast.body.length - 1].end;\n    res.edits.push({ at: end, len: 0, text: importText(file, src[end - 1], NM, { verdict: needV, gate: needG }), kind: 'import' });"];
 const REDS = [
   ['reader', 'the release\'s placement: the import on the file\'s last code line (the hosted proof\'s red, 2.369.427)', ...RELEASE_PLACE],
   ['place', 'the release\'s placement: the import on the file\'s last code line', ...RELEASE_PLACE],
+  ['place', 'a statement begun on the last import\'s line not seen (the import lands inside it)', 'const inNode = (i) => body.some((n) => n.start < i && i < n.end);', 'const inNode = () => false;'],
+  ['place', 'the self-check blind to where the import stands', "    else if (!among) why.push('the import does not stand among the imports');", '    else if (false) why.push(\'\');'],
+  ['place', 'the self-check blind to a statement sharing the import\'s line', "    else if (after) why.push(`a statement shares the import's line: ${after.slice(0, 40)}`);", '    else if (false) why.push(\'\');'],
   ['lines', 'a guard on its own line', "text: ` ${guard}`, kind: 'guard'", "text: `\\n${guard}`, kind: 'guard'"],
   ['names', 'the wrap on the name slot', 'const a = c.node.arguments, cond = a[slot], ws = wrapsOf(cond, NM);', 'const a = c.node.arguments, cond = a[nameSlot], ws = wrapsOf(cond, NM);'],
   ['literal', 'the string-shaped refusal out', 'if (swap) { leave(', 'if (false) { leave('],
@@ -476,7 +497,7 @@ const tfPartial = await treeFault(await mutant('red-partial-temp', ['for (const 
 ok(tfPartial.verdict === false, 'RED «the failing file\'s partial temp kept»: a temp is left while the refusal says every temp removed', tfPartial.say);
 const tfRed = await treeFault(await mutant('red-direct-write', ["io.writeFile(p + '.guard-tmp', out); made.push(p);", "io.writeFile(p, out); made.push(p);"]), 'guard-inline-repo-fault-red');
 ok(tfRed.verdict === false, 'RED «each file written in place, no temp first»: a failure at the second file leaves the first one changed', tfRed.say);
-const TWICE_RED = Object.keys(mutants).find((k) => k.startsWith('red-twice-'));   // by its key, never its place in REDS (the read of B-1747: a red put in front moved it)
+const TWICE_RED = Object.keys(mutants)[REDS.findIndex(([k, what]) => k === 'twice' && what.startsWith('a guard the census cannot read'))];   // by its LABEL, never its place in REDS (the read of B-1747: a red put in front moved it)
 const trRed = await treeRun(mutants[TWICE_RED], 'guard-inline-repo-red');
 ok(trRed.verdict === false, 'RED «a guard the census cannot read»: the tree run is refused or runs again', `${trRed.say} — ${trRed.logs[1].find((l) => /APPLY|APPLIED/.test(l)) || ''}`);
 console.log('    ' + (trRed.logs[1].find((l) => /APPLY|APPLIED/.test(l)) || '').slice(0, 160));

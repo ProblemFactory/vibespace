@@ -144,6 +144,7 @@ for (const [c, why] of Object.entries(CLASSES)) console.log(`    ${c} (${Object.
     `const me = fs.${R}SELF_PATH, 'utf8');`,
     `const t = await fs.promises.${['read', 'File('].join('')}new URL(${IMU}), 'utf8');`,
     `const s = fs.${['create', 'ReadStream('].join('')}fileURLToPath(${IMU}));`,
+    `const f = fs.${R}${['import', 'meta', 'filename'].join('.')}, 'utf8');`,
   ];
   const misses = [
     `const other = fs.${R}new URL('../src/x.js', ${IMU}), 'utf8');`,
@@ -175,16 +176,21 @@ const CITERS = {
   'docs/kb-file-structure.md': 'prose',
   'scripts/test-jobs-memory-scopes.mjs': 'prose',   // a comment citing a line of scripts/lib/stop-scenes.mjs
 };
+const citedName = (m) => m.replace(/(?::|, line )\d+$/, '');   // `<name>.mjs:<n>` and `<name>.mjs, line <n>` → the name
+const isMachine = (f, cls) => (/\.json$/.test(f) || f.startsWith('scripts/fixtures/')) && cls !== 'sample';   // a fixture or a JSON a rule reads
 const cites = rows(grep(['-o', '-E', '-e', '[a-z0-9-]+\\.mjs:[0-9]+', '-e', '[a-z0-9-]+\\.mjs, line [0-9]+'], ['docs', 'scripts', 'src', 'CLAUDE.md']));
 const citing = new Map();
 for (const c of cites) {
-  const name = c.text.replace(/(?::|, line )\d+$/, '');
+  const name = citedName(c.text);
   if (!SCOPE.has(name) && !SCOPE.has('lib/' + name)) continue;
   if (!citing.has(c.file)) citing.set(c.file, new Set());
   citing.get(c.file).add(c.text);
 }
 const unclassedC = [...citing.keys()].filter((f) => !CITERS[f]).sort(), goneC = Object.keys(CITERS).filter((f) => !citing.has(f)).sort();
-const machine = [...citing.keys()].filter((f) => (/\.json$/.test(f) || f.startsWith('scripts/fixtures/')) && CITERS[f] !== 'sample');   // a fixture or a JSON a rule reads (a script's comment is prose)
+const machine = [...citing.keys()].filter((f) => isMachine(f, CITERS[f]));
+ok(citedName(['ci', 'mjs:12'].join('.')) === 'ci.mjs' && citedName(['ci', 'mjs, line 12'].join('.')) === 'ci.mjs' && isMachine('scripts/fixtures/x.json', 'prose') && isMachine('docs/x.json', 'prose')
+   && !isMachine('scripts/fixtures/x.json', 'sample') && !isMachine('docs/kb.md', 'prose') && !isMachine('scripts/test-x.mjs', 'prose'),
+  'CONTROL ②: both citation forms read as the cited script; a fixture or a JSON citing a line is machine-read unless it is a sample; a doc or a script\'s comment is prose');
 ok(unclassedC.length === 0, `② every file citing a script's line has a row (${citing.size} files, ${[...citing.values()].reduce((n, s) => n + s.size, 0)} citations)${unclassedC.length ? ' — UNCLASSED: ' + unclassedC.map((f) => `${f} (${[...citing.get(f)].slice(0, 3).join(', ')})`).join(' · ') : ''}`, unclassedC);
 ok(goneC.length === 0, `② every row still cites one${goneC.length ? ' — NO LONGER CITING (take its row out): ' + goneC.join(', ') : ''}`, goneC);
 ok(machine.length === 0, `② no machine-read file keys a script's line (a fixture or a script that would read one off after a moved line)${machine.length ? ': ' + machine.join(', ') : ''}`, machine);

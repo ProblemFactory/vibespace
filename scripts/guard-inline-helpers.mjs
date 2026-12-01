@@ -340,9 +340,9 @@ export function importPlace(src, code, statement) {
   if (imps.length) {
     const last = imps[imps.length - 1], nl = src.indexOf('\n', last.end);
     if (nl < 0) return { at: src.length, text: '\n' + statement, addsLine: true, took: false, rest: false };
-    const ls = nl + 1;
-    if (ls >= src.length) return { at: src.length, text: statement + '\n', addsLine: true, took: false, rest: false };
-    if (!code.inside(ls) && !inNode(ls)) {
+    const ls = nl + 1, shares = body.some((n) => n.type !== 'ImportDeclaration' && n.start >= last.end && n.start < ls);   // a statement after it on its own line
+    if (ls >= src.length && !shares) return { at: src.length, text: statement + '\n', addsLine: true, took: false, rest: false };
+    if (!shares && !code.inside(ls) && !inNode(ls)) {
       if (blankAt(ls)) return { at: ls, text: statement, addsLine: false, took: true, rest: false };
       return { at: ls, text: statement + '\n', addsLine: true, took: false, rest: false };
     }
@@ -351,9 +351,13 @@ export function importPlace(src, code, statement) {
     return { at: last.end, text: '\n' + statement, addsLine: true, took: false, rest: true };
   }
   const first = body[0], ls = src.lastIndexOf('\n', first.start - 1) + 1;
-  if (ls >= 1 && blankAt(ls - 1) && (ls - 1 === 0 || src[ls - 2] === '\n')) return { at: ls - 1, text: statement, addsLine: false, took: true };
-  if (code.inside(ls)) return { at: first.start, text: statement + '\n', addsLine: true, took: false };
-  return { at: ls, text: statement + '\n', addsLine: true, took: false };
+  if (ls >= 1 && blankAt(ls - 1) && (ls - 1 === 0 || src[ls - 2] === '\n')) return { at: ls - 1, text: statement, addsLine: false, took: true, rest: false };
+  if (code.inside(ls)) {   // a comment that closes on the first statement's line: above the line it opens on
+    const sp = (code.spans || []).find(([a, b]) => a < ls && ls < b), up = sp ? lineStart(sp[0]) : -1;
+    if (up >= 0 && !code.inside(up)) return { at: up, text: statement + '\n', addsLine: true, took: false, rest: false };
+    return { at: first.start, text: statement + '\n', addsLine: true, took: false, rest: false };
+  }
+  return { at: ls, text: statement + '\n', addsLine: true, took: false, rest: false };
 }
 // every name the file BINDS anywhere (declarations, parameters, imports, catch parameters, class / function names), with HOW
 // MANY TIMES (r3293 (3), the reader's find): an import and a nested `const gateOf = …` are two bindings — the name is not the
@@ -590,9 +594,9 @@ export function selfCheck(src, out, plan, { C, acorn, W = null }) {
     const mine = k < 0 ? null : body[k], lineStart = mine ? out.lastIndexOf('\n', mine.start - 1) + 1 : -1, eol = mine ? (out.indexOf('\n', mine.end) + 1 || out.length + 1) - 1 : -1;
     const others = body.filter((n, j) => j !== k && n.type === 'ImportDeclaration').length;
     const among = mine && ((k > 0 && body[k - 1].type === 'ImportDeclaration') || (k + 1 < body.length && body[k + 1].type === 'ImportDeclaration') || (others === 0 && k === 0));
-    const after = mine ? out.slice(mine.end, eol).trim() : '';
+    const after = mine ? out.slice(mine.end, eol).replace(/\/\*[^]*?\*\//g, '').replace(/\/\/.*$/, '').trim() : '';   // comments aside: nothing else may follow it
     if (!mine || out.slice(lineStart, mine.start).trim() !== '') why.push('the import does not open a line of its own');
-    else if (after && !/^(?:\/\/|\/\*)/.test(after)) why.push(`a statement shares the import's line: ${after.slice(0, 40)}`);
+    else if (after) why.push(`a statement shares the import's line: ${after.slice(0, 40)}`);
     else if (!among) why.push('the import does not stand among the imports');
     else importLine = added ? out.slice(0, mine.start).split('\n').length : 0;
   }
