@@ -57,7 +57,7 @@ console.log('the loop-child census — every synchronous child / tree walk in sr
     ['src/usage-walker.js', 'walkSteps', 'walk', 1, DEBT, 'timer — the usage walk\'s poll on the hub\'s thread (usage-history runUsageWalk; the daemon runs it in its own process)'],
     ['src/task-groups.js', 'TaskGroupManager._listContextFiles > walk', 'walk', 1, DEBT, 'per prompt — for every belonged group (contextDirSignature, a 4 s cache) and per context listing'],
     ['src/usage-history.js', 'UsageHistory._loadSteps', 'walk', 1, DEBT, 'boot — stepped (it yields the loop each slice) + a shard rebuild; the usage-ledger-walk lane\'s ground'],
-    ['src/node-runtime.js', 'reexecOnOwnRuntime', 'child:execFileSync', 1, DEBT, 'boot — server.js\'s first line: a node probe, 10 s timeout'],
+    ['src/node-runtime.js', 'switchOrState', 'child:execFileSync', 1, DEBT, 'boot — server.js\'s first line: a node probe, 10 s timeout (INCIDENT H1: the switch\'s body, named switchOrState under the heap bound\'s road)'],
     ['src/server/cli-env.js', 'create', 'child:execFileSync', 1, DEBT, 'boot — module load: `claude --help`, 5 s timeout'],
     ['src/server/cli-env.js', 'create > detectXDisplay', 'child:execFileSync', 1, DEBT, 'boot + per refreshXEnv — `xset q` per display × xauth candidate'],
     ['src/server/cli-env.js', 'create > stabilizeXAuth', 'child:execFileSync', 2, DEBT, 'boot + per refreshXEnv — xauth merge + xset q'],

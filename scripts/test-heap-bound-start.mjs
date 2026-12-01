@@ -2,7 +2,8 @@
 // INCIDENT H1 (lane bl-jobs; 主开发 r6929 / r6933): THE HEAP BOUND FOLLOWS THE MACHINE — the heavy half. A REAL hub started in a
 // scratch root with an INJECTED memory reading (VIBESPACE_HEAP_MEMORY_MB, honoured only under the suite's mark VS_NO_REAL_CLI=1):
 // no leg loads the machine or needs real memory (a bound is a limit, not a use).
-//   ① 64 GB injected → the hub replaces itself ONCE (the same pid) and runs with --max-old-space-size=16384, saying where it came from
+//   ① 128 GB injected (the incident's machine: a quarter is more than the ceiling) → the hub replaces itself ONCE (the same pid) and
+//      runs with --max-old-space-size=16384, saying where it came from (at 64 GB a quarter IS 16384: «a quarter of …», not the ceiling)
 //   ② 2 GB injected (a quarter is 512 MB, under any runtime's own limit) → the runtime's own limit is the floor: no exec, no flag, said
 //   ③ the operator's own flag in the arguments → left as it stands, whatever is injected
 import fs from 'node:fs';
@@ -31,8 +32,8 @@ async function start(tag, env, nodeArgs = []) {
   return { hub, line, up, cmd, log };
 }
 {
-  const a = await start('big', { VIBESPACE_HEAP_MEMORY_MB: '65536' });
-  ok(!!a.line && /heap bound 16384 MB — the ceiling \(a quarter of the control group's 65536 MB is more\)/.test(a.line), '① 64 GB injected: the boot line says 16384 MB and where it came from', a.line);
+  const a = await start('big', { VIBESPACE_HEAP_MEMORY_MB: '131072' });
+  ok(!!a.line && /heap bound 16384 MB — the ceiling \(a quarter of the control group's 131072 MB is more\)/.test(a.line), '① 128 GB injected: the boot line says 16384 MB and where it came from (the ceiling)', a.line);
   ok(!!a.cmd && a.cmd.includes('--max-old-space-size=16384') && a.up, '① the hub runs with the bound — its own pid, replaced in place (the pid recorded at the spawn carries the flag)', a.cmd);
   ok((String(a.log).match(/replaces itself once for its heap bound/g) || []).length === 1, '① ONE exec for the bound, never two');
   await a.hub.stop();

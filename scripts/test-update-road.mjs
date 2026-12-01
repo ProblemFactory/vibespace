@@ -100,7 +100,7 @@ const SEED = path.join(ROOT, 'seed'), ORIGIN = path.join(ROOT, 'origin.git'), CH
 fs.mkdirSync(SEED, { recursive: true });
 // (src/server-root.js: runtime-boot's runtimeCheckArmed asks its tmpRootUnder — B-9dd0; B-ba47 shape H: the boot's first act loads the
 // one test and the re-home — src/server/throwaway-root.js and its graph)
-for (const f of ['scripts/update.sh', 'scripts/runtime-check.mjs', 'src/runtime-floor.js', 'src/node-runtime.js', 'src/server/runtime-boot.js', 'src/server-root.js',
+for (const f of ['scripts/update.sh', 'scripts/runtime-check.mjs', 'src/runtime-floor.js', 'src/node-runtime.js', 'src/heap-bound.js', 'src/server/runtime-boot.js', 'src/server-root.js',
   'src/server/throwaway-root.js', 'src/server/root-facts.js', 'src/home-verdict.js', 'src/hub-env-knobs.json', 'src/conversation-env.js', 'src/home-links.js', 'src/mount-path-class.js', 'src/mount-door.js', 'src/fixture-guard.js', 'package.json', 'package-lock.json', 'src/agentd/version.js']) {
   fs.mkdirSync(path.dirname(path.join(SEED, f)), { recursive: true });
   fs.copyFileSync(path.join(REPO, f), path.join(SEED, f));

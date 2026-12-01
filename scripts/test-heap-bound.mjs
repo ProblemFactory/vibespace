@@ -46,7 +46,7 @@ console.log('§1 the table');
   for (const [what, r, mb, flag, source] of rows) ok(r.mb === mb && r.flag === flag && r.source === source && /^\[runtime\] heap bound /.test(r.line), what, r);
   ok(T({ execArgv: ['--max-old-space-size=3000'] }).source === 'operator' && T({ execArgv: ['--max_old_space_size', '3000'] }).flag === null && T({ nodeOptions: '--trace-gc --max-old-space-size=2048' }).source === 'operator', 'an operator\'s flag — in the arguments (either spelling) or in NODE_OPTIONS — is left as it stands: no flag of ours');
   ok(HB.SHARE === 0.25 && HB.CEILING_MB === 16384, 'the named constants: a quarter, 16 GB at most');
-  const noFloor = mutant('mb = Math.max(floor, Math.min(CEILING_MB, share))', 'mb = Math.min(CEILING_MB, share)', 'the floor dropped');
+  const noFloor = mutant('const floor = Math.max(0, Math.round(Number(runtimeMb) || 0));', 'const floor = 0;', 'the floor dropped');   // the floor itself: its later «mb <= floor» return would put it back otherwise
   ok(noFloor.heapBoundOf({ runtimeMb: 4144, limitBytes: 8 * GB }).mb === 2048, 'RED: without the floor a small pod would get LESS than the runtime gives today (the law above bites)');
   const noCeil = mutant('Math.min(CEILING_MB, share)', 'share', 'the ceiling dropped');
   ok(noCeil.heapBoundOf({ runtimeMb: 4144, totalBytes: 128 * GB }).mb === 32768, 'RED: without the ceiling the 128 GB machine would get 32 GB');
@@ -65,7 +65,8 @@ console.log('§2 the control group\'s limit by the jobs\' rule, and the suite\'s
   const loose = mutant('if (mb === null || m < mb) { mb = m; cg = c; }', 'if (mb === null || m > mb) { mb = m; cg = c; }', 'the loosest limit');
   ok(loose.tightestLimitOf([['/a', '17179869184'], ['/', '68719476736']]).mb === 65536 && HB.tightestLimitOf([['/a', '17179869184'], ['/', '68719476736']]).mb === 16384, 'RED: a rule that kept the LOOSEST limit would bound a 16 GB unit by its 64 GB parent');
   const JS = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
-  ok((JS.match(/HB\.cgroupDirsOf\(/g) || []).length === 2 && (JS.match(/HB\.tightestLimitOf\(rows\)/g) || []).length === 2 && !/startsWith\('0::'\)/.test(JS), 'ONE RULE: the jobs\' two limit readers (on the loop once, off it after) read through the same two steps — no second copy of the rule in src/jobs.js');
+  const readers = JS.slice(JS.indexOf('  _instanceLimit() {'), JS.indexOf('  _holdsBudget('));   // the two limit readers' own text (the file's other «0::» reads find the hub's own folder for other facts)
+  ok(readers.length > 200 && (readers.match(/HB\.cgroupDirsOf\(/g) || []).length === 2 && (readers.match(/HB\.tightestLimitOf\(rows\)/g) || []).length === 2 && !/startsWith\('0::'\)|m < mb|path\.dirname\(p\)/.test(readers), 'ONE RULE: the jobs\' two limit readers (on the loop once, off it after) read through the same two steps — no second copy of the rule inside them', readers.length);
   const suiteNo = NR.heapOf({ env: { VS_NO_REAL_CLI: '1' }, execArgv: [] }), suiteYes = NR.heapOf({ env: { VS_NO_REAL_CLI: '1', VIBESPACE_HEAP_MEMORY_MB: '65536' }, execArgv: [], runtimeMb: () => 4144 });
   ok(suiteNo.flag === null && /a suite's hub/.test(suiteNo.line) && suiteYes.flag === '--max-old-space-size=16384' && suiteYes.source === 'control group', 'a suite\'s hub keeps today\'s bound unless its test injects a reading (then it is read as a control group\'s limit)');
   ok(NR.heapOf({ env: { VIBESPACE_HEAP_MEMORY_MB: '65536' }, execArgv: [], readLimit: () => null, totalMem: () => 8 * GB, runtimeMb: () => 4144 }).flag === null, 'outside a suite the injected reading is IGNORED (the real one stands)');
