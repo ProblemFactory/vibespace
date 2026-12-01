@@ -50,6 +50,9 @@ let seq = 0;   // each run's own folder
 // call: false = none; true = a failed call (EIO); a string = a failed call with THAT code (EINVAL: a file system that does not do a
 // sync); a function = a placed HOLD (run and awaited inside the call, then the call goes on). Kinds: sync and close (a handle of
 // fs.promises.open), fsyncSync and closeSync (a number fs.openSync gave), rename (fs.promises.rename: a HOLD only)
+// the gate's egress sampler (scripts/egress-sampler.cjs) appends its OWN lines to its own file when a child of an earlier leg ends —
+// appendFileSync goes through writeFileSync, so a recorder window can catch it: that file is the harness's, never a person's
+const EGRESS_FILE = process.env.VIBESPACE_SUITE_EGRESS_FILE || '', egressOwn = (p) => !!EGRESS_FILE && (String(p) === EGRESS_FILE || String(p) === `${EGRESS_FILE}.child.cjs`);
 async function recorded(fn, fail = () => false) {
   const log = [], P = fs.promises, keep = { open: P.open, rename: P.rename, unlink: P.unlink, renameSync: fs.renameSync, fsyncSync: fs.fsyncSync, closeSync: fs.closeSync, linkSync: fs.linkSync, openSync: fs.openSync, writeFileSync: fs.writeFileSync, copyFileSync: fs.copyFileSync };
   const fdPath = new Map(), base = (p) => path.basename(String(p));
@@ -67,7 +70,7 @@ async function recorded(fn, fail = () => false) {
   fs.renameSync = (a, b) => { log.push(`rename ${base(a)}`); return keep.renameSync(a, b); };
   P.rename = async (a, b) => { const f = fail('rename', a); if (typeof f === 'function') await f(); log.push(`rename ${base(a)}`); return keep.rename.call(P, a, b); };
   P.unlink = async (a) => { const f = fail('unlink', a); if (typeof f === 'function') await f(); log.push(`unlink ${base(a)}`); return keep.unlink.call(P, a); };   // B-ddf3 (r5680): a HOLD only (a take-down placed during a twin's removal)
-  fs.writeFileSync = (p, ...a) => { log.push(`writeFileSync ${base(p)}`); return keep.writeFileSync(p, ...a); };
+  fs.writeFileSync = (p, ...a) => { if (!egressOwn(p)) log.push(`writeFileSync ${base(p)}`); return keep.writeFileSync(p, ...a); };
   fs.linkSync = (a, b) => { log.push(`link ${base(a)}`); return keep.linkSync(a, b); };
   fs.copyFileSync = (a, b, ...m) => { const f = fail('copyFileSync', b); if (f && typeof f !== 'function') { const src = fs.readFileSync(a); keep.writeFileSync(b, src.subarray(0, src.length >> 1)); throw refused('copyFileSync', b, f); } log.push(`copyFileSync ${base(b)}`); return keep.copyFileSync(a, b, ...m); };   // B-ddf3 (r5680): the release's in-place snapshot, on the loop; a PLACED failure tears it mid-copy (half the new bytes over the file, as a full disk leaves it)
   try { const r = await fn(); return { log, r }; } catch (e) { return { log, err: e }; } finally { Object.assign(P, { open: keep.open, rename: keep.rename, unlink: keep.unlink }); Object.assign(fs, { renameSync: keep.renameSync, fsyncSync: keep.fsyncSync, closeSync: keep.closeSync, linkSync: keep.linkSync, openSync: keep.openSync, writeFileSync: keep.writeFileSync, copyFileSync: keep.copyFileSync }); }
