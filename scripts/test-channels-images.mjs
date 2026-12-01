@@ -197,7 +197,7 @@ function seed(dataDir, id, kind) {
   fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id, kind, label: id, enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: true, claimedExclusive: 'unknown', state: null, lastEventAt: null, missRate: 0, demotedAt: null, demotedWhy: null, samples: [] }, scan: null }] }));
 }
-async function rig(name, { engineMod = ENG, budgetDefault = 100, more = null } = {}) {
+async function rig(name, { engineMod = ENG, budgetDefault = 100, more = null, settings = {} } = {}) {
   const W = makeWorld();
   for (let i = 0; i < 8; i++) W.add(`m${i}`, [{ id: `pic-${i}`, name: 'image', mime: 'image/*', placeholder: '[image]' }]);
   if (more) more(W);
@@ -206,7 +206,7 @@ async function rig(name, { engineMod = ENG, budgetDefault = 100, more = null } =
   const dataDir = path.join(ROOT, name);
   seed(dataDir, 'pics', 'pics');
   const events = [];
-  const eng = engineMod.create({ dataDir, registry, env: {}, now, broadcast: (m) => events.push(m), serverSetting: () => undefined, liveSessions: () => [], log: quiet });
+  const eng = engineMod.create({ dataDir, registry, env: {}, now, broadcast: (m) => events.push(m), serverSetting: (k) => settings[k], liveSessions: () => [], log: quiet });
   await eng.pass('pics', { force: true });
   const app = express();
   app.use(express.json());
@@ -719,15 +719,32 @@ console.log('\nB-fbac cure: 410 on both routes with the chip\'s words; an answer
   const ja = j0 && j0.attachments.find((x) => x.id === 'pic-0'), oa = r0 && r0.attachments.find((x) => x.id === 'pic-0');
   ok(!!kf && ja && ja.keptState && ja.keptState.gone && ja.keptState.gone.status === 'not-found' && ja.keptState.kept && ja.keptState.kept.bytes > 0 && oa && !('keptState' in oa),
     `the page's attachment carries its kept file's finds (gone: ${ja && ja.keptState && ja.keptState.gone && ja.keptState.gone.status}, kept: ${ja && ja.keptState && ja.keptState.kept && ja.keptState.kept.bytes} bytes) — on a COPY: the log's own record carries none`);
-  // restated (the fresh read's MUST 1): the ENGINE's own row decides what a stored or unset value reads as — unset → its default,
-  // else clamped to its min / max (setting()); the row before (5120 / 64) read unset as 5 GB and a typed 0 as 64 MB: files removed
-  const LB = ENG.SETTING_BOUNDS['channels.attachmentBudgetMB'];
-  const clampOf = (b, v) => (v == null ? b.dflt : Math.min(b.max, Math.max(b.min, v)));
-  const OLD_ROW = { dflt: 5120, min: 64, max: 102400 };
-  ok(!!LB && clampOf(LB, null) === 0 && clampOf(LB, 0) === 0 && clampOf(LB, 500) === 500 && clampOf(OLD_ROW, 0) === 64 && clampOf(OLD_ROW, null) === 5120
-    && ENGINE_SRC.includes('const attachmentBudgetBytes = () => { const mb = Number(setting(\'channels.attachmentBudgetMB\')); return mb > 0 ? Math.round(mb * 1024 * 1024) : Infinity; };'),
-    `the person's limit: unset and a typed 0 read as NONE (the engine's row ${JSON.stringify(LB)}: nothing is ever removed), a number as itself — RED (the row before, 5120 / 64): unset removed beyond 5 GB, a typed 0 beyond 64 MB`);
   KR.server.close(); try { KR.eng.stop(); } catch {}
+  // THE PERSON's LIMIT, restated twice (the fresh reads' MUST 1 and should 3): the ENGINE's own setting() read, its stored value
+  // through the rig — a number reads as itself, a typed 0 as NONE; each red a REAL engine copy: the row before (5120 / 64), and a
+  // landing whose trim spares nothing (the file just landed and those served this minute are its spare)
+  const keptCount = (d) => { let n = 0; const walk = (x) => { let names = []; try { names = fs.readdirSync(x); } catch { return; } for (const m of names) { const q = path.join(x, m); if (fs.lstatSync(q).isDirectory()) walk(q); else if (/^f-[0-9a-f]{16}(\.[a-z0-9]{1,8})?$/.test(m)) n++; } }; walk(path.join(d, 'channels', 'files')); return n; };
+  const ROW_NOW = "  'channels.attachmentBudgetMB': { dflt: 0, min: 0, max: 102400 },";
+  const oldRow = MUT.load('src/server/channels-engine.js', editAnchor(ENGINE_SRC, ROW_NOW, "  'channels.attachmentBudgetMB': { dflt: 5120, min: 64, max: 102400 },", 'src/server/channels-engine.js'), 'eng-old-limit-row');
+  const noSpare = MUT.load('src/server/channels-engine.js', editAnchor(ENGINE_SRC, 'store.files.trimTo(adapterId, lim, keptOpenedAt, { spare })', 'store.files.trimTo(adapterId, lim, keptOpenedAt, {})', 'src/server/channels-engine.js'), 'eng-no-spare');
+  const limitRun = async (engineMod, name, stored, size, n, stepMs) => {
+    const S = await rig(name, { engineMod, settings: { 'channels.attachmentBudgetMB': stored } });
+    S.W.byMsg = {}; for (let i = 1; i <= n; i++) S.W.byMsg[`m${i}`] = { data: Buffer.alloc(size, i), mime: 'image/png', name: `p${i}.png` };
+    const codes = [];
+    for (let i = 1; i <= n; i++) { codes.push((await S.get(`pic-${i}`)).status); clock += stepMs; }
+    await S.eng.store.files.trimTo('pics', Infinity);   // after every trim the landings queued (one at a time per account)
+    const kept = keptCount(S.dataDir);
+    S.server.close(); try { S.eng.stop(); } catch {}
+    return { codes, kept };
+  };
+  const MB = 1024 * 1024;
+  const one = await limitRun(ENG, 'limit-1', 1, 0.6 * MB, 3, 61e3), oneOld = await limitRun(oldRow, 'limit-1-old', 1, 0.6 * MB, 3, 61e3);
+  const zero = await limitRun(ENG, 'limit-0', 0, 40 * MB, 2, 61e3), zeroOld = await limitRun(oldRow, 'limit-0-old', 0, 40 * MB, 2, 61e3);
+  const minute = await limitRun(ENG, 'limit-minute', 1, 0.6 * MB, 3, 0), minuteNo = await limitRun(noSpare, 'limit-minute-ctl', 1, 0.6 * MB, 3, 0);
+  ok(one.kept === 1 && oneOld.kept === 3 && zero.kept === 2 && zeroOld.kept === 1 && [one, zero, minute].every((x) => x.codes.every((c) => c === 200)),
+    `the person's limit through the engine's own setting(): 1 MB with three 0.6 MB files opened a minute apart keeps ${one.kept} (the least recently opened went); a typed 0 with two 40 MB files keeps ${zero.kept} (none: nothing removed) — RED (the row before, 5120 / 64): 1 MB read as 64 (${oneOld.kept} kept), 0 read as 64 MB (${zeroOld.kept} kept: a file removed)`, JSON.stringify({ one, oneOld, zero, zeroOld }));
+  ok(minute.kept === 3 && minuteNo.kept < 3,
+    `…three 0.6 MB files opened in ONE minute under 1 MB: none removed (${minute.kept} kept — each served this minute, the limit unreachable without them) — RED (the landing's trim spares nothing): ${minuteNo.kept} kept, files just opened removed`, JSON.stringify({ minute, minuteNo }));
 }
 
 // B-5ab4 unit 1 (6/n, the seam's one fetch road): A PERSON's OPEN STREAMS the vendor's body into the kept layout (the adapter is

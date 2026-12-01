@@ -6030,8 +6030,8 @@ function create(deps = {}) {
       if (L.stands) return { ok: false, code: 'kept-name-stands', error: 'another file holds this attachment\'s place — nothing was replaced' };
       noteOpened(L.file);
       const lim = attachmentBudgetBytes();   // a person's number: beyond it the least recently opened go (r6592 A6); none: nothing ever
-      const spareOf = () => { const s = new Set([L.file]); const recent = now() - 60000; for (const [f, at] of keptOpenedAt) if (at >= recent) s.add(f); return s; };   // never the file just landed, nor one served this minute
-      if (!L.already && Number.isFinite(lim)) store.files.trimTo(adapterId, lim, keptOpenedAt, { spare: spareOf() }).then((x) => { if (x.removed) log.log(`[channels] ${adapterId}: over the attachment limit — ${x.removed} least recently opened file(s) removed`); }, (e) => log.warn(`[channels] ${adapterId}: the attachment limit could not be kept: ${(e && e.code) || e}`));
+      const spare = (f) => f === L.file || (keptOpenedAt.get(f) || 0) >= now() - 60000;   // never the file just landed, nor one served this minute — asked LIVE, at each removal
+      if (!L.already && Number.isFinite(lim)) store.files.trimTo(adapterId, lim, keptOpenedAt, { spare }).then((x) => { if (x.removed) log.log(`[channels] ${adapterId}: over the attachment limit — ${x.removed} least recently opened file(s) removed`); }, (e) => log.warn(`[channels] ${adapterId}: the attachment limit could not be kept: ${(e && e.code) || e}`));
       return { ok: true, file: L.file, meta: { id: String(attId), msg: String(spec.msg), name: L.record.name, mime: L.record.mime, bytes: L.bytes, at: L.record.at }, cached: false, kept: true, source };
     };
     // a file cached under the bare id before the key named the message is the owner's window's still (it opens what it
@@ -10783,7 +10783,7 @@ function create(deps = {}) {
       track(store.oldAttachmentsMoved(MOVE_ID).then((done) => done ? null : require('../migration-runner.js').runMigrations({
         ledgerPath: store.filesMovedLedger, log: (l) => log.log(l), warn: (l) => log.warn(l),
         migrations: [{ id: MOVE_ID, note: 'the old attachment cache moved into the kept files\' layout (B-5ab4 step 3 part B unit 1)',
-          run: () => store.moveOldAttachments({ accounts: adapterRecords().adapters.map((r) => ({ id: r.id, kind: r.kind })), convsOf: (id) => store.index.rowsOf(id).filter((en) => en && en.adapterId === id).map((en) => en.id) })
+          run: () => store.moveOldAttachments({ accounts: adapterRecords().adapters.map((r) => ({ id: r.id, kind: r.kind })), convsOf: (id) => store.index.rowsOf(id).filter((en) => en && en.adapterId === id).map((en) => en.id), titleOf: (id, conv) => conversationName(id, conv) })
             .then((r) => { log.log(`[channels] the old attachment cache: ${r.moved} file(s) moved into the kept layout, ${r.stayed} stayed where they were`); }) }],
       })).catch((err) => log.warn(`[channels] boot: the old attachment cache's move failed (it is tried again at the next start): ${(err && err.message) || err}`)));
     }

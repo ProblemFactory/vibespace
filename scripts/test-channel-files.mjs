@@ -178,6 +178,14 @@ ok(m11 === 'moved' && g11 && g11.file && fs.readFileSync(g11.file, 'utf8') === '
   && again11 === 'kept-already' && fs.readFileSync(path.join(old11, 'a2'), 'utf8') === 'OTHER' && x11 === 'stays:EXDEV' && fs.existsSync(path.join(old11, 'a2')),
   `⑪ an old cache file adopted: «${m11}» (its bytes under the new name, the old name gone, the record kept with its old time); the same file again: «${again11}», nothing touched; a disk that refuses the link: «${x11}» — never a copy, the file where it was`);
 
+// ⑪b (the second fresh read's should 4): adopt writes the RECORD BEFORE THE NAME too — a file of this identity standing with no record
+// (an earlier move that lost its record write) is met as its own: moved, its record completed — RED: the record after the name
+const ADOPT_LATE = require(MC.write(REL, anchored(SRC, '    if (!(await readRecord(L.record))) await writeSmall(L.record, blank(s, L));   // the record BEFORE the name (as put)\n', '', 'adopt: the record after the name'), 'adopt-late'));
+const orphan11 = async (M) => { const r = scene(), F = M.createChannelFiles({ root: r }); const o = path.join(ROOT, `old-b-${++seq}`); fs.mkdirSync(o, { recursive: true }); fs.writeFileSync(path.join(o, 'a1'), 'OLD BYTES'); const S = { ...ID, att: 'old_9' }; const L = F.layoutOf(S); fs.mkdirSync(L.msgDir, { recursive: true }); fs.linkSync(path.join(o, 'a1'), L.file); const how = await F.adopt(S, path.join(o, 'a1')); const g = await F.get(S); return { how, found: !!(g && g.file) }; };
+const o11 = await orphan11(CF), o11r = await orphan11(ADOPT_LATE);
+ok(o11.how === 'moved' && o11.found && o11r.how === 'stays:stands' && !o11r.found,
+  `⑪b a file of this identity standing with no record: the move meets it as its own («${o11.how}», found) — RED (the record after the name): «${o11r.how}», never found`);
+
 console.log('⑫ the old cache\'s move, a real store');
 const CS = require(path.join(REPO, 'src/channel-store.js'));
 const REC = require(path.join(REPO, 'src/channel-record.js'));
@@ -197,11 +205,21 @@ const moveScene = async (mod) => {
   const moved = typeof st.moveOldAttachments === 'function' ? await st.moveOldAttachments({ accounts: [{ id: 'lark-a', kind: 'lark' }], convsOf: () => ['oc_1'] }) : null;
   const kept = await st.files.get({ account: 'lark-a', kind: 'lark', conv: 'oc_1', msg: 'om_1', msgAt: rec.at, att: 'k1', name: 'deck.pdf', mime: 'application/pdf' });
   const bareStill = !!st.attachmentGet('lark-a', 'oc_1', 'bare'), norecStill = !!st.attachmentGet('lark-a', 'oc_1', 'k9', 'om_gone'), oldStill = !!st.attachmentGet('lark-a', 'oc_1', 'k1', 'om_1');
-  return { moved, kept: kept && kept.file ? fs.readFileSync(kept.file, 'utf8') : null, month: kept && kept.record && kept.record.month, bareStill, norecStill, oldStill };
+  // THE MOVE's LEDGER, read off the loop before the (synchronous) runner is ever asked (7/n's MUST 3): absent, recorded, torn
+  const ID12 = '2026-11-b5ab4-old-attachments-kept';
+  const none = await st.oldAttachmentsMoved(ID12);
+  fs.writeFileSync(st.filesMovedLedger, JSON.stringify({ v: 1, applied: { [ID12]: 1 } }));
+  const recorded = await st.oldAttachmentsMoved(ID12), other = await st.oldAttachmentsMoved('another-id');
+  fs.writeFileSync(st.filesMovedLedger, '{"applied": {');
+  const torn = await st.oldAttachmentsMoved(ID12);
+  return { moved, kept: kept && kept.file ? fs.readFileSync(kept.file, 'utf8') : null, month: kept && kept.record && kept.record.month, bareStill, norecStill, oldStill, ledger: { none, recorded, other, torn } };
 };
 const STORE_REL = 'src/channel-store.js', STORE_SRC = fs.readFileSync(path.join(REPO, STORE_REL), 'utf8');
-const NO_MOVE = require(MC.write(STORE_REL, anchored(STORE_SRC, "    files, moveOldAttachments,   // B-5ab4", "    files, moveOldAttachments: async () => ({ moved: 0, stayed: 0 }),   // RED: no move — B-5ab4", 'no move'), 'no-move'));
+const ENGINE_SRC12 = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+const NO_MOVE = require(MC.write(STORE_REL, anchored(STORE_SRC, "    files, moveOldAttachments, oldAttachmentsMoved, filesMovedLedger,   // B-5ab4", "    files, moveOldAttachments: async () => ({ moved: 0, stayed: 0 }), oldAttachmentsMoved, filesMovedLedger,   // RED: no move — B-5ab4", 'no move'), 'no-move'));   // restated at 9/n (7/n's export line; the second fresh read's MUST 1)
 const f12 = await moveScene(CS), f12r = await moveScene(NO_MOVE);
+ok(f12.ledger.none === false && f12.ledger.recorded === true && f12.ledger.other === false && f12.ledger.torn === false && ENGINE_SRC12.includes("track(store.oldAttachmentsMoved(MOVE_ID).then((done) => done ? null : require('../migration-runner.js').runMigrations({"),
+  `⑫b the move's ledger read off the loop: none → ${f12.ledger.none}, recorded → ${f12.ledger.recorded}, another id → ${f12.ledger.other}, torn → ${f12.ledger.torn} (the runner says why); the engine asks the runner ONLY while it is not recorded (its start's line)`);
 ok(f12.moved && f12.moved.moved === 1 && f12.moved.stayed === 2 && f12.kept === 'DECK!' && f12.month === '2026-10' && !f12.oldStill && f12.bareStill && f12.norecStill && f12r.kept === null && f12r.oldStill,
   `⑫ a real store's old cache: the file its message names moved (${f12.moved && f12.moved.moved}) into the month of its message (${f12.month}); a bare id and a message the log does not hold STAYED (${f12.moved && f12.moved.stayed}), the old look-up still finds them — RED (no move): the kept layout finds nothing (the old cache left out of the layout)`, JSON.stringify({ f12, f12r }));
 
@@ -233,13 +251,31 @@ const limitScene = async (M) => {
   const opened = new Map([[F.layoutOf(A).file, Date.now() + 1000]]);   // «old» was OPENED just now: the least recently opened is «mid»
   const cut = await F.trimTo(ID.account, 90, opened);
   const a1 = !!(await F.get(A) || {}).file, b1 = !!(await F.get(B) || {}).file, c1 = !!(await F.get(C) || {}).file, bRec = await F.recordOf(B);
-  const spared = await F.trimTo(ID.account, 1, new Map(), { spare: new Set([F.layoutOf(C).file]) });   // the fresh read's MUST 4: the file just landed is never its own trim's
-  return { none, cut, a: a1, b: b1, c: c1, bRec, spared, c2: !!(await F.get(C) || {}).file };
+  // ⑭b the SPARED file (the fresh read's MUST 4: the one just landed, one served this minute) — here the OLDEST, so only a spare keeps it
+  const spareA = (f) => f === F.layoutOf(A).file;
+  const spared = await F.trimTo(ID.account, 50, new Map(), { spare: spareA });
+  const a2 = !!(await F.get(A) || {}).file, c2 = !!(await F.get(C) || {}).file;
+  // ⑭d a limit the spared file ALONE passes: removing the rest never reaches it — nothing goes (the second read's should 2)
+  const D = { ...ID, att: 'later' };
+  await F.put({ ...D, stream: chunks(['D'.repeat(40)]) });
+  const unreachable = await F.trimTo(ID.account, 30, new Map(), { spare: spareA });
+  const d2 = !!(await F.get(D) || {}).file;
+  // ⑭c a LANDING between its name and its record (its record says no «kept» yet) is never a trim's (the second read's MUST 2)
+  const E = { ...ID, att: 'landing' }, LE = F.layoutOf(E);
+  fs.mkdirSync(LE.msgDir, { recursive: true }); fs.writeFileSync(LE.file, 'E'.repeat(40)); fs.writeFileSync(LE.record, JSON.stringify({ v: 1, id: 'landing', msg: ID.msg, conv: ID.conv, account: ID.account, rel: LE.rel, kept: null, over: null, gone: null, removed: null }));
+  const inflight = await F.trimTo(ID.account, 1, new Map());
+  return { none, cut, a: a1, b: b1, c: c1, bRec, spared, a2, c2, unreachable, d2, inflight, e2: fs.existsSync(LE.file) };
 };
-const NO_SPARE = require(MC.write(REL, anchored(SRC, '      if (spare && spare.has(x.file)) continue;\n', '', 'no file spared'), 'no-spare'));
-const f14 = await limitScene(CF), f14r = await limitScene(BY_LANDING), f14s = await limitScene(NO_SPARE);
-ok(f14.spared.removed === 1 && f14.c2 && f14s.spared.removed === 2 && !f14s.c2,
-  `⑭b a limit of 1 byte with «new» just landed: ${f14.spared.removed} removed («old»), «new» spared (${f14.c2}) — RED (no file spared): the file just landed removed by its own trim`, JSON.stringify({ spared: f14.spared, ctl: f14s.spared }));
+const NO_SPARE = require(MC.write(REL, anchored(SRC, '      if (spared(x.file)) continue;\n', '', 'no file spared'), 'no-spare'));
+const NO_REACH = require(MC.write(REL, anchored(SRC, "    if (fixedBytes > limit) { say(`${where}: the files just opened alone pass the person's limit — nothing removed`); return { removed: 0, bytes: 0, unreachable: true }; }\n", '', 'an unreachable limit trims anyway'), 'no-reach'));
+const NO_INFLIGHT = require(MC.write(REL, anchored(SRC, '      if (!r || !r.kept) continue;', '      if (!r) continue;', 'a landing in flight trimmed'), 'no-inflight'));
+const f14 = await limitScene(CF), f14r = await limitScene(BY_LANDING), f14s = await limitScene(NO_SPARE), f14u = await limitScene(NO_REACH), f14i = await limitScene(NO_INFLIGHT);
+ok(f14.spared.removed === 1 && f14.a2 && !f14.c2 && f14s.spared.removed === 1 && !f14s.a2,
+  `⑭b a limit of 50 with «old» spared (the file just landed / served this minute): «new» goes instead (${f14.spared.removed} removed), «old» stays — RED (no file spared): the spared file removed`, JSON.stringify({ spared: f14.spared, ctl: f14s.spared }));
+ok(f14.unreachable.removed === 0 && f14.unreachable.unreachable === true && f14.d2 && f14u.unreachable.removed === 1 && !f14u.d2,
+  `⑭d a limit of 30 the spared 40-byte file alone passes: nothing removed, said (${f14.unreachable.removed}) — RED (trims anyway): «later» removed for a limit it could never reach`, JSON.stringify({ u: f14.unreachable, ctl: f14u.unreachable }));
+ok(f14.e2 && f14i.inflight.removed >= 1 && !f14i.e2,
+  `⑭c a landing between its name and its record (no «kept» yet) is never a trim's: its file stands (${f14.e2}) — RED (a record without «kept» trimmed): the landing's file removed`, JSON.stringify({ inflight: f14.inflight, ctl: f14i.inflight }));
 ok(f14.none.removed === 0 && f14.cut.removed === 1 && f14.a && !f14.b && f14.c && f14.bRec && f14.bRec.removed && f14.bRec.removed.by === 'limit' && f14.bRec.kept === null && f14r.cut.removed === 1 && !f14r.a,
   `⑭ no limit (0): ${f14.none.removed} removed; three files of 40 bytes under a limit of 90: ONE goes — «mid», the least recently OPENED («old» was opened just now), its record says removed by the limit — RED (the landing order alone): «old» removed, the file just opened`, JSON.stringify({ f14: { ...f14, bRec: undefined }, f14r: { cut: f14r.cut, a: f14r.a } }));
 
@@ -250,13 +286,15 @@ const NO_RECORD_FIRST = require(MC.write(REL, anchored(SRC, '      if (!(await r
 const orphan = async (M) => {
   const r = scene(), F = M.createChannelFiles({ root: r }); const L = F.layoutOf(ID);
   fs.mkdirSync(L.msgDir, { recursive: true }); fs.writeFileSync(L.file, 'hello world'); fs.writeFileSync(path.join(L.msgDir, '.part-0-0123456789ab'), 'left by an ended process');
+  const past = new Date(Date.now() - 2 * 3600e3); fs.utimesSync(path.join(L.msgDir, '.part-0-0123456789ab'), past, past);   // untouched for two hours: an ended landing's
+  fs.writeFileSync(path.join(L.msgDir, '.part-0-live00000000'), 'a landing still writing');   // written just now: a live landing's (whatever its pid) — it stays
   const a = await F.put({ ...ID, stream: chunks(['hello world']) }); const g = await F.get(ID);
   const tally = await M.createChannelFiles({ root: r }).tallyOf(ID.account);
-  return { a: { landed: !!a.landed, already: !!a.already, stands: !!a.stands }, found: !!(g && g.file), tally, partLeft: fs.existsSync(path.join(L.msgDir, '.part-0-0123456789ab')) };
+  return { a: { landed: !!a.landed, already: !!a.already, stands: !!a.stands }, found: !!(g && g.file), tally, partLeft: fs.existsSync(path.join(L.msgDir, '.part-0-0123456789ab')), liveLeft: fs.existsSync(path.join(L.msgDir, '.part-0-live00000000')) };
 };
 const o15 = await orphan(CF), o15r = await orphan(NO_RECORD_FIRST);
-ok(o15.a.landed && o15.a.already && o15.found && o15.tally.files === 1 && o15.tally.bytes === 11 && !o15.partLeft && o15r.a.stands && !o15r.found,
-  `⑮ a file standing with no record: the next landing meets it as THIS identity's («already»), its record completed, found; the tally ${o15.tally.files} file / ${o15.tally.bytes} bytes; an ended process's temp swept at the walk — RED (the record after the name): «kept-name-stands» for good, never found`, JSON.stringify({ o15, o15r }));
+ok(o15.a.landed && o15.a.already && o15.found && o15.tally.files === 1 && o15.tally.bytes === 11 && !o15.partLeft && o15.liveLeft && o15r.a.stands && !o15r.found,
+  `⑮ a file standing with no record: the next landing meets it as THIS identity's («already»), its record completed, found; the tally ${o15.tally.files} file / ${o15.tally.bytes} bytes; a temp untouched for two hours swept at the walk, one written just now kept — RED (the record after the name): «kept-name-stands» for good, never found`, JSON.stringify({ o15, o15r }));
 
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

@@ -3071,8 +3071,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   async function oldAttachmentsMoved(id) {
     try { const j = JSON.parse(await fs.promises.readFile(filesMovedLedger, 'utf-8')); return !!(j && j.applied && j.applied[id]); } catch { return false; }
   }
-  async function moveOldAttachments({ accounts = [], convsOf = () => [] } = {}) {
-    const out = { moved: 0, stayed: 0 };
+  async function moveOldAttachments({ accounts = [], convsOf = () => [], titleOf = () => null } = {}) {
+    const out = { moved: 0, stayed: 0, failed: 0 };
     const yieldNow = () => new Promise((r) => setImmediate(r));
     const began = now();   // only what was cached BEFORE the move began (a file written meanwhile is today's road's, not the old cache's)
     for (const acct of accounts) {
@@ -3114,15 +3114,19 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           const r0 = found.get(String(meta.msg));
           if (!r0) { out.stayed++; continue; }
           const part = Array.isArray(r0.attachments) ? r0.attachments.find((a) => a && String(a.id) === String(meta.id)) : null;
-          const spec = { account: String(acct.id), kind: acct.kind, conv: convId, msg: String(meta.msg), msgAt: r0.at, att: String(meta.id), name: meta.name || (part && part.name) || null, mime: meta.mime || (part && part.mime) || null, stated: part && part.bytes != null && Number.isFinite(Number(part.bytes)) ? Number(part.bytes) : null };
+          let convTitle = null; try { convTitle = titleOf(acct.id, convId); } catch { /* no title: the index file says none */ }
+          const spec = { account: String(acct.id), kind: acct.kind, convTitle, author: r0.author && r0.author.name, conv: convId, msg: String(meta.msg), msgAt: r0.at, att: String(meta.id), name: meta.name || (part && part.name) || null, mime: meta.mime || (part && part.mime) || null, stated: part && part.bytes != null && Number.isFinite(Number(part.bytes)) ? Number(part.bytes) : null };
           let how;
           try { how = await files.adopt(spec, path.join(cDir, n.slice(0, -5)), { at: meta.at || null }); }
-          catch (e) { how = `stays:${(e && e.code) || 'error'}`; console.warn(`[channels] ${acct.id}: an old cached file could not move (${(e && e.code) || 'failed'}) — it stays where it is, the old look-up finds it`); }   // one file never stalls the move
+          catch (e) { how = `stays:${(e && e.code) || 'error'}`; out.failed++; console.warn(`[channels] ${acct.id}: an old cached file could not move (${(e && e.code) || 'failed'}) — it stays where it is, the old look-up finds it`); }   // one file never stalls the move
           if (how === 'moved') { out.moved++; try { await fs.promises.unlink(path.join(cDir, n)); } catch (e) { if (!e || e.code !== 'ENOENT') console.warn(`[channels] ${acct.id}: a moved file's old record could not go (${(e && e.code) || 'failed'})`); } }
           else if (how !== 'kept-already') out.stayed++;
         }
       }
     }
+    // a file that failed (an I/O error, too many open files) is tried again: the move is NOT recorded as done while one failed —
+    // the next start walks again (what moved is kept-already then), never a file left for good by a passing error
+    if (out.failed) throw Object.assign(new Error(`${out.failed} old cached file(s) could not move this time (${out.moved} moved, ${out.stayed} stayed) — tried again at the next start`), { code: 'move-partial' });
     return out;
   }
   /** A cached attachment: `{file, meta}` or null. A hit refreshes its LRU stamp. */
