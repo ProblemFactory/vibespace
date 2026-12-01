@@ -99,11 +99,19 @@ const WIN_BIRTH_MS = 8000;
 const isWin = (opts) => ((opts && opts.platform) || process.platform) === 'win32';
 /** One read of a Windows process's birth → { ran, filetime: '<digits>' | null, gone }. `opts.winBirth(pid)` stands in for suites;
  *  `opts.run` for spawnSync (a suite reads the command and feeds the answer). Anything but digits or 'gone' is NOT READ (never «gone»). */
+// r6796 (3): the program by the SYSTEM ROOT's own path (on Windows a bare name is found in the agent's working folder FIRST);
+// the bare name only where the system names no root
+function powershellPath(env) {
+  const root = env && (env.SystemRoot || env.SYSTEMROOT);
+  return root ? require('path').win32.join(String(root), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : 'powershell.exe';
+}
+// r6796 (4): only a PLAIN integer reaches a run ('0x10', '1e3', '12; calc', -5, 1.5 never do)
+const plainPid = (pid) => /^[1-9][0-9]*$/.test(String(pid)) && Number(pid) > 1;
 function winBirthOf(pid, opts) {
-  if (!pidOk(pid)) return { ran: true, filetime: null, gone: true };
+  if (!plainPid(pid)) return { ran: true, filetime: null, gone: true };
   if (opts && typeof opts.winBirth === 'function') return opts.winBirth(Number(pid));
   const cmd = `$p = Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue; if ($p) { $p.StartTime.ToFileTimeUtc() } else { 'gone' }`;
-  const r = ((opts && opts.run) || spawnSync)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', timeout: WIN_BIRTH_MS, windowsHide: true });
+  const r = ((opts && opts.run) || spawnSync)(powershellPath((opts && opts.env) || process.env), ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', timeout: WIN_BIRTH_MS, windowsHide: true });
   if (r.error || r.status !== 0) return { ran: false, filetime: null, gone: false };
   const out = String(r.stdout || '').trim();
   if (out === 'gone') return { ran: true, filetime: null, gone: true };
@@ -594,10 +602,10 @@ function withheldWords(name, pid, when) {
   const params = { name: String(name || 'VibeSpace'), pid: String(pid), when: String(when || 'earlier') };
   return { text: WITHHELD_KEY.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: WITHHELD_KEY, params } };
 }
-/** B-0bd4 U0 (主开发 r6725): the words of a stop REFUSED because the record holds no birth (an older VibeSpace started it, or a
- *  Windows machine before its birth reader) — what was not done, why, the one thing to do; the same sentence at every door of
- *  that road. `machine` = where it runs. */
-const NO_BIRTH_KEY = i18nKey('«{name}» was not stopped on {machine}: its start was never recorded — end it on that machine.');
+/** B-0bd4 U0 (主开发 r6725 / r6796 (2)): the words of a stop REFUSED because the record holds no birth (an older VibeSpace started it,
+ *  or a Windows machine before its birth reader) — they say only what is KNOWN: no stop was sent, why, and what to do if it still runs
+ *  (that pid may belong to it or to another program by now); the same sentence at every door of that road. `machine` = where it runs. */
+const NO_BIRTH_KEY = i18nKey('No stop was sent to «{name}» on {machine}: its start was never recorded — if it still runs there, end it on that machine.');
 function noBirthWords(name, machine) {
   const params = { name: String(name || 'VibeSpace'), machine: String(machine || 'this machine') };
   return { text: NO_BIRTH_KEY.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: NO_BIRTH_KEY, params } };
@@ -661,6 +669,6 @@ module.exports = {
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
   hasProc, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, reportOnce, startToken,
   bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, withheldWords, noBirthWords, killAnswerOutcome, legacyOnce,
-  wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS,
+  wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS, powershellPath,
   _resetReported: () => { _reported.clear(); _legacySaid.clear(); },
 };

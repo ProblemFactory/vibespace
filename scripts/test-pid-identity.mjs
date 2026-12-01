@@ -340,9 +340,9 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   const asGone = PI.winBirthOf(NOPID, { run: fed('gone\r\n').run });
   const notRead = [['exit 1', fed('', 1)], ['a timeout', fed('', null, Object.assign(new Error('spawnSync powershell.exe ETIMEDOUT'), { code: 'ETIMEDOUT' }))],
     ['no powershell', fed('', null, Object.assign(new Error('spawnSync powershell.exe ENOENT'), { code: 'ENOENT' }))], ['words', fed('Get-Process : Access is denied\r\n')], ['nothing', fed('')]]
-    .map(([n, f]) => [n, PI.winBirthOf(NOPID, { run: f.run })]);
+    .map(([n, f]) => [n, PI.winBirthOf(NOPID, { run: f.run }), f.seen.length]);
   ok(asGone.ran && asGone.gone && asGone.filetime === null, `'gone' → gone (${JSON.stringify(asGone)})`);
-  ok(notRead.every(([, r]) => r.ran === false && r.gone === false && r.filetime === null), `a failed run, a timeout, no powershell, words, nothing → NOT READ, never gone (${notRead.map(([n, r]) => n + ':' + (r.ran ? 'ran' : 'unread')).join(', ')})`);
+  ok(notRead.every(([, r, runs]) => r.ran === false && r.gone === false && r.filetime === null && runs === 1), `a failed run, a timeout, no powershell, words, nothing → NOT READ, never gone — ONE run each, no second road (${notRead.map(([n, r]) => n + ':' + (r.ran ? 'ran' : 'unread')).join(', ')})`);
   // (3) birthToken — the writer's and the signal's one road: win32 → 'w'+FILETIME in ONE read; gone / unread → '' (no guess); elsewhere startToken's
   let reads = 0;
   const birthOf = (map) => (pid) => { reads++; const v = map[pid]; return v === undefined ? { ran: true, filetime: null, gone: true } : v === null ? { ran: false, filetime: null, gone: false } : { ran: true, filetime: v, gone: false }; };
@@ -369,13 +369,20 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   const nb = PI.noBirthWords('fix the parser', 'build-box');
   const dictOf = async (f) => (await import(pathToFileURL(path.join(REPO, 'src/lib', f)).href)).default || {};
   const zh = (await dictOf('i18n-zh.js'))[nb.i18n.key], ja = (await dictOf('i18n-ja.js'))[nb.i18n.key];
-  ok(nb.text === '«fix the parser» was not stopped on build-box: its start was never recorded — end it on that machine.' && nb.i18n.params.machine === 'build-box' && typeof zh === 'string' && zh.includes('{name}') && zh.includes('{machine}') && typeof ja === 'string' && ja.includes('{name}') && ja.includes('{machine}'),
+  ok(nb.text === 'No stop was sent to «fix the parser» on build-box: its start was never recorded — if it still runs there, end it on that machine.' && nb.i18n.params.machine === 'build-box' && typeof zh === 'string' && zh.includes('{name}') && zh.includes('{machine}') && typeof ja === 'string' && ja.includes('{name}') && ja.includes('{machine}'),
     `the words: what was not done, why, the one thing to do — and its zh / ja rows (${nb.text} | ${zh} | ${ja})`);
   // (7) THE HUB'S DOOR reads that outcome: no-birth → the named words; anything not stopped → the unconfirmed words
   const WSH = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
-  const dial = WSH.slice(WSH.indexOf("hosts.deviceBounded(session.host, 8000).then(async (dm) => {"), WSH.indexOf("}).catch((e) => { console.warn('[dial] terminate teardown unreachable:'"));
-  ok(dial.includes('outcome = PI.killAnswerOutcome(await dm.killPipeSession(sidSafe));') && /if \(outcome === 'no-birth'\) \{[^\n]*notifyKillNoBirth\(session\.name \|\| sidSafe, h\.name\); \}\n\s*else if \(outcome !== 'stopped'\) notifyKillUnconfirmed\(h\.name\);/.test(dial)
-    && /const notifyKillNoBirth = \(name, hostName\) => \{\n\s*const w = PI\.noBirthWords\(name, hostName\);/.test(WSH), 'the dial Terminate reads the answer: no-birth → «not stopped … end it on that machine» by name; not stopped → the unconfirmed words');
+  const dialOf = (w) => w.slice(w.indexOf("hosts.deviceBounded(session.host, 8000).then(async (dm) => {"), w.indexOf("}).catch((e) => { console.warn('[dial] terminate teardown unreachable:'"));
+  const doorPin = (w) => { const dial = dialOf(w); return dial.includes('outcome = PI.killAnswerOutcome(await dm.killPipeSession(sidSafe));') && /if \(outcome === 'no-birth'\) \{[^\n]*notifyKillNoBirth\(session\.name \|\| sidSafe, h\.name\); \}\n\s*else if \(outcome !== 'stopped'\) notifyKillUnconfirmed\(h\.name\);/.test(dial)
+    && /const notifyKillNoBirth = \(name, hostName\) => \{\n\s*const w = PI\.noBirthWords\(name, hostName\);/.test(w); };
+  ok(doorPin(WSH), 'the dial Terminate reads the answer: no-birth → «no stop was sent … if it still runs there, end it on that machine» by name; not stopped → the unconfirmed words');
+  // r6796 (1): EVERY refusal is said — neither notice is kept (a kept key silences the second Terminate of that conversation for the hub's life)
+  const noticeBody = (name) => { const i = WSH.indexOf(`const ${name} = (`); return i < 0 ? '' : WSH.slice(i, WSH.indexOf('\n  };', i)); };
+  const noBirthSaid = (b) => /serverNotice\?\.\(`kill-no-birth:[^\n]*, keep: false \}\)/.test(b), unconfSaid = (b) => /\{ level: 'warn', keep: false \}\)/.test(b);
+  ok(noBirthSaid(noticeBody('notifyKillNoBirth')) && unconfSaid(noticeBody('notifyKillUnconfirmed')), 'the no-birth and the unconfirmed notices are said at EVERY Terminate (keep: false — never a key kept for the hub\'s life)');
+  ok(!noBirthSaid(noticeBody('notifyKillNoBirth').replace(', keep: false })', ' })')) && !unconfSaid(noticeBody('notifyKillUnconfirmed').replace("{ level: 'warn', keep: false }", "{ level: 'warn' }")), 'CONTROL: either notice without keep: false (the release\'s kept key) fails the pin above');
+
   // RED CONTROLS (the release's roads): (a) its reader — no Windows branch: a LIVE Windows process gets no birth (startToken: no
   // /proc entry, no ps there) and every record is birthless; (b) its hub — any answer at all read as «stopped» (killed = true)
   const relSrc = editAnchor(src, 'function birthToken(pid, opts) {\n  if (!isWin(opts)) return startToken(pid);', 'function birthToken(pid, opts) {\n  return startToken(pid);', 'src/proc-identity.js');
@@ -383,8 +390,33 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   const REL = require(path.join(tmp, 'proc-identity-release-road.js'));
   reads = 0; const relTok = REL.birthToken(NOPID, { ...W, winBirth: birthOf({ [NOPID]: FT }) });
   ok(relSrc !== src && relTok === '' && reads === 0, `CONTROL (the release's road): a reader with no Windows branch records NO birth for a live Windows process ('${relTok}', ${reads} read) — every kill refused, said nowhere`);
-  const releaseHub = () => 'stopped';   // the release: `await dm.killPipeSession(sid); killed = true;`
-  ok(releaseHub({ ok: false, why: 'unprovable' }) !== PI.killAnswerOutcome({ ok: false, why: 'unprovable' }), 'CONTROL: the release\'s hub read a refused kill as stopped — the outcome table above is red for it');
+  // the release's hub door, planted back (any answer read as stopped: `killed = true`), fails the door pin
+  const relDoor = editAnchor(WSH, "                let outcome = 'unconfirmed';\n                try { outcome = PI.killAnswerOutcome(await dm.killPipeSession(sidSafe)); }", "                let killed = false;\n                try { await dm.killPipeSession(sidSafe); killed = true; }", 'src/ws-handler.js');
+  ok(relDoor !== WSH && !doorPin(relDoor), 'CONTROL (the release\'s hub): a Terminate that reads any answer as stopped fails the door pin');
+  // r6796 (4) THE MISSING REDS: (a) ONE road compared with ITSELF, no tolerance — a read two ticks LOWER (the CIM road's measured
+  // disagreement) is ANOTHER process; a judge with a ±2-tick window is RED
+  const FTm2 = (BigInt(FT) - 2n).toString();
+  const tol = (P) => { reads = 0; const r = P.signalIdentity(idW, 'SIGTERM', { winBirth: birthOf({ [NOPID]: FTm2 }), kill: () => { }, say: () => { }, what: 'tolerance' }); return r.ok ? 'sent' : r.why; };
+  const tolSrc = editAnchor(src, 'return b.filetime === String(rec.filetime) ?', 'return (BigInt(b.filetime) - BigInt(rec.filetime)) ** 2n <= 4n ?', 'src/proc-identity.js');
+  fs.writeFileSync(path.join(tmp, 'proc-identity-tolerance.js'), tolSrc);
+  const TOL = require(path.join(tmp, 'proc-identity-tolerance.js'));
+  ok(tol(PI) === 'pid-recycled', `a birth read two ticks lower than the recorded one is ANOTHER process — never signalled (${tol(PI)})`);
+  ok(tolSrc !== src && tol(TOL) === 'sent', `CONTROL: a judge with a ±2-tick window signals it (${tol(TOL)}) — RED`);
+  // (b) a SECOND road after a failed read (the CIM road as a fallback) is RED: one run per read, counted
+  const twoSrc = editAnchor(src, "  if (r.error || r.status !== 0) return { ran: false, filetime: null, gone: false };", "  if (r.error || r.status !== 0) { ((opts && opts.run) || spawnSync)('powershell.exe', ['-Command', 'Get-CimInstance Win32_Process'], {}); return { ran: false, filetime: null, gone: false }; }", 'src/proc-identity.js');
+  fs.writeFileSync(path.join(tmp, 'proc-identity-two-roads.js'), twoSrc);
+  const TWO = require(path.join(tmp, 'proc-identity-two-roads.js'));
+  const f2 = fed('', 1); TWO.winBirthOf(NOPID, { run: f2.run });
+  ok(twoSrc !== src && f2.seen.length === 2, `CONTROL: a copy that tries a second road after a failed read runs ${f2.seen.length} programs — the one-run leg above is RED for it`);
+  // (c) only a PLAIN integer reaches a run
+  const odd = ['12; calc', '0x10', '1e3', -5, 1.5, '', null, '0', 1];
+  const oddRuns = odd.map((x) => { const f = fed(FT + '\r\n'); const r = PI.winBirthOf(x, { run: f.run }), tok = PI.birthToken(x, { platform: 'win32', run: f.run }); return [x, f.seen.length, r.filetime, tok]; });
+  ok(oddRuns.every(([, runs, ft, tok]) => runs === 0 && ft === null && tok === ''), `a pid that is not a plain integer never reaches a run (${oddRuns.map(([x, n]) => JSON.stringify(x) + ':' + n).join(', ')})`);
+  // r6796 (3): the program by the system root's own path; the bare name only with no root named
+  const PSP = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+  const fR = fed(FT + '\r\n'); PI.winBirthOf(NOPID, { run: fR.run, env: { SystemRoot: 'C:\\Windows' } });
+  ok(PI.powershellPath({ SystemRoot: 'C:\\Windows' }) === PSP && PI.powershellPath({ SYSTEMROOT: 'C:\\Windows' }) === PSP && PI.powershellPath({}) === 'powershell.exe' && fR.seen.length === 1 && fR.seen[0].cmd === PSP,
+    `the read starts ${PSP} (built from SystemRoot), never a bare name found first in the agent's folder; no root named → the bare name`);
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

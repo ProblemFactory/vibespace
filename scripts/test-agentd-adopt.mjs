@@ -103,8 +103,8 @@ console.log('— a kill ANSWERS: a record with no birth is refused and said, nev
   delete meta.startTime;   // an older agent's record: no birth
   fs.writeFileSync(mf, JSON.stringify(meta));
   const r1 = await dm.killPipeSession('adopt-d');
-  await sleep(300);
-  check('a birthless record: the kill is REFUSED and answered (unprovable, its pid) — the child lives', !!birth && r1.ok === false && r1.why === 'unprovable' && r1.pid === pid && alive(pid), `${pid} ${JSON.stringify(r1)}`);
+  await sleep(3000);   // r6796 (4): past the agent's 2.5 s second step — a refused record gets no late SIGKILL either
+  check('a birthless record: the kill is REFUSED and answered (unprovable, its pid) — the child lives past the second step\'s 2.5 s', !!birth && r1.ok === false && r1.why === 'unprovable' && r1.pid === pid && alive(pid), `${pid} ${JSON.stringify(r1)}`);
   fs.writeFileSync(mf, JSON.stringify({ ...meta, startTime: birth }));
   const r2 = await dm.killPipeSession('adopt-d');
   check('its birth back: the kill is answered ok and the child ends', r2.ok === true && await until(() => !alive(pid), 6000), `${pid} ${JSON.stringify(r2)}`);

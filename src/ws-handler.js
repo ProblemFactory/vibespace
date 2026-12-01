@@ -725,13 +725,14 @@ function registerWsHandler(wss, ctx) {
   // why, the one thing to do — never «stopped»
   const notifyKillNoBirth = (name, hostName) => {
     const w = PI.noBirthWords(name, hostName);
-    try { ctx.serverNotice?.(`kill-no-birth:${hostName}:${name}`, w.text, { level: 'warn', i18n: w.i18n }); } catch { }
+    // r6796 (1): said at EVERY refusal — a kept notice's key would silence a second Terminate (keep: false, r5931 (g))
+    try { ctx.serverNotice?.(`kill-no-birth:${hostName}:${name}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { }
   };
   const notifyKillUnconfirmed = (hostName) => {
     try {
       ctx.serverNotice?.(`kill-unconfirmed:${hostName}`,
         `Couldn’t confirm the session was stopped on ${hostName} — it may still be running there. Check the machine’s sessions in the sidebar.`,
-        { level: 'warn' });
+        { level: 'warn', keep: false });   // r6796 (1): said at every unconfirmed Terminate (B-0bd4 U0 sends more cases here)
     } catch { }
   };
 
