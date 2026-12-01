@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+// THE IN-PROCESS EXECUTOR (row B-98ea unit 1, lane A, lane hub-loop-stalls; 主开发 r6913 / r6995) over stand-ins of the keeper, the
+// dialog watch, the link engine and the browser route's bracket (each records what it was asked):
+//   ① THE ROW IS JUDGED FIRST: a caller its link's entries do not admit — and an unknown profile — hear the same not_granted, and NO
+//     holder is minted for it. RED: a door that mints the holder before the row's verdict.
+//   ② THE SCOPE ROAD ONLY: any other road refused by name before a holder is minted (peer_profile_kind, its why).
+//   ③ ONE COMMAND: the keeper's attach with the linked holder's facts, the clock's instant, the dialog watch armed and ended, ONE driver
+//     call under the lease with the 60 s deadline, the audit line naming the link and the stated key, the output scrubbed, the answer
+//     belted (every conversation of this VibeSpace foreign to it); the driver's own JSON line is the output.
+//   ④ THE LEASE READ AGAIN: unticked (or End link) while the command ran ⇒ grant_ended and NO output. RED: the release-like door that
+//     answers without reading the lease again.
+//   ⑤ one command a holder (busy); ⑥ 120 asks a minute a link (peer_rate); ⑦ a scrub refused ⇒ no output; ⑧ a person's prompt standing
+//     ⇒ peer_needs_owner, nothing run; ⑨ no bracket in this tree ⇒ peer_unavailable; ⑩ a refused attach answers its code
+//     (not_owner ⇒ not_granted, browser_paused / browser_restarting by name).
+// Run: node scripts/test-browser-peer-door.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const PD = require('../src/server/browser-peer-door.js');
+const M = mutantCopies('browser-peer-door', REPO);
+const { ok, report } = checker();
+let clock = Date.UTC(2026, 11, 1, 12, 0, 0);
+const now = () => clock;
+const LINK = { id: 'pl-1a2b3c4d', name: 'Desk B' }, CONV = { key: 'conv-b-1', name: 'Planner' };
+const PID = 'bp-0000c001', OTHER = 'bp-0000c002';
+const quiet = { log() { }, warn() { }, error() { } };
+
+/** a stand-in world: the row admits LINK on PID only; `opts` places what each leg needs */
+function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, attachCode = null, slowRun = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
+  const asked = { holders: 0, attach: [], exec: [], audit: [], dialog: [], tell: 0, ended: 0 };
+  const leases = new Map();
+  const profile = (id) => (id === PID || id === OTHER ? { id, label: id === PID ? 'Shop' : 'Other', grantUse: { to: id === PID ? [{ kind: 'peer', peer: LINK.id, of: 'everyone' }] : [{ kind: 'everyone' }], except: [] } } : null);
+  const keeper = {
+    profile, named: () => [profile(PID), profile(OTHER)],
+    peerRoadOf: () => road,
+    attach: async (o) => { asked.attach.push(o); if (attachCode) throw Object.assign(new Error(attachCode), { code: attachCode }); leases.set(o.browserKey, [{ profileId: o.profileId, browserKey: o.browserKey, peer: o.peer }]); return {}; },
+    tell: () => { asked.tell++; }, pausedVerdictFor: () => null, clock: () => clock,
+    execForLease: async (pid, bk, argv, o) => { asked.exec.push({ pid, bk, argv, o }); if (slowRun) await slowRun; if (leaseGoneAfterRun) leases.delete(bk); return { ok: true, code: 0, stdout: out + '\n', stderr: 'a stderr line that never crosses', json: null }; },
+    audit: (o) => { asked.audit.push(o); }, noteLeaseUrl: () => { }, awaitInterruptionSettled: async () => { }, interruptionFor: () => null,
+    leasesFor: (bk) => leases.get(bk) || [],
+  };
+  const dialogs = { scrubOutput: async (t, o) => (scrubRefused ? { refused: 'worker down' } : { out: o.out.replace('a-vault-value', '•••'), err: '', changed: false }) };
+  const engine = { holderFor: async (f) => { asked.holders++; return { ok: true, browserKey: 'bk-5eed0001', created: true }; } };
+  const br = bracket ? {
+    dialogAnswerFor: async (k, f, pid, o) => { asked.dialog.push(o); return o.arm ? { dialog: { watched: true, ...(prompt ? { prompt: { kind: 'native' } } : {}) } } : {}; },
+    dialogTargetFor: () => ({ ok: true, profileId: PID, browserKey: 'bk-5eed0001' }), endVerb: () => { asked.ended++; },
+    foreignOf: () => ({ ids: new Set(['sess-local-9']), pids: new Set() }),
+  } : null;
+  return { keeper, dialogs, engine, bracket: br, asked, leases };
+}
+const doorOf = (w, mod = PD) => mod.create({ keeper: w.keeper, dialogs: w.dialogs, engine: w.engine, bracket: w.bracket || { dialogAnswerFor: 1 }, now, log: quiet });
+const ARGV = ['get', 'title'];
+
+console.log('① the row is judged first');
+{
+  const w = world();
+  const d = doorOf(w);
+  const a = await d.run({ link: LINK, conversation: CONV, profile: OTHER, argv: ARGV });
+  const b = await d.run({ link: LINK, conversation: CONV, profile: 'bp-0000ffff', argv: ARGV });
+  ok(!a.ok && a.code === 'not_granted' && !b.ok && b.code === 'not_granted' && JSON.stringify(Object.keys(a)) === JSON.stringify(Object.keys(b)) && w.asked.holders === 0 && w.asked.attach.length === 0, 'a profile its link\'s entries do not admit («All agents» there) and an unknown profile hear the SAME not_granted — and NO holder is minted', { a, b, asked: w.asked });
+  const SRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
+  const RED = anchored(SRC, "    if (!admitted(k, profileId, link.id, conversation.key)) return no('not_granted');   // the row judged NOW; unknown and refused alike\n", '', 'the holder minted before the verdict');
+  const wr = world();
+  const rr = await doorOf(wr, M.load('src/server/browser-peer-door.js', RED, 'mint-first')).run({ link: LINK, conversation: CONV, profile: OTHER, argv: ARGV });
+  ok(wr.asked.holders === 1, 'RED (a door without the row\'s verdict first): a holder is minted for a caller the row refuses', { rr, asked: wr.asked });
+}
+
+console.log('② the scope road only');
+{
+  const w = world({ road: { ok: false, code: 'peer_profile_kind', why: 'mediated' } });
+  const a = await doorOf(w).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(!a.ok && a.code === 'peer_profile_kind' && a.why === 'mediated' && w.asked.holders === 0 && w.asked.exec.length === 0, 'a road that is not the scope road is refused BY NAME (its why) before a holder is minted', a);
+}
+
+console.log('③ one command');
+{
+  const w = world({ out: '{"success":true,"data":{"title":"Orders — sess-local-9 a-vault-value"}}' });
+  const a = await doorOf(w).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  const at = w.asked.attach[0] || {}, ex = w.asked.exec[0] || {}, au = w.asked.audit[0] || {};
+  ok(at.browserKey === 'bk-5eed0001' && at.peer && at.peer.link === LINK.id && at.peer.key === CONV.key && !at.sessionId, 'the keeper\'s attach with the linked holder\'s facts (its link, the stated key), no session', at);
+  ok(ex.pid === PID && JSON.stringify(ex.argv) === JSON.stringify(ARGV) && ex.o && ex.o.timeout === PD.COMMAND_MS && PD.COMMAND_MS === 60000, 'ONE driver call under the lease, the 60 s deadline', ex);
+  ok(w.asked.dialog.length === 2 && w.asked.dialog[0].arm === true && w.asked.dialog[1].ended === true && w.asked.tell === 1, 'the dialog watch armed before and ended after; the holder told (no profile_changed)', w.asked.dialog);
+  ok(au.peer === LINK.id && au.conversation === CONV.key && au.browserKey === 'bk-5eed0001' && au.sessionId === null, 'the audit line names the link and the stated key', au);
+  ok(a.ok && a.exit === 0 && a.lease === 'new' && a.at === clock && /Orders/.test(a.out) && a.out.includes('•••') && !a.out.includes('a-vault-value') && !a.out.includes('sess-local-9') && !JSON.stringify(a).includes('stderr'), 'the answer: the driver\'s own JSON line, scrubbed, BELTED (this VibeSpace\'s conversation id masked), no error stream', a);
+}
+
+console.log('④ the lease read again');
+{
+  const w = world({ leaseGoneAfterRun: true });
+  const a = await doorOf(w).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(!a.ok && a.code === 'grant_ended' && a.out === undefined && w.asked.exec.length === 1, 'UNTICKED WHILE IT RAN: grant_ended and NO output', a);
+  const SRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
+  const RED = anchored(SRC, "      if (!(k.leasesFor(bk) || []).some((l) => l && l.profileId === profileId)) return no('grant_ended');\n", '', 'no second read of the lease');
+  const wr = world({ leaseGoneAfterRun: true });
+  const r = await doorOf(wr, M.load('src/server/browser-peer-door.js', RED, 'no-reread')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(r.ok && typeof r.out === 'string' && r.out.length > 0, 'RED (a door that does not read the lease again): the page\'s output crosses after the untick', r);
+}
+
+console.log('⑤ busy; ⑥ the rate; ⑦ the scrub; ⑧ a prompt; ⑨ no bracket; ⑩ an attach refused');
+{
+  let release = null; const gate = new Promise((r) => { release = r; });
+  const w = world({ slowRun: gate });
+  const d = doorOf(w);
+  const first = d.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  await new Promise((r) => setTimeout(r, 5));
+  const second = await d.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  release(); const f1 = await first;
+  ok(!second.ok && second.code === 'busy' && f1.ok, 'ONE COMMAND A HOLDER: a second while one runs answers busy', { second, f1: f1.ok });
+  const d2 = doorOf(world());
+  let lim = null; for (let i = 0; i < 121 && !lim; i++) lim = d2.rate(LINK.id);
+  ok(!!lim && lim.code === 'peer_rate' && lim.cap === 120, `120 ASKS A MINUTE A LINK: the 121st is refused (${lim && lim.code})`);
+  clock += 61000;
+  ok(d2.rate(LINK.id) === null, 'a minute later the link asks again');
+  const s = await doorOf(world({ scrubRefused: true })).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(!s.ok && s.code === 'scrub_unchecked' && s.out === undefined, 'a scrub refused: no output crosses', s);
+  const wp = world({ prompt: true });
+  const p = await doorOf(wp).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(!p.ok && p.code === 'peer_needs_owner' && wp.asked.exec.length === 0 && wp.asked.ended === 1, 'A PERSON\'s PROMPT standing: peer_needs_owner, nothing run (it is answered on this page only)', p);
+  const nb = await PD.create({ keeper: world().keeper, engine: world().engine, bracket: {}, now, log: quiet }).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(!nb.ok && nb.code === 'peer_unavailable', `no whole bracket (the browser route's four helpers): ${nb.code}`);
+  const r1 = await doorOf(world({ attachCode: 'not_owner' })).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  const r2 = await doorOf(world({ attachCode: 'browser_paused' })).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  const r3 = await doorOf(world({ attachCode: 'browser_restarting' })).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(r1.code === 'not_granted' && r2.code === 'browser_paused' && r3.code === 'browser_restarting', 'an attach refused answers its code by name (not_owner as not_granted)', [r1, r2, r3]);
+  const pr = doorOf(world()).profiles({ link: LINK, conversation: CONV });
+  ok(pr.ok && pr.profiles.length === 1 && pr.profiles[0].id === PID && JSON.stringify(Object.keys(pr.profiles[0])) === '["id","label"]', 'browser.profiles: only the profiles its link\'s row admits, {id, label} only', pr);
+}
+report();

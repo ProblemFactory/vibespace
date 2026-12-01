@@ -292,7 +292,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // row B-98ea lane A: THE LINKED HOLDERS' witness (src/server/peer-link-engine.js) — `held(browserKey)` = a linked VibeSpace's holder
   // record names that key (it is never attached without its link's facts); `live(browserKey, facts)` = its link stands, its record
   // stands and it was used within the idle bound (the lease's liveness: no session of this VibeSpace carries it). Default: none
-  peerHolders = null,
+  peerHolders: peerHoldersIn = null,
   cliFileFact = null, cliActMs = 5 * 1000, cliEveryMs = 10 * 1000,
   serverNotice = null, getTelemetry = () => null, liveKeys: sessionLiveKeys = () => new Set(), remoteKeys = () => new Set(), userTodos = null,
   oomEventsPath = null, // B-346d's recorder (d): the hub unit's cgroup memory.events (default: read off /proc/self/cgroup; a stand-in file in the fast gate)
@@ -626,6 +626,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     try { return { inherited: (groupLineageOf((Array.isArray(ids) ? ids : []).map(String)) || []).map(String), unreadable: false }; }
     catch (e) { log.warn?.(`[browser] the Task Group lineage could not be read — ${e && e.message}`); return { inherited: [], unreadable: true }; }
   };
+  let peerHolders = peerHoldersIn;   // row B-98ea lane A: set at the create or by setPeerHolders (the link engine exists after the keeper)
   const mayAttachL = (p, f) => { const l = lineOf(f && f.taskIds); return B.mayAttach(p, { ...f, inheritedTaskIds: l.inherited, groupsUnreadable: !!(f && f.groupsUnreadable) || l.unreadable, nameOf: groupNameOf }); };
   /** A CONVERSATION ON ANOTHER MACHINE (identity verify r2, 2026-09-28): the wiring names the keys live remote sessions
    *  carry; `remote` = the caller's own knowledge (ws-create's spawn, before the session is registered). Never throws. */
@@ -5992,6 +5993,24 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const ev = { profileId: t.profileId || null, browserKey: String(t.browserKey), sessionId: (l && l.sessionId) || null, why: t.why, text: M.windowToldText(t.why, { label: p ? B.cleanLabel(p.label) : null }) };   // (the store's own cut — never a split pair)
     for (const fn of folderListeners) { try { fn(ev); } catch (e) { log.warn?.(`[browser] a download-folder listener threw — ${e && e.message}`); } }
   });
+  /** row B-98ea lane A (主开发 r6995 (1)): THE ROAD a LINKED holder may run on — the SCOPE road only (a scoped address minted for its
+   *  lease); every other road refused BY NAME, never the raw endpoint: an instance-shared profile (mediated), a paired machine's, an
+   *  outside endpoint, an ephemeral browser, no mediating proxy. → {ok:true} | {ok:false, code:'peer_profile_kind', why, error} */
+  function peerRoadOf(profileId, browserKey) {
+    const p = profile(String(profileId || ''));
+    if (!p) return { ok: false, code: 'not_granted', why: 'none' };
+    const r = leaseRoadOf(p, browserKey);
+    if (r && r.mode === M.SCOPE_MODE && !r.paired && !p.host) return { ok: true };
+    const why = p.host || (r && r.paired) ? 'paired' : (r && r.why) || 'none';
+    return { ok: false, code: 'peer_profile_kind', why, error: `"${p.label}" cannot be used from a linked VibeSpace (${why}): only a profile on this computer's own browser, used through its scoped address, can be` };
+  }
+  /** row B-98ea lane A: ONE driver call under a lease's own session and scoped address — a CHILD with a deadline (the runtime's
+   *  execFile), never a hold of the loop; the output in the driver's own JSON form (the runtime's switch). → the runtime's answer */
+  async function execForLease(profileId, browserKey, argv, { timeout = 60000 } = {}) {
+    const o = await leaseCliOpts(String(profileId || ''), String(browserKey || ''));
+    if (!o) return { ok: false, code: 'browser_no_cdp', stdout: '', stderr: '', json: null, error: 'the browser answered no CDP url' };
+    return rt.exec(nsOf(String(profileId)), Array.isArray(argv) ? argv.map(String) : [], { ...o, timeout });
+  }
   const leaseRoadOf = (p, browserKey) => {
     const bk = String(browserKey || ''), rec = p ? reg.browsers[p.id] : null;
     return M.leaseRoadVerdict({ mediated: isMediated(p), proxy: !!(mediator && mediationOn() && typeof mediator.grantFor === 'function'), ephemeral: !p || isEph(p), ...roadFactsOf(p, rec), remoteSession: !!bk && isRemoteKey(bk), agent: (B.isBrowserKey(bk) || B.isChildKey(bk)) && !HM.isHumanKey(bk) });
@@ -8013,7 +8032,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     try { for (const h of J.carriedJobHandles(reg.children, jobRunning)) out.add(h); } catch { /* none */ }
     // row B-98ea lane A: A LINKED HOLDER's OWN WITNESS — no session of this VibeSpace carries it; its link stands, its record stands
     // and it was used within the idle bound (src/server/peer-link-engine.js), else the reconcile drops its lease (grace, then gone)
-    try { if (peerHolders && typeof peerHolders.live === 'function') for (const l of reg.leases) { const lp = B.leasePeerOf(l); if (lp && peerHolders.live(l.browserKey, lp)) out.add(l.browserKey); } } catch { /* none */ }
+    // (the record still being read at the boot's reconcile: kept for this pass — the next judges it, read)
+    try { if (peerHolders && typeof peerHolders.live === 'function') { const unread = typeof peerHolders.unread === 'function' && peerHolders.unread(); for (const l of reg.leases) { const lp = B.leasePeerOf(l); if (lp && (unread || peerHolders.live(l.browserKey, lp))) out.add(l.browserKey); } } } catch { /* none */ }
     return out;
   }
   /** The attachment set of ONE conversation, derived from the registry. */
@@ -8063,6 +8083,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     ensureLoaded();
     const K = B.parentKeyOf(String(bk || ''));
     if (!B.isBrowserKey(K)) return false;
+    // row B-98ea lane A: a linked VibeSpace's holder key is NAMED here — no conversation of this VibeSpace is ever minted it
+    try { if (peerHolders && typeof peerHolders.held === 'function' && peerHolders.held(K)) return true; } catch { return true; }
     const re = new RegExp('(^|[^0-9a-f])' + K.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![0-9a-f])');
     try { if (re.test(JSON.stringify(reg))) return true; } catch { return true; }
     for (const k of inputs.keys()) if (B.parentKeyOf(String(k).slice(0, String(k).indexOf('|'))) === K) return true;
@@ -8143,8 +8165,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** §3.7's audit: `{at, sessionId, browserKey, profileId, verb, ok}` and
    *  nothing else — never a `fill`'s content. Append-only, best-effort. */
-  function audit({ sessionId = null, browserKey = null, profileId = null, verb = null, ok = true } = {}) {
-    const line = B.auditLine({ at: now(), sessionId, browserKey, profileId, verb: B.auditVerbOf(Array.isArray(verb) ? verb : [verb]), ok });
+  function audit({ sessionId = null, browserKey = null, profileId = null, verb = null, ok = true, peer = null, conversation = null } = {}) {
+    const line = B.auditLine({ at: now(), sessionId, browserKey, profileId, verb: B.auditVerbOf(Array.isArray(verb) ? verb : [verb]), ok, peer, conversation });
     // lane browser-resume (D2): the agent's own `close` of its conversation's browser is a DELIBERATE stop (the tick may
     // already have recorded the daemon gone — the store re-words that stop)
     if (ok && profileId && String(Array.isArray(verb) ? verb[0] : verb) === 'close') { const pe = profile(profileId); if (pe && isEph(pe) && B.isBrowserKey(pe.owner.id) && B.parentKeyOf(String(browserKey || '')) === pe.owner.id) { try { keptStore()?.noteDeliberate?.(pe.owner.id, 'agent'); } catch { /* the store says its own */ } } }
@@ -10107,6 +10129,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     xScopeFor, // lane desktop-x-seat-browser r2: the person's input seat's root (his window — r3: the bridge reads the rest)
     streamPortFor, // P2: the live view's port (attachment or ephemeral; MULTIVIEW: a helper's — a view never STARTS any of them: released / stopped / not-started are said)
     noteStreamClosed, // VERIFY r1 H2: the bridge's upstream closed on an ephemeral relay — judge the process now
+    setPeerHolders: (ph) => { peerHolders = ph && typeof ph === 'object' ? ph : null; },   // row B-98ea lane A: the link engine's witness, handed once it exists (server.js)
+    peerRoadOf, execForLease,   // row B-98ea lane A: the linked holder's road verdict and its one driver call (src/server/browser-peer-door.js)
     leaseCliOpts, // naive study 2: the ONE way a CLI call under a lease's session reaches the keeper's browser (CDP, never the directory)
     agentTabAct, tabOwnersFor, userTabAct, agentTabFollow /* row B-1202 */, agentTabFollowable: ({ target } = {}) => { const r = followRoadOf(target); return r.ok ? { ok: true } : { ok: false, code: r.code }; } /* row B-1202 M2 */, bootstrapTabRoot, currentTabOf, // lane browser-resume C (§3.9, ruling 3): the agent's own tab verbs, whose tab it is (the bridge's row), the user's ✕ / switch
     ephemeralPairsFor: (browserKey) => { ensureLoaded(); const p = reg.profiles.find((x) => isEph(x) && x.owner.id === String(browserKey || '')); return p ? (pairsOf(p.id) || null) : null; }, // naive study 2 (finding 4): a sub-agent browser's OWN pairs — the recorder's tap on it

@@ -1,0 +1,151 @@
+'use strict';
+// THE LINK ENGINE (row B-98ea unit 1, lane A — the side that OWNS a profile; 主开发 r6913 / r6995; lane hub-loop-stalls). ONE WRITER
+// of data/peer-links.json: the links a linked VibeSpace made with this one (each kept by the HASH its person's hub proved, never a
+// secret), the one-time codes this side minted (the nonce's hash only), the ended links' tombstones (an ended link's hash, so a
+// real former peer hears «link_ended» by name), and the LINKED HOLDERS (a holder key a linked conversation drives a profile here
+// through — the keeper's witness of it). Read OFF the loop once at the start; written atomic through the process's store writer,
+// off the loop; every change broadcast. The verdicts are commit 1's PURE src/peer-link.js; this file keeps and answers.
+// A link admits nothing by itself: who may use what is the grants store's row, judged at every ask (src/server/browser-peer-door.js).
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const PL = require('../peer-link.js');
+
+const FILE = 'peer-links.json';
+const V = 1;
+const HOLDER_IDLE_MS = 30 * 60 * 1000;   // 主开发 r6995 (6): a linked holder unused this long is closed (its lease drops at the reconcile)
+const HOLDERS_PER_LINK = 8;              // 主开发 r6995 (6): at most 8 leases (holders) a link
+const ENDED_MAX = 200;                   // tombstones kept (the oldest leave first)
+const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+
+/** A record read back as this release keeps it, or null (a malformed one is dropped and SAID, never trusted) */
+function readDoc(raw) {
+  if (!raw || typeof raw !== 'object' || raw.v !== V) return null;
+  const out = { v: V, links: {}, ended: {}, pending: [], holders: {} };
+  for (const [id, l] of Object.entries(raw.links || {})) {
+    if (!l || !/^pl-[0-9a-f]{8}$/.test(id) || !/^[0-9a-f]{64}$/.test(String(l.proof || ''))) continue;
+    out.links[id] = { id, name: String(l.name || '').slice(0, 64), proof: String(l.proof), from: l.from ? String(l.from).slice(0, 120) : null, at: Number(l.at) || 0, lastUsedAt: Number(l.lastUsedAt) || 0 };
+  }
+  for (const [h, t] of Object.entries(raw.ended || {})) if (/^[0-9a-f]{64}$/.test(h) && t) out.ended[h] = { id: String(t.id || ''), name: String(t.name || '').slice(0, 64), endedAt: Number(t.endedAt) || 0 };
+  for (const p of Array.isArray(raw.pending) ? raw.pending : []) if (p && /^[0-9a-f]{64}$/.test(String(p.nonceHash || ''))) out.pending.push({ nonceHash: String(p.nonceHash), e: Number(p.e) || 0, spent: !!p.spent, at: Number(p.at) || 0, m: String(p.m || '').slice(0, 64) });
+  for (const [bk, h] of Object.entries(raw.holders || {})) {
+    if (!/^bk-[0-9a-f]{8}$/.test(bk) || !h || !out.links[h.link]) continue;
+    out.holders[bk] = { link: String(h.link), key: String(h.key || ''), name: String(h.name || '').slice(0, 120), at: Number(h.at) || 0, lastUsedAt: Number(h.lastUsedAt) || 0 };
+  }
+  return out;
+}
+
+/**
+ * @param dataDir    the data folder (data/peer-links.json)
+ * @param keyTaken   (bk) => true when a browser key is ALREADY someone's here (the keeper's own `named()` ask): a holder key is
+ *                   never one of this VibeSpace's conversations' keys, nor theirs one of its holders'
+ * @param writer     the process's store writer (a suite hands its own)
+ */
+function create({ dataDir, now = () => Date.now(), log = console, broadcast = () => { }, writer = null, keyTaken = () => false, random = (n) => crypto.randomBytes(n) } = {}) {
+  const file = path.join(dataDir, FILE);
+  let st = { v: V, links: {}, ended: {}, pending: [], holders: {} };
+  let state = 'unread';   // 'unread' | 'read' | 'held' (a record there that could not be read: every door refuses by name)
+  let heldWhy = null;
+  const W = () => writer || require('../store-writer.js').storeWriter();
+  const ready = fs.promises.readFile(file, 'utf8').then((text) => {
+    let raw = null; try { raw = JSON.parse(text); } catch { raw = null; }
+    const doc = readDoc(raw);
+    if (!doc) { state = 'held'; heldWhy = 'data/peer-links.json does not read as this release keeps it'; log.warn?.(`[peer-link] ${heldWhy} — every linked VibeSpace is refused until it does (nothing is rewritten)`); return; }
+    st = doc; state = 'read';
+  }, (e) => {
+    if (e && e.code === 'ENOENT') { state = 'read'; return; }
+    state = 'held'; heldWhy = `data/peer-links.json could not be read (${(e && e.code) || 'an error'})`;
+    log.warn?.(`[peer-link] ${heldWhy} — every linked VibeSpace is refused until the next start reads it`);
+  });
+  /** null while the record reads; else the refusal every door answers by name */
+  const held = () => (state === 'read' ? null : { ok: false, code: state === 'unread' ? 'peer_links_unread' : 'peer_links_held', error: state === 'unread' ? 'the links are still being read — try again' : heldWhy });
+  /** THE ONE WRITE: the whole record, atomic, off the loop; every change broadcast (the page's list redraws) → the landing */
+  function persist(what) {
+    W().dirty(file, { name: 'peer-links.write', mode: 0o600, produce: () => JSON.stringify(st) + '\n' });
+    try { broadcast({ type: 'peer-links-changed', what }); } catch { /* a broadcast is never the write */ }
+    return W().durable(file).then((x) => x === true, () => false);
+  }
+  const uniq = (prefix, taken) => { for (let i = 0; i < 64; i++) { const id = prefix + random(4).toString('hex'); if (!taken(id)) return id; } return null; };
+
+  /** THE MINT (the owner's press on the who-dialog): a one-time code naming this VibeSpace's address and its stated name. */
+  async function mint({ address, name } = {}) {
+    const h = held(); if (h) return h;
+    const t = now(), pv = PL.pendingVerdict(st.pending, t);
+    if (!pv.ok) return { ok: false, code: pv.code };
+    const nonce = random(16).toString('hex');
+    const m = PL.mintCode({ u: address, m: name, now: t, nonce, hash: sha256 });
+    if (!m.ok) return { ok: false, code: m.code };
+    st.pending = [...pv.live, { nonceHash: m.keep.nonceHash, e: m.keep.e, spent: false, at: t, m: String(name || '').slice(0, 64) }];   // the spent and expired leave at a mint
+    const landed = await persist('mint');
+    if (!landed) return { ok: false, code: 'not_written', error: 'the code could not be kept on disk — it was not given out' };
+    return { ok: true, code: m.code, e: m.keep.e };
+  }
+  /** THE PAIR (the linked VibeSpace's ask, the code's one use): judged BEFORE the one write; a refusal writes nothing */
+  async function pair({ body, from = null } = {}) {
+    const h = held(); if (h) return h;
+    const id = uniq('pl-', (x) => !!st.links[x]);
+    const v = PL.pairVerdict({ body, pending: st.pending, now: now(), hash: sha256, linkId: id, from });
+    if (!v.ok) return v;
+    st.pending = st.pending.map((p) => (p.nonceHash === v.spend ? { ...p, spent: true } : p));
+    st.links[id] = { id, name: v.write.name, proof: v.write.proof, from: v.write.from, at: v.write.at, lastUsedAt: 0 };
+    const landed = await persist('pair');
+    if (!landed) { delete st.links[id]; st.pending = st.pending.map((p) => (p.nonceHash === v.spend ? { ...p, spent: false } : p)); return { ok: false, code: 'not_written', error: 'the link could not be kept on disk — nothing was made' }; }
+    log.log?.(`[peer-link] ${id}: a linked VibeSpace («${v.write.name}», its own name) was added from ${v.write.from || 'an unknown address'} — it may use nothing until the owner ticks a profile for it`);
+    const minted = st.pending.find((p) => p.nonceHash === v.spend);
+    return { ok: true, link: id, name: (minted && minted.m) || '' };
+  }
+  /** THE LINK an ask names, by its SECRET's hash (constant time, every link compared): {link} | {ended} | null */
+  function linkOf(secret) {
+    const s = String(secret || '');
+    if (!PL.LINK_SECRET_RE.test(s)) return null;
+    const hsh = sha256(s);
+    let hit = null;
+    for (const l of Object.values(st.links)) if (same(l.proof, hsh) && !hit) hit = l;
+    if (hit) return { link: hit };
+    return st.ended[hsh] ? { ended: st.ended[hsh] } : null;
+  }
+  /** END A LINK (the owner's press): every holder of it goes (the caller detaches their leases), its hash becomes a tombstone */
+  async function end(id) {
+    const h = held(); if (h) return h;
+    const l = st.links[id];
+    if (!l) return { ok: false, code: 'not-found', error: 'no such linked VibeSpace' };
+    const holders = Object.entries(st.holders).filter(([, x]) => x.link === id).map(([bk]) => bk);
+    for (const bk of holders) delete st.holders[bk];
+    delete st.links[id];
+    st.ended[l.proof] = { id, name: l.name, endedAt: now() };
+    const keys = Object.keys(st.ended); if (keys.length > ENDED_MAX) for (const k of keys.sort((a, b) => st.ended[a].endedAt - st.ended[b].endedAt).slice(0, keys.length - ENDED_MAX)) delete st.ended[k];
+    await persist('end');
+    return { ok: true, holders, name: l.name };
+  }
+  /** THE HOLDER a linked conversation drives through: the same one for the same (link, stated key); at most HOLDERS_PER_LINK a link */
+  async function holderFor({ link, key, name = '' } = {}) {
+    const h = held(); if (h) return h;
+    if (!st.links[link]) return { ok: false, code: 'link_ended' };
+    const t = now();
+    const mine = Object.entries(st.holders).find(([, x]) => x.link === link && x.key === key);
+    if (mine) { mine[1].lastUsedAt = t; if (name) mine[1].name = String(name).slice(0, 120); st.links[link].lastUsedAt = t; persist('use'); return { ok: true, browserKey: mine[0], created: false }; }
+    if (Object.values(st.holders).filter((x) => x.link === link).length >= HOLDERS_PER_LINK) return { ok: false, code: 'peer_lease_cap', cap: HOLDERS_PER_LINK };
+    const bk = uniq('bk-', (x) => !!st.holders[x] || !!keyTaken(x));
+    if (!bk) return { ok: false, code: 'no_key', error: 'no free holder key' };
+    st.holders[bk] = { link, key: String(key), name: String(name || '').slice(0, 120), at: t, lastUsedAt: t };
+    st.links[link].lastUsedAt = t;
+    await persist('holder');
+    return { ok: true, browserKey: bk, created: true };
+  }
+  /** the keeper's two asks (src/server/browser-keeper.js peerHolders) */
+  const heldKey = (bk) => !!st.holders[String(bk || '')];
+  function live(bk, facts) {
+    const x = st.holders[String(bk || '')];
+    if (!x || !st.links[x.link] || !facts || facts.link !== x.link || facts.key !== x.key) return false;
+    return now() - (x.lastUsedAt || x.at) < HOLDER_IDLE_MS;
+  }
+  /** the page's list (the owner's own view; every string a linked VibeSpace supplied is its own words, escaped where drawn) */
+  function list() {
+    return Object.values(st.links).map((l) => ({ id: l.id, name: l.name, from: l.from, at: l.at, lastUsedAt: l.lastUsedAt || null, holders: Object.values(st.holders).filter((x) => x.link === l.id).map((x) => ({ name: x.name, lastUsedAt: x.lastUsedAt })) }));
+  }
+  const holderOf = (bk) => { const x = st.holders[String(bk || '')]; return x ? { ...x } : null; };
+  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, file, _state: () => st };
+}
+
+module.exports = { create, readDoc, HOLDER_IDLE_MS, HOLDERS_PER_LINK, FILE, sha256 };

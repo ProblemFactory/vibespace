@@ -159,7 +159,7 @@ async function graced(Kmod, tag, witnessOn) {
 {
   ok(await graced(K, 'live-on', true), 'WHILE ITS LINK STANDS the linked lease outlives the reconcile\'s grace (its witness, not a session)');
   ok(!(await graced(K, 'live-off', false)), 'the witness gone (an ended link, an idle holder): the lease is dropped after the grace');
-  const REL = anchored(KSRC, "    try { if (peerHolders && typeof peerHolders.live === 'function') for (const l of reg.leases)", "    try { if (false) for (const l of reg.leases)", 'no witness: the release live keys');
+  const REL = anchored(KSRC, "    try { if (peerHolders && typeof peerHolders.live === 'function') { const unread", "    try { if (false) { const unread", 'no witness: the release live keys');
   ok(!(await graced(M.load('src/server/browser-keeper.js', REL, 'no-witness'), 'live-red', true)), 'RED (the release\'s live keys, no witness): the linked lease is dropped though its link stands');
 }
 console.log('⑥ the keeper\'s one raw hand-out on the mediated road (currentTabOf), cured (主开发 r6995 (1))');

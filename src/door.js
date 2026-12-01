@@ -56,6 +56,11 @@ function doorClassOf(r, { enabled = true } = {}) {
   // (src/routes/feedback.js: the collector's verdict, 404 off / 403 bad token); no cookie exists on the sender. The
   // method is exact: PATCH /api/feedback/:id (the owner's) stays the cookie's. Pinned by test-auth's DOORS row.
   if ((req.method === 'POST' && p === '/api/feedback/forward') || (req.method === 'GET' && p === '/api/feedback/forward/marks')) return next();
+  // row B-98ea unit 1, lane A (主开发 r6995): A LINKED VIBESPACE's two doors — the pair (its person's press: the one-time code's one use)
+  // and the ask (one command of a linked conversation, by its link secret's hash) — judged by their own credential behind the
+  // stranger gate in the route (src/routes/peer-link.js), never the cookie; refused while this VibeSpace has no sign-in. The method
+  // is exact: POST only (the owner's /api/peer-link/codes and /links stay the cookie's). Pinned by test-auth's DOORS row.
+  if (req.method === 'POST' && (p === '/api/peer-link/pair' || p === '/api/peer-link/ask')) return next();
   // CSP reports (lane app-page-csp, design q-043 D6): a browser posts what the app page's report-only policy would
   // block with NO cookie, and a sandboxed frame's report with `Origin: null` — so neither the cookie nor the same-origin
   // rule can judge it. The ROUTE judges its own (src/server/csp-reports.js): a report content type only (a page on
