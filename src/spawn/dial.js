@@ -14,7 +14,7 @@
  * SyntaxError here, not a silent change of the do{}while(0) exit).
  */
 const { buildRemoteExec, nodeFinder, agentNodeOf, buildRemoteShellPrelude, acctFolderAssign, acctSecretAssign } = require('../remote-shell');
-const { sweepWriters } = require('../writer-sweep');
+const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { S0_SH } = require('../login-shell'); // the login-shell ladder, spelled once (lane cli-shell-truth)
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a paired machine's start, the hub's SAME verdict
 const { withPriority } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE)
@@ -298,15 +298,18 @@ function dialLadder(c) {
               // the resume-already-live guard exempts forks for the same
               // reason, which voids the "can only reach external writers"
               // assumption these sweeps were written under).
+              let sweepRefused = null;   // B-0bd4 U1 (r6722 (i)): an unproven writer there ⇒ the resume is refused by name (a later Resume sweeps again)
               if (data.resume && data.resumeId && !data.fork && !dialKeeperSid && /^[\w-]+$/.test(data.resumeId)) {
                 try {
                   const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, ...sweepOpts(h.id) });
                   if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
+                  sweepRefused = sweepBlock(r, h.name);
                   hosts.invalidateDiscovery(h.id);
                 } catch (e) {
                   console.warn('[dial] pre-resume cleanup failed (continuing):', e.message);
                   session._resumeWarning = `Couldn’t verify no other process is writing this conversation on ${h.name} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
                 }
+              if (sweepRefused) { console.warn(`[dial] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return; }
               }
               try {
                 const bridgePort = await dialBridge.ensure({ sid: id, deviceId: h.deviceId });

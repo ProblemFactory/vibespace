@@ -128,7 +128,7 @@ export const ROWS = [
   ['src/session-store.js', 'try { process.kill(pid, 0); return true; } catch { return false; }', 'probe', 'a claude lock pid (isLockClaude proves procStart)', 'nothing'],
   ['src/vnc.js', "try { process.kill(own.pid, 'SIGTERM'); } catch { return false; }", 'starttime', 'procStart\\(own\\.pid\\) !== own\\.start', 'its own VNC server (pid+start)', 3],
   ['src/writer-sweep.js', 'vs_same_proc "$cpid" "$cst"; then kill -TERM "$cpid"', 'identity', 'vs_same_proc "\\$cpid" "\\$cst"', 'a daemon session\'s CLI (its meta startTime still names it)', 0],
-  ['src/writer-sweep.js', 'echo "LEGACY:$cpid"; kill -TERM "$cpid"', 'legacy', 'echo "LEGACY:\\$cpid"', 'a birth-less daemon meta\'s CLI', 0, 1, SHWHY],
+  ['src/writer-sweep.js', 'kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"', 'probe', 'B-0bd4 U1: a birth-less daemon meta\'s pid — does it answer (UNPROVEN: the resume is refused by name, never a signal)', 'nothing'],
   // int237: fork-flag-server-side's fork-resumed-parent kill — the pid is the lock the proof step read in the same pass
   ['src/ws-create.js', "try { process.kill(Number(lock.pid), 'SIGKILL'); } catch { }", 'scan', 'captureForkProof\\(', 'a pending fork\'s own CLI holding its parent\'s id (B-8b7b: the lock dir, the ppid walk to its wrapper and lockWrittenByItsPid read in the same proof step, 2 sightings)'],
   ['src/ws-handler.js', "try { process.kill(dpid, 'SIGTERM'); } catch {}", 'scan', 'pidsMatchingCmdline\\(', 'a stale dtach of this socket (cmdline scan, same pass)', 4],

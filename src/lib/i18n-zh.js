@@ -16912,4 +16912,5 @@ export default {
   "VibeSpace is restarting for the update. This page reconnects by itself when the restart is over, usually in about {m} minutes. A restart already on its way cannot be called back.": "VibeSpace 正在为更新重启。重启结束后，这个页面会自己重新连接，通常大约 {m} 分钟。已经开始的重启无法撤回。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant
   "The restart may be starting. If it does, this page reconnects by itself when it is over.": "重启可能正在开始。如果开始了，结束后这个页面会自己重新连接。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant
   "The choice could not be confirmed. It may still take effect.": "无法确认这个选择。它可能仍会生效。",   // row B-079b K6 (lane card-door-in-chat; K6's cure, 主开发 r7137): a strip press with no answer in its bound
+  'Not resumed: pid {pid} on {machine} may still be writing this conversation — if it runs there, end it, then press Resume again.': '未恢复：{machine} 上的进程 {pid} 可能仍在写入这个对话——如果它还在那里运行，请先结束它，再按“恢复”。',   // B-0bd4 U1 (lane bl-chat-c, r6722 (i)): the writer sweep refuses a resume beside an unproven writer
 };

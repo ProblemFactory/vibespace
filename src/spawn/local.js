@@ -12,7 +12,7 @@
  * ended the create — ws-create returns on it). No `break;` crosses the seam (a stray one would be a
  * SyntaxError here, not a silent change of the do{}while(0) exit).
  */
-const { sweepWriters } = require('../writer-sweep');
+const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { hasWriterSweep } = require('../resume-store');
 
 async function prepare(c) {
@@ -79,6 +79,7 @@ async function prepare(c) {
           // app-server holds its rollout open for its lifetime — a `codex
           // resume <id>` TUI in an external terminal is exactly the local
           // double-writer the claude leg exists for.
+          let sweepRefused = null;
           if (data.resume && data.resumeId && !data.fork && !data.hostId && !data.keeperSid
               && hasWriterSweep(backend) && /^[\w-]+$/.test(data.resumeId) && hosts) {
             try {
@@ -89,11 +90,13 @@ async function prepare(c) {
               const shqL = (v) => `'${String(v).replace(/'/g, `'\''`)}'`;
               const r = await sweepWriters(hosts, null, data.resumeId, { shq: shqL, connectMs: 8000, ...sweepOpts(null) });
               if (r.swept.length) session._resumeSwept = { host: 'this machine', pids: r.swept };
+              sweepRefused = sweepBlock(r, 'this machine');   // B-0bd4 U1 (r6722 (i)): an unproven writer here ⇒ the resume refused by name
             } catch (e) {
               // Local device daemon down ⇒ legacy behaviour (no sweep), which
               // is what every release before this one did — warn, never block.
               console.warn('[session] local pre-resume sweep skipped:', e.message);
             }
+            if (sweepRefused) { console.warn(`[session] resume of ${data.resumeId} refused: ${sweepRefused.message}`); c.ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: c.id, ...sweepRefused })); return null; }   // the socket answered: no spawn line
           }
   return answer();
 }

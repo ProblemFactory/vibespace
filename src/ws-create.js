@@ -1722,7 +1722,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             cliShellPath = cliCmds.spawnPath?.(backend) || null; // the shell found it ⇒ its PATH is the spawn's base
           }
           const usageEnvPairs = [];
-          if (!data.hostId) ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = await spawnFor(null)[sessionMode](ladderCtx({ usageEnvPairs })));
+          if (!data.hostId) {   // B-0bd4 U1: the local ladder too answers nothing once it has answered the socket (a resume refused by name)
+            const lsp = await spawnFor(null)[sessionMode](ladderCtx({ usageEnvPairs }));
+            if (!lsp) return;
+            ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = lsp);
+          }
           // R6 / session-brain step 4 (2.318.0, FLAG-GATED default OFF —
           // the design's own sequencing law: step 3 must soak first): a local
           // CHAT session spawns as a device-#0 PIPE session — the SAME

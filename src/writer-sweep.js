@@ -106,7 +106,8 @@ const { procIdentityShellFns } = PI;
  *  can TELL THE USER what was stopped (the honesty rule — a sweep is
  *  destructive by design); a meta pid whose recorded birth no longer names it
  *  echoes `REFUSED:<pid>:<why>` and is NOT signalled (B-5ee1); a birth-less
- *  meta (an older daemon) echoes `LEGACY:<pid>` and keeps today's rung. */
+ *  meta whose pid still answers echoes `UNPROVEN:<pid>` and is NEVER signalled (B-0bd4 U1, 主开发 r6722 (i): the
+ *  resume it guards is REFUSED by name — sweepBlock — and a later Resume reads again). */
 function sweepSharedLegs() {
   return `${procIdentityShellFns()}
 for kf in "$HOME"/.vibespace/*/state/sessions/*.json; do
@@ -116,7 +117,7 @@ for kf in "$HOME"/.vibespace/*/state/sessions/*.json; do
   cpid=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$kf" | head -1)
   [ -n "$cpid" ] || continue
   cst=$(sed -n 's/.*"startTime":"\\([^"]*\\)".*/\\1/p' "$kf" | head -1)
-  if [ -z "$cst" ]; then echo "LEGACY:$cpid"; kill -TERM "$cpid" 2>/dev/null && echo "SWEPT:$cpid"
+  if [ -z "$cst" ]; then kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"
   elif vs_same_proc "$cpid" "$cst"; then kill -TERM "$cpid" 2>/dev/null && echo "SWEPT:$cpid"
   else case "$VS_SAME_WHY" in pid-recycled|unknown) echo "REFUSED:$cpid:$VS_SAME_WHY";; esac; fi
 done
@@ -150,17 +151,29 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
   }
 }
 
-/** REFUSED:<pid>:<why> / LEGACY:<pid> lines → { refused: [{pid, why}], legacy: [pid] }, each said ONCE by name in the
- *  journal (the door: writer sweep). A refused pid is not ours any more — nothing of VibeSpace's holds the file. */
+/** REFUSED:<pid>:<why> / UNPROVEN:<pid> lines → { refused: [{pid, why}], unproven: [pid] }, each said ONCE by name in the
+ *  journal (the door: writer sweep). A pid-recycled pid is not ours any more — nothing of VibeSpace's holds the file; an
+ *  `unknown` one (its birth not read now) and an UNPROVEN one (a record with no birth whose pid still answers) may be. */
 function parseRefused(stdout) {
-  const refused = [], legacy = [];
+  const refused = [], unproven = [];
   for (const line of String(stdout || '').split('\n')) {
     const m = /^REFUSED:(\d+):([\w-]+)/.exec(line.trim());
     if (m) refused.push({ pid: m[1], why: m[2] });
-    const l = /^LEGACY:(\d+)/.exec(line.trim());
-    if (l) legacy.push(l[1]);
+    const l = /^UNPROVEN:(\d+)/.exec(line.trim());
+    if (l) unproven.push(l[1]);
   }
-  return { refused, legacy };
+  return { refused, unproven };
+}
+/** B-0bd4 U1 (主开发 r6722 (i)): THE RESUME IS REFUSED, answerable where it appears, while a process the sweep could not prove may
+ *  still write this conversation there — a birthless record whose pid answers, or a birth not read now (`unknown`). → null, or
+ *  { code, message, i18n } naming the machine, the pid and what to do. Nothing is signalled; a later Resume sweeps again. */
+const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
+const SWEEP_BLOCK_KEY = i18nKey('Not resumed: pid {pid} on {machine} may still be writing this conversation — if it runs there, end it, then press Resume again.');
+function sweepBlock(r, machine) {
+  const pid = (r && (r.unproven || [])[0]) || ((r && r.refused) || []).find((x) => x.why === 'unknown')?.pid;
+  if (!pid) return null;
+  const params = { pid: String(pid), machine: String(machine || 'this machine') };
+  return { code: 'resume-writer-unproven', message: SWEEP_BLOCK_KEY.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: SWEEP_BLOCK_KEY, params } };
 }
 const _refusedSaid = new Set();
 function sayRefused(stdout, hostId) {
@@ -170,7 +183,7 @@ function sayRefused(stdout, hostId) {
     _refusedSaid.add(`${where}:${x.pid}`);
     console.warn(`[writer-sweep] ${where}: pid ${x.pid} — the daemon meta's recorded birth no longer names it (${x.why}), not signalled`);
   }
-  for (const pid of r.legacy) PI.legacyOnce(`writer sweep on ${where}`, pid);
+  for (const pid of r.unproven) console.warn(`[writer-sweep] ${where}: pid ${pid} — a daemon meta with no recorded birth names this conversation and the pid answers: not signalled, the resume refused`);
   return r;
 }
 
@@ -183,4 +196,4 @@ function parseSwept(stdout) {
   return out;
 }
 
-module.exports = { sweepSharedLegs, sweepWriters, parseSwept, parseRefused, fdScanShellFns, cliIdentityShellFns, procIdentityShellFns };
+module.exports = { sweepSharedLegs, sweepWriters, parseSwept, parseRefused, sweepBlock, SWEEP_BLOCK_KEY, fdScanShellFns, cliIdentityShellFns, procIdentityShellFns };

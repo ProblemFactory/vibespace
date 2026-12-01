@@ -14,7 +14,7 @@
  * SyntaxError here, not a silent change of the do{}while(0) exit).
  */
 const { REMOTE_PRELUDE, buildRemoteExec, buildRemoteShellPrelude, acctFolderAssign, keeperRunTail } = require('../remote-shell');
-const { sweepWriters } = require('../writer-sweep');
+const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
 const { priorityArgv, withPriority } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants
 
@@ -292,6 +292,7 @@ function sshLadder(c) {
             }
             // !data.fork: a fork's resume target is the LIVE parent's own
             // conversation — sweeping it kills the parent (2.284.4).
+            let sweepRefused = null;   // B-0bd4 U1 (r6722 (i)): an unproven writer there ⇒ the resume is refused by name (a later Resume sweeps again)
             if (data.resume && data.resumeId && !data.fork && !data.keeperSid && /^[\w-]+$/.test(data.resumeId)) {
               try {
                 // ROOT-CAUSE writer sweep (mechanism-agnostic): the ONE thing
@@ -309,6 +310,7 @@ function sshLadder(c) {
                 // Codex sessions get the codex legs (open rollout / argv).
                 const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, ...sweepOpts(h.id) });
                 if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
+                sweepRefused = sweepBlock(r, h.name);
                 hosts.invalidateDiscovery(h.id);
               } catch (e) {
                 // The sweep exists to guarantee no other writer holds this
@@ -321,6 +323,7 @@ function sshLadder(c) {
                 session._resumeWarning = `Couldn’t verify no other process is writing this conversation on ${h.name} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
               }
             }
+            if (sweepRefused) { console.warn(`[remote] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return; }
             // keeper-ATTACH (B-4058): the card carried a live keeper sid —
             // reattach to the surviving remote claude from byte 0 (full
             // replay rebuilds the view) instead of killing + respawning.
