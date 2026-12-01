@@ -66,7 +66,7 @@ const ROWS = [
   ["src/browser-facts.js", "isExecFile", 1, "local-only", "p = <dir>/agent-browser for each hub-env PATH dir, or the CLI pin confined under <dataDir>/browser-tools (resolveRealBinary)"],
   ["src/browser-facts.js", "cliPinReader", 1, "local-only", "<dataDir>/browser-tools/cli-pin.json"],
   ["src/browser-facts.js", "treeUsage", 1, "local-only", "/proc/<pid>/cmdline (procRoot defaults to /proc)"],
-  ["src/browser-facts.js", "readSingletonLock", 1, "local-only", "dir = a Chrome user-data dir: profile dirs under ~/.agent-browser or <dataDir>/browser-profiles, or the hub-minted ephemeral dir"],
+  ["src/browser-facts.js", "readSingletonLock", 2, "local-only", "dir = a Chrome user-data dir: profile dirs under ~/.agent-browser or <dataDir>/browser-profiles, or the hub-minted ephemeral dir; B-079b N5b +1: the SingletonLock symlink's lstat (its written time) beside its readlink"],
   ["src/browser-facts.js", "removeSingletonFiles", 2, "local-only", "dir = a Chrome user-data dir: profile dirs under ~/.agent-browser or <dataDir>/browser-profiles, or the hub-minted ephemeral dir"],
   ["src/browser-facts.js", "singletonLeft", 1, "local-only", "dir = a Chrome user-data dir: profile dirs under ~/.agent-browser or <dataDir>/browser-profiles, or the hub-minted ephemeral dir"],
   ["src/browser-facts.js", "readDevToolsPort", 1, "local-only", "dir = a Chrome user-data dir: profile dirs under ~/.agent-browser or <dataDir>/browser-profiles, or the hub-minted ephemeral dir"],
