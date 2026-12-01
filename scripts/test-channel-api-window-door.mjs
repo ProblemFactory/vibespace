@@ -95,6 +95,11 @@ const hubWorld = async (Orch = ORCH) => {
   e.apiEntryOf = (cred, p) => CG.apiEntryOf(cred, p);
   e.apiCredential = (id) => (id === 'lark-1' ? { id, kind: 'lark', api: LARK.API_ROW, label: 'Lark · ops', source: 'channels', bearer: async () => 'u-TOKEN-W', gate: () => null, charge: () => {}, rateLimited: () => {} } : null);
   const api = Orch.create({ dataDir: dir, engine: e, fetchFn: async (url) => { sent.push(String(url)); return new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }); }, broadcast: () => {}, writer: landingWriter(), log: { log() {}, info() {}, warn() {}, error() {} } });
+  // r6818 (r6167's shape, 主开发): every world is a NEW channel API on ONE folder (scratchDir names one a process) that holds the earlier
+  // worlds' record, and an instance's START SWEEP removes a body file its own record does not name — another instance's temp mid-write
+  // (a hosted proof read api_body_not_kept once). The world waits for ITS OWN start sweep to END before it is used (its timer turned,
+  // then the sweep in flight joined), so no instance's sweep is in flight under a later world's call
+  await new Promise((res) => setTimeout(res, 0)); await api.moveBodies({ sweep: true });
   await api.setTiers('lark-1', [{ principal: A, tier: 'write-ask' }], { by: 'user' });
   return { api, sent, CG, e };
 };

@@ -39,6 +39,11 @@ const world = async (Orch, { fetch = null, perDay = null, bearerFails = () => fa
   const folds = [];   // the fold's timers, handed in: the suite ends a fold when it says so (never a sleep)
   const api = Orch.create({ dataDir: dir, engine: e, fetchFn: async (url, init) => { sent.push(String(url)); return fetch ? fetch(url, init) : new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }); }, broadcast: () => {},
     writer: landingWriter(), log: { log() {}, info() {}, warn() {}, error() {} }, notice: (key, text, o) => notices.push({ key, text, i18n: o && o.i18n, keep: o ? o.keep : undefined }), hourFoldMs: 40, foldTimer: (fn) => { folds.push(fn); return {}; } });
+  // r6818 (r6167's shape, 主开发): every world is a NEW channel API on ONE folder (scratchDir names one a process) that holds the earlier
+  // worlds' record, and an instance's START SWEEP removes a body file its own record does not name — another instance's temp mid-write
+  // (a hosted proof read api_body_not_kept once). The world waits for ITS OWN start sweep to END before it is used (its timer turned,
+  // then the sweep in flight joined), so no instance's sweep is in flight under a later world's call
+  await new Promise((res) => setTimeout(res, 0)); await api.moveBodies({ sweep: true });
   await api.setTiers('lark-1', [{ principal: A, tier: 'write-ask', ...(perDay ? { perDay } : {}) }, { principal: B, tier: 'write-ask' }], { by: 'user' });
   return { api, sent, notices, dir, endFolds: () => { for (const fn of folds.splice(0)) fn(); } };
 };
