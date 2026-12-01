@@ -244,7 +244,7 @@ function opsOver(getDeps) {
       },
       on() { }, once() { }, off() { }, removeListener() { }, close() { }, terminate() { }, ping() { },
     };
-    const frame = { type: 'create', ...SPEC.wireOf(spec), cols: 120, rows: 30, reqId };
+    const frame = { type: 'create', ...SPEC.wireOf(spec), cols: 120, rows: 30, reqId, unattended: true };   // B-4373 unit B: a create nobody pressed (ws-create refuses it into a pool whose every account is at its limit)
     let timer = null;
     const ran = Promise.resolve()
       .then(() => D().handleCreate(sink, frame, new Set()))

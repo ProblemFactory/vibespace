@@ -1021,6 +1021,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               }
               spawnAccount = null; // = the host's own login
             }
+            // B-4373 unit B (the memo's unit 3): a create NOBODY PRESSED (an automation's open, a dispatch, a job — conversation-ops' open,
+            // marked `unattended` there) is never sent into a wall the held readings name: a member-bound pool's pick that answers «every
+            // account at its limit» refuses it BY NAME, with the pool's name and the time its first limit lifts (a person's create starts
+            // on the account whose limit lifts first, and the line after the create says so)
+            if (data.unattended === true && spawnAccount && spawnAccount.pool && spawnAccount.pool.pick && spawnAccount.pool.pick.basis === 'all-at-limit') {
+              const liftsAt = Number(spawnAccount.pool.pick.liftsAt) > 0 ? Number(spawnAccount.pool.pick.liftsAt) : null;
+              ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'pool_all_at_limit', pool: spawnAccount.pool.id, ...(liftsAt ? { liftsAt } : {}), message: `every account of pool "${spawnAccount.pool.name}" is at its limit${liftsAt ? ` — the first lifts at ${new Date(liftsAt * 1000).toISOString()}` : ''}: a start nobody pressed is not sent into it` }));
+              return;
+            }
             // POOL UNIT (d) (row B-d578, ruling r1516): a POOLED create the store placed on a third-party PROVIDER member is judged
             // against THAT provider — the create named the pool, so the two checks a provider account takes above (its model
             // re-resolved against its own rows or refused by name; the machine's managed Claude settings) met no provider: they run
