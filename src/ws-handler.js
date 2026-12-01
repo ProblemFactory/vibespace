@@ -1644,23 +1644,46 @@ function registerWsHandler(wss, ctx) {
             if (liveTuid) {
               const toolUseId = liveTuid;
               for (const [sid, sess] of activeSessions) {
-                if (sess.subagentBuffers?.has(toolUseId)) {
+                if (sess.subagentBuffers?.has(toolUseId) || sess._helperRearm?.has(toolUseId)) {   // H3: a re-armed helper may hold no record yet
                   // viewer:true — receive broadcasts but NEVER influence the
                   // parent session's PTY size (this read-only window has no terminal)
                   sess.clients.set(ws, { ...seqStateOf(sess.clients.get(ws)), cols: 120, rows: 30, viewer: true });
                   attachedSessions.add(sid); // so ws close removes us from the parent's clients map
-                  const rawMsgs = sess.subagentBuffers.get(toolUseId);
+                  const rawMsgs = sess.subagentBuffers.get(toolUseId) || [];
                   // Use existing sub-normalizer if available, or create one
                   if (!sess._subNormalizers) sess._subNormalizers = new Map();
                   let subMM = sess._subNormalizers.get(toolUseId);
+                  let notShown = null;   // H3: earlier records this view could not read — SAID in the window, never a short log passed off as whole
                   if (!subMM) {
                     subMM = require('./server/acp-subagents.js').normalizerFor(sess, subId) || new MessageManager(subId);
                     subMM.onOp((op) => broadcastToSession(sess, sid, { type: 'msg', sessionId: subId, ...op }));
-                    await subMM.convertHistoryAsync(rawMsgs);
-                    sess._subNormalizers.set(toolUseId, subMM);
-                    seedHelperView(sess, toolUseId, subMM); // lane S1: the helper's unanswered asks, from the parent's cards
+                    // THE HELPER WATCH (incident hotfix H3, 主开发 r6980 (c)): a RESTORE-re-armed helper holds only its records since the
+                    // restart; its log's earlier part is read from disk by the helper's one road (off the loop, src/server/subagent-transcript.js),
+                    // joined with the kept records by uuid. A read that is refused or fails: the kept records, and the count not shown is said
+                    let history = rawMsgs;
+                    const rq = sess._helperRearm?.get(toolUseId);
+                    if (rq) {
+                      let disk = null;
+                      try {
+                        const pdir = path.join(os.homedir(), '.claude', 'projects');
+                        const got = await require('./server/subagent-transcript').agentTranscript({ claudeSessionId: sess.backendSessionId || sess.claudeSessionId || '', agentId: rq.agentId, exactDir: path.join(pdir, cwdToProjectDir(sess.cwd || '')), first: [], root: pdir });
+                        if (got && got.fp && !got.refused) disk = (got.records || []).filter((m) => m && (m.type === 'user' || m.type === 'assistant' || m.type === 'result'));
+                      } catch { disk = null; }
+                      if (disk) { const seen = new Set(disk.map((m) => m && m.uuid).filter(Boolean)); history = [...disk, ...rawMsgs.filter((m) => !(m && m.uuid && seen.has(m.uuid)))]; }
+                      else notShown = { n: (Number(rq.earlier) || 0) + (Number(rq.trimmed) || 0), partial: !!rq.partial };
+                    }
+                    await subMM.convertHistoryAsync(history);
+                    const built = rq ? sess._subNormalizers.get(toolUseId) : null;   // H3: another view of it was built meanwhile — that one
+                    if (built) subMM = built;
+                    else {
+                      // H3: records the watcher kept WHILE this view was read and built (a re-armed helper has no view to feed) — fed here, in
+                      // the turn of the set below, so none falls between; never one twice (by the object, or its uuid)
+                      if (rq) { const had = new Set(history), ids = new Set(history.map((m) => m && m.uuid).filter(Boolean)); for (const m of (sess.subagentBuffers.get(toolUseId) || [])) if (m && !had.has(m) && !(m.uuid && ids.has(m.uuid))) subMM.processLive(m); }
+                      sess._subNormalizers.set(toolUseId, subMM);
+                      seedHelperView(sess, toolUseId, subMM); // lane S1: the helper's unanswered asks, from the parent's cards
+                    }
                   }
-                  ws.send(JSON.stringify({ type: 'attached', sessionId: subId, mode: 'chat', messages: subMM.messages, totalCount: subMM.total }));
+                  ws.send(JSON.stringify({ type: 'attached', sessionId: subId, mode: 'chat', messages: subMM.messages, totalCount: subMM.total, ...(notShown ? { earlierNotShown: notShown } : {}) }));
                   found = true;
                   break;
                 }
