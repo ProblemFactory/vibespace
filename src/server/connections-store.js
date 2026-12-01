@@ -36,6 +36,7 @@ class ConnectionsSync extends SyncStore {
 function create({ dataDir, wss = { clients: new Set() }, grants = null, writer = null, rand = () => crypto.randomBytes(6), log = console } = {}) {
   if (!dataDir) throw new Error('connections-store: dataDir is required');
   const FILE = path.join(dataDir, 'connections.json');
+  const lifted = [];          // r7123: who is told after the store's load at a lift (the engine's skipped start pass)
   const rows = new Map();     // id → the row (its declared fields + id + lastReading + waiters)
   const live = new Map();     // id → the engine's live sign-in part (U2): IN MEMORY ONLY, on the mirror, never in the file
   const mirror = (row) => ({ ...CM.publicRow(row), signIn: live.get(row.id) || null });
@@ -46,7 +47,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
     file: FILE, valid: SHAPE, code: 'connections_unread', aside: (mark) => FILE + '.corrupt-' + mark,
     words: (h) => `VibeSpace cannot read the declared connections right now (${h.code}); it reads them again by itself every few minutes. Nothing is written over them, and a declaration, an edit or a removal waits until they read`,
     log: (s) => { try { log.warn('[connections] ' + s); } catch { } },
-    onLift: (v) => { load(v); },
+    onLift: (v) => { load(v); for (const f of lifted) { try { f(); } catch (e) { try { log.warn(`[connections] a lift's listener failed: ${e && e.message}`); } catch { } } } },   // r7123: the ONE hook — after the load at a lift
   });
 
   /** One row from the file: its declared fields read again by the model; a row the model refuses is kept aside, never dropped. */
@@ -134,6 +135,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
     health: () => ({ readable: !unread(), rows: rows.size, unreadable: kept.length }),
     /** r7075: whether the store reads now, and the ids of the rows on disk it keeps unread — about these it says nothing */
     readable: () => !unread(),
+    onLifted: (fn) => { if (typeof fn === 'function') lifted.push(fn); },   // r7123: «an unread store says nothing — and when it reads, it is asked»
     keptIds: () => kept.map((r) => (r && typeof r === 'object' ? String(r.id || '') : '')).filter((id) => CM.ID_RE.test(id)),
     /** U2 — the ENGINE's runtime doors (no route reaches them): the reading it read, kept and written; the live sign-in it shows,
      *  mirrored only (never written) */

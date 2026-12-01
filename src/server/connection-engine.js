@@ -250,7 +250,8 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
 
   /** an edit that changed what produces a reading ends a running sign-in — judged AFTER the store's answer, on the row as it now
    *  stands (r7006: an edit the store refused never ends the child nor says «the connection was changed» for a row that stands);
-   *  a removal ends it, closes the row's cards, drops the engine's entry and clears the mirror's live part, then the grants, then the row */
+   *  a removal: the store removes the grants, then the row — and ONLY once the store says the row is gone does afterRemoved close its
+   *  cards, end its sign-in and drop the engine's entry (r7075's law) */
   function afterEdit(id, was) {
     if (!storeReads()) return;   // r7075: an unread store says nothing
     const l = was && live.get(was.id), now0 = was && store.get(was.id);
@@ -262,6 +263,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   function afterRemoved(id) {
     id = String(id);
     if (!storeReads() || store.get(id)) return false;
+    if (typeof store.keptIds === 'function' && store.keptIds().includes(id)) return false;   // r7123: a row on disk the store keeps unread is no gone row — the restart's answer, here too
     cardsClosed(id, RESOLVED_GONE);   // r7006: every open card of the row — the store has said it is gone
     const l = live.get(id); if (!l) return true;
     l.stopped = true; setWhy(l, 'removed');
@@ -271,10 +273,11 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   }
 
   // ── A RESTART: a card whose child was alive says its end was not seen; the orphan is never signalled ──
+  let skippedPass = false;   // r7123: the restart's pass an unread store skipped (run once at its lift)
   const notSeen = () => {
     try {
       if (!userTodos || typeof userTodos.idsWhere !== 'function') return;
-      if (!storeReads()) return;   // r7075: an unread store says nothing about any row — no card is closed as «gone»
+      if (!storeReads()) { skippedPass = true; return; }   // r7075: an unread store says nothing about any row — no card is closed as «gone»
       const keptUnread = new Set(typeof store.keptIds === 'function' ? store.keptIds() : []);
       for (const iid of userTodos.idsWhere((i) => i.status === 'open' && i.action && i.action.type === CARD_TYPE)) {
         const it = userTodos.get(iid), row = it && store.get(it.action.connection);
@@ -285,6 +288,8 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     } catch (e) { log.warn(`[connections] the last run's sign-in cards could not be read: ${e && e.message}`); }
   };
   if (userTodos && typeof userTodos.whenRead === 'function') userTodos.whenRead(notSeen, "the last run's sign-in cards"); else notSeen();
+  // r7123: «…and when it reads, it is asked» — the pass an unread store skipped runs once at its lift, after the tray has read too
+  if (typeof store.onLifted === 'function') store.onLifted(() => { if (!skippedPass) return; skippedPass = false; if (userTodos && typeof userTodos.whenRead === 'function') userTodos.whenRead(notSeen, "the start's skipped pass, at the store's lift"); else notSeen(); });
 
   return { read, signIn, stop, afterEdit, afterRemoved, live: (id) => publicLive(live.get(String(id))), CARD_TYPE };
 }

@@ -1818,6 +1818,7 @@ The person's declared command-line connections (src/routes/connections.js; the m
 - `PUT /api/connections/:id` {declared fields to change} → `{ok, row}` — the last reading kept only when the command, the verbs, the reading rule and the plain names are unchanged; `404 no_such_connection`.
 - `DELETE /api/connections/:id` → `{ok, removed}` — the grant rows of door `connection` FIRST, then the row; `503 grants_not_removed` leaves the row standing.
   U2 (r7075): only once the store has deleted the row does the engine end its running sign-in and close its For-you cards — a remove the store refuses ends, closes and drops nothing; a store that could not be read says nothing about any row (a restart closes no card then, nor a card of a row it keeps unread).
+  A remove the store holds in memory but has not yet written (its answer `not_written`) is lost if the hub restarts before the write lands: the row comes back from disk with its card already closed — the person sees the connection listed again with no card and its last kept reading; Remove again removes it (r7123). When a store unread at the start later reads, the start's skipped pass runs then (a gone row's card closed, a living one re-worded «not seen»).
 - The mirror: StateSync store `connections` (server-owned; a page's write is refused) — `set` / `delete` of a row by its id.
 
 U2 — the sign-in and the renewal (src/server/connection-engine.js; 主开发 r6825). The person's own presses, the same owner verdict and switch:

@@ -93,7 +93,7 @@ function fakeTodos() {
 const CHILDREN = [];
 function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs, timers } = {}) {
   const starts = [], runs = [], shows = [], kids = [], ends = [];
-  const counted = { get: (i) => store.get(i), noteReading: (i, r) => store.noteReading(i, r), showLive: (i, p) => { shows.push(i); return store.showLive(i, p); }, readable: () => (typeof store.readable === 'function' ? store.readable() : true), keptIds: () => (typeof store.keptIds === 'function' ? store.keptIds() : []) };
+  const counted = { get: (i) => store.get(i), noteReading: (i, r) => store.noteReading(i, r), showLive: (i, p) => { shows.push(i); return store.showLive(i, p); }, readable: () => (typeof store.readable === 'function' ? store.readable() : true), keptIds: () => (typeof store.keptIds === 'function' ? store.keptIds() : []), onLifted: (fn) => (typeof store.onLifted === 'function' ? store.onLifted(fn) : undefined) };
   const E = mod.create({ store: counted, userTodos: todos, ...(timers ? { timers } : {}), serverSetting: (k) => (k === 'connections.cliLogins' ? on : undefined), env: ENV, log: quiet, graceMs: 300, ...(boundMs ? { boundMs } : {}),
     ask: typeof ask === 'function' ? ask : async () => ask,
     starter: () => ({ run: (file, argv, o) => { runs.push({ file, argv, o }); return new Promise((res) => cp.execFile(file, argv, { env: o.env, timeout: o.timeoutMs, maxBuffer: o.maxBuffer }, (e, so, se) => { ends.push(argv[0]); res({ started: true, code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, signal: (e && e.signal) || null, stdout: String(so || ''), stderr: String(se || ''), timedOut: !!(e && e.killed) }); })); } }),
@@ -286,7 +286,7 @@ console.log('⑨ r6944: an edit / a remove ends what runs · approved is never t
     rig({ store: stT, todos: TT });
     ok(stT.readable() === false && TT.items[0].status === 'open', 'r7075 THE LAW (c): at a restart over a store that could NOT be read, no card is closed as «gone» — its row may stand on disk', { readable: stT.readable(), card: TT.items[0].status });
     const TTm = fakeTodos(); TTm.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: someId, phase: 'needed' } });
-    rig({ store: stT, todos: TTm, mod: mutant("      if (!storeReads()) return;   // r7075: an unread store says nothing about any row — no card is closed as «gone»\n", '', 'unread-closes') });
+    rig({ store: stT, todos: TTm, mod: mutant("      if (!storeReads()) { skippedPass = true; return; }   // r7075: an unread store says nothing about any row — no card is closed as «gone»\n", '', 'unread-closes') });
     ok(TTm.items[0].status === 'done', 'THE LAW RED: a copy without the store\'s word closes every card at an unread start (the leg above can fail)');
     const keptDir = dirOf('data-kept'), keptId = 'cn-' + '2'.repeat(12);
     fs.writeFileSync(path.join(keptDir, 'connections.json'), JSON.stringify({ v: 1, connections: [{ id: keptId, label: 'a row from a later release', command: 'vs-standin-gate', verbs: { status: ['standin-state'], signIn: ['standin-enter'], laterKind: true } }] }));
@@ -296,7 +296,36 @@ console.log('⑨ r6944: an edit / a remove ends what runs · approved is never t
     ok(stK.readable() === true && stK.keptIds().includes(keptId) && !stK.get(keptId) && TK.items[0].status === 'open', 'r7075 THE LAW (c): a row on disk the store keeps unread (here a later release\'s row) is no gone row — its card stays open', { kept: stK.keptIds(), card: TK.items[0].status });
     const TKm = fakeTodos(); TKm.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: keptId, phase: 'ended' } });
     rig({ store: stK, todos: TKm, mod: mutant("        if (it && keptUnread.has(it.action.connection)) continue;   // r7075: a row on disk the store keeps unread is no gone row\n", '', 'kept-closed') });
-    ok(TKm.items[0].status === 'done', 'THE LAW RED: a copy that forgets the kept rows closes a standing row\'s card (the leg above can fail)'); }
+    ok(TKm.items[0].status === 'done', 'THE LAW RED: a copy that forgets the kept rows closes a standing row\'s card (the leg above can fail)');
+    // r7123 — A REMOVE OF A ROW THE STORE KEEPS UNREAD CLOSES NOTHING (the restart's answer for that row, at the remove too)
+    const TK2 = fakeTodos(); TK2.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: keptId, phase: 'ended' } });
+    const RK2 = rig({ store: stK, todos: TK2 });
+    const dK = await route(RK2.E, { st: stK })('DELETE /api/connections/:id', keptId);
+    ok(dK.statusCode === 404 && TK2.items[0].status === 'open', 'r7123: a remove of an id the store keeps unread closes nothing — its card stays open (the same answer the restart gives it)', { status: dK.statusCode, card: TK2.items[0].status });
+    const TK3 = fakeTodos(); TK3.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: keptId, phase: 'ended' } });
+    const RK3 = rig({ store: stK, todos: TK3, mod: mutant("    if (typeof store.keptIds === 'function' && store.keptIds().includes(id)) return false;   // r7123: a row on disk the store keeps unread is no gone row — the restart's answer, here too\n", '', 'kept-removed') });
+    await route(RK3.E, { st: stK })('DELETE /api/connections/:id', keptId);
+    ok(TK3.items[0].status === 'done', 'r7123 RED: a copy without the kept-id line closes the card of a row the store keeps unread (the leg above can fail)'); }
+  { // r7123 — «AN UNREAD STORE SAYS NOTHING — AND WHEN IT READS, IT IS ASKED»: the start's skipped pass runs at the store's lift
+    const HOLD = require('../src/store-read-hold.js');
+    const liftCase = async (tag, mod) => {
+      const dir = dirOf('data-lift-' + tag), file = path.join(dir, 'connections.json');
+      fs.writeFileSync(file, '{ "connections": [ torn');
+      const before = new Set(HOLD.holds().map((h) => h.key));
+      const st = CS.create({ dataDir: dir, wss: fakeWss(), writer: diskWriter(), log: quiet });
+      const key = (HOLD.holds().find((h) => !before.has(h.key)) || {}).key;
+      const T0 = fakeTodos(); T0.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: 'cn-' + '4'.repeat(12), phase: 'waiting' } });
+      rig({ store: st, todos: T0, ...(mod ? { mod } : {}) });
+      const openAtStart = T0.items[0].status === 'open' && st.readable() === false;
+      fs.writeFileSync(file, JSON.stringify({ v: 1, connections: [] }));   // the file reads again — empty: the card's row is gone
+      if (key) await HOLD.readAgainOf({ key });
+      await until(() => st.readable() === true, 3000); await new Promise((r) => setImmediate(r));
+      return { openAtStart, key: !!key, readable: st.readable(), card: T0.items[0].status, by: T0.items[0].resolvedBy };
+    };
+    const L1 = await liftCase('real');
+    ok(L1.openAtStart && L1.key && L1.readable && L1.card === 'done' && L1.by === 'gone', 'r7123 THE LAW\'s OTHER HALF: a torn start closes nothing; when the hold LIFTS (here empty) the skipped pass runs once — the card of a row now gone is closed', L1);
+    const L2 = await liftCase('red', mutant("  if (typeof store.onLifted === 'function') store.onLifted(() => {", "  if (false) store.onLifted(() => {", 'no-lift-hook'));
+    ok(L2.readable && L2.card === 'open', 'r7123 RED: a copy without the lift\'s registration leaves the gone row\'s card open for the hub\'s whole life (the leg above can fail)', L2); }
 
   // THE HOLE — a remove that lands while the login shell answers: the press starts nothing, files no card; the bound and Stop hold the entry
   clean();
