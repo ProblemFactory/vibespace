@@ -33,7 +33,7 @@ const RUNNING_STATES = Object.freeze(['starting', 'up']);
  *  vault-login r22 — judged by the owner conversation's own `browser-login` grant, like a passkey's sign-in). */
 const JOB_ROUTES_ALLOWED = Object.freeze(['profiles', 'status', 'providers', 'resolve', 'audit', 'tab', 'dialog', 'direct', 'passkey', 'permission', 'size', 'fill-vault']);
 /** …and the ones that would change the conversation's browsers — refused by name. Any route in neither list is refused too. */
-const JOB_ROUTES_REFUSED = Object.freeze(['use', 'pin', 'new', 'new-child', 'detach', 'backend', 'blocked', 'site-hint', 'site-reset', 'resume', 'restart', 'takeover-request']); // int220: `restart` (lane browser-unresponsive) stops the browser under every holder — a conversation's act, never a job's // lane browser-takeover-queue: `ask-human`'s route — asking a person to take over is the conversation's (a job's run asks nobody)
+const JOB_ROUTES_REFUSED = Object.freeze(['use', 'pin', 'new', 'new-child', 'detach', 'backend', 'blocked', 'site-hint', 'site-reset', 'resume', 'restart', 'takeover-request', 'peer-run']); // int220: `restart` (lane browser-unresponsive) stops the browser under every holder — a conversation's act, never a job's // lane browser-takeover-queue: `ask-human`'s route — asking a person to take over is the conversation's (a job's run asks nobody)
 
 function isRunningJob(job) { return !!job && typeof job === 'object' && RUNNING_STATES.includes(job.state); }
 /** B-f276 family unit 2 (主开发 r3084 — the law of r3019): is job `jobId` running, asked of the jobs engine `jm` → true | false |

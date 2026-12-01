@@ -49,6 +49,7 @@ const STORES = Object.freeze({
   'conversation-index.write': row('write', 'conversation-index', 'src/conversation-index.js', ['_schedule']),   // B-574d (lane bl-jobs): through the store writer, paced (1.5 s)
   'exit-tomb.write': row('write', 'exit-tombs/<sock>', 'src/server/session-stdout.js', ['keepTomb']),   // B-574d (lane bl-jobs): the exit tomb's record through the store writer (one job a teardown)
   'kept-copy.write': row('write', 'session-meta/<sock>.json.stopped', 'src/server/boot-restore.js', ['keepCopy']),   // B-574d (lane bl-jobs): a dead socket's stopped copy and an end's record through the store writer
+  'peer-link-copies.write': row('write', 'peer-link-copies', 'src/server/browser-peer-client.js', ['add', 'remove']),   // row B-98ea lane B: the asking side's copies of its links, through the store writer (a person's Add / Remove durable before its answer)
   'providers.write': row('write', 'providers', 'src/server/provider-store.js', ['save']),   // through the store writer (lane lg-providers U1 cure (C): the third-party provider records, a person's act durable before its answer)
   'device-upgrades.write': row('write', 'device-upgrades', 'src/server/device-upgrade-watch.js', ['save']),   // B-574d (lane lg-remote-hardening, 主开发 r4760): the machines' agent updates record, through the store writer
   'dial-health.write': row('write', 'dial-health', 'src/server/dial-health-watch.js', ['save']),   // B-574d (lane lg-remote-hardening, 主开发 r4760): the extra dialing agents record, through the store writer

@@ -16812,4 +16812,5 @@ export default {
   "Linked VibeSpace link secret": "リンク済み VibeSpace のリンクシークレット",   // row B-98ea (lane bl-tests-chrome): the Vault window's head of a peer-link entry
   "Let a linked VibeSpace be reached on a private address": "リンク先の VibeSpace にプライベートアドレスで接続する",   // row B-98ea lane B: the private-address setting
   "ON: this VibeSpace may ask a linked VibeSpace whose address is private (a cluster-internal or home network). OFF (the default): only a public address is asked.": "オン：この VibeSpace は、アドレスがプライベート（クラスター内部や家庭のネットワーク）のリンク先 VibeSpace に依頼できます。オフ（既定）：公開アドレスだけに依頼します。",   // row B-98ea lane B: the private-address setting
+  "your linked VibeSpaces": "リンク済みの VibeSpace の一覧",   // row B-98ea lane B: the held store's plain name
 };

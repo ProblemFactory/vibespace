@@ -122,6 +122,7 @@ const IO_SITES = [
 // randomBytes(32) per file: a new one is RED until classified here
 const RANDOM32 = new Map([
   ['src/secret-box.js', [1, 'mintKeyFile: THE mint']],
+  ['src/server/browser-peer-client.js', [1, 'row B-98ea: a linked VibeSpace\'s link secret (vslk_ + 32 bytes) — sealed at once as the vault entry peer-link:<nonce>, never a key file; the other side keeps its sha256']],
   ['src/automation-keys.js', [1, 'mintPlan: an automation key\'s VALUE (design q-046) — sealed at once as the vault entry apikey:<id> by the engine, never a key file; the store keeps its sha256']],
   ['src/vault.js', [1, 'setup: THE vault DEK — wrapped under the second password\'s KEK, in memory only (lane vault-e2e-password)']],
   ['src/server/vault-engine.js', [1, 'keyFor: a store\'s FIRST key minted INTO the vault (an entry, never a file — lane vault-e2e-password)']],

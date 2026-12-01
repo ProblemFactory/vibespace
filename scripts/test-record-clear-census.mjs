@@ -504,6 +504,7 @@ const ROUTES = {
   'POST /api/agent/browser/passkey': 'meta', // lane browser-passkey: the page's passkey wait — status / cancel through the watch
   'POST /api/agent/browser/size': 'meta', // lane launch-picture-size: the conversation's FIXED picture size ({w, h} in the page-size note — no content)
   'POST /api/agent/browser/permission': 'meta', // lane browser-ui-prompts-r2: one page permission decided through the watch (the lease's l.permissions row: kind + origin, no content)
+  'POST /api/agent/browser/peer-run': 'meta', // row B-98ea lane B: one command run by a LINKED VibeSpace — its answer is that side's page text (belted) and a code; this hub's copy store keeps the link's last outcome, never a record's text
   'POST /api/agent/browser/fill-vault': 'meta', // lane browser-login (r22 pivot): one vault login field filled into an agent-named element through the watch — the answer is field + receipt, never a record's text
   'POST /api/agent/browser/restart': 'meta', // int220 (lane browser-unresponsive): the keeper's restartProfile on a browser the caller holds — no record of the five kinds
   'POST /api/agent/browser/site-reset': 'meta',

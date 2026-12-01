@@ -16813,4 +16813,5 @@ export default {
   "Linked VibeSpace link secret": "关联 VibeSpace 的链接密钥",   // row B-98ea (lane bl-tests-chrome): the Vault window's head of a peer-link entry
   "Let a linked VibeSpace be reached on a private address": "允许在私有地址上访问关联的 VibeSpace",   // row B-98ea lane B: the private-address setting
   "ON: this VibeSpace may ask a linked VibeSpace whose address is private (a cluster-internal or home network). OFF (the default): only a public address is asked.": "开启：这个 VibeSpace 可以访问地址为私有地址（集群内部或家庭网络）的关联 VibeSpace。关闭（默认）：只访问公共地址。",   // row B-98ea lane B: the private-address setting
+  "your linked VibeSpaces": "你的关联 VibeSpace 列表",   // row B-98ea lane B: the held store's plain name
 };

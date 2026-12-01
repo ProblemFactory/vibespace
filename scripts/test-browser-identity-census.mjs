@@ -283,6 +283,9 @@ const AGENT_ROUTES = {
   // lane browser-login (r22 pivot): `fill <target> --vault <entry>/<field>` — THIS conversation's own browser only
   // (dialogTargetFor, asked again after the arm); the answer is field + receipt and a sentence — never a value, no record
   'POST /api/agent/browser/fill-vault': null,
+  // row B-98ea lane B: one command of a LINKED VibeSpace's profile — no record of this hub in the answer: the other side's output
+  // through the belt (src/server/browser-peer-client.js), a code worded here
+  'POST /api/agent/browser/peer-run': null,
   // lane launch-picture-size: `size <WxH|auto>` — THIS conversation's own browser only (agentFacts' session; a body naming
   // another session ⇒ not_your_window); the answer is the fixed size + how it applied, no record
   'POST /api/agent/browser/size': null,
@@ -520,6 +523,7 @@ const WALK = (eph, helper) => [
   ['POST', '/api/agent/browser/passkey', { profile: 'p-secret', action: 'status' }], ['POST', '/api/agent/browser/passkey', { profile: eph, action: 'cancel' }], ['POST', '/api/agent/browser/passkey', { profile: 'p-all', action: 'status' }],
   // lane browser-ui-prompts-r2: a permission decided on another conversation's profile, its own temporary browser, a shared one
   ['POST', '/api/agent/browser/size', { size: '1920x1080' }], ['POST', '/api/agent/browser/size', { size: 'auto', profile: eph }], ['POST', '/api/agent/browser/size', { size: '1280x720', check: true }], // lane launch-picture-size
+  ['POST', '/api/agent/browser/peer-run', { handle: 'peer:pl-0a0b0c0d/bp-0a0b0c0d', argv: ['snapshot'] }],   // row B-98ea lane B: a pointer of a linked VibeSpace
   ['POST', '/api/agent/browser/fill-vault', { profile: 'p-secret', target: '@e1', spec: 'x.test/password' }], ['POST', '/api/agent/browser/fill-vault', { profile: eph, target: '@e1', spec: 'x.test/password' }], // lane browser-login (r22 pivot)
   ['POST', '/api/agent/browser/permission', { profile: 'p-secret', kind: 'geolocation', setting: 'allow', origin: 'https://x.test' }], ['POST', '/api/agent/browser/permission', { profile: eph, kind: 'camera', setting: 'deny', origin: 'https://x.test' }], ['POST', '/api/agent/browser/permission', { profile: 'p-all', kind: 'geolocation', setting: 'allow', origin: 'https://x.test' }],
   // lane site-reset: the ways out (direct, through the watch) and one site's stored login cleared / proposed

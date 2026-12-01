@@ -104,6 +104,7 @@
   "/api/boot-trace",
   "/api/browser/actions",
   "/api/browser/actions/:id",
+  "/api/browser/peer-links",
   "/api/browser/actions/:id/frame/:which",
   "/api/browser/admits",
   "/api/browser/adopt",

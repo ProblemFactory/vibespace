@@ -60,7 +60,7 @@ class PeerCopiesSync extends SyncStore {
   flush() { /* the store writer owns the file */ }
 }
 
-function create({ dataDir, wss = { clients: new Set() }, vault = () => null, writer = null, fetch = EF.fenceFetch, rand = () => crypto.randomBytes(32),
+function create({ dataDir, wss = { clients: new Set() }, vault = () => null, writer = null, fenced = EF.fenceFetch, rand = () => crypto.randomBytes(32),
   now = Date.now, allowPrivate = () => false, ownName = () => 'VibeSpace', log = console } = {}) {
   if (!dataDir) throw new Error('browser-peer-client: dataDir is required');
   const FILE = path.join(dataDir, FILE_NAME);
@@ -101,7 +101,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   }
   const unread = () => (hold.held && hold.held() ? hold.words() : null);
   const V = () => { try { return vault(); } catch { return null; } };
-  const lockedRefusal = () => refused('vault_locked', 'This VibeSpace\'s vault is locked: unlock it, then try again — nothing was sent');
+  const lockedRefusal = () => refused('vault_locked', 'the vault is locked — the owner has already been told; a person unlocks it on this instance\'s page (Unlock…); nothing was sent to the linked VibeSpace');
   const sealed = (r) => r && r.ok === true;
   const isLocked = (r) => r && /vault_locked|vault_not_set_up/.test(String(r.code || ''));
 
@@ -127,7 +127,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     if (!sealed(put)) return isLocked(put) ? lockedRefusal() : refused('not_sealed', `the link secret could not be sealed (${put && put.code}); nothing was sent`);
     const proof = crypto.createHash('sha256').update(secret).digest('hex');
     const drop = () => { try { v.secretDrop(entry); } catch { } };
-    let r; try { r = await fetch(`${d.u}/api/peer-link/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ v: PL.V, nonce: d.n, proof, name: str(ownName(), PL.NAME_MAX) }), allowPrivate: allowPrivate() === true }); } catch (e) { r = { ok: false, code: 'refused', error: e && e.message, sent: false }; }
+    let r; try { r = await fenced(`${d.u}/api/peer-link/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ v: PL.V, nonce: d.n, proof, name: str(ownName(), PL.NAME_MAX) }), allowPrivate: allowPrivate() === true }); } catch (e) { r = { ok: false, code: 'refused', error: e && e.message, sent: false }; }
     if (!r || !r.ok) {
       drop();
       if (r && r.code === 'lost') return refused('outcome_unknown', 'The other VibeSpace did not answer after the request left: whether the link was made is unknown. Nothing was kept here. The code works once — ask its owner for a NEW code to try again.');
@@ -173,7 +173,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     if (!g.value) return refused('no_link_secret', 'this side\'s link secret is gone: Remove the link and add it again');
     const bearer = Buffer.from(g.value).toString('utf8'); try { g.value.fill(0); } catch { }
     const body = JSON.stringify({ v: PL.V, ask: what, conversation: { key: str(conversation && conversation.key, 200), name: str(conversation && conversation.name, 80) }, ...(profile ? { profile } : {}), ...(argv ? { argv } : {}) });
-    let a; try { a = await fetch(`${r.address}/api/peer-link/ask`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body, bounds: what === 'browser.run' ? 'command' : 'reply', allowPrivate: allowPrivate() === true }); } catch (e) { a = { ok: false, code: 'refused', sent: false, error: e && e.message }; }
+    let a; try { a = await fenced(`${r.address}/api/peer-link/ask`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body, bounds: what === 'browser.run' ? 'command' : 'reply', allowPrivate: allowPrivate() === true }); } catch (e) { a = { ok: false, code: 'refused', sent: false, error: e && e.message }; }
     r.last = { at: now(), outcome: a && a.ok ? 'answered' : (a && a.code) || 'refused' }; sync.set(r.id, pub(r));
     if (a && a.code === 'lost') return refused('outcome_unknown', 'the command may or may not have run on the page; take a snapshot before repeating it');
     let j = null; try { j = a && a.body ? JSON.parse(a.body) : null; } catch { j = null; }
