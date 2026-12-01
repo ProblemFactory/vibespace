@@ -63,6 +63,10 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GIT_ENV = { ...gitEnvFrom(process.env), VIBESPACE_CI_DIR_SWEEP: 'off' };
 let pass = 0, fail = 0;
 const ok = (c, n) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
+// THE SECTIONS' CLOCK (主开发 r7260 (2) / r7261, lane bl-ci): each section prints its own seconds when the next begins, so a bound
+// that ends this suite says where its time went (the box ended it at 1200 s three cuts in a row with nought red and no clock).
+let sectionAt = Date.now(), sectionName = '(1)–(2) the launch, its supersede, park, abort and lock legs';
+const section = (next) => { console.log(`  ⏱ ${sectionName}: ${((Date.now() - sectionAt) / 1000).toFixed(1)} s`); sectionAt = Date.now(); sectionName = next; };
 
 const head = spawnSync('git', ['-C', REPO, 'rev-parse', 'HEAD'], { encoding: 'utf-8', env: GIT_ENV });
 if (head.status !== 0) { console.log('SKIP: not a git checkout (no HEAD to name a marker after)'); process.exit(0); }
@@ -705,6 +709,11 @@ try {
         'NEG: without that one line the same abandoned run exits 0, i.e. reports success for a tier that ran nothing');
     }
 
+    // THE LOCK LEGS STAND ON A STUB REPOSITORY (主开发 r7261, lane bl-ci): their subject is the module's lock and its markers —
+    // exit 3 and a skipped note while a live holder keeps the lock, a dead holder's lock stolen and the green written — never this
+    // checkout's build. On this checkout the stolen-lock run was the suite's SECOND real build (223 s on the box at load 10.2, the
+    // first launch's own log); the stub's build is `node -e "0"`, its slice a pass stub, its ci.mjs the real module.
+    const LS = stubGateRepo('lock', { ciSource: fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8'), suites: { [SLICE]: "console.log('ALL PASS (1)');\n" }, commits: 1 });
     // (2) THE MACHINE LOCK: a second heavy run does not start while another
     //     holds it, and says NO VERDICT WRITTEN instead of stamping one.
     const heldLock = path.join(dir, 'held.lock');
@@ -712,28 +721,31 @@ try {
     fs.writeFileSync(heldLock, JSON.stringify({ pid: hpid, sha: 'f'.repeat(40), startedAt: Date.now() }));
     const waitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ci-heavy-lock-'));
     const t2 = Date.now();
-    const blocked = spawnSync(process.execPath, [path.join(REPO, 'scripts', 'ci.mjs'), '--heavy', '--sha=' + SHA, '--isolate', '--markers=' + waitDir, '--only=' + SLICE, '--lock=' + heldLock, '--lock-wait-ms=2000'],
-      { cwd: REPO, encoding: 'utf-8', env: GIT_ENV, timeout: 120000 });
+    const blocked = spawnSync(process.execPath, [path.join(LS.root, 'scripts', 'ci.mjs'), '--heavy', '--sha=' + LS.sha, '--isolate', '--markers=' + waitDir, '--only=' + SLICE, '--lock=' + heldLock, '--lock-wait-ms=2000'],
+      { cwd: LS.root, encoding: 'utf-8', env: GIT_ENV, timeout: 120000 });
     const bout = (blocked.stdout || '') + (blocked.stderr || '');
     ok(blocked.status === 3, `a heavy run that never gets the machine lock exits 3 = did not run (got ${blocked.status})`);
     ok(/HEAVY TIER SKIPPED/.test(bout) && /NO VERDICT WRITTEN/.test(bout), '…and says SKIPPED / NO VERDICT WRITTEN, never "GATE GREEN"');
-    ok(!fs.existsSync(path.join(waitDir, `${SHA}.green`)) && !fs.existsSync(path.join(waitDir, `${SHA}.red`)),
+    ok(!fs.existsSync(path.join(waitDir, `${LS.sha}.green`)) && !fs.existsSync(path.join(waitDir, `${LS.sha}.red`)),
       '…and writes NO green/red marker (a run that did not happen claims nothing)');
-    ok(fs.existsSync(path.join(waitDir, `${SHA}.skipped`)), '…but leaves a `skipped` note so ci:status can say the commit has no verdict');
+    ok(fs.existsSync(path.join(waitDir, `${LS.sha}.skipped`)), '…but leaves a `skipped` note so ci:status can say the commit has no verdict');
     ok(Date.now() - t2 >= 2000, `…after actually waiting for its budget (${Date.now() - t2}ms ≥ 2000)`);
     try { process.kill(-hpid, 'SIGKILL'); } catch { try { process.kill(hpid, 'SIGKILL'); } catch { } }
     // NEGATIVE CONTROL: the same command with a DEAD holder steals the stale
     // lock and runs — otherwise one crashed run would block the tier forever.
     fs.writeFileSync(heldLock, JSON.stringify({ pid: hpid, sha: 'f'.repeat(40), cmd: 'ci.mjs', startedAt: Date.now() }));
-    const stolen = spawnSync(process.execPath, [path.join(REPO, 'scripts', 'ci.mjs'), '--heavy', '--sha=' + SHA, '--isolate', '--markers=' + waitDir, '--only=' + SLICE, '--lock=' + heldLock, '--lock-wait-ms=2000'],
-      { cwd: REPO, encoding: 'utf-8', env: GIT_ENV, timeout: 300000 });
-    ok(stolen.status === 0 && fs.existsSync(path.join(waitDir, `${SHA}.green`)),
+    const stolen = spawnSync(process.execPath, [path.join(LS.root, 'scripts', 'ci.mjs'), '--heavy', '--sha=' + LS.sha, '--isolate', '--markers=' + waitDir, '--only=' + SLICE, '--lock=' + heldLock, '--lock-wait-ms=2000'],
+      { cwd: LS.root, encoding: 'utf-8', env: GIT_ENV, timeout: 300000 });
+    ok(stolen.status === 0 && fs.existsSync(path.join(waitDir, `${LS.sha}.green`)),
       `NEG: a lock whose holder is DEAD is stolen and the tier runs (exit ${stolen.status})`);
-    ok(!fs.existsSync(path.join(waitDir, `${SHA}.skipped`)), '…and the green verdict replaces the earlier skipped note');
+    ok(!fs.existsSync(path.join(waitDir, `${LS.sha}.skipped`)), '…and the green verdict replaces the earlier skipped note');
     ok(!fs.existsSync(heldLock), 'the machine lock is released when the run ends');
     fs.rmSync(waitDir, { recursive: true, force: true });
+    try { spawnSync('git', ['-C', LS.root, 'worktree', 'prune'], { env: GIT_ENV }); } catch { }
+    try { fs.rmSync(LS.root, { recursive: true, force: true }); } catch { }
   }
 
+  section('(3) the fast tier gates a commit');
   // ── (3) THE FAST TIER ALSO GATES A COMMIT, NOT JUST "THIS TREE" (round 5)
   //     The hook now runs `ci.mjs --isolate --sha=<x>` when a pushed ref's tip
   //     is not HEAD; test-ci-gate proves the hook ASKS for that, against a stub
@@ -792,6 +804,7 @@ try {
       'NEG: with that one line removed, --isolate --sha runs the tier against the WORKING TREE again (the defect)');
   }
 
+  section('(4) absences');
   // ── (4) A SUITE THE GATED COMMIT DOES NOT CONTAIN IS AN ABSENCE (round 6)
   //     Both tiers take the suite TABLE from the ci.mjs that is RUNNING and the
   //     suite SOURCES from the commit being gated, and `--isolate --sha=<x>`
@@ -805,8 +818,23 @@ try {
   //     tag that predates it is unpushable (measured: master's tip 2 of 73 fast
   //     suites absent, master~300 42 of 73, tag v2.30.0 all 73).
   {
-    const CI_SRC_A = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
-    const fastNames = SUITES.filter((s) => s.tier === 'fast').map((s) => s.name);
+    // WHAT THIS SECTION PROTECTS: a suite the RUNNING table names and the GATED commit lacks is an ABSENCE under --isolate —
+    // skipped, named and counted, never a MODULE_NOT_FOUND red — while in place it stays red, a present failing suite stays red,
+    // and a commit holding none of them gets NO VERDICT. THE TABLE, CUT (主开发 r7260 (2) / r7261, lane bl-ci): the stub
+    // repository's ci.mjs is the REAL module whose fast rows are cut to SEVEN — the first three in tier order, the real-turn row,
+    // the last three (the absent one last) — so each stub tier runs seven stubs, not one per fast row: written at 73 rows, the
+    // section ran three whole tiers of 1022 stubs at 1023, and grew with every row. The seven are fixed by position, so the count
+    // cannot grow with the table.
+    const CI_SRC_FULL = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
+    const FAST_ALL = SUITES.filter((s) => s.tier === 'fast').map((s) => s.name);
+    const KEEP = [...new Set([...FAST_ALL.slice(0, 3), ...(FAST_ALL.includes('test-chat-e2e') ? ['test-chat-e2e'] : []), ...FAST_ALL.slice(-3)])];
+    const TABLE_END = '\n];\n\n// Suites that are in NEITHER tier';
+    const cutAt = CI_SRC_FULL.split(TABLE_END).length === 2;
+    ok(cutAt, 'the cut patches the ONE end of the real suite table in ci.mjs (otherwise this section would run a stub per fast row again)');
+    const CI_SRC_A = cutAt ? CI_SRC_FULL.replace(TABLE_END, `\n];\nSUITES.splice(0, SUITES.length, ...SUITES.filter((s) => s.tier !== 'fast' || ${JSON.stringify(KEEP)}.includes(s.name)));   // test-ci-heavy-launch (4): the REAL table, its fast rows cut\n\n// Suites that are in NEITHER tier`) : CI_SRC_FULL;
+    const fastNames = FAST_ALL.filter((n) => KEEP.includes(n));
+    ok(fastNames.length === KEEP.length && fastNames.length <= 7 && fastNames[fastNames.length - 1] === FAST_ALL[FAST_ALL.length - 1] && fastNames[0] === FAST_ALL[0],
+      `this section runs ${fastNames.length} fast rows of the table's ${FAST_ALL.length} (the first three, the real-turn row, the last three — fixed, whatever the table grows to)`);
     const PASS_STUB = "console.log('ALL PASS (1)');\n";
     const FAIL_STUB = "console.log('1 FAILED (0 passed)');\nprocess.exit(1);\n";
     // The absent one is the LAST in the tier order, so everything before it
@@ -832,7 +860,7 @@ try {
     ok(gap.status === 0, `an isolated run whose commit is missing a suite this table names is GREEN, not a blocked push (exit ${gap.status})`);
     ok(new RegExp(`⊘ ${ABSENT} — SKIPPED: not present at`).test(gap.out) && new RegExp(`SKIPPED \\(absent at [0-9a-f]{8}[^\\n]*\\): ${ABSENT}`).test(gap.out),
       `…and it NAMES the suite it did not run, twice: at the moment it skipped it and in the closing summary (${ABSENT})`);
-    ok(/ALL GREEN[^\n]*— \d+ of \d+ suites ran; 1 not present at that commit/.test(gap.out),
+    ok(new RegExp(`ALL GREEN[^\\n]*— \\d+ of ${fastNames.length} suites ran; 1 not present at that commit`).test(gap.out),
       `…and "ALL GREEN" carries the count, so it is never a sentence about ${fastNames.length} suites when ${fastNames.length - 1} ran`);
     // SCOPING CONTROL: the same missing file with NO --isolate is still a RED.
     // In place the table and the tree come from one checkout, so a missing file
@@ -894,6 +922,7 @@ try {
       'a heavy run in which EVERY suite was absent writes NO marker and says so (a green for zero suites is the vacuous verdict `--only` already refuses on a typo)');
   }
 
+  section('(5) lanes');
   // ── (5) LANES (2026-09-15): the same stub tier over 3 lanes and over 1 —
   //     the marker records the lane count and every suite's lane, and the
   //     parallel wall is a fraction of the sequential one.
@@ -927,6 +956,7 @@ try {
       `the parallel suites' wall is one stub, the sequential one is three (parallel ${par.suitesMs}ms, sequential ${seq.suitesMs}ms)`);
   }
 
+  section('(6) the lanes reap');
   // ── (6) THE LANES REAP (2026-09-16, the 2.369.104 integration): master wired
   //     the scratch-orphan reaper into the SYNC runner only, and the heavy tier
   //     runs every suite through runSuiteAsync — so a merged tier would have
@@ -984,6 +1014,7 @@ console.log('ALL PASS (1)');
     try { fs.rmSync(s.root, { recursive: true, force: true }); } catch { }
   }
 
+  section('(7) the affected tier, end to end');
   // ── (7) THE AFFECTED TIER, END TO END, PUSHED FROM ANOTHER CHECKOUT
   //     (2026-09-16, verifier): the selection used to be computed from the
   //     working tree BEFORE the scratch worktree existed. A branch rewires a
@@ -1020,6 +1051,7 @@ console.log('ALL PASS (1)');
     try { fs.rmSync(s.root, { recursive: true, force: true }); } catch { }
   }
 
+  section('(8) already green is not relaunched');
   // ── (8) ALREADY GREEN IS NOT RELAUNCHED (B-3ccf, 2.369.164): a hand-run
   //     `npm run ci:heavy` before the push left <sha>.green, and the hook's
   //     `--heavy-launch` for that very sha started the SAME tier again
@@ -1130,5 +1162,6 @@ console.log('ALL PASS (1)');
   try { spawnSync('git', ['-C', REPO, 'worktree', 'prune'], { env: GIT_ENV }); } catch {}
 }
 
+section('—');
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
