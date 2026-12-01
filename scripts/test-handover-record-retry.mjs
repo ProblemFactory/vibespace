@@ -16,6 +16,11 @@
 //      RED: the retry writing at its own tick — in the list's turn, before it
 //   R5 the stop with a failure open: said once with what it costs; the clock writes nothing after it
 //   R6 a HELD memory (its file unreadable at the start): nothing written, no clock armed, nothing said of a failure
+//   R7 (主开发 r6960, the leg this unit exists for) a frame's originals restored while BOTH writes are refused; the record's refusal lifted
+//      and its retry run from the captured clock (one turn after the list's next attempt); a new process on the same folder puts each
+//      original back once, its start's line counting three. RED: the release's failed write (no retry): nothing put back
+//   R8 the count of what was really pushed: the list already holds one of the owed ids at the start — the line says two.
+//      RED: the count of what was handed (three)
 // Run: node scripts/test-handover-record-retry.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -76,6 +81,10 @@ function rig({ S = SH, holdBoundMs = null, dir = null } = {}) {
 }
 /** a hand-over of one message on a live conversation — its record of delivery is the write under test */
 const handOver = async (r, n) => { const cid = cidOf(n); r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up message ${n}` }); r.goLive(cid); const h = await r.view.handOver('w-' + cid); if (!h || !h.ok) throw new Error('the hand-over did not post: ' + JSON.stringify(h).slice(0, 160)); return cid; };
+/** a hand-over of THREE on a live conversation and its posted frame — then the frame handed back is restored by `echo()` */
+const handOver3 = async (r, n) => { const cid = cidOf(n); for (let i = 0; i < 3; i++) r.deliver.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up original ${n}-${i}` }); r.goLive(cid); const h = await r.view.handOver('w-' + cid); if (!h || !h.ok) throw new Error('the hand-over did not post: ' + JSON.stringify(h).slice(0, 160)); return { cid, frame: r.posts[r.posts.length - 1].text }; };
+const backIn = (r, cid, n) => [0, 1, 2].map((i) => r.deliver.stashEntries(cid).filter((e) => e && String(e.text || '').includes(`a made-up original ${n}-${i}`)).length);
+const putBackLine = (r) => r.said.find((l) => /restore.* landed in the list/.test(l)) || '';
 const records = (dir) => { try { return Object.keys(JSON.parse(fs.readFileSync(path.join(dir, MEMO), 'utf8'))).length; } catch { return 0; } };
 const spells = (r) => r.said.filter((l) => /could not be saved to disk/.test(l)).length;
 const heals = (r) => r.said.filter((l) => /is on disk again/.test(l)).length;
@@ -85,7 +94,8 @@ const stops = (r) => r.said.filter((l) => /the stop came while the memory/.test(
 const CATCH_U3 = "    catch (e) { memFailed(e); return false; }\n";
 const ONCE_U3 = "    if (!memFailing) {\n      memFailing = { at: now(), n: 0, code };\n";
 const PACE_U3 = "    if (held > HOLD_BOUND_MS) memRetryEvery = Math.min(memRetryEvery * 2, MEM_RETRY_CAP_MS);   // slow storage: not asked again at the same pace\n";
-const FIRST_U3 = "    if (h && h.error && !h.held && typeof d.afterStashWrite === 'function') { d.afterStashWrite(() => { if (!closed && memFailing) memRetryWrite(); }); return; }   // the list first, while ITS write fails (a held list writes nothing: no wait)\n";
+const COUNT_U3 = "if (back.length) { const c0 = typeof d.stashCount === 'function' ? d.stashCount(rec.cid) : null; const k = d.restoreStash(rec.cid, back); n += c0 != null ? Math.max(0, d.stashCount(rec.cid) - c0) : k; }";
+const FIRST_U3 = "    if (h && h.error && !h.held && !h.owed && typeof d.afterStashWrite === 'function') { d.afterStashWrite(() => { if (!closed && memFailing) memRetryWrite(); }); return; }   // the list first, while ITS last write FAILED (r6960: not a write merely owed; a held list writes nothing: no wait)\n";
 
 console.log('R1 a failed record write heals on its own clock');
 {
@@ -182,6 +192,47 @@ console.log('R6 a held memory writes nothing and arms no clock');
   await handOver(r, 8);
   const r6 = { held, clock: r.clock.length, spell: spells(r), bytes: fs.readFileSync(path.join(dir, MEMO), 'utf8') };
   ok(r6.held && r6.clock === 0 && r6.spell === 0 && r6.bytes === '{}', `R6 A HELD MEMORY (unreadable at the start: ${r6.held}): nothing written over its file, no clock armed (${r6.clock}), no failure said (${r6.spell})`, r6);
+}
+
+console.log('R7 the record heals on its clock while the list still refuses — a kill then: the originals come back once');
+{
+  const run = async (S, tag) => {
+    const r = rig({ S }), { cid, frame } = await handOver3(r, 9);
+    FAIL.add(STASH); FAIL.add(MEMO);
+    let k = 0; try { k = r.view.restoreHandedOver(cid, frame, { kind: null }); } finally { FAIL.delete(MEMO); }   // both refused at the restore; the record's refusal lifted
+    const armed = r.clock.map((t) => t.ms);
+    await sleep(5);
+    r.runRetry();   // the record's retry, from the captured clock — the list's last write failed, so it waits for the list's next attempt
+    r.deliver.stashFor(cidOf(10), { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up message whose write fails' });
+    await sleep(30);
+    FAIL.delete(STASH);
+    let owedOnDisk = 0; try { owedOnDisk = Object.values(JSON.parse(fs.readFileSync(path.join(r.dataDir, MEMO), 'utf8'))).filter((x) => x && x.msgOwed && x.msg && x.msg.length === 3).length; } catch { owedOnDisk = 0; }
+    const r2 = rig({ dir: r.dataDir }); await sleep(40);   // the KILL: a new process over the same folder
+    return { k, armed, owedOnDisk, back: backIn(r2, cid, 9), line: putBackLine(r2) };
+  };
+  const r7 = await run(SH, 'r7');
+  ok(r7.k === 3 && r7.armed.join() === '30000' && r7.owedOnDisk === 1 && r7.back.join() === '1,1,1' && /— 3 messages put back/.test(r7.line), `R7 BOTH WRITES REFUSED AT THE RESTORE: the record's retry (armed at ${r7.armed.join()} ms) carried the owed marks to disk while the list still refused (${r7.owedOnDisk} record owing three); after a kill each original is back ONCE (${r7.back.join(',')}) — «${(r7.line.match(/— \d+ messages? put back/) || [''])[0]}»`, r7);
+  PLANTS.clear();
+  const r7x = await run(copyOf(SP, [[CATCH_U3, "    catch (e) { " + MARK('R7') + "log.warn?.(`[stash] the hand-over memory was not persisted: ${(e && e.message) || e}`); return false; }\n"]], 'the release write'), 'r7x');
+  redIf((PLANTS.get('R7') || 0) > 0, `the copy's failed write ran ${PLANTS.get('R7') || 0} time(s)`, r7x.owedOnDisk === 0 && r7x.back.join() === '0,0,0', 'R7 RED CONTROL (the release\'s failed write, never retried): the owed marks never reach the disk — after a kill NOTHING is put back', r7x);
+}
+
+console.log('R8 the start\'s line counts what was really pushed');
+{
+  const run = async (S, tag) => {
+    const r = rig({ S }), { cid, frame } = await handOver3(r, 11);
+    FAIL.add(STASH); try { r.view.restoreHandedOver(cid, frame, { kind: null }); } finally { FAIL.delete(STASH); }   // the record owes three, on disk
+    const rec = Object.values(JSON.parse(fs.readFileSync(path.join(r.dataDir, MEMO), 'utf8'))).find((x) => x && x.msgOwed);
+    const one = rec && rec.msg && rec.msg[0];
+    fs.writeFileSync(path.join(r.dataDir, STASH), JSON.stringify({ [cid]: [one] }));   // the list already holds ONE of the owed ids
+    const r2 = rig({ S, dir: r.dataDir }); await sleep(40);
+    return { held: !!one && !!one.sid, back: backIn(r2, cid, 11), line: putBackLine(r2) };
+  };
+  const r8 = await run(SH, 'r8');
+  ok(r8.held && r8.back.join() === '1,1,1' && /— 2 messages put back/.test(r8.line), `R8 THE LIST ALREADY HOLDS ONE OWED ID: each original once (${r8.back.join(',')}) and the line counts what was pushed — «${(r8.line.match(/— \d+ messages? put back/) || [''])[0]}»`, r8);
+  PLANTS.clear();
+  const r8x = await run(copyOf(SP, [[COUNT_U3, "if (back.length) { " + MARK('R8') + "n += d.restoreStash(rec.cid, back); }"]], 'the count of what was handed'), 'r8x');
+  redIf((PLANTS.get('R8') || 0) > 0, `the copy's count ran ${PLANTS.get('R8') || 0} time(s)`, /— 3 messages put back/.test(r8x.line), 'R8 RED CONTROL (the count of what was handed): the line says three though the list took two', r8x);
 }
 
 report();

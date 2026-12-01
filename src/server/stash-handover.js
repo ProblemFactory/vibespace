@@ -487,7 +487,7 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
   function memRetryTick() {
     const d = getDeliver && getDeliver();
     let h = null; try { h = d && typeof d.stashHealth === 'function' ? d.stashHealth() : null; } catch { h = null; }
-    if (h && h.error && !h.held && typeof d.afterStashWrite === 'function') { d.afterStashWrite(() => { if (!closed && memFailing) memRetryWrite(); }); return; }   // the list first, while ITS write fails (a held list writes nothing: no wait)
+    if (h && h.error && !h.held && !h.owed && typeof d.afterStashWrite === 'function') { d.afterStashWrite(() => { if (!closed && memFailing) memRetryWrite(); }); return; }   // the list first, while ITS last write FAILED (r6960: not a write merely owed; a held list writes nothing: no wait)
     memRetryWrite();
   }
   function memRetryWrite() {
@@ -500,7 +500,7 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     if (held > HOLD_BOUND_MS) memRetryEvery = Math.min(memRetryEvery * 2, MEM_RETRY_CAP_MS);   // slow storage: not asked again at the same pace
     armMemRetry();
   }
-  /** read only (Diagnostics): never sent to a producer */
+  /** read only — no view reads it yet (a Diagnostics row would; r6960); never sent to a producer */
   const memoryHealth = () => { const { recs, owe } = owedCounts(); return { durable: !memFailing && !(memHold && memHold.held()), error: memFailing ? memFailing.code : null, held: !!(memHold && memHold.held()), failures: memFailing ? memFailing.n : 0, since: memFailing ? memFailing.at : null, records: recs, owing: owe, retryEveryMs: memRetryEvery }; };
 
   /** The TTL, then the count bound. Over the bound a SPENT record goes first (verify r5: it holds no originals — it
@@ -1051,7 +1051,7 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
    *  waited for — verify r3). Idempotent; `settle()` is step two. */
   function close() { closed = true; if (memHold) memHold.stop(); }
   /** B-574d U3a: THE STOP — close(), then a failure of the record's write still open is said ONCE with what it costs (the clock wrote nothing after) */
-  function closeView() { close(); if (!memFailing) return; const { recs, owe } = owedCounts(); log.warn?.(`[stash] the stop came while the memory of delivered hand-overs could not be saved (${memFailing.code}, ${memFailing.n} failed write${memFailing.n === 1 ? '' : 's'}) — ${recs} record${recs === 1 ? '' : 's'}${owe ? ` and the messages ${owe} of them owe the list` : ''} lost with this stop if the file never takes them`); memFailing = null; }
+  function closeView() { close(); if (!memFailing) return; const { recs, owe } = owedCounts(); log.warn?.(`[stash] the stop came while the memory of delivered hand-overs could not be saved (${memFailing.code}, ${memFailing.n} failed write${memFailing.n === 1 ? '' : 's'}) — ${recs} record${recs === 1 ? '' : 's'}${owe ? ` and the messages ${owe} of them owe the list` : ''} lost with this stop unless a hand-over settling now writes it`); memFailing = null; }
   function settle(maxMs = 5000) {
     const ps = [...inflight.values()].map((r) => r.p).filter(Boolean);
     if (!ps.length) return Promise.resolve(0);
