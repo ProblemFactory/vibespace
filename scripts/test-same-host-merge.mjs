@@ -11,7 +11,7 @@
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
@@ -51,7 +51,7 @@ const agent = (sc) => ({ status: () => ({ info: { platform: 'win32', capabilitie
   fsMove: async (p, to) => { sc.calls.push(`device move ${p} ${to}`); if (fs.existsSync(to)) throw Object.assign(new Error('already exists: ' + to), { code: 'EEXIST' }); fs.renameSync(p, to); return {}; } });
 const pool = (W) => ({ call: async (op, x) => W.runOp(op, x).result });
 const answer = () => ({ code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } });
-const call = async (fn, body, { rfs = null, W = W_LIVE } = {}) => { const res = answer(); try { await fn({ body, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => rfs, safeFs: pool(W) } } }, res); } catch (e) { res.threw = e.message; } return res; };
+const call = async (fn, body, { rfs = null, W = W_LIVE, P = null, op = null } = {}) => { const res = answer(); try { await fn({ body, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => rfs, safeFs: P || pool(W) } }, ...(op ? { _transferOp: op } : {}) }, res); } catch (e) { res.threw = e.message; } return res; };
 try {
   console.log('① THIS machine: a FOLDER moved with Overwrite onto one that stands — ONE merge (what only the destination holds STAYS), the source gone after');
   {
@@ -66,6 +66,13 @@ try {
   {
     const sc = scene(), f = path.join(sc.home, 'note.txt'); fs.writeFileSync(f, 'a note\n');
     const res = await call(LIVE.__doMove, { src: f, dest: sc.site, overwrite: true });
+    // 主开发 r7147: the refusal travels as a CODE the page words (kind_stands {name, kind}), with its zh / ja rows; RED: the code cut
+    const zhT = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), jaT = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
+    const KS = ['{name} is a folder, not a file — nothing was replaced', '{name} is a file, not a folder — nothing was replaced', '{name} is a link, not a folder (a copy never writes through a link) — nothing was replaced'];
+    const NO_CODE = anchored(FILES, "    res.status(e.status || 400).json({ error: e.message, ...kindStands(e) });\n  } finally { stop?.(); }", "    res.status(e.status || 400).json({ error: e.message });\n  } finally { stop?.(); }", 'the kind conflict as a code');
+    const r2 = scene(), f2 = path.join(r2.home, 'note.txt'); fs.writeFileSync(f2, 'a note\n'); const red2 = await call(routes(NO_CODE, 'no-kind-code').__doMove, { src: f2, dest: r2.site, overwrite: true });
+    ok(res.body && res.body.code === 'kind_stands' && res.body.params && res.body.params.name === 'site' && res.body.params.kind === 'folder' && KS.every((k) => zhT.includes(`${JSON.stringify(k)}: "`) && jaT.includes(`${JSON.stringify(k)}: "`)) && red2.code === 400 && !red2.body.code,
+      `the refusal's code: ${JSON.stringify({ code: res.body && res.body.code, params: res.body && res.body.params })} — its three sentences keyed in zh and ja; RED (the code cut, in a copy): the page reads English (${JSON.stringify(red2.body)})`);
     ok(res.code === 400 && /site is a folder, not a file — nothing was replaced/.test(String(res.body && res.body.error)) && read(f) === 'a note\n' && read(path.join(sc.site, 'keep.txt')) === 'kept\n', `«${res.body && res.body.error}» (a witness: the merge's own refusal, read before anything)`, res.body);
   }
   // ③ (主开发 r7001 (1)): THIS machine's copy with Replace that stops in the middle says what had landed in lane bl-vault's words (r6651 (6):
@@ -216,6 +223,104 @@ try {
     ok(res.code === 400 && res.body.code === 'into_itself' && /is the folder being moved, or stands inside it: nothing was moved$/.test(String(res.body.error)) && !sc.calls.some((c) => /tar -cf/.test(c)) && read(path.join(sc.from, 'x.txt')) === 'new x\n' && read(path.join(inner, 'z.txt')) === 'inner z\n'
       && red.code === 299,
       `«${res.body && res.body.error}», nothing read; RED (the chain cut, in a copy): the string door let «~/proj» into itself through to the merge (${red.code})`, { res: res.body });
+  }
+  // 主开发 r7147 (1): LAW (B) IS ONE QUESTION FOR EVERY MOVE WITH REPLACE — two names of ONE folder whose device numbers differ (a second
+  // mount of one storage): a stand-in — the second name is a real path through a linked folder (its own lstat a folder), and every stat of
+  // a path under it answers another device (a stand-in `stat` on that machine's PATH; this machine's stat placed in-process): the chain
+  // cannot see it, only the mark can
+  const STAT_BIN = path.join(ROOT, 'bin-stat'); fs.mkdirSync(STAT_BIN, { recursive: true });
+  const REAL_STAT = execFileSync('sh', ['-c', 'command -v stat'], { encoding: 'utf8' }).trim();
+  fs.writeFileSync(path.join(STAT_BIN, 'stat'), `#!/bin/sh\nlast=; for a; do last=$a; done\ncase "$*" in *%d:%i*) case "$last" in "$ALIAS"|"$ALIAS"/*) r=$(${REAL_STAT} "$@") || exit $?; printf '9999:%s\\n' "\${r#*:}"; exit 0 ;; esac ;; esac\nexec ${REAL_STAT} "$@"\n`); fs.chmodSync(path.join(STAT_BIN, 'stat'), 0o755);
+  const aliased = (sc) => { const alias = path.join(sc.d, 'alias'); fs.symlinkSync(sc.home, alias); return alias; };
+  const machineEnv = (sc, extra) => { const e = { ...env(sc), ...extra, PATH: `${extra.BIN || STAT_BIN}:${env(sc).PATH}` }; const m = machine(sc);
+    m._run = (id, cmd) => new Promise((resolve, reject) => { sc.calls.push(cmd); execFile('sh', ['-c', cmd], { env: e, encoding: 'buffer', timeout: 20000 }, (err, out, er) => (err ? reject(new Error(String(er || '').trim() || err.message)) : resolve(out))); });
+    m._spawn = (id, cmd) => { sc.calls.push(cmd); return spawn('sh', ['-c', cmd], { env: e }); };
+    return m; };
+  // this machine: every stat of a path under the alias answers device 9999 (the async bigint one law (B) reads, the sync one the worker's
+  // two-disk compare reads) — placed for the call, put back after
+  const placedDevices = async (alias, fn) => {
+    const pStat = fs.promises.stat, sStat = fs.statSync, under = (p) => String(p) === alias || String(p).startsWith(alias + '/');
+    const other = (st, big) => Object.assign(Object.create(Object.getPrototypeOf(st)), st, { dev: big ? 9999n : 9999 });
+    fs.promises.stat = async function placed(p, o) { const st = await pStat.call(fs.promises, p, o); return under(p) ? other(st, !!(o && o.bigint)) : st; };
+    fs.statSync = function placedSync(p, o) { const st = sStat.call(fs, p, o); return st && under(p) ? other(st, !!(o && o.bigint)) : st; };
+    try { return await fn(); } finally { fs.promises.stat = pStat; fs.statSync = sStat; }
+  };
+  console.log('⑯ 主开发 r7147 (1)(a): ONE ssh machine — a folder moved with Replace onto ITSELF through a second mount (other device numbers): refused by the mark, nothing merged');
+  {
+    const sc = scene(), alias = aliased(sc), m = machineEnv(sc, { ALIAS: alias });
+    const res = await call(LIVE.__doMove, { host: 'm1', src: sc.from, dest: path.join(alias, 'proj'), overwrite: true }, { rfs: m });
+    const merged = (c) => c.calls.some((x) => /VS-MERGE|tar -cf/.test(x));
+    // the RED restores this road before the cure WHOLE: the destination's kind not asked (taken for no folder) AND no file's mark — the
+    // cure's (1)(c) alone would refuse it too (the two names are equal), so the kind's ask is proven with the file's mark cut beside it
+    const KIND_FALSE = anchored(anchored(FILES, 'const destIsDir = await R.fs.info(R.host, to).then((i) => !!i.isDirectory, () => false); const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir,', 'const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir: false,', 'the destination\'s own kind asked'),   // stale-pins: kept — the RED restores the text before r7147
+      '  if (!destIsDir && fileOf(src).name !== fileOf(destPath).name) return null;\n', '  if (!destIsDir) return null;\n', 'the file\'s mark');   // stale-pins: kept — the RED restores the text before r7147
+    const r = scene(), ra = aliased(r), red = await call(routes(KIND_FALSE, 'r3-kind-false').__doMove, { host: 'm1', src: r.from, dest: path.join(ra, 'proj'), overwrite: true }, { rfs: machineEnv(r, { ALIAS: ra }) });
+    ok(res.code === 400 && res.body.code === 'into_itself' && !merged(sc) && read(path.join(sc.from, 'x.txt')) === 'new x\n' && read(path.join(sc.from, 'sub/y.txt')) === 'new y\n' && !stages(sc.from).length
+      && !(red.code === 400 && red.body && red.body.code === 'into_itself') && merged(r),
+      `«${res.body && res.body.error}», nothing sent to merge, the folder whole, no mark left; RED (the road before the cure — its kind not asked, no file's mark — in a copy): not refused — the merge ran into the very folder (${red.code} «${red.body && (red.body.error || 'success')}»)`, { res: res.body, red: red.body });
+  }
+  console.log('⑰ 主开发 r7147 (1)(b): THIS machine — a folder moved with Replace onto ITSELF through a second mount: refused by the mark before the worker moves a byte');
+  {
+    const sc = scene(), alias = aliased(sc), res = await placedDevices(alias, () => call(LIVE.__doMove, { src: sc.from, dest: path.join(alias, 'proj'), overwrite: true }));
+    const NO_B = anchored(FILES, /    if \(overwrite\) \{ let dl = null; try \{ dl = await fs\.promises\.lstat\(d\); \}[^\n]*\n/, '', 'law (B) on this machine\'s move');   // stale-pins: kept — the RED cuts the question
+    const r = scene(), ra = aliased(r), red = await placedDevices(ra, () => call(routes(NO_B, 'r3-no-b').__doMove, { src: r.from, dest: path.join(ra, 'proj'), overwrite: true }));
+    ok(res.code === 400 && res.body.code === 'into_itself' && read(path.join(sc.from, 'x.txt')) === 'new x\n' && read(path.join(sc.from, 'sub/y.txt')) === 'new y\n' && !stages(sc.from).length
+      && read(path.join(r.from, 'x.txt')) === null,
+      `«${res.body && res.body.error}», the folder whole; RED (the question cut, in a copy): «${red.body && (red.body.error || 'success')}» — x.txt ${fs.existsSync(r.from) ? 'gone from the folder' : 'and the whole folder GONE'}`, { res: res.body, red: red.body });
+  }
+  console.log('⑱ 主开发 r7147 (1)(c): THIS machine — a FILE moved with Replace onto ITSELF through a second mount: the mark beside it refuses');
+  {
+    const sc = scene(), alias = aliased(sc), f = path.join(sc.home, 'a.txt'); fs.writeFileSync(f, 'the person\'s file\n');
+    const res = await placedDevices(alias, () => call(LIVE.__doMove, { src: f, dest: path.join(alias, 'a.txt'), overwrite: true }));
+    const NO_FILE = anchored(FILES, '  if (!destIsDir && fileOf(src).name !== fileOf(destPath).name) return null;\n', '  if (!destIsDir) return null;\n', 'the file\'s mark');   // stale-pins: kept — the RED restores the text before r7147
+    const r = scene(), ra = aliased(r), rf = path.join(r.home, 'a.txt'); fs.writeFileSync(rf, 'the person\'s file\n');
+    const red = await placedDevices(ra, () => call(routes(NO_FILE, 'r3-no-file').__doMove, { src: rf, dest: path.join(ra, 'a.txt'), overwrite: true }));
+    ok(res.code === 400 && res.body.code === 'into_itself' && /is the file being moved/.test(res.body.error) && read(f) === 'the person\'s file\n' && !stages(sc.home).length && read(rf) === null,
+      `«${res.body && res.body.error}», the file whole; RED (no mark for a file, in a copy): «${red.body && (red.body.error || 'success')}» — the file GONE`, { res: res.body, red: red.body });
+  }
+  console.log('⑲ 主开发 r7147 (2): ONE ssh machine — a Cancel of a merge whose far disk hangs (its stop mark not written): the child ended by its own handle, «cancelled», the move kept its source');
+  {
+    const BIN = path.join(ROOT, 'bin-stall'); fs.mkdirSync(BIN, { recursive: true });
+    const REAL_TAR = execFileSync('sh', ['-c', 'command -v tar'], { encoding: 'utf8' }).trim();
+    fs.writeFileSync(path.join(BIN, 'tar'), `#!/bin/sh\ncase " $* " in *" -xf "*) if [ -n "\${TAR_STALL-}" ]; then : > "$TAR_STALL.held"; exec sleep 30 </dev/null >/dev/null 2>&1; fi ;; esac\nexec ${REAL_TAR} "$@"\n`); fs.chmodSync(path.join(BIN, 'tar'), 0o755);
+    fs.writeFileSync(path.join(BIN, 'stat'), `#!/bin/sh\nexec ${REAL_STAT} "$@"\n`); fs.chmodSync(path.join(BIN, 'stat'), 0o755);
+    const turn = () => new Promise((z) => setTimeout(z, 25));
+    // the stand-in machine: its merge's extract stalls (a far disk that hangs); a command over its link that writes the stop mark fails (that
+    // disk); ending the ssh client ends the far command — its child is ended as a group, as ssh's channel close ends the remote session
+    const run = async (text, tag) => {
+      const sc = scene(), H = path.join(ROOT, `stall-${tag}`), m = machineEnv(sc, { BIN, TAR_STALL: H }), kids = [];
+      const run0 = m._run; m._run = (id, cmd) => (/\/stop'?$|\/stop /.test(cmd) ? Promise.reject(new Error('ssh: connect to host m1: the far disk does not answer')) : run0(id, cmd));
+      const spawn0 = m._spawn; m._spawn = (id, cmd) => { sc.calls.push(cmd); const c = spawn('sh', ['-c', cmd], { env: { ...env(sc), PATH: `${BIN}:${env(sc).PATH}`, TAR_STALL: H }, detached: true }); c.kill = (sig) => { try { process.kill(-c.pid, sig || 'SIGTERM'); return true; } catch { return false; } }; kids.push(c); return c; };
+      const op = { done: 0, total: 0, status: 'running', cancel: null }, facts = [];
+      const pending = call(routes(text, tag).__doMove, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m, op }).then((r) => { facts.push('answer'); return r; });
+      for (let i = 0; i < 400 && !fs.existsSync(`${H}.held`); i++) await turn();   // the stall reached: a fact, a ceiling of turns
+      facts.push(fs.existsSync(`${H}.held`) ? 'stalled' : 'never-stalled');
+      op.cancelAsked = true; if (!op.holdsCancel) op.status = 'cancelled'; try { op.cancel && op.cancel(); } catch { }   // the DELETE route's own three steps
+      for (let i = 0; i < 40 && !facts.includes('answer'); i++) await turn();   // the answer awaited — 1 s: a rescue for the RED (its stall
+      // holds 30 s), never the judge: the live's words say the road ended its child, whenever its answer came
+      if (!facts.includes('answer')) { facts.push('ceiling'); for (const c of kids) { try { process.kill(-c.pid, 'SIGKILL'); } catch { } } }
+      const res = await pending;
+      return { facts, res, src: read(path.join(sc.from, 'x.txt')), status: op.status };
+    };
+    const live = await run(FILES, 'r3-cancel-live');
+    const WAITS = anchored(FILES, '.catch(endChild); const t = setTimeout(endChild, CANCEL_END_MS); if (t.unref) t.unref(); child.once(\'close\', () => clearTimeout(t)); }; }', '.catch(() => { for (const x of [child.stdin, child.stdout, child.stderr]) { try { x && x.destroy(); } catch { } } }); }; }', 'the child ended by its handle');   // stale-pins: kept — the RED restores the text before r7147
+    const red = await run(WAITS, 'r3-cancel-red');
+    ok(live.facts[0] === 'stalled' && live.res.code === 400 && live.res.body.cancelled === true && /^cancelled: the merge into \S+ on that machine was ended; the move kept its source$/.test(live.res.body.error) && live.src === 'new x\n'
+      && red.facts[0] === 'stalled' && !/on that machine was ended/.test(String(red.res.body && red.res.body.error)),
+      `the Cancel (${live.facts.join(' → ')}): «${live.res.body && live.res.body.error}», the source whole; RED (round 3's Cancel: its streams closed only, in a copy): ${red.facts.join(' → ')} «${red.res.body && (red.res.body.error || 'success')}» — never ended by the road`, { live: live.res.body, red: red.res.body });
+  }
+  console.log('⑳ 主开发 r7147 (3): THIS machine — a move with Replace across disks takes the landing\'s deadline, and a stop at it says what stands where');
+  {
+    const seen = {};
+    const stalled = { call: async (op, x, o) => { if (op === 'move') { seen.timeoutMs = o && o.timeoutMs; throw Object.assign(new Error('Storage not responding (operation timed out).'), { status: 503, safeFsTimeout: true, deadline: true }); } return W_LIVE.runOp(op, x).result; } };
+    const sc = scene(), res = await call(LIVE.__doMove, { src: sc.from, dest: sc.site, overwrite: true }, { P: stalled });
+    const BARE = anchored(anchored(FILES, /    if \(overwrite && e && e\.deadline\) return res\.status\(400\)[^\n]*\n/, '', 'the stop said'),   // stale-pins: kept — the RED cuts the words
+      ", overwrite ? { timeoutMs: LAND_MS } : {});", ');', 'the landing\'s deadline');
+    const rseen = {}; const rstalled = { call: async (op, x, o) => { if (op === 'move') { rseen.timeoutMs = o && o.timeoutMs; throw Object.assign(new Error('Storage not responding (operation timed out).'), { status: 503, safeFsTimeout: true, deadline: true }); } return W_LIVE.runOp(op, x).result; } };
+    const r = scene(), red = await call(routes(BARE, 'r3-move-bare').__doMove, { src: r.from, dest: r.site, overwrite: true }, { P: rstalled });
+    ok(seen.timeoutMs === 600000 && res.code === 400 && /^the move into \S+ did not end within 10 minutes and was stopped: the files it had moved stand in \S+, the rest stay in \S+$/.test(String(res.body && res.body.error))
+      && rseen.timeoutMs === undefined && /^Storage not responding/.test(String(red.body && red.body.error)),
+      `asked with the landing's ${seen.timeoutMs} ms; a stop at it: «${res.body && res.body.error}»; RED (the pool's deadline and words, in a copy): «${red.body && red.body.error}»`, { res: res.body, red: red.body });
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();

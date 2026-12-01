@@ -803,7 +803,7 @@ try {
   }
   console.log('㊴ law (B): ONE FOLDER SEEN FROM TWO MACHINES (shared storage, each machine its own identity) — a move with Replace onto it refused by the mark: an empty folder of the stage\'s form made inside the destination, seen directly inside the source, removed by its exact name');
   {
-    const NO_MARK = anchored(FILES, '  if (!destIsDir) return null;\n', '  return null;\n', 'the shared-storage mark');
+    const NO_MARK = anchored(FILES, '  if (!destIsDir && fileOf(src).name !== fileOf(destPath).name) return null;\n', '  return null;\n', 'the shared-storage mark');   // r7147: the mark for a folder and a file alike
     const IDS = { FAKE_IDS: 'h-from=1111 h-to=2222' };
     const a = sceneOf(IDS), res = await transfer(LIVE, a.s, { src: a.src, dest: a.src, move: true });
     const r = ordered(IDS), red = await transfer(load(NO_MARK, 'no-mark'), r.s, { src: r.src, dest: r.src, move: true });

@@ -217,7 +217,7 @@ function moveMerge(src, dest, tag, o = {}) {
       if (skip(s, n)) continue;
       if (o.cancel && fs.existsSync(o.cancel)) throw stopped(landed, total, o.shown || dest, path.relative(src, path.join(s, n)), new Error('cancelled'));
       const sp = path.join(s, n), dp = path.join(d, n), rel = path.relative(src, sp), sl = fs.lstatSync(sp);
-      let dl = null; try { dl = fs.lstatSync(dp); } catch (e) { if (e.code !== 'ENOENT') throw stopped(landed, total, dest, rel, e); }
+      let dl = null; try { dl = fs.lstatSync(dp); } catch (e) { if (e.code !== 'ENOENT') throw stopped(landed, total, o.shown || dest, rel, e); }   // r7147: the shown path, as every stop of the walk
       if (sl.isDirectory()) {
         if (dl && !dl.isDirectory()) throw metMidway(landed, total, o.shown || dest, dp, dest, standsAs(dl));   // read again: never into a link
         if (!dl && same && !o.syncFirst && !o.open) { const k = filesIn(sp); try { fs.renameSync(sp, dp); landed += k; continue; } catch (e) { if (e.code !== 'EXDEV') throw stopped(landed, total, o.shown || dest, rel, e); } }

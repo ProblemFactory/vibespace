@@ -1607,7 +1607,11 @@ const zeroHasBytes = async (p) => { let h = null; try { h = await fs.promises.op
  *  PIPE), never a signal. → { status, body }. */
 const deviceRoad = async (R) => !!(await R.fs._win(R.host)) || (R.fs._host && R.fs._host(R.host)?.transport === 'dial');   // B-e0df round 3 (r6339)
 const sqm = shqName, sqpm = shqPath;   // r6340 (6): the one quoting pair, from src/remote-fs.js
-const LAND_MS = 600000;   // the pool's deadline for a landing (src/safe-fs.js DEFAULT_TIMEOUTS.landStage)
+const LAND_MS = 600000;   // the pool's deadline for a landing (src/safe-fs.js DEFAULT_TIMEOUTS.landStage) — and for this machine's move with Replace (主开发 r7147 (3))
+const CANCEL_END_MS = 15000;   // 主开发 r7147 (2): how long a Cancel lets the ssh merge stop by its own mark before its child is ended by its handle
+// 主开发 r7147: the kind conflict's refusal (the merge's own words, src/safe-fs-worker.js refusal) as a CODE the page words in its language
+const KIND_RE = /^(.+) is (a folder, not a file|a file, not a folder|a link, not a folder \(a copy never writes through a link\)) — nothing was replaced$/;
+const kindStands = (e) => { const m = KIND_RE.exec(String((e && e.message) || '')); return m ? { code: 'kind_stands', params: { name: m[1], kind: m[2].startsWith('a folder') ? 'folder' : m[2].startsWith('a file') ? 'file' : 'link' } } : {}; };
 const winRoad = async (R) => !!(await R.fs._win(R.host));   // fresh read 3 (M4): a Windows agent's own fs ops — its copy keeps every same-name file (cpSync, force: false); a dialled machine's copy is `cp -rn` (it nests)
 const rootedPath = (p) => typeof p === 'string' && (p.startsWith('/') || p === '~' || p.startsWith('~/'));
 /** fresh read 3 (M1, S10): THE DOOR before a merge on ONE ssh machine — a path neither absolute nor at the home refused by name (r6340 (7)'s,
@@ -1638,18 +1642,24 @@ async function sameHostMerge(R, { from, to, move, op }) {
   const child = R.fs._spawn(R.host, `sh -c ${sqm(`${reader} | sh -c ${sqm(script)}`)}`);   // one sh whatever the login shell (M-2)
   child.on('error', () => { });   // heard here; its close answers (RemoteFs._spawn says a start that failed)
   if (!child.stdout || !child.stderr) return { status: 400, body: { error: 'the merge could not be started on that machine' } };
-  // fresh read 3 (S2): a Cancel writes the merge's own STOP MARK on that machine (its book K: the DIRS / FILES passes stop at their next
-  // batch, the count said, exit 4) — the road holds its cancel and answers it; before the book exists (the extract) the link is closed
-  // (the archive cut: the extract fails, the stage removed), never a signal
-  const book = `${to.replace(/\/+$/, '')}/${PARTIAL_SUFFIX}-${rnd}/.vs-keep-${rnd}`;
-  if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, `[ -d ${sqpm(book)} ] && : > ${sqpm(book + '/stop')}`).catch(() => { for (const x of [child.stdin, child.stdout, child.stderr]) { try { x && x.destroy(); } catch { } } }); }; }
-  let out = '', err = '';
+  let out = '', err = '';   // its consumers in the same turn as its start (the reader law: nothing between them)
   child.stdout.on('data', (d) => { out = (out + d).slice(-8192); });
   child.stderr.on('data', (d) => { err = (err + d).slice(-8192); });
+  // fresh read 3 (S2): a Cancel writes the merge's own STOP MARK on that machine (its book K: the DIRS / FILES passes stop at their next
+  // batch, the count said, exit 4) — the road holds its cancel and answers it. 主开发 r7147 (2): a mark NOT written (before the book exists,
+  // a far disk that hangs, a link down) or a merge that has not ended CANCEL_END_MS after the Cancel: its child is ended by its OWN handle
+  // (still running, read again at the signal), as the road between machines ends its children — never a Cancel left waiting on that machine
+  const book = `${to.replace(/\/+$/, '')}/${PARTIAL_SUFFIX}-${rnd}/.vs-keep-${rnd}`;
+  let ended = false;   // the road ended its child by its handle after a Cancel
+  const endChild = () => { if (child.pid > 0 && Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null) { ended = true; try { child.kill('SIGTERM'); } catch { } } };
+  if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, `[ -d ${sqpm(book)} ] && : > ${sqpm(book + '/stop')}`).catch(endChild); const t = setTimeout(endChild, CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; }
   const code = await new Promise((resolve) => child.on('close', (c) => resolve(c)));
   const notes = [...out.matchAll(/^VS-MERGE-(LEFT|SKIPPED) (.+)$/gm)].map((m) => ({ code: m[1] === 'LEFT' ? 'stage_left' : 'stage_skipped', name: m[2], dest: to }));
   const srcFailed = /VS-SRC-FAILED (\d+)/.exec(err);
   const withNotes = (body) => (notes.length ? { ...body, notes } : body);
+  // 主开发 r7147 (2): a merge the road ENDED after a Cancel — what had landed is not counted there; a move removes its source only on a
+  // whole merge (code 0), so it kept it
+  if (op && op.cancelAsked && ended) return { status: 400, body: withNotes({ error: `cancelled: the merge into ${to} on that machine was ended${move ? '; the move kept its source' : '; what it had landed stays'}`, cancelled: true }) };
   const stopped = op && op.cancelAsked && code === 4 ? { cancelled: true } : {};   // S2: the Cancel's own stop, its count said
   // fresh read 3 (S1): the source's failure is said only when the merge TOOK the archive (exit 0, 4, 6) — a refusal before it read (3, 5),
   // a failed extract or a stop ends the archive's reader itself: the merge's own words alone
@@ -1668,8 +1678,10 @@ async function sameHostMerge(R, { from, to, move, op }) {
  *  the same identity (or neither can say) with the source among the destination's chain is refused; one that can say and one that cannot
  *  are two machines. (ii) ONE FOLDER SEEN FROM TWO MACHINES over shared storage — onto a standing FOLDER: an empty folder of the stage's
  *  form made exclusively inside it (one command there), looked for DIRECTLY inside the source from the source's machine (one read), removed
- *  by its exact name on every road. → the refusal's words (what is known), or null. Unreached, said: over shared storage between two
- *  identities, a destination INSIDE the source (not the source itself): the mark is looked for directly inside the source only. */
+ *  by its exact name on every road; onto a standing FILE of the same name (主开发 r7147 (1)(c)): the mark made beside it, looked for beside
+ *  the source. ONE question for every move with Replace: between two machines, on one ssh machine, and on this machine's own move (r7147
+ *  (1)). → the refusal's words (what is known), or null. Unreached, said: over shared storage between two identities, a destination INSIDE
+ *  the source (not the source itself): the mark is looked for directly inside the source only. */
 async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDir, shq, shqp, verb = 'moved', noun = 'folder' }) {
   const salt = require('crypto').randomBytes(8).toString('hex'), R = require('crypto').randomBytes(6).toString('hex');
   const digest = (raw) => (raw ? require('crypto').createHash('sha256').update(salt + raw).digest('hex') : '');
@@ -1684,8 +1696,12 @@ async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDi
   const words = `the destination ${destPath} is the ${noun} being ${verb}${noun === 'folder' ? ', or stands inside it' : ''}: nothing was ${verb}`;   // fresh read 3 (S9): a file is said as a file
   const [a, b] = await Promise.all([ask(srcHost, src, false), ask(destHost, destPath, true)]);
   if ((a.id === b.id) && a.di[0] && b.di.includes(a.di[0])) return words;   // the same machine (or neither can say), the source in the chain
-  if (!destIsDir) return null;
-  const mark = `${destPath.replace(/\/+$/, '')}/${PARTIAL_SUFFIX}-${R}`, seen = `${src.replace(/\/+$/, '')}/${PARTIAL_SUFFIX}-${R}`;
+  // 主开发 r7147 (1)(c): A FILE too — its mark made BESIDE the destination (in its folder) and looked for BESIDE the source when the two names
+  // are equal (one file seen through a second mount, or from two machines over shared storage); another name: two files, nothing to ask
+  const fileOf = (p) => ({ dir: path.posix.dirname(String(p).replace(/\/+$/, '')), name: path.posix.basename(String(p).replace(/\/+$/, '')) });
+  if (!destIsDir && fileOf(src).name !== fileOf(destPath).name) return null;
+  const markIn = destIsDir ? destPath.replace(/\/+$/, '') : fileOf(destPath).dir, seenIn = destIsDir ? src.replace(/\/+$/, '') : fileOf(src).dir;
+  const mark = `${markIn}/${PARTIAL_SUFFIX}-${R}`, seen = `${seenIn}/${PARTIAL_SUFFIX}-${R}`;
   const make = () => (destHost ? inst._run(destHost, `mkdir -- ${shqp(mark)}`) : fs.promises.mkdir(safePath(mark)));
   const drop = () => (destHost ? inst._run(destHost, `rmdir -- ${shqp(mark)}`) : fs.promises.rmdir(safePath(mark))).catch(() => { });
   // fresh read 3 (S8): only a destination that may not be written lets the move go on without the mark (the merge refuses it by name);
@@ -1698,8 +1714,9 @@ async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDi
 }
 
 /** law (B) on ONE ssh machine (fresh read 3, M1): the door's string test cannot see a destination reached through a link or named by `~`
- *  beside an absolute path — the machine's own device:inode chain answers (one machine: no identity question, no mark). → body | null */
-const sameHostChain = async (R, from, to, move, dir) => { const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir: false, shq: sqm, shqp: sqpm, verb: move ? 'moved' : 'copied', noun: dir ? 'folder' : 'file' }); return no ? { error: no, code: 'into_itself' } : null; };
+ *  beside an absolute path — the machine's own device:inode chain answers; 主开发 r7147 (1)(a): AND THE MARK — a second mount of the same
+ *  storage (other device numbers) is one folder the chain cannot see: the destination's own kind is asked, its mark made. → body | null */
+const sameHostChain = async (R, from, to, move, dir) => { const destIsDir = await R.fs.info(R.host, to).then((i) => !!i.isDirectory, () => false); const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir, shq: sqm, shqp: sqpm, verb: move ? 'moved' : 'copied', noun: dir ? 'folder' : 'file' }); return no ? { error: no, code: 'into_itself' } : null; };
 async function crossHostTransfer(req, res, { move }) {
   const { src, dest, srcHost, destHost, overwrite } = req.body || {};
   if (!src || !dest) return res.status(400).json({ error: 'src and dest required' });
@@ -2102,7 +2119,7 @@ async function doCopy(req, res) {
     if (op) { localDuBytes(s).then((b) => { if (b) op.total = b; }); stop = attachDuPoll(op, async () => Math.max(await localDuBytes(d), await localDuBytes(`${d}${PARTIAL_SUFFIX}-${tag}`))); }
     await sfs(req).call('copy', { src: s, dest: d, overwrite: !!overwrite, tag });
     res.json({ success: true, dest: d });
-  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }   // a name made during the copy (the worker's link landing refused it): the page's question, never raw words
+  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message, ...kindStands(e) }); } finally { stop?.(); }   // a name made during the copy (the worker's link landing refused it): the page's question, never raw words
 }
 router.post('/api/file/copy', async (req, res) => {
   if (req.body?.progress) return startTransferOp(req, res, doCopy);
@@ -2155,14 +2172,25 @@ async function doMove(req, res) {
     // and answers what happened, its notes too (r6340 (4)(b): what finished whole is never «Cancelled»); one asked during the checks moves nothing
     if (op) { if (op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was moved', cancelled: true }); op.holdsCancel = true; }
     if (op) { localDuBytes(s).then((b) => { if (b) op.total = b; }); stop = attachDuPoll(op, async () => Math.max(await localDuBytes(d), await localDuBytes(`${d}${PARTIAL_SUFFIX}-${tag}`))); }
-    // worker `move`: the destination kept until its replacement landed (B-ddf3), the rename or its EXDEV fallback staged and synced
-    const moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag });
+    // 主开发 r7147 (1)(b)(c): LAW (B) ON THIS MACHINE's OWN MOVE — a move with Replace onto a name that stands asks the ONE question (the
+    // identity, the device:inode chain, the mark: inside a standing folder, beside a file of the same name) before the worker moves a byte;
+    // the same folder or file under a second name (another mount of one storage) is refused, never merged into itself and removed. A LINK at
+    // the name is replaced and never merged into (r7001): nothing of the source can be lost through it
+    if (overwrite) { let dl = null; try { dl = await fs.promises.lstat(d); } catch { dl = null; } if (dl && !dl.isSymbolicLink()) { const no = await moveIntoItself({ inst: null, srcHost: '', src: s, destHost: '', destPath: d, destIsDir: dl.isDirectory(), shq: shqName, shqp: shqPath, verb: 'moved', noun: dl.isDirectory() ? 'folder' : 'file' }); if (no) return res.status(400).json({ error: no, code: 'into_itself' }); } }
+    // worker `move`: the destination kept until its replacement landed (B-ddf3), the rename or its EXDEV fallback staged and synced; with
+    // Replace the merge across disks syncs each file: the landing's deadline (主开发 r7147 (3)), never the pool's 120 s for a plain move
+    const moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag }, overwrite ? { timeoutMs: LAND_MS } : {});
     // 主开发 r6651 (7), handed from lane bl-vault: A SET-ASIDE THAT COULD NOT BE REMOVED AFTER THE MOVE IS TOLD TO THE PERSON, not only to the
     // journal — the reply names the folder left and where (a note the page words: src/lib/file-explorer-ops.js fsNoteText)
     // B-e0df round 3 (fresh read 3, S7): a merge's source that kept files written into it while it moved, said — beside r6651 (7)'s set-aside
     const notes = [...(moved && Array.isArray(moved.notes) ? moved.notes : []), ...(moved && moved.asideKept ? [{ code: 'aside_kept', name: path.basename(d), aside: path.basename(moved.asideKept), dir: path.dirname(moved.asideKept), why: moved.asideWhy || '' }] : [])];
     res.json({ success: true, dest: d, ...(notes.length ? { notes } : {}) });
-  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }   // a name made during the copy (the worker's link landing refused it): the page's question, never raw words
+  } catch (e) {
+    if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d });
+    // 主开发 r7147 (3): a merge that outran its deadline was stopped with its worker — said as the stop it is, never «storage not responding»
+    if (overwrite && e && e.deadline) return res.status(400).json({ error: `the move into ${d} did not end within ${Math.round(LAND_MS / 60000)} minutes and was stopped: the files it had moved stand in ${d}, the rest stay in ${s}` });
+    res.status(e.status || 400).json({ error: e.message, ...kindStands(e) });
+  } finally { stop?.(); }   // a name made during the copy (the worker's link landing refused it): the page's question, never raw words
 }
 router.post('/api/file/move', async (req, res) => {
   if (req.body?.progress) return startTransferOp(req, res, doMove);

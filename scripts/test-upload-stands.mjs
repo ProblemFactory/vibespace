@@ -327,11 +327,15 @@ ok(s15.code === 400 && !Array.isArray(s15.stand) && s15r.code === 200 && Array.i
   `⑮ two names asked, ONE answer back (a banner before the marks): the check refused (${s15.code}) — the page sends nothing — RED (the count unchecked): answered ${s15r.code} with «${(s15r.stand || []).join('», «')}», the unanswered name read as free`, JSON.stringify({ s15, s15r }));
 
 console.log('⑯ a paste or a move onto a dangling link\'s name');
-const FOLLOWS = routesOf(require(MC.write(FILES_REL, anchored(anchored(src(FILES_REL),
+// re-pointed by lane bl-scratch (B-e0df round 3's cure, 主开发 r7147): the copy's and the move's catches now differ (the kind conflict's
+// code; the move's deadline words) — the release's catch restored in each, by its own anchor
+const FOLLOWS = routesOf(require(MC.write(FILES_REL, anchored(anchored(anchored(src(FILES_REL),
   "    if (!overwrite && (await sfs(req).call('standing', { paths: [d] })).stands[0]) return res.status(409).json({ error: 'exists', dest: d });",
   "    if (!overwrite && (await sfs(req).call('exists', { path: d })).exists) return res.status(409).json({ error: 'exists', dest: d });", 'the release\'s test, following the link', { count: 2 }),   // stale-pins: kept — the release's test, the RED
-  "  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }",
-  "  } catch (e) { res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }", 'the release\'s catch', { count: 2 }), 'follows')));   // stale-pins: kept — the release's catch, the RED
+  "  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message, ...kindStands(e) }); } finally { stop?.(); }",
+  "  } catch (e) { res.status(e.status || 400).json({ error: e.message, ...kindStands(e) }); } finally { stop?.(); }", 'the release\'s catch, the copy'),
+  "  } catch (e) {\n    if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d });\n",
+  "  } catch (e) {\n", 'the release\'s catch, the move'), 'follows')));   // the REDs restore the release's catch
 const dangling = async (R, which) => { const d = scene(), a = path.join(d, 'up', 'a.txt'), b = path.join(d, 'dest', 'b.txt'); fs.writeFileSync(a, 'A\n'); fs.symlinkSync('nowhere', b); const res = answer(); await R[which]({ body: { src: a, dest: b, overwrite: false }, query: {}, headers: {}, socket: {}, app: { locals: locals(W) } }, res); let link = null; try { link = fs.readlinkSync(b); } catch { } return { code: res.code, error: res.body && res.body.error, link }; };
 const c16 = await dangling(LIVE, 'copy'), m16 = await dangling(LIVE, 'move'), c16r = await dangling(FOLLOWS, 'copy');
 ok(c16.code === 409 && c16.error === 'exists' && c16.link === 'nowhere' && m16.code === 409 && m16.error === 'exists' && m16.link === 'nowhere' && c16r.code === 400 && /EEXIST/.test(String(c16r.error)),
