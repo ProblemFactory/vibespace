@@ -214,6 +214,9 @@ const PURE = new Set(['src/heap-bound.js' /* INCIDENT H1 (lane bl-jobs, 主开�
   // BROWSER TAKEOVER (design-browser-takeover §3): the ONE browser CLI's verb table — the router,
   // the child env and (r3) the config rule; imports nothing, shipped beside the CLI to hosts
   'src/browser-verbs.js',
+  // row B-98ea (lane lg-vault-file, 主开发 r6912 / r6919): a linked VibeSpace's PURE halves — the verb allow-list (imports only
+  // browser-verbs) and the link's code / pair / ask verdicts with their words (imports only grant-model and the verb table)
+  'src/browser-peer-verbs.js', 'src/peer-link.js',
   // AGENT BROWSER P4 second half (design §7.4/§7.5/§7.6): the live backend SWITCH and the
   // key-consumer half as DECISIONS — version ladder, seats in three states, the six rows'
   // vendor env / launch args / derived test host, site hints, the blocked claim, the gate
@@ -7132,8 +7135,8 @@ await section(async () => {
   const bodyOf = (src, head) => { const i = src.indexOf(head); if (i < 0) return ''; const ls = src.lastIndexOf('\n', i) + 1; const indent = /^\s*/.exec(src.slice(ls, i + 1))[0]; const e = src.indexOf(`\n${indent}}`, i); return src.slice(i, e < 0 ? src.length : e); };
   // (a)
   const READERS97 = ['src/browser-profiles.js', 'src/automation-keys.js', 'src/channel-acl.js', 'src/channel-filter.js', 'src/exit-reach.js', 'src/window-reach.js', 'src/msg-acl.js', 'src/browser-login.js' /* lane browser-login: the web-login door's reader (fillVerdict) */, 'src/vault-use-grant.js' /* lane vault-use-grants: the vault-use door's reader (useVerdict) */];
-  const ENGINES97 = ['src/server/channels-access.js', 'src/server/channels-engine.js', 'src/server/channels-grants.js', 'src/server/automation-engine.js', 'src/server/browser-keeper.js', 'src/server/window-targets-engine.js', 'src/exit-proxy.js', 'src/server/grants-store.js', 'src/server/grants-migration.js', 'src/server/browser-logins.js' /* lane browser-login */, 'src/server/vault-use-grants.js' /* lane vault-use-grants */, 'src/may-use-model.js', 'src/server/may-use.js', 'src/lib/may-use-section.js', 'src/lib/may-use-rows.js', 'src/lib/new-session-model.js' /* unit what-it-may-use (cure r1, SHOULD c): what one conversation may use holds no membership test of its own — every answer is a door's; the form's account model hands the door's rowNames in */];
-  const MEMBERSHIP97 = /\.groups\.(?:includes|has|some)\(|[^a-zA-Z.]groups\.(?:includes|has)\(|\bgids\.has\(|\bmine\.has\(w\.id\)|\btaskGroups\.(?:includes|some)\(|\bsGroups\.has\(|keys\.has\(`group:|\bgroupIds\.(?:includes|has)\(|\btaskIds\.(?:includes|has)\(/;
+  const ENGINES97 = ['src/peer-link.js', 'src/browser-peer-verbs.js' /* row B-98ea: the link's PURE verdicts admit nothing — no membership test there */, 'src/server/channels-access.js', 'src/server/channels-engine.js', 'src/server/channels-grants.js', 'src/server/automation-engine.js', 'src/server/browser-keeper.js', 'src/server/window-targets-engine.js', 'src/exit-proxy.js', 'src/server/grants-store.js', 'src/server/grants-migration.js', 'src/server/browser-logins.js' /* lane browser-login */, 'src/server/vault-use-grants.js' /* lane vault-use-grants */, 'src/may-use-model.js', 'src/server/may-use.js', 'src/lib/may-use-section.js', 'src/lib/may-use-rows.js', 'src/lib/new-session-model.js' /* unit what-it-may-use (cure r1, SHOULD c): what one conversation may use holds no membership test of its own — every answer is a door's; the form's account model hands the door's rowNames in */];
+  const MEMBERSHIP97 = /\.groups\.(?:includes|has|some)\(|[^a-zA-Z.]groups\.(?:includes|has)\(|\bgids\.has\(|\bmine\.has\(w\.id\)|\btaskGroups\.(?:includes|some)\(|\bsGroups\.has\(|keys\.has\(`group:|\bgroupIds\.(?:includes|has)\(|\btaskIds\.(?:includes|has)\(|\.peer ?===|=== ?[A-Za-z_]+\.peer\b|\bof ?=== ?'everyone'/;   // row B-98ea: + a linked VibeSpace's membership by hand (its two rules live in the model only)
   const judgeA = (files) => {
     const bad = [];
     for (const [f, src0] of files) {
@@ -7196,6 +7199,10 @@ await section(async () => {
   // lane grants-read-is-a-lookup: principalApplies' head asks the prepared one-entry row (preparedOf) — the plant goes before it
   const plantA = ACL97.replace("  const n = preparedOf(grant, p);\n  if (!n) return false;", "  if (p.kind === 'group') return Array.isArray(ctx.groups) && ctx.groups.includes(p.id);\n  const n = preparedOf(grant, p);\n  if (!n) return false;");
   ok(plantA !== ACL97 && judgeA([['src/channel-acl.js', plantA]]).length === 1 && judgeWords97('src/channel-acl.js', plantA).length > 0, '§97 (a) CONTROL: the pre-unify `ctx.groups.includes(p.id)` planted back into channel-acl is RED (the line census and the body census)');
+  // row B-98ea: a linked VibeSpace's membership by hand, planted into the link's PURE verdicts, is RED (its two rules live in the model only)
+  const PL97 = read('src/peer-link.js');
+  const plantP = PL97.replace('function askVerdict(', 'const admitsHere = (e, F) => e.peer === F.peer;\nfunction askVerdict(');
+  ok(plantP !== PL97 && judgeA([['src/peer-link.js', plantP]]).length === 1 && judgeA([['src/peer-link.js', PL97]]).length === 0, '§97 (a) CONTROL (row B-98ea): a linked caller judged by hand (`e.peer === F.peer`) planted into src/peer-link.js is RED; the file as it is holds none');
   // the verify's gates-plant4: the same test through an alias — the line census cannot see it, the body census must
   const plantA2 = ACL97.replace("  const n = preparedOf(grant, p);\n  if (!n) return false;", "  const gs = Array.isArray(ctx.groups) ? ctx.groups : []; if (p.kind === 'group' && gs.includes(p.id)) return true;\n  const n = preparedOf(grant, p);\n  if (!n) return false;");
   ok(plantA2 !== ACL97 && judgeA([['src/channel-acl.js', plantA2]]).length === 0 && judgeWords97('src/channel-acl.js', plantA2).some((l) => /principalApplies reads `groups`/.test(l)), '§97 (a) CONTROL (verify F3, gates-plant4): an ALIASED `const gs = ctx.groups; … gs.includes(p.id)` in principalApplies is RED by the body census (the line census alone stays green on it)');

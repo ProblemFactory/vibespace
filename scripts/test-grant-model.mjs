@@ -317,5 +317,49 @@ console.log('⑥ lane lg-group-parents: a child group uses what its parents are 
   } finally { try { fs.rmSync(MZ.dir, { recursive: true, force: true }); } catch { } }
 }
 
+// ── row B-98ea (lane lg-vault-file, 主开发 r6912 / r6919): THE `peer` PRINCIPAL AND ITS TWO RULES — a caller with a `peer` fact (a
+// conversation of a LINKED VibeSpace, as that one states it) meets ONLY peer entries of its own link; a caller without one NEVER meets a
+// peer entry; mayAttach never judges a linked caller by the holder's own key. Read on the model's real `admits`; RED: the product cut ──
+console.log('\nrow B-98ea — the peer principal and its two rules');
+{
+  const L1 = 'pl-1a2b3c4d', L2 = 'pl-99999999';
+  const prow = (to, except = []) => ({ door: 'browser-profile', resource: 'bp-0000000a', to, except });
+  const peerAll = { kind: 'peer', peer: L1, of: 'everyone', name: 'Branch office' }, peerOne = { kind: 'peer', peer: L1, of: 'conversation', key: 'conv-b-1' };
+  const linked = (key = 'conv-b-1', peer = L1) => ({ peer, conversationKeys: [key] });
+  ok(GM.principalKey(GM.bareOf(peerAll)) === `peer:${L1}:everyone` && GM.principalKey(GM.bareOf(peerOne)) === `peer:${L1}:conversation:conv-b-1`, 'the peer principal: its key names the link and, for one conversation, the key that link states');
+  ok(GM.bareOf({ kind: 'peer', peer: 'pl-XYZ', of: 'everyone' }) === null && GM.bareOf({ kind: 'peer', peer: L1, of: 'group' }) === null && GM.bareOf({ kind: 'peer', peer: L1, of: 'conversation' }) === null, 'a malformed link id, an `of` this release does not read (group) and a conversation entry without its key are no principal');
+  ok(!GM.admits([prow([{ kind: 'everyone' }])], linked()).ok, 'RULE 1: «All agents» (everyone) admits NO linked caller — it keeps meaning the conversations of THIS instance');
+  ok(!GM.admits([prow([{ kind: 'conversation', key: 'conv-b-1' }])], linked()).ok, 'RULE 1: a local conversation entry whose key equals the one the link states admits no linked caller');
+  ok(!GM.admits([prow([{ ...peerAll, peer: L2 }])], linked()).ok, 'RULE 1: another link\'s entry admits no linked caller');
+  const v = GM.admits([prow([peerAll])], linked());
+  ok(v.ok && v.via === 'peer', 'its OWN link\'s «All conversations of ‹B›» admits it (via peer)', v);
+  ok(GM.admits([prow([peerOne])], linked()).ok && !GM.admits([prow([peerOne])], linked('conv-b-2')).ok, 'its own link\'s one-conversation entry admits only the key it names');
+  ok(!GM.admits([prow([peerAll])], { conversationKeys: ['conv-b-1'] }).ok && !GM.admits([prow([peerAll, peerOne])], { conversationKeys: ['conv-b-1'], groupIds: ['tg-1'] }).ok, 'RULE 2: a caller WITHOUT a peer fact never meets a peer entry (even with the same key)');
+  ok(!GM.admits([prow([peerAll])], { peer: 'not-a-link', conversationKeys: ['conv-b-1'] }).ok && !GM.admits([prow([{ kind: 'everyone' }])], { peer: 'not-a-link', conversationKeys: ['x'] }).ok, 'a malformed peer fact is never read as «no link»: it admits through neither a peer nor a local entry');
+  ok(!GM.normRow({ door: 'browser-profile', resource: 'bp-0000000a', to: [{ kind: 'everyone' }], except: [peerOne] }).ok, 'a peer EXCEPTION cannot be read: the row is voided (fail closed, as an older release voids it)');
+  const other = GM.normRow({ door: 'automation-key-use', resource: 'ak-1', to: [peerAll, { kind: 'everyone' }], except: [] });
+  ok(other.ok && other.row.to.length === 1 && other.row.to[0].kind === 'everyone', 'a peer entry on any other door is DROPPED at the read (narrowing)', other);
+  const w = GM.validateWrite('browser-profile', 'bp-0000000a', { to: [peerAll] });
+  const resOf = (d) => (d === 'browser-login' ? '*' : /^vault-(?:use|job)$/.test(d) ? 'secret:x#value' : 'x');   // a resource each door reads, so the peer entry is the one thing refused
+  const perDoor = GM.DOORS.map((d) => [d, GM.validateWrite(d, resOf(d), { to: [peerAll] }).code, GM.validateWrite(d, resOf(d), { to: [{ kind: 'everyone' }] }).ok]);
+  ok(!w.ok && w.code === 'bad_principal' && perDoor.every(([, code, plain]) => code === 'bad_principal' && plain === true), `DARK: the ONE write refuses a peer entry on EVERY door (${GM.DOORS.length}; the same row without it is written) — no writer can store one in this commit`, perDoor);
+  // mayAttach: a linked caller is never judged as `unknown-caller` (the holder's own key)
+  const BP = require('../src/browser-profiles.js');
+  const prof = (to) => ({ id: 'bp-0000000a', label: 'Shop', grantUse: { to, except: [] } });
+  const asLinked = { browserKey: 'bk-0a0b0c0d', peer: L1, conversationKeys: ['conv-b-1'] };
+  ok(!BP.mayAttach(prof([{ kind: 'everyone' }]), asLinked).ok && BP.mayAttach(prof([peerAll]), asLinked).via === 'peer' && !BP.mayAttach(prof([peerAll]), { browserKey: 'bk-0a0b0c0d', conversationKeys: ['conv-b-1'] }).ok,
+    'mayAttach passes the peer fact through: «All agents» admits no linked holder; its own link\'s entry does; a local caller never meets the peer entry');
+  const MP = mutantCopies('grant-model-peer', REPO);
+  try {
+    const gsrc = fs.readFileSync(require.resolve('../src/grant-model.js'), 'utf8');
+    const cut = anchored(anchored(gsrc, "    if (e.kind === 'peer') { if (peerCaller && e.peer === F.peer && (e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key))) hits.push(e); continue; }\n    if (peerCaller) continue;\n", "    if (e.kind === 'peer') { if (e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key)) hits.push(e); continue; }\n", 'peer-rules-cut'), "    if (peerCaller) break;\n", '', 'peer-except-cut');
+    const MG = MP.load('src/grant-model.js', cut, 'peer-rules-cut');
+    ok(MG.admits([prow([{ kind: 'everyone' }])], linked()).ok && MG.admits([prow([peerAll])], { conversationKeys: ['conv-b-1'] }).ok, 'RED: the model with the two rules cut admits a linked caller through «All agents» and a local caller through a peer entry');
+    const bsrc = fs.readFileSync(require.resolve('../src/browser-profiles.js'), 'utf8');
+    const MB = MP.load('src/browser-profiles.js', anchored(bsrc, 'linked ? { peer, conversationKeys: keys } : ', '', 'release-substitution'), 'release-mayattach');
+    ok(MB.mayAttach(prof([{ kind: 'everyone' }]), asLinked).ok, 'RED: the release\'s mayAttach (the holder\'s own key stands in) admits a linked holder under «All agents»');
+  } finally { try { fs.rmSync(MP.dir, { recursive: true, force: true }); } catch { } }
+}
+
 console.log(fail ? `FAILED (${pass} passed, ${fail} failed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -1808,12 +1808,16 @@ function exceptedRefusal({ label = '' } = {}) {
  *   an owner shape this release cannot judge ⇒ not_owner (fail closed)
  * A PIN IS NEVER AN INPUT HERE — the user's pick wrote the list (keeper.setPin); ruling A (4)'s dated pin is gone.
  */
-function mayAttach(profile, { browserKey, conversationKeys = null, taskIds = [], inheritedTaskIds = [], groupsUnreadable = false, nameOf = null } = {}) {   // the chain's cure (B): + nameOf (the store's belted name door)   // lane lg-group-parents U3b: + the ancestors of taskIds
+function mayAttach(profile, { browserKey, conversationKeys = null, taskIds = [], inheritedTaskIds = [], groupsUnreadable = false, nameOf = null, peer = null } = {}) {   // the chain's cure (B): + nameOf (the store's belted name door)   // lane lg-group-parents U3b: + the ancestors of taskIds
   if (!profile) return { ok: false, code: 'not-found', error: 'no such profile' };
   const K = parentKeyOf(String(browserKey || ''));
+  // row B-98ea (lane lg-vault-file, 主开发 r6912 / r6919): a LINKED caller — `peer` = its link id, `conversationKeys` = the key that linked
+  // VibeSpace states — is judged ONLY by that link's peer entries (src/grant-model.js admits, its two rules) and NEVER by the holder's own
+  // browser key: the `unknown-caller` stand-in below would let an «All agents» row admit a linked holder
+  const linked = peer !== null && peer !== undefined;
   const U = whoMayUse(profile);
   if (U.ephemeral) {
-    if (K && U.who[0].id === K) return { ok: true, via: 'own' };
+    if (!linked && K && U.who[0].id === K) return { ok: true, via: 'own' };
     return { ok: false, code: 'not_attachable', error: `"${profile.label}" is another conversation's own temporary browser — it is never shared` };
   }
   const row = grantRowOf(profile);
@@ -1822,8 +1826,8 @@ function mayAttach(profile, { browserKey, conversationKeys = null, taskIds = [],
   // maps its browser key to them; one it cannot map is judged by its browser key itself (every conversation may ⇒ it may) —
   // and its live Task Groups, minus the members the user left out
   const keys = (Array.isArray(conversationKeys) ? conversationKeys : []).filter(Boolean).map(String);
-  const v = GM.admits([row], { conversationKeys: keys.length ? keys : [K || 'unknown-caller'], groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds : [], groupsUnreadable: !!groupsUnreadable });
-  if (v.ok) return v.via === 'everyone' ? { ok: true, via: 'all' } : v.via === 'conversation' ? { ok: true, via: 'conversation' } : { ok: true, via: 'task', taskId: v.entry.id, ...(v.inherited ? { inherited: true, through: GM.lineageWords(v, nameOf) } : {}) };   // the chain's cure (B): «through its parent Task Group X»
+  const v = GM.admits([row], linked ? { peer, conversationKeys: keys } : { conversationKeys: keys.length ? keys : [K || 'unknown-caller'], groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds : [], groupsUnreadable: !!groupsUnreadable });
+  if (v.ok) return v.via === 'peer' ? { ok: true, via: 'peer' } : v.via === 'everyone' ? { ok: true, via: 'all' } : v.via === 'conversation' ? { ok: true, via: 'conversation' } : { ok: true, via: 'task', taskId: v.entry.id, ...(v.inherited ? { inherited: true, through: GM.lineageWords(v, nameOf) } : {}) };   // the chain's cure (B): «through its parent Task Group X»
   if (v.code === 'groups_unreadable') return groupsUnreadableRefusal({ label: profile.label });
   // the chain's cure (B): a refusal the lineage decided says so — an exception reached through a parent, a «仅本组» entry that held a child out
   const lw = GM.lineageWords(v, nameOf), withLw = (r) => (lw ? { ...r, error: `${r.error}; ${lw}`, ...(v.only ? { only: { kind: 'group', id: v.only.id } } : {}), ...(v.inherited ? { inherited: true } : {}) } : r);

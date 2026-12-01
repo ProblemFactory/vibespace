@@ -16707,4 +16707,25 @@ export default {
   "{which} were not imported ({code}) — the file you had stands.": "{which}はインポートされませんでした（{code}）— 元のファイルはそのまま残っています。",   // B-574d U2's follow (lane bl-windows, 主开发 r6854 (2)): the import's sign-in write that failed, in the reader's language
   "Imported before them: {sections}.": "それより前にインポート済み：{sections}。",   // B-574d U2's follow (lane bl-windows, 主开发 r6854 (2)): the import's sign-in write that failed, in the reader's language
   "Set aside first under a dated name, kept whole: {files}.": "先に日付付きの名前で退避し、そのまま保管しています：{files}。",   // B-574d U2's follow (lane bl-windows, 主开发 r6854 (2)): the import's sign-in write that failed, in the reader's language
+  "That linked VibeSpace ended the link": "リンク先の VibeSpace がリンクを終了しました",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That linked VibeSpace does not let this conversation use that profile": "リンク先の VibeSpace は、この会話にそのプロファイルの使用を許可していません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That linked VibeSpace runs with no sign-in, so it refuses every ask": "リンク先の VibeSpace はサインインなしで動いているため、すべての依頼を断ります",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That command is not offered through a linked VibeSpace": "このコマンドはリンク先の VibeSpace 経由では使えません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "The vault here is locked — unlock it, then ask again": "ここの保管庫はロックされています — ロックを解除してから、もう一度依頼してください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "The owner of that profile is driving it now": "そのプロファイルの所有者が今操作しています",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That browser is restarting — ask again in a moment": "そのブラウザは再起動中です — 少し待ってから、もう一度依頼してください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That profile changed — read its page again before acting": "そのプロファイルは変わりました — 操作する前にページを読み直してください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That profile cannot be used from a linked VibeSpace": "そのプロファイルはリンク先の VibeSpace からは使えません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "The previous command of this conversation is still running there": "この会話の前のコマンドが、まだ向こうで実行中です",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "Too many asks to that linked VibeSpace this minute — wait, then ask again": "この1分間にリンク先の VibeSpace への依頼が多すぎます — 少し待ってから、もう一度依頼してください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "The use of that profile ended during the command — nothing came back": "コマンドの途中でそのプロファイルの使用が終わりました — 何も返っていません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "This step needs the owner of that VibeSpace; it cannot be asked for from here": "この手順にはその VibeSpace の所有者が必要です。ここからは依頼できません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That VibeSpace is too old to link": "その VibeSpace は古すぎてリンクできません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That VibeSpace speaks another version of the link": "その VibeSpace は別のバージョンのリンクを使っています",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That code is not known there": "向こうではそのコードは知られていません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That code was already used — ask for a new one": "そのコードはもう使われています — 新しいコードを頼んでください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That code has expired — ask for a new one": "そのコードは期限切れです — 新しいコードを頼んでください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "This VibeSpace has no address another one can reach": "この VibeSpace には、ほかの VibeSpace から届くアドレスがありません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "Eight codes are waiting already — use one, or wait until they expire": "すでに8つのコードが待っています — 1つ使うか、期限切れになるまで待ってください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "Refused by the linked VibeSpace (code {code})": "リンク先の VibeSpace に断られました（コード {code}）",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
 };

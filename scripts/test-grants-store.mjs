@@ -1388,5 +1388,23 @@ console.log('⑩ lane lg-group-parents: «仅本组» (only:true) leaves by name
   } finally { try { fs.rmSync(MZ.dir, { recursive: true, force: true }); } catch { } }
 }
 
+// ═══ row B-98ea (lane lg-vault-file, 主开发 r6912 / r6919): DARK — the ONE writer stores no linked-VibeSpace (peer) entry ═══
+// The store reads every row through the model's normRow (src/server/grants-store.js — test-grant-model reads the peer entry there: kept on
+// the browser-profile door, dropped on another, a peer exception voiding the row); nothing in this commit can WRITE one, on any door.
+console.log('\nrow B-98ea — DARK: the ONE writer stores no peer entry on any door');
+{
+  const d = dirOf('peer');
+  const st = GS.create({ dataDir: d, now: () => 1000 });
+  const P = { kind: 'peer', peer: 'pl-1a2b3c4d', of: 'everyone', name: 'Branch office' };
+  const resOf = (door) => (door === 'browser-login' ? '*' : /^vault-(?:use|job)$/.test(door) ? 'secret:x#value' : door === 'browser-profile' ? 'bp-0000000a' : 'x');
+  const answers = GM.DOORS.map((door) => [door, st.set(door, resOf(door), { to: [P] }, 'user')]);
+  ok(answers.every(([, r]) => r && r.ok === false && r.code === 'bad_principal') && !fs.existsSync(path.join(d, 'grants.json')), `every door (${GM.DOORS.length}) refuses a peer entry by name — nothing is written`, answers.map(([door, r]) => [door, r && r.code]));
+  ok(st.set('browser-profile', 'bp-0000000a', { to: [{ kind: 'everyone' }] }, 'user').changed === true, 'the same profile\'s row without it is written');
+  const before = fs.readFileSync(path.join(d, 'grants.json'), 'utf-8');
+  const r = st.set('browser-profile', 'bp-0000000a', { to: [{ kind: 'everyone' }, P] }, 'user');
+  ok(r.ok === false && r.code === 'bad_principal' && fs.readFileSync(path.join(d, 'grants.json'), 'utf-8') === before && st.rowsFor('browser-profile', 'bp-0000000a')[0].to.length === 1, 'a write that adds a peer entry to a standing row is refused whole — the file and the row unchanged', r);
+  ok(/const n = GM\.normRow\(r\);/.test(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src/server/grants-store.js'), 'utf-8')), 'the store reads its rows through THE model\'s normRow (the read legs live on it, in test-grant-model)');
+}
+
 console.log(fail ? `FAILED (${pass} passed, ${fail} failed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

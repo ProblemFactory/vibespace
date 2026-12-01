@@ -16708,4 +16708,25 @@ export default {
   "{which} were not imported ({code}) — the file you had stands.": "{which}未能导入（{code}）——你原来的文件保持不变。",   // B-574d U2's follow (lane bl-windows, 主开发 r6854 (2)): the import's sign-in write that failed, in the reader's language
   "Imported before them: {sections}.": "在此之前已导入：{sections}。",   // B-574d U2's follow (lane bl-windows, 主开发 r6854 (2)): the import's sign-in write that failed, in the reader's language
   "Set aside first under a dated name, kept whole: {files}.": "已先以带日期的名字另存，完整保留：{files}。",   // B-574d U2's follow (lane bl-windows, 主开发 r6854 (2)): the import's sign-in write that failed, in the reader's language
+  "That linked VibeSpace ended the link": "那个关联的 VibeSpace 已结束这个关联",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That linked VibeSpace does not let this conversation use that profile": "那个关联的 VibeSpace 不允许这个对话使用该浏览器配置",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That linked VibeSpace runs with no sign-in, so it refuses every ask": "那个关联的 VibeSpace 没有开启登录，因此拒绝所有请求",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That command is not offered through a linked VibeSpace": "这个命令不能通过关联的 VibeSpace 使用",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "The vault here is locked — unlock it, then ask again": "这里的保险库已锁定 — 解锁后再请求",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "The owner of that profile is driving it now": "该浏览器配置的所有者正在操作它",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That browser is restarting — ask again in a moment": "该浏览器正在重启 — 稍后再请求",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That profile changed — read its page again before acting": "该浏览器配置已变化 — 先重新读取页面再操作",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That profile cannot be used from a linked VibeSpace": "该浏览器配置不能从关联的 VibeSpace 使用",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "The previous command of this conversation is still running there": "这个对话的上一个命令仍在那边运行",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "Too many asks to that linked VibeSpace this minute — wait, then ask again": "这一分钟向那个关联的 VibeSpace 发出的请求太多 — 稍等后再请求",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "The use of that profile ended during the command — nothing came back": "命令执行期间，该浏览器配置的使用已结束 — 没有返回任何内容",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "This step needs the owner of that VibeSpace; it cannot be asked for from here": "这一步需要那个 VibeSpace 的所有者来做；不能从这里请求",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That VibeSpace is too old to link": "那个 VibeSpace 版本太旧，无法关联",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That VibeSpace speaks another version of the link": "那个 VibeSpace 使用的是另一个版本的关联",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That code is not known there": "那边不认识这个代码",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That code was already used — ask for a new one": "这个代码已经用过了 — 请要一个新的",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That code has expired — ask for a new one": "这个代码已过期 — 请要一个新的",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "This VibeSpace has no address another one can reach": "这个 VibeSpace 没有其他 VibeSpace 能访问到的地址",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "Eight codes are waiting already — use one, or wait until they expire": "已经有八个代码在等待 — 先用掉一个，或等它们过期",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "Refused by the linked VibeSpace (code {code})": "被关联的 VibeSpace 拒绝（代码 {code}）",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
 };

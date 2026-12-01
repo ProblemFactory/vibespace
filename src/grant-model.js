@@ -115,6 +115,11 @@ const LIST_MAX = 256;
 const GROUP_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
 /** A conversation key: the conversation id, or `webui:<id>` before it has one. */
 const CONVERSATION_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+/** row B-98ea (lane lg-vault-file, 主开发 r6912 / r6919; memo int359/board/cross-instance-profiles/memo-1.md «theForm»): a LINKED VibeSpace's link id —
+ *  the `peer` principal `{kind:'peer', peer:'pl-<8 hex>', of:'everyone'|'conversation', key?}` names the conversations of that ONE linked
+ *  instance (all of them, or one by the key that instance states). Read on the browser-profile door only; written by no door yet (dark). */
+const PEER_LINK_RE = /^pl-[0-9a-f]{8}$/;
+const PEER_OF = Object.freeze(['everyone', 'conversation']);
 const RESOURCE_RE = /^[^\u0000-\u001f\u007f]{1,400}$/;
 const cleanName = (s) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120) : '');
 const str = (v) => (v === undefined || v === null ? '' : String(v));
@@ -349,10 +354,12 @@ function hostListOf(v) {
 }
 
 // ── principals ──────────────────────────────────────────────────────────────
-/** A principal's identity — `everyone` | `group:<id>` | `conversation:<key>` (the dedup unit, the audit's word). */
+/** A principal's identity — `everyone` | `group:<id>` | `conversation:<key>` | `peer:<link>:everyone` | `peer:<link>:conversation:<key>`
+ *  (the dedup unit, the audit's word). */
 function principalKey(p) {
   if (!p || typeof p !== 'object') return null;
   if (p.kind === 'everyone') return 'everyone';
+  if (p.kind === 'peer') return p.of === 'conversation' ? `peer:${p.peer}:conversation:${p.key}` : `peer:${p.peer}:everyone`;   // row B-98ea
   if (p.kind === 'group') return `group:${p.id}`;
   if (p.kind === 'conversation') return `conversation:${p.key}`;
   return null;
@@ -363,6 +370,12 @@ function bareOf(p) {
   if (p.kind === 'everyone') return { kind: 'everyone' };
   if (p.kind === 'group') { const id = str(p.id); return GROUP_ID_RE.test(id) ? { kind: 'group', id } : null; }
   if (p.kind === 'conversation') { const key = str(p.key); return CONVERSATION_KEY_RE.test(key) ? { kind: 'conversation', key } : null; }
+  if (p.kind === 'peer') {   // row B-98ea: a linked VibeSpace's conversations — all of them, or one by the key that instance states
+    const peer = str(p.peer);
+    if (!PEER_LINK_RE.test(peer) || !PEER_OF.includes(p.of)) return null;
+    if (p.of === 'everyone') return { kind: 'peer', peer, of: 'everyone' };
+    const key = str(p.key); return CONVERSATION_KEY_RE.test(key) ? { kind: 'peer', peer, of: 'conversation', key } : null;
+  }
   return null;
 }
 /** A `to` entry as stored for `door`: the bare principal + its annotations (`name`, `at`, `by`, the door's own
@@ -371,6 +384,7 @@ function bareOf(p) {
 function normEntry(e, door) {
   const b = bareOf(e);
   if (!b) return null;
+  if (b.kind === 'peer' && door !== 'browser-profile') return null;   // row B-98ea: a linked VibeSpace is read on the browser-profile door only — any other door drops it (narrowing)
   const out = { ...b };
   const name = cleanName(e.name);
   if (name && b.kind !== 'everyone') out.name = name;
@@ -420,7 +434,7 @@ function normEntry(e, door) {
  *  exception always covers its child groups, rule ③: an `only` flag here is never read — validateWrite refuses it). */
 function normExcept(e) {
   const b = bareOf(e);
-  if (!b || b.kind === 'everyone') return null;
+  if (!b || b.kind === 'everyone' || b.kind === 'peer') return null;   // row B-98ea: a peer exception cannot be read — the row is voided (fail closed)
   const name = cleanName(e && e.name);
   return name ? { ...b, name } : b;
 }
@@ -483,6 +497,7 @@ function validateWrite(door, resource, { to = [], except = [], rule = undefined,
   if (to.length > LIST_MAX || except.length > LIST_MAX) return no('too_many', `at most ${LIST_MAX} entries in "to" and in "except"`);
   const outTo = [], seen = new Set();
   for (const e of to) {
+    if (e && typeof e === 'object' && e.kind === 'peer') return no('bad_principal', 'a linked VibeSpace (peer) entry is not written by this release yet — nothing was written');   // row B-98ea, DARK: the ONE writer stores no peer entry on any door
     const n = normEntry(e, door);
     if (!n) return no('bad_principal', `${JSON.stringify(e).slice(0, 80)} is not one of: everyone, a Task Group {kind:'group', id}, a conversation {kind:'conversation', key}${ENTRY_FIELDS[door] ? ` (with ${Object.keys(ENTRY_FIELDS[door]).join(' / ')} as this door allows)` : ''}`);
     if (seen.has(principalKey(n))) { widerOf(outTo, n); continue; }
@@ -555,9 +570,12 @@ function factsOf(f = {}) {
   // the U1 read (4): a lineage handed in a shape the model cannot read is UNREADABLE (an exception over a parent must never be
   // read as «no ancestors» — fail closed, groups_unreadable)
   const badLineage = f.inheritedGroupIds !== undefined && f.inheritedGroupIds !== null && !Array.isArray(f.inheritedGroupIds);
-  return { keys, groups, inherited, unreadable: !!f.groupsUnreadable || badLineage, forkPending: !!f.forkPending };
+  // row B-98ea: a LINKED caller (a conversation of a linked VibeSpace, as that one states it) carries `peer` — its link id. A malformed one is
+  // kept as a link id no entry can hold, so it can never be read as «no link» (a local caller)
+  const peer = f.peer === undefined || f.peer === null ? null : PEER_LINK_RE.test(String(f.peer)) ? String(f.peer) : '!';
+  return { keys, groups, inherited, unreadable: !!f.groupsUnreadable || badLineage, forkPending: !!f.forkPending, peer };
 }
-const SPECIFIC = Object.freeze({ conversation: 2, group: 1, everyone: 0 });
+const SPECIFIC = Object.freeze({ conversation: 2, group: 1, everyone: 0, peer: -1 });   // row B-98ea: a linked VibeSpace's entry ranks below every local one (it is only ever judged alone)
 /** How SPECIFIC an admission's kind is — its own › a Task Group's › All agents' (B-3190 follow-up: the automation keys' pick
  *  reads THIS order, never a copy); a kind it does not know ranks below every one. lane lg-group-parents U3d (its read, 1): an
  *  admission a PARENT's group entry decided (`admits`' `inherited: true`, handed as the second argument) ranks below the caller's
@@ -574,8 +592,12 @@ function judgePrepared(n, F) {
   // caller hands it (a facts object shared across doors, e.g. grants-store rowsForPrincipal, carries no lineage there)
   // (the `to` side only — an exception keeps covering the descendants: rule ③ fails closed on every door, this one too)
   const toInherited = row.door === 'group-visibility' ? null : F.inherited;
+  // row B-98ea, THE TWO RULES: a caller with a `peer` fact meets ONLY peer entries of that same link (no local entry and no exception — the
+  // exceptions name this instance's own conversations and groups); a caller without one NEVER meets a peer entry
+  const peerCaller = F.peer !== null && F.peer !== undefined;
   let exceptUndecided = false;
   for (const x of row.except) {
+    if (peerCaller) break;
     if (x.kind === 'group' && F.inherited && F.inherited.has(x.id)) return { state: 'excepted', row, entry: x, inherited: true };   // lane lg-group-parents rule ③: a group's exception covers its descendants, always (the cure (B): it says it came through a parent)
     if (x.kind === 'conversation' && F.keys.has(x.key)) return { state: 'excepted', row, entry: x };
     if (x.kind === 'group') { if (F.groups.has(x.id)) return { state: 'excepted', row, entry: x }; if (F.unreadable) exceptUndecided = true; }
@@ -583,6 +605,8 @@ function judgePrepared(n, F) {
   const hits = [];
   let groupUndecided = false, onlyHeld = null;   // the chain's cure (B): the «仅本组» entry that held this caller (a child) out
   for (const e of row.to) {
+    if (e.kind === 'peer') { if (peerCaller && e.peer === F.peer && (e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key))) hits.push(e); continue; }
+    if (peerCaller) continue;
     if (e.kind === 'everyone') { if (F.keys.size) hits.push(e); }
     else if (e.kind === 'conversation') { if (F.keys.has(e.key)) hits.push(e); }
     else if (e.kind === 'group') { if (F.groups.has(e.id) || (!e.only && toInherited && toInherited.has(e.id))) hits.push(e); else { if (e.only && !onlyHeld && toInherited && toInherited.has(e.id)) onlyHeld = e; if (F.unreadable) groupUndecided = true; } }   // lane lg-group-parents rule ②: «含子组» unless «仅本组»
@@ -1026,7 +1050,7 @@ const LEGACY = Object.freeze({
 
 module.exports = {
   LINEAGE_WORDS, lineageWords,   // the chain's cure (B)
-  DOORS, PRINCIPAL_KINDS, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
+  DOORS, PRINCIPAL_KINDS, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
   principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,
