@@ -165,6 +165,7 @@ const SR = require('./store-read.js'); // PURE: what ONE read of a store answers
 const SRH = require('./store-read-hold.js');   // B-f276 family (主开发 r3188): the store-read law's helper — each account's people memo
 const SH = require('./store-hold.js'); // B-f276 1b (主开发 r809): THE STORE HOLD — one per family: the read, the hold, the ladder, the lift
 const crypto = require('crypto');
+const PC = require('./channel-index-pieces.js');   // row B-f37d A1: the one index file, read in pieces (PURE)
 const { sideKey, validateSide, isSystemRecord, asSystemRecord, isDraftRecord, asDraftRecord } = require('./channel-record.js');   // + the system pair: lane lark-system-records; + the draft pair: lane gmail-draft-not-a-message
 // lane lark-threads (A1): THE PLACE PATCH's PURE rules (widen-only, the fold, the compaction) — imports only channel-record
 const Thr = require('./channel-thread.js');
@@ -379,14 +380,46 @@ const dayStamp = (ms) => new Date(ms).toISOString().slice(0, 10);
  *  in place): the lines past its `actsSeq` (`held`), in seq order, a row not whole said, a top-level table of another type
  *  kept as the index's. The store's load uses it; so does every reader outside the store (readIndexFamily). → the lines
  *  applied ({seq, text}), the last seq, and the counts the load says. */
+/** row B-f37d A1: the journal's lines — from its BYTES (a Buffer: each line decoded alone; a newline byte never sits inside a UTF-8
+ *  character) or, for a caller that still holds text, from the string. */
+function* journalLines(src) {
+  if (Buffer.isBuffer(src)) {
+    for (let s = 0; ;) { const e = src.indexOf(0x0a, s); if (e === -1) { if (s < src.length) yield src.toString('utf8', s); return; } yield src.toString('utf8', s, e); s = e + 1; }
+  }
+  yield* String(src || '').split('\n');
+}
+/** row B-f37d A1 (lane lg-providers): THE ONE INDEX FILE, READ IN PIECES — index.json through the splitter (src/channel-index-pieces.js) by
+ *  readSync of 4 MB pieces on one fd: no string longer than one chunk of rows. → the hold's read: { parsed, value, print } (the print: the
+ *  sha1 of the bytes) | { refused: {code, why} } (not JSON, not an index, a row or a table past its bound — said by name) | { error }. */
+function readIndexPieces(file) {
+  let fd;
+  try { fd = fs.openSync(file, 'r'); } catch (error) { return { error }; }
+  try {
+    const r = PC.splitAll((b) => fs.readSync(fd, b, 0, b.length, null));
+    if (r.ok) return { parsed: true, value: r.doc, print: r.sha1, rows: r.rows };
+    const code = r.why === 'row' ? 'a row past its bound' : r.why === 'top' ? 'a table past its bound' : r.why === 'shape' ? 'not the expected shape' : 'did not parse';
+    return { refused: { code, why: r.words } };
+  } catch (error) { return { error }; } finally { try { fs.closeSync(fd); } catch { } }
+}
+/** row B-f37d A1: a big family's READ AGAIN reads only the file's head and tail (the cheap check reads no more), off the loop. */
+async function readEnds(file) {
+  let fh = null;
+  try {
+    fh = await fs.promises.open(file, 'r');
+    const { size } = await fh.stat();
+    if (size <= 8192) { const b = Buffer.alloc(size); await fh.read(b, 0, size, 0); return { text: b.toString('utf8') }; }
+    const head = Buffer.alloc(4096), tail = Buffer.alloc(4096);
+    await fh.read(head, 0, 4096, 0); await fh.read(tail, 0, 4096, size - 4096);
+    return { text: `${head.toString('utf8')}\n${tail.toString('utf8')}` };
+  } catch (error) { return { error }; } finally { if (fh) { try { await fh.close(); } catch { } } }
+}
 function replayIndexJournal(ix, text, held) {
   let seq = held, replayed = 0;
   const lines = [];
   let skippedHeld = 0, unreadable = 0, wrongShape = 0, backwards = 0, last = held, partialRows = 0, wrongTop = 0;
   const kindOf = (x) => (x === null ? 'null' : Array.isArray(x) ? 'array' : typeof x);
-  const all = (text || '').split('\n');
-  for (let i = 0; i < all.length; i++) {
-    const line = all[i];
+  // row B-f37d A1: the journal is read as BYTES and handed here line by line — never one string of the whole journal
+  for (const line of journalLines(text)) {
     if (!line) continue;
     let o = null; try { o = JSON.parse(line); } catch { o = null; }
     if (!o) { unreadable++; continue; }   // not JSON: a line cut short
@@ -405,16 +438,19 @@ function replayIndexJournal(ix, text, held) {
  *  parsed, then its journal replayed — never index.json alone (it lags its journal by up to the bound). → the index object
  *  (null when neither index.json nor its journal is there). */
 function readIndexFamily(dir) {
-  let text = null;
   const named = (e, file) => { try { e.file = file; } catch { } return e; };   // the refusal names the file that failed (r1542 (6))
-  try { text = fs.readFileSync(path.join(dir, 'index.json'), 'utf8'); } catch (e) { if (!(e && e.code === 'ENOENT')) throw named(e, 'index.json'); }
+  // row B-f37d A1: index.json read IN PIECES (never one string); its journal as bytes, by lines
+  const r = readIndexPieces(path.join(dir, 'index.json'));
+  let missing = false;
+  if (r.error) { if (r.error.code === 'ENOENT') missing = true; else throw named(r.error, 'index.json'); }
   let acts = null;
-  try { acts = fs.readFileSync(path.join(dir, 'index-acts.ndjson'), 'utf8'); } catch (e) { if (!(e && e.code === 'ENOENT')) throw named(e, 'index-acts.ndjson'); }
-  if (text === null && acts === null) return null;   // no index family at all
-  let ix;
-  try { ix = text === null ? { v: 1, conversations: {} } : JSON.parse(text); } catch (e) { throw named(e, 'index.json'); }   // a store whose index was never written whole: its journal alone
-  if (!ix || typeof ix !== 'object' || !ix.conversations || typeof ix.conversations !== 'object') return ix;
-  replayIndexJournal(ix, acts || '', Number(ix.actsSeq) > 0 ? Number(ix.actsSeq) : 0);
+  try { acts = fs.readFileSync(path.join(dir, 'index-acts.ndjson')); } catch (e) { if (!(e && e.code === 'ENOENT')) throw named(e, 'index-acts.ndjson'); }
+  if (missing && acts === null) return null;   // no index family at all
+  // row B-f37d A1 (主开发 r6728 (b)): a document that is not an index THROWS by name — it was handed back unreplayed, and the readers
+  // with no engine (two migrations, the grants' migration) counted its rows as none and passed: a migration that throws runs again
+  if (!missing && r.refused) throw named(Object.assign(new Error(`index.json is not an index this reader can take (${r.refused.code}): ${r.refused.why}`), { code: 'EINDEXSHAPE' }), 'index.json');
+  const ix = missing ? { v: 1, conversations: {} } : r.value;   // a store whose index was never written whole: its journal alone
+  replayIndexJournal(ix, acts || Buffer.alloc(0), Number(ix.actsSeq) > 0 ? Number(ix.actsSeq) : 0);
   return ix;
 }
 
@@ -486,7 +522,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // B-f276 1b (主开发 r809): a BIG family (the index ~22 MB, the poll stamps) is never PARSED on the loop at a read again — the read
   // answered and its ends look like an object ⇒ «reads again», loaded at the next start (its whole parse runs there, as at any start)
   const cheapParse = (t) => { const x = String(t); if (/^\s*\{/.test(x.slice(0, 64)) && /\}\s*$/.test(x.slice(-64))) return {}; throw new SyntaxError('its ends are not one JSON object'); };
-  const heldWords = (name, h, big) => (h.kind === 'damaged'
+  const heldWords = (name, h, big) => (h.kind === 'damaged' && h.code === 'a row past its bound' ? `${h.why} — it is held: every change to it is refused until a person starts it empty (For you) or puts a good copy back`   // B-f37d A1 (r6728 (a)): the row by its key and its size
+    : h.kind === 'damaged'
     ? `${name} could not be read as itself (damaged: its bytes are not the store) — it is held: nothing was set aside or written over, and every change to it is refused until a person starts it empty (For you) or puts a good copy back${big ? ' and restarts VibeSpace' : ''}`
     : `${name} could not be read (${h.kind}${h.code ? `, ${h.code}` : ''}) — it is held: nothing was set aside or written over, and every change to it is refused until it reads again${big ? ' (it is then loaded at the next start)' : ''}`);
   /** ONE FAMILY'S READ AT THE START, through its store hold (src/store-hold.js). `adopt` (the six small families) takes a read-again value
@@ -496,10 +533,15 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     let startRead = false;
     const fam = { value: undefined, blocked: null, held: false, missing: false, file, name, big, empty, adopt, valid, q: null, H: null, appearing: null };
     famByFile.set(file, fam);
+    // row B-f37d A1: the INDEX (the family that keeps a print) is read IN PIECES at the start; every BIG family's read again reads only the
+    // file's head and tail (the cheap check reads no more) — no read of the family is ever one string
+    let piecesPrint = null;
+    const readWhole = print ? (f) => { const r = readIndexPieces(f); piecesPrint = (r && r.print) || null; return r; } : null;
     fam.H = SH.create({
       file, now, log: { warn: (m) => warn(m) },
       parse: (t) => (big && startRead ? cheapParse(t) : JSON.parse(t)),
       valid: (v) => (big && startRead ? true : valid(v)),
+      ...(readWhole ? { readWhole } : {}), ...(big ? { readEnds } : {}),
       ...(heldRetry ? { silentMs: [], ladder: { firstMs: Number(heldRetry.firstMs) || 30000, maxMs: Number(heldRetry.maxMs) || 300000 } } : {}),
       onLift: (v) => liftFamily(fam, v),
     });
@@ -508,7 +550,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const t0 = fam.H.takeText();   // 主开发 r2542: the start read's TEXT is not kept — the hold keeps it «until the caller takes it», and the store reads the value alone (index.json's whole text stayed for the store's life: twice the file's bytes a row of heap, measured)
     // 主开发 r5920: A START DOES NOT WRITE WHAT IT ONLY READ — of the text only its PRINT stays (a sha1, 40 hex: the r2542 heap law kept);
     // the index's first write of the life compares with it (prepareIndex: sameAsRead). A read that failed or found nothing keeps no print
-    if (st === 'data') { fam.value = fam.H.answer(); if (print && typeof t0 === 'string') fam.print = crypto.createHash('sha1').update(t0, 'utf8').digest('hex'); return fam; }
+    if (st === 'data') { fam.value = fam.H.answer(); if (print && piecesPrint) fam.print = piecesPrint; else if (print && typeof t0 === 'string') fam.print = crypto.createHash('sha1').update(t0, 'utf8').digest('hex'); return fam; }   // B-f37d A1: the print is the sha1 of the bytes the pieces read
     fam.readMissing = st === 'missing';   // B-f276 1c (r1143 (1)): own-only for the life until a read of this life saw the file
     if (st === 'missing') { fam.value = empty(); fam.missing = true; return fam; }
     const h = fam.H.held();
@@ -766,18 +808,18 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   if (!ixLoad.blocked && ix.conversations && typeof ix.conversations === 'object') {
     let text = null;
     // B-f276 1c (主开发 r1143 (2)): the index's COMPANION is read under the index's own hold — any failure but «not there» HOLDS the index
-    try { text = timedSync('channels-acts.read', () => fs.readFileSync(actsFile, 'utf8')); actsAtStart = true; } catch (e) { text = null; if (e && e.code !== 'ENOENT') holdCompanion(ixLoad, 'index-acts.ndjson', e); }
+    try { text = timedSync('channels-acts.read', () => fs.readFileSync(actsFile)); actsAtStart = true; } catch (e) { text = null; if (e && e.code !== 'ENOENT') holdCompanion(ixLoad, 'index-acts.ndjson', e); }   // row B-f37d A1: its BYTES (replayed by lines), never one string
     const held = actSeq;
     const rj = replayIndexJournal(ix, text, held);   // B-360d unit 1 (law 8): the ONE reader
     const { skippedHeld, unreadable, wrongShape, backwards, partialRows, wrongTop } = rj;
     for (const l of rj.lines) actLines.push(l);
     actSeq = rj.seq; actsReplayed = rj.replayed;
-    appendedSeq = actSeq; journalBytes = text ? Buffer.byteLength(text) : 0;
+    appendedSeq = actSeq; journalBytes = text ? text.length : 0;   // (bytes: a Buffer's length)
     // ROUND 4 (MUST 1): THE TAIL IS UNKNOWN UNTIL IT ENDS IN A NEWLINE — ALSO AT THE LOAD. A failed append cut exactly at its
     // newline (with the truncate-back failing too, or a kill between them) leaves a whole JSON line with no '\n': whatever
     // it parses as, its state is unknown, and an act appended straight onto it would GLUE to it (both gone at the next
     // load). So the next journal write re-establishes a whole tail first — the compaction — before any act is appended.
-    const openTail = !!text && text.length > 0 && text[text.length - 1] !== '\n';
+    const openTail = !!text && text.length > 0 && text[text.length - 1] !== 0x0a;   // row B-f37d A1: the journal's last BYTE
     // 主开发 r2455 (5): this is also what makes a purge's owed compaction survive a restart — the purged rows' older lines are
     // lines the index holds (seq ≤ actsSeq): skipped here, never read back, and the journal's NEXT write is the compaction that drops them
     if (skippedHeld || unreadable || wrongShape || backwards || openTail || wrongTop) compactOwed = true;   // the next journal write is a compaction (what is not applied is never kept)

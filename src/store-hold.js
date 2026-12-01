@@ -62,7 +62,7 @@ function unreadError(file, held, what) {
  *   onLift    (value, was) — the hold lifted: the caller's lift is a CHANGE (its hooks run, its pages are told «read again»)
  *   onSaid    (held) — the hold outlasted the silent rungs: the caller says it (the banner, an episode's notice)
  */
-function create({ file, valid = () => true, parse = JSON.parse, now = Date.now, log = console, silentMs = SILENT_RUNGS_MS, ladder = LADDER, onLift = null, onSaid = null, onUnsaved = null, onSaved = null, onOwedRefused = null, onOwedBegin = null, onOwedOver = null, schedule = null, writer = null, onLanded = null, liftWaits = null } = {}) {
+function create({ file, valid = () => true, parse = JSON.parse, readWhole = null, readEnds = null, now = Date.now, log = console, silentMs = SILENT_RUNGS_MS, ladder = LADDER, onLift = null, onSaid = null, onUnsaved = null, onSaved = null, onOwedRefused = null, onOwedBegin = null, onOwedOver = null, schedule = null, writer = null, onLanded = null, liftWaits = null } = {}) {
   if (!file) throw new Error('store-hold: file is required');
   /** the store writer (B-0248 (c)) — a function (the process's writer, made at the first use) or the writer itself; null: at the call */
   const W = () => (typeof writer === 'function' ? writer() : writer);
@@ -74,7 +74,13 @@ function create({ file, valid = () => true, parse = JSON.parse, now = Date.now, 
   let tries = 0, timer = null, inflight = null, stopped = false;
   let started = false;       // the START read returned (round wyzvr7567's MUST 1): before it, no read, write or set is answered
   const later = schedule || ((fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; });
-  const answerOf = (read) => SR.storeAnswer(read, { parse, valid });
+  // row B-f37d A1 (lane lg-providers): a family may hand its OWN reader — `readWhole(file)` at the start (the channels index: read in
+  // pieces, never one string; it answers { parsed, value } or a refusal BY NAME { refused: {code, why} } or { error }) and `readEnds(file)`
+  // at a big family's read again (only the file's head and tail — the cheap check reads no more; the whole text past the engine's longest
+  // string could never be read again, so the hold could never lift). Without them: the whole text, as the release.
+  const answerOf = (read) => (read && read.parsed ? SR.storeAnswer({ text: '' }, { parse: () => read.value, valid })
+    : read && read.refused ? { state: 'corrupt', code: String(read.refused.code || 'refused').slice(0, 60), error: null, why: String(read.refused.why || 'refused'), writable: false }
+      : SR.storeAnswer(read, { parse, valid }));
 
   /** THE READ AT THE START (sync — a start reads its stores before it serves; `pre` = the same read made off the loop by the caller,
    *  { text } | { error }). → 'data' | 'missing' | 'held' */
@@ -98,10 +104,10 @@ function create({ file, valid = () => true, parse = JSON.parse, now = Date.now, 
       tries = 0; arm();
       return 'held';
     }
-    const read = !owedHere && pre && (typeof pre.text === 'string' || pre.error) ? pre : readSync(file);
+    const read = !owedHere && pre && (typeof pre.text === 'string' || pre.error) ? pre : readWhole ? readWhole(file) : readSync(file);
     const a = answerOf(read);
     started = true;   // (only once the read has an answer: a throw above leaves the store NOT READ — refused by name, read again next time)
-    if (a.state === 'data') { value = a.value; text = read.text; missing = false; return 'data'; }
+    if (a.state === 'data') { value = a.value; text = typeof read.text === 'string' ? read.text : null; missing = false; return 'data'; }
     if (a.state === 'missing') { missing = true; return 'missing'; }
     held = { kind: kindOf(a), code: a.code || null, why: a.why || null, since: now(), rung: 'silent' };
     tries = 0; arm();
@@ -117,7 +123,7 @@ function create({ file, valid = () => true, parse = JSON.parse, now = Date.now, 
     if (!held || inflight) return false;
     // r1054 (8): a write this process still owes the file — its bytes on disk are older than the store: not read, held, the next rung
     { const w = W(); if (w && typeof w.pending === 'function' && w.pending(file)) { tries++; if (held.rung === 'silent' && tries >= silentMs.length) { held.rung = 'said'; const fileName = path.basename(file); try { onSaid?.({ file: fileName, ...held }); } catch { /* said by the caller */ } } arm(); return false; } }   // (the said word carries the file, as the read's own below)
-    inflight = fs.promises.readFile(file, 'utf8').then((text) => ({ text }), (error) => ({ error }));
+    inflight = readEnds ? Promise.resolve().then(() => readEnds(file)).catch((error) => ({ error })) : fs.promises.readFile(file, 'utf8').then((text) => ({ text }), (error) => ({ error }));
     const read = await inflight; inflight = null;
     if (!held || stopped) return false;
     tries++;

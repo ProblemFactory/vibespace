@@ -114,4 +114,79 @@ console.log('② the splitter: equal to JSON.parse of the whole text on every fi
   ok(arrConvs.ok === true && Array.isArray(arrConvs.doc.conversations) && Array.isArray(JSON.parse('{"conversations":[1,2]}').conversations), 'an array «conversations» passes as the release\'s test passes it (an object of any kind): the verdict unchanged in meaning');
 }
 
+// ── ③ THE START READ IN PIECES ─────────────────────────────────────────────────────────────────────────────────────────
+console.log('③ the start reads index.json in pieces: the map as written; a row past its bound held by name (its key and size)');
+{
+  const { createChannelStore } = require(path.join(REPO, 'src/channel-store.js'));
+  const dir = path.join(ROOT, 'start'); const st = createChannelStore({ dir, log: quiet });
+  await st.index.update(() => { for (let i = 0; i < 1500; i++) { const en = st.index.entry(`a${i % 4}`, `c${i}`); en.title = `t ${i} «ü» "q" \\ {}`; } });
+  st.close();
+  const written = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
+  const st2 = createChannelStore({ dir, log: quiet });
+  const live = st2.index.rows();
+  ok(JSON.stringify(Object.keys(live)) === JSON.stringify(Object.keys(written.conversations)) && Object.keys(written.conversations).every((k) => JSON.stringify(live[k]) === JSON.stringify(written.conversations[k])) && st2.index.count() === 1500 && !st2.heldOf().length,
+    'the store\'s open read the 1 500 rows the close wrote — the same rows in the same order (the map\'s order is data), the count kept', { rows: Object.keys(live).length });
+  st2.close();
+  // a row past the bound: the family HELD as it stands, the words name the row and its size
+  const big = path.join(ROOT, 'bigrow'); fs.mkdirSync(big, { recursive: true });
+  const bigText = JSON.stringify({ v: 1, conversations: { 'a/ok': { key: 'a/ok' }, 'a/huge': { key: 'a/huge', blob: 'x'.repeat(17 * 1024 * 1024) } } }, null, 1);
+  fs.writeFileSync(path.join(big, 'index.json'), bigText);
+  const said = [];
+  const st3 = createChannelStore({ dir: big, log: { log() {}, warn: (m) => said.push(String(m)), error() {} } });
+  const held = st3.heldOf(['index.json']).length === 1, line = said.find((m) => /a\/huge/.test(m)) || '';
+  st3.close();
+  ok(held && /the row «a\/huge»/.test(line) && /\d{8} bytes/.test(line) && fs.readFileSync(path.join(big, 'index.json'), 'utf8') === bigText,
+    'a single row past 16 MB: the index HELD as it stands (nothing written), the words name the row and its size', line.slice(0, 240));
+}
+
+// ── ④ A BIG HELD FAMILY READS AGAIN FROM ITS HEAD AND TAIL (the cheap check reads no more; a whole text past the wall cannot) ──
+console.log('④ the read again of a held index reads its head and tail only — a whole read walled by the engine\'s longest string never lifts it');
+async function readAgainScene(mod, tag) {
+  const { createChannelStore } = mod;
+  const dir = path.join(ROOT, `again-${tag}`); fs.mkdirSync(dir, { recursive: true });
+  const st0 = createChannelStore({ dir, log: quiet }); await st0.index.update(() => { st0.index.entry('a', 'one'); }); st0.close();
+  const file = path.join(dir, 'index.json'), aside = path.join(ROOT, `again-${tag}.json`);
+  fs.renameSync(file, aside); fs.mkdirSync(file);   // unreadable at the start (a folder in its place: EISDIR, whoever runs the suite): held, read again on its ladder
+  const said = [];
+  const st = createChannelStore({ dir, log: { log() {}, warn: (m) => said.push(String(m)), error() {} }, heldRetry: { firstMs: 30, maxMs: 60 } });
+  const heldAtStart = st.heldOf(['index.json']).length === 1;
+  fs.rmdirSync(file); fs.renameSync(aside, file);
+  // the WALL placed: a whole read of this file answers as a file past the engine's longest string does
+  const realRead = fs.promises.readFile; let walled = 0;
+  fs.promises.readFile = async (f, ...rest) => { if (String(f) === file) { walled++; const e = new Error('Cannot create a string longer than 0x1fffffe8 characters'); e.code = 'ERR_STRING_TOO_LONG'; throw e; } return realRead(f, ...rest); };
+  let readsAgain = false; const t0 = Date.now();
+  // the fact: the lift said, or three whole reads walled with no lift (the release's road) — never a clock's verdict
+  while (!readsAgain && walled < 3 && Date.now() - t0 < 20000) { await new Promise((r) => setTimeout(r, 10)); readsAgain = said.some((m) => /index\.json reads again/.test(m)); }
+  fs.promises.readFile = realRead;
+  st.close();
+  return { heldAtStart, readsAgain, walled };
+}
+{
+  const STORE = require(path.join(REPO, 'src/channel-store.js'));
+  const a = await readAgainScene(STORE, 'a1');
+  ok(a.heldAtStart && a.readsAgain, 'a held index whose whole read is walled READS AGAIN (head and tail: the cheap check) — «loaded at the next start»', a);
+  const anchor = "...(readWhole ? { readWhole } : {}), ...(big ? { readEnds } : {}),";
+  const mut = STORE_SRC.split(anchor).length === 2 ? MUTE.load('src/channel-store.js', STORE_SRC.replace(anchor, '...(readWhole ? { readWhole } : {}),'), 'no-read-ends') : null;
+  const red = mut ? await readAgainScene(mut, 'red') : null;
+  ok(!!red && red.heldAtStart && !red.readsAgain, 'RED CONTROL: the release\'s read again (the whole text) never lifts it while the wall stands', red);
+}
+
+// ── ⑤ readIndexFamily: a document that is not an index THROWS by name (r6728 (b)) ───────────────────────────────────────
+console.log('⑤ readIndexFamily (the readers with no engine): in pieces; a document of another shape throws by name');
+{
+  const STORE = require(path.join(REPO, 'src/channel-store.js'));
+  const d1 = path.join(ROOT, 'family-ok'); const st = STORE.createChannelStore({ dir: d1, log: quiet });
+  await st.index.update(() => { for (let i = 0; i < 30; i++) st.index.entry('a', `c${i}`); }); await st.index.update(() => { st.index.entry('a', 'late'); });
+  st.close();
+  const fam = STORE.readIndexFamily(d1);
+  ok(!!fam && Object.keys(fam.conversations).length === 31, 'the family read in pieces: index.json + its journal replayed = 31 rows', { rows: fam && Object.keys(fam.conversations).length });
+  const d2 = path.join(ROOT, 'family-foreign'); fs.mkdirSync(d2, { recursive: true }); fs.writeFileSync(path.join(d2, 'index.json'), JSON.stringify({ v: 1, rows: [] }));
+  let threw = null; try { STORE.readIndexFamily(d2); } catch (e) { threw = e; }
+  ok(!!threw && threw.code === 'EINDEXSHAPE' && threw.file === 'index.json' && /not an index/.test(threw.message), 'a document that is not an index THROWS by name (EINDEXSHAPE, the file named) — a migration with no engine never counts it as no rows and passes', threw && { code: threw.code, file: threw.file });
+  const rel = STORE_SRC.replace("  if (!missing && r.refused) throw named(", "  if (!missing && r.refused && r.refused.code !== 'not the expected shape') throw named(");
+  const relMod = rel !== STORE_SRC ? MUTE.load('src/channel-store.js', rel.replace("  const ix = missing ? { v: 1, conversations: {} } : r.value;", "  if (!missing && r.refused) return JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));\n  const ix = missing ? { v: 1, conversations: {} } : r.value;"), 'family-release') : null;
+  let back = null; try { back = relMod && relMod.readIndexFamily(d2); } catch { back = 'threw'; }
+  ok(!!back && back !== 'threw' && Object.values((back && back.conversations) || {}).length === 0, 'RED CONTROL: the release\'s road hands the foreign document back unreplayed — its readers count no rows and pass', back);
+}
+
 report();
