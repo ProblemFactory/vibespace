@@ -16,6 +16,7 @@ import http from 'node:http';
 import https from 'node:https';
 import fs from 'node:fs';
 import nodeCrypto from 'node:crypto';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
@@ -43,7 +44,8 @@ export const DEFAULTS = Object.freeze({
 /** r6930 F4: values a header can carry — a mounted value or an address that cannot be one is NO act («closed», its count
  *  word), never a send that fails into «maybe» */
 const HEADER_VALUE_RE = /^[\x21-\x7e]{1,8192}$/;
-const HOST_RE = /^(?:[0-9a-fA-F:.]{2,45}|[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)$/;
+/** the platform's address judged whole (r7018's should): an IP the runtime reads as one, or a DNS name with a letter in it */
+const hostOk = (h) => net.isIP(h) !== 0 || (/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i.test(h) && /[a-z]/i.test(h) && h.length <= 253);
 
 /** THE DEFAULT TRANSPORT — the runtime's https: the mounted CA, verification on, no redirect followed (https.request follows
  *  none), the answer's body discarded unread; → the status, or null for no answer (a timeout, a cut, a refusal) */
@@ -68,7 +70,7 @@ function httpsTransport({ host, port, method, path: p, headers, body, ca, timeou
 export function createReleaser({ env = process.env, opts = {}, readFile = (f) => fs.promises.readFile(f), now = () => Date.now(), transport = httpsTransport, log = (line) => process.stdout.write(line + '\n'), crypto = nodeCrypto } = {}) {
   const o = { ...DEFAULTS, ...opts };
   const host = String(env.KUBERNETES_SERVICE_HOST || ''), apiPort = Number(env.KUBERNETES_SERVICE_PORT || 0);
-  const addressOk = HOST_RE.test(host) && Number.isInteger(apiPort) && apiPort >= 1 && apiPort <= 65535;   // F4: an address that can be one
+  const addressOk = hostOk(host) && Number.isInteger(apiPort) && apiPort >= 1 && apiPort <= 65535;   // F4: an address that can be one
   const memory = P.memoryOf();
   const inflight = new Set();          // a row whose act is on the wire: a second ask meanwhile is told «maybe»
   const buckets = new Map();           // remote address → { n, at }
@@ -93,6 +95,7 @@ export function createReleaser({ env = process.env, opts = {}, readFile = (f) =>
   const PAUSED = W.buildReply({ state: 'refused', code: 'paused' });
   const CLOSED = W.buildReply({ state: 'refused', code: 'closed' });
   const MAYBE = W.buildReply({ state: 'maybe' });
+  const RELEASED = W.buildReply({ state: 'released' });
 
   async function handle(req, res, body) {
     // r6845 (a) FAIL CLOSED AT EVERY ASK: the record read fresh — empty, unreadable, no namespace ⇒ no act
@@ -106,18 +109,20 @@ export function createReleaser({ env = process.env, opts = {}, readFile = (f) =>
     const proven = W.verifiedOf(shaped, { pubOf: (who) => { const r = P.rowOf(record, who); return r ? r.pub : null; }, crypto });
     if (!proven.ok) { count('refused'); return reply(res, NOT_KNOWN); }
     const d = P.decide(memory, record, proven, now());
-    if (d.reply) {
-      if (record.actUntil !== null && now() > record.actUntil) count('past the end: close me');
+    if (d.reply) {   // r6930 F6: «past the end» only when the reply IS closed by it; «released again» is no refusal
+      if (d.reply === CLOSED && record.actUntil !== null && now() > record.actUntil) count('past the end: close me');
+      else if (d.reply === RELEASED) count('released again');
       else count('refused');
       return reply(res, d.reply);
     }
     const row = d.act;
-    if (inflight.has(row.who)) return reply(res, MAYBE);
+    // r7018's MUST: an act decided but NOT sent takes its own place in the ceiling back (P.unsent), at each of the three exits
+    if (inflight.has(row.who)) { P.unsent(memory, record, row, d.sentAt, d.epoch); return reply(res, MAYBE); }
     // r6845 (a): no platform address or an unreadable credential ⇒ no act
-    if (!addressOk) { count('no platform address'); return reply(res, CLOSED); }
+    if (!addressOk) { P.unsent(memory, record, row, d.sentAt, d.epoch); count('no platform address'); return reply(res, CLOSED); }
     let token = null, ca = null;
     try { token = String(await readFile(o.credential)).trim(); ca = await readFile(o.ca); } catch { token = null; }
-    if (!token || !ca || !HEADER_VALUE_RE.test(token)) { count('credential unreadable'); return reply(res, CLOSED); }   // F4: a token no header can carry is no act
+    if (!token || !ca || !HEADER_VALUE_RE.test(token)) { P.unsent(memory, record, row, d.sentAt, d.epoch); count('credential unreadable'); return reply(res, CLOSED); }   // F4: a token no header can carry is no act
     const act = P.actOf(record, row);
     inflight.add(row.who);
     let status = null;
@@ -125,7 +130,7 @@ export function createReleaser({ env = process.env, opts = {}, readFile = (f) =>
       status = await transport({ host, port: apiPort, method: act.method, path: act.path, body: act.body, ca, timeoutMs: o.actMs,
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': act.contentType, 'Content-Length': Buffer.byteLength(act.body), Accept: 'application/json' } });
     } catch { status = null; } finally { inflight.delete(row.who); }
-    const a = P.afterAnswer(memory, record, row, Number.isInteger(status) ? status : null, now(), d.sentAt);   // F1 / F2: its own target, its own send
+    const a = P.afterAnswer(memory, record, row, Number.isInteger(status) ? status : null, now(), d.sentAt, d.epoch);   // F1 / F2: its own target and opening, its own send
     say(a.log, `${row.who} ${record.id}`);   // ONE line AN ACT: the record row's name (never the request's), the target, the word
     return reply(res, a.reply);
   }

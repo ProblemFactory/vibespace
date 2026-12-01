@@ -582,7 +582,8 @@ What it holds, said plainly:
 - `close` scales the service to 0 AND deletes its Role and binding: that is the provable off.
 
 The service reads no Secret, creates and deletes nothing, runs no helm or kubectl and dials no pod. The names in these files
-are made up: the owner's commands write the real ones.
+are made up: the owner's commands write the real ones. Those commands (stage, open, status, close) come in a later unit;
+until then nothing here is applied by a script.
 
 ## App system — installed apps that survive a pod rebuild (optional)
 

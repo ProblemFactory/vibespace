@@ -19,7 +19,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { scratch, anchored } from './scratch.mjs';   // §113: the scratch import first (after node's own)
+import { anchored } from './scratch.mjs';   // §113: the scratch import first (after node's own); r6930 F6: no unused binding
 import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 const require = createRequire(import.meta.url);
@@ -167,6 +167,7 @@ console.log('§5 fail closed');
     ['the authority file unreadable', { files: { '/var/run/releaser/ca.crt': null } }, { state: 'refused', code: 'closed' }, 'credential unreadable'],   // r6930 F5
     ['a token no header can carry', { files: { '/var/run/releaser/token': 'tok\nsplit' } }, { state: 'refused', code: 'closed' }, 'credential unreadable'],   // r6930 F4: closed, never maybe
     ['an address that cannot be one', { env: { KUBERNETES_SERVICE_HOST: 'not an address', KUBERNETES_SERVICE_PORT: '443' } }, { state: 'refused', code: 'closed' }, 'no platform address'],   // r6930 F4
+    ['an address the runtime cannot read («1.2.3»)', { env: { KUBERNETES_SERVICE_HOST: '1.2.3', KUBERNETES_SERVICE_PORT: '443' } }, { state: 'refused', code: 'closed' }, 'no platform address'],   // r7018 should: judged whole
   ];
   for (const [name, o, want, word] of cases) {
     const S = await service(o);
@@ -202,6 +203,8 @@ console.log('§6 the token fresh, and the log');
 
 console.log('§7 THE FOLLOW (r6930 F3 / F5): one act in flight a row, the deadline alone, the raw bytes of a cut, the cap, a few sockets a source');
 {
+  /** wait until a fact holds (a hand-off, never a sleep), bounded at 3 s */
+  const settleOn = async (pred) => { for (let i = 0; i < 300 && !pred(); i++) await wait(10); return pred(); };
   /** a raw socket: write `parts` (with gaps), collect every byte until the server closes it or `waitMs` passes */
   const raw = (port, parts, { gapMs = 0, waitMs = 3000, localAddress = '127.0.0.1' } = {}) => new Promise((resolve) => {
     const s = net.connect({ port, host: '127.0.0.1', localAddress }); const got = []; let closedAt = null, byUs = false; const t0 = Date.now();
@@ -215,15 +218,15 @@ console.log('§7 THE FOLLOW (r6930 F3 / F5): one act in flight a row, the deadli
     const S = await service({ opts: { actMs: 800 } });
     api.seen = []; api.next = ['hang']; clock += 10;
     const p1 = post(S.port, ask('ada'));
-    await wait(150); clock += 1;
+    await settleOn(() => api.seen.length === 1); clock += 1;   // r7018 should: a held hand-off, never a sleep
     const second = await post(S.port, ask('ada'));
     const first = await p1;
     ok(api.seen.length === 1 && same(reply(second), { state: 'maybe' }) && same(reply(first), { state: 'maybe' }), 'one act IN FLIGHT a row: a second ask while the first hangs makes NO second platform call and is told «maybe»', { calls: api.seen.length, second: reply(second) });
-    const noGuard = await mutantScript([["    if (inflight.has(row.who)) return reply(res, MAYBE);\n", '']], 'no in-flight guard');
+    const noGuard = await mutantScript([["    if (inflight.has(row.who)) { P.unsent(memory, record, row, d.sentAt, d.epoch); return reply(res, MAYBE); }\n", '']], 'no in-flight guard');
     const R = await service({ opts: { actMs: 800 }, create: noGuard });
     api.seen = []; api.next = ['hang', 'hang']; clock += 10;
     const q1 = post(R.port, ask('bob'));
-    await wait(150); clock += 1;
+    await settleOn(() => api.seen.length === 1); clock += 1;
     await post(R.port, ask('bob')); await q1;
     ok(api.seen.length === 2, 'RED: without the in-flight guard the same two asks make TWO platform calls', api.seen.length);
   }
@@ -255,6 +258,55 @@ console.log('§7 THE FOLLOW (r6930 F3 / F5): one act in flight a row, the deadli
     const R = await service({ create: noCap });
     const big = await post(R.port, 'x'.repeat(W.REQUEST_MAX + 100));
     ok(big.status === 200, 'RED: without the 1 KiB cap an oversized body is READ and answered (the real script cuts it, §3)', big.status);
+  }
+  // r7018's MUST: AN ACT IS COUNTED WHEN IT IS SENT
+  {
+    const rec2 = recordOf({ rate: { n: 2, minutes: 10 } });
+    const S = await service({ files: { '/etc/release-record/record.json': rec2 }, opts: { actMs: 800 } });
+    api.seen = []; api.next = ['hang', 200]; clock += 10;
+    const p1 = post(S.port, ask('ada'));
+    await settleOn(() => api.seen.length === 1); clock += 1;
+    const again = await post(S.port, ask('ada'));
+    clock += 1;
+    const next = await post(S.port, ask('bob'));
+    await p1;
+    ok(same(reply(again), { state: 'maybe' }) && same(reply(next), { state: 'released' }) && api.seen.length === 2, 'r7018: a ceiling of two, one act hung, the same pod asks again («maybe», nothing sent) — the NEXT pod still acts (one act on the wire, one place free)', { again: reply(again), next: reply(next), calls: api.seen.length });
+    const keep = await mutantScript([["    if (inflight.has(row.who)) { P.unsent(memory, record, row, d.sentAt, d.epoch); return reply(res, MAYBE); }\n", "    if (inflight.has(row.who)) { return reply(res, MAYBE); }\n"]], 'the in-flight exit keeps its place');
+    const R = await service({ files: { '/etc/release-record/record.json': rec2 }, opts: { actMs: 800 }, create: keep });
+    api.seen = []; api.next = ['hang']; clock += 10;
+    const r1 = post(R.port, ask('ada'));
+    await settleOn(() => api.seen.length === 1); clock += 1;
+    await post(R.port, ask('ada')); clock += 1;
+    const held = await post(R.port, ask('bob')); await r1;
+    ok(same(reply(held), { state: 'held' }), 'RED (r7018): an in-flight exit that keeps its place — the next pod is told «held» with ONE act on the wire', reply(held));
+    const rec1 = recordOf({ rate: { n: 1, minutes: 10 } });
+    const C = await service({ files: { '/etc/release-record/record.json': rec1, '/var/run/releaser/token': null } });
+    api.seen = []; api.next = [200]; clock += 10;
+    const miss = await post(C.port, ask('ada'));
+    C.fs['/var/run/releaser/token'] = TOKEN1; clock += 1;
+    const back = await post(C.port, ask('bob'));
+    ok(same(reply(miss), { state: 'refused', code: 'closed' }) && same(reply(back), { state: 'released' }) && api.seen.length === 1, 'r7018: a credential missing for one ask (closed, nothing sent), then present — the next ask acts under a ceiling of ONE', { miss: reply(miss), back: reply(back) });
+    const keepC = await mutantScript([["    if (!token || !ca || !HEADER_VALUE_RE.test(token)) { P.unsent(memory, record, row, d.sentAt, d.epoch); count('credential unreadable'); return reply(res, CLOSED); }", "    if (!token || !ca || !HEADER_VALUE_RE.test(token)) { count('credential unreadable'); return reply(res, CLOSED); }"]], 'the credential exit keeps its place');
+    const K = await service({ files: { '/etc/release-record/record.json': rec1, '/var/run/releaser/token': null }, create: keepC });
+    api.seen = []; clock += 10;
+    await post(K.port, ask('ada'));
+    K.fs['/var/run/releaser/token'] = TOKEN1; clock += 1;
+    const kHeld = await post(K.port, ask('bob'));
+    ok(same(reply(kHeld), { state: 'held' }), 'RED (r7018): a credential exit that keeps its place — after the credential returns every pod is held for the window', reply(kHeld));
+  }
+  // r6930 F6: «past the end» only when the reply IS closed; «released again» is its own word, never a refusal
+  {
+    const S = await service({ files: { '/etc/release-record/record.json': recordOf({ paused: true, actUntil: 1 }) } });
+    clock += 10;
+    const paused = await post(S.port, ask('ada'));
+    const T = await service();
+    api.seen = []; api.next = [200]; clock += 10;
+    await post(T.port, ask('bob')); clock += 1;
+    const again = await post(T.port, ask('bob'));
+    clock += 61000;
+    await post(S.port, 'x'); await post(T.port, 'x');
+    ok(same(reply(paused), { state: 'refused', code: 'paused' }) && !S.lines.some((l) => l.includes('past the end')) && same(reply(again), { state: 'released' }) && T.lines.some((l) => / released again 1$/.test(l)),
+      'r6930 F6: a PAUSED reply past the end counts no «past the end» line; a «released» answered again from memory is counted as «released again», never as refused', { s: S.lines, t: T.lines });
   }
   // r6930 F3: a few open connections a source, the server's own bound beside it
   {

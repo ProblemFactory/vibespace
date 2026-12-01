@@ -108,6 +108,21 @@ console.log('§2 THE DECISION — the memo\'s order (e)–(i)');
   ok(f1.id === '2026-12-b' && f1.released.has('bob') && !f1.released.has('ada') && f1.last.has('bob') && f1.acts.length === 1 && same(parsed(late), { state: 'released' }),
     'r6930 F1: a LATE reply of the old target marks NOTHING — the new target\'s memory (its id, released set, last times, count) stays whole; the old pod is still told its own answer', { id: f1.id, released: [...f1.released], acts: f1.acts.length });
   ok(same(parsed(ask(f1, RB, 'bob', T0 + 4)), { state: 'released' }), 'r6930 F1: the new target\'s released pod that asks again reads «released», never not-staged');
+  // r7018's MUST: AN ACT IS COUNTED WHEN IT IS SENT — an act decided but not sent takes its own place back
+  const us = P.memoryOf(); const ua = ask(us, R1, 'ada', T0);
+  P.unsent(us, R1, ua.act, ua.sentAt, ua.epoch);
+  ok(!!ua.act && us.acts.length === 0 && !!ask(us, R1, 'bob', T0 + 1).act, 'r7018: an act decided but NOT sent (unsent) takes its own place back — under a ceiling of one the next row acts', us.acts);
+  const noUnsent = mutant("  if (i >= 0) memory.acts.splice(i, 1);\n}", '}', 'unsent takes nothing back');
+  const nu = noUnsent.memoryOf(); const na = noUnsent.decide(nu, R1, { ok: true, who: 'ada', id: R1.id, t: T0 }, T0);
+  noUnsent.unsent(nu, R1, na.act, na.sentAt, na.epoch);
+  ok(same(W.parseReply(noUnsent.decide(nu, R1, { ok: true, who: 'bob', id: R1.id, t: T0 + 1 }, T0 + 1).reply), { state: 'held' }), 'RED (r7018): a send that never left keeps its place — the next pod is told «held» with nothing on the wire');
+  // r7018's should, A → B → A: an act out under the FIRST A never marks into the re-opened A (its own opening, by epoch)
+  const e3 = P.memoryOf();
+  const firstA = ask(e3, RA, 'ada', T0);
+  ask(e3, RB, 'bob', T0 + 1);
+  ask(e3, RA, 'bob', T0 + 2);   // a row the record holds: the re-opening of A
+  P.afterAnswer(e3, RA, firstA.act, 200, T0 + 3, firstA.sentAt, firstA.epoch);
+  ok(e3.id === '2026-12-a' && !e3.released.has('ada') && firstA.epoch !== e3.epoch, 'r7018 (should): A → B → A — the FIRST A\'s late 200 marks nothing into the re-opened A (another opening)', { epoch: e3.epoch, released: [...e3.released] });
   // reds
   const noLast = mutant("  memory.last.set(row.who, proven.t);\n", '', 'the last accepted time never kept');
   const nm = noLast.memoryOf();
@@ -123,7 +138,7 @@ console.log('§2 THE DECISION — the memo\'s order (e)–(i)');
   const am = answeredOnly.memoryOf();
   answeredOnly.decide(am, R1, { ok: true, who: 'ada', id: R1.id, t: T0 }, T0);
   ok(!!answeredOnly.decide(am, R1, { ok: true, who: 'bob', id: R1.id, t: T0 + 1 }, T0 + 1).act, 'RED (r6930 F2): a ceiling that counts only what is answered lets a second act out inside one round trip');
-  const oldMark = mutant('  const own = memory.id === record.id;\n', '  forTarget(memory, record); const own = true;\n', 'the late reply marks the old target');
+  const oldMark = mutant('  const own = memory.id === record.id && (epoch === null || memory.epoch === epoch);   // its own target AND its own opening of it\n', '  forTarget(memory, record); const own = true;\n', 'the late reply marks the old target');
   const om = oldMark.memoryOf();
   const oa = oldMark.decide(om, RA, { ok: true, who: 'ada', id: RA.id, t: T0 }, T0);
   const ob = oldMark.decide(om, RB, { ok: true, who: 'bob', id: RB.id, t: T0 + 1 }, T0 + 1); oldMark.afterAnswer(om, RB, ob.act, 200, T0 + 2, ob.sentAt);
@@ -194,6 +209,7 @@ console.log('§5 THE RENDERER — the Role, its binding and the record from ONE 
   const e = P.egressOf({ service: { ip: '10.0.0.1', port: 443 }, endpoints: [{ ip: '192.0.2.10', port: 6443 }, { ip: '2001:db8::a', port: 6443 }] }, { serviceNs: 'rollout-system', podLabel: { 'app.kubernetes.io/name': 'releaser' } });
   ok(e.ok && same(e.policy.spec.policyTypes, ['Egress']) && same(e.policy.spec.egress.map((x) => x.to[0].ipBlock.cidr), ['10.0.0.1/32', '192.0.2.10/32', '2001:db8::a/128']) && e.policy.spec.egress.every((x) => x.ports.length === 1 && x.ports[0].protocol === 'TCP'),
     'egressOf: BOTH forms (the Service address and each endpoint), one address and one port each, nothing else (documentation addresses)', e.policy && e.policy.spec);
+  ok(['::::', '1:2:3', '12345::', '1::2::3', 'fe80::1%eth0'].every((x) => !P.ipv6Ok(x)) && ['2001:db8::a', '::1', '1:2:3:4:5:6:7:8'].every((x) => P.ipv6Ok(x)), 'r6930 F7: an IPv6 address judged WHOLE — «::::», «1:2:3», «12345::», two «::» and a zone are no address');
   ok(!P.egressOf({ service: { ip: '10.0.0.1', port: 443 }, endpoints: [] }, { serviceNs: 'rollout-system', podLabel: { a: 'b' } }).ok && !P.egressOf({ service: { ip: '10.0.0.0/8', port: 443 }, endpoints: [{ ip: '10.0.0.2', port: 443 }] }, { serviceNs: 'rollout-system', podLabel: { a: 'b' } }).ok && !P.egressOf({ service: { ip: '10.0.0.1', port: 0 }, endpoints: [{ ip: '10.0.0.2', port: 443 }] }, { serviceNs: 'rollout-system', podLabel: { a: 'b' } }).ok,
     'egressOf refuses one form alone, a range for an address, a port that is not one');
 }

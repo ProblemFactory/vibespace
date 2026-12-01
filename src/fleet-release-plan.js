@@ -38,7 +38,7 @@ const RATE_N_MAX = 1000, RATE_MINUTES_MAX = 1440;
 /** THE SERVICE's OWN LOG WORDS — closed: a line for an ACT only (its outcome), the service's own states, and a COUNT a minute
  *  of the callers refused before any act (r6845 (d): a flood never fills a disk or buries the acts) */
 const LOG_WORDS = Object.freeze(['released', 'maybe', 'not-staged', 'closed', 'gone', 'held',
-  'started', 'record unreadable', 'past the end: close me', 'no platform address', 'credential unreadable', 'refused a minute']);
+  'started', 'record unreadable', 'past the end: close me', 'no platform address', 'credential unreadable', 'refused a minute', 'released again']);
 
 const bad = (why) => Object.freeze({ ok: false, why });
 const isPlain = (o) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.getPrototypeOf(o) === Object.prototype;
@@ -89,9 +89,11 @@ function rowOf(record, who) { return (record && record.rows.find((x) => x.who ==
  *  row, and the acts ON THE WIRE for the ceiling (r6930 F2: each send counts from the moment it is sent — in flight, answered
  *  200 or of an unknown outcome — and leaves the count only when the platform's answer says it did NOT land). A new id (the
  *  owner's next target) starts it empty; so does a restart of the service (it keeps no file). */
-function memoryOf() { return { id: null, released: new Set(), unknown: new Set(), last: new Map(), acts: [] }; }
+function memoryOf() { return { id: null, epoch: 0, released: new Set(), unknown: new Set(), last: new Map(), acts: [] }; }
+/** a new target id empties the memory and opens a new EPOCH (r7018's should: A → B → A — an act out under the FIRST A never marks
+ *  into the re-opened A) */
 function forTarget(memory, record) {
-  if (memory.id !== record.id) { memory.id = record.id; memory.released.clear(); memory.unknown.clear(); memory.last.clear(); memory.acts.length = 0; }
+  if (memory.id !== record.id) { memory.id = record.id; memory.epoch += 1; memory.released.clear(); memory.unknown.clear(); memory.last.clear(); memory.acts.length = 0; }
   return memory;
 }
 /** the reply's TEXT, from the wire's ONE builder (its closed lists; no word typed here) */
@@ -118,7 +120,15 @@ function decide(memory, record, proven, now) {
     if (memory.acts.length >= record.rate.n) return say('held');
   }
   memory.acts.push({ at: now, who: row.who });   // r6930 F2: counted while it is on the wire
-  return Object.freeze({ act: row, sentAt: now });
+  return Object.freeze({ act: row, sentAt: now, epoch: memory.epoch });
+}
+/** r7018's MUST: AN ACT IS COUNTED WHEN IT IS SENT — an act decided but NOT sent (the service answers it with nothing sent: the
+ *  same pod's act still in flight, an address that is not one, a credential that cannot be read or carried) takes its own
+ *  entry back, by the same exact match a «did not land» answer uses */
+function unsent(memory, record, row, sentAt, epoch = null) {
+  if (memory.id !== record.id || (epoch !== null && memory.epoch !== epoch)) return;
+  const i = memory.acts.findIndex((x) => x.who === row.who && x.at === sentAt);
+  if (i >= 0) memory.acts.splice(i, 1);
 }
 
 /** a JSON Pointer's reference token (RFC 6901): «~» → «~0», «/» → «~1» */
@@ -140,12 +150,12 @@ function actOf(record, row) {
 
 /** THE PLATFORM's ANSWER → the closed reply and the log word, the memory marked. `status` is the HTTP status, or null for no
  *  answer (a timeout, a cut, a refused connection). Every status but 200 is «not released». */
-function afterAnswer(memory, record, row, status, now, sentAt = null) {
+function afterAnswer(memory, record, row, status, now, sentAt = null, epoch = null) {
   // r6930 F1: a reply is marked ONLY into the memory of ITS OWN target — an act in flight under the record read at its start
   // never moves the memory back to that old target (the new target's released set, last times and count stay whole)
-  const own = memory.id === record.id;
+  const own = memory.id === record.id && (epoch === null || memory.epoch === epoch);   // its own target AND its own opening of it
   const who = row.who;
-  const notLanded = () => { if (!own) return; const i = memory.acts.findIndex((x) => x.who === who && x.at === sentAt); if (i >= 0) memory.acts.splice(i, 1); };   // F2: it leaves the count
+  const notLanded = () => { if (own) unsent(memory, record, row, sentAt, epoch); };   // F2: it leaves the count
   if (status === 200) {
     if (own) { memory.released.add(who); memory.unknown.delete(who); }   // its send was counted when it left
     return Object.freeze({ ...say('released'), log: 'released' });
@@ -189,8 +199,19 @@ function rightsOf({ id, ns, rows, paused = false, rate, actUntil }, { serviceNs,
 function hostCidr(ip) {
   const s = String(ip || '');
   if (/^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$/.test(s)) return `${s}/32`;
-  if (/^[0-9a-f:]{2,39}$/i.test(s) && s.includes(':') && (s.match(/::/g) || []).length <= 1) return `${s.toLowerCase()}/128`;
+  if (ipv6Ok(s)) return `${s.toLowerCase()}/128`;
   return null;
+}
+/** r6930 F7: an IPv6 address in its text form, judged whole — eight groups of 1–4 hex, or fewer around ONE «::» (no zone, no
+ *  embedded IPv4): «::::», «1:2:3» or «12345::» are no address */
+function ipv6Ok(s) {
+  if (!/^[0-9a-f:]{2,39}$/i.test(s)) return false;
+  const dbl = s.split('::');
+  if (dbl.length > 2) return false;
+  const grp = (t) => (t === '' ? [] : t.split(':'));
+  const parts = dbl.length === 2 ? [...grp(dbl[0]), ...grp(dbl[1])] : grp(s);
+  if (!parts.every((g) => /^[0-9a-f]{1,4}$/i.test(g))) return false;
+  return dbl.length === 2 ? parts.length <= 7 : parts.length === 8;
 }
 const portOk = (p) => Number.isSafeInteger(p) && p >= 1 && p <= 65535;
 /** THE EGRESS TOWARD THE CLUSTER's API (r6845 (2): rendered by the owner's commands, both forms) — the owner's values
@@ -213,5 +234,5 @@ function egressOf({ service, endpoints } = {}, { serviceNs, podLabel } = {}) {
 
 module.exports = {
   BUILT_FOR, ROLE, RECORD_KEY, RECORD_KEYS, ROW_KEYS, LABEL_RE, ROWS_MAX, LOG_WORDS,
-  recordOf, rowOf, memoryOf, decide, actOf, afterAnswer, rightsOf, egressOf, pointerToken, hostCidr,
+  recordOf, rowOf, memoryOf, decide, unsent, actOf, afterAnswer, rightsOf, egressOf, pointerToken, hostCidr, ipv6Ok,
 };

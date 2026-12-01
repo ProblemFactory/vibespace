@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { anchored } from './scratch.mjs';   // §113: the scratch import first (after node's own)
+import './scratch.mjs';   // §113: the scratch import first (after node's own); r6930 F6: no unused binding
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 

@@ -1375,3 +1375,6 @@ A restart ended it ⇒ the delivery resumes it (one turn, through the one line, 
     binding stands.
 - **THE PROVABLE OFF:** close scales the service to 0 AND deletes the binding and the Role. Scaling to zero alone removes the
   running holder, not the right.
+- **A COPY AFTER A RESTART (r6930 F6):** the service keeps no file, so after a restart its memory of the last accepted time is
+  gone. A copy of a signed request sent again inside its 120 s window can cause only the same un-pause of the same pod, or a
+  422 (that pod is already un-paused). Nothing else.
