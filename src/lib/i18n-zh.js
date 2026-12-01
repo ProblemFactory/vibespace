@@ -16811,4 +16811,6 @@ export default {
   "Refused — the agent is told on its next try": "已拒绝——智能体下一次尝试时会被告知",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
   'No stop was sent to «{name}» on {machine}: its start was never recorded — if it still runs there, end it on that machine.': '没有向 {machine} 上的「{name}」发送停止：它的启动从未被记录——如果它仍在那里运行，请在那台机器上结束它。',   // B-0bd4 U0 (lane bl-chat-c, r6725 / r6796 (2)): a stop refused — the record holds no birth; only what is known
   "Linked VibeSpace link secret": "关联 VibeSpace 的链接密钥",   // row B-98ea (lane bl-tests-chrome): the Vault window's head of a peer-link entry
+  "Let a linked VibeSpace be reached on a private address": "允许在私有地址上访问关联的 VibeSpace",   // row B-98ea lane B: the private-address setting
+  "ON: this VibeSpace may ask a linked VibeSpace whose address is private (a cluster-internal or home network). OFF (the default): only a public address is asked.": "开启：这个 VibeSpace 可以访问地址为私有地址（集群内部或家庭网络）的关联 VibeSpace。关闭（默认）：只访问公共地址。",   // row B-98ea lane B: the private-address setting
 };

@@ -1114,6 +1114,13 @@ const SETTINGS_SCHEMA = {
     tier: 'advanced',
     category: t('Session'), liveApply: true,
   },
+  'peerLinks.privateAddresses': {   // row B-98ea unit 1 (lane bl-tests-chrome): the asking side's ONE allowPrivate (src/server/browser-peer-client.js)
+    tier: 'advanced',
+    type: 'boolean', default: false, category: t('Session'),
+    label: t('Let a linked VibeSpace be reached on a private address'),
+    description: t('ON: this VibeSpace may ask a linked VibeSpace whose address is private (a cluster-internal or home network). OFF (the default): only a public address is asked.'),
+    liveApply: true,
+  },
   'agentd.autoGraduate': {
     tier: 'advanced',
     type: 'boolean', default: true, category: t('Session'),

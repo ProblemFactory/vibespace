@@ -16810,4 +16810,6 @@ export default {
   "Refused — the agent is told on its next try": "拒否しました — エージェントには次の試みで伝えられます",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
   'No stop was sent to «{name}» on {machine}: its start was never recorded — if it still runs there, end it on that machine.': '{machine} の「{name}」に停止は送られていません：起動が記録されていません — まだそこで動いているなら、そのマシンで終了してください。',   // B-0bd4 U0 (lane bl-chat-c, r6725 / r6796 (2)): a stop refused — the record holds no birth; only what is known
   "Linked VibeSpace link secret": "リンク済み VibeSpace のリンクシークレット",   // row B-98ea (lane bl-tests-chrome): the Vault window's head of a peer-link entry
+  "Let a linked VibeSpace be reached on a private address": "リンク先の VibeSpace にプライベートアドレスで接続する",   // row B-98ea lane B: the private-address setting
+  "ON: this VibeSpace may ask a linked VibeSpace whose address is private (a cluster-internal or home network). OFF (the default): only a public address is asked.": "オン：この VibeSpace は、アドレスがプライベート（クラスター内部や家庭のネットワーク）のリンク先 VibeSpace に依頼できます。オフ（既定）：公開アドレスだけに依頼します。",   // row B-98ea lane B: the private-address setting
 };

@@ -1,0 +1,33 @@
+'use strict';
+// THE PERSON's DOORS OF THE ASKING SIDE (row B-98ea unit 1, lane B — lane bl-tests-chrome, 主开发 r6914 / r6922). Cookie doors of the
+// person's own page: every bearer is refused BY NAME (`owner_only`, the release's one verdict src/write-origin.js ownerPageWhy) —
+// a link is made, used and removed by a person's press, never by an agent.
+//   GET    /api/browser/peer-links          → { links: [ {id, name, address, host, asks, verbs, addedAt, last} ], unread? }
+//   POST   /api/browser/peer-links/check    { code } → { ok, name, address, host, expiresAt, own } — THE PASTE ONLY DECODES: nothing
+//                                            is fetched because a text arrived (the name and the address are the other side's own words)
+//   POST   /api/browser/peer-links          { code } → { ok, link } — «Add»: the press that asks (the link secret sealed first; this
+//                                            side's row written only on the other side's 200; a locked vault refuses vault_locked)
+//   DELETE /api/browser/peer-links/:id      → { ok, removed, note } — «Remove»: this side's copy and its vault entry; the other side keeps
+//                                            its row until its owner ends it (said)
+const WO = require('../write-origin.js');
+
+const STATUS = Object.freeze({ vault_locked: 409, peer_links_unread: 503, too_many_links: 409, no_such_link: 404, not_written: 503, outcome_unknown: 502, too_old: 502, not_sealed: 503, not_minted: 500, v_unknown: 502 });
+
+function register(app, { client } = {}) {
+  const owner = (req, res) => {
+    const why = WO.ownerPageWhy(req);
+    if (!why) return true;
+    res.status(403).json({ ok: false, code: 'owner_only', error: why === 'bearer'
+      ? 'a linked VibeSpace is added, listed and removed from the person\'s own page only — a token caller is refused here'
+      : 'a linked VibeSpace is added, listed and removed from the person\'s own signed-in page only' });
+    return false;
+  };
+  const code = (req) => (req.body && typeof req.body.code === 'string' ? req.body.code : '');
+  const answer = (res, r) => res.status(r && r.ok ? 200 : (STATUS[r && r.code] || 400)).json(r);
+  app.get('/api/browser/peer-links', (req, res) => { if (!owner(req, res)) return; res.json(client.list()); });
+  app.post('/api/browser/peer-links/check', (req, res) => { if (!owner(req, res)) return; answer(res, client.decode(code(req))); });
+  app.post('/api/browser/peer-links', async (req, res) => { if (!owner(req, res)) return; try { answer(res, await client.add(code(req))); } catch (e) { res.status(500).json({ ok: false, code: 'not_written', error: e && e.message }); } });
+  app.delete('/api/browser/peer-links/:id', async (req, res) => { if (!owner(req, res)) return; try { answer(res, await client.remove(req.params.id)); } catch (e) { res.status(500).json({ ok: false, code: 'not_written', error: e && e.message }); } });
+}
+
+module.exports = { register, STATUS };

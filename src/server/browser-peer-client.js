@@ -1,0 +1,194 @@
+'use strict';
+// THE ASKING SIDE OF A LINKED VIBESPACE (row B-98ea unit 1, lane B — lane bl-tests-chrome, 主开发 r6914 / r6922 / r6996; the memo
+// int359/board/cross-instance-profiles/memo-1.md «theForm», «oneCommandEndToEnd», «theLaws»). This hub (B) ASKS; the other
+// instance (A) owns the profile and runs the driver. A never dials B and holds nothing of B's: every request goes from here,
+// through the egress fence (src/egress-fence.js — the name resolved once, the address judged, no redirect followed).
+//   · THE PASTE ONLY DECODES (decode): commit 1's PURE decodeCode; nothing is fetched because a text arrived.
+//   · THE PRESS ASKS (add — a person's press, a cookie door): this hub makes the 32-byte link secret, SEALS it as a vault entry of
+//     the kind peer-link (no reveal, no agent door — src/vault-kinds.js) BEFORE anything leaves, POSTs {v:1, nonce, proof:
+//     sha256(secret), name} to A's pair door, and writes its row ONLY on A's 200. A refusal or a lost answer drops the entry and
+//     writes no row; a lost one says the outcome is unknown (the code is single use: Remove forgets this side's copy, and a NEW
+//     code from the other side is needed — r6922 (a)). A locked vault refuses `vault_locked` by name; nothing is queued, nothing sent.
+//   · THE ASK (ask — an agent's command, judged first): refused HERE by name, nothing sent — no such link, the vault locked, an
+//     ask A did not state (`peer_ask_unstated`), a verb outside commit 1's PURE table or outside the verbs A stated
+//     (`peer_verb_refused`); then ONE fenced request with the link secret as its bearer, the `command` bound set for a command
+//     (75 s, 512 KiB — the longest a turn waits on one ask; the loop is never held). B never retries by itself.
+//   · THE ANSWER TURNS TOWARD AN AGENT HERE ONLY (peerRunText / peerProfileLine / peerRefusalText): every string A supplied is
+//     another party's text and passes THE belt (src/peer-text.js toAgentText); a code becomes THIS side's sentence (commit 1's
+//     CODE_WORDS; an unknown one «refused by the linked VibeSpace (code …)»).
+// THIS SIDE's COPY of a link lives in ITS OWN store (data/peer-link-copies.json, r6922 (5)): ONE writer (this module) through the
+// store writer, off the loop; read once at the start through the hold (an unread or torn file is HELD, never replaced). It holds
+// the link's id, the other side's stated name, its address and the asks / verbs / limits it stated — NEVER the link secret, which
+// lives in the vault entry alone. data/peer-links.json is the owning side's, with its own writer.
+const path = require('path');
+const crypto = require('crypto');
+const fs = require('fs');
+const SR = require('../store-read.js');
+const HOLD = require('../store-read-hold.js');
+const { SyncStore } = require('../sync-store.js');
+const PL = require('../peer-link.js');
+const PV = require('../browser-peer-verbs.js');
+const GM = require('../grant-model.js');
+const EF = require('../egress-fence.js');
+const { toAgentText } = require('../peer-text.js');
+
+const FILE_NAME = 'peer-link-copies.json';
+const ENTRY_PREFIX = 'peer-link:';
+const OUT_MAX = 64 * 1024;          // a command's text toward an agent: the belt's block bound, a said cut line
+const LINKS_MAX = 16;               // this side's copies at most (a person adds each by a press)
+const LIST_MAX = 40;                // the asks / verbs a link may state
+const HANDLE_RE = /^peer:(pl-[0-9a-f]{8})\/(bp-[0-9a-f]{8})$/;   // a pointer to a profile of a linked VibeSpace — never a local label
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const str = (v, max = 200) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
+const SHAPE = (v) => isObj(v) && (v.links === undefined || Array.isArray(v.links));
+const refused = (code, error, extra = {}) => ({ ok: false, code, error, ...extra });
+
+/** a handle `peer:<link id>/<profile id>` → { link, profile } | null */
+function handleOf(h) { const m = HANDLE_RE.exec(String(h || '')); return m ? { link: m[1], profile: m[2] } : null; }
+
+/** THE BELT ROWS (scripts/test-peer-text-census.mjs): every string the linked VibeSpace supplied, toward an agent */
+function peerRunText(out) { return toAgentText(String(out == null ? '' : out), { max: OUT_MAX, kind: 'block' }); }
+function peerProfileLine({ label, aName, handle }) { return `${handle}  «${toAgentText(label, { kind: 'line' })}» of ${toAgentText(aName, { kind: 'line' })} (linked VibeSpace)`; }
+function peerRefusalText(code, { aName = '' } = {}) {
+  const w = PL.wordsOf(code);
+  const said = w.params ? String(w.key).replace(/\{(\w+)\}/g, (m, k) => (w.params[k] !== undefined ? w.params[k] : m)) : w.key;
+  return toAgentText(`${said}${aName ? ` (${aName})` : ''}`, { kind: 'line' });
+}
+
+class PeerCopiesSync extends SyncStore {
+  constructor(wss) { super('peer-link-copies', null, wss, { clientWrites: false }); }
+  flush() { /* the store writer owns the file */ }
+}
+
+function create({ dataDir, wss = { clients: new Set() }, vault = () => null, writer = null, fetch = EF.fenceFetch, rand = () => crypto.randomBytes(32),
+  now = Date.now, allowPrivate = () => false, ownName = () => 'VibeSpace', log = console } = {}) {
+  if (!dataDir) throw new Error('browser-peer-client: dataDir is required');
+  const FILE = path.join(dataDir, FILE_NAME);
+  const rows = new Map();   // id → { id, name, address, asks, verbs, limits, addedAt, entry, last }
+  const kept = [];          // rows this release cannot read: kept, written back, never served
+  const sync = new PeerCopiesSync(wss);
+  const W = () => writer || require('../store-writer.js').storeWriter();
+  const hold = HOLD.create({
+    file: FILE, valid: SHAPE, code: 'peer_links_unread', aside: (mark) => FILE + '.corrupt-' + mark,
+    words: (h) => `VibeSpace cannot read its linked VibeSpaces right now (${h.code}); it reads them again by itself every few minutes. Nothing is written over them, and an add or a removal waits until they read`,
+    log: (s) => { try { log.warn('[peer-links] ' + s); } catch { } },
+    onLift: (v) => { load(v); },
+  });
+  const listOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x && x.length <= 80).slice(0, LIST_MAX) : []);
+  function fromDisk(r) {
+    if (!isObj(r) || !GM.PEER_LINK_RE.test(String(r.id || '')) || typeof r.address !== 'string' || typeof r.entry !== 'string' || !r.entry.startsWith(ENTRY_PREFIX)) return null;
+    return { id: r.id, name: str(r.name, PL.NAME_MAX), address: str(r.address, PL.URL_MAX), asks: listOf(r.asks).filter((a) => PL.ASKS.includes(a)), verbs: listOf(r.verbs), limits: isObj(r.limits) ? r.limits : {}, addedAt: Number(r.addedAt) || 0, entry: r.entry, last: isObj(r.last) ? r.last : null };
+  }
+  const pub = (r) => ({ id: r.id, name: r.name, address: r.address, host: (() => { try { return new URL(r.address).host; } catch { return ''; } })(), asks: [...r.asks], verbs: [...r.verbs], addedAt: r.addedAt, last: r.last });
+  function load(doc) {
+    for (const id of rows.keys()) sync.delete(id);
+    rows.clear(); kept.length = 0;
+    for (const r of (doc && Array.isArray(doc.links) ? doc.links : [])) { const row = fromDisk(r); if (row) rows.set(row.id, row); else kept.push(r); }
+    for (const r of rows.values()) sync.set(r.id, pub(r));
+  }
+  function readStore() {
+    let read; try { read = { text: fs.readFileSync(FILE, 'utf8') }; } catch (error) { read = { error }; }
+    const a0 = SR.storeAnswer(read, { valid: SHAPE });
+    return hold.start(a0) === 'data' ? a0.value : null;
+  }
+  load(readStore());
+  const docOf = () => JSON.stringify({ v: 1, links: [...rows.values(), ...kept], syncVersion: sync.version }, null, 1);
+  function land() {
+    try {
+      W().dirty(FILE, { name: 'peer-link-copies.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), produce: docOf, onWritten: (ok, e) => { if (!ok && e && e.code === 'EEXIST') hold.appeared(); } });
+      return Promise.resolve(W().durable(FILE)).then((ok) => ok !== false, () => false);
+    } catch (e) { try { log.warn(`[peer-links] not handed to the store writer (${e && e.message}) — kept in memory`); } catch { } return Promise.resolve(false); }
+  }
+  const unread = () => (hold.held && hold.held() ? hold.words() : null);
+  const V = () => { try { return vault(); } catch { return null; } };
+  const lockedRefusal = () => refused('vault_locked', 'This VibeSpace\'s vault is locked: unlock it, then try again — nothing was sent');
+  const sealed = (r) => r && r.ok === true;
+  const isLocked = (r) => r && /vault_locked|vault_not_set_up/.test(String(r.code || ''));
+
+  /** THE PASTE: decode only — what it shows is the other side's own words, said so; nothing is fetched */
+  function decode(code) {
+    const d = PL.decodeCode(code, { now: now() });
+    if (!d.ok) return refused(d.code, PL.wordsOf(d.code).key);
+    return { ok: true, name: d.m, address: d.u, host: d.host, expiresAt: d.e, own: true };
+  }
+
+  /** THE PRESS «Add»: seal first, ask once, write only on the other side's 200 */
+  async function add(code) {
+    if (!hold.writable('an add')) return refused('peer_links_unread', unread() || 'the linked VibeSpaces cannot be read right now; nothing was written');
+    if (rows.size >= LINKS_MAX) return refused('too_many_links', `at most ${LINKS_MAX} linked VibeSpaces`);
+    const d = PL.decodeCode(code, { now: now() });
+    if (!d.ok) return refused(d.code, PL.wordsOf(d.code).key);
+    const v = V();
+    if (!v) return lockedRefusal();
+    const secret = PL.LINK_SECRET_PREFIX + Buffer.from(rand()).toString('base64url');
+    if (!PL.LINK_SECRET_RE.test(secret)) return refused('not_minted', 'a link secret could not be made; nothing was sent');
+    const entry = ENTRY_PREFIX + d.n.slice(0, 16);
+    let put; try { put = v.secretPut(entry, secret, { prov: 'minted', label: `linked VibeSpace ${d.host}` }); } catch (e) { put = { ok: false, code: (e && e.message) || 'unwritable' }; }
+    if (!sealed(put)) return isLocked(put) ? lockedRefusal() : refused('not_sealed', `the link secret could not be sealed (${put && put.code}); nothing was sent`);
+    const proof = crypto.createHash('sha256').update(secret).digest('hex');
+    const drop = () => { try { v.secretDrop(entry); } catch { } };
+    let r; try { r = await fetch(`${d.u}/api/peer-link/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ v: PL.V, nonce: d.n, proof, name: str(ownName(), PL.NAME_MAX) }), allowPrivate: allowPrivate() === true }); } catch (e) { r = { ok: false, code: 'refused', error: e && e.message, sent: false }; }
+    if (!r || !r.ok) {
+      drop();
+      if (r && r.code === 'lost') return refused('outcome_unknown', 'The other VibeSpace did not answer after the request left: whether the link was made is unknown. Nothing was kept here. The code works once — ask its owner for a NEW code to try again.');
+      let j = null; try { j = r && r.body ? JSON.parse(r.body) : null; } catch { j = null; }
+      if (r && (r.status === 404 || r.status === 401) && !(j && j.code)) return refused('too_old', PL.wordsOf('too_old').key);
+      return refused((j && typeof j.code === 'string' && j.code) || (r && r.code) || 'pair_refused', PL.wordsOf((j && j.code) || (r && r.code) || 'pair_refused').key);
+    }
+    let j = null; try { j = JSON.parse(r.body); } catch { j = null; }
+    if (!isObj(j) || j.v !== PL.V || !GM.PEER_LINK_RE.test(String(j.link || '')) || rows.has(j.link)) { drop(); return refused('v_unknown', PL.wordsOf('v_unknown').key); }
+    const row = { id: j.link, name: str(j.name, PL.NAME_MAX) || d.m, address: d.u, asks: listOf(j.asks).filter((a) => PL.ASKS.includes(a)), verbs: listOf(j.verbs), limits: isObj(j.limits) ? j.limits : {}, addedAt: now(), entry, last: null };
+    rows.set(row.id, row); sync.set(row.id, pub(row));
+    const landed = await land();
+    return landed ? { ok: true, link: pub(row) } : { ok: false, code: 'not_written', link: pub(row), error: 'kept, but not yet on disk: VibeSpace writes it again by itself' };
+  }
+
+  /** «Remove»: this side's copy and its vault entry go; the other side's row stays until its owner ends it */
+  async function remove(id) {
+    if (!hold.writable('a removal')) return refused('peer_links_unread', unread() || 'nothing was written');
+    const r = rows.get(String(id));
+    if (!r) return refused('no_such_link', 'no linked VibeSpace by that id');
+    const v = V();
+    if (v) { try { v.secretDrop(r.entry); } catch { } }
+    rows.delete(r.id); sync.delete(r.id);
+    const landed = await land();
+    return { ok: landed, removed: r.id, ...(landed ? {} : { code: 'not_written' }), note: `${r.name} keeps its row until its owner ends it` };
+  }
+
+  /** ONE ASK of the linked VibeSpace (judged here first; nothing is sent on a local refusal) */
+  async function ask(id, what, { conversation, profile = null, argv = null } = {}) {
+    const r = rows.get(String(id));
+    if (!r) return refused('no_such_link', 'no linked VibeSpace by that handle');
+    if (!PL.ASKS.includes(what) || !r.asks.includes(what)) return refused('peer_ask_unstated', `${r.name} did not state that it answers «${what}»: nothing was asked`);
+    if (what === 'browser.run') {
+      const pv = PV.peerVerdict(argv);
+      if (!pv || !pv.ok) return refused('peer_verb_refused', (pv && (pv.error || pv.why)) || 'that command is not one a linked VibeSpace runs');
+      const verb = String(pv.verb || '');   // the verb is the command's first word (commit 1's table: no flag before it)
+      if (!r.verbs.includes(verb)) return refused('peer_verb_refused', `${r.name} did not state that it runs «${verb}»: nothing was asked`);
+    }
+    const v = V();
+    if (!v) return lockedRefusal();
+    let g; try { g = v.secretGet(r.entry); } catch (e) { g = { ok: false, code: e && e.message }; }
+    if (!g || !g.ok) return isLocked(g) ? lockedRefusal() : refused('no_link_secret', 'this side\'s link secret cannot be read: Remove the link and add it again');
+    if (!g.value) return refused('no_link_secret', 'this side\'s link secret is gone: Remove the link and add it again');
+    const bearer = Buffer.from(g.value).toString('utf8'); try { g.value.fill(0); } catch { }
+    const body = JSON.stringify({ v: PL.V, ask: what, conversation: { key: str(conversation && conversation.key, 200), name: str(conversation && conversation.name, 80) }, ...(profile ? { profile } : {}), ...(argv ? { argv } : {}) });
+    let a; try { a = await fetch(`${r.address}/api/peer-link/ask`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body, bounds: what === 'browser.run' ? 'command' : 'reply', allowPrivate: allowPrivate() === true }); } catch (e) { a = { ok: false, code: 'refused', sent: false, error: e && e.message }; }
+    r.last = { at: now(), outcome: a && a.ok ? 'answered' : (a && a.code) || 'refused' }; sync.set(r.id, pub(r));
+    if (a && a.code === 'lost') return refused('outcome_unknown', 'the command may or may not have run on the page; take a snapshot before repeating it');
+    let j = null; try { j = a && a.body ? JSON.parse(a.body) : null; } catch { j = null; }
+    if (!a || (!a.ok && !isObj(j))) return refused((a && a.code) || 'unreachable', (a && a.sent === false) ? `${r.name} could not be reached (${(a && a.error) || 'no answer'}) — nothing ran there` : 'the command may or may not have run on the page; take a snapshot before repeating it');
+    if (!isObj(j) || j.ok !== true) return refused((j && typeof j.code === 'string' && j.code) || 'refused', peerRefusalText((j && j.code) || 'refused', { aName: r.name }));
+    return { ok: true, code: typeof j.code === 'number' ? j.code : 0, out: what === 'browser.run' ? peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true };
+  }
+
+  return {
+    decode, add, remove, ask, handleOf,
+    list: () => ({ links: [...rows.values()].map(pub), ...(unread() ? { unread: unread() } : {}) }),
+    get: (id) => { const r = rows.get(String(id)); return r ? pub(r) : null; },
+    health: () => ({ readable: !unread(), rows: rows.size, unreadable: kept.length }),
+    sync, file: FILE,
+  };
+}
+
+module.exports = { create, handleOf, peerRunText, peerProfileLine, peerRefusalText, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX };

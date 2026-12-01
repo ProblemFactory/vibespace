@@ -1919,6 +1919,27 @@ function displayNoteOf(browser, since) {
   const note = require('../browser-display.js').agentNote(d);
   return note ? { displayNote: note } : {};
 }
+// row B-98ea unit 1, lane B (lane bl-tests-chrome, 主开发 r6914 / r6922): THE ASKING SIDE's AGENT DOOR — one command of a profile a
+// linked VibeSpace owns, named by its handle `peer:<link>/<profile>` (a POINTER, never a profile record here). ONLY a conversation's
+// own token asks: a job's token, an automation key or any other bearer is refused BY NAME, the refusal naming this door (r6922 (b)).
+// The client (src/server/browser-peer-client.js) refuses locally first (no such link, the vault locked, an ask or a verb the linked
+// VibeSpace did not state, a verb outside the PURE table) and sends nothing then; its answer reaches the agent through the belt.
+let peerClient = null;
+function setPeerClient(c) { peerClient = c || null; }
+const PEER_STATUS = Object.freeze({ no_such_link: 404, vault_locked: 409, peer_ask_unstated: 409, peer_verb_refused: 403, no_link_secret: 409, outcome_unknown: 502, unreachable: 502 });
+router.post('/api/agent/browser/peer-run', async (req, res) => {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || '';
+  if (!token.startsWith('vsst_')) return res.status(403).json({ ok: false, code: 'peer_conversation_only', error: 'only a conversation\'s own token asks a linked VibeSpace: POST /api/agent/browser/peer-run refuses a job\'s token, an automation key and any other bearer' });
+  const f = askerOf(req);
+  if (!f || !f.session) return res.status(401).json({ ok: false, code: 'unauthorized', error: 'unknown session token' });
+  if (!peerClient) return res.status(503).json({ ok: false, code: 'peer_links_off', error: 'linked VibeSpaces are not wired on this hub' });
+  const h = peerClient.handleOf(req.body && req.body.handle);
+  if (!h) return res.status(400).json({ ok: false, code: 'not_a_peer_handle', error: 'a linked profile is named peer:<link>/<profile>' });
+  const argv = Array.isArray(req.body && req.body.argv) ? req.body.argv.map(String) : [];
+  const conversation = { key: String((f.conversationKeys || [])[0] || ''), name: String((f.session && (f.session.title || f.session.name)) || '') };
+  let a; try { a = await peerClient.ask(h.link, 'browser.run', { conversation, profile: h.profile, argv }); } catch (e) { a = { ok: false, code: 'unreachable', error: (e && e.message) || 'the ask broke off' }; }
+  res.status(a && a.ok ? 200 : (PEER_STATUS[a && a.code] || 409)).json(a);
+});
 router.post('/api/agent/browser/resolve', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
@@ -3066,4 +3087,4 @@ router.post('/api/agent/browser/site-hint', (req, res) => {
   try { res.json({ hint: k.addSiteHint({ host: req.body?.site || req.body?.url, tier: req.body?.tier, backend: req.body?.backend, why: req.body?.why, by: 'agent' }) }); } catch (e) { fail(res, e); }
 });
 
-module.exports = { passkeyStatusReply /* r3632 */, router, setup, fail, AGENT_PATH_WORDS, setWindowEngine, unpinProfile, pinGuardFor, healDanglingPins, pinHoldersOf, releaseProfile, convertPinnedDirs, keyForPickedSession, exceptKeyForPicked, sessionFacts, pinAnswer, STATUS, foreignOf, dialogAnswerFor, dialogTargetFor, endVerb /* row B-98ea (主开发 r6996): lane A's in-process door reads the route's own helpers, never a copy */ }; // + "Who can use it": the ONE resolver of a picked live session (the trace routes' PATCH calls it) // lane S2: the delete's refuse-or-warn + the one unpin (+ the boot heal); owner ruling A: Delete…'s release; the boot conversion of pre-ruling pins
+module.exports = { setPeerClient /* row B-98ea lane B */, passkeyStatusReply /* r3632 */, router, setup, fail, AGENT_PATH_WORDS, setWindowEngine, unpinProfile, pinGuardFor, healDanglingPins, pinHoldersOf, releaseProfile, convertPinnedDirs, keyForPickedSession, exceptKeyForPicked, sessionFacts, pinAnswer, STATUS, foreignOf, dialogAnswerFor, dialogTargetFor, endVerb /* row B-98ea (主开发 r6996): lane A's in-process door reads the route's own helpers, never a copy */ }; // + "Who can use it": the ONE resolver of a picked live session (the trace routes' PATCH calls it) // lane S2: the delete's refuse-or-warn + the one unpin (+ the boot heal); owner ruling A: Delete…'s release; the boot conversion of pre-ruling pins
