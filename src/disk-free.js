@@ -44,8 +44,12 @@ function diskFree(dir, { deadlineMs = 5000, statfs = null } = {}) {
   if (m.at && Date.now() - m.at < MEMO_MS) return Promise.resolve(m.v);
   const sf = statfs || (fs.promises && typeof fs.promises.statfs === 'function' ? fs.promises.statfs : null);
   if (!sf) { m.at = Date.now(); m.v = null; return Promise.resolve(null); }
+  // U1's cure (主开发 r7111): a read that NEVER answers does not stand for good — past MEMO_MS a new read may start (the old one's late
+  // answer is then ignored); meanwhile the answer is null («unread»: the walk's hold says it on its record)
+  if (m.out && Date.now() - m.outAt > MEMO_MS) m.out = null;
   if (!m.out) {
-    m.out = readOnce(key, sf).then((v) => v, () => null).then((v) => { m.v = v; m.at = Date.now(); m.out = null; return v; });
+    const p = readOnce(key, sf).then((v) => v, () => null).then((v) => { if (m.out === p) { m.v = v; m.at = Date.now(); m.out = null; } return v; });
+    m.out = p; m.outAt = Date.now();
   }
   let timer = null;
   const bound = new Promise((r) => { timer = setTimeout(() => r(null), Math.max(0, Number(deadlineMs) || 0)); if (timer.unref) timer.unref(); });

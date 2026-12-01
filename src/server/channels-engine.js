@@ -5721,6 +5721,7 @@ function create(deps = {}) {
     // lane search-card-open (.233): the vendor-search memo outlives a rebuild (options, client, disabled) but not the
     // account — a disconnect or a removal forgets it, file and all (a later sign-in may be someone else)
     if (why === 'disconnected' || why === 'removed') { forgetSearchMemo(id); forgetFeedMemo(id); }   // lane lark-search-miss: the miss memo too
+    if (why === 'removed') walkForget(id);   // U1's cure (r7111): a removed account's walk timer and memories go with it
     if (why === 'removed') { dueRestarts.delete(id); dueFailed.delete(id); dueMerging.delete(id); dueIx.delete(id); dueBuilding.delete(id); censusIx.delete(id); try { dueRechecking.delete(id); } catch { } }   // B-dfa4 cut 3c: the due index's per-account maps
     if (why === 'removed') { firstKept.heads.delete(id); rowKept.by.delete(id); }   // 主开发 r7461 (lane bl-ci's r7458 table, rows 4 and 5): the first screen's kept heads and the per-account sums of a removed account go too — read over live accounts only, never kept
     if (why === 'removed') for (const [kid, kr] of keptRows) if (kr.id === id) keptRows.delete(kid);   // 2.369.429 (主开发 r7449 (B)): a removed account's kept sets go with its other per-account maps (since B-f37d A3 its removal touches the index by key, never the whole map)
@@ -5958,6 +5959,7 @@ function create(deps = {}) {
   const WALK_HOLD_MS = 15e3;
   /** A transient failure's pauses on one conversation; past the last the conversation's walk ends, said by its code. */
   const WALK_FAIL_PAUSES = Object.freeze([60e3, 5 * 60e3, 30 * 60e3]);
+  const WALK_STILL_MAX = 2;   // U1's cure (主开发 r7111 (2)): pages that bring nothing older end that conversation's walk
   /** The conversations one walk record names by id (a window's switch adds one; the account's switch names none). */
   const WALK_SCOPE_MAX = 200;
   /** The digest's progress broadcast: at most one a this long while counts move (a state change says itself at once). */
@@ -5972,6 +5974,7 @@ function create(deps = {}) {
   const walkBusy = new Set();     // adapterId: a step in flight (one conversation at a time)
   const walkQueues = new Map();   // adapterId -> { keys, at } — the scope's conversations, newest first, built in slices
   const walkFails = new Map();    // `${adapterId}/${convId}` -> consecutive transient failures
+  const walkStill = new Map();    // `${adapterId}/${convId}` -> consecutive pages that brought nothing older (r7111 (2))
   const walkSaidAt = new Map();   // adapterId -> the last progress broadcast
   /** Does this hub KEEP history? Lane lg-rewind's unit 2b's reader (`retentionOpts`, read at each trim): only the stored word
    *  «bounds» trims by age or count — there the next trim would delete what a walk fetched, so no walk (r6571 (2)). */
@@ -6002,6 +6005,7 @@ function create(deps = {}) {
   /** THE HOLD: null = a step may ask the vendor now, else `{why, ms}` (no vendor call; the why is said on the record). */
   async function walkHold(rec, e) {
     const t = now();
+    if (registry.capsOf(rec.kind).walk !== 'older-pager') return { why: 'not-supported', ms: 60e3 };   // U1's cure (r7111 (4)): read at EVERY step — an adapter that no longer declares the walk is never asked
     if (rec.enabled === false) return { why: 'disabled', ms: 60e3 };
     if (!historyKept()) return { why: 'bounds', ms: 60e3 };
     if (e.authState && e.authState.state === 'vault-locked') return { why: 'vault-locked', ms: 60e3 };
@@ -6027,7 +6031,7 @@ function create(deps = {}) {
     if (!w) return null;
     return {
       on: !!w.on, by: w.by || null, at: Number(w.at) || null, scope: w.scope === 'account' ? 'account' : { convs: Array.isArray(w.scope && w.scope.convs) ? w.scope.convs.slice() : [] },
-      convs: { done: Number(w.convs && w.convs.done) || 0, all: Number(w.convs && w.convs.all) || 0 }, oldestAt: Number(w.oldestAt) || null, fetched: Number(w.fetched) || 0,
+      convs: { done: Number(w.convs && w.convs.done) || 0, all: Number(w.convs && w.convs.all) || 0, failed: Number(w.convs && w.convs.failed) || 0 }, oldestAt: Number(w.oldestAt) || null, fetched: Number(w.fetched) || 0,
       waitingSince: Number(w.waitingSince) || null, waitingWhy: w.waitingWhy || null,   // a code: the card words it (channel-caps)
       waitingFacts: w.waitingFacts && typeof w.waitingFacts === 'object' ? { free: Number(w.waitingFacts.free) || null, floor: Number(w.waitingFacts.floor) || null, unread: !!w.waitingFacts.unread } : null,
       limit: w.limit ? { code: w.limit.code, words: w.limit.words, at: w.limit.at } : null, doneAt: Number(w.doneAt) || null, endedAt: Number(w.endedAt) || null,
@@ -6084,6 +6088,13 @@ function create(deps = {}) {
     if (!rec.walk.on) { const h = walkTimers.get(adapterId); if (h) { clearTimeout(h); walkTimers.delete(adapterId); } walkQueues.delete(adapterId); }
     notify([]);
     return { ok: true, walk: walkView(rec) };
+  }
+  /** U1's cure (主开发 r7111): a REMOVED account's walk leaves nothing behind (its next look, its queue, its memories). */
+  function walkForget(adapterId) {
+    const h = walkTimers.get(adapterId); if (h) clearTimeout(h);
+    walkTimers.delete(adapterId); walkQueues.delete(adapterId); walkSaidAt.delete(adapterId);
+    const pre = `${adapterId}/`;
+    for (const m of [walkFails, walkStill]) for (const k of [...m.keys()]) if (k.startsWith(pre)) m.delete(k);
   }
   /** At the start: the walks a PERSON turned on continue (only a record a person wrote — `by: 'owner'`; anything else is left as it is). */
   function walkResume() {
@@ -6154,19 +6165,20 @@ function create(deps = {}) {
       const key = q.keys[0];
       if (!key) {
         // every conversation of the scope is done (the queue was just rebuilt: none born meanwhile is left) — the walk is complete
-        await walkNote(rec, { on: false, doneAt: now(), waitingSince: null, waitingWhy: null, convs: { done: Number(w.convs && w.convs.done) || 0, all } }, { say: true });
+        await walkNote(rec, { on: false, doneAt: now(), waitingSince: null, waitingWhy: null, convs: { done: Number(w.convs && w.convs.done) || 0, all, failed: Number(w.convs && w.convs.failed) || 0 } }, { say: true });   // r7111 (5): «done» with convs.failed > 0 is NOT «every earlier message is here»
         return;
       }
       const convId = key.slice(adapterId.length + 1);
       const out = await walkStep(rec, e, convId);
       if (!rec.walk || rec.walk.on !== true) return;
-      const patch = { waitingSince: null, waitingWhy: null, waitingFacts: null, convs: { done: Number(rec.walk.convs && rec.walk.convs.done) || 0, all } };
+      const patch = { waitingSince: null, waitingWhy: null, waitingFacts: null, convs: { done: Number(rec.walk.convs && rec.walk.convs.done) || 0, all, failed: Number(rec.walk.convs && rec.walk.convs.failed) || 0 } };
+      if (out.wait) { patch.waitingWhy = out.wait; patch.waitingSince = rec.walk.waitingWhy === out.wait ? rec.walk.waitingSince : now(); }   // U1's cure (r7111 (1)): EVERY wait says its why on the record
       if (out.fetched) patch.fetched = (Number(rec.walk.fetched) || 0) + out.fetched;
       if (out.oldestAt && (!rec.walk.oldestAt || out.oldestAt < rec.walk.oldestAt)) patch.oldestAt = out.oldestAt;
-      let say = !!w.waitingWhy;
+      let say = !!w.waitingWhy !== !!patch.waitingWhy || w.waitingWhy !== patch.waitingWhy;
       if (out.ended) {
         q.keys.shift();
-        patch.convs = { done: patch.convs.done + 1, all };
+        patch.convs = { done: patch.convs.done + 1, all, failed: patch.convs.failed + (out.ended === 'exhausted' || out.ended === 'gone' ? 0 : 1) };   // r7111 (5): ended by a failure or a refusal, counted apart
         say = true;
       }
       if (out.limit) { patch.on = false; patch.limit = out.limit; patch.endedAt = now(); say = true; }
@@ -6185,16 +6197,18 @@ function create(deps = {}) {
     if (!en.anchor && !en.walkedAt) {
       const q = walkQueues.get(rec.id);
       if (q && q.keys[0] === key) { q.keys.push(q.keys.shift()); q.skips = (q.skips || 0) + 1; }
-      return { nextMs: q && q.skips >= q.keys.length ? (q.skips = 0, WALK_HOLD_MS) : 0 };   // every one left unwalked: the live sync first
+      if (q && q.skips >= q.keys.length) { q.skips = 0; return { nextMs: WALK_HOLD_MS, wait: 'live-sync' }; }   // every one left unwalked: the live sync first — said (r7111 (1))
+      return { nextMs: 0 };
     }
     { const q = walkQueues.get(rec.id); if (q) q.skips = 0; }
     const v = Drain.olderVerdict(olderMemOf(e, convId), now());
     if (v.act === 'join') return { nextMs: Drain.OLDER_FLOOR_MS };   // a person's scroll is fetching this page: let it land
     if (v.act === 'floor') return { nextMs: Math.max(250, v.retryAfterMs) };
     if (v.act === 'exhausted') { await walkEnd(rec, convId, null); return { ended: 'exhausted', nextMs: 0 }; }
-    const oldest = store.oldestRecord(rec.id, convId);
+    const oldest = await store.oldestRecordAsync(rec.id, convId);   // U1's cure (r7111 (3)): off the loop, as the prepend
     // THE BELT: an unset readAt is set below the oldest held record before the first walked page — nothing fetched is ever unread
     if (!(Number(en.readAt) > 0)) await store.index.update(() => { const x = store.index.entry(rec.id, convId, { create: false }); if (x && !(Number(x.readAt) > 0)) x.readAt = oldest ? Math.max(0, Number(oldest.at) - 1) : now(); });
+    if (!rec.walk || rec.walk.on !== true) return { stopped: true };   // a stop that landed during this step's waits: no request (r7111)
     let landed;
     try { landed = await spendAs('walk', () => olderFlight(rec, e, convId, oldest ? { at: Number(oldest.at), vendorId: oldest.vendorId || null } : null, historyPageSize())); }
     catch (err) { return walkFailed(rec, convId, err); }
@@ -6208,7 +6222,19 @@ function create(deps = {}) {
      catch (err) { log.warn(`[channels] ${rec.id}: the attachment door refused a walked page: ${(err && err.message) || err}`); } }
     let oldestAt = null;
     for (const x of recs) { const at = Number(x && x.at); if (Number.isFinite(at) && at > 0 && (oldestAt === null || at < oldestAt)) oldestAt = at; }
-    if (r.exhausted) { await walkEnd(rec, convId, null); return { ended: 'exhausted', fetched: w.appended || 0, oldestAt }; }
+    if (r.exhausted) { walkStill.delete(key); await walkEnd(rec, convId, null); return { ended: 'exhausted', fetched: w.appended || 0, oldestAt }; }
+    // U1's cure (主开发 r7111 (2)): A PAGE THAT BRINGS NOTHING OLDER than the log's oldest (the vendor says there is more) is not asked again for ever
+    if (oldest ? !(oldestAt !== null && oldestAt < Number(oldest.at)) : !recs.length) {
+      const n = (walkStill.get(key) || 0) + 1;
+      if (n >= WALK_STILL_MAX) {
+        walkStill.delete(key);
+        const words = `the vendor answered ${n} pages with nothing older than the oldest message kept here — this conversation's walk ended there`;
+        log.warn(`[channels] ${rec.id}: ${words}`);
+        await walkEnd(rec, convId, { code: 'no-progress', words });
+        return { ended: 'no-progress', fetched: w.appended || 0, oldestAt };
+      }
+      walkStill.set(key, n);
+    } else walkStill.delete(key);
     return { fetched: w.appended || 0, oldestAt };
   }
   /** A conversation's walk ENDED: the vendor has nothing older (`code` null), or said a limit of this conversation (its code + words). */
@@ -6218,13 +6244,15 @@ function create(deps = {}) {
   /** A step's failure, read BY NAME: the account's limit (a missing scope) ends the walk; a conversation's (not a member, gone) ends
    *  that conversation; a rate limit / the sign-in / the vault hold; anything else pauses 1 min, 5 min, 30 min, then ends it, said. */
   async function walkFailed(rec, convId, err) {
-    const code = err && err.olderNotSaved ? 'older-not-saved' : err instanceof ChannelError ? err.code : 'vendor-error';
+    // U1's cure (r7111 (1)): the engine's OWN «account-changed» (outlived) rides a ChannelError, whose closed set answers it «vendor-error»
+    // and keeps the word in detail.undeclaredCode — read there, so a changed account waits said by name (never the failure ladder)
+    const code = err && err.olderNotSaved ? 'older-not-saved' : err instanceof ChannelError ? (err.detail && err.detail.undeclaredCode === 'account-changed' ? 'account-changed' : err.code) : 'vendor-error';
     const d = (err && err.detail) || {};
     const words = String((err && err.message) || err).slice(0, 300);
     if (code === 'forbidden' && ((Array.isArray(d.requiredScopes) && d.requiredScopes.length) || d.error === 'missing_scope' || d.why === 'scope')) return { limit: { code: 'missing-scope', words, at: now() } };
     if (code === 'forbidden' || code === 'not-found') { await walkEnd(rec, convId, { code, words }); return { ended: code, nextMs: 0 }; }
-    if (code === 'rate-limited') return { nextMs: Math.max(WALK_HOLD_MS, (Number(d.retryAfterSec) || 0) * 1000) };   // the vendor's own wait (Retry-After), never sooner
-    if (code === 'auth-expired' || code === 'vault-locked' || code === 'account-changed') return { nextMs: WALK_HOLD_MS };   // the account's own ladder says it; the hold reads it next
+    if (code === 'rate-limited') return { nextMs: Math.max(WALK_HOLD_MS, (Number(d.retryAfterSec) || 0) * 1000), wait: 'vendor-limit' };   // the vendor's own wait (Retry-After), never sooner — said (r7111 (1))
+    if (code === 'auth-expired' || code === 'vault-locked' || code === 'account-changed') return { nextMs: WALK_HOLD_MS, wait: code === 'auth-expired' ? 'sign-in' : code };   // the account's own ladder says it; the hold reads it next — said on the record (r7111 (1))
     const k = `${rec.id}/${convId}`;
     const n = (walkFails.get(k) || 0) + 1;
     walkFails.set(k, n);

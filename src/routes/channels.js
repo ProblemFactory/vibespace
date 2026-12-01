@@ -1111,8 +1111,9 @@ router.post('/api/channels/:adapterId/:convId/older', async (req, res) => {
 });
 /** B-5ab4 step 3A (lane lg-providers): THE EARLIER-MESSAGES WALK — a PERSON's function at TWO doors, the account card's switch
  *  and the window's: start (`…/walk`) and stop (`…/walk/stop`). The owner's alone: every bearer (an agent, a job, an automation
- *  key) is refused by name; the cookie rides the write-origin gate; the engine refuses a locked vault, an account turned off,
- *  an adapter with no walk and a hub that keeps history bounded, each by name. Nothing else starts a walk. */
+ *  key) is refused by name; the cookie rides the write-origin gate; the engine refuses an account turned off, an adapter with no
+ *  walk and a hub that keeps history bounded, each by name — a LOCKED VAULT is not refused at the start: the walk HOLDS on it,
+ *  said on its record («vault-locked»), and goes on once the vault is open (U1's cure, r7111). Nothing else starts a walk. */
 const WALK_IS_OWNERS = 'fetching all earlier messages is the owner\'s act — an agent token may not start or stop it';
 router.post('/api/channels/:adapterId/walk', async (req, res) => {
   try { forHost(req); if (refuseAgentBearer(req, res, WALK_IS_OWNERS)) return; readerAnswer(res, await engine().walkStart(req.params.adapterId, 'account', { by: 'owner' })); } catch (e) { fail(res, e); }

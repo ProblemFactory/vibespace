@@ -135,7 +135,7 @@ console.log('§A file ownership: a store\'s data file is named by its owner modu
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════
 // §B THE GROUP LOG (append-only): every store read is folded, the clear's own, or gated off the groups adapter
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-const LOG_READ_RE = /\bstore\.(readTail|findRecord|findRecordAsync|countSince|search|oldestRecord)\s*\(/;   // row B-5ab4 chain follow (r6748): + the awaiting lookup by id
+const LOG_READ_RE = /\bstore\.(readTail|findRecord|findRecordAsync|countSince|search|oldestRecord|oldestRecordAsync)\s*\(/;   // row B-5ab4 chain follow (r6748): + the awaiting lookup by id; B-5ab4 step 3A U1's cure (r7111 (3)): + the oldest record read off the loop
 // lane dc-channels-seams: the engine's three family files (moved VERBATIM out of its create() — access, outbound, auth)
 // answer to the engine's rows: one owner, four files
 const ENGINE_FAMILY = new Set(['src/server/channels-access.js', 'src/server/channels-outbound.js', 'src/server/channels-auth.js']);

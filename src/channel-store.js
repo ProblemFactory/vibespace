@@ -3115,6 +3115,19 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     }
     return null;
   }
+  /** B-5ab4 step 3A U1's cure (主开发 r7111 (3)): the oldest stored record of a conversation read OFF THE LOOP — the walk asks it at every
+   *  step; the same 64 KB head as oldestRecord's, through a FileHandle. null = no log, or a head with no record that parses. */
+  async function oldestRecordAsync(adapterId, convId) {
+    let fh = null;
+    try { fh = await fs.promises.open(logPath(adapterId, convId), 'r'); } catch { return null; }
+    try {
+      const { size } = await fh.stat();
+      const buf = Buffer.allocUnsafe(Math.min(size, 64 * 1024));
+      const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+      for (const line of buf.subarray(0, bytesRead).toString('utf-8').split('\n')) { if (!line) continue; try { return patchedOne(adapterId, convId, JSON.parse(line)); } catch { continue; } }
+      return null;
+    } catch { return null; } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
+  }
   /** The oldest stored record of a conversation (the backfill boundary). */
   function oldestRecord(adapterId, convId) {
     const fp = logPath(adapterId, convId);
@@ -4635,7 +4648,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     appendRecords, readTail, readTailAsync, readPageAsync, countSince, prependRecordsAsync, findRecordAsync, findRecordsAsync, findRecordsBounded, trim, audit, auditTail, close,
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
-    prependRecords, oldestRecord, search, attachmentGet, attachmentGetAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,
+    prependRecords, oldestRecord, oldestRecordAsync, search, attachmentGet, attachmentGetAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,
     searchMemoRead, searchMemoWrite, searchMemoDrop,
     feedMissRead, feedMissWrite, feedMissDrop,
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush

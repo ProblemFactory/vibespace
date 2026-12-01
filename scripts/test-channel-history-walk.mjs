@@ -57,7 +57,7 @@ function modFor(world, kind = 'wkf') {
       const adapterId = record.id; const meter = deps.meter || (() => {});
       const rec = (id, m) => makeRecord({ adapterId, convId: id, vendorId: m.vendorId, at: m.at, author: { id: 'ada', name: 'Ada', isSelf: false, isBot: false }, text: m.text, mentions: [], attachments: m.files ? [{ id: `f-${m.vendorId}`, name: 'a.pdf', mime: 'application/pdf', bytes: 10 }] : [], replyTo: null, threadKey: id, raw: {} });
       return {
-        auth: { async state() { return { state: 'connected', expiresAt: null, scopes: ['x'], why: null }; } },
+        auth: { async state() { return world.vaultLocked ? { state: 'vault-locked', expiresAt: null, scopes: ['x'], why: 'vault-locked' } : { state: 'connected', expiresAt: null, scopes: ['x'], why: null }; } },
         async listConversations() { meter(1); return { conversations: [...world.convs.values()].map((x) => makeConversation({ id: x.id, vendorId: x.id, title: x.id, kind: 'group', participants: 'Ada', lastAt: x.recs[x.recs.length - 1].at })), cursor: null, complete: true }; },
         async convCaps() { meter(1); return { read: 'yes', sendAs: [], why: 'read-only-mailbox', at: Date.now() }; },
         async history(id, { anchor = null, limit = 50, initialMax = null } = {}) {
@@ -74,6 +74,7 @@ function modFor(world, kind = 'wkf') {
           const f = world.failNext.shift();
           if (f) throw new CH.ChannelError(f.code, f.words || 'refused', { retryable: f.code !== 'forbidden', detail: f.detail || {} });
           const x = world.convs.get(id); const all = x ? x.recs : [];
+          if (world.stuck && world.stuck.has(id)) return { records: all.slice(-limit).map((m) => rec(id, m)), exhausted: false };   // U1's cure (r7111 (2)): pages by whole seconds — the same page again, nothing older
           const olderOnes = before ? all.filter((m) => m.at < before.at || (m.at === before.at && m.vendorId < before.vendorId)) : all;
           const page = olderOnes.slice(-limit);
           return { records: page.map((m) => rec(id, m)), exhausted: page.length === olderOnes.length };
@@ -128,7 +129,7 @@ async function mkWorld({ spec = [['deep', 260], ['short', 30, 120]], edits = nul
     return n;
   }
   const settle = async () => { const t0 = Date.now(); while (!looks.length && walk() && walk().on && Date.now() - t0 < FACT_MS) await new Promise((r) => setImmediate(r)); };
-  return { eng, world, SS, looks, drive, settle, rec, walk, disk, tick: (ms) => { clock += ms; }, setup, dir, entry: (c) => eng.store.index.live()[`wk/${c}`] };
+  return { eng, world, SS, looks, drive, settle, rec, walk, disk, reg: registry, tick: (ms) => { clock += ms; }, setup, dir, entry: (c) => eng.store.index.live()[`wk/${c}`] };
 }
 /** A row whose read mark is UNSET — as one born where its account has no linkedAt (the record roads: readAt = linkedAt || 0);
  *  the poll's discovery marks a listed row read at its listing, so the belt's fixture plants the unset mark itself. */
@@ -176,7 +177,7 @@ console.log('② the walk pages each conversation older, one at a time, from its
 // RED CONTROLS of ②: the page landed through the append road; the belt removed
 {
   // the append road as the poll takes it: appendRecords, then its first consumer (countFresh: the unread count) — the belt left out
-  const A = await mkWorld({ edits: [['try { w = typeof store.prependRecordsAsync === \'function\' ? await store.prependRecordsAsync(rec.id, convId, r.records || []) : store.prependRecords(rec.id, convId, r.records || []); }', 'try { w = store.appendRecords(rec.id, convId, r.records || []); if (w.fresh && w.fresh.length) await store.index.update(() => { const en0 = store.index.entry(rec.id, convId, { create: false }); if (en0) countFresh(rec, convId, en0, w.fresh); }); }'], ['    if (!(Number(en.readAt) > 0)) await store.index.update(', '    if (false) await store.index.update(']] });
+  const A = await mkWorld({ edits: [['try { w = typeof store.prependRecordsAsync === \'function\' ? await store.prependRecordsAsync(rec.id, convId, r.records || []) : store.prependRecords(rec.id, convId, r.records || []);', 'try { w = store.appendRecords(rec.id, convId, r.records || []); if (w.fresh && w.fresh.length) await store.index.update(() => { const en0 = store.index.entry(rec.id, convId, { create: false }); if (en0) countFresh(rec, convId, en0, w.fresh); });'], ['    if (!(Number(en.readAt) > 0)) await store.index.update(', '    if (false) await store.index.update(']] });
   await unsetRead(A, 'deep');
   const u0 = A.entry('deep').unread;
   await A.eng.walkStart('wk', 'account', { by: 'owner' }); await A.drive();
@@ -343,9 +344,157 @@ console.log('⑥ the doors: the four routes, every bearer refused');
   const post = async (p, bearer) => { const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) }, body: '{}' }); return { status: r.status, json: await r.json() }; };
   const agent = await post('/api/channels/wk/walk', 'vsst_x'), job = await post('/api/channels/wk/short/walk', 'jbt_x'), stopA = await post('/api/channels/wk/walk/stop', 'vsst_x');
   ok(!!([agent, job, stopA].every((r) => r.status === 403 && r.json.code === 'agent-forbidden') && !W.walk()), 'an agent\'s / a job\'s bearer is refused by name at every walk door — no record', [agent.status, job.status, stopA.status]);
+  // U1's cure (r7111 (6)): ALL FOUR doors at run time, an AUTOMATION KEY (vsak_) among the bearers
+  const four = [['/api/channels/wk/walk', 'vsak_x'], ['/api/channels/wk/short/walk', 'vsak_x'], ['/api/channels/wk/walk/stop', 'vsak_x'], ['/api/channels/wk/short/walk/stop', 'vsak_x'], ['/api/channels/wk/short/walk/stop', 'jbt_x'], ['/api/channels/wk/short/walk/stop', 'vsst_x']];
+  const fourR = []; for (const [p, b] of four) fourR.push(await post(p, b));
+  ok(!!(fourR.every((r) => r.status === 403) && !W.walk()), `every bearer that is not the person's own page — an agent's, a job's, an automation key's — is refused at ALL FOUR doors (${fourR.map((r) => r.status).join(' ')}); no record`, fourR.map((r) => [r.status, r.json && r.json.code]));
   const own = await post('/api/channels/wk/short/walk'), stop = await post('/api/channels/wk/short/walk/stop'), acct = await post('/api/channels/wk/walk'), acctStop = await post('/api/channels/wk/walk/stop');
   ok(!!(own.status === 200 && own.json.walk.on === true && stop.status === 200 && acct.status === 200 && acctStop.status === 200 && acctStop.json.walk.on === false), 'the owner\'s page starts and stops a window\'s walk and the account\'s', [own.status, stop.status, acct.status, acctStop.status]);
   server.close();
+}
+
+// ── ⑦ U1's CURE (主开发 r7111): every wait says its why; a page that cannot advance ends; no sync read a step; the capability
+//    every step; «done» apart from «ended by a failure»; the locked vault's hold; a stop mid-step; a stop and a restart; no clear door
+console.log('⑦ the cure (r7111): the waits said, a stuck conversation ended, no sync read a step, the capability every step, done vs failed, the holds and stops');
+{
+  // (1) EVERY WAIT SAYS ITS WHY — the vendor's limit, an expired sign-in, a locked vault, a changed account: each its own code word
+  const waitOf = async (code, edits = null) => {
+    const W = await mkWorld({ edits });
+    W.world.failNext.push({ code, words: `refused (${code})`, detail: code === 'rate-limited' ? { retryAfterSec: 30 } : {} });
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    await W.settle();   // the start pumps at once: its first step is the refused one, and the look it leaves is the wait itself
+    return { why: W.walk().waitingWhy, since: W.walk().waitingSince, on: W.walk().on, asked: W.world.older.length, wait: W.looks.length === 1 ? W.looks[0].wait : null, setup: W.setup };
+  };
+  const got = {};
+  for (const c of ['rate-limited', 'auth-expired', 'vault-locked', 'account-changed']) got[c] = await waitOf(c);
+  ok(got['rate-limited'].why === 'vendor-limit' && got['auth-expired'].why === 'sign-in' && got['vault-locked'].why === 'vault-locked' && got['account-changed'].why === 'account-changed' && Object.values(got).every((x) => x.on && x.since && x.asked === 1) && got['rate-limited'].wait >= 30e3,
+    `each wait of a step says its why on the record: ${Object.entries(got).map(([c, x]) => `${c} ⇒ ${x.why}`).join(' · ')}`, got);
+  const rl = await waitOf('rate-limited', [[", wait: 'vendor-limit' };   // the vendor's own wait", ' };   // the vendor\'s own wait']]);
+  ok(rl.setup && rl.why === null && rl.on, `RED CONTROL: the tip's step says nothing of the vendor's limit (waitingWhy ${rl.why}) — the leg above would go red`, rl);
+  // the live sync's wait: every conversation left is one the poll never walked
+  const L = await mkWorld({ pollFirst: false });
+  await L.eng.store.index.update(() => { for (const c of ['deep', 'short']) { const en = L.eng.store.index.entry('wk', c); en.title = c; en.lastAt = Date.now(); } });
+  await L.eng.walkStart('wk', 'account', { by: 'owner' });
+  for (let i = 0; i < 6 && L.walk().waitingWhy !== 'live-sync'; i++) { await L.settle(); const l = L.looks.shift(); if (!l) break; L.tick(l.wait); await l.run(); }
+  ok(L.walk().waitingWhy === 'live-sync' && L.world.older.length === 0, `conversations the poll never walked: the walk waits for the live sync — said (${L.walk().waitingWhy}), no page asked`, L.walk());
+}
+{
+  // (2) A PAGE THAT BRINGS NOTHING OLDER ends that conversation after two, said; the walk goes on to the next conversation
+  const stuck = async (edits = null) => {
+    const W = await mkWorld({ edits });
+    W.world.stuck = new Set(['deep']);
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    await W.drive({ max: 14 });
+    return { deepAsks: W.world.older.filter((x) => x.id === 'deep').length, end: W.entry('deep').olderEnd || null, shortAsked: W.world.older.some((x) => x.id === 'short'), failed: W.walk().convs && W.walk().convs.failed, setup: W.setup };
+  };
+  const s1 = await stuck();
+  ok(s1.deepAsks === 2 && s1.end && s1.end.code === 'no-progress' && /nothing older/.test(s1.end.words) && s1.shortAsked && s1.failed >= 1, `a conversation whose pages bring nothing older is asked TWICE (${s1.deepAsks}), then ended by name («${s1.end && s1.end.code}»), and the walk goes on to the next (short asked: ${s1.shortAsked})`, s1);
+  const s2 = await stuck([["    if (oldest ? !(oldestAt !== null && oldestAt < Number(oldest.at)) : !recs.length) {", '    if (false) {']]);
+  ok(s2.setup && s2.deepAsks > 2 && !s2.end, `RED CONTROL: the tip asks the same place again (${s2.deepAsks} asks of «deep» in 14 looks) — the leg above would go red`, s2);
+}
+{
+  // (3) NO SYNCHRONOUS READ ON THE LOOP AT A STEP: the log's oldest record read off the loop
+  const syncReads = async (edits = null) => {
+    const W = await mkWorld({ edits });
+    const real = W.eng.store.oldestRecord; let n = 0; W.eng.store.oldestRecord = (...a) => { n++; return real(...a); };
+    await W.eng.walkStart('wk', { convId: 'short' }, { by: 'owner' });
+    await W.drive({ max: 6 });
+    W.eng.store.oldestRecord = real;
+    return { n, asked: W.world.older.length, setup: W.setup };
+  };
+  const a = await syncReads();
+  ok(a.asked >= 1 && a.n === 0, `the walk's steps asked ${a.asked} page(s) and read the log's oldest synchronously ${a.n} times (off the loop)`, a);
+  const b = await syncReads([["    const oldest = await store.oldestRecordAsync(rec.id, convId);", '    const oldest = store.oldestRecord(rec.id, convId);']]);
+  ok(b.setup && b.n >= 1, `RED CONTROL: the tip's step reads it on the loop (${b.n} synchronous reads) — the leg above would go red`, b);
+}
+{
+  // (4) THE CAPABILITY AT EVERY STEP: an adapter that stops declaring the walk is never asked
+  const capLeg = async (edits = null) => {
+    const W = await mkWorld({ edits });
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    await W.settle();
+    W.reg.get('wkf').caps.walk = null;   // an update removed the adapter's walk
+    const n0 = W.world.older.length; const l = W.looks.shift(); W.tick(l.wait); await l.run();
+    return { asked: W.world.older.length - n0, why: W.walk().waitingWhy, setup: W.setup };
+  };
+  const c = await capLeg();
+  ok(c.asked === 0 && c.why === 'not-supported', `an adapter that no longer declares the walk is never asked (${c.asked} pages), the hold says why («${c.why}»)`, c);
+  const cr = await capLeg([["    if (registry.capsOf(rec.kind).walk !== 'older-pager') return { why: 'not-supported', ms: 60e3 };", '']]);
+  ok(cr.setup && cr.asked >= 1, `RED CONTROL: the tip checks it only at the start — ${cr.asked} page(s) asked after the capability went — the leg above would go red`, cr);
+}
+{
+  // (5) «DONE» APART FROM «ENDED BY A FAILURE»: the record counts the conversations a failure or a refusal ended
+  const doneLeg = async (edits = null) => {
+    const W = await mkWorld({ edits });
+    W.world.failNext.push({ code: 'forbidden', words: 'slack: not_in_channel', detail: { error: 'not_in_channel' } });
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    await W.drive();
+    return { doneAt: W.walk().doneAt, convs: W.walk().convs, view: W.eng.walkView ? null : null, setup: W.setup };
+  };
+  const d = await doneLeg();
+  ok(!!d.doneAt && d.convs && d.convs.failed === 1 && d.convs.done === 2, `a walk whose «deep» ended by a refusal completes with its done time AND convs.failed ${d.convs && d.convs.failed} of ${d.convs && d.convs.done} — the card can say it truly`, d);
+  const dr = await doneLeg([["failed: patch.convs.failed + (out.ended === 'exhausted' || out.ended === 'gone' ? 0 : 1) };", 'failed: patch.convs.failed };']]);
+  ok(dr.setup && dr.doneAt && !(dr.convs && dr.convs.failed), `RED CONTROL: the tip's record keeps no count of the conversations a failure ended (failed ${dr.convs && dr.convs.failed}) — the leg above would go red`, dr);
+}
+{
+  // (6) THE LOCKED VAULT HOLDS: no page asked while the account's sign-in is held by the vault, said
+  const vaultLeg = async (edits = null) => {
+    const W = await mkWorld({ edits });
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    await W.settle();
+    W.world.vaultLocked = true; await W.eng.pass('wk', { force: true });   // the pass reads the account's auth state: vault-locked
+    const n0 = W.world.older.length; const l = W.looks.shift(); W.tick(l.wait); await l.run();
+    return { asked: W.world.older.length - n0, why: W.walk().waitingWhy, setup: W.setup };
+  };
+  const v = await vaultLeg();
+  ok(v.asked === 0 && v.why === 'vault-locked', `a locked vault HOLDS the walk: ${v.asked} pages asked, said «${v.why}»`, v);
+  const vr = await vaultLeg([["    if (e.authState && e.authState.state === 'vault-locked') return { why: 'vault-locked', ms: 60e3 };\n", '']]);
+  ok(vr.setup && vr.why !== 'vault-locked', `RED CONTROL: a hold without the vault's line never says it (${vr.why}) — the leg above would go red`, vr);
+  // a stop that lands during a step's own waits (placed: the oldest record's read held): no request
+  const stopLeg = async (edits = null) => {
+    const W = await mkWorld({ edits });
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    await W.settle();
+    let letGo = null, standing = false; const held = new Promise((z) => { letGo = z; });
+    const real = W.eng.store.oldestRecordAsync; W.eng.store.oldestRecordAsync = async (...a) => { standing = true; await held; return real(...a); };
+    const n0 = W.world.older.length; const l = W.looks.shift(); W.tick(l.wait); const run = l.run();
+    for (let i = 0; i < 2000 && !standing; i++) await new Promise((z) => setImmediate(z));
+    await W.eng.walkStop('wk', 'account', { by: 'owner' });
+    letGo(); await run;
+    W.eng.store.oldestRecordAsync = real;
+    return { standing, asked: W.world.older.length - n0, on: W.walk().on, setup: W.setup };
+  };
+  const st = await stopLeg();
+  ok(st.standing && st.asked === 0 && st.on === false, `a stop that lands during a step's own wait is followed by NO request (${st.asked})`, st);
+  const sr = await stopLeg([["    if (!rec.walk || rec.walk.on !== true) return { stopped: true };   // a stop that landed during this step's waits: no request (r7111)\n", '']]);
+  ok(sr.setup && sr.standing && sr.asked === 1, `RED CONTROL: the tip asks the page the stop meant to end (${sr.asked}) — the leg above would go red`, sr);
+}
+{
+  // a STOP, then a RESTART on the same data folder: no look, no request
+  const P = await mkWorld();
+  await P.eng.walkStart('wk', 'account', { by: 'owner' });
+  await P.settle(); const l = P.looks.shift(); P.tick(l.wait); await l.run();
+  await P.eng.walkStop('wk', 'account', { by: 'owner' });
+  P.looks.splice(0); P.eng.stop();
+  const o0 = P.world.older.length;
+  const R = await mkWorld({ dataDir: P.dir, pollFirst: false, startEngine: true, worldIn: P.world });
+  for (let i = 0; i < 50; i++) await new Promise((z) => setImmediate(z));
+  ok(R.looks.length === 0 && P.world.older.length === o0 && R.walk() && R.walk().on === false, `a walk the person stopped, then a restart on the same data folder: ${R.looks.length} looks, ${P.world.older.length - o0} requests`, R.walk());
+  R.eng.stop();
+}
+{
+  // THE STATIC PIN: no adapter that declares the walk is a CLEAR door's (what was cleared stays cleared: a walk never re-fetches it)
+  const pinOf = (src) => {
+    const ids = new Set(); const re = /rewrite(?:Records(?:Async)?)?\('([a-z0-9-]+)'/g; let m;
+    while ((m = re.exec(src))) ids.add(m[1]);
+    const walkers = [...ids].filter((id) => { try { const mod = require(path.join(REPO, 'src/channels', `${id}.js`)); return !!(mod && mod.caps && mod.caps.walk); } catch { return false; } });
+    return { ids: [...ids], walkers };
+  };
+  const RC = fs.readFileSync(path.join(REPO, 'src/server/record-clear.js'), 'utf8');
+  const p = pinOf(RC);
+  ok(p.ids.length >= 1 && p.walkers.length === 0, `the record-clear doors over channel logs (${p.ids.join(', ')}) clear no adapter that declares the walk`, p);
+  const planted = pinOf(RC + "\nrewrite('lark', c, ids, () => null);");
+  ok(planted.walkers.includes('lark'), 'CONTROL (a planted clear door over Lark, which declares the walk): the pin names it — red', planted);
 }
 
 for (const e of engines) { try { e.stop(); } catch { } }
