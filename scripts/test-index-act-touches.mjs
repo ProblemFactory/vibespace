@@ -59,6 +59,12 @@ const BY_PREFIX = mut(anchored(SRC, REMOVAL,
   '      for (const k of Object.keys(rows).filter((x) => x.startsWith(`${rec.id}/`))) { const en = rows[k]; if (en && en.adapterId === rec.id) { store.index.touch(k); delete rows[k]; } }', 'the rows by their key\'s prefix, not the store\'s list'), 'by-prefix');
 const DELETE_FIRST = mut(anchored(SRC, REMOVAL,
   '      for (const k of store.index.keysOf(rec.id)) { const en = rows[k]; if (en && en.adapterId === rec.id) { delete rows[k]; store.index.touch(k); } }', 'the row deleted before its touch'), 'delete-first');
+const NO_TEST = mut(anchored(SRC, REMOVAL,
+  '      for (const k of store.index.keysOf(rec.id)) { const en = rows[k]; if (en) { store.index.touch(k); delete rows[k]; } }', 'every key of the store\'s list taken, its account untested'), 'no-test');
+const NO_LINE = mut(anchored(SRC, REMOVAL,
+  '      for (const k of store.index.keysOf(rec.id)) { const en = rows[k]; if (en && en.adapterId === rec.id) { delete rows[k]; } }', 'rows deleted with no journal line (no touch)'), 'no-line');
+const PRESS_NO_WAIT = mut(anchored(SRC, '    try { journalClean = store.index.journalDurable ? (await store.index.journalDurable()) !== false : true; } catch { journalClean = false; }   // the press\'s own wait\n',
+  '', '«Try again» without its wait for the journal'), 'press-no-wait');
 const NO_FOLD = mut(anchored(SRC, '      try { folded = (await store.index.fold()) !== false; } catch { folded = false; }',
   '      folded = true;', 'the purge without its fold'), 'no-fold');
 const ON_PAST_FAILED_FOLD = mut(anchored(SRC, '      if (!folded) {\n', '      if (false) {\n', 'a removal that goes on past a fold that did not land'), 'past-failed-fold');
@@ -168,12 +174,17 @@ async function removalLeg(E, tag) {
   const w = world(E, A, tag); await seed(w, A);
   // a row whose key and account disagree (only a damaged act line makes one): the store's list holds it, a key's prefix does not
   await w.ix.update(() => { Object.assign(w.ix.entry('pb', 'odd-1'), { kind: 'group', title: 'odd' }); w.ix.rows()['pb/odd-1'].adapterId = 'pa'; });
+  // r6874 (2): the OTHER direction — a row under THIS account's key prefix whose account field names another: LEFT, as at the release
+  await w.ix.update(() => { Object.assign(w.ix.entry('pa', 'odd-2'), { kind: 'group', title: 'odd the other way' }); w.ix.rows()['pa/odd-2'].adapterId = 'pb'; });
   await w.ix.journalDurable();
   const other0 = rowsOf(w.ix.rows(), 'pb');
   const m = await measure(w, () => w.e.remove('pa'));
   const live = w.ix.rows(), acts = (() => { try { return fs.readFileSync(path.join(w.chan, 'index-acts.ndjson'), 'utf8'); } catch { return ''; } })();
   const r = { ...m, left: Object.keys(live).filter((k) => live[k] && live[k].adapterId === 'pa').length, oddGone: !Object.prototype.hasOwnProperty.call(live, 'pb/odd-1'), otherSame: rowsOf(live, 'pb') === other0,
-    keysLeft: w.ix.keysOf('pa').length, nullLines: (acts.match(/"pa\/c\d+":null/g) || []).length + (acts.includes('"pb/odd-1":null') ? 1 : 0) };
+    otherWayStands: Object.prototype.hasOwnProperty.call(live, 'pa/odd-2') && live['pa/odd-2'].adapterId === 'pb',
+    // a row whose key and account disagree is handed to EVERY account's list by design (the store's oddKeys): aside from a live row
+    // of ANOTHER account, the list holds no key — none whose row is gone (a key left in the set after its row went without a touch)
+    keysLeft: w.ix.keysOf('pa').filter((k) => !(live[k] && live[k].adapterId !== 'pa')).length, nullLines: (acts.match(/"pa\/c\d+":null/g) || []).length + (acts.includes('"pb/odd-1":null') ? 1 : 0) };
   // A RESTART BETWEEN THE ACT's JOURNAL LINE AND THE NEXT WHOLE WRITE — killing nothing: the start's own reader over the SAME files
   // (index.json + index-acts.ndjson, the first engine still open), and a SECOND STORE opened over a byte copy of them
   const liveRows = Object.fromEntries(Object.keys(live).sort().map((k) => [k, strip(live[k])]));
@@ -191,11 +202,17 @@ async function removalLeg(E, tag) {
   ok(d.reply && d.reply.ok === true && d.reply.removed === true && d.left === 0 && d.oddGone && d.otherSame && d.named.length === 0 && d.full === 0 && d.fullOwed === 0 && d.writes === 0 && d.journaled >= 41 && d.nullLines === 41,
     `(d) a keep account removed among another's rows: its 40 rows and the odd row its account holds left by ${d.nullLines} journal line(s) "key":null — ${said(d)}; the other account's rows untouched`, d);
   ok(d.keysLeft === 0, `(d) the per-account keys after the removal hold none of its keys (${d.keysLeft})`);
+  ok(d.otherWayStands && dr.otherWayStands, '(d) r6874 (2): a row under the removed account\'s key prefix whose account is ANOTHER stands — by the store\'s list as by the release\'s walk', { tree: d.otherWayStands, release: dr.otherWayStands });
+  const nt = await removalLeg(NO_TEST, 'removal-no-test');
+  ok(!nt.otherWayStands, 'RED CONTROL: a removal that takes every key of the store\'s list untested takes the other account\'s row under its prefix', nt.otherWayStands);
   ok(d.writesOwed === 0 && d.familySame && d.reopenSame, `(d) a restart between the act's journal line and the next whole write (index.json written ${d.writesOwed} time(s) since the act) gives the same rows: the start's reader over the same files, and a second store over a copy of them (nothing killed: the first engine stays open)`, d);
   ok(dr.named.length >= 1 && dr.fullOwed >= 1, `(d) RED CONTROL: the release's removal (the view's whole map) — ${said(dr)}`, dr);
   ok(same(d.reply, dr.reply) && dr.left === 0 && dr.oddGone, '(d) the same answer and the same rows gone as the release\'s road', { tree: d.reply, release: dr.reply });
   const px = await removalLeg(BY_PREFIX, 'removal-prefix');
   ok(!px.oddGone, 'RED CONTROL: a removal over the rows its key\'s prefix names (not the store\'s list) leaves the row whose account is the removed one', px);
+  const nl = await removalLeg(NO_LINE, 'removal-no-line');
+  ok(nl.left === 0 && !(nl.familySame && nl.reopenSame), 'RED CONTROL (the restart): rows deleted with no journal line come back at a restart — the start\'s reader and a second store hold rows the live map does not', { familySame: nl.familySame, reopenSame: nl.reopenSame });
+  ok(nl.keysLeft > 0, `RED CONTROL (the per-account keys): rows deleted with no touch leave their keys in the account's list (${nl.keysLeft})`, nl.keysLeft);
   const df = await removalLeg(DELETE_FIRST, 'removal-delete-first');
   ok(df.named.length >= 1, `RED CONTROL: a row deleted BEFORE its touch is a touch of a row not in the map — ${said(df)}`, df);
 }
@@ -232,6 +249,36 @@ function scan(dir) {
   walk(dir);
   return out;
 }
+/** r6874 (1): the removal's road up to its fold landed, its purge's mark written and its record gone — then THE KILL before the
+ *  compaction (the journal written back as it stood, as test-index-journal's held leg does) — a start over the same folder, and
+ *  «Try again» */
+async function againLeg(E, tag) {
+  const caps = FAKE.fakePoll.caps, had = caps.retention;
+  caps.retention = 'purge-on-remove';
+  try {
+    const A = [{ id: 'pq', kind: 'fake-poll', rows: Array.from({ length: 12 }, (_, i) => [`room-${MARK}-${i}`, { title: `${MARK} title ${i}` }]) }, { id: 'pk', kind: 'fake-scan', rows: rowsN('pk', 12) }];
+    const w = world(E, A, tag); await seed(w, A);
+    await w.ix.update(() => { const rows = w.ix.rows(); for (let i = 0; i < 12; i++) { const k = `pq/room-${MARK}-${i}`; rows[k].title = `${MARK} later ${i}`; w.ix.touch(k); } });
+    await w.ix.journalDurable();
+    await w.ix.update(() => { const rows = w.ix.rows(); for (const k of w.ix.keysOf('pq')) if (rows[k] && rows[k].adapterId === 'pq') { w.ix.touch(k); delete rows[k]; } });
+    await w.ix.journalDurable();   // its journal line on disk (an append: nothing folded yet)
+    const acts = path.join(w.chan, 'index-acts.ndjson'), saved = fs.readFileSync(acts, 'utf8');
+    await w.ix.fold();
+    await w.e.store.purgeBegin('pq', { service: 'fake', label: 'pq' });
+    await w.e.store.adapters.update((a) => { const i = a.adapters.findIndex((x) => x && x.id === 'pq'); if (i >= 0) a.adapters.splice(i, 1); });
+    await w.ix.journalDurable();   // the compaction the fold owed LANDS now (the shared writer keeps no job of the closing store's)
+    stop(w);
+    fs.writeFileSync(acts, saved);   // THE KILL before the compaction landed: the journal as it stood
+    const clock = { t: TE };
+    const e2 = E.create({ dataDir: w.dir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, now: () => clock.t, log: quiet, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }], censusTimer: () => ({ cancel() {} }), walk: { syncRows: 1e9 } });
+    const inJournal = () => { try { return fs.readFileSync(acts, 'utf8').split(MARK).length - 1; } catch { return 0; } };
+    const premise = inJournal();
+    let reply; try { reply = await e2.purgeAgain('pq'); } catch (err) { reply = { threw: (err && err.message) || String(err), code: (err && err.code) || null }; }
+    const r = { premise, reply, journal: inJournal(), after: scan(w.chan), owedAfter: !!(e2.store.index.journalStats() || {}).compactOwed };
+    try { e2.stop(); } catch { } try { e2.store.close?.(); } catch { }
+    return r;
+  } finally { if (had === undefined) delete caps.retention; else caps.retention = had; }
+}
 async function purgeLeg(E, tag, { foldFails = false } = {}) {
   const caps = FAKE.fakePoll.caps, had = caps.retention;
   caps.retention = 'purge-on-remove';   // the purging account (Slack alone at the release) stands in as a fake declaring it
@@ -246,7 +293,7 @@ async function purgeLeg(E, tag, { foldFails = false } = {}) {
     const m = await measure(w, () => w.e.remove('pq'));
     if (foldFails) {
       let pend = ''; try { pend = fs.readFileSync(path.join(w.chan, 'purge-pending.json'), 'utf8'); } catch { }
-      const r = { reply: m.reply, recordStands: (w.e.store.adapters.live().adapters || []).some((a) => a && a.id === 'pq'), marked: pend.includes('"pq"') };
+      const r = { reply: m.reply, recordStands: (w.e.store.adapters.live().adapters || []).some((a) => a && a.id === 'pq'), marked: pend.includes('"pq"'), after: scan(w.chan) };
       stop(w);
       return r;
     }
@@ -270,8 +317,14 @@ async function purgeLeg(E, tag, { foldFails = false } = {}) {
   ok(pf.reply && pf.reply.code === 'not-durable' && pf.reply.status === 503 && /the account is not removed/i.test(pf.reply.threw || '') && pf.recordStands && !pf.marked,
     `a purge whose fold did not land: the removal stops before its mark, answered «not on disk yet» — the account stands (${pf.recordStands}), no purge mark (${pf.marked})`, pf);
   const pfr = await purgeLeg(ON_PAST_FAILED_FOLD, 'purge-fold-fails-red', { foldFails: true });
-  ok(pfr.reply && pfr.reply.ok === true && !pfr.recordStands, 'RED CONTROL: a removal that goes on past a fold that did not land removes the account and purges, its rows\' bytes still in index.json', pfr);
+  ok(pfr.reply && pfr.reply.ok === true && !pfr.recordStands && pfr.after.holding.some((x) => x.startsWith('index.json')), `RED CONTROL: a removal that goes on past a fold that did not land removes the account and purges, its rows' bytes still in index.json (${pfr.after.holding.join(', ')})`, pfr);
+  // r6874 (1): «TRY AGAIN» AFTER A RESTART BETWEEN THE FOLD AND ITS COMPACTION — the journal still holds the purged rows' older lines
+  // at the next start (a compaction owed that nothing asked): the press awaits the journal's durability before it says done
+  const pa = await againLeg(ENG, 'again'), par = await againLeg(PRESS_NO_WAIT, 'again-red');
+  ok(pa.premise && pa.reply && pa.reply.ok === true && !pa.reply.journalOwed && pa.journal === 0 && pa.after.holding.length === 0,
+    `«Try again» after a restart between the fold and its compaction: the journal held ${pa.premise} line(s) of the purged rows at the start; after the press says done, ${pa.journal} — no byte in any of the ${pa.after.files} files`, pa);
+  ok(par.premise && par.reply && par.reply.ok === true && par.journal > 0 && par.owedAfter, `RED CONTROL: the press without its wait for the journal says done while the journal still holds the purged rows' lines (${par.journal}) and its compaction is still owed`, par);
 }
 
-for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 6 })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 9 })) ok(c.pass, c.name, c.detail);
 report();

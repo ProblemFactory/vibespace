@@ -10953,7 +10953,7 @@ function create(deps = {}) {
     duplicate: ['refused', 'async', 'refused while paused (no allow row): adds a new record to adapters.json only, no rows, no grants channels-auth.js:1291'],
     referencesOf: ['refused', 'sync', 'refused while paused (no allow row): an index read channels-auth.js:1153 + accountGrainOf index table answer the empty held list; grants + outbox still read'],
     remove: ['refused', 'async', 'removeRecord runs CG.removeAccount channels-auth.js:1208 before an index write :1218: held ⇒ grants gone, rows kept; the empty referencesOf passes the reference check'],
-    purgeAgain: ['refused', 'async', 'r2943 (B-92fc): a person’s Try again on the panel line of a removed account’s leftovers — the store purge refuses by name while adapters.json is not read or a record carries the id; no index read'],
+    purgeAgain: ['refused', 'async', 'r2943 (B-92fc): a person’s Try again on the panel line of a removed account’s leftovers — the store purge refuses by name while adapters.json is not read or a record carries the id; then it waits for the index’s journal (B-f37d A3’s follow)'],
     setLabel: ['refused', 'async', 'refused while paused (no allow row): adapters.json label + clientSwapCheck channels-auth.js:1301'],
     setCustomSecret: ['refused', 'async', 'refused while paused (no allow row): adapters.json credential only channels-auth.js:1317'],
     adapterConfig: ['refused', 'sync', 'refused while paused (no allow row): a view of the record channels-auth.js:1329'],

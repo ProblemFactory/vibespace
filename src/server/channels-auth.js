@@ -1335,12 +1335,16 @@ function create(engineCtx) {
     let stampsClean = true;
     try { if (r && r.stamps) stampsClean = (await r.stamps) !== false; } catch { stampsClean = false; }
     if (!stampsClean) log.warn(`[channels] ${id}: tried again — but its poll times are not off the disk yet (${r && r.stampsHeld ? 'their file could not be read at this start: they leave after the next start that reads it' : 'the side file\'s write failed: they leave at the next write that lands'})`);
+    // B-f37d A3's follow (主开发 r6874 (1)): the journal's compaction LANDS before the press says done, as the first press's
+    let journalClean = true;
+    try { journalClean = store.index.journalDurable ? (await store.index.journalDurable()) !== false : true; } catch { journalClean = false; }   // the press's own wait
+    if (!journalClean) log.warn(`[channels] ${id}: tried again — the index's journal could not be rewritten now: its older lines leave at the next compaction`);
     const left = Array.isArray(r && r.left) ? r.left : [];
     if (left.length) log.warn(`[channels] ${id}: tried again — part of its local copy could still NOT be removed (${left.map((x) => `${x.folder}: ${x.code}`).join('; ')}) — it stays listed`);
     else log.log(`[channels] ${id}: tried again — the rest of its local copy was removed`);
     try { store.audit({ kind: 'account', op: left.length ? 'purge-again-left' : 'purge-again', id, ...(left.length ? { left: left.map((x) => x.folder) } : {}), at: now() }); } catch {}
     notify([]);
-    return { ok: true, id, done: !left.length, ...(left.length ? { purgeLeft: left.map((x) => x.what) } : {}), ...(stampsClean ? {} : r && r.stampsHeld ? { stampsHeld: r.stampsHeld } : { journalOwed: true }), ...(r.markUnwritten ? { markUnwritten: true } : {}) };
+    return { ok: true, id, done: !left.length, ...(left.length ? { purgeLeft: left.map((x) => x.what) } : {}), ...(stampsClean ? {} : r && r.stampsHeld ? { stampsHeld: r.stampsHeld } : { journalOwed: true }), ...(journalClean ? {} : { journalOwed: true }), ...(r.markUnwritten ? { markUnwritten: true } : {}) };
   }
   /** DUPLICATE an account (r4 §8.1 #2, D4): a NEW record of the same type
    *  carrying EXACTLY `DUPLICATE_FIELDS` (the custom secret re-sealed), named

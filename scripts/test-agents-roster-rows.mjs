@@ -493,9 +493,23 @@ console.log('\n§8 the read\'s two other MUSTs: a channel family not read keeps 
   ok(rc.fired && rc.r === null, 'MUST 3: a walk in flight when the roster removed the bare row never makes it again (no row without a listing, polled for ever)', rc);
   const CREATES = mut("      const en = store.index.entry(rec.id, convId, rosterListed(rec) ? { create: false } : {});\n      if (!en) { rowGone = true; return; }\n",
     "      const en = store.index.entry(rec.id, convId);\n", 'the walk creates on first touch for every account', 'walk-creates');   // stale-pins: kept — the release's own text, restored in a red copy
+  // r6874 (5): A GRANTS ROW THAT CANNOT BE READ (its door's rows judged unreadable — the file itself readable) keeps every row: marked
+  const unreadLeg = async (E) => {
+    const dir = path.join(ROOT, `e-${++seq}`); fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'grants.json'), JSON.stringify({ v: 1, rows: [{ door: 'channel-reach', resource: `conversation:${A}/c-zz`, to: null }], syncVersion: 0 }));
+    const W = mk(E, { live: [S1], dataDir: dir }); await W.moved();
+    const had = !!W.row('c-1');
+    W.LIVE.splice(0, 1); await W.moved();
+    const r = W.row('c-1'); W.eng.stop(); return { had, r };
+  };
+  const ur = await unreadLeg(ENG);
+  ok(ur.had && !!ur.r && Number(ur.r.unlistedAt) > 0, 'r6874 (5): a grants row that cannot be read (its door judged unreadable) keeps a departing bare row — marked, never removed', ur.r);
+  const NO_UNREAD = mut("        if (CG.rowOf(door, base).unreadable) return false;\n", '', 'the bare test blind to an unreadable grants row', 'no-unread');
+  const urr = await unreadLeg(NO_UNREAD);
+  ok(urr.had && urr.r === null, 'RED CONTROL: a bare test blind to an unreadable grants row removes the row a grant it cannot read may name', urr.r);
   const rcr = await raceLeg(CREATES);
   ok(rcr.fired && !!rcr.r && !rcr.r.listedAt, 'RED CONTROL: a walk that creates on first touch makes the removed row again — with no listedAt, no departure or walk ever takes it', rcr);
 }
 
-for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 17 })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 18 })) ok(c.pass, c.name, c.detail);
 report();
