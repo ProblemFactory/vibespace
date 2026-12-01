@@ -28,7 +28,7 @@ class ConnectionsSync extends SyncStore {
   flush() { /* the store writer owns the file: nothing is pending here */ }
 }
 
-function create({ dataDir, wss = { clients: new Set() }, grants = null, writer = null, rand = (n) => crypto.randomBytes(n), log = console } = {}) {
+function create({ dataDir, wss = { clients: new Set() }, grants = null, writer = null, rand = () => crypto.randomBytes(6), log = console } = {}) {
   if (!dataDir) throw new Error('connections-store: dataDir is required');
   const FILE = path.join(dataDir, 'connections.json');
   const rows = new Map();     // id → the row (its declared fields + id + lastReading + waiters)
@@ -81,7 +81,8 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
   const unread = () => (hold.held && hold.held() ? hold.words() : null);
   const heldRefusal = () => ({ ok: false, code: 'store_unreadable', error: unread() || 'the declared connections cannot be read right now; nothing was written' });
   const answer = (row) => land().then((landed) => (landed ? { ok: true, row: CM.publicRow(row) } : { ok: false, code: 'not_written', row: CM.publicRow(row), error: 'kept, but not yet on disk: VibeSpace writes it again by itself' }));
-  const mintId = () => { for (let i = 0; i < 8; i++) { const id = CM.idOf(rand(6)); if (id && !rows.has(id)) return id; } return null; };
+  // an id: 6 random bytes (an opaque name, never a key)
+  const mintId = () => { for (let i = 0; i < 8; i++) { const id = CM.idOf(rand()); if (id && !rows.has(id)) return id; } return null; };
 
   const api = {
     list: () => ({ connections: [...rows.values()].map(CM.publicRow), ...(unread() ? { unread: unread() } : {}), ...(kept.length ? { unreadable: kept.length } : {}) }),

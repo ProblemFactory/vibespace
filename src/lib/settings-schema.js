@@ -922,7 +922,7 @@ const SETTINGS_SCHEMA = {
   'connections.cliLogins': {
     type: 'boolean', default: false,
     label: t('Connections (command-line tools with their own sign-in)'),
-    description: t('ON: you may declare a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in; it only reads what the tool says of it, by the rule you declare. OFF (the default): nothing can be declared, changed or removed.'),
+    description: t('ON: you may declare a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in. OFF (the default): nothing can be declared, changed or removed.'),
     category: t('Integration'), liveApply: true,
   },
   'agents.contextInjection': {

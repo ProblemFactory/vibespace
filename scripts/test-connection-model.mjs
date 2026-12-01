@@ -16,6 +16,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const acorn = require('acorn');
@@ -26,8 +27,7 @@ const CS = require('../src/server/connections-store.js');
 const CR = require('../src/routes/connections.js');
 const ROOT = scratch('connection-model');
 const M = mutantCopies('connection-model', REPO);
-let pass = 0, fail = 0;
-const ok = (c, m, d) => { if (c) { pass++; console.log(`  ✓ ${m}`); } else { fail++; console.log(`  ✗ ${m}`); if (d !== undefined) console.log(`    ${(typeof d === 'string' ? d : JSON.stringify(d)).slice(0, 900)}`); } };
+const { ok, report } = checker();
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 function edit(text, from, to, file) {
   const n = String(text).split(from).length - 1;
@@ -50,7 +50,7 @@ const decl = (o = {}) => JSON.parse(J({ ...DECL, ...o }));
 
 // ── ① NOTHING A TOOL SAYS OF ITSELF IS TYPED: the model's own literals ──
 console.log('① the model types nothing a tool says of itself');
-const SYNTAX = new Set(['', 'string', 'number', 'object', 'boolean', 'function', 'undefined', 'https:', 'cn-', ':', '.', '0', 'unknown']);
+const SYNTAX = new Set(['string', 'number', 'object', 'boolean', 'function', 'undefined', 'https:', 'cn-', '0', 'unknown']);
 const VOCAB = new Set([CM.KIND, ...CM.REFUSALS, ...CM.DECLARE_REFUSALS, ...CM.LINK_REFUSALS, ...CM.DECLARED, ...CM.RUNTIME, ...CM.VERBS, ...CM.READING, ...CM.INSTANT_UNITS, ...CM.BY, ...CM.VERDICTS, ...CM.READING_SOURCES, ...Object.keys(CM.LIMITS), 'fields', 'exits', 'field', 'unit', 'before', 'codeWord']);
 const PERIODS = new Set([60, 3600, 86400, 604800, 1440, 10080, 168, 60000, 3600000, 86400000, 604800000]);
 const NUMBERS_OK = new Set([...Object.values(CM.LIMITS), 255, 443, 1000, 65535]);
@@ -71,7 +71,8 @@ function literalsOf(src) {
  *  number is a period, and every number past 59 is a named bound of LIMITS (or https's port, a byte, a millisecond's 1000) */
 function typedOf(src) {
   const { strs, nums } = literalsOf(src);
-  const words = strs.filter((s) => !/\s/.test(s) && !SYNTAX.has(s) && !s.split('.').every((p) => p === '' || VOCAB.has(p)));
+  // a piece with no letter and no digit is punctuation (a sentence's «, a template's :), never a word
+  const words = strs.filter((s) => !/\s/.test(s) && /[A-Za-z0-9]/.test(s) && !SYNTAX.has(s) && !s.split('.').every((p) => p === '' || VOCAB.has(p)));
   const periods = nums.filter((n) => PERIODS.has(n) || (n >= 60 && !NUMBERS_OK.has(n)));
   return { words, periods };
 }
@@ -171,14 +172,14 @@ const live = async () => {
   const d = await st.declare(decl());
   const id = d.row && d.row.id;
   const doc = W1.calls.length ? JSON.parse(W1.calls[W1.calls.length - 1].produce()) : null;
-  ok(d.ok && CM.ID_RE.test(id) && d.row.lastReading === null && d.row.waiting === 0 && W1.calls.some((c) => c.name === 'connections.write' && c.mode === 0o600) && doc && doc.v === 1 && doc.connections[0].id === id,
+  ok(d.ok && CM.ID_RE.test(id) && d.row.lastReading === null && d.row.waiting === 0 && W1.calls.some((c) => c.name === 'connections.write' && c.mode === 0o600) && !!doc && doc.v === 1 && doc.connections[0].id === id,
     '⑤ a declaration: a minted id, no reading, no waiter; handed to the writer (0600) as the whole document', { d, n: W1.calls.length });
   ok(wss.msgs.some((m) => m.type === 'state-sync' && m.store === 'connections' && m.op === 'set' && m.key === id && m.value && m.value.label === 'Stand-in gate'), '⑤ the mirror carries the declaration to every open page (state-sync «connections»)', wss.msgs.slice(-2));
   const rf = await st.declare({ ...decl(), waiters: ['c9'] });
   ok(!rf.ok && rf.code === 'runtime_fact', 'r6784 (4): the store refuses a declaration carrying a runtime fact by name', rf);
   gs.set('connection', id, { to: [{ kind: 'conversation', key: 'c1' }] }, 'user');
   // the order: the grants first, then the row
-  let seenRow = null; const gsSpy = { remove: (door, res) => { seenRow = !!st.get(res); return gs.remove(door, res); } };
+  let seenRow = null; const gsSpy = { remove: (door, res) => { seenRow = !!st2.get(res); return gs.remove(door, res); } };   // the store being removed from (st2, below): did its row still stand?
   const st2 = CS.create({ dataDir: dirOf('s2'), wss: fakeWss(), grants: gsSpy, writer: fakeWriter(), log: { warn: () => { } } });
   const d2 = await st2.declare(decl()); gs.set('connection', d2.row.id, { to: [{ kind: 'conversation', key: 'c1' }] }, 'user');
   const rm = await st2.remove(d2.row.id);
@@ -191,7 +192,7 @@ const live = async () => {
   fs.writeFileSync(path.join(D4, 'connections.json'), J({ v: 1, connections: [row4] }));
   const st4 = CS.create({ dataDir: D4, wss: fakeWss(), writer: fakeWriter(), log: { warn: () => { } } });
   const e1 = await st4.edit(row4.id, { label: 'Renamed' }), e2 = await st4.edit(row4.id, { command: 'vs-standin-gate2' });
-  ok(e1.ok && e1.row.lastReading && e1.row.lastReading.signedIn === true && e1.row.waiting === 1 && e2.ok && e2.row.lastReading === null && e2.row.waiting === 1,
+  ok(e1.ok && !!e1.row.lastReading && e1.row.lastReading.signedIn === true && e1.row.waiting === 1 && e2.ok && e2.row.lastReading === null && e2.row.waiting === 1,
     'r6784 (4): through the store — the label edited keeps the reading; the command edited clears it; the waiters stay', [e1.row && e1.row.lastReading, e2.row && e2.row.lastReading]);
   const e3 = await st4.edit(row4.id, { lastReading: { signedIn: false } });
   ok(!e3.ok && e3.code === 'runtime_fact', 'r6784 (4): an edit carrying the last reading is refused by name', e3);
@@ -259,5 +260,4 @@ const docs = () => {
 await live();
 await routes();
 docs();
-console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);
-process.exit(fail ? 1 : 0);
+report();

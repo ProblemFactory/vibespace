@@ -129,6 +129,7 @@ const NOT_HELD = {
 // A LIST HOLD WORDED BY ITS OWN DOOR (r3284: its own class, not «not a hold»): a 503 that IS a held list, whose own door words it — the
 // step leaves it, so that door's words stand (classed so in ①b too)
 const OWN_DOOR = {
+  connections_unread: 'row B-2565 U1 (lane bl-tests-chrome): the declared connections\' hold code — no route refuses with it: the owner\'s routes answer store_unreadable carrying the hold\'s own words (src/server/connections-store.js); no page of U1 draws a list of them',
   extract_journal_unread: 'r3333 unit 2: the files page words it by its own code (src/lib/file-explorer-ops.js fsErrorText, zh / ja) — an extraction refused while the journal is held',
   'signin-id-held': 'the data folder\'s own id file (src/auth.js, 主开发 r3336): no route refuses with it — the sign-in page and its 503 word the hold (src/signin-table.js signin-held-id-unread); the family\'s notice names the file by its plain name',
   maintenance_unread: 'r3333 unit 3: an operator\'s POST /api/maintenance (no page sends it) — the answer carries its own words',
@@ -169,6 +170,7 @@ ok(TABLE.rows.every((c) => LIVE_CODES.has(c)), 'every row of the table names a c
 
 // ①b THE ENDING (r3123): every code of the tree ending in unread / unreadable, whatever its status — classed by groups, each with its why
 const LEFT_ALONE = [
+  ['own', 'row B-2565 U1: the declared connections — the owner\'s routes answer store_unreadable with the hold\'s own words, never a generic list sentence', ['connections_unread']],
   ['not', 'r5729: a raw-API proposal\'s body file whose read failed for a moment — the press refused in its own sentence (the card stays pending); no list is held', ['api_body_unread']],
   ['own', 'a job or For-you record of its own (its For-you item or its door words the hold)', ['archive-unread', 'archive_unread', 'groups-unread', 'notifs-unread', 'sweep-record-unread', 'todos_unread', 'task-groups-unread', 'queued-file-unread', 'usage-reading-unread', 'machines_unread' /* r3349: the reading file's set-aside door refused while the machines' list is held — the door's own words (its toast reads `error`) */]],
   ['own', 'a money store (the spend guard, the pool, the ledger, a reset credit): its refusal names the guard\'s own state — never a generic list sentence', ['settings-unread', 'spend-unread', 'memo-unread', 'spend-settings-unread', 'plans-unread', 'ledger-unreadable', 'ledger-lock-unreadable', 'lock-unreadable', 'spend-ledger-unreadable', 'slot-unreadable', 'attempts-unreadable', 'attempts_unread', 'limit_unread']],

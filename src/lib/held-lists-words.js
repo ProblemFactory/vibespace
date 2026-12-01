@@ -19,6 +19,7 @@ const NAMES = Object.freeze({
   'bindings.json': i18nKey('which browser belongs to which conversation'),   // card-door-in-chat (r3585: browser-env/bindings.json)
   'api-proposals.json': i18nKey('the API proposals'),
   'decision-examples.json': i18nKey('the labels you taught'),
+  'connections.json': i18nKey('your declared connections'),   // row B-2565 «Connections» U1 (lane bl-tests-chrome): the store's hold
   'designs.json': i18nKey('the list of designs'),
   'feedback-outbox.json': i18nKey('the feedback waiting to be sent'),
   'doc-owners.json': i18nKey('the list of who owns each document window'),   // r3332 (lane bl-proposals)
