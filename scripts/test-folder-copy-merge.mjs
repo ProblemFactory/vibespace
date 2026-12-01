@@ -53,7 +53,8 @@ stub('tar', `if [ -n "\${TAR_C_EXIT-}" ]; then case " $* " in *" -cf "*) ${real(
 // already on their way. SSH_LINGER=1 (the ssh stub): when the command ends the channel's input closes and the client lingers 0.5 s before it
 // exits — the hub's next write meets the closed pipe (EPIPE) while the child still lives (Node destroys a child's stdin at its exit, which
 // cancels a pending write with no EPIPE: without the linger the RED's EPIPE came only by timing)
-stub('cat', `if [ -n "\${CAT_SAID-}" ]; then : > "$CAT_SAID"; fi; if [ -n "\${CAT_HOLD-}" ]; then i=0; while [ ! -e "$CAT_HOLD" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i+1)); done; fi; exec ${real('cat')} "$@"`);
+// r6846: CAT_FAIL=1 — a file's read (its cat, given a file) that fails after its first 3 bytes, in its own words: its partial MADE, then the copy failed
+stub('cat', `if [ -n "\${CAT_SAID-}" ]; then : > "$CAT_SAID"; fi; if [ -n "\${CAT_HOLD-}" ]; then i=0; while [ ! -e "$CAT_HOLD" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i+1)); done; fi; if [ -n "\${CAT_FAIL-}" ] && [ $# -gt 0 ]; then ${real('head')} -c 3 "$1"; echo 'cat: made up: Input/output error' >&2; exit 1; fi; exec ${real('cat')} "$@"`);
 // r6805: FIND_ORDER — a find whose listing order is PLACED (parent | child: a record before its folder's children, or after), for the
 // `find … -type f -name P -exec CMD {} +` form only; any other find is the machine's own. find walks a folder in its own listing order —
 // on ext4 a hash order fixed per file system — so an order a leg leans on is formed here, never left to the disk of the day
@@ -93,6 +94,7 @@ const release = (s, src, dest) => { const P = path.dirname(dest), base = path.ba
 const tree = (root, files) => { for (const [rel, body] of Object.entries(files)) { const p = path.join(root, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, body); } };
 const read = (p) => (fs.existsSync(p) && fs.statSync(p).isFile() ? fs.readFileSync(p, 'utf8') : null);
 const stages = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.startsWith('.vs-partial')) : []);
+const PART = /\.vs-partial(?:-[0-9]+-[a-z0-9]+-[a-z0-9]*)?$/;   // a FILE's partial: its call's own tag (主开发 r6846), or 2.369.427's bare name (the REDs' copies)
 const modeOf = (p) => (fs.existsSync(p) ? fs.statSync(p).mode & 0o7777 : -1);
 const unlock = (d) => { let st = null; try { st = fs.lstatSync(d); } catch { return; } if (!st.isDirectory()) return; try { fs.chmodSync(d, 0o755); } catch { } for (const n of fs.readdirSync(d)) unlock(path.join(d, n)); };
 const turn = () => new Promise((r) => setTimeout(r, 25));
@@ -263,8 +265,8 @@ try {
       const r = scene(), rSrc = path.join(r.d, 'from', 'f.txt'), rSite = path.join(r.d, 'into', 'site'); tree(path.dirname(rSrc), { 'f.txt': 'a file\n' }); tree(rSite, { 'keep.txt': 'k\n' });
       const red = await transfer(load(NO_M8, `no-m8-${local}`), r, { src: rSrc, dest: rSite, local });
       ok(res.code === 400 && /a folder stands at .*site: a file is not copied over it/.test(String(res.body && res.body.error)) && JSON.stringify(fs.readdirSync(site)) === '["keep.txt"]' && JSON.stringify(fs.readdirSync(P)) === '["site"]'
-        && (local ? red.code === 400 && !/a folder stands at/.test(String(red.body && red.body.error)) : red.code === 200 && fs.existsSync(path.join(rSite, 'site.vs-partial'))),
-        `«${res.body && res.body.error}»; RED (the check cut, in a copy): ${local ? `refused only by a tool's words («${red.body && red.body.error}»)` : 'the file moved INTO the folder as site/site.vs-partial, answered as a success'}`, { res: res.body, red: red.body });
+        && (local ? red.code === 400 && !/a folder stands at/.test(String(red.body && red.body.error)) : red.code === 200 && fs.readdirSync(rSite).some((n) => /^site\.vs-partial-/.test(n))),
+        `«${res.body && res.body.error}»; RED (the check cut, in a copy): ${local ? `refused only by a tool's words («${red.body && red.body.error}»)` : 'the file moved INTO the folder as site/site.vs-partial-<tag>, answered as a success'}`, { res: res.body, red: red.body });
     }
     console.log(`㉑ (${where}) M-5: a MOVE whose copy held an earlier stage's name at its top keeps its source, said — never a sweep of what it did not copy`);
     {
@@ -562,7 +564,7 @@ try {
       const dest = path.join(sc.P, 'big.bin'), op = { done: 0, total: 0, status: 'running' };
       const open0 = fs.open; let release = () => { }, landed = () => { }; const opened = new Promise((z) => { release = z; }), openLanded = new Promise((z) => { landed = z; });
       // the held open's own callback is a fact the scene awaits (the partial MADE), never a count of turns
-      if (holdOpen) fs.open = function heldOpen(p, ...a) { if (String(p).endsWith('.vs-partial')) { const cb = a[a.length - 1]; a[a.length - 1] = (...r) => { try { cb(...r); } finally { landed(); } }; opened.then(() => open0.call(fs, p, ...a)); return; } return open0.call(fs, p, ...a); };
+      if (holdOpen) fs.open = function heldOpen(p, ...a) { if (PART.test(String(p))) { const cb = a[a.length - 1]; a[a.length - 1] = (...r) => { try { cb(...r); } finally { landed(); } }; opened.then(() => open0.call(fs, p, ...a)); return; } return open0.call(fs, p, ...a); };
       let res;
       // r6810: with the open held past the answer nothing of the scene keeps the loop alive (the product's bound timer is unref'd by
       // design: it never holds a process): the scene's own ref'd ticker does, until the answer
@@ -592,9 +594,76 @@ try {
     // then released: its late close removes the partial too; RED: the late removal cut (the partial left once the open lands)
     const B50 = anchored(FILES, 'const PARTIAL_CLOSE_MS = 2000;', 'const PARTIAL_CLOSE_MS = 50;', 'the bound at 50 ms');
     const bound = await run(B50, 'file-cancel-bound', { holdOpen: 'past-answer' });
-    const boundRed = await run(anchored(B50, " if (!closed) ws.once('close', () => { fs.promises.rm(part, { force: true }).catch(() => { }); });", '', 'the late removal'), 'file-cancel-bound-red', { holdOpen: 'past-answer' });
+    const boundRed = await run(anchored(B50, " if (!closed) ws.once('close', () => { if (made) fs.promises.rm(part, { force: true }).catch(() => { }); });", '', 'the late removal'), 'file-cancel-bound-red', { holdOpen: 'past-answer' });
     ok(live.seen === 'cancelled' && !live.left && red.seen === 'error' && held.seen === 'cancelled' && !held.left && heldRed.left === true && bound.seen === 'cancelled' && !bound.left && boundRed.left === true,
       `the row says «Cancelled», nothing left — and with the partial's open HELD until after the Cancel (the hosted runner's order) nothing left either; RED (the follow's hold over the whole road, in a copy): «${red.seen}» («${red.body && red.body.error}»); RED (the catch as the chain took it, the open held): the empty partial LEFT in the person's folder; THE BOUND (50 ms in a copy, the open held past the answer): answered, and the late close removed the partial; RED (the late removal cut): left`, { live, red, held, heldRed, bound, boundRed });
+  }
+  console.log('㊷b 主开发 r6846 (the follow of the 2.369.427 cure), THIS machine: A TRANSFER WRITES ONLY INTO THE FILE IT MADE AND REMOVES ONLY THAT — a person\'s own `<name>.vs-partial` is never written nor removed; two copies of one name at once never take each other\'s partial');
+  {
+    const SRC = 'the copy\'s bytes\n'.repeat(64), MINE = 'the person\'s own file, named so\n', THEIRS = 'a file that stood at the call\'s own partial name\n', hosts = { srcHost: 'h-from', destHost: '' };
+    // the REDs, in copies: 2.369.427's partial (ONE bare name for every call, opened as it stands, removed whether this call made it or
+    // not); the exclusive open cut; the «made» gate cut
+    const RELEASE_PART = (text) => anchored(anchored(anchored(text, 'const part = `${dPath}${PARTIAL_SUFFIX}-${partTag()}`;', 'const part = dPath + PARTIAL_SUFFIX;', 'this machine\'s partial bare'),   // stale-pins: kept — the RED restores 2.369.427's bare partial
+      "fs.createWriteStream(part, { flags: 'wx' })", 'fs.createWriteStream(part)', 'its open as the file stands'), 'let w = null, made = false;', 'let w = null, made = true;', 'removed whether made or not');   // stale-pins: kept — the RED restores 2.369.427's bare partial
+    const BARE = load(RELEASE_PART(FILES), 'ptag-bare');
+    const NO_WX = load(anchored(FILES, "fs.createWriteStream(part, { flags: 'wx' })", 'fs.createWriteStream(part)', 'the exclusive open'), 'ptag-no-wx');   // stale-pins: kept — the RED restores the open as the file stands
+    const NO_MADE = load(anchored(FILES, 'let w = null, made = false;', 'let w = null, made = true;', 'the made gate'), 'ptag-no-made');
+    const fileScene = (env = {}) => { const sc = sceneOf(env), src = path.join(sc.s.d, 'from', 'f.txt'), dest = path.join(sc.P, 'f.txt'); fs.writeFileSync(src, SRC); return { ...sc, src, dest }; };
+    const ownParts = (P) => fs.readdirSync(P).filter((n) => /\.vs-partial-/.test(n));
+    // (1) a person's own `f.txt.vs-partial` beside the copy: after a landing copy, and after a failed one (its read fails after 3 bytes)
+    const mine = async (cht, env = {}) => {
+      const f = fileScene(env); fs.writeFileSync(f.dest + '.vs-partial', MINE);
+      const res = await transfer(cht, f.s, { src: f.src, dest: f.dest, overwrite: false, hosts });
+      return { code: res.code, error: (res.body && res.body.error) || '', dest: read(f.dest), mine: read(f.dest + '.vs-partial'), parts: ownParts(f.P) };
+    };
+    const m1 = await mine(LIVE), m2 = await mine(LIVE, { CAT_FAIL: '1' }), r1 = await mine(BARE), r2 = await mine(BARE, { CAT_FAIL: '1' });
+    ok(m1.code === 200 && m1.dest === SRC && m1.mine === MINE && !m1.parts.length && m2.code === 400 && /could not be read: cat: made up: Input\/output error$/.test(m2.error) && m2.dest === null && m2.mine === MINE && !m2.parts.length
+      && r1.code === 200 && r1.mine === null && r2.code === 400 && r2.mine === null,
+      `a person's own f.txt.vs-partial beside the copy: byte for byte after a landing copy and after a failed one («${m2.error}»), nothing of the copy's left; RED (2.369.427's partial, in a copy): the landing copy TOOK it (written over, renamed to f.txt), the failed one REMOVED it`, { m1, m2, r1, r2 });
+    // (2) two copies of ONE name at once: A cancelled with its partial's open HELD past the bound (50 ms in a copy); B — the person's
+    // retry — in flight with its read held; A's open lands, its late close removes what A made; then B's read goes on and B lands
+    const B50 = anchored(FILES, 'const PARTIAL_CLOSE_MS = 2000;', 'const PARTIAL_CLOSE_MS = 50;', 'the bound at 50 ms');
+    const two = async (cht, tag) => {
+      const f = fileScene(), H1 = path.join(ROOT, `two-a-${tag}`), H2 = path.join(ROOT, `two-b-${tag}`);
+      const sA = { ...f.s, e: { ...f.s.e, CAT_HOLD: H1 } }, sB = { ...f.s, e: { ...f.s.e, CAT_HOLD: H2 } };
+      const open0 = fs.open; let n = 0, aPath = null, goA = () => { }, aLanded = () => { }, bLanded = () => { };
+      const aGo = new Promise((z) => { goA = z; }), aOpen = new Promise((z) => { aLanded = z; }), bOpen = new Promise((z) => { bLanded = z; });
+      // the FIRST partial's open (A's) is held until the scene lets it go; the second (B's) runs at once — each one's own callback a fact
+      fs.open = function heldFirst(p, ...a) { if (PART.test(String(p))) { const first = n++ === 0, cb = a[a.length - 1]; a[a.length - 1] = (...r) => { try { cb(...r); } finally { (first ? aLanded : bLanded)(); } }; if (first) { aPath = String(p); aGo.then(() => open0.call(fs, p, ...a)); return; } } return open0.call(fs, p, ...a); };
+      const alive = setInterval(() => { }, 25);   // r6810: the product's bound timer is unref'd by design — the scene's own ticker keeps the loop
+      const opA = { done: 0, total: 0, status: 'running' }, opB = { done: 0, total: 0, status: 'running' };
+      let A = null, B = null, bMade = false, aGone = false;
+      try {
+        const pA = transfer(cht, sA, { src: f.src, dest: f.dest, overwrite: false, hosts, op: opA });
+        let i = 0; while (!opA.cancel && i < 400) { await turn(); i++; }
+        opA.cancelAsked = true; if (!opA.holdsCancel) opA.status = 'cancelled'; try { opA.cancel && opA.cancel(); } catch { }   // the DELETE route's own three steps
+        fs.writeFileSync(H1, '');   // A's held read goes on into its closed pipe
+        A = await pA;   // answered past the bound, its partial's open still held
+        const pB = transfer(cht, sB, { src: f.src, dest: f.dest, overwrite: false, hosts, op: opB });   // the person's retry, under the same name
+        bMade = await Promise.race([bOpen.then(() => true), pB.then(() => false)]);   // B's partial made (its open answered), its read held
+        goA(); await aOpen;   // A's open lands now: its late close removes the file A made
+        for (let k = 0; k < 40 && fs.existsSync(aPath); k++) await turn();   // the fact awaited (A's own partial gone), a ceiling of turns
+        aGone = !fs.existsSync(aPath);
+        fs.writeFileSync(H2, '');   // B's read goes on
+        B = await pB;
+      } finally { fs.open = open0; clearInterval(alive); goA(); for (const h of [H1, H2]) { try { fs.writeFileSync(h, ''); } catch { } } }
+      const seen = opA.status === 'cancelled' || (A && A.body && A.body.cancelled) ? 'cancelled' : 'other';
+      return { seen, bMade, aGone, code: B && B.code, error: (B && B.body && B.body.error) || '', dest: read(f.dest), left: fs.readdirSync(f.P).filter((x) => x.includes('.vs-partial')) };
+    };
+    const t1 = await two(load(B50, 'ptag-two'), 'live'), t0 = await two(load(RELEASE_PART(B50), 'ptag-two-bare'), 'bare');
+    ok(t1.seen === 'cancelled' && t1.bMade && t1.aGone && t1.code === 200 && t1.dest === SRC && !t1.left.length && t0.seen === 'cancelled' && t0.bMade && t0.code === 400 && t0.dest === null,
+      `two copies of one name at once: the cancelled one's late close removed only its own partial, the retry LANDED whole, nothing left; RED (2.369.427's partial, in a copy): that late close removed the retry's partial — the retry FAILED («${t0.error}»)`, { t1, t0 });
+    // (3) THE LAW WITHOUT THE TAG's LUCK: a file placed at the call's own partial name the moment before its open is never written nor
+    // removed — the copy refused (EEXIST), nothing under the name; RED: the exclusive open cut (written over, taken), the made gate cut (removed)
+    const planted = async (cht) => {
+      const f = fileScene(), open0 = fs.open; let at = null;
+      fs.open = function plantedFirst(p, ...a) { if (!at && PART.test(String(p))) { at = String(p); fs.writeFileSync(at, THEIRS); } return open0.call(fs, p, ...a); };
+      let res; try { res = await transfer(cht, f.s, { src: f.src, dest: f.dest, overwrite: false, hosts }); } finally { fs.open = open0; }
+      return { code: res.code, error: (res.body && res.body.error) || '', theirs: at && read(at), dest: read(f.dest) };
+    };
+    const p1 = await planted(LIVE), pw = await planted(NO_WX), pm = await planted(NO_MADE);
+    ok(p1.code === 400 && /^EEXIST/.test(p1.error) && p1.theirs === THEIRS && p1.dest === null && pw.theirs === null && pw.dest === SRC && pm.code === 400 && pm.theirs === null,
+      `a file placed at the call's own partial name: byte for byte, the copy refused («${p1.error.slice(0, 40)}…»), nothing under the name; RED (the exclusive open cut, in a copy): written over and TAKEN under the name; RED (the made gate cut): REMOVED by a copy that never made it`, { p1, pw, pm });
   }
   console.log('㊸ r6399 (a): the source ends badly AFTER a whole archive on a rename-in road of the other machine — the folder now stands at its name, said; the move keeps its source');
   {

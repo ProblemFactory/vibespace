@@ -54,7 +54,9 @@ stub('ssh', 'while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift; printf
 stub('wc', `if [ -n "\${WC_HANG-}" ]; then case "$(readlink /proc/$$/fd/0 2>/dev/null)" in */from/*) i=0; while [ "$i" -lt 40 ]; do sleep 0.05; i=$((i+1)); done ;; esac; fi; if [ -n "\${WC_FAIL-}" ]; then echo 'wc: made up: Input/output error' >&2; exit 1; fi; exec ${real('wc')} "$@"`);
 // 主开发 r6632 (1): CAT_STUCK — a far read that never writes and never ends (a hung mount there, its link alive): the stub IS the sleep
 // …CAT_ENDS_HANGS — a far read whose output is over but whose link hangs: it closes its output, marks that at the path, then waits
-stub('cat', `if [ -n "\${CAT_STUCK-}" ] && [ $# -gt 0 ]; then exec sleep 30; fi; if [ -n "\${CAT_ENDS_HANGS-}" ] && [ $# -gt 0 ]; then ${real('cat')} "$@"; exec >&-; : > "$CAT_ENDS_HANGS"; exec sleep 3 2>/dev/null; fi; if [ -n "\${CAT_FAIL-}" ] && [ $# -gt 0 ]; then echo 'cat: made up: Input/output error' >&2; exit 1; fi; if [ -n "\${CAT_LATE-}" ] && [ $# -gt 0 ]; then ${real('cat')} "$@"; echo 'cat: made up: a read error at its end' >&2; exit 1; fi; if [ -n "\${CAT_DROP-}" ] && [ $# -gt 0 ]; then ${real('head')} -c 3 "$1"; echo 'Connection to h-from closed by remote host.' >&2; exit 255; fi; if [ -n "\${CAT_SLOW-}" ] && [ $# -gt 0 ]; then ${real('head')} -c 3 "$1"; exec sleep 5; fi; exec ${real('cat')} "$@"`);
+// r6846: CAT_HOLD=<mark> — a FILE's read (its cat, given a file) holds before its first byte until <mark> (counted 50 ms turns, a ceiling
+// never the judge): the copy that lands is in flight while another of the same name fails
+stub('cat', `if [ -n "\${CAT_HOLD-}" ] && [ $# -gt 0 ]; then i=0; while [ ! -e "$CAT_HOLD" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i+1)); done; fi; if [ -n "\${CAT_STUCK-}" ] && [ $# -gt 0 ]; then exec sleep 30; fi; if [ -n "\${CAT_ENDS_HANGS-}" ] && [ $# -gt 0 ]; then ${real('cat')} "$@"; exec >&-; : > "$CAT_ENDS_HANGS"; exec sleep 3 2>/dev/null; fi; if [ -n "\${CAT_FAIL-}" ] && [ $# -gt 0 ]; then echo 'cat: made up: Input/output error' >&2; exit 1; fi; if [ -n "\${CAT_LATE-}" ] && [ $# -gt 0 ]; then ${real('cat')} "$@"; echo 'cat: made up: a read error at its end' >&2; exit 1; fi; if [ -n "\${CAT_DROP-}" ] && [ $# -gt 0 ]; then ${real('head')} -c 3 "$1"; echo 'Connection to h-from closed by remote host.' >&2; exit 255; fi; if [ -n "\${CAT_SLOW-}" ] && [ $# -gt 0 ]; then ${real('head')} -c 3 "$1"; exec sleep 5; fi; exec ${real('cat')} "$@"`);
 let seq = 0;
 const scene = (env = {}) => {
   const d = path.join(ROOT, `s-${++seq}`); fs.mkdirSync(d, { recursive: true });
@@ -134,10 +136,10 @@ try {
       const s = scene(env), src = path.join(s.d, 'from', 'a.txt'), dest = path.join(s.d, 'to', 'b.txt'); fs.mkdirSync(path.dirname(src)); fs.writeFileSync(src, BYTES);
       if (stand !== null) { fs.mkdirSync(path.dirname(dest)); fs.writeFileSync(dest, stand); }
       const res = await transfer(cht, s, { src, dest, overwrite: stand !== null });
-      return { res, log: s.log(), cmds: s.cmds(), now: fs.existsSync(dest) ? fs.readFileSync(dest, 'utf8') : null, parts: left(path.dirname(dest), /\.vs-partial/) };
+      return { res, log: s.log().map((l) => l.replace(/\.vs-partial-[0-9]+-[a-z0-9]+-[a-z0-9]*/g, '.vs-partial-T')), cmds: s.cmds(), now: fs.existsSync(dest) ? fs.readFileSync(dest, 'utf8') : null, parts: left(path.dirname(dest), /\.vs-partial/) };   // r6846: the partial's tag (pid-time-random) read as T
     };
     const f1 = await one(LIVE), f2 = await one(LIVE, { SYNC_FAIL_ON: '.vs-partial' }), f3 = await one(LIVE, { SYNC_FAIL_ON: '.vs-partial' }, OLD), f4 = await one(LIVE, { UNAME: 'Darwin', SYNC_BSD: '1' });
-    ok(f1.res.code === 200 && f1.now === BYTES && f1.log.join(' · ') === 'sync -d -- D/to/b.txt.vs-partial · mv -f D/to/b.txt.vs-partial D/to/b.txt', `the copy: its partial's data synced on THAT machine, then renamed (${f1.log.join(' · ')})`, f1);
+    ok(f1.res.code === 200 && f1.now === BYTES && f1.log.join(' · ') === 'sync -d -- D/to/b.txt.vs-partial-T · mv -f D/to/b.txt.vs-partial-T D/to/b.txt', `the copy: its partial's data synced on THAT machine, then renamed (${f1.log.join(' · ')})`, f1);
     ok(f1.cmds.startsWith(`${IS.SYNC_FILE}\n`), 'the remote command opens with the ONE helper, byte for byte', f1.cmds.slice(0, 120));
     ok(f2.res.code === 400 && /remote write failed: .*Input\/output error/.test(String(f2.res.body && f2.res.body.error)) && f2.now === null && f2.parts.length === 0 && !f2.log.some((l) => /^mv /.test(l)), `its sync FAILED (EIO): a failed copy, said WITH the other machine's words (${JSON.stringify(f2.res.body)}); nothing renamed, no partial left`, f2);
     ok(f3.res.code === 400 && f3.now === OLD && f3.parts.length === 0, '…over a file that stands (the copy with overwrite): it is byte for byte as it was', f3);
@@ -152,7 +154,7 @@ try {
       `ONE RULE on the file road too: a sync's line longer than 200 characters (a deep path) still ENDS the answer with its errno words («${w1.slice(-40)}»); RED (4b0ac057c's rule, the last line's first 200, in a copy): the words cut off («${w0.slice(-40)}»)`, { w1, w0 });
     const REL = anchored(FILES, ' && sync_file ${shqp(part)}', '', 'the release\'s remote write');   // B-e0df: the paths quoted as RemoteFs quotes them (shqp)
     const f0 = await one(load(REL, 'release-file'));
-    ok(f0.res.code === 200 && f0.log.join(' · ') === 'mv -f D/to/b.txt.vs-partial D/to/b.txt', `RED (the release's remote write, in a copy): renamed with NO sync on that machine (${f0.log.join(' · ')})`, f0.log);
+    ok(f0.res.code === 200 && f0.log.join(' · ') === 'mv -f D/to/b.txt.vs-partial-T D/to/b.txt', `RED (the release's remote write, in a copy): renamed with NO sync on that machine (${f0.log.join(' · ')})`, f0.log);
   }
   console.log('③ a folder copied to another machine (staged): the tree\'s file system synced there, then its name');
   {
@@ -420,6 +422,43 @@ try {
     const rNc = await go(load(NO_CODE, 'laws-no-code'), false, { gone: true }), rNcZh = pageSays('zh', rNc.body);
     ok(said.every((x) => x.got === x.code && x.en === x.error && x.zh !== x.en && x.ja !== x.en && x.zh.includes(x.error.includes(' — the file now stands whole') ? 'cat: made up' : x.code === 'path_not_rooted' ? 'not-rooted' : '/') && x.ja.includes(x.code === 'path_not_rooted' ? 'not-rooted' : '/')) && rNc.code === 400 && !rNc.body.code && rNcZh === rNc.error,
       `each refusal of the file road by its code, the page's English equal to the route's own, zh and ja its own words (${said.length}: ${[...new Set(said.map((x) => x.code))].join(', ')}) — e.g. «${said[0].zh}» / «${said[0].ja}»; RED (no code, in a copy): the zh page shows «${rNcZh}»`, said.filter((x) => !(x.got === x.code && x.en === x.error && x.zh !== x.en && x.ja !== x.en)));
+  }
+  console.log('⑦ 主开发 r6846 (the follow of the 2.369.427 cure): ON THE OTHER MACHINE the partial is the call\'s own (`<name>.vs-partial-<tag>`, the tag made here and handed quoted) — a person\'s own `<name>.vs-partial` is never written nor removed; two copies of one name at once never take each other\'s');
+  {
+    const BYTES = 'the copy\'s bytes\n'.repeat(64), MINE = 'the person\'s own file, named so\n';
+    const BARE = load(anchored(FILES, 'const part = `${destPath}${PARTIAL_SUFFIX}-${partTag()}`;', 'const part = destPath + PARTIAL_SUFFIX;', 'the far partial bare (2.369.427)'), 'ptag-bare');   // stale-pins: kept — the RED restores 2.369.427's bare partial
+    const turn = () => new Promise((r) => setTimeout(r, 25));
+    const at = (f) => (fs.existsSync(f) && fs.lstatSync(f).isFile() ? fs.readFileSync(f, 'utf8') : null);
+    const fileScene = (env = {}) => { const s = scene(env), src = path.join(s.d, 'from', 'a.txt'), dest = path.join(s.d, 'to', 'b.txt'); fs.mkdirSync(path.dirname(src)); fs.mkdirSync(path.dirname(dest)); fs.writeFileSync(src, BYTES); return { s, src, dest, to: path.dirname(dest) }; };
+    // (1) a person's own `b.txt.vs-partial` beside the copy there: after a landing copy, and after a failed one (its reader fails)
+    const mine = async (cht, env = {}) => {
+      const f = fileScene(env); fs.writeFileSync(f.dest + '.vs-partial', MINE);
+      const res = await transfer(cht, f.s, { src: f.src, dest: f.dest });
+      return { code: res.code, error: String((res.body && res.body.error) || ''), dest: at(f.dest), mine: at(f.dest + '.vs-partial'), parts: left(f.to, /\.vs-partial-/), quoted: / > '[^']*\/to\/b\.txt\.vs-partial-[0-9]+-[a-z0-9]+-[a-z0-9]*'/.test(f.s.cmds()) };
+    };
+    const m1 = await mine(LIVE), m2 = await mine(LIVE, { CAT_FAIL: '1' }), r1 = await mine(BARE), r2 = await mine(BARE, { CAT_FAIL: '1' });
+    ok(m1.code === 200 && m1.dest === BYTES && m1.mine === MINE && !m1.parts.length && m1.quoted && m2.code === 400 && /could not be read: cat: made up: Input\/output error$/.test(m2.error) && m2.dest === null && m2.mine === MINE && !m2.parts.length
+      && r1.code === 200 && r1.mine === null && r2.code === 400 && r2.mine === null,
+      `a person's own b.txt.vs-partial there: byte for byte after a landing copy (its partial the call's own, quoted in the command) and after a failed one («${m2.error}»); RED (2.369.427's bare partial, in a copy): the landing copy TOOK it, the failed one REMOVED it`, { m1, m2, r1, r2 });
+    // (2) two copies of ONE name at once: B — the one that lands — in flight, its read held before its first byte and its write there
+    // started; A, the same name, a link that drops after 3 bytes: that write fails there and removes its partial; then B's read goes on
+    const two = async (cht) => {
+      const f = fileScene(), H = path.join(f.s.d, 'hold-b');
+      try {
+        const pB = transfer(cht, { ...f.s, e: { ...f.s.e, CAT_HOLD: H } }, { src: f.src, dest: f.dest });
+        let i = 0; while (!left(f.to, /\.vs-partial/).length && i < 400) { await turn(); i++; }   // the fact awaited (B's partial made there), a ceiling of turns
+        const made = left(f.to, /\.vs-partial/);
+        const A = await transfer(cht, { ...f.s, e: { ...f.s.e, CAT_DROP: '1' } }, { src: f.src, dest: f.dest });
+        const afterA = left(f.to, /\.vs-partial/);
+        fs.writeFileSync(H, '');   // B's read goes on
+        const B = await pB;
+        return { made, afterA, a: { code: A.code, error: String((A.body && A.body.error) || '') }, code: B.code, error: String((B.body && B.body.error) || ''), dest: at(f.dest), left: left(f.to, /\.vs-partial/) };
+      } finally { try { fs.writeFileSync(H, ''); } catch { } }
+    };
+    const t1 = await two(LIVE), t0 = await two(BARE);
+    ok(t1.made.length === 1 && t1.a.code === 400 && /Connection to h-from closed by remote host\.$/.test(t1.a.error) && JSON.stringify(t1.afterA) === JSON.stringify(t1.made) && t1.code === 200 && t1.dest === BYTES && !t1.left.length
+      && t0.made.length === 1 && t0.a.code === 400 && !t0.afterA.length && t0.code === 400 && t0.dest === null,
+      `two copies of one name at once there: the failed one («${t1.a.error}») removed only its own partial — the other's stood through it and LANDED whole, nothing left; RED (2.369.427's bare partial, in a copy): the failed one's «rm» took the other's partial — it FAILED («${t0.error}»)`, { t1, t0 });
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();

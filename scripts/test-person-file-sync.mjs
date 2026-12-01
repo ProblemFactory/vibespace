@@ -273,10 +273,10 @@ async function chtRun(modPath, fail, { stand = null } = {}) {
   const cht = require(modPath).__crossHostTransfer;
   const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } };
   const out = await recorded(() => cht({ body: { src: '/made-up/source.txt', dest, srcHost: 'h-made-up', overwrite: !!stand }, app: { locals: { safeFs: STANDING_POOL, getRemoteFs: () => stand_ } } }, res, { move: false }), fail);
-  return { ...out, res, dest, buf, dir, now: fs.existsSync(dest) ? fs.readFileSync(dest) : null };
+  return { ...out, log: out.log.map((x) => x.replace(/\.vs-partial-[A-Za-z0-9-]+/g, '.vs-partial')), res, dest, buf, dir, now: fs.existsSync(dest) ? fs.readFileSync(dest) : null };   // r6846: its partial's tag read as `.vs-partial`
 }
 {
-  const S = SITE.cht, at = (kind, code = true) => (k, p) => k === kind && /\.vs-partial$/.test(String(p)) ? code : false;
+  const S = SITE.cht, at = (kind, code = true) => (k, p) => k === kind && /\.vs-partial(-[A-Za-z0-9-]+)?$/.test(String(p)) ? code : false;   // r6846: the file road's partial carries its call's tag
   const FILES_LIVE = MC.write(FILES_REL, withCht(FILES), 'files-live');   // the module with the suite's own handle (one copy, reused)
   const live = await chtRun(FILES_LIVE);
   ok(!live.err && live.res.code === 200 && !!live.now && live.now.equals(live.buf), 'the copy lands whole under its name', live.err ? live.err.message : JSON.stringify(live.res.body));
@@ -285,11 +285,11 @@ async function chtRun(modPath, fail, { stand = null } = {}) {
   // statSync / renameSync / rmSync of the partial (its size, rename and removal awaited, in the same order); RED: the three lines as taken
   const syncOn = async (modPath, fail) => {
     const seen = [], keep = { statSync: fs.statSync, renameSync: fs.renameSync, rmSync: fs.rmSync };
-    for (const k of Object.keys(keep)) fs[k] = function (p, ...a) { if (/\.vs-partial$/.test(String(p))) seen.push(`${k} ${path.basename(String(p))}`); return keep[k].call(fs, p, ...a); };
+    for (const k of Object.keys(keep)) fs[k] = function (p, ...a) { if (/\.vs-partial(-[A-Za-z0-9-]+)?$/.test(String(p))) seen.push(`${k} ${path.basename(String(p)).replace(/\.vs-partial-[A-Za-z0-9-]+$/, '.vs-partial')}`); return keep[k].call(fs, p, ...a); };   // r6846: the partial carries its call's tag, read as `.vs-partial`
     try { return { ...(await chtRun(modPath, fail)), seen }; } finally { Object.assign(fs, keep); }
   };
   const TAKEN3 = anchored(anchored(anchored(FILES, '(await fs.promises.stat(part)).size !== srcSize', 'fs.statSync(part).size !== srcSize', 'the size awaited'), '        await fs.promises.rename(part, dPath);\n', '        fs.renameSync(part, dPath);\n', 'the rename awaited'),   // stale-pins: kept — the RED restores the taken lines
-    '        await fs.promises.rm(part, { force: true }).catch(() => { });\n', '        try { fs.rmSync(part, { force: true }); } catch {}\n', 'the removal awaited');   // stale-pins: kept — the RED restores the taken lines
+    '        if (made) await fs.promises.rm(part, { force: true }).catch(() => { });\n', '        if (made) { try { fs.rmSync(part, { force: true }); } catch {} }\n', 'the removal awaited');   // stale-pins: kept — the RED restores the taken lines
   const TAKEN3_AT = MC.write(FILES_REL, withCht(TAKEN3), 'files-sync-taken');
   const s3 = await syncOn(FILES_LIVE), s3f = await syncOn(FILES_LIVE, at('sync')), r3 = await syncOn(TAKEN3_AT), r3f = await syncOn(TAKEN3_AT, at('sync'));
   ok(s3.res.code === 200 && !s3.seen.length && before(s3.log, 'sync copied.txt.vs-partial', 'rename copied.txt.vs-partial') && s3f.res.code === 400 && !s3f.seen.length && tmpLeft(s3f.dir, /vs-partial/).length === 0

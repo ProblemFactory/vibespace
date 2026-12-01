@@ -1910,7 +1910,9 @@ async function crossHostTransfer(req, res, { move }) {
       // the final name when the byte count matches the source — `cat` exits 0
       // on the EOF a dying server produces, which used to leave a truncated
       // file that looked complete at the real destination.
-      const part = destPath + PARTIAL_SUFFIX;
+      // 主开发 r6846: A PERSON's OWN FILE UNDER THE BARE NAME `<name>.vs-partial` IS NEVER WRITTEN NOR REMOVED, and a transfer removes only
+      // the file it made — the partial takes this call's own tag (made here, handed to the other machine quoted: nothing it says is a path)
+      const part = `${destPath}${PARTIAL_SUFFIX}-${partTag()}`;
       const sizeGuard = srcSize != null ? ` && [ "$(wc -c < ${shqp(part)})" -eq ${srcSize} ]` : '';
       const w = spawn('ssh', [...inst.hosts.sshArgs(h), '--',
         `${SYNC_FILE}\nif [ -d ${shqp(destPath)} ] && [ ! -L ${shqp(destPath)} ]; then printf '%s\n' ${shq(`a folder stands at ${destPath}: a file is not copied over it`)} >&2; exit 3; fi\nmkdir -p "$(dirname ${shqp(destPath)})" && { cat > ${shqp(part)}${sizeGuard} && sync_file ${shqp(part)} && { [ ! -L ${shqp(destPath)} ] || [ ! -d ${shqp(destPath)} ] || rm -f -- ${shqp(destPath)}; } && mv -f ${shqp(part)} ${shqp(destPath)}; } || { rm -f ${shqp(part)}; exit 1; }`], { env: inst.hosts.sshEnv() });   // B-e0df M8: a FOLDER standing there is refused by name before any byte (mv -f would move the file INTO it); a LINK there is replaced, never written through   // B-bcb8 slice 1: the partial's DATA synced on THAT machine before its name; a failed sync is a failed copy
@@ -1939,10 +1941,12 @@ async function crossHostTransfer(req, res, { move }) {
       // 'finish' AND a source-size match (a remote `cat` reader that dies
       // mid-stream still 'end's cleanly) — an interrupted transfer leaves the
       // marked partial, never a truncated file at the final name.
-      const part = dPath + PARTIAL_SUFFIX;
-      let w = null;   // the partial's write stream — ended and closed before the partial is removed (r6805, below)
+      // 主开发 r6846: the partial is this call's own (its tag), CREATED by this stream (`wx`: never a file that stood), and removed only when
+      // this stream made it (`made`: its own open answered) — a person's `<name>.vs-partial`, or another call's, is never written nor removed
+      const part = `${dPath}${PARTIAL_SUFFIX}-${partTag()}`;
+      let w = null, made = false;   // the partial's write stream — ended and closed before the partial is removed (r6805, below)
       try {
-        await new Promise((resolve, reject) => { w = fs.createWriteStream(part); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject); reader.pipe(w); readerFailed.then((why) => { if (why) { if (w.closed) reject(new Error(why)); else { w.once('close', () => reject(new Error(why))); w.destroy(); } } }); });   // ckpt61 cure 3: the listeners before the pipe
+        await new Promise((resolve, reject) => { w = fs.createWriteStream(part, { flags: 'wx' }); w.once('open', () => { made = true; }); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject); reader.pipe(w); readerFailed.then((why) => { if (why) { if (w.closed) reject(new Error(why)); else { w.once('close', () => reject(new Error(why))); w.destroy(); } } }); });   // ckpt61 cure 3: the listeners before the pipe
         { const why = await farEnd(); if (why) throw new Error(why); }   // unit X: the reader's own end judges, its size known or not
         // 主开发 r6632 (3): NOTHING SYNCHRONOUS AGAINST THE DESTINATION ON THE LOOP (it may be a storage that hangs): its size, its rename and
         // its removal awaited, in the same order
@@ -1957,8 +1961,8 @@ async function crossHostTransfer(req, res, { move }) {
         // the open landing after made it again (an empty `<name>.vs-partial` left in the person's folder): the stream is ended and its
         // close (its open included) awaited BEFORE the partial's removal — r6810: BOUNDED (PARTIAL_CLOSE_MS, this machine's own stream:
         // never a wait on the far side); past the bound the partial is removed now AND once more when the late close lands
-        if (w && !w.closed) { const ws = w; let closed = false; await Promise.race([new Promise((z) => { ws.once('close', () => { closed = true; z(); }); ws.destroy(); }), new Promise((z) => { const t = setTimeout(z, PARTIAL_CLOSE_MS); if (t.unref) t.unref(); })]); if (!closed) ws.once('close', () => { fs.promises.rm(part, { force: true }).catch(() => { }); }); }
-        await fs.promises.rm(part, { force: true }).catch(() => { });
+        if (w && !w.closed) { const ws = w; let closed = false; await Promise.race([new Promise((z) => { ws.once('close', () => { closed = true; z(); }); ws.destroy(); }), new Promise((z) => { const t = setTimeout(z, PARTIAL_CLOSE_MS); if (t.unref) t.unref(); })]); if (!closed) ws.once('close', () => { if (made) fs.promises.rm(part, { force: true }).catch(() => { }); }); }
+        if (made) await fs.promises.rm(part, { force: true }).catch(() => { });
         // a reader whose stream ended has its end coming: its words win (a write failed by its death — a signal mid-stream — says the reader's, never «write after a stream was destroyed»); one still running: never waited on
         // 主开发 r6632 (1): A CANCEL NEVER WAITS ON THE FAR SIDE — the Cancel destroyed the reader, and a far read that is stuck (a hung mount
         // there, its link alive) never ends: not awaited (the catch below ends its child by its handle); a reader a signal ended: awaited
