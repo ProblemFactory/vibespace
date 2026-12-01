@@ -300,7 +300,9 @@ console.log('— ④ locator / keeper');
   children.add(leftover.pid);
   const leftoverUrl = await new Promise((r) => { let b = ''; leftover.stdout.on('data', (d) => { b += d; const m = /listening on (\S+)/.exec(b); if (m) r(m[1]); }); });
   const leftoverPort = Number(new URL(leftoverUrl).port);
-  fs.writeFileSync(path.join(dir6, 'opencode-serve.json'), JSON.stringify({ port: leftoverPort, pid: leftover.pid, startedAt: Date.now(), command: 'opencode' })); // pre-2.369.50 record: no cwd
+  // B-0bd4 U1: the record carries the leftover's BIRTH (a record with none is never signalled — the leg after this one); no cwd, as a pre-2.369.50 record
+  const PIo = require(path.join(REPO, 'src/proc-identity.js'));
+  fs.writeFileSync(path.join(dir6, 'opencode-serve.json'), JSON.stringify({ port: leftoverPort, pid: leftover.pid, start: PIo.startToken(leftover.pid), bootId: PIo.bootToken(), startedAt: Date.now(), command: 'opencode' }));
   const warned6 = [];
   const loc6 = serve.createServeLocator({ dataDir: dir6, command: 'opencode', log: { warn: (m) => warned6.push(m), error: (m) => warned6.push(m), log() { } }, spawnImpl: spawnMock, env: () => ({}), bootTimeoutMs: 15000 });
   const c6 = await loc6.ensure();
@@ -308,6 +310,25 @@ console.log('— ④ locator / keeper');
   let dead6 = false; for (let i = 0; i < 40 && !dead6; i++) { await sleep(50); dead6 = !pidAlive(leftover.pid); }
   ok('…and the leftover process is actually gone', dead6);
   loc6.stop();
+  // B-0bd4 U1: THE SAME LEFTOVER WITH NO RECORDED BIRTH is never signalled: no second serve is started beside it — the start PARKS by
+  // name («NOT stopped … if it still runs, end it on that machine»), the record kept; the suite ends its own spawn by its handle
+  {
+    const dir7 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-loc-'));
+    const left7 = spawn(process.execPath, [MOCK, 'serve', '--port', '0'], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, MOCK_OPENCODE_WORKTREE: '/' } });
+    children.add(left7.pid);
+    const url7 = await new Promise((r) => { let b = ''; left7.stdout.on('data', (d) => { b += d; const m = /listening on (\S+)/.exec(b); if (m) r(m[1]); }); });
+    fs.writeFileSync(path.join(dir7, 'opencode-serve.json'), JSON.stringify({ port: Number(new URL(url7).port), pid: left7.pid, startedAt: Date.now(), command: 'opencode' }));   // no birth
+    const warned7 = [], spawned7 = [];
+    const loc7 = serve.createServeLocator({ dataDir: dir7, command: 'opencode', log: { warn: (m) => warned7.push(m), error: (m) => warned7.push(m), log() { } }, spawnImpl: (...a) => { spawned7.push(a); return spawnMock(...a); }, env: () => ({}), bootTimeoutMs: 15000 });
+    const c7 = await loc7.ensure();
+    await sleep(300);
+    const st7 = loc7.state();
+    ok('a recorded serve with NO birth is never signalled: no second serve starts beside it — parked by name, the record kept, the process lives',
+      !c7 && spawned7.length === 0 && st7.parked === true && /was NOT stopped: its record holds no birth, or its start could not be read — VibeSpace will NOT start a second serve over it; if it still runs, end it on that machine/.test(String(st7.lastError || '')) && pidAlive(left7.pid) && fs.existsSync(path.join(dir7, 'opencode-serve.json')),
+      { c7: !!c7, spawned: spawned7.length, parked: st7.parked, lastError: st7.lastError, alive: pidAlive(left7.pid) });
+    loc7.stop();
+    try { left7.kill('SIGKILL'); } catch { }
+  }
   // a HEALTHY record whose worktree is safe is still reused (no churn), and a probe failure never churns
   const dir7 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-loc-'));
   const mock7 = await startMockServe({ state: createMockState({ currentWorktree: '/work/alpha' }) });
