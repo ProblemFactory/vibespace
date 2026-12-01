@@ -14,6 +14,7 @@ const { sliceTextWindow } = require('./text-window.js'); // PURE: the attach sla
 const { turnPreviewOf, COMPACT_PREVIEW, personRow } = require('./assistant-note.js'); // PURE (B-40f8): THE preview of a user turn (+ who wrote a row)
 const { placeOf } = require('./queue-chips.js'); // PURE (lane midturn-order): where a queue chip's bubble is drawn
 const { queueDroppedOf, putbackNotice } = require('./queue-putback.js'); // PURE (lane stop-refills-composer): Stop's put-back record + its toast facts
+const { recordWeight } = require('./history-weight.js'); // PURE (主开发 r7044): the characters a record feeds — the loaded history's weight
 
 const asArray = (v) => (Array.isArray(v) ? v : []);
 // lane cli-self-measure (ruling R8 — the founding requirement, 2026-03-22 item 7: an ordinary Claude Code update needs no
@@ -43,6 +44,10 @@ class MessageWindow {
     this._floatSeq = new Map();     // id → the order it first went afloat (the order sent): the block is kept in it (r3 m12)
     this._floatSeqN = 0;
     this._live = true;            // moves are said as ops (a history conversion: false)
+    // THE WEIGHT OF WHAT THIS MANAGER WAS FED (主开发 r7044, src/history-weight.js): the characters of every record handed to
+    // the two feed sites below, ONE number a manager. A rebuild swaps in a fresh manager, so the count is recomputed there by
+    // construction; the memory census sums it over the live conversations (characters fed, never heap bytes).
+    this.fedChars = 0;
   }
 
   /** FNV-1a over a record's stable serialization → the `h:` record key every
@@ -352,6 +357,7 @@ class MessageWindow {
     this._live = false; // a history conversion says no op (a move included)
     try { for (const record of records || []) {
       if (beforeRecord) { const p = this._beforeRecord(beforeRecord, record); if (p) await p; }
+      this.fedChars += recordWeight(record); // r7044: counted as fed, a record whose conversion throws included
       try { this._feedRecord(record, false); }
       catch (e) { console.error(`[${this._logTag}] record skipped during history rebuild:`, e.message); }
       done++;
@@ -376,7 +382,10 @@ class MessageWindow {
   _beforeRecordFailed(e, record) { const r = (e && e.record) || record; console.error(`[${this._logTag}] the step before a record failed during history rebuild (record ${(r && (r.uuid || r.id || r.type)) || '?'}): ${(e && e.message) || e}`); }
 
   /** Process a single live record. Emits create/edit ops via listeners. */
-  processLive(record) { this._feedRecord(record, true); }
+  processLive(record) {
+    this.fedChars += recordWeight(record); // r7044: the live feed's share of the weight (counted before the feed: it was handed)
+    this._feedRecord(record, true);
+  }
 
   /** The queue chip on the bubble a queued message belongs to — false when there is no such bubble. A harness whose
    *  normalizer keeps the chip (codex / acp) overrides this; the base stamps nothing. */

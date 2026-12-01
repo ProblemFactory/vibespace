@@ -398,7 +398,13 @@ console.log('§5b B-360d (A): THE SWEEP — every ceiling the census states is p
   // CONTROLS: a ceiling with no statement, and a statement naming a function no file defines, are each red by name
   const plantA = judge(CB.cacheRow('planted', { bytes: 1, ceiling: 2 })), plantB = judge(CB.cacheRow('planted2', { bytes: 1, ceiling: 2, enforced: { by: ['src/session-store.js#noSuchTrimAnywhere'], when: 'never' } }));
   const plantC = judge(CB.cacheRow('planted3', { bytes: 1, ceiling: 2, enforced: { by: ['src/session-store.js#_take'], when: 'a name that exists in ANOTHER file' } })), plantD = judge(CB.cacheRow('planted4', { bytes: 1, ceiling: 2, enforced: { by: ['lines'], when: 'a bare name' } }));
-  ok(!!plantA && gateOf(/no statement/.test(plantA)) && !!plantB && gateOf(/noSuchTrimAnywhere/.test(plantB)) && !!plantC && gateOf(/_take/.test(plantC)) && !!plantD && verdictOf(/lines/.test(plantD)), `CONTROL: an unstated ceiling, a made-up enforcer, a real function of ANOTHER file and a bare name are each red by name — «${plantA}» · «${plantB}» · «${plantC}» · «${plantD}»`);
+  ok(!!plantA && /no statement/.test(plantA) && !!plantB && /noSuchTrimAnywhere/.test(plantB) && !!plantC && /_take/.test(plantC) && !!plantD && /lines/.test(plantD), `CONTROL: an unstated ceiling, a made-up enforcer, a real function of ANOTHER file and a bare name are each red by name — «${plantA}» · «${plantB}» · «${plantC}» · «${plantD}»`);
+  // 主开发 r7044 / r7049: the loaded histories' row (src/history-weight.js — characters fed, a census field of its own beside these
+  // rows) states its ceiling as PROPOSED and not enforced, judged by the same sweep; CONTROL: the row with no statement is red by name
+  const HWR = require('../src/history-weight.js').historyCensus([]);
+  const hwRed = judge({ ...HWR, enforced: null });
+  ok(judge(HWR) === null && /^not enforced: measuring only/.test(HWR.enforced.not) && HWR.proposed === true && HWR.ceiling === 256 * 1048576 && !!hwRed && /loaded histories: a ceiling and no statement/.test(hwRed),
+    `the loaded histories' row: proposed ${HWR.ceiling / 1048576} M characters, «${HWR.enforced.not.slice(0, 40)}…»; CONTROL (no statement): «${hwRed}»`);
   const mc = MC.memoryCensus({ main: {}, caches: rows });
   ok(verdictOf(mc.caches.every((x, i) => JSON.stringify(x.enforced) === JSON.stringify(rows[i].enforced || null))), 'the census (the System window, /api/sysinfo) carries each row\'s statement');
   fs.rmSync(edir, { recursive: true, force: true });

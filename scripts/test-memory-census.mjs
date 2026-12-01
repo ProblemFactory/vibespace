@@ -14,6 +14,10 @@
 //      script it starts answers first thing in its message loop, every creator's own handler skips the answer;
 //      a planted site / a script without the handler ⇒ red by name
 //   §6 the System window rows (censusRows) in en / zh / ja; the sampler's source: no sync fs, the /proc read async
+//   §7 主开发 r7044 / r7049: THE WEIGHT OF A LOADED HISTORY — the PURE walk (src/history-weight.js) against an independent
+//      reference, its depth bound (red: no bound), the fixtures' calibration and the walk's work (values visited, counted); the count at the
+//      message window's two feed sites on the claude / codex / acp managers (red: processLive only); a rebuild recomputes it
+//      (red: the same manager re-fed); the census row — counts only, «proposed … not enforced» (red: the largest named by id)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -273,6 +277,120 @@ ok(gateOf(ENF_READS.test(enf.replace('const tails = ss.jsonlCacheTrim(now);', 'c
 ok(!/require\(/.test(read('src/memory-census.js')), 'src/memory-census.js imports nothing (PURE)');
 const srv = read('server.js');
 ok(gateOf(/serverMemory: memSampler\.latest\(\) \|\| undefined/.test(srv)) && verdictOf(/memSampler\.start\(\);/.test(srv)), 'server.js: GET /api/sysinfo carries serverMemory; the sampler starts at listen');
+
+// ── §7 THE WEIGHT OF A LOADED HISTORY (主开发 r7044 / r7049) ──
+console.log('§7 the weight of a loaded history: the walk, the count at the two feed sites, the recount at a rebuild, the row');
+{
+  const HW = require('../src/history-weight.js');
+  // THE REFERENCE, independent of the walk: JSON's reviver visits every value once — the string values' characters, keys apart
+  const leafChars = (r) => { let n = 0; JSON.parse(JSON.stringify(r), (k, v) => { if (typeof v === 'string') n += v.length; return v; }); return n; };
+  const claudeRec = { type: 'assistant', uuid: 'a1', message: { role: 'assistant', content: [{ type: 'text', text: 'hello there' }, { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls -la' } }] } };
+  const claudeRes = { type: 'user', uuid: 'r1', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: [{ type: 'text', text: 'total 0' }] }] }, toolUseResult: { stdout: 'total 0', stderr: '', interrupted: false } };
+  const codexRec = { timestamp: '2026-11-30T10:00:00.000Z', type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'codex says' }] } };
+  const acpRec = { type: 'acp', kind: 'update', ts: 1796000000000, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'acp says' } } };
+  const shapes = [['claude assistant', claudeRec], ['claude tool result', claudeRes], ['codex item', codexRec], ['acp update', acpRec]];
+  ok(shapes.every(([, r]) => HW.recordWeight(r) === leafChars(r) && leafChars(r) > 0), `(a) the walk = the string leaves' characters on claude / codex / acp shapes (${shapes.map(([n, r]) => `${n} ${HW.recordWeight(r)}`).join(' · ')})`);
+  ok(HW.recordWeight({ a_key_of_forty_characters_never_counted_: 1, n: 12345, b: true, z: null }) === 0 && HW.recordWeight('abcd') === 4 && HW.recordWeight(new Uint8Array(1e5)) === 0 && HW.recordWeight({ buf: Buffer.alloc(4096, 97) }) === 0 && HW.recordWeight(null) === 0,
+    '(a) keys, numbers, booleans, null weigh 0; a string record weighs its length; a typed array or a Buffer is not walked');
+  let deep = 'DEEP-LEAF-0123456789'; for (let i = 0; i < 12; i++) deep = { x: deep };
+  const deepRec = { type: 'user', text: 'shallow', nest: deep };
+  const cutOut = {};
+  const dw = HW.recordWeight(deepRec, cutOut);
+  ok(dw === 'user'.length + 'shallow'.length && cutOut.cut === 1 && leafChars(deepRec) === dw + 20, `(a) the walk stops at depth ${HW.WEIGHT_DEPTH}: a leaf planted 13 deep is not walked and the cut is counted (weight ${dw}, cut ${cutOut.cut}, the reference ${leafChars(deepRec)})`);
+  const MW = mutantCopies('memcensus-hw', REPO);
+  const unb = require(MW.write('src/history-weight.js', editAnchor(read('src/history-weight.js'), 'const WEIGHT_DEPTH = 8;', 'const WEIGHT_DEPTH = Infinity;', 'src/history-weight.js'), 'nodepth'));
+  const uo = {};
+  ok(unb.recordWeight(deepRec, uo) === leafChars(deepRec) && !uo.cut, `RED (no depth bound): the planted deep leaf is counted (${unb.recordWeight(deepRec)}) — the bound leg above would say «not stopped»`);
+  // THE CALIBRATION over the fixture transcripts (a measure, never a law — r6365: the legs count, a time is printed only)
+  const FIX = ['scripts/fixtures/claude-cli/2.1.312-frames.jsonl', 'scripts/fixtures/claude-cli/2.1.308-stamped.jsonl', 'scripts/fixtures/codex-steer-all-rollout.jsonl', 'scripts/fixtures/unknown-records/claude-transcript.jsonl', 'scripts/fixtures/unknown-records/codex-rollout.jsonl'];
+  const fixRecs = [];
+  for (const f of FIX) {
+    const recs = read(f).split('\n').filter((l) => l.trim()).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+    const o = {}; let w = 0, j = 0, ref = 0;
+    for (const r of recs) { w += HW.recordWeight(r, o); j += JSON.stringify(r).length; ref += leafChars(r); }
+    fixRecs.push(...recs);
+    ok(recs.length > 0 && !o.cut && w === ref, `(a) ${f.replace('scripts/fixtures/', '')}: ${recs.length} records, ${w} characters fed of ${j} JSON characters (ratio ${(w / j).toFixed(2)}), the bound cut ${o.cut || 0}`);
+  }
+  const big = []; while (fixRecs.length && big.length < 5000) big.push(...fixRecs); big.length = Math.min(big.length, 5000);
+  // the walk's COST, counted as its work (the values it visits), never by the clock (test-architecture: no complexity judged by
+  // the clock): the nodes a record and a 5 000-record history; the time is E0's measuring run's (lane bl-tests-a, r7068)
+  const wo = {}; let bw = 0; for (const r of big) bw += HW.recordWeight(r, wo);
+  ok(big.length === 5000 && wo.nodes > 0 && !wo.cut, `(a) the walk's work over a 5 000-record fixture history: ${wo.nodes} values visited (${(wo.nodes / big.length).toFixed(1)} a record) for ${bw} characters — counted, never timed`);
+
+  // (b) THE COUNT AT THE TWO FEED SITES, on each harness's real manager
+  const { MessageManager } = require('../src/message-manager.js');
+  const { CodexMessageManager } = require('../src/codex-message-manager.js');
+  const { AcpMessageManager } = require('../src/acp-message-manager.js');
+  const hist = (n) => { const out = []; for (let i = 0; i < n; i++) out.push({ ...claudeRec, uuid: 'a' + i, message: { ...claudeRec.message, id: 'msg_' + i } }, { ...claudeRes, uuid: 'r' + i }); return clone(out); };
+  // fresh records for every feed (a normalizer may decorate a record it is handed): each expectation is weighed BEFORE the feed
+  const mkLive3 = () => [{ type: 'user', uuid: 'lu', message: { role: 'user', content: 'a live question' } }, { ...claudeRec, uuid: 'la', message: { ...claudeRec.message, id: 'msg_live' } }, { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'ignored by the normalizer' } } }];
+  const clone = (rs) => JSON.parse(JSON.stringify(rs));
+  const sumW = (rs) => rs.reduce((n, r) => n + HW.recordWeight(r), 0);
+  const feed = async (mm, h, l) => { await mm.convertHistoryAsync(h, { budgetMs: 2 }); for (const r of l) { try { mm.processLive(r); } catch { } } return mm.fedChars; };
+  const cases = [['claude', () => new MessageManager('hw-c'), hist(200), mkLive3()], ['codex', () => new CodexMessageManager('hw-x'), Array.from({ length: 200 }, (_, i) => ({ ...codexRec, payload: { ...codexRec.payload, content: [{ type: 'output_text', text: 'codex says ' + i }] } })), clone([codexRec, codexRec, acpRec])],
+    ['acp', () => new AcpMessageManager('hw-a'), Array.from({ length: 200 }, (_, i) => ({ ...acpRec, update: { ...acpRec.update, content: { type: 'text', text: 'acp says ' + i } } })), clone([acpRec, { type: 'acp', kind: 'user', text: 'a live ask' }, claudeRec])]];
+  for (const [name, mk, h0, l0] of cases) {
+    const h = clone(h0), l = clone(l0), wh = sumW(h), wl = sumW(l);
+    const mm = mk();
+    const at0 = mm.fedChars;
+    const got = await feed(mm, h, l);
+    ok(at0 === 0 && got === wh + wl && wh > 10 * wl, `(b) ${name}: a new manager starts at 0; after a ${h.length}-record conversion and 3 live records it holds ${got} = the records' weights (${wh} + ${wl})`);
+  }
+  const mmT = new MessageManager('hw-throw');
+  mmT._feedRecord = () => { throw new Error('planted'); };
+  const wT = HW.recordWeight(claudeRec);
+  await mmT.convertHistoryAsync(clone([claudeRec]), { budgetMs: 2 });
+  ok(mmT.fedChars === wT, '(b) a record whose conversion throws is still counted (it was fed)');
+  const MWIN = require(MW.write('src/message-window.js', editAnchor(read('src/message-window.js'), '      this.fedChars += recordWeight(record); // r7044: counted as fed, a record whose conversion throws included\n', '', 'src/message-window.js'), 'nohistory'));
+  class OnlyLive extends MWIN.MessageWindow { _feedRecord() { } }
+  const wH2 = sumW(hist(200)), wL2 = sumW(mkLive3());
+  const red = await feed(new OnlyLive('hw-red'), hist(200), mkLive3());
+  ok(red === wL2 && red < wH2 / 10, `RED (the count in processLive only): after the same conversion the manager holds ${red} of ${wH2 + wL2} — the loaded part is missing`);
+
+  // (c) A REBUILD RECOMPUTES: the hub's real rebuild swaps in a fresh manager, which counts its own conversion from 0
+  const N = require('../src/normalizers.js');
+  const H = hist(300), wH = sumW(H), wL = sumW(mkLive3());
+  const sess = { backend: 'claude', _normalizer: N.createMessageManager('claude', 'hw-s'), _historyLoaded: false };
+  for (const r of mkLive3()) { try { N.feedLive(sess, r); } catch { } }
+  const before = HW.historyCensus([sess]).chars;
+  await N.rebuildHistory(sess, 'hw-s', H, { budgetMs: 2 });
+  const after = HW.historyCensus([sess]);
+  ok(before === wL && after.chars === wH && after.loaded === 1, `(c) the rebuild: ${before} fed live before, ${after.chars} after = the rebuilt records' weight only (the old count went with the old manager)`);
+  const same = N.createMessageManager('claude', 'hw-same');
+  for (const r of mkLive3()) { try { same.processLive(r); } catch { } }
+  await same.convertHistoryAsync(hist(300), { budgetMs: 2 });
+  ok(same.fedChars === wH + wL && same.fedChars !== after.chars, `RED (the history converted into the SAME manager, no swap): ${same.fedChars} — the live part stays on top of the rebuilt count`);
+
+  // (d) THE ROW: counts only, the sum of the managers', «proposed» and «not enforced»
+  const SECRET_ID = 'conv-7c1e-SECRET-ID', SECRET_TITLE = 'A Secret Title';
+  const m = (n, extra = {}) => ({ fedChars: n, ...extra });
+  const live = [
+    { id: SECRET_ID, title: SECRET_TITLE, _historyLoaded: true, _normalizer: m(40 * MB), _subNormalizers: new Map([['toolu_x', m(2 * MB)]]) },
+    { id: 'conv-b', _historyLoaded: true, _normalizer: m(20 * MB) },
+    { id: 'conv-c', _historyLoaded: false, _normalizer: m(1 * MB) },
+    { id: 'conv-d', _historyLoaded: true, _normalizer: m(9 * MB) },
+    { id: 'conv-e', _historyLoaded: true, _normalizer: { fedChars: NaN } },
+    { id: 'conv-f' },
+  ];
+  const row = HW.historyCensus(new Map(live.map((s) => [s.id, s])).values());
+  ok(row.conversations === 6 && row.loaded === 4 && row.chars === 72 * MB && row.loadedChars === 71 * MB && JSON.stringify(row.largest) === JSON.stringify([42 * MB, 20 * MB, 9 * MB]),
+    `(d) the row: 4 of 6 conversations loaded, ${row.chars / MB} M characters fed (a helper view's manager included), the largest 3 as counts (${row.largest.map((x) => x / MB).join(', ')} M); a manager with no count weighs 0`);
+  const hc = C.memoryCensus({ main, workers, smaps: sm, histories: { ...row, names: [SECRET_ID] } });
+  const bl = C.bootLine(hc), hl = C.hourLine(hc, 2, 3);
+  ok(bl.endsWith('; loaded histories: 4 of 6 conversations, 72 M characters fed (largest 42, 20, 9 M); proposed: 256 M characters; not enforced: measuring only') && hl.includes('; loaded histories: 4 of 6'),
+    `(d) the boot and hourly census lines say it (r7049's words): «${bl.slice(bl.indexOf('; loaded histories'))}»`);
+  ok(![bl, hl, JSON.stringify(hc.histories)].some((t) => t.includes(SECRET_ID) || t.includes(SECRET_TITLE)) && !('names' in hc.histories), '(d) no conversation\'s id or title in the row, the lines or the census (a name handed in is not carried)');
+  ok(!C.censusRows(hc).caches.length && !C.censusRows(hc).rows.some((r) => /histor/i.test(r.key)), '(d) the row is NOT a cache row: the System window, which sums cache rows as main-heap bytes, never counts characters as bytes');
+  ok(C.bootLine(C.memoryCensus({ main, workers, smaps: sm })) === C.bootLine(c) && !C.bootLine(c).includes('loaded histories'), '(d) no row handed ⇒ the line is the release\'s, byte for byte');
+  const HWN = require(MW.write('src/history-weight.js', editAnchor(read('src/history-weight.js'), '      largest.splice(i, 0, n);', '      largest.splice(i, 0, n); largest[i] = String(s.id) + \':\' + n;', 'src/history-weight.js'), 'named'));
+  const redRow = HWN.historyCensus(live);
+  ok(JSON.stringify(redRow.largest).includes(SECRET_ID), `RED (the largest named by id): the row would carry «${String(redRow.largest[0]).slice(0, 30)}» — the leg above says so by name`);
+  ok(!/require\(/.test(read('src/history-weight.js')) && /histories: \(\) => require\('\.\/src\/history-weight\.js'\)\.historyCensus\(activeSessions\.values\(\)\)/.test(read('server.js')) && /histories: hist \}\)/.test(read('src/server/memory-sampler.js')),
+    '(d) src/history-weight.js imports nothing (PURE); server.js hands the sampler the live conversations; the sampler hands the row to the census');
+  const sm2 = SAMPLER.create({ readMainMemory: () => main, readSmapsText: () => null, ask: () => [], histories: () => row, log: { log() { }, warn() { } } });
+  const s2 = await sm2.sample();
+  ok(s2.histories && s2.histories.chars === 72 * MB && typeof s2.loopMs === 'number', '(d) the sampler asks the row on every sample, inside its own loopMs');
+}
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

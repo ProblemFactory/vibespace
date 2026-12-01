@@ -126,6 +126,7 @@ const OWNERS = Object.freeze([
       name('lock-context'),   // B-6c55: the context a lock keeps (PURE; ws-create, ws-handler, the pool's repin)
       name('x-env'),   // 主开发 r7303 (lane hub-loop-stalls): the X display probe — the display and sign-in file every local agent CLI is started with, beside src/server/cli-env.js
       name('model-core'),   // batch 21's cure: a Claude model id's core — the catalog's name rule the lock's verdict shares (PURE)
+      name('history-weight'),   // 主开发 r7044: THE WEIGHT OF A LOADED HISTORY — a record's characters fed (the message window's two feed sites) and the census row over the live conversations' managers (PURE)
       name('settings-file-words'),   // B-8dcf part two: a person's own settings file at a claude start (PURE; the adapter, the create, jobs wiring)
       name('attach-read'),   // lane resume-all-paced L3: every attach reads a codex history off the loop, acked while it waits (ws-handler)
       name('webui-pids'),   // lane hub-loop-stalls unit 1 of (g) (主开发 r6456): the hub's pid set in ONE pass off the loop (server.js refreshWebuiPids; the readers that judge await it)

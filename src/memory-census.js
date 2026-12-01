@@ -41,7 +41,7 @@ function parseSmapsRollup(text) {
 
 /** The census. main = process.memoryUsage() + v8 heap statistics (bytes); workers = [{name, mem|null}] (mem null
  *  ⇒ unknown); smaps = parseSmapsRollup's answer or null. Every number out is bytes; `heap` = resident, heapTotal kept. */
-function memoryCensus({ main = {}, workers = [], smaps = null, at = null, caches = [] } = {}) {
+function memoryCensus({ main = {}, workers = [], smaps = null, at = null, caches = [], histories = null } = {}) {
   const m = main || {};
   const rss = num(m.rss);
   const basis = smaps && Number.isFinite(smaps.anonymous) ? 'anon' : 'rss';
@@ -70,7 +70,18 @@ function memoryCensus({ main = {}, workers = [], smaps = null, at = null, caches
     // B-9428: the bounded caches inside the main heap, BY NAME (the owner's snapshot needed a heap dump to
     // find them): [{name, bytes, count, unit, ceiling}] from cache-bounds' cacheRow
     caches: (Array.isArray(caches) ? caches : []).filter((x) => x && x.name).map((x) => ({ name: String(x.name), bytes: num(x.bytes), count: num(x.count), unit: String(x.unit || ''), ceiling: Number.isFinite(x.ceiling) ? x.ceiling : null, kind: x.kind === 'arraybuffers' ? 'arraybuffers' : 'heap', basis: String(x.basis || 'bytes'), enforced: x.enforced && typeof x.enforced === 'object' ? x.enforced : null, over: !!x.over })),
+    // 主开发 r7044 / r7049: THE WEIGHT OF THE LOADED HISTORIES (src/history-weight.js historyCensus) — CHARACTERS FED, never
+    // bytes, so a field of its own BESIDE the caches (the System window sums the cache rows as main-heap bytes); counts only
+    histories: historiesOf(histories),
   };
+}
+
+/** The loaded histories' row, its numbers only (no name, no id is carried even if handed); null when none was handed. */
+function historiesOf(h) {
+  if (!h || typeof h !== 'object') return null;
+  return { conversations: num(h.conversations), loaded: num(h.loaded), chars: num(h.chars), loadedChars: num(h.loadedChars),
+    largest: (Array.isArray(h.largest) ? h.largest : []).slice(0, 3).map(num), ceiling: Number.isFinite(h.ceiling) ? h.ceiling : null, proposed: !!h.proposed,
+    enforced: h.enforced && typeof h.enforced === 'object' ? h.enforced : null };
 }
 
 /** The 60-s sampler's metric rows (every 5th sample, the srv-rss-mb cadence): integer MB. */
@@ -104,7 +115,7 @@ function censusEvent(c) {
 function bootLine(c, label = 'boot census') {
   const unknown = c.workersUnknown ? ` (${c.workersUnknown} unknown)` : '';
   const base = c.basis === 'anon' ? ` (anonymous ${mb(c.base)} MB = the parts)` : ' (no smaps: the parts add up to RSS)';
-  return `[memory] ${label}: main heap ${mb(c.main.heap)} MB, ${c.workerCount} workers ${mb(c.workerHeap)} MB${unknown}, external ${mb(c.external)} MB, native ${mb(c.native)} MB, RSS ${mb(c.rss)} MB${base}${cachesText(c)}`;
+  return `[memory] ${label}: main heap ${mb(c.main.heap)} MB, ${c.workerCount} workers ${mb(c.workerHeap)} MB${unknown}, external ${mb(c.external)} MB, native ${mb(c.native)} MB, RSS ${mb(c.rss)} MB${base}${cachesText(c)}${historiesText(c)}`;
 }
 const HEAP_HIGH = 0.8;
 /** PURE (lane hub-loop-stalls): the hourly line, the census's own cost on the loop beside it. */
@@ -125,6 +136,18 @@ function cachesText(c) {
   const one = (x) => `${x.name} ${mb(x.bytes)}${x.ceiling ? '/' + mb(x.ceiling) : ''} MB (${x.count} ${x.unit}${x.over ? ', OVER' : ''})`;
   const heap = c.caches.filter((x) => x.kind !== 'arraybuffers'), ab = c.caches.filter((x) => x.kind === 'arraybuffers');
   return (heap.length ? '; in the main heap: ' + heap.map(one).join(', ') : '') + (ab.length ? '; in ArrayBuffers (part of external): ' + ab.map(one).join(', ') : '');
+}
+
+/** `; loaded histories: 57 of 139 conversations, 312 M characters fed (largest 41, 22, 9 M); proposed: 256 M characters; not
+ *  enforced: measuring only` (主开发 r7044 / r7049) — M = 2^20 CHARACTERS (the census's own MB divisor), never bytes; counts only:
+ *  no conversation is named. A ceiling not enforced is printed as proposed (B-360d: a stated ceiling says what enforces it). */
+function historiesText(c) {
+  const h = c && c.histories;
+  if (!h) return '';
+  const m = (n) => { const v = n / MB; return String(v >= 10 ? Math.round(v) : Math.round(v * 10) / 10); };   // 9 M, 0.3 M, 42 M
+  const big = h.largest && h.largest.length ? ` (largest ${h.largest.map(m).join(', ')} M)` : '';
+  const cap = h.ceiling ? `; ${h.proposed ? 'proposed: ' : 'ceiling '}${m(h.ceiling)} M characters${h.enforced && typeof h.enforced.not === 'string' ? '; not enforced: measuring only' : ''}` : '';
+  return `; loaded histories: ${h.loaded} of ${h.conversations} conversations, ${m(h.chars)} M characters fed${big}${cap}`;
 }
 
 /** THE System window's rows — English KEYS (the client words them with its own t(); zh/ja live in the client
@@ -159,4 +182,4 @@ function censusRows(c) {
   };
 }
 
-module.exports = { MB, mb, parseSmapsRollup, memoryCensus, censusMetrics, censusEvent, EVENT_DETAIL_MAX, bootLine, hourLine, heapHighLine, HEAP_HIGH, cachesText, WORDS, censusRows };
+module.exports = { MB, mb, parseSmapsRollup, memoryCensus, censusMetrics, censusEvent, EVENT_DETAIL_MAX, bootLine, hourLine, heapHighLine, HEAP_HIGH, cachesText, historiesText, WORDS, censusRows };
