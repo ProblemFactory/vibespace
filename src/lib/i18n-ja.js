@@ -16913,4 +16913,5 @@ export default {
   "The choice could not be confirmed. It may still take effect.": "この選択を確認できませんでした。まだ反映される可能性があります。",   // row B-079b K6 (lane card-door-in-chat; K6's cure, 主开发 r7137): a strip press with no answer in its bound
   'Not resumed: pid {pid} on {machine} may still be writing this conversation — if it runs there, end it, then press Resume again.': '再開していません：{machine} の pid {pid} がまだこの会話を書き込んでいる可能性があります — そこで動いていれば終了してから、もう一度「再開」を押してください。',   // B-0bd4 U1 (lane bl-chat-c, r6722 (i)): the writer sweep refuses a resume beside an unproven writer
   'No stop was sent to «{name}» on {machine}: its start could not be read — if it still runs there, end it on that machine.': '{machine} の「{name}」に停止は送られていません：起動を読み取れませんでした — まだそこで動いているなら、そのマシンで終了してください。',   // B-0bd4 U1 (lane bl-chat-c): a stop refused — its birth not read
+  "Stop's second step was not sent to «{name}»: its start was never recorded — it stops at its turn's end, or close it.": '「{name}」に停止の第二段階は送られていません：起動が記録されていません — このターンの終わりに止まります。または閉じてください。',   // B-0bd4 U1 (lane bl-chat-c): a Stop's second step withheld — no recorded birth
 };

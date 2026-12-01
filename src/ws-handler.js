@@ -1368,7 +1368,8 @@ function registerWsHandler(wss, ctx) {
             const adapter = adapterRegistry.get(session.backend);
             if (adapter) {
               session.pty.write(adapter.formatInterrupt() + '\n');
-              adapter.postInterrupt(session, data.sessionId);
+              // B-0bd4 U1: a withheld second step is said where the Stop was pressed (every page; not kept: each conversation once, by its adapter)
+              adapter.postInterrupt(session, data.sessionId, { say: (w) => { try { ctx.serverNotice?.(`interrupt-second-step:${data.sessionId}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } } });
             }
           }
           break;

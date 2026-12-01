@@ -492,7 +492,7 @@ class ClaudeCodeAdapter extends BackendAdapter {
     return JSON.stringify(r);
   }
 
-  postInterrupt(session, sessionId) {
+  postInterrupt(session, sessionId, opts = {}) {   // opts.say(words): where the person pressed (B-0bd4 U1: a withheld second step is SAID there, once)
     // Delayed SIGINT fallback: if Claude is still streaming 2s after the
     // control_request, send SIGINT as last resort. In recent Claude Code
     // versions SIGINT exits the whole process (killing the session), so we
@@ -525,9 +525,13 @@ class ClaudeCodeAdapter extends BackendAdapter {
       // names it (signalIdentity); a legacy wrapper's meta has none ⇒ the cmdline rung, said once (retire 2026-12-01)
       const PI = require('../proc-identity');
       if (session._childIdentity) PI.signalIdentity(session._childIdentity, 'SIGINT', { what: `the interrupt of ${sessionId}` }); // a refusal is journalled once by name
-      else if (require('../cli-identity').isCliProcess(session._childPid, 'claude')) {
-        PI.legacyOnce('interrupt', session._childPid);
-        try { process.kill(session._childPid, 'SIGINT'); } catch {}
+      else if (!session._secondStepSaid) {
+        // B-0bd4 U1: a record with NO birth is never signalled — the person's Stop keeps its FIRST road (the control_request already
+        // sent); the withheld second step is said ONCE for this conversation, where the Stop was pressed (and in the journal)
+        session._secondStepSaid = true;
+        const w = PI.secondStepWords(session.name || sessionId);
+        console.warn(`[interrupt] ${sessionId}: pid ${session._childPid} — no recorded birth, the second step (SIGINT) not sent`);
+        try { if (typeof opts.say === 'function') opts.say(w); } catch { }
       }
     };
     session._interruptTimer = setTimeout(() => {

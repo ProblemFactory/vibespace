@@ -42,7 +42,7 @@ export const ROWS = [
   ['src/agentd/stream-screen.js', 'try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === \'EPERM\'); }', 'probe', 'lane machine-needs-at-pairing pick 2: is the ffmpeg fetch still running (its PowerShell\'s pid in ffmpeg.fetching, written within 2 h) — the answer only holds the hub\'s install slot; a recycled pid reads ALIVE (fail closed: the hub\'s own bound frees the slot)', 'nothing'],
   ['src/server/conversation-deliver.js', 'try { process.kill(n, 0); return true; }', 'probe', 'lane queued-is-not-woke: a held frame\'s wrapper pid (its own sidecar) at the boot sweep — a recycled pid reads ALIVE, which keeps the frame and its unit counted (fail closed); only a DEAD pid lets the hub settle it', 'nothing'],
   [CI, "process.kill(-old.pid, 'SIGTERM')", 'scan', 'looksLikeHeavyRun\\(old\\.pid\\)', 'a superseded heavy run (lock record, its cmdline read now)'],
-  ['src/adapters/claude-code.js', "process.kill(session._childPid, 'SIGINT')", 'legacy', "PI\\.legacyOnce\\('interrupt'", 'interrupt (a legacy wrapper meta; with childStart it is PI.signalIdentity — the choke point\'s row)', 4, 1, `the wrapper meta's childPid: session._childIdentity (childStart + childBoot, written at the wrapper's spawn tick) goes through signalIdentity; a birth-less meta (an older wrapper) falls to isCliProcess(pid, 'claude') once, said — ${RETIRE}`],
+  // B-0bd4 U1: the interrupt's birth-less SIGINT rung RETIRED (src/adapters/claude-code.js) — no birth: the second step is withheld and SAID once
   [AG, 'let alive = false; try { process.kill(pid, 0)', 'probe', 'a claude lock pid — discovery liveness', 'nothing'],
   [AG, 'try { process.kill(pid, 0); alive = true; }', 'probe', 'a session pid — discovery liveness', 'nothing'],
   [AG, 'try { process.kill(m.childPid, 0); }', 'probe', 'the existence half of _childAlive (adoption liveness); signals need _childProven', 'nothing'],
@@ -156,7 +156,7 @@ export const RECORDS = [
   ['session-meta wrapper/pty pids', 'src/claude-lock-capture.js', 'wrapperPidOf(', 'never signalled (ppid depth only)'],
   ['remote keeper meta childPid/keeperPid', RK, 'keeperStart: startToken(process.pid), childStart, bootId', 'start token + bootId (legacy: cmdline, re-recorded)'],
   ['opencode serve record', 'src/opencode-serve.js', 'start: state.start, bootId: state.bootId', 'start token + bootId (legacy: cmdline+uid)'],
-  ['chat-wrapper meta childPid (the interrupt)', 'data/bin/chat-wrapper.js', 'meta.childStart = ', 'start token + bootId (legacy: isCliProcess)'],
+  ['chat-wrapper meta childPid (the interrupt)', 'data/bin/chat-wrapper.js', 'meta.childStart = ', 'start token + bootId (B-0bd4 U1: no birth — the second step withheld, said once; an unread one said in the meta, childBirth)'],
 ];
 
 const strip = (l) => l.replace(/\s\/\/\s.*$/, '');
