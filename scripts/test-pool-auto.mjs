@@ -4539,7 +4539,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         setupSessionPty: (s2, id, pp) => { s2.pty = pp; },
       }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
       const handler = WSmod.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: process.env.HOME }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() }, execFileAsync: async () => ({ stdout: '', stderr: '' }), pickCodexThreadCandidate: () => null, getSessionKey: (s2) => `${s2.backend}:${s2.backendSessionId}`, normalizeComparablePath: (q) => q });
-      await quietlyA(() => handler({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', mode: 'terminal', backend: MBID, cwd: CWD, reqId: 'r1', ...frame }));
+      await quietlyA(() => handler({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', mode: 'terminal', backend: MBID, cwd: CWD, reqId: 'r1', ...frame }, new Set()));
       return { err: sent.find((f) => f && f.type === 'error') || null, created: sent.find((f) => f && f.type === 'created') || null, spawned, live: [...active.values()] };
     };
     const homes = (dir, text = null) => { fsx.rmSync(dir, { recursive: true, force: true }); fsx.mkdirSync(dir, { recursive: true }); if (text != null) fsx.writeFileSync(path.join(dir, 'pool-marks.json'), text); return PMk.configure({ dataDir: dir, writer: null, log: { log() { }, warn() { } } }); };
