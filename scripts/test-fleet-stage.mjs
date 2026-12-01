@@ -156,4 +156,24 @@ console.log('§6 the status lines and the rights read');
   ok(c.code === 0 && /what system:serviceaccount:rollout-system:releaser may do in fleet-users/.test(c.out) && acts(A).some((a) => a.prog === 'kubectl' && a.argv.join(' ') === 'auth can-i --list --as=system:serviceaccount:rollout-system:releaser -n fleet-users'), 'the rights read as the service\'s account, read-only (a can-i list)', c.out);
   ok(cmd(A, 'check-rights.sh', ['--namespace', 'A B']).code === 2, 'a name that is no name is refused before any read');
 }
+console.log('§7 the record and the live object part (主开发 r7262): outcomes from the LIVE object; a cut or a refused act named');
+{
+  const N = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }, { extra: { silentDrop: 'u-ada' } });
+  const d = cmd(N, 'stage.mjs', [...STAGE, '--yes']);
+  ok(d.code === 1 && /STOPPED at the read-back of u-ada: (?!staged)/.test(d.out) && !/read back u-ada: staged and held/.test(d.out) && !writes(acts(N)).some((a) => a.argv[1] === 'u-bo'), 'a release tool that exits 0 while the live object never moved (a feature off drops the fields): the runner says what the LIVE object shows and stops — never «staged» from the tool\'s exit', d.out);
+  const C = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }, { extra: { cutAfterStore: 'u-bo' } });
+  const c1 = cmd(C, 'stage.mjs', [...STAGE, '--yes']);
+  const st = stateOf(C); delete st.cutAfterStore; fs.writeFileSync(path.join(C.fake, 'state.json'), JSON.stringify(st));
+  const b2 = acts(C).length, c2 = cmd(C, 'stage.mjs', [...STAGE, '--yes']);
+  ok(c1.code === 1 && /STOPPED at stage u-bo/.test(c1.out) && c2.code === 1 && /REFUSED u-bo: its last revision is pending-upgrade — stored, maybe never applied: when no command runs on it, roll it back \(helm rollback\), read the live Deployment, then run again/.test(c2.out) && writes(acts(C).slice(b2)).length === 0, 'a run CUT after the tool stored its revision: the second run never concludes «done» from the record — the pending revision is NAMED with the owner\'s next step, nothing written', c2.out);
+  const F = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }, { extra: { refuseUpgrade: 'u-bo' } });
+  cmd(F, 'stage.mjs', [...STAGE, '--yes']);
+  const fs2 = stateOf(F); delete fs2.refuseUpgrade; fs.writeFileSync(path.join(F.fake, 'state.json'), JSON.stringify(fs2));
+  const f2 = cmd(F, 'stage.mjs', [...STAGE, '--yes']);
+  ok(f2.code === 1 && /REFUSED u-bo: its last revision failed and is left behind \(the release is not untouched\): roll it back/.test(f2.out), 'a REFUSED act leaves a failed revision behind: named with the owner\'s next step', f2.out);
+  const lag = REL('bo'); lag.values.podUpdate = { generation: '2026-12-a' };   // the record says the target; the live object still carries the old id
+  const E = world({ 'u-ada': REL('ada'), 'u-bo': lag });
+  const e = cmd(E, 'stage.mjs', [...STAGE, '--yes']);
+  ok(e.code === 0 && writes(acts(E)).some((a) => a.argv[0] === 'upgrade' && a.argv[1] === 'u-bo') && /read back u-bo: staged and held/.test(e.out), 'a record EQUAL to the target while the live object lags: the plan stages by the LIVE object (never skipped by the record) and reads it back', e.out);
+}
 report();

@@ -114,7 +114,7 @@ async function stage(o, run, fleet) {
       const prog = a.act === 'stage' ? 'helm' : 'kubectl', r = run(prog, a.argv, { act: `${a.act} ${a.release}` });
       stoppedBy(r);
       if (!r.ok) finish(1, `STOPPED at ${a.act} ${P.shown(a.release)}${r.words ? ` — ${r.words}` : ''}: nothing after it was run`);
-      out(`  done ${a.act} ${P.shown(a.release)}`); continue;
+      out(`  ran ${a.act} ${P.shown(a.release)} (the tool's exit — what stands is read from the live object next)`); continue;   // r7262 (1): an outcome is said only from the LIVE object
     }
     if (a.act === 'readBack') {
       const b = P.readBack(readFacts(run, o.namespace, { name: a.release, status: 'deployed' }), o.id);

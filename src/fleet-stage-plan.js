@@ -73,7 +73,15 @@ function preflight(releases, { proving = [], id = null } = {}) {
     const unread = Object.keys(FACT_TYPES).filter((f) => !readAs(FACT_TYPES[f], r[f]));
     if (unread.length) { refused.push({ release: name, why: `a fact unread: ${unread.join(', ')}` }); continue; }
     if (r.kind !== 'Deployment') { refused.push({ release: name, why: `a workload not of the chart's kind (${shown(r.kind, 20)})` }); continue; }
-    if (r.revisionStatus !== 'deployed') { refused.push({ release: name, why: `its last revision is ${/^[a-z-]{1,30}$/.test(String(r.revisionStatus)) ? r.revisionStatus : 'unknown'}: settle it first (a pending one by the owner's rollback)` }); continue; }
+    // r7262 (4): the release tool STORES a revision before it applies it, and a refused or cut act leaves that revision behind —
+    // a release whose newest revision is pending or failed is NAMED with what the owner does next, never skipped, never «not found»
+    if (r.revisionStatus !== 'deployed') {
+      const st = /^[a-z-]{1,30}$/.test(String(r.revisionStatus)) ? r.revisionStatus : 'unknown';
+      const next = st === 'failed' ? 'its last revision failed and is left behind (the release is not untouched): roll it back to its last deployed revision (helm rollback), read the live Deployment, then run again'
+        : /^pending-/.test(st) ? `its last revision is ${st} — stored, maybe never applied: when no command runs on it, roll it back (helm rollback), read the live Deployment, then run again`
+          : `its last revision is ${st}: settle it first, read the live Deployment, then run again`;
+      refused.push({ release: name, why: next }); continue;
+    }
     if (r.adopted !== true) { refused.push({ release: name, why: 'not adopted yet: --adopt first' }); continue; }
     if (r.pendingTemplate === true && r.paused !== true) { refused.push({ release: name, why: 'a pending template, NOT held' }); continue; }
     if (r.paused === true && r.pendingTemplate === true && r.builtFor !== id) { refused.push({ release: name, why: `already held for another target (${r.builtFor === null ? 'no id' : shown(r.builtFor, 40)}): release it or roll it back first` }); continue; }

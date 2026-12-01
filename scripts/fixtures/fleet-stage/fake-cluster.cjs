@@ -34,11 +34,19 @@ module.exports = function fake(prog, argv) {
       }
       if (argv.includes('--dry-run=server')) return say(JSON.stringify({ name: argv[1], manifest: render(values), config: values }));
       if (state.slow) { fs.writeFileSync(path.join(root, 'inflight'), argv[1]); sleep(state.slow); }
-      const d = r.deployment, before = render(r.values), after = render(values);
-      const tplChanged = tpl(before) !== tpl(after), hold = values.rollout && values.rollout.hold === true;
-      r.values = values; r.revision = (r.revision || 1) + 1;
+      // THE TOOL's RECORD AND THE LIVE OBJECT ARE TWO THINGS (r7262 (3)): the new revision is STORED first (pending), applied after
+      const liveImage = (r.values.image || {}).tag;   // the live template's image, before the record moves
+      (r.history = r.history || []).push({ revision: r.revision, status: r.status, values: r.values });
+      r.values = values; r.revision = (r.revision || 1) + 1; r.status = 'pending-upgrade'; save();
+      if (state.cutAfterStore === argv[1]) fail('Error: UPGRADE FAILED: context canceled');                       // cut: stored, never applied
+      if (state.refuseUpgrade === argv[1]) { r.status = 'failed'; save(); fail('Error: UPGRADE FAILED: the server refused the change'); }   // refused: a FAILED revision left
+      r.status = 'deployed';
+      if (state.silentDrop === argv[1]) { save(); return say('Release "' + argv[1] + '" has been upgraded.\n'); }    // taken, the fields dropped: the live object never moves
+      // the patch lands on the LIVE object: the template changes when the live one's built-for id or image differs from the new
+      const d = r.deployment, newGen = String((values.podUpdate || {}).generation || ''), hold = values.rollout && values.rollout.hold === true;
+      const tplChanged = d.spec.template.metadata.annotations['vibespace-built-for'] !== newGen || liveImage !== (values.image || {}).tag;
       d.metadata.generation += 1; d.status.observedGeneration = d.metadata.generation; d.spec.paused = hold;
-      d.spec.template.metadata.annotations['vibespace-built-for'] = String((values.podUpdate || {}).generation || '');
+      d.spec.template.metadata.annotations['vibespace-built-for'] = newGen;
       if (tplChanged) { if (hold) d.status.updatedReplicas = 0; else rollOut(state, values.user, r); }
       save(); return say('Release "' + argv[1] + '" has been upgraded.\n');
     }
@@ -74,7 +82,6 @@ function rollOut(state, user, r) {
   state.pods[user] = [{ metadata: { name: 'vibespace-' + user + '-p', creationTimestamp: new Date().toISOString(), annotations: { 'vibespace-built-for': id } },
     status: { containerStatuses: [r.stuck ? { ready: false, state: { waiting: { reason: 'ImagePullBackOff' } } } : { ready: true, state: { running: {} } }] } }];
 }
-const tpl = (m) => (m.split('  template:')[1] || '').split('\n---')[0];
 function render(values) {
   const dep = 'vibespace-' + values.user, gen = (values.podUpdate || {}).generation || '', hold = values.rollout && values.rollout.hold === true;
   const fleet = JSON.stringify({ podStaged: gen || undefined, podRelease: values.podRelease ? { url: values.podRelease.url, key: 'x' } : undefined });

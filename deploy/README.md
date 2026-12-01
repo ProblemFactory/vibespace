@@ -720,7 +720,13 @@ three steps, and only then on the rest:
    (in which the agent CLI runs a command in its own sandbox) and a real update in place — and those, with the sights the
    list names (the sign-in, the desktop windows, the vault, a paired machine), are a person's steps.
 
-The way back is the same `helm upgrade` with `false` — the pod is rebuilt as it was.
+**Read the cluster, never the tool's word alone** (主开发 r7262). Before the switch, read the upgrade's server dry run
+(`--dry-run=server`): an older release takes every later chart change with it, and its difference says which. After the
+upgrade, read the LIVE Deployment for the two fields (`hostUsers` on the pod, `procMount` in the instance container's
+`securityContext`). Three outcomes: REFUSED — the upgrade fails and leaves a FAILED revision behind (roll it back:
+`helm rollback <release>`); TAKEN WITH THE FIELDS DROPPED — the live object lacks them (the cluster's feature is off; the pod
+runs as before); TAKEN WITH NO POD — the Deployment carries them but no pod runs (the reason is in its events). The way back
+is the same `helm upgrade` with `false`; after it, read the live Deployment again (the two fields gone, a pod running).
 
 **Measured on the test pod, never guessed in the chart.** Each of these is LIKELY refused inside a user namespace and is
 NOT MEASURED yet: a kernel CephFS mount the instance makes inside the pod — a person's storage (`cephfs.mons`) and the
