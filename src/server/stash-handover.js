@@ -456,7 +456,7 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     const cut = now() - DELIVERED_TTL_MS;
     let n = 0;
     // a record still HOLDING a put-back's copy (jobsOwed — the moved2 cure 2) is never forgotten: it is the copy's only home
-    const held = (rec) => !!(rec && rec.jobsOwed && rec.jobs && rec.jobs.length);
+    const held = (rec) => !!(rec && ((rec.jobsOwed && rec.jobs && rec.jobs.length) || (rec.msgOwed && rec.msg && rec.msg.length)));   // U1: a record owing the list its messages too
     for (const [id, rec] of delivered) if (rec.at < cut && !held(rec)) { delivered.delete(id); n++; }
     if (delivered.size > DELIVERED_MAX) for (const [id, rec] of delivered) { if (delivered.size <= DELIVERED_MAX) break; if (rec.restored && !held(rec)) { delivered.delete(id); n++; } }
     while (delivered.size > DELIVERED_MAX) {
@@ -495,6 +495,28 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     changed();
   }
   if (delivered.size) schedule(() => putBackHeld(0), 0);
+  /** B-574d U1 (lane lg-store-writes, 主开发 r6888) — THE ORDER BETWEEN THE DELIVERY'S FILES: a restore puts a hand-over's originals back
+   *  in the list of messages waiting (msg-stash.json); this record lets them go only on THAT list's landing (deliver.whenStashLanded),
+   *  owed meanwhile (`msgOwed`, on disk here). A kill first ⇒ the next start puts them back (putBackMsgOwed), never twice (the list
+   *  skips an entry whose id it holds), never lost */
+  function keepMsgUntilLanded(rec, copy, d) {
+    rec.msgOwed = true;
+    const letGo = (now) => { if (rec.msg !== copy) return; rec.msg = []; delete rec.msgOwed; if (!now) { persistDelivered(); changed(); } };
+    if (!d || typeof d.whenStashLanded !== 'function') { letGo(true); return; }
+    d.whenStashLanded(letGo);
+  }
+  function putBackMsgOwed(tries = 0, only = null) {
+    const owed = [...delivered.values()].filter((r) => r && r.msgOwed && Array.isArray(r.msg) && r.msg.length && (!only || only.has(r)));
+    if (!owed.length) return 0;
+    const d = getDeliver && getDeliver();
+    if (!d || typeof d.restoreStash !== 'function') { if (tries < 60) schedule(() => putBackMsgOwed(tries + 1, only), 1000); else log.warn?.(`[stash] ${owed.length} hand-over record${owed.length === 1 ? '' : 's'} still owe the list their messages and the delivery never came up — kept here until the next start`); return 0; }
+    let n = 0;
+    for (const rec of owed) { const copy = rec.msg; n += d.restoreStash(rec.cid, copy); keepMsgUntilLanded(rec, copy, d); }
+    persistDelivered(); changed();
+    log.log?.(`[stash] the last process stopped before ${owed.length} restore${owed.length === 1 ? '' : 's'} landed in the list — ${n} message${n === 1 ? '' : 's'} put back (none twice)`);
+    return n;
+  }
+  if (delivered.size) schedule(() => putBackMsgOwed(0), 0);
   /** r3003 (c): THE KEPT FRAMES (a frame handed back while this memory was held, `about.handover`): the stash gate keeps them while
    *  held — neither handed out nor changed (B-f276's keep: the wake's claim waits) — and lets them through once it reads */
   const echoGate = (cid, e) => (e && e.about && typeof e.about.handover === 'string' && memHeld() ? { keep: true } : null);
@@ -563,6 +585,8 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     heldNewSaid = false; clearsSaid = false;
     const owed = new Set(ids.map((id) => delivered.get(id)).filter((r) => r && r.jobsOwed && r.jobs.length));
     if (owed.size) schedule(() => putBackHeld(0, owed), 0);
+    const msgOwed = new Set(ids.map((id) => delivered.get(id)).filter((r) => r && r.msgOwed && r.msg.length));   // U1: a restore owed to the list, too
+    if (msgOwed.size) schedule(() => putBackMsgOwed(0, msgOwed), 0);
     log.log?.(`[stash] the memory of delivered hand-overs read again: ${facts && facts.setAside ? `torn bytes, kept aside as ${facts.setAside} — no earlier record could be read` : `${ids.length} record${ids.length === 1 ? '' : 's'} back`}${mine.size ? `, ${mine.size} made meanwhile after them` : ''}`);
     settleEchoes();
     changed();
@@ -814,14 +838,14 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     // (`rec.msg` emptied at once); a throw of the jobs store AFTER them leaves its notifications OWED (put back on the jobs store's own road,
     // by job and instant — never twice) and the frame is taken out for what came back; only a restore where NOTHING landed throws to the
     // caller (the frame then goes as itself: it carries them all)
-    if (rec.msg.length && d && typeof d.restoreStash === 'function') { k += d.restoreStash(cid, rec.msg); rec.msg = []; }
+    if (rec.msg.length && d && typeof d.restoreStash === 'function') { const copy = rec.msg; k += d.restoreStash(cid, copy); keepMsgUntilLanded(rec, copy, d); }   // U1 (r6888): the originals leave this record only on the list's landing
     const jm = jobsReady();
     let jobsThrew = null;
     if (rec.jobs.length && jm && typeof jm.restoreNotifs === 'function') {
       try { k += jm.restoreNotifs(cid, rec.jobs); }
       catch (e) { if (!(k > 0)) throw e; jobsThrew = e; rec.jobsOwed = true; }
     }
-    rec.restored = k || -1; rec.msg = [];   // spent: the ladder's originals are back in its store (written at once)
+    rec.restored = k || -1; if (!rec.msgOwed) rec.msg = [];   // spent: the ladder's originals are back in its store (landed — or kept here, owed, until it lands)
     if (!jobsThrew) keepUntilLanded(rec, jm);
     else { log.warn?.(`[stash] ${cid}: hand-over ${m[1]} — its messages are back, its job notifications could not be put back now (${(jobsThrew && jobsThrew.message) || jobsThrew}): owed, put back on the jobs store's road`); schedule(() => { try { putBackHeld(0, new Set([rec])); } catch (e2) { log.warn?.(`[stash] ${cid}: the owed job notifications of hand-over ${m[1]} wait for the next start (${(e2 && e2.message) || e2})`); } }, 0); }
     persistDelivered();
