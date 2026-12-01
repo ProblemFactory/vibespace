@@ -16,10 +16,15 @@
 //      RED: the release's fall (the park's copy leaves at once): in neither file, lost
 //   O2 …and the list's later landing lets the park's copy go: on disk once, in the list only
 //   O3 the list lands at once: the fall as at the release (in the list, out of the park)
+//   O4 (r6893) a fall while the list is HELD (its file unreadable): the park keeps its copy until the LIFT, whose write lands it
 //   H1 a frame's originals restored while the list's write fails: the record keeps them, owed, on disk; killed then, the next start
 //      puts them back once. RED: the release's restore (the record emptied at once): lost
 //   H2 the other landing order: the list lands, the record's release write fails, a kill: the start's put-back finds each original
 //      already in the list — none twice. RED: the release's restore by object identity alone (each twice)
+//   H3 (r6893) a LATER hand-over delivered the restored originals from memory (the list still refused), then a kill: the start's
+//      put-back skips each (its id stands in that later record, not restored). RED: the put-back without that skip (each again)
+// SAID, NOT A LEG: a fallen park entry gets a NEW id in the list, so the list landed + the park's leave not yet + a kill = twice (the
+// release's own window); an original a turn's own injection took from memory before a kill comes a second time (a duplicate, said)
 // Run: node scripts/test-delivery-order.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -78,11 +83,14 @@ const inList = (r, cid, needle) => r.deliver.stashEntries(cid).filter((e) => e &
 /** a park entry that was being posted when the last process stopped: handed to the list at the first sweep (may-have-landed) */
 const NEEDLE_P = 'a made-up notice that may have landed';
 const plantPark = (dir, cid) => fs.writeFileSync(path.join(dir, PARK), JSON.stringify({ [cid]: [{ id: 'rt-order-1', cid, text: NEEDLE_P, fromName: 'Background Work · job', kind: 'notification', spendReason: 'job-notification', producer: 'test', inflight: true, firstAt: T0, attempts: [{ at: T0, reason: 'posted' }], nextAt: T0, retries: 0 }] }));
+/** the start's read of `file` fails once (EIO): the list is HELD (unread) until its read again */
+const placeRead = (file) => { const f = path.resolve(file), real = fs.readFileSync; let n = 0; fs.readFileSync = function (p, ...a) { if (typeof p === 'string' && path.resolve(p) === f && n < 1) { n++; throw Object.assign(new Error('a placed EIO at the read'), { code: 'EIO' }); } return real.call(this, p, ...a); }; return { restore: () => { fs.readFileSync = real; } }; };
 const sweep = async (r, cid) => { const s = r.goLive(cid); await r.deliver.noteTurnEnd(s); await sleep(10); };
 
 // the U1 lines, word for word, and the release's (the red copies plant them back, their witness marked)
 const FALL_U1 = " if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands";
 const RESTORE_U1 = "{ const copy = rec.msg; k += d.restoreStash(cid, copy); keepMsgUntilLanded(rec, copy, d); }";
+const SKIP_F = "back = copy.filter((m) => !(m && m.sid && later.has(m.sid)));";
 const DEDUP_U1 = "      if (!q.includes(e) && !q.some((x) => x && x !== e && x.sid && x.sid === e.sid)) q.push(e);";
 
 console.log('O1 a park entry falls while the list\'s write fails — the park keeps its copy; a kill then delivers it once');
@@ -120,6 +128,19 @@ console.log('O3 the list lands at once — the fall as at the release');
   const r = rig(dir); await sweep(r, C);
   const o3 = { park: onDisk(dir, PARK, C, NEEDLE_P), list: onDisk(dir, STASH, C, NEEDLE_P) };
   ok(o3.park === 0 && o3.list === 1, `O3 THE LIST LANDS AT ONCE: in the list's file (${o3.list}), out of the park's (${o3.park})`, o3);
+}
+
+console.log('O4 a park entry falls while the list is HELD — the park keeps its copy until the lift lands it');
+{
+  const dir = dirOf('o4'), C = cidOf(8); plantPark(dir, C); fs.writeFileSync(path.join(dir, STASH), '{}');
+  const pr = placeRead(path.join(dir, STASH)); let r = null;
+  try { r = rig(dir); } finally { pr.restore(); }
+  const held = !!r.deliver.stashHeld();
+  await sweep(r, C);
+  const before = { held, park: onDisk(dir, PARK, C, NEEDLE_P), list: onDisk(dir, STASH, C, NEEDLE_P) };
+  await r.deliver.stashReadAgain(); await sleep(20);
+  const o4 = { ...before, liftedHeld: !!r.deliver.stashHeld(), park2: onDisk(dir, PARK, C, NEEDLE_P), list2: onDisk(dir, STASH, C, NEEDLE_P) };
+  ok(o4.held && o4.park === 1 && o4.list === 0 && !o4.liftedHeld && o4.park2 === 0 && o4.list2 === 1, `O4 THE FALL, THE LIST HELD (unreadable at the start: ${o4.held}): the park's file keeps the copy (${o4.park}), the list's lacks it (${o4.list}); at the LIFT the list lands it (${o4.list2}) and the park lets it go (${o4.park2})`, o4);
 }
 
 /** a hand-over of three on a live conversation, then its frame handed back (a Stop dropped it): the restore of its originals */
@@ -168,6 +189,24 @@ console.log('H2 the other order — the list lands, the record\'s release write 
   PLANTS.clear();
   const h2x = await run(copyOf(DP, [[DEDUP_U1, '      ' + MARK('H2') + 'if (!q.includes(e)) q.push(e);']], 'the release restore by identity'), 'h2x');
   redIf((PLANTS.get('H2') || 0) > 0, `the copy's restore ran ${PLANTS.get('H2') || 0} time(s)`, h2x.after.join() === '2,2,2', 'H2 RED CONTROL (the release\'s restore by object identity alone): each original TWICE after the kill', h2x);
+}
+
+console.log('H3 a later hand-over delivered the restored originals from memory — the start\'s put-back skips them');
+{
+  const run = async (S, tag) => {
+    const dir = dirOf(tag), Y = cidOf(9);
+    const r1 = rig(dir, { S }); await handOverAndEcho(r1, Y, { failStash: true });
+    FAIL.add(STASH); let h = null;   // the list still refuses: a second hand-over takes the restored originals from memory
+    try { r1.c.now += 60e3; h = await r1.view.handOver('w-' + Y); } finally { FAIL.delete(STASH); }
+    const m = memo(dir);
+    const r2 = rig(dir, { S }); await sleep(40);   // the KILL
+    return { second: !!(h && h.ok), posts: r1.posts.length, memoOwed: m.owed, after: originals(r2, Y) };
+  };
+  const h3 = await run(SH, 'h3');
+  ok(h3.second && h3.posts === 2 && h3.memoOwed === 1 && h3.after.join() === '0,0,0', `H3 A LATER HAND-OVER DELIVERED THEM (${h3.posts} frames posted; the first record still owes: ${h3.memoOwed}): the start's put-back skips each (${h3.after.join(',')} back in the list)`, h3);
+  PLANTS.clear();
+  const h3x = await run(copyOf(SP, [[SKIP_F, "back = (" + MARK('H3').replace('; ', '') + ", copy);"]], 'the put-back without the skip'), 'h3x');
+  redIf((PLANTS.get('H3') || 0) > 0, `the copy's put-back ran ${PLANTS.get('H3') || 0} time(s)`, h3x.after.join() === '1,1,1', 'H3 RED CONTROL (the put-back without the skip): each original delivered by the later hand-over comes back AGAIN', h3x);
 }
 
 report();

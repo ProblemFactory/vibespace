@@ -510,10 +510,13 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     if (!owed.length) return 0;
     const d = getDeliver && getDeliver();
     if (!d || typeof d.restoreStash !== 'function') { if (tries < 60) schedule(() => putBackMsgOwed(tries + 1, only), 1000); else log.warn?.(`[stash] ${owed.length} hand-over record${owed.length === 1 ? '' : 's'} still owe the list their messages and the delivery never came up — kept here until the next start`); return 0; }
-    let n = 0;
-    for (const rec of owed) { const copy = rec.msg; n += d.restoreStash(rec.cid, copy); keepMsgUntilLanded(rec, copy, d); }
+    let n = 0, skipped = 0;
+    // r6893 (1): an original a LATER hand-over already delivered from memory (its record holds the same id, not restored) is not put back;
+    // one a turn's own injection took from memory before this start is not seen here — it may come a second time (a duplicate, never a loss)
+    const deliveredLater = (rec) => { const ids = new Set(); for (const r of delivered.values()) if (r !== rec && !r.restored && Array.isArray(r.msg)) for (const m of r.msg) if (m && m.sid) ids.add(m.sid); return ids; };
+    for (const rec of owed) { const copy = rec.msg, later = deliveredLater(rec), back = copy.filter((m) => !(m && m.sid && later.has(m.sid))); skipped += copy.length - back.length; if (back.length) n += d.restoreStash(rec.cid, back); keepMsgUntilLanded(rec, copy, d); }
     persistDelivered(); changed();
-    log.log?.(`[stash] the last process stopped before ${owed.length} restore${owed.length === 1 ? '' : 's'} landed in the list — ${n} message${n === 1 ? '' : 's'} put back (none twice)`);
+    log.log?.(`[stash] the last process stopped before ${owed.length} restore${owed.length === 1 ? '' : 's'} landed in the list — ${n} message${n === 1 ? '' : 's'} put back (none the list already holds)${skipped ? `, ${skipped} not (a later hand-over delivered ${skipped === 1 ? 'it' : 'them'})` : ''}; one a turn took from memory before this start may come a second time`);
     return n;
   }
   if (delivered.size) schedule(() => putBackMsgOwed(0), 0);
