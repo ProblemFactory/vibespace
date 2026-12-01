@@ -236,27 +236,32 @@ try {
       else if (!o.gone && !o.folderGone && !o.srcPath) fs.writeFileSync(src, o.big ? BIG : BYTES);
       // r6632 (1): o.cancel — the page's Cancel 80 ms after the reader started; the facts in their order (the Cancel, the answer, the reader's
       // end); the suite's own end of a reader still running 1 s after the Cancel is a CEILING, said as a fact of its own
+      // o.afterWrite (the laws unit's should, r6759): …and once the far write's channel has CLOSED (its listener registered before the road's,
+      // so the road's own continuation has run by the next check)
       // o.cancelOn: the Cancel once the far side marks itself stuck at that path (a fact awaited — or every child this scene started has
       // ended without it: then the Cancel goes, said «far-never-stuck»; never a wall clock)
       const facts = [], op = o.cancel || o.cancelOn ? { done: 0, total: 0, cancelAsked: false, cancel: null } : null;
       let ceiling = null;
-      const doCancel = () => { facts.push('cancel'); op.cancelAsked = true; try { if (op.cancel) op.cancel(); } catch { } ceiling = setTimeout(() => { for (const [name, k] of [['reader', kids.reader], ['writer', kids.writer]]) if (k && k.exitCode === null && k.signalCode === null) { facts.push(`ceiling-${name}`); k.kill('SIGKILL'); } }, 1000); };
+      const doCancel = () => { facts.push('cancel'); if (o.afterWrite) facts.push(op.holdsCancel ? 'held' : 'not-held'); op.cancelAsked = true; try { if (op.cancel) op.cancel(); } catch { } ceiling = setTimeout(() => { for (const [name, k] of [['reader', kids.reader], ['writer', kids.writer]]) if (k && k.exitCode === null && k.signalCode === null) { facts.push(`ceiling-${name}`); k.kill('SIGKILL'); } }, 1000); };
       if (o.standDir) fs.mkdirSync(dest);
       let planted = true;   // the plant witnessed: a file this runner cannot read (never assumed from the user id)
       if (o.unreadable) { fs.chmodSync(src, 0o000); try { fs.accessSync(src, fs.constants.R_OK); planted = false; } catch { } }
       if (o.stand) fs.writeFileSync(dest, OLD);
       const run = (h, cmd) => new Promise((resolve, reject) => cp.execFile('sh', ['-c', cmd], { env: s.e, encoding: 'utf8', ...(o.bound ? { timeout: o.bound } : {}) }, (e, out, err) => (e ? reject(new Error(String(err || e.message).trim() || 'timed out')) : resolve(out))));   // o.bound: the machine's own bound on a probe
       const kids = { reader: null, writer: null }, spawn0 = cp.spawn;
-      cp.spawn = function (c, a, ...x) { const k = spawn0.call(this, c, a, ...x); if (c === 'ssh') { kids.writer = k; if (op) k.once('exit', () => facts.push('writer-end')); } return k; };   // the other machine's write, the road's own start
+      cp.spawn = function (c, a, ...x) { const k = spawn0.call(this, c, a, ...x); if (c === 'ssh') { kids.writer = k; if (op) k.once('exit', () => facts.push('writer-end')); if (op && o.afterWrite) k.once('close', () => facts.push('writer-closed')); } return k; };   // the other machine's write, the road's own start
       // the stand-in machine answers its listing and its names as the real one does (RemoteFs's own info / standsAt: «a file» for a missing path too)
       const inst = { info: RFS.prototype.info, standsAt: RFS.prototype.standsAt, _run: run, _win: async () => null, _dev: async () => null, _host: (id) => ({ id }), hosts: { sshArgs: () => ['-o', 'BatchMode=yes', 'made-up-host'], sshEnv: () => s.e },
         _spawn: (h, cmd) => { const c = o.dead ? spawn0(path.join(s.d, 'no-such-ssh'), [], { env: s.e }) : o.signal || o.stuck ? spawn0(path.join(BIN, 'cat'), [src], { env: s.e }) : spawn0('sh', ['-c', cmd], { env: s.e }); kids.reader = c; if (o.signal) c.stdout.once('data', () => c.kill('SIGTERM'));
           if (op) c.once('exit', () => facts.push('reader-end'));
           if (o.cancel) setTimeout(doCancel, 80);
-          if (o.cancelOn) { const iv = setInterval(() => { const seen = fs.existsSync(o.cancelOn), allEnded = [kids.reader, kids.writer].filter(Boolean).every((k) => k.exitCode !== null || k.signalCode !== null); if (seen || allEnded) { clearInterval(iv); facts.push(seen ? 'far-stuck' : 'far-never-stuck'); doCancel(); } }, 10); }
+          if (o.cancelOn) { const iv = setInterval(() => { const seen = fs.existsSync(o.cancelOn) && (!o.afterWrite || facts.includes('writer-closed')), allEnded = [kids.reader, kids.writer].filter(Boolean).every((k) => k.exitCode !== null || k.signalCode !== null); if (seen || allEnded) { clearInterval(iv); facts.push(seen ? 'far-stuck' : 'far-never-stuck'); doCancel(); } }, 10); }
           return c; }, remove: async (h, p) => { fs.rmSync(p, { force: true }); } };
+      // o.holdRm (the laws unit's should, r6759): THIS machine's partial's removal HELD until the far reader has ended — a destination that
+      // hangs: the road must end the far reader first, never after the removal (the release of the hold: that reader's own exit, a fact)
+      const rm0 = fs.promises.rm; if (o.holdRm) fs.promises.rm = function heldRm(q, ...a) { if (/\.vs-partial-/.test(String(q))) { facts.push('rm-start'); return new Promise((z) => { const go2 = () => z(rm0.call(fs.promises, q, ...a)); const k = kids.reader; if (!k || k.exitCode !== null || k.signalCode !== null) go2(); else k.once('exit', go2); }); } return rm0.call(fs.promises, q, ...a); };
       const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(x) { this.body = x; facts.push('answer'); return this; } };
-      try { await cht({ body: { src, dest, srcHost: o.localSrc ? '' : 'h-from', destHost: here ? '' : 'h-to', overwrite: !!(o.stand || o.standDir) }, app: { locals: { getRemoteFs: () => inst } }, ...(op ? { _transferOp: op } : {}) }, res, { move: !!o.move }); } finally { cp.spawn = spawn0; }
+      try { await cht({ body: { src, dest, srcHost: o.localSrc ? '' : 'h-from', destHost: here ? '' : 'h-to', overwrite: !!(o.stand || o.standDir) }, app: { locals: { getRemoteFs: () => inst } }, ...(op ? { _transferOp: op } : {}) }, res, { move: !!o.move }); } finally { cp.spawn = spawn0; fs.promises.rm = rm0; }
       const ended = (k) => (k ? k.killed || k.exitCode !== null || k.signalCode !== null : null);   // a fact at the answer: ended, or signalled by the road
       const kidsAt = { reader: kids.reader && kids.reader.killed, writer: kids.writer && kids.writer.killed, readerEnded: ended(kids.reader), writerEnded: ended(kids.writer) };
       const exited = (k) => new Promise((r) => (k.exitCode !== null || k.signalCode !== null ? r() : k.once('exit', r)));
@@ -327,7 +332,7 @@ try {
     ok(Lt.code === 400 && /could not be read: cat: made up: a read error at its end — the file now stands whole at \S+ \(its size matched\); the move kept its source$/.test(Lt.error) && Lt.dest === BYTES && Lt.src === BYTES && rLt.code === 200 && rLt.src === null,
       `a reader that failed after the other machine's write took the name whole: «${Lt.error}», the file whole there, the move's source KEPT; RED: success, the source GONE`, { Lt, rLt });
     // 主开发 r6632 (2): THE FILE ROAD SAYS WHAT STANDS — a copy too, by its code; RED: the line as the race cure took it (the reader's words alone)
-    const SAID_ALONE = anchored(FILES, /      \{ const why = await farEnd\(\); if \(why\) throw Object\.assign\(new Error\(`\$\{why\} — the file now stands whole[^\n]*\n/, '      { const why = await readerFailed; if (why) throw new Error(why); }\n', 'the file road saying what stands');   // stale-pins: kept — the RED restores the taken line
+    const SAID_ALONE = anchored(FILES, /      \{ let why; try \{ why = await farEnd\(\); \} catch \(ce\) \{[^\n]*\n        if \(why\) throw Object\.assign\(new Error\(`\$\{why\} — the file now stands whole[^\n]*\n/, '      { const why = await readerFailed; if (why) throw new Error(why); }\n', 'the file road saying what stands');   // stale-pins: kept — the RED restores the taken line
     const Lc = await go(LIVE, false, { env: { CAT_LATE: '1' } }), rLc = await go(load(SAID_ALONE, 'laws-late-copy'), false, { env: { CAT_LATE: '1' } }), rLm = await go(load(SAID_ALONE, 'laws-late-move'), false, { move: true, env: { CAT_LATE: '1' } });
     ok(Lc.code === 400 && /a read error at its end — the file now stands whole at \S+ \(its size matched\)$/.test(Lc.error) && Lc.body.code === 'read_failed_after_landed' && Lc.dest === BYTES && rLc.code === 400 && /a read error at its end$/.test(rLc.error) && rLm.code === 400 && /a read error at its end$/.test(rLm.error) && rLm.src === BYTES && rLm.dest === BYTES,
       `the file road says what stands (主开发 r6632 (2)) — a copy: «${Lc.error}»; RED (the line as taken): «${rLc.error}», and a move «${rLm.error}» — the file whole there and the source kept, neither said`, { Lc, rLc, rLm });
@@ -343,7 +348,9 @@ try {
     // end of the stuck child 1 s after the Cancel is a ceiling); RED (THIS machine, the race cure's line): no answer until that ceiling
     const CANCEL_WAITS = anchored(FILES, '(reader.readableEnded || reader.destroyed) && !(op && op.cancelAsked) ? readerFailed', 'reader.readableEnded || reader.destroyed ? readerFailed', 'the Cancel never awaited');   // stale-pins: kept — the RED restores the race cure's line
     const Cx = await go(LIVE, true, { stuck: true, cancel: true, env: { CAT_STUCK: '1' } }), rCx = await go(load(CANCEL_WAITS, 'laws-cancel-stuck'), true, { stuck: true, cancel: true, env: { CAT_STUCK: '1' } }), Co = await go(LIVE, false, { stuck: true, cancel: true, env: { CAT_STUCK: '1' } });
-    const answeredFirst = (r) => r.facts.includes('cancel') && r.facts.indexOf('answer') > r.facts.indexOf('cancel') && r.facts.indexOf('answer') < r.facts.indexOf('reader-end') && !r.facts.some((f) => f.startsWith('ceiling'));
+    // the laws unit's should (r6759): the answer now awaits THIS machine's partial's removal AFTER the far reader is ended by its handle, so the
+    // reader's end and the answer may come in either order — the law (never a wait on the far side) is judged by the ceiling: none needed
+    const answeredFirst = (r) => r.facts.includes('cancel') && r.facts.indexOf('answer') > r.facts.indexOf('cancel') && r.facts.includes('reader-end') && !r.facts.some((f) => f.startsWith('ceiling'));
     ok(answeredFirst(Cx) && Cx.code === 400 && Cx.kids.reader === true && none(Cx) && answeredFirst(Co) && Co.kids.reader === true && rCx.facts.includes('ceiling-reader') && rCx.facts.indexOf('ceiling-reader') < rCx.facts.indexOf('answer'),
       `a Cancel while the far read is stuck — THIS machine: «${Cx.error}» answered before the reader's end, the reader ended by its handle (${Cx.facts.join(' → ')}); another machine the same (${Co.facts.join(' → ')}); RED (the race cure's line): ${rCx.facts.join(' → ')}`, { Cx, rCx, Co });
     // r6632 (1), the far reader's END: its output over but its link hanging (the stand-in closes its output, marks it, then waits) — THIS
@@ -361,6 +368,24 @@ try {
     ok(writeFirst(Cw) && Cw.code === 400 && /^cancelled while the other machine was still landing the file: it stands whole at \S+ or not at all \(its size is tested there before its name\)$/.test(Cw.error) && Cw.kids.writer === true && Cw.dest === null
       && rCw.facts.includes('far-stuck') && rCw.facts.includes('ceiling-writer') && rCw.facts.indexOf('ceiling-writer') < rCw.facts.indexOf('answer'),
       `a Cancel while the other machine's write is stuck (every byte sent): «${Cw.error}», answered before the writer's end (${Cw.facts.join(' → ')}); RED (the Cancel of the write cut): ${rCw.facts.join(' → ')}`, { Cw, rCw });
+    // the laws unit's should (r6759), S2: THIS machine's partial's removal HELD (a destination that hangs) during a Cancel of a stuck far read:
+    // the far reader is ended by its handle while the removal still waits, then the answer; RED (the laws unit's order: the removal awaited in
+    // the landing's catch, before the kill): the reader runs on until the suite's own ceiling
+    const RM_FIRST = anchored(FILES, '        if (made) partGone = fs.promises.rm(part, { force: true }).catch(() => { });\n', '        if (made) await fs.promises.rm(part, { force: true }).catch(() => { });\n', 'the removal awaited before the kill');   // stale-pins: kept — the RED restores the laws unit's order
+    const Hr = await go(LIVE, true, { stuck: true, cancel: true, holdRm: true, env: { CAT_STUCK: '1' } }), rHr = await go(load(RM_FIRST, 'shoulds-rm-first'), true, { stuck: true, cancel: true, holdRm: true, env: { CAT_STUCK: '1' } });
+    const at = (r, f) => r.facts.indexOf(f);
+    ok(at(Hr, 'rm-start') > at(Hr, 'cancel') && at(Hr, 'reader-end') > at(Hr, 'rm-start') && at(Hr, 'answer') > at(Hr, 'reader-end') && !Hr.facts.some((f) => f.startsWith('ceiling')) && Hr.kids.reader === true && none(Hr)
+      && rHr.facts.includes('rm-start') && rHr.facts.includes('ceiling-reader') && at(rHr, 'ceiling-reader') < at(rHr, 'answer'),
+      `a Cancel while THIS machine's partial's removal hangs: the far reader ended by its handle first (${Hr.facts.join(' → ')}); RED (the removal awaited before the kill): ${rHr.facts.join(' → ')}`, { Hr, rHr });
+    // the laws unit's should (r6759), S1: a Cancel AFTER the other machine's write TOOK THE NAME whole (the far reader's output over, its link
+    // hanging): the road HOLDS it (the page waits for the road's own answer) and says what stands, as a road a Cancel stopped says it; a move
+    // keeps its source; RED (the laws unit's taken line): not held — the page says «Cancelled» and the bare words are dropped
+    const HELD_TAKEN = anchored(FILES, /      if \(op\) op\.holdsCancel = true;\n      \{ let why; try \{ why = await farEnd\(\); \} catch \(ce\) \{[^\n]*\n        if \(why\)/, '      { const why = await farEnd(); if (why)', 'the far landing\'s Cancel held and said');   // stale-pins: kept — the RED restores the taken line
+    const Lh = await go(LIVE, false, { stuck: true, move: true, afterWrite: true, cancelOn: path.join(ROOT, 'held-live'), env: { CAT_ENDS_HANGS: path.join(ROOT, 'held-live') } });
+    const rLh = await go(load(HELD_TAKEN, 'shoulds-held'), false, { stuck: true, move: true, afterWrite: true, cancelOn: path.join(ROOT, 'held-red'), env: { CAT_ENDS_HANGS: path.join(ROOT, 'held-red') } });
+    ok(Lh.facts.includes('held') && Lh.code === 400 && Lh.body.cancelled === true && /^landed 1 of 1 in \S+\/to: cancelled — b\.txt stands whole \(its size matched\); the move kept its source$/.test(Lh.error) && Lh.dest === BYTES && Lh.src === BYTES
+      && rLh.facts.includes('not-held') && rLh.error === 'cancelled' && rLh.src === BYTES,
+      `a Cancel after the other machine's write took the name: held, «${Lh.error}», the file there and the source both whole; RED (the taken line): ${rLh.facts.filter((f) => /held/.test(f)).join('')} — «${rLh.error}»`, { Lh, rLh });
     // 主开发 r6632 (4): THE SIZE PROBE's TWO FORMS ASKED APART; A STATED 0 WITH BYTES REFUSED — RED: the probe as the race cure took it
     const PROBE_TAKEN = anchored(FILES, 'then n=$(stat -L -c %s -- "$f" 2>/dev/null); num "$n" || n=$(stat -L -f %z -- "$f" 2>/dev/null); num "$n" || { n=$(wc -c < "$f") || exit 1; n=$(echo $n); }; if [ "$n" = 0 ] && [ -f "$f" ]; then case $(head -c 1 -- "$f" | wc -c) in *1*) n=VS-SRC-ZERO-BYTES ;; esac; fi; echo "$n"; else', 'then stat -L -c %s -- "$f" 2>/dev/null || stat -L -f %z -- "$f" 2>/dev/null || wc -c < "$f"; else', 'the probe as taken');   // stale-pins: kept — the RED restores the taken probe
     for (const here of [true, false]) {

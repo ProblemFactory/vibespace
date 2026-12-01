@@ -307,7 +307,7 @@ async function chtRun(modPath, fail, { stand = null } = {}) {
     try { return { ...(await chtRun(modPath, fail)), seen }; } finally { Object.assign(fs, keep); }
   };
   const TAKEN3 = anchored(anchored(anchored(FILES, '(await fs.promises.stat(part)).size !== srcSize', 'fs.statSync(part).size !== srcSize', 'the size awaited'), '        await fs.promises.rename(part, dPath);\n', '        fs.renameSync(part, dPath);\n', 'the rename awaited'),   // stale-pins: kept — the RED restores the taken lines
-    '        if (made) await fs.promises.rm(part, { force: true }).catch(() => { });\n', '        if (made) { try { fs.rmSync(part, { force: true }); } catch {} }\n', 'the removal awaited');   // stale-pins: kept — the RED restores the taken lines
+    '        if (made) partGone = fs.promises.rm(part, { force: true }).catch(() => { });\n', '        if (made) { try { fs.rmSync(part, { force: true }); } catch {} }\n', 'the removal awaited');   // stale-pins: kept — the RED restores the taken lines
   const TAKEN3_AT = MC.write(FILES_REL, withCht(TAKEN3), 'files-sync-taken');
   const s3 = await syncOn(FILES_LIVE), s3f = await syncOn(FILES_LIVE, at('sync')), r3 = await syncOn(TAKEN3_AT), r3f = await syncOn(TAKEN3_AT, at('sync'));
   ok(s3.res.code === 200 && !s3.seen.length && before(s3.log, 'sync copied.txt.vs-partial', 'rename copied.txt.vs-partial') && s3f.res.code === 400 && !s3f.seen.length && tmpLeft(s3f.dir, /vs-partial/).length === 0
@@ -590,6 +590,25 @@ async function owRun(modPath, op, fail, { exdev = false, kind = 'file', finalFai
     return { res, dir, asides: fs.readdirSync(dir).filter((n) => /\.vs-old-/.test(n)) };
   };
   const rt = await routeMove(SFW_LIVE), rRt = await routeMove(KEPT_CUT), note = (rt.res.body && rt.res.body.notes && rt.res.body.notes[0]) || {};
+  // the laws unit's should (r6759): a Cancel pressed WHILE this machine's move runs (one call of the worker: it cannot stop it) — the road
+  // HOLDS it: the op is never marked «cancelled» at the press, and the reply carries the move's note; RED (the hold cut): «cancelled» at once
+  // (the page's sink then drops the reply and its note)
+  const HOLD_CUT = anchored(FILES, "    if (op) { if (op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was moved', cancelled: true }); op.holdsCancel = true; }\n", '', 'this machine\'s move holds its Cancel');
+  const DO_MOVE_HC = require(MC.write(FILES_REL, HOLD_CUT + '\nmodule.exports.__doMove = doMove;   // the suite\'s own handle (this copy only)\n', 'files-do-move-hold-cut')).__doMove;
+  const heldMove = async (doMove) => {
+    const dir = path.join(ROOT, `ow-held-${++seq}`), src = path.join(dir, 'src-tree'), dest = path.join(dir, 'dest-tree'), away = path.join(dir, 'elsewhere');
+    fs.mkdirSync(src, { recursive: true }); fs.writeFileSync(path.join(src, 'a.txt'), NEW); fs.mkdirSync(away); fs.writeFileSync(path.join(away, 'a.txt'), OLD); fs.symlinkSync(away, dest);
+    const OPS = require(SFW_LIVE).__OPS, keepRm = fs.rmSync, res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } };
+    const op = { done: 0, total: 0, status: 'running', error: null, cancel: null }; let atPress = null;
+    // the DELETE route's own three steps, pressed the moment the worker's move is asked (a fact of the road, never a timer)
+    const call = async (name, p) => { if (name === 'move') { op.cancelAsked = true; if (!op.holdsCancel) op.status = 'cancelled'; try { op.cancel?.(); } catch { } atPress = op.status; } return OPS[name](p).result; };
+    fs.rmSync = function placedRm(p, ...a) { if (/\.vs-old-/.test(path.basename(String(p)))) throw Object.assign(new Error('EBUSY: a placed failed removal'), { code: 'EBUSY' }); return keepRm.call(fs, p, ...a); };
+    try { await doMove({ body: { src, dest, overwrite: true }, query: {}, _transferOp: op, app: { locals: { safeFs: { call } } } }, res); } finally { fs.rmSync = keepRm; }
+    return { atPress, held: !!op.holdsCancel, res };
+  };
+  const hm = await heldMove(DO_MOVE), rHm = await heldMove(DO_MOVE_HC);
+  ok(hm.atPress === 'running' && hm.held && hm.res.code === 200 && hm.res.body.notes && hm.res.body.notes[0].code === 'aside_kept' && HOLD_CUT !== FILES && rHm.atPress === 'cancelled',
+    `a Cancel pressed while this machine's move ran: held (the op still «${hm.atPress}»), the reply's note «${hm.res.body && hm.res.body.notes && hm.res.body.notes[0].code}» reaches the page; RED (the hold cut): «${rHm.atPress}» at the press — the reply and its note dropped`, { hm: { atPress: hm.atPress, body: hm.res.body }, rHm: rHm.atPress });
   const OPS_TEXT = fs.readFileSync(path.join(REPO, 'src/lib/file-explorer-ops.js'), 'utf8');
   const fnOf = (name) => { const i = OPS_TEXT.indexOf(`export function ${name}(`), j = OPS_TEXT.indexOf('\n}\n', i); return OPS_TEXT.slice(i + 'export '.length, j + 2); };
   const dictOf = async (lang) => { const f = path.join(ROOT, `dict-${lang}.mjs`); fs.copyFileSync(path.join(REPO, `src/lib/i18n-${lang}.js`), f); return (await import(f)).default; };

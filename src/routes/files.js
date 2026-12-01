@@ -1938,6 +1938,7 @@ async function crossHostTransfer(req, res, { move }) {
   const cancelAsked = new Promise((resolve) => { cancelled = resolve; });
   const farEnd = () => Promise.race([readerFailed, cancelAsked.then(() => { throw new Error('cancelled'); })]);
   let readerChild = null, writerChild = null;   // the two processes this road starts — a failed transfer ends both by their handles (主开发 r6513 (b))
+  let partGone = null;   // the laws unit's should (r6759): THIS machine's partial's removal, started in the landing's catch, awaited after both ends
   // reader stream
   // B-e0df unit X (主开发 r6497): the remote reader's END and its last words are heard from its start, in the run of the start (主开发
   // r6493 (3)): a reader that failed or never started fails the copy in its own words before anything takes the name
@@ -1991,7 +1992,11 @@ async function crossHostTransfer(req, res, { move }) {
       catch (we) { const why = await (reader.readableEnded && !(op && op.cancelAsked) ? readerFailed : now(readerFailed)); throw why ? new Error(why) : we; }   // a reader whose stream ended has its end coming: awaited (its words win); one still running: never waited on
       // 主开发 r6632 (2): THE FILE ROAD SAYS WHAT STANDS — here the other machine's write took the name whole (its size test passed): a
       // reader that then failed is said WITH that fact, as the folder road says it (a move kept its source)
-      { const why = await farEnd(); if (why) throw Object.assign(new Error(`${why} — the file now stands whole at ${destPath} (its size matched)${move ? '; the move kept its source' : ''}`), { vsCode: 'read_failed_after_landed', vsParams: { why, dest: destPath, move: !!move } }); }   // its stream ended: its end is in
+      // the laws unit's should (r6759): from here the other machine's write HAS TAKEN THE NAME whole — the road holds a Cancel and says what
+      // stands, in the page's one rule for a road a Cancel stopped («landed N of M in …»); before it (r6399 M3) a Cancel says «Cancelled» at once
+      if (op) op.holdsCancel = true;
+      { let why; try { why = await farEnd(); } catch (ce) { throw Object.assign(new Error(`landed 1 of 1 in ${path.posix.dirname(destPath)}: cancelled — ${path.posix.basename(destPath)} stands whole (its size matched)${move ? '; the move kept its source' : ''}`), { vsCancelled: true }); }
+        if (why) throw Object.assign(new Error(`${why} — the file now stands whole at ${destPath} (its size matched)${move ? '; the move kept its source' : ''}`), { vsCode: 'read_failed_after_landed', vsParams: { why, dest: destPath, move: !!move } }); }   // its stream ended: its end is in
     } else {
       // Staged write (#22): stream into .vs-partial, rename only after a clean
       // 'finish' AND a source-size match (a remote `cat` reader that dies
@@ -2018,7 +2023,9 @@ async function crossHostTransfer(req, res, { move }) {
         // close (its open included) awaited BEFORE the partial's removal — r6810: BOUNDED (PARTIAL_CLOSE_MS, this machine's own stream:
         // never a wait on the far side); past the bound the partial is removed now AND once more when the late close lands
         if (w && !w.closed) { const ws = w; let closed = false; await Promise.race([new Promise((z) => { ws.once('close', () => { closed = true; z(); }); ws.destroy(); }), new Promise((z) => { const t = setTimeout(z, PARTIAL_CLOSE_MS); if (t.unref) t.unref(); })]); if (!closed) ws.once('close', () => { if (made) fs.promises.rm(part, { force: true }).catch(() => { }); }); }
-        if (made) await fs.promises.rm(part, { force: true }).catch(() => { });
+        // the laws unit's should (r6759): the removal STARTED here and awaited only after the catch below has ended the far reader by its
+        // handle — a destination that hangs never delays that end
+        if (made) partGone = fs.promises.rm(part, { force: true }).catch(() => { });
         // a reader whose stream ended has its end coming: its words win (a write failed by its death — a signal mid-stream — says the reader's, never «write after a stream was destroyed»); one still running: never waited on
         // 主开发 r6632 (1): A CANCEL NEVER WAITS ON THE FAR SIDE — the Cancel destroyed the reader, and a far read that is stuck (a hung mount
         // there, its link alive) never ends: not awaited (the catch below ends its child by its handle); a reader a signal ended: awaited
@@ -2033,7 +2040,8 @@ async function crossHostTransfer(req, res, { move }) {
     // 主开发 r6513 (b): BOTH processes this road started end with a failed transfer — a reader left blocked on a full pipe, a writer left with
     // its input open (THE KILL LAW: only a child this request started and holds — a real pid, not yet ended)
     for (const c of [readerChild, writerChild]) { try { if (c && c.pid > 0 && Number.isInteger(c.pid) && c.exitCode === null && c.signalCode === null) c.kill('SIGTERM'); } catch {} }
-    res.status(400).json({ error: e.message, ...(e.vsCode ? { code: e.vsCode, params: e.vsParams } : {}) });   // r6632 (5): a code the page words
+    if (partGone) await partGone;   // THIS machine's partial gone before the answer (its removal began in the landing's catch, above)
+    res.status(400).json({ error: e.message, ...(e.vsCode ? { code: e.vsCode, params: e.vsParams } : {}), ...(e.vsCancelled ? { cancelled: true } : {}) });   // r6632 (5): a code the page words · a Cancel the road held: said as stopped
   }
 }
 
@@ -2143,6 +2151,9 @@ async function doMove(req, res) {
     // same-device rename is instant — the poll only matters on the EXDEV
     // copy+rm fallback, where dest grows measurably
     const tag = partTag();
+    // the laws unit's should (r6759): a move on THIS machine is ONE call of the pool's worker — a Cancel cannot stop it, so the road holds it
+    // and answers what happened, its notes too (r6340 (4)(b): what finished whole is never «Cancelled»); one asked during the checks moves nothing
+    if (op) { if (op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was moved', cancelled: true }); op.holdsCancel = true; }
     if (op) { localDuBytes(s).then((b) => { if (b) op.total = b; }); stop = attachDuPoll(op, async () => Math.max(await localDuBytes(d), await localDuBytes(`${d}${PARTIAL_SUFFIX}-${tag}`))); }
     // worker `move`: the destination kept until its replacement landed (B-ddf3), the rename or its EXDEV fallback staged and synced
     const moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag });
