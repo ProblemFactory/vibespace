@@ -327,27 +327,28 @@ export const importStatement = (file = '', name = VERDICT, opts = {}) => importT
 // B-1747 (主开发 r6811 / r6852): WHERE THE FILE's IMPORTS STAND — the START of the line after the last top-level import's line
 // (never an end of line: a line comment's span runs to its newline, and never on another statement's line). A BLANK line there is
 // TAKEN (the import fills it: no line moves); else the import is a new line and every later line moves by one (`addsLine`). A
-// file with no import: the line of its first statement, a blank line just above it taken the same way. Where the next line's
-// start lies inside a text span (a template or a block comment running on) or inside a statement that began on the last
-// import's line, the import goes ABOVE the last import's own line (still among the imports, a line of its own); only where
-// that line start is inside a span too does it go right after the last import, the rest of that line after it (`rest`: the
-// self-check then refuses the file by name — one such file is said, never guessed). → { at, text, addsLine, took, rest }
+// file with no import: the line of its first statement, a blank line just above it taken the same way. Where a statement
+// follows the last import on its line (ended there or running on: `shares`) or the next line's start lies inside a text span
+// (a template or a block comment running on), the import goes ABOVE the last import's own line (still among the imports, a
+// line of its own); only where that line start is inside a span too does it go right after the last import, the rest of that
+// line after it (`rest`: the self-check then refuses the file by name — one such file is said, never guessed). A last import
+// whose own line starts inside an earlier statement is refused by the self-check the same way (the edited file does not parse, or
+// the import, put inside a block, opens no top-level line of its own). → { at, text, addsLine, took, rest }
 export function importPlace(src, code, statement) {
   const body = code.ast.body, imps = body.filter((n) => n.type === 'ImportDeclaration');
   const blankAt = (i) => i < src.length && src[i] === '\n' && !code.inside(i);   // an EMPTY line starts at i
-  const inNode = (i) => body.some((n) => n.start < i && i < n.end);   // inside a top-level statement (one begun on the line above)
   const lineStart = (i) => src.lastIndexOf('\n', i - 1) + 1;
   if (imps.length) {
     const last = imps[imps.length - 1], nl = src.indexOf('\n', last.end);
     if (nl < 0) return { at: src.length, text: '\n' + statement, addsLine: true, took: false, rest: false };
     const ls = nl + 1, shares = body.some((n) => n.type !== 'ImportDeclaration' && n.start >= last.end && n.start < ls);   // a statement after it on its own line
     if (ls >= src.length && !shares) return { at: src.length, text: statement + '\n', addsLine: true, took: false, rest: false };
-    if (!shares && !code.inside(ls) && !inNode(ls)) {
+    if (!shares && !code.inside(ls)) {
       if (blankAt(ls)) return { at: ls, text: statement, addsLine: false, took: true, rest: false };
       return { at: ls, text: statement + '\n', addsLine: true, took: false, rest: false };
     }
     const above = lineStart(last.start);
-    if (!code.inside(above) && !inNode(above)) return { at: above, text: statement + '\n', addsLine: true, took: false, rest: false };
+    if (!code.inside(above)) return { at: above, text: statement + '\n', addsLine: true, took: false, rest: false };
     return { at: last.end, text: '\n' + statement, addsLine: true, took: false, rest: true };
   }
   const first = body[0], ls = src.lastIndexOf('\n', first.start - 1) + 1;

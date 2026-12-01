@@ -178,7 +178,7 @@ const PLACE = {
 // the self-check REFUSES a plan that puts the import where the imports do not stand, or with a statement after it on its line
 const PLANTED_PLACES = {
   atTheEnd: ['does not stand among the imports', (t) => ({ at: t.length, text: '\n' + STATEMENT })],
-  sharesItsLine: ["a statement shares the import's line", (t) => { const i = t.indexOf(HEAD); return { at: i, text: STATEMENT + ' ' }; }],
+  sharesItsLine: ["a statement shares the import's line", (t) => { const i = t.indexOf(HEAD); return { at: i, text: STATEMENT }; }],   // the statement's text exactly: the head's code follows it on its line
 };
 const STATEMENT = "import { verdictOf } from './lib/check.mjs';";
 // ⑫ test-writer-sweep's OWN import reader, taken from that suite's text (the regex literal of its ownImports), never retyped
@@ -427,7 +427,7 @@ const RELEASE_PLACE = ["    const place = importPlace(src, code, importStatement
 const REDS = [
   ['reader', 'the release\'s placement: the import on the file\'s last code line (the hosted proof\'s red, 2.369.427)', ...RELEASE_PLACE],
   ['place', 'the release\'s placement: the import on the file\'s last code line', ...RELEASE_PLACE],
-  ['place', 'a statement begun on the last import\'s line not seen (the import lands inside it)', 'const inNode = (i) => body.some((n) => n.start < i && i < n.end);', 'const inNode = () => false;'],
+  ['place', 'a statement on the last import\'s line not seen (the import lands inside it, or after it)', "const ls = nl + 1, shares = body.some((n) => n.type !== 'ImportDeclaration' && n.start >= last.end && n.start < ls);", 'const ls = nl + 1, shares = false;'],
   ['place', 'the self-check blind to where the import stands', "    else if (!among) why.push('the import does not stand among the imports');", '    else if (false) why.push(\'\');'],
   ['place', 'the self-check blind to a statement sharing the import\'s line', "    else if (after) why.push(`a statement shares the import's line: ${after.slice(0, 40)}`);", '    else if (false) why.push(\'\');'],
   ['lines', 'a guard on its own line', "text: ` ${guard}`, kind: 'guard'", "text: `\\n${guard}`, kind: 'guard'"],
