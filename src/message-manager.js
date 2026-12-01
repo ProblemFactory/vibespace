@@ -543,7 +543,10 @@ class MessageManager extends MessageWindow {
   // record never crosses stdout, and its body-less result.origin is skipped).
   // No containment dedup: the delivery site posts once per fire (same-body
   // repeats are legitimate — the 2.362.2 review lesson).
-  injectPeerCard({ fromName, text, msgId = null, resetCredit = null, kind = null, group = null, exitRun = null, channel = null, belongsTo = null }) {
+  injectPeerCard({ fromName, text, msgId = null, resetCredit = null, kind = null, group = null, exitRun = null, channel = null, belongsTo = null, at = null, ownNotice = false }) {
+    // C1 (stage C, r7047): `at` = a PLACEMENT BY TIME inside a history conversion (src/normalizers.js, VibeSpace's own notices kept on the
+    // conversation): the card takes its own instant, and says no op — the rebuild's clients take the slab, as for every rebuilt record
+    const placing = Number.isFinite(at) && at > 0;
     const body = String(text || '').trim();
     if (!body) return null;
     // lane exit-calls-in-history: a "Machines · <machine>" card of a call this conversation's OWN Bash card is still running
@@ -565,10 +568,13 @@ class MessageManager extends MessageWindow {
     if (msgId && this._peerMsgIds.has(msgId)) return null;
     this._notePeerMsgId(msgId);
     this._currentRk = null; // outside any record context — take the s-fallback id, never the last record's key
-    this._currentTs = Date.now();
-    this.turnIndex++;
+    this._currentTs = placing ? at : Date.now();
+    // r7067 (b): VibeSpace's OWN notice (`ownNotice`, src/normalizers.js — the ring's card) takes the number of the turn it fell in and
+    // never one of its own: the turns keep the transcript's numbers whether it is drawn or not. Every other card is its own turn marker.
+    if (!ownNotice) this.turnIndex++;
     const msg = this._create({ role: 'user', status: 'complete', content: [{ type: 'text', text: body }], turnIndex: this.turnIndex, startsTurn: !this._turnLive });
     msg.originKind = 'peer-message';
+    if (ownNotice) msg.ownNotice = true;   // the minimap keeps its row (message-window turnMap)
     if (this._turnLive && !msg.turnStart) msg.midTurn = true; // lane touch-chip-cause r3: drawn while a turn RAN — it entered that turn (a peer message, a notice, Background Work)
     msg.peerFrom = fromName && String(fromName).trim() ? String(fromName).trim() : null; // a name is its words, never surrounding whitespace (lane S3)
     if (kind === 'notification' || kind === 'peer') msg.peerVia = kind; // the PATH the card's words took (S3 verify F3) — the delivery site's own kind, never read off the words
@@ -585,7 +591,7 @@ class MessageManager extends MessageWindow {
     // a GROUP message (lane group-report-card): a wake's card names the sender → the group — a peer's words, always
     const gc = groupCardOf(group);
     if (gc) { msg.peerGroup = gc; msg.peerVia = 'peer'; msg.peerFrom = gc.self ? null : (gc.from || msg.peerFrom); }
-    this._emit({ op: 'create', message: msg });
+    if (!placing) this._emit({ op: 'create', message: msg });
     return msg;
   }
 

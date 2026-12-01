@@ -151,6 +151,25 @@ function notifyAsks(session) {
  *  are the OTHER writer into a session normalizer — same gate (review-caught:
  *  a card injected mid-rebuild landed in the middle of old history).
  *  A card that carries a GROUP message (`card.group`, lane group-report-card) passes the group door first. */
+// C1 (stage C, 主开发 r7047; memo 2's «budget» unit 1): VibeSpace's OWN notices (no msgId, no `recorded` — the transcript never carries
+// them) live in ONE bounded ring on the session (src/notice-ring.js), the history loaded or not, and every rebuild places them BY THEIR
+// OWN TIME; past the bound one counted line stands where the oldest were. The held list keeps only the `recorded` cards.
+const NR = require('./notice-ring.js');
+/** The card injectPeerCard answered goes to the ring — unless it is not a NEW card: a «Machines» notice that UPGRADED its running Bash
+ *  card in place answers that card (the skeptic's must: ringed, a rebuild would draw it a second time). */
+function ringNotice(session, card, msg) {
+  if (!session || !msg || msg.originKind !== 'peer-message') return false;
+  const kept = { ...card }; delete kept.belongsTo; delete kept.at;
+  const { ring, droppedNow } = NR.addNotice(session._noticeCards, { card: kept, at: Number(msg.ts) || Date.now(), msg });
+  session._noticeCards = ring;
+  // the journal: at the first drop, then once each hundred (a storm never floods it)
+  if (droppedNow && (ring.dropped === droppedNow || Math.floor(ring.dropped / 100) > Math.floor((ring.dropped - droppedNow) / 100))) console.log(`[normalizer] VibeSpace notices of ${session.name || session.claudeSessionId || session.backendSessionId || '?'}: the bound (${NR.RING_BYTES} bytes) dropped the oldest — ${ring.dropped} not kept so far (an open credit offer is never dropped); the chat says it in one line`);
+  return true;
+}
+/** (b) r7067: A RING CARD NEVER MOVES A TURN NUMBER — an own notice is injected as `ownNotice`: it takes the number of the turn it
+ *  fell in (live, and where a rebuild places it), never one of its own, so every turn carries the transcript's own number whether
+ *  the notice is drawn or not (memo 3's identity law: a disk range numbers turns by records alone). The minimap keeps its row. */
+const asOwn = (card) => ({ ...card, ownNotice: true });
 function feedPeerCard(session, card) {
   if (GC.isGroupCard(card)) return feedGroupCard(session, card);
   return feedPeerCardNow(session, card);
@@ -161,7 +180,8 @@ function feedPeerCardNow(session, card) {
   // verify r5 (S2): a server-injected card (no msgId — a takeover / auto-resume / jobs notice, a stash drain; never in the
   // transcript) fed BEFORE the first attach lived only in the normalizer the attach rebuild discards — held here, bounded,
   // and replayed after the rebuild (a harness-delivered message carries a msgId and its JSONL record; the transcript renders it)
-  if (!session._historyLoaded && card && !card.msgId) {
+  const own = NR.isOwnNotice(card);
+  if (!session._historyLoaded && card && !card.msgId && !own) {   // C1: only a `recorded` card is held now — an own notice has the ring
     const held = session._heldPeerCards || (session._heldPeerCards = []);
     held.push(card);
     if (held.length > HELD_PEER_CARDS_CAP) {
@@ -171,7 +191,8 @@ function feedPeerCardNow(session, card) {
       if (held.dropped === n || held.dropped % HELD_PEER_CARDS_CAP === 0) console.log(`[normalizer] held peer cards for ${session.name || session.claudeSessionId || session.backendSessionId || '?'}: the bound (${HELD_PEER_CARDS_CAP}) dropped the oldest ${n} (${held.dropped} dropped so far before the first attach)`);
     }
   }
-  session._normalizer.injectPeerCard(card);
+  const msg = session._normalizer.injectPeerCard(own ? asOwn(card) : card);
+  if (own) ringNotice(session, card, msg);
   return true;
 }
 const HELD_PEER_CARDS_CAP = 32;
@@ -484,13 +505,39 @@ function slabOf(records) {
 // lane group-report-card: the list may also hold GROUP cards (the ring's report cards) — each placed at its own
 // instant (`GC.placeAt`: the injection + the slack, so the turn's user record comes first) through its own writer.
 const cardPlaceAt = (c) => (GC.isGroupCard(c) ? GC.placeAt(c) : (Number(c && c.at) || 0));
-const placeAnyCard = (mm, c) => (GC.isGroupCard(c) ? placeGroupCard(mm, c) : isProposalBlock(c) ? placeProposalCard(mm, c) : isWritesLostCard(c) ? placeWritesLostCard(mm, c) : placeBrowserCard(mm, c));
+// C1: the ring's notices and its one counted line ride the same seam (`vs-notice` / `vs-notices-dropped` markers, rebuildHistory)
+const isNoticeDue = (c) => !!c && (c.type === 'vs-notice' || c.type === 'vs-notices-dropped');
+function placeNoticeDue(mm, c) {
+  if (c.type === 'vs-notices-dropped') {
+    if (typeof mm._create !== 'function') return null;
+    return mm._create({ role: 'system', status: 'complete', ts: Number(c.at) || Date.now(), noticeKind: 'notices-dropped', content: [{ type: 'system_info', text: NR.droppedText(c.n), noticesDropped: c.n }] });
+  }
+  const e = c.entry, was = e.msg;
+  const m = mm.injectPeerCard(asOwn({ ...e.card, belongsTo: null, resetCredit: (was && was.resetCredit) || e.card.resetCredit || null, at: Number(e.at) || 1 }));
+  if (m) e.msg = m;   // re-pointed: a later fact (a credit used) edits the card this view shows now
+  return m;
+}
+/** The ring's markers for a rebuild: the counted line first (at the time of the newest notice the bound dropped — where the dropped
+ *  ones were, after an open offer kept from before them), then each notice at its own time. */
+function noticeDues(session) {
+  const ring = session && session._noticeCards;
+  const list = NR.byTime(ring);
+  const out = [];
+  // the counted line goes IN the list where the dropped ones were (NR.lineIndex): the seam's sort is by time and keeps this order
+  // for equal times, so notices of one millisecond stand on the right side of it
+  const k = ring && ring.dropped > 0 ? NR.lineIndex(ring, list) : -1;
+  const line = k < 0 ? null : { type: 'vs-notices-dropped', n: ring.dropped, at: Number(ring.droppedAt) || (list.length ? Number(list[0].at) || 0 : 0) };
+  list.forEach((entry, i) => { if (i === k) out.push(line); out.push({ type: 'vs-notice', entry, at: Number(entry.at) || 0 }); });
+  if (line && k === list.length) out.push(line);
+  return out;
+}
+const placeAnyCard = (mm, c) => (GC.isGroupCard(c) ? placeGroupCard(mm, c) : isNoticeDue(c) ? placeNoticeDue(mm, c) : isProposalBlock(c) ? placeProposalCard(mm, c) : isWritesLostCard(c) ? placeWritesLostCard(mm, c) : placeBrowserCard(mm, c));
 // lane artifacts-model: `opts.artifacts` = {artifactsOf, cwd, host} (src/server/artifact-registry.js deriveOpts) derives
 // the conversation's deliverable rows from the SAME records and places their cards; the rows land on `mm.derivedArtifacts`.
 async function convertWithCards(mm, records, cards, opts = {}) {
   const { artifacts = null, ...rest } = opts || {};
   const derive = artifacts && typeof artifacts.artifactsOf === 'function' ? artifactDeriver(mm, artifacts) : null;
-  const due = (cards || []).filter((c) => GC.isGroupCard(c) || isProposalBlock(c) || isWritesLostCard(c) || browserCardBlock(c)).slice().sort((a, b) => cardPlaceAt(a) - cardPlaceAt(b));
+  const due = (cards || []).filter((c) => GC.isGroupCard(c) || isNoticeDue(c) || isProposalBlock(c) || isWritesLostCard(c) || browserCardBlock(c)).slice().sort((a, b) => cardPlaceAt(a) - cardPlaceAt(b));
   if (!due.length && !derive) return mm.convertHistoryAsync(records, rest);
   let i = 0;
   const placeDue = (raw) => { const at = recordAt(raw); if (!at) return; while (i < due.length && cardPlaceAt(due[i]) <= at) placeAnyCard(mm, due[i++]); };
@@ -617,7 +664,7 @@ function drainQueue(session, mm, ctx = null) {
   while (session._rebuildQueue?.length) {
     const e = session._rebuildQueue.shift();
     try {
-      if (e.kind === 'peer') { if (mm.injectPeerCard) replayCard(mm, e.card, ctx); }
+      if (e.kind === 'peer') { if (mm.injectPeerCard) { if (NR.isOwnNotice(e.card)) ringNotice(session, e.card, mm.injectPeerCard(asOwn(e.card))); else replayCard(mm, e.card, ctx); } }   // C1: an own notice fed while the rebuild ran is ringed
       else if (e.kind === 'bcard') placeBrowserCard(mm, e.card, { emit: true }); // a card the rebuild's markers already held is the same id — never twice
       else if (e.kind === 'gcard') placeGroupCard(mm, e.card, { emit: true }); // lane group-report-card: the ring's card is the same id — never twice
       else if (e.kind === 'acard') { if (!patchArtifactCard(mm, e.card)) placeArtifactCard(mm, e.card, { emit: true, rebuilt: true }); } // lane artifacts-model: the rebuild's card is the same id — patched, never twice
@@ -689,7 +736,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
     try {
       // 2026-09-27: the browser-session cards, read from the trace markers NOW and placed by time between the records
       // lane group-report-card: + the group messages this conversation was handed with a turn (the ring's report cards)
-      await convertWithCards(mm, records, [...browserCardsFor({ session }), ...GC.ringCards(session._groupCards)], { artifacts: artifactsOptsOf(session, sessionId), ...(budgetMs ? { budgetMs } : {}), onSlice: (done) => { session._rebuildProgress = { done, total: records?.length || 0 }; try { onProgress?.(session._rebuildProgress); } catch { } } });
+      await convertWithCards(mm, records, [...browserCardsFor({ session }), ...GC.ringCards(session._groupCards), ...noticeDues(session)], { artifacts: artifactsOptsOf(session, sessionId), ...(budgetMs ? { budgetMs } : {}), onSlice: (done) => { session._rebuildProgress = { done, total: records?.length || 0 }; try { onProgress?.(session._rebuildProgress); } catch { } } });
       // lane artifacts-model: the re-derived deliverable rows ∪ the persisted ones (the user's saves) — every card says the merge
       // lane artifacts-registries: ∪ the pages / designs rows from their own stores (a page published twice = one row)
       // lane artifacts-by-intent r6: ∪ the asks the For-you store keeps (the same store-rows seam); a stamp the merge gained is persisted

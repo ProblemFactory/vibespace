@@ -185,7 +185,7 @@ console.log('\n§7 WIRING PINS (code only, comments stripped)');
     && !/':default:soft'/.test(eng) && verdictOf(/':default'\); return; \}/.test(eng)));
   for (const f of ['src/message-manager.js', 'src/codex-message-manager.js']) {
     const m = strip(f);
-    ok(`${f}: injectPeerCard carries a sanitized resetCredit offer (offerOf)`, gateOf(/injectPeerCard\(\{[^}]*resetCredit = null(?:, kind = null)?(?:, group = null)?(?:, exitRun = null)?(?:, channel = null)?(?:, belongsTo = null)? \}\)/.test(m)) && verdictOf(/const rc = offerOf\(resetCredit\);\s*\n\s*if \(rc\) \{ msg\.resetCredit = rc;/.test(m)));
+    ok(`${f}: injectPeerCard carries a sanitized resetCredit offer (offerOf)`, /injectPeerCard\(\{[^}]*resetCredit = null(?:, kind = null)?(?:, group = null)?(?:, exitRun = null)?(?:, channel = null)?(?:, belongsTo = null)?(?:, at = null)?(?:, ownNotice = false)? \}\)/.test(m) && /const rc = offerOf\(resetCredit\);\s*\n\s*if \(rc\) \{ msg\.resetCredit = rc;/.test(m));
   }
   const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
   for (const be of ['claude', 'codex']) {

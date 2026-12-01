@@ -131,7 +131,8 @@ class MessageWindow {
       // must never offer a jump to a turn the harness itself has taken back (§2.10).
       if (m.rewound) continue;
       const turnIndex = m.turnIndex ?? 0;
-      if (turnIndex === lastTurn) continue;
+      // r7067 (b): VibeSpace's own notice carries the number of the turn it fell in, and keeps its own row (as the page's live addTurn)
+      if (turnIndex === lastTurn && !m.ownNotice) continue;
       const entry = { turnIndex, startIdx: i, ts: m.ts, role: m.role };
       if (m.isCompact) { entry.isCompact = true; entry.preview = COMPACT_PREVIEW; }
       if (m.role === 'user') Object.assign(entry, turnPreviewOf(m)); // B-40f8: THE preview rule (a note says its sentence)

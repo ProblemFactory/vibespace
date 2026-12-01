@@ -1729,9 +1729,9 @@ console.log('§7 the cards: a group message handed to a turn is SEEN in that cha
   NoKey.feedPeerCard(sk2, { ...first });
   ok(sk2._normalizer.messages.filter((m) => m.originKind === 'peer-message').length === 1 && N.feedPeerCard({ ...liveSession('w-k3'), _groupCards: JSON.parse(JSON.stringify(sess._groupCards)) }, { ...first }) === false,
     '…but after a RESTART (a fresh normalizer, the ring from the meta) the keyless door draws the re-report AGAIN while the real one draws nothing (§7 (e)/(f) can go red)');
-  const replayLine = "[...browserCardsFor({ session }), ...GC.ringCards(session._groupCards)]";
+  const replayLine = "[...browserCardsFor({ session }), ...GC.ringCards(session._groupCards), ...noticeDues(session)]";   // C1 (r7047): the list also carries the conversation's own notices
   if (!nz.includes(replayLine)) throw new Error('mutation anchor missing: the rebuild replay');
-  const NoReplay = MUT.load('src/normalizers.js', editAnchor(nz, replayLine, 'browserCardsFor({ session })', "src/normalizers.js"), 'no-replay');
+  const NoReplay = MUT.load('src/normalizers.js', editAnchor(nz, replayLine, '[...browserCardsFor({ session }), ...noticeDues(session)]', "src/normalizers.js"), 'no-replay');
   const s3 = { claudeSessionId: B, backend: 'claude', mode: 'chat', _groupCards: ring, _normalizer: NoReplay.createMessageManager('claude', 'w-bb') };
   await NoReplay.rebuildHistory(s3, 'w-bb', records);
   ok(s3._normalizer.messages.filter((m) => m.originKind === 'peer-message').length === 0, 'CONTROL a rebuild without the ring\'s cards: after a restart the card is GONE (§7 (f) can go red)');

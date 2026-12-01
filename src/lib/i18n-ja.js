@@ -17001,4 +17001,6 @@ export default {
   "The rest did not come back in {n} s — these totals and every panel below still leave it out": "残りは {n} 秒以内に返ってきませんでした — 上の合計と下のすべてのパネルにはまだ含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The rest could not be read ({why}) — these totals and every panel below still leave it out": "残りを読み込めませんでした（{why}）— 上の合計と下のすべてのパネルにはまだ含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The export waits until the rest is read": "エクスポートは残りの読み込みが終わってからです",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "1 earlier VibeSpace notice of this conversation was not kept": "この会話の以前の VibeSpace のお知らせ 1 件は保持されていません",   // C1 (stage C, r7047): the notices past the conversation's bound
+  "{n} earlier VibeSpace notices of this conversation were not kept": "この会話の以前の VibeSpace のお知らせ {n} 件は保持されていません",   // C1 (stage C, r7047): the notices past the conversation's bound
 };

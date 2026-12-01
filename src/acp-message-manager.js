@@ -198,15 +198,17 @@ class AcpMessageManager extends MessageWindow {
   }
 
   /** Server-side peer card (same shape as the claude/codex twins). */
-  injectPeerCard({ fromName, text, kind = null, group = null, exitRun = null, channel = null }) {
+  injectPeerCard({ fromName, text, kind = null, group = null, exitRun = null, channel = null, at = null, ownNotice = false }) {
     const body = String(text || '').trim();
     if (!body) return null;
+    const placing = Number.isFinite(at) && at > 0;   // C1 (r7047): a placement by time inside a history conversion — its own instant, no op
     this._currentRk = null;
-    this._currentTs = Date.now();
+    this._currentTs = placing ? at : Date.now();
     this._currentLine = null;
-    this.turnIndex++;
+    if (!ownNotice) this.turnIndex++;   // r7067 (b): an own notice (the ring's card) takes the turn it fell in, never one of its own
     const msg = this._create({ role: 'user', status: 'complete', content: [{ type: 'text', text: body }], turnIndex: this.turnIndex });
     msg.originKind = 'peer-message';
+    if (ownNotice) msg.ownNotice = true;
     msg.peerFrom = fromName && String(fromName).trim() ? String(fromName).trim() : null; // a name is its words, never surrounding whitespace (lane S3)
     if (kind === 'notification' || kind === 'peer') msg.peerVia = kind; // the PATH the card's words took (S3 verify F3)
     if (exitRun && typeof exitRun === 'object') msg.exitRun = exitRun;   // lane-exit-run-output E3: the run's output block (bounded by the producer)
@@ -214,7 +216,7 @@ class AcpMessageManager extends MessageWindow {
     if (cr) msg.peerChannel = cr;
     const gc = groupCardOf(group);   // lane group-report-card: sender → group, a peer's words
     if (gc) { msg.peerGroup = gc; msg.peerVia = 'peer'; msg.peerFrom = gc.self ? null : (gc.from || msg.peerFrom); }
-    this._emit({ op: 'create', message: msg });
+    if (!placing) this._emit({ op: 'create', message: msg });
     return msg;
   }
 
