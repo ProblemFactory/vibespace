@@ -42,10 +42,12 @@ function ardJudge(x) {
   return null;
 }
 
-/** THE AGREEMENT (the worker's — never the hub's loop): judged bytes → { pub, shared }, each exactly the key length. */
-function ardAgree({ generator, prime, serverKey }) {
+/** THE AGREEMENT (the worker's — never the hub's loop): judged bytes → { pub, shared }, each exactly the key length (a shared
+ *  number shorter than the key is LEFT-PADDED, as the machine pads it). `exp` = a fixed exponent for a suite's leg only (r7286 (3):
+ *  the short shared number every run); the worker never passes one. */
+function ardAgree({ generator, prime, serverKey }, { exp = null } = {}) {
   const len = prime.length, p = big(prime), g = big(generator);
-  const x = (big(crypto.randomBytes(len)) % (p - 3n)) + 2n;
+  const x = exp != null ? BigInt(exp) : (big(crypto.randomBytes(len)) % (p - 3n)) + 2n;
   return { pub: bytesOf(modPow(g, x, p), len), shared: bytesOf(modPow(big(serverKey), x, p), len) };
 }
 

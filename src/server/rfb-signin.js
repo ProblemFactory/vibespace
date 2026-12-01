@@ -109,7 +109,7 @@ function ardPump() {
 }
 function ardStart(job) {
   let w;
-  try { const { Worker } = WT(); w = new Worker(ardWorkerFile || path.join(__dirname, 'rfb-ard-worker.js')); }
+  try { const { Worker } = WT(); w = new Worker(ardWorkerFile || path.join(__dirname, 'rfb-ard-worker.js'), { env: {} }); }   // r7286 (4): an empty environment of its own — it reads none
   catch { ardFinish(job, { bad: { kind: 'other', why: 'the hub could not start its key agreement' } }); return; }
   try { WM().trackWorker('rfb-ard', w); } catch { /* the census's own */ }
   job.w = w; job.counted = true;
@@ -195,7 +195,8 @@ function signInGate(creds, { toServer, toBrowser, onEnd, boundMs = 20000, ardBou
   const take = (n) => { if (sbuf.length < n) return null; const b = sbuf.subarray(0, n); sbuf = sbuf.subarray(n); return b; };
   const peek = (n) => (sbuf.length < n ? null : sbuf.subarray(0, n));
   // B-e16b r7231 (4): every «unusable» names its KIND — `form` (a sign-in the hub does not speak: an RFB 3.3 server, no type the row
-  // speaks, a key past the bound), `bytes` (values no sign-in can use), `time`, `busy`, `other` — the page words it, never `why`
+  // speaks), `key` (an ARD key past the hub's bound), `bytes` (values no sign-in can use), `time`, `busy`, `unanswered` (the
+  // credentials went out, no answer), `other` — the page words it, never `why`
   const unusable = (why, kind = 'other') => end(sent ? { ok: false, code: 'unusable', kind: 'unanswered', sent: true, why: `the machine never answered the sign-in the hub sent (${why})` } : { ok: false, code: 'unusable', kind, why });
   function server() {
     for (;;) {

@@ -105,7 +105,7 @@ const quiet = { log() { }, warn() { }, error() { }, info() { } };
 
 // ── the machines: one fake VNC server each, reached through a stand-in agent's tcpForward ──
 const mWin = await fakeVncMachine({ mode: 'vnc', password: PW, name: 'WIN-A' });
-const mMac = await fakeVncMachine({ mode: 'ard', username: 'xw ü', password: PWA, name: 'MAC-A' });
+const mMac = await fakeVncMachine({ mode: 'ard', username: 'user ü', password: PWA, name: 'MAC-A' });
 const mUltra = await fakeVncMachine({ mode: 'mslogon', name: 'WIN-U' });
 const mOld = await fakeVncMachine({ mode: 'rfb33', password: PW, name: 'WIN-33' });
 // B-e16b: a current Mac (512 B), one at the bound (1024 B), one past it (a key length of 1025 and nothing more), one whose prime is even
@@ -113,10 +113,10 @@ const P512 = modpPrime('modp16'), P1024 = modpPrime('modp18');
 const u16b = (n) => Buffer.from([(n >> 8) & 255, n & 255]);
 const EVEN512 = Buffer.from(P512); EVEN512[EVEN512.length - 1] &= 0xfe;
 const MAC5 = 'mac-5', MACB = 'mac-b', MACX = 'mac-x', MACBAD = 'mac-bad';
-const mMac5 = await fakeVncMachine({ mode: 'ard', username: 'xw ü', password: PWA, name: 'MAC-5', ardPrime: P512 });
-const mMacB = await fakeVncMachine({ mode: 'ard', username: 'xw ü', password: PWA, name: 'MAC-B', ardPrime: P1024 });
-const mMacX = await fakeVncMachine({ mode: 'ard', username: 'xw ü', password: PWA, name: 'MAC-X', ardRaw: { header: Buffer.concat([Buffer.from([0, 2]), u16b(1025)]) } });
-const mMacBad = await fakeVncMachine({ mode: 'ard', username: 'xw ü', password: PWA, name: 'MAC-BAD', ardRaw: { generator: Buffer.from([0, 2]), prime: EVEN512, serverKey: Buffer.alloc(512, 7) } });
+const mMac5 = await fakeVncMachine({ mode: 'ard', username: 'user ü', password: PWA, name: 'MAC-5', ardPrime: P512 });
+const mMacB = await fakeVncMachine({ mode: 'ard', username: 'user ü', password: PWA, name: 'MAC-B', ardPrime: P1024 });
+const mMacX = await fakeVncMachine({ mode: 'ard', username: 'user ü', password: PWA, name: 'MAC-X', ardRaw: { header: Buffer.concat([Buffer.from([0, 2]), u16b(1025)]) } });
+const mMacBad = await fakeVncMachine({ mode: 'ard', username: 'user ü', password: PWA, name: 'MAC-BAD', ardRaw: { generator: Buffer.from([0, 2]), prime: EVEN512, serverKey: Buffer.alloc(512, 7) } });
 const MACHINES = { [HOST]: { m: mWin, platform: 'win32', name: 'Lab PC' }, [MAC]: { m: mMac, platform: 'darwin', name: 'Lab Mac' }, [ULTRA]: { m: mUltra, platform: 'win32', name: 'Ultra PC' }, [OLD]: { m: mOld, platform: 'win32', name: 'Old PC' },
   [MAC5]: { m: mMac5, platform: 'darwin', name: 'Mac 512' }, [MACB]: { m: mMacB, platform: 'darwin', name: 'Mac 1024' }, [MACX]: { m: mMacX, platform: 'darwin', name: 'Mac past' }, [MACBAD]: { m: mMacBad, platform: 'darwin', name: 'Mac bad' } };
 const dmOf = (hostId) => {
@@ -217,6 +217,24 @@ await section('§1 the crypto — the hub\'s answers against code it does not sh
   const pt = Buffer.concat([dc.update(out.subarray(0, 128)), dc.final()]);
   const cut = (b) => { const z = b.indexOf(0); return b.subarray(0, z < 0 ? b.length : z).toString('utf8'); };
   ok(out.length === 256 && cut(pt.subarray(0, 64)) === '名前 user' && cut(pt.subarray(64)) === 'L'.repeat(63), 'ARD: the 128-byte block opens with the machine\'s own DH + MD5 + AES — the UTF-8 name, the password cut at 63 bytes, NUL-terminated; then the 128-byte public key', { len: out.length, user: cut(pt.subarray(0, 64)) });
+  { // r7286 (3): a shared number SHORTER than the key (a leading nought byte) — EVERY run, never one in 256: the machine's exponent
+    // fixed, the hub's found by a deterministic search from 2; the agreement LEFT-PADS it, and the machine (its own pad, its own math
+    // here) opens the name and the password — RED (a copy whose bytesOf keeps the bare bytes): the machine opens garbage
+    const MA = require(path.join(repo, 'src/server/rfb-ard-math.js'));
+    const L = 128, P = BigInt('0x' + OAKLEY2.toString('hex')), b = 0x5eed5eedn, LIMIT = 1n << BigInt(8 * (L - 1));
+    const pw = (base, e) => { let r = 1n, x = base % P, k = e; while (k > 0n) { if (k & 1n) r = (r * x) % P; k >>= 1n; x = (x * x) % P; } return r; };
+    const padL = (n) => { let h = n.toString(16); if (h.length % 2) h = '0' + h; const v = Buffer.from(h, 'hex'); return Buffer.concat([Buffer.alloc(L - v.length), v]); };
+    const y = pw(2n, b);
+    let x = 2n; while (pw(y, x) >= LIMIT) x++;
+    const opens = (out) => { const peer = BigInt('0x' + out.subarray(128).toString('hex')); const key = crypto.createHash('md5').update(padL(pw(peer, b))).digest(); const dc = crypto.createDecipheriv('aes-128-ecb', key, null); dc.setAutoPadding(false); const pt = Buffer.concat([dc.update(out.subarray(0, 128)), dc.final()]); const cut = (u) => { const z = u.indexOf(0); return u.subarray(0, z < 0 ? u.length : z).toString('utf8'); }; return { user: cut(pt.subarray(0, 64)), pass: cut(pt.subarray(64)) }; };
+    const agreeWith = (M0) => { const r = M0.ardAgree({ generator: Buffer.from([0, 2]), prime: OAKLEY2, serverKey: padL(y) }, { exp: x }); const facts = { len: r.shared.length, lead: r.shared[0] }; return { facts, got: opens(RS.ardSeal(r, 'user ü', PWA)) }; };
+    const real = agreeWith(MA);
+    const MAsrc = fs.readFileSync(path.join(repo, 'src/server/rfb-ard-math.js'), 'utf8');
+    const noPad = MUT.load('src/server/rfb-ard-math.js', editAnchor(MAsrc, '  return b.length >= len ? b.subarray(b.length - len) : Buffer.concat([Buffer.alloc(len - b.length), b]);', '  return b;', 'src/server/rfb-ard-math.js'), 'nopad');
+    const red = agreeWith(noPad);
+    ok(real.facts.len === 128 && real.facts.lead === 0 && real.got.user === 'user ü' && real.got.pass === PWA && (red.facts.len < 128 || red.got.pass !== PWA),
+      `ARD: a shared number shorter than the key (exponent ${x}, every run) is left-padded to 128 bytes, and the machine opens the name and the password — RED (no pad): ${red.facts.len} bytes, the machine opens garbage`, { real: real.facts, red: red.facts });
+  }
   ok(RS.rowAuthOf(30) === 'ard' && RS.rowAuthOf(2) === 'vnc' && RS.rowAuthOf(16) === 'vnc' && verdictOf([1, 6, 19, 22, 113].every((t) => RS.rowAuthOf(t) === null)), 'the kinds the hub speaks: 30 ard · 2 / 16 vnc — MSLogonII / VeNCrypt / RA2ne / XVP / None: nothing offered');
   ok(RS.pickType('vnc', [16, 2]) === 2 && RS.pickType('vnc', [16]) === 16 && RS.pickType('ard', [30, 2]) === 30 && RS.pickType('ard', [2]) === null && RS.pickType('user', [113]) === null && RS.pickType('nope', [2]) === null, 'the type it answers with: 2 before 16 for a VNC password; none the row speaks ⇒ null');
   ok(RS.namesUser('ard') === true && RS.namesUser('vnc') === false && RS.namesUser('toString') === false, 'a name rides an ARD row only');
@@ -281,11 +299,11 @@ await section('§5 a Mac (ARD) and an UltraVNC machine', async () => {
   ok(c.status === 200 && c.json.auth === 'ard' && c.json.signin.can === true && c.json.signin.kept === false, 'the Mac: auth ard, can', c.json);
   const noName = await api('POST', '/api/desktop/machine-desktop/signin', { host: MAC, password: PWA });
   ok(noName.status === 400 && noName.json.code === 'bad-request', 'ARD without a user name ⇒ 400 (nothing stored)', noName.json);
-  const r = await api('POST', '/api/desktop/machine-desktop/signin', { host: MAC, username: 'xw ü', password: PWA });
+  const r = await api('POST', '/api/desktop/machine-desktop/signin', { host: MAC, username: 'user ü', password: PWA });
   ok(r.status === 200 && r.json.signin.auth === 'ard' && r.json.signin.auto === true, 'remembered: kind ard, auto', r.json);
   const n0 = mMac.seen.length;
   const v = await viewer(MAC);
-  ok(v.how === 'hub' && v.name === 'MAC-A' && rowsSince(mMac, n0)[0].type === 30 && rowsSince(mMac, n0)[0].verdict === 'ok' && rowsSince(mMac, n0)[0].user === 'xw ü', 'the hub signs in to the Mac: DH + AES, the machine opened the name and the password — taken', rowsSince(mMac, n0));
+  ok(v.how === 'hub' && v.name === 'MAC-A' && rowsSince(mMac, n0)[0].type === 30 && rowsSince(mMac, n0)[0].verdict === 'ok' && rowsSince(mMac, n0)[0].user === 'user ü', 'the hub signs in to the Mac: DH + AES, the machine opened the name and the password — taken', rowsSince(mMac, n0));
   const cu = await connect(ULTRA);
   const ru = await api('POST', '/api/desktop/machine-desktop/signin', { host: ULTRA, username: 'ops', password: PWA });
   ok(cu.status === 200 && cu.json.auth === 'user' && cu.json.signin.can === false && ru.status === 409 && ru.json.code === 'signin_unsupported' && !recordOf()[`desktop-signin/${ULTRA}`], 'an UltraVNC machine (MSLogonII 113): can false — remember ⇒ 409 signin_unsupported, nothing stored', { connect: cu.json && cu.json.signin, remember: ru.json });
@@ -313,14 +331,14 @@ await section('§5b a CURRENT Mac (512 B) and the bound (1024 B) — signed in b
   ok(P512.length === 512 && P1024.length === 1024 && RS.ARD_MAX_KEY === 1024, 'the primes are real (RFC 3526 4096 / 8192 bits, node\'s own groups): 512 and 1024 bytes', { p512: P512.length, p1024: P1024.length });
   // (r7231 (5)) the row a person ALREADY sealed — the release's own shape, written straight into the store — is used as it stands
   const c5 = await connect(MAC5);
-  store.setMachineValues('desktop-signin', MAC5, { auth: 'ard', username: 'xw ü', password: PWA });
+  store.setMachineValues('desktop-signin', MAC5, { auth: 'ard', username: 'user ü', password: PWA });
   const s5 = await stateOf(MAC5);
   const n5 = mMac5.seen.length;
   const v5 = await viewer(MAC5);
-  ok(c5.status === 200 && c5.json.auth === 'ard' && s5.kept && s5.auto && v5.how === 'hub' && v5.name === 'MAC-5' && rowsSince(mMac5, n5).length === 1 && rowsSince(mMac5, n5)[0].keyLen === 512 && rowsSince(mMac5, n5)[0].verdict === 'ok' && rowsSince(mMac5, n5)[0].user === 'xw ü',
+  ok(c5.status === 200 && c5.json.auth === 'ard' && s5.kept && s5.auto && v5.how === 'hub' && v5.name === 'MAC-5' && rowsSince(mMac5, n5).length === 1 && rowsSince(mMac5, n5)[0].keyLen === 512 && rowsSince(mMac5, n5)[0].verdict === 'ok' && rowsSince(mMac5, n5)[0].user === 'user ü',
     'a current Mac (a 512-byte key): the row sealed as the release sealed it is USED — the hub signs in, the machine opened the name and the password, nothing typed, ONE connection', { state: s5, how: v5.how, rows: rowsSince(mMac5, n5) });
   const cb = await connect(MACB);
-  const rb = await api('POST', '/api/desktop/machine-desktop/signin', { host: MACB, username: 'xw ü', password: PWA });
+  const rb = await api('POST', '/api/desktop/machine-desktop/signin', { host: MACB, username: 'user ü', password: PWA });
   const nb = mMacB.seen.length;
   const vb = await viewer(MACB, { ms: 15000 });
   ok(cb.status === 200 && rb.status === 200 && rb.json.signin.auto === true && vb.how === 'hub' && rowsSince(mMacB, nb)[0].keyLen === 1024 && rowsSince(mMacB, nb)[0].verdict === 'ok', 'the bound (a 1024-byte key): remembered through the route, signed in by the hub', { how: vb.how, rows: rowsSince(mMacB, nb) });
@@ -347,7 +365,7 @@ await section('§5c THE MACHINE\'s BYTES — judged before any math, each «unus
     const R0 = gateSrc ? MUT.load('src/server/rfb-signin.js', gateSrc, 'nojudge') : RS;
     const ends = [], sent = [];
     const started0 = R0.ardPool().started;
-    const g = R0.signInGate({ auth: 'ard', username: 'xw ü', password: PWA }, { toServer: (b) => sent.push(Buffer.from(b)), toBrowser() { }, onEnd: (v) => ends.push(v) });
+    const g = R0.signInGate({ auth: 'ard', username: 'user ü', password: PWA }, { toServer: (b) => sent.push(Buffer.from(b)), toBrowser() { }, onEnd: (v) => ends.push(v) });
     g.fromServer(Buffer.from('RFB 003.008\n')); g.fromServer(Buffer.from([1, 30])); g.fromServer(after);
     await until(() => g.ended, 5000, 10);
     if (!g.ended) g.abort('test over');
@@ -397,14 +415,14 @@ await section('§5d THE LOOP — the agreement never holds it', async () => {
   const rows = [];
   for (const [label, prime] of sizes) {
     const bytes = { generator: Buffer.from([0, 2]), prime, serverKey: dhOf(prime) };
-    const m = await longestTurn(() => RS.ardResponse(bytes, 'xw ü', PWA));
+    const m = await longestTurn(() => RS.ardResponse(bytes, 'user ü', PWA));
     rows.push({ label, longestTurnMs: m.max, handshakeMs: m.ms, ok: Buffer.isBuffer(m.r) && m.r.length === 128 + prime.length });
   }
   console.log(`  measured (r7231 (1), the worker): ${rows.map((r) => `${r.label} B — the loop's longest turn ${r.longestTurnMs} ms, the handshake ${r.handshakeMs} ms`).join(' · ')}`);
   // THE CONTROL, measured in this run: the same 512-byte agreement ON the loop (a copy) — the release's road for a current Mac
   const onLoop = MUT.load('src/server/rfb-signin.js', editAnchor(GATE_SRC, "    if (bad) { resolve({ bad }); return; }   // judged before anything starts: no worker for bytes no agreement can use", "    if (bad) { resolve({ bad }); return; }   // judged before anything starts: no worker for bytes no agreement can use\n    { resolve(M.ardAgree(bytes)); return; }   // CONTROL: the agreement on the loop", 'src/server/rfb-signin.js'), 'onloop');
   const bytes5 = { generator: Buffer.from([0, 2]), prime: P512, serverKey: dhOf(P512) };
-  const ctl = await longestTurn(() => onLoop.ardResponse(bytes5, 'xw ü', PWA));
+  const ctl = await longestTurn(() => onLoop.ardResponse(bytes5, 'user ü', PWA));
   console.log(`  measured (the CONTROL, the 512-byte agreement on the loop): the loop's longest turn ${ctl.max} ms`);
   const h512 = rows[1].handshakeMs;
   ok(rows.every((r) => r.ok) && rows.every((r) => r.longestTurnMs <= 0.25 * ctl.max), `while one handshake runs in its worker the hub's loop never turns slower than a quarter of what the same 512-byte agreement holds it ON the loop (${ctl.max} ms, this run) — 128, 512 and the bound: ${rows.map((r) => r.longestTurnMs).join(' / ')} ms`, { rows, ctl: ctl.max });
@@ -431,7 +449,7 @@ await section('§5e AT MOST TWO at once, a bound, and the worker sees no secret'
   fs.writeFileSync(silent, "require('worker_threads').parentPort.on('message', () => { });\n");
   RS.setArdWorkerFile(silent);
   const ends = [];
-  const g = RS.signInGate({ auth: 'ard', username: 'xw ü', password: PWA }, { toServer() { }, toBrowser() { }, onEnd: (v) => ends.push(v), ardBoundMs: 300 });
+  const g = RS.signInGate({ auth: 'ard', username: 'user ü', password: PWA }, { toServer() { }, toBrowser() { }, onEnd: (v) => ends.push(v), ardBoundMs: 300 });
   g.fromServer(Buffer.from('RFB 003.008\n')); g.fromServer(Buffer.from([1, 30])); g.fromServer(Buffer.concat([Buffer.from([0, 2]), u16b(512), P512, bytes.serverKey]));
   await until(() => g.ended, 5000, 10);
   const liveAfter = (await until(() => RS.ardPool().live === 0, 3000, 10)) ? 0 : RS.ardPool().live;
@@ -441,16 +459,16 @@ await section('§5e AT MOST TWO at once, a bound, and the worker sees no secret'
   fs.writeFileSync(spy, "const { parentPort, workerData } = require('worker_threads');\nparentPort.on('message', (msg) => { if (!msg || msg.type !== 'dh') return; const seen = { keys: Object.keys(msg).sort(), bytes: Object.values(msg).filter((v) => v && typeof v.byteLength === 'number').map((v) => Buffer.from(v).toString('latin1')).join(''), workerData: workerData === undefined ? null : workerData, env: Object.values(process.env).join('\\u0000') }; parentPort.postMessage({ type: 'done', bad: { kind: 'other', why: JSON.stringify(seen) } }); });\n");
   RS.setArdWorkerFile(spy);
   const ends2 = [];
-  const g2 = RS.signInGate({ auth: 'ard', username: 'xw ü', password: PWA }, { toServer() { }, toBrowser() { }, onEnd: (v) => ends2.push(v) });
+  const g2 = RS.signInGate({ auth: 'ard', username: 'user ü', password: PWA }, { toServer() { }, toBrowser() { }, onEnd: (v) => ends2.push(v) });
   g2.fromServer(Buffer.from('RFB 003.008\n')); g2.fromServer(Buffer.from([1, 30])); g2.fromServer(Buffer.concat([Buffer.from([0, 2]), u16b(512), P512, bytes.serverKey]));
   await until(() => g2.ended, 5000, 10);
   RS.setArdWorkerFile(null);
   let seen = null; try { seen = JSON.parse(ends2[0].why); } catch { seen = null; }
-  const pwBytes = [Buffer.from(PWA, 'utf8').toString('latin1'), Buffer.from('xw ü', 'utf8').toString('latin1')];
-  ok(seen && JSON.stringify(seen.keys) === JSON.stringify(['g', 'p', 'type', 'y']) && seen.bytes.length === 2 + 512 + 512 && !pwBytes.some((x) => seen.bytes.includes(x)) && seen.workerData === null && !seen.env.includes(PWA) && !seen.env.includes('xw ü'),
-    'the worker is handed the generator, the prime and the machine\'s public value ONLY — never the name, never the password: not in its message, its workerData or its env (a spy worker kept all three)', seen && { keys: seen.keys, n: seen.bytes.length, workerData: seen.workerData });
+  const pwBytes = [Buffer.from(PWA, 'utf8').toString('latin1'), Buffer.from('user ü', 'utf8').toString('latin1')];
+  ok(seen && JSON.stringify(seen.keys) === JSON.stringify(['g', 'p', 'type', 'y']) && seen.bytes.length === 2 + 512 + 512 && !pwBytes.some((x) => seen.bytes.includes(x)) && seen.workerData === null && seen.env === '',
+    'the worker is handed the generator, the prime and the machine\'s public value ONLY — never the name, never the password: not in its message, no workerData, and an EMPTY environment of its own (r7286 (4); a spy worker kept all three)', seen && { keys: seen.keys, n: seen.bytes.length, workerData: seen.workerData, envChars: seen.env.length });
   // a gate that ENDS while its worker computes frees that worker and its turn at once (never its 10 s bound)
-  const gateOf = (R0) => { const g0 = R0.signInGate({ auth: 'ard', username: 'xw ü', password: PWA }, { toServer() { }, toBrowser() { }, onEnd() { } }); g0.fromServer(Buffer.from('RFB 003.008\n')); g0.fromServer(Buffer.from([1, 30])); g0.fromServer(Buffer.concat([Buffer.from([0, 2]), u16b(512), P512, bytes.serverKey])); return g0; };
+  const gateOf = (R0) => { const g0 = R0.signInGate({ auth: 'ard', username: 'user ü', password: PWA }, { toServer() { }, toBrowser() { }, onEnd() { } }); g0.fromServer(Buffer.from('RFB 003.008\n')); g0.fromServer(Buffer.from([1, 30])); g0.fromServer(Buffer.concat([Buffer.from([0, 2]), u16b(512), P512, bytes.serverKey])); return g0; };
   RS.setArdWorkerFile(silent);
   const g3 = gateOf(RS);
   const held = RS.ardPool().live;
@@ -464,9 +482,35 @@ await section('§5e AT MOST TWO at once, a bound, and the worker sees no secret'
   const freedR = !!(await until(() => noCancel.ardPool().live === 0, 600, 10));
   noCancel.setArdWorkerFile(null);
   ok(held === 1 && freed && !freedR, `a gate that ends while its worker computes frees it at once (${held} → 0) — RED (no cancel, a copy): the worker keeps its turn past the window`, { held, freed, freedR });
+  // the queue's bound (the round's should): two run, eight wait, the eleventh is «busy» by name at once — RED (the bound lifted, a copy): no busy
+  RS.setArdWorkerFile(silent);
+  const many = Array.from({ length: 11 }, () => RS.ardKeys(bytes, { boundMs: 600 }));
+  const midQ = RS.ardPool();
+  const answers11 = await Promise.all(many);
+  RS.setArdWorkerFile(null);
+  const noQ = MUT.load('src/server/rfb-signin.js', editAnchor(GATE_SRC, 'const ARD_QUEUE = 8;', 'const ARD_QUEUE = 99;', 'src/server/rfb-signin.js'), 'noqueue');
+  noQ.setArdWorkerFile(silent);
+  const manyR = await Promise.all(Array.from({ length: 11 }, () => noQ.ardKeys(bytes, { boundMs: 300 })));
+  noQ.setArdWorkerFile(null);
+  ok(midQ.live === 2 && midQ.waiting === 8 && answers11.filter((a) => a.bad && a.bad.kind === 'busy').length === 1 && answers11.filter((a) => a.bad && a.bad.kind === 'time').length === 10 && RS.ardPool().live === 0 && !manyR.some((a) => a.bad && a.bad.kind === 'busy'),
+    `eleven asks at once: ${midQ.live} run, ${midQ.waiting} wait, the eleventh «busy» by name at once; the rest end by their bound; none left running — RED (the queue's bound lifted): no busy`, { midQ, kinds: answers11.map((a) => a.bad && a.bad.kind) });
+  // a SHORT frame: a key length announced, its bytes never all sent ⇒ the gate's own bound ends it «time», no worker started
+  const startedS = RS.ardPool().started, endsS = [];
+  const gS = RS.signInGate({ auth: 'ard', username: 'user ü', password: PWA }, { toServer() { }, toBrowser() { }, onEnd: (v) => endsS.push(v), boundMs: 300 });
+  gS.fromServer(Buffer.from('RFB 003.008\n')); gS.fromServer(Buffer.from([1, 30])); gS.fromServer(Buffer.concat([Buffer.from([0, 2]), u16b(512), P512.subarray(0, 10)]));
+  await until(() => gS.ended, 3000, 10);
+  ok(endsS[0] && endsS[0].kind === 'time' && RS.ardPool().started === startedS, 'a machine that announces a key and never sends it ends «time» by the gate\'s own bound — no worker started', endsS[0]);
+  // a worker that EXITS before it answers ⇒ «unusable» (other) by name, its turn handed back
+  const exiter = path.join(root, 'exit-ard-worker.cjs');
+  fs.writeFileSync(exiter, "require('worker_threads').parentPort.on('message', () => { process.exit(3); });\n");
+  RS.setArdWorkerFile(exiter);
+  const ex1 = await RS.ardKeys(bytes, { boundMs: 5000 });
+  RS.setArdWorkerFile(null);
+  const liveX = (await until(() => RS.ardPool().live === 0, 2000, 10)) ? 0 : RS.ardPool().live;
+  ok(ex1.bad && ex1.bad.kind === 'other' && /ended without an answer/.test(ex1.bad.why) && liveX === 0, 'a worker that exits before it answers ⇒ «unusable» (other) by name — never a hang, its turn handed back', { bad: ex1.bad, liveX });
   // once the credentials went out, an end without the machine's answer is «unanswered» (sent) — never a plain retry
   const sentTo = [], ends3 = [];
-  const g5 = RS.signInGate({ auth: 'ard', username: 'xw ü', password: PWA }, { toServer: (b) => sentTo.push(b.length), toBrowser() { }, onEnd: (v) => ends3.push(v), boundMs: 800 });
+  const g5 = RS.signInGate({ auth: 'ard', username: 'user ü', password: PWA }, { toServer: (b) => sentTo.push(b.length), toBrowser() { }, onEnd: (v) => ends3.push(v), boundMs: 800 });
   g5.fromServer(Buffer.from('RFB 003.008\n')); g5.fromServer(Buffer.from([1, 30]));
   g5.fromServer(Buffer.concat([Buffer.from([0, 2]), u16b(128), OAKLEY2, dhOf(OAKLEY2)]));
   await until(() => g5.ended, 5000, 10);
@@ -481,7 +525,7 @@ await section('§5e AT MOST TWO at once, a bound, and the worker sees no secret'
 
 await section('§5f THE STATE THE PAGE WORDS — said, never a refusal, never a loop', async () => {
   const cbad = await connect(MACBAD);
-  const rbad = await api('POST', '/api/desktop/machine-desktop/signin', { host: MACBAD, username: 'xw ü', password: PWA });
+  const rbad = await api('POST', '/api/desktop/machine-desktop/signin', { host: MACBAD, username: 'user ü', password: PWA });
   const n1 = mMacBad.seen.length;
   const v1 = await viewer(MACBAD);
   const s1 = await stateOf(MACBAD);
@@ -492,13 +536,13 @@ await section('§5f THE STATE THE PAGE WORDS — said, never a refusal, never a 
     && v2.how === 'asked' && rowsSince(mMacBad, n2).length === 2 && s2.unusable && s2.unusable.kind === 'bytes',
     'a remembered sign-in the hub could not use (the machine\'s values): the viewer signs in by hand on a fresh connection; the state says unusable (bytes) — NOT a refusal: the next window tries ONCE again (2 connections each, never a loop)', { s1, rows1, rows2: rowsSince(mMacBad, n2).length });
   const cx = await connect(MACX);
-  store.setMachineValues('desktop-signin', MACX, { auth: 'ard', username: 'xw ü', password: PWA });
+  store.setMachineValues('desktop-signin', MACX, { auth: 'ard', username: 'user ü', password: PWA });
   const nx = mMacX.seen.length;
   const vx = await viewer(MACX);
   const sx = await stateOf(MACX);
   const nx2 = mMacX.seen.length, rowsX1 = nx2 - nx;
   const vx2 = await viewer(MACX);
-  const rx = await api('POST', '/api/desktop/machine-desktop/signin', { host: MACX, username: 'xw ü', password: PWA });
+  const rx = await api('POST', '/api/desktop/machine-desktop/signin', { host: MACX, username: 'user ü', password: PWA });
   ok(cx.status === 200 && vx.how === 'asked' && rowsX1 === 2 && sx.cannot === 'key' && sx.can === false && sx.auto === false && sx.unusable && sx.unusable.kind === 'key'
     && vx2.how === 'asked' && rowsSince(mMacX, nx2).length === 1 && rx.status === 409 && rx.json.code === 'signin_unsupported',
     'a key past the hub\'s bound, learned at a try: cannot key · can false · auto false — the next window is NOT tried (ONE plain connection); remember ⇒ 409 signin_unsupported', { sx, rows2: rowsSince(mMacX, nx2).length, rx: rx.json && rx.json.code });
@@ -511,7 +555,7 @@ await section('§5f THE STATE THE PAGE WORDS — said, never a refusal, never a 
   const crU = tg && tg.signIn.take();
   if (tg) tg.signIn.said({ ok: false, code: 'unusable', kind: 'unanswered', sent: true, why: 'the machine never answered the sign-in the hub sent' });
   const sU = await stateOf(MAC);
-  const reU = await api('POST', '/api/desktop/machine-desktop/signin', { host: MAC, username: 'xw ü', password: PWA });
+  const reU = await api('POST', '/api/desktop/machine-desktop/signin', { host: MAC, username: 'user ü', password: PWA });
   ok(!!crU && sU.unusable && sU.unusable.kind === 'unanswered' && sU.auto === false && sU.refused === false && reU.status === 200 && reU.json.signin.auto === true && reU.json.signin.unusable === null,
     'an unanswered sign-in (sent, never answered): the state says so and the hub does NOT send that row again by itself (auto false — the machine may have counted it); remembered anew ⇒ auto again', { sU, re: reU.json && reU.json.signin });
   // RED (the release's said(): an «unusable» never remembered, a form never learned — a copy of the access layer beside the real
@@ -569,7 +613,7 @@ await section('§7 LOCKED vault', async () => {
   const f = await api('POST', '/api/desktop/machine-desktop/signin/forget', { host: MAC });
   ok(f.status === 200 && f.json.signin.kept === false && !recordOf()[`desktop-signin/${MAC}`], 'forget works while the vault is locked (nothing is opened)', f.json);
   const ul = await eng.unlock(VAULT_PW);
-  const r2 = await api('POST', '/api/desktop/machine-desktop/signin', { host: MAC, username: 'xw ü', password: PWA });
+  const r2 = await api('POST', '/api/desktop/machine-desktop/signin', { host: MAC, username: 'user ü', password: PWA });
   ok(gateOfGuard(ul.ok) && r2.status === 200 && r2.json.signin.auto === true, 'unlock ⇒ remember works again', r2.json);
 });
 
@@ -579,7 +623,7 @@ await section('§8 forget + UNPAIR', async () => {
   const v = await viewer(HOST);
   ok(f.json.signin.kept === false && !recordOf()[`desktop-signin/${HOST}`] && v.how === 'asked' && rowsSince(mWin, n0).length === 1, 'forget ⇒ the row gone; the next viewer is asked', f.json.signin);
   ok(verdictOf(audits.some((a) => a.includes('"verb":"desktop-signin-forget"'))), 'one audit line: desktop-signin-forget');
-  store.setMachineValues('remoteapp', MAC, { user: 'xw', password: PWA });
+  store.setMachineValues('remoteapp', MAC, { user: 'user', password: PWA });
   ok(!!recordOf()[`desktop-signin/${MAC}`] && !!recordOf()[`remoteapp/${MAC}`] && removedFns.length === 1, 'before the unpair: the Mac has a desktop sign-in and a RemoteApp sign-in; the access layer listens for removals');
   removedFns[0](MAC);
   ok(!recordOf()[`desktop-signin/${MAC}`] && !recordOf()[`remoteapp/${MAC}`], 'UNPAIR: both of the machine\'s sealed sign-ins are forgotten', Object.keys(recordOf()));
@@ -665,7 +709,8 @@ await section('§10 the words', async () => {
     'VibeSpace could not use the remembered sign-in this time: the sign-in did not finish in time. Sign in by hand.', 'VibeSpace could not use the remembered sign-in this time: it was busy with other sign-ins. Sign in by hand.',
     'VibeSpace could not use the remembered sign-in this time: the sign-in did not complete. Sign in by hand.', 'VibeSpace cannot sign in to this Mac by itself (its sign-in uses a key longer than VibeSpace speaks), so it does not offer to remember it.',
     'VibeSpace could not use the remembered sign-in: this Mac’s sign-in uses a key longer than VibeSpace speaks. Sign in by hand.', 'VibeSpace sent the remembered sign-in but the machine never answered, so it is not sent again by itself. Sign in by hand.',
-    'VibeSpace cannot sign in to this machine by itself (its sign-in is not one VibeSpace speaks), so it does not offer to remember it.', 'VibeSpace cannot sign in to this machine by itself, so the remembered sign-in is not used. Forget it in the machine’s dialog (Apps → the machine).', 'Sign-in remembered — not usable here'];
+    'VibeSpace cannot sign in to this machine by itself (its sign-in is not one VibeSpace speaks), so it does not offer to remember it.', 'VibeSpace cannot sign in to this machine by itself, so the remembered sign-in is not used. Forget it in the machine’s dialog (Apps → the machine).', 'Sign-in remembered — not usable here',
+    'The machine refused the remembered sign-in, so VibeSpace does not use it until you sign in again. Forget it in the machine’s dialog (Apps → the machine).', 'The machine did not answer the remembered sign-in, so VibeSpace does not send it again until you sign in again. Forget it in the machine’s dialog (Apps → the machine).'];
   const missing = keys.filter((k) => !zh[k] || !ja[k]);
   ok(!missing.length, `every new key has zh + ja (${keys.length})`, missing);
   ok(zh['Remember this machine’s sign-in'] === '记住这台机器的登录' && zh['The remembered password did not work — type it again'] === '上次记住的密码不对，请重输' && zh['The vault is locked — unlock it to sign in automatically'] === '保险库已锁定——先解锁后可自动登录' && zh['Forget sign-in'] === '忘掉登录' && zh['Sign-in remembered'] === '登录已记住', 'the brief\'s zh words verbatim: 记住这台机器的登录 · 上次记住的密码不对，请重输 · 保险库已锁定——先解锁后可自动登录 · 忘掉登录 · 登录已记住');

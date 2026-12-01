@@ -11785,6 +11785,8 @@ export default {
   "VibeSpace cannot sign in to this machine by itself (its sign-in is not one VibeSpace speaks), so it does not offer to remember it.": "VibeSpace はこのマシンに自動でサインインできません（VibeSpace が対応していないサインイン方式です）。そのため記憶は提案しません。", // B-e16b (lane nl-mounts, r7231)
   "VibeSpace cannot sign in to this machine by itself, so the remembered sign-in is not used. Forget it in the machine’s dialog (Apps → the machine).": "VibeSpace はこのマシンに自動でサインインできないため、記憶したサインインは使われません。マシンのダイアログ（アプリ → マシン）で忘れられます。", // B-e16b (lane nl-mounts, r7231)
   "Sign-in remembered — not usable here": "サインイン記憶済み — ここでは使えません", // B-e16b (lane nl-mounts, r7231)
+  "The machine refused the remembered sign-in, so VibeSpace does not use it until you sign in again. Forget it in the machine’s dialog (Apps → the machine).": "マシンが記憶したサインインを拒否したため、もう一度サインインするまで VibeSpace はそれを使いません。マシンのダイアログ（アプリ → マシン）で忘れられます。", // B-e16b (lane nl-mounts, r7286)
+  "The machine did not answer the remembered sign-in, so VibeSpace does not send it again until you sign in again. Forget it in the machine’s dialog (Apps → the machine).": "マシンが記憶したサインインに応答しなかったため、もう一度サインインするまで VibeSpace はそれを再送しません。マシンのダイアログ（アプリ → マシン）で忘れられます。", // B-e16b (lane nl-mounts, r7286)
   "Desktop sign-in": "デスクトップのサインイン", // lane desktop-vnc-remember
   "Sign-in kind": "サインインの種類", // lane desktop-vnc-remember
   "Which sign-in the machine’s VNC server asks for — set by VibeSpace, never typed.": "マシンの VNC サーバーが求めるサインインの種類 — VibeSpace が設定し、入力はしません。", // lane desktop-vnc-remember

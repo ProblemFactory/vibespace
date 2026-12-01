@@ -91,7 +91,7 @@ const dm = {
 // whose key length is past the hub's bound (1025 B, and nothing more)
 const P512 = modpPrime('modp16');
 const EVEN512 = Buffer.from(P512); EVEN512[EVEN512.length - 1] &= 0xfe;
-const MAC5 = 'mac-5', MACX = 'mac-x', MACU = 'xw ü', PWA = 'Ma' + crypto.randomBytes(4).toString('hex') + 'c-ü';
+const MAC5 = 'mac-5', MACX = 'mac-x', MACU = 'user ü', PWA = 'Ma' + crypto.randomBytes(4).toString('hex') + 'c-ü';
 const mMac5 = await fakeVncMachine({ mode: 'ard', username: MACU, password: PWA, name: 'MAC-512', ardPrime: P512, ardRaw: { generator: Buffer.from([0, 2]), prime: EVEN512, serverKey: Buffer.alloc(512, 7) }, ardRawCount: 1 });
 const mMacX = await fakeVncMachine({ mode: 'ard', username: MACU, password: PWA, name: 'MAC-PAST', ardRaw: { header: Buffer.from([0, 2, 4, 1]) } });
 machines.push(mMac5, mMacX);
@@ -154,17 +154,28 @@ window.__chip = (kept) => { const s = document.createElement('div'); s.className
 await esbuild.build({ stdin: { contents: entry, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(root, 'page.js'), loader: { '.css': 'empty' }, logLevel: 'error' });
 // ⑫'s page: the dialog WITHOUT B-e16b's two lines (its «could not be used» line, its «why no tick» sentence) — the release's silence
 const MD_SRC = fs.readFileSync(path.join(REPO, 'src/lib/machine-desktop.js'), 'utf8');
-const UNUSED_LINE = MD_SRC.split('\n').find((l) => l.startsWith('    else if (s.unusable) {')) || '';
-const CANNOT_LINE = MD_SRC.split('\n').find((l) => l.startsWith('    } else if (s.cannot) {')) || '';
-const SILENT = editAnchor(editAnchor(MD_SRC, UNUSED_LINE + '\n', '', 'src/lib/machine-desktop.js'), CANNOT_LINE, '    }', 'src/lib/machine-desktop.js');
-ok(!!UNUSED_LINE && !!CANNOT_LINE, '⑫\'s copy: the dialog\'s two B-e16b lines found');
-await esbuild.build({ stdin: { contents: entry, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(root, 'page-red.js'), loader: { '.css': 'empty' }, logLevel: 'error',
-  plugins: [{ name: 'silent-dialog', setup(b) { b.onLoad({ filter: /src\/lib\/machine-desktop\.js$/ }, () => ({ contents: SILENT, loader: 'js', resolveDir: path.join(REPO, 'src/lib') })); } }] });
+// r7286 (1): the two lines found by their STABLE class names (never a prefix the unit itself may restate); a line NOT found stops ⑫ by
+// name — the copy is not built, nothing is edited at an empty anchor
+const lineWith = (src, cls) => src.split('\n').find((l) => l.includes(`w.className = '${cls}'`)) || '';
+const UNUSED_LINE = lineWith(MD_SRC, 'machine-desktop-signin-unusable'), CANNOT_LINE = lineWith(MD_SRC, 'machine-desktop-signin-cannot');
+const CHIP_SRC = fs.readFileSync(path.join(REPO, 'src/lib/machine-signin-chip.js'), 'utf8');
+const CHIP_STOPS = "state.refused ? 'refused' : state.unusable && state.unusable.kind === 'unanswered' ? 'unanswered' : null";
+const RED_BUILT = !!UNUSED_LINE && CANNOT_LINE.startsWith('    } else if (s.cannot) {') && CHIP_SRC.split(CHIP_STOPS).length === 2;
+ok(RED_BUILT, `⑫'s copy: the dialog's two B-e16b lines found by their class names and the chip's stop line found — ${RED_BUILT ? 'the copy is built' : 'NOT FOUND: the copy is not built and ⑫ is red by name'}`, { unused: !!UNUSED_LINE, cannot: !!CANNOT_LINE, chip: CHIP_SRC.split(CHIP_STOPS).length - 1 });
+if (RED_BUILT) {
+  const SILENT = editAnchor(editAnchor(MD_SRC, UNUSED_LINE + '\n', '', 'src/lib/machine-desktop.js'), CANNOT_LINE, '    }', 'src/lib/machine-desktop.js');
+  const SILENT_CHIP = editAnchor(CHIP_SRC, CHIP_STOPS, 'null', 'src/lib/machine-signin-chip.js');   // the release's chip: it stops its promise only where it cannot speak
+  await esbuild.build({ stdin: { contents: entry, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(root, 'page-red.js'), loader: { '.css': 'empty' }, logLevel: 'error',
+    plugins: [{ name: 'silent-dialog', setup(b) {
+      b.onLoad({ filter: /src\/lib\/machine-desktop\.js$/ }, () => ({ contents: SILENT, loader: 'js', resolveDir: path.join(REPO, 'src/lib') }));
+      b.onLoad({ filter: /src\/lib\/machine-signin-chip\.js$/ }, () => ({ contents: SILENT_CHIP, loader: 'js', resolveDir: path.join(REPO, 'src/lib') }));
+    } }] });
+}
 const web = express(); web.use(express.json()); web.use(R.router);
 const CSS = ['style', 'viewers', 'chat', 'fonts'].filter((nm) => fs.existsSync(path.join(REPO, `public/${nm}.css`)));
 for (const nm of CSS) web.get(`/${nm}.css`, (q, s) => s.type('text/css').send(fs.readFileSync(path.join(REPO, `public/${nm}.css`))));
 web.get('/page.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page.js'))));
-web.get('/page-red.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page-red.js'))));
+web.get('/page-red.js', (q, s) => (RED_BUILT ? s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page-red.js'))) : s.status(404).end()));
 web.get('/novnc.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(NOVNC)));
 const HTML = `<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${CSS.map((nm) => `<link rel="stylesheet" href="/${nm}.css">`).join('')}<style>body{margin:0;background:var(--bg-root);height:100vh;overflow:hidden}</style></head><body><script src="/page.js"></script></body></html>`;
 web.get('/', (q, s) => s.type('text/html').send(HTML));
@@ -377,6 +388,11 @@ console.log('⑨ – ⑫ B-e16b: a Mac');
   ok(gateOf(sx) && sx.cannot === 'key' && gateOf(c10) && c10.text === '登录已记住 — 在此无法使用' && verdictOf(/无法自行登录/.test(c10.title)), '⑩ the Machines chip makes no working promise: 「登录已记住 — 在此无法使用」', { sx, c10 });
   await p.shot('machines-chip-cannot.png', '#chip-card');
   await p.ev(`document.getElementById('chip-card').remove()`);
+  // r7286 (2): THE CHIP SAYS ONLY WHAT IS TRUE — a row the machine refused, or one it never answered: the hub will not sign in by itself
+  const chipOf = async (st) => { await p.ev(`window.__chip(${JSON.stringify(st)})`); const c = await p.ev(`(() => { const c = document.querySelector('#chip-card .agents-mach-signin'); return c ? { text: c.textContent, title: c.title } : null; })()`); await p.ev(`document.getElementById('chip-card').remove()`); return c; };
+  const cRef = await chipOf({ kept: true, auto: false, refused: true }), cUna = await chipOf({ kept: true, auto: false, unusable: { kind: 'unanswered' } }), cOk = await chipOf({ kept: true, auto: true });
+  ok(cRef && cRef.text === '登录已记住 — 在此无法使用' && /拒绝了记住的登录/.test(cRef.title) && cUna && cUna.text === '登录已记住 — 在此无法使用' && /没有回应记住的登录/.test(cUna.title) && cOk && cOk.text === '登录已记住' && /自动登录/.test(cOk.title),
+    '⑩b the chip makes no working promise for a row the machine REFUSED (「…拒绝了记住的登录…」) or one it never ANSWERED (「…没有回应…」); a working row keeps 「登录已记住」', { cRef, cUna, cOk });
   p.close();
 
   const pj = await page('ja');
@@ -387,7 +403,9 @@ console.log('⑨ – ⑫ B-e16b: a Mac');
   await pj.ev('window.__closeAll()');
   pj.close();
 
-  const pr = await page('zh', true);
+  if (!RED_BUILT) ok(false, '⑫ RED: its copy was not built (an anchor not found, named above) — the control cannot run');
+  const pr = RED_BUILT ? await page('zh', true) : null;
+  if (pr) {
   mMac5.st.ardRawLeft = 1;
   await pr.ev(`window.__openHost(${JSON.stringify(MAC5)}, 'MAC-512')`);
   ok(verdictOf(await asked(pr)), '⑫ RED page: the 512 Mac whose try could not be used ⇒ the dialog');
@@ -400,7 +418,11 @@ console.log('⑨ – ⑫ B-e16b: a Mac');
   const stx = await stateOf(MACX);
   await pr.ev('window.__closeAll()');
   ok(gateOf(st5) && gateOf(st5.unusable) && st5.unusable.kind === 'bytes' && gateOf(stx) && stx.cannot === 'key' && gateOf(fr5) && fr5.unusable === null && gateOf(frx) && frx.unusable === null && frx.cannot === null && frx.keep === null, '⑫ RED (the dialog without those two lines): the hub said unusable (bytes) and cannot (key), the copy\'s dialog says NOTHING of either — the release\'s silence; ⑨ / ⑩ can fail', { st5, stx, fr5, frx });
+  await pr.ev(`window.__chip(${JSON.stringify({ kept: true, auto: false, refused: true })})`);
+  const cRed = await pr.ev(`(() => { const c = document.querySelector('#chip-card .agents-mach-signin'); return c ? c.textContent : null; })()`);
+  ok(cRed === '登录已记住', '⑫ RED (the release\'s chip, in the copy): a REFUSED row still reads 「登录已记住」 — the promise ⑩b takes away', cRed);
   pr.close();
+  }
   for (const h of [MAC5, MACX]) store.clearMachineValues('desktop-signin', h);
 }
 
