@@ -725,7 +725,7 @@ console.log('\nB-fbac cure: 410 on both routes with the chip\'s words; an answer
   // landing whose trim spares nothing (the file just landed and those served this minute are its spare)
   const keptCount = (d) => { let n = 0; const walk = (x) => { let names = []; try { names = fs.readdirSync(x); } catch { return; } for (const m of names) { const q = path.join(x, m); if (fs.lstatSync(q).isDirectory()) walk(q); else if (/^f-[0-9a-f]{16}(\.[a-z0-9]{1,8})?$/.test(m)) n++; } }; walk(path.join(d, 'channels', 'files')); return n; };
   const ROW_NOW = "  'channels.attachmentBudgetMB': { dflt: 0, min: 0, max: 102400 },";
-  const oldRow = MUT.load('src/server/channels-engine.js', editAnchor(ENGINE_SRC, ROW_NOW, "  'channels.attachmentBudgetMB': { dflt: 5120, min: 64, max: 102400 },", 'src/server/channels-engine.js'), 'eng-old-limit-row');
+  const oldRow = MUT.load('src/server/channels-engine.js', editAnchor(ENGINE_SRC, ROW_NOW, "  'channels.attachmentBudgetMB': { dflt: 5120, min: 64, max: 102400 },", 'src/server/channels-engine.js'), 'eng-old-limit-row');   // stale-pins: kept (the red control writes the row before back)
   const noSpare = MUT.load('src/server/channels-engine.js', editAnchor(ENGINE_SRC, 'store.files.trimTo(adapterId, lim, keptOpenedAt, { spare })', 'store.files.trimTo(adapterId, lim, keptOpenedAt, {})', 'src/server/channels-engine.js'), 'eng-no-spare');
   const limitRun = async (engineMod, name, stored, size, n, stepMs) => {
     const S = await rig(name, { engineMod, settings: { 'channels.attachmentBudgetMB': stored } });

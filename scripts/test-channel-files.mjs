@@ -73,7 +73,7 @@ ok(a2.landed && a2.bytes === 11 && fs.readFileSync(L2.file, 'utf8') === 'hello w
 
 // ②b (its gate's find): the extension is decided ONCE, at the landing (the adapter's mime) — a later lookup whose record says another
 // mime (a vendor's «image/*») finds the SAME file by its record's own path, and a second landing makes no second name
-const COMPUTED = require(MC.write(REL, anchored(SRC, "    if (record.kept) { try { await fs.promises.stat(at); return { file: at, record }; }", "    if (record.kept) { try { await fs.promises.stat(L.file); return { file: L.file, record }; }", 'the lookup by the computed path'), 'computed'));
+const COMPUTED = require(MC.write(REL, anchored(SRC, "    if (record.kept) { try { await fs.promises.stat(at); return { file: at, record }; }", "    if (record.kept) { try { await fs.promises.stat(L.file); return { file: L.file, record }; }", 'the lookup by the computed path'), 'computed'));   // stale-pins: kept (the red control writes the computed-path lookup back)
 const extScene = async (M) => { const r = scene(), F = M.createChannelFiles({ root: r }); const S = { ...ID, att: 'pic_1', name: null }; await F.put({ ...S, mime: 'image/png', stream: chunks(['PNG']) }); const g = await F.get({ ...S, mime: 'image/*' }); const again = await F.put({ ...S, mime: 'image/*', stream: chunks(['PNG']) }); return { found: !!(g && g.file && g.file.endsWith('.png')), already: !!again.already, names: partsIn(r).filter((n) => n.startsWith('f-') && !n.endsWith('.json')) }; };
 const e2 = await extScene(CF), e2r = await extScene(COMPUTED);
 ok(e2.found && e2.already && e2.names.length === 1 && !e2r.found && e2r.names.length === 2,
@@ -81,7 +81,7 @@ ok(e2.found && e2.already && e2.names.length === 1 && !e2r.found && e2r.names.le
 
 // ②c (the 4/n gate's find): a vendor's JSON file lands as f-<hex>.json — its RECORD has a name of its own (f-<hex>.record.json),
 // never the file's: the bytes stand as they came, the record reads back, the tally counts the file and not the record
-const SAME_NAME = require(MC.write(REL, anchored(SRC, "record: path.join(msgDir, `${base}.record.json`)", "record: path.join(msgDir, `${base}.json`)", 'the record named as a JSON file'), 'same-name'));
+const SAME_NAME = require(MC.write(REL, anchored(SRC, "record: path.join(msgDir, `${base}.record.json`)", "record: path.join(msgDir, `${base}.json`)", 'the record named as a JSON file'), 'same-name'));   // stale-pins: kept (the red control writes the old record name back)
 const jsonScene = async (M) => { const r = scene(), F = M.createChannelFiles({ root: r }); const S = { ...ID, att: 'json_1', name: 'data.json', mime: 'application/json' }; const a = await F.put({ ...S, stream: chunks(['{"rows":[1,2,3]}']) }); const L = F.layoutOf(S); const g = await F.get(S); return { landed: !!a.landed, two: L.file !== L.record, bytes: fs.existsSync(L.file) ? fs.readFileSync(L.file, 'utf8') : null, rec: !!(g && g.record && g.record.id === 'json_1'), tally: await F.tallyOf(S.account) }; };
 const j2 = await jsonScene(CF), j2r = await jsonScene(SAME_NAME);
 ok(j2.landed && j2.two && j2.bytes === '{"rows":[1,2,3]}' && j2.rec && j2.tally.files === 1 && j2.tally.bytes === 16 && j2r.bytes !== '{"rows":[1,2,3]}',
@@ -285,7 +285,7 @@ console.log('⑮ a file that landed without its record; a temp an ended process 
 const NO_RECORD_FIRST = require(MC.write(REL, anchored(SRC, '      if (!(await readRecord(L.record))) await writeSmall(L.record, blank(s, L));\n      const how = await landName(tmp, L, s);\n', '      const how = await landName(tmp, L, s);\n', 'the record after the name (the release order)'), 'no-record-first'));
 const orphan = async (M) => {
   const r = scene(), F = M.createChannelFiles({ root: r }); const L = F.layoutOf(ID);
-  fs.mkdirSync(L.msgDir, { recursive: true }); fs.writeFileSync(L.file, 'hello world'); fs.writeFileSync(path.join(L.msgDir, '.part-0-0123456789ab'), 'left by an ended process');
+  fs.mkdirSync(L.msgDir, { recursive: true }); fs.writeFileSync(L.file, 'hello world'); fs.writeFileSync(path.join(L.msgDir, '.part-0-0123456789ab'), 'left by an ended process');   // stale-pins: kept (a planted temp's own bytes, not a product pin)
   const past = new Date(Date.now() - 2 * 3600e3); fs.utimesSync(path.join(L.msgDir, '.part-0-0123456789ab'), past, past);   // untouched for two hours: an ended landing's
   fs.writeFileSync(path.join(L.msgDir, '.part-0-live00000000'), 'a landing still writing');   // written just now: a live landing's (whatever its pid) — it stays
   const a = await F.put({ ...ID, stream: chunks(['hello world']) }); const g = await F.get(ID);

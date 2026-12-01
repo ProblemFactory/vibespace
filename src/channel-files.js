@@ -317,7 +317,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     for (const x of list) {
       const r = await readRecord(recPath(x.file));
       if (!r || !r.kept) continue;   // its record does not say kept: a landing between its name and its record (or none at all) — never a trim's
-      rows.push({ ...x, rec: r, at: Number(openedAt.get(x.file)) || (r && r.kept && Number(r.kept.at)) || 0 });
+      rows.push({ ...x, rec: r, opened0: Number(openedAt.get(x.file)) || 0, at: Number(openedAt.get(x.file)) || (r && r.kept && Number(r.kept.at)) || 0 });
     }
     // a limit the files it may NOT remove pass alone is not reached by removing the rest: nothing goes, said (the second read's should 2)
     const fixedBytes = total - rows.filter((x) => !spared(x.file)).reduce((s, x) => s + x.bytes, 0);
@@ -327,7 +327,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     for (const x of rows) {
       if (total <= limit) break;
       if (spared(x.file)) continue;
-      if ((Number(openedAt.get(x.file)) || 0) > x.at) continue;   // opened since its age was read: the newest now
+      if ((Number(openedAt.get(x.file)) || 0) > x.opened0) continue;   // opened SINCE its row was read: the newest now
       try { await fs.promises.unlink(x.file); } catch (e) {
         if (e && e.code === 'ENOENT') { total -= x.bytes; continue; }   // gone meanwhile (another road): not this trim's removal
         say(`${where}: a file over the person's limit could not go (${(e && e.code) || 'failed'})`); continue;
