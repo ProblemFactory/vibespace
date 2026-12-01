@@ -474,6 +474,8 @@ const I_RECV = {
   'src/lib/stash-strip.js|w': ['words', 'a PURE outcome\'s sentence (handOverRefusalWords: a refusal code + an account name, a cap, a time)'],
   'src/server/browser-handback.js|verdict': ['words', 'a PURE verdict\'s spend-reason CODE (announceVerdict: which reason the ladder is asked under)'],
   'src/lib/browser-trace-view.js|e': ['browser profile', 'a profile label'], 'src/lib/browser-trace-view.js|f': ['browser profile', 'a profile / its file'], 'src/lib/browser-trace-view.js|o': ['browser profile', 'an orphan profile dir'],
+  'src/lib/browser-peer-links.js|r.link': ['peer link', 'row B-98ea lane B: the add\'s answer — this side\'s copy of a link; its name is the linked VibeSpace\'s own name (the «Linked» toast)'],
+  'src/lib/browser-peer-links.js|r': ['peer link', 'row B-98ea lane B: a row of this side\'s copies; its name is the linked VibeSpace\'s own name (the «Removed here» toast)'],
   'src/server/browser-peer-client.js|wordsOf()': ['words', 'row B-98ea lane B: src/peer-link.js wordsOf — a refusal sentence by its code from the closed CODE_WORDS table (an unknown code: its cleaned code word only); never a record\'s text'],
   'src/server/browser-peer-client.js|r': ['peer link', 'row B-98ea lane B: this side\'s copy of a link (data/peer-link-copies.json) — its name is the linked VibeSpace\'s own name, cleaned at the add; not one of the five kinds a clear reaches'],
   'src/lib/browser-trace-view.js|wordsOf()': ['words', 'a PURE refusal sentence by its code (B-53df restartRefusalWords: the row\'s label at most)'],

@@ -7,7 +7,7 @@
 //   · Each row: the other side's name («its own name»), its address, when it was added, its state, «Remove».
 // Every string the other side supplied is drawn as TEXT (textContent), never markup.
 import { t } from './i18n.js';
-import { fetchJson, showToast, createModalShell, getStateSync } from './utils.js';
+import { fetchJson, showToast, createModalShell, getStateSync, pressSays } from './utils.js';
 import { btn, el } from './channel-chrome.js';
 
 const post = (url, body) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
@@ -25,6 +25,7 @@ function stateWords(r) {
 }
 
 function openAddDialog(onAdded) {
+  // one subject: the one paste of a new link — whichever code is pasted, it is the same act
   const shell = createModalShell({ id: 'peer-link-add', opener: 'person', title: t('Add a linked VibeSpace'), dialogClass: 'bwho-dialog peer-link-add', kind: 'form' });
   if (shell.raised) return shell;
   const body = shell.body;
@@ -33,13 +34,14 @@ function openAddDialog(onAdded) {
   const decoded = el('div', 'bnew-hint peer-link-decoded', '');
   const allows = el('div', 'bnew-hint peer-link-allows', '');
   const said = el('div', 'bwho-refusal', '');
+  let code = '', checks = 0, decodedOk = false, adding = false, spent = false;
   const add = btn(t('Add'), () => doAdd(), 'peer-link-add-press');
-  add.disabled = true;
   body.append(hint, input, decoded, allows, said, add);
-  let code = '', checks = 0;
+  // the button stays live and says why it cannot act now (kb §17): no code decoded yet, an add in flight, a code already spent
+  const says = pressSays(add, () => (adding ? t('Adding — wait for its answer.') : spent ? t('That code was used: ask its owner for a new one.') : !decodedOk ? t('Paste a link code first.') : ''));
   const check = async () => {
     const seq = ++checks;
-    code = input.value.trim(); said.textContent = ''; decoded.textContent = ''; allows.textContent = ''; add.disabled = true;
+    code = input.value.trim(); said.textContent = ''; decoded.textContent = ''; allows.textContent = ''; decodedOk = false; spent = false; says.refresh();
     if (!code) return;
     const r = await post('/api/browser/peer-links/check', { code });   // fetchJson: the answer's body, or null when nothing came back
     if (seq !== checks) return;   // a later paste was checked meanwhile: only the last one speaks
@@ -47,15 +49,17 @@ function openAddDialog(onAdded) {
     // what was DECODED, said as the other side's own words — nothing was asked of it
     decoded.textContent = t('{name} ({host}) offers a link — its own name, as the code says.', { name: r.name, host: r.host });
     allows.textContent = t('Agents here that {name} allows will be able to use its browser profiles. What is typed there can be seen by its owner.', { name: r.name });
-    add.disabled = false;
+    decodedOk = true; says.refresh();
   };
   input.addEventListener('input', () => { check(); });
   async function doAdd() {
-    add.disabled = true; said.textContent = '';
+    adding = true; said.textContent = ''; says.refresh();
     const r = await post('/api/browser/peer-links', { code });
+    adding = false;
     if (r && r.ok) { showToast(t('Linked: {name}', { name: r.link && r.link.name })); shell.close?.(); onAdded?.(); return; }
     said.textContent = r && r.error ? t(r.error) : t('That VibeSpace could not be linked.');
-    add.disabled = !!(r && r.code === 'outcome_unknown');   // the code is single use: a NEW code is needed — the words say so
+    spent = !!(r && r.code === 'outcome_unknown');   // the code is single use: a NEW code is needed — the words say so
+    says.refresh();
   }
   return shell;
 }

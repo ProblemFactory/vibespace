@@ -16833,4 +16833,7 @@ export default {
   "The code": "コード",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "The last ask did not go through ({code}).": "前回の依頼は通りませんでした（{code}）。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "The last ask got no answer: whether it ran there is unknown.": "前回の依頼に応答がありませんでした：向こうで実行されたかどうかは不明です。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Adding — wait for its answer.": "追加中です — 応答を待ってください。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "That code was used: ask its owner for a new one.": "そのコードは使用済みです：所有者に新しいコードを頼んでください。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Paste a link code first.": "まずリンクコードを貼り付けてください。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
 };

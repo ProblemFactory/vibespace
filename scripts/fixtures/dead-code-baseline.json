@@ -2,6 +2,7 @@
  "i18n-unused": {},
  "export-dead": {},
  "lib-unreached": {
+  "src/lib/browser-peer-links.js": 1,
   "src/lib/usage-pace.js": 1
  }
 }

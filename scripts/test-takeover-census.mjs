@@ -74,6 +74,7 @@ export const CENSUS = [
   ['browser-new-profile.js', 'inputmode', 'text', 'New profile…: the CDP port box (`inputMode=numeric` — the phone keyboard\'s hint on that text box)'],
   ['browser-environment-dialog.js', 'input', 'text', 'B-9584 U3: «Environment…» — a time zone, a language tag, a latitude, a longitude, an accuracy (text: a person\'s, never driven by an agent)'],
   ['browser-environment-dialog.js', 'select', 'choice', 'B-9584 U3: each setting\'s choice — this machine\'s, Automatic or set by you; the location this machine\'s, Blocked or a place (choice)'],
+  ['browser-peer-links.js', 'textarea', 'text', 'row B-98ea lane B: the link code a person pastes into «Add a linked VibeSpace» (text: a person\'s)'],
   ['browser-environment-dialog.js', 'textarea', 'text', 'B-9584 U3: the sites that may read the place, one address a line (text: a person\'s)'],
   ['browser-exit-dialog.js', 'input', 'text', 'the exit check: «Check the exit…» — the check address (when none is set), the public address, the country and the time zone read or typed (text: a person\'s, never driven by an agent)'],
   ['browser-proxy-field.js', 'input', 'text', 'B-8b87: a browser profile\'s proxy — its address, a new login\'s user name and password (text: typed, never driven by an agent; the password goes to the vault\'s own route at once)'],

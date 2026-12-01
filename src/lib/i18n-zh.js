@@ -16834,4 +16834,7 @@ export default {
   "The code": "代码",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "The last ask did not go through ({code}).": "上一次请求没有成功（{code}）。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "The last ask got no answer: whether it ran there is unknown.": "上一次请求没有收到回答：不知道它在那边是否已执行。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Adding — wait for its answer.": "正在添加 — 请等它的回答。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "That code was used: ask its owner for a new one.": "这个代码已经用过了：请向它的所有者要一个新的。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Paste a link code first.": "请先粘贴一个关联代码。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
 };

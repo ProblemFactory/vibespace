@@ -336,7 +336,7 @@ const rsrc = read('src/routes/browser.js');
   ok(early !== rsrc && ve.problems.some((p) => /early .*registered BEFORE the belt/.test(p)), 'CONTROL (e): a routes copy with a raw route registered before the belt is RED by name', ve.problems);
   M.write('src/routes/browser.js', early, 'early-route');
   // CONTROL (f): /profiles answering k.list() raw ⇒ RED (the view call named)
-  const rawProfiles = rsrc.replace('try { res.json({ ...agentDigest(k, f), me: k.statusFor(f.browserKey) }); } catch (e) { fail(res, e); }', 'try { res.json({ ...k.list(), me: k.statusFor(f.browserKey) }); } catch (e) { fail(res, e); }');
+  const rawProfiles = rsrc.replace('try { res.json({ ...agentDigest(k, f), me: k.statusFor(f.browserKey), ...(linked && linked.length ? { linked } : {}) }); } catch (e) { fail(res, e); }', 'try { res.json({ ...k.list(), me: k.statusFor(f.browserKey), ...(linked && linked.length ? { linked } : {}) }); } catch (e) { fail(res, e); }');   // row B-98ea lane B: + the linked pointer rows
   const vf = judgeAgentRoutes(rawProfiles);
   ok(rawProfiles !== rsrc && vf.problems.some((p) => /GET \/api\/agent\/browser\/profiles answers without its view call/.test(p)), 'CONTROL (f): a routes copy whose /profiles answers k.list() raw is RED (the missing view named)', vf.problems);
   // CONTROL (g): a route answering through res.send ⇒ RED

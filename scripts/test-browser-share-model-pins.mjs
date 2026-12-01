@@ -60,7 +60,7 @@ console.log('— the list\'s wiring pins and the src/ censuses (pins, <select>, 
   // the wiring pins
   ok(/const added = by !== 'agent' && origin === 'chosen' \? addConversation\(p, browserKey, facts, \{ remote \}\) : null;/.test(ksrc) && /if \(by === 'user'\) \{ added = addConversation\(p, browserKey, facts\); if \(added\) commit\(\); \}/.test(ksrc), 'WIRING: setPin (the user\'s explicit pick) and the UI\'s attach call the ONE add (addConversation)');
   const rsrc2 = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
-  ok(/return B\.agentDigestView\(k\.list\(\), agentFactsOf\(f\), \(id\) => k\.profile\(id\)\);/.test(rsrc2) && /agentProfileView\(profileOf\(row\.id\) \|\| row, facts/.test(bsrc) && /res\.json\(\{ \.\.\.agentDigest\(k, f\), me: k\.statusFor\(f\.browserKey\) \}\)/.test(rsrc2), 'WIRING: the agent\'s profiles route answers the ONE PURE agent view (every row through agentProfileView, other conversations\' rows reduced)');
+  ok(/return B\.agentDigestView\(k\.list\(\), agentFactsOf\(f\), \(id\) => k\.profile\(id\)\);/.test(rsrc2) && /agentProfileView\(profileOf\(row\.id\) \|\| row, facts/.test(bsrc) && /res\.json\(\{ \.\.\.agentDigest\(k, f\), me: k\.statusFor\(f\.browserKey\), \.\.\.\(linked && linked\.length \? \{ linked \} : \{\}\) \}\)/.test(rsrc2), 'WIRING: the agent\'s profiles route answers the ONE PURE agent view (every row through agentProfileView, other conversations\' rows reduced)');
   // identity verify r2 (2026-09-28): the remote fence's wiring — the keeper's dep, ws-create's flag, the agent answers' view
   const wsrc0 = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
   const wscsrc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
