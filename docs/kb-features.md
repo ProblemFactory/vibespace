@@ -5053,3 +5053,8 @@ A paused target keeps its own words unless a release is already on its way. When
 - A press on the strip is attended: while it is out the strip draws no button and a second press is ignored; a refusal brings the button back with its sentence.
 - A consent refused after the dialog was closed (Escape) is said in the strip.
 - When the connection falls, the words follow the variant. By hand: the administrator has probably started the restart. Paused: it may not be the update. Either way the page reconnects by itself, and never promises to come back on its own while unsaved work keeps it.
+
+**K6's cure (主开发 r7137).**
+- On a pod with the road, the connection's fall says a release is on its way ONLY when the release WAS on its way (released, or asking). After a refusal, held, unreached or late it says the paused words, or that the restart may be starting.
+- A strip press with no answer within its own bound draws its button again, and says the choice could not be confirmed and may still take effect.
+- A code's name finds the page's own words only.

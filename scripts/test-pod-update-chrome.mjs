@@ -76,7 +76,7 @@ const bundleOf = async (name, mutate = null) => {
   const plugins = mutate ? [{ name: 'serve-mutant', setup(b) { b.onLoad({ filter: /src[\\/]lib[\\/]pod-update\.js$/ }, () => ({ contents: mutate(src('src/lib/pod-update.js')), loader: 'js', resolveDir: path.join(REPO, 'src/lib') })); } }] : [];
   await esbuild.build({ entryPoints: [entry], bundle: true, outfile: path.join(ROOT, `bundle-${name}.js`), format: 'iife', platform: 'browser', target: 'es2020', logLevel: 'silent', plugins });
   fs.writeFileSync(path.join(ROOT, `${name}.html`), `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<script>try { const q = new URLSearchParams(location.search); localStorage.setItem('vibespace.lang', q.get('lang') || 'en'); if (q.get('fast')) { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms >= 600000 ? 300 : ms, ...a); } } catch {}</script>
+<script>try { const q = new URLSearchParams(location.search); localStorage.setItem('vibespace.lang', q.get('lang') || 'en'); if (q.get('fast')) { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms >= 600000 ? 300 : ms === 15000 ? 300 : ms, ...a); } } catch {}</script>
 <link rel="stylesheet" href="s0.css"></head><body style="margin:0"><div id="main-wrapper" style="display:flex;flex-direction:column"><div id="desk" class="desk">desk</div></div><script src="bundle-${name}.js"></script></body></html>`);
 };
 const anchorIn = (text, a, b, name) => { if (text.split(a).length !== 2) throw new Error(`ANCHOR (${name}): not found exactly once`); return text.replace(a, () => b); };
@@ -86,13 +86,17 @@ await bundleOf('red-markup', (t) => anchorIn(t, "  for (const p of parts) text.a
 await bundleOf('red-hold', (t) => anchorIn(t, "  if (app && typeof app._pageHoldsWork === 'function' && app._pageHoldsWork()) { view = 'held'; draw(); return; }\n", '', 'red-hold'));
 // K6's reds: a Cancel drawn once released; the administrator's words on a road pod's progress view; a code outside the list shown raw
 await bundleOf('red-k6-cancel', (t) => anchorIn(t, "    case 'released': parts.push(releasedWords(target)); return [null, null];\n", "    case 'released': parts.push(releasedWords(target)); return [cancel, null];\n", 'red-k6-cancel'));
-await bundleOf('red-k6-admin', (t) => anchorIn(t, 'parts.push(releaseOf(body) ? releasedWords(target) : body && body.variant === \'paused\' ? t(W.gonePaused) : m ? t(W.goneMinutes, { m }) : t(W.gone)); }', 'parts.push(m ? t(W.goneMinutes, { m }) : t(W.gone)); }', 'red-k6-admin'));
+await bundleOf('red-k6-admin', (t) => anchorIn(t, "  if (rel) return rel.state === 'released' || rel.state === 'asking' ? releasedWords(target) : paused ? t(W.gonePaused) : t(R.maybe);\n", '', 'red-k6-admin'));
+// K6's cure (主开发 r7137): the gone words by the field alone (the tip before the cure); a lookup that reads inherited names; a press with no bound
+await bundleOf('red-gone-any', (t) => anchorIn(t, "  if (rel) return rel.state === 'released' || rel.state === 'asking' ? releasedWords(target) : paused ? t(W.gonePaused) : t(R.maybe);\n", '  if (rel) return releasedWords(target);\n', 'red-gone-any'));
+await bundleOf('red-inherited', (t) => anchorIn(t, "const ownWord = (table, code) => (typeof code === 'string' && Object.prototype.hasOwnProperty.call(table, code) ? table[code] : null);", 'const ownWord = (table, code) => (table[code] ? String(table[code]) : null);', 'red-inherited'));
+await bundleOf('red-no-bound', (t) => anchorIn(t, '  try { why = await Promise.race([press(kind), new Promise((r) => { bound = setTimeout(() => r(t(NOT_CONFIRMED)), PRESS_BOUND_MS); })]); }', '  try { why = await press(kind); }', 'red-no-bound'));
 // U4's round (主开发 r7114): an unguarded strip press; a refusal lost behind a closed dialog; a state added to the drawn set; the reason through t()
 await bundleOf('red-unguarded', (t) => anchorIn(t, "  if (pressing) return;\n  pressing = true; said = ''; draw();", "  pressing = true; said = ''; draw();", 'red-unguarded'));
 await bundleOf('red-escape-lost', (t) => anchorIn(t, "    if (!saidEl.isConnected) { said = why2; draw(); return; }", '', 'red-escape-lost'));
 await bundleOf('red-drawn-done', (t) => anchorIn(t, "const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed']);", "const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed', 'done']);", 'red-drawn-done'));
 await bundleOf('red-reason-t', (t) => anchorIn(t, "return String(r[lang] || r.en || ''); };", "return t(String(r[lang] || r.en || '')); };", 'red-reason-t'));
-await bundleOf('red-k6-raw', (t) => anchorIn(t, '    case \'refused\': { const why = RELEASE_CODE_WORDS[rel.code];', '    case \'refused\': { const why = RELEASE_CODE_WORDS[rel.code] || rel.code;', 'red-k6-raw'));
+await bundleOf('red-k6-raw', (t) => anchorIn(t, '    case \'refused\': { const why = ownWord(RELEASE_CODE_WORDS, rel.code);', '    case \'refused\': { const why = ownWord(RELEASE_CODE_WORDS, rel.code) || rel.code;', 'red-k6-raw'));
 
 // ── Chrome, through the door ──
 const CDP = await freePort();
@@ -277,9 +281,9 @@ const RD = (state, code, extra = {}) => drawn('waiting', { variant: 'by-hand', w
   }
   ok(refusals.every(([, good]) => good), `refused: each of the ${refusals.length} codes in the page's own words, «Nothing stopped.», and [Restart now]`, refusals);
   const RAW = '<img src=x onerror="window.__xss=1">raw-word';
-  await ev(`window.__pu.push(${JSON.stringify(RD('refused', RAW))})`); await sleep(100);
+  await ev(`window.__pu.push(${JSON.stringify(RD('refused', RAW))})`); await until('(() => { const x = document.getElementById("pod-update-strip")?.textContent || ""; return x.includes("Nothing stopped.") && !x.includes("The update service said no"); })()');
   const raw = await strip();
-  ok(raw && raw.text.includes('Nothing stopped.') && !raw.text.includes('raw-word') && raw.imgs === 0 && !(await ev('!!window.__xss')), 'a code outside the list: «Nothing stopped.» alone — no word of the service on the page', raw);
+  ok(raw && raw.text.includes('Nothing stopped.') && !raw.text.includes('The update service said no') && !raw.text.includes('raw-word') && raw.imgs === 0 && !(await ev('!!window.__xss')), 'a code outside the list: «Nothing stopped.» alone — no word of the service on the page', raw);
   await ev(`window.__pu.push(${JSON.stringify(RD('released', null, { target: { ...T0, minutes: 4 } }))})`); await until('/about 4 minutes/.test(document.getElementById("pod-update-strip")?.textContent || "")');
   ok(/usually in about 4 minutes\. A restart already on its way cannot be called back\./.test((await strip()).text), 'released with the target\'s minutes: «usually in about 4 minutes»');
   await ev(`window.__pu.push(${JSON.stringify(RD('held', null, { variant: 'paused' }))})`); await until('/paused updates/.test(document.getElementById("pod-update-strip")?.textContent || "")');
@@ -301,9 +305,9 @@ const RD = (state, code, extra = {}) => drawn('waiting', { variant: 'by-hand', w
   for (const [lang, table] of [['zh', ZH], ['ja', JA]]) {
     await open('real', `lang=${lang}`); await ev(`window.__pu.start(${JSON.stringify(RD('late'))})`); await until('document.getElementById("pod-update-strip")');
     const s = await strip();
-    await ev(`window.__pu.push(${JSON.stringify(RD('refused', 'paused'))})`); await sleep(100);
-    const r = await strip();
     const frame = table['The update service said no: {why}. Nothing stopped.'].replace('{why}', table['updates are paused for now']);
+    await ev(`window.__pu.push(${JSON.stringify(RD('refused', 'paused'))})`); await until(`document.getElementById("pod-update-strip")?.textContent.includes(${JSON.stringify(frame)})`);
+    const r = await strip();
     ok(s && s.text.includes(table['The restart did not start in time. Nothing stopped.']) && s.buttons.join() === [table['Restart now'], table['Cancel']].join() && r && r.text.includes(frame), `${lang}: late and refused / paused drawn from its own rows, the code's words inside the frame`, { s, r });
   }
   // the progress view on a road pod: the release's words, never the administrator's
@@ -376,6 +380,47 @@ console.log('⑪ U4\'s round (主开发 r7114, ridden in K6): the strip\'s press
   const kk = await keyed('real'), kr = await keyed('red-reason-t');
   ok(kk && kk.own === 'Cancel', 'the owner\'s reason that IS a dictionary key by itself («Cancel») stays the owner\'s string, never translated', kk);
   ok(kr && kr.own === ZH['Cancel'], 'RED control: a reason handed to t() comes out translated (the leg above bites)', kr);
+}
+
+console.log('⑫ K6\'s cure (主开发 r7137): the gone words by the release\'s state; own names only; the press\'s own bound');
+{
+  // THE MUST: a connection that falls for another reason never says a release is on its way
+  const gone = async (name, b) => {
+    await open(name); await ev(`window.__pu.start(${JSON.stringify(b)}); window.__pu.boot = ["down"];`); await until('document.getElementById("pod-update-strip")');
+    await ev('window.__pu.socket(false)'); await until('document.getElementById("pod-update-strip")?.dataset.state === "gone"');
+    return strip();
+  };
+  const scenes = [['refused', RD('refused', 'not-staged'), /The restart may be starting/], ['held under a pause', RD('held', null, { variant: 'paused' }), /Updates are paused for now, so this may not be the update/],
+    ['unreached', RD('unreached'), /The restart may be starting/], ['late', RD('late'), /The restart may be starting/], ['released', RD('released'), /cannot be called back/], ['asking', RD('asking'), /cannot be called back/]];
+  const seen = [];
+  for (const [what, b, want] of scenes) { const g = await gone('real', b); seen.push([what, g && want.test(g.text) && (/^(released|asking)$/.test(what) || !/cannot be called back/.test(g.text))]); }
+  ok(seen.every(([, good]) => good), 'the connection falls: released and asking say the release\'s sentence; refused, held under a pause, unreached and late NEVER say «cannot be called back» (the paused words, or the sentence that promises nothing)', seen);
+  const red = await gone('red-gone-any', RD('refused', 'not-staged'));
+  ok(red && /cannot be called back/.test(red.text), 'RED control: the gone words chosen by the field alone (the tip before the cure) say a release is on its way after a refusal (the leg above bites)', red && red.text);
+  // (1) a lookup by a code's name reads the table's OWN names only
+  const inh = async (name) => {
+    await open(name); await ev(`window.__pu.start(${JSON.stringify(RD('refused', 'constructor'))})`); await until('document.getElementById("pod-update-strip")');
+    const s1 = await strip();
+    await ev(`window.__pu.push(${JSON.stringify(drawn('waiting', { variant: 'by-hand', wish: { by: 'person', at: 2 } }))}); window.__pu.answers['/api/pod-update/withdraw'] = [409, { ok: false, code: 'toString', error: 'x' }];`);
+    await ev('document.querySelector("#pod-update-strip .pus-go").click()'); await until('document.querySelector("#pod-update-strip .pus-said")');
+    return { s1, s2: await strip() };
+  };
+  const o = await inh('real');
+  ok(o.s1 && o.s1.text.includes('Nothing stopped.') && !/function|native code/.test(o.s1.text) && o.s2 && o.s2.said === 'No answer — nothing was changed; try again', 'a code named «constructor» or «toString» reads no inherited name: «Nothing stopped.» alone, and the press\'s own «No answer» sentence', o);
+  const oi = await inh('red-inherited');
+  ok(/function|native code/.test(((oi.s1 && oi.s1.text) || '') + ((oi.s2 && oi.s2.said) || '')), 'RED control: a lookup that reads inherited names draws a function\'s text (the leg above bites)', oi);
+  // (2) a strip press that never settles: its own bound, the button back with the sentence that the choice could not be confirmed
+  const bounded = async (name) => {
+    await open(name, 'fast=1'); await ev(`window.__pu.start(${JSON.stringify(drawn('waiting', { variant: 'by-hand', wish: { by: 'person', at: 2 } }))})`); await until('document.getElementById("pod-update-strip")');
+    await ev(`window.__pu.answers['/api/pod-update/withdraw'] = [200, { ok: true, state: 'asked' }]; window.__pu.gate['/api/pod-update/withdraw'] = [];`);
+    await ev('document.querySelector("#pod-update-strip .pus-go").click()');
+    await until('document.querySelector("#pod-update-strip .pus-said")', 3000);
+    return strip();
+  };
+  const bd = await bounded('real');
+  ok(bd && bd.said === 'The choice could not be confirmed. It may still take effect.' && bd.buttons.join() === 'Cancel', 'a press whose request never settles: after its own bound the button is drawn again, with the sentence that the choice could not be confirmed', bd);
+  const bn = await bounded('red-no-bound');
+  ok(bn && !bn.said && bn.buttons.length === 0, 'RED control: a press with no bound leaves the strip with no button (the leg above bites)', bn);
 }
 
 console.log('⑨ the pins');

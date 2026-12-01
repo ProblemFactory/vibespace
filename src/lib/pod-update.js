@@ -65,6 +65,11 @@ const REFUSAL_WORDS = Object.freeze({
   'bad-request': 'That press could not be read — reload the page and try again',
 });
 const NO_ANSWER = 'No answer — nothing was changed; try again';
+// K6's cure (主开发 r7137 (2)): a strip press with no answer in its own bound — the button comes back, and the person is told the truth
+const NOT_CONFIRMED = 'The choice could not be confirmed. It may still take effect.';
+const PRESS_BOUND_MS = 15000;
+/** K6's cure (r7137 (1)): a lookup by a code's name reads the table's OWN names only (never «constructor», «toString», «__proto__») */
+const ownWord = (table, code) => (typeof code === 'string' && Object.prototype.hasOwnProperty.call(table, code) ? table[code] : null);
 /** K6: the road's sentences (the strip, «waiting» with `release`; the progress view on such a pod) */
 const R = Object.freeze({
   asking: 'Restart allowed. Asking for it now; it begins within seconds.',
@@ -101,6 +106,15 @@ const minutesOf = (target) => { const m = Number(target && target.minutes); retu
 /** K6: the call's state when the body carries it (a pod with the road), else null */
 const releaseOf = (b) => { const r = b && b.release; return r && typeof r === 'object' && typeof r.state === 'string' ? r : null; };
 const releasedWords = (target) => { const m = minutesOf(target); return m ? t(R.releasedMinutes, { m }) : t(R.released); };
+/** THE «gone» WORDS, chosen at ONE place (K6's cure, 主开发 r7137 — the must): with the road, by the release's STATE — released, and
+ *  asking (which begins within seconds), say the release's sentence; EVERY other state says the paused words when the target is
+ *  paused, else the sentence that promises nothing. A connection that falls for another reason never says a release is on its way.
+ *  Without the road: U4's words by the variant. */
+function goneWords(b, target) {
+  const rel = releaseOf(b), paused = !!b && b.variant === 'paused', m = minutesOf(target);
+  if (rel) return rel.state === 'released' || rel.state === 'asking' ? releasedWords(target) : paused ? t(W.gonePaused) : t(R.maybe);
+  return paused ? t(W.gonePaused) : m ? t(W.goneMinutes, { m }) : t(W.gone);
+}
 /** K6: the road's sentence into `parts`, and its buttons [first, second] (null = none); null for a state this build does not know */
 function roadDraw(rel, target, parts) {
   const cancel = [t(W.cancel), () => withdraw()], again = [t(R.restartNow), () => restartNow()];
@@ -110,7 +124,7 @@ function roadDraw(rel, target, parts) {
     case 'released': parts.push(releasedWords(target)); return [null, null];
     case 'maybe': parts.push(t(R.maybe)); return [null, null];
     case 'unreached': parts.push(t(R.unreached)); return [cancel, null];
-    case 'refused': { const why = RELEASE_CODE_WORDS[rel.code]; parts.push(why ? t(R.refused, { why: t(why) }) : t(R.refusedBare)); return [again, null]; }
+    case 'refused': { const why = ownWord(RELEASE_CODE_WORDS, rel.code); parts.push(why ? t(R.refused, { why: t(why) }) : t(R.refusedBare)); return [again, null]; }
     case 'late': parts.push(t(R.late)); return [again, cancel];
     default: return null;
   }
@@ -144,7 +158,7 @@ function draw() {
   let button = null, second = null;   // K6: late alone draws a second
   if (view === 'held') { parts.push(t(STALE_WORDS.unsaved)); button = [t(W.reload), () => location.reload()]; }
   else if (view === 'late') { parts.push(t(W.late)); if (target && target.contact) parts.push({ own: String(target.contact) }); button = [t(W.reload), () => location.reload()]; }
-  else if (view === 'gone') { const m = minutesOf(target); parts.push(releaseOf(body) ? releasedWords(target) : body && body.variant === 'paused' ? t(W.gonePaused) : m ? t(W.goneMinutes, { m }) : t(W.gone)); }   // K6: a pod with the road was released by the press, not by the administrator
+  else if (view === 'gone') parts.push(goneWords(body, target));   // K6: a pod with the road was released by the press, not by the administrator
   else if (st === 'not-placed') parts.push(t(W.notPlaced));
   else if (st === 'app-first') { parts.push(t(W.appFirst)); if (app && app._repoDir && typeof app._showUpdateConfirmDialog === 'function') button = [t('Update VibeSpace…'), () => app._showUpdateConfirmDialog()]; }
   else if (st === 'asked') {
@@ -175,7 +189,7 @@ function draw() {
 
 function take(b) { body = b && b.ok === true ? b : { ok: true, state: 'none' }; said = ''; if (!view) draw(); }
 async function read() { take(await fetchJson('/api/pod-update')); }
-const wordsOfRefusal = (r) => t(r && REFUSAL_WORDS[r.code] ? REFUSAL_WORDS[r.code] : NO_ANSWER);
+const wordsOfRefusal = (r) => t((r && ownWord(REFUSAL_WORDS, r.code)) || NO_ANSWER);
 async function press(kind) {
   const id = body && body.target && body.target.id;
   const r = await fetchJson(`/api/pod-update/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
@@ -188,7 +202,8 @@ async function stripPress(kind) {
   if (pressing) return;
   pressing = true; said = ''; draw();
   let why = null;
-  try { why = await press(kind); } finally { pressing = false; }
+  let bound = null;
+  try { why = await Promise.race([press(kind), new Promise((r) => { bound = setTimeout(() => r(t(NOT_CONFIRMED)), PRESS_BOUND_MS); })]); } finally { clearTimeout(bound); pressing = false; }   // K6's cure (r7137 (2)): a request that never settles leaves no strip without its button
   if (why) said = why;
   draw();
 }
