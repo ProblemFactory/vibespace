@@ -560,8 +560,9 @@ try {
     const run = async (text, tag, { holdOpen = false } = {}) => {
       const H = path.join(ROOT, `cat-${tag}`), sc = sceneOf({ CAT_HOLD: H }), src = path.join(sc.s.d, 'from', 'big.bin'); fs.writeFileSync(src, BIG);
       const dest = path.join(sc.P, 'big.bin'), op = { done: 0, total: 0, status: 'running' };
-      const open0 = fs.open; let release = () => { }; const opened = new Promise((z) => { release = z; });
-      if (holdOpen) fs.open = function heldOpen(p, ...a) { if (String(p).endsWith('.vs-partial')) { opened.then(() => open0.call(fs, p, ...a)); return; } return open0.call(fs, p, ...a); };
+      const open0 = fs.open; let release = () => { }, landed = () => { }; const opened = new Promise((z) => { release = z; }), openLanded = new Promise((z) => { landed = z; });
+      // the held open's own callback is a fact the scene awaits (the partial MADE), never a count of turns
+      if (holdOpen) fs.open = function heldOpen(p, ...a) { if (String(p).endsWith('.vs-partial')) { const cb = a[a.length - 1]; a[a.length - 1] = (...r) => { try { cb(...r); } finally { landed(); } }; opened.then(() => open0.call(fs, p, ...a)); return; } return open0.call(fs, p, ...a); };
       let res;
       // r6810: with the open held past the answer nothing of the scene keeps the loop alive (the product's bound timer is unref'd by
       // design: it never holds a process): the scene's own ref'd ticker does, until the answer
@@ -574,7 +575,7 @@ try {
         fs.writeFileSync(H, '');   // the held read goes on into its closed pipe
         res = await pending;
         if (holdOpen === 'past-answer') {   // r6810: the open held past the ANSWER (the bound reached): released now — its late close removes the partial
-          release(); for (let k = 0; k < 40 && (fs.existsSync(dest) || fs.readdirSync(sc.P).some((n) => n.includes('.vs-partial'))); k++) await turn();   // the fact awaited, a ceiling of turns
+          release(); await openLanded; for (let k = 0; k < 40 && (fs.existsSync(dest) || fs.readdirSync(sc.P).some((n) => n.includes('.vs-partial'))); k++) await turn();   // the fact awaited, a ceiling of turns
         }
       } finally { fs.open = open0; if (alive) clearInterval(alive); }
       const seen = op.status === 'cancelled' ? 'cancelled' : (res.body && res.body.cancelled) ? 'cancelled' : (res.body && res.body.error) ? 'error' : 'done';   // opSink's own verdict
