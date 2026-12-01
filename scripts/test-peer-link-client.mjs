@@ -50,7 +50,8 @@ const PAIRED = (extra = {}) => () => ({ ok: true, status: 200, body: J({ v: 1, l
 const REFUSED = (code) => () => ({ ok: false, status: 409, body: J({ ok: false, code }) });
 /** a client over a stand-in vault and a stand-in linked VibeSpace; `R.answer` is what the next request gets, `R.locked` locks the vault */
 function rig({ answer = PAIRED(), vault = 'open', dir = null, mod = PC } = {}) {
-  const R = { answer, locked: vault === 'locked', private: false, lands: true, order: [], sent: [], entries: new Map() };
+  const R = { answer, locked: vault === 'locked', private: false, lands: true, order: [], sent: [], entries: new Map(), pending: [], flushers: [] };
+  R.flush = () => { while (R.flushers.length) R.flushers.shift()(); };   // lands 'later': the writes land only when the suite says so
   let k = 0;
   const V = {
     secretPut: (e, s) => { R.order.push('seal'); if (vault === 'refuses') return { ok: false, code: 'vault_locked' }; R.entries.set(e, String(s)); return { ok: true }; },
@@ -59,7 +60,9 @@ function rig({ answer = PAIRED(), vault = 'open', dir = null, mod = PC } = {}) {
     state: () => 'unlocked', secretNames: () => [...R.entries.keys()].map((name) => ({ name })),
   };
   // a writer that writes what the store produces — or, with R.lands false, lands nothing (the store writer's «not yet on disk»)
-  const writer = { dirty: (file, o) => { if (R.lands === false) { try { o.onWritten && o.onWritten(false, new Error('stand-in: not landed')); } catch { } return; } fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, o.produce()); try { o.onWritten && o.onWritten(true); } catch { } }, durable: () => Promise.resolve(R.lands !== false) };
+  const write = (file, o) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, o.produce()); try { o.onWritten && o.onWritten(true); } catch { } };
+  const writer = { dirty: (file, o) => { if (R.lands === false) { try { o.onWritten && o.onWritten(false, new Error('stand-in: not landed')); } catch { } return; } if (R.lands === 'later') { R.pending.push(() => write(file, o)); return; } write(file, o); },
+    durable: () => (R.lands === 'later' ? new Promise((res) => R.flushers.push(() => { const f = R.pending.shift(); if (f) f(); res(true); })) : Promise.resolve(R.lands !== false)) };
   const fenced = async (url, o) => { R.order.push('send'); R.sent.push({ url, ...o }); return R.answer(url, o); };
   R.dir = dir || dataDir(); R.file = path.join(R.dir, PC.FILE_NAME);
   R.client = mod.create({ dataDir: R.dir, wss: { clients: new Set() }, vault: () => (R.locked ? null : V), writer, fenced, now: () => T + 1000, allowPrivate: () => R.private === true, log: quiet, rand: () => Buffer.alloc(32, ++k) });
@@ -237,6 +240,8 @@ const OK_RUN = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out:
   const DM = rig(), callM = doorsOf(MC.load('src/routes/browser-peer-links.js', anchored(PLR_SRC, "app.post('/api/browser/peer-links', async (req, res) => { if (!owner(req, res)) return; try", "app.post('/api/browser/peer-links', async (req, res) => { try", 'no-owner'), 'no-owner'), DM.client);
   await callM('POST /api/browser/peer-links', { authorization: 'Bearer jbt_' + 'made-up' }, { code: codeOf(++dirs), name: 'Branch office' });
   ok(DM.sent.length === 1, 'RED: a copy of «Add» without the owner guard lets a job\'s token pair (the leg above can fail)');
+  const DM2 = rig(), callM2 = doorsOf(MC.load('src/routes/browser-peer-links.js', anchored(PLR_SRC, 'const why = WO.ownerPageWhy(req);', 'const why = null;', 'owner-always'), 'owner-always'), DM2.client);
+  ok((await callM2('GET /api/browser/peer-links', { authorization: 'Bearer jbt_' + 'made-up' })).statusCode === 200, 'RED (r7306 (5)): a copy whose SHARED owner test always passes answers a job\'s token at the doors (the leg above can fail)');
   // MUST 3 — THE AGENT's DOOR takes a conversation's own sign-in only: the one verdict, and its two call sites pinned in the routes
   const A0 = PC.askerRefusal('vsst_' + 'made-up'), AJ = PC.askerRefusal('jbt_' + 'made-up'), AK = PC.askerRefusal('vsak_' + 'made-up'), AN = PC.askerRefusal('');
   ok(A0 === null && [AJ, AK, AN].every((x) => !!x && x.code === 'peer_conversation_only' && /peer-run/.test(x.error)), 'MUST 3: the agent\'s door takes a conversation\'s own token only — a job\'s token, an automation key and no token refused by name, naming the door', { AJ, AK, AN });
@@ -269,11 +274,13 @@ const OK_RUN = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out:
   const S = await linked();
   const orphan = 'peer-link:' + 'deadbeef'.repeat(2);
   S.entries.set(orphan, 'made-up');
-  S.client.list();
+  S.order.length = 0; S.client.list();
+  ok(S.entries.has(orphan) && !S.order.includes('drop'), 'r7306 (4): a list WRITES NOTHING — the sweep never rides a page\'s read', S.order);
+  await S.client.pair(codeOf(++dirs), NAMED);   // an add (the other side answers it as a link this side holds: refused, its own entry dropped)
   S.answer = OK_RUN;
-  ok(!S.entries.has(orphan) && S.entries.size === 1 && (await run(S, ['snapshot'])).ok === true, '(a) at the next unlocked list an entry no row names is dropped; the standing link keeps its own', [...S.entries.keys()]);
+  ok(!S.entries.has(orphan) && S.entries.size === 1 && (await run(S, ['snapshot'])).ok === true, '(a) at the next unlocked add an entry no row names is dropped; the standing link keeps its own', [...S.entries.keys()]);
   const d = dataDir(); fs.writeFileSync(path.join(d, PC.FILE_NAME), '{"links": [to');
-  const H = rig({ dir: d }); H.entries.set(orphan, 'made-up'); H.client.list();
+  const H = rig({ dir: d }); H.entries.set(orphan, 'made-up'); await H.client.pair(codeOf(++dirs), NAMED);
   ok(H.entries.has(orphan), '(a) never while the store is unread: a held store says nothing about which entries its rows name', [...H.entries.keys()]);
   // (f) Remove whose file write failed says what is true, and keeps the entry while the disk may still name it
   const F = await linked();
@@ -283,8 +290,7 @@ const OK_RUN = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out:
   ok(rf.ok === true && rf.written === false && /written again by itself/.test(rf.note) && F.entries.has(fEntry) && !F.client.get(LINK), '(f) Remove whose file write failed: removed here, its file written again by itself — the entry kept while the disk may still name it', rf);
   F.lands = true; F.answer = PAIRED();
   await F.client.pair(codeOf(++dirs), NAMED);
-  F.client.list();
-  ok(!F.entries.has(fEntry) && F.entries.size === 1, '(f) once a later write lands, the removed link\'s entry goes at the next list', [...F.entries.keys()]);
+  ok(!F.entries.has(fEntry) && F.entries.size === 1, '(f) once a later write lands, the removed link\'s entry goes (the sweep rides that landed write)', [...F.entries.keys()]);
   // (d) the name the other person reads is the one the person typed — none typed: refused, nothing sealed or sent; never a host name
   const N = rig();
   const nn = await N.client.pair(codeOf(++dirs), {});
@@ -292,6 +298,37 @@ const OK_RUN = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out:
   const SERVER = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
   ok(nn.code === 'name_needed' && ny.ok === true && N.sent.length === 1 && JSON.parse(N.sent[0].body).name === 'Home desk' && !/browser-peer-client\.js'\)\.create\([^\n]*hostname/.test(SERVER),
     '(d) the name sent is the one the person typed (none typed: refused, nothing sealed or sent); the wiring hands the client no host name', { nn, sent: N.sent.length });
+}
+
+console.log('⑧ THE SMALL FOLLOW (主开发 r7306)');
+{
+  // (2) a write in flight is owed from its START: a press in that window sweeps nothing the disk may still name
+  const P2 = await linked(); const e1 = [...P2.entries.keys()][0];
+  P2.lands = 'later';
+  const rm = P2.client.remove(LINK);
+  const pr = P2.client.pair(codeOf(++dirs), NAMED);
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  const keptInWindow = P2.entries.has(e1);
+  P2.flush();
+  const [rmA] = await Promise.all([rm, pr]);
+  ok(keptInWindow && rmA.ok === true && rmA.written === true && !P2.entries.has(e1), 'r7306 (2): a write is owed from its start — a press while a removal\'s write is in flight sweeps nothing the disk may still name; the entry goes once that write lands', { keptInWindow, rmA, entries: [...P2.entries.keys()] });
+  const M2 = await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, '  function land() {\n    writeOwed = true;', '  function land() {', 'owed-late'), 'owed-late') });
+  const m1 = [...M2.entries.keys()][0];
+  M2.lands = 'later';
+  const rmM = M2.client.remove(LINK), prM = M2.client.pair(codeOf(++dirs), NAMED);
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  const keptM = M2.entries.has(m1); M2.flush(); await Promise.all([rmM, prM]);
+  ok(!keptM, 'RED: a copy that marks the write owed only after it fails sweeps the entry in that window (the leg above can fail)');
+  // (3) the pairing's 2xx that cannot be read: the outcome is unknown, a NEW code — never «another version»
+  const U = rig({ answer: () => ({ ok: true, status: 200, body: '{"v":1,"li', cut: true }) });
+  const u1 = await U.client.pair(codeOf(++dirs), NAMED);
+  U.answer = () => ({ ok: true, status: 200, body: 'not json' });
+  const u2 = await U.client.pair(codeOf(++dirs), NAMED);
+  ok(u1.code === 'outcome_unknown' && /cut/.test(u1.error) && /NEW code/.test(u1.error) && u2.code === 'outcome_unknown' && /could not be read/.test(u2.error) && U.entries.size === 0 && !fs.existsSync(U.file),
+    'r7306 (3): a pairing answer cut at its bound or not readable — the outcome is unknown, ask for a NEW code; nothing kept here', { u1, u2 });
+  // (6) the missing name is said by its code with the page's own words
+  const PAGE = fs.readFileSync(path.join(REPO, 'src/lib/browser-peer-links.js'), 'utf8');
+  ok(PAGE.includes("r && r.code === 'name_needed' ? t('Type the name its owner will see for this VibeSpace.')"), 'r7306 (6): the missing name is said by its code with the page\'s own words (zh / ja rows), never the hub\'s English handed to the dictionary');
 }
 
 report();

@@ -62,7 +62,8 @@ function openAddDialog(onAdded) {
     const r = await post('/api/browser/peer-links', { code, name: nameInput.value.trim() });
     adding = false;
     if (r && r.ok) { showToast(t('Linked: {name}', { name: r.link && r.link.name })); shell.close?.(); onAdded?.(); return; }
-    said.textContent = r && r.error ? t(r.error) : t('That VibeSpace could not be linked.');
+    // r7306 (6): the missing name is said by its CODE with this page's words — never the hub's English handed to the dictionary
+    said.textContent = r && r.code === 'name_needed' ? t('Type the name its owner will see for this VibeSpace.') : r && r.error ? t(r.error) : t('That VibeSpace could not be linked.');
     spent = !!(r && r.code === 'outcome_unknown');   // the code is single use: a NEW code is needed — the words say so
     says.refresh();
   }

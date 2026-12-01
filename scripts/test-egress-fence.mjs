@@ -94,7 +94,14 @@ try {
     const REPO2 = path.resolve(new URL('..', import.meta.url).pathname), MC2 = mutantCopies('egress-fence-network', REPO2);
     const src2 = fs.readFileSync(path.join(REPO2, 'src/egress-fence.js'), 'utf8');
     const mut2 = MC2.load('src/egress-fence.js', anchored(src2, "  if (allowPrivate === 'network') for (const a of all) {", "  if (false) for (const a of all) {", 'network-as-true'), 'network-as-true');
-    ok((await mut2.resolveOnce('svc.example.test', { allowPrivate: 'network', lookup: lk('127.0.0.1') })).ok === true, 'RED: a copy reading «network» as «true» reaches this machine (the leg above can fail)'); }
+    ok((await mut2.resolveOnce('svc.example.test', { allowPrivate: 'network', lookup: lk('127.0.0.1') })).ok === true, 'RED: a copy reading «network» as «true» reaches this machine (the leg above can fail)');
+    // 主开发 r7306 (1): the families addressVerdict unwraps — 6to4, Teredo (server and client), the local-use translator's prefix (whole)
+    const fam = ['64:ff9b:1::a9fe:a9fe', '2002:a9fe:a9fe::1', '2002:7f00:1::1', '2001:0:a9fe:a9fe::1', '2001:0:4136:e378:8000:63bf:80ff:fffe'].map((a) => EF.machineVerdict(a));
+    const famOk = ['2002:c633:6401::1', '2001:0:4136:e378:8000:63bf:3fff:fdd2'].map((a) => EF.machineVerdict(a));
+    ok(fam.every((x) => typeof x === 'string') && famOk.every((x) => x === null), 'r7306 (1): «network» judges what the 6to4, Teredo and local-use translator forms carry — this machine or its link inside one is refused; a public one is not', { fam, famOk });
+    const src3 = fs.readFileSync(path.join(REPO2, 'src/egress-fence.js'), 'utf8');
+    const mut3 = MC2.load('src/egress-fence.js', anchored(src3, "  if (g[0] === 0x2002) return machineVerdict(v4(g[1], g[2]));\n", '', 'no-6to4'), 'no-6to4');
+    ok(mut3.machineVerdict('2002:a9fe:a9fe::1') === null, 'RED: a copy that does not unwrap 6to4 admits a link-local address inside it (the leg above can fail)'); }
 } catch (e) { fail++; console.error('  ✗ threw:', e.stack || e.message); }
 finally { for (const s of [okSrv, second, redir, silent, huge, notFound]) { try { s.closeAllConnections && s.closeAllConnections(); s.close(); } catch { } } }
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);

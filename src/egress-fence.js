@@ -71,6 +71,11 @@ function machineVerdict(ip) {
   if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return machineVerdict(v4(g[6], g[7]));
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return machineVerdict(v4(g[6], g[7]));
   if (g.slice(0, 4).every((x) => x === 0) && g[4] === 0xffff && g[5] === 0) return machineVerdict(v4(g[6], g[7]));
+  // 主开发 r7306 (1): the SAME families addressVerdict unwraps — the local-use translator's prefix refused whole (RFC 8215), 6to4 by its
+  // IPv4, Teredo by its server AND its de-obfuscated client
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return `${s} is a local-use NAT64 address`;
+  if (g[0] === 0x2002) return machineVerdict(v4(g[1], g[2]));
+  if (g[0] === 0x2001 && g[1] === 0) return machineVerdict(v4(g[2], g[3])) || machineVerdict(v4(~g[6] & 0xffff, ~g[7] & 0xffff));
   if (g.every((x) => x === 0) || (g.slice(0, 7).every((x) => x === 0) && g[7] === 1)) return `${s} is this machine`;
   if ((g[0] & 0xffc0) === 0xfe80) return `${s} is a link-local address`;
   return null;

@@ -112,13 +112,15 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   let writeOwed = false;            // r7199 (a) / (f): a write not yet on disk — the disk may still name an entry memory no longer does
   const inFlight = new Set();       // r7199 (1): the entries an add in flight has sealed (no row names them yet)
   function land() {
+    writeOwed = true;   // r7306 (2): owed from the write's START — nothing is swept while the disk may still name a row memory dropped
     try {
       W().dirty(FILE, { name: 'peer-link-copies.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), produce: docOf, onWritten: (ok, e) => { if (ok) writeOwed = false; else if (e && e.code === 'EEXIST') hold.appeared(); } });
-      return Promise.resolve(W().durable(FILE)).then((ok) => { if (ok === false) writeOwed = true; return ok !== false; }, () => { writeOwed = true; return false; });
+      // r7306 (4): the sweep rides a write that LANDED (an add, a remove) — never a page's read
+      return Promise.resolve(W().durable(FILE)).then((ok) => { if (ok === false) { writeOwed = true; return false; } sweepOrphans(V()); return true; }, () => { writeOwed = true; return false; });
     } catch (e) { writeOwed = true; try { log.warn(`[peer-links] not handed to the store writer (${e && e.message}) — kept in memory`); } catch { } return Promise.resolve(false); }
   }
   /** r7199 (a): an entry of this kind that no row names (a hub that died between the seal and the row; a removed link once its file is
-   *  on disk) is dropped at the next unlocked add or list — never while the store is unread or a write is owed (the disk may still name
+   *  on disk) is dropped at the next unlocked add or landed write (r7306 (4): never at a read) — never while the store is unread or a write is owed (the disk may still name
    *  it), never one an add in flight holds */
   function sweepOrphans(v) {
     if (!v || unread() || writeOwed || typeof v.secretNames !== 'function') return 0;
@@ -181,7 +183,9 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
       return refused((r && r.code) || 'pair_refused', `${d.host} could not be reached (${(r && r.error) || 'no answer'}) — nothing was linked`);   // the fence's own code and words
     }
     let j = null; try { j = JSON.parse(r.body); } catch { j = null; }
-    if (!isObj(j) || j.v !== PL.V || !GM.PEER_LINK_RE.test(String(j.link || '')) || rows.has(j.link)) { drop(); return refused('v_unknown', PL.wordsOf('v_unknown').key); }
+    // r7306 (3): a 2xx this side cannot read may carry a row the other side made: the outcome is unknown, and the code is spent
+    if (!isObj(j)) { drop(); return refused('outcome_unknown', `${r.cut ? 'The other VibeSpace\'s answer passed its bound and was cut' : 'The other VibeSpace\'s answer could not be read'}: whether the link was made is unknown. Nothing was kept here. The code works once — ask its owner for a NEW code to try again.`); }
+    if (j.v !== PL.V || !GM.PEER_LINK_RE.test(String(j.link || '')) || rows.has(j.link)) { drop(); return refused('v_unknown', PL.wordsOf('v_unknown').key); }
     const row = { id: j.link, name: str(j.name, PL.NAME_MAX) || d.m, address: d.u, asks: listOf(j.asks).filter((a) => PL.ASKS.includes(a)), verbs: listOf(j.verbs), limits: isObj(j.limits) ? j.limits : {}, addedAt: now(), entry, last: null };
     rows.set(row.id, row); sync.set(row.id, pub(row));
     const landed = await land();
@@ -245,7 +249,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
       const name = toAgentText(r.name, { kind: 'line' });
       return a.ok ? { link: r.id, name, rows: a.profiles || [] } : { link: r.id, name, code: a.code, error: a.error };
     })),
-    list: () => { sweepOrphans(V()); return { links: [...rows.values()].map(pub), ...(unread() ? { unread: unread() } : {}) }; },
+    list: () => ({ links: [...rows.values()].map(pub), ...(unread() ? { unread: unread() } : {}) }),   // r7306 (4): a read writes nothing
     get: (id) => { const r = rows.get(String(id)); return r ? pub(r) : null; },
     health: () => ({ readable: !unread(), rows: rows.size, unreadable: kept.length }),
     sync, file: FILE,
