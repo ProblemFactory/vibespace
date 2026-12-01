@@ -163,8 +163,13 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     return { ok: landed, removed: r.id, ...(landed ? {} : { code: 'not_written' }), note: `${r.name} keeps its row until its owner ends it` };
   }
 
-  /** ONE ASK of the linked VibeSpace (judged here first; nothing is sent on a local refusal) */
-  async function ask(id, what, { conversation, profile = null, argv = null } = {}) {
+  /** ONE ASK of the linked VibeSpace (judged here first; nothing is sent on a local refusal). Its answer goes to an agent: a refusal's
+   *  words name the other side by ITS name, so the whole sentence passes the belt here */
+  async function ask(id, what, opts = {}) {
+    const a = await askOnce(id, what, opts);
+    return a && a.ok === false ? { ...a, error: toAgentText(String(a.error || ''), { kind: 'line' }) } : a;
+  }
+  async function askOnce(id, what, { conversation, profile = null, argv = null } = {}) {
     const r = rows.get(String(id));
     if (!r) return refused('no_such_link', 'no linked VibeSpace by that handle');
     if (!PL.ASKS.includes(what) || !r.asks.includes(what)) return refused('peer_ask_unstated', `${r.name} did not state that it answers «${what}»: nothing was asked`);
@@ -193,6 +198,13 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
 
   return {
     decode, add, remove, ask, handleOf,
+    /** `vibespace-browser profiles`: every link that stated `browser.profiles`, asked once each (the reply bound, side by side) — POINTER
+     *  rows (the belted lines), or that link's refusal by its belted name */
+    linkedProfiles: (conversation) => Promise.all([...rows.values()].filter((r) => r.asks.includes('browser.profiles')).map(async (r) => {
+      const a = await ask(r.id, 'browser.profiles', { conversation });
+      const name = toAgentText(r.name, { kind: 'line' });
+      return a.ok ? { link: r.id, name, rows: a.profiles || [] } : { link: r.id, name, code: a.code, error: a.error };
+    })),
     list: () => ({ links: [...rows.values()].map(pub), ...(unread() ? { unread: unread() } : {}) }),
     get: (id) => { const r = rows.get(String(id)); return r ? pub(r) : null; },
     health: () => ({ readable: !unread(), rows: rows.size, unreadable: kept.length }),

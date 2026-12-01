@@ -11,7 +11,7 @@
 //                                            its row until its owner ends it (said)
 const WO = require('../write-origin.js');
 
-const STATUS = Object.freeze({ vault_locked: 409, peer_links_unread: 503, too_many_links: 409, no_such_link: 404, not_written: 503, outcome_unknown: 502, too_old: 502, not_sealed: 503, not_minted: 500, v_unknown: 502 });
+const STATUS = Object.freeze({ vault_locked: 409, peer_links_unread: 503, too_many_links: 409, no_such_link: 404, not_written: 503, outcome_unknown: 502, too_old: 502, not_sealed: 503, not_minted: 500, v_unknown: 502, pair_refused: 502, unreachable: 502 });
 
 function register(app, { client } = {}) {
   const owner = (req, res) => {

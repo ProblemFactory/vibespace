@@ -1815,10 +1815,16 @@ function agentDigest(k, f) {
 }
 /** The asking conversation's admission facts (the ONE shape every agent view takes). */
 const agentFactsOf = (f) => ({ browserKey: f.browserKey, taskIds: f.taskIds, inheritedTaskIds: f.inheritedTaskIds || [], groupsUnreadable: f.groupsUnreadable, ...(Array.isArray(f.conversationKeys) ? { conversationKeys: f.conversationKeys } : {}), ...(typeof f.nameOf === 'function' ? { nameOf: f.nameOf } : {}) });   // lane grants-unify: + the keys the store names it by
-router.get('/api/agent/browser/profiles', (req, res) => {
+router.get('/api/agent/browser/profiles', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
-  try { res.json({ ...agentDigest(k, f), me: k.statusFor(f.browserKey) }); } catch (e) { fail(res, e); }
+  // row B-98ea lane B: a linked VibeSpace's profiles as POINTER rows — asked only at this verb, and only for a conversation's own
+  // token (a job's or an automation's never makes this side ask the other one)
+  let linked = null;
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || '';
+  const asker = peerClient && token.startsWith('vsst_') ? askerOf(req) : null;
+  if (asker && asker.session) { try { linked = await peerClient.linkedProfiles(peerConversationOf(asker)); } catch { linked = null; } }
+  try { res.json({ ...agentDigest(k, f), me: k.statusFor(f.browserKey), ...(linked && linked.length ? { linked } : {}) }); } catch (e) { fail(res, e); }
 });
 router.post('/api/agent/browser/use', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
@@ -1927,6 +1933,8 @@ function displayNoteOf(browser, since) {
 let peerClient = null;
 function setPeerClient(c) { peerClient = c || null; }
 const PEER_STATUS = Object.freeze({ no_such_link: 404, vault_locked: 409, peer_ask_unstated: 409, peer_verb_refused: 403, no_link_secret: 409, outcome_unknown: 502, unreachable: 502 });
+/** row B-98ea lane B: the asking conversation as the linked VibeSpace is told it — its key and its name (the other side cuts both) */
+const peerConversationOf = (f) => ({ key: String((f.conversationKeys || [])[0] || ''), name: String((f.session && (f.session.title || f.session.name)) || '') });
 router.post('/api/agent/browser/peer-run', async (req, res) => {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || '';
   if (!token.startsWith('vsst_')) return res.status(403).json({ ok: false, code: 'peer_conversation_only', error: 'only a conversation\'s own token asks a linked VibeSpace: POST /api/agent/browser/peer-run refuses a job\'s token, an automation key and any other bearer' });
@@ -1936,8 +1944,7 @@ router.post('/api/agent/browser/peer-run', async (req, res) => {
   const h = peerClient.handleOf(req.body && req.body.handle);
   if (!h) return res.status(400).json({ ok: false, code: 'not_a_peer_handle', error: 'a linked profile is named peer:<link>/<profile>' });
   const argv = Array.isArray(req.body && req.body.argv) ? req.body.argv.map(String) : [];
-  const conversation = { key: String((f.conversationKeys || [])[0] || ''), name: String((f.session && (f.session.title || f.session.name)) || '') };
-  let a; try { a = await peerClient.ask(h.link, 'browser.run', { conversation, profile: h.profile, argv }); } catch (e) { a = { ok: false, code: 'unreachable', error: (e && e.message) || 'the ask broke off' }; }
+  let a; try { a = await peerClient.ask(h.link, 'browser.run', { conversation: peerConversationOf(f), profile: h.profile, argv }); } catch (e) { a = { ok: false, code: 'unreachable', error: (e && e.message) || 'the ask broke off' }; }
   res.status(a && a.ok ? 200 : (PEER_STATUS[a && a.code] || 409)).json(a);
 });
 router.post('/api/agent/browser/resolve', async (req, res) => {

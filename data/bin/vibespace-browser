@@ -1562,7 +1562,14 @@ async function runOursPage(cls, { r, head, profileId, wantsJson }) {
 
   if (verb === 'profiles') {
     const r = await call('GET', '/api/agent/browser/profiles');
-    if (!r.profiles.length) { console.log('no browser profiles yet — `vibespace-browser new <label>` creates one every conversation of the user\'s can use.'); return; }
+    // row B-98ea lane B: a linked VibeSpace's profiles — POINTER rows, the hub's belted lines (a command on one: --profile <its handle>)
+    const printLinked = () => {
+      for (const l of r.linked || []) {
+        if (l.error) { console.log(`  ${l.name} (linked VibeSpace): ${l.error}${l.code ? ` [${l.code}]` : ''}`); continue; }
+        for (const row of l.rows || []) console.log(`  ${row.line}`);
+      }
+    };
+    if (!r.profiles.length) { console.log('no browser profiles yet — `vibespace-browser new <label>` creates one every conversation of the user\'s can use.'); printLinked(); return; }
     const mine = new Map((r.me?.attachments || []).map((a) => [a.profileId, a]));
     for (const p of r.profiles) {
       const leases = r.leases.filter((l) => l.profileId === p.id);
@@ -1577,6 +1584,7 @@ async function runOursPage(cls, { r, head, profileId, wantsJson }) {
       console.log(`${a ? (a.isDefault ? '*' : '+') : ' '} ${p.label}  (${p.id})${a ? '  handle: ' + a.alias : ''}  ${p.provider}${p.host ? ' on ' + p.host : ''}${p.cdpPort ? ' cdp:' + p.cdpPort : ''}${p.legacy ? '  [legacy shared]' : (p.mediated ? '  [separate tabs, mediated]' : '')}  used by: ${usedBy}  browser: ${b ? b.state : 'not running'}  attached: ${leases.length}${p.proxy ? '  proxy: ' + p.proxy : ''}`);
     }
     console.log(`(${r.cap.used}/${r.cap.cap} browsers running; * = my default, + = attached${r.floor && !r.floor.sharedProfiles ? '; shared profiles need the browser CLI ' + r.floor.floor + ' or newer — ' + (r.floor.installed || 'none') + ' is installed, so your tab is not pinned on a shared profile' : ''})`);
+    printLinked();
     return;
   }
 
