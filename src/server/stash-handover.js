@@ -569,7 +569,7 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     // r6893 (1): an original a LATER hand-over already delivered from memory (its record holds the same id, not restored) is not put back;
     // one a turn's own injection took from memory before this start is not seen here — it may come a second time (a duplicate, never a loss)
     const deliveredLater = (rec) => { const ids = new Set(); for (const r of delivered.values()) if (r !== rec && !r.restored && Array.isArray(r.msg)) for (const m of r.msg) if (m && m.sid) ids.add(m.sid); return ids; };
-    for (const rec of owed) { const copy = rec.msg, later = deliveredLater(rec), back = copy.filter((m) => !(m && m.sid && later.has(m.sid))); skipped += copy.length - back.length; if (back.length) { const c0 = typeof d.stashCount === 'function' ? d.stashCount(rec.cid) : null; const k = d.restoreStash(rec.cid, back); n += c0 != null ? Math.max(0, d.stashCount(rec.cid) - c0) : k; } keepMsgUntilLanded(rec, copy, d); }   // r6934 (1): what was really PUSHED (the list's own count before and after; it skips an id it holds)
+    for (const rec of owed) { const copy = rec.msg, later = deliveredLater(rec), back = copy.filter((m) => !(m && m.sid && later.has(m.sid))); skipped += copy.length - back.length; if (back.length) { const c0 = typeof d.stashCount === 'function' ? d.stashCount(rec.cid) : null; const k = d.restoreStash(rec.cid, back, { keptBy: 'handover' }); n += c0 != null ? Math.max(0, d.stashCount(rec.cid) - c0) : k; } keepMsgUntilLanded(rec, copy, d); }   // r6934 (1): what was really PUSHED (the list's own count before and after; it skips an id it holds)
     persistDelivered(); changed();
     const heldNow = typeof d.stashHeld === 'function' && !!d.stashHeld();
     // r6934 (3): «may come a second time» only when one WAS put back — an original a turn of the last life took (the list held or failing
@@ -879,9 +879,9 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
       if (d && typeof d.stashFor === 'function') {
         // r3772 (must 1): the same frame for the same hand-over already kept (a Stop AND a queue removal both report it) — handled, kept once
         try { if (typeof d.stashPeek === 'function' && d.stashPeek(cid).some((x) => x && x.about && x.about.handover === m[1] && String(x.text || '').trim() === echoed.trim())) { log.log?.(`[stash] ${cid}: hand-over ${m[1]}'s frame echoed again while the memory is held — already kept, kept once`); return 1; } } catch { /* the peek is a belt: a failed one keeps the frame again, judged at the lift */ }
-        try { d.stashFor(cid, { source: 'agent', kind: (meta && meta.kind) || null, fromName: (meta && typeof meta.fromName === 'string' && meta.fromName) || FROM_NAME, text: echoed, about: { handover: m[1] } }); }   // r3772 (should): the wrapper's own sender label, as the release's re-stash
+        let st = null; try { st = d.stashFor(cid, { source: 'agent', kind: (meta && meta.kind) || null, fromName: (meta && typeof meta.fromName === 'string' && meta.fromName) || FROM_NAME, text: echoed, about: { handover: m[1] } }); }   // r3772 (should): the wrapper's own sender label, as the release's re-stash
         catch (e) { log.warn?.(`[stash] ${cid}: a frame naming hand-over ${m[1]} could not be kept while the hand-over memory is held (${(e && e.message) || e}) — stashed as itself`); return 0; }
-        log.log?.(`[stash] ${cid}: a frame names hand-over ${m[1]} while the memory of delivered hand-overs cannot be read — kept as itself, not handed out, until it reads`);
+        log.log?.(`[stash] ${cid}: a frame names hand-over ${m[1]} while the memory of delivered hand-overs cannot be read — kept as itself, not handed out, until it reads${st && st.stored === false ? ` — in memory only, not on disk yet (${st.why || 'the list did not land it'})` : ''}`);   // U5 (r6989): what stashFor answered
         return 1;
       }
     }
@@ -899,7 +899,7 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     // (`rec.msg` emptied at once); a throw of the jobs store AFTER them leaves its notifications OWED (put back on the jobs store's own road,
     // by job and instant — never twice) and the frame is taken out for what came back; only a restore where NOTHING landed throws to the
     // caller (the frame then goes as itself: it carries them all)
-    if (rec.msg.length && d && typeof d.restoreStash === 'function') { const copy = rec.msg; k += d.restoreStash(cid, copy); keepMsgUntilLanded(rec, copy, d); }   // U1 (r6888): the originals leave this record only on the list's landing
+    if (rec.msg.length && d && typeof d.restoreStash === 'function') { const copy = rec.msg; k += d.restoreStash(cid, copy, { keptBy: 'handover' }); keepMsgUntilLanded(rec, copy, d); }   // U1 (r6888): the originals leave this record only on the list's landing
     const jm = jobsReady();
     let jobsThrew = null;
     if (rec.jobs.length && jm && typeof jm.restoreNotifs === 'function') {

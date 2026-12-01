@@ -94,7 +94,7 @@ const stops = (r) => r.said.filter((l) => /the stop came while the memory/.test(
 const CATCH_U3 = "    catch (e) { memFailed(e); return false; }\n";
 const ONCE_U3 = "    if (!memFailing) {\n      memFailing = { at: now(), n: 0, code };\n";
 const PACE_U3 = "    if (held > HOLD_BOUND_MS) memRetryEvery = Math.min(memRetryEvery * 2, MEM_RETRY_CAP_MS);   // slow storage: not asked again at the same pace\n";
-const COUNT_U3 = "if (back.length) { const c0 = typeof d.stashCount === 'function' ? d.stashCount(rec.cid) : null; const k = d.restoreStash(rec.cid, back); n += c0 != null ? Math.max(0, d.stashCount(rec.cid) - c0) : k; }";
+const COUNT_U3 = "if (back.length) { const c0 = typeof d.stashCount === 'function' ? d.stashCount(rec.cid) : null; const k = d.restoreStash(rec.cid, back, { keptBy: 'handover' }); n += c0 != null ? Math.max(0, d.stashCount(rec.cid) - c0) : k; }";
 const FIRST_U3 = "    if (h && h.error && !h.held && !h.owed && typeof d.afterStashWrite === 'function') { d.afterStashWrite(() => { if (!closed && memFailing) memRetryWrite(); }); return; }   // the list first, while ITS last write FAILED (r6960: not a write merely owed; a held list writes nothing: no wait)\n";
 
 console.log('R1 a failed record write heals on its own clock');

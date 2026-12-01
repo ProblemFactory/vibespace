@@ -125,18 +125,19 @@ function create({ activeSessions, getDeliver = () => null, getGroups = () => nul
       // and the set it handed is forgotten ({X} → {} → {X} is a leave and a join — 15:30Z item 2). A sweep in which any
       // reading failed touches no slot at all: a reading not taken says nothing and ends nothing (item 3)
       const d = getDeliver();
-      let senders = 0;
+      let senders = 0, memOnly = 0;   // U5 (r6989): both numbers — on disk, and in memory only (never a sum read as «delivered»)
       if (d && typeof d.stashSlot === 'function' && !failed) {
         for (const [sender, list] of bySender) {
           if (typeof groups.endedOf === 'function' && groups.endedOf(sender)) continue;
           list.sort((a, b) => a.oldest - b.oldest);
           const text = WW.senderEntry(list.map((e) => ({ name: e.name, n: e.n, oldestText: OF.when(e.oldest), openedText: e.openedAt ? OF.when(e.openedAt) : null, card: e.card })));
-          try { if (d.stashSlot(sender, SLOT, { source: 'agent', fromName: 'VibeSpace', text }, { set: list.map((e) => e.cid) }).filed) senders++; } catch (e) { say(`[wait-watch] the waiting entry for ${sender} was not stored — ${e && e.message}`); }
+          try { const r = d.stashSlot(sender, SLOT, { source: 'agent', fromName: 'VibeSpace', text }, { set: list.map((e) => e.cid) }); if (r.filed) { senders++; if (r.stored === false) memOnly++; } } catch (e) { say(`[wait-watch] the waiting entry for ${sender} was not stored — ${e && e.message}`); }
           await new Promise((r) => setImmediate(r));   // one sender at a time: its times through owner-facts.when are a slice each (the 20 ms law)
         }
         for (const sender of typeof d.slotHolders === 'function' ? d.slotHolders(SLOT) : []) if (!bySender.has(sender)) { try { d.stashSlot(sender, SLOT, null, { forget: true }); } catch { } }
       }
-      return { looked, reads, senders, failed };
+      if (memOnly) say(`[wait-watch] the waiting entries filed this sweep: ${senders - memOnly} on disk, ${memOnly} in memory only (the list's write did not land) — none of them delivered yet`);
+      return { looked, reads, senders, onDisk: senders - memOnly, memOnly, failed };   // `senders` as at the release (filed); its two parts beside it
     } finally { sweeping = false; }
   }
   function start() { if (timer) return; const tick = () => { sweep().catch((e) => say('[wait-watch] sweep failed: ' + (e && e.message))).finally(() => { timer = setTimer(tick, WW.TICK_MS); if (timer && timer.unref) timer.unref(); }); }; timer = setTimer(tick, WW.TICK_MS); if (timer && timer.unref) timer.unref(); }
