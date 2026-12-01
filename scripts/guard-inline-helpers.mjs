@@ -19,7 +19,8 @@
 //      and && / || / ?: made of those) in place — an && operand that is not the last (a GATE: its truthiness only decides
 //      whether the chain goes on) through the shared checker's gateOf (r3179), every other one — through THE GUARDED COERCION
 //      of the shared checker (scripts/lib/check.mjs
-//      verdictOf, imported on the file's last code line: no line moves) around each operand of an && / || chain (each branch
+//      verdictOf, imported WHERE THE FILE's IMPORTS STAND, on a line of its own — B-1747, 主开发 r6811 / r6852: a blank line there
+//      is taken, else every later line moves by one) around each operand of an && / || chain (each branch
 //      of a ?:) that is not one, so a comparison never stands under a call. NEVER A PLAIN `!!( … )` (the coordinator's r1347:
 //      it would make every vacuous leg of the tree invisible for good): a PROMISE or a FUNCTION handed as a verdict now FAILS,
 //      red by name, so the applied tree's first run LISTS the vacuous legs it held; any other value coerces as !! would (a
@@ -297,8 +298,10 @@ export function callPos(node, parent, wrapped = null, coerce = VERDICT) {
 
 // ── 3. the condition's shape, by its operator (never by a name or a method: those are wrapped) ─────────────────────────────
 // THE WRAP (the coordinator's r1347): scripts/lib/check.mjs verdictOf — the GUARDED coercion, never a plain `!!( … )`: a
-// thenable or a function handed as a verdict fails red by name, any other value coerces as !!value. Its import goes on the
-// file's last code line (an import is hoisted: no line moves); `Boolean(x)` and `verdictOf(x)` are booleans by their call.
+// thenable or a function handed as a verdict fails red by name, any other value coerces as !!value. Its import goes WHERE THE
+// FILE's IMPORTS STAND, on a line of its own (importPlace — B-1747, 主开发 r6811 / r6852: on the file's last code line, the
+// release's place, a suite that reads its own import lines never saw it: test-writer-sweep's copy died on the hosted proof);
+// `Boolean(x)` and `verdictOf(x)` are booleans by their call.
 // A file that binds its own `verdictOf` imports it as VERDICT_ALIAS; only the name a file imports from the shared checker (or
 // `Boolean`) is a coercion there — never a person's own function of that name.
 export const VERDICT = 'verdictOf', VERDICT_ALIAS = 'verdictOfGuard';
@@ -318,6 +321,31 @@ export const importText = (file = '', after = '', name = VERDICT, { verdict = tr
   const spec = [...(verdict ? [v === VERDICT ? VERDICT : `${VERDICT} as ${v}`] : []), ...(gate ? [g === GATE ? GATE : `${GATE} as ${g}`] : [])];
   return `${after === ';' ? ' ' : ';'}import { ${spec.join(', ')} } from '${String(file).startsWith('lib/') ? './check.mjs' : './lib/check.mjs'}';`;
 };
+// the import as a statement of its own (no separator before it): it stands on a line of its own
+export const importStatement = (file = '', name = VERDICT, opts = {}) => importText(file, ';', name, opts).slice(1);
+// B-1747 (主开发 r6811 / r6852): WHERE THE FILE's IMPORTS STAND — the START of the line after the last top-level import's line
+// (never an end of line: a line comment's span runs to its newline, and never on another statement's line). A BLANK line there is
+// TAKEN (the import fills it: no line moves); else the import is a new line and every later line moves by one (`addsLine`). A
+// file with no import: the line of its first statement, a blank line just above it taken the same way. Where that line start
+// lies inside a text span (a template or a block comment running on), the import goes right after the last import (or right
+// before the first statement), still opening a line of its own. → { at, text, addsLine, took }
+export function importPlace(src, code, statement) {
+  const body = code.ast.body, imps = body.filter((n) => n.type === 'ImportDeclaration');
+  const blankAt = (i) => i < src.length && src[i] === '\n' && !code.inside(i);   // an EMPTY line starts at i
+  if (imps.length) {
+    const last = imps[imps.length - 1], nl = src.indexOf('\n', last.end);
+    if (nl < 0) return { at: src.length, text: '\n' + statement, addsLine: true, took: false };
+    const ls = nl + 1;
+    if (ls >= src.length) return { at: src.length, text: statement + '\n', addsLine: true, took: false };
+    if (code.inside(ls)) return { at: last.end, text: '\n' + statement, addsLine: true, took: false };
+    if (blankAt(ls)) return { at: ls, text: statement, addsLine: false, took: true };
+    return { at: ls, text: statement + '\n', addsLine: true, took: false };
+  }
+  const first = body[0], ls = src.lastIndexOf('\n', first.start - 1) + 1;
+  if (ls >= 1 && blankAt(ls - 1) && (ls - 1 === 0 || src[ls - 2] === '\n')) return { at: ls - 1, text: statement, addsLine: false, took: true };
+  if (code.inside(ls)) return { at: first.start, text: statement + '\n', addsLine: true, took: false };
+  return { at: ls, text: statement + '\n', addsLine: true, took: false };
+}
 // every name the file BINDS anywhere (declarations, parameters, imports, catch parameters, class / function names), with HOW
 // MANY TIMES (r3293 (3), the reader's find): an import and a nested `const gateOf = …` are two bindings — the name is not the
 // import's alone, so a wrap written in that block would call the block's function
@@ -501,13 +529,13 @@ export function planFile(src, { C, acorn, file = '' }) {
       res.wraps.push({ line: lineAt(c.node.start), name: d.name, cond: text(cond).replace(/\s+/g, ' ').slice(0, 80), pieces: ws.length, gates: ws.filter((w) => w[2] === 'gate').length });
     }
   }
-  // the coercion's import, once, on the file's last code line (hoisted: no line moves) — or the one an earlier run put there
-  // (r3179: exactly the names its wraps use — a verdict, a gate, or both — and only the ones an earlier run did not import)
+  // the coercion's import, once, WHERE THE FILE's IMPORTS STAND on a line of its own (importPlace, B-1747) — or the one an earlier
+  // run put there (r3179: exactly the names its wraps use — a verdict, a gate, or both — and only the ones an earlier run did not import)
   const needV = res.edits.some((e) => e.kind === 'wrap-open' && e.role !== 'gate') && !(ours && ours.local);
   const needG = res.edits.some((e) => e.kind === 'wrap-open' && e.role === 'gate') && !(ours && ours.gate);
   if ((needV || needG) && code.ast.body.length) {
-    const end = code.ast.body[code.ast.body.length - 1].end;
-    res.edits.push({ at: end, len: 0, text: importText(file, src[end - 1], NM, { verdict: needV, gate: needG }), kind: 'import' });
+    const place = importPlace(src, code, importStatement(file, NM, { verdict: needV, gate: needG }));
+    res.edits.push({ at: place.at, len: 0, text: place.text, kind: 'import', addsLine: place.addsLine, took: place.took });
     res.imported = { verdict: needV ? coerce : null, gate: needG ? gate : null };   // what THIS run imports, under which names
   }
   for (const [d, [kind, where]] of left) res.left.push({ name: d.name, line: d.line, kind, why: kind + where });
@@ -534,13 +562,25 @@ export function applyEdits(src, edits) {
 export function selfCheck(src, out, plan, { C, acorn, W = null }) {
   const why = [], notes = [], es = [...plan.edits].sort(insertionOrder), L = lineIndex(src);
   const nl = (s) => s.split('\n').length;
-  if (nl(out) !== nl(src)) why.push(`the line count moved (${nl(src)} → ${nl(out)})`);
+  // B-1747: the ONE line a run may add is its import's own (a blank line taken adds none); every other edit stays on its line
+  const imp = es.find((e) => e.kind === 'import') || null, added = imp && imp.addsLine ? 1 : 0;
+  if (es.some((e) => e.kind !== 'import' && e.text.includes('\n')) || (imp && (imp.text.match(/\n/g) || []).length !== added)) why.push('an edit other than the import\'s own line adds a line');
+  if (nl(out) !== nl(src) + added) why.push(`the line count moved (${nl(src)} → ${nl(out)}${added ? ', its import\'s line aside' : ''})`);
   if (es.some((e) => e.len)) why.push('an edit replaces text: the tool only inserts');
   if (applyEdits(src, es) !== out) why.push('the text written is not the plan applied');
   const code = plan.code || readCode(src, acorn);
   if (code.ok) for (const e of es) if (code.inside(e.at)) why.push(`an edit inside a string, a template's text, a regex or a comment at line ${L(e.at)}`);
   const back = readCode(out, acorn, { spans: false });
   if (!back.ok) { why.push(`the edited file does not parse: ${back.why}`); return { ok: false, why, notes }; }
+  // B-1747: the import OPENS A LINE OF ITS OWN in the text written (a reader of a suite's own import lines — `^import` — sees it)
+  let importLine = 0;
+  if (imp) {
+    const bodyOut = back.ast.body.filter((n) => n.type === 'ImportDeclaration' && /(?:^|\/)check\.mjs$/.test(String(n.source.value)));
+    const mine = bodyOut.find((n) => out.slice(n.start, n.end) === imp.text.replace(/\n/g, ''));
+    const lineStart = mine ? out.lastIndexOf('\n', mine.start - 1) + 1 : -1;
+    if (!mine || out.slice(lineStart, mine.start).trim() !== '') why.push('the import does not open a line of its own');
+    else importLine = added ? out.slice(0, mine.start).split('\n').length : 0;
+  }
   // a node's start in `out`: every insertion before it and AT it stands before it
   const ats = es.map((e) => e.at), grow = [0];
   for (const e of es) grow.push(grow[grow.length - 1] + e.text.length);
@@ -580,8 +620,8 @@ export function selfCheck(src, out, plan, { C, acorn, W = null }) {
   // (only where a wrap holds a comparison: a top-level one stays outside every wrap by wrapsOf)
   const cmp = (t) => /[<>]/.test(t.replace(/=>/g, ''));
   if (W && es.some((e) => e.kind === 'wrap-open' && cmp(src.slice(e.at, e.pair)))) {
-    const read = (t) => JSON.stringify(W.wallClockFindings(t, { fields: W.productSpanFields ? W.productSpanFields(t) : [] }).map((f) => [f.line, f.kind, f.boundMs]));   // the gate's own ratchet reads with the product's span fields
-    const was = read(src), now = read(out);
+    const read = (t, aside = 0) => JSON.stringify(W.wallClockFindings(t, { fields: W.productSpanFields ? W.productSpanFields(t) : [] }).map((f) => [aside && f.line > aside ? f.line - 1 : f.line, f.kind, f.boundMs]));   // the gate's own ratchet reads with the product's span fields
+    const was = read(src), now = read(out, importLine);   // B-1747: the import's own new line aside — every other line read where it was
     if (was !== now) why.push(`the wall-clock census reads it otherwise after the edit (${was.slice(0, 60)} → ${now.slice(0, 60)})`);
   }
   return { ok: why.length === 0, why, notes };
@@ -614,7 +654,7 @@ export async function runTree(repo, { apply = false, list = false, log = (l) => 
   const dir = path.join(repo, 'scripts');
   // the file set §7b reads (scripts/*.mjs and scripts/lib/*.mjs) — scripts/lib/check.mjs read and counted, never a target
   const files = [...fs.readdirSync(dir).filter((f) => f.endsWith('.mjs')), ...fs.readdirSync(path.join(dir, 'lib')).filter((f) => f.endsWith('.mjs')).map((f) => 'lib/' + f)].sort();
-  const T = { files: files.length, edited: 0, guards: 0, unread: [], pieces: 0, gates: 0, aliased: [], gateAliased: [], byShape: {}, left: {}, plants: 0, plantFiles: 0, calls: { all: 0, wrapped: 0, boolean: 0 }, skipped: [], failed: [], writes: [], before: 0, after: 0, second: { guards: 0, wraps: 0, files: [] } };
+  const T = { files: files.length, edited: 0, guards: 0, moved: [], took: 0, unread: [], pieces: 0, gates: 0, aliased: [], gateAliased: [], byShape: {}, left: {}, plants: 0, plantFiles: 0, calls: { all: 0, wrapped: 0, boolean: 0 }, skipped: [], failed: [], writes: [], before: 0, after: 0, second: { guards: 0, wraps: 0, files: [] } };
   const counts = {}, unguarded = (s) => C.helperDefs(s).filter((d) => d.order !== 'unknown' && !d.guarded).length;
   for (const f of files) {
     const p = path.join(dir, f), src = fs.readFileSync(p, 'utf8');
@@ -635,6 +675,7 @@ export async function runTree(repo, { apply = false, list = false, log = (l) => 
         for (const w of plan.wraps) { T.pieces += w.pieces; T.gates += w.gates || 0; }
         if (plan.imported && plan.imported.verdict && plan.imported.verdict !== VERDICT) T.aliased.push(f);
         if (plan.imported && plan.imported.gate && plan.imported.gate !== GATE) T.gateAliased.push(f);
+        { const ie = plan.edits.find((e) => e.kind === 'import'); if (ie && ie.addsLine) T.moved.push(f); else if (ie) T.took++; }   // B-1747: the import's place
         if (list) { for (const g of plan.guards) log(`    guard  ${f} line ${g.line} ${g.name} (${g.order}, ${g.shape})`); for (const w of plan.wraps) log(`    wrap   ${f} line ${w.line} ${w.name}(${w.cond} …) — ${VERDICT}( … ) around ${w.pieces} operand(s)`); }
         if (apply) T.writes.push([p, out, src]);
         now = out;
@@ -675,6 +716,7 @@ export async function runTree(repo, { apply = false, list = false, log = (l) => 
   log(`  the census (test-ci-gate-tiers §7b, that file aside) reads ${T.before} unguarded helpers before, ${T.after} after`);
   log(`  guarded, but its order no longer read by the census (counted neither way): ${T.unread.length}${T.unread.length ? ' — ' + T.unread.slice(0, 4).map((x) => x.replace(/ once guarded.*$/, '')).join(' | ') : ''}`);
   log(`  their calls: ${T.calls.all} — wrapped ${VERDICT}( … ) in place ${T.calls.wrapped} (around ${T.pieces} operands: ${T.pieces - T.gates} that can become the verdict through ${VERDICT} — a promise or a function there now FAILS, red by name; any other value as !! would — and ${T.gates} && gates through ${GATE}, by truthiness, a promise there noted) · a boolean by its operator, untouched ${T.calls.boolean}`);
+  log(`  the import's place (B-1747: where the file's imports stand, on a line of its own): ${T.took} took a blank line there (no line moved), ${T.moved.length} on a new line (every later line moved by one)${T.moved.length && list ? ' — ' + T.moved.slice(0, 8).join(', ') : ''}`);
   log(`  imported by this run as ${VERDICT_ALIAS} (the file binds ${VERDICT} otherwise): ${T.aliased.length}${T.aliased.length ? ' — ' + T.aliased.slice(0, 8).join(', ') : ''}`);
   log(`  imported by this run as ${GATE_ALIAS} (the file binds ${GATE} otherwise): ${T.gateAliased.length}${T.gateAliased.length ? ' — ' + T.gateAliased.slice(0, 8).join(', ') : ''}`);
   log(`  LEFT BY RULE: ${n(T.left)}`);

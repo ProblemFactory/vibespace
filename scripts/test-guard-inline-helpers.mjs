@@ -7,7 +7,13 @@
 //     its operator, a boolean one untouched — for an arrow block, a function (name-first, called above its hoisted
 //     definition), the arrow EXPRESSION helpers (a block made of them, its value still returned) and a helper whose name a
 //     parameter or an inner block binds to another function (scope by scope)
-//   ② NO LINE MOVES                     RED: a guard written on its own line
+//   ② NO LINE MOVES but the import's own (B-1747): a blank line where the imports stand is taken; else ONE new line
+//                                        RED: a guard written on its own line
+//   ⑪ THE IMPORT's PLACE (B-1747, 主开发 r6811 / r6852): where the file's imports stand, opening a line of its own — after the last
+//     import (one spanning lines; one with a comment after it), a blank line there taken; a file with no import above its first
+//     statement; the self-check green on each                          RED: the release's placement (the file's last code line)
+//   ⑫ test-writer-sweep's OWN IMPORT READER (its ownImports regex, read from its text) sees the import in every edited suite
+//                                                                     RED: the release's placement — the hosted proof's red
 //   ③ A NAME ARGUMENT IS BYTE-IDENTICAL  RED: the wrap put on the name slot
 //   ④ A WHOLE STRING IS NEVER WRAPPED    RED: the string-shaped condition's refusal taken out
 //   ⑤ CODE IS TOLD FROM TEXT: a helper spelled in a string, a template's text or a comment is a PLANT (said, never edited);
@@ -146,13 +152,40 @@ const RUNNABLE = ['arrowBlock', 'functionNameFirst', 'arrowExpression', 'scope',
 const NAME_SLOT = { ok: 1, check: 0, ck: 1, leg: 0 };
 const LATER = (applied) => applied + '\n' + lines(K + ' check = (c, n) => { if (!c) fail++; else pass++; };', "check(pass, 'a new helper at a later tip');");
 // a fixture run: its tally (or why it threw) — the fixtures are this file's own texts
-const IMPORT_RE = /[ ;]import \{ (?:verdictOf(?: as verdictOfGuard)?(?:, gateOf(?: as gateOfGuard)?)?|gateOf(?: as gateOfGuard)?) \} from '\.\/(?:lib\/)?check\.mjs';/;
+const IMPORT_RE = /(?:^|[ ;])import \{ (?:verdictOf(?: as verdictOfGuard)?(?:, gateOf(?: as gateOfGuard)?)?|gateOf(?: as gateOfGuard)?) \} from '\.\/(?:lib\/)?check\.mjs';/;
 const run = (text) => {
   // the coercion in scope under each name the fixture does not bind itself (its import taken off: new Function holds none)
-  const t = text.replace(new RegExp(IMPORT_RE.source, 'g'), ''), names = ['verdictOf', 'verdictOfGuard', 'gateOf', 'gateOfGuard'].filter((n) => !new RegExp(`\\b(?:const|let|var|function) ${n}\\b`).test(t));
+  const t = text.replace(new RegExp(IMPORT_RE.source, 'gm'), ''), names = ['verdictOf', 'verdictOfGuard', 'gateOf', 'gateOfGuard'].filter((n) => !new RegExp(`\\b(?:const|let|var|function) ${n}\\b`).test(t));
   try { return JSON.stringify(new Function(...names, t + '\nreturn { pass, fail, extra };')(...names.map((n) => (/^gateOf/.test(n) ? C.gateOf : C.verdictOf)))); } catch (e) { return 'THREW ' + String((e && e.message) || e).slice(0, 140); }
 };
 const nl = (s) => s.split('\n').length;
+// ⑪ / ⑫ (B-1747): SUITE-SHAPED texts — each with the import's line it must get (1-based) and whether a blank line is taken
+const SH = '#!/usr/bin/env node', HELPER = K + ' ok = (c, n) => { if (c) pass++; else fail++; };', TAIL = ["ok(pass, 'a value');", 'process.exit(fail ? 1 : 0);'];
+const PLACE = {
+  blankAfter: [lines(SH, "// a suite's header", "import './scratch.mjs';", "import fs from 'node:fs';", '', HEAD, HELPER, ...TAIL), 5, true],
+  newLine: [lines(SH, "// a suite's header", "import './scratch.mjs';", "import fs from 'node:fs';", HEAD, HELPER, ...TAIL), 5, false],
+  spanning: [lines("import './scratch.mjs';", 'import {', '  readFileSync,', '  writeFileSync,', "} from 'node:fs';", HEAD, HELPER, ...TAIL), 6, false],
+  commented: [lines("import './scratch.mjs';   // §113's order: the first import after node's own", HEAD, HELPER, ...TAIL), 2, false],
+  noImportBlank: [lines("// a header, then a blank line", '', HEAD, HELPER, ...TAIL), 2, true],
+  noImport: [lines("// a header", HEAD, HELPER, ...TAIL), 2, false],
+};
+const STATEMENT = "import { verdictOf } from './lib/check.mjs';";
+// ⑫ test-writer-sweep's OWN import reader, taken from that suite's text (the regex literal of its ownImports), never retyped
+const WS_READER = (() => {
+  let re = null;
+  try {
+    const ast = acorn.parse(fs.readFileSync(path.join(REPO, 'scripts/test-writer-sweep.mjs'), 'utf8'), G0.PARSE_OPTS);
+    const walk = (n, mine) => {
+      if (!n || typeof n.type !== 'string' || re) return;
+      if (n.type === 'VariableDeclarator' && n.id && n.id.name === 'ownImports') mine = true;
+      if (mine && n.type === 'Literal' && n.regex) { re = new RegExp(n.regex.pattern, n.regex.flags.includes('g') ? n.regex.flags : n.regex.flags + 'g'); return; }
+      for (const k in n) { const v = n[k]; if (Array.isArray(v)) v.forEach((x) => walk(x, mine)); else if (v && typeof v === 'object' && typeof v.type === 'string') walk(v, mine); }
+    };
+    walk(ast, false);
+  } catch { re = null; }
+  return re;
+})();
+const wsImports = (text) => [...String(text).matchAll(new RegExp(WS_READER.source, WS_READER.flags))].map((m) => m[1]);
 const callsOf = (text) => { const out = [], ast = acorn.parse(text, G0.PARSE_OPTS); const v = (n) => { if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name in NAME_SLOT) out.push(n); for (const k in n) { const x = n[k]; if (x && typeof x === 'object' && k !== 'loc') (Array.isArray(x) ? x : [x]).forEach((y) => y && typeof y.type === 'string' && v(y)); } }; v(ast); return out.sort((a, b) => a.start - b.start); };
 
 // ── every guarantee as a verdict over a tool module (the real one, then each mutant) ──────────────────────────────────────
@@ -160,7 +193,9 @@ function verdicts(G, only = null) {
   const V = {}, say = {}, plan = (t) => G.planFile(t, { C, acorn }), edit = (t) => { const p = plan(t); return { p, o: G.applyEdits(t, p.edits) }; };
   const judge = (key, fn) => { if (only && only !== key) return; try { const r = fn(); V[key] = r === true; if (typeof r === 'string') say[key] = r; } catch (e) { V[key] = false; say[key] = 'THREW ' + String(e.message).slice(0, 160); } };
   const R = {}; for (const k of Object.keys(FIX)) R[k] = edit(FIX[k]);
-  const at = (k, n) => R[k].o.split('\n')[n - 1].replace(IMPORT_RE, '');   // a line as read, the coercion's import aside (its own leg)
+  // the edited lines with the import's own NEW line set aside (B-1747: a fixture's line n is read where it was); the import itself: ⑪
+  const outLines = (k) => { const ls = R[k].o.split('\n'), e = R[k].p.edits.find((x) => x.kind === 'import'); if (!e || !e.addsLine) return ls; const i = ls.indexOf(e.text.replace(/\n/g, '')); return i < 0 ? ls : [...ls.slice(0, i), ...ls.slice(i + 1)]; };
+  const at = (k, n) => outLines(k)[n - 1].replace(IMPORT_RE, '');   // a line as read, the coercion's import aside (its own leg)
   judge('applied', () => {
     const want = [
       [at('arrowBlock', 2), K + " ok = (c, n) => { " + G0.guardText('ok', 'c') + ' if (c) pass++; else fail++; };'],
@@ -174,21 +209,37 @@ function verdicts(G, only = null) {
       [at('twoHelpers', 4), "ok(gateOf(check('in', verdictOf(1))) && verdictOf(2), 'out');"], [at('clock', 4), "ok(gateOf(r.done) && performance.now() - t0 >= 0, 'a lower bound in a chain');"],
       [at('handsBack', 4), "if (!ok(verdictOf(pass), 'a test')) extra.push('failed');"],
       [at('comma', 3), "ok(verdictOf((extra.push(1), extra.length)), 'a comma expression');"],
-      [at('aliased', 4), "ok(verdictOfGuard(verdictOf(1)), 'its own verdictOf is no coercion');"], [R.aliased.o.split('\n')[4], "ok(verdictOfGuard(2), 'a value'); import { verdictOf as verdictOfGuard } from './lib/check.mjs';"],
+      [at('aliased', 4), "ok(verdictOfGuard(verdictOf(1)), 'its own verdictOf is no coercion');"], [outLines('aliased')[4], "ok(verdictOfGuard(2), 'a value');"], [R.aliased.o.split('\n')[0], "import { verdictOf as verdictOfGuard } from './lib/check.mjs';"],
       [at('scope', 3), F + " inner(ok) { return ok(5, 'not ours: a parameter'); }"], [at('scope', 5), '{ ' + K + ' ok = (a, b) => a * b; extra.push(ok(6, 7)); }'], [at('scope', 6), "ok(verdictOf(pass + 1), 'ours');"],
     ];
-    // the coercion's import: once, on the LAST line of every fixture with a wrap (no line moves); none where nothing is wrapped
+    // the coercion's import: once, OPENING A LINE OF ITS OWN in every fixture with a wrap (B-1747) — above the first statement where
+    // the fixture holds no import, after the last import where it does (an earlier run's, on its last line); none where nothing is wrapped
     const imp = Object.keys(R).filter((k) => R[k].p.edits.some((e) => e.kind === 'wrap-open')), noWrap = Object.keys(R).filter((k) => !imp.includes(k));
-    const nImp = (t) => (t.match(new RegExp(IMPORT_RE.source, 'g')) || []).length;   // (a fixture may hold an earlier run's import: one more, or none added)
-    const lastOk = imp.every((k) => { const ls = R[k].o.split('\n'); return nImp(R[k].o) === nImp(FIX[k]) + 1 && IMPORT_RE.test(ls[ls.length - 1]); }) && noWrap.every((k) => nImp(R[k].o) === nImp(FIX[k]));
-    want.push([String(lastOk), 'true']);
-    want.push([R.functionNameFirst.o.split('\n')[6].slice(-50), "x, verdictOf(x)); import { verdictOf } from './lib/check.mjs';".slice(-50)]);
+    const nImp = (t) => (t.match(new RegExp(IMPORT_RE.source, 'gm')) || []).length;   // (a fixture may hold an earlier run's import: one more, or none added)
+    const ownLine = imp.every((k) => { const ls = R[k].o.split('\n'), e = R[k].p.edits.find((x) => x.kind === 'import'), st = e ? e.text.replace(/\n/g, '') : null, had = nImp(FIX[k]) > 0;
+      return nImp(R[k].o) === nImp(FIX[k]) + 1 && !!st && (had ? ls[ls.length - 1] === st : ls[0] === st); }) && noWrap.every((k) => nImp(R[k].o) === nImp(FIX[k]));
+    want.push([String(ownLine), 'true']);
+    want.push([R.functionNameFirst.o.split('\n')[0], STATEMENT]);
     const bad = want.filter(([got, w]) => got !== w);
     const shapes = JSON.stringify([R.arrowBlock.p, R.functionNameFirst.p, R.arrowExpression.p, R.scope.p].map((p) => [p.guards.map((g) => g.shape).join('+'), p.calls.wrapped, p.calls.boolean]));
     say.applied = `the edited lines read as written, ${want.length} of them; [shape, wrapped, boolean] by fixture ${shapes}${bad.length ? ' — OFF: ' + bad.map(([g, w]) => `«${String(g).slice(0, 90)}» ≠ «${w.slice(0, 90)}»`).join(' | ') : ''}`;
     return !bad.length && shapes === JSON.stringify([['arrow-block', 9, 5], ['function', 4, 1], ['arrow-expression+arrow-expression', 3, 1], ['arrow-block', 1, 0]]);
   });
-  judge('lines', () => { const moved = Object.keys(R).filter((k) => nl(R[k].o) !== nl(FIX[k])); say.lines = `every fixture keeps its line count${moved.length ? ' — MOVED: ' + moved.map((k) => `${k} ${nl(FIX[k])} → ${nl(R[k].o)}`).join(', ') : ''}`; return moved.length === 0 && R.arrowBlock.p.edits.length > 0; });
+  judge('lines', () => { const added = (k) => (R[k].p.edits.some((e) => e.kind === 'import' && e.addsLine) ? 1 : 0), moved = Object.keys(R).filter((k) => nl(R[k].o) !== nl(FIX[k]) + added(k) || outLines(k).length !== nl(FIX[k])); say.lines = `every fixture keeps its lines, its import's own new line aside (${Object.keys(R).filter((k) => added(k)).length} fixtures gained it)${moved.length ? ' — MOVED: ' + moved.map((k) => `${k} ${nl(FIX[k])} → ${nl(R[k].o)}`).join(', ') : ''}`; return moved.length === 0 && R.arrowBlock.p.edits.length > 0; });
+  judge('place', () => {
+    const rows = Object.entries(PLACE).map(([k, [text, line, took]]) => {
+      const p = plan(text), o = G.applyEdits(text, p.edits), got = o.split('\n').indexOf(STATEMENT) + 1, chk = G.selfCheck(text, o, p, { C, acorn });
+      return [line === got && nl(o) === nl(text) + (took ? 0 : 1) && chk.ok, `${k} line ${got}${got === line ? '' : ` (want ${line})`}, lines ${nl(text)} → ${nl(o)}${chk.ok ? '' : ', self-check: ' + chk.why.join('; ').slice(0, 120)}`];
+    });
+    say.place = `the import where the imports stand, a line of its own — ${rows.map((r) => r[1]).join(' · ')}`;
+    return rows.every((r) => r[0]);
+  });
+  judge('reader', () => {
+    if (!WS_READER) { say.reader = 'test-writer-sweep\'s own import reader (const ownImports, a regex literal) was not found in its text'; return false; }
+    const got = Object.entries(PLACE).map(([k, [text]]) => [k, wsImports(G.applyEdits(text, plan(text).edits))]);
+    say.reader = `test-writer-sweep's OWN import reader (/${WS_READER.source}/) over each edited suite: ${got.map(([k, l]) => `${k} → ${JSON.stringify(l)}`).join(' · ')}`;
+    return got.every(([, l]) => l.includes('./lib/check.mjs'));
+  });
   judge('names', () => {
     const off = [];
     for (const k of RUNNABLE) {
@@ -246,13 +297,13 @@ function verdicts(G, only = null) {
     const o = R.gate.o.split('\n'), want = [[at('gate', 4), "ok(gateOf(f) && f(1) === 2, 'an existence gate on a function');"], [at('gate', 5), "ok(gateOf(none) && none.x === 1, 'a falsy gate (fails)');"], [at('gate', 6), "ok(gateOf(p) && 1 === 1, 'a promise as a gate');"], [at('gate', 7), "ok(verdictOf(zero) || verdictOf(two), 'an or of two values');"]];
     // r3293 (3): an earlier run's import of verdictOf and the file's OWN gateOf — the gate takes the free twin, gateOfGuard, and the
     // file's own gateOf(1) is no coercion (it is gated like any value)
-    const og = R.ownGate.o.split('\n'), ogLine = og[og.length - 1].replace(new RegExp(IMPORT_RE.source, 'g'), ''), ogImp = (og[og.length - 1].match(new RegExp(IMPORT_RE.source, 'g')) || []).map((x) => x.trim().replace(/^;/, ''));
-    want.push([ogLine, "ok(gateOfGuard(gateOf(1)) && verdictOf(extra), 'its own gateOf is no coercion');"], [og[og.length - 2], "ok(gateOfGuard(extra) && gateOf(1) === 3, 'an ordinary gate beside its own gateOf');"], [JSON.stringify(ogImp), JSON.stringify(["import { verdictOf } from './lib/check.mjs';", "import { gateOf as gateOfGuard } from './lib/check.mjs';"])]);
+    const og = R.ownGate.o.split('\n'), ogLine = og[og.length - 2].replace(new RegExp(IMPORT_RE.source, 'gm'), ''), ogImp = og.slice(-2).join('\n').match(new RegExp(IMPORT_RE.source, 'gm')).map((x) => x.trim().replace(/^;/, '').trim());
+    want.push([ogLine, "ok(gateOfGuard(gateOf(1)) && verdictOf(extra), 'its own gateOf is no coercion');"], [og[og.length - 3], "ok(gateOfGuard(extra) && gateOf(1) === 3, 'an ordinary gate beside its own gateOf');"], [JSON.stringify(ogImp), JSON.stringify(["import { verdictOf } from './lib/check.mjs';", "import { gateOf as gateOfGuard } from './lib/check.mjs';"])]);
     // r3293 (3), the reader's find: a name the file imports as the OTHER function is not free — gateOf imported as verdictOf: the
     // gate takes that import, the verdict verdictOfGuard, and the file still parses (no name bound twice)
     const cx = R.crossImport.o.split('\n'), parses = (t) => { try { acorn.parse(t, G0.PARSE_OPTS); return true; } catch { return false; } };
-    want.push([cx[cx.length - 1], "ok(verdictOf(extra) && verdictOfGuard(two), 'a gate and a value'); import { gateOf as verdictOf } from './lib/check.mjs'; import { verdictOf as verdictOfGuard } from './lib/check.mjs';"], ['parses ' + parses(R.crossImport.o), 'parses true']);
-    const imp = / import \{ verdictOf, gateOf \} from '\.\/lib\/check\.mjs';$/.test(o[o.length - 1]), before = run(FIX.gate);
+    want.push([cx[cx.length - 2], "ok(verdictOf(extra) && verdictOfGuard(two), 'a gate and a value'); import { gateOf as verdictOf } from './lib/check.mjs';"], [cx[cx.length - 1], "import { verdictOf as verdictOfGuard } from './lib/check.mjs';"], ['parses ' + parses(R.crossImport.o), 'parses true']);
+    const imp = o[0] === "import { verdictOf, gateOf } from './lib/check.mjs';", before = run(FIX.gate);
     C.takePromiseGates(); const after = run(R.gate.o), noted = C.takePromiseGates();
     const bad = want.filter(([got, w]) => got !== w);
     say.gate = `an && gate goes through gateOf and the verdict through verdictOf, an || operand through verdictOf, the file's own gateOf no coercion (${want.map(([g]) => g.slice(0, 44)).join(' · ')}); the import names both (${imp}); the tally ${before} → ${after}; the promise gate counted ${noted}${bad.length ? ' — OFF: ' + bad.map(([g, w]) => `«${String(g).slice(0, 70)}» ≠ «${w.slice(0, 70)}»`).join(' | ') : ''}`;
@@ -283,7 +334,7 @@ function verdicts(G, only = null) {
   });
   judge('clock', () => {
     const read = (t) => JSON.stringify(W.wallClockFindings(t, { fields: W.productSpanFields(t) }).map((f) => [f.line, f.kind, f.boundMs]));
-    const was = read(FIX.clock), now = read(R.clock.o), chk = G.selfCheck(FIX.clock, R.clock.o, R.clock.p, { C, acorn, W });
+    const was = read(FIX.clock), now = read(outLines('clock').join('\n')), chk = G.selfCheck(FIX.clock, R.clock.o, R.clock.p, { C, acorn, W });   // B-1747: its import's own new line aside
     say.clock = `the wall-clock census reads the bound in a wrapped && chain the same before and after: ${was} → ${now}; the self-check with it: ${chk.ok ? 'green' : chk.why.join('; ').slice(0, 120)}`;
     return was !== '[]' && was === now && chk.ok;
   });
@@ -326,7 +377,8 @@ async function treeRun(G, name) {
   const again = await G.runTree(dir, { log: (l) => logs[2].push(l) });
   const want = { 'b.mjs': 1, 'c.mjs': 4 };
   const verdict = dry.guards === 3 && dryKept && applied.guards === 3 && wrote && JSON.stringify(list.files) === JSON.stringify(want) && list['//'] === 'a fixture list'
-    && again.edited === 0 && logs[2].some((l) => /NOTHING TO DO/.test(l)) && logs[2].some((l) => /no row falls/.test(l));
+    && again.edited === 0 && logs[2].some((l) => /NOTHING TO DO/.test(l)) && logs[2].some((l) => /no row falls/.test(l))
+    && logs[1].some((l) => /the import's place \(B-1747[^)]*\): 0 took a blank line there \(no line moved\), 2 on a new line/.test(l));   // a.mjs and lib/d.mjs: no import, no blank above
   return { verdict, say: `dry run: ${dry.guards} guards, nothing written (${dryKept}) · apply: ${applied.guards} guards, written (${wrote}), the list ${JSON.stringify(listed)} → ${JSON.stringify(list.files)} (gone and guarded rows fall; e.mjs's unlisted helper is not added) · again: ${again.edited} files — «${(logs[2].find((l) => /NOTHING|guards \d/.test(l)) || '').trim().slice(0, 70)}»`, logs };
 }
 
@@ -334,19 +386,25 @@ console.log('\n①–⑧ the guarantees, on the fixtures (the real tool)');
 const real = verdicts(G0);
 const LEG_NAMES = {
   applied: '① the edit applied: guard on the opening line, !!( … ) where the condition is not a boolean by its operator',
-  lines: '② no line moves', names: '③ a name argument is byte-identical', literal: '④ a whole string is never wrapped',
+  lines: '② no line moves but the import\'s own', names: '③ a name argument is byte-identical', literal: '④ a whole string is never wrapped',
   plants: '⑤ a helper spelled in a string, a template or a comment is a plant — told apart, never edited', inside: '⑤ an edit point inside a string is refused by the self-check',
   selfCheck: '⑤ the self-check: green on what it may write, red on a call nested in a name', twice: '⑥ run twice = run once', later: '⑥ a later tip: only what is new',
   behaviour: '⑦ it passes exactly when it passed before; a swap now throws', left: '⑧ left by rule, by name', scope: '⑧ scope by scope: a parameter or an inner binding is another function',
   clock: '⑦ a comparison stays outside every wrap: the wall-clock census reads a bound the same (with the product\'s span fields)',
   vacuous: '⑦ THE ROW\'S CLASS STAYS VISIBLE: a promise or a function handed as a verdict now fails, red by name; a match and a length pass as before',
+  place: '⑪ the import where the file\'s imports stand, opening a line of its own (a blank line taken; after a spanning or commented import; above the first statement where none is); the self-check green on each',
+  reader: '⑫ test-writer-sweep\'s OWN import reader (its ownImports regex, read from its text) sees ./lib/check.mjs in every edited suite',
   gate: '⑦ AN && GATE IS NOT A VERDICT (r3179): a present function on the left of an && stays an existence check (gateOf, by truthiness), the verdict operand goes through verdictOf, an || operand too; a promise gate is counted as a note; a name the file binds of its own is never taken for the checker\'s (r3293)',
 };
 for (const [k, label] of Object.entries(LEG_NAMES)) ok(real.V[k] === true, label, real.say[k] || '');
-for (const k of ['applied', 'behaviour', 'later', 'plants', 'vacuous', 'gate']) console.log(`    ${k}: ${String(real.say[k]).slice(0, 400)}`);
+for (const k of ['applied', 'behaviour', 'later', 'plants', 'vacuous', 'gate', 'place', 'reader']) console.log(`    ${k}: ${String(real.say[k]).slice(0, 400)}`);
 
 console.log('\n②–⑧ RED CONTROLS: each guarantee\'s leg goes red on a tool that breaks it');
+const RELEASE_PLACE = ["    const place = importPlace(src, code, importStatement(file, NM, { verdict: needV, gate: needG }));\n    res.edits.push({ at: place.at, len: 0, text: place.text, kind: 'import', addsLine: place.addsLine, took: place.took });",
+  "    const end = code.ast.body[code.ast.body.length - 1].end;\n    res.edits.push({ at: end, len: 0, text: importText(file, src[end - 1], NM, { verdict: needV, gate: needG }), kind: 'import' });"];
 const REDS = [
+  ['reader', 'the release\'s placement: the import on the file\'s last code line (the hosted proof\'s red, 2.369.427)', ...RELEASE_PLACE],
+  ['place', 'the release\'s placement: the import on the file\'s last code line', ...RELEASE_PLACE],
   ['lines', 'a guard on its own line', "text: ` ${guard}`, kind: 'guard'", "text: `\\n${guard}`, kind: 'guard'"],
   ['names', 'the wrap on the name slot', 'const a = c.node.arguments, cond = a[slot], ws = wrapsOf(cond, NM);', 'const a = c.node.arguments, cond = a[nameSlot], ws = wrapsOf(cond, NM);'],
   ['literal', 'the string-shaped refusal out', 'if (swap) { leave(', 'if (false) { leave('],
