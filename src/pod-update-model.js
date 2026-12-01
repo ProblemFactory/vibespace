@@ -1,0 +1,230 @@
+'use strict';
+/**
+ * THE POD UPDATE MODEL — PURE (CJS; imports nothing: no file call, no socket, no clock of its own). Row B-079b, slice 1,
+ * unit U1 (主开发 r6762 / r6772; the design memo of the coordinator's round).
+ *
+ * A fleet's owner names ONE update target — the field `podUpdate` of fleet.json (the cluster presets, merged per field by
+ * src/preset-layers.js: a release's override replaces the cluster's whole, and may carry a whole target for that one release).
+ * THE STAGED FORM (design round 2, 主开发 r6791 / r6795): the target's `id` IS THE GENERATION. The owner's hand stages it into
+ * every release beforehand (no restart): the pod's own release then names it as `podStaged` (its override layer only), and a
+ * pod rebuilt from that template carries it as VIBESPACE_POD_GENERATION. «At the target» is judged from that generation ONLY —
+ * never from the image's stamp, never from a remembered «done». A person on the pod's own page may say «it may restart»: the
+ * hub writes one flag on the pod's own volume (data/pod-update.json) and the owner's hand (switch A) restarts the pods that
+ * said yes. This module holds every rule of that road that is not an fs call, a socket or a clock — the hub's engine
+ * (src/server/pod-update-engine.js, U2), the page (U4) and the owner's scripts (U5) all read it:
+ *
+ *   parseTarget(v)        the target: closed sub-fields, bounded lengths. A named field of the wrong shape or over its cap is
+ *                         NO target (never trimmed into a shorter sentence); an unknown sub-field is dropped.
+ *   noticeOf(facts)       THE ONE STATE TABLE: the first row that holds wins.
+ *   viewOf(facts)         the read's body (GET /api/pod-update) — the `pod-update` push carries the same.
+ *   REFUSALS / refusalOf  the presses' closed refusal codes, each with its status and its English words (the page words
+ *                         them by code; the zh and ja rows come where they are drawn).
+ *   parseFlag / flagBytes THE FLAG FILE: the one shape the hub writes and the round reads. The round reads it over the
+ *                         cluster's exec road, so it is hostile input: capped, strict per field, an unknown key refused.
+ *
+ * THE CONTRACT (lines 2 to 4 of the unit's ten lines as r6791's delta amended them, stated word for word in U1's line; they never
+ * move — a later unit may only ADD optional fields, by a unit of its own, r6775):
+ *   TARGET  { id, image?, reason: {en, zh?, ja?}, deadline, paused, appFloor?, minutes?, contact?, callerKey? } — the id is
+ *           the generation (lower-case letters, digits, dot, dash; 40 at most); the image a cross-check for the owner only
+ *   STAGED  fleet.json `podStaged`: an id, taken from a release's own override layer ONLY
+ *   FACTS   { kind: 'cluster'|'local', target, generation: id | null (VIBESPACE_POD_GENERATION; absent or malformed = null:
+ *           a pod never built on the road), staged: id | null, app: the running version, store: 'read'|'unread',
+ *           wish: null | {targetId, by: 'person', at}, firstShownAt: null | {targetId, at} } — built by the hub only
+ *   NOTICE  {state, variant}: none · app-first · asked · waiting (variant 'paused' | 'by-hand') · not-placed · done; the names
+ *           overdue, announced, restarting, failed are RESERVED for their units, never renamed
+ *   READ    {ok: true, state: 'none'} or {ok: true, state: 'done'} and nothing more, or {ok: true, state, variant, target:
+ *           {id, image?, reason, deadline, minutes?, contact?}, wish: null | {by: 'person', at}, firstShownAt: ms} — never
+ *           appFloor, callerKey, the stamp or a count
+ *   FLAG    {v: 1, targetId, firstShownAt, wish: null | {by: 'person'|'quiet', at, nowAnyway?}, laterUntil?, doneAt?,
+ *           doneBy?} — 1 KiB at most; it names no release, no version, no image and no value
+ *
+ * THE OWNER's REASON AND CONTACT ARE ANOTHER PARTY's TEXT: capped here, drawn as text only, never through the dictionary,
+ * never toward an agent, never in a journal line (src/preset-layers.js fleetWords says the id only).
+ */
+
+const LANGS = Object.freeze(['en', 'zh', 'ja']);
+const REASON_MAX = 300;          // characters (code points) a language
+const CONTACT_MAX = 120;         // characters (code points)
+const FLAG_MAX = 1024;           // bytes of the flag file (it is ASCII by its patterns)
+const MINUTES_MAX = 120;
+
+// THE GENERATION (r6791 (1)): it stands as an env value and a chart value — lower-case letters, digits, dot and dash, at most
+// 40, beginning and ending with a letter or a digit
+const ID_RE = /^[a-z0-9](?:[a-z0-9.-]{0,38}[a-z0-9])?$/;
+const IMAGE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const APP_RE = /^\d{1,4}\.\d{1,4}\.\d{1,6}$/;
+const DEADLINE_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
+// an Ed25519 public key: base64 of 32 bytes — 42 free characters, a 43rd that carries only 4 bits, one '='
+const KEY_RE = /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/;
+const DEV_RE = /^dev$/i;         // the image's development stamp (deploy/docker/Dockerfile: ARG VIBESPACE_IMAGE_VERSION=dev)
+// no control character, no line or paragraph separator, no direction override or isolate, no byte-order mark
+const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/;
+
+const STATES = Object.freeze(['none', 'app-first', 'asked', 'waiting', 'not-placed', 'done']);
+const RESERVED_STATES = Object.freeze(['overdue', 'announced', 'restarting', 'failed']);
+const VARIANTS = Object.freeze(['by-hand', 'paused']);
+const BY = Object.freeze(['person', 'quiet']);
+
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const points = (s) => Array.from(s).length;
+/** a text of another party: a string of 1..max characters, one of them not a space, no control character */
+const textOk = (s, max) => typeof s === 'string' && /\S/.test(s) && points(s) <= max && !CONTROL_RE.test(s);
+const leap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+const daysIn = (y, m) => (m === 2 ? (leap(y) ? 29 : 28) : [4, 6, 9, 11].includes(m) ? 30 : 31);
+/** «YYYY-MM-DDTHH:MM:SSZ» that names a REAL instant (no 30th of February, no 25th hour, no 61st second) */
+function deadlineOk(s) {
+  const m = typeof s === 'string' ? DEADLINE_RE.exec(s) : null;
+  if (!m) return false;
+  const [y, mo, d, h, mi, se] = m.slice(1).map(Number);
+  return y >= 1970 && mo >= 1 && mo <= 12 && d >= 1 && d <= daysIn(y, mo) && h <= 23 && mi <= 59 && se <= 59;
+}
+const imageOk = (s) => typeof s === 'string' && IMAGE_RE.test(s) && !DEV_RE.test(s);
+/** an id (a generation, a staged mark) of the closed pattern, or null — a malformed one is NO id (r6795 (1)), never «another» */
+const idOf = (v) => (typeof v === 'string' && ID_RE.test(v) ? v : null);
+/** an application version's order (major, minor, patch as numbers) */
+function appCompare(a, b) {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  return 0;
+}
+
+/** fleet.json `podUpdate` → the frozen target, or null = NO target (nothing is drawn, every press answers «none») */
+function parseTarget(v) {
+  if (!isObj(v)) return null;
+  if (!idOf(v.id)) return null;
+  if (v.image !== undefined && !imageOk(v.image)) return null;   // optional (r6791 (2)): the owner's cross-check, never the verdict
+  if (!isObj(v.reason) || !textOk(v.reason.en, REASON_MAX)) return null;
+  const reason = {};
+  for (const l of LANGS) {
+    if (!own(v.reason, l) || v.reason[l] === undefined) continue;
+    if (!textOk(v.reason[l], REASON_MAX)) return null;
+    reason[l] = v.reason[l];
+  }
+  if (!deadlineOk(v.deadline)) return null;
+  if (typeof v.paused !== 'boolean') return null;
+  const t = { id: v.id };
+  if (v.image !== undefined) t.image = v.image;
+  Object.assign(t, { reason: Object.freeze(reason), deadline: v.deadline, paused: v.paused });
+  if (v.appFloor !== undefined) { if (typeof v.appFloor !== 'string' || !APP_RE.test(v.appFloor)) return null; t.appFloor = v.appFloor; }
+  if (v.minutes !== undefined) { if (!Number.isInteger(v.minutes) || v.minutes < 1 || v.minutes > MINUTES_MAX) return null; t.minutes = v.minutes; }
+  if (v.contact !== undefined) { if (!textOk(v.contact, CONTACT_MAX)) return null; t.contact = v.contact; }
+  if (v.callerKey !== undefined) { if (typeof v.callerKey !== 'string' || !KEY_RE.test(v.callerKey)) return null; t.callerKey = v.callerKey; }
+  return Object.freeze(t);
+}
+
+/** the image stamp's version of the image's shape, never «dev» — else null (src/image-stamp.js; the owner's cross-check only) */
+const stampOf = (s) => (imageOk(s) ? s : null);
+
+const NONE = Object.freeze({ state: 'none', variant: null });
+/** THE ONE STATE TABLE (r6791 / r6795). facts → {state, variant}; the first row that holds wins:
+ *   1 the instance is not of the cluster kind                        → none
+ *   2 no target                                                      → none
+ *   3 the store is unread                                            → none
+ *   4 the pod's generation equals the target's id                    → done      (at the target: the generation ONLY)
+ *   5 a generation stands and the staged mark is not the target's id → not-placed (drawn, no button: the owner has not staged
+ *                                                                       it into this pod's release yet)
+ *   6 the target's appFloor is above the app running                 → app-first (an app version of no known shape is below
+ *                                                                       every floor: the in-place update stops nothing)
+ *   7 a person's wish for this target's id                           → waiting (variant 'paused' while the target is paused,
+ *                                                                       else 'by-hand')
+ *   8 otherwise                                                      → asked   (a paused target still asks: while paused
+ *                                                                       nothing starts, r6795 (a))
+ *  A pod with NO generation (absent or malformed: never built on the road) passes row 5 by: round one's behaviour — a press
+ *  records the wish and the owner's hand restarts the pod. The image stamp is no fact here. */
+function noticeOf(facts) {
+  const f = isObj(facts) ? facts : {};
+  if (f.kind !== 'cluster') return NONE;
+  const t = parseTarget(f.target);
+  if (!t) return NONE;
+  if (f.store !== 'read') return NONE;
+  const generation = idOf(f.generation);
+  if (generation !== null && generation === t.id) return Object.freeze({ state: 'done', variant: null });
+  if (generation !== null && idOf(f.staged) !== t.id) return Object.freeze({ state: 'not-placed', variant: null });
+  if (t.appFloor && !(typeof f.app === 'string' && APP_RE.test(f.app) && appCompare(f.app, t.appFloor) >= 0)) return Object.freeze({ state: 'app-first', variant: null });
+  const w = f.wish;
+  if (isObj(w) && w.targetId === t.id && w.by === 'person') return Object.freeze({ state: 'waiting', variant: t.paused ? 'paused' : 'by-hand' });
+  return Object.freeze({ state: 'asked', variant: null });
+}
+
+const msOk = (x) => Number.isSafeInteger(x) && x >= 0;
+/** THE READ's BODY (GET /api/pod-update and the `pod-update` push): «none» and «done» say nothing more (r6795 (b)); a drawn state
+ *  carries what the page draws — the id, the image when named, the reason in its languages, the deadline, the minutes, the
+ *  contact — and never the appFloor, the callerKey, the stamp or a count */
+function viewOf(facts) {
+  const n = noticeOf(facts);
+  if (n.state === 'none' || n.state === 'done') return { ok: true, state: n.state };
+  const t = parseTarget(facts.target);
+  const target = { id: t.id };
+  if (t.image !== undefined) target.image = t.image;
+  Object.assign(target, { reason: { ...t.reason }, deadline: t.deadline });
+  if (t.minutes !== undefined) target.minutes = t.minutes;
+  if (t.contact !== undefined) target.contact = t.contact;
+  const w = facts.wish;
+  const wish = n.state === 'waiting' && msOk(w.at) ? { by: 'person', at: w.at } : null;
+  const s = facts.firstShownAt;
+  const firstShownAt = isObj(s) && s.targetId === t.id && msOk(s.at) ? s.at : null;
+  return { ok: true, state: n.state, variant: n.variant, target, wish, firstShownAt };
+}
+
+/** THE PRESSES' REFUSALS — a closed list: each code its HTTP status and its English words (the page words them by code) */
+const REFUSALS = Object.freeze({
+  bearer: Object.freeze({ status: 403, words: 'Only a person on this page can answer this, never a program with a token.' }),   // ui-words: a refusal's English key — the page words it by code through t() with its zh and ja rows (U4)
+  'not-the-page': Object.freeze({ status: 403, words: 'Only this page itself can answer this.' }),   // ui-words: a refusal's English key — the page words it by code through t() with its zh and ja rows (U4)
+  none: Object.freeze({ status: 409, words: 'No update is waiting here.' }),   // ui-words: a refusal's English key — the page words it by code through t() with its zh and ja rows (U4)
+  'not-the-target': Object.freeze({ status: 409, words: 'The update changed while this was open. Read it again.' }),   // ui-words: a refusal's English key — the page words it by code through t() with its zh and ja rows (U4)
+  'app-first': Object.freeze({ status: 409, words: 'This update needs a newer VibeSpace first.' }),   // ui-words: a refusal's English key — the page words it by code through t() with its zh and ja rows (U4)
+  'not-placed': Object.freeze({ status: 409, words: 'This update is not prepared here yet. Nothing was changed.' }),   // ui-words: a refusal's English key — the page words it by code through t() with its zh and ja rows (U4)
+  'already-there': Object.freeze({ status: 409, words: 'This is already up to date. Nothing was changed.' }),   // ui-words: a refusal's English key — the page words it by code through t() with its zh and ja rows (U4)
+  'store-unread': Object.freeze({ status: 503, words: 'The update record could not be read. Nothing was changed.' }),   // ui-words: a refusal's English key — the page words it by code through t() with its zh and ja rows (U4)
+  'not-written': Object.freeze({ status: 503, words: 'The answer could not be saved. Nothing was changed.' }),   // ui-words: a refusal's English key — the page words it by code through t() with its zh and ja rows (U4)
+  'bad-request': Object.freeze({ status: 400, words: 'The request was not understood.' }),   // ui-words: a refusal's English key — the page words it by code through t() with its zh and ja rows (U4)
+});
+/** a refusal by its code → {status, body: {ok: false, code, error, …extra}}; a code outside the list is a programming error */
+function refusalOf(code, extra = {}) {
+  if (!own(REFUSALS, code)) throw new TypeError(`not a pod update refusal: ${String(code).slice(0, 40)}`);
+  const r = REFUSALS[code];
+  return { status: r.status, body: { ok: false, code, error: r.words, ...(isObj(extra) ? extra : {}) } };
+}
+
+const FLAG_KEYS = Object.freeze(['v', 'targetId', 'firstShownAt', 'wish', 'laterUntil', 'doneAt', 'doneBy']);
+const WISH_KEYS = Object.freeze(['by', 'at', 'nowAnyway']);
+const ASCII_RE = /^[\x20-\x7e\t\n\r]*$/;
+const msOrNull = (x) => x === null || msOk(x);
+/** a flag object → its normal frozen form, or null (any key outside the list, any field of another shape) */
+function flagOf(o) {
+  if (!isObj(o) || Object.keys(o).some((k) => !FLAG_KEYS.includes(k))) return null;
+  if (o.v !== 1 || typeof o.targetId !== 'string' || !ID_RE.test(o.targetId) || !msOrNull(o.firstShownAt)) return null;
+  let wish = null;
+  if (o.wish !== null) {
+    const w = o.wish;
+    if (!isObj(w) || Object.keys(w).some((k) => !WISH_KEYS.includes(k)) || !BY.includes(w.by) || !msOk(w.at)) return null;
+    if (own(w, 'nowAnyway') && typeof w.nowAnyway !== 'boolean') return null;
+    wish = Object.freeze({ by: w.by, at: w.at, ...(own(w, 'nowAnyway') ? { nowAnyway: w.nowAnyway } : {}) });
+  }
+  const out = { v: 1, targetId: o.targetId, firstShownAt: o.firstShownAt, wish };
+  for (const k of ['laterUntil', 'doneAt']) if (own(o, k)) { if (!msOrNull(o[k])) return null; out[k] = o[k]; }
+  if (own(o, 'doneBy')) { if (o.doneBy !== null && !BY.includes(o.doneBy)) return null; out.doneBy = o.doneBy; }
+  return Object.freeze(out);
+}
+/** THE FLAG FILE's text (hostile when the round reads it) → its frozen form, or null: over 1 KiB, not ASCII, not JSON, or
+ *  any field outside its pattern */
+function parseFlag(text) {
+  if (typeof text !== 'string' || text.length > FLAG_MAX || !ASCII_RE.test(text)) return null;
+  let o; try { o = JSON.parse(text); } catch { return null; }
+  return flagOf(o);
+}
+/** a flag → the file's bytes (one line, a fixed key order); a flag of another shape is a programming error, never written */
+function flagBytes(flag) {
+  const f = flagOf(flag);
+  if (!f) throw new TypeError('not a pod update flag');
+  const text = JSON.stringify(f) + '\n';
+  if (text.length > FLAG_MAX) throw new TypeError('the pod update flag is over its cap');
+  return text;
+}
+
+module.exports = {
+  parseTarget, noticeOf, viewOf, refusalOf, parseFlag, flagBytes, stampOf, idOf, appCompare, deadlineOk,
+  REFUSALS, STATES, RESERVED_STATES, VARIANTS, BY, LANGS, FLAG_KEYS, WISH_KEYS,
+  ID_RE, IMAGE_RE, APP_RE, KEY_RE, REASON_MAX, CONTACT_MAX, FLAG_MAX, MINUTES_MAX,
+};

@@ -5001,3 +5001,26 @@ THE CENSUS of every place in src/ that adds a style element or a stylesheet link
 The server's own pages (sign-in and the like) carry no viewport-fit: every inset 0 there, untouched. UNPROVEN until a real phone or
 the simulator: the Duo's inner display held portrait, the laptop and book poses, a notched iPhone's copy and an iPad's copy (no
 reading of their insets under cover).
+
+### The fleet's pod update target (row B-079b, slice 1 unit U1; 主开发 r6762 / r6772; the staged form, r6791 / r6795)
+
+The owner of a fleet names ONE update target in the cluster presets: the field `podUpdate` of fleet.json. Made-up example:
+```
+{"id": "2026-12-a", "image": "9.9.9", "reason": {"en": "…", "zh": "…", "ja": "…"}, "deadline": "2026-12-08T00:00:00Z", "paused": false, "minutes": 4, "contact": "…"}
+```
+
+**The id is the GENERATION** of the pod template the owner stages into every release beforehand. It is lower-case letters, digits, dot and dash, at most 40.
+
+**The staged mark.** A release's own override/fleet.json names the generation staged into it as `podStaged`. A cluster file naming that mark is ignored.
+
+**Exceptions for one person.** That release's override carries them: a later deadline, a pause, a first trial, or a whole target for that one release. Its target replaces the cluster's whole.
+
+**What a pod shows.** The pod reads its own generation (VIBESPACE_POD_GENERATION):
+- equal to the target's id: it is up to date, and nothing is shown;
+- a generation present and the release not staged with this id: the notice stands without a button (not prepared here yet);
+- otherwise: the notice asks.
+- a pod with no generation (never built from a staged template) asks as before. A press records the wish, and the administrator restarts the pod.
+
+The image stamp is never the verdict. A malformed target is NO target, and nothing is shown: a field of the wrong shape, a text over its cap (300 characters a language for the reason, 120 for the contact), or a deadline that is no real instant. An application older than these fields ignores them. The journal says only «pod update target changed (now <id>, open|paused)» and «pod update staged mark changed (now <id>)», never the reason or the contact. The rules live in the PURE src/pod-update-model.js (see kb-file-structure).
+
+Nothing is drawn yet: the hub's engine with its two presses (U2) and the notice on the page (U4) come in their own units. A self-hosted box and the single-container image never show anything.

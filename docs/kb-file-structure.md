@@ -554,6 +554,7 @@ src/phone-doors.js (lane phone-files-door) — THE PHONE'S DOORS: every desktop 
 src/files-door.js (lane phone-files-door) — the files door's verdicts: filesCardChips (home, last folder, folders with files, mounts, the rest; ≤ 8) + crumbsOf (~ the home) + doorName / doorNameDir (a door's folder + its reading direction) ⇒ kb-file-structure.md
 src/lib/phone-files.js (lane phone-files-door) — the phone's way to the files: the nav 文件 (one tap; day-one word), the For-you page's 文件 card, the explorer's ‹ / crumbs / «New session here»; reveals via app.goToWinId; filesDoorWindow / filesDoorName (the «+» 文件 row) ⇒ kb-file-structure.md
 src/server/cluster-presets.js fleet.json (lane oauth-relay-one-source) — THE FLEET FACTS: <dir>/fleet.json + override/fleet.json, one object each, merged per FIELD (PURE preset-layers mergeFleet), watched with the rows («relay page changed»), fleet() ⇒ kb-file-structure.md
+src/pod-update-model.js (row B-079b U1, 主开发 r6762) — PURE: the fleet's pod update target (fleet.json podUpdate; malformed = no target), THE ONE state table noticeOf, the read's body viewOf, the presses' REFUSALS, the flag file parseFlag / flagBytes ⇒ kb-file-structure.md
 src/server/integration-store.js fleetRelayUrl (lane oauth-relay-one-source) — THE one reader of the fleet's relay page: fleet.json › env VIBESPACE_OAUTH_RELAY_URL (ONE release, said once at boot) › ''; the channels engine asks it ⇒ kb-file-structure.md
 src/consent-road.js relayOf (lane oauth-relay-one-source) · landingLang/landingUser (lane oauth-landing-words) — the fleet's page (`fleetRelayUrl()`) is the presets' fleet.json through the store, live; the landing in ONE language, the address as typed ⇒ kb-file-structure.md
 deploy/helm/vibespace-user presets.relayUrl (lane oauth-relay-one-source) — the relay page → the override Secret's `fleet` key (oauthRelayUrl = a one-release alias + NOTES WARNING); no env; Deployment identical with/without; test-helm-render L/N ⇒ kb-file-structure.md
@@ -18222,3 +18223,79 @@ A phone opens ONE card from a link and presses, without loading the app (the bun
 - **THE BUDGET**: the raw file's bytes against test-one-card's RAW_MAX (a later unit raises it only by a named line); gzip printed. Legs: test-one-card (fast), test-auth ⑩, test-foryou-actions-census ⑧, test-one-card-chrome (heavy: the sign-in walk, the three headers, the real requests counted — the page, the read, the press, the fresh read).
 - …and drive-port (a tunnel port this hub does not hold now: _pushTunnelOwned, cleared when its machine unlinks — r6198), drive-shared counts a release-made public-road row, drive-not-said (a failed ask that is not «NET HELPMSG 2250»), drive-left (the delete failed); the dial Unpair's answer carries them (machineSides) and its toast says each
 - …the delete closes every file open on that drive (`/y` answers net's own question); the dial Unpair's confirm names the drives, removed only where the machine names this hub's exact address, the others left and said ⇒ src/lib/sidebar-mounts.js; the fates are non-needs in src/ui-needs.js (DRIVE_FATES)
+### src/pod-update-model.js — THE FLEET's POD UPDATE: THE TARGET, THE GENERATION, THE ONE STATE TABLE, THE FLAG (row B-079b U1, slice 1; 主开发 r6762 / r6772; the staged form of design round 2, r6791 / r6795)
+The owner's idea of 2026-11-30 is that each person of a fleet starts the update of their own pod, from a standing notice that says what a restart costs. Design round 2 chose THE STAGED FORM:
+- the owner's hand applies a new pod template to every release BEFOREHAND, and nothing restarts;
+- a pod takes that template when it is deleted, and comes back built from it.
+This module is the PURE half that every other part reads: the hub's engine (U2), the page (U4) and the owner's scripts (U5). It imports nothing: no file call, no socket, no clock of its own. It sits in test-architecture's PURE list, and its own suite holds a census over its code, with a red control that hands the reason to the dictionary.
+**THE TARGET.** fleet.json `podUpdate` (the cluster presets Secret, src/preset-layers.js). It is ONE field: a release's override replaces the cluster's whole, and may carry a whole target for that one release. `parseTarget` reads `{ id, image?, reason: {en, zh?, ja?}, deadline, paused, appFloor?, minutes?, contact?, callerKey? }`:
+- `id` IS THE GENERATION: lower-case letters, digits, dot and dash, at most 40, beginning and ending with a letter or a digit. It stands as an env value and a chart value.
+- `image` is optional: a cross-check for the owner, never the verdict, and never «dev».
+- `reason` has en required, at most 300 characters a language.
+- `deadline` is «YYYY-MM-DDTHH:MM:SSZ» naming a REAL instant: no 30th of February, no 25th hour.
+- `paused` is a boolean.
+- `appFloor` is an application version.
+- `minutes` is 1 to 120.
+- `contact` is at most 120 characters.
+- `callerKey` is parsed and used by nothing.
+- No control character, line separator, direction override or byte-order mark anywhere.
+A named field of the wrong shape or over its cap is NO target: it is never trimmed. An unknown sub-field is dropped. The reason and the contact are ANOTHER PARTY's text: drawn as text only, never through the dictionary, never toward an agent, never in a journal line (`fleetWords` names the id and open / paused only).
+**THE STAGED MARK.** fleet.json `podStaged`: an id, taken from a release's own override layer ONLY. src/preset-layers.js `FLEET_RELEASE_ONLY` makes the cluster's layer naming it ignored, so no fleet-wide file can mark every pod staged.
+**THE ONE STATE TABLE.** `noticeOf(facts)`. The hub alone builds the facts:
+```
+{ kind, target, generation, staged, app, store, wish, firstShownAt }
+```
+- `generation` is the pod's VIBESPACE_POD_GENERATION, the template it was BUILT from. Absent or malformed means null: a pod never built on the road.
+- `staged` is the release's mark.
+The first row that holds wins:
+| Row | Holds when | Answer |
+|---|---|---|
+| 1 | the instance is not the cluster kind | none |
+| 2 | no target | none |
+| 3 | the store is unread | none |
+| 4 | the generation equals the target's id | done |
+| 5 | a generation stands and the staged mark is not the target's id | not-placed (drawn, no button) |
+| 6 | the appFloor is above the running application | app-first (an application version of no known shape is below every floor) |
+| 7 | a person's wish for this id | waiting (variant paused while the target is paused, else by-hand) |
+| 8 | otherwise | asked |
+- A pod with NO generation passes row 5 by: round one's behaviour, where a press records the wish and the owner's hand restarts the pod.
+- «At the target» comes from the GENERATION only: never the image stamp, never a remembered done.
+- A paused target still asks: while paused nothing starts (r6772 (d), r6795 (a)).
+- STATES is closed at six. overdue, announced, restarting and failed are RESERVED and never renamed.
+**THE READ's BODY.** `viewOf(facts)`, answered by GET /api/pod-update and pushed as `pod-update`:
+- none and done: `{ok: true, state}` and nothing more;
+- any other state: `{ok, state, variant, target: {id, image?, reason, deadline, minutes?, contact?}, wish: null | {by: 'person', at}, firstShownAt}`.
+It never carries the appFloor, the callerKey, the stamp, the generation, the staged mark or a count.
+**THE REFUSALS.** The presses' closed list, each code with its status and its English words:
+| Code | Status |
+|---|---|
+| bearer | 403 |
+| not-the-page | 403 |
+| none | 409 |
+| not-the-target | 409 |
+| app-first | 409 |
+| not-placed | 409 |
+| already-there | 409 |
+| store-unread | 503 |
+| not-written | 503 |
+| bad-request | 400 |
+`refusalOf` builds `{status, body: {ok: false, code, error, …}}`; a code outside the list throws.
+**THE FLAG FILE.** data/pod-update.json:
+```
+{v: 1, targetId, firstShownAt, wish: null | {by: 'person'|'quiet', at, nowAnyway?}, laterUntil?, doneAt?, doneBy?}
+```
+- It is one line, ASCII, at most 1 KiB, in a fixed key order (`flagBytes`).
+- `parseFlag` reads it as hostile input: an unknown key (an image, a release) is refused, and every field has its pattern.
+- It names no release, no version, no image and no value.
+**THE CONTRACT.** Lines 2 to 4 of the unit's ten lines, as r6791's delta amended them (accepted by r6795), are the target, the facts and the notice, the read and the flag above. Lanes lg-vault-file (the page, U4) and bl-jobs (the owner's scripts) build on them. They never move: a later unit may only ADD optional fields (r6775).
+**THE GATES.** scripts/test-pod-update-model.mjs (fast) covers:
+- the target's rows and edges, the generation's pattern, the optional image and the real instant;
+- the table row by row: a malformed generation as none, the stamp as no fact, and a 1 728-combination sweep;
+- the read's body, the refusals, the flag's round trip and its refusals, and the PURE census.
+Its red controls: the caps, the real instant, round one's id pattern, the kind row, the not-placed row, a table that judges from the image, the flag's closed keys and the dictionary.
+test-cluster-presets §7 covers the fleet fields:
+- the release's target replaces the cluster's whole;
+- the staged mark comes from the release layer only (both layers: the release's stands; the cluster alone: ignored);
+- the journal names ids only: a planted reason and contact reach no line;
+- an application without the rows ignores them.
+Its red controls: words that name the reason, and a merge without the release-only rule.

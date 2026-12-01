@@ -84,8 +84,16 @@ const PARSERS = Object.freeze({ integrations: parseIntegrations, gdrive: parseDr
 // anchor of D2's pre-trust only when it is a full commit sha. Round 3: `kernel {url, sha256}` are kept AS NAMED (trimmed, the
 // sha256 lower-cased) — a malformed one is the kernel install's refusal by name (engine_url_not_https / engine_sha_malformed),
 // never blanked here into a silent fallback to the package's.
-const FLEET_FIELDS = Object.freeze(['relayUrl', 'browserEngine']);
+// Row B-079b U1 (主开发 r6762): `podUpdate` — the fleet's ONE update target (src/pod-update-model.js parseTarget: closed
+// sub-fields, bounded lengths; a malformed object is NO target and is not named). ONE field: a release's object replaces the
+// cluster's whole (one person's later deadline, pause or first trial, or a whole target for that one release); the journal's
+// words name its id only. r6791 / r6795: `podStaged` — the generation the owner's hand staged into THIS release (an id of the
+// model's pattern); it is taken from a release's own override layer ONLY (FLEET_RELEASE_ONLY): the cluster's layer naming it
+// is ignored, so no fleet-wide file can mark every pod staged.
+const FLEET_FIELDS = Object.freeze(['relayUrl', 'browserEngine', 'podUpdate', 'podStaged']);
+const FLEET_RELEASE_ONLY = Object.freeze(['podStaged']);
 const ENG = require('./browser-engines.js'); // PURE: the engine plugin id rule (ID_RE)
+const POD = require('./pod-update-model.js'); // PURE: the pod update target's parser (row B-079b)
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 /** A fleet.json `browserEngine` → its normalized fact, or null (no plugin id ⇒ not a fact). */
@@ -95,17 +103,18 @@ function parseBrowserEngineFact(v) {
   const given = (x, n) => (x == null ? '' : String(x).trim().slice(0, n)); // a kernel field the fleet names, whatever its type
   return { plugin: v.plugin.trim(), default: v.default === true, preinstall: v.preinstall === true, source: { git: str(src.git, 2000), ref: str(src.ref, 200) }, kernel: { url: given(k.url, 2000), sha256: given(k.sha256, 200).toLowerCase() } };
 }
-const FLEET_PARSE = Object.freeze({ relayUrl: (v) => (typeof v === 'string' ? v.trim() : undefined), browserEngine: (v) => parseBrowserEngineFact(v) || undefined });
-/** `{relayUrl?, browserEngine?}` → the known fields (relayUrl trimmed; browserEngine normalized — a field of another shape is
- *  not named). Throws on a non-object. */
+const FLEET_PARSE = Object.freeze({ relayUrl: (v) => (typeof v === 'string' ? v.trim() : undefined), browserEngine: (v) => parseBrowserEngineFact(v) || undefined, podUpdate: (v) => POD.parseTarget(v) || undefined, podStaged: (v) => POD.idOf(v) || undefined });
+/** `{relayUrl?, browserEngine?, podUpdate?, podStaged?}` → the known fields (relayUrl trimmed; browserEngine, podUpdate and
+ *  podStaged normalized — a field of another shape is not named). Throws on a non-object. */
 function parseFleet(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new TypeError('not an object');
   const out = {};
   for (const k of FLEET_FIELDS) { const v = FLEET_PARSE[k](obj[k]); if (v !== undefined) out[k] = v; }
   return out;
 }
-/** A parsed field's value as the merge takes it (relayUrl: any string; browserEngine: a normalized fact). */
-const fleetValueOk = (k, v) => (k === 'browserEngine' ? !!parseBrowserEngineFact(v) : typeof v === 'string');
+/** A parsed field's value as the merge takes it (relayUrl: any string; browserEngine: a normalized fact; podUpdate: a target;
+ *  podStaged: an id). */
+const fleetValueOk = (k, v) => (k === 'browserEngine' ? !!parseBrowserEngineFact(v) : k === 'podUpdate' ? !!POD.parseTarget(v) : k === 'podStaged' ? !!POD.idOf(v) : typeof v === 'string');
 /** THE FLEET MERGE, per field. `layers` = `{cluster, release}`, each a parsed object or `null` (that file is absent).
  *  `null` when both are absent, else `{facts, layerOf}` (`layerOf[field]` = the layer the value in effect came from). */
 function mergeFleet(layers = {}) {
@@ -114,7 +123,7 @@ function mergeFleet(layers = {}) {
   for (const layer of LAYERS) {
     const f = layers[layer];
     if (!f || typeof f !== 'object') continue;
-    for (const k of FLEET_FIELDS) if (fleetValueOk(k, f[k])) { facts[k] = k === 'browserEngine' ? parseBrowserEngineFact(f[k]) : f[k]; layerOf[k] = layer; }
+    for (const k of FLEET_FIELDS) if ((layer === 'release' || !FLEET_RELEASE_ONLY.includes(k)) && fleetValueOk(k, f[k])) { facts[k] = k === 'browserEngine' ? parseBrowserEngineFact(f[k]) : f[k]; layerOf[k] = layer; }
   }
   return { facts, layerOf };
 }
@@ -125,7 +134,10 @@ const diffFleet = (prev, next) => FLEET_FIELDS.filter((k) => fleetKey(prev, k) !
 function fleetWords(fields, next) {
   return fields.map((k) => (k === 'relayUrl' ? `relay page changed (now ${next && next.facts.relayUrl ? next.facts.relayUrl : next && 'relayUrl' in next.facts ? 'none' : 'unset — the environment is the fallback'})`
     // lane engine-plugin: the engine by its plugin id + whether it is the default — never its source or kernel address
-    : k === 'browserEngine' ? `browser engine changed (now ${next && next.facts.browserEngine ? `${next.facts.browserEngine.plugin}, ${next.facts.browserEngine.default ? 'the default of new browsers' : 'not the default'}` : 'unset'})` : `${k} changed`)).join(' · ');
+    : k === 'browserEngine' ? `browser engine changed (now ${next && next.facts.browserEngine ? `${next.facts.browserEngine.plugin}, ${next.facts.browserEngine.default ? 'the default of new browsers' : 'not the default'}` : 'unset'})`
+    // row B-079b: the update target by its id + whether it is paused — never its reason, its contact or its key (another party's text)
+    : k === 'podUpdate' ? `pod update target changed (now ${next && next.facts.podUpdate ? `${next.facts.podUpdate.id}, ${next.facts.podUpdate.paused ? 'paused' : 'open'}` : 'none'})`
+    : k === 'podStaged' ? `pod update staged mark changed (now ${next && next.facts.podStaged ? next.facts.podStaged : 'none'})` : `${k} changed`)).join(' · ');
 }
 
 /** An entry's identity inside its kind (what an override replaces). */
@@ -254,7 +266,7 @@ function presetsLine(summary, { t = (s, p) => fill(s, p), ago = null, now = Date
 module.exports = {
   KINDS, LAYERS, SOURCES, PARSERS,
   parseIntegrations, parseDriveClients,
-  FLEET_FIELDS, parseFleet, mergeFleet, diffFleet, fleetWords,
+  FLEET_FIELDS, FLEET_RELEASE_ONLY, parseFleet, mergeFleet, diffFleet, fleetWords,
   identityOf, nameOf, mergeLayers, diffEntries, diffEmpty, diffWords,
   summarize, countItems, itemWords, presetsLine,
 };

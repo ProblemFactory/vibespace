@@ -46,6 +46,10 @@
 //    (one line), a relayUrl that is no relay page address said ONCE (never the value), the file withdrawn ⇒ null (the
 //    env fallback), fleet.json no longer a stray. CONTROL: a merge reading the layers in the wrong order lets the
 //    cluster win.
+// §7 row B-079b U1: fleet.json `podUpdate` and `podStaged` (r6791 / r6795: the staged mark, from a release's own layer ONLY —
+//   both layers: the release's; the cluster alone: ignored; RED: a merge without the rule) — the model's parser, ONE field (a release's target replaces the cluster's whole),
+//   fleetWords names the id only (a planted reason and contact reach no journal line: boot, change, override, withdrawal), an
+//   application without the row ignores it. CONTROLS: words that name the reason; an older application's field list.
 // B-e0d1 (end of file): THE DROPLINE CLUSTER PRESET RESOLVES — the real store over a scratch data dir: the Connect plan takes the
 //   preset's client id and its relay page beside the hub's own https; no preset ⇒ unchanged; ONE PAIR, NEVER MIXED (batch 11
 //   cure): the person's own relay page beside the preset ⇒ the person's values alone (no preset client id), with a planted
@@ -727,9 +731,9 @@ console.log('§5 fleet.json — the fleet\'s relay page rides the presets');
   r.stop();
   // CONTROL: a merge reading the layers in the wrong order — the cluster wins over the release
   const srcP = fs.readFileSync(path.join(REPO, 'src/preset-layers.js'), 'utf-8');
-  const a5 = "    for (const k of FLEET_FIELDS) if (fleetValueOk(k, f[k])) { facts[k] = k === 'browserEngine' ? parseBrowserEngineFact(f[k]) : f[k]; layerOf[k] = layer; }"; // lane engine-plugin: the write per field, + the engine fact
+  const a5 = "    for (const k of FLEET_FIELDS) if ((layer === 'release' || !FLEET_RELEASE_ONLY.includes(k)) && fleetValueOk(k, f[k])) { facts[k] = k === 'browserEngine' ? parseBrowserEngineFact(f[k]) : f[k]; layerOf[k] = layer; }"; // lane engine-plugin: the write per field, + the engine fact
   ok(srcP.includes(a5), 'control anchor: the per-field write');
-  const rev = M.load('src/preset-layers.js', editAnchor(srcP, a5, "    for (const k of FLEET_FIELDS) if (fleetValueOk(k, f[k]) && !(k in facts)) { facts[k] = k === 'browserEngine' ? parseBrowserEngineFact(f[k]) : f[k]; layerOf[k] = layer; }", "src/preset-layers.js"), 'fleet-first-wins');
+  const rev = M.load('src/preset-layers.js', editAnchor(srcP, a5, "    for (const k of FLEET_FIELDS) if ((layer === 'release' || !FLEET_RELEASE_ONLY.includes(k)) && fleetValueOk(k, f[k]) && !(k in facts)) { facts[k] = k === 'browserEngine' ? parseBrowserEngineFact(f[k]) : f[k]; layerOf[k] = layer; }", "src/preset-layers.js"), 'fleet-first-wins');
   ok(rev.mergeFleet({ cluster: { relayUrl: RELAY1 }, release: { relayUrl: MINE } }).facts.relayUrl === RELAY1, 'CONTROL: a merge where the first layer read keeps its field lets the CLUSTER win — the override assert above is red on it');
 }
 
@@ -1067,6 +1071,72 @@ console.log('§7 fleet.json browserEngine — the cluster layer, the override, b
   const llr = await landLocked(blindLand);
   ok(llr.fetched === 1, 'RED control: without the ask the code is exchanged at the vendor and the pair then thrown away at the locked write', llr);
   quiet.lines.length = 0; empty.stop?.();
+}
+
+// §7 row B-079b U1 (主开发 r6762 / r6772): fleet.json `podUpdate` — the fleet's ONE update target rides the same layers (the
+// PURE parser is src/pod-update-model.js, its own suite test-pod-update-model); the journal names its id only — a planted reason
+// and contact reach no journal line at boot, at a change, at the override or at the withdrawal (r6772 (1))
+console.log('§7 fleet.json podUpdate — the fleet\'s update target rides the same layers; the journal names its id only');
+{
+  const POD = require(path.join(REPO, 'src/pod-update-model.js'));
+  const REASON_WORD = 'plantedreasonword', CONTACT_WORD = 'plantedcontactword';
+  const T = { id: '2026-12-a', image: '9.9.9', reason: { en: `Security fixes ${REASON_WORD}.`, zh: `安全修复 ${REASON_WORD}。` }, deadline: '2026-12-08T00:00:00Z', paused: false, minutes: 4, contact: `the help channel ${CONTACT_WORD}` };
+  const T2 = { ...T, id: '2026-12-b' };
+  const MINE = { id: '2026-12-a', image: '9.9.9', reason: { en: `A first trial ${REASON_WORD}.` }, deadline: '2026-12-20T00:00:00Z', paused: true };
+  const p = PL.parseFleet({ podUpdate: T, relayUrl: 'https://admin.fleet.example.test/relay/' });
+  ok(JSON.stringify(p.podUpdate) === JSON.stringify(POD.parseTarget(T)) && p.relayUrl === 'https://admin.fleet.example.test/relay/', 'parseFleet: podUpdate through the model\'s parser, beside the other fields');
+  const bad = [PL.parseFleet({ podUpdate: { ...T, deadline: '2026-02-30T00:00:00Z' } }), PL.parseFleet({ podUpdate: { ...T, image: 'dev' } }), PL.parseFleet({ podUpdate: 'yes' }), PL.parseFleet({ podUpdate: { ...T, reason: { en: 'x'.repeat(301) } } })];
+  ok(bad.every((x) => !('podUpdate' in x)), 'a malformed target (the 30th of February, a «dev» image, a word, a 301-character reason) is not named: no target');
+  const mC = PL.mergeFleet({ cluster: PL.parseFleet({ podUpdate: T }), release: null });
+  const mR = PL.mergeFleet({ cluster: PL.parseFleet({ podUpdate: T }), release: PL.parseFleet({ podUpdate: MINE }) });
+  const mX = PL.mergeFleet({ cluster: PL.parseFleet({ podUpdate: T }), release: PL.parseFleet({ podUpdate: { ...MINE, paused: 'yes' } }) });
+  ok(mC.facts.podUpdate.id === T.id && mC.layerOf.podUpdate === 'cluster' && mR.layerOf.podUpdate === 'release' && mR.facts.podUpdate.paused === true && !('zh' in mR.facts.podUpdate.reason) && !('contact' in mR.facts.podUpdate) && mX.layerOf.podUpdate === 'cluster' && mX.facts.podUpdate.paused === false,
+    'ONE field: a release\'s target replaces the cluster\'s WHOLE (its reason without zh, no contact); a malformed release target leaves the cluster\'s');
+  ok(PL.diffFleet(mC, PL.mergeFleet({ cluster: PL.parseFleet({ podUpdate: T }) })).length === 0 && PL.diffFleet(mC, mR).join() === 'podUpdate' && PL.diffFleet(mC, PL.mergeFleet({ cluster: PL.parseFleet({ podUpdate: T2 }) })).join() === 'podUpdate', 'diffFleet by value: the same target moves nothing; another layer\'s or another id\'s moves podUpdate');
+  const wOpen = PL.fleetWords(['podUpdate'], mC), wPaused = PL.fleetWords(['podUpdate'], mR), wNone = PL.fleetWords(['podUpdate'], PL.mergeFleet({ cluster: {} })), wGone = PL.fleetWords(['podUpdate'], null);
+  ok(wOpen === 'pod update target changed (now 2026-12-a, open)' && wPaused === 'pod update target changed (now 2026-12-a, paused)' && wNone === 'pod update target changed (now none)' && wGone === wNone, 'fleetWords: the id and open / paused — or none', [wOpen, wPaused, wNone, wGone]);
+  ok(![wOpen, wPaused].some((w) => w.includes(REASON_WORD) || w.includes(CONTACT_WORD) || w.includes('9.9.9')), 'fleetWords never says the reason, the contact or the image');
+  const srcP = fs.readFileSync(path.join(REPO, 'src/preset-layers.js'), 'utf-8');
+  const naming = M.load('src/preset-layers.js', anchored(srcP, "`${next.facts.podUpdate.id}, ${next.facts.podUpdate.paused ? 'paused' : 'open'}`", "`${next.facts.podUpdate.id}, ${next.facts.podUpdate.reason.en}`", 'B-079b: words that name the reason'), 'b079b-naming');
+  ok(naming.fleetWords(['podUpdate'], naming.mergeFleet({ cluster: naming.parseFleet({ podUpdate: T }) })).includes(REASON_WORD), 'RED control: words that name the reason carry the planted word (the row above bites)');
+  const older = M.load('src/preset-layers.js', anchored(srcP, "const FLEET_FIELDS = Object.freeze(['relayUrl', 'browserEngine', 'podUpdate', 'podStaged']);", "const FLEET_FIELDS = Object.freeze(['relayUrl', 'browserEngine']);", 'B-079b: an older application'), 'b079b-older');
+  const o = older.parseFleet({ relayUrl: ' https://admin.fleet.example.test/relay/ ', podUpdate: T, podStaged: '2026-12-a' });
+  ok(JSON.stringify(o) === JSON.stringify({ relayUrl: 'https://admin.fleet.example.test/relay/' }), 'an application without the rows reads the same fleet.json and ignores podUpdate and podStaged (an unknown field stays ignored)', o);
+  // r6791 / r6795 (2): THE STAGED MARK — an id of the model's pattern, from a release's own override layer ONLY
+  ok(PL.parseFleet({ podStaged: '2026-12-a' }).podStaged === '2026-12-a' && ['2026-12-A', 'a_b', '-a', 'a.', '', 7, null].every((v) => !('podStaged' in PL.parseFleet({ podStaged: v }))), 'parseFleet: podStaged an id of the generation\'s pattern, anything else not named');
+  const both = PL.mergeFleet({ cluster: PL.parseFleet({ podStaged: '2026-12-x' }), release: PL.parseFleet({ podStaged: '2026-12-a' }) });
+  const clusterOnly = PL.mergeFleet({ cluster: PL.parseFleet({ podStaged: '2026-12-x', podUpdate: T }), release: PL.parseFleet({}) });
+  const releaseOnly = PL.mergeFleet({ cluster: null, release: PL.parseFleet({ podStaged: '2026-12-a' }) });
+  ok(both.facts.podStaged === '2026-12-a' && both.layerOf.podStaged === 'release' && !('podStaged' in clusterOnly.facts) && clusterOnly.facts.podUpdate.id === T.id && releaseOnly.facts.podStaged === '2026-12-a' && JSON.stringify(PL.FLEET_RELEASE_ONLY) === '["podStaged"]',
+    'r6795 (2): the staged mark named by the cluster\'s layer AND the release\'s: the release\'s stands; named by the cluster\'s layer alone: IGNORED (the target beside it stands); the release alone: stands', { both: both.facts, clusterOnly: clusterOnly.facts });
+  ok(PL.fleetWords(['podStaged'], both) === 'pod update staged mark changed (now 2026-12-a)' && PL.fleetWords(['podStaged'], clusterOnly) === 'pod update staged mark changed (now none)', 'fleetWords: the staged mark by its id, or none');
+  const anyLayer = M.load('src/preset-layers.js', anchored(srcP, "if ((layer === 'release' || !FLEET_RELEASE_ONLY.includes(k)) && fleetValueOk(k, f[k]))", 'if (fleetValueOk(k, f[k]))', 'B-079b: a merge without the release-only rule'), 'b079b-any-layer');
+  ok(anyLayer.mergeFleet({ cluster: anyLayer.parseFleet({ podStaged: '2026-12-x' }), release: anyLayer.parseFleet({}) }).facts.podStaged === '2026-12-x', 'RED control: a merge without the release-only rule lets the cluster\'s mark stand (the leg above bites)');
+  // ORCH over the kubelet's shape
+  const dir = path.join(ROOT, 'fleet-pod-update');
+  const ROWS = { 'gdrive-clients.json': [g('org1', SECRET_A, 'Org')] };
+  project(dir, { ...ROWS, 'fleet.json': { podUpdate: T } });
+  const cap = capture();
+  const r = CP.create({ dir, log: cap.log, debounceMs: 30, pollMs: 250 });
+  ok(r.fleet() && JSON.stringify(r.fleet().podUpdate) === JSON.stringify(POD.parseTarget(T)), 'boot read: fleet().podUpdate = the parsed target');
+  const changes = []; r.onChange((c) => changes.push(c));
+  await r.start();
+  project(dir, { ...ROWS, 'fleet.json': { podUpdate: T2 } });
+  await untilFact(() => changes.length >= 1, 'the swap to a new id is seen');
+  const ln = cap.lines.filter((l) => /\[presets\] changed/.test(l));
+  ok(changes.length === 1 && r.fleet().podUpdate.id === T2.id && ln.length === 1 && ln[0].endsWith('pod update target changed (now 2026-12-b, open)'), 'a new id: ONE change, its line names the id', ln);
+  project(dir, { ...ROWS, 'fleet.json': { podUpdate: T2 }, 'override/fleet.json': { podUpdate: MINE } });
+  await untilFact(() => changes.length >= 2, 'the release override is seen');
+  ok(r.fleet().podUpdate.paused === true && r.fleet().podUpdate.id === MINE.id, 'the release\'s override/fleet.json replaces the target (one person\'s pause)');
+  project(dir, { ...ROWS, 'fleet.json': { podUpdate: T2, podStaged: '2026-12-x' }, 'override/fleet.json': { podUpdate: MINE, podStaged: '2026-12-a' } });
+  await untilFact(() => changes.length >= 3, 'the staged marks are seen');
+  ok(r.fleet().podStaged === '2026-12-a' && cap.lines.some((l) => l.includes('pod update staged mark changed (now 2026-12-a)')), 'the kubelet\'s shape: the release\'s staged mark stands over the cluster\'s and the journal names it', cap.lines.slice(-2));
+  project(dir, { ...ROWS });
+  await untilFact(() => r.fleet() === null, 'the withdrawal is seen');
+  ok(cap.lines.some((l) => l.includes('pod update target changed (now none)') && l.includes('pod update staged mark changed (now none)')), 'the target and the mark withdrawn: «(now none)» each', cap.lines);
+  const leaked = cap.lines.filter((l) => l.includes(REASON_WORD) || l.includes(CONTACT_WORD));
+  ok(cap.lines.length >= 5 && leaked.length === 0, `no journal line at boot, at a change, at the override, at the marks or at the withdrawal carries the planted reason or contact (${cap.lines.length} lines read)`, leaked);
+  r.stop();
 }
 
 for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 8 })) ok(row.pass, row.name, row.detail);
