@@ -892,6 +892,44 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   const tqRender = (list) => { if (st.closed) return; const r = tq.render(list); try { app.wm.setTitle(winInfo.id, takeoverWindowTitle(r.n)); } catch { /* window gone */ } };
   const tqOff = typeof app.onBrowserTakeovers === 'function' ? app.onBrowserTakeovers(tqRender) : () => {};
   const tqTick = setInterval(() => tqRender(app._browserTakeovers || []), 60000); // «在等你 · 3 分钟前» moves with the clock (a row's signature carries the minute: only its words patch)
+  // row B-98ea unit 1, lane A (主开发 r6995; lane hub-loop-stalls): «LINKED VIBESPACES» — the owning side's rows (each name the linked
+  // VibeSpace's own words, drawn as text), its holders (a linked conversation using a profile here) with «Close its tab», and «End link»
+  // (its confirm says what stops). The asking side's part mounts in `linkedAsking` (lane bl-tests-chrome's one call, when its file lands).
+  const linked = el('div', 'bprof-linked');
+  const linkedHead = el('div', 'bprof-section-title', t('Linked VibeSpaces'));
+  const linkedRows = el('div', 'bprof-linked-rows');
+  const linkedAsking = el('div', 'bprof-linked-asking');
+  linked.append(linkedHead, linkedRows, linkedAsking);
+  linked.style.display = 'none';
+  body.appendChild(linked);
+  async function loadLinked() {
+    const r = await fetchJson('/api/peer-link/links');
+    if (st.closed) return;
+    linkedRows.textContent = '';
+    const links = r && !r.error && Array.isArray(r.links) ? r.links : [];
+    linked.style.display = links.length ? '' : 'none';
+    for (const l of links) {
+      const row = el('div', 'bprof-linked-row');
+      row.append(el('span', 'bprof-linked-name', String(l.name || '')), el('span', 'chat-status-dim', ' · ' + t('added from {from} at {time} · the name is its own', { from: String(l.from || '?'), time: new Date(Number(l.at) || 0).toLocaleString() }) + ' · ' + (l.lastUsedAt ? t('last used {time}', { time: new Date(Number(l.lastUsedAt)).toLocaleString() }) : t('never used'))));
+      const end = el('button', 'file-tool-btn bprof-btn', t('End link'));
+      end.onclick = async () => {
+        const n = (Array.isArray(l.holders) ? l.holders : []).reduce((a, h) => a + (Array.isArray(h.profiles) ? h.profiles.length : 0), 0);
+        if (!(await showConfirmDialog({ title: t('End link'), message: t('{name} loses the use of {n} profile(s) here', { name: String(l.name || ''), n }), danger: true }))) return;
+        await act(`/api/peer-link/links/${encodeURIComponent(l.id)}/end`, jsonInit('POST'), t('End link'));
+        loadLinked(); load();
+      };
+      row.append(end);
+      linkedRows.append(row);
+      for (const h of Array.isArray(l.holders) ? l.holders : []) for (const p of Array.isArray(h.profiles) ? h.profiles : []) {
+        const hr = el('div', 'bprof-linked-holder chat-status-dim', t('in use by {who} of {name} · {label}', { who: String(h.name || '?'), name: String(l.name || ''), label: String(p.label || p.profileId || '') }));
+        const close = el('button', 'file-tool-btn bprof-btn', t('Close its tab'));
+        close.onclick = async () => { await act(`/api/peer-link/holders/${encodeURIComponent(h.browserKey)}/close`, jsonInit('POST', { profileId: p.profileId }), t('Close its tab')); loadLinked(); load(); };
+        hr.append(close);
+        linkedRows.append(hr);
+      }
+    }
+  }
+  loadLinked();
   winInfo.content.appendChild(root);
   info.onclick = (ev) => {
     ev.stopPropagation();
@@ -1408,7 +1446,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   }
   const scheduleLoad = () => { if (st.timer) clearTimeout(st.timer); st.timer = setTimeout(() => { st.timer = null; load(); }, PANEL_REFRESH_DEBOUNCE_MS); };
   // (+ tasks-updated: a Task Group's title / membership on a "Who can use it" chip follows the store)
-  const onGlobal = (m) => { if (st.closed || !m) return; if (m.type === 'browser-passkeys-updated' && m.profileId == null) { for (const o of pkOpen.values()) o.load(); } /* r3261: the store's hold lifted — every open list reads again */ else if (m.type === 'browser-passkeys-updated' && pkOpen.has(String(m.profileId || ''))) pkOpen.get(String(m.profileId)).load(); if (m.type === 'browser-housekeeping-updated' || m.type === 'browser-profiles-updated' || m.type === 'browser-trace-appended' || (m.type === 'tasks-updated' && metaChanged(m)) || m.type === 'browser-kept-updated') scheduleLoad(); }; // lane task-group-fanout: a title / membership move only // lane browser-resume: + the kept browsers
+  const onGlobal = (m) => { if (st.closed || !m) return; if (m.type === 'peer-links-changed') { loadLinked(); return; } /* row B-98ea lane A: the link engine's every change */ if (m.type === 'browser-passkeys-updated' && m.profileId == null) { for (const o of pkOpen.values()) o.load(); } /* r3261: the store's hold lifted — every open list reads again */ else if (m.type === 'browser-passkeys-updated' && pkOpen.has(String(m.profileId || ''))) pkOpen.get(String(m.profileId)).load(); if (m.type === 'browser-housekeeping-updated' || m.type === 'browser-profiles-updated' || m.type === 'browser-trace-appended' || (m.type === 'tasks-updated' && metaChanged(m)) || m.type === 'browser-kept-updated') scheduleLoad(); }; // lane task-group-fanout: a title / membership move only // lane browser-resume: + the kept browsers
   app.ws?.onGlobal?.(onGlobal);
   sweepBtn.onclick = async () => { sweepBtn.disabled = true; const r = await act('/api/browser/housekeeping/sweep', jsonInit('POST'), t('Sweep failed')); sweepBtn.disabled = false; const notDone = sweepNotDoneText(r || {}); /* r4703: what the press did NOT sweep, said */ if (r && (r.running || r.stopped)) { showToast(notDone, { duration: 8000 }); load(); return; } if (r && r.held) { const n = (r.removed || 0) + (r.recordingsRemoved || 0); showToast((n ? t('Sweep: removed the frames of {n} action(s) ({bytes}) and {r} recording(s) ({rbytes})', { n: r.removed || 0, bytes: bytesText(r.bytesRemoved || 0), r: r.recordingsRemoved || 0, rbytes: bytesText(r.recordingBytesRemoved || 0) }) + ' ' : '') + sweepHeldText(r.held) + (notDone ? ' ' + notDone : ''), { duration: 8000 }); } else if (r) showToast(t('Sweep: removed the frames of {n} action(s) ({bytes}) and {r} recording(s) ({rbytes})', { n: r.removed || 0, bytes: bytesText(r.bytesRemoved || 0), r: r.recordingsRemoved || 0, rbytes: bytesText(r.recordingBytesRemoved || 0) }) + (notDone ? ' ' + notDone : ''), { duration: notDone ? 8000 : 6000 }); load(); };
   refreshBtn.onclick = () => load();

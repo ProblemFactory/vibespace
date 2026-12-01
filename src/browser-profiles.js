@@ -1710,6 +1710,7 @@ function useOfRows(rows, { browserKeyOf = () => null } = {}) {
 }
 /** A row entry in the panel's spelling: a conversation by its browser key (`cid:<id>` while it has none), a Task Group. */
 function whoOfEntry(e) {
+  if (e.kind === 'peer') return { kind: 'peer', peer: e.peer, of: e.of };   // row B-98ea lane A: a linked VibeSpace's row, as the page draws it
   if (e.kind === 'group') return { kind: 'task', id: e.id, ...(e.only === true ? { only: true } : {}) };   // lane lg-group-parents U5b
   return { kind: 'session', id: isBrowserKey(e.browserKey) ? e.browserKey : `cid:${e.key}`, conversationKey: e.key };
 }
@@ -2127,6 +2128,13 @@ function useShapeVerdict(use) {
   const rowOf = (r, what) => {
     if (!r || typeof r !== 'object') return { error: `every row of use.${what} is {kind:"task", id} or {kind:"session", key|session}` };
     if (r.kind === 'task') { const id = String(r.id == null ? '' : r.id); if (!TASK_ID_RE.test(id)) return { error: `task id ${JSON.stringify(r.id)} is not an id` }; return { row: { kind: 'task', id, ...(what !== 'except' && (r.only === true || r.only === false) ? { only: r.only } : {}) } }; }   // lane lg-group-parents U5b: «仅本组» (true) / switched off (false) rides a picked group
+    // row B-98ea lane A (主开发 r6995): A LINKED VIBESPACE's row — «All conversations of ‹B›» only in unit 1 (of:'everyone'); never left out
+    if (r.kind === 'peer') {
+      if (what === 'except') return { error: 'a linked VibeSpace is never left out — untick it instead' };
+      const peer = String(r.peer == null ? '' : r.peer);
+      if (!GM.PEER_LINK_RE.test(peer) || r.of !== 'everyone') return { error: 'a linked VibeSpace\'s row is {kind:"peer", peer:"pl-<8 hex>", of:"everyone"} — its single conversations come later' };
+      return { row: { kind: 'peer', peer, of: 'everyone' } };
+    }
     if (r.kind === 'session') {
       if (typeof r.session === 'string' && r.session && r.key === undefined) return { row: { kind: 'session', session: r.session } };
       const raw = String(r.key == null ? '' : r.key);
@@ -2179,6 +2187,7 @@ function usePatchVerdict({ profile, use, knownTask = () => false, knownKey = () 
   const had = new Set(curRows.map((w) => w.kind + ':' + w.id));
   const convOfCur = new Map(curRows.filter((w) => w.kind === 'session' && w.conversationKey).map((w) => [w.id, w.conversationKey]));
   const entryOf = (r) => {
+    if (r.kind === 'peer') return { entry: { kind: 'peer', peer: r.peer, of: 'everyone' }, wire: { kind: 'peer', peer: r.peer, of: 'everyone' } };   // row B-98ea lane A: the store's write judges it again
     if (r.kind === 'task') {
       // `knownTask` answers true / false — or a REFUSAL of its own (lane bl-windows: the Task Groups store held unread — the hold's
       // words, a value through this pure verdict, never a throw out of its callback)

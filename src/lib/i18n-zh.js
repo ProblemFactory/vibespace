@@ -17303,4 +17303,20 @@ export default {
   "that tab is not the agent’s": "那个标签页不是智能体的",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
   "its browser is not running on this machine": "它的浏览器不在这台机器上运行",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
   "the browser did not answer": "浏览器没有应答",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "Agents of {name} will see this profile’s pages as signed in here and can act on those sites as that person. This profile’s cookies, saved logins, passkeys and folder stay on this machine. A page there can leave downloaded files in that profile’s download folder on this computer, with no size limit. The browser can open any address this computer can reach: use a profile made for this, never one signed in to this VibeSpace. What is done on those sites stays done after the untick, and it can create access there that the untick does not end. {name} says which conversation asks; this VibeSpace cannot check it. Untick at any time; the tab closes at once.": "{name} 的代理将以这里已登录的身份看到这个浏览器配置的页面，并能以那个人的身份在这些网站上操作。这个配置的 Cookie、保存的登录、通行密钥和文件夹都留在这台机器上。那里的页面可以把下载的文件留在这台电脑上该配置的下载文件夹里，没有大小限制。浏览器可以打开这台电脑能访问的任何地址：请使用专为此准备的配置，绝不要用登录了这个 VibeSpace 的配置。在这些网站上做过的事在取消勾选后依然有效，并且可能在那里建立取消勾选也无法终止的访问权限。{name} 自己说明是哪个对话在请求；这个 VibeSpace 无法核实。随时可以取消勾选；标签页会立即关闭。",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "This VibeSpace has no address another VibeSpace can reach — set one first": "这个 VibeSpace 没有其他 VibeSpace 能访问的地址 — 请先设置一个",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "Turn sign-in on first: a VibeSpace with no sign-in cannot be linked": "请先开启登录：没有登录的 VibeSpace 不能被关联",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "At most 8 codes can wait at once — use one or let one expire first": "最多可同时等待 8 个代码 — 请先用掉一个或等一个过期",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "The code could not be made": "无法生成代码",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "Give this code to the person of the other VibeSpace. It works once, for 10 minutes. A link by itself lets nobody use anything.": "把这个代码交给另一个 VibeSpace 的那个人。它只能用一次，有效 10 分钟。仅仅关联本身不会让任何人使用任何东西。",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "Link another VibeSpace…": "关联另一个 VibeSpace…",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "{name}, a linked VibeSpace · added from {from} at {time} · the name is its own": "{name}，一个关联的 VibeSpace · 于 {time} 从 {from} 添加 · 名字是它自己起的",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "All conversations of {name}": "{name} 的所有对话",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "Linked VibeSpaces": "关联的 VibeSpace",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "added from {from} at {time} · the name is its own": "于 {time} 从 {from} 添加 · 名字是它自己起的",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "last used {time}": "上次使用 {time}",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "never used": "从未使用",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "End link": "结束关联",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "{name} loses the use of {n} profile(s) here": "{name} 将失去这里 {n} 个浏览器配置的使用权",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
+  "in use by {who} of {name} · {label}": "正被 {name} 的 {who} 使用 · {label}",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
 };

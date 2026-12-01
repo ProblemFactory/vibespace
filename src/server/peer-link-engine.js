@@ -142,7 +142,7 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
   }
   /** the page's list (the owner's own view; every string a linked VibeSpace supplied is its own words, escaped where drawn) */
   function list() {
-    return Object.values(st.links).map((l) => ({ id: l.id, name: l.name, from: l.from, at: l.at, lastUsedAt: l.lastUsedAt || null, holders: Object.values(st.holders).filter((x) => x.link === l.id).map((x) => ({ name: x.name, lastUsedAt: x.lastUsedAt })) }));
+    return Object.values(st.links).map((l) => ({ id: l.id, name: l.name, from: l.from, at: l.at, lastUsedAt: l.lastUsedAt || null, holders: Object.entries(st.holders).filter(([, x]) => x.link === l.id).map(([bk, x]) => ({ browserKey: bk, name: x.name, lastUsedAt: x.lastUsedAt })) }));
   }
   const holderOf = (bk) => { const x = st.holders[String(bk || '')]; return x ? { ...x } : null; };
   return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, file, _state: () => st };

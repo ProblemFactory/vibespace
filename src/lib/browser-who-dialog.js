@@ -16,11 +16,11 @@
 //
 // The arithmetic is src/lib/browser-who-model.js (PURE); the words are the device's t(), by the server's CODE.
 import { t } from './i18n.js';
-import { fetchJson, showToast, createModalShell } from './utils.js';
+import { fetchJson, showToast, createModalShell, copyText } from './utils.js';
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
 import { principalPicker } from './principal-picker.js';
 import { folderTail, exceptRemoved } from './principal-picker-model.js';
-import { pickerRows, draftWho, draftUse, loseCount, saveWords, refusalWords, EVERYONE_KEY, draftExcept, allAgentsSentence } from './browser-who-model.js';
+import { pickerRows, draftWho, draftUse, loseCount, saveWords, refusalWords, EVERYONE_KEY, draftExcept, allAgentsSentence, peerTicksOf, withPeerTicks, peerHandOverSentence, mintRefusalWords } from './browser-who-model.js';
 
 const DIALOG_ID = 'browser-who-dialog';
 
@@ -63,7 +63,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   const shell = createModalShell({ id: DIALOG_ID, key: profileId, title: t('Who can use {label}?', { label: title }), dialogClass: 'bwho-dialog', bodyClass: 'bwho-body', escapeToClose: true,
     onClose: () => { closed = true; try { picker.close(); } catch { /* none */ } },
     // lane lg-group-parents (the U5b read, 4): a «仅本组» press is a change too (unsaved: isDirty below)
-    unsaved: { isDirty: () => picker.selected().slice().sort().join('\n') !== initial.slice().sort().join('\n') || picker.except({ held: initialExcept }).slice().sort().join('\n') !== initialExcept.slice().sort().join('\n') || ((typeof picker.onlyKeys === 'function' ? picker.onlyKeys() : null) || []).slice().sort().join('\n') !== onlyAtOpen.filter((k) => picker.selected().includes(k)).slice().sort().join('\n'), save: () => doSave() }, kind: 'form' });
+    unsaved: { isDirty: () => peerTicksNow().slice().sort().join('\n') !== peerTicksAtOpen.slice().sort().join('\n') || picker.selected().slice().sort().join('\n') !== initial.slice().sort().join('\n') || picker.except({ held: initialExcept }).slice().sort().join('\n') !== initialExcept.slice().sort().join('\n') || ((typeof picker.onlyKeys === 'function' ? picker.onlyKeys() : null) || []).slice().sort().join('\n') !== onlyAtOpen.filter((k) => picker.selected().includes(k)).slice().sort().join('\n'), save: () => doSave() }, kind: 'form' });
   if (shell.raised) return null;   // raised: the same subject's form, as it was
   shell.dialog.dataset.profileId = id;
   const body = shell.body;
@@ -111,6 +111,46 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   const remoteLine = el('div', 'bwho-remote chat-status-dim', t('Conversations on other machines are not listed — the Agent browser runs on this machine only.'));
   pickWrap.appendChild(remoteLine);
   body.appendChild(pickWrap);
+  // row B-98ea unit 1, lane A (主开发 r6995; lane hub-loop-stalls): A LINKED VIBESPACE — its own section under the picker: each link
+  // ONE row «All conversations of ‹B›» (its name is its own words, drawn as text only), the hand-over sentence while one is ticked
+  // (the download said, never capped), and «Link another VibeSpace…» (the mint: a code to give once, 10 minutes)
+  const peerWrap = el('div', 'bwho-peers');
+  const peerTicksAtOpen = peerTicksOf(view);
+  const peerBoxes = new Map();   // link id → { box, name }
+  const peerTicksNow = () => [...peerBoxes].filter(([, x]) => x.box.checked).map(([id]) => id).concat(peerTicksAtOpen.filter((id) => !peerBoxes.has(id)));
+  const handOver = el('div', 'bwho-meaning bwho-peer-sentence agents-note');
+  handOver.style.display = 'none';
+  const codeLine = el('div', 'bwho-peer-code');
+  const refreshPeers = () => {
+    const names = [...peerBoxes.values()].filter((x) => x.box.checked).map((x) => x.name);
+    handOver.textContent = names.map((n) => peerHandOverSentence(n, t)).join('\n');
+    handOver.style.display = names.length ? '' : 'none';
+  };
+  async function doMint() {
+    mintBtn.disabled = true;
+    const r = await fetchJson('/api/peer-link/codes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: String(location.host || 'VibeSpace') }) });
+    mintBtn.disabled = false;
+    codeLine.textContent = '';
+    if (!r || r.error || !r.ok || !r.code) { codeLine.append(noteLine('bwho-peer-refused', mintRefusalWords(r, t), { warn: true })); return; }
+    const input = document.createElement('input'); input.readOnly = true; input.value = String(r.code); input.className = 'bwho-peer-code-text';
+    codeLine.append(el('div', 'agents-note', t('Give this code to the person of the other VibeSpace. It works once, for 10 minutes. A link by itself lets nobody use anything.')), input, btn(t('Copy'), () => { copyText(String(r.code)); }));
+  }
+  const mintBtn = btn(t('Link another VibeSpace…'), () => doMint());
+  peerWrap.append(handOver);
+  body.appendChild(peerWrap);
+  (async () => {
+    const lr = await fetchJson('/api/peer-link/links');
+    if (!closed && lr && !lr.error && Array.isArray(lr.links)) for (const l of lr.links) {
+      const head = el('div', 'bwho-peer-head chat-status-dim', t('{name}, a linked VibeSpace · added from {from} at {time} · the name is its own', { name: String(l.name || ''), from: String(l.from || '?'), time: new Date(Number(l.at) || 0).toLocaleString() }));
+      const label = document.createElement('label'); label.className = 'bwho-peer-row';
+      const box = document.createElement('input'); box.type = 'checkbox'; box.checked = peerTicksAtOpen.includes(String(l.id));
+      box.addEventListener('change', () => refreshPeers());
+      label.append(box, document.createTextNode(' ' + t('All conversations of {name}', { name: String(l.name || '') })));
+      peerBoxes.set(String(l.id), { box, name: String(l.name || '') });
+      peerWrap.insertBefore(head, handOver); peerWrap.insertBefore(label, handOver);
+    }
+    if (!closed) { peerWrap.append(mintBtn, codeLine); refreshPeers(); }
+  })();
   // the two notes sit OUTSIDE the scrolling body, right above the footer (the naive-user verifier, 2026-09-28: on a phone
   // the list fills the body, and a note at its end was below the fold — the warning the Save button acts on, and the
   // refusal it just caused, must be on screen beside it)
@@ -175,7 +215,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
     const xm = exceptModel();   // r4: the kept ones by the keys captured at open
     const except = draftExcept(d.exceptPicks, xm);   // lane grants-unify: «除了» (lane held-except-doors: the stored ones kept unless shown as removed)
     const removeExcept = d.removed.map((k) => xm.exceptPk.get(k)).filter(Boolean);   // …and each one taken away NAMED (the writer refuses an unnamed drop)
-    const use = use0 && except.length ? { ...use0, except } : use0;
+    const use = withPeerTicks(use0 && except.length ? { ...use0, except } : use0, peerTicksNow());   // row B-98ea lane A: the linked VibeSpaces ticked ride beside
     if (!use) {
       noteText(refusal, refusalWords({ code: 'empty_list' }, t));
       refusal.style.display = '';

@@ -40,7 +40,17 @@ function create({ engine, door, keeper, authEnabled = () => false, address = () 
   });
   router.get('/api/peer-link/links', (req, res) => {
     const h = engine.held(); if (h) return res.status(503).json(h);
-    res.json({ ok: true, links: engine.list(), limits: LIMITS });
+    const k = K();
+    const profilesOf = (bk) => { try { return (k && typeof k.leasesFor === 'function' ? k.leasesFor(bk) || [] : []).map((l) => { const p = k.profile(l.profileId); return { profileId: l.profileId, label: p ? String(p.label || '') : '' }; }); } catch { return []; } };
+    res.json({ ok: true, links: engine.list().map((l) => ({ ...l, holders: l.holders.map((h) => ({ ...h, profiles: profilesOf(h.browserKey) })) })), limits: LIMITS });
+  });
+  // «Close its tab» (the owner's press on a linked holder's row): that holder's lease on that profile detached — its tab closes
+  router.post('/api/peer-link/holders/:bk/close', express.json({ limit: '4kb' }), (req, res) => {
+    const bk = String(req.params.bk || ''), pid = String((req.body && req.body.profileId) || '');
+    if (!engine.heldKey(bk)) return res.status(404).json({ ok: false, code: 'not-found', error: 'no linked holder by that key' });
+    const k = K();
+    try { k.detach({ profileId: pid, browserKey: bk, by: 'user' }); } catch (e) { return res.status(409).json({ ok: false, code: (e && e.code) || 'no_lease', error: String((e && e.message) || 'not detached') }); }
+    res.json({ ok: true, closed: { browserKey: bk, profileId: pid } });
   });
   router.post('/api/peer-link/links/:id/end', async (req, res) => {
     const r = await engine.end(String(req.params.id || ''));

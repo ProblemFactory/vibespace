@@ -106,7 +106,7 @@ export function pickerRows(view, { sessions = [], groups = [], groupsOfSession =
   const v = view && typeof view === 'object' ? view : {};
   const use = v.use && typeof v.use === 'object' ? v.use : { mode: 'all' };
   // the list's rows — under `all` the rows it KEEPS (picked again beside All agents, restored when All is taken away)
-  const listed = (use.mode === 'only' || use.mode === 'all') && Array.isArray(use.who) ? use.who : [];
+  const listed = ((use.mode === 'only' || use.mode === 'all') && Array.isArray(use.who) ? use.who : []).filter((w) => !(w && w.kind === 'peer'));   // row B-98ea lane A: a linked VibeSpace's row is its own section, never a picker row
   const rows = [], wire = new Map(), keyOfPick = new Map();
   const titleOf = (g) => String((g && (g.title || g.name)) || (g && g.id) || '');
   const liveGroups = (Array.isArray(groups) ? groups : []).filter((g) => g && g.id && !g.archived);
@@ -263,4 +263,31 @@ export function refusalWords(r, t = (s) => s, { max = 64 } = {}) {
     case 'TASK_GROUPS_UNREAD': return t("Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.");   // THE STORE HELD UNREAD (lane bl-windows): the page's own words, never the server's English
     default: return null;
   }
+}
+
+// ── row B-98ea unit 1, lane A (主开发 r6995; lane hub-loop-stalls): A LINKED VIBESPACE in the who-dialog ──
+/** the links the current list ticks — «All conversations of ‹B›» rows (`{kind:'peer', peer, of:'everyone'}`) → their link ids */
+export function peerTicksOf(view) {
+  const u = view && view.use && typeof view.use === 'object' ? view.use : null;
+  return (u && Array.isArray(u.who) ? u.who : []).filter((w) => w && w.kind === 'peer' && w.of === 'everyone' && /^pl-[0-9a-f]{8}$/.test(String(w.peer || ''))).map((w) => String(w.peer));
+}
+/** the PATCH's use with the ticked links beside the picker's rows (under All agents they are kept beside it); only links ticked ⇒ a list of them */
+export function withPeerTicks(use, ticks) {
+  const rows = [...new Set((Array.isArray(ticks) ? ticks : []).map(String))].filter((p) => /^pl-[0-9a-f]{8}$/.test(p)).map((peer) => ({ kind: 'peer', peer, of: 'everyone' }));
+  if (!rows.length) return use;
+  if (!use) return { mode: 'only', who: rows };
+  return { ...use, who: [...(Array.isArray(use.who) ? use.who : []), ...rows] };
+}
+/** THE SENTENCE a person reads before Save when a linked VibeSpace is ticked (one text for every form of the grant; 主开发 r6995 (4):
+ *  the download is said, never capped) — `name` is the linked VibeSpace's OWN name (drawn escaped by the caller) */
+export function peerHandOverSentence(name, t = (s, p) => s) {
+  return t('Agents of {name} will see this profile’s pages as signed in here and can act on those sites as that person. This profile’s cookies, saved logins, passkeys and folder stay on this machine. A page there can leave downloaded files in that profile’s download folder on this computer, with no size limit. The browser can open any address this computer can reach: use a profile made for this, never one signed in to this VibeSpace. What is done on those sites stays done after the untick, and it can create access there that the untick does not end. {name} says which conversation asks; this VibeSpace cannot check it. Untick at any time; the tab closes at once.', { name });
+}
+/** a mint's refusal in this side's words (the code is the server's) */
+export function mintRefusalWords(r, t = (s) => s) {
+  const c = r && r.code;
+  if (c === 'no_address') return t('This VibeSpace has no address another VibeSpace can reach — set one first');
+  if (c === 'open_instance') return t('Turn sign-in on first: a VibeSpace with no sign-in cannot be linked');
+  if (c === 'too_many_codes') return t('At most 8 codes can wait at once — use one or let one expire first');
+  return t('The code could not be made') + (r && r.error ? ` — ${String(r.error).slice(0, 120)}` : '');
 }
