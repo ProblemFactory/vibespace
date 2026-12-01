@@ -45,7 +45,7 @@
 "scripts/test-browser-rejudge.mjs": 8,
 "scripts/test-browser-replay-ui.mjs": 1,
 "scripts/test-browser-resume-ui.mjs": 2,
-"scripts/test-browser-share-model.mjs": 7,
+"scripts/test-browser-share-model.mjs": 6,
 "scripts/test-browser-stop-verb.mjs": 2,
 "scripts/test-browser-tabs.mjs": 2,
 "scripts/test-browser-takeover-queue-ui.mjs": 3,

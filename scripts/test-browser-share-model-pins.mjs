@@ -153,7 +153,7 @@ console.log('— ④g THE CENSUS OF SAID THINGS (one wording per event, its site
     ['r5 (S42b): a lineage re-keyed to the directory\'s real path', 'src/server/browser-keeper.js', 'is remembered under its real path', 1],
     ['PURE: the previous-host verdict', 'src/browser-profiles.js', "names this machine's previous name, ${lockHost}", 1],
     ['PURE refusal: another machine\'s name', 'src/browser-profiles.js', "is locked under another machine's name", 1],
-    ['PURE refusal: could not remove (the takeover + the ended orphan\'s)', 'src/browser-profiles.js', 'and VibeSpace could not remove the lock', 2],
+    ['PURE refusal: could not remove (the takeover + the ended orphan\'s + the previous start\'s — B-079b N5b, r6936 (b))', 'src/browser-profiles.js', 'and VibeSpace could not remove the lock', 3],
     ['PURE refusal: still locked, its own browser ended (r3 F1)', 'src/browser-profiles.js', 'is still locked under this machine', 1],
     ['PURE refusal: taken over now (r3 F3)', 'src/browser-profiles.js', 'VibeSpace took the lock over now; run the command again', 1],
     ['the agent\'s note (the restart)', 'src/browser-tabs.js', 'your tab from the previous run is gone', 1],
