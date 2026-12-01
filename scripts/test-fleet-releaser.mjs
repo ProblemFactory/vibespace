@@ -48,29 +48,36 @@ let clock = 1_800_000_000_000;
 const recordOf = (over = {}) => JSON.stringify({ v: 1, ns: 'fleet-users', id: ID, paused: false, rows: ROWS, ...over });
 const TOKEN1 = ['tok', crypto.randomBytes(12).toString('hex')].join('-'), TOKEN2 = ['tok', crypto.randomBytes(12).toString('hex')].join('-');
 
-/** THE STAND-IN API: records every request; answers from a script — a status, or «hang» (never answers) */
-const api = { seen: [], next: [] };
+/** THE STAND-IN API: records every request; answers from a script — a status, «hang» (never answers: the act's own limit ends
+ *  it) or «hold» (answered only when the test calls api.release(status): never by a time) */
+const api = { seen: [], next: [], held: [] };
+api.release = (status = 200) => { const r = api.held.shift(); if (r) { r.writeHead(status, { 'Content-Type': 'application/json' }); r.end('{}'); } };
 const apiSrv = http.createServer((req, res) => {
   const parts = []; req.on('data', (c) => parts.push(c));
   req.on('end', () => {
     api.seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, type: req.headers['content-type'], body: Buffer.concat(parts).toString() });
     const step = api.next.length ? api.next.shift() : 200;
     if (step === 'hang') return;   // never answers: the act's own limit ends it
+    if (step === 'hold') { api.held.push(res); return; }   // answered when the test releases it
     res.writeHead(step, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ kind: 'Status', message: 'a platform sentence that must never reach a pod' }));
   });
 });
 const API_PORT = await listen(apiSrv); closeAll.push(() => apiSrv.close()); apiSrv.unref();
 /** the transport seam: plain HTTP to the stand-in, the script's own limit honoured */
 const httpTransport = ({ host, port, method, path: p, headers, body, timeoutMs }) => new Promise((resolve) => {
-  const req = http.request({ host, port, method, path: p, headers, agent: false, timeout: timeoutMs }, (res) => { const s = res.statusCode; res.resume(); res.on('end', () => resolve(s)); });
-  req.on('timeout', () => { req.destroy(); resolve(null); }); req.on('error', () => resolve(null)); req.end(body);
+  let connected = false, written = false, done = false;
+  const end = (status) => { if (!done) { done = true; resolve({ status, left: Number.isInteger(status) || (connected && written) }); } };   // r7086 (a): its own word
+  const req = http.request({ host, port, method, path: p, headers, agent: false, timeout: timeoutMs }, (res) => { const s = res.statusCode; res.resume(); res.on('end', () => end(s)); });
+  req.on('socket', (sock) => sock.once('connect', () => { connected = true; }));
+  req.on('finish', () => { written = true; });
+  req.on('timeout', () => { req.destroy(); end(null); }); req.on('error', () => end(null)); req.end(body);
 });
 
 /** ONE service in process: its files in memory (a missing one throws), its clock injected, its log captured */
-async function service({ files = {}, env = { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(API_PORT) }, opts = {}, create = createReleaser } = {}) {
+async function service({ files = {}, env = { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(API_PORT) }, opts = {}, create = createReleaser, transport = httpTransport } = {}) {
   const fs0 = { '/etc/release-record/record.json': recordOf(), '/var/run/releaser/token': TOKEN1, '/var/run/releaser/ca.crt': 'a-ca-placeholder', ...files };
   const lines = [];
-  const r = create({ env, opts: { actMs: 400, headersMs: 300, bodyMs: 300, ...opts }, readFile: async (f) => { if (fs0[f] === undefined || fs0[f] === null) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return Buffer.from(fs0[f]); }, now: () => clock, transport: httpTransport, log: (l) => lines.push(l), crypto });
+  const r = create({ env, opts: { actMs: 400, headersMs: 300, bodyMs: 300, ...opts }, readFile: async (f) => { if (fs0[f] === undefined || fs0[f] === null) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return Buffer.from(typeof fs0[f] === 'function' ? await fs0[f]() : fs0[f]); }, now: () => clock, transport, log: (l) => lines.push(l), crypto });
   const port = await listen(r.server);
   closeAll.push(() => r.server.close());
   return { r, port, fs: fs0, lines };
@@ -213,22 +220,25 @@ console.log('§7 THE FOLLOW (r6930 F3 / F5): one act in flight a row, the deadli
     s.on('connect', async () => { for (const p of parts) { if (s.destroyed) break; s.write(p); if (gapMs) await wait(gapMs); } });
     setTimeout(() => { if (!s.destroyed) { byUs = true; s.destroy(); } }, waitMs);
   });
-  // one act in flight a row: two asks while the first hangs → ONE platform call, the second told «maybe»
+  // one act in flight a row: two asks while the first is HELD (released by the test, never by a time) → ONE platform call
   {
-    const S = await service({ opts: { actMs: 800 } });
-    api.seen = []; api.next = ['hang']; clock += 10;
+    const S = await service({ opts: { actMs: 30000 } });
+    api.seen = []; api.next = ['hold']; clock += 10;
     const p1 = post(S.port, ask('ada'));
-    await settleOn(() => api.seen.length === 1); clock += 1;   // r7018 should: a held hand-off, never a sleep
+    await settleOn(() => api.seen.length === 1); clock += 1;
     const second = await post(S.port, ask('ada'));
+    api.release(200);
     const first = await p1;
-    ok(api.seen.length === 1 && same(reply(second), { state: 'maybe' }) && same(reply(first), { state: 'maybe' }), 'one act IN FLIGHT a row: a second ask while the first hangs makes NO second platform call and is told «maybe»', { calls: api.seen.length, second: reply(second) });
-    const noGuard = await mutantScript([["    if (inflight.has(row.who)) { P.unsent(memory, record, row, d.sentAt, d.epoch); return reply(res, MAYBE); }\n", '']], 'no in-flight guard');
-    const R = await service({ opts: { actMs: 800 }, create: noGuard });
-    api.seen = []; api.next = ['hang', 'hang']; clock += 10;
+    ok(api.seen.length === 1 && same(reply(second), { state: 'maybe' }) && same(reply(first), { state: 'released' }), 'one act IN FLIGHT a row: a second ask while the first is held makes NO second platform call and is told «maybe»; the first, released, says «released»', { calls: api.seen.length, second: reply(second), first: reply(first) });
+    const noGuard = await mutantScript([["      if (inflight.has(row.who)) return reply(res, MAYBE);\n", '']], 'no in-flight guard');
+    const R = await service({ opts: { actMs: 30000 }, create: noGuard });
+    api.seen = []; api.next = ['hold', 'hold']; clock += 10;
     const q1 = post(R.port, ask('bob'));
     await settleOn(() => api.seen.length === 1); clock += 1;
-    await post(R.port, ask('bob')); await q1;
-    ok(api.seen.length === 2, 'RED: without the in-flight guard the same two asks make TWO platform calls', api.seen.length);
+    const q2 = post(R.port, ask('bob'));
+    await settleOn(() => api.seen.length === 2);
+    const calls = api.seen.length; api.release(200); api.release(200); await q1; await q2;
+    ok(calls === 2, 'RED: without the in-flight guard the same two asks make TWO platform calls', calls);
   }
   // the absolute deadline of a connection, isolated from the header and body limits (set apart, long)
   {
@@ -259,40 +269,91 @@ console.log('§7 THE FOLLOW (r6930 F3 / F5): one act in flight a row, the deadli
     const big = await post(R.port, 'x'.repeat(W.REQUEST_MAX + 100));
     ok(big.status === 200, 'RED: without the 1 KiB cap an oversized body is READ and answered (the real script cuts it, §3)', big.status);
   }
-  // r7018's MUST: AN ACT IS COUNTED WHEN IT IS SENT
+  // 主开发 r7086 THE LAW: a place at the ceiling is held from the decision and KEPT ONLY IF THE REQUEST LEFT — ONE finally, from the
+  // transport's own word. Its red, for every exit at once: a copy whose finally keeps the place.
   {
-    const rec2 = recordOf({ rate: { n: 2, minutes: 10 } });
-    const S = await service({ files: { '/etc/release-record/record.json': rec2 }, opts: { actMs: 800 } });
-    api.seen = []; api.next = ['hang', 200]; clock += 10;
+    const keepAll = () => mutantScript([["      if (!left) P.unsent(memory, record, row, d.sentAt, d.epoch);\n", '']], 'the finally keeps every place');
+    const rec2 = recordOf({ rate: { n: 2, minutes: 10 } }), rec1 = recordOf({ rate: { n: 1, minutes: 10 } });
+    // the act in flight: a ceiling of two, one act held, the same pod asks again, the next pod still acts
+    const S = await service({ files: { '/etc/release-record/record.json': rec2 }, opts: { actMs: 30000 } });
+    api.seen = []; api.next = ['hold', 200]; clock += 10;
     const p1 = post(S.port, ask('ada'));
     await settleOn(() => api.seen.length === 1); clock += 1;
-    const again = await post(S.port, ask('ada'));
-    clock += 1;
+    const again = await post(S.port, ask('ada')); clock += 1;
     const next = await post(S.port, ask('bob'));
-    await p1;
-    ok(same(reply(again), { state: 'maybe' }) && same(reply(next), { state: 'released' }) && api.seen.length === 2, 'r7018: a ceiling of two, one act hung, the same pod asks again («maybe», nothing sent) — the NEXT pod still acts (one act on the wire, one place free)', { again: reply(again), next: reply(next), calls: api.seen.length });
-    const keep = await mutantScript([["    if (inflight.has(row.who)) { P.unsent(memory, record, row, d.sentAt, d.epoch); return reply(res, MAYBE); }\n", "    if (inflight.has(row.who)) { return reply(res, MAYBE); }\n"]], 'the in-flight exit keeps its place');
-    const R = await service({ files: { '/etc/release-record/record.json': rec2 }, opts: { actMs: 800 }, create: keep });
-    api.seen = []; api.next = ['hang']; clock += 10;
-    const r1 = post(R.port, ask('ada'));
-    await settleOn(() => api.seen.length === 1); clock += 1;
-    await post(R.port, ask('ada')); clock += 1;
-    const held = await post(R.port, ask('bob')); await r1;
-    ok(same(reply(held), { state: 'held' }), 'RED (r7018): an in-flight exit that keeps its place — the next pod is told «held» with ONE act on the wire', reply(held));
-    const rec1 = recordOf({ rate: { n: 1, minutes: 10 } });
+    api.release(200); await p1;
+    ok(same(reply(again), { state: 'maybe' }) && same(reply(next), { state: 'released' }) && api.seen.length === 2, 'r7018 / r7086: a ceiling of two, one act held, the same pod asks again («maybe», nothing sent) — the NEXT pod still acts', { again: reply(again), next: reply(next), calls: api.seen.length });
+    // a credential missing for one ask, then present: the next ask acts under a ceiling of ONE
     const C = await service({ files: { '/etc/release-record/record.json': rec1, '/var/run/releaser/token': null } });
     api.seen = []; api.next = [200]; clock += 10;
     const miss = await post(C.port, ask('ada'));
     C.fs['/var/run/releaser/token'] = TOKEN1; clock += 1;
     const back = await post(C.port, ask('bob'));
-    ok(same(reply(miss), { state: 'refused', code: 'closed' }) && same(reply(back), { state: 'released' }) && api.seen.length === 1, 'r7018: a credential missing for one ask (closed, nothing sent), then present — the next ask acts under a ceiling of ONE', { miss: reply(miss), back: reply(back) });
-    const keepC = await mutantScript([["    if (!token || !ca || !HEADER_VALUE_RE.test(token)) { P.unsent(memory, record, row, d.sentAt, d.epoch); count('credential unreadable'); return reply(res, CLOSED); }", "    if (!token || !ca || !HEADER_VALUE_RE.test(token)) { count('credential unreadable'); return reply(res, CLOSED); }"]], 'the credential exit keeps its place');
-    const K = await service({ files: { '/etc/release-record/record.json': rec1, '/var/run/releaser/token': null }, create: keepC });
-    api.seen = []; clock += 10;
-    await post(K.port, ask('ada'));
-    K.fs['/var/run/releaser/token'] = TOKEN1; clock += 1;
-    const kHeld = await post(K.port, ask('bob'));
-    ok(same(reply(kHeld), { state: 'held' }), 'RED (r7018): a credential exit that keeps its place — after the credential returns every pod is held for the window', reply(kHeld));
+    ok(same(reply(miss), { state: 'refused', code: 'closed' }) && same(reply(back), { state: 'released' }) && api.seen.length === 1, 'r7018 / r7086: a credential missing for one ask (closed, nothing sent), then present — the next ask acts under a ceiling of ONE', { miss: reply(miss), back: reply(back) });
+    // r7086 (a): a transport that reports «refused BEFORE the connection» (nothing left) under a ceiling of one: the next row acts
+    let firstRefused = true;
+    const refusing = async (o) => { if (firstRefused) { firstRefused = false; return { status: null, left: false }; } return httpTransport(o); };
+    const F = await service({ files: { '/etc/release-record/record.json': rec1 }, transport: refusing });
+    api.seen = []; api.next = [200]; clock += 10;
+    const notLeft = await post(F.port, ask('ada')); clock += 1;
+    const after = await post(F.port, ask('bob'));
+    clock += 61000; await post(F.port, 'x');
+    ok(same(reply(notLeft), { state: 'refused', code: 'closed' }) && same(reply(after), { state: 'released' }) && api.seen.length === 1 && F.lines.some((l) => / not sent 1$/.test(l)),
+      'r7086 (a)–(c): a request REFUSED BEFORE THE CONNECTION is answered closed (as a send that could not be made), counted «not sent», marks nothing unknown — and under a ceiling of one the next row acts', { notLeft: reply(notLeft), after: reply(after), lines: F.lines });
+    // the opposite control: SENT and its answer LOST stays counted (a broken link never releases a whole cluster)
+    let firstLost = true;
+    const losing = async (o) => { if (firstLost) { firstLost = false; await httpTransport(o); return { status: null, left: true }; } return httpTransport(o); };
+    const G = await service({ files: { '/etc/release-record/record.json': rec1 }, transport: losing });
+    api.seen = []; api.next = [200, 200]; clock += 10;
+    const lost = await post(G.port, ask('ada')); clock += 1;
+    const heldNext = await post(G.port, ask('bob'));
+    ok(same(reply(lost), { state: 'maybe' }) && same(reply(heldNext), { state: 'held' }), 'r7086 (a), the opposite control: a request that LEFT and whose answer was lost stays counted — «maybe», and the next row is «held» under a ceiling of one', { lost: reply(lost), next: reply(heldNext) });
+    // the reds
+    const KA = await keepAll();
+    let firstRefused2 = true;
+    const refusing2 = async (o) => { if (firstRefused2) { firstRefused2 = false; return { status: null, left: false }; } return httpTransport(o); };
+    const KR = await service({ files: { '/etc/release-record/record.json': rec1 }, transport: refusing2, create: KA });
+    api.seen = []; api.next = [200]; clock += 10;
+    await post(KR.port, ask('ada')); clock += 1;
+    const keptHeld = await post(KR.port, ask('bob'));
+    const KC = await service({ files: { '/etc/release-record/record.json': rec1, '/var/run/releaser/token': null }, create: KA });
+    clock += 10; await post(KC.port, ask('ada')); KC.fs['/var/run/releaser/token'] = TOKEN1; clock += 1;
+    const keptHeldC = await post(KC.port, ask('bob'));
+    ok(same(reply(keptHeld), { state: 'held' }) && same(reply(keptHeldC), { state: 'held' }), 'RED (r7086): a copy whose ONE finally keeps the place — a request refused before the connection, and a missing credential, each leave the next pod «held» with nothing on the wire', { refused: reply(keptHeld), credential: reply(keptHeldC) });
+    const anyNull = await mutantScript([["      left = !!out && out.left === true;\n", "      left = !!out && Number.isInteger(out.status);\n"]], 'any null gives the place back');
+    let firstLost2 = true;
+    const losing2 = async (o) => { if (firstLost2) { firstLost2 = false; await httpTransport(o); return { status: null, left: true }; } return httpTransport(o); };
+    const AN = await service({ files: { '/etc/release-record/record.json': rec1 }, transport: losing2, create: anyNull });
+    api.seen = []; api.next = [200, 200]; clock += 10;
+    await post(AN.port, ask('ada')); clock += 1;
+    const releasedWrongly = await post(AN.port, ask('bob'));
+    ok(same(reply(releasedWrongly), { state: 'released' }), 'RED (the opposite control\'s): a copy that gives the place back on ANY null lets a lost answer free the place — the next row acts while the first may be landing', reply(releasedWrongly));
+  }
+  // r7086 (d): THE ROW IS IN FLIGHT BEFORE THE CREDENTIAL's READ — a stall placed in that read; two asks of one pod; one call
+  {
+    let releaseRead = null;
+    const stalled = () => new Promise((r) => { releaseRead = () => r(TOKEN1); });
+    const S = await service({ files: { '/var/run/releaser/token': stalled }, opts: { actMs: 30000 } });
+    api.seen = []; api.next = [200]; clock += 10;
+    const p1 = post(S.port, ask('ada'));
+    await settleOn(() => typeof releaseRead === 'function'); clock += 1;
+    const second = await post(S.port, ask('ada'));
+    releaseRead();
+    const first = await p1;
+    ok(same(reply(second), { state: 'maybe' }) && same(reply(first), { state: 'released' }) && api.seen.length === 1, 'r7086 (d): with the credential\'s read STALLED, a second ask of the same pod is told «maybe» and sends nothing — ONE platform call', { second: reply(second), calls: api.seen.length });
+    const late = await mutantScript([
+      ["      inflight.add(row.who); mine = true;   // (d): the row is IN FLIGHT before any wait (the credential's read included)\n", ''],
+      ["      const act = P.actOf(record, row);\n", "      inflight.add(row.who); mine = true;\n      const act = P.actOf(record, row);\n"],
+    ], 'the row in flight only after the credential read');
+    let releaseRead2 = null, stalls = 0;
+    const stalled2 = () => new Promise((r) => { stalls += 1; const prev = releaseRead2; releaseRead2 = () => { if (prev) prev(); r(TOKEN1); }; });
+    const L = await service({ files: { '/var/run/releaser/token': stalled2 }, opts: { actMs: 30000 }, create: late });
+    api.seen = []; api.next = [200, 200]; clock += 10;
+    const l1 = post(L.port, ask('bob'));
+    await settleOn(() => typeof releaseRead2 === 'function'); clock += 1;
+    const l2 = post(L.port, ask('bob'));
+    await settleOn(() => stalls === 2); releaseRead2(); await l1; await l2;   // both asks inside the read: a fact, never a time
+    ok(api.seen.length === 2, 'RED (the release\'s order): a row marked in flight only after the credential\'s read lets both asks pass the read and BOTH send', api.seen.length);
   }
   // r6930 F6: «past the end» only when the reply IS closed; «released again» is its own word, never a refusal
   {
@@ -307,6 +368,13 @@ console.log('§7 THE FOLLOW (r6930 F3 / F5): one act in flight a row, the deadli
     await post(S.port, 'x'); await post(T.port, 'x');
     ok(same(reply(paused), { state: 'refused', code: 'paused' }) && !S.lines.some((l) => l.includes('past the end')) && same(reply(again), { state: 'released' }) && T.lines.some((l) => / released again 1$/.test(l)),
       'r6930 F6: a PAUSED reply past the end counts no «past the end» line; a «released» answered again from memory is counted as «released again», never as refused', { s: S.lines, t: T.lines });
+  }
+  // r7086's small item: «past the end» IS counted when the reply is closed by it
+  {
+    const S = await service({ files: { '/etc/release-record/record.json': recordOf({ actUntil: 1 }) } });
+    clock += 10; const closed = await post(S.port, ask('ada'));
+    clock += 61000; await post(S.port, 'x');
+    ok(same(reply(closed), { state: 'refused', code: 'closed' }) && S.lines.some((l) => / past the end: close me 1$/.test(l)), 'r7086: a reply CLOSED by the end date counts «past the end: close me» (its line in the next minute)', S.lines);
   }
   // r6930 F3: a few open connections a source, the server's own bound beside it
   {

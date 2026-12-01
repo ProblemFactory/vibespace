@@ -48,15 +48,20 @@ const HEADER_VALUE_RE = /^[\x21-\x7e]{1,8192}$/;
 const hostOk = (h) => net.isIP(h) !== 0 || (/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i.test(h) && /[a-z]/i.test(h) && h.length <= 253);
 
 /** THE DEFAULT TRANSPORT — the runtime's https: the mounted CA, verification on, no redirect followed (https.request follows
- *  none), the answer's body discarded unread; → the status, or null for no answer (a timeout, a cut, a refusal) */
+ *  none), the answer's body discarded unread. → { status, left }: `status` the platform's answer or null (none: a timeout, a
+ *  cut, a refusal); `left` (主开发 r7086 (a)) TRUE once the secure connection stood AND the request was written — false for
+ *  every failure before it (a refused connection, a connect timeout, a failed TLS check, a synchronous throw). An answer lost,
+ *  cut or late AFTER the request left keeps `left` true. */
 function httpsTransport({ host, port, method, path: p, headers, body, ca, timeoutMs }) {
   return new Promise((resolve) => {
-    let done = false;
-    const end = (v) => { if (!done) { done = true; resolve(v); } };
+    let done = false, connected = false, written = false;
+    const end = (status) => { if (!done) { done = true; resolve({ status, left: Number.isInteger(status) || (connected && written) }); } };
     let req;
     try {
       req = https.request({ host, port, method, path: p, headers, ca, rejectUnauthorized: true, agent: false, timeout: timeoutMs }, (res) => { const s = res.statusCode; res.resume(); res.on('end', () => end(s)); res.on('error', () => end(s)); });
     } catch { end(null); return; }
+    req.on('socket', (sock) => { sock.once('secureConnect', () => { connected = true; }); });
+    req.on('finish', () => { written = true; });
     req.on('timeout', () => { req.destroy(); end(null); });
     req.on('error', () => end(null));
     const cap = setTimeout(() => { req.destroy(); end(null); }, timeoutMs + 1000);
@@ -116,23 +121,33 @@ export function createReleaser({ env = process.env, opts = {}, readFile = (f) =>
       return reply(res, d.reply);
     }
     const row = d.act;
-    // r7018's MUST: an act decided but NOT sent takes its own place in the ceiling back (P.unsent), at each of the three exits
-    if (inflight.has(row.who)) { P.unsent(memory, record, row, d.sentAt, d.epoch); return reply(res, MAYBE); }
-    // r6845 (a): no platform address or an unreadable credential ⇒ no act
-    if (!addressOk) { P.unsent(memory, record, row, d.sentAt, d.epoch); count('no platform address'); return reply(res, CLOSED); }
-    let token = null, ca = null;
-    try { token = String(await readFile(o.credential)).trim(); ca = await readFile(o.ca); } catch { token = null; }
-    if (!token || !ca || !HEADER_VALUE_RE.test(token)) { P.unsent(memory, record, row, d.sentAt, d.epoch); count('credential unreadable'); return reply(res, CLOSED); }   // F4: a token no header can carry is no act
-    const act = P.actOf(record, row);
-    inflight.add(row.who);
-    let status = null;
+    // 主开发 r7086 THE LAW: «A PLACE AT THE CEILING IS HELD FROM THE DECISION, AND IT IS KEPT ONLY IF THE REQUEST LEFT. ONE finally
+    // DECIDES IT, FROM THE TRANSPORT's OWN WORD.» Every exit below — the act in flight, no address, no credential, a transport that
+    // failed before any byte left, and any exit nobody has named — is the same line: the finally gives the place back (P.unsent).
+    let left = false, mine = false;
     try {
-      status = await transport({ host, port: apiPort, method: act.method, path: act.path, body: act.body, ca, timeoutMs: o.actMs,
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': act.contentType, 'Content-Length': Buffer.byteLength(act.body), Accept: 'application/json' } });
-    } catch { status = null; } finally { inflight.delete(row.who); }
-    const a = P.afterAnswer(memory, record, row, Number.isInteger(status) ? status : null, now(), d.sentAt, d.epoch);   // F1 / F2: its own target and opening, its own send
-    say(a.log, `${row.who} ${record.id}`);   // ONE line AN ACT: the record row's name (never the request's), the target, the word
-    return reply(res, a.reply);
+      if (inflight.has(row.who)) return reply(res, MAYBE);
+      inflight.add(row.who); mine = true;   // (d): the row is IN FLIGHT before any wait (the credential's read included)
+      if (!addressOk) { count('no platform address'); return reply(res, CLOSED); }   // r6845 (a): no address ⇒ no act
+      let token = null, ca = null;
+      try { token = String(await readFile(o.credential)).trim(); ca = await readFile(o.ca); } catch { token = null; }
+      if (!token || !ca || !HEADER_VALUE_RE.test(token)) { count('credential unreadable'); return reply(res, CLOSED); }   // F4: a token no header can carry is no act
+      const act = P.actOf(record, row);
+      let out = null;
+      try {
+        out = await transport({ host, port: apiPort, method: act.method, path: act.path, body: act.body, ca, timeoutMs: o.actMs,
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': act.contentType, 'Content-Length': Buffer.byteLength(act.body), Accept: 'application/json' } });
+      } catch { out = null; }
+      left = !!out && out.left === true;
+      if (!left) { count('not sent'); return reply(res, CLOSED); }   // (c): it did not leave — answered as a send that could not be made; nothing marked unknown
+      const status = Number.isInteger(out.status) ? out.status : null;
+      const a = P.afterAnswer(memory, record, row, status, now(), d.sentAt, d.epoch);   // F1 / F2: its own target and opening, its own send
+      say(a.log, `${row.who} ${record.id}`);   // ONE line AN ACT: the record row's name (never the request's), the target, the word
+      return reply(res, a.reply);
+    } finally {
+      if (mine) inflight.delete(row.who);
+      if (!left) P.unsent(memory, record, row, d.sentAt, d.epoch);
+    }
   }
 
   // the platform's timeouts as the server's OWN options: its check of a slow header runs every `connectionsCheckingInterval` (the

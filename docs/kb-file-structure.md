@@ -18542,7 +18542,7 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
 **THE FOLLOW (主开发 r6930, the full round's take):**
 - A reply is marked ONLY into the memory of ITS OWN target. An act in flight under the record read at its start never moves the memory back to that old target, so the new target's released set, last times and count stay whole.
 - The ceiling counts what is ON THE WIRE. Each send counts from the moment it leaves: in flight, answered 200, or of an unknown outcome. It leaves the count only when the platform's answer says it did not land.
-- An act is counted when it is SENT (主开发 r7018): an act decided but answered with nothing sent (the same pod's act still in flight, an address that is not one, a credential that cannot be read or carried) takes its own place back (`unsent`, the same exact match).
+- A place at the ceiling is KEPT ONLY IF THE REQUEST LEFT (主开发 r7018, r7086). ONE `finally` in the script gives it back (`unsent`, the same exact match) unless the transport said `left`: the secure connection stood and the request was written. Every exit is that one line: the same pod's act in flight, no address, no credential, a transport that failed before any byte left. An answer lost after it left stays counted. The row is marked in flight before any wait.
 - A reply marks only its own target AND its own opening of it (an epoch): after A → B → A, the first A's late answer marks nothing.
 - The server holds at most 64 open connections, and at most 4 at once from one remote address.
 - A mounted value or an address that cannot be a header is NO act («closed», with its count word), never a send that fails into «maybe».

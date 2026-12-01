@@ -38,7 +38,7 @@ const RATE_N_MAX = 1000, RATE_MINUTES_MAX = 1440;
 /** THE SERVICE's OWN LOG WORDS — closed: a line for an ACT only (its outcome), the service's own states, and a COUNT a minute
  *  of the callers refused before any act (r6845 (d): a flood never fills a disk or buries the acts) */
 const LOG_WORDS = Object.freeze(['released', 'maybe', 'not-staged', 'closed', 'gone', 'held',
-  'started', 'record unreadable', 'past the end: close me', 'no platform address', 'credential unreadable', 'refused a minute', 'released again']);
+  'started', 'record unreadable', 'past the end: close me', 'no platform address', 'credential unreadable', 'refused a minute', 'released again', 'not sent']);
 
 const bad = (why) => Object.freeze({ ok: false, why });
 const isPlain = (o) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.getPrototypeOf(o) === Object.prototype;

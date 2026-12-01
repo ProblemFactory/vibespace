@@ -1377,4 +1377,11 @@ A restart ended it ⇒ the delivery resumes it (one turn, through the one line, 
   running holder, not the right.
 - **A COPY AFTER A RESTART (r6930 F6):** the service keeps no file, so after a restart its memory of the last accepted time is
   gone. A copy of a signed request sent again inside its 120 s window can cause only the same un-pause of the same pod, or a
-  422 (that pod is already un-paused). Nothing else.
+  422 (that pod is already un-paused). Nothing else. A restart also forgets the stretch's count at the ceiling (r7086).
+- **A PLACE AT THE CEILING (r7086, the law):** it is held from the decision, and it is KEPT ONLY IF THE REQUEST LEFT. ONE `finally`
+  decides it, from the transport's own word (`left`: the secure connection stood and the request was written). A request that
+  failed before it left gives its place back; an answer lost after it left stays counted, so a broken link never releases a
+  whole cluster.
+- **THE ADDRESSES ARE TYPED IN THEIR PLAIN FORM:** the platform's address is judged as its environment types it (an IP the
+  runtime reads, or a DNS name), so a bracketed address is no address. egressOf takes the plain IPv4 and IPv6 forms, never
+  the mapped IPv4 one.
