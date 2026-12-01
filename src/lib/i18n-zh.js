@@ -17096,4 +17096,10 @@ export default {
   "signed in, but command {step} of {total} declared for after a sign-in ended with exit {exitCode}; the rest did not run": "已登录，但登录后要执行的第 {step} 条命令（共 {total} 条）以退出码 {exitCode} 结束；其余的没有运行",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
   "after the sign-in, command {step}: done": "登录后的第 {step} 条命令：完成",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
   "after the sign-in, command {step}: exit {exitCode}": "登录后的第 {step} 条命令：退出码 {exitCode}",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "it passed VibeSpace’s bound for one run": "它超过了 VibeSpace 对单次运行的上限",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
+  "it gave no answer": "它没有回应",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
+  "your login shell did not find the tool": "你的登录 shell 找不到这个工具",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
+  "your login shell did not answer": "你的登录 shell 没有回应",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
+  "it was ended by a signal": "它被一个信号结束了",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
+  "after the sign-in, command {step}: {reason}": "登录后的第 {step} 条命令：{reason}",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
 };

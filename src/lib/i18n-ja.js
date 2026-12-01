@@ -17095,4 +17095,10 @@ export default {
   "signed in, but command {step} of {total} declared for after a sign-in ended with exit {exitCode}; the rest did not run": "サインインしましたが、サインイン後のコマンド {step}（全 {total} 件）は終了コード {exitCode} で終了しました。残りは実行されていません",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
   "after the sign-in, command {step}: done": "サインイン後のコマンド {step}：完了",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
   "after the sign-in, command {step}: exit {exitCode}": "サインイン後のコマンド {step}：終了コード {exitCode}",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "it passed VibeSpace’s bound for one run": "VibeSpace の 1 回の実行の上限を超えました",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
+  "it gave no answer": "応答がありませんでした",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
+  "your login shell did not find the tool": "ログインシェルでツールが見つかりませんでした",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
+  "your login shell did not answer": "ログインシェルが応答しませんでした",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
+  "it was ended by a signal": "シグナルで終了しました",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
+  "after the sign-in, command {step}: {reason}": "サインイン後のコマンド {step}：{reason}",   // row B-2565 U2 cure (r7006): an after-sign-in step's reason
 };

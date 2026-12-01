@@ -32,6 +32,7 @@ const XDG_KEEP = Object.freeze(['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_H
 const CARD_TYPE = 'connection-sign-in';   // the For-you row (src/foryou-actions.js): ONE item a connection
 const INBOX_KEY = 'connections';
 const RESOLVED_SIGNED_IN = 'signed-in';
+const RESOLVED_GONE = 'gone';   // r7006: the connection was removed — its card closed by the tray's own road, never left open and false
 /** the phases a sign-in passes; those a child was alive in are «not seen» after a restart */
 const ALIVE = Object.freeze(['waiting', 'reading', 'after']);
 const WORDS = Object.freeze({
@@ -69,6 +70,13 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
       if (open) userTodos.redrawItem((i) => i.id === open, filing);
       else userTodos.add(INBOX_KEY, { origin: 'login', kind: 'action', urgency: 'normal', by: 'agent', sessionName: 'Connections', itemKey: row.id, ...filing });
     } catch (e) { log.warn(`[connections] the card could not be filed: ${e && e.message}`); }
+  }
+  /** r7006: EVERY open card of a connection (whatever its phase) — closed through the tray's own road */
+  function cardsClosed(id, by) {
+    let ids = [];
+    try { ids = userTodos && typeof userTodos.idsWhere === 'function' ? userTodos.idsWhere((i) => i.status === 'open' && i.action && i.action.type === CARD_TYPE && i.action.connection === id) : []; } catch { ids = []; }
+    for (const iid of ids) { try { userTodos.setStatus(iid, 'done', by); } catch (e) { log.warn(`[connections] a card could not be closed: ${e && e.message}`); } }
+    return ids.length;
   }
   function cardDone(id) {
     const open = openItemOf(id);
@@ -214,7 +222,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
         for (let i = 0; i < steps.length; i++) {
           const at = await locate(row);
           if (!still(id, l)) return resumedGone(id, l);
-          const a = at.refusal ? { step: i + 1, exitCode: null, why: at.why } : await capturedRun(at.path, steps[i], row, at.shellPath).then((x) => ({ step: i + 1, exitCode: x && Number.isInteger(x.code) ? x.code : null, why: x && x.timedOut ? 'passed its bound' : x && x.unknown ? 'no answer' : null }));
+          const a = at.refusal ? { step: i + 1, exitCode: null, why: at.why, whyCode: at.refusal === 'tool_not_found' ? 'not_found' : 'shell_unanswered' } : await capturedRun(at.path, steps[i], row, at.shellPath).then((x) => ({ step: i + 1, exitCode: x && Number.isInteger(x.code) ? x.code : null, why: x && x.timedOut ? 'passed its bound' : x && x.unknown ? 'no answer' : null, whyCode: x && x.timedOut ? 'run_bound' : x && x.unknown ? 'no_answer' : x && x.signal ? 'signal' : null }));
           if (!still(id, l)) return resumedGone(id, l);
           l.after.push(a); show(id);
           if (a.exitCode !== 0) break;   // a failure stops the rest
@@ -235,15 +243,16 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     show(id); card(row, 'ended');
   }
 
-  /** an edit that changes what produces a reading ends a running sign-in first (any phase: the resumed engine re-reads the row);
-   *  a removal ends it, drops the engine's entry and clears the mirror's live part, then the grants, then the row */
-  function beforeEdit(id, input) {
-    const was = store.get(id), l = was && live.get(was.id);
-    if (!l || !(l.child || l.phase === 'starting' || ALIVE.includes(l.phase))) return;
-    const v = CM.validateDeclaration(input, { existing: was });
-    if (v.ok && !CM.readingKept(was, v.row)) { l.stopped = true; setWhy(l, 'edited'); endEntry(l); }
+  /** an edit that changed what produces a reading ends a running sign-in — judged AFTER the store's answer, on the row as it now
+   *  stands (r7006: an edit the store refused never ends the child nor says «the connection was changed» for a row that stands);
+   *  a removal ends it, closes the row's cards, drops the engine's entry and clears the mirror's live part, then the grants, then the row */
+  function afterEdit(id, was) {
+    const l = was && live.get(was.id), now0 = was && store.get(was.id);
+    if (!l || !now0 || !(l.child || l.phase === 'starting' || ALIVE.includes(l.phase))) return;
+    if (!CM.readingKept(was, now0)) { l.stopped = true; setWhy(l, 'edited'); endEntry(l); }
   }
   function beforeRemove(id) {
+    cardsClosed(String(id), RESOLVED_GONE);   // r7006: every open card of the row, BEFORE the row goes
     const l = live.get(String(id)); if (!l) return;
     l.stopped = true; setWhy(l, 'removed');
     if (l.child) endEntry(l);
@@ -254,15 +263,16 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   const notSeen = () => {
     try {
       if (!userTodos || typeof userTodos.idsWhere !== 'function') return;
-      for (const iid of userTodos.idsWhere((i) => i.status === 'open' && i.action && i.action.type === CARD_TYPE && ALIVE.includes(i.action.phase))) {
+      for (const iid of userTodos.idsWhere((i) => i.status === 'open' && i.action && i.action.type === CARD_TYPE)) {
         const it = userTodos.get(iid), row = it && store.get(it.action.connection);
-        if (row) card(row, 'notSeen'); else userTodos.setStatus(iid, 'done', 'gone');
+        if (!row) userTodos.setStatus(iid, 'done', RESOLVED_GONE);   // r7006: a gone row's card, whatever its phase
+        else if (ALIVE.includes(it.action.phase)) card(row, 'notSeen');
       }
     } catch (e) { log.warn(`[connections] the last run's sign-in cards could not be read: ${e && e.message}`); }
   };
   if (userTodos && typeof userTodos.whenRead === 'function') userTodos.whenRead(notSeen, "the last run's sign-in cards"); else notSeen();
 
-  return { read, signIn, stop, beforeEdit, beforeRemove, live: (id) => publicLive(live.get(String(id))), CARD_TYPE };
+  return { read, signIn, stop, afterEdit, beforeRemove, live: (id) => publicLive(live.get(String(id))), CARD_TYPE };
 }
 
 module.exports = { create, CARD_TYPE, SIGN_IN_BOUND_MS, RUN_BOUND_MS, STOP_GRACE_MS, AGENT_READ_MS, KEEP_LINES };

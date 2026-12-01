@@ -43,7 +43,7 @@ function registerConnectionRoutes(app, { store, engine = null, serverSetting = (
     res.json({ on: on(), ...store.list() });
   });
   app.post('/api/connections', act((req) => store.declare(body(req))));
-  app.put('/api/connections/:id', act((req) => { if (engine) engine.beforeEdit(req.params.id, body(req)); return store.edit(req.params.id, body(req)); }));
+  app.put('/api/connections/:id', act(async (req) => { const was = store.get(req.params.id); const r = await store.edit(req.params.id, body(req)); if (engine) engine.afterEdit(req.params.id, was); return r; }));   // r7006: the running sign-in judged on the row as the store left it
   app.delete('/api/connections/:id', act((req) => { if (engine) engine.beforeRemove(req.params.id); return store.remove(req.params.id); }));
   if (engine) {
     app.post('/api/connections/:id/check', act((req) => engine.read(req.params.id, 'person')));

@@ -33,7 +33,10 @@ const whyWords = (s) => {
   }
 };
 /** r6944: each after-sign-in command's own result, drawn (which one ran, which failed and its exit) */
-const afterWords = (a) => (a.exitCode === 0 ? t('after the sign-in, command {step}: done', { step: a.step }) : t('after the sign-in, command {step}: exit {exitCode}', { step: a.step, exitCode: a.exitCode === null || a.exitCode === undefined ? '—' : a.exitCode }));
+const stepReason = (a) => (a.whyCode === 'run_bound' ? t('it passed VibeSpace’s bound for one run') : a.whyCode === 'no_answer' ? t('it gave no answer') : a.whyCode === 'not_found' ? t('your login shell did not find the tool') : a.whyCode === 'shell_unanswered' ? t('your login shell did not answer') : a.whyCode === 'signal' ? t('it was ended by a signal') : (a.why || '—'));
+const afterWords = (a) => (a.exitCode === 0 ? t('after the sign-in, command {step}: done', { step: a.step })
+  : Number.isInteger(a.exitCode) ? t('after the sign-in, command {step}: exit {exitCode}', { step: a.step, exitCode: a.exitCode })
+    : t('after the sign-in, command {step}: {reason}', { step: a.step, reason: stepReason(a) }));   // r7006: a step with no exit code draws its reason
 const phaseWords = (s) => {
   if (!s) return '';
   if (s.phase === 'starting') return t('Starting the sign-in…');

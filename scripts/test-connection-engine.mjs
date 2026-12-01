@@ -50,7 +50,7 @@ const put = (n, v) => fs.writeFileSync(path.join(SHELF, n), typeof v === 'string
 const has = (n) => fs.existsSync(path.join(SHELF, n));
 put('env-' + verb + '.json', { cwd: process.cwd(), PATH: process.env.PATH || null, HOME: process.env.HOME || null, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || null, VS_STANDIN_SHELF: process.env.VS_STANDIN_SHELF || null, secret: process.env.VS_STANDIN_TOKEN || null, hub: Object.keys(process.env).filter((k) => k.startsWith('VIBESPACE_')) });
 if (verb === 'standin-state') { if (has('state-fails')) process.exit(9); if (has('state-hold')) { const t0 = Date.now(); while (!has('state-release') && Date.now() - t0 < 10000) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } } if (has('approved')) { process.stdout.write(JSON.stringify({ standin_holder: 'standin-holder', standin_ticket: 'standin-t1' })); process.exit(0); } process.exit(3); }
-else if (verb === 'standin-pull') { put('pulled', '1'); process.exit(has('pull-fails') ? 1 : 0); }
+else if (verb === 'standin-pull') { if (has('pull-hold')) { const t0 = Date.now(); while (!has('pull-release') && Date.now() - t0 < 10000) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } } put('pulled', '1'); process.exit(has('pull-fails') ? 1 : 0); }
 else if (verb === 'standin-pull2') { put('pulled2', '1'); process.exit(0); }
 else if (verb === 'standin-enter' || verb === 'standin-refresh') {
   process.on('SIGTERM', () => { put('got-term', '1'); process.exit(143); });
@@ -92,13 +92,13 @@ function fakeTodos() {
 }
 const CHILDREN = [];
 function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs, timers } = {}) {
-  const starts = [], runs = [], shows = [], kids = [];
+  const starts = [], runs = [], shows = [], kids = [], ends = [];
   const counted = { get: (i) => store.get(i), noteReading: (i, r) => store.noteReading(i, r), showLive: (i, p) => { shows.push(i); return store.showLive(i, p); } };
   const E = mod.create({ store: counted, userTodos: todos, ...(timers ? { timers } : {}), serverSetting: (k) => (k === 'connections.cliLogins' ? on : undefined), env: ENV, log: quiet, graceMs: 300, ...(boundMs ? { boundMs } : {}),
     ask: typeof ask === 'function' ? ask : async () => ask,
-    starter: () => ({ run: (file, argv, o) => { runs.push({ file, argv, o }); return new Promise((res) => cp.execFile(file, argv, { env: o.env, timeout: o.timeoutMs, maxBuffer: o.maxBuffer }, (e, so, se) => res({ started: true, code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, signal: (e && e.signal) || null, stdout: String(so || ''), stderr: String(se || ''), timedOut: !!(e && e.killed) }))); } }),
+    starter: () => ({ run: (file, argv, o) => { runs.push({ file, argv, o }); return new Promise((res) => cp.execFile(file, argv, { env: o.env, timeout: o.timeoutMs, maxBuffer: o.maxBuffer }, (e, so, se) => { ends.push(argv[0]); res({ started: true, code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, signal: (e && e.signal) || null, stdout: String(so || ''), stderr: String(se || ''), timedOut: !!(e && e.killed) }); })); } }),
     childProcess: { spawn: (...a) => { const c = cp.spawn(...a); starts.push(a); CHILDREN.push(c); kids.push(c); return c; } } });
-  return { E, todos, starts, runs, shows, kids };
+  return { E, todos, starts, runs, shows, kids, ends };
 }
 const endKids = async (R0) => { for (const c of R0.kids) { try { if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL'); } catch { } } await until(() => R0.kids.every((c) => c.exitCode !== null || c.signalCode !== null), 3000); };
 const DATA = dirOf('data');
@@ -223,7 +223,7 @@ console.log('⑨ r6944: an edit / a remove ends what runs · approved is never t
     return async (key, cid, body = {}) => { const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } }; await handlers[key]({ headers: PAGE9, body, params: { id: cid } }, res); return res; };
   };
   const declare = async (label, o = {}, st = store) => (await st.declare({ ...JSON.parse(J(DECL)), label, ...o })).row.id;
-  const clean = () => rm('approve', 'approved', 'got-term', 'pulled', 'pulled2', 'approve-unmarked', 'state-fails', 'state-hold', 'state-release', 'pull-fails', 'enter-fails', 'other-host', 'burst');
+  const clean = () => rm('approve', 'approved', 'got-term', 'pulled', 'pulled2', 'approve-unmarked', 'state-fails', 'state-hold', 'state-release', 'pull-fails', 'pull-hold', 'pull-release', 'enter-fails', 'other-host', 'burst');
   const waits = (R0, cid) => until(() => R0.E.live(cid) && R0.E.live(cid).phase === 'waiting');
   const over = (R0, cid) => until(() => R0.E.live(cid) && ['ended', 'signed-in'].includes(R0.E.live(cid).phase));
   const exists = (n) => fs.existsSync(shelf(n));
@@ -241,7 +241,7 @@ console.log('⑨ r6944: an edit / a remove ends what runs · approved is never t
   const endedE = await until(() => RE.E.live(idE) && RE.E.live(idE).phase === 'ended');
   ok(!!(lab.statusCode === 200 && labKept && ed.statusCode === 200 && saidAtOnce && endedE && exists('got-term') && RE.E.live(idE).whyCode === 'edited'), 'r6944 MUST 1: an edit of a verb ends the running sign-in by its handle, said «the connection was changed»; an edit of the label alone does not', { lab: lab.statusCode, labKept, ed: ed.statusCode, live: RE.E.live(idE) });
   { clean(); const idE2 = await declare('Stand-in edit red');
-    const REm = rig({ store, mod: mutant("    if (v.ok && !CM.readingKept(was, v.row)) { l.stopped = true; setWhy(l, 'edited'); endEntry(l); }", '    if (false) { }', 'edit-ends-nothing') });
+    const REm = rig({ store, mod: mutant("    if (!CM.readingKept(was, now0)) { l.stopped = true; setWhy(l, 'edited'); endEntry(l); }", '    if (false) { }', 'edit-ends-nothing') });
     await REm.E.signIn(idE2); await waits(REm, idE2);
     await route(REm.E)('PUT /api/connections/:id', idE2, { verbs: { ...DECL.verbs, renew: ['standin-refresh', '--standin-other'] } });
     ok(REm.E.live(idE2).whyCode === null && REm.kids.every((c) => !c.killed), 'MUST 1 RED: a copy whose edit ends nothing leaves the child running (the leg above can fail)', REm.E.live(idE2));
@@ -369,10 +369,87 @@ console.log('⑨ r6944: an edit / a remove ends what runs · approved is never t
     ok(R7m.shows.filter((x) => x === id).length >= 200, 'RED: a copy that shows on every line broadcasts 200 times or more (the leg above can fail)', R7m.shows.length);
     R7m.E.stop(id); await over(R7m, id); }
 
+  // r7006 MUST 1 — A REMOVE CLOSES EVERY OPEN CARD OF THE ROW (by the tray's own road, before the row goes); the restart's closer
+  // closes a gone row's card in EVERY phase
+  clean();
+  const idC = await declare('Stand-in card on remove');
+  const RC = rig({ store }), callC = route(RC.E);
+  await RC.E.read(idC);   // a declared signed-out exit: the «needed» card
+  const cardC = RC.todos.items.find((i) => i.action && i.action.connection === idC);
+  const delC = await callC('DELETE /api/connections/:id', idC);
+  ok(!!(cardC && cardC.action.phase === 'needed' && delC.statusCode === 200 && cardC.status === 'done' && cardC.resolvedBy === 'gone' && !RC.todos.items.some((i) => i.status === 'open' && i.action && i.action.connection === idC)), 'r7006 MUST 1: a remove CLOSES the row\'s open card (here «signed out — sign in») by the tray\'s own road before the row goes — no card left open and false', cardC && { status: cardC.status, by: cardC.resolvedBy });
+  { clean(); const idC2 = await declare('Stand-in card on remove red');
+    const RCm = rig({ store, mod: mutant("    cardsClosed(String(id), RESOLVED_GONE);   // r7006: every open card of the row, BEFORE the row goes\n", '', 'card-left-open') });
+    await RCm.E.read(idC2); await route(RCm.E)('DELETE /api/connections/:id', idC2);
+    ok(RCm.todos.items.some((i) => i.status === 'open' && i.action && i.action.connection === idC2), 'MUST 1 RED: a copy whose remove closes no card leaves «signed out — sign in» open for a gone row (the leg above can fail)'); }
+  { const gone = 'cn-' + '0'.repeat(11) + '9', T9 = fakeTodos();
+    T9.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: gone, phase: 'ended' } });
+    T9.add('connections', { origin: 'login', kind: 'action', text: 'y', action: { type: CE.CARD_TYPE, connection: gone, phase: 'needed' } });
+    rig({ store, todos: T9 });
+    ok(T9.items.every((i) => i.status === 'done' && i.resolvedBy === 'gone'), 'r7006 MUST 1: at a restart, a gone row\'s card is closed in EVERY phase («ended», «needed»), not only a living one', T9.items.map((i) => [i.action.phase, i.status]));
+    const T9m = fakeTodos(); T9m.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: gone, phase: 'ended' } });
+    rig({ store, todos: T9m, mod: mutant("userTodos.idsWhere((i) => i.status === 'open' && i.action && i.action.type === CARD_TYPE)) {", "userTodos.idsWhere((i) => i.status === 'open' && i.action && i.action.type === CARD_TYPE && ALIVE.includes(i.action.phase))) {", 'living-only') });
+    ok(T9m.items[0].status === 'open', 'MUST 1 RED: the old closer (living phases only) leaves a gone row\'s «ended» card open (the leg above can fail)'); }
+
+  // r7006 MUST 2 — A REMOVE DURING THE READING AFTER THE EXIT: nothing more runs and no card is filed for the gone row
+  clean(); touch('state-hold');
+  const idQ = await declare('Stand-in remove in the reading');
+  const RQ = rig({ store }), callQ = route(RQ.E);
+  await RQ.E.signIn(idQ); await waits(RQ, idQ); touch('approve');
+  await until(() => RQ.E.live(idQ) && RQ.E.live(idQ).phase === 'reading' && statusRuns(RQ) >= 1);
+  await callQ('DELETE /api/connections/:id', idQ);
+  touch('state-release'); await until(() => RQ.ends.includes('standin-state'));
+  await new Promise((r) => setImmediate(r));
+  ok(!exists('pulled') && !RQ.todos.items.some((i) => i.status === 'open' && i.action && i.action.connection === idQ) && RQ.E.live(idQ) === null, 'r7006 MUST 2: a remove that lands DURING the reading after the exit — no after-sign-in command runs and no card is filed for the gone row', { pulled: exists('pulled'), open: RQ.todos.items.filter((i) => i.status === 'open' && i.action && i.action.connection === idQ).map((i) => i.action.phase) });
+  { clean(); touch('state-hold');
+    const idQ2 = await declare('Stand-in remove in the reading red');
+    const RQm = rig({ store, mod: mutant("      const r = await read(id, 'sign-in-end', { fresh: true });   // exit 0 AND THEN a reading that began after it\n      if (!still(id, l)) return resumedGone(id, l);\n", "      const r = await read(id, 'sign-in-end', { fresh: true });   // exit 0 AND THEN a reading that began after it\n", 'reading-unchecked') });
+    await RQm.E.signIn(idQ2); await waits(RQm, idQ2); touch('approve');
+    await until(() => RQm.E.live(idQ2) && RQm.E.live(idQ2).phase === 'reading' && statusRuns(RQm) >= 1);
+    await route(RQm.E)('DELETE /api/connections/:id', idQ2);
+    touch('state-release'); await until(() => RQm.todos.items.some((i) => i.status === 'open' && i.action && i.action.connection === idQ2), 3000);
+    ok(RQm.todos.items.some((i) => i.status === 'open' && i.action && i.action.connection === idQ2), 'MUST 2 RED: a copy without the re-check after the reading files an «ended» card for the gone row (the leg above can fail)'); }
+
+  // r7006 MUST 2 — A REMOVE DURING STEP ONE OF TWO AFTER-SIGN-IN COMMANDS: step two never runs, no card for the gone row
+  clean(); touch('pull-hold');
+  const idS = await declare('Stand-in remove in step one', { verbs: { ...DECL.verbs, afterSignIn: [['standin-pull'], ['standin-pull2']] } });
+  const RS = rig({ store }), callS = route(RS.E);
+  await RS.E.signIn(idS); await waits(RS, idS); touch('approve');
+  await until(() => RS.runs.some((x) => x.argv[0] === 'standin-pull'));
+  await callS('DELETE /api/connections/:id', idS);
+  touch('pull-release'); await until(() => RS.ends.includes('standin-pull'));
+  await new Promise((r) => setImmediate(r));
+  ok(!exists('pulled2') && !RS.runs.some((x) => x.argv[0] === 'standin-pull2') && !RS.todos.items.some((i) => i.status === 'open' && i.action && i.action.connection === idS), 'r7006 MUST 2: a remove during step one of two after-sign-in commands — step two never runs and no card is filed for the gone row', { pulled2: exists('pulled2') });
+  { clean(); touch('pull-hold');
+    const idS2 = await declare('Stand-in remove in step one red', { verbs: { ...DECL.verbs, afterSignIn: [['standin-pull'], ['standin-pull2']] } });
+    const SRC = ENGINE0.split("          const at = await locate(row);\n          if (!still(id, l)) return resumedGone(id, l);\n").join("          const at = await locate(row);\n").split("          if (!still(id, l)) return resumedGone(id, l);\n          l.after.push(a); show(id);").join("          l.after.push(a); show(id);");
+    const RSm = rig({ store, mod: M.load('src/server/connection-engine.js', SRC, 'steps-unchecked') });
+    await RSm.E.signIn(idS2); await waits(RSm, idS2); touch('approve');
+    await until(() => RSm.runs.some((x) => x.argv[0] === 'standin-pull'));
+    await route(RSm.E)('DELETE /api/connections/:id', idS2);
+    touch('pull-release'); await until(() => exists('pulled2'), 3000);
+    ok(SRC !== ENGINE0 && exists('pulled2'), 'MUST 2 RED: a copy without the re-checks in the steps runs step two of a removed connection (the leg above can fail)'); }
+
+  // r7006 SMALL — an edit the store REFUSES leaves the child running and says nothing changed
+  clean();
+  const idV = await declare('Stand-in refused edit');
+  const RV = rig({ store }), callV = route(RV.E);
+  await RV.E.signIn(idV); await waits(RV, idV);
+  const bad = await callV('PUT /api/connections/:id', idV, { verbs: { ...DECL.verbs, renew: [] } });
+  ok(bad.statusCode === 400 && bad.body.code === 'bad_declaration' && RV.E.live(idV).phase === 'waiting' && RV.E.live(idV).whyCode === null && RV.kids.every((c) => !c.killed), 'r7006: an edit the store REFUSES never ends the child nor says «the connection was changed» — the sign-in is judged on the row as the store left it', { status: bad.statusCode, live: RV.E.live(idV) });
+  { const RVm = rig({ store, mod: mutant("    if (!CM.readingKept(was, now0)) { l.stopped = true; setWhy(l, 'edited'); endEntry(l); }", "    if (true) { l.stopped = true; setWhy(l, 'edited'); endEntry(l); }", 'edit-unjudged') });
+    clean(); const idV2 = await declare('Stand-in refused edit red');
+    await RVm.E.signIn(idV2); await waits(RVm, idV2);
+    await route(RVm.E)('PUT /api/connections/:id', idV2, { verbs: { ...DECL.verbs, renew: [] } });
+    ok(RVm.E.live(idV2).whyCode === 'edited', 'RED: a copy that ends the child on any edit says «changed» after a refused one (the leg above can fail)', RVm.E.live(idV2));
+    await endKids(RVm); }
+  RV.E.stop(idV); await over(RV, idV);
+
   // SMALLS in the dialog (its source): «Renew…» by the engine's rule, each after-result drawn, the reason by its code, text only
   const DLG = read('src/lib/connection-sign-in.js');
-  const dialogOk = (t) => /const renews = !!\(row\.verbs && row\.verbs\.renew\) && !\(row\.lastReading && row\.lastReading\.signedIn === false\);/.test(t) && /afterList\.textContent = s && Array\.isArray\(s\.after\) \? s\.after\.map\(afterWords\)/.test(t) && /case 'reading_signed_out':/.test(t) && /case 'after_failed':/.test(t) && !/innerHTML|insertAdjacentHTML|outerHTML/.test(t);
-  ok(dialogOk(DLG) && !dialogOk(edit(DLG, '    said.textContent = s && Array.isArray(s.lines)', '    said.innerHTML = s && Array.isArray(s.lines)', 'src/lib/connection-sign-in.js')), 'r6944 smalls: the dialog says «Renew…» only where a renew verb is declared (the engine\'s rule), draws each after-sign-in result, words the ended reason by its code in the page\'s language, and writes the tool\'s words as text only (RED: an innerHTML planted is found)');
+  const dialogOk = (t) => /const renews = !!\(row\.verbs && row\.verbs\.renew\) && !\(row\.lastReading && row\.lastReading\.signedIn === false\);/.test(t) && /afterList\.textContent = s && Array\.isArray\(s\.after\) \? s\.after\.map\(afterWords\)/.test(t) && /case 'reading_signed_out':/.test(t) && /case 'after_failed':/.test(t) && /: t\('after the sign-in, command \{step\}: \{reason\}', \{ step: a\.step, reason: stepReason\(a\) \}\)/.test(t) && !/innerHTML|insertAdjacentHTML|outerHTML/.test(t);
+  ok(dialogOk(DLG) && !dialogOk(edit(DLG, '    said.textContent = s && Array.isArray(s.lines)', '    said.innerHTML = s && Array.isArray(s.lines)', 'src/lib/connection-sign-in.js'))
+    && !dialogOk(edit(DLG, 'const renews = !!(row.verbs && row.verbs.renew) && ', 'const renews = ', 'src/lib/connection-sign-in.js')) && !dialogOk(edit(DLG, '    afterList.textContent = s && Array.isArray(s.after) ? s.after.map(afterWords).join', '    afterList.textContent = \'\' && [].join', 'src/lib/connection-sign-in.js')), 'r6944 smalls: the dialog says «Renew…» only where a renew verb is declared (the engine\'s rule), draws each after-sign-in result, words the ended reason by its code in the page\'s language, and writes the tool\'s words as text only (RED: an innerHTML planted is found)');
   clean(); }
 
 // ── ⑧ THE LAWS ──
