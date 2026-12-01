@@ -35,7 +35,7 @@ const FLEET = [base(), base({ release: 'u-bo', deployment: 'vibespace-bo' }), ba
 
 console.log('§1 the preflight');
 {
-  const g = P.preflight(FLEET, { proving: ['u-ada', 'u-cy'] });
+  const g = P.preflight(FLEET, { id: '2026-12-a', proving: ['u-ada', 'u-cy'] });
   ok(g.ok && g.refused.length === 0 && JSON.stringify(g.byHand) === '["u-di"]' && Object.keys(g.classes).length === 2 && g.unproved.length === 0, 'a clean fleet: two classes, each proved; the release without the override file named BY HAND, not refused', g);
   const CASES = [
     ['a pending revision', { revisionStatus: 'pending-upgrade' }, /pending-upgrade/],
@@ -45,25 +45,26 @@ console.log('§1 the preflight');
     ['mid-rollout', { paused: false, observedGeneration: 3 }, /mid-rollout/],
     ['a name that is no name', { release: 'U Ada' }, /not a release name/],
   ];
-  for (const [what, over, re] of CASES) { const r = P.preflight([base(over), base({ release: 'u-bo', deployment: 'vibespace-bo' })], { proving: ['u-bo'] }); ok(!r.ok && r.refused.length === 1 && re.test(r.refused[0].why), `${what}: refused BY NAME`, r.refused); }
-  const u = P.preflight(FLEET, { proving: ['u-ada'] });
+  for (const [what, over, re] of CASES) { const r = P.preflight([base(over), base({ release: 'u-bo', deployment: 'vibespace-bo' })], { id: '2026-12-a', proving: ['u-bo'] }); ok(!r.ok && r.refused.length === 1 && re.test(r.refused[0].why), `${what}: refused BY NAME`, r.refused); }
+  const u = P.preflight(FLEET, { id: '2026-12-a', proving: ['u-ada'] });
   ok(!u.ok && JSON.stringify(u.unproved) === JSON.stringify(['caps=SYS_ADMIN|dev=|vol=persistentVolumeClaim|sec=appArmor:Unconfined']), 'a class with no proving release named: refused (the run does not start)', u.unproved);
-  ok(!P.preflight(FLEET, { proving: ['u-ada', 'u-cy', 'u-di'] }).ok, 'a proving release that is not staged (by hand) is refused by name');
+  ok(!P.preflight(FLEET, { id: '2026-12-a', proving: ['u-ada', 'u-cy', 'u-di'] }).ok, 'a proving release that is not staged (by hand) is refused by name');
   // r7201 (2) UNREAD REFUSES: each fact dropped in turn is refused BY ITS NAME
-  const dropped = Object.keys(P.FACT_TYPES).map((f) => { const r = base(); delete r[f]; const g2 = P.preflight([r, base({ release: 'u-bo', deployment: 'vibespace-bo' })], { proving: ['u-bo'] }); return [f, !g2.ok && g2.refused.length === 1 && g2.refused[0].why === `a fact unread: ${f}`]; });
+  const dropped = Object.keys(P.FACT_TYPES).map((f) => { const r = base(); delete r[f]; const g2 = P.preflight([r, base({ release: 'u-bo', deployment: 'vibespace-bo' })], { id: '2026-12-a', proving: ['u-bo'] }); return [f, !g2.ok && g2.refused.length === 1 && g2.refused[0].why === `a fact unread: ${f}`]; });
   ok(dropped.length === 12 && dropped.every(([, x]) => x), `A FACT NEVER READ REFUSES BY ITS NAME, never passes as clean — each of the ${dropped.length} dropped in turn (${dropped.map(([f]) => f).join(', ')})`, dropped.filter(([, x]) => !x));
-  ok(/a fact unread: paused, generation/.test((P.preflight([base({ paused: 'true', generation: 4.5 })], { proving: ['u-ada'] }).refused[0] || {}).why || ''), 'a fact of the wrong type is unread too (a string for a boolean, a fraction for a count), every one named');
+  ok(/a fact unread: paused, generation/.test((P.preflight([base({ paused: 'true', generation: 4.5 })], { id: '2026-12-a', proving: ['u-ada'] }).refused[0] || {}).why || ''), 'a fact of the wrong type is unread too (a string for a boolean, a fraction for a count), every one named');
   const blind = mutant("    if (unread.length) { refused.push({ release: name, why: `a fact unread: ${unread.join(', ')}` }); continue; }\n", '', 'the unread check dropped');
   const empty = base(); for (const f of ['paused', 'pendingTemplate', 'generation', 'observedGeneration', 'replicas', 'updatedReplicas']) delete empty[f];
-  ok(blind.preflight([empty], { proving: ['u-ada'] }).ok === true, 'RED: without the check a runner\'s empty Deployment read stages the release as if it were whole (the law above bites)');
-  ok(/a workload not of the chart's kind \(StatefulSet\)/.test((P.preflight([base({ kind: 'StatefulSet' })], { proving: ['u-ada'] }).refused[0] || {}).why || ''), 'r7201 (c): a workload not of the chart\'s kind refuses by name (the runner hands the kind in)');
-  const other = P.preflight([base({ pendingTemplate: true, builtFor: '2026-11-a' })], { proving: ['u-ada'], id: '2026-12-a' });
-  ok(!other.ok && /already held for another target \(2026-11-a\): release it or roll it back first/.test((other.refused[0] || {}).why || '') && P.preflight([base({ pendingTemplate: true, builtFor: '2026-12-a' })], { proving: ['u-ada'], id: '2026-12-a' }).ok, 'r7201 (b): a release already HELD for ANOTHER target refuses by name — never a silent replacement; held for this target it passes', other.refused);
-  const evil = P.preflight([base({ release: 'u-ada\n\u001b[2Jroot' }), base({ release: 'u-bo', deployment: 'vibespace-bo' })], { proving: ['u-bo', 'x\ny'] });
+  ok(blind.preflight([empty], { id: '2026-12-a', proving: ['u-ada'] }).ok === true, 'RED: without the check a runner\'s empty Deployment read stages the release as if it were whole (the law above bites)');
+  ok(/a workload not of the chart's kind \(StatefulSet\)/.test((P.preflight([base({ kind: 'StatefulSet' })], { id: '2026-12-a', proving: ['u-ada'] }).refused[0] || {}).why || ''), 'r7201 (c): a workload not of the chart\'s kind refuses by name (the runner hands the kind in)');
+  const other = P.preflight([base({ pendingTemplate: true, builtFor: '2026-11-a' })], { id: '2026-12-a', proving: ['u-ada'] });
+  ok(!other.ok && /already held for another target \(2026-11-a\): release it or roll it back first/.test((other.refused[0] || {}).why || '') && P.preflight([base({ pendingTemplate: true, builtFor: '2026-12-a' })], { id: '2026-12-a', proving: ['u-ada'] }).ok, 'r7201 (b): a release already HELD for ANOTHER target refuses by name — never a silent replacement; held for this target it passes', other.refused);
+  const evil = P.preflight([base({ release: 'u-ada\n\u001b[2Jroot' }), base({ release: 'u-bo', deployment: 'vibespace-bo' })], { id: '2026-12-a', proving: ['u-bo', 'x\ny'] });
   const printed = P.planLines({ id: '2026-12-a', pre: evil, acts: [] }).join('\n');
   ok(!/\u001b/.test(printed) && evil.refused.every((r) => !/[\r\n\u001b]/.test(r.release)) && printed.split('\n').every((l) => !/^root|^y /.test(l)), 'r7201 (d): a refused name from the facts or the owner is printed in a closed form — no line break and no terminal escape reaches the plan', evil.refused);
+  ok(/the preflight needs the target's id/.test(threw(() => P.preflight(FLEET, { proving: ['u-ada'] })) || ''), 'r7245 (b): the target\'s id is REQUIRED — a caller without it is refused, so «held for another target» is never skipped by leaving it out');
   const red = mutant("    if (r.pendingTemplate === true && r.paused !== true) { refused.push({ release: name, why: 'a pending template, NOT held' }); continue; }\n", '', 'the pending-template check dropped');
-  ok(red.preflight([base({ paused: false, pendingTemplate: true, observedGeneration: 4, updatedReplicas: 1 })], { proving: ['u-ada'] }).ok === true, 'RED: without that check a pending template NOT held passes the preflight (the law above bites)');
+  ok(red.preflight([base({ paused: false, pendingTemplate: true, observedGeneration: 4, updatedReplicas: 1 })], { id: '2026-12-a', proving: ['u-ada'] }).ok === true, 'RED: without that check a pending template NOT held passes the preflight (the law above bites)');
 }
 
 console.log('§2 the classes');
@@ -90,6 +91,8 @@ console.log('§3 the diff');
   const gone = P.diffOf({ stored: [dep('t1'), pvc('p')], rendered: [dep('t1')] }, { sideReviewed: true }), kept = P.diffOf({ stored: [dep('t1'), pvc('p')], rendered: [dep('t1'), pvc('p-keep-changed')] }, { sideReviewed: true });
   const kind = P.diffOf({ stored: [dep('t1')], rendered: [{ kind: 'StatefulSet', name: 'vibespace-ada', digest: 's' }] }, { sideReviewed: true });
   ok(!gone.ok && JSON.stringify(gone.refusedObjects) === JSON.stringify([{ kind: 'PersistentVolumeClaim', name: 'vibespace-ada', change: 'removed' }]) && !kept.ok && kept.refusedObjects[0].change === 'changed' && !kind.ok && kind.refusedObjects.map((x) => `${x.kind} ${x.change}`).join() === 'Deployment removed,StatefulSet added' && gone.side.length === 0, 'r7201 (1): A PERSON\'s VOLUME IS REFUSED, NOT REVIEWED — a claim removed, a claim changed (its keeping among its digest), the workload\'s kind changed: each refused by name WITH the review flag on', { gone: gone.refusedObjects, kept: kept.refusedObjects, kind: kind.refusedObjects });
+  const added = P.diffOf({ stored: [dep('t1')], rendered: [dep('t1'), pvc('p2')] }), addedOk = P.diffOf({ stored: [dep('t1')], rendered: [dep('t1'), pvc('p2')] }, { sideReviewed: true });
+  ok(!added.ok && added.needsSideReview && added.refusedObjects.length === 0 && addedOk.ok && addedOk.side.some((x) => x.kind === 'PersistentVolumeClaim' && x.change === 'added'), 'r7245 (d): an ADDED volume claim loses nothing of a person — it rides the review flag (refused without it, passed with it); a removed or changed one stays refused', { added, addedOk });
   const reviewsHome = mutant("ok: removedKeys.length === 0 && refusedObjects.length === 0 && (side.length === 0", "ok: removedKeys.length === 0 && (side.length === 0", 'the claim reviewed through');
   ok(reviewsHome.diffOf({ stored: [dep('t1'), pvc('p')], rendered: [dep('t1')] }, { sideReviewed: true }).ok === true, 'RED: a copy that lets a reviewed list carry the claim\'s removal would delete a person\'s home (the law above bites)');
   ok(red.diffOf({ stored: [dep('t1'), sec(['password', 'oldKey'])], rendered: [dep('t2'), sec(['password'])], secretRefs: [{ secret: 'vibespace-ada', key: 'oldKey' }] }, { sideReviewed: true }).ok === true, 'RED: with the removed key under the review flag the plan would stage it (the law above bites)');
@@ -126,8 +129,14 @@ console.log('§5 the acts, the read-back, the printed plan, the closing block');
   ok(again.filter((x) => x.act === 'stage').length === 0 && again.filter((x) => x.act === 'skip').length === 3 && again.some((x) => x.act === 'release' && x.release === 'u-cy'), 'a re-run: what already carries the id and is held is not staged again; the held proving release is still released', again.map((x) => x.act + ' ' + x.release));
   const after = P.stageActs({ id: '2026-12-a', releases: rel.map((r) => ({ ...r, builtFor: '2026-12-a', paused: r.release !== 'u-cy' })), proving: ['u-cy'], chart: 'c' });
   ok(!after.some((x) => x.release === 'u-cy' && (x.act === 'stage' || x.act === 'release')) && after.some((x) => x.act === 'skip' && x.release === 'u-cy' && /already released on this id: never held again/.test(x.why)), 'r7201 (b): a second run after the proving release was RELEASED never holds that running workload again (skipped, said)', after.map((x) => `${x.act} ${x.release}`));
+  ok(JSON.stringify(P.readBack({ paused: true }, '2026-12-a')) === JSON.stringify({ ok: false, why: 'a fact unread: generation, observedGeneration, updatedReplicas, builtFor' }), 'r7245 (a): the read-back judges its facts by their read type — an empty read after a stage is refused by name, never «staged and held»');
+  const looseBack = mutant("  if (unread.length) return { ok: false, why: `a fact unread: ${unread.join(', ')}` };\n", '', 'the read-back reads an empty read as staged');
+  ok(looseBack.readBack({ paused: true, updatedReplicas: 0, builtFor: '2026-12-a' }, '2026-12-a').ok === true, 'RED: without that check a held, unobserved stage reads back as staged (the law above bites)');
+  const typed = threw(() => P.stageActs({ id: '2026-12-a', releases: rel, proving: ['u-x\n\u001b[2J'], chart: 'c' })) || '';
+  const idLines = P.planLines({ id: '2026-12-a\n\u001b[2J', pre: P.preflight(FLEET, { id: '2026-12-a', proving: ['u-ada', 'u-cy'] }), acts: [] });
+  ok(/not a release of this plan/.test(typed) && !/[\r\n\u001b]/.test(typed) && idLines.every((l) => !/[\r\n\u001b]/.test(l)), 'r7245 (c): the owner-typed proving name in its refusal and the id in the plan\'s first and last lines go through the closed form', { typed, first: idLines[0] });
   ok(P.readBack(base({ builtFor: '2026-12-a' }), '2026-12-a').ok && P.readBack(base({ paused: false, builtFor: '2026-12-a' }), '2026-12-a').why === 'not held' && P.readBack(base({ updatedReplicas: 1, builtFor: '2026-12-a' }), '2026-12-a').why === 'a pod of the new template stands while held' && P.readBack(base(), '2026-12-a').why === 'its pending template carries another id', 'the read-back: held, observed, nothing rebuilt, the pending template carrying the id');
-  const pre = P.preflight(FLEET, { proving: ['u-ada', 'u-cy'] }), lines = P.planLines({ id: '2026-12-a', pre, acts });
+  const pre = P.preflight(FLEET, { id: '2026-12-a', proving: ['u-ada', 'u-cy'] }), lines = P.planLines({ id: '2026-12-a', pre, acts });
   ok(lines.filter((l) => /^ {2}WRITE /.test(l)).length === acts.filter((x) => P.WRITING.has(x.act)).length && lines.some((l) => /1 by hand/.test(l)) && /^afterwards: /.test(lines[lines.length - 1]), 'the printed plan: the releases by class, each act marked WRITE or read, what stands afterwards (the owner reads it before the second word)', lines);
   const cb = P.closingBlock({ releases: [base({ builtFor: '2026-12-a' })], record: false, code: false, role: false, binding: false, serviceReplicas: 0, target: false });
   ok(cb[0] === 'WHAT STANDS NOW:' && /u-ada: held; template for 2026-12-a/.test(cb[1]) && /the access rule absent · its binding absent · the service at zero · the target absent/.test(cb[2]), 'the closing block: each release held or not, the records, the access rule, its binding, the service and the target', cb);
@@ -155,7 +164,7 @@ console.log('§6 the seed (the wire\'s form) and the adopt');
     t(() => M.seedValuesText({ url: URL + '/v1/release', key: seed })); t(() => M.seedValuesText({ url: URL, key: seed.slice(0, 43) + 'B=' })); t(() => M.seedValuesText({ url: URL, key: seed }, { parseRoad: () => null }));
     t(() => M.recordRow({ who: 'Bad Who', deployment: 'vibespace-ada', seed }, crypto)); t(() => M.recordRow({ who: 'ada', deployment: 'vibespace-ada', seed }, crypto));
     t(() => M.adoptArgv({ release: 'u-ada', namespace: 'fleet-users', chart: './c.tgz', valuesFile: '/tmp/vs-stage-x/u-ada.json' })); t(() => M.stageArgv({ release: 'u-ada', namespace: 'fleet-users', chart: 'c', id: '2026-12-a', valuesFile: '/tmp/vs-stage-x/u-ada.json' }));
-    t(() => M.planLines({ id: '2026-12-a', pre: M.preflight(FLEET, { proving: ['u-ada', 'u-cy'] }), acts: [] })); t(() => M.closingBlock({ releases: [base({ builtFor: '2026-12-a' })] }));
+    t(() => M.planLines({ id: '2026-12-a', pre: M.preflight(FLEET, { id: '2026-12-a', proving: ['u-ada', 'u-cy'] }), acts: [] })); t(() => M.closingBlock({ releases: [base({ builtFor: '2026-12-a' })] }));
     return o; };
   const every = outs(P);
   ok(every.length === 9 && every.every((x) => !x.includes(seed)), 'r7201 (e): THE SEED IN NO OUTPUT — every refusal (a bad address, a bad seed, the pod\'s own no), the record\'s row, both argument arrays, the printed plan and the closing block');

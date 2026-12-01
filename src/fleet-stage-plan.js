@@ -63,6 +63,7 @@ function classOf(podSpec) {
  *  it back first, never a silent replacement (r7201 (b)); every name from the facts printed in a closed form (r7201 (d)).
  *  → { ok, refused: [{ release, why }], byHand: [release], classes: { class: [release] }, unproved: [class], proving: [release] } */
 function preflight(releases, { proving = [], id = null } = {}) {
+  if (!named(ID_RE, id)) throw refusal('the preflight needs the target\'s id (so a release held for another target is never staged over)');   // r7245 (b): required, never skipped by leaving it out
   const refused = [], byHand = [], classes = {}, seen = new Set();
   for (const r of releases || []) {
     const name = r && r.release;
@@ -75,7 +76,7 @@ function preflight(releases, { proving = [], id = null } = {}) {
     if (r.revisionStatus !== 'deployed') { refused.push({ release: name, why: `its last revision is ${/^[a-z-]{1,30}$/.test(String(r.revisionStatus)) ? r.revisionStatus : 'unknown'}: settle it first (a pending one by the owner's rollback)` }); continue; }
     if (r.adopted !== true) { refused.push({ release: name, why: 'not adopted yet: --adopt first' }); continue; }
     if (r.pendingTemplate === true && r.paused !== true) { refused.push({ release: name, why: 'a pending template, NOT held' }); continue; }
-    if (id !== null && r.paused === true && r.pendingTemplate === true && r.builtFor !== id) { refused.push({ release: name, why: `already held for another target (${r.builtFor === null ? 'no id' : shown(r.builtFor, 40)}): release it or roll it back first` }); continue; }
+    if (r.paused === true && r.pendingTemplate === true && r.builtFor !== id) { refused.push({ release: name, why: `already held for another target (${r.builtFor === null ? 'no id' : shown(r.builtFor, 40)}): release it or roll it back first` }); continue; }
     if (r.paused !== true && (r.observedGeneration !== r.generation || r.updatedReplicas !== r.replicas)) { refused.push({ release: name, why: 'mid-rollout' }); continue; }
     if (r.overrideFile !== true) { byHand.push(name); continue; }   // named: its pod cannot ask the release service (no override file)
     const k = r.templateClass;
@@ -94,11 +95,12 @@ function preflight(releases, { proving = [], id = null } = {}) {
  *  → { template: bool, side: [{ kind, name, change }], removedKeys: [{ secret, key }], ok, needsSideReview } */
 function diffOf({ stored = [], rendered = [], secretRefs = [] } = {}, { sideReviewed = false } = {}) {
   const key = (o) => `${o.kind}/${o.name}`, S = new Map(stored.map((o) => [key(o), o])), R = new Map(rendered.map((o) => [key(o), o]));
-  // A PERSON's VOLUME AND THE WORKLOAD's KIND ARE REFUSED, NEVER REVIEWED (r7201 (1)): a volume claim added, removed or changed
+  // A PERSON's VOLUME AND THE WORKLOAD's KIND ARE REFUSED, NEVER REVIEWED (r7201 (1)): a volume claim removed or changed
   // (its digest covers its metadata, so a change of its keeping is a change), and a workload object added or removed (a change of
   // kind is one of each) — whatever the review flag says: a reviewed list must never delete a person's home
   const side = [], refusedObjects = []; let template = false;
-  const sideOr = (o, change) => ((o.kind === 'PersistentVolumeClaim' || (WORKLOAD.has(o.kind) && change !== 'changed outside its pod template')) ? refusedObjects : side).push({ kind: o.kind, name: o.name, change });
+  // r7245 (d): an ADDED claim loses nothing of a person — it rides the review flag; a removed, replaced or changed one stays refused
+  const sideOr = (o, change) => (((o.kind === 'PersistentVolumeClaim' && change !== 'added') || WORKLOAD.has(o.kind)) ? refusedObjects : side).push({ kind: o.kind, name: o.name, change });
   for (const [k, o] of R) {
     const s = S.get(k);
     if (!s) { sideOr(o, 'added'); continue; }
@@ -206,6 +208,9 @@ function adoptDiffOk(d, { deployment }) {
  *  template carrying the id → { ok, why } */
 function readBack(f, id) {
   const d = f || {};
+  // r7245 (a): its facts judged by their read type, as the preflight's — an empty read after a stage never reads as «staged»
+  const unread = ['paused', 'generation', 'observedGeneration', 'updatedReplicas', 'builtFor'].filter((k) => !readAs(FACT_TYPES[k], d[k]));
+  if (unread.length) return { ok: false, why: `a fact unread: ${unread.join(', ')}` };
   if (d.paused !== true) return { ok: false, why: 'not held' };
   if (d.observedGeneration !== d.generation) return { ok: false, why: 'not observed yet' };
   if (d.updatedReplicas !== 0) return { ok: false, why: 'a pod of the new template stands while held' };
@@ -224,7 +229,7 @@ function stageActs({ id, releases, proving = [], chart, sets = [] }) {
   const stageOf = (r) => (r.builtFor === id ? [{ act: 'skip', release: r.release, why: r.paused === true ? 'already staged for this id' : 'already released on this id: never held again' }]
     : [{ act: 'stage', release: r.release, argv: stageArgv({ release: r.release, namespace: r.namespace, chart, id, sets }) }, { act: 'readBack', release: r.release }]);
   for (const p of proving) {
-    const r = byName.get(p); if (!r) throw refusal(`${p}: not a release of this plan`);
+    const r = byName.get(p); if (!r) throw refusal(`${shown(p)}: not a release of this plan`);
     acts.push(...stageOf(r));
     if (!(r.builtFor === id && r.paused !== true)) acts.push({ act: 'release', release: p, argv: releaseArgv({ deployment: r.deployment, namespace: r.namespace, id }) });
     acts.push({ act: 'awaitReady', release: p }, { act: 'readPodBuiltFor', release: p });
@@ -237,11 +242,11 @@ function stageActs({ id, releases, proving = [], chart, sets = [] }) {
 /** THE PRINTED PLAN (r6851 (1): a typo never acts — this is what the owner reads before the second word): the releases by class,
  *  each act in closed words, what stands afterwards. Names and the id only. */
 function planLines({ id, pre, acts }) {
-  const out = [`target ${id}: ${Object.values(pre.classes).flat().length} release(s) in ${Object.keys(pre.classes).length} class(es); ${pre.byHand.length} by hand (no override file)`];
+  const out = [`target ${shown(id, 40)}: ${Object.values(pre.classes).flat().length} release(s) in ${Object.keys(pre.classes).length} class(es); ${pre.byHand.length} by hand (no override file)`];
   for (const k of Object.keys(pre.classes).sort()) out.push(`  class ${shown(k, 300)}: ${pre.classes[k].map((n) => shown(n)).join(', ')}${pre.classes[k].some((n) => pre.proving.includes(n)) ? '' : '  — NO PROVING RELEASE'}`);
   for (const r of pre.refused) out.push(`  REFUSED ${shown(r.release)}: ${r.why}`);
   for (const a of acts || []) out.push(`  ${WRITING.has(a.act) ? 'WRITE' : 'read '} ${a.act} ${shown(a.release)}${a.why ? ` (${a.why})` : ''}`);
-  out.push(`afterwards: every listed release staged for ${id} and HELD; each proving release rebuilt on it; nothing opened yet`);
+  out.push(`afterwards: every listed release staged for ${shown(id, 40)} and HELD; each proving release rebuilt on it; nothing opened yet`);
   return out;
 }
 /** THE CLOSING BLOCK (r6851 (3)): what stands, read back from the cluster at every exit — the runner hands the facts */
