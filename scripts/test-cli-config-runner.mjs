@@ -399,27 +399,40 @@ console.log('④⑤⑥ the REAL helper on a scratch HOME — one run, created re
       ok(ma2.indexOf('if (st.unread) return') > 0 && ma2.indexOf('if (st.unread) return') < ma2.indexOf('if (st.stale) return') && src('src/lib/i18n-zh.js').includes('"{label}: not read — {why}"') && src('src/lib/i18n-ja.js').includes('"{label}: not read — {why}"'),
         'WIRING (r2345): Manage agents says an unread hook file by name, with its reason (zh, ja), before any other verdict of that file');
       // r2345 (b): the person's OWN statusLine, read at each local terminal start — off the loop, through the guard, within 2 s
-      const slineLegs = async (GM) => {
+      // r6907 (b) (lane bl-tests-a — red once, machine 2's box zone, bl-windows' gate 2e93c74d1-20261201074130-both: live «» with the
+      // home answering; green before and alone). THE PLACEMENT: «passed through when the home answers» raced a REAL read of the
+      // settings file (fs.promises.readFile: the threadpool and the disk) against the 80 ms stand-in bound — whether that read beat it
+      // was the machine's, not the leg's, and a slow one was refused correctly by the product (the class's bound passed, the next
+      // read held). The premise is now PLACED: the person's settings file answers from what the leg wrote, at once (its read asked
+      // and counted: liveReads), so the answer is in before the bound's timer can run; the stand-in bound and the hung legs as before.
+      // `liveAt: 'after-bound'` (the RED CONTROL) holds that answer until the caller's bound has answered.
+      const slineLegs = async (GM, { liveAt = 'at-once' } = {}) => {
         const sfl = path.join(home, '.claude', 'settings.json'), j0 = fs.readFileSync(sfl, 'utf8'), jl = JSON.parse(j0);
         jl.statusLine = { type: 'command', command: 'my-own-statusline --flag' }; fs.writeFileSync(sfl, JSON.stringify(jl, null, 2) + '\n');
         const asked = [];
         const RS = R.createCliConfigRunner({ starter: handStarter(), helperPath: '/x/helper.mjs', timeoutMs: 80, stat: async () => { throw new Error('none'); }, journal: () => {}, warn: () => {} });
         const G = GM.create({ rootDir: genRoot, port: 0, homeRead: (fn, ms) => { asked.push(ms); return RS.homeRead(fn, 80); } });   // the stand-in bound: 80 ms
-        const rf0 = fs.promises.readFile, rs0 = fs.readFileSync; let reads = 0, syncReads = 0, readsAfterFirst = 0, live = null, hung = null, next = null;
+        const rf0 = fs.promises.readFile, rs0 = fs.readFileSync; let reads = 0, syncReads = 0, readsAfterFirst = 0, live = null, hung = null, next = null, liveReads = 0;
         const within = (p) => Promise.race([p, new Promise((res) => setTimeout(() => res('NO ANSWER'), 400))]);   // 5× the stand-in bound
+        const written = fs.readFileSync(sfl, 'utf8'); let releaseLive = () => {}; const liveHeld = new Promise((r) => { releaseLive = r; });
         try {
+          fs.promises.readFile = (f, ...a) => (path.resolve(String(f)) === sfl ? (liveReads++, liveAt === 'at-once' ? Promise.resolve(written) : liveHeld.then(() => written)) : rf0.call(fs.promises, f, ...a));   // the home answers: at once (or, the control, after the bound)
           live = await within(G.userStatuslineCmd());
+          fs.promises.readFile = rf0;
+          if (liveAt !== 'at-once') { releaseLive(); await new Promise((r) => setImmediate(r)); return { live, liveReads }; }
           fs.promises.readFile = (f, ...a) => (String(f).startsWith(home) ? (reads++, new Promise(() => {})) : rf0.call(fs.promises, f, ...a));   // the home stops answering
           fs.readFileSync = (f, ...a) => { if (String(f).startsWith(home)) syncReads++; return rs0.call(fs, f, ...a); };
           hung = await within(G.userStatuslineCmd());
           readsAfterFirst = reads;
           next = await within(G.userStatuslineCmd());   // the next start, while that read is out
         } finally { fs.promises.readFile = rf0; fs.readFileSync = rs0; fs.writeFileSync(sfl, j0); }
-        return { live, hung, next, reads, readsAfterFirst, syncReads, asked: [...new Set(asked)] };
+        return { live, liveReads, hung, next, reads, readsAfterFirst, syncReads, asked: [...new Set(asked)] };
       };
       const sll = await slineLegs(require(path.join(REPO, 'src/server/agent-tool-generators.js')));
-      ok(!!(sll.live === 'my-own-statusline --flag' && sll.hung === '' && sll.next === '' && sll.reads === sll.readsAfterFirst && sll.syncReads === 0 && sll.asked.join() === '2000'),
+      ok(!!(sll.live === 'my-own-statusline --flag' && sll.liveReads === 1 && sll.hung === '' && sll.next === '' && sll.reads === sll.readsAfterFirst && sll.syncReads === 0 && sll.asked.join() === '2000'),
         'r2345 (b): the person\'s own statusLine is read off the loop through the guard, within 2 s (asked by name): passed through when the home answers; a home that stops answering passes none through at the bound, and the next start asks nothing (refused at once)', sll);
+      const sla = await slineLegs(require(path.join(REPO, 'src/server/agent-tool-generators.js')), { liveAt: 'after-bound' });
+      ok(sla.liveReads === 1 && sla.live === '', 'RED CONTROL (r6907 (b), placed: the person\'s home answers only after the bound): the live reading passes nothing through — the leg\'s «passed through» reads red when its answer comes late, and only then', sla);
       const GSU = require(MC.write('src/server/agent-tool-generators.js', anchored(src('src/server/agent-tool-generators.js'), "typeof homeRead === 'function' ? await homeRead(read, STATUSLINE_READ_MS, { cls: 'statusline' }) : ", '', 'the statusline read outside the guard'), 'sline-unguarded'));
       const slu = await slineLegs(GSU);
       ok(slu.hung === 'NO ANSWER', 'RED (the statusline read outside the guard): a home that stops answering holds the terminal\'s start — no answer within 400 ms (5× the bound)', slu);
