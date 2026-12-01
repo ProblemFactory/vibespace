@@ -601,6 +601,10 @@ function pacedOutsideModule(kind, world, { unitsPerAttach = 20, unitsPerOlder = 
 const maxUnitsIn = (L, T) => { let best = 0, sum = 0, i = 0; const S = [...L].sort((a, b) => a.at - b.at); for (let j = 0; j < S.length; j++) { sum += S[j].units; while (S[j].at - S[i].at > T) { sum -= S[i].units; i++; } best = Math.max(best, sum); } return best; };
 async function outsideThePass(ENGmod, label) {
   // (i) 6 concurrent attachment fetches of 20 units at 40/s: two at once, then one every 0.5 s ⇒ ≥ 2 s, never above 80 in a second
+  // RESTATED by B-5ab4 unit 1 (lane nl-mounts, law 9): a fetch that names its MESSAGE now asks its kept file first (an awaited read
+  // off the loop), so six such calls reach the pace a few ms apart — and spread arrivals are paced by the meter's own order, with or
+  // without the R5 fix: the scene could no longer tell the two builds apart (its control's burst never formed). The six ask by the
+  // BARE id (the window's road: no kept lookup before the pace, as at the release), so all six reach the pace in ONE tick again
   const Wo = makeWorld(Date.now(), { n: 1, hot: 0, warm: 0 });
   const conv = Wo.convs.get('c0000'); conv.recs[conv.recs.length - 1].attachments = Array.from({ length: 6 }, (_, k) => ({ id: `att${k}`, name: `f${k}.txt`, mime: 'text/plain' }));
   Wo.sends = [];
@@ -611,7 +615,7 @@ async function outsideThePass(ENGmod, label) {
   await eo.pass('po', { force: true });
   await sleep(1100);
   const t0 = performance.now(); const b0 = Wo.sends.length;
-  const rs = await Promise.all(Array.from({ length: 6 }, (_, k) => eo.attachment('po', 'c0000', `att${k}`, { msg: conv.recs[conv.recs.length - 1].vendorId })));
+  const rs = await Promise.all(Array.from({ length: 6 }, (_, k) => eo.attachment('po', 'c0000', `att${k}`)));   // the bare id: the pace met in one tick
   const burst = { ok: rs.every((x) => x.ok && x.cached === false), wall: performance.now() - t0, max1s: maxUnitsIn(Wo.sends.slice(b0), 1000), n: Wo.sends.length - b0 };
   eo.stop();
   // (ii) a page-back filed 300 ms after the 3rd read of a paced ingest takes the NEXT slot, the ingest keeps its cadence
