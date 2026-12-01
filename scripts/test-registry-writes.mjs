@@ -9,7 +9,8 @@
 //      S1 a sync — or a close — that FAILS (EIO placed at the fsync, or the close, of the store's own temp) is a failed write that
 //         reaches the caller: a person's own Disable of a plugin and a helper's start REFUSE by name (write_failed, 主开发 r4765)
 //         with nothing changed; feedback.json's report answers write_failed. The old file stands byte for byte, no temp is left.
-//         RED: the release's writeJsonAtomic (an anchored copy) asks no sync and the new bytes take the name — the fault this cures
+//         RED: the release's writeJsonAtomic (an anchored copy) asks no sync and the new bytes take the name — the fault this cures (row B-f37d A1: the
+//         channels store's helper syncs since r6677's cure, so each control writes the release's unsynced temp + rename inline)
 //      S2 a file system with no sync (EINVAL placed) lands the write and says it ONCE a run (two acts, one line)
 //      S3 B-574d (lane nl-journals, 主开发 r5834 — the row's next unit): THE THREE STORES OF A PERSON's SIGN-INS that wrote through the
 //         exported unsynced writer (src/channel-store.js writeJsonAtomic) take the same door, each through its real act — the passkeys
@@ -97,7 +98,7 @@ const REGS = [
     mark: (w, n) => `madeupword${n}`,
     failed: (w, r) => !!r && r.dismissed === 1 && w.lines.some((l) => /the suggestion ledger was not written: .*EIO/.test(l)),   // the dismissal made; its ledger write said by name
     tip: "  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { mode: 0o600, where: 'voice-suggestions.json', say });",
-    rel0: "  require('../channel-store.js').writeJsonAtomic(target, obj, { mode: 0o600 });" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
+    rel0: "  ((t) => (require('fs').writeFileSync(t, JSON.stringify(obj, null, 1), { mode: 0o600 }), require('fs').renameSync(t, target)))(target + '.tmp-' + process.pid);" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
   { rel: 'src/server/plugin-loader.js', base: 'plugin-registry.json', tag: '[plugins]',
     world: (M) => {
       const root = scratchDir('regw-plugins-' + (++worldN)), lines = [], ids = [];
@@ -121,21 +122,21 @@ const REGS = [
     mark: (w, n) => `a made-up cause ${n}`,
     failed: (w) => w.lines.some((l) => /hook-root notice memo not written: .*EIO/.test(l)),   // the notice posted; its memo's write said by name
     tip: "  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { where: 'hook-root-notice.json', say });",
-    rel0: "  require('../channel-store.js').writeJsonAtomic(target, obj);" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
+    rel0: "  ((t) => (require('fs').writeFileSync(t, JSON.stringify(obj, null, 1)), require('fs').renameSync(t, target)))(target + '.tmp-' + process.pid);" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
   { rel: 'src/server/cli-self-measure.js', base: 'cli-self-measure.json', tag: '[cli-self-measure]', lastOnly: true, expose: '\nmodule.exports.__legWrite = writeJsonAtomic;',
     world: (M) => { const d = scratchDir('regw-derived-' + (++worldN)), lines = []; return { d, file: path.join(d, 'cli-self-measure.json'), e: M, lines }; },
     act: (w, n) => w.e.__legWrite(w.file, { v: 1, madeup: `a made-up record ${n}` }, (l) => w.lines.push(`[cli-self-measure] ${l}`)),
     mark: (w, n) => `a made-up record ${n}`,
     failed: (w, r, threw) => !!threw && threw.code === 'EIO',   // the module's writer throws it to its save (whose own try says it, as the release's)
     tip: "  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { where: 'cli-self-measure.json', say });",
-    rel0: "  require('../channel-store.js').writeJsonAtomic(target, obj);" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
+    rel0: "  ((t) => (require('fs').writeFileSync(t, JSON.stringify(obj, null, 1)), require('fs').renameSync(t, target)))(target + '.tmp-' + process.pid);" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
   { rel: 'src/server/cli-unmeasured-notice.js', base: 'cli-unmeasured-notice.json', tag: '[oat-file]', lastOnly: true, expose: '\nmodule.exports.__legWrite = writeJsonAtomic;',
     world: (M) => { const d = scratchDir('regw-derived-' + (++worldN)), lines = []; return { d, file: path.join(d, 'cli-unmeasured-notice.json'), e: M, lines }; },
     act: (w, n) => w.e.__legWrite(w.file, { v: 1, madeup: `a made-up record ${n}` }, (l) => w.lines.push(`[oat-file] ${l}`)),
     mark: (w, n) => `a made-up record ${n}`,
     failed: (w, r, threw) => !!threw && threw.code === 'EIO',   // the module's writer throws it to its save (whose own try says it, as the release's)
     tip: "  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { where: 'cli-unmeasured-notice.json', say });",
-    rel0: "  require('../channel-store.js').writeJsonAtomic(target, obj);" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
+    rel0: "  ((t) => (require('fs').writeFileSync(t, JSON.stringify(obj, null, 1)), require('fs').renameSync(t, target)))(target + '.tmp-' + process.pid);" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
   { rel: 'src/server/feedback-store.js', base: 'feedback.json', tag: '[feedback]',
     world: (M) => { const d = scratchDir('regw-feedback-' + (++worldN)); return { d, file: path.join(d, 'feedback.json'), e: M.create({ dataDir: d, log: () => { } }), lines: [] }; },
     act: (w, n) => w.e.report({ text: `a made-up report ${n}`, about: 'vibespace-task' }, { session: { id: `sess-madeup-${n}`, name: `Made-up ${n}` } }),
@@ -151,7 +152,7 @@ const REGS = [
     failed: (w, r) => !!r && r.ok === false && r.code === 'passkeys_not_saved' && w.lines.some((l) => /the passkey store was not written — .*EIO/.test(l)),   // pkWrite's false, said; the switch REFUSED by name (also cured)
     putBack: true,
     tip: '    write: (o) => writeJsonAtomic(o),',
-    rel0: "    write: (o) => require('../channel-store.js').writeJsonAtomic(file, o, { mode: 0o600 })," },   // stale-pins: kept — the release's text: the red control's replacement, never an anchor
+    rel0: "    write: (o) => ((t) => (require('fs').writeFileSync(t, JSON.stringify(o, null, 1), { mode: 0o600 }), require('fs').renameSync(t, file)))(file + '.tmp-' + process.pid)," },   // stale-pins: kept — the release's text: the red control's replacement, never an anchor
   { rel: 'src/server/browser-logins.js', base: 'browser-login-reminders.json', tag: '[browser-login]',
     world: (M) => {
       const d = scratchDir('regw-logins-' + (++worldN)), lines = [], recs = new Map(), T = 1750000000000;
@@ -166,7 +167,7 @@ const REGS = [
     mark: (w, n) => { const BLm = require(path.join(REPO, 'src/browser-login.js')), name = `web-login:https://shop${n}.example.test#person${n}`; return w.vault.macOf('browser-login-remind', BLm.pendingRemindKey(name, BLm.recordOf(w.recs.get(name)))).slice(0, 32); },
     failed: (w, r) => r === 1 && w.lines.some((l) => /pending reminder ledger not written — .*EIO/.test(l)),   // the reminder filed; its mark's write said by name
     tip: "  FC.renameSynced(`${file}.tmp-${process.pid}`, file, JSON.stringify(obj, RUNTIME_KEYS, 1), { mode: 0o600, where: 'browser-login-reminders.json', say });",
-    rel0: "  require('../channel-store.js').writeJsonAtomic(file, obj, { mode: 0o600 });" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
+    rel0: "  ((t) => (require('fs').writeFileSync(t, JSON.stringify(obj, null, 1), { mode: 0o600 }), require('fs').renameSync(t, file)))(file + '.tmp-' + process.pid);" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
   { rel: 'src/server/integration-store.js', base: 'integrations.json', tag: '[integrations]',
     world: (M) => { const d = scratchDir('regw-integrations-' + (++worldN)), lines = []; const e = M.create({ dataDir: d, env: {}, log: { ...quiet, warn: (...a) => lines.push(a.join(' ')), error: (...a) => lines.push(a.join(' ')) } }); return { d, file: path.join(d, 'integrations.json'), e, lines }; },
     // a person's own key on a card — a made-up key built at run time; each act its own card, so a refused one would show in the file
@@ -175,7 +176,7 @@ const REGS = [
     failed: (w, r, threw) => !!threw && threw.code === 'EIO',   // thrown to the act: the route's answer names its code, as the release's failed write did
     putBack: true,
     tip: "  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { mode: 0o600, where: 'integrations.json', say });",
-    rel0: "  require('../channel-store.js').writeJsonAtomic(target, obj, { mode: 0o600 });" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
+    rel0: "  ((t) => (require('fs').writeFileSync(t, JSON.stringify(obj, null, 1), { mode: 0o600 }), require('fs').renameSync(t, target)))(target + '.tmp-' + process.pid);" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
 ];
 
 /** one store's scene under a placed sync code: a first act lands (the old file), the second meets the placed sync */
@@ -289,7 +290,7 @@ const W_REGS = [
     acts: async (e) => { await e.machines(); }, settle: async () => true,
     more: async (e) => { e.madeupList.push({ id: 'h-madeup-2', name: 'Made-up two', transport: 'ssh' }); await e.machines(); },
     norm: (s) => String(s || '').replace(/"(at|ms)": \d+/g, '"$1": 0'),   // each landing's own instant and probe time: the rest byte for byte
-    tip: [["    try { W().dirty(knownFile, { name: 'desktop-machines.write', produce: () => JSON.stringify(MC.toFile(known, new Set(hostList().map((h) => h.id))), (k, v) => (k.startsWith('_') ? undefined : v), 1) }); } catch (e) {", "    try { require('../channel-store.js').writeJsonAtomic(knownFile, MC.toFile(known, new Set(hostList().map((h) => h.id)))); } catch (e) {"]] },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
+    tip: [["    try { W().dirty(knownFile, { name: 'desktop-machines.write', produce: () => JSON.stringify(MC.toFile(known, new Set(hostList().map((h) => h.id))), (k, v) => (k.startsWith('_') ? undefined : v), 1) }); } catch (e) {", "    try { ((t) => (require('fs').writeFileSync(t, JSON.stringify(MC.toFile(known, new Set(hostList().map((h) => h.id))), null, 1)), require('fs').renameSync(t, knownFile)))(knownFile + '.tmp-' + process.pid); } catch (e) {"]] },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
   { name: 'designs.write', base: 'designs.json', rel: 'src/server/design-engine.js',
     make: (M, d, writer) => M.create({ dataDir: d, timers, log: () => { }, now: () => 1000, writer }), acts: designActs, settle: (e) => e.flush(),
     more: (e) => e.register({ dir: '/scratch-made-up/design-w3', title: 'Three' }),

@@ -200,7 +200,7 @@ console.log('④ a lawful prefix at every kill · ⑤ the release\'s own reader 
 console.log('⑤b the stop lands the journal first; the index only for what the journal cannot carry');
 // three scenes: «landed» (every line on disk before the stop), «unlanded» (lines memory holds, their append not yet made — the
 // premise READ: actSeq past appendedSeq), «burst» (a whole write owed — the premise READ: the index owed)
-async function stopLeg(mod, scene, tag) {
+async function stopScene(mod, scene, tag) {
   const dir = tmp(tag), o = open(mod, dir, scene === 'burst' ? { actsMaxBytes: 64 * 1024 } : {});
   await seed(o.st, 400);
   if (scene === 'burst') await o.st.index.update(() => { for (let i = 0; i < 300; i++) o.st.index.entry('a', `c${i}`).unread = 7; });
@@ -216,14 +216,14 @@ async function stopLeg(mod, scene, tag) {
 {
   const want = { landed: 0, unlanded: 0, burst: 1 };
   for (const scene of ['landed', 'unlanded', 'burst']) {
-    const r = await stopLeg(CS, scene, `stop-${scene}`);
+    const r = await stopScene(CS, scene, `stop-${scene}`);
     ok(r.premise && r.indexWrites === want[scene] && r.rebuilds === 0 && r.journalLanded && r.release && r.family, `⑤b THE STOP (${scene}): the premise held (${r.premise}); close() wrote index.json ${r.indexWrites} time(s) (owed: ${want[scene]}), ${r.rebuilds} whole rebuild(s); the journal landed: ${r.journalLanded}; the frozen release reader over index + journal equals the map: ${r.release}, readIndexFamily: ${r.family}`, r);
   }
   const RELEASE_STOP = M.load('src/channel-store.js', anchored(SRC, '    flush({ stop: true });\n    stampsFlush();\n', '    flush({ full: true });\n    stampsFlush();\n', 'the release\'s stop: the whole serialization'), 'release-stop');
-  const rc = [await stopLeg(RELEASE_STOP, 'landed', 'stop-red-landed'), await stopLeg(RELEASE_STOP, 'burst', 'stop-red-burst')];
+  const rc = [await stopScene(RELEASE_STOP, 'landed', 'stop-red-landed'), await stopScene(RELEASE_STOP, 'burst', 'stop-red-burst')];
   ok(rc[0].indexWrites === 1 && rc[1].rebuilds === 1, `⑤b RED CONTROL: the release's stop (flush({full:true})) — «landed» wrote index.json ${rc[0].indexWrites} time(s), «burst» rebuilt the whole index ${rc[1].rebuilds} time(s) — the leg above would go red`, rc);
-  const NO_LANDING = M.load('src/channel-store.js', anchored(SRC, '    if (askActs(true)) { try { writeNow(actsFile); }', '    if (false) { try { writeNow(actsFile); }', 'the journal\'s landing at the stop removed'), 'no-landing');
-  const rn = await stopLeg(NO_LANDING, 'unlanded', 'stop-red-nolanding');
+  const NO_LANDING = M.load('src/channel-store.js', anchored(SRC, '    if (!ixLoad.blocked && W().pending(actsFile)) { try { writeNow(actsFile); }', '    if (false) { try { writeNow(actsFile); }', 'the journal\'s landing at the stop removed'), 'no-landing');
+  const rn = await stopScene(NO_LANDING, 'unlanded', 'stop-red-nolanding');
   ok(rn.premise && rn.indexWrites === 1, `⑤b RED CONTROL: the journal's landing at the stop removed — the unlanded lines rode a write of index.json (${rn.indexWrites}) — the leg above would go red`, rn);
 }
 

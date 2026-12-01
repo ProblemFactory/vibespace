@@ -427,6 +427,7 @@ console.log('⑥ a start does not write what it only read');
   const seed = async (tag) => {
     const dir = tmp(tag), w = SW.create({ log: quiet }), st = CS.createChannelStore({ dir, log: quiet, writer: w });
     await st.index.update(() => { for (let i = 0; i < N6; i++) st.index.entry('acct', `t${i}`, { create: true }); });
+    st.index.flush();   // row B-f37d A1 (f): the stop no longer folds the journal — the seed's index.json holds every row, as the release's stop left it
     st.close(); w.stop();
     return dir;
   };
@@ -441,7 +442,8 @@ console.log('⑥ a start does not write what it only read');
       try { await st.index.durable(); } catch (e) { threw = threw || (e && e.code) || String(e); }
     } finally { try { st.close(); } catch { } stats = st.index.flushStats(); try { w.stop(); } catch { } }
     let after = null; try { after = fs.readFileSync(file); } catch { after = null; }   // a held family's torn file may be set aside by its hold (as today)
-    return { writes: stats.writes, readSkips: stats.readSkips, skipped: stats.skipped, same: !!after && before.equals(after), gone: !after, held, threw, text: after ? after.toString('utf8') : '' };
+    const fam = (() => { try { const f = CS.readIndexFamily(dir); return f && f.conversations && f.conversations['acct/t1'] ? f.conversations['acct/t1'].title || null : null; } catch { return null; } })();   // row B-f37d A1: index + journal
+    return { writes: stats.writes, readSkips: stats.readSkips, skipped: stats.skipped, same: !!after && before.equals(after), gone: !after, held, threw, fam, text: after ? after.toString('utf8') : '' };
   };
   const quietAct = (st) => st.index.update((ix) => { void Object.keys(ix.conversations).length; });   // it reaches the whole map: a whole touch, nothing changed
   const oneRow = (st) => st.index.update(() => { st.index.entry('acct', 't1').title = 'one changed row'; });
@@ -453,7 +455,7 @@ console.log('⑥ a start does not write what it only read');
   const qr = await life(R6, await seed('start-quiet-red'), quietAct);
   ok(qr.writes === 1 && !qr.same, 'RED CONTROL (the release\'s first write): the same quiet start rewrites the whole index once, with a fresh time', facts(qr));
   const c = await life(CS, await seed('start-one-row'), oneRow);
-  ok(c.writes === 1 && !c.same && c.text.includes('one changed row') && !c.threw, '⑥ a start with ONE changed row writes ONCE, and the change is on disk', facts(c));
+  ok(c.writes === 0 && c.same && c.fam === 'one changed row' && !c.threw, '⑥ a start with ONE changed row: the change is on disk in its journal line — index + journal (row B-f37d A1 (f): the stop writes no index for a line the journal holds) — index.json byte for byte', { ...facts(c), fam: c.fam });
   const tornDir = await seed('start-unread'), tf = path.join(tornDir, 'index.json'), good = fs.readFileSync(tf);
   fs.writeFileSync(tf, good.subarray(0, good.length >> 1));   // a write cut short (a power cut): the index's start read FAILS
   const u = await life(CS, tornDir, quietAct);

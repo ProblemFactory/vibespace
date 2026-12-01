@@ -392,15 +392,15 @@ function* journalLines(src) {
 /** row B-f37d A1 (lane lg-providers): THE ONE INDEX FILE, READ IN PIECES — index.json through the splitter (src/channel-index-pieces.js) by
  *  readSync of 4 MB pieces on one fd: no string longer than one chunk of rows. → the hold's read: { parsed, value, print } (the print: the
  *  sha1 of the bytes) | { refused: {code, why} } (not JSON, not an index, a row or a table past its bound — said by name) | { error }. */
-function readIndexPieces(file) {
+function readIndexPieces(file, opts = {}) {   // `opts`: the splitter's bounds — a suite's only (createChannelStore's indexPieces)
   let fd;
   try { fd = fs.openSync(file, 'r'); } catch (error) { return { error }; }
   try {
-    const r = PC.splitAll((b) => fs.readSync(fd, b, 0, b.length, null));
+    const r = PC.splitAll((b) => fs.readSync(fd, b, 0, b.length, null), opts);
     if (r.ok) return { parsed: true, value: r.doc, print: r.sha1, rows: r.rows };
     const code = r.why === 'row' ? 'a row past its bound' : r.why === 'top' ? 'a table past its bound' : r.why === 'shape' ? 'not the expected shape' : 'did not parse';
     return { refused: { code, why: r.words } };
-  } catch (error) { return { error }; } finally { try { fs.closeSync(fd); } catch { } }
+  } catch (error) { return { error }; } finally { try { fs.closeSync(fd); } catch (e) { console.warn(`[channels] ${path.basename(file)}: its descriptor did not close (${(e && e.code) || (e && e.message) || e}) — its bytes were read`); } }
 }
 /** row B-f37d A1: a big family's READ AGAIN reads only the file's head and tail (the cheap check reads no more), off the loop. */
 async function readEnds(file) {
@@ -412,7 +412,7 @@ async function readEnds(file) {
     const head = Buffer.alloc(4096), tail = Buffer.alloc(4096);
     await fh.read(head, 0, 4096, 0); await fh.read(tail, 0, 4096, size - 4096);
     return { text: `${head.toString('utf8')}\n${tail.toString('utf8')}` };
-  } catch (error) { return { error }; } finally { if (fh) { try { await fh.close(); } catch { } } }
+  } catch (error) { return { error }; } finally { if (fh) { try { await fh.close(); } catch (e) { console.warn(`[channels] ${path.basename(file)}: its descriptor did not close (${(e && e.code) || (e && e.message) || e}) — its head and tail were read`); } } }
 }
 function replayIndexJournal(ix, text, held) {
   let seq = held, replayed = 0;
@@ -458,7 +458,7 @@ function readIndexFamily(dir) {
 /** B-92fc follow (主开发 r3021 (1)): THE STORE's OWN FOLDERS under data/channels — ONE list, and every one of them is made from it
  *  (never an account's id: a purge mark naming one is a bad id, L6). The staged outbox files' folder is its module's own name, pinned equal. */
 const OWN_FOLDERS = Object.freeze({ msgs: 'msgs', archive: 'archive', attachments: 'attachments', outboxFiles: 'outbox-files', files: 'files' });   // outboxFiles = src/channel-outbox-files.js DIR (a SHARED store imports no such module: test-channel-store-forget ⑫ pins them equal)
-function createChannelStore({ dir, now = () => Date.now(), log = console, onWrite = null, writer = null, actsMaxBytes = 8 * 1024 * 1024, stampsBound = STAMPS_BOUND, stampsSlice = STAMPS_SLICE, stampsDebounceMs = undefined, walk = null, heldRetry = null } = {}) {
+function createChannelStore({ dir, now = () => Date.now(), log = console, onWrite = null, writer = null, actsMaxBytes = 8 * 1024 * 1024, stampsBound = STAMPS_BOUND, stampsSlice = STAMPS_SLICE, stampsDebounceMs = undefined, walk = null, heldRetry = null, indexPieces = null } = {}) {   // indexPieces (row B-f37d A1): the splitter's bounds, a SUITE's (a wall stand-in) — the hub passes none
   // lane hub-loop-stalls commit 2: the index reaches the disk through THE STORE WRITER (its own thread; a pace stated for
   // the index's size) — a 21.7 MB index's rename held the owner's main loop 1.3 s median, 58 times in six hours
   const W = () => writer || require('./store-writer.js').storeWriter();
@@ -537,7 +537,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // row B-f37d A1: the INDEX (the family that keeps a print) is read IN PIECES at the start; every BIG family's read again reads only the
     // file's head and tail (the cheap check reads no more) — no read of the family is ever one string
     let piecesPrint = null;
-    const readWhole = print ? (f) => { const r = readIndexPieces(f); piecesPrint = (r && r.print) || null; return r; } : null;
+    const readWhole = print ? (f) => { const r = readIndexPieces(f, indexPieces || {}); piecesPrint = (r && r.print) || null; return r; } : null;
     fam.H = SH.create({
       file, now, log: { warn: (m) => warn(m) },
       parse: (t) => (big && startRead ? cheapParse(t) : JSON.parse(t)),
@@ -1117,7 +1117,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function oweWhole(act = false) { if (!closed) wholeOwed = ++wholeAsked; markDirty(act); }
   // the journal's write asked now (its owed lines, or the compaction owed — a journal read at open with lines the index
   // already held is compacted only when asked: law 11's purge asks it)
-  function askActs(atClose = false) { if ((closed && !atClose) || ixLoad.blocked) return false; if (compactOwed || actSeq > appendedSeq) W().dirty(actsFile, { name: 'channels-acts.write', produce: produceActs, debounceMs: FLUSH_DEBOUNCE_MS, mode: 0o600, rank: 0, allowEmpty: true, ...actsOwn() }); return W().pending(actsFile); }   // → is a journal write owed (row B-f37d A1 (f): close() asks it atClose and writes it first)   // B-f276 1c (the meeting with B-360d unit 1): every journal write under the index's law
+  function askActs() { if (closed || ixLoad.blocked) return; if (compactOwed || actSeq > appendedSeq) W().dirty(actsFile, { name: 'channels-acts.write', produce: produceActs, debounceMs: FLUSH_DEBOUNCE_MS, mode: 0o600, rank: 0, allowEmpty: true, ...actsOwn() }); }   // B-f276 1c (the meeting with B-360d unit 1): every journal write under the index's law
   function markDirty(act = false) {
     dirty = true;
     // R4 verify r4: a change that lands AFTER close() (a wake queued behind one
@@ -3773,6 +3773,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   });
 
   function close() {
+    askActs();   // row B-f37d A1 (f): the journal's owed lines asked of the writer BEFORE the store closes (askActs answers nothing after) — written first below
     closed = true;
     heldStopped = true;
     for (const h of holds.values()) { try { h.fam.H.stop(); } catch { } }
@@ -3783,7 +3784,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // whole-map act; or lines that did not land), through the incremental road — the dirty chunks over the kept layout, or with none yet the
     // rows serialized 256 at a time into their own Buffers (buildLayout) — never flush({full:true}), never one string. THE LAW MOVED (L5): after
     // a clean stop index.json alone no longer equals the map; index plus journal does (test-index-journal, by the frozen release reader).
-    if (askActs(true)) { try { writeNow(actsFile); } catch (e) { warn(`[channels] index-acts.ndjson not written at close: ${(e && e.message) || e} — its lines ride the index`); } }
+    if (!ixLoad.blocked && W().pending(actsFile)) { try { writeNow(actsFile); } catch (e) { warn(`[channels] index-acts.ndjson not written at close: ${(e && e.message) || e} — its lines ride the index`); } }
     flush({ stop: true });
     stampsFlush();
     // channel-store-off-loop (commit 1): every file this store handed to the writer, through it now (a suite that reads

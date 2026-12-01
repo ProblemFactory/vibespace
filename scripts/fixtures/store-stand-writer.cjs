@@ -21,19 +21,20 @@ const { writeJob } = require(${JSON.stringify(WORKER)});
 const S = new Int32Array(workerData.sab), Z = new Int32Array(new SharedArrayBuffer(4)), CTL = ${JSON.stringify(ctl)};
 parentPort.on('message', (m) => {
   if (!m || (m.ev !== 'write' && m.ev !== 'unlink')) return;
-  Atomics.store(S, 0, m.id); const t0 = process.hrtime.bigint(); let err = null;
+  Atomics.store(S, 0, m.id); const t0 = process.hrtime.bigint(); let err = null, own = null; const was = m.ev === 'write' && fs.existsSync(m.file);
   const b = path.basename(m.file), hold = path.join(CTL, 'hold-' + b), die = path.join(CTL, 'die-' + b), dieAfter = path.join(CTL, 'dieafter-' + b);
   if (m.ev === 'write' && fs.existsSync(die)) { try { fs.unlinkSync(die); } catch { } process.exit(7); }
   if (fs.existsSync(hold)) { try { fs.appendFileSync(path.join(CTL, 'applied-' + b), 'hold '); } catch { } let ms = 0; try { const seq = fs.readFileSync(hold, 'utf8').split(' ').filter(Boolean); ms = Number(seq[0]) || 0; if (seq.length > 1) fs.writeFileSync(hold, seq.slice(1).join(' ')); } catch { } Atomics.wait(Z, 0, 0, ms); }
   if (fs.existsSync(path.join(CTL, 'fail-' + b))) { try { fs.appendFileSync(path.join(CTL, 'applied-' + b), 'fail '); } catch { } err = { code: 'EIO', message: 'the storage failed' }; }
   else if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch { } }
-  else { try { writeJob(m); } catch (e) { err = { code: e.code || null, message: e.message }; try { fs.unlinkSync(m.tmp); } catch { } } }
+  else { try { own = (writeJob(m) || {}).own || null; } catch (e) { err = { code: e.code || null, message: e.message }; try { fs.unlinkSync(m.tmp); } catch { } } }
+  if (m.ev === 'write' && m.ownOnly && !own && !was) { try { const st = fs.statSync(m.file, { bigint: true }); own = { dev: st.dev, ino: st.ino }; } catch { } }   // as the real thread answers: a file THIS job made and then failed on
   if (m.ev === 'write' && !err) { let rate = 0; try { rate = Number(fs.readFileSync(path.join(CTL, 'rate-' + b), 'utf8')) || 0; } catch { } if (rate > 0) { let n = 0; try { n = fs.statSync(m.file).size; } catch { } const w = Math.round(rate * n / 1048576); if (w > 0) Atomics.wait(Z, 0, 0, w); try { fs.appendFileSync(path.join(CTL, 'applied-' + b), 'rate:' + w + ' '); } catch { } } }
   if (m.ev === 'write' && fs.existsSync(dieAfter)) { try { fs.unlinkSync(dieAfter); } catch { } process.exit(8); }
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   if (err && S.byteLength >= 48) { const c = Buffer.from(String(err.code || 'EWRITE').slice(0, 32), 'latin1'); new Uint8Array(S.buffer, 16, 32).set(c); Atomics.store(S, 3, c.length); } else Atomics.store(S, 3, 0);
   Atomics.store(S, 2, err ? 2 : 1); Atomics.store(S, 1, S[1] + 1); Atomics.store(S, 0, 0); Atomics.notify(S, 1);
-  parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err });
+  parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err, file: m.file, own });   // own: as the real thread's answer (B-f276 1c — row B-f37d A1: a fresh store's journal is made by a whole write on one lane, appended on the other)
 });
 `);
   return {

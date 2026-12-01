@@ -20,6 +20,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 async function workOf(rows, tag) {
   const dir = path.join(DIR, tag);
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'msgs', 'planted'), { recursive: true }); fs.writeFileSync(path.join(dir, 'msgs', 'planted', 'c.ndjson'), '');   // row B-f37d A1 (4): a folder where NO message log and NO journal stand lands an EMPTY index at the open (its births ride the journal); this scene's subject is the release's road — births owing the index's FIRST WHOLE WRITE — which A1 keeps where a log stands (H3's start): one is planted
   const w = SW.create({ log: quiet }), d0 = w.dirty, got = { p: null, l: null };
   w.dirty = (file, o) => {
     if (o && /index\.json$/.test(String(file))) {

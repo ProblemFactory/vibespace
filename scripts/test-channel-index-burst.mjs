@@ -60,16 +60,17 @@ const { writeJob } = require(${JSON.stringify(path.join(REPO, 'src/store-writer-
 const S = new Int32Array(workerData.sab), Z = new Int32Array(new SharedArrayBuffer(4));
 parentPort.on('message', (m) => {
   if (!m || (m.ev !== 'write' && m.ev !== 'unlink')) return;
-  Atomics.store(S, 0, m.id); const t0 = process.hrtime.bigint(); let err = null;
+  Atomics.store(S, 0, m.id); const t0 = process.hrtime.bigint(); let err = null, own = null; const was = m.ev === 'write' && fs.existsSync(m.file);
   const ix = m.ev === 'write' && /index\\.json$/.test(m.file), dirOf = path.dirname(m.file);
   if (ix) { const t1 = Date.now(); while (fs.existsSync(path.join(dirOf, 'stallix')) && Date.now() - t1 < ${BOUND_MS}) Atomics.wait(Z, 0, 0, 5); if (fs.existsSync(path.join(dirOf, 'stallix-then'))) { try { fs.renameSync(path.join(dirOf, 'stallix-then'), path.join(dirOf, 'stallix')); } catch { } } }   // a CHAINED hold: «stallix-then» holds the NEXT index write
   if (ix && fs.existsSync(path.join(dirOf, 'failix'))) err = { code: 'EIO', message: 'the storage refused (a placed refusal)' };
   else if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch { } }
-  else { try { writeJob(m); } catch (e) { err = { code: e.code || null, message: e.message }; try { fs.unlinkSync(m.tmp); } catch { } } }
+  else { try { own = (writeJob(m) || {}).own || null; } catch (e) { err = { code: e.code || null, message: e.message }; try { fs.unlinkSync(m.tmp); } catch { } } }
+  if (m.ev === 'write' && m.ownOnly && !own && !was) { try { const st = fs.statSync(m.file, { bigint: true }); own = { dev: st.dev, ino: st.ino }; } catch { } }   // as the real thread answers: a file THIS job made and then failed on
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   if (err && S.byteLength >= 48) { const c = Buffer.from(String(err.code || 'EWRITE').slice(0, 32), 'latin1'); new Uint8Array(S.buffer, 16, 32).set(c); Atomics.store(S, 3, c.length); } else Atomics.store(S, 3, 0);
   Atomics.store(S, 2, err ? 2 : 1); Atomics.store(S, 1, S[1] + 1); Atomics.store(S, 0, 0); Atomics.notify(S, 1);
-  parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err });
+  parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err, file: m.file, own });   // own: as the real thread's answer (B-f276 1c — row B-f37d A1: a fresh store's journal is made by a whole write on one lane, appended on the other)
 });
 `);
 const open = (mod, dir, { stand = false, verify = false, walk = null } = {}) => {
@@ -278,7 +279,9 @@ async function sweepAgainLeg(mod, tag) {
 sectionTime();
 console.log('⑤ one snapshot of the map for the size test and the sliced build');
 async function snapshotsLeg(mod, tag) {
-  const dir = tmp(tag), o = open(mod, dir, { walk: { syncRows: 64 } }), seen = watchProduce(o.w);
+  const dir = tmp(tag);
+  fs.mkdirSync(path.join(dir, 'msgs', 'planted'), { recursive: true }); fs.writeFileSync(path.join(dir, 'msgs', 'planted', 'c.ndjson'), '');   // row B-f37d A1 (4): a folder where NO message log and NO journal stand lands an EMPTY index at the open (its births ride the journal); this scene's subject is the release's road — births owing the index's FIRST WHOLE WRITE — which A1 keeps where a log stands (H3's start): one is planted
+  const o = open(mod, dir, { walk: { syncRows: 64 } }), seen = watchProduce(o.w);
   const k0 = Object.keys;
   let conv = null, snaps = 0;
   Object.keys = function (x) { if (conv && x === conv) snaps++; return k0.call(Object, x); };

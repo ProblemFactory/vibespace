@@ -17,8 +17,16 @@
 const crypto = require('crypto');
 
 const CHUNK_ROWS = 256;
-const ROW_BYTES_MAX = 16 * 1024 * 1024;
-const TOP_BYTES_MAX = 64 * 1024 * 1024;
+// 主开发 r6728 (a): A ROW A PRODUCT ROAD CAN WRITE IS NEVER NEWLY HELD. A row's writers do not bound it below any small size (a watcher's
+// pending records are whole messages, ~0.6 MB each at their own bounds, 30 a watcher — and two roads push past that cap), so the row
+// and the top member are bounded only where NO release can read them either: the engine's longest string (0x1fffffe8 characters; a
+// run of N UTF-8 bytes decodes to at most N of them). A file a release reads is whole under that wall, so every chunk cut from it is
+// too: A1 holds no file a release reads. A chunk is also cut by BYTES (CHUNK_BYTES_MAX after the row that passes it), so its one
+// string stays small whatever the rows weigh.
+const STRING_WALL = 0x1fffffe8;
+const CHUNK_BYTES_MAX = 64 * 1024 * 1024;
+const ROW_BYTES_MAX = STRING_WALL - 2;   // a chunk of one row is parsed as «{» + the row + «}»
+const TOP_BYTES_MAX = STRING_WALL;
 const KEY_BYTES_MAX = 1024 * 1024;
 const Q = 0x22, BS = 0x5c, OB = 0x7b, CB = 0x7d, OA = 0x5b, CA = 0x5d, CO = 0x3a, CM = 0x2c;
 const isWs = (c) => c === 0x20 || c === 0x0a || c === 0x0d || c === 0x09;
@@ -27,7 +35,7 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const OPEN = Buffer.from('{'), SHUT = Buffer.from('}');
 
 /** A splitter: push(buf) the file's bytes in order, then end() → `{ok:true, doc, rows, bytes, sha1}` or `{ok:false, why, words, key?, size?}`. */
-function createSplitter({ chunkRows = CHUNK_ROWS, rowBytesMax = ROW_BYTES_MAX, topBytesMax = TOP_BYTES_MAX, onRow = null } = {}) {
+function createSplitter({ chunkRows = CHUNK_ROWS, chunkBytesMax = CHUNK_BYTES_MAX, rowBytesMax = ROW_BYTES_MAX, topBytesMax = TOP_BYTES_MAX, onRow = null } = {}) {
   const sha = crypto.createHash('sha1');
   const doc = {};
   let pos = 0, failed = null;
@@ -39,15 +47,16 @@ function createSplitter({ chunkRows = CHUNK_ROWS, rowBytesMax = ROW_BYTES_MAX, t
   let inConvs = false, convs = null, rows = 0;
   let row = 'key';               // key | keystr | colon | value | instr | deep | scalar | after
   let rowStartAbs = 0, rowKeyFrom = 0, rowKeyParts = [], rowKey = null;
-  let chunkN = 0, chunkParts = [], chunkFrom = -1, chunkBytes = 0;
+  let chunkN = 0, chunkParts = [], chunkFrom = -1, chunkBytes = 0, chunks = 0;
   const fail = (why, words, extra) => { if (!failed) failed = { ok: false, why, words, ...(extra || {}) }; };
-  const rowWords = (k, size, atLeast) => `one conversation's row in index.json is ${atLeast ? 'at least ' : ''}${size} bytes — past the bound of ${rowBytesMax} bytes a row (${k === null ? 'its key unreadable' : `the row «${String(k).slice(0, 200)}»`}); the index is held as it stands, nothing of it changed`;
+  const rowWords = (k, size, atLeast) => `one conversation's row in index.json is ${atLeast ? 'at least ' : ''}${size} bytes — past the bound of ${rowBytesMax} bytes a row${rowBytesMax >= ROW_BYTES_MAX ? ' (the engine\'s longest string: no release reads this file either)' : ''} (${k === null ? 'its key unreadable' : `the row «${String(k).slice(0, 200)}»`}); the index is held as it stands, nothing of it changed`;
   function parseChunk(buf, end) {
     if (chunkFrom >= 0 && end > chunkFrom) chunkParts.push(buf.subarray(chunkFrom, end));
     const body = chunkParts.length === 1 ? chunkParts[0] : Buffer.concat(chunkParts);
-    chunkParts = []; chunkFrom = -1; chunkN = 0; chunkBytes = 0;
+    chunkParts = []; chunkFrom = -1; chunkN = 0; chunkBytes = 0; chunks++;
     let o;
-    try { o = JSON.parse(Buffer.concat([OPEN, body, SHUT]).toString('utf8')); } catch (e) { fail('parse', `index.json is not JSON inside its «conversations» (${String((e && e.message) || e).slice(0, 160)})`); return; }
+    try { o = JSON.parse(Buffer.concat([OPEN, body, SHUT]).toString('utf8')); } catch (e) { if (e && e.code === 'ERR_STRING_TOO_LONG') { fail('row', rowWords(rowKey, body.length, false), { key: rowKey, size: body.length }); return; }   // only a file past the wall: no release reads it either
+      fail('parse', `index.json is not JSON inside its «conversations» (${String((e && e.message) || e).slice(0, 160)})`); return; }
     for (const k in o) { if (!has(o, k)) continue; const born = !has(convs, k); setOwn(convs, k, o[k]); if (born) { rows++; if (onRow) onRow(k); } }
     if (has(o, '__proto__')) { const born = !has(convs, '__proto__'); setOwn(convs, '__proto__', o.__proto__); if (born) rows++; }
   }
@@ -56,7 +65,7 @@ function createSplitter({ chunkRows = CHUNK_ROWS, rowBytesMax = ROW_BYTES_MAX, t
     if (size > rowBytesMax) { fail('row', rowWords(rowKey, size, false), { key: rowKey, size }); return; }
     chunkN++; chunkBytes += size;
     row = 'after';
-    if (chunkN >= chunkRows) parseChunk(buf, end);
+    if (chunkN >= chunkRows || chunkBytes >= chunkBytesMax) parseChunk(buf, end);
   }
   function endConvs(buf, i) {   // `i`: the byte of the closing brace — only whitespace stands between the last row and it
     if (chunkN) parseChunk(buf, i);
@@ -209,7 +218,7 @@ function createSplitter({ chunkRows = CHUNK_ROWS, rowBytesMax = ROW_BYTES_MAX, t
     if (inStr || depth !== 0 || state !== 'done') return { ok: false, why: 'parse', words: `index.json is not JSON (it ends inside ${inStr ? 'a string' : 'an object'}, at byte ${pos})` };
     const c = doc.conversations;
     if (!c || typeof c !== 'object') return { ok: false, why: 'shape', words: 'index.json is JSON but not an index (no object «conversations»)' };
-    return { ok: true, doc, rows, bytes: pos, sha1: sha.digest('hex') };
+    return { ok: true, doc, rows, chunks, bytes: pos, sha1: sha.digest('hex') };
   }
   return { push, end };
 }

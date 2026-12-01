@@ -41,7 +41,7 @@ function heapOf(storePath, tag) {
 const per = (j) => (j && Number.isFinite(j.heap) ? j.heap / N : NaN);
 const cur = heapOf(path.join(REPO, 'src/channel-store.js'), 'cure');
 ok(cur.rows === N && cur.warmed >= 1 && per(cur) < 2 * bpr, `① the store over ${N} rows (index.json ${bpr.toFixed(0)} bytes a row, a title outside Latin-1): its settled heap ${per(cur).toFixed(0)} bytes a row — under twice the file's bytes a row (${(2 * bpr).toFixed(0)}: the start-read text alone would be that)`, cur);
-const KEEP = M.write('src/channel-store.js', anchored(SRC, '    const t0 = fam.H.takeText();   // 主开发 r2542', '    const t0 = null;   // 主开发 r2542', 'the start read\'s text kept'), 'keep-text');
+const KEEP = M.write('src/channel-store.js', anchored(anchored(SRC, '    const t0 = fam.H.takeText();   // 主开发 r2542', '    const t0 = null;   // 主开发 r2542', 'the start read\'s text kept'), '    const readWhole = print ? ', '    const readWhole = false ? ', 'the release\'s whole read (row B-f37d A1: the pieces hold no text to keep)'), 'keep-text');
 const red = heapOf(KEEP, 'keep-text');
 ok(red.rows === N && per(red) - per(cur) >= 1.5 * bpr, `① RED CONTROL: the store that keeps the start read's text — ${per(red).toFixed(0)} bytes a row, ${(per(red) - per(cur)).toFixed(0)} above the cure (at least 1.5 × the file's ${bpr.toFixed(0)}) — the leg above would go red`, red);
 fs.rmSync(ROOT, { recursive: true, force: true });

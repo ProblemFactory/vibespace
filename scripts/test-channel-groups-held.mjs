@@ -410,6 +410,7 @@ console.log('§2b a torn groups.json is HELD (damaged), never set aside at a sta
     const FOREIGN = '{"seq":9001,"rows":{"fake/m":{"key":"fake/m","id":"m","adapterId":"fake"}}}\n';
     const journalAppearRun = async (mk, tag) => {
       const d = path.join(ROOT, `store-jappear-${tag}`, 'channels'); fs.mkdirSync(d, { recursive: true });
+      fs.mkdirSync(path.join(d, 'msgs', 'planted'), { recursive: true }); fs.writeFileSync(path.join(d, 'msgs', 'planted', 'c.ndjson'), '');   // row B-f37d A1 (4): a folder where NO message log and NO journal stand lands an EMPTY index at the open (its births ride the journal); this scene's subject is the release's road — births owing the index's FIRST WHOLE WRITE — which A1 keeps where a log stands (H3's start): one is planted
       const s19 = mk({ dir: d, log: qlog });
       let first = 'ok', second = 'ok';
       try { await s19.index.update(() => { s19.index.entry('fake', 'j1').title = 'one'; }, { durable: true }); } catch (e) { first = (e && e.code) || 'threw'; }

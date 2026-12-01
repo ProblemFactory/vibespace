@@ -162,6 +162,7 @@ console.log('(m8b–m8e) B-360d: a purge\'s ONE door — «done» only once a co
   const NOLANDDOOR = ['    return W().durable(stampsFile).then((ok) => ok !== false && stampsLandedAfter >= ask, () => false);', '    return W().durable(stampsFile);'];   // stale-pins: kept (the RED control restores the tip's answer)
   const heldRun = async (tag, cut) => {
     const dir = path.join(ROOT, `m-${tag}`); fs.mkdirSync(dir, { recursive: true });   // a fresh folder: the index read missing (its first write the exclusive create)
+    fs.mkdirSync(path.join(dir, 'msgs', 'planted'), { recursive: true }); fs.writeFileSync(path.join(dir, 'msgs', 'planted', 'c.ndjson'), '');   // row B-f37d A1 (4): a folder where NO message log and NO journal stand lands an EMPTY index at the open (its births ride the journal); this scene's subject is the release's road — births owing the index's FIRST WHOLE WRITE — which A1 keeps where a log stands (H3's start): one is planted
     const w = SW.create({ log: quiet, workerPath: STAND, pace: PACED });
     const st = loadCut(cut).createChannelStore({ dir, log: quiet, writer: w, stampsDebounceMs: DEB });
     const ixFile = path.join(dir, 'index.json');

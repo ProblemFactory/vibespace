@@ -58,7 +58,7 @@ const { writeJob } = require(${JSON.stringify(path.join(REPO, 'src/store-writer-
 const S = new Int32Array(workerData.sab);
 parentPort.on('message', (m) => {
   if (!m || (m.ev !== 'write' && m.ev !== 'unlink')) return;
-  Atomics.store(S, 0, m.id); const t0 = process.hrtime.bigint(); let err = null;
+  Atomics.store(S, 0, m.id); const t0 = process.hrtime.bigint(); let err = null, own = null; const was = m.ev === 'write' && fs.existsSync(m.file);
   const dirOf = P.dirname(m.file), marker = P.join(dirOf, 'fault'), faulty = m.append && fs.existsSync(marker);
   let f = fs, cfg = {}; try { cfg = JSON.parse(fs.readFileSync(P.join(dirOf, 'fault.json'), 'utf8')); } catch { }
   if (faulty) { fs.unlinkSync(marker); let cut = false;
@@ -66,10 +66,11 @@ parentPort.on('message', (m) => {
     f = { ...fs,
       writeSync: (fd, b, o = 0, l) => { const len = l == null ? b.length - o : l; if (cut) { if (cfg.fault === 'shortnl') return 0; throw Object.assign(new Error('no space left'), { code: 'ENOSPC' }); } if (len > 1) { cut = true; return fs.writeSync(fd, b, o, len - 1); } return fs.writeSync(fd, b, o, len); },
       ftruncateSync: (fd, len) => { if (code[cfg.trunc]) throw Object.assign(new Error(cfg.trunc), { code: code[cfg.trunc] }); return fs.ftruncateSync(fd, len); } }; }
-  if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch { } } else { try { writeJob(m, f); } catch (e) { err = { code: e.code || null, message: e.message }; try { if (m.tmp) fs.unlinkSync(m.tmp); } catch { } } }
+  if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch { } } else { try { own = (writeJob(m, f) || {}).own || null; } catch (e) { err = { code: e.code || null, message: e.message }; try { if (m.tmp) fs.unlinkSync(m.tmp); } catch { } } }
+  if (m.ev === 'write' && m.ownOnly && !own && !was) { try { const st = fs.statSync(m.file, { bigint: true }); own = { dev: st.dev, ino: st.ino }; } catch { } }   // as the real thread answers: a file THIS job made and then failed on
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   Atomics.store(S, 2, err ? 2 : 1); Atomics.store(S, 1, S[1] + 1); Atomics.store(S, 0, 0); Atomics.notify(S, 0);
-  parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err });
+  parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err, file: m.file, own });   // own: as the real thread's answer (B-f276 1c — row B-f37d A1: a fresh store's journal is made by a whole write on one lane, appended on the other)
 });
 `);
   const sl = (ms) => new Promise((r) => setTimeout(r, ms));

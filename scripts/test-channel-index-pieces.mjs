@@ -3,13 +3,14 @@
 // INDEX FILE, READ IN PIECES AND STOPPED WITHOUT ONE TURN. FAST, in-process: the real channels store in scratch folders (no engine, no
 // server, no vendor). ① THE KEPT ROW COUNT (store.index.count(): O(1), kept at each birth, counted at the open, recounted once after an
 // act that reached the whole map; 0 while held) equals the map's keys after every step; RED: a copy without the whole-map recount.
-// ⑦ THE OWED ROW OF r6677 (line 9): the store's writeJsonAtomic — its temp opened, SYNCED, then renamed (a recorded order); a leftover temp
+// ⑤b THE TWO NO-ENGINE MIGRATIONS over a foreign index (r6728 (b)): failed by name at each start, retried; the start whole; one word
+// each a start. RED: the release's road records them done. ⑦ THE OWED ROW OF r6677 (line 9): the store's writeJsonAtomic — its temp opened, SYNCED, then renamed (a recorded order); a leftover temp
 // never keeps its old mode. RED: the release's body (no sync).
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 
@@ -60,7 +61,7 @@ async function countWalk(mod) {
   ok(bad.length === 0 && steps.length === 7 && steps[1].count === 40 && steps[3].count === 27 && steps[4].count === 28 && steps[5].count === 28 && steps[6].count === 0 && steps[6].held === true,
     'store.index.count() equals the map\'s keys after EVERY step — births, a touch that is no birth, a whole-map act deleting rows by its own hand (recounted), a birth after it, the next open (the journal replayed), a held start (0)', JSON.stringify(steps));
   const anchor = 'if (curTouch) curTouch.all = true; else { recount(); fire(null);';
-  const mut = STORE_SRC.split(anchor).length === 2 ? MUTE.load('src/channel-store.js', STORE_SRC.replace(anchor, 'if (curTouch) curTouch.all = true; else { fire(null);'), 'count-no-recount') : null;
+  const mut = MUTE.load('src/channel-store.js', anchored(STORE_SRC, anchor, 'if (curTouch) curTouch.all = true; else { fire(null);', 'the whole-map recount removed'), 'count-no-recount');
   const red = mut ? await countWalk(mut) : null;
   ok(!!red && red[3].count !== red[3].keys, 'RED CONTROL: a copy without the whole-map recount keeps a stale count after the act that deleted rows by its own hand', JSON.stringify(red && red[3]));
 }
@@ -112,6 +113,11 @@ console.log('② the splitter: equal to JSON.parse of the whole text on every fi
     'refused by name: not JSON (cut short, a bad row, a trailing comma, bytes after the end) ⇒ parse; JSON that is not an index (an array, no «conversations», a null one) ⇒ shape — the release\'s own verdict in meaning', JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.why]))));
   ok(r.row.ok === false && r.row.why === 'row' && r.row.key === 'a/big' && r.row.size > 4096 && /the row «a\/big»/.test(r.row.words) && /bytes/.test(r.row.words),
     'a single row past the row bound is refused BY NAME — its key and its size in the words (a person can act on them)', JSON.stringify({ why: r.row.why, key: r.row.key, size: r.row.size }));
+  // r6728 (a): a chunk is cut by BYTES too (after the row that passes the bound) — its one string stays small whatever the rows weigh
+  const heavyRows = JSON.stringify({ v: 1, conversations: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`a/h${i}`, { key: `a/h${i}`, t: 'w'.repeat(300 + i) }])) }, null, 1);
+  const byBytes = split(heavyRows, 64, { chunkBytesMax: 1000 }), byRows = split(heavyRows, 64);
+  ok(byBytes.ok && byRows.ok && byBytes.chunks >= 10 && byRows.chunks === 1 && JSON.stringify(byBytes.doc) === JSON.stringify(JSON.parse(heavyRows)) && JSON.stringify(byRows.doc) === JSON.stringify(JSON.parse(heavyRows)),
+    `a chunk is cut by bytes as well as by rows: 40 rows of ~320 bytes under a 1 000-byte chunk bound parse in ${byBytes.chunks} chunks (one chunk under the default bounds: ${byRows.chunks}), the map equal to JSON.parse each time`, { byBytes: byBytes.chunks, byRows: byRows.chunks });
   const arrConvs = split('{"conversations":[1,2]}', 3);
   ok(arrConvs.ok === true && Array.isArray(arrConvs.doc.conversations) && Array.isArray(JSON.parse('{"conversations":[1,2]}').conversations), 'an array «conversations» passes as the release\'s test passes it (an object of any kind): the verdict unchanged in meaning');
 }
@@ -123,22 +129,32 @@ console.log('③ the start reads index.json in pieces: the map as written; a row
   const dir = path.join(ROOT, 'start'); const st = createChannelStore({ dir, log: quiet });
   await st.index.update(() => { for (let i = 0; i < 1500; i++) { const en = st.index.entry(`a${i % 4}`, `c${i}`); en.title = `t ${i} «ü» "q" \\ {}`; } });
   st.close();
-  const written = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
+  const written = require(path.join(REPO, 'src/channel-store.js')).readIndexFamily(dir);   // row B-f37d A1 (f): index + journal (the stop folds nothing)
   const st2 = createChannelStore({ dir, log: quiet });
   const live = st2.index.rows();
   ok(JSON.stringify(Object.keys(live)) === JSON.stringify(Object.keys(written.conversations)) && Object.keys(written.conversations).every((k) => JSON.stringify(live[k]) === JSON.stringify(written.conversations[k])) && st2.index.count() === 1500 && !st2.heldOf().length,
-    'the store\'s open read the 1 500 rows the close wrote — the same rows in the same order (the map\'s order is data), the count kept', { rows: Object.keys(live).length });
+    'the store\'s open read the 1 500 rows the close left (index + journal) — the same rows in the same order (the map\'s order is data), the count kept', { rows: Object.keys(live).length });
   st2.close();
-  // a row past the bound: the family HELD as it stands, the words name the row and its size
+  // r6728 (a): A ROW A PRODUCT ROAD CAN WRITE IS NEVER NEWLY HELD — a row of 17 MB (a watcher's pending records are whole messages:
+  // their own bounds reach it) is READ at the hub's bounds; the hold (its words name the row and its size — the refusal a person's change
+  // meets) is only past the engine's longest string, where no release reads the file either: a suite stands in for that wall (indexPieces)
   const big = path.join(ROOT, 'bigrow'); fs.mkdirSync(big, { recursive: true });
   const bigText = JSON.stringify({ v: 1, conversations: { 'a/ok': { key: 'a/ok' }, 'a/huge': { key: 'a/huge', blob: 'x'.repeat(17 * 1024 * 1024) } } }, null, 1);
   fs.writeFileSync(path.join(big, 'index.json'), bigText);
-  const said = [];
-  const st3 = createChannelStore({ dir: big, log: { log() {}, warn: (m) => said.push(String(m)), error() {} } });
-  const held = st3.heldOf(['index.json']).length === 1, line = said.find((m) => /a\/huge/.test(m)) || '';
-  st3.close();
-  ok(held && /the row «a\/huge»/.test(line) && /\d{8} bytes/.test(line) && fs.readFileSync(path.join(big, 'index.json'), 'utf8') === bigText,
-    'a single row past 16 MB: the index HELD as it stands (nothing written), the words name the row and its size', line.slice(0, 240));
+  const bigScene = async (indexPieces) => {
+    const s = createChannelStore({ dir: big, log: quiet, ...(indexPieces ? { indexPieces } : {}) });
+    const held = s.heldOf(['index.json']).length === 1;
+    let words = '', blob = 0;
+    if (held) { try { await s.index.update(() => { s.index.entry('a', 'probe'); }); } catch (e) { words = String((e && e.message) || e); } }
+    else blob = ((s.index.rows()['a/huge'] || {}).blob || '').length;
+    s.close();
+    return { held, blob, words, kept: fs.readFileSync(path.join(big, 'index.json'), 'utf8') === bigText };
+  };
+  const hub = await bigScene(null), wall = await bigScene({ rowBytesMax: 4 * 1024 * 1024 });
+  ok(!hub.held && hub.blob === 17 * 1024 * 1024 && hub.kept, `a row of 17 MB is READ at the hub's bounds (held: ${hub.held}; its ${hub.blob} characters back) — no store a release reads is newly held for a row a product road can write`, { held: hub.held, blob: hub.blob });
+  ok(wall.held && /the row «a\/huge»/.test(wall.words) && /\d{8} bytes/.test(wall.words) && wall.kept, 'past the row bound (a 4 MB stand-in for the wall): the index HELD as it stands (nothing written), a change refused in words that name the row and its size', wall.words.slice(0, 240));
+  const draft = await bigScene({ rowBytesMax: 16 * 1024 * 1024 });
+  ok(draft.held, `RED CONTROL: the ten lines' first bound (16 MB a row) HOLDS this row (${draft.held}) — a store a release reads, held: the first leg above would go red`, { held: draft.held });
 }
 
 // ── ④ A BIG HELD FAMILY READS AGAIN FROM ITS HEAD AND TAIL (the cheap check reads no more; a whole text past the wall cannot) ──
@@ -168,7 +184,7 @@ async function readAgainScene(mod, tag) {
   const a = await readAgainScene(STORE, 'a1');
   ok(a.heldAtStart && a.readsAgain, 'a held index whose whole read is walled READS AGAIN (head and tail: the cheap check) — «loaded at the next start»', a);
   const anchor = "...(readWhole ? { readWhole } : {}), ...(big ? { readEnds } : {}),";
-  const mut = STORE_SRC.split(anchor).length === 2 ? MUTE.load('src/channel-store.js', STORE_SRC.replace(anchor, '...(readWhole ? { readWhole } : {}),'), 'no-read-ends') : null;
+  const mut = MUTE.load('src/channel-store.js', anchored(STORE_SRC, anchor, '...(readWhole ? { readWhole } : {}),', 'the read again of head and tail removed'), 'no-read-ends');
   const red = mut ? await readAgainScene(mut, 'red') : null;
   ok(!!red && red.heldAtStart && !red.readsAgain, 'RED CONTROL: the release\'s read again (the whole text) never lifts it while the wall stands', red);
 }
@@ -185,10 +201,43 @@ console.log('⑤ readIndexFamily (the readers with no engine): in pieces; a docu
   const d2 = path.join(ROOT, 'family-foreign'); fs.mkdirSync(d2, { recursive: true }); fs.writeFileSync(path.join(d2, 'index.json'), JSON.stringify({ v: 1, rows: [] }));
   let threw = null; try { STORE.readIndexFamily(d2); } catch (e) { threw = e; }
   ok(!!threw && threw.code === 'EINDEXSHAPE' && threw.file === 'index.json' && /not an index/.test(threw.message), 'a document that is not an index THROWS by name (EINDEXSHAPE, the file named) — a migration with no engine never counts it as no rows and passes', threw && { code: threw.code, file: threw.file });
-  const rel = STORE_SRC.replace("  if (!missing && r.refused) throw named(", "  if (!missing && r.refused && r.refused.code !== 'not the expected shape') throw named(");
-  const relMod = rel !== STORE_SRC ? MUTE.load('src/channel-store.js', rel.replace("  const ix = missing ? { v: 1, conversations: {} } : r.value;", "  if (!missing && r.refused) return JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));\n  const ix = missing ? { v: 1, conversations: {} } : r.value;"), 'family-release') : null;
+  const relMod = MUTE.load('src/channel-store.js', anchored(anchored(STORE_SRC, "  if (!missing && r.refused) throw named(", "  if (!missing && r.refused && r.refused.code !== 'not the expected shape') throw named(", 'the shape refusal removed'), "  const ix = missing ? { v: 1, conversations: {} } : r.value;", "  if (!missing && r.refused) return JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));\n  const ix = missing ? { v: 1, conversations: {} } : r.value;", 'the foreign document handed back'), 'family-release');
   let back = null; try { back = relMod && relMod.readIndexFamily(d2); } catch { back = 'threw'; }
   ok(!!back && back !== 'threw' && Object.values((back && back.conversations) || {}).length === 0, 'RED CONTROL: the release\'s road hands the foreign document back unreplayed — its readers count no rows and pass', back);
+}
+
+// ── ⑤b THE TWO MIGRATIONS WITH NO ENGINE OVER A FOREIGN INDEX (r6728 (b)): each FAILS by name and is retried at the next start;
+//    the start goes on (a migration after them runs); one word each a start, never at every tick ───────────────────────────
+console.log('⑤b the no-engine migrations over a foreign index: failed by name, retried at the next start, the start whole, said once a start');
+{
+  const STORE = require(path.join(REPO, 'src/channel-store.js'));
+  const { runMigrations } = require(path.join(REPO, 'src/migration-runner.js'));
+  const MG = require(path.join(REPO, 'src/server/migrations.js'));
+  const IDS = ['2026-09-channels-aggregated-im', '2026-09-channels-access-watchers'];
+  const scene = (tag) => {
+    const r = path.join(ROOT, `mig-${tag}`), d = path.join(r, 'data'), home = path.join(ROOT, `mig-home-${tag}`);
+    fs.mkdirSync(path.join(d, 'channels'), { recursive: true }); fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(path.join(d, 'channels', 'index.json'), JSON.stringify({ v: 1, rows: [{ title: 'a row of another shape', tracked: true }] }));
+    const after = { id: 'zz-after-the-channels', run: () => ({ ran: 1 }) };   // a migration after them: the start goes on past the refusals
+    const start = () => {
+      const warns = [];
+      const mm = MG.create({ rootDir: r, homeDir: home, serverNotice: () => { }, channels: null });
+      const res = runMigrations({ ledgerPath: path.join(d, 'migrations.json'), migrations: [...mm.MIGRATIONS.filter((x) => IDS.includes(x.id)), after], log: () => { }, warn: (...a) => warns.push(a.join(' ')) });
+      return { res: res.map((x) => ({ id: x.id, status: x.status, error: String(x.error || '').slice(0, 200) })), warns: warns.map((w) => w.slice(0, 200)) };
+    };
+    return [start(), start()];
+  };
+  const failedByName = (s) => IDS.every((id) => { const x = s.res.find((y) => y.id === id); return !!x && x.status === 'failed' && x.error.includes('index.json') && x.error.includes('EINDEXSHAPE'); });
+  const saidOnce = (s) => IDS.every((id) => s.warns.filter((w) => w.includes(id)).length === 1);
+  const statusOf = (s, id) => (s.res.find((x) => x.id === id) || {}).status || null;
+  const [s1, s2] = scene('a1');
+  ok(failedByName(s1) && failedByName(s2) && saidOnce(s1) && saidOnce(s2) && statusOf(s1, 'zz-after-the-channels') === 'ran' && statusOf(s2, 'zz-after-the-channels') === 'already', `two starts over a foreign index: each no-engine migration FAILED by name at both (index.json, EINDEXSHAPE — retried at the next start), one word each a start (${s1.warns.length} / ${s2.warns.length} lines); the migration after them ran at the first start (${statusOf(s1, 'zz-after-the-channels')}) — the start whole`, { s1, s2 });
+  // RED CONTROL: the release's road (⑤'s copy hands the foreign document back unreplayed) — the migrations count no rows and are RECORDED
+  const relMod = MUTE.load('src/channel-store.js', anchored(anchored(STORE_SRC, "  if (!missing && r.refused) throw named(", "  if (!missing && r.refused && r.refused.code !== 'not the expected shape') throw named(", 'the shape refusal removed'), "  const ix = missing ? { v: 1, conversations: {} } : r.value;", "  if (!missing && r.refused) return JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));\n  const ix = missing ? { v: 1, conversations: {} } : r.value;", 'the foreign document handed back'), 'release-family-mig');
+  const real = STORE.readIndexFamily;
+  let red = null;
+  STORE.readIndexFamily = relMod.readIndexFamily; try { red = scene('red'); } finally { STORE.readIndexFamily = real; }
+  ok(!!red && IDS.every((id) => statusOf(red[0], id) === 'ran'), `RED CONTROL: the release's road (the foreign document handed back) — the two migrations count no rows and are RECORDED done (${red ? IDS.map((id) => statusOf(red[0], id)).join(', ') : 'no copy'}) — stranded for good: the leg above would go red`, red && red[0]);
 }
 
 // ── ⑥ AN INDEX READ MISSING WHERE NONE STOOD LANDS EMPTY AT THE OPEN (r6728, line 6) ─────────────────────────────────────
@@ -212,7 +261,7 @@ async function freshScene(mod, tag, plant = null) {
   const withLog = await freshScene(STORE, 'log', (d) => { fs.mkdirSync(path.join(d, 'msgs', 'a'), { recursive: true }); fs.writeFileSync(path.join(d, 'msgs', 'a', 'old.ndjson'), '{"vendorId":"m1","at":1}\n'); });
   ok(!withJournal.landed && !withLog.landed, 'where a journal stands, or a message log, an index that once stood is NOT replaced by an empty one at the open — the start is the release\'s', { withJournal, withLog });
   const anchor = '  if (ixLoad.missing && !ixLoad.blocked && !actsAtStart && !logsStand()) {';
-  const mut = STORE_SRC.split(anchor).length === 2 ? MUTE.load('src/channel-store.js', STORE_SRC.replace(anchor, '  if (false) {'), 'no-empty-landing') : null;
+  const mut = MUTE.load('src/channel-store.js', anchored(STORE_SRC, anchor, '  if (false) {', 'the empty landing removed'), 'no-empty-landing');
   const red = mut ? await freshScene(mut, 'red') : null;
   ok(!!red && !red.landed && red.wholeOwedAfterBirth, 'RED CONTROL: the release\'s road — no index at the open, the first birth journals nothing and owes the whole file (the 5× loss road)', red);
 }
@@ -237,10 +286,7 @@ function syncedOrder(mod, tag) {
   const STORE = require(path.join(REPO, 'src/channel-store.js'));
   const r = syncedOrder(STORE, 'a1');
   ok(r.seen === 'open → sync → rename' && !r.threw && r.body && r.body.code === 'refused' && !('_runtime' in r.body) && r.mode === '600' && !r.tmpLeft, `the store's writeJsonAtomic (its one product caller: the avatars' refusal memo) went «${r.seen}» — the temp synced before it took the name; the landed file reads back (runtime keys dropped), mode ${r.mode} over a leftover 644 temp; no temp left`, r);
-  const a = 'function writeJsonAtomic(file, obj, { mode = null } = {}) {\n';
-  const i = STORE_SRC.indexOf(a), j = i >= 0 ? STORE_SRC.indexOf('\n}\n', i) : -1;
-  const release = 'function writeJsonAtomic(file, obj, { mode = null } = {}) {\n  const tmp = `${file}.tmp-${process.pid}`;\n  fs.writeFileSync(tmp, JSON.stringify(obj, RUNTIME_KEYS, 1), mode == null ? undefined : { mode });\n  if (mode != null) { try { fs.chmodSync(tmp, mode); } catch { } }\n  fs.renameSync(tmp, file);';
-  const mut = i >= 0 && j > i && STORE_SRC.split(a).length === 2 ? MUTE.load('src/channel-store.js', STORE_SRC.slice(0, i) + release + STORE_SRC.slice(j), 'release-wja') : null;
+  const mut = MUTE.load('src/channel-store.js', anchored(STORE_SRC, "  if (mode != null) { try { fs.unlinkSync(tmp); } catch { /* none left */ } }\n  FC.renameSynced(tmp, file, JSON.stringify(obj, RUNTIME_KEYS, 1), { mode: mode == null ? undefined : mode, where: '[channels] a small store (writeJsonAtomic)' });", "  fs.writeFileSync(tmp, JSON.stringify(obj, RUNTIME_KEYS, 1), mode == null ? undefined : { mode });\n  if (mode != null) { try { fs.chmodSync(tmp, mode); } catch { } }\n  fs.renameSync(tmp, file);", 'the release\'s body (no sync)'), 'release-wja');
   const red = mut ? syncedOrder(mut, 'red') : null;
   ok(!!red && !/sync/.test(red.seen) && red.mode === '600', `RED CONTROL: the release's body (temp + rename, no sync) went «${red && red.seen}» — no sync before the rename — the leg above would go red`, red);
 }

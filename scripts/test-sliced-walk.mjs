@@ -113,6 +113,7 @@ const TPL_B = path.join(ROOT, 'tpl-b');
   fs.mkdirSync(TPL_B, { recursive: true });
   const s0 = S.createChannelStore({ dir: TPL_B, log: quiet });
   await s0.index.update(() => { for (let i = 0; i < NB; i++) mkRow(s0, i % 3 ? 'gmail' : 'lark', `thr_${i}`, i); });
+  s0.index.flush();   // row B-f37d A1 (f): the stop no longer folds the journal — the template's index.json is written whole here, as the release's stop left it
   s0.close();
 }
 const wholeOf = (s) => JSON.stringify(s.index.snapshot(), RUNTIME_KEYS, 1);
