@@ -33,12 +33,17 @@ function openAddDialog(onAdded) {
   const input = document.createElement('textarea'); input.className = 'peer-link-code'; input.rows = 3; input.spellcheck = false; input.setAttribute('aria-label', t('The code'));
   const decoded = el('div', 'bnew-hint peer-link-decoded', '');
   const allows = el('div', 'bnew-hint peer-link-allows', '');
+  // r7199 (d): the name the other person reads for this VibeSpace is the one typed here — never a host name sent unseen
+  const nameHead = el('div', 'bnew-field-head', t('Your name on that VibeSpace'));
+  const nameInput = document.createElement('input'); nameInput.type = 'text'; nameInput.className = 'peer-link-name-input'; nameInput.maxLength = 64; nameInput.setAttribute('aria-label', t('Your name on that VibeSpace'));
+  const nameHint = el('div', 'bnew-hint', t('Its owner sees this name when choosing what your agents may use. This VibeSpace sends no other name.'));
   const said = el('div', 'bwho-refusal', '');
   let code = '', checks = 0, decodedOk = false, adding = false, spent = false;
   const add = btn(t('Add'), () => doAdd(), 'peer-link-add-press');
-  body.append(hint, input, decoded, allows, said, add);
+  body.append(hint, input, decoded, allows, nameHead, nameInput, nameHint, said, add);
   // the button stays live and says why it cannot act now (kb §17): no code decoded yet, an add in flight, a code already spent
-  const says = pressSays(add, () => (adding ? t('Adding — wait for its answer.') : spent ? t('That code was used: ask its owner for a new one.') : !decodedOk ? t('Paste a link code first.') : ''));
+  const says = pressSays(add, () => (adding ? t('Adding — wait for its answer.') : spent ? t('That code was used: ask its owner for a new one.') : !decodedOk ? t('Paste a link code first.') : !nameInput.value.trim() ? t('Type the name its owner will see for this VibeSpace.') : ''));
+  nameInput.addEventListener('input', () => { says.refresh(); });
   const check = async () => {
     const seq = ++checks;
     code = input.value.trim(); said.textContent = ''; decoded.textContent = ''; allows.textContent = ''; decodedOk = false; spent = false; says.refresh();
@@ -54,7 +59,7 @@ function openAddDialog(onAdded) {
   input.addEventListener('input', () => { check(); });
   async function doAdd() {
     adding = true; said.textContent = ''; says.refresh();
-    const r = await post('/api/browser/peer-links', { code });
+    const r = await post('/api/browser/peer-links', { code, name: nameInput.value.trim() });
     adding = false;
     if (r && r.ok) { showToast(t('Linked: {name}', { name: r.link && r.link.name })); shell.close?.(); onAdded?.(); return; }
     said.textContent = r && r.error ? t(r.error) : t('That VibeSpace could not be linked.');
@@ -82,7 +87,7 @@ export function mountLinkedVibeSpaces(host) {
       const pic = el('div', 'bnew-hint', ''); pic.textContent = t('Its picture is shown only on {name}.', { name: r.name });
       const rm = btn(t('Remove'), async () => {
         const a = await del(`/api/browser/peer-links/${encodeURIComponent(r.id)}`);
-        showToast(a && a.ok ? t('Removed here. {name} keeps its row until its owner ends it.', { name: r.name }) : (a && a.error ? t(a.error) : t('It could not be removed now.')), a && a.ok ? {} : { type: 'error' });
+        showToast(a && a.ok ? (a.written === false ? t('Removed here; its file is written again by itself. {name} keeps its row until its owner ends it.', { name: r.name }) : t('Removed here. {name} keeps its row until its owner ends it.', { name: r.name })) : (a && a.error ? t(a.error) : t('It could not be removed now.')), a && a.ok ? {} : { type: 'error' });
         refresh();
       }, 'peer-link-remove');
       row.append(name, where, state, pic, rm);

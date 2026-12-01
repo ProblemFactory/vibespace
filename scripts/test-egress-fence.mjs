@@ -81,6 +81,20 @@ try {
     const src = fs.readFileSync(path.join(REPO, 'src/egress-fence.js'), 'utf8'), from = 'command: Object.freeze({ timeoutMs: 75 * 1000, maxBytes: 512 * 1024 })';
     const mut = MC.load('src/egress-fence.js', anchored(src, from, 'command: Object.freeze({ timeoutMs: FENCE_TIMEOUT_MS, maxBytes: FENCE_MAX_BYTES })', 'command-as-reply'), 'command-as-reply');
     ok(!!mut && mut.boundsOf({ bounds: 'command' }).maxBytes === 65536, 'RED: a copy whose `command` set is the reply\'s reads 64 KiB of a command (the leg above can fail)'); }
+  // row B-98ea (主开发 r7199 (e)): «network» admits a private NETWORK but never THIS machine or its link
+  { const lk = (addr) => async () => [{ address: addr, family: addr.includes(':') ? 6 : 4 }];
+    const mv = ['127.0.0.1', '127.8.9.1', '0.0.0.0', '169.254.169.254', '::1', '::', 'fe80::1', '::ffff:127.0.0.1', '::ffff:169.254.1.1'].map((a) => EF.machineVerdict(a));
+    const pv = ['10.1.2.3', '192.168.1.5', '172.16.0.9', 'fd00::5', '100.64.1.1'].map((a) => EF.machineVerdict(a));
+    const rLoop = await EF.resolveOnce('svc.example.test', { allowPrivate: 'network', lookup: lk('127.0.0.1') });
+    const rMeta = await EF.resolveOnce('svc.example.test', { allowPrivate: 'network', lookup: lk('169.254.169.254') });
+    const rLan = await EF.resolveOnce('svc.example.test', { allowPrivate: 'network', lookup: lk('10.1.2.3') });
+    const rOff = await EF.resolveOnce('svc.example.test', { lookup: lk('10.1.2.3') });
+    ok(mv.every((x) => typeof x === 'string') && pv.every((x) => x === null) && !rLoop.ok && rLoop.code === 'private-address' && !rMeta.ok && rLan.ok === true && rLan.address === '10.1.2.3' && !rOff.ok,
+      'row B-98ea (r7199 (e)): «network» admits a private network (10/8, 192.168/16, 172.16/12, a unique-local, a shared address) but never this machine (loopback, unspecified) or its link (169.254/16, fe80::/10, mapped forms too); «off» admits neither', { mv, pv, rLoop, rMeta, rLan, rOff });
+    const REPO2 = path.resolve(new URL('..', import.meta.url).pathname), MC2 = mutantCopies('egress-fence-network', REPO2);
+    const src2 = fs.readFileSync(path.join(REPO2, 'src/egress-fence.js'), 'utf8');
+    const mut2 = MC2.load('src/egress-fence.js', anchored(src2, "  if (allowPrivate === 'network') for (const a of all) {", "  if (false) for (const a of all) {", 'network-as-true'), 'network-as-true');
+    ok((await mut2.resolveOnce('svc.example.test', { allowPrivate: 'network', lookup: lk('127.0.0.1') })).ok === true, 'RED: a copy reading «network» as «true» reaches this machine (the leg above can fail)'); }
 } catch (e) { fail++; console.error('  ✗ threw:', e.stack || e.message); }
 finally { for (const s of [okSrv, second, redir, silent, huge, notFound]) { try { s.closeAllConnections && s.closeAllConnections(); s.close(); } catch { } } }
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);

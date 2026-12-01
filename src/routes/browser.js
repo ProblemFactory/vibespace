@@ -1822,7 +1822,7 @@ router.get('/api/agent/browser/profiles', async (req, res) => {
   // token (a job's or an automation's never makes this side ask the other one)
   let linked = null;
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || '';
-  const asker = peerClient && token.startsWith('vsst_') ? askerOf(req) : null;
+  const asker = peerClient && !require('../server/browser-peer-client.js').askerRefusal(token) ? askerOf(req) : null;
   if (asker && asker.session) { try { linked = await peerClient.linkedProfiles(peerConversationOf(asker)); } catch { linked = null; } }
   try { res.json({ ...agentDigest(k, f), me: k.statusFor(f.browserKey), ...(linked && linked.length ? { linked } : {}) }); } catch (e) { fail(res, e); }
 });
@@ -1937,7 +1937,7 @@ const PEER_STATUS = Object.freeze({ no_such_link: 404, vault_locked: 409, peer_a
 const peerConversationOf = (f) => ({ key: String((f.conversationKeys || [])[0] || ''), name: String((f.session && (f.session.title || f.session.name)) || '') });
 router.post('/api/agent/browser/peer-run', async (req, res) => {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || '';
-  if (!token.startsWith('vsst_')) return res.status(403).json({ ok: false, code: 'peer_conversation_only', error: 'only a conversation\'s own token asks a linked VibeSpace: POST /api/agent/browser/peer-run refuses a job\'s token, an automation key and any other bearer' });
+  { const no = require('../server/browser-peer-client.js').askerRefusal(token); if (no) return res.status(403).json(no); }   // r7199 (3): the one verdict
   const f = askerOf(req);
   if (!f || !f.session) return res.status(401).json({ ok: false, code: 'unauthorized', error: 'unknown session token' });
   if (!peerClient) return res.status(503).json({ ok: false, code: 'peer_links_off', error: 'linked VibeSpaces are not wired on this hub' });

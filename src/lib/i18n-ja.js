@@ -16836,4 +16836,8 @@ export default {
   "Adding — wait for its answer.": "追加中です — 応答を待ってください。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "That code was used: ask its owner for a new one.": "そのコードは使用済みです：所有者に新しいコードを頼んでください。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "Paste a link code first.": "まずリンクコードを貼り付けてください。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Your name on that VibeSpace": "そちらの VibeSpace での名前",   // row B-98ea lane B cure (主开发 r7199): the name typed at the pairing; Remove's true words
+  "Its owner sees this name when choosing what your agents may use. This VibeSpace sends no other name.": "所有者は、あなたのエージェントに何を使わせるか選ぶときにこの名前を見ます。この VibeSpace はほかの名前を送りません。",   // row B-98ea lane B cure (主开发 r7199): the name typed at the pairing; Remove's true words
+  "Type the name its owner will see for this VibeSpace.": "所有者に表示される、この VibeSpace の名前を入力してください。",   // row B-98ea lane B cure (主开发 r7199): the name typed at the pairing; Remove's true words
+  "Removed here; its file is written again by itself. {name} keeps its row until its owner ends it.": "ここで削除しました。ファイルは自動でもう一度書き込まれます。{name} 側の行は、その所有者が終了するまで残ります。",   // row B-98ea lane B cure (主开发 r7199): the name typed at the pairing; Remove's true words
 };

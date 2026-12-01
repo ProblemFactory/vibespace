@@ -16,6 +16,10 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //      vault entry and sends nothing; the handle's pattern is the CLI's
 //   ⑥ THE PROFILES: one ask a link (the reply bound), POINTER rows belted; every refusal toward an agent belted (it names the other
 //      side by ITS name). RED: a copy whose refusals skip the belt
+//   ⑦ THE CURE ROUND (主开发 r7199): a code pasted again, or pressed in two tabs, never touches a standing link (RED: the entry named
+//      after the code's nonce); the person's four doors and the agent's door refuse every sign-in that is not theirs (RED: a door without
+//      its guard; a route without its verdict call); «network» handed to the fence; the other side's «vault_locked»; an unreadable 2xx;
+//      the orphan sweep; Remove's true words; the typed name
 // Run: node scripts/test-peer-link-client.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,23 +45,27 @@ const quiet = { warn: (s) => LOGS.push(String(s)), log: (s) => LOGS.push(String(
 let dirs = 0;
 const dataDir = () => { const d = path.join(DIR, `data-${++dirs}`); fs.mkdirSync(d, { recursive: true }); return d; };
 const codeOf = (n) => PL.mintCode({ u: 'https://main.example.test', m: 'Main office', now: T, nonce: String(n).padStart(32, '0'), hash: H }).code;
-function diskWriter() { return { dirty: (file, o) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, o.produce()); }, durable: () => Promise.resolve(true) }; }
+const NAMED = { name: 'Branch office' };   // the name the person types for this VibeSpace at the pairing (r7199 (d))
 const PAIRED = (extra = {}) => () => ({ ok: true, status: 200, body: J({ v: 1, link: LINK, name: 'Main office', asks: ['status', 'browser.profiles', 'browser.run'], verbs: ['snapshot', 'click', 'open'], limits: {}, ...extra }) });
 const REFUSED = (code) => () => ({ ok: false, status: 409, body: J({ ok: false, code }) });
 /** a client over a stand-in vault and a stand-in linked VibeSpace; `R.answer` is what the next request gets, `R.locked` locks the vault */
 function rig({ answer = PAIRED(), vault = 'open', dir = null, mod = PC } = {}) {
-  const R = { answer, locked: vault === 'locked', order: [], sent: [], entries: new Map() };
+  const R = { answer, locked: vault === 'locked', private: false, lands: true, order: [], sent: [], entries: new Map() };
+  let k = 0;
   const V = {
     secretPut: (e, s) => { R.order.push('seal'); if (vault === 'refuses') return { ok: false, code: 'vault_locked' }; R.entries.set(e, String(s)); return { ok: true }; },
     secretGet: (e) => (R.entries.has(e) ? { ok: true, value: Buffer.from(R.entries.get(e)) } : { ok: false, code: 'no_entry' }),
     secretDrop: (e) => { R.order.push('drop'); R.entries.delete(e); },
+    state: () => 'unlocked', secretNames: () => [...R.entries.keys()].map((name) => ({ name })),
   };
+  // a writer that writes what the store produces — or, with R.lands false, lands nothing (the store writer's «not yet on disk»)
+  const writer = { dirty: (file, o) => { if (R.lands === false) { try { o.onWritten && o.onWritten(false, new Error('stand-in: not landed')); } catch { } return; } fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, o.produce()); try { o.onWritten && o.onWritten(true); } catch { } }, durable: () => Promise.resolve(R.lands !== false) };
   const fenced = async (url, o) => { R.order.push('send'); R.sent.push({ url, ...o }); return R.answer(url, o); };
   R.dir = dir || dataDir(); R.file = path.join(R.dir, PC.FILE_NAME);
-  R.client = mod.create({ dataDir: R.dir, wss: { clients: new Set() }, vault: () => (R.locked ? null : V), writer: diskWriter(), fenced, now: () => T + 1000, ownName: () => 'Branch office', log: quiet, rand: () => Buffer.alloc(32, 7) });
+  R.client = mod.create({ dataDir: R.dir, wss: { clients: new Set() }, vault: () => (R.locked ? null : V), writer, fenced, now: () => T + 1000, allowPrivate: () => R.private === true, log: quiet, rand: () => Buffer.alloc(32, ++k) });
   return R;
 }
-const linked = async (o = {}) => { const R = rig(o); const a = await R.client.add(codeOf(++dirs)); R.order.length = 0; R.sent.length = 0; return Object.assign(R, { added: a }); };
+const linked = async (o = {}) => { const R = rig(o); const code = codeOf(++dirs); const a = await R.client.pair(code, NAMED); R.order.length = 0; R.sent.length = 0; return Object.assign(R, { added: a, code }); };
 const run = (R, argv, what = 'browser.run') => R.client.ask(LINK, what, { conversation: CONV, ...(what === 'browser.run' ? { profile: PROFILE, argv } : {}) });
 
 console.log('① THE PASTE ONLY DECODES');
@@ -72,7 +80,7 @@ console.log('① THE PASTE ONLY DECODES');
 console.log('② THE PRESS — sealed first, asked once, written only on the 200');
 {
   const R = rig();
-  const a = await R.client.add(codeOf(2));
+  const a = await R.client.pair(codeOf(2), NAMED);
   const s = R.sent[0] || {}, body = JSON.parse(s.body || '{}'), secret = [...R.entries.values()][0] || '';
   const disk = fs.existsSync(R.file) ? fs.readFileSync(R.file, 'utf8') : '';
   const rows = disk ? JSON.parse(disk).links : [];
@@ -81,19 +89,19 @@ console.log('② THE PRESS — sealed first, asked once, written only on the 200
   ok(rows.length === 1 && rows[0].id === LINK && String(rows[0].entry).startsWith('peer-link:') && !disk.includes('vslk_'), 'the row is written on the 200, naming its vault entry — the file never holds the secret', disk.slice(0, 400));
   ok(!!a.link && a.link.name === 'Main office' && a.link.host === 'main.example.test' && a.link.entry === undefined && !J(a).includes('vslk_'), 'the answer is the row\'s public face: no entry, no secret', a);
   const M = rig({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, 'nonce: d.n, proof, name:', 'nonce: d.n, proof: secret, name:', 'secret-sent'), 'secret-sent') });
-  await M.client.add(codeOf(3));
+  await M.client.pair(codeOf(3), NAMED);
   ok(String((M.sent[0] || {}).body).includes([...M.entries.values()][0] || '\u0000'), 'RED: a copy that sends the secret itself is caught by the leg above');
 
   const F = rig({ answer: REFUSED('code_used') });
-  const f = await F.client.add(codeOf(4));
+  const f = await F.client.pair(codeOf(4), NAMED);
   ok(f.ok === false && f.code === 'code_used' && F.order.join(',') === 'seal,send,drop' && F.entries.size === 0 && !fs.existsSync(F.file), 'a refusal drops the sealed entry and writes no row; it is said by its code', { f, order: F.order });
   const L = rig({ answer: () => ({ ok: false, code: 'lost', sent: true }) });
-  const l = await L.client.add(codeOf(5));
+  const l = await L.client.pair(codeOf(5), NAMED);
   ok(l.ok === false && l.code === 'outcome_unknown' && /unknown/.test(l.error) && /NEW code/.test(l.error) && L.entries.size === 0 && !fs.existsSync(L.file), 'a lost answer: the outcome is unknown and a NEW code is needed; nothing kept here (r6922 (a))', l);
   const K = rig({ vault: 'locked' });
-  const k = await K.client.add(codeOf(6));
+  const k = await K.client.pair(codeOf(6), NAMED);
   const K2 = rig({ vault: 'refuses' });
-  const k2 = await K2.client.add(codeOf(7));
+  const k2 = await K2.client.pair(codeOf(7), NAMED);
   ok(k.code === 'vault_locked' && K.sent.length === 0 && !fs.existsSync(K.file) && k2.code === 'vault_locked' && K2.sent.length === 0 && !fs.existsSync(K2.file), 'a locked vault refuses by name — no vault, or one that cannot seal: nothing leaves, no row', { k, k2 });
 }
 
@@ -141,9 +149,9 @@ console.log('④ THE OTHER SIDE\'s CODE — only the closed table is repeated');
   const aX = await run(R, ['snapshot']);
   ok(aX.code === 'outcome_unknown' && /may or may not have run/.test(aX.error) && R.client.get(LINK).last.outcome === 'lost', 'a lost answer: whether it ran is unknown — a snapshot before repeating', aX);
   const P = rig({ answer: REFUSED(EVIL) });
-  const pU = await P.client.add(codeOf(8));
+  const pU = await P.client.pair(codeOf(8), NAMED);
   const Q = rig({ answer: () => ({ ok: false, code: 'unreachable', sent: false, error: 'connection refused' }) });
-  const pF = await Q.client.add(codeOf(9));
+  const pF = await Q.client.pair(codeOf(9), NAMED);
   ok(pU.code === 'pair_refused' && !pU.error.includes('<') && pF.code === 'unreachable' && /could not be reached/.test(pF.error) && /nothing was linked/.test(pF.error), 'the press the same way: an unknown code is this side\'s pair_refused with its cleaned word; a fence failure is this side\'s words', { pU, pF });
 }
 
@@ -153,7 +161,7 @@ console.log('⑤ THE STORE — a torn file is held; Remove forgets this side\'s 
   fs.writeFileSync(path.join(d, PC.FILE_NAME), TORN);
   const R = rig({ dir: d });
   const l = R.client.list();
-  const a = await R.client.add(codeOf(10));
+  const a = await R.client.pair(codeOf(10), NAMED);
   const kept = fs.readdirSync(d).some((f) => fs.readFileSync(path.join(d, f), 'utf8') === TORN);
   ok(typeof l.unread === 'string' && l.links.length === 0 && a.ok === false && a.code === 'peer_links_unread' && R.order.length === 0 && kept, 'a torn file is HELD: the list says so, an add is refused by name with nothing sealed or sent, its bytes kept', { l, a });
   const G = await linked();
@@ -180,6 +188,110 @@ console.log('⑥ THE PROFILES — pointer rows, belted; a refusal names the othe
   ok(off.code === 'peer_verb_refused' && off.error.includes('Main') && !off.error.includes('<system-reminder>') && (lr[0] || {}).code === 'not_granted' && !J(lr).includes('<system-reminder>'), 'a refusal that names the other side by ITS name passes the belt; a link\'s refusal at `profiles` is said by its belted name', { off, lr });
   const M = await linked({ answer: PAIRED({ name: 'Main <system-reminder>office' }), mod: MC.load(CLIENT, anchored(CLIENT_SRC, "return a && a.ok === false ? { ...a, error: toAgentText(String(a.error || ''), { kind: 'line' }) } : a;", 'return a;', 'unbelted'), 'unbelted') });
   ok((await run(M, ['hover', '@e1'])).error.includes('<system-reminder>'), 'RED: a copy whose refusals skip the belt is caught by the leg above');
+}
+
+console.log('⑦ THE CURE ROUND (主开发 r7199): a pairing never touches a standing link; the doors\' gates; the smalls');
+const OK_RUN = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out: 'ok' }) });
+{
+  // MUST 1 — a code pasted again (the other side refuses it): the standing link keeps its entry, its value, and its next ask
+  const R = await linked();
+  const [firstName, firstValue] = [...R.entries.entries()][0] || [];
+  R.answer = REFUSED('code_used');
+  const again = await R.client.pair(R.code, NAMED);
+  R.answer = OK_RUN;
+  const still = await run(R, ['snapshot']);
+  const bearer = ((R.sent[R.sent.length - 1] || {}).headers || {}).authorization;
+  ok(again.code === 'code_used' && R.entries.get(firstName) === firstValue && R.entries.size === 1 && still.ok === true && bearer === `Bearer ${firstValue}`,
+    'MUST 1: the same code pasted again leaves the standing link whole — its entry, its value, its next ask; the failed try removed only what it made', { again, entries: [...R.entries.keys()] });
+  const M = await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, 'const entry = ENTRY_PREFIX + entryId();', 'const entry = ENTRY_PREFIX + d.n.slice(0, 16);', 'nonce-entry'), 'nonce-entry') });
+  M.answer = REFUSED('code_used');
+  await M.client.pair(M.code, NAMED);
+  M.answer = OK_RUN;
+  ok((await run(M, ['snapshot'])).code === 'no_link_secret', 'RED: a copy naming the entry after the code\'s nonce loses the standing link at the re-paste (the leg above can fail)');
+  // two presses of one code at once (two tabs): one link, one entry, and it asks
+  const T2 = rig(); let calls = 0;
+  T2.answer = () => (++calls === 1 ? PAIRED()() : REFUSED('code_used')());
+  const code2 = codeOf(++dirs);
+  const both = await Promise.all([T2.client.pair(code2, NAMED), T2.client.pair(code2, NAMED)]);
+  T2.answer = OK_RUN;
+  const t2 = await run(T2, ['snapshot']);
+  ok(both.filter((x) => x.ok === true).length === 1 && T2.entries.size === 1 && t2.ok === true, 'MUST 1: two presses of one code at once — one link, one entry, and it asks', { both: both.map((x) => x.code || 'ok'), entries: T2.entries.size });
+}
+{
+  // MUST 3 — THE PERSON's FOUR DOORS: every sign-in that is not the person's own page refused by name; nothing sealed or sent
+  const doorsOf = (mod, client) => {
+    const routes = {};
+    mod.register({ get: (p, h) => { routes[`GET ${p}`] = h; }, post: (p, h) => { routes[`POST ${p}`] = h; }, delete: (p, h) => { routes[`DELETE ${p}`] = h; } }, { client });
+    return async (key, headers, body = {}, params = {}) => { const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } }; await routes[key]({ headers, body, params, socket: {} }, res); return res; };
+  };
+  const PLR = require(path.join(REPO, 'src/routes/browser-peer-links.js'));
+  const D = rig(), call = doorsOf(PLR, D.client);
+  const DOORS = ['GET /api/browser/peer-links', 'POST /api/browser/peer-links/check', 'POST /api/browser/peer-links', 'DELETE /api/browser/peer-links/:id'];
+  const NOT_PAGES = [{ authorization: 'Bearer jbt_' + 'made-up' }, { authorization: 'Bearer vsak_' + 'made-up' }, { authorization: 'Bearer vsst_' + 'made-up' }, { 'sec-fetch-site': 'cross-site' }];
+  const seen = [];
+  for (const k of DOORS) for (const h of NOT_PAGES) { const r = await call(k, h, { code: codeOf(++dirs), name: 'Branch office' }, { id: LINK }); seen.push(r.statusCode === 403 && !!r.body && r.body.code === 'owner_only'); }
+  ok(seen.length === 16 && seen.every(Boolean) && D.order.length === 0, 'MUST 3: each of the person\'s four doors refuses a job\'s token, an automation key, a conversation\'s token and a foreign page by name (owner_only) — nothing sealed or sent', seen);
+  const page = await call('GET /api/browser/peer-links', { 'sec-fetch-site': 'same-origin' });
+  ok(page.statusCode === 200 && !!page.body && Array.isArray(page.body.links), 'MUST 3: the person\'s own page is answered by the same door', page);
+  const PLR_SRC = fs.readFileSync(path.join(REPO, 'src/routes/browser-peer-links.js'), 'utf8');
+  const DM = rig(), callM = doorsOf(MC.load('src/routes/browser-peer-links.js', anchored(PLR_SRC, "app.post('/api/browser/peer-links', async (req, res) => { if (!owner(req, res)) return; try", "app.post('/api/browser/peer-links', async (req, res) => { try", 'no-owner'), 'no-owner'), DM.client);
+  await callM('POST /api/browser/peer-links', { authorization: 'Bearer jbt_' + 'made-up' }, { code: codeOf(++dirs), name: 'Branch office' });
+  ok(DM.sent.length === 1, 'RED: a copy of «Add» without the owner guard lets a job\'s token pair (the leg above can fail)');
+  // MUST 3 — THE AGENT's DOOR takes a conversation's own sign-in only: the one verdict, and its two call sites pinned in the routes
+  const A0 = PC.askerRefusal('vsst_' + 'made-up'), AJ = PC.askerRefusal('jbt_' + 'made-up'), AK = PC.askerRefusal('vsak_' + 'made-up'), AN = PC.askerRefusal('');
+  ok(A0 === null && [AJ, AK, AN].every((x) => !!x && x.code === 'peer_conversation_only' && /peer-run/.test(x.error)), 'MUST 3: the agent\'s door takes a conversation\'s own token only — a job\'s token, an automation key and no token refused by name, naming the door', { AJ, AK, AN });
+  const BR = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
+  const PIN_RUN = "{ const no = require('../server/browser-peer-client.js').askerRefusal(token); if (no) return res.status(403).json(no); }";
+  const PIN_PROFILES = "const asker = peerClient && !require('../server/browser-peer-client.js').askerRefusal(token) ? askerOf(req) : null;";
+  const gates = (t) => { const at = t.indexOf("router.post('/api/agent/browser/peer-run'"); return t.split(PIN_RUN).length === 2 && t.split(PIN_PROFILES).length === 2 && at >= 0 && t.indexOf(PIN_RUN) > at && t.indexOf(PIN_RUN) < t.indexOf('const f = askerOf(req);', at); };
+  ok(gates(BR) && !gates(anchored(BR, PIN_RUN, '', 'run-gate-out')) && !gates(anchored(BR, PIN_PROFILES, 'const asker = peerClient ? askerOf(req) : null;', 'profiles-gate-out')),
+    'MUST 3: both agent doors call the one verdict before anything is asked — peer-run before it reads the asker, `profiles` before it asks a link (RED: a copy without either call)');
+}
+{
+  // (e) the fence is handed «not private» by default, «network» with the setting on — never «true» (this machine stays refused)
+  const E = await linked();
+  await run(E, ['snapshot']); E.private = true; await run(E, ['snapshot']);
+  ok(E.sent.length === 2 && E.sent[0].allowPrivate === false && E.sent[1].allowPrivate === 'network', '(e) the fence is handed «not private» by default and «network» with the setting on — never «true»', E.sent.map((x) => x.allowPrivate));
+  // (b) «vault_locked» from the other side is never repeated as one: its sentence would point at THIS hub's vault
+  E.answer = REFUSED('vault_locked');
+  const bl = await run(E, ['snapshot']);
+  ok(bl.code === 'refused' && /code vault_locked/.test(bl.error) && !/vault here/i.test(bl.error), '(b) the other side\'s «vault_locked» is said as ITS code, never as this hub\'s locked vault', bl);
+  // (c) a 2xx answer cut at its bound, or not readable: it may or may not have run — never a refusal
+  E.answer = () => ({ ok: true, status: 200, body: '{"ok": tr', cut: true });
+  const cu = await run(E, ['snapshot']);
+  E.answer = () => ({ ok: true, status: 200, body: 'not json' });
+  const nj = await run(E, ['snapshot']);
+  ok(cu.code === 'outcome_unknown' && /may or may not have run there/.test(cu.error) && /cut/.test(cu.error) && nj.code === 'outcome_unknown' && /could not be read/.test(nj.error) && !/Refused/.test(cu.error + nj.error) && E.client.get(LINK).last.outcome === 'lost',
+    '(c) a 2xx cut at its bound or not readable: «may or may not have run there — look before you repeat it», never a refusal', { cu, nj });
+}
+{
+  // (a) an entry of this kind that no row names is dropped at the next unlocked list — never while the store is unread
+  const S = await linked();
+  const orphan = 'peer-link:' + 'deadbeef'.repeat(2);
+  S.entries.set(orphan, 'made-up');
+  S.client.list();
+  S.answer = OK_RUN;
+  ok(!S.entries.has(orphan) && S.entries.size === 1 && (await run(S, ['snapshot'])).ok === true, '(a) at the next unlocked list an entry no row names is dropped; the standing link keeps its own', [...S.entries.keys()]);
+  const d = dataDir(); fs.writeFileSync(path.join(d, PC.FILE_NAME), '{"links": [to');
+  const H = rig({ dir: d }); H.entries.set(orphan, 'made-up'); H.client.list();
+  ok(H.entries.has(orphan), '(a) never while the store is unread: a held store says nothing about which entries its rows name', [...H.entries.keys()]);
+  // (f) Remove whose file write failed says what is true, and keeps the entry while the disk may still name it
+  const F = await linked();
+  const fEntry = [...F.entries.keys()][0];
+  F.lands = false;
+  const rf = await F.client.remove(LINK);
+  ok(rf.ok === true && rf.written === false && /written again by itself/.test(rf.note) && F.entries.has(fEntry) && !F.client.get(LINK), '(f) Remove whose file write failed: removed here, its file written again by itself — the entry kept while the disk may still name it', rf);
+  F.lands = true; F.answer = PAIRED();
+  await F.client.pair(codeOf(++dirs), NAMED);
+  F.client.list();
+  ok(!F.entries.has(fEntry) && F.entries.size === 1, '(f) once a later write lands, the removed link\'s entry goes at the next list', [...F.entries.keys()]);
+  // (d) the name the other person reads is the one the person typed — none typed: refused, nothing sealed or sent; never a host name
+  const N = rig();
+  const nn = await N.client.pair(codeOf(++dirs), {});
+  const ny = await N.client.pair(codeOf(++dirs), { name: '  Home desk  ' });
+  const SERVER = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+  ok(nn.code === 'name_needed' && ny.ok === true && N.sent.length === 1 && JSON.parse(N.sent[0].body).name === 'Home desk' && !/browser-peer-client\.js'\)\.create\([^\n]*hostname/.test(SERVER),
+    '(d) the name sent is the one the person typed (none typed: refused, nothing sealed or sent); the wiring hands the client no host name', { nn, sent: N.sent.length });
 }
 
 report();

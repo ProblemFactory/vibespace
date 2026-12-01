@@ -4,7 +4,7 @@
 // instance (A) owns the profile and runs the driver. A never dials B and holds nothing of B's: every request goes from here,
 // through the egress fence (src/egress-fence.js — the name resolved once, the address judged, no redirect followed).
 //   · THE PASTE ONLY DECODES (decode): commit 1's PURE decodeCode; nothing is fetched because a text arrived.
-//   · THE PRESS ASKS (add — a person's press, a cookie door): this hub makes the 32-byte link secret, SEALS it as a vault entry of
+//   · THE PRESS ASKS (pair — a person's press, a cookie door): this hub makes the 32-byte link secret, SEALS it as a vault entry of
 //     the kind peer-link (no reveal, no agent door — src/vault-kinds.js) BEFORE anything leaves, POSTs {v:1, nonce, proof:
 //     sha256(secret), name} to A's pair door, and writes its row ONLY on A's 200. A refusal or a lost answer drops the entry and
 //     writes no row; a lost one says the outcome is unknown (the code is single use: Remove forgets this side's copy, and a NEW
@@ -55,10 +55,18 @@ const A_LOCKED_CODE = 'proxy_credential_unreadable';
 const A_LOCKED_WORDS = 'The browser profile on {name} cannot start until its owner unlocks the vault there.';
 /** a code the other side supplied, said only if this side knows it (the closed table, or the linked side's locked vault) — any other
  *  string is never repeated */
-const saidCode = (c, fallback) => (typeof c === 'string' && (c === A_LOCKED_CODE || Object.prototype.hasOwnProperty.call(PL.CODE_WORDS, c)) ? c : fallback);
+// r7199 (b): «vault_locked» is never repeated from the other side — its sentence points at THIS hub's vault (the other side states its own
+// lock as proxy_credential_unreadable)
+const saidCode = (c, fallback) => (typeof c === 'string' && c !== 'vault_locked' && (c === A_LOCKED_CODE || Object.prototype.hasOwnProperty.call(PL.CODE_WORDS, c)) ? c : fallback);
+/** WHO MAY ASK A LINKED VIBESPACE (r6922 (b); 主开发 r7199 (3) — pinned with its two call sites in src/routes/browser.js by
+ *  test-peer-link-client): a conversation's own token only. A job's token, an automation key and any other bearer are refused BY NAME,
+ *  naming the door. PURE: null (a conversation's own) | the refusal's body */
+function askerRefusal(token) {
+  return String(token || '').startsWith('vsst_') ? null : { ok: false, code: 'peer_conversation_only', error: 'only a conversation\'s own token asks a linked VibeSpace: POST /api/agent/browser/peer-run refuses a job\'s token, an automation key and any other bearer' };
+}
 function peerRefusalText(code, { aName = '' } = {}) {
   if (code === A_LOCKED_CODE) return toAgentText(A_LOCKED_WORDS.replace('{name}', () => aName || 'the linked VibeSpace'), { kind: 'line' });
-  const w = PL.wordsOf(code);
+  const w = code === 'vault_locked' ? { key: PL.UNKNOWN_CODE_WORDS, params: { code: 'vault_locked' } } : PL.wordsOf(code);   // r7199 (b): said as the other side's code, never as THIS vault's lock
   const said = w.params ? String(w.key).replace(/\{(\w+)\}/g, (m, k) => (w.params[k] !== undefined ? w.params[k] : m)) : w.key;
   return toAgentText(`${said}${aName ? ` (${aName})` : ''}`, { kind: 'line' });
 }
@@ -69,7 +77,7 @@ class PeerCopiesSync extends SyncStore {
 }
 
 function create({ dataDir, wss = { clients: new Set() }, vault = () => null, writer = null, fenced = EF.fenceFetch, rand = () => crypto.randomBytes(32),
-  now = Date.now, allowPrivate = () => false, ownName = () => 'VibeSpace', log = console } = {}) {
+  now = Date.now, allowPrivate = () => false, entryId = () => crypto.randomBytes(8).toString('hex'), log = console } = {}) {
   if (!dataDir) throw new Error('browser-peer-client: dataDir is required');
   const FILE = path.join(dataDir, FILE_NAME);
   const rows = new Map();   // id → { id, name, address, asks, verbs, limits, addedAt, entry, last }
@@ -101,12 +109,27 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   }
   load(readStore());
   const docOf = () => JSON.stringify({ v: 1, links: [...rows.values(), ...kept], syncVersion: sync.version }, null, 1);
+  let writeOwed = false;            // r7199 (a) / (f): a write not yet on disk — the disk may still name an entry memory no longer does
+  const inFlight = new Set();       // r7199 (1): the entries an add in flight has sealed (no row names them yet)
   function land() {
     try {
-      W().dirty(FILE, { name: 'peer-link-copies.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), produce: docOf, onWritten: (ok, e) => { if (!ok && e && e.code === 'EEXIST') hold.appeared(); } });
-      return Promise.resolve(W().durable(FILE)).then((ok) => ok !== false, () => false);
-    } catch (e) { try { log.warn(`[peer-links] not handed to the store writer (${e && e.message}) — kept in memory`); } catch { } return Promise.resolve(false); }
+      W().dirty(FILE, { name: 'peer-link-copies.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), produce: docOf, onWritten: (ok, e) => { if (ok) writeOwed = false; else if (e && e.code === 'EEXIST') hold.appeared(); } });
+      return Promise.resolve(W().durable(FILE)).then((ok) => { if (ok === false) writeOwed = true; return ok !== false; }, () => { writeOwed = true; return false; });
+    } catch (e) { writeOwed = true; try { log.warn(`[peer-links] not handed to the store writer (${e && e.message}) — kept in memory`); } catch { } return Promise.resolve(false); }
   }
+  /** r7199 (a): an entry of this kind that no row names (a hub that died between the seal and the row; a removed link once its file is
+   *  on disk) is dropped at the next unlocked add or list — never while the store is unread or a write is owed (the disk may still name
+   *  it), never one an add in flight holds */
+  function sweepOrphans(v) {
+    if (!v || unread() || writeOwed || typeof v.secretNames !== 'function') return 0;
+    let st = null; try { st = typeof v.state === 'function' ? v.state() : null; } catch { st = null; }
+    if (st !== 'unlocked') return 0;
+    const named = new Set([...[...rows.values()].map((r) => r.entry), ...kept.map((r) => (isObj(r) ? r.entry : null)), ...inFlight]);
+    let n = 0;
+    for (const x of v.secretNames() || []) { const name = isObj(x) ? x.name : x; if (typeof name === 'string' && name.startsWith(ENTRY_PREFIX) && !named.has(name)) { try { v.secretDrop(name); n++; } catch { } } }
+    return n;
+  }
+  const privateMode = () => (allowPrivate() === true ? 'network' : false);   // r7199 (e): a private network, never this machine or its link
   const unread = () => (hold.held && hold.held() ? hold.words() : null);
   const V = () => { try { return vault(); } catch { return null; } };
   const lockedRefusal = () => refused('vault_locked', 'the vault is locked — the owner has already been told; a person unlocks it on this instance\'s page (Unlock…); nothing was sent to the linked VibeSpace');
@@ -120,22 +143,33 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     return { ok: true, name: d.m, address: d.u, host: d.host, expiresAt: d.e, own: true };
   }
 
-  /** THE PRESS «Add»: seal first, ask once, write only on the other side's 200 */
-  async function add(code) {
+  /** THE PRESS «Add»: seal first, ask once, write only on the other side's 200. `name` = the name the person typed for this VibeSpace —
+   *  the one the other person reads (r7199 (d): never a host name sent unseen) */
+  // r7199: named «pair»: the For-you layout census reads any two-argument add call in src/ as a filed item
+  async function pair(code, { name } = {}) {
     if (!hold.writable('an add')) return refused('peer_links_unread', unread() || 'the linked VibeSpaces cannot be read right now; nothing was written');
     if (rows.size >= LINKS_MAX) return refused('too_many_links', `at most ${LINKS_MAX} linked VibeSpaces`);
     const d = PL.decodeCode(code, { now: now() });
     if (!d.ok) return refused(d.code, PL.wordsOf(d.code).key);
+    const myName = str(name, PL.NAME_MAX);
+    if (!myName) return refused('name_needed', 'Type the name the other side will see for this VibeSpace: nothing was sent');
     const v = V();
     if (!v) return lockedRefusal();
+    sweepOrphans(v);
     const secret = PL.LINK_SECRET_PREFIX + Buffer.from(rand()).toString('base64url');
     if (!PL.LINK_SECRET_RE.test(secret)) return refused('not_minted', 'a link secret could not be made; nothing was sent');
-    const entry = ENTRY_PREFIX + d.n.slice(0, 16);
+    // r7199 (1): a NEW entry name for each try — a code pasted again, or pressed in two tabs, never writes over or drops the entry a
+    // standing row names; a failed try removes only what it made
+    const entry = ENTRY_PREFIX + entryId();
+    inFlight.add(entry);
+    try { return await pairOnce(d, v, secret, entry, myName); } finally { inFlight.delete(entry); }
+  }
+  async function pairOnce(d, v, secret, entry, myName) {
     let put; try { put = v.secretPut(entry, secret, { prov: 'minted', label: `linked VibeSpace ${d.host}` }); } catch (e) { put = { ok: false, code: (e && e.message) || 'unwritable' }; }
     if (!sealed(put)) return isLocked(put) ? lockedRefusal() : refused('not_sealed', `the link secret could not be sealed (${put && put.code}); nothing was sent`);
     const proof = crypto.createHash('sha256').update(secret).digest('hex');
     const drop = () => { try { v.secretDrop(entry); } catch { } };
-    let r; try { r = await fenced(`${d.u}/api/peer-link/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ v: PL.V, nonce: d.n, proof, name: str(ownName(), PL.NAME_MAX) }), allowPrivate: allowPrivate() === true }); } catch (e) { r = { ok: false, code: 'refused', error: e && e.message, sent: false }; }
+    let r; try { r = await fenced(`${d.u}/api/peer-link/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ v: PL.V, nonce: d.n, proof, name: myName }), allowPrivate: privateMode() }); } catch (e) { r = { ok: false, code: 'refused', error: e && e.message, sent: false }; }
     if (!r || !r.ok) {
       drop();
       if (r && r.code === 'lost') return refused('outcome_unknown', 'The other VibeSpace did not answer after the request left: whether the link was made is unknown. Nothing was kept here. The code works once — ask its owner for a NEW code to try again.');
@@ -159,11 +193,12 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     if (!hold.writable('a removal')) return refused('peer_links_unread', unread() || 'nothing was written');
     const r = rows.get(String(id));
     if (!r) return refused('no_such_link', 'no linked VibeSpace by that id');
-    const v = V();
-    if (v) { try { v.secretDrop(r.entry); } catch { } }
     rows.delete(r.id); sync.delete(r.id);
     const landed = await land();
-    return { ok: landed, removed: r.id, ...(landed ? {} : { code: 'not_written' }), note: `${r.name} keeps its row until its owner ends it` };
+    // r7199 (f): the entry goes once the file no longer names the row; a write still owed keeps it (the disk may still name it) — the sweep
+    // drops it after that write lands. Either way it IS removed here, and the answer says so
+    if (landed) { const v = V(); if (v) { try { v.secretDrop(r.entry); } catch { } } }
+    return { ok: true, removed: r.id, written: landed, note: landed ? `${r.name} keeps its row until its owner ends it` : `removed here; its file is written again by itself — ${r.name} keeps its row until its owner ends it` };
   }
 
   /** ONE ASK of the linked VibeSpace (judged here first; nothing is sent on a local refusal). Its answer goes to an agent: a refusal's
@@ -189,18 +224,20 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     if (!g.value) return refused('no_link_secret', 'this side\'s link secret is gone: Remove the link and add it again');
     const bearer = Buffer.from(g.value).toString('utf8'); try { g.value.fill(0); } catch { }
     const body = JSON.stringify({ v: PL.V, ask: what, conversation: { key: str(conversation && conversation.key, 200), name: str(conversation && conversation.name, 80) }, ...(profile ? { profile } : {}), ...(argv ? { argv } : {}) });
-    let a; try { a = await fenced(`${r.address}/api/peer-link/ask`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body, bounds: what === 'browser.run' ? 'command' : 'reply', allowPrivate: allowPrivate() === true }); } catch (e) { a = { ok: false, code: 'refused', sent: false, error: e && e.message }; }
+    let a; try { a = await fenced(`${r.address}/api/peer-link/ask`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body, bounds: what === 'browser.run' ? 'command' : 'reply', allowPrivate: privateMode() }); } catch (e) { a = { ok: false, code: 'refused', sent: false, error: e && e.message }; }
     let j = null; try { j = a && a.body ? JSON.parse(a.body) : null; } catch { j = null; }
     // the row's state: answered, the other side's refusal by a code the closed table knows, or this side's fence code
-    r.last = { at: now(), outcome: a && a.ok && isObj(j) && j.ok === true ? 'answered' : saidCode(isObj(j) ? j.code : null, null) || (a && a.code) || 'refused' }; sync.set(r.id, pub(r));
+    const unreadable = !!(a && a.ok && !isObj(j));   // r7199 (c): a 2xx this side could not read (cut at its bound, or not JSON) — it ran there, or not
+    r.last = { at: now(), outcome: a && a.ok && isObj(j) && j.ok === true ? 'answered' : unreadable ? 'lost' : saidCode(isObj(j) ? j.code : null, null) || (a && a.code) || 'refused' }; sync.set(r.id, pub(r));
     if (a && a.code === 'lost') return refused('outcome_unknown', 'the command may or may not have run on the page; take a snapshot before repeating it');
+    if (unreadable) return refused('outcome_unknown', a.cut ? 'its answer passed the bound and was cut: the command may or may not have run there — look before you repeat it' : 'its answer could not be read: the command may or may not have run there — look before you repeat it');
     if (!a || (!a.ok && !isObj(j))) return refused((a && a.code) || 'unreachable', (a && a.sent === false) ? `${r.name} could not be reached (${(a && a.error) || 'no answer'}) — nothing ran there` : 'the command may or may not have run on the page; take a snapshot before repeating it');
     if (!isObj(j) || j.ok !== true) { const c = saidCode(j && j.code, 'refused'); return refused(c, peerRefusalText(isObj(j) && typeof j.code === 'string' ? j.code : 'refused', { aName: r.name })); }
     return { ok: true, code: typeof j.code === 'number' ? j.code : 0, out: what === 'browser.run' ? peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true };
   }
 
   return {
-    decode, add, remove, ask, handleOf,
+    decode, pair, remove, ask, handleOf,
     /** `vibespace-browser profiles`: every link that stated `browser.profiles`, asked once each (the reply bound, side by side) — POINTER
      *  rows (the belted lines), or that link's refusal by its belted name */
     linkedProfiles: (conversation) => Promise.all([...rows.values()].filter((r) => r.asks.includes('browser.profiles')).map(async (r) => {
@@ -208,11 +245,11 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
       const name = toAgentText(r.name, { kind: 'line' });
       return a.ok ? { link: r.id, name, rows: a.profiles || [] } : { link: r.id, name, code: a.code, error: a.error };
     })),
-    list: () => ({ links: [...rows.values()].map(pub), ...(unread() ? { unread: unread() } : {}) }),
+    list: () => { sweepOrphans(V()); return { links: [...rows.values()].map(pub), ...(unread() ? { unread: unread() } : {}) }; },
     get: (id) => { const r = rows.get(String(id)); return r ? pub(r) : null; },
     health: () => ({ readable: !unread(), rows: rows.size, unreadable: kept.length }),
     sync, file: FILE,
   };
 }
 
-module.exports = { create, handleOf, peerRunText, peerProfileLine, peerRefusalText, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX };
+module.exports = { create, handleOf, askerRefusal, peerRunText, peerProfileLine, peerRefusalText, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX };

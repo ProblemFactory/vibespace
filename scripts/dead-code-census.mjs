@@ -15,6 +15,8 @@
 //                rv-server-core's deadscan.js implementation (one of the two review scripts; the other was ESM-only).
 //   lib-unreached a src/lib file no esbuild metafile input of the two browser bundles (src/client.js,
 //                src/design-viewer-entry.js, src/doc-editor-entry.js — the Doc window's lazy editor) names.
+//                NOT A DEBT (row B-98ea lane B, 主开发 r7188): src/lib/browser-peer-links.js's 1 is a page file whose ONE mount function
+//                lane A's Agent browser panel imports; that import's commit lowers the row (--lower). Nothing to delete.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';

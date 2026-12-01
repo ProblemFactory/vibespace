@@ -16837,4 +16837,8 @@ export default {
   "Adding — wait for its answer.": "正在添加 — 请等它的回答。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "That code was used: ask its owner for a new one.": "这个代码已经用过了：请向它的所有者要一个新的。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "Paste a link code first.": "请先粘贴一个关联代码。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
+  "Your name on that VibeSpace": "你在那个 VibeSpace 上的名字",   // row B-98ea lane B cure (主开发 r7199): the name typed at the pairing; Remove's true words
+  "Its owner sees this name when choosing what your agents may use. This VibeSpace sends no other name.": "它的所有者在决定你的 agent 可以使用什么时会看到这个名字。这个 VibeSpace 不会发送其他名字。",   // row B-98ea lane B cure (主开发 r7199): the name typed at the pairing; Remove's true words
+  "Type the name its owner will see for this VibeSpace.": "请输入它的所有者会看到的、这个 VibeSpace 的名字。",   // row B-98ea lane B cure (主开发 r7199): the name typed at the pairing; Remove's true words
+  "Removed here; its file is written again by itself. {name} keeps its row until its owner ends it.": "已在这里移除；它的文件会自动重新写入。{name} 那边的记录会保留，直到它的所有者结束它。",   // row B-98ea lane B cure (主开发 r7199): the name typed at the pairing; Remove's true words
 };

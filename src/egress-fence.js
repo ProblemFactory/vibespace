@@ -58,6 +58,24 @@ function addressVerdict(ip) {
   return null;
 }
 
+/** row B-98ea (主开发 r7199 (e)): THIS MACHINE OR ITS LINK — loopback, unspecified, link-local (169.254/16, fe80::/10), and the mapped /
+ *  NAT64 / SIIT forms judged as their IPv4. Refused even where a private NETWORK is allowed (`allowPrivate: 'network'`: a cluster or a
+ *  home network, never the machine itself or a metadata address). PURE: null | the reason */
+function machineVerdict(ip) {
+  const s = String(ip || '');
+  const n = v4n(s);
+  if (n != null) { const a = n >>> 24, b = (n >>> 16) & 255; if (a === 127 || a === 0) return `${s} is this machine`; if (a === 169 && b === 254) return `${s} is a link-local address`; return null; }
+  const g = v6groups(s);
+  if (!g) return `${s.slice(0, 60)} is not an address`;
+  const v4 = (hi, lo) => `${hi >>> 8}.${hi & 255}.${lo >>> 8}.${lo & 255}`;
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return machineVerdict(v4(g[6], g[7]));
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return machineVerdict(v4(g[6], g[7]));
+  if (g.slice(0, 4).every((x) => x === 0) && g[4] === 0xffff && g[5] === 0) return machineVerdict(v4(g[6], g[7]));
+  if (g.every((x) => x === 0) || (g.slice(0, 7).every((x) => x === 0) && g[7] === 1)) return `${s} is this machine`;
+  if ((g[0] & 0xffc0) === 0xfe80) return `${s} is a link-local address`;
+  return null;
+}
+
 const FENCE_TIMEOUT_MS = 10 * 1000;
 const FENCE_MAX_BYTES = 64 * 1024;
 const FENCE_BODY_MAX = 256 * 1024;
@@ -95,6 +113,7 @@ async function resolveOnce(host, { allowPrivate = false, lookup = null } = {}) {
     all = (Array.isArray(all) ? all : [all]).filter((a) => a && typeof a.address === 'string');
   }
   if (!all.length) return { ok: false, code: 'resolve-failed', error: `${h.slice(0, 120)} does not resolve` };
+  if (allowPrivate === 'network') for (const a of all) { const why = machineVerdict(a.address); if (why) return { ok: false, code: 'private-address', error: `${h.slice(0, 120)} points at this machine or its link (${why}) — refused, private network or not` }; }
   if (!allowPrivate) for (const a of all) { const why = addressVerdict(a.address); if (why) return { ok: false, code: 'private-address', error: `${h.slice(0, 120)} points at a private address (${why}) — refused` }; }
   const a = all[0];
   return { ok: true, address: a.address, family: Number(a.family) === 6 || (a.address.includes(':') && Number(a.family) !== 4) ? 6 : 4 };
@@ -108,14 +127,15 @@ async function resolveOnce(host, { allowPrivate = false, lookup = null } = {}) {
  */
 async function fenceFetch(raw, opts = {}) {
   const o = opts && typeof opts === 'object' ? opts : {};
-  const uv = urlVerdict(raw, { allowPrivate: o.allowPrivate === true });
+  const ap = o.allowPrivate === true ? true : o.allowPrivate === 'network' ? 'network' : false;   // row B-98ea (r7199 (e)): «network» = a private network, never this machine
+  const uv = urlVerdict(raw, { allowPrivate: ap });
   if (!uv.ok) return { ...uv, sent: false };
   const bd = boundsOf(o);   // row B-98ea: the named set, judged before anything resolves or leaves
   if (!bd) return { ok: false, code: 'bad-bounds', error: `no bound set named «${String(o.bounds).slice(0, 40)}»`, sent: false };
   const u = uv.url;
   const body = o.body === undefined || o.body === null ? null : Buffer.from(String(o.body), 'utf-8');
   if (body && body.length > FENCE_BODY_MAX) return { ok: false, code: 'too-large', error: `a request body over ${FENCE_BODY_MAX} bytes`, sent: false };
-  const rv = await resolveOnce(u.hostname, { allowPrivate: o.allowPrivate === true, lookup: typeof o.lookup === 'function' ? o.lookup : null });
+  const rv = await resolveOnce(u.hostname, { allowPrivate: ap, lookup: typeof o.lookup === 'function' ? o.lookup : null });
   if (!rv.ok) return { ...rv, sent: false };
   const max = bd.maxBytes, ms = bd.timeoutMs;
   const mod = u.protocol === 'https:' ? https : http;
@@ -140,4 +160,4 @@ async function fenceFetch(raw, opts = {}) {
   });
 }
 
-module.exports = { addressVerdict, urlVerdict, resolveOnce, fenceFetch, boundsOf, FENCE_BOUNDS, FENCE_TIMEOUT_MS, FENCE_MAX_BYTES, FENCE_BODY_MAX };
+module.exports = { addressVerdict, machineVerdict, urlVerdict, resolveOnce, fenceFetch, boundsOf, FENCE_BOUNDS, FENCE_TIMEOUT_MS, FENCE_MAX_BYTES, FENCE_BODY_MAX };

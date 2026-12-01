@@ -188,6 +188,11 @@ try {
   const rd2 = JSON.stringify(eng.readFor(ctx, 'webhook', 'ci', { limit: 200 }));
   ok(eng.store.readTail('webhook', 'ci', { limit: 200 }).some((r) => String(r.text).includes(code)) && !rd2.includes(code) && !rd2.includes('vswh_' + '9'.repeat(48)) && rd2.includes('vswp_[withheld]') && rd2.includes('vswh_[withheld]'), '#1 a code + a token planted in a STORED record (control: the store holds them) never reach the agent\'s read — both withheld');
 
+  // row B-98ea (主开发 r7199 (2)): a link code (vsil_) and a link secret (vslk_) in a stored record never reach the agent's read either
+  await eng.store.rewriteRecords('webhook', 'ci', [pv.vendorId], (x) => ({ ...x, text: 'a pasted ' + 'vsil_' + 'A'.repeat(40) + ' and ' + 'vslk_' + 'B'.repeat(43) }));
+  const rd3 = JSON.stringify(eng.readFor(ctx, 'webhook', 'ci', { limit: 200 }));
+  ok(!rd3.includes('vsil_' + 'A'.repeat(40)) && !rd3.includes('vslk_' + 'B'.repeat(43)) && rd3.includes('vsil_[withheld]') && rd3.includes('vslk_[withheld]'), 'row B-98ea: a link code and a link secret planted in a STORED record reach the agent\'s read only as withheld words', rd3.slice(0, 300));
+
   // #2 / #10 — one client address for the gate and every allow-list
   const poll = (from) => call('GET', '/api/channels/webhook/gated/replies?wait=0', { headers: { Authorization: 'Bearer ' + G.token }, from });
   const p1 = await poll('203.0.113.7'), p2 = await poll('198.51.100.20');

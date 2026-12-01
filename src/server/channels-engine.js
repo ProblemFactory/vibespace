@@ -4250,10 +4250,10 @@ function create(deps = {}) {
   // verify r1 #8 / #1 (int248 r2): EVERY byte an agent reads from a record goes through the belt — `raw` too (a webhook
   // record's raw.callText is the caller's own bytes): each string of it folded by `agentText` (bounded depth); and a
   // credential spelling (a `vswh_` token, a `vswp_` pairing code — it carries one) is withheld from the WHOLE copy
-  const CRED_SPELLING_RE = /(vswh|vswp)_[A-Za-z0-9_-]+/g;
+  const CRED_SPELLING_RE = /(vswh|vswp|vsil|vslk)_[A-Za-z0-9_-]+/g;   // row B-98ea (主开发 r7199 (2)): + a link code and a link secret
   const beltRaw = (v, d = 0) => (typeof v === 'string' ? agentText(v, { kind: 'block' }) : !v || typeof v !== 'object' || d > 6 ? v
     : Array.isArray(v) ? v.slice(0, 200).map((y) => beltRaw(y, d + 1)) : Object.fromEntries(Object.entries(v).slice(0, 200).map(([k, y]) => [k, beltRaw(y, d + 1)])));
-  const withholdCreds = (v, d = 0) => (typeof v === 'string' ? (v.includes('vsw') ? v.replace(CRED_SPELLING_RE, '$1_[withheld]') : v) : !v || typeof v !== 'object' || d > 8 ? v
+  const withholdCreds = (v, d = 0) => (typeof v === 'string' ? (v.includes('vs') ? v.replace(CRED_SPELLING_RE, '$1_[withheld]') : v) : !v || typeof v !== 'object' || d > 8 ? v
     : Array.isArray(v) ? v.map((y) => withholdCreds(y, d + 1)) : Object.fromEntries(Object.entries(v).map(([k, y]) => [k, withholdCreds(y, d + 1)])));
   function agentCopy(r) {
     const x = withoutBlocks(r);

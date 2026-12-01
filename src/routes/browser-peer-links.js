@@ -5,7 +5,7 @@
 //   GET    /api/browser/peer-links          → { links: [ {id, name, address, host, asks, verbs, addedAt, last} ], unread? }
 //   POST   /api/browser/peer-links/check    { code } → { ok, name, address, host, expiresAt, own } — THE PASTE ONLY DECODES: nothing
 //                                            is fetched because a text arrived (the name and the address are the other side's own words)
-//   POST   /api/browser/peer-links          { code } → { ok, link } — «Add»: the press that asks (the link secret sealed first; this
+//   POST   /api/browser/peer-links          { code, name } → { ok, link } (name: the person's name for this VibeSpace, r7199 (d)) — «Add»: the press that asks (the link secret sealed first; this
 //                                            side's row written only on the other side's 200; a locked vault refuses vault_locked)
 //   DELETE /api/browser/peer-links/:id      → { ok, removed, note } — «Remove»: this side's copy and its vault entry; the other side keeps
 //                                            its row until its owner ends it (said)
@@ -26,7 +26,7 @@ function register(app, { client } = {}) {
   const answer = (res, r) => res.status(r && r.ok ? 200 : (STATUS[r && r.code] || 400)).json(r);
   app.get('/api/browser/peer-links', (req, res) => { if (!owner(req, res)) return; res.json(client.list()); });
   app.post('/api/browser/peer-links/check', (req, res) => { if (!owner(req, res)) return; answer(res, client.decode(code(req))); });
-  app.post('/api/browser/peer-links', async (req, res) => { if (!owner(req, res)) return; try { answer(res, await client.add(code(req))); } catch (e) { res.status(500).json({ ok: false, code: 'not_written', error: e && e.message }); } });
+  app.post('/api/browser/peer-links', async (req, res) => { if (!owner(req, res)) return; try { answer(res, await client.pair(code(req), { name: req.body && typeof req.body.name === 'string' ? req.body.name : '' })); } catch (e) { res.status(500).json({ ok: false, code: 'not_written', error: e && e.message }); } });
   app.delete('/api/browser/peer-links/:id', async (req, res) => { if (!owner(req, res)) return; try { answer(res, await client.remove(req.params.id)); } catch (e) { res.status(500).json({ ok: false, code: 'not_written', error: e && e.message }); } });
 }
 
