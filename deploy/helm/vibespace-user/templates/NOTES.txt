@@ -2,6 +2,9 @@
 {{- $presets := .Values.presets | default dict -}}
 {{- $vol := ne (toString (index $presets "volume")) "false" -}}
 {{- $relay := $presets.relayUrl | default .Values.oauthRelayUrl -}}
+{{- $ro := .Values.rollout | default dict -}}
+{{- $pu := .Values.podUpdate | default dict -}}
+{{- $pr := .Values.podRelease | default dict -}}
 {{- if .Values.oauthRelayUrl }}
 WARNING: oauthRelayUrl is deprecated and this chart is the last that reads it. Move the
 sign-in relay page to presets.relayUrl — or, for the whole fleet, to the cluster Secret's
@@ -11,4 +14,12 @@ release's override/fleet.json{{ if $presets.relayUrl }} (presets.relayUrl is set
 {{- if and $relay (not $vol) }}
 WARNING: presets.volume=false — the sign-in relay page rides the company presets volume only,
 so this pod gets none. Switch to the volume form (presets.volume=true, deploy/README.md).
+{{- end }}
+{{- if and $ro.hold .Release.IsUpgrade }}
+NOTE: this release is HELD (rollout.hold, row B-079b): its pod takes a staged template only when it is released. Never
+`kubectl rollout restart` (refused on a held Deployment) nor `kubectl rollout status` (it never returns on a held release).
+{{- end }}
+{{- if and (not $vol) (or $pu.generation $pr.url) }}
+NOTE: presets.volume=false — this release has no override file, so its pod cannot ask the release service and stays on the
+by-hand road (its staged mark and the road's field are not rendered).
 {{- end }}

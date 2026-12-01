@@ -804,5 +804,46 @@ console.log('U the instance\'s pod in its own user namespace — a switch, defau
   const b3 = notExactlyTwo(thirdField);
   ok(b3.length === SHAPES.length, `CONTROL: a copy that moves a third field with the switch FAILS the main leg's own test, in every shape (${b3.map(([k]) => k).join(', ')})`, JSON.stringify(b3.map(([k, d]) => [k, d.added])));
 }
+console.log('K the release road — the hold, the generation, the road\'s field, the one egress entry (row B-079b K3)');
+// THE OWNER's FORM (主开发 r6838 / r6844; memo-3 K3): the workload stays a Deployment; `rollout.hold` renders `paused: true` on an
+// UPGRADE only (helm template --is-upgrade: «set .Release.IsUpgrade instead of .Release.IsInstall»); `podUpdate.generation` renders the
+// env, the pod-template annotation and podStaged; `podRelease` url+key ride ONLY this release's override fleet key; `podRelease.peer`
+// adds ONE egress entry where the egress policy is on; with presets.volume=false the mark and the field render nowhere. Every new key
+// ABSENT (an upgrade with stored values) renders as the default. (The default's byte-identity against 2.369.426 is the unit's line's,
+// from the integrator's box row at its tip.)
+{
+  const UP = ['--is-upgrade'], HOLD = ['--set', 'rollout.hold=true'], GEN = ['--set', 'podUpdate.generation=2026-12-a'];
+  const KEY = ['QUJD', 'REVG'].join('').repeat(6).slice(0, 43) + '=', URL = 'http://releaser.rollout-system.svc:8080/v1/release';   // made up; the key built at run time
+  const PEER = { namespace: 'rollout-system', podLabels: { app: 'releaser' }, port: 8080 };
+  const nameOf = (doc) => (doc.match(/^metadata:\n\s+name: (\S+)$/m) || [])[1];
+  const OV = 'vibespace-alice-preset-override';
+  const lineDiff = (a, b) => { const ca = new Map(); for (const l of a.split('\n')) ca.set(l, (ca.get(l) || 0) + 1); const added = []; for (const l of b.split('\n')) { const c = ca.get(l) || 0; if (c) ca.set(l, c - 1); else added.push(l); } const removed = [...ca].flatMap(([l, c]) => Array(c).fill(l)); return { added, removed }; };
+  const fleetOf = (out) => { const f = secretNamed(out, OV).data.fleet; return f ? JSON.parse(Buffer.from(f, 'base64').toString('utf8')) : null; };
+  const notOv = (out) => docs(out).filter((d) => nameOf(d) !== OV);
+  const def = render(CHART, C), defUp = render(CHART, C, UP);
+  ok(render(CHART, C, ['--set', 'rollout=null', '--set', 'podUpdate=null', '--set', 'podRelease=null']) === def && render(CHART, C, [...UP, '--set', 'rollout=null', '--set', 'podUpdate=null', '--set', 'podRelease=null']) === defUp
+    && render(CHART, C, ['--set', 'rollout.hold=false', '--set', 'podUpdate.generation=']) === def && render(CHART, A, ['--set', 'rollout=null', '--set', 'podUpdate=null', '--set', 'podRelease=null']) === render(CHART, A),
+    'the defaults add no byte, and every new key ABSENT (an upgrade with its stored values) renders the same — the guard shape holds');
+  const hi = render(CHART, C, HOLD), hu = render(CHART, C, [...UP, ...HOLD]), dh = lineDiff(defUp, hu);
+  ok(hi === def, 'the hold on an INSTALL render adds nothing — a Deployment is never created held (it would make no pod)');
+  ok(dh.removed.length === 0 && dh.added.length === 1 && /^ {2}paused: true\b/.test(dh.added[0]) && /^ {2}paused: true\b/m.test(depOf(hu)), 'the hold on an UPGRADE render adds exactly `paused: true` to the Deployment\'s spec', dh);
+  const g = render(CHART, C, GEN), dg = lineDiff(depOf(def), depOf(g));
+  ok(dg.removed.length === 0 && dg.added.length === 3 && dg.added.includes('              value: "2026-12-a"') && dg.added.some((l) => /^ {8}vibespace-built-for: "2026-12-a"/.test(l)) && dg.added.some((l) => /^ {12}- name: VIBESPACE_POD_GENERATION\b/.test(l)), 'the generation adds exactly its env (two lines) and the pod-template annotation vibespace-built-for (one line in the metrics block)', dg);
+  ok((fleetOf(g) || {}).podStaged === '2026-12-a' && !('podStaged' in (fleetOf(def) || {})) && JSON.stringify(notOv(g).filter((d) => !/^kind: Deployment$/m.test(d))) === JSON.stringify(notOv(def).filter((d) => !/^kind: Deployment$/m.test(d))), '… and podStaged in this release\'s own override fleet key; nothing else moves');
+  const road = render(CHART, { ...C, podRelease: { url: URL, key: KEY } }), rf = fleetOf(road) || {};
+  ok(!!rf.podRelease && rf.podRelease.url === URL && rf.podRelease.key === KEY && Object.keys(rf.podRelease).length === 2, 'the road\'s field: { url, key } in this release\'s override fleet key', Object.keys(rf));
+  ok(!road.includes(KEY) && !notOv(road).some((d) => /podRelease/.test(d)) && depOf(road) === depOf(def), 'the key appears in NO rendered line in the clear and in no other document; the Deployment is byte-identical (never an env, never the template)');
+  const pairErr = renderErr({ ...C, podRelease: { url: URL } }), keyErr = renderErr({ ...C, podRelease: { url: URL, key: 'not one line of base64 !' } });
+  const userErr = renderErr({ ...C, podRelease: { url: 'http://someone@releaser.rollout-system.svc/v1/release', key: KEY } }), longErr = renderErr({ ...C, podRelease: { url: 'http://' + 'a'.repeat(200) + '/v1', key: KEY } });
+  ok(/url and key are given together or not at all/.test(pairErr || '') && /podRelease\.key is the 44-character base64 of 32 bytes/.test(keyErr || '') && !(keyErr || '').includes('not one line of base64 !')
+    && /podRelease\.url is an http or https address/.test(userErr || '') && !(userErr || '').includes(KEY) && /podRelease\.url is an http or https address/.test(longErr || ''), 'a half pair, a key not of base64, a user part in the address and an address past 200 characters are REFUSED — the refusal names the field, never its bytes', { pairErr, keyErr, userErr, longErr });
+  ok(/podUpdate\.generation is a target's id/.test(renderErr({ ...C, podUpdate: { generation: 'Not An Id!' } }) || ''), 'a generation that is not a target id is refused');
+  const polOn = { ...C, networkPolicy: { enabled: true } }, pol = render(CHART, polOn), peer = render(CHART, { ...polOn, podRelease: { peer: PEER } });
+  const eg = (out) => docs(out).find((d) => /^kind: NetworkPolicy$/m.test(d) && /policyTypes: \[Egress\]/.test(d)) || '', de = lineDiff(eg(pol), eg(peer));
+  ok(!!eg(pol) && de.removed.length === 0 && de.added.length === 7 && de.added.some((l) => /^ {8}- namespaceSelector:$/.test(l)) && de.added.some((l) => /^ {10}podSelector:$/.test(l)) && de.added.some((l) => /- \{ protocol: TCP, port: 8080 \}/.test(l)), 'with the egress policy on and a peer: ONE entry, the namespace AND the pods\' labels in one to-entry, one TCP port', de);
+  ok(render(CHART, { ...C, podRelease: { peer: PEER } }) === def && JSON.stringify(notOv(peer).filter((d) => d !== eg(peer))) === JSON.stringify(notOv(pol).filter((d) => d !== eg(pol))), 'with the policy off the peer renders nothing; with it on nothing but the egress policy moves');
+  const nv = { ...C, presets: { volume: false }, podUpdate: { generation: '2026-12-a' }, podRelease: { url: URL, key: KEY } }, nvOut = render(CHART, nv), nvUp = render(CHART, nv, [...UP, ...HOLD]);
+  ok(!/podStaged|podRelease/.test(nvOut) && !nvOut.includes(KEY) && /vibespace-built-for: "2026-12-a"/.test(depOf(nvOut)) && /^ {2}paused: true\b/m.test(depOf(nvUp)), 'presets.volume=false: no override file, so neither the mark nor the road\'s field renders anywhere — the template\'s generation and the hold still do');
+}
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

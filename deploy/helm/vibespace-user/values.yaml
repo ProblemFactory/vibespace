@@ -37,6 +37,29 @@ storage:
   # chart does NOT create its PVC — the named claim must already exist.
   existingClaim: ""
 
+# THE RELEASE ROAD (row B-079b; deploy/README.md «The release road»). ALL OFF: the defaults render today's objects byte
+# for byte, and an upgrade with the stored values (--reuse-values) renders as today.
+rollout:
+  # hold: true renders `paused: true` on the Deployment — on an UPGRADE only (a Deployment created held would make no pod):
+  # a staged template then waits for this pod's release. The stored values keep it: the next staging holds a released pod
+  # again (wanted); an upgrade typed WITHOUT it lifts the hold.
+  hold: false
+podUpdate:
+  # generation: the target's id this release is STAGED for (lower-case letters, digits, dot, dash; 40 at most). One upgrade
+  # renders the env VIBESPACE_POD_GENERATION and the pod-template annotation vibespace-built-for (what a pod is BUILT from)
+  # and podStaged in this release's override fleet file (read live, no restart). Empty = nothing rendered.
+  generation: ""
+podRelease:
+  # url + key (both or neither): this pod's road to the fleet's release service — the service's address and the pod's
+  # signing seed, written ONLY into this release's override fleet file (never an env, never the Deployment). The owner's
+  # stage command mints and writes them; nothing here is typed by hand. The seed: the 44-character base64 of 32 raw bytes
+  # (the wire's own form, src/pod-release-wire.js).
+  url: ""
+  key: ""
+  # peer (only where networkPolicy.enabled): { namespace, podLabels: {…}, port } — ONE extra egress entry toward the
+  # release service: its namespace AND its pods' labels in one entry, one TCP port. Empty = none.
+  peer: {}
+
 # ephemeral-storage = what the pod writes OUTSIDE the home PVC: the container's
 # writable layer (/tmp — the image sets no TMPDIR, so agent-browser profiles,
 # downloads and build scratch land there; apt installs replayed by

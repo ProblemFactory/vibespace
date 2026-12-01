@@ -16,6 +16,24 @@
 {{- $fleet := dict -}}
 {{- if $relay }}{{- $_ := set $fleet "relayUrl" $relay -}}{{- end -}}
 {{- if $cb.enabled }}{{- $cbs := $cb.source | default dict -}}{{- $cbk := $cb.kernel | default dict -}}{{- $_ := set $fleet "browserEngine" (dict "plugin" "vibespace.custom-browser" "default" (eq (toString $cb.default) "true") "preinstall" (eq (toString $cb.preinstall) "true") "source" (dict "git" (toString ($cbs.git | default "")) "ref" (toString ($cbs.ref | default ""))) "kernel" (dict "url" (toString ($cbk.url | default "")) "sha256" (toString ($cbk.sha256 | default "")))) -}}{{- end -}}
+{{- /* ROW B-079b K3 (lane bl-jobs; 主开发 r6838 / r6844): THE RELEASE ROAD's CHART. Every key is read with the guard shape: a release
+     upgraded with its stored values (--reuse-values carries the OLD chart's values, where these keys are absent) renders today's bytes */ -}}
+{{- $ro := .Values.rollout | default dict -}}
+{{- $pu := .Values.podUpdate | default dict -}}
+{{- $pr := .Values.podRelease | default dict -}}
+{{- $gen := toString ($pu.generation | default "") -}}
+{{- if and $gen (not (regexMatch "^[a-z0-9][a-z0-9.-]{0,39}$" $gen)) }}{{ fail "podUpdate.generation is a target's id: lower-case letters, digits, dot and dash, 40 at most" }}{{ end -}}
+{{- $prUrl := toString ($pr.url | default "") -}}
+{{- $prKey := toString ($pr.key | default "") -}}
+{{- if or (and $prUrl (not $prKey)) (and $prKey (not $prUrl)) }}{{ fail "podRelease: url and key are given together or not at all" }}{{ end -}}
+{{- if and $prUrl (or (gt (len $prUrl) 200) (not (regexMatch "^https?://[^/@\\s]+(/[^\\s]*)?$" $prUrl))) }}{{ fail "podRelease.url is an http or https address of at most 200 characters with no user part" }}{{ end -}}
+{{- /* the seed's form is the WIRE's (src/pod-release-wire.js, lane card-door-in-chat's unit K1, lined at 233ca064c: «the pod's seed
+     … the 44-character base64 of 32 raw bytes») — ONE truth: a change there is a change here */ -}}
+{{- if and $prKey (not (regexMatch "^[A-Za-z0-9+/]{43}=$" $prKey)) }}{{ fail "podRelease.key is the 44-character base64 of 32 bytes (its value is not shown)" }}{{ end -}}
+{{- /* the staged mark and the road's field ride THIS release's override file only — the volume form (presets.volume=false has none:
+     its pod cannot ask the release service and stays on the by-hand road; NOTES says so). The key: never an env, never the Deployment */ -}}
+{{- if and $vol $gen }}{{- $_ := set $fleet "podStaged" $gen -}}{{- end -}}
+{{- if and $vol $prUrl }}{{- $_ := set $fleet "podRelease" (dict "url" $prUrl "key" $prKey) -}}{{- end -}}
 {{- if and $vol (not $ovG) $gd.clientId $gd.clientSecret -}}
 {{- $ovG = list (dict "key" "default" "label" "Default" "clientId" $gd.clientId "clientSecret" $gd.clientSecret) -}}
 {{- end -}}
@@ -115,6 +133,9 @@ metadata:
   labels: {{- include "vs.labels" . | nindent 4 }}
 spec:
   replicas: 1
+  {{- if and $ro.hold .Release.IsUpgrade }}
+  paused: true   # B-079b: HELD — a staged template waits for this pod's release (an upgrade only: a Deployment created held makes no pod)
+  {{- end }}
   strategy: { type: Recreate }   # single RWO PVC — never two pods at once
   selector:
     matchLabels:
@@ -122,11 +143,16 @@ spec:
       app.kubernetes.io/instance: {{ .Values.user }}
   template:
     metadata:
-      {{- if and .Values.metrics .Values.metrics.enabled }}
+      {{- if or (and .Values.metrics .Values.metrics.enabled) $gen }}
       annotations:
+        {{- if and .Values.metrics .Values.metrics.enabled }}
         prometheus.io/scrape: "true"
         prometheus.io/port: {{ .Values.metrics.port | default 3457 | quote }}
         prometheus.io/path: "/metrics"
+        {{- end }}
+        {{- if $gen }}
+        vibespace-built-for: {{ $gen | quote }}   # B-079b: the target this TEMPLATE was built for (the release service's plan reads this name)
+        {{- end }}
       {{- end }}
       labels: {{- include "vs.labels" . | nindent 8 }}
     spec:
@@ -195,6 +221,10 @@ spec:
           env:
             - name: VIBESPACE_PASSWORD
               valueFrom: { secretKeyRef: { name: {{ $name }}, key: password } }
+            {{- if $gen }}
+            - name: VIBESPACE_POD_GENERATION   # B-079b: the target this pod was BUILT for (its override file's podStaged moves live)
+              value: {{ $gen | quote }}
+            {{- end }}
             {{- with .Values.clerk.publishableKey }}
             - name: VIBESPACE_CLERK_PUBLISHABLE_KEY
               value: {{ . | quote }}
@@ -546,6 +576,16 @@ spec:
         {{- range . }}
         - ipBlock: { cidr: {{ . | quote }} }
         {{- end }}
+    {{- end }}
+    {{- $peer := $pr.peer | default dict }}
+    {{- if and $peer.namespace $peer.port $peer.podLabels }}
+    - to:                                    # B-079b: the fleet's release service ONLY — its namespace AND its pods' labels in ONE entry, one port
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ $peer.namespace | quote }} }
+          podSelector:
+            matchLabels: {{- toYaml $peer.podLabels | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: {{ $peer.port }} }
     {{- end }}
     - to:                                    # public internet, minus private ranges
         - ipBlock:
