@@ -10,7 +10,8 @@
  *   · `urlVerdict(url, {allowPrivate})` — https only (http only beside `allowPrivate`), no credentials in the URL.
  *   · `fenceFetch(url, opts)` — the name is resolved ONCE, EVERY answer judged, and the socket connects to exactly the
  *     address judged (a rebinding name cannot move it); a 3xx is an answer, never followed; one deadline (10 s); the
- *     response body is read to `maxBytes` (64 KiB) and no further. `sent` says whether the request left: a timeout or a
+ *     response body is read to `maxBytes` (64 KiB) and no further — or, BY NAME, the `command` set (75 s, 512 KiB: one command a
+ *     linked VibeSpace runs, row B-98ea); an option only lowers a set. `sent` says whether the request left: a timeout or a
  *     reset AFTER it did is `lost` (the receiver may have acted — the caller's outcome is unknown), BEFORE it a refusal.
  */
 const dns = require('dns');
@@ -60,6 +61,17 @@ function addressVerdict(ip) {
 const FENCE_TIMEOUT_MS = 10 * 1000;
 const FENCE_MAX_BYTES = 64 * 1024;
 const FENCE_BODY_MAX = 256 * 1024;
+/** THE NAMED BOUND SETS (row B-98ea, 主开发 r6922 (c)): `reply` is today's (an owner-configured reply); `command` is one command a linked
+ *  VibeSpace runs for an agent here — the longest a turn can wait on one ask (75 s) and its answer's most bytes (512 KiB). Chosen BY NAME
+ *  (`bounds: 'command'`); an option's timeoutMs / maxBytes only ever LOWERS the set's; an unknown name is refused, nothing sent. The
+ *  hub's loop is never held by a wait: the request is a socket and a timer, never a synchronous call. */
+const FENCE_BOUNDS = Object.freeze({ reply: Object.freeze({ timeoutMs: FENCE_TIMEOUT_MS, maxBytes: FENCE_MAX_BYTES }), command: Object.freeze({ timeoutMs: 75 * 1000, maxBytes: 512 * 1024 }) });
+/** the bounds a request gets: its named set, lowered (never raised) by its own options — PURE */
+function boundsOf(o = {}) {
+  const b = FENCE_BOUNDS[o.bounds === undefined ? 'reply' : o.bounds];
+  if (!b) return null;
+  return { maxBytes: Number.isInteger(o.maxBytes) && o.maxBytes > 0 ? Math.min(o.maxBytes, b.maxBytes) : b.maxBytes, timeoutMs: Number(o.timeoutMs) > 0 ? Math.min(Number(o.timeoutMs), b.timeoutMs) : b.timeoutMs };
+}
 
 /** `{ok:true, url}` | `{ok:false, code, error}` — the address shape before anything resolves. */
 function urlVerdict(raw, { allowPrivate = false } = {}) {
@@ -98,13 +110,14 @@ async function fenceFetch(raw, opts = {}) {
   const o = opts && typeof opts === 'object' ? opts : {};
   const uv = urlVerdict(raw, { allowPrivate: o.allowPrivate === true });
   if (!uv.ok) return { ...uv, sent: false };
+  const bd = boundsOf(o);   // row B-98ea: the named set, judged before anything resolves or leaves
+  if (!bd) return { ok: false, code: 'bad-bounds', error: `no bound set named «${String(o.bounds).slice(0, 40)}»`, sent: false };
   const u = uv.url;
   const body = o.body === undefined || o.body === null ? null : Buffer.from(String(o.body), 'utf-8');
   if (body && body.length > FENCE_BODY_MAX) return { ok: false, code: 'too-large', error: `a request body over ${FENCE_BODY_MAX} bytes`, sent: false };
   const rv = await resolveOnce(u.hostname, { allowPrivate: o.allowPrivate === true, lookup: typeof o.lookup === 'function' ? o.lookup : null });
   if (!rv.ok) return { ...rv, sent: false };
-  const max = Number.isInteger(o.maxBytes) && o.maxBytes > 0 ? Math.min(o.maxBytes, FENCE_MAX_BYTES) : FENCE_MAX_BYTES;
-  const ms = Number(o.timeoutMs) > 0 ? Math.min(Number(o.timeoutMs), FENCE_TIMEOUT_MS) : FENCE_TIMEOUT_MS;
+  const max = bd.maxBytes, ms = bd.timeoutMs;
   const mod = u.protocol === 'https:' ? https : http;
   const pinned = (h, lo, cb) => (lo && lo.all ? cb(null, [{ address: rv.address, family: rv.family }]) : cb(null, rv.address, rv.family));
   return new Promise((resolve) => {
@@ -127,4 +140,4 @@ async function fenceFetch(raw, opts = {}) {
   });
 }
 
-module.exports = { addressVerdict, urlVerdict, resolveOnce, fenceFetch, FENCE_TIMEOUT_MS, FENCE_MAX_BYTES, FENCE_BODY_MAX };
+module.exports = { addressVerdict, urlVerdict, resolveOnce, fenceFetch, boundsOf, FENCE_BOUNDS, FENCE_TIMEOUT_MS, FENCE_MAX_BYTES, FENCE_BODY_MAX };

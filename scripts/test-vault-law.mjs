@@ -175,6 +175,7 @@ ok(red0.length === 0, 'no auto-unlock shape; the vault doors are called only fro
   const SECRET_KINDS = {
     host: 'a paired machine\'s link token — host-tokens; the link-token door is the ONE named exception (its own machine\'s attach child); never shown',
     frp: 'the relay token — the frp plugin; the owner reveals it',
+    'peer-link': 'a linked VibeSpace\'s link secret (row B-98ea) — sealed by this hub at the person\'s «Add» (src/server/browser-peer-client.js), read by this hub\'s own ask only as its bearer; never shown, no agent door',
     file: 'a sealed file\'s key — sealed-json; never shown',
     apikey: 'VibeSpace\'s own automation key (design q-046) — automation-engine; the owner reveals it to hand it out, an agent uses it by grant',
     totp: 'a two-step code\'s seed (design q-047 L1) — vault-totp; an agent gets the current code by grant, never the seed',

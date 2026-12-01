@@ -9,6 +9,9 @@
 import './scratch.mjs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const EF = require('../src/egress-fence.js');
 let pass = 0, fail = 0;
@@ -65,6 +68,19 @@ try {
   ok(EF.FENCE_TIMEOUT_MS === 10000, 'one deadline: 10 s');
   const r9 = await EF.fenceFetch(`http://127.0.0.1:${P(okSrv)}/`, { allowPrivate: true, body: 'x'.repeat(EF.FENCE_BODY_MAX + 1) });
   ok(!r9.ok && r9.code === 'too-large' && r9.sent === false, 'a request body over the bound never leaves');
+  // row B-98ea (主开发 r6922 (c)): THE NAMED BOUND SETS — `command` (75 s, 512 KiB: one command a linked VibeSpace runs), chosen by name;
+  // an option only LOWERS a set; an unknown name is refused before anything resolves or leaves
+  const sets = [EF.boundsOf({}), EF.boundsOf({ bounds: 'command' }), EF.boundsOf({ bounds: 'command', timeoutMs: 9e9, maxBytes: 2 ** 31 }), EF.boundsOf({ bounds: 'command', timeoutMs: 5000, maxBytes: 1024 })];
+  ok(JSON.stringify(sets) === JSON.stringify([{ maxBytes: 65536, timeoutMs: 10000 }, { maxBytes: 524288, timeoutMs: 75000 }, { maxBytes: 524288, timeoutMs: 75000 }, { maxBytes: 1024, timeoutMs: 5000 }]) && EF.boundsOf({ bounds: 'nope' }) === null,
+    'row B-98ea: the named sets — reply 10 s / 64 KiB, command 75 s / 512 KiB, chosen by name; an option never raises a set, only lowers it; an unknown name is no set', sets);
+  const rC = await EF.fenceFetch(`http://127.0.0.1:${P(huge)}/`, { allowPrivate: true, bounds: 'command' });
+  ok(rC.ok && rC.cut !== true && Buffer.byteLength(rC.body) === 200 * 1024, 'row B-98ea: under `command` a 200 KiB answer is read whole (past the reply set\'s 64 KiB, under 512 KiB)', { cut: rC.cut, len: rC.body && rC.body.length });
+  const rN = await EF.fenceFetch(`http://127.0.0.1:${P(okSrv)}/`, { allowPrivate: true, bounds: 'nope' });
+  ok(!rN.ok && rN.code === 'bad-bounds' && rN.sent === false && !rN.address, 'row B-98ea: an unknown bound set is refused before anything resolves or leaves', rN);
+  { const REPO = path.resolve(new URL('..', import.meta.url).pathname), MC = mutantCopies('egress-fence', REPO);
+    const src = fs.readFileSync(path.join(REPO, 'src/egress-fence.js'), 'utf8'), from = 'command: Object.freeze({ timeoutMs: 75 * 1000, maxBytes: 512 * 1024 })';
+    const mut = src.split(from).length === 2 ? MC.load('src/egress-fence.js', src.replace(from, 'command: Object.freeze({ timeoutMs: FENCE_TIMEOUT_MS, maxBytes: FENCE_MAX_BYTES })'), 'command-as-reply') : null;
+    ok(!!mut && mut.boundsOf({ bounds: 'command' }).maxBytes === 65536, 'RED: a copy whose `command` set is the reply\'s reads 64 KiB of a command (the leg above can fail)'); }
 } catch (e) { fail++; console.error('  ✗ threw:', e.stack || e.message); }
 finally { for (const s of [okSrv, second, redir, silent, huge, notFound]) { try { s.closeAllConnections && s.closeAllConnections(); s.close(); } catch { } } }
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);
