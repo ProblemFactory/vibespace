@@ -234,7 +234,7 @@ console.log('⑥ the temp: the shared synced door, `<log>.tmp-<pid>`; a leftover
   const tail = o.st.readTail(A, C, { limit: 2 });
   const ownLeft = fs.readdirSync(path.dirname(logOf(o))).filter((n) => n.startsWith(`${path.basename(logOf(o))}.tmp-${process.pid}`));
   ok(fs.readFileSync(left, 'utf8') === 'a crash left these bytes\n' && tail.length === 2 && tail.every((r) => /^m\d{6}$/.test(r.vendorId)) && ownLeft.length === 0
-    && SRC.includes('const own = `${fp}.tmp-${process.pid}.r${++rewriteSeq}${crypto.randomBytes(4).toString(\'hex\')}`;') && SRC.includes('const renamed = await FC.renameSyncedStreamed(own, fp, {') && fs.readFileSync(path.join(REPO, 'src/fd-close.js'), 'utf8').includes("const fh = await fsp.open(tmp, 'wx',"),
+    && SRC.includes('const own = `${fp}.tmp-${process.pid}.r${++rewriteSeq}${crypto.randomBytes(4).toString(\'hex\')}`;') && SRC.includes('renamed = await FC.renameSyncedStreamed(own, fp, {') && fs.readFileSync(path.join(REPO, 'src/fd-close.js'), 'utf8').includes("const fh = await fsp.open(tmp, 'wx',"),
     '⑥ every off-loop rewrite takes its name through the shared synced door (fd-close renameSyncedStreamed) from its OWN temp `<log>.tmp-<pid>.r<seq><random>`, made exclusively (主开发 r6752); a leftover temp of another pid is left whole, never read as the log; no temp of this rewrite remains');
   shut(o);
 }
@@ -375,6 +375,141 @@ console.log('⑩ the lookup by id reads from the file that stands (the chain\'s 
   const NOASKF = MB.load('src/channel-store.js', anchored(SRC, "if (r && String(r.vendorId) === id) { if (!(await sameFile(fh, fp))) { out.again = true; return null; } return patchedOne(adapterId, convId, r); }", "if (r && String(r.vendorId) === id) { return patchedOne(adapterId, convId, r); }", 'a lookup that asks nothing after its walk'), 'lookup-asks-nothing');
   const lr = await look(NOASKF);
   ok(lr.fired && /tok60z/.test(lr.text || ''), `RED CONTROL: a lookup that asks nothing after its walk answers the words from before the clear (${lr.text}) — the leg above is red on it`, lr);
+  // ⑩b r7092 (c): A MISS ASKS TOO — the walk finds nothing in the file it holds while a file that holds the id is renamed in (a PLANT: the log's copy with the id at its head):
+  // the miss is walked once more and finds it (red: a lookup that asks «is it the file that stands» only when it FOUND the id)
+  const miss = async (Smod) => {
+    const o = open({}, Smod); fill(o, 6200, T);
+    const O0 = fs.promises.open, file = path.resolve(logOf(o)); let fired = false;
+    fs.promises.open = async function (pth, ...x) {
+      const fh = await O0.call(this, pth, ...x);
+      if (path.resolve(String(pth)) !== file) return fh;
+      let reads = 0;
+      return new Proxy(fh, { get(t, k) {
+        if (k === 'read') return async (...a) => { if (++reads === 2 && !fired) { fired = true; const t = fs.readFileSync(file, 'utf8'); fs.writeFileSync(file + '.plant', JSON.stringify(rec(999999, T - 30 * DAY)) + '\n' + t); fs.renameSync(file + '.plant', file); } return t.read(...a); };
+        const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
+      } });
+    };
+    let r; try { r = await o.st.findRecordAsync(A, C, 'm999999'); } finally { fs.promises.open = O0; }
+    shut(o);
+    return { fired, found: !!r && r.vendorId === 'm999999' };
+  };
+  const mi = await miss(S);
+  ok(mi.fired && mi.found, `⑩b r7092 (c): a walk that found NOTHING while a file holding the id was renamed in is walked once more — found (${mi.found})`, mi);
+  const NOMISS = MB.load('src/channel-store.js', anchored(SRC, "      if (!(await sameFile(fh, fp))) out.again = true;\n", '', 'a lookup that asks only when it found the id'), 'nomissask');
+  const mr = await miss(NOMISS);
+  ok(mr.fired && !mr.found, `RED CONTROL: a lookup that asks «is it the file that stands» only when it FOUND the id answers a false «not found» (${mr.found}) — the leg above is red on it`, mr);
+}
+console.log('⑫ r7287 (lane lg-providers\' find): a read of nought bytes below the size is the log CHANGING — never its end; the rewrite carries the WHOLE of what it set out to carry or is abandoned');
+{
+  // an older page's prepend over a 6 200-record log; the PLANT: the rewrite's walk of the old log is answered NOUGHT bytes at its second window
+  const shortWalk = async (Smod) => {
+    const o = open({}, Smod); fill(o, 6200, T);
+    const before = fs.readFileSync(logOf(o));
+    const O0 = fs.promises.open, file = path.resolve(logOf(o)); let fired = false;
+    fs.promises.open = async function (pth, ...x) {
+      const fh = await O0.call(this, pth, ...x);
+      if (path.resolve(String(pth)) !== file) return fh;
+      let reads = 0;
+      return new Proxy(fh, { get(t, k) {
+        if (k === 'read') return async (buf, off, len, pos) => { reads++; if (!fired && pos === 2 * 1024 * 1024) { fired = true; return { bytesRead: 0, buffer: buf }; } return t.read(buf, off, len, pos); };   // the walk's SECOND window (the rewrite reads a 64-byte probe of its end first)
+        const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
+      } });
+    };
+    let w = null, err = null;
+    try { w = await o.st.prependRecordsAsync(A, C, [rec(9999999, T - 400 * DAY)]); } catch (e) { err = e; } finally { fs.promises.open = O0; }
+    const after = fs.readFileSync(logOf(o));
+    shut(o);
+    return { fired, same: before.equals(after), lost: Math.max(0, before.length - after.length), abandoned: !!(w && w.abandoned), why: (w && w.why) || null, threw: err ? (err.code || err.message) : null };
+  };
+  const g = await shortWalk(S);
+  ok(g.fired && g.same && g.abandoned && g.why === 'short' && !g.threw, `⑫ the walk answered nought bytes mid-log: the prepend is ABANDONED («${g.why}»), its temp removed, the log byte for byte as before`, g);
+  const BREAK = "      if (!(bytesRead > 0)) throw logChanged();\n";
+  const LAW = "          if (walkedTo.get(src) !== n0) { abandoned = true; abandonWhy = 'short'; return false; }\n";
+  const lawOnly = await shortWalk(MB.load('src/channel-store.js', anchored(SRC, BREAK, "      if (!(bytesRead > 0)) break;\n", 'the release\'s break, the law kept'), 'law-only'));
+  ok(lawOnly.fired && lawOnly.same && lawOnly.abandoned && lawOnly.why === 'short', `⑫ r7287 (a) THE LAW alone: with the release's break back, the rewrite whose walk did not reach the size read at its start is still abandoned — the log byte for byte (${lawOnly.why})`, lawOnly);
+  const rel = await shortWalk(MB.load('src/channel-store.js', anchored(anchored(SRC, BREAK, "      if (!(bytesRead > 0)) break;\n", 'the release\'s break'), LAW, '', 'no law'), 'release-short-walk'));
+  ok(rel.fired && !rel.same && rel.lost > 0 && !rel.abandoned, `RED CONTROL (the release: the break, no law): the temp renamed over the log WITHOUT its tail — ${rel.lost} bytes of messages lost`, rel);
+}
+console.log('⑬–⑯ r7287 (b), the class hunt\'s finds: what came after the rename keeps its side lines; a widening after its fold is kept; a short side read never empties the side log; the tail\'s reads count');
+{
+  // ⑬ a message appended BETWEEN the trim's rename and its side trim (the door's closes): its side lines are kept
+  const late = async (Smod) => {
+    const vid = 'm-late-1', box = { fired: false };
+    // the store's placed stall between the trim's rename and its side trim (phase «renamed»): the append lands THERE
+    // its side line is a REACTION line (compactSide keeps «rx» / «th» only: a line of another shape is dropped by every trim, live or not)
+    box.o = open({ rewritePause: async ({ phase }) => { if (phase === 'renamed' && !box.fired) { box.fired = true; box.o.st.appendRecords(A, C, [{ ...rec(7777777, T), vendorId: vid }]); box.o.st.appendSide(A, C, [{ k: 'rx', msg: vid, at: T + 1, form: 'delta', op: 'add', key: 'THUMBSUP', actor: { id: 'u1' }, src: 'event' }]); } } }, Smod);
+    const o = box.o; fill(o, 6200, T);
+    const r = await o.st.trimAsync(A, C, {});
+    const kept = o.st.readSide(A, C, { msgs: new Set([vid]) }).length;
+    const inLog = fs.readFileSync(logOf(o), 'utf8').includes(`"vendorId":"${vid}"`);
+    shut(o);
+    return { fired: box.fired, removed: r && r.removed, kept, inLog, side: r && r.side };
+  };
+  const l = await late(S);
+  ok(l.fired && l.removed > 0 && l.kept === 1, `⑬ a message appended between the trim's rename and its side trim keeps its side line (${l.kept}) — every append the trim heard while it ran counts as live`, l);
+  const NOLATE = "    for (const id of watch) liveIds.add(id);\n";
+  const lr = await late(MB.load('src/channel-store.js', anchored(SRC, NOLATE, '', 'the side trim that reads nothing after the rename'), 'no-late-ids'));
+  ok(lr.fired && lr.kept === 0, `RED CONTROL (the chain as lined): that message's side line is DROPPED (${lr.kept}) — it was in no set the trim built`, lr);
+
+  // ⑭ a place widening that lands AFTER its message's window was folded is kept for the next fold
+  const widen = async (Smod) => {
+    const box = {};
+    box.o = open({ rewritePause: async ({ phase, window }) => { if (phase === 'rewrite' && window === 1 && !box.fired) { box.fired = true; box.o.st.widenPlaces(A, C, [{ vendorId: 'm002000', threadKey: 'omt_seam', root: 'm001999' }], { src: 'walk' }); } } }, Smod);
+    fill(box.o, 6200, T);
+    const w0 = box.o.st.widenPlaces(A, C, [{ vendorId: 'm002000', threadKey: 'omt_seam' }], { src: 'walk' });
+    box.w0 = (w0.widened || []).length; box.pm0 = box.o.st.placesOf(A, C).has('m002000');
+    box.r = await box.o.st.trimAsync(A, C, {});
+    const pl = box.o.st.readSide(A, C, { msgs: new Set(['m002000']) }).filter((x) => x && x.k === 'pl' && x.root === 'm001999').length;
+    const plAll = box.o.st.readSide(A, C, { msgs: new Set(['m002000']) }).filter((x) => x && x.k === 'pl').length;
+    shut(box.o);
+    return { fired: !!box.fired, pl, plAll, w0: box.w0, pm0: box.pm0, folded: box.r && box.r.folded, side: box.r && box.r.side };
+  };
+  const wd = await widen(S);
+  ok(wd.fired && wd.pl === 1, `⑭ a widening (its root) that landed after its message was folded stays in the side log for the next fold (${wd.pl})`, wd);
+  const SETRULE = "    if (!(folded instanceof Map)) return folded.has(k);\n";
+  const wr = await widen(MB.load('src/channel-store.js', anchored(SRC, SETRULE, "    return folded.has(k);\n", 'the fold judged by the message alone'), 'fold-by-message'));
+  ok(wr.fired && wr.pl === 0, `RED CONTROL (the message alone): the later widening is DELETED and was never folded (${wr.pl})`, wr);
+
+  // ⑮ a side log past its read window, read SHORT (nought bytes) by the side trim: never an empty side log renamed over it
+  const sideShort = async (Smod) => {
+    const o = open({}, Smod); fill(o, 200, T);
+    const msgs = Array.from({ length: 200 }, (_, i) => `m${String(i).padStart(6, '0')}`);
+    // the side log past its 2 MiB read window — a PLANT in the store's own line shape (one line written by appendSide, copied with a
+    // new reactor each): appendSide's growth compaction would keep it under the window
+    o.st.appendSide(A, C, [{ msg: msgs[0], kind: 'reaction', at: T, by: 'u0', emoji: 'tada' }]);
+    const sp = o.st.sidePath(A, C), proto = JSON.parse(fs.readFileSync(sp, 'utf8').split('\n').filter(Boolean)[0]);
+    const plant = []; for (let i = 0; i < 30000; i++) plant.push(JSON.stringify({ ...proto, msg: msgs[i % 200], at: T + i, by: `u${i}` }));
+    fs.writeFileSync(sp, plant.join('\n') + '\n');
+    const before = fs.readFileSync(sp);
+    const oo = fs.openSync, rr = fs.readSync; const fds = new Set(); let fired = false;
+    fs.openSync = function (pth, ...x) { const fd = oo.call(this, pth, ...x); if (path.resolve(String(pth)) === path.resolve(sp)) fds.add(fd); return fd; };
+    fs.readSync = function (fd, ...x) { if (fds.has(fd) && !fired) { fired = true; return 0; } return rr.call(this, fd, ...x); };
+    let r = null; try { r = o.st.trimSide(A, C, { liveIds: new Set(msgs.slice(0, 100)) }); } catch (e) { r = { threw: e.code || e.message }; } finally { fs.openSync = oo; fs.readSync = rr; }
+    const after = fs.readFileSync(sp);
+    shut(o);
+    return { fired, big: before.length > 2 * 1024 * 1024, same: before.equals(after), afterBytes: after.length, r };
+  };
+  const ss = await sideShort(S);
+  ok(ss.fired && ss.big && ss.same, `⑮ a side log past its 2 MiB read window, read NOUGHT bytes by the side trim: the side log stands byte for byte (nothing renamed over it)`, ss);
+  const SHORT = "      if (n !== maxBytes) return short();\n";
+  const sr = await sideShort(MB.load('src/channel-store.js', anchored(SRC, SHORT, '', 'the release\'s unchecked side read'), 'side-unchecked'));
+  ok(sr.fired && !sr.same && sr.afterBytes < 1024, `RED CONTROL (the release, in production since 2.369.197): an EMPTY side log renamed over the real one (${sr.afterBytes} bytes left)`, sr);
+
+  // ⑯ the store's synchronous tail counts its reads: strict (the write side's dedup) throws «log changed», a reader reads empty
+  const tailShort = (Smod, strict) => {
+    const o = open({}, Smod); fill(o, 6200, T);
+    const oo = fs.openSync, rr = fs.readSync, lp = path.resolve(logOf(o)); const fds = new Set(); let fired = false;
+    fs.openSync = function (pth, ...x) { const fd = oo.call(this, pth, ...x); if (path.resolve(String(pth)) === lp) fds.add(fd); return fd; };
+    fs.readSync = function (fd, buf, off, len, pos) { if (fds.has(fd) && !fired && len > 1024) { fired = true; return rr.call(this, fd, buf, off, Math.floor(len / 2), pos); } return rr.call(this, fd, buf, off, len, pos); };
+    let out; try { out = { recs: o.st.readTail(A, C, { limit: 8000, strict }).length }; } catch (e) { out = { threw: e.code || e.message }; } finally { fs.openSync = oo; fs.readSync = rr; }
+    shut(o);
+    return { fired, ...out };
+  };
+  const ts1 = tailShort(S, true), ts2 = tailShort(S, false);
+  ok(ts1.fired && ts1.threw === 'ECHANGED' && ts2.fired && ts2.recs === 0, `⑯ a short read of the tail: strict throws «log changed» (${ts1.threw}), a reader reads empty (${ts2.recs}) — never the unread half of a buffer parsed as lines`, { ts1, ts2 });
+  const TCOUNT = "        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) { if (strict) throw logChanged(); return []; }\n";
+  const tr = tailShort(MB.load('src/channel-store.js', anchored(SRC, TCOUNT, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted tail read'), 'tail-uncounted'), true);
+  ok(tr.fired && !tr.threw, `RED CONTROL (the release): the strict reader answered ${tr.recs} records off a half-read window — no «log changed»`, tr);
 }
 for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit 2a + 2b\'s cure + the chain\'s follow + its last ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

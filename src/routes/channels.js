@@ -1544,6 +1544,7 @@ function wakeGuards(b) {
 function groupReply(res, r) {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';
+  if (code === 'page-unreadable') return res.status(503).json({ error: (r && r.error) || 'refused', code });   // 主开发 r7157: a group log not read, by name (the window says its sentence)
   const status = code === 'store-blocked' ? 503 : code === 'not-found' || code === 'unreachable' ? 404 : code === 'not-allowed' || code === 'not-member' ? 403 : code === 'archived' || code === 'pair-group' || code === 'wake-count-mismatch' ? 409 : 400;   // B-f276: the agent groups paused, by name
   // r3: a wake-count-mismatch carries the group view the server counted
   // against, so the panel repaints before its next click

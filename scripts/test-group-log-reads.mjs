@@ -279,7 +279,7 @@ console.log('⑧ 2c\'s cure (r6878): the refill\'s landing hands the whole set t
 
 console.log('⑨ the chain\'s last commit (r7024): a clear that lands during a refill — one more refill, the whole set handed to the search in the end');
 {
-  const duringRefill = async (GEmod) => {
+  const duringRefill = async (GEmod, { failHeld = false } = {}) => {
     const W9 = await world({ CSmod: SMALL });   // the head's 12 records cleared (their originals past the 2 MiB bound)
     await W9.ge.clearMessages({ group: W9.gid, ids, by: G.OWNER });
     W9.st.close();
@@ -290,6 +290,7 @@ console.log('⑨ the chain\'s last commit (r7024): a clear that lands during a r
     for (let i = 0; i < 2000 && E9.calls.walks < 2; i++) await nextTurn();
     await E9.ge.clearMessages({ group: W9.gid, ids: ['gm-101'], by: G.OWNER });   // B, two quick presses: partial again; a refill is in flight
     const beforeLanding = E9.box.copies.slice();
+    if (failHeld) E9.calls.fail = 1;   // r7092 (a): the held walk THROWS when released (a placed EIO) — with clear B already landed
     E9.calls.release();   // the first refill walks on — and finds the set moved
     for (let i = 0; i < 20000 && (E9.calls.walksDone < E9.calls.walks || E9.calls.walks < 3); i++) await nextTurn();
     for (let i = 0; i < 20000 && E9.calls.walksDone < E9.calls.walks; i++) await nextTurn();
@@ -305,6 +306,44 @@ console.log('⑨ the chain\'s last commit (r7024): a clear that lands during a r
   const ABANDON = "        if (clearedVids(all()[gid]).length !== want.length) { again = true; return; }";
   const dr = await duringRefill(MB.load('src/server/groups-engine.js', anchored(ESRC, ABANDON, "        if (clearedVids(all()[gid]).length !== want.length) { return; }", 'the refill that abandons and asks for none'), 'abandons-tells-no-one'));
   ok(dr.landing === 0 && dr.nowPartial, `RED CONTROL (2c's cure as lined): the abandoned refill asks for none — no landing is told (${dr.landing}), the set stays partial and the search keeps it — the leg above is red on it`, dr);
+  // ⑨b r7092 (a): THE REFILL THAT THROWS while a clear landed during its walk — the clear's own ask was dropped (a refill was in
+  // flight); the failing walk asks ONE more for the set as it stands, so the whole set still lands (red: the catch that asks none)
+  const f = await duringRefill(GE, { failHeld: true });
+  ok(f.landing === 1 && !!f.last && f.last.partial === false && f.last.keys === CLEAR + 2 && !f.nowPartial,
+    `⑨b a refill that THREW while clear B landed during its walk asks once more — the whole set lands (${f.walks} walks, ${f.last && f.last.keys} keys, told ${f.landing} time)`, f);
+  const FAILMARK = "        try { if (clearedVids(all()[gid]).length !== want.length) again = true; } catch { again = false; }\n";
+  const fr = await duringRefill(MB.load('src/server/groups-engine.js', anchored(ESRC, FAILMARK, '', 'the failing refill that asks for none'), 'fails-tells-no-one'), { failHeld: true });
+  ok(fr.landing === 0 && fr.nowPartial, `RED CONTROL (the chain's last commit as lined): the refill that threw asks for none — no landing (${fr.landing}), the set stays partial — the leg above is red on it`, fr);
+}
+
+console.log('⑪ r7157 (the chain\'s look): a group log that could not be read is «not read», never «empty» — the read and the report');
+{
+  const unread = async (GEmod) => {
+    const W11 = await world({ GEmod });
+    const before = W11.ge.read({ by: G.OWNER, group: W11.gid, limit: 50 });
+    const rep0 = W11.ge.reportsForTurn(OTHER, { preview: true });
+    fs.chmodSync(W11.file, 0o000);   // THE PLANT: the group's log made unreadable (its mode)
+    let planted = false; try { fs.accessSync(W11.file, fs.constants.R_OK); } catch { planted = true; }
+    const r = W11.ge.read({ by: G.OWNER, group: W11.gid, limit: 50 });
+    const rep = W11.ge.reportsForTurn(OTHER, {});
+    fs.chmodSync(W11.file, 0o600);
+    const after = W11.ge.read({ by: G.OWNER, group: W11.gid, limit: 50 });
+    W11.st.close();
+    return { planted, before: before.ok && before.records.length, pending: !!(rep0 && (rep0.pending || []).length), ok: r.ok, code: r.code || null, error: r.error || '', records: (r.records || []).length, marked: (rep.marks || []).some((m) => m.groupId === W11.gid), waits: /more group\(s\) with new messages/.test(rep.text || ''), after: after.ok && after.records.length };
+  };
+  const u = await unread(GE);
+  ok(u.planted && u.before === 50 && u.ok === false && u.code === 'page-unreadable' && !/no messages/i.test(u.error) && u.after === 50,
+    `⑪ the group's read (the window's and the agent's) answers a log it could not read BY NAME — \`${u.code}\` «${u.error}» — never «no messages»; readable again, the same page (${u.after})`, u);
+  ok(u.planted && u.marked === false && u.waits, `⑪ the turn's report over a log it could not read moves NO marker (the group is named as waiting) — the release read it as «nothing to say» and moved the marker past messages never delivered`, u);
+  const LENIENT = "    return RC.foldClears(store.readTail(A, gid, { ...opts, strict: true, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);\n";
+  const ur = await unread(MB.load('src/server/groups-engine.js', anchored(ESRC, LENIENT, "    return RC.foldClears(store.readTail(A, gid, { ...opts, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);\n", 'the release\'s lenient group read'), 'lenient-read'));
+  ok(ur.ok === true && ur.records === 0 && ur.marked === true, `RED CONTROL (the release's lenient read): «${ur.records} messages», an OK answer — and the report MOVED the marker of a group it never read (${ur.marked})`, ur);
+  // the page and the routes (no DOM here: the source, each with its own red above — the read's code is what they answer)
+  const CW = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf8');
+  ok(/if \(r\.error && r\.error\.code === 'page-unreadable'\) \{\n\s+list\.appendChild\(el\('div', 'chanwin-err', t\('The messages of this conversation could not be read just now — open it again to try once more'\)\)\);/.test(CW) && /if \(x && x\.error\) \{ if \(x\.error\.code === 'page-unreadable' && pageFailSay\(\{ code: x\.error\.code, said: groupUnreadSaid \}\)\)/.test(CW),
+    '⑪ the group window says the first page\'s own sentence with its Retry and the older page\'s (once until a page lands; scrolling again asks again from where it stood) — «No messages yet.» only for a log read and empty');
+  const RT = fs.readFileSync(path.join(REPO, 'src/routes/channels.js'), 'utf8'), AR = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8');
+  ok(/if \(code === 'page-unreadable'\) return res\.status\(503\)/.test(RT) && /if \(code === 'page-unreadable'\) return res\.status\(503\)\.json\(msgRefusalAnswer\(r, code\)\)/.test(AR), '⑪ both group routes (the owner\'s window, the agent\'s read) answer it 503 by name');
 }
 
 for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 12, label: 'B-5ab4 unit 2c + its cure + the chain\'s last ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);

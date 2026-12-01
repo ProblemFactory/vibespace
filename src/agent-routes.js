@@ -1894,6 +1894,7 @@ const groupAnswer = (res, r) => {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';
   if (code === 'unreachable' && heldReach(res)) return;
+  if (code === 'page-unreadable') return res.status(503).json(msgRefusalAnswer(r, code));   // 主开发 r7157: a group log not read, by name (never «no messages»)
   const status = code === 'store-blocked' ? 503 : code === 'not-found' || code === 'unreachable' ? 404 : code === 'not-allowed' || code === 'not-member' || code === 'job-token' ? 403 : code === 'archived' || code === 'ended' || code === 'pair-group' || code === 'confirm-wakes' || code === 'not-chat' ? 409 : 400;
   return res.status(status).json(msgRefusalAnswer(r, code));   // verify r2 (lane peer-census): the sentence and the candidates through the belt (the door)
 };

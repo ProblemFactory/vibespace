@@ -453,6 +453,28 @@ async function chargeLeg(engineMod, name) {
   const h1 = await hiddenLeg(noReach, 'ctl-agent-reach'), hc = await hiddenLeg(noReachBoth, 'ctl-agent-reach-both'), hp = await hiddenLeg(ENG, 'agent-hidden-again');
   ok(h1.calls === 0 && h1.status === 404, `r7024: a copy without the FIRST reach check still calls no vendor (${h1.calls} calls, answer ${h1.status}) — the re-ask after the carrier lookup stops it`);
   ok(hc.calls === 1 && hp.calls === 0 && hp.status === 404, `CONTROL: an engine whose agent call skips BOTH reach checks FETCHES a hidden conversation's picture from the vendor (${hc.calls} call, answer ${hc.status}) — the REACH FIRST leg's "no vendor call" reddens on it (the product: ${hp.calls} calls, ${hp.status})`);
+  // r7092 (d): THE REACH ENDS DURING THE CARRIER LOOKUP's WAIT — the agent may read the conversation when it asks; while the
+  // store's lookup of the message is held, the access is taken away; released, the answer is the uniform not-found and the vendor
+  // is never called (the re-ask after the lookup's await, r7024). RED: the same engine without that re-ask fetches.
+  const midReach = async (engineMod, name) => {
+    clock += 61e3;
+    const R = await agentRig(name, { engineMod });
+    await R.eng.setAccess('pics', ROOM, [{ principal: AL, authority: 'draft' }]);
+    const real = R.eng.store.findRecordAsync; let release = null, entered = 0;
+    R.eng.store.findRecordAsync = async (...a) => { if (++entered === 1) await new Promise((r) => { release = r; }); return real.apply(R.eng.store, a); };   // only the FIRST lookup (the carrier's) is held: a later one (the red's road goes on) passes
+    const p = R.agentGet('pic-3');
+    const held = await waitUntil(() => entered >= 1 && !!release, 5000, 'the carrier lookup is held');
+    await R.eng.setAccess('pics', ROOM, []);
+    if (release) release();
+    const r = await p;
+    R.eng.store.findRecordAsync = real;
+    const out = { held: !!held, status: r.status, uniform: uniform(r), calls: R.calls('pic-3') };
+    R.close();
+    return out;
+  };
+  const mid = await midReach(ENG, 'agent-reach-mid'), midRed = await midReach(cut('agent-no-reask', AFTER_LOOKUP), 'ctl-agent-reach-mid');
+  ok(mid.held && mid.uniform && mid.calls === 0, `r7092 (d): the reach ended DURING the carrier lookup's wait — the uniform not-found, no vendor call (${mid.status}, ${mid.calls} calls)`, JSON.stringify(mid));
+  ok(midRed.held && midRed.calls === 1, `RED (the re-ask after the lookup removed): the same scene FETCHES the picture of a conversation the agent no longer reaches (${midRed.status}, ${midRed.calls} call)`, JSON.stringify(midRed));
   const noShare = cut('agent-no-share', 'if (agent) { const sh = agentShareRefusal(rec, e); if (sh) return sh; }');
   const ns = await shareLeg(noShare, 'ctl-agent-share');
   ok(ns.three.status === 200, `CONTROL: an engine without the agents' share fetches past it (${ns.three.status}) — the share leg reddens on it`);

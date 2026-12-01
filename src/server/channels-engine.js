@@ -5885,7 +5885,7 @@ function create(deps = {}) {
           // as «vendor-error»; this refusal is this computer's own, marked for the flight's catch below)
           // row B-5ab4 unit 2a (主开发 r6567): the page lands OFF THE LOOP (prependRecordsAsync: streamed, the old bytes behind a new head;
           // an append during it kept, once)
-          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error(`the log was rewritten while the page was written (${w.why || 'abandoned'})`), { code: 'EABANDONED' }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }
+          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error(`the log was rewritten while the page was written (${w.why || 'abandoned'})`), { code: 'EABANDONED' }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code === 'EABANDONED' && err.message) || (err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true, rewritten: !!(err && err.code === 'EABANDONED') }); }
           e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), { type: 'landed', exhausted: !!r.exhausted }, now()));
           return { r, w };
         } catch (err) { e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), 'failed', now())); throw err; }   // the flight ended without an answer: nothing remembered, the floor's clock kept
@@ -5893,7 +5893,10 @@ function create(deps = {}) {
       olderFlights.set(key, flight);
       let landed;
       try { landed = await flight; }
-      catch (err) { return { ok: false, code: err && err.olderNotSaved ? 'older-not-saved' : err instanceof ChannelError ? err.code : 'vendor-error', error: String((err && err.message) || err), records: local }; }   // r5834 (4): a refused save is named as a write
+      catch (err) {
+        if (err && err.olderNotSaved) log.warn && log.warn(`[channels] ${adapterId}/${convId}: ${(err && err.message) || err}`);   // r7092 (b): the journal says the why too (store words only, no message's)
+        return { ok: false, code: err && err.olderNotSaved ? 'older-not-saved' : err instanceof ChannelError ? err.code : 'vendor-error', ...(err && err.rewritten ? { why: 'log-rewritten' } : {}), error: String((err && err.message) || err), records: local };
+      }   // r5834 (4): a refused save is named as a write
       finally { if (olderFlights.get(key) === flight) olderFlights.delete(key); }
       const { r, w } = landed;
       const ag = await pageBefore(adapterId, convId, { before, beforeId, limit: n });   // the page the vendor's records landed in front of — off the loop

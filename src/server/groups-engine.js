@@ -374,6 +374,7 @@ function create({
     if (!(lastAt > since)) { unreadMemo.set(key, { since, lastAt, mode, sig, n: 0 }); return 0; }
     const m = unreadMemo.get(key);
     if (m && m.since === since && m.lastAt === lastAt && m.mode === mode && m.sig === sig) return m.n;
+    if (!log) { try { log = readLog(g.id); } catch (e) { sayUnreadable(g.id, e); return null; } }   // r7157: a log not read is «not counted yet», never 0
     const take = unreceivedFor(g, who);
     const n = (log || readLog(g.id)).filter((r) => r.at > since && !(r.author && r.author.id === who) && take(r)).length;
     unreadMemo.set(key, { since, lastAt, mode, sig, n });
@@ -473,9 +474,14 @@ function create({
   function readFolded(gid, opts) {
     const g = getGroup(gid);
     const n = Math.max(1, Number(opts.limit) || 50);
-    return RC.foldClears(store.readTail(A, gid, { ...opts, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);
+    // 主开发 r7157 (the chain's look): A LOG THAT COULD NOT BE READ IS «NOT READ», NEVER «EMPTY» — `strict`: only ENOENT (no log yet)
+    // reads empty; any other failure is thrown, and every reader below answers it by name (the read verb: page-unreadable)
+    return RC.foldClears(store.readTail(A, gid, { ...opts, strict: true, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);
   }
   const readLog = (gid) => readFolded(gid, { limit: LOG_READ });
+  /** r7157: a group log that could not be read, said ONCE a group in the journal (its store words only, never a message's) */
+  const unreadableSaid = new Set();
+  const sayUnreadable = (gid, e) => { if (unreadableSaid.has(gid)) return; unreadableSaid.add(gid); while (unreadableSaid.size > 1024) unreadableSaid.delete(unreadableSaid.values().next().value); (log.warn || log.log || (() => {})).call(log, `[groups] a group's log could not be read (${gid}): ${(e && e.code) || (e && e.message) || e} — said by name to every reader, never read as empty`); };
   /** readFolded's ASYNC twin (lane queued-is-not-woke laws 2 + 3, shape C — the reading's log read, OFF THE LOOP): the same
    *  fold over the store's async tail (a FileHandle) */
   async function readFoldedAsync(gid, opts) {
@@ -700,7 +706,8 @@ function create({
   const reachSig = (g, who) => Object.values(g.awaits || {}).filter((e) => e && e.by === who && Number.isFinite(e.answeredAt) && !Number.isFinite(e.wokeAt)).map((e) => `${e.at}:${e.answeredAt}`).join(',');
   async function wakeOnce(g, gid, member, rec, why, awaitAt = null, { pressed = null } = {}) {
     const lead = `${why === 'await' || why === 'both' ? G.awaitLead(awaitAt, why) : WAKE_LEAD[why] || 'You were woken'} — group messages (vibespace-msg):`;
-    const rep = G.reportFor(g, readLog(gid), member, { budget: WAKE_BUDGET, lead, also: reachFor(g, member, awaitAt != null ? { from: awaitAt, to: rec.at } : null) });   // an awaited reply reaches the asker whatever its mode, on every road and whatever this wake is about (acceptance r4, P14; r7, P25)
+    let logW; try { logW = readLog(gid); } catch (e) { sayUnreadable(gid, e); return { ok: false, reason: 'the group\'s messages could not be read' }; }   // r7157: no wake from a log not read
+    const rep = G.reportFor(g, logW, member, { budget: WAKE_BUDGET, lead, also: reachFor(g, member, awaitAt != null ? { from: awaitAt, to: rec.at } : null) });   // an awaited reply reaches the asker whatever its mode, on every road and whatever this wake is about (acceptance r4, P14; r7, P25)
     if (!rep || rep.fits === false) return { ok: false, reason: rep ? 'the report does not fit a wake' : 'nothing to deliver' };
     let r, wcText = null;   // wcText: the wake card's text — a stopped member's owed wake carries the SAME card (piece 7)
     if (!deliver || typeof deliver.deliverToConversation !== 'function') r = { ok: false, reason: 'no delivery ladder wired' };
@@ -875,7 +882,7 @@ function create({
     // a sender holds «sent in N s»: when the promise cannot be kept, the fall says why (LAW 3, 主开发's answer on P3) — never a silent drop. Only a report that carried the message is a silent end: the promise was kept, better
     if (!m) return { fall: 'it is no longer in that group', fallDetail: { why: 'left' } };
     if (Number(m.reportedUpTo) >= Number(at)) return owedPastMarker(g, m, e);
-    const records = readLog(gid);
+    let records; try { records = readLog(gid); } catch (err) { sayUnreadable(gid, err); return { wait: 'its group\'s messages could not be read just now — it waits and is asked again', held: true }; }   // r7157: held, never a fall over a log not read
     // THE VERDICT IS ASKED AGAIN AT THE FRAME (acceptance r2, P3, measured: a member who switched to next-turn after the park was woken and billed, under a lead that said «always»): the member's CURRENT mode decides whether an owed wake still fires, and the lead tells the truth. Any record still owed that wakes it is enough (an @ stands whatever the mode); an awaited reply is the asker's own request, until it mutes the group
     const awaited = why === 'await' || why === 'both';
     let nowWhy = why;
@@ -1396,7 +1403,7 @@ function create({
         if (!g.pair && prev && prev.why === why) continue;   // already said in this group
         const since = Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : m.joinedAt - 1;
         const take = unreceivedFor(g, cid);   // the unread count's rule (r8, F3): a muted member's messages were not delivered either; its record filter too (r9, F3′)
-        const lost = readLog(g.id).filter((r) => r && Number(r.at) > since && !(r.author && r.author.id === cid) && take(r)).length;
+        let lost = 0; try { lost = readLog(g.id).filter((r) => r && Number(r.at) > since && !(r.author && r.author.id === cid) && take(r)).length; } catch (e) { sayUnreadable(g.id, e); lost = 0; }   // r7157: a log not read counts nothing lost by name (the words omit the count)
         const name = displayName(g, cid);
         if (g.pair) {
           recs.push(appendIn(g, { author: cid, text: G.endedText({ name, why, n: lost, closed: true }), raw: { kind: 'closed', member: cid, why, lost } }));
@@ -1567,7 +1574,10 @@ function create({
     const n = Math.max(1, Math.min(READ_MAX, Number(limit) || 50));
     const opts = { limit: n };
     if (Number.isFinite(Number(before)) && before !== null && before !== '') { opts.before = Number(before); }
+    // r7157: the window's and the agent's read answer a log not read BY NAME, as a platform conversation's page does — never «no messages»
+    try {
     return { ok: true, group: view(rg.group), records: readFolded(rg.group.id, opts) };
+    } catch (e) { sayUnreadable(rg.group.id, e); return { ok: false, code: 'page-unreadable', error: 'this group\'s messages could not be read just now — nothing was read; try again' }; }
   }
 
   /**
@@ -1726,6 +1736,9 @@ function create({
         // notice road: its rows of that group judged again, its «may be partial» word lifted); no card is re-worded (no keys)
         try { onCleared(gid, []); } catch (e) { log.warn && log.warn(`[groups] the search index was not handed the whole cleared set (${gid}): ${(e && e.message) || e}`); }
       } catch (err) {
+        // r7092 (a): a walk that THREW while a clear landed during it — the clear's own refill ask was dropped (this one was in
+        // flight), so the set moved is asked for ONCE more, as on the abandon road; a walk that keeps failing with no clear asks none
+        try { if (clearedVids(all()[gid]).length !== want.length) again = true; } catch { again = false; }
         if (!refillSaid.has(gid)) { refillSaid.add(gid); log.warn && log.warn(`[groups] a cleared group's set could not be read off the loop (${gid}): ${(err && err.message) || err} — its held wakes stay held; read again at the next judge`); }   // said ONCE until one lands (r6878)
       } finally {
         needleRefills.delete(gid);
@@ -1901,7 +1914,8 @@ function create({
       const since = memberSince(m);
       if (!((Number(g.lastAt) || 0) > since)) continue;
       const reach = reachFor(g, cid);   // the strip waits for what the report hands, an awaited reply included (r7, P25)
-      for (const r of readLog(g.id)) {
+      let lgP; try { lgP = readLog(g.id); } catch (e) { sayUnreadable(g.id, e); continue; }   // r7157: the strip lists nothing it could not read (the window says why)
+      for (const r of lgP) {
         if (!r || !(Number(r.at) > since) || (r.author && r.author.id === cid) || ((r.raw && r.raw.kind) || 'message') !== 'message' || !reach(r)) continue;   // B-a354: a `mention` member waits only for what @mentions it
         const self = !!(r.author && r.author.id === G.OWNER);
         out.push({ groupId: g.id, groupName: g.name, at: r.at, from: self ? null : ((r.author && (r.author.name || r.author.id)) || null), self, text: String(r.text == null ? '' : r.text).slice(0, PENDING_TEXT_MAX) });
@@ -1942,7 +1956,9 @@ function create({
     const entries = [], quiet = [], waiting = [];
     for (const g of cands) {
       if (room < MIN_REPORT_ROOM) { waiting.push(g); continue; }
-      const rep = G.reportFor(g, readLog(g.id), cid, { budget: Math.min(G.REPORT_BUDGET, room), also: reachFor(g, cid) });
+      // r7157: a log not read is NEVER «nothing to say» — that moved the marker past messages never delivered: the group WAITS
+      let lgR; try { lgR = readLog(g.id); } catch (e) { sayUnreadable(g.id, e); waiting.push(g); continue; }
+      const rep = G.reportFor(g, lgR, cid, { budget: Math.min(G.REPORT_BUDGET, room), also: reachFor(g, cid) });
       if (!rep) { quiet.push({ groupId: g.id, upTo: g.lastAt }); continue; }   // only its own messages since — nothing to say, move the marker
       if (rep.fits === false) { waiting.push(g); continue; }
       entries.push({ g, text: rep.text, mark: { groupId: g.id, upTo: rep.upTo, cards: cardsOf(g, rep) } });

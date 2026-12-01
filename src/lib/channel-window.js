@@ -2076,6 +2076,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   // every group entry a broadcast carried bumps it: a page answered before a newer entry landed never replaces it (the
   // entry's `lastText` is a message's words — lane-redact verify r6, the first page raced a clear)
   let groupGen = 0;
+  let groupUnreadSaid = false;   // 主开发 r7157: «older messages could not be read» said once until a page lands (the platform window's rule)
   async function loadPage({ prepend = false } = {}) {
     const q = new URLSearchParams({ limit: String(PAGE) });
     if (prepend && oldest !== null) q.set('before', String(oldest));
@@ -2253,6 +2254,15 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     list.textContent = '';
     seen.clear(); drawn.clear(); oldest = null;
     const r = await loadPage({});
+    // r7157: A LOG THAT COULD NOT BE READ is said as such, with its retry — never «No messages yet.» (said only when the log was read
+    // and holds none) and never the not-found bar; the retry reads again from the start once the cause is gone
+    if (r.error && r.error.code === 'page-unreadable') {
+      list.appendChild(el('div', 'chanwin-err', t('The messages of this conversation could not be read just now — open it again to try once more')));
+      const again = el('button', 'chanwin-retry', t('Retry'));
+      again.addEventListener('click', () => { render().catch(() => {}); }, { signal: winInfo._listenerCtl?.signal });
+      list.appendChild(again);
+      return;
+    }
     if (r.error || !group) {
       bar.textContent = '';
       bar.appendChild(el('div', 'chanwin-err', groupErrorText(r.error && r.error.code ? r.error : { code: 'not-found' })));
@@ -2299,7 +2309,13 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   list.addEventListener('scroll', () => {
     if (list.scrollTop > 4 || oldest === null) return;
     const before = list.scrollHeight;
-    loadPage({ prepend: true }).then((x) => { if (x && x.n) list.scrollTop = list.scrollHeight - before; }).catch(() => {});
+    loadPage({ prepend: true }).then((x) => {
+      // r7157: an older page that could not be read is SAID (once until a page lands) — nothing is marked as the end: scrolling up again
+      // asks again from where it stood (`oldest` unmoved)
+      if (x && x.error) { if (x.error.code === 'page-unreadable' && pageFailSay({ code: x.error.code, said: groupUnreadSaid })) { groupUnreadSaid = true; showToast(routeErrorText(x.error), { type: x.error.code === 'page-unreadable' ? 'warn' : 'error' }); } return; }
+      groupUnreadSaid = false;   // a page landed: a later failure is said again
+      if (x && x.n) list.scrollTop = list.scrollHeight - before;
+    }).catch(() => {});
   });
 
   // THE BROADCAST CARRIES BOTH HALVES: the recomputed list (the bar repaints

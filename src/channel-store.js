@@ -848,6 +848,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   let interval = null;
   let closed = false;
   const dedup = new Map(); // `${adapterId}/${convId}` -> Set<vendorId>
+  // r7287 (b) (my reader's find): a trim OFF the loop in flight → the vendorIds appended to its conversation while it runs (its side trim
+  // keeps their lines: a message appended between the rename and the side trim is in the new log but in none of the walk's sets)
+  const appendWatch = new Map();
 
   // ── THE POLL STAMPS' SIDE FILE (design 011 lane 2): `{v, fields, stamps: {key: [lastPollAt, lastScanAt,
   // walkStartedAt]}}`, memory authoritative, written as the journal's COMPACTION (B-360d) and at close; a key whose row left
@@ -1819,6 +1822,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     }
     // DURABLE NOW — and only now may the set claim to hold them.
     for (const r of fresh) rememberVendorId(set, r.vendorId);
+    { const aw = appendWatch.get(`${adapterId}/${convId}`); if (aw) for (const r of fresh) aw.add(String(r.vendorId)); }   // r7287 (b): a trim in flight hears every append
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const r of fresh) notePlace(bp, r); }
     let lastAt = null, lastText = null;
     // lane lark-system-records: a vendor notice never moves the row's last line / instant (the preview is the newest MESSAGE)
@@ -1963,7 +1967,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       while (end > 0 && out.length < want) {
         const start = Math.max(0, end - TAIL_BYTES);
         const buf = Buffer.allocUnsafe(end - start);
-        fs.readSync(fd, buf, 0, buf.length, start);
+        // r7287 (b) (my reader's find, in the release): the count was not read — a short or nought read parsed the unread part of the
+        // buffer as lines (the write side's dedup set reads here, strict): strict throws the store's «log changed», a reader reads empty
+        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) { if (strict) throw logChanged(); return []; }
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) {
           // never serve half a line: everything before the first newline may
@@ -2381,10 +2387,14 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   async function forEachWindow(fh, size, fn, phase = 'read') {
     const buf = Buffer.allocUnsafe(Math.max(1, Math.min(TAIL_BYTES, size)));
     let pos = 0, carry = Buffer.alloc(0), n = 0;
+    walkedTo.delete(fh);
     while (pos < size) {
       const want = Math.min(buf.length, size - pos);
       const { bytesRead } = await fh.read(buf, 0, want, pos);
-      if (!(bytesRead > 0)) break;
+      // 主开发 r7287 (lane lg-providers' find): a read of NOUGHT bytes below the size is the log CHANGING under the walk (it shrank, a
+      // mount answered nothing) — never its end: the release broke out here, dropped the carry, and the rewrite renamed a temp without
+      // the log's tail. Thrown as the store's own «log changed»: the rewrite is abandoned, its temp removed, the old file stands
+      if (!(bytesRead > 0)) throw logChanged();
       pos += bytesRead;
       let chunk = Buffer.concat([carry, buf.subarray(0, bytesRead)]);
       if (pos < size) { const nl = chunk.lastIndexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(nl + 1); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(0, nl + 1); } else carry = Buffer.alloc(0);
@@ -2393,7 +2403,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       if (typeof rewritePause === 'function') await rewritePause({ phase, window: n, pos, size });
       await nextTurn();
     }
+    walkedTo.set(fh, pos);   // r7287 (a): how far this WHOLE walk reached — the rewrite's law reads it before any rename
+    return pos;
   }
+  /** r7287 (a): a handle → the end its last whole walk reached (forEachWindow); a WeakMap — nothing grows */
+  const walkedTo = new WeakMap();
   /** ONE REWRITE OF A CONVERSATION's LOG AT A TIME (each conversation its own chain), through THE SHARED SYNCED DOOR
    *  (fd-close renameSyncedStreamed): its OWN temp `<log>.tmp-<pid>.r<seq><random>` made exclusively (主开发 r6752: never the synchronous
    *  rewriters' `<log>.tmp-<pid>`; a leftover of an earlier crash is never read as the log, never removed on a timer and never written
@@ -2429,8 +2443,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     try {
       const st0 = await src.stat();
       const n0 = st0.size, ino0 = st0.ino;
+      // r7287 (a): THE LAST BYTES the rewrite sets out to carry, read BEFORE its walk — compared again at the rename, so a log cut and grown
+      // back on the same inode (its size passes, its bytes do not) is never replaced by a temp carrying other bytes
+      const PROBE = Math.min(64, n0), probe0 = Buffer.alloc(PROBE);
+      if (PROBE) { const { bytesRead } = await src.read(probe0, 0, PROBE, n0 - PROBE); if (bytesRead !== PROBE) { abandoned = true; abandonWhy = 'short'; } }
       const own = `${fp}.tmp-${process.pid}.r${++rewriteSeq}${crypto.randomBytes(4).toString('hex')}`;   // r6752 (L-a): its own name
-      const renamed = await FC.renameSyncedStreamed(own, fp, {
+      let renamed = false;
+      if (!abandoned) try { renamed = await FC.renameSyncedStreamed(own, fp, {
         mode: 0o600, where: `[channels] a message log (${where})`, say: saySync,
         fill: async (out) => {
           const write = async (b) => { const buf = Buffer.isBuffer(b) ? b : Buffer.from(String(b), 'utf-8'); for (let o = 0; o < buf.length;) { const { bytesWritten } = await out.write(buf, o, buf.length - o); if (!(bytesWritten > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += bytesWritten; } };
@@ -2440,10 +2459,15 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           // r6752 (L-b, L-c): an abandoned rewrite touched nothing but its own temp — the log stands as the other writer left it, and the
           // words say which of the three ends it met
           if (unchanged) return false;   // nothing changed: the temp goes, the log is not touched (no new inode, no count dropped)
+          // 主开发 r7287 (a) THE LAW: a rewrite NEVER puts its temp in the log's place unless the bytes it carried are the WHOLE of what it
+          // set out to carry — its walk of the old log reached exactly the size read at its start (n0), proven here, before the live
+          // log's inode and size below; anything less is abandoned, the old file stands
+          if (walkedTo.get(src) !== n0) { abandoned = true; abandonWhy = 'short'; return false; }
           let st; try { st = fs.statSync(fp); } catch { abandoned = true; abandonWhy = 'removed'; return false; }   // gone (an account purged)
           if (st.ino !== ino0) { abandoned = true; abandonWhy = 'replaced'; return false; }   // another writer renamed its own file onto the log
           if (st.size < n0) { abandoned = true; abandonWhy = 'cut'; return false; }   // cut back under it
           if (st.size - n0 > TAIL_COPY_MAX) { abandoned = true; abandonWhy = 'tail'; return false; }   // r6752 (1): too much appended for one turn
+          if (PROBE) { const live = Buffer.alloc(PROBE); let r = 0; try { r = fs.readSync(src.fd, live, 0, PROBE, n0 - PROBE); } catch { r = -1; } if (r !== PROBE || !live.equals(probe0)) { abandoned = true; abandonWhy = 'cut'; return false; } }   // r7287 (a): the bytes it carried end as the log's did
           if (st.size > n0) {
             const tail = Buffer.allocUnsafe(st.size - n0);
             for (let o = 0; o < tail.length;) { const r = fs.readSync(src.fd, tail, o, tail.length - o, n0 + o); if (!(r > 0)) { abandoned = true; abandonWhy = 'cut'; return false; } o += r; }   // a short read: never copied
@@ -2452,11 +2476,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           }
           return true;
         },
-      });
+      }); } catch (e) { if (!(e && e.code === 'ECHANGED')) throw e; abandoned = true; abandonWhy = 'short'; renamed = false; }   // r7287: a walk the log changed under — abandoned (its temp already removed by the door), never thrown as a failure of the store
       if (unchanged) return { renamed: false, unchanged: true, tailIds: [] };
       if (abandoned) {
-        const how = abandonWhy === 'removed' ? 'was removed while it was rewritten' : abandonWhy === 'cut' ? 'was cut back while it was rewritten' : abandonWhy === 'tail' ? `took more than ${TAIL_COPY_MAX / 1048576} MiB of new messages while it was rewritten` : 'was replaced by another writer while it was rewritten';
-        warn(`[channels] ${adapterId}/${convId}: its message log ${how} (${where}) — that rewrite was not kept; ${abandonWhy === 'removed' ? 'nothing was written back' : abandonWhy === 'tail' ? 'the log stands as it is, every message in it, and the next trim tries again' : 'the log stands as the other writer left it'}`);
+        const how = abandonWhy === 'removed' ? 'was removed while it was rewritten' : abandonWhy === 'cut' ? 'was cut back while it was rewritten' : abandonWhy === 'short' ? 'changed under its read (a read of it came back short)' : abandonWhy === 'tail' ? `took more than ${TAIL_COPY_MAX / 1048576} MiB of new messages while it was rewritten` : 'was replaced by another writer while it was rewritten';
+        warn(`[channels] ${adapterId}/${convId}: its message log ${how} (${where}) — that rewrite was not kept; ${abandonWhy === 'removed' ? 'nothing was written back' : abandonWhy === 'tail' || abandonWhy === 'short' ? 'the log stands as it is, every message in it, and the next try reads it again' : 'the log stands as the other writer left it'}`);
       }
       return { renamed, tailIds, ...(abandoned ? { abandoned: true, why: abandonWhy } : {}) };
     } finally { try { await src.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
@@ -2515,8 +2539,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       return { removed: 0, kept: ats.length, side, folded: 0 };
     }
     let removed = 0, kept = 0, refolded = 0;
-    const folded = new Set(), liveIds = new Set();
-    const r = await rewriteLog(adapterId, convId, 'the retention trim', async ({ src, size, write }) => {
+    const folded = new Map();   // r7287 (b): message → the place it was folded with (trimSide drops a place line only if that place covers it)
+    const liveIds = new Set();
+    const watchKey = `${adapterId}/${convId}`, watch = new Set();
+    appendWatch.set(watchKey, watch);
+    let r;
+    try { r = await rewriteLog(adapterId, convId, 'the retention trim', async ({ src, size, write }) => {
       await forEachWindow(src, size, async (lines) => {
         const out = [];
         for (const l of lines) {
@@ -2526,17 +2554,24 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           if (id) liveIds.add(id);
           const pl = id ? pm.get(id) : null;
           if (!pl) { out.push(l); continue; }
-          folded.add(id);
+          folded.set(id, pl);
           try { const x = JSON.parse(l); const a = Thr.applyPlace(x, pl); if (a === x) out.push(l); else { refolded++; out.push(JSON.stringify(a)); } } catch { out.push(l); }
         }
         if (out.length) await write(out.join('\n') + '\n');
       }, 'rewrite');
-    });
-    if (!r.renamed) return { removed: 0, kept: keep ? null : ats.length, side: null, folded: 0, ...(r.abandoned ? { abandoned: true, why: r.why } : {}) };   // r6783 (2): which end it met rides the answer
+    }); } catch (e) { appendWatch.delete(watchKey); throw e; }
+    if (!r.renamed) { appendWatch.delete(watchKey); return { removed: 0, kept: keep ? null : ats.length, side: null, folded: 0, ...(r.abandoned ? { abandoned: true, why: r.why } : {}) }; }   // r6783 (2): which end it met rides the answer
     for (const id of r.tailIds) liveIds.add(id);
+    // r7287 (b) (my reader's find): between the rename and this side trim the door awaited two closes — a message appended there is in
+    // the NEW log but in no set above, and its side lines (a reaction, a place) would be dropped: every append the trim HEARD while it
+    // ran (the append watch, filled by appendRecords itself — no file read) counts as live
+    // the store's placed stall (a test's) between the rename and the side trim: the leg lands an append THERE (the production gap is the
+    // door's two awaited closes before this line); the watch stays open until the side trim below has run
+    if (typeof rewritePause === 'function') { try { await rewritePause({ phase: 'renamed', window: 0, pos: 0, size: 0 }); } catch { } }
+    for (const id of watch) liveIds.add(id);
     dropDedup(`${adapterId}/${convId}`);
     let side = null;
-    try { side = trimSide(adapterId, convId, { liveIds, folded }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); }
+    try { side = trimSide(adapterId, convId, { liveIds, folded }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); } finally { appendWatch.delete(watchKey); }
     wrote(adapterId, convId, { kind: 'trim' });
     return { removed, kept: kept + r.tailIds.length, side, folded: folded.size };
   }
@@ -2685,6 +2720,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         end = start;
         if (end > 0) await nextTurn();
       }
+      // r7092 (c): a walk that found NOTHING asks too whether it read the file that stands — a prepend or a fold that renamed in a
+      // file holding the id meanwhile would else answer a false «not found»; the caller walks once more (at most two walks)
+      if (!(await sameFile(fh, fp))) out.again = true;
     } catch (e) { if (e && e.code === 'ECHANGED') out.again = true; return null; } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }   // r7024: a short read walks once more
     return null;
   }
@@ -2934,9 +2972,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     try { fd = fs.openSync(fp, 'r'); } catch (e) { if (strict && e.code !== 'ENOENT') throw e; return null; }
     try {
       const size = fs.fstatSync(fd).size;
-      if (size <= maxBytes) { const b = Buffer.allocUnsafe(size); const n = fs.readSync(fd, b, 0, size, 0); return { text: b.toString('utf-8', 0, n), cut: false }; }
+      // r7287 (b) (my reader's find, in the release since 2.369.197): a read SHORT of what it asked is never read as the side log — the
+      // cut branch's nought-byte read answered `{text: '', cut: true}` and trimSide renamed an EMPTY side log over the real one
+      const short = () => { if (strict) throw logChanged(); return null; };
+      if (size <= maxBytes) { const b = Buffer.allocUnsafe(size); const n = fs.readSync(fd, b, 0, size, 0); if (n !== size) return short(); return { text: b.toString('utf-8', 0, n), cut: false }; }
       const b = Buffer.allocUnsafe(maxBytes);
       const n = fs.readSync(fd, b, 0, maxBytes, size - maxBytes);
+      if (n !== maxBytes) return short();
       const t = b.toString('utf-8', 0, n);
       const nl = t.indexOf('\n');
       return { text: nl >= 0 ? t.slice(nl + 1) : '', cut: true };
@@ -2975,6 +3017,18 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    * bounded to SIDE_KEEP_BYTES: the least recently changed messages are forgotten (`forgotten`), so a compacted log
    * never outgrows the read window and the next compaction is SIDE_KEEP_BYTES of appends away. Temp + rename.
    */
+  /** r7287 (b): is this place line already carried by the fold? A Set (the synchronous trim: nothing lands between its fold and its
+   *  side trim) says so by the message alone; a Map (the trim OFF the loop) holds the place each message was folded with, and the
+   *  line is carried only when every field it brings is that place's — a widening that landed after the fold is kept */
+  function placeFolded(x, folded) {
+    if (!folded) return false;
+    const k = String(x.msg);
+    if (!(folded instanceof Map)) return folded.has(k);
+    if (!folded.has(k)) return false;
+    const p = folded.get(k) || {};
+    const tk = x.threadKey ? String(x.threadKey) : null, rt = x.root && x.root !== x.msg ? String(x.root) : null;
+    return (!tk || String(p.threadKey || '') === tk) && (!rt || String(p.root || '') === rt);
+  }
   function trimSide(adapterId, convId, { liveIds, folded = null } = {}) {
     if (goneAccounts.has(adapterId)) return { removed: 0, kept: 0, forgotten: 0, gone: true };   // r2878
     const { lines, cut } = sideWindow(adapterId, convId);
@@ -2984,7 +3038,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const places = [];        // lane lark-threads (A1): place lines — never forgotten like a reaction (folded into the log at its trim)
     lines.forEach((x, i) => {
       if (!x || !x.msg || (liveIds && !liveIds.has(String(x.msg)))) return;
-      if (x.k === 'pl') { if (!(folded && folded.has(String(x.msg)))) places.push(x); return; }
+      if (x.k === 'pl') { if (!placeFolded(x, folded)) places.push(x); return; }   // r7287 (b): a place line newer than its fold (a field the folded place lacked) is KEPT for the next fold
       const k = String(x.msg);
       if (!byMsg.has(k)) byMsg.set(k, []);
       byMsg.get(k).push(x);
