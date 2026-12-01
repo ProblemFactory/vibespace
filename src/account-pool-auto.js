@@ -514,6 +514,7 @@ function provingText(d, { when = (ms) => new Date(ms).toISOString().slice(0, 16)
   const p = d && d.proving;
   if (!p) return '';
   const name = p.name || p.id;
+  if (p.state === 'marked') return `placed on ${name} — a person marked it reset, unconfirmed: this spawn is that mark's one proof; a reading follows its first turn`;   // 主开发 r6978
   if (p.state === 'unread' || !p.window) return `placed on ${name} — it has never been read; a reading follows its first turn`;
   const what = PROVING_WINDOW_WORDS[p.window.kind] || `${p.window.label} weekly limit`;
   return `placed on ${name} to confirm its ${what} reset on ${when(p.window.resetAt)}; a reading follows its first turn`;
@@ -734,7 +735,7 @@ function evalGateOpen({ now, last = 0, force = false } = {}) {
 // a usable default is left for a settleable member with less SPARE lane (`reason:
 // 'spare-lane'`, see THE SPARE LANE). Omit it ⇒ byte-identical. A HOT pool's proactive pass
 // moves an idle running conversation the same way, past SPARE_MOVE_MARGIN_PCT (S5).
-function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = false, hot = proactive, pessimism = {}, exclude = null, readLogin = null, reserveFloorPct = 0, overageIds = null, creditsIds = null, payingIds = null, warm = null, membership = null, priority = null, placing = false, pinned = false, providerOf = null, conversationModel = null, crossProvider = 'never', offer = true, proving = null, readReading = null, roster = null, held = null, starting = false, billing = 'allow', explain = false }) {
+function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = false, hot = proactive, pessimism = {}, exclude = null, readLogin = null, reserveFloorPct = 0, overageIds = null, creditsIds = null, payingIds = null, warm = null, membership = null, priority = null, placing = false, pinned = false, providerOf = null, conversationModel = null, crossProvider = 'never', offer = true, proving = null, marked = null, readReading = null, roster = null, held = null, starting = false, billing = 'allow', explain = false }) {
   // r5491 (A), THE SETTING's LAW: «never» acts ONLY WHERE A BILL WOULD OTHERWISE BE MADE. The release's own answer is asked first and
   // stands, byte for byte, wherever it lands, parks or leaves the conversation on no member that bills (answerBills); only where it
   // bills does «never» answer. A pool with no member that can bill is the release on every road
@@ -902,6 +903,11 @@ function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = f
   const xMode = crossProviderMode(crossProvider);
   const modelBlocked = []; // [{id, name, provider, providerId, model}] — cannot serve this conversation's model (rule 1)
   const crossRows = [];
+  // THE RESET MARK's PROOF AT A START (主开发 r6978): a member the engine names in `marked` (a person's standing mark on a plan lane, no proof
+  // of it out, the press's own gates passing) that its OLD reading bars — spent, or held by the reserve floor — is kept aside here for the
+  // proving branch ALONE: one more guess for one spawn. Every other gate (sign-in, provider, credits, paying, this conversation's walls) binds it
+  const markedRows = [];
+  const markedOf = (id, li) => !!(marked && typeof marked.has === 'function' && marked.has(id)) && (!readLogin || loginSwitchTarget(li));
   for (const m of members) {
     if (m.id === currentId) continue;
     if (isHeld(m.id)) continue;   // r3136 / B-6a92: its reading cannot be told (unread, or held on another account's instant) — never a target
@@ -956,7 +962,7 @@ function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = f
       payingRanked.push({ id: m.id, name: m.name, eff, known: r.known, settleOk: false, remaining: r.known ? r.remaining : null, weeklyRemaining: weeklyRemaining(br), deadline: weeklyDeadline(c, nowSec), loginPenalty: loginRank(li), spare: spareLaneRemaining(c, nowSec), barredWhy: 'overage', paying: true, dead: r.known && br.some(dead) });
       continue;
     }
-    if (r.known && br.some(dead)) { quotaBlockedN++; quotaBlocked.push(spentOf(m, br)); continue; } // gated: some bucket below its hard floor — can't serve
+    if (r.known && br.some(dead)) { quotaBlockedN++; quotaBlocked.push(spentOf(m, br)); if (markedOf(m.id, li)) markedRows.push({ id: m.id, name: m.name, remaining: r.known ? r.remaining : null }); continue; } // gated: some bucket below its hard floor — can't serve
     // settleOk: every bucket clears its kind's HOT threshold + margin — a
     // voluntary move must land somewhere that won't itself soft-exhaust
     // (the 2.266.1 oscillation guard, now per-kind)
@@ -969,7 +975,7 @@ function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = f
     // an unknown one is ignorance, and ignorance is never a claim.
     // r4903 (主开发's ruling, by the owner's word): QUOTA HELD IN RESERVE IS USED BEFORE DOLLARS — leaving a paying member, and placing a
     // new conversation while the default pays, pass no floor (the settle bar and «never in a turn» still bind a MOVE); elsewhere as it is
-    if (floor > 0 && wk != null && wk < floor && !curPayingTakes) { reserveBlocked.push({ id: m.id, name: m.name, remaining: wk }); nearRanked.push({ ...row, barredWhy: 'reserve-floor' }); continue; }
+    if (floor > 0 && wk != null && wk < floor && !curPayingTakes) { reserveBlocked.push({ id: m.id, name: m.name, remaining: wk }); nearRanked.push({ ...row, barredWhy: 'reserve-floor' }); if (markedOf(m.id, li)) markedRows.push(row); continue; }
     ranked.push(row);
   }
   // B-87fd item (1), THE OWNER's SETTING (主开发 r5465 / r5472, «甲，但是这个行为应该是可以调整的»): a pool set to NEVER bill by itself — no
@@ -1040,7 +1046,8 @@ function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = f
     const held = (id) => { const at = Number(typeof proving.get === 'function' ? proving.get(id) : null) || 0; return at > 0 && nowMs - at < PROVING_HOLD_MS; };
     const curOk = !exhausted && !curCredits && !curPaying && !(provOf && fallbackOnlyOf(curProv));
     const unproven = [];
-    const cands = [...(curOk ? [{ id: currentId, name: (members || []).find((m) => m && m.id === currentId)?.name || null, remaining: cur.known ? cur.remaining : null }] : []), ...ranked];
+    const curMarked = !curOk && !notMember && !curLoginDead && !curCredits && !curPaying && !isHeld(currentId) && !(provOf && fallbackOnlyOf(curProv)) && markedOf(currentId, login(currentId));   // a person marked the default itself reset
+    const cands = [...(curOk || curMarked ? [{ id: currentId, name: (members || []).find((m) => m && m.id === currentId)?.name || null, remaining: cur.known ? cur.remaining : null, ...(curMarked ? { marked: true } : {}) }] : []), ...ranked, ...markedRows.map((r) => ({ ...r, marked: true }))];
     // THE OWNER'S MANUAL PRIORITY WINS (主开发's ruling, r2): proving ranks only among the members the order leaves EQUAL —
     // the best rank any candidate holds; the top listed member being unproven is simply what the order says
     const topRank = prioRank && cands.length ? Math.min(...cands.map((r) => prioRank(r.id))) : null;
@@ -1049,14 +1056,14 @@ function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = f
       if (held(r.id)) continue;
       if (isHeld(r.id)) continue;   // r3136 / B-6a92: a held member is never proved (nothing it reads can be written; a same-instant row's readings are archived)
       const c = readingOf(r.id);
-      const state = memberProofState(c, nowMs);
+      const state = r.marked ? 'marked' : memberProofState(c, nowMs);   // a person's mark: its old reading is what the mark contests
       if (state === 'proven') continue;
       unproven.push({ r, state, readAt: state === 'unread' ? 0 : (Number(c && c.fetchedAt) || 0), c });
     }
     unproven.sort((x, y) => (x.readAt - y.readAt) || (String(x.r.id) < String(y.r.id) ? -1 : String(x.r.id) > String(y.r.id) ? 1 : 0));
     const pick = unproven[0];
     if (pick) {
-      const w = pick.state === 'unread' ? null : provingWindowOf(pick.c, nowMs);
+      const w = pick.state === 'unread' || pick.state === 'marked' ? null : provingWindowOf(pick.c, nowMs);
       return { to: pick.r.id, toName: pick.r.name, fromRemaining: cur.known ? cur.remaining : null, toRemaining: pick.r.remaining ?? null, reason: 'proving',
         proving: { id: pick.r.id, name: pick.r.name || null, state: pick.state, readAt: pick.readAt || null, window: w, stay: pick.r.id === currentId } };
     }
