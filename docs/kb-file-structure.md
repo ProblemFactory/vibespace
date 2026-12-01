@@ -18539,6 +18539,11 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   the owner's command fills), and the headless Service;
 - the network rules: a default-deny, and ingress in ONE from-entry (the users' namespace AND the chart's label);
 - the admission policy `fleet-release-only` and its binding, with the proofs P1 to P7 beside them (admission-proofs.md).
+**THE FOLLOW (主开发 r6930, the full round's take):**
+- A reply is marked ONLY into the memory of ITS OWN target. An act in flight under the record read at its start never moves the memory back to that old target, so the new target's released set, last times and count stay whole.
+- The ceiling counts what is ON THE WIRE. Each send counts from the moment it leaves: in flight, answered 200, or of an unknown outcome. It leaves the count only when the platform's answer says it did not land.
+- The server holds at most 64 open connections, and at most 4 at once from one remote address.
+- A mounted value or an address that cannot be a header is NO act («closed», with its count word), never a send that fails into «maybe».
 **THE GATES:**
 - scripts/test-fleet-release-plan.mjs (fast): the record, the decision's order, each answer, the act's bytes, the renderer, PURE.
 - scripts/test-fleet-release-rights.mjs (fast): the rights clause by clause over the renderer and the standing files; every

@@ -19,11 +19,18 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { scratch } from './scratch.mjs';   // §113: the scratch import first (after node's own)
+import { scratch, anchored } from './scratch.mjs';   // §113: the scratch import first (after node's own)
+import { mutantCopies } from './mutant-copy.mjs';
+import fs from 'node:fs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const W = require(path.join(REPO, 'src/pod-release-wire.js'));
-const { createReleaser } = await import(pathToFileURL(path.join(REPO, 'deploy/fleet-release/releaser.mjs')).href);
+const SCRIPT_REL = 'deploy/fleet-release/releaser.mjs';
+const { createReleaser } = await import(pathToFileURL(path.join(REPO, SCRIPT_REL)).href);
+const SCRIPT = fs.readFileSync(path.join(REPO, SCRIPT_REL), 'utf8');
+const MUT = mutantCopies('frs', REPO);
+/** an ESM mutant of the script (its import.meta.url rebased to the original: it loads the tree's own wire and plan) */
+const mutantScript = async (edits, tag) => { let t = SCRIPT; for (const [from, to] of edits) t = anchored(t, from, to, tag); return (await import(pathToFileURL(MUT.write(SCRIPT_REL, t, tag, { esm: true })).href)).createReleaser; };
 
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof n !== 'string') throw new TypeError(`ok(cond, name): the name is a ${typeof n} — the arguments are swapped`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? ' — ' + JSON.stringify(e).slice(0, 400) : '')); } };
@@ -60,10 +67,10 @@ const httpTransport = ({ host, port, method, path: p, headers, body, timeoutMs }
 });
 
 /** ONE service in process: its files in memory (a missing one throws), its clock injected, its log captured */
-async function service({ files = {}, env = { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(API_PORT) }, opts = {} } = {}) {
+async function service({ files = {}, env = { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(API_PORT) }, opts = {}, create = createReleaser } = {}) {
   const fs0 = { '/etc/release-record/record.json': recordOf(), '/var/run/releaser/token': TOKEN1, '/var/run/releaser/ca.crt': 'a-ca-placeholder', ...files };
   const lines = [];
-  const r = createReleaser({ env, opts: { actMs: 400, headersMs: 300, bodyMs: 300, ...opts }, readFile: async (f) => { if (fs0[f] === undefined || fs0[f] === null) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return Buffer.from(fs0[f]); }, now: () => clock, transport: httpTransport, log: (l) => lines.push(l), crypto });
+  const r = create({ env, opts: { actMs: 400, headersMs: 300, bodyMs: 300, ...opts }, readFile: async (f) => { if (fs0[f] === undefined || fs0[f] === null) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return Buffer.from(fs0[f]); }, now: () => clock, transport: httpTransport, log: (l) => lines.push(l), crypto });
   const port = await listen(r.server);
   closeAll.push(() => r.server.close());
   return { r, port, fs: fs0, lines };
@@ -157,6 +164,9 @@ console.log('§5 fail closed');
     ['the end date passed', { files: { '/etc/release-record/record.json': recordOf({ actUntil: 1 }) } }, { state: 'refused', code: 'closed' }, 'past the end: close me'],
     ['no platform address', { env: {} }, { state: 'refused', code: 'closed' }, 'no platform address'],
     ['the credential unreadable', { files: { '/var/run/releaser/token': null } }, { state: 'refused', code: 'closed' }, 'credential unreadable'],
+    ['the authority file unreadable', { files: { '/var/run/releaser/ca.crt': null } }, { state: 'refused', code: 'closed' }, 'credential unreadable'],   // r6930 F5
+    ['a token no header can carry', { files: { '/var/run/releaser/token': 'tok\nsplit' } }, { state: 'refused', code: 'closed' }, 'credential unreadable'],   // r6930 F4: closed, never maybe
+    ['an address that cannot be one', { env: { KUBERNETES_SERVICE_HOST: 'not an address', KUBERNETES_SERVICE_PORT: '443' } }, { state: 'refused', code: 'closed' }, 'no platform address'],   // r6930 F4
   ];
   for (const [name, o, want, word] of cases) {
     const S = await service(o);
@@ -188,6 +198,74 @@ console.log('§6 the token fresh, and the log');
   const acts = S.lines.filter((l) => / (released|maybe|not-staged|closed|gone|held) /.test(l));
   const leak = S.lines.filter((l) => l.includes(TOKEN1) || l.includes(TOKEN2) || l.includes('/apis/') || l.includes('"op"') || l.includes('sig') || l.includes('platform sentence'));
   ok(acts.length === 2 && acts.every((l) => /^\S+ released (ada|bob) 2026-12-a$/.test(l)) && leak.length === 0, 'ONE line an act — the time, the word, the RECORD row\'s name, the target; no line carries the token, a path, a body, a signature or a platform word', { acts, leak });
+}
+
+console.log('§7 THE FOLLOW (r6930 F3 / F5): one act in flight a row, the deadline alone, the raw bytes of a cut, the cap, a few sockets a source');
+{
+  /** a raw socket: write `parts` (with gaps), collect every byte until the server closes it or `waitMs` passes */
+  const raw = (port, parts, { gapMs = 0, waitMs = 3000, localAddress = '127.0.0.1' } = {}) => new Promise((resolve) => {
+    const s = net.connect({ port, host: '127.0.0.1', localAddress }); const got = []; let closedAt = null, byUs = false; const t0 = Date.now();
+    // closedAt: when the SERVER closed it; null when it stayed open until this helper gave up (its own destroy is no cut)
+    s.on('data', (c) => got.push(c)); s.on('error', () => {}); s.on('close', () => { closedAt = byUs ? null : Date.now() - t0; resolve({ text: Buffer.concat(got).toString('latin1'), closedAt }); });
+    s.on('connect', async () => { for (const p of parts) { if (s.destroyed) break; s.write(p); if (gapMs) await wait(gapMs); } });
+    setTimeout(() => { if (!s.destroyed) { byUs = true; s.destroy(); } }, waitMs);
+  });
+  // one act in flight a row: two asks while the first hangs → ONE platform call, the second told «maybe»
+  {
+    const S = await service({ opts: { actMs: 800 } });
+    api.seen = []; api.next = ['hang']; clock += 10;
+    const p1 = post(S.port, ask('ada'));
+    await wait(150); clock += 1;
+    const second = await post(S.port, ask('ada'));
+    const first = await p1;
+    ok(api.seen.length === 1 && same(reply(second), { state: 'maybe' }) && same(reply(first), { state: 'maybe' }), 'one act IN FLIGHT a row: a second ask while the first hangs makes NO second platform call and is told «maybe»', { calls: api.seen.length, second: reply(second) });
+    const noGuard = await mutantScript([["    if (inflight.has(row.who)) return reply(res, MAYBE);\n", '']], 'no in-flight guard');
+    const R = await service({ opts: { actMs: 800 }, create: noGuard });
+    api.seen = []; api.next = ['hang', 'hang']; clock += 10;
+    const q1 = post(R.port, ask('bob'));
+    await wait(150); clock += 1;
+    await post(R.port, ask('bob')); await q1;
+    ok(api.seen.length === 2, 'RED: without the in-flight guard the same two asks make TWO platform calls', api.seen.length);
+  }
+  // the absolute deadline of a connection, isolated from the header and body limits (set apart, long)
+  {
+    const S = await service({ opts: { headersMs: 8000, bodyMs: 8000, connectionMs: 700 } });
+    const head = 'POST /v1/release HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 200\r\n\r\n';
+    const r1 = await raw(S.port, [head, ...Array.from({ length: 20 }, () => 'x')], { gapMs: 150, waitMs: 4000 });
+    ok(r1.closedAt !== null && r1.closedAt < 2500 && r1.text === '', 'the connection\'s ABSOLUTE deadline alone cuts a body trickled byte by byte (the header and body limits set apart at 8 s): cut with no reply', r1);
+    const L = await service({ opts: { headersMs: 8000, bodyMs: 8000 } });
+    const r2 = await raw(L.port, [head, ...Array.from({ length: 20 }, () => 'x')], { gapMs: 150, waitMs: 2500 });
+    ok(r2.closedAt === null, 'RED (the deadline left at its sum of the long limits): the same trickle is not cut within 2.5 s — the leg above measures the deadline', r2.closedAt);
+  }
+  // «cut with no reply», read on the RAW bytes of the socket: never the runtime's own 400 text
+  {
+    const S = await service();
+    const head = 'POST /v1/release HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 10\r\n\r\n';
+    const r = await raw(S.port, [head + 'x'.repeat(W.REQUEST_MAX + 1)], { waitMs: 2000 });
+    ok(!/HTTP\/1\.1 400|Bad Request/.test(r.text) && r.closedAt !== null, 'bytes past a stated length: the raw socket reads NO «400 Bad Request» (the runtime\'s own text) — the connection is cut', r.text.slice(0, 120));
+    const over = await raw(S.port, ['POST /v1/release HTTP/1.1\r\nHost: x\r\nContent-Length: 5000\r\n\r\n' + 'x'.repeat(5000)], { waitMs: 2000 });
+    ok(over.text === '' && over.closedAt !== null, 'a stated length over 1 KiB: the raw socket reads NOTHING, the connection cut', over.text.slice(0, 80));
+  }
+  // the red of the 1 KiB cap
+  {
+    const noCap = await mutantScript([
+      ["    if (Number.isFinite(len) && len > W.REQUEST_MAX) { count('refused'); req.socket.destroy(); return; }\n", ''],
+      ["if (size > W.REQUEST_MAX) { over = true; clearTimeout(timer); count('refused'); req.socket.destroy(); return; } ", ''],
+    ], 'no 1 KiB cap');
+    const R = await service({ create: noCap });
+    const big = await post(R.port, 'x'.repeat(W.REQUEST_MAX + 100));
+    ok(big.status === 200, 'RED: without the 1 KiB cap an oversized body is READ and answered (the real script cuts it, §3)', big.status);
+  }
+  // r6930 F3: a few open connections a source, the server's own bound beside it
+  {
+    const S = await service({ opts: { headersMs: 4000, bodyMs: 4000, connectionMs: 6000, perSourceSockets: 4 } });
+    const part = 'POST /v1/release HTTP/1.1\r\nHost: x\r\n';
+    const six = Array.from({ length: 6 }, () => raw(S.port, [part], { waitMs: 600 }));
+    const outs = await Promise.all(six);
+    const cutEarly = outs.filter((x) => x.closedAt !== null && x.closedAt < 500).length;
+    const other = await raw(S.port, [part], { waitMs: 400, localAddress: '127.0.0.3' });
+    ok(cutEarly === 2 && other.closedAt === null && S.r.server.maxConnections === 64, 'r6930 F3: one source holds at most 4 open connections (the fifth and sixth are cut at once); another source is still taken; the server\'s own bound is 64', { cutEarly, other: other.closedAt, max: S.r.server.maxConnections });
+  }
 }
 
 for (const c of closeAll) { try { c(); } catch { /* closed */ } }

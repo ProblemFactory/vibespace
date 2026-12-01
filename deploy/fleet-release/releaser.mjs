@@ -36,7 +36,14 @@ export const DEFAULTS = Object.freeze({
   headersMs: 5000,           // a request's headers, then its body: no slow trickle holds the holder
   bodyMs: 5000,
   perSource: Object.freeze({ burst: 5, everyMs: 2000 }),   // a token bucket per remote address
+  connectionMs: null,        // ONE absolute deadline a connection (null: headers + body + act + 1 s)
+  maxConnections: 64,        // r6930 F3: the server's own bound on open connections
+  perSourceSockets: 4,       // r6930 F3: open connections one remote address may hold at once (no pod holds many trickles)
 });
+/** r6930 F4: values a header can carry — a mounted value or an address that cannot be one is NO act («closed», its count
+ *  word), never a send that fails into «maybe» */
+const HEADER_VALUE_RE = /^[\x21-\x7e]{1,8192}$/;
+const HOST_RE = /^(?:[0-9a-fA-F:.]{2,45}|[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)$/;
 
 /** THE DEFAULT TRANSPORT — the runtime's https: the mounted CA, verification on, no redirect followed (https.request follows
  *  none), the answer's body discarded unread; → the status, or null for no answer (a timeout, a cut, a refusal) */
@@ -61,6 +68,7 @@ function httpsTransport({ host, port, method, path: p, headers, body, ca, timeou
 export function createReleaser({ env = process.env, opts = {}, readFile = (f) => fs.promises.readFile(f), now = () => Date.now(), transport = httpsTransport, log = (line) => process.stdout.write(line + '\n'), crypto = nodeCrypto } = {}) {
   const o = { ...DEFAULTS, ...opts };
   const host = String(env.KUBERNETES_SERVICE_HOST || ''), apiPort = Number(env.KUBERNETES_SERVICE_PORT || 0);
+  const addressOk = HOST_RE.test(host) && Number.isInteger(apiPort) && apiPort >= 1 && apiPort <= 65535;   // F4: an address that can be one
   const memory = P.memoryOf();
   const inflight = new Set();          // a row whose act is on the wire: a second ask meanwhile is told «maybe»
   const buckets = new Map();           // remote address → { n, at }
@@ -106,10 +114,10 @@ export function createReleaser({ env = process.env, opts = {}, readFile = (f) =>
     const row = d.act;
     if (inflight.has(row.who)) return reply(res, MAYBE);
     // r6845 (a): no platform address or an unreadable credential ⇒ no act
-    if (!host || !(apiPort > 0)) { count('no platform address'); return reply(res, CLOSED); }
+    if (!addressOk) { count('no platform address'); return reply(res, CLOSED); }
     let token = null, ca = null;
     try { token = String(await readFile(o.credential)).trim(); ca = await readFile(o.ca); } catch { token = null; }
-    if (!token || !ca) { count('credential unreadable'); return reply(res, CLOSED); }
+    if (!token || !ca || !HEADER_VALUE_RE.test(token)) { count('credential unreadable'); return reply(res, CLOSED); }   // F4: a token no header can carry is no act
     const act = P.actOf(record, row);
     inflight.add(row.who);
     let status = null;
@@ -117,7 +125,7 @@ export function createReleaser({ env = process.env, opts = {}, readFile = (f) =>
       status = await transport({ host, port: apiPort, method: act.method, path: act.path, body: act.body, ca, timeoutMs: o.actMs,
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': act.contentType, 'Content-Length': Buffer.byteLength(act.body), Accept: 'application/json' } });
     } catch { status = null; } finally { inflight.delete(row.who); }
-    const a = P.afterAnswer(memory, record, row, Number.isInteger(status) ? status : null, now());
+    const a = P.afterAnswer(memory, record, row, Number.isInteger(status) ? status : null, now(), d.sentAt);   // F1 / F2: its own target, its own send
     say(a.log, `${row.who} ${record.id}`);   // ONE line AN ACT: the record row's name (never the request's), the target, the word
     return reply(res, a.reply);
   }
@@ -139,13 +147,22 @@ export function createReleaser({ env = process.env, opts = {}, readFile = (f) =>
   server.keepAliveTimeout = 1000;
   // ONE request a connection (every reply closes it), so a connection has ONE absolute deadline: its headers, its body and its
   // act, plus a second — a trickle that keeps sending a byte now and then is cut all the same (the heavy suite's trickled header)
-  server.on('connection', (sock) => { const t = setTimeout(() => sock.destroy(), o.headersMs + o.bodyMs + o.actMs + 1000); t.unref(); sock.on('close', () => clearTimeout(t)); });
+  // r6930 F3: the server's own bound on open connections, and a few at once a remote address
+  server.maxConnections = o.maxConnections;
+  const open = new Map();   // remote address → its open connections
+  server.on('connection', (sock) => {
+    const addr = String(sock.remoteAddress || ''), n = (open.get(addr) || 0) + 1;
+    if (n > o.perSourceSockets) { count('refused'); sock.destroy(); return; }
+    open.set(addr, n);
+    const t = setTimeout(() => sock.destroy(), o.connectionMs || (o.headersMs + o.bodyMs + o.actMs + 1000)); t.unref();
+    sock.on('close', () => { clearTimeout(t); const m = (open.get(addr) || 1) - 1; if (m > 0) open.set(addr, m); else open.delete(addr); });
+  });
   // bytes the runtime's parser refuses (a body past its stated length, a broken header) are CUT with no reply — never the
   // runtime's own 400 text, which is no word of the closed lists
   server.on('clientError', (err, sock) => { count('refused'); sock.destroy(); });
   server.maxHeadersCount = 20;
   server.on('close', () => clearInterval(flusher));
-  return { server, memory, startOk: !!host && apiPort > 0 };
+  return { server, memory, startOk: addressOk };
 }
 
 /** THE START: fail closed — no platform address in the environment ⇒ said, and the process ends (the owner's status shows it) */

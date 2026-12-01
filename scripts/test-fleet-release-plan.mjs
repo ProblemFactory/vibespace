@@ -60,31 +60,54 @@ console.log('§2 THE DECISION — the memo\'s order (e)–(i)');
 {
   const rec = (o) => P.recordOf(REC(o)).record;
   const R = rec({ rate: { n: 2, minutes: 5 } });
-  const ask = (m, r, who, t, id = r.id) => P.decide(m, r, { ok: true, who, id, t, say: 'go' }, T0);
+  const ask = (m, r, who, t, id = r.id, now = T0) => P.decide(m, r, { ok: true, who, id, t, say: 'go' }, now);
+  /** a decided act and its answer, as the script does: the act's own send time carried to the answer */
+  const actAnd = (m, r, who, status, t, now = T0) => { const d = ask(m, r, who, t, r.id, now); if (!d.act) return { d }; return { d, a: P.afterAnswer(m, r, d.act, status, now, d.sentAt) }; };
   let m = P.memoryOf();
   const a = ask(m, R, 'ada', T0 - 1000);
-  ok(a.act && a.act.who === 'ada' && a.act.deployment === 'vibespace-ada' && !a.reply, 'a fresh, proven ask for the target → THE ACT on that row', a);
+  ok(a.act && a.act.who === 'ada' && a.act.deployment === 'vibespace-ada' && !a.reply && a.sentAt === T0, 'a fresh, proven ask for the target → THE ACT on that row, with its send time', a);
   ok(same(parsed(ask(m, R, 'ada', T0 - 1000)), { state: 'refused', code: 'clock' }), '(e) the SAME time again (a replay) → refused/clock: newer than the last accepted for the row');
   ok(same(parsed(ask(P.memoryOf(), R, 'ada', T0 - 121e3)), { state: 'refused', code: 'clock' }) && same(parsed(ask(P.memoryOf(), R, 'ada', T0 + 121e3)), { state: 'refused', code: 'clock' }), '(e) a time over 120 s either side → refused/clock');
   ok(same(parsed(ask(P.memoryOf(), R, 'ada', T0, '2026-11-z')), { state: 'refused', code: 'not-the-target' }), '(f) another id → refused/not-the-target');
-  ok(same(parsed(ask(P.memoryOf(), R, 'ada', T0 - 121e3, '2026-11-z')), { state: 'refused', code: 'clock' }), 'THE ORDER: a stale time AND another id → clock (the time is judged first)');
+  ok(same(parsed(ask(P.memoryOf(), R, 'ada', T0 - 121e3, '2026-11-z')), { state: 'refused', code: 'clock' }), 'THE ORDER: a stale time AND another id → clock (the time first)');
   ok(same(parsed(ask(P.memoryOf(), rec({ paused: true }), 'ada', T0)), { state: 'refused', code: 'paused' }) && same(parsed(ask(P.memoryOf(), rec({ paused: true }), 'ada', T0, '2026-11-z')), { state: 'refused', code: 'not-the-target' }), '(g) paused → refused/paused; THE ORDER: another id while paused → not-the-target');
-  ok(same(parsed(ask(P.memoryOf(), rec({ actUntil: T0 - 1 }), 'ada', T0)), { state: 'refused', code: 'closed' }) && !!ask(P.memoryOf(), rec({ actUntil: T0 + 1 }), 'ada', T0).act, '(g) r6845 (b): past the END DATE → refused/CLOSED (nothing comes by waiting); before it → the act');
+  ok(same(parsed(ask(P.memoryOf(), rec({ actUntil: T0 - 1 }), 'ada', T0)), { state: 'refused', code: 'closed' }) && !!ask(P.memoryOf(), rec({ actUntil: T0 + 1 }), 'ada', T0).act, '(g) r6845 (b): past the END DATE → refused/CLOSED; before it → the act');
+  ok(same(parsed(ask(P.memoryOf(), rec({ paused: true, actUntil: T0 - 1 }), 'ada', T0)), { state: 'refused', code: 'paused' }), 'r6930 F5 THE ORDER: paused AND past the end → paused (paused before closed)');
   m = P.memoryOf();
-  P.afterAnswer(m, R, R.rows[0], 200, T0);
+  actAnd(m, R, 'ada', 200, T0 - 5);
   ok(same(parsed(ask(m, R, 'ada', T0 + 1)), { state: 'released' }), '(h) released already for this id → «released» again, no second act');
   ok(same(parsed(ask(m, rec({ paused: true, rate: { n: 2, minutes: 5 } }), 'ada', T0 + 2)), { state: 'refused', code: 'paused' }), 'THE ORDER: paused before «released again»');
-  P.afterAnswer(m, R, R.rows[1], 200, T0);
+  ok(same(parsed(ask(m, rec({ actUntil: T0 - 1, rate: { n: 2, minutes: 5 } }), 'ada', T0 + 3)), { state: 'refused', code: 'closed' }), 'r6930 F5 THE ORDER: past the end AND released → closed (closed before released)');
+  actAnd(m, R, 'bob', 200, T0 - 5);
   const R3 = rec({ rate: { n: 2, minutes: 5 }, rows: [...ROWS, { who: 'cy', deployment: 'vibespace-cy', pub: pubOfNew() }] });
-  ok(same(parsed(ask(m, R3, 'cy', T0 + 3)), { state: 'held' }), '(i) the ceiling full (2 successful acts in 5 minutes) → «held»');
+  ok(same(parsed(ask(m, R3, 'cy', T0 + 4)), { state: 'held' }), '(i) the ceiling full (2 acts in 5 minutes) → «held»');
+  ok(same(parsed(ask(m, R3, 'ada', T0 + 5)), { state: 'released' }), 'r6930 F5 THE ORDER: released AND the ceiling full → released (released before the ceiling)');
   const later = P.decide(m, R3, { ok: true, who: 'cy', id: R3.id, t: T0 + 5 * 60e3 + 1 }, T0 + 5 * 60e3 + 1);
-  ok(!!later.act, '(i) past the ceiling\'s window → the act again (the count is over successful acts on the service\'s own clock)', later);
+  ok(!!later.act, '(i) past the ceiling\'s window → the act again (the count is over the service\'s own clock)', later);
   const mm = P.memoryOf();
-  P.afterAnswer(mm, R, R.rows[0], 200, T0);
+  actAnd(mm, R, 'ada', 200, T0);
   const R2 = P.recordOf(REC({ id: '2026-12-b' })).record;
   ok(!!P.decide(mm, R2, { ok: true, who: 'ada', id: R2.id, t: T0 + 10 }, T0 + 10).act && mm.id === '2026-12-b' && mm.released.size === 0, 'a NEW target id empties the memory: the released row acts again for the new target');
   ok(same(parsed(P.decide(P.memoryOf(), R, { ok: true, who: 'zed', id: R.id, t: T0 }, T0)), { state: 'refused', code: 'not-known' }), 'a name the record no longer holds → refused/not-known');
   ok([...m.last.values()].every((v) => Number.isSafeInteger(v)), 'r6867: every last accepted time the plan keeps is a safe whole number (or absent)', [...m.last.values()]);
+  // r6930 F2: THE CEILING COUNTS WHAT IS ON THE WIRE — rate 1, three rows inside ONE held round trip: one acts
+  const R1 = rec({ rate: { n: 1, minutes: 5 }, rows: [...ROWS, { who: 'cy', deployment: 'vibespace-cy', pub: pubOfNew() }] });
+  const w = P.memoryOf();
+  const first = ask(w, R1, 'ada', T0), second = ask(w, R1, 'bob', T0 + 1), third = ask(w, R1, 'cy', T0 + 2);
+  ok(!!first.act && same(parsed(second), { state: 'held' }) && same(parsed(third), { state: 'held' }), 'r6930 F2: rate 1 and three rows inside ONE round trip still on the wire → ONE acts, the other two «held»', [!!first.act, parsed(second), parsed(third)]);
+  P.afterAnswer(w, R1, first.act, 404, T0 + 3, first.sentAt);
+  ok(!!ask(w, R1, 'bob', T0 + 4).act, 'r6930 F2: a send the platform says did NOT land (404) leaves the count: the next row acts');
+  const u = P.memoryOf(); const fu = ask(u, R1, 'ada', T0); P.afterAnswer(u, R1, fu.act, null, T0 + 1, fu.sentAt);
+  ok(same(parsed(ask(u, R1, 'bob', T0 + 2)), { state: 'held' }), 'r6930 F2: a send whose outcome is UNKNOWN stays counted (it may have landed)');
+  // r6930 F1: A LATE REPLY OF THE OLD TARGET NEVER TOUCHES THE NEW TARGET's MEMORY
+  const RA = P.recordOf(REC({ id: '2026-12-a', rate: { n: 3, minutes: 5 } })).record, RB = P.recordOf(REC({ id: '2026-12-b', rate: { n: 3, minutes: 5 } })).record;
+  const f1 = P.memoryOf();
+  const oldAct = ask(f1, RA, 'ada', T0);                       // an act in flight under target A …
+  const bAct = ask(f1, RB, 'bob', T0 + 1); P.afterAnswer(f1, RB, bAct.act, 200, T0 + 2, bAct.sentAt);   // … the owner moved to B; bob is released for B
+  const late = P.afterAnswer(f1, RA, oldAct.act, 200, T0 + 3, oldAct.sentAt);   // A's reply lands late
+  ok(f1.id === '2026-12-b' && f1.released.has('bob') && !f1.released.has('ada') && f1.last.has('bob') && f1.acts.length === 1 && same(parsed(late), { state: 'released' }),
+    'r6930 F1: a LATE reply of the old target marks NOTHING — the new target\'s memory (its id, released set, last times, count) stays whole; the old pod is still told its own answer', { id: f1.id, released: [...f1.released], acts: f1.acts.length });
+  ok(same(parsed(ask(f1, RB, 'bob', T0 + 4)), { state: 'released' }), 'r6930 F1: the new target\'s released pod that asks again reads «released», never not-staged');
   // reds
   const noLast = mutant("  memory.last.set(row.who, proven.t);\n", '', 'the last accepted time never kept');
   const nm = noLast.memoryOf();
@@ -92,31 +115,46 @@ console.log('§2 THE DECISION — the memo\'s order (e)–(i)');
   ok(!!noLast.decide(nm, R, { ok: true, who: 'ada', id: R.id, t: T0 - 1000 }, T0).act, 'RED: a plan that keeps no last accepted time lets a replay act again');
   const pausedOnly = mutant("  if (record.actUntil !== null && now > record.actUntil) return refused('closed');", "  if (record.actUntil !== null && now > record.actUntil) return refused('paused');", 'the end date worded as a pause');
   ok(!same(W.parseReply(pausedOnly.decide(pausedOnly.memoryOf(), rec({ actUntil: T0 - 1 }), { ok: true, who: 'ada', id: '2026-12-a', t: T0 }, T0).reply), { state: 'refused', code: 'closed' }), 'RED: the end date answered as «paused» fails r6845 (b)');
-  const noCeil = mutant('    if (memory.acts.length >= record.rate.n) return say(\'held\');\n', '', 'no ceiling');
+  const noCeil = mutant("    if (memory.acts.length >= record.rate.n) return say('held');\n", '', 'no ceiling');
   const cm = noCeil.memoryOf();
-  noCeil.afterAnswer(cm, R, R.rows[0], 200, T0); noCeil.afterAnswer(cm, R, R.rows[1], 200, T0);
-  ok(!!noCeil.decide(cm, R3, { ok: true, who: 'cy', id: R3.id, t: T0 + 3 }, T0 + 3).act, 'RED: a plan with no ceiling acts past it');
+  noCeil.decide(cm, R1, { ok: true, who: 'ada', id: R1.id, t: T0 }, T0);
+  ok(!!noCeil.decide(cm, R1, { ok: true, who: 'bob', id: R1.id, t: T0 + 1 }, T0 + 1).act, 'RED: a plan with no ceiling acts past it');
+  const answeredOnly = mutant("  memory.acts.push({ at: now, who: row.who });   // r6930 F2: counted while it is on the wire\n", '', 'the ceiling counting only answered acts');
+  const am = answeredOnly.memoryOf();
+  answeredOnly.decide(am, R1, { ok: true, who: 'ada', id: R1.id, t: T0 }, T0);
+  ok(!!answeredOnly.decide(am, R1, { ok: true, who: 'bob', id: R1.id, t: T0 + 1 }, T0 + 1).act, 'RED (r6930 F2): a ceiling that counts only what is answered lets a second act out inside one round trip');
+  const oldMark = mutant('  const own = memory.id === record.id;\n', '  forTarget(memory, record); const own = true;\n', 'the late reply marks the old target');
+  const om = oldMark.memoryOf();
+  const oa = oldMark.decide(om, RA, { ok: true, who: 'ada', id: RA.id, t: T0 }, T0);
+  const ob = oldMark.decide(om, RB, { ok: true, who: 'bob', id: RB.id, t: T0 + 1 }, T0 + 1); oldMark.afterAnswer(om, RB, ob.act, 200, T0 + 2, ob.sentAt);
+  oldMark.afterAnswer(om, RA, oa.act, 200, T0 + 3, oa.sentAt);
+  ok(om.id === '2026-12-a' && !om.released.has('bob'), 'RED (r6930 F1): a late reply that resets the memory to its old target clears the new target\'s released pod (the release\'s road)', { id: om.id, released: [...om.released] });
 }
 
 console.log('§3 THE ANSWER — the platform\'s status → the closed reply');
 {
-  const R = P.recordOf(REC()).record, row = R.rows[0];
-  const one = (status, m = P.memoryOf()) => { const a = P.afterAnswer(m, R, row, status, T0); return { r: parsed(a), log: a.log, m }; };
+  const R = P.recordOf(REC()).record;
+  /** one act decided and answered (the memory in its own target, its send carried) */
+  const one = (status, m = P.memoryOf(), who = 'ada', t = T0) => { const d = P.decide(m, R, { ok: true, who, id: R.id, t }, t); const a = P.afterAnswer(m, R, d.act, status, t, d.sentAt); return { r: parsed(a), log: a.log, m }; };
   const x200 = one(200);
-  ok(same(x200.r, { state: 'released' }) && x200.log === 'released' && x200.m.released.has('ada') && x200.m.acts.length === 1, '200 → «released»: the row released for this id, the act counted');
+  ok(same(x200.r, { state: 'released' }) && x200.log === 'released' && x200.m.released.has('ada') && x200.m.acts.length === 1, '200 → «released»: the row released for this id, its send counted');
   const none = one(null), five = one(503);
-  ok(same(none.r, { state: 'maybe' }) && none.m.unknown.has('ada') && same(five.r, { state: 'maybe' }) && five.m.unknown.has('ada') && none.m.acts.length === 0, 'no answer and a 5xx → «maybe»: the row marked «sent, unknown», nothing counted');
-  const again = P.afterAnswer(none.m, R, row, 422, T0 + 5);
-  ok(same(parsed(again), { state: 'maybe' }) && again.log === 'maybe', 'the unknown row\'s resend answered 422 → «maybe» again, NEVER «failed» (its first send may be the one that landed)');
-  const landed = P.afterAnswer(none.m, R, row, 200, T0 + 6);
+  ok(same(none.r, { state: 'maybe' }) && none.m.unknown.has('ada') && same(five.r, { state: 'maybe' }) && five.m.unknown.has('ada') && none.m.acts.length === 1, 'no answer and a 5xx → «maybe»: the row marked «sent, unknown», its send still counted');
+  const d2 = P.decide(none.m, R, { ok: true, who: 'ada', id: R.id, t: T0 + 5 }, T0 + 5);
+  const again = P.afterAnswer(none.m, R, d2.act, 422, T0 + 5, d2.sentAt);
+  ok(!!d2.act && same(parsed(again), { state: 'maybe' }) && again.log === 'maybe', 'the unknown row\'s resend answered 422 → «maybe» again, NEVER «failed» (its first send may be the one that landed)');
+  const d3 = P.decide(none.m, R, { ok: true, who: 'ada', id: R.id, t: T0 + 6 }, T0 + 6);
+  const landed = P.afterAnswer(none.m, R, d3.act, 200, T0 + 6, d3.sentAt);
   ok(same(parsed(landed), { state: 'released' }) && !none.m.unknown.has('ada'), 'the unknown row\'s resend answered 200 → «released», the mark cleared');
   const words = [[422, { state: 'refused', code: 'not-staged' }], [404, { state: 'refused', code: 'gone' }], [403, { state: 'refused', code: 'closed' }], [401, { state: 'refused', code: 'closed' }], [429, { state: 'held' }], [400, { state: 'refused', code: 'closed' }], [409, { state: 'refused', code: 'closed' }]];
   const off = words.filter(([s, w]) => !same(one(s).r, w)).map(([s]) => s);
   ok(off.length === 0, '422 not-staged · 404 gone · 403 / 401 closed · 429 held · any other status closed — every non-200 is «not released»', off);
+  ok(words.every(([s]) => one(s).m.acts.length === 0), 'r6930 F2: every answer that says the send did NOT land takes it off the count');
   ok([x200, none, ...words.map(([s]) => one(s))].every((x) => x.r !== null && P.LOG_WORDS.includes(x.log || 'released')), 'every reply is one the pod\'s own parser reads (the wire\'s closed lists), every log word one of the closed log words');
-  const retried = mutant("    if (memory.unknown.has(who)) return Object.freeze({ ...say('maybe'), log: 'maybe' });   // its earlier send may be the one that landed\n", '', 'the unknown resend told not-staged');
-  const rm = retried.memoryOf(); retried.afterAnswer(rm, R, row, null, T0);
-  ok(!same(W.parseReply(retried.afterAnswer(rm, R, row, 422, T0 + 5).reply), { state: 'maybe' }), 'RED: an unknown row\'s 422 worded «not-staged» (a pod told «failed» whose release may have landed)');
+  const retried = mutant("    if (own && memory.unknown.has(who)) return Object.freeze({ ...say('maybe'), log: 'maybe' });   // its earlier send may be the one that landed\n", '', 'the unknown resend told not-staged');
+  const rm = retried.memoryOf(); const r1 = retried.decide(rm, R, { ok: true, who: 'ada', id: R.id, t: T0 }, T0); retried.afterAnswer(rm, R, r1.act, null, T0, r1.sentAt);
+  const r2 = retried.decide(rm, R, { ok: true, who: 'ada', id: R.id, t: T0 + 5 }, T0 + 5);
+  ok(!same(W.parseReply(retried.afterAnswer(rm, R, r2.act, 422, T0 + 5, r2.sentAt).reply), { state: 'maybe' }), 'RED: an unknown row\'s 422 worded «not-staged» (a pod told «failed» whose release may have landed)');
 }
 
 console.log('§4 THE ACT — the record and its row ONLY');
@@ -130,6 +168,10 @@ console.log('§4 THE ACT — the record and its row ONLY');
   ok(P.pointerToken('example.test/built-for') === 'example.test~1built-for' && P.pointerToken('a~/b') === 'a~0~1b', 'r6845 (e): the mark\'s name ESCAPED as a JSON Pointer token — a name with a slash proves it («/» → «~1», «~» → «~0», in that order)');
   let threw = false; try { P.actOf({ ...R, ns: '../x' }, row); } catch { threw = true; }
   ok(threw, 'a namespace off its pattern never reaches a path (thrown)');
+  const slash = mutant("const BUILT_FOR = 'vibespace-built-for';", "const BUILT_FOR = 'example.test/built-for';", 'a mark with a slash');
+  ok(JSON.parse(slash.actOf(R, row).body)[1].path === '/spec/template/metadata/annotations/example.test~1built-for', 'r6930 F5: the act USES the pointer escape — a mark with a slash reaches the path as «~1»', JSON.parse(slash.actOf(R, row).body)[1]);
+  const noEsc = M.load(REL, anchored(anchored(SRC, "const BUILT_FOR = 'vibespace-built-for';", "const BUILT_FOR = 'example.test/built-for';", 'a mark with a slash'), '${pointerToken(BUILT_FOR)}', '${BUILT_FOR}', 'the act without the escape'), 'noesc');
+  ok(JSON.parse(noEsc.actOf(R, row).body)[1].path !== '/spec/template/metadata/annotations/example.test~1built-for', 'RED (r6930 F5): an act without the escape puts the slash raw into the path (another path than the mark\'s)');
   const noTest = mutant("      { op: 'test', path: '/spec/paused', value: true },\n", '', 'the act without its first test');
   ok(noTest.actOf(R, row).body !== act.body, 'RED: an act without its «paused is true» test');
 }

@@ -86,8 +86,9 @@ function recordOf(text) {
 function rowOf(record, who) { return (record && record.rows.find((x) => x.who === who)) || null; }
 
 /** THE SERVICE's MEMORY — for ONE target id: the rows released, the rows «sent, outcome unknown», the last time accepted per
- *  row, the times of its successful acts (the ceiling). A new id (the owner's next target) starts it empty; so does a
- *  restart of the service (it keeps no file). */
+ *  row, and the acts ON THE WIRE for the ceiling (r6930 F2: each send counts from the moment it is sent — in flight, answered
+ *  200 or of an unknown outcome — and leaves the count only when the platform's answer says it did NOT land). A new id (the
+ *  owner's next target) starts it empty; so does a restart of the service (it keeps no file). */
 function memoryOf() { return { id: null, released: new Set(), unknown: new Set(), last: new Map(), acts: [] }; }
 function forTarget(memory, record) {
   if (memory.id !== record.id) { memory.id = record.id; memory.released.clear(); memory.unknown.clear(); memory.last.clear(); memory.acts.length = 0; }
@@ -113,10 +114,11 @@ function decide(memory, record, proven, now) {
   if (memory.released.has(row.who)) return say('released');
   if (record.rate) {
     const from = now - record.rate.minutes * 60000;
-    while (memory.acts.length && memory.acts[0] <= from) memory.acts.shift();
+    while (memory.acts.length && memory.acts[0].at <= from) memory.acts.shift();
     if (memory.acts.length >= record.rate.n) return say('held');
   }
-  return Object.freeze({ act: row });
+  memory.acts.push({ at: now, who: row.who });   // r6930 F2: counted while it is on the wire
+  return Object.freeze({ act: row, sentAt: now });
 }
 
 /** a JSON Pointer's reference token (RFC 6901): «~» → «~0», «/» → «~1» */
@@ -138,21 +140,26 @@ function actOf(record, row) {
 
 /** THE PLATFORM's ANSWER → the closed reply and the log word, the memory marked. `status` is the HTTP status, or null for no
  *  answer (a timeout, a cut, a refused connection). Every status but 200 is «not released». */
-function afterAnswer(memory, record, row, status, now) {
-  forTarget(memory, record);
+function afterAnswer(memory, record, row, status, now, sentAt = null) {
+  // r6930 F1: a reply is marked ONLY into the memory of ITS OWN target — an act in flight under the record read at its start
+  // never moves the memory back to that old target (the new target's released set, last times and count stay whole)
+  const own = memory.id === record.id;
   const who = row.who;
+  const notLanded = () => { if (!own) return; const i = memory.acts.findIndex((x) => x.who === who && x.at === sentAt); if (i >= 0) memory.acts.splice(i, 1); };   // F2: it leaves the count
   if (status === 200) {
-    memory.released.add(who); memory.unknown.delete(who); memory.acts.push(now);
+    if (own) { memory.released.add(who); memory.unknown.delete(who); }   // its send was counted when it left
     return Object.freeze({ ...say('released'), log: 'released' });
   }
   if (status === null || (Number.isInteger(status) && status >= 500)) {   // sent; it may have landed: the row's next ask sends it again
-    memory.unknown.add(who);
+    if (own) memory.unknown.add(who);
     return Object.freeze({ ...say('maybe'), log: 'maybe' });
   }
   if (status === 422) {   // a test failed: not held, another id, or the fence said no — never retried by the service
-    if (memory.unknown.has(who)) return Object.freeze({ ...say('maybe'), log: 'maybe' });   // its earlier send may be the one that landed
+    notLanded();
+    if (own && memory.unknown.has(who)) return Object.freeze({ ...say('maybe'), log: 'maybe' });   // its earlier send may be the one that landed
     return Object.freeze({ ...refused('not-staged'), log: 'not-staged' });
   }
+  notLanded();
   if (status === 404) return Object.freeze({ ...refused('gone'), log: 'gone' });
   if (status === 429) return Object.freeze({ ...say('held'), log: 'held' });   // the platform's own pacing: ask again
   return Object.freeze({ ...refused('closed'), log: 'closed' });   // 403 (the grant is off), 401 (the credential), any other: not released

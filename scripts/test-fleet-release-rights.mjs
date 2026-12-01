@@ -62,18 +62,18 @@ console.log('§1 THE ONE RULE — the renderer\'s Role over many lists');
   ok(!P.rightsOf({ id: '2026-12-a', ns: 'fleet-users', rows: [] }, names).ok, 'zero names: no Role at all');
   // reds: each planted widening is named by the judge
   const base = rendered[1].role;
-  const planted = [
-    ['a read verb', { ...base, rules: [{ ...base.rules[0], verbs: ['patch', 'get'] }] }],
-    ['a list verb', { ...base, rules: [{ ...base.rules[0], verbs: ['list'] }] }],
-    ['an empty name list', { ...base, rules: [{ ...base.rules[0], resourceNames: [] }] }],
-    ['no name list', { ...base, rules: [{ apiGroups: ['apps'], resources: ['deployments'], verbs: ['patch'] }] }],
-    ['secrets', { ...base, rules: [{ ...base.rules[0], resources: ['secrets'] }] }],
-    ['a subresource', { ...base, rules: [{ ...base.rules[0], resources: ['deployments/scale'] }] }],
-    ['a second rule', { ...base, rules: [base.rules[0], { apiGroups: [''], resources: ['configmaps'], verbs: ['patch'], resourceNames: ['x'] }] }],
-    ['a ClusterRole', { ...base, kind: 'ClusterRole' }],
+  const planted = [   // r6930 F5: each caught for ITS OWN reason, by name
+    ['a read verb', { ...base, rules: [{ ...base.rules[0], verbs: ['patch', 'get'] }] }, /^verbs \["patch","get"\]/],
+    ['a list verb', { ...base, rules: [{ ...base.rules[0], verbs: ['list'] }] }, /^verbs \["list"\]/],
+    ['an empty name list', { ...base, rules: [{ ...base.rules[0], resourceNames: [] }] }, /^no resourceNames/],
+    ['no name list', { ...base, rules: [{ apiGroups: ['apps'], resources: ['deployments'], verbs: ['patch'] }] }, /^no resourceNames/],
+    ['secrets', { ...base, rules: [{ ...base.rules[0], resources: ['secrets'] }] }, /^resources \["secrets"\]/],
+    ['a subresource', { ...base, rules: [{ ...base.rules[0], resources: ['deployments/scale'] }] }, /^resources \["deployments\/scale"\]/],
+    ['a second rule', { ...base, rules: [base.rules[0], { apiGroups: [''], resources: ['configmaps'], verbs: ['patch'], resourceNames: ['x'] }] }, /^2 rules/],
+    ['a ClusterRole', { ...base, kind: 'ClusterRole' }, /^kind ClusterRole/],
   ];
-  const missed = planted.filter(([, o]) => widenings(o).length === 0).map(([n]) => n);
-  ok(missed.length === 0, `RED: each of ${planted.length} planted widenings (a read verb, a list verb, an empty or absent name list, secrets, a subresource, a second rule, a ClusterRole) is named by the judge`, missed);
+  const missed = planted.filter(([, o, re]) => !widenings(o).some((w) => re.test(w))).map(([n, o]) => `${n}: ${widenings(o).join(' | ') || 'nothing named'}`);
+  ok(missed.length === 0, `RED: each of ${planted.length} planted widenings is named by the judge for ITS OWN reason (a read verb, a list verb, an empty or absent name list, secrets, a subresource, a second rule, a ClusterRole)`, missed);
 }
 
 console.log('§2 THE STANDING FILES — only the kinds named, in the JSON form');
@@ -149,6 +149,8 @@ console.log('§6 THE SCRIPT\'s TEXT');
   ok(/rejectUnauthorized: true/.test(code) && /\bca\b/.test(code) && /res\.resume\(\)/.test(code) && !/follow-?redirects|location/i.test(code), 'TLS verification ON with the mounted CA; the answer\'s body discarded unread; no redirect followed');
   ok((code.match(/req\.url !== W\.PATH/g) || []).length === 1 && !/\/health|\/ready|\/live|\/metrics/.test(code), 'r6845 (c): ONE route — no health, readiness or metrics route');
   ok(!/readFileSync|writeFile|appendFile|mkdir/.test(code), 'no file written and no synchronous read on the request road');
+  const maxC = /maxConnections: (\d+),/.exec(code), perS = /perSourceSockets: (\d+),/.exec(code);
+  ok(/server\.maxConnections = o\.maxConnections;/.test(code) && !!maxC && Number(maxC[1]) >= 1 && Number(maxC[1]) <= 256 && !!perS && Number(perS[1]) >= 1 && Number(perS[1]) <= 16, 'r6930 F3: the server\'s own bound on open connections, a small stated number, and a few at once a remote address', { maxConnections: maxC && maxC[1], perSourceSockets: perS && perS[1] });
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
