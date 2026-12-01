@@ -68,6 +68,25 @@ function dirCacheArgs(row) {
   return ['--dir-cache-time', d.ttl, ...(d.poll ? ['--poll-interval', d.poll] : [])];
 }
 
+/** THE REQUEST-RATE CAP IS A ROW FACT too (B-edbe, the owner's word for OneDrive, 主开发 r7284): `rate: {tps, burst}` →
+ *  rclone's `--tpslimit` (v1.69.3: «Limit transactions per second to this number» — for an HTTP backend «an HTTP
+ *  PUT/GET/POST/etc and its response»: EVERY transaction of that mount's process, listings, reads, uploads, the poll) and
+ *  `--tpslimit-burst` («rclone can save up some transactions from when it was idle giving a burst of up to the parameter
+ *  supplied»). A row that declares none: no cap (rclone's default, unlimited). → null | `{tps, burst, ok, why}` */
+function rateOf(row) {
+  const r = row && row.rate;
+  if (!r) return null;
+  const tps = Number(r.tps), burst = Number(r.burst);
+  if (!(tps > 0)) return { tps: r.tps, burst: r.burst, ok: false, why: `tps ${r.tps} is not a positive number` };
+  if (!(Number.isInteger(burst) && burst >= 1)) return { tps, burst: r.burst, ok: false, why: `burst ${r.burst} is not a whole number ≥ 1` };
+  return { tps, burst, ok: true, why: '' };
+}
+/** The argv cells of the cap — the ONE place `--tpslimit` / `--tpslimit-burst` are written (none for a row without a sound cell). */
+function rateArgs(row) {
+  const r = rateOf(row);
+  return r && r.ok ? ['--tpslimit', String(r.tps), '--tpslimit-burst', String(r.burst)] : [];
+}
+
 /** The argv as ONE POSIX shell line (the ssh-host mount runs through `sh -c` on the user's machine): every word
  *  single-quoted, a `'` inside it as `'\''` — sh hands rclone exactly these words, whatever a path or a name holds. */
 const shellWords = (argv) => argv.map((w) => `'${String(w).replace(/'/g, `'\\''`)}'`).join(' ');
@@ -140,7 +159,7 @@ function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 1
       '--buffer-size', '16M',
       '--timeout', '60s', '--contimeout', '15s',
       '--low-level-retries', '10', '--retries', '3',
-      ...dirCacheArgs(row),
+      ...dirCacheArgs(row), ...rateArgs(row),   // B-edbe: the hub's cached mount — a OneDrive storage, its CHILD (the caller hands the parent's row) and a read-only one all pass here
       '--log-level', LOG_LEVEL);
     if (hasFlag('vfs-fast-fingerprint')) args.push('--vfs-fast-fingerprint');
     if (hasFlag('vfs-read-ahead')) args.push('--vfs-read-ahead', '128M');
@@ -154,4 +173,4 @@ function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 1
 }
 
 module.exports = { CHANGE_NOTIFY_BACKENDS, DIR_CACHE_DEFAULT, LOG_LEVEL, LOG_ROTATE_BYTES, RC_DIR, MOUNT_SUBS, SSH_HOST_WEBDAV_ROW,
-  durationMs, dirCacheOf, dirCacheArgs, rcSocketPath, shellWords, rcloneMountArgs };
+  durationMs, dirCacheOf, dirCacheArgs, rateOf, rateArgs, rcSocketPath, shellWords, rcloneMountArgs };

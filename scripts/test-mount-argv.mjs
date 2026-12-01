@@ -81,10 +81,11 @@ try {
     { id: 'gdc', name: 'gdc', parentId: 'gd', remotePath: 'Shared' }, { id: 's3p', name: 's3p', type: 's3', bucket: 'b' },
     { id: 's3c', name: 's3c', parentId: 's3p', bucket: 'c' }, { id: 'rs3', name: 'rs3', type: 'rclone', rcloneType: 's3' },
     { id: 'rlo', name: 'rlo', type: 'rclone', rcloneType: 'local' }, { id: 'ro', name: 'ro', type: 'webdav', mode: 'ro' },
+    { id: 'odc', name: 'odc', parentId: 'od', remotePath: 'Docs' }, { id: 'odro', name: 'odro', type: 'onedrive', mode: 'ro' },   // B-edbe: a OneDrive CHILD, a read-only OneDrive
   ]);
   const od = argvOf(mgr, 'od');
-  const moved = FIXTURE.slice(); moved.splice(moved.indexOf('--dir-cache-time'), 2, '--dir-cache-time', '5m', '--poll-interval', '1m');
-  ok(JSON.stringify(od) === JSON.stringify(moved), '① onedrive: every production token identical, only --dir-cache-time 30s → 5m and + --poll-interval 1m', JSON.stringify(od));
+  const moved = FIXTURE.slice(); moved.splice(moved.indexOf('--dir-cache-time'), 2, '--dir-cache-time', '1h', '--poll-interval', '1m', '--tpslimit', '2', '--tpslimit-burst', '20');
+  ok(JSON.stringify(od) === JSON.stringify(moved), '① onedrive: every production token identical, only --dir-cache-time 30s → 1h (B-edbe; 5m before), + --poll-interval 1m, + the cap --tpslimit 2 --tpslimit-burst 20 (B-edbe)', JSON.stringify(od));
   ok(cell(argvOf(mgr, 'od', { rcSocket: null }), '--log-level') === 'NOTICE' && !od.includes('--log-file'), '① --log-level stays NOTICE (the owner\'s log volume), no --log-file (stdio append)');
   mgr._getSetting = (k) => (k === 'mounts.vfsCacheMaxSizeGB' ? 25 : undefined);
   ok(cell(argvOf(mgr, 'od'), '--vfs-cache-max-size') === '25G', '① the cache budget setting still reaches the argv');
@@ -103,13 +104,33 @@ try {
     return bad;
   });
   ok(census(PROV.rows).length === 0, `② every rclone row declares dirCache, poll < ttl, poll only on a ChangeNotify row (${PROV.rows.length} rows)`, census(PROV.rows).join('; '));
-  ok(['onedrive', 'drive'].every((id) => JSON.stringify(PROV.byId[id].dirCache) === '{"ttl":"5m","poll":"1m"}'), '② onedrive + drive = {5m, 1m} (rclone\'s own defaults for a polling backend)');
+  ok(JSON.stringify(PROV.byId.onedrive.dirCache) === '{"ttl":"1h","poll":"1m"}' && JSON.stringify(PROV.byId.drive.dirCache) === '{"ttl":"5m","poll":"1m"}', '② onedrive = {1h, 1m} (B-edbe, the owner\'s word); drive = {5m, 1m} (rclone\'s own defaults for a polling backend — unchanged)');
   ok(PROV.rows.filter((r) => r.rclone !== false && !['onedrive', 'drive'].includes(r.id)).every((r) => JSON.stringify(r.dirCache) === '{"ttl":"30s"}'), '② every other rclone row = {ttl: 30s}, no poll');
-  for (const [id, ttl, poll] of [['od', '5m', '1m'], ['gd', '5m', '1m'], ['s3p', '30s', null], ['rlo', '30s', null], ['ro', '30s', null]]) {
+  for (const [id, ttl, poll] of [['od', '1h', '1m'], ['gd', '5m', '1m'], ['s3p', '30s', null], ['rlo', '30s', null], ['ro', '30s', null]]) {
     const a = argvOf(mgr, id);
     ok(cell(a, '--dir-cache-time') === ttl && cell(a, '--poll-interval') === poll, `② ${id}: --dir-cache-time ${ttl}${poll ? ' --poll-interval ' + poll : ', no --poll-interval'}`, JSON.stringify(a));
   }
   ok(A.dirCacheOf({}).ttl === '30s' && A.dirCacheOf({ dirCache: { ttl: '5m', poll: '5m' } }).ok === false && A.dirCacheOf({ dirCache: { ttl: 'soon' } }).ok === false, '② the judge: an undeclared row = 30s; poll = ttl is refused; a non-duration is refused');
+
+  console.log('②b the request-rate cap is a row fact too (B-edbe — the owner\'s word for OneDrive, 主开发 r7284)');
+  // THE TABLE, pinned whole: every rclone row's [ttl, poll, tps, burst] as THE builder writes them — only OneDrive moved
+  const tableOf = (AA, rows) => Object.fromEntries(rows.filter((r) => r.rclone !== false).map((r) => {
+    let a = []; try { a = AA.rcloneMountArgs({ row: r, remote: 'VS:', mountpoint: '/m', cacheDir: '/c' }); } catch (e) { a = ['THREW', String(e && e.message)]; }
+    return [r.id, [cell(a, '--dir-cache-time'), cell(a, '--poll-interval'), cell(a, '--tpslimit'), cell(a, '--tpslimit-burst')]];
+  }));
+  const WANT = Object.fromEntries(PROV.rows.filter((r) => r.rclone !== false).map((r) => [r.id, r.id === 'onedrive' ? ['1h', '1m', '2', '20'] : r.id === 'drive' ? ['5m', '1m', null, null] : ['30s', null, null, null]]));
+  const T = tableOf(A, PROV.rows);
+  ok(JSON.stringify(T) === JSON.stringify(WANT) && Object.keys(WANT).length >= 6, `②b THE TABLE (${Object.keys(WANT).length} rclone rows): onedrive 1h · 1m · 2 · 20; drive 5m · 1m, no cap; every other row 30s, no poll, no cap — no other row moved`, JSON.stringify(T));
+  ok(JSON.stringify(PROV.byId.onedrive.rate) === '{"tps":2,"burst":20}' && PROV.rows.filter((r) => r.id !== 'onedrive').every((r) => r.rate === undefined), '②b ONE place: the onedrive row\'s `rate: {tps: 2, burst: 20}`; no other row declares one');
+  // every road of a OneDrive mount carries both cells: the hub's MountManager._mountArgv → rcloneMountArgs (its cached-mount branch)
+  // for the storage itself, a CHILD (the manager hands it its PARENT's row) and a read-only one
+  const rateCells = (a) => [cell(a, '--tpslimit'), cell(a, '--tpslimit-burst'), cell(a, '--dir-cache-time'), cell(a, '--poll-interval')].join(' ');
+  const roads = { od: argvOf(mgr, 'od'), odc: argvOf(mgr, 'odc'), odro: argvOf(mgr, 'odro') };
+  ok(Object.values(roads).every((a) => rateCells(a) === '2 20 1h 1m') && roads.odro.includes('--read-only') && !roads.od.includes('--read-only'),
+    '②b every road of a OneDrive mount carries the cap and the cache — the storage, its CHILD (parentId, no type: its parent\'s row) and a READ-ONLY one, each through MountManager._mountArgv → rcloneMountArgs', JSON.stringify(Object.fromEntries(Object.entries(roads).map(([k, a]) => [k, rateCells(a)]))));
+  ok(['gd', 'gdc', 's3p', 'rlo', 'ro'].every((id) => !argvOf(mgr, id).includes('--tpslimit')), '②b no cap on Google Drive, its child, s3, a raw rclone record or webdav');
+  ok(A.rateOf({}) === null && A.rateOf({ rate: { tps: 0, burst: 20 } }).ok === false && A.rateOf({ rate: { tps: 2, burst: 1.5 } }).ok === false && A.rateArgs({ rate: { tps: -1, burst: 20 } }).length === 0 && A.rateArgs({ rate: { tps: 0.5, burst: 1 } }).join(' ') === '--tpslimit 0.5 --tpslimit-burst 1',
+    '②b the judge: no cell ⇒ no cap; a tps ≤ 0 or a burst not a whole number ≥ 1 ⇒ refused and nothing written; a sound cell ⇒ its two flags');
 
   console.log('③ the s3 flag only on an s3 backend; a child builds from its parent\'s row');
   for (const id of ['od', 'gd', 'rlo', 'ro']) ok(!argvOf(mgr, id).includes(S3F), `③ ${id}: no s3 flag`);
@@ -162,7 +183,7 @@ try {
     return CELLS.some((c) => cell(hub, c) !== cell(dev, c));
   }).map((r) => r.id);
   ok(drift.length === 0, '⑤ for the same row, the hub and the device shapes carry the same dirCache + rc cells', drift.join());
-  const FLAGS = ['--dir-cache-time', '--poll-interval', '--vfs-cache-mode', '--log-level', '--rc-addr', '--cache-dir', '--vfs-cache-max-size', '--attr-timeout'];
+  const FLAGS = ['--dir-cache-time', '--poll-interval', '--vfs-cache-mode', '--log-level', '--rc-addr', '--cache-dir', '--vfs-cache-max-size', '--attr-timeout', '--tpslimit', '--tpslimit-burst'];
   const codeOf = (f) => fs.readFileSync(path.join(REPO, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
   const strays = ['src/mounts.js', 'src/device-mount.js'].flatMap((f) => FLAGS.filter((fl) => codeOf(f).includes(`'${fl}'`)).map((fl) => `${f} ${fl}`));
   ok(strays.length === 0, '⑤ no mount flag literal in src/mounts.js or src/device-mount.js — only src/mount-argv.js writes them', strays.join(', '));
@@ -207,10 +228,20 @@ try {
   console.log('⑧ patched-copy controls');
   const MC = mutantCopies('mount-argv', REPO);
   const odSrc = fs.readFileSync(path.join(REPO, 'src/mount-providers/onedrive.js'), 'utf8');
-  const POLL = "dirCache: { ttl: '5m', poll: '1m' }";
+  const POLL = "dirCache: { ttl: '1h', poll: '1m' }";
   ok(odSrc.split(POLL).length === 2, '⑧ control anchor: the onedrive dirCache cell exists once');
-  const odMut = require(MC.write('src/mount-providers/onedrive.js', editAnchor(odSrc, POLL, "dirCache: { ttl: '30s', poll: '1m' }", "src/mount-providers/onedrive.js"), 'poll'));
-  ok(census([odMut]).length === 1, '⑧ NEGATIVE CONTROL: today\'s 30 s under the 1 m poll (poll ≥ ttl) ⇒ the census is red', census([odMut]).join());
+  const odMut = require(MC.write('src/mount-providers/onedrive.js', editAnchor(odSrc, POLL, "dirCache: { ttl: '1m', poll: '1m' }", "src/mount-providers/onedrive.js"), 'poll'));
+  ok(census([odMut]).length === 1, '⑧ NEGATIVE CONTROL: a cache no longer than its poll (1m under a 1 m poll) ⇒ the census is red (the file\'s rule: poll < ttl)', census([odMut]).join());
+  // B-edbe's reds: the cap on EVERY row (a builder copy) ⇒ the table moves; the onedrive row WITHOUT its cap ⇒ its roads lack it
+  const argvSrc = fs.readFileSync(path.join(REPO, 'src/mount-argv.js'), 'utf8');
+  const RATE_CALL = '...dirCacheArgs(row), ...rateArgs(row),';
+  const capAll = require(MC.write('src/mount-argv.js', editAnchor(argvSrc, RATE_CALL, "...dirCacheArgs(row), '--tpslimit', '2', '--tpslimit-burst', '20',", 'src/mount-argv.js'), 'capall'));
+  const Tall = tableOf(capAll, PROV.rows);
+  ok(JSON.stringify(Tall) !== JSON.stringify(WANT) && Tall.drive && Tall.drive[2] === '2', '⑧ NEGATIVE CONTROL: the cap written on every row (a copy of the builder) ⇒ the pinned table is red (drive gets 2 · 20)', JSON.stringify(Tall.drive));
+  const RATE_CELL = '  rate: { tps: 2, burst: 20 },\n';
+  const noCap = require(MC.write('src/mount-providers/onedrive.js', editAnchor(odSrc, RATE_CELL, '', 'src/mount-providers/onedrive.js'), 'nocap'));
+  const Tno = tableOf(A, [noCap]);
+  ok(Tno.onedrive && Tno.onedrive[2] === null && JSON.stringify(Tno.onedrive) !== JSON.stringify(WANT.onedrive), '⑧ NEGATIVE CONTROL: the onedrive row without its cap (a copy) ⇒ its argv lacks --tpslimit — the table is red', JSON.stringify(Tno.onedrive));
   const mSrc = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
   const EFF = 'const conn = this._connOf(m), row = rowFor(this, m);';
   const OPEN = "const fd = fs.openSync(f, 'a');";

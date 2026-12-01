@@ -7,7 +7,15 @@ const i18nKey = (s) => s; // extraction marker (scripts/i18n-extract.mjs) — th
 
 module.exports = {
   id: 'onedrive',
-  dirCache: { ttl: '5m', poll: '1m' },   // rclone's own defaults for a ChangeNotify backend: listings kept 5 min, changes polled each minute (poll < ttl)
+  // B-edbe (the owner's word «同意，两项都加», 主开发 r7281 / r7284 — a scan by one agent drew the provider's throttle within minutes,
+  // then minutes of very slow listings): the STARTING values, in this ONE place (the coordinator's measured run after the release
+  // may move them here). Listings kept an HOUR: OneDrive polls (ChangeNotify), so a change made elsewhere still shows within the
+  // poll's minute and a folder read again within the hour costs no call (poll < ttl). The cap: rclone --tpslimit / --tpslimit-burst
+  // (src/mount-argv.js rateArgs) counts EVERY HTTP transaction of this mount's process — listings, each read chunk, each upload
+  // chunk, the poll's own calls; twenty saved up while idle keep an ordinary folder open instant; a bulk copy of many SMALL files
+  // runs at about one file a second (a large file is not slowed)
+  dirCache: { ttl: '1h', poll: '1m' },
+  rate: { tps: 2, burst: 20 },
   oauth: 'microsoft',
   rcloneType: 'onedrive',
   oauthBacked: () => true,
