@@ -109,13 +109,20 @@ console.log('§6 the seed (the wire\'s form) and the adopt');
 {
   const crypto = require('node:crypto');
   const W = require(path.join(ROOT, 'src/pod-release-wire.js'));
-  const seed = crypto.randomBytes(32).toString('base64'), URL = 'http://releaser.rollout-system.svc:8080/v1/release';   // made up; the seed made at run time
+  const seed = crypto.randomBytes(32).toString('base64'), URL = 'http://releaser.rollout-system.svc:8080';   // made up (an ORIGIN: the wire's fixed path is the pod's); the seed made at run time
   const txt = P.seedValuesText({ url: URL, key: seed }), parsed = JSON.parse(txt);
   ok(parsed.podRelease.url === URL && parsed.podRelease.key === seed && Object.keys(parsed).length === 1 && Object.keys(parsed.podRelease).length === 2, 'the values text: exactly { podRelease: { url, key } } — the file the runner writes 0600 and hands Helm by -f');
   for (const [k, u, re] of [['not a seed', URL, /44-character base64/], [seed.slice(0, 43) + 'B=', URL, /44-character base64/], [seed, 'http://user@releaser/x', /no user part/], [seed, 'ftp://releaser/x', /http or https/], [seed, 'http://' + 'a'.repeat(200), /at most 200/]]) {
     const m = threw(() => P.seedValuesText({ url: u, key: k }));
     ok(re.test(m || '') && !(m || '').includes(seed), `a bad pair is refused, naming the field and never the seed (${re})`, m);
   }
+  for (const u of [URL + '/v1/release', URL + '/?x=1', URL + '/#y', 'http://Releaser.rollout-system.svc:8080', 'http://releaser:80', 'https://releaser:443', 'http://releaser:08080', 'http://010.1.1.1', 'http://xn--zz.svc', 'http://releaser:65536']) {
+    const m = threw(() => P.seedValuesText({ url: u, key: seed }));
+    ok(/http or https ORIGIN/.test(m || '') && !(m || '').includes(seed), `an address the pod would read as no road is refused BEFORE anything is written: ${u}`, m);
+  }
+  ok(P.seedValuesText({ url: URL + '/', key: seed }, { parseRoad: () => ({}) }).includes(URL + '/') && P.seedValuesText({ url: 'http://10.0.0.7:8080', key: seed }, { parseRoad: null }).includes('10.0.0.7'), 'an origin with one trailing slash and a dotted address pass');
+  const judged = []; const m2 = threw(() => P.seedValuesText({ url: URL, key: seed }, { parseRoad: (v) => { judged.push(v.url); return null; } }));
+  ok(/own model reads this address and seed as no road/.test(m2 || '') && judged.join() === URL && !(m2 || '').includes(seed), 'THE POD IS THE JUDGE: where the pod\'s model carries its parser, a road it refuses is refused here too, before anything is written', m2);
   const row = P.recordRow({ who: 'ada', deployment: 'vibespace-ada', seed }, crypto);
   ok(row.pub === W.publicOfSeed(seed, crypto) && W.KEY_RE.test(row.pub) && Object.keys(row).join() === 'who,deployment,pub' && !JSON.stringify(row).includes(seed), 'the record\'s row: the name, the Deployment and the public half through the WIRE\'s own publicOfSeed — never the seed');
   ok(P.keyNeeded({ hasKey: false }) && P.keyNeeded({}) && !P.keyNeeded({ hasKey: true }), 'a seed is minted only where the stored values carry none');

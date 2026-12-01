@@ -19,6 +19,10 @@ so this pod gets none. Switch to the volume form (presets.volume=true, deploy/RE
 NOTE: this release is HELD (rollout.hold, row B-079b): its pod takes a staged template only when it is released. Never
 `kubectl rollout restart` (refused on a held Deployment) nor `kubectl rollout status` (it never returns on a held release).
 {{- end }}
+{{- if and $vol $pr.url }}
+NOTE: the release road's address is judged by the pod itself (row B-079b): it reads any form but an http or https origin
+written as its platform writes it back as no road, and then stays on the by-hand road. The chart refuses what a pattern sees.
+{{- end }}
 {{- if and (not $vol) (or $pu.generation $pr.url) }}
 NOTE: presets.volume=false — this release has no override file, so its pod cannot ask the release service and stays on the
 by-hand road (its staged mark and the road's field are not rendered).

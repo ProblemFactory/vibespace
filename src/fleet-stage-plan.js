@@ -10,6 +10,7 @@
 // WAITING FOR ITS LINE: the open (the record, the access rule and its proofs — unit K4's ONE renderer, imported when it stands).
 
 const W = require('./pod-release-wire.js');
+const MODEL = require('./pod-update-model.js');   // the pod's own model: its parseRoad (unit K2) judges the road where the tree carries it
 
 /** the pod-template annotation the chart renders (unit K3) — the release service's plan takes the SAME string */
 const BUILT_FOR = 'vibespace-built-for';
@@ -136,15 +137,22 @@ function releaseArgv({ deployment, namespace, id }) {
   return ['patch', 'deployment', deployment, '-n', namespace, '--type', 'json', '-p', JSON.stringify(releasePatch(id))];
 }
 
-/** THE ADDRESS of the release service as the chart takes it: http or https, at most 200 characters, no user part */
-const urlOk = (u) => typeof u === 'string' && u.length <= 200 && /^https?:\/\/[^/@\s]+(\/\S*)?$/.test(u);
+/** THE ADDRESS of the release service: an ORIGIN, as strict as a pattern can be — the chart's own pattern, character for character
+ *  (deploy/helm/vibespace-user/templates/main.yaml $origin; scripts/test-fleet-release-chart.mjs holds the two equal): a lower-case
+ *  scheme and host (its last label not a number) or four decimal parts with no leading zero, a port only when not the scheme's own,
+ *  one optional «/»; no IPv6 literal and no internationalized name (the platform writes them back in its own form); at most 200. THE POD IS THE JUDGE (unit K2's
+ *  parseRoad: the string as written equals its parsed origin) — seedValuesText asks it too where the tree carries it. */
+const ORIGIN_SRC = '^https?://(?:(?:[a-z0-9_-]+\\.)*(?:[a-z_-][a-z0-9_-]*|[1-9][0-9]*[a-z_-][a-z0-9_-]*|0[a-wyz_-][a-z0-9_-]*|0[0-9]+[a-z_-][a-z0-9_-]*)\\.?|(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(?:\\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3})(?::(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9][0-9]|6[0-4][0-9][0-9][0-9]|[1-5][0-9][0-9][0-9][0-9]|[1-9][0-9]{0,3}|0))?/?$';
+const ORIGIN_RE = new RegExp(ORIGIN_SRC);
+const urlOk = (u) => typeof u === 'string' && u.length <= 200 && ORIGIN_RE.test(u) && !/^http:\/\/[^/]*:80\/?$/.test(u) && !/^https:\/\/[^/]*:443\/?$/.test(u) && !u.includes('xn--');
 /** a release needs a seed minted when its stored values carry none (`hasKey`, a boolean the runner reads; never the value) */
 const keyNeeded = (f) => !(f && f.hasKey === true);
 /** THE VALUES TEXT the runner writes (mode 0600) into its own private folder and hands Helm by `-f` — the ONLY way the seed travels:
  *  never an argument, never printed. JSON (a values file may be JSON). The seed's form is the wire's (KEY_RE). */
-function seedValuesText({ url, key }) {
-  if (!urlOk(url)) throw refusal('the release service\'s address is not an http or https address of at most 200 characters with no user part');
-  if (typeof key !== 'string' || !W.KEY_RE.test(key)) throw refusal('the seed is not the 44-character base64 of 32 bytes (its value is not shown)');
+function seedValuesText({ url, key }, { parseRoad = MODEL.parseRoad } = {}) {
+  if (!urlOk(url)) throw refusal('the release service\'s address is not an http or https ORIGIN of at most 200 characters, written as the pod reads it (a lower-case scheme and host, a port only when not the scheme\'s own, at most one trailing slash; no user part, path, query or fragment)');
+  if (typeof key !== 'string' || !W.KEY_RE.test(key) || !MODEL.KEY_RE.test(key)) throw refusal('the seed is not the 44-character base64 of 32 bytes (its value is not shown)');
+  if (typeof parseRoad === 'function' && !parseRoad({ url, key })) throw refusal('the pod\'s own model reads this address and seed as no road (its value is not shown)');
   return JSON.stringify({ podRelease: { url, key } }) + '\n';
 }
 /** THE RECORD's ROW of one release (unit K4's record shape: { who, deployment, pub }): `who` is the chart's VIBESPACE_INSTANCE_NAME
@@ -220,4 +228,4 @@ function closingBlock(f) {
 }
 
 module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
-  urlOk, keyNeeded, seedValuesText, recordRow, adoptArgv, adoptDiffOk };
+  ORIGIN_SRC, ORIGIN_RE, urlOk, keyNeeded, seedValuesText, recordRow, adoptArgv, adoptDiffOk };

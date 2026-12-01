@@ -100,7 +100,7 @@ import { scratch } from './scratch.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
-const ok = (c, n, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? '\n    ' + e : '')); } };
+const ok = (c, n, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)) : '')); } };   // a detail object printed as its JSON, never «[object Object]» (row 1914's red)
 
 const CHART = path.join(REPO, 'deploy/helm/vibespace-user');
 const BASE_SHA = 'b924041f';            // 2.369.199 — the last chart before the volume form
@@ -813,7 +813,7 @@ console.log('K the release road — the hold, the generation, the road\'s field,
 // from the integrator's box row at its tip.)
 {
   const UP = ['--is-upgrade'], HOLD = ['--set', 'rollout.hold=true'], GEN = ['--set', 'podUpdate.generation=2026-12-a'];
-  const KEY = Buffer.alloc(32, 7).toString('base64'), URL = 'http://releaser.rollout-system.svc:8080/v1/release';   // made up; the key built at run time
+  const KEY = Buffer.alloc(32, 7).toString('base64'), URL = 'http://releaser.rollout-system.svc:8080';   // made up — an ORIGIN (the wire's fixed path is the pod's to add); the key built at run time
   const PEER = { namespace: 'rollout-system', podLabels: { app: 'releaser' }, port: 8080 };
   const nameOf = (doc) => (doc.match(/^metadata:\n\s+name: (\S+)$/m) || [])[1];
   const OV = 'vibespace-alice-preset-override';
@@ -836,14 +836,23 @@ console.log('K the release road — the hold, the generation, the road\'s field,
   const pairErr = renderErr({ ...C, podRelease: { url: URL } }), keyErr = renderErr({ ...C, podRelease: { url: URL, key: 'not one line of base64 !' } });
   const userErr = renderErr({ ...C, podRelease: { url: 'http://someone@releaser.rollout-system.svc/v1/release', key: KEY } }), longErr = renderErr({ ...C, podRelease: { url: 'http://' + 'a'.repeat(200) + '/v1', key: KEY } });
   ok(/url and key are given together or not at all/.test(pairErr || '') && /podRelease\.key is the 44-character base64 of 32 bytes/.test(keyErr || '') && !(keyErr || '').includes('not one line of base64 !')
-    && /podRelease\.url is an http or https address/.test(userErr || '') && !(userErr || '').includes(KEY) && /podRelease\.url is an http or https address/.test(longErr || ''), 'a half pair, a key not of base64, a user part in the address and an address past 200 characters are REFUSED — the refusal names the field, never its bytes', { pairErr, keyErr, userErr, longErr });
-  ok(/podUpdate\.generation is a target's id/.test(renderErr({ ...C, podUpdate: { generation: 'Not An Id!' } }) || ''), 'a generation that is not a target id is refused');
+    && /podRelease\.url is an http or https ORIGIN/.test(userErr || '') && !(userErr || '').includes(KEY) && !(userErr || '').includes('someone') && /podRelease\.url is an http or https ORIGIN/.test(longErr || ''), 'a half pair, a key not of base64, a user part in the address and an address past 200 characters are REFUSED — the refusal names the field, never its bytes', { pairErr, keyErr, userErr, longErr });
+  const notOrigin = [URL + '/v1/release', URL + '/?x=1', URL + '/#y', 'http://releaser.rollout-system.svc:80', 'https://releaser.rollout-system.svc:443', 'http://Releaser.rollout-system.svc:8080', 'http://[::1]:8080'].map((u) => [u, renderErr({ ...C, podRelease: { url: u, key: KEY } })]);
+  ok(notOrigin.every(([, e]) => /podRelease\.url is an http or https ORIGIN/.test(e || '') && !(e || '').includes(KEY)), 'an address the pod reads as no road is REFUSED at render: a path (the wire\'s own), a query, a fragment, a default port written out, an upper-case host, an IPv6 literal', notOrigin.filter(([, e]) => !/podRelease\.url is an http or https ORIGIN/.test(e || '')).map(([u]) => u));
+  ok(!renderErr({ ...C, podRelease: { url: URL + '/', key: KEY } }) && !renderErr({ ...C, podRelease: { url: 'http://10.0.0.7:8080', key: KEY } }), 'an origin with one trailing slash and a dotted address render');
+  const badIds = ['Not An Id!', '2026-12-', '2026-12.', 'a'.repeat(41)].map((g) => [g, renderErr({ ...C, podUpdate: { generation: g } })]);
+  ok(badIds.every(([, e]) => /podUpdate\.generation is a target's id/.test(e || '')) && !renderErr({ ...C, podUpdate: { generation: 'a'.repeat(40) } }), 'a generation that is not a target\'s id is refused — a trailing dash, a trailing dot, 41 characters (40 render)', badIds.filter(([, e]) => !e).map(([g]) => g));
+  const badPeers = [{ ...PEER, port: 'abc' }, { ...PEER, port: 70000 }, { ...PEER, podLabels: {} }, { podLabels: PEER.podLabels, port: 8080 }].map((pe) => renderErr({ ...C, podRelease: { peer: pe } }));
+  ok(badPeers.every((e) => /podRelease\.peer is \{ namespace, podLabels/.test(e || '')), 'a peer with a port that is no number from 1 to 65535, with no labels or with no namespace is REFUSED at render by the field\'s name', badPeers);
   const polOn = { ...C, networkPolicy: { enabled: true } }, pol = render(CHART, polOn), peer = render(CHART, { ...polOn, podRelease: { peer: PEER } });
   const eg = (out) => docs(out).find((d) => /^kind: NetworkPolicy$/m.test(d) && /policyTypes: \[Egress\]/.test(d)) || '', de = lineDiff(eg(pol), eg(peer));
-  ok(!!eg(pol) && de.removed.length === 0 && de.added.length === 7 && de.added.some((l) => /^ {8}- namespaceSelector:$/.test(l)) && de.added.some((l) => /^ {10}podSelector:$/.test(l)) && de.added.some((l) => /- \{ protocol: TCP, port: 8080 \}/.test(l)), 'with the egress policy on and a peer: ONE entry, the namespace AND the pods\' labels in one to-entry, one TCP port', de);
+  const want = [/^ {4}- to: +# B-079b: the fleet's release service ONLY/, /^ {8}- namespaceSelector:$/, /^ {12}matchLabels: \{ kubernetes\.io\/metadata\.name: "rollout-system" \}$/, /^ {10}podSelector:$/, /^ {12}matchLabels:$/, /^ {14}app: releaser$/, /^ {6}ports:$/, /^ {8}- \{ protocol: TCP, port: 8080 \}$/];
+  ok(!!eg(pol) && de.removed.length === 0 && de.added.length === want.length && want.every((re, i) => re.test(de.added[i])), 'with the egress policy on and a peer: ONE entry, the namespace AND the pods\' labels in one to-entry, one TCP port — exactly these eight lines (the labels through toYaml: two)', de.added.join('\n'));
   ok(render(CHART, { ...C, podRelease: { peer: PEER } }) === def && JSON.stringify(notOv(peer).filter((d) => d !== eg(peer))) === JSON.stringify(notOv(pol).filter((d) => d !== eg(pol))), 'with the policy off the peer renders nothing; with it on nothing but the egress policy moves');
   const nv = { ...C, presets: { volume: false }, podUpdate: { generation: '2026-12-a' }, podRelease: { url: URL, key: KEY } }, nvOut = render(CHART, nv), nvUp = render(CHART, nv, [...UP, ...HOLD]);
-  ok(!/podStaged|podRelease/.test(nvOut) && !nvOut.includes(KEY) && /vibespace-built-for: "2026-12-a"/.test(depOf(nvOut)) && /^ {2}paused: true\b/m.test(depOf(nvUp)), 'presets.volume=false: no override file, so neither the mark nor the road\'s field renders anywhere — the template\'s generation and the hold still do');
+  ok(!docs(nvOut).some((d) => nameOf(d) === OV) && !/^\s*"?(podStaged|podRelease)"?\s*:/m.test(nvOut) && !/"(podStaged|podRelease)"\s*:/.test(nvOut) && !nvOut.includes(KEY) && /vibespace-built-for: "2026-12-a"/.test(depOf(nvOut)) && /^ {2}paused: true\b/m.test(depOf(nvUp)), 'presets.volume=false: no override file, so neither the mark nor the road\'s field renders anywhere (no such FIELD in any document) — the template\'s generation and the hold still do');
+  const mOff = { ...C, metrics: { enabled: false } }, dm = lineDiff(depOf(render(CHART, mOff)), depOf(render(CHART, mOff, GEN)));
+  ok(dm.removed.length === 0 && dm.added.length === 4 && dm.added.includes('      annotations:') && dm.added.some((l) => /^ {8}vibespace-built-for: "2026-12-a"/.test(l)) && dm.added.some((l) => /^ {12}- name: VIBESPACE_POD_GENERATION\b/.test(l)) && dm.added.includes('              value: "2026-12-a"'), 'with the metrics OFF a generation adds the annotations block of its own (its header and the one line) and the env — four lines', dm.added.join('\n'));
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

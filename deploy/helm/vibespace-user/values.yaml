@@ -45,19 +45,22 @@ rollout:
   # again (wanted); an upgrade typed WITHOUT it lifts the hold.
   hold: false
 podUpdate:
-  # generation: the target's id this release is STAGED for (lower-case letters, digits, dot, dash; 40 at most). One upgrade
-  # renders the env VIBESPACE_POD_GENERATION and the pod-template annotation vibespace-built-for (what a pod is BUILT from)
-  # and podStaged in this release's override fleet file (read live, no restart). Empty = nothing rendered.
+  # generation: the target's id this release is STAGED for (lower-case letters, digits, dot, dash; 40 at most; starting and
+  # ending in a letter or a digit). One upgrade renders the env VIBESPACE_POD_GENERATION and the pod-template annotation
+  # vibespace-built-for (what a pod is BUILT from) — both change the pod template, so WITHOUT rollout.hold the pod restarts
+  # at that upgrade — and podStaged in this release's override fleet file (that one read live, no restart). Empty = nothing.
   generation: ""
 podRelease:
-  # url + key (both or neither): this pod's road to the fleet's release service — the service's address and the pod's
+  # url + key (both or neither): this pod's road to the fleet's release service — the service's ORIGIN (http or https, a
+  # host and a port, no path: the pod is the judge and reads any other form as no road) and the pod's
   # signing seed, written ONLY into this release's override fleet file (never an env, never the Deployment). The owner's
   # stage command mints and writes them; nothing here is typed by hand. The seed: the 44-character base64 of 32 raw bytes
   # (the wire's own form, src/pod-release-wire.js).
   url: ""
   key: ""
   # peer (only where networkPolicy.enabled): { namespace, podLabels: {…}, port } — ONE extra egress entry toward the
-  # release service: its namespace AND its pods' labels in one entry, one TCP port. Empty = none.
+  # release service: its namespace AND its pods' labels in one entry, one TCP port. Empty = none; a peer without its
+  # namespace, with no labels or with a port that is not a number from 1 to 65535 is refused at render by the field's name.
   peer: {}
 
 # ephemeral-storage = what the pod writes OUTSIDE the home PVC: the container's

@@ -712,7 +712,7 @@ The folder mounts' FUSE program, the files service and the app system's own moun
 
 ## The release road: a pod asks for its own rebuild (optional, default off)
 
-Three values, all off by default: with them the chart renders today's objects byte for byte, and an upgrade with a release's
+Three values, all off by default: with them off the chart renders today's objects byte for byte, and an upgrade with a release's
 stored values (`--reuse-values`) renders as today. The workload stays a Deployment (one replica, Recreate).
 
 - `rollout.hold: true` renders `paused: true` on the Deployment — **on an upgrade only** (Helm's `.Release.IsUpgrade`: «true if
@@ -720,17 +720,28 @@ stored values (`--reuse-values`) renders as today. The workload stays a Deployme
   no pod). A held Deployment keeps its running pod while a new pod template is staged; the pod takes the template only when
   its Deployment is released. On a held release **never** run `kubectl rollout restart` (refused on a paused Deployment) or
   `kubectl rollout status` (it never returns while a template waits); «restart this pod» is a pod delete — and a pod deleted
-  while held comes back on the OLD template.
+  while held comes back on the OLD template. What a `helm rollback` does to the hold is NOT read here and is to try at the
+  acceptance: whether it renders the templates again or applies the chosen revision's stored objects, and so whether a
+  rollback to a revision made without the hold (the install, for one) releases a held Deployment. What is sure: a revision
+  made without the hold stores no `paused: true`.
 - `podUpdate.generation: <a target's id>` renders, in one upgrade, the pod's env `VIBESPACE_POD_GENERATION` and the
-  pod-template annotation `vibespace-built-for` (what a pod is BUILT from) and `podStaged` in this release's override fleet file
-  (read live, no restart).
+  pod-template annotation `vibespace-built-for` (what a pod is BUILT from) — both change the pod template, so WITHOUT
+  `rollout.hold` the pod restarts at that upgrade — and `podStaged` in this release's override fleet file (that one is read
+  live, no restart). An id that is not a target's own form (a trailing dash or dot, 41 characters) is refused at render.
 - `podRelease.url` + `podRelease.key` (both or neither; written by the owner's stage command, never typed by hand): this pod's
-  road to the fleet's release service — the service's address and the pod's signing seed (the 44-character base64 of 32 raw
-  bytes, the wire's form) — written ONLY into this release's
+  road to the fleet's release service — the service's ORIGIN (`http://releaser.rollout-system.svc:8080`: a scheme, a host, a
+  port; the wire's fixed path is the pod's to add) and the pod's signing seed (the 44-character base64 of 32 raw bytes, the
+  wire's form) — written ONLY into this release's
   override fleet file: never an env, never the Deployment. `podRelease.peer` (`{ namespace, podLabels, port }`), only where
   `networkPolicy.enabled`: ONE extra egress entry toward the release service — its namespace AND its pods' labels in one
-  entry, one TCP port. Name lookups need nothing more there: the egress policy's existing DNS entry admits port 53 to the pods of
-  every namespace (a resolver answering on a host-network or link-local address is admitted by no entry — read on the cluster).
+  entry, one TCP port (a peer without its namespace, with no labels or with a port that is not a number from 1 to 65535 is
+  refused at render by the field's name). Name lookups need nothing more there: the egress policy's existing DNS entry admits
+  port 53 to the pods of every namespace (a resolver answering on a private or link-local node address is admitted by no entry —
+  read on the cluster; one on a PUBLIC node address is admitted by the internet entry, on any port).
+- **The pod is the judge of the address.** The pod reads `podRelease.url` by its own parser: the string as written must be its
+  own origin (or that and one `/`) — any other form is no road, and the pod stays on the by-hand road. The chart refuses what a
+  pattern can see (an upper-case host, a default port written out, a path, a query, a fragment, a user part), and the owner's
+  stage command refuses the same forms, and a seed not of the wire's form, before it writes anything.
 
 **The next ordinary upgrade, a fact of this form.** A release's stored values keep `rollout.hold`, so after its pod was
 released, the next staging holds it again (wanted); an upgrade typed WITHOUT the hold lifts it — every pod with a staged

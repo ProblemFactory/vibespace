@@ -22,11 +22,25 @@
 {{- $pu := .Values.podUpdate | default dict -}}
 {{- $pr := .Values.podRelease | default dict -}}
 {{- $gen := toString ($pu.generation | default "") -}}
-{{- if and $gen (not (regexMatch "^[a-z0-9][a-z0-9.-]{0,39}$" $gen)) }}{{ fail "podUpdate.generation is a target's id: lower-case letters, digits, dot and dash, 40 at most" }}{{ end -}}
+{{- /* the generation's form IS the target's id (src/pod-update-model.js ID_RE; the wire's copy is equal): a mark the pod's idOf reads as
+     no id would stage the pod for nothing and, with the hold off, restart it for nothing (scripts/test-fleet-release-chart.mjs pins it) */ -}}
+{{- if and $gen (not (regexMatch "^[a-z0-9](?:[a-z0-9.-]{0,38}[a-z0-9])?$" $gen)) }}{{ fail "podUpdate.generation is a target's id: lower-case letters, digits, dot and dash, 40 at most, starting and ending in a letter or a digit" }}{{ end -}}
 {{- $prUrl := toString ($pr.url | default "") -}}
 {{- $prKey := toString ($pr.key | default "") -}}
 {{- if or (and $prUrl (not $prKey)) (and $prKey (not $prUrl)) }}{{ fail "podRelease: url and key are given together or not at all" }}{{ end -}}
-{{- if and $prUrl (or (gt (len $prUrl) 200) (not (regexMatch "^https?://[^/@\\s]+(/[^\\s]*)?$" $prUrl))) }}{{ fail "podRelease.url is an http or https address of at most 200 characters with no user part" }}{{ end -}}
+{{- /* the address is an ORIGIN and THE POD IS THE JUDGE (lane card-door-in-chat's unit K2, src/pod-update-model.js parseRoad): at most 200
+     characters, http or https, no user part, no path, no query, no fragment, and the string AS WRITTEN equal to its parsed origin (or
+     that origin and one «/»); the pod reads any other form as no road. A pattern cannot run that parser, so this one is as strict as a
+     pattern can be: a lower-case scheme; a lower-case host (letters, digits, «.», «-», «_», its last label not a number) or four
+     decimal parts with no leading zero; a port only when it is not the scheme's own (no leading zero, at most 65535); one optional
+     «/». An IPv6 literal and an internationalized name (xn--) are refused here: the platform writes them back in its own form,
+     which a pattern cannot check — a pattern that took them could make a road the pod reads as none. The owner's stage command checks the same pattern (src/
+     fleet-stage-plan.js ORIGIN_RE, held equal by the fast suite), and the pod model's own parseRoad where the tree carries it,
+     before it writes anything */ -}}
+{{- $origin := "^https?://(?:(?:[a-z0-9_-]+\\.)*(?:[a-z_-][a-z0-9_-]*|[1-9][0-9]*[a-z_-][a-z0-9_-]*|0[a-wyz_-][a-z0-9_-]*|0[0-9]+[a-z_-][a-z0-9_-]*)\\.?|(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(?:\\.(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3})(?::(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9][0-9]|6[0-4][0-9][0-9][0-9]|[1-5][0-9][0-9][0-9][0-9]|[1-9][0-9]{0,3}|0))?/?$" -}}
+{{- if and $prUrl (or (gt (len $prUrl) 200) (not (regexMatch $origin $prUrl)) (regexMatch "^http://[^/]*:80/?$" $prUrl) (regexMatch "^https://[^/]*:443/?$" $prUrl) (contains "xn--" $prUrl)) }}{{ fail "podRelease.url is an http or https ORIGIN of at most 200 characters, written as the pod reads it: a lower-case scheme and host, a port only when not the scheme's own, at most one trailing slash — no user part, path, query or fragment" }}{{ end -}}
+{{- $peerV := $pr.peer | default dict -}}
+{{- if and $peerV (not (and $peerV.namespace (kindIs "map" $peerV.podLabels) $peerV.podLabels (regexMatch "^[1-9][0-9]{0,4}$" (toString $peerV.port)) (le (int64 $peerV.port) 65535))) }}{{ fail "podRelease.peer is { namespace, podLabels (not empty), port (a number 1 to 65535) }" }}{{ end -}}
 {{- /* the seed's form is the WIRE's (src/pod-release-wire.js, lane card-door-in-chat's unit K1, lined at 233ca064c: «the pod's seed
      … the 44-character base64 of 32 raw bytes») — ONE truth: the pattern below IS its KEY_RE (scripts/test-fleet-release-chart.mjs pins it) */ -}}
 {{- if and $prKey (not (regexMatch "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$" $prKey)) }}{{ fail "podRelease.key is the 44-character base64 of 32 bytes (its value is not shown)" }}{{ end -}}
@@ -222,7 +236,7 @@ spec:
             - name: VIBESPACE_PASSWORD
               valueFrom: { secretKeyRef: { name: {{ $name }}, key: password } }
             {{- if $gen }}
-            - name: VIBESPACE_POD_GENERATION   # B-079b: the target this pod was BUILT for (its override file's podStaged moves live)
+            - name: VIBESPACE_POD_GENERATION   # B-079b: the target this pod was BUILT for (the staged id in its override file moves live)
               value: {{ $gen | quote }}
             {{- end }}
             {{- with .Values.clerk.publishableKey }}
