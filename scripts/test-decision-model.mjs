@@ -336,7 +336,24 @@ console.log('the ONE scrub on the QUESTIONS (lane decision-vendor-hygiene, B-d37
   const root = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
   const files = walk(`${root}/src`).filter((f) => !/\/i18n-[a-z]+\.js$/.test(f));
   const rel = (f) => f.slice(root.length + 1);
-  const senders = files.filter((f) => !f.endsWith('/decision-model.js') && /\bbuildRequest\(/.test(fs.readFileSync(f, 'utf8'))).map(rel);
+  // row B-079b K1 (lane card-door-in-chat, 2026-12-01; 主开发 r6939): a sender is a file that LOADS src/decision-model.js (a
+  // require with or without .js, an import, a dynamic import) and names its builder anywhere in its code — whatever it calls it
+  // locally (an alias still names buildRequest). Another module's function of the same name in a file that never loads the
+  // model (the pod release wire, src/pod-release-wire.js, and the engine that calls it) is not the decisions model's request.
+  const codeOnly = (t) => String(t).replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  const loadsModel = (t) => /(?:require|import)\s*\(\s*['"][^'"]*\bdecision-model(?:\.js)?['"]\s*\)|\bfrom\s+['"][^'"]*\bdecision-model(?:\.js)?['"]/.test(t);
+  const senderOf = (t) => { const c = codeOnly(t); return loadsModel(c) && /\bbuildRequest\b/.test(c); };
+  const senders = files.filter((f) => !f.endsWith('/decision-model.js') && senderOf(fs.readFileSync(f, 'utf8'))).map(rel);
+  const counted = [
+    "const M = require('../decision-model.js');\nM.buildRequest({ questions: q });",
+    "const M = require('../decision-model');\nM.buildRequest(x);",
+    "import * as M from '../src/decision-model.js';\nM.buildRequest(x);",
+    "const M = await import('../decision-model.js');\nM.buildRequest(x);",
+    "const { buildRequest: send } = require('../decision-model.js');\nsend(x);",
+  ];
+  const notCounted = ["const W = require('../pod-release-wire.js');\nW.buildRequest(x, seed, crypto);", "const M = require('../decision-model.js');\n// buildRequest is not called here\nM.moneyText(1);"];
+  ok(counted.every(senderOf) && !notCounted.some(senderOf),
+    `CONTROL: the census counts every file that loads the decisions model and names its builder (${counted.length} forms: require with and without .js, import, a dynamic import, an alias), and not another module's function of the same name nor a comment`, { counted: counted.map(senderOf), notCounted: notCounted.map(senderOf) });
   const eng = fs.readFileSync(`${root}/src/server/decision-engine.js`, 'utf8');
   // lane lg-store-writes (B-0248 U1): judge() is a wrapper (the call waits for the day's counter it changed) — the ONE
   // request is built in judgeCall()
