@@ -674,8 +674,8 @@ export function gitDirty(repo) {
 // and a one-line change under data/bin selected 962 fast suites instead of 865). So before it writes, the tool reads what the
 // module adds by the scope's OWN walk (suiteInputs over that module alone, from `repo`'s files): NEUTRAL = no file and no
 // prefix but the module itself. Not neutral ⇒ the apply is REFUSED by name, nothing written.
-export async function importScope(repo, { CI = null } = {}) {
-  const ci = CI || await import('./ci.mjs');
+export async function importScope(repo) {
+  const ci = await import('./ci.mjs');
   const r = ci.suiteInputs({ name: 'lib/check' }, { root: repo });
   const files = [...r.files].filter((f) => f !== 'scripts/lib/check.mjs').sort(), prefixes = [...r.prefixes].sort();
   return { neutral: files.length === 0 && prefixes.length === 0, files, prefixes, boots: [...r.via.values()].includes('boot') };

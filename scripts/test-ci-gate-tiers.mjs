@@ -652,10 +652,10 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
     const cw = (rel, body) => { fs.mkdirSync(path.dirname(path.join(cb, rel)), { recursive: true }); fs.writeFileSync(path.join(cb, rel), body); };
     cw('scripts/test-on-pure.mjs', "import { x } from './lib/pure.mjs';\nconsole.log(x);\n");
     const COMMENTED = "// a quoted log line: «npm run build:bundles failed», then server.js restarted\n/* esbuild ran in a `worktree add` */\nexport const x = 1;\n";
-    const IN_CODE = "export const x = 1;\nexport const step = 'npm run build';\n";
+    const IN_CODE = "export const x = 1;\nexport const step = 'npm run build';\n", IN_URL = "export const x = 1;\nexport const page = 'http://127.0.0.1:1/server.js';\n";
     const bootsWith = (walk, helper) => { cw('scripts/lib/pure.mjs', helper); const { files } = walk({ name: 'test-on-pure' }, { root: cb }); return { walked: files.has('scripts/lib/pure.mjs'), boots: files.has('server.js') }; };
-    const c = bootsWith(suiteInputs, COMMENTED), k = bootsWith(suiteInputs, IN_CODE);
-    ok(c.walked && !c.boots && k.walked && k.boots, `a file whose only boot words stand in a comment does not boot the product; CONTROL: the same words in code still boot it (comment: ${JSON.stringify(c)} · code: ${JSON.stringify(k)})`);
+    const c = bootsWith(suiteInputs, COMMENTED), k = bootsWith(suiteInputs, IN_CODE), u = bootsWith(suiteInputs, IN_URL);
+    ok(c.walked && !c.boots && k.walked && k.boots && u.walked && u.boots, `a file whose only boot words stand in a comment does not boot the product; CONTROLS: the same words in code still boot it, and so does a string with «//» before the word (a URL) (comment: ${JSON.stringify(c)} · code: ${JSON.stringify(k)} · url: ${JSON.stringify(u)})`);
     const CISRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8'), RULE = "if (BOOTS_THE_PRODUCT.test(stripComments(text))) ops.push(['boot']);";
     const OLD = await import(pathToFileURL(mutantCopies('ci-comment-boot', REPO).write('scripts/ci.mjs', CISRC.replace(RULE, "if (BOOTS_THE_PRODUCT.test(text)) ops.push(['boot']);"), 'whole-text', { esm: true })).href);
     const r = bootsWith(OLD.suiteInputs, COMMENTED);
