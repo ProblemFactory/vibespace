@@ -1095,7 +1095,12 @@ console.log('— ⑧ THE AUTH GATE: an unauthenticated agy');
     await w0.until(() => w0.exited, 6000, 'exit');
     ok('agy\'s immediate refusal on a pipe (measured 1.4.3) is said BY NAME (shape: refusal) and ends the wrapper', /not signed in/.test(n0.text) && w0.exited.code === 1 && !w0.stub().some((x) => x.stdin) && w0.find('auth_required', (r) => r.how === 'refusal'), w0.find('auth_required'));
   } finally { await w0.stop(); }
-  const w = startWrapper({ env: { AGY_STUB_AUTH: 'wait', AGY_STUB_AUTH_WAIT_MS: '20000' } });
+  // r6869 (lane bl-tests-a, the find beside ⑭'s placement): the line waits for agy's words or the grace — under this file's
+  // 400 ms seam, whether the «wait» stand-in's sign-in request came inside it was decided by load (a late request = our line
+  // read as its code). The order is PLACED: a grace none of this scene's waits outlives, and the «wait» stand-in writes stdout
+  // only at its 20 s timer, so the line can never be written before the request. The other order's red is ⑭'s line-first
+  // control (the same reading: the stand-in's own code read).
+  const w = startWrapper({ env: { AGY_STUB_AUTH: 'wait', AGY_STUB_AUTH_WAIT_MS: '20000', AGY_WEBUI_AUTH_GRACE_MS: '600000' } });
   try {
     w.send({ type: 'chat-input', text: 'are you there', msgId: 'a1' });
     const n = await w.until(() => w.find('notice', (r) => r.noticeKind === 'auth-required'), 6000, 'auth-required');
