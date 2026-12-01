@@ -389,7 +389,7 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
     /** the store read again WHOLE (a file that appeared, a lift): what it owed is owed no more — ended without a landing */
     owedEnd: (why) => { endOwed(why); },
     owed: owedFacts,   // the owed write's facts ({ file, code, why, since, rung }), or null
-    held: () => (held ? { file: path.basename(file), kind: held.kind, code: held.code, since: held.since, rung: held.rung } : null),
+    held: () => (held ? { file: path.basename(file), kind: held.kind, code: held.code, why: held.why || null, since: held.since, rung: held.rung } : null),   // why (row B-f37d A1): a refusal's own words (a row past its bound names the row and its size)
     isMissing: () => missing, file,
   };
 }

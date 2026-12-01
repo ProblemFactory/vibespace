@@ -731,7 +731,7 @@ console.log('§2b a torn groups.json is HELD (damaged), never set aside at a sta
     const pacedRun = async (mk, tag) => {
       const d = path.join(ROOT, `store-pacedappear-${tag}`, 'channels'); fs.mkdirSync(d, { recursive: true });
       const s14 = mk({ dir: d, log: qlog });
-      fs.writeFileSync(path.join(d, 'index.json'), IX);
+      fs.writeFileSync(path.join(d, 'index.json.came'), IX); fs.renameSync(path.join(d, 'index.json.came'), path.join(d, 'index.json'));   // row B-f37d A1 (4): the store's own EMPTY index stands from its open — an index that APPEARS is another file taking the name (a late mount's), never the same file rewritten in place
       await s14.index.update(() => { const en = s14.index.entry('fake', 'p'); en.title = 'paced'; });   // no durable: resolves in memory
       try { s14.index.flush(); } catch { }
       const q = (s14.quarantined || []).find((x) => x.file === 'index.json') || {};

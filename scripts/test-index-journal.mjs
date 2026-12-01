@@ -605,6 +605,7 @@ async function laterLeg(mod, tag) {
   const dir = tmp(tag), said = [], w = SW.create({ log: quiet });
   const st = mod.createChannelStore({ dir, log: { ...quiet, warn: (l) => said.push(String(l)) }, writer: w, actsMaxBytes: 64 * 1024 });
   await seed(st, 40);
+  await st.index.journalDurable();   // row B-f37d A1 (4): a fresh folder's births ride the journal and the seed's fold owes its compaction — landed here, so the 24 acts meet the bound on the APPEND road (the release's scene)
   const big = 'x'.repeat(4000), seen = [];
   const ps = [];
   for (let i = 0; i < 24; i++) ps.push(st.index.update(() => { st.index.entry('a', `c${i}`).note = big + i; }, { durable: true }).then(() => { const m = familyMap(kill(dir, `${tag}-at`)) || {}; seen.push(!!(m[`a/c${i}`] && m[`a/c${i}`].note === big + i)); }, (e) => { seen.push((e && e.code) || 'threw'); }));
