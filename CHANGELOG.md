@@ -2,6 +2,13 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.428 — 2026-12-01
+
+### Fixed
+- After a restart with many conversations open, VibeSpace prepares their histories two at a time, so waiting histories no longer pile up in memory.
+- After a restart, a running sub-agent no longer sends its whole log again to every open page; earlier messages are counted, so its card shows the same number.
+- On a machine with plenty of memory, the server's memory limit is now a quarter of what it may use (8 GB at most, never below the old one); your own limit wins.
+
 ## 2.369.427 — 2026-11-30
 
 ### Added
