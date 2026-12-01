@@ -52,8 +52,8 @@ const decl = (o = {}) => JSON.parse(J({ ...DECL, ...o }));
 
 // ── ① NOTHING A TOOL SAYS OF ITSELF IS TYPED: the model's own literals ──
 console.log('① the model types nothing a tool says of itself');
-const SYNTAX = new Set(['string', 'number', 'object', 'boolean', 'function', 'undefined', 'https:', 'cn-', '0', 'unknown']);
-const VOCAB = new Set([CM.KIND, ...CM.REFUSALS, ...CM.DECLARE_REFUSALS, ...CM.LINK_REFUSALS, ...CM.DECLARED, ...CM.RUNTIME, ...CM.VERBS, ...CM.READING, ...CM.INSTANT_UNITS, ...CM.BY, ...CM.VERDICTS, ...CM.READING_SOURCES, ...Object.keys(CM.LIMITS), 'fields', 'exits', 'field', 'unit', 'before', 'codeWord']);
+const SYNTAX = new Set(['string', 'number', 'object', 'boolean', 'function', 'undefined', 'https:', 'https://', 'cn-', '0', 'unknown']);
+const VOCAB = new Set([CM.KIND, ...CM.REFUSALS, ...CM.DECLARE_REFUSALS, ...CM.LINK_REFUSALS, ...CM.DECLARED, ...CM.RUNTIME, ...CM.VERBS, ...CM.READING, ...CM.INSTANT_UNITS, ...CM.BY, ...CM.VERDICTS, ...CM.READING_SOURCES, ...Object.keys(CM.LIMITS), ...CM.SHELLS, ...CM.LAUNCHERS, ...CM.ENV_REFUSED, ...CM.ENV_REFUSED_PREFIXES, 'fields', 'exits', 'field', 'unit', 'before', 'codeWord']);
 const PERIODS = new Set([60, 3600, 86400, 604800, 1440, 10080, 168, 60000, 3600000, 86400000, 604800000]);
 const NUMBERS_OK = new Set([...Object.values(CM.LIMITS), 255, 443, 1000, 65535]);
 function literalsOf(src) {
@@ -95,7 +95,7 @@ ok(CM.readStatus(decl(), { exit: 0, stdout: J({ standin_holder: 'p', standin_tic
 
 // ── ② NO REAL NAME: every link host in these files and their fixtures is a stand-in ──
 console.log('② no real name: the stand-in only');
-const FILES2 = ['src/connection-model.js', 'src/server/connections-store.js', 'src/routes/connections.js', 'scripts/test-connection-model.mjs'];
+const FILES2 = ['src/connection-model.js', 'src/server/connections-store.js', 'src/routes/connections.js', 'src/server/connection-engine.js', 'src/lib/connection-sign-in.js', 'scripts/test-connection-model.mjs', 'scripts/test-connection-engine.mjs'];
 /** every link literal's host (parsed as a link: a user part, a port, a trailing dot read as the browser reads them) */
 function hostsOf(src) {
   const { strs } = literalsOf(src);
@@ -262,15 +262,43 @@ const docs = () => {
   const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const p = d + '/' + e.name; if (e.isDirectory()) walk(p); else if (/\.(?:js|mjs|cjs)$/.test(e.name) && /connections\.cliLogins/.test(fs.readFileSync(path.join(REPO, p), 'utf8'))) readers.push(p); } };
   walk('src');
   const ROUTES = read('src/routes/connections.js');
-  ok(row && J(readers.sort()) === J(['src/lib/settings-schema.js', 'src/routes/connections.js']) && /serverSetting\('connections\.cliLogins'\) === true/.test(ROUTES), '⑤ the switch is a schema row (boolean, default false) read on the server by serverSetting in the routes only', readers);
+  ok(row && J(readers.sort()) === J(['src/lib/settings-schema.js', 'src/routes/connections.js', 'src/server/connection-engine.js']) && /serverSetting\('connections\.cliLogins'\) === true/.test(ROUTES), '⑤ the switch is a schema row (boolean, default false) read on the server by serverSetting in the routes only', readers);
   const CI = read('scripts/ci.mjs');
   const rows = [...CI.matchAll(/\{ name: 'test-connection-model', tier: '(\w+)'/g)].map((m) => m[1]);
   ok(J(rows) === J(['fast']), '⑥ this suite sits in exactly one tier: fast', rows);
   const KB = read('docs/kb-file-structure.md'), API = read('docs/kb-api.md');
-  ok(['src/connection-model.js', 'src/server/connections-store.js', 'src/routes/connections.js'].every((f) => KB.includes(f)) && ['/api/connections', '/api/connections/:id'].every((r) => API.includes(r)), '⑥ the file document names the three new files and the route document the routes');
+  ok(['src/connection-model.js', 'src/server/connections-store.js', 'src/routes/connections.js', 'src/server/connection-engine.js', 'src/lib/connection-sign-in.js'].every((f) => KB.includes(f)) && ['/api/connections', '/api/connections/:id', '/api/connections/:id/check', '/api/connections/:id/sign-in', '/api/connections/:id/sign-in/stop'].every((r) => API.includes(r)), '⑥ the file document names the three new files and the route document the routes');
+};
+
+// ── ⑦ U2's MODEL (主开发 r6825): the approval line's reader, the refusals by name, the round's shoulds ──
+const u2model = () => {
+  console.log('⑦ U2: the approval line read by its declared form; a shell and the loader names refused; one spelling of a host');
+  const d = CM.validateDeclaration(decl()).row;
+  const LINE = `${DECL.approvalLine.before} https://${HOST}/standin-confirm ${DECL.approvalLine.codeWord} STANDIN-7Q`;
+  const a1 = CM.approvalOf(LINE, d), a2 = CM.approvalOf(`${DECL.approvalLine.before} https://elsewhere.example.test/standin-confirm ${DECL.approvalLine.codeWord} STANDIN-7Q`, d);
+  const a3 = CM.approvalOf(`some other words https://${HOST}/standin-confirm ${DECL.approvalLine.codeWord} STANDIN-7Q`, d), a4 = CM.approvalOf(`${DECL.approvalLine.before} https://${HOST}/x otherword STANDIN-7Q`, d);
+  ok(a1 && a1.link === `https://${HOST}/standin-confirm` && a1.code === 'STANDIN-7Q' && a1.refusal === null, '⑦ approvalOf: the declared form gives the link (its address passed the verdict) and the code', a1);
+  ok(a2 && a2.link === null && a2.code === 'STANDIN-7Q' && a2.refusal === 'another_host', '⑦ approvalOf: an address on another host gives NO link (refused by name), the code as text', a2);
+  ok(a3 === null && a4 === null && CM.approvalOf(LINE, CM.validateDeclaration(decl({ approvalLine: null })).row) === null, '⑦ approvalOf: a line not of the declared form, another code word, or no declared form reads nothing', [a3, a4]);
+  const sh = ['bash', 'zsh', 'sh', 'Bash5', 'busybox'].map((c) => CM.validateDeclaration(decl({ command: c }))), ln = ['env', 'sudo', 'xargs'].map((c) => CM.validateDeclaration(decl({ command: c })));
+  ok(sh.every((v) => !v.ok && v.field === 'command' && /is a shell/.test(v.why)) && ln.every((v) => !v.ok && v.field === 'command' && /starts the program its words name/.test(v.why)) && CM.validateDeclaration(decl()).ok, 'r6825 (d): a SHELL as the declared command, and a program that starts the program its words name, are refused by name (the stand-in passes)', [...sh, ...ln].map((v) => v.why));
+  const ev = ['PATH', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES', 'NODE_OPTIONS', 'path'].map((n) => CM.validateDeclaration(decl({ env: [n] })));
+  ok(ev.every((v) => !v.ok && v.field === 'env' && /hub's to set/.test(v.why)), 'r6825 (d): the PATH and the loader names as declared plain names are refused by name', ev.map((v) => v.why));
+  const MODEL0 = read('src/connection-model.js');
+  { const noShell = M.load('src/connection-model.js', edit(MODEL0, '    if (SHELLS.includes(base)) return', '    if (false) return', 'src/connection-model.js'), 'shell-admitted');
+    ok(noShell.validateDeclaration(decl({ command: 'bash' })).ok === true, '⑦ RED: a copy of the model without the shell refusal admits «bash» (the leg above can fail)'); }
+  const inh = CM.readStatus(CM.validateDeclaration(decl({ statusReading: { signedIn: { fields: ['constructor'] } } })).row, { exit: 0, stdout: '{}' });
+  ok(inh.signedIn === 'unknown', 'U1\'s round: an inherited name («constructor») is never a present field — `{}` with a zero exit reads unknown', inh);
+  { const inMut = M.load('src/connection-model.js', edit(MODEL0, '!Object.prototype.hasOwnProperty.call(v, p)', '!(p in v)', 'src/connection-model.js'), 'inherited');
+    ok(inMut.readStatus(inMut.validateDeclaration(decl({ statusReading: { signedIn: { fields: ['constructor'] } } })).row, { exit: 0, stdout: '{}' }).signedIn === true, '⑦ RED: with `p in v` (the U1 form) the inherited name reads «signed in»'); }
+  const h6 = CM.validateDeclaration(decl({ approvalHost: '[0:0::1]:8443' })), hU = CM.validateDeclaration(decl({ approvalHost: 'bücher.example.test' }));
+  ok(h6.ok && h6.row.approvalHost === '[::1]:8443' && CM.linkVerdict('https://[::1]:8443/x', h6.row).ok && hU.ok && hU.row.approvalHost === 'xn--bcher-kva.example.test' && CM.linkVerdict('https://bücher.example.test/x', hU.row).ok, 'U1\'s round: a declared host in ONE spelling — an IPv6 literal compressed, a Unicode name in punycode — and its own link passes', [h6.row && h6.row.approvalHost, hU.row && hU.row.approvalHost]);
+  const td = CM.linkVerdict(`https://${HOST}./standin-confirm`, d);
+  ok(!td.ok && td.code === 'trailing_dot', 'U1\'s round: a link host with a trailing dot is refused by its own name', td);
 };
 
 await live();
 await routes();
+u2model();
 docs();
 report();

@@ -17051,4 +17051,34 @@ export default {
   "Make {name} a user name?": "把 {name} 设为用户名？",   // row B-0b6d (r7504 (1)): the turn toward a user name says itself
   "{name} becomes a user name: it is shown on this page, never hidden from an agent’s text, and an agent that may use it can read it. Enter the second password to turn it.": "{name} 将成为用户名：在这个页面上直接显示，agent 写出的文字里不再给它打码，可以使用它的 agent 也能读取它。输入第二密码完成转换。",   // row B-0b6d (r7504 (1)): the turn toward a user name says itself
   "Make it a user name": "设为用户名",   // row B-0b6d (r7504 (1)): the turn toward a user name says itself
+  "{label}: signed out — sign in": "{label}：已退出登录——请登录",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Its last reading says it is signed out. Open it to sign in.": "它最近一次读取显示已退出登录。打开它来登录。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "{label}: «{command}» was not found by your login shell": "{label}：你的登录 shell 找不到「{command}」",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Nothing was started. Install the tool, or correct the command in the connection.": "没有启动任何程序。请安装该工具，或在连接里改正命令。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "{label}: your login shell did not answer": "{label}：你的登录 shell 没有回应",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Nothing was started. Open it to try again.": "没有启动任何程序。打开它再试一次。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "{label}: waiting for your approval": "{label}：等待你的批准",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Open it for the approval page and the code. What the page asks is the vendor’s, not VibeSpace’s.": "打开它查看批准页面和验证码。页面上要求的内容来自供应商，不是 VibeSpace。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "{label}: the sign-in ended — renew again": "{label}：这次登录已结束——请重新续期",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Open it for what the tool said.": "打开它查看工具说了什么。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "{label}: VibeSpace restarted during this sign-in — its end was not seen": "{label}：这次登录进行中 VibeSpace 重启了——没有看到它的结束",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Open it to check the connection or to sign in again.": "打开它检查连接，或重新登录。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Sign in…": "登录…",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Open this connection’s sign-in: the approval page, the code, what the tool said, and its stop": "打开这个连接的登录：批准页面、验证码、工具的输出和停止按钮",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Waiting for your approval.": "正在等待你的批准。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Reading the connection…": "正在读取连接…",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Signed in — running the commands declared for after a sign-in…": "已登录——正在运行登录后要执行的命令…",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Signed in.": "已登录。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "This sign-in ended: {why}": "这次登录已结束：{why}",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "This connection is no longer declared — there is nothing to sign in to.": "这个连接已不再声明——没有可以登录的对象。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Sign in: {label}": "登录：{label}",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "What the page asks is the vendor’s, not VibeSpace’s.": "页面上要求的内容来自供应商，不是 VibeSpace。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "The tool said:": "工具输出：",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "VibeSpace could not do that now.": "VibeSpace 现在无法完成这个操作。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "This connection was removed.": "这个连接已被移除。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Its last reading says it is signed out.": "它最近一次读取显示已退出登录。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Open the approval page": "打开批准页面",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "No link is shown: the tool gave none on the declared host.": "不显示链接：工具没有给出声明主机上的链接。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Code: {code}": "验证码：{code}",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Stop this sign-in": "停止这次登录",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
 };

@@ -103,6 +103,7 @@ export const ROWS = Object.freeze([
   ['src/server/child-starter.js', 'cmd', 'timer', 1, 'the OLD ROAD after two faults (≤ an hour a re-arm): every starter request — KEPT: the starter\'s own fallback, where its requests go when it cannot answer; it cannot ride itself'],
   ['src/server/child-starter.js', 'cmd', 'long', 1, 'the OLD ROAD\'s detached start after two faults: the rclone mount daemon (the start src/mounts.js\'s long row named before lane bl-machines-b\'s 3b9625657)'],
   ['src/server/claude-signin.js', 'file', 'press', 1, 'an account\'s sign-in (a PTY)'],
+  ['src/server/connection-engine.js', 'at.path', 'press', 1, 'a declared connection\'s sign-in child (row B-2565 U2, 主开发 r6825 (iii)): the person\'s press; held by its handle and ended by it only'],
   ['src/server/cli-env.js', 'CODEX_CMD', 'start', 1, 'the boot\'s codex sandbox probe'],
   ['src/server/cli-registration.js', 'process.execPath', 'press', 1, 'a CLI registration draft'],
   ['src/server/cli-self-measure.js', 'probePath', 'long', 1, 'the measurement of a new Claude Code build (once per build; the pool\'s 60 s tick decides)'],

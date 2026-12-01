@@ -13,6 +13,9 @@
 //   · linkVerdict(url, decl) → { ok, url } | { ok: false, code, why } — https, no user part, and the host AND port EQUAL to the
 //     declared approval host (a declared host without a port admits only the default port)
 //   · REFUSALS (the runtime's, closed), DECLARE_REFUSALS, LINK_REFUSALS; useLine(…) — the shape of one use line
+//   · approvalOf(line, decl) → { link, code, address, refusal } | null — U2: ONE line of the hub-started child's own output read by
+//     the declared approval form; the link only through linkVerdict. SHELLS / LAUNCHERS / ENV_REFUSED(_PREFIXES): refused by name
+//     in a declaration (主开发 r6825 (d): U2 is the first unit that hands a declaration to a child)
 const { secretName } = require('./secret-shapes.js');
 
 const KIND = 'cli-login';
@@ -23,7 +26,15 @@ const REFUSALS = Object.freeze(['connections_off', 'no_such_connection', 'not_gr
 /** The declaration's refusals — CLOSED. */
 const DECLARE_REFUSALS = Object.freeze(['bad_declaration', 'runtime_fact', 'too_many']);
 /** The link verdict's refusals — CLOSED. */
-const LINK_REFUSALS = Object.freeze(['not_a_link', 'not_https', 'user_part', 'another_host', 'another_port', 'no_declared_host']);
+const LINK_REFUSALS = Object.freeze(['not_a_link', 'not_https', 'user_part', 'trailing_dot', 'another_host', 'another_port', 'no_declared_host']);
+/** U2 (主开发 r6825 (d)) — the first unit that hands a declaration to a child refuses, BY NAME: a SHELL as the declared command, or a
+ *  program whose words start another program (its declared verbs would be the program, not the tool); and the LOADER's and the
+ *  PATH's names as declared plain names (the hub gives a run its PATH from the person's login shell; a loader name changes what
+ *  every program of the run loads). The person's own declaration: this guards against a mistake, it is not a wall. */
+const SHELLS = Object.freeze(['sh', 'ash', 'bash', 'dash', 'ksh', 'mksh', 'zsh', 'csh', 'tcsh', 'fish', 'busybox']);
+const LAUNCHERS = Object.freeze(['env', 'sudo', 'doas', 'su', 'nohup', 'setsid', 'nice', 'timeout', 'stdbuf', 'xargs', 'script', 'exec']);
+const ENV_REFUSED = Object.freeze(['PATH', 'NODE_OPTIONS']);
+const ENV_REFUSED_PREFIXES = Object.freeze(['LD_', 'DYLD_']);
 /** The declared fields (a declaration carries nothing else); the runtime facts beside them, never from a request. */
 const DECLARED = Object.freeze(['kind', 'label', 'command', 'verbs', 'statusReading', 'approvalLine', 'approvalHost', 'env']);
 const RUNTIME = Object.freeze(['lastReading', 'waiters']);
@@ -66,14 +77,17 @@ const fieldOf = (v, field, required = false) => {
 /** The declared host: a name (lower case, no trailing dot) or an address literal, with an optional port; 443 is the default
  *  and is dropped (the same server). → { hostPort } | { err } */
 function hostOf(v, field = 'approvalHost') {
-  const s = str(v).trim().toLowerCase();
-  if (!s || s.length > LIMITS.host + 6) return { err: bad(field, 'one host (a name or an address), with an optional port') };
-  const m = /^(\[[^\]]*\]|[^:]+)(?::(\d{1,5}))?$/.exec(s);
-  if (!m) return { err: bad(field, 'one host (a name or an address), with an optional port') };
-  const host = m[1], port = m[2] ? Number(m[2]) : null;
+  const s = str(v).trim();
+  const one = () => ({ err: bad(field, 'one host (a name or an address), with an optional port') });
+  if (!s || s.length > LIMITS.host + 8 || /[\s/?#@\\]/.test(s)) return one();
+  // the URL parser's own form of it (U1's round: an IPv6 literal compressed, a Unicode name in punycode, the default port dropped),
+  // so the declared host and a link's host are compared in ONE spelling
+  let u; try { u = new URL(`https://${s}`); } catch { return one(); }
+  if (u.username || u.password || u.pathname !== '/' || u.search || u.hash) return one();
+  const host = u.hostname, port = u.port ? Number(u.port) : null;
   if (!(NAME_RE.test(host) || V4_RE.test(host) || V6_RE.test(host))) return { err: bad(field, 'one host: a name of letters, digits, hyphens and dots (no trailing dot), or an address') };
   if (port !== null && !(port >= 1 && port <= 65535)) return { err: bad(field, 'a port is 1 to 65535') };
-  return { hostPort: port === null || port === 443 ? host : `${host}:${port}` };
+  return { hostPort: port === null ? host : `${host}:${port}` };
 }
 
 /** The person's declaration → a row of declared fields only. `existing` = the row an edit changes (its declared fields are
@@ -89,6 +103,9 @@ function validateDeclaration(input, { existing = null } = {}) {
   if (d.kind !== undefined && d.kind !== KIND) return bad('kind', `the one kind is «${KIND}»`);
   if (!words(d.label, LIMITS.label) || !LABEL_RE.test(d.label)) return bad('label', `a label of 1 to ${LIMITS.label} characters`);
   if (typeof d.command !== 'string' || !COMMAND_RE.test(d.command)) return bad('command', 'ONE plain program name (no path, no space): its place is found by the login shell');
+  { const base = d.command.toLowerCase().replace(/[-.]?\d[\d.]*$/, '');
+    if (SHELLS.includes(base)) return bad('command', `«${d.command}» is a shell: declare the tool itself (a shell runs whatever its words say)`);
+    if (LAUNCHERS.includes(base)) return bad('command', `«${d.command}» starts the program its words name: declare the tool itself`); }
   if (!isObj(d.verbs)) return bad('verbs', `the verbs: ${VERBS.join(', ')}`);
   for (const k of Object.keys(d.verbs)) if (!VERBS.includes(k)) return bad(`verbs.${k}`, `not a verb of a declaration (${VERBS.join(', ')})`);
   const verbs = {};
@@ -120,7 +137,7 @@ function validateDeclaration(input, { existing = null } = {}) {
   const account = fieldOf(r.account, 'statusReading.account'); if (account.err) return account.err;
   const pendingLink = fieldOf(r.pendingLink, 'statusReading.pendingLink'); if (pendingLink.err) return pendingLink.err;
   // the ONE line a tool prints when an approval is needed: its fixed form (the words before the address, the word before the
-  // code), DECLARED and validated here; its reader is the sign-in unit's (U2)
+  // code), DECLARED and validated here; its reader is approvalOf below (U2)
   let approvalLine = null;
   if (d.approvalLine !== undefined && d.approvalLine !== null) {
     const a = d.approvalLine;
@@ -135,6 +152,7 @@ function validateDeclaration(input, { existing = null } = {}) {
   for (const n of env) {
     if (typeof n !== 'string' || !ENV_RE.test(n)) return bad('env', 'a plain environment name (letters, digits and _)');
     if (secretName(n)) return bad('env', `«${n}» names a secret: the hub hands a run no secret (a plain name only)`);
+    if (ENV_REFUSED.includes(n.toUpperCase()) || ENV_REFUSED_PREFIXES.some((x) => n.toUpperCase().startsWith(x))) return bad('env', `«${n}» is the hub's to set: the run's PATH comes from your login shell, and a loader name changes what every program of the run loads`);
   }
   const row = {
     kind: KIND, label: d.label, command: d.command, verbs,
@@ -148,7 +166,7 @@ function declaredOf(row) { const o = {}; for (const k of DECLARED) if (row && ro
 /** May an edit keep the last reading? Only when nothing that produces a reading changed. */
 function readingKept(before, after) { return READING_SOURCES.every((k) => JSON.stringify(before && before[k]) === JSON.stringify(after && after[k])); }
 
-const at = (obj, dotted) => { let v = obj; for (const p of String(dotted).split('.')) { if (!isObj(v) || !(p in v)) return undefined; v = v[p]; } return v; };
+const at = (obj, dotted) => { let v = obj; for (const p of String(dotted).split('.')) { if (!isObj(v) || !Object.prototype.hasOwnProperty.call(v, p)) return undefined; v = v[p]; } return v; };   // own fields only (U1's round: an inherited name is never «present»)
 const present = (v) => v !== undefined && v !== null && v !== '';
 function instantOf(v, unit) {
   if (unit === 'iso') { if (typeof v !== 'string') return null; const t = Date.parse(v); return Number.isFinite(t) ? t : null; }
@@ -191,10 +209,26 @@ function linkVerdict(url, decl) {
   if (u.protocol !== 'https:') return { ok: false, code: 'not_https', why: 'only an https link opens' };
   if (u.username || u.password) return { ok: false, code: 'user_part', why: 'a link carrying a user part never opens' };
   const host = u.hostname.toLowerCase(), port = u.port;
+  if (host.endsWith('.')) return { ok: false, code: 'trailing_dot', why: 'a host written with a trailing dot is refused by its own name' };
   const want = declared.hostPort, wantHost = want.replace(/:\d+$/, ''), wantPort = /:(\d+)$/.exec(want);
   if (host !== wantHost) return { ok: false, code: 'another_host', why: 'the link is on another host than the declared one' };
   if ((wantPort ? wantPort[1] : '') !== port) return { ok: false, code: 'another_port', why: 'the link is on another port than the declared one: another server' };
   return { ok: true, url: u.href };
+}
+
+/** U2 — THE APPROVAL LINE's READER: ONE line of the hub-started child's OWN output read by the DECLARED form (the words before the
+ *  address, then the address, the declared code word, the code) — nothing in it is typed here, and a line of any other process is
+ *  never handed to it. → { link, code, address, refusal } | null. `link` is the address only when it passes linkVerdict (else
+ *  null, `refusal` its code: the line is shown as the tool said it, never as a button); the code is text, never a link. */
+function approvalOf(line, decl) {
+  const form = decl && decl.approvalLine;
+  if (!form || !form.before || !form.codeWord) return null;
+  const text = str(line).slice(0, LIMITS.word * 4).replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  if (!text.startsWith(form.before)) return null;
+  const rest = text.slice(form.before.length).trim().split(/\s+/);
+  if (rest.length !== 3 || rest[1] !== form.codeWord || !rest[0] || !rest[2] || rest[2].length > LIMITS.word) return null;
+  const v = linkVerdict(rest[0], decl);
+  return { link: v.ok ? v.url : null, code: rest[2], address: rest[0].slice(0, LIMITS.word * 2), refusal: v.ok ? null : v.code };
 }
 
 /** ONE use line's shape (the audit ring is a later unit's): when, which conversation, which connection, the verdict, a cut
@@ -214,5 +248,6 @@ function idOf(bytes) { const h = Array.from(bytes || [], (b) => (b & 255).toStri
 
 module.exports = {
   KIND, LIMITS, REFUSALS, DECLARE_REFUSALS, LINK_REFUSALS, DECLARED, RUNTIME, VERBS, READING, INSTANT_UNITS, BY, VERDICTS, READING_SOURCES, ID_RE,
-  validateDeclaration, declaredOf, readingKept, readStatus, linkVerdict, useLine, publicRow, idOf, hostOf,
+  SHELLS, LAUNCHERS, ENV_REFUSED, ENV_REFUSED_PREFIXES,
+  validateDeclaration, declaredOf, readingKept, readStatus, linkVerdict, approvalOf, useLine, publicRow, idOf, hostOf,
 };

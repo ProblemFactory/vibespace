@@ -6,13 +6,19 @@
 //   GET    /api/connections        → { on, connections: [publicRow…], unread?, unreadable? }
 //   POST   /api/connections        { declaration } → { ok, row } — a new connection
 //   PUT    /api/connections/:id    { declared fields } → { ok, row } — an edit (the reading kept only when nothing that produces it changed)
-//   DELETE /api/connections/:id    → { ok, removed } — its grants first, then the row
+//   DELETE /api/connections/:id    → { ok, removed } — a running sign-in ended first, then its grants, then the row
+// U2 (主开发 r6825) — THE SIGN-IN, the person's own presses (the engine: src/server/connection-engine.js):
+//   POST   /api/connections/:id/check          → { ok, reading } — ONE status read (an event, never a timer)
+//   POST   /api/connections/:id/sign-in        → { ok, started, verb } | sign_in_running — the sign-in child, started by the hub
+//   POST   /api/connections/:id/sign-in/stop   → { ok, stopping } | no_sign_in — ended by the handle the hub holds
+//   An edit of the command, a verb, the reading rule or the plain names ends a running sign-in first.
 // THE SWITCH `connections.cliLogins` (off by default; read here by serverSetting only): off ⇒ every write is `connections_off`.
 const WO = require('../write-origin.js');
 
-const STATUS = Object.freeze({ bad_declaration: 400, runtime_fact: 400, too_many: 409, connections_off: 409, no_such_connection: 404, store_unreadable: 503, grants_not_removed: 503, not_written: 503 });
+const STATUS = Object.freeze({ bad_declaration: 400, runtime_fact: 400, too_many: 409, connections_off: 409, no_such_connection: 404, store_unreadable: 503, grants_not_removed: 503, not_written: 503,
+  sign_in_running: 409, no_sign_in: 409, tool_not_found: 409, shell_unanswered: 503, not_started: 503 });
 
-function registerConnectionRoutes(app, { store, serverSetting = () => undefined } = {}) {
+function registerConnectionRoutes(app, { store, engine = null, serverSetting = () => undefined } = {}) {
   const on = () => { try { return serverSetting('connections.cliLogins') === true; } catch { return false; } };
   /** THE PERSON's OWN PAGE: the release's one verdict; a token caller refused by name */
   const owner = (req, res) => {
@@ -37,8 +43,13 @@ function registerConnectionRoutes(app, { store, serverSetting = () => undefined 
     res.json({ on: on(), ...store.list() });
   });
   app.post('/api/connections', act((req) => store.declare(body(req))));
-  app.put('/api/connections/:id', act((req) => store.edit(req.params.id, body(req))));
-  app.delete('/api/connections/:id', act((req) => store.remove(req.params.id)));
+  app.put('/api/connections/:id', act((req) => { if (engine) engine.beforeEdit(req.params.id, body(req)); return store.edit(req.params.id, body(req)); }));
+  app.delete('/api/connections/:id', act((req) => { if (engine) engine.beforeRemove(req.params.id); return store.remove(req.params.id); }));
+  if (engine) {
+    app.post('/api/connections/:id/check', act((req) => engine.read(req.params.id, 'person')));
+    app.post('/api/connections/:id/sign-in', act((req) => engine.signIn(req.params.id)));
+    app.post('/api/connections/:id/sign-in/stop', act((req) => engine.stop(req.params.id)));
+  }
 }
 
 module.exports = { registerConnectionRoutes, STATUS };

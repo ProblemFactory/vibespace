@@ -1,0 +1,225 @@
+'use strict';
+// THE CONNECTION ENGINE (row B-2565 «Connections», unit U2 — lane bl-tests-chrome, 主开发 r6815 / r6825). The hub runs the person's
+// DECLARED tool for three things only, each on an EVENT, never on a timer:
+//   · A STATUS READ — the card's «Check now», the end of a sign-in, and (the agent unit's) an agent-reported failure, at most one a
+//     minute a connection: a captured run through the hub's starter (src/server/child-starter.js), read by the declared rule
+//     (src/connection-model.js readStatus); the reading is kept through the store's own runtime door, never a request's.
+//   · THE SIGN-IN CHILD, on the person's press: ONE direct start from the hub (a press, never a timer — scripts/start-triggers.mjs
+//     'press', as the release's own sign-in), stdin closed, its two pipes read line by line while it waits. The FIRST line the
+//     declared approval form reads (connection-model approvalOf) and whose address passes linkVerdict gives the link and the code.
+//     HELD BY ITS HANDLE: one child a connection; the person's «Stop» and VibeSpace's own one-hour bound end it by that handle only
+//     (SIGTERM, then SIGKILL after a grace) — never a pid, never a pattern. A hub restart leaves its child an orphan that is NEVER
+//     signalled: the card says its end was not seen.
+//   · THE AFTER-SIGN-IN COMMANDS, in their declared order, once a sign-in is APPROVED — the child's OWN exit 0 AND THEN one reading
+//     that says signed in (主开发 r6825 (c): a status read alone never says approved).
+// THE LAWS (r6825): the link, the code and the tool's lines live IN MEMORY ONLY — the store's runtime part of its mirror (pages with
+// the owner's cookie only; no file) — never the data folder, a journal line or the For-you store (its item holds hub words and the
+// connection's id). A press of «Open the approval page» is the person's own navigation: the hub fetches nothing from that address.
+// THE COMMAND is found by the person's login shell (src/server/cli-cmd.js askShell, through the starter): nothing found is
+// `tool_not_found` with the card, before any start. THE ENV: serviceEnv with the egress names, HOME, the XDG config / data / state /
+// cache names and the declared plain names KEPT BY NAME; PATH from the login shell's answer.
+const CM = require('../connection-model.js');
+const { serviceEnv } = require('../agent-env.js');
+
+const i18nKey = (s) => s;   // the extraction marker (scripts/i18n-extract.mjs): the page words the card through t()
+const SIGN_IN_BOUND_MS = 60 * 60e3;   // VibeSpace's OWN bound on a sign-in child it started (r6825 (a)): one hour — never the tool's period
+const RUN_BOUND_MS = 60e3;            // one captured run (a status read, an after-sign-in command): the hub's bound
+const STOP_GRACE_MS = 5000;           // a stop: SIGTERM, then SIGKILL after this grace — by the held handle only
+const AGENT_READ_MS = 60e3;           // an agent-reported failure (the agent unit's): one reading a minute a connection at most
+const KEEP_LINES = 8;                 // the tool's last lines, kept IN MEMORY for the card
+const LINE_MAX = CM.LIMITS.word * 4;  // one line of the tool, cut to this
+const XDG_KEEP = Object.freeze(['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME']);
+const CARD_TYPE = 'connection-sign-in';   // the For-you row (src/foryou-actions.js): ONE item a connection
+const INBOX_KEY = 'connections';
+const RESOLVED_SIGNED_IN = 'signed-in';
+/** the phases a sign-in passes; those a child was alive in are «not seen» after a restart */
+const ALIVE = Object.freeze(['waiting', 'reading', 'after']);
+const WORDS = Object.freeze({
+  needed: { text: i18nKey('{label}: signed out — sign in'), detail: i18nKey('Its last reading says it is signed out. Open it to sign in.') },
+  missing: { text: i18nKey('{label}: «{command}» was not found by your login shell'), detail: i18nKey('Nothing was started. Install the tool, or correct the command in the connection.') },
+  shell: { text: i18nKey('{label}: your login shell did not answer'), detail: i18nKey('Nothing was started. Open it to try again.') },
+  waiting: { text: i18nKey('{label}: waiting for your approval'), detail: i18nKey('Open it for the approval page and the code. What the page asks is the vendor’s, not VibeSpace’s.') },
+  ended: { text: i18nKey('{label}: the sign-in ended — renew again'), detail: i18nKey('Open it for what the tool said.') },
+  notSeen: { text: i18nKey('{label}: VibeSpace restarted during this sign-in — its end was not seen'), detail: i18nKey('Open it to check the connection or to sign in again.') },
+});
+
+function create({ store, userTodos = null, serverSetting = () => undefined, starter = () => require('./child-starter.js').childStarter(),
+  ask = null, childProcess = require('child_process'), env = process.env, now = Date.now, log = console, boundMs = SIGN_IN_BOUND_MS, graceMs = STOP_GRACE_MS } = {}) {
+  if (!store) throw new Error('connection-engine: store is required');
+  const on = () => { try { return serverSetting('connections.cliLogins') === true; } catch { return false; } };
+  const askOf = ask || (async (name) => { const C = require('./cli-cmd.js'); const { shell } = await C.loginShellOf(); return C.askShell(name, { shell }); });
+  const live = new Map();       // id → the sign-in's live part: { child, phase, verb, startedAt, lines, link, code, refusal, exit, signal, why }
+  const reads = new Map();      // id → the one status read in flight (a second asker joins it)
+  const agentAt = new Map();    // id → when an agent's report last asked a reading
+  const locating = new Map();   // id → the one login-shell ask in flight
+
+  const publicLive = (l) => (l ? { phase: l.phase, verb: l.verb, startedAt: l.startedAt, link: l.link, code: l.code, lines: [...l.lines], refusal: l.refusal, exit: l.exit, signal: l.signal, why: l.why, after: l.after || null } : null);
+  const show = (id) => { try { store.showLive(id, publicLive(live.get(id))); } catch (e) { log.warn(`[connections] the live sign-in could not be shown: ${e && e.message}`); } };
+
+  // ── THE CARD: one For-you item a connection; its words the hub's (the label is the person's), never the tool's ──
+  const openItemOf = (id) => { try { return (userTodos && userTodos.idsWhere ? userTodos.idsWhere((i) => i.status === 'open' && i.action && i.action.type === CARD_TYPE && i.action.connection === id) : [])[0] || null; } catch { return null; } };
+  function card(row, phase, params = {}) {
+    if (!userTodos || typeof userTodos.add !== 'function' || !row) return;
+    const w = WORDS[phase], p = { label: row.label, command: row.command, ...params };
+    const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m));
+    const action = { type: CARD_TYPE, connection: row.id, phase };
+    const i18n = { text: { key: w.text, params: p }, detail: [{ key: w.detail, params: {} }] };
+    try {
+      const open = openItemOf(row.id);
+      if (open) userTodos.redrawItem((i) => i.id === open, { text: fill(w.text), detail: fill(w.detail), i18n, action });
+      else userTodos.add(INBOX_KEY, { origin: 'login', kind: 'action', text: fill(w.text), detail: fill(w.detail), urgency: 'normal', by: 'agent', sessionName: 'Connections', action, itemKey: row.id, i18n });
+    } catch (e) { log.warn(`[connections] the card could not be filed: ${e && e.message}`); }
+  }
+  function cardDone(id) {
+    const open = openItemOf(id);
+    if (open) { try { userTodos.setStatus(open, 'done', RESOLVED_SIGNED_IN); } catch (e) { log.warn(`[connections] the card could not be closed: ${e && e.message}`); } }
+  }
+
+  // ── WHERE THE COMMAND IS: the person's login shell (one ask a connection in flight) ──
+  function locate(row) {
+    if (locating.has(row.id)) return locating.get(row.id);
+    const p = Promise.resolve().then(() => askOf(row.command)).then((a) => {
+      if (a && a.kind === 'path' && a.path) return { path: a.path, shellPath: a.shellPath || null };
+      if (a && a.kind === 'none') return { refusal: 'tool_not_found', why: `«${row.command}» was not found by your login shell` };
+      return { refusal: 'shell_unanswered', why: `your login shell did not answer (${(a && a.why) || 'no answer'})` };
+    }, (e) => ({ refusal: 'shell_unanswered', why: `your login shell did not answer (${(e && e.message) || 'error'})` })).finally(() => locating.delete(row.id));
+    locating.set(row.id, p);
+    return p;
+  }
+  /** the run's env: the service list + the egress names, the XDG names and the declared plain names BY NAME, PATH from the shell */
+  const keepOf = (row) => [...XDG_KEEP, ...(row.env || [])].filter((n) => Object.prototype.hasOwnProperty.call(env, n));
+  const envOf = (row, shellPath) => serviceEnv(env, { egress: true, keep: keepOf(row), add: shellPath ? { PATH: shellPath } : {} });
+  /** ONE captured run through the hub's starter, its whole env built here (spawn-env-census WHOLE_ROWS) */
+  function capturedRun(file, argv, runEnv) {
+    return Promise.resolve().then(() => starter().run(file, argv, { wholeEnv: true, env: runEnv, timeoutMs: RUN_BOUND_MS, capture: true, maxBuffer: CM.LIMITS.answer }));
+  }
+  const refused = (code, why) => ({ ok: false, code, error: why });
+
+  // ── A STATUS READ (an event only; one in flight a connection) ──
+  function read(id, why = 'person') {
+    if (!on()) return Promise.resolve(refused('connections_off', 'Connections are off'));
+    const row = store.get(id);
+    if (!row) return Promise.resolve(refused('no_such_connection', 'no connection by that id'));
+    if (why === 'agent') { const t = agentAt.get(row.id) || 0; if (now() - t < AGENT_READ_MS && reads.has(row.id)) return reads.get(row.id); if (now() - t < AGENT_READ_MS) return Promise.resolve({ ok: true, reading: row.lastReading, kept: true }); agentAt.set(row.id, now()); }
+    if (reads.has(row.id)) return reads.get(row.id);
+    const p = locate(row).then(async (at) => {
+      if (at.refusal) { card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell'); return refused(at.refusal, at.why); }
+      const r = await capturedRun(at.path, row.verbs.status, envOf(row, at.shellPath));
+      const s = r && !r.unknown && !r.timedOut && !r.overflow ? CM.readStatus(row, { exit: r.code, stdout: r.stdout }) : { signedIn: 'unknown', expiresAt: null, account: null, why: r && r.timedOut ? 'the status read passed its bound' : r && r.overflow ? 'the status answer passed its bound' : 'the status read gave no answer' };
+      const reading = { signedIn: s.signedIn, expiresAt: s.expiresAt, account: s.account, asOf: now() };
+      store.noteReading(row.id, reading);
+      if (s.signedIn === false && !live.get(row.id)?.child) card(row, 'needed');
+      return { ok: true, reading, why: s.why };
+    }).finally(() => reads.delete(row.id));
+    reads.set(row.id, p);
+    return p;
+  }
+
+  // ── THE SIGN-IN CHILD (the person's press) ──
+  async function signIn(id) {
+    if (!on()) return refused('connections_off', 'Connections are off');
+    const row = store.get(id);
+    if (!row) return refused('no_such_connection', 'no connection by that id');
+    const was = live.get(row.id);
+    if (was && (was.child || was.phase === 'starting' || ALIVE.includes(was.phase))) return refused('sign_in_running', 'a sign-in of this connection is running: open its card');
+    const verbName = row.lastReading && row.lastReading.signedIn === false ? 'signIn' : (row.verbs.renew ? 'renew' : 'signIn');
+    const l = { child: null, phase: 'starting', verb: verbName, startedAt: now(), lines: [], link: null, code: null, refusal: null, exit: null, signal: null, why: null, after: null, stopped: false, bounded: false, bound: null, grace: null };
+    live.set(row.id, l); show(row.id);
+    const at = await locate(row);
+    if (at.refusal) { live.delete(row.id); show(row.id); card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell'); return refused(at.refusal, at.why); }
+    let child;
+    // THE ONE DIRECT START (scripts/start-triggers.mjs, a 'press' row): the person's press, its env built here by the lawful builder
+    try { child = childProcess.spawn(at.path, row.verbs[verbName], { env: serviceEnv(env, { egress: true, keep: keepOf(row), add: at.shellPath ? { PATH: at.shellPath } : {} }), stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { l.phase = 'ended'; l.why = `it could not be started (${(e && e.code) || 'error'})`; show(row.id); card(row, 'ended'); return refused('not_started', l.why); }
+    l.child = child; l.phase = 'waiting';
+    child.on('error', (e) => { l.why = `it could not be started (${(e && e.code) || 'error'})`; });   // FIRST, before any pipe is touched
+    const onLine = (line) => {
+      const text = String(line).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').slice(0, LINE_MAX);
+      if (!text.trim()) return;
+      l.lines.push(text); if (l.lines.length > KEEP_LINES) l.lines.shift();
+      if (!l.link) { const a = CM.approvalOf(text, row); if (a) { if (a.link) { l.link = a.link; l.code = a.code; l.refusal = null; } else if (!l.code) { l.code = a.code; l.refusal = a.refusal; } } }
+      show(row.id);
+    };
+    for (const s of [child.stdout, child.stderr]) {
+      if (!s) continue;
+      let buf = '';
+      s.setEncoding('utf8');
+      s.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { onLine(buf.slice(0, i)); buf = buf.slice(i + 1); } if (buf.length > LINE_MAX) { onLine(buf); buf = ''; } });
+      s.on('end', () => { if (buf) onLine(buf); buf = ''; });
+    }
+    l.bound = setTimeout(() => { l.bounded = true; end(row.id); }, boundMs);
+    child.on('close', (code, signal) => { closed(row.id, l, code, signal); });
+    show(row.id); card(row, 'waiting');
+    return { ok: true, started: true, verb: verbName };
+  }
+  /** end the held child BY ITS HANDLE: SIGTERM, then SIGKILL after the grace (never a pid, never a pattern) */
+  function end(id) {
+    const l = live.get(id);
+    if (!l || !l.child) return false;
+    const c = l.child;
+    try { c.kill('SIGTERM'); } catch { }
+    clearTimeout(l.grace);
+    l.grace = setTimeout(() => { if (l.child === c) { try { c.kill('SIGKILL'); } catch { } } }, graceMs);
+    return true;
+  }
+  function stop(id) {
+    const l = live.get(String(id));
+    if (!l || !l.child) return refused('no_sign_in', 'no sign-in of this connection is running');
+    l.stopped = true; end(String(id));
+    return { ok: true, stopping: true };
+  }
+  async function closed(id, l, code, signal) {
+    clearTimeout(l.bound); clearTimeout(l.grace);
+    l.child = null; l.exit = Number.isInteger(code) ? code : null; l.signal = signal || null;
+    if (live.get(id) !== l) return;   // removed meanwhile: nothing more is said of it
+    const row = store.get(id);
+    if (!row) { live.delete(id); return; }
+    if (l.exit === 0 && !l.stopped && !l.bounded) {
+      l.phase = 'reading'; show(id);
+      const r = await read(id, 'sign-in-end');
+      if (r && r.ok && r.reading && r.reading.signedIn === true) {
+        l.phase = 'after'; show(id);
+        l.after = [];
+        for (const argv of row.verbs.afterSignIn || []) {
+          const at = await locate(row);
+          const a = at.refusal ? { exit: null, why: at.why } : await capturedRun(at.path, argv, envOf(row, at.shellPath)).then((x) => ({ exit: x && Number.isInteger(x.code) ? x.code : null, why: x && x.timedOut ? 'passed its bound' : x && x.unknown ? 'no answer' : null }));
+          l.after.push(a); show(id);
+          if (a.exit !== 0) break;
+        }
+        if (l.after.every((a) => a.exit === 0)) { l.phase = 'signed-in'; l.why = null; show(id); cardDone(id); return; }
+        l.phase = 'ended'; l.why = 'signed in, but an after-sign-in command failed'; show(id); card(row, 'ended'); return;
+      }
+      l.phase = 'ended'; l.why = 'the tool exited 0, but the reading after it does not say signed in'; show(id); card(row, 'ended'); return;
+    }
+    l.phase = 'ended';
+    l.why = l.stopped ? 'stopped by you' : l.bounded ? 'ended by VibeSpace’s own one-hour bound' : l.why || (l.signal ? `ended by ${l.signal}` : `exit ${l.exit}`);
+    show(id); card(row, 'ended');
+  }
+
+  /** an edit that changes what produces a reading ends a running sign-in first; a removal ends it, then grants, then the row */
+  function beforeEdit(id, input) {
+    const was = store.get(id); if (!was || !live.get(was.id)?.child) return;
+    const v = CM.validateDeclaration(input, { existing: was });
+    if (v.ok && !CM.readingKept(was, v.row)) { live.get(was.id).stopped = true; end(was.id); }
+  }
+  function beforeRemove(id) {
+    const l = live.get(String(id)); if (!l) return;
+    if (l.child) { l.stopped = true; end(String(id)); }
+    live.delete(String(id));
+  }
+
+  // ── A RESTART: a card whose child was alive says its end was not seen; the orphan is never signalled ──
+  const notSeen = () => {
+    try {
+      if (!userTodos || typeof userTodos.idsWhere !== 'function') return;
+      for (const iid of userTodos.idsWhere((i) => i.status === 'open' && i.action && i.action.type === CARD_TYPE && ALIVE.includes(i.action.phase))) {
+        const it = userTodos.get(iid), row = it && store.get(it.action.connection);
+        if (row) card(row, 'notSeen'); else userTodos.setStatus(iid, 'done', 'gone');
+      }
+    } catch (e) { log.warn(`[connections] the last run's sign-in cards could not be read: ${e && e.message}`); }
+  };
+  if (userTodos && typeof userTodos.whenRead === 'function') userTodos.whenRead(notSeen, "the last run's sign-in cards"); else notSeen();
+
+  return { read, signIn, stop, beforeEdit, beforeRemove, live: (id) => publicLive(live.get(String(id))), CARD_TYPE };
+}
+
+module.exports = { create, CARD_TYPE, SIGN_IN_BOUND_MS, RUN_BOUND_MS, STOP_GRACE_MS, AGENT_READ_MS, KEEP_LINES };

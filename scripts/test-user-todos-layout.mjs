@@ -613,6 +613,7 @@ console.log('⑪ NOTICES BY ORIGIN (B-328d) — the closed producer set, the leg
     'src/server/jobs-wiring.js': 'jobs',
     'src/server/channels-engine.js': 'channels',
     'src/server/channels-access.js': 'channels',   // lane dc-channels-seams: the engine's access family (an agent's watch / access request)
+    'src/server/connection-engine.js': 'login',   // row B-2565 U2: a declared connection's sign-in card
     'src/server/channels-auth.js': 'channels',   // B-8edd: a sign-in that landed and nobody connected
     'src/server/groups-engine.js': 'channels',   // lane paced-wake-retry: sign-in off, an owner's held group wake that fell
     'src/server/channels-outbound.js': 'channels',   // lane dc-channels-seams: the engine's outbound family (the composed pointer, the unknown outcome)

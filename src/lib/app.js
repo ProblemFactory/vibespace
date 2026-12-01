@@ -73,6 +73,7 @@ import { openChannelWindow } from './channel-window.js';
 import { focusChannelsPanel, openSearchResults } from './channels-panel.js';
 import { openChannelOutbox as openChannelOutboxFn } from './channel-outbox.js';
 import { showConnectAccountDialog } from './channel-account-dialogs.js';   // lane pod-oauth-callback: the chat's «Connect <type>» row
+import { openConnectionSignIn as openConnectionSignInDialog } from './connection-sign-in.js';   // row B-2565 «Connections» U2: a connection's sign-in dialog (the For-you card's door)
 import { openIntegrationsWindow } from './integrations-window.js';
 import './feedback-sheet.js'; // lane agent-feedback: ⚙ System ▸ Agent feedback… (the module registers its gear row)
 import { openSessionProps as openSessionPropsFn } from './session-props.js';
@@ -2695,6 +2696,8 @@ class App {
   /** THE Outbox window (P3, design §9.2) — a singleton kind. */
   openChannelOutbox(opts) { return openChannelOutboxFn(this, opts || {}); }
   openMountReauth(id) { return this.sidebar?.openMountReauth?.(id); }
+  /** row B-2565 «Connections» U2: For you's door of a connection's sign-in card — THAT connection's sign-in dialog (src/lib/connection-sign-in.js) */
+  openConnectionSignIn(id) { return openConnectionSignInDialog(this, String(id || '')); }
   /** B-8703 (主开发 r4450): For you's door of the long-lived token identity check — THAT account's long-lived token dialog (the row's
    *  own «Long-lived token…» in Manage agents opens the same) — src/lib/oat-door.js decides: the row in the list ⇒ its dialog; a list that
    *  cannot be read ⇒ said; a list not yet arrived ⇒ asked first; «gone» only once the list answered without it (r4586) */

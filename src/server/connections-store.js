@@ -9,6 +9,11 @@
 //     act is refused by name (`store_unreadable`) and nothing is written over the file, which is read again off the loop.
 //   · A LIVE MIRROR (`connections`, a server-owned SyncStore: no file of its own, no client write) carries every change to every
 //     open page that keeps it.
+//   · U2: THE LIVE SIGN-IN (the engine's — src/server/connection-engine.js): its phase, the approval link, the code and the tool's
+//     last lines ride the mirror as each row's `signIn` part — IN MEMORY ONLY: never in the file, a journal line or the For-you store
+//     (主开发 r6825 law (i)); the mirror reaches only pages with the owner's cookie (/ws and /api/sync are page doors). The engine's
+//     reading enters through noteReading — a runtime door no route reaches (U1's ruling 4). The mirror's version is kept in the file
+//     (`syncVersion`, as the grants store keeps its own): a page never sees it go back after a restart.
 //   · A REMOVE drops the connection's grant rows FIRST, through the grants store's own writer, then the row (主开发 r6784 (5)): a
 //     failure of the grants leaves the row standing and says so — never a row gone with its grants left.
 const fs = require('fs');
@@ -32,6 +37,8 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
   if (!dataDir) throw new Error('connections-store: dataDir is required');
   const FILE = path.join(dataDir, 'connections.json');
   const rows = new Map();     // id → the row (its declared fields + id + lastReading + waiters)
+  const live = new Map();     // id → the engine's live sign-in part (U2): IN MEMORY ONLY, on the mirror, never in the file
+  const mirror = (row) => ({ ...CM.publicRow(row), signIn: live.get(row.id) || null });
   const kept = [];            // rows on disk this release cannot read: kept as they are, written back, never served
   const sync = new ConnectionsSync(wss);
   const W = () => writer || require('../store-writer.js').storeWriter();
@@ -58,7 +65,8 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
     for (const id of rows.keys()) sync.delete(id);
     rows.clear(); kept.length = 0;
     for (const r of (doc && Array.isArray(doc.connections) ? doc.connections : [])) { const row = fromDisk(r); if (row) rows.set(row.id, row); else kept.push(r); }
-    for (const row of rows.values()) sync.set(row.id, CM.publicRow(row));
+    for (const row of rows.values()) sync.set(row.id, mirror(row));
+    if (doc && Number(doc.syncVersion) > sync.version) sync.version = Number(doc.syncVersion);   // U1's round: the mirror's version kept across boots
     if (kept.length) { try { log.warn(`[connections] ${kept.length} row(s) of ${path.basename(FILE)} this release cannot read — kept as they are, never served`); } catch { } }
   }
   function readStore() {
@@ -68,13 +76,14 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
   }
   load(readStore());
 
-  const docOf = () => JSON.stringify({ v: 1, connections: [...rows.values(), ...kept] }, null, 1);
+  const docOf = () => JSON.stringify({ v: 1, connections: [...rows.values(), ...kept], syncVersion: sync.version }, null, 1);
   /** Hand the store to its writer and wait for its landing: true when on disk; false when the write failed or passed its bound
    *  (the change stays in memory and owed: the writer writes it again). */
   function land() {
     try {
       // the first landing after a «not there» start is exclusive (the hold's mark): a file that appeared meanwhile is never written over
-      W().dirty(FILE, { name: 'connections.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), produce: docOf });
+      // U1's round: a file that APPEARED since this start read it «not there» (EEXIST at the exclusive landing) holds the store
+      W().dirty(FILE, { name: 'connections.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), produce: docOf, onWritten: (ok, e) => { if (!ok && e && e.code === 'EEXIST') hold.appeared(); } });
       return Promise.resolve(W().durable(FILE)).then((ok) => ok !== false, () => false);
     } catch (e) { try { log.warn(`[connections] not handed to the store writer (${e && e.message}) — kept in memory`); } catch { } return Promise.resolve(false); }
   }
@@ -96,7 +105,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       const id = mintId();
       if (!id) return Promise.resolve({ ok: false, code: 'not_written', error: 'no fresh id could be drawn; nothing was written' });
       const row = { id, ...v.row, lastReading: null, waiters: [] };
-      rows.set(id, row); sync.set(id, CM.publicRow(row));
+      rows.set(id, row); sync.set(id, mirror(row));
       return answer(row);
     },
     /** An edit: the input's declared fields over the row's; the reading is kept only when nothing that produces it changed. */
@@ -107,7 +116,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       const v = CM.validateDeclaration(input, { existing: was });
       if (!v.ok) return Promise.resolve(v);
       const row = { id: was.id, ...v.row, lastReading: CM.readingKept(was, v.row) ? was.lastReading : null, waiters: was.waiters };
-      rows.set(row.id, row); sync.set(row.id, CM.publicRow(row));
+      rows.set(row.id, row); sync.set(row.id, mirror(row));
       return answer(row);
     },
     /** A removal: the grants FIRST (their own writer), then the row — a grants failure leaves the row standing, said. */
@@ -119,10 +128,27 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
         let g; try { g = grants.remove(DOOR, was.id, 'user'); } catch (e) { g = { ok: false, code: 'not_written', error: e && e.message }; }
         if (!g || !g.ok) return Promise.resolve({ ok: false, code: 'grants_not_removed', error: `the connection stays: its grants could not be removed (${(g && g.code) || 'unknown'}${g && g.error ? ': ' + g.error : ''})` });
       }
-      rows.delete(was.id); sync.delete(was.id);
+      rows.delete(was.id); live.delete(was.id); sync.delete(was.id);
       return land().then((landed) => (landed ? { ok: true, removed: was.id } : { ok: false, code: 'not_written', removed: was.id, error: 'removed, but not yet on disk: VibeSpace writes it again by itself' }));
     },
     health: () => ({ readable: !unread(), rows: rows.size, unreadable: kept.length }),
+    /** U2 — the ENGINE's runtime doors (no route reaches them): the reading it read, kept and written; the live sign-in it shows,
+     *  mirrored only (never written) */
+    noteReading(id, reading) {
+      const r = rows.get(String(id));
+      if (!r || !reading || !(reading.signedIn === true || reading.signedIn === false || reading.signedIn === 'unknown')) return false;
+      r.lastReading = { signedIn: reading.signedIn, expiresAt: Number.isFinite(reading.expiresAt) ? reading.expiresAt : null, account: typeof reading.account === 'string' ? reading.account.slice(0, CM.LIMITS.account) : null, asOf: Number.isFinite(reading.asOf) ? reading.asOf : null };
+      sync.set(r.id, mirror(r));
+      if (hold.writable('a reading')) land();
+      return true;
+    },
+    showLive(id, part) {
+      const r = rows.get(String(id));
+      if (!r) return false;
+      if (part) live.set(r.id, part); else live.delete(r.id);
+      sync.set(r.id, mirror(r));
+      return true;
+    },
     sync, file: FILE, door: DOOR,
   };
   return api;

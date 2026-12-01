@@ -1819,3 +1819,9 @@ The person's declared command-line connections (src/routes/connections.js; the m
 - `DELETE /api/connections/:id` → `{ok, removed}` — the grant rows of door `connection` FIRST, then the row; `503 grants_not_removed` leaves the row standing.
 - The mirror: StateSync store `connections` (server-owned; a page's write is refused) — `set` / `delete` of a row by its id.
 
+U2 — the sign-in and the renewal (src/server/connection-engine.js; 主开发 r6825). The person's own presses, the same owner verdict and switch:
+- `POST /api/connections/:id/check` → `{ok, reading}` — ONE status read (an event, never a timer): a captured run through the hub's starter, read by the declared rule; a declared signed-out exit files the connection's card. `409 tool_not_found` (the login shell found no such program: the card says so, nothing started), `503 shell_unanswered`.
+- `POST /api/connections/:id/sign-in` → `{ok, started, verb}` — the declared sign-in (the reading said signed out) or renewal, started by the hub with the person's words only, stdin closed; `409 sign_in_running` while one lives. «Approved» = the child's own exit 0 AND THEN one reading that says signed in; the after-sign-in commands follow in order.
+- `POST /api/connections/:id/sign-in/stop` → `{ok, stopping}` — SIGTERM, then SIGKILL after a grace, by the handle the hub holds; `409 no_sign_in`.
+- The mirror's row carries `signIn` {phase, verb, startedAt, link, code, lines, refusal, exit, signal, why, after} — IN MEMORY ONLY (never in data/, a journal line or the For-you store): `link` only when the address the tool printed passed the declared host's verdict. The For-you card (type `connection-sign-in`, one a connection) holds hub words and the connection's id; its door opens the sign-in dialog (src/lib/connection-sign-in.js).
+

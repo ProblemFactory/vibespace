@@ -17050,4 +17050,34 @@ export default {
   "Make {name} a user name?": "{name} をユーザー名にしますか？",   // row B-0b6d (r7504 (1)): the turn toward a user name says itself
   "{name} becomes a user name: it is shown on this page, never hidden from an agent’s text, and an agent that may use it can read it. Enter the second password to turn it.": "{name} はユーザー名になります：このページでは表示され、エージェントが書く文章でもマスクされず、それを使えるエージェントは読み取ることもできます。第二パスワードを入力して切り替えます。",   // row B-0b6d (r7504 (1)): the turn toward a user name says itself
   "Make it a user name": "ユーザー名にする",   // row B-0b6d (r7504 (1)): the turn toward a user name says itself
+  "{label}: signed out — sign in": "{label}：サインアウトしています — サインインしてください",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Its last reading says it is signed out. Open it to sign in.": "最後の読み取りではサインアウトしています。開いてサインインしてください。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "{label}: «{command}» was not found by your login shell": "{label}：ログインシェルで「{command}」が見つかりませんでした",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Nothing was started. Install the tool, or correct the command in the connection.": "何も起動していません。ツールをインストールするか、接続のコマンドを修正してください。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "{label}: your login shell did not answer": "{label}：ログインシェルが応答しませんでした",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Nothing was started. Open it to try again.": "何も起動していません。開いてもう一度お試しください。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "{label}: waiting for your approval": "{label}：あなたの承認を待っています",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Open it for the approval page and the code. What the page asks is the vendor’s, not VibeSpace’s.": "開くと承認ページとコードが表示されます。ページが求める内容はベンダーのもので、VibeSpace のものではありません。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "{label}: the sign-in ended — renew again": "{label}：サインインが終了しました — もう一度更新してください",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Open it for what the tool said.": "開くとツールの出力が表示されます。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "{label}: VibeSpace restarted during this sign-in — its end was not seen": "{label}：このサインインの途中で VibeSpace が再起動しました — 終了は確認できていません",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Open it to check the connection or to sign in again.": "開いて接続を確認するか、もう一度サインインしてください。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Sign in…": "サインイン…",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Open this connection’s sign-in: the approval page, the code, what the tool said, and its stop": "この接続のサインインを開く：承認ページ、コード、ツールの出力、停止",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Waiting for your approval.": "あなたの承認を待っています。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Reading the connection…": "接続を読み取っています…",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Signed in — running the commands declared for after a sign-in…": "サインインしました — サインイン後に実行するコマンドを実行しています…",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Signed in.": "サインインしました。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "This sign-in ended: {why}": "このサインインは終了しました：{why}",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "This connection is no longer declared — there is nothing to sign in to.": "この接続はもう宣言されていません — サインインする対象がありません。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Sign in: {label}": "サインイン：{label}",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "What the page asks is the vendor’s, not VibeSpace’s.": "ページが求める内容はベンダーのもので、VibeSpace のものではありません。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "The tool said:": "ツールの出力：",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "VibeSpace could not do that now.": "VibeSpace は今それを実行できませんでした。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "This connection was removed.": "この接続は削除されました。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Its last reading says it is signed out.": "最後の読み取りではサインアウトしています。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Open the approval page": "承認ページを開く",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "No link is shown: the tool gave none on the declared host.": "リンクは表示されません：ツールは宣言されたホスト上のリンクを出力しませんでした。",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Code: {code}": "コード：{code}",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
+  "Stop this sign-in": "このサインインを停止",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
 };
