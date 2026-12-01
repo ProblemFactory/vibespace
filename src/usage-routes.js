@@ -636,6 +636,7 @@ setInterval(pollUsageActive, 90000);
 // global 429 backoff. §ban-safety: interactive user action, not background
 // automation — do NOT wire this to any scheduler.
 const _onDemandUsageAt = {};
+const _onDemandUsageBy = {};   // 主开发 r6988: the ROAD whose read stamped the pace (panel | control | token) — a paced answer names it
 // Remote-host quota snapshots (2.127.0): keyed by host id, persisted to
 // usage-cache/host-<id>.json by the on-demand ⟳ (read-only remote token —
 // never refreshed, §ban-safety; no scheduler anywhere near this).
@@ -958,7 +959,7 @@ async function refreshViaCliPanel(key) {
     logProbe('account-removed');
     return false;
   }
-  _onDemandUsageAt[key] = Date.now();
+  _onDemandUsageAt[key] = Date.now(); _onDemandUsageBy[key] = 'panel';
   // (b) IDENTITY VERIFICATION BEFORE ANY WRITE (B-855a). The vendor made the
   // fetch; whether the answer is THIS account's is decided here, against
   // witnesses the panel did not write, and a refusal writes nothing at all.
@@ -1342,8 +1343,19 @@ app.post('/api/usage/refresh', async (req, res) => {
     return;
   }
   const key = String(req.body?.account || '__global__');
+  // 主开发 r6988 — EVERY PRESS's READ LEAVES ONE JOURNAL LINE: the road that ran and what it read as counts, or the reason it did not run
+  // (the unproven reset mark's scene: the record could not tell whether its read was asked at all). One line per answer, whatever returns it
+  { const json0 = res.json.bind(res); let lined = false;
+    const pc = (x) => (x && x.utilization != null ? Math.round(Number(x.utilization) * 100) + ' %' : '?');
+    const lineOf = (b) => {
+      if (b && b.success) { let counts = 'its reading not read back'; try { const u = usageWrite.readCacheJson(path.join(USAGE_CACHE_DIR, key.replace(/[^\w.-]/g, '_') + '.json'), { via: usageFolder.via }) || {}; counts = [`5h ${pc(u.fiveHour)}`, `7d ${pc(u.sevenDay)}`, ...(Array.isArray(u.scopedWeekly) ? u.scopedWeekly.map((x) => `${String((x && x.name) || 'cap').slice(0, 40)} ${pc(x)}`) : [])].join(', '); } catch { } return `${(b && (b.rung || b.via)) || 'the'} road read — ${counts}`; }
+      if (b && b.throttled) return b.reason === 'backoff' ? `not read — the vendor's backoff until ${b.retryAt ? new Date(b.retryAt).toISOString() : '?'}` : `not read — paced: read ${b.retryAt ? Math.max(0, Math.round((Date.now() - (b.retryAt - 60000)) / 1000)) : '?'} s ago by its ${(b && b.lastBy) || 'unnamed'} road`;
+      return `not read — ${String((b && (b.code || b.error)) || 'refused').slice(0, 160)}`;
+    };
+    res.json = (body) => { if (!lined) { lined = true; try { console.log(`[usage] ⟳ ${keyName(key)}: ${lineOf(body)}`); } catch { } } return json0(body); };
+  }
   { const until = backoffFor(key); if (Date.now() < until) return res.json({ throttled: true, reason: 'backoff', retryAt: until }); }   // r6978: THIS account's backoff only
-  if (Date.now() - (_onDemandUsageAt[key] || 0) < 60000) return res.json({ throttled: true, reason: 'paced', retryAt: (_onDemandUsageAt[key] || 0) + 60000 });   // r6978: said with its reason
+  if (Date.now() - (_onDemandUsageAt[key] || 0) < 60000) return res.json({ throttled: true, reason: 'paced', retryAt: (_onDemandUsageAt[key] || 0) + 60000, lastBy: _onDemandUsageBy[key] || null });   // r6978: said with its reason; r6988: the road that read last
   // CONTROL-CHANNEL preference (B-7edc, 2.260.0): if a live LOCAL claude chat
   // session is billed to this account, ask ITS CLI via get_usage instead of
   // touching the API ourselves — the fetch is then made by the first-party
@@ -1368,7 +1380,7 @@ app.post('/api/usage/refresh', async (req, res) => {
       // a session the engine would not ask.
       const viaWritten = parsedVia && !(viaSession && typeof viaSession === 'object' && 'target' in viaSession && !viaSession.target);
       if (viaWritten) {
-        _onDemandUsageAt[key] = Date.now();
+        _onDemandUsageAt[key] = Date.now(); _onDemandUsageBy[key] = 'control';
         wakePool(key, 'manual refresh (session)');
         return res.json({ success: true, via: 'session', rung: 'control', identityVerified: !!viaSession.identityVerified, why: viaSession.why || null, sessionId: viaSession.sessionId || null, skipped });
       }
@@ -1481,7 +1493,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   // the folder holds a long-lived token and nothing else serves: refused BY NAME (the usage bearer law, acceptance r3 F4)
   if (!token && !isGlobal && typeof accounts.usageTokenRefusal === 'function' && accounts.usageTokenRefusal(key) === 'long-lived') return res.json({ error: 'not refreshed — the account\'s folder holds a long-lived token, and a long-lived token is never sent as a usage bearer (it is an inference credential; the CLI itself never reads usage with it) — its usage refreshes when a session uses it, or re-login', rung: 'token', identityVerified: false, skipped });
   if (!token) return res.json({ error: 'no currently-valid token for this account (nor its linked machine login) — run a session on it (the CLI refreshes its own login), then retry' });
-  _onDemandUsageAt[key] = Date.now();
+  _onDemandUsageAt[key] = Date.now(); _onDemandUsageBy[key] = 'token';
   _fetchOAuthUsageFor(key, token, (u) => {
     if (!u) return res.json({ error: 'refresh failed (rate-limited or offline) — kept last-known' });
     u.source = 'on-demand';
