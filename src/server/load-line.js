@@ -18,7 +18,7 @@ const LL = require('../load-line.js');
 
 let bound = LL.boundOf(process.env.VIBESPACE_LOAD_LINE);
 let deadlineMs = LL.SLOT_DEADLINE_MS;
-let ackMs = 10000;   // the attach's one clock (src/attach-read.js ATTACH_ACK_MS) — handed in by the attach; settable for the legs
+let ackMs = require('../attach-read.js').ATTACH_ACK_MS;   // THE attach's one clock — the same constant, never a copy (r7109 (4)); settable for the legs
 let now = () => Date.now();
 let journal = (line) => { try { console.warn(line); } catch { } };
 { const said = LL.seamWords(process.env.VIBESPACE_LOAD_LINE); if (said) journal(said); }   // r7039 (2): a malformed seam is SAID once at the start

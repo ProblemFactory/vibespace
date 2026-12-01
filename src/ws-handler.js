@@ -1762,7 +1762,7 @@ function registerWsHandler(wss, ctx) {
                   loaded: () => !!s0._historyLoaded || activeSessions.get(data.sessionId) !== s0,
                   ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } } });
                 if (!loadTicket) { if ((ws.readyState === 2 || ws.readyState === 3) && s0.clients.get(ws)?.pending) s0.clients.delete(ws); break; }   // it left while it waited: nothing read, nothing answered; the pending entry goes only with a closed socket (r7039 (a): a newer attach of the window owns it)
-                if (loadTicket.kind === 'slot') loadTicket.ackWhileLoading(() => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } });   // r7039 (d): told from the admission
+                if (loadTicket.kind === 'slot') loadTicket.ackWhileLoading(() => { if (ws.readyState !== WS_OPEN) return; try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } });   // r7039 (d): told from the admission
               }
               await warmTaskStateFor(s0);
               // lane resume-all-paced L3 P1 on THIS rule (every wait of an attach here, never between the join and the verdict): a

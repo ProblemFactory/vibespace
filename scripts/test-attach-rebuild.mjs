@@ -815,9 +815,9 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     const t2 = await LLQ.enter('d-conv-2'); t2.ackWhileLoading(() => { }); t2.leave(); const afterLeave = LLQ.stats().loadingAcks;
     LLQ.setLoadLineTimes({ ackMs: 10000 }); t.leave();
     const wsrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
-    const iAck = wsrc.indexOf("if (loadTicket.kind === 'slot') loadTicket.ackWhileLoading("), iQuiet = wsrc.indexOf('if (loadTicket) loadTicket.quiet?.();'), iProg = wsrc.indexOf('const progressTimer = setInterval(() => {');
+    const iAck = wsrc.indexOf("if (loadTicket.kind === 'slot') loadTicket.ackWhileLoading(() => { if (ws.readyState !== WS_OPEN) return; try { ws.send("), iQuiet = wsrc.indexOf('if (loadTicket) loadTicket.quiet?.();'), iProg = wsrc.indexOf('const progressTimer = setInterval(() => {');
     ok(told && n1 >= 3 && during === 1 && after === 0 && afterLeave === 0 && iAck > 0 && iQuiet > iAck && iProg > iQuiet && iProg - iQuiet < 200,
-      `r7039 (d): a slot ticket acks from its admission (${n1} acks, its timer on the line) until quiet() — or its leave — stops it; the attach starts it at admission and quiets it right before the rebuild's own progress acks`, JSON.stringify({ n1, during, after, afterLeave, iAck, iQuiet, iProg }));
+      `r7039 (d): a slot ticket acks from its admission (${n1} acks, its timer on the line) until quiet() — or its leave — stops it; the attach starts it at admission (r7109 (2): never to a socket no longer open) and quiets it right before the rebuild's own progress acks`, JSON.stringify({ n1, during, after, afterLeave, iAck, iQuiet, iProg }));
   }
   LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
   try { fs.rmSync(scratchDir, { recursive: true, force: true }); } catch { }
