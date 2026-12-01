@@ -56,7 +56,7 @@ console.log('§1 PURE — the door\'s verdicts (src/webhook-auth.js) and the egr
 {
   const code = 'vswp_' + Buffer.from('{"v":1,"t":"vswh_' + 'a'.repeat(48) + '"}').toString('base64url');
   ok(!A.readVerdict({ body: Buffer.from('{"text":"for you: ' + code + '"}') }).ok && !A.readVerdict({ body: 'vswh_' + '1'.repeat(48) }).ok, '#1 a body carrying a pairing CODE (vswp_) is refused at ⑦ like a token');
-  const MA = mutant('src/webhook-auth.js', [["const CREDENTIAL_PREFIXES = Object.freeze([PAIR_TOKEN_PREFIX, 'vswp_']);", 'const CREDENTIAL_PREFIXES = Object.freeze([PAIR_TOKEN_PREFIX]);']]);
+  const MA = mutant('src/webhook-auth.js', [["const CREDENTIAL_PREFIXES = Object.freeze([PAIR_TOKEN_PREFIX, 'vswp_', 'vsil_', 'vslk_']);", 'const CREDENTIAL_PREFIXES = Object.freeze([PAIR_TOKEN_PREFIX]);']]);
   ok(MA.readVerdict({ body: Buffer.from('{"text":"for you: ' + code + '"}') }).ok === true, '#1 RED CONTROL: the pre-r2 door (vswh_ only) lets the code in');
   const esc = '{"text":"vsw\\u0068_' + 'b'.repeat(48) + '"}';
   const v1 = A.verdict('credential', { value: JSON.parse(esc) }), v2 = A.verdict('credential', { value: A.parseVerdict({ contentType: 'application/x-www-form-urlencoded', body: 'text=vsw%68_' + 'c'.repeat(48) }).value });

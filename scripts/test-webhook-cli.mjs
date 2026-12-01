@@ -73,7 +73,7 @@ try {
   const cp = census(planted);
   ok(planted !== src && cp.extra.includes('register') && cp.mint.includes('register') && cp.owner, 'CONTROL: a planted `register` verb ⇒ the census is RED');
   console.log('§5 the CLI never prints a vswh_ token');
-  const DOOR = "async function answerOf(res) { return JSON.parse(String(await res.text()).replace(/(vswh|vswp)_[A-Za-z0-9_-]*/g, '$1_[withheld]')); }";   // int248 r2 (verify r1 #1): a pairing code too
+  const DOOR = "async function answerOf(res) { return JSON.parse(String(await res.text()).replace(/(vswh|vswp|vsil|vslk)_[A-Za-z0-9_-]*/g, '$1_[withheld]')); }";   // int248 r2 (verify r1 #1): a pairing code too
   const rawWrites = (s) => (s.match(/process\.(stdout|stderr)\.write\(|console\.(info|warn|debug|trace|dir|table)\(/g) || []).length;
   ok(src.split('\n').filter((l) => l === DOOR).length === 1 && !/\.json\(\)/.test(src) && (src.match(/await answerOf\(res\)/g) || []).length === 7 /* lane channels-proposals-recall: + the recall answer */ && rawWrites(src) === 0, 'THE ANSWER DOOR: one line, verbatim; every server answer (7 reads) is parsed through it, none by res.json(); no raw stdout / stderr write');
   ok(rawWrites(src.replace(DOOR, DOOR + "\nprocess.stdout.write('vswh_' + 'x');")) === 1 && /\.json\(\)/.test(src.replace('await answerOf(res)', 'await res.json()')), 'CONTROLS: a planted raw write / one answer read past the door ⇒ the census is RED');
@@ -88,7 +88,7 @@ try {
   ok(!outReal.includes(TOKEN) && !outReal.includes(CODE) && outReal.includes('vswh_[withheld]') && outReal.includes('vswp_[withheld]'), 'a vswh_ token AND a vswp_ pairing code planted in EVERY answer field (title, names, text, ids, errors) never reaches stdout / stderr — withheld at the door', outReal.slice(0, 400));
   const noDoor = path.join(tmp, 'vibespace-channels-nodoor');
   for (const m of ['agent-cli-text.js', 'cli-call.js']) fs.copyFileSync(path.join(repo, 'src', m), path.join(tmp, m));   // lane cli-call-timeouts: a copy outside the checkout reads its modules beside it
-  fs.writeFileSync(noDoor, src.replace(DOOR, DOOR.replace(".replace(/(vswh|vswp)_[A-Za-z0-9_-]*/g, '$1_[withheld]')", '')));
+  fs.writeFileSync(noDoor, src.replace(DOOR, DOOR.replace(".replace(/(vswh|vswp|vsil|vslk)_[A-Za-z0-9_-]*/g, '$1_[withheld]')", '')));
   const outNoDoor = await runAll(noDoor);
   ok(outNoDoor.includes(TOKEN) && outNoDoor.includes(CODE), 'CONTROL: the same CLI whose door does not withhold prints the planted token (RED)');
 } catch (e) { fail++; console.error('  ✗ threw:', e.stack || e.message); }

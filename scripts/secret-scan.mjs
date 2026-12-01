@@ -79,6 +79,9 @@ export const RULES = [
   { id: 'vibespace-webhook-token', re: /\bvswh_[0-9a-f]{48}\b/, d: 'VibeSpace webhook caller token' },
   // lane webhook-l3-cli-pair: an instance pairing code (src/webhook-pair.js) — base64url JSON that CARRIES a vswh_ token
   { id: 'vibespace-webhook-pair-code', re: /\bvswp_[A-Za-z0-9_-]{40,2048}/, d: 'VibeSpace webhook pairing code' },
+  // row B-98ea (src/peer-link.js): a linked VibeSpace's one-time code (base64url JSON) and its 32-byte link secret
+  { id: 'vibespace-peer-link-code', re: /\bvsil_[A-Za-z0-9_-]{16,1400}/, d: 'VibeSpace linked-instance code' },
+  { id: 'vibespace-peer-link-secret', re: /\bvslk_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/, d: 'VibeSpace linked-instance link secret' },
   { id: 'basic-auth-url', re: /https?:\/\/[^\s:@/]+:[^\s:@/]{6,}@/, d: 'URL with inline credentials' },
 ];
 // literals that make generic-secret-assign a false positive (placeholders)

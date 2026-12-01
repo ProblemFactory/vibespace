@@ -40,7 +40,7 @@
  *      rk_test_ (Stripe, verify r2 F4), xox[abprs]- (Slack), xoxe. / xoxe- (Slack's app configuration token and
  *      its refresh token, design 017 — Slack's family up to 512 characters, the whole length slack-manifest's
  *      tokenShapeOf accepts, so a long token is never left whole), AKIA /
- *      ASIA (AWS), AIza (Google), glpat- (GitLab), npm_, hf_, vsst_ / vsmt_ / vswh_ / vswp_ (a webhook pairing code — it carries a token) / jbt_ (our own tokens), a JWT
+ *      ASIA (AWS), AIza (Google), glpat- (GitLab), npm_, hf_, vsst_ / vsmt_ / vswh_ / vswp_ (a webhook pairing code — it carries a token) / vsil_ / vslk_ (a linked VibeSpace's code and its link secret, row B-98ea) / jbt_ (our own tokens), a JWT
  *      (`eyJ….eyJ….sig`, a scan in code since verify r4 F3): the prefix stays, the material goes
  *   R5 a secret word followed by its token with no separator — `password hunter2` (a .netrc), `token eyJ…`: the
  *      next token after password / passwd / passphrase, and a 24+ run of key material within 3 characters of any
@@ -454,8 +454,8 @@ const HTTP_RE = /\b(bearer[ \t]+)[A-Za-z0-9_\-.=+/]{6,65536}|\b(basic[ \t]+)[A-Z
 // `(?![A-Za-z0-9_\-])` failed the whole alternative when a `-` / `_` the token's class never holds came next (a job named
 // «<token> deploy» is stored `<token>-deploy`: r6 moved five families and AIza / github_pat_ / xox?- stayed raw before it). And a
 // token STARTS after any character that is no letter or digit — `\b` kept `ci_<token>` whole (`_` is a word character)
-const PREFIX_RE = /(?<![A-Za-z0-9])(?:(?:gh[pousr]_[A-Za-z0-9]{20,255}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,255}|hf_[A-Za-z0-9]{20,255})(?![A-Za-z0-9])|(?:AKIA|ASIA)[0-9A-Z]{16}|npm_[A-Za-z0-9]{36}|AIza[0-9A-Za-z_\-]{35}|github_pat_[A-Za-z0-9_]{20,255}(?![A-Za-z0-9_])|xox[abprs]-[A-Za-z0-9\-]{10,512}(?![A-Za-z0-9\-])|xoxe[.\-][A-Za-z0-9.+/=_\-]{10,512}(?![A-Za-z0-9.+/=_\-])|(?:sk-[A-Za-z0-9_\-]{16,255}|glpat-[A-Za-z0-9_\-]{20,255}|vs(?:st|mt|wh)_[A-Za-z0-9_\-]{8,255}|vswp_[A-Za-z0-9_\-]{8,2048}|jbt_[A-Za-z0-9_\-]{8,255})(?![A-Za-z0-9_\-]))/g;
-const PREFIX_HEAD = /^(github_pat_|gh[pousr]_|sk-|(?:sk|rk)_(?:live|test)_|xoxe[.\-]|xox[abprs]-|AKIA|ASIA|AIza|glpat-|npm_|hf_|vsst_|vsmt_|vswh_|vswp_|jbt_)/;
+const PREFIX_RE = /(?<![A-Za-z0-9])(?:(?:gh[pousr]_[A-Za-z0-9]{20,255}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,255}|hf_[A-Za-z0-9]{20,255})(?![A-Za-z0-9])|(?:AKIA|ASIA)[0-9A-Z]{16}|npm_[A-Za-z0-9]{36}|AIza[0-9A-Za-z_\-]{35}|github_pat_[A-Za-z0-9_]{20,255}(?![A-Za-z0-9_])|xox[abprs]-[A-Za-z0-9\-]{10,512}(?![A-Za-z0-9\-])|xoxe[.\-][A-Za-z0-9.+/=_\-]{10,512}(?![A-Za-z0-9.+/=_\-])|(?:sk-[A-Za-z0-9_\-]{16,255}|glpat-[A-Za-z0-9_\-]{20,255}|vs(?:st|mt|wh|lk)_[A-Za-z0-9_\-]{8,255}|vs(?:wp|il)_[A-Za-z0-9_\-]{8,2048}|jbt_[A-Za-z0-9_\-]{8,255})(?![A-Za-z0-9_\-]))/g;
+const PREFIX_HEAD = /^(github_pat_|gh[pousr]_|sk-|(?:sk|rk)_(?:live|test)_|xoxe[.\-]|xox[abprs]-|AKIA|ASIA|AIza|glpat-|npm_|hf_|vsst_|vsmt_|vswh_|vswp_|vsil_|vslk_|jbt_)/;
 // verify r4 F3 (the regex census): the JWT was PREFIX_RE's one unbounded alternative, `\beyJ[A-Za-z0-9_\-]{8,}\.eyJ…\.…` — its run class holds
 // `-`, a non-word character that re-opens `\b` INSIDE the run: `-eyJ-eyJ-eyJ…` is a start at every `eyJ` and every start walks the run to its
 // end before the `.` fails (1.3 s at the 64 KiB bound, 27 ms per 8 KiB head at the write; `eyJeyJ…` read linear because it has no boundary).

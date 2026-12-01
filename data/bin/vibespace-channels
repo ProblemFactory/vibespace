@@ -173,7 +173,7 @@ function chText(at) {
 // lane webhook-l3-cli-pair (docs/design-webhook.zh.md §9): THE ANSWER DOOR — every server answer this CLI reads is parsed
 // HERE and a webhook token (vswh_…) or a pairing code (vswp_…, it carries one — verify r1 #1) in it is withheld before any field can be printed; no verb registers a caller or mints
 // a token (the owner does, in the Channels window — an agent proposes it with vibespace-ask). test-webhook-cli holds the census.
-async function answerOf(res) { return JSON.parse(String(await res.text()).replace(/(vswh|vswp)_[A-Za-z0-9_-]*/g, '$1_[withheld]')); }
+async function answerOf(res) { return JSON.parse(String(await res.text()).replace(/(vswh|vswp|vsil|vslk)_[A-Za-z0-9_-]*/g, '$1_[withheld]')); }
 // B-3dc8 U1b (r6400 item 12): THE ONE DOOR — an awaiting draft's own one-card page, from the hub's answer; relative = the instance has
 // no public address set
 const cardLine = (a) => { if (a && a.card && a.card.url) console.log('  on a phone: ' + a.card.url + (a.card.relative ? '  (a path on this hub: the instance has no public address set — join it to the address the user opens VibeSpace at)' : '  (the card alone — hand it to the user where you reach them)')); };

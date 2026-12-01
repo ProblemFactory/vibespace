@@ -44,7 +44,7 @@ const CALLER_ID_RE = /^c-[0-9a-f]{8}$/;
 const SIG_RE = /^v1=([0-9a-f]{64})$/;
 const PAIR_TOKEN_PREFIX = 'vswh_';
 /** verify r1 #1 (int248 r2): a pairing CODE (`vswp_`) carries a caller token — at the door it is a credential like one. */
-const CREDENTIAL_PREFIXES = Object.freeze([PAIR_TOKEN_PREFIX, 'vswp_']);
+const CREDENTIAL_PREFIXES = Object.freeze([PAIR_TOKEN_PREFIX, 'vswp_', 'vsil_', 'vslk_']);   // row B-98ea (r6922 (2)): + a linked VibeSpace's code (vsil_) and its link secret (vslk_), src/peer-link.js
 const carriesCredential = (s) => CREDENTIAL_PREFIXES.some((x) => s.includes(x));
 const HEADERS = Object.freeze({ caller: 'x-webhook-caller', ts: 'x-webhook-timestamp', sig: 'x-webhook-signature', key: 'idempotency-key', replyTo: 'x-in-reply-to', thread: 'x-thread-key', event: 'x-event' });
 

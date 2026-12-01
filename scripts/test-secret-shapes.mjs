@@ -91,6 +91,7 @@ console.log('§1 redactSecrets — the shared masker’s contract (R1–R8 exhau
     ['glpat-', ['gl', 'pat-'].join(''), AN(20), true, true, false],
     ...['st', 'mt', 'wh'].map((x) => ['vs' + x + '_', ['v', 's', x, '_'].join(''), AN(32), true, true, false]),
     ['vswp_', ['vs', 'wp_'].join(''), AN(40), true, true, false], ['jbt_', ['jb', 't_'].join(''), AN(32), true, true, false],
+    ['vsil_', ['vs', 'il_'].join(''), AN(40), true, true, false], ['vslk_', ['vs', 'lk_'].join(''), AN(43), true, true, false],   // row B-98ea: a linked VibeSpace's code and link secret
   ];
   const famBad = [];
   for (const [fam, pre, mat, dash, under, fixed] of FAM) {
