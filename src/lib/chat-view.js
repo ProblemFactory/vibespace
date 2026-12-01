@@ -305,6 +305,16 @@ const AX_BAND_VIEWPORTS = 2;
 const AX_SYNC_DEBOUNCE_MS = 150;
 const AX_SYNC_SETTLE_MS = 1200;
 
+// H3 (the helper watch, 主开发 r7108 / r7174): what a helper's viewer does NOT show of its log's beginning (the hub's `earlierNotShown`),
+// in the page's words — '' when it shows the whole log. A count not had yet says it without a number
+function earlierNotShownText(ens) {
+  if (!ens) return '';
+  const n = Math.max(0, Math.floor(Number(ens.n) || 0));
+  return n > 0
+    ? t("The first {n} records of this helper's log are not shown — open it again after it finishes.", { n: ens.partial ? `${n}+` : n })
+    : t("Earlier records of this helper's log are not shown — open it again after it finishes.");
+}
+
 class ChatView {
   constructor(winInfo, wsManager, sessionId, app, { readOnly = false, subagentView = false } = {}) {
     this.winInfo = winInfo;
@@ -1460,6 +1470,9 @@ class ChatView {
         // attach, reattach) — _reattach compares against it to detect a
         // server restart (ID-space reset).
         this._lastAttachedAt = Date.now(); // clears the _reattach no-reply fallback
+        // H3 (主开发 r7174): the log's HEAD LINE from every attach of this view — set when the hub says the earlier part is not shown,
+        // cleared when an attach answers the whole log (a later open read the disk)
+        this.setHeadNote(earlierNotShownText(msg.earlierNotShown));
         this._channelTouches?.onAttached(); // §26: the witness's ring is the server's (it survived a restart) — read it again
         this._refreshArtifacts({ open: true }); // lane artifacts-model: the Artifacts chip reads the server's registry (the whole conversation, not the loaded slab)
         this._paintOutboxChip(); // lane outbox-session-chip: the session's ids are known now — the chip re-asks the held Outbox rows
@@ -1545,6 +1558,24 @@ class ChatView {
 
   // Load initial messages from attach response
   // Load normalized messages from attach response
+  /** H3 (主开发 r7174): THE LOG's HEAD LINE — what this view does not show of its log's beginning, said ABOVE every record and kept
+   *  there: drawn OUTSIDE the record list (just before it), so no redraw of the list, no later record and no reveal moves or drops it;
+   *  one line however many attaches; '' removes it. Its words are text (textContent), never markup */
+  setHeadNote(text) {
+    const list = this._messageList;
+    if (!list || !list.parentNode) return;
+    if (!text) { if (this._headNoteEl) { this._headNoteEl.remove(); this._headNoteEl = null; } return; }
+    if (!this._headNoteEl) {
+      const el = document.createElement('div');
+      el.className = 'chat-msg chat-msg-system chat-head-note';
+      el.setAttribute('role', 'note');
+      el.innerHTML = '<div class="chat-system"></div>';
+      list.parentNode.insertBefore(el, list);
+      this._headNoteEl = el;
+    }
+    this._headNoteEl.firstChild.textContent = text;
+  }
+
   loadHistory(messages, totalCount, isStreaming, meta) {
     const _t0 = performance.now();
     // RECONNECT NO-OP (inc-mtd2pg6x "刚刚又卡死了", 2.369.2): a ws reconnect
@@ -6990,18 +7021,12 @@ class ChatView {
       if (msg.type === 'attached' && msg.sessionId === virtualId) {
         this.ws.offGlobal(handler);
         clearTimeout(attachWatchdog);
-        // H3 (the helper watch): a restore-re-armed helper whose earlier records the hub could not read says HOW MANY are not shown —
-        // never a short log passed off as the whole one
-        // (r7108: a helper whose earlier records are not counted yet says it without a number — never silence)
-        const ens = msg.earlierNotShown, ensN = ens ? Math.max(0, Math.floor(Number(ens.n) || 0)) : 0;
-        const notShown = !ens ? '' : ensN > 0
-          ? t("The first {n} records of this helper's log are not shown — open it again after it finishes.", { n: ens.partial ? `${ensN}+` : ensN })
-          : t("Earlier records of this helper's log are not shown — open it again after it finishes.");
+        // H3 (the helper watch, r7174): what the view does not show of the log's beginning is the view's own HEAD LINE (setHeadNote,
+        // from the view's own attached handler — every road draws it, above every record); nothing is appended here
         if (msg.messages?.length) {
           view.loadHistory(msg.messages, msg.totalCount, msg.isStreaming);
-          if (notShown) view._renderers.appendSystem(notShown);
-        } else if (notShown) {
-          view._renderers.appendSystem(notShown);
+        } else if (msg.earlierNotShown) {
+          // the head line says it (an empty kept part of a log whose earlier part is not shown is not «nothing found»)
         } else {
           // An empty 'attached' is the server's "found nothing" — a live agent
           // whose buffer is gone, or a remote fetch that failed and degraded to

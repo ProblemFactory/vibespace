@@ -1040,6 +1040,46 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
   const KEY0 = "Earlier records of this helper's log are not shown — open it again after it finishes.";
   const zh0 = (await dictOf('i18n-zh.js'))[KEY0], ja0 = (await dictOf('i18n-ja.js'))[KEY0];
   ok(CV.includes(`t("${KEY0}")`) && typeof zh0 === 'string' && typeof ja0 === 'string', `a helper not counted yet: its viewer says it without a number, with zh / ja rows (${zh0} | ${ja0})`);
+  // (13) THE SENTENCE IS THE LOG's HEAD LINE (主开发 r7174, the coordinator's pictures 06b): drawn ABOVE every record and kept there — records that
+  // arrive later never land above it, a second attach of the open viewer keeps ONE line at the head, an attach that answers the whole log
+  // clears it; and EVERY road draws it (the view's own attached handler: the first open, a restored window, a re-attach after a restart).
+  // The view's own setHeadNote, lifted from the shipped source, over a stand-in DOM. RED: the tip's place — the line inside the record list
+  {
+    const lift = (src) => { const a = src.indexOf('  setHeadNote(text) {'), b = src.indexOf('\n  }\n', a); return a > 0 && b > a ? new Function('document', `return function (text) {${src.slice(src.indexOf('{', a) + 1, b)}\n}`) : null; };
+    const node = (cls = '') => { const el = { className: cls, children: [], parentNode: null, attrs: {}, text: '' };
+      el.setAttribute = (k, v) => { el.attrs[k] = v; };
+      Object.defineProperty(el, 'innerHTML', { set() { const c = node('chat-system'); c.parentNode = el; el.children = [c]; } });
+      Object.defineProperty(el, 'firstChild', { get() { return el.children[0]; } });
+      Object.defineProperty(el, 'textContent', { get() { return el.text; }, set(v) { el.text = String(v); } });
+      el.remove = () => { const p = el.parentNode; if (p) { p.children = p.children.filter((c) => c !== el); el.parentNode = null; } };
+      el.appendChild = (c) => { c.parentNode = el; el.children.push(c); return c; };
+      el.insertBefore = (c, ref) => { c.parentNode = el; const i = el.children.indexOf(ref); el.children.splice(i < 0 ? el.children.length : i, 0, c); return c; };
+      return el; };
+    const doc = { createElement: () => node() };
+    const scene = (fn) => {
+      const box = node('chat-view'), list = node('chat-message-list'); box.appendChild(list);
+      const view = { _messageList: list, setHeadNote: fn ? fn(doc) : () => { } };
+      const S = 'The first 205 records of this helper\'s log are not shown — open it again after it finishes.';
+      list.appendChild(node('rec-86'));
+      view.setHeadNote(S);                       // the first attach
+      list.appendChild(node('rec-87'));          // a record that arrives later
+      view.setHeadNote(S);                       // a second attach of the open viewer
+      const order = [...box.children.map((c) => c.className), ...list.children.map((c) => c.className)];
+      const heads = box.children.filter((c) => /chat-head-note/.test(c.className)).length + list.children.filter((c) => /chat-head-note/.test(c.className)).length;
+      const atHead = box.children[0] && /chat-head-note/.test(box.children[0].className) && box.children[1] === list;
+      const said = box.children[0] && box.children[0].firstChild && box.children[0].firstChild.textContent === S;
+      view.setHeadNote('');                      // an attach that answers the whole log
+      const cleared = !box.children.some((c) => /chat-head-note/.test(c.className)) && !list.children.some((c) => /chat-head-note/.test(c.className));
+      return { order: order.join(' > '), heads, atHead: !!atHead, said: !!said, cleared };
+    };
+    const cur = scene(lift(CV));
+    const tipPlace = lift(anchored(CV, '      list.parentNode.insertBefore(el, list);\n', '      list.appendChild(el);\n', 'the head line\'s place'));
+    const red = scene(tipPlace);
+    ok(cur.atHead && cur.said && cur.heads === 1 && cur.cleared && !red.atHead,
+      `the sentence is the log's HEAD line: above every record and kept there (${cur.order}), one line after a second attach (${cur.heads}), cleared by a whole answer (${cur.cleared}); RED CONTROL (inside the record list): ${red.order} — a record that arrives later lands BELOW it`);
+    ok(/this\._lastAttachedAt = Date\.now\(\);[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*this\.setHeadNote\(earlierNotShownText\(msg\.earlierNotShown\)\);/.test(CV) && !CV.includes('view._renderers.appendSystem(notShown)'),   // stale-pins: kept — the absence check of the tip's append
+      'every road draws it: the view\'s OWN attached handler sets the head line from every attach (the first open, a restored window, a re-attach after a restart) — nothing appends it into the list');
+  }
   T._resetForTest();
 }
 
