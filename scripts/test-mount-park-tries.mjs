@@ -14,6 +14,9 @@
 //   (i) every step of a try is a child with its deadline, and no synchronous call touches the mount point
 //   the start road (r7242): (s1) src/server/cwd-wait.js refuses a PARKED storage whether its folder stands or not; (s2) ws-create's
 //   ONE send carries the parked mark; (s3) the REAL page says the door's own sentence where the person started, with the row's door
+//   «limited» (主开发 r7275 / r7276): (L0) the two frames by name; (L1) a throttle is no strike, no teardown, no park, said once;
+//   (L2) one frame alone is today's; (L3) the 30-min bound; (L4) no backend check, no new listing while limited; (L5) the episode's
+//   end (DEBUG back to NOTICE); (L6) an unknown profile is today's
 // Each with its RED, a copy through anchored(). Run: node scripts/test-mount-park-tries.mjs
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
@@ -37,10 +40,11 @@ const ROOT = scratchDir('mount-park-tries');   // every scene's data dir lives u
 
 // THE RECORDING STARTER: every child a try asks for, with its deadline; none is started (the fusermount pair answers «not mounted»)
 // and the daemon's control socket (`rclone rc --unix-socket …`, B-edbe's evidence): its answers as the scene sets them
-const kids = [], rc = { order: [], answer: 'none', big: false, fuse: null };
+const kids = [], rc = { order: [], answer: 'none', big: false, fuse: null, ls: null };
 CS.setChildStarter({ run: async (cmd, args, o = {}) => {
   const a = (args || []).map(String); kids.push({ cmd: String(cmd), args: a, timeoutMs: o.timeoutMs });
   if (/^fusermount/.test(String(cmd)) && rc.fuse) await rc.fuse();   // the cure's (S1): a person's press inside the clearing pair's window
+  if (String(cmd) === 'ls' && rc.ls) return rc.ls(a, o);   // «limited»'s scenes: the REAL listing probe's child
   if (a[0] === 'rc') {
     rc.order.push(a[3] === 'options/set' ? `options/set ${a[5]}` : a[3]);
     if (rc.answer === 'silent') return { started: true, timedOut: true };
@@ -312,17 +316,17 @@ console.log('the wedge\'s evidence (r7243): strike one asks DEBUG; strike two, B
   const census = (src) => {
     const count = (re) => (src.match(re) || []).length;
     const stale = /rcQueue = \(await this\._rcStats\(m\)\)\.queue[^\n]*\n[^\n]*\n\s*await this\._killMountDaemon\(mp\);/.test(src);
-    const before = /const evidence = v\.verdict === 'wedged' \? await this\._wedgeEvidence\(m, v\)[^\n]*\n[^\n]*\n\s*await this\.unmount\(m\.id, \{ internal: true \}\);/.test(src);
-    return { socketArgs: count(/'--unix-socket'/g), socketPath: count(/socketPath: /g), rcStats: count(/this\._rcStats\(/g), evidence: count(/this\._wedgeEvidence\(/g), strikeOne: count(/this\._wedgeStrikeOne\(/g), rcAsk: count(/this\._rcAsk\(/g), stacks: count(/this\._rcStacks\(/g), level: count(/this\._wedgeLogLevel\(/g), stale, before };
+    const before = /const evidence = v\.verdict === 'wedged' \? await this\._wedgeEvidence\(m, v, w\.stacks\)[^\n]*\n[^\n]*\n\s*await this\.unmount\(m\.id, \{ internal: true \}\);/.test(src);
+    return { socketArgs: count(/'--unix-socket'/g), socketPath: count(/socketPath: /g), rcStats: count(/this\._rcStats\(/g), evidence: count(/this\._wedgeEvidence\(/g), strikeOne: count(/this\._wedgeStrikeOne\(/g), rcAsk: count(/this\._rcAsk\(/g), stacks: count(/this\._rcStacks\(/g), level: count(/this\._wedgeLogLevel\(/g), witness: count(/LIVENESS\.pacerWitness\(/g), rule: count(/LIVENESS\.limitedNow\(/g), stale, before };
   };
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.m?js$/.test(e.name) ? [path.join(d, e.name)] : []));
   const others = walk(path.join(REPO, 'src')).filter((f) => !f.endsWith(path.join('src', 'mounts.js')) && /\['rc', '--unix-socket'|rcloneBin\(\), \['rc'/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(REPO, f));
-  const C = census(EVSRC), want = { socketArgs: 2, socketPath: 1, rcStats: 1, evidence: 1, strikeOne: 1, rcAsk: 2, stacks: 2, level: 3, stale: true, before: true };
+  const C = census(EVSRC), want = { socketArgs: 2, socketPath: 1, rcStats: 1, evidence: 1, strikeOne: 1, rcAsk: 2, stacks: 3, level: 3, witness: 1, rule: 1, stale: true, before: true };
   const planted = census(anchored(EVSRC, "  _evidenceFile(id) {", "  _rowStatus(m) { return this._rcStats(m); }\n  _evidenceFile(id) {", 'a status that asks the stats'));
   ok(JSON.stringify(C) === JSON.stringify(want) && others.length === 0 && planted.rcStats === 2,
     `(ev8) the callers of the control socket: ${JSON.stringify(C)}; no other src file asks rclone's rc (${others.join(', ') || 'none'}); RED (a status that asks the stats, planted): rcStats ${planted.rcStats}`);
-  const LATE = anchored(EVSRC, "      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v).catch(() => null) : null;\n      this._wedgeDebugDrop(m, dkey);",
-    "      await this.unmount(m.id, { internal: true });\n      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v).catch(() => null) : null;\n      this._wedgeDebugDrop(m, dkey); // late", 'the account before the teardown');
+  const LATE = anchored(EVSRC, "      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v, w.stacks).catch(() => null) : null;\n      this._wedgeDebugDrop(m, dkey);",
+    "      await this.unmount(m.id, { internal: true });\n      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v, w.stacks).catch(() => null) : null;\n      this._wedgeDebugDrop(m, dkey); // late", 'the account before the teardown');
   const RL = await scene(copyMM(LATE, 'ev-late'), 'ev-late');
   ok(RL.order.indexOf('teardown') < RL.order.indexOf('core/stats'), `RED (the account taken after the teardown, in a copy): ${RL.order.join(' → ')}`);
   const OPEN = anchored(anchored(EVSRC, "    const fh = await fs.promises.open(tmp, 'w', 0o600);\n", "    const fh = await fs.promises.open(tmp, 'w', 0o644);\n", 'the file made 0600'), "    await fs.promises.chmod(tmp, 0o600);\n", "    await fs.promises.chmod(tmp, 0o644);\n", 'the file kept 0600');
@@ -499,6 +503,113 @@ console.log('THE ROW\'s CLOCK (B-edbe\'s pictures, r7419): the page says a row\'
   const SB = read('src/lib/sidebar-mounts.js');
   ok(row.includes(`«page:${AT}»`) && SB.includes("{ t: tr, lang: resolveLang(), clock: (ms) => when(ms) }") && !red.includes('«page:') && red.includes(LIVENESS.clockOf(AT, 'en')),
     `the row's words take the page's own clock («${row.slice(0, 90)}…»), the Remote row hands it (src/lib/sidebar-mounts.js); RED (the clock not handed through, in a copy): the device's clock — «${red.slice(0, 90)}…»`);
+}
+
+console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttles is NOT wedged — no strike, no teardown, no park; while it lasts the sweep asks the provider nothing more');
+{
+  const http = require('node:http');
+  // THE STAND-IN PROFILES (r7276 (8)): texts written from the FUNCTION NAMES at the pinned v1.69.3 in the runtime's debug=1 form, never a
+  // copy of a real dump. The WAITER: a call waiting for its turn in the pacer's begin-call; the SLEEPER: begin-call's closure in its
+  // sleep; ON_LOCK: a listing waiting on a folder's lock (the others behind the waiter). Each frame's file:line is a stand-in, never read.
+  const fr = (fn) => `#\t0x4a1b2c\t${fn}+0x5c\t/src/${fn.replace(/[^A-Za-z]+/g, '_')}.go:1`;
+  const PACER = 'github.com/rclone/rclone/lib/pacer.(*Pacer)';
+  const WAITER = ['runtime.gopark', 'runtime.chanrecv', 'runtime.chanrecv1', `${PACER}.beginCall`, `${PACER}.call`, `${PACER}.Call`, 'github.com/rclone/rclone/backend/onedrive.(*Fs).listAll'];
+  const SLEEPER = ['runtime.gopark', 'time.Sleep', `${PACER}.beginCall.func1`];
+  const ON_LOCK = ['runtime.gopark', 'sync.runtime_SemacquireMutex', 'sync.(*Mutex).lockSlow', 'sync.(*Mutex).Lock', 'github.com/rclone/rclone/vfs.(*Dir).stat'];
+  const profile = (...stacks) => `goroutine profile: total ${stacks.length + 11}\n` + stacks.map((s) => `1 @ 0x43a1e5 0x40b9cd\n${s.map(fr).join('\n')}\n`).join('\n');
+  const BOTH = profile(WAITER, SLEEPER, ON_LOCK, ON_LOCK), ALONE_W = profile(WAITER, ON_LOCK), ALONE_S = profile(SLEEPER, ON_LOCK), NONE = profile(ON_LOCK);
+  const PW = (t) => JSON.stringify(LIVENESS.pacerWitness(t));
+  ok(PW(BOTH) === '{"waiter":true,"sleeper":true}' && PW(ALONE_W) === '{"waiter":true,"sleeper":false}' && PW(ALONE_S) === '{"waiter":false,"sleeper":true}' && PW(NONE) === '{"waiter":false,"sleeper":false}' && PW('<html>no profile</html>') === '{"waiter":false,"sleeper":false}',
+    '(L0) the two frames read by their FUNCTION NAMES: the waiter (the method), the sleeper (its closure WITH time.Sleep) — both, each alone, none, a text that is no profile');
+  ok(PW(profile(['runtime.gopark', 'runtime.chansend', 'runtime.chansend1', `${PACER}.beginCall.func1`])) === '{"waiter":false,"sleeper":false}' && PW(BOTH.replace(/\.go:1$/gm, '.go:4242')) === PW(BOTH),
+    '(L0) the closure outside its sleep is no sleeper; a frame\'s line number is never read (other lines, the same witness)');
+
+  // THE SCENE: the REAL manager and the REAL listing probe (its child through the stand-in starter: a hung listing is HELD — this very
+  // process stands in for the held child, alive — and ends when the provider answers); the daemon's socket serves the profile
+  const scene = async (M, tag, steps) => quiet(async () => {
+    const R = rig(M, tag), sock = path.join(R.D, 'od.sock'), page = { text: NONE, how: 'ok', asked: 0 };
+    const srv = http.createServer((req, res) => {
+      page.asked++;
+      if (page.how === 'closed') return req.socket.destroy();
+      if (page.how === 'refused') { res.writeHead(500); return res.end(); }
+      res.writeHead(200, { 'content-type': 'text/plain' }); res.end(page.text);
+    });
+    await new Promise((r) => srv.listen(sock, r));
+    R.mm._rcSocketPick = () => ({ path: sock });
+    delete R.mm._probeMountpoint;
+    let late = null; const n = { lsf: 0, teardowns: 0, notifies: 0 };
+    rc.ls = async (a, o) => {
+      if (a[0] === '-d') return { started: true, code: 0, stdout: '' };
+      if (R.st.hung) { late = o.onLateExit; if (o.onTimeout) o.onTimeout(process.pid); return { started: true, timedOut: true }; }
+      return { started: true, code: 0, stdout: '' };
+    };
+    R.mm._probeBackendAccess = async () => { n.lsf++; return 'ok'; };
+    const un = R.mm.unmount; R.mm.unmount = async (id, o) => { n.teardowns++; return un(id, o); };
+    const nt = R.mm._notify.bind(R.mm); R.mm._notify = () => { n.notifies++; return nt(); };
+    const journal = [], seen = [];
+    rc.order = []; rc.answer = 'json'; kids.length = 0;
+    try {
+      for (const s of steps) {
+        if (s.text) { page.text = s.text; page.how = 'ok'; }
+        if (s.how) page.how = s.how;
+        if (s.heal) { R.st.hung = false; const f = late; late = null; if (f) f(); }   // the provider answers: the held listing ends
+        if (s.at) R.at(s.at);
+        const cw = console.warn; console.warn = (...a) => journal.push(a.join(' '));
+        try { await R.sweep(); } finally { console.warn = cw; }
+        const row = R.mm.list().find((x) => x.id === 'od'), lv = R.mm._liveness.get('od') || {};
+        seen.push({ verdict: lv.verdict, strikes: lv.strikes, code: (row && row.errorCode) || null, error: (row && row.error) || '', blocked: !!R.mm.pathBlocked(R.mm.pathOf(R.rec())), parked: !!R.rec().parked });
+      }
+    } finally { srv.close(); rc.answer = 'none'; rc.ls = null; }
+    return { R, seen, n, said: journal.filter((l) => / limited: /.test(l)), asked: page.asked, order: rc.order.slice(), parks: R.st.parks.length, lists: kids.filter((k) => k.cmd === 'ls' && k.args[0] !== '-d').length };
+  });
+  const V = (S) => S.seen.map((x) => x.verdict).join(' · ');
+  const FOUR = [{ text: BOTH }, { at: 1 }, { at: 1 }, { at: 1 }];
+  // a copy of the manager over a copy of the verdict table (its ONE rule edited), for the table's REDs
+  const withTable = (livText, tag) => copyMM(anchored(MOUNTS_SRC, "const LIVENESS = require('./mount-liveness.js');", `const LIVENESS = require(${JSON.stringify(MC.write('src/mount-liveness.js', livText, tag))});`, 'the table the manager reads'), tag);
+  const LIVSRC = read('src/mount-liveness.js');
+
+  // (L1) THE THROTTLE: four sweeps, the listing hung throughout, both frames in the profile
+  const L1 = await scene(MM, 'lim', FOUR);
+  ok(L1.seen.every((x) => x.verdict === 'limited' && !x.parked && x.blocked && x.code === 'liveness_limited' && x.strikes === 0) && L1.n.teardowns === 0 && L1.parks === 0,
+    `(L1) limited by the provider: ${V(L1)} — no strike counted, no teardown, no park, the path blocked as for slow (no reader of the hub waits inside the queue)`);
+  ok(L1.said.length === 1 && L1.n.notifies === 1 && /limiting requests/.test(L1.seen[3].error) && /many folders listed in a short time/.test(L1.seen[3].error),
+    `(L1) said ONCE an episode: the journal ${L1.said.length} line («${(L1.said[0] || '').slice(0, 120)}»), the row's words set once (${L1.n.notifies} change) and kept while it lasts: «${L1.seen[3].error.slice(0, 90)}…»`);
+  const CUT = copyMM(anchored(MOUNTS_SRC, 'pacer = stacks.ok ? LIVENESS.pacerWitness(stacks.out) : null;', 'pacer = null;', 'the profile read for the pacer'), 'lim-cut');
+  const R1 = await scene(CUT, 'lim-cut', FOUR);
+  ok(R1.seen[1].verdict === 'wedged' && R1.seen[1].parked && R1.n.teardowns === 1, `RED (the frames' test cut, in a copy): ${V(R1)} — strike two tore down a LIVE daemon (${R1.n.teardowns} teardown) and parked it`);
+
+  // (L2) TWO FRAMES, NOT ONE (r7276 (2)): a waiter alone (a connection turn behind calls hung on a dead network), a sleeper alone
+  const AW = await scene(MM, 'lim-w', [{ text: ALONE_W }, { at: 1 }]), AS = await scene(MM, 'lim-s', [{ text: ALONE_S }, { at: 1 }]);
+  ok(V(AW) === 'slow · wedged' && V(AS) === 'slow · wedged' && AW.n.lsf === 2 && AS.n.lsf === 2,
+    `(L2) one frame alone is NOT limited — today's verdicts: the waiter alone ${V(AW)}, the sleeper alone ${V(AS)} (the backend asked each sweep)`);
+  const RW = await scene(withTable(anchored(LIVSRC, 'p.waiter === true && p.sleeper === true', 'p.waiter === true', 'both frames'), 'lim-rw'), 'lim-rw', [{ text: ALONE_W }, { at: 1 }]);
+  const RS = await scene(withTable(anchored(LIVSRC, 'p.waiter === true && p.sleeper === true', 'p.sleeper === true', 'both frames'), 'lim-rs'), 'lim-rs', [{ text: ALONE_S }, { at: 1 }]);
+  ok(V(RW) === 'limited · limited' && V(RS) === 'limited · limited', `REDs (one frame taken for both, in a copy of the table): the waiter alone ${V(RW)}; the sleeper alone ${V(RS)} — untrue words`);
+
+  // (L3) THE BOUND: thirty handed minutes of one episode; past it the strikes count again and the ladder takes over
+  const HALF = [{ text: BOTH }, { at: 10 }, { at: 10 }, { at: 10 }, { at: 10 }];
+  const L3 = await scene(MM, 'lim-bound', HALF);
+  ok(V(L3) === 'limited · limited · limited · slow · wedged' && L3.seen[4].parked && L3.n.lsf === 2 && LIVENESS.LIMITED.boundMs === 30 * MIN,
+    `(L3) the bound (${LIVENESS.LIMITED.boundMs / MIN} min, in ONE place): ${V(L3)} — past it the backend is asked again (${L3.n.lsf}), the strikes count, the park`);
+  const RB = await scene(withTable(anchored(LIVSRC, 'boundMs: 30 * 60e3,', 'boundMs: Infinity,', 'the bound'), 'lim-rb'), 'lim-rb', HALF);
+  ok(V(RB) === 'limited · limited · limited · limited · limited' && !RB.seen[4].parked, `RED (no bound, in a copy of the table): ${V(RB)} — limited for ever`);
+
+  // (L4) THE SWEEP's COST while limited: no fresh backend process, no new listing child — the held one stays the witness
+  ok(L1.n.lsf === 0 && L1.lists === 1 && L1.asked === 4, `(L4) while limited: ${L1.n.lsf} backend checks, ${L1.lists} listing child (the held one), the profile asked ${L1.asked} times (the socket: no provider request)`);
+  const RC = await scene(copyMM(anchored(MOUNTS_SRC, 'if (!LIVENESS.limitedNow(this._liveness?.get(m.id)?.state, { list, pacer, now: this._nowMs() })) {', 'if (true) {', 'the back-off'), 'lim-rc'), 'lim-rc', FOUR);
+  ok(RC.n.lsf === 4 && V(RC).startsWith('limited'), `RED (the back-off cut, in a copy): the backend asked ${RC.n.lsf} times in ${RC.seen.length} limited sweeps — against the very limit`);
+
+  // (L5) THE EPISODE's END: strike one (an unreadable profile: DEBUG), then limited (the chain HELD at 1), then the held listing answers
+  const L5 = await scene(MM, 'lim-end', [{ text: 'not a profile' }, { text: BOTH, at: 1 }, { at: 1 }, { heal: true, at: 1 }]);
+  const dbg = L5.order.indexOf('options/set {"main":{"LogLevel":"DEBUG"}}'), notice = L5.order.indexOf('options/set {"main":{"LogLevel":"NOTICE"}}');
+  ok(V(L5) === 'slow · limited · limited · alive' && L5.seen[1].strikes === 1 && L5.seen[2].strikes === 1 && dbg >= 0 && notice > dbg && L5.seen[3].code === null && !L5.seen[3].blocked && L5.said.length === 1,
+    `(L5) ${V(L5)}: the chain held at 1 while limited (never advanced, never reset); at the first alive the words cleared, the path unblocked, DEBUG set back to NOTICE (${L5.order.filter((x) => x.startsWith('options/set')).map((x) => x.replace(/.*"LogLevel":"(\w+)".*/, '$1')).join(' → ')})`);
+
+  // (L6) UNKNOWN STAYS TODAY's (r7276 (6)): a profile refused, cut off, or no profile at all — never «limited» (not answered in its
+  // bound: (ev4)'s silent socket, the strikes and the teardown as today)
+  const U = [];   // one scene at a time: they share the stand-in starter
+  for (const [t, s] of [['refused', { how: 'refused' }], ['closed', { how: 'closed' }], ['garbage', { text: '<html>no profile</html>' }]]) U.push(await scene(MM, 'lim-u-' + t, [s, { at: 1 }]));
+  ok(U.every((S) => V(S) === 'slow · wedged' && S.n.lsf === 2), `(L6) the profile refused / cut off / no profile: ${U.map(V).join(' | ')} — today's verdicts`);
 }
 
 report();

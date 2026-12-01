@@ -2091,15 +2091,23 @@ class MountManager {
     // B-91aa: a probe that got NO ANSWER (the starter dead or slow) is no witness at all — the table is not asked, the
     // verdict stands as it was (a false «down» would strike, heal or remount a healthy mount)
     if (attr.state === 'unknown' || list.state === 'unknown') return { verdict: 'unknown', unknown: true, health: 'unknown', teardown: false };
-    let backend = st('skipped');
+    let backend = st('skipped'), pacer = null, stacks = null;
     if (list.state === 'hung' && row.rclone !== false) {
-      const t0 = Date.now();
-      const said = await this._probeBackendAccess(m);   // ok · denied (an answer: the vendor is reachable) · hung · unknown (inconclusive)
-      backend = { state: said === 'ok' ? 'ok' : said === 'denied' ? 'error' : said === 'hung' ? 'hung' : 'skipped', ms: Date.now() - t0, held: false };
+      // B-edbe «limited» (主开发 r7275 / r7276): FIRST the daemon's own profile — ONE request to its control socket, no provider
+      // request. Not answered in its bound, or unreadable: no «limited», today's verdicts. While «limited» stands (the table's
+      // one rule), NO fresh backend process: it would ask the same account and client, against the very limit; and no new
+      // listing either — the held one stays the witness (_probeMountpoint never stacks a second while it is held)
+      stacks = await this._rcStacks(m);
+      pacer = stacks.ok ? LIVENESS.pacerWitness(stacks.out) : null;
+      if (!LIVENESS.limitedNow(this._liveness?.get(m.id)?.state, { list, pacer, now: this._nowMs() })) {
+        const t0 = Date.now();
+        const said = await this._probeBackendAccess(m);   // ok · denied (an answer: the vendor is reachable) · hung · unknown (inconclusive)
+        backend = { state: said === 'ok' ? 'ok' : said === 'denied' ? 'error' : said === 'hung' ? 'hung' : 'skipped', ms: Date.now() - t0, held: false };
+      }
     }
     const cpu1 = pid ? await this._cpuTicks(pid) : null;
     const T = this._startingT || MountManager.STARTING;
-    const w = { daemonAlive: true, attr, list, backend, cpuTicks: cpu0 != null && cpu1 != null ? cpu1 - cpu0 : null, progressTicks: T.progressTicks, now: Date.now(), gen0 };
+    const w = { daemonAlive: true, attr, list, backend, pacer, stacks, cpuTicks: cpu0 != null && cpu1 != null ? cpu1 - cpu0 : null, progressTicks: T.progressTicks, now: this._nowMs(), gen0 };
     const v = await this._livenessApply(m, mp, w);
     return { ...v, health: list.state };
   }
@@ -2108,6 +2116,7 @@ class MountManager {
    *  the teardown (named cause). `list()` carries the last verdict as `probe`. */
   async _livenessApply(m, mp, w) {
     this._liveness = this._liveness || new Map();
+    const was = this._liveness.get(m.id)?.verdict;   // B-edbe: «limited» is said ONCE an episode
     const v = LIVENESS.livenessStep(this._liveness.get(m.id)?.state, w, rowFor(this, m));
     if (!this._state.mounts.some((x) => x.id === m.id) || (w && 'gen0' in w && this._mountGen?.get(m.id) !== w.gen0)) return { ...v, verdict: 'moved', teardown: false, park: false, dropped: true };   // B-e783: removed, or moved while its witnesses were gathered — dropped whole (no strikes, no words, no teardown; its callers see no verdict to act on)
     this._liveness.set(m.id, { state: v.state, verdict: v.verdict, strikes: v.strikes.n, lastMs: Math.round((w.list && w.list.state !== 'skipped' ? w.list.ms : w.attr?.ms) || 0), at: Date.now(), seq: (this._livenessSeq = (this._livenessSeq || 0) + 1) });   // `seq`: B-5ce7's Reconnect reads only a verdict of THIS connect (a counter, never the clock: two verdicts in one millisecond are told apart)
@@ -2123,7 +2132,7 @@ class MountManager {
     // leaves no mark on a record that is gone or unwanted)
     if (v.verdict === 'slow' && v.state && v.state.wedged === 1 && !(this._wedgeDebug = this._wedgeDebug || new Set()).has(dkey) && !this._wedgeBounded?.has(dkey)) {
       const size0 = await this._mountLogSize(m.id);
-      if (this._state.mounts.includes(m) && m.desired !== 'unmounted' && `${m.id}:${this._mountGen?.get(m.id) ?? 0}` === dkey) { this._wedgeDebug.add(dkey); m.wedgeDebug = { at: this._nowMs(), size0 }; this._save(); await this._wedgeStrikeOne(m, v).catch(() => false); }
+      if (this._state.mounts.includes(m) && m.desired !== 'unmounted' && `${m.id}:${this._mountGen?.get(m.id) ?? 0}` === dkey) { this._wedgeDebug.add(dkey); m.wedgeDebug = { at: this._nowMs(), size0 }; this._save(); await this._wedgeStrikeOne(m, v, w.stacks).catch(() => false); }
     }
     // r7383 (the must, M2's own law): the mark is cleared ONLY when the daemon REPLIED to NOTICE — a failed ask leaves it (the record's
     // and the one in memory), and the next alive verdict asks again: one ask a sweep, never a tight loop
@@ -2142,7 +2151,7 @@ class MountManager {
       if (first || this._killedSaid?.has(m.id)) { this._answeredOnce.add(m.id); this._killedSaid?.delete(m.id); try { this.onAnswered?.(m); } catch { } }
       return v;
     }
-    console.warn(LIVENESS.verdictLine(m.id, v, w));   // the record id, never its name (the journal ring outlives a clear)
+    if (!(v.verdict === 'limited' && was === 'limited')) console.warn(LIVENESS.verdictLine(m.id, v, w));   // the record id, never its name (the journal ring outlives a clear); «limited» once an episode
     if (m.ladder && !m.parked) { m.ladder.backAt = this._nowMs(); this._save(); }   // the cure (r7301 S5): the probation is two hours of ALIVE sweeps — any other verdict starts it again
     try { global.__vsMetric?.('mount-probe-ms', Math.round((w.list?.state === 'hung' ? w.list.ms : w.attr?.ms) || 0), `mount=${m.id} verdict=${v.verdict}`); } catch {}
     if (v.blockMs) this.blockPath(mp, v.blockMs);
@@ -2155,7 +2164,7 @@ class MountManager {
       // item with the Reconnect door; nothing automatic connects it again
       // B-edbe (主开发 r7243 (b)): THE WEDGE's EVIDENCE, strike two — BEFORE the teardown, the daemon's own account of itself through its
       // control socket, into ONE file beside its log (its path in the park's item); bounded children, never on the loop
-      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v).catch(() => null) : null;
+      const evidence = v.verdict === 'wedged' ? await this._wedgeEvidence(m, v, w.stacks).catch(() => null) : null;
       this._wedgeDebugDrop(m, dkey);   // the daemon it ends: its raised mark, kept or in memory, and its stats mark (r7301 S3 / S6)
       await this.unmount(m.id, { internal: true });
       await this._killMountDaemon(mp);
@@ -2652,9 +2661,10 @@ class MountManager {
   }
   /** B-edbe (主开发 r7268, measured by the coordinator on real data: the control socket ANSWERED through the owner's hang):
    *  STRIKE ONE takes the runtime's stacks FIRST — the one moment sure to precede the teardown, and they cost the daemon nothing —
-   *  then asks DEBUG logging (r7243 (a)). A socket that does not answer is said (evidence too), but it is not the expected case. */
-  async _wedgeStrikeOne(m, v) {
-    const E = MountManager.EVIDENCE, why = `strike 1/${v.strikes.N}: the listing hung while the provider answered`, stacks = await this._rcStacks(m);
+   *  then asks DEBUG logging (r7243 (a)). A socket that does not answer is said (evidence too), but it is not the expected case.
+   *  `read`: the stacks this sweep already read when its listing hung (B-edbe «limited»: one read a sweep). */
+  async _wedgeStrikeOne(m, v, read) {
+    const E = MountManager.EVIDENCE, why = `strike 1/${v.strikes.N}: the listing hung while the provider answered`, stacks = read || await this._rcStacks(m);
     await this._evidenceWrite(m, `=== ${new Date().toISOString()} ${why} — its goroutine stacks through its control socket (/debug/pprof/goroutine?debug=1: ${stacks.ok ? 'answered' : 'no answer'} in ${stacks.ms} ms${stacks.cut ? `; cut at ${E.stacksBytes} bytes` : ''})\n${stacks.ok ? stacks.out.replace(/\n?$/, '') : `NOT answered (${stacks.error})`}\n`);
     return this._wedgeLogLevel(m, 'DEBUG', why);
   }
@@ -2690,12 +2700,13 @@ class MountManager {
    *  NEVER vfs/stats (主开发 r7276, measured by the coordinator on real data): at v1.69.3 it walks the folder tree (vfs.root.walk),
    *  taking each cached folder's lock and holding it on the way down, so under a provider's throttle it waits on the folder whose read
    *  waits in the pacer — holding the root's lock, which hangs every attribute read of the mount. The three kept wait on no folder's
-   *  lock: vfs/queue takes the write-back's own mutex, core/stats the accounting's, core/memstats none. → the file's path */
-  async _wedgeEvidence(m, v) {
+   *  lock: vfs/queue takes the write-back's own mutex, core/stats the accounting's, core/memstats none. `read`: the stacks this
+   *  sweep already read when its listing hung (one read a sweep). → the file's path */
+  async _wedgeEvidence(m, v, read) {
     const E = MountManager.EVIDENCE, asks = ['core/stats', 'vfs/queue', 'core/memstats'];
     const key = `${m.id}:${this._mountGen?.get(m.id) ?? 0}`, asked = (this._statsAsked = this._statsAsked || new Map());   // the daemon: its record and its generation
     const stats = (asked.get(key) || 0) < E.statsPerDaemon;
-    const stacks = await this._rcStacks(m);
+    const stacks = read || await this._rcStacks(m);
     let text = `=== ${new Date().toISOString()} strike ${v.strikes.n}/${v.strikes.N}, before the teardown — the daemon's own account of itself through its control socket\n`;
     text += `--- its goroutine stacks (/debug/pprof/goroutine?debug=1: ${stacks.ok ? 'answered' : 'no answer'} in ${stacks.ms} ms${stacks.cut ? `; cut at ${E.stacksBytes} bytes` : ''})\n${stacks.ok ? stacks.out.replace(/\n?$/, '') : `NOT answered (${stacks.error})`}\n`;
     if (!stats) { text += `--- its stats: not asked again of this daemon (once a daemon: each ask leaves a goroutine in it)\n--- end of this wedge's account\n`; return this._evidenceWrite(m, text, { wedge: true }); }

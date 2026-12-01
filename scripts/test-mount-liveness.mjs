@@ -69,6 +69,19 @@ const oldRule = (w, row) => w.list.state === 'hung' && !(w.cpuTicks >= 30) && 1 
   const [, c] = run(L, [W('ok', 'hung', 'ok'), W('ok', 'error', 'skipped')]);
   ok(c.verdict === 'alive' && !c.teardown, '① a listing that answers with an error is alive here (the access-error path judges it)');
 }
+{
+  // B-edbe «limited» (主开发 r7275 / r7276): the listing hung while the daemon's profile shows BOTH pacer frames ⇒ limited — no strike,
+  // no teardown, the chain HELD, the path blocked; one frame alone ⇒ today's verdicts; past LIMITED.boundMs of the episode ⇒ today's
+  const PZ = (waiter, sleeper, now, backend = 'skipped') => ({ ...W('ok', 'hung', backend, 0, now), pacer: { waiter, sleeper } });
+  const [, b] = run(L, [W('ok', 'hung', 'ok', 0, 1000), PZ(true, true, 61000)]);
+  ok(b.verdict === 'limited' && !b.teardown && !b.park && b.blockMs > 0 && b.strikes.n === 1 && b.state.wedged === 1 && b.words.key === 'limited' && b.state.limitedSince === 61000,
+    '① limited: BOTH pacer frames while the listing hung ⇒ no strike, no teardown, the chain held at 1, the path blocked, the episode dated', JSON.stringify(b));
+  const one = run(L, [PZ(true, false, 1000), PZ(false, true, 2000)]);
+  ok(one.every((x) => x.verdict === 'slow'), '① one frame alone (a waiter, or a sleeper) ⇒ today\'s verdict, never limited', JSON.stringify(one.map((x) => x.verdict)));
+  const B = L.LIMITED.boundMs, long = run(L, [PZ(true, true, 1000), PZ(true, true, 1000 + B - 1), PZ(true, true, 1000 + B, 'ok')]);
+  ok(B === 30 * 60e3 && long[0].verdict === 'limited' && long[1].verdict === 'limited' && long[2].verdict === 'slow' && long[2].strikes.n === 1,
+    '① the bound: 30 min of one episode believed; past it the strikes count again', JSON.stringify(long.map((x) => x.verdict)));
+}
 // ── ② cells ──
 console.log('② probe cells');
 {

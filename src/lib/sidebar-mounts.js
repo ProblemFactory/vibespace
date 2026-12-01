@@ -886,7 +886,10 @@ export function installSidebarMounts(Sidebar) {
         // no aggressive truncation — our own messages are meaningful to the
         // END (user report: "…disconnected to protect the s" cut mid-word);
         // 300 caps only pathological rclone log tails, full text in title
-        err.textContent = tr('Couldn’t connect:') + ' ' + mountErrorText(m).slice(0, 300);   // B-af94: the hub's code, in the reader's language
+        // B-edbe «limited»: a CONNECTED row whose words are the sweep's own verdict (slow, busy, limited by its provider…) did connect —
+        // its words stand alone; «Couldn’t connect:» heads only a row that is not connected
+        const swept = m.mounted && /^liveness_/.test(String(m.errorCode || ''));
+        err.textContent = (swept ? '' : tr('Couldn’t connect:') + ' ') + mountErrorText(m).slice(0, 300);   // B-af94: the hub's code, in the reader's language
         err.title = mountErrorText(m);
         // Dead Google OAuth token (invalid_grant: revoked/expired) — offer the
         // guided re-authorization right where the failure is visible.
