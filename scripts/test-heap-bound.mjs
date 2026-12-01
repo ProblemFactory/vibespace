@@ -2,7 +2,7 @@
 // INCIDENT H1 (lane bl-jobs; 主开发 r6929 / r6931 / r6933): THE HEAP BOUND FOLLOWS THE MACHINE — the fast half. PURE over planted
 // readings and a fake execve: no hub starts, no machine is loaded, no real memory is asked. Each law with its RED (an anchored mutant):
 //   §1 the table (src/heap-bound.js): a quarter of the control group's limit, else the machine's; the FLOOR the runtime's own limit
-//      (never lower than today: no flag); the CEILING 16384 MB; an operator's flag (argv or NODE_OPTIONS, either spelling) left alone
+//      (never lower than today: no flag); the CEILING 8192 MB (主开发 r6976); an operator's flag (argv or NODE_OPTIONS, either spelling) left alone
 //   §2 the control group's limit BY THE JOBS' RULE (主开发 r6948 (4)): the hub's cgroup and its ancestors, the tightest memory.max
 //      («max» none, absent → the machine), one rule for src/jobs.js and the boot; the suite's injected reading (VS_NO_REAL_CLI only)
 //   §3 THE ROAD (src/node-runtime.js reexecOnOwnRuntime, asked only by the hub's boot): ONE execve of the same binary with the flag
@@ -38,14 +38,17 @@ console.log('§1 the table');
   const T = (o) => HB.heapBoundOf({ runtimeMb: 4144, totalBytes: 128 * GB, ...o });
   const rows = [
     ['a pod at 8 GB → the floor, no flag', T({ limitBytes: 8 * GB }), 4144, null, 'runtime'],
-    ['a pod at 32 GB → a quarter', T({ limitBytes: 32 * GB }), 8192, '--max-old-space-size=8192', 'control group'],
-    ['a pod at 64 GB → a quarter, the ceiling', T({ limitBytes: 64 * GB }), 16384, '--max-old-space-size=16384', 'control group'],
-    ['the 128 GB machine, no control group → the ceiling', T({}), 16384, '--max-old-space-size=16384', 'machine'],
+    ['a pod at 32 GB (the chart\'s default limit) → a quarter, which IS the ceiling', T({ limitBytes: 32 * GB }), 8192, '--max-old-space-size=8192', 'control group'],
+    ['a pod at 24 GB → a quarter', T({ limitBytes: 24 * GB }), 6144, '--max-old-space-size=6144', 'control group'],
+    ['a pod at 64 GB → the ceiling (a quarter is more)', T({ limitBytes: 64 * GB }), 8192, '--max-old-space-size=8192', 'control group'],
+    ['the 128 GB machine, no control group → the ceiling', T({}), 8192, '--max-old-space-size=8192', 'machine'],
     ['a runtime whose own limit is above the share → the floor', T({ limitBytes: 16 * GB, runtimeMb: 8000 }), 8000, null, 'runtime'],
   ];
   for (const [what, r, mb, flag, source] of rows) ok(r.mb === mb && r.flag === flag && r.source === source && /^\[runtime\] heap bound /.test(r.line), what, r);
   ok(T({ execArgv: ['--max-old-space-size=3000'] }).source === 'operator' && T({ execArgv: ['--max_old_space_size', '3000'] }).flag === null && T({ nodeOptions: '--trace-gc --max-old-space-size=2048' }).source === 'operator', 'an operator\'s flag — in the arguments (either spelling) or in NODE_OPTIONS — is left as it stands: no flag of ours');
-  ok(HB.SHARE === 0.25 && HB.CEILING_MB === 16384, 'the named constants: a quarter, 16 GB at most');
+  ok(HB.SHARE === 0.25 && HB.CEILING_MB === 8192, 'the named constants: a quarter, 8 GB at most (主开发 r6976: a hub past a pod\'s limit ends every conversation of that person)');
+  const off = T({ nodeOptions: '--max-old-space-size=0' });
+  ok(off.source === 'operator' && off.flag === null, 'THE OFF ROAD: NODE_OPTIONS=--max-old-space-size=0 is an operator\'s flag — no flag of ours (0 is V8\'s «unset»: §4 measures that it keeps the runtime\'s own bound)', off);
   const noFloor = mutant('const floor = Math.max(0, Math.round(Number(runtimeMb) || 0));', 'const floor = 0;', 'the floor dropped');   // the floor itself: its later «mb <= floor» return would put it back otherwise
   ok(noFloor.heapBoundOf({ runtimeMb: 4144, limitBytes: 8 * GB }).mb === 2048, 'RED: without the floor a small pod would get LESS than the runtime gives today (the law above bites)');
   const noCeil = mutant('Math.min(CEILING_MB, share)', 'share', 'the ceiling dropped');
@@ -68,7 +71,7 @@ console.log('§2 the control group\'s limit by the jobs\' rule, and the suite\'s
   const readers = JS.slice(JS.indexOf('  _instanceLimit() {'), JS.indexOf('  _holdsBudget('));   // the two limit readers' own text (the file's other «0::» reads find the hub's own folder for other facts)
   ok(readers.length > 200 && (readers.match(/HB\.cgroupDirsOf\(/g) || []).length === 2 && (readers.match(/HB\.tightestLimitOf\(rows\)/g) || []).length === 2 && !/startsWith\('0::'\)|m < mb|path\.dirname\(p\)/.test(readers), 'ONE RULE: the jobs\' two limit readers (on the loop once, off it after) read through the same two steps — no second copy of the rule inside them', readers.length);
   const suiteNo = NR.heapOf({ env: { VS_NO_REAL_CLI: '1' }, execArgv: [] }), suiteYes = NR.heapOf({ env: { VS_NO_REAL_CLI: '1', VIBESPACE_HEAP_MEMORY_MB: '65536' }, execArgv: [], runtimeMb: () => 4144 });
-  ok(suiteNo.flag === null && /a suite's hub/.test(suiteNo.line) && suiteYes.flag === '--max-old-space-size=16384' && suiteYes.source === 'control group', 'a suite\'s hub keeps today\'s bound unless its test injects a reading (then it is read as a control group\'s limit)');
+  ok(suiteNo.flag === null && /a suite's hub/.test(suiteNo.line) && suiteYes.flag === '--max-old-space-size=8192' && suiteYes.source === 'control group', 'a suite\'s hub keeps today\'s bound unless its test injects a reading (then it is read as a control group\'s limit)');
   ok(NR.heapOf({ env: { VIBESPACE_HEAP_MEMORY_MB: '65536' }, execArgv: [], readLimit: () => null, totalMem: () => 8 * GB, runtimeMb: () => 4144 }).flag === null, 'outside a suite the injected reading is IGNORED (the real one stands)');
 }
 
@@ -78,19 +81,19 @@ console.log('§3 the road: one execve');
   process.on('exit', () => { try { removeOwnTree(S2); } catch { } });
   const run = (over = {}) => { const calls = []; const r = NR.reexecOnOwnRuntime({ root: S2, env: {}, execPath: '/opt/node', argv: ['/opt/node', '/srv/server.js', '--x'], execArgv: ['--inspect'], platform: 'linux', version: 'v22.0.0', execve: (...a) => { calls.push(a); }, log: () => { }, heapBound: true, heap: HB.heapBoundOf({ runtimeMb: 4144, totalBytes: 128 * GB }), ...over }); return { r, calls }; };
   const a = run();
-  ok(a.calls.length === 1 && JSON.stringify(a.calls[0][1]) === JSON.stringify(['/opt/node', '--inspect', '--max-old-space-size=16384', '/srv/server.js', '--x']) && a.calls[0][0] === '/opt/node', 'a plain start: ONE execve of the SAME binary, the flag after its own arguments, the same script and arguments', a.calls[0] && a.calls[0][1]);
-  ok(a.calls[0][2].VIBESPACE_RUNTIME_REEXEC === 'v22.0.0' && /heap bound 16384 MB/.test(a.calls[0][2].VIBESPACE_HEAP_LINE) && a.calls[0][2].VIBESPACE_HEAP_FLOOR_MB === '4144', '… under the marker (no second exec), carrying the line and the floor to the second image');
+  ok(a.calls.length === 1 && JSON.stringify(a.calls[0][1]) === JSON.stringify(['/opt/node', '--inspect', '--max-old-space-size=8192', '/srv/server.js', '--x']) && a.calls[0][0] === '/opt/node', 'a plain start: ONE execve of the SAME binary, the flag after its own arguments, the same script and arguments', a.calls[0] && a.calls[0][1]);
+  ok(a.calls[0][2].VIBESPACE_RUNTIME_REEXEC === 'v22.0.0' && /heap bound 8192 MB/.test(a.calls[0][2].VIBESPACE_HEAP_LINE) && a.calls[0][2].VIBESPACE_HEAP_FLOOR_MB === '4144', '… under the marker (no second exec), carrying the line and the floor to the second image');
   const b = run({ heap: HB.heapBoundOf({ runtimeMb: 4144, limitBytes: 8 * GB }) });
   ok(b.calls.length === 0, 'a bound that is the floor: no exec at all');
   const c = run({ env: { VIBESPACE_START_FD: '3' } }), d = run({ execve: undefined }), w = run({ platform: 'win32' });
   ok(c.calls.length === 0 && /kept — a supervised start/.test(c.r.heap.line) && d.calls.length === 0 && /kept — no execve here/.test(d.r.heap.line) && w.calls.length === 0 && /kept — no execve here/.test(w.r.heap.line), 'a supervised start, a runtime with NO execve and Windows: today\'s bound, SAID in the boot line', [c.r.heap.line, d.r.heap.line, w.r.heap.line]);
-  const e = run({ env: { VIBESPACE_RUNTIME_REEXEC: 'v22.0.0', VIBESPACE_HEAP_LINE: '[runtime] heap bound 16384 MB — the ceiling' } });
-  ok(e.calls.length === 0 && e.r.state === 'already' && e.r.heap.line === '[runtime] heap bound 16384 MB — the ceiling', 'the second image: no exec, and it says the line its first image carried');
+  const e = run({ env: { VIBESPACE_RUNTIME_REEXEC: 'v22.0.0', VIBESPACE_HEAP_LINE: '[runtime] heap bound 8192 MB — the ceiling' } });
+  ok(e.calls.length === 0 && e.r.state === 'already' && e.r.heap.line === '[runtime] heap bound 8192 MB — the ceiling', 'the second image: no exec, and it says the line its first image carried');
   const f = run({ heapBound: undefined });
   ok(f.calls.length === 0 && f.r.state === 'none' && !('heap' in f.r), 'a caller that does not ask (the device agent, every older caller): the switch alone — no exec for a bound, the answer as before', f.r);
   ok(/reexecOnOwnRuntime\(\{ root: path\.join\(rootDir, 'data'\), env, log, heapBound: true \}\)/.test(fs.readFileSync(path.join(ROOT, 'src/server/runtime-boot.js'), 'utf8')) && !/heapBound/.test(fs.readFileSync(path.join(ROOT, 'src/agentd/agentd.js'), 'utf8')), 'ONLY the hub\'s boot asks for the bound; the device agent\'s call does not');
   let cleared = 0; const clearFlag = () => { cleared++; };
-  const g = run({ env: { VIBESPACE_RUNTIME_REEXEC: 'v22.0.0', VIBESPACE_HEAP_LINE: '[runtime] heap bound 16384 MB — the ceiling' }, clearFlag });
+  const g = run({ env: { VIBESPACE_RUNTIME_REEXEC: 'v22.0.0', VIBESPACE_HEAP_LINE: '[runtime] heap bound 8192 MB — the ceiling' }, clearFlag });
   const h = run({ env: { VIBESPACE_RUNTIME_REEXEC: 'v22.0.0' }, clearFlag });
   const k = run({ env: { VIBESPACE_RUNTIME_REEXEC: 'v22.0.0', VIBESPACE_HEAP_LINE: 'x' }, clearFlag, heapBound: undefined });
   ok(cleared === 1 && g.r.heap.workersCleared === true && h.r.heap.workersCleared === false && !('heap' in k.r), 'the second image clears the flag for the Workers ONCE, and only when the bound is OURS (the exec\'s line) — a runtime switch alone or an operator\'s flag is never cleared; a caller that does not ask clears nothing', { cleared, g: g.r.heap, h: h.r.heap });
@@ -111,8 +114,9 @@ if (process.argv[2] === 'clear') require(${JSON.stringify(path.join(ROOT, 'src/n
 const inWorker = (resourceLimits) => new Promise((res, rej) => { const w = new Worker("require('worker_threads').parentPort.postMessage(Math.round(require('v8').getHeapStatistics().heap_size_limit / 1048576))", { eval: true, ...(resourceLimits ? { resourceLimits } : {}) }); w.once('message', (m) => { res(m); w.terminate(); }); w.once('error', rej); });
 (async () => { const capped = await inWorker({ maxOldGenerationSizeMb: 64 }); const plain = await inWorker(null); process.stdout.write(JSON.stringify({ main: lim(), capped, plain }) + '\\n'); })().catch((e) => { process.stdout.write(JSON.stringify({ error: String(e && e.message) }) + '\\n'); process.exitCode = 1; });
 `);
-  const child = (args) => new Promise((resolve) => execFile(process.execPath, args, { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH || '' } }, (_e, stdout, stderr) => { let j = null; try { j = JSON.parse(String(stdout || '').trim().split('\n').pop()); } catch { } resolve(j || { error: String(stderr || stdout || '').slice(0, 300) }); }));
-  const [ref, clear, keep] = await Promise.all([child([probe, 'ref']), child(['--max-old-space-size=1024', probe, 'clear']), child(['--max-old-space-size=1024', probe, 'keep'])]);
+  const child = (args, env = {}) => new Promise((resolve) => execFile(process.execPath, args, { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH || '', ...env } }, (_e, stdout, stderr) => { let j = null; try { j = JSON.parse(String(stdout || '').trim().split('\n').pop()); } catch { } resolve(j || { error: String(stderr || stdout || '').slice(0, 300) }); }));
+  const [ref, clear, keep, offRoad] = await Promise.all([child([probe, 'ref']), child(['--max-old-space-size=1024', probe, 'clear']), child(['--max-old-space-size=1024', probe, 'keep']), child([probe, 'ref'], { NODE_OPTIONS: '--max-old-space-size=0' })]);
+  ok(Number(ref.main) > 0 && Number(offRoad.main) === Number(ref.main), 'THE OFF ROAD, measured: a start under NODE_OPTIONS=--max-old-space-size=0 runs on the runtime\'s own bound (a plain child\'s), and the boot reads it as the operator\'s flag (§1)', { offRoad, ref });
   ok(Number(keep.capped) >= 1024 && Number(keep.plain) >= 1024, 'THE PREMISE, measured on this runtime (the RED control): without the clear a Worker with resourceLimits 64 and one with none both read the parent flag\'s value — the flag is process-wide and replaces a Worker\'s limit', keep);
   ok(Number(clear.main) >= 1024 && Number(clear.capped) > 0 && Number(clear.capped) < 512, 'after the REAL clear the main heap keeps its bound and a Worker with resourceLimits 64 keeps ITS OWN limit (the history lanes\' 768 MB, search-index\'s 1536 MB, the rebuild\'s cap stand as before)', clear);
   ok(Number(ref.main) > 0 && Math.abs(Number(clear.plain) - Number(ref.main)) <= 160, 'after the clear a Worker with no limit of its own gets the runtime\'s own default (a plain child\'s), never the flag\'s — every other worker as before', { clear, ref });

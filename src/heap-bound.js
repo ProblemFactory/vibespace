@@ -4,14 +4,17 @@
 // PURE set): the decisions only — the reads of the control group's limit, the one re-execution and the flag's clearing for the
 // Workers live in src/node-runtime.js. A bound alone moves the cliff, it does not remove it (the tree's storm measurement: peak
 // resident memory rises with the limit while the live heap stays equal), and a pod's limit is shared with every conversation —
-// so the bound is a share with a ceiling, never the whole limit.
+// so the bound is a share with a ceiling, never the whole limit. THE BOUND IS MARGIN, NOT A CURE: the cure is the load line and
+// the units after it. THE OFF ROAD (an operator's own flag wins): start with NODE_OPTIONS=--max-old-space-size=0 (or
+// `node --max-old-space-size=0 server.js`) — 0 is V8's «unset», so the runtime keeps its own bound and this boot leaves it.
 
 /** A QUARTER of the memory the hub may use: the hub shares it with every conversation's CLI process, the page's processes and the
  *  page cache — three quarters stay theirs. */
 const SHARE = 0.25;
-/** 16 GB AT MOST: a single JavaScript heap past that pays full-collection pauses of seconds on the loop, and the incident's need
- *  (3.1–3.6 GB at the day's peak) sits far under it. */
-const CEILING_MB = 16384;
+/** 8 GB AT MOST (主开发 r6976, from the incident memo's reasons): on a pod, a hub past the POD's memory limit ends every conversation
+ *  of that person (the pod's cgroup kills the whole group), where a hub at its OWN bound only restarts; and resident memory rises
+ *  with the bound (the tree's storm measurement). The incident's need (3.1–3.6 GB at the day's peak) sits under it with margin. */
+const CEILING_MB = 8192;
 /** THE FLOOR is the runtime's own limit this process started with (v8's heap_size_limit): never lower than what the runtime gives
  *  today, so a small pod changes nothing. It is an input, not a constant: each runtime decides its own default. */
 const HEAP_FLAG_RE = /(?:^|\s)--max[-_]old[-_]space[-_]size(?:=|\s|$)/;

@@ -3,9 +3,10 @@
 // scratch root with an INJECTED memory reading (VIBESPACE_HEAP_MEMORY_MB, honoured only under the suite's mark VS_NO_REAL_CLI=1):
 // no leg loads the machine or needs real memory (a bound is a limit, not a use).
 //   ① 128 GB injected (the incident's machine: a quarter is more than the ceiling) → the hub replaces itself ONCE (the same pid) and
-//      runs with --max-old-space-size=16384, saying where it came from (at 64 GB a quarter IS 16384: «a quarter of …», not the ceiling)
+//      runs with --max-old-space-size=8192 (the ceiling, 主开发 r6976), saying where it came from
 //   ② 2 GB injected (a quarter is 512 MB, under any runtime's own limit) → the runtime's own limit is the floor: no exec, no flag, said
 //   ③ the operator's own flag in the arguments → left as it stands, whatever is injected
+//   ④ THE OFF ROAD: NODE_OPTIONS=--max-old-space-size=0 → the operator's word: no exec, no flag of ours — the runtime's own bound
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -33,8 +34,8 @@ async function start(tag, env, nodeArgs = []) {
 }
 {
   const a = await start('big', { VIBESPACE_HEAP_MEMORY_MB: '131072' });
-  ok(!!a.line && /heap bound 16384 MB — the ceiling \(a quarter of the control group's 131072 MB is more\)/.test(a.line), '① 128 GB injected: the boot line says 16384 MB and where it came from (the ceiling)', a.line);
-  ok(!!a.cmd && a.cmd.includes('--max-old-space-size=16384') && a.up, '① the hub runs with the bound — its own pid, replaced in place (the pid recorded at the spawn carries the flag)', a.cmd);
+  ok(!!a.line && /heap bound 8192 MB — the ceiling \(a quarter of the control group's 131072 MB is more\)/.test(a.line), '① 128 GB injected: the boot line says 8192 MB and where it came from (the ceiling)', a.line);
+  ok(!!a.cmd && a.cmd.includes('--max-old-space-size=8192') && a.up, '① the hub runs with the bound — its own pid, replaced in place (the pid recorded at the spawn carries the flag)', a.cmd);
   ok((String(a.log).match(/replaces itself once for its heap bound/g) || []).length === 1, '① ONE exec for the bound, never two');
   await a.hub.stop();
 }
@@ -45,7 +46,12 @@ async function start(tag, env, nodeArgs = []) {
 }
 {
   const c = await start('operator', { VIBESPACE_HEAP_MEMORY_MB: '65536' }, ['--max-old-space-size=3000']);
-  ok(!!c.line && /the operator's own flag, left as it stands/.test(c.line) && !!c.cmd && c.cmd.includes('--max-old-space-size=3000') && !c.cmd.includes('--max-old-space-size=16384'), '③ the operator\'s own flag is left as it stands (no flag of ours beside it)', { line: c.line, cmd: c.cmd });
+  ok(!!c.line && /the operator's own flag, left as it stands/.test(c.line) && !!c.cmd && c.cmd.includes('--max-old-space-size=3000') && !c.cmd.includes('--max-old-space-size=8192'), '③ the operator\'s own flag is left as it stands (no flag of ours beside it)', { line: c.line, cmd: c.cmd });
   await c.hub.stop();
+}
+{
+  const d = await start('off', { VIBESPACE_HEAP_MEMORY_MB: '131072', NODE_OPTIONS: '--max-old-space-size=0' });
+  ok(!!d.line && /the operator's own flag, left as it stands/.test(d.line) && !!d.cmd && !d.cmd.some((x) => /max[-_]old[-_]space/.test(x)) && !/replaces itself once for its heap bound/.test(String(d.log)) && d.up, '④ THE OFF ROAD: NODE_OPTIONS=--max-old-space-size=0 keeps the runtime\'s own bound — the operator\'s word, no exec, no flag of ours', { line: d.line, cmd: d.cmd });
+  await d.hub.stop();
 }
 report();
