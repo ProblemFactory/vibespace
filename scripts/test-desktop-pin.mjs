@@ -761,6 +761,12 @@ console.log('CONTROLS (patched copies)');
     let tableUnreadable = false;
     const vncRows = [{ id: 2, x: 0, y: 0, w: 500, h: 600, mapped: true }, { id: 1, title: 'App', cls: 'x', x: 600, y: 400, w: 1200, h: 800, mapped: true }]; // the subject listed with no class, name or title
     const keeperT = { ...keeperP, listApps: () => Object.values(RECS), get: (id) => RECS[id] || null, windows: async (id) => (tableUnreadable ? { ok: false, error: 'the table: unreadable' } : id === 'da-vnc' ? { ok: true, windows: vncRows.map((w) => ({ ...w })) } : keeperP.windows(id)) };
+    // B-574d U1's follow (主开发 r6754; the kit's quiet reading: two synced landings a cell cost +4.8 s, 8.7 → 13.5 s): the table reads
+    // each cell's audit lines as HANDED to the windows' one appender (src/server/window-audit.js — the journal of the engine's own
+    // file), never a landing per cell; test-window-audit-appender proves the handed lines land byte for byte, in order
+    const WAUD = require(path.join(REPO, 'src/server/window-audit.js'));
+    const HANDED = new Map();
+    const handedOf = (E) => { const J = WAUD.windowAudit({ dataDir: path.dirname(E.auditFile) }); if (!HANDED.has(J)) { const seen = [], orig = J.append; J.append = function (t, o) { seen.push(String(t)); return orig.call(this, t, o); }; HANDED.set(J, seen); } return HANDED.get(J); };
     const tableRun = async (E, label) => {
       const cells = [], miss = [];
       const KIND_REC = { xpra: 'da-pop', tree: 'da-pop', desktop: 'da-dsk', onepane: 'da-vnc', shared: 'da-shr' };
@@ -772,13 +778,12 @@ console.log('CONTROLS (patched copies)');
         tableUnreadable = state === 'unreadable';
         if (state === 'launching') recK.state = 'launching';
         const lastOf = { click: clicksP[clicksP.length - 1], key: keysP[keysP.length - 1], type: typedP[typedP.length - 1], scroll: scrollsP[scrollsP.length - 1], screenshot: shotsP[shotsP.length - 1] };
-        await E.auditWritten();
-        const before = { inj: clicksP.length + keysP.length + typedP.length + scrollsP.length + shotsP.length, audit: fs.readFileSync(E.auditFile, 'utf8').length };
+        const handed = handedOf(E);
+        const before = { inj: clicksP.length + keysP.length + typedP.length + scrollsP.length + shotsP.length, audit: handed.length };
         let res = null, err = null; try { res = await CALL[verb](E, h); } catch (e) { err = e; }
         tableUnreadable = false; recK.state = 'ready';
         const after = clicksP.length + keysP.length + typedP.length + scrollsP.length + shotsP.length;
-        await E.auditWritten();
-        const rows = fs.readFileSync(E.auditFile, 'utf8').slice(before.audit).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+        const rows = handed.slice(before.audit).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
         // the door's order (r989): the lease, the record kind, the verb's kind, the record's state, the window (its plan OK)
         const sharedKind = kind === 'desktop' || kind === 'shared';
         const want = OTHER_CODE[verb] && !AFTER_KIND.has(verb) ? OTHER_CODE[verb] : sharedKind ? 'window_subject_shared' : AFTER_KIND.has(verb) ? OTHER_CODE[verb] : state === 'launching' ? 'window_not_ready' : state === 'unreadable' ? 'window_list_unreadable' : state === 'gone' ? 'window_gone' : kind === 'onepane' ? 'window_unshowable' : 'acted';
