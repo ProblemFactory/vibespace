@@ -12420,9 +12420,10 @@ A worktree server + headless chrome over the fake adapter's NAMED seam `VIBESPAC
   - Holding means nothing is fetched by itself, the card says «paused» (unread), and the keep pass stays owed. A person's open is never refused by any of them (A1).
 - WHAT A PERSON SEES (src/channel-caps.js, en/zh/ja):
   - `autoFetchText`: the card's line while the fetch is HELD — paused (the disk low, with F1's two numbers; the disk unread) or waiting (the vendor's «slow down», its back-off, the background share), with the seconds.
-  - `autoKeptText`: «Attachments kept: N files · X GB», from unit 1's `files.tallyOf`, asked off the loop (one ask in flight an account; the card says the last known).
+  - `autoKeptText`: «Attachments kept: N files · X GB», from unit 1's `files.tallyOf`. It is ASKED only where the engine changes kept files or first stores an account's messages (the live sync's first append, each landing, each trim), NEVER by a view or a digest: a read that answers later changed a digest no push said (test-sliced-walk). One ask in flight an account; nothing kept reads null (no line).
   - `overSizeText`: the tile's «Larger than {size} — fetched when you open it» (the size the find was made under, `keptState.over.size`).
-  - The account view's `auto { mb, queued, paused, waiting, keep, kept }` (`autoView`, a HELD_DOORS allow/sync row).
+  - The account view's `auto { mb, queued, paused, waiting, keep, kept }` (`autoView`, a HELD_DOORS allow/sync row; it asks nothing).
+  - A CHANGE of the card's words (paused, waiting, the kept line) is PUSHED (`notify([])`, the cache law): never a digest field no push said.
 - Gates: test-attachments-auto (fast: the pure judgement ①–④, the engine's legs with stand-in vendors, the card's words; each leg with its red), test-vendor-whitelist §7 (the third invoker), test-channels-images (the spender line names `auto`), the loop census (its owner row).
 
 ### src/channel-store.js (SHARED)

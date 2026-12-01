@@ -6474,7 +6474,7 @@ function create(deps = {}) {
     return { queued: q.added, dropped: q.dropped };
   }
   /** the live sync's call: every place records are appended hands the FRESH ones (w.fresh) */
-  const autoAfter = (adapterId, convId, w) => { try { const rec = autoRecOf(adapterId); if (rec) autoStarts(rec); if (w && Array.isArray(w.fresh) && w.fresh.length) attachmentsAuto(adapterId, convId, w.fresh, { by: 'live' }); } catch (e0) { log.warn(`[channels] ${adapterId}: the fetch by itself could not queue (${e0 && e0.message}) — nothing lost: the keep pass finds them`); } };
+  const autoAfter = (adapterId, convId, w) => { try { if (!autoTallyFirst.has(adapterId)) { autoTallyFirst.add(adapterId); autoTallyAsk(adapterId); } const rec = autoRecOf(adapterId); if (rec) autoStarts(rec); if (w && Array.isArray(w.fresh) && w.fresh.length) attachmentsAuto(adapterId, convId, w.fresh, { by: 'live' }); } catch (e0) { log.warn(`[channels] ${adapterId}: the fetch by itself could not queue (${e0 && e0.message}) — nothing lost: the keep pass finds them`); } };
   function autoKick() { if (autoBusy) return; autoBusy = true; setImmediate(() => { autoRun().catch((e0) => log.warn(`[channels] the fetch by itself stopped: ${e0 && e0.message}`)).finally(() => { autoBusy = false; }); }); }
   /** RESUME a queue a stored message filled (a vendor's «slow down», the floor's pause) — it adds no work; one wake at a time */
   function autoResumeIn(ms) { if (autoWake) return; autoWake = setTimeout(() => { autoWake = null; autoKick(); }, Math.max(1000, ms)); if (autoWake.unref) autoWake.unref(); }
@@ -6484,13 +6484,16 @@ function create(deps = {}) {
       const t = now(), ready = [...autoQ.entries()].filter(([id, q]) => q.length && autoStOf(id).slowUntil <= t);
       if (!ready.length) { const waits = [...autoSt.values()].map((x) => x.slowUntil).filter((u) => u > t); if (waits.length) autoResumeIn(Math.min(...waits) - t); return; }
       const hold = await seamFloor();   // F1 / A2: below the floor — or unread — fetching by itself PAUSES; nothing is deleted
+      const said0 = ready.map(([id]) => autoCardKey(id));
       for (const [id] of ready) autoStOf(id).paused = hold || null;
+      if (!stopped && ready.some(([id], k) => autoCardKey(id) !== said0[k])) notify([]);   // the card's paused line: pushed when it changes
       if (hold) { autoResumeIn(5 * 60e3); return; }
       for (const [id, q] of ready) {
         const rec = adapterRecords().adapters.find((r) => r.id === id);
         if (!rec || rec.enabled === false) { autoQ.delete(id); continue; }
-        const it = q.shift();
+        const it = q.shift(), said = autoCardKey(id);
         await autoOne(rec, it, autoStOf(id), q);
+        if (!stopped && autoCardKey(id) !== said) notify([]);   // waiting on the vendor, or its end: pushed when the card's words change
         if (!q.length) autoQ.delete(id);
       }
     }
@@ -6530,17 +6533,32 @@ function create(deps = {}) {
     }
   }
   /** What the account card says (en / zh / ja on the client): paused (the floor's two numbers), waiting (the vendor's «slow down»). */
-  // the account's KEPT TALLY (r6592's card line «Attachments kept: N files · X GB»): unit 1's files.tallyOf — walked ONCE off the loop at its
-  // first ask, then kept current by unit 1's own landings, moves and removals; asked here with no await (one ask in flight an account),
-  // the card says the last known (null until the first answer) — never a walk on the loop
-  const autoTally = new Map(), autoTallyIn = new Set();
-  const autoTallyOf = (adapterId) => {
-    if (store.files && typeof store.files.tallyOf === 'function' && !autoTallyIn.has(adapterId)) {
-      autoTallyIn.add(adapterId);
-      Promise.resolve().then(() => store.files.tallyOf(adapterId)).then((v) => { if (v && Number.isFinite(v.files) && Number.isFinite(v.bytes)) autoTally.set(adapterId, { files: v.files, bytes: v.bytes }); }, (e0) => log.warn(`[channels] ${adapterId}: the kept attachments could not be counted (${e0 && e0.message})`)).finally(() => autoTallyIn.delete(adapterId));
-    }
-    return autoTally.get(adapterId) || null;
-  };
+  // the account's KEPT TALLY (r6592's card line «Attachments kept: N files · X GB»): unit 1's files.tallyOf — walked ONCE off the loop at
+  // its first ask, then kept current by unit 1's own landings, moves and removals. It is ASKED ONLY where this engine changes kept files
+  // or first stores an account's messages: the live sync's first append, each landing, each trim — NEVER from a view or a digest (a read
+  // that answers later changed a digest no push said: test-sliced-walk, the fresh engine's whole build against the sliced one). One ask
+  // in flight an account (one asked meanwhile is asked again after it); an answer that CHANGES the card's line is pushed (the cache
+  // law); nothing kept reads null — no line.
+  const autoTally = new Map(), autoTallyIn = new Map(), autoTallyFirst = new Set();
+  function autoTallyAsk(adapterId) {
+    if (!store.files || typeof store.files.tallyOf !== 'function') return;
+    if (autoTallyIn.has(adapterId)) { autoTallyIn.set(adapterId, 'again'); return; }
+    autoTallyIn.set(adapterId, 'asked');
+    Promise.resolve().then(() => store.files.tallyOf(adapterId)).then((v) => {
+      const next = v && Number.isFinite(v.files) && Number.isFinite(v.bytes) && v.files > 0 ? { files: v.files, bytes: v.bytes } : null;
+      const was = autoTally.get(adapterId) || null;
+      if (next) autoTally.set(adapterId, next); else autoTally.delete(adapterId);
+      if (!stopped && JSON.stringify(was) !== JSON.stringify(next)) notify([]);   // the card's kept line changed: said to every client
+    }, (e0) => log.warn(`[channels] ${adapterId}: the kept attachments could not be counted (${e0 && e0.message})`)).finally(() => {
+      const again = autoTallyIn.get(adapterId) === 'again';
+      autoTallyIn.delete(adapterId);
+      if (again && !stopped) autoTallyAsk(adapterId);
+    });
+  }
+  const autoTallyOf = (adapterId) => autoTally.get(adapterId) || null;   // the last answer — the view asks nothing
+  /** the card's WORDS of an account's fetch by itself (paused; waiting on the vendor) — a change of them is PUSHED (the cache law: a
+   *  digest field no push said is a stale card on every other client) */
+  const autoCardKey = (id) => { const st = autoSt.get(id); return st ? JSON.stringify([st.paused, st.slowUntil > now() ? st.waitCode : null]) : '[null,null]'; };
   const autoView = (adapterId) => { const st = autoSt.get(adapterId), t = now(); return { mb: AA.autoMBOf(autoSetting()), queued: (autoQ.get(adapterId) || []).length, paused: st && st.paused ? st.paused : null, waiting: st && st.slowUntil > t ? { code: st.waitCode, sec: Math.ceil((st.slowUntil - t) / 1000) } : null, keep: (autoRecOf(adapterId) || {}).autoKeep || null, kept: autoTallyOf(adapterId) }; };
   const attInflight = new Map();   // `${adapterId}/${convId}/${msg}/${attId}` -> Promise of the answer
   const attRefused = new Map();    // same key -> {code, error, retryAfterSec, until} (a VENDOR's refusal, remembered)
@@ -6683,9 +6701,10 @@ function create(deps = {}) {
       if (L.held) return { ok: false, code: 'disk-low', error: 'the disk is nearly full — the attachment was not kept' };
       if (L.stands) return { ok: false, code: 'kept-name-stands', error: 'another file holds this attachment\'s place — nothing was replaced' };
       noteOpened(L.file);
+      if (!L.already) autoTallyAsk(adapterId);   // B-5ab4 unit 2: the card's kept line follows a landing
       const lim = attachmentBudgetBytes();   // a person's number: beyond it the least recently opened go (r6592 A6); none: nothing ever
       const spare = (f) => f === L.file || (keptOpenedAt.get(f) || 0) >= now() - 60000;   // never the file just landed, nor one served this minute — asked LIVE, at each removal
-      if (!L.already && Number.isFinite(lim)) store.files.trimTo(adapterId, lim, keptOpenedAt, { spare }).then((x) => { if (x.removed) log.log(`[channels] ${adapterId}: over the attachment limit — ${x.removed} least recently opened file(s) removed`); }, (e) => log.warn(`[channels] ${adapterId}: the attachment limit could not be kept: ${(e && e.code) || e}`));
+      if (!L.already && Number.isFinite(lim)) store.files.trimTo(adapterId, lim, keptOpenedAt, { spare }).then((x) => { if (x.removed) { log.log(`[channels] ${adapterId}: over the attachment limit — ${x.removed} least recently opened file(s) removed`); autoTallyAsk(adapterId); } }, (e) => log.warn(`[channels] ${adapterId}: the attachment limit could not be kept: ${(e && e.code) || e}`));
       return { ok: true, file: L.file, meta: { id: String(attId), msg: String(spec.msg), name: L.record.name, mime: L.record.mime, bytes: L.bytes, at: L.record.at }, cached: false, kept: true, source };
     };
     // a file cached under the bare id before the key named the message is the owner's window's still (it opens what it
@@ -11651,9 +11670,9 @@ function create(deps = {}) {
   // (async ⇒ a rejected promise, sync ⇒ a throw: the store's code store-blocked, the routes' 503), `read` answers from the empty
   // held list, `none` never touches the index. Row = [class, 'async' | 'sync' | 'const', why].
   const HELD_DOORS = {
-    attachmentsAuto: ['allow', 'sync', 'B-5ab4 unit 2 (lane bl-vault): only QUEUES a stored message\'s files — no store read, no vendor call; its worker fetches through attachment(), refused while held'],
-    keepPassStart: ['allow', 'sync', 'B-5ab4 unit 2: marks the account\'s keep pass owed on its record (adapters.json, not the index); the pass reads through its seam and queues through attachmentsAuto'],
-    autoView: ['allow', 'sync', 'B-5ab4 unit 2: the card\'s view of the fetch by itself (memory and the account record) — reads no family'],
+    attachmentsAuto: ['allow', 'sync', 'B-5ab4 unit 2 (lane bl-vault): only QUEUES the files of a stored message — no store read, no vendor call; its worker fetches through the one fetch road, refused while held'],
+    keepPassStart: ['allow', 'sync', 'B-5ab4 unit 2: marks the keep pass of the account owed on its record (adapters.json, not the index); the pass reads through its seam and queues through the door'],
+    autoView: ['allow', 'sync', 'B-5ab4 unit 2: what the card says of the fetch by itself (memory and the account record) — reads no family, asks nothing'],
     startedCount: ['allow', 'sync', 'how many times the start ran — a counter, reads no family'],
     grantsUnread: ['allow', 'sync', 'r3059: whether the grants store could not read its file — a fact the removers ask first (unknown removes nothing); reads no channel family'],
     pausedState: ['allow', 'sync', 'the pause itself: the held families by name — never a verdict on what they hold'],

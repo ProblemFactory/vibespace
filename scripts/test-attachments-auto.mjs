@@ -135,15 +135,16 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     },
   });
   const MB = 1024 * 1024;
-  async function rig(name, files, { mb = 200, seams = {} } = {}) {
+  async function rig(name, files, { mb = 200, seams = {}, E0 = ENG } = {}) {
     const W = worldOf(files), registry = CH.createChannelRegistry();
     registry.register(moduleOf(W));
     const dataDir = path.join(ROOT, name);
     fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
     fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'pics', kind: 'pics', label: 'pics', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0 }] }));
-    const eng = ENG.create({ dataDir, registry, env: {}, now: () => Date.now(), broadcast: () => {}, serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? mb : undefined), liveSessions: () => [], log: quiet, autoSeams: seams });
+    const bc = [];   // what the engine pushed to the clients
+    const eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now(), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? mb : undefined), liveSessions: () => [], log: quiet, autoSeams: seams });
     await eng.pass('pics', { force: true });
-    return { W, eng, dataDir };
+    return { W, eng, dataDir, bc };
   }
   const OPEN = { floorHold: async () => null, share: () => null };   // stand-ins: the floor read above it, the background share has room
   const files = [{ name: 'small.pdf', stated: 10 * MB, real: 64 }, { name: 'big.mp4', stated: 300 * MB, real: 64 }, { name: 'lark.bin', stated: null, real: 64 }];
@@ -165,7 +166,8 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
     await new Promise((r) => setTimeout(r, 120));
     ok(R.W.calls.length === before, 'never paid twice (A3): handed again, the kept files and the remembered over-size one are NOT asked of the vendor again', { before, after: R.W.calls.length });
-    // the card's KEPT line reads unit 1's tally off the loop: the first view asks, a later one says it (two files, 64 bytes each)
+    // the card's KEPT line: unit 1's tally, asked where the engine changed kept files (here the two landings) — never by a view; the
+    // view says the last answer (two files, 64 bytes each)
     const keptOk = await settle(() => { const k = R.eng.autoView('pics').kept; return !!k && k.files === 2; });
     const kv = R.eng.autoView('pics').kept;
     ok(keptOk && kv.files === 2 && kv.bytes === 128 && R.W.calls.length === before, 'the card\'s kept count and size: unit 1\'s files.tallyOf (walked off the loop, kept current by its landings) — the view answers at once and says the last known', kv);
@@ -202,6 +204,41 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const k1 = rec().autoKeep;
     ok(k1 && k1.by === 'update' && k1.done === true && k1.mb === 200, 'F2: the update\'s ONE start — the keep pass ran once for the account, recorded on its record (it never starts again by itself)', k1);
   }
+  // THE VIEW ASKS NOTHING (test-sliced-walk's find: a tally a view asked answered later and changed a digest no push said — the fresh
+  // engine's whole build against the sliced one): three views of an account whose files never landed ask unit 1's tally nothing
+  const ESRC = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+  const viewAsks = async (E0, tag) => {
+    const R = await rig(`view-${tag}`, files, { E0 });   // the seams HOLD: nothing lands, so nothing of the engine asks after the pass
+    await new Promise((r) => setTimeout(r, 60));
+    const t0 = R.eng.store.files.tallyOf; let asks = 0;
+    R.eng.store.files.tallyOf = (...a) => { asks++; return t0(...a); };
+    for (let k = 0; k < 3; k++) R.eng.autoView('pics');
+    await new Promise((r) => setTimeout(r, 30));
+    return asks;
+  };
+  const ownAsks = await viewAsks(ENG, 'own');
+  const ASKS = MUT.load('src/server/channels-engine.js', anchored(ESRC, '  const autoTallyOf = (adapterId) => autoTally.get(adapterId) || null;', '  const autoTallyOf = (adapterId) => { autoTallyAsk(adapterId); return autoTally.get(adapterId) || null; };', 'the view asks the tally'), 'view-asks');
+  const redAsks = await viewAsks(ASKS, 'red');
+  ok(ownAsks === 0, 'the card\'s VIEW asks unit 1\'s tally NOTHING (three views, no ask): the kept line is the last answer of an ask made where the engine changed kept files — a digest never changes by a read that answers later', ownAsks);
+  ok(redAsks > 0, 'RED: a copy whose view asks the tally (the road test-sliced-walk caught) asks at every view', redAsks);
+  // THE CARD's WORDS ARE PUSHED (the cache law): the floor turns low between two stored messages — the paused line goes to every client
+  const pausePushed = async (E0, tag) => {
+    let low = null;
+    const R = await rig(`push-${tag}`, files, { seams: { floorHold: async () => low, share: () => null }, E0 });
+    await settle(() => R.W.calls.length >= 2);
+    await new Promise((r) => setTimeout(r, 60));
+    low = { why: 'low', free: 4 * 1073741824, floor: 5 * 1073741824 };
+    const n0 = R.bc.filter((m) => m && m.type === 'channels-updated').length;
+    R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
+    await settle(() => { const v = R.eng.autoView('pics'); return !!(v.paused && v.paused.why === 'low'); });
+    await new Promise((r) => setTimeout(r, 30));
+    return { paused: R.eng.autoView('pics').paused, pushed: R.bc.filter((m) => m && m.type === 'channels-updated').length - n0 };
+  };
+  const pp = await pausePushed(ENG, 'own');
+  const NOPUSH = MUT.load('src/server/channels-engine.js', anchored(ESRC, "      if (!stopped && ready.some(([id], k) => autoCardKey(id) !== said0[k])) notify([]);   // the card's paused line: pushed when it changes\n", '', 'the paused line not pushed'), 'no-push');
+  const pr = await pausePushed(NOPUSH, 'red');
+  ok(pp.paused && pp.paused.why === 'low' && pp.pushed >= 1, 'the card\'s PAUSED line is PUSHED when it changes (the floor turned low between two stored messages): every client draws it — never a digest field no push said', pp);
+  ok(pr.paused && pr.paused.why === 'low' && pr.pushed === 0, 'RED: a copy that sets the pause without a push leaves every other client\'s card unpaused', pr);
 }
 
 console.log('⑦ THE ACCOUNT CARD\'s LINE (r6592 F1 / A8): said only while the fetch by itself is HELD, in en / zh / ja');
