@@ -35,7 +35,7 @@ CC.cliStart({ tool: 'vibespace-vault', flags: ['--call-timeout'] });
 // `--for` asks the user once per host). A seed or a password you hold goes in as ITS KIND: `totp add` (the vault computes the
 // code) and `login add` (`vibespace-browser fill <@ref> --vault` types it onto that site) — never a free `put`; VibeSpace never hands it back.
 // lane vault-paste-request (the owner 2026-10-23: 「应该允许你给我弹一个保险库输入框让我直接 paste 进去」): `request "<what>" --purpose
-// "<why>" [--into <row>.<field> | --kind api-key|password|secret|login] [--name <label>]` — the SAME verb's second shape (the first
+// "<why>" [--into <row>.<field> | --kind api-key|password|secret|user-name|login] [--name <label>]` — the SAME verb's second shape (the first
 // argument is words, not a vault:// reference): ONE item in the user's For you tray with a masked box; the user pastes the
 // value (or refuses) and this conversation reads a receipt at its next turn — where it went, never the value.
 // lane vault-entry-description (the owner 2026-11-02: an agent that comes later — after a compaction, or another conversation —
@@ -81,7 +81,9 @@ const USAGE = [
   '                             it back (a lock does not end it — nothing runs while it is locked). `uses` / `list` show it.',
   '                             When a card asks for each run of a command, this is the way to stop it — ask once.',
   '  vibespace-vault request "<what you need, in the user\'s words>" --purpose "<what you will do with it>"',
-  '                             [--into <row>.<field> | --kind api-key|password|secret] [--name <label>] [--note "<what it is for>"] [--host <h>[,<h>…]]',
+  '                             [--into <row>.<field> | --kind api-key|password|secret|user-name] [--name <label>] [--note "<what it is for>"] [--host <h>[,<h>…]]',
+  '                             --kind user-name (also username, user): a USER NAME — the card\'s field shows it (it is not a secret);',
+  '                             it is never masked in what you write, and `list` prints its value beside its name while you may use it',
   '  vibespace-vault request "<what you need>" --purpose "<why>" --kind login --host https://<site>',
   '                             ask the user for a WEBSITE LOGIN on ONE site (lane login-request-card; works ONLY when this',
   '                             conversation is using a local mediated named browser profile via vibespace-browser use <profile> —',
@@ -264,7 +266,7 @@ async function standingCmd(positional, out) {
  *  comes back — the receipt at the next turn says where it went). The hub judges every word (one spelling, CLI on any host). */
 async function pasteCmd(words, out) {
   if (out['--for'] !== undefined) { console.error('vibespace-vault: in a paste request the purpose is --purpose "<why>" and the place is --into <row>.<field> (or --kind / --name for a new entry); --for belongs to request <vault://…>'); process.exit(2); }
-  if (out['--purpose'] === undefined) { console.error('vibespace-vault: request "<what you need>" --purpose "<what you will do with it>" [--into <row>.<field> | --kind api-key|password|secret|file|login|totp] [--name <label>] — a website login: --kind login --host https://<site>'); process.exit(2); }
+  if (out['--purpose'] === undefined) { console.error('vibespace-vault: request "<what you need>" --purpose "<what you will do with it>" [--into <row>.<field> | --kind api-key|password|secret|user-name|file|login|totp] [--name <label>] — a website login: --kind login --host https://<site>'); process.exit(2); }
   const body = { words, purpose: out['--purpose'] };
   if (out['--into'] !== undefined) body.into = out['--into'];
   if (out['--kind'] !== undefined) body.kind = out['--kind'];
@@ -527,7 +529,7 @@ async function main() {
     if (!d.entries || !d.entries.length) { console.log('no stored secret is open for your runs — ask the user for one with its purpose: vibespace-vault request <vault://…> --for "<why>" (they open it in ⚙ System ▸ Vault…, or grant it to you from For you)'); return; }
     // B-0830 U3a follow (主开发 r5987 (b)): a key file's or a certificate's PUBLIC facts, under each entry that carries them (only an entry you may use)
     const printDerived = (e) => { const f = e && e.derived; if (!f) return; if (f.publicKey) console.log(`    public key: ${f.publicKey}`); if (f.fingerprint) console.log(`    fingerprint: ${f.fingerprint}`); if (f.subject) console.log(`    certificate: ${f.subject}${f.issuer ? ` · issued by ${f.issuer}` : ''}${f.notAfter ? ` · ends ${f.notAfter}` : ''}`); if (f.derivable === false) console.log('    its public half is not in its header'); };
-    for (const e of d.entries) { console.log(`${e.ref}  ${e.label} (${e.kind})${e.by === 'own' ? (e.minted ? `  yours: minted${e.for ? ` for ${e.for} — runs there without asking` : ''}; another host or a command whose destination cannot be told asks the user` : '  yours: this conversation stored it — runs without asking') : e.by === 'grant' ? `  granted to you: ${e.once ? 'one run' : 'every run'} until ${whenAt(e.until)}` : e.by === 'standing' ? `  standing · ${standingScope(e)} · since ${e.since ? whenAt(e.since) : '?'}${e.until && !perScope(e) ? ` · until ${whenAt(e.until)}` : ''}${e.paused ? ' · PAUSED (the user turned the entry off)' : ' — yours to use with no card'} (${e.grant})` : ''}${e.note ? `\n    what it is: ${e.note}` : '\n    what it is: (no description — if you know it, propose one: vibespace-vault describe ' + e.ref + ' --note "…")'}`); printDerived(e); }   // own: lane vault-agent-own · standing: lane vault-use-grants   // lane vault-entry-description r2 (MINOR d): line 1 = the base's reference line, its access fact on it; the description its OWN next line
+    for (const e of d.entries) { console.log(`${e.ref}  ${e.label} (${e.kind})${e.by === 'own' ? (e.minted ? `  yours: minted${e.for ? ` for ${e.for} — runs there without asking` : ''}; another host or a command whose destination cannot be told asks the user` : '  yours: this conversation stored it — runs without asking') : e.by === 'grant' ? `  granted to you: ${e.once ? 'one run' : 'every run'} until ${whenAt(e.until)}` : e.by === 'standing' ? `  standing · ${standingScope(e)} · since ${e.since ? whenAt(e.since) : '?'}${e.until && !perScope(e) ? ` · until ${whenAt(e.until)}` : ''}${e.paused ? ' · PAUSED (the user turned the entry off)' : ' — yours to use with no card'} (${e.grant})` : ''}${e.note ? `\n    what it is: ${e.note}` : '\n    what it is: (no description — if you know it, propose one: vibespace-vault describe ' + e.ref + ' --note "…")'}`); printDerived(e); if (typeof e.value === 'string') console.log(`    user name: ${e.value}`); }   // own: lane vault-agent-own · standing: lane vault-use-grants   // lane vault-entry-description r2 (MINOR d): line 1 = the base's reference line, its access fact on it; the description its OWN next line
     return;
   }
   if (cmd === 'uses') return usesCmd();

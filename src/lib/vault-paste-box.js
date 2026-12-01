@@ -35,6 +35,8 @@ export const isLoginAsk = (i) => isSecretAsk(i) && i.action.kind === 'login';
 export const isTotpAsk = (i) => isSecretAsk(i) && i.action.kind === 'totp';
 /** lane lg-vault-file: …for a FILE (src/vault-paste.js FILE_KIND)? */
 const isFileAsk = (i) => isSecretAsk(i) && i.action.kind === 'file';
+/** row B-0b6d: …for a USER NAME (a kind of its own — src/vault-kinds.js; never masked)? */
+const isUserNameAsk = (i) => isSecretAsk(i) && i.action.kind === 'user-name';
 /** B-0830 U3b: …to DECRYPT a key (src/vault-paste.js DECRYPT_KIND)? */
 export const isDecryptAsk = (i) => isSecretAsk(i) && i.action.kind === 'decrypt';
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -90,6 +92,8 @@ export function secretBoxEl(item) {
   const row = mk('div', 'ut-secret-row');
   const input = secretInput(t('Paste it here'));
   input.classList.add('ut-secret-input');
+  const shown = isUserNameAsk(item);   // row B-0b6d: a user name's field is SHOWN (never a masked input) and says so
+  if (shown) { input.type = 'text'; input.placeholder = t('Type the user name here'); input.classList.add('ut-secret-shown'); }
   input.setAttribute('aria-label', t('What to store'));
   const save = btn(t('Save to vault'), 'ut-act ut-secret-save');
   const deny = btn(t('Refuse'), 'ut-act ut-secret-deny');
@@ -100,7 +104,8 @@ export function secretBoxEl(item) {
   // one is refused here and the agent asks again with the right one (the refusal reaches it on its next turn)
   const note = mk('div', 'ut-secret-note', t('Wrong name or kind? Refuse — the agent can ask again with the right one.'));
   const state = stateEl();
-  box.append(row, note, state);
+  if (shown) box.append(row, mk('div', 'ut-secret-note ut-secret-shown-note', t('A user name — it is shown, not hidden')), note, state);
+  else box.append(row, note, state);
   applySecretBox(box);
   return box;
 }
@@ -667,24 +672,30 @@ export function showWordsEditDialog({ row, refresh = () => {} } = {}) {
 
 /** 「其他密钥或密码…」 — the Vault window's free entry: a name, a kind, the value (the masked field), a note → POST
  *  /api/vault/secrets (a person on this page; unlocked only). `refresh()` redraws the window's list on success. */
-export function showSecretAddDialog({ refresh = () => {} } = {}) {
+export function showSecretAddDialog({ refresh = () => {}, kind: preset = null } = {}) {
   let saveNow = () => {};
   // one subject: one key or password being added
-  const { dialog, body, close, raised } = createModalShell({ id: 'vault-secret-add', title: t('Add another key or password'), dialogClass: 'vault-secret-add-dialog', escapeToClose: true,
+  const { dialog, body, close, raised, ready } = createModalShell({ id: 'vault-secret-add', key: preset, title: preset === 'user-name' ? t('Add a user name') : t('Add another key or password'), dialogClass: 'vault-secret-add-dialog', escapeToClose: true,
     unsaved: { isDirty: () => !!(name.value || value.value || note.value), save: () => saveNow(), discard: () => { value.value = ''; } }, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
   const field = (label, control) => { const l = mk('label', 'vault-secret-field'); l.append(mk('span', 'vault-secret-label', label), control); return l; };
   const name = mk('input', 'vault-pw vault-secret-name'); name.type = 'text'; name.maxLength = 80; name.autocomplete = 'off'; notSignIn(name); name.placeholder = t('What it is — e.g. Router admin password');
   const kind = mk('select', 'vault-secret-kind');
-  for (const [v, w] of [['password', t('Password')], ['api-key', t('API key')], ['secret', t('Secret')]]) { const o = mk('option', null, w); o.value = v; kind.append(o); }
+  for (const [v, w] of [['password', t('Password')], ['api-key', t('API key')], ['secret', t('Secret')], ['user-name', t('User name')]]) { const o = mk('option', null, w); o.value = v; kind.append(o); }   // row B-0b6d: + a user name
   const value = secretInput(t('Paste or type the value'));
+  // row B-0b6d: a user name is SHOWN as it is typed (never a masked field) and the dialog says so; every other kind keeps the masked field
+  const shownNote = mk('div', 'vault-words-help vault-secret-shown-note', t('A user name — it is shown, not hidden'));
+  const shape = () => { const u = kind.value === 'user-name'; value.type = u ? 'text' : 'password'; value.placeholder = u ? t('Type the user name') : t('Paste or type the value'); value.setAttribute('aria-label', value.placeholder); shownNote.hidden = !u; };
+  if (preset === 'user-name') kind.value = 'user-name';
+  kind.addEventListener('change', shape);
   const note = mk('textarea', 'vault-pw vault-secret-note'); note.rows = 2; note.maxLength = 400; note.placeholder = t('What it is for — which system, which account, what it may do (agents that may use it read this)');   // lane vault-entry-description: was «a note for yourself — never shown to an agent»
   const err = mk('div', 'vault-secret-error'); err.setAttribute('role', 'status');
   const foot = mk('div', 'dialog-footer');
   const cancel = btn(t('Cancel'), 'btn-cancel');
   const save = btn(t('Save to vault'), 'btn-create');
   foot.append(cancel, save);
-  body.append(field(t('Name'), name), field(t('Kind'), kind), field(t('Value'), value), field(t('Description'), note), err);
+  body.append(field(t('Name'), name), field(t('Kind'), kind), field(t('Value'), value), shownNote, field(t('Description'), note), err);
+  shape();
   dialog.append(foot);
   cancel.onclick = () => { value.value = ''; close(); };
   save.onclick = saveNow = async () => {
@@ -696,6 +707,6 @@ export function showSecretAddDialog({ refresh = () => {} } = {}) {
     err.textContent = code === 'name_required' ? t('Give it a name') : code === 'value_required' ? t('Paste or type the value') : code === 'vault_locked' ? t('The vault is locked (vault_locked) — unlock it, then save') : wordsRefusalWords(code, r);   // lane vault-entry-description: THE words rule's refusals
   };
   value.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); save.onclick(); } });
-  setTimeout(() => name.focus(), 0);
+  ready.then((s) => { if (s) setTimeout(() => name.focus(), 0); });   // once it opens (a keyed form may wait behind the open one's ask)
   return { dialog, close };
 }

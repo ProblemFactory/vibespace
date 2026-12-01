@@ -17032,4 +17032,19 @@ export default {
   "{n} earlier VibeSpace notices of this conversation were not kept": "この会話の以前の VibeSpace のお知らせ {n} 件は保持されていません",   // C1 (stage C, r7047): the notices past the conversation's bound
   "The other VibeSpace did not answer after the request left: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.": "リクエスト送信後、相手の VibeSpace から応答がありませんでした：リンクが作られたかどうかは不明です。ここには何も残していません。コードは1回しか使えません — 所有者に新しいコードを頼んでください。",   // row B-98ea lane B (主开发 r7348 (3)): the pairing's «outcome unknown» answers, said by their code
   "The answer of the other VibeSpace could not be read: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.": "相手の VibeSpace の応答を読めませんでした：リンクが作られたかどうかは不明です。ここには何も残していません。コードは1回しか使えません — 所有者に新しいコードを頼んでください。",   // row B-98ea lane B (主开发 r7348 (3)): the pairing's «outcome unknown» answers, said by their code
+  "User names": "ユーザー名",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "{who} asks you for a user name: {words}": "{who} がユーザー名を求めています：{words}",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "Type it into the field and press Save to vault. A user name is shown, not hidden — it is kept as a name an agent can use, and an agent that may use it can read it. If what it asks for is a password or a key, Refuse.": "入力欄に入力して「保管庫に保存」を押してください。ユーザー名は隠されずに表示されます — エージェントが使える名前として保存され、それを使えるエージェントは読み取ることもできます。求められているのがパスワードや鍵なら、「拒否」を押してください。",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "Type the user name here": "ここにユーザー名を入力",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "A user name — it is shown, not hidden": "ユーザー名 — 隠されずに表示されます",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "Add a user name": "ユーザー名を追加",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "Type the user name": "ユーザー名を入力",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "User name…": "ユーザー名…",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "It is a secret": "これは秘密です",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "It is a user name": "これはユーザー名です",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "Hide it again: masked wherever an agent’s text shows it": "もう一度隠す：エージェントの文章に現れるたびにマスクします",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "A user name is shown, never hidden — it is not masked in what agents write": "ユーザー名は表示され、隠されません — エージェントが書く文章でもマスクされません",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "{name} is a secret now — masked again": "{name} は秘密になりました — 再びマスクされます",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "{name} is a user name now — shown, never masked": "{name} はユーザー名になりました — 表示され、マスクされません",   // row B-0b6d: a user name — a vault kind of its own, never masked
+  "It could not be changed: {why}": "変更できませんでした：{why}",   // row B-0b6d: a user name — a vault kind of its own, never masked
 };

@@ -105,7 +105,7 @@ const PROXY_LOGIN_ROW_RE = /^proxy-login:((?:https?|socks5):\/\/[^#\s]{1,270})#(
 const PROXY_LOGIN_DETAIL = i18nKey('A browser proxy\'s login — VibeSpace hands it to the proxy for the browser profile that names it; the browser never sees it');
 const TOTP_TYPED = i18nKey('Added by an agent itself — the agent saw the seed');   // lane vault-agent-own: `vibespace-vault totp add`
 const FREE_ENTRY_RE = /^secret:[\w.-]{1,160}$/;   // lane vault-paste-request (src/vault-paste.js — the hub's ids are 10 hex characters)
-const FREE_KINDS = Object.freeze(['api-key', 'password', 'secret']);
+const FREE_KINDS = Object.freeze(['api-key', 'password', 'secret', 'user-name']);   // row B-0b6d: + a user name (its own rail line — src/vault-kinds.js)
 const KEYFILE_RE = /^keyfile:[0-9a-f]{10}$/;   // lane lg-vault-file: the owner's FILE (src/vault-file.js KEYFILE_RE)
 function secretRowOf(s, { machineName = (k) => k, providerName = (k) => k } = {}) {
   const name = String((s && s.name) || ''), at = s && s.at;
@@ -158,11 +158,11 @@ function secretRowOf(s, { machineName = (k) => k, providerName = (k) => k } = {}
 /** The kinds a row says (English keys — the page words them). `long-lived-oauth-token` = an account's `claude setup-token`
  *  (sk-ant-oat01-…, a year, no refresh) — its OWN words so nobody reads it as the CLI's browser login (the owner 2026-10-19,
  *  lane vault-one-door); `oauth-token` stays for a mount's or a channel's OAuth sign-in. */
-const KINDS = Object.freeze(['api-key', 'long-lived-oauth-token', 'oauth-token', 'client-secret', 'password', 'token', 'secret-key', 'session-token', 'private-key', 'parameter', 'login', 'secret', 'totp', 'file']);   // file: lane lg-vault-file
+const KINDS = Object.freeze(['api-key', 'long-lived-oauth-token', 'oauth-token', 'client-secret', 'password', 'token', 'secret-key', 'session-token', 'private-key', 'parameter', 'login', 'secret', 'totp', 'file', 'user-name']);   // file: lane lg-vault-file; user-name: row B-0b6d
 const KIND_WORDS = Object.freeze({
   'api-key': 'API key', 'long-lived-oauth-token': 'Long-lived OAuth token', 'oauth-token': 'OAuth token', 'client-secret': 'Client secret', password: 'Password', token: 'Token',
   'secret-key': 'Secret key', 'session-token': 'Session token', 'private-key': 'Private key', parameter: 'Parameter', login: 'Login', secret: 'Secret',
-  totp: 'Two-step code', file: 'File',
+  totp: 'Two-step code', file: 'File', 'user-name': 'User name',   // row B-0b6d
 });
 /** A field NAME → its kind (a store may say the kind itself; this is the fallback for declared-field stores). */
 function kindOfField(name) {
@@ -338,7 +338,7 @@ function purposeOf(row) {
   if (!row || typeof row !== 'object') return null;
   const store = row.store, entry = String(row.entry == null ? '' : row.entry);
   if (!GROUP_IDS.includes(store)) return null;
-  return VK.categoryOf(store, entry);
+  return VK.categoryOf(store, entry, row.kind == null ? null : String(row.kind));   // row B-0b6d: a user name's box kind picks its own rail line
 }
 /** Rows → the purpose groups in the rail's order: [{ id, label, rows }] — every purpose (an empty one too: the rail counts
  *  0), `Other` only when it holds a row. Each row lands in exactly one group. */

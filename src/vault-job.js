@@ -76,6 +76,7 @@ const WORDS = Object.freeze({
   entry_unknown: 'the vault holds no such entry (deleted?) — `vibespace-vault list` names what exists',
   entry_unreadable: 'the vault could not open that entry — the job was not started',
   entry_too_short_to_mask: VR.WORDS.entry_too_short_to_mask,
+  entry_kind_changed: 'the vault entry was turned between a user name and a secret while the job was starting — the job was not started; start it again',   // B-0b6d
   vault_not_set_up: 'the vault is not set up on this instance — there is no value to hand the job',
   payload_too_large: `the job's vault values are larger than ${PAYLOAD_MAX / 1024} KiB together — the job was not started`,
   wait_vault: VB.agentWords('the job waits (a wait, never a failure) and starts by itself once a person unlocks it on this instance\'s page (⚙ System ▸ Vault…)'),
@@ -178,18 +179,20 @@ function verdictOf(job, { state, entryOf = () => null, rowsFor = () => [] } = {}
     if (!e) return refuse('entry_unknown', { key: r.name });
     const by = f.family === 'own' && e.prov !== 'minted' ? 'own' : approvedBy(rowsFor(f.ref.id), { keys, jobIds }) ? 'grant' : null;
     if (!by) { missing.push(r.name); continue; }
-    out.push(Object.freeze({ name: r.name, ref: f.ref.ref, id: f.ref.id, entry: f.ref.entry, by }));
+    out.push(Object.freeze({ name: r.name, ref: f.ref.ref, id: f.ref.id, entry: f.ref.entry, by, ...(e.kept === true ? { kept: true } : {}) }));   // B-0b6d: a user name (entryOf's `kept`, its kind's) rides the plan
   }
   if (missing.length) return { wait: 'approval', missing };
   return { go: true, refs: out, plan: fdPlan(out) };
 }
 
-/** NAME → the job's fd: [{name, fd, env}] (FD_BASE + i, in the declared order). */
-const fdPlan = (refs) => refs.map((r, i) => Object.freeze({ name: r.name, fd: FD_BASE + i, env: `${r.name}_FD` }));
+/** NAME → the job's fd: [{name, fd, env, kept?}] (FD_BASE + i, in the declared order). B-0b6d: `kept: true` = a user name — the
+ *  wrapper hands it and never masks it; the flag rides the START's own spec (written at each start, read past by an older wrapper's
+ *  planOfSpec ⇒ it masks as before), never the frame (an older wrapper refuses a frame with bytes past its end). */
+const fdPlan = (refs) => refs.map((r, i) => Object.freeze({ name: r.name, fd: FD_BASE + i, env: `${r.name}_FD`, ...(r.kept === true ? { kept: true } : {}) }));
 /** What the job's env gets: `NAME_FD=<n>` — never a value. */
 const envOf = (plan) => Object.fromEntries(plan.map((p) => [p.env, String(p.fd)]));
 /** What rides the spec file: the names and their fds — never a value (the values ride the wrapper's fd 3). */
-const specOf = (plan) => plan.map((p) => ({ name: p.name, fd: p.fd }));
+const specOf = (plan) => plan.map((p) => ({ name: p.name, fd: p.fd, ...(p.kept === true ? { kept: true } : {}) }));
 /** The wrapper's check of the spec's list → the plan | null (a list this protocol cannot read starts nothing). */
 function planOfSpec(list) {
   if (!Array.isArray(list) || !list.length || list.length > MAX) return null;
@@ -351,7 +354,9 @@ const entryOfRow = (id) => { const m = /^secrets:(.+)#secret$/.exec(String(id ||
 /** What the owner conversation is told ONCE when the person takes a running job's value back (`revoked`) or deletes its entry
  *  (`deleted`) — and the job's own event line. Names only; what cannot be undone said plainly (a value already read). */
 // ≤ 200 characters whatever the label (the owner notice cuts its words there — src/job-model.js agentPiece): the label ≤ 40
-const stopWords = (why, label) => { const l = String(label || '').slice(0, 40); return why === 'deleted'
+const stopWords = (why, label) => { const l = String(label || '').slice(0, 40); return why === 'masked'   // row B-0b6d: a user name turned back to a secret
+  ? `stopped: the user turned its vault entry «${l}» back to a secret — this run had it unmasked in its log; start it again: from now on it is masked`
+  : why === 'deleted'
   ? `stopped: the user deleted its vault entry «${l}» — it cannot start again with it`
   : `stopped: the user took back its vault entry «${l}»; a value it read cannot be taken back (rotate the key); a start asks again`; };
 

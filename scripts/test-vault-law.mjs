@@ -486,6 +486,7 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     macOf: 'hub-only',
     useCounts: 'receipt',   // lane vault-use-grants: counts of the vault-use lines per entry / per grant (numbers — never a value)
     contentsChanged: 'hub-only',   // lane vault-use-grants: THE ONE NOTIFY (a counter broadcast to the owner's pages — never a name or a value)
+    editEntryKind: 'hub-only',   // row B-0b6d: THE turn of a plain entry's kind (⇄ a user name) — the person's own press on its row only (kinds, never a value)
     editEntryWords: 'hub-only',   // lane vault-entry-description: THE writer of an entry's name and description — the owner's Allow / Edit… doors only (words, never a value)
     maskForms: 'hub-only', masksHeld: 'hub-only',   // lane vault-masker-once: the output belt's ONE compiled set (memory only, dropped at every write and lock) and whether one is held (a gate's question — never a value)
     batchRecordWrite: 'hub-only', loginRevFloor: 'hub-only',   // lane vault-login r22: single-write batching with afterCommit + monotonic web-login rev floor
@@ -805,6 +806,53 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     for (let i = 0; i < 300 && lj.state !== 'done'; i++) { try { await jm8._sweep(); } catch { } await new Promise((r) => setTimeout(r, 15)); }
     for (const t of jm8._timers || []) clearInterval(t);
     jm8.readOnly = true; jm8.shutdown();
+  }
+  // (f) row B-0b6d — THE USE LAW's ONE MORE NAMED EXCEPTION (the owner 2026-12-01: «用户名允许直接读»; 主开发 r7237 (4)): the list
+  // door (GET /api/agent/vault/runnable — `vibespace-vault list`) answers a USER NAME's value beside its name to a conversation that
+  // may use it NOW (its own, a grant, a standing member, an entry ON) — THIS KIND ONLY; the person's turn back ends it at that write.
+  // RED: a plain entry of ANOTHER kind, open to the same caller, answered by the same door (the door's kind test cut)
+  {
+    if (eng8.state() !== 'unlocked') await eng8.unlock(PW8, {});
+    const UN = 'secret:0b6d00000a', SE = 'secret:0b6d00000b', UN_VAL = 'deployer', SE_VAL = `law-plain-${crypto.randomBytes(12).toString('hex')}`;
+    const putU = eng8.secretPut(UN, UN_VAL, { prov: 'owner', label: 'Law user name', kind: 'user-name' }), putS = eng8.secretPut(SE, SE_VAL, { prov: 'owner', label: 'Law plain password', kind: 'password' });
+    const TU = T('vsst_');
+    const sessU = new Map([['s-un', { name: 'Law reader', agentToken: TU, _webuiId: 'c-un', claudeSessionId: 'law-conv-un', cwd: ROOT8 }]]);
+    const todosU = new (require(path.join(REPO, 'src/user-todos.js')).UserTodoManager)({ dataDir: path.join(ROOT8, 'todos-un'), expirySweepMs: 0 });
+    const door = (mod, dir) => { fs.mkdirSync(dir, { recursive: true }); return mod.create({ dataDir: dir, vault: eng8, userTodos: todosU, sources: { secrets: () => require(path.join(REPO, 'src/server/vault-contents.js')).secretSource({ vault: eng8 }) }, instanceKind: () => 'cluster', runRoot: () => ROOT8, log: () => {} }); };
+    const RDF = 'src/server/vault-run-door.js', rdSrc = tree.get(RDF) || fs.readFileSync(path.join(REPO, RDF), 'utf8');
+    const listOn = async (runU) => {
+      const ons = [`secrets:${UN}#secret`, `secrets:${SE}#secret`].map((id) => runU.setRunnable({ id, on: true, reauthed: true }));
+      const appU = express8(); appU.use(express8.json());
+      reg8(appU, { vault: eng8, activeSessions: sessU, getJobs: () => jobs8, run: runU });
+      const srvU = await listen(appU);
+      try {
+        const r = await call(srvU.address().port, 'GET', '/api/agent/vault/runnable', { authorization: 'Bearer ' + TU });
+        let j = {}; try { j = JSON.parse(r.body); } catch { j = {}; }
+        const ents = Array.isArray(j.entries) ? j.entries : [];
+        const cli = await runCli(path.join(REPO, 'data/bin/vibespace-vault'), ['list'], srvU.address().port, TU);
+        return { ons, r, un: ents.find((e) => e.label === 'Law user name') || null, se: ents.find((e) => e.label === 'Law plain password') || null, cli };
+      } finally { await new Promise((res) => srvU.close(res)); }
+    };
+    const cliText = (c) => String((c && (c.out != null ? c.out : c.stdout)) ?? c ?? '');
+    const a = await listOn(door(require(path.join(REPO, RDF)), path.join(ROOT8, 'run-un')));
+    const seHits = (txt) => formsOf(Buffer.from(SE_VAL)).filter((f) => txt.includes(f));
+    ok(putU.ok && putS.ok && a.ons.every((o) => o && o.ok) && a.r.status === 200 && !!a.un && a.un.kind === 'user-name' && a.un.value === UN_VAL,
+      '(f) row B-0b6d — THE NAMED EXCEPTION: the list door answers a USER NAME the conversation may use (ON) beside its name: its value', { status: a.r.status, un: a.un, ons: a.ons });
+    ok(cliText(a.cli).includes(`user name: ${UN_VAL}`), '(f) …and `vibespace-vault list` prints it («user name: <value>» under its entry)', cliText(a.cli).slice(0, 400));
+    ok(!!a.se && !('value' in a.se) && seHits(a.r.body).length === 0 && seHits(cliText(a.cli)).length === 0,
+      '(f) …THIS KIND ONLY: a password open to the same conversation is listed by the same door WITHOUT its value (in no form, nor in the CLI\'s list)', { se: a.se, hits: seHits(a.r.body) });
+    // THE TURN BACK ENDS IT AT THAT WRITE: the person's turn (the engine's one writer) ⇒ the next list carries no value
+    const back = eng8.editEntryKind(UN, 'secret', { by: 'law' });
+    const b = await listOn(door(require(path.join(REPO, RDF)), path.join(ROOT8, 'run-un-back')));
+    ok(back.ok && back.from === 'user-name' && back.to === 'secret' && !!b.un && !('value' in b.un) && !b.r.body.includes(`"value":"${UN_VAL}"`) && !cliText(b.cli).includes('user name:'),
+      '(f) …the person\'s TURN BACK to a secret ends the reading at that write: the next list names the entry, never its value', { back, un: b.un });
+    eng8.editEntryKind(UN, 'user-name', { by: 'law' });
+    // RED: the door's kind test cut — the same door answers the password's value (the leg above sees a value when one is there)
+    const cut = rdSrc.replace("if (ref.store === 'secrets' && row.kind === VK.USER_NAME_KIND && !paused && ", "if (ref.store === 'secrets' && !paused && ");
+    const m = cut !== rdSrc ? await listOn(door(loadAs(RDF, cut), path.join(ROOT8, 'run-un-mut'))) : null;
+    ok(cut !== rdSrc && !!m && !!m.se && m.se.value === SE_VAL && seHits(m.r.body).length > 0,
+      '(f) RED (主开发 r7237 (4)): the door with its kind test cut answers a PASSWORD\'s value to the same caller — another kind is never read by this door', { patched: cut !== rdSrc, se: m && m.se });
+    eng8.secretDrop(UN); eng8.secretDrop(SE);
   }
   eng8.close();
   fs.rmSync(ROOT8, { recursive: true, force: true });

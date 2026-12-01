@@ -10,7 +10,8 @@
  *     `answer` below). Locked ⇒ `{wait:'vault'}`; no approval ⇒ `{wait:'approval'}`.
  *   · `payload(v)` — the values read NOW (unlocked: `secretGet`, each a Buffer, the caller's copy) into ONE frame; every value
  *     buffer is zeroed once framed, and the frame is the spawner's to zero once the wrapper has it. A value under the scrubber's
- *     floor (MIN_MASK_BYTES) is refused: the wrapper could not mask it in the job's log.
+ *     floor (MIN_MASK_BYTES) is refused: the wrapper could not mask it in the job's log — but a USER NAME's (row B-0b6d: never masked,
+ *     so no floor; its plan's `kept` rides the start's spec, and a kind turned between the plan and the frame starts nothing).
  *   · `noteUses(job, v, actor, outcome)` — ONE `vault-use` line per value per start (door `service`, by `job`, the owner
  *     conversation, ONE receipt per start) through the engine's ONE writer (`noteUse`), written once the hand-over ENDED
  *     (round 2): `ok` (used) when the wrapper acknowledged the frame (VJ.ACK — it holds the values; whether the program reads
@@ -54,6 +55,7 @@ const path = require('path');
 const VJ = require('../vault-job.js');
 const VB = require('../vault-blocked.js');   // B-627b: the lock's KINDS OF WAIT (PURE)
 const VR = require('../vault-run.js');
+const VK = require('../vault-kinds.js');   // B-0b6d: maskedOf(kind) — a user name is never masked
 const VI = require('../vault-inventory.js');
 const SS = require('../secret-shapes.js');   // the card's command, folder and paths are the agent's: a secret SHAPE an agent pasted there by accident is masked (the card is an accident road)
 
@@ -222,7 +224,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     let list = [];
     try { list = vault.secretNames() || []; } catch { list = []; }
     const s = list.find((x) => x && x.name === ref.entry);
-    return s ? { prov: s.prov || null } : null;
+    return s ? { prov: s.prov || null, ...(VK.maskedOf(s.kind) ? {} : { kept: true }) } : null;   // B-0b6d: a user name's kind — never masked
   }
   function rowsFor(id) {
     const g = store();
@@ -244,7 +246,11 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
         if (!got || !got.ok) return String((got && got.code) || '').includes('vault_locked') ? { wait: 'vault' } : refusal('entry_unreadable', r.name);
         if (!got.value) return refusal('entry_unknown', r.name);
         entries.push({ name: r.name, value: got.value });
-        if (got.value.length < VR.MIN_MASK_BYTES) return refusal('entry_too_short_to_mask', r.name);
+        // B-0b6d: a user name (the plan's `kept`, its kind read again HERE) is never masked ⇒ no floor; a plan whose `kept` no longer
+        // matches the entry's kind starts nothing (the spec already told the wrapper which values it masks)
+        const now = entryOf({ store: 'secrets', field: 'secret', entry: r.entry }), keptNow = !!(now && now.kept === true);
+        if ((r.kept === true) !== keptNow) return refusal('entry_kind_changed', r.name);   // either way: the spec already told the wrapper
+        if (!keptNow && got.value.length < VR.MIN_MASK_BYTES) return refusal('entry_too_short_to_mask', r.name);
       }
       try { return { ok: true, frame: VJ.encodeFrame(entries) }; } catch (e) { return refusal((e && e.code) || 'payload_too_large'); }
     } finally { zero(); }
@@ -699,6 +705,22 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   }
   /** A JOB REMOVED OR ITS CONTENT CLEARED (the engine's rm / clearJobs): its id leaves every vault-job row (a later job — a new id —
    *  asks again; a cleared one's next start asks again) → the rows changed */
+  /** row B-0b6d (the reader round): a USER NAME turned back to a masked kind — a job RUNNING with it was started with it out of its
+   *  masker (its spec's `kept`), so it is STOPPED now through the take-back's own road (its owner told once); its approval stays, and
+   *  its next start masks the value. A waiting job re-reads the kind at its start. → how many were stopped */
+  function kindMasked(entry, { label = null } = {}) {
+    const id = String(entry || '');
+    if (!jm || !VJ.entryOfRow(id)) return 0;
+    if (typeof jm.lockHeldWords === 'function' && jm.lockHeldWords()) { log(`[vault-job] ${id} turned back to a secret while Background Work's lock is held — its running jobs could not be looked up`); return 0; }
+    const words = VJ.stopWords('masked', label || VJ.entryOfRow(id));
+    const names = (job) => VJ.refsOf(job).some((r) => { const p = VR.parseRef(r.ref); return !!p && p.id === id; });
+    let n = 0;
+    for (const job of [...jm.jobs.values()]) {
+      if (!names(job) || !['up', 'starting', 'awaiting-user'].includes(job.state)) continue;
+      try { if (jm.vaultRevoked(job.id, words)) n++; } catch (e) { log(`[vault-job] ${job.id}: its entry turned back to a secret could not stop it (${(e && e.message) || e})`); }
+    }
+    return n;
+  }
   function jobGone(jobIds) {
     const ids = (Array.isArray(jobIds) ? jobIds : [jobIds]).map(String).filter((x) => JOB_RE.test(x));
     const g = store();
@@ -768,7 +790,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   const owedGone = new Map();   // B-f276 (r5074 (1)): entries gone while the jobs engine held its lock — their jobs' stop, owed
   /** the engine's start at its lock's lift: every owed entry-gone stop is done now, once */
   const afterLift = () => { const owed = [...owedGone]; owedGone.clear(); let n = 0; for (const [id, o] of owed) n += entryGone(id, o); return n; };
-  return { gate, payload, noteUses, blocked, waited, onChange, ask, answer, askOver, revoke, revokeAll, dropRow, entryGone, jobGone, rowFacts, usesOf, bindJobs, factsLanded, afterLift };
+  return { gate, payload, noteUses, blocked, waited, onChange, ask, answer, askOver, revoke, revokeAll, dropRow, entryGone, kindMasked, jobGone, rowFacts, usesOf, bindJobs, factsLanded, afterLift };
 }
 
 module.exports = { create, programFacts, pastWrapper, newReadState, FACTS_MS, WRAP_GRAMMAR };

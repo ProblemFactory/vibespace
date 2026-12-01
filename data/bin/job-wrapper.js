@@ -292,7 +292,9 @@ const pipesEnd = (ms) => (pipesClosed ? Promise.resolve(true) : new Promise((res
 const { StringDecoder } = require('string_decoder');
 function vaultMasker() {
   if (!vmask) {
-    vmask = VR.createRunMasker(VAL.map((v, i) => ({ ref: { label: VPLAN[i].name }, value: v.toString('utf8') })), ['out', 'err']);
+    // B-0b6d: THE ONE FLAG — a value whose plan says `kept` (a user name; the hub's spec of THIS start) is left out of the masker;
+    // a spec without it (an older hub) masks every value, as an older wrapper does with a spec that has it
+    vmask = VR.createRunMasker(VAL.map((v, i) => ({ ref: { label: VPLAN[i].name }, value: v.toString('utf8') })).filter((_, i) => VPLAN[i].kept !== true), ['out', 'err']);
     vdec = { out: new StringDecoder('utf8'), err: new StringDecoder('utf8') };
   }
   return vmask;

@@ -29,6 +29,7 @@ const V = require('../vault.js');   // PURE: the agent-secret namespace builder 
 const SS = require('../secret-shapes.js');   // B-ab6c (主开发 r5287 must 2): THE belt an ask's words go through on the card (redactSecrets), read at submit
 const PW = require('../vault-paste.js');   // PURE (lane vault-entry-description): THE words rule of an entry (wordsOf) — mint / put `--note`
 const UGC = require('../server/vault-use-grants.js');   // lane vault-standing-request r11 (MINOR 2): the «谁可以用…» writer's codes (STATUS / WORDS below)
+const VK = require('../vault-kinds.js');   // PURE (row B-0b6d): the kinds table — a user name's kind (USER_NAME_KIND)
 const VF = require('../vault-file.js');   // PURE (lane lg-vault-file, B-0830): a FILE entry's wire bytes, its cap, its words
 
 // r11 (主开发's acceptance of r10, MINOR 2 — the writer's except_unnamed went out as 400 with the bare code, an older page said
@@ -62,6 +63,7 @@ const STATUS = Object.freeze({
   // lane vault-paste-request: a paste request's answer / a free entry (src/server/vault-paste-door.js)
   invalid_value: 400, store_failed: 500, value_too_long: 400, unfiled: 503, request_quiet: 429, too_many_requests: 429, value_in_request: 400, job_no_use: 403,
   name_required: 400, name_too_long: 400, note_too_long: 400, bad_kind: 400, hidden_chars: 400, entry_unknown_id: 404,
+  kind_not_here: 409,   // row B-0b6d: the turn of an entry that is not a plain stored value
   login_exists: 409, login_bad_origin: 400, login_bad_user: 400, bad_totp: 400,   // lane vault-agent-own: `vibespace-vault login add`
   login_no_door: 409, login_totp_unknown: 400, login_site_required: 400, login_one_site: 400, login_words: 400, login_password_lines: 400,   // lane login-request-card: a website login asked for (src/server/vault-paste-door.js)
   login_no_entry: 404, login_not_pending: 409, login_pending_exists: 409, card_changed: 409, // lane vault-login r22/r23: human-only Confirm / Discard of pending web-login slots
@@ -145,7 +147,8 @@ const WORDS = Object.freeze({
   value_in_request: 'a paste request never carries a value — the user pastes it into the box in their tray',
   job_no_use: 'a Background Work job cannot ask the user for a secret — the conversation that owns the job asks',
   name_required: 'give it a name', name_too_long: 'the name is at most 80 characters', note_too_long: 'the note is at most 400 characters',
-  bad_kind: 'the kind is API key, password or secret', hidden_chars: 'the words hold a hidden or direction character',
+  bad_kind: 'the kind is API key, password, secret or user name', hidden_chars: 'the words hold a hidden or direction character',   // row B-0b6d: + user name
+  kind_not_here: 'only a plain stored value (a key, a password, a secret or a user name) turns between a secret and a user name',   // row B-0b6d
   entry_unknown_id: 'that stored value is not there any more',
   login_no_entry: 'that website login is not in the vault any more',
   login_not_pending: 'that website login has no pending password waiting for your confirmation',
@@ -270,7 +273,15 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
   // cookie; `page` = the secret reveal-session answered, which the page sends back — in the body, or X-Vault-Page) ──
   if (contents) {
     const whoOf = (req) => { try { return who(req) || 'sign-in-off'; } catch { return 'sign-in-off'; } };
-    app.get('/api/vault/contents', person((req) => ({ ...contents.list(), reveal: contents.windowFacts(whoOf(req), pageHeader(req)) })));
+    // row B-0b6d (the owner 2026-12-01): a USER NAME is not a secret — its row SHOWS it (never masked, never behind 验证是你): the
+    // person's own listing carries its value as `shown`, read here for that kind only (the bytes zeroed once spelled); every other row as it was
+    const shownNames = (l) => (l && Array.isArray(l.rows) ? { ...l, rows: l.rows.map((r) => {
+      if (!r || r.store !== 'secrets' || r.kind !== VK.USER_NAME_KIND) return r;
+      let g = null; try { g = vault.secretGet(r.entry); } catch { g = null; }
+      if (!g || !g.ok || !Buffer.isBuffer(g.value)) return r;
+      try { return { ...r, shown: g.value.toString('utf8') }; } finally { g.value.fill(0); }
+    }) } : l);
+    app.get('/api/vault/contents', person((req) => ({ ...shownNames(contents.list()), reveal: contents.windowFacts(whoOf(req), pageHeader(req)) })));
     app.post('/api/vault/reveal-session', person((req) => { const [pw] = take(req, 'password'); return contents.startReveal(whoOf(req), pw, { ip: ipOf(req) }); }));
     app.post('/api/vault/reveal', person((req) => { const [page] = take(req, 'page'); return contents.reveal(whoOf(req), page, req.body && req.body.id, { ip: ipOf(req) }); }));
     app.post('/api/vault/reveal-end', person((req) => { const [page] = take(req, 'page'); return contents.endReveal(whoOf(req), page); }));
@@ -525,7 +536,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
   });
   // B-ab6c must 2: ONE check at submit for every ask whose words the card belts (wordsBeltRefusal, handed as is)
   if (run) registerRunRoutes(app, { run, activeSessions, getJobs, contents, who, person, take, paste, jobAsks, wordsBelt: wordsBeltRefusal });
-  if (paste) registerPasteRoutes(app, { paste, activeSessions, person, take, who, jobSecrets, loginMayUse, wordsBelt: wordsBeltRefusal });   // B-3fb5 (the read): + who — the agent entry's delete names who pressed; B-ef1b (the read): + jobSecrets — its door is the paste routes'
+  if (paste) registerPasteRoutes(app, { paste, vault, jobAsks, contents, activeSessions, person, take, who, jobSecrets, loginMayUse, wordsBelt: wordsBeltRefusal });   // B-3fb5 (the read): + who — the agent entry's delete names who pressed; B-ef1b (the read): + jobSecrets — its door is the paste routes'
 }
 
 /**
@@ -573,7 +584,7 @@ function wordsBeltRefusal(fields) {
   }
   return null;
 }
-function registerPasteRoutes(app, { paste, activeSessions, person, take, who = () => null, jobSecrets = null, loginMayUse = null, wordsBelt = () => null }) {   // loginMayUse, wordsBelt: B-ab6c
+function registerPasteRoutes(app, { paste, vault = null, jobAsks = null, contents = null, activeSessions, person, take, who = () => null, jobSecrets = null, loginMayUse = null, wordsBelt = () => null }) {   // loginMayUse, wordsBelt: B-ab6c
   const pasteCallerOf = (req) => pasteCallerIn(activeSessions, req);
   const refusal = (res, r) => res.status(paste.statusOf(r.code)).json({ ok: false, code: r.code, error: r.words || paste.words(r.code), ...Object.fromEntries(['until', 'fields'].filter((k) => r[k] != null).map((k) => [k, r[k]])) });
   const bodyOf = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
@@ -615,6 +626,29 @@ function registerPasteRoutes(app, { paste, activeSessions, person, take, who = (
   // lane vault-entry-description: THE OWNER answers an agent's proposal of an entry's words (允许 / 拒绝), and the owner's own edit of them
   app.post('/api/vault/words-asks/:id/answer', person((req) => { const b = req.body || {}; return paste.answerWords(String(req.params.id), { answer: b.answer, by: 'user', person: true }); }));
   app.post('/api/vault/entry-words', person((req) => { const b = req.body || {}; return paste.ownerWords({ entry: typeof b.entry === 'string' ? b.entry : '', name: typeof b.name === 'string' ? b.name : undefined, note: typeof b.note === 'string' ? b.note : undefined, by: 'user' }); }));
+  // row B-0b6d (the owner 2026-12-01, 主开发 r7237): THE TURN — the person's one press on a plain entry's row («It is a user name» /
+  // «It is a secret»): the entry's box kind flips IN PLACE (its name, value, grants and every reference stay; the masks are rebuilt
+  // at that record write, and its notice redraws every page); the engine writes ONE audit line — kinds, never a value
+  app.post('/api/vault/entry-kind', person((req) => {
+    const [page] = take(req, 'page');
+    const b = req.body || {};
+    // 验证是你 (the reader round): a turn TOWARD a user name SHOWS the value in its row and lets a conversation that may use it read it —
+    // a WIDENING, so it asks THIS page's window, as the run switch's ON does; a turn back to a secret is a click
+    if (b.kind === VK.USER_NAME_KIND && !(contents && contents.windowFacts(whoOfPaste(req), typeof page === 'string' ? page : pageHeader(req)).open)) return { ok: false, code: 'reveal_needs_password' };
+    const r = vault && typeof vault.editEntryKind === 'function' ? vault.editEntryKind(typeof b.entry === 'string' ? b.entry : '', typeof b.kind === 'string' ? b.kind : '', { by: (() => { try { return who(req) || 'sign-in-off'; } catch { return 'sign-in-off'; } })() }) : null;
+    if (r && r.ok) {
+      // a user name turned BACK to a masked kind: a Background job running with it unmasked (its start's spec) is stopped now — its
+      // owner told once, its approval kept: its next start masks it (a run of `vibespace-vault run` is bounded: its next run masks it)
+      let stopped = 0;
+      if (!r.unchanged && r.from === VK.USER_NAME_KIND && VK.maskedOf(r.to) && jobAsks && typeof jobAsks.kindMasked === 'function') {
+        let label = null; try { const s = (vault.secretNames() || []).find((x) => x && x.name === b.entry); label = (s && s.label) || null; } catch { label = null; }
+        try { stopped = jobAsks.kindMasked(`secrets:${b.entry}#secret`, { label }) || 0; } catch { stopped = 0; }
+      }
+      return stopped ? { ...r, jobsStopped: stopped } : r;
+    }
+    const c = String((r && r.code) || '');
+    return { ok: false, code: c.includes('vault_locked') ? 'vault_locked' : c === 'bad-name' ? 'kind_not_here' : c === 'bad_kind' || c === 'entry_unknown' || c === 'vault_not_set_up' ? c : 'store_failed' };
+  }));
 }
 
 /**

@@ -1586,7 +1586,7 @@ function runVerdict({ state, plan, shape = null, entries = [], granted = false, 
     if (e.open !== true && e.own !== true) return e.ended   // B-a14b: an approval that ENDED is said as itself, with how and when
       ? refuse('grant_expired', { ref: r.ref, ended: e.ended, words: grantExpiredWords(e.ended) })
       : refuse('entry_not_runnable', { ref: r.ref });   // lane vault-agent-own: its own entry is open to its conversation by construction
-    if (!(Number(e.bytes) >= MIN_MASK_BYTES)) return refuse('entry_too_short_to_mask', { ref: r.ref });
+    if (e.kept !== true && !(Number(e.bytes) >= MIN_MASK_BYTES)) return refuse('entry_too_short_to_mask', { ref: r.ref });   // row B-0b6d: a USER NAME (`kept` — its kind, the door's read) is never masked ⇒ no floor
   }
   if (granted !== true) return refuse('use_not_granted');
   const mode = policy === 'ask' || policy === 'allow' ? policy : instance === 'cluster' ? 'ask' : 'allow';

@@ -69,7 +69,7 @@ if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const VNC_ENV = await vncEnv();
 const [PORT, CDP_PORT] = await freePorts(2);
 const wt = scratch('vault-window-wt'), PROFILE = scratch('vault-window-chrome'), FIXTURE = scratch('vault-window-canonical'), SHIM_DIR = scratch('vault-window-shim');
-const SHOTS = process.argv.includes('--shots') ? path.resolve(process.argv[process.argv.indexOf('--shots') + 1]) : scratch('vault-window-shots');
+const SHOTS = process.argv.includes('--shots') ? path.resolve(process.argv[process.argv.indexOf('--shots') + 1]) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-vault-window-chrome') : scratch('vault-window-shots');   // the kit's --shots (r7403): its PNGs are carried back
 for (const d of [FIXTURE, SHOTS, SHIM_DIR]) fs.mkdirSync(d, { recursive: true });
 let failed = 0, passed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 800) : ''}`); } };
@@ -221,7 +221,7 @@ await closeVaultWindow();
 check('the window opens again with it', !!(await openWindow()) && !!(await until(`!!document.querySelector('.vw-row[data-store="automation"]')`, { timeout: 8000 })));
 const RAIL = `[...document.querySelectorAll('.vw-rail .vw-rail-item')].map((b) => [b.dataset.purpose, b.querySelector('.vw-rail-n').textContent])`;
 const railNow = await until(`(() => { const r = ${RAIL}; return r.length >= 10 ? r : null; })()`, { timeout: 5000 });
-check('THE RAIL: 全部 + the eleven purposes in the design\'s order (Other only when something lands in it; lane vault-paste-request: + Passwords & keys; lane browser-login: + Web logins)', !!railNow && railNow.map(([p]) => p).join() === 'all,two-step,accounts,integrations,machines,storage,app-logins,passkeys,web-logins,automation,keys,agents', railNow);
+check('THE RAIL: 全部 + the twelve purposes in the design\'s order (Other only when something lands in it; lane vault-paste-request: + Passwords & keys; lane browser-login: + Web logins; row B-0b6d: + User names)', !!railNow && railNow.map(([p]) => p).join() === 'all,two-step,accounts,integrations,machines,storage,app-logins,passkeys,web-logins,automation,keys,user-names,agents', railNow);
 const countsNow = () => evalJs(`(() => { const rows = [...document.querySelectorAll('.vw-list .vw-row')]; const by = {}; for (const r of rows) by[r.dataset.purpose] = (by[r.dataset.purpose] || 0) + 1; return { by, total: rows.length, rail: Object.fromEntries(${RAIL}), heads: Object.fromEntries([...document.querySelectorAll('.vw-list .vw-group')].map((h) => [h.dataset.purpose, h.querySelector('.vw-group-n').textContent])) }; })()`);
 const c0 = await countsNow();
 check('NINE-COLUMN COUNTS = ROWS: each purpose\'s rail count = its rows in the list = its group head; 全部 = every row (accounts 2 · integrations 1 · automation 1)', Number(c0.rail.all) === c0.total && gateOf(Object.entries(c0.rail).filter(([p]) => p !== 'all').every(([p, n]) => Number(n) === (c0.by[p] || 0))) && gateOf(Object.entries(c0.heads).every(([p, n]) => Number(n) === c0.by[p])) && c0.by.accounts === 2 && c0.by.integrations === 1 && c0.by.automation === 1 && c0.total === 4, c0);
@@ -255,7 +255,7 @@ check('NO GREYED CONTROL anywhere in the window (a door a row has not is not dra
 check('unlocked ⇒ 「添加…」 in the bar', !!(await until(visible('.vw-add'), { timeout: 3000 })));
 await click('.vw-add');
 const addMenu = await until(`[...document.querySelectorAll('.context-menu .context-menu-item')].map((e) => e.textContent).join('|') || null`, { timeout: 3000 });
-check('添加… lists the doors that add a value — each the store\'s own (an account, an integration key, a channel account, an automation key) and (lane vault-paste-request, the owner\'s 「我压根没法添加啊」) any other key or password', addMenu === 'Account…|Integration key…|Channel account…|Two-step code…|Automation key…|Website login…|Other key or password…|File…', addMenu);   // lane browser-login: + 网站登录… · lane vault-totp-add: + 两步验证… (the kind registry's order) · lane lg-vault-file: + 文件…
+check('添加… lists the doors that add a value — each the store\'s own (an account, an integration key, a channel account, an automation key) and (lane vault-paste-request, the owner\'s 「我压根没法添加啊」) any other key or password (row B-0b6d: + User name…)', addMenu === 'Account…|Integration key…|Channel account…|Two-step code…|Automation key…|Website login…|Other key or password…|User name…|File…', addMenu);   // lane browser-login: + 网站登录… · lane vault-totp-add: + 两步验证… (the kind registry's order) · lane lg-vault-file: + 文件…
 await evalJs(`document.querySelectorAll('.context-menu').forEach((m) => m.remove()); true`);
 await shot('vw-v2-list.png');
 
@@ -652,8 +652,8 @@ check('「显示」', (await evalJs(`document.querySelector(${JSON.stringify(ROW
 check('the setup-token row says 「长期 OAuth 令牌」', verdictOf(/长期 OAuth 令牌/.test(await evalJs(`document.querySelector(${JSON.stringify(ROW_OAT + ' .vw-meta')})?.textContent || ''`))));
 // lane vault-agent-own: the agent row's rule in Chinese (the brief's words), and the group's help sentence
 const zhAgent = await evalJs(`({ meta: document.querySelector(${JSON.stringify(AGENT_ROW + ' .vw-own-rule')})?.textContent || '', help: document.querySelector('.vw-group[data-purpose="agents"] .vw-group-help')?.textContent || '' })`);
-check('⑥c in Chinese: the agent row says 「本对话可直接使用 · 其他对话只能按你的共享使用」 (B-bc3b) + 「由 Deploy helper 保存」; «agent 存放» says its rule', gateOf(zhAgent.meta.includes('本对话可直接使用 · 其他对话只能按你的共享使用')) && gateOf(zhAgent.meta.includes('由 Deploy helper 保存')) && verdictOf(/存它的那个对话直接使用/.test(zhAgent.help)), zhAgent);
-check('the rail in Chinese: 全部 · 两步验证 · 登录与账号 · 集成与频道 · 机器与中继 · 存储 · 应用登录 · 通行密钥 · 网站登录 · 自动化 key · 密码与密钥 · agent 存放 (lane vault-paste-request: + 密码与密钥; lane browser-login: + 网站登录)', (await evalJs(`[...document.querySelectorAll('.vw-rail .vw-rail-name')].map((e) => e.textContent).join(' · ')`)) === '全部 · 两步验证 · 登录与账号 · 集成与频道 · 机器与中继 · 存储 · 应用登录 · 通行密钥 · 网站登录 · 自动化 key · 密码与密钥 · agent 存放');
+check('⑥c in Chinese: the agent row says 「本对话可直接使用 · 其他对话只能按你的共享使用」 (B-bc3b) + 「由 Deploy helper 保存」; «agent 存放» says its rule', zhAgent.meta.includes('本对话可直接使用 · 其他对话只能按你的共享使用') && zhAgent.meta.includes('由 Deploy helper 保存') && /存它的那个对话直接使用/.test(zhAgent.help), zhAgent);
+check('the rail in Chinese: 全部 · 两步验证 · 登录与账号 · 集成与频道 · 机器与中继 · 存储 · 应用登录 · 通行密钥 · 网站登录 · 自动化 key · 密码与密钥 · 用户名 · agent 存放 (lane vault-paste-request: + 密码与密钥; lane browser-login: + 网站登录; row B-0b6d: + 用户名)', (await evalJs(`[...document.querySelectorAll('.vw-rail .vw-rail-name')].map((e) => e.textContent).join(' · ')`)) === '全部 · 两步验证 · 登录与账号 · 集成与频道 · 机器与中继 · 存储 · 应用登录 · 通行密钥 · 网站登录 · 自动化 key · 密码与密钥 · 用户名 · agent 存放');
 check('「显示」 on the automation key carries the owner\'s own sentence as its help; the chips read 「hub 铸造 · 从未显示」 / 「我自己」', (await evalJs(`document.querySelector('.vw-row[data-store="automation"] .vw-show')?.title`)) === '显示密钥值——只在要交给外部系统时；内部 agent 按授权使用，不需要看到值' && (await evalJs(`document.querySelector('.vw-row[data-store="automation"] .vw-chip-prov')?.textContent`)) === 'hub 铸造 · 从未显示' && (await evalJs(`document.querySelector(${JSON.stringify(rowKey(accId) + ' .vw-chip-prov')})?.textContent`)) === '我自己');
 await click(ROW_INT + ' .vw-show');
 check('「验证是你」', (await until(`document.querySelector('#vault-reveal-dialog h3')?.textContent`, { timeout: 5000 })) === '验证是你');
@@ -798,6 +798,77 @@ console.log('⑩ SAY THE WAIT (lane vault-slow-load — inc-mvk5jyv3; zh): from 
   check('⑩ … the answer replaces it (the lines, or «none yet»)', !!(await until(`!document.querySelector('#vault-ak-audit .vault-wait') && !!document.querySelector('#vault-ak-audit .vw-ak-audit-line, #vault-ak-audit .vw-empty')`, { timeout: 10000 })));
   await unhold();
   await shot('vw-10-waits-zh.png');
+}
+
+// row B-0b6d — 主开发 r7400 / r7403: THE PICTURES of the user-name kind by this suite's OWN shots (the kit's --shots hands
+// VS_UI_SHOTS_DIR): the 添加… door, the row SHOWING the name with its press, the turn BOTH ways — English and Chinese, a desktop
+// and a phone. Read LAST (no leg above counts these rows); the hub and the page as they are — nothing planted.
+if (process.env.VS_UI_SHOTS_DIR) {
+  console.log('⑪ PICTURES (row B-0b6d) — the add door, the row and its press, the turn both ways: en + zh, desktop + phone');
+  const pic = async (name) => { await sleep(400); await shot(name); return fs.existsSync(path.join(SHOTS, name)); };
+  const W = { en: { door: 'User name…', other: 'Other key or password…', toName: 'It is a user name', toSecret: 'It is a secret' }, zh: { door: '用户名…', other: '其他密钥或密码…', toName: '这是用户名', toSecret: '这是机密' } };
+  const rowOf = (label) => `[...document.querySelectorAll('.vw-list .vw-row')].find((x) => x.textContent.includes(${JSON.stringify(label)}))`;
+  const rowFacts = (label) => evalJs(`(() => { const r = ${rowOf(label)}; if (!r) return null; r.scrollIntoView({ block: 'center' }); const t = r.querySelector('.vw-kind-turn'); return { purpose: r.dataset.purpose, shown: r.querySelector('.vw-shown')?.textContent || null, masked: !!r.querySelector('.vw-mask:not([hidden])'), turn: t ? t.textContent : null }; })()`);
+  const pressTurn = (label) => evalJs(`(() => { const r = ${rowOf(label)}; const t = r && r.querySelector('.vw-kind-turn'); if (!t) return false; t.click(); return true; })()`);
+  const addVia = async (door, { label, kind, value }) => {
+    await click('.vw-add');
+    await until(`[...document.querySelectorAll('.context-menu .context-menu-item')].length >= 5`, { timeout: 3000 });
+    const opened = await evalJs(`(() => { const m = [...document.querySelectorAll('.context-menu .context-menu-item')].find((e) => e.textContent === ${JSON.stringify(door)}); if (m) m.click(); return !!m; })()`);
+    if (!opened || !(await until(visible('.vault-secret-add-dialog'), { timeout: 5000 }))) return false;
+    await typeInto('.vault-secret-add-dialog .vault-secret-name', label);
+    if (kind) await evalJs(`(() => { const k = document.querySelector('.vault-secret-add-dialog .vault-secret-kind'); k.value = ${JSON.stringify(kind)}; k.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+    await typeInto('.vault-secret-add-dialog .vault-secret-input', value);
+    return true;
+  };
+  for (const [lang, view] of [['en', 'desktop'], ['zh', 'desktop'], ['en', 'phone'], ['zh', 'phone']]) {
+    const tag = `${lang}-${view}`, w = W[lang];
+    await closeVaultWindow();
+    if (view === 'phone') await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true }); else await cdp('Emulation.clearDeviceMetricsOverride');
+    await evalJs(`localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); true`);
+    await cdp('Page.navigate', { url: URL }); await until(`!!(window.app && app.wm)`, { timeout: 30000 }); await splashGone();
+    check(`⑪ ${tag}: the window opens`, !!(await openWindow()));
+    // (1) THE ADD DOOR — 添加… lists «User name…»; its dialog's field SHOWS what is typed and says so
+    await click('.vw-add');
+    const menu = await until(`(() => { const m = [...document.querySelectorAll('.context-menu .context-menu-item')].map((e) => e.textContent); return m.length >= 5 ? m : null; })()`, { timeout: 3000 });
+    check(`⑪ ${tag}: 添加… lists «${w.door}» after «${w.other}»`, !!menu && menu.indexOf(w.door) === menu.indexOf(w.other) + 1, menu);
+    check(`⑪ ${tag}: picture — the add menu`, await pic(`b0b6d-1-add-menu-${tag}.png`));
+    await evalJs(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`); await sleep(200);
+    const NAME = `Deploy account (${tag})`;
+    const added = await addVia(w.door, { label: NAME, value: 'admin' });
+    const dlg = await evalJs(`(() => { const d = document.querySelector('.vault-secret-add-dialog'); if (!d) return null; const v = d.querySelector('.vault-secret-input'); const k = d.querySelector('.vault-secret-kind'); const n = d.querySelector('.vault-secret-shown-note'); return { type: v.type, value: v.value, kind: k.value, note: !!n && !n.hidden }; })()`);
+    check(`⑪ ${tag}: «${w.door}» opens the dialog with the kind chosen and the value SHOWN as typed, saying so`, added && !!dlg && dlg.type === 'text' && dlg.value === 'admin' && dlg.kind === 'user-name' && dlg.note, dlg);
+    check(`⑪ ${tag}: picture — the add dialog`, await pic(`b0b6d-2-add-dialog-${tag}.png`));
+    await click('.vault-secret-add-dialog .btn-create');
+    check(`⑪ ${tag}: Save to vault ⇒ the dialog closes`, !!(await until(`!document.querySelector('.vault-secret-add-dialog')`, { timeout: 8000 })));
+    // (2) THE ROW SHOWING THE NAME, WITH ITS PRESS — on its own rail line
+    await click('.vw-rail .vw-rail-item[data-purpose="user-names"]');
+    const r1 = await until(`(() => { const r = ${rowOf(NAME)}; return r && r.querySelector('.vw-shown') ? true : null; })()`, { timeout: 8000 }) ? await rowFacts(NAME) : null;
+    check(`⑪ ${tag}: its row under «User names» SHOWS «admin» (no mask, no Show) and carries «${w.toSecret}»`, !!r1 && r1.purpose === 'user-names' && r1.shown === 'admin' && !r1.masked && r1.turn === w.toSecret, r1);
+    check(`⑪ ${tag}: picture — the row showing the name`, await pic(`b0b6d-3-row-${tag}.png`));
+    // (3) THE TURN, BOTH WAYS — a password «Screen share login» turned to a user name (验证是你 asked when this page's window is closed), then back
+    await click('.vw-rail .vw-rail-item[data-purpose="all"]');
+    const LOGIN = `Screen share login (${tag})`;
+    const added2 = await addVia(w.other, { label: LOGIN, kind: 'password', value: 'deployer-ops' });
+    await click('.vault-secret-add-dialog .btn-create');
+    await until(`!document.querySelector('.vault-secret-add-dialog')`, { timeout: 8000 });
+    const p0 = await until(`(() => { const r = ${rowOf(LOGIN)}; return r ? true : null; })()`, { timeout: 8000 }) ? await rowFacts(LOGIN) : null;
+    check(`⑪ ${tag}: a password's row is masked and carries «${w.toName}»`, added2 && !!p0 && p0.purpose === 'keys' && p0.shown === null && p0.turn === w.toName, p0);
+    check(`⑪ ${tag}: picture — before the turn`, await pic(`b0b6d-4-turn-before-${tag}.png`));
+    await pressTurn(LOGIN);
+    const asked = await until(`(() => { if (document.querySelector('#vault-reveal-dialog')) return 'ask'; const r = ${rowOf(LOGIN)}; return r && r.dataset.purpose === 'user-names' ? 'turned' : null; })()`, { timeout: 8000 });
+    if (asked === 'ask') {
+      check(`⑪ ${tag}: picture — the turn toward a user name asks 验证是你 (this page's window was closed)`, await pic(`b0b6d-5-turn-asks-${tag}.png`));
+      await typeInto('#vault-reveal-pw', SECOND); await click('.vault-reveal-go');
+    }
+    const p1 = await until(`(() => { const r = ${rowOf(LOGIN)}; return r && r.dataset.purpose === 'user-names' && r.querySelector('.vw-shown') ? true : null; })()`, { timeout: 10000 }) ? await rowFacts(LOGIN) : null;
+    check(`⑪ ${tag}: «${w.toName}» ⇒ the same entry now SHOWS «deployer-ops» under «User names», with «${w.toSecret}»`, !!p1 && p1.shown === 'deployer-ops' && p1.turn === w.toSecret, p1);
+    check(`⑪ ${tag}: picture — turned to a user name (its toast)`, await pic(`b0b6d-6-turned-to-name-${tag}.png`));
+    await pressTurn(LOGIN);
+    const p2 = await until(`(() => { const r = ${rowOf(LOGIN)}; return r && r.dataset.purpose === 'keys' ? true : null; })()`, { timeout: 10000 }) ? await rowFacts(LOGIN) : null;
+    check(`⑪ ${tag}: «${w.toSecret}» (a click, no password) ⇒ masked again among the keys, with «${w.toName}»`, !!p2 && p2.shown === null && p2.turn === w.toName, p2);
+    check(`⑪ ${tag}: picture — turned back (its toast)`, await pic(`b0b6d-7-turned-back-${tag}.png`));
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride');
 }
 
 await stopServer();

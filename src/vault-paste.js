@@ -62,13 +62,14 @@ const LIMITS = Object.freeze({ words: 200, purpose: 200, name: 80, note: 400, va
 /** After a refusal the same conversation does not ask for the same place again for this long (the run door's request rule). */
 const QUIET_MS = 10 * 60e3;
 /** A free entry's kinds (src/vault-inventory.js KINDS spells them; the CLI's `apikey` is `api-key`). */
-const ENTRY_KINDS = Object.freeze(['api-key', 'password', 'secret']);
-const KIND_ALIASES = Object.freeze({ apikey: 'api-key', 'api-key': 'api-key', key: 'api-key', password: 'password', secret: 'secret' });
+const ENTRY_KINDS = Object.freeze(['api-key', 'password', 'secret', 'user-name']);   // row B-0b6d: + a user name (a kind of its own — src/vault-kinds.js; never masked)
+const KIND_ALIASES = Object.freeze({ apikey: 'api-key', 'api-key': 'api-key', key: 'api-key', password: 'password', secret: 'secret', 'user-name': 'user-name', username: 'user-name', user: 'user-name' });
 /** lane lg-vault-file (B-0830, design q-058 §1 add-by-request): A FILE asked for — a NEW entry like a free one, whose `entryKind`
  *  is `file`: the card's box is a file box (the owner picks one; its size checked before it is read), the answer seals it as the
  *  owner's `keyfile:<id>` (src/server/vault-paste-door.js answerFile). Never an alias of the free kinds (the 其他密钥或密码… door
  *  keeps its three). */
 const FILE_KIND = 'file';
+const USER_NAME = 'user-name';   // row B-0b6d: a user name — its card's field is SHOWN, its receipt says the agent may read it
 /** lane login-request-card: A WEBSITE LOGIN — the request's third target (the action's `kind`; its site rides the action's `hosts`). */
 const LOGIN_KIND = 'login';
 const LOGIN_ALIASES = Object.freeze({ login: LOGIN_KIND, 'web-login': LOGIN_KIND });
@@ -115,7 +116,7 @@ const SAVED_NOHOST = i18nKey('The conversation that asked may use it, but every 
 const SAVED_OF = Object.freeze({ [GRANT_HOSTS]: SAVED_HOSTS, [GRANT_FILE_HOSTS]: SAVED_HOSTS, [GRANT_NOHOST]: SAVED_NOHOST, [GRANT_FILE_NOHOST]: SAVED_NOHOST, [GRANT_NOT]: GRANT_NOT });
 /** lane vault-use-grants: the request box's line when the paste grants the asker (read back by its key: `grantOfItem`). */
 /** The kind's words (English keys the page says in its language — the inventory's own KIND_WORDS spelling). */
-const KIND_WORDS = Object.freeze({ 'api-key': i18nKey('API key'), password: i18nKey('Password'), secret: i18nKey('Secret'), file: i18nKey('File') });   // file: lane lg-vault-file
+const KIND_WORDS = Object.freeze({ 'api-key': i18nKey('API key'), password: i18nKey('Password'), secret: i18nKey('Secret'), 'user-name': i18nKey('User name'), file: i18nKey('File') });   // file: lane lg-vault-file; user-name: row B-0b6d
 
 /** THE CODES and their words toward the AGENT (English — the agent's contract; the CLI prints them). */
 const WORDS = Object.freeze({
@@ -133,7 +134,7 @@ const WORDS = Object.freeze({
   row_per_machine: 'that row is kept per paired machine on the machine\'s own card — it is not a field you can ask for',
   unknown_field: 'that card has no such field',
   field_not_secret: 'that field is not a secret — the user types it on its card; a paste request is for a secret field',
-  bad_kind: 'the kind is api-key, password or secret (a new vault entry), file (a file the user chooses, up to 1 MB), login (a website login — --host <site>) or totp (a two-step code)',
+  bad_kind: 'the kind is api-key, password or secret (a new vault entry), user-name (a user name — shown, never hidden: it is not a secret), file (a file the user chooses, up to 1 MB), login (a website login, the name beside its password — --host <site>) or totp (a two-step code)',   // row B-0b6d: the user name taught
   // lane totp-request-card: a two-step code's ask
   totp_bad_name: 'a two-step code\'s name is 1–120 letters, digits, ".", "_" or "-" (the Vault\'s own rule) — e.g. --name github-ci',
   totp_words: 'a two-step code has no description of its own — its name says what it is; drop --note',
@@ -401,12 +402,14 @@ function cardOf({ who, words, purpose, target, replaces = false, grant = null, s
   // that draws the card (the row, its chat card, the paste dialog, the vault band, the For-you window): it stays in `detail`, no fold
   const said = [target.kind === 'entry' && target.entryKind === FILE_KIND   // lane lg-vault-file (B-0830 U2): a FILE — chosen, never pasted
     ? { key: FILE_SAID }
+    : target.kind === 'entry' && target.entryKind === USER_NAME   // row B-0b6d: a user name — shown, never masked, readable by an agent it is granted to
+    ? { key: i18nKey('Type it into the field and press Save to vault. A user name is shown, not hidden — it is kept as a name an agent can use, and an agent that may use it can read it. If what it asks for is a password or a key, Refuse.') }
     : { key: PASTE_SAID }];
   const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => { const v = l.params && l.params[k]; return v == null ? m : typeof v === 'object' ? String(v.key) : String(v); });
   return {
-    text: target.entryKind === FILE_KIND ? `${who} asks you for a file: ${words}` : `${who} asks you for a secret: ${words}`,
+    text: target.entryKind === FILE_KIND ? `${who} asks you for a file: ${words}` : target.entryKind === USER_NAME ? `${who} asks you for a user name: ${words}` : `${who} asks you for a secret: ${words}`,
     detail: [...lines, ...said].map(fill).join('\n'),
-    i18n: { text: { key: target.entryKind === FILE_KIND ? i18nKey('{who} asks you for a file: {words}') : i18nKey('{who} asks you for a secret: {words}'), params: { who, words } }, detail: [...lines, ...said] },
+    i18n: { text: { key: target.entryKind === FILE_KIND ? i18nKey('{who} asks you for a file: {words}') : target.entryKind === USER_NAME ? i18nKey('{who} asks you for a user name: {words}') : i18nKey('{who} asks you for a secret: {words}'), params: { who, words } }, detail: [...lines, ...said] },
   };
 }
 
@@ -601,7 +604,7 @@ function receiptText(o = {}) {
       const enc = o.encrypted ? ' It is a private key protected by its passphrase, stored as it is: a command run with it needs that passphrase, which VibeSpace never types.' : '';
       return `${head}: STORED — «${piece(t.label, 80)}» (a file) is the vault entry ${piece(o.ref, 120)} for: ${piece(o.purpose)}. You never see its contents. ${fuse}${enc}${rc}`;
     }
-    return `${head}: STORED — «${piece(t.label, 80)}» (${KIND_WORDS[t.entryKind] || 'Secret'}) is the vault entry ${piece(o.ref, 120)} for: ${piece(o.purpose)}. You never see the value. ${use}${rc}`;
+    return `${head}: STORED — «${piece(t.label, 80)}» (${KIND_WORDS[t.entryKind] || 'Secret'}) is the vault entry ${piece(o.ref, 120)} for: ${piece(o.purpose)}. ${t.entryKind === USER_NAME ? 'A user name is never masked: vibespace-vault list shows its value beside its name while this conversation may use it.' : 'You never see the value.'} ${use}${rc}`;   // row B-0b6d
   }
   if (o.outcome === 'withdrawn') return `${head}: WITHDRAWN — the user locked the vault, which ends every open request («${piece(o.words)}»). Nothing was stored. Ask again once the vault is unlocked (vibespace-vault status says so) — do not ask the user to unlock it.`;
   return `${head}: REFUSED — ${REFUSED_WHY[o.why] || REFUSED_WHY.denied} («${piece(o.words)}»). Do not ask for it again in the next ${QUIET_MS / 60e3} minutes; carry on without it, or ask the user in the chat what they prefer.`;

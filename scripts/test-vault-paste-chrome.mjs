@@ -884,6 +884,62 @@ try {
   await cdp('Fetch.disable');
   check(`⑦b RED CONTROL (r6407 (3), on the hub still started with ⑦'s mutant door): an answer HELD by CDP Fetch — measured: sent (the witness), held (Fetch paused it), no reply (none while held) ⇒ the witness says «${SENT_NO_REPLY(0)}» (the product's), never «${PRESS_NEVER_LEFT}»`, gateOf(boxW) && gateOf(pressW) && gateOf(seenW) && !!heldW && fateW.name === SENT_NO_REPLY(0) && fateW.whose === "the product's" && fateW.sends.length > 0 && verdictOf(fateW.sends.every((x) => !x.status)), { boxW, pressW, held: !!heldW, seenW, fate: fateW });
   await pageApi('POST', `/api/vault/secret-requests/${aW.id}/answer`, { answer: 'deny' });
+
+  // row B-0b6d — 主开发 r7400 / r7403: THE PICTURES of the user-name kind by this suite's OWN shots (the kit's --shots hands
+  // VS_UI_SHOTS_DIR): the request card for the kind with its SHOWN field, and a For-you item an agent filed drawn WHOLE after the
+  // person's turn (the one filed before it keeps its mark) — English and Chinese, a desktop and a phone. Read LAST, on the REAL door:
+  // ⑦'s mutant is put back first, so nothing stands between the hub and the page.
+  if (process.env.VS_UI_SHOTS_DIR) {
+    console.log('⑫ PICTURES (row B-0b6d) — the request card with its shown field; a For-you item drawn whole after the turn: en + zh, desktop + phone');
+    const PICS = path.join(process.env.VS_UI_SHOTS_DIR, 'test-vault-paste-chrome'); fs.mkdirSync(PICS, { recursive: true });
+    const pic = async (name) => { await sleep(400); try { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PICS, name), Buffer.from(r.data, 'base64')); return true; } catch { return false; } };
+    fs.writeFileSync(doorFile, src);   // ⑦ planted its mutant into this tree's copy of the door: the REAL one back
+    await stopServer(); startServer();
+    check('⑫ the hub is back on the REAL paste door (the pictures stand on nothing planted)', (await ready()) && fs.readFileSync(doorFile, 'utf8') === src);
+    const fileItem = (text) => new Promise((resolve) => { const c = spawn(process.execPath, [path.join(wt, 'data', 'bin', 'vibespace-ask'), text], { env: { PATH: process.env.PATH, HOME: fakeHome, VIBESPACE_API: `http://127.0.0.1:${PORT}`, VIBESPACE_SESSION_TOKEN: TOKEN } }); let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; }); const k = setTimeout(() => c.kill('SIGKILL'), 20000); c.on('close', (code) => { clearTimeout(k); resolve({ code, out }); }); });
+    const itemText = (needle) => evalJs(`(() => { const i = [...document.querySelectorAll('#user-todos-popup .ut-item, #phone-home .ut-item')].find((x) => x.textContent.includes(${JSON.stringify(needle)})); if (!i) return null; i.scrollIntoView({ block: 'center' }); return i.textContent; })()`);
+    let n = 0;
+    for (const [lang, view] of [['en', 'desktop'], ['zh', 'desktop'], ['en', 'phone'], ['zh', 'phone']]) {
+      const tag = `${lang}-${view}`, phone = view === 'phone';
+      if (phone) { await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); }
+      else { await cdp('Emulation.clearDeviceMetricsOverride'); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); }
+      await evalJs(`localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); true`);
+      await cdp('Page.navigate', { url: URL }); await until(`!!(window.app && app.wm)`, { timeout: 30000 }); await splashGone();
+      if (await evalJs(`!!document.getElementById('vault-unlock-dialog')`)) { await evalJs(`(() => { const i = document.getElementById('vault-unlock-pw'); i.focus(); i.value = ${JSON.stringify(SECOND)}; document.querySelector('#vault-unlock-dialog .vault-unlock-go').click(); return true; })()`); await until(`!document.getElementById('vault-unlock-dialog')`, { timeout: 15000 }); }
+      check(`⑫ ${tag}: the vault is unlocked for the pictures`, (await pageApi('GET', '/api/vault/state')).json.state === 'unlocked');
+      // (1) THE REQUEST CARD — an agent asks for a user name: its card says so and its field SHOWS what the person types
+      const aU = await ask([`the screen-sharing user name (${tag})`, '--purpose', 'sign in to the screen share', '--kind', 'user-name', '--name', `Screen share user (${tag})`], TOKEN);
+      check(`⑫ ${tag}: --kind user-name files a card`, aU.code === 0 && !!aU.id, aU);
+      if (!(await trayOpen())) await evalJs(`document.getElementById('taskbar-user-todos').click(); true`);
+      const ROW = `${TRAY} .ut-item:has(.ut-secret[data-req="${aU.id}"])`;
+      await until(`!!document.querySelector(${JSON.stringify(ROW)})`, { timeout: 10000 });
+      if (phone && !(await evalJs(visible(boxOf(aU.id))))) await tap(ROW);
+      const box = await until(`(() => { const b = document.querySelector(${JSON.stringify(boxOf(aU.id))}); if (!b) return null; const i = b.querySelector('input.ut-secret-input'); const r = b.getBoundingClientRect(); return r.height > 0 && i ? { type: i.type, note: b.querySelector('.ut-secret-shown-note')?.textContent || '' } : null; })()`, { timeout: 10000 });
+      await evalJs(`(() => { const i = document.querySelector(${JSON.stringify(boxOf(aU.id) + ' input.ut-secret-input')}); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } return !!i; })()`);
+      await cdp('Input.insertText', { text: 'deployer' });
+      const typed = await evalJs(`document.querySelector(${JSON.stringify(boxOf(aU.id) + ' input.ut-secret-input')})?.value || ''`);
+      check(`⑫ ${tag}: the card's field is SHOWN (type text) and says «a user name — shown, not hidden»; the typed name stays visible`, !!box && box.type === 'text' && box.note.length > 0 && typed === 'deployer', { box, typed });
+      check(`⑫ ${tag}: picture — the request card with its shown field`, await pic(`b0b6d-8-request-card-${tag}.png`));
+      check(`⑫ ${tag}: Save to vault stores it`, (phone ? (await tap(boxOf(aU.id) + ' .ut-secret-save')) : (await realClick(boxOf(aU.id) + ' .ut-secret-save'))) === true && !!(await until(`!document.querySelector(${JSON.stringify(boxOf(aU.id))})`, { timeout: 10000 })));
+      // (2) A FOR-YOU ITEM DRAWN WHOLE AFTER THE TURN — a password whose value is a name; an item filed BEFORE the turn keeps its mark
+      // (the belt masks what is written, at its write), the same words filed AFTER it are whole
+      const VAL = `opsdeploy${++n}`;
+      const put = await pageApi('POST', '/api/vault/secrets', { label: `Screen share login (${tag})`, kind: 'password', value: VAL, note: '' });
+      const entry = (put.json && (put.json.entry || put.json.name)) || ((((await pageApi('GET', '/api/vault/contents')).json || {}).rows || []).find((r) => r.label === `Screen share login (${tag})`) || {}).entry;
+      const i1 = await fileItem(`Write to ${VAL}@example.test about the screen share — before the turn (${tag})`);
+      const win = await pageApi('POST', '/api/vault/reveal-session', { password: SECOND });
+      const turned = await pageApi('POST', '/api/vault/entry-kind', { entry, kind: 'user-name', page: win.json && win.json.page });
+      const i2 = await fileItem(`Write to ${VAL}@example.test about the screen share — after the turn (${tag})`);
+      check(`⑫ ${tag}: two items filed around the person's turn of «Screen share login» to a user name`, put.status === 200 && i1.code === 0 && turned.status === 200 && turned.json.to === 'user-name' && i2.code === 0, { put: put.json, entry, turned: turned.json, i1: i1.out.slice(0, 200), i2: i2.out.slice(0, 200) });
+      await cdp('Page.navigate', { url: URL }); await until(`!!(window.app && app.wm)`, { timeout: 30000 }); await splashGone();
+      if (!(await trayOpen())) await evalJs(`document.getElementById('taskbar-user-todos').click(); true`);
+      await until(`[...document.querySelectorAll('#user-todos-popup .ut-item, #phone-home .ut-item')].some((x) => x.textContent.includes(${JSON.stringify(`after the turn (${tag})`)}))`, { timeout: 10000 });
+      const t1 = await itemText(`before the turn (${tag})`), t2 = await itemText(`after the turn (${tag})`);
+      check(`⑫ ${tag}: the item filed BEFORE the turn keeps its mark; the one filed AFTER it is drawn whole («${VAL}@example.test»)`, !!t1 && !t1.includes(`${VAL}@`) && t1.includes('[vault:') && !!t2 && t2.includes(`${VAL}@example.test`), { t1, t2 });
+      check(`⑫ ${tag}: picture — the For-you items around the turn`, await pic(`b0b6d-9-foryou-after-turn-${tag}.png`));
+    }
+    await cdp('Emulation.clearDeviceMetricsOverride'); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
+  }
 } catch (e) {
   check('the run did not throw', false, e && e.stack);
 } finally {

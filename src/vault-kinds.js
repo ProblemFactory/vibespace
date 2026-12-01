@@ -61,6 +61,7 @@ const CATEGORIES = Object.freeze([
   Object.freeze({ id: 'web-logins', label: i18nKey('Web logins') }),
   Object.freeze({ id: 'automation', label: i18nKey('Automation keys') }),
   Object.freeze({ id: 'keys', label: i18nKey('Passwords & keys') }),
+  Object.freeze({ id: 'user-names', label: i18nKey('User names') }),   // row B-0b6d (lane lg-vault-file): a kind of its own (no help line: «Kept by agents» is the one purpose with a rule)
   Object.freeze({ id: 'agents', label: i18nKey('Kept by agents'), help: i18nKey('What an agent kept itself: the conversation that kept it uses it without asking you; another conversation only as you share it') }),   // lane vault-agent-own: the rule in words (the only category with a help sentence)
   Object.freeze({ id: 'other', label: i18nKey('Other'), onlyWhenAny: true }),
 ]);
@@ -144,6 +145,14 @@ const FAMILIES = Object.freeze([
     surfaces: { request: REQUEST({ lands: 'totp', kinds: ['totp'] }), list: true, row: { module: 'src/lib/vault-totp-row.js', exports: ['totpExtras', 'showTotpAddDialog'] }, /* request: lane totp-request-card (fb-251bb41646 — the card IS the 两步验证… dialog's fields: vault-totp-row.js totpFields) */ add: { door: 'totp', order: 35 }, reveal: true,
       use: { route: 'GET /api/agent/vault/totp/:name' }, delete: { method: 'DELETE', path: '/api/vault/totp/' }, cli: { bin: 'vibespace-vault', verbs: ['totp'] },
       route: ['GET /api/vault/totp', 'POST /api/vault/totp', 'GET /api/vault/totp/:name', 'DELETE /api/vault/totp/:name', 'POST /api/vault/totp/:name/grants'], words: NONE('named for its site when it is added (totp:<name>) — the two-step code is what it is for'), doc: '**Two-step codes (TOTP)**' } }),
+  // row B-0b6d (lane lg-vault-file — the owner 2026-12-01: «用户名作为一个独立的类型，永远不算作“接触原文需要打码”», «用户名允许直接读»; 主开发 r7235 /
+  // r7237): A USER NAME — a plain entry (secret:<id>, its name and every reference unchanged) whose box KIND is «user-name» (`boxKind`:
+  // the table's ONE discriminator — a row with it holds only entries of that box kind, so this row is matched before the free entry's).
+  // NEVER MASKED (`masked: false` — maskedOf, asked at each value set's own source), no floor (the floor is masking's); an agent with a
+  // grant may READ it (the use law's one more named exception: vibespace-vault list)
+  fam({ id: 'user-name', label: 'A user name — shown, never hidden', category: 'user-names', stores: ['secrets'], entryRe: /^secret:/, boxKind: 'user-name', masked: false, sample: 'secret:census', confirmKey: 'secret',   // ui-words: the registry's census name of the family — the page says the kind through CATEGORIES / KIND_WORDS
+    surfaces: { request: REQUEST({ lands: 'entry', kinds: ['user-name'] }), list: true, row: 'base', add: { door: 'user-name', order: 51 }, reveal: true, use: { route: 'POST /api/agent/vault/run', also: ['POST /api/agent/jobs'] },
+      delete: { method: 'DELETE', path: '/api/vault/secrets/' }, cli: { bin: 'vibespace-vault', verbs: ['run', 'request', 'list'] }, route: ['POST /api/vault/secrets', 'DELETE /api/vault/secrets/:id', 'POST /api/vault/entry-kind'], words: WORDS(['request']), doc: '**User names' } }),
   fam({ id: 'free-secret', label: 'A key or password no card holds', category: 'keys', stores: ['secrets'], entryRe: /^secret:/, sample: 'secret:census', confirmKey: 'secret',
     surfaces: { request: REQUEST({ lands: 'entry', kinds: ['api-key', 'password', 'secret'] }), list: true, row: 'base', add: { door: 'secret', order: 50 }, reveal: true, use: { route: 'POST /api/agent/vault/run', also: ['POST /api/agent/jobs'] },   // lane vault-job-road: + a Background Work job (--vault, the owner approves it)
       delete: { method: 'DELETE', path: '/api/vault/secrets/' }, cli: { bin: 'vibespace-vault', verbs: ['run', 'request'] }, route: ['POST /api/vault/secrets', 'DELETE /api/vault/secrets/:id'], words: WORDS(['request']), doc: '**「其他密钥或密码…」' } }),
@@ -167,21 +176,26 @@ const FAMILIES = Object.freeze([
 ]);
 const FAMILY_IDS = Object.freeze(FAMILIES.map((f) => f.id));
 
-/** A row's family: the FIRST whose stores and entry shape hold it, or null. */
-function familyOf(store, entry) {
+/** A row's family: the FIRST whose stores and entry shape hold it, or null. row B-0b6d: `kind` = the entry's box kind — a family with a
+ *  `boxKind` holds only entries of that kind (the user name), every other family any kind. */
+function familyOf(store, entry, kind = null) {
   const e = String(entry == null ? '' : entry);
-  return FAMILIES.find((f) => (f.stores === null || f.stores.includes(store)) && (!f.entryRe || f.entryRe.test(e))) || null;
+  return FAMILIES.find((f) => (f.stores === null || f.stores.includes(store)) && (!f.entryRe || f.entryRe.test(e)) && (!f.boxKind || f.boxKind === kind)) || null;
 }
 /** A row's category (the rail's purpose id): its family's, or 'other' (nothing holds it). */
-function categoryOf(store, entry) {
-  const f = familyOf(store, entry);
+function categoryOf(store, entry, kind = null) {
+  const f = familyOf(store, entry, kind);
   return f ? f.category : 'other';
 }
 /** A row's 删除 words: its family's `confirmKey`, or null (src/vault-inventory.js doorsOf hands it on as the door's `confirm`). */
-function confirmKeyOf(store, entry) {
-  const f = familyOf(store, entry);
+function confirmKeyOf(store, entry, kind = null) {
+  const f = familyOf(store, entry, kind);
   return (f && f.confirmKey) || null;
 }
+/** row B-0b6d: is an entry of this box KIND ever masked? false for a kind whose family says `masked: false` (the user name) — THE ONE
+ *  predicate each value set asks at its own source (the output belt's list, the run door's list, the job frame's kept flag). */
+const USER_NAME_KIND = 'user-name';
+function maskedOf(kind) { return !FAMILIES.some((f) => f.boxKind && f.boxKind === kind && f.masked === false); }
 /** 添加…'s doors in the registry's order: [{ door, order, family }]. A door the registry does not name is no door. */
 const ADD_DOORS = Object.freeze(FAMILIES.filter((f) => f.surfaces.add && typeof f.surfaces.add.door === 'string')
   .map((f) => Object.freeze({ door: f.surfaces.add.door, order: f.surfaces.add.order, family: f.id }))
@@ -192,4 +206,4 @@ function addOrderOf(id) {
   return d ? d.order : null;
 }
 
-module.exports = { SURFACES, NONE, CATEGORIES, CATEGORY_IDS, FAMILIES, FAMILY_IDS, familyOf, categoryOf, confirmKeyOf, ADD_DOORS, addOrderOf };
+module.exports = { SURFACES, NONE, CATEGORIES, CATEGORY_IDS, FAMILIES, FAMILY_IDS, familyOf, categoryOf, confirmKeyOf, ADD_DOORS, addOrderOf, maskedOf, USER_NAME_KIND };

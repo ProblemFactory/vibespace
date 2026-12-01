@@ -203,6 +203,8 @@ registerVaultAdd({ id: 'automation', label: () => t('Automation key…'), run: (
 // API key, an OAuth client secret — a FREE entry `secret:<id>` (name, kind, value, note), the same masked field as For you's paste box
 registerVaultAdd({ id: 'web-login', label: () => t('Website login…'), run: (app, c) => showLoginAddDialog({ refresh: c.refresh }) });   // lane browser-login: the owner's own login (Hub types it on that site; VibeSpace never hands it to agents)
 registerVaultAdd({ id: 'secret', label: () => t('Other key or password…'), run: (app, c) => showSecretAddDialog({ refresh: c.refresh }) });
+// row B-0b6d (the owner, r7235): a USER NAME — a kind of its own, never masked: the same dialog with that kind chosen (its field shown)
+registerVaultAdd({ id: 'user-name', label: () => t('User name…'), run: (app, c) => showSecretAddDialog({ refresh: c.refresh, kind: 'user-name' }) });
 // lane lg-vault-file (B-0830, design q-058): a FILE — an SSH key, a certificate, a kubeconfig, a licence file (`keyfile:<id>`)
 registerVaultAdd({ id: 'keyfile', label: () => t('File…'), run: (app, c) => showFileAddDialog({ refresh: c.refresh }) });
 
@@ -326,6 +328,34 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
     }, CLIPBOARD_CLEAR_MS);
   }
 
+  /** row B-0b6d (the owner 2026-12-01: a user name is a kind of its own, never masked): a user name's row SHOWS it — a read-only
+   *  text + Copy; it is not a secret, so no mask, no 5-minute window, no clipboard clearing. */
+  function shownName(row) {
+    const nm = vwEl('span', 'vw-shown', row.shown);   // its TEXT (never a field's value — the window's one value sink stays the revealed row's)
+    nm.setAttribute('aria-label', labelWord(row));
+    const cp = btnEl(t('Copy'), 'vw-copy vw-shown-copy', { icon: 'copy' });
+    cp.onclick = async () => { await copyText(String(row.shown)); showToast(t('Copied')); };
+    return [nm, cp];
+  }
+  /** row B-0b6d: THE TURN of a plain entry — «It is a user name» (shown, never masked) / «It is a secret» (masked again): the entry's
+   *  kind flips in place (its name, value, grants and references stay) — POST /api/vault/entry-kind, the person's own press. */
+  function kindTurn(row) {
+    const un = row.kind === 'user-name';
+    const b = btnEl(un ? t('It is a secret') : t('It is a user name'), 'vw-kind-turn', { title: un ? t('Hide it again: masked wherever an agent’s text shows it') : t('A user name is shown, never hidden — it is not masked in what agents write') });
+    b.onclick = async () => {
+      // a turn TOWARD a user name shows the value and lets an agent that may use it read it: it asks 验证是你 (the run switch's rule); back is a click
+      if (b._vwBusy) return;   // the re-entry guard (no 'disabled' — the window draws no greyed control)
+      if (!un && !revealLeftMs() && !(await askRevealPassword())) return;
+      b._vwBusy = true;
+      const r = await fetchJson('/api/vault/entry-kind', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(un ? {} : revealHeaders()) }, body: JSON.stringify({ entry: row.entry, kind: un ? 'secret' : 'user-name' }) });
+      b._vwBusy = false;
+      if (r && r.ok) { showToast(un ? t('{name} is a secret now — masked again', { name: labelWord(row) }) : t('{name} is a user name now — shown, never masked', { name: labelWord(row) })); try { refresh(); } catch { } return; }
+      if (r && r.code === 'vault_locked') { lockedNow(); return; }
+      if (r && r.code === 'reveal_needs_password') { forgetReveal(); showToast(revealWords(r), { type: 'error' }); return; }
+      showToast(t('It could not be changed: {why}', { why: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error' });
+    };
+    return b;
+  }
   async function doDelete(row) {
     const d = row.doors && row.doors.delete;
     if (!d) return;
@@ -387,7 +417,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
   }
 
   /** lane vault-entry-description: does the row's kind carry its OWN name and description (the registry's `words` surface)? */
-  const hasWords = (row) => { const f = familyOf(row.store, row.entry), w = f && f.surfaces && f.surfaces.words; return !!(w && !w.none); };
+  const hasWords = (row) => { const f = familyOf(row.store, row.entry, row.kind == null ? null : String(row.kind)), w = f && f.surfaces && f.surfaces.words;   /* row B-0b6d: the box kind picks a user name's row */ return !!(w && !w.none); };
   /** Is an agent's proposal of this entry's words waiting in For you? (the same store the band reads) */
   const wordsPending = (entry) => { try { return ((inbox && inbox.todos && inbox.todos.open) || []).some((i) => i && i.action && i.action.entry === entry && i.status === 'open' && bandDoorsOf(i).includes('allow')); } catch { return false; } };   // the band's own doors name a words ask (src/vault-inventory.js bandDoorsOf)
   function rowFor(row) {
@@ -460,7 +490,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
       x.stopCode = totpTx.stop;
       val.append(...totpTx.value);
       if (row.revealable !== false) val.append(mask, show);
-    } else if (row.file) { /* lane lg-vault-file: a FILE — its line and its Download (fileExtras below), never a mask, never 显示 */ } else if (row.revealable === false) val.append(mask);   // int317: a machine's link token / a sealed file's key — never shown (the hub refuses it by name): no 显示 at all
+    } else if (row.file) { /* lane lg-vault-file: a FILE — its line and its Download (fileExtras below), never a mask, never 显示 */ } else if (row.kind === 'user-name' && typeof row.shown === 'string') val.append(...shownName(row));   /* row B-0b6d: a USER NAME is drawn in its row — never a mask, never 验证是你 */ else if (row.revealable === false) val.append(mask);   // int317: a machine's link token / a sealed file's key — never shown (the hub refuses it by name): no 显示 at all
     else val.append(mask, show, copy);
     const doors = vwEl('div', 'vw-doors');
     let wide = null;   // lane vault-key-row-compact: an automation key's head chips count, its limits line + grants fold sit UNDER the head (full width)
@@ -471,6 +501,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
     if (isLogin(row) && st.logins) { const lx = loginExtras(row, st.logins, { refresh, show, doors: LOGIN_DOORS }); main.append(lx.box); doors.append(...lx.doors); }   // lane browser-login: who may have it filled + 用于…
     if (row.file) { const fx = fileExtras(row); main.append(fx.box); chips.append(...fx.chips); doors.append(...fx.doors); }   // lane lg-vault-file: the file's line + the passphrase chip + Download
     if (words) { const b = btnEl(t('Edit…'), 'vw-words-edit', { title: t('Its name and description') }); b.onclick = () => showWordsEditDialog({ row, refresh }); doors.append(b); }   // lane vault-entry-description
+    if (row.store === 'secrets' && /^secret:/.test(String(row.entry || ''))) doors.append(kindTurn(row));   // row B-0b6d: THE TURN — one press, both ways
     if (row.doors && row.doors.rotate) { const b = btnEl(t('Renew…'), 'vw-renew'); b.onclick = () => doRenew(row); doors.append(b); }
     if (row.doors && row.doors.delete) { const b = btnEl(t('Delete'), 'vw-del'); b.onclick = () => doDelete(row); doors.append(b); }
     show.onclick = () => (x.plain ? hideValue(x) : revealRow(x));

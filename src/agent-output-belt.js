@@ -43,6 +43,7 @@
  */
 const SB = require('./secret-box.js');
 const VI = require('./vault-inventory.js');
+const VK = require('./vault-kinds.js');   // row B-0b6d: THE kind table's one predicate — a user name is never masked
 const { redactSecrets, redactByValue } = require('./secret-shapes.js');
 
 let VR = null, vrTried = false;
@@ -66,6 +67,7 @@ function maskableSecrets(v) {
   for (const row of Array.isArray(names) ? names : []) {
     const name = row && row.name;
     if (!name || !VI.revealableOf('secrets', name)) continue;   // host: / file: — never shown to an agent
+    if (!VK.maskedOf(row.kind)) continue;   // row B-0b6d (the owner: «用户名作为一个独立的类型，永远不算作“接触原文需要打码”»): a USER NAME leaves the set BY ITS KIND — never read, never masked
     let g; try { g = v.secretGet(name); } catch { g = null; }
     if (g && g.ok && g.value != null) {
       const buf = Buffer.isBuffer(g.value) ? g.value : Buffer.from(String(g.value), 'utf8');

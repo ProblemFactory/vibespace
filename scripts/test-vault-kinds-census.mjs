@@ -326,15 +326,19 @@ printTable(VK.FAMILIES, R);
 ok(VK.FAMILIES.length >= 15 && new Set(VK.FAMILY_IDS).size === VK.FAMILIES.length, `${VK.FAMILIES.length} kind families, ids unique`);
 ok(R.problems.length === 0, 'every family\'s declared surfaces are in the tree, and nothing in the tree is outside the registry', R.problems);
 ok(real.doors.size >= 7 && verdictOf([...real.doors.keys()].every((d) => VK.addOrderOf(d) != null)), `the 添加… doors registered in the window (${[...real.doors.keys()].join(', ')}) are the registry's`, [...real.doors]);
-ok(VK.ADD_DOORS.map((d) => d.door).join() === 'account,integration,channel,totp,automation,web-login,secret,keyfile' && verdictOf(VK.ADD_DOORS.every((d, i, a) => !i || a[i - 1].order < d.order)),
-  '添加…\'s order is the registry\'s: Account… · Integration key… · Channel account… · Two-step code… · Automation key… · Website login… · Other key or password… · File… (lane lg-vault-file)', VK.ADD_DOORS);
+ok(VK.ADD_DOORS.map((d) => d.door).join() === 'account,integration,channel,totp,automation,web-login,secret,user-name,keyfile' && verdictOf(VK.ADD_DOORS.every((d, i, a) => !i || a[i - 1].order < d.order)),
+  '添加…\'s order is the registry\'s: Account… · Integration key… · Channel account… · Two-step code… · Automation key… · Website login… · Other key or password… · User name… (row B-0b6d) · File… (lane lg-vault-file)', VK.ADD_DOORS);
 ok(gateOf(R.cells.get('totp')) && R.cells.get('totp').add.mark === '✓', 'TOTP\'s add surface: the 两步验证… door is registered (the gap the owner found is closed)', R.cells.get('totp'));
 ok(R.heads.join() === 'host,frp,file,apikey,totp,secret,provider,keyfile,peer-link,web-login,proxy-login',   // row B-98ea: + peer-link (a linked VibeSpace's link secret)
    `the engine's SECRET_RE heads read: ${R.heads.join(', ')} (+ the agent namespace) — each held by a family`, R.heads);
 ok(VI.PURPOSES === VK.CATEGORIES && VI.PURPOSE_IDS.join() === VK.CATEGORY_IDS.join(), 'the inventory\'s purposes ARE the registry\'s categories (one list — the rail reads it)');
 {
-  const off = VK.FAMILIES.filter((f) => { const st = (f.stores && f.stores[0]) || 'secrets'; const fam = VK.familyOf(st, f.sample); return !fam || fam.id !== f.id || VI.purposeOf({ store: st, entry: f.sample }) !== f.category || VK.categoryOf(st, f.sample) !== f.category; });
+  // row B-0b6d: THE DISCRIMINATOR — a family with a `boxKind` (a user name) holds its sample WITH that kind; the same name with no kind is the free entry's
+  const off = VK.FAMILIES.filter((f) => { const st = (f.stores && f.stores[0]) || 'secrets', k = f.boxKind || null; const fam = VK.familyOf(st, f.sample, k); return !fam || fam.id !== f.id || VI.purposeOf({ store: st, entry: f.sample, ...(k ? { kind: k } : {}) }) !== f.category || VK.categoryOf(st, f.sample, k) !== f.category; });
   ok(!off.length, 'each family\'s sample is held by its OWN family (the matching order is sound) and lands in its category through the inventory\'s purposeOf', off.map((f) => f.id));
+  const un = VK.FAMILIES.find((f) => f.boxKind === 'user-name');
+  ok(!!un && VK.familyOf('secrets', un.sample, 'user-name').id === 'user-name' && VK.familyOf('secrets', un.sample).id === 'free-secret' && VK.familyOf('secrets', un.sample, 'password').id === 'free-secret' && VK.maskedOf('user-name') === false && ['secret', 'password', 'api-key', null, undefined, 'login'].every((k) => VK.maskedOf(k) === true),
+    'row B-0b6d — THE DISCRIMINATOR: a plain entry is a user name by its box KIND only (the same name with no kind, or another kind, is the free entry\'s); maskedOf is false for that kind alone', un && un.id);
 }
 ok(VK.categoryOf('secrets', 'weird:x') === 'other' && VK.familyOf('secrets', 'weird:x') === null && VK.categoryOf('accounts', 'agent:x') === 'agents' && VK.categoryOf('integrations', 'llm/h1') === 'machines' && VK.categoryOf('integrations', 'llm') === 'integrations',
   'matching order: an agent: entry first whatever its store; an integration\'s per-machine row → machines; a hub secret no family holds → other');
@@ -413,11 +417,11 @@ console.log('④ RED CONTROLS (in memory)');
   ok(unmounted.problems.length === 1 && verdictOf(/^totp·route: not mounted: POST \/api\/vault\/totp$/.test(unmounted.problems[0])), 'a declared person route that is not mounted ⇒ RED', unmounted.problems);
   // lane vault-entry-description: the WORDS surface — its doors mounted, its verbs in the usage, its row carrying the description
   const noWords = census(VK.FAMILIES, factsOf(treeOf({ 'src/routes/vault.js': routes.replace("app.post('/api/vault/entry-words',", "app.post('/api/vault/entry-words-gone',") })));
-  ok(noWords.problems.length === 3 && verdictOf(noWords.problems.every((p) => /^(agent-secret|free-secret|owner-file)·words: the words door «POST \/api\/vault\/entry-words» is not mounted$/.test(p))), 'the owner\'s words door unmounted ⇒ RED on every kind that carries words (an agent\'s, a free entry, the owner\'s file — lane lg-vault-file)', noWords.problems);
+  ok(noWords.problems.length === 4 && verdictOf(noWords.problems.every((p) => /^(agent-secret|free-secret|owner-file|user-name)·words: the words door «POST \/api\/vault\/entry-words» is not mounted$/.test(p))), 'the owner\'s words door unmounted ⇒ RED on every kind that carries words (an agent\'s, a free entry, the owner\'s file — lane lg-vault-file; a user name — row B-0b6d)', noWords.problems);
   const usage = realRead('data/bin/vibespace-vault');
   // lane login-request-card: THE REQUEST surface — its doors mounted, its kind in the CLI's usage, the verdict landing the family's own target
   const noAnswer = census(VK.FAMILIES, factsOf(treeOf({ 'src/routes/vault.js': routes.replace("app.post('/api/vault/secret-requests/:id/answer',", "app.post('/api/vault/secret-requests/:id/answer-gone',") })));
-  ok(noAnswer.problems.length === 5 && verdictOf(noAnswer.problems.every((p) => /^(free-secret|integration|web-login|totp|owner-file)·request: the request door «POST \/api\/vault\/secret-requests\/:id\/answer» is not mounted$/.test(p))), 'the owner\'s answer door unmounted ⇒ RED on every kind an agent may ask for (free entry, Integrations field, website login)', noAnswer.problems);
+  ok(noAnswer.problems.length === 6 && verdictOf(noAnswer.problems.every((p) => /^(free-secret|integration|web-login|totp|owner-file|user-name)·request: the request door «POST \/api\/vault\/secret-requests\/:id\/answer» is not mounted$/.test(p))), 'the owner\'s answer door unmounted ⇒ RED on every kind an agent may ask for (free entry, Integrations field, website login)', noAnswer.problems);
   const noLoginKind = census(VK.FAMILIES, factsOf(treeOf({ 'data/bin/vibespace-vault': usage.split('--kind login').join('--kind site').split('|login]').join(']').split('|login|').join('|') })));
   ok(noLoginKind.problems.length === 1 && verdictOf(/^web-login·request: vibespace-vault's usage names no «--kind login»$/.test(noLoginKind.problems[0])), 'the login kind gone from the CLI\'s usage ⇒ RED naming web-login·request', noLoginKind.problems);
   // lane lg-vault-file: the FILE kind gone from the CLI's usage ⇒ RED naming owner-file·request (the error line's kind list too)
@@ -443,7 +447,7 @@ console.log('④ RED CONTROLS (in memory)');
     return problems;
   };
   const cross = kindsCross(VK.FAMILIES);
-  ok(cross.length === 0 && roadKinds.length === 6, `every kind the paste road takes is ONE family's request (${roadKinds.join(' · ')})`, cross);
+  ok(cross.length === 0 && roadKinds.length === 7, `every kind the paste road takes is ONE family's request (${roadKinds.join(' · ')})`, cross);   // row B-0b6d: + user-name (its own family's)
   const totpRow = VK.FAMILIES.find((f) => f.id === 'totp');
   const totpNone = kindsCross(VK.FAMILIES.map((f) => (f.id === 'totp' ? { ...totpRow, surfaces: { ...totpRow.surfaces, request: { none: 'a two-step seed is added in 添加… ▸ 两步验证…' } } } : f)));
   ok(totpNone.length === 1 && verdictOf(/^the paste road takes --kind totp but no family's request declares it$/.test(totpNone[0])), 'RED CONTROL: the totp row\'s request back to NONE (as it stood before the owner\'s yes, fb-251bb41646) ⇒ RED naming --kind totp', totpNone);

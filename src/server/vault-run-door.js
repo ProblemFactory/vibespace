@@ -113,6 +113,7 @@ const { trackWorker } = require('../worker-memory.js');   // the memory census: 
 const { StringDecoder } = require('string_decoder');
 const VR = require('../vault-run.js');
 const VI = require('../vault-inventory.js');
+const VK = require('../vault-kinds.js');   // row B-0b6d: the kind table's one predicate (a user name is never masked)
 const VF = require('../vault-file.js');   // PURE (lane lg-vault-file, B-0830): a FILE entry's mask set and words
 // round 12 (BLOCKER): "the agent cannot write it" is OWNERSHIP, never mode bits — a path is the hub's to trust only when ROOT owns
 // it (st.uid === 0) AND it has no group/other write bit; a uid-owned path is one the agent (= the hub's uid) can chmod and replace.
@@ -1116,6 +1117,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     t?.unref?.();
     fileBytesOf(ref).then((b) => { if (!end(() => resolve(b)) && Buffer.isBuffer(b)) b.fill(0); }, (e) => end(() => reject(e)));
   });
+  /** row B-0b6d (the owner: a user name is a kind of its own, never masked): an entry whose KIND is never masked — handed to the run
+   *  as it is, never put in its masker, and no floor (the floor is masking's: a shorter value could not be masked). → boolean */
+  const keptOf = (ref) => { try { const row = ref && ref.store === 'secrets' ? rowOf(ref) : null; return !!row && !VK.maskedOf(row.kind); } catch { return false; } };
   function valueOf(ref) {
     const src = sourceOf(ref.store);
     const v = src && typeof src.vaultReveal === 'function' ? src.vaultReveal(ref.entry, ref.field) : null;
@@ -1368,7 +1372,11 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const paused = sharedHere ? refused : memberPaused || (!onNow && !g && (refused || !!(d.suspended && d.suspended.has(id)) || !!hd));   // B-bc3b: a shared agent entry has no switch — only a refused store pauses it   // round 3 (A6): say PAUSED for a turned-OFF entry; round 4 (A7 + item 4): a standing grant is PAUSED until the switch is ON (never «yours to use» without it)
       const pv = (owns(ref) && row.provenance) || {};
       const ew = wordsOfRow(row);   // lane vault-entry-description: its name and description (another agent's or the owner's words — belted)
-      out.push({ ref: r ? r.ref : null, store: ref.store, label: ew.name, ...(ew.note ? { note: ew.note } : {}), kind: row.kind, field: ref.field, ...(row.file && row.file.derived && !paused && (owns(ref) || !!g || !!hd || onNow) ? { derived: row.file.derived } : {}), ...(paused ? { paused: true } : {}), ...(owns(ref) ? { by: 'own', ...(pv.prov === 'minted' ? { minted: true, for: VR.forHostOf(pv.forHost) } : {}) } : g ? { by: 'grant', once: g.once, until: new Date(g.until).toISOString() } : hd ? { by: 'standing', grant: hd.grant, hosts: hd.hosts, commands: (hd.commands || []).map((c) => VUG.commandWords(c)), scopes: scopesWordsOf(hd.scopes), source: hd.source || null, ...(hd.at ? { since: new Date(hd.at).toISOString() } : {}), paused, ...(hd.until ? { until: new Date(hd.until).toISOString() } : {}) } : {}) });   // lane vault-standing-request: the scope (hosts / commands), who wrote it, since when   // derived: B-0830 U3a (主开发 r5838 (3)) — a key file's or a certificate's PUBLIC facts, read by a caller ONLY for an entry it may use now (its own, its grant, a standing share, the run switch on — never paused): the grant is the boundary; any other row reads as before
+      // row B-0b6d — THE USE LAW's ONE MORE NAMED EXCEPTION (the owner 2026-12-01: «用户名允许直接读»): a USER NAME this caller may use NOW
+      // (its own, a grant, a standing member, ON) is answered beside its name; any other kind never (scripts/test-vault-law ⑨ names this one)
+      let nameNow = null;   // a store THIS kind lives in only (the hub's own secrets); a value that cannot be read answers no value, never the whole list
+      if (ref.store === 'secrets' && row.kind === VK.USER_NAME_KIND && !paused && (owns(ref) || !!g || !!hd || onNow)) { try { nameNow = valueOf(ref); } catch { nameNow = null; } }
+      out.push({ ref: r ? r.ref : null, store: ref.store, label: ew.name, ...(ew.note ? { note: ew.note } : {}), kind: row.kind, field: ref.field, ...(typeof nameNow === 'string' ? { value: nameNow } : {}), ...(row.file && row.file.derived && !paused && (owns(ref) || !!g || !!hd || onNow) ? { derived: row.file.derived } : {}), ...(paused ? { paused: true } : {}), ...(owns(ref) ? { by: 'own', ...(pv.prov === 'minted' ? { minted: true, for: VR.forHostOf(pv.forHost) } : {}) } : g ? { by: 'grant', once: g.once, until: new Date(g.until).toISOString() } : hd ? { by: 'standing', grant: hd.grant, hosts: hd.hosts, commands: (hd.commands || []).map((c) => VUG.commandWords(c)), scopes: scopesWordsOf(hd.scopes), source: hd.source || null, ...(hd.at ? { since: new Date(hd.at).toISOString() } : {}), paused, ...(hd.until ? { until: new Date(hd.until).toISOString() } : {}) } : {}) });   // lane vault-standing-request: the scope (hosts / commands), who wrote it, since when   // derived: B-0830 U3a (主开发 r5838 (3)) — a key file's or a certificate's PUBLIC facts, read by a caller ONLY for an entry it may use now (its own, its grant, a standing share, the run switch on — never paused): the grant is the boundary; any other row reads as before
     }
     let standingUnread = null; try { standingUnread = useGrants && typeof useGrants.marksUnread === 'function' ? useGrants.marksUnread() : null; } catch { standingUnread = null; }   // r3104 (a): the standing approvals' marks held — said, never «none held»
     const undecidedNow = undecidedOf(caller);   // r3205 (2): an UNDECIDED row naming this conversation — said, never «none held»
@@ -2678,7 +2686,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const ended = e0 && !(suspended && offSinceOf(d, r.id) >= e0.grantAt) ? e0 : null;   // B-a14b: an approval that ended — said as itself; an OFF that came AFTER the approval was given is the owner's news (a grant given after the OFF, then used, is said as used)
       let bytes = 0;
       if (row && (open || own)) { const ff = fileFactsOf(r); if (ff) bytes = ff.size; else { try { const v = valueOf(r); bytes = v == null ? 0 : Buffer.byteLength(v, 'utf8'); } catch { bytes = 0; } } }   // lane lg-vault-file: a file's size from its facts (never opened for a length)
-      entries.push({ id: r.id, exists: !!row, open, bytes, on: sw, ...(own ? { own: true, prov: pv.prov === 'minted' ? 'minted' : 'stored', forHost: pv.forHost || null } : {}), ...(ended ? { ended: { by: ended.endedBy, at: new Date(ended.endedAt).toISOString(), ...(suspended ? { off: true } : {}) } } : {}) });   // r13 should: `off` — the owner had switched the entry OFF before this approval, and it still is
+      entries.push({ id: r.id, exists: !!row, open, bytes, on: sw, ...(row && !VK.maskedOf(row.kind) ? { kept: true } : {}), ...(own ? { own: true, prov: pv.prov === 'minted' ? 'minted' : 'stored', forHost: pv.forHost || null } : {}), ...(ended ? { ended: { by: ended.endedBy, at: new Date(ended.endedAt).toISOString(), ...(suspended ? { off: true } : {}) } } : {}) });   // r13 should: `off` — the owner had switched the entry OFF before this approval, and it still is
     }
     // lane lg-vault-file (主开发 r4378 (a)(c), r4625 (4)): A FILE rides a run as a file only, and the files a run names, TOGETHER, are
     // within what a run can carry (THE FILE FIGURE) — refused BY NAME before any card, but only over the files the caller already
@@ -2982,6 +2990,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // held fd is closed in finish() with the run.
     // THE VALUES — read now, held in this closure only for the spawn and the scrubbers; never stored, never logged
     let values = new Map();
+    const kept = new Set();   // row B-0b6d: the refs read as a USER NAME — decided ONCE, at the value's read (a turn after it counts from the next run)
     const hold = { conv: caller.conversationId };   // the U1a cure: this run's slot, held across the awaits below (the caps count it)
     holds.add(hold);
     // the cure (the acceptance read): a file's bytes are zeroed on EVERY early return, not only at the run's end — and the slot is given back
@@ -2997,7 +3006,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         note('entry_unknown', { ...head, ref: r.ref, why: c.slice(0, 60) }); return named('entry_unknown', { ref: r.ref });
       }
       if (v == null) { dropValues(); note('entry_unknown', { ...head, ref: r.ref }); closeTool(); return named('entry_unknown', { ref: r.ref }); }
-      if ((Buffer.isBuffer(v) ? v.length : Buffer.byteLength(v, 'utf8')) < VR.MIN_MASK_BYTES) { if (Buffer.isBuffer(v)) v.fill(0); dropValues(); note('entry_too_short_to_mask', { ...head, ref: r.ref }); closeTool(); return named('entry_too_short_to_mask', { ref: r.ref }); }
+      // row B-0b6d: a user name has no floor (the floor is masking's)
+      if (!Buffer.isBuffer(v) && keptOf(r)) kept.add(r.ref);
+      if (!kept.has(r.ref) && (Buffer.isBuffer(v) ? v.length : Buffer.byteLength(v, 'utf8')) < VR.MIN_MASK_BYTES) { if (Buffer.isBuffer(v)) v.fill(0); dropValues(); note('entry_too_short_to_mask', { ...head, ref: r.ref }); closeTool(); return named('entry_too_short_to_mask', { ref: r.ref }); }
       values.set(r.ref, v);
     }
     // lane lg-vault-file (B-0830, 主开发 r4378): a FILE is VALUES of the ONE scrubber. Its bytes ride the run's values to the run's
@@ -3015,7 +3026,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (late) { dropValues(); closeTool(); note('file_needs_file', { ...head, ref: late }); return named('file_needs_file', misuseAnswerOf(late)); }
     const lateLarge = fileTooLargeOf(spec, (r) => Buffer.isBuffer(values.get(r.ref)), (r) => values.get(r.ref).length);
     if (lateLarge) { dropValues(); closeTool(); note('file_too_large_for_a_run', { ...head, ref: lateLarge.ref }); return named('file_too_large_for_a_run', tooLargeAnswerOf(lateLarge)); }
-    const secrets = spec.refs.map((r) => { const v = values.get(r.ref); return Buffer.isBuffer(v) ? { ref: r, file: v } : { ref: r, value: v }; });
+    const secrets = spec.refs.filter((r) => !kept.has(r.ref)).map((r) => { const v = values.get(r.ref); return Buffer.isBuffer(v) ? { ref: r, file: v } : { ref: r, value: v }; });   // row B-0b6d: a user name is never in the masker's list (its value still reaches the child: `values`)
     // lane lg-vault-file: a FILE lands as `f<slot>-<its name>` (a tool that wants its extension gets it), its slot's other files as before
     const fileNames = new Map(spec.files.filter((f) => f.template == null && Buffer.isBuffer(values.get(f.ref))).map((f) => { const r = spec.refs.find((y) => y.ref === f.ref); const ff = r && fileFactsOf(r); return [f.slot, VF.diskNameOf(ff ? ff.name : 'file')]; }));   // the shell-safe spelling of its name (adversarial read r1)
     // ONE scrubber per run, both pipes in arrival order (one window) — IN ITS OWN WORKER (主开发 r1505 / r1573: THE SCAN OFF THE

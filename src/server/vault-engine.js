@@ -771,6 +771,26 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     audit('vault-entry-words', { entry: name, proposedBy: proposedBy ? String(proposedBy).slice(0, 80) : null, approvedBy: approvedBy ? String(approvedBy).slice(0, 80) : null, from, to: words });
     return { ok: true, from, to: words };
   }
+  /** row B-0b6d (lane lg-vault-file — the owner 2026-12-01: a user name is a KIND of its own, never masked; 主开发 r7237's named block in this
+   *  file): THE TURN of a plain entry's box KIND in place — a key / a password / a secret ⇄ a user name — the person's own act. Nothing
+   *  else moves (its name, its value, its grants and every reference stay); the record write drops the masks cache (writeRecord), so
+   *  the next text is drawn by the new kind at once. ONE audit line { entry, by, from, to } — kinds, never a value. Unlocked only.
+   *  → { ok, from, to } | { ok: false, code }. */
+  const TURN_KINDS = Object.freeze(['api-key', 'password', 'secret', 'user-name']);
+  function editEntryKind(name, kind, { by = null } = {}) {
+    if (!/^secret:/.test(String(name || '')) || !isSecretName(name)) return { ok: false, code: 'bad-name' };
+    if (!TURN_KINDS.includes(kind)) return { ok: false, code: 'bad_kind' };
+    if (state() !== 'unlocked') return { ok: false, code: lockedCode() };
+    const box = record.entries[name];
+    if (!box) return { ok: false, code: 'entry_unknown' };
+    const from = box.kind || 'secret';
+    if (!TURN_KINDS.includes(from)) return { ok: false, code: 'bad_kind' };   // only a plain entry's own kinds turn — nothing else is rewritten
+    if (from === kind) return { ok: true, from, to: kind, unchanged: true };
+    const nb = { ...box, kind };
+    try { const next = { ...record, entries: { ...record.entries, [name]: nb } }; writeRecord(next); record = next; } catch (e) { return { ok: false, code: `key-unreadable:${KF.errnoOf(e)}` }; }
+    audit('vault-entry-kind', { entry: name, by: by ? String(by).slice(0, 80) : null, from, to: kind });
+    return { ok: true, from, to: kind };
+  }
   /** Forget an entry (an unpaired device, a cleared relay token) — needs no DEK, so a locked vault forgets too. */
   function secretDrop(name) {
     if (!isSecretName(name)) return { ok: false, code: 'bad-name' };
@@ -1175,6 +1195,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     fileOf, filePut, fileOpen, agentFilePut, filesSettled, keptFacts, keptRemove, fileDecrypt, fileDecryptReady,   // fileDecryptReady: B-0830 U3b · lane lg-vault-file (B-0830): a FILE entry — its facts, its put, its ONE opening road (filePut / fileOpen / agentFilePut answer promises: the bytes never touch the main loop) · the sweep's and the shreds' end
     batchRecordWrite, loginRevFloor,   // lane vault-login: single-write batchRecordWrite (afterCommit) + monotonic floor across web-login drop/re-add
     editEntryWords,   // lane vault-entry-description: THE writer of an entry's name and description after its creation
+    editEntryKind,   // row B-0b6d: the person's turn of a plain entry's kind (⇄ a user name)
     macOf,   // lane vault-run-door: a mark under a DEK-derived key (the run door's store) — null unless unlocked
     epoch: () => epoch, resumeSeal,
     maskForms, masksHeld,   // lane vault-masker-once
