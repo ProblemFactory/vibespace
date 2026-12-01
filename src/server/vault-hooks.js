@@ -62,6 +62,73 @@ const FAILING_PW_LINE = i18nKey('{who} entered a wrong second password {n} times
 const FAILING_DOOR = i18nKey('Through {door}; the last answer was {code}.');
 const FAILING_ONCE = i18nKey('Filed once a day for this caller and this entry — mark it done when you have looked.');
 const FAILING_PW_HINT = i18nKey('If it was not you: lock the vault and change the sign-in password.');
+// THE DAILY FAILING CARD IN THE PAGE's LANGUAGE (lane lg-vault-file, 主开发 r6887 / r6891 — the B-627b find of the same class: the card
+// filled {who} with actorName's English fallback, {what} with VU.entryLabel's English, {door} with a slug and {code} with a code inside a
+// translated sentence). THE FLAT FORM, the For-you store's law word for word (a word's params strings and numbers): the head is ONE flat
+// word for each actor class (named, the name as text; anonymous), the entry is its own line (one word an entry kind), the door its own
+// line (one word a door — a census of the doors that reach noteUse), the last answer worded ONLY where the page already words that code
+// (src/lib/vault-unlock.js vaultWords), else drawn as a code. FAILING_LINE / FAILING_PW_LINE / FAILING_DOOR stay for a card stored before
+// (STORED_WORDS_LEGACY). The plain `text` — the row's identity — stays the release's, byte for byte: one card stays one card.
+const FAIL_HEAD = Object.freeze({
+  conversation: { named: i18nKey('Conversation “{who}” was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.'), anon: i18nKey('A conversation was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.') },
+  job: { named: i18nKey('Background job “{who}” was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.'), anon: i18nKey('A background job was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.') },
+  automation: { named: i18nKey('Automation key “{who}” was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.'), anon: i18nKey('An automation key was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.') },
+  human: { named: i18nKey('Someone at {who} was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.'), anon: i18nKey('Someone on this instance was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.') },
+  system: { anon: i18nKey('VibeSpace itself was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.') },
+});
+const FAIL_PW_HEAD = Object.freeze({ named: i18nKey('Someone at {who} entered a wrong second password {n} times in a day.'), anon: i18nKey('Someone on this instance entered a wrong second password {n} times in a day.') });
+/** The entry, one word a kind (VU.entryLabel's own branches, in its order). */
+const FAIL_ENTRY = Object.freeze({
+  vault: i18nKey('It asked for the second password.'),
+  contents: i18nKey('It asked for the stored values.'),
+  host: i18nKey('It asked for a machine link token.'),
+  file: i18nKey('It asked for a sealed file key.'),
+  apikey: i18nKey('It asked for an automation key.'),
+  agent: i18nKey('It asked for the agent secret “{thing}”.'),
+  'store-accounts': i18nKey('It asked for the key of the accounts store.'),
+  'store-mounts': i18nKey('It asked for the key of the mounts store.'),
+  'store-integrations': i18nKey('It asked for the key of the integrations store.'),
+  'store-channels': i18nKey('It asked for the key of the channels store.'),
+  'store-app-secrets': i18nKey('It asked for the key of the app secrets store.'),
+  'store-passkeys': i18nKey('It asked for the key of the passkeys store.'),
+  'store-other': i18nKey('It asked for the key of the store “{thing}”.'),
+  secret: i18nKey('It asked for the stored secret “{thing}”.'),
+  named: i18nKey('It asked for “{thing}”.'),
+  none: i18nKey('It asked for a stored value.'),
+});
+/** The door, one word a door slug that reaches noteUse (the census: scripts/test-vault-failing-words.mjs); `any` = a door it does not know. */
+const FAIL_DOOR = Object.freeze({
+  setup: i18nKey('It came through the vault’s setup.'),
+  unlock: i18nKey('It came through the vault’s unlock.'),
+  change: i18nKey('It came through a change of the second password.'),
+  confirm: i18nKey('It came through «Verify it’s you».'),
+  'reveal-session': i18nKey('It came through the window that shows stored values.'),
+  contents: i18nKey('It came through the list of stored values.'),
+  reveal: i18nKey('It came through showing a stored value.'),
+  'link-token': i18nKey('It came through a device link.'),
+  'browser-login': i18nKey('It came through a website sign-in in an agent browser.'),
+  'browser-proxy': i18nKey('It came through an agent browser’s proxy.'),
+  service: i18nKey('It came through a background job’s start.'),
+  run: i18nKey('It came through running a command with its secrets.'),
+  paste: i18nKey('It came through a paste box.'),
+  mint: i18nKey('It came through an agent storing a value it made.'),
+  put: i18nKey('It came through an agent storing a value it was given.'),
+  'vault-window': i18nKey('It came through the Vault window.'),
+  store: i18nKey('It came through VibeSpace’s own read.'),
+  passkey: i18nKey('It came through a passkey in an agent browser.'),
+  any: i18nKey('It came through a vault door.'),
+});
+/** THE LAST ANSWER, worded ONLY where the page already words that code — the very keys of src/lib/vault-unlock.js vaultWords (pinned
+ *  there by the suite), less a plain-words DEBT sentence (`corrupt` names a file path: test-plain-words keys its debt by its places, so
+ *  it is never reused here); any other code is drawn AS a code. */
+const FAIL_CODE_WORDS = Object.freeze({
+  wrong_password: 'That is not the second password',
+  password_too_short: 'At least 8 characters', same_as_sign_in: 'The second password must not be the sign-in password', same_password: 'The new second password is the old one',
+  vault_not_set_up: 'The vault is not set up yet', already_set_up: 'The vault is already set up', busy: 'The vault is being set up — try again in a moment', human_only: 'Only a person can do this',
+});
+const FAIL_CODE_ANY = i18nKey('Its last answer was the code “{code}”.');
+/** The callers' own English fallbacks for «no name» (the census: every fallback-shaped literal an actor of noteUse can carry). */
+const FAIL_FALLBACKS = Object.freeze(['a conversation', 'a job', 'someone', 'someone on this instance', 'an unnamed caller', 'An agent']);
 
 /** B-627b (主开发 r6522 / r6629): THE LOCKED ITEM's WORDS from the epoch's blocked summary — PURE (the filing below and the suites read
  *  it). Lines of ONE level: the head, ONE LINE A WAITER (src/vault-blocked.js itemWords — a flat word each, its params strings only:
@@ -70,6 +137,41 @@ function blockedItemWords(summary) {
   const w = summary && summary.count ? VB.itemWords(summary) : null;
   const lines = w ? [...w.lines, ...(w.more ? [{ key: w.plus ? MORE_PLUS : MORE_LINE, params: { n: w.more } }] : [])] : [{ key: NOTHING_YET }];
   return { w, detail: lines.map(VB.english).join('\n'), i18n: { text: { key: w ? WAITING_TEXT : LOCKED_TEXT }, detail: lines } };
+}
+/** THE DAILY FAILING CARD's WORDS (PURE; fileFailing files them, the suites read them). `c` = the engine's card (src/vault-use.js
+ *  createFailures: { actor, by, entry, door, outcome, n }). → { text (the release's identity, byte for byte), detail (the lines' English
+ *  through THE one filler), i18n, urgency, pw }. */
+const failClean = (x, max) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+function failWho(c) {
+  const raw = failClean(c.actor, 80);
+  const cls = c.by === 'human' ? 'human' : c.by === 'job' ? 'job' : c.by === 'automation' ? 'automation' : c.by === 'system' ? 'system' : 'conversation';
+  if (cls === 'human') { const at = /^someone at (.+)$/.exec(raw); return { cls, name: at ? failClean(at[1], 80) || null : null }; }
+  if (cls === 'system') return { cls, name: null };
+  return { cls, name: FAIL_FALLBACKS.includes(raw) ? null : VB.actorOf(raw) };
+}
+function failEntryLine(entry) {
+  const n = String(entry || '');
+  if (n === VU.VAULT_ENTRY) return { key: FAIL_ENTRY.vault };
+  if (n === VU.CONTENTS_ENTRY) return { key: FAIL_ENTRY.contents };
+  const kind = n.includes(':') ? n.slice(0, n.indexOf(':')) : '';
+  if (kind === 'host' || kind === 'file' || kind === 'apikey') return { key: FAIL_ENTRY[kind] };
+  if (kind === 'agent') { const t = failClean(n.slice(n.lastIndexOf('/') + 1), 64); return t ? { key: FAIL_ENTRY.agent, params: { thing: t } } : { key: FAIL_ENTRY.none }; }
+  const store = /^(?:\.([a-z][a-z-]*)-key|([a-z][a-z-]*)\.key)$/.exec(n);
+  if (store) { const id = (store[1] || store[2]).replace(/^browser-/, ''); return FAIL_ENTRY[`store-${id}`] ? { key: FAIL_ENTRY[`store-${id}`] } : { key: FAIL_ENTRY['store-other'], params: { thing: id } }; }
+  const t = failClean(n, 80);
+  return kind ? { key: FAIL_ENTRY.secret, params: { thing: t } } : t ? { key: FAIL_ENTRY.named, params: { thing: t } } : { key: FAIL_ENTRY.none };
+}
+function failingCardWords(c) {
+  const pw = c.entry === VU.VAULT_ENTRY && c.by === 'human';
+  const { cls, name } = failWho(c), n = Number(c.n) || 0;
+  const head = pw ? (name ? { key: FAIL_PW_HEAD.named, params: { who: name, n } } : { key: FAIL_PW_HEAD.anon, params: { n } })
+    : (name && FAIL_HEAD[cls].named ? { key: FAIL_HEAD[cls].named, params: { who: name, n } } : { key: FAIL_HEAD[cls].anon, params: { n } });
+  const door = { key: FAIL_DOOR[c.door] || FAIL_DOOR.any };
+  const code = String(c.outcome || '');
+  const answer = pw && code === 'wrong_password' ? null : FAIL_CODE_WORDS[code] ? { key: FAIL_CODE_WORDS[code] } : { key: FAIL_CODE_ANY, params: { code } };   // the second password's head already says «wrong»
+  const lines = [...(pw ? [] : [failEntryLine(c.entry)]), door, ...(answer ? [answer] : []), { key: pw ? FAILING_PW_HINT : FAILING_ONCE }];
+  const who = VB.actorName(c.actor, c.by === 'job' ? 'a job' : c.by === 'human' ? 'someone' : 'a conversation');   // THE IDENTITY's words — the release's, byte for byte
+  return { pw, urgency: pw ? 'urgent' : 'high', text: `${FAILING_TEXT} — ${who}: ${VU.entryLabel(c.entry)}`, detail: lines.map(VB.english).join('\n'), i18n: { text: head, detail: lines } };
 }
 function wireVaultHooks({ vault, auth = null, wss = null, hostTokens = null, plugins = null, sealed = [], integrations = null, redial = null, userTodos = null, log = console }) {
   const rederive = () => {
@@ -129,14 +231,9 @@ function wireVaultHooks({ vault, auth = null, wss = null, hostTokens = null, plu
   // lane vault-use-law (design q-043 D7): THE DAILY-FAILURE CARD — one item per actor × entry, filed when the engine's count
   // reaches 20 in a day (`onFailing` runs once a day per pair); the owner resolves it, an unlock never does
   function fileFailing(c) {
-    const pw = c.entry === VU.VAULT_ENTRY && c.by === 'human';
-    const who = VB.actorName(c.actor, c.by === 'job' ? 'a job' : c.by === 'human' ? 'someone' : 'a conversation');
-    const what = VU.entryLabel(c.entry);
-    const lines = [{ key: FAILING_DOOR, params: { door: c.door || 'a vault door', code: c.outcome } }, { key: pw ? FAILING_PW_HINT : FAILING_ONCE }];
-    const detail = lines.map((l) => l.key.replace(/\{(\w+)\}/g, (m, k) => (l.params && l.params[k] != null ? String(l.params[k]) : m))).join('\n');
+    const w = failingCardWords(c);   // lane lg-vault-file r6891: THE card's words (PURE, above) — flat words, the release's identity text
     try {
-      userTodos.add(VAULT_INBOX_KEY, { origin: 'vault', kind: 'notice', urgency: pw ? 'urgent' : 'high', by: 'agent', sessionName: 'Vault', text: `${FAILING_TEXT} — ${who}: ${what}`, detail,
-        i18n: { text: { key: pw ? FAILING_PW_LINE : FAILING_LINE, params: { who, what, n: c.n } }, detail: lines } });
+      userTodos.add(VAULT_INBOX_KEY, { origin: 'vault', kind: 'notice', urgency: w.urgency, by: 'agent', sessionName: 'Vault', text: w.text, detail: w.detail, i18n: w.i18n });
     } catch (e) { log.warn?.(`[vault] the failed-uses item was not filed: ${(e && e.message) || e}`); }
   }
   if (userTodos && typeof vault.onFailing === 'function') vault.onFailing((c) => fileFailing(c));
@@ -198,4 +295,5 @@ function createVaultAttention({ userTodos = null, now = () => Date.now(), log = 
 }
 
 module.exports = { wireVaultHooks, blockedItemWords, WAITING_TEXT, MORE_PLUS, createVaultAttention, SIGNED_OUT_CODE, VAULT_INBOX_KEY, RELOCK_TEXT, LOCKED_TEXT, VAULT_ITEM_TEXT, BLOCKED_TEXT, NOTHING_YET, ROW_LINE, MORE_LINE,
-  FAILING_TEXT, FAILING_LINE, FAILING_PW_LINE, FAILING_DOOR, FAILING_ONCE, FAILING_PW_HINT };   // lane vault-use-law: the daily-failure card
+  FAILING_TEXT, FAILING_LINE, FAILING_PW_LINE, FAILING_DOOR, FAILING_ONCE, FAILING_PW_HINT,
+  failingCardWords, FAIL_HEAD, FAIL_PW_HEAD, FAIL_ENTRY, FAIL_DOOR, FAIL_CODE_WORDS, FAIL_CODE_ANY, FAIL_FALLBACKS };   // lane lg-vault-file r6891: the card's flat words   // lane vault-use-law: the daily-failure card

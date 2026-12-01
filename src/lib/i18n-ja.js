@@ -11604,6 +11604,53 @@ export default {
   "Through {door}; the last answer was {code}.": "{door} 経由；最後の応答は {code} でした", // lane vault-use-law: the daily-failure card (design q-043 D7)
   "Filed once a day for this caller and this entry — mark it done when you have looked.": "同じ呼び出し元と同じ項目については1日1回だけ通知します — 確認したら完了にしてください", // lane vault-use-law: the daily-failure card (design q-043 D7)
   "If it was not you: lock the vault and change the sign-in password.": "心当たりがなければ：保管庫をロックし、サインインパスワードを変更してください", // lane vault-use-law: the daily-failure card (design q-043 D7)
+  "Conversation “{who}” was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "会話「{who}」が1日に {n} 回拒否されました — 保管庫は何も渡していません。何をしているか確認してください", // lane lg-vault-file r6891: the daily failing card, flat words
+  "A conversation was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "ある会話が1日に {n} 回拒否されました — 保管庫は何も渡していません。何をしているか確認してください", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Background job “{who}” was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "バックグラウンドジョブ「{who}」が1日に {n} 回拒否されました — 保管庫は何も渡していません。何をしているか確認してください", // lane lg-vault-file r6891: the daily failing card, flat words
+  "A background job was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "あるバックグラウンドジョブが1日に {n} 回拒否されました — 保管庫は何も渡していません。何をしているか確認してください", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Automation key “{who}” was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "自動化キー「{who}」が1日に {n} 回拒否されました — 保管庫は何も渡していません。何をしているか確認してください", // lane lg-vault-file r6891: the daily failing card, flat words
+  "An automation key was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "ある自動化キーが1日に {n} 回拒否されました — 保管庫は何も渡していません。何をしているか確認してください", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Someone at {who} was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "{who} からの誰かが1日に {n} 回拒否されました — 保管庫は何も渡していません。何をしているか確認してください", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Someone on this instance was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "このインスタンス上の誰かが1日に {n} 回拒否されました — 保管庫は何も渡していません。何をしているか確認してください", // lane lg-vault-file r6891: the daily failing card, flat words
+  "VibeSpace itself was refused {n} times in a day — the vault handed nothing out. Look at what it is doing.": "VibeSpace 自身が1日に {n} 回拒否されました — 保管庫は何も渡していません。何をしているか確認してください", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Someone at {who} entered a wrong second password {n} times in a day.": "{who} からの誰かが1日に {n} 回、第二パスワードを間違えました", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Someone on this instance entered a wrong second password {n} times in a day.": "このインスタンス上の誰かが1日に {n} 回、第二パスワードを間違えました", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the second password.": "求めたのは第二パスワードです", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the stored values.": "求めたのは保存された値の一覧です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for a machine link token.": "求めたのはマシンリンクのトークンです", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for a sealed file key.": "求めたのは封印されたファイルの鍵です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for an automation key.": "求めたのは自動化キーです", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the agent secret “{thing}”.": "求めたのはエージェントのシークレット「{thing}」です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the accounts store.": "求めたのはアカウントストアの鍵です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the mounts store.": "求めたのはマウントストアの鍵です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the integrations store.": "求めたのは連携ストアの鍵です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the channels store.": "求めたのはチャンネルストアの鍵です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the app secrets store.": "求めたのはアプリのシークレットストアの鍵です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the passkeys store.": "求めたのはパスキーストアの鍵です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the key of the store “{thing}”.": "求めたのはストア「{thing}」の鍵です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for the stored secret “{thing}”.": "求めたのは保存されたシークレット「{thing}」です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for “{thing}”.": "求めたのは「{thing}」です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It asked for a stored value.": "求めたのは保存された値です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through the vault’s setup.": "保管庫のセットアップ経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through the vault’s unlock.": "保管庫のロック解除経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through a change of the second password.": "第二パスワードの変更経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through «Verify it’s you».": "「本人確認」経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through the window that shows stored values.": "保存された値を表示するウィンドウ経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through the list of stored values.": "保存された値の一覧経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through showing a stored value.": "保存された値の表示経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through a device link.": "デバイスリンク経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through a website sign-in in an agent browser.": "エージェントブラウザでのウェブサイトへのサインイン経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through an agent browser’s proxy.": "エージェントブラウザのプロキシ経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through a background job’s start.": "バックグラウンドジョブの起動経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through running a command with its secrets.": "シークレットを使ったコマンドの実行経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through a paste box.": "貼り付け欄経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through an agent storing a value it made.": "エージェントが作った値の保存経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through an agent storing a value it was given.": "エージェントが受け取った値の保存経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through the Vault window.": "保管庫ウィンドウ経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through VibeSpace’s own read.": "VibeSpace 自身の読み取り経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through a passkey in an agent browser.": "エージェントブラウザのパスキー経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "It came through a vault door.": "保管庫の入口のひとつ経由です", // lane lg-vault-file r6891: the daily failing card, flat words
+  "Its last answer was the code “{code}”.": "最後の応答はコード「{code}」でした", // lane lg-vault-file r6891: the daily failing card, flat words
   "The credentials VibeSpace stores (accounts, mounts, channels, integrations, app logins, passkeys, the links to paired machines, the relay and voice sign-ins) stay locked until you enter the second password — after every restart and every lock.": "VibeSpace が保存している認証情報（アカウント、マウント、チャンネル、連携、アプリのログイン、パスキー、ペアリング済みマシンの接続、リレーと音声のサインイン）は、第二パスワードを入力するまでロックされたままです — 再起動とロックのたびに。", // lane vault-e2e-password (r2: machines, relay, voice; every lock)
   "Second password": "第二パスワード", // lane vault-e2e-password
   "Unlock": "ロック解除", // lane vault-e2e-password

@@ -915,7 +915,7 @@ console.log('\u2468 THE RESTART\u2019S FOR-YOU ITEM (lane vault-relock-door) \u2
 console.log('⑩ THE DAILY-FAILURE CARD (lane vault-use-law — design q-043 D7): the 20th failed use of one actor × one entry in a day files ONE For-you item naming both; the owner resolves it (an unlock never does); a day later the same pair files again; the lock\'s own refusals never count; 20 wrong second passwords from one address are their own, urgent card');
 {
   const { UserTodoManager } = R('src/user-todos.js');
-  const { VAULT_INBOX_KEY, FAILING_TEXT, FAILING_LINE, FAILING_PW_LINE, FAILING_DOOR, FAILING_ONCE, FAILING_PW_HINT } = R('src/server/vault-hooks.js');
+  const { VAULT_INBOX_KEY, FAILING_TEXT, FAILING_ONCE, FAILING_PW_HINT, FAIL_HEAD, FAIL_PW_HEAD, FAIL_ENTRY, FAIL_DOOR, FAIL_CODE_WORDS } = R('src/server/vault-hooks.js');   // lane lg-vault-file r6891: the card's flat words
   const VU = R('src/vault-use.js');
   const clock = { t: 1800000000000 };
   const d = dirOf('failing');
@@ -929,8 +929,8 @@ console.log('⑩ THE DAILY-FAILURE CARD (lane vault-use-law — design q-043 D7)
   knock(1);
   const [one] = failing();
   ok(failing().length === 1 && one.origin === 'vault' && one.kind === 'notice' && one.urgency === 'high' && !one.action && one.status === 'open' && one.text === `${FAILING_TEXT} — Law lane: the second password`, 'the 20th ⇒ ONE item in the Vault bucket, no button (the owner resolves it), its text = the pair (one row per actor × entry)', one);
-  ok(one.i18n.text.key === FAILING_LINE && JSON.stringify(one.i18n.text.params) === JSON.stringify({ who: 'Law lane', what: 'the second password', n: VU.FAIL_PER_DAY }) && one.i18n.detail.map((l) => l.key).join('|') === [FAILING_DOOR, FAILING_ONCE].join('|') && one.i18n.detail[0].params.door === 'unlock' && one.i18n.detail[0].params.code === 'human_only', 'its words name the ACTOR and the ENTRY, the count, the door and the last answer (i18n: en/zh/ja)', one.i18n);
-  ok(verdictOf(/Through unlock; the last answer was human_only\./.test(one.detail)), 'its plain detail says the same (an older page)', one.detail);
+  ok(one.i18n.text.key === FAIL_HEAD.conversation.named && JSON.stringify(one.i18n.text.params) === JSON.stringify({ who: 'Law lane', n: VU.FAIL_PER_DAY }) && one.i18n.detail.map((l) => l.key).join('|') === [FAIL_ENTRY.vault, FAIL_DOOR.unlock, FAIL_CODE_WORDS.human_only, FAILING_ONCE].join('|'), 'its words name the ACTOR (its class\'s word, the name as text), the count, the ENTRY, the door and the last answer — each its own flat word (i18n: en/zh/ja; lane lg-vault-file r6891)', one.i18n);
+  ok(one.detail === ['It asked for the second password.', 'It came through the vault’s unlock.', 'Only a person can do this', FAILING_ONCE].join('\n'), 'its plain detail says the same lines in English (an older page)', one.detail);
   knock(30);
   ok(failing().length === 1 && failing()[0].id === one.id && failing()[0].status === 'open', '30 more the same day ⇒ still ONE item (the count fires once a day)');
   knock(40, 'Other lane', 'c-other', 'host:dial-mac01', 'vault_locked', 'link-token');
@@ -947,8 +947,8 @@ console.log('⑩ THE DAILY-FAILURE CARD (lane vault-use-law — design q-043 D7)
   ok(t.get(one.id).status === 'open' && failing().filter((i) => i.i18n.text.params.who === 'Law lane').length === 1, 'a day later, 20 more ⇒ the SAME row reopens (one row per pair, ever)', t.get(one.id));
   v.lock('door');
   for (let i = 0; i < 20; i++) { clock.t += i % 5 === 0 ? 61e3 : 1e3; await v.unlock('not the second password', { ip: '203.0.113.5' }); }
-  const pw = failing().find((i) => i.i18n.text.key === FAILING_PW_LINE);
-  ok(gateOf(pw) && pw.urgency === 'urgent' && pw.i18n.text.params.who === 'someone at 203.0.113.5' && pw.i18n.text.params.n === VU.FAIL_PER_DAY && pw.i18n.detail.map((l) => l.key).join('|') === [FAILING_DOOR, FAILING_PW_HINT].join('|'), 'design §2 T7: 20 wrong second passwords from one address in a day ⇒ ONE URGENT item naming the address (lock the vault, change the sign-in password)', pw);
+  const pw = failing().find((i) => i.i18n.text.key === FAIL_PW_HEAD.named);
+  ok(pw && pw.urgency === 'urgent' && pw.i18n.text.params.who === '203.0.113.5' && pw.i18n.text.params.n === VU.FAIL_PER_DAY && pw.i18n.detail.map((l) => l.key).join('|') === [FAIL_DOOR.unlock, FAILING_PW_HINT].join('|') && pw.text === `${FAILING_TEXT} — someone at 203.0.113.5: the second password`, 'design §2 T7: 20 wrong second passwords from one address in a day ⇒ ONE URGENT item naming the address (lock the vault, change the sign-in password)', pw);
   ok(!JSON.stringify(t._state.items).includes('not the second password') && !fs.readFileSync(path.join(d, 'vault-audit.jsonl'), 'utf8').includes('not the second password'), 'no password in any item or audit line');
   t.stop();
 }
