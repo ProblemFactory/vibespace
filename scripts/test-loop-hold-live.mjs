@@ -920,16 +920,26 @@ async function legRound3(node, tag) {
       const inHog = !!tw && seen.stopAt != null && seen.stopAt >= tw.start - 5 && seen.stopAt <= tw.end + 5;
       return { tw, seen, line, h, lateMs, inHog, js: / — JavaScript: /.test(line || '') };
     };
-    const plantedCure = (x) => !!x && x.inHog && !x.js && x.lateMs != null && x.lateMs >= 0.8 * STOP_MS, plantedRel = (x) => !!x && x.inHog && !x.js;
+    // r6870: THE SCENE's PREMISE WITNESSED — off the CPU by the placed stop, NEVER by load. A runner that starves the hog (its hold's own
+    // run-queue wait at the product's share, src/loop-hold.js waitedMuch) has the product say «waiting for a CPU» by its own rule, and
+    // rightly (a hosted proof's two-core runner: 0.1 s waited of a 0.4 s hold): that scene did not form. It runs again, twice at most,
+    // then the named, counted skip — never the law judged over a scene the runner's load made
+    const starved = (x) => !!x && !!x.h && x.h.waitMs != null && LH.waitedMuch({ wallMs: x.h.ms, waitMs: x.h.waitMs });
+    const plantedNoWitness = (x) => !!x && x.inHog && !x.js && x.lateMs != null && x.lateMs >= 0.8 * STOP_MS;   // the leg's release: no witness of the runner's load
+    const plantedCure = (x) => plantedNoWitness(x) && !starved(x), plantedRel = (x) => !!x && x.inHog && !x.js && !starved(x);
     let cure = null, rel = null, triesC = 0, triesR = 0;
     while (triesC < 3 && !plantedCure(cure)) { triesC++; cure = await scene(cureT); }
     while (triesR < 3 && !plantedRel(rel)) { triesR++; rel = await scene(relT); }
     console.log(`  · (1b) the placed stop (${STOP_MS} ms, tick ${TICK.ms == null ? 'not known' : TICK.ms + ' ms'} — ${TICK.why}): the cure said «${cure && cure.h ? cure.h.verdict : '?'}» (the ask late ${cure && cure.lateMs != null ? cure.lateMs + ' ms' : '?'}, ${triesC} run(s)); the release's rule said «${rel && rel.h ? rel.h.verdict : '?'}» (${triesR} run(s))`);
-    site(); if (!plantedCure(cure) || !plantedRel(rel)) skip('(1b) the placement\'s scene (a JavaScript hog asked, then stopped): «not known», the release\'s rule red', `the plant missed in ${triesC} + ${triesR} runs: the stop ${cure && cure.inHog ? 'inside' : 'not seen inside'} the cure's hog, its ask late ${cure && cure.lateMs != null ? cure.lateMs + ' ms' : 'not said'}${cure && cure.js ? ', answered before the stop (JavaScript)' : ''}; the release's ${rel && rel.inHog ? 'inside' : 'not seen inside'}${rel && rel.js ? ', answered before the stop' : ''}`);
+    site(); if (!plantedCure(cure) || !plantedRel(rel)) skip('(1b) the placement\'s scene (a JavaScript hog asked, then stopped): «not known», the release\'s rule red', `the plant missed in ${triesC} + ${triesR} runs${starved(cure) || starved(rel) ? ` — THE RUNNER STARVED IT (the scene did not form: ${[cure, rel].filter(starved).map((x) => `waited ${x.h.waitMs} ms for a CPU of a ${x.h.ms} ms hold`).join('; ')})` : ''}: the stop ${cure && cure.inHog ? 'inside' : 'not seen inside'} the cure's hog, its ask late ${cure && cure.lateMs != null ? cure.lateMs + ' ms' : 'not said'}${cure && cure.js ? ', answered before the stop (JavaScript)' : ''}; the release's ${rel && rel.inHog ? 'inside' : 'not seen inside'}${rel && rel.js ? ', answered before the stop' : ''}`);
     else {
       ok(cure.h && cure.h.verdict === LH.V.late && !cure.line.includes(LH.V.native) && /answered late \(\d+ ms\), the main thread ran \d+–\d+ ms of it/.test(cure.line) && within(cure.h, cure.tw.end - cure.tw.start, 20),
         `(1b) r5837: a JavaScript hog asked, then stopped ${STOP_MS} ms by a placed stop (never load): the cause is what was measured — «${cure.h && cure.h.verdict}», its ask «${(/answered late [^;]*?not known/.exec(cure.line) || [''])[0]}» — never «native»; the held range contains the truth`, cure.line);
       ok(rel.h && rel.h.verdict === LH.V.native, `(1b) RED CONTROL — the release's rule (a late answer on a thread read R is native), the same scene: «${rel.h && rel.h.verdict}»`, rel.line);
+      // r6870: the premise witness's own RED, PLACED (never load): the same formed scene with its hold's run-queue wait set at the product's
+      // share is NOT formed by the witness, where the leg's release (no witness) took it as formed and judged the law over it
+      const fed = { ...cure, h: { ...cure.h, waitMs: Math.ceil(LH.WAIT_SHARE * cure.h.ms) } };
+      ok(plantedNoWitness(fed) && !plantedCure(fed), `(1b) RED (placed) — the leg's release, with no witness of the runner's load, takes a starved scene as formed (its hold waiting ${fed.h.waitMs} ms of ${fed.h.ms} for a CPU) and judges the law over it; the witness says the scene did not form`, { waitMs: fed.h.waitMs, ms: fed.h.ms });
     }
   }
   // (2) EVERY LENGTH FROM A CLOCK THAT CANNOT STEP: the wall clock stepped by ±2 s and ±1 h in the main thread, the watchdog, both — an idle loop
