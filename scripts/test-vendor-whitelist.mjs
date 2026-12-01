@@ -920,9 +920,9 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
     const doorCallers = (E.match(/(?<![.\w$])attachmentsAuto\(/g) || []).length;   // the definition, autoAfter's one call, the keep pass's one call
     const afterCalls = (E.match(/autoAfter\((?:rec\.id|adapterId), convId, w\);/g) || []).length;
     rows.push(['BY ITSELF (the third invoker, the owner\'s ruling 2026-11-30): inside the engine `attachment(` is invoked ONCE beside its definition — in autoOne, `by: \'auto\'`, the size\'s bound, the floor\'s room and the BACKGROUND share as its gate',
-      bare.length === 2 && bareCalls === 1 && /async function attachment\(/.test(E) && /await attachment\(rec\.id, it\.conv, it\.att, \{ msg: it\.msg, by: 'auto', bound: v\.bound, room: autoRoom, gate: \(r0, e0\) => seamShare\(r0, e0\) \}\)/.test(aoBody), `bare occurrences: ${bare.length}, invocations ${bareCalls}`]);
-    rows.push(['BY ITSELF: its gates before any vendor call — the size Off fetches nothing (the door), the PURE verdict and bound, the disk\'s floor (unread HOLDS), the vendor\'s «slow down» obeyed; started ONLY by a stored message (the live sync\'s appends) or the keep pass, never by a timer of its own',
-      /if \(AA\.boundOf\(autoSetting\(\)\) === 0\) return \{ queued: 0, dropped: 0 \};/.test(door) && /const v = AA\.verdictOf\(/.test(aoBody) && /const hold = await seamFloor\(\);/.test(autoBlock) && /if \(hold\) \{ autoResumeIn\(/.test(autoBlock) && /st\.slowUntil = now\(\) \+ /.test(aoBody)
+      bare.length === 2 && bareCalls === 1 && /async function attachment\(/.test(E) && /await attachment\(rec\.id, it\.conv, it\.att, \{ msg: it\.msg, by: 'auto', bound: v\.bound, room: autoRoomFor\(need\), gate: \(r0, e0\) => seamShare\(r0, e0\) \}\)/.test(aoBody), `bare occurrences: ${bare.length}, invocations ${bareCalls}`]);
+    rows.push(['BY ITSELF: its gates before any vendor call — the size Off fetches nothing (the door), the PURE verdict and bound, the disk\'s floor asked with what the file NEEDS (unread HOLDS), a «disk low» paused (never asked again at once), the vendor\'s «slow down» obeyed; started ONLY by a stored message (the live sync\'s appends) or the keep pass, never by a timer of its own — the pause\'s WAKE (its one setTimeout) asks no vendor: it reads the disk, and grows slower while nothing changes (r7197 (d))',
+      /if \(AA\.boundOf\(autoSetting\(\)\) === 0\) return \{ queued: 0, dropped: 0 \};/.test(door) && /const v = AA\.verdictOf\(/.test(aoBody) && /const hold = await seamFloor\(\{ need: AA\.needOf\(/.test(autoBlock) && /st\.lowUntil = Math\.max\(st\.lowUntil, now\(\) \+ AA\.wakeAfter\(st\.holdWaits\)\)/.test(autoBlock) && /autoResumeIn\(Math\.min\(\.\.\.waits\) - t\)/.test(autoBlock) && /st\.slowUntil = now\(\) \+ /.test(aoBody) && /st\.lowUntil = now\(\) \+ AA\.wakeAfter\(st\.lowWaits\)/.test(aoBody)
         && doorCallers === 3 && afterCalls === 4 && !/setInterval\(/.test(autoBlock) && (autoBlock.match(/setTimeout\(/g) || []).length === 1, JSON.stringify({ doorCallers, afterCalls })]);
     return rows;
   };
@@ -1018,6 +1018,11 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
     const f = MUT.write(engineRel, engineSrc.replace(from, to), label);
     return reds(attachmentCensus(fs.readFileSync(f, 'utf-8'), routesSrc, { ...serverTexts, [engineRel]: fs.readFileSync(f, 'utf-8') }));
   };
+  // r7197 (c): THE BY-ITSELF ROW's OWN CONTROLS — a repeating timer planted in its block, the Off line removed: each RED by that row
+  const autoTimer = mutEngine('auto-timer', '  let autoBusy = false, autoWake = null, autoWakeAt = 0;\n', '  let autoBusy = false, autoWake = null, autoWakeAt = 0;\n  setInterval(() => autoKick(), 60e3);\n');
+  ok(autoTimer.some((n) => /^BY ITSELF: its gates/.test(n)), `§7 CONTROL (r7197 (c)): a copy with a REPEATING TIMER planted in the fetch by itself is RED by its row (${autoTimer.join(' | ')})`);
+  const autoNoOff = mutEngine('auto-no-off', '    if (AA.boundOf(autoSetting()) === 0) return { queued: 0, dropped: 0 };   // Off: nothing by itself\n', '');
+  ok(autoNoOff.some((n) => /^BY ITSELF: its gates/.test(n)), `§7 CONTROL (r7197 (c)): a copy whose door has no Off line is RED by its row (${autoNoOff.join(' | ')})`);
   const noBudget = mutEngine('no-budget', 'affordable: affordable(rec, e),', '');
   ok(noBudget.length >= 1 && verdictOf(noBudget.some((n) => /BUDGET-CHARGED/.test(n))), `§7 CONTROL: a copy that drops the budget fact is RED (${noBudget.join(' | ')})`);
   // lane channel-attach-read: the agent caller's two conditions, each removed in a copy — and a route that asks as the owner

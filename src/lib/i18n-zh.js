@@ -17459,4 +17459,6 @@ export default {
   "Attachments kept: {n} files · {size}": "已保留的附件：{n} 个文件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than {size} — fetched when you open it": "大于 {size}——打开时再下载",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than the size fetched by itself — fetched when you open it": "超过自动下载的大小——打开时再下载",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
+  "Larger than {size} — more than this connection can fetch": "大于 {size}——超出这个连接能下载的大小",   // B-5ab4 unit 2 (r7197 MUST 3): a tile of the road's memory bound
+  "Larger than this connection can fetch": "超出这个连接能下载的大小",   // B-5ab4 unit 2 (r7197 MUST 3): a tile of the road's memory bound
 };

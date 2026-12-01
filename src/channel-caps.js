@@ -1794,9 +1794,12 @@ function overSizeText(ks, { t = defaultT } = {}) {
   const o = k && k.over && typeof k.over === 'object' ? k.over : null;
   if (!o || k.kept || k.gone) return '';
   const b = num(o.size);
+  const mb = b > 0 ? Math.round(b / 1048576) : 0, size = mb >= 1024 && mb % 1024 === 0 ? `${mb / 1024} GB` : `${mb} MB`;
+  // r7197 MUST 3: a find of the road's MEMORY bound (an adapter that answers the whole body in memory) is never «fetched when you open
+  // it» — an open meets the same bound: the tile says what is true
+  if (o.by === 'memory') return b > 0 ? t('Larger than {size} — more than this connection can fetch', { size }) : t('Larger than this connection can fetch');
   if (!(b > 0)) return t('Larger than the size fetched by itself — fetched when you open it');
-  const mb = Math.round(b / 1048576);
-  return t('Larger than {size} — fetched when you open it', { size: mb >= 1024 && mb % 1024 === 0 ? `${mb / 1024} GB` : `${mb} MB` });
+  return t('Larger than {size} — fetched when you open it', { size });
 }
 /** lane lark-signin-dialog (the owner 2026-10-26: his Re-authorize dialog finished 77 s after the consent LANDED — it waited for
  *  the pass after it): THE END OF A CONSENT as the sign-in dialog reads it off ONE account's `channels-updated` row. The engine

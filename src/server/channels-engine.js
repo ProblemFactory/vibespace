@@ -6435,66 +6435,113 @@ function create(deps = {}) {
   // disk's floor (unread HOLDS), the account's BACKGROUND share only (never ahead of a person's open), the vendor's «slow down» obeyed.
   // The finds are written on unit 1's record (store.files.mark) and never paid twice. Started ONLY by a stored message or by the keep
   // pass's two starts — never by a timer of its own: a «slow down» or the floor's pause RESUMES the queue a stored message filled.
-  const autoQ = new Map(), autoSt = new Map();   // adapterId → queue · adapterId → { paused, slowUntil, waitCode, said } (the keep pass: rec.autoKeep, persisted)
-  let autoBusy = false, autoWake = null;
-  const autoStOf = (id) => { let x = autoSt.get(id); if (!x) { x = { paused: null, slowUntil: 0, waitCode: null, said: false }; autoSt.set(id, x); } return x; };
+  const autoQ = new Map(), autoSt = new Map();   // adapterId → queue · adapterId → its state (autoStOf); the keep pass: rec.autoKeep, persisted
+  let autoBusy = false, autoWake = null, autoWakeAt = 0;
+  const autoStOf = (id) => { let x = autoSt.get(id); if (!x) { x = { paused: null, slowUntil: 0, waitCode: null, said: false, lowUntil: 0, lowWaits: 0, holdWaits: 0, failed: new Set() }; autoSt.set(id, x); } return x; };
   const autoRecOf = (id) => adapterRecords().adapters.find((r) => r.id === id) || null;
-  /** THE KEEP PASS's RECORD on the account (adapters.json): { owed, from, done, mb, by } — mb the size it last started for */
+  /** THE KEEP PASS's RECORD on the account (adapters.json): { owed, from, done, stopAt?, retry?, queued?, mb, by } — mb the size it last
+   *  started for; `queued` the queue's shadow, `retry` what failed (src/attachment-auto.js says each) */
   function autoKeepSet(rec, next) { rec.autoKeep = next; saveAdapters().catch((err) => log.warn(`[channels] ${rec.id}: the keep pass's state could not be written (${err && err.message}) — it is owed again at the next start`)); }
-  /** ITS TWO STARTS (F2): the update that brings this unit — ONCE, the record says it ran — and a person's RAISE of the size (read
-   *  when the live sync next runs: a lowering is remembered, nothing started). Never a timer, never again by itself. */
+  /** r7197 MUST 3: THE ROAD's MEMORY BOUND — an adapter without the `attachmentsStreamed` capability answers the whole body in memory
+   *  (Gmail, the stand-ins): there the release's bound stays for a fetch by itself AND a person's open, whatever the size */
+  const autoMemoryMax = (rec) => (registry.capsOf(rec.kind).attachmentsStreamed === true ? null : ATTACHMENT_MAX_BYTES);
+  /** r7197 MUST 2 — OWED MEANS RUN. A FRESH start (the hub's start, an append, a raise): what failed in the round before is owed again
+   *  (its retry folds into the pass) and the floor's slow wake starts over; at the hub's start the queue's shadow folds in too (the
+   *  restart lost the queue). Then an owed pass is started — one an account, behind live work. */
+  function autoFresh(rec, { boot = false, raise = false } = {}) {
+    const st = autoStOf(rec.id);
+    st.failed = new Set(); st.holdWaits = 0;
+    if (raise) { st.lowUntil = 0; st.lowWaits = 0; }
+    const k = rec.autoKeep;
+    if (k && typeof k === 'object' && (k.retry || (boot && k.queued))) autoKeepSet(rec, AA.fresh(k, { boot }));
+    if (rec.autoKeep && rec.autoKeep.owed) autoKeepKick();
+  }
+  /** ITS STARTS (F2): the update that brings this unit — ONCE, the record says it ran — and a person's RAISE of the size (read when the
+   *  live sync next runs: a lowering is remembered, nothing started); every append is a fresh start (r7197). Never a timer. */
   function autoStarts(rec) {
     const cur = AA.autoMBOf(autoSetting()), k = rec.autoKeep;
-    if (!k || typeof k !== 'object') { autoKeepSet(rec, { ...AA.owe({}, null), mb: cur, by: 'update' }); return autoKeepKick(); }
-    if (AA.isRaise(k.mb, cur)) { autoKeepSet(rec, { ...AA.owe(k, null), mb: cur, by: 'raise' }); return autoKeepKick(); }
+    if (!k || typeof k !== 'object') { autoKeepSet(rec, { ...AA.owe({}, null), mb: cur, by: 'update' }); return autoFresh(rec); }
+    if (AA.isRaise(k.mb, cur)) { autoKeepSet(rec, { ...AA.oweSpan(k, null), mb: cur, by: 'raise' }); return autoFresh(rec, { raise: true }); }
     if (k.mb !== cur) autoKeepSet(rec, { ...k, mb: cur });
+    autoFresh(rec);
   }
-  const autoSetting = () => setting('channels.attachmentAutoMB');
+  /** THE SIZE (r7197 (b)): ONLY the one stored value means no limit — any other negative or unreadable number reads as the default (the
+   *  engine's bound row would clamp a stray -5 to -1: a junk value WIDENED to no limit) */
+  const autoSetting = () => {
+    let raw; try { raw = Number(serverSetting('channels.attachmentAutoMB')); } catch { raw = NaN; }
+    if (raw === AA.NO_LIMIT) return AA.NO_LIMIT;
+    if (!Number.isFinite(raw) || raw < 0) return AA.AUTO_DEFAULT;
+    return setting('channels.attachmentAutoMB');
+  };
   // THE SEAMS (r6691): until their readers are in this base each HOLDS — nothing is fetched by itself and the keep pass stays owed
-  const seamFloor = typeof autoSeams.floorHold === 'function' ? autoSeams.floorHold : async () => ({ why: 'unread' });   // lane lg-providers' byItselfHold(await store.diskFree())
+  const seamFloor = typeof autoSeams.floorHold === 'function' ? autoSeams.floorHold : async () => ({ why: 'unread' });   // lane lg-providers' byItselfHold(await diskFree(dir)) asked { need }: null | { why: 'unread' } | { why: 'low', free, floor }
   const seamShare = typeof autoSeams.share === 'function' ? autoSeams.share : () => ({ ok: false, code: 'background-share', error: 'the account\'s background share is not read in this build — nothing is fetched by itself', retryAfterSec: null });
-  const seamOlder = typeof autoSeams.olderPage === 'function' ? autoSeams.olderPage : null;   // lane lg-rewind's backwards pager (the keep pass's reader)
-  /** THE DOOR: queue a stored message's files; answers at once (never awaits a vendor, writes nothing). */
+  const seamOlder = typeof autoSeams.olderPage === 'function' ? autoSeams.olderPage : null;   // lane lg-rewind's backwards pager (the keep pass's reader): { before } INCLUSIVE
+  const seamOpenHold = typeof autoSeams.openHold === 'function' ? autoSeams.openHold : null;   // lane lg-providers' OPEN floor: a person's open's only stop on the streamed road (r6592 A1); none in this base — the disk's own refusal
+  /** THE DOOR: queue a stored message's files; answers at once (never awaits a vendor). */
   function attachmentsAuto(adapterId, convId, records, { by = 'live' } = {}) {
     if (AA.boundOf(autoSetting()) === 0) return { queued: 0, dropped: 0 };   // Off: nothing by itself
-    const items = [];
+    const st = autoStOf(adapterId), items = [], skipped = [];
     for (const r0 of Array.isArray(records) ? records : []) for (const a of (r0 && Array.isArray(r0.attachments) ? r0.attachments : [])) {
       if (!a || !a.id || a.role === 'body' || !r0.vendorId) continue;   // never the formatted BODY (§25)
-      items.push({ account: String(adapterId), conv: String(convId), msg: String(r0.vendorId), att: String(a.id), msgAt: Number.isFinite(Number(r0.at)) ? Number(r0.at) : null, stated: a.bytes == null ? null : Number(a.bytes), by });
+      const it = { account: String(adapterId), conv: String(convId), msg: String(r0.vendorId), att: String(a.id), msgAt: Number.isFinite(Number(r0.at)) ? Number(r0.at) : null, stated: a.bytes == null ? null : Number(a.bytes), by };
+      if (by === 'keep' && st.failed.has(AA.keyOf(it))) { skipped.push(it); continue; }   // r7197: asked ONCE a round — it waits for the next fresh start
+      items.push(it);
     }
+    const rec = autoRecOf(adapterId);
+    if (rec && skipped.length) { let k = rec.autoKeep || {}; for (const it of skipped) k = AA.retryAt(k, it.msgAt); autoKeepSet(rec, k); }
     if (!items.length) return { queued: 0, dropped: 0 };
     const q = AA.enqueue(autoQ.get(adapterId) || [], items);
     autoQ.set(adapterId, q.queue);
-    if (q.dropped) {   // r6655: NOTHING THE DOOR WAS HANDED IS SILENTLY NEVER FETCHED — the keep pass is owed again from where they stand
-      const st = autoStOf(adapterId), rec = autoRecOf(adapterId);
-      if (rec) autoKeepSet(rec, { ...AA.owe(rec.autoKeep, q.owedFrom), mb: AA.autoMBOf(autoSetting()), by: (rec.autoKeep && rec.autoKeep.by) || 'overflow' });
-      if (!st.said) { st.said = true; log.warn(`[channels] ${adapterId}: more files to fetch by themselves than the queue holds (${AA.QUEUE_MAX}) — ${q.dropped} left for the keep pass, which is owed again from there`); }
+    // r7197 MUST 2: THE QUEUE's SHADOW — what the queue holds only in memory is kept on the account's record (a restart folds it into the
+    // pass); a file the queue DROPPED (past its bound) owes the pass, and an owed pass is RUN at the drain (r6655: nothing the door was
+    // handed is silently never fetched)
+    if (rec && q.added) {
+      const times = items.map((x) => Number(x.msgAt)).filter(Number.isFinite);
+      let k = AA.shadowAt(rec.autoKeep || {}, times.length ? Math.max(...times) : null, times.length ? Math.min(...times) : undefined);
+      if (q.dropped) k = { ...AA.oweSpan(k, q.owedFrom, q.owedTo), mb: k.mb ?? AA.autoMBOf(autoSetting()), by: k.by || 'overflow' };
+      autoKeepSet(rec, k);
     }
+    if (q.dropped && !st.said) { st.said = true; log.warn(`[channels] ${adapterId}: more files to fetch by themselves than the queue holds (${AA.QUEUE_MAX}) — ${q.dropped} left for the keep pass, which is owed again from there`); }
     autoKick();
     return { queued: q.added, dropped: q.dropped };
   }
   /** the live sync's call: every place records are appended hands the FRESH ones (w.fresh) */
   const autoAfter = (adapterId, convId, w) => { try { if (!autoTallyFirst.has(adapterId)) { autoTallyFirst.add(adapterId); autoTallyAsk(adapterId); } const rec = autoRecOf(adapterId); if (rec) autoStarts(rec); if (w && Array.isArray(w.fresh) && w.fresh.length) attachmentsAuto(adapterId, convId, w.fresh, { by: 'live' }); } catch (e0) { log.warn(`[channels] ${adapterId}: the fetch by itself could not queue (${e0 && e0.message}) — nothing lost: the keep pass finds them`); } };
-  function autoKick() { if (autoBusy) return; autoBusy = true; setImmediate(() => { autoRun().catch((e0) => log.warn(`[channels] the fetch by itself stopped: ${e0 && e0.message}`)).finally(() => { autoBusy = false; }); }); }
-  /** RESUME a queue a stored message filled (a vendor's «slow down», the floor's pause) — it adds no work; one wake at a time */
-  function autoResumeIn(ms) { if (autoWake) return; autoWake = setTimeout(() => { autoWake = null; autoKick(); }, Math.max(1000, ms)); if (autoWake.unref) autoWake.unref(); }
-  const autoRoom = async () => !(await seamFloor());   // asked before the first byte and every 64 MiB (unit 1's door)
+  function autoKick() { if (autoBusy || stopped) return; autoBusy = true; setImmediate(() => { autoRun().catch((e0) => log.warn(`[channels] the fetch by itself stopped: ${e0 && e0.message}`)).finally(() => { autoBusy = false; }); }); }
+  /** RESUME a queue a stored message filled (a vendor's «slow down», the floor's pause) — it adds no work; ONE wake, the earliest asked */
+  function autoResumeIn(ms) {
+    const at = now() + Math.max(1000, ms);
+    if (autoWake && autoWakeAt <= at) return;
+    if (autoWake) clearTimeout(autoWake);
+    autoWakeAt = at;
+    autoWake = setTimeout(() => { autoWake = null; autoWakeAt = 0; autoKick(); }, Math.max(1000, ms)); if (autoWake.unref) autoWake.unref();
+  }
+  /** r7197 MUST 1: THE ROOM of a by-itself fetch — before its first byte the floor is asked with what the file NEEDS (its stated size,
+   *  else the bound it may land); every 64 MiB after, with nothing more (the bytes written are on the disk the floor reads) */
+  const autoRoomFor = (need) => { let first = true; return async () => { const n = first ? need : 0; first = false; return !(await seamFloor({ need: n })); }; };
+  /** the queue DRAINED: its shadow is answered (every file judged); an owed pass is run (r7197) */
+  function autoDrained(rec) { const k = rec.autoKeep; if (k && k.queued) autoKeepSet(rec, AA.drained(k)); if (rec.autoKeep && rec.autoKeep.owed) autoKeepKick(); }
   async function autoRun() {
     for (;;) {
-      const t = now(), ready = [...autoQ.entries()].filter(([id, q]) => q.length && autoStOf(id).slowUntil <= t);
-      if (!ready.length) { const waits = [...autoSt.values()].map((x) => x.slowUntil).filter((u) => u > t); if (waits.length) autoResumeIn(Math.min(...waits) - t); return; }
-      const hold = await seamFloor();   // F1 / A2: below the floor — or unread — fetching by itself PAUSES; nothing is deleted
-      const said0 = ready.map(([id]) => autoCardKey(id));
-      for (const [id] of ready) autoStOf(id).paused = hold || null;
-      if (!stopped && ready.some(([id], k) => autoCardKey(id) !== said0[k])) notify([]);   // the card's paused line: pushed when it changes
-      if (hold) { autoResumeIn(5 * 60e3); return; }
+      if (stopped) return;
+      const t = now(), ready = [...autoQ.entries()].filter(([id, q]) => { const s = autoStOf(id); return q.length && s.slowUntil <= t && s.lowUntil <= t; });
+      if (!ready.length) { const waits = [...autoSt.values()].flatMap((x) => [x.slowUntil, x.lowUntil]).filter((u) => u > t); if (waits.length) autoResumeIn(Math.min(...waits) - t); return; }
       for (const [id, q] of ready) {
-        const rec = adapterRecords().adapters.find((r) => r.id === id);
+        const rec = autoRecOf(id), st = autoStOf(id);
         if (!rec || rec.enabled === false) { autoQ.delete(id); continue; }
-        const it = q.shift(), said = autoCardKey(id);
-        await autoOne(rec, it, autoStOf(id), q);
-        if (!stopped && autoCardKey(id) !== said) notify([]);   // waiting on the vendor, or its end: pushed when the card's words change
-        if (!q.length) autoQ.delete(id);
+        // F1 / A2 / r7197 MUST 1: below the floor WITH what the next file needs — or unread — fetching by itself PAUSES; nothing is deleted
+        const hold = await seamFloor({ need: AA.needOf(q[0].stated, autoSetting(), { memoryMax: autoMemoryMax(rec) }) });
+        const said = autoCardKey(id);
+        st.paused = hold || null;
+        // (d): the pause's WAKE asks no vendor — it reads the disk — and grows slower while nothing changes
+        if (hold) { st.lowUntil = Math.max(st.lowUntil, now() + AA.wakeAfter(st.holdWaits)); st.holdWaits++; } else st.holdWaits = 0;
+        if (!stopped && autoCardKey(id) !== said) notify([]);   // the card's paused line: pushed when it changes
+        if (hold) continue;
+        const it = q.shift(), said2 = autoCardKey(id);
+        await autoOne(rec, it, st, q);
+        if (!stopped && autoCardKey(id) !== said2) notify([]);   // waiting on the vendor, the disk's stop, or their end: pushed when the card's words change
+        if (!q.length) { autoQ.delete(id); autoDrained(rec); }
       }
     }
   }
@@ -6502,33 +6549,52 @@ function create(deps = {}) {
   async function autoOne(rec, it, st, q) {
     const spec = { account: rec.id, kind: rec.kind, conv: it.conv, msg: it.msg, msgAt: it.msgAt, att: it.att };
     let record = null; try { record = store.files ? await store.files.recordOf(spec) : null; } catch { record = null; }
-    const v = AA.verdictOf({ stated: it.stated, record }, autoSetting());
-    if (v.v === 'wait') return autoMark(spec, { over: { ...v.find.over, at: now() } });   // A3: larger than the size by its length — remembered
+    const mem = autoMemoryMax(rec), size = autoSetting();
+    const v = AA.verdictOf({ stated: it.stated, record }, size, { memoryMax: mem });
+    if (v.v === 'wait') return autoMark(spec, { over: { ...v.find.over, at: now() } });   // A3: larger than the size (or the road's memory bound) by its length — remembered
     if (v.v !== 'fetch') return;
-    const r = await attachment(rec.id, it.conv, it.att, { msg: it.msg, by: 'auto', bound: v.bound, room: autoRoom, gate: (r0, e0) => seamShare(r0, e0) });
-    if (r && r.ok) { st.slowUntil = 0; st.waitCode = null; return; }
+    const need = AA.needOf(it.stated, size, { memoryMax: mem });
+    const r = await attachment(rec.id, it.conv, it.att, { msg: it.msg, by: 'auto', bound: v.bound, room: autoRoomFor(need), gate: (r0, e0) => seamShare(r0, e0) });
+    if (r && r.ok) { st.slowUntil = 0; st.waitCode = null; st.lowWaits = 0; return; }
     const code = r && r.code;
-    if (code === 'too-large' && r.cut) return autoMark(spec, AA.cutFind(r.cut.bound, r.cut.bytes, now()));   // A7: cut at the size — remembered
-    if (code === 'disk-low') { st.paused = { why: 'low' }; q.unshift(it); return; }
+    if (code === 'too-large' && r.cut) return autoMark(spec, r.cut.by === 'memory' ? AA.memoryFind(r.cut.bytes, r.cut.bound, now()) : AA.cutFind(r.cut.bound, r.cut.bytes, now()));   // A7: cut at the size (or the memory bound) — remembered
+    if (code === 'disk-low') {
+      // r7197 MUST 1: THE DISK STOPPED IT (the floor mid-stream, no space, a quota) — NEVER asked again at once: back at the head of the
+      // queue, the account paused until its wake reads the floor with room for what the file needs; the pause says the reader's numbers
+      st.paused = (await seamFloor({ need })) || { why: 'low' };
+      st.lowUntil = now() + AA.wakeAfter(st.lowWaits); st.lowWaits++;
+      q.unshift(it);
+      return;
+    }
     // the vendor's «slow down», its back-off, the share or the minute's budget: obeyed for its stated time, the file kept in the queue
-    if (['rate-limited', 'backoff', 'vendor-budget', 'background-share', 'budget'].includes(code)) { st.waitCode = code; st.slowUntil = now() + Math.max(1, Number(r.retryAfterSec) || 60) * 1000; q.unshift(it); }
-    // anything else (not-found — unit 1 wrote «gone»; a remembered refusal; an account that changed) is not asked again by itself
+    if (['rate-limited', 'backoff', 'vendor-budget', 'background-share', 'budget'].includes(code)) { st.waitCode = code; st.slowUntil = now() + Math.max(1, Number(r.retryAfterSec) || 60) * 1000; q.unshift(it); return; }
+    // r7197 MUST 2: a file that left the queue unfetched for a reason that is NOT a find (a transport cut, a vendor's or a store's error, a
+    // remembered refusal) owes a RETRY from its message's time — asked again at the next fresh start, ONCE a round (never at a drain)
+    if (!['not-found', 'recalled', 'account-changed'].includes(code)) { st.failed.add(AA.keyOf(it)); autoKeepSet(rec, AA.retryAt(rec.autoKeep || {}, it.msgAt)); }
   }
-  /** THE KEEP PASS (F2): ONE resumable pass per account over stored history, newest first, behind live work — started ONCE by the
-   *  update that brings this unit and by a person's RAISE of the size; never by a timer, never again by itself; it wakes no agent. */
-  function keepPassStart(adapterId, { from = null } = {}) { const rec = autoRecOf(adapterId); if (!rec) return null; autoKeepSet(rec, { ...AA.owe(rec.autoKeep, from), mb: AA.autoMBOf(autoSetting()), by: 'raise' }); autoKeepKick(); return rec.autoKeep; }
+  /** THE KEEP PASS (F2): ONE resumable pass per account over stored history, newest first, behind live work — owed by the update that
+   *  brings this unit, a person's RAISE, the queue's overflow, a pass cut short; RUN at the hub's start, an append, the queue's drain
+   *  (r7197: owed means run); never a timer; it wakes no agent. A page that neither moves the place nor says done ENDS it (said once). */
   let keepBusy = false;
-  function autoKeepKick() { if (keepBusy || !seamOlder) return; keepBusy = true; setImmediate(() => { autoKeep().catch((e0) => log.warn(`[channels] the keep pass stopped: ${e0 && e0.message}`)).finally(() => { keepBusy = false; }); }); }
+  function autoKeepKick() { if (keepBusy || !seamOlder || stopped) return; keepBusy = true; setImmediate(() => { autoKeep().catch((e0) => log.warn(`[channels] the keep pass stopped: ${e0 && e0.message}`)).finally(() => { keepBusy = false; }); }); }
   async function autoKeep() {
     for (const rec of adapterRecords().adapters) {
       if (!rec.autoKeep || !rec.autoKeep.owed) continue;
+      let cur = rec.autoKeep.from ?? null;
       for (;;) {
-        if ((autoQ.get(rec.id) || []).length >= AA.QUEUE_MAX / 2) return;   // behind live work: the queue drains first (the next append kicks the pass again)
-        const pg = await seamOlder(rec.id, { before: rec.autoKeep.from, limit: 200 });
-        if (!pg || !Array.isArray(pg.records) || !pg.records.length) { autoKeepSet(rec, { ...AA.finish(rec.autoKeep) }); break; }
-        for (const g of pg.records) attachmentsAuto(rec.id, g.convId, [g.record], { by: 'keep' });
-        autoKeepSet(rec, { ...AA.step(rec.autoKeep, pg.olderThan) });
-        if (pg.done) { autoKeepSet(rec, { ...AA.finish(rec.autoKeep) }); break; }
+        if (stopped || (autoQ.get(rec.id) || []).length >= AA.QUEUE_MAX / 2) break;   // behind live work: the queue's drain runs it again (a stopped engine reads no page)
+        const pg = await seamOlder(rec.id, { before: cur, limit: 200 });
+        const recs = pg && Array.isArray(pg.records) ? pg.records : [];
+        for (const g of recs) attachmentsAuto(rec.id, g.convId, [g.record], { by: 'keep' });
+        const older = pg ? Number(pg.olderThan) : NaN;
+        if ((pg && pg.done) || !recs.length || AA.pastStop(rec.autoKeep, older)) { autoKeepSet(rec, AA.finish(rec.autoKeep)); break; }
+        if (!(Number.isFinite(older) && (cur === null || older < Number(cur)))) {   // a page that neither moved the place nor said done
+          log.warn(`[channels] ${rec.id}: the keep pass read a page that neither moved its place nor said done — the pass ENDS here (no page is read again)`);
+          autoKeepSet(rec, { ...AA.finish(rec.autoKeep), ended: 'pager-stuck' });
+          break;
+        }
+        cur = older;
+        autoKeepSet(rec, AA.step(rec.autoKeep, cur));   // the place: the files handed wait in the queue, whose SHADOW keeps them owed
       }
     }
   }
@@ -6654,7 +6720,11 @@ function create(deps = {}) {
       mime: meta.mime ? agentText(meta.mime, { kind: 'line', max: 128 }) : null, from: who ? agentText(who, { kind: 'line', max: 200 }) : null, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId) },
     };
   }
-  async function attachment(adapterId, convId, attId, { msg = null, retry = false, by = 'owner', principal: ctx = null, bound = ATTACHMENT_MAX_BYTES, room = null, gate = null } = {}) {
+  async function attachment(adapterId, convId, attId, { msg = null, retry = false, by = 'owner', principal: ctx = null, bound: boundAsked = null, room = null, gate = null } = {}) {
+    // B-5ab4 unit 2 (r7197 MUST 3, r6592 A1): a PERSON's open on the streamed road has NO size bound — only the hub's own disk floor stops
+    // it (the open floor's seam; the disk's own refusal while none is read); an agent's fetch keeps the release's bound; a fetch by itself
+    // names its own (the size). The road that is not streamed keeps the release's MEMORY bound for every caller (below).
+    const bound = boundAsked != null ? boundAsked : (by === 'owner' ? Infinity : ATTACHMENT_MAX_BYTES);
     // lane channel-attach-read (B-d6b9): AN AGENT'S FETCH is the read route's reach FIRST — a conversation it may not
     // read (hidden, requestable, a disabled account, none at all) is the uniform not-found, before the cache is asked
     const agent = by === 'agent';
@@ -6674,7 +6744,9 @@ function create(deps = {}) {
       if (!part || part.role === 'body') return { ok: false, code: 'not-found', error: 'no message in this conversation carries that attachment' };
     }
     const scope = msg ? String(msg) : null;
-    const k = `${adapterId}/${convId}/${scope || ''}/${attId}`;
+    // r7197 (a): a fetch BY ITSELF has its own flight and its own remembered refusals — a person's open never joins it, never inherits its
+    // bound, its floor or a refusal the vendor gave it (a person's press is attended: the open asks)
+    const k = `${adapterId}/${convId}/${scope || ''}/${attId}${by === 'auto' ? '\0auto' : ''}`;
     // B-5ab4 step 3 part B unit 1 (lane nl-mounts, 主开发 r6565 / r6592 / r6654): A FILE KEPT FOR GOOD under the layout the hub names
     // (store.files, src/channel-files.js) is served FIRST — found by the record the vendor's message names (its own time: the month
     // level; its part: the display name), never by a vendor's text in a path; what is fetched lands through the streamed door
@@ -6684,9 +6756,11 @@ function create(deps = {}) {
     if (kept && kept.file) noteOpened(kept.file);
     if (kept && kept.file) return answer({ ok: true, file: kept.file, meta: { id: String(attId), msg: scope, name: kept.record.name, mime: kept.record.mime, bytes: kept.record.kept && kept.record.kept.bytes, at: kept.record.at }, cached: true, kept: true });
     // the door's answers, worded as this route's (a cut by the caller's bound; a held room — the disk; a purge meanwhile; a name of another)
+    let openHeld = null;   // the open floor's last answer (its two numbers, said in the refusal)
+    const roomUse = room || (by === 'owner' && seamOpenHold ? async () => { openHeld = await seamOpenHold(); return !openHeld; } : null);
     const keepInto = async (spec, stream, source) => {
       let L;
-      try { L = await store.files.put({ ...spec, stream, bound, room }); }
+      try { L = await store.files.put({ ...spec, stream, bound, room: roomUse }); }
       catch (err) {
         // the vendor's body broke while it streamed (its own typed refusal), or the disk refused the bytes: NOTHING kept (the door
         // removed its temp); a person's Retry asks again at once (no remembered refusal for a broken body)
@@ -6698,7 +6772,7 @@ function create(deps = {}) {
       }
       if (L.gone) return { ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' };
       if (L.cut) return { ok: false, code: 'too-large', cut: L.cut, error: `the attachment is larger than ${Math.round(L.cut.bound / 1048576)} MB — nothing was kept` };
-      if (L.held) return { ok: false, code: 'disk-low', error: 'the disk is nearly full — the attachment was not kept' };
+      if (L.held) return { ok: false, code: 'disk-low', error: openHeld && Number.isFinite(Number(openHeld.free)) && Number.isFinite(Number(openHeld.floor)) ? `the disk is nearly full (${(Number(openHeld.free) / 1073741824).toFixed(1)} GB free; it keeps ${(Number(openHeld.floor) / 1073741824).toFixed(1)} GB free) — the attachment was not kept` : 'the disk is nearly full — the attachment was not kept' };
       if (L.stands) return { ok: false, code: 'kept-name-stands', error: 'another file holds this attachment\'s place — nothing was replaced' };
       noteOpened(L.file);
       if (!L.already) autoTallyAsk(adapterId);   // B-5ab4 unit 2: the card's kept line follows a landing
@@ -6818,7 +6892,10 @@ function create(deps = {}) {
       const data = r && Buffer.isBuffer(r.data) ? r.data : Buffer.from((r && r.data) || '');
       if (data.length > ATTACHMENT_MAX_BYTES) {
         attRefused.set(k, { code: 'too-large', error: 'too large', retryAfterSec: null, until: now() + Att.negativeTtlMs('too-large') });
-        return { ok: false, code: 'too-large', error: `the attachment is ${Math.round(data.length / 1048576)} MB — larger than ${ATTACHMENT_MAX_BYTES / 1048576} MB` };
+        // r7197 MUST 3: THE ROAD THAT IS NOT STREAMED keeps the memory bound for every caller; the find says so by its own word, so the tile
+        // tells the truth («more than this connection can fetch») — written for a person's open here, by the fetch by itself from its cut
+        if (fspec && by !== 'auto') await autoMark(fspec, AA.memoryFind(data.length, ATTACHMENT_MAX_BYTES, now()));
+        return { ok: false, code: 'too-large', cut: { by: 'memory', bound: ATTACHMENT_MAX_BYTES, bytes: data.length }, error: `the attachment is ${Math.round(data.length / 1048576)} MB — larger than ${ATTACHMENT_MAX_BYTES / 1048576} MB` };
       }
       if (fspec) return keepInto({ ...fspec, name: fspec.name || peerName(r && r.name, 256) || null, mime: (r && r.mime) || fspec.mime || null }, Readable.from([data]), owner.shown ? 'vendor' : 'archive');
       const put = await store.attachmentPut(adapterId, convId, attId, { msg: scope, data, name: peerName(att.name, 256) || peerName(r && r.name, 256) || null, mime: (r && r.mime) || att.mime || null }, { budgetBytes: attachmentBudgetBytes() });
@@ -11486,6 +11563,9 @@ function create(deps = {}) {
     starts++;   // B-f276 A3 (r566 #5): the start that ran (the leg: a held small family lifts ⇒ the engine starts, once)
     timer = setInterval(tick, 5000);
     if (timer.unref) timer.unref();
+    // B-5ab4 unit 2 (r7197 MUST 2): OWED MEANS RUN — at the hub's start every account's owed keep pass (a pass cut by the restart, the
+    // queue's shadow the restart lost, a retry owed) is started, behind live work; nothing here waits
+    for (const rec of adapterRecords().adapters) if (rec && rec.autoKeep && typeof rec.autoKeep === 'object') autoFresh(rec, { boot: true });
     // lane lg-group-parents (B-526c): an Access-dialog act the stop cut short (on disk in the grants rows, its index copy still in the pace) is completed FIRST — queued on the index before anything this boot reads a grain through it; a boot that owes any part sweeps after it (every other boot sweeps in this turn, as before)
     const owedAtBoot = grainActsOwedNow(), completing = completeGrainActs(owedAtBoot).catch((err) => log.warn(`[channels] boot: the grain completion failed: ${(err && err.message) || err}`));
     track(completing);
@@ -11671,7 +11751,6 @@ function create(deps = {}) {
   // held list, `none` never touches the index. Row = [class, 'async' | 'sync' | 'const', why].
   const HELD_DOORS = {
     attachmentsAuto: ['allow', 'sync', 'B-5ab4 unit 2 (lane bl-vault): only QUEUES the files of a stored message — no store read, no vendor call; its worker fetches through the one fetch road, refused while held'],
-    keepPassStart: ['allow', 'sync', 'B-5ab4 unit 2: marks the keep pass of the account owed on its record (adapters.json, not the index); the pass reads through its seam and queues through the door'],
     autoView: ['allow', 'sync', 'B-5ab4 unit 2: what the card says of the fetch by itself (memory and the account record) — reads no family, asks nothing'],
     startedCount: ['allow', 'sync', 'how many times the start ran — a counter, reads no family'],
     grantsUnread: ['allow', 'sync', 'r3059: whether the grants store could not read its file — a fact the removers ask first (unknown removes nothing); reads no channel family'],
@@ -11943,7 +12022,7 @@ function create(deps = {}) {
     // override, the agent refresh, the three assignment grains, the migration
     conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search, keptStates,
     walkStart, walkStop,   // B-5ab4 step 3A: the person's two doors of the earlier-messages walk
-    attachmentsAuto, keepPassStart, autoView,   // B-5ab4 part B unit 2 (lane bl-vault): the fetch by itself's door, its keep pass, its card
+    attachmentsAuto, autoView,   // B-5ab4 part B unit 2 (lane bl-vault): the fetch by itself's door and its card (r7197 (f): no start door without a caller)
     // design 010: the vendor's own search (the owner's press / scroll), a hit in context, the agent's `--around`
     searchVendor, aroundOwner, readAroundFor, forgetSearchMemo,
     conversationName,   // B-c127: THE NAME LADDER by key (the touches store names a touch by it)

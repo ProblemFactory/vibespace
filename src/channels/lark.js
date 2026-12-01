@@ -448,6 +448,9 @@ const caps = Object.freeze({
   // shares it), so the default is 60 (6 %) — the default and the setting come
   // from the settings table of ./lark/manifest.js BY IDENTITY (B-df40 part 3)
   attachments: 'fetch',
+  // B-5ab4 unit 2 (r7197 MUST 3): asked `streamed`, it answers the body as a STREAM (the resource read answered as chunks (bodyChunks)) — the kept door writes it to disk as it
+  // comes, so a person's open has no size bound here (only the disk floor); an adapter without this row answers in memory (its bound stays)
+  attachmentsStreamed: true,
   // lane channel-avatars (B-5fe1): a person's picture from the contact profile (`avatarImage`, PEOPLE_SCOPE)
   avatars: 'fetch',
   // lane channels-list-polish: a GROUP's own picture (`im/v1/chats/:id` → `avatar`, readable to a member on the user token);

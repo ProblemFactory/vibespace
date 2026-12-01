@@ -202,6 +202,9 @@ const caps = Object.freeze({
   readReceipts: false,
   render: 'blocks',
   attachments: 'fetch',
+  // B-5ab4 unit 2 (r7197 MUST 3): asked `streamed`, it answers the body as a STREAM (the file read answered as chunks (bodyChunks)) — the kept door writes it to disk as it
+  // comes, so a person's open has no size bound here (only the disk floor); an adapter without this row answers in memory (its bound stays)
+  attachmentsStreamed: true,
   // lane channel-avatars (B-5fe1): a person's picture from `users.info` (`avatarImage`)
   avatars: 'fetch',
   olderHistory: 'page',
