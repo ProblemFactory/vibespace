@@ -38,6 +38,11 @@
 //     (probe-pending, alive), none retired; once the questions answer again the re-probe settles all N alive.
 //   ⑥ RED CONTROL: the pre-fix pair (runChild settles only in execFile's callback, no cap) over the same fakes ⇒ no
 //     listener within 40 s.
+//   ⑦ THE CHANNELS ENGINE AT A CHANNELS SCALE (B-f37d A2, lane hub-loop-stalls, 主开发 r6924): measure 5's stand-in family at 1.5x of the
+//     owner's 198 043 rows (297 066 over eight accounts, built through the store's own functions): each account's boot re-judge is a
+//     boot-trace step («caps-rejudge <account>», its share printed) in a turn of its own after start()'s own step, and those turns hold
+//     under the law; the engine started (no pause); RED: the re-judge moved WHOLE into one turn after start() breaks the law there.
+//     The first boot after the files were written (the cold hold, its own probe's) is said, never judged here.
 //   THE CLOCK's OWN LEG (r5864): the clock never writes on the loop it measures — its record is written by a worker thread;
 //     a counter loaded before it counts the main thread's writes of the clock's files (0 in an idle probe and in every
 //     measured boot); RED: the release's clock, verbatim (its record written and renamed on that loop every 250 ms).
@@ -396,6 +401,85 @@ console.log('⑥ RED control: the pre-fix pair (runChild settles only in its cal
   fs.writeFileSync(tlsF, tlsReal); fs.writeFileSync(brF, brReal);
   endHeld();
   check(`the pre-fix pair has NO listener within 40 s (RED): ${listened ? 'it listened at ' + ms4 + ' ms' : 'none at ' + ms4 + ' ms'}${/worker pool up/.test(log4) ? ' — its log ends past `[safe-fs] worker pool up`, the incident\'s last line' : ''}`, !listened && ms4 >= 40000 && !/running at http/.test(log4));
+}
+
+console.log('⑦ the channels engine at a channels scale (B-f37d A2, 主开发 r6924): each account\'s boot re-judge a step and a turn of its own');
+{
+  // THE STAND-IN of measure 5 (lane lg-providers' row, keys «acctN/cM»): 1.5x of the owner's 198 043 rows over eight accounts (297 066),
+  // built through the store's own functions in a child of its own (an 8 GB heap cap); the production shape's family is put aside and back
+  const CH = path.join(wt, 'data', 'channels'), SHAPE_CH = path.join(OUT, 'channels-shape'), STAND = path.join(OUT, 'channels-stand-in'), BUILDER = path.join(OUT, 'channels-build.cjs');
+  fs.writeFileSync(BUILDER, `const fs = require('fs'), path = require('path');
+const [dir, kStr, tree] = process.argv.slice(2), k = Number(kStr);
+const { createChannelStore } = require(path.join(tree, 'src/channel-store.js'));
+const TODAY = [173306, 20674, 1887, 933, 747, 234, 146, 116], quiet = { log() { }, warn() { }, error() { } };
+function fill(en, j, t0) {
+  en.title = 'Re: the quarterly plan for the north office, thread ' + j; en.kind = j % 7 ? 'thread' : 'group'; en.participants = 'Ada Lovelace, Brook Chen, Cass Okafor';
+  en.lastAt = t0 - j * 60e3; en.lastText = 'Thanks — I read the numbers again and the second table still disagrees with the first one by a little (' + j + ')';
+  en.unread = j % 13 === 0 ? 1 : 0; en.anchor = 'msg-' + j.toString(36) + '-anchor-000'; en.walkedAt = t0 - 86400e3; en.readAt = en.lastAt; en.stats = { hits7d: 0, msgs7d: j % 5 };
+  en.convCaps = { read: 'yes', sendAs: ['user'], why: null, at: t0, threads: { replyInto: true, mode: 'chat', why: null }, reactions: { read: false, add: false, why: 'mail' }, audience: { kind: 'thread', orgs: 1, members: 3, title: null } };
+}
+(async () => {
+  fs.mkdirSync(dir, { recursive: true });
+  const st = createChannelStore({ dir, log: quiet }), t0 = Date.now();
+  await st.adapters.update((a) => { if (!Array.isArray(a.adapters)) a.adapters = []; for (let i = 0; i < TODAY.length; i++) a.adapters.push({ id: 'acct' + i, kind: 'fake', label: 'Stand-in ' + i, enabled: false, options: {} }); });
+  let n = 0;
+  for (let a = 0; a < TODAY.length; a++) {
+    const rows = Math.round(TODAY[a] * k);
+    for (let i = 0; i < rows; i += 5000) { await st.index.update(() => { for (let j = i; j < Math.min(rows, i + 5000); j++) fill(st.index.entry('acct' + a, 'c' + j), j, t0); }); n += Math.min(5000, rows - i); }
+    if (a > 0) for (let j = 0; j < rows; j++) st.stamps.set('acct' + a + '/c' + j, { lastPollAt: t0 - j * 1000 });
+  }
+  try { st.stamps.flush(); } catch { }
+  st.close();
+  console.log(JSON.stringify({ built: n }));
+  process.exit(0);
+})().catch((e) => { console.error((e && e.stack) || String(e)); process.exit(1); });
+`);
+  const b7 = spawnSync(process.execPath, ['--max-old-space-size=8192', BUILDER, STAND, '1.5', wt], { encoding: 'utf8', timeout: 20 * 60000 });
+  let built = null; try { built = JSON.parse(String(b7.stdout || '').trim().split('\n').pop()); } catch { built = null; }
+  check(`the stand-in family built through the store's own functions: ${built && built.built} rows over eight accounts (1.5x of 198 043)`, b7.status === 0 && !!built && built.built === 297066, String(b7.stderr || '').slice(-600));
+  fs.renameSync(CH, SHAPE_CH);
+  fs.cpSync(STAND, CH, { recursive: true });
+  const ACCT = Array.from({ length: 8 }, (_, i) => `acct${i}`);
+  const overlaps = (g, s) => Math.min(g.at + g.ms, s.at + s.ms) - Math.max(g.at, s.at) > 0;
+  const traced = (pred) => until(async () => { const r = await getJson('/api/boot-trace'); return r && pred(r.steps || []) ? r : null; }, 90000);
+  // THE FIRST BOOT AFTER THE FILES WERE WRITTEN: the cold hold is its own probe's (r6924) — said here, never judged
+  boot('chan-first', {}, false);
+  const rd0 = await ready(); await sleep(6000);
+  const tr0 = await getJson('/api/boot-trace');
+  await stop('SIGKILL');
+  const top0 = ((tr0 && tr0.holds) || []).slice().sort((x, y) => y.ms - x.ms)[0];
+  console.log(`  · the first boot after the files were written (said, not judged — the cold hold's own probe, r6924): ${rd0 ? 'ready' : 'NOT ready'}, its longest hold ${top0 ? `${top0.ms} ms «${top0.name || 'unnamed'}» at ${top0.at} (listen ${tr0.listenAt})` : 'none'}`);
+  // THE JUDGED BOOT (the files read once before): each account's re-judge a step, each step's turn judged by the law
+  ctlStart('chan'); boot('chan');
+  const rd1 = await ready();
+  const tr1 = await traced((st) => ACCT.every((a) => st.some((s) => s.name === `caps-rejudge ${a}`)));
+  await sleep(3000);
+  const clock1 = readClock('chan'), control1 = await ctlStop('chan'), log1 = logOf('chan');
+  await stop('SIGKILL');
+  const steps1 = ((tr1 && tr1.steps) || []).filter((s) => /^caps-rejudge /.test(s.name)), start1 = ((tr1 && tr1.steps) || []).find((s) => s.name === 'channels-start');
+  const j1c = judge(clock1, LAW_MS, control1), capsGaps = j1c.gaps.filter((g) => steps1.some((s) => overlaps(g, s)));
+  const shares = steps1.map((s) => `${s.name.slice('caps-rejudge '.length)} ${s.ms}`).join(' · ');
+  check(`EACH ACCOUNT's BOOT RE-JUDGE IS A STEP AND A TURN OF ITS OWN at 297 066 rows — the shares (ms): ${shares}; start() itself ${start1 ? start1.ms : '?'} ms, its own step before them; the turns they ran in held at most ${capsGaps.reduce((m, g) => Math.max(m, g.held), 0)} ms (law ${LAW_MS})`,
+    !!rd1 && ACCT.every((a) => steps1.some((s) => s.name === `caps-rejudge ${a}`)) && steps1.every((s) => s.ms < LAW_MS) && !!start1 && steps1.every((s) => s.at >= start1.at + start1.ms - 1) && capsGaps.every((g) => g.held < LAW_MS) && j1c.firstMs != null,
+    { steps: steps1, start: start1, gaps: capsGaps.map((g) => gapWords(g)) });
+  check('CONTROL: the engine STARTED over the stand-in (its start a step of the boot trace, no pause said)', !!start1 && !/\[channels\][^\n]*paus/i.test(log1), log1.split('\n').filter((l) => /\[channels\]/.test(l)).slice(0, 6));
+  // RED: the re-judge moved WHOLE into one turn after start() — that turn breaks the law at this scale (measure 5: 324 ms)
+  const engF = path.join(wt, 'src/server/channels-engine.js'), engReal = fs.readFileSync(engF, 'utf8');
+  const SPLIT = "    for (const rec of adapterRecords().adapters.slice()) loopTurn(() => { if (stopped) return; bootStep(`caps-rejudge ${rec.id}`, () => { rejudgeConvCaps(rec, 'boot').catch(() => {}); }); });";
+  const WHOLE = "    loopTurn(() => { if (stopped) return; bootStep('caps-rejudge', () => { for (const rec of adapterRecords().adapters.slice()) rejudgeConvCaps(rec, 'boot').catch(() => {}); }); });";
+  check('control setup: the copy holds the split\'s line once', engReal.split(SPLIT).length === 2);
+  fs.writeFileSync(engF, engReal.replace(SPLIT, WHOLE));
+  ctlStart('chan-red'); boot('chan-red');
+  await ready();
+  const trR = await traced((st) => st.some((s) => s.name === 'caps-rejudge'));
+  await sleep(3000);
+  const clockR = readClock('chan-red'), controlR = await ctlStop('chan-red');
+  await stop('SIGKILL');
+  fs.writeFileSync(engF, engReal);
+  const whole = trR && (trR.steps || []).find((s) => s.name === 'caps-rejudge');
+  const jR = judge(clockR, LAW_MS, controlR), redGap = whole ? jR.gaps.filter((g) => overlaps(g, whole)).sort((x, y) => y.held - x.held)[0] : null;
+  check(`RED (the re-judge moved whole into ONE turn after start()): its step ${whole ? whole.ms : '?'} ms, its turn ${redGap ? gapWords(redGap) : 'not seen'} — at or over the law: the split is what keeps it`, !!whole && whole.ms >= LAW_MS && !!redGap && redGap.held >= LAW_MS, { whole, redGap });
+  fs.rmSync(CH, { recursive: true, force: true }); fs.renameSync(SHAPE_CH, CH); fs.rmSync(STAND, { recursive: true, force: true });
 }
 
 // r5864: the clock never wrote on the SERVER's loop — every measured boot's count (its counter's own file, written off the loop)
