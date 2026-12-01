@@ -221,7 +221,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // did — stored, or «not on disk» with its why (stashFor's own words) — beside the field its readers already read (an older reader that
   // does not know `stored` behaves as on the release). `fellAnswer`: the list's answer to a park entry's fall, kept by the entry (never in a file)
   const fellAnswer = new WeakMap();
-  const notOnDiskWhy = () => (isHeld() ? 'taken, not on disk: the list of messages waiting for conversations could not be read — this one is lost if VibeSpace restarts before that list reads again (unless that conversation\'s next turn takes it first)' : `the queue could not be saved to disk (${(lastWriteError && lastWriteError.message) || 'write failed'}) — held in memory only: it is lost if VibeSpace restarts before that conversation's next turn`);
+  // U5's follow (主开发 r7045): the ONE «not on disk» sentence — one message or a batch (`many`), and the retry park's road (`parkKeeps`:
+  // the park still holds the copy on disk until the list lands — never «lost»)
+  const notOnDiskWhy = ({ many = false, parkKeeps = false } = {}) => {
+    const cause = isHeld() ? 'the list of messages waiting for conversations could not be read' : `the queue could not be saved to disk (${(lastWriteError && lastWriteError.message) || 'write failed'})`;
+    if (parkKeeps) return `not in the list's file yet — ${cause}; the retry park keeps it on disk until the list lands (a restart delivers it again, never loses it)`;
+    if (isHeld()) return `taken, not on disk: ${cause} — ${many ? 'they are' : 'this one is'} lost if VibeSpace restarts before that list reads again (unless that conversation's next turn takes ${many ? 'them' : 'it'} first)`;
+    return `${cause} — held in memory only: ${many ? 'they are' : 'it is'} lost if VibeSpace restarts before that conversation's next turn`;
+  };
   // B-574d U3a (主开发 r6915): ONE STORAGE HOLD A TICK — a step that must not write in the same loop turn as the list (the hand-over record's
   // retry while the list's own write fails too) runs ONE TURN AFTER the list's next write attempt, landed or not (a timer of 0: the next turn)
   const afterWriteWaiters = [];
@@ -390,7 +397,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (keptOff.length) emitStash('evicted', cid, keptOff, { held: q.length, heldCap: HELD_CAP });
     if (evicted.length) emitStash('evicted', cid, evicted, { held: q.length });
     stashChanged(cid);
-    if (!stored) { const why = isHeld() ? 'taken, not on disk: the list of messages waiting for conversations could not be read — this one is lost if VibeSpace restarts before that list reads again (unless that conversation\'s next turn takes it first)' : `the queue could not be saved to disk (${(lastWriteError && lastWriteError.message) || 'write failed'}) — held in memory only: it is lost if VibeSpace restarts before that conversation's next turn`; const taken = isHeld(); if (taken) noteMemOnly(); emitStash('unwritten', cid, [entry], { why, ...(taken ? { taken: true } : {}) }); return { stored: false, why, ...(taken ? { taken: true } : {}) }; }   // r3919: `taken` = the list is held, the entry is in memory and goes at the next prompt (told, not failed)
+    if (!stored) { const why = notOnDiskWhy();   // r7045 (3): the one sentence
+    const taken = isHeld(); if (taken) noteMemOnly(); emitStash('unwritten', cid, [entry], { why, ...(taken ? { taken: true } : {}) }); return { stored: false, why, ...(taken ? { taken: true } : {}) }; }   // r3919: `taken` = the list is held, the entry is in memory and goes at the next prompt (told, not failed)
     return { stored: true, why: null };
   }
   // THE STASH IS VISIBLE (2026-09-27, the owner: "我在界面里完全看不到'有消息在 queue'这件事情"): every write and
@@ -554,7 +562,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // a ref'd entry back in the queue is WAITING again (the .195 merge, withdraw's checklist ⑤): without `stashed` its
     // producer's card kept "handed" over a receipt the agent never got; no `evicted` — a restore never trims (jump r4)
     emitStash('stashed', cid, mine);
-    if (!stored) { const taken = isHeld(); if (taken) for (let i = 0; i < mine.length; i++) noteMemOnly(); emitStash('unwritten', cid, mine, { ...(keptBy === 'handover' ? { kept: 'handover' } : {}), why: keptBy === 'handover' ? 'not in the list\'s file yet — the hand-over memory keeps them on disk, owed, until the list lands (a restart does not lose them: the next start puts them back)' : taken ? 'taken, not on disk: the list of messages waiting for conversations could not be read — lost if VibeSpace restarts before that list reads again (unless that conversation\'s next turn takes them first)' : `the queue could not be saved to disk (${(lastWriteError && lastWriteError.message) || 'write failed'}) — held in memory only: it is lost if VibeSpace restarts before that conversation's next turn`, ...(taken ? { taken: true } : {}) }); }   // r3919 (should): while held, the hold's own words and count
+    if (!stored) { const taken = isHeld(); if (taken) for (let i = 0; i < mine.length; i++) noteMemOnly(); emitStash('unwritten', cid, mine, { ...(keptBy === 'handover' ? { kept: 'handover' } : {}), why: keptBy === 'handover' ? 'not in the list\'s file yet — the hand-over memory keeps them on disk, owed, until the list lands (a restart does not lose them: the next start puts them back)' : notOnDiskWhy({ many: true }), ...(taken ? { taken: true } : {}) }); }   // r3919 (should): while held, the hold's own words and count
     return mine.length;
   }
   // A FRAME THAT CAME BACK (verify r2): the two stdout consumers re-stash a delivered frame the wrapper could not run.
@@ -1695,7 +1703,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const riders = [];
     let taken = emitRetry('fell', e.cid, e, extra, riders);
     if (isOwed(e) && sayOwedFall(e, extra)) taken = true;
-    if (!taken) { let st = null; try { st = stashFor(e.cid, { source: 'agent', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: LIVE_FALLS.includes(kind) ? 'not-reachable' : kind, ...detail } }); } catch (err) { log('[deliver] the fallen entry could not be stashed:', err && err.message); } fellAnswer.set(e, st ? { stored: st.stored === true, why: st.why || null } : { stored: false, why: 'the list did not take it' }); if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands
+    if (!taken) { let st = null; try { st = stashFor(e.cid, { source: 'agent', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: LIVE_FALLS.includes(kind) ? 'not-reachable' : kind, ...detail } }); } catch (err) { log('[deliver] the fallen entry could not be stashed:', err && err.message); } fellAnswer.set(e, st ? { stored: st.stored === true, why: st.why || null } : { stored: false, why: notOnDiskWhy() }); if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands
     leaveParkWhenLanded([e], riders);
     stashChanged(e.cid);
   }
@@ -2547,7 +2555,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
             // a producer's held one, so this entry was the cap's victim at once and its words went to the stash by the fall's own road
             // (its producer took them, or the park's stash): said so, `stashed`, never «parked» (r4410 (e)) and never a second stash
             const fa = fellAnswer.get(e), memOnly = !!(fa && fa.stored === false);   // U5 (r6989): the list's own answer to the fall
-            return { ok: false, lane: 'message', reason: `fell at once — the retry park is full of held wakes; its words are in the stash${memOnly ? ` — in memory only, not on disk yet (${fa.why})` : ''} (the spend gate could not judge: ${v.why})`, fell: true, stashed: true, ...(fa ? { stored: !memOnly, ...(memOnly ? { storeWhy: fa.why } : {}) } : {}), id: e.id, retryAt: null, phase: 'spend', busy: null, late: 0, refused: 'spend', why: v.why };
+            // r7045 (2): said AFTER parkRetry's own write — while the park holds the copy on disk (U1: it leaves only on the list's landing) the
+            // words say so, never «lost»; a park that is held or failing keeps it in memory too: the list's own words stand
+            const fallWhy = memOnly ? (!retryHeld && !parkFailing ? notOnDiskWhy({ parkKeeps: true }) : fa.why) : null;
+            return { ok: false, lane: 'message', reason: `fell at once — the retry park is full of held wakes; its words are in the stash${memOnly ? ` — ${fallWhy}` : ''} (the spend gate could not judge: ${v.why})`, fell: true, stashed: true, ...(fa ? { stored: !memOnly, ...(memOnly ? { storeWhy: fallWhy } : {}) } : {}), id: e.id, retryAt: null, phase: 'spend', busy: null, late: 0, refused: 'spend', why: v.why };
           }
         }
         // B-ef83 unit 2's cure (主开发 r4668, law (b) on every road): a HELD verdict's words are code-only — its detail names another

@@ -899,7 +899,7 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     // (`rec.msg` emptied at once); a throw of the jobs store AFTER them leaves its notifications OWED (put back on the jobs store's own road,
     // by job and instant — never twice) and the frame is taken out for what came back; only a restore where NOTHING landed throws to the
     // caller (the frame then goes as itself: it carries them all)
-    if (rec.msg.length && d && typeof d.restoreStash === 'function') { const copy = rec.msg; k += d.restoreStash(cid, copy, { keptBy: 'handover' }); keepMsgUntilLanded(rec, copy, d); }   // U1 (r6888): the originals leave this record only on the list's landing
+    if (rec.msg.length && d && typeof d.restoreStash === 'function') { const copy = rec.msg; rec.msgOwed = true; const marked = persistDelivered(); k += d.restoreStash(cid, copy, marked ? { keptBy: 'handover' } : {}); keepMsgUntilLanded(rec, copy, d); }   // r7045 (1): the owed marks written FIRST — «kept on disk» only when they landed; otherwise the release's words   // U1 (r6888): the originals leave this record only on the list's landing
     const jm = jobsReady();
     let jobsThrew = null;
     if (rec.jobs.length && jm && typeof jm.restoreNotifs === 'function') {

@@ -90,7 +90,7 @@ const sweep = async (r, cid) => { const s = r.goLive(cid); await r.deliver.noteT
 
 // the U1 lines, word for word, and the release's (the red copies plant them back, their witness marked)
 const FALL_U1 = " if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands";
-const RESTORE_U1 = "{ const copy = rec.msg; k += d.restoreStash(cid, copy, { keptBy: 'handover' }); keepMsgUntilLanded(rec, copy, d); }";   // U5: the restore names its road (law 9)
+const RESTORE_U1 = "{ const copy = rec.msg; rec.msgOwed = true; const marked = persistDelivered(); k += d.restoreStash(cid, copy, marked ? { keptBy: 'handover' } : {}); keepMsgUntilLanded(rec, copy, d); }";   // U5: the restore names its road (law 9)
 const SKIP_F = "back = copy.filter((m) => !(m && m.sid && later.has(m.sid)));";
 const DEDUP_U1 = "      if (!q.includes(e) && !q.some((x) => x && x !== e && x.sid && x.sid === e.sid)) q.push(e);";
 

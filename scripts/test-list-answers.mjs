@@ -66,7 +66,8 @@ const SLOT_U5 = "    const stored = writeStashNow(); stashChanged(cid);\n    ret
 const COUNT_U5 = "if (r.filed) { senders++; if (r.stored === false) memOnly++; } }";
 const SAY_U5 = "      if (memOnly) say(`[wait-watch] the waiting entries filed this sweep: ${senders - memOnly} on disk, ${memOnly} in memory only (the list's write did not land) — none of them delivered yet`);\n";
 const FELL_U5 = "            const fa = fellAnswer.get(e), memOnly = !!(fa && fa.stored === false);   // U5 (r6989): the list's own answer to the fall\n";
-const RESTORE_U5 = "k += d.restoreStash(cid, copy, { keptBy: 'handover' });";
+const RESTORE_U5 = "k += d.restoreStash(cid, copy, marked ? { keptBy: 'handover' } : {});";   // r7045 (1): kept only when the record's owed marks landed first
+const FALLWHY_U5 = "            const fallWhy = memOnly ? (!retryHeld && !parkFailing ? notOnDiskWhy({ parkKeeps: true }) : fa.why) : null;\n";
 const ECHO_U5 = "until it reads${st && st.stored === false ? ` — in memory only, not on disk yet (${st.why || 'the list did not land it'})` : ''}`);";
 
 console.log('L1 the slot\'s answer says what its write did');
@@ -113,10 +114,13 @@ console.log('L3 the fell-at-once answer carries the list\'s own answer to the fa
     return { parked0, fell: a && a.fell, stashed: a && a.stashed, stored: a && a.stored, storeWhy: a && a.storeWhy, reason: String((a && a.reason) || '') };
   };
   const l3 = await run(DELIVER);
-  ok(l3.parked0 === 30 && l3.fell === true && l3.stashed === true && l3.stored === false && /could not be saved to disk/.test(String(l3.storeWhy)) && /in memory only, not on disk yet/.test(l3.reason), `L3 THE FELL-AT-ONCE ANSWER: fell, stashed (as at the release) AND stored ${l3.stored} with its why; the reason «…${l3.reason.slice(l3.reason.indexOf('stash'), l3.reason.indexOf('stash') + 48)}…»`, l3);
+  ok(l3.parked0 === 30 && l3.fell === true && l3.stashed === true && l3.stored === false && /the retry park keeps it on disk until the list lands/.test(String(l3.storeWhy)) && /the retry park keeps it on disk/.test(l3.reason) && !/\blost\b/.test(l3.reason.replace('never loses', '')) && (l3.reason.match(/in memory only/g) || []).length <= 1, `L3 THE FELL-AT-ONCE ANSWER: fell, stashed (as at the release) AND stored ${l3.stored} with its why; the reason «…${l3.reason.slice(l3.reason.indexOf('stash'), l3.reason.indexOf('stash') + 48)}…»`, l3);
   PLANTS.clear();
   const l3x = await run(copyOf(DP, [[FELL_U5, "            const fa = (" + MARK('L3').replace('; ', '') + ", undefined), memOnly = false;\n"]], 'the release fell answer'));
-  redIf((PLANTS.get('L3') || 0) > 0, `the copy's answer ran ${PLANTS.get('L3') || 0} time(s)`, l3x.parked0 === 30 && l3x.fell === true && l3x.stashed === true && l3x.stored === undefined && !/in memory only/.test(l3x.reason), 'L3 RED CONTROL (the release\'s answer): «in the stash», stashed: true alone — though the list never took it to disk', l3x);
+  redIf((PLANTS.get('L3') || 0) > 0, `the copy's answer ran ${PLANTS.get('L3') || 0} time(s)`, l3x.parked0 === 30 && l3x.fell === true && l3x.stashed === true && l3x.stored === undefined && !/retry park keeps it/.test(l3x.reason), 'L3 RED CONTROL (the release\'s answer): «in the stash», stashed: true alone — though the list never took it to disk', l3x);
+  PLANTS.clear();   // r7045 (2): the list's own «lost» words on the park's road
+  const l3y = await run(copyOf(DP, [[FALLWHY_U5, "            const fallWhy = memOnly ? (" + MARK('L3y').replace('; ', '') + ", fa.why) : null;\n"]], 'the list\'s words on the park\'s road'));
+  redIf((PLANTS.get('L3y') || 0) > 0, `the copy's words ran ${PLANTS.get('L3y') || 0} time(s)`, l3y.stored === false && /lost if VibeSpace restarts/.test(l3y.reason), 'L3 RED CONTROL (r7045 (2): the list\'s own words on the park\'s road): «lost if VibeSpace restarts» about a message the retry park still keeps on disk', l3y);
 }
 
 console.log('L4 the restore\'s «unwritten» words on the hand-over road');
@@ -133,6 +137,22 @@ console.log('L4 the restore\'s «unwritten» words on the hand-over road');
   PLANTS.clear();
   const l4x = await run(copyOf(SP, [[RESTORE_U5, MARK('L4') + "k += d.restoreStash(cid, copy);"]], 'the release restore words'));
   redIf((PLANTS.get('L4') || 0) > 0, `the copy's restore ran ${PLANTS.get('L4') || 0} time(s)`, l4x.found && !l4x.kept && /lost if VibeSpace restarts/.test(l4x.why), 'L4 RED CONTROL (the release\'s restore): «lost if VibeSpace restarts» — though the record keeps the originals on disk', l4x);
+}
+
+console.log('L4b both files refuse at the restore — «kept on disk» is never said (r7045 (1))');
+{
+  const run = async (S) => {
+    const r = rig({ S }), { cid, frame } = await handOver3(r, 12);
+    r.events.length = 0;
+    FAIL.add(STASH); FAIL.add(MEMO); try { r.view.restoreHandedOver(cid, frame, { kind: null }); } finally { FAIL.delete(STASH); FAIL.delete(MEMO); }
+    const u = r.events.find((x) => x.ev === 'unwritten') || null;
+    return { found: !!u, kept: u && u.extra.kept, why: String((u && u.extra.why) || '') };
+  };
+  const l4b = await run(SH);
+  ok(l4b.found && !l4b.kept && /held in memory only: they are lost if VibeSpace restarts/.test(l4b.why) && !/keeps them on disk/.test(l4b.why), `L4b BOTH WRITES REFUSED (a full data folder): the record's owed marks did not land, so the «unwritten» event keeps the release's words («${l4b.why.slice(0, 70)}…») — never «kept on disk»`, l4b);
+  PLANTS.clear();
+  const l4bx = await run(copyOf(SP, [[RESTORE_U5, MARK('L4b') + "k += d.restoreStash(cid, copy, { keptBy: 'handover' });"]], 'U5\'s first form: kept always'));
+  redIf((PLANTS.get('L4b') || 0) > 0, `the copy's restore ran ${PLANTS.get('L4b') || 0} time(s)`, l4bx.kept === 'handover' && /keeps them on disk/.test(l4bx.why), 'L4b RED CONTROL (U5\'s first form: kept always): «the hand-over memory keeps them on disk» though neither file holds them', l4bx);
 }
 
 console.log('L5 the held memory\'s echo keep says what the list answered');
