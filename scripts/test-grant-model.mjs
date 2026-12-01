@@ -343,7 +343,11 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
   // browser-profile door, for a well-formed link id the writer is told STANDS (`standingLinks`, its second options object — the store's
   // one writer is handed the standing link ids by the link's engine). Every other peer entry is refused by name; so is a link that does not stand
   const stands = { standingLinks: [L1] };
-  const resOf = (d) => (d === 'browser-login' ? '*' : /^vault-(?:use|job)$/.test(d) ? 'secret:x#value' : d === 'browser-profile' ? 'bp-0000000a' : 'x');   // a resource each door reads, so the peer entry is the one thing judged
+  // 主开发 r7161 (2): a resource EACH door reads, read from the model's own shapes (GM.resourceShapeOk) — a door another row adds (the train's
+  // connection: cn-<12 hex>) is judged on its peer entry, never refused for its resource first; a door no sample fits is NAMED below
+  const RES_SAMPLES = ['x', '*', 'secret:x#value', 'cn-000000000000'];
+  const resOf = (d) => (d === 'browser-profile' ? 'bp-0000000a' : RES_SAMPLES.find((r) => GM.resourceShapeOk(d, r)) || null);   // a resource each door reads, so the peer entry is the one thing judged
+  ok(GM.DOORS.every((d) => resOf(d) !== null), `every door (${GM.DOORS.length}) has a sample resource its own shape reads — a new door's shape adds its sample to RES_SAMPLES`, GM.DOORS.filter((d) => resOf(d) === null));
   const writeOf = (to, opts = stands, door = 'browser-profile', except = []) => GM.validateWrite(door, resOf(door), { to, except }, opts);
   const w = GM.validateWrite('browser-profile', 'bp-0000000a', { to: [{ kind: 'everyone' }, peerAll] }, { ...stands, at: 5, by: 'user' });
   ok(w.ok && JSON.stringify(w.row.to[1]) === JSON.stringify({ kind: 'peer', peer: L1, of: 'everyone', name: 'Branch office' }) && w.row.at === 5,
