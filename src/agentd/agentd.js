@@ -1645,12 +1645,21 @@ const pipeSessions = {
   // B-0bd4 U0: what the looks at ONE meta object found — the pid answered (kill 0) / the birth read at the signal — so a refused kill
   // says WHY without a second read; kept beside the object, never written into its file
   _answered: new WeakSet(), _birthRead: new WeakMap(),
-  _childProven(m) { // the identity a signal needs: the start token recorded at spawn, equal now (B-1cc6)
-    // B-0bd4 U0: the BIRTH road (PI.birthToken) — on Windows one read of the process's own creation time; elsewhere startToken's, as before
+  // B-0bd4 U1 cure (主开发 r6991, K3 in the agent itself): a recorded birth is judged by the ONE judge, never by equality — an
+  // earlier release's 'p' text is read again that release's way (equal = ours; differing = unknown: never dead, never another
+  // process). → 'same' | 'zombie' | 'gone' | 'pid-recycled' | 'unknown' | 'unknown-identity'. A Windows birth ('w') keeps U0's
+  // one read of the process's own creation time (no read = unknown)
+  _birthVerdict(m) {
+    if (!(m && m.childPid > 1 && m.startTime)) return 'unknown-identity';
+    if (String(m.startTime)[0] === 'w') { const b = PI.birthToken(m.childPid); return !b ? 'unknown' : b === m.startTime ? 'same' : 'pid-recycled'; }
+    return PI.tokenVerdict(m.childPid, m.startTime, '');
+  },
+  _childProven(m) { // the identity a signal needs: the start token recorded at spawn, the SAME process now (B-1cc6)
+    // B-0bd4 U0: the BIRTH road — on Windows one read of the process's own creation time; elsewhere the one judge (U1 cure)
     if (!(m && m.childPid > 1 && m.startTime)) return false;
-    const birth = PI.birthToken(m.childPid);
-    this._birthRead.set(m, birth);
-    return birth === m.startTime;
+    const v = this._birthVerdict(m);
+    this._birthRead.set(m, v);
+    return v === 'same' || v === 'zombie';
   },
   _childAlive(m) {
     if (!m || !m.childPid) return false;
@@ -1663,9 +1672,10 @@ const pipeSessions = {
     // B-0bd4 U0: a Windows birth ('w') is read ONLY at a spawn and at a signal (one powershell is half a second): this liveness
     // check — polled by the adopt watcher, the sweep, the listing — is the pid's own (kill 0 above); a signal proves the birth
     if (String(m.startTime || '')[0] === 'w') return true;
-    if (m.startTime) {
-      const cur = pidStartTime(m.childPid);
-      if (cur) return cur === m.startTime;
+    if (m.startTime) {   // B-0bd4 U1 cure (r6991): the one judge — 'unknown' (its pid answers, its birth not comparable now) is ALIVE
+      const v = this._birthVerdict(m);
+      if (v === 'same' || v === 'zombie' || v === 'unknown') return true;
+      if (v === 'gone' || v === 'pid-recycled') return false;
     }
     const c = pidCmdline(m.childPid);
     if (c === '') return true; // cannot verify (no /proc, ps failed) — assume
@@ -1826,7 +1836,7 @@ const pipeSessions = {
     if (this._childAlive(m) || this._answered.has(m)) {
       // B-1cc6: _childAlive may answer from a legacy cmdline match or "cannot verify — assume"; a SIGNAL needs the
       // spawn-recorded start token to match NOW. A meta without one (an older daemon wrote it) is reported, never killed.
-      if (!this._childProven(m)) { const b = this._birthRead.get(m); log('kill ' + sid + ': pid ' + m.childPid + ' — ' + PI.UNPROVABLE + ' — not signalled'); out = { ok: false, why: !m.startTime ? 'unprovable' : b ? 'recycled' : 'unread', pid: m.childPid }; }
+      if (!this._childProven(m)) { const b = this._birthRead.get(m); log('kill ' + sid + ': pid ' + m.childPid + ' — ' + PI.UNPROVABLE + ' — not signalled'); out = { ok: false, why: !m.startTime ? 'unprovable' : b === 'pid-recycled' ? 'recycled' : 'unread', pid: m.childPid }; }   // U1 cure: only the judge's «another process» is «recycled»
       else {
         try { process.kill(m.childPid, 'SIGTERM'); out = { ok: true }; } catch { out = { ok: false, why: 'gone' }; }
         // the second step only while that pid still lives (its liveness first: no second birth read for a process already gone)
@@ -1895,7 +1905,8 @@ const mergedState = async (sid) => {
     if (!km || typeof km !== 'object') return 'unknown';
     if (km.exited !== undefined) return 'ended';
     // alive only while its keeper IS alive (its recorded birth); a keeper that died without writing «exited» (a kill, a reboot) is unknown — aged out
-    return Number(km.keeperPid) > 1 && km.keeperStart && pidStartTime(Number(km.keeperPid)) === km.keeperStart ? 'alive' : 'unknown';
+    // B-0bd4 U1 cure (r6991): by the one judge — a keeper the release started ('p') is alive when its text read the release's way is equal
+    return Number(km.keeperPid) > 1 && km.keeperStart && PI.tokenVerdict(Number(km.keeperPid), String(km.keeperStart), '') === 'same' ? 'alive' : 'unknown';
   } catch { return 'unknown'; }
 };
 const sweepSettings = () => { machineProbes.sweepMergedSettings(SETTINGS_DIR, { stateOf: mergedState }).catch(() => { }); };

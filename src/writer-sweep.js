@@ -168,7 +168,9 @@ function parseRefused(stdout) {
  *  still write this conversation there — a birthless record whose pid answers, or a birth not read now (`unknown`). → null, or
  *  { code, message, i18n } naming the machine, the pid and what to do. Nothing is signalled; a later Resume sweeps again. */
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
-const SWEEP_BLOCK_KEY = i18nKey('Not resumed: pid {pid} on {machine} may still be writing this conversation — if it runs there, end it, then press Resume again.');
+// U1 cure (the round's should): a birthless record's pid may since belong to ANOTHER program (the machine rebooted, the agent died):
+// the words ask the person to look before ending it — never «end it» of a pid that may be a stranger's
+const SWEEP_BLOCK_KEY = i18nKey("Not resumed: pid {pid} on {machine} may still be writing this conversation — if that pid is this conversation's agent CLI, end it, then press Resume again.");
 function sweepBlock(r, machine) {
   const pid = (r && (r.unproven || [])[0]) || ((r && r.refused) || []).find((x) => x.why === 'unknown')?.pid;
   if (!pid) return null;

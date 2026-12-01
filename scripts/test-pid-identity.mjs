@@ -42,6 +42,10 @@ fs.mkdirSync(path.join(root, 'sys/kernel/random'), { recursive: true });
 fs.writeFileSync(path.join(root, 'sys/kernel/random/boot_id'), 'boot-A\n');
 stat(4242, 'sl) eep', 'S', 1000); // a comm holding ") " — field 22 is counted from the LAST ')'
 stat(4343, 'zomb', 'Z', 2000);
+// B-0bd4 U1 cure (主开发 r6991, the skeptic's should): a stat the kernel REFUSES to give (here a folder in its place: EISDIR, as a
+// full file table answers EMFILE) and a stat line not understood — the judge says unknown, never gone
+fs.mkdirSync(path.join(root, '4646', 'stat'), { recursive: true });
+fs.mkdirSync(path.join(root, '4747'), { recursive: true }); fs.writeFileSync(path.join(root, '4747', 'stat'), 'x\n');
 const noproc = path.join(tmp, 'noproc'); fs.mkdirSync(noproc);
 
 function table(PI, label) {
@@ -56,6 +60,8 @@ function table(PI, label) {
     ['gone', v({ pid: 9999, starttime: 1000, bootId: 'boot-A' }), 'gone'],
     ['rebooted (another bootId)', v({ pid: 4242, starttime: 1000, bootId: 'boot-B' }), 'gone'],
     ['zombie', v({ pid: 4343, starttime: 2000 }), 'zombie'],
+    ['a refused read of its stat (B-0bd4 U1 cure: unknown, never gone)', v({ pid: 4646, starttime: 1000, bootId: 'boot-A' }), 'unknown'],
+    ['a stat line not understood (unknown, never gone)', v({ pid: 4747, starttime: 1000, bootId: 'boot-A' }), 'unknown'],
     ['no starttime (an older build)', v({ pid: 4242 }), 'unknown-identity'],
     ['no /proc, no ps', v({ pid: 4242, lstart: 'Tue Oct 7 01:00:00 2026' }, { procRoot: noproc, ps: () => ({ ran: false }) }), 'unknown'],
     ['no /proc, ps says same', v({ pid: 4242, lstart: 'Tue Oct  7 01:00:00 2026' }, { procRoot: noproc, ps: () => ({ ran: true, state: 'S', lstart: 'Tue Oct 7 01:00:00 2026' }) }), 'same'],
@@ -91,6 +97,22 @@ const mut = editAnchor(src, "if (verdict !== 'same') {", "if (false) {", "src/pr
 fs.writeFileSync(path.join(tmp, 'proc-identity-mutant.js'), mut);
 const m = table(require(path.join(tmp, 'proc-identity-mutant.js')), 'mutant');
 ok(mut !== src && m.bad.some(([n]) => n === 'signal recycled') && m.bad.some(([n]) => n === 'signals sent'), `CONTROL: a copy that kills on a bare pid is RED (${m.bad.map(([n]) => n).join(', ')})`);
+// RED: the release's procfs read in the judge (statRest swallows every error as «no such process»): a refused read is «gone» — the
+// record a door clears on it (the helper server's), a second serve started over one that may still run
+const relJudge = editAnchor(src, `    const r = statOf(rec.pid, opts);
+    if (r === null) return { verdict: 'gone', cur: null };
+    const cur = r && r[1] !== '' && r[1] != null ? Number(r[1]) : NaN;
+    if (!Number.isFinite(cur)) return { verdict: 'unknown', cur: null };
+    if (cur !== Number(rec.starttime)) return { verdict: 'pid-recycled', cur };
+    return { verdict: r[0] === 'Z' ? 'zombie' : 'same', cur };`, [
+  '    const r = statRest(rec.pid, opts);',   // stale-pins: kept — the release's own lines, put back by the control
+  '    const cur = r ? Number(r[19]) : null;',   // stale-pins: kept
+  "    if (cur == null || !Number.isFinite(cur)) return { verdict: 'gone', cur: null };",   // stale-pins: kept
+  "    if (cur !== Number(rec.starttime)) return { verdict: 'pid-recycled', cur };",
+  "    return { verdict: r[0] === 'Z' ? 'zombie' : 'same', cur };"].join('\n'), 'src/proc-identity.js');
+fs.writeFileSync(path.join(tmp, 'proc-identity-release-judge.js'), relJudge);
+const rj = table(require(path.join(tmp, 'proc-identity-release-judge.js')), 'release-judge');
+ok(rj.bad.some(([n, got]) => n.startsWith('a refused read of its stat') && got === 'gone'), `CONTROL: the release's judge reads a refused stat as «gone» — RED (${rj.bad.map(([n, g]) => n + ' → ' + g).join('; ')})`);
 
 // REAL: a live scratch sleep, its record stored with a WRONG starttime ⇒ no signal, one line; the right one ⇒ signalled
 const child = spawn('sleep', ['30'], { stdio: 'ignore' });
@@ -282,7 +304,7 @@ ok(!!MT2 && !MT2.legacyStranger.lived, 'CONTROL: a keeper copy that signals an u
   // r6722 (i): THE RESUME IS REFUSED, answerable where it appears — an unproven writer, or a birth not read now; a recycled pid is not ours
   const b1 = WS.sweepBlock({ swept: [], refused: [], unproven: ['33'] }, 'box-a'), b2 = WS.sweepBlock({ swept: [], refused: [{ pid: '44', why: 'unknown' }], unproven: [] }, 'box-a');
   const b3 = WS.sweepBlock({ swept: ['1'], refused: [{ pid: '22', why: 'pid-recycled' }], unproven: [] }, 'box-a');
-  ok(b1 && b1.code === 'resume-writer-unproven' && b1.message === 'Not resumed: pid 33 on box-a may still be writing this conversation — if it runs there, end it, then press Resume again.' && b1.i18n.key === WS.SWEEP_BLOCK_KEY && b2 && b2.i18n.params.pid === '44' && b3 === null,
+  ok(b1 && b1.code === 'resume-writer-unproven' && b1.message === "Not resumed: pid 33 on box-a may still be writing this conversation — if that pid is this conversation's agent CLI, end it, then press Resume again." && b1.i18n.key === WS.SWEEP_BLOCK_KEY && b2 && b2.i18n.params.pid === '44' && b3 === null,
     `the sweep's refusal names the machine, the pid and what to do; a recycled pid or a swept writer refuses nothing (${b1 && b1.message})`);
 }
 ok(PI.legacyOnce('door-x', 77, () => { }) && PI.legacyOnce('door-x', 77, () => { }) === null, 'legacyOnce: ONE line per (door, pid)');
@@ -528,12 +550,41 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   // tears nothing down; the interrupt's second step is never sent without a birth, said once; each spawn ladder refuses the resume by name
   const W1 = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8'), CC = fs.readFileSync(path.join(REPO, 'src/adapters/claude-code.js'), 'utf8');
   const body = W1.slice(W1.indexOf('const endSessionBody = async (data'), W1.indexOf('const remoteStop = () =>'));
-  const iAsk = body.indexOf('ans = (await dm.killPipeSession(sidSafe)) || null;'), iRef = body.indexOf("if (ans && ans.ok === false && (ans.why === 'unprovable' || ans.why === 'unread')) {"), iRet = body.indexOf("reason: ans.why === 'unprovable' ? 'no-birth' : 'not-read' }); } catch { }\n          return;"), iBridge = body.indexOf('dialBridge?.close(data.sessionId)'), iTear = body.indexOf('if (session.pty) session.pty.kill();');
+  const iAsk = body.indexOf('return (await dm.killPipeSession(sidSafe)) || null;'), iRef = body.indexOf("if (ans && ans.ok === false && (ans.why === 'unprovable' || ans.why === 'unread')) {"), iRet = body.indexOf("reason: ans.why === 'unprovable' ? 'no-birth' : 'not-read' }); } catch { }\n          return;"), iBridge = body.indexOf('dialBridge?.close(data.sessionId)'), iTear = body.indexOf('if (session.pty) session.pty.kill();');
   ok(iAsk > 0 && iRef > iAsk && iRet > iRef && iBridge > iRet && iTear > iBridge, 'the Terminate asks the agent first; an answered refusal replies «not stopped» and returns before the bridge closes or anything is torn down');
+  // U1 cure (the round's should): a press is TWO frames (2.369.16) — they share ONE ask of the agent, and only its asker says a refusal
+  const onePress = (b) => b.includes('const asker = !pre._killAsk;') && b.includes('if (asker) pre._killAsk = (async () => {') && b.includes('try { ans = await asking; } finally { if (pre._killAsk === asking) pre._killAsk = null; }')
+    && /if \(!asker\) \{[^}]*\}\n\s*else if \(ans\.why === 'unprovable'\) notifyKillNoBirth\(nm, where\);/.test(b);
+  const twoAsks = body.replace('const asker = !pre._killAsk;', 'const asker = true;').replace(/if \(!asker\) \{[^}]*\}\n\s*else if/, 'if');   // stale-pins: kept — the U1 tip's road: an ask and a notice per frame
+  ok(onePress(body) && !onePress(twoAsks), 'the two frames of one press share ONE ask of the agent and say a refusal ONCE (its asker); CONTROL: an ask and a notice per frame fails the pin');
   const intr = CC.slice(CC.indexOf('  postInterrupt(session, sessionId, opts = {})'), CC.indexOf('  formatPermissionResponse('));
   ok(intr.includes("if (session._childIdentity) PI.signalIdentity(") && intr.includes('else if (!session._secondStepSaid) {') && !/process\.kill\(/.test(intr) && intr.includes('opts.say(w)'), 'the interrupt: a birth signals by proof; no birth → no SIGINT at all, the withheld step said once');
   const ccRel = CC.replace('else if (!session._secondStepSaid) {', "else if (require('../cli-identity').isCliProcess(session._childPid, 'claude')) { try { " + 'process.kill' + "(session._childPid, 'SIGINT'); } catch { }");
   ok(ccRel !== CC && /process\.kill\(/.test(ccRel.slice(ccRel.indexOf('  postInterrupt('), ccRel.indexOf('  formatPermissionResponse('))), 'CONTROL: the release\'s cmdline rung planted back is a signal in the interrupt — the pin above is RED for it');
+  // THE SAID-ONCE FLAG, DRIVEN (U1 cure, the round's should): the adapter's REAL postInterrupt on a birthless record still streaming at
+  // its 2 s look (the timer run at once): a stop no person pressed (the fallback stop: no `say`) says nothing and leaves the flag; the
+  // person's Stop then says its sentence ONCE; a second Stop says nothing. RED: the U1 tip's flag set before the say is looked for
+  const interrupts = async (ccPath) => {
+    const { ClaudeCodeAdapter } = require(ccPath);
+    const bdir = path.join(tmp, 'interrupt-' + path.basename(ccPath, '.js')); fs.mkdirSync(bdir, { recursive: true });
+    fs.writeFileSync(path.join(bdir, 'sid-i.json'), JSON.stringify({ streaming: true }));
+    const ad = Object.create(ClaudeCodeAdapter.prototype); ad.config = { buffersDir: bdir };
+    const sess = { _childPid: 4242, _turnLive: true, name: 'Alpha' }, said = [];
+    const realST = globalThis.setTimeout, warn = console.warn;
+    globalThis.setTimeout = (fn) => { fn(); return { unref() { } }; }; console.warn = () => { };
+    try {
+      ad.postInterrupt(sess, 'sid-i', {});                                  // the fallback stop: no say
+      ad.postInterrupt(sess, 'sid-i', { say: (w) => said.push(w) });        // the person's Stop
+      ad.postInterrupt(sess, 'sid-i', { say: (w) => said.push(w) });        // and again
+    } finally { globalThis.setTimeout = realST; console.warn = warn; }
+    return said.length;
+  };
+  const nSaid = await interrupts(path.join(REPO, 'src/adapters/claude-code.js'));
+  const relFlag = CC.replace("        if (typeof opts.say === 'function') { session._secondStepSaid = true; try { opts.say(w); } catch { } }", "        session._secondStepSaid = true;\n        try { if (typeof opts.say === 'function') opts.say(w); } catch { }");   // stale-pins: kept — the U1 tip's order, put back by the control
+  const { mutantCopies: MC2 } = await import('./mutant-copy.mjs');
+  const relPath = MC2('pid-identity-cc', REPO).write('src/adapters/claude-code.js', relFlag, 'the flag before the say');
+  const nRel = await interrupts(relPath);
+  ok(nSaid === 1 && relFlag !== CC && nRel === 0, `the withheld second step: a fallback stop (no say) says nothing and leaves the flag; the person's Stop then says it ONCE (${nSaid}); RED: the U1 tip's flag set by the fallback stop — the person's Stop is never told (${nRel})`);
   const lad = ['dial', 'ssh', 'local'].map((n) => [n, fs.readFileSync(path.join(REPO, `src/spawn/${n}.js`), 'utf8')]);
   ok(lad.every(([n, t]) => t.includes('sweepBlock(r, ') && /if \(sweepRefused\) \{[^\n]*ws\.send\(JSON\.stringify\(\{ type: 'error', reqId: data\.reqId, sessionId: (c\.)?id, \.\.\.sweepRefused \}\)\); return( null)?; \}/.test(t)), 'each spawn ladder (dial, ssh, local) refuses a resume beside an unproven writer by name, and starts nothing');
 }

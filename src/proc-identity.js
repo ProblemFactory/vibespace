@@ -162,9 +162,12 @@ function judge(identity, opts) {
     if (rec.starttime == null || rec.starttime === '' || !Number.isFinite(Number(rec.starttime))) return { verdict: 'unknown-identity', cur: null };
     const boot = bootIdOf(opts);
     if (rec.bootId && boot && rec.bootId !== boot) return { verdict: 'gone', cur: null }; // the box rebooted: that process is gone
-    const r = statRest(rec.pid, opts);
-    const cur = r ? Number(r[19]) : null;
-    if (cur == null || !Number.isFinite(cur)) return { verdict: 'gone', cur: null };
+    // B-0bd4 U1 cure (主开发 r6991, the skeptic's should): the reader's own split — gone ONLY when /proc has no such pid (ENOENT /
+    // ESRCH); a refused or failed read (a full file table) or a line not understood is unknown, never gone (a record is never cleared on it)
+    const r = statOf(rec.pid, opts);
+    if (r === null) return { verdict: 'gone', cur: null };
+    const cur = r && r[1] !== '' && r[1] != null ? Number(r[1]) : NaN;
+    if (!Number.isFinite(cur)) return { verdict: 'unknown', cur: null };
     if (cur !== Number(rec.starttime)) return { verdict: 'pid-recycled', cur };
     return { verdict: r[0] === 'Z' ? 'zombie' : 'same', cur };
   }

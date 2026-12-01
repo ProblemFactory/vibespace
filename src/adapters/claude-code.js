@@ -527,11 +527,12 @@ class ClaudeCodeAdapter extends BackendAdapter {
       if (session._childIdentity) PI.signalIdentity(session._childIdentity, 'SIGINT', { what: `the interrupt of ${sessionId}` }); // a refusal is journalled once by name
       else if (!session._secondStepSaid) {
         // B-0bd4 U1: a record with NO birth is never signalled — the person's Stop keeps its FIRST road (the control_request already
-        // sent); the withheld second step is said ONCE for this conversation, where the Stop was pressed (and in the journal)
-        session._secondStepSaid = true;
+        // sent); the withheld second step is said ONCE for this conversation, where the Stop was pressed (and in the journal).
+        // U1 cure (the round's should): «said» only when a press SAID it — a stop no person pressed (the fallback stop passes no
+        // `say`) is journalled and leaves the person's next Stop its one sentence
         const w = PI.secondStepWords(session.name || sessionId);
         console.warn(`[interrupt] ${sessionId}: pid ${session._childPid} — no recorded birth, the second step (SIGINT) not sent`);
-        try { if (typeof opts.say === 'function') opts.say(w); } catch { }
+        if (typeof opts.say === 'function') { session._secondStepSaid = true; try { opts.say(w); } catch { } }
       }
     };
     session._interruptTimer = setTimeout(() => {

@@ -497,11 +497,17 @@ function registerWsHandler(wss, ctx) {
       if (askDm) {
         const sidSafe = String(pre.keeperSid || data.sessionId).replace(/[^\w-]/g, '');
         let ans = null;
-        try { const dm = await askDm(); ans = (await dm.killPipeSession(sidSafe)) || null; } catch (e) { console.warn('[session] terminate: the agent could not be asked first:', e.message); }
+        // U1 cure (the round's should): ONE ask a press — the page sends a press as two frames (the id-resolving one once, the
+        // acknowledged one re-sent; 2.369.16), and both meet here: the second waits on the first's ask, and only the asker SAYS a refusal
+        const asker = !pre._killAsk;
+        if (asker) pre._killAsk = (async () => { try { const dm = await askDm(); return (await dm.killPipeSession(sidSafe)) || null; } catch (e) { console.warn('[session] terminate: the agent could not be asked first:', e.message); return null; } })();
+        const asking = pre._killAsk;
+        try { ans = await asking; } finally { if (pre._killAsk === asking) pre._killAsk = null; }
         if (ans && ans.ok === false && (ans.why === 'unprovable' || ans.why === 'unread')) {
           const nm = pre.name || sidSafe;
-          console.warn(`[session] terminate ${data.sessionId} on ${where}: REFUSED by the agent (${ans.why}${ans.pid ? ', pid ' + ans.pid : ''}) — nothing signalled, the conversation stays listed`);
-          if (ans.why === 'unprovable') notifyKillNoBirth(nm, where);
+          if (asker) console.warn(`[session] terminate ${data.sessionId} on ${where}: REFUSED by the agent (${ans.why}${ans.pid ? ', pid ' + ans.pid : ''}) — nothing signalled, the conversation stays listed`);
+          if (!asker) { /* the same press's second frame: answered below, said once by its asker */ }
+          else if (ans.why === 'unprovable') notifyKillNoBirth(nm, where);
           else { const w = PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${where}:${nm}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }
           try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: false, reason: ans.why === 'unprovable' ? 'no-birth' : 'not-read' }); } catch { }
           return;
