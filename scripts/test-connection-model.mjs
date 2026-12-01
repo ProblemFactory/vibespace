@@ -37,14 +37,16 @@ function edit(text, from, to, file) {
 const J = JSON.stringify;
 const dirOf = (n) => { const d = path.join(ROOT, n); fs.mkdirSync(d, { recursive: true }); return d; };
 
-// THE STAND-IN (law ②): a made-up tool and a made-up host — no real tool, vendor, cluster, host or person anywhere
+// THE STAND-IN (law ②; 主开发 r6815): a made-up tool, a made-up host, and EVERY word of it an invention that carries the stand-in's
+// mark — its verbs, flags, field names, the approval line's words, its plain name — so no word of any real tool's output can sit in
+// this tracked file (leg ① judges the stand-in too: an unmarked word is red)
 const HOST = 'gate.example.test';
 const DECL = Object.freeze({
   label: 'Stand-in gate', command: 'vs-standin-gate',
-  verbs: { status: ['whoami', '--json'], signIn: ['login', '--no-browser'], renew: ['approve', '--wait'], afterSignIn: [['sync']] },
-  statusReading: { signedIn: { fields: ['person', 'session'] }, signedOut: { exits: [3] }, expiresAt: { field: 'until', unit: 'iso' }, account: 'person', pendingLink: 'approve_at' },
-  approvalLine: { before: 'vs-standin-gate: approval needed:', codeWord: 'code' },
-  approvalHost: HOST, env: ['VS_STANDIN_PROFILE'],
+  verbs: { status: ['standin-state', '--standin-object'], signIn: ['standin-enter', '--standin-quiet'], renew: ['standin-refresh', '--standin-hold'], afterSignIn: [['standin-pull']] },
+  statusReading: { signedIn: { fields: ['standin_holder', 'standin_ticket'] }, signedOut: { exits: [3] }, expiresAt: { field: 'standin_until', unit: 'iso' }, account: 'standin_holder', pendingLink: 'standin_confirm' },
+  approvalLine: { before: 'vs-standin-gate: kindly confirm the stand-in at', codeWord: 'standinkey' },
+  approvalHost: HOST, env: ['VS_STANDIN_SHELF'],
 });
 const decl = (o = {}) => JSON.parse(J({ ...DECL, ...o }));
 
@@ -79,10 +81,16 @@ function typedOf(src) {
 const MODEL = read('src/connection-model.js');
 const t1 = typedOf(MODEL);
 ok(!t1.words.length && !t1.periods.length, `① every word literal of src/connection-model.js is its own vocabulary and no number is a period (${literalsOf(MODEL).strs.length} strings, ${literalsOf(MODEL).nums.length} numbers read)`, t1);
-{ const planted = edit(MODEL, "const KIND = 'cli-login';\n", "const KIND = 'cli-login';\nconst PLANT_VERB = 'whoami';\nconst PLANT_PERIOD = 604800;\n", 'src/connection-model.js');
+{ const planted = edit(MODEL, "const KIND = 'cli-login';\n", "const KIND = 'cli-login';\nconst PLANT_VERB = 'plantedverb';\nconst PLANT_PERIOD = 604800;\n", 'src/connection-model.js');
   const tp = typedOf(planted);
-  ok(tp.words.includes('whoami') && tp.periods.includes(604800), '① RED: a verb word and a week of seconds planted in a copy of the model are each found by name', tp); }
-ok(CM.readStatus(decl(), { exit: 0, stdout: J({ person: 'p', session: 's' }) }).expiresAt === null && CM.readStatus(decl({ statusReading: { ...DECL.statusReading, expiresAt: null } }), { exit: 0, stdout: J({ person: 'p', session: 's', until: '2026-12-08T00:00:00Z' }) }).expiresAt === null,
+  ok(tp.words.includes('plantedverb') && tp.periods.includes(604800), '① RED: a verb word and a week of seconds planted in a copy of the model are each found by name', tp); }
+/** law ① over the suite's OWN stand-in (主开发 r6815): every word of its declaration is an invention carrying the stand-in's mark
+ *  («standin», «stand-in»), the stand-in host, or the model's own vocabulary — an unmarked word is red by name */
+const unmarkedOf = (decl0) => { const out = []; const walk = (v) => { if (typeof v === 'string') { const w = v.toLowerCase().replace(/-/g, ''); if (/[a-z]/.test(w) && !w.includes('standin') && !/(?:^|\.)example\.test$/.test(w) && !VOCAB.has(v)) out.push(v); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); }; walk(decl0); return out; };
+{ const u0 = unmarkedOf(DECL), uP = unmarkedOf({ ...DECL, verbs: { ...DECL.verbs, status: ['plainverb', '--standin-object'] } });
+  ok(u0.length === 0, `① the stand-in speaks only invented words: every word of its declaration carries the stand-in's mark (verbs, flags, field names, the approval line, the plain name)`, u0);
+  ok(J(uP) === J(['plainverb']), '① RED: an unmarked verb planted in a copy of the stand-in is found by name', uP); }
+ok(CM.readStatus(decl(), { exit: 0, stdout: J({ standin_holder: 'p', standin_ticket: 's' }) }).expiresAt === null && CM.readStatus(decl({ statusReading: { ...DECL.statusReading, expiresAt: null } }), { exit: 0, stdout: J({ standin_holder: 'p', standin_ticket: 's', standin_until: '2026-12-08T00:00:00Z' }) }).expiresAt === null,
   '① an expiry the answer does not state, or a declaration that names no expiry field, reads null («unknown») — never a computed period');
 
 // ── ② NO REAL NAME: every link host in these files and their fixtures is a stand-in ──
@@ -100,44 +108,44 @@ const standIn = (h) => h === 'example.test' || h.endsWith('.example.test') || /^
 const off2 = [];
 for (const f of FILES2) for (const h of hostsOf(read(f))) if (!standIn(h)) off2.push(`${f}: ${h}`);
 ok(!off2.length && standIn(DECL.approvalHost), `② every link host in ${FILES2.length} files is a stand-in (under .example.test, or a documentation address), and the stand-in's declared host too`, off2);
-{ const plantedHost = 'https:' + '//gate.example' + '.com/approve';   // built in pieces: no literal of this file is itself a link outside the stand-in
+{ const plantedHost = 'https:' + '//gate.example' + '.com/standin-confirm';   // built in pieces: no literal of this file is itself a link outside the stand-in
   const off = hostsOf(`const L = ${J(plantedHost)};\n`).filter((h) => !standIn(h));
   ok(off.length === 1, '② RED: a planted link to a host outside .example.test is found by name', off); }
 
 // ── the declaration ──
 console.log('the declaration');
 const v0 = CM.validateDeclaration(decl());
-ok(v0.ok && v0.row.kind === 'cli-login' && v0.row.approvalHost === HOST && J(v0.row.verbs.afterSignIn) === J([['sync']]) && v0.row.statusReading.expiresAt.unit === 'iso', 'the stand-in declaration validates to a row of declared fields only', v0);
+ok(v0.ok && v0.row.kind === 'cli-login' && v0.row.approvalHost === HOST && J(v0.row.verbs.afterSignIn) === J([['standin-pull']]) && v0.row.statusReading.expiresAt.unit === 'iso', 'the stand-in declaration validates to a row of declared fields only', v0);
 const refusedBy = (o, field) => { const v = CM.validateDeclaration(decl(o)); return !v.ok && v.code === 'bad_declaration' && v.field === field; };
-ok(refusedBy({ command: 'a b' }, 'command') && refusedBy({ command: '/usr/bin/x' }, 'command') && refusedBy({ env: ['VS_STANDIN_TOKEN'] }, 'env') && refusedBy({ approvalHost: 'a.example.test b.example.test' }, 'approvalHost') && refusedBy({ label: 'bad\u0007label' }, 'label') && refusedBy({ verbs: { ...DECL.verbs, status: ['who\nami'] } }, 'verbs.status') && refusedBy({ approvalLine: { before: 'x', codeWord: 'two words' } }, 'approvalLine.codeWord'),
+ok(refusedBy({ command: 'a b' }, 'command') && refusedBy({ command: '/usr/bin/x' }, 'command') && refusedBy({ env: ['VS_STANDIN_TOKEN'] }, 'env') && refusedBy({ approvalHost: 'a.example.test b.example.test' }, 'approvalHost') && refusedBy({ label: 'bad\u0007label' }, 'label') && refusedBy({ verbs: { ...DECL.verbs, status: ['standin\nstate'] } }, 'verbs.status') && refusedBy({ approvalLine: { before: 'x', codeWord: 'two words' } }, 'approvalLine.codeWord'),
   'a multi-word or pathed command, a secret-shaped env name, two hosts, a control character in the label or a verb, a code word of two words: each refused by its field');
 ok(refusedBy({ statusReading: { ...DECL.statusReading, signedOut: { exits: [0] } } }, 'statusReading.signedOut.exits') && refusedBy({ statusReading: { ...DECL.statusReading, expiresAt: { field: 'until', unit: 'days' } } }, 'statusReading.expiresAt.unit') && refusedBy({ extra: 1 }, 'extra'),
   'a zero exit declared as «signed out», an expiry unit outside iso / s / ms, a field no declaration has: each refused by name');
 // r6784 (4): THE RUNTIME FACTS ARE NEVER TAKEN FROM A REQUEST
 for (const k of ['lastReading', 'waiters']) { const v = CM.validateDeclaration({ ...decl(), [k]: k === 'waiters' ? ['c1'] : { signedIn: true } }); ok(!v.ok && v.code === 'runtime_fact' && v.field === k, `r6784 (4): a declaration carrying «${k}» is refused by name (runtime_fact)`, v); }
 { const before = { ...v0.row }, label = CM.validateDeclaration({ label: 'Renamed' }, { existing: before }), cmd = CM.validateDeclaration({ command: 'vs-standin-gate2' }, { existing: before }),
-    verb = CM.validateDeclaration({ verbs: { ...DECL.verbs, status: ['whoami', '--all'] } }, { existing: before }), rule = CM.validateDeclaration({ statusReading: { ...DECL.statusReading, account: 'session' } }, { existing: before }), host = CM.validateDeclaration({ approvalHost: 'gate2.example.test' }, { existing: before });
+    verb = CM.validateDeclaration({ verbs: { ...DECL.verbs, status: ['standin-state', '--standin-all'] } }, { existing: before }), rule = CM.validateDeclaration({ statusReading: { ...DECL.statusReading, account: 'standin_ticket' } }, { existing: before }), host = CM.validateDeclaration({ approvalHost: 'gate2.example.test' }, { existing: before });
   ok(CM.readingKept(before, label.row) && !CM.readingKept(before, cmd.row) && !CM.readingKept(before, verb.row) && !CM.readingKept(before, rule.row) && CM.readingKept(before, host.row),
     'r6784 (4): an edit of the label (or the approval host) keeps the last reading; of the command, a verb or the reading rule clears it', [label.ok, cmd.ok, verb.ok, rule.ok, host.ok]); }
 
 // ── the reading ──
 console.log('the status reading: signed in = a zero exit AND the declared fields; else the declared exit or «unknown»');
 const RS = (exit, body) => CM.readStatus(v0.row, { exit, stdout: typeof body === 'string' ? body : J(body) });
-const r1 = RS(0, { person: 'p@example.test', session: 's1', until: '2026-12-08T10:00:00Z' }), r2 = RS(0, { person: 'p', session: 's1' }), r3 = RS(0, { person: 'p' }), r4 = RS(3, ''), r5 = RS(1, ''), r6 = RS(0, 'not json'), r7 = CM.readStatus(v0.row, { exit: null, stdout: '' });
+const r1 = RS(0, { standin_holder: 'p@example.test', standin_ticket: 's1', standin_until: '2026-12-08T10:00:00Z' }), r2 = RS(0, { standin_holder: 'p', standin_ticket: 's1' }), r3 = RS(0, { standin_holder: 'p' }), r4 = RS(3, ''), r5 = RS(1, ''), r6 = RS(0, 'not json'), r7 = CM.readStatus(v0.row, { exit: null, stdout: '' });
 ok(r1.signedIn === true && r1.expiresAt === Date.parse('2026-12-08T10:00:00Z') && r1.account === 'p@example.test', 'a zero exit with every declared field: signed in, the expiry from its declared field, the account', r1);
 ok(r2.signedIn === true && r2.expiresAt === null, 'signed in with no expiry field in the answer: the expiry null («unknown»), never a guess', r2);
-ok(r3.signedIn === 'unknown' && /session/.test(r3.why) && r4.signedIn === false && r5.signedIn === 'unknown' && r6.signedIn === 'unknown' && r7.signedIn === 'unknown',
+ok(r3.signedIn === 'unknown' && /standin_ticket/.test(r3.why) && r4.signedIn === false && r5.signedIn === 'unknown' && r6.signedIn === 'unknown' && r7.signedIn === 'unknown',
   'a missing declared field, an undeclared non-zero exit, an answer that is not JSON, no exit at all: «unknown»; the declared exit: signed out', [r3, r4, r5, r6, r7].map((x) => [x.signedIn, x.why]));
-{ const s = CM.validateDeclaration(decl({ statusReading: { ...DECL.statusReading, expiresAt: { field: 'meta.exp', unit: 's' } } })).row;
-  const r = CM.readStatus(s, { exit: 0, stdout: J({ person: 'p', session: 's', meta: { exp: 1796086625 } }) });
+{ const s = CM.validateDeclaration(decl({ statusReading: { ...DECL.statusReading, expiresAt: { field: 'standin_meta.standin_until_s', unit: 's' } } })).row;
+  const r = CM.readStatus(s, { exit: 0, stdout: J({ standin_holder: 'p', standin_ticket: 's', standin_meta: { standin_until_s: 1796086625 } }) });
   ok(r.expiresAt === 1796086625000, 'an expiry declared in seconds under a nested field reads as its instant', r); }
 
 // ── the link verdict: https, no user part, the host AND the port equal (r6784 (3)) ──
 console.log('the link verdict');
 const LV = (url, h = HOST) => CM.linkVerdict(url, { approvalHost: h });
 const lv = {
-  good: LV('https://gate.example.test/approve?c=1'), caseOnly: LV('https://GATE.Example.TEST/approve'), http: LV('http://gate.example.test/approve'), other: LV('https://evil.example.test/approve'),
-  suffix: LV('https://gate.example.test.evil.example.test/'), user: LV('https://gate.example.test@evil.example.test/'), userPart: LV('https://u:p@gate.example.test/'), empty: LV(''), rel: LV('/approve'),
+  good: LV('https://gate.example.test/standin-confirm?c=1'), caseOnly: LV('https://GATE.Example.TEST/standin-confirm'), http: LV('http://gate.example.test/standin-confirm'), other: LV('https://evil.example.test/standin-confirm'),
+  suffix: LV('https://gate.example.test.evil.example.test/'), user: LV('https://gate.example.test@evil.example.test/'), userPart: LV('https://u:p@gate.example.test/'), empty: LV(''), rel: LV('/standin-confirm'),
   port: LV('https://gate.example.test:8443/x'), dflt443: LV('https://gate.example.test:443/x'), dot: LV('https://gate.example.test./x'), addr: LV('https://192.0.2.10/x'),
   withPort: LV('https://gate.example.test:8443/x', 'gate.example.test:8443'), withPortNone: LV('https://gate.example.test/x', 'gate.example.test:8443'), none: CM.linkVerdict('https://gate.example.test/', {}),
 };
@@ -146,6 +154,11 @@ ok(lv.http.code === 'not_https' && lv.other.code === 'another_host' && lv.suffix
   'refused by name: http, another host, a lookalike suffix, a declared host used as a user part (the link\'s host is another), a user part, an empty and a relative link', Object.fromEntries(Object.entries(lv).map(([k, v]) => [k, v.code || 'ok'])));
 ok(lv.port.code === 'another_port' && lv.withPortNone.code === 'another_port' && lv.dot.code === 'another_host' && lv.addr.code === 'another_host' && lv.none.code === 'no_declared_host',
   'r6784 (3): another port of the same name, a trailing dot, an address literal where a name was declared, no declared host: refused', [lv.port.code, lv.withPortNone.code, lv.dot.code, lv.addr.code, lv.none.code]);
+{ const idn = LV('https://gäte.example.test/standin-confirm'), redir = LV('https://evil.example.test/?next=https://gate.example.test/'), redir2 = LV('https://evil.example.test/gate.example.test'), pathOk = LV('https://gate.example.test/evil.example.test');
+  ok(idn.code === 'another_host' && redir.code === 'another_host' && redir2.code === 'another_host' && pathOk.ok === true,
+    'an internationalised name (its punycode is another host), a redirect-looking query or path naming the declared host on another host: refused; a path naming another host on the declared host is the declared host', [idn.code, redir.code, redir2.code, pathOk.ok]); }
+{ const portless = M.load('src/connection-model.js', edit(MODEL, "  if ((wantPort ? wantPort[1] : '') !== port) return", "  if (false) return", 'src/connection-model.js'), 'portless');
+  ok(portless.linkVerdict('https://gate.example.test:8443/x', { approvalHost: HOST }).ok === true, 'RED: with the port compare out of a copy of the model, another port of the same name is admitted (the port legs above can fail)'); }
 ok(CM.useLine({ at: 1, conversation: 'c1', connection: 'cn-0123456789ab', verdict: 'used', head: 'x'.repeat(500), by: 'job' }).head.length === CM.LIMITS.head && CM.useLine({ at: 1, conversation: 'c1', connection: 'cn-0123456789ab', verdict: 'maybe' }) === null && CM.REFUSALS.length === 6,
   'the use line: a cut head, a closed verdict and caller; the six runtime refusals closed');
 
