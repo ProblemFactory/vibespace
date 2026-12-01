@@ -29,7 +29,8 @@
 //      before, and the guard never throws on a call that was there. A condition shaped as a STRING (a literal, a template, a
 //      `+` with one) is never wrapped: that is the swap the guard exists for, and its helper is left, by name, for the call
 //      to be cured first. Every edit is an insertion, so a call inside another call's condition composes.
-//   4. PROVES ITSELF over every file it would write (selfCheck): the line count is unchanged; the text written is the plan
+//   4. PROVES ITSELF over every file it would write (selfCheck): the line count is unchanged but for the import's own line (B-1747), the
+//      import stands among the imports on a line of its own; the text written is the plan
 //      applied, and only inserts; the edited file parses; no edit point lies inside a string, a template's text, a regex or
 //      a comment; every wrapped call reads back from the NEW file's parse with its condition as planned and a boolean by its
 //      operator, and its NAME argument byte-identical with no edit inside it; the census reads every guarded helper as
@@ -326,20 +327,28 @@ export const importStatement = (file = '', name = VERDICT, opts = {}) => importT
 // B-1747 (主开发 r6811 / r6852): WHERE THE FILE's IMPORTS STAND — the START of the line after the last top-level import's line
 // (never an end of line: a line comment's span runs to its newline, and never on another statement's line). A BLANK line there is
 // TAKEN (the import fills it: no line moves); else the import is a new line and every later line moves by one (`addsLine`). A
-// file with no import: the line of its first statement, a blank line just above it taken the same way. Where that line start
-// lies inside a text span (a template or a block comment running on), the import goes right after the last import (or right
-// before the first statement), still opening a line of its own. → { at, text, addsLine, took }
+// file with no import: the line of its first statement, a blank line just above it taken the same way. Where the next line's
+// start lies inside a text span (a template or a block comment running on) or inside a statement that began on the last
+// import's line, the import goes ABOVE the last import's own line (still among the imports, a line of its own); only where
+// that line start is inside a span too does it go right after the last import, the rest of that line after it (`rest`: the
+// self-check then refuses the file by name — one such file is said, never guessed). → { at, text, addsLine, took, rest }
 export function importPlace(src, code, statement) {
   const body = code.ast.body, imps = body.filter((n) => n.type === 'ImportDeclaration');
   const blankAt = (i) => i < src.length && src[i] === '\n' && !code.inside(i);   // an EMPTY line starts at i
+  const inNode = (i) => body.some((n) => n.start < i && i < n.end);   // inside a top-level statement (one begun on the line above)
+  const lineStart = (i) => src.lastIndexOf('\n', i - 1) + 1;
   if (imps.length) {
     const last = imps[imps.length - 1], nl = src.indexOf('\n', last.end);
-    if (nl < 0) return { at: src.length, text: '\n' + statement, addsLine: true, took: false };
+    if (nl < 0) return { at: src.length, text: '\n' + statement, addsLine: true, took: false, rest: false };
     const ls = nl + 1;
-    if (ls >= src.length) return { at: src.length, text: statement + '\n', addsLine: true, took: false };
-    if (code.inside(ls)) return { at: last.end, text: '\n' + statement, addsLine: true, took: false };
-    if (blankAt(ls)) return { at: ls, text: statement, addsLine: false, took: true };
-    return { at: ls, text: statement + '\n', addsLine: true, took: false };
+    if (ls >= src.length) return { at: src.length, text: statement + '\n', addsLine: true, took: false, rest: false };
+    if (!code.inside(ls) && !inNode(ls)) {
+      if (blankAt(ls)) return { at: ls, text: statement, addsLine: false, took: true, rest: false };
+      return { at: ls, text: statement + '\n', addsLine: true, took: false, rest: false };
+    }
+    const above = lineStart(last.start);
+    if (!code.inside(above) && !inNode(above)) return { at: above, text: statement + '\n', addsLine: true, took: false, rest: false };
+    return { at: last.end, text: '\n' + statement, addsLine: true, took: false, rest: true };
   }
   const first = body[0], ls = src.lastIndexOf('\n', first.start - 1) + 1;
   if (ls >= 1 && blankAt(ls - 1) && (ls - 1 === 0 || src[ls - 2] === '\n')) return { at: ls - 1, text: statement, addsLine: false, took: true };
@@ -535,7 +544,7 @@ export function planFile(src, { C, acorn, file = '' }) {
   const needG = res.edits.some((e) => e.kind === 'wrap-open' && e.role === 'gate') && !(ours && ours.gate);
   if ((needV || needG) && code.ast.body.length) {
     const place = importPlace(src, code, importStatement(file, NM, { verdict: needV, gate: needG }));
-    res.edits.push({ at: place.at, len: 0, text: place.text, kind: 'import', addsLine: place.addsLine, took: place.took });
+    res.edits.push({ at: place.at, len: 0, text: place.text, kind: 'import', addsLine: place.addsLine, took: place.took, rest: place.rest });
     res.imported = { verdict: needV ? coerce : null, gate: needG ? gate : null };   // what THIS run imports, under which names
   }
   for (const [d, [kind, where]] of left) res.left.push({ name: d.name, line: d.line, kind, why: kind + where });
@@ -572,13 +581,19 @@ export function selfCheck(src, out, plan, { C, acorn, W = null }) {
   if (code.ok) for (const e of es) if (code.inside(e.at)) why.push(`an edit inside a string, a template's text, a regex or a comment at line ${L(e.at)}`);
   const back = readCode(out, acorn, { spans: false });
   if (!back.ok) { why.push(`the edited file does not parse: ${back.why}`); return { ok: false, why, notes }; }
-  // B-1747: the import OPENS A LINE OF ITS OWN in the text written (a reader of a suite's own import lines — `^import` — sees it)
+  // B-1747: the import OPENS A LINE OF ITS OWN in the text written (a reader of a suite's own import lines — `^import` — sees it),
+  // nothing but a comment after it on that line, and it STANDS AMONG THE IMPORTS: the statement next to it is an import, or the
+  // file holds no other import and it is the first statement
   let importLine = 0;
   if (imp) {
-    const bodyOut = back.ast.body.filter((n) => n.type === 'ImportDeclaration' && /(?:^|\/)check\.mjs$/.test(String(n.source.value)));
-    const mine = bodyOut.find((n) => out.slice(n.start, n.end) === imp.text.replace(/\n/g, ''));
-    const lineStart = mine ? out.lastIndexOf('\n', mine.start - 1) + 1 : -1;
+    const body = back.ast.body, k = body.findIndex((n) => n.type === 'ImportDeclaration' && /(?:^|\/)check\.mjs$/.test(String(n.source.value)) && out.slice(n.start, n.end) === imp.text.replace(/\n/g, ''));
+    const mine = k < 0 ? null : body[k], lineStart = mine ? out.lastIndexOf('\n', mine.start - 1) + 1 : -1, eol = mine ? (out.indexOf('\n', mine.end) + 1 || out.length + 1) - 1 : -1;
+    const others = body.filter((n, j) => j !== k && n.type === 'ImportDeclaration').length;
+    const among = mine && ((k > 0 && body[k - 1].type === 'ImportDeclaration') || (k + 1 < body.length && body[k + 1].type === 'ImportDeclaration') || (others === 0 && k === 0));
+    const after = mine ? out.slice(mine.end, eol).trim() : '';
     if (!mine || out.slice(lineStart, mine.start).trim() !== '') why.push('the import does not open a line of its own');
+    else if (after && !/^(?:\/\/|\/\*)/.test(after)) why.push(`a statement shares the import's line: ${after.slice(0, 40)}`);
+    else if (!among) why.push('the import does not stand among the imports');
     else importLine = added ? out.slice(0, mine.start).split('\n').length : 0;
   }
   // a node's start in `out`: every insertion before it and AT it stands before it
@@ -620,8 +635,8 @@ export function selfCheck(src, out, plan, { C, acorn, W = null }) {
   // (only where a wrap holds a comparison: a top-level one stays outside every wrap by wrapsOf)
   const cmp = (t) => /[<>]/.test(t.replace(/=>/g, ''));
   if (W && es.some((e) => e.kind === 'wrap-open' && cmp(src.slice(e.at, e.pair)))) {
-    const read = (t, aside = 0) => JSON.stringify(W.wallClockFindings(t, { fields: W.productSpanFields ? W.productSpanFields(t) : [] }).map((f) => [aside && f.line > aside ? f.line - 1 : f.line, f.kind, f.boundMs]));   // the gate's own ratchet reads with the product's span fields
-    const was = read(src), now = read(out, importLine);   // B-1747: the import's own new line aside — every other line read where it was
+    const read = (t, aside = 0, rest = false) => JSON.stringify(W.wallClockFindings(t, { fields: W.productSpanFields ? W.productSpanFields(t) : [] }).map((f) => [aside && (rest ? f.line >= aside : f.line > aside) ? f.line - 1 : f.line, f.kind, f.boundMs]));   // `rest`: the old line's rest sits on the import's line   // the gate's own ratchet reads with the product's span fields
+    const was = read(src), now = read(out, importLine, !!(imp && imp.rest));   // B-1747: the import's own new line aside — every other line read where it was
     if (was !== now) why.push(`the wall-clock census reads it otherwise after the edit (${was.slice(0, 60)} → ${now.slice(0, 60)})`);
   }
   return { ok: why.length === 0, why, notes };

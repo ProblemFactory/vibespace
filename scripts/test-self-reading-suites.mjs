@@ -12,14 +12,17 @@
 //   CONTROLS: planted lines the rule must see (each spelling) and must not (another file read relative to this one; a script
 //   excluding itself from a scope by name).
 // The consequences are READ at the dry (主开发 r6852 point 6): the whole fast tier and every suite of ① at the generated tip.
-// In-process: two `git grep` (fixed strings) over the tracked texts; nothing is read whole. Its search words are built in pieces,
-// so this file reads as no self-reader.
+// In-process: three `git grep` over the tracked texts — two by fixed strings (the read calls, the self-bound names), one by a
+// short pattern for the citations (`<name>.mjs:<n>`, `<name>.mjs, line <n>`); nothing is read whole. Its search words are built
+// in pieces, so this file reads as no self-reader. NOT SEEN (said): a read call split across lines, a path in a template literal,
+// a name bound to its own path through another call (path.resolve), and a census that reads EVERY script, itself among them.
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
+import { gitEnvFrom } from './git-env.mjs';
 
 const { ok, report } = checker();
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,15 +31,15 @@ const SCRIPTS = path.join(REPO, 'scripts');
 const SCOPE = new Set([...fs.readdirSync(SCRIPTS).filter((f) => f.endsWith('.mjs')), ...fs.readdirSync(path.join(SCRIPTS, 'lib')).filter((f) => f.endsWith('.mjs')).map((f) => 'lib/' + f)]);
 const SPEC = [':(glob)scripts/*.mjs', ':(glob)scripts/lib/*.mjs'];
 const grep = (args, spec) => {
-  try { return execFileSync('git', ['-C', REPO, 'grep', '-n', ...args, '--', ...spec], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }); }
+  try { return execFileSync('git', ['-C', REPO, 'grep', '-n', ...args, '--', ...spec], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'], env: gitEnvFrom(process.env) }); }
   catch (e) { if (e.status === 1) return ''; throw e; }   // 1 = nothing found
 };
 const rows = (out) => out.split('\n').filter(Boolean).map((l) => { const a = l.indexOf(':'), b = l.indexOf(':', a + 1); return { file: l.slice(0, a), line: Number(l.slice(a + 1, b)), text: l.slice(b + 1) }; });
 
 // ── the rule (PURE): which read calls on a line read THIS file ─────────────────────────────────────────────────────────────
-const CALLS = [['read', 'FileSync('], ['copy', 'FileSync('], ['cp', 'Sync(']].map((p) => p.join(''));
+const CALLS = [['read', 'FileSync('], ['copy', 'FileSync('], ['cp', 'Sync('], ['read', 'File('], ['create', 'ReadStream(']].map((p) => p.join(''));
 const IMU = ['import', 'meta', 'url'].join('.');
-const SELF_ARGS = [`new URL(${IMU})`, `new URL(${IMU}).pathname`, `fileURLToPath(${IMU})`, '__filename', 'process.argv[1]'];
+const SELF_ARGS = [`new URL(${IMU})`, `new URL(${IMU}).pathname`, `fileURLToPath(${IMU})`, '__filename', 'process.argv[1]', ['import', 'meta', 'filename'].join('.')];
 /** the argument text of the call opening at i (balanced parentheses; quotes skipped) */
 function argAt(text, i) {
   let d = 0, q = null;
@@ -139,6 +142,8 @@ for (const [c, why] of Object.entries(CLASSES)) console.log(`    ${c} (${Object.
     `fs.${C2}new URL(${IMU}), copy);`,
     `const me = fs.${R}path.join(REPO, 'scripts/z-planted.mjs'), 'utf8');`,
     `const me = fs.${R}SELF_PATH, 'utf8');`,
+    `const t = await fs.promises.${['read', 'File('].join('')}new URL(${IMU}), 'utf8');`,
+    `const s = fs.${['create', 'ReadStream('].join('')}fileURLToPath(${IMU}));`,
   ];
   const misses = [
     `const other = fs.${R}new URL('../src/x.js', ${IMU}), 'utf8');`,
@@ -168,17 +173,18 @@ const CITERS = {
   'docs/design-harness-settings.zh.md': 'prose',
   'docs/kb-bugfix-invariants.md': 'prose',
   'docs/kb-file-structure.md': 'prose',
+  'scripts/test-jobs-memory-scopes.mjs': 'prose',   // a comment citing a line of scripts/lib/stop-scenes.mjs
 };
-const cites = rows(grep(['-o', '-E', '[a-z0-9-]+\\.mjs:[0-9]+'], ['docs', 'scripts', 'src', 'CLAUDE.md']));
+const cites = rows(grep(['-o', '-E', '-e', '[a-z0-9-]+\\.mjs:[0-9]+', '-e', '[a-z0-9-]+\\.mjs, line [0-9]+'], ['docs', 'scripts', 'src', 'CLAUDE.md']));
 const citing = new Map();
 for (const c of cites) {
-  const name = c.text.slice(0, c.text.lastIndexOf(':'));
+  const name = c.text.replace(/(?::|, line )\d+$/, '');
   if (!SCOPE.has(name) && !SCOPE.has('lib/' + name)) continue;
   if (!citing.has(c.file)) citing.set(c.file, new Set());
   citing.get(c.file).add(c.text);
 }
 const unclassedC = [...citing.keys()].filter((f) => !CITERS[f]).sort(), goneC = Object.keys(CITERS).filter((f) => !citing.has(f)).sort();
-const machine = [...citing.keys()].filter((f) => /\.(json|cjs|mjs|js)$/.test(f) && CITERS[f] !== 'sample');
+const machine = [...citing.keys()].filter((f) => (/\.json$/.test(f) || f.startsWith('scripts/fixtures/')) && CITERS[f] !== 'sample');   // a fixture or a JSON a rule reads (a script's comment is prose)
 ok(unclassedC.length === 0, `② every file citing a script's line has a row (${citing.size} files, ${[...citing.values()].reduce((n, s) => n + s.size, 0)} citations)${unclassedC.length ? ' — UNCLASSED: ' + unclassedC.map((f) => `${f} (${[...citing.get(f)].slice(0, 3).join(', ')})`).join(' · ') : ''}`, unclassedC);
 ok(goneC.length === 0, `② every row still cites one${goneC.length ? ' — NO LONGER CITING (take its row out): ' + goneC.join(', ') : ''}`, goneC);
 ok(machine.length === 0, `② no machine-read file keys a script's line (a fixture or a script that would read one off after a moved line)${machine.length ? ': ' + machine.join(', ') : ''}`, machine);

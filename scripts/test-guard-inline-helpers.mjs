@@ -168,20 +168,24 @@ const PLACE = {
   commented: [lines("import './scratch.mjs';   // §113's order: the first import after node's own", HEAD, HELPER, ...TAIL), 2, false],
   noImportBlank: [lines("// a header, then a blank line", '', HEAD, HELPER, ...TAIL), 2, true],
   noImport: [lines("// a header", HEAD, HELPER, ...TAIL), 2, false],
+  // a statement begun on the last import's line and running on: the import goes ABOVE that line, still among the imports
+  runsOn: [lines("import './scratch.mjs';", "import fs from 'node:fs'; const conf = {", '  k: 1 };', HEAD, HELPER, ...TAIL), 2, false],
 };
 const STATEMENT = "import { verdictOf } from './lib/check.mjs';";
 // ⑫ test-writer-sweep's OWN import reader, taken from that suite's text (the regex literal of its ownImports), never retyped
 const WS_READER = (() => {
   let re = null;
+  const found = [];   // EXACTLY ONE regex literal under its ownImports, or none taken (a second one — a pre-step — fails ⑫ by name)
   try {
     const ast = acorn.parse(fs.readFileSync(path.join(REPO, 'scripts/test-writer-sweep.mjs'), 'utf8'), G0.PARSE_OPTS);
     const walk = (n, mine) => {
-      if (!n || typeof n.type !== 'string' || re) return;
+      if (!n || typeof n.type !== 'string') return;
       if (n.type === 'VariableDeclarator' && n.id && n.id.name === 'ownImports') mine = true;
-      if (mine && n.type === 'Literal' && n.regex) { re = new RegExp(n.regex.pattern, n.regex.flags.includes('g') ? n.regex.flags : n.regex.flags + 'g'); return; }
+      if (mine && n.type === 'Literal' && n.regex) { found.push(n.regex); return; }
       for (const k in n) { const v = n[k]; if (Array.isArray(v)) v.forEach((x) => walk(x, mine)); else if (v && typeof v === 'object' && typeof v.type === 'string') walk(v, mine); }
     };
     walk(ast, false);
+    if (found.length === 1) re = new RegExp(found[0].pattern, found[0].flags.includes('g') ? found[0].flags : found[0].flags + 'g');
   } catch { re = null; }
   return re;
 })();
@@ -235,7 +239,7 @@ function verdicts(G, only = null) {
     return rows.every((r) => r[0]);
   });
   judge('reader', () => {
-    if (!WS_READER) { say.reader = 'test-writer-sweep\'s own import reader (const ownImports, a regex literal) was not found in its text'; return false; }
+    if (!WS_READER) { say.reader = 'test-writer-sweep\'s own import reader (const ownImports, EXACTLY ONE regex literal) was not found in its text'; return false; }
     const got = Object.entries(PLACE).map(([k, [text]]) => [k, wsImports(G.applyEdits(text, plan(text).edits))]);
     say.reader = `test-writer-sweep's OWN import reader (/${WS_READER.source}/) over each edited suite: ${got.map(([k, l]) => `${k} → ${JSON.stringify(l)}`).join(' · ')}`;
     return got.every(([, l]) => l.includes('./lib/check.mjs'));
@@ -472,7 +476,8 @@ const tfPartial = await treeFault(await mutant('red-partial-temp', ['for (const 
 ok(tfPartial.verdict === false, 'RED «the failing file\'s partial temp kept»: a temp is left while the refusal says every temp removed', tfPartial.say);
 const tfRed = await treeFault(await mutant('red-direct-write', ["io.writeFile(p + '.guard-tmp', out); made.push(p);", "io.writeFile(p, out); made.push(p);"]), 'guard-inline-repo-fault-red');
 ok(tfRed.verdict === false, 'RED «each file written in place, no temp first»: a failure at the second file leaves the first one changed', tfRed.say);
-const trRed = await treeRun(mutants['red-twice-5'], 'guard-inline-repo-red');
+const TWICE_RED = Object.keys(mutants).find((k) => k.startsWith('red-twice-'));   // by its key, never its place in REDS (the read of B-1747: a red put in front moved it)
+const trRed = await treeRun(mutants[TWICE_RED], 'guard-inline-repo-red');
 ok(trRed.verdict === false, 'RED «a guard the census cannot read»: the tree run is refused or runs again', `${trRed.say} — ${trRed.logs[1].find((l) => /APPLY|APPLIED/.test(l)) || ''}`);
 console.log('    ' + (trRed.logs[1].find((l) => /APPLY|APPLIED/.test(l)) || '').slice(0, 160));
 

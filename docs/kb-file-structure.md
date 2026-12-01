@@ -17690,7 +17690,7 @@ A stranded `qid` entry (no answer within SETTLE_TTL_MS) is `unanswered`: kept, o
   - a call that hands it a STRING where the condition goes (whole or joined with `+`), or holds a condition in its name slot: a swap, so cure the call first;
   - a call of it inside another call's name argument.
 - **Its own proof (selfCheck), over the text as written:**
-  - the line count is unchanged; the text is the plan applied, and it only inserts; it parses;
+  - the line count is unchanged but for the import's own line (B-1747), which opens a line of its own among the imports; the text is the plan applied, and it only inserts; it parses;
   - no edit point lies inside a string, a template's text, a regex or a comment;
   - every wrapped call reads back from the NEW text's parse as planned, and is a boolean by its operator;
   - its name argument is byte-identical, with no edit inside it;
@@ -17718,7 +17718,7 @@ A stranded `qid` entry (no answer within SETTLE_TTL_MS) is `unanswered`: kept, o
 - **The generator:** scripts/harness-new.mjs's suite skeleton takes `checker()` (no inline helper): test-harness-add-census §5, with its anchored RED.
 - **test-guard-inline-helpers (fast):** fixtures of each shape (an arrow block; a name-first function called above its hoisted definition; two expression arrows; a shadowing parameter and an inner block; plants in a string, a template, a line comment and a block comment; two helpers, one inside the other's condition; a helper that hands its condition back; a clock bound in an && chain) and each call kind. Every guarantee has an ANCHORED mutant of the tool as its RED:
   - the edit applied;
-  - no line moves;
+  - no line moves but the import's own;
   - a name argument is byte-identical;
   - a whole string is never wrapped;
   - plants are told apart, and the self-check refuses an edit inside a string or inside a name;
