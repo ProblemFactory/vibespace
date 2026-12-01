@@ -22,7 +22,7 @@ on:
 jobs:
   fast:
     name: fast ${{ matrix.part }}/2${{ matrix.node != 22 && format(' node {0}', matrix.node) || '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # TWO PARTS (B-7353, lane bl-ci 2026-11-17 — the structural cure the int407 seam below named): `ci.mjs --fast-part i/2`
     # runs one part of the tier, packed by the rows' stated times (fastPartPlan, the heavy shards' LPT; the serial group whole
     # in part 1, the `last` rows — test-fixture-isolation — at the end of EVERY part), so each job holds about half
@@ -240,7 +240,7 @@ jobs:
   # below is the ONE status that reads green/red for the whole tier.
   heavy-shards:
     name: heavy ${{ matrix.shard }}/7${{ matrix.node != 22 && format(' node {0}', matrix.node) || '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
@@ -396,7 +396,7 @@ jobs:
   heavy:
     needs: heavy-shards
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: every heavy shard green
