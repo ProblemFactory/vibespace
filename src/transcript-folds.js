@@ -55,6 +55,10 @@ const spend = (n) => { if (!_page) return; _page.used += n; if (_page.holdMs > 0
 const chunkSize = () => (_page && _page.chunk > 0 ? _page.chunk : _seam.chunk);
 const longBound = () => (_page && _page.long > 0 ? _page.long : _seam.long);
 const more = (pos, size, long = null) => Object.assign(new Error('the fold needs another page'), { code: MORE, pos, size, long });
+// 主开发 r7299 (1): A SHORT READ IS NEVER TAKEN FOR THE WHOLE — every read by position checks its count; a short one (the file shrank or
+// was rewritten while it was read) is «not read»: thrown by name, never a table, a line or a «no needle» made of what came back
+const SHORT = 'ESHORTREAD';
+const short = (what, pos, want, got) => Object.assign(new Error(`a short read of the transcript (${what}: ${got} of ${want} bytes at ${pos}) — not read; it changed while it was read`), { code: SHORT });
 const tooLong = (e) => !!e && (e.code === 'ERR_STRING_TOO_LONG' || e instanceof RangeError);
 
 /** FNV-1a 32 of a string → a file's fold lane: ONE worker a file (law 2) */
@@ -139,7 +143,7 @@ function create({ budget = null } = {}) {
     while (s.scanTo < s.target) {
       if (pageSpent()) throw more(s.scanTo, s.target);
       const n = fs.readSync(fd, b, 0, Math.min(b.length, s.target - s.scanTo), s.scanTo);
-      if (n <= 0) { s.target = s.scanTo; break; }   // the file ended before its stat said: the next ask sees what it is
+      if (n <= 0) { const at = s.scanTo, want = s.target - s.scanTo; drop(s); stats.rebuilt++; throw short('the index', at, want, 0); }   // r7299 (1): the file ended before its stat said — not read (the next ask begins it again)
       const v = n === b.length ? b : b.subarray(0, n);
       for (let i = v.indexOf(10); i !== -1; i = v.indexOf(10, i + 1)) push(s, s.scanTo + i + 1);
       s.scanTo += n; spend(n); stats.bytesRead += n;
@@ -181,13 +185,14 @@ function create({ budget = null } = {}) {
     try {
       if (b0 && a - base >= 0 && e - base <= b0.length) return b0.toString('utf8', a - base, e - base);
       const lb = Buffer.allocUnsafe(len); const got = readFully(fd, lb, a, len); spend(got); stats.bytesRead += got;
+      if (got < len) throw short('a line', a, len, got);   // r7299 (1)
       return lb.toString('utf8', 0, got);
     } catch (err) { if (tooLong(err)) return null; throw err; }
   }
   function hasNeedle(fd, a, len, needles) {
     const b = chunkBuf(), keep = Math.max(...needles.map((x) => x.length)) - 1;
     for (let p = a; p < a + len;) {
-      const n = readFully(fd, b, p, Math.min(b.length, a + len - p)); if (n <= 0) return false;
+      const want = Math.min(b.length, a + len - p), n = readFully(fd, b, p, want); if (n < want) throw short('a long line', p, want, n);   // r7299 (1): never «no needle»
       const v = n === b.length ? b : b.subarray(0, n);
       spend(n); stats.bytesRead += n;
       if (needles.some((x) => v.indexOf(x) !== -1)) return true;
@@ -214,6 +219,7 @@ function create({ budget = null } = {}) {
           f.to = j + 1; continue;
         }
         const L = endOf(j - 1) - a, got = readFully(fd, b, a, L); spend(got); stats.bytesRead += got;
+        if (got < L) throw short('a window of lines', a, L, got);   // r7299 (1): its lines are not walked
         const v = got === b.length ? b : b.subarray(0, got);
         const lines = new Set();
         for (const x of needles) for (let p = v.indexOf(x); p !== -1; p = v.indexOf(x, p + 1)) lines.add(upper(offs, a + p, f.to, j) - 1);
@@ -353,4 +359,4 @@ function turnsIn(list, from = 0, to = Infinity) {
   return { base: lo, turns: list.slice(lo, hi), ...(list.unjudged ? { unjudged: list.unjudged } : {}) };
 }
 
-module.exports = { create, paged, turnsIn, cutFacts, laneOf, hash32, PAGE, DEVICE_PAGE, CHUNK, LONG_LINE, BUDGET, DEVICE_BUDGET, BOUND, FOLD_OPS, MORE, UNJUDGED, CUT_NEEDLES, _setForTest };
+module.exports = { create, paged, turnsIn, cutFacts, laneOf, hash32, PAGE, DEVICE_PAGE, CHUNK, LONG_LINE, BUDGET, DEVICE_BUDGET, BOUND, FOLD_OPS, MORE, SHORT, UNJUDGED, CUT_NEEDLES, _setForTest };

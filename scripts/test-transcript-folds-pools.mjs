@@ -136,7 +136,7 @@ console.log('F8 the hung page');
   const lane = P.lane(FOLDS.laneOf(fp));
   ok(!!err && err.code === 'transcript_reader_restarting' && err.storageHung === true && lane.stats().restarts === 1 && !P._hungOf({ fp }, 'lineRange', 0) && seen.filter((x) => x.fp === fp).length === 1,
     `F8 a page held past its deadline: refused as the STORAGE's (storageHung ${err && err.storageHung}), its lane's worker replaced (${lane.stats().restarts}), the hung memory unwritten, the driver asked no more (${seen.filter((x) => x.fp === fp).length} op)`);
-  const XC = loadAt(CX_PATH, anchored(CX_SRC, 'catch (e) { if (e && e.deadline === true) e.foldPage = true; throw e; }', 'catch (e) { if (e && e.deadline === true && n < 2) { e.foldPage = true; continue; } throw e; }', 'a driver that asks again after a deadline'));
+  const XC = loadAt(CX_PATH, anchored(CX_SRC, 'if (e && e.deadline === true) { e.foldPage = true; throw e; }', 'if (e && e.deadline === true && n < 2) { e.foldPage = true; continue; }', 'a driver that asks again after a deadline'));
   const seen2 = [], P2 = counted(mkPool(SF, 'folds-f8-red', { lineRange: 600 }), seen2); XC._setTranscriptPoolForTest(P2); XC._setPageForTest({ bytes: 16 * KiB, ms: 60000, chunk: 16 * KiB, holdMs: 1500 });
   const fq = fileOf(claudeText(0, 30)); try { await XC.readJsonlLineRangeAsync(fq, 0, 5); } catch { }
   const asks2 = seen2.filter((x) => x.fp === fq).length;

@@ -851,11 +851,18 @@ let _pageForTest = null;
 function _setPageForTest(p) { _pageForTest = p || null; }
 async function foldedCall(pool, op, payload, opts) {
   const page = _pageForTest || (pool.inPlace ? FOLDS.DEVICE_PAGE : FOLDS.PAGE);
-  let put = null;
+  let put = null, shortOnce = false;
   for (let n = 0; ; n++) {
     let r;
     try { r = await pool.call(op, { ...payload, page, ...(put ? { put } : {}) }, n ? { ...(opts || {}), page: true } : opts); }
-    catch (e) { if (e && e.deadline === true) e.foldPage = true; throw e; }
+    catch (e) {
+      if (e && e.deadline === true) { e.foldPage = true; throw e; }   // never asked again after a deadline: the next try is a caller's own
+      // r7299 (1): a short read is «not read» — asked once more (the file changed while it was read), then refused by name (the reader's
+      // refusal, poolRead), never an empty answer
+      if (e && e.code === FOLDS.SHORT && !shortOnce) { shortOnce = true; put = null; continue; }
+      if (e && e.code === FOLDS.SHORT) e.status = 503;
+      throw e;
+    }
     put = null;
     if (r && Array.isArray(r.__turns)) { const t = r.__turns; t.unjudged = r.unjudged; return t; }   // the map's code word rides the list, in-process
     const more = r && r.__foldMore;
@@ -888,7 +895,7 @@ function foldLineJudged({ fp, backend = null, sent = null, line, start, end, kin
   let text;
   try {
     const fd = fs.openSync(fp, 'r');
-    try { const b = Buffer.allocUnsafe(len); let got = 0; while (got < len) { const n = fs.readSync(fd, b, got, len - got, from + got); if (n <= 0) break; got += n; } text = b.toString('utf8', 0, got); }
+    try { const b = Buffer.allocUnsafe(len); let got = 0; while (got < len) { const n = fs.readSync(fd, b, got, len - got, from + got); if (n <= 0) break; got += n; } if (got < len) throw Object.assign(new Error(`a short read of the transcript (a long line: ${got} of ${len} bytes at ${from}) — not read`), { code: FOLDS.SHORT }); text = b.toString('utf8', 0, got); }   // r7299 (1)
     finally { fs.closeSync(fd); }
   } catch (e) { if (e && (e.code === 'ERR_STRING_TOO_LONG' || e instanceof RangeError)) return { line, kind, unjudged: FOLDS.UNJUDGED }; throw e; }
   let rec; try { rec = JSON.parse(text.trim()); } catch { return { line, kind, cand: false }; }   // unparsable: the release's answer (no turn, no cut)

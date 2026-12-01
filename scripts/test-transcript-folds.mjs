@@ -8,7 +8,7 @@
 //   F3 THE TURNS (the release's scan; an append reads its bytes alone)    F4 THE SIGNATURE (new rows: the candidate lines alone, judged again)
 //   F5 THE CUTS (the rows' own facts, by raw needles)                     F6 THE LONG LINE (r7106 (C): its road, kept by line; the code word)
 //   F10 LEAST RECENTLY USED (law 2)   F11 THE BOUND (law 5)   F12 THE DEVICE ROAD (law 4)   F13 THE OLDER AGENT
-//   F14 «fold_more» REACHES NO CALLER (r7106 (1)). The real pool's legs (F7 the honest long pass, F8 the hung page, F9 the shown read, F10's
+//   F14 «fold_more» REACHES NO CALLER (r7106 (1))   F15 A SHORT READ IS NEVER TAKEN FOR THE WHOLE (r7299 (1)). The real pool's legs (F7 the honest long pass, F8 the hung page, F9 the shown read, F10's
 //   one worker a file) are scripts/test-transcript-folds-pools.mjs (heavy: worker threads and placed holds, seconds each)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -315,6 +315,44 @@ console.log('F12 the device road');
   await XD.scanJsonlUserTurnsAsync(fq, 'claude'); spin = false;
   ok(t2 <= 1, `F12 RED CONTROL — the release's in-place road: the whole pass in one turn of the loop (${t2} turns)`);
   C._setPageForTest(null); C._setTranscriptPoolForTest(null);
+}
+
+// ── F15 A SHORT READ IS NEVER TAKEN FOR THE WHOLE (主开发 r7299 (1)) ──
+console.log('F15 a short read');
+{
+  // a PLACED short read: from a byte on, fs.readSync answers nothing (the file cut between its stat and its read), the leg's own files only
+  const realRead = fs.readSync, cuts = new Map();
+  const cutAt = (fp, at) => { cuts.set(fs.realpathSync(fp), at); };
+  const fdPath = (fd) => { try { return fs.readlinkSync(`/proc/self/fd/${fd}`); } catch { return null; } };
+  fs.readSync = function (fd, buf, off, len, pos) {
+    const at = typeof fd === 'number' && cuts.size ? cuts.get(fdPath(fd)) : undefined;
+    if (at != null && typeof pos === 'number') { if (pos >= at) return 0; if (pos + len > at) len = at - pos; }
+    return realRead.call(fs, fd, buf, off, len, pos);
+  };
+  try {
+    const fi = fileOf(claudeText(0, 60)), size = fs.statSync(fi).size; cutAt(fi, Math.floor(size / 2));
+    let e1 = null, t1 = null; try { t1 = FOLDS.create().index(fi); } catch (e) { e1 = e; }
+    const fw = fileOf(claudeText(0, 60)), sw = FOLDS.create(); sw.index(fw); cutAt(fw, Math.floor(fs.statSync(fw).size / 2));
+    let e2 = null, t2 = null; try { t2 = sw.turns(fw, { backend: 'claude', sig: '', cand: () => true, judge: () => null }); } catch (e) { e2 = e; }
+    ok(!!e1 && e1.code === FOLDS.SHORT && !t1 && !!e2 && e2.code === FOLDS.SHORT && !t2, `F15 a short read is «not read»: the index (${e1 && e1.code}) and a fold's walk (${e2 && e2.code}) throw by name — never a table or a list made of half the file`);
+    if (R) { const rel = R.getJsonlLineIndex(fi), whole = (() => { cuts.delete(fs.realpathSync(fi)); return FOLDS.create().index(fi); })(); cutAt(fi, Math.floor(size / 2));
+      ok(rel.totalLines < whole.totalLines, `F15 RED (the release's own index under the same placed cut): it answered a table of ${rel.totalLines} lines for a file of ${whole.totalLines} — half the file taken for the whole`); }
+    // through the reader's driver: asked once more (the file changed while it was read) — answered when the second read is whole; refused
+    // BY NAME when it is short again, never an empty answer
+    const seen = [];
+    C._setTranscriptPoolForTest({ call: async (op, payload) => { seen.push(op); const r = (await TW.runOp(op, payload)).result; return r; } });
+    const fd2 = fileOf(claudeText(0, 60)); cutAt(fd2, Math.floor(fs.statSync(fd2).size / 2));
+    let e3 = null, r3 = null; try { r3 = await C.readJsonlLineRangeAsync(fd2, 0, 5); } catch (e) { e3 = e; }
+    const fd3 = fileOf(claudeText(0, 60)); cutAt(fd3, Math.floor(fs.statSync(fd3).size / 2));
+    const once = { left: 1 }; const real2 = fs.readSync; fs.readSync = function (...a) { const r = real2.apply(fs, a); if (r === 0 && once.left > 0 && cuts.has(fdPath(a[0]))) { once.left--; cuts.delete(fdPath(a[0])); } return r; };
+    let e4 = null, r4 = null; try { r4 = await C.readJsonlLineRangeAsync(fd3, 0, 5); } catch (e) { e4 = e; } finally { fs.readSync = real2; }
+    ok(!r3 && !!e3 && e3.code === 'transcript_reader_restarting' && Array.isArray(r4) && r4.length === 5 && !e4,
+      `F15 through the driver: short twice ⇒ refused by the reader's own name (${e3 && e3.code}), never an empty slab; short once ⇒ asked again and answered whole (${r4 ? r4.length : 0} records)`);
+    const X = codexOver(anchored(anchored(FOLDS_SRC, "if (got < L) throw short('a window of lines', a, L, got);", '', 'a short window taken for read'), "      if (got < len) throw short('a line', a, len, got);   // r7299 (1)\n", '', 'a short line taken for read'));
+    const fx = fileOf(claudeText(0, 60)), XS = X._foldsForTest(); XS.index(fx); cutAt(fx, Math.floor(fs.statSync(fx).size / 2));
+    let ex = null, tx = null; try { tx = X.scanJsonlUserTurns(fx, 'claude'); } catch (e) { ex = e; }
+    ok(!ex && Array.isArray(tx) && tx.length < 60, `F15 RED CONTROL — a short window and a short line taken as read (the release's way): the turn fold answers ${tx ? tx.length : '?'} turns for a conversation of 60${ex ? ` (it threw ${ex.code})` : ''}`);
+  } finally { fs.readSync = realRead; C._setTranscriptPoolForTest(null); }
 }
 
 // ── F14 «fold_more» REACHES NO CALLER (r7106 (1)) ──
