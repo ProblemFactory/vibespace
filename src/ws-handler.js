@@ -635,12 +635,12 @@ function registerWsHandler(wss, ctx) {
             const sshSidSafe = String(session.keeperSid || data.sessionId).replace(/[^\w-]/g, '');
             // B-5ee1: the meta's childPid is signalled only while its recorded birth (agentd's startTime) names
             // it — vs_same_proc, the sh twin; a mismatch prints REFUSED:<pid>:<why> and kills nothing (the keeper
-            // stop prints its own); a birth-less meta prints LEGACY:<pid> and keeps today's rung
+            // stop prints its own); B-0bd4 U1: a birth-less meta whose pid answers prints UNPROVEN:<pid> and is NEVER signalled
             execFile('ssh', [...hosts.sshArgs(h), '--',
               `${PI.procIdentityShellFns()}\nM="$HOME/.vibespace/agentd/state/sessions/${sshSidSafe}.json"; P=$(grep -o '"childPid":[0-9]*' "$M" 2>/dev/null | cut -d: -f2); T=$(sed -n 's/.*"startTime":"\\([^"]*\\)".*/\\1/p' "$M" 2>/dev/null | head -1); `
-              + `if [ -n "$P" ] && [ -n "$T" ] && ! vs_same_proc "$P" "$T"; then case "$VS_SAME_WHY" in pid-recycled|unknown) echo "REFUSED:$P:$VS_SAME_WHY";; esac; P=; fi; [ -n "$P" ] && [ -z "$T" ] && echo "LEGACY:$P"; [ -n "$P" ] && kill $P 2>/dev/null; `
+              + `if [ -n "$P" ] && [ -n "$T" ] && ! vs_same_proc "$P" "$T"; then case "$VS_SAME_WHY" in pid-recycled|unknown) echo "REFUSED:$P:$VS_SAME_WHY";; esac; P=; fi; if [ -n "$P" ] && [ -z "$T" ]; then kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"; P=; fi; [ -n "$P" ] && kill $P 2>/dev/null; `
               + `node "$HOME/.vibespace/bin/vibespace-remote-keeper" stop ${sshSidSafe} 2>/dev/null; `
-              + `sleep 2; [ -n "$P" ] && { [ -z "$T" ] || vs_same_proc "$P" "$T"; } && kill -9 $P 2>/dev/null; true; rm -f "$HOME/.vibespace/bin/.tok-${data.sessionId}"`],
+              + `sleep 2; [ -n "$P" ] && vs_same_proc "$P" "$T" && kill -9 $P 2>/dev/null; true; rm -f "$HOME/.vibespace/bin/.tok-${data.sessionId}"`],
               { env: hosts.sshEnv(), timeout: 15000 }, (err, stdout) => {
                 try { hosts.invalidateDiscovery(session.host); } catch {}
                 try { sayKillWithheld(stdout, h.name, session); } catch {}
@@ -693,14 +693,17 @@ function registerWsHandler(wss, ctx) {
    *  the session is torn down all the same (nothing of VibeSpace's runs there). The journal line names the door. */
   const sayKillWithheld = (stdout, hostName, session) => {
     for (const line of String(stdout || '').split('\n')) {
-      const l = /^LEGACY:(\d+)/.exec(line.trim());
-      if (l) PI.legacyOnce(`ssh kill on ${hostName}`, l[1]);
+      // B-0bd4 U1: a birth-less record whose pid answers — no stop was sent, said at EVERY refusal (r6796 (1)), only what is known
+      const u = /^UNPROVEN:(\d+)/.exec(line.trim());
+      if (u) { const w = PI.noBirthWords((session && session.name) || hostName, hostName); console.warn(`[remote] ssh kill on ${hostName}: pid ${u[1]} — no recorded birth, not signalled`); try { ctx.serverNotice?.(`kill-no-birth:${hostName}:${u[1]}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } continue; }
       const m = /^REFUSED:(\d+):([\w-]+)/.exec(line.trim());
       if (!m) continue;
+      // B-0bd4 U1 (L-mac): «unknown» is a birth NOT READ now (or another rung's) — that process may be ours: never «another process»
+      if (m[2] === 'unknown') { const w = PI.notReadWords((session && session.name) || hostName, hostName); console.warn(`[remote] ssh kill on ${hostName}: pid ${m[1]} — its birth not read, not signalled`); try { ctx.serverNotice?.(`kill-not-read:${hostName}:${m[1]}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } continue; }
       const when = session && session.createdAt ? new Date(session.createdAt).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'earlier';
       const w = PI.withheldWords((session && session.name) || hostName, m[1], when);
       console.warn(`[remote] ssh kill on ${hostName}: pid ${m[1]} — ${m[2]}, not signalled`);
-      try { ctx.serverNotice?.(`kill-withheld:${hostName}:${m[1]}`, w.text, { level: 'warn', i18n: w.i18n }); } catch { }
+      try { ctx.serverNotice?.(`kill-withheld:${hostName}:${m[1]}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { }   // r6796 (1): every refusal said
     }
   };
   // the B-f276 remainder's cure: a Terminate while the paired machines cannot be read — the stop there is owed, said by name

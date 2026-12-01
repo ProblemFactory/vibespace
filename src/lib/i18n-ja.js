@@ -16912,4 +16912,5 @@ export default {
   "The restart may be starting. If it does, this page reconnects by itself when it is over.": "再起動が始まっているかもしれません。始まった場合、終わるとこのページは自動で再接続します。",   // row B-079b K6 (lane card-door-in-chat; U4's round, 主开发 r7114 (3)): the «gone» and the road's words, true in each variant
   "The choice could not be confirmed. It may still take effect.": "この選択を確認できませんでした。まだ反映される可能性があります。",   // row B-079b K6 (lane card-door-in-chat; K6's cure, 主开发 r7137): a strip press with no answer in its bound
   'Not resumed: pid {pid} on {machine} may still be writing this conversation — if it runs there, end it, then press Resume again.': '再開していません：{machine} の pid {pid} がまだこの会話を書き込んでいる可能性があります — そこで動いていれば終了してから、もう一度「再開」を押してください。',   // B-0bd4 U1 (lane bl-chat-c, r6722 (i)): the writer sweep refuses a resume beside an unproven writer
+  'No stop was sent to «{name}» on {machine}: its start could not be read — if it still runs there, end it on that machine.': '{machine} の「{name}」に停止は送られていません：起動を読み取れませんでした — まだそこで動いているなら、そのマシンで終了してください。',   // B-0bd4 U1 (lane bl-chat-c): a stop refused — its birth not read
 };

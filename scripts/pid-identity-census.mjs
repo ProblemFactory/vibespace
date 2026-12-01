@@ -18,7 +18,7 @@ import path from 'path';
 import { execFileSync } from 'child_process';
 import { gitEnvFrom } from './git-env.mjs';
 
-export const SITE = /process\.kill\(|\bkill -(?:[0-9A-Z]|\$\{?)|\bpkill\b|\bkillall\b|tail --pid|\['kill'|\('kill'/;
+export const SITE = /process\.kill\(|\bkill -(?:[0-9A-Z]|\$\{?)|\bkill \$\{?[A-Za-z_]|\bpkill\b|\bkillall\b|tail --pid|\['kill'|\('kill'/;   // B-0bd4 U1 (F): + the DASHLESS `kill $P` (a TERM by default) the ssh kill hid behind
 const COMMENT = /^\s*(\/\/|\/?\*|#)/;
 const OP = 'data/bin/vibespace-opencode-op', RK = 'data/bin/vibespace-remote-keeper', CI = 'scripts/ci.mjs', AG = 'src/agentd/agentd.js';
 const RETIRE = 'retire 2026-12-01';
@@ -132,7 +132,10 @@ export const ROWS = [
   // int237: fork-flag-server-side's fork-resumed-parent kill — the pid is the lock the proof step read in the same pass
   ['src/ws-create.js', "try { process.kill(Number(lock.pid), 'SIGKILL'); } catch { }", 'scan', 'captureForkProof\\(', 'a pending fork\'s own CLI holding its parent\'s id (B-8b7b: the lock dir, the ppid walk to its wrapper and lockWrittenByItsPid read in the same proof step, 2 sightings)'],
   ['src/ws-handler.js', "try { process.kill(dpid, 'SIGTERM'); } catch {}", 'scan', 'pidsMatchingCmdline\\(', 'a stale dtach of this socket (cmdline scan, same pass)', 4],
-  ['src/ws-handler.js', 'kill -9 $P 2>/dev/null; true;', 'legacy', 'vs_same_proc "\\$P" "\\$T"', 'a remote session\'s CLI (the ssh kill)', 0, 1, SHWHY],
+  ['src/ws-handler.js', 'kill -9 $P 2>/dev/null; true;', 'identity', 'vs_same_proc "\\$P" "\\$T"', 'a remote session\'s CLI (the ssh kill\'s second step: its birth read again — B-0bd4 U1: a birth-less meta is never signalled)', 0],
+  ['src/ws-handler.js', '[ -n "$P" ] && kill $P 2>/dev/null;', 'identity', 'vs_same_proc "\\$P" "\\$T"', 'the ssh kill\'s TERM (dashless, B-0bd4 U1 (F)): only a P its recorded birth names — a birth-less one is UNPROVEN, never signalled', 0],
+  ['src/mic-install.js', '( sleep "$VS_MIC_WAIT"; kill $pid 2>/dev/null ) & w=$!', 'handle', 'kill $pid', 'the shell\'s own background job ($! of its osascript, the line above) at the wait\'s end — never a recorded pid'],
+  ['src/mic-install.js', 'wait $pid; rc=$?; kill $w 2>/dev/null', 'handle', 'kill $w', 'the shell\'s own timer job ($! the line above) once the wait ended'],
   // lane jobs-memory-bound, acceptance round 5 (the ruling: what a task LEAVES running is stopped at its end): on a rung without a
   // scope, the processes of the wrapper's OWN process group (pgrp = its pid, read off a fresh /proc scan in the same pass, each
   // with its starttime) — the engine's stop of what a service KEPT goes through src/proc-identity.js (no row of its own)

@@ -643,6 +643,13 @@ function noBirthWords(name, machine) {
   const params = { name: String(name || 'VibeSpace'), machine: String(machine || 'this machine') };
   return { text: NO_BIRTH_KEY.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: NO_BIRTH_KEY, params } };
 }
+/** B-0bd4 U1 (L-mac): a stop REFUSED because the birth could not be READ now (or was recorded by another rung) — that process may be
+ *  ours or another's: no stop was sent, why, what to do if it still runs (the no-birth sentence's twin) */
+const NOT_READ_KEY = i18nKey('No stop was sent to «{name}» on {machine}: its start could not be read — if it still runs there, end it on that machine.');
+function notReadWords(name, machine) {
+  const params = { name: String(name || 'VibeSpace'), machine: String(machine || 'this machine') };
+  return { text: NOT_READ_KEY.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: NOT_READ_KEY, params } };
+}
 /** B-0bd4 U0: a device agent's ANSWER to a kill (agentd's kill-pipe-session asked with an id) → what the person who pressed is told:
  *  'stopped' — it ended, or nothing of it runs there (gone / that pid is another process now / no such session); 'no-birth' — REFUSED:
  *  its record holds no birth, never signalled (noBirthWords); 'unconfirmed' — its birth could not be read now, no answer, the link
@@ -701,7 +708,7 @@ module.exports = {
   childTreeOf, keptByChain, hubChain, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
   hasProc, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, reportOnce, startToken,
-  bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, withheldWords, noBirthWords, killAnswerOutcome, legacyOnce,
+  bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, withheldWords, noBirthWords, notReadWords, killAnswerOutcome, legacyOnce,
   wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS, powershellPath, startTokenOf, birthOf, psBirthEnv,
   _resetReported: () => { _reported.clear(); _legacySaid.clear(); },
 };
