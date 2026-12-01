@@ -25,7 +25,8 @@
  * THE CONTRACT (lines 2 to 4 of the unit's ten lines as r6791's delta amended them, stated word for word in U1's line; they never
  * move — a later unit may only ADD optional fields, by a unit of its own, r6775):
  *   TARGET  { id, image?, reason: {en, zh?, ja?}, deadline, paused, appFloor?, minutes?, contact?, callerKey? } — the id is
- *           the generation (lower-case letters, digits, dot, dash; 40 at most); the image a cross-check for the owner only
+ *           the generation (lower-case letters, digits, dot, dash; 40 at most); the image a cross-check for the owner only;
+ *           a reason or a contact of spaces only is refused (r6820)
  *   STAGED  fleet.json `podStaged`: an id, taken from a release's own override layer ONLY
  *   FACTS   { kind: 'cluster'|'local', target, generation: id | null (VIBESPACE_POD_GENERATION; absent or malformed = null:
  *           a pod never built on the road), staged: id | null, app: the running version, store: 'read'|'unread',
@@ -33,8 +34,9 @@
  *   NOTICE  {state, variant}: none · app-first · asked · waiting (variant 'paused' | 'by-hand') · not-placed · done; the names
  *           overdue, announced, restarting, failed are RESERVED for their units, never renamed
  *   READ    {ok: true, state: 'none'} or {ok: true, state: 'done'} and nothing more, or {ok: true, state, variant, target:
- *           {id, image?, reason, deadline, minutes?, contact?}, wish: null | {by: 'person', at}, firstShownAt: ms} — never
- *           appFloor, callerKey, the stamp or a count
+ *           {id, image?, reason, deadline, minutes?, contact?}, wish: null | {by: 'person', at}, firstShownAt: ms | null} — never
+ *           appFloor, callerKey, the stamp or a count; the wish only in waiting; firstShownAt null while no notice that asks
+ *           has stood for the id (always in not-placed) — r6820
  *   FLAG    {v: 1, targetId, firstShownAt, wish: null | {by: 'person'|'quiet', at, nowAnyway?}, laterUntil?, doneAt?,
  *           doneBy?} — 1 KiB at most; it names no release, no version, no image and no value
  *

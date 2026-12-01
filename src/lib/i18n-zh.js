@@ -4862,6 +4862,7 @@ export default {
   "the storage list": "存储列表",
   "the list of port forwards": "端口转发列表",
   "the publish setting of this VibeSpace": "这个 VibeSpace 的发布设置",
+  "the record of the system update of this VibeSpace": "这个 VibeSpace 的系统更新记录",
   "the folder links": "文件夹链接",
   "the messages waiting for agents": "等待代理的消息",
   "the record of messages already handed to agents": "已交给代理的消息记录",

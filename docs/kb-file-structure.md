@@ -558,6 +558,8 @@ src/lib/phone-files.js (lane phone-files-door) — the phone's way to the files:
 src/server/cluster-presets.js fleet.json (lane oauth-relay-one-source) — THE FLEET FACTS: <dir>/fleet.json + override/fleet.json, one object each, merged per FIELD (PURE preset-layers mergeFleet), watched with the rows («relay page changed»), fleet() ⇒ kb-file-structure.md
 src/pod-update-model.js (row B-079b U1, 主开发 r6762) — PURE: the fleet's pod update target (fleet.json podUpdate; malformed = no target), THE ONE state table noticeOf, the read's body viewOf, the presses' REFUSALS, the flag file parseFlag / flagBytes ⇒ kb-file-structure.md
 src/pod-release-wire.js (row B-079b K1, 主开发 r6837 / r6848) — PURE, requires nothing: the wire of a pod's signed call to the fleet's release service — six fields, the ONE signed line, the strict own-fields parse, the order, the 120 s window, the closed replies ⇒ kb-file-structure.md
+src/server/pod-update-engine.js (row B-079b U2) — ORCH: the hub's pod update — the generation read once (VIBESPACE_POD_GENERATION), data/pod-update.json via the store writer and the hold, GET /api/pod-update from memory, consent / withdraw (the flag on disk first), the push ⇒ kb-file-structure.md
+src/image-stamp.js (row B-079b U2) — SHARED: THE one reader of the image stamp's content (/usr/share/vibespace/image.json): one bounded async read → {version} | {unknown: why}; the owner's cross-check only; its twin claude-oat-probe machineKind asks existence only ⇒ kb-file-structure.md
 src/server/integration-store.js fleetRelayUrl (lane oauth-relay-one-source) — THE one reader of the fleet's relay page: fleet.json › env VIBESPACE_OAUTH_RELAY_URL (ONE release, said once at boot) › ''; the channels engine asks it ⇒ kb-file-structure.md
 src/consent-road.js relayOf (lane oauth-relay-one-source) · landingLang/landingUser (lane oauth-landing-words) — the fleet's page (`fleetRelayUrl()`) is the presets' fleet.json through the store, live; the landing in ONE language, the address as typed ⇒ kb-file-structure.md
 deploy/helm/vibespace-user presets.relayUrl (lane oauth-relay-one-source) — the relay page → the override Secret's `fleet` key (oauthRelayUrl = a one-release alias + NOTES WARNING); no env; Deployment identical with/without; test-helm-render L/N ⇒ kb-file-structure.md
@@ -18247,12 +18249,12 @@ This module is the PURE half that every other part reads: the hub's engine (U2),
 **THE TARGET.** fleet.json `podUpdate` (the cluster presets Secret, src/preset-layers.js). It is ONE field: a release's override replaces the cluster's whole, and may carry a whole target for that one release. `parseTarget` reads `{ id, image?, reason: {en, zh?, ja?}, deadline, paused, appFloor?, minutes?, contact?, callerKey? }`:
 - `id` IS THE GENERATION: lower-case letters, digits, dot and dash, at most 40, beginning and ending with a letter or a digit. It stands as an env value and a chart value.
 - `image` is optional: a cross-check for the owner, never the verdict, and never «dev».
-- `reason` has en required, at most 300 characters a language.
+- `reason` has en required, at most 300 characters a language, not spaces only.
 - `deadline` is «YYYY-MM-DDTHH:MM:SSZ» naming a REAL instant: no 30th of February, no 25th hour.
 - `paused` is a boolean.
 - `appFloor` is an application version.
 - `minutes` is 1 to 120.
-- `contact` is at most 120 characters.
+- `contact` is at most 120 characters, not spaces only.
 - `callerKey` is parsed and used by nothing.
 - No control character, line separator, direction override or byte-order mark anywhere.
 A named field of the wrong shape or over its cap is NO target: it is never trimmed. An unknown sub-field is dropped. The reason and the contact are ANOTHER PARTY's text: drawn as text only, never through the dictionary, never toward an agent, never in a journal line (`fleetWords` names the id and open / paused only).
@@ -18281,6 +18283,9 @@ The first row that holds wins:
 **THE READ's BODY.** `viewOf(facts)`, answered by GET /api/pod-update and pushed as `pod-update`:
 - none and done: `{ok: true, state}` and nothing more;
 - any other state: `{ok, state, variant, target: {id, image?, reason, deadline, minutes?, contact?}, wish: null | {by: 'person', at}, firstShownAt}`.
+- any other state: `{ok, state, variant, target: {id, image?, reason, deadline, minutes?, contact?}, wish: null | {by: 'person', at}, firstShownAt: ms | null}`.
+- The wish is present only in waiting: a consent the flag keeps under app-first or not-placed is not in the body.
+- firstShownAt is null while no notice that asks has stood for the id (always in not-placed) — r6820.
 It never carries the appFloor, the callerKey, the stamp, the generation, the staged mark or a count.
 **THE REFUSALS.** The presses' closed list, each code with its status and its English words:
 | Code | Status |
@@ -18380,3 +18385,53 @@ The byte road's cap has its own. The open fails CLOSED with no options or null, 
 - a reply parser without the closed states.
 
 Also: test-architecture's PURE list; src/loop-census.js lead('pod-release') under the interface.
+### src/server/pod-update-engine.js + src/image-stamp.js — THE POD UPDATE ON THE HUB (row B-079b U2, slice 1; 主开发 r6762 / r6772 / r6775; the staged form, r6791 / r6795)
+The hub's half of the fleet's pod update. Every state is the PURE model's (src/pod-update-model.js, U1: its essay above holds the contract).
+**WHERE IT LIVES** (r6772 (a)). It is made by src/server/integrations-wiring.js on the cluster presets reader that wiring installs. Its routes mount with that wiring's, after the sign-in gate, and server.js gains no line. test-auth's route census reads the file, so both presses are driven through the real gate. GET /api/pod-update is a smoke read of the start (scripts/fixtures/boot-sentinel-gets.json).
+**LAW 1.** The kind is the release's own `instanceKindOf`: an instance name or a presets folder makes the cluster kind. On any other instance the engine reads nothing (no generation, no stamp, no store, no family hold), writes nothing, pushes nothing and answers `none` everywhere. On the cluster kind it does the same while no valid target stands.
+**LAW 2: THE GENERATION** (r6791 / r6795).
+- `VIBESPACE_POD_GENERATION`, the template this pod was BUILT from, is read ONCE at create. A malformed one is none: the pod keeps round one's behaviour.
+- «At the target» is the generation's alone. The release's staged mark (`podStaged`) is read live from the presets reader's fleet facts.
+- The name is a row of src/hub-env-knobs.json (test-architecture §113 derives `env.X` reads). It never reaches an agent: src/agent-env.js `agentEnv` drops every `VIBESPACE_*` name its keep list does not hold.
+**THE STAMP** (src/image-stamp.js). This is THE one reader of the stamp's CONTENT, SHARED as a fact about a machine: one async open, at most 4 KiB, closed. It answers `{version}`, or `{unknown: absent | unreadable (code) | oversized | not-json | dev | bad-shape}`.
+- The engine reads it ONCE, for the owner's cross-check only. A pod built for the target's generation, whose target names an image the stamp does not read, says so in ONE journal line.
+- Nothing is drawn, refused or pushed by it, and the read's body never carries it.
+- Its twin, src/claude-oat-probe.js `machineKind`, asks existence only and keeps its pinned line. The suite holds the two paths equal.
+**THE STORE.** data/pod-update.json, the flag (the model's `flagBytes` / `parseFlag`).
+- It is read ONCE at the start, off the loop, through src/store-read.js and the family's hold (src/store-read-hold.js). Torn bytes are kept aside as `pod-update.json.corrupt-…` before the store starts empty. A failed read HOLDS the store: the read says none, every press is refused `store-unread`, and the file is read again on the hold's ladder.
+- It is written ONLY through the store writer: `dirty`, rank 0, with the hold's first landing. That landing is an exclusive create after a «not there» start, and a file that appeared is never written over.
+- Memory is authoritative. The producer refuses while held.
+**THE FIRST-SHOWN STAMP** (r6772 (b)). It is recorded ONCE, the first time the hub itself holds a state that ASKS for an id (app-first, asked, waiting), seen or not.
+- A not-placed notice starts nothing: nothing is offered until the owner stages this release.
+- A read writes nothing.
+- A new id starts a new record, and a wish of another id is dropped.
+**AT THE TARGET.** Generation equal to the target's id, with this id's wish standing: the wish is closed (`doneAt`, `doneBy`). This is a record, never the verdict.
+**THE PRESSES** (law 4). The person's verdict comes first: src/write-origin.js `ownerPageWhy` refuses `bearer` by name, and anything else not on the page as `not-the-page` with the verdict's word. Then, in order:
+1. `none`
+2. `bad-request`
+3. `store-unread`
+4. `not-the-target` (naming the standing id)
+5. `already-there` (consent and withdraw)
+6. `not-placed` (consent)
+7. `app-first` (consent)
+One press runs at a time. LAW 3: the press's flag is STAGED, handed to the writer and waited for (`durable`). Memory takes it, the push goes and the press is answered ONLY when it landed. A write that did not land answers `not-written`, and the next write carries the flag as it was. There is no pressOf: nothing here starts a turn. LAW 5: no turn, delivery, For-you, inbox, setting or agent module is required (a census in the suite). A paused target still takes a consent (r6772 (d), r6795 (a)).
+**THE SEAM** (r6775). `afterConsentLanded` and `afterWithdrawLanded` say what a consent (or a withdraw) does once its flag has LANDED. In this unit they do nothing more. A later unit attaches the start of the rebuild there and nowhere else.
+**THE PUSH** (law 7). `pod-update` carries the read's own body, ONCE on every change of it. A refusal and a read push nothing. There is no synchronous call: create() starts its reads and returns, and a read that never answers leaves the read answering none.
+**LAW 6.** The owner's reason and contact leave the engine only in the read's body and its push. No journal line carries them.
+**THE GATES.** scripts/test-pod-update-engine.mjs is fast and in-process: a loopback express app, a fake presets reader, a writer whose durable answer a leg holds, and the real store writer once. Its red controls:
+- a forced kind;
+- the generation read at every read;
+- the stamp read at every GET;
+- a reader that takes ENOENT for a version;
+- an answer before the disk;
+- an engine without its verdict;
+- a door without the not-placed check;
+- a withdraw that pushes nothing;
+- a read that records the first-shown stamp.
+Census rows:
+- the data-store census (under the law);
+- the store-write census ⑧ (its read and its set-aside site);
+- the mount-reader census (one read each);
+- src/hub-env-knobs.json;
+- test-architecture's SHARED list (src/image-stamp.js);
+- the loop census: the engine under lead('pod-update') (the interface), the stamp reader beside its twin (the conversation, r6772 (c)).

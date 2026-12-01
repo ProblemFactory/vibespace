@@ -1058,6 +1058,7 @@ const STORE_READS = [
   { file: 'src/server/tls.js', store: 'tls/state.json', state: 'answer', mark: /const a = SR\.storeAnswer\(read, \{ valid: isState \}\);/ },
   { file: 'src/server/browser-logins.js', store: 'browser-login-reminders.json', state: 'answer', mark: /const a = SR\.storeAnswer\(read, \{ valid: isLedger \}\);/ },
   { file: 'src/server/cli-registration.js', store: 'cli-registration.json', state: 'answer', mark: /const a = SR\.storeAnswer\(read, \{ valid: isRecord \}\);/ },
+  { file: 'src/server/pod-update-engine.js', store: 'pod-update.json', state: 'answer', mark: /const a = SR\.storeAnswer\(read, \{ parse: parseFlagText \}\); const st = hold\.start\(a\);/ },   // row B-079b U2 (card-door-in-chat): the pod update flag, read once at the start off the loop, held by the family's hold
   { file: 'src/turn-carry.js', store: 'turn-carry-outstanding.json', state: 'answer', mark: /else \{ const a = SR\.storeAnswer\(read, \{ valid: isTable \}\); if \(hold\.start\(a\) === 'data'\) loadRows\(a\.value\); \}/ },   // B-f276 slice hub-own-ledgers (lane bl-scratch): the restart line's table held (src/store-read-hold.js)
   { file: 'src/server/cli-self-measure.js', store: 'cli-self-measure.json', state: 'answer', mark: /const a = SR\.storeAnswer\(\{ text: txt \}, \{ valid: isLedger \}\);\n      if \(a\.state !== 'data'\) \{ readFail = \{ code: 'torn bytes', at: now\(\) \}; hold\.start\(a\); return false; \}/ },   // B-f276 slice hub-own-ledgers (lane bl-scratch): torn bytes kept aside before the ledger reads empty
   { file: 'src/server/window-targets-engine.js', store: 'window-leases.json', state: 'answer', mark: /const a = SR\.storeAnswer\(read, \{ valid: leasesShape \}\); if \(leaseHold\.start\(a\) === 'data'\) applyLeases\(a\.value\);/ },   // lg-recovery (B-f276 slice window-targets, 主开发 r4720): the agents' window holds held (src/store-read-hold.js)
@@ -1124,6 +1125,7 @@ SITES['src/sysinfo.js'] = 1;   // nl-paired (B-f276, r4991): the CPU and memory 
 SITES['src/server/sealed-json.js'] = 1;   // r3334 unit 2 (lane bl-chat-b): dropline-oauth.json's torn bytes, kept aside by the helper
 SITES['src/port-forward.js'] = 1;   // bl-machines-a (r3009, 1 of 2): port-forwards.json's torn bytes, kept aside by the helper
 SITES['src/server/instance-url.js'] = 1;   // bl-machines-a (r3009, 2 of 2): instance-url.json's torn bytes, kept aside by the helper
+SITES['src/server/pod-update-engine.js'] = 1;   // row B-079b U2 (card-door-in-chat): pod-update.json's torn bytes, kept aside by the family's hold
 SITES['src/server/window-targets-engine.js'] = 2;   // lg-recovery (B-f276 slice window-targets, 主开发 r4720): window-leases.json's and window-reach.json's torn bytes, kept aside by the helper
 SITES['src/server/vault-run-door.js'] += 1;   // r5367 (lane lg-vault-env): vault-run-tools.json's torn bytes, kept aside by the helper
 const tokenHit = new Map();   // a text's verdict, once (the controls re-run the census over copies that differ in ONE file)

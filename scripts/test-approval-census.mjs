@@ -544,6 +544,14 @@ const ROWS = [
     a: [decl('the press runs ONE version probe of the binary the keeper already reads (POST /api/browser/floor/check) — nothing the item displays is executed; the item carries its type and no other field')],
     b: [decl('the probe IS the re-check: an answer withdraws the item, a miss leaves it standing')], c: [decl('—')], d: [decl('the words are the keeper\'s own (PURE floorNotice), no peer text')],
     gate: [['scripts/test-browser-probe-ladder.mjs', 'Check again once it answers']] },
+  // row B-079b U2 (lane card-door-in-chat): the pod update notice's Cancel — a person takes back their own consent to a restart
+  { id: 'pod-update-withdraw', surface: 'row B-079b U2 — the pod update notice\'s Cancel: POST /api/pod-update/withdraw {id} takes back the person\'s own consent (the flag on the pod\'s own volume)',
+    doors: [['S', 'src/server/pod-update-engine.js', /^\/api\/pod-update\/withdraw$/]],
+    a: [decl('the press names the target id the page drew; the engine acts on the ONE flag record of that id (data/pod-update.json), the record the read answers from')],
+    b: [decl('re-checked at the press: the id must be the standing target\'s (not-the-target, by name), the store read (store-unread), the pod not at the target (already-there); with no wish standing it answers the same body and writes nothing')],
+    c: [decl('the flag has ONE writer, the engine (one press at a time, staged, then landed on disk before the answer); a bearer is refused by name and no agent route reaches it')],
+    d: [decl('the page draws the owner\'s reason as text only (U1\'s caps refuse control and direction characters); the press carries only the id, of a closed pattern')],
+    gate: [['scripts/test-pod-update-engine.mjs', 'not-the-target, naming the standing id'], ['scripts/test-pod-update-engine.mjs', 'a withdraw with nothing to take back answers the same body']] },
   // lane stream-p1a-transport: a machine desktop window's WebRTC signaling — "answer" / "restart" are WebRTC's words, not an approval
   { id: 'stream-signaling', surface: 'lane stream-p1a-transport — the WebRTC stream\'s signaling: the page\'s SDP answer and an ICE-restart offer for a machine desktop window (nobody is asked anything; the words are the protocol\'s)',
     doors: [['S', 'src/routes/desktop-apps.js', /^\/api\/desktop\/machine-desktop\/stream\/(answer|restart)$/]],

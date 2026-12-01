@@ -4861,6 +4861,7 @@ export default {
   "the storage list": "ストレージの一覧",
   "the list of port forwards": "ポート転送の一覧",
   "the publish setting of this VibeSpace": "この VibeSpace の公開設定",
+  "the record of the system update of this VibeSpace": "この VibeSpace のシステム更新の記録",
   "the folder links": "フォルダーのリンク",
   "the messages waiting for agents": "エージェントを待っているメッセージ",
   "the record of messages already handed to agents": "エージェントに渡したメッセージの記録",

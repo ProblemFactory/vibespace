@@ -634,6 +634,8 @@ const SHARED = new Set(['src/agentd/durable-file.js' /* B-93e7: THE device's one
   // B-460d's remainder: THE nice program's look (fixed system dirs, once per process) — the hub's starts (spawn-priority.js) and
   // the device agent's hello (agentd.js says its answer: nicePath) require the ONE file; fs + path only (the daemon bundles it)
   'src/nice-program.js',
+  /* row B-079b U2 (card-door-in-chat): THE image stamp's one reader of its content (a fact about a machine: /usr/share/vibespace/image.json, one bounded read off the loop); requires node fs and the PURE pod update model */
+  'src/image-stamp.js',
   // lane-pairing verify-r3: THE ONE DOOR of a pairing token (mint / hash / constant-time compare) — node crypto only;
   // the hub's gate + minter and the device's hello share it (the daemon bundles it)
   'src/pairing-token.js',

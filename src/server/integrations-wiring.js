@@ -21,6 +21,9 @@
  * re-asks its adapters), and EVERY client gets the recomputed summary
  * (`cluster-presets-updated`, the 2.309.0 rule: the invalidation entry point
  * pushes the result). The same summary rides `GET /api/integrations`.
+ *
+ * THE POD UPDATE (row B-079b U2): the engine of src/server/pod-update-engine.js is made here, on the same presets reader — its
+ * GET /api/pod-update and its two presses (consent, withdraw) mount with this wiring's routes.
  */
 const integrationStore = require('./integration-store.js');
 const integrationsRoutes = require('../routes/integrations.js');
@@ -45,7 +48,10 @@ function create({ app, dataDir, bcastAll = () => {}, drivePresets = () => [], en
   });
   integrationsRoutes.setup({ getStore: () => store, getPresets: presetsSummary });
   app.use(integrationsRoutes.router);
-  return { store, presets: reader, presetsSummary };
+  // row B-079b U2 (主开发 r6762 / r6772 (a)): THE POD UPDATE — its engine follows THIS reader's fleet field; its read and its two
+  // presses mount here, after the sign-in gate like every route of this wiring, so server.js gains no line
+  const podUpdate = require('./pod-update-engine.js').create({ app, dataDir, presets: reader, env, broadcast: (msg) => bcastAll(msg), log });
+  return { store, presets: reader, presetsSummary, podUpdate };
 }
 
 module.exports = { create };

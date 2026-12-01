@@ -130,6 +130,7 @@ const NOT_HELD = {
 // step leaves it, so that door's words stand (classed so in ①b too)
 const OWN_DOOR = {
   connections_unread: 'row B-2565 U1 (lane bl-tests-chrome): the declared connections\' hold code — no route refuses with it: the owner\'s routes answer store_unreadable carrying the hold\'s own words (src/server/connections-store.js); no page of U1 draws a list of them',
+  pod_update_unread: 'row B-079b U2 (lane card-door-in-chat): the pod update flag held — no route answers this code: the presses refuse with the pod update model\'s own store-unread (src/pod-update-model.js REFUSALS) and the read says none; the family\'s notice names the file by its plain name',
   extract_journal_unread: 'r3333 unit 2: the files page words it by its own code (src/lib/file-explorer-ops.js fsErrorText, zh / ja) — an extraction refused while the journal is held',
   'signin-id-held': 'the data folder\'s own id file (src/auth.js, 主开发 r3336): no route refuses with it — the sign-in page and its 503 word the hold (src/signin-table.js signin-held-id-unread); the family\'s notice names the file by its plain name',
   maintenance_unread: 'r3333 unit 3: an operator\'s POST /api/maintenance (no page sends it) — the answer carries its own words',
@@ -189,6 +190,7 @@ const LEFT_ALONE = [
   ['not', 'a row state, a batch item\'s why or a notice\'s key — no refusal code a route answers (the Vault window\'s unverified mark, the pages batch\'s per-item why, the setting holds\' notice key, the content stores\' `why` words)', ['marks_unread', 'pages-unread', 'setting-holds-unread', 'decision-unread', 'designs-unread', 'labels-unread', 'status-unread']],
   ['not', 'internal to the feedback forwarder (its own outbox, its own retry) — no person\'s route answers it', ['outbox_unread']],
   ['own', 'row B-079b (lane card-door-in-chat): a pod update press refused while its flag file is held — the refusal is the pod update model\'s own (src/pod-update-model.js REFUSALS, the page words it by code); no list hold', ['store-unread']],
+  ['own', 'row B-079b U2 (lane card-door-in-chat): the pod update flag\'s hold (src/server/pod-update-engine.js on the family\'s hold) — its own words; the presses refuse with the model\'s store-unread and the read says none; no list hold', ['pod_update_unread']],
   ['not', 'r4719 (B-f276, said-once-memos): four said-once records held that no route refuses with — a notice said once a hold, a pass that waits, a status that names the hold', ['hook_notice_unread', 'tls_state_unread', 'pending_reminders_unread', 'cli_registration_unread']],
   // r3857 (the moved MG1 chain, lane lg-group-parents): the migration ledger's codes, classed by who reads them
   ['own', 'r3857 (MG1): the migration ledger unread — a result row\'s code; the ledger\'s own For-you item words it in three languages (src/migration-runner.js LEDGER_WORDS), and the vault\'s restore answers its own migration_failed', ['ledger-unread']],

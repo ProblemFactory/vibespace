@@ -532,7 +532,7 @@ async function census(authMod = fresh(AUTH)) {
   const perFile = {}; for (const t of c.gated) { const f = t.replace(/^.*\((.*):\d+\)$/, '$1'); perFile[f] = (perFile[f] || 0) + 1; }
   console.log('    behind the gate: ' + Object.entries(perFile).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${f.replace(/^src\//, '')} ${n}`).join(' · '));
   console.log('    doors: ' + c.doors.map((t) => t.replace(/ \(.*$/, '')).join(' · '));
-  for (const want of ['src/agent-routes.js', 'src/routes/channels.js', 'src/routes/integrations.js', 'src/routes/desktop-apps.js', 'src/routes/browser.js', 'server.js', 'src/auth.js']) ok(c.rows.some((r) => r.file === want), `the census reads ${want}`);
+  for (const want of ['src/agent-routes.js', 'src/routes/channels.js', 'src/routes/integrations.js', 'src/routes/desktop-apps.js', 'src/routes/browser.js', 'server.js', 'src/auth.js', 'src/server/pod-update-engine.js']) ok(c.rows.some((r) => r.file === want), `the census reads ${want}`);
   ok(c.gated.some((t) => /POST \/api\/auth\/set-password/.test(t)) && c.gated.some((t) => /POST \/api\/logout/.test(t)) && c.gated.some((t) => /POST \/api\/login /.test(t)), 'the auth routes are counted behind the gate (login, logout, set-password)');
   const cut = readRepo(AUTH).split('\n').filter((l) => /return res\.status\(403\)\.json\(\{ error: 'cross-site'/.test(l));
   const M = MUT.load(AUTH, readRepo(AUTH).split('\n').filter((l) => !cut.includes(l)).join('\n'), 'census-no-gate');

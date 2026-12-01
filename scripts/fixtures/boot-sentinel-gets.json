@@ -281,6 +281,7 @@
   "/api/plugins/:id/status",
   "/api/plugins/manifests",
   "/api/plugins/manifests/:id/capabilities",
+  "/api/pod-update",
   "/api/port-forwards",
   "/api/port-forwards/relay-files",
   "/api/runtime",
