@@ -273,7 +273,7 @@ ok(!!MT2 && !MT2.legacyStranger.lived, 'CONTROL: a keeper copy that signals an u
   ok(R['ssh:none'].lived && R['ssh:none'].out === `UNPROVEN:${R['ssh:none'].pid}`, `ssh kill, a birth-less meta: UNPROVEN, nothing signalled, the sleep lives (${R['ssh:none'].out})`);
   // RED: the release's LEGACY rung planted back into each shell — it signals the birth-less sleep
   const relSweep = `RID=rid-777\n${editAnchor(WS.sweepSharedLegs(), 'kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"', 'echo "LEGACY:$cpid"; kill -TERM "$cpid" 2>/dev/null && echo "SWEPT:$cpid"', 'src/writer-sweep.js')}`;
-  const relSsh = editAnchor(sshKill, 'if [ -n "$P" ] && [ -z "$T" ]; then kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"; P=; fi;', '[ -n "$P" ] && [ -z "$T" ] && echo "LEGACY:$P";', 'src/ws-handler.js');
+  const relSsh = editAnchor(sshKill, 'if [ -n "$P" ] && [ -z "$T" ]; then kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"; P=; fi;', '[ -n "$P" ] && [ -z "$T" ] && echo "LEGACY:$P";', 'src/ws-handler.js');   // stale-pins: kept
   const [rs, rh] = await Promise.all([shCase('sweep', births.none, relSweep), shCase('ssh', births.none, relSsh)]);
   ok(!rs.lived && !rh.lived, `CONTROL: the release's LEGACY rung signals the birth-less sleep in both shells (sweep ${JSON.stringify(rs.out)}, ssh ${JSON.stringify(rh.out)}) — RED`);
   const pr = WS.parseRefused(`SWEPT:1\nREFUSED:22:pid-recycled\nUNPROVEN:33\nREFUSED:44:unknown\n`);
@@ -474,7 +474,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   const jv = (tok, now) => PI.judge(PI.identityFromToken(4242, tok, ''), { procRoot: noproc2, ps: () => ({ ran: true, state: 'S', lstart: now }) }).verdict;
   const J = [jv('u' + T1, T1), jv('u' + T1, T2), jv('p' + T1, T1), jv('p' + T1, T2), jv('p月 11/30 15:04:51 2026', T1)];
   ok(J.join() === 'same,pid-recycled,same,unknown,unknown', `judge: u=u same · u≠u another process · an older p text equal → same, unequal (another locale or zone) → UNKNOWN, never recycled (${J.join(', ')})`);
-  const lfSrc = editAnchor(src, "return { verdict: rec.lform === 'u' ? 'pid-recycled' : 'unknown', cur: p.lstart };", "return { verdict: 'pid-recycled', cur: p.lstart };", 'src/proc-identity.js');
+  const lfSrc = editAnchor(src, "return { verdict: rec.lform === 'u' ? 'pid-recycled' : 'unknown', cur: p.lstart };", "return { verdict: 'pid-recycled', cur: p.lstart };", 'src/proc-identity.js');   // stale-pins: kept
   fs.writeFileSync(path.join(tmp, 'proc-identity-text-recycled.js'), lfSrc);
   const LF = require(path.join(tmp, 'proc-identity-text-recycled.js'));
   const lfv = LF.judge(LF.identityFromToken(4242, 'p' + T1, ''), { procRoot: noproc2, ps: () => ({ ran: true, state: 'S', lstart: T2 }) }).verdict;

@@ -198,7 +198,7 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
   // the actor pins: the mark is set BEFORE the kill it names (the teardown reads it; the kill case deletes the session late)
   const ACTOR_PINS = [
     ['src/ws-handler.js', "session._exitAsked = { by: 'terminate', at: Date.now() };", ["process.kill(dpid, 'SIGTERM')", 'if (session.pty) session.pty.kill();']],
-    ['src/adapters/claude-code.js', "session._exitAsked = { by: 'interrupt', at: Date.now() };", ["process.kill(session._childPid, 'SIGINT')"]],
+    ['src/adapters/claude-code.js', "session._exitAsked = { by: 'interrupt', at: Date.now() };", ["PI.signalIdentity(session._childIdentity, 'SIGINT'"]],   // B-0bd4 U1: the interrupt's ONE signal (no birth: none at all)
     ['src/server/sysinfo-wiring.js', "markAskedByPid(pid, 'user-signal', { refreshOnly: sig === 'CONT' })", ["process.kill(pid, 'SIG' + sig)"]],
     ['src/routes/sessions.js', "markAskedByPid(pid, 'user-kill')", ["process.kill(pid, 'SIGTERM')"]],
     ['src/ws-create.js', "session._exitAsked = { by: 'fork-resumed-parent', at: Date.now() };", ["process.kill(Number(lock.pid), 'SIGKILL')"]],
