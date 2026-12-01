@@ -507,6 +507,15 @@ function afterCursor(row, before) {
  * count), `next` = the cursor after the last item when more follow it, else null. Rows that moved ABOVE the cursor
  * between two reads are not read again (the broadcast carried them), so a row is never paged twice.
  */
+/** B-f37d C1a (lane bl-scratch, 主开发 r7013 / r7144): ONE PAGE of hot rows and cold candidates (the cold ones read in one batch, each
+ *  {lastAt, key, …}) — after the cursor, by pageOrder, `limit` rows; a key in both: the HOT row wins (the C0 memo's F5 rule 1). DARK:
+ *  nothing calls it yet (C1b's list will), and the page's src/lib/channel-focus.js does not re-export it. */
+function mergePage(hot, cold, before, limit) {
+  const hotKeys = new Set(hot.map((r) => String(r && r.key)));
+  const rows = hot.concat(cold.filter((r) => !hotKeys.has(String(r && r.key)))).filter((r) => afterCursor(r, before));
+  rows.sort(pageOrder);
+  return rows.slice(0, Math.max(0, Math.floor(Number(limit) || 0)));
+}
 function selectPage(items, { before = null, limit = PAGE_ROWS, keep = null, at = (x) => x.lastAt, keyOf = (x) => x.key } = {}) {
   const n = Math.max(1, Math.floor(num(limit)) || PAGE_ROWS);
   const bA = before ? num(before.lastAt) : 0, bK = before ? String(before.key) : '';
@@ -613,7 +622,7 @@ module.exports = {
   ATTENTION_RULES, ATTENTION_PRESETS, attentionPolicy, ruleOn, presetOf, presetSwitches,   // lane attention-policy
   heldOf, statusTag, focusRows, filterRows, firstScreen,
   ATTENTION_MAX, HEAD_ROWS, PAGE_ROWS, PAGE_MAX, QUERY_MAX, candidateOf, judgedTag, judgeCandidate,   // + judgedTag / judgeCandidate: lane decision-attention
-  pageOrder, pageCursor, afterCursor, selectPage, queryOf, textMatches,
+  pageOrder, pageCursor, afterCursor, selectPage, mergePage, queryOf, textMatches,   // + mergePage: B-f37d C1a (dark)
   isInternal, needsOwner, internalBlock,
   selfRead, readAdvance, systemRead,   // + systemRead: B-ef03
   AT_YOU_MAX, mentionsSelf, keepAtYou, atYouOf,   // lane attention-rule-at-you
