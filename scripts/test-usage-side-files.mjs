@@ -7,6 +7,11 @@
 // re-bake). The unreadable file is a PLACED refusal of the read call (fs.readFileSync answers EIO for that one path: in-process, or
 // by a preload in the child), never a mode change; torn bytes are bytes written whole that do not parse. Each RED is the tip's read
 // loaded as a copy and run. No vendor call, no real CLI.
+// NO DISPLAY IN ITS SUBJECT (主开发 r7293, lane bl-ci): each env this suite builds runs cli-env's create(), whose display probe
+// (detectXDisplay) asks `xset q` of every display under /tmp/.X11-unix, synchronously, 1500 ms each; on the first test machine a
+// display that accepts and never answers made every build wait 1.5 s (23 s for the suite, 1 s on the second machine). The
+// models list and its holds have no display in them, so envOf hands create() a resolver that names a MISSING program for the two
+// display tools: the probe is refused at once. The product's own probe is lane hub-loop-stalls' unit (the loop-child census's debt).
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,7 +47,8 @@ const until = async (fact, what, ms = 5000) => { const end = Date.now() + ms; wh
 console.log('§1 the learned models list — the hub writer (src/server/cli-env.js noteModelSeen)');
 const CE_SRC = fs.readFileSync(path.join(REPO, 'src/server/cli-env.js'), 'utf8');
 const CE = require(path.join(REPO, 'src/server/cli-env.js'));
-const envOf = (Mod, root) => { fs.mkdirSync(path.join(root, 'data', 'usage-cache'), { recursive: true }); return Mod.create({ rootDir: root, CLAUDE_CMD_RAW: path.join(root, 'no-claude'), CODEX_CMD_RAW: path.join(root, 'no-codex'), resolveCmd: (c) => c, getOAuthToken: () => { }, usagePollingEnabled: () => false, refreshHarnessModels: () => { }, broadcast: () => { }, getTelemetry: () => null, getPlugins: () => null }); };
+const DISPLAY_TOOLS = ['xset', 'xauth'];   // the display probe's two programs: named missing (the head says why)
+const envOf = (Mod, root) => { fs.mkdirSync(path.join(root, 'data', 'usage-cache'), { recursive: true }); return Mod.create({ rootDir: root, CLAUDE_CMD_RAW: path.join(root, 'no-claude'), CODEX_CMD_RAW: path.join(root, 'no-codex'), resolveCmd: (c) => (DISPLAY_TOOLS.includes(c) ? path.join(root, 'no-' + c) : c), getOAuthToken: () => { }, usagePollingEnabled: () => false, refreshHarnessModels: () => { }, broadcast: () => { }, getTelemetry: () => null, getPlugins: () => null }); };
 const modelsOf = (root) => path.join(root, 'data', 'usage-cache', '__models__.json');
 const idsOf = (f) => { landed(f); return JSON.parse(fs.readFileSync(f, 'utf8')).map((m) => m.id); };
 {
