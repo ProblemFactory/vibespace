@@ -641,6 +641,7 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   const fed = await feed({ state: 'agent', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' }, stillAsk: { id: 'ask-page-1' } });
   const got1 = await p.until('(window.__stillPosts || []).length > 0', 8000);
   const post1 = got1 ? await p.ev(`(() => { const b = window.__stillPosts[0], v = document.querySelector('${WIN} video'); return { id: b.id, host: b.host, key: b.key, streamKey: window.__streamKey, w: b.w, h: b.h, vw: v && v.videoWidth, vh: v && v.videoHeight, state: b.state, visible: b.visible, paused: b.paused, head: (b.png64 || '').slice(0, 11), len: (b.png64 || '').length, ageMs: b.ageMs }; })()`) : null;
+  if (SHOTS && got1) { const b64 = await p.ev('(window.__stillPosts[0] || {}).png64 || ""'); if (b64) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'mac-still-answer.png'), Buffer.from(b64, 'base64')); console.log(`    (PNG ${path.join(SHOTS, 'mac-still-answer.png')})`); } }   // 主开发 r7077: the still the window answered, as the agent gets it
   // r6834 (4): «a paused hand-over answers nothing» by the window's OWN mark, read right after the facts landed (draw is synchronous) — no clock
   const marksOf = (pp) => pp.ev(`(() => { const w = [...window.__app.wm.windows.values()].find((x) => x._handover); return { stills: w ? w._handover.stills : null, posts: (window.__stillPosts || []).length }; })()`);
   const mark1 = await marksOf(p);
@@ -935,7 +936,7 @@ console.log('⑪ ONE WINDOW as the stream: the stats row, 「还原它」 only w
   await p.click(ps[0], ps[1]);
   const said2 = await p.until(`(() => { const s = document.querySelector('${WWIN} .machine-app-say'); return !!s && getComputedStyle(s).display !== 'none' && s.firstChild.textContent === '已停止串流“${CJK}”'; })()`, 10000);
   const rowBack = await p.until(`(() => { const r = document.querySelector('.machine-window-picker .machine-window-row'); return !!r && !r.classList.contains('is-streaming') && r.textContent.includes('串流这个窗口'); })()`, 5000);
-  ok(gateOf(said2) && gateOf(rowBack) && pid2 !== pid1 && gateOf(await untilN(() => !alive(pid2), 4000)) && winHub.facts('win-a').length === 0 && verdictOf(/window source ended: stopped_in_list/.test(agentLog())), '⑪ the picker\'s 「停止」 ends that window\'s stream on the machine (stopped_in_list); the open window says 已停止串流, the row offers 串流这个窗口 again', { said2, rowBack, pid2 });
+  ok(gateOf(said2) && gateOf(rowBack) && pid2 !== pid1 && gateOf(await untilN(() => !alive(pid2), 4000)) && winHub.facts('win-a').length === 0 && verdictOf(await untilN(() => /window source ended: stopped_in_list/.test(agentLog()), 4000)), '⑪ the picker\'s 「停止」 ends that window\'s stream on the machine (stopped_in_list); the open window says 已停止串流, the row offers 串流这个窗口 again', { said2, rowBack, pid2, ended: (agentLog().match(/window source ended:[^\n]*/g) || []).slice(-1)[0] || null });   // 主开发 r7089: the agent writes that line only when the helper AND the encoder have exited — awaited as 「停止串流」's is
   await p.key('Escape', 'Escape', 27);
   // the window's ×
   // lane race-sweep (B-6b74, 3/3 on 2 cpus): the press on 「重新串流」 went to the picker the Escape was still closing — the
