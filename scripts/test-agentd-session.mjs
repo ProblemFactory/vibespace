@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { endDaemonsAndWait } from './scratch.mjs';
+import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 import { agentdBundle, buildPlan, stampPlugin } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -145,7 +146,7 @@ console.log('— daemon death fires onExit on open session handles (attach self-
   // kill the daemon out from under the live session channel (= a self-upgrade
   // re-exec severing attaches — real report: frozen/blank local terminals)
   const dpid = Number(fs.readFileSync(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state', 'agentd.pid'), 'utf8'));
-  process.kill(dpid, 'SIGKILL');
+  endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGKILL');   // B-0bd4 U1: by its own birth record, never the pid file's number
   const t0 = Date.now();
   while (!exited && Date.now() - t0 < 5000) await sleep(100);
   check('mux death fired onExit on the pty handle (reattach path can heal)', exited, '');
@@ -167,6 +168,7 @@ console.log('— daemon death fires onExit on open session handles (attach self-
 // copy of the bundle (the raw `process.env` base) as the control that hands
 // it down.
 console.log('— the daemon is a second holder: a cluster secret in the server env reaches neither the daemon nor its children —');
+const extraRoots = [];   // B-0bd4 U1: each leg's agent root — ended at exit by its own birth record
 const extraDaemons = [];   // pids to SIGTERM at exit (each leg has its own root)
 if (!fs.existsSync('/proc/self/environ')) {
   console.log('  · SKIP: no /proc — the environ assertions need procfs (Linux only)');
@@ -249,7 +251,7 @@ if (!fs.existsSync('/proc/self/environ')) {
   const dm4 = new DeviceManager({ dataDir, bundlePath: bundle, version, nodeModules: path.join(repo, 'node_modules'), log: () => {} });
   dm4.installLocal();
   await dm4.connect();
-  const pid1 = readPid(root1); extraDaemons.push(pid1);
+  const pid1 = readPid(root1); extraDaemons.push(pid1); extraRoots.push(root1);
   const denv1 = fs.readFileSync(`/proc/${pid1}/environ`, 'latin1');
   check('POSITIVE CONTROL: the daemon environ is readable and carries the canary', denv1.includes('VS_CANARY_KEEP=canary-1'));
   check('①  the daemon\'s OWN environ carries neither the name nor the secret (born sanitized)', !denv1.includes('VIBESPACE_INTEGRATION') && !denv1.includes(SECRET));
@@ -277,7 +279,7 @@ if (!fs.existsSync('/proc/self/environ')) {
     const up = await waitFor(() => fs.existsSync(path.join(root, 'state', 'agentd.sock')) && fs.existsSync(path.join(root, 'state', 'agentd.pid')), 8000);
     check(`${tag}: the hand-spawned daemon came up`, up);
     await dmX.connect();
-    const pid = readPid(root); extraDaemons.push(pid);
+    const pid = readPid(root); extraDaemons.push(pid); extraRoots.push(root);
     const denv = fs.readFileSync(`/proc/${pid}/environ`, 'latin1');
     check(`${tag}: FIXTURE CONTROL — this daemon really HOLDS the secret in its own environ`, denv.includes(`VIBESPACE_INTEGRATION_FAKE_APIKEY=${SECRET}`));
     return dmX;
@@ -329,6 +331,7 @@ console.log('— lane device-node-version: the hello says the node the daemon ru
     check(`${tag}: the daemon came up`, up);
     await dmX.connect();
     try { extraDaemons.push(Number(fs.readFileSync(path.join(root, 'state', 'agentd.pid'), 'utf8'))); } catch {}
+    extraRoots.push(root);
     await waitFor(() => seen.length > 0, 3000);
     dmX.stop();
     return seen[0] || null;
@@ -352,7 +355,7 @@ console.log('— lane device-node-version: the hello says the node the daemon ru
 }
 
 // restore version stamp + cleanup
-for (const pid of extraDaemons) { try { process.kill(pid, 'SIGTERM'); } catch {} }
+for (const r of extraRoots) { try { endAgent(path.join(r, 'state'), 'SIGTERM'); } catch {} }   // B-0bd4 U1: by each agent's own birth record
 endDaemonsAndWait(path.join(tmp, 'agentd'));
 // the daemon just got SIGTERM and may still be writing its state files while
 // the recursive rm walks the tree — ENOTEMPTY blocked a push (2.369.109);

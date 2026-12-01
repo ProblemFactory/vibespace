@@ -4,7 +4,7 @@
 "scripts/test-agentd-adopt.mjs": 2,
 "scripts/test-agentd-debts.mjs": 1,
 "scripts/test-agentd-dial.mjs": 3,
-"scripts/test-agentd-session.mjs": 3,
+"scripts/test-agentd-session.mjs": 1,
 "scripts/test-agentd-transfer.mjs": 1,
 "scripts/test-agentd-wired.mjs": 1,
 "scripts/test-agentd-worker-pool.mjs": 1,
