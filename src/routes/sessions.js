@@ -149,7 +149,7 @@ function setup(ctx) {
       try { turns = await transcripts.fullTurnmap(ref, fp); } catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); turns = []; }
       const firstTs = turns.length ? turns[0].ts : 0;
       const lastTs = turns.length ? turns[turns.length - 1].ts : 0;
-      return res.json({ fullTurns: turns, firstTs, lastTs, ...gap });
+      return res.json({ fullTurns: turns, firstTs, lastTs, ...(turns.unjudged ? { unjudged: turns.unjudged } : {}), ...gap });   // E3 (r7106 (C)): a line no road could judge, said by its code word
     }
 
     const count = Math.min(parseInt(req.query.count) || 2000, 8000);

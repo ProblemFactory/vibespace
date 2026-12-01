@@ -77,7 +77,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts 
   // B-9a2e part 1: the ops whose answer draws the person's own rows carry the rows VibeSpace noted for every id the read may consult
   // that the hub can name ({id: rows}, the PURE sent-provenance module's ONE helper sentFor — {} included, so the device never reads
   // an earlier op's rows) to an agent that names 'sent-rows'; an older agent is never sent a field it does not know
-  const SENT_OPS = new Set(['page', 'turnmap', 'searchIndexed', 'gapSlab', 'fullTurnmap']);
+  const SENT_OPS = new Set(['page', 'turnmap', 'searchIndexed', 'gapSlab', 'fullTurnmap', 'folds']);
   // …and when the agent's answer names ids its read consulted with nothing handed (`unhanded` — that op's own: a fork the hub never
   // saw made) that the hub holds rows for and may hand (SP.mayHandMore: linked to this conversation, or never noted for a
   // conversation of another machine), ONE more ask hands them (first: never cut by the cap) and they are remembered for that
@@ -521,6 +521,32 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts 
     return out.ok ? { ok: true, mediaType: out.mediaType, b64: out.b64 } : out;
   }
 
+  // E3 (lane lg-store-writes, 主开发 r7082 / r7106): THE FOLDS of a conversation's transcript (src/transcript-folds.js) — INERT in E3 (their
+  // reader is E4): q.kind 'turnsIn' {from, to} (a range's seed), 'cutsIn' {from}, 'status'. A paired machine's are asked of its agent ONLY
+  // when its hello names 'transcript-folds' — checked HERE, before tryDevice: an older agent is never sent the method; the answer then
+  // says why it has none (`unavailable`), and its reader decides (the hub's own copy, or the cause said)
+  async function agentNames(r, word) {
+    if (!r.host || !hosts?.deviceBounded) return false;
+    try { const dm = await hosts.deviceBounded(r.host, 6000); const caps = (await dm?.connect?.())?.info?.capabilities; return !!(caps && typeof caps.includes === 'function' && caps.includes(word)); }
+    catch { return false; }
+  }
+  async function folds(ref, q = {}) {
+    const r = norm(ref);
+    if (r.host) {
+      if (!(await agentNames(r, 'transcript-folds'))) return { unavailable: 'agent-older' };
+      const viaDev = await tryDevice(r, 'folds', { q });
+      return viaDev || { unavailable: 'device' };
+    }
+    return foldsHere(ref, { q });
+  }
+  /** THE DEVICE'S ANSWER (its agent's transcript-op `folds`) and the hub's own: this machine's file, folded where it is read */
+  async function foldsHere(ref, params = {}) {
+    const r = norm(ref);
+    const fp = await localTranscriptPathAsync(r);
+    if (!fp) return { unavailable: 'no-file' };
+    return require('./adapters/codex.js').transcriptFoldsAsync(fp, r.backend, (params && params.q) || {}, require('./sent-provenance.js').rowsOf(r.sessionId));
+  }
+
   // THE DOORS (B-cd4b, 主开发 r1093): THE MARK IS CONSUMED AT THE DOORS, NEVER INSIDE A ROAD. Every entry this service answers that
   // replies a conversation's history or its facts consumes its bulk mark WHEN IT REPLIES (src/bulk-read.js `replied`), whatever served
   // the reply — the local read, the hub's own copy (a live normalizer holding the whole history), the paired machine, a fallback — so
@@ -533,6 +559,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts 
     rescue: 'a person\'s repair of the file (POST) — it replies what it rewrote; the page then reads the history through a door',
     picture: 'one picture\'s bytes out of a message the page already shows (its history replied first)',
     pictureHere: 'the picture read on this machine (the same)',
+    folds: 'a range\'s seed (turn starts, cut rows) — the range\'s own door replies the history and consumes the mark (E3, inert: E4 reads it)',
+    foldsHere: 'the folds read on this machine (the same)',
     personAsk: 'a person\'s own act (bulk-read personAct) — it reads nothing',
     bulkOf: 'the verdict\'s reader',
   };
@@ -545,7 +573,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts 
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, personAsk, bulkOf };
+  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }

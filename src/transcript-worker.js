@@ -61,6 +61,9 @@ function parseTailLine(line, dropSub) {
 }
 
 function runOp(op, payload = {}) {
+  // E3 (lane lg-store-writes, 主开发 r7082 / r7106): a FOLD op asked with its page (codex.js foldedCall) runs as ONE page — its internal
+  // «more» is an answer the driver asks again, never an error (src/transcript-folds.js paged)
+  if (payload && payload.page && !payload.__paged) return _codex().pagedOp(payload, (p) => runOp(op, p));
   switch (op) {
     case 'boundedParsedPage': {
       // a big tail's records handed back in PAGES (lane resume-all-paced, L2 — measured: ONE structured clone of 68 000 records was
@@ -282,6 +285,12 @@ function runOp(op, payload = {}) {
       // in place, on its own loop, as the release did there (the hub's checkout always has this script)
       if (isMainThread && SHIPPED()) return { result: null };
       return { result: require('./session-store').taskLinesSince(payload.fp, payload.offset || 0) };
+    }
+    case 'folds': { // E3 (主开发 r7106): the transcript's folds — a range's seed (turnsIn), its cut rows (cutsIn), what this worker holds (status)
+      return { result: _codex().transcriptFolds(payload.fp, payload.backend, payload.q || {}, payload.sent || null) };
+    }
+    case 'foldLine': { // E3 (r7106 (C)): ONE long line judged on the release's own road (the general pool's parse; in place on a device)
+      return { result: _codex().foldLineJudged(payload) };
     }
     case '__sleep': { // test hook (deadline/restart path)
       const until = Date.now() + (payload.ms || 1000);

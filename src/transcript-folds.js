@@ -1,0 +1,356 @@
+'use strict';
+// src/transcript-folds.js — E3 «THE WORKER's FOLDS, MADE FIT» (lane lg-store-writes, 主开发 r7082 / r7106; memo-3 §3 E3 and the second
+// skeptic's findings 1–6). A transcript's FOLDS, kept in the memory of ONE worker (the transcript pool's lane `fold` or `fold2`, named
+// by the file: laneOf, below; src/adapters/codex.js passes it as the pool's `laneFor`), extended by the file's appended bytes and
+// never written to any file:
+//  · THE LINE INDEX — each line's first byte, by a raw newline scan (no parse), in a Float64Array grown by doubling; a reader gets
+//    an exact-length view (indexed, `.length` = `totalLines`, as the release's array was)
+//  · THE TURN FOLD — the release's own scan (codex.js scanJsonlUserTurns: its needle, then its judges on those lines alone), kept
+//    with the lines that passed the record test before provenance (`cand`): a new `sent` signature re-judges those lines alone
+//  · THE CUTS — the rows that rewind or compact a conversation (claude last-prompt, compaction, tombstone; codex thread_rolled_back),
+//    found by raw needles, their own facts by line (what a cut strikes stays the normalizer's rule, cutOf / applyRewound: E4's)
+//  · THE ID COLUMN's PLACE (r7106 (B)): built with its first reader (E6/E7), by that reader's lane, in this module — `ids` stays null
+// EVERY PASS IS PAGES (law 1): under a page (`paged`: 64 MiB of bytes or 1 s of work in a fold lane's worker; 4 MiB or 50 ms in place
+// on a device agent) a fold that needs more advances, keeps its cursor and throws FOLD_MORE; the op answers the internal marker
+// `__foldMore`, and the driver (codex.js foldedCall) asks again. Without a page (a synchronous caller) a fold runs to its end, as the
+// release did. A page always moves (one chunk at least), so a pass ends.
+// THE LONG LINE (r7106 (C)): under a page a fold never decodes or parses a line past LONG_LINE. A long line that carries a fold's
+// needle is handed back (`long`) and judged ONCE on the release's own road (the general pool's parse of that one line: codex.js
+// foldLineJudged), its answer kept here by line (a turn's under its rows' signature); a line no road can judge (past the runtime's
+// longest string) is kept as such and said by the code word UNJUDGED in the answer that reaches the map's reader.
+// ONE CACHE (law 2): least recently used, bounded by COUNTED bytes (the typed arrays exactly, the small objects by an estimate); and
+// at each op's end a fold worker's own check of its heap with them (law 5: BOUND). The most recently used file is never evicted: a
+// file whose folds alone pass the budget is kept ALONE and said (`over`), never refused.
+const fs = require('fs');
+const { isMainThread } = require('worker_threads');
+
+const MiB = 1048576;
+const PAGE = Object.freeze({ bytes: 64 * MiB, ms: 1000 });        // a fold op in a fold lane's worker
+const DEVICE_PAGE = Object.freeze({ bytes: 4 * MiB, ms: 50 });    // …in place, on a device agent's own loop (law 4: ≤ 16 MiB a turn)
+const CHUNK = 4 * MiB;              // one read: the reused buffer
+const LONG_LINE = 8 * MiB;          // under a page, a line past this is never decoded or parsed by a fold (r7106 (C))
+const BUDGET = 40 * MiB;            // the folds' counted bytes in a fold worker…
+const DEVICE_BUDGET = 32 * MiB;     // …and in place (a device agent's process; a hub's main thread: the suites' synchronous calls)
+const BOUND = 64 * MiB;             // a fold worker's stated bound: its heap plus the folds' counted bytes, checked at each op's end
+const HEAD = 4096;                  // the identity's head probe
+const FOLD_OPS = new Set(['gapInfo', 'lineRange', 'userTurns', 'folds']);   // the ops that run in the file's fold lane, paged
+const MORE = 'fold_more';
+const UNJUDGED = 'line-unjudged';   // the code word: a line no road could judge (the map's reader is told)
+const CUT_NEEDLES = ['"type":"last-prompt"', '"subtype":"compact_boundary"', '"type":"tombstone"', '"thread_rolled_back"'];
+
+const _seam = { chunk: CHUNK, long: LONG_LINE };
+/** tests only: the read's chunk and the long line's bound, handed small (no 64 MiB in the fast tier); null restores */
+function _setForTest({ chunk, long } = {}) {
+  if (chunk === null) _seam.chunk = CHUNK; else if (chunk > 0) _seam.chunk = chunk | 0;
+  if (long === null) _seam.long = LONG_LINE; else if (long > 0) _seam.long = long | 0;
+}
+
+let _page = null;   // the running op's page: { bytes, ms, t0, used } (+ the tests' seams: chunk, long, holdMs)
+const clock = () => performance.now();
+const pageSpent = () => !!_page && _page.used > 0 && (_page.used >= _page.bytes || clock() - _page.t0 >= _page.ms);
+// a PLACED stall, tests only (codex.js _setPageForTest — a page's `holdMs`): each read of a chunk waits that long inside the worker, so a
+// pass's whole time is placed by the leg, never made by load (a production page carries none)
+let _holdWord = null;
+const spend = (n) => { if (!_page) return; _page.used += n; if (_page.holdMs > 0) Atomics.wait(_holdWord || (_holdWord = new Int32Array(new SharedArrayBuffer(4))), 0, 0, _page.holdMs); };
+const chunkSize = () => (_page && _page.chunk > 0 ? _page.chunk : _seam.chunk);
+const longBound = () => (_page && _page.long > 0 ? _page.long : _seam.long);
+const more = (pos, size, long = null) => Object.assign(new Error('the fold needs another page'), { code: MORE, pos, size, long });
+const tooLong = (e) => !!e && (e.code === 'ERR_STRING_TOO_LONG' || e instanceof RangeError);
+
+/** FNV-1a 32 of a string → a file's fold lane: ONE worker a file (law 2) */
+function hash32(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
+const laneOf = (fp) => ((hash32(String(fp || '')) & 1) ? 'fold2' : 'fold');
+
+/** a parsed record → its cut's own facts, or null (the kinds a rewind or a compaction writes; what it strikes is the normalizer's) */
+function cutFacts(rec) {
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return null;
+  const side = !!(rec.isSidechain || rec.parent_tool_use_id), ts = typeof rec.timestamp === 'string' ? rec.timestamp : null;
+  if (rec.type === 'last-prompt') {
+    return { kind: 'last-prompt', rewound: rec.rewound === true, explicit: rec.explicit === true, cutUuid: typeof rec.cutUuid === 'string' ? rec.cutUuid : null,
+      hasLeaf: Object.prototype.hasOwnProperty.call(rec, 'leafUuid'), leafUuid: typeof rec.leafUuid === 'string' ? rec.leafUuid : null, side, ts };
+  }
+  if (rec.type === 'system' && rec.subtype === 'compact_boundary') return { kind: 'compact', uuid: typeof rec.uuid === 'string' ? rec.uuid : null, side, ts };
+  if (rec.type === 'tombstone') {
+    const m = rec.message && typeof rec.message === 'object' ? rec.message : {};
+    return { kind: 'tombstone', uuid: typeof m.uuid === 'string' ? m.uuid : null, messageId: (m.message && typeof m.message.id === 'string' ? m.message.id : typeof m.id === 'string' ? m.id : null), side, ts };
+  }
+  if (rec.type === 'event_msg' && rec.payload && rec.payload.type === 'thread_rolled_back') return { kind: 'rollback', numTurns: Number(rec.payload.num_turns) || 0, side, ts };
+  return null;
+}
+
+// the first index ≥ lo whose value is > v (a sorted run of line starts or of `line` fields)
+function upper(arr, v, lo, hi, key) { while (lo < hi) { const m = (lo + hi) >>> 1; if ((key ? arr[m][key] : arr[m]) <= v) lo = m + 1; else hi = m; } return lo; }
+function insertByLine(list, item) { const i = upper(list, item.line - 0.5, 0, list.length, 'line'); if (list[i] && list[i].line === item.line) list[i] = item; else list.splice(i, 0, item); }
+
+/** THE FOLD STORE — one a module copy of the reader (codex.js `create()`s its own: a suite's mutant copy judges with its own) */
+function create({ budget = null } = {}) {
+  const sets = new Map();   // fp → its folds, least recently used first
+  let bytes = 0, buf = null;
+  const stats = { builds: 0, rebuilt: 0, extends: 0, evicted: 0, bytesRead: 0, pages: 0, longHanded: 0, longJudged: 0, maxParsed: 0, over: 0 };
+  const theBudget = () => (budget != null ? budget : isMainThread ? DEVICE_BUDGET : BUDGET);
+  const chunkBuf = () => (buf && buf.length === chunkSize() ? buf : (buf = Buffer.allocUnsafe(chunkSize())));
+
+  const countOf = (s) => HEAD + 512 + (s.off ? s.off.byteLength : 0)
+    + (s.turns ? s.turns.list.length * 200 + s.turns.cands.byteLength + s.turns.longs.size * 48 + (s.turns.pend.length + s.turns.unjudged.size) * 64 : 0)
+    + (s.cuts ? s.cuts.rows.length * 160 + (s.cuts.pend.length + s.cuts.unjudged.size) * 64 : 0);
+  function account(s) { if (s.dead) return; const b = countOf(s); bytes += b - s.counted; s.counted = b; }
+  function touch(s) { sets.delete(s.fp); sets.set(s.fp, s); s.at = clock(); }
+  // a fold whose pass is not done (its index, its walk, a long line out on its road) — never evicted while it was asked in the last
+  // minute: two passes paging in turn in one lane must never undo each other (a livelock); an abandoned pass leaves after its minute
+  const inPass = (s) => !s.done || [s.turns, s.cuts].some((f) => !!f && (f.to < (s.entry ? s.entry.totalLines : Infinity) || f.pend.length > 0 || f.ri >= 0));
+  const held = (s) => inPass(s) && clock() - (s.at || 0) < 60000;
+  function drop(s) { if (s.dead) return; sets.delete(s.fp); bytes -= s.counted; s.counted = 0; s.dead = true; }
+  /** LAW 2: least recently used first, while the counted bytes pass the budget — never the most recently used */
+  function trim(limit = theBudget()) {
+    const mru = [...sets.values()].pop();
+    for (const s of [...sets.values()]) { if (bytes <= limit) break; if (s === mru || held(s)) continue; drop(s); stats.evicted++; }
+    if (mru) { const was = mru.over; mru.over = bytes > limit; if (mru.over && !was) stats.over++; }
+  }
+  /** LAW 5: at each op's end — in a fold worker its own heap with the folds' bytes under BOUND (a parent heap flag replaces the
+   *  worker's resourceLimits; this check binds under every start) */
+  function atOpEnd() {
+    trim();
+    if (isMainThread) return;
+    let heap = 0; try { heap = require('v8').getHeapStatistics().used_heap_size; } catch { return; }
+    if (heap + bytes > BOUND) trim(Math.max(0, BOUND - heap));
+  }
+
+  function readFully(fd, b, pos, len, off = 0) { let got = 0; while (got < len) { const n = fs.readSync(fd, b, off + got, len - got, pos + got); if (n <= 0) break; got += n; } return got; }
+  function fresh(fp, st, fd) {
+    const n = Math.min(HEAD, st.size), head = Buffer.alloc(n); if (n) readFully(fd, head, 0, n);
+    const s = { fp, dev: st.dev, ino: st.ino, head, mtimeMs: st.mtimeMs, off: new Float64Array(4096), n: 1, scanTo: 0, target: st.size, done: false, size: 0,
+      entry: null, turns: null, cuts: null, ids: null /* r7106 (B): the id column's place — built with its first reader (E6/E7), here */, counted: 0, over: false, dead: false, at: clock() };
+    s.off[0] = 0;   // the release's [0]
+    sets.set(fp, s); stats.builds++; account(s);
+    return s;
+  }
+  function sameFile(s, st, fd) {
+    if (st.dev !== s.dev || st.ino !== s.ino || st.mtimeMs < s.mtimeMs || st.size < s.head.length) return false;
+    if (!s.head.length) return true;
+    const b = Buffer.alloc(s.head.length); readFully(fd, b, 0, b.length);
+    return b.equals(s.head);
+  }
+  function push(s, v) {
+    if (s.n === s.off.length) { const g = new Float64Array(s.off.length * 2); g.set(s.off); s.off = g; account(s); }
+    s.off[s.n++] = v;
+  }
+  function scan(s, fd) {
+    const b = chunkBuf();
+    while (s.scanTo < s.target) {
+      if (pageSpent()) throw more(s.scanTo, s.target);
+      const n = fs.readSync(fd, b, 0, Math.min(b.length, s.target - s.scanTo), s.scanTo);
+      if (n <= 0) { s.target = s.scanTo; break; }   // the file ended before its stat said: the next ask sees what it is
+      const v = n === b.length ? b : b.subarray(0, n);
+      for (let i = v.indexOf(10); i !== -1; i = v.indexOf(10, i + 1)) push(s, s.scanTo + i + 1);
+      s.scanTo += n; spend(n); stats.bytesRead += n;
+    }
+  }
+
+  /** THE LINE INDEX (the release's getJsonlLineIndex, codex.js): `{ mtimeMs, size, offsets, totalLines }` — or FOLD_MORE under a page */
+  function index(fp) {
+    const st = fs.statSync(fp);
+    let s = sets.get(fp);
+    if (s) touch(s);
+    if (s && s.done && s.size === st.size && s.mtimeMs === st.mtimeMs && s.dev === st.dev && s.ino === st.ino) return s.entry;
+    const fd = fs.openSync(fp, 'r');
+    try {
+      if (s && !sameFile(s, st, fd)) { drop(s); s = null; stats.rebuilt++; }
+      if (s && s.done) {
+        // APPEND ⇒ EXTEND: the same file, grown, its old end a newline (the release's rule, plus dev, ino and the head); else rebuild
+        const nl = Buffer.alloc(1);
+        if (st.size > s.size && s.size > 0 && readFully(fd, nl, s.size - 1, 1) === 1 && nl[0] === 0x0a) { push(s, s.size); s.scanTo = s.size; s.done = false; s.entry = null; stats.extends++; }
+        else { drop(s); s = null; stats.rebuilt++; }
+      } else if (s && st.size < s.scanTo) { drop(s); s = null; stats.rebuilt++; }
+      if (!s) s = fresh(fp, st, fd);
+      s.target = st.size; s.mtimeMs = st.mtimeMs;
+      scan(s, fd);
+      let n = s.n;
+      while (n > 1 && s.off[n - 1] >= st.size) n--;   // a start at or past the end begins no line (the release's pop)
+      s.n = n; s.done = true; s.size = st.size;
+      s.entry = { mtimeMs: st.mtimeMs, size: st.size, offsets: s.off.subarray(0, n), totalLines: n };
+      account(s);
+      return s.entry;
+    } finally { fs.closeSync(fd); }
+  }
+
+  // ONE line's bytes ≤ the long bound (or any line without a page), decoded alone (never a chunk's split character) → its text, or
+  // UNJUDGED past the runtime's longest string
+  function lineText(fd, ent, k, b0, base) {
+    const a = ent.offsets[k], e = k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size, len = e - a;
+    if (_page && len > stats.maxParsed) stats.maxParsed = len;
+    try {
+      if (b0 && a - base >= 0 && e - base <= b0.length) return b0.toString('utf8', a - base, e - base);
+      const lb = Buffer.allocUnsafe(len); const got = readFully(fd, lb, a, len); spend(got); stats.bytesRead += got;
+      return lb.toString('utf8', 0, got);
+    } catch (err) { if (tooLong(err)) return null; throw err; }
+  }
+  function hasNeedle(fd, a, len, needles) {
+    const b = chunkBuf(), keep = Math.max(...needles.map((x) => x.length)) - 1;
+    for (let p = a; p < a + len;) {
+      const n = readFully(fd, b, p, Math.min(b.length, a + len - p)); if (n <= 0) return false;
+      const v = n === b.length ? b : b.subarray(0, n);
+      spend(n); stats.bytesRead += n;
+      if (needles.some((x) => v.indexOf(x) !== -1)) return true;
+      if (p + n >= a + len) return false;
+      p += Math.max(1, n - keep);
+    }
+    return false;
+  }
+  /** THE LINE WALK of a fold from `f.to`: windows of whole lines; the lines whose bytes carry a needle decoded and handed to `handle`
+   *  (k, text | null when no string can hold it); under a page a line past the long bound that carries one is handed back (f.pend) */
+  function walk(s, ent, f, needles, handle, kind) {
+    const offs = ent.offsets, total = ent.totalLines, size = ent.size;
+    const endOf = (k) => (k + 1 < total ? offs[k + 1] : size);
+    const fd = fs.openSync(s.fp, 'r');
+    try {
+      while (f.to < total) {
+        if (pageSpent()) throw more(offs[f.to], size, f.pend.length ? f.pend.slice() : null);
+        const b = chunkBuf(), a = offs[f.to];
+        let j = f.to; while (j < total && endOf(j) - a <= b.length) j++;
+        if (j === f.to) {   // one line longer than the buffer
+          const len = endOf(j) - a;
+          if (_page && len > longBound()) { if (hasNeedle(fd, a, len, needles)) { f.pend.push({ line: j, start: a, end: a + len, kind }); stats.longHanded++; } }
+          else if (hasNeedle(fd, a, len, needles)) handle(j, lineText(fd, ent, j, null, 0));
+          f.to = j + 1; continue;
+        }
+        const L = endOf(j - 1) - a, got = readFully(fd, b, a, L); spend(got); stats.bytesRead += got;
+        const v = got === b.length ? b : b.subarray(0, got);
+        const lines = new Set();
+        for (const x of needles) for (let p = v.indexOf(x); p !== -1; p = v.indexOf(x, p + 1)) lines.add(upper(offs, a + p, f.to, j) - 1);
+        for (const k of [...lines].sort((x, y) => x - y)) {
+          if (_page && endOf(k) - offs[k] > longBound()) { f.pend.push({ line: k, start: offs[k], end: endOf(k), kind }); stats.longHanded++; continue; }
+          handle(k, lineText(fd, ent, k, v, a));
+        }
+        f.to = j;
+      }
+    } finally { fs.closeSync(fd); }
+  }
+  /** without a page (a synchronous caller) the lines handed back are judged here, on this thread — the release's own road */
+  function drainInline(s, ent, f, handle) {
+    if (_page || !f.pend.length) return;
+    const fd = fs.openSync(s.fp, 'r');
+    try { for (const p of f.pend.splice(0)) { if (p.line < ent.totalLines) handle(p.line, lineText(fd, ent, p.line, null, 0)); } } finally { fs.closeSync(fd); }
+  }
+
+  /** THE TURN FOLD (the release's scanJsonlUserTurns): `{ backend, sig, needle, cand, judge }` → the turns in line order (a fresh
+   *  array; `.unjudged` = { code, lines } when a line no road could judge) — or FOLD_MORE under a page */
+  function turns(fp, { backend = 'claude', sig = '', needle = '"role":"user"', cand, judge } = {}) {
+    const ent = index(fp), s = sets.get(fp);
+    let t = s.turns;
+    if (!t || t.backend !== backend || t.needle !== needle) t = s.turns = { backend, needle, sig, to: 0, list: [], cands: new Uint32Array(256), nc: 0, longs: new Map(), pend: [], unjudged: new Set(), ri: -1, relist: null };
+    const handle = (k, text) => {
+      if (text === null) { t.unjudged.add(k); return; }
+      const raw = text.trim();
+      if (!raw || raw.indexOf(needle) === -1) return;
+      let rec; try { rec = JSON.parse(raw); } catch { return; }
+      if (!cand(rec)) return;
+      if (t.ri < 0) { if (t.nc === t.cands.length) { const g = new Uint32Array(t.cands.length * 2); g.set(t.cands); t.cands = g; } t.cands[t.nc++] = k; }
+      const turn = judge(rec, k);
+      if (turn) (t.ri >= 0 ? t.relist : t.list).push(turn);
+    };
+    if (t.sig !== sig) {
+      // A NEW `sent` SIGNATURE: the candidate lines alone are judged again (the release rescanned the whole file); a long candidate
+      // is asked again on its road
+      t.sig = sig; t.ri = 0; t.relist = [];
+      for (const [line, a] of t.longs) if (a.cand) { t.longs.delete(line); if (line < ent.totalLines) t.pend.push({ line, start: ent.offsets[line], end: line + 1 < ent.totalLines ? ent.offsets[line + 1] : ent.size, kind: 'turn' }); }
+    }
+    if (t.ri >= 0) {
+      const fd = fs.openSync(fp, 'r');
+      try {
+        while (t.ri < t.nc) {
+          if (pageSpent()) throw more(ent.size, ent.size, t.pend.length ? t.pend.slice() : null);
+          const k = t.cands[t.ri++];
+          if (k >= ent.totalLines) continue;
+          const a = ent.offsets[k], e = k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size;
+          if (_page && e - a > longBound()) { t.pend.push({ line: k, start: a, end: e, kind: 'turn' }); stats.longHanded++; continue; }   // never parsed past the bound here
+          handle(k, lineText(fd, ent, k, null, 0));
+        }
+      } finally { fs.closeSync(fd); }
+      t.list = t.relist.sort((x, y) => x.line - y.line); t.relist = null; t.ri = -1;
+    }
+    walk(s, ent, t, [Buffer.from(needle)], handle, 'turn');
+    drainInline(s, ent, t, (k, text) => { const before = t.list.length; handle(k, text); if (t.list.length > before) insertByLine(t.list, t.list.pop()); });
+    account(s);
+    if (t.pend.length) throw more(ent.size, ent.size, t.pend.slice());   // under a page: the long lines go to their road first
+    const out = t.list.slice();
+    if (t.unjudged.size) out.unjudged = { code: UNJUDGED, lines: [...t.unjudged].sort((x, y) => x - y) };
+    return out;
+  }
+
+  /** THE CUTS (new): every row of the cut kinds, its own facts by line, in line order — or FOLD_MORE under a page */
+  function cuts(fp) {
+    const ent = index(fp), s = sets.get(fp);
+    const c = s.cuts || (s.cuts = { to: 0, rows: [], pend: [], unjudged: new Set() });
+    const handle = (k, text) => {
+      if (text === null) { c.unjudged.add(k); return; }
+      let rec; try { rec = JSON.parse(text.trim()); } catch { return; }
+      const f = cutFacts(rec); if (f) insertByLine(c.rows, { line: k, ...f });
+    };
+    walk(s, ent, c, CUT_NEEDLES.map((x) => Buffer.from(x)), handle, 'cut');
+    drainInline(s, ent, c, handle);
+    account(s);
+    if (c.pend.length) throw more(ent.size, ent.size, c.pend.slice());
+    const out = c.rows.slice();
+    if (c.unjudged.size) out.unjudged = { code: UNJUDGED, lines: [...c.unjudged].sort((x, y) => x - y) };
+    return out;
+  }
+
+  /** the long lines' answers from their road (the driver's `put`): kept by line, never parsed again (a turn's under its signature) */
+  function put(fp, answers) {
+    const s = sets.get(fp);
+    if (!s || !Array.isArray(answers)) return;
+    for (const a of answers) {
+      if (!a || typeof a.line !== 'number') continue;
+      const f = a.kind === 'cut' ? s.cuts : s.turns;
+      if (!f) continue;
+      const i = f.pend.findIndex((p) => p.line === a.line);
+      if (i < 0) continue;
+      const p = f.pend.splice(i, 1)[0];
+      stats.longJudged++;
+      if (a.unjudged) { f.unjudged.add(a.line); continue; }
+      if (a.kind === 'cut') { if (a.cut) insertByLine(f.rows, { line: a.line, ...a.cut }); continue; }
+      if (a.cand && a.sig !== f.sig) { f.pend.push(p); continue; }   // judged under other rows: asked again
+      f.longs.set(a.line, { cand: !!a.cand });
+      if (a.turn) insertByLine(f.ri >= 0 && f.relist ? f.relist : f.list, a.turn);   // during a re-judge: into the list being made
+    }
+    account(s);
+  }
+
+  function status(fp) {
+    let heap = null; if (!isMainThread) { try { heap = require('v8').getHeapStatistics().used_heap_size; } catch { } }   // a fold worker's own heap (law 5's reading)
+    const s = sets.get(fp);
+    if (!s) return { known: false, bytes, budget: theBudget(), heap, stats: { ...stats } };
+    return { known: true, indexed: { to: s.scanTo, size: s.size, lines: s.done ? s.n : null, done: s.done },
+      turns: s.turns ? { to: s.turns.to, count: s.turns.list.length, pending: s.turns.pend.length, unjudged: s.turns.unjudged.size } : null,
+      cuts: s.cuts ? { to: s.cuts.to, count: s.cuts.rows.length, pending: s.cuts.pend.length, unjudged: s.cuts.unjudged.size } : null,
+      ids: null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
+  }
+
+  return { index, turns, cuts, put, status, atOpEnd, stats, has: (fp) => sets.has(fp), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
+}
+
+/** ONE PAGE of a fold op (transcript-worker.js runOp's head, via codex.js pagedOp): `run()` under the payload's page; FOLD_MORE ⇒
+ *  the internal marker `__foldMore` (the driver asks again); a turn list carrying UNJUDGED crosses as `__turns` (a structured clone
+ *  drops an array's own field). Never an error: «fold_more» reaches no page, no agent and no older caller (r7106 (1)). */
+function paged(store, payload, run) {
+  const p = payload.page || PAGE, prev = _page;
+  _page = { bytes: Math.max(1, Number(p.bytes) || PAGE.bytes), ms: Math.max(1, Number(p.ms) || PAGE.ms), t0: clock(), used: 0,
+    chunk: Number(p.chunk) > 0 ? Number(p.chunk) : 0, long: Number(p.long) > 0 ? Number(p.long) : 0, holdMs: Number(p.holdMs) > 0 ? Math.min(Number(p.holdMs), 30000) : 0 };
+  try {
+    const out = run();
+    const r = out && out.result;
+    if (Array.isArray(r) && r.unjudged) return { result: { __turns: r.slice(), unjudged: r.unjudged } };
+    return out;
+  } catch (e) {
+    if (e && e.code === MORE) { store.stats.pages++; return { result: { __foldMore: { pos: e.pos, size: e.size, long: e.long || null } } }; }
+    throw e;
+  } finally { _page = prev; store.atOpEnd(); }
+}
+
+/** a fold's turn list → the seed of a range [from, to): the turns before it (its base) and the turns in it */
+function turnsIn(list, from = 0, to = Infinity) {
+  const lo = upper(list, from - 0.5, 0, list.length, 'line'), hi = upper(list, to - 0.5, lo, list.length, 'line');
+  return { base: lo, turns: list.slice(lo, hi), ...(list.unjudged ? { unjudged: list.unjudged } : {}) };
+}
+
+module.exports = { create, paged, turnsIn, cutFacts, laneOf, hash32, PAGE, DEVICE_PAGE, CHUNK, LONG_LINE, BUDGET, DEVICE_BUDGET, BOUND, FOLD_OPS, MORE, UNJUDGED, CUT_NEEDLES, _setForTest };

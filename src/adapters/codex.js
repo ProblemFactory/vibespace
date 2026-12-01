@@ -741,56 +741,17 @@ function readJsonlTail(fp, prev, opts = {}) {
 // file as a string), cache it by mtime+size, then read any line range by
 // pread without touching the rest. This is how the WebUI lets you scroll into
 // the elided middle that head+tail loading skips.
-const _lineIndexCache = new Map(); // fp -> { mtimeMs, size, offsets, totalLines }
-const LINE_INDEX_CHUNK = 16 * 1024 * 1024;
+// E3 (lane lg-store-writes, 主开发 r7082 / r7106): THE LINE INDEX IS A FOLD (src/transcript-folds.js) — the same table by the same raw
+// newline scan, kept in a typed array (`offsets` an exact-length view: indexed, `.length` = `totalLines`, as the release's array was),
+// extended by the appended bytes only when the file is the same file (dev, ino, its first 4 KiB, its old end a newline: the release
+// extended over a replaced file whose old end byte was a newline), and built in PAGES under a fold lane's page — a page spent ⇒ the
+// internal FOLD_MORE, which the driver (foldedCall, below) asks again; a synchronous caller (no page) builds it whole, as the release
+// did. It lives in ONE worker (the file's fold lane) under one cache bounded by counted bytes — never 32 files first-in-first-out
+const LINE_INDEX_CHUNK = 16 * 1024 * 1024;   // the full-file search's chunk (searchJsonlFull, searchJsonlFullStream)
+const FOLDS = require('../transcript-folds.js');
+const _folds = FOLDS.create();   // THIS module copy's folds (a suite's mutant copy of this file judges with its own)
 
-function getJsonlLineIndex(fp) {
-  fp = plainJsonlPath(fp);
-  const stat = fs.statSync(fp);
-  const hit = _lineIndexCache.get(fp);
-  if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return hit;
-  const fd = fs.openSync(fp, 'r');
-  try {
-    let offsets;      // byte offset where each line STARTS; offsets[i] = start of line i
-    let scanFrom;
-    // Incremental fast path: JSONL is append-only, so when the file has only
-    // GROWN and its previous end was a clean line boundary, reuse the cached
-    // offset table and scan JUST the appended tail — instead of re-streaming the
-    // whole (100s-of-MB, actively-growing) file on every seek. This is what makes
-    // jumps stay instant while a live session keeps writing.
-    let canExtend = false;
-    if (hit && stat.size > hit.size && stat.mtimeMs >= hit.mtimeMs && hit.size > 0) {
-      const b = Buffer.alloc(1);
-      fs.readSync(fd, b, 0, 1, hit.size - 1);
-      canExtend = b[0] === 0x0a;   // old size ended exactly after a newline
-    }
-    if (canExtend) {
-      offsets = hit.offsets.slice(); // copy so a held-elsewhere old entry isn't mutated
-      offsets.push(hit.size);        // start of the first appended line (was popped before)
-      scanFrom = hit.size;
-    } else {
-      offsets = [0];
-      scanFrom = 0;
-    }
-    const buf = Buffer.alloc(LINE_INDEX_CHUNK);
-    let pos = scanFrom;
-    while (pos < stat.size) {
-      const n = fs.readSync(fd, buf, 0, LINE_INDEX_CHUNK, pos);
-      if (n <= 0) break;
-      for (let i = 0; i < n; i++) {
-        if (buf[i] === 0x0a) offsets.push(pos + i + 1); // start of next line
-      }
-      pos += n;
-    }
-    // offsets now has one trailing entry == file end if the file ends with \n;
-    // totalLines = number of line starts that actually begin a line (< size)
-    while (offsets.length > 1 && offsets[offsets.length - 1] >= stat.size) offsets.pop();
-    const entry = { mtimeMs: stat.mtimeMs, size: stat.size, offsets, totalLines: offsets.length };
-    _lineIndexCache.set(fp, entry);
-    if (_lineIndexCache.size > 32) _lineIndexCache.delete(_lineIndexCache.keys().next().value);
-    return entry;
-  } finally { fs.closeSync(fd); }
-}
+function getJsonlLineIndex(fp) { return _folds.index(plainJsonlPath(fp)); }
 
 // Which line indices does the head+tail window cover? Lines [0, headEndLine)
 // are in the head, [tailStartLine, totalLines) in the tail; the gap in between
@@ -836,6 +797,10 @@ function _noteParseOnLoop(threadId, fp, why) {
 }
 
 let _transcriptPool = null, _workerScript = null, _inPlace = null;
+// E3 (主开发 r7106 (E), (2)): THE TWO FOLD LANES' workers — the hung memory asked, never added to (hungMs 0: a page's deadline is said by
+// its caller as the storage's); a heap backstop above the stated bound (src/transcript-folds.js BOUND, the worker's own check at each
+// op's end — the bound under every start: a parent heap flag replaces a worker's resourceLimits unless the hub clears it at its start)
+const FOLD_LANE = { resourceLimits: { maxOldGenerationSizeMb: 96 }, hungMs: 0 };
 // B-f64b cure (主开发 11:47Z): a pool whose construction failed is tried again — every POOL_RETRY_MS, POOL_RETRY_MAX times in all,
 // each failure said with its try — never «inline for good» after one failure (every codex row would read «still checking» until a restart)
 const POOL_RETRY_MS = 60000, POOL_RETRY_MAX = 5;
@@ -860,10 +825,11 @@ function _transcriptPoolGet() {
         poolSize: 2,
         pathKeys: ['fp'],   // row B-422c: every op names its transcript `fp` — a blocked mount refused by name, a deadline remembered (B-23e5)
         climb: false,       // …that file alone: a transcript op's deadline may end a long parse, so two never name their folder (a project's every conversation)
-        laneOpts: { history: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 }, warm: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 }, warm2: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 } },   // row B-422c: the history lane's pages parse a snapshot in memory — its deadline is a parse's, never a dead file: it ASKS the memory, never adds to it (B-23e5's parse-lane rule) · B-80cb cure: the claude warm's two lanes, the same bound and the same parse-lane rule each (they parse the same pages)
+        laneFor: (op, p) => (FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null),   // E3 (law 2): a fold op in its FILE's lane — one worker a file
+        laneOpts: { fold: FOLD_LANE, fold2: FOLD_LANE, history: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 }, warm: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 }, warm2: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 } },   // row B-422c: the history lane's pages parse a snapshot in memory — its deadline is a parse's, never a dead file: it ASKS the memory, never adds to it (B-23e5's parse-lane rule) · B-80cb cure: the claude warm's two lanes, the same bound and the same parse-lane rule each (they parse the same pages)
         // B-3b03: no inlineRun — the pool never runs an op on the main thread (a refusal reaches its callers; their own sync
         // fallback after ANY pool failure is theirs — SILENT but for parseCodexSessionJsonl's codex-parse-on-loop: row B-422c)
-        timeouts: { default: 60000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000 },
+        timeouts: { default: 60000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, folds: 60000, foldLine: 60000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000 },
       });
       if (_poolFails) console.log(`[transcript-worker] the pool is up (try ${_poolFails + 1})`);
     } catch (e) {
@@ -873,6 +839,76 @@ function _transcriptPoolGet() {
   }
   return _transcriptPool || null;
 }
+// E3 THE DRIVER (law 1; 主开发 r7082 / r7106). A fold op (FOLDS.FOLD_OPS) runs in its file's fold lane as ONE PAGE (64 MiB of bytes or
+// 1 s of work; in place on a device agent 4 MiB or 50 ms, the agent's loop turning between pages). Its internal answer `__foldMore` is
+// asked again HERE, as a PAGE (a lane job that waits behind every read: safe-fs.js _wait), and nowhere else — «fold_more» reaches no
+// page, no agent and no older caller (r7106 (1)). NEVER AFTER A DEADLINE: a page that overran is the storage's (poolRead says it) and
+// the next try is a caller's own. The long lines a fold hands back are judged ONCE on the release's own road (foldLineJudged: the
+// general pool's parse of that one line; in place on a device) and handed to it (`put`), kept by line. A request gone (opts.signal)
+// stops the chain; the cursor stays for the next ask.
+let _pageForTest = null;
+/** tests only (test-transcript-folds): the driver's page handed small, with its seams (chunk, long, a placed hold); null restores */
+function _setPageForTest(p) { _pageForTest = p || null; }
+async function foldedCall(pool, op, payload, opts) {
+  const page = _pageForTest || (pool.inPlace ? FOLDS.DEVICE_PAGE : FOLDS.PAGE);
+  let put = null;
+  for (let n = 0; ; n++) {
+    let r;
+    try { r = await pool.call(op, { ...payload, page, ...(put ? { put } : {}) }, n ? { ...(opts || {}), page: true } : opts); }
+    catch (e) { if (e && e.deadline === true) e.foldPage = true; throw e; }
+    put = null;
+    if (r && Array.isArray(r.__turns)) { const t = r.__turns; t.unjudged = r.unjudged; return t; }   // the map's code word rides the list, in-process
+    const more = r && r.__foldMore;
+    if (!more) return r;
+    if (opts && opts.signal && opts.signal.aborted) throw Object.assign(new Error('the request was closed before its turn'), { status: 499, code: 'request_gone' });
+    if (Array.isArray(more.long) && more.long.length) put = await judgeLongLines(pool, payload, more.long);
+    if (pool.inPlace) await new Promise((res) => setImmediate(res));   // law 4: the agent's own loop turns between pages
+  }
+}
+async function judgeLongLines(pool, payload, long) {
+  const out = [];
+  for (const L of long.slice(0, 64)) {
+    out.push(await pool.call('foldLine', { fp: payload.fp, backend: payload.backend || null, sent: payload.sent || null, line: L.line, start: L.start, end: L.end, kind: L.kind }));
+    if (pool.inPlace) await new Promise((res) => setImmediate(res));
+  }
+  return out;
+}
+/** transcript-worker.js runOp's head: a fold op under its page (FOLDS.paged), the long lines' answers handed to the folds first */
+function pagedOp(payload, run) {
+  const p = { ...payload, __paged: true };
+  if (Array.isArray(payload.put) && payload.fp) _folds.put(plainJsonlPath(payload.fp), payload.put);
+  return FOLDS.paged(_folds, p, () => run(p));
+}
+/** THE RELEASE's OWN ROAD FOR ONE LONG LINE (r7106 (C)): its bytes read and parsed HERE (the general pool; in place on a device), judged
+ *  by the scan's own judges (a turn under the conversation's rows) or by the cuts' facts → its answer, kept by the fold by line; a line
+ *  no string can hold answers UNJUDGED (the code word the map's reader is told) */
+function foldLineJudged({ fp, backend = null, sent = null, line, start, end, kind } = {}) {
+  fp = plainJsonlPath(fp);
+  const from = Number(start) || 0, len = Math.max(0, (Number(end) || 0) - from);
+  let text;
+  try {
+    const fd = fs.openSync(fp, 'r');
+    try { const b = Buffer.allocUnsafe(len); let got = 0; while (got < len) { const n = fs.readSync(fd, b, got, len - got, from + got); if (n <= 0) break; got += n; } text = b.toString('utf8', 0, got); }
+    finally { fs.closeSync(fd); }
+  } catch (e) { if (e && (e.code === 'ERR_STRING_TOO_LONG' || e instanceof RangeError)) return { line, kind, unjudged: FOLDS.UNJUDGED }; throw e; }
+  let rec; try { rec = JSON.parse(text.trim()); } catch { return { line, kind, cand: false }; }   // unparsable: the release's answer (no turn, no cut)
+  if (kind === 'cut') return { line, kind, cut: FOLDS.cutFacts(rec) };
+  const j = _turnScanOf(backend), cand = j.cand(rec);
+  const turn = cand ? SP.withRows(Array.isArray(sent) ? sent : [], () => j.judge(rec, line)) : null;
+  return { line, kind, sig: SP.sigOf(sent), cand, turn };
+}
+/** the turn scan's record test and judge for a conversation's program — the release's choice (codex, else claude), in ONE place */
+const _turnScanOf = (backend) => (backend === 'codex' ? { backend: 'codex', cand: (r) => _codexUserCand(r), judge: (r, l) => _codexUserTurn(r, l) } : { backend: 'claude', cand: (r) => _claudeUserCand(r), judge: (r, l) => _claudeUserTurn(r, l) });
+/** E3's op `folds` (inert: its reader is E4) — q.kind 'turnsIn' {from, to} (a range's seed: the turns before it, its base, and the
+ *  turns in it), 'cutsIn' {from} (every cut row at or after a line), 'status' (what this worker holds of the file) */
+function transcriptFolds(fp, backend, q = {}, sent = null) {
+  const kind = q && q.kind;
+  if (kind === 'turnsIn') return FOLDS.turnsIn(scanJsonlUserTurns(fp, backend, sent), Number(q.from) || 0, q.to == null ? Infinity : Number(q.to));
+  if (kind === 'cutsIn') { const rows = _folds.cuts(plainJsonlPath(fp)), from = Number(q.from) || 0; return { rows: rows.filter((r) => r.line >= from), ...(rows.unjudged ? { unjudged: rows.unjudged } : {}) }; }
+  if (kind === 'status') return _folds.status(plainJsonlPath(fp));
+  throw Object.assign(new Error('unknown folds ask: ' + String(kind)), { code: 'EBADQ' });
+}
+async function transcriptFoldsAsync(fp, backend, q = {}, sent = null) { return poolRead('folds', { fp, backend, q, sent }); }
 // ROW B-422c (lane hub-loop-stalls, 主开发 r1006 — A for every road): AFTER A TRANSCRIPT-POOL FAILURE NOTHING IS READ ON THE HUB'S
 // LOOP. A pool failure — a closed pool, no worker, a deadline, a path the pool remembers hung, a busy or bounded lane: every one a
 // 503 or the history lane's own code — refuses BY NAME (`transcript_reader_restarting`; the page says it: «the transcript reader is
@@ -897,7 +933,7 @@ const isStorageHung = (e, fp, { ownCall = false } = {}) => !!e && (e.code === 'p
 function readerCauseOf(e) {
   if (!e) return 'restarting';   // no pool object: its build is tried again (POOL_RETRY_MS) — given up for good is readerGone
   if (e.code === 'no-worker' || e.noWorker === true) return 'restarting';
-  if (e.code === 'no-idle-worker' || e.code === 'history_busy' || e.code === 'warm_busy' || e.code === 'heap_bound' || e.safeFsTimeout === true) return 'busy';
+  if (e.code === 'no-idle-worker' || e.code === 'history_busy' || e.code === 'warm_busy' || e.code === 'heap_bound' || e.code === 'fold_busy' || e.safeFsTimeout === true) return 'busy';
   return null;
 }
 function readerRefusal(e, fp = null, opts = {}) {
@@ -915,13 +951,13 @@ function readerRefusedAnswer(e, now = Date.now()) {
 const POOL_BUSY = Symbol('the pool had no idle worker: the call was not sent');   // r2506: an idleOnly call's own answer, never a failure
 // a pool failure as the reader's refusal BY NAME, noted on the file and on the pool, its next try said (poolRead's, and the probe's
 // own door ask below)
-function poolRefusalNoted(e, fp, op) { const r = readerRefusal(e, fp); notePoolRefusing(e); noteFileRefusal(fp, r, { history: HISTORY_OPS.has(op) }); r.retryAt = nextReadAt(fp); r.readerGone = poolGone(); return r; }
+function poolRefusalNoted(e, fp, op) { const r = readerRefusal(e, fp, { ownCall: !!(e && e.foldPage) }); notePoolRefusing(e); noteFileRefusal(fp, r, { history: HISTORY_OPS.has(op) }); r.retryAt = nextReadAt(fp); r.readerGone = poolGone(); return r; }
 async function poolRead(op, payload, opts) {
   const fp = payload && payload.fp;   // unit 2: the FILE's state — a refusal notes it, any answer for it (a result, or the op's own error) forgives it
   const pool = _transcriptPoolGet();
   if (!pool) { const r = readerRefusal(null); notePoolRefusing(r); noteFileRefusal(fp, r, { history: HISTORY_OPS.has(op) }); r.retryAt = nextReadAt(fp); r.readerGone = poolGone(); throw r; }
   let out;
-  try { out = await pool.call(op, payload, opts); }
+  try { out = FOLDS.FOLD_OPS.has(op) ? await foldedCall(pool, op, payload, opts) : await pool.call(op, payload, opts); }   // E3: a fold op is pages
   catch (e) {
     if (opts && opts.idleOnly && e && (e.code === 'no-idle-worker' || e.code === 'no-worker')) return POOL_BUSY;   // NOT sent (no worker idle, or none alive at the send — r2715): nothing noted, the pool not marked refusing
     if (!pool.inPlace && isPoolFailure(e)) throw poolRefusalNoted(e, fp, op);   // its next try, after the record took the refusal
@@ -1352,43 +1388,15 @@ function jsonlGapInfo(fp) {
 // in chunks (no big string), pre-filters to lines containing a user-role marker
 // (~2k of 300k lines), JSON-parses only those. Returns turns in TIME coordinates
 // (the universal minimap axis) plus each turn's file line (for seek-jumping).
-const _turnScanCache = new Map(); // fp -> { mtimeMs, size, turns }
+// E3 (主开发 r7082 / r7106): THE TURN FOLD (src/transcript-folds.js) — this scan, kept: the same needle, the same judges on those lines
+// alone (each line decoded from its own bytes), extended by the appended bytes (the release rescanned the whole file at any change); a
+// new `sent` signature re-judges only the lines that passed the record test before provenance (_claudeUserCand / _codexUserCand); in
+// pages under a fold lane's page; a line past the long bound judged once on the release's own road (foldLineJudged)
 /** `sent` = VibeSpace's own record of this ONE conversation (B-9a2e — handed as data: the worker never opens the store). */
 function scanJsonlUserTurns(fp, backend, sent = null) {
   fp = plainJsonlPath(fp);
-  const stat = fs.statSync(fp);
-  const hit = _turnScanCache.get(fp);
-  const sig = SP.sigOf(sent);
-  if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size && hit.sig === sig) return hit.turns;
-  return SP.withRows(Array.isArray(sent) ? sent : [], () => scanTurnsOf(fp, backend, stat, sig));
-}
-function scanTurnsOf(fp, backend, stat, sig) {
-  const fd = fs.openSync(fp, 'r');
-  const turns = [];
-  const needle = '"role":"user"';
-  const handleLine = (raw, line) => {
-    if (!raw || raw.indexOf(needle) === -1) return;
-    let rec; try { rec = JSON.parse(raw); } catch { return; }
-    const turn = backend === 'codex' ? _codexUserTurn(rec, line) : _claudeUserTurn(rec, line);
-    if (turn) turns.push(turn);
-  };
-  try {
-    const buf = Buffer.alloc(LINE_INDEX_CHUNK);
-    let pos = 0, line = 0, carry = '';
-    while (pos < stat.size) {
-      const n = fs.readSync(fd, buf, 0, LINE_INDEX_CHUNK, pos);
-      if (n <= 0) break;
-      const text = carry + buf.toString('utf-8', 0, n);
-      const parts = text.split('\n');
-      carry = parts.pop();
-      for (const raw of parts) handleLine(raw.trim(), line++);
-      pos += n;
-    }
-    handleLine(carry.trim(), line);
-  } finally { fs.closeSync(fd); }
-  _turnScanCache.set(fp, { mtimeMs: stat.mtimeMs, size: stat.size, sig, turns });
-  if (_turnScanCache.size > 32) _turnScanCache.delete(_turnScanCache.keys().next().value);
-  return turns;
+  const sig = SP.sigOf(sent), j = _turnScanOf(backend);
+  return SP.withRows(Array.isArray(sent) ? sent : [], () => _folds.turns(fp, { ...j, sig, needle: '"role":"user"' }));
 }
 
 // B-40f8: THE turn preview (src/assistant-note.js) over THE message the record's
@@ -1400,9 +1408,11 @@ function _turnOf(line, ts, msg) {
   return p ? { line, ts, preview: p.preview, isCompact: !!p.isCompact, ...(p.note ? { note: p.note } : {}), ...(p.other ? { other: p.other } : {}) } : null; // lane minimap-person-rows: `other` = nobody typed it (personRow) — the list folds it
 }
 
+// E3: THE RECORD TEST BEFORE PROVENANCE — the turn fold keeps the lines that pass it (a new `sent` signature re-judges those alone)
+const _claudeUserCand = (rec) => !!rec && rec.type === 'user' && rec.message?.role === 'user' && !(Array.isArray(rec.message.content) && rec.message.content.some((b) => b.type === 'tool_result')); // a tool result is not a real user turn
+const _codexUserCand = (rec) => !!rec && rec.type === 'response_item' && rec.payload?.type === 'message' && rec.payload?.role === 'user';
 function _claudeUserTurn(rec, line) {
-  if (rec.type !== 'user' || rec.message?.role !== 'user') return null;
-  if (Array.isArray(rec.message.content) && rec.message.content.some((b) => b.type === 'tool_result')) return null; // tool result, not a real user turn
+  if (!_claudeUserCand(rec)) return null;
   const u = userRecordOf(rec); // THE normalizer's stamps (lane minimap-person-rows r2) — provenance before words, never a text test of the scan's own
   if (u.companion || u.nudge) return null; // an isMeta companion line / the safety stop's nudge: the normalizer gives neither a turn of its own
   const ts = rec.timestamp ? Date.parse(rec.timestamp) || 0 : 0;
@@ -1412,7 +1422,7 @@ function _claudeUserTurn(rec, line) {
 }
 
 function _codexUserTurn(rec, line) {
-  if (rec.type !== 'response_item' || rec.payload?.type !== 'message' || rec.payload?.role !== 'user') return null;
+  if (!_codexUserCand(rec)) return null;
   const u = userItemOf(rec.payload, { conv: null, at: rec.timestamp ? Date.parse(rec.timestamp) || 0 : 0 }); // THE codex normalizer's message (lane minimap-person-rows r2): the marker OR the rollout copy's frame, the goal's continue, auto-resume
   if (!u) return null;
   const ts = rec.timestamp ? Date.parse(rec.timestamp) || 0 : 0;
@@ -2072,6 +2082,7 @@ class CodexAdapter extends BackendAdapter {
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
+  transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
   jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall,
   plainJsonlPath, fileIsZst, ZST_MAX_PLAIN, deriveCodexSessionName, CODEX_ROLLOUT_RE, lastCodexTurnContextAsync,

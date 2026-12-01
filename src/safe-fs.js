@@ -168,6 +168,11 @@ const LANES = {
   // src/session-store.js pumpWarm names the lane of each warm (call(op, p, { lane })): a warm's pages all reach the worker of its page 0
   warm: { poolSize: 1, busy: { message: "another conversation's transcript is being warmed — try again in a moment", code: 'warm_busy' } },
   warm2: { poolSize: 1, busy: { message: "another conversation's transcript is being warmed — try again in a moment", code: 'warm_busy' } },
+  // E3 (lane lg-store-writes, 主开发 r7082 / r7106): THE TRANSCRIPT FOLDS' TWO LANES, one worker each — a file's folds live in ONE of them
+  // (the transcript pool's `laneFor` names it by the file), every op one page (src/transcript-folds.js); a page's deadline is said by its
+  // caller as the storage's — the lane asks the hung memory and never adds to it (the parse lane's rule); a page waits behind every read
+  fold: { poolSize: 1, noteHung: false, busy: { message: "another conversation's transcript is being read — try again in a moment", code: 'fold_busy' } },
+  fold2: { poolSize: 1, noteHung: false, busy: { message: "another conversation's transcript is being read — try again in a moment", code: 'fold_busy' } },
 };
 const OP_LANE = { xlsxSheets: 'parse', boundedParsedPage: 'history', codexHistoryMergedPage: 'history' };   // the ops that always run in a lane (a caller may name one: call(op, p, { lane }))
 const gone = () => Object.assign(new Error('the request was closed before its turn'), { status: 499, code: 'request_gone' });
@@ -183,6 +188,7 @@ class SafeFs {
     // row B-422c: the payload keys that NAME a path (the door's blocked check, B-23e5's memory, its forgiving) — PATH_KEYS, plus a
     // pool's own (the transcript pool names its file `fp`: a transcript read that ran out its deadline is remembered like any path)
     this._pathKeys = Array.isArray(opts.pathKeys) && opts.pathKeys.length ? [...new Set([...PATH_KEYS, ...opts.pathKeys])] : PATH_KEYS;   // a stand-in built without this constructor reads PATH_KEYS
+    this._laneFor = typeof opts.laneFor === 'function' ? opts.laneFor : null;   // E3: (op, payload) → the lane a call runs in (a file's fold lane), or null
     this._noClimb = opts.climb === false;   // row B-422c: a pool whose deadline may end a long PARSE (the transcript pool) never names a folder from two ends
     this._hungMs = opts.hungMs === 0 ? 0 : opts.hungMs > 0 ? opts.hungMs : HUNG_MS;   // B-23e5: how long a path that ended a worker at its deadline is not asked (0 = no memory: a pool that must keep asking)
     this._hung = new Map();                                  // B-23e5: path → { until, exact, op, bound } (one memory with the lanes)
@@ -497,8 +503,8 @@ class SafeFs {
       this._pressing.set(k, p); p.then(off, off);
       return p;
     }
-    const lane = !this._serial && (opts.lane || OP_LANE[op]);
-    if (lane) return this.lane(lane).call(op, payload, { timeoutMs: opts.timeoutMs, waitMs: opts.waitMs, signal: opts.signal, attended: opts.attended });
+    const lane = !this._serial && (opts.lane || OP_LANE[op] || (this._laneFor ? this._laneFor(op, payload) : null));
+    if (lane) return this.lane(lane).call(op, payload, { timeoutMs: opts.timeoutMs, waitMs: opts.waitMs, signal: opts.signal, attended: opts.attended, page: opts.page });
     // B-afc4 (lane mount-readers-blocked): a path under a BLOCKED mount is refused at the pool's door, in ms — never
     // queued into a worker that would hang inside a dead FUSE (a hung worker is not killable either).
     const mp = this._blocked(payload);
@@ -545,7 +551,7 @@ class SafeFs {
   // the route's response closed before its answer) leaves the queue, never sent; a RUNNING one finishes (one worker).
   _wait(op, payload, timeoutMs, opts = {}) {
     return new Promise((resolve, reject) => {
-      const job = { op, payload, timeoutMs, resolve, reject, signal: opts.signal || null, attended: !!opts.attended, look: !!opts.look };
+      const job = { op, payload, timeoutMs, resolve, reject, signal: opts.signal || null, attended: !!opts.attended, look: !!opts.look, page: !!opts.page };
       const leave = (e) => {
         const i = this._waiting.indexOf(job);
         if (i < 0) return;
@@ -558,7 +564,10 @@ class SafeFs {
         : Object.assign(new Error('Storage not responding (operation timed out).'), { status: 503, safeFsTimeout: true, noWorker: !this._ran && !this._workers.some((r) => r.alive) })), opts.waitMs || timeoutMs);   // (pool-wide facts — every SafeFs pool and lane's errors carry noWorker / deadline; the sessions route is their one reader today) noWorker: no worker of this pool EVER took a call and none is alive (the sessions sweep's -cure: only then does its route walk on the loop — a wait that ends in a killed worker's respawn back-off is not that: the storage that held it is never walked on the loop)
       job.timer.unref?.();
       if (job.signal) { job.onAbort = () => leave(gone()); job.signal.addEventListener('abort', job.onAbort, { once: true }); }
-      this._waiting.push(job);
+      // E3 (law 5, 主开发 r7106): a PAGE (a pass's next op: `page`) waits behind every job that is not one — a shown read waits for the
+      // page in flight at most, never for another conversation's whole scan; pages take their turns first-in-first-out
+      const at = job.page ? -1 : this._waiting.findIndex((j) => j.page);
+      if (at < 0) this._waiting.push(job); else this._waiting.splice(at, 0, job);
     });
   }
 

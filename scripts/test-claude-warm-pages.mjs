@@ -387,7 +387,7 @@ try {
       `a fork sharing its parent's thread id: a read naming the parent's own window leaves the fork's mark (${fk.kept}); RED a read naming none spends it (${fk.spent}); the route takes the window's id and the page sends it on its history read and its person's act (pinned by text)`, fk);
     // THE ENTRIES: every export by name — a door, or not one (its reason in NOT_DOORS); the ones that are not consume nothing
     const ENTRIES = { view: 'door', page: 'door', turnmap: 'door', searchIndexed: 'door', status: 'door', taskState: 'door', gapInfo: 'door', gapSlab: 'door', searchFull: 'door', searchFullStream: 'door', fullTurnmap: 'door',
-      filePath: 'not', refreshRemote: 'not', rescue: 'not', picture: 'not', pictureHere: 'not', personAsk: 'not', bulkOf: 'not' };
+      filePath: 'not', refreshRemote: 'not', rescue: 'not', picture: 'not', pictureHere: 'not', folds: 'not', foldsHere: 'not', personAsk: 'not', bulkOf: 'not' };   // E3 (主开发 r7106): a range's seed — the range's own door consumes the mark
     const entriesCensus = (keys) => ({ unlisted: keys.filter((k) => !Object.prototype.hasOwnProperty.call(ENTRIES, k)), dead: Object.keys(ENTRIES).filter((k) => !keys.includes(k)) });
     const keys = Object.keys(TS10.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: null }));
     const ec = entriesCensus(keys), ecPlanted = entriesCensus([...keys, 'plantedEntry']);
