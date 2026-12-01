@@ -563,6 +563,9 @@ try {
       const open0 = fs.open; let release = () => { }; const opened = new Promise((z) => { release = z; });
       if (holdOpen) fs.open = function heldOpen(p, ...a) { if (String(p).endsWith('.vs-partial')) { opened.then(() => open0.call(fs, p, ...a)); return; } return open0.call(fs, p, ...a); };
       let res;
+      // r6810: with the open held past the answer nothing of the scene keeps the loop alive (the product's bound timer is unref'd by
+      // design: it never holds a process): the scene's own ref'd ticker does, until the answer
+      const alive = holdOpen === 'past-answer' ? setInterval(() => { }, 25) : null;
       try {
         const pending = transfer(load(text, tag), sc.s, { src, dest, overwrite: false, hosts: { srcHost: 'h-from', destHost: '' }, op });
         let i = 0; while (!op.cancel && i < 400) { await turn(); i++; }
@@ -573,7 +576,7 @@ try {
         if (holdOpen === 'past-answer') {   // r6810: the open held past the ANSWER (the bound reached): released now — its late close removes the partial
           release(); for (let k = 0; k < 40 && (fs.existsSync(dest) || fs.readdirSync(sc.P).some((n) => n.includes('.vs-partial'))); k++) await turn();   // the fact awaited, a ceiling of turns
         }
-      } finally { fs.open = open0; }
+      } finally { fs.open = open0; if (alive) clearInterval(alive); }
       const seen = op.status === 'cancelled' ? 'cancelled' : (res.body && res.body.cancelled) ? 'cancelled' : (res.body && res.body.error) ? 'error' : 'done';   // opSink's own verdict
       return { seen, body: res.body, left: fs.existsSync(dest) || fs.readdirSync(sc.P).some((n) => n.includes('.vs-partial')) };
     };
