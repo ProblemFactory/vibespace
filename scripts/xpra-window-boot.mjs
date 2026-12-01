@@ -29,6 +29,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, chromeNames, chromeNamesProgram } from './scratch.mjs';
+import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1: the device agent ended by its own birth record
 
 /** Boot ONE part of the xpra window family: everything above, up and checked ('worktree server boots'); returns the
  *  handles, the evidence deadlines, the shared measures and the part's end. `part` names the part in its verdict line. */
@@ -197,7 +198,8 @@ export async function bootXpraWindow(part) {
     // process still carrying one of ITS records' session marker (by evidence: the ids in its own record file)
     for (const d of devProcs) { try { process.kill(-d.pid, 'SIGKILL'); } catch {} try { d.kill('SIGKILL'); } catch {} }
     for (const h of devHomes) {
-      try { const pid = Number(fs.readFileSync(path.join(h, 'agentd-root', 'state', 'agentd.pid'), 'utf8')); if (pid > 0) process.kill(pid, 'SIGKILL'); } catch {}
+      // B-0bd4 U1 (主开发 r6740): the agent by its OWN birth record, never its pid file's bare number — no birth: left to the reaper, said
+      try { const r = endAgent(path.join(h, 'agentd-root', 'state'), 'SIGKILL'); if (!r.ok && r.why !== 'gone') console.log(`  (the device agent under ${h}: ${r.why} — not signalled here, left to the gate's reaper)`); } catch {}
       let ids = []; try { ids = Object.keys(JSON.parse(fs.readFileSync(path.join(h, '.vibespace', 'desktop-apps.json'), 'utf8')).apps || {}); } catch {}
       if (ids.length) for (const d of fs.readdirSync('/proc')) { if (/^\d+$/.test(d) && ids.some((id) => D.environHas(Number(d), `VIBESPACE_DESKTOP_APP=${id}`))) { try { process.kill(Number(d), 'SIGKILL'); } catch {} } }
       try { fs.rmSync(h, { recursive: true, force: true }); } catch {}

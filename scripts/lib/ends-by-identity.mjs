@@ -26,6 +26,15 @@ export function endId(id, signal = 'SIGKILL', { group = false } = {}) {
   if (!id || !Number.isInteger(Number(id.pid))) return { ok: false, why: 'unknown-identity' };
   return PI.signalIdentity({ ...id, pid: Number(id.pid) }, signal, { group });
 }
+/** B-0bd4 U1 (主开发 r6740): a device agent ended by its OWN birth record — `<state>/agentd.birth` ({pid, start, boot}, written by the
+ *  agent itself at its start beside its bare pid file) — never by the pid file's number. No record, or a record with no birth ⇒ NOTHING
+ *  signalled (it is left to the gate's reaper), said in the answer's why. → {ok, target?, why?} */
+export function endAgent(stateDir, signal = 'SIGKILL') {
+  let b = null;
+  try { b = JSON.parse(fs.readFileSync(String(stateDir) + '/agentd.birth', 'utf8')); } catch { return { ok: false, why: 'no-birth-record' }; }
+  if (!b || !b.start || !(Number(b.pid) > 1)) return { ok: false, why: 'no-birth' };
+  return endId(PI.identityFromToken(Number(b.pid), String(b.start), String(b.boot || '')), signal);
+}
 export const endIds = (ids, signal = 'SIGKILL', opts = {}) => (ids || []).map((id) => endId(id, signal, opts)).filter((r) => r.ok).map((r) => r.target);
 
 /** A ChildProcess this suite spawned and still holds — signalled through what the handle proves (see the head). */
