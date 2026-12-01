@@ -25,6 +25,10 @@ import { scratch, freePort, ONBOARDED_SOURCE, CHROME_QUIET } from './scratch.mjs
 //      road pod says the release, never «the administrator has probably started it»; the phone holds late's two buttons
 //   ⑬ THE COST DIALOG's TWO ANSWERS (主开发 r7204): the app's own buttons (their computed look, never the bare button face) in the dialog's
 //      footer outside the scrolled body, both inside the viewport with the body at its top — a phone (en, zh) and a desktop; red: today's tree
+//   ⑭ THE NEWEST READ WINS (主开发 r7213): in the PRESSING tab a consent's own reply that comes after the service's pushed answer
+//      draws nothing (held, refused, unreached); a read's answer after a push the same; the socket DOWN when the service's answer is
+//      pushed (r7216): the progress view's probe read, or the read at the socket's return, puts the strip right; the deadline said
+//      with its hour in the page's zone — reds: today's tree, and a page with no read at the socket's return
 //   REDS (mutants of src/lib/pod-update.js served to esbuild by a load hook — nothing written into the tree): the reason through innerHTML
 //   (law 3), the hold not asked (law 2)
 // Scratch: the suite's own scratch root only. No server, no network, no sign-in.
@@ -96,6 +100,12 @@ await bundleOf('red-inherited', (t) => anchorIn(t, "const ownWord = (table, code
 await bundleOf('red-bare-buttons', (t) => [["el('div', 'dialog-footer');", "el('div', 'dialog-actions');"], ["el('button', 'btn-create pud-go',", "el('button', 'pud-go',"],
   ["el('button', 'btn-cancel pud-later',", "el('button', 'pud-later',"], ['  sh.body.append(box);\n  sh.dialog.append(saidEl, actions);', '  box.append(saidEl, actions);\n  sh.body.append(box);']]
   .reduce((x, [a, b]) => anchorIn(x, a, b, 'red-bare-buttons'), t));
+// 主开发 r7213: today's tree — a request's answer drawn whatever came first; the deadline's day alone
+await bundleOf('red-reply-drawn', (t) => [['  if (r && r.ok === true) { if (at === pushes) take(r); return null; }', '  if (r && r.ok === true) { take(r); return null; }'],
+  ['if (at === pushes) take(b); }', 'take(b); }']].reduce((x, [a, b]) => anchorIn(x, a, b, 'red-reply-drawn'), t));
+await bundleOf('red-no-return-read', (t) => anchorIn(t, '    if (!view) read();\n', '', 'red-no-return-read'));   // r7216: no read at the socket's return
+await bundleOf('red-day-only', (t) => [["import { stampAt as pageStamp } from './page-time.js';", "import { stampAt as pageStamp, dateOf as pageDate } from './page-time.js';"],
+  ['pageStamp(ms, { full: true, words: true })', 'pageDate(ms, { full: true, words: true })']].reduce((x, [a, b]) => anchorIn(x, a, b, 'red-day-only'), t));
 await bundleOf('red-no-bound', (t) => anchorIn(t, '  try { why = await Promise.race([press(kind), new Promise((r) => { bound = setTimeout(() => r(t(NOT_CONFIRMED)), PRESS_BOUND_MS); })]); }', '  try { why = await press(kind); }', 'red-no-bound'));
 // U4's round (主开发 r7114): an unguarded strip press; a refusal lost behind a closed dialog; a state added to the drawn set; the reason through t()
 await bundleOf('red-unguarded', (t) => anchorIn(t, "  if (pressing) return;\n  pressing = true; said = ''; draw();", "  pressing = true; said = ''; draw();", 'red-unguarded'));
@@ -450,6 +460,84 @@ console.log('⑬ the cost dialog\'s two answers (主开发 r7204): the app\'s ow
   const red = await scene('red-bare-buttons', 'lang=en', 390, 844, true);
   ok(!good(red, true), 'RED control: today\'s tree (bare buttons appended inside the scrolled body) fails it (the leg above bites)', red);
   await metrics(1280, 800);
+}
+
+console.log('⑭ the newest read wins (主开发 r7213): the pressing tab after the service answered; a read after a push; the deadline\'s hour');
+{
+  const WORDS = { held: 'It begins as soon as the update service can take it.', refused: 'updates are paused for now', unreached: 'The update service did not answer.' };
+  const ASKING = 'Restart allowed. Asking for it now; it begins within seconds.';
+  // THE ORDER, placed by the stub's own seam (never a sleep): the dialog's consent is HELD; the hub pushes «asking», then the service's
+  // answer; only THEN is the press's own reply let go — the reply the hub made while it was asking
+  const pressed = async (name, st, code) => {
+    await open(name); await ev(`window.__pu.start(${JSON.stringify(drawn('asked'))})`); await until('document.getElementById("pod-update-strip")');
+    await ev(`window.__pu.answers['/api/pod-update/consent'] = [200, ${JSON.stringify(RD('asking'))}]; window.__pu.gate['/api/pod-update/consent'] = [];`);
+    await ev('document.querySelector("#pod-update-strip .pus-go").click()'); await until('document.getElementById("pod-update-dialog")');
+    await ev('document.querySelector("#pod-update-dialog .pud-go").click()'); await until('(window.__pu.gate["/api/pod-update/consent"] || []).length === 1');
+    await ev(`window.__pu.push(${JSON.stringify(RD('asking'))})`); await ev(`window.__pu.push(${JSON.stringify(RD(st, code))})`);
+    await until(`(document.getElementById("pod-update-strip")?.textContent || "").includes(${JSON.stringify(WORDS[st])})`);
+    await ev('window.__pu.open("/api/pod-update/consent")'); await until('!document.getElementById("pod-update-dialog")');
+    const x = await strip(); return { st, text: x && x.text, buttons: x && x.buttons };
+  };
+  const right = (x) => !!x && !!x.text && x.text.includes(WORDS[x.st]) && !x.text.includes(ASKING);
+  const seen = [];
+  for (const [st, code] of [['held'], ['refused', 'paused'], ['unreached']]) seen.push(await pressed('real', st, code));
+  ok(seen.every(right) && seen[1].buttons.join() === 'Restart now', 'the PRESSING tab: a consent from the dialog whose own reply comes AFTER the service\'s pushed answer draws the pushed state, never «asking» again — held, refused (its Restart now door drawn), unreached', seen);
+  const red = await pressed('red-reply-drawn', 'refused', 'paused');
+  ok(!right(red), 'RED control: today\'s tree (the reply drawn whatever came first) says «asking» after the refusal, with no door (the leg above bites)', red);
+  // the read on the socket's return: its answer (made before the push) comes after the push
+  const reread = async (name) => {
+    await open(name); await ev(`window.__pu.start(${JSON.stringify(RD('asking'))})`); await until('document.getElementById("pod-update-strip")');
+    await ev(`window.__pu.gate['/api/pod-update'] = []; window.__pu.socket(true);`); await until('(window.__pu.gate["/api/pod-update"] || []).length === 1');
+    await ev(`window.__pu.push(${JSON.stringify(RD('held'))})`); await until(`(document.getElementById("pod-update-strip")?.textContent || "").includes(${JSON.stringify(WORDS.held)})`);
+    await ev('window.__pu.open("/api/pod-update")'); await ev('new Promise((r) => setTimeout(() => setTimeout(r, 0), 0))');   // the held answer taken: two turns of the page's loop
+    const x = await strip(); return { st: 'held', text: x && x.text };
+  };
+  const rr = await reread('real');
+  ok(right(rr), 'a read whose answer comes after a push (the socket\'s return) draws nothing over the push', rr);
+  const rrRed = await reread('red-reply-drawn');
+  ok(!right(rrRed), 'RED control: today\'s tree draws the read\'s older answer over the push (the leg above bites)', rrRed);
+  // r7216: the socket DOWN when the service's answer is pushed — that push never reaches this tab, and the press's reply is dropped
+  // (a push came while it was out) or drawn (none came). No push can come while the socket is down, so the reads that follow are drawn.
+  const pressOut = async (name) => {
+    await open(name); await ev(`window.__pu.start(${JSON.stringify(drawn('asked'))})`); await until('document.getElementById("pod-update-strip")');
+    await ev(`window.__pu.answers['/api/pod-update/consent'] = [200, ${JSON.stringify(RD('asking'))}]; window.__pu.gate['/api/pod-update/consent'] = []; window.__pu.boot = ['ready'];`);
+    await ev('document.querySelector("#pod-update-strip .pus-go").click()'); await until('document.getElementById("pod-update-dialog")');
+    await ev('document.querySelector("#pod-update-dialog .pud-go").click()'); await until('(window.__pu.gate["/api/pod-update/consent"] || []).length === 1');
+  };
+  const newest = `window.__pu.answers['/api/pod-update'] = [200, ${JSON.stringify(RD('refused', 'paused'))}]`;   // the hub's newest word: its push is LOST
+  const has = (w) => `(document.getElementById("pod-update-strip")?.textContent || "").includes(${JSON.stringify(w)})`;
+  // (x) the hub's «asking» reached this tab, then the socket fell: the strip is in «waiting», so the progress view's probe asks the
+  //     hub — it answers at once (only the socket fell) and the probe's own read draws the newest word; the reply is dropped
+  const fellAfterPush = async (name) => {
+    await pressOut(name);
+    await ev(`window.__pu.push(${JSON.stringify(RD('asking'))})`); await until(has(ASKING));
+    await ev(newest); await ev('window.__pu.socket(false)'); await until(has(WORDS.refused));
+    const probe = await strip();
+    await ev('window.__pu.open("/api/pod-update/consent")'); await until('!document.getElementById("pod-update-dialog")');
+    await ev('window.__pu.socket(true)'); await ev('new Promise((r) => setTimeout(() => setTimeout(r, 0), 0))');
+    const x = await strip(); return { st: 'refused', text: x && x.text, buttons: x && x.buttons, afterProbe: probe && probe.text };
+  };
+  // (y) the socket fell before the hub's first push: the strip still said «asked» (no progress view), no push came while the press was
+  //     out, so its reply («asking») is drawn; the read at the socket's return draws the newest word
+  const fellFirst = async (name) => {
+    await pressOut(name);
+    await ev('window.__pu.socket(false)'); await ev(newest);
+    await ev('window.__pu.open("/api/pod-update/consent")'); await until('!document.getElementById("pod-update-dialog")');
+    const before = await strip();
+    await ev('window.__pu.socket(true)'); await until(has(WORDS.refused), 2000);
+    const x = await strip(); return { st: 'refused', text: x && x.text, buttons: x && x.buttons, beforeReturn: before && before.text };
+  };
+  const dx = await fellAfterPush('real'), dy = await fellFirst('real'), dyRed = await fellFirst('red-no-return-read');
+  ok(right(dx) && (dx.afterProbe || '').includes(WORDS.refused) && dx.buttons.join() === 'Restart now', 'the socket down when the answer is pushed, after «asking» reached the tab: the progress view\'s probe finds the hub up and ITS read draws the newest word (refused, its door); the dropped reply draws nothing; the socket\'s return reads again', dx);
+  ok(right(dy) && (dy.beforeReturn || '').includes(ASKING) && dy.buttons.join() === 'Restart now', 'the socket down before any push: the press\'s reply is drawn (none came), and the read at the socket\'s return puts the strip right (refused, its door)', dy);
+  ok(!right(dyRed), 'RED control: a page with no read at the socket\'s return stays on «asking» (the leg above bites)', dyRed);
+  // (a) the deadline, midnight UTC of the 8th, in a page whose zone is America/Los_Angeles: the afternoon of the 7th, with its hour
+  await send('Emulation.setTimezoneOverride', { timezoneId: 'America/Los_Angeles' });
+  const by = async (name) => { await open(name); await ev(`window.__pu.start(${JSON.stringify(drawn('asked'))})`); await until('document.getElementById("pod-update-strip")'); const x = await strip(); return x && x.text; };
+  const dl = await by('real'), dr = await by('red-day-only');
+  await send('Emulation.setTimezoneOverride', { timezoneId: '' });
+  ok(!!dl && /Dec 7/.test(dl) && /4:00/.test(dl) && !/Dec 8/.test(dl), 'the deadline is said with its HOUR in the page\'s zone: midnight UTC of the 8th reads «Dec 7, 2026, 4:00 PM» where the page lives in America/Los_Angeles', dl);
+  ok(!!dr && !/4:00/.test(dr), 'RED control: today\'s tree says the day alone (the leg above bites)', dr);
 }
 
 console.log('⑨ the pins');

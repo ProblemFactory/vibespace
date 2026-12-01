@@ -28,7 +28,7 @@ import { UI_ICONS } from './icons.js';
 import { waitServerReady } from './boot-ladder.js';
 import { bootDeps } from './boot-splash.js';
 import { STALE_WORDS } from './stale-watch.js';
-import { dateOf as pageDate } from './page-time.js';   // the page's own date (its zone, its language) — test-ui-language ⑦
+import { stampAt as pageStamp } from './page-time.js';   // the page's own date and hour (its zone, its language) — test-ui-language ⑦
 
 const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed']);
 const LATE_MS = 20 * 60 * 1000;   // the memo's 20 minutes of patience (not the startup probe's 15: values.yaml:61-77)
@@ -101,7 +101,9 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const stateOf = (b) => (b && b.ok === true && typeof b.state === 'string' ? b.state : 'none');
 /** The owner's reason in the page's language, else its English — the owner's own text (law 3: never through t()). */
 const reasonOf = (target) => { const r = target && target.reason; if (!r || typeof r !== 'object') return ''; const lang = resolveLang(); return String(r[lang] || r.en || ''); };
-const dateOf = (iso) => { const ms = Date.parse(String(iso || '')); return Number.isFinite(ms) ? pageDate(ms, { full: true, words: true }) : ''; };
+// 主开发 r7213 (a): the deadline is an INSTANT («YYYY-MM-DDTHH:MM:SSZ», U1's parseTarget), so it is said with its hour in the page's zone —
+// a day alone read «by Dec 7» for midnight UTC of the 8th, an afternoon of the 7th in the page's zone
+const dateOf = (iso) => { const ms = Date.parse(String(iso || '')); return Number.isFinite(ms) ? pageStamp(ms, { full: true, words: true }) : ''; };
 const minutesOf = (target) => { const m = Number(target && target.minutes); return Number.isInteger(m) && m >= 1 && m <= 120 ? m : null; };
 /** K6: the call's state when the body carries it (a pod with the road), else null */
 const releaseOf = (b) => { const r = b && b.release; return r && typeof r === 'object' && typeof r.state === 'string' ? r : null; };
@@ -188,12 +190,19 @@ function draw() {
 }
 
 function take(b) { body = b && b.ok === true ? b : { ok: true, state: 'none' }; said = ''; if (!view) draw(); }
-async function read() { take(await fetchJson('/api/pod-update')); }
+/** 主开发 r7213 THE NEWEST READ WINS: the hub pushes every change it makes, on ONE ordered socket, so a push that came while a
+ *  request was out is at least as new as that request's own answer (made at some moment of it) — the answer is then NOT drawn,
+ *  and the later pushes (already on their way) carry the rest. A press's reply made while the hub was asking, arriving after
+ *  the pushed answer of the service, drew «asking» for ever (the hub pushes an unchanged state once). No push while it was out:
+ *  the answer is the newest the page has, and it is drawn. */
+let pushes = 0;
+async function read() { const at = pushes; const b = await fetchJson('/api/pod-update'); if (at === pushes) take(b); }
 const wordsOfRefusal = (r) => t((r && ownWord(REFUSAL_WORDS, r.code)) || NO_ANSWER);
 async function press(kind) {
   const id = body && body.target && body.target.id;
+  const at = pushes;
   const r = await fetchJson(`/api/pod-update/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
-  if (r && r.ok === true) { take(r); return null; }
+  if (r && r.ok === true) { if (at === pushes) take(r); return null; }   // r7213: a push came while it was out — that push stands
   return wordsOfRefusal(r);
 }
 /** U4's round (主开发 r7114 (1)): ONE strip press at a time — while it is out the strip draws no button and a second press is ignored;
@@ -311,7 +320,7 @@ async function gone() {
 export function initPodUpdate(a) {
   app = a;
   read();
-  a?.ws?.onGlobal?.((m) => { if (m && m.type === 'pod-update') { const { type, ...b } = m; take(b); } });
+  a?.ws?.onGlobal?.((m) => { if (m && m.type === 'pod-update') { const { type, ...b } = m; pushes++; take(b); } });
   a?.ws?.onStateChange?.((connected) => {
     if (!connected) { if (stateOf(body) === 'waiting') gone(); return; }
     if (!view) read();
