@@ -3856,6 +3856,10 @@ export function hostFilter(suites, want, { sourceOf = () => '' } = {}) {
 // and every train pick runs a marked row, as well as the heavy runs. Its tier stays heavy and the fast cap's law is untouched:
 // only who runs it, and when, changes. The kit and the integrator read the names from the tree at the tip they run
 // (everyGateNames), never from a file of their own.
+// NO GATE READ THE MARK (主开发 r6811 / r6898, lane bl-ci, 2026-12-01): the kit's list runner refused every heavy row and no gate
+// asked `--every-gate`, so the claim above held at no lane gate and no pick, and this census reached the .427 candidate red again.
+// What makes it hold is the row's `rides: 'every-gate'`, which the kit's runner reads: test-ci-gate §2 holds every marked row
+// among the riders.
 // THE CHECK IS STATIC (everyGateOf, pure over the texts). It reads the suite's code, with comments, string text, template
 // text and regex bodies blanked. A short plain literal ('git', 'ls-files') is kept, and so is a MODULE SPECIFIER whatever its
 // length (a literal after from, import, import(, require( or createRequire(…)( ). It also reads every suite the suite runs as
@@ -4195,7 +4199,7 @@ export function everyGateSelected(names, suites = SUITES) {
  *  (affectedSuites with `reach: false`: the suite and its imports, the files it names, its reads, and — for a suite that boots the
  *  product, as a whole-tree census does by its server.js — src/, data/bin/, server.js and package.json), NEVER the static reach: the
  *  reach keeps a file a suite spells, and a census that walks src/** spells almost none (the U3a read round: a src/server file only
- *  server.js requires, a data/bin CLI no module spawns, were dropped). A lane's gate runs exactly these (`ci.mjs --every-gate`). Measured
+ *  server.js requires, a data/bin CLI no module spawns, were dropped). `ci.mjs --every-gate` prints these (no gate asks it: every lane gate runs the riders, test-ci-gate §2). Measured
  *  at a952ac17a, alone on the second test machine (box / UTC): test-record-clear-census-interp 9 743 / 9 829 ms (test-egress-census,
  *  the other marked row, states 3.9 s), its inputs touched by 278 of the 486 units lined in three days (57 %); a split under the fast
  *  line reads 8 420 / 8 587 ms (its census) + 8 631 / 8 721 ms (its controls, cold: their first one pays the 7.6 s pass the census's

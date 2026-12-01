@@ -42,7 +42,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { SUITES, EXCLUDED, censusFindings, listSuiteFiles, heavyBlocker, machineGlobalFixtures, defaultLockPath, killedFromOutside, OUTSIDE_SIGNALS, scratchOrphans, judgeScratch, liveScratchPaths, SCRATCH_ROOT_RE, REAP_NAMES, reapReport, reapByHand, scratchRootsOf, ROOT_ENV, argvScratchRoots, PRODUCT_ROOT_RE, FAST_DISQUALIFIERS, FAST_MAX_MS, fastRuleFindings, FAST_SUM_CAP_MS, FALSE_ROW_RATIO, falseFastRows, fastTimesRecord, fastTimesPath, judgeFastReadings, falseRowLine, stripComments, statedMsOf } from './ci.mjs';
+import { SUITES, EXCLUDED, censusFindings, listSuiteFiles, heavyBlocker, machineGlobalFixtures, defaultLockPath, killedFromOutside, OUTSIDE_SIGNALS, scratchOrphans, judgeScratch, liveScratchPaths, SCRATCH_ROOT_RE, REAP_NAMES, reapReport, reapByHand, scratchRootsOf, ROOT_ENV, argvScratchRoots, PRODUCT_ROOT_RE, FAST_DISQUALIFIERS, FAST_MAX_MS, fastRuleFindings, FAST_SUM_CAP_MS, FALSE_ROW_RATIO, falseFastRows, fastTimesRecord, fastTimesPath, judgeFastReadings, falseRowLine, stripComments, statedMsOf, everyGateNames } from './ci.mjs';
 import { pathToFileURL } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { anchored, relayBroadcastJs } from './scratch.mjs';
@@ -164,9 +164,12 @@ console.log('\n§2 tier hygiene');
   ok(!ruleBad.length, `every fast row obeys THE TIER RULE (${ruleBad.map(([n, r]) => `${n}: ${r.problems.join('; ')}`).join(' | ') || `${fast.length} rows clean`})`);
   // THE HEAVY ROWS THAT RIDE EVERY LANE GATE (主开发 r6811 / r6898, lane bl-ci: two heavy tree-wide censuses reached the 2.369.427
   // candidate unseen): DECLARED by their own row, `rides: 'every-gate'`, never found by a pattern (the kit's tree-reading rules miss
-  // test-ci-gate-tiers-deep's port scan). The field only on a HEAVY row, that one word, a reading stated ≤ 15 s alone (`· <n> s`), and
-  // the riders are THIS closed list — a rider added or taken out moves the list in the same commit. The kit's runner reads the field
-  // and runs each rider like a fast row on the serial lane (no launcher, no lock); the dry of a train's pick reads them too.
+  // test-ci-gate-tiers-deep's port scan). The field only on a HEAVY row, that one word, a reading stated ≤ 15 s alone in the `· <n> s`
+  // form (statedMsOf's fallback would take any number of the why: «at most 12 rows over 10 s», «about 3.5 s a call»), and the riders
+  // are THIS closed list — a rider added or taken out moves the list in the same commit. Every row with the everyGate mark (a census
+  // of the tree, scripts/ci.mjs everyGatePlan; test-ci-gate-tiers forces the mark on a new census) RIDES: that mark had no reader at
+  // any gate, so this field is what makes its claim hold. The kit's runner reads the field and runs each rider like a fast row on
+  // the serial lane (no launcher, no lock); the dry of a train's pick reads them too.
   const RIDERS = ['test-ci-gate-tiers-deep', 'test-record-clear-census-interp', 'test-egress-census', 'test-ci-remote-impact'];
   const riderFindings = (rows) => {
     const out = [];
@@ -174,10 +177,12 @@ console.log('\n§2 tier hygiene');
       if (!Object.prototype.hasOwnProperty.call(s, 'rides')) continue;
       if (s.rides !== 'every-gate') out.push(`${s.name}: rides is «${s.rides}», not 'every-gate'`);
       if (s.tier !== 'heavy') out.push(`${s.name}: rides on a ${s.tier} row (only a heavy row rides: a fast row runs in every gate already)`);
-      const ms = statedMsOf(s); // the tree's one reading of a row's stated time (the heavy scheduler's too)
+      // the tree's one reading of a row's stated time (the heavy scheduler's too), taken only where the why states it in the `·` form
+      const ms = /·\s*\d+(?:\.\d+)?\s*(?:ms|s|min)\b/.test(String(s.why || '')) ? statedMsOf(s) : null;
       if (ms === null || ms > 15000) out.push(`${s.name}: a rider states ${ms === null ? 'no reading' : `${ms / 1000} s`} (≤ 15 s alone)`);
     }
     const marked = rows.filter((s) => Object.prototype.hasOwnProperty.call(s, 'rides')).map((s) => s.name).sort();
+    for (const n of everyGateNames(rows)) if (!marked.includes(n)) out.push(`${n}: carries the everyGate mark (a census of the tree) and does not ride`);
     if (JSON.stringify(marked) !== JSON.stringify([...RIDERS].sort())) out.push(`the riders are ${marked.join(', ') || 'none'}; the list names ${RIDERS.join(', ')}`);
     return out;
   };
@@ -190,8 +195,11 @@ console.log('\n§2 tier hygiene');
       && planted({ name: 'z-slow', tier: 'heavy', rides: 'every-gate', why: 'in-process · 20 s' }).some((x) => /states 20 s/.test(x))
       && planted({ name: 'z-unlisted', tier: 'heavy', rides: 'every-gate', why: 'in-process · 2 s' }).some((x) => /the riders are/.test(x))
       && planted({ name: 'z-word', tier: 'heavy', rides: 'yes', why: 'in-process · 2 s' }).some((x) => /not 'every-gate'/.test(x))
+      && planted({ name: 'z-loose', tier: 'heavy', rides: 'every-gate', why: 'slow: about 3.5 s a call' }).some((x) => /z-loose: a rider states no reading/.test(x))
+      && planted({ name: 'z-bare', tier: 'heavy', rides: 'every-gate', why: 'slow: the tree' }).some((x) => /z-bare: a rider states no reading/.test(x))
+      && planted({ name: 'z-census', tier: 'heavy', everyGate: 'a census', why: 'in-process · 2 s' }).some((x) => /z-census: carries the everyGate mark/.test(x))
       && riderFindings(listed.filter((s) => s.name !== RIDERS[0])).some((x) => /the riders are/.test(x)),
-      'CONTROL: a fast row riding, a rider stating 20 s, a rider off the list, a wrong word and a listed rider gone — each is a finding');
+      'CONTROL: a fast row riding, a rider stating 20 s, a rider off the list, a wrong word, a reading with no «·» (a call\'s time), no number at all, an everyGate census that does not ride and a listed rider gone — each is a finding');
   }
   const allowed = fast.filter((s) => (s.allow || []).length);
   ok(allowed.length > 0 && allowed.length <= 5 && allowed.every((s) => /^(LAW|EXCEPTION)\b/.test(s.why || '')),
