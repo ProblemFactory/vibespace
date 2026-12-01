@@ -555,7 +555,7 @@ async function parserRoad(consumer, { control = false } = {}) {
   // CONTROL — the release's two lines put back, compiled IN MEMORY beside the real file (its requires resolve as the real one's)
   const SRC = fs.readFileSync(path.join(REPO, 'src/server/stdout/claude-stream-json.js'), 'utf8');
   const ANCHORS = [
-    ["        const retry = setTimeout(() => { try { session.subagentWatchers.delete(toolUseId); if (!activeSessions.has(id)) return; startSubagentWatcher(toolUseId, agentId, attempt + 1); } catch (e) { console.warn(`[stream] a helper's transcript watch could not start (${e && e.message}) — caught`); } }, delay);\n",
+    ["        const retry = setTimeout(() => { try { session.subagentWatchers.delete(toolUseId); if (!activeSessions.has(id)) return; startSubagentWatcher(toolUseId, agentId, attempt + 1, undefined, opts); } catch (e) { console.warn(`[stream] a helper's transcript watch could not start (${e && e.message}) — caught`); } }, delay);\n",
      "        const retry = setTimeout(() => { session.subagentWatchers.delete(toolUseId); if (!activeSessions.has(id)) return; startSubagentWatcher(toolUseId, agentId, attempt + 1); }, delay);\n"],   // stale-pins: kept — the release's own line, put back by the control
     ["      const watcher = WD.watch(watchFile, () => {", "      const watcher = fs.watch(watchFile, () => {"],   // stale-pins: kept — the release's own line, put back by the control
   ];

@@ -43,6 +43,7 @@ const SESSION_FIELDS = {
   _normEpoch:          { owner: 'stdout', persisted: null,      note: 'normalizer identity epoch — client full-reset discriminator (2.89.x)' },
   _opRing:             { owner: 'stdout', persisted: null,      note: "the session's OP RING (src/op-seq.js, perf lane chunk D): the last ≤ 2000 / ≤ 4 MiB `msg` frames the broadcast choke point (src/server/session-broadcast.js) stamped with `seq`, kept as the exact text sent — a same-epoch re-attach with `sinceSeq` inside it gets them replayed (`attached {slab:'held', replay}`) instead of a slab. Created on the first stamped frame, reset with `_normEpoch` by rebuildHistory; in-memory by nature (a restart is a new epoch)" },
   _subNormalizers:     { owner: 'stdout', persisted: null,      note: 'per-subagent normalizers map' },
+  _helperRearm:        { owner: 'stdout', persisted: null,      note: "H3 (the helper watch): a RESTORE-re-armed helper's earlier-record count (told once), its trim count and kept bytes — the bound of what it keeps" },
   _taskRecordsTimer:   { owner: 'stdout', persisted: null,      note: 'debounce for the taskRecords session-meta write' },
   _searchIx:           { owner: 'stdout', persisted: null,      note: 'the search index\'s live cursor over this session\'s normalizer (epoch, first open card, ids sent) — src/server/search-index.js flushLive; lost on restart (the backfill reads the transcript)' },
   _artifactsTimer:     { owner: 'stdout', persisted: null,      note: 'debounce for the artifacts session-meta write (src/server/artifact-registry.js)' },

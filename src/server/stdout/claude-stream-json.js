@@ -42,6 +42,43 @@ const CONTROL_RECORD_TYPES = new Set(['control_request', 'control_response', 'co
 // rule: many stdout records carry it while their JSONL copies carry the real one); only such a uuid is asked or marked as told
 const toldUuid = (u) => typeof u === 'string' && u !== '' && !/-0{11,}1?$/.test(u);
 const SUBAGENT_TAIL_BYTES = 64;   // r2874 (1): the bytes just before a watcher's offset, kept to know the file is still the one read
+// THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980): a watch the RESTORE re-arms starts at its transcript's END. Its earlier
+// records are never read into the heap, never told, never kept: they are COUNTED here, off the loop, in slices, nothing kept, ONE
+// helper at a time hub-wide, and that count is told in ONE frame before the helper's first live record. Past COUNT_MAX_BYTES (or on
+// a read that fails) the count is PARTIAL and the page draws it with a «+». What a re-armed helper keeps: at most REARM_KEEP_RECORDS
+// records and REARM_KEEP_BYTES of their text, the oldest dropped and counted (`trimmed`); its log's earlier part is read from disk
+// when a view asks for it (src/ws-handler.js's sub-view branch).
+const REARM_TAIL_LOOK = 64 * 1024, COUNT_SLICE_BYTES = 1024 * 1024, COUNT_MAX_BYTES = 256 * 1024 * 1024;
+const REARM_KEEP_RECORDS = 2000, REARM_KEEP_BYTES = 8 * 1024 * 1024;
+let countChain = Promise.resolve();
+function countEarlierRecords(file, end, { readSlice = null } = {}) {
+  const run = async () => {
+    const { StringDecoder } = require('string_decoder');
+    const dec = new StringDecoder('utf8'), limit = Math.min(end, COUNT_MAX_BYTES);
+    let fh = null, pos = 0, rest = '', count = 0, partial = end > COUNT_MAX_BYTES;
+    const countLines = (text) => {
+      const lines = text.split('\n'); rest = lines.pop();
+      for (const l of lines) { const t = l.trim(); if (!t) continue; try { const m = JSON.parse(t); if (m && (m.type === 'user' || m.type === 'assistant' || m.type === 'result')) count++; } catch { } }
+    };
+    try {
+      fh = await fs.promises.open(file, 'r');
+      const buf = Buffer.allocUnsafe(COUNT_SLICE_BYTES);
+      while (pos < limit) {
+        const want = Math.min(COUNT_SLICE_BYTES, limit - pos);
+        const got = readSlice ? await readSlice(fh, buf, want, pos) : (await fh.read(buf, 0, want, pos)).bytesRead;
+        if (!got) break;
+        pos += got;
+        countLines(rest + dec.write(buf.subarray(0, got)));
+        await new Promise((r) => setImmediate(r));   // a yield between slices: no turn of the loop is held by the count
+      }
+      if (!partial && rest.trim()) countLines(rest + '\n');
+    } catch { partial = true; } finally { if (fh) await fh.close().catch(() => { }); }
+    return { count, partial };
+  };
+  const p = countChain.then(run, run);
+  countChain = p.then(() => { }, () => { });
+  return p;
+}
 const SUBAGENT_LAST_READ_MS = 3000;   // after a helper's end is told: the watch stays this long (a transcript written a moment later), then one more read
 const bypassAutoAllow = require('../../server/bypass-auto-allow'); // (spelled from src/ like every require here) lane bypass-no-prompts: under bypassPermissions a can_use_tool is answered at the door
 const { ClaudeCodeAdapter } = require('../../adapters/claude-code.js');
@@ -303,7 +340,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
     if (!session.subagentWatchers) session.subagentWatchers = new Map(); // toolUseId → {watcher, offset}
 
     // Watch a subagent JSONL file for new messages (fills gap: text/thinking not in stream-json)
-    const startSubagentWatcher = (toolUseId, agentId, attempt = 0, found = undefined) => {
+    const startSubagentWatcher = (toolUseId, agentId, attempt = 0, found = undefined, opts = null) => {   // opts.fromEnd: a RESTORE's re-arm (H3)
       if (session.subagentWatchers.has(toolUseId)) return;
       // THE FINDER (lane lg-recovery, 主开发 r2374, the unit's commit 2; wholly in src/server/subagent-transcript.js since r2874):
       // the place kept and the cwd's folder first, then the hub's ONE listing of the projects root — asynchronous, shared, at most
@@ -327,12 +364,12 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
                 // r2594 (1): a STOP that landed while it looked (the helper ended inside the look) — the release read the file before
                 // the stop; here the one last read when the look returns: the watch armed and stopped at once (the stop's own last
                 // read and its short last watch). Replaced by another start meanwhile: nothing (that watch is its own)
-                if (looking.stopped && fp && !session.subagentWatchers.has(toolUseId) && activeSessions.has(id)) { startSubagentWatcher(toolUseId, agentId, attempt, fp); stopSubagentWatcher(toolUseId); }
+                if (looking.stopped && fp && !session.subagentWatchers.has(toolUseId) && activeSessions.has(id)) { startSubagentWatcher(toolUseId, agentId, attempt, fp, opts); stopSubagentWatcher(toolUseId); }
                 return;
               }
               session.subagentWatchers.delete(toolUseId);
               if (!activeSessions.has(id)) return;
-              startSubagentWatcher(toolUseId, agentId, attempt, fp || null);
+              startSubagentWatcher(toolUseId, agentId, attempt, fp || null, opts);
             } catch (e) { console.warn(`[stream] a helper's transcript finder failed (${toolUseId}): ${(e && e.message) || e}`); }
           });
         return;
@@ -347,13 +384,16 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
         // Belt-and-braces liveness: a killed session must not keep re-scanning
         // the projects dir through this retry chain (audit round-2)
         // 主开发 2026-11-19 01:17Z: THIS TIMER ended the production hub (its watch threw ENOSPC, nothing caught it) — no throw leaves it
-        const retry = setTimeout(() => { try { session.subagentWatchers.delete(toolUseId); if (!activeSessions.has(id)) return; startSubagentWatcher(toolUseId, agentId, attempt + 1); } catch (e) { console.warn(`[stream] a helper's transcript watch could not start (${e && e.message}) — caught`); } }, delay);
+        const retry = setTimeout(() => { try { session.subagentWatchers.delete(toolUseId); if (!activeSessions.has(id)) return; startSubagentWatcher(toolUseId, agentId, attempt + 1, undefined, opts); } catch (e) { console.warn(`[stream] a helper's transcript watch could not start (${e && e.message}) — caught`); } }, delay);
         session.subagentWatchers.set(toolUseId, { watcher: null, retry, lastActivity: Date.now() });
         return;
       }
       if (!session.subagentEmittedUuids.has(toolUseId)) session.subagentEmittedUuids.set(toolUseId, new Set());
       const emitted = session.subagentEmittedUuids.get(toolUseId);
       let offset = 0, held = [], heldLen = 0;   // held: the bytes of a line still being written — read ONCE and kept until its newline
+      // H3: a restore's re-arm (opts.fromEnd) reads NOTHING until its end is found and its earlier records' count is told
+      const fromEnd = !!(opts && opts.fromEnd);
+      let armed = !fromEnd;
       // OFF THE LOOP (主开发 r2874 (2)): every read of new lines goes through fs.promises — the helper's transcript is the CLI's file in
       // the home, and a home on a mount that hangs must not hold the hub. ONE read at a time a watcher: a change while it reads asks once more.
       // THE CUT (r2874 (1)): a read never starts from an offset the file no longer has. The file is known by its inode and by the
@@ -377,6 +417,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
         e.watcher = WD.watch(watchFile, () => { const x = session.subagentWatchers.get(toolUseId); if (x) x.lastActivity = Date.now(); readNewLines(); });
       };
       const readOnce = async () => {
+        if (!armed) return;   // H3: the earlier count is told first — no live record of this helper reaches a page before it
         let fh = null;
         try {
           fh = await fs.promises.open(watchFile, 'r');
@@ -412,12 +453,21 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               // Buffer + broadcast
               if (!session.subagentBuffers.has(toolUseId)) session.subagentBuffers.set(toolUseId, []);
               session.subagentBuffers.get(toolUseId).push(msg);
+              // H3, law 3: a re-armed helper keeps at most REARM_KEEP_RECORDS records and REARM_KEEP_BYTES of their text — the oldest dropped, counted
+              const rq = fromEnd ? session._helperRearm?.get(toolUseId) : null;
+              if (rq) {
+                const b = session.subagentBuffers.get(toolUseId);
+                rq.sizes.push(trimmed.length); rq.bytes += trimmed.length;
+                while (b.length > REARM_KEEP_RECORDS || (rq.bytes > REARM_KEEP_BYTES && b.length > 1)) { b.shift(); rq.bytes -= rq.sizes.shift() || 0; rq.trimmed++; }
+              }
               noteHelperResults(session, msg); // verify r3: the helper's tool_result for an ASKED call settles the parent's ask (the table's result rows)
               broadcastToSession(session, id, { type: 'subagent-message', sessionId: id, parentToolUseId: toolUseId, message: msg });
               if (toldUuid(msg.uuid)) emitted.add(msg.uuid);   // marked once TOLD: a record passed over here, or one whose telling threw, is still the stream's
               // Normalize for subagent viewers
               if (!session._subNormalizers) session._subNormalizers = new Map();
               if (!session._subNormalizers.has(toolUseId)) {
+                // H3: a RE-ARMED helper's view is built only when a viewer opens it (its earlier part read from disk there) — never here
+                if (fromEnd) continue;
                 const subMM = new MessageManager(`sub-${toolUseId}`);
                 subMM.onOp((op) => broadcastToSession(session, id, { type: 'msg', sessionId: `sub-${toolUseId}`, ...op }));
                 session._subNormalizers.set(toolUseId, subMM);
@@ -433,7 +483,35 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
         reading = (async () => { try { do { again = false; await readOnce(); } while (again); } catch { } finally { reading = null; } })();
         return reading;
       };
-      readNewLines(); // read any existing content
+      // H3: A RESTORE's RE-ARM STARTS AT THE END — one async look finds the last whole line; the records before it are counted (off the
+      // loop, one helper at a time) and that count told in ONE frame; only then does this watch read, from there on
+      const armFromEnd = async () => {
+        let fh = null, end = 0, part = null, look = Buffer.alloc(0);
+        try {
+          fh = await fs.promises.open(watchFile, 'r');
+          const stat = await fh.stat();
+          ino = stat.ino;
+          const n = Math.min(stat.size, REARM_TAIL_LOOK), buf = Buffer.allocUnsafe(n);
+          const got = n ? (await fh.read(buf, 0, n, stat.size - n)).bytesRead : 0;
+          look = buf.subarray(0, got);
+          const nl = look.lastIndexOf(0x0a);
+          // just after the last whole line; the bytes after it are a line still being written (held, told when whole). No newline in the
+          // tail looked at: its end (a line longer than the look is told from its next one)
+          end = nl >= 0 ? stat.size - got + nl + 1 : stat.size;
+          if (nl >= 0 && nl + 1 < got) part = Buffer.from(look.subarray(nl + 1));
+        } catch { end = 0; } finally { if (fh) await fh.close().catch(() => { }); }
+        const c = end > 0 ? await countEarlierRecords(watchFile, end) : { count: 0, partial: false };
+        if (!activeSessions.has(id)) return;
+        offset = end; held = part ? [part] : []; heldLen = part ? part.length : 0;
+        tail = Buffer.from(look.subarray(Math.max(0, look.length - SUBAGENT_TAIL_BYTES)));
+        if (!session._helperRearm) session._helperRearm = new Map();
+        session._helperRearm.set(toolUseId, { agentId, earlier: c.count, partial: !!c.partial, trimmed: 0, bytes: 0, sizes: [] });
+        try { broadcastToSession(session, id, { type: 'subagent-count', sessionId: id, parentToolUseId: toolUseId, earlier: c.count, partial: !!c.partial }); } catch { }
+        armed = true;
+        readNewLines();
+      };
+      if (fromEnd) armFromEnd().catch((e) => { console.warn(`[stream] a re-armed helper's watch could not start at its end (${toolUseId}): ${(e && e.message) || e}`); armed = true; readNewLines(); });
+      else readNewLines(); // read any existing content
       // THE ONE DOOR (src/watch-door.js): a watch the system refuses (ENOSPC — the machine's limit of watches) is followed by a
       // bounded poll instead, said once; the helper's records keep arriving; nothing here can throw
       const watcher = WD.watch(watchFile, () => { const e = session.subagentWatchers.get(toolUseId); if (e) e.lastActivity = Date.now(); readNewLines(); });
@@ -460,8 +538,11 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
       }
     };
     // restoreSessions re-arms watchers for agents that span a restart via
-    // this handle (the wrapper meta's task map carries their ids); the
-    // 10-min inactivity sweep bounds any stale entry it re-creates
+    // this handle (the wrapper meta's task map carries their ids) — FROM THE
+    // TRANSCRIPT's END (H3: the earlier records counted, never re-told), and
+    // bounded by REARM_KEEP_RECORDS / REARM_KEEP_BYTES. The 10-min inactivity
+    // sweep (below, at the parent's `result`) runs only when the PARENT ends a
+    // turn: it does not bound a restore's re-arm — the bound above does
     session._startSubagentWatcher = startSubagentWatcher;
 
     /** THE EARLY CARRIER OF A HARNESS-DELIVERED PEER MESSAGE (inc-mu6bfv1t-4drq,
@@ -1512,6 +1593,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             session.subagentBuffers?.delete?.(tuid);
             session.subagentEmittedUuids?.delete?.(tuid);
             session._subNormalizers?.delete?.(tuid);
+            session._helperRearm?.delete?.(tuid);   // H3: a re-armed helper's count and its trim go with its buffers
           }, 60000);
           if (msg.type === 'system' && msg.subtype === 'task_notification' && msg.tool_use_id) {
             stopSubagentWatcher(msg.tool_use_id);

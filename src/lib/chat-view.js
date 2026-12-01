@@ -1390,6 +1390,8 @@ class ChatView {
         this._onPermissionModeAck(msg);
       } else if (msg.type === 'subagent-message' && msg.sessionId === sessionId) {
         this._onSubagentMessage(msg.parentToolUseId, msg.message);
+      } else if (msg.type === 'subagent-count' && msg.sessionId === sessionId) {
+        this._onSubagentCount(msg.parentToolUseId, msg.earlier, msg.partial);   // H3: a restore-re-armed helper's earlier records, told once as their count
       } else if (msg.type === 'tool-progress' && msg.sessionId === sessionId) {
         this._onToolProgress(msg);
       } else if (msg.type === 'turn-state' && msg.sessionId === sessionId) {
@@ -6736,11 +6738,22 @@ class ChatView {
     statusEl.classList.add('chat-agent-status-done');
   }
 
+  // THE HELPER WATCH (incident hotfix H3, 主开发 r6980): after a restart the hub no longer re-tells a running helper's earlier records —
+  // it tells their COUNT once, before the first live record; the card adds it, so the number a person reads is the same. A count the
+  // hub could not have whole (a read that failed, a transcript past its bound) is drawn with a «+» after it: never a number that looks
+  // whole and is not
+  _onSubagentCount(parentToolUseId, earlier, partial) {
+    if (!parentToolUseId) return;
+    if (!this._subagentEarlier) this._subagentEarlier = new Map();
+    this._subagentEarlier.set(parentToolUseId, { n: Math.max(0, Math.floor(Number(earlier) || 0)), partial: !!partial });
+    this._onSubagentMessage(parentToolUseId, null);   // the card's line drawn now, with the count alone
+  }
+
   _onSubagentMessage(parentToolUseId, msg) {
     if (!parentToolUseId) return;
     // Track message count for tool card status
     if (!this._subagentCounts) this._subagentCounts = new Map();
-    this._subagentCounts.set(parentToolUseId, (this._subagentCounts.get(parentToolUseId) || 0) + 1);
+    if (msg) this._subagentCounts.set(parentToolUseId, (this._subagentCounts.get(parentToolUseId) || 0) + 1);
 
     // Update pending Agent card status
     const pending = this._messageList.querySelector(`[data-tool-id="${parentToolUseId}"]`);
@@ -6758,14 +6771,16 @@ class ChatView {
         if (outputPending) outputPending.before(statusEl);
         else card.appendChild(statusEl);
       }
-      const count = this._subagentCounts.get(parentToolUseId);
+      const early = this._subagentEarlier?.get(parentToolUseId) || null;   // H3: a re-armed helper's earlier records, told as their count
+      const count = (this._subagentCounts.get(parentToolUseId) || 0) + (early ? early.n : 0);
+      const countText = early && early.partial ? `${count}+` : count;
       // a card frozen by its completion wakeup stays frozen (a trailing
       // buffered message must not resurrect "responding")
       const frozen = this._subagentDone?.has(parentToolUseId);
       // Upgrade the header model chip to the model ACTUALLY serving this agent
       // (subagent assistant messages carry message.model) — the render-time chip
       // only knows the declared tool-input model, which may be absent/an alias.
-      const servedModel = msg.message?.model;
+      const servedModel = msg?.message?.model;
       if (servedModel && !servedModel.startsWith('<')) {
         let chip = card.querySelector('.chat-tool-label .chat-agent-model');
         if (!chip) {
@@ -6781,8 +6796,8 @@ class ChatView {
       }
       // Detect activity from raw subagent message
       let activity = '';
-      const c = msg.message?.content || msg.content;
-      const u = msg.kind === 'update' && msg.update && typeof msg.update === 'object' ? msg.update : null; // lane agy-subagent-cards: a sub's own ACP record (by its shape)
+      const c = msg?.message?.content || msg?.content;
+      const u = msg?.kind === 'update' && msg.update && typeof msg.update === 'object' ? msg.update : null; // lane agy-subagent-cards: a sub's own ACP record (by its shape)
       if (u) activity = u.sessionUpdate === 'tool_call' ? t('running {tool}', { tool: String(u.title || t('tool')).slice(0, 40) }) : u.sessionUpdate === 'agent_thought_chunk' ? t('thinking') : u.sessionUpdate === 'agent_message_chunk' ? t('responding') : '';
       else if (Array.isArray(c)) {
         const last = c[c.length - 1];
@@ -6800,7 +6815,7 @@ class ChatView {
       const hasHeaderBtn = !!card.querySelector('.chat-tool-label .chat-agent-view-btn');
       const btnHtml = hasHeaderBtn ? '' : ` <button class="chat-agent-view-btn"${threadAttr} data-desc="${escHtml(desc)}">${t('View Log')}</button>`;
       const actPart = frozen ? ' \u2022 ' + escHtml(t('finished')) : (activity ? ' \u2022 ' + escHtml(activity) : '');
-      statusEl.innerHTML = `<span class="chat-agent-live-count">${t('{n} messages', { n: count })}${actPart}</span>${btnHtml}`;
+      statusEl.innerHTML = `<span class="chat-agent-live-count">${t('{n} messages', { n: countText })}${actPart}</span>${btnHtml}`;
       if (frozen) statusEl.classList.add('chat-agent-status-done');
     }
   }

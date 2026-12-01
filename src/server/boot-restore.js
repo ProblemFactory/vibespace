@@ -1356,7 +1356,9 @@ function restoreSessions() {
       if (!tasks || !tasks.length) continue;
       if (typeof s._startSubagentWatcher !== 'function') { if (!retry) s._restoreAgentTasks = null; continue; }
       s._restoreAgentTasks = null;
-      for (const t of tasks) { try { s._startSubagentWatcher(t.tuid, t.agentId); } catch {} }
+      // THE HELPER WATCH (incident hotfix H3): a restore's re-arm starts at each transcript's END — its earlier records are counted (off
+      // the loop) and told as one count, never read into the heap and told again to every page of the parent
+      for (const t of tasks) { try { s._startSubagentWatcher(t.tuid, t.agentId, 0, undefined, { fromEnd: true }); } catch {} }
     }
   };
   setTimeout(() => rearmSubagentWatchers(true), 5000);
