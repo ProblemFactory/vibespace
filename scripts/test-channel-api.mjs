@@ -298,24 +298,32 @@ const B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
     // runs). The SAME PLANT in both orders, installed before the second API exists: (i) the second's listing of the bodies' folder, made
     // while the first API's call is in flight, waits for that call's body temp to be open (bound 2 s); (ii) the call's rename of its temp
     // waits until the second's sweep has listed the folder and ended. The release's order (the call at once) is refused BY NAME,
-    // api_body_not_kept, nothing filed; the cure's order (the sweep's end awaited first) files its proposal, the plant never holding
+    // api_body_not_kept, nothing filed; the cure's order (the sweep's end awaited first) files its proposal, the plant never holding.
+    // THE LAW OF THE CURE's ORDER (主开发 r6765): NO LISTING OF THE BODIES' FOLDER RUNS WHILE THE CALL IS IN FLIGHT, and at least one ran
+    // before it — how many sweeps ended before the call is not the law's. Its TWO FORMS, each PLACED at will (never load, never a
+    // sleep that could miss): (a) «join» — the start sweep is HELD in its listing when the ask is made, so the ask joins it; (b) «after»
+    // — the start sweep's END is awaited first, so the ask starts a second sweep (the form a dry's tip met once: two listings)
     const RAW = { readdir: fs.promises.readdir, open: fs.promises.open, rename: fs.promises.rename };
     const bound = (ms) => new Promise((res) => { const t = setTimeout(res, ms); if (t.unref) t.unref(); });
-    const raceOf = async (cureOrder) => {
-      const d = fs.mkdtempSync(path.join(tmpRoot, `race-${cureOrder ? 'cure' : 'release'}-`)), bodies = path.join(d, 'channels', 'api-bodies');
+    const raceOf = async (order) => {   // 'release': the call at once · 'join': the ask joins the start sweep in flight · 'after': the start sweep ended before the ask
+      const d = fs.mkdtempSync(path.join(tmpRoot, `race-${order}-`)), bodies = path.join(d, 'channels', 'api-bodies');
       const a = mkOrch(ORCH, eng, d);   // no record yet: no start sweep of its own
       const seed = await a.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents/doxCCCC3333/blocks', body: '{"title":"seed"}' });
-      const w = { calling: false, tempOpen: false, listings: 0, listed: null, listingHeld: false, sweepEnded: false, renameHeldOnLiveSweep: false, renameAfterSweepEnd: null };
+      const w = { calling: false, tempOpen: false, listings: 0, listingsBefore: null, listingsInCall: 0, startInFlightAtAsk: null, listed: null, listingHeld: false, sweepEnded: false, renameHeldOnLiveSweep: false, renameAfterSweepEnd: null };
+      let entered; const startEntered = new Promise((res) => { entered = res; });
+      let openJoin; const joinGate = new Promise((res) => { openJoin = res; });
       let opened; const tempOpen = new Promise((res) => { opened = res; });
       let listedOnce; const firstListing = new Promise((res) => { listedOnce = res; });
       let sweepEnd = null, b = null;
       const tmpIn = (p0) => typeof p0 === 'string' && /\.tmp$/.test(p0) && path.resolve(path.dirname(p0)) === bodies;
       fs.promises.readdir = async function (p0, ...rest) {
         if (!(typeof p0 === 'string' && path.resolve(p0) === bodies)) return RAW.readdir.call(this, p0, ...rest);
+        if (w.calling) w.listingsInCall++;   // THE LAW's count: a listing made while the call is in flight
+        if (order === 'join' && !w.listings) { entered(); await Promise.race([joinGate, bound(2000)]); }   // (a): the start sweep held IN FLIGHT, in its listing, until the ask is made
         if (w.calling && !w.tempOpen) { w.listingHeld = true; await Promise.race([tempOpen, bound(2000)]); }
         const names = await RAW.readdir.call(this, p0, ...rest);
         w.listings++; w.listed = names.map(String);
-        sweepEnd = b.moveBodies(); sweepEnd.then(() => { w.sweepEnded = true; }); listedOnce();   // the sweep in flight: this listing is its own
+        const mine = b.moveBodies(); sweepEnd = mine; w.sweepEnded = false; mine.then(() => { if (sweepEnd === mine) w.sweepEnded = true; }); listedOnce();   // the sweep in flight: this listing is its own
         return names;
       };
       fs.promises.open = async function (p0, ...rest) {
@@ -334,21 +342,36 @@ const B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
       let rr;
       try {
         b = mkOrch(ORCH, eng, d);   // reads the record a wrote: its start sweep runs (its timer armed here)
-        if (cureOrder) { await new Promise((res) => setTimeout(res, 0)); await b.moveBodies({ sweep: true }); }
+        if (order === 'join') {
+          w.startInFlightAtAsk = await Promise.race([startEntered.then(() => true), bound(2000).then(() => false)]);
+          const ask = b.moveBodies({ sweep: true });   // the start sweep is held in its listing: the ask JOINS it
+          openJoin(); await ask;
+          if (sweepEnd) await sweepEnd;
+        } else if (order === 'after') {
+          await Promise.race([firstListing, bound(2000)]);
+          if (sweepEnd) await sweepEnd;   // the start sweep ENDED before the ask
+          w.startInFlightAtAsk = !w.sweepEnded;
+          await b.moveBodies({ sweep: true });   // nothing in flight: the ask starts a SECOND sweep
+          if (sweepEnd) await sweepEnd;
+        }
+        w.listingsBefore = w.listings;
         w.calling = true;
         rr = await a.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents/doxCCCC3333/blocks', body: '{"title":"raced"}' });
         if (sweepEnd) await sweepEnd;
       } finally { w.calling = false; Object.assign(fs.promises, RAW); }
       return { seed, rr, w, files: fs.existsSync(bodies) ? fs.readdirSync(bodies).sort() : [], pending: a.pending().length };
     };
-    const rel = await raceOf(false), cur = await raceOf(true);
+    const rel = await raceOf('release'), join = await raceOf('join'), after = await raceOf('after');
     const shown = (x) => ({ seed: x.seed && x.seed.code, code: x.rr && x.rr.code, w: x.w, files: x.files, pending: x.pending });
     ok(rel.seed.code === 'api_pending' && rel.w.tempOpen && !!rel.w.listed && rel.w.listed.some((n) => /\.tmp$/.test(n)) && rel.w.renameAfterSweepEnd === true,
       'r6167 THE RACE PLACED: the second API\'s start sweep listed the first API\'s body mid-write (its temp open, before its rename), and the rename came after that sweep\'s end', shown(rel));
     ok(!!rel.rr && rel.rr.code === 'api_body_not_kept' && !rel.rr.proposal && rel.pending === 1 && rel.files.length === 1,
       'r6167 RED — the release\'s order (the call at once, under the placed sweep): the body\'s temp removed under the write, the call refused BY NAME (api_body_not_kept), nothing filed', shown(rel));
-    ok(cur.seed.code === 'api_pending' && cur.w.listings === 1 && cur.w.tempOpen && !cur.w.listingHeld && !cur.w.renameHeldOnLiveSweep && !!cur.rr && cur.rr.code === 'api_pending' && !!cur.rr.proposal && cur.pending === 2 && cur.files.length === 2 && !cur.files.some((n) => /\.tmp$/.test(n)),
-      'r6167 — the cure\'s order (the second API\'s start sweep ended first), the same plant installed: the call files its proposal, both bodies on disk, the plant never holding', shown(cur));
+    const cureHolds = (x) => x.seed.code === 'api_pending' && x.w.listingsBefore >= 1 && x.w.listingsInCall === 0 && x.w.tempOpen && !x.w.listingHeld && !x.w.renameHeldOnLiveSweep && !!x.rr && x.rr.code === 'api_pending' && !!x.rr.proposal && x.pending === 2 && x.files.length === 2 && !x.files.some((n) => /\.tmp$/.test(n));
+    ok(join.w.startInFlightAtAsk === true && cureHolds(join),
+      `r6167 — the cure's order (a), the ask JOINS the start sweep in flight (held in its listing when asked), the same plant installed: NO listing while the call is in flight (${join.w.listingsInCall}; ${join.w.listingsBefore} before it), the plant never holding, the call files its proposal, both bodies on disk`, shown(join));
+    ok(after.w.startInFlightAtAsk === false && cureHolds(after),
+      `r6167 — the cure's order (b), the start sweep ENDED before the ask, which starts a second one, the same plant installed: NO listing while the call is in flight (${after.w.listingsInCall}; ${after.w.listingsBefore} before it), the plant never holding, the call files its proposal, both bodies on disk`, shown(after));
   }
   const pid2 = r.proposal && r.proposal.id;
   r = pid2 ? await api.approve(pid2, { always: true, digest: r.proposal.digest }) : r;
