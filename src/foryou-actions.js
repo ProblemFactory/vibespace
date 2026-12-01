@@ -52,6 +52,10 @@
  *             (src/user-todos.js: 'dismissed', resolvedBy 'hidden' — «hidden — nothing was decided») and the question it
  *             points at stays open where it lives (an rq- request comes back to the tray at the next boot reconcile, or
  *             when the agent asks again); absent = the generic closers (✓ / ✕ while open, ↺ once resolved)
+ *             'producer' = A NOTICE THAT STAYS TRUE (B-627b follow 4, 主开发 r7055 / r7057 — the vault's locked item): ONLY ITS PRODUCER
+ *             closes it (its `ends` — the vault's unlock), because a person's ✓ / ✕ / ↺ would set aside a notice that is still true:
+ *             closersOf draws none on any surface, and the store refuses a person's close of it by name (`producer_row` — the ✓ / ✕
+ *             an older page still draws, a script), «Mark all seen» and a typed reply pass it by (src/user-todos.js producerRefusal)
  *   door      {opens, verb, title} = the DOOR its item draws as a button with words on its line (lane ui-needs-a-button pick 6 —
  *             a pointer whose question lives in a window of its own: the Outbox): `opens` names the client's opener
  *             (src/lib/user-todos-actions.js ROW_DOORS), `verb` the button's words, `title` its hover; the tray row and the For-you
@@ -95,7 +99,8 @@
  *                                  null otherwise: an older record keeps «approved») — THE stamp the chat card AND the tray say
  *   isDecisionRow(item) · offersClosers(item) · DECISION_ENDS → a decision row has two verbs and no generic closer
  *   closersOf(item, resolved)    → the closer verbs a surface draws: ['done', 'dismiss'] / ['reopen'] (any item) ·
- *                                  ['hide'] / [] (a POINTER — isPointer, `closer: 'hide'`) · [] (a decision row) — isHidden(item)
+ *                                  ['hide'] / [] (a POINTER — isPointer, `closer: 'hide'`) · [] (a decision row) — isHidden(item) ·
+ *                                  [] (a notice only its producer closes — isProducerClosed, `closer: 'producer'`)
  *   doorOf(item | type)          → the `door` its row declares ({opens, verb, title}) — null = none (an item with no action)
  *   expiryWords(item, {t, now})  → «expires in 7 d» for an OPEN decision row (a wake ask's lifetime) — null otherwise
  *   decisionCard(item, {role})   → {state, buttons, stamp, waiting} — the PURE card model: filed / approved / denied /
@@ -158,7 +163,9 @@ const ROWS = Object.freeze([
   // lane vault-job-approval (design-vault-service-secret L1b): a Background job's use of stored secrets — ONE card per JOB naming its entries (stage L3's F1),
   // no expiry; 允许 (the second password) / 拒绝 are its two verbs; ask-over = the job was removed, stopped or refused meanwhile
   { type: 'vault-job-ask', identity: 'askId', producer: 'src/server/vault-job-door.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-job', 'run … --vault NAME=vault://…', 'own'), scope: 'conversation', decide: 'person', ends: ['allowed', 'denied', 'ask-over', 'vault_locked'], stamp: 'allow' },   // + vault_locked (主开发 r1665): a lock withdraws the card, its job waits and asks again at the unlock
-  { type: 'vault-unlock', identity: null, producer: 'src/server/vault-hooks.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'group' },
+  // B-627b follow 4 (主开发 r7055 / r7057): the locked item is answered WHERE IT APPEARS — its door «Unlock…» (the strip's own door, the
+  // vault door event) on every surface that draws it — and only the unlock closes it (`closer: 'producer'`, its end the vault's own)
+  { type: 'vault-unlock', identity: null, producer: 'src/server/vault-hooks.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'group', closer: 'producer', ends: Object.freeze(['vault']), door: Object.freeze({ opens: 'vault', verb: i18nKey('Unlock…') }) },
   // the audit's two drifts (2026-10-26): a failed use was in no table; a rotate suggestion merged by its text — now by its entry
   { type: 'vault-use-failed', identity: null, producer: 'src/server/vault-hooks.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'group', merge: 'by its text on purpose — the dedupe text is the head (who used which key for which verb) + its cause (lane vault-key-row-compact)' },
   { type: 'vault-rotate', identity: 'entry', producer: 'src/server/vault-hooks.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'group' },
@@ -275,7 +282,7 @@ const CARDS = Object.freeze(['row', 'inbox-window', 'none']);
  *  stays paused)» — never «Mark done», which decided nothing and left the conversation paused). */
 const PARKED_ASK_TYPES = Object.freeze(['main-ask', 'helper-ask']);
 const isParkedAsk = (item) => !!(item && item.action && PARKED_ASK_TYPES.includes(item.action.type));
-const CLOSERS = Object.freeze(['hide']);   // a row's `closer` (absent = the generic ✓ / ✕ / ↺)
+const CLOSERS = Object.freeze(['hide', 'producer']);   // a row's `closer` (absent = the generic ✓ / ✕ / ↺)
 const ROW_OF = Object.freeze(Object.fromEntries(ROWS.map((r) => [r.type, r])));
 // lane ui-needs-a-button (the verifier's list for picks 3–6 — STORED WORDS; closure 3 — the census): a For-you item keeps the
 // words its hub FILED (the i18n {key, params} it stored) and the page draws them with t(key) at any later time — so a template an
@@ -760,11 +767,23 @@ const HIDDEN_BY = 'hidden';
 const POINTER_ROWS = typesWhere((r) => r.closer === 'hide');
 function isPointer(item) { return !!(item && item.action && typeof item.action === 'object' && POINTER_ROWS.includes(item.action.type)); }
 function isHidden(item) { return !!(item && item.status !== 'open' && item.resolvedBy === HIDDEN_BY); }
+/** A NOTICE THAT STAYS TRUE (B-627b follow 4, r7057 — the registry's `closer: 'producer'` rows: the vault's locked item). Only its
+ *  PRODUCER closes it, with one of its row's `ends` (the unlock: 'vault'): no surface draws a person's closer on it (closersOf), and
+ *  the store refuses every other status change by name — the ✓ / ✕ / ↺ an older page still draws, a script — while «Mark all seen»
+ *  and a typed reply pass it by (src/user-todos.js). → null (lawful) | {code, error}. */
+const PRODUCER_ROWS = typesWhere((r) => r.closer === 'producer');
+function isProducerClosed(item) { return !!(item && item.action && typeof item.action === 'object' && PRODUCER_ROWS.includes(item.action.type)); }
+function producerRefusal(item, status, by) {
+  if (!isProducerClosed(item)) return null;
+  const r = ROW_OF[item.action.type];
+  if (Array.isArray(r.ends) && r.ends.includes(by)) return null;
+  return { code: 'producer_row', error: `${item.id} stays while what it says is true — only VibeSpace closes it (the vault's locked item closes when the vault is unlocked); nothing changed` };
+}
 /** THE CLOSERS a surface draws for `item` (the tray row, the mini inbox and the chat card — one renderer — and the For-you
  *  window): ['done', 'dismiss'] while open / ['reopen'] once resolved; a POINTER ['hide'] / []; a decision row [] (its two
  *  verbs end it). `resolved` = the surface's view (a row resolved in place leads its item's status by a broadcast). */
 function closersOf(item, resolved = !!(item && item.status && item.status !== 'open')) {
-  if (isDecisionRow(item)) return [];
+  if (isDecisionRow(item) || isProducerClosed(item)) return [];   // B-627b follow 4: a notice only its producer closes draws no closer
   if (isPointer(item)) return resolved ? [] : ['hide'];
   return resolved ? ['reopen'] : ['done', 'dismiss'];
 }
@@ -1463,5 +1482,5 @@ function headWordOf(name, t) { return typeof name === 'string' && Object.prototy
 module.exports = {
   receiptWords,   // r5176 (4)
   arrivalWords,
-  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, plainWordsOf, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
+  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, plainWordsOf, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
 };

@@ -43,7 +43,7 @@ export function fileRefusalWords(code) {   // B-0830 U3b: exported — the decry
   if (code === 'decrypt_no_memory_place' || code === 'decrypt_helper_blocked') return t('This hub has no memory-only folder it may use for the plain copy — decrypt the key on your own machine with ssh-keygen -p -N "" -f followed by the file, then add it again');
   if (code === 'decrypt_timeout') return t('Decrypting the key took too long — nothing changed; try again');
   if (code === 'decrypt_failed') return t('The key could not be decrypted — nothing changed');
-  if (code === 'vault_locked') return t('The vault is locked (vault_locked) — unlock it, then save');
+  if (code === 'vault_locked') return t('The vault is locked — unlock it, then save');
   if (code === 'name_required') return t('Give it a name');
   if (code === 'note_too_long' || code === 'name_too_long') return t('Shorten its name or description');
   if (code === 'note_secret' || code === 'name_secret' || code === 'hidden_chars' || code === 'note_lines' || code === 'name_lines') return wordsRefusalWords(code);   // the words rule's own refusals

@@ -88,6 +88,8 @@ const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ch
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SIGN_IN = 'paste-leg-sign-in-7';
 const SECOND = 'paste leg second password';
+// B-627b follow 4 (主开发 r7055 (b)): the box says the lock in the page's words — the code word (vault_locked) left the sentence; en or zh
+const LOCKED_SAID = /The vault is locked — unlock it, then save|保险库已锁定——先解锁，再保存/;
 const SID = crypto.randomUUID();
 // THE PASTED VALUES — sentinels (no credential shape a secret scan reads), each searched for raw, hex, base64, base64url
 const V_FIELD = ['pasted', 'judge', 'key', crypto.randomBytes(8).toString('hex')].join('-');
@@ -336,7 +338,7 @@ try {
   await tap(ROW3);
   check('the phone\'s tray sheet shows the request kept over the restart, with its box', !!(await until(visible(boxOf(a3.id)), { timeout: 10000 })));
   const locked = await evalJs(`(() => { const b = document.querySelector(${JSON.stringify(boxOf(a3.id))}); const u = b.querySelector('.ut-secret-unlock'); return { state: b.dataset.state, words: b.querySelector('.ut-secret-words').textContent, unlock: !!u && u.getBoundingClientRect().height > 0 }; })()`);
-  check('LOCKED is said by name in the box (vault_locked) with 解锁… inline — never a silent failure', locked.state === 'locked' && gateOf(/vault_locked/.test(locked.words)) && verdictOf(locked.unlock), locked);
+  check('LOCKED is said in the box in the page\'s words, no code word in them (B-627b follow 4), with 解锁… inline — never a silent failure', locked.state === 'locked' && LOCKED_SAID.test(locked.words) && !/vault_locked/.test(locked.words) && locked.unlock, locked);
   check('a tap on 解锁… opens THE unlock dialog', (await tap(boxOf(a3.id) + ' .ut-secret-unlock')) === true && !!(await until(visible('#vault-unlock-dialog'), { timeout: 5000 })));
   await evalJs(`(() => { const i = document.getElementById('vault-unlock-pw'); i.focus(); i.value = ${JSON.stringify(SECOND)}; document.querySelector('#vault-unlock-dialog .vault-unlock-go').click(); return true; })()`);
   check('unlocked ⇒ the box is ready (its words gone, 解锁… hidden)', !!(await until(`(() => { const b = document.querySelector(${JSON.stringify(boxOf(a3.id))}); return !!b && b.dataset.state === 'ready'; })()`, { timeout: 15000 })));
@@ -715,7 +717,7 @@ try {
     await focusType(boxOf(l2.id) + ' input.vault-login-pass', V_LOGIN2);
     await tap(boxOf(l2.id) + ' .ut-login-allow');
     const cp = await evalJs(C(l2.id));
-    check('the phone card: locked said by name with 解锁… inline; unticked by a tap on its words ⇒ «Save only»', cp.state === 'locked' && gateOf(/vault_locked/.test(cp.words)) && !cp.tick && cp.save === 'Save only', cp);
+    check('the phone card: locked said in the page\'s words (no code word) with 解锁… inline; unticked by a tap on its words ⇒ «Save only»', cp.state === 'locked' && LOCKED_SAID.test(cp.words) && !/vault_locked/.test(cp.words) && !cp.tick && cp.save === 'Save only', cp);
     const fit8 = await evalJs(`(() => { const b = document.querySelector(${JSON.stringify(boxOf(l2.id))}); const vw = innerWidth; const H = (s) => { const e = b.querySelector(s); return e ? Math.round(e.getBoundingClientRect().height) : 0; }; const inputs = [...b.querySelectorAll('input.vault-pw')].map((i) => [Math.round(i.getBoundingClientRect().height), parseFloat(getComputedStyle(i).fontSize)]); const texts = [...b.querySelectorAll('*')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && e.getBoundingClientRect().height > 0).map((e) => [String(e.className || e.tagName), parseFloat(getComputedStyle(e).fontSize)]); const right = Math.max(...[...b.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.getBoundingClientRect().right)); return { vw, right: Math.round(right), inputs, small: texts.filter(([, f]) => f < 16), save: H('.ut-secret-save'), deny: H('.ut-secret-deny'), totp: H('.ut-secret-totp'), allow: H('.ut-login-allow'), unlock: H('.ut-secret-unlock') }; })()`);
     check('the phone card: every field ≥ 44 px with 16 px text (no zoom), every target ≥ 44 px, EVERY text ≥ 16 px, all inside the screen', fit8.inputs.length === 4 && gateOf(fit8.inputs.every(([h, f]) => h >= 44 && f >= 16)) && fit8.small.length === 0 && fit8.save >= 44 && fit8.deny >= 44 && fit8.totp >= 44 && fit8.allow >= 44 && fit8.unlock >= 44 && fit8.right <= fit8.vw, fit8);
     const SAVE9 = boxOf(l2.id) + ' .ut-secret-save';

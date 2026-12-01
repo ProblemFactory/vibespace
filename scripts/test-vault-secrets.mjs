@@ -835,12 +835,13 @@ console.log('\u2468 THE RESTART\u2019S FOR-YOU ITEM (lane vault-relock-door) \u2
     ok(b.length === 1 && b[0].id === id0 && allVault(t).length === 1 && b[0].i18n.detail.map(VB.english).join(' | ') === 'Machine “mac-mini” waits for its device link | Conversation “Worker one” waits to use an automation key | VibeSpace waits to open the accounts store' && b[0].i18n.detail.length === 3 && verdictOf(b[0].i18n.detail.every((l) => !l.params || Object.values(l.params).every((v) => typeof v === 'string'))),   // B-627b: ONE LINE A WAITER, its params strings only
       'a second caller and the store-key road ⇒ STILL ONE item (one row ever): the named callers first, VibeSpace’s own read last; one detail line each', b.map((i) => i.i18n));
     ok(v1.facts().blocked === 3, 'facts().blocked = 3 (what the lock strip counts)');
-    // the owner sets it aside: a later refusal THIS lock epoch refiles nothing
+    // B-627b follow 4 (主开发 r7055 / r7057): the owner CANNOT set it aside while it is true — a person's close is refused by name
+    // (src/user-todos.js producerRefusal: only the unlock closes it); a later refusal THIS lock epoch refreshes the same open row
     clock.t += 1000;
-    t.setStatus(id0, 'dismissed', 'user');
+    let refused0 = null; try { t.setStatus(id0, 'dismissed', 'user'); } catch (e) { refused0 = e && e.code; }
     clock.t += 1000;
     v1.blocked('Lane three', 'device link');
-    ok(t.get(id0).status === 'dismissed' && relocks(t).length === 0 && !JSON.stringify(t.get(id0).i18n).includes('Lane three'), 'the owner DISMISSED it ⇒ a later refusal in the same lock epoch reopens nothing (quiet until the next lock)', t.get(id0));
+    ok(refused0 === 'producer_row' && t.get(id0).status === 'open' && relocks(t).length === 1 && JSON.stringify(t.get(id0).i18n).includes('Lane three'), 'a person\'s Dismiss of THE item is refused by name (producer_row) while the vault is locked — it stays open, and a later refusal of this lock epoch refreshes it, naming the new caller', { refused0, item: t.get(id0) });
     clock.t += 1000;
     await v1.unlock(PW, {});
     ok(v1.facts().blocked === 0 && relocks(t).length === 0, 'the unlock clears the list (the strip’s count 0)');

@@ -344,7 +344,7 @@ function normalizeOpen(x, plugin) {
 const { ACTION_IDENTITY } = require('./foryou-actions.js');
 const { ROW_OF } = require('./foryou-actions.js'); // the registry's declared rows: the load's ask rung reads which file files an action (lane artifacts-by-intent r7)
 const { isDecisionRow, endsOf, OUTCOME_ENDS, RUN_CMD_BODY_MAX, RUN_CMD_MAX } = require('./foryou-actions.js');   // lane wake-approve-card r2: THE registry's decision rows (r3: each row's own ends; r8: a producer's outcome-in-the-fact settle, the run card's ONE bound)
-const { isPointer, isHidden, HIDDEN_BY } = require('./foryou-actions.js');   // lane wake-approve-card r3: THE registry's pointers
+const { isPointer, isHidden, HIDDEN_BY, producerRefusal } = require('./foryou-actions.js');   // lane wake-approve-card r3: THE registry's pointers
 /** A DECISION ROW HAS TWO VERBS (lane wake-approve-card, acceptance round 2 — the registry's DECISION_ROWS: a `decide:
  *  'person'` row that draws its own verbs — the wake request; r3: the vault's run ask and paste request, the hub-act ask). Its item leaves 'open' only by
  *  its decision (`allowed` / `denied` / `always` / `stored`, the person door's engine) or its own end (`expired`, a held ask's
@@ -1294,7 +1294,7 @@ class UserTodoManager {
     if (!item) throw new Error('item not found');
     // B-3dc8 U1 (r6400 item 9): a press that carries what its card showed (the one-card page) is judged against the item as it stands
     if (!require('./ask-shown.js').shownHolds(item, shown)) throw Object.assign(new Error('what this card showed is not this item as it stands now (answered, refiled or changed) — read it again; nothing changed'), { code: 'changed_since_shown' });
-    const no = decisionRefusal(item, status, by);   // lane wake-approve-card r2: a decision row's two verbs only, and final
+    const no = decisionRefusal(item, status, by) || producerRefusal(item, status, by);   // lane wake-approve-card r2: a decision row's two verbs only, and final; B-627b follow 4: a notice only its producer closes
     if (no) throw decisionError(no);
     ({ status, by } = hideOf(item, status, by));   // r3: a pointer's close by the person is a hide
     const wasOpen = item.status === 'open';
@@ -1330,6 +1330,7 @@ class UserTodoManager {
       const item = this._state.items.find((i) => i.id === id);
       if (!item) { unknown.push(id); continue; }
       if (decisionRefusal(item, status, by)) { if (item.status === 'open') decisions.push(id); continue; }
+      if (producerRefusal(item, status, by)) continue;   // B-627b follow 4 (r7057 (1)): «Mark all seen» passes by a notice only its producer closes
       const h = hideOf(item, status, by);   // r3: «Mark all seen» HIDES a pointer (never «done»)
       const wasOpen = item.status === 'open';
       item.status = h.status;
@@ -1440,7 +1441,7 @@ class UserTodoManager {
     const n = Math.max(0, Math.floor(Number(pictures) || 0));
     item.reply = { text: String(text == null ? '' : text).slice(0, REPLY_MAX), at: now };
     if (n) item.reply.pictures = n;
-    const wasOpen = item.status === 'open' && !decisionRefusal(item, 'done', 'reply');   // lane wake-approve-card r2: a typed reply never decides
+    const wasOpen = item.status === 'open' && !decisionRefusal(item, 'done', 'reply') && !producerRefusal(item, 'done', 'reply');   // lane wake-approve-card r2: a typed reply never decides; B-627b follow 4: nor closes a notice only its producer closes
     if (wasOpen) { item.status = 'done'; item.resolvedAt = now; item.resolvedBy = 'reply'; }
     this._save(); this._notify();
     if (wasOpen) this._emitStatus([item], 'reply');

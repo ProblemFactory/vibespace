@@ -66,6 +66,9 @@
 //     what was decided — an old `granted` reads «allowed», `granted-8h` «allowed for 8 hours» (RED: 4b8896e7's words)
 //   ⑨ (r5) the census's FILE LIST is derived from the engine (its grain writers + the entry fields it reads for wakes):
 //     src/routes/webhook.js's path verbs ask the gate for the PATH (RED: the verbs as 4b8896e7 had them; a new routes file)
+//   ㉓ (B-627b follow 4, r7057) A NOTICE THAT STAYS TRUE — the vault's locked item: its row's door «Unlock…» (the strip's own event) on
+//     every surface, `closer: 'producer'` — no ✓ / ✕ / ↺, a person's close refused by name, «Mark all seen» and a reply pass it by;
+//     only the unlock closes it. RED CONTROL: the registry without the row's closer
 //   ⑫ THE VAULT'S TWO ASKS AND THE HUB-ACT ASK ARE CARDS IN THE ASKING CHAT, decided by a person — registry rows (chat, decide
 //     'person', their own ends and stamps): the chat draws each where its producer files it (the run ask and the paste
 //     request under the asking conversation's key, the hub-act ask `about` it); «allowed by you · HH:MM» / «always allowed by
@@ -1688,6 +1691,56 @@ try {
   ok(iO > 0 && iA > 0 && ls[iA + 1] === '(you are watching this one through the whole account, not the scope above)' && !/^\(you are watching/.test(ls[iO + 1]),
     `(b) a group carried for another road says «${ls[iA + 1]}» under its heading; the scope's own group says nothing`, J(ls.slice(0, 8)));
 } catch (e) { ok(false, '㉒ (b) threw on this tree: ' + ((e && e.stack) || e)); }
+
+// ── ㉓ B-627b follow 4 (lane lg-vault-file, 主开发 r7055 / r7057) ────────────────────────────────────────────────────────
+// A NOTICE THAT STAYS TRUE — the vault's locked item (action vault-unlock, src/server/vault-hooks.js) is answered WHERE IT APPEARS: its
+// row declares the door «Unlock…» (the strip's own door: the vault door event) and `closer: 'producer'` — no ✓ / ✕ / ↺ on any surface,
+// the store refuses a person's close by name (what an older page still draws), «Mark all seen» and a typed reply pass it by; only the
+// unlock (its end, 'vault') closes it. RED: the registry without the row's closer (the base) — a person's ✓ and «Mark all seen» close it
+console.log('㉓ A NOTICE THAT STAYS TRUE — the vault\'s locked item: its own «Unlock…» door, closed only by the unlock (r7057)');
+try {
+  const vi = (o = {}) => ({ id: 'ut-vlt0000001', sessionKey: 'vault', text: 'The vault is locked', status: 'open', urgency: 'urgent', kind: 'action', origin: 'vault', sessionName: 'Vault', createdAt: NOW - 60e3, action: { type: 'vault-unlock' }, ...o });
+  const row = FA.ROW_OF['vault-unlock'];
+  ok(row.closer === 'producer' && J(row.ends) === J(['vault']) && J(row.door) === J({ opens: 'vault', verb: 'Unlock…' }) && J(FA.PRODUCER_ROWS) === J(['vault-unlock']) && FA.CLOSERS.includes('producer') && J(FA.doorOf(vi())) === J(row.door) && FA.isProducerClosed(vi()) && !FA.isProducerClosed(plainItem),
+    'THE registry: the locked item\'s row declares its door «Unlock…» (opens the vault door) and `closer: \'producer\'` with ONE end, the vault\'s own; it is the only such row', row);
+  const cl = { open: FA.closersOf(vi()), unlocked: FA.closersOf(vi({ status: 'done', resolvedBy: 'vault' })), olderClose: FA.closersOf(vi({ status: 'dismissed', resolvedBy: 'user' })), plain: FA.closersOf(plainItem) };
+  ok(J(cl) === J({ open: [], unlocked: [], olderClose: [], plain: ['done', 'dismiss'] }), 'closersOf (every surface reads it): no ✓ Mark done, no ✕ Dismiss while open, no ↺ Reopen once closed; another item keeps ✓ ✕ (the control)', cl);
+  const runVault = (registry) => {
+    const { m, done } = storeWith(registry);
+    try {
+      const v = m.add('vault', { origin: 'vault', kind: 'action', urgency: 'urgent', by: 'agent', sessionName: 'Vault', text: 'The vault is locked', action: { type: 'vault-unlock' } });
+      const p = m.add('claude:c-ops', { origin: 'agent', by: 'agent', sessionName: 'Ops', text: 'Which branch should I deploy?' });
+      const press = (status) => { try { m.setStatus(v.id, status, 'user'); return 'closed'; } catch (e) { return (e && e.code) || String(e && e.message); } };
+      const person = { done: press('done'), dismissed: press('dismissed'), still: m.get(v.id).status };
+      const many = m.setStatusMany([v.id, p.id], 'done', 'user');   // «Mark all seen» of the band (src/routes/user-todos-reply.js resolve-many)
+      const seen = { plainOnly: many.changed.length === 1 && many.changed[0] === p.id, vault: m.get(v.id).status, plain: m.get(p.id).status };
+      let replied; try { m.resolveByReply(v.id, 'done already'); replied = m.get(v.id).status; } catch (e) { replied = String(e && e.message); }
+      m.setStatus(v.id, 'done', 'vault');   // THE UNLOCK (vault-hooks onUnlock)
+      const unlocked = { status: m.get(v.id).status, by: m.get(v.id).resolvedBy };
+      const reopen = press('open');   // an older page's ↺
+      return { person, seen, replied, unlocked, reopen, final: m.get(v.id).status };
+    } finally { done(); }
+  };
+  const g = runVault(FA);
+  ok(g.person.done === 'producer_row' && g.person.dismissed === 'producer_row' && g.person.still === 'open', 'a PERSON\'s ✓ and ✕ (the route passes \'user\' — what an older page still draws, a script) are refused BY NAME (producer_row); the item stays open', g.person);
+  ok(g.seen.plainOnly && g.seen.vault === 'open' && g.seen.plain === 'done', 'r7057 (1): «Mark all seen» passes it by — the other item is marked, the locked item stays open', g.seen);
+  ok(g.replied === 'open', 'a typed reply never closes it either', g.replied);
+  ok(g.unlocked.status === 'done' && g.unlocked.by === 'vault' && g.reopen === 'producer_row' && g.final === 'done', 'ONLY its producer closes it — the unlock (done · vault); a person\'s ↺ afterwards (an older page) is refused by name', g);
+  const red = runVault(registryFrom(read('src/foryou-actions.js').replace(", closer: 'producer', ends: Object.freeze(['vault']),", ',')));
+  ok(red.person.done === 'closed' && red.seen.plainOnly === false && red.seen.vault !== 'open', 'RED CONTROL: the registry without the row\'s closer (the base) — the person\'s ✓ sets the notice aside, «Mark all seen» too', red);
+  const oh = ROW3.renderRow({ item: vi(), resolved: false, band: 5 }, rctx3).innerHTML;
+  const rh = ROW3.renderRow({ item: vi({ status: 'done', resolvedBy: 'vault', resolvedAt: NOW }), resolved: true, tail: true }, rctx3).innerHTML;
+  const rv = { door: /<button type="button" class="mounts-btn mounts-btn-primary need-door ut-door" data-door="vault"[^>]*>Unlock…<\/button>/.test(oh), done: /ut-done/.test(oh), dismiss: /ut-dismiss/.test(oh), reopen: /ut-reopen/.test(rh) };
+  ok(rv.door && !rv.done && !rv.dismiss && !rv.reopen, 'the tray row, the phone row and the chat card (one renderer): «Unlock…» on the item, no ✓ / ✕; once the unlock closed it, no ↺', rv);
+  const LW = await import(pathToFileURL(path.join(SRC, 'lib', 'inbox-window-layout.js')).href);
+  const wctx = (item) => ({ t: tt3, words: item.text, detail: '', name: 'Vault', origin: { origin: 'vault', label: 'Vault' }, notice: false, reply: { show: false }, ago: () => '', expires: () => '', resolvedBy: () => '', statusWords: (i) => ROW3.statusWords(i, tt3), closers: FA.closersOf(item), door: FA.doorOf(item) });
+  const wv = { open: LW.itemView(vi(), wctx(vi())).actions, unlocked: LW.itemView(vi({ status: 'done', resolvedBy: 'vault', resolvedAt: NOW }), wctx(vi({ status: 'done', resolvedBy: 'vault' }))).actions };
+  ok(wv.open[0] === 'door' && !wv.open.some((a) => a === 'done' || a === 'dismiss' || a === 'hide') && !wv.unlocked.includes('door') && !wv.unlocked.includes('reopen'), 'the For-you window: «Unlock…» first, no Mark done / Dismiss; once unlocked, no Reopen', wv);
+  const A = read('src/lib/user-todos-actions.js'), SJ = read('server.js'), RR = read('src/routes/user-todos-reply.js');
+  ok(/const ROW_DOORS = \{[^\n]*\bvault: \(\) => \{ try \{ window\.dispatchEvent\(new CustomEvent\('vs-vault-door'\)\); \} catch \{ \} \}/.test(A) && /go\.onclick = \(\) => window\.dispatchEvent\(new CustomEvent\(VAULT_DOOR_EVENT\)\);/.test(read('src/lib/vault-unlock.js')) && /const VAULT_DOOR_EVENT = 'vs-vault-door';/.test(read('src/lib/vault-unlock.js')),
+    'the door opens THE strip\'s door: the row\'s opener and the strip\'s «Unlock…» dispatch the same vault door event');
+  ok(/userTodos\.setStatus\(req\.params\.id, req\.body\?\.status, 'user'/.test(SJ) && /userTodos\.setStatusMany\(ids, status, 'user'\)/.test(RR), 'the person\'s doors pass \'user\' — so the store, not the page, judges the closer (an older page\'s ✓ / ✕ / «Mark all seen» meet the same refusal)');
+} catch (e) { ok(false, '㉓ threw on this tree: ' + ((e && e.stack) || e)); }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

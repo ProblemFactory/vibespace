@@ -1340,7 +1340,7 @@ console.log('lane vault-paste-request: an agent\'s request for a secret — the 
       'the box: ONE masked field (password, autocomplete off, no spell-check, no password manager) for THIS request', { req: box.dataset.req, type: input.type, ac: input.autocomplete });
     const words = () => box.querySelector(':scope > .ut-secret-state > .ut-secret-words').textContent;
     const shown = (cls) => box.querySelector(`:scope > .ut-secret-state > .${cls}`).style.display !== 'none';
-    ok(box.dataset.state === 'locked' && gateOf(/vault_locked/.test(words())) && gateOf(shown('ut-secret-unlock')) && !shown('ut-secret-setup'), 'LOCKED: the box says vault_locked by name, 解锁… inline (never a silent failure)', { state: box.dataset.state, words: words() });
+    ok(box.dataset.state === 'locked' && gateOf(words() === 'The vault is locked — unlock it, then save' && !/vault_locked/.test(words())) && gateOf(shown('ut-secret-unlock')) && !shown('ut-secret-setup'), 'LOCKED: the box says the vault is locked in a person\'s words — no code word (B-627b follow 4, r7055 (b)) — 解锁… inline (never a silent failure)', { state: box.dataset.state, words: words() });
     FACTS = { state: 'unlocked' }; await VUL.refreshVaultFacts(); B.applySecretBox(box);
     ok(box.dataset.state === 'ready' && words() === '' && !shown('ut-secret-unlock') && box.querySelector(':scope > .ut-secret-state').style.display === 'none', 'UNLOCKED: ready — no words, no door, the state line folded away');
     FACTS = { state: 'not_set_up' }; await VUL.refreshVaultFacts(); B.applySecretBox(box);

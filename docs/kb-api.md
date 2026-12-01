@@ -684,6 +684,12 @@ question about another machine is the failure the rule exists to stop.
     `resolvedBy:'hidden'` — never «done»; the request stays open; `POST
     /api/agent/channels/request` on a request still open answers `already`
     + `resurfaced: true` when its hidden item came back.
+    **A NOTICE ONLY ITS PRODUCER CLOSES (B-627b follow 4):** the vault's locked
+    item (`vault-unlock`, a `closer: 'producer'` row) closed by a person
+    (`POST /api/user-todos/:id` — the ✓ / ✕ / ↺ an older page still draws) is
+    refused: `400 {error}` with the store's words (`producer_row`), nothing
+    changed; resolve-many («Mark all seen») passes it by (`changed` leaves it
+    out); only the unlock closes it.
     **mirror-193 (2026-09-27): every `…/access` and `…/watchers` PUT (and a
     rule's `PUT …/patterns/:pid`) takes `base` = the STAMP of the two lists the
     writer drew them from (PURE `F.grainStamp` over `{access, watchers}` — each

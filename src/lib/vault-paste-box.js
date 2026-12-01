@@ -60,7 +60,7 @@ export function wordsRefusalWords(code, r) {
   if (code === 'note_lines') return t('The description is one paragraph — no line breaks');
   if (code === 'note_secret' || code === 'name_secret') return t('A name or a description may not contain a secret — say what it is for, never its value');
   if (code === 'hidden_chars') return t('It holds a hidden or direction character — type it again');
-  if (code === 'vault_locked') return t('The vault is locked (vault_locked) — unlock it, then save');
+  if (code === 'vault_locked') return t('The vault is locked — unlock it, then save');
   if (code === 'words_not_here') return t('This kind of entry has no name or description of its own');
   if (code === 'todos-unread') return t('For you cannot read its saved list right now — nothing was saved. Try again once it reads.');   // B-44f3: the press while held (503) — in the page's own words, never the hub's English
   return (r && r.error) || t('server unreachable');
@@ -434,7 +434,7 @@ export function applySecretBox(box, { error, code } = {}) {
   if (error === undefined && ((box.dataset.errorCode === 'vault_locked' && st !== 'locked') || (box.dataset.errorCode === 'vault_not_set_up' && st !== 'not_set_up'))) { box.dataset.error = ''; box.dataset.errorCode = ''; }
   const entry = box.dataset.target === 'entry' || box.dataset.target === 'login' || box.dataset.target === 'totp' || box.dataset.target === 'file';   // a free entry, a website login, a two-step code or a file (lane lg-vault-file) needs the vault set up
   const locked = st === 'locked', notSetUp = st === 'not_set_up' && entry;
-  const say = locked ? t('The vault is locked (vault_locked) — unlock it, then save') : notSetUp ? t('The vault is not set up yet — set its second password, then save') : (box.dataset.error || '');
+  const say = locked ? t('The vault is locked — unlock it, then save') : notSetUp ? t('The vault is not set up yet — set its second password, then save') : (box.dataset.error || '');
   const words = box.querySelector(':scope > .ut-secret-state > .ut-secret-words');
   if (words && words.textContent !== say) words.textContent = say;
   const unlock = box.querySelector(':scope > .ut-secret-state > .ut-secret-unlock'), setup = box.querySelector(':scope > .ut-secret-state > .ut-secret-setup');
@@ -447,7 +447,7 @@ export function applySecretBox(box, { error, code } = {}) {
 
 /** A refusal's code → the words the box says (never the value — the server's own words name the rule). */
 function refusalSay(code, r) {
-  if (code === 'vault_locked') return t('The vault is locked (vault_locked) — unlock it, then save');
+  if (code === 'vault_locked') return t('The vault is locked — unlock it, then save');
   if (code === 'vault_not_set_up') return t('The vault is not set up yet — set its second password, then save');
   if (code === 'invalid_value') return t('Not saved — {why}', { why: r && r.why ? t(String(r.why)) : t('the field does not accept that value') });
   if (code === 'value_required') return t('Paste it first');
@@ -704,7 +704,7 @@ export function showSecretAddDialog({ refresh = () => {}, kind: preset = null } 
     save.disabled = false;
     if (r && r.ok) { value.value = ''; close(); showToast(t('Saved to the vault: {name}', { name: r.label || name.value })); try { refresh(); } catch { } return; }
     const code = r && r.code;
-    err.textContent = code === 'name_required' ? t('Give it a name') : code === 'value_required' ? t('Paste or type the value') : code === 'vault_locked' ? t('The vault is locked (vault_locked) — unlock it, then save') : wordsRefusalWords(code, r);   // lane vault-entry-description: THE words rule's refusals
+    err.textContent = code === 'name_required' ? t('Give it a name') : code === 'value_required' ? t('Paste or type the value') : code === 'vault_locked' ? t('The vault is locked — unlock it, then save') : wordsRefusalWords(code, r);   // lane vault-entry-description: THE words rule's refusals
   };
   value.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); save.onclick(); } });
   ready.then((s) => { if (s) setTimeout(() => name.focus(), 0); });   // once it opens (a keyed form may wait behind the open one's ask)
