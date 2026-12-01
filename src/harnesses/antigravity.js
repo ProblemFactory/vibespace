@@ -186,8 +186,8 @@ const spawnEnvOf = (dir) => ({ HOME: dir, DBUS_SESSION_BUS_ADDRESS: 'disabled:' 
  *  wrapper's refusal (./antigravity-wall.js) and src/server/stream-wall.js writes it (the limit at 100 % until the reset
  *  agy named); `onDemand.onWallSignal` (the owner's ruling «A»): that wall fires ONE on-demand read of the account
  *  (judge-gated, once per account per reset, never a timer) whose measured numbers replace the stream's 100 %.
- *  `onDemand.afterTurn` (lane usage-predict, the owner's ruling «A» 2026-11-14): ONE read after a stretch of work — a turn of
- *  the account ended and 5 minutes passed with no new one (src/server/after-turn-read.js; ≤ 1 per account per 30 min). */
+ *  `onDemand.afterTurn` (the owner's ruling of 2026-12-01, which replaced the stretch-of-work read of 2026-11-14): ONE read after
+ *  each turn of the account (src/server/after-turn-read.js; at most one in five minutes an account, an owed one at the floor's end). */
 const AGY_QUOTA = Object.freeze({
   ...NULL_QUOTA,
   predict: 'antigravity', // its prediction adapter, by name (src/harnesses/predict-adapters.js)

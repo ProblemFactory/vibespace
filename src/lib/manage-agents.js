@@ -964,6 +964,7 @@ export const READ_FAILURE = Object.freeze({   // the short words fit the 72 px c
   'login-needed': ['signed out', 'The CLI says this account is signed out — sign in again to read its usage.'],
   'turn-started': ['showed a turn', 'The usage command showed a turn — nothing was written.'],
   'write-refused': ['not kept', 'The reading could not be kept — nothing was written.'],
+  'day-fence': ['stopped for today', 'The automatic reads of this account stopped for today — pressing Re-check still reads it.'],   // 主开发 r7315: the day's fence, said
 });
 const READ_FAILURE_ANY = ['read wrote nothing', 'The last usage read wrote nothing.'];
 /** [short, sentence] of a cause code, translated; null for none. PURE. */
@@ -1030,12 +1031,12 @@ export function doorReadsNote(r, { reading = true } = {}) {
   // r5799 law 3: an account with NO reading whose last answer was not understood says so here (its usage cell has nothing to draw)
   return [n ? t('usage read {n}× today', { n }) : '', !reading && r && Number(r.unreadAt) > 0 ? readFailureWords(r.unreadCode || 'unparsed')[0] : ''].filter(Boolean).join(' · ');
 }
-/** …its title: the split by caller (a person, a usage wall, the end of a stretch of work); '' when nothing was read today. */
+/** …its title: the split by caller (a person, a usage wall, the end of a turn); '' when nothing was read today. */
 export function doorReadsLine(r) {
   const n = Math.max(0, Math.floor(Number(r && r.total) || 0));
   if (!n) return '';
   const k = (x) => Math.max(0, Math.floor(Number(x) || 0));
-  return t('Usage read {n}× today: {person} by you · {wall} after a usage wall · {after} after a stretch of work', { n, person: k(r.person), wall: k(r.wall), after: k(r.afterTurn) });
+  return t('Usage read {n}× today: {person} by you · {wall} after a usage wall · {after} after a turn', { n, person: k(r.person), wall: k(r.wall), after: k(r.afterTurn) });
 }
 
 // ── THE CREDITS CHIP (2.369.189, owner: "这啥玩意啊 不如显示个钱的图标") ────────────

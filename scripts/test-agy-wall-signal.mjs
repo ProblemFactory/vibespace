@@ -625,21 +625,21 @@ console.log('⑨b THE TWO ROWS SAY THE TRUTH — one vendor each (the owner 2026
     C.label === 'Claude usage refresh (model-scoped limits like Fable)' && JSON.stringify(C.options.map((o) => o.label)) === JSON.stringify(['Manual (⟳ button)', 'Auto on popup open (when >30 min stale)', 'Auto via the CLI (burn-aware background refresh)', 'Off (never contact Anthropic)']) && C.default === 'manual', JSON.stringify(C.options));
   ok('…and NO word of Antigravity in it — title, choices or description — in English, Chinese or Japanese', gateOf(inAll(C, /Antigravity/).every((x) => !x)) && verdictOf(words(C).every((w) => !!zh[w] && !!ja[w])), JSON.stringify(inAll(C, /Antigravity/)));
   // law 2: Antigravity's two reads have their own row, where Antigravity's settings are
-  ok('law 2: Antigravity\'s row sits in its own section (Antigravity CLI), on / off, on by default', gateOf(A) && A.category === S.SETTINGS_SCHEMA['antigravity.defaultModel'].category && A.default === 'on' && JSON.stringify(A.options.map((o) => [o.value, o.label])) === JSON.stringify([['on', 'Automatically'], ['off', 'Only when I press Re-check']]), JSON.stringify(A && { cat: A.category, opts: A.options }));
-  ok('…its description says when each read fires and its bounds — a usage wall; a stretch of work + 5 minutes; once per account per 30 minutes; never during a turn; never idle — and that Re-check reads either way, the row deciding only the reads that happen by themselves (U1), in three languages',
-    gateOf(/usage wall/.test(A.description)) && gateOf(/a turn ends and 5 minutes pass with no new turn on the account/.test(A.description)) && gateOf(/at most once per account per 30 minutes/.test(A.description)) && gateOf(/never during a turn/.test(A.description)) && gateOf(/never for an idle account/.test(A.description)) && gateOf(/Either way, Re-check in the account's menu reads it: this row decides only the reads that happen by themselves\./.test(A.description)) && verdictOf(words(A).every((w) => !!zh[w] && !!ja[w])), A.description);
-  // U3 (主开发's bounded check, 2026-11-16): A ROW PROMISES ONLY WHAT THE CODE DOES — the thirty minutes bound only the read after a
-  // stretch of work (after-turn-read.js PACE_MS); the wall read is once per wall (stream-wall.js's ledger). The clause sits on the
-  // read it bounds, naming it («that read» / «这一次» / «後者は»), after the stretch-of-work read; the wall's clause says once per wall
+  ok('law 2: Antigravity\'s row sits in its own section (Antigravity CLI), on / off, on by default', A && A.category === S.SETTINGS_SCHEMA['antigravity.defaultModel'].category && A.default === 'on' && JSON.stringify(A.options.map((o) => [o.value, o.label])) === JSON.stringify([['on', 'Automatically'], ['off', 'Only when I press Re-check']]), JSON.stringify(A && { cat: A.category, opts: A.options }));
+  ok('…its description says when each read fires and its bounds — a usage wall; after each turn (the owner\'s ruling of 2026-12-01, which replaced the stretch of work); at most once in five minutes per account; never during a turn; never idle — and that Re-check reads either way, the row deciding only the reads that happen by themselves (U1), in three languages',
+    /usage wall/.test(A.description) && /after each turn of its conversations/.test(A.description) && /at most once in five minutes per account/.test(A.description) && /never during a turn/.test(A.description) && /never for an idle account/.test(A.description) && /Either way, Re-check in the account's menu reads it: this row decides only the reads that happen by themselves\./.test(A.description) && words(A).every((w) => !!zh[w] && !!ja[w]), A.description);
+  // U3 (主开发's bounded check, 2026-11-16; its floor restated by the owner's ruling of 2026-12-01): A ROW PROMISES ONLY WHAT THE CODE
+  // DOES — the five-minute floor bounds only the read after each turn (after-turn-read.js FLOOR_MS); the wall read is once per wall
+  // (stream-wall.js's ledger). The clause sits after the turn's read it bounds; the wall's clause says once per wall
   const U3 = {
-    en: { wall: 'usage wall', each: 'once each time', work: 'stretch of work', bound: 'that read comes at most once per account per 30 minutes' },
-    zh: { wall: '用量上限', each: '每撞到一次', work: '一段工作结束', bound: '这一次每账号每 30 分钟最多一次' },
-    ja: { wall: '使用量の上限', each: 'たびに 1 回', work: '作業の区切り', bound: '後者はアカウントごとに 30 分に最大 1 回' },
+    en: { wall: 'usage wall', each: 'once each time', work: 'after each turn', bound: 'at most once in five minutes per account' },
+    zh: { wall: '用量上限', each: '每撞到一次', work: '每结束一轮', bound: '每账号 5 分钟最多一次' },
+    ja: { wall: '使用量の上限', each: 'たびに 1 回', work: 'ターンが終わるたび', bound: 'アカウントごとに 5 分に最大 1 回' },
   };
-  const bounds = (d, w) => { d = String(d); const a = d.indexOf(w.wall), b = d.indexOf(w.work), c = d.indexOf(w.bound), e = d.indexOf(w.each); return a >= 0 && e >= 0 && b > a && c > b && !d.slice(0, b).includes('30'); };
+  const bounds = (d, w) => { d = String(d); const a = d.indexOf(w.wall), b = d.indexOf(w.work), c = d.indexOf(w.bound), e = d.indexOf(w.each); return a >= 0 && e >= 0 && b > a && c > b && !/5|five|五/.test(d.slice(0, b)); };
   const descOf = { en: A.description, zh: zh[A.description], ja: ja[A.description] };
-  ok('U3: the thirty minutes bound only the read after a stretch of work — the clause comes after that read and names it; the wall read is once each time a wall is hit; no «30» before the stretch of work — in English, Chinese and Japanese',
-    verdictOf(['en', 'zh', 'ja'].every((l) => bounds(descOf[l], U3[l]))), JSON.stringify(Object.fromEntries(['en', 'zh', 'ja'].map((l) => [l, bounds(descOf[l], U3[l])]))));
+  ok('U3: the five-minute floor bounds only the read after each turn — the clause comes after that read; the wall read is once each time a wall is hit; no «5» before the turn\'s read — in English, Chinese and Japanese',
+    ['en', 'zh', 'ja'].every((l) => bounds(descOf[l], U3[l])), JSON.stringify(Object.fromEntries(['en', 'zh', 'ja'].map((l) => [l, bounds(descOf[l], U3[l])]))));
   // its RED: the words this round replaced (the clause after both reads, bounding the wall read too), as they shipped in the row
   const BEFORE_U3 = {
     en: "Automatically: an account's usage is read once when a conversation hits a usage wall, and once when its stretch of work ends and 5 minutes pass with no new turn — at most once per account per 30 minutes, never during a turn, never for an idle account. Only when I press Re-check: nothing is read by itself; Re-check in the account's menu still reads it.",
@@ -655,11 +655,11 @@ console.log('⑨b THE TWO ROWS SAY THE TRUTH — one vendor each (the owner 2026
   const MODULE_WORDS = /door|wall read|after-turn|engine|wrapper|rung/i;
   const noteOf = (apply, head) => {
     const en = head(apply, { t: (k) => k, advanced: true }), zhH = head(apply, { t: trOf(zh), advanced: true }), jaH = head(apply, { t: trOf(ja), advanced: true });
-    return { en, zh: zhH, ja: jaH, ok: !MODULE_WORDS.test(en) && /usage wall/.test(en) && /stretch of work/.test(en) && [zhH, jaH].every((h) => !/[A-Za-z]{3,}/.test(String(h).replace(/VibeSpace/g, ''))) };
+    return { en, zh: zhH, ja: jaH, ok: !MODULE_WORDS.test(en) && /usage wall/.test(en) && /after each turn/.test(en) && [zhH, jaH].every((h) => !/[A-Za-z]{3,}/.test(String(h).replace(/VibeSpace/g, ''))) };
   };
   const note1 = noteOf(A.apply, applyHead);
-  ok('the note under Antigravity\'s row (advanced mode, and the head\'s tooltip) says who reads and when in the description\'s own words — «Read by VibeSpace · when a conversation hits a usage wall, and after a stretch of work» — and on a Chinese or Japanese screen it is that language alone (no English word but VibeSpace), no module\'s name',
-    gateOf(note1.ok) && !!zh[A.apply.how] && !!ja[A.apply.how] && verdictOf(/head\.title = t\(schema\.apply\.how\)/.test(read('src/lib/settings-ui.js'))), JSON.stringify(note1));
+  ok('the note under Antigravity\'s row (advanced mode, and the head\'s tooltip) says who reads and when in the description\'s own words — «Read by VibeSpace · when a conversation hits a usage wall, and after each turn» — and on a Chinese or Japanese screen it is that language alone (no English word but VibeSpace), no module\'s name',
+    note1.ok && !!zh[A.apply.how] && !!ja[A.apply.how] && /head\.title = t\(schema\.apply\.how\)/.test(read('src/lib/settings-ui.js')), JSON.stringify(note1));
   // its REDs: the words before this fix; the chip that draws the note without the dictionary (an in-memory copy of cli-config-chips.js)
   const note2 = noteOf({ ...A.apply, how: 'the CLI usage door — the wall read and the after-turn read' }, applyHead);
   const CHIPS = read('src/lib/cli-config-chips.js'), DICT_LINE = "const how = apply.how ? t(apply.how) : '';";

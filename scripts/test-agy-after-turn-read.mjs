@@ -1,33 +1,23 @@
 #!/usr/bin/env node
-// ONE USAGE READ AFTER A STRETCH OF WORK (lane usage-predict, 2026-11-15; the owner's ruling «A» 2026-11-14: «一个 agy 账号上的
-// 对话结束一轮、且该账号 5 分钟内没有新一轮时，读一次 agy 的 /usage；每账号每 30 分钟最多一次；轮次进行中不读；闲置账号不读»).
-// The road (src/server/after-turn-read.js) over the REAL door (src/server/cli-usage-door.js) and the REAL accounts store; the
-// CLI is an in-process stand-in that records each spawn (argv, HOME, cwd) and answers agy's recorded envelope; the clock and
-// the quiet wait's timer are the suite's own — no real agy, no vendor, no wall clock.
+// ONE USAGE READ AFTER EVERY TURN (the owner's ruling of 2026-12-01, 主开发 r7310 / r7315 — it replaced lane usage-predict's stretch of
+// work of 2026-11-14, «一个 agy 账号上的对话结束一轮、且该账号 5 分钟内没有新一轮时，读一次 agy 的 /usage；每账号每 30 分钟最多一次…»).
+// The road (src/server/after-turn-read.js) over the REAL door (src/server/cli-usage-door.js) and the REAL accounts store; the CLI is an
+// in-process stand-in that records each spawn (argv, HOME, cwd) and answers agy's RECORDED envelope (the measured capture); the clock
+// and the owed read's timer are the suite's own — no real agy, no vendor, no wall clock. Each rule with its RED on a patched copy:
 //   ① the read count on disk (src/door-reads.js): by caller, per local day, the last run; never a `.json` the scanners read;
-//   ② THE EVENT: a turn's end + 5 quiet minutes ⇒ ONE spawn of the on-demand argv in the account's HOME root, counted;
-//   ③ a turn START within the 5 minutes cancels it; the next end arms again;
-//   ④ two conversations of one account: no read while either turn runs;
-//   ⑤ THE CEILING: none within 30 minutes of the account's last read; 31 minutes after ⇒ one;
-//   ⑥ AN IDLE ACCOUNT: read since the stretch ended (a press) ⇒ nothing; an account with no turn is never armed;
-//   ⑦ A RESTART: a turn end stamped before the hub started arms nothing; the ceiling survives (it is on disk);
-//   ⑧ nothing to arm: the machine's own login, claude / codex, a harness that does not declare `onDemand.afterTurn`;
-//      the door refuses an after-turn read the descriptor does not declare (400) and a caller it does not know (403);
-//   ⑨ the judge's STOP disarms the account until the hub restarts; ⑩ ONE ROW PER VENDOR: Claude's row Off stops no Antigravity
-//      read, Antigravity's own row Off refuses its automatic reads (⑭: the door asks the row of the vendor whose account it is);
-//   ⑪ THE WALL'S RESTART RE-READ (the research's finding): a wall replayed after a restart reads nothing more — the rule
-//      on disk; its RED control is stream-wall without that line;
-//   ⑫ RED CONTROLS: the road without its replay guard, its ceiling, its idle check or its busy check, each driven;
-//   ⑬ the account row's words: «usage read N× today» as text on the identity line (the split by caller its title), in en /
-//      zh / ja, for every account the door serves — one with no reading too;
-//   ⑭ LAW A (the look of 06:16Z): a turn running across a restart is seen (A1); the ceiling on the steady clock (A2); the count
-//      written first and a failed write refusing the read (A3); one stop for every automatic caller; a paired machine's
-//      conversation; a wait whose conversation is gone; the ruling's arithmetic; each with the scene only its rule decides.
-//   ⑮ THE SPLIT'S TWO LAWS (主开发's bounded check, 2026-11-16): U1 a press on an instance migrated from the shared row's Off
-//      READS — once, counted, paced; U2 an Off the person chose survives every road that can drop the key (a tab from before
-//      the restart saving its whole settings; the import of an older config): a row holding no value reads Off while Claude's
-//      row is Off, at the hub's read and in the Settings window; a person's own «Automatically» is kept as a value. Each leg
-//      with its RED (the door, readRow or the settings store without the rule).
+//   ② THE EVENT: a turn's end ⇒ ONE read AT ONCE in that account's HOME, counted first; the account KEPT at the turn's start (red: read
+//      at its end instead);
+//   ③ THE FLOOR: at most one read in five minutes an account — a turn's end inside it arms ONE owed read at the floor's end, replaced by a
+//      newer end (red: added — two timers), read once there (red: the floor dropped — two reads in 1.5 min); a person's press is not held;
+//   ④ NEVER WHILE A TURN OF THE ACCOUNT RUNS — at the end (red) and at the owed read's time (red);
+//   ⑤ NEVER ON A TIMER: 24 h with no turn, a turn's start, the hub's start read nothing (red: a road that arms at the hub's start);
+//   ⑥ AN IDLE ACCOUNT is never read; a read since the turn ended leaves nothing owed (red: both checks dropped);
+//   ⑦ A RESTART makes no burst: a replayed end arms nothing (red), the floor on disk, a turn running across it is SEEN (law A1);
+//   ⑧ nothing to arm — the machine's login, a paired machine's sign-in (red), claude / codex, a harness without the capability (red); an
+//      owed read dropped for an account removed or signed out (red), and by the hub's stop (red); the door's own refusals (400 / 403);
+//   ⑨ the judge's STOP; ⑩ ONE ROW PER VENDOR; A3 the count first; ⑩b the steady clock (red), a failed read not retried, THE DAY's FENCE
+//      (288) said once in the journal and on the row (red: a silent fence); ⑪ the wall's restart re-read; ⑫ the door's red controls;
+//   ⑬ the account row's words; ⑭ ONE ROW PER VENDOR at the door; ⑮ the split's two laws; ⑪ an answer not understood is not read again.
 // Run: node scripts/test-agy-after-turn-read.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -65,6 +55,14 @@ function mutant(rel, from, to) {
   if (!src.includes(from)) throw new Error(`mutant: ${rel} no longer holds ${JSON.stringify(from.slice(0, 60))}`);
   const m = new Module(file, null); m.filename = file; m.paths = Module._nodeModulePaths(path.dirname(file));
   m._compile(editAnchor(src, from, to, rel, 'join'), file);
+  return m.exports;
+}
+/** …with several replacements, each its own anchor */
+function mutantN(rel, pairs) {
+  const file = path.join(REPO, rel); let src = read(rel);
+  for (const [from, to] of pairs) src = editAnchor(src, from, to, rel);
+  const m = new Module(file, null); m.filename = file; m.paths = Module._nodeModulePaths(path.dirname(file));
+  m._compile(src, file);
   return m.exports;
 }
 
@@ -118,18 +116,19 @@ async function pass_(ms) {
   clock.t += ms; clock.m += ms;
   for (const h of timers.filter((x) => x.live && x.at + x.ms <= clock.m)) { h.live = false; await h.fn(); }
 }
-const QUIET = ATR.QUIET_MS, PACE = ATR.PACE_MS;
+const FLOOR = ATR.FLOOR_MS, F = 'src/server/after-turn-read.js';
 // THE HUB'S CONVERSATIONS: every one it holds (restored ones too) — the road reads «a turn runs» from these
 const convs = new Set();
 const conversationsOf = (key) => [...convs].filter((s) => String(s._accountId || '') === key);
-const mkRoad = (o = {}, mod = ATR) => mod.createAfterTurnRead({ harnessOf: (id) => harnesses.get(id), door, cacheDir: CACHE, now: () => clock.t, bootAt: T0 - 3600e3, setTimer, clearTimer, log: (l) => logs.push(l), conversationsOf, ...o });
+const mkRoad = (o = {}, mod = ATR) => mod.createAfterTurnRead({ harnessOf: (id) => harnesses.get(id), door, cacheDir: CACHE, accounts: am, now: () => clock.t, bootAt: T0 - 3600e3, setTimer, clearTimer, log: (l) => logs.push(l), conversationsOf, ...o });
 const sess = (acct, backend = 'antigravity', more = {}) => { const s = { backend, _accountId: acct ? acct.id : null, _isStreaming: false, ...more }; convs.add(s); return s; };
 const start = (road, s) => { s._isStreaming = true; return road.onTurnStart(s, { ts: iso(clock.t), type: 'acp', kind: 'prompt_start', promptId: 'p' }); };
 const end = (road, s, at = clock.t) => { s._isStreaming = false; return road.onTurnEnd(s, { ts: iso(at), type: 'acp', kind: 'prompt_end', promptId: 'p', stopReason: 'end_turn', error: null }); };
 const runsOf = (acct) => spawned.filter((x) => x.home === acct.dir).length;
 const disk = (acct) => W.readCacheObject(CACHE, acct.id);
 const today = (acct) => DR.todayOf(DR.readDoorReads(CACHE, acct.id), clock.t);
-const stretch = async (road, s, before = 60e3) => { start(road, s); await pass_(before); const r = end(road, s); await pass_(QUIET); return r; };
+/** one turn of the conversation: its start, `dur` of work, its end — the end's at-once read awaited */
+const turn = async (road, s, dur = 60e3) => { start(road, s); await pass_(dur); const r = end(road, s); if (r && r.read) await r.r; return r; };
 
 console.log('① the read count on disk (src/door-reads.js)');
 {
@@ -161,151 +160,208 @@ console.log('① the read count on disk (src/door-reads.js)');
   ok(`the descriptor declares it: antigravity's onDemand.afterTurn is true; every other harness (${others.join(', ')}) declares no after-turn read`, harnesses.get('antigravity').quota.onDemand.afterTurn === true && others.length >= 1 && verdictOf(others.every((id) => { const h = harnesses.get(id); return !h || !(h.quota && h.quota.onDemand && h.quota.onDemand.afterTurn); })));
 }
 
-console.log('② THE EVENT: a turn ends, 5 quiet minutes pass ⇒ ONE read');
+console.log('② THE EVENT: a turn ends ⇒ ONE read of THAT account, at once');
 {
-  const road = mkRoad(), s = sess(A);
+  const X = mkAcct('Event'), road = mkRoad(), s = sess(X);
   start(road, s);
   await pass_(2 * 60e3);
-  const r = end(road, s);
-  ok('the turn\'s end ARMS the account\'s quiet wait (and reads nothing yet)', gateOf(r) && r.armed === true && r.key === A.id && runsOf(A) === 0 && verdictOf(road.waiting().includes(A.id)));
-  await pass_(QUIET - 1000);
-  ok('…4 min 59 s later: still nothing', runsOf(A) === 0);
+  const r = end(road, s); if (r && r.read) await r.r;
+  const run = spawned.filter((x) => x.home === X.dir);
+  ok('the turn\'s end ⇒ EXACTLY ONE spawn of the on-demand argv AT ONCE, in the account\'s own HOME root, its bus disabled — nothing owed', r && r.read === true && r.key === X.id && run.length === 1 && JSON.stringify(run[0].argv) === JSON.stringify(U.USAGE_ARGV) && run[0].bus === 'disabled:' && road.owedAt(X.id) === null, JSON.stringify(run));
+  ok('…the reading is written for the account (measured at the read) and counted FIRST: after a turn 1', disk(X)?.fetchedAt === clock.t && disk(X)?.source === 'cli-usage' && today(X).afterTurn === 1 && today(X).total === 1, JSON.stringify(today(X)));
+  // THE TURN's ACCOUNT, ONCE: kept at its start, read at its end — a conversation whose account changed mid-turn is read on the START's
+  const Y = mkAcct('Kept'), Z = mkAcct('Moved'), s2 = sess(Y);
+  start(road, s2); await pass_(60e3); s2._accountId = Z.id;
+  const r2 = end(road, s2); if (r2 && r2.read) await r2.r;
+  ok('the account kept at the turn\'s START is the one read at its end (the slot law), never a re-read of the session', r2 && r2.key === Y.id && runsOf(Y) === 1 && runsOf(Z) === 0, JSON.stringify(r2 && r2.key));
+  const kd = mutant(F, '    const key = kept || keyOf(session);   // a turn whose start this hub did not see resolves at its end\n', '    const key = keyOf(session);\n');
+  const Y2 = mkAcct('Kept red'), Z2 = mkAcct('Moved red'), rk = mkRoad({}, kd), s3 = sess(Y2);
+  start(rk, s3); await pass_(60e3); s3._accountId = Z2.id;
+  const r3 = end(rk, s3); if (r3 && r3.read) await r3.r;
+  ok('CONTROL ②: an account read at the END instead reads the account the conversation moved to — not the sign-in its turn used', runsOf(Z2) === 1 && runsOf(Y2) === 0);
+}
+
+console.log('③ THE FLOOR: at most one read in five minutes an account — ONE owed read at the floor\'s end, replaced and never added');
+{
+  const floorScene = async (mod = ATR) => {
+    const X = mkAcct('Floor'), mine = [];
+    const road = mkRoad({ setTimer: (fn, ms) => { const h = setTimer(fn, ms); mine.push(h); return h; } }, mod), s = sess(X);
+    await turn(road, s);
+    const t0 = DR.lastReadAt(CACHE, X.id);
+    const r2 = await turn(road, s, 90e3);
+    const nowRuns = runsOf(X);
+    await pass_(60e3); const r3 = end(road, s);   // a third END whose start this hub did not see (a turn across a restart): only the end's own replacement can keep ONE timer — a start would drop it by its own rule
+    const live = mine.filter((h) => h.live).length;
+    return { X, road, t0, r2, r3, nowRuns, live };
+  };
+  const a = await floorScene();
+  ok('a second turn ends 1.5 min after the read: NO read now — ONE owed read armed at the floor\'s end (the read + 5 min)', a.nowRuns === 1 && a.r2 && a.r2.armed && a.r2.dueAt === a.t0 + FLOOR, JSON.stringify(a.r2));
+  ok('…a third turn ends inside the floor: the owed read is REPLACED — ONE timer for the account, never two', runsOf(a.X) === 1 && a.live === 1 && a.road.owedAt(a.X.id) === a.t0 + FLOOR, String(a.live));
+  await pass_(a.t0 + FLOOR - clock.t - 1000);
+  ok('…a second before the floor\'s end: still nothing', runsOf(a.X) === 1);
   await pass_(1000);
-  const run = spawned.filter((x) => x.home === A.dir);
-  ok('…5 minutes with no new turn ⇒ EXACTLY ONE spawn of the on-demand argv, in the account\'s own HOME root, its bus disabled', run.length === 1 && JSON.stringify(run[0].argv) === JSON.stringify(U.USAGE_ARGV) && run[0].bus === 'disabled:', JSON.stringify(run));
-  ok('…the reading is written for the account (measured at the read) and counted FIRST: after a stretch 1', disk(A)?.fetchedAt === clock.t && disk(A)?.source === 'cli-usage' && today(A).afterTurn === 1 && today(A).total === 1, JSON.stringify(today(A)));
-  ok('…and the quiet wait is gone (one read per stretch)', !road.waiting().includes(A.id));
+  ok('…at the floor\'s end: EXACTLY ONE read (the owed one), counted after a turn 2, nothing owed after it', runsOf(a.X) === 2 && today(a.X).afterTurn === 2 && a.road.owedAt(a.X.id) === null);
+  await pass_(61e3);
+  const pr = await door.read(a.X.id, { person: true });
+  ok('a PERSON\'s press inside the floor (1 min after the owed read) is neither refused nor delayed by it — the door\'s own minute only', pr && pr.ok === true && runsOf(a.X) === 3, JSON.stringify(pr).slice(0, 120));
+  const added = await floorScene(mutant(F, '    drop(key);                            // a newer end REPLACES the owed read, never adds one\n', ''));
+  ok('CONTROL ③ (the owed read made twice): without the replacement a newer end ADDS a timer — two for one account', added.live === 2, String(added.live));
+  await pass_(FLOOR + 60e3);
+  const nf = await floorScene(mutant(F, '    if (dueAt <= now()) return { read: true, key, r: read(key, endAt) };', '    if (true) return { read: true, key, r: read(key, endAt) };'));
+  ok('CONTROL ③ (two reads inside five minutes): without the floor the second turn\'s end reads 1.5 min after the first read', nf.nowRuns === 2, String(nf.nowRuns));
 }
 
-console.log('③ a turn START within the 5 minutes cancels the read');
+console.log('④ NEVER WHILE A TURN OF THE ACCOUNT RUNS');
 {
-  const road = mkRoad(), s = sess(A);
-  await pass_(PACE + 60e3);
-  start(road, s); end(road, s);
-  await pass_(QUIET - 1000);
-  start(road, s);
-  ok('a new turn of the account at 4 min 59 s: the wait is cancelled', !road.waiting().includes(A.id));
-  await pass_(QUIET);
-  ok('…the 5 minutes pass during that turn: NO read', runsOf(A) === 1);
-  end(road, s);
-  await pass_(QUIET);
-  ok('…its own end arms again, and 5 quiet minutes later ONE read', runsOf(A) === 2 && today(A).afterTurn === 2);
+  const busyScene = async (mod = ATR) => {
+    const X = mkAcct('Busy'), road = mkRoad({}, mod), s1 = sess(X), s2 = sess(X);
+    start(road, s1); start(road, s2);
+    await pass_(60e3);
+    const e1 = end(road, s1); if (e1 && e1.read) await e1.r;
+    const atEnd = runsOf(X);
+    await pass_(10 * 60e3);
+    const r = end(road, s2); if (r && r.read) await r.r;
+    const afterSecond = runsOf(X);
+    // the owed read's time comes while another conversation of the account runs, its start never heard
+    const r2 = await turn(road, s1, 30e3);
+    const unseen = sess(X); unseen._isStreaming = true;
+    await pass_(FLOOR);
+    const atDue = runsOf(X);
+    unseen._isStreaming = false;
+    return { e1, atEnd, r, afterSecond, r2, atDue };
+  };
+  const b = await busyScene();
+  ok('the first conversation ends while the second of the account runs: nothing read, nothing owed', b.e1 === null && b.atEnd === 0);
+  ok('…the second ends ⇒ ONE read at once', b.r && b.r.read && b.afterSecond === 1);
+  ok('the owed read comes due while another conversation of the account runs (its start never heard): NO read — «a turn runs» read from the conversations at that moment', b.r2 && b.r2.armed && b.atDue === 1);
+  const rEnd = await busyScene(mutant(F, '    if (busy(key)) return null;           // another turn of the account runs: its own end arms the read\n', ''));
+  ok('CONTROL ④ (a read while a turn runs, at the end): without the check, the first end reads while the second turn runs', rEnd.atEnd === 1, String(rEnd.atEnd));
+  const rDue = await busyScene(mutant(F, '    if (busy(key)) return null;   // a turn of the account runs: its own end arms its read\n', ''));
+  ok('CONTROL ④ (a read while a turn runs, at the owed read\'s time): without the check, the owed read reads during the unseen turn', rDue.atDue === 2, String(rDue.atDue));
 }
 
-console.log('④ two conversations of one account: no read while either turn runs');
+console.log('⑤ NEVER ON A TIMER: no turn\'s end, no read — not a tick, not a start, not the hub\'s start');
 {
-  const road = mkRoad(), s1 = sess(B), s2 = sess(B);
-  start(road, s1); start(road, s2);
-  await pass_(60e3);
-  ok('the first ends while the second runs: nothing armed', end(road, s1) === null && !road.waiting().includes(B.id));
-  await pass_(QUIET + 60e3);
-  ok('…5 minutes later: no read (a turn of the account runs)', runsOf(B) === 0);
-  const r = end(road, s2);
-  await pass_(QUIET);
-  ok('…the second ends ⇒ armed, and ONE read 5 quiet minutes later', gateOf(r) && gateOf(r.armed) && runsOf(B) === 1);
-}
-
-console.log('⑤ THE CEILING: at most one read per account per 30 minutes, counted from its last read');
-{
-  const road = mkRoad(), s = sess(A);
-  const last = DR.lastReadAt(CACHE, A.id);
-  clock.t = last + 5 * 60e3; clock.m += 5 * 60e3;
-  start(road, s); end(road, s);
-  const n0 = logs.length;
-  await pass_(QUIET);
-  ok('a stretch ending 5 min after the last read: 10 min since it ⇒ NO read, said by name', runsOf(A) === 2 && verdictOf(logs.slice(n0).some((l) => /read 10 min ago — under the 30-minute ceiling, not read now/.test(l))), logs.slice(n0).join(' | '));
-  clock.t = last + 26 * 60e3; clock.m += 16 * 60e3;
-  start(road, s); end(road, s);
-  await pass_(QUIET);
-  ok('…a stretch ending 26 min after it: the read comes 31 min after the last ⇒ ONE read', runsOf(A) === 3);
+  const X = mkAcct('No timer'), road = mkRoad(), s = sess(X);
+  await turn(road, s);
   const n = spawned.length;
   for (let h = 0; h < 24; h++) await pass_(3600e3);
-  ok('…nothing is read because time passed: 24 h on the clock with no turn ⇒ no read', spawned.length === n);
-  // turns ending every minute for an hour: no read inside the hour (each new turn cancels the wait), one after it
-  const s2 = sess(E5), n1 = runsOf(E5);
-  for (let i = 0; i < 60; i++) { start(road, s2); await pass_(30e3); end(road, s2); await pass_(30e3); }
-  const inHour = runsOf(E5) - n1;
-  await pass_(QUIET);
-  ok('turns ending every minute for an hour: NO read in the hour, ONE after it', inHour === 0 && runsOf(E5) - n1 === 1, `${inHour} / ${runsOf(E5) - n1}`);
+  ok('nothing is read because time passed: 24 h on the clock with no turn ⇒ no read', spawned.length === n);
+  const st = start(road, s);
+  ok('a turn START arms nothing (only its end does)', st && st.key === X.id && road.owedAt(X.id) === null);
+  end(road, s);
+  const H = mkAcct('Hub start'), sh = sess(H);
+  ATR.configure({ harnessOf: (id) => harnesses.get(id), door, cacheDir: CACHE, accounts: am, now: () => clock.t, setTimer, clearTimer, log: (l) => logs.push(l), conversationsOf, sessions: [sh] });
+  await pass_(FLOOR);
+  ok('the hub\'s start (the road configured, its accounts\' conversations at hand) reads nothing and owes nothing', runsOf(H) === 0);
+  const cu = mutant(F, 'function configure(deps) { road = createAfterTurnRead(deps); return road; }', "function configure(deps) { road = createAfterTurnRead(deps); for (const s of deps.sessions || []) road.onTurnEnd(s, { ts: new Date(deps.now()).toISOString() }); return road; }");
+  const H2 = mkAcct('Hub start red'), sh2 = sess(H2);
+  const rc = cu.configure({ harnessOf: (id) => harnesses.get(id), door, cacheDir: CACHE, accounts: am, now: () => clock.t, setTimer, clearTimer, log: (l) => logs.push(l), conversationsOf, sessions: [sh2] });
+  void rc; for (let i = 0; i < 50 && runsOf(H2) === 0; i++) await new Promise((res) => setImmediate(res));
+  ok('CONTROL ⑤ (a read with no turn\'s end): a road that arms at the hub\'s start reads an account no turn ended on', runsOf(H2) === 1, String(runsOf(H2)));
 }
 
-console.log('⑥ AN IDLE ACCOUNT is never read — the scene where only the idle rule decides');
+console.log('⑥ AN IDLE ACCOUNT is never read; a read since the turn ended leaves nothing owed');
 {
-  // a road whose ceiling is shorter than its quiet wait: then only «read since the stretch ended» can stop the read
-  const road = mkRoad({ paceMs: 60e3 }), s = sess(F6);
-  start(road, s); end(road, s);
-  await pass_(2 * 60e3);
-  const pr = await door.read(F6.id, { person: true });
-  ok('a person\'s Re-check 2 min after the stretch ended reads (counted: by you 1)', gateOf(pr) && gateOf(pr.ok) && runsOf(F6) === 1 && today(F6).person === 1, JSON.stringify(pr));
-  await pass_(QUIET);
-  ok('…the wait runs out 3 min after that press — past this road\'s 1-minute ceiling on both clocks — and the account had no turn since: NO read', runsOf(F6) === 1);
-  const road2 = mkRoad(), x = sess(G7);
-  ok('an account with no turn at all is never armed (no wait, no read)', !road2.waiting().includes(G7.id) && runsOf(G7) === 0);
+  const idleScene = async (mod = ATR) => {
+    const X = mkAcct('Idle'), road = mkRoad({}, mod), s = sess(X);
+    const never = road.owedAt(X.id) === null && runsOf(X) === 0;
+    await turn(road, s);
+    const r2 = await turn(road, s, 60e3);
+    await pass_(61e3);
+    const pr = await door.read(X.id, { person: true });
+    await pass_(FLOOR);
+    return { never, r2, pr, runs: runsOf(X), t: today(X) };
+  };
+  const c = await idleScene();
+  ok('an account with no turn is never armed or read', c.never);
+  ok('a press after the turn\'s end and before its owed read: the owed read reads NOTHING (the account was read since)', c.r2 && c.r2.armed && c.pr && c.pr.ok && c.runs === 2 && c.t.afterTurn === 1, JSON.stringify(c.t));
+  const idleRed = await idleScene(mutantN(F, [['    if (floorEndOf(key) > now()) return null;   // read meanwhile by another caller: nothing is re-armed (only a turn\'s end arms)\n', ''],
+    ['    if (doorReads.lastReadAt(cacheDir, key, usageWrite) >= endAt) return null;   // read since the turn ended (a press, a wall): nothing owed\n', '']]));
+  ok('CONTROL ⑥ (an idle account read): without both checks the account read by the press is read AGAIN by the owed read', idleRed.runs === 3, String(idleRed.runs));
 }
 
-console.log('⑦ A RESTART: nothing is caught up; the ceiling stands; a turn running across it is SEEN (law A1)');
+console.log('⑦ A RESTART makes no burst: nothing caught up; the floor on disk; a turn running across it is SEEN');
 {
-  await pass_(PACE + 60e3);
-  const boot = clock.t;
-  const road = mkRoad({ bootAt: boot }), s = sess(A);
-  ok('the new hub is fed a turn end stamped 1 min BEFORE it started (a replayed record): nothing armed', end(road, s, boot - 60e3) === null && !road.waiting().includes(A.id));
-  await pass_(QUIET);
-  ok('…5 minutes later: no read', runsOf(A) === 3);
-  const r0 = mkRoad({ bootAt: clock.t }), sA = sess(A);
-  await stretch(r0, sA);
-  ok('a LIVE stretch after the restart reads once', runsOf(A) === 4);
-  const boot2 = clock.t + 60e3;
-  clock.t = boot2; clock.m = 5e5;   // a new life: its steady clock starts anew
-  door = mkDoor();
-  const r2 = mkRoad({ bootAt: boot2 }), sB = sess(A);
-  await stretch(r2, sB);
-  ok('…the hub restarts at once and a stretch ends: minutes after the last read ⇒ NO read (the ceiling is on disk, not in the road)', runsOf(A) === 4);
-  // A1: a turn that was running when the hub restarted is restored running; the new road never saw its start
-  await pass_(PACE + 60e3);
-  door = mkDoor();
-  const r3 = mkRoad({ bootAt: clock.t });
-  const restored = sess(H8, 'antigravity', { _isStreaming: true });   // boot-restore rebuilt it from the wrapper's sidecar: running
-  const other = sess(H8);
-  const armed = await stretch(r3, other);
-  ok('A1: a conversation restored RUNNING (its start never seen by this road) — another of the account ends its turn: nothing armed, NO read', armed === null && runsOf(H8) === 0 && restored._isStreaming === true);
+  const restartScene = async (mod = ATR) => {
+    const X = mkAcct('Restart');
+    await turn(mkRoad(), sess(X));
+    const last = DR.lastReadAt(CACHE, X.id);
+    await pass_(2 * 60e3);
+    const boot = clock.t;
+    door = mkDoor();   // a new life: the door's steady memory is gone
+    const road = mkRoad({ bootAt: boot }, mod), s = sess(X);
+    const replay = end(road, s, boot - 60e3); if (replay && replay.read) await replay.r;
+    const afterReplay = runsOf(X);
+    const r = await turn(road, s, 30e3);
+    const atFirst = runsOf(X);
+    await pass_(FLOOR);
+    return { X, last, replay, afterReplay, r, atFirst, after: runsOf(X) };
+  };
+  const d = await restartScene();
+  ok('the new hub is fed a turn end stamped 1 min BEFORE it started (a replayed record): nothing read, nothing owed', d.replay === null && d.afterReplay === 1);
+  ok('…its first LIVE turn end, 2.5 min after the last read: NO burst — ONE owed read at the floor\'s end counted from DISK', !!d.r && d.r.armed === true && d.atFirst === 1 && d.r.dueAt === d.last + FLOOR, JSON.stringify(d.r));
+  ok('…and it reads there, once', d.after === 2);
+  const dr = await restartScene(mutant(F, '    if (!(endAt >= born)) return null;    // a replayed end (older than this hub): nothing is caught up\n', ''));
+  ok('CONTROL ⑦ (a restart\'s burst): without the replay guard a replayed end reads or owes', dr.afterReplay === 2 || (dr.replay && dr.replay.armed === true), JSON.stringify({ n: dr.afterReplay, replay: dr.replay && { armed: dr.replay.armed, read: dr.replay.read } }));
+  // A1: a conversation restored RUNNING (its start never seen by this road)
+  const Y = mkAcct('Restored'), rr = mkRoad({ bootAt: clock.t });
+  const restored = sess(Y, 'antigravity', { _isStreaming: true }), other = sess(Y);
+  const a1 = await turn(rr, other);
+  ok('A1: another conversation of the account ends while a restored one runs: nothing read, nothing owed', a1 === null && runsOf(Y) === 0 && rr.owedAt(Y.id) === null);
   restored._isStreaming = false;
-  const live = r3.onTurnEnd(restored, { ts: iso(clock.t), kind: 'prompt_end' });
-  await pass_(QUIET);
-  ok('…the restored turn ends live ⇒ armed, and ONE read 5 quiet minutes later', gateOf(live) && gateOf(live.armed) && runsOf(H8) === 1);
-  // THE BUSY CHECK AT THE MOMENT OF THE READ (the closure check's S3): armed while nothing ran; then a conversation of the account
-  // is running when the wait runs out though the road never heard its start (a turn begun through a road it does not see)
-  await pass_(PACE + 60e3);
-  const r4 = mkRoad(), s4 = sess(H8), unseen = sess(H8);
-  start(r4, s4); const armed4 = end(r4, s4);
-  await pass_(60e3); unseen._isStreaming = true;   // no onTurnStart: only the conversation's own state says it runs
-  await pass_(QUIET);
-  ok('the wait runs out while ANOTHER conversation of the account runs (its start never heard): NO read — «a turn runs» is read at the moment of the read', gateOf(armed4) && gateOf(armed4.armed) && runsOf(H8) === 1);
-  unseen._isStreaming = false;
+  const live = rr.onTurnEnd(restored, { ts: iso(clock.t), kind: 'prompt_end' }); if (live && live.read) await live.r;
+  ok('…the restored turn ends live (its account resolved at its end) ⇒ ONE read', live && live.read && runsOf(Y) === 1);
 }
 
-console.log('⑧ nothing to arm, and the door\'s own refusals');
+console.log('⑧ nothing to arm; the owed read dropped for an account removed or signed out; the door\'s own refusals');
 {
   const road = mkRoad();
-  ok('a conversation on the machine\'s own login (no named account): nothing armed', end(road, sess(null)) === null);
-  ok('a PAIRED MACHINE\'s conversation, even naming an account: nothing armed (the road\'s own fence)', end(road, sess(B, 'antigravity', { host: 'h-paired' })) === null && !road.waiting().includes(B.id));
-  ok('a claude or codex conversation with an account: nothing armed (no after-turn read declared)', verdictOf(['claude', 'codex'].every((be) => end(road, { backend: be, _accountId: 'acct-' + be, _isStreaming: false }) === null)));
+  ok('a conversation on the machine\'s own login (no named account): nothing', end(road, sess(null)) === null);
+  ok('a PAIRED MACHINE\'s conversation, even naming an account: nothing (the road\'s own fence)', end(road, sess(B, 'antigravity', { host: 'h-paired' })) === null && road.owedAt(B.id) === null);
+  ok('a claude or codex conversation with an account: nothing (no after-turn read declared)', ['claude', 'codex'].every((be) => end(road, { backend: be, _accountId: 'acct-' + be, _isStreaming: false }) === null));
   const fake = { id: 'fake-agy', quota: { ...harnesses.get('antigravity').quota, onDemand: { ...harnesses.get('antigravity').quota.onDemand, afterTurn: undefined } } };
-  const roadF = mkRoad({ harnessOf: (id) => (id === 'fake-agy' ? fake : harnesses.get(id)) });
-  ok('a harness whose onDemand does NOT declare afterTurn: nothing armed (the capability row, never a name)', end(roadF, { backend: 'fake-agy', _accountId: A.id, _isStreaming: false }) === null);
+  const hOf = (id) => (id === 'fake-agy' ? fake : harnesses.get(id));
+  ok('a harness whose onDemand does NOT declare afterTurn: nothing (the capability row, never a name)', end(mkRoad({ harnessOf: hOf }), { backend: 'fake-agy', _accountId: A.id, _isStreaming: false }) === null);
+  const PF = mutant(F, '    if (session.host) return null;   // a paired machine\'s conversation: its login is that machine\'s (the road\'s own fence)\n', '');
+  const pfr = end(mkRoad({}, PF), sess(B, 'antigravity', { host: 'h-paired' })); if (pfr && pfr.read) await pfr.r;
+  ok('CONTROL ⑧ (a paired machine\'s sign-in read): without the fence its conversation\'s end reaches for a read', pfr !== null);
+  const CF = mutant(F, '    return od && od.afterTurn === true ? String(session._accountId) : null;', '    return od ? String(session._accountId) : null;');
+  const cfr = end(mkRoad({ harnessOf: hOf }, CF), { backend: 'fake-agy', _accountId: A.id, _isStreaming: false }); if (cfr && cfr.read) await cfr.r;
+  ok('CONTROL ⑧ (another harness read): without the capability row a harness that declares no after-turn read reaches for one', cfr !== null);
   const n = spawned.length;
-  const dn = await mkDoor((id) => (id === 'antigravity' ? fake : harnesses.get(id))).read(B.id, { afterTurn: true });
+  const dn = await mkDoor((id) => (id === 'antigravity' ? fake : harnesses.get(id))).read(B.id, { afterTurn: true });   // the ACCOUNT's own harness declares no after-turn read
   ok('…and the DOOR refuses an after-turn read the descriptor does not declare (400 no-after-turn-read), nothing spawned', dn.status === 400 && dn.code === 'no-after-turn-read' && spawned.length === n, JSON.stringify(dn));
   const d0 = await door.read(B.id, {}), d1 = await door.read(B.id, { afterTurn: 'yes' });
   ok('…a call that is no known caller is refused 403 (only `afterTurn: true` counts)', d0.status === 403 && d1.status === 403 && spawned.length === n);
-  const roadN = mkRoad({ conversationsOf: null }), sN = sess(I9);
-  const armedN = await stretch(roadN, sN);
-  ok('a hub that hands NO conversation list: no turn can be proven over — nothing armed, nothing read', armedN === null && runsOf(I9) === 0);
-  const roadK = mkRoad(), sK = sess(J10);
-  start(roadK, sK); end(roadK, sK);
-  await pass_(60e3);
-  convs.delete(sK);   // the conversation is killed (or archived): it leaves the hub's list
-  await pass_(QUIET);
-  ok('a wait whose conversation is killed or archived is CLEARED: no read', runsOf(J10) === 0 && !roadK.waiting().includes(J10.id));
+  ok('a hub that hands NO conversation list: no turn can be proven over — nothing read, nothing owed', (await turn(mkRoad({ conversationsOf: null }), sess(I9))) === null && runsOf(I9) === 0);
+  // the account removed, or signed out, before its owed read's time: dropped (said), never read
+  const goneScene = async (accounts, mod = ATR) => {
+    const X = mkAcct('Gone'), road = mkRoad({ accounts }, mod), s = sess(X);
+    await turn(road, s); const r2 = await turn(road, s, 60e3);
+    const n0 = logs.length;
+    await pass_(FLOOR);
+    return { r2, runs: runsOf(X), said: logs.slice(n0).some((l) => l.includes(X.id) && /its owed read is dropped — the account was (removed|signed out)/.test(l)) };
+  };
+  const removed = await goneScene({ get: () => null });
+  const signedOut = await goneScene({ get: (k) => am.get(k), signinFacts: () => ({ state: 'read', auth: { loggedIn: false } }) });
+  ok('an owed read whose account was REMOVED, or SIGNED OUT, before its time: dropped, said, never read', removed.r2 && removed.r2.armed && removed.runs === 1 && removed.said && signedOut.runs === 1 && signedOut.said, JSON.stringify({ removed, signedOut }));
+  const GR = mutant(F, "    if (gone) { log(`[after-turn-read] ${key}: its owed read is dropped — the account was ${gone}`); return null; }\n", '');
+  const goneRed = await goneScene({ get: () => null }, GR);
+  ok('CONTROL ⑧ (an owed read of a removed account): without the drop the owed read is READ — the door asked for an account the road was told is gone', goneRed.runs === 2 && !goneRed.said, JSON.stringify(goneRed));
+  // THE HUB's STOP (server.js shutdown(), before its settle): every owed read ends with its timer — none comes due while the hub stops
+  const stopScene = async (mod = ATR) => {
+    const X = mkAcct('Stop'), road = mkRoad({}, mod), s = sess(X);
+    await turn(road, s); const r2 = await turn(road, s, 60e3);
+    road.stop();
+    const owedAfter = road.owedAt(X.id);
+    await pass_(FLOOR);
+    return { r2, owedAfter, runs: runsOf(X) };
+  };
+  const hs = await stopScene();
+  ok('THE HUB\'s STOP: an owed read armed, then the hub stops ⇒ it ends with its timer — nothing read at the floor\'s end', hs.r2 && hs.r2.armed && hs.owedAfter === null && hs.runs === 1, JSON.stringify(hs));
+  const hsRed = await stopScene(mutant(F, '  function stop() { for (const k of [...owed.keys()]) drop(k); }', '  function stop() { }'));
+  ok('CONTROL ⑧ (the hub\'s stop): a stop that keeps the owed reads reads at the floor\'s end, after the hub stopped', hsRed.runs === 2, JSON.stringify(hsRed));
 }
 
 console.log('⑨ the judge\'s STOP — one stop for every automatic caller; ⑩ the setting; the count first');
@@ -315,73 +371,84 @@ console.log('⑨ the judge\'s STOP — one stop for every automatic caller; ⑩ 
   const pr = await door.read(Cc.id, { person: true });
   ok('a PERSON\'s press answered turn-shaped ⇒ nothing written, the door says STOP', gateOf(pr) && pr.code === 'turn-started' && runsOf(Cc) === 1 && fs.existsSync(W.cacheFileFor(CACHE, Cc.id)) === before && verdictOf(door.stoppedWhy(Cc.id)));
   usageMode = 'reading';
-  await pass_(PACE + 60e3);
+  await pass_(FLOOR + 60e3);
   const road = mkRoad(), s = sess(Cc);
   const n0 = logs.length;
-  await stretch(road, s);
-  ok('…a later stretch of that account reads NOTHING: the press\'s stop holds every automatic caller, said once', runsOf(Cc) === 1 && logs.slice(n0).filter((l) => /the automatic reads stopped/.test(l)).length === 1, logs.slice(n0).join(' | '));
+  await turn(road, s);
+  ok('…a later turn of that account reads NOTHING: the press\'s stop holds every automatic caller, said once', runsOf(Cc) === 1 && logs.slice(n0).filter((l) => /the automatic reads stopped/.test(l)).length === 1, logs.slice(n0).join(' | '));
   const wl = await door.read(Cc.id, { wall: true });
   ok('…and a wall\'s read of it is refused the same (409 stopped); a person may still press', wl.status === 409 && wl.code === 'stopped' && (await door.read(Cc.id, { person: true })).ok === true && runsOf(Cc) === 2);
-  // ⑩ ONE ROW PER VENDOR (lane usage-predict, 2026-11-16 — the owner looked at the quota row and asked «fable是antigravity吗？»):
-  // Claude's row Off stops no Antigravity read; Antigravity's own row Off refuses its automatic reads (an account of its own here)
+  // ⑩ ONE ROW PER VENDOR: Claude's row Off stops no Antigravity read; Antigravity's own row Off refuses its automatic reads
   const V0 = mkAcct('Row zero');
   setting = 'off';
-  await pass_(PACE + 60e3);
-  const r2 = mkRoad(), sV = sess(V0);
   const n1 = logs.length;
-  await stretch(r2, sV);
+  await turn(mkRoad(), sess(V0));
   ok('law 3: Claude\'s row OFF (accounts.onDemandQuotaRefresh = off) stops NO Antigravity read — its after-turn read runs', runsOf(V0) === 1 && !logs.slice(n1).some((l) => /refresh-off/.test(l)), logs.slice(n1).join(' | '));
   setting = 'manual'; agyRow = 'off';
-  await pass_(PACE + 60e3);
-  const r2b = mkRoad(), sV2 = sess(V0);
+  await pass_(FLOOR + 60e3);
   const n1b = logs.length;
-  await stretch(r2b, sV2);
-  ok('…the other way: Antigravity\'s own row OFF (antigravity.autoUsageReads = off) ⇒ the door refuses its after-turn read by name (auto-reads-off), nothing spawned', runsOf(V0) === 1 && verdictOf(logs.slice(n1b).some((l) => /read nothing \(auto-reads-off/.test(l))), logs.slice(n1b).join(' | '));
+  await turn(mkRoad(), sess(V0));
+  ok('…the other way: Antigravity\'s own row OFF (antigravity.autoUsageReads = off) ⇒ the door refuses its after-turn read by name (auto-reads-off), nothing spawned', runsOf(V0) === 1 && logs.slice(n1b).some((l) => /read nothing \(auto-reads-off/.test(l)), logs.slice(n1b).join(' | '));
   agyRow = 'on';
   // THE COUNT FIRST, FAIL CLOSED (law A3 b)
-  await pass_(PACE + 60e3);
+  const Bc = mkAcct('Count');
   failWrites = true;
-  const n2 = logs.length, k0 = today(B).total;
-  await stretch(mkRoad(), sess(B));
+  const n2 = logs.length;
+  await turn(mkRoad(), sess(Bc));
   failWrites = false;
-  ok('A3: the count\'s write FAILS ⇒ the read is refused by name (count-failed), NOTHING spawned, a log line', runsOf(B) === 1 && gateOf(logs.slice(n2).some((l) => /the read count could not be written — not read \(afterTurn\)/.test(l))) && verdictOf(logs.slice(n2).some((l) => /read nothing \(count-failed/.test(l))), logs.slice(n2).join(' | '));
-  await stretch(mkRoad(), sess(B));
-  ok('…the writer heals: the next stretch reads, counted', runsOf(B) === 2 && today(B).total >= k0 + 1);
+  ok('A3: the count\'s write FAILS ⇒ the read is refused by name (count-failed), NOTHING spawned, a log line', runsOf(Bc) === 0 && logs.slice(n2).some((l) => /the read count could not be written — not read \(afterTurn\)/.test(l)) && logs.slice(n2).some((l) => /read nothing \(count-failed/.test(l)), logs.slice(n2).join(' | '));
+  await pass_(FLOOR + 60e3);
+  await turn(mkRoad(), sess(Bc));
+  ok('…the writer heals: the next turn\'s end reads, counted', runsOf(Bc) === 1 && today(Bc).total >= 1);
 }
 
-console.log('⑩b the steady clock (law A2); a failed read, then three hours; the ruling\'s arithmetic');
+console.log('⑩b the steady clock (law A2); a failed read is not retried; THE DAY\'s FENCE, said');
 {
-  const road = mkRoad(), s = sess(D);
-  await stretch(road, s);
-  ok('a read of D', runsOf(D) === 1);
+  const X = mkAcct('Steady'), road = mkRoad(), s = sess(X);
+  await turn(road, s);
   clock.t += 25 * 60e3;   // the WALL clock steps 25 minutes forward; the steady clock does not
-  const n0 = logs.length;
-  await stretch(road, s);
-  ok('A2: the wall clock steps 25 min forward after a read — 31 min «since» by the wall, 6 by the steady clock ⇒ NO read, said', runsOf(D) === 1 && verdictOf(logs.slice(n0).some((l) => /by the steady clock — under the 30-minute ceiling/.test(l))), logs.slice(n0).join(' | '));
-  clock.t -= 3 * 3600e3;   // and back: three hours behind the last read
-  await pass_(PACE);
-  await stretch(road, s);
-  ok('…the wall clock steps 3 h BACK: «since» by the wall is negative ⇒ NO read (never a read on a clock that ran backwards)', runsOf(D) === 1);
-  clock.t += 3 * 3600e3;
-  // a failed read is counted and not retried; three hours later a stretch reads again
+  const r = await turn(road, s, 30e3);
+  ok('A2: the wall clock steps 25 min forward after a read — 30 s by the steady clock ⇒ NO read now: ONE owed read at the steady floor\'s end', r && r.armed && runsOf(X) === 1, JSON.stringify(r));
+  await pass_(FLOOR);
+  ok('…it reads there, once', runsOf(X) === 2);
+  const st = mutant(F, '    return Math.max(last + floorMs, steady < floorMs ? now() + (floorMs - steady) : -Infinity);', '    return last + floorMs;');
+  const Xs = mkAcct('Steady red'), rs = mkRoad({}, st), ss = sess(Xs);
+  await turn(rs, ss); clock.t += 25 * 60e3;
+  await turn(rs, ss, 90e3);
+  ok('CONTROL ⑩b (A2): without the steady clock a 25-minute wall-clock step lets a second read go 1.5 min after the first', runsOf(Xs) === 2, String(runsOf(Xs)));
+  // a failed read is counted and not retried; the next turn's end may try
+  const Xf = mkAcct('Failed'), rf = mkRoad(), sf = sess(Xf);
   usageMode = 'auth';
-  await pass_(PACE + 60e3);
-  await stretch(road, s);
-  ok('a read that FAILS (not signed in) is counted (after a stretch +1)', runsOf(D) === 2 && today(D).afterTurn >= 2);
+  await turn(rf, sf);
   usageMode = 'reading';
-  const n = runsOf(D);
+  const nf = runsOf(Xf);
   for (let h = 0; h < 3; h++) await pass_(3600e3);
-  ok('…three hours with no stretch: no retry', runsOf(D) === n);
-  await stretch(road, s);
-  ok('…then a stretch: ONE read', runsOf(D) === n + 1);
-  // the ruling's arithmetic: 48 after-turn reads in a day — the 49th is a BUG, refused and said (never a notice)
-  const recFile = path.join(CACHE, DR.doorReadsSidecarName(M7.id));
-  fs.writeFileSync(recFile, JSON.stringify({ day: DR.dayOf(clock.t), person: 0, wall: 0, afterTurn: DOOR.AFTER_TURN_DAY_MAX, lastAt: clock.t - 2 * 3600e3, lastBy: 'afterTurn' }));
-  DR._forget();
-  const n1 = logs.length;
-  const over = await door.read(M7.id, { afterTurn: true });
-  ok(`the ruling's arithmetic: ${DOOR.AFTER_TURN_DAY_MAX} after-turn reads already today ⇒ the next is refused (over-ruling) with a log line naming it a bug, nothing spawned`, over.code === 'over-ruling' && runsOf(M7) === 0 && verdictOf(logs.slice(n1).some((l) => /A BUG — 48 after-turn reads today already, the ruling allows 48/.test(l))), JSON.stringify(over));
+  ok('a read that FAILS (not signed in) is counted (after a turn 1) and not retried: three hours later still one run', nf === 1 && runsOf(Xf) === 1 && today(Xf).afterTurn === 1);
+  await turn(rf, sf);
+  ok('…then a turn\'s end: ONE read', runsOf(Xf) === 2);
+  // THE DAY's FENCE (主开发 r7315): 288 after-turn reads in a day — the next is refused, SAID once in the journal and on the row
+  const fenceScene = async (doorMod) => {
+    const Xd = mkAcct('Fence');
+    fs.writeFileSync(path.join(CACHE, DR.doorReadsSidecarName(Xd.id)), JSON.stringify({ day: DR.dayOf(clock.t), person: 0, wall: 0, afterTurn: DOOR.AFTER_TURN_DAY_MAX, lastAt: clock.t - 2 * 3600e3, lastBy: 'afterTurn' }));
+    DR._forget();
+    const dd = doorMod === DOOR ? door : doorMod.createCliUsageDoor({ accounts: am, harnessOf: (id) => harnesses.get(id), cacheDir: CACHE, spawnImpl: fakeSpawn, countWriter: () => writer, mono: () => clock.m,
+      cliCmds: { check: async (be, o) => (be === 'antigravity' && o && o.force === true ? '/stand-in/agy' : null) }, agentEnv: () => ({ PATH: '/usr/bin' }), setting: (k) => (k === 'antigravity.autoUsageReads' ? agyRow : setting), now: () => clock.t, log: (l) => logs.push(l) });
+    const n0 = logs.length;
+    const o1 = await dd.read(Xd.id, { afterTurn: true }), o2 = await dd.read(Xd.id, { afterTurn: true });
+    const said = logs.slice(n0).filter((l) => l.includes(Xd.id) && /the automatic reads of this account stopped for today/.test(l)).length;
+    const rec = DR.readDoorReads(CACHE, Xd.id);
+    await pass_(61e3);
+    const pr = await dd.read(Xd.id, { person: true });
+    return { o1, o2, said, code: rec && rec.unreadCode, runs: runsOf(Xd), pr };
+  };
+  const f = await fenceScene(DOOR);
+  ok(`THE DAY's FENCE: ${DOOR.AFTER_TURN_DAY_MAX} after-turn reads today ⇒ the next is refused (day-fence), nothing spawned, SAID once in the journal and kept on the account's row (code day-fence); a person's press still reads`,
+    DOOR.AFTER_TURN_DAY_MAX === 288 && f.o1.code === 'day-fence' && f.o2.code === 'day-fence' && f.said === 1 && f.code === 'day-fence' && f.pr && f.pr.ok === true && f.runs === 1, JSON.stringify({ o1: f.o1.code, said: f.said, code: f.code, runs: f.runs }));
+  const silent = mutant('src/server/cli-usage-door.js', "          if (!fenceSaid.has(day)) { fenceSaid.add(day); log(`[cli-usage] ${be} ${id}: the automatic reads of this account stopped for today", "          if (false) { fenceSaid.add(day); log(`[cli-usage] ${be} ${id}: the automatic reads of this account stopped for today");
+  const fs2 = await fenceScene(silent);
+  ok('CONTROL ⑩b (a silent fence): a door that refuses without saying it leaves no line and no code on the row', fs2.said === 0 && fs2.code !== 'day-fence', JSON.stringify({ said: fs2.said, code: fs2.code }));
 }
+
 
 console.log('⑪ THE WALL\'S RESTART RE-READ (the research\'s finding), closed by the rule on disk');
 {
@@ -409,57 +476,8 @@ console.log('⑪ THE WALL\'S RESTART RE-READ (the research\'s finding), closed b
   usageMode = 'reading';
 }
 
-console.log('⑫ RED CONTROLS: the road and the door without each of their rules, driven — each scene decided by that rule alone');
+console.log('⑫ RED CONTROLS of the door: the shared row put back; the count not first')
 {
-  const F = 'src/server/after-turn-read.js';
-  await pass_(PACE + 60e3);
-  {
-    const mod = mutant(F, '    if (!(endAt >= born)) return null;\n', '');
-    const boot = clock.t, road = mkRoad({ bootAt: boot }, mod);
-    end(road, sess(M1), boot - 60e3);
-    await pass_(QUIET);
-    ok('CONTROL ⑫a: without the replay guard a replayed turn end is CAUGHT UP (a read)', runsOf(M1) === 1, String(runsOf(M1)));
-  }
-  {
-    const mod = mutant(F, '    if (now() - last < paceMs) {', '    if (false) {');
-    const s = sess(M2);
-    door = mkDoor();   // no steady memory of an earlier run: only the wall-clock rule stands between the two reads
-    await stretch(mkRoad({}, mod), s);
-    door = mkDoor();
-    await stretch(mkRoad({}, mod), s);
-    ok('CONTROL ⑫b: without the wall-clock ceiling (and a restart between) two reads land minutes apart', runsOf(M2) === 2, String(runsOf(M2)));
-  }
-  {
-    const mod = mutant(F, '    if (last >= endAt) return null;   // read since the stretch ended (a press, a wall): nothing new to read\n', '');
-    const road = mkRoad({ paceMs: 60e3 }, mod), s = sess(M3);
-    start(road, s); end(road, s);
-    await pass_(2 * 60e3); await door.read(M3.id, { person: true });
-    await pass_(QUIET);
-    ok('CONTROL ⑫c: without the idle check (the 1-minute-ceiling scene of ⑥) the account read since its stretch is read AGAIN', runsOf(M3) === 2, String(runsOf(M3)));
-  }
-  {
-    const mod = mutant(F, 'return l === null ? true : l.some((s) => s && s._isStreaming === true);', 'return false;');
-    const road = mkRoad({ bootAt: clock.t }, mod);
-    sess(M4, 'antigravity', { _isStreaming: true });
-    await stretch(road, sess(M4));
-    ok('CONTROL ⑫d (A1): with «a turn runs» not read from the conversations, the account is read WHILE its restored turn runs', runsOf(M4) === 1, String(runsOf(M4)));
-  }
-  {
-    const mod = mutant(F, '    if (busy(key)) return null;\n    const stop =', '    const stop =');   // fire()'s check only; onTurnEnd's kept
-    await pass_(PACE + 60e3);
-    const road = mkRoad({}, mod), a = sess(M8), other = sess(M8);
-    start(road, a); end(road, a); await pass_(60e3); other._isStreaming = true; await pass_(QUIET);
-    ok('CONTROL ⑫g (S3): without the check at the moment of the read, the account is read while a turn of it runs that the road never heard start', runsOf(M8) === 1, String(runsOf(M8)));
-    other._isStreaming = false;
-  }
-  {
-    const mod = mutant(F, '    if (steady < paceMs) {', '    if (false) {');
-    const road = mkRoad({}, mod), s = sess(M5);
-    await stretch(road, s);
-    clock.t += 25 * 60e3;
-    await stretch(road, s);
-    ok('CONTROL ⑫e (A2): without the steady clock a 25-minute wall-clock step lets a second read go 6 minutes later', runsOf(M5) === 2, String(runsOf(M5)));
-  }
   {
     {
       // CONTROL ⑫law3: the door with the SHARED check put back (Claude's row read for every account, before the vendor's row) —
@@ -484,8 +502,8 @@ console.log('⑫ RED CONTROLS: the road and the door without each of their rules
 console.log('⑬ the account row says the day\'s reads — as text, for every account the door serves');
 {
   const MA = await import(path.join(REPO, 'src/lib/manage-agents.js'));
-  const KEY = 'Usage read {n}× today: {person} by you · {wall} after a usage wall · {after} after a stretch of work', NOTE = 'usage read {n}× today';
-  ok('three reads today ⇒ the line «usage read 3× today», its title «Usage read 3× today: 1 by you · 0 after a usage wall · 2 after a stretch of work»', MA.doorReadsNote({ total: 3 }) === 'usage read 3× today' && MA.doorReadsLine({ total: 3, person: 1, wall: 0, afterTurn: 2 }) === 'Usage read 3× today: 1 by you · 0 after a usage wall · 2 after a stretch of work');
+  const KEY = 'Usage read {n}× today: {person} by you · {wall} after a usage wall · {after} after a turn', NOTE = 'usage read {n}× today';
+  ok('three reads today ⇒ the line «usage read 3× today», its title «Usage read 3× today: 1 by you · 0 after a usage wall · 2 after a turn»', MA.doorReadsNote({ total: 3 }) === 'usage read 3× today' && MA.doorReadsLine({ total: 3, person: 1, wall: 0, afterTurn: 2 }) === 'Usage read 3× today: 1 by you · 0 after a usage wall · 2 after a turn');
   ok('…none today, or no count ⇒ no words', MA.doorReadsNote({ total: 0 }) === '' && MA.doorReadsLine(null) === '' && MA.doorReadsNote(undefined) === '');
   const zh = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default, ja = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default;
   ok('…zh and ja say both, every placeholder kept', gateOf([zh[KEY], ja[KEY]].every((s) => typeof s === 'string' && ['{n}', '{person}', '{wall}', '{after}'].every((p) => s.includes(p)))) && verdictOf([zh[NOTE], ja[NOTE]].every((s) => typeof s === 'string' && s.includes('{n}'))), JSON.stringify([zh[NOTE], ja[NOTE]]));
@@ -698,20 +716,20 @@ console.log('⑮ THE SPLIT\'S TWO LAWS (主开发\'s bounded check U1 + U2, 2026
       && verdictOf(errsOf(AGYT.rows.map((r) => (r === rowU ? { ...r, storeDefault: undefined } : r))).some((e) => /needs storeDefault: true/.test(e))), JSON.stringify(errsOf(AGYT.rows.map((r) => (r === rowU ? { ...r, storeDefault: undefined } : r)))));
 }
 
-console.log('⑪ AN ANSWER NOT UNDERSTOOD (主开发 r5799 law 2): the next stretch reads nothing, said once — by the door');
+console.log('⑪ AN ANSWER NOT UNDERSTOOD (主开发 r5799 law 2): the next turns read nothing, said once — by the door');
 {
   usageMode = 'unread';
   const U11 = mkAcct('Unread stretch');
   const road = mkRoad(), s = sess(U11);
-  await pass_(PACE + 60e3);
+  await pass_(FLOOR + 60e3);
   const n0 = logs.length;
-  await stretch(road, s);
-  await pass_(PACE + 60e3);
-  await stretch(road, s);
-  await pass_(PACE + 60e3);
-  await stretch(road, s);
+  await turn(road, s);
+  await pass_(FLOOR + 60e3);
+  await turn(road, s);
+  await pass_(FLOOR + 60e3);
+  await turn(road, s);
   const mine = logs.slice(n0).filter((l) => l.includes(U11.id));
-  ok('three stretches of an account whose first read was not understood: agy ran ONCE (the release read three times); the stop said ONCE — the door\'s line, the road adds none', runsOf(U11) === 1 && gateOf(door.stoppedWhy(U11.id)) && mine.filter((l) => /not understood|stopped|read nothing/.test(l)).length === 1 && verdictOf(mine.some((l) => /until the hub restarts/.test(l))), mine.join(' | '));
+  ok('three turns of an account whose first read was not understood: agy ran ONCE (the release read three times); the stop said ONCE — the door\'s line, the road adds none', runsOf(U11) === 1 && door.stoppedWhy(U11.id) && mine.filter((l) => /not understood|stopped|read nothing/.test(l)).length === 1 && mine.some((l) => /until the hub restarts/.test(l)), mine.join(' | '));
   usageMode = 'reading';
 }
 

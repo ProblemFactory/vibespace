@@ -607,11 +607,12 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
 // last read on disk), only for a LIVE wall record, only where the descriptor declares `onDemand.onWallSignal` (gated in the
 // door itself), judge-gated (a 'turn-started' verdict disarms it until the hub restarts).
 // THE THIRD (the owner's A, 2026-11-14: «一个 agy 账号上的对话结束一轮、且该账号 5 分钟内没有新一轮时，读一次 agy 的 /usage；每账号
-// 每 30 分钟最多一次；轮次进行中不读；闲置账号不读»): the end of a stretch of work (src/server/after-turn-read.js) — armed ONLY at a
-// turn's END (the ACP consumer's prompt_end branch: the ONE arming site), its ONE timer the 5-minute quiet wait set there and
-// nowhere else; at most once per account per 30 minutes counted from its last read on disk; never while a turn of the
-// account runs; never for an account with no turn since its last read; a record older than the hub arms nothing (no
-// catch-up); only where the descriptor declares `onDemand.afterTurn`. A fourth caller, a caller without its gates, a timer
+// 每 30 分钟最多一次；轮次进行中不读；闲置账号不读» — REPLACED by the owner's ruling of 2026-12-01, 主开发 r7310 / r7315): the end of EVERY
+// TURN of a named local account (src/server/after-turn-read.js) — armed ONLY at a turn's END (the ACP consumer's prompt_end branch:
+// the ONE arming site): ONE read past the floor (at most one in five minutes an account, counted from its last read on disk and on the
+// steady clock), else ONE owed read at the floor's end — the road's ONE timer, set in onTurnEnd alone, replaced by a newer end and never
+// added; never while a turn of the account runs; a record older than the hub arms nothing (no catch-up); only where the descriptor
+// declares `onDemand.afterTurn`. A fourth caller, a caller without its gates, a timer
 // elsewhere, or an arming site beside the turn's end is RED.
 {
   const CALLERS = {
@@ -620,19 +621,22 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
       /fired\.some\(\(f\) => f\.key === key && f\.limitId === sig\.limitId && Math\.abs\(f\.resetsAt - sig\.resetsAt\) <= SAME_RESET_S\)/, /disarmed\.set\(key,/, /if \(disarmed\.has\(key\)\)/,
       /if \(doorReads\.lastReadAt\(cacheDir, key, usageWrite\) >= sig\.measuredAt\) return null;/] },
     'src/server/after-turn-read.js': { n: 1, gates: [/door\.read\(key, \{ afterTurn: true \}\)/, /return od && od\.afterTurn === true \? String\(session\._accountId\) : null;/,
-      /const QUIET_MS = 5 \* 60 \* 1000;/, /const PACE_MS = 30 \* 60 \* 1000;/, /if \(!\(endAt >= born\)\) return null;/, /if \(last >= endAt\) return null;/,
-      /if \(now\(\) - last < paceMs\)/, /const last = doorReads\.lastReadAt\(cacheDir, key, usageWrite\);/, /if \(busy\(key\)\) return null;/,
-      // law A (the look of 2026-11-15 06:16Z): «a turn runs» from the conversations themselves; the steady clock; the door's stop;
-      // the paired machine's fence; a wait whose conversation is gone
-      /return l === null \? true : l\.some\(\(s\) => s && s\._isStreaming === true\);/, /if \(steady < paceMs\)/, /door\.stoppedWhy\(key\)/, /if \(session\.host\) return null;/, /if \(!l\.includes\(w\.session\)\) return null;/] },
+      // the owner's ruling of 2026-12-01 (主开发 r7310 / r7315): the floor of five minutes, from the disk's last read (any caller) and the
+      // steady clock; the turn's account kept at its start; a read since the turn ended leaves nothing owed; ONE owed read an account,
+      // replaced never added; dropped for an account removed or signed out
+      /const FLOOR_MS = 5 \* 60 \* 1000;/, /if \(!\(endAt >= born\)\) return null;/, /if \(doorReads\.lastReadAt\(cacheDir, key, usageWrite\) >= endAt\) return null;/,
+      /const last = doorReads\.lastReadAt\(cacheDir, key, usageWrite\);/, /return Math\.max\(last \+ floorMs, steady < floorMs \? now\(\) \+ \(floorMs - steady\) : -Infinity\);/, /if \(busy\(key\)\) return null;/,
+      /turnOf\.set\(session, key\);/, /const key = kept \|\| keyOf\(session\);/, /drop\(key\);\s+\/\/ a newer end REPLACES the owed read, never adds one/, /if \(gone\) \{ log\(/,
+      // law A (the look of 2026-11-15 06:16Z): «a turn runs» from the conversations themselves; the door's stop; the paired machine's fence
+      /return l === null \? true : l\.some\(\(s\) => s && s\._isStreaming === true\);/, /door\.stoppedWhy\(key\)/, /if \(session\.host\) return null;/] },
   };
   const srcFiles = srcListedNoPublic;   // the scope listed once a run (r1563)
   const strip = (t) => t.replace(/^\s*(\/\/|\*).*$/gm, '');
   const callsIn = (t) => (strip(t).match(/\b(?:usageDoor|door)\.read\(/g) || []).length;
   const found = {};
   for (const f of [...srcFiles('src'), 'server.js']) { const t = readSrc(path.join(REPO, f)); if (/cli-usage-door|createCliUsageDoor|door: usageDoor|\bdoor\.read\(/.test(t) && callsIn(t)) found[f] = callsIn(t); }
-  ok(JSON.stringify(Object.keys(found).sort()) === JSON.stringify(Object.keys(CALLERS).sort()) && verdictOf(Object.entries(CALLERS).every(([f, c]) => found[f] === c.n)),
-    '5c: the usage door has exactly THREE callers — a person\'s press (account-usage-routes), the wall one-shot (stream-wall) and the read after a stretch of work (after-turn-read) — one call each', JSON.stringify(found));
+  ok(JSON.stringify(Object.keys(found).sort()) === JSON.stringify(Object.keys(CALLERS).sort()) && Object.entries(CALLERS).every(([f, c]) => found[f] === c.n),
+    '5c: the usage door has exactly THREE callers — a person\'s press (account-usage-routes), the wall one-shot (stream-wall) and the read after every turn (after-turn-read) — one call each', JSON.stringify(found));
   for (const [f, c] of Object.entries(CALLERS)) {
     const t = readSrc(path.join(REPO, f));
     const missing = c.gates.filter((g) => !g.test(t)).map(String);
@@ -646,14 +650,14 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
     && gateOf(/if \(caller !== 'person' && stopped\.has\(id\)\) return \{ ok: false, status: 409, code: 'stopped'/.test(door)) && gateOf(/if \(!counted\) \{[^\n]*return \{ ok: false, status: 503, code: 'count-failed'/.test(door))
     && verdictOf(/if \(today\.afterTurn >= AFTER_TURN_DAY_MAX\)/.test(door)),
     '5c: the DOOR refuses any other caller (403), a wall read or an after-turn read the descriptor does not declare (400), keeps the judge\'s STOP as ONE stop for every automatic caller (409), counts first and refuses an uncounted read (503), and refuses a day past the ruling\'s arithmetic');
-  // THE ONE TIMER of the after-turn road: the quiet wait, set in onTurnEnd alone; fire() runs only from it
+  // THE ONE TIMER of the after-turn road: the owed read, set in onTurnEnd alone; due() runs only from it (the owner's ruling of 2026-12-01)
   const bodyOf = (t, head) => { const i = t.indexOf(head); if (i < 0) return ''; let j = t.indexOf('{', i + head.length), d = 0; for (let k = j; k < t.length; k++) { if (t[k] === '{') d++; else if (t[k] === '}' && --d === 0) return t.slice(j, k + 1); } return ''; };
   const timerLaw = (t) => { const c = strip(t); const inEnd = bodyOf(c, 'function onTurnEnd(session, rec)');
     return !/setInterval/.test(c) && (c.match(/\bsetTimeout\(/g) || []).length === 1 && /setTimer = \(fn, ms\) => \{ const t = setTimeout\(fn, ms\);/.test(c)
-      && (c.match(/\bsetTimer\(/g) || []).length === 1 && /const timer = setTimer\(\(\) => fire\(key, endAt\), quietMs\);/.test(inEnd)
-      && (c.match(/\bfire\(/g) || []).length === 2 && (c.match(/\bonTurnEnd\(/g) || []).length === 3; };
-  ok(!/setInterval|setTimeout/.test(wall) && !/setInterval/.test(door) && (door.match(/setTimeout\(/g) || []).length === 1 && verdictOf(timerLaw(atr)),
-    '5c: never a cadence — the wall road holds no timer, the door only its own child\'s 30 s kill, the after-turn road ONE: the quiet wait set in onTurnEnd alone (fire() only from it; no interval)');
+      && (c.match(/\bsetTimer\(/g) || []).length === 1 && /const timer = setTimer\(\(\) => due\(key, dueAt\), dueAt - now\(\)\);/.test(inEnd)
+      && (c.match(/\bdue\(/g) || []).length === 2 && (c.match(/\bonTurnEnd\(/g) || []).length === 3; };
+  ok(!/setInterval|setTimeout/.test(wall) && !/setInterval/.test(door) && (door.match(/setTimeout\(/g) || []).length === 1 && timerLaw(atr),
+    '5c: never a cadence — the wall road holds no timer, the door only its own child\'s 30 s kill, the after-turn road ONE: the owed read set in onTurnEnd alone (due() only from it; no interval)');
   // THE ONE ARMING SITE: the ACP consumer's prompt_end branch calls onTurnEnd, its prompt_start branch onTurnStart — once each,
   // nowhere else in the tree; the road is configured once, beside the door
   const branch = (t, kind) => { const i = t.indexOf(`} else if (msg.kind === '${kind}') {`); const j = i < 0 ? -1 : t.indexOf('} else if (msg.kind ===', i + 10); return i < 0 ? '' : t.slice(i, j < 0 ? undefined : j); };
@@ -661,17 +665,22 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
     return (c.match(/after-turn-read\.js'\)\.onTurnEnd\(session, msg\)/g) || []).length === 1 && /after-turn-read\.js'\)\.onTurnEnd\(session, msg\)/.test(branch(c, 'prompt_end'))
       && (c.match(/\bonTurnEnd\(/g) || []).length === 1 && (c.match(/after-turn-read\.js'\)\.onTurnStart\(session, msg\)/g) || []).length === 1 && /after-turn-read\.js'\)\.onTurnStart\(session, msg\)/.test(branch(c, 'prompt_start')); };
   const users = [...srcFiles('src'), 'server.js'].filter((f) => f !== 'src/server/after-turn-read.js' && /after-turn-read\.js/.test(strip(readSrc(path.join(REPO, f))))).sort();
-  ok(gateOf(armLaw(acp)) && JSON.stringify(users) === JSON.stringify(['src/server/account-usage-routes.js', 'src/server/stdout/acp-events.js']),
-    '5c: the after-turn read is ARMED at a turn\'s end alone — the consumer\'s prompt_end branch (and cancelled by prompt_start); no other file reaches the road but the hub\'s configure', JSON.stringify({ arm: armLaw(acp), users }));
+  // the hub's stop ends every owed read: server.js reaches the road ONCE, its stop() in shutdown() (before the settle)
+  const hubStop = (t) => { const c = strip(t), i = c.indexOf('function shutdown() {'), j = c.indexOf('function shutdownNow() {');
+    return (c.match(/after-turn-read\.js/g) || []).length === 1 && i >= 0 && j > i && /require\('\.\/src\/server\/after-turn-read\.js'\)\.stop\(\)/.test(c.slice(i, j)); };
+  const srv = readSrc(path.join(REPO, 'server.js'));
+  ok(armLaw(acp) && hubStop(srv) && JSON.stringify(users) === JSON.stringify(['server.js', 'src/server/account-usage-routes.js', 'src/server/stdout/acp-events.js']),
+    '5c: the after-turn read is ARMED at a turn\'s end alone — the consumer\'s prompt_end branch (and cancelled by prompt_start); no other file reaches the road but the hub\'s configure and the hub\'s stop (server.js shutdown(): every owed read ends)', JSON.stringify({ arm: armLaw(acp), stop: hubStop(srv), users }));
   // CONTROLS: a third caller, a timer, a session start, an idle tick and a restart catch-up, planted, are RED by the same reads
   const planted = wall.replace('function readOnce(', "setInterval(() => door.read('x', { wall: true }), 3600e3);\n  function readOnce(");
   ok(planted !== wall && callsIn(planted) === 2 && verdictOf(/setInterval/.test(planted)), 'CONTROL 5c: a timer-driven re-check planted in the wall road is a second call AND a timer (RED by both rows)', String(callsIn(planted)));
   const CONTROLS = [
-    ['a timer (an hourly read planted in the road)', () => !timerLaw(atr.replace('  function fire(key, endAt) {', "  setInterval(() => fire('x', 0), 3600e3);\n  function fire(key, endAt) {"))],
+    ['a timer (an hourly read planted in the road)', () => !timerLaw(atr.replace('  function due(key, dueAt) {', "  setInterval(() => due('x', 0), 3600e3);\n  function due(key, dueAt) {"))],
     ['a session start (the consumer\'s `session` record arms the wait)', () => !armLaw(acp.replace("if (msg.kind === 'session') {", "if (msg.kind === 'session') {\n            require('../after-turn-read.js').onTurnEnd(session, msg);"))],
-    ['an idle tick (fire() re-arms itself)', () => !timerLaw(atr.replace('    waits.delete(key);\n    const l = convs(key);', '    waits.delete(key);\n    waits.set(key, { timer: setTimer(() => fire(key, endAt), quietMs), endAt });\n    const l = convs(key);'))],
+    ['an idle tick (the owed read re-arms itself at its time)', () => !timerLaw(atr.replace('    owed.delete(key);\n    const gone = goneWhy(key);', '    owed.delete(key);\n    owed.set(key, { timer: setTimer(() => due(key, dueAt + floorMs), floorMs), dueAt: dueAt + floorMs });\n    const gone = goneWhy(key);'))],
     ['a restart catch-up (configure arms the accounts it finds)', () => !timerLaw(atr.replace('function configure(deps) { road = createAfterTurnRead(deps); return road; }', "function configure(deps) { road = createAfterTurnRead(deps); for (const s of deps.sessions || []) road.onTurnEnd(s, { ts: new Date().toISOString() }); return road; }"))],
-    ['the replay guard dropped (a record older than the hub arms)', () => !CALLERS['src/server/after-turn-read.js'].gates.every((g) => g.test(atr.replace('    if (!(endAt >= born)) return null;\n', '')))],
+    ['the hub\'s stop not wired (shutdown() without the road\'s stop)', () => !hubStop(srv.replace(" try { require('./src/server/after-turn-read.js').stop(); } catch {}", ''))],
+    ['the replay guard dropped (a record older than the hub arms)', () => !CALLERS['src/server/after-turn-read.js'].gates.every((g) => g.test(atr.replace('    if (!(endAt >= born)) return null;    // a replayed end (older than this hub): nothing is caught up\n', '')))],
   ];
   for (const [what, red] of CONTROLS) ok(verdictOf(red()), `CONTROL 5c: ${what} — RED by the reads above`);
 }

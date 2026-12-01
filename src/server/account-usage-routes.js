@@ -1200,11 +1200,12 @@ require('./stream-wall.js').configure({ harnessOf: (id) => { try { return requir
   // first turn of a process the wrapper started again
   wrapperMetaPrime: (s) => require('./stream-wall.js').primeWrapperSidecar(path.join(rootDir, 'data', 'session-buffers'), s),
   wrapperMetaRenew: (s) => require('./stream-wall.js').renewWrapperSidecar(path.join(rootDir, 'data', 'session-buffers'), s) });
-// …and its THIRD caller (lane usage-predict, the owner's ruling «A» 2026-11-14): the end of a stretch of work — a turn of a
-// named account's conversation ended and 5 minutes passed with no new turn of it ⇒ ONE read through this same door, at most
-// once per account per 30 minutes counted from its last read on disk; only where the descriptor declares `onDemand.afterTurn`
+// …and its THIRD caller (the owner's ruling of 2026-12-01, 主开发 r7310 / r7315 — it replaces 2026-11-14's stretch of work): a turn
+// of a named local account's conversation ENDS ⇒ ONE read through this same door, at most one in five minutes an account counted
+// from its last read on disk (an owed one at the floor's end, replaced never added); only where the descriptor declares
+// `onDemand.afterTurn`; the accounts store tells an owed read whose account was removed or signed out (dropped, never read)
 require('./after-turn-read.js').configure({ harnessOf: (id) => { try { return require('../harnesses').get(id); } catch { return null; } },
-  cacheDir: path.join(rootDir, 'data', 'usage-cache'), door: usageDoor,
+  cacheDir: path.join(rootDir, 'data', 'usage-cache'), door: usageDoor, accounts,
   // «a turn of the account runs» is read from the conversations themselves at the moment of the read — every one the hub
   // holds, restored ones too (law A1)
   conversationsOf: (key) => [...activeSessions.values()].filter((s) => s && String(s._accountId || '') === key) });

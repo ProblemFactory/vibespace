@@ -1690,7 +1690,7 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
 let shuttingDown = false;
 function shutdown() {
   if (shuttingDown) return;
-  shuttingDown = true; try { require('./src/store-writer.js').storeWriter().noteSignal(); } catch {} // hub-loop-stalls r6: the stop's grace runs from the signal (the keeper's moment)
+  shuttingDown = true; try { require('./src/store-writer.js').storeWriter().noteSignal(); } catch {} try { require('./src/server/after-turn-read.js').stop(); } catch {} // hub-loop-stalls r6: the stop's grace runs from the signal (the keeper's moment) — and every owed usage read after a turn ends here, before the settle (the road's own stop: none comes due while the hub stops)
   // verify r2: a hand-over in flight settles FIRST (its frame may be in the CLI's inbox while its drain is not on disk — exiting here re-delivered it at the next boot); ≤ 5 s
   // verify r3: the door shuts BEFORE the wait — a press during it started a hand-over nobody waited for
   let n = 0, m = 0; try { stashView.close(); n = stashView.inFlightCount(); } catch { } try { deliver.closeRetries(); m = deliver.retryInFlightCount(); } catch { }   // notify-retry verify r1: the park's retry posts in flight settle too

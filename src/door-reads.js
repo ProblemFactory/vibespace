@@ -1,7 +1,7 @@
 'use strict';
 // THE `.door-reads-<key>` SIDECAR'S OWNER (lane usage-predict, 2026-11-15): how often the on-demand usage door
 // (src/server/cli-usage-door.js) ran an account's CLI today, by caller — a person's press (`person`), a usage wall its
-// conversation named (`wall`), the end of a stretch of work (`afterTurn`) — and when it last ran. ONE writer of the count
+// conversation named (`wall`), the end of a turn (`afterTurn`, the owner's ruling of 2026-12-01) — and when it last ran. ONE writer of the count
 // (bumpDoorRead: the door, BEFORE its spawn — the count is written first, and a count that could not be written refuses the
 // read), ONE reader (readDoorReads). MEMORY IS AUTHORITATIVE once a key is read (the store writer's law): the file is written
 // on the writer's own thread (src/store-writer.js `dirty` / `durable`), never synchronously on the hub's loop.

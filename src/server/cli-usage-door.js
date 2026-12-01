@@ -16,10 +16,10 @@
 // named (src/server/stream-wall.js) — `read(id, { wall: true })`, honoured ONLY where the descriptor declares
 // `onDemand.onWallSignal`; once per account per wall (the caller's ledger), every gate below unchanged (the minute's
 // pace, the setting, the judge's STOP). Still never a timer: the event is the wall.
-// THE THIRD CALLER (lane usage-predict, the owner's ruling «A» 2026-11-14 — «一个 agy 账号上的对话结束一轮、且该账号 5 分钟内没有
-// 新一轮时，读一次 agy 的 /usage；每账号每 30 分钟最多一次；轮次进行中不读；闲置账号不读»): the end of a stretch of work
-// (src/server/after-turn-read.js) — `read(id, { afterTurn: true })`, honoured ONLY where the descriptor declares
-// `onDemand.afterTurn`; every gate below unchanged. Each run of the CLI, by any caller, is counted on disk first
+// THE THIRD CALLER (the owner's ruling of 2026-12-01, 主开发 r7310 / r7315 — it replaces the stretch-of-work rule of 2026-11-14): the
+// end of EVERY TURN of a named local account's conversation (src/server/after-turn-read.js), at most one read in five minutes an
+// account, an owed one at the floor's end — `read(id, { afterTurn: true })`, honoured ONLY where the descriptor declares
+// `onDemand.afterTurn`; every gate below unchanged, and the day's fence (AFTER_TURN_DAY_MAX) SAID when it is met. Each run of the CLI, by any caller, is counted on disk first
 // (src/door-reads.js: today's count by caller, shown on the account's row, and the last run the after-turn ceiling and the
 // wall's re-read are counted from).
 //   · the CLI = the path the read-time check answers NOW (src/server/cli-cmd.js `check`, forced: a person asked);
@@ -32,7 +32,7 @@
 //     shut until a person looks); anything else ⇒ said, nothing written.
 //   · AN ANSWER NOT UNDERSTOOD IS NOT ASKED AGAIN (主开发 r5799 law 2 — the Antigravity row's usage stood five days old while its
 //     automatic reads asked, and wrote nothing, after every stretch of work): after ONE 'unparsed' answer for an account (any
-//     caller's), its automatic reads (a wall, a stretch of work) stop until the hub restarts, as they do on a turn; said ONCE in
+//     caller's), its automatic reads (a wall, a turn's end) stop until the hub restarts, as they do on a turn; said ONCE in
 //     the journal. A person's press still reads once and is told the same (the reply's code: the client says its words, r5868). Law 3:
 //     the account's read record keeps the mark (src/door-reads.js noteDoorAnswer — `unreadAt`, cleared by the next reading), so
 //     its row says why its number is old.
@@ -50,9 +50,11 @@ const doorReads = require('../door-reads.js');
 const { readRow } = require('../harness-settings.js');
 
 const PACE_MS = 60000;
-// THE RULING'S OWN ARITHMETIC (the owner's A, 2026-11-14: «每账号每 30 分钟最多一次»): a day holds at most 24 h / 30 min = 48
-// after-turn reads of one account. More is a BUG somewhere upstream — refused here, and said in a log line (never a notice)
-const AFTER_TURN_DAY_MAX = Math.floor((24 * 60) / 30);
+// THE RULING'S OWN ARITHMETIC (the owner's ruling of 2026-12-01: at most one read in five minutes an account): a day holds at most
+// 24 h / 5 min = 288 after-turn reads of one account. More is a BUG somewhere upstream — refused here; 主开发 r7315: the fence is SAID
+// when it is met, once a day an account, in the journal AND on the account's row (its read record's code `day-fence`: «the automatic
+// reads of this account stopped for today») — never a silent stop; a person's press still reads it
+const AFTER_TURN_DAY_MAX = Math.floor((24 * 60) / 5);
 const TIMEOUT_MS = 30000;
 // the key of a vendor's OWN row for its automatic usage reads, in its harness settings table (Antigravity's: antigravity.autoUsageReads)
 const AUTO_READS_KEY = 'autoUsageReads';
@@ -96,6 +98,7 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
   const stopped = new Map();  // account id → why: the judge saw a turn, or an answer it could not read (r5799; a reading understood lifts that one, r5868) — every AUTOMATIC caller stops for that account (law A)
   const saidStop = new Set();   // r5799 law 2: the stops this door SAID in the journal (an answer not understood) — the wall's and the after-turn road's own lines stay quiet about them
   // r5799 law 3: the account's last answer understood or not, on its read record (written only when the mark moves; never awaited)
+  const fenceSaid = new Set();   // 主开发 r7315: `${account}|${day}` — the day's fence said once a day an account
   const noteAnswer = (id, understood, at, code = null) => { try { doorReads.noteDoorAnswer(cacheDir, id, { understood, atMs: at, code: !understood && stopped.get(id) === UNREAD_WHY ? 'unparsed' : code }, { writer: countWriter, log }); } catch (e) { log(`[cli-usage] ${id}: the answer's mark was not kept: ${e.message}`); } };
   async function readOnce(id, a, be, od, caller) {
     const cmd = await cliCmds.check(be, { force: true });
@@ -164,17 +167,21 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
       const od = harnessOf(be)?.quota?.onDemand;
       if (!od || typeof od.judge !== 'function' || !Array.isArray(od.argv)) return { ok: false, status: 400, code: 'no-reading', error: `${harnessOf(be)?.label || be} declares no on-demand usage reading` };
       if (caller === 'wall' && od.onWallSignal !== true) return { ok: false, status: 400, code: 'no-wall-read', error: `${harnessOf(be)?.label || be} declares no reading on a usage wall` };
-      if (caller === 'afterTurn' && od.afterTurn !== true) return { ok: false, status: 400, code: 'no-after-turn-read', error: `${harnessOf(be)?.label || be} declares no reading after a stretch of work` };
+      if (caller === 'afterTurn' && od.afterTurn !== true) return { ok: false, status: 400, code: 'no-after-turn-read', error: `${harnessOf(be)?.label || be} declares no reading after a turn` };
       if (caller !== 'person' && stopped.has(id)) return { ok: false, status: 409, code: 'stopped', error: `the automatic reads of this account stopped: ${stopped.get(id)}` };
       if (caller === 'afterTurn') {
         const today = doorReads.todayOf(doorReads.readDoorReads(cacheDir, id), now());
-        if (today.afterTurn >= AFTER_TURN_DAY_MAX) { log(`[cli-usage] ${be} ${id}: A BUG — ${today.afterTurn} after-turn reads today already, the ruling allows ${AFTER_TURN_DAY_MAX}; refused`); return { ok: false, status: 429, code: 'over-ruling', error: `${today.afterTurn} after-turn reads today: the ruling allows ${AFTER_TURN_DAY_MAX}` }; }
+        if (today.afterTurn >= AFTER_TURN_DAY_MAX) {
+          const day = `${id}|${new Date(now()).toDateString()}`;
+          if (!fenceSaid.has(day)) { fenceSaid.add(day); log(`[cli-usage] ${be} ${id}: the automatic reads of this account stopped for today — ${today.afterTurn} after-turn reads already, the ruling allows ${AFTER_TURN_DAY_MAX} (a BUG upstream); a person's press still reads it`); noteAnswer(id, false, now(), 'day-fence'); }
+          return { ok: false, status: 429, code: 'day-fence', error: `the automatic reads of this account stopped for today: ${today.afterTurn} after-turn reads, the ruling allows ${AFTER_TURN_DAY_MAX}` };
+        }
       }
       // THE ROW OF THE VENDOR WHOSE ACCOUNT IT IS (lane usage-predict, 2026-11-16 — the owner looked at the quota row and asked
       // «fable是antigravity吗？»: ONE row, Claude's, governed Antigravity's reads too). A vendor whose reads answer to an instance
       // row (`quota.readsRow` — Claude's accounts.onDemandQuotaRefresh) is refused here while that row is off, a person's press
       // included: «Off (never contact Anthropic)» is a promise, and this door is its last fence. Every other vendor answers to its
-      // OWN row: an automatic read (a wall, a stretch of work) asks `autoUsageReads` of the account's harness table; a person's
+      // OWN row: an automatic read (a wall, a turn's end) asks `autoUsageReads` of the account's harness table; a person's
       // press asks no row. A harness that declares an automatic read and has no such row is refused BY NAME — fail closed: a later
       // harness gets no automatic read without a row of its own. Each row varies alone.
       const h = harnessOf(be) || {};

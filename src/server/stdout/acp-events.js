@@ -148,7 +148,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             session._turnOpenedAt = Date.now();   // not _turnStartedAt (turn-state's request-out instant, its two writers only)
             session._turnOpenSaidAt = Date.parse(msg.ts) || null;   // lane queued-is-not-woke laws 2 + 3 (Shape B): the opening AS THE RECORD STATES IT (src/server/wait-watch.js «its turn opened at»); none ⇒ «it is in a turn»
             try { if (session.backendSessionId) deliverRef?.noteTurnStarted?.(session.backendSessionId); } catch (e) { console.warn(`[deliver] ${id}: turn-start note failed: ${e.message}`); }
-            // a turn of the account runs: its after-turn read waits for the stretch to end (lane usage-predict, the owner's A)
+            // a turn of the account runs: its account is kept for the turn, and its owed usage read is dropped (the owner's ruling of 2026-12-01)
             try { require('../after-turn-read.js').onTurnStart(session, msg); } catch (e) { console.warn(`[acp] after-turn read (start) failed: ${e.message}`); }
           } else if (msg.kind === 'prompt_end') {
             session._isStreaming = false; newLabel = '';
@@ -156,8 +156,8 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             try { if (session.backendSessionId) deliverRef?.noteTurnEnded?.(session.backendSessionId); } catch (e) { console.warn(`[deliver] ${id}: turn-end note failed: ${e.message}`); }
             session._promptStopReason = msg.stopReason || null;   // B-a5a4 (2): how the turn ENDED — an 'error' / 'cancelled' end proves no resume (boot-restore turnRan)
             try { noteTurnEnd?.(session, msg.timestamp ? msg : { ...msg, timestamp: msg.ts }); } catch {}   // its OWN stamp (U1 cure 2's read): a replayed backlog's turn end settles nothing — it never clears a restored mark
-            // ONE usage read after a stretch of work (lane usage-predict, the owner's A): THE arming site — the account's 5-minute
-            // quiet wait starts here and nowhere else (src/server/after-turn-read.js)
+            // ONE usage read after every turn (the owner's ruling of 2026-12-01): THE arming site — the account's read, or its ONE owed
+            // read at the five-minute floor's end, starts here and nowhere else (src/server/after-turn-read.js)
             try { require('../after-turn-read.js').onTurnEnd(session, msg); } catch (e) { console.warn(`[acp] after-turn read (end) failed: ${e.message}`); }
             // the descriptor's after-turn read (antigravity: the card of a sub its OLD wrapper journaled without one — the
             // cards' addendum): a PROMISE (B-299b A1 — the store is read off the loop) whose records routeLate routes as this
