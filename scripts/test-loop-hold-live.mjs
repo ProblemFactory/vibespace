@@ -1352,10 +1352,24 @@ async function legStarved() {
   ok(gateOf(sh) && sh.share >= SUITE_STARVED && gateOf(sh.waiting) && !agreeOf(sr).length, `a TRUE starved hold (one cpu, two spinners beside it): the suite's own count ≥ ${100 * SUITE_STARVED} % and the product says «waiting for a CPU» — they agree`, sr.map((x) => ({ share: x.share, v: x.h.verdict })));
   const never = await starvedRun(mutTree('never', 'WAIT_SHARE = 0.2,', 'WAIT_SHARE = 99,'));
   const nb = agreeOf(starveOf(never));
-  ok(nb.length > 0 && verdictOf(/said «/.test(nb[0])), `MUTANT «never waiting» (WAIT_SHARE out of reach) on the starved scene is RED by name: ${nb[0] || 'no disagreement found'}`);
-  const always = await run1({ plan: 'busy', tree: mutTree('always', 'if (waitedMuch(d) && d.waitMs >= d.ranMs) return V.waiting;', 'if (d.waitMs != null) return V.waiting;') });
-  const ab = agreeOf(starveOf(always));
-  ok(ab.length > 0 && verdictOf(/said «waiting for a CPU», measured/.test(ab[0])), `MUTANT «always waiting» (any wait the verdict) on a calm scene is RED by name: ${ab[0] || 'no disagreement found'}`);
+  ok(nb.length > 0 && /said «/.test(nb[0]), `MUTANT «never waiting» (WAIT_SHARE out of reach) on the starved scene is RED by name: ${nb[0] || 'no disagreement found'}`);
+  // r7214 / r7215 (the hosted first try of the dry tree b53f0ed5e, run 46700648689: «no disagreement found»): THE LEG's PREMISE IS
+  // A HOLD THE SUITE MEASURED CALM — read first, never assumed. The busy plan has ONE hog; a runner with other lanes beside it can
+  // give it 10 % of run-queue wait, and agreeOf then has nothing to disagree with. No hold measured under SUITE_CLEAR ⇒ the child
+  // runs again (each one a fact read, never a sleep), at most CALM_TRIES children in all; none in all ⇒ a NAMED SKIP with the shares
+  // measured, behind its counted site (a skip is not a green)
+  const CALM_TRIES = 3, alwaysTree = mutTree('always', 'if (waitedMuch(d) && d.waitMs >= d.ranMs) return V.waiting;', 'if (d.waitMs != null) return V.waiting;');
+  const calmOf = (rows) => rows.some((x) => x.share != null && x.share < SUITE_CLEAR);
+  const sharesOf = (rows) => rows.map((x) => (x.share == null ? 'unmeasured' : `${(100 * x.share).toFixed(0)} %`)).join(' + ') || 'no hold';
+  const calmTries = []; let calmRows = null;
+  while (!calmRows && calmTries.length < CALM_TRIES) { const rows = starveOf(await run1({ plan: 'busy', tree: alwaysTree })); calmTries.push(sharesOf(rows)); if (calmOf(rows)) calmRows = rows; }
+  const ab = calmRows ? agreeOf(calmRows) : [];
+  site(); if (!calmRows) skip('MUTANT «always waiting» (any wait the verdict) on a calm scene', `no hold measured calm (under ${100 * SUITE_CLEAR} % run-queue wait) in ${CALM_TRIES} children — the shares measured: ${calmTries.join(' · ')}`);
+  else ok(ab.length > 0 && /said «waiting for a CPU», measured/.test(ab[0]), `MUTANT «always waiting» (any wait the verdict) on a calm scene is RED by name (child ${calmTries.length} of at most ${CALM_TRIES}, its holds measured ${calmTries[calmTries.length - 1]}): ${ab[0] || 'no disagreement found'}`);
+  // CONTROL (the hosted first try's shape, PURE): one hold measured 12 % that the mutant said «waiting» is NOT a calm scene — the
+  // release's leg judged it and found no disagreement; the cured leg reads it as not calm and runs the child again
+  { const hosted = [{ h: { verdict: LH.V.waiting }, share: 0.12, waiting: true, also: false }];
+    ok(!calmOf(hosted) && agreeOf(hosted).length === 0 && calmOf([{ ...hosted[0], share: 0.04 }]) && agreeOf([{ ...hosted[0], share: 0.04 }]).length === 1, 'CONTROL (the hosted first try\'s shape): a hold measured 12 % and said «waiting» is no calm scene (no disagreement to find there) — the leg reads it first and runs the child again; at 4 % it is calm and the mutant is found'); }
   // r5404 THE LATE WATCHDOG's WINDOW, placed AT WILL (no machine load): a lateJs child pinned to one cpu, its stat FIFO armed at
   // 350 ms, its 300 ms hog at 650 ms (the product's window ≈ 620 ms: from the arm to the span's end plus a beat), and spinners
   // pinned to the SAME cpu, started by the child at its hog's start. ONE spinner for ~150 ms (plus its own start) puts ~75–120 ms
