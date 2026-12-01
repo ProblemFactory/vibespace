@@ -1653,15 +1653,18 @@ function registerWsHandler(wss, ctx) {
                   // Use existing sub-normalizer if available, or create one
                   if (!sess._subNormalizers) sess._subNormalizers = new Map();
                   let subMM = sess._subNormalizers.get(toolUseId);
-                  let notShown = null;   // H3: earlier records this view could not read — SAID in the window, never a short log passed off as whole
-                  if (!subMM) {
-                    subMM = require('./server/acp-subagents.js').normalizerFor(sess, subId) || new MessageManager(subId);
-                    subMM.onOp((op) => broadcastToSession(sess, sid, { type: 'msg', sessionId: subId, ...op }));
-                    // THE HELPER WATCH (incident hotfix H3, 主开发 r6980 (c)): a RESTORE-re-armed helper holds only its records since the
-                    // restart; its log's earlier part is read from disk by the helper's one road (off the loop, src/server/subagent-transcript.js),
-                    // joined with the kept records by uuid. A read that is refused or fails: the kept records, and the count not shown is said
-                    let history = rawMsgs;
-                    const rq = sess._helperRearm?.get(toolUseId);
+                  const rq = sess._helperRearm?.get(toolUseId);
+                  // H3 (主开发 r7108 MUST 2): a stored view that LACKS its disk part (its read failed) is never served as whole — its count
+                  // not shown lives on the helper's mark and is said at EVERY attach, and every attach reads the disk again until one joins it
+                  let notShown = rq && rq.notShown ? rq.notShown : null;
+                  if (!subMM || notShown) {
+                    const fresh = require('./server/acp-subagents.js').normalizerFor(sess, subId) || new MessageManager(subId);
+                    fresh.onOp((op) => broadcastToSession(sess, sid, { type: 'msg', sessionId: subId, ...op }));
+                    // THE HELPER WATCH (incident hotfix H3, 主开发 r6980 (c)): a RESTORE-re-armed helper (marked from the restore, r7108) holds
+                    // only its records since the restart; its log's earlier part is read from disk by the helper's one road (off the loop,
+                    // src/server/subagent-transcript.js), joined with the kept records by uuid. A refused or failed read: the kept records,
+                    // and the count not shown is said. The kept records COPIED (the bound may drop the oldest while they convert)
+                    let history = rawMsgs.slice(), joined = false, failed = null;
                     if (rq) {
                       let disk = null;
                       try {
@@ -1669,17 +1672,20 @@ function registerWsHandler(wss, ctx) {
                         const got = await require('./server/subagent-transcript').agentTranscript({ claudeSessionId: sess.backendSessionId || sess.claudeSessionId || '', agentId: rq.agentId, exactDir: path.join(pdir, cwdToProjectDir(sess.cwd || '')), first: [], root: pdir });
                         if (got && got.fp && !got.refused) disk = (got.records || []).filter((m) => m && (m.type === 'user' || m.type === 'assistant' || m.type === 'result'));
                       } catch { disk = null; }
-                      if (disk) { const seen = new Set(disk.map((m) => m && m.uuid).filter(Boolean)); history = [...disk, ...rawMsgs.filter((m) => !(m && m.uuid && seen.has(m.uuid)))]; }
-                      else notShown = { n: (Number(rq.earlier) || 0) + (Number(rq.trimmed) || 0), partial: !!rq.partial };
+                      if (disk) { const seen = new Set(disk.map((m) => m && m.uuid).filter(Boolean)); history = [...disk, ...history.filter((m) => !(m && m.uuid && seen.has(m.uuid)))]; joined = true; }
+                      else failed = { n: (Number(rq.earlier) || 0) + (Number(rq.trimmed) || 0), partial: !!rq.partial || !!rq.pending };
                     }
-                    await subMM.convertHistoryAsync(history);
-                    const built = rq ? sess._subNormalizers.get(toolUseId) : null;   // H3: another view of it was built meanwhile — that one
-                    if (built) subMM = built;
+                    await fresh.convertHistoryAsync(history);
+                    const now = sess._subNormalizers.get(toolUseId);
+                    if (rq && now && !rq.notShown) { subMM = now; notShown = null; }   // a WHOLE view stored meanwhile (another attach's joined read): that one
+                    else if (rq && !joined && now) { subMM = now; notShown = rq.notShown || failed; }   // still short: the stored one, and its sentence
                     else {
                       // H3: records the watcher kept WHILE this view was read and built (a re-armed helper has no view to feed) — fed here, in
                       // the turn of the set below, so none falls between; never one twice (by the object, or its uuid)
-                      if (rq) { const had = new Set(history), ids = new Set(history.map((m) => m && m.uuid).filter(Boolean)); for (const m of (sess.subagentBuffers.get(toolUseId) || [])) if (m && !had.has(m) && !(m.uuid && ids.has(m.uuid))) subMM.processLive(m); }
+                      if (rq) { const had = new Set(history), ids = new Set(history.map((m) => m && m.uuid).filter(Boolean)); for (const m of (sess.subagentBuffers.get(toolUseId) || [])) if (m && !had.has(m) && !(m.uuid && ids.has(m.uuid))) fresh.processLive(m); }
+                      subMM = fresh;
                       sess._subNormalizers.set(toolUseId, subMM);
+                      if (rq) { rq.notShown = joined ? null : failed; notShown = rq.notShown; }
                       seedHelperView(sess, toolUseId, subMM); // lane S1: the helper's unanswered asks, from the parent's cards
                     }
                   }

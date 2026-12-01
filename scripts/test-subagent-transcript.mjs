@@ -779,7 +779,7 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
     const { attach } = consumer.create({ activeSessions, engine, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_request', 'control_response', 'control_cancel_request']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: path.join(HOME, 'none'), checkClaudeGoalStatus() {}, noteModelSeen() {}, sbSeenFirst: () => true, hosts: null, usageHistory: null, pagesRef: { current: null } });
     const bcast = [];
     const helpers = { feedLive: N.feedLive, broadcastToSession: (x, id, m) => bcast.push(m), broadcastActiveSessions() {}, readSessionMeta: () => ({}), writeSessionMeta() {}, updateSessionTodos() {}, applyTaskToolUpdate() {}, emitTaskListTodos() {} };
-    const session = (k) => { const id = `sess-w${k}`; const s = { mode: 'chat', backend: 'claude', name: 'w', cwd: CWD, host: null, claudeSessionId: SID, backendSessionId: SID, sockName: `cw-w${k}`, buffer: '', createdAt: Date.now(), _webuiId: id, _taskRecords: {} }; s._normalizer = new MessageManager(id); activeSessions.set(id, s); const h = { data: null, onData(cb) { h.data = cb; }, onExit() {} }; quiet(); try { attach(s, id, h, helpers); } finally { loud(); } s.__feed = (rec) => { quiet(); try { h.data(JSON.stringify(rec) + '\n'); } finally { loud(); } }; return s; };
+    const session = (k, extra = {}) => { const id = `sess-w${k}`; const s = { ...extra, mode: 'chat', backend: 'claude', name: 'w', cwd: CWD, host: null, claudeSessionId: SID, backendSessionId: SID, sockName: `cw-w${k}`, buffer: '', createdAt: Date.now(), _webuiId: id, _taskRecords: {} }; s._normalizer = new MessageManager(id); activeSessions.set(id, s); const h = { data: null, onData(cb) { h.data = cb; }, onExit() {} }; quiet(); try { attach(s, id, h, helpers); } finally { loud(); } s.__feed = (rec) => { quiet(); try { h.data(JSON.stringify(rec) + '\n'); } finally { loud(); } }; return s; };
     const told = (agentId) => bcast.filter((m) => m.type === 'subagent-message' && m.parentToolUseId === `tu-${agentId}`).length;
     const close = () => { for (const s of activeSessions.values()) for (const w of (s.subagentWatchers || new Map()).values()) { try { if (w && w.retry) clearTimeout(w.retry); if (w && w.watcher && w.watcher.close) w.watcher.close(); } catch { } } activeSessions.clear(); };
     const said = (agentId) => bcast.filter((m) => m.type === 'subagent-message' && m.parentToolUseId === `tu-${agentId}`).map((m) => m.message && m.message.uuid);
@@ -901,6 +901,107 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
   const lateRed = await lateView(noCatch);
   ok(late.held && late.set && !!lateRed.at && !lateRed.held && late.at.totalCount === lateRed.at.totalCount + 1,
     `a record kept while the view read the disk is IN the view (${late.at && late.at.totalCount} cards, the view kept for live records); RED CONTROL: without the catch-up it is lost (${lateRed.at && lateRed.at.totalCount} cards, held ${lateRed.held})`);
+  // (8) THE GAP BEFORE THE COUNT (主开发 r7108 MUST 1): the restore marks the helper (PENDING) at the parent's attach — its record on the
+  // parent's stream BEFORE the count: kept under the bound, no view built for nobody, its frame drawn «N+»; the viewer opened then reads the
+  // disk (the whole log); the count fills the mark in and every record is in the number ONCE (the stream's record, its copy also in the file
+  // before the count's end, passed over by its uuid). RED: the tip's road (no mark before the re-arm): a view built for nobody, a short log
+  const diskRecs = () => fs.readFileSync(hw.fp, 'utf-8').split('\n').filter(Boolean).length;
+  const gapRec = { type: 'assistant', uuid: 'gap-1', message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: 'a step on the stream before the count' }] } };
+  fs.appendFileSync(hw.fp, J(gapRec) + '\n');   // its copy in the transcript, before the count's end
+  const gapBefore = diskRecs();
+  const gap = async (consumer, WSH) => {
+    const H = harness(consumer), sess = H.session(k++, { _restoreAgentTasks: [{ tuid: TU, agentId: HW }], clients: new Map() });
+    sess.__feed({ ...gapRec, parent_tool_use_id: TU });
+    const f0 = H.frames().filter((m) => m.type === 'subagent-message' && m.parentToolUseId === TU).pop() || {};
+    const pre = { total: f0.total, partial: f0.partial, view: !!(sess._subNormalizers && sess._subNormalizers.has(TU)), kept: (sess.subagentBuffers.get(TU) || []).length };
+    const Hh = hub(WSH, { activeSessions: new Map([['sess-gap', sess]]), broadcastToSession: () => { } }), sock = Hh.connect();
+    sock.send({ type: 'attach', sessionId: SUBV, parentSessionId: 'sess-gap', claudeSessionId: SID, cwd: CWD });
+    for (let i = 0; i < 400 && !sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBV); i++) await sleep(25);
+    const at = sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBV) || null;
+    sess._startSubagentWatcher(TU, HW, 0, undefined, { fromEnd: true });
+    for (let i = 0; i < 400 && !H.frames().some((m) => m.type === 'subagent-count'); i++) await sleep(10);
+    const cnt = H.frames().find((m) => m.type === 'subagent-count') || null;
+    H.close();
+    return { pre, cards: at && at.totalCount, ens: at && at.earlierNotShown, cnt };
+  };
+  T._resetForTest();
+  const g1 = await gap(require(CS_PATH), require(WSH_PATH));
+  const tipCS = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CS, "    for (const t of (Array.isArray(session._restoreAgentTasks) ? session._restoreAgentTasks : [])) if (t && t.tuid) markRearm(session, t.tuid, t.agentId);\n", '', 'the restore\'s pending mark'), 'no-pending-mark');
+  T._resetForTest();
+  const g0 = await gap(tipCS, require(WSH_PATH));
+  ok(!g1.pre.view && g1.pre.kept === 1 && g1.pre.total === 1 && g1.pre.partial === true && g1.cards > 100 && !g1.ens && g1.cnt && g1.cnt.earlier === gapBefore && g1.cnt.partial === false
+    && g0.pre.view && g0.cards < g1.cards && !g0.ens,
+    `a record on the parent's stream before the count: no view built (${g1.pre.view}), its frame «${g1.pre.total}+»; the viewer then reads the disk (${g1.cards} cards); the count's number ${g1.cnt && g1.cnt.earlier} = every record once (${gapBefore}); RED CONTROL (no mark before the re-arm): a view built for nobody (${g0.pre.view}), the viewer's short log (${g0.cards} cards) with no sentence`);
+  // (9) A FAILED READ's SHORT VIEW (r7108 MUST 2): the read fails — the view says how many it does not show; opened AGAIN, the read still
+  // failing, it says it again; the transcript readable now, the next open reads it and answers the whole log; two viewers at once, the first
+  // failing, the second reading — the stored view is the whole one. RED: the tip's stored short view served again with no sentence
+  const parentOf = () => ({ mode: 'chat', backend: 'claude', cwd: CWD, claudeSessionId: SID, backendSessionId: SID, clients: new Map(), subagentBuffers: new Map([[TU, [{ type: 'assistant', uuid: 'n-0', message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: 'a new step 0' }] } }]]]), _helperRearm: new Map([[TU, { agentId: 'f0000000000000ff', earlier: RECS, partial: false, pending: false, told: 1, trimmed: 0, bytes: 0, sizes: [], notShown: null }]]) });
+  const openOn = async (WSH, parent) => {
+    const Hh = hub(WSH, { activeSessions: new Map([['sess-fr', parent]]), broadcastToSession: () => { } }), sock = Hh.connect();
+    sock.send({ type: 'attach', sessionId: SUBV, parentSessionId: 'sess-fr', claudeSessionId: SID, cwd: CWD });
+    for (let i = 0; i < 400 && !sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBV); i++) await sleep(25);
+    return sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBV) || null;
+  };
+  const reopen = async (WSH) => { const P = parentOf(); const a1 = await openOn(WSH, P); const a2 = await openOn(WSH, P); P._helperRearm.get(TU).agentId = HW; T._resetForTest(); const a3 = await openOn(WSH, P); return { a1, a2, a3 }; };
+  T._resetForTest();
+  const fread = await reopen(require(WSH_PATH));
+  const shortKept = MUT.load('src/ws-handler.js', anchored(anchored(WSRC, "                  let notShown = rq && rq.notShown ? rq.notShown : null;\n", "                  let notShown = null;\n", 'the mark\'s count not shown'), '                  if (!subMM || notShown) {\n', '                  if (!subMM) {\n', 'the short view built again'), 'short-view-kept');
+  T._resetForTest();
+  const frR = await reopen(shortKept);
+  const n0 = (a) => (a && a.earlierNotShown ? a.earlierNotShown.n : null);
+  ok(n0(fread.a1) === RECS && n0(fread.a2) === RECS && fread.a3 && !fread.a3.earlierNotShown && fread.a3.totalCount > fread.a1.totalCount && n0(frR.a1) === RECS && frR.a2 && !frR.a2.earlierNotShown && frR.a3 && frR.a3.totalCount === frR.a1.totalCount,
+    `a failed read: said at the first open (${n0(fread.a1)}) and AGAIN at the second (${n0(fread.a2)}); readable now, the next open reads it (${fread.a3 && fread.a3.totalCount} cards, no sentence); RED CONTROL (the tip's stored short view): the second open says nothing (${n0(frR.a2)}) and the readable one stays short (${frR.a3 && frR.a3.totalCount} cards)`);
+  // two viewers at once: the first's read fails (at once), the second's reads (the real one) — the stored view is the WHOLE one
+  {
+    const P = parentOf(); P._helperRearm.get(TU).agentId = HW;
+    let calls = 0; const realAT = STM.agentTranscript;
+    STM.agentTranscript = async (o) => (++calls === 1 ? { fp: null } : realAT(o));
+    let both;
+    try { T._resetForTest(); both = await Promise.all([openOn(require(WSH_PATH), P), openOn(require(WSH_PATH), P)]); } finally { STM.agentTranscript = realAT; }
+    T._resetForTest();
+    const after = await openOn(require(WSH_PATH), P);
+    ok(calls === 2 && both[0] && n0(both[0]) === RECS && both[1] && !both[1].earlierNotShown && after && !after.earlierNotShown && after.totalCount === both[1].totalCount && !P._helperRearm.get(TU).notShown,
+      `two viewers at once, the first's read failing: it is told (${n0(both[0])}); the second reads the disk (${both[1] && both[1].totalCount} cards, no sentence) and its WHOLE view is the one kept (the next open: ${after && after.totalCount} cards, no sentence)`);
+  }
+  // (10) A LINE STILL BEING WRITTEN WHEN THE WATCH STARTS (r7108 MUST 3): a transcript whose ONLY line has no newline yet — the re-arm holds
+  // it (count 0) and the line, once whole, is told ONCE; a last line LONGER than the look still being written after 3 whole records — the
+  // watch starts at its first byte (found by reading back), the count 3, the line told once when whole. RED: the tip's look (its end at the
+  // file's size, nothing held): the line is never told
+  const writing = async (consumer, id, head, bodyLen) => {
+    const fp = path.join(SUB, `agent-${id}.jsonl`), tu = `tu-${id}`;
+    const line = J({ type: 'assistant', uuid: `w-${id}`, message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: 'w'.repeat(bodyLen) }] } });
+    const half = Math.floor(line.length / 2);
+    fs.writeFileSync(fp, head + line.slice(0, half)); fs.writeFileSync(fp.replace('.jsonl', '.meta.json'), J({ agentType: 'general-purpose', description: `stand-in ${id}` }));
+    const H = harness(consumer), sess = H.session(k++);
+    sess._startSubagentWatcher(tu, id, 0, undefined, { fromEnd: true });
+    for (let i = 0; i < 400 && !H.frames().some((m) => m.type === 'subagent-count'); i++) await sleep(10);
+    const cnt = H.frames().find((m) => m.type === 'subagent-count') || null;
+    fs.appendFileSync(fp, line.slice(half) + '\n');
+    for (let i = 0; i < 150 && !H.frames().some((m) => m.type === 'subagent-message' && m.parentToolUseId === tu); i++) await sleep(10);
+    const told = H.frames().filter((m) => m.type === 'subagent-message' && m.parentToolUseId === tu && m.message && m.message.uuid === `w-${id}`).length;
+    H.close(); fs.rmSync(fp, { force: true });
+    return { earlier: cnt && cnt.earlier, told };
+  };
+  const head3 = [0, 1, 2].map((i) => J({ type: 'assistant', uuid: `h-${i}`, message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: `head ${i}` }] } }) + '\n').join('');
+  const w1 = await writing(require(CS_PATH), 'e00000000000000a', '', 200), w2 = await writing(require(CS_PATH), 'e00000000000000b', head3, 150 * 1024);
+  const tipLook = MUT.load('src/server/stdout/claude-stream-json.js', anchored(anchored(CS, "          else if (got >= stat.size) { end = 0; part = got ? Buffer.from(look) : null; }", "          else if (true) { end = stat.size; }", 'the first line held'), '            if (at >= 0 || pos === 0) { end = Math.max(0, at); fromLine = true; } else { end = stat.size; longCut = true; }', '            end = stat.size;', 'the long line read back'), 'tip-look');
+  const w1r = await writing(tipLook, 'e00000000000000c', '', 200), w2r = await writing(tipLook, 'e00000000000000d', head3, 150 * 1024);
+  ok(w1.earlier === 0 && w1.told === 1 && w2.earlier === 3 && w2.told === 1 && w1r.told === 0 && w2r.told === 0,
+    `a line still being written when the watch starts is held and told ONCE when whole — the file's only line (count ${w1.earlier}, told ${w1.told}) and a last line longer than the look (count ${w2.earlier}, told ${w2.told}); RED CONTROL (the tip's look: its end at the file's size): never told (${w1r.told}, ${w2r.told})`);
+  // (11) THE COUNT's LONG LINE (the round's should): one line past COUNT_LINE_MAX is not gathered whole — skipped, the count said partial
+  // (planted small: slices of 256 bytes, a cap of 600 characters, one 2000-character line among two short ones)
+  {
+    const id = 'e00000000000000e', fp = path.join(SUB, `agent-${id}.jsonl`), tu = `tu-${id}`;
+    const r = (i, n) => J({ type: 'assistant', uuid: `c-${i}`, message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: 'c'.repeat(n) }] } }) + '\n';
+    fs.writeFileSync(fp, r(0, 20) + r(1, 2000) + r(2, 20)); fs.writeFileSync(fp.replace('.jsonl', '.meta.json'), J({ agentType: 'general-purpose', description: 'stand-in' }));
+    const capped = MUT.load('src/server/stdout/claude-stream-json.js', anchored(anchored(CS, 'COUNT_SLICE_BYTES = 1024 * 1024', 'COUNT_SLICE_BYTES = 256', 'the slice'), 'const COUNT_LINE_MAX = 8 * 1024 * 1024;', 'const COUNT_LINE_MAX = 600;', 'the line cap'), 'count-line-cap');
+    const H = harness(capped), sess = H.session(k++);
+    sess._startSubagentWatcher(tu, id, 0, undefined, { fromEnd: true });
+    for (let i = 0; i < 400 && !H.frames().some((m) => m.type === 'subagent-count'); i++) await sleep(10);
+    const cnt = H.frames().find((m) => m.type === 'subagent-count') || null;
+    H.close(); fs.rmSync(fp, { force: true });
+    ok(!!cnt && cnt.earlier === 2 && cnt.partial === true, `a line past the count's cap is not gathered whole: the count ${cnt && cnt.earlier} of 3, said partial (${cnt && cnt.partial})`);
+  }
   // (6) THE PAGE: the card adds the count; a partial count is drawn with a «+»; the viewer says the records not shown — in three languages
   const CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf-8');
   ok(/msg\.type === 'subagent-count' && msg\.sessionId === sessionId\) \{\n\s*this\._onSubagentCount\(msg\.parentToolUseId, msg\.earlier, msg\.partial\);/.test(CV) && CV.includes('const count = (this._subagentCounts.get(parentToolUseId) || 0) + (early ? early.n : 0);') && CV.includes("const countText = early && early.partial ? `${count}+` : count;"),
@@ -912,6 +1013,9 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
   const dictOf = async (f) => (await import(pathToFileURL(path.join(REPO, 'src/lib', f)).href)).default || {};
   const zh = (await dictOf('i18n-zh.js'))[KEY], ja = (await dictOf('i18n-ja.js'))[KEY];
   ok(CV.includes(`t("${KEY}"`) && typeof zh === 'string' && zh.includes('{n}') && typeof ja === 'string' && ja.includes('{n}'), `the viewer's sentence and its zh / ja rows (${zh} | ${ja})`);
+  const KEY0 = "Earlier records of this helper's log are not shown — open it again after it finishes.";
+  const zh0 = (await dictOf('i18n-zh.js'))[KEY0], ja0 = (await dictOf('i18n-ja.js'))[KEY0];
+  ok(CV.includes(`t("${KEY0}")`) && typeof zh0 === 'string' && typeof ja0 === 'string', `a helper not counted yet: its viewer says it without a number, with zh / ja rows (${zh0} | ${ja0})`);
   T._resetForTest();
 }
 

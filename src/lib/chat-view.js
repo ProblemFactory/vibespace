@@ -6985,8 +6985,11 @@ class ChatView {
         clearTimeout(attachWatchdog);
         // H3 (the helper watch): a restore-re-armed helper whose earlier records the hub could not read says HOW MANY are not shown —
         // never a short log passed off as the whole one
-        const notShown = msg.earlierNotShown && Number(msg.earlierNotShown.n) > 0
-          ? t("The first {n} records of this helper's log are not shown — open it again after it finishes.", { n: msg.earlierNotShown.partial ? `${msg.earlierNotShown.n}+` : msg.earlierNotShown.n }) : '';
+        // (r7108: a helper whose earlier records are not counted yet says it without a number — never silence)
+        const ens = msg.earlierNotShown, ensN = ens ? Math.max(0, Math.floor(Number(ens.n) || 0)) : 0;
+        const notShown = !ens ? '' : ensN > 0
+          ? t("The first {n} records of this helper's log are not shown — open it again after it finishes.", { n: ens.partial ? `${ensN}+` : ensN })
+          : t("Earlier records of this helper's log are not shown — open it again after it finishes.");
         if (msg.messages?.length) {
           view.loadHistory(msg.messages, msg.totalCount, msg.isStreaming);
           if (notShown) view._renderers.appendSystem(notShown);
