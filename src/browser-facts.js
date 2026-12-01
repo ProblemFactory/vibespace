@@ -389,7 +389,14 @@ function sameRealDir(a, b) {
 }
 function readSingletonLock(dir) {
   if (!dir) return null;
-  try { const t = fs.readlinkSync(path.join(String(dir), 'SingletonLock')); const m = /^(.*)-(\d+)$/.exec(t); return m ? { host: m[1], pid: Number(m[2]) } : null; } catch { return null; }
+  try {
+    const p = path.join(String(dir), 'SingletonLock'), t = fs.readlinkSync(p), m = /^(.*)-(\d+)$/.exec(t);
+    if (!m) return null;
+    // B-079b N5b (lane bl-tests-a, 主开发 r6800): the lock's WRITTEN time — the symlink's own (lstat), never its target's — so a
+    // pod that keeps its hostname can tell a lock of the start before it (written before this start) from one of its own browsers
+    let writtenMs = null; try { writtenMs = fs.lstatSync(p).mtimeMs; } catch { }
+    return { host: m[1], pid: Number(m[2]), writtenMs };
+  } catch { return null; }
 }
 /** Chromium's three singleton files, as it writes them: SYMLINKS (`SingletonLock` → `<host>-<pid>`, `SingletonSocket` → a
  *  socket path, `SingletonCookie` → a cookie). The keeper's takeover of a stale previous-host lock (lane profile-lock-roll,

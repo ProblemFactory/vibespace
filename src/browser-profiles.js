@@ -2761,9 +2761,22 @@ function profileLockVerdict(facts = {}) {
   const v = profileLockVerdictCore(facts);
   return v.step ? v : { step: 'live-holder', ...v };
 }
-function profileLockVerdictCore({ lock = null, holder = null, hostname = '', dir = '', minted = false, recorded = null, mark = null, preMarkAllowed = true, launchHosts = [] } = {}) {
+function profileLockVerdictCore({ lock = null, holder = null, hostname = '', dir = '', minted = false, recorded = null, mark = null, preMarkAllowed = true, launchHosts = [], podStartMs = null } = {}) {
   if (!lock || !Number.isInteger(lock.pid) || lock.pid <= 0) return { kind: 'free', pid: null, why: 'no lock' };
   const pid = lock.pid;
+  // B-079b N5b (lane bl-tests-a, 主开发 r6798 / r6800): A POD THAT KEEPS ITS HOSTNAME (a container restarted inside one pod, a
+  // standing name across a rebuild) finds a lock of the START BEFORE IT naming THIS host and a pid of that dead process table — a
+  // pid this start may have given to another program (Chromium's own rule ends a same-named process at that pid). On a pod only
+  // (`podStartMs` = this pod's own start, null on every other machine: no verdict changes there), a same-host lock WRITTEN before
+  // this start is «stale-previous-start», judged FIRST — before any holder rule, whose pid means nothing in this start. A lock
+  // written at or after this start is a live browser's of this start: never touched here, the ladder below judges it as before
+  if (podStartMs != null && Number.isFinite(Number(podStartMs)) && lock.writtenMs != null && Number.isFinite(Number(lock.writtenMs)) && Number(lock.writtenMs) < Number(podStartMs)) {
+    const h0 = cleanHost(lock.host);
+    if (h0 && hostname && h0 === cleanHost(hostname)) {
+      const lockPath = `${dir ? dir.replace(/\/+$/, '') + '/' : ''}SingletonLock`;
+      return { step: 'pod-start', kind: 'stale-previous-start', pid, host: h0, writtenAt: Number(lock.writtenMs), podStartAt: Number(podStartMs), why: `the lock (${lockPath}) names this machine (${h0}) but was written before this pod started — by a browser of the start before it; its pid ${pid} names nothing of this start: removed (Singleton files only), then launched` };
+    }
+  }
   // r4 LOW 6: the remedy that EXISTS — a lock written on another hostname is also what a renamed machine (a pod restarted
   // under a new name, a persistent home) leaves behind, and no browser on "that machine" will ever close it
   // verify r1 (F1): the HOSTNAME rule decides only when the lock's pid is NOT a live process of THIS machine naming this

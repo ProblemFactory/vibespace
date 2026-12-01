@@ -388,7 +388,26 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // (start / stop / the live tab list / a deliberate close). Absent ⇒ nothing is kept (today's ephemerality).
   kept = null,
   // verify r1 (F8, lane browser-admin): the wall clock of ONE step of THE install slot (default 15 min; injectable for the gate)
-  installTimeoutMs = null } = {}) {
+  installTimeoutMs = null,
+  podStartMs: podStartOpt = undefined /* B-079b N5b: this pod's own start (ms) — a suite's seam; undefined ⇒ read once from /proc on a pod, null elsewhere */ } = {}) {
+  // B-079b N5b (lane bl-tests-a, 主开发 r6798 / r6800): THIS POD's OWN START, read ONCE a hub run — process 1's start in wall time
+  // (btime + /proc/1/stat's starttime / HZ, as src/left-behind.js reads it), only where the instance is a POD (hub-act-policy
+  // instanceKindOf 'cluster', the hub's own test); null on every other machine (no verdict changes there). A suite hands it.
+  let podStartMemo;
+  const podStartMs = () => {
+    if (podStartMemo !== undefined) return podStartMemo;
+    if (podStartOpt !== undefined) return (podStartMemo = typeof podStartOpt === 'function' ? podStartOpt() : podStartOpt);
+    podStartMemo = null;
+    try {
+      const presetsDir = (() => { try { return require('./cluster-presets.js').sharedPresets().dir || null; } catch { return null; } })();
+      if (require('../hub-act-policy.js').instanceKindOf(process.env, { presetsDir }) !== 'cluster') return podStartMemo;
+      const btime = Number((/^btime (\d+)/m.exec(fs.readFileSync('/proc/stat', 'utf8')) || [])[1]) || 0;
+      const st = fs.readFileSync('/proc/1/stat', 'utf8'), rest = st.slice(st.lastIndexOf(')') + 2).split(' ');
+      const ticks = Number(rest[19]);   // field 22 (starttime), counted after «pid (comm) »
+      if (btime > 0 && Number.isFinite(ticks)) podStartMemo = Math.round((btime + ticks / 100) * 1000);
+    } catch { podStartMemo = null; }
+    return podStartMemo;
+  };
   const folderNotices = new Map();   // B-0645 cure: profileId → {id, rec} — the For-you notice of a download folder not confirmed put back (at the top: emitLease ends one at any time)
   if (!dataDir) throw new Error('browser-keeper: dataDir is required');
   const storeFile = path.join(dataDir, STORE_FILE);
@@ -2157,7 +2176,15 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const b = (reg.browsers[p.id] || {}).browser;
     if (b && Number.isInteger(b.pid) && (b.starttime != null ? F.sameProcess(b.pid, b.starttime) : F.pidAlive(b.pid))) return true;
     const l = F.readSingletonLock(p.dir);
-    return !!(l && l.host === os.hostname() && F.pidAlive(l.pid));
+    if (!l || l.host !== os.hostname()) return false;
+    // B-079b N5b (C) (主开发 r6800 — EVERYWHERE, the one case that now differs off a pod too): the lock is judged by START TIME (on
+    // a pod, a lock written before this start is no browser of it) or by «names this folder» (the holder's command line names the
+    // source's directory), never by host and pid alone — an unrelated program that holds an old number is no reason to refuse; an
+    // unreadable holder (another uid's) still counts as running, never guessed
+    const ps = podStartMs();
+    if (ps != null && l.writtenMs != null && Number(l.writtenMs) < Number(ps)) return false;
+    const h = (F.lockHolderFacts(p.dir) || {}).holder;
+    return !!(h && h.alive && (h.cmdline == null || (h.dirs || []).some((d) => B.sameDir(d, p.dir))));
   }
   /** `input.cloneFrom` = the source profile's id; the rest is the dialog's create body. `nameOf(sessionId)` names a holder.
    *  Judged BEFORE anything is stopped or written; a running source is stopped through the panel's own Stop, its exit
@@ -3114,6 +3141,21 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** The takeover: the stale previous-host lock's Singleton symlinks removed (browser-facts, symlinks only), said in the
    *  journal, the profile stamped `renamedFrom` (the panel shows it for a day). */
+  /** B-079b N5b: a lock of the START BEFORE this pod's (same host, written before this start) — its three Singleton symlinks
+   *  removed (browser-facts, symlinks only), the post-check of takeOverStaleLock (a lock still there is refused by name), said in the
+   *  journal. NO SIGNAL: the process its pid names now belongs to this start and is never touched. */
+  function clearPreviousStartLock(p, dir, v) {
+    const removed = F.removeSingletonFiles(dir);
+    const left = F.singletonLeft(dir);
+    if (left.includes('SingletonLock')) {
+      const f = (removed.failed || []).find((x) => x.name === 'SingletonLock');
+      const refusal = B.profileLockedRefusal({ label: p ? p.label : '', dir, verdict: { ...v, kind: 'stale-unremovable', removeError: f ? f.code : 'still present after the unlink' } });
+      log.warn?.(`[browser] ${p ? p.id : '?'}${p && p.label ? ' "' + p.label + '"' : ''}: the lock was written before this pod started but could NOT be removed (${f ? f.code : 'still present after the unlink'}) — the launch is refused by name`);
+      return { ok: false, removed, refusal };
+    }
+    log.warn?.(`[browser] ${p ? p.id : '?'}${p && p.label ? ' "' + p.label + '"' : ''}: the lock on ${dir} names this machine (${v.host}) but was written before this pod started — the start before it left it (pid ${v.pid} names nothing of this start; nothing signalled): ${removed.length ? removed.join(', ') + ' removed' : 'nothing left to remove'}`);
+    return { ok: true, removed };
+  }
   function takeOverStaleLock(p, dir, v) {
     const removed = F.removeSingletonFiles(dir);
     // verify r1 (F5): the POST-CHECK — a lock still there after the removal (a read-only volume, a directory of another uid:
@@ -3800,8 +3842,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // r5 LOW 3: the pre-mark fallback only for a record launched BEFORE the mark (its last record carries none)
     // lane profile-lock-roll (L1): a lock under a hostname THIS keeper recorded at a launch of this profile is the previous
     // name of this machine (an RWO home rolled to a new pod) — taken over here; any other foreign hostname stays refused
-    const v = B.profileLockVerdict({ lock: facts.lock, holder: facts.holder, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markOf(p), preMarkAllowed: !(prev && prev.mark), launchHosts: launchHostsFor(prev, p.dir) });
+    const v = B.profileLockVerdict({ podStartMs: podStartMs(), lock: facts.lock, holder: facts.holder, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markOf(p), preMarkAllowed: !(prev && prev.mark), launchHosts: launchHostsFor(prev, p.dir) });
     if (v.kind === 'free') return { ok: true, verdict: v };
+    if (v.kind === 'stale-previous-start') { const t = clearPreviousStartLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, removed: t.removed }; }   // B-079b N5b: files only, no signal
     if (v.kind === 'stale-previous-host') { const t = takeOverStaleLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, tookOver: v.host, removed: t.removed }; } // verify r1 (F5): a lock still there is a refusal, never a launch
     if (v.kind === 'own-orphan') {
       const r = await endProcess(v.pid, facts.holder.starttime);
@@ -9985,7 +10028,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     setEnvironment, // B-9584 U3: the profile's environment — the person's save in its «Environment…» dialog
     // P6 (§6.2 / §6.5): is `sharing:"instance"` a value here; the proxy (the routes ask it nothing directly)
     mediationOn, isMediated, mediator: () => (mediationOn() ? mediator : null),
-    storeFile, STORE_FILE, uid, _reg: () => reg, _engineChoiceOf: async (p, c) => recordedChoice(p, await launchEngineOf(p, c)), /* r4745: a suite's seam — the launch's recorded choice (tabWatch: states AND measures) */ tabWatchReset, /* r4745: the page watch reopened */ _takeBackFacts: () => takeBackSeen.slice(), _takeBack: async (profileId, browserKey) => { const p = profile(profileId); const o = p ? await leaseCliOpts(p.id, browserKey) : null; return o ? takeBackOwnTab(p, browserKey, o, !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles)) : null; }, /* row B-0e4a: a suite's seam — the take-back alone, as the rebind calls it */ _proxyCredHeld: (id) => proxyCreds.has(String(id || '')), /* a suite's seam: whether the forwarders' login entry holds this profile (a yes/no — no secret crosses) */ _forwardersClose: () => Promise.all([...egressProxies.values()].map((e) => e.px.close({ cut: true }).catch(() => { }))).then(() => { egressProxies.clear(); }), /* B-8b87 cure: a suite's stand-in for this process's end (its forwarders' ports free for the next keeper's re-bind) */ _facts: bf, _runtime: rt,
+    storeFile, STORE_FILE, uid, _reg: () => reg, _cloneHolderAlive: (p) => cloneHolderAlive(p), /* B-079b N5b (C): a suite's seam */ _engineChoiceOf: async (p, c) => recordedChoice(p, await launchEngineOf(p, c)), /* r4745: a suite's seam — the launch's recorded choice (tabWatch: states AND measures) */ tabWatchReset, /* r4745: the page watch reopened */ _takeBackFacts: () => takeBackSeen.slice(), _takeBack: async (profileId, browserKey) => { const p = profile(profileId); const o = p ? await leaseCliOpts(p.id, browserKey) : null; return o ? takeBackOwnTab(p, browserKey, o, !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles)) : null; }, /* row B-0e4a: a suite's seam — the take-back alone, as the rebind calls it */ _proxyCredHeld: (id) => proxyCreds.has(String(id || '')), /* a suite's seam: whether the forwarders' login entry holds this profile (a yes/no — no secret crosses) */ _forwardersClose: () => Promise.all([...egressProxies.values()].map((e) => e.px.close({ cut: true }).catch(() => { }))).then(() => { egressProxies.clear(); }), /* B-8b87 cure: a suite's stand-in for this process's end (its forwarders' ports free for the next keeper's re-bind) */ _facts: bf, _runtime: rt,
     floorFacts, checkFloorNow, // B-0b8c (lane browser-probe-transient): the facts API + the For-you notice's Check again
     detachGrants, // lane lg-store-writes, the moved2 cure 2: a keeper that ends (a migration's private one) answers no grant change
     whenLanded, // lane lg-store-writes, the moved2 cure 2: a reply / a login fill waits (bounded) for the registry as it is now

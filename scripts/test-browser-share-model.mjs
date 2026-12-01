@@ -1491,6 +1491,96 @@ console.log('— ④ lane profile-lock-roll: a lock under this machine\'s PREVIO
   } catch (err) { ok(false, '④ the profile-lock-roll legs threw', err && (err.stack || err.message)); }
   finally { try { for (const p of kL.list().profiles) await kL.stop(p.id).catch(() => { }); } catch { /* none */ } kL.shutdown(); }
 }
+// ═══ ④n B-079b N5b (lane bl-tests-a, 主开发 r6798 / r6800): A POD THAT KEEPS ITS HOSTNAME — a lock of the START BEFORE ═══════
+// A container restarted inside one pod (a standing name across a rebuild) finds a lock naming THIS host and a pid of the dead start's
+// process table — a pid this start may have given to another program; Chromium's own rule ends a process of its executable's name
+// there. On a pod (the keeper's podStartMs, this pod's own start), a same-host lock WRITTEN before this start is stale: its three files
+// removed, nothing signalled, then launched; a lock of this start is never touched; off a pod nothing changes (the red: the release's
+// ladder leaves the lock naming the decoy). The clone's source check judges «names this folder» or the start time — everywhere (r6800).
+console.log('— ④n B-079b N5b: on a pod a same-host lock written before this start is stale (files only, the decoy untouched); a lock of this start kept; the clone judges «names this folder»');
+{
+  const HOST = os.hostname(), SN = ['SingletonLock', 'SingletonSocket', 'SingletonCookie'];
+  const nlines = [];
+  const nlog = { log: (...a) => nlines.push(a.join(' ')), warn: (...a) => nlines.push('WARN ' + a.join(' ')), error() { } };
+  // the DECOY: a live process whose executable's base name is «chrome» (Chromium's IsChromeProcess compares that basename) — a copy
+  // of a small program, never a browser
+  const dDir = path.join(ROOT, 'n5b-decoy'); fs.mkdirSync(dDir, { recursive: true });
+  const sleepBin = ['/usr/bin/sleep', '/bin/sleep'].find((x) => fs.existsSync(x));
+  const decoyExe = path.join(dDir, 'chrome'); fs.copyFileSync(sleepBin, decoyExe); fs.chmodSync(decoyExe, 0o755);
+  const decoy = spawn(decoyExe, ['600'], { stdio: 'ignore' }); spawned.add(decoy.pid);
+  await sleep(150);
+  const startOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };
+  const decoyStart = startOf(decoy.pid), decoyBase = (() => { try { return path.basename(fs.readlinkSync(`/proc/${decoy.pid}/exe`)); } catch { return null; } })();
+  const T = Date.now();   // the PLANTED pod start
+  const plantAt = (dir, atMs) => { for (const n of SN) { try { fs.unlinkSync(path.join(dir, n)); } catch { } } fs.symlinkSync(`${HOST}-${decoy.pid}`, path.join(dir, 'SingletonLock')); fs.symlinkSync('/tmp/n5b-gone/SingletonSocket', path.join(dir, 'SingletonSocket')); fs.symlinkSync('n5b-cookie', path.join(dir, 'SingletonCookie')); fs.lutimesSync(path.join(dir, 'SingletonLock'), atMs / 1000, atMs / 1000); };
+  const left = (dir) => SN.filter((n) => { try { fs.lstatSync(path.join(dir, n)); return true; } catch { return false; } });
+  const lockOf = (dir) => { try { return fs.readlinkSync(path.join(dir, 'SingletonLock')); } catch { return null; } };
+  const decoyUntouched = () => { try { process.kill(decoy.pid, 0); } catch { return false; } return startOf(decoy.pid) === decoyStart; };
+  // (a) PURE — the verdict's new row, and every row unchanged with no pod start
+  {
+    const D = '/h/.agent-browser/vs-bp-0000n5b1', live = { pid: 77, alive: true, cmdline: 'chrome\u0000--type=renderer', dirs: [], starttime: 9 };
+    const V = (x) => B.profileLockVerdict({ hostname: HOST, dir: D, holder: live, ...x });
+    const rows = [
+      [V({ lock: { host: HOST, pid: 77, writtenMs: T - 60e3 }, podStartMs: T }).kind, 'stale-previous-start', 'on a pod: a same-host lock written BEFORE this start (its pid a live stranger of this start)'],
+      [V({ lock: { host: HOST, pid: 77, writtenMs: T + 1 }, podStartMs: T }).kind, 'free', 'on a pod: a lock written AFTER this start — the ladder as before (here: its pid names no folder ⇒ free)'],
+      [V({ lock: { host: HOST, pid: 77, writtenMs: T - 60e3 }, podStartMs: null }).kind, 'free', 'off a pod (no start): the release\'s verdict'],
+      [V({ lock: { host: 'pod-old', pid: 77, writtenMs: T - 60e3 }, podStartMs: T, holder: { pid: 77, alive: false }, launchHosts: ['pod-old'] }).kind, 'stale-previous-host', 'another host: the previous-host rule, unchanged'],
+      [V({ lock: { host: HOST, pid: 77 }, podStartMs: T }).kind, 'free', 'a lock with no written time (unread): the ladder as before'],
+    ];
+    const bad = rows.filter(([got, want]) => got !== want);
+    ok(!bad.length, `④n (a) the verdict: ${rows.length} rows — a same-host lock written before this pod's start is «stale-previous-start»; after it, off a pod, another host, no time: as before`, bad.map(([g, w, n]) => `${n}: ${g} ≠ ${w}`));
+    const sv = V({ lock: { host: HOST, pid: 77, writtenMs: T - 60e3 }, podStartMs: T });
+    ok(sv.step === 'pod-start' && sv.pid === 77 && /written before this pod started/.test(sv.why) && /SingletonLock/.test(sv.why), '④n (a) …its words name the lock, this machine and «written before this pod started»', sv);
+  }
+  const DATA_N = path.join(ROOT, 'data-n5b'), DATA_O = path.join(ROOT, 'data-n5b-off'); fs.mkdirSync(DATA_N, { recursive: true }); fs.mkdirSync(DATA_O, { recursive: true });
+  const kN = mkKeeper(K, { dataDir: DATA_N, log: nlog, podStartMs: T }), kO = mkKeeper(K, { dataDir: DATA_O, log: nlog, podStartMs: null });
+  try {
+    ok(decoyBase === 'chrome' && !!decoyStart, `④n premise: the decoy is alive and its executable's base name is «chrome» (${decoyBase}, start ${decoyStart})`);
+    // (b) ON A POD, a profile folder INSIDE a product root (~/.agent-browser): the old lock removed, the decoy untouched, launched
+    const pIn = kN.createProfile({ label: 'N5b in' });
+    plantAt(pIn.dir, T - 3600e3);
+    const n0 = nlines.length, L0 = logOf('launches.log').length;
+    const eIn = await threw(() => kN.attach({ profileId: pIn.id, browserKey: KA, sessionId: 'sess-1' }));
+    const saidIn = nlines.slice(n0).find((l) => /written before this pod started/.test(l)) || '';
+    ok(!eIn && logOf('launches.log').length === L0 + 1 && left(pIn.dir).length === 0 && decoyUntouched(), `④n (b) ON A POD, inside a product root: a same-host lock written before this start is REMOVED (${left(pIn.dir).length} Singleton files left), launched, the decoy at its pid alive and the same process (nothing signalled)`, { err: eIn && eIn.message, left: left(pIn.dir), decoy: decoyUntouched() });
+    ok(/SingletonLock, SingletonSocket, SingletonCookie removed/.test(saidIn) && /nothing signalled/.test(saidIn), '④n (b) …said in the journal: what was removed, nothing signalled', saidIn);
+    await kN.stop(pIn.id, { why: 'user' });
+    // (c) a lock written AT or AFTER this start is a live browser's of this start: never touched by the rule (the ladder as before)
+    plantAt(pIn.dir, T + 5000);
+    await kN.attach({ profileId: pIn.id, browserKey: KA, sessionId: 'sess-1' }).catch(() => null);
+    ok(lockOf(pIn.dir) === `${HOST}-${decoy.pid}` && decoyUntouched(), '④n (c) a lock written after this pod\'s start is KEPT (the rule never touches it) and the decoy is untouched', { lock: lockOf(pIn.dir) });
+    await kN.stop(pIn.id, { why: 'user' }).catch(() => null);
+    for (const n of SN) { try { fs.unlinkSync(path.join(pIn.dir, n)); } catch { } }
+    // (d) RED: OFF A POD (no start — the release's ladder): the same old lock is «free», LEFT on disk naming the decoy — the pid
+    // Chromium's own rule would take for a process of its own and end
+    const pOff = kO.createProfile({ label: 'N5b off' });
+    plantAt(pOff.dir, T - 3600e3);
+    await kO.attach({ profileId: pOff.id, browserKey: KA, sessionId: 'sess-1' }).catch(() => null);
+    ok(lockOf(pOff.dir) === `${HOST}-${decoy.pid}` && left(pOff.dir).includes('SingletonLock') && decoyUntouched(), '④n (d) RED (no pod start — the release\'s verdict): the old lock is LEFT naming the decoy — the target of Chromium\'s same-name rule', { lock: lockOf(pOff.dir) });
+    await kO.stop(pOff.id, { why: 'user' }).catch(() => null);
+    // (e) (C) THE CLONE's SOURCE CHECK — everywhere: a same-host lock whose live pid names NOT the source's folder is no browser of it
+    plantAt(pIn.dir, T + 5000); plantAt(pOff.dir, T + 5000);
+    ok(kN._cloneHolderAlive(kN.profile(pIn.id)) === false && kO._cloneHolderAlive(kO.profile(pOff.id)) === false, '④n (e) the clone\'s source check: a same-host lock whose live pid does not name the folder is NOT a running source — on a pod and off it (r6800: the one case that now differs off a pod)');
+    const hp = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)', '--', `--user-data-dir=${pOff.dir}`], { stdio: 'ignore' }); spawned.add(hp.pid);
+    await sleep(200);
+    for (const n of SN) { try { fs.unlinkSync(path.join(pOff.dir, n)); } catch { } }
+    fs.symlinkSync(`${HOST}-${hp.pid}`, path.join(pOff.dir, 'SingletonLock'));
+    ok(kO._cloneHolderAlive(kO.profile(pOff.id)) === true, '④n (e) CONTROL: a live holder whose command line NAMES the folder is still a running source');
+    try { process.kill(hp.pid, 'SIGKILL'); } catch { }
+    plantAt(pOff.dir, T + 5000);
+    const ksrcN = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+    const NEEDLE = "    const ps = podStartMs();\n    if (ps != null && l.writtenMs != null && Number(l.writtenMs) < Number(ps)) return false;\n    const h = (F.lockHolderFacts(p.dir) || {}).holder;\n    return !!(h && h.alive && (h.cmdline == null || (h.dirs || []).some((d) => B.sameDir(d, p.dir))));\n";
+    const hostPid = editAnchor(ksrcN, NEEDLE, "    return F.pidAlive(l.pid);   // the release's: host and pid alone\n", 'src/server/browser-keeper.js');
+    const kR = mkKeeper(M.load('src/server/browser-keeper.js', hostPid, 'n5b-clone-host-pid'), { dataDir: DATA_O, log: nlog, podStartMs: null });
+    ok(hostPid !== ksrcN && kR._cloneHolderAlive(kR.profile(pOff.id)) === true, '④n (e) RED (the release\'s check, host and pid alone, an anchored copy): the stranger at the old number reads as a running source — the clone refused for nothing');
+    kR.shutdown();
+  } catch (err) { ok(false, '④n the N5b legs threw', err && (err.stack || err.message)); }
+  finally {
+    try { process.kill(decoy.pid, 'SIGKILL'); } catch { }
+    for (const k of [kN, kO]) { try { for (const p of k.list().profiles) await k.stop(p.id).catch(() => { }); } catch { } k.shutdown(); }
+  }
+}
+
 // ═══ ④e VERIFY r2 (T1): THE LOCK VERDICT AS ONE CLOSED TABLE ═════════════════════════════════════════════════════
 // pid {alive here / dead / unreadable} × the lock's hostname {ours / a previous name (witness) / foreign / empty} × the live
 // pid's command line {our mark on THIS dir / a Chrome on ANOTHER dir / a Chrome with no mark on this dir (a human's) / NOT a
