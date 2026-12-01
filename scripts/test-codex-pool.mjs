@@ -1597,7 +1597,9 @@ ok('a signed-out target self-heals to a live member at spawn', r2 && am.poolCurr
       const buffers = path.join(root, 'data', 'session-buffers'); fs.mkdirSync(buffers, { recursive: true });   // no sidecar: the rollout is the only reading
       const metaDir = path.join(root, 'data', 'session-meta'); fs.mkdirSync(metaDir, { recursive: true });
       fs.writeFileSync(path.join(metaDir, 'm1.json'), JSON.stringify({ backend: 'codex', backendSessionId: TH, accountId: ids[o.meta] }));   // the thread's RECORDED account
-      const now = Date.now(), nowS = Math.floor(now / 1000), d = new Date(now);
+      // r6842 (lane bl-tests-a): a suite's reading never depends on the hour it runs — the rollout's day folder is the day of its OWN
+      // line (codex files a rollout under its session's day), never the clock's today; `dayAt` plants another day (the leg below)
+      const now = Date.now(), nowS = Math.floor(now / 1000), d = new Date(o.dayAt != null ? o.dayAt : now - (o.lineAgo || 0));
       const day = path.join(root, 'codex-sessions', String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0'));
       fs.mkdirSync(day, { recursive: true });
       fs.writeFileSync(path.join(day, `rollout-2026-11-19T00-00-00-${TH}.jsonl`), JSON.stringify({ timestamp: new Date(now - o.lineAgo).toISOString(), type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary: { used_percent: 47, window_minutes: 10080, resets_at: nowS + 3 * 86400 }, secondary: null } } }) + '\n');
@@ -1630,6 +1632,11 @@ ok('a signed-out target self-heals to a live member at spawn', r2 && am.poolCurr
       { name: 'a live pooled conversation whose start is not known (no createdAt): its line is not proven its own — filed nowhere', o: { meta: 'P', live: { acct: 'P', held: 'A', noStart: true }, lineAgo: 10000 }, want: 'nowhere',
         red: { tag: 'rollnot0', why: 'B-87fd: no start read as the epoch', from: '      const ownLine = !!live && t0 > 0 && (Number(snapshot.fetchedAt) || 0) >= t0;', to: '      const ownLine = !!live && (Number(snapshot.fetchedAt) || 0) >= t0;', redWant: 'A' } },
       { name: 'a thread recorded under A, no live conversation: filed under A (unchanged)', o: { meta: 'A', live: null, lineAgo: 10000 }, want: 'A', red: null },
+      // r6842 THE DAY PLANTED (never waited for): a rollout in YESTERDAY's local folder (its session began before today's local
+      // midnight, as codex files it) is read the same — the walk keeps every dated folder of the last 14 days; its red, a copy of
+      // the walk that keeps today's folder only, files it nowhere
+      { name: 'r6842: a rollout in YESTERDAY\'s local day folder (a planted day: the second before today\'s local midnight) is read the same — filed under A', o: { meta: 'A', live: null, lineAgo: 10000, dayAt: (() => { const m = new Date(); m.setHours(0, 0, 0, 0); return m.getTime() - 1000; })() }, want: 'A',
+        red: { tag: 'rolltoday', why: 'r6842: a walk that keeps today\'s folder only', from: '  const cutoff = new Date(Date.now() - 14 * 86400000);', to: '  const cutoff = new Date(Date.now());', redWant: 'nowhere' } },
     ];
     for (const c of CASES) {
       let got = null, err = null;
