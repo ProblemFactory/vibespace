@@ -256,6 +256,7 @@ scripts/test-rewind-files-door.mjs (NEW, fast — row B-437e) — the files door
 src/message-manager.js — + the CLI's vsf- answer → ONE rewind-files-answer meta; each tool result keeps the CLI's own time (resultAt) — row B-437e files tier U2
 src/rewind-files.js (NEW, PURE — row B-437e, the files tier) — the files door's decisions: the choices (files only where checkpoints are on), the verdict, the CLI's answer, the person's later edit, «both»
 scripts/measure-claude-rewind-files.mjs (NEW — row B-437e) — the CLI's rewind_files read from its program file as BYTES (never run) → fixtures/claude-cli/<v>-rewind-files.json
+scripts/measure-history-readings.mjs (NEW — E0, 主开发 r7069) — the end state's readings, one size a run (32M/256M/1G): heap per fed character, the slab's loop turn, the file scan, index + parse per GiB, the normalizer in a worker, a first load's peak; a table, no verdict
 scripts/test-rewind-files.mjs (NEW, fast, PURE — row B-437e) — src/rewind-files.js: the choices, the door's one verdict, the CLI's words, the agent's last edit vs the file's time, «both»
 src/ckpt-switch.js (NEW, PURE — row B-437e, the files tier, U0) — CKPT_SWITCH, CKPT_VARIANTS, ckptVerdict (the switch changes nothing the CLI sends, else DIFFERENT and the tier stops), ckptSwitchOf; never in the device bundle
 src/claude-oat-probe.js — + the ckpt pair (row B-437e U0): the same Read + Edit turn without / with the checkpoint switch through the one launcher; heads, body kinds, calls and OTel names compared; checkpoint files counted
