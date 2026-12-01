@@ -2334,17 +2334,33 @@ function findLease(leases, profileId, browserKey) {
  * rewrites `sessionId` IN PLACE; it never creates a second lease. `input` has
  * exactly one holder (`agent` at attach; the live view flips it, P2).
  */
-function decideAttach({ profile, leases, browserKey, sessionId, now = 0, taskIds = [], inheritedTaskIds = [], groupsUnreadable = false, conversationKeys = null } = {}) {
-  const may = mayAttach(profile, { browserKey, conversationKeys, taskIds, inheritedTaskIds, groupsUnreadable });   // lane grants-unify: the caller's conversation keys (the store names conversations by them)
+/** row B-98ea lane A: a LINKED HOLDER's facts as a lease keeps them — `{link, key, name}`: the link id (the model's pattern), the
+ *  conversation key the linked VibeSpace states, its stated name (another party's words, capped) — or null (not a linked holder).
+ *  A malformed one is never «no link»: the caller refuses it by name. */
+function peerFactsOf(p) {
+  if (!p || typeof p !== 'object') return null;
+  const link = String(p.link || ''), key = String(p.key || '');
+  if (!GM.PEER_LINK_RE.test(link) || !key || key.length > 200 || /[\u0000-\u001f]/.test(key)) return null;
+  return { link, key, name: typeof p.name === 'string' ? p.name.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120) : '' };
+}
+/** The lease's own linked facts (its holder is a linked VibeSpace's conversation), or null. */
+function leasePeerOf(l) { return l && l.peer ? peerFactsOf(l.peer) : null; }
+function decideAttach({ profile, leases, browserKey, sessionId, now = 0, taskIds = [], inheritedTaskIds = [], groupsUnreadable = false, conversationKeys = null, peer = null } = {}) {
+  // row B-98ea lane A (THE UNIT's FIRST LAW, 主开发 r6995 (2)): a linked holder is judged by its LINK's entries only — commit 1's rule
+  // through mayAttach, the key its VibeSpace states; never the session-table road («All agents» admits no linked holder)
+  const pf = peer === null || peer === undefined ? null : peerFactsOf(peer);
+  if ((peer !== null && peer !== undefined) && !pf) return { ok: false, code: 'bad_peer', error: 'a linked holder\'s facts do not read (its link id or its conversation key) — nothing is attached' };
+  const may = pf ? mayAttach(profile, { browserKey, conversationKeys: [pf.key], peer: pf.link }) : mayAttach(profile, { browserKey, conversationKeys, taskIds, inheritedTaskIds, groupsUnreadable });   // lane grants-unify: the caller's conversation keys (the store names conversations by them)
   if (!may.ok) return may;
   if (!isBrowserKey(browserKey) && !isChildKey(browserKey)) return { ok: false, code: 'bad-request', error: 'a lease needs a browser key' };
   const existing = findLease(leases, profile.id, browserKey);
   const others = (leases || []).filter((l) => l.profileId === profile.id && l.browserKey !== browserKey).length;
   if (existing) {
-    const lease = { ...existing, sessionId: sessionId || existing.sessionId || null, carrierLostAt: null };
+    if (!pf !== !leasePeerOf(existing) || (pf && leasePeerOf(existing).link !== pf.link)) return { ok: false, code: 'peer_holder', error: 'that browser key holds this profile for another kind of holder — a linked holder and a conversation of this VibeSpace never share a lease' };
+    const lease = { ...existing, sessionId: sessionId || existing.sessionId || null, carrierLostAt: null, ...(pf ? { peer: pf } : {}) };
     return { ok: true, lease, created: false, resumed: lease.sessionId !== existing.sessionId, others };
   }
-  const lease = { profileId: profile.id, browserKey, sessionId: sessionId || null, targetId: null, since: Number(now) || 0, input: 'agent', viewers: 0, carrierLostAt: null };
+  const lease = { profileId: profile.id, browserKey, sessionId: pf ? null : (sessionId || null), targetId: null, since: Number(now) || 0, input: 'agent', viewers: 0, carrierLostAt: null, ...(pf ? { peer: pf } : {}) };
   return { ok: true, lease, created: true, resumed: false, others };
 }
 function decideDetach({ leases, profileId, browserKey } = {}) {
@@ -3764,7 +3780,7 @@ module.exports = {
   // P1 (§3.3–§3.5): the registry, the lease and the keeper's verdicts
   PROFILE_ID_RE, mintProfileId, isProfileId, profileDirName, PROVIDERS, OWNER_KINDS, LABEL_MAX, cleanLabel,
   normalizeProxy, proxyPublicView, proxyParts, proxyLoginName, parseProxyLoginName, normalizeProxyCredential, proxyLaunchVerdict, isCloudProfile, PROXY_CLOUD_WHY, proxyRoadOf, profileProxyVerdict, PROXY_SCHEMES, PROXY_LOGIN_RE, validateProfileInput, newProfileRecord, normalizeRegistry, normalizeLoginFenceState, findProfile, publicProfileView,
-  SHARING_VALUES, sharingVerdict, isMediatedProfile, isEphemeralProfile, ephemeralLabel, holderRows, ephemeralPairsVerdict, pairsIdleMs, ephemeralDirOf, mayAttach, CHILD_KEY_RE, isChildKey, parentKeyOf, findLease, decideAttach, decideDetach, leasesOf, keyCarried,
+  SHARING_VALUES, sharingVerdict, isMediatedProfile, isEphemeralProfile, ephemeralLabel, holderRows, ephemeralPairsVerdict, pairsIdleMs, ephemeralDirOf, mayAttach, peerFactsOf, leasePeerOf, CHILD_KEY_RE, isChildKey, parentKeyOf, findLease, decideAttach, decideDetach, leasesOf, keyCarried,
   LEASE_DROP_GRACE_MS, reconcileLeases,
   LIVE_BROWSER_STATES, isLiveBrowser, browserIdle, ceilingVerdict,
   // MULTIVIEW D4 / B-325a: the per-conversation cap + the release after the turn

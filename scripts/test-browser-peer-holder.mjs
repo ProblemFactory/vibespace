@@ -1,0 +1,164 @@
+#!/usr/bin/env node
+// A LINKED HOLDER IN THE KEEPER (row B-98ea unit 1, lane A, lane hub-loop-stalls; 主开发 r6995 (2): THE UNIT's FIRST LAW).
+// A linked VibeSpace's conversation holds a profile here through a holder key («bk-<8 hex>») that NO conversation of this VibeSpace
+// carries. The real keeper over the fake agent-browser:
+//   ① «ALL AGENTS» ADMITS NO LINKED HOLDER: its attach is judged by its LINK's entries only (commit 1's rule through decideAttach),
+//     never by the session-table road (the holder's key read as a conversation key). RED: the release's attach (the key's road).
+//   ② its own link's «All conversations of ‹B›» admits it; the lease KEEPS its facts (link, the stated key, the stated name) and no
+//     session; another link's entry admits nothing; malformed facts are refused by name.
+//   ③ a key a linked VibeSpace holds is never attached as a conversation of this VibeSpace (no facts ⇒ refused by name).
+//   ④ THE RE-JUDGE reads the stored facts and is NEVER undecided: a list narrowed by another writer to a Task Group detaches the linked
+//     lease now. RED: the release's re-judge (no session carries the key ⇒ «undecided», kept).
+//   ⑤ ITS OWN LIVENESS WITNESS: while its link stands it outlives the reconcile's grace; the witness gone, the lease is dropped after
+//     the grace. RED: no witness (the release's live keys) drops it.
+// Run: node scripts/test-browser-peer-holder.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { scratch, deadPort, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const B = require('../src/browser-profiles.js');
+const K = require('../src/server/browser-keeper.js');
+const F = require('../src/browser-facts.js');
+const GS = require('../src/server/grants-store.js');
+const M = mutantCopies('browser-peer-holder', REPO);
+const { ok, report } = checker();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const quiet = { log() { }, warn() { }, error() { } };
+let clock = Date.UTC(2026, 11, 1, 12, 0, 0);
+const now = () => clock;
+// ── scratch world ──
+const ROOT = scratch('browser-peer-holder');
+fs.rmSync(ROOT, { recursive: true, force: true });
+const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
+const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
+const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true });
+const AB_STATE = path.join(ROOT, 'ab-state'); fs.mkdirSync(AB_STATE, { recursive: true });
+const NODE_DIR = path.dirname(process.execPath);
+const PATH_ENV = `${BIN}:${NODE_DIR}:${process.env.PATH || '/usr/bin:/bin'}`;
+process.env.PATH = PATH_ENV;
+// The fake agent-browser (the takeover suite's: a daemon that is a real `sleep`).
+fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
+const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default';
+const f = path.join(st, ns + '.json');
+const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
+const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
+const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab');
+const [a, b] = argv;
+if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
+if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
+if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
+if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
+if (a === 'get' && b === 'box') { out({ success: true, data: { x: 10, y: 20, width: 100, height: 30 } }); process.exit(0); }
+if (a === 'record') { fs.appendFileSync(path.join(st, 'records.log'), JSON.stringify({ argv, ns, session: process.env.AGENT_BROWSER_SESSION || null }) + '\\n'); out({ success: true, data: {} }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
+out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
+`, { mode: 0o755 });
+const launches = () => { try { return fs.readFileSync(path.join(AB_STATE, 'launches.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+const spawnedPids = new Set();
+function reapAll() { for (const l of launches()) if (l.pid) spawnedPids.add(l.pid); for (const pid of spawnedPids) { try { process.kill(pid, 'SIGKILL'); } catch { } } }
+const servers = [];
+let realKeeper = null;
+function cleanup() { try { realKeeper?.shutdown?.(); } catch { } reapAll(); for (const s of servers) { try { s.close(); } catch { } } fs.rmSync(ROOT, { recursive: true, force: true }); }
+process.on('exit', cleanup);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+const LINK = 'pl-1a2b3c4d', OTHER_LINK = 'pl-99990000', HOLDER = 'bk-5eed0001', LOCAL = 'bk-0000000a';
+const FACTS = { link: LINK, key: 'conv-b-0001', name: 'Planner (its own name)' };
+const KSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+/** the row a profile's list holds AS THE STORE READS IT (the store's read road over its own file: the write stays dark in commit 1) */
+function rowAsRead(tag, id, to) {
+  const d = path.join(ROOT, 'rows-' + tag); fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, 'grants.json'), JSON.stringify({ v: 1, rows: [{ door: 'browser-profile', resource: id, to, except: [] }] }));
+  return B.useOfRows(GS.create({ dataDir: d }).rowsFor('browser-profile', id));
+}
+/** ONE keeper (the tree's, or a copy) over its own data folder: three profiles, their lists planted as the store reads them */
+function keeperOf(Kmod, tag, { witness = null } = {}) {
+  const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
+  const rtEnv = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME };
+  const peerHolders = { held: (bk) => bk === HOLDER, live: (bk, f) => !!(witness && witness.on && bk === HOLDER && f && f.link === LINK) };
+  const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
+    liveKeys: () => new Set([LOCAL]), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: quiet, now, install: false, peerHolders,
+    // the wiring's answer, as server.js's: a key a running session of this VibeSpace carries is live (no groups); any other key «no running session carries it»
+    taskIdsForKey: (bk) => (bk === LOCAL ? { ids: [], live: true } : { ids: [], live: false }) });
+  const mk = (label, id, to) => { k.createProfile({ label }, { id, legacy: true }); const p = k.profile(id); p.grantUse = rowAsRead(`${tag}-${id}`, id, to); return p; };
+  const all = mk('Everyone here', 'bp-0000a001', [{ kind: 'everyone' }]);
+  const own = mk('Linked use', 'bp-0000a002', [{ kind: 'peer', peer: LINK, of: 'everyone' }]);
+  const other = mk('Another link', 'bp-0000a003', [{ kind: 'peer', peer: OTHER_LINK, of: 'everyone' }]);
+  return { k, all, own, other, D };
+}
+const tryAttach = async (k, o) => { try { const r = await k.attach(o); return { ok: true, r }; } catch (e) { return { ok: false, code: e && e.code, error: String(e && e.message) }; } };
+
+console.log('① «All agents» admits no linked holder; ② its own link admits it; ③ a holder key is never a conversation here');
+{
+  const { k, all, own, other } = keeperOf(K, 'cure');
+  const a1 = await tryAttach(k, { profileId: all.id, browserKey: HOLDER, peer: FACTS });
+  ok(!a1.ok && a1.code === 'not_owner', `«ALL AGENTS» ADMITS NO LINKED HOLDER: the attach of a linked holder on «${all.label}» is refused (${a1.code})`, a1);
+  const a2 = await tryAttach(k, { profileId: own.id, browserKey: HOLDER, peer: FACTS });
+  const l2 = a2.ok ? (k.leasesFor(HOLDER) || []).find((l) => l.profileId === own.id) : null;
+  ok(a2.ok && !!l2 && l2.sessionId === null && !!l2.peer && l2.peer.link === LINK && l2.peer.key === FACTS.key && l2.peer.name === FACTS.name, 'ITS OWN LINK\'s «All conversations» admits it: the lease keeps the link, the stated key and the stated name, and no session', l2);
+  const a3 = await tryAttach(k, { profileId: other.id, browserKey: HOLDER, peer: FACTS });
+  ok(!a3.ok && a3.code === 'not_owner', `another link's entry admits nothing (${a3.code})`, a3);
+  const a4 = await tryAttach(k, { profileId: own.id, browserKey: HOLDER, peer: { link: 'pl-nothex!', key: 'conv-b-0001' } });
+  ok(!a4.ok && a4.code === 'bad_peer', `malformed facts are refused by name (${a4.code})`, a4);
+  const a5 = await tryAttach(k, { profileId: all.id, browserKey: HOLDER });
+  ok(!a5.ok && a5.code === 'peer_holder', `A KEY A LINKED VIBESPACE HOLDS is never attached as a conversation here (${a5.code})`, a5);
+  const a6 = await tryAttach(k, { profileId: all.id, browserKey: LOCAL, sessionId: 'sess-a' });
+  ok(a6.ok, 'a conversation of this VibeSpace still attaches on «All agents», as before', a6);
+  k.shutdown();
+}
+{
+  const REL = anchored(KSRC, 'conversationKeys: linked ? null : keysOfKey(browserKey), peer: linked ? peer : null });', 'conversationKeys: keysOfKey(browserKey) });', 'the release attach: the key read as a conversation');   // stale-pins: kept — the release's attach, planted back as the RED
+  const Kr = M.load('src/server/browser-keeper.js', REL, 'release-attach');
+  const { k, all } = keeperOf(Kr, 'red-attach');
+  const r = await tryAttach(k, { profileId: all.id, browserKey: HOLDER, peer: FACTS });
+  ok(r.ok, 'RED (the release\'s attach: the holder\'s key read as a conversation key): «All agents» ADMITS the linked holder', r);
+  k.shutdown();
+}
+
+console.log('④ the re-judge reads the stored facts and is never undecided');
+async function narrowed(Kmod, tag) {
+  const w = keeperOf(Kmod, tag);
+  const a = await tryAttach(w.k, { profileId: w.own.id, browserKey: HOLDER, peer: FACTS });
+  // another writer narrows the list to a Task Group (the store's own write: a local entry), the keeper's hook re-judges
+  const g = GS.forDir(w.D);
+  const s = g.set('browser-profile', w.own.id, { to: [{ kind: 'group', id: 'g-0000aaaa' }], except: [] }, 'user');
+  await sleep(20);
+  const kept = (w.k.leasesFor(HOLDER) || []).some((l) => l.profileId === w.own.id);
+  w.k.shutdown();
+  return { attached: a.ok, written: !!(s && s.ok), kept };
+}
+{
+  const c = await narrowed(K, 're-cure');
+  ok(c.attached && c.written && !c.kept, 'A LIST NARROWED BY ANOTHER WRITER to a Task Group: the linked lease is judged by its stored facts and DETACHED now (never «undecided»)', c);
+  const REL = anchored(KSRC, "      if (l.peer) {\n", "      if (false) {\n", 'the release re-judge: the live facts road');   // the release's re-judge (the session-table road), planted as the RED
+  const r = await narrowed(M.load('src/server/browser-keeper.js', REL, 'release-rejudge'), 're-red');
+  ok(r.attached && r.written && r.kept, 'RED (the release\'s re-judge: no session carries the key, its groups unread): the linked lease is KEPT «undecided»', r);
+}
+
+console.log('⑤ its own liveness witness');
+async function graced(Kmod, tag, witnessOn) {
+  const witness = { on: witnessOn };
+  const w = keeperOf(Kmod, tag, { witness });
+  await tryAttach(w.k, { profileId: w.own.id, browserKey: HOLDER, peer: FACTS });
+  w.k.reconcile({ graceMs: 120000 });
+  clock += 121000;
+  w.k.reconcile({ graceMs: 120000 });
+  const kept = (w.k.leasesFor(HOLDER) || []).some((l) => l.profileId === w.own.id);
+  w.k.shutdown();
+  return kept;
+}
+{
+  ok(await graced(K, 'live-on', true), 'WHILE ITS LINK STANDS the linked lease outlives the reconcile\'s grace (its witness, not a session)');
+  ok(!(await graced(K, 'live-off', false)), 'the witness gone (an ended link, an idle holder): the lease is dropped after the grace');
+  const REL = anchored(KSRC, "    try { if (peerHolders && typeof peerHolders.live === 'function') for (const l of reg.leases)", "    try { if (false) for (const l of reg.leases)", 'no witness: the release live keys');
+  ok(!(await graced(M.load('src/server/browser-keeper.js', REL, 'no-witness'), 'live-red', true)), 'RED (the release\'s live keys, no witness): the linked lease is dropped though its link stands');
+}
+reapAll();
+report();

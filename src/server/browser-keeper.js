@@ -289,6 +289,10 @@ function keeper() { return installed; }
  */
 function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} of the held registry's read again (a suite's fast clock) */, geoHold = null /* B-9584 U2c: the place hold's maker ({log, now, onEvent}) ⇒ src/server/browser-geo-hold.js create — a suite's stand-in */, dataDir, homeDir = os.homedir(), env = () => ({}), broadcast: broadcastIn = null, serverSetting = () => undefined, proxyLogins = null /* B-8b87: src/server/browser-proxy-logins.js — a profile proxy's login, read by the forwarder alone */,
   // B-7a30 unit 1': the CLI judge's one file check (injectable: the gate PLACES a stall in it), the doors' bound, the re-judge period
+  // row B-98ea lane A: THE LINKED HOLDERS' witness (src/server/peer-link-engine.js) — `held(browserKey)` = a linked VibeSpace's holder
+  // record names that key (it is never attached without its link's facts); `live(browserKey, facts)` = its link stands, its record
+  // stands and it was used within the idle bound (the lease's liveness: no session of this VibeSpace carries it). Default: none
+  peerHolders = null,
   cliFileFact = null, cliActMs = 5 * 1000, cliEveryMs = 10 * 1000,
   serverNotice = null, getTelemetry = () => null, liveKeys: sessionLiveKeys = () => new Set(), remoteKeys = () => new Set(), userTodos = null,
   oomEventsPath = null, // B-346d's recorder (d): the hub unit's cgroup memory.events (default: read off /proc/self/cgroup; a stand-in file in the fast gate)
@@ -2461,6 +2465,16 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const p = profile(profileId);
     if (!p || isEph(p)) return out;
     for (const l of reg.leases.filter((x) => x.profileId === profileId && (!onlyKey || B.parentKeyOf(x.browserKey) === onlyKey))) {
+      // row B-98ea lane A: a LINKED holder's lease is judged by the facts stored on it — its link's entries only — and is NEVER left
+      // undecided (no session of this VibeSpace carries it, so live facts never come): admitted ⇒ kept, else detached now
+      const lp = B.leasePeerOf(l);
+      if (l.peer) {
+        const mayP = lp ? B.mayAttach(p, { browserKey: l.browserKey, conversationKeys: [lp.key], peer: lp.link }) : { ok: false };
+        if (mayP.ok) continue;
+        try { detach({ profileId, browserKey: l.browserKey, by: 'user' }); out.detached.push({ browserKey: l.browserKey, sessionId: null, peer: lp ? lp.link : null }); closeLeaseSession(p, l.browserKey, why); }
+        catch (e) { log.warn?.(`[browser] ${profileId}: ${why} could not detach the linked holder ${l.browserKey} — ${e && e.message}`); }
+        continue;
+      }
       const g = facts || groupsOfKey(l.browserKey);
       // a holder whose Task Groups cannot be read NOW — the store threw, or NO running session carries its key (a
       // stopped conversation) — is judged by its key alone; with a Task Group row on the list it is UNDECIDED and kept:
@@ -6452,7 +6466,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    * pin that moves (or an unpin) detaches exactly the lease it made and no attachment the agent made. `taskIds` /
    * `groupsUnreadable` = the Task Groups the conversation belongs to NOW (asked at every command).
    */
-  async function attach({ profile: ref, profileId, browserKey, sessionId = null, taskIds = [], groupsUnreadable = false, alias = '', by = 'agent' } = {}) {
+  async function attach({ profile: ref, profileId, browserKey, sessionId = null, taskIds = [], groupsUnreadable = false, alias = '', by = 'agent', peer = null } = {}) {
     ensureLoaded();
     refuseIfHeld('attaching a browser');   // checkpoint 60's red cure, ALSO CURED: while held the registry is EMPTY and unread — «no profile» was a false answer
     const p = profileId ? profile(profileId) : profileByRef(ref);
@@ -6473,11 +6487,16 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       throw namedError(rr.code, rr.error, { remedy: rr.remedy });
     }
     if (switching.has(p.id)) { const rr = SW.restartingRefusal(p); throw namedError(rr.code, rr.error); }
+    // row B-98ea lane A (the unit's first law): a LINKED holder is judged by its link's entries only (its stated conversation key);
+    // a key a linked VibeSpace holds is never attached as a conversation of this one (no session-table road for it)
+    const linked = peer !== null && peer !== undefined;
+    if (linked && (by !== 'agent' || sessionId)) throw namedError('bad-request', 'a linked holder attaches as an agent, with no session of this VibeSpace');
+    if (!linked && peerHolders && typeof peerHolders.held === 'function' && peerHolders.held(B.parentKeyOf(browserKey))) throw namedError('peer_holder', `${browserKey} is a linked VibeSpace's holder: it is attached only with its link's facts`);
     const facts = { ids: (Array.isArray(taskIds) ? taskIds : []).map(String), unreadable: !!groupsUnreadable };
     let added = null;
     if (by === 'user') { added = addConversation(p, browserKey, facts); if (added) commit(); }
     const line = lineOf(facts.ids);   // lane lg-group-parents U3b
-    const d = B.decideAttach({ profile: p, leases: reg.leases, browserKey, sessionId, now: now(), taskIds: facts.ids, inheritedTaskIds: line.inherited, groupsUnreadable: facts.unreadable || line.unreadable, conversationKeys: keysOfKey(browserKey) });   // lane grants-unify: judged by the keys the store names it by
+    const d = B.decideAttach({ profile: p, leases: reg.leases, browserKey, sessionId, now: now(), taskIds: facts.ids, inheritedTaskIds: line.inherited, groupsUnreadable: facts.unreadable || line.unreadable, conversationKeys: linked ? null : keysOfKey(browserKey), peer: linked ? peer : null });   // lane grants-unify: judged by the keys the store names it by
     if (!d.ok) {
       // MEMBERSHIP IS JUDGED AT EVERY COMMAND (§2.3; the owner's default 2 — no store subscription): a conversation the
       // list no longer admits (it left the Task Group the profile is kept to, a narrowing it missed) is refused AND the
@@ -7982,6 +8001,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const out = new Set();
     try { for (const k of sessionLiveKeys() || []) out.add(k); } catch { /* none */ }
     try { for (const h of J.carriedJobHandles(reg.children, jobRunning)) out.add(h); } catch { /* none */ }
+    // row B-98ea lane A: A LINKED HOLDER's OWN WITNESS — no session of this VibeSpace carries it; its link stands, its record stands
+    // and it was used within the idle bound (src/server/peer-link-engine.js), else the reconcile drops its lease (grace, then gone)
+    try { if (peerHolders && typeof peerHolders.live === 'function') for (const l of reg.leases) { const lp = B.leasePeerOf(l); if (lp && peerHolders.live(l.browserKey, lp)) out.add(l.browserKey); } } catch { /* none */ }
     return out;
   }
   /** The attachment set of ONE conversation, derived from the registry. */
