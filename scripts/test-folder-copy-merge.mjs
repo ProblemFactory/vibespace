@@ -576,6 +576,7 @@ try {
         if (holdOpen === true) { await turn(); release(); }   // the partial's open lands only AFTER the Cancel
         fs.writeFileSync(H, '');   // the held read goes on into its closed pipe
         res = await pending;
+        if (holdOpen === true) await openLanded;   // the held open's landing is a FACT read before what is left (on a loaded machine it lands after the answer)
         if (holdOpen === 'past-answer') {   // r6810: the open held past the ANSWER (the bound reached): released now — its late close removes the partial
           release(); await openLanded; for (let k = 0; k < 40 && (fs.existsSync(dest) || fs.readdirSync(sc.P).some((n) => n.includes('.vs-partial'))); k++) await turn();   // the fact awaited, a ceiling of turns
         }
