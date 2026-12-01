@@ -402,6 +402,7 @@ try {
           // forced first rung the buttons OVERFLOW the bar and the title sits at its min-width (style.css: flex 0 1 auto, min-width 3.5em), so
           // its room is its width PLUS the signed free space — the overflow counts; clamped at 0 it read the same 22 px at every width
           const forced = head(), R0 = forced.got + forced.free, pad = one.got - one.full;
+          forced.items = [...nav.children].filter(shown).map((b) => (b.id || String(b.className).split(' ')[0] || b.tagName) + ' ' + r1(b.getBoundingClientRect().width));   // r6849: the bar's drawn items, each with its width — the measure printed whole
           return { W: ${W}, vc, column, scene: false, noRoom: r1(Math.max(1, one.full + pad + 22 - R0)), one, forced };
         }
         const pad = one.got - one.full, R = one.got + Math.max(0, one.free);   // the title's box at the first rung + the bar's free space
@@ -410,6 +411,7 @@ try {
         const name = 'N' + 'n'.repeat(k);
         const pick = await off(name);
         pick.R = r1(R); pick.spare = r1(R - (pick.full + pad)); pick.W = ${W};
+        pick.items = [...nav.children].filter(shown).map((b) => (b.id || String(b.className).split(' ')[0] || b.tagName) + ' ' + r1(b.getBoundingClientRect().width));   // r6849: the bar at the pick, each item with its width
         // r6376 (read on the kit at b3c4868b7, 777 × 867): a state word drawn WHOLE gives the door its own box's room (the bar stood
         // unchanged, 6 px free, the door shown) — the scene wants the bar with no slack: the word at its DOT (or none)
         if (pick.rung !== 'first' || !pick.nameOk || !pick.barOk || !(pick.spare >= 0 && pick.spare < 44) || (pick.state && pick.form !== 'dot')) return { W: ${W}, vc, column, scene: false, one, pick };
@@ -440,6 +442,13 @@ try {
     }
     // r3887 (1): THE SCENE PRINTED BEFORE IT IS JUDGED — R, the name's width, the spare, the rung, the door, the viewport it ended on
     const P3B = DOOR && DOOR.pick;
+    // 主开发 r6849: THE 669 MEASURE PRINTED WHOLE on every run — the room it read, the bar's items, the width chosen — and the premise's red
+    // names its own numbers: a first-try red places itself (no correction is built on a reading nobody has seen)
+    const measureWords = (m) => (m && m.noRoom != null && m.forced
+      ? `shortfall ${m.noRoom} px (the rung it yielded to: ${m.one && m.one.rung}; at the first rung forced: the title ${m.forced.got} px, free ${m.forced.free} px, the state word «${m.forced.state}» ${m.forced.form || 'whole'}; the bar: ${(m.forced.items || []).join(', ')})`
+      : 'none (one glyph stood at the first rung at 669)');
+    const pickWords = (p) => (p ? `R ${p.R} px, the name «${p.name}» ${p.full} px, spare ${p.spare} px, rung ${p.rung}, the state word «${p.state}» ${p.form || 'whole'}; the bar: ${(p.items || []).join(', ')}` : '—');
+    console.log(`    ③b THE MEASURE at 669: ${measureWords(FIRST3B)} · the width chosen ${W3B}${FIRST3B ? ` (669 + ${FIRST3B.noRoom} + ${MARGIN3B}${W3B === UPRIGHT_MAX3B ? `, held at the portrait's ${UPRIGHT_MAX3B}` : ''})` : ''} · at the pick: ${pickWords(P3B)}`);
     console.log(`    ③b SCENE: viewport ${DOOR && DOOR.W} × 867 (${DOOR && DOOR.vc}${DOOR && DOOR.column ? ', a column' : ''}) · R ${P3B ? P3B.R : '—'} px · the name «${P3B ? P3B.name : '—'}» ${P3B ? P3B.full : '—'} px · spare ${P3B ? P3B.spare : '—'} px · rung ${P3B ? P3B.rung : '—'} · door ${P3B ? (P3B.door ? 'shown' : 'off') : '—'} · scene ${DOOR && DOOR.scene ? 'BUILT' : 'NOT BUILT'} — ${JSON.stringify(DOOR)}`);
     if (DOOR && DOOR.scene) {
       const same = (a, b) => a.more === b.more && a.state === b.state;
@@ -456,7 +465,7 @@ try {
         : DOOR.pick && DOOR.pick.state && DOOR.pick.form !== 'dot' ? `at ${DOOR.W} × 867 the state word «${DOOR.pick.state}» stood WHOLE at the pick (form «${DOOR.pick.form || 'whole'}»): the door's 44 px would come out of its box, never out of the bar — the scene wants it at its dot`
         : DOOR.pick ? `the built name «${DOOR.pick.name}» read at the ${DOOR.pick.rung} rung, ${DOOR.pick.spare} px to spare (the scene wants the first rung, 0–44), name ${DOOR.pick.nameOk ? 'ok' : 'short'}, bar ${DOOR.pick.barOk ? 'ok' : 'over'}`
         : `the one-glyph head at ${DOOR.W} × 867: ${JSON.stringify(DOOR.one || null)}`;
-      check(`③b SCENE NOT FORMED: ${why3b}`, false, { DOOR, FIRST3B });
+      check(`③b SCENE NOT FORMED: ${why3b} — 669's measure: ${measureWords(FIRST3B)}; the width chosen ${W3B}; at the pick: ${pickWords(P3B)}`, false, { DOOR, FIRST3B });
     }
     if (W3B !== 669) { await phone(669, 867); await load(); await settled('regular'); await windowArea(); await sleep(800); }
     await phone(844, 390); await load(); await settled('regular'); await sleep(800);
