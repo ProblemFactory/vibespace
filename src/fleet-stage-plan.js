@@ -1,0 +1,183 @@
+'use strict';
+// ROW B-079b K5 (lane bl-jobs; 主开发 r6838 / r6851): THE STAGE PLAN — the decisions of the owner's commands, PURE (no file, no
+// socket, no clock, no child process; a row of test-architecture's PURE set). The runners in deploy/fleet-release/ read cluster FACTS
+// with the owner's own rights, hand them here, and run ONLY the argument arrays built here. Names, kinds, counts and closed words
+// leave this module — never a value of a release, a Secret's bytes or a seed.
+// BUILT NOW: the preflight, the classes of pod template, the diff (T / S and the Secret-key rule), the stage acts and their argument
+// arrays, the read-back, the owner's own release patch, the printed plan and the closing block.
+// WAITING FOR THEIR LINES: the seed (its form is the wire's — unit K1) and the open (the record, the access rule and its proofs —
+// unit K4's ONE renderer, imported when it stands, never re-written here).
+
+/** the pod-template annotation the chart renders (unit K3) — the release service's plan takes the SAME string */
+const BUILT_FOR = 'vibespace-built-for';
+const ID_RE = /^[a-z0-9][a-z0-9.-]{0,39}$/;                       // a target's id (the chart refuses any other)
+const RELEASE_RE = /^[a-z0-9](?:[-a-z0-9]{0,51}[a-z0-9])?$/;      // a Helm release name
+const NAME_RE = /^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/;       // an object's name
+const NS_RE = /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/;            // a namespace
+const SET_KEY_RE = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/;
+/** the road's own keys: set by the plan alone (the hold, the generation) or by a file (the seed) — never by an owner's --set */
+const SET_RESERVED = ['rollout', 'podUpdate', 'podRelease'];
+/** never on any argument array of this plan (memo-3 K5 laws; the platform read's rows H5–H7) */
+const FORBIDDEN_FLAGS = Object.freeze(['--atomic', '--force', '--install', '--wait', '--wait-for-jobs', '--recreate-pods', '--reset-values', '--cleanup-on-fail', '--rollback-on-failure']);
+/** an act that WRITES to a cluster: the runners run none of these unless the owner's second, explicit word is on the line (r6851 (1)) */
+const WRITING = Object.freeze(new Set(['stage', 'release']));
+
+const named = (re, x) => typeof x === 'string' && re.test(x);
+const refusal = (why) => { const e = new Error(why); e.refusal = true; return e; };
+
+/** THE CLASS of a pod template (a parsed pod spec, JSON): what a template's proof must cover — the capabilities added, the device
+ *  resources, the kinds of volumes, the security settings that decide where a pod can start. Values never enter it: names only. */
+function classOf(podSpec) {
+  const spec = podSpec || {}, cs = [...(spec.containers || []), ...(spec.initContainers || [])];
+  const caps = new Set(), dev = new Set(), vol = new Set(), sec = new Set();
+  for (const c of cs) {
+    const sc = c.securityContext || {};
+    for (const k of ((sc.capabilities || {}).add || [])) caps.add(String(k));
+    if (sc.privileged === true) sec.add('privileged');
+    if (sc.procMount) sec.add('procMount:' + sc.procMount);
+    if (sc.appArmorProfile && sc.appArmorProfile.type) sec.add('appArmor:' + sc.appArmorProfile.type);
+    for (const k of Object.keys(((c.resources || {}).limits) || {})) if (!/^(cpu|memory|ephemeral-storage)$/.test(k)) dev.add(k);
+  }
+  for (const v of (spec.volumes || [])) for (const k of Object.keys(v)) if (k !== 'name') vol.add(k);
+  if (spec.hostUsers === false) sec.add('hostUsers:false');
+  const list = (s) => [...s].sort().join(',');
+  return `caps=${list(caps)}|dev=${list(dev)}|vol=${list(vol)}|sec=${list(sec)}`;
+}
+
+/** THE PREFLIGHT over every release's facts (read-only, the owner's rights; booleans, names and status words only):
+ *  { release, namespace, deployment, revisionStatus, adopted, paused, pendingTemplate, generation, observedGeneration, replicas,
+ *    updatedReplicas, overrideFile, builtFor, templateClass }
+ *  → { ok, refused: [{ release, why }], byHand: [release], classes: { class: [release] }, unproved: [class], proving: [release] } */
+function preflight(releases, { proving = [] } = {}) {
+  const refused = [], byHand = [], classes = {}, seen = new Set();
+  for (const r of releases || []) {
+    const name = r && r.release;
+    if (!named(RELEASE_RE, name) || seen.has(name)) { refused.push({ release: String(name), why: 'not a release name, or named twice' }); continue; }
+    seen.add(name);
+    if (!named(NS_RE, r.namespace) || !named(NAME_RE, r.deployment)) { refused.push({ release: name, why: 'its namespace or Deployment name is not a name' }); continue; }
+    if (r.revisionStatus !== 'deployed') { refused.push({ release: name, why: `its last revision is ${/^[a-z-]{1,30}$/.test(String(r.revisionStatus)) ? r.revisionStatus : 'unknown'}: settle it first (a pending one by the owner's rollback)` }); continue; }
+    if (r.adopted !== true) { refused.push({ release: name, why: 'not adopted yet: --adopt first' }); continue; }
+    if (r.pendingTemplate === true && r.paused !== true) { refused.push({ release: name, why: 'a pending template, NOT held' }); continue; }
+    if (r.paused !== true && (r.observedGeneration !== r.generation || r.updatedReplicas !== r.replicas)) { refused.push({ release: name, why: 'mid-rollout' }); continue; }
+    if (r.overrideFile !== true) { byHand.push(name); continue; }   // named: its pod cannot ask the release service (no override file)
+    const k = typeof r.templateClass === 'string' && r.templateClass ? r.templateClass : 'unknown';
+    (classes[k] = classes[k] || []).push(name);
+  }
+  const ok_ = new Set(Object.values(classes).flat());
+  const prov = (proving || []).filter((p) => ok_.has(p));
+  for (const p of proving || []) if (!ok_.has(p)) refused.push({ release: String(p), why: 'named to prove, but not a release this plan stages' });
+  const unproved = Object.keys(classes).filter((k) => !classes[k].some((n) => prov.includes(n))).sort();
+  return { ok: refused.length === 0 && unproved.length === 0, refused, byHand: byHand.sort(), classes, unproved, proving: prov };
+}
+
+/** THE DIFF of one release, in memory: the stored manifest's objects against the new render's, each { kind, name, digest } (a
+ *  digest of the object with every Secret's data left out), the Deployment with { specDigest (the spec minus its pod template),
+ *  templateDigest }, each Secret with { keys } and the stored Deployment's template with { secretRefs: [{ secret, key }] }.
+ *  → { template: bool, side: [{ kind, name, change }], removedKeys: [{ secret, key }], ok, needsSideReview } */
+function diffOf({ stored = [], rendered = [], secretRefs = [] } = {}, { sideReviewed = false } = {}) {
+  const key = (o) => `${o.kind}/${o.name}`, S = new Map(stored.map((o) => [key(o), o])), R = new Map(rendered.map((o) => [key(o), o]));
+  const side = []; let template = false;
+  for (const [k, o] of R) {
+    const s = S.get(k);
+    if (!s) { side.push({ kind: o.kind, name: o.name, change: 'added' }); continue; }
+    if (o.kind === 'Deployment') { if (o.templateDigest !== s.templateDigest) template = true; if (o.specDigest !== s.specDigest) side.push({ kind: o.kind, name: o.name, change: 'changed outside its pod template' }); continue; }
+    if (o.digest !== s.digest || (o.kind === 'Secret' && JSON.stringify([...(o.keys || [])].sort()) !== JSON.stringify([...(s.keys || [])].sort()))) side.push({ kind: o.kind, name: o.name, change: 'changed' });
+  }
+  for (const [k, s] of S) if (!R.has(k)) side.push({ kind: s.kind, name: s.name, change: 'removed' });
+  // STAGING ONLY ADDS KEYS: a Secret key the RUNNING (old) template names, gone from the render, would stop that pod's next
+  // container start (platform read B6) — refused outright, never reviewed through
+  const removedKeys = [];
+  for (const ref of secretRefs || []) {
+    const now = R.get(`Secret/${ref.secret}`);
+    if (!now || !(now.keys || []).includes(ref.key)) removedKeys.push({ secret: ref.secret, key: ref.key });
+  }
+  side.sort((a, b) => key(a).localeCompare(key(b)));
+  return { template, side, removedKeys, needsSideReview: side.length > 0, ok: removedKeys.length === 0 && (side.length === 0 || sideReviewed === true) };
+}
+
+/** one owner's `--set key=value`, checked: a key path of plain names, never the road's own keys, a value of one line (≤ 200) */
+function checkedSet(s) {
+  const t = String(s), i = t.indexOf('=');
+  if (i <= 0) throw refusal('a --set is key=value');
+  const k = t.slice(0, i), v = t.slice(i + 1);
+  if (!SET_KEY_RE.test(k)) throw refusal(`--set ${JSON.stringify(k.slice(0, 60))}: the key is not a path of plain names`);
+  if (SET_RESERVED.includes(k.split('.')[0])) throw refusal(`--set ${k}: the road's own keys are set by the plan, never by --set`);
+  if (/[\r\n]/.test(v) || v.length > 200) throw refusal(`--set ${k}: one line of at most 200 characters`);
+  return `${k}=${v}`;
+}
+/** THE STAGE's argument array (helm): today's upgrade, HELD, the generation, the owner's checked --set list, a description — never
+ *  a forbidden flag, never a value of the seed (the seed rides a values FILE, unit K1's form, wired later) */
+function stageArgv({ release, namespace, chart, id, sets = [] }) {
+  if (!named(RELEASE_RE, release) || !named(NS_RE, namespace)) throw refusal('the release or its namespace is not a name');
+  if (typeof chart !== 'string' || !chart || chart.startsWith('-') || /[\r\n]/.test(chart)) throw refusal('the chart is a path');
+  if (!named(ID_RE, id)) throw refusal('the target id is not an id');
+  const argv = ['upgrade', release, chart, '-n', namespace, '--reuse-values', '--set', 'rollout.hold=true', '--set', `podUpdate.generation=${id}`];
+  for (const s of sets) argv.push('--set', checkedSet(s));
+  argv.push('--description', `pod-update ${id}`);
+  return argv;
+}
+/** THE OWNER's OWN RELEASE of one staged Deployment: three operations from constants and the id ONLY — the patch lands whole or
+ *  not at all (test the hold, test the template's id, then lift the hold). The release service's patch is the same three. */
+function releasePatch(id) {
+  if (!named(ID_RE, id)) throw refusal('the target id is not an id');
+  return [
+    { op: 'test', path: '/spec/paused', value: true },
+    { op: 'test', path: `/spec/template/metadata/annotations/${BUILT_FOR.replace(/~/g, '~0').replace(/\//g, '~1')}`, value: id },
+    { op: 'replace', path: '/spec/paused', value: false },
+  ];
+}
+/** the kubectl argument array of that release (the owner's rights; one object, one name) */
+function releaseArgv({ deployment, namespace, id }) {
+  if (!named(NAME_RE, deployment) || !named(NS_RE, namespace)) throw refusal('the Deployment or its namespace is not a name');
+  return ['patch', 'deployment', deployment, '-n', namespace, '--type', 'json', '-p', JSON.stringify(releasePatch(id))];
+}
+
+/** THE READ-BACK of a staged release (the Deployment's own fields, platform read D1): held, observed, nothing rebuilt, the pending
+ *  template carrying the id → { ok, why } */
+function readBack(f, id) {
+  const d = f || {};
+  if (d.paused !== true) return { ok: false, why: 'not held' };
+  if (d.observedGeneration !== d.generation) return { ok: false, why: 'not observed yet' };
+  if (d.updatedReplicas !== 0) return { ok: false, why: 'a pod of the new template stands while held' };
+  if (d.builtFor !== id) return { ok: false, why: 'its pending template carries another id' };
+  return { ok: true, why: 'staged and held' };
+}
+
+/** THE STAGE ACTS, in order (stop at the first failure — the runner's): every proving release first (stage, read back, the owner's
+ *  own release, wait for its pod, read the pod's built-for id), then the rest (stage, read back); a release whose pending template
+ *  already carries the id is not staged again (a re-run is safe); the open waits for its lines. */
+function stageActs({ id, releases, proving = [], chart, sets = [] }) {
+  if (!named(ID_RE, id)) throw refusal('the target id is not an id');
+  const byName = new Map((releases || []).map((r) => [r.release, r])), acts = [];
+  const stageOf = (r) => (r.builtFor === id && r.paused === true ? [{ act: 'skip', release: r.release, why: 'already staged for this id' }]
+    : [{ act: 'stage', release: r.release, argv: stageArgv({ release: r.release, namespace: r.namespace, chart, id, sets }) }, { act: 'readBack', release: r.release }]);
+  for (const p of proving) {
+    const r = byName.get(p); if (!r) throw refusal(`${p}: not a release of this plan`);
+    acts.push(...stageOf(r));
+    if (!(r.builtFor === id && r.paused !== true)) acts.push({ act: 'release', release: p, argv: releaseArgv({ deployment: r.deployment, namespace: r.namespace, id }) });
+    acts.push({ act: 'awaitReady', release: p }, { act: 'readPodBuiltFor', release: p });
+  }
+  for (const r of [...byName.values()].filter((x) => !proving.includes(x.release)).sort((a, b) => a.release.localeCompare(b.release))) acts.push(...stageOf(r));
+  for (const a of acts) if (a.argv && a.argv.some((x) => FORBIDDEN_FLAGS.includes(x))) throw refusal(`${a.release}: a forbidden flag`);
+  return acts;
+}
+
+/** THE PRINTED PLAN (r6851 (1): a typo never acts — this is what the owner reads before the second word): the releases by class,
+ *  each act in closed words, what stands afterwards. Names and the id only. */
+function planLines({ id, pre, acts }) {
+  const out = [`target ${id}: ${Object.values(pre.classes).flat().length} release(s) in ${Object.keys(pre.classes).length} class(es); ${pre.byHand.length} by hand (no override file)`];
+  for (const k of Object.keys(pre.classes).sort()) out.push(`  class ${k}: ${pre.classes[k].join(', ')}${pre.classes[k].some((n) => pre.proving.includes(n)) ? '' : '  — NO PROVING RELEASE'}`);
+  for (const r of pre.refused) out.push(`  REFUSED ${r.release}: ${r.why}`);
+  for (const a of acts || []) out.push(`  ${WRITING.has(a.act) ? 'WRITE' : 'read '} ${a.act} ${a.release}${a.why ? ` (${a.why})` : ''}`);
+  out.push(`afterwards: every listed release staged for ${id} and HELD; each proving release rebuilt on it; nothing opened yet`);
+  return out;
+}
+/** THE CLOSING BLOCK (r6851 (3)): what stands, read back from the cluster at every exit — the runner hands the facts */
+function closingBlock(f) {
+  const x = f || {}, yes = (b) => (b ? 'present' : 'absent'), out = ['WHAT STANDS NOW:'];
+  for (const r of x.releases || []) out.push(`  ${r.release}: ${r.paused ? 'held' : 'not held'}; template for ${named(ID_RE, r.builtFor) ? r.builtFor : 'no id'}`);
+  out.push(`  the record ${yes(x.record)} · the code ${yes(x.code)} · the access rule ${yes(x.role)} · its binding ${yes(x.binding)} · the service ${x.serviceReplicas > 0 ? 'running' : 'at zero'} · the target ${yes(x.target)}`);
+  return out;
+}
+
+module.exports = { BUILT_FOR, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock };
