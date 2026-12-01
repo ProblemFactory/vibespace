@@ -982,12 +982,18 @@ function createServeLocator({
    *  written beside the pid at the spawn tick, carried by adopt) must still name it — PI.signalIdentity, a refusal
    *  said once by name. A record from before 2.369.242 has no birth: the cmdline+uid verdict its caller already read
    *  decides — the LEGACY rung, said once (retire 2026-12-01). The ladder rounds 7–11 are unchanged around it. */
+  const unprovenSaid = new Set();
   function signalServe(pid, start, bootId, sig, door) {
     if (!pid || pid === process.pid) return { ok: false, why: 'self' };
     if (start) return PI.signalIdentity(PI.identityFromToken(pid, start, bootId), sig, { kill: killPid || undefined, what: `the opencode serve (${door})`, say: (l) => log?.warn?.(l) });
-    PI.legacyOnce(`opencode serve ${door}`, pid, (l) => log?.warn?.(l));
-    try { (killPid || ((p, s) => process.kill(p, s)))(pid, sig); return { ok: true, target: pid }; } catch (e) { return { ok: false, why: e && e.code === 'EPERM' ? 'not-ours' : 'gone' }; }
+    // B-0bd4 U1: a record with NO birth is never signalled, at any door — said once per pid; its door says «not stopped» by name
+    if (!unprovenSaid.has(pid)) { unprovenSaid.add(pid); log?.warn?.(`[opencode-serve] pid ${pid} (${door}): its record holds no birth — not signalled`); }
+    return { ok: false, why: 'unknown-identity' };
   }
+  // B-0bd4 U1: a signal withheld because the serve could not be PROVEN (no birth, or a birth not read now): it may still run — never
+  // «stopped», never a record cleared under it, never a second serve beside it
+  const unproven = (r) => !!r && !r.ok && (r.why === 'unknown-identity' || r.why === 'unknown');
+  const NOT_PROVEN = 'its record holds no birth, or its start could not be read';
   /** EVERY CLEAR NAMES THE SERVE IT BELIEVES IS RECORDED (round 9).
    *  data/opencode-serve.json is a promise to the NEXT boot: "this port/pid is
    *  ours — adopt it or kill it". Deleting one you do not own leaves a live
@@ -1103,8 +1109,10 @@ function createServeLocator({
     guard.prev = null; guard.hotSince = 0;
     const ch = state.child;
     state.child = null; state.client = null; state.port = null; state.pid = null;
-    try { if (ch) ch.kill('SIGTERM'); else if (pid && pid !== process.pid) signalServe(pid, start, bootId, 'SIGTERM', 'runaway stop'); } catch { }
-    clearRecord({ port, pid });   // the serve we just stopped, named (round 9)
+    let sent = null;
+    try { if (ch) ch.kill('SIGTERM'); else if (pid && pid !== process.pid) sent = signalServe(pid, start, bootId, 'SIGTERM', 'runaway stop'); } catch { }
+    if (unproven(sent)) state.lastError = `opencode serve (pid ${pid}) is a runaway (${why}) but was NOT stopped: ${NOT_PROVEN} — VibeSpace will not start a second serve; if it still runs, end it on that machine`;   // B-0bd4 U1: its record kept
+    else clearRecord({ port, pid });   // the serve we just stopped, named (round 9)
     log?.error?.(`[opencode-serve] RUNAWAY — ${state.lastError}. OpenCode boots an instance per session DIRECTORY and its file finder indexes + watches that whole tree; a session rooted at a huge directory burns the machine. Not restarting for ${Math.round(runawayCooldownMs / 60000)} min — disable the "OpenCode background service" plugin (⚙ → Plugins) if it recurs.`);
     try { telemetry?.({ name: 'opencode-serve-runaway', detail: `${why}${port ? ` port ${port}` : ''}`, value: Math.round((state.memBytes || 0) / 1048576) }); } catch { }
     notify();
@@ -1293,7 +1301,8 @@ function createServeLocator({
     if (await healthy(probe, confirmTimeoutMs)) return 'answered';
     if (cancelled(epoch)) return 'cancelled';
     log?.warn?.(`[opencode-serve] the recorded serve (pid ${pid}, port ${rec.port}) is ALIVE but answered no /global/health in ${DEFAULT_TIMEOUT_MS}+${confirmTimeoutMs}ms (${v.why}) — stopping it before starting a replacement`);
-    { const r = signalServe(pid, rec.start, rec.bootId, 'SIGTERM', 'replace a wedged serve'); if (!r.ok) log?.warn?.(`[opencode-serve] SIGTERM to pid ${pid} not sent: ${r.why}`); }
+    { const r = signalServe(pid, rec.start, rec.bootId, 'SIGTERM', 'replace a wedged serve'); if (!r.ok) log?.warn?.(`[opencode-serve] SIGTERM to pid ${pid} not sent: ${r.why}`);
+      if (unproven(r)) { blockOnRecord(`a recorded \`opencode serve\` (pid ${pid}, port ${rec.port}) is alive but unresponsive, and it was NOT stopped: ${NOT_PROVEN} — VibeSpace will NOT start a second serve over it; if it still runs, end it on that machine`); return 'blocked'; } }   // B-0bd4 U1
     const gone = await waitForExit(pid, killWaitMs);
     // the wait is an await like every other one in this rung: a newer ladder
     // (or a stop) may own the record by now, and round 9's rule is that a
@@ -1410,7 +1419,9 @@ function createServeLocator({
         log?.warn?.(`[opencode-serve] replacing the recorded serve (pid ${rec.pid}, port ${rec.port}): ${bad}`);
         // never signal ourselves: a record can name this very process (a stale
         // pid reused after a reboot) and a self-SIGTERM would take the server down
-        try { if (rec.pid && rec.pid !== process.pid) signalServe(rec.pid, rec.start, rec.bootId, 'SIGTERM', 'replace the recorded serve'); } catch { }
+        let sent = null;
+        try { if (rec.pid && rec.pid !== process.pid) sent = signalServe(rec.pid, rec.start, rec.bootId, 'SIGTERM', 'replace the recorded serve'); } catch { }
+        if (unproven(sent)) { blockOnRecord(`the recorded \`opencode serve\` (pid ${rec.pid}, port ${rec.port}) should be replaced (${bad}), but it was NOT stopped: ${NOT_PROVEN} — VibeSpace will NOT start a second serve over it; if it still runs, end it on that machine`); return null; }   // B-0bd4 U1
         clearRecord(owned);
       }
     }
@@ -1560,13 +1571,15 @@ function createServeLocator({
       const rec = readRecord();
       const decided = decideRecordedKill(rec, talking ? livePid : null);
       const birth = talking && decided.pid === livePid ? liveBirth : { start: rec && rec.start, bootId: rec && rec.bootId };
-      if (decided.pid) { try { if (decided.pid !== process.pid) signalServe(decided.pid, birth.start, birth.bootId, 'SIGTERM', 'serve stop'); } catch { } }
+      let stopRefused = null;   // B-0bd4 U1: the stop door answers «not stopped» by name, and keeps the record of a serve that may run
+      if (decided.pid) { try { if (decided.pid !== process.pid && unproven(signalServe(decided.pid, birth.start, birth.bootId, 'SIGTERM', 'serve stop'))) stopRefused = decided.pid; } catch { } }
       else if (decided.why) { state.lastError = decided.why; log?.warn?.(`[opencode-serve] ${decided.why}`); }
       else if (!talking && recordHeld()) {   // r3334: the record withheld — it names nothing, so nothing is signalled or removed, and that is SAID
         state.lastError = `the OpenCode background service was turned off, but ${torn && !torn.decided ? `its record was damaged${torn.copy ? ` (its bytes are kept as ${torn.copy})` : ''}` : 'its record could not be read'}: nothing could be stopped — a serve from before may still be running. Stop it by hand if it runs`;
         log?.warn?.(`[opencode-serve] ${state.lastError}`);
       }
-      clearRecord();
+      if (stopRefused) { state.lastError = `the OpenCode background service was turned off, but its serve (pid ${stopRefused}) was NOT stopped: ${NOT_PROVEN} — if it still runs, end it on that machine`; log?.warn?.(`[opencode-serve] ${state.lastError}`); }
+      else clearRecord();
       // A DELIBERATELY-OFF SERVICE IS NOT A BROKEN STORE (S9 residual (a)).
       // `blocked` and `runaway` are the two parks that say "something is wrong
       // with the store", and `storeFailureReason` reads exactly `parked` — so a
