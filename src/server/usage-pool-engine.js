@@ -10375,6 +10375,36 @@ function persistPoolPin(session, cleared = null) {   // r1070: `cleared` = a cle
  *  held) unless the pinned member cannot serve (then it waits, the pin kept); any other pool
  *  records it and it applies at the next restart/resume (never a restart by itself). Clearing
  *  moves nothing: automatic placement resumes from wherever the conversation is. */
+/** B-4373 unit B (the memo's unit 3; its home ruled by 主开发 r6902) — THE POOL MARK's OWN PERSON-ONLY ROAD (POST /api/accounts/pool-mark):
+ *  a live conversation of a member-bound pool's harness is put IN pool `poolId` or OUT of it (null — «Stay on this account»: never offered
+ *  a move, never moved). Its ONE home is written first (src/server/pool-marks.js, by 'person'): a refusal there (held) changes nothing, by
+ *  name; then the live row's mirror and its meta's. The pool must be member-bound, of the conversation's harness, and list the account
+ *  the conversation is bound to. No engine pass decides anything here. → { ok, mark } | { ok: false, status, code, error } */
+function setConversationPoolMark(sid, poolId) {
+  const s = sid ? activeSessions.get(sid) : null;
+  if (!s) return { ok: false, status: 404, code: 'no_session', error: 'no live session with that id' };
+  if (s.host) return { ok: false, status: 400, code: 'remote_session', error: 'a conversation on another machine has no pool mark' };
+  const be = s.backend || 'claude';
+  if (capsOf(be).memberBound !== true) return { ok: false, status: 400, code: 'no_member_bound_pool', error: 'this conversation\'s harness has no pool whose conversations stay on their own account' };
+  const conv = s.backendSessionId || null;
+  if (!conv) return { ok: false, status: 409, code: 'no_conversation_id', error: 'this conversation has no id yet — its pool can be set once its program has named it' };
+  const acct = s._accountId ? accounts.get(s._accountId) : null;
+  if (!acct || acct.type !== 'subscription') return { ok: false, status: 400, code: 'no_account', error: 'this conversation is not bound to one of its harness\'s accounts' };
+  let pool = null;
+  if (poolId != null) {
+    pool = accounts.get(String(poolId));
+    if (!memberBoundPool(pool) || (pool.backend || 'claude') !== be) return { ok: false, status: 400, code: 'not_member_bound_pool', error: 'not a pool of this conversation\'s harness whose conversations stay on their own account' };
+    if (!(poolMembershipOf(pool.id) || []).includes(acct.id)) return { ok: false, status: 409, code: 'not_a_member', error: `the account «${acct.name || acct.id}» is not a member of pool "${pool.name || pool.id}"` };
+  }
+  const PM = require('./pool-marks.js').shared();
+  if (!PM) return { ok: false, status: 503, code: 'store_unwired', error: 'the pool marks are not wired on this hub — nothing changed' };
+  try { PM.setMark(be, conv, pool ? pool.id : null, { by: 'person' }); }
+  catch (e) { return { ok: false, status: (e && e.status) || 503, code: (e && e.code) || 'store_unread', error: `the mark was not saved (${String((e && e.message) || 'refused').slice(0, 160)}) — nothing changed` }; }
+  s._poolMark = pool ? { pool: pool.id } : null;
+  try { const prev = sessionMetaStore.readSessionMeta?.(s.sockName); if (prev && typeof prev === 'object') sessionMetaStore.writeSessionMeta?.(s.sockName, { ...prev, poolMark: s._poolMark }); } catch (e) { console.warn('[pool] the mark\'s mirror was not persisted:', e.message); }
+  console.log(`[pool] mark ${sid}: ${pool ? `in pool "${pool.name || pool.id}"` : 'stays on its account (no pool)'} — a person's press`);
+  return { ok: true, mark: s._poolMark };
+}
 function setConversationPin(sid, memberId, { by = 'user', now = Date.now(), quiet = false } = {}) {   // quiet: B-2083 unit B's one press says ONE notice for every pin it made
   const s = sid ? activeSessions.get(sid) : null;
   if (!s) return { ok: false, status: 404, code: 'no_session', error: 'no live session with that id' };
@@ -11578,6 +11608,7 @@ function maybeStopOnFallback(session, id, from, to) {
     placeUnplaced, fileUnplacedAsk, pushSealedOrders, // (lane pool-provider-latents, q-055 M2 / M1) an UNPLACED conversation's one decision + card; the device's orders
     setConversationPin, poolPinOf, // THE CONVERSATION'S PIN (2026-09-28): the ONE writer (behind POST /api/accounts/:poolId/pin) and the reader
     memberBoundPool, memberBoundPick, // B-4373 unit A: a member-bound pool (no link, no default) and its one decision, a new conversation's start
+    setConversationPoolMark, // B-4373 unit B: the pool mark's own person-only road (its home: src/server/pool-marks.js)
     gatherPlan, // "Move every conversation here now", judged per conversation before anything moves (verify r1)
     pinAllPlan, pinAll, clearPinsTo, // B-2083 unit B: the member row's one press (a pin per conversation through the one writer)
     memberRemoved, decideDefaultTarget, fallbackDefaultTarget, removalTargetFor, sweepNonMemberLinks, holdRemoved, _removedHoldOwed, // THE REMOVED-MEMBER WALL (2026-09-28): the one entry point, the default's decision (updatePool's chooser), the stale-link sweep every pool tick runs first

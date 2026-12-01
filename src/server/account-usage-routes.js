@@ -457,6 +457,9 @@ app.delete('/api/accounts/:id', (req, res) => {
       retryKept: AT.keptRetryAsked(req),   // B-e381 (r5260 / r5296): a PERSON's removal retries the other owed sign-in folders — this route alone asks it, and only for a person (a script's removal stays bare)
     }); } catch (e) { if (e && e.code === 'not-durable' && e.landingOwed) unlanded = e; else throw e; } // throws for unknown ids → only real (shape-safe) ids continue
     try { modelsDoor.forget(req.params.id); } catch { } // the models its CLI reported go with it (lane agy-models-report, E2)
+    // B-4373 unit B (主开发 r6902 law 2): a member-bound pool's OWN removal is the one road (beside the person's route) by which its marks
+    // leave their home — every «in pool X» naming it goes with it; a home that cannot be read keeps them, said (nothing lost)
+    if (_wasPool) { try { const n = require('./pool-marks.js').shared()?.dropPool(req.params.id); if (n) console.log(`[pool-marks] pool ${req.params.id} removed — ${n} conversation mark(s) left with it`); } catch (e) { console.warn(`[pool-marks] pool ${req.params.id} removed — its conversation marks were NOT dropped (${(e && e.code) || (e && e.message) || 'refused'}): they name a pool that is gone`); } }
     // (lane pool-provider-latents, q-055 M2) a conversation the deletion left UNPLACED (nobody of its provider left) is decided
     // NOW — onto its own provider when one can serve, else the owner's card — not at the pool's next tick
     if (typeof engine.maybePoolAutoSwitchForPool === 'function') for (const pid of accounts.unplacedPools()) { try { engine.maybePoolAutoSwitchForPool(pid, { force: true }); } catch { } }
@@ -699,6 +702,21 @@ app.post('/api/accounts/:poolId/fallback/move-back', (req, res) => {
     }
     const r = engine.fallbackMoveBack(poolId, sids);
     res.json({ ok: true, queued: (r && r.queued) || 0, already: (r && r.already) || 0, noModel: (r && r.noModel) || 0, lapsed: (r && r.lapsed) || 0, familyUnknown: (r && r.familyUnknown) || 0, otherRecord: (r && r.otherRecord) || 0 });   // (r3319 (5), r3338 (2) (4)) each reason a conversation could not move, counted   // (r3319 (5)) those whose first model is unknown: not queued, said why
+  } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
+});
+// B-4373 unit B (the memo's unit 3; 主开发 r6902): THE POOL MARK's OWN ROUTE — a person's press only (personVerdict: every bearer, an agent's,
+// a job's, an automation key, and another site refused); {sessionId, pool} with pool a pool id or null («Stay on this account»)
+app.post('/api/accounts/pool-mark', (req, res) => {
+  try {
+    const who = require('../routes/vault.js').personVerdict(req);
+    if (!who.ok) return res.status(who.status || 403).json({ ok: false, code: who.code || 'human_only', error: who.error || 'a person\'s press only' });
+    if (typeof engine.setConversationPoolMark !== 'function') return res.status(503).json({ ok: false, code: 'no_engine', error: 'pool engine unavailable' });
+    const b = req.body || {};
+    const sid = typeof b.sessionId === 'string' && /^[\w.:-]{1,120}$/.test(b.sessionId) ? b.sessionId : null;
+    if (!sid) return res.status(400).json({ ok: false, code: 'bad_session', error: 'name one live conversation (sessionId)' });
+    if (b.pool !== null && !(typeof b.pool === 'string' && /^pool-[0-9a-f]{6,32}$/.test(b.pool))) return res.status(400).json({ ok: false, code: 'bad_pool', error: 'pool: a pool id, or null to stay on this account' });
+    const r = engine.setConversationPoolMark(sid, b.pool);
+    res.status(r.ok ? 200 : (r.status || 400)).json(r);
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
 });
 app.post('/api/accounts/pool-cross/asks/:askId', (req, res) => {
