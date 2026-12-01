@@ -412,7 +412,7 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   reads = 0; const relTok = REL.birthToken(NOPID, { ...W, winBirth: birthOf({ [NOPID]: FT }) });
   ok(relSrc !== src && relTok === '' && reads === 0, `CONTROL (the release's road): a reader with no Windows branch records NO birth for a live Windows process ('${relTok}', ${reads} read) — every kill refused, said nowhere`);
   // the release's hub door, planted back (any answer read as stopped: `killed = true`), fails the door pin
-  const relDoor = editAnchor(WSH, "                try { outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe)); }", "                let killed = false;\n                try { await dm.killPipeSession(sidSafe); killed = true; }", 'src/ws-handler.js');
+  const relDoor = editAnchor(WSH, "                try { outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe)); }", "                let killed = false;\n                try { await dm.killPipeSession(sidSafe); killed = true; }", 'src/ws-handler.js');   // stale-pins: kept
   ok(relDoor !== WSH && !doorPin(relDoor), 'CONTROL (the release\'s hub): a Terminate that reads any answer as stopped fails the door pin');
   // r6796 (4) THE MISSING REDS: (a) ONE road compared with ITSELF, no tolerance — a read two ticks LOWER (the CIM road's measured
   // disagreement) is ANOTHER process; a judge with a ±2-tick window is RED
