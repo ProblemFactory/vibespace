@@ -262,9 +262,9 @@ if (realVersion) {
 // ── ⑦ THE CLASS: every device record through the door ──
 console.log('⑦ every device record goes through the door');
 {
-  const want = { 'src/agentd/agentd.js': 10, 'src/agentd/self-retire.js': 1, 'src/agentd/stream-mac.js': 2 };
+  const want = { 'src/agentd/agentd.js': 11, 'src/agentd/self-retire.js': 1, 'src/agentd/stream-mac.js': 2 };   // B-0bd4 U1 +1: the agent's own birth record (state/agentd.birth, r6740)
   const seen = Object.fromEntries(Object.keys(want).map((f) => [f, (src(f).match(/\bDFILE\.writeDurable\(/g) || []).length]));
-  ok(Object.keys(want).every((f) => seen[f] === want[f]), `the door's callers by file (${Object.entries(want).map(([f, n]) => `${path.basename(f)} ${n}`).join(' · ')}) — the 13 RECORDS; the rename census holds every other device rename`, seen);
+  ok(Object.keys(want).every((f) => seen[f] === want[f]), `the door's callers by file (${Object.entries(want).map(([f, n]) => `${path.basename(f)} ${n}`).join(' · ')}) — the 14 RECORDS; the rename census holds every other device rename`, seen);
   // THE CURSOR IS A CACHE (主开发 r4671): its commit asks no sync on any road — counted on the commit's own body
   const commitOf = (txt) => { const a = txt.indexOf('st.commit = (cur) => {'); if (a < 0) return null; const b = txt.indexOf('\n            };', a); return b > a ? txt.slice(a, b) : null; };
   const syncs = (body) => (body ? (body.match(/\b(?:fsyncSync|fdatasyncSync|fsync|fdatasync|writeDurable)\(/g) || []).length : -1);
