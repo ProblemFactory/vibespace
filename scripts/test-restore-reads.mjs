@@ -200,13 +200,15 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
   process.env.VIBESPACE_PROBE_CAP_MS = '200';
   const servedBy = (w) => { const st = { n: 0 }; w.on('message', (n) => { st.n = n; }); return st; };
   const LR = '    if (activeSessions.get(sockFile) !== listed || listed._exitAsked) return;';
+  // a scene of ONE survivor whose read no writer serves before its restore returns: out at ANY cap, so its cap is 100 ms (the time)
+  const restoreCapped = async (sc) => { const c = process.env.VIBESPACE_PROBE_CAP_MS; process.env.VIBESPACE_PROBE_CAP_MS = '100'; try { return await restore(sc); } finally { process.env.VIBESPACE_PROBE_CAP_MS = c; } };
   try {
     // A STOP WHILE LISTED, THEN ITS READ LANDS: never registered — its end in flight (the end awaits the process reader before the
     // listing leaves the live map: _exitAsked marked) and its end done (the listing gone)
     const stopScene = async (tag, mod, mark) => {
       const sc = sceneOf(tag, [{ fifo: true, buf: 'stopped while listed\n' }], { mod });
       const fifo = path.join(sc.BUF, sc.ids[0].id + '.json');
-      await restore(sc);
+      await restoreCapped(sc);
       const sock = sc.ids[0].sock, listed = sc.active.get(sock);
       if (listed) mark(sc, sock, listed);
       const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: 50, text: JSON.stringify({ pid: 801, childPid: 802 }) } });
@@ -233,7 +235,7 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
     const eioScene = async (tag, mod) => {
       const sc = sceneOf(tag, [{ fifo: true, buf: 'on a flaky mount\n' }], { mod });
       const fifo = path.join(sc.BUF, sc.ids[0].id + '.json'), sock = sc.ids[0].sock, sockPath = path.join(sc.SOCK, sock);
-      await restore(sc);
+      await restoreCapped(sc);
       const listed = sc.active.get(sock), st0 = fs.promises.stat, l0 = console.log, said = [];
       fs.promises.stat = async function (f, ...a) { if (typeof f === 'string' && f.endsWith(path.sep + sock)) { const e = new Error(`EIO: i/o error, stat '${f}'`); e.code = 'EIO'; throw e; } return st0.call(this, f, ...a); };
       console.log = (...a) => { said.push(a.map(String).join(' ')); };
@@ -313,7 +315,7 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
       const sc = sceneOf(tag, [{ fifo: true, buf: '{"type":"system","subtype":"init","apiKeySource":"ANTHROPIC_API_KEY"}\nlate on a slow disk\n', meta: { accountId: 'pool-1', createdAt: undefined } }], { mod, backfillMs: 0 });
       require(path.join(REPO, 'src/pool-pin-record.js')).write(path.dirname(sc.META), 'pool-1', sc.ids[0].sock, { memberId: 'member-2', at: 1793300000500, by: 'user' });
       const fifo = path.join(sc.BUF, sc.ids[0].id + '.json'), root = path.dirname(sc.META), bufDir = sc.BUF + path.sep;
-      await restore(sc);
+      await restoreCapped(sc);
       const listed = !!sc.active.get(sc.ids[0].sock);
       await until(() => sc.backfills.n > 0, 4000);   // the late billing write is the one AFTER the start's backfill (a fact, its witness)
       const real = {}, wait = new Int32Array(new SharedArrayBuffer(4));
