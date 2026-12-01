@@ -538,8 +538,28 @@ async function routeLegs(PMR, tag) {
     const [, g6] = await get('?session=s-agy');
     const [, g7] = await get('?backend=antigravity&account=agy-bbbbbbbbbbbb');
     leg('the menu = EXACTLY the reported rows, agy\'s order and labels, under the Default row — for that account and its running conversation; Custom… stays (open)',
-      gateOf(eq(g5.models.map((m) => [m.id, m.label]), [['', 'Default'], ...ROWS_155])) && g5.open === true && g5.report.source === 'reported' && g5.report.listedAt === T && verdictOf(eq(g6.models, g5.models)), g5.report);
-    leg('…per account: the other account still answers the shipped rows', gateOf(eq(g7.models.map((m) => m.id), ship)) && g7.report.source === 'shipped');
+      eq(g5.models.map((m) => [m.id, m.label]), [['', 'Default'], ...ROWS_155]) && g5.open === true && g5.report.source === 'reported' && g5.report.listedAt === T && eq(g6.models, g5.models), g5.report);
+    leg('…per account: the other account still answers the shipped rows', eq(g7.models.map((m) => m.id), ship) && g7.report.source === 'shipped');
+    // B-4373 unit B (the memo's unit 3): a MEMBER-BOUND pool's menu is the lists its signed-in members' CLIs already reported (held) — and its
+    // open / refresh ask NOBODY (no-report): a pooled key never reaches the door's ask, no `agy models` runs under a sign-in nobody picked
+    { const POOLX = 'pool-0a1b2c3d4e5f', was = { mb: accounts.memberBoundPool, pm: accounts.poolMembers, acc: ACC[POOLX] };
+      ACC[POOLX] = { id: POOLX, type: 'pooled', backend: 'antigravity', name: 'Team' };
+      accounts.memberBoundPool = (a) => !!a && a.id === POOLX; accounts.poolMembers = (id) => (id === POOLX ? [{ id: A }, { id: 'agy-bbbbbbbbbbbb' }] : []);
+      try {
+        const nP = calls().length, lP = listed.length;
+        const [, gp] = await get(`?backend=antigravity&account=${POOLX}`);
+        const [ops, op] = await post('/api/cli-models/open', { backend: 'antigravity', account: POOLX });
+        const [rfs, rf] = await post('/api/cli-models/refresh', { backend: 'antigravity', account: POOLX });
+        leg('B-4373 unit B: a member-bound pool\'s menu = its signed-in members\' HELD lists (A reported, the other none yet) — source held-members, nothing asked',
+          eq(gp.models.map((m) => [m.id, m.label]), [['', 'Default'], ...ROWS_155]) && gp.report.source === 'held-members' && gp.report.members === 1 && gp.report.account === POOLX && calls().length === nP, gp.report);
+        leg('B-4373 unit B: its open and its refresh answer no-report — a pooled key never reaches the door\'s ask (no listing, no call)',
+          ops === 400 && op.code === 'no-report' && rfs === 400 && rf.code === 'no-report' && calls().length === nP && listed.length === lP, { ops, op, rfs, rf });
+      } finally {
+        if (was.mb === undefined) delete accounts.memberBoundPool; else accounts.memberBoundPool = was.mb;
+        if (was.pm === undefined) delete accounts.poolMembers; else accounts.poolMembers = was.pm;
+        if (was.acc === undefined) delete ACC[POOLX]; else ACC[POOLX] = was.acc;
+      }
+    }
     // 10 openings against a signed-out account ⇒ ONE call
     setMode('signed-out');
     const nS = calls().length;
