@@ -75,7 +75,12 @@ if (memAvailGiB < NEED_GIB) { console.log(`REFUSED — ${memAvailGiB.toFixed(1)}
 
 // ── ONE minted root (scripts/hub-boot.mjs): the scratch worktree and the HOME; the conversations' folders lie OUTSIDE it (discovery
 // and the usage walk skip a «vs-» scratch folder — src/fixture-guard.js), removed by an exit listener registered before the mint ──
-const WORK = path.join(os.tmpdir(), `storm-work-${process.pid}`);
+// r7314 (3): made by mkdtemp (never a pid's name, never another run's folder). It stays OUTSIDE the minted root on purpose: every
+// path under the root is a «vs-» fixture path, and the hub skips such a project folder (src/session-store.js and
+// src/usage-walker.js through src/fixture-guard.js isFixtureProjectDir), so the boot would read less than a real hub does — the
+// reason test-boot-resume-shape keeps its folders outside too. It holds only the four empty project folders (every transcript lives
+// under the root's HOME); the exit listener removes it, and a SIGKILLed run leaves those four empty folders, counted by the gate.
+const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'storm-work-'));
 process.on('exit', () => { try { fs.rmSync(WORK, { recursive: true, force: true }); } catch { } });
 const root = mintRoot('storm');
 const wt = path.join(root, 'wt'), HOME = path.join(root, 'home'), OUT = path.join(root, 'out'), BIN = path.join(root, 'bin');
@@ -255,6 +260,11 @@ const REARM_LAST_MS = 20000;   // src/server/boot-restore.js: the second re-arm 
  *  attached by one page in ONE tick; → what happened, read off facts */
 async function storm(tag, { bound, line = null, set = 'all', marks: withMarks = true }) {
   const g = grow();
+  {   // r7314 (2): the sizes JUDGED, read back from the disk, never taken from the writer's own count
+    const short = [...convs.map((c) => [c.file, c.part === 'tail' ? MIB * 2 ** 20 : 2 ** 20]), ...helpers.map((hh) => [path.join(HOME, '.claude', 'projects', cwdDir(hh.c.cwd), hh.c.sid, 'subagents', `agent-${hh.agentId}.jsonl`), HELPER_MIB * 2 ** 20])]
+      .filter(([f, want]) => { try { return fs.statSync(f).size < want; } catch { return true; } });
+    ok(short.length === 0, `[${tag}] the sizes written, judged on the disk: every tail ≥ ${MIB} MiB, every parent ≥ 1 MiB, every helper transcript ≥ ${HELPER_MIB} MiB (${convs.length + helpers.length} files; ${short.length} short)`, short.slice(0, 3));
+  }
   console.log(`  [${tag}] written afresh: ${N} transcripts (${NT} tails × ${MIB} MiB, ${NH} parents × 1 MiB) ${g.mib} MiB and ${helpers.length} helper transcripts ${g.helperMib} MiB in ${g.ms} ms`);
   const marks = plantHelpers(withMarks);
   const ids = convs.filter((c) => c.id && (set === 'all' || (set === 'tails' ? c.part === 'tail' : c.part === 'parent'))).map((c) => c.id), k = ids.length;
@@ -266,14 +276,14 @@ async function storm(tag, { bound, line = null, set = 'all', marks: withMarks = 
   const up = await readyOrDead(h);
   let answers = [], helper = { bytes: 0, frames: 0 }, tAll = null, aliveAfter = null;
   let tRestore = null, heapBeforeTails = null;
-  let lostAt = null, weClose = false;   // the page's socket lost by the hub's death (not by our own close): the death's first sign here
+  let lostAt = null, lostSteps = null, weClose = false;   // the page's socket lost by the hub's death (not by our own close): the death's first sign here
   if (up) {
     // the restore's own line read BEFORE the page comes back: its moment, read here, is at or after the restore — so the window below
     // (that moment + 20 s) runs past both re-arm timers whatever the line's own second was
     step('the restore');
     for (const tEnd = Date.now() + 120000; !h.died && Date.now() < tEnd; await sleep(100)) if (/\[boot-restore\] \d+ survivor\(s\)/.test(h.log())) { tRestore = Date.now(); break; }
     const pg = await socket(); helper = pg.helper;
-    pg.ws.on('close', () => { if (!weClose && lostAt == null) lostAt = Date.now(); });   // a dead hub's socket closes before its exit is read
+    pg.ws.on('close', () => { if (!weClose && lostAt == null) { lostAt = Date.now(); lostSteps = steps.length; } });   // the steps taken at the loss, counted — never compared by the clock   // a dead hub's socket closes before its exit is read
     const attachAll = async (list) => { const tA = Date.now(); return (await Promise.race([Promise.all(list.map((id) => pg.attach(id).then((a) => ({ id, type: a.type, ms: Date.now() - tA })))), sleep(ANSWER_CEIL_MS).then(() => null)])) || [{ type: 'HARNESS' }]; };
     // THE ORDER, PLACED (r6998: the incident's 20 s held the tails' pile AND the helper pass together — 139 tails read over 30 s there,
     // a dozen in seconds here): the page's helper parents first (small transcripts: the windows the helper frames are told to), then
@@ -302,7 +312,7 @@ async function storm(tag, { bound, line = null, set = 'all', marks: withMarks = 
   const sign = signInOver(readJson(path.join(OUT, `login-${tag}.json`)), t0, died ? died.at : Date.now());
   const out = { tag, bound, line, set, k, marks, up, restoreSeen: tRestore != null, died, heapWords: HEAP_WORDS.test(log), heapLine: (log.split('\n').find((l) => HEAP_WORDS.test(l)) || '').slice(0, 200),
     attached: answers.filter((a) => a.type === 'attached').length, closed: answers.filter((a) => a.type === 'closed').length, harness: answers.some((a) => a.type === 'HARNESS'),
-    msToEnd: died ? died.at - t0 : (tAll ? tAll - t0 : null), diedIn: died ? steps.filter((x) => x.at <= Math.min(died.at, lostAt ?? Infinity)).pop().step : null, socketLostMs: lostAt == null ? null : lostAt - t0, fatalFrames: died ? fatalOf(log) : null, grownMs: g.ms, aliveAfter, peakMiB: Math.round(peak / 2 ** 20), heapPeakMiB: (() => { const hw = readJson(path.join(OUT, `heap-${tag}.json`)); return hw ? Math.round(hw.peak / 2 ** 20) : null; })(), heapBeforeTailsMiB: heapBeforeTails, heapLimitMiB: (() => { const hw = readJson(path.join(OUT, `heap-${tag}.json`)); return hw ? Math.round(hw.limit / 2 ** 20) : null; })(), core, helper, longestHoldS: longestHold(log), sign };
+    msToEnd: died ? died.at - t0 : (tAll ? tAll - t0 : null), diedIn: died ? (lostSteps != null ? steps[lostSteps - 1].step : steps.filter((x) => x.at <= died.at).pop().step) : null, socketLostMs: lostAt == null ? null : lostAt - t0, fatalFrames: died ? fatalOf(log) : null, grownMs: g.ms, aliveAfter, peakMiB: Math.round(peak / 2 ** 20), heapPeakMiB: (() => { const hw = readJson(path.join(OUT, `heap-${tag}.json`)); return hw ? Math.round(hw.peak / 2 ** 20) : null; })(), heapBeforeTailsMiB: heapBeforeTails, heapLimitMiB: (() => { const hw = readJson(path.join(OUT, `heap-${tag}.json`)); return hw ? Math.round(hw.limit / 2 ** 20) : null; })(), core, helper, longestHoldS: longestHold(log), sign };
   console.log(`  [${tag}] ${S(out)}`);
   if (died) {   // r7200 (1) / r7221: EVIDENCE FIRST — the dead hub's own log, printed, and the death's cause as it says it, reported
     const lines = log.split('\n'), lw = lastWords(lines), named = lines.slice(0, lw.at).filter((l) => NAMED_LINES.test(l));
@@ -329,13 +339,22 @@ if (LADDER) {
 // ── (a) THE SCENE FIRST (r7221): both parts, both seams as the tree ships them — the first start after growth, as every start is ──
 console.log('② (a) the scene: both parts, the load line and the helper watch as the tree ships them, the same bound');
 const sc = await storm('scene', { bound: BOUND_MB, set: 'all', marks: true });
-ok(!!(!sc.died && sc.up && sc.attached === sc.k && sc.aliveAfter === true && sc.sign.missed === 0),
-  `(a) THE SCENE — both parts, both seams on, under the same ${BOUND_MB} MB bound: ALIVE after every window answered and past both re-arm timers (${sc.attached} of ${sc.k} attached${sc.died ? `; DIED ${sc.died.signal || sc.died.code} at ${sc.msToEnd} ms${sc.heapWords ? ', the heap words' : ''}` : ''}), the sign-in page answering throughout (${sc.sign.missed} sample(s) missed of ${sc.sign.n}; worst ${sc.sign.worst} ms), peak ${sc.peakMiB} MiB`, sc);
+// r7314 (1): the sign-in clause never passes on NO samples — at least half the samples the start's length allows were answered
+const SIGN_FLOOR = Math.max(1, Math.floor(((sc.msToEnd || 0) - PROBE_TIMEOUT_MS) / SAMPLE_MS / 2));
+ok(!!(!sc.died && sc.up && sc.attached === sc.k && sc.aliveAfter === true && sc.sign.missed === 0 && sc.sign.answered >= SIGN_FLOOR),
+  `(a) THE SCENE — both parts, both seams on, under the same ${BOUND_MB} MB bound: ALIVE after every window answered and past both re-arm timers (${sc.attached} of ${sc.k} attached${sc.died ? `; DIED ${sc.died.signal || sc.died.code} at ${sc.msToEnd} ms${sc.heapWords ? ', the heap words' : ''}` : ''}), the sign-in page answering throughout (${sc.sign.answered} sample(s) answered, at least ${SIGN_FLOOR}; ${sc.sign.missed} missed of ${sc.sign.n}; worst ${sc.sign.worst} ms), peak ${sc.peakMiB} MiB`, sc);
 // ── (a) THE CONTROL: both parts on the release's road must die of the bound (the visible harm, read beside the green) ──
 console.log(`③ (a) the control: both parts, the release's road (VIBESPACE_LOAD_LINE=off), ${BOUND_MB} MB, every window at once`);
 const ctl = await storm('control', { bound: BOUND_MB, line: 'off', set: 'all', marks: true });
 ok(!!(ctl.died && ctl.died.signal === 'SIGABRT' && ctl.heapWords),
   `(a) CONTROL — both parts on the release's road: the hub DIES of its ${BOUND_MB} MB bound — the runtime's own end (signal SIGABRT, the shell's 134) and its own words in its log («${ctl.heapLine.slice(0, 90)}»), ${ctl.attached} of ${ctl.k} windows answered, at ${ctl.msToEnd} ms, peak ${ctl.peakMiB} MiB`, ctl);
+// r7314 (5): THE CONTROL's PLANT WITNESSED, without a product change, where the page can see it. VIBESPACE_HELPER_REARM=off: the
+// release's road re-arms every helper from offset 0 and tells the page its records — helper frames come — where the scene's
+// default road sends none. VIBESPACE_LOAD_LINE=off cannot be witnessed so: «off» prints no line (src/server/load-line.js says only
+// a malformed word), its state is read by no route, and the page's one sign of a waiting load (a queued attach-ack) comes every
+// ATTACH_ACK_MS = 10 s, longer than the scene's waits — said here, left (r7314: «if it cannot, say so and leave it»)
+ok(ctl.helper.frames > 0,   // the scene's count is REPORTED beside it, never judged here (the helper door is lane bl-chat-c's to judge)
+  `(a) the control's plant WITNESSED by the page: VIBESPACE_HELPER_REARM=off was read — the release's road re-armed the helpers from offset 0 (${ctl.helper.frames} helper frame(s) sent; reported beside it, the scene's default road sent ${sc.helper.frames}). VIBESPACE_LOAD_LINE=off has no witness the page can read (said in the suite)`, { control: ctl.helper, scene: sc.helper });
 // each part ALONE, on the same road and bound: judged alive past both re-arm timers (r6998: the death needs both)
 console.log('④ each part alone, the release\'s road, the same bound');
 const tl = await storm('tails', { bound: BOUND_MB, line: 'off', set: 'tails', marks: false });
