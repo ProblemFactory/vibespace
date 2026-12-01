@@ -580,7 +580,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     return said.length;
   };
   const nSaid = await interrupts(path.join(REPO, 'src/adapters/claude-code.js'));
-  const relFlag = CC.replace("        if (typeof opts.say === 'function') { session._secondStepSaid = true; try { opts.say(w); } catch { } }", "        session._secondStepSaid = true;\n        try { if (typeof opts.say === 'function') opts.say(w); } catch { }");   // stale-pins: kept — the U1 tip's order, put back by the control
+  const relFlag = editAnchor(CC, "        if (typeof opts.say === 'function') { session._secondStepSaid = true; try { opts.say(w); } catch { } }", "        session._secondStepSaid = true;\n        try { if (typeof opts.say === 'function') opts.say(w); } catch { }", 'src/adapters/claude-code.js');   // stale-pins: kept — the U1 tip's order, put back by the control
   const { mutantCopies: MC2 } = await import('./mutant-copy.mjs');
   const relPath = MC2('pid-identity-cc', REPO).write('src/adapters/claude-code.js', relFlag, 'the flag before the say');
   const nRel = await interrupts(relPath);

@@ -115,10 +115,10 @@ console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birt
     const read = () => ({ meta: JSON.parse(fs.readFileSync(path.join(dir, sid + '.json'), 'utf8')), out: fs.readFileSync(path.join(dir, sid + '.out'), 'utf8') });
     return { o, sid, signals, ticks, read, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
   };
-  const pMeta = { childPid: 4242, startedAt: Date.now() - 60000, cmd: ['claude'], startTime: 'p' + REL };
+  const pMeta = { childPid: 4242, startedAt: Date.now() - 60000, cmd: ['stand-in-cli'], startTime: 'p' + REL };
   const run = (src, relText) => {
     const S = scene(src, relText, pMeta);
-    const opened = S.o.open({ sid: S.sid, cmd: 'claude', args: [], cwd: '/', env: {} });
+    const opened = S.o.open({ sid: S.sid, cmd: 'stand-in-cli', args: [], cwd: '/', env: {} });   // an existing meta: nothing is spawned
     for (const t of S.ticks) t();   // the adopt watcher's poll, once
     const after = S.read(), alive = S.o.stat(S.sid).alive, k = S.o.kill(S.sid);
     const r = { opened, exited: after.meta.exited, crashed: !!after.meta.crashed, exitLines: (after.out.match(/_remote_exit/g) || []).length, alive, kill: k, outcome: PIreal.killAnswerOutcome(k), terms: S.signals.filter(([, s]) => s === 'SIGTERM').length };
@@ -141,7 +141,7 @@ console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birt
     check('RED CONTROL: the U1 tip\'s equality — the live release-born child is ended as a crash at the open, and a Terminate reads «recycled», told «stopped» with nothing signalled',
       rel !== AG && rs.crashed && rs.exited === 143 && rs.exitLines === 1 && ro.kill.why === 'recycled' && ro.outcome === 'stopped' && ro.terms === 0, JSON.stringify({ rs, ro }));
     // THE MINTING GUARD (the skeptic's should (2)): the adopt never writes a birth over one the spawn recorded «unread»
-    const mint = (src) => { const S = scene(src, REL, { childPid: 4343, startedAt: Date.now(), cmd: ['claude'], startTime: '', birth: 'unread' }); S.o._adopt(S.sid, S.read().meta); const m = S.read().meta; S.done(); return m; };
+    const mint = (src) => { const S = scene(src, REL, { childPid: 4343, startedAt: Date.now(), cmd: ['stand-in-cli'], startTime: '', birth: 'unread' }); S.o._adopt(S.sid, S.read().meta); const m = S.read().meta; S.done(); return m; };
     const kept = mint(AG), minted = mint(AG.replace("if (!m.startTime && m.birth !== 'unread') {", 'if (!m.startTime) {'));   // stale-pins: kept — the guard removed
     check('the adopt never MINTS a birth over one its spawn recorded «unread» (the record stays birthless: never signalled, never guessed later); RED: without the guard it writes the pid\'s start of now',
       kept.startTime === '' && kept.birth === 'unread' && minted.startTime === 'u' + CUTC, JSON.stringify({ kept, minted }));

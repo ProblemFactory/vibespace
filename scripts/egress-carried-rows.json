@@ -71,6 +71,7 @@
   "test-fleet-release-rights",
   "test-fold-posture",
   "test-fold-ux-pins",
+  "test-get-usage-parse",
   "test-gmail-sync",
   "test-inbox-window-ui-pins",
   "test-interface-backpressure",
