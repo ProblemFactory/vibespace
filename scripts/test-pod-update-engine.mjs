@@ -195,12 +195,12 @@ console.log('law 2: «at the target» is the generation\'s alone — read ONCE; 
   ok(same(await STAMP.readImageStamp({ file: good }), { version: '9.9.8' }), 'a stamp of the image\'s shape reads its version');
   const oat = fs.readFileSync(path.join(REPO, 'src/claude-oat-probe.js'), 'utf8');
   ok(STAMP.IMAGE_STAMP_PATH === '/usr/share/vibespace/image.json' && oat.includes(`fs.existsSync('${STAMP.IMAGE_STAMP_PATH}')`), 'THE TWIN (src/claude-oat-probe.js machineKind: existence only) names the same path as the one reader of its content');
-  const perStamp = engineMutant('      res.json(view());   // from memory; a read writes nothing', '      readStamp(); res.json(view());', 'stamp-at-every-read');
+  const perStamp = engineMutant('    res.json(view());   // from memory; a read writes nothing', '    readStamp(); res.json(view());', 'stamp-at-every-read');
   const r1 = await serve({ mod: perStamp });
   await r1.eng.ready;
   for (let i = 0; i < 5; i++) await r1.get();
   ok(r1.stamp.n === 6, `RED control: an engine that reads the stamp at every GET reads it ${r1.stamp.n} times`);
-  const guess = M.load(STAMP_REL, anchored(STAMP_SRC, "return code === 'ENOENT' ? { unknown: 'absent' } : { unknown: 'unreadable', code };", "return code === 'ENOENT' ? { version: '0.0.1' } : { unknown: 'unreadable', code };", 'enoent-is-a-version'), 'enoent-is-a-version');
+  const guess = M.load(STAMP_REL, anchored(STAMP_SRC, "    answer = code === 'ENOENT' ? { unknown: 'absent' } : { unknown: 'unreadable', code };", "    answer = code === 'ENOENT' ? { version: '0.0.1' } : { unknown: 'unreadable', code };", 'enoent-is-a-version'), 'enoent-is-a-version');
   ok('version' in (await guess.readImageStamp({ file: path.join(sd, 'none.json') })), 'RED control: a reader that takes ENOENT for a version answers a version for an absent stamp (the reader\'s row above bites)');
   // the generation never reaches an agent, and the hub's env list names it (test-architecture §113)
   const AE = require(path.join(REPO, 'src/agent-env.js'));
@@ -357,7 +357,7 @@ console.log('r6772 (b): the first-shown stamp — recorded by the hub, never by 
   const before = np.writer.flag();
   np.clock.t = 7000; np.presets.set(T);
   ok(before === null && np.writer.flag().firstShownAt === 7000 && (await np.get()).body.firstShownAt === 7000, 'not-placed starts no first-shown stamp (nothing is offered yet); the moment this release is staged and the notice asks, it stands', { before, after: np.writer.flag() });
-  const reads = engineMutant('      res.json(view());   // from memory; a read writes nothing', '      if (flag) { flag = { ...flag, firstShownAt: now() }; ask(); } res.json(view());', 'read-records');
+  const reads = engineMutant('    res.json(view());   // from memory; a read writes nothing', '    if (flag) { flag = { ...flag, firstShownAt: now() }; ask(); } res.json(view());', 'read-records');
   const red = await serve({ mod: reads });
   await red.eng.ready;
   red.clock.t = 6000; await red.get();
