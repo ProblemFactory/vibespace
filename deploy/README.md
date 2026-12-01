@@ -568,6 +568,22 @@ shows option 1 (its relay page is its own, above).
 
 <!-- oauth-setup:end -->
 
+## The update service (optional) — the fleet's pod self-update road
+
+A small service lets each person start the update of their own pod from a notice (row B-079b). Its files are in
+`deploy/fleet-release/`: the namespace, the service (`releaser.yaml`), its network rules and the admission fence
+(`admission.yaml`, with its proofs in `admission-proofs.md`). They are written in YAML's JSON form on purpose: the
+repository's suites read them with the runtime's own JSON parser.
+
+What it holds, said plainly:
+- ONE right, `patch` on the Deployments staged for one target, from the owner's open to the owner's close.
+- The admission fence narrows that right to «lift a prepared hold». The owner's command proves the fence on the real cluster
+  at every open, and refuses to start the service if a proof fails.
+- `close` scales the service to 0 AND deletes its Role and binding: that is the provable off.
+
+The service reads no Secret, creates and deletes nothing, runs no helm or kubectl and dials no pod. The names in these files
+are made up: the owner's commands write the real ones.
+
 ## App system — installed apps that survive a pod rebuild (optional)
 
 `--set appSystem.enabled=true` turns on App persistence Layer 1 (VibeSpace ≥

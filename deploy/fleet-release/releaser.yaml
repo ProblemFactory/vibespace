@@ -1,0 +1,180 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "v1",
+      "kind": "ServiceAccount",
+      "metadata": {
+        "name": "releaser",
+        "namespace": "rollout-system"
+      },
+      "automountServiceAccountToken": false
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "name": "releaser",
+        "namespace": "rollout-system",
+        "labels": {
+          "app.kubernetes.io/name": "releaser"
+        },
+        "annotations": {
+          "vibespace-probe": "none on purpose: the service has ONE route; if a probe is wanted it is the platform's own connection check on the port (tcpSocket), never a health route",
+          "vibespace-image": "the owner's command fills the image (a placeholder here, never a tag in the tree)"
+        }
+      },
+      "spec": {
+        "replicas": 0,
+        "selector": {
+          "matchLabels": {
+            "app.kubernetes.io/name": "releaser"
+          }
+        },
+        "strategy": {
+          "type": "Recreate"
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/name": "releaser"
+            }
+          },
+          "spec": {
+            "serviceAccountName": "releaser",
+            "automountServiceAccountToken": false,
+            "enableServiceLinks": false,
+            "securityContext": {
+              "runAsNonRoot": true,
+              "runAsUser": 65532,
+              "runAsGroup": 65532,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "containers": [
+              {
+                "name": "releaser",
+                "image": "OWNER-IMAGE-BY-DIGEST",
+                "command": [
+                  "node",
+                  "/opt/releaser/releaser.mjs"
+                ],
+                "ports": [
+                  {
+                    "name": "release",
+                    "containerPort": 8080,
+                    "protocol": "TCP"
+                  }
+                ],
+                "env": [
+                  {
+                    "name": "RELEASER_PORT",
+                    "value": "8080"
+                  }
+                ],
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "readOnlyRootFilesystem": true,
+                  "privileged": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  }
+                },
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "32Mi"
+                  },
+                  "limits": {
+                    "memory": "128Mi"
+                  }
+                },
+                "volumeMounts": [
+                  {
+                    "name": "code",
+                    "mountPath": "/opt/releaser",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "record",
+                    "mountPath": "/etc/release-record",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "credential",
+                    "mountPath": "/var/run/releaser",
+                    "readOnly": true
+                  }
+                ]
+              }
+            ],
+            "volumes": [
+              {
+                "name": "code",
+                "configMap": {
+                  "name": "releaser-code"
+                }
+              },
+              {
+                "name": "record",
+                "configMap": {
+                  "name": "release-record"
+                }
+              },
+              {
+                "name": "credential",
+                "projected": {
+                  "sources": [
+                    {
+                      "serviceAccountToken": {
+                        "path": "token",
+                        "expirationSeconds": 600
+                      }
+                    },
+                    {
+                      "configMap": {
+                        "name": "kube-root-ca.crt",
+                        "items": [
+                          {
+                            "key": "ca.crt",
+                            "path": "ca.crt"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "releaser",
+        "namespace": "rollout-system"
+      },
+      "spec": {
+        "clusterIP": "None",
+        "selector": {
+          "app.kubernetes.io/name": "releaser"
+        },
+        "ports": [
+          {
+            "name": "release",
+            "port": 8080,
+            "targetPort": 8080,
+            "protocol": "TCP"
+          }
+        ]
+      }
+    }
+  ]
+}

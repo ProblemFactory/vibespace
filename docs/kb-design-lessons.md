@@ -1353,3 +1353,23 @@ PURE src/lib/back-guard.js (bootStep, exitPlan, exitHop, backCostLoad, slowExit,
 
 ### Row: A delivery to an ENDED conversation — resumed only when how it ended allows it (the manager design's piece 7, 2026-11-17)
 A restart ended it ⇒ the delivery resumes it (one turn, through the one line, the limit and the spend probe first). Ended on purpose — by a person or an agent alike ⇒ only a job or schedule carrying the PERSON's grant resumes it; the grant is said once per job and holds (a choice per ending would be a daily card). Unknown ⇒ it waits. Every act added for the person comes with less-friction roads: a manager key holding the verb sets it for the person; the agent concerned PROPOSES it (a card, one press). Every wake is SEEN — one line in the window and the System row, never a For-you item per wake. PURE src/delivery-wake.js, ORCH src/server/delivery-wake.js ⇒ test-delivery-wake, test-delivery-wake-line; heavy test-deliveries-resume-hub.
+
+### Row: The fleet's release service — what the access rules do not bound, and what the fence adds (row B-079b K4, 主开发 r6839 / r6845, 2026-12-01)
+- **THE ONE RIGHT:** a Role in the users' namespace with ONE rule: apps / deployments / patch / the names STAGED for this target.
+  It is rendered from the same list as the service's record (src/fleet-release-plan.js rightsOf, which refuses zero names),
+  written by the owner's open and deleted by the owner's close. Between targets the service's identity holds nothing.
+- **WHAT RBAC DOES NOT BOUND, said plainly:**
+  - A rule matches verb, group, resource and name, never a field. By RBAC alone the holder may rewrite each named Deployment
+    WHOLE (any image, command, mount or replica count), and the chart's own needs (SYS_ADMIN, an Unconfined profile, a host
+    device for some releases) mean such a template can reach a node.
+  - A patch answers the whole object, so the holder READS each Deployment it releases. The chart takes credentials by
+    secretKeyRef, and that rule is load-bearing.
+  - No access rule ties a release to a person's yes: the signed request's check is the service's code.
+- **WHAT THE FENCE ADDS:** the admission policy `fleet-release-only` (failurePolicy Fail) admits from the service's identity ONLY
+  the flip of `paused` from true to false: the spec otherwise unchanged; the annotations, labels, owners and finalizers frozen.
+  - It is a hard precondition, proven on the real server at every open (P1 to P7, deploy/fleet-release/admission-proofs.md). If
+    a proof fails, there is no standing service, and the staged state is released by the owner's hand.
+  - Even proven, it bounds WHAT a release is, never WHEN: «every staged pod, once, with no yes» stays possible for as long as the
+    binding stands.
+- **THE PROVABLE OFF:** close scales the service to 0 AND deletes the binding and the Role. Scaling to zero alone removes the
+  running holder, not the right.

@@ -1,0 +1,90 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicy",
+      "metadata": {
+        "name": "fleet-release-only"
+      },
+      "spec": {
+        "failurePolicy": "Fail",
+        "matchConstraints": {
+          "resourceRules": [
+            {
+              "apiGroups": [
+                "apps"
+              ],
+              "apiVersions": [
+                "*"
+              ],
+              "operations": [
+                "UPDATE"
+              ],
+              "resources": [
+                "deployments"
+              ]
+            }
+          ]
+        },
+        "matchConditions": [
+          {
+            "name": "the-release-service",
+            "expression": "request.userInfo.username == 'system:serviceaccount:rollout-system:releaser' || 'system:serviceaccounts:rollout-system' in request.userInfo.groups"
+          }
+        ],
+        "validations": [
+          {
+            "expression": "has(oldObject.spec.paused) && oldObject.spec.paused == true",
+            "message": "only a held Deployment is released"
+          },
+          {
+            "expression": "!has(object.spec.paused) || object.spec.paused == false",
+            "message": "the release un-pauses"
+          },
+          {
+            "expression": "object.spec.all(k, k == 'paused' || (k in oldObject.spec && object.spec[k] == oldObject.spec[k])) && oldObject.spec.all(k, k == 'paused' || k in object.spec)",
+            "message": "nothing of the spec but paused changes"
+          },
+          {
+            "expression": "(has(object.metadata.annotations) ? object.metadata.annotations : {}) == (has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {})",
+            "message": "the annotations stay"
+          },
+          {
+            "expression": "(has(object.metadata.labels) ? object.metadata.labels : {}) == (has(oldObject.metadata.labels) ? oldObject.metadata.labels : {})",
+            "message": "the labels stay"
+          },
+          {
+            "expression": "(has(object.metadata.ownerReferences) ? object.metadata.ownerReferences : []) == (has(oldObject.metadata.ownerReferences) ? oldObject.metadata.ownerReferences : [])",
+            "message": "the owners stay"
+          },
+          {
+            "expression": "(has(object.metadata.finalizers) ? object.metadata.finalizers : []) == (has(oldObject.metadata.finalizers) ? oldObject.metadata.finalizers : [])",
+            "message": "the finalizers stay"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicyBinding",
+      "metadata": {
+        "name": "fleet-release-only"
+      },
+      "spec": {
+        "policyName": "fleet-release-only",
+        "validationActions": [
+          "Deny"
+        ],
+        "matchResources": {
+          "namespaceSelector": {
+            "matchLabels": {
+              "kubernetes.io/metadata.name": "fleet-users"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

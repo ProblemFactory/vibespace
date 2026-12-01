@@ -1,0 +1,157 @@
+#!/usr/bin/env node
+// THE FLEET's RELEASE SERVICE — the thin script (row B-079b, unit K4; 主开发 r6839 / r6845; the design memo of round 3).
+// ONE holder of the design's only standing right: patch, on the Deployments the owner STAGED for this target, from the owner's
+// open to the owner's close (the Role the owner's command renders through src/fleet-release-plan.js rightsOf). It loads the
+// wire (src/pod-release-wire.js) and the plan (src/fleet-release-plan.js) from its own folder — the owner's command copies
+// the three files into the `releaser-code` ConfigMap — so the pod's call and this check are ONE implementation.
+//
+// WHAT IT DOES, in order, for each request: ONE route (POST /v1/release; no health route: a probe is the platform's own
+// connection check on the port), a per-source limit, the 1 KiB cap, the record read fresh (fail closed: unreadable ⇒ no act),
+// the wire's check (the strict shape, the row's key BY THE NAME, the signature — before any field but the name is used), the
+// plan's decision, the ONE act (a PATCH over the runtime's https with the mounted token and CA read fresh at each call; 10 s;
+// no redirect; the answer's body never read), one closed-word log line AN ACT (a refused or unknown caller is a COUNT a minute).
+// WHAT IT NEVER DOES: a child process, helm, kubectl, a read of a Secret, create, delete, scale, get, a queue, a file written,
+// a dial of a pod. Nothing a pod said reaches the act's path or body, or a log line.
+import http from 'node:http';
+import https from 'node:https';
+import fs from 'node:fs';
+import nodeCrypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+/** the two PURE modules: beside this script when mounted from the code ConfigMap, else the tree's own src/ */
+const load = (name) => require(fs.existsSync(path.join(HERE, name)) ? path.join(HERE, name) : path.join(HERE, '..', '..', 'src', name));
+const W = load('pod-release-wire.js');
+const P = load('fleet-release-plan.js');
+
+export const DEFAULTS = Object.freeze({
+  port: 8080,
+  record: `/etc/release-record/${P.RECORD_KEY}`,
+  credential: '/var/run/releaser/token',   // the hand-declared projected token's file (read fresh at each act)
+  ca: '/var/run/releaser/ca.crt',
+  actMs: 10000,              // the act's own limit
+  headersMs: 5000,           // a request's headers, then its body: no slow trickle holds the holder
+  bodyMs: 5000,
+  perSource: Object.freeze({ burst: 5, everyMs: 2000 }),   // a token bucket per remote address
+});
+
+/** THE DEFAULT TRANSPORT — the runtime's https: the mounted CA, verification on, no redirect followed (https.request follows
+ *  none), the answer's body discarded unread; → the status, or null for no answer (a timeout, a cut, a refusal) */
+function httpsTransport({ host, port, method, path: p, headers, body, ca, timeoutMs }) {
+  return new Promise((resolve) => {
+    let done = false;
+    const end = (v) => { if (!done) { done = true; resolve(v); } };
+    let req;
+    try {
+      req = https.request({ host, port, method, path: p, headers, ca, rejectUnauthorized: true, agent: false, timeout: timeoutMs }, (res) => { const s = res.statusCode; res.resume(); res.on('end', () => end(s)); res.on('error', () => end(s)); });
+    } catch { end(null); return; }
+    req.on('timeout', () => { req.destroy(); end(null); });
+    req.on('error', () => end(null));
+    const cap = setTimeout(() => { req.destroy(); end(null); }, timeoutMs + 1000);
+    cap.unref();
+    req.end(body);
+  });
+}
+
+/** THE SERVICE — everything injected, so the heavy suite runs it in process against a stand-in API on the loopback:
+ *  env (the platform's address), files (the record, the token, the CA: read fresh), now, transport, log, crypto. */
+export function createReleaser({ env = process.env, opts = {}, readFile = (f) => fs.promises.readFile(f), now = () => Date.now(), transport = httpsTransport, log = (line) => process.stdout.write(line + '\n'), crypto = nodeCrypto } = {}) {
+  const o = { ...DEFAULTS, ...opts };
+  const host = String(env.KUBERNETES_SERVICE_HOST || ''), apiPort = Number(env.KUBERNETES_SERVICE_PORT || 0);
+  const memory = P.memoryOf();
+  const inflight = new Set();          // a row whose act is on the wire: a second ask meanwhile is told «maybe»
+  const buckets = new Map();           // remote address → { n, at }
+  const counts = new Map();            // a closed word → how many this minute (the refused, the unknown, the service's own)
+  let minute = 0;
+  const say = (word, rest = '') => { if (!P.LOG_WORDS.includes(word)) throw new TypeError('not a log word'); log(`${new Date(now()).toISOString()} ${word}${rest ? ' ' + rest : ''}`); };
+  /** a word that must not fill a disk: counted, said once a minute with its count */
+  const flush = () => { const m = Math.floor(now() / 60000); if (m === minute) return; for (const [w, n] of counts) say(w === 'refused' ? 'refused a minute' : w, String(n)); counts.clear(); minute = m; };
+  const count = (word) => { flush(); counts.set(word, (counts.get(word) || 0) + 1); };
+  const flusher = setInterval(flush, 60000);   // a quiet minute still says the last one's counts
+  flusher.unref();
+  const sourceOk = (addr) => {
+    const t = now(), b = buckets.get(addr) || { n: o.perSource.burst, at: t };
+    b.n = Math.min(o.perSource.burst, b.n + (t - b.at) / o.perSource.everyMs); b.at = t;
+    buckets.set(addr, b);
+    if (buckets.size > 10000) for (const k of buckets.keys()) { buckets.delete(k); if (buckets.size <= 5000) break; }
+    if (b.n < 1) return false;
+    b.n -= 1; return true;
+  };
+  const reply = (res, text) => { res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(text), 'Cache-Control': 'no-store', Connection: 'close' }); res.end(text); };
+  const NOT_KNOWN = W.buildReply({ state: 'refused', code: 'not-known' });
+  const PAUSED = W.buildReply({ state: 'refused', code: 'paused' });
+  const CLOSED = W.buildReply({ state: 'refused', code: 'closed' });
+  const MAYBE = W.buildReply({ state: 'maybe' });
+
+  async function handle(req, res, body) {
+    // r6845 (a) FAIL CLOSED AT EVERY ASK: the record read fresh — empty, unreadable, no namespace ⇒ no act
+    let text = null;
+    try { text = String(await readFile(o.record)); } catch { text = null; }
+    const rec = text === null ? { ok: false } : P.recordOf(text);
+    if (!rec.ok) { count('record unreadable'); return reply(res, PAUSED); }
+    const record = rec.record;
+    const shaped = W.shapeOf(body);
+    if (!shaped) { count('refused'); return reply(res, NOT_KNOWN); }
+    const proven = W.verifiedOf(shaped, { pubOf: (who) => { const r = P.rowOf(record, who); return r ? r.pub : null; }, crypto });
+    if (!proven.ok) { count('refused'); return reply(res, NOT_KNOWN); }
+    const d = P.decide(memory, record, proven, now());
+    if (d.reply) {
+      if (record.actUntil !== null && now() > record.actUntil) count('past the end: close me');
+      else count('refused');
+      return reply(res, d.reply);
+    }
+    const row = d.act;
+    if (inflight.has(row.who)) return reply(res, MAYBE);
+    // r6845 (a): no platform address or an unreadable credential ⇒ no act
+    if (!host || !(apiPort > 0)) { count('no platform address'); return reply(res, CLOSED); }
+    let token = null, ca = null;
+    try { token = String(await readFile(o.credential)).trim(); ca = await readFile(o.ca); } catch { token = null; }
+    if (!token || !ca) { count('credential unreadable'); return reply(res, CLOSED); }
+    const act = P.actOf(record, row);
+    inflight.add(row.who);
+    let status = null;
+    try {
+      status = await transport({ host, port: apiPort, method: act.method, path: act.path, body: act.body, ca, timeoutMs: o.actMs,
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': act.contentType, 'Content-Length': Buffer.byteLength(act.body), Accept: 'application/json' } });
+    } catch { status = null; } finally { inflight.delete(row.who); }
+    const a = P.afterAnswer(memory, record, row, Number.isInteger(status) ? status : null, now());
+    say(a.log, `${row.who} ${record.id}`);   // ONE line AN ACT: the record row's name (never the request's), the target, the word
+    return reply(res, a.reply);
+  }
+
+  // the platform's timeouts as the server's OWN options: its check of a slow header runs every `connectionsCheckingInterval` (the
+  // runtime's default is 30 s — a trickle would hold a socket that long)
+  const server = http.createServer({ headersTimeout: o.headersMs, requestTimeout: o.headersMs + o.bodyMs, connectionsCheckingInterval: Math.min(1000, o.headersMs), maxHeaderSize: 4096 }, (req, res) => {
+    if (req.method !== W.METHOD || req.url !== W.PATH) { count('refused'); res.writeHead(404, { 'Content-Length': 0, Connection: 'close' }); res.end(); return; }
+    if (!sourceOk(String(req.socket.remoteAddress || ''))) { count('refused'); req.socket.destroy(); return; }   // over the limit: no reply (the pod asks again)
+    const len = Number(req.headers['content-length']);
+    if (Number.isFinite(len) && len > W.REQUEST_MAX) { count('refused'); req.socket.destroy(); return; }
+    const parts = []; let size = 0, over = false;
+    const timer = setTimeout(() => { over = true; count('refused'); req.socket.destroy(); }, o.bodyMs);
+    timer.unref();
+    req.on('data', (c) => { if (over) return; size += c.length; if (size > W.REQUEST_MAX) { over = true; clearTimeout(timer); count('refused'); req.socket.destroy(); return; } parts.push(c); });
+    req.on('end', () => { clearTimeout(timer); if (over) return; handle(req, res, Buffer.concat(parts)).catch(() => { if (!res.headersSent) reply(res, MAYBE); }); });
+    req.on('error', () => { clearTimeout(timer); });
+  });
+  server.keepAliveTimeout = 1000;
+  // ONE request a connection (every reply closes it), so a connection has ONE absolute deadline: its headers, its body and its
+  // act, plus a second — a trickle that keeps sending a byte now and then is cut all the same (the heavy suite's trickled header)
+  server.on('connection', (sock) => { const t = setTimeout(() => sock.destroy(), o.headersMs + o.bodyMs + o.actMs + 1000); t.unref(); sock.on('close', () => clearTimeout(t)); });
+  // bytes the runtime's parser refuses (a body past its stated length, a broken header) are CUT with no reply — never the
+  // runtime's own 400 text, which is no word of the closed lists
+  server.on('clientError', (err, sock) => { count('refused'); sock.destroy(); });
+  server.maxHeadersCount = 20;
+  server.on('close', () => clearInterval(flusher));
+  return { server, memory, startOk: !!host && apiPort > 0 };
+}
+
+/** THE START: fail closed — no platform address in the environment ⇒ said, and the process ends (the owner's status shows it) */
+async function main() {
+  const r = createReleaser();
+  if (!r.startOk) { process.stdout.write(`${new Date().toISOString()} no platform address\n`); process.exit(1); }
+  r.server.listen(Number(process.env.RELEASER_PORT || DEFAULTS.port), () => process.stdout.write(`${new Date().toISOString()} started\n`));
+}
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) main();

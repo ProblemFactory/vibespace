@@ -560,6 +560,7 @@ src/pod-update-model.js (row B-079b U1, 主开发 r6762) — PURE: the fleet's p
 src/pod-release-wire.js (row B-079b K1, 主开发 r6837 / r6848) — PURE, requires nothing: the wire of a pod's signed call to the fleet's release service — six fields, the ONE signed line, the strict own-fields parse, the order, the 120 s window, the closed replies ⇒ kb-file-structure.md
 src/server/pod-update-engine.js (row B-079b U2) — ORCH: the hub's pod update — the generation read once (VIBESPACE_POD_GENERATION), data/pod-update.json via the store writer and the hold, GET /api/pod-update from memory, consent / withdraw (the flag on disk first), the push ⇒ kb-file-structure.md
 src/image-stamp.js (row B-079b U2) — SHARED: THE one reader of the image stamp's content (/usr/share/vibespace/image.json): one bounded async read → {version} | {unknown: why}; the owner's cross-check only; its twin claude-oat-probe machineKind asks existence only ⇒ kb-file-structure.md
+src/fleet-release-plan.js (row B-079b K4, 主开发 r6839 / r6845) — PURE (requires the wire only): the fleet's release service's decisions — the owner's record, the memo's order of checks, the ONE act from the record only, the closed replies, the Role from ONE list (never zero names) ⇒
 src/server/integration-store.js fleetRelayUrl (lane oauth-relay-one-source) — THE one reader of the fleet's relay page: fleet.json › env VIBESPACE_OAUTH_RELAY_URL (ONE release, said once at boot) › ''; the channels engine asks it ⇒ kb-file-structure.md
 src/consent-road.js relayOf (lane oauth-relay-one-source) · landingLang/landingUser (lane oauth-landing-words) — the fleet's page (`fleetRelayUrl()`) is the presets' fleet.json through the store, live; the landing in ONE language, the address as typed ⇒ kb-file-structure.md
 deploy/helm/vibespace-user presets.relayUrl (lane oauth-relay-one-source) — the relay page → the override Secret's `fleet` key (oauthRelayUrl = a one-release alias + NOTES WARNING); no env; Deployment identical with/without; test-helm-render L/N ⇒ kb-file-structure.md
@@ -18435,3 +18436,59 @@ Census rows:
 - src/hub-env-knobs.json;
 - test-architecture's SHARED list (src/image-stamp.js);
 - the loop census: the engine under lead('pod-update') (the interface), the stamp reader beside its twin (the conversation, r6772 (c)).
+### src/fleet-release-plan.js and deploy/fleet-release/ — THE FLEET's RELEASE SERVICE (row B-079b K4; 主开发 r6839 / r6845; design round 3)
+The ONE holder of the design's only standing right on a cluster: `patch` on the Deployments the owner STAGED for a target, from
+the owner's open to the owner's close. A pod whose person agreed calls it over the wire (src/pod-release-wire.js, K1). It
+checks which pod is asking, then lifts that pod's own hold, once a target. The pod holds no token and no API client.
+**THE PLAN (src/fleet-release-plan.js, PURE; it requires only the wire):**
+- `recordOf`: the owner's `release-record` (`{ v, ns, id, paused, rate?, actUntil?, rows: [{ who, deployment, pub }] }`),
+  strict. A refusal names its rule, and a record that does not parse releases nothing (r6845 (a)).
+- `decide`: for ONE request the wire proved, in the memo's order:
+  - the time (120 s, and newer than the last accepted for the row; the last is kept a safe whole number, r6867);
+  - the target's id;
+  - paused, then the end date (`actUntil` passed answers «closed», r6845 (b));
+  - released already for this id;
+  - the ceiling, counted over successful acts on the service's own clock.
+  The memory is keyed by the target's id: a new id, or a restart, starts it empty.
+- `actOf`: PATCH `/apis/apps/v1/namespaces/<record.ns>/deployments/<row.deployment>`, a JSON Patch of three operations built
+  from constants and the owner's record ONLY:
+  - test `/spec/paused` is true;
+  - test the built-for mark (`vibespace-built-for`, lane bl-jobs's chart string, escaped as a JSON Pointer token) is the
+    record's id;
+  - replace `/spec/paused` with false.
+  Nothing a pod said reaches the path, the body or a log line.
+- `afterAnswer`: maps the platform's answer to a closed reply:
+  - 200 «released»;
+  - no answer or a 5xx: «maybe», and the row is marked «sent, unknown» (its next ask sends again, and a 422 then is «maybe»
+    again, never «failed»);
+  - 422 «not-staged» (never retried); 404 «gone»; 429 «held»; 403, 401 and any other status «closed».
+- `rightsOf`: the Role (ONE rule: apps / deployments / patch / the staged names), its binding (one subject, its namespace
+  written out) and the record, from ONE list. Zero names are REFUSED by name: an empty `resourceNames` grants every
+  Deployment of the namespace.
+- `egressOf`: the network rule toward the cluster's API, both forms, from the owner's values (never in the tree).
+**THE SCRIPT (deploy/fleet-release/releaser.mjs):**
+- Zero dependencies. It loads the wire and the plan from its own mounted code folder, else the tree's src/.
+- ONE route, `POST /v1/release`. No health route: a probe would be the platform's own connection check on the port.
+- A per-source token bucket: a source over it is cut with no reply. Then the 1 KiB cap, and a header and body limit (the
+  server's own `connectionsCheckingInterval`).
+- The record is read fresh at each ask (fail closed). The wire's check comes before any field but the name is used. Every
+  unproven caller gets the SAME bytes.
+- The act goes over the runtime's https with the mounted token and CA read fresh at each act: verification on, no redirect,
+  the answer's body never read.
+- ONE closed-word log line an act (the time, the word, the RECORD row's name, the target). The refused callers, and the
+  service's own states («record unreadable», «past the end: close me», «no platform address», «credential unreadable»), are
+  a COUNT a minute (r6845 (d)).
+- What it never runs: a child process, helm, kubectl, a read of a Secret, a create, a delete, a scale, a get, a file write.
+**THE STANDING FILES (deploy/fleet-release/*.yaml, in YAML's JSON form on purpose; made-up names):**
+- the namespace;
+- the account, the Deployment at replicas 0 (non-root, read-only root, every capability dropped, one port, the hand-declared
+  projected token for 600 s with the cluster's CA, the record and the code as read-only ConfigMaps; the image a placeholder
+  the owner's command fills), and the headless Service;
+- the network rules: a default-deny, and ingress in ONE from-entry (the users' namespace AND the chart's label);
+- the admission policy `fleet-release-only` and its binding, with the proofs P1 to P7 beside them (admission-proofs.md).
+**THE GATES:**
+- scripts/test-fleet-release-plan.mjs (fast): the record, the decision's order, each answer, the act's bytes, the renderer, PURE.
+- scripts/test-fleet-release-rights.mjs (fast): the rights clause by clause over the renderer and the standing files; every
+  planted widening is red.
+- scripts/test-fleet-releaser.mjs (heavy): the script in process against a stand-in API on the loopback.
+- No lane, gate or suite calls a cluster.

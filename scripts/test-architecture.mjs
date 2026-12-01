@@ -254,6 +254,7 @@ const PURE = new Set(['src/heap-bound.js' /* INCIDENT H1 (lane bl-jobs, 主开�
   'src/preset-layers.js', // lane cluster-presets: the company presets' per-key merge (cluster < release override), the ONE parser of both preset JSON shapes, the value-free diff + the Integrations line's words — imports only the PURE registry (a row's label); the server reader and the bundle share it
   'src/pod-update-model.js', // row B-079b U1 (主开发 r6762): the fleet's pod update target, THE ONE state table, the read's body, the refusals and the flag file — imports nothing (preset-layers, the hub's engine, the page and the owner's round share it)
   'src/pod-release-wire.js', // row B-079b K1 (主开发 r6837 / r6848): the wire between a pod and the fleet's release service — the six fields, the ONE signed line, the strict own-fields parse, the order (the name, then the signature, then the rest), the window, the closed replies; requires nothing (the service's script loads the same one file)
+  'src/fleet-release-plan.js', // row B-079b K4 (主开发 r6839 / r6845): the fleet's release service's decisions — the owner's record, the decision in the memo's order, the ONE act from the record only, each platform answer's closed reply, the renderer of the Role / binding / record from ONE list (never zero names), egressOf; requires only the wire
   // login-session lifetime (2026-09-07): the claude harness descriptor reads the
   // credential file, this decides what the numbers MEAN; pool decisions + accounts
   // + the watcher all consume it, so it must stay dependency-free
