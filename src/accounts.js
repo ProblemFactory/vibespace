@@ -621,6 +621,11 @@ class AccountManager {
         // pool fields. Identity reads THROUGH the symlink via the member's
         // own auth reader; hot-switch support is the capability registry's
         // verdict (codex: 'impossible' — the client hides the toggle).
+        if (type === 'pooled' && this.memberBoundPool(a)) {
+          // B-4373 unit A: a member-bound pool has no folder and no current member — its row says whether any member is signed in
+          const signed = (this.poolMembers(a.id) || []).length > 0;
+          return { ...base, pooled: true, memberBound: true, facts: null, loggedIn: signed, email: null, subscriptionType: null, current: null, currentName: null, members: a.members || null, memberOptions: this.poolMembersShown(a.id), auto: true, priority: [], hot: false };
+        }
         if (type === 'pooled') {
           // B-360d: the KEPT facts of the pool's folder (its link and its current member's files, read off the loop) — no file here
           const d = this._displayOf(a);
@@ -841,6 +846,7 @@ class AccountManager {
   /** poolCurrent's display twin: the pool folder's link target, as the keeper read it */
   _poolCurrentShown(id) {
     const a = this.get(id); if (!a) return null;
+    if (this.memberBoundPool(a)) return null;   // B-4373: no link, no current member to show
     const d = this._displayOf(a);
     return d.state === 'read' && d.target && this.get(d.target) ? d.target : null;
   }
@@ -3063,9 +3069,14 @@ class AccountManager {
 
   // The real account a pool currently resolves to, read from the symlink
   // itself (the link IS the state — no second source of truth to drift).
+  /** B-4373 unit A (the memo's law (1)): a MEMBER-BOUND pool — a pool of a harness whose conversation lives in ONE account's own store
+   *  (backend-caps deriveMemberBound, derived, never hand-set). It has NO link and NO default member: nothing writes a link for it, its
+   *  «current» answers nobody, and a conversation started on it is bound to the REAL account its pick names (the pool rides as a mark). */
+  memberBoundPool(a) { try { return !!(a && this._acctType(a) === 'pooled' && capsOf(this._acctBackend(a) || 'claude').memberBound === true); } catch { return false; } }
   poolCurrent(id) {
     try {
       const a = this.get(id);
+      if (this.memberBoundPool(a)) return null;   // B-4373: a member-bound pool has no current member — it answers nobody
       const t = RR.readlink(this._poolLinkDir(a || { id }));
       const sub = path.basename(t);
       return this.get(sub) ? sub : null;
@@ -3329,6 +3340,9 @@ class AccountManager {
   setPoolTarget(id, subId, { sweepSessionLinks = false, skipSessKeys = null, why = 'pool-target' } = {}) {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'pooled') throw new Error('not a pooled account');
+    // B-4373 unit A: THE ONE LINK WRITER refuses a member-bound pool by name — every caller (the store's verbs, the engine's passes, the
+    // gather route) is fenced here at one place: no link ever lies over a per-account history
+    if (this.memberBoundPool(a)) throw Object.assign(new Error(`pool "${a.name}" starts each conversation on one of its own accounts — it has no current account to point at`), { code: 'member_bound' });
     const be = this._acctBackend(a) || 'claude';
     const target = this.get(subId);
     if (!target || this._acctType(target) !== 'subscription' || this._acctBackend(target) !== be) throw new Error(`not a ${be} subscription: ` + subId);
@@ -3389,6 +3403,7 @@ class AccountManager {
     this._save();
     const first = this.poolMembers(id)[0];
     if (!first) { this._state.accounts = this._state.accounts.filter((x) => x.id !== id); this._save(); throw new Error(`no logged-in ${this._credsOf(be).loginLabel} subscription to pool`); }
+    if (this.memberBoundPool(a)) { this._notify(); return { id, current: null }; }   // B-4373 unit A: a member-bound pool makes NO link
     this.setPoolTarget(id, first.id);
     this._notify();
     return { id, current: first.id };
@@ -3475,6 +3490,7 @@ class AccountManager {
     if (Array.isArray(a.priority) && a.priority.length) { const m = this.poolMembership(id); a.priority = a.priority.filter((x) => m.includes(x)); }
     } catch (e) { for (const k of Object.keys(a)) delete a[k]; Object.assign(a, was); throw e; }
     this._save();
+    if (this.memberBoundPool(a)) { this._notify(); return this.get(id); }   // B-4373 unit A: a member-bound pool is never re-pointed (it has no link)
     const cur = this.poolCurrent(id);
     // (a LAPSED member is no default either — verify r2 ①, the signed-out twin: every listed member lapsed ⇒ the default stays put)
     const list = this.poolMembers(id).filter((m) => this.serveStateOf(m.id)?.state !== 'lapsed');
@@ -3754,6 +3770,7 @@ class AccountManager {
     // to the first healthy member, exactly like the claude resolve branch.
     if (this._acctType(a) === 'pooled') {
       if (this._acctBackend(a) !== backend) throw new Error('not a ' + harnessOf(backend).label + ' account: ' + a.name);
+      if (this.memberBoundPool(a)) return this._resolveMemberBoundSpawn(a, backend, opts);   // B-4373 unit A: the member, never a link
       RR.forget(this._poolLinkDir(a)); // B-403e: the self-heal looks again before it re-points the pool default
       let cur = this.poolCurrent(id);
       if (cur) RR.forget(this._acctDir(backend, cur));
@@ -3784,6 +3801,23 @@ class AccountManager {
       // row (antigravity: a login we never read) ships nothing — refused above.
       remoteCreds: this._credsOf(backend).localOnly ? null : this._remoteCreds(backend, id, a),
     };
+  }
+
+  /** B-4373 unit A (the memo's units 1 and 2) — A NEW CONVERSATION ON A MEMBER-BOUND POOL starts on ONE real account: the engine's pick
+   *  (opts.chooseMember → { boundPick } — decideBoundStart over the signed-in members and the readings already held; a refusal by name
+   *  passes through). The answer IS that member as the account (its own folder; the spawn's account is a real account, never the pool's
+   *  id) with the pool as a MARK (`pool`: {id, name, pick}). A RESUME never picks: it lands on the account that holds the conversation,
+   *  before it reaches here (the create's account-bound seam) — one that still names the pool is refused by name. Nobody signed in, or
+   *  no engine wired: refused by name before anything spawns. */
+  _resolveMemberBoundSpawn(a, backend, opts = {}) {
+    const label = harnessOf(backend).label;
+    if (opts.resume) throw Object.assign(new Error(`a conversation of pool "${a.name}" is resumed on the ${label} account that holds it — never on the pool`), { code: 'pool_resume_member' });
+    const c = typeof opts.chooseMember === 'function' ? opts.chooseMember(a.id) : null;
+    if (c && typeof c === 'object' && c.refuse) throw Object.assign(new Error(c.refuse.message), { code: c.refuse.code || 'pool_no_member' });
+    const pick = c && typeof c === 'object' && c.boundPick ? c.boundPick : null;
+    const m = pick && typeof pick.member === 'string' && (this.poolMembers(a.id) || []).some((x) => x.id === pick.member) ? this.get(pick.member) : null;
+    if (!m) throw Object.assign(new Error(`pool "${a.name}" has no signed-in ${label} account to start a conversation on`), { code: 'pool_no_member' });
+    return { id: m.id, name: m.name, kind: backend + '-subscription', pool: { id: a.id, name: a.name, pick }, localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, m.id)), secret: null, remoteCreds: null };
   }
 
   // ── Add a CONSOLE account (its minted API key) WITHOUT nuking the global

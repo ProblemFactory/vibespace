@@ -192,6 +192,10 @@ const AGY_QUOTA = Object.freeze({
   ...NULL_QUOTA,
   predict: 'antigravity', // its prediction adapter, by name (src/harnesses/predict-adapters.js)
   signalFromStream: AGY_WALL.signalFromStream,
+  // THE LIMIT A MODEL SPENDS (B-4373 unit A, the memo's unit 1): the limit id agy's quota names for a model — its model GROUP
+  // ('Gemini Models' | 'Claude and GPT models', antigravity-wall modelGroupOf, the rule the stream's wall reads by); null = no
+  // known group (the pick then judges by the tightest limit, never a guess). Read by the member-bound pool's pick only
+  limitIdOf: (model) => AGY_WALL.modelGroupOf(model),
   onDemand: Object.freeze({ argv: AGY_USAGE.USAGE_ARGV, source: AGY_USAGE.USAGE_SOURCE, judge: AGY_USAGE.judgeUsageAnswer, cwdOf: (env) => path.join(env.HOME, LOGIN_CWD), onWallSignal: true, afterTurn: true }),
 });
 /** THE MODELS AGY REPORTS FOR AN ACCOUNT (lane agy-models-report, the owner 2026-11-10): `agy models` — MEASURED on agy 1.5.5:

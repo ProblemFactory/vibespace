@@ -4294,5 +4294,204 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   }
 }
 
+// ── B-4373 UNIT A: THE MEMBER-BOUND POOL (the coordinator's memo, its units 1 and 2 — r6755 / r6758) ─────────────────────────
+// (1) the two PURE decisions decideBoundStart / decideBoundMove by the memo's laws, each law with a RED copy; (2) «member-bound» DERIVED
+// (caps.pool AND accountBound), never hand-set; (3) the CLASS HUNT: a fixture harness that is pool AND account-bound, every store verb
+// (create, update, member removed, member signed out, spawn) and one engine tick — no path named pool-* ever exists under its subs
+// folder, the one link writer refuses, the pool's «current» answers nobody, the spawn's account is a real account with the pool as a
+// mark, no engine pass decides anything for it. RED: a store copy whose create makes the link — the hunt sees it.
+{
+  console.log('— B-4373 unit A: the member-bound pool');
+  const fsx = require('node:fs'), os = require('node:os');
+  const { AccountManager } = require(path.resolve('src/accounts.js'));
+  waitEverySave(AccountManager);
+  const { ClaudeCodeAdapter } = require(path.resolve('src/adapters/claude-code.js'));
+  const { scratch } = await import('./scratch.mjs');
+  const scr = scratch('bound-pool'); fsx.rmSync(scr, { recursive: true, force: true }); fsx.mkdirSync(scr, { recursive: true });
+  const APA = require(path.resolve('src/account-pool-auto.js'));
+  const QM = require(path.resolve('src/quota-model.js'));
+  const NOW = 1800000000;                    // s — the caller's clock
+  const AT = (NOW - 3 * 3600) * 1000;        // ms — a reading three hours old
+  const G = 'G models', Cg = 'C models';
+  const lim = (id, wins) => QM.makeLimit({ limitId: id, name: id, scope: 'model', source: 'cli-usage', fetchedAt: AT,
+    windows: wins.map(([kind, used, reset, at]) => QM.makeWindow({ kind, usedPct: used, resetsAt: reset, measuredAt: at == null ? AT : at })) });
+  const m = (id, ...limits) => ({ id, limits });
+  const S = (o) => APA.decideBoundStart({ nowSec: NOW, ...o });
+  const M = (o) => APA.decideBoundMove({ nowSec: NOW, ...o });
+  const wk = NOW + 3 * 86400, h5 = NOW + 2 * 3600;
+  // most room for the group, the age said; a tie keeps the members' order
+  const two = [m('A', lim(G, [['5h', 40, h5], ['7d', 30, wk]])), m('B', lim(G, [['5h', 10, h5], ['7d', 5, wk]]))];
+  let r = S({ members: two, limitId: G });
+  ck('unit A ① the most room for the group: B (90 % left), basis read, the reading\'s age named (readAt), the account that pays named', r.member === 'B' && r.basis === 'read' && r.pct === 90 && r.readAt === AT && r.liftsAt === null);
+  r = S({ members: [m('A', lim(G, [['7d', 20, wk]])), m('B', lim(G, [['7d', 20, wk]]))], limitId: G });
+  ck('unit A ② a tie keeps the members\' order (A before B)', r.member === 'A');
+  // a spent group never counts against the other group's conversation; an unknown limit is judged by the tightest
+  const groups = [m('A', lim(G, [['7d', 20, wk]]), lim(Cg, [['7d', 100, wk]])), m('B', lim(G, [['7d', 50, wk]]), lim(Cg, [['7d', 10, wk]]))];
+  r = S({ members: groups, limitId: G });
+  ck('unit A ③ A\'s spent C group does not count against a G conversation: A (80 %) is picked', r.member === 'A' && r.pct === 80 && r.basis === 'read');
+  r = S({ members: groups, limitId: null });
+  ck('unit A ④ the limit unknown: judged by the TIGHTEST limit — A is at its C limit, B answers with basis tightest (50 %)', r.member === 'B' && r.basis === 'tightest' && r.pct === 50);
+  // the classes: room, then unread, at-limit never while another has room or is unread
+  const mix = [m('U'), m('B', lim(G, [['7d', 95, wk]]))];
+  r = S({ members: mix, limitId: G });
+  ck('unit A ⑤ ROOM before UNREAD: B (5 % left) before U (no reading)', r.member === 'B' && r.basis === 'read');
+  r = S({ members: [m('U'), m('B', lim(G, [['7d', 100, wk]]))], limitId: G });
+  ck('unit A ⑥ an account AT ITS LIMIT is never answered while another is unread: U, basis unread, no reading age', r.member === 'U' && r.basis === 'unread' && r.readAt === null && r.pct === null);
+  // every account at its limit: the one whose limit lifts first, its lift named
+  r = S({ members: [m('A', lim(G, [['7d', 100, wk]])), m('B', lim(G, [['5h', 100, h5], ['7d', 60, wk]]))], limitId: G });
+  ck('unit A ⑦ EVERY account at its limit: the one whose limit lifts FIRST (B, at its 5-hour reset), basis all-at-limit, liftsAt named', r.member === 'B' && r.basis === 'all-at-limit' && r.liftsAt === h5);
+  // a standing wall keeps its account at-limit for the group until its reset — for THAT group only
+  r = S({ members: two.slice().reverse(), limitId: G, walls: [{ account: 'B', limitId: G, until: NOW + 600 }] });
+  ck('unit A ⑧ a STANDING WALL of B for G keeps B at its limit (its reading says 90 % left): A is picked', r.member === 'A');
+  r = S({ members: two, limitId: G, walls: [{ account: 'B', limitId: Cg, until: NOW + 600 }] });
+  ck('unit A ⑧b …a wall of the OTHER group does not: B stays the pick', r.member === 'B');
+  r = S({ members: two, limitId: G, walls: [{ account: 'B', limitId: G, until: NOW - 1 }] });
+  ck('unit A ⑧c …a wall whose reset has passed stands no more: B', r.member === 'B');
+  // an account the conversation LEFT at a wall is no candidate for it until that wall's reset, whatever a later reading says
+  r = S({ members: two, limitId: G, left: [{ account: 'B', until: NOW + 600 }] });
+  ck('unit A ⑨ an account the conversation LEFT at a wall is no candidate until that wall\'s reset (its reading says 90 %): A', r.member === 'A');
+  r = S({ members: [two[1]], limitId: G, left: [{ account: 'B', until: NOW + 600 }] });
+  ck('unit A ⑨b …not even as the last one: nobody left to answer (no-member)', r.member === null && r.basis === 'no-member');
+  ck('unit A ⑩ a PINNED conversation gets no answer (start and move)', S({ members: two, limitId: G, pinned: true }) === null && M({ members: two, limitId: G, pinned: true, from: 'A' }) === null);
+  // a window whose stated reset has PASSED with no reading since answers lifted-unread, never «read»
+  r = S({ members: [m('A', lim(G, [['7d', 100, NOW - 60]]))], limitId: G });
+  ck('unit A ⑪ a window whose stated reset PASSED with no reading since: basis lifted-unread (never «read»), counted full by the clock', r.member === 'A' && r.basis === 'lifted-unread' && r.pct === 100);
+  r = S({ members: [m('A', lim(G, [['5h', 10, h5, AT + 3600e3], ['7d', 20, wk, AT]]))], limitId: G });
+  ck('unit A ⑫ the age named is the OLDEST instant the pick rests on (the weekly window read before the 5-hour one)', r.readAt === AT);
+  ck('unit A ⑬ no member: basis no-member, nobody named', S({ members: [], limitId: G }).member === null);
+  let threw = null; try { APA.decideBoundStart({ members: two, limitId: G }); } catch (e) { threw = e; }
+  ck('unit A ⑭ the decision reads NO clock of its own: without the caller\'s nowSec it refuses (a TypeError), never Date.now()', threw instanceof TypeError);
+  // the move: never from, never at-limit, the first to lift named when nobody has room
+  r = M({ members: two, limitId: G, from: 'B' });
+  ck('unit A ⑮ the MOVE: the best OTHER account (A — never B, the one it is on)', r.member === 'A' && r.basis === 'read');
+  r = M({ members: [m('A', lim(G, [['7d', 100, wk]])), m('B', lim(G, [['5h', 100, h5]]))], limitId: G, from: 'C' });
+  ck('unit A ⑯ the MOVE when no other account has room: nobody, and the first to lift named (B at its 5-hour reset) — never an account at its limit', r.member === null && r.basis === 'none' && r.firstLift && r.firstLift.member === 'B' && r.firstLift.liftsAt === h5);
+  r = M({ members: two, limitId: G, from: 'A', left: [{ account: 'B', until: NOW + 600 }] });
+  ck('unit A ⑰ the MOVE never offers an account the conversation left at a wall before its reset', r.member === null);
+  // THE PICK READS ONLY WHAT IT IS HANDED: no file, no clock, no harness name, no vendor word
+  const apaSrc = fsx.readFileSync(path.resolve('src/account-pool-auto.js'), 'utf8');
+  const body = apaSrc.slice(apaSrc.indexOf('const secOf = (v)'), apaSrc.indexOf('module.exports = {\n  decideBoundStart'));
+  ck('unit A ⑱ the decisions\' text names no file call, no clock, no harness and no vendor word', body.length > 500 && !/\bfs\.|readFile|Date\.now|nowSecOf\(|antigravity|\bagy\b|Gemini|Google|codex|claude/i.test(body));
+  // REDS — each law's own copy
+  {
+    const { mutantCopies: mc } = await import('./mutant-copy.mjs');
+    const { anchored: an } = await import('./scratch.mjs');
+    const MU = mc('bound-pick', path.resolve('.'));
+    const red = (anchor, to, name) => MU.load('src/account-pool-auto.js', an(apaSrc, anchor, to, name), name);
+    const R1 = red("    if (fam && w.limitId && w.limitId !== fam) continue;   // a spent group never counts against the other group's conversation\n", '', 'a wall of any group counts');
+    ck('unit A RED ⑧b: a copy where a wall of ANY group counts — B\'s C wall takes B out of a G pick', R1.decideBoundStart({ nowSec: NOW, members: two, limitId: G, walls: [{ account: 'B', limitId: Cg, until: NOW + 600 }] }).member === 'A');
+    const R2 = red("    if (!m || typeof m.id !== 'string' || !m.id || m.id === except || gone.has(m.id)) return;", "    if (!m || typeof m.id !== 'string' || !m.id || m.id === except) return;", 'the left accounts ignored');
+    ck('unit A RED ⑨: a copy that forgets the accounts a conversation left — B is answered again before its wall\'s reset', R2.decideBoundStart({ nowSec: NOW, members: two, limitId: G, left: [{ account: 'B', until: NOW + 600 }] }).member === 'B');
+    const R3 = red("basis: x.lifted ? 'lifted-unread' : (limitId ? 'read' : 'tightest')", "basis: limitId ? 'read' : 'tightest'", 'a lifted window read as read');
+    ck('unit A RED ⑪: a copy that calls a lifted window «read»', R3.decideBoundStart({ nowSec: NOW, members: [m('A', lim(G, [['7d', 100, NOW - 60]]))], limitId: G }).basis === 'read');
+    const R4 = red("  if (unread.length) return boundAnswer(unread[0], lid);\n  if (atLimit.length) {", "  if (atLimit.length) {", 'unread never a candidate');
+    ck('unit A RED ⑥: a copy where an unread account is no candidate answers an account AT ITS LIMIT while one is unread', R4.decideBoundStart({ nowSec: NOW, members: [m('U'), m('B', lim(G, [['7d', 100, wk]]))], limitId: G }).member === 'B');
+  }
+  // «MEMBER-BOUND» IS DERIVED, NEVER HAND-SET
+  const BC = require(path.resolve('src/backend-caps.js'));
+  ck('unit A ⑲ member-bound is DERIVED (pool AND accountBound) for every shipped row — no shipped pool is member-bound while the caps say no pool',
+    Object.keys(BC.BACKEND_CAPS).every((id) => BC.capsOf(id).memberBound === BC.deriveMemberBound(BC.capsOf(id))) && BC.capsOf('antigravity').memberBound === false && BC.capsOf('codex').memberBound === false && BC.capsOf('claude').memberBound === false);
+  BC.contributeCaps('mb-handset', { pool: false, accountBound: true, memberBound: true });
+  ck('unit A ⑲b a row that HAND-SETS member-bound against its own pool row is derived over (false)', BC.capsOf('mb-handset').memberBound === false);
+  BC.contributeCaps('mb-handset', null);
+
+  // ── THE CLASS HUNT: a fixture harness that is pool AND account-bound ──
+  const H = require(path.resolve('src/harnesses'));
+  const { NULL_QUOTA } = require(path.resolve('src/harnesses/null-quota.js'));
+  const { BackendAdapter } = require(path.resolve('src/adapters/base.js'));
+  class MbAdapter extends BackendAdapter { buildSessionArgs() { return { cmd: 'mb-cli', args: [], env: {}, mode: 'terminal' }; } }
+  const SIGN = '.mb-signed-in', MBID = 'mbx-fixture';
+  if (!H.has(MBID)) H.register({
+    id: MBID, label: 'Member-bound fixture', kind: 'terminal', caps: { pool: true, accountBound: true, hotSwitch: 'unverified' },
+    Adapter: MbAdapter, adapterConfig: () => ({}), wrapper: null, Normalizer: null, store: { accountBound: true }, resume: null,
+    quota: { ...NULL_QUOTA, predict: { none: 'a fixture harness' }, limitIdOf: (x) => (/^g-/.test(String(x)) ? G : /^c-/.test(String(x)) ? Cg : null) },
+    creds: { subsDirName: 'mbx-subs', idPrefix: 'mbx', spawnForm: 'isolated-home', loginLabel: 'Fixture', defaultIdField: 'defaultMbxAccountId', localOnly: true, files: [], authFile: SIGN,
+      bumpFile: null, longLivedToken: false, supportsApiKeys: false, remoteSymlinks: {}, ensureTargets: [], probe: null, keychainSensitive: false, hostFactsKey: 'mbx', ledgerType: 'mbx-subscription', keyEnvVars: [],
+      sharedHome: () => os.tmpdir(), seedDir() { }, spawnEnv: (dir) => ({ HOME: dir }), loginCommand: (dir) => 'true ' + dir,
+      parseAuth: (dir) => ({ loggedIn: fsx.existsSync(path.join(dir, SIGN)) }), parseAuthFile: (f) => ({ loggedIn: fsx.existsSync(f) }),
+      displayFiles: (dir) => [{ path: path.join(dir, SIGN), stat: true }], machineStatus: () => ({ installed: false, loggedIn: null }) },
+  });
+  ck('unit A ⑳ the fixture harness is member-bound by DERIVATION (pool AND account-bound; it declares no member-bound row)', BC.capsOf(MBID).memberBound === true);
+  const mbWorld = (AM = AccountManager) => {
+    const root = fsx.mkdtempSync(path.join(scr, 'mb-')), dataDir = path.join(root, 'data');
+    const am = new AM({ dataDir });
+    const ids = ['Work', 'Home', 'Spare'].map((name) => am.createHomeSubscription(MBID, { name }).id);
+    for (const id of ids.slice(0, 2)) fsx.writeFileSync(path.join(dataDir, 'mbx-subs', id, SIGN), '1');
+    const cacheDir = path.join(dataDir, 'usage-cache'); fsx.mkdirSync(cacheDir, { recursive: true });
+    const W = require(path.resolve('src/usage-cache-write.js'));
+    const reading = (id, limits) => W.writeCacheObject({ cacheDir, key: id, obj: { backend: MBID, source: 'cli-usage' }, set: QM.makeLimitSet({ identity: id, fetchedAt: AT, source: 'cli-usage', limits }), measuredAt: AT, source: 'cli-usage', backend: MBID });
+    const sessions = new Map(), orders = [], notices = [];
+    const eng = require(path.resolve('src/server/usage-pool-engine.js')).create({
+      app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
+      wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t) => notices.push(t), serverSetting: () => undefined, getAccounts: () => am,
+      getHosts: () => ({ device: async () => ({ poolOrders: async (o) => { orders.push(o); }, ackPoolOrdersLog() { } }) }),
+      getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
+      getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow() { } }),
+      getQuotaProbe: () => null, getSessionMetaStore: () => null, getUserTodos: () => ({ add: () => ({ id: 'x' }), setStatus() { }, openItems: () => [], onStatus() { } }),
+    });
+    const poolPaths = () => { const out = []; for (const d of ['mbx-subs', 'pool-links']) { let l = []; try { l = fsx.readdirSync(path.join(dataDir, d)); } catch { l = []; } for (const n of l) if (/^pool-/.test(n)) out.push(d + '/' + n); } return out; };
+    return { root, dataDir, am, ids, eng, reading, poolPaths, orders, sessions };
+  };
+  const quietly = (f) => { const o = console.log, w = console.warn, lines = []; console.log = (...a) => lines.push(a.join(' ')); console.warn = (...a) => lines.push(a.join(' ')); try { return f(); } finally { console.log = o; console.warn = w; } };
+  const w = mbWorld();
+  const [Wk, Hm, Sp] = w.ids;
+  w.reading(Wk, [lim(G, [['7d', 70, wk]]), lim(Cg, [['7d', 10, wk]])]);
+  w.reading(Hm, [lim(G, [['7d', 20, wk]]), lim(Cg, [['7d', 100, wk]])]);
+  const P = quietly(() => w.am.createPool({ name: 'Team', backend: MBID })).id;
+  const hunt = (verb) => { const p = w.poolPaths(); ck(`unit A HUNT after ${verb}: no path named pool-* under the subs folder (nor a per-conversation link folder)`, p.length === 0); if (p.length) console.log('     found: ' + p.join(', ')); };
+  hunt('create');
+  ck('unit A ㉑ its «current» answers nobody, and its list row names no current member (member-bound, members kept)', w.am.poolCurrent(P) === null && (() => { const row = (w.am.list().accounts || []).find((a) => a.id === P); return !!row && row.memberBound === true && row.current === null && row.currentName === null && row.loggedIn === true; })());
+  let e1 = null; try { w.am.setPoolTarget(P, Wk); } catch (e) { e1 = e; }
+  ck('unit A ㉒ THE ONE LINK WRITER refuses a member-bound pool BY NAME (code member_bound, the pool named)', !!e1 && e1.code === 'member_bound' && /Team/.test(e1.message));
+  hunt('the link writer');
+  quietly(() => w.am.updatePool(P, { members: [Wk, Hm] })); hunt('update (members)');
+  quietly(() => w.am.updatePool(P, { members: [Hm, Wk, Sp] })); hunt('update (a signed-out member added)');
+  // the spawn: a real account, the pool a mark, never a pool id; the pick read from the held readings by the descriptor's limit
+  const spawn = (model) => quietly(() => w.am.resolveForSpawn(P, MBID, { chooseMember: (pid) => w.eng.poolChooserForModel(pid, { model, hinted: !model }) }));
+  let sp = spawn('g-pro');
+  ck('unit A ㉓ the SPAWN answers a REAL account (Home: 80 % of G left) with the pool as a mark — never the pool\'s id; its HOME is that account\'s own folder',
+    sp && sp.id === Hm && sp.kind === MBID + '-subscription' && sp.pool && sp.pool.id === P && sp.pool.pick && sp.pool.pick.basis === 'read' && sp.localEnv.HOME === path.join(w.dataDir, 'mbx-subs', Hm));
+  sp = spawn('c-max');
+  ck('unit A ㉔ …a C model is placed by the C group\'s room (Work: Home\'s C group is spent)', sp && sp.id === Wk && sp.pool.pick.pct === 90);
+  sp = spawn(null);
+  ck('unit A ㉕ …a model nobody named is judged by the TIGHTEST limit (Work: 30 % against Home\'s 0 %), basis tightest', sp && sp.id === Wk && sp.pool.pick.basis === 'tightest');
+  hunt('spawn');
+  let e2 = null; try { quietly(() => w.am.resolveForSpawn(P, MBID, { resume: true, chooseMember: (pid) => w.eng.poolChooserForModel(pid, { model: 'g-pro' }) })); } catch (e) { e2 = e; }
+  let e3 = null; try { quietly(() => w.am.resolveForSpawn(P, MBID, { chooseMember: (pid) => w.eng.poolChooserForModel(pid, { model: 'g-pro', resumeOf: '00000000-0000-4000-8000-000000000000' }) })); } catch (e) { e3 = e; }
+  ck('unit A ㉖ a RESUME never picks: refused by name at the store and at the chooser (pool_resume_member)', !!e2 && e2.code === 'pool_resume_member' && !!e3 && e3.code === 'pool_resume_member');
+  // one engine tick: no pass decides anything for it
+  quietly(() => w.eng.maybePoolAutoSwitchForPool(P, { force: true }));
+  try { await w.eng.pushSealedOrders(P); } catch { }
+  const mr = quietly(() => w.eng.memberRemoved(P, [Wk]));
+  ck('unit A ㉗ ONE ENGINE TICK decides nothing for it: no order to the device, the removed-member road moves nothing', w.orders.length === 0 && mr && !mr.defaultMoved && !mr.moved.length && !mr.restarted.length);
+  hunt('one engine tick');
+  // the store's member verbs: a member signed out, a member removed
+  fsx.unlinkSync(path.join(w.dataDir, 'mbx-subs', Hm, SIGN));
+  sp = spawn('g-pro');
+  ck('unit A ㉘ a member SIGNED OUT is never picked (Work starts, though Home read more room)', sp && sp.id === Wk);
+  hunt('member signed out');
+  quietly(() => w.am.remove(Wk, { chooseDefault: (p, f) => w.eng.decideDefaultTarget(p, f), chooseLink: (p, f, s) => w.eng.removalTargetFor(p, f, s) }));
+  hunt('member removed');
+  let e4 = null; try { spawn('g-pro'); } catch (e) { e4 = e; }
+  ck('unit A ㉙ nobody signed in: the start is REFUSED BY NAME before anything spawns (the pool named)', !!e4 && e4.code === 'pool_no_member' && /Team/.test(e4.message));
+  hunt('a refused start');
+  // RED: a store copy whose create makes the link — the hunt sees it
+  {
+    const { mutantCopies: mc } = await import('./mutant-copy.mjs');
+    const { anchored: an } = await import('./scratch.mjs');
+    const MU = mc('bound-store', path.resolve('.'));
+    const asrc = fsx.readFileSync(path.resolve('src/accounts.js'), 'utf8');
+    const Mod = MU.load('src/accounts.js', an(an(asrc, "    if (this.memberBoundPool(a)) { this._notify(); return { id, current: null }; }   // B-4373 unit A: a member-bound pool makes NO link\n", '', 'create makes the link'),
+      "    if (this.memberBoundPool(a)) throw Object.assign(new Error(`pool \"${a.name}\" starts each conversation on one of its own accounts — it has no current account to point at`), { code: 'member_bound' });", '', 'the link writer writes'), 'store-makes-link');
+    waitEverySave(Mod.AccountManager);
+    const wr = mbWorld(Mod.AccountManager);
+    quietly(() => wr.am.createPool({ name: 'Team', backend: MBID }));
+    ck('unit A RED (the hunt can fail): a store whose create makes the link leaves a pool-* path the hunt names', wr.poolPaths().length === 1);
+    fsx.rmSync(wr.root, { recursive: true, force: true });
+  }
+  fsx.rmSync(w.root, { recursive: true, force: true });
+  H.unregister(MBID);
+}
+
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

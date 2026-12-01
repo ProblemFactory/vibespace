@@ -59,7 +59,7 @@ function assertQuotaContract(id, quota, { full = true } = {}) {
   for (const fn of ['normalize', 'signalFromStream', 'classifyAuthFailure']) {
     if (typeof quota[fn] !== 'function') throw new Error(`harness '${id}': quota.${fn} must be a function`);
   }
-  for (const fn of ['readLive', 'settleLive', 'classifyServeFailure']) { // classifyServeFailure: a LAPSED subscription's closed census (2026-10-08) — optional, the engine asks with ?.
+  for (const fn of ['readLive', 'settleLive', 'classifyServeFailure', 'limitIdOf']) { // limitIdOf: the limit id a model spends (B-4373 unit A — the member-bound pool's pick), optional; classifyServeFailure: a LAPSED subscription's closed census (2026-10-08) — optional, the engine asks with ?.
     if (quota[fn] !== undefined && typeof quota[fn] !== 'function') throw new Error(`harness '${id}': quota.${fn} must be a function when declared`);
   }
   // THE PREDICTION ADAPTER (lane usage-predict pick 3): every harness declares `quota.predict` — its adapter's NAME (data), or

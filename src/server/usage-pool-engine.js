@@ -495,6 +495,7 @@ let _poolOrdersWarned = false; // warn once per boot, never per tick
 async function pushSealedOrders(poolId) {
   const a = accounts.get(poolId);
   if (!a || a.type !== 'pooled') return;
+  if (memberBoundPool(a)) return;   // B-4373 unit A: a member-bound pool has no link — the device is never ordered to re-point one
   const members = accounts.poolMembers(poolId);
   const pv = poolProviderOf(a); // (q-053 P0b / q-055 M1) THE provider reader of this pool's decisions — the order names it per path
   // (q-055 M2) a default a deletion left UNPLACED keeps ITS provider here too: the reflex never re-creates it on another one
@@ -1146,10 +1147,37 @@ function creditsMemberIds(members) {
 function noteCreditsParking(poolId, memberId, sentence, now) {
   serverNotice(`pool-credits-${poolId}-${memberId}-${Math.floor(now / (6 * 3600e3))}`, sentence, { level: 'warn' });
 }
+/** B-4373 unit A — is this a MEMBER-BOUND pool (backend-caps deriveMemberBound: no link, no default member)? No engine pass decides
+ *  anything for one: its only decision is a new conversation's start (memberBoundPick); its conversations are bound to real accounts. */
+function memberBoundPool(a) { try { return !!(a && a.type === 'pooled' && capsOf(a.backend || 'claude').memberBound === true); } catch { return false; } }
+/** B-4373 unit A — THE START's PICK on a member-bound pool: decideBoundStart (account-pool-auto, PURE) over the pool's signed-in members in
+ *  order (healthyPoolMembers) and the readings ALREADY HELD (each member's raw cache — its typed limits; a wall the stream named is one
+ *  of them, at 100 % until its reset); the model's limit from the descriptor's quota.limitIdOf (a model nobody named — `hinted` — is
+ *  judged by the tightest limit). No read is made for it. → the decision ({member, basis, pct, readAt, liftsAt}) | null (not such a pool) */
+function memberBoundPick(poolId, { model = null, hinted = false, now = Date.now() } = {}) {
+  const a = accounts.get(poolId);
+  if (!memberBoundPool(a)) return null;
+  let limitIdOf = null; try { limitIdOf = require('../harnesses').get(a.backend)?.quota?.limitIdOf || null; } catch { limitIdOf = null; }
+  let limitId = null; try { limitId = !hinted && model && typeof limitIdOf === 'function' ? (limitIdOf(model) || null) : null; } catch { limitId = null; }
+  const members = healthyPoolMembers(poolId).map((m) => { const r = readRawUsageCache(m.id); return { id: m.id, limits: r && Array.isArray(r.limits) ? r.limits : [] }; });
+  return require('../account-pool-auto.js').decideBoundStart({ members, limitId, walls: [], left: [], pinned: false, nowSec: nowSecOf(now) });
+}
 function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDefault = false, resumeOf = null } = {}) {
   try {
     const a = accounts.get(poolId);
     if (!a || a.type !== 'pooled') return null;
+    // B-4373 unit A: a MEMBER-BOUND pool's one decision — a NEW conversation's start, answered as { boundPick } (the store binds the
+    // conversation to that real account and keeps the pool as its mark); it has no default to place, no carry and no fallback; a resume
+    // never picks (it lands on the account that holds the conversation) — asked, it is refused by name
+    if (memberBoundPool(a)) {
+      const o = arguments[1] || {};
+      if (o.fallbackOnly || o.carryRecord || o.verdictOnly || forDefault) return null;
+      if (resumeOf) return { refuse: { code: 'pool_resume_member', message: `A conversation of pool "${a.name || poolId}" is resumed on the account that holds it — never on the pool.` } };
+      const pick = memberBoundPick(poolId, { model, hinted });
+      if (!pick || !pick.member) { console.log(`[pool] spawn on "${a.name || poolId}": refused — no signed-in member`); return { refuse: { code: 'pool_no_member', message: `Pool "${a.name || poolId}" has no signed-in account to start a conversation on.` } }; }
+      console.log(`[pool] spawn on "${a.name || poolId}": ${nameOf(pick.member)} (${pick.basis}${pick.pct != null ? `, ${Math.round(pick.pct)} % left` : ''}${pick.readAt ? `, read ${Math.max(0, Math.round((Date.now() - pick.readAt) / 60000))} min ago` : ''}${pick.liftsAt ? `, lifts ${new Date(pick.liftsAt * 1000).toISOString()}` : ''})`);
+      return { boundPick: pick };
+    }
     const fam = familyOfModel(model);
     const cur = accounts.poolCurrent(poolId);
     const base = poolReadCache(poolId);
@@ -10201,6 +10229,7 @@ function memberRemoved(poolId, removedIds, { why = 'removed-from-pool', rosters 
   try {
     const a = accounts.get(poolId);
     if (!a || a.type !== 'pooled') return out;
+    if (memberBoundPool(a)) return out;   // B-4373 unit A: a member-bound pool has no default and no conversation on its id — nothing to move
     const membership = poolMembershipOf(poolId);
     if (!membership) return out;
     // a member the pool STILL lists is never evicted, whatever the caller said
@@ -10444,6 +10473,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
     if (!poolId) return;
     const a = accounts.get(poolId);
     if (!a || a.type !== 'pooled' || !a.auto) return;
+    if (memberBoundPool(a)) return;   // B-4373 unit A: no engine pass decides anything for a member-bound pool (no default, no switch)
     if (_wholeLedger.holds()) return; // lane ledger-dedup-law r2: the estimate + dark-host pessimism below would read half the ledger — decided again at the warm's end
     const now = nowIn != null ? nowIn : Date.now(); // the pre-fire gate's ONE clock when it asks (pool-silent-members R4)
     // `force` passes this gate, which throttles per-RECORD kicks only. Six callers force it, each by design (B-403e's
@@ -10943,6 +10973,7 @@ function maybeStopOnFallback(session, id, from, to) {
     judgeFallbackReturns, fallbackBackTarget, fallbackBackVerdict, fallbackMoveBack, fallbackStatus, fallbackFactOf, tellFallbackFacts, _fbFactSig, fallbackMoveOf, _fbMovedRecently, FALLBACK_DWELL_MS, _fbDwell, sweepFallbackDwell, stampFallbackDwell, tellFallbackStatus, _fbStatusSig, // B-d578 F3a: coming back; F3b: the row's counts
     placeUnplaced, fileUnplacedAsk, pushSealedOrders, // (lane pool-provider-latents, q-055 M2 / M1) an UNPLACED conversation's one decision + card; the device's orders
     setConversationPin, poolPinOf, // THE CONVERSATION'S PIN (2026-09-28): the ONE writer (behind POST /api/accounts/:poolId/pin) and the reader
+    memberBoundPool, memberBoundPick, // B-4373 unit A: a member-bound pool (no link, no default) and its one decision, a new conversation's start
     gatherPlan, // "Move every conversation here now", judged per conversation before anything moves (verify r1)
     pinAllPlan, pinAll, clearPinsTo, // B-2083 unit B: the member row's one press (a pin per conversation through the one writer)
     memberRemoved, decideDefaultTarget, fallbackDefaultTarget, removalTargetFor, sweepNonMemberLinks, holdRemoved, _removedHoldOwed, // THE REMOVED-MEMBER WALL (2026-09-28): the one entry point, the default's decision (updatePool's chooser), the stale-link sweep every pool tick runs first

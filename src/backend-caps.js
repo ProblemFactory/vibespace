@@ -670,9 +670,15 @@ const BACKEND_CAPS = {
 // The verb tables above are DECLARATIONS; the booleans every existing consumer
 // reads are computed from them exactly once, here, so no call site can see a
 // row whose `steer` disagrees with its `queueVerbs`.
-for (const row of Object.values(BACKEND_CAPS)) row.inputModes = deriveInputModes(row.inputModes);
+/** «MEMBER-BOUND» (B-4373, the coordinator's memo law (1), r6755/r6758): a POOL of a harness whose conversation lives in ONE account's
+ *  own store (`accountBound` — the descriptor's store.accountBound, bound by test-dead-socket-keeps-chat-meta §10). Such a pool has NO
+ *  link and NO default member: a conversation started on it is bound to a REAL account (the pick) and carries the pool as a mark.
+ *  PURE, DERIVED once here for every row (the hub and the page load this one module, so both tiers read the same answer) — never
+ *  hand-set on a literal; test-harness-contract re-derives it both ways. */
+function deriveMemberBound(row) { return !!(row && row.pool === true && row.accountBound === true); }
+for (const row of Object.values(BACKEND_CAPS)) { row.inputModes = deriveInputModes(row.inputModes); row.memberBound = deriveMemberBound(row); }
 
-const NO_CAPS = Object.freeze({ resumeContinues: 'unread', sidecarFacts: NO_SIDECAR_FACTS, modelFacts: false, terminalOnly: false, oauthUsage: false, globalUsageKey: null, subagents: 'none', pool: false, hotSwitch: 'unverified', hotSwitchEvidence: null, promptCache: null, imageLimits: null, planC: false, sealedOrders: false, resetCredit: false, quotaProbe: null, scopedCapsOnDemand: false, fork: false, forkAtMessage: false, checkpoints: NO_CHECKPOINTS, review: false, renameWriteback: false, titleRecord: null, streamProtocol: null, worktree: NO_WORKTREE, peerDelivery: 'stash-only', compactEnd: null, inputModes: deriveInputModes({ queue: false, queueVerbs: [] }), turnState: null, inProgressTools: false, permissionRules: Object.freeze({ source: null, session: false, instance: false, liveVerb: false }), responseStyle: Object.freeze({ live: false, closed: true, values: Object.freeze([]) }), autoResume: NO_AUTO_RESUME, toolAllowlist: null });
+const NO_CAPS = Object.freeze({ memberBound: false, resumeContinues: 'unread', sidecarFacts: NO_SIDECAR_FACTS, modelFacts: false, terminalOnly: false, oauthUsage: false, globalUsageKey: null, subagents: 'none', pool: false, hotSwitch: 'unverified', hotSwitchEvidence: null, promptCache: null, imageLimits: null, planC: false, sealedOrders: false, resetCredit: false, quotaProbe: null, scopedCapsOnDemand: false, fork: false, forkAtMessage: false, checkpoints: NO_CHECKPOINTS, review: false, renameWriteback: false, titleRecord: null, streamProtocol: null, worktree: NO_WORKTREE, peerDelivery: 'stash-only', compactEnd: null, inputModes: deriveInputModes({ queue: false, queueVerbs: [] }), turnState: null, inProgressTools: false, permissionRules: Object.freeze({ source: null, session: false, instance: false, liveVerb: false }), responseStyle: Object.freeze({ live: false, closed: true, values: Object.freeze([]) }), autoResume: NO_AUTO_RESUME, toolAllowlist: null });
 
 // A CONTRIBUTED harness's row (src/harnesses/index.js register(), lane
 // dc-ws-create): the shipped table above stays the built-in truth; a register()ed
@@ -684,6 +690,7 @@ function contributeCaps(id, row) {
   if (!row) { CONTRIBUTED_CAPS.delete(id); return null; }
   const merged = { ...NO_CAPS, ...row };
   merged.inputModes = deriveInputModes(row.inputModes || NO_CAPS.inputModes);
+  merged.memberBound = deriveMemberBound(merged);   // B-4373: derived for a contributed row too — whatever it declared
   // B-437e: a contributed harness's rewind row stays OFF — the page has no road for it yet (no answer reader, no words);
   // checkpointsRowOf is the shape a row must have when one is opened for it
   merged.checkpoints = NO_CHECKPOINTS;
@@ -982,7 +989,7 @@ function doorCapsOf(inputModes, servedVerbs) {
 }
 
 module.exports = { SEND_DOOR_TABLE, sendDoors, doorCapsOf, BACKEND_CAPS, capsOf, imageLimitsOf, harnessOfRecord, SUBAGENT_VIEWS, subagentView, globalUsageKeyOf, oauthUsageAccount, contributeCaps, setVerifiedCap, QUEUE_VERBS, LEGACY_QUEUE_VERBS, deriveInputModes, notificationDelivery,
-  AUTO_RESUME_FORMS, NO_AUTO_RESUME, deriveAutoResume,
+  AUTO_RESUME_FORMS, NO_AUTO_RESUME, deriveAutoResume, deriveMemberBound,
   NO_WORKTREE, worktreeCaps, worktreeRefusal, worktreeSpawnArgs, worktreePick, worktreeLatchWrite,
   NO_CHECKPOINTS, checkpointsRowOf, CLAUDE_CHECKPOINTS,
   toolAllowlistCaps, toolAllowlistArgs };

@@ -478,6 +478,12 @@ export function terminalOnly(backend) {
 export function accountBound(backend) {
   return serverCapsOf(backend).accountBound === true;
 }
+/** Is a pool of this harness MEMBER-BOUND (B-4373 unit A — the memo's law (1))? The server's DERIVED row (backend-caps deriveMemberBound:
+ *  caps.pool AND accountBound), read off the same module the page bundles — never hand-set here. Such a pool has no link and no current
+ *  member: a conversation started on it is bound to one real account, the pool its mark. */
+export function memberBound(backend) {
+  return serverCapsOf(backend).memberBound === true;
+}
 /** Does this harness's server STATE the model facts (and re-pin a lock at the turn's end)? Its capability row (backend-caps
  *  `modelFacts`, lane fable-52-cli-321) — never whether a frame of facts has arrived yet (a bar before its first frame). */
 export function declaresModelFacts(backend) {

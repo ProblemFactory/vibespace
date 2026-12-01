@@ -94,7 +94,7 @@ function serveAfterFailure(prev, { why = '', now = Date.now(), fp = '' } = {}) {
 // the vendor state a spend" and gates `bucketRemaining`. Asking the deadline
 // predicate about the remaining made a fully FREE member read back as "no usage
 // data" — see the essay in quota-model.js.
-const { bucketCounts, bucketStatesSpend, RESET_GRACE_SEC, nowSecOf, resetLanded, memberProofState, windowDisplay } = require('./quota-model.js');
+const { bucketCounts, bucketStatesSpend, RESET_GRACE_SEC, nowSecOf, resetLanded, memberProofState, windowDisplay, remaining: limitRemaining, applicableLimits, spendingWindows, windowRemaining } = require('./quota-model.js');
 const { familyOfScopedBucket } = require('./model-family.js');
 const { observationText } = require('./cli-caps.js'); // PURE: lane cli-self-measure — what the hub's own check of a new CLI saw, in words
 const { capsOf } = require('./backend-caps.js'); // PURE: the harness row states its prompt-cache TTL (cacheTtlSecFor)
@@ -2188,7 +2188,96 @@ function conversationDisplayName(session, customNames, fallbackId = '') {
   return fallbackId || '';
 }
 
+// ── THE MEMBER-BOUND POOL's TWO DECISIONS (B-4373 unit A — the coordinator's memo, its unit 1; r6755 / r6758) ──────────────
+// A MEMBER-BOUND pool (backend-caps deriveMemberBound: a pool of a harness whose conversation lives in ONE account's own store) has
+// no link and no default member: a conversation starts on ONE real account and stays there until a person's press moves it. These
+// two decisions read ONLY what they are handed — no file, no clock but `nowSec`, no harness name, no vendor word. Per member:
+// quota-model `remaining(set, { family: limitId })`; a null `limitId` (the model's limit is not known) means the minimum over every
+// limit — judged by the tightest, never guessed.
+//   CLASSES  ROOM (a stated room above 0) · UNREAD (its reading states nothing for the limit) · AT LIMIT (no room left in a window
+//            of the limit, or a STANDING WALL of the account for that limit — any limit when the limit is unknown — until its reset)
+//   ORDER    most room first (a tie: the members' order), then UNREAD in the members' order; AT LIMIT never — unless every member
+//            is, then (the start only) the one whose limit lifts first
+//   BASIS    'read' · 'tightest' (the limit unknown) · 'unread' · 'lifted-unread' (a window it rests on had a stated reset that has
+//            PASSED with no reading since: never «read») · 'all-at-limit'
+// An account the conversation LEFT at a wall (`left`: [{account, until}]) is no candidate for THAT conversation until the reset that
+// wall stated, whatever a later reading says. A PINNED conversation (a named account, no pool mark) gets no answer. Every answer names
+// the account that would pay (`member`) and the age of the reading it rests on (`readAt`, ms — the OLDEST instant of its windows).
+const secOf = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? (n > 1e12 ? Math.floor(n / 1000) : n) : null; };
+const msOf = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+/** one member's class for one limit (see above) → { cls: 'room'|'unread'|'at-limit', pct, readAt, liftsAt (s|null), lifted } */
+function boundMemberFacts(m, { limitId = null, walls = [], nowSec }) {
+  const set = { limits: Array.isArray(m && m.limits) ? m.limits : [] };
+  const fam = typeof limitId === 'string' && limitId ? limitId : null;
+  let wallUntil = null;
+  for (const w of Array.isArray(walls) ? walls : []) {
+    if (!w || w.account !== m.id) continue;
+    if (fam && w.limitId && w.limitId !== fam) continue;   // a spent group never counts against the other group's conversation
+    const u = secOf(w.until);
+    if (u != null && u > nowSec && (wallUntil == null || u > wallUntil)) wallUntil = u;
+  }
+  let readAt = null, lifted = false, spentUntil = null, spentUnknown = false;
+  for (const l of applicableLimits(set, { family: fam })) {
+    for (const w of spendingWindows(l)) {
+      const at = msOf(w.measuredAt) != null ? msOf(w.measuredAt) : msOf(l.fetchedAt);
+      if (at != null && (readAt == null || at < readAt)) readAt = at;
+      const rs = secOf(w.resetsAt);
+      if (rs != null && rs <= nowSec) { lifted = true; continue; }
+      const rem = windowRemaining(w, nowSec);
+      if (rem != null && rem <= 0) { if (rs == null) spentUnknown = true; else if (spentUntil == null || rs > spentUntil) spentUntil = rs; }
+    }
+  }
+  let r = null; try { r = limitRemaining(set, { family: fam, nowSec }); } catch { r = null; }
+  if (wallUntil != null) return { cls: 'at-limit', pct: 0, readAt, liftsAt: spentUnknown ? null : Math.max(wallUntil, spentUntil || 0), lifted: false };
+  if (!r || !r.known) return { cls: 'unread', pct: null, readAt: null, liftsAt: null, lifted: false };
+  if (!(Number(r.remaining) > 0)) return { cls: 'at-limit', pct: 0, readAt, liftsAt: spentUnknown ? null : spentUntil, lifted: false };
+  return { cls: 'room', pct: Number(r.remaining), readAt, liftsAt: null, lifted };
+}
+function boundClasses({ members = [], limitId = null, walls = [], left = [], nowSec = null, except = null } = {}) {
+  const now = secOf(nowSec);
+  if (now == null) throw new TypeError('decideBoundStart / decideBoundMove: nowSec (the caller\'s clock) is required — the decision reads no clock of its own');
+  const gone = new Set((Array.isArray(left) ? left : []).filter((x) => x && typeof x.account === 'string' && (secOf(x.until) == null || secOf(x.until) > now)).map((x) => x.account));
+  const room = [], unread = [], atLimit = [];
+  (Array.isArray(members) ? members : []).forEach((m, i) => {
+    if (!m || typeof m.id !== 'string' || !m.id || m.id === except || gone.has(m.id)) return;
+    const f = boundMemberFacts(m, { limitId, walls, nowSec: now });
+    (f.cls === 'room' ? room : f.cls === 'unread' ? unread : atLimit).push({ id: m.id, i, ...f });
+  });
+  room.sort((a, b) => (b.pct - a.pct) || (a.i - b.i));
+  atLimit.sort((a, b) => ((a.liftsAt == null) - (b.liftsAt == null)) || ((a.liftsAt || 0) - (b.liftsAt || 0)) || (a.i - b.i));
+  return { room, unread, atLimit, now };
+}
+const boundAnswer = (x, limitId) => (x.cls === 'room'
+  ? { member: x.id, basis: x.lifted ? 'lifted-unread' : (limitId ? 'read' : 'tightest'), pct: x.pct, readAt: x.readAt, liftsAt: null }
+  : { member: x.id, basis: 'unread', pct: null, readAt: null, liftsAt: null });
+/** THE START (a new conversation on a member-bound pool). `members` = the pool's SIGNED-IN members in order, each {id, limits} (a typed
+ *  reading's limits as held); `limitId` = the descriptor's quota.limitIdOf(model) (null: unknown); `walls` = the standing walls
+ *  [{account, limitId, until s}]; `left` = the accounts this conversation left at a wall [{account, until s}]; `pinned`; `nowSec`.
+ *  → null (pinned) | { member, basis, pct, readAt, liftsAt } | { member: null, basis: 'no-member' } */
+function decideBoundStart({ members = [], limitId = null, walls = [], left = [], pinned = false, nowSec = null } = {}) {
+  if (pinned) return null;
+  const lid = typeof limitId === 'string' && limitId ? limitId : null;
+  const { room, unread, atLimit } = boundClasses({ members, limitId: lid, walls, left, nowSec });
+  if (room.length) return boundAnswer(room[0], lid);
+  if (unread.length) return boundAnswer(unread[0], lid);
+  if (atLimit.length) { const x = atLimit[0]; return { member: x.id, basis: 'all-at-limit', pct: 0, readAt: x.readAt, liftsAt: x.liftsAt }; }
+  return { member: null, basis: 'no-member', pct: null, readAt: null, liftsAt: null };
+}
+/** THE MOVE (a conversation of the pool met a limit on `from`): the best OTHER member — never `from`, never an account it left, never
+ *  one at its limit. Same inputs as the start, plus `from`. → null (pinned) | { member, basis, pct, readAt } |
+ *  { member: null, basis: 'none', firstLift: { member, liftsAt } | null } (no other account has room: the first of them to lift) */
+function decideBoundMove({ members = [], limitId = null, walls = [], left = [], pinned = false, from = null, nowSec = null } = {}) {
+  if (pinned) return null;
+  const lid = typeof limitId === 'string' && limitId ? limitId : null;
+  const { room, unread, atLimit } = boundClasses({ members, limitId: lid, walls, left, nowSec, except: from });
+  if (room.length) return boundAnswer(room[0], lid);
+  if (unread.length) return boundAnswer(unread[0], lid);
+  const first = atLimit.find((x) => x.liftsAt != null) || null;
+  return { member: null, basis: 'none', pct: null, readAt: null, liftsAt: null, firstLift: first ? { member: first.id, liftsAt: first.liftsAt } : null };
+}
+
 module.exports = {
+  decideBoundStart, decideBoundMove, // B-4373 unit A: the member-bound pool's two decisions (the memo's unit 1)
   wallDoor, evalGateOpen, EVAL_GATE_MS,
   quotaVerdict, nowSecOf, resetLanded, resetAtText, unplaceableText, poolCheckingNotice, namedMembersOf, conversationDisplayName, priorityOrder, priorityRankOf, decidePinnedPlacement, memberBills, soonestUsableMember, poolTiers, decideStart,
   CROSS_PROVIDER_MODES, crossProviderMode, providerKey, providerLabel, sameProvider, fallbackOnlyOf, resolveModel, servesModel, hotSwitchFor,

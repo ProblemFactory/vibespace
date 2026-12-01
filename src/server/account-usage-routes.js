@@ -582,12 +582,14 @@ app.post('/api/accounts/pool/:id/target', (req, res) => {
 // and the CALLER restarts the conversations it is handed (after its confirm).
 // It starts no turn. Answers {moved, skipped:{pinned, cannotServe:[{sid,name,why}]}, defaultMoved};
 // a member that can serve nothing here ⇒ 409 target_cannot_serve {why, until} (nothing moved).
+const MEMBER_BOUND_WORDS = (a) => `Pool "${(a && a.name) || 'the pool'}" starts each conversation on one of its own accounts and moves none — it has no current account to gather on and no pin`;   // B-4373 unit A
 app.post('/api/accounts/pool/:id/gather', (req, res) => {
   try {
     const id = req.params.id;
     if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
     const a = accounts.get(id);
     if (!a || a.type !== 'pooled') return res.status(400).json({ error: 'not a pooled account', code: 'not_pooled' });
+    if (accounts.memberBoundPool(a)) return res.status(409).json({ error: MEMBER_BOUND_WORDS(a), code: 'member_bound' });   // B-4373 unit A: refused by name, nothing judged or moved
     const memberId = String(req.body?.memberId || '');
     if (!(accounts.poolMembers(id) || []).some((m) => m.id === memberId)) {
       // THE REFUSAL NAMES THE WALL (lane pool-silent-members acceptance r2, claim 1 (f)): a member the pool LISTS but cannot
@@ -711,6 +713,7 @@ app.post('/api/accounts/:poolId/pin', (req, res) => {
     const poolId = String(req.params.poolId || '');
     const pa = accounts.get(poolId);
     if (!pa || pa.type !== 'pooled') return res.status(400).json({ error: 'not a pooled account', code: 'not_pooled' });
+    if (accounts.memberBoundPool(pa)) return res.status(409).json({ error: MEMBER_BOUND_WORDS(pa), code: 'member_bound' });   // B-4373 unit A: refused by name before anything is read
     const sid = typeof req.body?.sessionId === 'string' && /^[\w.:-]{1,120}$/.test(req.body.sessionId) ? req.body.sessionId : null;
     const s = sid ? activeSessions.get(sid) : null;
     if (!s) return res.status(404).json({ error: 'no live session with that id', code: 'no_session' });

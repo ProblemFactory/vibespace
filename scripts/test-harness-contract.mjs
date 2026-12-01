@@ -875,6 +875,35 @@ console.log('— auto-resume conformance (owner ruling 2026-09-08)');
     && reg.get('antigravity').quota.signalFromStream !== NULL_QUOTA.signalFromStream,
     'antigravity: a limit signal (the wall the stream names) and NO resume verb ⇒ derived never offered, never armed');
 
+  // B-4373 UNIT A (the coordinator's memo, law (1)): «MEMBER-BOUND» IS DERIVED — caps.pool AND accountBound (the descriptor's
+  // store.accountBound), never a hand-set row: re-derived here both ways (every registered row; a contributed row that hand-sets it
+  // against its own pool row is derived over; the literal table carries it nowhere but the honest default)
+  {
+    const BC = require(path.join(REPO, 'src/backend-caps.js'));
+    for (const id of reg.ids()) {
+      const h = reg.get(id), c = capsOf(id), want = c.pool === true && !!(h.store && h.store.accountBound === true);
+      ok(c.memberBound === want && BC.deriveMemberBound(c) === want && (c.accountBound === true) === !!(h.store && h.store.accountBound === true),
+        `${id}: caps.memberBound is DERIVED — pool (${c.pool}) AND its store's accountBound (${!!(h.store && h.store.accountBound)}) = ${want}`, String(c.memberBound));
+    }
+    BC.contributeCaps('mb-derive-a', { pool: true, accountBound: true });
+    BC.contributeCaps('mb-derive-b', { pool: false, accountBound: true, memberBound: true });
+    BC.contributeCaps('mb-derive-c', { pool: true, accountBound: false, memberBound: true });
+    ok(capsOf('mb-derive-a').memberBound === true && capsOf('mb-derive-b').memberBound === false && capsOf('mb-derive-c').memberBound === false,
+      'a contributed row is derived too: pool AND account-bound ⇒ member-bound; a hand-set true against either half is derived over (false)');
+    for (const x of ['mb-derive-a', 'mb-derive-b', 'mb-derive-c']) BC.contributeCaps(x, null);
+    const bcSrc = fs.readFileSync(path.join(REPO, 'src/backend-caps.js'), 'utf8');
+    ok((bcSrc.match(/\bmemberBound\s*:/g) || []).length === 1 && /NO_CAPS = Object\.freeze\(\{ memberBound: false,/.test(bcSrc),
+      'no shipped caps literal hand-sets memberBound (only the unknown row\'s honest false)');
+    ok(capsOf('nope-not-a-backend').memberBound === false, 'an unknown backend is never member-bound');
+    // the limit a model spends: an OPTIONAL quota hook the registry checks (a declared non-function is refused by name)
+    let refused = null;
+    try { reg.validate({ ...reg.get('opencode'), id: 'mb-limit-bad', quota: { ...NULL_QUOTA, predict: { none: 'x' }, limitIdOf: 'G models' } }, { full: false }); } catch (e) { refused = e; }
+    ok(!!refused && /quota\.limitIdOf must be a function/.test(refused.message), 'quota.limitIdOf: a declared non-function is refused at registration', refused && refused.message);
+    const agyQ = reg.get('antigravity').quota, AW = require(path.join(REPO, 'src/harnesses/antigravity-wall.js'));
+    ok(typeof agyQ.limitIdOf === 'function' && ['gemini-3-pro-high', 'claude-sonnet-4-6', 'gpt-5', 'mystery-model', null].every((x) => agyQ.limitIdOf(x) === AW.modelGroupOf(x))
+      && agyQ.limitIdOf('gemini-3-pro-high') === AW.GEMINI_GROUP && agyQ.limitIdOf('claude-sonnet-4-6') === AW.CLAUDE_GPT_GROUP && agyQ.limitIdOf('mystery-model') === null,
+      'antigravity: quota.limitIdOf IS the wall\'s modelGroupOf (one rule) — a model of no known group answers null, never a guess');
+  }
   // THE ON-DEMAND READ ON A WALL IS A DECLARED CAPABILITY (lane agy-wall-signal, the owner's ruling «A»): the door
   // (src/server/cli-usage-door.js) runs a harness's on-demand argv on a wall ONLY where its descriptor declares
   // `quota.onDemand.onWallSignal` — every registered harness asked through the REAL door with a counting spawn stub
