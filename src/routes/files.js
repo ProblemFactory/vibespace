@@ -1621,14 +1621,14 @@ const sameHostDoor = (from, to, move) => {
 };
 const tailOf = (t) => { const w = String(t || '').split('\n').map((l) => l.trim()).filter(Boolean).join(' · '); return w.length > 200 ? '…' + w.slice(-199) : w; };
 async function sameHostMerge(R, { from, to, move, op }) {
-  let dir; try { dir = (await R.fs.info(R.host, from)).isDirectory; } catch (e) { return { status: 400, body: { error: 'source not found: ' + e.message } }; }
+  let dir; try { dir = (await R.fs.info(R.host, from)).isDirectory; } catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: 'source not found: ' + e.message } }; }   // verify-r2: the code rides along
   if (!dir) {
     const part = `${to}${PARTIAL_SUFFIX}-${require('crypto').randomBytes(6).toString('hex')}`, folderThere = `if [ -d ${sqpm(to)} ] && [ ! -L ${sqpm(to)} ]; then echo ${sqm(move ? `${path.posix.basename(to)} is a folder, not a file — nothing was replaced` : `a folder stands at ${to}: a file is not copied over it`)} >&2; exit 3; fi`;   // fresh read 3 (S3): a move's refusal in this machine's words
     const linkDir = `{ [ ! -L ${sqpm(to)} ] || [ ! -d ${sqpm(to)} ] || rm -f -- ${sqpm(to)}; }`;   // fresh read 3 (S3): only a link naming a FOLDER removed first (mv would move INTO it); a link to a file is replaced by the rename itself
     const cmd = move ? `${folderThere}\n${linkDir} && mv -f -- ${sqpm(from)} ${sqpm(to)}`
       : `${SYNC_FILE}\n${folderThere}\n{ cp -p -- ${sqpm(from)} ${sqpm(part)} && sync_file ${sqpm(part)} && ${linkDir} && mv -f -- ${sqpm(part)} ${sqpm(to)}; } || { rm -f -- ${sqpm(part)}; exit 1; }`;
     try { await R.fs._run(R.host, `sh -c ${sqm(cmd)}`, { timeoutMs: 120000 }); return { status: 200, body: { success: true, dest: to } }; }
-    catch (e) { return { status: 400, body: { error: lastWords(e && e.message) || String(e) } }; }
+    catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: lastWords(e && e.message) || String(e) } }; }   // verify-r2: the code rides along
   }
   const base = path.posix.basename(from.replace(/\/+$/, '')), parent = path.posix.dirname(to);
   const ownFs = (q) => `{ [ "$(stat -L -c %d -- ${sqpm(q)} 2>/dev/null)" = "$(stat -L -c %d -- ${sqpm(parent)} 2>/dev/null)" ] || sync_tree ${sqpm(q)}; }`;
@@ -1656,7 +1656,7 @@ async function sameHostMerge(R, { from, to, move, op }) {
   if (srcFailed && [0, 4, 6].includes(code) && !stopped.cancelled) return { status: 400, body: withNotes({ error: `the source could not be read whole on that machine (${tailOf(err.replace(/VS-SRC-FAILED \d+/g, '')) || srcFailed[1]}); ${move ? 'the move kept its source' : 'what landed stays'}` }) };
   if (code !== 0) return { status: 400, body: withNotes({ error: stopped.cancelled ? `landed ${(/VS-MERGE (\d+) (\d+)/.exec(out) || [])[1] || '?'} of ${(/VS-MERGE (\d+) (\d+)/.exec(out) || [])[2] || '?'} in ${to}: cancelled` : [3, 4, 5, 6, 7].includes(code) ? mergeWordsOf(code, err.replace(/^VS-SRC-FAILED \d+$/gm, ''), out, to, tailOf) : 'the merge failed on that machine: ' + (tailOf(err) || code), ...stopped }) };
   if (move && notes.some((n) => n.code === 'stage_skipped')) notes.push({ code: 'source_kept', name: base, dest: to });
-  else if (move) { try { await R.fs.remove(R.host, from); } catch (e) { return { status: 400, body: withNotes({ error: `merged into ${to}, but the source could not be removed there: ${e.message}` }) }; } }
+  else if (move) { try { await R.fs.remove(R.host, from); } catch (e) { return { status: 400, body: withNotes({ ...fsErrorBody(e), error: `merged into ${to}, but the source could not be removed there: ${e.message}` }) }; } }   // verify-r2: the code rides along
   return { status: 200, body: withNotes({ success: true, dest: to }) };
 }
 

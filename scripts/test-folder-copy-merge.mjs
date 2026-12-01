@@ -748,9 +748,10 @@ try {
       return { seen, body: res.body, kids: (sc.s.kids || []).length, src: read(path.join(sc.src, 'x.txt')) === 'new x\n', dest: fs.existsSync(dest) };
     };
     const live = await run(FILES, 'early-cancel');
-    const LATE = anchored(anchored(anchored(FILES, "  if (op) op.holdsCancel = true;   // r6470 (1): held from the road's start", "  if (false) op.holdsCancel = true;   // r6470 (1): held from the road's start", 'the hold from the road\'s start'),
+    const LATE = anchored(anchored(anchored(anchored(FILES, "  if (op) op.holdsCancel = true;   // r6470 (1): held from the road's start", "  if (false) op.holdsCancel = true;   // r6470 (1): held from the road's start", 'the hold from the road\'s start'),
       "    if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was sent', cancelled: true });\n", "    if (op) op.holdsCancel = true;\n", 'the hold after the checks (the cure\'s tip)'),
-      "      if (op && op.cancelAsked) throw new Error('cancelled before anything was sent');   // a Cancel asked during the road's first checks (fresh read 2, M2): nothing started, the source kept\n", '', 'a Cancel asked during the road\'s first checks refused');   // RED: the hold after the checks and the checks' own refusal cut — round 3's late apply of that Cancel is gone (the refusal is in the same run as the starts: nothing to apply late)
+      "      if (op && op.cancelAsked) throw new Error('cancelled before anything was sent');   // a Cancel asked during the road's first checks (fresh read 2, M2): nothing started, the source kept\n", '', 'a Cancel asked during the road\'s first checks refused'),
+      /      if \(op && op\.cancelAsked\) throw new Error\('cancelled before anything was sent'\);   \/\/ a Cancel asked while THIS machine set up the destination[^\n]*\n/, '', 'the second check before the starts');   // RED: the hold after the checks and both checks' own refusals cut (the second guards every road before its starts) — round 3's late apply of that Cancel is gone (the refusal is in the same run as the starts: nothing to apply late)
     const red = await run(LATE, 'early-cancel-late');
     ok(live.seen === 'cancelled' && live.body && live.body.cancelled === true && !live.kids && live.src && !live.dest
       && red.seen === 'cancelled' && !red.src && red.dest,
