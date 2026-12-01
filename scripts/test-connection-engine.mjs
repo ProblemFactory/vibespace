@@ -207,7 +207,8 @@ function harness(routesModule, { on = true, engine }) {
   const Hoff = harness(CR, { on: false, engine: D.E });
   const ro = []; for (const k of KEYS) ro.push(await Hoff.call(k, PAGE));
   const off = await rig({ store, on: false }).E.signIn(id);
-  ok(ro.every((r) => r.statusCode === 409 && r.body.code === 'connections_off') && !off.ok && off.code === 'connections_off', '⑦ the switch off (its default): every press is connections_off, and the engine itself starts nothing', ro.map((r) => r.body && r.body.code));
+  // r6944: «Stop this sign-in» passes while off (it only ends what the hub holds) — with nothing running it says so by name
+  ok(ro[0].statusCode === 409 && ro[0].body.code === 'connections_off' && ro[1].statusCode === 409 && ro[1].body.code === 'connections_off' && ro[2].statusCode === 409 && ro[2].body.code === 'no_sign_in' && !off.ok && off.code === 'connections_off', '⑦ the switch off (its default): a check and a sign-in are connections_off and the engine itself starts nothing; Stop passes and, with nothing running, says no_sign_in', ro.map((r) => r.body && r.body.code));
   const mut = M.load('src/routes/connections.js', edit(read('src/routes/connections.js'), '    const why = WO.ownerPageWhy(req);\n', '    const why = null;\n', 'src/routes/connections.js'), 'ownerless');
   const rm0 = await harness(mut, { engine: D.E }).call('POST /api/connections/:id/check', BEARER);
   ok(rm0.statusCode !== 403, '⑦ RED: with the verdict line out of a copy of the routes, the bearer reaches the engine (the leg above can fail)', rm0.statusCode); }
@@ -232,7 +233,7 @@ console.log('⑨ r6944: an edit / a remove ends what runs · approved is never t
   clean();
   const idE = await declare('Stand-in edit');
   const RE = rig({ store }), callE = route(RE.E);
-  await RE.E.signIn(idE); await waits(RE, idE);
+  await RE.E.signIn(idE); await waits(RE, idE); await until(() => RE.E.live(idE).lines.length >= 1);   // a FACT: its SIGTERM handler stands (it prints after setting it)
   const lab = await callE('PUT /api/connections/:id', idE, { label: 'Stand-in edit, renamed' });
   const labKept = RE.E.live(idE).phase === 'waiting' && RE.E.live(idE).whyCode === null;
   const ed = await callE('PUT /api/connections/:id', idE, { verbs: { ...DECL.verbs, renew: ['standin-refresh', '--standin-other'] } });
