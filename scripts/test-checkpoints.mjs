@@ -37,6 +37,11 @@
 //      while a rewind is out a set, a clear and a resume are refused BY NAME (rewind-out, the seconds left) and NOTHING is written to
 //      the CLI; reading the goal is never stopped; free again once the rewind answers or its minute has passed; the page gives the
 //      typed /goal back into a free box and says why (the composer's and the view's own methods, lifted) — RED: the case unfenced
+//   §9 also (row B-437e's follow, 主开发 r6573 + r6799): the four silent refusals of the typing road answered BY NAME (the real ws case:
+//      one send-refused frame each; the page: the words back, the reason's sentence first, as text); words back ONCE (one refusal
+//      twice; the connection-lost road then a refusal); the caret only in the box the person is in; three pictures during an open
+//      edit wait out of the tray and come in when it closes; the edit cancelled after a stash; the three first-words lines — each
+//      with its red
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -854,13 +859,15 @@ say('— §9 the page\'s door');
       // stand-in door that takes the keys, over the scene's clock
       openClock: () => clock.now, PAGE_START: 0, lateFocus: (v) => { if (v && typeof v.focus === 'function') v.focus(); return true; },
       showToast: (m, o) => said.push([m, o && o.type]),
+      sendRefusedWords: new Function('t', 'return ' + (() => { const cv0 = read('src/lib/chat-view.js'), a = cv0.indexOf('function sendRefusedWords(m) {'); return cv0.slice(a, cv0.indexOf('\n}\n', a) + 2); })())(T),
       showConfirmDialog: (o) => { said.push(['confirm', o]); return view._yes === 'hold' ? new Promise((res) => { held = res; }) : Promise.resolve(view._yes); } });
   const reqs = [];
   const view = new V();
   // the real ChatInput.putBack, lifted, over a fake textarea
   // row B-437e (r6527): the refused words' landing is the Stop put-back's own (src/queue-putback.js); a draft save is recorded
   const QPB = require(path.join(REPO, 'src/queue-putback.js')), drafts = [];
-  const CI = lift('src/lib/chat-input.js', '  putBack(text) {', '  setDisconnected(disconnected) {', { landDraftPrepend: QPB.landDraftPrepend, PUTBACK_SEP: QPB.PUTBACK_SEP, saveDraft: (k, id, v) => drafts.push(v) });
+  const DOC = { activeElement: null };   // row B-437e's follow (r6573 (2)): the caret moves only in the box the person is in
+  const CI = lift('src/lib/chat-input.js', '  putBack(text) {', '  setDisconnected(disconnected) {', { landDraftPrepend: QPB.landDraftPrepend, PUTBACK_SEP: QPB.PUTBACK_SEP, saveDraft: (k, id, v) => drafts.push(v), document: DOC });
   const box = new CI(); box._textarea = { value: '', dispatchEvent() { } }; box.isStreaming = false; box.focus = () => { };
   Object.assign(view, { sessionId: 'sess-1', _readOnly: false, _disposed: false, _yes: true, _chatInput: box,
     _getSessionIds: () => ({ backend: 'claude' }),
@@ -1047,7 +1054,9 @@ say('— §9 the page\'s door');
   // every typed character kept, the caret on the person's own text, one save
   box._textarea = { value: 'typing', selectionStart: 3, selectionEnd: 6, dispatchEvent() { }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; } };
   box._sentAwaiting.set('m7', { text: 'other', attachments: [] }); said.length = 0; drafts.length = 0;
+  DOC.activeElement = box._textarea;   // the person is in the box (r6573 (2): the caret moves only there)
   view._giveRefusedBack({ code: 'rewind-out', msgId: 'm7', left: 7 });
+  DOC.activeElement = null;
   if (box._textarea.value !== 'other\n\ntyping' || box._textarea.selectionStart !== 10 || box._textarea.selectionEnd !== 13 || drafts[drafts.length - 1] !== 'other\n\ntyping'
     || !said.some((x) => /^A rewind is on its way — your message was not sent; it is back in the box, in front of what you typed since\. Send it after the rewind answers \(in 7 s at the latest\)/.test(x[0]))) bad.push('view:a-refused-send-goes-in-front-of-new-typing');
   // its RED CONTROL: the release's road (putBack alone — an occupied box answers «kept»): the refused words are gone
@@ -1085,6 +1094,77 @@ say('— §9 the page\'s door');
   box._textarea.value = ''; box._sentAwaiting.set('mR2', { text: 'again', attachments: [] }); said.length = 0;
   if (view._giveRefusedBack({ code: 'input-rejected', msgId: null }) !== null || box._textarea.value !== '' || said.length) bad.push('view:RED CONTROL the release\'s frame (no id) gave something back — the leg above proves nothing');
   box._sentAwaiting.delete('mR2');
+  // ── row B-437e's follow (主开发 r6573 + r6799): the four silent refusals by name; words once; the caret; pictures during an edit ──
+  {
+    const CIT = read('src/lib/chat-input.js'), CVT = read('src/lib/chat-view.js'), WST = read('src/ws-handler.js');
+    const sl = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a + 1); if (a < 0 || b < 0) throw new Error('lift: ' + from.trim()); return src.slice(a, b); };
+    const liftText = (text, from, to, deps) => { const names = Object.keys(deps); return new Function(...names, `return class { ${sl(text, from, to)} }`)(...names.map((k) => deps[k])); };
+    const ciDeps = { landDraftPrepend: QPB.landDraftPrepend, PUTBACK_SEP: QPB.PUTBACK_SEP, saveDraft: (k, id, v) => drafts.push(v), document: DOC };
+    const fresh = (Cls = CI, value = '') => { const b = new Cls(); b._textarea = { value, selectionStart: 3, selectionEnd: 6, dispatchEvent() { }, setSelectionRange(a, c) { this.selectionStart = a; this.selectionEnd = c; } }; b._attachments = []; b._renderAttachments = () => { }; b._sentAwaiting = new Map(); return b; };
+    // (4) THE HUB's FRAME: the chat-input case of src/ws-handler.js, lifted — each of the four answers ONE `send-refused` frame, scoped, by name
+    const liftCase = (src) => { const a = src.indexOf("        case 'chat-input': {"), b = src.indexOf("\n        // Auto-continue-after-limit", a); if (a < 0 || b < 0) throw new Error('lift: the chat-input case'); return new Function('data', 'ws', 'sendUserInput', `switch (data.type) {\n${src.slice(a, b)}\n}`); };
+    const frames = (caseFn, code) => { const out = []; caseFn({ type: 'chat-input', sessionId: 's-9', text: 'hi', msgId: 'mF' }, { send: (x) => out.push(JSON.parse(x)) }, () => ({ ok: false, code, error: `the hub's words for ${code}` })); return out; };
+    const CODES = ['no_session', 'not_chat', 'attach_failed', 'send_failed'];
+    const liveCase = liftCase(WST), fr = CODES.map((c) => [c, frames(liveCase, c)]);
+    ok(fr.every(([c, f]) => f.length === 1 && f[0].type === 'error' && f[0].code === 'send-refused' && f[0].scope === 'action' && f[0].reason === c && f[0].msgId === 'mF' && f[0].error === `the hub's words for ${c}`),
+      '§9 r6573 (4) THE HUB: each of the four refusals the typing road answered NOTHING before (no_session, not_chat, attach_failed, send_failed) answers ONE frame — send-refused, scoped to the action, its reason, THAT send\'s id, the hub\'s words', JSON.stringify(fr.map(([c, f]) => [c, f.length])));
+    const silent = liftCase(anchored(WST, "          if (!r.ok && ['no_session', 'not_chat', 'attach_failed', 'send_failed'].includes(r.code)) {", "          if (false) {", 'the release\'s silent socket'));
+    ok(CODES.every((c) => frames(silent, c).length === 0), 'RED CONTROL (the release\'s socket): the four refusals answer no frame — nothing comes back, nothing is said');
+    // (4) THE PAGE: the view's routing line (the real line, run) and its give-back with the reason's sentence first
+    const line = CVT.split('\n').find((l) => l.includes("if (msg.code === 'send-refused') {")) || '';
+    const routed = []; new Function('msg', line).call({ _giveRefusedBack: (m) => routed.push(m.msgId) }, { code: 'send-refused', reason: 'no_session', msgId: 'mF' });
+    const WORDS = { no_session: /^This conversation is not running here any more\. Your message was not sent; it is back in the box\.$/, attach_failed: /^This conversation could not be reconnected after the restart\. The hub said: «the hub's words for attach_failed» Your message was not sent; it is back in the box\.$/, not_chat: /^This conversation takes no messages now\. The hub said: «the hub's words for not_chat» Your message was not sent; it is back in the box\.$/, send_failed: /^The conversation did not take your message \(the hub's words for send_failed\)\. Your message was not sent; it is back in the box\.$/ };
+    const pageFour = CODES.map((c) => { const b = fresh(); b._sentAwaiting.set('mS', { text: `words of ${c}`, attachments: [] }); view._chatInput = b; said.length = 0; const put = view._giveRefusedBack({ code: 'send-refused', reason: c, msgId: 'mS', error: `the hub's words for ${c}` }); return [c, put === 'restored' && b._textarea.value === `words of ${c}` && said.length === 1 && WORDS[c].test(said[0][0]) && said[0][1] === 'error']; });
+    const other = fresh(); view._chatInput = other; said.length = 0;
+    const notMine = view._giveRefusedBack({ code: 'send-refused', reason: 'no_session', msgId: 'm-elsewhere', error: 'x' });
+    ok(JSON.stringify(routed) === '["mF"]' && pageFour.every((x) => x[1]) && notMine === null && said.length === 0,
+      '§9 r6573 (4) THE PAGE: the view routes send-refused to the one give-back road; each reason\'s words back in the box with ONE sentence — the reason first, the cause in the hub\'s words as text; a box that did not send it says nothing', JSON.stringify(pageFour));
+    ok(!/innerHTML/.test(sl(CVT, 'function sendRefusedWords(m) {', '\n}\n')) && !/innerHTML/.test(sl(CVT, '  _giveRefusedBack(msg) {', '\n  /** A refused GOAL PRESS')), '§9 r6799: nothing of the refusal\'s text is drawn as markup — its words go through showToast as text (no innerHTML on the road)');
+    // ONE REFUSAL TWICE: the words come back ONCE
+    const twice = (Cls) => { const b = fresh(Cls); b._sentAwaiting.set('m2', { text: 'once', attachments: [] }); const p1 = b.refusedSend('m2'), p2 = b.refusedSend('m2'); return [p1, p2, b._textarea.value]; };
+    ok(JSON.stringify(twice(CI)) === '["restored",null,"once"]', '§9 r6799: ONE send refused twice (a reply arriving twice) — the words come back ONCE', JSON.stringify(twice(CI)));
+    const NODEL = liftText(anchored(CIT, '    this._sentAwaiting.delete(msgId);\n    if (this._pendingSend && this._pendingSend.msgId === msgId) this._pendingSend = null;\n', '    if (this._pendingSend && this._pendingSend.msgId === msgId) this._pendingSend = null;\n', 'a give-back that keeps its entry'), '  putBack(text) {', '  setDisconnected(disconnected) {', ciDeps);
+    ok(twice(NODEL)[2] === 'once\n\nonce', 'RED CONTROL: a give-back that keeps the send\'s entry writes the words a second time («once\\n\\nonce»)');
+    // (1) THE DEAD-LINK ROAD: words the connection-lost road gave back leave the kept entry — a refusal after the reconnect does not double them
+    const dlClass = (text) => new Function('t', 'showToast', 'saveDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', `return class { ${sl(text, '  _announceUnsent(text, { restoredMsg, keptMsg, noneMsg }) {', '  setDisconnected(disconnected) {')} ${sl(text, '  setDisconnected(disconnected) {', '  // Called by ChatView when server traffic for this session arrives')} }`)(T, () => { }, () => { }, QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC);
+    const dead = (Cls) => { const b = fresh(Cls); b._element = { classList: { toggle() { } } }; b.hideTyping = () => { }; b._sentAwaiting.set('mX', { text: 'X', attachments: [] }); b._pendingSend = { text: 'X', msgId: 'mX' }; b.setDisconnected(true); const second = b.refusedSend('mX'); return { value: b._textarea.value, second, kept: b._sentAwaiting.has('mX') }; };
+    const d1 = dead(dlClass(CIT));
+    ok(d1.value === 'X' && d1.second === null && !d1.kept, '§9 r6573 (1): a send the connection lost gives its words back ONCE — its kept entry goes with them, so the same send refused after the reconnect writes nothing («X», never «X\\n\\nX»)', JSON.stringify(d1));
+    const d0 = dead(dlClass(anchored(CIT, "      }) === 'restored' && sentId && this._sentAwaiting && this._sentAwaiting.delete(sentId);", '      });', 'the release\'s dead-link road')));
+    ok(d0.value === 'X\n\nX', 'RED CONTROL (the release\'s dead-link road: its kept entry left): the refusal after the reconnect writes the words a second time', JSON.stringify(d0));
+    // (2) THE CARET moves only when the box is the active element (the Stop put-back's own rule — a Safari textarea focuses on a selection)
+    const caret = (Cls, active) => { const b = fresh(Cls, 'typing'); b._sentAwaiting.set('mK', { text: 'other', attachments: [] }); DOC.activeElement = active ? b._textarea : null; b.refusedSend('mK'); DOC.activeElement = null; return [b._textarea.value, b._textarea.selectionStart, b._textarea.selectionEnd].join('|'); };
+    ok(caret(CI, true) === 'other\n\ntyping|10|13' && caret(CI, false) === 'other\n\ntyping|3|6', '§9 r6573 (2): the refused words land in front of what was typed; the caret moves with the person\'s text ONLY in the box they are in — an unfocused box keeps its selection untouched', JSON.stringify([caret(CI, true), caret(CI, false)]));
+    const ANYCARET = liftText(anchored(CIT, "    if (typeof document !== 'undefined' && document.activeElement === this._textarea) { try { if (typeof this._textarea.setSelectionRange === 'function') this._textarea.setSelectionRange(r.selStart, r.selEnd); } catch { } }", "    try { if (typeof this._textarea.setSelectionRange === 'function') this._textarea.setSelectionRange(r.selStart, r.selEnd); } catch { }", 'the caret moved in any box'), '  putBack(text) {', '  setDisconnected(disconnected) {', ciDeps);
+    ok(caret(ANYCARET, false) === 'other\n\ntyping|10|13', 'RED CONTROL (the unit as lined): the caret moved in a box the person is not in');
+    // (3) PICTURES OF THREE given back while a queued message is open for editing: out of the tray until the edit closes, said; then in, after the person's own
+    const picsLaw = (Cls) => { const b = fresh(Cls, 'the queued text'); b._attachments = [{ base64: 'MINE' }]; b._editingQueueId = 'q-9'; b._editDraftBefore = 'my draft';
+      b._sentAwaiting.set('mP3', { text: 'pics words', attachments: [{ base64: 'P1' }, { base64: 'P2' }, { base64: 'P3' }] });
+      view._chatInput = b; said.length = 0; const put = view._giveRefusedBack({ code: 'send-refused', reason: 'no_session', msgId: 'mP3', error: 'x' });
+      const during = b._attachments.map((a) => a.base64).join(); b._editingQueueId = null; const came = typeof b._releasePicsAfterEdit === 'function' ? b._releasePicsAfterEdit() : 0;
+      return { put, during, came, after: b._attachments.map((a) => a.base64).join(), draft: b._editDraftBefore, said: said.map((x) => x[0]) }; };
+    const pl = picsLaw(CI);
+    ok(pl.put === 'stashed' && pl.during === 'MINE' && pl.came === 3 && pl.after === 'MINE,P1,P2,P3' && pl.draft === 'pics words\n\nmy draft' && pl.said.length === 1 && /in your draft, not in the queued message you are editing\. Its pictures come back to the tray when the edit closes\.$/.test(pl.said[0]),
+      '§9 r6573 (3): a refused send\'s THREE pictures given back during an open queue edit stay out of the tray (the edit refuses pictures) and the words say where they wait; the edit closed, they come in after the person\'s own, in order', JSON.stringify(pl));
+    const INTRAY = liftText(anchored(CIT, "    if (pics && (this._editingQueueId || this._pendingEdit)) this._picsAfterEdit = [...(this._picsAfterEdit || []), ...p.attachments];   // r6573 (3): out of the tray until the edit closes\n    else if (pics) {", '    if (pics) {', 'pictures into the tray during an edit'), '  putBack(text) {', '  setDisconnected(disconnected) {', ciDeps);
+    ok(picsLaw(INTRAY).during === 'MINE,P1,P2,P3', 'RED CONTROL (the unit as lined): the pictures land in the tray while the edit is open — its Send then refuses «cancel the edit first»');
+    ok(/    this\._editOriginalText = null;\n    this\._releasePicsAfterEdit\(\);/.test(CIT) && /    this\._pendingEdit = null;\n    this\._releasePicsAfterEdit\(\);/.test(CIT), '§9 r6573 (3): the edit\'s two ends (cancelled; its save answered) bring the waiting pictures in');
+    // THE EDIT CANCELLED after a stash: the refused words come back into the box with the person's draft (the edit's own cancel, lifted)
+    const cancelLaw = (text) => { const C2 = new Function('saveDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', 't', 'showToast', `return class { ${sl(text, '  putBack(text) {', '  setDisconnected(disconnected) {')} ${sl(text, '  _cancelQueueEdit({ silent = false } = {}) {', '  /** Move a row one place by KEYBOARD')} }`)(() => { }, QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC, T, () => { });
+      const b = fresh(C2, 'the queued text'); b._editingQueueId = 'q-1'; b._editDraftBefore = 'my draft'; b._renderQueue = () => { }; b._textarea.focus = () => { };
+      b._sentAwaiting.set('mE2', { text: 'E2 words', attachments: [{ base64: 'Q1' }] }); b.refusedSend('mE2'); b._cancelQueueEdit();
+      return [b._textarea.value, b._attachments.map((a) => a.base64).join()].join('|'); };
+    ok(cancelLaw(CIT) === 'E2 words\n\nmy draft|Q1', '§9 r6573 (5): an open edit CANCELLED after a stashed refusal — the refused words come back into the box in front of the person\'s draft, its picture into the tray', cancelLaw(CIT));
+    ok(cancelLaw(anchored(CIT, '    if (this._editDraftBefore !== null) { this._textarea.value = this._editDraftBefore; this._autoSize?.(); }\n', '', 'a cancel that hands no draft back')).startsWith('the queued text|'), 'RED CONTROL: a cancel that hands no draft back loses the refused words');
+    // THE THREE FIRST-WORDS LINES (restored · prefixed · stashed), each its own sentence
+    const three = (V2) => { const out = []; for (const [value, editing] of [['', false], ['typing', false], ['q', true]]) { const b = fresh(CI, value); if (editing) { b._editingQueueId = 'q-3'; b._editDraftBefore = ''; } b._sentAwaiting.set('m3', { text: 'w', attachments: [] }); const v = Object.assign(new V2(), { _chatInput: b }); said.length = 0; v._giveRefusedBack({ code: 'input-rejected', msgId: 'm3' }); out.push((said[0] || [''])[0]); } return out; };
+    const t3 = three(V);
+    ok(t3[0] === 'Your message was not sent; it is back in the box.' && t3[1] === 'Your message was not sent; it is back in the box, in front of what you typed since.' && t3[2] === 'Your message was not sent; it is in your draft, not in the queued message you are editing.', '§9 r6573 (5): the three first-words lines — back in the box · in front of what you typed since · in your draft, not in the queued message — each said where the words went', JSON.stringify(t3));
+    const ONEWORD = liftText(anchored(CVT, "put === 'prefixed' ? t('Your message was not sent; it is back in the box, in front of what you typed since.') : t('Your message was not sent; it is in your draft, not in the queued message you are editing.'))", "t('Your message was not sent; it is back in the box.'))", 'one sentence for every landing'), '  _rewindFromMessage(msg) {', '  // Fork a new session from a specific assistant message (the chat fork button).', { backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, rewindPlanOf: door.rewindPlanOf, rewindAnswerOf: door.rewindAnswerOf, t: T, REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store, openClock: () => clock.now, PAGE_START: 0, lateFocus: () => true, showToast: (m, o) => said.push([m, o && o.type]), showConfirmDialog: () => Promise.resolve(false), sendRefusedWords: () => '' });
+    const r3 = three(ONEWORD);
+    ok(r3[1] === r3[0] && r3[2] === r3[0], 'RED CONTROL: a view with one sentence for every landing tells a person whose words went in front of their typing, or into an edit\'s draft, that they are «back in the box» — the leg above is red on it');
+    view._chatInput = box;
+  }
   // the guard leg's RED (the release keeps by id since 94d583b39): a landing of ANOTHER message that cleared every kept send loses m42's words
   { const rel = new CI(); rel._textarea = { value: '', dispatchEvent() { } }; rel._attachments = []; rel._renderAttachments = () => { };
     rel._sentAwaiting = new Map([['m42', { text: 'my next ask', attachments: [] }], ['m-other', { text: 'x', attachments: [] }]]);
