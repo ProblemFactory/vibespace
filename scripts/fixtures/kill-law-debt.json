@@ -81,7 +81,7 @@
 "scripts/test-desktop-app-window.mjs": 4,
 "scripts/test-desktop-display.mjs": 9,
 "scripts/test-desktop-keepalive-chrome.mjs": 3,
-"scripts/test-desktop-remote.mjs": 6,
+"scripts/test-desktop-remote.mjs": 2,
 "scripts/test-desktop-serve.mjs": 4,
 "scripts/test-desktop-vnc-fit.mjs": 2,
 "scripts/test-desktop-xpra.mjs": 4,

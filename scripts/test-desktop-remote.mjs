@@ -67,6 +67,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const WebSocket = require('ws');
@@ -114,12 +115,12 @@ const rootOf = (h) => path.join(h, 'agentd-root');
 const started = []; // { home } — every daemon root this suite booted (reaped on exit, by its pidfile)
 const ids = new Set();
 const orphanPids = new Set(); // producers the F2 leg started (the control's stays paused — reaped on exit)
-function killDaemon(h, sig = 'SIGKILL') { try { const pid = Number(fs.readFileSync(path.join(rootOf(h), 'state', 'agentd.pid'), 'utf8')); if (pid > 0) process.kill(pid, sig); return pid; } catch { return null; } }
+function killDaemon(h, sig = 'SIGKILL') { try { const pid = Number(fs.readFileSync(path.join(rootOf(h), 'state', 'agentd.pid'), 'utf8')); if (pid > 0) endAgent(path.join(rootOf(h), 'state'), sig); return pid; } catch { return null; } }   // B-0bd4 U1: by its own birth record
 function markerPids(id) { const out = []; for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d)) continue; if (D.environHas(Number(d), `${DS.SESSION_ENV}=${id}`)) out.push(Number(d)); } return out; }
 const cleanup = () => {
   for (const id of ids) for (const p of markerPids(id)) { try { process.kill(p, 'SIGKILL'); } catch { } } // evidence: OUR ids' marker only
   for (const p of orphanPids) { try { process.kill(p, 'SIGKILL'); } catch { } } // the F2 control's producer, paused for good by construction
-  for (const h of [home, home2, home3, home4, home5, home6]) { try { process.kill(Number(fs.readFileSync(path.join(rootOf(h), 'state', 'agentd.pid'), 'utf8')), 'SIGCONT'); } catch { } killDaemon(h); }
+  for (const h of [home, home2, home3, home4, home5, home6]) { try { endAgent(path.join(rootOf(h), 'state'), 'SIGCONT'); } catch { } killDaemon(h); }
   for (const h of [home, home2, home3, home4, home5, home6]) { try { fs.rmSync(lockPathOf(path.join(h, '.vibespace')), { force: true }); } catch { } } // the locks our daemons' installs named (r5 L3)
   for (const d of [home, home2, home3, home4, home5, home6, work, copyDir, hubDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
 };
@@ -406,12 +407,12 @@ console.log('§8 the link dies MID-OP, and a long run past its deadline (C2 veri
     // probeSandbox) — let that ask SETTLE first, so the cut below holds this op's request alone (the count the legs read)
     await Promise.race([typeof dmX.probeSandbox === 'function' ? dmX.probeSandbox() : null, sleep(3000)]);
     const pid = daemonPid(home3);
-    process.kill(pid, 'SIGSTOP');
+    endAgent(path.join(rootOf(home3), 'state'), 'SIGSTOP');   // B-0bd4 U1: by its own birth record
     const t = Date.now();
     const p = ask().then(() => null, (e) => e);
     await sleep(200);
     const pendingBefore = dmX._conn ? dmX._conn.pending.size : -1;
-    process.kill(pid, 'SIGKILL');
+    endAgent(path.join(rootOf(home3), 'state'), 'SIGKILL');
     const e = await p;
     return { e, ms: Date.now() - t, pendingBefore };
   };
