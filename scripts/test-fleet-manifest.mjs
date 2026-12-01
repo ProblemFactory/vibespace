@@ -29,7 +29,7 @@ const mutant = (from, to, name) => MC.load(REL, anchored(SRC, from, to, name), n
 const STREAM = (o = {}) => [
   '---', '# Source: vibespace-user/templates/main.yaml', 'apiVersion: v1', 'kind: Secret', 'metadata:', '  name: vibespace-ada', '  labels: { app: vibespace }', 'type: Opaque',
   'data:', `  password: ${o.pw || 'cHc='}`, '  token: dG9r', ...(o.extraKey ? ['  extra: eA=='] : []),
-  '---', 'apiVersion: v1', 'kind: Secret', 'metadata:', '  name: vibespace-ada-preset-override', 'stringData: { fleet.json: "{}" }',
+  '---', 'apiVersion: v1', 'kind: Secret', 'metadata:', '  name: vibespace-ada-preset-override', 'stringData: { settings.json: "{}" }',
   '---', 'apiVersion: apps/v1', 'kind: Deployment', 'metadata:', '  name: vibespace-ada', 'spec:', `  replicas: ${o.replicas || 1}`, '  paused: true', '  strategy: { type: Recreate }',
   '  template:', '    metadata:', '      annotations:', `        vibespace-built-for: "${o.id || '2026-12-a'}"`, '    spec:', '      containers:', '        - name: vibespace',
   '          env:', '            - name: VIBESPACE_PASSWORD', '              valueFrom: { secretKeyRef: { name: vibespace-ada, key: password } }',
@@ -44,7 +44,7 @@ console.log('§1 a helm stream, cut into objects');
   const m = M.manifestObjects(STREAM());
   ok(m.objects.length === 4 && m.unread === 1 && m.objects.map((x) => `${x.kind}/${x.name}`).join() === 'Secret/vibespace-ada,Secret/vibespace-ada-preset-override,Deployment/vibespace-ada,PersistentVolumeClaim/vibespace-ada', 'four objects by kind and name; the ConfigMap with no name is COUNTED unread, never guessed', m.objects.map((x) => `${x.kind}/${x.name}`));
   const sec = by(m.objects, 'Secret', 'vibespace-ada'), ov = by(m.objects, 'Secret', 'vibespace-ada-preset-override'), dep = by(m.objects, 'Deployment', 'vibespace-ada');
-  ok(JSON.stringify(sec.keys) === '["password","token"]' && JSON.stringify(ov.keys) === '["fleet.json"]' && !JSON.stringify(m.objects).includes('cHc='), 'a Secret\'s key NAMES (block and flow form) — no value of it anywhere in the objects');
+  ok(JSON.stringify(sec.keys) === '["password","token"]' && JSON.stringify(ov.keys) === '["settings.json"]' && !JSON.stringify(m.objects).includes('cHc='), 'a Secret\'s key NAMES (block and flow form) — no value of it anywhere in the objects');
   ok(JSON.stringify(dep.secretRefs) === JSON.stringify([{ secret: 'vibespace-ada', key: 'password' }, { secret: 'vibespace-ada', key: 'token' }]) && JSON.stringify(M.storedSecretRefs(m.objects)) === JSON.stringify(dep.secretRefs), 'the Secret keys the pod template names (the flow and the block form)', dep.secretRefs);
   const pw = by(M.manifestObjects(STREAM({ pw: 'b3RoZXI=' })).objects, 'Secret', 'vibespace-ada'), added = by(M.manifestObjects(STREAM({ extraKey: true })).objects, 'Secret', 'vibespace-ada');
   ok(pw.digest === sec.digest && added.digest === sec.digest && JSON.stringify(added.keys) === '["extra","password","token"]', 'a Secret\'s digest leaves its data out (a changed value moves nothing); an added key shows in its keys');

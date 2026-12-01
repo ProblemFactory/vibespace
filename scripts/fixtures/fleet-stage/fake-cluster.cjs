@@ -86,7 +86,7 @@ function render(values) {
   const dep = 'vibespace-' + values.user, gen = (values.podUpdate || {}).generation || '', hold = values.rollout && values.rollout.hold === true;
   const fleet = JSON.stringify({ podStaged: gen || undefined, podRelease: values.podRelease ? { url: values.podRelease.url, key: 'x' } : undefined });
   return ['---', '# Source: vibespace-user/templates/main.yaml', 'apiVersion: v1', 'kind: Secret', 'metadata:', '  name: ' + dep, 'type: Opaque', 'data:', '  password: cHc=',
-    '---', 'apiVersion: v1', 'kind: Secret', 'metadata:', '  name: ' + dep + '-preset-override', 'stringData: { fleet.json: ' + JSON.stringify(fleet) + ' }',
+    '---', 'apiVersion: v1', 'kind: Secret', 'metadata:', '  name: ' + dep + '-preset-override', 'stringData: { road.json: ' + JSON.stringify(fleet) + ' }',
     '---', 'apiVersion: apps/v1', 'kind: Deployment', 'metadata:', '  name: ' + dep, 'spec:', '  replicas: 1', ...(hold ? ['  paused: true'] : []), '  strategy: { type: Recreate }',
     '  template:', '    metadata:', '      annotations:', '        vibespace-built-for: "' + gen + '"', '    spec:', '      containers:', '        - name: vibespace',
     '          image: "vibespace:' + ((values.image || {}).tag || '1.0.0') + '"', '          env:', '            - name: VIBESPACE_PASSWORD', '              valueFrom: { secretKeyRef: { name: ' + dep + ', key: password } }',
