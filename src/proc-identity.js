@@ -103,7 +103,7 @@ const isWin = (opts) => ((opts && opts.platform) || process.platform) === 'win32
 // the bare name only where the system names no root
 function powershellPath(env) {
   const root = env && (env.SystemRoot || env.SYSTEMROOT);
-  return root ? require('path').win32.join(String(root), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : 'powershell.exe';
+  return root ? String(root).replace(/[\\/]+$/, '') + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' : 'powershell.exe';   // builtins only (fs, child_process): no path module here
 }
 // r6796 (4): only a PLAIN integer reaches a run ('0x10', '1e3', '12; calc', -5, 1.5 never do)
 const plainPid = (pid) => /^[1-9][0-9]*$/.test(String(pid)) && Number(pid) > 1;
