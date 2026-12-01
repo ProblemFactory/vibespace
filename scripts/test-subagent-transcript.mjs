@@ -976,8 +976,11 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
     sess._startSubagentWatcher(tu, id, 0, undefined, { fromEnd: true });
     for (let i = 0; i < 400 && !H.frames().some((m) => m.type === 'subagent-count'); i++) await sleep(10);
     const cnt = H.frames().find((m) => m.type === 'subagent-count') || null;
-    fs.appendFileSync(fp, line.slice(half) + '\n');
-    for (let i = 0; i < 150 && !H.frames().some((m) => m.type === 'subagent-message' && m.parentToolUseId === tu); i++) await sleep(10);
+    // the line completed, then ONE whole marker record after it: the watch's read of both is a FACT to wait on (the marker told) — a red
+    // copy that drops the line still tells the marker, so neither road polls to a clock's limit (r7140 page, X6)
+    const mark = J({ type: 'assistant', uuid: `m-${id}`, message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: 'marker' }] } });
+    fs.appendFileSync(fp, line.slice(half) + '\n' + mark + '\n');
+    for (let i = 0; i < 400 && !H.frames().some((m) => m.type === 'subagent-message' && m.parentToolUseId === tu && m.message && m.message.uuid === `m-${id}`); i++) await sleep(10);
     const told = H.frames().filter((m) => m.type === 'subagent-message' && m.parentToolUseId === tu && m.message && m.message.uuid === `w-${id}`).length;
     H.close(); fs.rmSync(fp, { force: true });
     return { earlier: cnt && cnt.earlier, told };
@@ -1040,6 +1043,38 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
   const KEY0 = "Earlier records of this helper's log are not shown — open it again after it finishes.";
   const zh0 = (await dictOf('i18n-zh.js'))[KEY0], ja0 = (await dictOf('i18n-ja.js'))[KEY0];
   ok(CV.includes(`t("${KEY0}")`) && typeof zh0 === 'string' && typeof ja0 === 'string', `a helper not counted yet: its viewer says it without a number, with zh / ja rows (${zh0} | ${ja0})`);
+  // (14) A VIEWER OPENED BETWEEN THE LOOK AND THE ARM (主开发 r7140 page, X3): the watch's look found its end; records written after
+  // that look and before the arm are read by the viewer from disk; at the arm the watch tells them (from its end) and feeds them to the
+  // stored view — the view holds each ONCE. Placed: the arm held just after its look by a planted hold (released by the leg)
+  {
+    const heldCS = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CS, '        const mark = session._helperRearm?.get(toolUseId);\n', '        globalThis.__hwAtHold = true; await globalThis.__hwHold;\n        const mark = session._helperRearm?.get(toolUseId);\n', 'the arm held after its look'), 'arm-held');
+    let release = () => { };
+    globalThis.__hwHold = new Promise((r) => { release = r; }); globalThis.__hwAtHold = false;
+    const id = 'e000000000000014', fp = path.join(SUB, `agent-${id}.jsonl`), tu = `tu-${id}`;
+    const rr = (n) => J({ type: 'assistant', uuid: `v-${n}`, message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: `step ${n}` }] } }) + '\n';
+    fs.writeFileSync(fp, rr(0) + rr(1) + rr(2)); fs.writeFileSync(fp.replace('.jsonl', '.meta.json'), J({ agentType: 'general-purpose', description: 'stand-in' }));
+    const H = harness(heldCS), sess = H.session(k++, { _restoreAgentTasks: [{ tuid: tu, agentId: id }], clients: new Map() });
+    const openOnce = async () => {
+      const Hh = hub(require(WSH_PATH), { activeSessions: new Map([['sess-la', sess]]), broadcastToSession: () => { } }), sock = Hh.connect();
+      sock.send({ type: 'attach', sessionId: `sub-${tu}`, parentSessionId: 'sess-la', claudeSessionId: SID, cwd: CWD });
+      for (let i = 0; i < 400 && !sock.frames.find((x) => x.type === 'attached' && x.sessionId === `sub-${tu}`); i++) await sleep(25);
+      return sock.frames.find((x) => x.type === 'attached' && x.sessionId === `sub-${tu}`) || null;
+    };
+    let a1 = null, a2 = null, toldNew = 0;
+    try {
+      sess._startSubagentWatcher(tu, id, 0, undefined, { fromEnd: true });
+      for (let i = 0; i < 400 && !globalThis.__hwAtHold; i++) await sleep(10);
+      fs.appendFileSync(fp, rr(3) + rr(4));   // written after the look, before the arm
+      T._resetForTest();
+      a1 = await openOnce();                  // the viewer: the disk's five records
+      release();                              // the arm: the watch reads from its end (records 3 and 4) and feeds the stored view
+      for (let i = 0; i < 400 && !H.frames().some((m) => m.type === 'subagent-message' && m.parentToolUseId === tu && m.message && m.message.uuid === 'v-4'); i++) await sleep(10);
+      toldNew = H.frames().filter((m) => m.type === 'subagent-message' && m.parentToolUseId === tu && m.message && /^v-[34]$/.test(m.message.uuid || '')).length;
+      a2 = await openOnce();                  // the stored view, as it stands now
+    } finally { release(); delete globalThis.__hwHold; delete globalThis.__hwAtHold; H.close(); fs.rmSync(fp, { force: true }); }
+    ok(!!a1 && !!a2 && toldNew === 2 && a2.totalCount === a1.totalCount,
+      `a viewer opened between the look and the arm: it read the disk (${a1 && a1.totalCount} cards); at the arm the two records written in between were told (${toldNew}) and fed to the stored view, which holds each once (${a2 && a2.totalCount} cards)`);
+  }
   // (13) THE SENTENCE IS THE LOG's HEAD LINE (主开发 r7174, the coordinator's pictures 06b): drawn ABOVE every record and kept there — records that
   // arrive later never land above it, a second attach of the open viewer keeps ONE line at the head, an attach that answers the whole log
   // clears it; and EVERY road draws it (the view's own attached handler: the first open, a restored window, a re-attach after a restart).
