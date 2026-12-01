@@ -51,6 +51,7 @@ const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 // './store-read-hold.js', line 812) can no longer leave a control unbuilt
 const MO = mutantCopies('opencode-s9', REPO);
 const serve = require(path.join(REPO, 'src/opencode-serve.js'));
+const PIs9 = require(path.join(REPO, 'src/proc-identity.js'));   // B-0bd4 U1: a record's birth, as the spawn tick writes it
 const events = require(path.join(REPO, 'src/opencode-events.js'));
 const { AcpMessageManager } = require(path.join(REPO, 'src/acp-message-manager.js'));
 
@@ -1323,7 +1324,8 @@ async function r8Run(mod, { disable = true, enable = true } = {}) {
   const RECORDED_PID = kid.pid;     // never this process: stop({killRecorded}) refuses to signal itself
   const isAlive = (p) => { try { process.kill(p, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
   for (let i = 0; i < 40 && !isAlive(RECORDED_PID); i++) await sleep(25);
-  fs.writeFileSync(path.join(dir, 'opencode-serve.json'), JSON.stringify({ port: mock.port, pid: RECORDED_PID, startedAt: Date.now(), cwd: dir }));
+  // B-0bd4 U1: the record carries that process's BIRTH, as a real spawn tick writes it — a record with none is never signalled
+  fs.writeFileSync(path.join(dir, 'opencode-serve.json'), JSON.stringify({ port: mock.port, pid: RECORDED_PID, start: PIs9.startToken(RECORDED_PID), bootId: PIs9.bootToken(), startedAt: Date.now(), cwd: dir }));
   const facts = mod.install({
     dataDir: dir, command: '/usr/bin/opencode', log: { warn() { }, error() { }, log() { } }, guardSampleMs: 0,
     autostart: () => wantUp, readProc: () => ({ cpuTicks: 0, rssBytes: 1024 }),
@@ -1777,7 +1779,8 @@ async function r10Run(mod, { socket = 'hung', recorded = 'ours', autostart = tru
     kids.push(kid); recPid = kid.pid;
     for (let i = 0; i < 40 && !alivePid(recPid); i++) await sleep(25);   // the record may only claim a process that is really there
   }
-  fs.writeFileSync(path.join(dir, 'opencode-serve.json'), JSON.stringify({ port: recPort, pid: recPid, startedAt: Date.now(), command: '/usr/bin/opencode', cwd: dir }));
+  // B-0bd4 U1: a real stand-in's record carries its BIRTH (a spawn tick's own); the 'dead' pid has none — nothing runs there
+  fs.writeFileSync(path.join(dir, 'opencode-serve.json'), JSON.stringify({ port: recPort, pid: recPid, ...(recorded !== 'dead' ? { start: PIs9.startToken(recPid), bootId: PIs9.bootToken() } : {}), startedAt: Date.now(), command: '/usr/bin/opencode', cwd: dir }));
   const facts = mod.install({
     dataDir: dir, command: '/usr/bin/opencode', guardSampleMs: 0,
     log: { warn: (m) => warns.push(String(m)), error: (m) => warns.push(String(m)), log() { } },
