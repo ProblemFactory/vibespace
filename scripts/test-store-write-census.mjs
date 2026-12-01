@@ -1088,6 +1088,7 @@ const STORE_READS = [
   { file: 'src/server/design-engine.js', store: 'designs.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: DESIGNS_SHAPE \}\);\n    if \(hold\.start\(a0\) === 'data'\) store = a0\.value; \}/ },   // 主开发 r3005, lane card-door-in-chat
   { file: 'src/server/file-checkpoint-chains.js', store: 'file-checkpoint-chains.json', state: 'answer', mark: /const a = SR\.storeAnswer\(r, \{ valid: SHAPE \}\);\n    if \(a\.state === 'data' \|\| a\.state === 'missing'\) \{/ },   // row B-437e U1b (lane lg-rewind, 主开发 r6148): read ONCE off the loop at boot; did not read / torn ⇒ held: no chain and no write
   { file: 'src/server/channels-attention.js', store: 'decision-examples.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: EX_SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? fromDoc\(a0\.value\) : \[\];/ },   // 主开发 r3005, lane card-door-in-chat
+  { file: 'src/server/connections-store.js', store: 'connections.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-2565 «Connections» U1 (lane bl-tests-chrome): under the law from its birth
   { file: 'src/server/channel-api.js', store: 'channels/api-proposals.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: PROPOSALS_SHAPE \}\);\n    const j = hold\.start\(a0\) === 'data' \? a0\.value : \{\};/ },   // 主开发 r3005, lane card-door-in-chat
   { file: 'src/server/apps-engine.js', store: 'app-proposals.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: APPS_SHAPE \}\);\n    if \(hold\.start\(a0\) === 'data'\) store = / },   // 主开发 r3005, lane card-door-in-chat
   // r3136 (lane login-request-card, the store census form 3 item 2): an account's usage reading file — its writer's read through
@@ -1114,6 +1115,7 @@ const SITES = { 'src/server/cli-env.js': 1, 'src/server/decision-engine.js': 2, 
 SITES['src/server/otel-ingest.js'] = 1;   // B-f276 family unit 2: the sign-in value's torn bytes, kept aside once
 SITES['src/telemetry.js'] = 1;   // B-f276 (r4721): the instance id's torn bytes, kept aside once (the helper's copy, named here)
 SITES['src/server/host-tokens.js'] = 2;   // B-f276 (r4721): a link token's torn bytes, kept aside once (the helper's copy, named here); + r4721's round: that copy's name read back to SHRED it (an unpair, the vault's open sweep)
+SITES['src/server/connections-store.js'] = 1;   // row B-2565 «Connections» U1 (lane bl-tests-chrome): connections.json's torn bytes kept aside once (the helper's copy, named here)
 SITES['src/server/automation-engine.js'] = 1;   // B-f276 r5716 (1) (lane login-request-card): automation-keys.json's TORN bytes kept aside once by the helper (another shape is held in place, never set aside)
 SITES['src/server/plugin-loader.js'] = 1;   // bl-browser-a (主开发 r3305): plugin-registry.json's torn bytes, kept aside by the helper
 SITES['src/usage-history.js'] = 1;   // bl-ci (r3145 unit 2): pricing.json's torn bytes, kept aside by the helper

@@ -1,0 +1,130 @@
+'use strict';
+// THE CONNECTIONS STORE (row B-2565 «Connections», unit U1 — lane bl-tests-chrome, 主开发 r6781 / r6784): data/connections.json,
+// ONE WRITER. A row is the person's DECLARATION (src/connection-model.js validates it) plus the runtime facts beside it (the last
+// reading, the waiters) — never taken from a request. It holds NO SECRET (the tool's sign-in stays in the tool's own folder; the hub
+// never reads, copies or seals it), so it is no vault entry and the vault's lock is not in its path.
+//   · MEMORY IS AUTHORITATIVE; every change is handed to THE STORE WRITER (src/store-writer.js — temp, write, rename on its own
+//     thread; nothing on the loop), and a person's act waits for its landing (`durable`): not on disk ⇒ said, kept, written again.
+//   · THE STORE-READ LAW (src/store-read-hold.js): its one read at the start answers data / missing / torn / unreadable; HELD, every
+//     act is refused by name (`store_unreadable`) and nothing is written over the file, which is read again off the loop.
+//   · A LIVE MIRROR (`connections`, a server-owned SyncStore: no file of its own, no client write) carries every change to every
+//     open page that keeps it.
+//   · A REMOVE drops the connection's grant rows FIRST, through the grants store's own writer, then the row (主开发 r6784 (5)): a
+//     failure of the grants leaves the row standing and says so — never a row gone with its grants left.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const SR = require('../store-read.js');
+const HOLD = require('../store-read-hold.js');
+const { SyncStore } = require('../sync-store.js');
+const CM = require('../connection-model.js');
+
+const SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && (v.connections === undefined || Array.isArray(v.connections));
+const DOOR = 'connection';
+
+/** The server-owned mirror: no file of its own (the store persists through the writer), refuses client writes. */
+class ConnectionsSync extends SyncStore {
+  constructor(wss) { super('connections', null, wss, { clientWrites: false }); }
+  flush() { /* the store writer owns the file: nothing is pending here */ }
+}
+
+function create({ dataDir, wss = { clients: new Set() }, grants = null, writer = null, rand = (n) => crypto.randomBytes(n), log = console } = {}) {
+  if (!dataDir) throw new Error('connections-store: dataDir is required');
+  const FILE = path.join(dataDir, 'connections.json');
+  const rows = new Map();     // id → the row (its declared fields + id + lastReading + waiters)
+  const kept = [];            // rows on disk this release cannot read: kept as they are, written back, never served
+  const sync = new ConnectionsSync(wss);
+  const W = () => writer || require('../store-writer.js').storeWriter();
+  const hold = HOLD.create({
+    file: FILE, valid: SHAPE, code: 'connections_unread', aside: (mark) => FILE + '.corrupt-' + mark,
+    words: (h) => `VibeSpace cannot read the declared connections right now (${h.code}); it reads them again by itself every few minutes. Nothing is written over them, and a declaration, an edit or a removal waits until they read`,
+    log: (s) => { try { log.warn('[connections] ' + s); } catch { } },
+    onLift: (v) => { load(v); },
+  });
+
+  /** One row from the file: its declared fields read again by the model; a row the model refuses is kept aside, never dropped. */
+  function fromDisk(r) {
+    if (!r || typeof r !== 'object' || !CM.ID_RE.test(String(r.id || ''))) return null;
+    const v = CM.validateDeclaration(CM.declaredOf(r));
+    if (!v.ok) return null;
+    const lr = r.lastReading && typeof r.lastReading === 'object' ? r.lastReading : null;
+    const lastReading = lr && (lr.signedIn === true || lr.signedIn === false || lr.signedIn === 'unknown')
+      ? { signedIn: lr.signedIn, expiresAt: Number.isFinite(lr.expiresAt) ? lr.expiresAt : null, account: typeof lr.account === 'string' ? lr.account.slice(0, CM.LIMITS.account) : null, asOf: Number.isFinite(lr.asOf) ? lr.asOf : null }
+      : null;
+    const waiters = Array.isArray(r.waiters) ? r.waiters.filter((k) => typeof k === 'string' && k).slice(0, CM.LIMITS.waiters) : [];
+    return { id: r.id, ...v.row, lastReading, waiters };
+  }
+  function load(doc) {
+    for (const id of rows.keys()) sync.delete(id);
+    rows.clear(); kept.length = 0;
+    for (const r of (doc && Array.isArray(doc.connections) ? doc.connections : [])) { const row = fromDisk(r); if (row) rows.set(row.id, row); else kept.push(r); }
+    for (const row of rows.values()) sync.set(row.id, CM.publicRow(row));
+    if (kept.length) { try { log.warn(`[connections] ${kept.length} row(s) of ${path.basename(FILE)} this release cannot read — kept as they are, never served`); } catch { } }
+  }
+  function readStore() {
+    let read; try { read = { text: fs.readFileSync(FILE, 'utf8') }; } catch (error) { read = { error }; }
+    const a0 = SR.storeAnswer(read, { valid: SHAPE });
+    return hold.start(a0) === 'data' ? a0.value : null;
+  }
+  load(readStore());
+
+  const docOf = () => JSON.stringify({ v: 1, connections: [...rows.values(), ...kept] }, null, 1);
+  /** Hand the store to its writer and wait for its landing: true when on disk; false when the write failed or passed its bound
+   *  (the change stays in memory and owed: the writer writes it again). */
+  function land() {
+    try {
+      // the first landing after a «not there» start is exclusive (the hold's mark): a file that appeared meanwhile is never written over
+      W().dirty(FILE, { name: 'connections.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), produce: docOf });
+      return Promise.resolve(W().durable(FILE)).then((ok) => ok !== false, () => false);
+    } catch (e) { try { log.warn(`[connections] not handed to the store writer (${e && e.message}) — kept in memory`); } catch { } return Promise.resolve(false); }
+  }
+  const unread = () => (hold.held && hold.held() ? hold.words() : null);
+  const heldRefusal = () => ({ ok: false, code: 'store_unreadable', error: unread() || 'the declared connections cannot be read right now; nothing was written' });
+  const answer = (row) => land().then((landed) => (landed ? { ok: true, row: CM.publicRow(row) } : { ok: false, code: 'not_written', row: CM.publicRow(row), error: 'kept, but not yet on disk: VibeSpace writes it again by itself' }));
+  const mintId = () => { for (let i = 0; i < 8; i++) { const id = CM.idOf(rand(6)); if (id && !rows.has(id)) return id; } return null; };
+
+  const api = {
+    list: () => ({ connections: [...rows.values()].map(CM.publicRow), ...(unread() ? { unread: unread() } : {}), ...(kept.length ? { unreadable: kept.length } : {}) }),
+    get: (id) => { const r = rows.get(String(id)); return r ? { ...r, verbs: { ...r.verbs }, waiters: [...r.waiters] } : null; },
+    /** A new declaration → its row, with no reading and no waiter yet. */
+    declare(input) {
+      if (!hold.writable('a declaration')) return Promise.resolve(heldRefusal());
+      if (rows.size >= CM.LIMITS.connections) return Promise.resolve({ ok: false, code: 'too_many', error: `at most ${CM.LIMITS.connections} connections` });
+      const v = CM.validateDeclaration(input);
+      if (!v.ok) return Promise.resolve(v);
+      const id = mintId();
+      if (!id) return Promise.resolve({ ok: false, code: 'not_written', error: 'no fresh id could be drawn; nothing was written' });
+      const row = { id, ...v.row, lastReading: null, waiters: [] };
+      rows.set(id, row); sync.set(id, CM.publicRow(row));
+      return answer(row);
+    },
+    /** An edit: the input's declared fields over the row's; the reading is kept only when nothing that produces it changed. */
+    edit(id, input) {
+      if (!hold.writable('an edit')) return Promise.resolve(heldRefusal());
+      const was = rows.get(String(id));
+      if (!was) return Promise.resolve({ ok: false, code: 'no_such_connection', error: 'no connection by that id' });
+      const v = CM.validateDeclaration(input, { existing: was });
+      if (!v.ok) return Promise.resolve(v);
+      const row = { id: was.id, ...v.row, lastReading: CM.readingKept(was, v.row) ? was.lastReading : null, waiters: was.waiters };
+      rows.set(row.id, row); sync.set(row.id, CM.publicRow(row));
+      return answer(row);
+    },
+    /** A removal: the grants FIRST (their own writer), then the row — a grants failure leaves the row standing, said. */
+    remove(id) {
+      if (!hold.writable('a removal')) return Promise.resolve(heldRefusal());
+      const was = rows.get(String(id));
+      if (!was) return Promise.resolve({ ok: false, code: 'no_such_connection', error: 'no connection by that id' });
+      if (grants && typeof grants.remove === 'function') {
+        let g; try { g = grants.remove(DOOR, was.id, 'user'); } catch (e) { g = { ok: false, code: 'not_written', error: e && e.message }; }
+        if (!g || !g.ok) return Promise.resolve({ ok: false, code: 'grants_not_removed', error: `the connection stays: its grants could not be removed (${(g && g.code) || 'unknown'}${g && g.error ? ': ' + g.error : ''})` });
+      }
+      rows.delete(was.id); sync.delete(was.id);
+      return land().then((landed) => (landed ? { ok: true, removed: was.id } : { ok: false, code: 'not_written', removed: was.id, error: 'removed, but not yet on disk: VibeSpace writes it again by itself' }));
+    },
+    health: () => ({ readable: !unread(), rows: rows.size, unreadable: kept.length }),
+    sync, file: FILE, door: DOOR,
+  };
+  return api;
+}
+
+module.exports = { create, DOOR, SHAPE };

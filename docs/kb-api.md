@@ -1783,3 +1783,12 @@ Cookie-only: an agent's session / job token (`Bearer vsst_…` / `jbt_…`) gets
 - **The verb.** `jobs.wakeGrant {job, grant: on|off}` (closed table, family «Background Work»): reach FIRST (the owner conversation, with its Task Groups — an unreached job is told only that it exists), then a run is refused (its schedule holds the grant); the row records `wakeGrantBy {by: automation:<key>, kind: 'key', name, at}`.
 - **The fields.** Job row: `wakesEndedOwner: true` + `wakeGrantBy {by, at, kind, name}` (snapshot carries both; a stored task strips both). Live session: `resumedBy {key, params, at, by?, rule, jobs | refused}`. A STOPPED row of `/api/sessions`: `waiting {n, code, until}` (counts only — never judged on the GET).
 
+## Connections (row B-2565, unit U1 — the declaration)
+
+The person's declared command-line connections (src/routes/connections.js; the model src/connection-model.js, the store src/server/connections-store.js). THE PERSON's OWN PAGE ONLY — every route, the list read included, passes write-origin `ownerPageWhy`; a token caller is refused by name `403 owner_only` (an agent learns of a connection only through its own door, by its grant — a later unit). The switch `connections.cliLogins` (off by default): off ⇒ every write `409 connections_off`.
+- `GET /api/connections` → `{on, connections: [{id, kind, label, command, verbs, statusReading, approvalLine, approvalHost, env, lastReading, waiting}], unread?, unreadable?}` — `lastReading` null until the sign-in unit reads one; `waiting` a count.
+- `POST /api/connections` {the declared fields} → `{ok, row}`; refusals `400 bad_declaration` (with `field`), `400 runtime_fact` (a body carrying `lastReading` or `waiters`), `409 too_many`, `503 store_unreadable`, `503 not_written` (kept, owed).
+- `PUT /api/connections/:id` {declared fields to change} → `{ok, row}` — the last reading kept only when the command, the verbs, the reading rule and the plain names are unchanged; `404 no_such_connection`.
+- `DELETE /api/connections/:id` → `{ok, removed}` — the grant rows of door `connection` FIRST, then the row; `503 grants_not_removed` leaves the row standing.
+- The mirror: StateSync store `connections` (server-owned; a page's write is refused) — `set` / `delete` of a row by its id.
+

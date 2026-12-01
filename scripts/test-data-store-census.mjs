@@ -81,6 +81,7 @@ const ROWS = Object.freeze([
   // ── UNDER THE LAW ──
   { store: 'jobs.json', module: 'src/jobs.js', read: ['this._loadAnswer(SR.storeAnswer(read, { valid: STORE_SHAPE }))'], verdict: U, why: 'held: every write refused by name until a read again lands' },
   { store: 'jobs-archive.json', module: 'src/jobs.js', read: ['this._archiveAnswer(SR.storeAnswer(read, { valid: Array.isArray }))'], verdict: U, why: 'held with the jobs store' },
+  { store: 'connections.json', module: 'src/server/connections-store.js', read: ['const a0 = SR.storeAnswer(read, { valid: SHAPE });'], verdict: U, why: 'row B-2565 «Connections» U1 (lane bl-tests-chrome): held through the store-read law from its birth (src/store-read-hold.js): a declaration, an edit or a removal refused by name (store_unreadable) until a read lands; torn bytes kept aside once' },
   { store: 'job-notifications.json', module: 'src/jobs.js', read: ['this._notifsAnswer(SR.storeAnswer(read, { valid: NOTIFS_SHAPE }));'], verdict: U, why: 'held: no notice written over it' },
   { store: 'hosts.json', module: 'src/hosts.js', read: ['const a = SR.storeAnswer(read, { valid: HOSTS_SHAPE });'], verdict: U, why: 'held (2b: on the family helper): the person-facing writes refuse by name' },
   { store: 'machine-mounts.json', module: 'src/machine-mounts.js', read: ['const a0 = SR.storeAnswer(read, { valid: STORE_SHAPE });'], verdict: U, why: 'held (2b: on the family helper): no write over a store not read' },

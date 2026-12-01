@@ -917,6 +917,14 @@ const SETTINGS_SCHEMA = {
     description: t('An entry may carry your policy («only 192.168.1.1, read-only status calls») in the Vault window\'s «Who may use it…». ON: a run its grants do not cover is judged against that policy by the decision API (the LLM plugin, its key and its daily budget) — approved runs go without a card and are recorded in For you with a Revoke; a no, or a judge that cannot be asked, shows you the card. It never sees a value. OFF (default): every such run asks you.'),
     category: t('Integration'), liveApply: true,
   },
+  // row B-2565 «Connections» (lane bl-tests-chrome, 主开发 r6781 / r6784): the switch, OFF by default — the person's declarations of
+  // command-line tools that hold their own sign-in; read on the server by serverSetting only (src/routes/connections.js)
+  'connections.cliLogins': {
+    type: 'boolean', default: false,
+    label: t('Connections (command-line tools with their own sign-in)'),
+    description: t('ON: you may declare a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in; it only reads what the tool says of it, by the rule you declare. OFF (the default): nothing can be declared, changed or removed.'),
+    category: t('Integration'), liveApply: true,
+  },
   'agents.contextInjection': {
     type: 'boolean', default: true,
     label: t('Inject Task Group context'),

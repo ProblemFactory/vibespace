@@ -90,8 +90,12 @@
  *    vault-job             <store>:<entry>#<field>   (lane vault-job-road, design-vault-service-secret D1: the owner's approval
  *                          that a Background Work JOB uses a vault entry at every start — the Vault window's row id; the member =
  *                          the job's owner conversation, its `jobs` = the job ids it approves (a scheduled run's: its cron); the
- *                          reader is PURE src/vault-job.js `approvedBy`, its writer lane vault-job-approval) */
-const DOORS = Object.freeze(['browser-profile', 'automation-key-use', 'automation-key-reach', 'channel-reach', 'channel-watch', 'channel-api', 'exit', 'window', 'group-visibility', 'browser-login', 'vault-use', 'vault-job']);
+ *                          reader is PURE src/vault-job.js `approvedBy`, its writer lane vault-job-approval)
+ *    connection            <connectionId>   (row B-2565 «Connections», lane bl-tests-chrome, 主开发 r6781 / r6784: which conversations
+ *                          VibeSpace tells about a declared command-line connection, serves with its command and wakes after an
+ *                          approval — NOT a wall: a plain command works anyway; the id is src/connection-model.js's `cn-` + 12 hex;
+ *                          a connection's removal drops its rows through the grants store's own writer, before the row) */
+const DOORS = Object.freeze(['browser-profile', 'automation-key-use', 'automation-key-reach', 'channel-reach', 'channel-watch', 'channel-api', 'exit', 'window', 'group-visibility', 'browser-login', 'vault-use', 'vault-job', 'connection']);
 /** lane browser-login: a door whose resource has a SHAPE of its own (the rest: any id RESOURCE_RE takes). browser-login: an
  *  origin (scheme + lower-case host + a port, as src/browser-login.js originOf spells it) `#` a lower-cased user name (no white
  *  space, no `#`) or `*`; or `*` alone. */
@@ -99,6 +103,7 @@ const RESOURCE_SHAPES = Object.freeze({
   'browser-login': /^(?:\*|https?:\/\/(?:[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,20}|\[[0-9a-f:.]{2,45}\])(?::\d{1,5})?#(?:\*|[^\s#A-Z\u0000-\u001f\u007f]{1,160}))$/,
   'vault-use': /^[a-z][a-z-]{0,30}:[^\s\u0000-\u001f\u007f]{1,330}#[\w.:-]{1,60}$/,   // lane vault-use-grants: the Vault window's row id (src/vault-inventory.js refOf)
   'vault-job': /^[a-z][a-z-]{0,30}:[^\s\u0000-\u001f\u007f]{1,330}#[\w.:-]{1,60}$/,   // lane vault-job-road: the same row id as vault-use's
+  'connection': /^cn-[0-9a-f]{12}$/,   // row B-2565: a declared connection's id (src/connection-model.js ID_RE — the store mints it)
 });
 const resourceShapeOk = (door, resource) => { const re = RESOURCE_SHAPES[door]; return re ? re.test(str(resource)) : RESOURCE_RE.test(str(resource)); };
 const PRINCIPAL_KINDS = Object.freeze(['everyone', 'group', 'conversation']);

@@ -16675,4 +16675,6 @@ export default {
   "Open the window to type into it from the vault, one press a row": "このウィンドウを開き、保管庫から1回押すごとに1行ずつ入力します",   // B-47aa U1: the window fill card's door
   "The first {n} records of this helper's log are not shown — open it again after it finishes.": "このヘルパーのログの最初の {n} 件は表示されていません — 終わってからもう一度開いてください。",   // the helper watch (incident hotfix H3, lane bl-chat-c): a re-armed helper's earlier records not read
   "Earlier records of this helper's log are not shown — open it again after it finishes.": "このヘルパーのログの以前の記録は表示されていません — 終わってからもう一度開いてください。",   // the helper watch (incident hotfix H3, r7108): a re-armed helper not counted yet — its viewer says it without a number
+  "Connections (command-line tools with their own sign-in)": "接続（独自のサインインを持つコマンドラインツール）",   // row B-2565 «Connections» U1 (lane bl-tests-chrome): the switch
+  "ON: you may declare a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in; it only reads what the tool says of it, by the rule you declare. OFF (the default): nothing can be declared, changed or removed.": "オン：サインインを自分のフォルダーに保持するコマンドラインツールを宣言できます。VibeSpace はそのサインインをコピーも読み取りもしません。あなたが宣言した規則で、ツール自身が述べる内容だけを読み取ります。オフ（既定）：何も宣言・変更・削除できません。",   // row B-2565 «Connections» U1 (lane bl-tests-chrome): the switch
 };

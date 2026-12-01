@@ -16676,4 +16676,6 @@ export default {
   "Open the window to type into it from the vault, one press a row": "打开这个窗口，从保险库逐行输入（每按一次输入一行）",   // B-47aa U1: the window fill card's door
   "The first {n} records of this helper's log are not shown — open it again after it finishes.": "这个助手日志的前 {n} 条记录没有显示——等它结束后再打开一次。",   // the helper watch (incident hotfix H3, lane bl-chat-c): a re-armed helper's earlier records not read
   "Earlier records of this helper's log are not shown — open it again after it finishes.": "这个助手日志的较早记录没有显示——等它结束后再打开一次。",   // the helper watch (incident hotfix H3, r7108): a re-armed helper not counted yet — its viewer says it without a number
+  "Connections (command-line tools with their own sign-in)": "连接（自带登录的命令行工具）",   // row B-2565 «Connections» U1 (lane bl-tests-chrome): the switch
+  "ON: you may declare a command-line tool that keeps its own sign-in in its own folder. VibeSpace never copies or reads that sign-in; it only reads what the tool says of it, by the rule you declare. OFF (the default): nothing can be declared, changed or removed.": "开启：可以声明一个把登录保存在自己文件夹里的命令行工具。VibeSpace 从不复制或读取那份登录；它只按你声明的规则读取工具自己说出的内容。关闭（默认）：不能声明、修改或删除任何连接。",   // row B-2565 «Connections» U1 (lane bl-tests-chrome): the switch
 };
