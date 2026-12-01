@@ -60,6 +60,7 @@ function addressOf(u) {
 /** THE MINT (A): → `{ok:true, code, keep:{nonceHash, e}}` | `{ok:false, code}` — `no_address` (A has no address others can reach),
  *  `bad_name`, `bad_nonce`. Only the nonce's hash is kept. */
 function mintCode({ u, m, now, nonce, hash } = {}) {
+  if (!Number.isFinite(Number(now))) return { ok: false, code: 'bad_time' };   // r6970 (c): no clock, no code (a missing time never expires)
   const addr = addressOf(u);
   if (!addr) return { ok: false, code: 'no_address' };
   const name = clean(m, NAME_MAX);
@@ -70,12 +71,14 @@ function mintCode({ u, m, now, nonce, hash } = {}) {
 }
 /** A NEW MINT's room (A): at most PENDING_MAX codes live (unspent, unexpired) → `{ok:true, live}` | `{ok:false, code:'too_many_codes'}`. */
 function pendingVerdict(pending, now) {
+  if (!Number.isFinite(Number(now))) return { ok: false, code: 'bad_time', live: [] };   // r6970 (c)
   const live = (Array.isArray(pending) ? pending : []).filter((p) => p && !p.spent && Number(p.e) > Number(now));
   return live.length >= PENDING_MAX ? { ok: false, code: 'too_many_codes', live } : { ok: true, live };
 }
 /** THE PASTE (B) — it only DECODES: → `{ok:true, v, u, host, n, e, m}` | `{ok:false, code}` (`not_a_code`, `v_unknown`, `expired`,
  *  `bad_address`). Nothing is fetched because a text arrived. */
 function decodeCode(s, { now } = {}) {
+  if (!Number.isFinite(Number(now))) return { ok: false, code: 'bad_time' };   // r6970 (c): a missing or not-finite time refuses (it never meant «not expired»)
   const t = String(s == null ? '' : s).trim();
   if (!CODE_RE.test(t)) return { ok: false, code: 'not_a_code' };
   let o; try { o = JSON.parse(textOfB64url(t.slice(CODE_PREFIX.length))); } catch { return { ok: false, code: 'not_a_code' }; }
@@ -96,6 +99,7 @@ function decodeCode(s, { now } = {}) {
 function pairVerdict({ body, pending, now, hash, linkId, from = null } = {}) {
   const b = body && typeof body === 'object' && !Array.isArray(body) ? body : null;
   if (!b) return { ok: false, code: 'bad_request' };
+  if (!Number.isFinite(Number(now))) return { ok: false, code: 'bad_time' };   // r6970 (c)
   if (b.v !== V) return { ok: false, code: 'v_unknown' };
   if (!NONCE_RE.test(String(b.nonce || '')) || typeof hash !== 'function') return { ok: false, code: 'bad_request' };
   const nh = String(hash(String(b.nonce)));
@@ -152,9 +156,21 @@ const CODE_WORDS = Object.freeze({
   code_expired: i18nKey('That code has expired — ask for a new one'),
   no_address: i18nKey('This VibeSpace has no address another one can reach'),
   too_many_codes: i18nKey('Eight codes are waiting already — use one, or wait until they expire'),
+  // r6970 (THE MUST): the codes THIS side's own verdicts answer — the paste's decode asks nobody, so its refusals are never the other side's
+  not_a_code: i18nKey('That is not a link code — copy the whole code again'),
+  bad_address: i18nKey('That code names an address this VibeSpace cannot use'),
+  expired: i18nKey('That code has expired — ask for a new one'),   // the decode's expiry: the same words as the other side's
+  bad_time: i18nKey('This VibeSpace could not read its own clock — nothing was done; try again'),
+  bad_name: i18nKey('A VibeSpace name is needed (1 to 64 characters)'),
+  bad_nonce: i18nKey('The code could not be made — nothing was done; try again'),
+  bad_request: i18nKey('That ask could not be read — nothing was done'),
+  bad_proof: i18nKey('That link could not be proven — nothing was done'),
+  bad_link_id: i18nKey('The link could not be recorded — nothing was done; try again'),
+  ask_unknown: i18nKey('That ask is not offered by that linked VibeSpace'),
 });
 const UNKNOWN_CODE_WORDS = i18nKey('Refused by the linked VibeSpace (code {code})');
-/** A code → B's own words `{key, params?}` (a code outside the table is said AS a code, never as the other side's sentence). */
+/** A code → this side's own words `{key, params?}`. Every code a verdict of THIS module returns has its own sentence (scripts/test-peer-link.mjs
+ *  reads the census from the code); the fallback is used ONLY for a code the OTHER side sent that this release does not know. */
 function wordsOf(code) {
   const c = String(code == null ? '' : code);
   if (Object.prototype.hasOwnProperty.call(CODE_WORDS, c)) return { key: CODE_WORDS[c] };

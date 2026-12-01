@@ -633,14 +633,14 @@ function admits(rows, facts = {}) {
 const PREPARED = Symbol.for('vibespace.grant-model.prepared');   // REGISTERED: a patched copy of this model (a suite's red control) knows a prepared row too
 function prepareRow(raw) { const n = normRow(raw); n[PREPARED] = true; return n; }
 /** `prev` (this asker's facts as last prepared) is answered again when `facts` is made of the SAME values — the key, the key
- *  list, the group list and the inherited group list as the same arrays of the same lengths, the two flags — else the facts are prepared afresh. The
+ *  list, the group list and the inherited group list as the same arrays of the same lengths, the two flags, the peer fact (row B-98ea) — else the facts are prepared afresh. The
  *  sameness test lives HERE, with the model: a reader hands the asker's groups only inside the facts it gives the model. */
 const lenOf = (a) => (Array.isArray(a) ? a.length : -1);
 function prepareFacts(facts = {}, prev = null) {
   const f = facts || {}, o = prev && prev[PREPARED] && prev[FACTS_OF];
-  if (o && o.k === f.conversationKey && o.ks === f.conversationKeys && o.ksn === lenOf(f.conversationKeys) && o.g === f.groupIds && o.gn === lenOf(f.groupIds) && o.ig === f.inheritedGroupIds && o.ign === lenOf(f.inheritedGroupIds) && o.u === f.groupsUnreadable && o.fp === f.forkPending) return prev;
+  if (o && o.k === f.conversationKey && o.ks === f.conversationKeys && o.ksn === lenOf(f.conversationKeys) && o.g === f.groupIds && o.gn === lenOf(f.groupIds) && o.ig === f.inheritedGroupIds && o.ign === lenOf(f.inheritedGroupIds) && o.u === f.groupsUnreadable && o.fp === f.forkPending && o.p === f.peer) return prev;   // row B-98ea r6970 (b): the peer fact too — a local asker's prepared set is never handed back for a linked one
   const F = factsOf(f); F[PREPARED] = true;
-  F[FACTS_OF] = { k: f.conversationKey, ks: f.conversationKeys, ksn: lenOf(f.conversationKeys), g: f.groupIds, gn: lenOf(f.groupIds), ig: f.inheritedGroupIds, ign: lenOf(f.inheritedGroupIds), u: f.groupsUnreadable, fp: f.forkPending };
+  F[FACTS_OF] = { k: f.conversationKey, ks: f.conversationKeys, ksn: lenOf(f.conversationKeys), g: f.groupIds, gn: lenOf(f.groupIds), ig: f.inheritedGroupIds, ign: lenOf(f.inheritedGroupIds), u: f.groupsUnreadable, fp: f.forkPending, p: f.peer };
   return F;
 }
 const FACTS_OF = Symbol('grant-model.facts-of');

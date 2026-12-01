@@ -349,6 +349,19 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
   const asLinked = { browserKey: 'bk-0a0b0c0d', peer: L1, conversationKeys: ['conv-b-1'] };
   ok(!BP.mayAttach(prof([{ kind: 'everyone' }]), asLinked).ok && BP.mayAttach(prof([peerAll]), asLinked).via === 'peer' && !BP.mayAttach(prof([peerAll]), { browserKey: 'bk-0a0b0c0d', conversationKeys: ['conv-b-1'] }).ok,
     'mayAttach passes the peer fact through: «All agents» admits no linked holder; its own link\'s entry does; a local caller never meets the peer entry');
+  // r6970 (a): a linked caller is never «own» of a conversation's ephemeral profile, and one with no stated conversation gets no stand-in
+  const eph = { id: 'bp-0000000b', label: '(ephemeral) Lane', ephemeral: true, owner: { kind: 'conversation', id: 'bk-0a0b0c0d' }, grantUse: { to: [], except: [] } };
+  ok(BP.mayAttach(eph, { browserKey: 'bk-0a0b0c0d' }).via === 'own' && BP.mayAttach(eph, { browserKey: 'bk-0a0b0c0d', peer: L1, conversationKeys: ['conv-b-1'] }).code === 'not_attachable',
+    'a linked caller is never «own» of a conversation\'s temporary browser, even holding its key');
+  ok(!BP.mayAttach(prof([peerAll]), { browserKey: 'bk-0a0b0c0d', peer: L1 }).ok && !BP.mayAttach(prof([{ kind: 'everyone' }]), { browserKey: 'bk-0a0b0c0d', peer: L1, conversationKeys: [] }).ok,
+    'a linked caller with NO stated conversation is admitted by nothing — no stand-in caller is built for it');
+  // r6970 (b): the prepared facts of a local asker are never handed back for a linked one
+  const ks = ['conv-b-1'], loc = GM.prepareFacts({ conversationKeys: ks }), lnk = GM.prepareFacts({ conversationKeys: ks, peer: L1 }, loc);
+  ok(lnk !== loc && lnk.peer === L1 && loc.peer === null && GM.prepareFacts({ conversationKeys: ks, peer: L1 }, lnk) === lnk && !GM.admits([prow([{ kind: 'everyone' }])], lnk).ok && GM.admits([prow([peerAll])], lnk).ok,
+    'the prepared-facts sameness test reads the peer fact: the same key list with a peer fact is prepared afresh (and judged by the peer rules)');
+  // r6970 (e): a local exception naming the linked caller's key does not refuse it (exceptions name THIS instance's conversations)
+  ok(GM.admits([prow([peerAll], [{ kind: 'conversation', key: 'conv-b-1' }])], linked()).ok && !GM.admits([prow([{ kind: 'everyone' }], [{ kind: 'conversation', key: 'conv-b-1' }])], { conversationKeys: ['conv-b-1'] }).ok,
+    'a local exception with the linked caller\'s key does not refuse the linked caller (and still refuses the local one)');
   const MP = mutantCopies('grant-model-peer', REPO);
   try {
     const gsrc = fs.readFileSync(require.resolve('../src/grant-model.js'), 'utf8');
@@ -358,6 +371,8 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
     const bsrc = fs.readFileSync(require.resolve('../src/browser-profiles.js'), 'utf8');
     const MB = MP.load('src/browser-profiles.js', anchored(bsrc, 'linked ? { peer, conversationKeys: keys } : ', '', 'release-substitution'), 'release-mayattach');
     ok(MB.mayAttach(prof([{ kind: 'everyone' }]), asLinked).ok, 'RED: the release\'s mayAttach (the holder\'s own key stands in) admits a linked holder under «All agents»');
+    const ME = MP.load('src/browser-profiles.js', anchored(bsrc, '    if (!linked && K && U.who[0].id === K) return { ok: true, via: \'own\' };', '    if (K && U.who[0].id === K) return { ok: true, via: \'own\' };', 'own-guard-cut'), 'own-guard-cut');
+    ok(ME.mayAttach(eph, { browserKey: 'bk-0a0b0c0d', peer: L1, conversationKeys: ['conv-b-1'] }).via === 'own', 'RED: without the guard a linked caller holding the key is «own» of the temporary browser');
   } finally { try { fs.rmSync(MP.dir, { recursive: true, force: true }); } catch { } }
 }
 

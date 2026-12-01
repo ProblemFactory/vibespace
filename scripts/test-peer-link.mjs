@@ -39,6 +39,9 @@ const minted = PL.mintCode({ u: 'https://main.example.test/vs', m: 'Main  office
   const d = PL.decodeCode(minted.code, { now: T + 1 });
   ok(d.ok && d.u === 'https://main.example.test' && d.host === 'main.example.test' && d.n === NONCE && d.m === 'Main office' && d.v === 1, 'the paste DECODES it: A\'s address (its origin), A\'s cleaned name, the nonce', d);
   ok(PL.decodeCode(minted.code, { now: T + 600000 }).code === 'expired', 'at 10 minutes it is expired, by name');
+  ok(PL.decodeCode(minted.code).code === 'bad_time' && PL.decodeCode(minted.code, { now: NaN }).code === 'bad_time' && PL.mintCode({ u: 'https://a.example.test', m: 'A', nonce: NONCE, hash: H }).code === 'bad_time' && PL.pendingVerdict([], undefined).code === 'bad_time'
+    && PL.pairVerdict({ body: { v: 1, nonce: NONCE, proof: PROOF, name: 'B' }, pending: [{ nonceHash: H(NONCE), e: T + 600000 }], hash: H, linkId: 'pl-1a2b3c4d' }).code === 'bad_time',
+    'r6970 (c): a missing or not-finite time is REFUSED by every verdict (it never reads as «not expired»)');
   ok(PL.decodeCode('vsil_' + b64({ v: 2, u: 'https://a.example.test', n: NONCE, e: T + 9, m: 'A' }), { now: T }).code === 'v_unknown', 'a code of another version is refused by name (v_unknown)');
   ok(PL.decodeCode('vsil_' + b64({ v: 1, u: 'https://someone@a.example.test', n: NONCE, e: T + 9, m: 'A' }), { now: T }).code === 'bad_address' && PL.decodeCode('vsil_' + b64({ v: 1, u: 'ftp://a.example.test', n: NONCE, e: T + 9, m: 'A' }), { now: T }).code === 'bad_address',
     'an address with a user part, or not http(s), is refused (bad_address)');
@@ -88,10 +91,16 @@ console.log('③ THE ASK — one command of a linked conversation');
 
 console.log('④ CODE_WORDS — this side\'s own words, in zh and ja');
 {
-  const keys = [...Object.values(PL.CODE_WORDS), PL.UNKNOWN_CODE_WORDS];
+  const keys = [...new Set([...Object.values(PL.CODE_WORDS), PL.UNKNOWN_CODE_WORDS])];
   const ps = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
   const bad = keys.filter((k) => !(k in DICT.zh) || !(k in DICT.ja) || ps(DICT.zh[k]) !== ps(k) || ps(DICT.ja[k]) !== ps(k));
-  ok(keys.length === 21 && bad.length === 0, `${keys.length} words, each in zh and ja with its parameters`, bad);
+  ok(keys.length === 30 && bad.length === 0, `${keys.length} words, each in zh and ja with its parameters`, bad);
+  // r6970 THE MUST: WHAT A PERSON IS TOLD IS TRUE — every code a verdict of THIS module returns has its OWN words (the census read from
+  // the code); the fallback «Refused by the linked VibeSpace» is said only of a code the OTHER side sent
+  const ours = [...new Set([...src('src/peer-link.js').matchAll(/code: '([a-z_]+)'/g)].map((m) => m[1]))];
+  const unworded = ours.filter((c) => !Object.prototype.hasOwnProperty.call(PL.CODE_WORDS, c));
+  ok(ours.length >= 15 && unworded.length === 0 && ['not_a_code', 'bad_address', 'expired'].every((c) => PL.wordsOf(c).key !== PL.UNKNOWN_CODE_WORDS) && PL.wordsOf('expired').key === PL.CODE_WORDS.code_expired,
+    `every code this module's verdicts return (${ours.length}) has its own words — the paste's «not a code», «bad address» and «expired» among them (expired shares the expired code's words); none falls to the other side's fallback`, unworded);
   const u = PL.wordsOf('zz_new_code'), x = PL.wordsOf('<b>not ours</b>');
   ok(PL.wordsOf('grant_ended').key === PL.CODE_WORDS.grant_ended && u.key === PL.UNKNOWN_CODE_WORDS && u.params.code === 'zz_new_code' && x.params.code === 'bnotoursb', 'a known code → its words; an unknown one is said AS a code (cleaned), never as the other side\'s sentence', [u, x]);
 }

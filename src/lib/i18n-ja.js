@@ -16728,4 +16728,13 @@ export default {
   "This VibeSpace has no address another one can reach": "この VibeSpace には、ほかの VibeSpace から届くアドレスがありません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "Eight codes are waiting already — use one, or wait until they expire": "すでに8つのコードが待っています — 1つ使うか、期限切れになるまで待ってください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "Refused by the linked VibeSpace (code {code})": "リンク先の VibeSpace に断られました（コード {code}）",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That is not a link code — copy the whole code again": "これはリンクのコードではありません — コード全体をもう一度コピーしてください",   // row B-98ea r6970: this side's own refusals, in its own words
+  "That code names an address this VibeSpace cannot use": "そのコードが示すアドレスは、この VibeSpace では使えません",   // row B-98ea r6970: this side's own refusals, in its own words
+  "This VibeSpace could not read its own clock — nothing was done; try again": "この VibeSpace は自分の時計を読めませんでした — 何もしていません。もう一度試してください",   // row B-98ea r6970: this side's own refusals, in its own words
+  "A VibeSpace name is needed (1 to 64 characters)": "VibeSpace の名前が必要です（1〜64 文字）",   // row B-98ea r6970: this side's own refusals, in its own words
+  "The code could not be made — nothing was done; try again": "コードを作れませんでした — 何もしていません。もう一度試してください",   // row B-98ea r6970: this side's own refusals, in its own words
+  "That ask could not be read — nothing was done": "その依頼を読み取れませんでした — 何もしていません",   // row B-98ea r6970: this side's own refusals, in its own words
+  "That link could not be proven — nothing was done": "そのリンクを証明できませんでした — 何もしていません",   // row B-98ea r6970: this side's own refusals, in its own words
+  "The link could not be recorded — nothing was done; try again": "リンクを記録できませんでした — 何もしていません。もう一度試してください",   // row B-98ea r6970: this side's own refusals, in its own words
+  "That ask is not offered by that linked VibeSpace": "その依頼はリンク先の VibeSpace では提供されていません",   // row B-98ea r6970: this side's own refusals, in its own words
 };

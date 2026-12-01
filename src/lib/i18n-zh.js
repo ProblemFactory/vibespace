@@ -16729,4 +16729,13 @@ export default {
   "This VibeSpace has no address another one can reach": "这个 VibeSpace 没有其他 VibeSpace 能访问到的地址",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "Eight codes are waiting already — use one, or wait until they expire": "已经有八个代码在等待 — 先用掉一个，或等它们过期",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "Refused by the linked VibeSpace (code {code})": "被关联的 VibeSpace 拒绝（代码 {code}）",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "That is not a link code — copy the whole code again": "这不是一个关联代码 — 请重新复制完整的代码",   // row B-98ea r6970: this side's own refusals, in its own words
+  "That code names an address this VibeSpace cannot use": "这个代码指向的地址，这个 VibeSpace 无法使用",   // row B-98ea r6970: this side's own refusals, in its own words
+  "This VibeSpace could not read its own clock — nothing was done; try again": "这个 VibeSpace 无法读取自己的时钟 — 什么都没做；请再试一次",   // row B-98ea r6970: this side's own refusals, in its own words
+  "A VibeSpace name is needed (1 to 64 characters)": "需要一个 VibeSpace 名称（1 到 64 个字符）",   // row B-98ea r6970: this side's own refusals, in its own words
+  "The code could not be made — nothing was done; try again": "无法生成代码 — 什么都没做；请再试一次",   // row B-98ea r6970: this side's own refusals, in its own words
+  "That ask could not be read — nothing was done": "无法读取这个请求 — 什么都没做",   // row B-98ea r6970: this side's own refusals, in its own words
+  "That link could not be proven — nothing was done": "无法证明这个关联 — 什么都没做",   // row B-98ea r6970: this side's own refusals, in its own words
+  "The link could not be recorded — nothing was done; try again": "无法记录这个关联 — 什么都没做；请再试一次",   // row B-98ea r6970: this side's own refusals, in its own words
+  "That ask is not offered by that linked VibeSpace": "那个关联的 VibeSpace 不提供这个请求",   // row B-98ea r6970: this side's own refusals, in its own words
 };
