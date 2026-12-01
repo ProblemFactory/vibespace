@@ -19,7 +19,10 @@
 //   r6876 (2) a road changed while a retry waits: the retry is cancelled, the old address never called again — RED: a call that
 //     remembers the road it was armed with
 //   r6876 (3) a name the wire refuses: no road, the by-hand body, ONE log line why
-//   THE SEED is in no journal line, push, read body, flag byte or agent env — RED: a copy that logs the presets' field
+//   THE SEED is in no journal line, push, read body, flag byte or request byte — RED: a copy that logs the presets' field
+//   r6967 THE MUST: a road moved while a call is OUT: the old road's answer moves nothing, the new road is asked — RED: a check that
+//     looks only at a waiting retry; a withdraw while a call is out: its answer moves nothing — RED: an answer left fresh
+//   r6967: a pause keeps a released or refused it showed; a pause or a removed road while a retry waits stops it
 //   «maybe» turns late at ten minutes; K0's caution 2 (the presets listener takes no argument); nothing synchronous
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,7 +45,6 @@ const ENG_SRC = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
 const ENG = require(path.join(REPO, ENG_REL));
 const POD = require(path.join(REPO, 'src/pod-update-model.js'));
 const W = require(path.join(REPO, 'src/pod-release-wire.js'));
-const AE = require(path.join(REPO, 'src/agent-env.js'));
 const M = mutantCopies('prc', REPO);
 const ROOT = scratch('prc');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
@@ -80,7 +82,7 @@ const capture = () => { const lines = []; return { lines, log: { log: (...a) => 
 const services = [], open = [];
 /** THE FAKE SERVICE: opens every request with the wire's own openRequest under the row's public key, then answers as told */
 async function serviceOf(mode = { state: 'released' }) {
-  const s = { asked: 0, opened: [], raw: [], mode, sockets: new Set(), onReceipt: null };
+  const s = { asked: 0, opened: [], raw: [], mode, sockets: new Set(), onReceipt: null, deferred: [] };
   s.server = http.createServer((req, res) => {
     const parts = []; req.on('data', (c) => parts.push(c));
     req.on('end', () => {
@@ -91,6 +93,7 @@ async function serviceOf(mode = { state: 'released' }) {
       if (s.onReceipt) s.onReceipt();
       const m = s.mode;
       if (m.hang) return;
+      if (m.defer) { s.deferred.push(res); return; }   // held: the leg answers later (s.answer)
       if (m.status) { res.writeHead(m.status, { ...(m.headers || {}), connection: 'close' }); res.end(m.text || ''); return; }
       const text = m.text !== undefined ? m.text : W.buildReply(m.code ? { state: m.state, code: m.code } : { state: m.state });
       res.writeHead(200, { 'content-type': 'application/json', connection: 'close' }); res.end(text);
@@ -100,11 +103,12 @@ async function serviceOf(mode = { state: 'released' }) {
   await new Promise((r) => s.server.listen(0, '127.0.0.1', r));
   s.origin = `http://127.0.0.1:${s.server.address().port}`;
   s.road = { url: s.origin, key: SEED };
+  s.answer = (m) => { const text = W.buildReply(m); for (const res of s.deferred.splice(0)) { res.writeHead(200, { 'content-type': 'application/json', connection: 'close' }); res.end(text); } };
   s.close = () => new Promise((r) => { for (const c of s.sockets) c.destroy(); s.server.close(() => r()); });
   services.push(s);
   return s;
 }
-/** one engine on a loopback express app; short call limits (the product's are 10 s, 30 s + 5 s) */
+/** one engine on a loopback express app; short call limits (the product's are 10 s, 30 s + 5 s; a red control waits for its fact, never a fixed window) */
 async function serve(o = {}) {
   const clock = o.clock || { t: NOW0 };
   const writer = o.writer || writerOf();
@@ -115,7 +119,7 @@ async function serve(o = {}) {
   const app = express(); app.use(express.json());
   const env = o.env || { ...CLUSTER_ENV };
   const eng = (o.mod || ENG).create({ app, dataDir, presets, env, appVersion: '2.400.0', broadcast: (m) => pushes.push(m), log: cap.log, now: () => clock.t,
-    writer, readStamp: () => Promise.resolve({ version: '9.9.8' }), ...(o.kind ? { kind: o.kind } : {}), callLimits: { timeoutMs: 400, retryMs: 40, jitterMs: 0, ...(o.limits || {}) } });
+    writer, readStamp: () => Promise.resolve({ version: '9.9.8' }), ...(o.kind ? { kind: o.kind } : {}), callLimits: { timeoutMs: 2000, retryMs: 40, jitterMs: 0, ...(o.limits || {}) } });
   const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const port = srv.address().port;
   const call = (method, p, body, headers = {}) => new Promise((resolve, reject) => {
@@ -209,8 +213,8 @@ console.log('a foreign answer is unreached, and a redirect is never followed');
   };
   const r = await redirect();
   ok(r.state === 'unreached' && r.second === 0, 'a 302 is a foreign answer: unreached, and the second address is never asked', r);
-  const red = await redirect(engineMutant("          if (res.statusCode !== 200) { res.resume(); return end(null); }   // a 3xx is a foreign answer: never followed\n",
-    "          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) { res.resume(); done = true; if (timer) clearTimeout(timer); return resolve(post(new URL(res.headers.location).origin, body)); }\n          if (res.statusCode !== 200) { res.resume(); return end(null); }\n", 'follows-redirect'));
+  const red = await redirect(engineMutant("        if (res.statusCode !== 200) { res.resume(); return end(null); }   // a 3xx is a foreign answer: never followed\n",
+    "        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) { res.resume(); done = true; if (timer) clearTimeout(timer); return resolve(post(new URL(res.headers.location).origin, body)); }\n        if (res.statusCode !== 200) { res.resume(); return end(null); }\n", 'follows-redirect'));
   ok(red.second === 1, 'RED control: a call that follows the redirect asks the second address (the leg above bites)', red);
 }
 
@@ -261,7 +265,7 @@ console.log('held arms ONE retry, alive only while goOf holds; past ten minutes 
 // ═══ A WITHDRAW IN MID-RETRY ══════════════════════════════════════════════
 console.log('a withdraw in mid-retry: the retry is cancelled BEFORE the flag lands, and no call follows');
 {
-  const run = async (mod) => {
+  const run = async (mod, red = false) => {
     const svc = await serviceOf({ state: 'held' });
     const s = await serve({ presets: presetsOf({ road: svc.road }), mod, limits: { retryMs: 300 } });
     await s.post(CONSENT, { id: T.id });
@@ -270,7 +274,7 @@ console.log('a withdraw in mid-retry: the retry is cancelled BEFORE the flag lan
     const n = svc.asked;
     const wp = s.post(WITHDRAW, { id: T.id });
     await until(() => s.writer.held.length === 1);
-    await sleep(500);
+    if (red) await until(() => svc.asked > n, 3000); else await sleep(500);
     const during = svc.asked;
     s.writer.release(true);
     const w = await wp;
@@ -281,8 +285,33 @@ console.log('a withdraw in mid-retry: the retry is cancelled BEFORE the flag lan
   };
   const r = await run();
   ok(r.during === r.n && r.after === r.n && r.status === 200 && r.state === 'asked' && r.rel === undefined, 'no call while the withdraw\'s flag is owed, none after it; the body says asked with no release state', r);
-  const red = await run(engineMutant("      cancelRetry(); callSeq++;   // K2: the retry is CANCELLED before the flag lands, and an answer still out moves nothing\n", '', 'withdraw-no-cancel'));
+  const red = await run(engineMutant("      cancelRetry(); callSeq++;   // K2: the retry is CANCELLED before the flag lands, and an answer still out moves nothing\n", '', 'withdraw-no-cancel'), true);
   ok(red.during > red.n, 'RED control: a withdraw that does not cancel first lets the retry call while its flag is owed (the leg above bites)', red);
+}
+
+console.log('a withdraw while a call is OUT: its answer, landing while the flag is owed, moves nothing (r6967\'s round, lens three)');
+{
+  const run = async (mod, red = false) => {
+    const svc = await serviceOf({ defer: true });
+    const s = await serve({ presets: presetsOf({ road: svc.road }), mod, limits: { retryMs: 150 } });
+    await s.post(CONSENT, { id: T.id });
+    await until(() => svc.deferred.length === 1);
+    s.writer.mode = 'hold';
+    const wp = s.post(WITHDRAW, { id: T.id });
+    await until(() => s.writer.held.length === 1);
+    svc.answer({ state: 'held' });
+    if (red) await until(() => svc.asked > 1, 3000); else await sleep(400);
+    const during = svc.asked;
+    s.writer.release(true);
+    const w = await wp;
+    const out = { during, status: w.status, state: w.body && w.body.state, rel: s.rel() };
+    await s.close();
+    return out;
+  };
+  const r = await run();
+  ok(r.during === 1 && r.status === 200 && r.state === 'asked' && r.rel === undefined, 'the answer that was out lands while the withdraw\'s flag is owed: it moves nothing and arms nothing (no second call)', r);
+  const red = await run(engineMutant("      cancelRetry(); callSeq++;   // K2: the retry is CANCELLED before the flag lands, and an answer still out moves nothing\n", "      cancelRetry();   // K2: the retry is CANCELLED before the flag lands\n", 'withdraw-no-stale'), true);
+  ok(red.during > 1, 'RED control: a withdraw that cancels the retry but leaves the answer out fresh lets that answer arm a retry that calls while the flag is owed (the leg above bites)', red);
 }
 
 // ═══ THE HUB's START ══════════════════════════════════════════════════════
@@ -351,6 +380,31 @@ console.log('no road, a malformed road, a local box, a paused target: no call');
   presets.set({ podUpdate: { ...T, paused: false } });
   ok(await until(() => svc.asked === 1 && s.state() === 'released', 1500), 'the target open again: the wish THIS hub landed, still fresh, follows by itself (r6795 (a))', { asked: svc.asked, rel: s.rel() });
   await s.close();
+  for (const [state, code] of [['released'], ['refused', 'paused']]) {
+    const svc2 = await serviceOf({ state, ...(code ? { code } : {}) });
+    const p2 = presetsOf({ road: svc2.road });
+    const s2 = await serve({ presets: p2 });
+    await s2.post(CONSENT, { id: T.id });
+    await settled(s2);
+    p2.set({ podUpdate: { ...T, paused: true } });
+    const during = s2.eng.view();
+    p2.set({ podUpdate: { ...T, paused: false } });
+    await sleep(150);
+    ok(during.variant === 'paused' && during.release && during.release.state === state && s2.state() === state && svc2.asked === 1, `r6967: a pause keeps the ${state} it already showed, and the target open again asks nothing a second time`, { during, now: s2.rel(), asked: svc2.asked });
+    await s2.close();
+  }
+  for (const [what, patch] of [['a pause', (p) => p.set({ podUpdate: { ...T, paused: true } })], ['the road removed', (p) => p.set({ podRelease: undefined })]]) {
+    const svc3 = await serviceOf({ state: 'held' });
+    const p3 = presetsOf({ road: svc3.road });
+    const s3 = await serve({ presets: p3, limits: { retryMs: 100 } });
+    await s3.post(CONSENT, { id: T.id });
+    await settled(s3);
+    const n = svc3.asked;
+    patch(p3);
+    await sleep(350);
+    ok(svc3.asked === n && s3.rel() === undefined, `${what} while a retry waits: the retry is cancelled, no call follows, and the body has no release`, { n, asked: svc3.asked, rel: s3.rel() });
+    await s3.close();
+  }
 }
 
 // ═══ r6876 (2): A ROAD CHANGED WHILE A RETRY WAITS ═════════════════════════
@@ -364,7 +418,7 @@ console.log('r6876 (2): a road changed while a retry waits cancels that retry; t
     await settled(s);
     const n = one.asked;
     presets.set({ podRelease: two.road });
-    await until(() => two.asked >= 1 || one.asked > n, 1500);
+    await until(() => two.asked >= 1 || one.asked > n, 3000);
     await sleep(500);
     const out = { n, one: one.asked, two: two.asked, state: s.state() };
     await s.close();
@@ -374,6 +428,28 @@ console.log('r6876 (2): a road changed while a retry waits cancels that retry; t
   ok(r.one === r.n && r.two === 1 && r.state === 'released', 'the pending retry is cancelled; the road as it now stands is asked, and the old address never again', r);
   const red = await run(engineMutant('  function requestOf(targetId) {\n    const r = roadNow();\n', '  let lastRoad = null;\n  function requestOf(targetId) {\n    const r = lastRoad || (lastRoad = roadNow());\n', 'remembers-road'));
   ok(red.one > red.n && red.two === 0, 'RED control: a call that remembers the road it was armed with asks the old address again (the leg above bites)', red);
+}
+
+console.log('r6967 (THE MUST): a road moved while a call is OUT: the old road\'s answer moves nothing, and the road as it now stands is asked');
+{
+  const run = async (mod, red = false) => {
+    const one = await serviceOf({ defer: true }), two = await serviceOf({ state: 'released' });
+    const presets = presetsOf({ road: one.road });
+    const s = await serve({ presets, mod });
+    await s.post(CONSENT, { id: T.id });
+    await until(() => one.deferred.length === 1);
+    presets.set({ podRelease: two.road });
+    if (red) await sleep(150); else await until(() => two.asked >= 1 && s.state() === 'released', 3000);
+    one.answer({ state: 'refused', code: 'not-known' });
+    await sleep(150);
+    const out = { one: one.asked, two: two.asked, state: s.state(), code: (s.rel() || {}).code };
+    await s.close();
+    return out;
+  };
+  const r = await run();
+  ok(r.one === 1 && r.two === 1 && r.state === 'released' && r.code === undefined, 'the new road is asked at once, and the old road\'s «refused / not-known» lands after it and moves nothing', r);
+  const red = await run(engineMutant("    if ((retry && retry.kind === 'retry' && retry.mark !== mark) || (out && out.mark !== mark)) drop();\n", "    if (retry && retry.kind === 'retry' && retry.mark !== mark) drop();\n", 'call-out-kept'), true);
+  ok(red.two === 0 && red.state === 'refused', 'RED control: a check that looks only at a waiting retry takes the old road\'s «said no» and never asks the new road (the leg above bites)', red);
 }
 
 // ═══ r6876 (3): A NAME THE WIRE REFUSES ════════════════════════════════════
@@ -401,14 +477,14 @@ console.log('THE SEED is never logged, stored, broadcast or handed to an agent; 
     await until(() => svc.asked >= 2);
     await s.post(WITHDRAW, { id: T.id });
     const read = await s.get();
-    const places = { journal: s.cap.lines.join('\n'), pushes: JSON.stringify(s.pushes), read: JSON.stringify(read.body), flag: String(s.writer.disk || ''), agent: JSON.stringify(AE.agentEnv({ ...s.env, PATH: '/usr/bin' })), request: svc.raw.join('\n') };
+    const places = { journal: s.cap.lines.join('\n'), pushes: JSON.stringify(s.pushes), read: JSON.stringify(read.body), flag: String(s.writer.disk || ''), request: svc.raw.join('\n') };
     const found = Object.keys(places).filter((k) => places[k].includes(SEED));
     const out = { found, opened: svc.opened[0] };
     await s.close();
     return out;
   };
   const r = await run();
-  ok(r.found.length === 0 && r.opened.ok === true && r.opened.who === 'pod-a', 'the planted seed is in no journal line, push, read body, flag byte, agent env or request byte; the service verified the signature under the row\'s public key', r);
+  ok(r.found.length === 0 && r.opened.ok === true && r.opened.who === 'pod-a', 'the planted seed is in no journal line, push, read body, flag byte or request byte (it rides no env at all: the presets reader\'s memory only); the service verified the signature under the row\'s public key', r);
   const red = await run(engineMutant('    const r = roadNow();\n    if (!r || !who) return null;\n', "    const r = roadNow();\n    log.log('[pod-update] the road ' + JSON.stringify(fleetNow()));\n    if (!r || !who) return null;\n", 'logs-the-road'));
   ok(red.found.includes('journal'), 'RED control: a copy that logs the presets\' field puts the seed in a journal line (the search above bites)', red.found);
 }
@@ -432,6 +508,6 @@ console.log('maybe keeps the progress view until ten minutes, then late; the pre
 
 for (const s of open) { try { await s.close(); } catch { } }
 for (const s of services) { try { await s.close(); } catch { } }
-for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 8 })) ok(row.pass, row.name, row.detail);
+for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 10 })) ok(row.pass, row.name, row.detail);
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

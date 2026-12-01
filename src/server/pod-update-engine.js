@@ -88,6 +88,7 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
   let retry = null;          // K2: ONE pending timer, {timer, kind: 'retry' | 'late', targetId, mark}
   let landedHere = null;     // K2: the person's wish THIS hub landed, {targetId, at}: a call follows only that one (r6903)
   let callSeq = 0;           // K2: every act that makes an answer still out stale (a withdraw, a new target, a moved road, a pause)
+  let out = null;            // K2 (r6967): the call that is out, {seq, mark} — its road remembered by a digest, as a retry's is
   let whoSaid = false;
   let readyResolve; const ready = new Promise((r) => { readyResolve = r; });
   const readyCheck = () => { if (stampDone && storeDone) readyResolve(); };
@@ -206,13 +207,14 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     push();
     const req = requestOf(targetId);
     if (!req) return answer(seq, targetId, null);
+    out = { seq, mark: req.mark };
     post(req.origin, req.body).then((reply) => answer(seq, targetId, reply), () => answer(seq, targetId, null));
   }
   /** the signed body: the seed is read from the presets reader's memory HERE and held by nothing beyond this build */
   function requestOf(targetId) {
     const r = roadNow();
     if (!r || !who) return null;
-    try { return { origin: r.url, body: WIRE.buildRequest({ who, id: targetId, t: now(), say: 'go' }, r.key, crypto) }; } catch { return null; }
+    try { return { origin: r.url, mark: roadMark(r), body: WIRE.buildRequest({ who, id: targetId, t: now(), say: 'go' }, r.key, crypto) }; } catch { return null; }
   }
   /** ONE POST to the road's origin at the wire's fixed path, by node's own http(s), not fetch: a fresh connection each time (the
    *  system resolves the name at each call), a total limit, a redirect NEVER followed (only a 200 is an answer), the answer cut
@@ -222,18 +224,19 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
       let done = false, req = null, timer = null;
       const end = (v) => { if (done) return; done = true; if (timer) clearTimeout(timer); if (req) { try { req.destroy(); } catch { /* already closed */ } } resolve(v); };
       let u = null; try { u = new URL(WIRE.PATH, origin); } catch { return end(null); }
-      const mod = u.protocol === 'https:' ? https : u.protocol === 'http:' ? http : null;
-      if (!mod) return end(null);
-      try {
-        req = mod.request({ protocol: u.protocol, hostname: u.hostname.replace(/^\[|\]$/g, ''), port: u.port || undefined, path: WIRE.PATH, method: WIRE.METHOD, agent: false,
-          headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }, ...(typeof limits.lookup === 'function' ? { lookup: limits.lookup } : {}) }, (res) => {
-          if (res.statusCode !== 200) { res.resume(); return end(null); }   // a 3xx is a foreign answer: never followed
-          const parts = []; let size = 0;
-          res.on('data', (c) => { size += c.length; if (size > WIRE.REPLY_MAX) return end(null); parts.push(c); });
-          res.on('end', () => end(WIRE.parseReply(Buffer.concat(parts))));
-          res.on('error', () => end(null));
-        });
-      } catch { return end(null); }
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') return end(null);
+      const opts = { protocol: u.protocol, hostname: u.hostname.replace(/^\[|\]$/g, ''), port: u.port || undefined, path: WIRE.PATH, method: WIRE.METHOD, agent: false,
+        headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }, ...(typeof limits.lookup === 'function' ? { lookup: limits.lookup } : {}) };
+      const onAnswer = (res) => {
+        if (res.statusCode !== 200) { res.resume(); return end(null); }   // a 3xx is a foreign answer: never followed
+        const parts = []; let size = 0;
+        res.on('data', (c) => { size += c.length; if (size > WIRE.REPLY_MAX) return end(null); parts.push(c); });
+        res.on('end', () => end(WIRE.parseReply(Buffer.concat(parts))));
+        res.on('error', () => end(null));
+      };
+      // the platform's own request, by name (test-channels-egress lists this file among those that make requests; it names no
+      // host literal — the address is the owner's field — so it makes no claim and needs no row)
+      try { req = u.protocol === 'https:' ? https.request(opts, onAnswer) : http.request(opts, onAnswer); } catch { return end(null); }
       timer = setTimeout(() => end(null), limits.timeoutMs);
       if (typeof timer.unref === 'function') timer.unref();
       req.on('error', () => end(null));
@@ -242,15 +245,17 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
   }
   /** the service's answer, said in memory and pushed; an answer made stale by a later act moves nothing */
   function answer(seq, targetId, reply) {
+    if (out && out.seq === seq) out = null;
     if (stopped || seq !== callSeq) return;
     const state = reply ? reply.state : 'unreached';
     release = { targetId, state, ...(reply && reply.code ? { code: reply.code } : {}), at: now() };
     push();
     if (state === 'held' || state === 'unreached') arm('retry', targetId, limits.retryMs + Math.floor(limits.random() * limits.jitterMs));
-    else if (state === 'maybe') arm('late', targetId, lateMs());
+    else if (state === 'maybe') armLate(targetId);
   }
   // «maybe» keeps the progress view until ten minutes; its check comes back at most every retry interval (no call is made)
-  const lateMs = () => { const w = flag && flag.wish; return Math.max(1, Math.min(w ? w.at + POD.GO_MS - now() : 0, limits.retryMs)); };
+  const lateMs = () => { const w = flag && flag.wish; return w ? Math.max(1, Math.min(w.at + POD.GO_MS - now(), limits.retryMs)) : null; };
+  const armLate = (targetId) => { const ms = lateMs(); if (ms !== null) arm('late', targetId, ms); };   // no wish: nothing to turn late
   function arm(kind, targetId, ms) {
     cancelRetry();
     const timer = setTimeout(() => { retry = null; fire(kind, targetId); }, ms);
@@ -266,14 +271,14 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     if (g === 'late') { release = { targetId, state: 'late', at: now() }; push(); return; }
     if (g !== true) { settle(); return; }
     if (kind === 'retry') callNow(targetId);
-    else arm('late', targetId, lateMs());
+    else armLate(targetId);
   }
   /** a press refused not-written after it cancelled the timer: the wish still stands, so what it would do resumes */
   function rearm() {
     const t = targetNow();
     if (!t || !release || release.targetId !== t.id || !callable(t.id)) return;
     if (release.state === 'asking' || release.state === 'held' || release.state === 'unreached') arm('retry', t.id, limits.retryMs + Math.floor(limits.random() * limits.jitterMs));
-    else if (release.state === 'maybe') arm('late', t.id, lateMs());
+    else if (release.state === 'maybe') armLate(t.id);
   }
   /** THE ROAD after any change: what the person's wish may still do */
   function roadSettle() {
@@ -283,12 +288,18 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
     const t = targetNow();
     const w = t && store === 'read' && flag && flag.targetId === t.id && flag.wish && flag.wish.by === 'person' ? flag.wish : null;
     const on = !!(r && who && w && POD.noticeOf(factsOf(flag)).state === 'waiting');
-    const drop = () => { cancelRetry(); callSeq++; release = null; };
-    if (!on) { if (release || retry) drop(); return; }
+    const drop = () => { cancelRetry(); callSeq++; out = null; release = null; };
+    if (!on) { if (release || retry || out) drop(); return; }
     if (release && release.targetId !== t.id) drop();
-    if (t.paused) { if (release || retry) drop(); return; }   // nothing starts while paused (r6795 (a)); the variant says so
-    // r6876 (2): the road's field changed while a retry waits: that retry is CANCELLED — the old address is never called again
-    if (retry && retry.kind === 'retry' && retry.mark !== roadMark(r)) drop();
+    if (t.paused) {   // nothing starts while paused (r6795 (a)); the variant says so — a release or a refusal it already showed stays said (r6967)
+      const keep = !!release && (release.state === 'released' || release.state === 'refused');
+      if (retry || out || (release && !keep)) { const kept = keep ? release : null; drop(); release = kept; }
+      return;
+    }
+    // r6876 (2) / r6967: the road's field changed while a retry waits OR a call is out: that retry is CANCELLED and that call's
+    // answer made STALE — the old address is never called again, its word never lands, and the road as it now stands is asked
+    const mark = roadMark(r);
+    if ((retry && retry.kind === 'retry' && retry.mark !== mark) || (out && out.mark !== mark)) drop();
     if (release) return;
     // a standing wish with no call of this hub's: the one THIS hub landed, still fresh, goes (an open target after a pause, a
     // moved road); any other (read from the file at the start, or past ten minutes) is LATE: the page offers [Restart now]

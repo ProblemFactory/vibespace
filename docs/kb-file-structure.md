@@ -18378,6 +18378,7 @@ test-cluster-presets §7 covers the fleet fields:
 - an application without the rows ignores them.
 Its red controls: words that name the reason, and a merge without the release-only rule.
 
+**WHAT THE REFUSAL IS NOT** (主开发 r6903, the owner's principle, said so that no later reader takes it for a guarantee). The flag file lies on the instance's own volume, written by the same system user that runs every agent: an agent CAN write data/pod-update.json directly. The routes' refusal of a token caller defends against a mistake, not against an agent that sets out to forge a yes. No road of this unit lets an agent write it, and nothing in this unit restarts anything. The same holds for the road's seed (K2, r6967): it sits in the mounted override file, which a program on the same pod can read; a stolen seed can only ask to release that same pod.
 **THE CALL (unit K2, 主开发 r6837 / r6876 / r6903; memo-3).** `afterConsentLanded` makes ONE signed call (src/pod-release-wire.js) when all hold:
 - the cluster kind, and an instance name the wire's `WHO_RE` takes (VIBESPACE_INSTANCE_NAME, read once; a name it refuses leaves the pod with no road and the by-hand sentence, and the hub says ONCE in its log why);
 - the release's `podRelease`, «waiting» for this target, the target open;
@@ -18389,11 +18390,12 @@ Its order:
 4. The answer is stored in memory and pushed. held and unreached arm ONE unref'd retry (30 s plus up to 5 s), alive only while `goOf` holds for the SAME target; when it turns 'late' the state is late and the calls stop. maybe keeps the progress view until ten minutes, then late. refused arms nothing.
 What cancels it:
 - A withdraw cancels the retry BEFORE its flag is handed to the writer. An answer still out is then stale, and moves nothing.
-- A change of the road's field cancels a pending retry: the road as it now stands is asked, and the old address is never called again. A pending retry remembers its road by a digest, never by the address or the key.
-- A pause stops everything. When the target opens again, the wish this hub landed, if still fresh, follows by itself (r6795 (a)).
+- A change of the road's field cancels a pending retry AND makes a call still out stale (r6967's must): the road as it now stands is asked at once, the old address is never called again, and its answer never lands. A pending retry and a call that is out remember their road by a digest, never by the address or the key.
+- A pause stops everything, and keeps a released or a refused it already showed (r6967). When the target opens again, the wish this hub landed, if still fresh and with no answer shown, follows by itself (r6795 (a)).
+- The call does not go through src/egress-fence.js: that fence refuses every private range unless told otherwise, and the service's address is a cluster-internal one (10.x, 172.16/12). It is the owner's own release-only field, never an address a person or an agent gives.
 - A consent over a standing wish RENEWS `wish.at` on a pod with the road (memo-3's [Restart now]), never while a call is out or once released.
 The call's state is memory only: never the flag, never a journal line. The planted-seed legs search every journal line, push, read body, flag byte, agent env and request byte. The call is a new outbound request of the hub, judged by the censuses that count one:
-- test-channels-egress counts a host LITERAL in a request-making file; the engine names none (the address is the owner's own field).
+- test-channels-egress lists the engine among the files that make requests (it spells `http.request` / `https.request` by name, r6967). It names no host literal, because the address is the owner's own field, so it makes no claim and needs no row.
 - test-vendor-whitelist counts a request beside a named vendor host or marker; none.
 - The heavy test-egress-census reads the ci rows whose children carry the egress reader; the new suite imports the scratch harness, so the impact scope names it and none is carried.
 The vendor list does not count the call: the address is one the owner's own staging wrote, inside the cluster, and the request carries nothing of a person. Suite: scripts/test-pod-release-call.mjs (fast; an in-process fake service on 127.0.0.1 that opens every request with the wire's own `openRequest`).
