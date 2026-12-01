@@ -308,7 +308,8 @@ function heapOf({ env = process.env, execArgv = process.execArgv, readLimit = re
 }
 /** THE SERVER'S FIRST STATEMENT (see switchOrState): the runtime switch, and THE HEAP BOUND riding it (INCIDENT H1, 主开发 r6929):
  *  when a switch is due the flag joins that ONE execve; when none is due and the bound gives a flag, ONE execve of the SAME binary
- *  with the flag and the same arguments, under the same marker (VIBESPACE_RUNTIME_REEXEC) — never two in a row, never a second
+ *  with the flag and the same arguments, under ITS OWN mark (VIBESPACE_HEAP_REEXEC=heap; its second image answers 'heap-bound',
+ *  never a runtime switch — 主开发 r7030 (b)); a bound riding a real switch is marked «switch» — never two in a row, never a second
  *  process. A supervised start (the start word) and a runtime with no execve keep today's bound, said. Asked ONLY by the hub's boot
  *  (`heapBound: true`); any other caller gets the switch alone. → { state, heap } */
 function reexecOnOwnRuntime(o = {}) {
