@@ -32,7 +32,19 @@
  * a new stamp. AT THE TARGET: when the generation equals the target's id and this id's wish stands, the wish is closed (doneAt,
  * doneBy) — a record, never the verdict. A wish of another id is dropped when the target moves.
  * THE SEAM (r6775): what a consent does once its flag has LANDED is ONE named function, afterConsentLanded — the only place a
- * later unit attaches the start of the rebuild; the same for a withdraw, afterWithdrawLanded. In this unit both do nothing.
+ * later unit attaches the start of the rebuild; the same for a withdraw, afterWithdrawLanded. In U2 both did nothing.
+ * THE ROAD (unit K2, 主开发 r6837 / r6876 / r6903; design round 3): on a pod whose release names `podRelease` {url, key} and
+ * whose instance name the wire takes (VIBESPACE_INSTANCE_NAME, read once), a person's consent that LANDED is followed by ONE
+ * signed call to the fleet's release service (src/pod-release-wire.js). «asking» is pushed BEFORE the request leaves. The seed
+ * is read from the presets reader's memory at the call and held by nothing beyond the request's build. The request goes by
+ * node's own http(s): a fresh connection each time (the name resolved by the system at each call, never remembered), ten
+ * seconds, a redirect never followed (only a 200 is an answer), the answer cut at the wire's 256 bytes and parsed against its
+ * closed lists. held and unreached arm ONE unref'd retry (30 s plus jitter), alive only while goOf holds for the same target;
+ * past ten minutes the state is late. A withdraw cancels the retry BEFORE its flag lands; a change of the road's field cancels
+ * a pending retry (the old address is never called again); a pause stops everything. A wish read from the file is never acted
+ * on by itself (memory took a consent only on a confirmed landing, r6903): with the road it is late. The call's state lives in
+ * memory only: never the flag, never a journal line. A name the wire refuses leaves the pod with no road (the by-hand
+ * sentence) and the hub says ONCE in its log why (r6876 (3)).
  */
 const path = require('path');
 const POD = require('../pod-update-model.js');
@@ -41,12 +53,16 @@ const { ownerPageWhy, pressBearer } = require('../write-origin.js');
 const { instanceKindOf } = require('../hub-act-policy.js');
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');
+const WIRE = require('../pod-release-wire.js');   // K2: the ONE wire both sides load
+const http = require('http');
+const https = require('https');
+const crypto = require('crypto');   // the wire signs with the runtime's own, handed in
 
 const FILE_NAME = 'pod-update.json';
 const STORE_NAME = 'pod-update.write';
 
 function create({ app = null, dataDir, presets = null, env = process.env, appVersion = null, broadcast = () => {}, log = console, now = () => Date.now(),
-  writer = null, readStamp = () => STAMP.readImageStamp(), fsp = require('fs').promises, kind = null } = {}) {
+  writer = null, readStamp = () => STAMP.readImageStamp(), fsp = require('fs').promises, kind = null, callLimits = null } = {}) {
   if (!dataDir) throw new Error('pod-update-engine: dataDir is required');
   const file = path.join(dataDir, FILE_NAME);
   const W = () => writer || require('../store-writer.js').storeWriter();
@@ -55,6 +71,11 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
   // THE GENERATION (r6791 (2)): the template this pod was BUILT from — read ONCE, here; malformed = none (r6795 (1)). Never handed
   // to an agent: src/agent-env.js agentEnv drops every VIBESPACE_* name its keep list does not hold
   const generation = instanceKind === 'cluster' ? POD.idOf(env.VIBESPACE_POD_GENERATION) : null;
+  // THE ROAD (K2): the instance's name is the wire's `who`, read ONCE, here; a name its pattern refuses = no road (r6876 (3))
+  const instanceName = instanceKind === 'cluster' ? String(env.VIBESPACE_INSTANCE_NAME || '') : '';
+  const who = WIRE.WHO_RE.test(instanceName) ? instanceName : null;
+  // the call's limits (a suite hands shorter ones and a stand-in resolver of its own, so nothing leaves the box)
+  const limits = { timeoutMs: 10000, retryMs: 30000, jitterMs: 5000, lookup: null, random: Math.random, ...(callLimits && typeof callLimits === 'object' ? callLimits : {}) };
   let stamp = null;          // the image's version (the owner's cross-check only) — null until its one read answers, or unusable
   let store = 'unread';      // 'read' once the flag file answered (its data, or missing)
   let flag = null;           // the flag as it is on disk (memory is authoritative once read)
@@ -63,14 +84,23 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
   let chain = Promise.resolve();
   let stopped = false, stampWhy = null, crossSaid = false;
   let stampDone = instanceKind !== 'cluster', storeDone = instanceKind !== 'cluster';
+  let release = null;        // K2: the call's state for the standing target, {targetId, state, code?, at} — MEMORY ONLY
+  let retry = null;          // K2: ONE pending timer, {timer, kind: 'retry' | 'late', targetId, mark}
+  let landedHere = null;     // K2: the person's wish THIS hub landed, {targetId, at}: a call follows only that one (r6903)
+  let callSeq = 0;           // K2: every act that makes an answer still out stale (a withdraw, a new target, a moved road, a pause)
+  let whoSaid = false;
   let readyResolve; const ready = new Promise((r) => { readyResolve = r; });
   const readyCheck = () => { if (stampDone && storeDone) readyResolve(); };
 
   const fleetNow = () => { try { return presets && typeof presets.fleet === 'function' ? presets.fleet() : null; } catch { return null; } };
   const targetNow = () => { const f = fleetNow(); return POD.parseTarget(f && f.podUpdate); };
   const stagedNow = () => { const f = fleetNow(); return POD.idOf(f && f.podStaged); };   // the release's own layer only (src/preset-layers.js)
+  const roadNow = () => { const f = fleetNow(); return POD.parseRoad(f && f.podRelease); };   // K2: the release's own layer only, read at each use
+  const roadOf = () => (instanceKind === 'cluster' && who && roadNow() ? 'call' : null);
+  // a pending retry remembers WHICH road it was armed for by a digest — never the address or the key themselves
+  const roadMark = (r) => (r ? crypto.createHash('sha256').update(`${r.url}\n${r.key}`).digest('hex') : null);
   const factsOf = (fl) => ({
-    kind: instanceKind, target: targetNow(), generation, staged: stagedNow(), app: app_, store,
+    kind: instanceKind, target: targetNow(), generation, staged: stagedNow(), app: app_, store, road: roadOf(), release,
     wish: fl && fl.wish ? { targetId: fl.targetId, by: fl.wish.by, at: fl.wish.at } : null,
     firstShownAt: fl && fl.firstShownAt != null ? { targetId: fl.targetId, at: fl.firstShownAt } : null,
   });
@@ -119,6 +149,7 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
       }
       if (next !== flag && hold.writable('a pod update record change')) { flag = POD.parseFlag(POD.flagBytes(next)); try { ask(); } catch (e) { log.warn('[pod-update] its record could not be asked for:', e && e.message); } }
     }
+    roadSettle();
     push();
   }
 
@@ -142,9 +173,128 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
    *  rebuild. In this unit: nothing more. FOR THE CALL (unit K2, 主开发 r6903): a press answered not-written because the
    *  writer's landing was not confirmed in time may still land its bytes, and they stand on disk until the re-asked write
    *  replaces them. So the call reads the flag in MEMORY (memory took the consent only on a confirmed landing), never the file. */
-  function afterConsentLanded(landed) { return landed; }
-  /** r6775 THE SEAM: what a withdraw does once its flag has LANDED. In this unit: nothing more. */
-  function afterWithdrawLanded(landed) { return landed; }
+  function afterConsentLanded(landed) {
+    // K2: THE CALL follows the consent THIS hub landed — when the road's conditions hold and goOf says go (memo-3 step 2)
+    landedHere = landed && landed.wish ? { targetId: landed.targetId, at: landed.wish.at } : null;
+    cancelRetry(); callSeq++; release = null;
+    const t = targetNow();
+    if (t && callable(t.id) && POD.goOf(factsOf(flag), now()) === true) callNow(t.id);
+    return landed;
+  }
+  /** r6775 THE SEAM: what a withdraw does once its flag has LANDED. K2: the call's state is dropped (its retry was cancelled
+   *  before the flag was handed to the writer). */
+  function afterWithdrawLanded(landed) { release = null; landedHere = null; return landed; }
+
+  // ── THE ROAD (K2) ──────────────────────────────────────────────────────────────────────────────────────────────────────
+  /** the road's conditions (memo-3 step 2): the cluster kind, a name the wire takes, the road, «waiting» for THIS target, the
+   *  target open, and the wish the one THIS hub landed (never a wish read from the file) */
+  function callable(targetId) {
+    const t = targetNow();
+    if (instanceKind !== 'cluster' || !who || !roadNow() || !t || t.id !== targetId || t.paused || store !== 'read') return false;
+    if (POD.noticeOf(factsOf(flag)).state !== 'waiting') return false;
+    const w = flag && flag.targetId === t.id ? flag.wish : null;
+    return !!(w && w.by === 'person' && landedHere && landedHere.targetId === t.id && landedHere.at === w.at);
+  }
+  /** a consent over a standing wish RENEWS wish.at on a pod with the road (memo-3's [Restart now] after late), never while a
+   *  call is out or once the release went; elsewhere it answers the same body and writes nothing (U2) */
+  const renews = (t) => roadOf() === 'call' && !t.paused && !(release && release.targetId === t.id && (release.state === 'asking' || release.state === 'released'));
+  /** THE CALL: «asking» is pushed BEFORE the request leaves */
+  function callNow(targetId) {
+    const seq = ++callSeq;
+    cancelRetry();
+    release = { targetId, state: 'asking', at: now() };
+    push();
+    const req = requestOf(targetId);
+    if (!req) return answer(seq, targetId, null);
+    post(req.origin, req.body).then((reply) => answer(seq, targetId, reply), () => answer(seq, targetId, null));
+  }
+  /** the signed body: the seed is read from the presets reader's memory HERE and held by nothing beyond this build */
+  function requestOf(targetId) {
+    const r = roadNow();
+    if (!r || !who) return null;
+    try { return { origin: r.url, body: WIRE.buildRequest({ who, id: targetId, t: now(), say: 'go' }, r.key, crypto) }; } catch { return null; }
+  }
+  /** ONE POST to the road's origin at the wire's fixed path, by node's own http(s), not fetch: a fresh connection each time (the
+   *  system resolves the name at each call), a total limit, a redirect NEVER followed (only a 200 is an answer), the answer cut
+   *  at the wire's cap and parsed against its closed lists. Every failure answers null (unreached). */
+  function post(origin, body) {
+    return new Promise((resolve) => {
+      let done = false, req = null, timer = null;
+      const end = (v) => { if (done) return; done = true; if (timer) clearTimeout(timer); if (req) { try { req.destroy(); } catch { /* already closed */ } } resolve(v); };
+      let u = null; try { u = new URL(WIRE.PATH, origin); } catch { return end(null); }
+      const mod = u.protocol === 'https:' ? https : u.protocol === 'http:' ? http : null;
+      if (!mod) return end(null);
+      try {
+        req = mod.request({ protocol: u.protocol, hostname: u.hostname.replace(/^\[|\]$/g, ''), port: u.port || undefined, path: WIRE.PATH, method: WIRE.METHOD, agent: false,
+          headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }, ...(typeof limits.lookup === 'function' ? { lookup: limits.lookup } : {}) }, (res) => {
+          if (res.statusCode !== 200) { res.resume(); return end(null); }   // a 3xx is a foreign answer: never followed
+          const parts = []; let size = 0;
+          res.on('data', (c) => { size += c.length; if (size > WIRE.REPLY_MAX) return end(null); parts.push(c); });
+          res.on('end', () => end(WIRE.parseReply(Buffer.concat(parts))));
+          res.on('error', () => end(null));
+        });
+      } catch { return end(null); }
+      timer = setTimeout(() => end(null), limits.timeoutMs);
+      if (typeof timer.unref === 'function') timer.unref();
+      req.on('error', () => end(null));
+      req.end(body);
+    });
+  }
+  /** the service's answer, said in memory and pushed; an answer made stale by a later act moves nothing */
+  function answer(seq, targetId, reply) {
+    if (stopped || seq !== callSeq) return;
+    const state = reply ? reply.state : 'unreached';
+    release = { targetId, state, ...(reply && reply.code ? { code: reply.code } : {}), at: now() };
+    push();
+    if (state === 'held' || state === 'unreached') arm('retry', targetId, limits.retryMs + Math.floor(limits.random() * limits.jitterMs));
+    else if (state === 'maybe') arm('late', targetId, lateMs());
+  }
+  // «maybe» keeps the progress view until ten minutes; its check comes back at most every retry interval (no call is made)
+  const lateMs = () => { const w = flag && flag.wish; return Math.max(1, Math.min(w ? w.at + POD.GO_MS - now() : 0, limits.retryMs)); };
+  function arm(kind, targetId, ms) {
+    cancelRetry();
+    const timer = setTimeout(() => { retry = null; fire(kind, targetId); }, ms);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+    retry = { timer, kind, targetId, mark: roadMark(roadNow()) };
+  }
+  function cancelRetry() { if (retry) { clearTimeout(retry.timer); retry = null; } }
+  /** a timer's turn: goOf is asked again for the SAME target — late says late and stops; a retry calls again */
+  function fire(kind, targetId) {
+    if (stopped) return;
+    if (!callable(targetId)) { settle(); return; }
+    const g = POD.goOf(factsOf(flag), now());
+    if (g === 'late') { release = { targetId, state: 'late', at: now() }; push(); return; }
+    if (g !== true) { settle(); return; }
+    if (kind === 'retry') callNow(targetId);
+    else arm('late', targetId, lateMs());
+  }
+  /** a press refused not-written after it cancelled the timer: the wish still stands, so what it would do resumes */
+  function rearm() {
+    const t = targetNow();
+    if (!t || !release || release.targetId !== t.id || !callable(t.id)) return;
+    if (release.state === 'asking' || release.state === 'held' || release.state === 'unreached') arm('retry', t.id, limits.retryMs + Math.floor(limits.random() * limits.jitterMs));
+    else if (release.state === 'maybe') arm('late', t.id, lateMs());
+  }
+  /** THE ROAD after any change: what the person's wish may still do */
+  function roadSettle() {
+    if (instanceKind !== 'cluster' || staged) return;   // a press in flight settles after it
+    const r = roadNow();
+    if (r && !who && !whoSaid) { whoSaid = true; log.warn('[pod-update] the release road is set, but this instance\'s name is not one the update service\'s wire takes (a DNS label of 1 to 53 lower-case letters, digits or dashes): this pod has no road, and a press waits for the administrator\'s hand'); }
+    const t = targetNow();
+    const w = t && store === 'read' && flag && flag.targetId === t.id && flag.wish && flag.wish.by === 'person' ? flag.wish : null;
+    const on = !!(r && who && w && POD.noticeOf(factsOf(flag)).state === 'waiting');
+    const drop = () => { cancelRetry(); callSeq++; release = null; };
+    if (!on) { if (release || retry) drop(); return; }
+    if (release && release.targetId !== t.id) drop();
+    if (t.paused) { if (release || retry) drop(); return; }   // nothing starts while paused (r6795 (a)); the variant says so
+    // r6876 (2): the road's field changed while a retry waits: that retry is CANCELLED — the old address is never called again
+    if (retry && retry.kind === 'retry' && retry.mark !== roadMark(r)) drop();
+    if (release) return;
+    // a standing wish with no call of this hub's: the one THIS hub landed, still fresh, goes (an open target after a pause, a
+    // moved road); any other (read from the file at the start, or past ten minutes) is LATE: the page offers [Restart now]
+    if (callable(t.id) && POD.goOf(factsOf(flag), now()) === true) callNow(t.id);
+    else release = { targetId: t.id, state: 'late', at: now() };
+  }
 
   const refuse = (res, code, extra) => { const r = POD.refusalOf(code, extra); return res.status(r.status).json(r.body); };
   /** the person's verdict first (nothing is read for a refused caller), then the state's own refusals */
@@ -169,9 +319,11 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
       if (g.notice.state === 'done') return refuse(res, 'already-there');
       if (g.notice.state === 'not-placed') return refuse(res, 'not-placed');
       if (g.notice.state === 'app-first') return refuse(res, 'app-first');
-      if (g.notice.state === 'waiting') return res.json(view());   // already allowed: the same body, nothing written
+      // already allowed: the same body, nothing written — unless the pod has the road (K2): a consent then RENEWS wish.at
+      if (g.notice.state === 'waiting' && !renews(g.t)) return res.json(view());
       const base = flag && flag.targetId === g.t.id ? flag : { v: 1, targetId: g.t.id, firstShownAt: now(), wish: null };
-      if (!(await land({ ...base, wish: { by: 'person', at: now() } }))) return refuse(res, 'not-written');
+      cancelRetry();   // K2: no retry fires while this press's flag is owed
+      if (!(await land({ ...base, wish: { by: 'person', at: now() } }))) { rearm(); return refuse(res, 'not-written'); }
       afterConsentLanded(flag);
       settle();
       return res.json(view());
@@ -185,7 +337,8 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
       if (Array.isArray(g)) return refuse(res, ...g);
       if (g.notice.state === 'done') return refuse(res, 'already-there');
       if (!(flag && flag.targetId === g.t.id && flag.wish)) return res.json(view());   // nothing to take back: nothing written
-      if (!(await land({ ...flag, wish: null }))) return refuse(res, 'not-written');
+      cancelRetry(); callSeq++;   // K2: the retry is CANCELLED before the flag lands, and an answer still out moves nothing
+      if (!(await land({ ...flag, wish: null }))) { rearm(); return refuse(res, 'not-written'); }
       afterWithdrawLanded(flag);
       settle();
       return res.json(view());
@@ -222,7 +375,7 @@ function create({ app = null, dataDir, presets = null, env = process.env, appVer
   }
   readyCheck();   // another kind: nothing to read — ready at once
 
-  function stop() { stopped = true; if (hold) { try { hold.stop(); } catch { /* nothing owed */ } } }
+  function stop() { stopped = true; cancelRetry(); if (hold) { try { hold.stop(); } catch { /* nothing owed */ } } }
   return { view, consent, withdraw, settle, ready, stop, file, kind: instanceKind, router };
 }
 

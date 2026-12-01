@@ -1099,7 +1099,7 @@ console.log('§7 fleet.json podUpdate — the fleet\'s update target rides the s
   const srcP = fs.readFileSync(path.join(REPO, 'src/preset-layers.js'), 'utf-8');
   const naming = M.load('src/preset-layers.js', anchored(srcP, "`${next.facts.podUpdate.id}, ${next.facts.podUpdate.paused ? 'paused' : 'open'}`", "`${next.facts.podUpdate.id}, ${next.facts.podUpdate.reason.en}`", 'B-079b: words that name the reason'), 'b079b-naming');
   ok(naming.fleetWords(['podUpdate'], naming.mergeFleet({ cluster: naming.parseFleet({ podUpdate: T }) })).includes(REASON_WORD), 'RED control: words that name the reason carry the planted word (the row above bites)');
-  const older = M.load('src/preset-layers.js', anchored(srcP, "const FLEET_FIELDS = Object.freeze(['relayUrl', 'browserEngine', 'podUpdate', 'podStaged']);", "const FLEET_FIELDS = Object.freeze(['relayUrl', 'browserEngine']);", 'B-079b: an older application'), 'b079b-older');
+  const older = M.load('src/preset-layers.js', anchored(srcP, "const FLEET_FIELDS = Object.freeze(['relayUrl', 'browserEngine', 'podUpdate', 'podStaged', 'podRelease']);", "const FLEET_FIELDS = Object.freeze(['relayUrl', 'browserEngine']);", 'B-079b: an older application'), 'b079b-older');
   const o = older.parseFleet({ relayUrl: ' https://admin.fleet.example.test/relay/ ', podUpdate: T, podStaged: '2026-12-a' });
   ok(JSON.stringify(o) === JSON.stringify({ relayUrl: 'https://admin.fleet.example.test/relay/' }), 'an application without the rows reads the same fleet.json and ignores podUpdate and podStaged (an unknown field stays ignored)', o);
   // r6791 / r6795 (2): THE STAGED MARK — an id of the model's pattern, from a release's own override layer ONLY
@@ -1107,11 +1107,23 @@ console.log('§7 fleet.json podUpdate — the fleet\'s update target rides the s
   const both = PL.mergeFleet({ cluster: PL.parseFleet({ podStaged: '2026-12-x' }), release: PL.parseFleet({ podStaged: '2026-12-a' }) });
   const clusterOnly = PL.mergeFleet({ cluster: PL.parseFleet({ podStaged: '2026-12-x', podUpdate: T }), release: PL.parseFleet({}) });
   const releaseOnly = PL.mergeFleet({ cluster: null, release: PL.parseFleet({ podStaged: '2026-12-a' }) });
-  ok(both.facts.podStaged === '2026-12-a' && both.layerOf.podStaged === 'release' && !('podStaged' in clusterOnly.facts) && clusterOnly.facts.podUpdate.id === T.id && releaseOnly.facts.podStaged === '2026-12-a' && JSON.stringify(PL.FLEET_RELEASE_ONLY) === '["podStaged"]',
+  ok(both.facts.podStaged === '2026-12-a' && both.layerOf.podStaged === 'release' && !('podStaged' in clusterOnly.facts) && clusterOnly.facts.podUpdate.id === T.id && releaseOnly.facts.podStaged === '2026-12-a' && JSON.stringify(PL.FLEET_RELEASE_ONLY) === '["podStaged","podRelease"]',
     'r6795 (2): the staged mark named by the cluster\'s layer AND the release\'s: the release\'s stands; named by the cluster\'s layer alone: IGNORED (the target beside it stands); the release alone: stands', { both: both.facts, clusterOnly: clusterOnly.facts });
   ok(PL.fleetWords(['podStaged'], both) === 'pod update staged mark changed (now 2026-12-a)' && PL.fleetWords(['podStaged'], clusterOnly) === 'pod update staged mark changed (now none)', 'fleetWords: the staged mark by its id, or none');
   const anyLayer = M.load('src/preset-layers.js', anchored(srcP, "if ((layer === 'release' || !FLEET_RELEASE_ONLY.includes(k)) && fleetValueOk(k, f[k]))", 'if (fleetValueOk(k, f[k]))', 'B-079b: a merge without the release-only rule'), 'b079b-any-layer');
   ok(anyLayer.mergeFleet({ cluster: anyLayer.parseFleet({ podStaged: '2026-12-x' }), release: anyLayer.parseFleet({}) }).facts.podStaged === '2026-12-x', 'RED control: a merge without the release-only rule lets the cluster\'s mark stand (the leg above bites)');
+  // row B-079b K2 (主开发 r6837 / r6876): THE ROAD — podRelease {url, key}, from a release's own override layer ONLY, frozen, said by presence
+  const KEY = Buffer.alloc(32, 7).toString('base64'), KEY2 = Buffer.alloc(32, 9).toString('base64');
+  const ROAD = { url: 'http://release.fleet.example.test:8080', key: KEY }, ROAD2 = { url: 'http://other.fleet.example.test:8080', key: KEY2 };
+  const parsedRoad = PL.parseFleet({ podRelease: ROAD }).podRelease;
+  ok(JSON.stringify(parsedRoad) === JSON.stringify(ROAD) && Object.isFrozen(parsedRoad) && [{ ...ROAD, url: ROAD.url + '/x' }, { ...ROAD, key: KEY.slice(1) }, { url: ROAD.url }, 'yes', null].every((v) => !('podRelease' in PL.parseFleet({ podRelease: v }))), 'parseFleet: podRelease a road of the model\'s shape, FROZEN; anything else not named', parsedRoad);
+  const roadBoth = PL.mergeFleet({ cluster: PL.parseFleet({ podRelease: ROAD2 }), release: PL.parseFleet({ podRelease: ROAD }) });
+  const roadCluster = PL.mergeFleet({ cluster: PL.parseFleet({ podRelease: ROAD2, podUpdate: T }), release: PL.parseFleet({}) });
+  ok(roadBoth.facts.podRelease.url === ROAD.url && roadBoth.layerOf.podRelease === 'release' && !('podRelease' in roadCluster.facts) && roadCluster.facts.podUpdate.id === T.id,
+    'K2: the road named by the cluster\'s layer AND the release\'s: the release\'s stands; named by the cluster\'s layer alone: IGNORED (no fleet-wide file hands every pod one key)', { both: roadBoth.facts.podRelease, cluster: roadCluster.facts });
+  const roadWords = [PL.fleetWords(['podRelease'], roadBoth), PL.fleetWords(['podRelease'], roadCluster)];
+  ok(roadWords[0] === 'pod release road changed (now present)' && roadWords[1] === 'pod release road changed (now absent)' && !roadWords.some((w) => w.includes(KEY) || w.includes('example')), 'fleetWords: the road by its presence only — never its address or its key', roadWords);
+  ok(anyLayer.mergeFleet({ cluster: anyLayer.parseFleet({ podRelease: ROAD2 }), release: anyLayer.parseFleet({}) }).facts.podRelease.url === ROAD2.url, 'RED control: a merge without the release-only rule takes the cluster\'s road (the leg above bites)');
   // ORCH over the kubelet's shape
   const dir = path.join(ROOT, 'fleet-pod-update');
   const ROWS = { 'gdrive-clients.json': [g('org1', SECRET_A, 'Org')] };

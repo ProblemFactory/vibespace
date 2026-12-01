@@ -40,6 +40,21 @@
  *   FLAG    {v: 1, targetId, firstShownAt, wish: null | {by: 'person'|'quiet', at, nowAnyway?}, laterUntil?, doneAt?,
  *           doneBy?} — 1 KiB at most; it names no release, no version, no image and no value
  *
+ * THE ROAD (unit K2, 主开发 r6837 / r6876; design round 3, the owner's standing service): a release's own override layer may name
+ * `podRelease` {url, key} — the origin of the fleet's release service and the base64 of this pod's 32-byte Ed25519 seed. With it,
+ * a person's consent is followed by ONE signed call (src/pod-release-wire.js; the hub's engine makes it). Its additions, each
+ * OPTIONAL (the contract's lines above never move):
+ *   parseRoad(v)          the road: an http(s) ORIGIN of 200 characters at most, written as the platform writes it back, and a
+ *                         key of KEY_RE — anything else is NO road, never trimmed; frozen
+ *   goOf(facts, now)      THE ONE FRESHNESS VERDICT: true (a person's wish for this target under ten minutes old), 'late' (older),
+ *                         false (no such wish; a quiet wish waits for U7's own rule)
+ *   FACTS + road: null | 'call', release: null | {targetId, state, code?, at} — built by the hub only, memory only; noticeOf
+ *                         reads neither
+ *   READ  + release: {state, code?, at} in the drawn body ONLY on a pod with the road, in «waiting», for this target — never a
+ *                         count, a key, an address, a name or a word of the service
+ *   RELEASE_STATES        asking · released · maybe · held · unreached · refused · late; RELEASE_CODES the service's own refusal
+ *                         codes (a copy of the wire's REPLY_CODES, held equal by a leg, so the page's bundle carries no wire)
+ *
  * THE OWNER's REASON AND CONTACT ARE ANOTHER PARTY's TEXT: capped here, drawn as text only, never through the dictionary,
  * never toward an agent, never in a journal line (src/preset-layers.js fleetWords says the id only).
  */
@@ -168,10 +183,51 @@ function viewOf(facts) {
   // not-placed says NO stamp (the contract's part 3, r6820: «always null in not-placed»): a stamp recorded while the notice
   // asked stays on the flag, unsaid while the staged mark is elsewhere (主开发 r6903's round)
   const firstShownAt = n.state !== 'not-placed' && isObj(s) && s.targetId === t.id && msOk(s.at) ? s.at : null;
-  return { ok: true, state: n.state, variant: n.variant, target, wish, firstShownAt };
+  const body = { ok: true, state: n.state, variant: n.variant, target, wish, firstShownAt };
+  // THE ROAD (K2): the call's state, on a pod with the road, in waiting, for this target only — memory, never the flag
+  const r = facts.release;
+  if (facts.road === 'call' && n.state === 'waiting' && isObj(r) && r.targetId === t.id && RELEASE_STATES.includes(r.state) && msOk(r.at)) {
+    body.release = r.state === 'refused' && RELEASE_CODES.includes(r.code) ? { state: r.state, code: r.code, at: r.at } : { state: r.state, at: r.at };
+  }
+  return body;
 }
 
 /** THE PRESSES' REFUSALS — a closed list: each code its HTTP status and its English words (the page words them by code) */
+// ── THE ROAD (unit K2) ────────────────────────────────────────────────────────────────────────────────────────────────────
+// fleet.json `podRelease` {url, key}: the url an http or https ORIGIN (scheme, host, port) — a user part, a path, a query or a
+// fragment is no road, and so is a form the platform's URL does not write back as it stands (the request always goes to the
+// wire's fixed path); the key the base64 of the pod's 32-byte seed. The road is used AS WRITTEN and FROZEN (fleet() is a shallow
+// copy: no reader can change the seed in the shared merge). The seed is never logged, stored, broadcast or handed to an agent.
+const ORIGIN_MAX = 200;          // characters
+function parseRoad(v) {
+  if (!isObj(v) || typeof v.url !== 'string' || typeof v.key !== 'string' || v.url.length > ORIGIN_MAX || !KEY_RE.test(v.key)) return null;
+  let u; try { u = new URL(v.url); } catch { return null; }
+  if ((u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password || u.search || u.hash || u.pathname !== '/') return null;
+  if (v.url !== u.origin && v.url !== u.origin + '/') return null;
+  return Object.freeze({ url: v.url, key: v.key });
+}
+const RELEASE_STATES = Object.freeze(['asking', 'released', 'maybe', 'held', 'unreached', 'refused', 'late']);
+// the service's closed refusal codes: a COPY of src/pod-release-wire.js REPLY_CODES (held equal by a leg; copied, not required)
+const RELEASE_CODES = Object.freeze(['not-known', 'clock', 'not-the-target', 'paused', 'not-staged', 'closed', 'gone']);
+const RELEASE_WORDS = Object.freeze({
+  asking: 'Asking the update service to restart this VibeSpace.',   // ui-words: a release state's English key — the page words it by state through t() with its zh and ja rows (K6)
+  released: 'The update service is restarting this VibeSpace.',   // ui-words: a release state's English key — the page words it by state through t() with its zh and ja rows (K6)
+  maybe: 'The update service may be restarting this VibeSpace.',   // ui-words: a release state's English key — the page words it by state through t() with its zh and ja rows (K6)
+  held: 'The update service is busy. It is asked again shortly.',   // ui-words: a release state's English key — the page words it by state through t() with its zh and ja rows (K6)
+  unreached: 'The update service did not answer. This VibeSpace runs as before.',   // ui-words: a release state's English key — the page words it by state through t() with its zh and ja rows (K6)
+  refused: 'The update service said no. Nothing was changed.',   // ui-words: a release state's English key — the page words it by state through t() with its zh and ja rows (K6)
+  late: 'This was not done in time. Restart now, or cancel.',   // ui-words: a release state's English key — the page words it by state through t() with its zh and ja rows (K6)
+});
+// THE ONE FRESHNESS VERDICT (memo-3): a person's wish goes by itself for ten minutes from `wish.at`; older, it is late — the page
+// offers [Restart now] (a fresh consent renews wish.at). A quiet wish answers false until U7's own rule exists.
+const GO_MS = 600000;
+function goOf(facts, now) {
+  const t = parseTarget(facts && facts.target), w = facts && facts.wish;
+  if (!t || !isObj(w) || w.targetId !== t.id || w.by !== 'person' || !msOk(w.at) || !Number.isSafeInteger(now)) return false;
+  const age = now - w.at;
+  return age >= 0 && age < GO_MS ? true : 'late';
+}
+
 const REFUSALS = Object.freeze({
   bearer: Object.freeze({ status: 403, words: 'Only a person on this page can answer this, never a program with a token.' }),   // ui-words: a refusal's English key — the page words it by code through t() with its zh and ja rows (U4)
   'not-the-page': Object.freeze({ status: 403, words: 'Only this page itself can answer this.' }),   // ui-words: a refusal's English key — the page words it by code through t() with its zh and ja rows (U4)
@@ -231,4 +287,5 @@ module.exports = {
   parseTarget, noticeOf, viewOf, refusalOf, parseFlag, flagBytes, stampOf, idOf, appCompare, deadlineOk,
   REFUSALS, STATES, RESERVED_STATES, VARIANTS, BY, LANGS, FLAG_KEYS, WISH_KEYS,
   ID_RE, IMAGE_RE, APP_RE, KEY_RE, REASON_MAX, CONTACT_MAX, FLAG_MAX, MINUTES_MAX,
+  parseRoad, goOf, RELEASE_STATES, RELEASE_CODES, RELEASE_WORDS, GO_MS, ORIGIN_MAX,
 };

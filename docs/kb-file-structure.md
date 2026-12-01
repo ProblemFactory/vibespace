@@ -18311,6 +18311,11 @@ This module is the PURE half that every other part reads: the hub's engine (U2),
 - No control character, line separator, direction override or byte-order mark anywhere.
 A named field of the wrong shape or over its cap is NO target: it is never trimmed. An unknown sub-field is dropped. The reason and the contact are ANOTHER PARTY's text: drawn as text only, never through the dictionary, never toward an agent, never in a journal line (`fleetWords` names the id and open / paused only).
 **THE STAGED MARK.** fleet.json `podStaged`: an id, taken from a release's own override layer ONLY. src/preset-layers.js `FLEET_RELEASE_ONLY` makes the cluster's layer naming it ignored, so no fleet-wide file can mark every pod staged.
+**THE ROAD (unit K2, 主开发 r6837 / r6876).** fleet.json `podRelease` {url, key}, release-only like the staged mark (`FLEET_RELEASE_ONLY`).
+- `parseRoad`: the url is an http or https ORIGIN of at most 200 characters, written as the platform's URL writes it back. A user part, a path, a query, a fragment or another form is NO road. The key is `KEY_RE` (the base64 of the pod's 32-byte Ed25519 seed). Anything else is no road, never trimmed. The road is FROZEN, because `fleet()` is a shallow copy. `fleetWords` says «pod release road changed (now present|absent)» and names no byte.
+- `goOf(facts, now)` is THE ONE FRESHNESS VERDICT: true for a person's wish for this target under ten minutes old (`wish.at`), 'late' when older, false otherwise. A quiet wish answers false until U7's own rule.
+- The facts gain `road: null | 'call'` and `release: null | {targetId, state, code?, at}`, built by the hub, memory only. `noticeOf` reads neither.
+- The drawn body gains `release: {state, code?, at}` ONLY on a pod with the road, in waiting, for this target. `RELEASE_STATES`: asking, released, maybe, held, unreached, refused, late. `RELEASE_CODES` is a copy of the wire's `REPLY_CODES`, held equal by a leg, so the page's bundle carries no wire.
 **THE ONE STATE TABLE.** `noticeOf(facts)`. The hub alone builds the facts:
 ```
 { kind, target, generation, staged, app, store, wish, firstShownAt }
@@ -18373,6 +18378,25 @@ test-cluster-presets §7 covers the fleet fields:
 - an application without the rows ignores them.
 Its red controls: words that name the reason, and a merge without the release-only rule.
 
+**THE CALL (unit K2, 主开发 r6837 / r6876 / r6903; memo-3).** `afterConsentLanded` makes ONE signed call (src/pod-release-wire.js) when all hold:
+- the cluster kind, and an instance name the wire's `WHO_RE` takes (VIBESPACE_INSTANCE_NAME, read once; a name it refuses leaves the pod with no road and the by-hand sentence, and the hub says ONCE in its log why);
+- the release's `podRelease`, «waiting» for this target, the target open;
+- `goOf` true for the wish THIS hub landed. A wish read from the file at the start is never acted on by itself: memory took a consent only on a confirmed landing (r6903), so with the road it is late.
+Its order:
+1. «asking» is set and PUSHED before the request leaves.
+2. The seed is read from the presets reader's memory at the call and held by nothing beyond the request's build. `who` is the instance name, `id` the target's, `t` the hub's clock.
+3. POST to `new URL(W.PATH, url)` by node's own http(s), never fetch. A fresh connection each time (`agent: false`), so the system resolves the name at each call and nothing remembers it. Ten seconds in all. Only a 200 is an answer: a 3xx is a foreign answer and is never followed. The answer is cut at 256 bytes and parsed by `parseReply`. null, no name, a refused connection or a timeout are `unreached`.
+4. The answer is stored in memory and pushed. held and unreached arm ONE unref'd retry (30 s plus up to 5 s), alive only while `goOf` holds for the SAME target; when it turns 'late' the state is late and the calls stop. maybe keeps the progress view until ten minutes, then late. refused arms nothing.
+What cancels it:
+- A withdraw cancels the retry BEFORE its flag is handed to the writer. An answer still out is then stale, and moves nothing.
+- A change of the road's field cancels a pending retry: the road as it now stands is asked, and the old address is never called again. A pending retry remembers its road by a digest, never by the address or the key.
+- A pause stops everything. When the target opens again, the wish this hub landed, if still fresh, follows by itself (r6795 (a)).
+- A consent over a standing wish RENEWS `wish.at` on a pod with the road (memo-3's [Restart now]), never while a call is out or once released.
+The call's state is memory only: never the flag, never a journal line. The planted-seed legs search every journal line, push, read body, flag byte, agent env and request byte. The call is a new outbound request of the hub, judged by the censuses that count one:
+- test-channels-egress counts a host LITERAL in a request-making file; the engine names none (the address is the owner's own field).
+- test-vendor-whitelist counts a request beside a named vendor host or marker; none.
+- The heavy test-egress-census reads the ci rows whose children carry the egress reader; the new suite imports the scratch harness, so the impact scope names it and none is carried.
+The vendor list does not count the call: the address is one the owner's own staging wrote, inside the cluster, and the request carries nothing of a person. Suite: scripts/test-pod-release-call.mjs (fast; an in-process fake service on 127.0.0.1 that opens every request with the wire's own `openRequest`).
 ### src/pod-release-wire.js — THE WIRE OF A POD's SIGNED CALL TO THE FLEET's RELEASE SERVICE (row B-079b K1; 主开发 r6837 / r6848; design round 3)
 
 The owner chose THE STANDING SERVICE: a pod whose person agreed CALLS a small service, which lifts the hold of that pod's own staged Deployment (the one right it holds while a target is open). The pod proves WHICH POD it is with an Ed25519 seed the owner's stage command placed in that release's own override fleet file. This module is THE ONE implementation of the wire. The hub's engine (K2) and the service's script (K4, deploy/fleet-release/) both load this same file, and it requires nothing, so the service's code carries ONE file and a one-sided edit cannot exist. It is PURE: no file, no socket, no clock of its own. The caller hands `now`, `last` and the runtime's crypto.

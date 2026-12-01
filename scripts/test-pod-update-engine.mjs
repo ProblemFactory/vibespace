@@ -300,10 +300,10 @@ console.log('law 4: the presses are a person\'s — every refusal by name, none 
 // ═══ LAWS 5 AND 6 ═════════════════════════════════════════════════════════
 console.log('laws 5 and 6: no turn, delivery, For-you, setting or agent module; the owner\'s text in no journal line');
 {
-  const ALLOWED = new Set(['path', 'fs', '../pod-update-model.js', '../image-stamp.js', '../write-origin.js', '../hub-act-policy.js', '../store-read.js', '../store-read-hold.js', '../store-writer.js', '../../package.json', 'express']);
+  const ALLOWED = new Set(['path', 'fs', '../pod-update-model.js', '../image-stamp.js', '../write-origin.js', '../hub-act-policy.js', '../store-read.js', '../store-read-hold.js', '../store-writer.js', '../../package.json', 'express', '../pod-release-wire.js', 'http', 'https', 'crypto']);
   const reqsOf = (src) => [...codeOf(src).matchAll(/require\(\s*'([^']+)'\s*\)/g)].map((m) => m[1]);
   const outside = (src) => reqsOf(src).filter((r) => !ALLOWED.has(r));
-  ok(reqsOf(ENG_SRC).length >= 8 && outside(ENG_SRC).length === 0, 'the engine requires a closed list (the model, the stamp, the verdict, the kind, the store read, its hold, the writer, the version)', reqsOf(ENG_SRC));
+  ok(reqsOf(ENG_SRC).length >= 8 && outside(ENG_SRC).length === 0, 'the engine requires a closed list (the model, the stamp, the verdict, the kind, the store read, its hold, the writer, the version; K2: the wire, http, https and crypto for the ONE signed call)', reqsOf(ENG_SRC));
   const planted = ENG_SRC.replace("const SR = require('../store-read.js');", "const SR = require('../store-read.js');\nconst TODOS = require('../user-todos.js');");
   ok(planted !== ENG_SRC && outside(planted).join() === '../user-todos.js', 'RED control: the census names a planted For-you require');
   ok(!/(?:^|[^\w.])t\s*\(|\btr\s*\(|\bi18n\b/.test(codeOf(ENG_SRC)) && !/\bpressOf\s*\(/.test(codeOf(ENG_SRC)), 'the engine hands nothing to the dictionary and mints no press (no turn: nothing for test-spend-paths §2b)');
@@ -403,7 +403,7 @@ console.log('the road: at the target, another id\'s wish, app-first, paused, the
   await again.post(CONSENT, { id: T.id });
   const dur = again.writer.durables;
   const twice = await again.post(CONSENT, { id: T.id });
-  ok(twice.status === 200 && twice.body.state === 'waiting' && again.writer.durables === dur, 'a second consent while waiting answers the same body and writes nothing');
+  ok(twice.status === 200 && twice.body.state === 'waiting' && again.writer.durables === dur, 'a second consent while waiting answers the same body and writes nothing (a pod with no road: K2 renews wish.at only where a call can follow — scripts/test-pod-release-call.mjs)');
   // the store-read law: torn bytes kept aside, then empty; a read that fails holds every press
   const d3 = newDir();
   fs.writeFileSync(path.join(d3, 'pod-update.json'), '{"v":1,"targetId":"torn');

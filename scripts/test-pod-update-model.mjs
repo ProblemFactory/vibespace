@@ -243,6 +243,41 @@ const census = (src) => {
   ok(PL.FLEET_FIELDS.includes('podUpdate') && same(PL.parseFleet({ podUpdate: T0 }).podUpdate, P.parseTarget(T0)), 'the fleet field reads through THIS parser (src/preset-layers.js — its legs are test-cluster-presets §7)');
 }
 
-for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 8 })) ok(row.pass, row.name, row.detail);
+// ═══ §7 THE ROAD (unit K2) ═══════════════════════════════════════════════
+console.log('§7 THE ROAD (unit K2, 主开发 r6837 / r6876): parseRoad, goOf, the release field, the codes held equal to the wire');
+{
+  const W = require(path.join(REPO, 'src/pod-release-wire.js'));
+  const KEY = Buffer.alloc(32, 5).toString('base64');
+  const good = ['http://release.rollout.svc:8080', 'https://release.example.test', 'http://10.0.0.7:9000/', 'http://[fd00::7]:8080'];
+  ok(good.every((url) => { const r = P.parseRoad({ url, key: KEY }); return r && r.url === url && r.key === KEY && Object.isFrozen(r) && Object.keys(r).join() === 'url,key'; }), 'parseRoad: an http(s) ORIGIN as written (a trailing slash allowed) and a key of KEY_RE — frozen, these keys only', good.map((url) => P.parseRoad({ url, key: KEY })));
+  const bad = [
+    ['a user part', 'http://u:p@release.example.test'], ['a path', 'http://release.example.test/v1'], ['a query', 'http://release.example.test/?a=1'], ['a fragment', 'http://release.example.test/#a'],
+    ['another scheme', 'ftp://release.example.test'], ['an upper-case host (not written back as it stands)', 'http://Release.example.test'], ['the default port written', 'http://release.example.test:80'],
+    ['a space before it', ' http://release.example.test'], ['over 200 characters', 'http://' + 'a'.repeat(190) + '.example.test'], ['not a URL', 'release'], ['a number', 7],
+  ];
+  const leaks = bad.filter(([, url]) => P.parseRoad({ url, key: KEY }) !== null).map(([w]) => w);
+  ok(leaks.length === 0, `a road of another shape is NO road, never trimmed (${bad.length} shapes)`, leaks);
+  ok([KEY.slice(1), KEY.slice(0, 42) + 'B=', '', null].every((key) => P.parseRoad({ url: good[0], key }) === null) && P.parseRoad(null) === null && P.parseRoad('x') === null && same(P.parseRoad({ url: good[0], key: KEY, extra: 1 }), { url: good[0], key: KEY }), 'a key outside KEY_RE is no road; a non-object is none; an unknown sub-field is dropped');
+  ok(P.KEY_RE.source === W.KEY_RE.source && same(P.RELEASE_CODES, W.REPLY_CODES) && W.REPLY_STATES.every((x) => P.RELEASE_STATES.includes(x)), 'the key pattern and the codes are held EQUAL to the wire\'s (copied, not required: the page\'s bundle carries no wire); every reply state is a release state');
+  const F0 = { ...F, wish: { targetId: T0.id, by: 'person', at: 1000 } };
+  ok(P.goOf(F0, 1000) === true && P.goOf(F0, 1000 + P.GO_MS - 1) === true && P.goOf(F0, 1000 + P.GO_MS) === 'late' && P.goOf(F0, 999) === 'late', 'goOf: a person\'s wish under ten minutes old goes; at ten minutes (or a wish from the future) it is late');
+  ok(P.goOf({ ...F0, wish: { ...F0.wish, by: 'quiet' } }, 1000) === false && P.goOf({ ...F0, wish: { ...F0.wish, targetId: 'other' } }, 1000) === false && P.goOf({ ...F0, wish: null }, 1000) === false && P.goOf({ ...F0, target: null }, 1000) === false && P.goOf(F0, '1000') === false,
+    'goOf: a quiet wish waits for U7 (false); another target\'s wish, no wish, no target, a clock that is not a number: false');
+  const REL = { targetId: T0.id, state: 'held', at: 2000 };
+  const wv = P.viewOf({ ...F0, road: 'call', release: REL });
+  ok(wv.state === 'waiting' && same(wv.release, { state: 'held', at: 2000 }), 'the body gains release {state, at} on a pod with the road, in waiting, for this target', wv);
+  const absent = [P.viewOf({ ...F0, release: REL }), P.viewOf({ ...F0, road: 'call', release: { ...REL, targetId: 'other' } }), P.viewOf({ ...F, road: 'call', release: REL }), P.viewOf({ ...F0, road: 'call', release: { ...REL, state: 'restarted' } }), P.viewOf({ ...F0, road: 'call', release: null })];
+  ok(absent.every((v) => !('release' in v)), 'no release field without the road, for another target, outside waiting, with a state outside the list, or with none', absent);
+  ok(same(P.viewOf({ ...F0, road: 'call', release: { ...REL, state: 'refused', code: 'paused' } }).release, { state: 'refused', code: 'paused', at: 2000 }) && same(P.viewOf({ ...F0, road: 'call', release: { ...REL, state: 'refused', code: 'nope' } }).release, { state: 'refused', at: 2000 }) && same(P.viewOf({ ...F0, road: 'call', release: { ...REL, code: 'paused' } }).release, { state: 'held', at: 2000 }),
+    'a code only with refused, and only one of the closed codes');
+  ok(same(P.noticeOf({ ...F0, road: 'call', release: REL }), P.noticeOf(F0)) && same(Object.keys(P.viewOf(F0)), ['ok', 'state', 'variant', 'target', 'wish', 'firstShownAt']), 'noticeOf reads neither road nor release; the contract\'s body is unchanged where the road is absent');
+  ok(P.RELEASE_STATES.every((x) => typeof P.RELEASE_WORDS[x] === 'string' && P.RELEASE_WORDS[x].length > 0) && Object.keys(P.RELEASE_WORDS).length === P.RELEASE_STATES.length, 'every release state has its English words (the page words them by state, K6)');
+  const loose = mutant('  return Object.freeze({ url: v.url, key: v.key });', '  return { url: v.url, key: v.key };', 'unfrozen-road');
+  ok(!Object.isFrozen(loose.parseRoad({ url: good[0], key: KEY })), 'RED control: an unfrozen road could be changed by any reader of the shared merge (the frozen leg above bites)');
+  const anyPod = mutant("  if (facts.road === 'call' && n.state === 'waiting' && isObj(r)", "  if (n.state === 'waiting' && isObj(r)", 'release-without-road');
+  ok('release' in anyPod.viewOf({ ...F0, release: REL }), 'RED control: a body that drops the road check says a release on a pod without one (the absent leg above bites)');
+}
+
+for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 11 })) ok(row.pass, row.name, row.detail);
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
