@@ -217,6 +217,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // list that lands (a retry's, a lift's, any act's — the bytes are the whole list in memory, so they hold the copy, or the turn that
   // took it). A kill before that leaves the copy in its own file: a duplicate at worst, never a loss
   const stashLandWaiters = [];
+  // B-574d U3a (主开发 r6915): ONE STORAGE HOLD A TICK — a step that must not write in the same loop turn as the list (the hand-over record's
+  // retry while the list's own write fails too) runs ONE TURN AFTER the list's next write attempt, landed or not (a timer of 0: the next turn)
+  const afterWriteWaiters = [];
+  const afterStashWrite = (fn) => { if (typeof fn === 'function') afterWriteWaiters.push(fn); };
+  const runAfterWrite = () => { if (!afterWriteWaiters.length) return; const ws = afterWriteWaiters.splice(0); setTimeout(() => { for (const fn of ws) { try { fn(); } catch (err) { log('[deliver] a step after the list\'s write threw:', err && err.message); } } }, 0); };
   const whenStashLanded = (fn) => { if (typeof fn !== 'function') return false; if (!landingOwed && !stashTimer && !stashHold.held()) { fn(true); return true; } stashLandWaiters.push(fn); return false; };
   const noteLanded = () => {
     onDiskRefs = refsOf(stash);
@@ -230,11 +235,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const STASH_RETRY_MS = 30 * 1000;
   const writeStashNow = () => {
     if (!stashHold.writable('a write of the messages waiting for conversations')) { landingOwed = true; return false; }   // HELD: never over a file that could not be read — what comes is kept in memory (r3720); the lift writes
-    try { fs.writeFileSync(stashFile + '.tmp', stashBody(), { mode: 0o600 }); fs.renameSync(stashFile + '.tmp', stashFile); lastWriteError = null; noteLanded(); return true; }   // r3988 (A): what LANDED is the stash's word
+    try { fs.writeFileSync(stashFile + '.tmp', stashBody(), { mode: 0o600 }); fs.renameSync(stashFile + '.tmp', stashFile); lastWriteError = null; noteLanded(); runAfterWrite(); return true; }   // r3988 (A): what LANDED is the stash's word
     catch (e) {
       landingOwed = true;
       lastWriteError = { at: Date.now(), message: String(e && e.message || e), code: (e && e.code) || null };
       log('[deliver] stash persist failed:', e.message);
+      runAfterWrite();   // U3a: a step waiting on the list's attempt runs one turn after it, landed or not
       if (!retryTimer) { retryTimer = setTimeout(() => { retryTimer = null; writeStashNow(); }, STASH_RETRY_MS); retryTimer.unref?.(); }   // an empty queue is written too: a stale file would re-deliver at boot
       return false;
     }
@@ -2826,7 +2832,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     stashTornActed: (cid) => tornActed.has(cid),
     onStashLift: (fn) => { if (typeof fn !== 'function') return () => { }; liftListeners.add(fn); return () => liftListeners.delete(fn); },
     // r3988 (A): the stash's own word that an entry is IN THE FILE (the last write that landed held it), and who hears a write land after none did
-    stashOnDisk, whenStashLanded, onStashLanded: (fn) => { if (typeof fn !== 'function') return () => { }; landListeners.add(fn); return () => landListeners.delete(fn); }, capUnclaimed, redactStash, registerRedactor, registerStashJudge,   // stashEntries: the SAME objects; claimStash / claimedCount: the hand-over's claim (a full drain leaves a claimed entry in place; the `ho` stamp is on disk); restoreStash / restoreFrame: a frame that came back is its original entries
+    stashOnDisk, whenStashLanded, afterStashWrite, onStashLanded: (fn) => { if (typeof fn !== 'function') return () => { }; landListeners.add(fn); return () => landListeners.delete(fn); }, capUnclaimed, redactStash, registerRedactor, registerStashJudge,   // stashEntries: the SAME objects; claimStash / claimedCount: the hand-over's claim (a full drain leaves a claimed entry in place; the `ho` stamp is on disk); restoreStash / restoreFrame: a frame that came back is its original entries
     registerStashGate,   // verify r3 (lane channel-threads): a producer re-asks, at every read, whether an entry's `about` still reaches its conversation
     settleRpcDelivery,   // the wrapper's own peer_message_result settles a predicted-free steer
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records

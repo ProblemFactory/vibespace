@@ -67,6 +67,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const LC = require('./loop-counts.js');   // B-574d U3a: the record retry's holds, under its own name in the loop's hour line
 const crypto = require('crypto');
 const SR = require('../store-read.js');   // r3003 (c), lane hub-loop-stalls: stash-handover.json under the store-read law…
 const HOLD = require('../store-read-hold.js');   // …and its hold (lane bl-jobs's helper): a failed read held, never read as «nothing remembered»
@@ -110,7 +111,7 @@ const GROUP_LATE_MS = 60 * 1000;
  *  does not export (it is on create()'s result), so every press in production was refused «not wired». An unwired door refuses,
  *  and says so once (scripts/test-spend-paths §2c: every injected guard is passed at every construction site). */
 
-function create({ activeSessions, getDeliver = () => null, getJobs = () => null, getGroups = () => null, getChannels = () => null, broadcastSessions = () => {}, renderMsgStash, renderNotifStash, log = console, debounceMs = 300, now = () => Date.now(), schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, dataDir = null, getSendUserInput = () => null, getSpendGuard = () => null, groupHandedWaitMs = GROUP_HANDED_WAIT_MS, wakeBootGraceMs = 60 * 1000, handoverLandMs = HANDOVER_LAND_MS } = {}) {
+function create({ activeSessions, getDeliver = () => null, getJobs = () => null, getGroups = () => null, getChannels = () => null, broadcastSessions = () => {}, renderMsgStash, renderNotifStash, log = console, debounceMs = 300, now = () => Date.now(), holdBoundMs = null, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, dataDir = null, getSendUserInput = () => null, getSpendGuard = () => null, groupHandedWaitMs = GROUP_HANDED_WAIT_MS, wakeBootGraceMs = 60 * 1000, handoverLandMs = HANDOVER_LAND_MS } = {}) {
   const cidOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
   const jobsReady = () => { try { const jm = getJobs(); return jm && typeof jm.peekNotifs === 'function' ? jm : null; } catch { return null; } };
   let seq = 0;
@@ -440,14 +441,68 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     return n;
   }
   function persistDelivered() {
-    if (!file) return;
+    if (!file) return true;
     if (memHold && !memHold.writable('a write of the hand-over memory')) {   // HELD: never over a file that could not be read
       if (!heldNewSaid && delivered.size) { heldNewSaid = true; log.warn?.(`[stash] the memory of delivered hand-overs could not be read — ${delivered.size} record${delivered.size === 1 ? ' is' : 's are'} kept in memory only until it reads (a restart before then loses them: a frame handed back for one is then kept as one notice)`); }
-      return;
+      return false;
     }
     try { fs.writeFileSync(file + '.tmp', JSON.stringify(Object.fromEntries(delivered))); fs.renameSync(file + '.tmp', file); }
-    catch (e) { log.warn?.(`[stash] the hand-over memory was not persisted: ${(e && e.message) || e}`); }
+    catch (e) { memFailed(e); return false; }
+    memHealed();
+    return true;
   }
+  // B-574d U3a (lane lg-store-writes, 主开发 r6910 / r6915) — THE RECORD's OWN WRITE HEALS ON ITS OWN CLOCK. A failed write of this memory
+  // is SAID ONCE A SPELL (what memory holds: its records, how many owe the list their messages) and written again on its own clock (one
+  // unref'd timer, the module's `schedule`): MEM_RETRY_MS, DOUBLED after a retry whose own hold of the loop passed the loop recorder's bound
+  // (src/loop-hold.js HOLD_MS — slow storage is not asked again at the same pace), up to MEM_RETRY_CAP_MS, back to MEM_RETRY_MS at the heal;
+  // any act's write heals it too; the heal is said once. Each retry's hold is counted under its own name in the loop's hour line
+  // (handover-retries / handover-retry-max). THE LIST GOES FIRST: while the list's own write fails too, this retry runs one loop turn after the
+  // list's next write attempt (deliver.afterStashWrite), never in the same turn — one storage hold a tick (the list holds the messages
+  // themselves; a list landing can release what a record owes, so the record's next write is the right one). HELD: nothing written and no
+  // clock (the hold's lift writes). The stop ends the clock with the hold; a failure still open then is said once with what it costs.
+  const MEM_RETRY_MS = 30 * 1000, MEM_RETRY_CAP_MS = 8 * 60 * 1000;
+  const HOLD_BOUND_MS = holdBoundMs != null ? holdBoundMs : require('../loop-hold.js').HOLD_MS;
+  let memFailing = null, memRetryArmed = false, memRetryEvery = MEM_RETRY_MS, inMemRetry = false;
+  const owedCounts = () => { let recs = 0, owe = 0; for (const r of delivered.values()) { recs++; if (r && r.msgOwed && Array.isArray(r.msg) && r.msg.length) owe++; } return { recs, owe }; };
+  function memFailed(e) {
+    const code = (e && e.code) || 'an error';
+    if (!memFailing) {
+      memFailing = { at: now(), n: 0, code };
+      const { recs, owe } = owedCounts();
+      log.warn?.(`[stash] the memory of delivered hand-overs could not be saved to disk (${code}) — its ${recs} record${recs === 1 ? '' : 's'}${owe ? ` (${owe} owing the list their messages)` : ''} held in memory only: written again every ${Math.round(memRetryEvery / 1000)} s, lost if VibeSpace restarts before it is written`);
+    }
+    memFailing.n++; memFailing.code = code;
+    if (!inMemRetry) armMemRetry();   // a retry sets its pace first, then arms (memRetryWrite)
+  }
+  function memHealed() {
+    if (!memFailing) return;
+    log.log?.(`[stash] the memory of delivered hand-overs is on disk again (${memFailing.n} failed write${memFailing.n === 1 ? '' : 's'} since ${new Date(memFailing.at).toISOString()})`);
+    memFailing = null; memRetryEvery = MEM_RETRY_MS;
+  }
+  function armMemRetry() {
+    if (memRetryArmed || closed) return;
+    memRetryArmed = true;
+    schedule(() => { memRetryArmed = false; if (closed || !memFailing) return; memRetryTick(); }, memRetryEvery);
+  }
+  function memRetryTick() {
+    const d = getDeliver && getDeliver();
+    let h = null; try { h = d && typeof d.stashHealth === 'function' ? d.stashHealth() : null; } catch { h = null; }
+    if (h && h.error && !h.held && typeof d.afterStashWrite === 'function') { d.afterStashWrite(() => { if (!closed && memFailing) memRetryWrite(); }); return; }   // the list first, while ITS write fails (a held list writes nothing: no wait)
+    memRetryWrite();
+  }
+  function memRetryWrite() {
+    const t0 = performance.now();
+    inMemRetry = true;
+    try { persistDelivered(); } finally { inMemRetry = false; }
+    const held = performance.now() - t0;
+    try { LC.inc('handoverRetries'); LC.max('handoverRetryMaxMs', held); } catch { /* counts only */ }
+    if (!memFailing) return;   // healed (memHealed set the pace back)
+    if (held > HOLD_BOUND_MS) memRetryEvery = Math.min(memRetryEvery * 2, MEM_RETRY_CAP_MS);   // slow storage: not asked again at the same pace
+    armMemRetry();
+  }
+  /** read only (Diagnostics): never sent to a producer */
+  const memoryHealth = () => { const { recs, owe } = owedCounts(); return { durable: !memFailing && !(memHold && memHold.held()), error: memFailing ? memFailing.code : null, held: !!(memHold && memHold.held()), failures: memFailing ? memFailing.n : 0, since: memFailing ? memFailing.at : null, records: recs, owing: owe, retryEveryMs: memRetryEvery }; };
+
   /** The TTL, then the count bound. Over the bound a SPENT record goes first (verify r5: it holds no originals — it
    *  only answers a second echo of the same frame), then the oldest; a LIVE record evicted by the bound is said by
    *  name — its frame, if it ever comes back, is kept as one notice under the injection's block budget, so the
@@ -514,9 +569,12 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
     // r6893 (1): an original a LATER hand-over already delivered from memory (its record holds the same id, not restored) is not put back;
     // one a turn's own injection took from memory before this start is not seen here — it may come a second time (a duplicate, never a loss)
     const deliveredLater = (rec) => { const ids = new Set(); for (const r of delivered.values()) if (r !== rec && !r.restored && Array.isArray(r.msg)) for (const m of r.msg) if (m && m.sid) ids.add(m.sid); return ids; };
-    for (const rec of owed) { const copy = rec.msg, later = deliveredLater(rec), back = copy.filter((m) => !(m && m.sid && later.has(m.sid))); skipped += copy.length - back.length; if (back.length) n += d.restoreStash(rec.cid, back); keepMsgUntilLanded(rec, copy, d); }
+    for (const rec of owed) { const copy = rec.msg, later = deliveredLater(rec), back = copy.filter((m) => !(m && m.sid && later.has(m.sid))); skipped += copy.length - back.length; if (back.length) { const c0 = typeof d.stashCount === 'function' ? d.stashCount(rec.cid) : null; const k = d.restoreStash(rec.cid, back); n += c0 != null ? Math.max(0, d.stashCount(rec.cid) - c0) : k; } keepMsgUntilLanded(rec, copy, d); }   // r6934 (1): what was really PUSHED (the list's own count before and after; it skips an id it holds)
     persistDelivered(); changed();
-    log.log?.(`[stash] the last process stopped before ${owed.length} restore${owed.length === 1 ? '' : 's'} landed in the list — ${n} message${n === 1 ? '' : 's'} put back (none the list already holds)${skipped ? `, ${skipped} not (a later hand-over delivered ${skipped === 1 ? 'it' : 'them'})` : ''}; one a turn took from memory before this start may come a second time`);
+    const heldNow = typeof d.stashHeld === 'function' && !!d.stashHeld();
+    // r6934 (3): «may come a second time» only when one WAS put back — an original a turn of the last life took (the list held or failing
+    // is why it was owed) comes again only if it is pushed here; nothing pushed, nothing comes twice
+    log.log?.(`[stash] the last process stopped before ${owed.length} restore${owed.length === 1 ? '' : 's'} landed in the list — ${n} message${n === 1 ? '' : 's'} put back${heldNow ? ' into memory (the list is held: on disk at its lift)' : ''} (none the list already holds)${skipped ? `, ${skipped} not (a later hand-over delivered ${skipped === 1 ? 'it' : 'them'})` : ''}${n ? '; one a turn of the last life took from memory may come a second time' : ''}`);
     return n;
   }
   if (delivered.size) schedule(() => putBackMsgOwed(0), 0);
@@ -991,7 +1049,9 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
    *  (the drain after a delivery is on disk before the process exits). */
   /** Shutdown, step one: no hand-over starts from here on (a press during the wait below would be one nobody
    *  waited for — verify r3). Idempotent; `settle()` is step two. */
-  function close() { closed = true; if (memHold) memHold.stop(); }   // r3772 (must 3): the stop stops the hold — no read again, no lift, no write after it
+  function close() { closed = true; if (memHold) memHold.stop(); }
+  /** B-574d U3a: THE STOP — close(), then a failure of the record's write still open is said ONCE with what it costs (the clock wrote nothing after) */
+  function closeView() { close(); if (!memFailing) return; const { recs, owe } = owedCounts(); log.warn?.(`[stash] the stop came while the memory of delivered hand-overs could not be saved (${memFailing.code}, ${memFailing.n} failed write${memFailing.n === 1 ? '' : 's'}) — ${recs} record${recs === 1 ? '' : 's'}${owe ? ` and the messages ${owe} of them owe the list` : ''} lost with this stop if the file never takes them`); memFailing = null; }
   function settle(maxMs = 5000) {
     const ps = [...inflight.values()].map((r) => r.p).filter(Boolean);
     if (!ps.length) return Promise.resolve(0);
@@ -1067,7 +1127,7 @@ function create({ activeSessions, getDeliver = () => null, getJobs = () => null,
   armOwedWakes(1);   // B-6721: AT BOOT — what a stopped hub left owed a wake is looked at from the 30 s step (restored sessions attach first)
   /** B-f276 1a: the park's ONE door, asked by the resume line's start (a producer held while the wake waited in the line) */
   function heldWhyOfWake(entry) { const d = getDeliver(); return d && typeof d.heldWhyOf === 'function' ? d.heldWhyOf(entry) : null; }
-  return { waitingAll, summaryFor, billedFor, reachableFor, changed, handOver, heldWhyOfWake, claimForWake, handOverWake, releaseWake, handOverGroups, groupInFlight: (cid) => groupInflight.has(cid), refreshLive, register, entriesOf, restoreHandedOver, redactDelivered, settleEchoes, memoryHeld: () => (memHold ? memHold.held() : null), memoryUnreadWords: () => (memHold ? memHold.words() : null), memoryTorn: () => (memHold ? memHold.torn() : null), memoryReadAgain: () => (memHold ? memHold.again() : Promise.resolve(false)), close, settle, isClosed: () => closed, inFlight: (cid) => inflight.has(cid), inFlightCount: () => inflight.size, _delivered: delivered };
+  return { waitingAll, summaryFor, billedFor, reachableFor, changed, handOver, heldWhyOfWake, claimForWake, handOverWake, releaseWake, handOverGroups, groupInFlight: (cid) => groupInflight.has(cid), refreshLive, register, entriesOf, restoreHandedOver, redactDelivered, settleEchoes, memoryHealth, memoryHeld: () => (memHold ? memHold.held() : null), memoryUnreadWords: () => (memHold ? memHold.words() : null), memoryTorn: () => (memHold ? memHold.torn() : null), memoryReadAgain: () => (memHold ? memHold.again() : Promise.resolve(false)), close: closeView, settle, isClosed: () => closed, inFlight: (cid) => inflight.has(cid), inFlightCount: () => inflight.size, _delivered: delivered };
 }
 
 module.exports = { create, STATUS, FROM_NAME, HANDOVER_MAX_ENTRIES, HANDOVER_MAX_BYTES, HANDOVER_TAG_RE, DELIVERED_TTL_MS, DELIVERED_MAX, DELIVERED_FILE, GROUP_HANDOVER_BYTES, GROUP_HANDED_WAIT_MS, GROUP_LATE_MS };
