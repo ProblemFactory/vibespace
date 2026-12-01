@@ -817,7 +817,7 @@ try {
   //     fast suites this branch adds, so once this gate ships, every branch and
   //     tag that predates it is unpushable (measured: master's tip 2 of 73 fast
   //     suites absent, master~300 42 of 73, tag v2.30.0 all 73).
-  {
+  absences: {   // a labeled block: a missed cut anchor STOPS this section after its named red (主开发 r7314)
     // WHAT THIS SECTION PROTECTS: a suite the RUNNING table names and the GATED commit lacks is an ABSENCE under --isolate —
     // skipped, named and counted, never a MODULE_NOT_FOUND red — while in place it stays red, a present failing suite stays red,
     // and a commit holding none of them gets NO VERDICT. THE TABLE, CUT (主开发 r7260 (2) / r7261, lane bl-ci): the stub
@@ -828,13 +828,25 @@ try {
     const CI_SRC_FULL = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
     const FAST_ALL = SUITES.filter((s) => s.tier === 'fast').map((s) => s.name);
     const KEEP = [...new Set([...FAST_ALL.slice(0, 3), ...(FAST_ALL.includes('test-chat-e2e') ? ['test-chat-e2e'] : []), ...FAST_ALL.slice(-3)])];
-    const TABLE_END = '\n];\n\n// Suites that are in NEITHER tier';
-    const cutAt = CI_SRC_FULL.split(TABLE_END).length === 2;
-    ok(cutAt, 'the cut patches the ONE end of the real suite table in ci.mjs (otherwise this section would run a stub per fast row again)');
-    const CI_SRC_A = cutAt ? CI_SRC_FULL.replace(TABLE_END, `\n];\nSUITES.splice(0, SUITES.length, ...SUITES.filter((s) => s.tier !== 'fast' || ${JSON.stringify(KEEP)}.includes(s.name)));   // test-ci-heavy-launch (4): the REAL table, its fast rows cut\n\n// Suites that are in NEITHER tier`) : CI_SRC_FULL;
+    // THE CUT IS MADE IN THE TABLE's TEXT (主开发 r7314, the cut's own heavy read): an isolated run reads the GATED commit's table
+    // from its ci.mjs TEXT (fastTableGapAt) — a cut made only at run time left that text naming every fast row, and every closing
+    // line carried «apart from these reds, … NOT RUN BY THIS STEP» (the isolated red's control read it as a different line). Each
+    // fast row of the table is ONE line (`  { name: '<n>', tier: 'fast', …`): the rows outside the seven are dropped from the text,
+    // so the running table and the gated table are the same seven and no gap is said.
+    const TABLE_HEAD = '\nexport const SUITES = [\n', TABLE_END = '\n];\n\n// Suites that are in NEITHER tier';
+    const cutAt = CI_SRC_FULL.split(TABLE_HEAD).length === 2 && CI_SRC_FULL.split(TABLE_END).length === 2;
+    ok(cutAt, 'the cut finds the ONE head and the ONE end of the real suite table in ci.mjs (a moved anchor STOPS this section here, by name)');
+    if (!cutAt) { console.log('  (4) STOPPED: the table\'s anchors moved — no stub tier runs over the whole table (the cost the cut removed)'); break absences; }
+    const ROW_RE = /^  \{ name: '([a-z0-9-]+)', tier: 'fast'/;
+    const h = CI_SRC_FULL.indexOf(TABLE_HEAD) + TABLE_HEAD.length, e = CI_SRC_FULL.indexOf(TABLE_END);
+    const kept = CI_SRC_FULL.slice(h, e).split('\n').filter((l) => { const m = ROW_RE.exec(l); return !m || KEEP.includes(m[1]); });
+    const CI_SRC_A = CI_SRC_FULL.slice(0, h) + kept.join('\n') + CI_SRC_FULL.slice(e);
     const fastNames = FAST_ALL.filter((n) => KEEP.includes(n));
-    ok(fastNames.length === KEEP.length && fastNames.length <= 7 && fastNames[fastNames.length - 1] === FAST_ALL[FAST_ALL.length - 1] && fastNames[0] === FAST_ALL[0],
-      `this section runs ${fastNames.length} fast rows of the table's ${FAST_ALL.length} (the first three, the real-turn row, the last three — fixed, whatever the table grows to)`);
+    const keptRows = kept.filter((l) => ROW_RE.test(l)).map((l) => ROW_RE.exec(l)[1]);
+    // what bites: the text holds EXACTLY the kept rows, and the gap leg below reads «— N of <that count> suites ran» exact
+    ok(JSON.stringify(keptRows) === JSON.stringify(fastNames) && fastNames.length === KEEP.length,
+      `the table's text keeps exactly ${fastNames.length} of its ${FAST_ALL.length} fast rows (the first three, the real-turn row, the last three — fixed by position, whatever the table grows to): ${fastNames.join(', ')}`);
+    ok(FAST_ALL.includes('test-chat-e2e'), 'the real-turn row test-chat-e2e is a FAST row (its NO VERDICT control below reads it; if it leaves the fast tier this line says so by name, never a control that drops out)');
     const PASS_STUB = "console.log('ALL PASS (1)');\n";
     const FAIL_STUB = "console.log('1 FAILED (0 passed)');\nprocess.exit(1);\n";
     // The absent one is the LAST in the tier order, so everything before it
@@ -860,7 +872,7 @@ try {
     ok(gap.status === 0, `an isolated run whose commit is missing a suite this table names is GREEN, not a blocked push (exit ${gap.status})`);
     ok(new RegExp(`⊘ ${ABSENT} — SKIPPED: not present at`).test(gap.out) && new RegExp(`SKIPPED \\(absent at [0-9a-f]{8}[^\\n]*\\): ${ABSENT}`).test(gap.out),
       `…and it NAMES the suite it did not run, twice: at the moment it skipped it and in the closing summary (${ABSENT})`);
-    ok(new RegExp(`ALL GREEN[^\\n]*— \\d+ of ${fastNames.length} suites ran; 1 not present at that commit`).test(gap.out),
+    ok(new RegExp(`ALL GREEN[^\\n]*— \\d+ of ${fastNames.length} suites ran; 1 not present at that commit`).test(gap.out) && !/NOT RUN BY THIS STEP/.test(gap.out),
       `…and "ALL GREEN" carries the count, so it is never a sentence about ${fastNames.length} suites when ${fastNames.length - 1} ran`);
     // SCOPING CONTROL: the same missing file with NO --isolate is still a RED.
     // In place the table and the tree come from one checkout, so a missing file
