@@ -777,12 +777,16 @@ console.log('\n⑥ R5: a consent that lands on a dead sign-in is «signed in —
     const c1 = await land('lc', { access_token: 'u-good-C1', expiresAt: Date.now() + 2 * 3600e3, refresh_token: 'ur-C1', refreshExpiresAt: Date.now() + 7 * 86400e3, scopes: ['im:message'], openId: 'ou_ur-C', name: 'Owner ur-C', brand: 'feishu' });
     await passC;
     await settle('lc', (r) => !r.signinVerifying && r.lastPass && r.lastPass.ok);
-    const fC = frames.lc.slice(nC).map((f) => (f.authState === 'ok' ? (f.authVerifying ? 'verifying' : 'ok') : f.authState)).filter((x, i, a) => i === 0 || a[i - 1] !== x);
+    // the 2.369.428 proof's first-try red (主开发 r7321 / r7326): the flap is judged from the LANDING's own index, as «reopened» below — a
+    // broadcast before the landing (any account's: every frame carries every row) truly says the dead sign-in; it is printed, never a flap
+    const stateOf = (f) => (f.authState === 'ok' ? (f.authVerifying ? 'verifying' : 'ok') : f.authState);
+    const fPre = frames.lc.slice(nC, c1.nF).map(stateOf).filter((x, i, a) => i === 0 || a[i - 1] !== x);
+    const fC = frames.lc.slice(c1.nF).map(stateOf).filter((x, i, a) => i === 0 || a[i - 1] !== x);
     const reopened = frames.lc.slice(c1.nF).some((f) => f.open > 0);
     const logC = lines.slice(lC).map((x) => x.replace(/^\d+ /, '')).filter((x) => /lc:/.test(x));
-    ok(gateOf(deadC) && JSON.stringify(fC) === JSON.stringify(['verifying', 'ok']) && !reopened && !rec('lc').signinDead && gateOf(logC.some((x) => /lc: a request of a pass that began under the dead sign-in \(its bearer\) was refused — a newer sign-in landed .* since/.test(x)))
-      && !logC.some((x) => /the new sign-in \(landed .*\) was refused/.test(x)) && verdictOf(logC.some((x) => /the sign-in works again \(the first requests with the new sign-in went through\)/.test(x))),
-      `r4 C5: the dead sign-in's bearer, refused after a landing made during its pass, is never the landing's verdict — no red flap, no item re-filed (${fC.join(' → ')}, an open item after the landing: ${reopened}; c79d74b0: verifying → expired → ok), the log: ${JSON.stringify(logC.map((x) => x.slice(0, 120)))}`);
+    ok(deadC && JSON.stringify(fC) === JSON.stringify(['verifying', 'ok']) && !reopened && !rec('lc').signinDead && logC.some((x) => /lc: a request of a pass that began under the dead sign-in \(its bearer\) was refused — a newer sign-in landed .* since/.test(x))
+      && !logC.some((x) => /the new sign-in \(landed .*\) was refused/.test(x)) && logC.some((x) => /the sign-in works again \(the first requests with the new sign-in went through\)/.test(x)),
+      `r4 C5: the dead sign-in's bearer, refused after a landing made during its pass, is never the landing's verdict — no red flap, no item re-filed (${fC.join(' → ')}, an open item after the landing: ${reopened}; before the landing: ${fPre.join(' → ') || 'no frame'}; c79d74b0: verifying → expired → ok), the log: ${JSON.stringify(logC.map((x) => x.slice(0, 120)))}`);
   } finally { try { eng.stop(); } catch { } try { userTodos.stop(); } catch { } }
   // (the re-authorize dialog's seams — source pins — MOVED to the fast scripts/test-lark-refresh-stall-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
 }
