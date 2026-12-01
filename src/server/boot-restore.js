@@ -177,9 +177,9 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
     if (!pin.rec) return;
     const mp = meta.poolPin === undefined ? undefined : meta.poolPin;
     if (PinRecord.decide(pin.rec, mp, { metaAfter: pin.metaAfter }) === 'meta') return;
-    const copy = PinRecord.copyOf(pin.rec), same = JSON.stringify(mp) === JSON.stringify(copy);
+    const copy = PinRecord.copyOf(pin.rec), same = JSON.stringify(mp) === JSON.stringify(copy), prev = { ...inHand.meta, ...inHand.patch };   // r6829: the record as it stands, handed to the writer (its owner check reads no second time)
     meta.poolPin = copy;
-    if (!same) { inHand.patch.poolPin = copy; try { writeSessionMeta(sockFile, { ...inHand.meta, ...inHand.patch }); } catch (e) { console.warn(`[pool] the pin of ${sockFile} could not be written back into its meta (${(e && e.code) || (e && e.message) || e})`); } }
+    if (!same) { inHand.patch.poolPin = copy; try { writeSessionMeta(sockFile, { ...inHand.meta, ...inHand.patch }, { prev }); } catch (e) { console.warn(`[pool] the pin of ${sockFile} could not be written back into its meta (${(e && e.code) || (e && e.message) || e})`); } }
   };
   // THE CLASSIFIER REROUTE SURVIVES A RESTART (2026-09-13 r3 §7). The stamp
   // says "the CLI is answering with a model we did not ask for"; it is
@@ -1308,7 +1308,7 @@ function restoreSessions() {
       console.log(`  ⏸ ${sockFile}: its record could not be read — LISTED under its socket's name (Stop ends it; never attached, no new id, nothing of it removed; adopted at the next start once it reads)`); yield; continue;
     }
     const id = meta.webuiSessionId || ('sess-' + (++sessionCounterRef.value) + '-' + Date.now());
-    if (inHand) { if (persistNoStart(sockFile, meta, { readSessionMeta: () => ({ ...inHand.meta, ...inHand.patch }), writeSessionMeta })) inHand.patch.heldPoolOrigin = 'no-start'; }   // the late road: over the record in hand (r6695 (1))
+    if (inHand) { if (persistNoStart(sockFile, meta, { readSessionMeta: () => ({ ...inHand.meta, ...inHand.patch }), writeSessionMeta: (s, m, o) => writeSessionMeta(s, m, { ...(o || {}), prev: { ...inHand.meta, ...inHand.patch } }) })) inHand.patch.heldPoolOrigin = 'no-start'; }   // the late road: over the record in hand (r6695 (1))
     else persistNoStart(sockFile, meta, { readSessionMeta, writeSessionMeta }); // r5: before any writer persists the boot instant as its createdAt
 
     // stale duplicate of a conversation another socket owns — do NOT adopt (two
@@ -1426,12 +1426,12 @@ function restoreSessions() {
   }
   // r6695 (1): what the late registration needs besides the read that landed, read OFF the loop: the socket's look and the pin record
   async function lateInHand(socketPath, meta, sockFile) {
-    let sockOk = true; try { await fs.promises.stat(socketPath); } catch { sockOk = false; }
+    let sockOk = true; try { await fs.promises.stat(socketPath); } catch (e) { sockOk = e && e.code === 'ENOENT' ? false : null; }   // r6829: only «not there» ends it; another error (a flaky mount) keeps it listed
     let pin = null; try { pin = await pinInHand(meta, sockFile); } catch { pin = null; }
     return { sockOk, pin };
   }
   function lateRegister(sockFile, listed, meta, pre) {
-    if (activeSessions.get(sockFile) !== listed || listed._exitAsked) return;   // stopped (or replaced) while its files were read — a Stop in flight too (its end awaits the process reader before the listing leaves): nothing to register
+    if (activeSessions.get(sockFile) !== listed || listed._exitAsked || (pre && pre.sockOk === null)) return;   // r6829: a socket whose look failed (not «not there») stays listed; stopped (or replaced) while its files were read — a Stop in flight too (its end awaits the process reader before the listing leaves): nothing to register
     try { exitProxyRef.onSessionEnd?.(listed, sockFile); } catch { }   // the LISTING's id leaves the live map (the exit path's rule: THE ONE re-judge told first); the survivor comes back under its own id
     activeSessions.delete(sockFile);
     if (!pre || !pre.sockOk) {   // its socket went while its files were read: the conversation ended while listed — nothing to register (the release skips a gone socket at its registration)
@@ -1449,7 +1449,7 @@ function restoreSessions() {
       // the start's billing backfill already ran: this survivor's source from its own read is written here (r1487's road, one session),
       // over the record in hand (r6695 (1): no read of it on the loop)
       const src = billingRead.get(late);
-      if (backfilled && src && !late._apiKeySource) { late._apiKeySource = src; if (late.sockName) { try { writeSessionMeta(late.sockName, { ...inHand.meta, ...inHand.patch, apiKeySource: src }); } catch { } } }
+      if (backfilled && src && !late._apiKeySource) { late._apiKeySource = src; if (late.sockName) { try { writeSessionMeta(late.sockName, { ...inHand.meta, ...inHand.patch, apiKeySource: src }, { prev: { ...inHand.meta, ...inHand.patch } }); } catch { } } }
       if (backfilled) billingRead.delete(late);
       armRestoredCapture(late._webuiId, late);   // arming twice is a no-op
       // r6695 (8): ITS OWN pids from its own read in hand — the seeds the finish has not taken yet stay for the finish
