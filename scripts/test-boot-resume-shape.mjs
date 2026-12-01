@@ -391,6 +391,9 @@ console.log(`① setup: ${N} claude chat conversations on the stand-in`);
 boot('setup', false);
 check('the setup boot answers ready', !!(await ready()));
 const live = new Map(), liveIds = new Set();   // liveIds: the server ids of the conversations running NOW (their buffers <id>.buf)
+const leftScene = new Set();   // r6806 / r6813 (a): conversations whose OWN process the suite saw gone (by number and start) before a restart
+/** a pid's birth now, in the wrapper's own form (src/proc-identity.js startToken: «l» + its start ticks); null when gone or a zombie */
+const birthNow = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); const rest = st.slice(st.lastIndexOf(')') + 2).split(' '); return rest[0] === 'Z' ? null : (rest[19] ? 'l' + rest[19] : null); } catch { return null; } };
 {
   const c = await socket(); t0 = Date.now(); const refused = [];
   for (const v of convs) {
@@ -416,7 +419,9 @@ const settled = async (ids, ms = 20000) => {
 /** both clocks of this boot have written their first file */
 const auxUp = (tag) => until(() => fs.existsSync(path.join(OUT, `control-${tag}.json`)) && fs.existsSync(path.join(OUT, `login-${tag}.json`)), 10000, 50);
 /** every sign-in ask made by `by` has its answer (or its error) in the sampler's file */
-const asksAnswered = (tag, by) => until(() => { const rows = readJson(path.join(OUT, `login-${tag}.json`)); return !!rows && rows.filter((r) => r.at <= by).every((r) => r.ms != null || r.err != null); }, 8000, 100);
+// r6806: the sampler SAVES every 250 ms — a sample asked in the last interval before `by` is not in its file yet, so the wait also
+// waits for a save at or after `by` (its saves' own times, r6514): every sample asked by then is in the file, then answered or erred
+const asksAnswered = (tag, by) => until(() => { const rows = readJson(path.join(OUT, `login-${tag}.json`)), saves = readJson(path.join(OUT, `login-${tag}.json.saves`)) || []; return !!rows && saves.length > 0 && saves[saves.length - 1] >= by && rows.filter((r) => r.at <= by).every((r) => r.ms != null || r.err != null); }, 8000, 100);
 /** the survivors whose billing source the restore's backfill has written back (its one write: the meta's apiKeySource) */
 const billedN = () => { let n = 0; try { for (const f of fs.readdirSync(META)) { if (!f.endsWith('.json')) continue; const m = readJson(path.join(META, f)); if (m && m.apiKeySource === 'none') n++; } } catch { } return n; };
 /** every meta's billing source taken out (the hub stopped): a restart's backfill then reads each survivor's again */
@@ -522,6 +527,21 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
   const label = red ? `RED ${red} (${tag})` : scene ? `SCENE ${scene} (${tag})` : tag;
   console.log(`③ ${label} — a hub restart where dtach lives: every buffer full, the boot re-attaches them all; the page returns ${PAGE === 'held' ? 'once the restore\'s last effect landed (W1 = the restore alone)' : 'at ready (the field\'s order)'}`);
   check(`${label}: the live conversations to restore: ${liveIds.size}`, liveIds.size > 0);
+  // r6806 / r6813: THE SCENE's PREMISE, THE SUITE's OWN WITNESS TAKEN BEFORE THE HUB GOES DOWN — each live conversation's wrapper by its
+  // side file's pid and the birth it recorded (pidStart), against /proc now. A conversation LEAVES the scene only when its own process
+  // is gone by that witness (a small runner can lose one: a hosted proof's red-attach scene restored 183 of 184); what the restore's
+  // probe says after the restart is the thing under test and excuses nothing. THE FLOOR: the count the law needs — the red-attach
+  // scene's, the size at which the release's one pass would hold the loop past the bound (⌈${HOLD_LAW_MS} ÷ ${RED_ATTACH_MS_A_CONV}⌉
+  // conversations); every other scene's, the scene as asked. Beneath it the leg is RED by its own name, «the scene did not form»,
+  // and nothing of the scene is judged over too few
+  const asked = liveIds.size;
+  const goneW = [...liveIds].map((id) => { const sc = readJson(path.join(BUF, id + '.json')); const pid = sc && Number(sc.pid) > 1 ? Number(sc.pid) : null, born = sc && typeof sc.pidStart === 'string' ? sc.pidStart : null; return { id, pid, born }; })
+    .filter((w) => w.pid && w.born && birthNow(w.pid) !== w.born);
+  for (const w of goneW) { liveIds.delete(w.id); leftScene.add(w.id); }
+  const floor = red === 'one-pass-attach' ? Math.ceil(HOLD_LAW_MS / RED_ATTACH_MS_A_CONV) : asked, formed = liveIds.size >= floor;
+  const goneWords = goneW.length ? `; ${goneW.length} gone (${goneW.slice(0, 3).map((w) => `${w.id}: pid ${w.pid}, born ${w.born}, ${birthNow(w.pid) || 'no process'} now`).join('; ')})` : '';
+  check(formed ? `${label}: THE SCENE FORMED — ${liveIds.size} of ${asked} conversations alive before the restart (the suite's own witness: each one's process by number and start${goneWords}), its floor ${floor}`
+    : `${label}: THE SCENE DID NOT FORM — ${liveIds.size} of ${asked} conversations alive before the restart (the suite's own witness${goneWords}), under its floor ${floor}: nothing of it is judged`, formed);
   await stopHub('SIGKILL', { hubOnly: true });
   // every LIVE conversation's buffer filled to the chat wrapper's ring (500 KB) — FOR EVERY RESTART, once the hub has stopped: a
   // page's re-attach makes the wrapper rewrite its buffer from its own memory (the queue's resync), so a buffer planted once is
@@ -558,6 +578,7 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
   const b = await ready();
   check(`${label}: the measured boot answers ready`, !!b);
   const tReady = Date.now();
+  if (!formed) { await asksAnswered(tag, Date.now()); await stopAux(); return { notFormed: true, n: liveIds.size }; }   // r6813 (b): a scene that did not form is judged on nothing (its red said above)
   let tW1 = null;
   if (PAGE === 'held') {
     // W1 — THE RESTORE ALONE: the restore (the listen callback's pass and its batches) and its backfill, until the backfill has
@@ -646,19 +667,22 @@ if (REDS && SHAPES.includes('survive') && !hubDied && left() > 260000) {
   const endLive = async (ids) => {
     if (!ids || !ids.length) return;
     const c = await socket();
-    for (const id of ids) { try { c.ws.send(JSON.stringify({ type: 'kill', sessionId: id })); } catch { } liveIds.delete(id); }
-    const gone = await until(() => ids.every((id) => !fs.existsSync(path.join(BUF, id + '.buf'))), 30000, 250);   // the hub's end removes each one's wrapper files
+    const alive = ids.filter((id) => !leftScene.has(id)), left = ids.filter((id) => leftScene.has(id));   // r6806 / r6813 (a): one whose process the suite saw gone before the restart is not the hub's to end
+    for (const id of alive) { try { c.ws.send(JSON.stringify({ type: 'kill', sessionId: id })); } catch { } liveIds.delete(id); }
+    for (const id of left) for (const ext of ['.buf', '.json', '.receipts']) { try { fs.rmSync(path.join(BUF, id + ext), { force: true }); } catch { } }
+    const gone = await until(() => alive.every((id) => !fs.existsSync(path.join(BUF, id + '.buf'))), 30000, 250);   // the hub's end removes each one's wrapper files
     c.ws.close();
-    check(`RED one-pass-attach: its ${ids.length} extra conversations ended after its scene (each one's wrapper files gone); the next scenes restore N = ${liveIds.size}`, !!gone && liveIds.size === N);
+    const greenLeft = [...leftScene].filter((id) => !ids.includes(id)).length;
+    check(`RED one-pass-attach: its ${alive.length} extra conversations alive at its restart ended after its scene (each one's wrapper files gone)${left.length ? ` — ${left.length} whose process was gone before it: their files removed by the suite` : ''}; the next scenes restore N = ${liveIds.size}`, !!gone && liveIds.size === N - greenLeft);
   };
   const extras = await addLive(N_RED - liveIds.size);
   check('RED one-pass-attach: planted (the restore\'s ATTACH_BATCH = Infinity + the release\'s pid read in server.js — the release\'s turn whole)', plant('one-pass-attach'));
   const r1 = await surviveShape('red-attach', { red: 'one-pass-attach' });
-  check('RED one-pass-attach: the restore says it attached every survivor in ONE batch — the release\'s pass', !!r1 && r1.batches === 1 && r1.n === liveIds.size, r1);
+  if (!(r1 && r1.notFormed)) check('RED one-pass-attach: the restore says it attached every survivor in ONE batch — the release\'s pass', !!r1 && r1.batches === 1 && r1.n === liveIds.size, r1);
   await endLive(extras);
   check('RED forking-backfill: planted (the release\'s backfill, verbatim)', plant('forking-backfill'));
   const r2 = await surviveShape('red-fork', { red: 'forking-backfill' });
-  check('RED forking-backfill: the restore\'s own registration turns and batches stay under the bound — the break is the backfill\'s', !!r2 && r2.batches > 1 && r2.longest < HOLD_LAW_MS && r2.regLongest < HOLD_LAW_MS, r2);
+  if (!(r2 && r2.notFormed)) check('RED forking-backfill: the restore\'s own registration turns and batches stay under the bound — the break is the backfill\'s', !!r2 && r2.batches > 1 && r2.longest < HOLD_LAW_MS && r2.regLongest < HOLD_LAW_MS, r2);
   plant(null);
 } else if (REDS) check(`the red controls skipped (${Math.round(left() / 1000)} s left${hubDied ? ', the hub died' : ''})`, false);
 else console.log(`  the red controls: not run (CD4B_PAGE=${PAGE}${process.env.CD4B_REDS === '0' ? ', CD4B_REDS=0' : ''}) — a measure, not the pin`);
