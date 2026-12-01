@@ -168,8 +168,9 @@ console.log('\n§2 tier hygiene');
   // form (statedMsOf's fallback would take any number of the why: «at most 12 rows over 10 s», «about 3.5 s a call»), and the riders
   // are THIS closed list — a rider added or taken out moves the list in the same commit. Every row with the everyGate mark (a census
   // of the tree, scripts/ci.mjs everyGatePlan; test-ci-gate-tiers forces the mark on a new census) RIDES: that mark had no reader at
-  // any gate, so this field is what makes its claim hold. The kit's runner reads the field and runs each rider like a fast row on
-  // the serial lane (no launcher, no lock); the dry of a train's pick reads them too.
+  // any gate, so this field is what makes its claim hold — a census that cannot state ≤ 15 s alone is split until each part rides.
+  // This leg judges the declaration only: the kit's runner is to read the field (主开发 r6898 (b), the kit lane's change) and run
+  // each rider like a fast row on the serial lane (no launcher, no lock); the dry of a train's pick reads them too.
   const RIDERS = ['test-ci-gate-tiers-deep', 'test-record-clear-census-interp', 'test-egress-census', 'test-ci-remote-impact'];
   const riderFindings = (rows) => {
     const out = [];
@@ -177,17 +178,17 @@ console.log('\n§2 tier hygiene');
       if (!Object.prototype.hasOwnProperty.call(s, 'rides')) continue;
       if (s.rides !== 'every-gate') out.push(`${s.name}: rides is «${s.rides}», not 'every-gate'`);
       if (s.tier !== 'heavy') out.push(`${s.name}: rides on a ${s.tier} row (only a heavy row rides: a fast row runs in every gate already)`);
-      // the tree's one reading of a row's stated time (the heavy scheduler's too), taken only where the why states it in the `·` form
+      // statedMsOf (the heavy scheduler's reader; its first form is this one), taken only where the why states the `·` form
       const ms = /·\s*\d+(?:\.\d+)?\s*(?:ms|s|min)\b/.test(String(s.why || '')) ? statedMsOf(s) : null;
       if (ms === null || ms > 15000) out.push(`${s.name}: a rider states ${ms === null ? 'no reading' : `${ms / 1000} s`} (≤ 15 s alone)`);
     }
     const marked = rows.filter((s) => Object.prototype.hasOwnProperty.call(s, 'rides')).map((s) => s.name).sort();
-    for (const n of everyGateNames(rows)) if (!marked.includes(n)) out.push(`${n}: carries the everyGate mark (a census of the tree) and does not ride`);
+    for (const n of everyGateNames(rows)) if (!marked.includes(n)) out.push(`${n}: carries the everyGate mark (a census of the tree) and does not ride — mark it rides: 'every-gate' (a census over 15 s alone is split until each part rides)`);
     if (JSON.stringify(marked) !== JSON.stringify([...RIDERS].sort())) out.push(`the riders are ${marked.join(', ') || 'none'}; the list names ${RIDERS.join(', ')}`);
     return out;
   };
   const riders = riderFindings(SUITES);
-  ok(!riders.length, `the heavy rows that ride every lane gate are declared on their own rows: heavy, 'every-gate', ≤ 15 s stated (${RIDERS.join(', ')})${riders.length ? ' — ' + riders.join(' | ') : ''}`);
+  ok(!riders.length, `the heavy rows that ride every lane gate are declared on their own rows: heavy, 'every-gate', ≤ 15 s stated as «· <n> s», every everyGate census among them (${RIDERS.join(', ')})${riders.length ? ' — ' + riders.join(' | ') : ''}`);
   {
     const listed = SUITES.filter((s) => Object.prototype.hasOwnProperty.call(s, 'rides'));
     const planted = (row) => riderFindings([...listed, row]);
@@ -197,9 +198,10 @@ console.log('\n§2 tier hygiene');
       && planted({ name: 'z-word', tier: 'heavy', rides: 'yes', why: 'in-process · 2 s' }).some((x) => /not 'every-gate'/.test(x))
       && planted({ name: 'z-loose', tier: 'heavy', rides: 'every-gate', why: 'slow: about 3.5 s a call' }).some((x) => /z-loose: a rider states no reading/.test(x))
       && planted({ name: 'z-bare', tier: 'heavy', rides: 'every-gate', why: 'slow: the tree' }).some((x) => /z-bare: a rider states no reading/.test(x))
+      && planted({ name: 'z-dot', tier: 'heavy', rides: 'every-gate', why: 'in-process · the tree; about 3.5 s a call' }).some((x) => /z-dot: a rider states no reading/.test(x))
       && planted({ name: 'z-census', tier: 'heavy', everyGate: 'a census', why: 'in-process · 2 s' }).some((x) => /z-census: carries the everyGate mark/.test(x))
       && riderFindings(listed.filter((s) => s.name !== RIDERS[0])).some((x) => /the riders are/.test(x)),
-      'CONTROL: a fast row riding, a rider stating 20 s, a rider off the list, a wrong word, a reading with no «·» (a call\'s time), no number at all, an everyGate census that does not ride and a listed rider gone — each is a finding');
+      'CONTROL: a fast row riding, a rider stating 20 s, a rider off the list, a wrong word, a reading with no «·» (a call\'s time), a «·» with no reading after it, no number at all, an everyGate census that does not ride and a listed rider gone — each is a finding');
   }
   const allowed = fast.filter((s) => (s.allow || []).length);
   ok(allowed.length > 0 && allowed.length <= 5 && allowed.every((s) => /^(LAW|EXCEPTION)\b/.test(s.why || '')),

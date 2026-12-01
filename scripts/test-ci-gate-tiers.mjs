@@ -1183,7 +1183,8 @@ console.log('\n§8h a green suite\'s SKIP lines are counted on its row and named
 // On 2026-11-22 a heavy census (test-record-clear-census-interp) was red at the release candidate for a day: the lanes gate
 // their own list and the census list, and a heavy row ran only at the box rows and the hosted run. ci.mjs now marks the heavy
 // censuses of the tree (`everyGate: EVERY_GATE`): their suites list the tracked files and start nothing but git, and every
-// lane gate and train pick runs them. THE REAL TABLE, BOTH WAYS: every marked row passes the static check (everyGateOf), and
+// lane gate and train pick runs them (no gate read the mark until each marked row also rode, `rides: 'every-gate'`, test-ci-gate
+// §2 — 主开发 r6898). THE REAL TABLE, BOTH WAYS: every marked row passes the static check (everyGateOf), and
 // every heavy row that passes it is marked, so a new census suite cannot stay unread. Stub tables hold each start kind, the
 // helper closure (a binding's own declaration and what it names, never the rest of the helper), a twin, the git child that
 // passes, and the blanker (a start word in a comment, a string, a template or a regex is no start).

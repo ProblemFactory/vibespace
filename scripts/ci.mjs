@@ -3858,8 +3858,8 @@ export function hostFilter(suites, want, { sourceOf = () => '' } = {}) {
 // (everyGateNames), never from a file of their own.
 // NO GATE READ THE MARK (主开发 r6811 / r6898, lane bl-ci, 2026-12-01): the kit's list runner refused every heavy row and no gate
 // asked `--every-gate`, so the claim above held at no lane gate and no pick, and this census reached the .427 candidate red again.
-// What makes it hold is the row's `rides: 'every-gate'`, which the kit's runner reads: test-ci-gate §2 holds every marked row
-// among the riders.
+// What makes it hold is the row's `rides: 'every-gate'`, once the kit's runner reads it (主开发 r6898 (b), the kit lane's change):
+// test-ci-gate §2 holds every marked row among the riders, so a census over 15 s alone is split until each part rides.
 // THE CHECK IS STATIC (everyGateOf, pure over the texts). It reads the suite's code, with comments, string text, template
 // text and regex bodies blanked. A short plain literal ('git', 'ls-files') is kept, and so is a MODULE SPECIFIER whatever its
 // length (a literal after from, import, import(, require( or createRequire(…)( ). It also reads every suite the suite runs as
@@ -4199,7 +4199,7 @@ export function everyGateSelected(names, suites = SUITES) {
  *  (affectedSuites with `reach: false`: the suite and its imports, the files it names, its reads, and — for a suite that boots the
  *  product, as a whole-tree census does by its server.js — src/, data/bin/, server.js and package.json), NEVER the static reach: the
  *  reach keeps a file a suite spells, and a census that walks src/** spells almost none (the U3a read round: a src/server file only
- *  server.js requires, a data/bin CLI no module spawns, were dropped). `ci.mjs --every-gate` prints these (no gate asks it: every lane gate runs the riders, test-ci-gate §2). Measured
+ *  server.js requires, a data/bin CLI no module spawns, were dropped). `ci.mjs --every-gate` prints these (no gate asks it; a marked row also rides, `rides: 'every-gate'`, test-ci-gate §2). Measured
  *  at a952ac17a, alone on the second test machine (box / UTC): test-record-clear-census-interp 9 743 / 9 829 ms (test-egress-census,
  *  the other marked row, states 3.9 s), its inputs touched by 278 of the 486 units lined in three days (57 %); a split under the fast
  *  line reads 8 420 / 8 587 ms (its census) + 8 631 / 8 721 ms (its controls, cold: their first one pays the 7.6 s pass the census's
@@ -6895,7 +6895,7 @@ const CI_USAGE = `usage: node scripts/ci.mjs [mode] [options]
   --false-rows         the fast rows read ≥ 10 s at ≥ ×1.5 their statement in this checkout's two newest whole tiers (exit 1 names them)
   --placed-delta       --range=<base>..<tip>: what the range did to scripts/fixtures/placed-reds.json (the entries that came, went, or moved their since)
   --self-hosted        --range=<base>..<tip>: the self-hosted heavy rows (desktop, binary) the range selects, one a line: name TAB host TAB stated ms (or none)
-  --every-gate         --range=<base>..<tip>: the everyGate-marked heavy censuses the range can turn red (the kit's whole-tree rows run them)
+  --every-gate         --range=<base>..<tip>: the everyGate-marked heavy censuses the range can turn red (no gate asks it; each also rides every lane gate)
   --reap [--dry-run]   the scratch reaper
   ops: --markers=<dir> --head=<sha> --lock=<file> --lock-wait-ms=<n> --pid-file=<f> --serial-overlap=<n> --dirty-ok --allow-hub-full
   env: VS_NO_REAL_CLI=1 — the two rows that may talk to the vendor (test-chat-e2e's real turn, test-stdout-registry's wire leg)
@@ -6960,7 +6960,7 @@ function main(argv) {
     for (const r of rows) console.log(`${r.name}\t${r.host}\t${r.statedMs === null ? 'none' : r.statedMs}`);
     return exitFlushed(0);
   }
-  if (arg('every-gate')) {   // U3a: the marked censuses this range can turn red — the kit's whole-tree rows run them at every lane's gate
+  if (arg('every-gate')) {   // U3a: the marked censuses this range can turn red (printed; each marked row also rides every lane gate, test-ci-gate §2)
     if (!rangeArg) { console.error('✗ --every-gate wants --range=<base>..<tip> — nothing listed'); return exitFlushed(2); }
     const { names } = everyGateFor({ range: rangeArg });   // the PATH rule over the marked rows (never the static reach)
     console.error(`[ci] every-gate rows over ${rangeArg}: ${names.length} of the ${everyGateNames().length} marked — ${names.join(', ') || 'none (the range touches none of their inputs)'}`);
