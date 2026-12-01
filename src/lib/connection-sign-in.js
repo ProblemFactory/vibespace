@@ -19,7 +19,7 @@ const phaseWords = (s) => {
   if (s.phase === 'reading') return t('Reading the connection…');
   if (s.phase === 'after') return t('Signed in — running the commands declared for after a sign-in…');
   if (s.phase === 'signed-in') return t('Signed in.');
-  if (s.phase === 'ended') return t('This sign-in ended: {why}', { why: s.why || (s.signal ? s.signal : `exit ${s.exit}`) });
+  if (s.phase === 'ended') return t('This sign-in ended: {why}', { why: s.why || (s.signal ? s.signal : `exit ${s.exitCode}`) });
   return '';
 };
 

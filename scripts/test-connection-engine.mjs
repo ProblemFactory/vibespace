@@ -120,10 +120,10 @@ console.log('① the login shell finds the command · ② a status read rides th
   await bare.E.signIn(id);
   ok(bare.starts.length === 1 && bare.starts[0][0] === 'vs-standin-gate', '① RED: a copy that starts the bare command word when the shell found nothing starts it (the leg above can fail)', bare.starts.map((s) => s[0]));
   await until(() => !bare.E.live(id) || bare.E.live(id).phase === 'ended', 3000);
-  const direct = rig({ store, mod: mutant('    return Promise.resolve().then(() => starter().run(file, argv,', '    return Promise.resolve().then(() => childProcess.spawn(file, argv, { env: runEnv, stdio: \'ignore\' }) && starter().run(file, argv,', 'direct-read') });
+  const direct = rig({ store, mod: mutant('    return Promise.resolve().then(() => starter().run(file, argv, opts));', '    return Promise.resolve().then(() => childProcess.spawn(file, argv, { env: opts.env, stdio: \'ignore\' }) && starter().run(file, argv, opts));', 'direct-read') });
   await direct.E.read(id);
   ok(direct.starts.length === 1, '② RED: a copy whose status read also starts its program directly is counted (the leg above can fail)', direct.starts.length);
-  const unkept = rig({ store, mod: mutant('  const envOf = (row, shellPath) => serviceEnv(env, { egress: true, keep: keepOf(row),', '  const envOf = (row, shellPath) => serviceEnv(env, { egress: true, keep: [],', 'unkept') });
+  const unkept = rig({ store, mod: mutant('    const opts = { wholeEnv: true, env: serviceEnv(env, { egress: true, keep: keepOf(row),', '    const opts = { wholeEnv: true, env: serviceEnv(env, { egress: true, keep: [],', 'unkept') });
   await unkept.E.read(id); const eU = envSeen('standin-state');
   ok(!!(eU && eU.VS_STANDIN_SHELF === null && eU.XDG_CONFIG_HOME === null), '③ RED: a copy that keeps no name loses the declared plain name and the XDG names', eU); }
 
@@ -161,9 +161,9 @@ const R = rig({ store });
   touch('approve');
   await until(() => R.E.live(id) && R.E.live(id).phase === 'ended');
   const l = R.E.live(id);
-  ok(!!(l.phase === 'ended' && l.exit === 1 && /exit 1/.test(l.why) && fs.existsSync(shelf('approved')) && card(R.todos).action.phase === 'ended'), '⑤ APPROVED IS THE CHILD\'s OWN EXIT 0: a sign-in that exits 1 is «ended (exit 1)» though the status now reads signed in — never «Signed in»', l);
+  ok(!!(l.phase === 'ended' && l.exitCode === 1 && /exit 1/.test(l.why) && fs.existsSync(shelf('approved')) && card(R.todos).action.phase === 'ended'), '⑤ APPROVED IS THE CHILD\'s OWN EXIT 0: a sign-in that exits 1 is «ended (exit 1)» though the status now reads signed in — never «Signed in»', l);
   rm('approve', 'approved');
-  const RA = rig({ store, mod: mutant('    if (l.exit === 0 && !l.stopped && !l.bounded) {', '    if (!l.stopped && !l.bounded) {', 'any-end-approves') });
+  const RA = rig({ store, mod: mutant('    if (l.exitCode === 0 && !l.stopped && !l.bounded) {', '    if (!l.stopped && !l.bounded) {', 'any-end-approves') });
   await RA.E.signIn(id); await until(() => RA.E.live(id) && RA.E.live(id).phase === 'waiting'); touch('approve');
   await until(() => RA.E.live(id) && ['signed-in', 'ended'].includes(RA.E.live(id).phase));
   ok((RA.E.live(id) || {}).phase === 'signed-in', '⑤ RED: a copy where any end with a signed-in reading approves says «Signed in» after an exit 1 (the leg above can fail)', RA.E.live(id));

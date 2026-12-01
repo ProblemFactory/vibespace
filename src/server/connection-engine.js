@@ -53,7 +53,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   const agentAt = new Map();    // id → when an agent's report last asked a reading
   const locating = new Map();   // id → the one login-shell ask in flight
 
-  const publicLive = (l) => (l ? { phase: l.phase, verb: l.verb, startedAt: l.startedAt, link: l.link, code: l.code, lines: [...l.lines], refusal: l.refusal, exit: l.exit, signal: l.signal, why: l.why, after: l.after || null } : null);
+  const publicLive = (l) => (l ? { phase: l.phase, verb: l.verb, startedAt: l.startedAt, link: l.link, code: l.code, lines: [...l.lines], refusal: l.refusal, exitCode: l.exitCode, signal: l.signal, why: l.why, after: l.after || null } : null);
   const show = (id) => { try { store.showLive(id, publicLive(live.get(id))); } catch (e) { log.warn(`[connections] the live sign-in could not be shown: ${e && e.message}`); } };
 
   // ── THE CARD: one For-you item a connection; its words the hub's (the label is the person's), never the tool's ──
@@ -87,10 +87,11 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   }
   /** the run's env: the service list + the egress names, the XDG names and the declared plain names BY NAME, PATH from the shell */
   const keepOf = (row) => [...XDG_KEEP, ...(row.env || [])].filter((n) => Object.prototype.hasOwnProperty.call(env, n));
-  const envOf = (row, shellPath) => serviceEnv(env, { egress: true, keep: keepOf(row), add: shellPath ? { PATH: shellPath } : {} });
-  /** ONE captured run through the hub's starter, its whole env built here (spawn-env-census WHOLE_ROWS) */
-  function capturedRun(file, argv, runEnv) {
-    return Promise.resolve().then(() => starter().run(file, argv, { wholeEnv: true, env: runEnv, timeoutMs: RUN_BOUND_MS, capture: true, maxBuffer: CM.LIMITS.answer }));
+  /** ONE captured run through the hub's starter — its whole env BUILT HERE by the lawful builder (spawn-env-census WHOLE_ROWS names
+   *  this function): the service list + the egress names, the XDG names and the declared plain names BY NAME, PATH from the shell */
+  function capturedRun(file, argv, row, shellPath) {
+    const opts = { wholeEnv: true, env: serviceEnv(env, { egress: true, keep: keepOf(row), add: shellPath ? { PATH: shellPath } : {} }), timeoutMs: RUN_BOUND_MS, capture: true, maxBuffer: CM.LIMITS.answer };
+    return Promise.resolve().then(() => starter().run(file, argv, opts));
   }
   const refused = (code, why) => ({ ok: false, code, error: why });
 
@@ -103,7 +104,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     if (reads.has(row.id)) return reads.get(row.id);
     const p = locate(row).then(async (at) => {
       if (at.refusal) { card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell'); return refused(at.refusal, at.why); }
-      const r = await capturedRun(at.path, row.verbs.status, envOf(row, at.shellPath));
+      const r = await capturedRun(at.path, row.verbs.status, row, at.shellPath);
       const s = r && !r.unknown && !r.timedOut && !r.overflow ? CM.readStatus(row, { exit: r.code, stdout: r.stdout }) : { signedIn: 'unknown', expiresAt: null, account: null, why: r && r.timedOut ? 'the status read passed its bound' : r && r.overflow ? 'the status answer passed its bound' : 'the status read gave no answer' };
       const reading = { signedIn: s.signedIn, expiresAt: s.expiresAt, account: s.account, asOf: now() };
       store.noteReading(row.id, reading);
@@ -122,7 +123,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const was = live.get(row.id);
     if (was && (was.child || was.phase === 'starting' || ALIVE.includes(was.phase))) return refused('sign_in_running', 'a sign-in of this connection is running: open its card');
     const verbName = row.lastReading && row.lastReading.signedIn === false ? 'signIn' : (row.verbs.renew ? 'renew' : 'signIn');
-    const l = { child: null, phase: 'starting', verb: verbName, startedAt: now(), lines: [], link: null, code: null, refusal: null, exit: null, signal: null, why: null, after: null, stopped: false, bounded: false, bound: null, grace: null };
+    const l = { child: null, phase: 'starting', verb: verbName, startedAt: now(), lines: [], link: null, code: null, refusal: null, exitCode: null, signal: null, why: null, after: null, stopped: false, bounded: false, bound: null, grace: null };
     live.set(row.id, l); show(row.id);
     const at = await locate(row);
     if (at.refusal) { live.delete(row.id); show(row.id); card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell'); return refused(at.refusal, at.why); }
@@ -168,11 +169,11 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   }
   async function closed(id, l, code, signal) {
     clearTimeout(l.bound); clearTimeout(l.grace);
-    l.child = null; l.exit = Number.isInteger(code) ? code : null; l.signal = signal || null;
+    l.child = null; l.exitCode = Number.isInteger(code) ? code : null; l.signal = signal || null;
     if (live.get(id) !== l) return;   // removed meanwhile: nothing more is said of it
     const row = store.get(id);
     if (!row) { live.delete(id); return; }
-    if (l.exit === 0 && !l.stopped && !l.bounded) {
+    if (l.exitCode === 0 && !l.stopped && !l.bounded) {
       l.phase = 'reading'; show(id);
       const r = await read(id, 'sign-in-end');
       if (r && r.ok && r.reading && r.reading.signedIn === true) {
@@ -180,17 +181,17 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
         l.after = [];
         for (const argv of row.verbs.afterSignIn || []) {
           const at = await locate(row);
-          const a = at.refusal ? { exit: null, why: at.why } : await capturedRun(at.path, argv, envOf(row, at.shellPath)).then((x) => ({ exit: x && Number.isInteger(x.code) ? x.code : null, why: x && x.timedOut ? 'passed its bound' : x && x.unknown ? 'no answer' : null }));
+          const a = at.refusal ? { exitCode: null, why: at.why } : await capturedRun(at.path, argv, row, at.shellPath).then((x) => ({ exitCode: x && Number.isInteger(x.code) ? x.code : null, why: x && x.timedOut ? 'passed its bound' : x && x.unknown ? 'no answer' : null }));
           l.after.push(a); show(id);
-          if (a.exit !== 0) break;
+          if (a.exitCode !== 0) break;
         }
-        if (l.after.every((a) => a.exit === 0)) { l.phase = 'signed-in'; l.why = null; show(id); cardDone(id); return; }
+        if (l.after.every((a) => a.exitCode === 0)) { l.phase = 'signed-in'; l.why = null; show(id); cardDone(id); return; }
         l.phase = 'ended'; l.why = 'signed in, but an after-sign-in command failed'; show(id); card(row, 'ended'); return;
       }
       l.phase = 'ended'; l.why = 'the tool exited 0, but the reading after it does not say signed in'; show(id); card(row, 'ended'); return;
     }
     l.phase = 'ended';
-    l.why = l.stopped ? 'stopped by you' : l.bounded ? 'ended by VibeSpace’s own one-hour bound' : l.why || (l.signal ? `ended by ${l.signal}` : `exit ${l.exit}`);
+    l.why = l.stopped ? 'stopped by you' : l.bounded ? 'ended by VibeSpace’s own one-hour bound' : l.why || (l.signal ? `ended by ${l.signal}` : `exit ${l.exitCode}`);
     show(id); card(row, 'ended');
   }
 
