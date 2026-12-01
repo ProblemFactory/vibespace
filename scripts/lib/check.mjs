@@ -200,7 +200,7 @@ export function bareAssertThrows(src) {
 
 // r6024 (主开发, lane bl-ci, 2026-11-29) THE CRASH LINE — the third shape of a red with no line by name: a suite's catch that counts a red
 // and prints a line of its own, but not one the gate counts (test-login-expiry printed «  x BROWSER: … could not run»,
-// test-graduate-dial «HARNESS THREW:», test-ui-scale «HARNESS ERROR:», test-desktop-app-notify «npm run build:bundles failed …»):
+// test-graduate-dial «HARNESS THREW:», test-ui-scale «HARNESS ERROR:», test-desktop-app-notify «the bundles' build step failed …»):
 //   unmarkedCrashLines(src) → every catch block of the text — a `catch {` statement or a `.catch((e) => {` callback, IN CODE (a catch
 //                           inside a string or a template is a generated child's, its line the child's protocol; inside a comment, no
 //                           catch) — whose CODE (its comments and the words of its literals blanked: a «leg (» in a comment exempts

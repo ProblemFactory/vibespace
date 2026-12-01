@@ -1,5 +1,5 @@
 {
- "how": "B-9dd0 (主开发 r1246): the rows whose node children the egress reader MAY carry into — every ci.mjs row the tree's impact scope (affectedSuites over the READERS) does NOT name. A row not listed (a new suite included) reads its children not at all. Derived; scripts/test-egress-census.mjs re-derives it and is red when it drifts. Each row added after the first derivation is listed in `judged` with its judgement (主开发 r2063): whether the suite starts a child, of what kind, and so how the reader holds it. A program under data/bin that reads a command line (data/bin/job-wrapper.js since line 762, B-d8f4) is driven, by the impact scope's own rule («a program the product spawns keeps every boot»), by EVERY row that boots the product: so no booting row carries. Kept on purpose (主开发 r3733, lg-leak-census): the census is never narrower than the gate's own scope, and the wide rule errs only toward carrying less. test-channel-api-cards left the list at the early hosted run of 2.369.419 (主开发 r4214): 6666caa1c (r3059, MG1) gave it two dynamic imports, ./scratch.mjs (the scratch harness) and ./mutant-copy.mjs (the mutant copy helper), which bring the product's boot into its closure, so it is now a row that boots the product and the impact scope names it as driving a reader (115 -> 114 carried). test-viewport-class left the list at the first hosted pass of .420 (主开发 r4476): 421eb6140 (B-78db line 914's cure) gave its ⑤c a stand-in document whose last node is the page's script, the literal /bundle.js, and the impact scope's boot rule reads that name as a boot (the suite starts no child and boots nothing; the wide rule errs toward carrying less, kept on purpose above), so it is a row that boots the product and the impact scope names it as driving a reader (114 -> 113 carried).",
+ "how": "B-9dd0 (主开发 r1246): the rows whose node children the egress reader MAY carry into — every ci.mjs row the tree's impact scope (affectedSuites over the READERS) does NOT name. A row not listed (a new suite included) reads its children not at all. Derived; scripts/test-egress-census.mjs re-derives it and is red when it drifts. Each row added after the first derivation is listed in `judged` with its judgement (主开发 r2063): whether the suite starts a child, of what kind, and so how the reader holds it. A program under data/bin that reads a command line (data/bin/job-wrapper.js since line 762, B-d8f4) is driven, by the impact scope's own rule («a program the product spawns keeps every boot»), by EVERY row that boots the product: so no booting row carries. Kept on purpose (主开发 r3733, lg-leak-census): the census is never narrower than the gate's own scope, and the wide rule errs only toward carrying less. test-channel-api-cards left the list at the early hosted run of 2.369.419 (主开发 r4214): 6666caa1c (r3059, MG1) gave it two dynamic imports, ./scratch.mjs (the scratch harness) and ./mutant-copy.mjs (the mutant copy helper), which bring the product's boot into its closure, so it is now a row that boots the product and the impact scope names it as driving a reader (115 -> 114 carried). test-viewport-class left the list at the first hosted pass of .420 (主开发 r4476): 421eb6140 (B-78db line 914's cure) gave its ⑤c a stand-in document whose last node is the page's script, the literal /bundle.js, and the impact scope's boot rule reads that name as a boot (the suite starts no child and boots nothing; the wide rule errs toward carrying less, kept on purpose above), so it is a row that boots the product and the impact scope names it as driving a reader (114 -> 113 carried). B-1747's follow (主开发 r7056 / r7058, the dry's hosted find): the impact scope's boot rule read a file's whole text, so a COMMENT quoting a build command booted: scripts/lib/check.mjs quoted one from 11-29, and every suite importing it «booted the product» and left this list (test-late-focus, test-strip-table), as did two suites whose boot words stood only in comments the scope read (test-interface-signin, test-ui-language). The rule now reads code with comments blanked (ci.mjs fileExpansion, stripComments); the four start no node child and came back, each judged (111 -> 115 carried).",
  "readers": [
   "data/bin/job-wrapper.js",
   "data/bin/vibespace-opencode-op",
@@ -76,7 +76,9 @@
   "test-interface-backpressure",
   "test-interface-rejoin",
   "test-interface-relay",
+  "test-interface-signin",
   "test-lark-refresh-stall-pins",
+  "test-late-focus",
   "test-layout-history-pins",
   "test-lazy",
   "test-locate-verdict",
@@ -110,6 +112,7 @@
   "test-stale-watch",
   "test-stream-hdr",
   "test-stream-stats",
+  "test-strip-table",
   "test-task-detail-body",
   "test-task-scan",
   "test-task-wakeup-card",
@@ -117,6 +120,7 @@
   "test-tls-pass",
   "test-tls-plan",
   "test-totp",
+  "test-ui-language",
   "test-usage-anchors",
   "test-usage-eta",
   "test-usage-ledger-perf",
@@ -139,6 +143,10 @@
   "test-interface-backpressure": "one child, `openssl req -x509` (a local cert, no network): not node, so counted «other» and never shimmed",
   "test-interface-rejoin": "one child, `openssl req -x509` (a local cert, no network): not node, so counted «other» and never shimmed",
   "test-interface-relay": "`openssl req -x509` (counted «other») + one child on the running node (execFileSync(process.execPath, [child, …])): carried, so the shim follows it and a reach past the box is red by host",
-  "test-phone-surface-fit": "in-process, no child: the reader stays in its own process; nothing to carry"
+  "test-interface-signin": "in-process, no child (its hub and link stand-ins are servers in its own process): the reader stays in its own process; nothing to carry",
+  "test-late-focus": "in-process, no child: the reader stays in its own process; nothing to carry",
+  "test-phone-surface-fit": "in-process, no child: the reader stays in its own process; nothing to carry",
+  "test-strip-table": "in-process, no child: the reader stays in its own process; nothing to carry",
+  "test-ui-language": "one child, `git grep` (not node, so counted «other» and never shimmed), and worker threads of its own process (no child): nothing on node to carry"
  }
 }

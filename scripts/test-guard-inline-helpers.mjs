@@ -478,6 +478,17 @@ async function treeDirty(G, name) {
   const same = Object.entries(TREE_FILES).every(([rel, t]) => read(rel) === t), said = logs.find((l) => /APPLY/.test(l)) || '';
   return { verdict: same && T.written === false && /APPLY REFUSED: scripts\/ holds uncommitted changes \(scripts\/z-mine\.mjs\)/.test(said), say: `${said.slice(0, 150)} · every file as it was: ${same}` };
 }
+// B-1747's follow (主开发 r7056 / r7058, the dry's hosted find): THE IMPORT IS SCOPE-NEUTRAL. The module the import names is read
+// by the impact scope's own walk (ci.mjs suiteInputs); one that boots the product, imports a module or names a repo file would widen
+// every importer's scope — the dry's generated commit spread a false «boots the product» to a thousand suites that way. Planted in
+// CODE (a string the scope's boot rule reads), so the plant boots whether or not the rule reads comments.
+async function treeScope(G, name) {
+  const { dir, read } = scratchRepo(name), logs = [];
+  fs.appendFileSync(path.join(dir, 'scripts/lib/check.mjs'), "\nexport const PLANTED_STEP = 'npm run build';   // a planted boot word, in code\n");
+  const T = await G.runTree(dir, { apply: true, log: (l) => logs.push(l), io: { dirty: () => [] } });
+  const same = Object.entries(TREE_FILES).every(([rel, t]) => read(rel) === t), said = logs.find((l) => /APPLY/.test(l)) || '';
+  return { verdict: same && T.written === false && !!T.scope && T.scope.neutral === false && T.scope.boots === true && /APPLY REFUSED: the import is not scope-neutral \(scripts\/lib\/check\.mjs by the impact scope's own walk: NOT NEUTRAL — it boots the product/.test(said), say: `${said.slice(0, 220)} · every file as it was: ${same}` };
+}
 async function treeRestore(G, name) {
   const { dir, read } = scratchRepo(name), logs = [];
   let n = 0;
@@ -492,6 +503,12 @@ const td = await treeDirty(G0, 'guard-inline-repo-dirty');
 ok(td.verdict, '⑨ a tree with an uncommitted change under scripts/ is REFUSED by name, nothing written', td.say);
 const tdRed = await treeDirty(await mutant('red-dirty', ['if (writes) { dirty = io.dirty(repo); if (dirty.length) writes = false; }', '']), 'guard-inline-repo-dirty-red');
 ok(tdRed.verdict === false, 'RED «no clean-tree check»: the apply writes over a tree that holds another edit', tdRed.say);
+const tsc = await treeScope(G0, 'guard-inline-repo-scope');
+ok(tsc.verdict, '⑨ THE IMPORT IS SCOPE-NEUTRAL (B-1747\'s follow, r7056): a check.mjs that boots the product by the impact scope\'s own rule makes the apply REFUSED by name, nothing written', tsc.say);
+const tscRed = await treeScope(await mutant('red-scope', ['&& !T.second.files.length && scope.neutral, ioFault', '&& !T.second.files.length, ioFault']), 'guard-inline-repo-scope-red');
+ok(tscRed.verdict === false, 'RED «no scope check»: the apply writes an import that makes every importer boot the product', tscRed.say);
+{ const realScope = await G0.importScope(REPO);
+  ok(realScope.neutral === true && realScope.boots === false, `⑨ the real scripts/lib/check.mjs is scope-neutral by the impact scope's own walk: it imports nothing, names no repo file and boots nothing (${JSON.stringify(realScope)})`); }
 const tr2 = await treeRestore(G0, 'guard-inline-repo-restore');
 ok(tr2.verdict, '⑨ a rename that fails midway: the tool puts back what it renamed from the originals it held, every temp removed', tr2.say);
 const tr2Red = await treeRestore(await mutant('red-no-restore', ['for (let j = 0; j < k; j++) { try { io.writeFile(made[j], all[j][2]); back.push(made[j]); } catch { stuck.push(path.relative(repo, made[j])); } }', '']), 'guard-inline-repo-restore-red');

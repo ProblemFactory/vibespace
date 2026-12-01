@@ -642,6 +642,25 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
     ok(real.files && real.boot && blind.files && !blind.boot,
       'a suite on the boot helper carries the BOOT INPUTS (server.js, src/, public/, data/bin/ — «boots the product») through scripts/hub-boot.mjs alone; CONTROL: the same helper no longer spelling the server\'s name — the suite still loads it and carries none', { real, blind });
   }
+  // THE BOOT RULE READS CODE (B-1747's follow, 主开发 r7056 / r7058): scripts/lib/check.mjs quoted a build command in a COMMENT,
+  // and from 11-29 every suite importing it «booted the product»; the guard generator's import spread that to a thousand suites
+  // (the egress census's carried rows fell from 111 to 38). A stub tree: a suite on a pure helper whose only boot words stand in
+  // comments (a // line and a /* */ block) carries no boot input; CONTROL: the same helper naming the build command in CODE (a
+  // string) boots; RED: ci.mjs's walk with the rule reading the whole text again (a mutant copy) boots on the comment.
+  {
+    const cb = mktmp('comment-boot');
+    const cw = (rel, body) => { fs.mkdirSync(path.dirname(path.join(cb, rel)), { recursive: true }); fs.writeFileSync(path.join(cb, rel), body); };
+    cw('scripts/test-on-pure.mjs', "import { x } from './lib/pure.mjs';\nconsole.log(x);\n");
+    const COMMENTED = "// a quoted log line: «npm run build:bundles failed», then server.js restarted\n/* esbuild ran in a `worktree add` */\nexport const x = 1;\n";
+    const IN_CODE = "export const x = 1;\nexport const step = 'npm run build';\n";
+    const bootsWith = (walk, helper) => { cw('scripts/lib/pure.mjs', helper); const { files } = walk({ name: 'test-on-pure' }, { root: cb }); return { walked: files.has('scripts/lib/pure.mjs'), boots: files.has('server.js') }; };
+    const c = bootsWith(suiteInputs, COMMENTED), k = bootsWith(suiteInputs, IN_CODE);
+    ok(c.walked && !c.boots && k.walked && k.boots, `a file whose only boot words stand in a comment does not boot the product; CONTROL: the same words in code still boot it (comment: ${JSON.stringify(c)} · code: ${JSON.stringify(k)})`);
+    const CISRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8'), RULE = "if (BOOTS_THE_PRODUCT.test(stripComments(text))) ops.push(['boot']);";
+    const OLD = await import(pathToFileURL(mutantCopies('ci-comment-boot', REPO).write('scripts/ci.mjs', CISRC.replace(RULE, "if (BOOTS_THE_PRODUCT.test(text)) ops.push(['boot']);"), 'whole-text', { esm: true })).href);
+    const r = bootsWith(OLD.suiteInputs, COMMENTED);
+    ok(CISRC.split(RULE).length === 2 && r.walked && r.boots, `RED «the rule reads the whole text»: the same comment-only helper boots the product (${JSON.stringify(r)})`);
+  }
   // changedFiles over real history: a..b is the diff, a lone sha is its unpublished range.
   const repo = makeRepo('range');
   const A = commit(repo, 'src/one.js', '1\n', 'A');

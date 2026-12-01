@@ -4343,7 +4343,11 @@ function fileExpansion(root, rel, memo) {
         const p = m[2];
         try { const st = fs.statSync(path.join(root, p)); if (st.isDirectory()) ops.push(['prefix', p.replace(/\/?$/, '/')]); else ops.push(['enq', p, 'literal']); } catch { /* names nothing on disk */ }
       }
-      if (BOOTS_THE_PRODUCT.test(text)) ops.push(['boot']);
+      // THE BOOT RULE READS CODE (B-1747's follow, 主开发 r7056 / r7058): a COMMENT that quotes a build command boots nothing —
+      // scripts/lib/check.mjs quoted one from 11-29, so every suite that imported it «booted the product», and the guard
+      // generator's import spread that to a thousand suites (a one-line change under data/bin: 865 fast suites at .427, 962 at
+      // the dry; 854 / 855 with this rule). Strings still count: a suite that spawns 'server.js' names it in code.
+      if (BOOTS_THE_PRODUCT.test(stripComments(text))) ops.push(['boot']);
     }
   }
   if (memo) memo.set(key, ops);

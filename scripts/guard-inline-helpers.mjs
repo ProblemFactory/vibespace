@@ -666,6 +666,22 @@ export function gitDirty(repo) {
   try { return execFileSync('git', ['-C', repo, 'status', '--porcelain', '--', 'scripts'], { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').filter(Boolean).map((l) => l.slice(3)); }
   catch (e) { return [`(git cannot read this tree: ${String(e.message).split('\n')[0].slice(0, 80)})`]; }
 }
+// THE IMPORT IS SCOPE-NEUTRAL (B-1747's follow, 主开发 r7056 / r7058 — the dry's hosted find). The import this tool writes puts
+// scripts/lib/check.mjs into the import walk of every suite it edits, and the tree's impact scope (scripts/ci.mjs suiteInputs) reads
+// every scripts/ file of that walk: a module that boots the product by the scope's rule, imports a module or names a repo file
+// widens the scope of each importer. One comment of check.mjs quoted a build command, so from 11-29 every importer «booted the
+// product»; the dry's generated commit spread that to a thousand suites (the egress census's carried rows fell from 111 to 38,
+// and a one-line change under data/bin selected 962 fast suites instead of 865). So before it writes, the tool reads what the
+// module adds by the scope's OWN walk (suiteInputs over that module alone, from `repo`'s files): NEUTRAL = no file and no
+// prefix but the module itself. Not neutral ⇒ the apply is REFUSED by name, nothing written.
+export async function importScope(repo, { CI = null } = {}) {
+  const ci = CI || await import('./ci.mjs');
+  const r = ci.suiteInputs({ name: 'lib/check' }, { root: repo });
+  const files = [...r.files].filter((f) => f !== 'scripts/lib/check.mjs').sort(), prefixes = [...r.prefixes].sort();
+  return { neutral: files.length === 0 && prefixes.length === 0, files, prefixes, boots: [...r.via.values()].includes('boot') };
+}
+const scopeWords = (s) => s.neutral ? 'NEUTRAL — it adds no file and boots nothing' : `NOT NEUTRAL — ${s.boots ? 'it boots the product by the scope\'s rule; ' : ''}it adds ${[...s.files, ...s.prefixes].slice(0, 6).join(' ') || 'nothing named'}`;
+
 export async function runTree(repo, { apply = false, list = false, log = (l) => console.log(l), io = {} } = {}) {
   // B-1747 (the dry's find): a temp takes its file's MODE before the rename — written fresh it had the default, and 27 executable
   // suites lost their executable bit in the dry's generated commit
@@ -711,7 +727,8 @@ export async function runTree(repo, { apply = false, list = false, log = (l) => 
   const listPath = path.join(repo, LIST_FILE), listJson = JSON.parse(fs.readFileSync(listPath, 'utf8')), listed = listJson.files || {};
   const lowered = lowerList(listed, counts), sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
   const listMoves = JSON.stringify(lowered) !== JSON.stringify(listed);
-  let writes = apply && !T.failed.length && !T.second.files.length, ioFault = null, dirty = [];
+  const scope = await importScope(repo);   // B-1747's follow: the import adds nothing to an importer's scope, or nothing is written
+  let writes = apply && !T.failed.length && !T.second.files.length && scope.neutral, ioFault = null, dirty = [];
   if (writes) { dirty = io.dirty(repo); if (dirty.length) writes = false; }
   if (writes) {
     // every file whole to a temp first (the originals held in memory); only when every temp stands are they renamed in
@@ -733,11 +750,12 @@ export async function runTree(repo, { apply = false, list = false, log = (l) => 
     }
   }
   const n = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'none';
-  log(`guard-inline-helpers — ${apply ? (writes ? 'APPLIED' : ioFault ? `APPLY FAILED: ${ioFault}` : dirty.length ? `APPLY REFUSED: scripts/ holds uncommitted changes (${dirty.slice(0, 6).join(' ')}${dirty.length > 6 ? ' …' : ''}) — commit them or set them aside first; nothing written` : 'APPLY REFUSED (a self-check or the second run failed; nothing written)') : 'DRY RUN (nothing written)'} over ${T.files} scripts of ${repo}`);
+  log(`guard-inline-helpers — ${apply ? (writes ? 'APPLIED' : ioFault ? `APPLY FAILED: ${ioFault}` : dirty.length ? `APPLY REFUSED: scripts/ holds uncommitted changes (${dirty.slice(0, 6).join(' ')}${dirty.length > 6 ? ' …' : ''}) — commit them or set them aside first; nothing written` : !scope.neutral ? `APPLY REFUSED: the import is not scope-neutral (scripts/lib/check.mjs by the impact scope's own walk: ${scopeWords(scope)}) — nothing written` : 'APPLY REFUSED (a self-check or the second run failed; nothing written)') : 'DRY RUN (nothing written)'} over ${T.files} scripts of ${repo}`);
   log(T.edited ? `  it guards ${T.guards} helpers in ${T.edited} files — by shape: ${n(T.byShape)}` : '  NOTHING TO DO: every helper the census judges in code is guarded or left by rule (an applied tip, or nothing new since)');
   log(`  the census (test-ci-gate-tiers §7b, that file aside) reads ${T.before} unguarded helpers before, ${T.after} after`);
   log(`  guarded, but its order no longer read by the census (counted neither way): ${T.unread.length}${T.unread.length ? ' — ' + T.unread.slice(0, 4).map((x) => x.replace(/ once guarded.*$/, '')).join(' | ') : ''}`);
   log(`  their calls: ${T.calls.all} — wrapped ${VERDICT}( … ) in place ${T.calls.wrapped} (around ${T.pieces} operands: ${T.pieces - T.gates} that can become the verdict through ${VERDICT} — a promise or a function there now FAILS, red by name; any other value as !! would — and ${T.gates} && gates through ${GATE}, by truthiness, a promise there noted) · a boolean by its operator, untouched ${T.calls.boolean}`);
+  log(`  the import's scope (scripts/lib/check.mjs by the impact scope's own walk, ci.mjs suiteInputs): ${scopeWords(scope)}`);
   log(`  the import's place (B-1747: where the file's imports stand, on a line of its own): ${T.took} took a blank line there (no line moved), ${T.moved.length} on a new line (every later line moved by one)${T.moved.length && list ? ' — ' + T.moved.slice(0, 8).join(', ') : ''}`);
   log(`  imported by this run as ${VERDICT_ALIAS} (the file binds ${VERDICT} otherwise): ${T.aliased.length}${T.aliased.length ? ' — ' + T.aliased.slice(0, 8).join(', ') : ''}`);
   log(`  imported by this run as ${GATE_ALIAS} (the file binds ${GATE} otherwise): ${T.gateAliased.length}${T.gateAliased.length ? ' — ' + T.gateAliased.slice(0, 8).join(', ') : ''}`);
@@ -748,7 +766,7 @@ export async function runTree(repo, { apply = false, list = false, log = (l) => 
   log(`  A SECOND RUN over the texts it writes: ${T.second.files.length ? `${T.second.guards} guards and ${T.second.wraps} wraps more in ${T.second.files.join(', ')} — NOT IDEMPOTENT` : 'nothing to do (run twice = run once)'}`);
   log(`  the one-way list ${LIST_FILE}: ${Object.keys(listed).length} rows / ${sum(listed)} → ${Object.keys(lowered).length} rows / ${sum(lowered)}${listMoves ? '' : ' (no row falls)'}`);
   if (writes) log('  NEXT (the apply\'s proof; the integrator runs each, the tool runs none): this dry run again says NOTHING TO DO · the stale-pin scan over the applied diff · the whole fast tier in both zones · every heavy suite it edited · THE VACUOUS LEGS, read from the checker\'s own lines («handed as a verdict» and each suite\'s «N vacuous verdict(s)» total — never from exit codes: a vacuous operand beside a real one still passes), each cured or named');
-  return { ...T, listBefore: listed, listAfter: lowered, written: writes, ioFault };
+  return { ...T, listBefore: listed, listAfter: lowered, written: writes, ioFault, scope };
 }
 
 // the CLI's one refusal (PURE): a write without the coordinator's word, or a flag it does not know
