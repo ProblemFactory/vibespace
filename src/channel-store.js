@@ -1212,7 +1212,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function durableIndex() {
     // its round wy3zr6ym5 (主开发 r2285 (1)): ON A CLOSED STORE the flush RETURNS false for a write the writer refused «appeared» (it held
     // the index by name): the HOLD after it answers — never «done» over an index not written (a throw: a write that failed, false too)
-    if (closed) { try { flush(); } catch { return Promise.resolve(false); } return Promise.resolve(!ixLoad.blocked); }
+    if (closed) { try { flush(); } catch { return Promise.resolve(false); } return Promise.resolve(!ixLoad.blocked && !oneStringRefused()); }   // r7087 (1): never «done» over an index the one-string refusal did not write
     if (ixLoad.blocked) {   // r1542's law: held — the train's road for a whole write (its produce refuses by name)
       // B-f276 1c moved (its read r1 M3, the meeting): a paced change rides the journal now, so a held index need not be dirty — an index held
       // «appeared» answers FALSE by its hold (what this life changed since is never written), never «done» because nothing is pending;
@@ -1586,7 +1586,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       const f = line === null ? null : fpOf(line);
       const prev = rowFp.has(k) ? rowFp.get(k) : undefined;
       const bornNow = !!(t.born && t.born.has(k));   // A1 follow (r6968 (3)): the count, before any skip
-      if (!fpReady) { if (!bornNow) countUnsure = true; } else if (bornNow) { if (!has) rowCount--; } else if (!has && prev !== undefined) rowCount--; else if (prev === undefined) countUnsure = true;
+      if (bornNow) { if (!has) rowCount--; } else if (!fpReady) countUnsure = true; else if (!has && prev !== undefined) rowCount--; else if (prev === undefined) countUnsure = true;   // r7087 (3): born and gone in one act — uncounted whatever the prints
       if (prev !== undefined && prev === f) continue;             // QUIET IS FREE (law 3): its persisted bytes, unchanged
       if (prev === undefined && f === null && fpReady) continue;  // never persisted, absent now
       const s0 = has ? JSON.stringify(conv[k], INDEX_KEYS) : null;   // the journal's form (the release's replay reads it)
@@ -2716,7 +2716,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     searchStats.searches++;
     let want = null;
     if (convIds) { want = new Set(); let i = 0; for (const c of convIds) { safeSeg(c); want.add(String(c)); if (++i % WANT_STEP === 0) await turnBack(); } }   // safeSeg(c): the release's refusal of an unsafe id, kept (O(list))
-    if (!byAcct) { acctWarmStart(); await keysReady(); if (!byAcct) keysOf(adapterId); }   // the odd rows: a big index's map in its slices; a small one at once, as keysOf builds it
+    while (!byAcct) { acctWarmStart(); if (!acctWarm) { keysOf(adapterId); break; } await keysReady(); }   // the odd rows: a big index's map in its slices (r7087 (2): a build voided by a later whole touch — its next build — is WAITED for again, never finished whole in this turn); a small one at once, as keysOf builds it
     const conv = ix.conversations, lastAtOf = new Map(), titleOf = new Map(), names = [];
     let fallback = false, wantNames = null;
     const wanted = (n) => { if (!wantNames) wantNames = new Set([...want].map((c) => `${safeSeg(c)}.ndjson`)); return wantNames.has(n); };   // the release's test (only for a fallback name)
@@ -4096,7 +4096,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       journalStats: () => ({ journalBytes, owedBytes, lines: actLines.length, actSeq, appendedSeq, compactOwed, wholeOwed, indexOwed: dirty }), journalDurable: () => { if (closed) return Promise.resolve(true); if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked)); askActs(); return W().durable(actsFile); },   // r1542's law: held — refused by name
       // B-360d unit 1: `fold()` — the index written WHOLE now (the journal folded into it), as the bound asks it — its promise
       // resolves when that write landed (a suite's whole write; the bound's own road)
-      fold: () => { if (closed) { try { flush(); } catch { return Promise.resolve(false); } return Promise.resolve(!ixLoad.blocked); } if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked)); markDirty(true); return W().durable(indexFile); }, isDirty: () => dirty, blocked: () => ixLoad.blocked || null, held: () => !!ixLoad.held,   // fold: r1542's law — held, refused by name
+      fold: () => { if (closed) { try { flush(); } catch { return Promise.resolve(false); } return Promise.resolve(!ixLoad.blocked && !oneStringRefused()); } if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked)); markDirty(true); return W().durable(indexFile); }, isDirty: () => dirty, blocked: () => ixLoad.blocked || null, held: () => !!ixLoad.held,   // fold: r1542's law — held, refused by name
       // B-dfa4 U2: `keysOf(adapterId)` = that account's row keys, kept (a walk of one account reads its own rows); `keysStats()` for the gates
       keysOf, rowsOf, keysReady, keysKept, keysStats: () => ({ ...acctStats, kept: !!byAcct, warming: !!acctWarm, odd: oddKeys.size }),   // B-dfa4 cut 1: `rowsOf(adapterId)` = those rows, read-only
       // B-f32b: `onTouch(fn)` = fn(key) after an update touched that row, fn(null) after it reached the whole map (the

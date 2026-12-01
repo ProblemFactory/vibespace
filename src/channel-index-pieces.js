@@ -27,6 +27,10 @@ const STRING_WALL = 0x1fffffe8;
 const CHUNK_BYTES_MAX = 64 * 1024 * 1024;
 const ROW_BYTES_MAX = STRING_WALL - 2;   // a chunk of one row is parsed as «{» + the row + «}»
 const TOP_BYTES_MAX = STRING_WALL;
+// 主开发 r7087 (THE MUST): a document whose first byte that is not blank is neither «{» nor «[» is a SINGLE VALUE — worth naming by its
+// shape only when it is a few bytes. Past this bound it is refused AT ONCE (nothing more copied, nothing joined, nothing parsed, the
+// read stops): a damaged index (zero-filled after a crash, a stray first byte) never costs its size in the heap at the start.
+const SCALAR_BYTES_MAX = 64 * 1024;
 const KEY_BYTES_MAX = 1024 * 1024;
 const Q = 0x22, BS = 0x5c, OB = 0x7b, CB = 0x7d, OA = 0x5b, CA = 0x5d, CO = 0x3a, CM = 0x2c;
 const isWs = (c) => c === 0x20 || c === 0x0a || c === 0x0d || c === 0x09;
@@ -35,7 +39,7 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const OPEN = Buffer.from('{'), SHUT = Buffer.from('}');
 
 /** A splitter: push(buf) the file's bytes in order, then end() → `{ok:true, doc, rows, bytes, sha1}` or `{ok:false, why, words, key?, size?}`. */
-function createSplitter({ chunkRows = CHUNK_ROWS, chunkBytesMax = CHUNK_BYTES_MAX, rowBytesMax = ROW_BYTES_MAX, topBytesMax = TOP_BYTES_MAX, onRow = null } = {}) {
+function createSplitter({ chunkRows = CHUNK_ROWS, chunkBytesMax = CHUNK_BYTES_MAX, rowBytesMax = ROW_BYTES_MAX, topBytesMax = TOP_BYTES_MAX, scalarBytesMax = SCALAR_BYTES_MAX, onRow = null } = {}) {
   const sha = crypto.createHash('sha1');
   const doc = {};
   let pos = 0, failed = null;
@@ -48,7 +52,8 @@ function createSplitter({ chunkRows = CHUNK_ROWS, chunkBytesMax = CHUNK_BYTES_MA
   let row = 'key';               // key | keystr | colon | value | instr | deep | scalar | after
   let rowStartAbs = 0, rowKeyFrom = 0, rowKeyParts = [], rowKey = null;
   let chunkN = 0, chunkParts = [], chunkFrom = -1, chunkBytes = 0, chunks = 0, chunkMaxKey = null, chunkMaxSize = 0;
-  let scalar = null, scalarBytes = 0;   // a document that is a single value (A1 follow, r6968 (4)): its bytes, judged at the end
+  let scalar = null, scalarBytes = 0;   // a document that is a single value (A1 follow, r6968 (4)): its bytes, judged at the end — never past scalarBytesMax (r7087)
+  const scalarPast = (size) => { scalar = null; fail('parse', `index.json is not an index: it does not open with «{» and runs past ${scalarBytesMax} bytes (at least ${size}) — refused there, nothing more read`, { size }); };
   const fail = (why, words, extra) => { if (!failed) failed = { ok: false, why, words, ...(extra || {}) }; };
   const rowWords = (k, size, atLeast) => `one conversation's row in index.json is ${atLeast ? 'at least ' : ''}${size} bytes — past the bound of ${rowBytesMax} bytes a row${rowBytesMax >= ROW_BYTES_MAX ? ' (the engine\'s longest string: no release reads this file either)' : ''} (${k === null ? 'its key unreadable' : `the row «${String(k).slice(0, 200)}»`}); the index is held as it stands, nothing of it changed`;
   function parseChunk(buf, end) {
@@ -99,7 +104,7 @@ function createSplitter({ chunkRows = CHUNK_ROWS, chunkBytesMax = CHUNK_BYTES_MA
   function push(buf) {
     if (failed || !buf.length) return;
     sha.update(buf);
-    if (scalar) { scalar.push(Buffer.from(buf)); scalarBytes += buf.length; if (scalarBytes > topBytesMax) fail('parse', `index.json is not an index: a single value past ${topBytesMax} bytes`); return; }
+    if (scalar) { if (scalarBytes + buf.length > scalarBytesMax) { scalarPast(scalarBytes + buf.length); return; } scalar.push(Buffer.from(buf)); scalarBytes += buf.length; return; }   // r7087: never a copy past the bound
     const n = buf.length;
     if (cap) cap.from = 0;
     if (inConvs && chunkN + (row !== 'key' && row !== 'after' ? 1 : 0) > 0) chunkFrom = 0;   // a chunk open across the piece's start
@@ -182,6 +187,7 @@ function createSplitter({ chunkRows = CHUNK_ROWS, chunkBytesMax = CHUNK_BYTES_MA
         if (state === 'start') {
           if (c === OB) { depth = 1; state = 'key'; i++; continue; }
           if (c === OA) { fail('shape', 'index.json is JSON but not an index (an array, not an object with an object «conversations»)'); break; }
+          if (n - i > scalarBytesMax) { scalarPast(n - i); break; }   // r7087: past the bound in its first piece — nothing copied
           scalar = [Buffer.from(buf.subarray(i))]; scalarBytes = n - i; i = n; break;   // a single value: judged whole at the end (JSON ⇒ shape, as the release; else parse)
         }
         fail('parse', `index.json is not JSON (bytes after its end, at byte ${pos + i})`); break;
@@ -225,7 +231,7 @@ function createSplitter({ chunkRows = CHUNK_ROWS, chunkBytesMax = CHUNK_BYTES_MA
     if (!c || typeof c !== 'object') return { ok: false, why: 'shape', words: 'index.json is JSON but not an index (no object «conversations»)' };
     return { ok: true, doc, rows, chunks, bytes: pos, sha1: sha.digest('hex') };
   }
-  return { push, end };
+  return { push, end, failed: () => !!failed };
 }
 
 /** One whole read through a splitter: `read(buf) → bytes read into buf (0 at the end)`, in pieces of `pieceBytes`. */
@@ -236,6 +242,7 @@ function splitAll(read, { pieceBytes = 4 * 1024 * 1024, ...opts } = {}) {
     const got = read(buf);
     if (!got) break;
     s.push(got === buf.length ? buf : buf.subarray(0, got));
+    if (s.failed()) break;   // r7087: a refused document is read no further (a damaged file's rest stays on disk)
   }
   return s.end();
 }

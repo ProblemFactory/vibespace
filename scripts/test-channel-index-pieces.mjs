@@ -25,6 +25,7 @@ process.on('exit', cleanup);
 fs.rmSync(ROOT, { recursive: true, force: true });
 const MUTE = mutantCopies('chan-index-pieces', REPO);
 const STORE_SRC = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
+const PIECES_SRC = fs.readFileSync(path.join(REPO, 'src/channel-index-pieces.js'), 'utf8');
 const quiet = { log() {}, warn() {}, error() {} };
 let seq = 0;
 
@@ -71,7 +72,7 @@ async function countWalk(mod) {
   const mut = MUTE.load('src/channel-store.js', anchored(anchored(STORE_SRC, anchor, 'if (curTouch) curTouch.all = true; else { fire(null);', 'the whole-map recount removed'), "if (k === 'whole' || countUnsure) recount();", 'if (countUnsure) recount();', 'the whole act\'s recount removed'), 'count-no-recount');
   const red = mut ? await countWalk(mut) : null;
   ok(!!red && red[3].count !== red[3].keys, 'RED CONTROL: a copy without the whole-map recount keeps a stale count after the act that deleted rows by its own hand', JSON.stringify(red && red[3]));
-  const keyed = MUTE.load('src/channel-store.js', anchored(STORE_SRC, "      if (!fpReady) { if (!bornNow) countUnsure = true; } else if (bornNow) { if (!has) rowCount--; } else if (!has && prev !== undefined) rowCount--; else if (prev === undefined) countUnsure = true;\n", '', 'the keyed changes not followed (A1 before its follow)'), 'count-no-keyed');
+  const keyed = MUTE.load('src/channel-store.js', anchored(STORE_SRC, "      if (bornNow) { if (!has) rowCount--; } else if (!fpReady) countUnsure = true; else if (!has && prev !== undefined) rowCount--; else if (prev === undefined) countUnsure = true;   // r7087 (3): born and gone in one act — uncounted whatever the prints\n", '', 'the keyed changes not followed (A1 before its follow)'), 'count-no-keyed');
   const rk = await countWalk(keyed);
   // (a keyed REMOVAL through touch() is a whole-map touch in this tree — «a removal moves the map's order» — so it is recounted on every
   // road; the keyed change that only the follow counts is a BIRTH through the rows door: step 6)
@@ -133,6 +134,21 @@ console.log('② the splitter: equal to JSON.parse of the whole text on every fi
     `a chunk is cut by bytes as well as by rows: 40 rows of ~320 bytes under a 1 000-byte chunk bound parse in ${byBytes.chunks} chunks (one chunk under the default bounds: ${byRows.chunks}), the map equal to JSON.parse each time`, { byBytes: byBytes.chunks, byRows: byRows.chunks });
   ok(r.scalarNum.why === 'shape' && r.scalarStr.why === 'shape' && r.scalarNull.why === 'shape' && r.scalarBad.why === 'parse' && /not an index/.test(r.scalarNum.words),
     'a valid JSON document that is a single value (5, a string, null) is refused under the SHAPE\'s name, as the release said it; one that does not parse (nul) as not JSON (r6968 (4))', JSON.stringify({ n: r.scalarNum.why, s: r.scalarStr.why, z: r.scalarNull.why, b: r.scalarBad.why }));
+  // r7087 THE MUST: a document that does not open with «{» or «[» past 64 KiB (a zero-filled index after a crash) is refused AT the bound —
+  // the bytes COPIED and JOINED counted (Buffer.from of a buffer, Buffer.concat), never past the bound; nothing parsed
+  const damaged = Buffer.alloc(300000, 0);
+  const counted = (mod) => {
+    const rf = Buffer.from, rc = Buffer.concat; let copied = 0, joined = 0;
+    Buffer.from = function (x, ...a) { if (x && typeof x === 'object' && typeof x.length === 'number' && !(typeof a[0] === 'string')) copied += x.length; return rf.call(Buffer, x, ...a); };
+    Buffer.concat = function (list, ...a) { joined = Math.max(joined, (list || []).reduce((n, b) => n + b.length, 0)); return rc.call(Buffer, list, ...a); };
+    let r; try { const sp = mod.createSplitter(); for (let i = 0; i < damaged.length; i += 4096) sp.push(damaged.subarray(i, i + 4096)); r = sp.end(); } finally { Buffer.from = rf; Buffer.concat = rc; }
+    return { why: r.why, words: String(r.words || '').slice(0, 160), copied, joined };
+  };
+  const dm = counted(PC);
+  ok(dm.why === 'parse' && /runs past 65536 bytes/.test(dm.words) && dm.copied <= 65536 && dm.joined <= 65536, `a 300 000-byte document that opens with no «{» is refused AT its 64 KiB bound — ${dm.copied} bytes copied, ${dm.joined} joined (counted), nothing parsed (r7087)`, dm);
+  const tipCopy = MUTE.load('src/channel-index-pieces.js', anchored(anchored(PIECES_SRC, 'if (scalarBytes + buf.length > scalarBytesMax) { scalarPast(scalarBytes + buf.length); return; } ', '', 'the single value collected whole (the follow\'s tip)'), "          if (n - i > scalarBytesMax) { scalarPast(n - i); break; }   // r7087: past the bound in its first piece — nothing copied\n", '', 'its first piece unbounded'), 'scalar-unbounded');
+  const dt = counted(tipCopy);
+  ok(dt.copied > 65536 && dt.joined > 65536, `RED CONTROL: the follow's tip collects the single value whole — ${dt.copied} bytes copied, ${dt.joined} joined — the leg above would go red`, dt);
   const arrConvs = split('{"conversations":[1,2]}', 3);
   ok(arrConvs.ok === true && Array.isArray(arrConvs.doc.conversations) && Array.isArray(JSON.parse('{"conversations":[1,2]}').conversations), 'an array «conversations» passes as the release\'s test passes it (an object of any kind): the verdict unchanged in meaning');
 }
@@ -317,12 +333,17 @@ async function oneStringScene(mod, tag) {
   await st.index.update((ix) => { ix.policies = { a: { mode: 'x' } }; });   // a change the index owes
   const flushes = [st.index.flush(), st.index.flush()];
   let closeThrew = null; try { st.close(); } catch (e) { closeThrew = String((e && e.message) || e); }
-  return { held: st.heldOf(['index.json']).length, flushes, closeThrew, refusals: said.filter((m) => /EINDEXONESTRING/.test(m)).length, words: (said.find((m) => /EINDEXONESTRING/.test(m)) || '').slice(0, 200), untouched: fs.readFileSync(path.join(dir, 'index.json'), 'utf8') === text };
+  const foldAfter = await st.index.fold();   // r7087 (1): a CLOSED store asked «is it on disk» over the refused index
+  return { held: st.heldOf(['index.json']).length, flushes, closeThrew, foldAfter, refusals: said.filter((m) => /EINDEXONESTRING/.test(m)).length, words: (said.find((m) => /EINDEXONESTRING/.test(m)) || '').slice(0, 200), untouched: fs.readFileSync(path.join(dir, 'index.json'), 'utf8') === text };
 }
 {
   const STORE = require(path.join(REPO, 'src/channel-store.js'));
   const r = await oneStringScene(STORE, 'a1');
   ok(r.held === 0 && r.flushes.every((x) => x === false) && !r.closeThrew && r.refusals === 1 && /more than 20000/.test(r.words) && r.untouched, `a list of 20 001 rows: two flushes and the stop wrote nothing (${JSON.stringify(r.flushes)}, the stop ${r.closeThrew ? 'threw' : 'quiet'}), refused by name ONCE (${r.refusals}: EINDEXONESTRING), index.json byte for byte`, r);
+  ok(r.foldAfter === false, `the CLOSED store asked «is it on disk» over that index answers ${r.foldAfter} — never «done» over an index the refusal did not write (r7087 (1))`, r);
+  const yes = MUTE.load('src/channel-store.js', anchored(STORE_SRC, '      fold: () => { if (closed) { try { flush(); } catch { return Promise.resolve(false); } return Promise.resolve(!ixLoad.blocked && !oneStringRefused()); }', '      fold: () => { if (closed) { try { flush(); } catch { return Promise.resolve(false); } return Promise.resolve(!ixLoad.blocked); }', 'the closed answer blind to the refusal (the follow\'s tip)'), 'onestring-closed-yes');
+  const ry = await oneStringScene(yes, 'red-closed');
+  ok(ry.foldAfter === true, `RED CONTROL: the follow's tip answers ${ry.foldAfter} on the closed store — the leg above would go red`, ry);
   const open = MUTE.load('src/channel-store.js', anchored(STORE_SRC, '  const oneStringRefused = () => !plainRows(ix.conversations) && countRowsTo(ix.conversations, ONE_STRING_ROWS_MAX) > ONE_STRING_ROWS_MAX;', '  const oneStringRefused = () => false;', 'the bound removed'), 'onestring-open');
   const ro = await oneStringScene(open, 'red-open');
   ok(!ro.untouched, `RED CONTROL: the bound removed — the one-string road rewrote index.json (untouched: ${ro.untouched}) — the leg above would go red`, ro);
@@ -354,6 +375,33 @@ async function keysScene(mod, tag) {
   const lazy = MUTE.load('src/channel-store.js', anchored(STORE_SRC, '    if (key === null && !closed) acctWarmStart();', '', 'the whole touch starts no build'), 'keys-lazy');
   const rl = await keysScene(lazy, 'red');
   ok(!rl.warming, `RED CONTROL: the release's whole touch (the keys dropped, built whole by the next reader in its turn) — warming: ${rl.warming} — the leg above would go red`, rl);
+}
+
+// ── ⑩ A ROW BORN AND REMOVED IN ONE ACT WHILE THE PRINTS ARE NOT READY (r7087 (3)): the count stays the map's ──────────────────────
+console.log('⑩ born and gone in one act, the layout being built in slices (no prints): the count equals the map');
+async function bornGoneScene(mod, tag) {
+  const dir = path.join(ROOT, `borngone-${tag}`); fs.mkdirSync(dir, { recursive: true });
+  let letGo = null, standing = false; const held = new Promise((z) => { letGo = z; });
+  const st = mod.createChannelStore({ dir, log: quiet, walk: { syncRows: 64, sliceMs: 0, onSlice: async (i, what) => { if (what !== 'layout' || standing) return; standing = true; await held; } } });
+  await st.index.update(() => { for (let i = 0; i < 300; i++) st.index.entry(`b${i % 2}`, `c${i}`); });
+  await st.index.update((ix) => { for (const k of Object.keys(ix.conversations)) ix.conversations[k].unread = 1; });   // a whole act: the next write lays the map out in slices
+  const folded = st.index.fold();
+  for (let k = 0; k < 400 && !standing; k++) await new Promise((z) => setTimeout(z, 10));   // the layout's first slice held (a fact; its harness bound in the loop)
+  const out = { standing };
+  await st.index.update(() => { st.index.entry('z', 'brief').title = 'born'; delete st.index.rows()['z/brief']; });   // born and gone in one act
+  out.count = st.index.count(); out.keys = Object.keys(st.index.rows()).length;
+  letGo(); await folded.catch(() => false);
+  st.close();
+  return out;
+}
+{
+  const STORE = require(path.join(REPO, 'src/channel-store.js'));
+  const r = await bornGoneScene(STORE, 'a1');
+  ok(r.standing && r.count === r.keys, `a row born and removed in one act while the layout is built in slices: count ${r.count} = keys ${r.keys} (r7087 (3))`, r);
+  if (!r.standing) console.error('  HARNESS (⑩): the layout\'s first slice was never seen held — the scene\'s premise (no prints) did not stand');
+  const tip = MUTE.load('src/channel-store.js', anchored(STORE_SRC, "      if (bornNow) { if (!has) rowCount--; } else if (!fpReady) countUnsure = true;", "      if (!fpReady) { if (!bornNow) countUnsure = true; } else if (bornNow) { if (!has) rowCount--; }", "the follow's tip: no prints, nothing counted"), 'borngone-tip');
+  const rt = await bornGoneScene(tip, 'red');
+  ok(rt.standing && rt.count === rt.keys + 1, `RED CONTROL: the follow's tip leaves the count one too high (${rt.count} for ${rt.keys}) — the leg above would go red`, rt);
 }
 
 report();
