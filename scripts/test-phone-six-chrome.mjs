@@ -428,11 +428,13 @@ try {
     // rung forced in the same task — plus a margin (the title's room grows px for px with the width at the same rung), never found by
     // a walk; it stays a regular PORTRAIT (≤ 866 × 867). A scene that still does not form is the suite's red by its own name, its numbers said
     const PREMISE3B = `(() => { const mn = app._mobileNav, chat = mn && mn._shownChat && mn._shownChat(), win = mn && mn._titleWin && mn._titleWin(); return !!(mn && mn._titleEl && document.getElementById('mobile-nav') && document.getElementById('mobile-nav-search') && chat && chat._search && win); })()`;
-    const MARGIN3B = 4, PORTRAIT_MAX3B = 866;   // r6376: 4 px over the measured shortfall — 30 gave the state word the room to stand whole (the kit at 777)
+    // the widest regular portrait is named UPRIGHT: ci.mjs machineGlobalFixtures reads any upper-case name holding the four letters of a
+    // port, set to a number, as a fixed port claimed (test-ci-gate-tiers-deep, the 2.369.427 candidate's hosted proof: «test-phone-six-chrome: 866»)
+    const MARGIN3B = 4, UPRIGHT_MAX3B = 866;   // r6376: 4 px over the measured shortfall — 30 gave the state word the room to stand whole (the kit at 777)
     const build3b = async (W) => ((await waitFor(PREMISE3B, 15000)) ? evalJs(BUILD3B(W)) : { W, missing: 'the premises (the conversation on show, its search door, its window, the bar) did not stand within 15 s' });
     let W3B = 669, DOOR = await build3b(669), FIRST3B = null;
     if (!DOOR.scene && !DOOR.missing && DOOR.noRoom != null) {
-      FIRST3B = DOOR; W3B = Math.min(PORTRAIT_MAX3B, Math.ceil(669 + DOOR.noRoom + MARGIN3B));
+      FIRST3B = DOOR; W3B = Math.min(UPRIGHT_MAX3B, Math.ceil(669 + DOOR.noRoom + MARGIN3B));
       await phone(W3B, 867); await load(); await settled('regular'); await windowArea();
       DOOR = await build3b(W3B);
     }
@@ -450,7 +452,7 @@ try {
       // r6376: a scene that did not form is the suite's red by its own name (never «no such state»): which premise, and its numbers
       const why3b = !DOOR ? 'nothing was read' : DOOR.missing ? (typeof DOOR.missing === 'string' ? DOOR.missing : `a premise is missing: ${JSON.stringify(DOOR.missing)}`)
         : DOOR.vc !== 'regular' || DOOR.column ? `the page at ${DOOR.W} × 867 is ${DOOR.vc}${DOOR.column ? ', a column' : ''}, not the regular portrait bar`
-        : DOOR.noRoom != null ? `at ${DOOR.W} × 867 even one glyph yields (${DOOR.noRoom} px short${FIRST3B ? `; the width chosen from 669's shortfall ${FIRST3B.noRoom} px + ${MARGIN3B}${W3B === PORTRAIT_MAX3B ? `, held at the portrait's ${PORTRAIT_MAX3B}` : ''}` : ''})`
+        : DOOR.noRoom != null ? `at ${DOOR.W} × 867 even one glyph yields (${DOOR.noRoom} px short${FIRST3B ? `; the width chosen from 669's shortfall ${FIRST3B.noRoom} px + ${MARGIN3B}${W3B === UPRIGHT_MAX3B ? `, held at the portrait's ${UPRIGHT_MAX3B}` : ''}` : ''})`
         : DOOR.pick && DOOR.pick.state && DOOR.pick.form !== 'dot' ? `at ${DOOR.W} × 867 the state word «${DOOR.pick.state}» stood WHOLE at the pick (form «${DOOR.pick.form || 'whole'}»): the door's 44 px would come out of its box, never out of the bar — the scene wants it at its dot`
         : DOOR.pick ? `the built name «${DOOR.pick.name}» read at the ${DOOR.pick.rung} rung, ${DOOR.pick.spare} px to spare (the scene wants the first rung, 0–44), name ${DOOR.pick.nameOk ? 'ok' : 'short'}, bar ${DOOR.pick.barOk ? 'ok' : 'over'}`
         : `the one-glyph head at ${DOOR.W} × 867: ${JSON.stringify(DOOR.one || null)}`;
