@@ -439,10 +439,15 @@ function fill(en, j, t0) {
   check(`the stand-in family built through the store's own functions: ${built && built.built} rows over eight accounts (1.5x of 198 043)`, b7.status === 0 && !!built && built.built === 297066, String(b7.stderr || '').slice(-600));
   fs.renameSync(CH, SHAPE_CH);
   fs.cpSync(STAND, CH, { recursive: true });
+  // A HUB CARRIES ITS GRANTS STORE (data/grants.json, made by 2026-10-grants-unify long ago): without it EVERY boot takes the rollback
+  // road (src/server/migrations.js grantsStoreBoot → grantsUnify), whose whole copy of the channels index (src/channel-store.js snapshot)
+  // holds the listen turn seconds at this scale — A2's cold-hold probe placed that hold; it is not this scene's
+  const GRANTS = path.join(wt, 'data', 'grants.json'), grantsMade = !fs.existsSync(GRANTS);
+  if (grantsMade) fs.writeFileSync(GRANTS, JSON.stringify({ v: 1, rows: [] }));
   const ACCT = Array.from({ length: 8 }, (_, i) => `acct${i}`);
   const overlaps = (g, s) => Math.min(g.at + g.ms, s.at + s.ms) - Math.max(g.at, s.at) > 0;
   const traced = (pred) => until(async () => { const r = await getJson('/api/boot-trace'); return r && pred(r.steps || []) ? r : null; }, 90000);
-  // THE FIRST BOOT AFTER THE FILES WERE WRITTEN: the cold hold is its own probe's (r6924) — said here, never judged
+  // THE FIRST BOOT AFTER THE FILES WERE WRITTEN (the per-account keys and the layout are built once): said here, never judged
   boot('chan-first', {}, false);
   const rd0 = await ready(); await sleep(6000);
   const tr0 = await getJson('/api/boot-trace');
@@ -480,6 +485,7 @@ function fill(en, j, t0) {
   const jR = judge(clockR, LAW_MS, controlR), redGap = whole ? jR.gaps.filter((g) => overlaps(g, whole)).sort((x, y) => y.held - x.held)[0] : null;
   check(`RED (the re-judge moved whole into ONE turn after start()): its step ${whole ? whole.ms : '?'} ms, its turn ${redGap ? gapWords(redGap) : 'not seen'} — at or over the law: the split is what keeps it`, !!whole && whole.ms >= LAW_MS && !!redGap && redGap.held >= LAW_MS, { whole, redGap });
   fs.rmSync(CH, { recursive: true, force: true }); fs.renameSync(SHAPE_CH, CH); fs.rmSync(STAND, { recursive: true, force: true });
+  if (grantsMade) fs.rmSync(GRANTS, { force: true });
 }
 
 // r5864: the clock never wrote on the SERVER's loop — every measured boot's count (its counter's own file, written off the loop)

@@ -64,6 +64,7 @@ async function bootOf(EM, tag, { stopAfterStart = false } = {}) {
   let inStart = false, walks = 0;
   const steps = [];
   const e = mkEng(EM, copyOf(tag), (name, fn) => { steps.push({ name, turn, inStart }); return fn(); });
+  const ids = e.adapterRecords().adapters.map((r) => r.id);   // the stand-in's four and the engine's own built-in records (each re-judged at the boot)
   const ix = e.store.index, rows0 = ix.rows;
   ix.rows = function (...a) { if (inStart) walks++; return rows0.apply(this, a); };   // a walk of the whole index, counted in start()'s turn
   inStart = true;
@@ -77,7 +78,7 @@ async function bootOf(EM, tag, { stopAfterStart = false } = {}) {
   const caps = capsOf(e), rejudged = rejudgedRows(e);
   spinning = false;
   try { if (!stopAfterStart) e.stop(); } catch { }
-  return { re, walks, turnAtStart, landed, caps, rejudged, names: steps.map((s) => s.name) };
+  return { re, walks, turnAtStart, landed, caps, rejudged, ids, names: steps.map((s) => s.name) };
 }
 
 const NEW = "    for (const rec of adapterRecords().adapters.slice()) loopTurn(() => { if (stopped) return; bootStep(`caps-rejudge ${rec.id}`, () => { rejudgeConvCaps(rec, 'boot').catch(() => {}); }); });";
@@ -86,23 +87,23 @@ const SRC = engineSource(REPO);
 console.log('① each account\'s boot re-judge: a step of its own, a loop turn of its own, after start()');
 const cure = await bootOf(ENG, 'cure');
 const turns = new Set(cure.re.map((s) => s.turn));
-ok(cure.re.length === ACCTS.length && cure.re.map((s) => s.name).join(',') === ACCTS.map((a) => `caps-rejudge ${a}`).join(','),
-  `EACH ACCOUNT's RE-JUDGE IS A BOOT STEP OF ITS OWN: ${cure.re.length} steps, «caps-rejudge <account>», in the accounts' order`, cure.names);
-ok(cure.re.every((s) => !s.inStart && s.turn > cure.turnAtStart) && turns.size === ACCTS.length,
+ok(ACCTS.every((a) => cure.ids.includes(a)) && cure.re.length === cure.ids.length && cure.re.map((s) => s.name).join(',') === cure.ids.map((a) => `caps-rejudge ${a}`).join(','),
+  `EACH ACCOUNT's RE-JUDGE IS A BOOT STEP OF ITS OWN: ${cure.re.length} steps (the stand-in's four and the engine's own ${cure.ids.filter((a) => !ACCTS.includes(a)).join(', ') || 'none'}), «caps-rejudge <account>», in the records' order`, cure.names);
+ok(cure.re.every((s) => !s.inStart && s.turn > cure.turnAtStart) && turns.size === cure.ids.length,
   `…NONE INSIDE start(), EACH IN A LOOP TURN OF ITS OWN (turns ${[...turns].join(', ')}; start() ended in turn ${cure.turnAtStart})`, cure.re);
 ok(cure.landed && cure.rejudged === ACCTS.length * ROWS, `…and every verdict re-judged once its turn came (${cure.rejudged} of ${ACCTS.length * ROWS} rows)`, cure.rejudged);
 
 console.log('② RED: the release\'s start (every account re-judged inside start()\'s own turn)');
 const relEM = M.load('src/server/channels-engine.js', anchored(SRC, NEW, "    for (const rec of adapterRecords().adapters) rejudgeConvCaps(rec, 'boot').catch(() => {});", 'the release start'), 'release-start');   // stale-pins: kept — the release's start, planted back as the RED
 const rel = await bootOf(relEM, 'release');
-ok(rel.re.length === 0 && rel.walks - cure.walks === ACCTS.length,
+ok(rel.re.length === 0 && rel.walks - cure.walks === cure.ids.length,
   `RED (the release's start, 43d894031): no step of its own, and ${rel.walks - cure.walks} more walks of the whole index inside start()'s own turn — one per account (${rel.walks} there, ${cure.walks} after the cure) — the legs of ① go red`, { release: rel.walks, cure: cure.walks, steps: rel.re });
 ok(rel.landed && rel.caps === cure.caps, 'PARITY: the verdicts persisted after the turns are the release\'s, row for row');
 
 console.log('③ RED: the re-judge moved whole into ONE turn apart');
 const oneEM = M.load('src/server/channels-engine.js', anchored(SRC, NEW, "    loopTurn(() => { if (stopped) return; for (const rec of adapterRecords().adapters.slice()) bootStep(`caps-rejudge ${rec.id}`, () => { rejudgeConvCaps(rec, 'boot').catch(() => {}); }); });", 'one turn for every account'), 'one-turn');
 const one = await bootOf(oneEM, 'one-turn');
-ok(one.re.length === ACCTS.length && new Set(one.re.map((s) => s.turn)).size === 1,
+ok(one.re.length === cure.ids.length && new Set(one.re.map((s) => s.turn)).size === 1,
   `RED (every account's re-judge in ONE turn after start()): ${one.re.length} steps share ${new Set(one.re.map((s) => s.turn)).size} turn — at 1.5x of the measured rows that turn held 324 ms (measure 5); the leg of ① goes red`, one.re);
 
 console.log('④ a stop before the turns');
