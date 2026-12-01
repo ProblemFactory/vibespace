@@ -6975,8 +6975,15 @@ class ChatView {
       if (msg.type === 'attached' && msg.sessionId === virtualId) {
         this.ws.offGlobal(handler);
         clearTimeout(attachWatchdog);
+        // H3 (the helper watch): a restore-re-armed helper whose earlier records the hub could not read says HOW MANY are not shown —
+        // never a short log passed off as the whole one
+        const notShown = msg.earlierNotShown && Number(msg.earlierNotShown.n) > 0
+          ? t("The first {n} records of this helper's log are not shown — open it again after it finishes.", { n: msg.earlierNotShown.partial ? `${msg.earlierNotShown.n}+` : msg.earlierNotShown.n }) : '';
         if (msg.messages?.length) {
           view.loadHistory(msg.messages, msg.totalCount, msg.isStreaming);
+          if (notShown) view._renderers.appendSystem(notShown);
+        } else if (notShown) {
+          view._renderers.appendSystem(notShown);
         } else {
           // An empty 'attached' is the server's "found nothing" — a live agent
           // whose buffer is gone, or a remote fetch that failed and degraded to

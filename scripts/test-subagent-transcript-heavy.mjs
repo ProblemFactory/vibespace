@@ -8,6 +8,9 @@
 //      — «the walk … did not finish», nothing marked, the walk goes on and its answer is KEPT (a place: the next ask served; a miss:
 //      answered «none» as the release did in the end); RED: the bound that ends every walk (the next ask refused again). And
 //      (r3103 (1)) a kept miss never hides a file written at the exact place since; RED: the kept miss asked first
+//   ⑭b THE HELPER WATCH's LOOP TURN (incident hotfix H3, 主开发 r6980 line 9): a restore's re-arm of a running helper over a 32 MB
+//      log — the arm and its count hold no turn of 250 ms (the loop's own delay histogram), the count whole; RED: the release's re-arm
+//      (from offset 0: the whole log decoded, parsed, kept and told in one pass)
 // Over the same stand-in home as the fast file (300 project folders), the REAL route and the transcript pool's REAL workers.
 // Run: node scripts/test-subagent-transcript-heavy.mjs
 import fs from 'node:fs';
@@ -177,6 +180,50 @@ console.log('⑥ WHOLE — an agent past the histories\' head + tail bound (2 Mi
   const bounded = await CX.readJsonlBoundedParsedPagedAsync(big.fp, { tailOnly: false, slot: 'subagent' });
   ok(Array.isArray(bounded) && bounded.length < big.lines, `CONTROL: the histories' bounded read of the same file keeps ${(bounded || []).length} of its ${big.lines} records — without \`whole\` the viewer would hide its middle`);
   fs.rmSync(big.fp, { force: true });
+}
+
+console.log('⑭b THE HELPER WATCH\'s LOOP TURN (incident hotfix H3, 主开发 r6980) — a restore\'s re-arm over a 32 MB helper log holds no turn of 250 ms');
+{
+  const N = require(path.join(REPO, 'src/normalizers.js'));
+  const { monitorEventLoopDelay } = await import('node:perf_hooks');
+  const CS_PATH = path.join(REPO, 'src/server/stdout/claude-stream-json.js');
+  const CS = fs.readFileSync(CS_PATH, 'utf-8');
+  // the consumer as the hub builds it (the fast file's ⑭ harness): one parent conversation, its broadcasts counted
+  const harness = (consumer) => {
+    const engine = { _vsuPending: new Map(), resolveUsageKey: () => '__global__', usageEstimator: { noteLive() {} }, modelsMatch: () => false, servedDefinesModel: () => false, rerouteAnnouncedBy: () => null };
+    for (const part of (/const \{([^}]*)\} = engine;/.exec(CS) || ['', ''])[1].split(',')) { const name = part.split(':')[0].replace(/\/\/.*$/, '').trim(); if (/^[A-Za-z_$][\w$]*$/.test(name) && !(name in engine)) engine[name] = () => {}; }
+    const activeSessions = new Map();
+    const { attach } = consumer.create({ activeSessions, engine, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_request', 'control_response', 'control_cancel_request']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: path.join(HOME, 'none'), checkClaudeGoalStatus() {}, noteModelSeen() {}, sbSeenFirst: () => true, hosts: null, usageHistory: null, pagesRef: { current: null } });
+    let counts = 0, told = 0;
+    const helpers = { feedLive: N.feedLive, broadcastToSession: (x, id, m) => { if (m.type === 'subagent-count') counts++; else if (m.type === 'subagent-message') told++; }, broadcastActiveSessions() {}, readSessionMeta: () => ({}), writeSessionMeta() {}, updateSessionTodos() {}, applyTaskToolUpdate() {}, emitTaskListTodos() {} };
+    const id = 'sess-turn', s = { mode: 'chat', backend: 'claude', name: 'w', cwd: CWD, host: null, claudeSessionId: SID, backendSessionId: SID, sockName: 'cw-turn', buffer: '', createdAt: Date.now(), _webuiId: id, _taskRecords: {} };
+    s._normalizer = new MessageManager(id); activeSessions.set(id, s);
+    const h = { onData() {}, onExit() {} };
+    quiet(); try { attach(s, id, h, helpers); } finally { loud(); }
+    const close = () => { for (const w of (s.subagentWatchers || new Map()).values()) { try { if (w && w.retry) clearTimeout(w.retry); if (w && w.watcher && w.watcher.close) w.watcher.close(); } catch { } } s.subagentBuffers?.clear?.(); s._subNormalizers?.clear?.(); activeSessions.clear(); };
+    return { s, close, counts: () => counts, told: () => told };
+  };
+  const HL = 'e0000000000000e1', hl = agent(SUB, HL, 32, 40), TU = `tu-${HL}`;
+  const turnOf = async (consumer, done) => {
+    const H = harness(consumer), h = monitorEventLoopDelay({ resolution: 10 });
+    h.enable();
+    const t0 = Date.now();
+    quiet();
+    try {
+      H.s._startSubagentWatcher(TU, HL, 0, undefined, { fromEnd: true });
+      for (let i = 0; i < 12000 && !done(H); i++) await sleep(10);
+    } finally { loud(); h.disable(); }
+    const r = { maxMs: Math.round(h.max / 1e6), ms: Date.now() - t0, done: done(H), earlier: H.s._helperRearm?.get(TU)?.earlier, partial: H.s._helperRearm?.get(TU)?.partial, told: H.told() };
+    H.close();
+    return r;
+  };
+  const mine = await turnOf(require(CS_PATH), (H) => H.counts() > 0);
+  ok(mine.done && mine.earlier === hl.lines && mine.partial === false && mine.told === 0 && mine.maxMs < 250,
+    `a 32 MB helper log of ${hl.lines} records re-armed at a restore: counted whole (${mine.earlier}, partial ${mine.partial}), none told (${mine.told}), the longest turn ${mine.maxMs} ms (< 250), ${mine.ms} ms in all`);
+  const relCS = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CS, 'const fromEnd = !!(opts && opts.fromEnd);', 'const fromEnd = false;', 'the re-arm from the end'), 'release-rearm');
+  const rel = await turnOf(relCS, (H) => H.told() >= hl.lines);
+  ok(rel.done && rel.maxMs >= 250, `RED CONTROL: the release's re-arm tells all ${rel.told} records in one pass — its longest turn ${rel.maxMs} ms`);
+  fs.rmSync(hl.fp, { force: true });
 }
 
 console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);

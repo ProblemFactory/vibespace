@@ -16673,4 +16673,5 @@ export default {
   "the window closed": "ウィンドウが閉じました",   // B-47aa U1 follow (r6487): the For-you row of a fill — whose end it was
   "Open the window": "ウィンドウを開く",   // B-47aa U1: the window fill card's door
   "Open the window to type into it from the vault, one press a row": "このウィンドウを開き、保管庫から1回押すごとに1行ずつ入力します",   // B-47aa U1: the window fill card's door
+  "The first {n} records of this helper's log are not shown — open it again after it finishes.": "このヘルパーのログの最初の {n} 件は表示されていません — 終わってからもう一度開いてください。",   // the helper watch (incident hotfix H3, lane bl-chat-c): a re-armed helper's earlier records not read
 };

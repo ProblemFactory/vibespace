@@ -41,12 +41,16 @@
 //      conversation or out of the projects folder, and a conversation id with a parent step, are refused by name before any file
 //      call; an aimed ask tells nothing of whether a file exists; a link that leads out answers as a missing agent; a linked meta is
 //      not read; a path handed straight to the reader is refused; the honest asks answer as today; RED: a copy without the law
+//   ⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980): a restore re-arms a running helper FROM ITS END — its earlier
+//      records counted off the loop and told in ONE frame before its first live record (partial past the bound), never re-told; a
+//      re-armed helper keeps ≤ 2000 records; its view reads the earlier part from disk joined by uuid (records kept during that
+//      read fed before the view stands) or SAYS how many it does not show; the page's count and words; each with its red
 // Run: node scripts/test-subagent-transcript.mjs
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { anchored, scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 
@@ -113,7 +117,7 @@ const CX = require(path.join(REPO, 'src/adapters/codex.js'));
 const { MessageManager } = require(path.join(REPO, 'src/message-manager.js'));
 function hub(WSH, extra = {}) {
   // ws-handler takes path / fs / os from its ctx: the hub's own modules (this fs is the counted one)
-  const ctx = new Proxy({ path, fs, os, hosts: null, ...extra, telemetry: { record() {} }, activeSessionsPayload: () => [], serverNotice: () => {}, activeSessions: new Map(), WS_OPEN: 1, readLayouts: () => ({}), writeLayouts: () => {} }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+  const ctx = new Proxy({ path, fs, os, hosts: null, ...extra, telemetry: { record() {} }, activeSessionsPayload: () => [], serverNotice: () => {}, activeSessions: extra.activeSessions || new Map(), WS_OPEN: 1, readLayouts: () => ({}), writeLayouts: () => {} }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
   const on = {};
   const wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
   WSH.registerWsHandler(wss, ctx);
@@ -759,6 +763,130 @@ console.log('⑪ A PROJECT FOLDER THAT IS ITSELF A LINK (主开发 r2991) — ju
   const unguarded = MUT.load('src/ws-handler.js', anchored(WSRC, 'if (!aimed && subHost && hosts && /^[\\w-]+$/.test(agentId)) {', 'if (subHost && hosts && /^[\\w-]+$/.test(agentId)) {', 'the pull asks the shape first'), 'pull-unguarded');   // stale-pins: kept — the release's unguarded pull, planted as ⑪'s RED control
   await attachOf(hub(unguarded, { hosts: hostsStub }), 'b1', { sid: `${SID}/../${SID_L}`, more: { hostId: 'machine-x' } });
   ok(okPulls === 0 && pulls === 1, `an aimed conversation id with a remote parent asks NO remote pull (${okPulls}); RED CONTROL: the pull unguarded asks it (${pulls - okPulls})`);
+  T._resetForTest();
+}
+
+console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980): a restore re-arms a running helper FROM ITS END — its earlier records counted, never re-told');
+{
+  const N = require(path.join(REPO, 'src/normalizers.js'));
+  const CS_PATH = path.join(REPO, 'src/server/stdout/claude-stream-json.js');
+  const CS = fs.readFileSync(CS_PATH, 'utf-8');
+  const harness = (consumer) => {
+    const csSrc = fs.readFileSync(CS_PATH, 'utf-8');
+    const engine = { _vsuPending: new Map(), resolveUsageKey: () => '__global__', usageEstimator: { noteLive() {} }, modelsMatch: () => false, servedDefinesModel: () => false, rerouteAnnouncedBy: () => null };
+    for (const part of (/const \{([^}]*)\} = engine;/.exec(csSrc) || ['', ''])[1].split(',')) { const name = part.split(':')[0].replace(/\/\/.*$/, '').trim(); if (/^[A-Za-z_$][\w$]*$/.test(name) && !(name in engine)) engine[name] = () => {}; }
+    const activeSessions = new Map();
+    const { attach } = consumer.create({ activeSessions, engine, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_request', 'control_response', 'control_cancel_request']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: path.join(HOME, 'none'), checkClaudeGoalStatus() {}, noteModelSeen() {}, sbSeenFirst: () => true, hosts: null, usageHistory: null, pagesRef: { current: null } });
+    const bcast = [];
+    const helpers = { feedLive: N.feedLive, broadcastToSession: (x, id, m) => bcast.push(m), broadcastActiveSessions() {}, readSessionMeta: () => ({}), writeSessionMeta() {}, updateSessionTodos() {}, applyTaskToolUpdate() {}, emitTaskListTodos() {} };
+    const session = (k) => { const id = `sess-w${k}`; const s = { mode: 'chat', backend: 'claude', name: 'w', cwd: CWD, host: null, claudeSessionId: SID, backendSessionId: SID, sockName: `cw-w${k}`, buffer: '', createdAt: Date.now(), _webuiId: id, _taskRecords: {} }; s._normalizer = new MessageManager(id); activeSessions.set(id, s); const h = { data: null, onData(cb) { h.data = cb; }, onExit() {} }; quiet(); try { attach(s, id, h, helpers); } finally { loud(); } s.__feed = (rec) => { quiet(); try { h.data(JSON.stringify(rec) + '\n'); } finally { loud(); } }; return s; };
+    const told = (agentId) => bcast.filter((m) => m.type === 'subagent-message' && m.parentToolUseId === `tu-${agentId}`).length;
+    const close = () => { for (const s of activeSessions.values()) for (const w of (s.subagentWatchers || new Map()).values()) { try { if (w && w.retry) clearTimeout(w.retry); if (w && w.watcher && w.watcher.close) w.watcher.close(); } catch { } } activeSessions.clear(); };
+    const said = (agentId) => bcast.filter((m) => m.type === 'subagent-message' && m.parentToolUseId === `tu-${agentId}`).map((m) => m.message && m.message.uuid);
+    return { session, told, said, close, frames: () => bcast };
+  };
+  const HW = 'f0000000000000f2', hw = agent(SUB, HW, 0.4);
+  const RECS = fs.readFileSync(hw.fp, 'utf-8').split('\n').filter(Boolean).length;   // every line a user / assistant record
+  const TU = `tu-${HW}`, SUBV = `sub-${TU}`;
+  const append = (k0, n) => { const out = []; for (let k = 0; k < n; k++) out.push(J({ type: 'assistant', uuid: `n-${k0 + k}`, message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: `a new step ${k0 + k}` }] } }) + '\n'); fs.appendFileSync(hw.fp, out.join('')); };
+  let k = 40;
+  const arm = async (consumer, wait = (H) => H.frames().some((m) => m.type === 'subagent-count')) => {
+    const H = harness(consumer), sess = H.session(k++);
+    sess._startSubagentWatcher(TU, HW, 0, undefined, { fromEnd: true });
+    for (let i = 0; i < 400 && !wait(H); i++) await sleep(10);
+    return { H, sess };
+  };
+  const sizeAt = fs.statSync(hw.fp).size;
+  // (1) NO RE-TELLING, NO HEAP: the earlier records are COUNTED and told as ONE frame; no record frame, no sub-view op, nothing kept
+  const a1 = await arm(require(CS_PATH));
+  const cnt = a1.H.frames().find((m) => m.type === 'subagent-count');
+  const recFrames = a1.H.told(HW), opFrames = a1.H.frames().filter((m) => m.type === 'msg' && m.sessionId === SUBV).length;
+  ok(!!cnt && cnt.earlier === RECS && cnt.partial === false && recFrames === 0 && opFrames === 0 && !(a1.sess.subagentBuffers.get(TU) || []).length,
+    `a re-armed helper of ${RECS} records: ONE count frame (earlier ${cnt && cnt.earlier}), ZERO record frames (${recFrames}), ZERO sub-view ops (${opFrames}), nothing kept`);
+  // (2) THE COUNT FIRST, THEN LIVE: a record written after the watch stands is told ONCE, after the count
+  append(0, 1);
+  for (let i = 0; i < 300 && a1.H.told(HW) < 1; i++) await sleep(10);
+  const fr = a1.H.frames(), iCount = fr.findIndex((m) => m.type === 'subagent-count'), iRec = fr.findIndex((m) => m.type === 'subagent-message' && m.parentToolUseId === TU);
+  ok(a1.H.told(HW) === 1 && iCount >= 0 && iRec > iCount && (a1.sess.subagentBuffers.get(TU) || []).length === 1, `a live record after the re-arm: told once (${a1.H.told(HW)}), AFTER the count (frames ${iCount} → ${iRec}), kept alone`);
+  a1.H.close();
+  // RED: the release's re-arm (from offset 0, every record told — and its sub-view's ops — to every page of the parent)
+  const relCS = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CS, 'const fromEnd = !!(opts && opts.fromEnd);', 'const fromEnd = false;', 'the re-arm from the end'), 'release-rearm');
+  const r1 = await arm(relCS, (H) => H.told(HW) >= RECS);
+  const relRec = r1.H.told(HW), relOps = r1.H.frames().filter((m) => m.type === 'msg' && m.sessionId === SUBV).length;
+  ok(relRec >= RECS && relOps > 0, `RED CONTROL: the release's re-arm tells every earlier record (${relRec}) and their sub-view ops (${relOps}) to every page`);
+  r1.H.close();
+  // (3) PARTIAL: a count the hub cannot have whole (past its bound) is SAID partial — the card then draws a «+»
+  const smallCS = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CS, 'COUNT_MAX_BYTES = 256 * 1024 * 1024', 'COUNT_MAX_BYTES = 4096', 'the count\'s bound'), 'count-bound');
+  const p1 = await arm(smallCS);
+  const pc = p1.H.frames().find((m) => m.type === 'subagent-count');
+  ok(!!pc && pc.partial === true && pc.earlier < RECS, `a transcript past the count's bound: the count is told PARTIAL (${pc && pc.earlier} of ${RECS}, partial ${pc && pc.partial})`);
+  p1.H.close();
+  // (4) THE BOUND: a re-armed helper keeps at most 2000 records — the oldest dropped and counted
+  const b1 = await arm(require(CS_PATH));
+  append(100, 2001);
+  for (let i = 0; i < 600 && b1.H.told(HW) < 2001; i++) await sleep(10);
+  const kept = (b1.sess.subagentBuffers.get(TU) || []).length, rq = b1.sess._helperRearm && b1.sess._helperRearm.get(TU);
+  ok(kept === 2000 && !!rq && rq.trimmed >= 1, `2001 records after the re-arm: ${kept} kept, ${rq && rq.trimmed} dropped and counted (the bound: 2000 records / 8 MiB)`);
+  b1.H.close();
+  const unbounded = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CS, 'REARM_KEEP_RECORDS = 2000', 'REARM_KEEP_RECORDS = 1e9', 'the keep bound'), 'no-keep-bound');
+  const b2 = await arm(unbounded);
+  append(3000, 2001);
+  for (let i = 0; i < 600 && b2.H.told(HW) < 2001; i++) await sleep(10);
+  ok((b2.sess.subagentBuffers.get(TU) || []).length >= 2001, `RED CONTROL: with no bound the re-armed helper keeps every record (${(b2.sess.subagentBuffers.get(TU) || []).length})`);
+  b2.H.close();
+  // (5) THE VIEWER (the sub-view branch of src/ws-handler.js): a re-armed helper's view answers its WHOLE log — the earlier part from
+  // disk joined with the kept records by uuid — and, when the disk cannot be read, SAYS how many earlier records it does not show
+  const viewerOf = async (WSH, agentIdOnDisk) => {
+    const amap = new Map();
+    const parent = { mode: 'chat', backend: 'claude', cwd: CWD, claudeSessionId: SID, backendSessionId: SID, clients: new Map(), subagentBuffers: new Map([[TU, [{ type: 'assistant', uuid: 'n-0', message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: 'a new step 0' }] } }]]]), _helperRearm: new Map([[TU, { agentId: agentIdOnDisk, earlier: RECS, partial: false, trimmed: 0, bytes: 0, sizes: [] }]]) };
+    amap.set('sess-hw', parent);
+    const H = hub(WSH, { activeSessions: amap }), sock = H.connect();
+    sock.send({ type: 'attach', sessionId: SUBV, parentSessionId: 'sess-hw', claudeSessionId: SID, cwd: CWD });
+    for (let i = 0; i < 400 && !sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBV); i++) await sleep(25);
+    return sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBV) || null;
+  };
+  T._resetForTest();
+  const whole = await viewerOf(require(WSH_PATH), HW);
+  const WSRC = fs.readFileSync(WSH_PATH, 'utf-8');
+  const bufOnly = MUT.load('src/ws-handler.js', anchored(WSRC, '                    if (rq) {\n                      let disk = null;', '                    if (false) {\n                      let disk = null;', 'the re-armed view\'s disk join'), 'buffers-only-view');
+  T._resetForTest();
+  const shortV = await viewerOf(bufOnly, HW);
+  ok(!!whole && !!shortV && whole.totalCount > shortV.totalCount && !whole.earlierNotShown, `the re-armed helper's view answers its whole log (${whole && whole.totalCount} cards: the disk's ${RECS} records joined with the kept one); RED CONTROL: the buffers alone answer ${shortV && shortV.totalCount} — a short log as if whole`);
+  T._resetForTest();
+  const unread = await viewerOf(require(WSH_PATH), 'f0000000000000ff');   // its transcript is not on disk
+  ok(!!unread && unread.earlierNotShown && unread.earlierNotShown.n === RECS, `the disk cannot give the earlier part: the view SAYS ${unread && unread.earlierNotShown && unread.earlierNotShown.n} earlier records are not shown (never a short log as the whole)`);
+  // (7) A RECORD KEPT WHILE THE VIEW IS READ: the helper had kept nothing yet; during the view's disk read the watcher keeps one (as it
+  // would: a re-armed helper has no view to feed) — the view, once it stands, holds it (RED: the view built without that catch-up)
+  const STM = require(path.join(REPO, 'src/server/subagent-transcript.js')), realRead = STM.agentTranscript;
+  const lateRec = { type: 'assistant', uuid: 'late-1', message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: 'a step kept during the read' }] } };
+  const lateView = async (WSH) => {
+    const amap = new Map();
+    const parent = { mode: 'chat', backend: 'claude', cwd: CWD, claudeSessionId: SID, backendSessionId: SID, clients: new Map(), subagentBuffers: new Map(), _helperRearm: new Map([[TU, { agentId: HW, earlier: RECS, partial: false, trimmed: 0, bytes: 0, sizes: [] }]]) };
+    amap.set('sess-late', parent);
+    STM.agentTranscript = async (o) => { const r = await realRead(o); parent.subagentBuffers.set(TU, [lateRec]); return r; };
+    try {
+      const H = hub(WSH, { activeSessions: amap }), sock = H.connect();
+      sock.send({ type: 'attach', sessionId: SUBV, parentSessionId: 'sess-late', claudeSessionId: SID, cwd: CWD });
+      for (let i = 0; i < 400 && !sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBV); i++) await sleep(25);
+      const at = sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBV) || null;
+      return { at, held: !!at && JSON.stringify(at.messages || []).includes('a step kept during the read'), set: parent._subNormalizers && parent._subNormalizers.has(TU) };
+    } finally { STM.agentTranscript = realRead; }
+  };
+  T._resetForTest();
+  const late = await lateView(require(WSH_PATH));
+  const noCatch = MUT.load('src/ws-handler.js', anchored(WSRC, 'if (rq) { const had = new Set(history)', 'if (false) { const had = new Set(history)', 'the catch-up of records kept during the read'), 'no-catch-up');
+  T._resetForTest();
+  const lateRed = await lateView(noCatch);
+  ok(late.held && late.set && !!lateRed.at && !lateRed.held && late.at.totalCount === lateRed.at.totalCount + 1,
+    `a record kept while the view read the disk is IN the view (${late.at && late.at.totalCount} cards, the view kept for live records); RED CONTROL: without the catch-up it is lost (${lateRed.at && lateRed.at.totalCount} cards, held ${lateRed.held})`);
+  // (6) THE PAGE: the card adds the count; a partial count is drawn with a «+»; the viewer says the records not shown — in three languages
+  const CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf-8');
+  ok(/msg\.type === 'subagent-count' && msg\.sessionId === sessionId\) \{\n\s*this\._onSubagentCount\(msg\.parentToolUseId, msg\.earlier, msg\.partial\);/.test(CV) && CV.includes('const count = (this._subagentCounts.get(parentToolUseId) || 0) + (early ? early.n : 0);') && CV.includes("const countText = early && early.partial ? `${count}+` : count;"),
+    'the page: the count frame read; the card adds the earlier count; a partial one drawn with «+»');
+  const KEY = "The first {n} records of this helper's log are not shown — open it again after it finishes.";
+  const dictOf = async (f) => (await import(pathToFileURL(path.join(REPO, 'src/lib', f)).href)).default || {};
+  const zh = (await dictOf('i18n-zh.js'))[KEY], ja = (await dictOf('i18n-ja.js'))[KEY];
+  ok(CV.includes(`t("${KEY}"`) && typeof zh === 'string' && zh.includes('{n}') && typeof ja === 'string' && ja.includes('{n}'), `the viewer's sentence and its zh / ja rows (${zh} | ${ja})`);
   T._resetForTest();
 }
 

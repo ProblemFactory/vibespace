@@ -16674,4 +16674,5 @@ export default {
   "the window closed": "窗口已关闭",   // B-47aa U1 follow (r6487): the For-you row of a fill — whose end it was
   "Open the window": "打开窗口",   // B-47aa U1: the window fill card's door
   "Open the window to type into it from the vault, one press a row": "打开这个窗口，从保险库逐行输入（每按一次输入一行）",   // B-47aa U1: the window fill card's door
+  "The first {n} records of this helper's log are not shown — open it again after it finishes.": "这个助手日志的前 {n} 条记录没有显示——等它结束后再打开一次。",   // the helper watch (incident hotfix H3, lane bl-chat-c): a re-armed helper's earlier records not read
 };
