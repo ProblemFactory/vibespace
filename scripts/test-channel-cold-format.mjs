@@ -34,7 +34,7 @@ const headText = (b) => new TextDecoder().decode(b.subarray(0, 511)).replace(/ +
 function rehead(bytes, patch, { resum = true } = {}) {
   const h = { ...JSON.parse(headText(bytes)), ...patch };
   const out = bytes.slice();
-  if (resum) h.sum = sum(out.subarray(512, h.namesAt));
+  if (resum) { h.sum = sum(out.subarray(512, h.namesAt)); h.bodySum = sum(out.subarray(h.namesAt, h.rowsAt + h.rowsLen)); }   // r7258 (2): the body's sum too
   const hb = new TextEncoder().encode(JSON.stringify(h));
   out.fill(0x20, 0, 511); out.set(hb, 0); out[511] = 0x0a;
   return out;
@@ -61,7 +61,7 @@ try {
     const short = b.subarray(0, b.length - 1), long = new Uint8Array(b.length + 1); long.set(b);
     const kind = rehead(b, { kind: 'vs-other' }), acct2 = F.build(many(3), { ...O, acct: 'someone-else' });
     const flip = b.slice(); flip[520] ^= 1;   // a print's byte: the columns no longer match their sum
-    const line = b.slice(); { const h = JSON.parse(headText(b)); line[h.rowsAt + 2] = 0x78; }   // a row line's byte («"id"» → «"xd"»)
+    const line = rehead((() => { const x = b.slice(); const h = JSON.parse(headText(b)); x[h.rowsAt + 2] = 0x78; return x; })(), {});   // a row line's byte («"id"» → «"xd"»), its sums made true (r7258 (2)): the line's own check names it
     const got = { short: reason(() => F.parse(short, {}, { sum })), long: reason(() => F.parse(long, {}, { sum })), manifest: reason(() => F.parse(b, { bytes: b.length + 5 }, { sum })), kind: reason(() => F.parse(kind, {}, { sum })),
       whose: reason(() => F.parse(acct2, ex, { sum })), seat: reason(() => F.parse(b, { ...ex, seg: 8 }, { sum })), sum: reason(() => F.parse(flip, ex, { sum })), line: reason(() => F.parse(line, ex, { sum })), nosum: reason(() => F.parse(b, ex, {})) };
     ok(got.short === 'size' && got.long === 'size' && got.manifest === 'size' && got.kind === 'shape' && got.whose === 'whose' && got.seat === 'seat' && got.sum === 'sum' && got.line === 'line' && got.nosum === 'sum',
@@ -134,6 +134,65 @@ try {
       `the eight facts and no other field (${F.ROW_FACTS.join(', ')}); defaults said; readAt = the link instant`);
     const NINTH = anchored(SRC, 'lastAt: line.lastAt, readAt: Number(linkedAt) || 0 };', 'lastAt: line.lastAt, readAt: Number(linkedAt) || 0, listedAt: line.lastAt };', 'the eight facts');
     ok(Object.keys(copy(NINTH, 'ninth').coldRow({ id: 'x', title: 'X', lastAt: 1 })).length === 9, 'RED (a ninth field, in a copy): the row maker stores what the memo forbids (listedAt)');
+  }
+
+  console.log('⑧ THE CURE (主开发 r7258): a torn names byte NAMED; build never makes what parse refuses; the rows under a sum of their own; the times proven; the owner; a far offset');
+  {
+    const why = (fn) => { try { fn(); return 'parsed'; } catch (e) { return e && e.reason ? e.reason : `UNNAMED ${e && e.name}`; } };
+    const b = F.build(many(3), O), h = JSON.parse(headText(b)), ex = { acct: O.acct, owner: O.owner, seg: O.seg, rows: 3, bytes: b.length };
+    // THE MUST: one byte of the names block torn (an invalid UTF-8 byte) — the body's sum names it; with that sum cut, the bytes compare
+    // still names it; RED (the release: the sum cut AND the entry decoded) — the runtime's own error, no reason
+    const torn = b.slice(); torn[h.namesAt + 1] = 0xff;
+    const NOBODY = anchored(SRC, "  if (hexOf(o.sum, bytes.subarray(h.namesAt, h.rowsAt + h.rowsLen)) !== h.bodySum) throw refused('sum', 'the names and rows blocks do not match their sum');   // r7258 (2): before any row\n", '', 'the body sum');   // stale-pins: kept — the RED cuts the check
+    const RELEASE = anchored(NOBODY, "    if (!sameBytes(bytes.subarray(ns, ne), enc.encode(namesEntry(l) + '\\n'))) throw refused('line', `names entry ${i} is not its row's`);   // bytes with bytes (r7258's must)\n",
+      "    if (dec.decode(bytes.subarray(ns, ne)) !== namesEntry(l) + '\\n') throw refused('line', `names entry ${i} is not its row's`);\n", 'the names entry compared');   // stale-pins: kept — the RED restores the release's decode
+    const m1 = why(() => F.parse(torn, ex, { sum })), m2 = why(() => copy(NOBODY, 'no-body').parse(torn, ex, { sum })), mR = why(() => copy(RELEASE, 'release-decode').parse(torn, ex, { sum }));
+    ok(m1 === 'sum' && m2 === 'line' && /^UNNAMED/.test(mR), `the must: a torn names byte is refused by NAME («${m1}»; with the body's sum cut, the bytes compare still names it: «${m2}»); RED (the release's decode, in a copy): ${mR}`);
+    // (1) BUILD NEVER MAKES WHAT PARSE REFUSES: a table of odd strings — each refused at build by name, or parse of build gives back exactly what went in
+    const ch = (c) => String.fromCharCode(c);
+    const line16k = (() => { const t = thread(0, { vendorId: '' }); const base = JSON.stringify({ id: t.id, title: t.title, participants: t.participants, lastAt: t.lastAt, vendorId: 'v' }) + '\n'; return thread(0, { vendorId: 'v'.repeat(1 + F.MAX_LINE - new TextEncoder().encode(base).length) }); })();
+    const table = [
+      ['a leading byte-order mark', [thread(0, { title: ch(0xfeff) + 'Made-up' })], 'round'],
+      ['half of a surrogate pair', [thread(0, { title: 'Made-up ' + ch(0xd800) })], 'build'],
+      ['a lone low half in participants', [thread(0, { participants: ch(0xdc00) + 'userL' })], 'build'],
+      ['the two line separators', [thread(0, { title: 'a' + ch(0x2028) + 'b', participants: 'c' + ch(0x2029) + 'd' })], 'round'],
+      ['the longest allowed line', [line16k], 'round'],
+      ['one row', many(1), 'round'],
+      ['2 048 rows', many(2048), 'round'],
+    ];
+    const outcome = table.map(([name, ts, want]) => {
+      let bytes; try { bytes = F.build(ts, O); } catch (e) { return [name, want, e.reason === 'build' && !/Made-up|userL/.test(e.message) ? 'build' : `build threw ${e.reason || e.message}`]; }
+      try { const p = F.parse(bytes, {}, { sum }); return [name, want, JSON.stringify(p.threads) === JSON.stringify(ts.map((t) => { const l = { id: t.id, title: t.title, participants: t.participants || '', lastAt: t.lastAt }; if (t.vendorId && t.vendorId !== t.id) l.vendorId = t.vendorId; return l; })) ? 'round' : 'parse gave back another'];
+      } catch (e) { return [name, want, `PARSE REFUSED WHAT BUILD MADE: ${e.reason}`]; }
+    });
+    ok(outcome.every(([, want, got]) => want === got) && new TextEncoder().encode(JSON.stringify(F.parse(F.build([line16k], O), {}, { sum }).threads[0]) + '\n').length === F.MAX_LINE,
+      `(1) the odd strings: ${outcome.map(([n, , g]) => `${n} → ${g}`).join(' · ')} (a refusal names the row's number, never its text)`);
+    const LOOSE = anchored(SRC, "  for (const k of ['id', 'title', 'participants', 'vendorId', 'kind']) if (typeof t[k] === 'string' && !wellFormed(t[k])) throw refused('build', `thread ${i}: its ${k} is not a well-formed string`);\n", '', 'build refuses half a pair');
+    // RED (build without that check, in a copy): the segment is MADE — with the names entry compared bytes with bytes it parses back,
+    // but its names entry holds U+FFFD where the title holds half a pair (the text a search reads is not the row's own)
+    const lb = (() => { try { return copy(LOOSE, 'loose').build([thread(0, { title: 'Made-up ' + ch(0xd800) })], O); } catch { return null; } })();
+    const fffd = !!lb && (() => { const hh = JSON.parse(headText(lb)), nb = lb.subarray(hh.namesAt, hh.rowsAt); for (let k = 0; k + 2 < nb.length; k++) if (nb[k] === 0xef && nb[k + 1] === 0xbf && nb[k + 2] === 0xbd) return true; return false; })();
+    ok(fffd, 'RED (build without that check, in a copy): the segment is MADE with a string that is not well formed — its names entry holds U+FFFD where the title holds half a pair');
+    // (2) THE ROWS UNDER A SUM OF THEIR OWN: a row's kind torn (same length, valid text) — refused by name; RED: a quietly different conversation
+    const bk = F.build([thread(0, { kind: 'chat' })], O), hk = JSON.parse(headText(bk)), tk = bk.slice();
+    const at = new TextDecoder().decode(bk.subarray(hk.rowsAt)).indexOf('"chat"'); tk[hk.rowsAt + at + 3] = 0x65;   // «chat» → «chet»
+    const k1 = why(() => F.parse(tk, {}, { sum })); let k2 = null; try { k2 = copy(NOBODY, 'no-body-2').parse(tk, {}, { sum }).threads[0].kind; } catch (e) { k2 = `refused ${e.reason}`; }
+    ok(at > 0 && k1 === 'sum' && k2 === 'chet', `(2) a row's kind torn: «${k1}»; RED (the body's sum cut, in a copy): parse returns another conversation (kind «${k2}»)`);
+    // (3) THE TIMES PROVEN: a head whose minAt is earlier than every row — refused; RED: the proof cut
+    const early = rehead(b, { minAt: h.minAt - 1000 });
+    const NOTIMES = anchored(SRC, "  if (minAt !== h.minAt || maxAt !== h.maxAt) throw refused('head', `minAt / maxAt (${h.minAt} / ${h.maxAt}) are not the rows' own (${minAt} / ${maxAt})`);\n", '', 'the times proven');
+    const t1 = why(() => F.parse(early, {}, { sum })), t2 = why(() => copy(NOTIMES, 'no-times').parse(early, {}, { sum }));
+    ok(t1 === 'head' && t2 === 'parsed', `(3) a head's minAt earlier than its rows: «${t1}»; RED (the proof cut, in a copy): ${t2}`);
+    // (4) ANOTHER OWNER of the same account — «whose»; RED: the owner's check cut
+    const NOOWNER = anchored(SRC, "  if (expect.owner !== undefined && expect.owner !== h.owner) throw refused('whose', 'another owner');\n", '', 'the owner');
+    const o1 = why(() => F.parse(b, { acct: O.acct, owner: 'fedcba9876543210' }, { sum })), o2 = why(() => copy(NOOWNER, 'no-owner').parse(b, { acct: O.acct, owner: 'fedcba9876543210' }, { sum }));
+    ok(o1 === 'whose' && o2 === 'parsed', `(4) the same account, another owner: «${o1}» (the owner is «whose»; the segment's number and rows are «seat»); RED (the owner's check cut, in a copy): ${o2}`);
+    // (5) AN OFFSET FAR PAST ITS BLOCK: «offset», judged before the step's bound; RED: the release's order («line»)
+    const far = b.slice(); new DataView(far.buffer).setUint32(512 + 16 * 3 + 4, h.rowsLen + 1000000, true);
+    const FARLINE = anchored(SRC, "if (x > end) throw refused('offset', `${what} offset ${i} points past its block`); if (x - prev > max) throw refused('line', `${what} ${i - 1} is ${x - prev} bytes, past ${max}: refused, never parsed`);",
+      "if (x - prev > max) throw refused('line', `${what} ${i - 1} is ${x - prev} bytes, past ${max}: refused, never parsed`); if (x > end) throw refused('offset', `${what} offset ${i} points past its block`);", 'the far offset first');   // stale-pins: kept — the RED restores the release's text
+    const f1 = why(() => F.parse(rehead(far, {}), {}, { sum })), f2 = why(() => copy(FARLINE, 'far-line').parse(rehead(far, {}), {}, { sum }));
+    ok(f1 === 'offset' && f2 === 'line', `(5) an offset a million bytes past its block: «${f1}»; RED (the release's order, in a copy): «${f2}»`);
   }
 
   console.log('⑦ PURE: the module requires nothing, reads no clock, no random, no process, no file');

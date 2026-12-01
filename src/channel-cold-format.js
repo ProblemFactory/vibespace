@@ -15,7 +15,13 @@
 //   ROWS BLOCK      a row's line: {id, title, participants, lastAt} plus vendorId / kind / app only when they differ from the
 //                   defaults (the id, 'thread', false), then a newline — the format has no place for any other field
 // THE SIZE EQUATION: the file's size = 512 + 24·rows + 8 + namesLen + rowsLen (= the manifest's bytes when one is given).
-// sum = the 40-hex SHA-1 of the column bytes. The PURE tier admits no require, so the hash is HANDED IN (opts.sum: bytes → hex);
+// sum = the 40-hex SHA-1 of the column bytes; bodySum (主开发 r7258 (2)) = the same of the names and rows blocks — the index reads
+// head and columns alone (sum); parse proves every row's bytes too (bodySum), so a torn byte of a row's kind, app or text is a NAMED
+// refusal, never a quietly different conversation. The head's room: 358 bytes at most besides the account id (every number at its
+// widest), so an id of up to 153 bytes (as JSON writes it) fits; a longer one is refused at build, never cut.
+// THE WORDS OF A REFUSAL (r7258 (4)): «whose» = the account or the OWNER is not the one asked; «seat» = the segment's NUMBER or its
+// row count is not the manifest's (where it sits). The rest: size, head, shape, sum, offset, line, build.
+// The PURE tier admits no require, so the hash is HANDED IN (opts.sum: bytes → hex);
 // C1b hands Node's crypto SHA-1; none handed is refused by name, never skipped.
 //
 // THE PRINT is cyrb53 of 'accountId/convId' — the store's own fpOf (src/channel-store.js), COPIED here and pinned by a test vector
@@ -57,7 +63,12 @@ function namesEntry(row) {
   return `${low(row.title)}\u001f${(named ? low : bare)(row.participants)}\u001f${low(row.id)}`;
 }
 
-const enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: true });
+const enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });   // a leading byte-order mark is a character, never stripped
+/** r7258 (1): a string that is not well formed (half of a surrogate pair) has no UTF-8 of its own — its encode and decode differ. */
+const loose = new TextDecoder('utf-8', { ignoreBOM: true });
+const wellFormed = (s) => loose.decode(enc.encode(s)) === s;
+/** bytes compared with bytes (r7258's must: a names entry is never decoded — a torn byte there is a named refusal) */
+const sameBytes = (a, b) => { if (a.length !== b.length) return false; for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return false; return true; };
 const isWhole = (n, lo, hi) => Number.isSafeInteger(n) && n >= lo && n <= hi;
 const LINE_KEYS = new Set(['id', 'title', 'participants', 'lastAt', 'vendorId', 'kind', 'app']);
 
@@ -66,6 +77,8 @@ const LINE_KEYS = new Set(['id', 'title', 'participants', 'lastAt', 'vendorId', 
 function lineOf(t, i) {
   if (!t || typeof t !== 'object') throw refused('build', `thread ${i} is not an object`);
   if (typeof t.id !== 'string' || !t.id) throw refused('build', `thread ${i} has no id`);
+  // r7258 (1): BUILD NEVER MAKES WHAT PARSE REFUSES — a string that is not well formed is refused here, by the row's NUMBER (never its text)
+  for (const k of ['id', 'title', 'participants', 'vendorId', 'kind']) if (typeof t[k] === 'string' && !wellFormed(t[k])) throw refused('build', `thread ${i}: its ${k} is not a well-formed string`);
   if (typeof t.title !== 'string' || !t.title) throw refused('build', `thread ${t.id} is not named (no title): only a named thread lands cold`);
   if (t.participants != null && typeof t.participants !== 'string') throw refused('build', `thread ${t.id}: participants is not text`);
   if (!isWhole(t.lastAt, 1, Number.MAX_SAFE_INTEGER)) throw refused('build', `thread ${t.id} has no date (lastAt): only a dated thread lands cold`);
@@ -83,7 +96,7 @@ const hexOf = (sum, bytes) => { const h = sum(bytes); if (typeof h !== 'string' 
 function build(threads, o = {}) {
   checkSum(o.sum);
   if (!Array.isArray(threads) || threads.length < 1 || threads.length > MAX_ROWS) throw refused('build', `a segment holds 1 to ${MAX_ROWS} threads (${Array.isArray(threads) ? threads.length : 'none'} given)`);
-  if (typeof o.acct !== 'string' || !o.acct) throw refused('build', 'no account');
+  if (typeof o.acct !== 'string' || !o.acct || !wellFormed(o.acct)) throw refused('build', 'no account, or one that is not a well-formed string');
   if (o.owner != null && !/^[0-9a-f]{16}$/.test(o.owner)) throw refused('build', 'owner is not 16 hex');
   if (!isWhole(o.seg, 0, MAX_SEG)) throw refused('build', `seg ${o.seg} is not a whole number 0..${MAX_SEG}`);
   if (!isWhole(o.landedAt, 1, Number.MAX_SAFE_INTEGER)) throw refused('build', 'landedAt is not a time');
@@ -107,8 +120,8 @@ function build(threads, o = {}) {
     if (l.lastAt < minAt) minAt = l.lastAt; if (l.lastAt > maxAt) maxAt = l.lastAt;
   }
   dv.setUint32(oAt + 4 * rows, ro, true); dv.setUint32(nAt + 4 * rows, no, true);
-  const sum = hexOf(o.sum, out.subarray(HEAD_BYTES, namesAt));
-  const head = { vsc: VSC, kind: KIND, acct: o.acct, owner: o.owner == null ? null : o.owner, seg: o.seg, rows, landedAt: o.landedAt, minAt, maxAt, colsAt: HEAD_BYTES, namesAt, namesLen, rowsAt, rowsLen, sum };
+  const sum = hexOf(o.sum, out.subarray(HEAD_BYTES, namesAt)), bodySum = hexOf(o.sum, out.subarray(namesAt, size));
+  const head = { vsc: VSC, kind: KIND, acct: o.acct, owner: o.owner == null ? null : o.owner, seg: o.seg, rows, landedAt: o.landedAt, minAt, maxAt, colsAt: HEAD_BYTES, namesAt, namesLen, rowsAt, rowsLen, sum, bodySum };
   const hb = enc.encode(JSON.stringify(head));
   if (hb.length > HEAD_BYTES - 1) throw refused('build', `the head is ${hb.length} bytes, past ${HEAD_BYTES - 1}: an account id this long is refused, never cut`);
   out.fill(0x20, 0, HEAD_BYTES - 1); out.set(hb, 0); out[HEAD_BYTES - 1] = 0x0a;
@@ -138,6 +151,7 @@ function headOf(bytes, expect = {}) {
   if (h.namesAt !== namesAt) throw refused('head', `namesAt ${JSON.stringify(h.namesAt)} is not ${namesAt}`);
   if (h.rowsAt !== namesAt + h.namesLen) throw refused('head', `rowsAt ${JSON.stringify(h.rowsAt)} is not ${namesAt + h.namesLen}`);
   if (typeof h.sum !== 'string' || !/^[0-9a-f]{40}$/.test(h.sum)) throw refused('head', 'sum is not 40 hex');
+  if (typeof h.bodySum !== 'string' || !/^[0-9a-f]{40}$/.test(h.bodySum)) throw refused('head', 'bodySum is not 40 hex');
   const size = h.rowsAt + h.rowsLen;
   if (bytes.length !== size) throw refused('size', `${bytes.length} bytes, the size equation says ${size}`);
   if (expect.bytes != null && expect.bytes !== size) throw refused('size', `${size} bytes, the manifest says ${expect.bytes}`);
@@ -153,12 +167,14 @@ function parse(bytes, expect = {}, o = {}) {
   if (expect.seg != null && expect.seg !== h.seg) throw refused('seat', `seg ${h.seg}, not ${expect.seg}`);
   if (expect.rows != null && expect.rows !== h.rows) throw refused('seat', `${h.rows} rows, not ${expect.rows}`);
   if (hexOf(o.sum, bytes.subarray(HEAD_BYTES, h.namesAt)) !== h.sum) throw refused('sum', 'the columns do not match their sum');
+  if (hexOf(o.sum, bytes.subarray(h.namesAt, h.rowsAt + h.rowsLen)) !== h.bodySum) throw refused('sum', 'the names and rows blocks do not match their sum');   // r7258 (2): before any row
   const rows = h.rows, dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const hAt = HEAD_BYTES, aAt = hAt + 8 * rows, oAt = aAt + 8 * rows, nAt = oAt + 4 * (rows + 1);
   // every offset judged before any line is read: from 0, rising, each step within its bound, ending at its block's length
-  const offsets = (at, end, max, what) => { let prev = dv.getUint32(at, true); if (prev !== 0) throw refused('offset', `the first ${what} offset is ${prev}, not 0`); for (let i = 1; i <= rows; i++) { const x = dv.getUint32(at + 4 * i, true); if (x <= prev) throw refused('offset', `${what} offset ${i} does not rise`); if (x - prev > max) throw refused('line', `${what} ${i - 1} is ${x - prev} bytes, past ${max}: refused, never parsed`); if (x > end) throw refused('offset', `${what} offset ${i} points past its block`); prev = x; } if (prev !== end) throw refused('offset', `the ${what} offsets end at ${prev}, the block at ${end}`); };
+  const offsets = (at, end, max, what) => { let prev = dv.getUint32(at, true); if (prev !== 0) throw refused('offset', `the first ${what} offset is ${prev}, not 0`); for (let i = 1; i <= rows; i++) { const x = dv.getUint32(at + 4 * i, true); if (x <= prev) throw refused('offset', `${what} offset ${i} does not rise`); if (x > end) throw refused('offset', `${what} offset ${i} points past its block`); if (x - prev > max) throw refused('line', `${what} ${i - 1} is ${x - prev} bytes, past ${max}: refused, never parsed`); prev = x; } if (prev !== end) throw refused('offset', `the ${what} offsets end at ${prev}, the block at ${end}`); };
   offsets(oAt, h.rowsLen, MAX_LINE, 'row line'); offsets(nAt, h.namesLen, MAX_ENTRY, 'names entry');
   const threads = new Array(rows);
+  let minAt = Infinity, maxAt = 0;
   for (let i = 0; i < rows; i++) {
     const s = h.rowsAt + dv.getUint32(oAt + 4 * i, true), e = h.rowsAt + dv.getUint32(oAt + 4 * (i + 1), true);
     if (bytes[e - 1] !== 0x0a) throw refused('line', `row line ${i} does not end with its newline`);
@@ -169,9 +185,12 @@ function parse(bytes, expect = {}, o = {}) {
     if (dv.getFloat64(hAt + 8 * i, true) !== printOf(h.acct, l.id)) throw refused('line', `row line ${i}'s id is not its print`);
     if (dv.getFloat64(aAt + 8 * i, true) !== l.lastAt) throw refused('line', `row line ${i}'s lastAt is not its column`);
     const ns = h.namesAt + dv.getUint32(nAt + 4 * i, true), ne = h.namesAt + dv.getUint32(nAt + 4 * (i + 1), true);
-    if (dec.decode(bytes.subarray(ns, ne)) !== namesEntry(l) + '\n') throw refused('line', `names entry ${i} is not its row's`);
+    if (!sameBytes(bytes.subarray(ns, ne), enc.encode(namesEntry(l) + '\n'))) throw refused('line', `names entry ${i} is not its row's`);   // bytes with bytes (r7258's must)
+    if (l.lastAt < minAt) minAt = l.lastAt; if (l.lastAt > maxAt) maxAt = l.lastAt;
     threads[i] = l;
   }
+  // r7258 (3): the head's smallest and largest time are PROVEN against the rows (a later reader skips a segment by them)
+  if (minAt !== h.minAt || maxAt !== h.maxAt) throw refused('head', `minAt / maxAt (${h.minAt} / ${h.maxAt}) are not the rows' own (${minAt} / ${maxAt})`);
   return { head: h, threads };
 }
 

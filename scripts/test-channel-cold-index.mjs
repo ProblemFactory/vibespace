@@ -142,6 +142,12 @@ try {
     const after = Fo.mergePage(hot, cold, { lastAt: 30, key: 'a/0' }, 2).map((r) => r.key);
     ok(JSON.stringify(page) === JSON.stringify(truth) && page.filter((k) => k === 'a/2').length === 1 && Fo.mergePage(hot, cold, null, 10).find((r) => r.key === 'a/2').hot === true && JSON.stringify(after) === '["a/2","a/3"]',
       `one order (${page.join(', ')}), ties by key; a key in both — the hot row; after a cursor, the next ones (${after.join(', ')})`);
+    // r7258 (5): a missing or nought limit is read as the page's own selector reads it (one rule); RED: the release's «0 rows»
+    const rowsAll = [...hot, ...cold.filter((c) => !hot.some((h) => h.key === c.key))];
+    const nLim = [undefined, 0, null].map((l) => Fo.mergePage(hot, cold, null, l).length), sel = Fo.selectPage(rowsAll, { limit: undefined }).items.length;
+    const ZERO = anchored(FOC, "  return rows.slice(0, Math.max(1, Math.floor(num(limit)) || PAGE_ROWS));", "  return rows.slice(0, Math.max(0, Math.floor(Number(limit) || 0)));", 'the page\'s limit rule');   // stale-pins: kept — the RED restores the release's text
+    const zr = MC.load(FOC_REL, ZERO, 'focus-zero').mergePage(hot, cold, null, undefined).length;
+    ok(nLim.every((n) => n === sel) && sel === rowsAll.length && zr === 0, `a missing or nought limit: ${nLim.join(' / ')} rows, as selectPage's own ${sel}; RED (the release's rule, in a copy): ${zr} rows`);
     const BOTH = anchored(FOC, 'hot.concat(cold.filter((r) => !hotKeys.has(String(r && r.key))))', 'hot.concat(cold)', 'the hot row wins');
     ok(BOTH !== FOC && MC.load(FOC_REL, BOTH, 'focus-both').mergePage(hot, cold, null, 10).filter((r) => r.key === 'a/2').length === 2, 'RED (the hot row\'s win cut, in a copy): one key twice on a page');
     const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.m?js$/.test(e.name) ? [path.join(d, e.name)] : []));
