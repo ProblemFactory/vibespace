@@ -78,6 +78,7 @@ function tableOf(src) {
 // NOT A HOLD: a 503 of the tree that is no store held unread — each with its why (a held list's words would be untrue there)
 const NOT_HELD = {
   peer_links_off: 'row B-98ea lane B: the asking side not wired on this hub (src/routes/browser.js peer-run) — not a list VibeSpace keeps; its own sentence',
+  store_unwired: 'B-4373 unit B: the pool marks\' store is not wired on this hub (src/server/pool-marks.js shared() null — a partial world) — not a list held by a failed read: the mark\'s route refuses in its own sentence, nothing changed',
   api_body_unread: 'r5729 (lane hub-loop-stalls): a raw-API proposal\'s body file whose read failed for a moment (EIO, EMFILE, a slow mount) — not a list VibeSpace keeps: the press is refused in its own sentence and the card stays pending',
   exit_answer_unreadable: 'a browser\'s exit check whose answer could not be read (src/server/browser-keeper.js, the profile\'s own proxy road) — not a list VibeSpace keeps; it is caught since that file holds the takeover requests through the store-read hold (r3261\'s second unit: the hold-create scan reads a nearby `.create({ allow … })` with this code) — its own sentence',
   unavailable: 'a door whose engine is not on this server (a feature off / not wired) — its own sentence',
