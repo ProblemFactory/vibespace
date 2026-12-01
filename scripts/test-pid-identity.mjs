@@ -216,22 +216,31 @@ ok(!!MT2 && !MT2.legacyStranger.lived, 'CONTROL: a keeper copy that signals an u
 // ── THE SERVE RECORD's birth through stop({killRecorded}) — the cmdline+uid verdict faked to 'ours', the birth decides
 {
   const { createServeLocator } = require(path.join(REPO, 'src/opencode-serve.js'));
-  const serveCase = async (startOf) => {
+  const serveCase = async (startOf, Loc = createServeLocator) => {
     const dataDir = fs.mkdtempSync(path.join(tmp, 'oc-')); const S = sleeper(); await new Promise((r) => setTimeout(r, 50));
     const sent = [], warned = [];
     fs.writeFileSync(path.join(dataDir, 'opencode-serve.json'), JSON.stringify({ port: 47123, pid: S.c.pid, ...startOf(S.c.pid), command: 'opencode' }));
-    const loc = createServeLocator({ dataDir, command: 'opencode', autostart: false, log: { warn: (l) => warned.push(String(l)), error: () => { }, info: () => { } },
+    const loc = Loc({ dataDir, command: 'opencode', autostart: false, log: { warn: (l) => warned.push(String(l)), error: () => { }, info: () => { } },
       readCmdline: () => ['opencode', 'serve', '--port', '47123'], readUid: () => (process.getuid ? process.getuid() : null), killPid: (p, sg) => sent.push([p, sg]) });
     loc.stop({ killRecorded: true });
     try { S.c.kill('SIGKILL'); } catch { }
-    return { sent, warned, pid: S.c.pid };
+    return { sent, warned, pid: S.c.pid, rec: fs.existsSync(path.join(dataDir, 'opencode-serve.json')) };
   };
   const a = await serveCase((pid) => ({ start: PI.startToken(pid), bootId: PI.bootToken() }));
   const b = await serveCase(() => ({ start: 'l1', bootId: PI.bootToken() }));
   const c = await serveCase(() => ({}));
   ok(a.sent.length === 1 && a.sent[0][0] === a.pid && a.sent[0][1] === 'SIGTERM', 'serve record, the TRUE birth: stop({killRecorded}) signals it (through signalIdentity)');
   ok(b.sent.length === 0, `serve record, a WRONG birth: never signalled, whatever its cmdline says (${JSON.stringify(b.warned.slice(-1))})`);
-  ok(c.sent.length === 1 && c.warned.some((l) => /opencode serve serve stop: pid \d+ — legacy pid record, cmdline-only/.test(l)), 'serve record from before the birth (legacy): the cmdline+uid verdict decides, said once');
+  // B-0bd4 U1: a serve record with NO birth is NEVER signalled at any door — the stop answers «NOT stopped» by name and keeps the record
+  ok(c.sent.length === 0 && c.rec && c.warned.some((l) => /pid \d+ \(serve stop\): its record holds no birth — not signalled/.test(l)) && c.warned.some((l) => /was NOT stopped: its record holds no birth, or its start could not be read — if it still runs, end it on that machine/.test(l)),
+    `serve record with no birth: never signalled, «not stopped» said, its record kept (${JSON.stringify(c.warned.slice(-1))})`);
+  // RED: the release's birth-less rung planted back (the cmdline+uid verdict decides, a bare signal) — it SIGNALS
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const ocSrc = fs.readFileSync(path.join(REPO, 'src/opencode-serve.js'), 'utf8');
+  const ocRel = editAnchor(ocSrc, "    return { ok: false, why: 'unknown-identity' };\n  }", "    try { (killPid || ((p, s) => process.kill(p, s)))(pid, sig); return { ok: true, target: pid }; } catch (e) { return { ok: false, why: 'gone' }; }\n  }", 'src/opencode-serve.js');
+  const OC = mutantCopies('pid-identity-oc', REPO).load('src/opencode-serve.js', ocRel, 'the release birth-less rung');
+  const cRel = await serveCase(() => ({}), OC.createServeLocator);
+  ok(cRel.sent.length === 1, `CONTROL: the release's birth-less rung signals that serve (${cRel.sent.length} signal) — RED`);
 }
 // ── THE TWO SH KILLS, executed over a local `sh` with a fake HOME (no ssh): an agentd session meta naming a REAL sleep with
 //    its true startTime / a wrong one / none. The writer sweep's shared legs print SWEPT / REFUSED / LEGACY; the ssh kill
@@ -241,11 +250,11 @@ ok(!!MT2 && !MT2.legacyStranger.lived, 'CONTROL: a keeper copy that signals an u
   const wsSrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
   const tm = /execFile\('ssh', \[\.\.\.hosts\.sshArgs\(h\), '--',\n([\s\S]*?)\],\n\s*\{ env: hosts\.sshEnv\(\), timeout: 15000 \}/.exec(wsSrc);   // lane spawn-env-debts: every ssh road hands hosts.sshEnv()
   const sshKill = tm ? new Function('PI', 'sshSidSafe', 'data', 'return ' + tm[1].trim())(PI, 'sid-x', { sessionId: 'sid-x' }) : '';
-  const shCase = async (kind, startOf) => {
+  const shCase = async (kind, startOf, given = null) => {
     const home = fs.mkdtempSync(path.join(tmp, 'home-')); const S = sleeper(); await new Promise((r) => setTimeout(r, 50));
     const dir = path.join(home, '.vibespace/agentd/state/sessions'); fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'sid-x.json'), JSON.stringify({ sid: 'sid-x', rid: 'rid-777', childPid: S.c.pid, ...startOf(S.c.pid) }));
-    const script = kind === 'sweep' ? `RID=rid-777\n${WS.sweepSharedLegs()}` : sshKill;
+    const script = given || (kind === 'sweep' ? `RID=rid-777\n${WS.sweepSharedLegs()}` : sshKill);
     const r = await new Promise((res) => { const k = spawn('sh', ['-c', script], { env: { ...process.env, HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] }); let o = ''; k.stdout.on('data', (d) => { o += d; }); k.on('exit', () => res(o)); });
     await new Promise((rr) => setTimeout(rr, 100));
     const lived = isAlive(S.c.pid); try { S.c.kill('SIGKILL'); } catch { }
@@ -257,11 +266,23 @@ ok(!!MT2 && !MT2.legacyStranger.lived, 'CONTROL: a keeper copy that signals an u
   ok(!!tm && /vs_same_proc "\$P" "\$T"/.test(sshKill) && sshKill.startsWith('vs_same_proc() {'), 'the ssh kill embeds the sh twin and compares before both of its signals (template read off src/ws-handler.js)');
   ok(!R['sweep:true'].lived && R['sweep:true'].out === `SWEPT:${R['sweep:true'].pid}`, `writer sweep, the TRUE startTime: SWEPT (${R['sweep:true'].out})`);
   ok(R['sweep:wrong'].lived && R['sweep:wrong'].out === `REFUSED:${R['sweep:wrong'].pid}:pid-recycled`, `writer sweep, a WRONG startTime: REFUSED by name, the sleep lives (${R['sweep:wrong'].out})`);
-  ok(!R['sweep:none'].lived && R['sweep:none'].out === `LEGACY:${R['sweep:none'].pid}\nSWEPT:${R['sweep:none'].pid}`, `writer sweep, a birth-less (legacy) meta: today's rung, said (${JSON.stringify(R['sweep:none'].out)})`);
+  // B-0bd4 U1: a birth-less meta whose pid answers is UNPROVEN — never signalled, and the resume it guards is refused by name
+  ok(R['sweep:none'].lived && R['sweep:none'].out === `UNPROVEN:${R['sweep:none'].pid}`, `writer sweep, a birth-less meta: UNPROVEN, nothing signalled, the sleep lives (${JSON.stringify(R['sweep:none'].out)})`);
   ok(!R['ssh:true'].lived && R['ssh:true'].out === '', 'ssh kill, the TRUE startTime: the CLI is signalled');
   ok(R['ssh:wrong'].lived && R['ssh:wrong'].out === `REFUSED:${R['ssh:wrong'].pid}:pid-recycled`, `ssh kill, a WRONG startTime: REFUSED by name, nothing signalled (${R['ssh:wrong'].out})`);
-  ok(!R['ssh:none'].lived && R['ssh:none'].out === `LEGACY:${R['ssh:none'].pid}`, `ssh kill, a birth-less meta: LEGACY, today's rung (${R['ssh:none'].out})`);
-  ok(WS.parseRefused(`SWEPT:1\nREFUSED:22:pid-recycled\nLEGACY:33\n`).refused[0].pid === '22' && WS.parseRefused('LEGACY:33').legacy[0] === '33', 'parseRefused reads REFUSED:<pid>:<why> and LEGACY:<pid>');
+  ok(R['ssh:none'].lived && R['ssh:none'].out === `UNPROVEN:${R['ssh:none'].pid}`, `ssh kill, a birth-less meta: UNPROVEN, nothing signalled, the sleep lives (${R['ssh:none'].out})`);
+  // RED: the release's LEGACY rung planted back into each shell — it signals the birth-less sleep
+  const relSweep = `RID=rid-777\n${editAnchor(WS.sweepSharedLegs(), 'kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"', 'echo "LEGACY:$cpid"; kill -TERM "$cpid" 2>/dev/null && echo "SWEPT:$cpid"', 'src/writer-sweep.js')}`;
+  const relSsh = editAnchor(sshKill, 'if [ -n "$P" ] && [ -z "$T" ]; then kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"; P=; fi;', '[ -n "$P" ] && [ -z "$T" ] && echo "LEGACY:$P";', 'src/ws-handler.js');
+  const [rs, rh] = await Promise.all([shCase('sweep', births.none, relSweep), shCase('ssh', births.none, relSsh)]);
+  ok(!rs.lived && !rh.lived, `CONTROL: the release's LEGACY rung signals the birth-less sleep in both shells (sweep ${JSON.stringify(rs.out)}, ssh ${JSON.stringify(rh.out)}) — RED`);
+  const pr = WS.parseRefused(`SWEPT:1\nREFUSED:22:pid-recycled\nUNPROVEN:33\nREFUSED:44:unknown\n`);
+  ok(pr.refused[0].pid === '22' && pr.unproven[0] === '33' && pr.refused[1].why === 'unknown', 'parseRefused reads REFUSED:<pid>:<why> and UNPROVEN:<pid>');
+  // r6722 (i): THE RESUME IS REFUSED, answerable where it appears — an unproven writer, or a birth not read now; a recycled pid is not ours
+  const b1 = WS.sweepBlock({ swept: [], refused: [], unproven: ['33'] }, 'box-a'), b2 = WS.sweepBlock({ swept: [], refused: [{ pid: '44', why: 'unknown' }], unproven: [] }, 'box-a');
+  const b3 = WS.sweepBlock({ swept: ['1'], refused: [{ pid: '22', why: 'pid-recycled' }], unproven: [] }, 'box-a');
+  ok(b1 && b1.code === 'resume-writer-unproven' && b1.message === 'Not resumed: pid 33 on box-a may still be writing this conversation — if it runs there, end it, then press Resume again.' && b1.i18n.key === WS.SWEEP_BLOCK_KEY && b2 && b2.i18n.params.pid === '44' && b3 === null,
+    `the sweep's refusal names the machine, the pid and what to do; a recycled pid or a swept writer refuses nothing (${b1 && b1.message})`);
 }
 ok(PI.legacyOnce('door-x', 77, () => { }) && PI.legacyOnce('door-x', 77, () => { }) === null, 'legacyOnce: ONE line per (door, pid)');
 const ww = PI.withheldWords('Alpha', 4321, '2026-10-08 19:00 UTC');
