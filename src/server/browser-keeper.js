@@ -402,7 +402,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const presetsDir = (() => { try { return require('./cluster-presets.js').sharedPresets().dir || null; } catch { return null; } })();
       if (require('../hub-act-policy.js').instanceKindOf(process.env, { presetsDir }) !== 'cluster') return podStartMemo;
       const btime = Number((/^btime (\d+)/m.exec(fs.readFileSync('/proc/stat', 'utf8')) || [])[1]) || 0;
-      const st = fs.readFileSync('/proc/1/stat', 'utf8'), rest = st.slice(st.lastIndexOf(')') + 2).split(' ');
+      const st = fs.readFileSync('/proc/1/stat', 'utf8'), cut = st.lastIndexOf(')');
+      if (cut < 0) return podStartMemo;   // r6936 (the round's should, N3): a line with no ')' is no stat line — null, read once
+      const rest = st.slice(cut + 2).split(' ');
       const ticks = Number(rest[19]);   // field 22 (starttime), counted after «pid (comm) »
       if (btime > 0 && Number.isFinite(ticks)) podStartMemo = Math.round((btime + ticks / 100) * 1000);
     } catch { podStartMemo = null; }
@@ -2175,16 +2177,21 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function cloneHolderAlive(p) {
     const b = (reg.browsers[p.id] || {}).browser;
     if (b && Number.isInteger(b.pid) && (b.starttime != null ? F.sameProcess(b.pid, b.starttime) : F.pidAlive(b.pid))) return true;
-    const l = F.readSingletonLock(p.dir);
+    const f = F.lockHolderFacts(p.dir) || {};   // r6936 (e): the lock read ONCE a poll (its holder's facts from the same read)
+    const l = f.lock;
     if (!l || l.host !== os.hostname()) return false;
-    // B-079b N5b (C) (主开发 r6800 — EVERYWHERE, the one case that now differs off a pod too): the lock is judged by START TIME (on
-    // a pod, a lock written before this start is no browser of it) or by «names this folder» (the holder's command line names the
-    // source's directory), never by host and pid alone — an unrelated program that holds an old number is no reason to refuse; an
-    // unreadable holder (another uid's) still counts as running, never guessed
-    const ps = podStartMs();
-    if (ps != null && l.writtenMs != null && Number(l.writtenMs) < Number(ps)) return false;
-    const h = (F.lockHolderFacts(p.dir) || {}).holder;
-    return !!(h && h.alive && (h.cmdline == null || (h.dirs || []).some((d) => B.sameDir(d, p.dir))));
+    // B-079b N5b (C) (主开发 r6800), as r6936 cured it: THE CLOCK DECIDES NOTHING HERE (MUST 1 — a link's time and the pod's start can
+    // disagree), and A LIVE HOLDER ON THIS HOST COUNTS AS RUNNING UNLESS ITS COMMAND LINE PROVABLY NAMES ANOTHER FOLDER (MUST 2 — a
+    // person's own browser started on the profile by another spelling, a relative value or a path through a link, is alive and must
+    // never read «not running»: the copy would be a torn one of a signed-in profile). «Provably another»: every --user-data-dir value
+    // is absolute, none is the same text, and the real-path compare says «different» for each (unknown counts as the same); no value
+    // at all, or an unreadable command line, counts as running. Off a pod and on one alike.
+    const h = f.holder;
+    if (!h || !h.alive) return false;
+    if (h.cmdline == null) return true;
+    const ds = h.dirs || [];
+    const provablyOther = ds.length > 0 && ds.every((d) => String(d).startsWith('/') && !B.sameDir(d, p.dir) && F.sameRealDir(d, p.dir) === false);
+    return !provablyOther;
   }
   /** `input.cloneFrom` = the source profile's id; the rest is the dialog's create body. `nameOf(sessionId)` names a holder.
    *  Judged BEFORE anything is stopped or written; a running source is stopped through the panel's own Stop, its exit
@@ -3149,11 +3156,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const left = F.singletonLeft(dir);
     if (left.includes('SingletonLock')) {
       const f = (removed.failed || []).find((x) => x.name === 'SingletonLock');
-      const refusal = B.profileLockedRefusal({ label: p ? p.label : '', dir, verdict: { ...v, kind: 'stale-unremovable', removeError: f ? f.code : 'still present after the unlink' } });
+      const refusal = B.profileLockedRefusal({ label: p ? p.label : '', dir, verdict: { ...v, kind: 'stale-start-unremovable', removeError: f ? f.code : 'still present after the unlink' } });   // r6936 (b): its own kind, true words
       log.warn?.(`[browser] ${p ? p.id : '?'}${p && p.label ? ' "' + p.label + '"' : ''}: the lock was written before this pod started but could NOT be removed (${f ? f.code : 'still present after the unlink'}) — the launch is refused by name`);
       return { ok: false, removed, refusal };
     }
-    log.warn?.(`[browser] ${p ? p.id : '?'}${p && p.label ? ' "' + p.label + '"' : ''}: the lock on ${dir} names this machine (${v.host}) but was written before this pod started — the start before it left it (pid ${v.pid} names nothing of this start; nothing signalled): ${removed.length ? removed.join(', ') + ' removed' : 'nothing left to remove'}`);
+    log.warn?.(`[browser] ${p ? p.id : '?'}${p && p.label ? ' "' + p.label + '"' : ''}: the lock on ${path.basename(String(dir))} names this machine (${v.host}) but was written before this pod started — the start before it left it (pid ${v.pid} names nothing of this start; nothing signalled): ${removed.length ? removed.join(', ') + ' removed' : 'nothing left to remove'}`);
     return { ok: true, removed };
   }
   function takeOverStaleLock(p, dir, v) {
@@ -3842,7 +3849,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // r5 LOW 3: the pre-mark fallback only for a record launched BEFORE the mark (its last record carries none)
     // lane profile-lock-roll (L1): a lock under a hostname THIS keeper recorded at a launch of this profile is the previous
     // name of this machine (an RWO home rolled to a new pod) — taken over here; any other foreign hostname stays refused
-    const v = B.profileLockVerdict({ podStartMs: podStartMs(), lock: facts.lock, holder: facts.holder, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markOf(p), preMarkAllowed: !(prev && prev.mark), launchHosts: launchHostsFor(prev, p.dir) });
+    // r6936 MUST 1: on a pod the holder carries «names this folder» by the REAL path too (a doubt counted as yes) — the verdict never
+    // lets the clock decide against a live holder of this folder
+    const ps0 = podStartMs();
+    const holder0 = ps0 != null && facts.holder && facts.holder.alive && facts.holder.cmdline != null ? { ...facts.holder, namesDir: (facts.holder.dirs || []).some((d) => B.sameDir(d, p.dir) || !String(d).startsWith('/') || F.sameRealDir(d, p.dir) !== false) } : facts.holder;
+    const v = B.profileLockVerdict({ podStartMs: ps0, lock: facts.lock, holder: holder0, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markOf(p), preMarkAllowed: !(prev && prev.mark), launchHosts: launchHostsFor(prev, p.dir) });
     if (v.kind === 'free') return { ok: true, verdict: v };
     if (v.kind === 'stale-previous-start') { const t = clearPreviousStartLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, removed: t.removed }; }   // B-079b N5b: files only, no signal
     if (v.kind === 'stale-previous-host') { const t = takeOverStaleLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, tookOver: v.host, removed: t.removed }; } // verify r1 (F5): a lock still there is a refusal, never a launch

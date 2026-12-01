@@ -2769,8 +2769,15 @@ function profileLockVerdictCore({ lock = null, holder = null, hostname = '', dir
   // pid this start may have given to another program (Chromium's own rule ends a same-named process at that pid). On a pod only
   // (`podStartMs` = this pod's own start, null on every other machine: no verdict changes there), a same-host lock WRITTEN before
   // this start is «stale-previous-start», judged FIRST — before any holder rule, whose pid means nothing in this start. A lock
-  // written at or after this start is a live browser's of this start: never touched here, the ladder below judges it as before
-  if (podStartMs != null && Number.isFinite(Number(podStartMs)) && lock.writtenMs != null && Number.isFinite(Number(lock.writtenMs)) && Number(lock.writtenMs) < Number(podStartMs)) {
+  // written at or after this start is a live browser's of this start: never touched here, the ladder below judges it as before.
+  // r6936 MUST 1 (主开发, the round wf_7d3f0751): THE CLOCK NEVER DECIDES AGAINST A HOLDER THAT LIVES AND NAMES THIS FOLDER — the
+  // link's time (a network volume stamps it with the SERVER's clock) and the pod's start (the node's clock, stepped with it) can
+  // disagree, with no margin; every process of a dead start is gone, so a live holder that names this folder is of THIS start
+  // whatever the times say: the rule is skipped and the ladder below judges it. «Names» is a doubt read as yes: the same text, a
+  // value that is not absolute (relative to a cwd nobody read), or the keeper's real-path compare (`holder.namesDir`, unknown
+  // counted as the same); an unreadable command line is a doubt too — a doubt goes to «not stale». Equal times are not «before».
+  const ofThisStart = !!(holder && holder.alive && (holder.cmdline == null || holder.namesDir === true || (holder.dirs || []).some((d) => sameDir(d, dir) || !String(d).startsWith('/'))));
+  if (!ofThisStart && podStartMs != null && Number.isFinite(Number(podStartMs)) && lock.writtenMs != null && Number.isFinite(Number(lock.writtenMs)) && Number(lock.writtenMs) < Number(podStartMs)) {
     const h0 = cleanHost(lock.host);
     if (h0 && hostname && h0 === cleanHost(hostname)) {
       const lockPath = `${dir ? dir.replace(/\/+$/, '') + '/' : ''}SingletonLock`;
@@ -2829,6 +2836,10 @@ function profileLockedRefusal({ label = '', dir = '', verdict = {} } = {}) {
     // uid) — refused by name with the errno and the one command, never a launch that dies on the lock it left
     : v.kind === 'stale-unremovable'
       ? `${who}'s profile directory ${dir} is locked under this machine's previous name (${v.host}, pid ${v.pid} there) and VibeSpace could not remove the lock (${v.removeError || 'still present'}) — remove it yourself: rm -f '${String(dir).replace(/\/+$/, '')}/SingletonLock' — then run the command again`
+    // r6936 (b): a lock of this machine's PREVIOUS START (B-079b N5b) could not be removed — its own kind and its true words (the
+    // host is this machine's current name; the lock is the start before's), the same one step
+    : v.kind === 'stale-start-unremovable'
+      ? `${who}'s profile directory ${dir} is locked by a browser of this machine's previous start (pid ${v.pid} then) and VibeSpace could not remove the lock (${v.removeError || 'still present'}) — remove it yourself: rm -f '${String(dir).replace(/\/+$/, '')}/SingletonLock' — then run the command again`
     // verify r3 (F1): the ended orphan's own lock under a previous name could not be removed — the same shape, its own cause
     : v.kind === 'ended-unremovable'
       ? `${who}'s profile directory ${dir} is still locked under this machine's previous name (${v.host}, pid ${v.pid} there — its own browser, ended now) and VibeSpace could not remove the lock (${v.removeError || 'still present'}) — remove it yourself: rm -f '${String(dir).replace(/\/+$/, '')}/SingletonLock' — then run the command again`

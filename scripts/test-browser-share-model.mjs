@@ -65,10 +65,12 @@ const CMDLINE_RE = /`?vibespace-browser \w/; // a refusal on these paths never h
 
 const ROOT = scratch('browser-share-model');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
-const spawned = new Set();
+const spawned = new Set();   // r6936 (a) THE KILL LAW: the suite's children as their HANDLES — each ended by its own handle, only while it has not exited
+const procStart = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };
 function cleanup() {
-  for (const p of spawned) { try { process.kill(p, 'SIGKILL'); } catch { /* gone */ } }
-  try { for (const n of ['launches.log', 'connects.log']) for (const l of fs.readFileSync(path.join(ROOT, 'ab', n), 'utf8').trim().split('\n').filter(Boolean)) { try { process.kill(JSON.parse(l).pid, 'SIGKILL'); } catch { } } } catch { /* none */ }
+  for (const c of spawned) { if (c && c.exitCode === null && c.signalCode === null) { try { c.kill('SIGKILL'); } catch { /* gone */ } } }   // a reaped child is never signalled again
+  // a pid the fake browser logged is signalled only when its start, read again at the signal, is the one it logged (never a number alone)
+  try { for (const n of ['launches.log', 'connects.log']) for (const l of fs.readFileSync(path.join(ROOT, 'ab', n), 'utf8').trim().split('\n').filter(Boolean)) { try { const r = JSON.parse(l); if (r.start != null && procStart(r.pid) === r.start) process.kill(r.pid, 'SIGKILL'); } catch { } } } catch { /* none */ }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ }
 }
 process.on('exit', cleanup);
@@ -95,19 +97,20 @@ const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catc
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const log = (n, o) => fs.appendFileSync(path.join(st, n), JSON.stringify(o) + '\\n');
+const startOf = (pid) => { try { const s = fs.readFileSync('/proc/' + pid + '/stat', 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };   // r6936 (a): each logged child with its start
 const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab' && x !== '--json');
 const [a, b] = argv;
 const view = process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || '';
 const failDirs = (() => { try { return fs.readFileSync(path.join(st, 'fail-dirs'), 'utf8').split('\\n').filter(Boolean); } catch { return []; } })();
 const daemon = (by) => {
   let s = read(); if (s && alive(s.pid)) return s;
-  if (cdp) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, cdp, view }; writeState(s); log('connects.log', { ns, sess, cdp, by, pid: c.pid }); return s; }
+  if (cdp) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, cdp, view }; writeState(s); log('connects.log', { ns, sess, cdp, by, pid: c.pid, start: startOf(c.pid) }); return s; }
   if (prof && failDirs.includes(prof)) { log('failed.log', { ns, sess, by, prof }); return { refused: 'Chrome exited early (exit code: 1) — fake: this profile cannot start' }; }
   const lock = prof ? path.join(prof, 'SingletonLock.fake') : null;
   if (lock) { let h = null; try { h = Number(fs.readFileSync(lock, 'utf8')); } catch { } if (h && alive(h)) { log('refused.log', { ns, sess, by, prof }); return { refused: 'Chrome exited early (exit code: 21) ... Failed to create ' + prof + '/SingletonLock: File exists (17)' }; } }
   const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, profile: prof, view }; writeState(s);
   if (lock) fs.writeFileSync(lock, String(c.pid));
-  log('launches.log', { ns, sess, by, profile: prof, pid: c.pid });
+  log('launches.log', { ns, sess, by, profile: prof, pid: c.pid, start: startOf(c.pid) });
   return s;
 };
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
@@ -601,7 +604,7 @@ try {
   const old = r.json.profile;
   facts[KG] = { turn: 'running', name: 'Old chat' };
   const holder = spawn(process.execPath, ['-e', 'setInterval(()=>{},1e6)', '--', `--user-data-dir=${old.dir}`, `--vibespace-keeper=${KG}`], { stdio: 'ignore', detached: true });
-  spawned.add(holder.pid);
+  spawned.add(holder);
   await sleep(250);
   fs.symlinkSync(`${os.hostname()}-${holder.pid}`, path.join(old.dir, 'SingletonLock'));
   e = await threw(() => k.attach({ profileId: old.id, browserKey: KC, sessionId: 'sess-3' }));
@@ -1352,7 +1355,7 @@ console.log('— ④ lane profile-lock-roll: a lock under this machine\'s PREVIO
     {
       rec = kL._reg().browsers[roll.id]; rec.host = 'pod-old'; rec.hosts = ['pod-old'];
       const hp = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)', '--', `--user-data-dir=${roll.dir}`, `--vibespace-keeper=${roll.id}`], { stdio: 'ignore' });
-      spawned.add(hp.pid);
+      spawned.add(hp);
       await sleep(200);
       plant(roll.dir, 'pod-old', hp.pid);
       const L3 = logOf('launches.log').length, n3 = lines.length;
@@ -1445,7 +1448,9 @@ console.log('— ④ lane profile-lock-roll: a lock under this machine\'s PREVIO
     ok(Bnl.profileLockVerdict({ lock: { host: 'pod-old', pid: 77 }, hostname: HOST, dir: D, minted: true, mark: 'bp-00000001', launchHosts: ['pod-old'], holder: { pid: 77, alive: true, cmdline: `chrome\0--user-data-dir=${D}\0--vibespace-keeper=bp-00000001`, dirs: [D], starttime: 5, parentIsDaemon: false, parentPid: 1 } }).kind === 'stale-previous-host', '④d CONTROL: a verdict that does not ask whether the lock\'s pid is alive here takes a LIVE holder\'s lock over — the ④a live-holder rows catch it');
     const ksrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
     const noStamp = editAnchor(ksrc, /stampLaunchHost\(rec, prevRec, p\.dir \|\| null\); \/\/ lane profile-lock-roll \(L1\)[^\n]*/, '/* CONTROL: no stamp */', "src/server/browser-keeper.js", 'first'); // (r4: the directory rides the stamp)
-    const noRemove = editAnchor(ksrc, 'const removed = F.removeSingletonFiles(dir);', 'const removed = []; /* CONTROL: nothing removed */', "src/server/browser-keeper.js", 'first');
+    // r6941: the cut is takeOverStaleLock's own (anchored from its header — B-079b N5b's clearPreviousStartLock holds the same line
+    // FIRST, where a 'first' cut landed on the box row 1915 and the takeover kept its removal: the control read null)
+    const noRemove = editAnchor(ksrc, '  function takeOverStaleLock(p, dir, v) {\n    const removed = F.removeSingletonFiles(dir);', '  function takeOverStaleLock(p, dir, v) {\n    const removed = []; /* CONTROL: nothing removed */', "src/server/browser-keeper.js");
     ok(noStamp !== ksrc && noRemove !== ksrc, '④d control setup: the stamp and the removal are where the controls cut');
     // verify r1 (F2): a copy that keeps the file's writer only in memory — the lane's first shape
     const noLoadStamp = editAnchor(ksrc, /if \(fileHost\) for \(const rec of Object\.values\(reg\.browsers\)\)[^\n]*/, '/* CONTROL: the legacy witness stays in memory */', "src/server/browser-keeper.js");
@@ -1473,7 +1478,8 @@ console.log('— ④ lane profile-lock-roll: a lock under this machine\'s PREVIO
     for (const n of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) { try { fs.unlinkSync(path.join(pR.dir, n)); } catch { } }
     kR.shutdown();
     if (!(process.getuid && process.getuid() === 0)) {
-      const noPost = editAnchor(ksrc, 'const left = F.singletonLeft(dir);', 'const left = []; /* CONTROL: no post-check */', "src/server/browser-keeper.js", 'first');
+      // r6941: takeOverStaleLock's own post-check (its comment's last line before it makes the anchor its own)
+      const noPost = editAnchor(ksrc, '    // directory) is REFUSED BY NAME with the errno and the one command; never a launch that dies on it (exit 21)\n    const left = F.singletonLeft(dir);', '    // directory) is REFUSED BY NAME with the errno and the one command; never a launch that dies on it (exit 21)\n    const left = []; /* CONTROL: no post-check */', "src/server/browser-keeper.js");
       ok(noPost !== ksrc, '④d control setup: the post-check is where the control cuts');
       const DATA_P = path.join(ROOT, 'data-nopost'); fs.mkdirSync(DATA_P, { recursive: true });
       const kP = mkKeeper(M.load('src/server/browser-keeper.js', noPost, 'no-post-check'), { dataDir: DATA_P, log: klog });
@@ -1491,51 +1497,77 @@ console.log('— ④ lane profile-lock-roll: a lock under this machine\'s PREVIO
   } catch (err) { ok(false, '④ the profile-lock-roll legs threw', err && (err.stack || err.message)); }
   finally { try { for (const p of kL.list().profiles) await kL.stop(p.id).catch(() => { }); } catch { /* none */ } kL.shutdown(); }
 }
-// ═══ ④n B-079b N5b (lane bl-tests-a, 主开发 r6798 / r6800): A POD THAT KEEPS ITS HOSTNAME — a lock of the START BEFORE ═══════
+// ═══ ④n B-079b N5b (lane bl-tests-a, 主开发 r6798 / r6800; cured by r6936 / r6941): A POD THAT KEEPS ITS HOSTNAME — a lock of the START BEFORE ═══
 // A container restarted inside one pod (a standing name across a rebuild) finds a lock naming THIS host and a pid of the dead start's
 // process table — a pid this start may have given to another program; Chromium's own rule ends a process of its executable's name
 // there. On a pod (the keeper's podStartMs, this pod's own start), a same-host lock WRITTEN before this start is stale: its three files
 // removed, nothing signalled, then launched; a lock of this start is never touched; off a pod nothing changes (the red: the release's
-// ladder leaves the lock naming the decoy). The clone's source check judges «names this folder» or the start time — everywhere (r6800).
-console.log('— ④n B-079b N5b: on a pod a same-host lock written before this start is stale (files only, the decoy untouched); a lock of this start kept; the clone judges «names this folder»');
+// ladder leaves the lock naming the decoy). r6936: THE CLOCK NEVER DECIDES AGAINST A LIVE HOLDER THAT NAMES THIS FOLDER (the verdict and
+// the clone alike); the clone counts a live holder as RUNNING unless its command line PROVABLY names another folder. r6941: the decoy
+// is a copy of bash (a program that never dispatches on its own name: the box's sleep is a multi-call binary that does — renamed
+// «chrome» it exited at once), blocked in `read` on a pipe this suite holds; every child here is ended by its own handle.
+console.log('— ④n B-079b N5b: on a pod a same-host lock written before this start is stale (files only, the decoy untouched) unless a live holder names the folder; a lock of this start kept; the clone: running unless provably another folder');
 {
   const HOST = os.hostname(), SN = ['SingletonLock', 'SingletonSocket', 'SingletonCookie'];
   const nlines = [];
   const nlog = { log: (...a) => nlines.push(a.join(' ')), warn: (...a) => nlines.push('WARN ' + a.join(' ')), error() { } };
+  const kids = [];   // r6936 (a): every child of these legs, ended by its OWN handle and taken out of the exit cleanup's set
+  const endKid = (c) => { if (!c) return; spawned.delete(c); if (c.exitCode === null && c.signalCode === null) { try { c.kill('SIGKILL'); } catch { } } };
+  const cmdOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8'); } catch { return ''; } };
+  const formed = async (c, needle) => { for (let i = 0; i < 150; i++) { if (c.exitCode !== null || c.signalCode !== null) return false; if (cmdOf(c.pid).includes(needle)) return true; await sleep(20); } return false; };   // the child's own command line, read: a fact, never a sleep
   // the DECOY: a live process whose executable's base name is «chrome» (Chromium's IsChromeProcess compares that basename) — a copy
-  // of a small program, never a browser
+  // of bash (r6941), never a browser; its command line names no folder
   const dDir = path.join(ROOT, 'n5b-decoy'); fs.mkdirSync(dDir, { recursive: true });
-  const sleepBin = ['/usr/bin/sleep', '/bin/sleep'].find((x) => fs.existsSync(x));
-  const decoyExe = path.join(dDir, 'chrome'); fs.copyFileSync(sleepBin, decoyExe); fs.chmodSync(decoyExe, 0o755);
-  const decoy = spawn(decoyExe, ['600'], { stdio: 'ignore' }); spawned.add(decoy.pid);
-  await sleep(150);
-  const startOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };
-  const decoyStart = startOf(decoy.pid), decoyBase = (() => { try { return path.basename(fs.readlinkSync(`/proc/${decoy.pid}/exe`)); } catch { return null; } })();
+  const bashBin = ['/bin/bash', '/usr/bin/bash'].find((x) => fs.existsSync(x)) || null;
+  const decoyExe = path.join(dDir, 'chrome');
+  if (bashBin) { fs.copyFileSync(bashBin, decoyExe); fs.chmodSync(decoyExe, 0o755); }
+  const decoy = bashBin ? spawn(decoyExe, ['-c', 'read -t 600 _'], { stdio: ['pipe', 'ignore', 'ignore'] }) : null;
+  if (decoy) { spawned.add(decoy); kids.push(decoy); decoy.on('error', () => { }); }
+  const decoyFormed = decoy ? await formed(decoy, 'read -t 600') : false;
+  const decoyPid = decoy ? decoy.pid : 0;
+  const startOf = (pid) => procStart(pid);
+  const decoyStart = decoyFormed ? startOf(decoyPid) : null, decoyBase = decoyFormed ? (() => { try { return path.basename(fs.readlinkSync(`/proc/${decoyPid}/exe`)); } catch { return null; } })() : null;
   const T = Date.now();   // the PLANTED pod start
-  const plantAt = (dir, atMs) => { for (const n of SN) { try { fs.unlinkSync(path.join(dir, n)); } catch { } } fs.symlinkSync(`${HOST}-${decoy.pid}`, path.join(dir, 'SingletonLock')); fs.symlinkSync('/tmp/n5b-gone/SingletonSocket', path.join(dir, 'SingletonSocket')); fs.symlinkSync('n5b-cookie', path.join(dir, 'SingletonCookie')); fs.lutimesSync(path.join(dir, 'SingletonLock'), atMs / 1000, atMs / 1000); };
+  const lockTo = (dir, pid, atMs = null) => { for (const n of SN) { try { fs.unlinkSync(path.join(dir, n)); } catch { } } fs.symlinkSync(`${HOST}-${pid}`, path.join(dir, 'SingletonLock')); if (atMs != null) fs.lutimesSync(path.join(dir, 'SingletonLock'), atMs / 1000, atMs / 1000); };
+  const plantAt = (dir, atMs) => { lockTo(dir, decoyPid, atMs); fs.symlinkSync('/tmp/n5b-gone/SingletonSocket', path.join(dir, 'SingletonSocket')); fs.symlinkSync('n5b-cookie', path.join(dir, 'SingletonCookie')); };
   const left = (dir) => SN.filter((n) => { try { fs.lstatSync(path.join(dir, n)); return true; } catch { return false; } });
   const lockOf = (dir) => { try { return fs.readlinkSync(path.join(dir, 'SingletonLock')); } catch { return null; } };
-  const decoyUntouched = () => { try { process.kill(decoy.pid, 0); } catch { return false; } return startOf(decoy.pid) === decoyStart; };
-  // (a) PURE — the verdict's new row, and every row unchanged with no pod start
+  const decoyUntouched = () => !!decoy && decoy.exitCode === null && decoy.signalCode === null && startOf(decoyPid) === decoyStart;   // its handle and its start read again — never a signal
+  const clearDir = (dir) => { for (const n of SN) { try { fs.rmSync(path.join(dir, n), { force: true }); } catch { } } };
+  // (a) PURE — the verdict's rows: the pod rule, and r6936's «a live holder that names this folder is of this start whatever the times say»
   {
     const D = '/h/.agent-browser/vs-bp-0000n5b1', live = { pid: 77, alive: true, cmdline: 'chrome\u0000--type=renderer', dirs: [], starttime: 9 };
     const V = (x) => B.profileLockVerdict({ hostname: HOST, dir: D, holder: live, ...x });
+    const old = { host: HOST, pid: 77, writtenMs: T - 60e3 };
+    const kept = (k) => (k === 'stale-previous-start' ? 'stale' : 'kept');
     const rows = [
-      [V({ lock: { host: HOST, pid: 77, writtenMs: T - 60e3 }, podStartMs: T }).kind, 'stale-previous-start', 'on a pod: a same-host lock written BEFORE this start (its pid a live stranger of this start)'],
+      [V({ lock: old, podStartMs: T }).kind, 'stale-previous-start', 'on a pod: a same-host lock written BEFORE this start (its pid a live stranger of this start, naming no folder)'],
+      [V({ lock: old, podStartMs: T, holder: { ...live, cmdline: 'chrome\u0000--user-data-dir=/h/other', dirs: ['/h/other'] } }).kind, 'stale-previous-start', 'r6936: a live holder that names ANOTHER folder (absolute): stale'],
+      [kept(V({ lock: old, podStartMs: T, holder: { ...live, cmdline: `chrome\u0000--user-data-dir=${D}`, dirs: [D] } }).kind), 'kept', 'r6936 MUST 1: a LIVE holder NAMING this folder, the lock «written before» the start (a server clock behind, a stepped node clock): never stale'],
+      [kept(V({ lock: old, podStartMs: T, holder: { ...live, cmdline: 'chrome\u0000--user-data-dir=vs-bp-0000n5b1', dirs: ['vs-bp-0000n5b1'] } }).kind), 'kept', 'r6936: a live holder whose value is not absolute (relative to a cwd nobody read): a doubt — not stale'],
+      [kept(V({ lock: old, podStartMs: T, holder: { ...live, cmdline: 'chrome\u0000--user-data-dir=/link/vs-bp-0000n5b1', dirs: ['/link/vs-bp-0000n5b1'], namesDir: true } }).kind), 'kept', 'r6936: the keeper\'s real-path compare says «this folder» (another spelling): not stale'],
+      [kept(V({ lock: old, podStartMs: T, holder: { pid: 77, alive: true, cmdline: null } }).kind), 'kept', 'r6936: a live holder whose command line cannot be read: a doubt — not stale'],
+      [V({ lock: { host: HOST, pid: 77, writtenMs: T }, podStartMs: T }).kind, 'free', 'r6936: EQUAL times are not «before» (the ladder: a stranger ⇒ free)'],
       [V({ lock: { host: HOST, pid: 77, writtenMs: T + 1 }, podStartMs: T }).kind, 'free', 'on a pod: a lock written AFTER this start — the ladder as before (here: its pid names no folder ⇒ free)'],
-      [V({ lock: { host: HOST, pid: 77, writtenMs: T - 60e3 }, podStartMs: null }).kind, 'free', 'off a pod (no start): the release\'s verdict'],
+      [V({ lock: old, podStartMs: null }).kind, 'free', 'off a pod (no start): the release\'s verdict'],
       [V({ lock: { host: 'pod-old', pid: 77, writtenMs: T - 60e3 }, podStartMs: T, holder: { pid: 77, alive: false }, launchHosts: ['pod-old'] }).kind, 'stale-previous-host', 'another host: the previous-host rule, unchanged'],
       [V({ lock: { host: HOST, pid: 77 }, podStartMs: T }).kind, 'free', 'a lock with no written time (unread): the ladder as before'],
     ];
     const bad = rows.filter(([got, want]) => got !== want);
-    ok(!bad.length, `④n (a) the verdict: ${rows.length} rows — a same-host lock written before this pod's start is «stale-previous-start»; after it, off a pod, another host, no time: as before`, bad.map(([g, w, n]) => `${n}: ${g} ≠ ${w}`));
-    const sv = V({ lock: { host: HOST, pid: 77, writtenMs: T - 60e3 }, podStartMs: T });
+    ok(!bad.length, `④n (a) the verdict: ${rows.length} rows — before this pod's start and no live holder of this folder: «stale-previous-start»; a live holder naming it (any spelling, a doubt), equal times, after it, off a pod, another host, no time: as before`, bad.map(([g, w, n]) => `${n}: ${g} ≠ ${w}`));
+    const sv = V({ lock: old, podStartMs: T });
     ok(sv.step === 'pod-start' && sv.pid === 77 && /written before this pod started/.test(sv.why) && /SingletonLock/.test(sv.why), '④n (a) …its words name the lock, this machine and «written before this pod started»', sv);
+    const rf = B.profileLockedRefusal({ label: 'W', dir: D, verdict: { ...sv, kind: 'stale-start-unremovable', removeError: 'EACCES' } });
+    ok(/a browser of this machine's previous start \(pid 77 then\)/.test(rf.error) && /rm -f '\/h\/\.agent-browser\/vs-bp-0000n5b1\/SingletonLock'/.test(rf.error) && !/previous name/.test(rf.error), '④n (a) r6936 (b): a removal that fails has its OWN refusal — «a browser of this machine\'s previous start», the same one step, never «this machine\'s previous name»', rf.error);
   }
-  const DATA_N = path.join(ROOT, 'data-n5b'), DATA_O = path.join(ROOT, 'data-n5b-off'); fs.mkdirSync(DATA_N, { recursive: true }); fs.mkdirSync(DATA_O, { recursive: true });
+  const DATA_N = path.join(ROOT, 'data-n5b'), DATA_O = path.join(ROOT, 'data-n5b-off'), DATA_NP = path.join(ROOT, 'data-n5b-nopod');
+  for (const d of [DATA_N, DATA_O, DATA_NP]) fs.mkdirSync(d, { recursive: true });
   const kN = mkKeeper(K, { dataDir: DATA_N, log: nlog, podStartMs: T }), kO = mkKeeper(K, { dataDir: DATA_O, log: nlog, podStartMs: null });
+  const extra = [];
   try {
-    ok(decoyBase === 'chrome' && !!decoyStart, `④n premise: the decoy is alive and its executable's base name is «chrome» (${decoyBase}, start ${decoyStart})`);
+    // the premise: a copy that cannot form is red, as it was (r6941) — and nothing behind it is read as if it had
+    ok(decoyFormed && decoyBase === 'chrome' && !!decoyStart, `④n premise: the decoy is alive and its executable's base name is «chrome» (${decoyBase}, start ${decoyStart}; a copy of ${bashBin || 'no bash found'})`);
+    if (!decoyFormed) throw new Error('the decoy did not form — the legs behind it are not read');
     // (b) ON A POD, a profile folder INSIDE a product root (~/.agent-browser): the old lock removed, the decoy untouched, launched
     const pIn = kN.createProfile({ label: 'N5b in' });
     plantAt(pIn.dir, T - 3600e3);
@@ -1543,40 +1575,86 @@ console.log('— ④n B-079b N5b: on a pod a same-host lock written before this 
     const eIn = await threw(() => kN.attach({ profileId: pIn.id, browserKey: KA, sessionId: 'sess-1' }));
     const saidIn = nlines.slice(n0).find((l) => /written before this pod started/.test(l)) || '';
     ok(!eIn && logOf('launches.log').length === L0 + 1 && left(pIn.dir).length === 0 && decoyUntouched(), `④n (b) ON A POD, inside a product root: a same-host lock written before this start is REMOVED (${left(pIn.dir).length} Singleton files left), launched, the decoy at its pid alive and the same process (nothing signalled)`, { err: eIn && eIn.message, left: left(pIn.dir), decoy: decoyUntouched() });
-    ok(/SingletonLock, SingletonSocket, SingletonCookie removed/.test(saidIn) && /nothing signalled/.test(saidIn), '④n (b) …said in the journal: what was removed, nothing signalled', saidIn);
+    ok(/SingletonLock, SingletonSocket, SingletonCookie removed/.test(saidIn) && /nothing signalled/.test(saidIn) && saidIn.includes(path.basename(pIn.dir)) && !saidIn.includes(pIn.dir), '④n (b) …said in the journal: what was removed, nothing signalled — the folder by its last part, never the whole home path (r6936 (b))', saidIn);
     await kN.stop(pIn.id, { why: 'user' });
+    // (b) RED (r6936 (c)): a copy of the verdict WITHOUT the pod-start branch, the keeper on it, the same scene — the old lock is LEFT
+    {
+      const bsrc = fs.readFileSync(path.join(REPO, 'src/browser-profiles.js'), 'utf8');
+      const noPod = editAnchor(bsrc, '  if (!ofThisStart && podStartMs != null', '  if (false && podStartMs != null', 'src/browser-profiles.js');
+      const ksrc0 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+      const kNoPod = editAnchor(ksrc0, "const B = require('../browser-profiles.js');", `const B = require(${JSON.stringify(M.write('src/browser-profiles.js', noPod, 'n5b-no-pod-branch'))});`, 'src/server/browser-keeper.js');
+      const kNP = mkKeeper(M.load('src/server/browser-keeper.js', kNoPod, 'n5b-no-pod-branch'), { dataDir: DATA_NP, log: nlog, podStartMs: T }); extra.push(kNP);
+      const pNP = kNP.createProfile({ label: 'N5b no pod rule' });
+      plantAt(pNP.dir, T - 3600e3);
+      await kNP.attach({ profileId: pNP.id, browserKey: KA, sessionId: 'sess-1' }).catch(() => null);
+      ok(noPod !== bsrc && lockOf(pNP.dir) === `${HOST}-${decoyPid}` && decoyUntouched(), '④n (b) RED (a copy without the pod-start branch, on a pod): the old lock is LEFT naming the decoy — leg (b) can fail', { lock: lockOf(pNP.dir) });
+      await kNP.stop(pNP.id, { why: 'user' }).catch(() => null); clearDir(pNP.dir);
+    }
     // (c) a lock written AT or AFTER this start is a live browser's of this start: never touched by the rule (the ladder as before)
     plantAt(pIn.dir, T + 5000);
     await kN.attach({ profileId: pIn.id, browserKey: KA, sessionId: 'sess-1' }).catch(() => null);
-    ok(lockOf(pIn.dir) === `${HOST}-${decoy.pid}` && decoyUntouched(), '④n (c) a lock written after this pod\'s start is KEPT (the rule never touches it) and the decoy is untouched', { lock: lockOf(pIn.dir) });
+    ok(lockOf(pIn.dir) === `${HOST}-${decoyPid}` && decoyUntouched(), '④n (c) a lock written after this pod\'s start is KEPT (the rule never touches it) and the decoy is untouched', { lock: lockOf(pIn.dir) });
     await kN.stop(pIn.id, { why: 'user' }).catch(() => null);
-    for (const n of SN) { try { fs.unlinkSync(path.join(pIn.dir, n)); } catch { } }
+    clearDir(pIn.dir);
+    // (c2) r6936 (c): an entry that is a REGULAR FILE is left (the removal takes symlinks only); the lock goes and the launch goes on
+    plantAt(pIn.dir, T - 3600e3);
+    fs.unlinkSync(path.join(pIn.dir, 'SingletonSocket')); fs.writeFileSync(path.join(pIn.dir, 'SingletonSocket'), 'n5b-regular');
+    const L1 = logOf('launches.log').length;
+    const eReg = await threw(() => kN.attach({ profileId: pIn.id, browserKey: KA, sessionId: 'sess-1' }));
+    const regLeft = (() => { try { const s = fs.lstatSync(path.join(pIn.dir, 'SingletonSocket')); return s.isFile() && fs.readFileSync(path.join(pIn.dir, 'SingletonSocket'), 'utf8') === 'n5b-regular'; } catch { return false; } })();
+    ok(!eReg && regLeft && !left(pIn.dir).includes('SingletonLock') && logOf('launches.log').length === L1 + 1, '④n (c2) a Singleton entry that is a REGULAR FILE is left as it was; the old lock removed and the launch goes on', { err: eReg && eReg.message, left: left(pIn.dir), regLeft });
+    await kN.stop(pIn.id, { why: 'user' }).catch(() => null);
+    clearDir(pIn.dir);
+    // (c3) r6936 (c): THE POST-CHECK — a lock that cannot be removed (the folder read-only for this uid) is REFUSED with its own words
+    if (!(process.getuid && process.getuid() === 0)) {
+      plantAt(pIn.dir, T - 3600e3);
+      fs.chmodSync(pIn.dir, 0o555);
+      let eRO = null; try { eRO = await threw(() => kN.attach({ profileId: pIn.id, browserKey: KA, sessionId: 'sess-1' })); } finally { fs.chmodSync(pIn.dir, 0o700); }
+      ok(eRO && eRO.code === 'profile_locked' && /a browser of this machine's previous start/.test(eRO.message) && /rm -f '/.test(eRO.message) && !/previous name/.test(eRO.message) && lockOf(pIn.dir) === `${HOST}-${decoyPid}` && decoyUntouched(), '④n (c3) THE POST-CHECK: a lock of the previous start that cannot be removed (a read-only folder) is REFUSED by name — «a browser of this machine\'s previous start», the one step — never a launch into it', eRO && { code: eRO.code, msg: eRO.message });
+      clearDir(pIn.dir);
+    }
     // (d) RED: OFF A POD (no start — the release's ladder): the same old lock is «free», LEFT on disk naming the decoy — the pid
     // Chromium's own rule would take for a process of its own and end
     const pOff = kO.createProfile({ label: 'N5b off' });
     plantAt(pOff.dir, T - 3600e3);
     await kO.attach({ profileId: pOff.id, browserKey: KA, sessionId: 'sess-1' }).catch(() => null);
-    ok(lockOf(pOff.dir) === `${HOST}-${decoy.pid}` && left(pOff.dir).includes('SingletonLock') && decoyUntouched(), '④n (d) RED (no pod start — the release\'s verdict): the old lock is LEFT naming the decoy — the target of Chromium\'s same-name rule', { lock: lockOf(pOff.dir) });
+    ok(lockOf(pOff.dir) === `${HOST}-${decoyPid}` && left(pOff.dir).includes('SingletonLock') && decoyUntouched(), '④n (d) RED (no pod start — the release\'s verdict): the old lock is LEFT naming the decoy — the target of Chromium\'s same-name rule', { lock: lockOf(pOff.dir) });
     await kO.stop(pOff.id, { why: 'user' }).catch(() => null);
-    // (e) (C) THE CLONE's SOURCE CHECK — everywhere: a same-host lock whose live pid names NOT the source's folder is no browser of it
-    plantAt(pIn.dir, T + 5000); plantAt(pOff.dir, T + 5000);
-    ok(kN._cloneHolderAlive(kN.profile(pIn.id)) === false && kO._cloneHolderAlive(kO.profile(pOff.id)) === false, '④n (e) the clone\'s source check: a same-host lock whose live pid does not name the folder is NOT a running source — on a pod and off it (r6800: the one case that now differs off a pod)');
-    const hp = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)', '--', `--user-data-dir=${pOff.dir}`], { stdio: 'ignore' }); spawned.add(hp.pid);
-    await sleep(200);
-    for (const n of SN) { try { fs.unlinkSync(path.join(pOff.dir, n)); } catch { } }
-    fs.symlinkSync(`${HOST}-${hp.pid}`, path.join(pOff.dir, 'SingletonLock'));
-    ok(kO._cloneHolderAlive(kO.profile(pOff.id)) === true, '④n (e) CONTROL: a live holder whose command line NAMES the folder is still a running source');
-    try { process.kill(hp.pid, 'SIGKILL'); } catch { }
-    plantAt(pOff.dir, T + 5000);
+    clearDir(pOff.dir);
+    // (e) THE CLONE's SOURCE CHECK (r6936): the clock decides nothing; a live holder counts as running unless its command line PROVABLY
+    // names another folder — each spelling a holder of its own (a node process blocked on a timer, its command line read before use)
+    const holderOn = async (dirArg, opts = {}) => { const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)', '--', `--user-data-dir=${dirArg}`], { stdio: 'ignore', ...opts }); spawned.add(c); kids.push(c); c.on('error', () => { }); return (await formed(c, `--user-data-dir=${dirArg}`)) ? c : null; };
+    const other = path.join(ROOT, 'n5b-other-folder'); fs.mkdirSync(other, { recursive: true });
+    const lnk = path.join(ROOT, 'n5b-link'); try { fs.symlinkSync(path.dirname(pOff.dir), lnk); } catch { }
+    const hName = await holderOn(pIn.dir), hRel = await holderOn(path.basename(pOff.dir), { cwd: path.dirname(pOff.dir) }), hLnk = await holderOn(path.join(lnk, path.basename(pOff.dir))), hOther = await holderOn(other);
+    ok(!!(hName && hRel && hLnk && hOther), '④n (e) premise: the four holders formed, each command line read (the folder by name; relative; through a link; another folder)');
     const ksrcN = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-    const NEEDLE = "    const ps = podStartMs();\n    if (ps != null && l.writtenMs != null && Number(l.writtenMs) < Number(ps)) return false;\n    const h = (F.lockHolderFacts(p.dir) || {}).holder;\n    return !!(h && h.alive && (h.cmdline == null || (h.dirs || []).some((d) => B.sameDir(d, p.dir))));\n";
-    const hostPid = editAnchor(ksrcN, NEEDLE, "    return F.pidAlive(l.pid);   // the release's: host and pid alone\n", 'src/server/browser-keeper.js');
-    const kR = mkKeeper(M.load('src/server/browser-keeper.js', hostPid, 'n5b-clone-host-pid'), { dataDir: DATA_O, log: nlog, podStartMs: null });
-    ok(hostPid !== ksrcN && kR._cloneHolderAlive(kR.profile(pOff.id)) === true, '④n (e) RED (the release\'s check, host and pid alone, an anchored copy): the stranger at the old number reads as a running source — the clone refused for nothing');
-    kR.shutdown();
+    const ALIVE = '    const h = f.holder;\n    if (!h || !h.alive) return false;\n';
+    // (e1) MUST 1: on a pod, a live holder NAMING the folder with its lock written BEFORE the start is a running source
+    lockTo(pIn.dir, hName.pid, T - 3600e3);
+    ok(kN._cloneHolderAlive(kN.profile(pIn.id)) === true, '④n (e1) the clock decides nothing: on a pod, a live holder that names the folder, its lock «written before» the start, is a RUNNING source');
+    const clockCut = editAnchor(ksrcN, ALIVE, "    { const ps = podStartMs(); if (ps != null && l.writtenMs != null && Number(l.writtenMs) < Number(ps)) return false; }   // CONTROL: r6800's clock shortcut\n" + ALIVE, 'src/server/browser-keeper.js');
+    const kC = mkKeeper(M.load('src/server/browser-keeper.js', clockCut, 'n5b-clone-clock'), { dataDir: DATA_N, log: nlog, podStartMs: T }); extra.push(kC);
+    ok(clockCut !== ksrcN && kC._cloneHolderAlive(kC.profile(pIn.id)) === false, '④n (e1) RED (r6800\'s clock shortcut, an anchored copy): the same live holder reads «not running» — the clone would copy a profile in use');
+    clearDir(pIn.dir);
+    // (e2) MUST 2: off a pod, each spelling of the source's folder is a running source; another folder is not; no value at all is running
+    const at = (c) => { lockTo(pOff.dir, c.pid); return kO._cloneHolderAlive(kO.profile(pOff.id)); };
+    const spell = { relative: at(hRel), link: at(hLnk), noValue: (lockTo(pOff.dir, decoyPid), kO._cloneHolderAlive(kO.profile(pOff.id))), other: at(hOther) };
+    ok(spell.relative === true && spell.link === true && spell.noValue === true && spell.other === false, '④n (e2) a live holder is RUNNING unless provably another folder: a relative spelling, a path through a link, no value at all — running; an absolute other folder — not running', spell);
+    const textCut = editAnchor(ksrcN, '    const provablyOther = ds.length > 0 && ds.every((d) => String(d).startsWith(\'/\') && !B.sameDir(d, p.dir) && F.sameRealDir(d, p.dir) === false);', '    const provablyOther = !ds.some((d) => B.sameDir(d, p.dir));   // CONTROL: the text compare alone', 'src/server/browser-keeper.js');
+    const kT = mkKeeper(M.load('src/server/browser-keeper.js', textCut, 'n5b-clone-text'), { dataDir: DATA_O, log: nlog, podStartMs: null }); extra.push(kT);
+    const atT = (c) => { lockTo(pOff.dir, c.pid); return kT._cloneHolderAlive(kT.profile(pOff.id)); };
+    const tRel = atT(hRel), tLnk = atT(hLnk);
+    ok(textCut !== ksrcN && tRel === false && tLnk === false, '④n (e2) RED (the text compare alone — r6800\'s, an anchored copy): the relative and the linked spelling read «not running» — a torn copy of a signed-in profile', { relative: tRel, link: tLnk });
+    const hostPid = editAnchor(ksrcN, '    const provablyOther = ds.length > 0', '    const provablyOther = false && ds.length > 0', 'src/server/browser-keeper.js');
+    const kR = mkKeeper(M.load('src/server/browser-keeper.js', hostPid, 'n5b-clone-host-pid'), { dataDir: DATA_O, log: nlog, podStartMs: null }); extra.push(kR);
+    lockTo(pOff.dir, hOther.pid);
+    ok(hostPid !== ksrcN && kR._cloneHolderAlive(kR.profile(pOff.id)) === true, '④n (e2) RED (the release\'s check, host and pid alone, an anchored copy): a holder that provably names another folder reads as a running source — the clone refused for nothing');
+    clearDir(pOff.dir);
   } catch (err) { ok(false, '④n the N5b legs threw', err && (err.stack || err.message)); }
   finally {
-    try { process.kill(decoy.pid, 'SIGKILL'); } catch { }
+    for (const c of kids) endKid(c);   // r6936 (a): each by its own handle; none is left for the exit cleanup to signal again
+    for (const k of extra) { try { k.shutdown(); } catch { } }
     for (const k of [kN, kO]) { try { for (const p of k.list().profiles) await k.stop(p.id).catch(() => { }); } catch { } k.shutdown(); }
   }
 }
