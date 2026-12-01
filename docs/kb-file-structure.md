@@ -18611,7 +18611,7 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
 - scripts/test-fleet-release-plan.mjs (fast): the record, the decision's order, each answer, the act's bytes, the renderer, PURE.
 - scripts/test-fleet-release-rights.mjs (fast): the rights clause by clause over the renderer and the standing files; every
   planted widening is red.
-- scripts/test-fleet-releaser.mjs (heavy): the script in process against a stand-in API on the loopback.
+- scripts/test-fleet-releaser.mjs (heavy): the script in process against a stand-in API on the loopback. Its §8 (r7112) runs the script's OWN https transport (no seam) at a closed loopback port and at a port closed before any secure connection: «not left», the place given back.
 - No lane, gate or suite calls a cluster.
 
 ### src/server/sign-in-notice.js — THE SIGN-IN NOTICE (B-1bdf unit 1, lane bl-windows, 主开发 r6856; the cure round r6943)

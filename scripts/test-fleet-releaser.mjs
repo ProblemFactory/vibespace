@@ -13,8 +13,13 @@
 //    unreadable — no act; the log's own words.
 // §6 the token read fresh at each act; the log: a line for an ACT only, a COUNT a minute for the refused (r6845 (d)); no line
 //    carries the token, a path, a body or a request's words.
+// §8 (主开发 r7112) THE PRODUCTION TRANSPORT's OWN WORD: the script's default https transport (no seam handed) dials a closed
+//    loopback port, and a port that takes the TCP connection and closes it before any secure connection: «not left» both —
+//    closed, «not sent», the place given back under a ceiling of one. RED: a copy marking the connection when the socket is
+//    handed out (not when the secure connection stands) keeps the place. The CA is the runtime's own public root (a real PEM).
 import http from 'node:http';
 import net from 'node:net';
+import tls from 'node:tls';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -73,11 +78,13 @@ const httpTransport = ({ host, port, method, path: p, headers, body, timeoutMs }
   req.on('timeout', () => { req.destroy(); end(null); }); req.on('error', () => end(null)); req.end(body);
 });
 
+/** r7112: hand `transport: PRODUCTION` to run the script's OWN default transport (none handed to it) */
+const PRODUCTION = Symbol('the script\'s own transport');
 /** ONE service in process: its files in memory (a missing one throws), its clock injected, its log captured */
 async function service({ files = {}, env = { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(API_PORT) }, opts = {}, create = createReleaser, transport = httpTransport } = {}) {
   const fs0 = { '/etc/release-record/record.json': recordOf(), '/var/run/releaser/token': TOKEN1, '/var/run/releaser/ca.crt': 'a-ca-placeholder', ...files };
   const lines = [];
-  const r = create({ env, opts: { actMs: 400, headersMs: 300, bodyMs: 300, ...opts }, readFile: async (f) => { if (fs0[f] === undefined || fs0[f] === null) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return Buffer.from(typeof fs0[f] === 'function' ? await fs0[f]() : fs0[f]); }, now: () => clock, transport, log: (l) => lines.push(l), crypto });
+  const r = create({ env, opts: { actMs: 400, headersMs: 300, bodyMs: 300, ...opts }, readFile: async (f) => { if (fs0[f] === undefined || fs0[f] === null) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return Buffer.from(typeof fs0[f] === 'function' ? await fs0[f]() : fs0[f]); }, now: () => clock, ...(transport === PRODUCTION ? {} : { transport }), log: (l) => lines.push(l), crypto });
   const port = await listen(r.server);
   closeAll.push(() => r.server.close());
   return { r, port, fs: fs0, lines };
@@ -386,6 +393,46 @@ console.log('§7 THE FOLLOW (r6930 F3 / F5): one act in flight a row, the deadli
     const other = await raw(S.port, [part], { waitMs: 400, localAddress: '127.0.0.3' });
     ok(cutEarly === 2 && other.closedAt === null && S.r.server.maxConnections === 64, 'r6930 F3: one source holds at most 4 open connections (the fifth and sixth are cut at once); another source is still taken; the server\'s own bound is 64', { cutEarly, other: other.closedAt, max: S.r.server.maxConnections });
   }
+}
+
+console.log('§8 THE PRODUCTION TRANSPORT\'s OWN WORD (主开发 r7112): the script\'s default https transport at the loopback');
+{
+  // a port that answers nothing: listened on, then closed (the runtime refuses a connection to it)
+  const closedPort = await (async () => { const s0 = net.createServer(); const p0 = await listen(s0); await new Promise((r) => s0.close(r)); return p0; })();
+  // a port that takes the TCP connection and closes it before any secure connection stands — it counts what dialled it
+  let dialled = 0;
+  const tcpOnly = net.createServer((sock) => { dialled++; sock.destroy(); });
+  const TCP_PORT = await listen(tcpOnly); closeAll.push(() => tcpOnly.close()); tcpOnly.unref();
+  const ROOT = tls.rootCertificates[0];   // the runtime's own public root, a real PEM: no bad authority file can stand in for the refusal
+  const rec1 = recordOf({ rate: { n: 1, minutes: 10 } });
+  /** two asks under a ceiling of one through ONE service on the script's own transport (or a copy's); the minute's counts */
+  const twoAsks = async (port, create = createReleaser) => {
+    const S = await service({ files: { '/etc/release-record/record.json': rec1, '/var/run/releaser/ca.crt': ROOT }, env: { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(port) }, transport: PRODUCTION, create });
+    clock += 10; const first = await post(S.port, ask('ada')); clock += 1;
+    const second = await post(S.port, ask('bob'));
+    clock += 61000; await post(S.port, 'x');
+    return { first: reply(first), second: reply(second), lines: S.lines };
+  };
+  const CLOSED = { state: 'refused', code: 'closed' };
+  const refused = await twoAsks(closedPort);
+  ok(same(refused.first, CLOSED) && same(refused.second, CLOSED) && refused.lines.some((l) => / not sent 2$/.test(l)),
+    'r7112: the PRODUCTION transport at a CLOSED loopback port says «not left» — closed, counted «not sent», nothing unknown; under a ceiling of one the next row is TRIED too (never «held»)', refused);
+  dialled = 0;
+  const reset = await twoAsks(TCP_PORT);
+  ok(dialled === 2 && same(reset.first, CLOSED) && same(reset.second, CLOSED) && reset.lines.some((l) => / not sent 2$/.test(l)),
+    'r7112: the PRODUCTION transport DIALS (the stand-in counted both asks) a port that closes before any secure connection stands — «not left», the place given back', { dialled, reset });
+  // THE RED: the mark set when the socket is handed out, not when the secure connection stands (the word read from that mark)
+  const socketMark = await mutantScript([
+    ["    req.on('socket', (sock) => { sock.once('secureConnect', () => { connected = true; }); });\n", "    req.on('socket', () => { connected = true; });\n"],
+    ['left: Number.isInteger(status) || (connected && written) })', 'left: Number.isInteger(status) || connected })'],
+  ], 'the mark at the socket, not the secure connection');
+  const kept = await twoAsks(closedPort, socketMark);
+  ok(same(kept.first, { state: 'maybe' }) && same(kept.second, { state: 'held' }),
+    'RED (r7112): a copy marking the connection when the socket is handed out, not when the secure connection stands — the closed port reads «maybe» and keeps the place: the next row «held»', kept);
+  // A MEASURE, not a leg: the secure-connection mark ALONE dropped (the word read from the write's finish only)
+  const writeOnly = await mutantScript([['left: Number.isInteger(status) || (connected && written) })', 'left: Number.isInteger(status) || written })']], 'the write alone');
+  const m1 = await twoAsks(closedPort, writeOnly), m2 = await twoAsks(TCP_PORT, writeOnly);
+  console.log(`  · measure (not a leg): the secure-connection mark alone dropped — closed port: ${JSON.stringify([m1.first, m1.second])}; closed before TLS: ${JSON.stringify([m2.first, m2.second])}`);
 }
 
 for (const c of closeAll) { try { c(); } catch { /* closed */ } }
