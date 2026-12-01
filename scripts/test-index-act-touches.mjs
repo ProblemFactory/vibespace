@@ -81,17 +81,22 @@ async function seed(w, accounts) {
   await w.ix.fold(); await w.ix.journalDurable();   // the index written whole, its journal folded: the hub's files at rest
 }
 const stop = (w) => { try { w.e.stop(); } catch { } try { w.e.store.close?.(); } catch { } };
-/** ONE act under the tap and the store's counters: what it touched whole, what it wrote, its answer */
+/** ONE act under the tap and the store's counters: what it touched whole, what it wrote by its answer — and, once the index's
+ *  own durable() has waited for every write the act OWES (a paced act's whole write lands after its answer: setGrain's), what
+ *  it owed in all (`fullOwed`, `writesOwed`) */
 async function measure(w, act) {
   const n0 = w.named.length, f0 = w.ix.flushStats();
-  let reply; try { reply = await act(); } catch (err) { reply = { threw: (err && err.message) || String(err) }; }
+  let reply; try { reply = await act(); } catch (err) { reply = { threw: (err && err.message) || String(err), code: (err && err.code) || null, status: (err && err.status) || null }; }
   const f1 = w.ix.flushStats();
-  return { reply, named: w.named.slice(n0), full: f1.full - f0.full, incremental: f1.incremental - f0.incremental, writes: f1.writes - f0.writes, journaled: (f1.journaled || 0) - (f0.journaled || 0), bursts: (f1.bursts || 0) - (f0.bursts || 0) };
+  try { await w.ix.durable(); } catch { }
+  const f2 = w.ix.flushStats();
+  return { reply, named: w.named.slice(n0), full: f1.full - f0.full, incremental: f1.incremental - f0.incremental, writes: f1.writes - f0.writes, journaled: (f1.journaled || 0) - (f0.journaled || 0), bursts: (f1.bursts || 0) - (f0.bursts || 0),
+    fullOwed: f2.full - f0.full, writesOwed: f2.writes - f0.writes };
 }
 const strip = (row) => { const o = {}; for (const k of Object.keys(row || {}).sort()) if (!k.startsWith('_')) o[k] = row[k]; return o; };
 const rowsOf = (map, id) => J(Object.keys(map).filter((k) => map[k] && map[k].adapterId === id).sort().map((k) => [k, strip(map[k])]));
 const filterKeys = (w) => Object.keys(w.ix.table('filters') || {}).sort();
-const said = (m) => `${m.named.length} whole touch(es)${m.named.length ? ` — ${m.named.join(' | ')}` : ''}; index.json laid out whole ${m.full}, written ${m.writes}; ${m.journaled} row(s) journaled`;
+const said = (m) => `${m.named.length} whole touch(es)${m.named.length ? ` — ${m.named.join(' | ')}` : ''}; index.json laid out whole ${m.full} by the answer (${m.fullOwed} once every owed write landed), written ${m.writes} (${m.writesOwed}); ${m.journaled} row(s) journaled`;
 const same = (a, b) => J(a) === J(b);
 
 console.log('\n§1 (a) setGrain: a filter its grain minted, referenced no more, goes — the check reads the store\'s rows, read-only');
@@ -108,9 +113,9 @@ async function grainLeg(E, tag) {
 }
 {
   const g = await grainLeg(ENG, 'grain'), gr = await grainLeg(REL_ACCESS, 'grain-red');
-  ok(g.set && g.reply && g.reply.ok !== false && g.minted.length >= 1 && g.gone.length >= 1 && g.otherSame && g.named.length === 0 && g.full === 0,
+  ok(g.set && g.reply && g.reply.ok !== false && g.minted.length >= 1 && g.gone.length >= 1 && g.otherSame && g.named.length === 0 && g.full === 0 && g.fullOwed === 0,
     `(a) setGrain's cleanup: the filter its grain minted (${g.minted.join(', ')}) left with its last watcher — ${said(g)}; the other account's rows untouched`, g);
-  ok(gr.named.length >= 1 && gr.full >= 1, `(a) RED CONTROL: the release's filterReferenced (the view's whole map) — ${said(gr)}`, gr);
+  ok(gr.named.length >= 1 && gr.fullOwed >= 1, `(a) RED CONTROL: the release's filterReferenced (the view's whole map) — ${said(gr)}`, gr);
   ok(same(g.reply, gr.reply) && same(g.gone, gr.gone), '(a) the same answer and the same filters deleted as the release\'s road', { tree: g.reply, release: gr.reply, gone: [g.gone, gr.gone] });
 }
 
@@ -128,9 +133,9 @@ async function ruleLeg(E, tag) {
 }
 {
   const b = await ruleLeg(ENG, 'rule'), br = await ruleLeg(REL_ACCESS, 'rule-red');
-  ok(b.set && !!b.pid && b.reply && b.reply.ok === true && b.ruleGone && b.gone.length >= 1 && b.otherSame && b.named.length === 0 && b.full === 0,
+  ok(b.set && !!b.pid && b.reply && b.reply.ok === true && b.ruleGone && b.gone.length >= 1 && b.otherSame && b.named.length === 0 && b.full === 0 && b.fullOwed === 0,
     `(b) a rule removed: the rule and its filter (${b.gone.join(', ')}) gone — ${said(b)}; the other account's rows untouched`, b);
-  ok(br.named.length >= 1 && br.full >= 1, `(b) RED CONTROL: the release's filterReferenced — ${said(br)}`, br);
+  ok(br.named.length >= 1 && br.fullOwed >= 1, `(b) RED CONTROL: the release's filterReferenced — ${said(br)}`, br);
   ok(same({ ...b.reply, id: null }, { ...br.reply, id: null }) && b.reply.id === b.pid && br.reply.id === br.pid && b.gone.length === br.gone.length && br.ruleGone,
     '(b) the same answer ({ ok, removed } and each its own rule\'s id) and the same filter deleted as the release\'s road', { tree: b.reply, release: br.reply });
 }
@@ -151,9 +156,9 @@ async function filterLeg(E, tag, referenced) {
 for (const referenced of [true, false]) {
   const c = await filterLeg(ENG, `filter-${referenced}`, referenced), cr = await filterLeg(REL_ACCESS, `filter-${referenced}-red`, referenced);
   const word = referenced ? 'still named by another row: KEPT' : 'named by no row: DELETED';
-  ok(c.set && !!c.fid && c.cleared && c.kept === referenced && c.otherSame && c.named.length === 0 && c.full === 0 && same(c.reply, { ok: true, filter: null }),
+  ok(c.set && !!c.fid && c.cleared && c.kept === referenced && c.otherSame && c.named.length === 0 && c.full === 0 && c.fullOwed === 0 && same(c.reply, { ok: true, filter: null }),
     `(c) setFilter(null), the filter ${word} — ${said(c)}; the answer { ok: true, filter: null }`, c);
-  ok(cr.named.length >= 1 && cr.full >= 1, `(c) RED CONTROL (${referenced ? 'referenced' : 'not referenced'}): the release's check over the view's map — ${said(cr)}`, cr);
+  ok(cr.named.length >= 1 && cr.fullOwed >= 1, `(c) RED CONTROL (${referenced ? 'referenced' : 'not referenced'}): the release's check over the view's map — ${said(cr)}`, cr);
   ok(same(c.reply, cr.reply) && c.kept === cr.kept, `(c) the same answer and the same filter ${referenced ? 'kept' : 'deleted'} as the release's road`, { tree: c.reply, release: cr.reply });
 }
 
@@ -183,11 +188,11 @@ async function removalLeg(E, tag) {
 }
 {
   const d = await removalLeg(ENG, 'removal'), dr = await removalLeg(REL_REMOVAL, 'removal-red');
-  ok(d.reply && d.reply.ok === true && d.reply.removed === true && d.left === 0 && d.oddGone && d.otherSame && d.named.length === 0 && d.full === 0 && d.writes === 0 && d.journaled >= 41 && d.nullLines === 41,
+  ok(d.reply && d.reply.ok === true && d.reply.removed === true && d.left === 0 && d.oddGone && d.otherSame && d.named.length === 0 && d.full === 0 && d.fullOwed === 0 && d.writes === 0 && d.journaled >= 41 && d.nullLines === 41,
     `(d) a keep account removed among another's rows: its 40 rows and the odd row its account holds left by ${d.nullLines} journal line(s) "key":null — ${said(d)}; the other account's rows untouched`, d);
   ok(d.keysLeft === 0, `(d) the per-account keys after the removal hold none of its keys (${d.keysLeft})`);
-  ok(d.familySame && d.reopenSame, '(d) a restart between the act\'s journal line and the next whole write gives the same rows: the start\'s reader over the same files, and a second store over a copy of them (nothing killed: the first engine stays open)', d);
-  ok(dr.named.length >= 1 && dr.full >= 1, `(d) RED CONTROL: the release's removal (the view's whole map) — ${said(dr)}`, dr);
+  ok(d.writesOwed === 0 && d.familySame && d.reopenSame, `(d) a restart between the act's journal line and the next whole write (index.json written ${d.writesOwed} time(s) since the act) gives the same rows: the start's reader over the same files, and a second store over a copy of them (nothing killed: the first engine stays open)`, d);
+  ok(dr.named.length >= 1 && dr.fullOwed >= 1, `(d) RED CONTROL: the release's removal (the view's whole map) — ${said(dr)}`, dr);
   ok(same(d.reply, dr.reply) && dr.left === 0 && dr.oddGone, '(d) the same answer and the same rows gone as the release\'s road', { tree: d.reply, release: dr.reply });
   const px = await removalLeg(BY_PREFIX, 'removal-prefix');
   ok(!px.oddGone, 'RED CONTROL: a removal over the rows its key\'s prefix names (not the store\'s list) leaves the row whose account is the removed one', px);
@@ -262,7 +267,7 @@ async function purgeLeg(E, tag, { foldFails = false } = {}) {
   // the read's SHOULD 2: a fold the storage does not take STOPS the removal before its mark — the release's answer for a whole write
   // that did not land (503 «not-durable», applied); the account stands, nothing purged, nothing marked
   const pf = await purgeLeg(ENG, 'purge-fold-fails', { foldFails: true });
-  ok(pf.reply && /Saved, but not on disk yet/.test(pf.reply.threw || '') && pf.recordStands && !pf.marked,
+  ok(pf.reply && pf.reply.code === 'not-durable' && pf.reply.status === 503 && /the account is not removed/i.test(pf.reply.threw || '') && pf.recordStands && !pf.marked,
     `a purge whose fold did not land: the removal stops before its mark, answered «not on disk yet» — the account stands (${pf.recordStands}), no purge mark (${pf.marked})`, pf);
   const pfr = await purgeLeg(ON_PAST_FAILED_FOLD, 'purge-fold-fails-red', { foldFails: true });
   ok(pfr.reply && pfr.reply.ok === true && !pfr.recordStands, 'RED CONTROL: a removal that goes on past a fold that did not land removes the account and purges, its rows\' bytes still in index.json', pfr);

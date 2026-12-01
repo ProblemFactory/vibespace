@@ -220,8 +220,9 @@ console.log('\n§4 a fresh process\'s partial roster, a roster that could not be
   ok(!!R2.row('c-2') && !R2.row('c-2').unlistedAt, '(iv) after a restart, a row the new process never saw in its roster is left to the walk — not unlisted by a filling roster', R2.row('c-2'));
   // ONE pass over a roster read that fails, settled on that run itself (its own promise — never a window; no second pass to mask
   // it: the roster read again would list the conversation again): is the conversation unlisted after it?
-  const failedRead = async (V) => { const had = !!V.row('c-1'); V.failNext = true; await V.eng.rosterPass(); return had && departed(V.row('c-1')); };
-  ok(!(await failedRead(R2)) && !R2.failNext, 'a roster that could not be READ is no listing (the adapter throws, the pass skips it): the pass over it unlists nothing');
+  const failedRead = async (V) => { const had = !!V.row('c-1'); V.failNext = true; await V.eng.rosterPass(); return { had, departed: departed(V.row('c-1')) }; };
+  const fr = await failedRead(R2);
+  ok(fr.had && !fr.departed && !R2.failNext, 'a roster that could not be READ is no listing (the adapter throws, the pass skips it): the pass over it unlists nothing');
   R2.eng.stop();
   const C = mk(SEES_ALL, { live: [S1], dataDir: W.dir });
   const hadC = !!C.row('c-2');   // the premise: the row stands at the restart (a row never born would read «departed» too)
@@ -236,7 +237,8 @@ console.log('\n§4 a fresh process\'s partial roster, a roster that could not be
   const G = mk(mut("      catch (err) { log.warn(`[channels] ${rec.id}: the roster's listing failed — the walk lists it later (${(err && err.message) || err})`); continue; }\n",
     "      catch (err) { page = { conversations: [], cursor: null, complete: true }; }\n", 'a failed read taken as an empty listing', 'throw-as-empty'), { live: [S1] });
   await G.moved();
-  ok(await failedRead(G), 'RED CONTROL: a pass that takes a failed roster read as an empty complete listing unlists the live conversation (the leg above would be red)', G.row('c-1'));
+  const fg = await failedRead(G);
+  ok(fg.had && fg.departed, 'RED CONTROL: a pass that takes a failed roster read as an empty complete listing unlists the live conversation (the leg above would be red)', G.row('c-1'));
   const AGP = path.join(REPO, 'src/channels/agents.js');
   ok(fs.readFileSync(AGP, 'utf8').includes("if (!r.ok) { const { ChannelError } = require('./index.js'); throw new ChannelError('transport', 'the live roster could not be read'"), 'the adapter throws on a roster it could not read (the walk and the pass both skip it)');
   G.eng.stop();
@@ -246,6 +248,7 @@ console.log('\n§4 a fresh process\'s partial roster, a roster that could not be
   for (const [E, label] of [[ENG, 'the tree'], [old, 'CONTROL']]) {
     const V = mk(E, { live: [S1] });
     await V.moved();
+    const stood = !!V.row('c-1');   // the premise: the row stands before its departure
     V.LIVE.splice(0, 1);
     const ix = V.eng.store.index, upd = ix.update;
     let fail = true;
@@ -253,9 +256,9 @@ console.log('\n§4 a fresh process\'s partial roster, a roster that could not be
     await V.moved();   // its write fails once; the next pass (a change during it, or the next broadcast) writes it
     await V.moved();
     ix.update = upd;
-    const u = departed(V.row('c-1'));
+    const u = stood && departed(V.row('c-1'));
     if (E === ENG) ok(u, 'a departure whose write failed is written by the next pass — the seen set moves only once the rows are written');
-    else ok(!u, 'RED CONTROL: a pass that records the seen set before its write loses the departure until the next walk');
+    else ok(stood && !u, 'RED CONTROL: a pass that records the seen set before its write loses the departure until the next walk');
     V.eng.stop();
   }
 }
