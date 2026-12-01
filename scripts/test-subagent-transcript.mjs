@@ -808,6 +808,13 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
   for (let i = 0; i < 300 && a1.H.told(HW) < 1; i++) await sleep(10);
   const fr = a1.H.frames(), iCount = fr.findIndex((m) => m.type === 'subagent-count'), iRec = fr.findIndex((m) => m.type === 'subagent-message' && m.parentToolUseId === TU);
   ok(a1.H.told(HW) === 1 && iCount >= 0 && iRec > iCount && (a1.sess.subagentBuffers.get(TU) || []).length === 1, `a live record after the re-arm: told once (${a1.H.told(HW)}), AFTER the count (frames ${iCount} → ${iRec}), kept alone`);
+  const liveF = fr[iRec] || {};
+  ok(liveF.total === RECS + 1 && liveF.partial === false, `its frame carries the running total (${liveF.total} = the ${RECS} earlier + 1): a page opened after the count frame draws the whole number too`);
+  // THE OTHER ROAD (the helper's record on the parent's stdout): the same bound and total, and no view built for nobody
+  a1.sess.__feed({ type: 'assistant', parent_tool_use_id: TU, uuid: 's-1', message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: 'a step on the parent stream' }] } });
+  const sF = a1.H.frames().filter((m) => m.type === 'subagent-message' && m.parentToolUseId === TU).pop() || {};
+  ok(sF.total === RECS + 2 && (a1.sess.subagentBuffers.get(TU) || []).length === 2 && !(a1.sess._subNormalizers && a1.sess._subNormalizers.has(TU)),
+    `a re-armed helper's record on the parent's stream: total ${sF.total}, kept with the bound's count (${(a1.sess.subagentBuffers.get(TU) || []).length}), no view built until one is opened`);
   a1.H.close();
   // RED, BY THE SEAM (主开发 r7000: setHelperRearm(false) = VIBESPACE_HELPER_REARM=off, the release's re-arm — from offset 0, every
   // record told, and its sub-view's ops, to every page of the parent)
@@ -816,7 +823,7 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
   let r1;
   try { r1 = await arm(CSM, (H) => H.told(HW) >= RECS); } finally { CSM.setHelperRearm(true); }
   const relRec = r1.H.told(HW), relOps = r1.H.frames().filter((m) => m.type === 'msg' && m.sessionId === SUBV).length;
-  ok(relRec >= RECS && relOps > 0, `RED CONTROL (the seam off): the release's re-arm tells every earlier record (${relRec}) and their sub-view ops (${relOps}) to every page`);
+  ok(relRec >= RECS && relOps > 0 && !r1.H.frames().some((m) => m.type === 'subagent-message' && 'total' in m), `RED CONTROL (the seam off): the release's re-arm tells every earlier record (${relRec}) and their sub-view ops (${relOps}) to every page, with no total`);
   r1.H.close();
   // THE SEAM's ENVIRONMENT FORM, read once at the hub's start: a hub started with VIBESPACE_HELPER_REARM=off re-arms the release's way
   const envWas = process.env.VIBESPACE_HELPER_REARM;
@@ -897,6 +904,9 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
   const CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf-8');
   ok(/msg\.type === 'subagent-count' && msg\.sessionId === sessionId\) \{\n\s*this\._onSubagentCount\(msg\.parentToolUseId, msg\.earlier, msg\.partial\);/.test(CV) && CV.includes('const count = (this._subagentCounts.get(parentToolUseId) || 0) + (early ? early.n : 0);') && CV.includes("const countText = early && early.partial ? `${count}+` : count;"),
     'the page: the count frame read; the card adds the earlier count; a partial one drawn with «+»');
+  ok(CV.includes('this._onSubagentMessage(msg.parentToolUseId, msg.message, msg.total, msg.partial);') && CV.includes('if (this._subagentCounts) this._subagentCounts.set(parentToolUseId, 0);   // the frame counts EVERY record up to it')
+    && /if \(msg && total != null && Number\.isFinite\(Number\(total\)\)\) \{[\s\S]{0,200}this\._subagentCounts\.set\(parentToolUseId, 0\);/.test(CV),
+    'the page: a record\'s running total is the number drawn; the count frame restarts the live count (a page open across the restart never counts a record twice)');
   const KEY = "The first {n} records of this helper's log are not shown — open it again after it finishes.";
   const dictOf = async (f) => (await import(pathToFileURL(path.join(REPO, 'src/lib', f)).href)).default || {};
   const zh = (await dictOf('i18n-zh.js'))[KEY], ja = (await dictOf('i18n-ja.js'))[KEY];

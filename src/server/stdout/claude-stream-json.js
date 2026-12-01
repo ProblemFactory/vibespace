@@ -55,6 +55,18 @@ const REARM_KEEP_RECORDS = 2000, REARM_KEEP_BYTES = 8 * 1024 * 1024;
 // bound); unset or any other word is this unit's. In-process: setHelperRearm(false | true), read at each watch's start
 let helperRearm = String(process.env.VIBESPACE_HELPER_REARM || '').trim().toLowerCase() !== 'off';
 function setHelperRearm(on) { helperRearm = on !== false; return helperRearm; }
+// What a RE-ARMED helper keeps, on EITHER road that tells its records (its own transcript, or the parent's stdout): at most
+// REARM_KEEP_RECORDS records and REARM_KEEP_BYTES of their text — the oldest dropped, counted — and its running TOTAL (the earlier
+// count + every record told since), carried on each record's frame: a page opened after the count frame draws the whole number too
+function keepRearmed(session, tuid, len) {
+  const rq = session._helperRearm?.get(tuid);
+  if (!rq) return null;
+  rq.told = (rq.told || 0) + 1;
+  const b = session.subagentBuffers?.get(tuid);
+  if (b) { rq.sizes.push(len); rq.bytes += len; while (b.length > REARM_KEEP_RECORDS || (rq.bytes > REARM_KEEP_BYTES && b.length > 1)) { b.shift(); rq.bytes -= rq.sizes.shift() || 0; rq.trimmed++; } }
+  return rq;
+}
+const totalOf = (rq) => (rq ? { total: (Number(rq.earlier) || 0) + (rq.told || 0), partial: !!rq.partial } : {});
 let countChain = Promise.resolve();
 function countEarlierRecords(file, end, { readSlice = null } = {}) {
   const run = async () => {
@@ -458,15 +470,10 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               // Buffer + broadcast
               if (!session.subagentBuffers.has(toolUseId)) session.subagentBuffers.set(toolUseId, []);
               session.subagentBuffers.get(toolUseId).push(msg);
-              // H3, law 3: a re-armed helper keeps at most REARM_KEEP_RECORDS records and REARM_KEEP_BYTES of their text — the oldest dropped, counted
-              const rq = fromEnd ? session._helperRearm?.get(toolUseId) : null;
-              if (rq) {
-                const b = session.subagentBuffers.get(toolUseId);
-                rq.sizes.push(trimmed.length); rq.bytes += trimmed.length;
-                while (b.length > REARM_KEEP_RECORDS || (rq.bytes > REARM_KEEP_BYTES && b.length > 1)) { b.shift(); rq.bytes -= rq.sizes.shift() || 0; rq.trimmed++; }
-              }
+              // H3, law 3: a re-armed helper keeps at most REARM_KEEP_RECORDS records and REARM_KEEP_BYTES of their text (keepRearmed)
+              const rq = fromEnd ? keepRearmed(session, toolUseId, trimmed.length) : null;
               noteHelperResults(session, msg); // verify r3: the helper's tool_result for an ASKED call settles the parent's ask (the table's result rows)
-              broadcastToSession(session, id, { type: 'subagent-message', sessionId: id, parentToolUseId: toolUseId, message: msg });
+              broadcastToSession(session, id, { type: 'subagent-message', sessionId: id, parentToolUseId: toolUseId, message: msg, ...totalOf(rq) });
               if (toldUuid(msg.uuid)) emitted.add(msg.uuid);   // marked once TOLD: a record passed over here, or one whose telling threw, is still the stream's
               // Normalize for subagent viewers
               if (!session._subNormalizers) session._subNormalizers = new Map();
@@ -1678,6 +1685,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             // the ask on the helper's card and the gate routes it to the helper's own
             // view; routed here alone, the parent chat went silent again)
             const ptuid = msg.parent_tool_use_id;
+            let rqS = null;   // H3: a RE-ARMED helper's records on this road too: the same bound, the same running total, no eager view
             if (ptuid) {
               // Mark uuid as emitted (for dedup with JSONL watcher)
               if (toldUuid(msg.uuid)) {   // (a placeholder uuid names no record: never asked, never marked)
@@ -1689,13 +1697,15 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               // Buffer
               if (!session.subagentBuffers.has(ptuid)) session.subagentBuffers.set(ptuid, []);
               session.subagentBuffers.get(ptuid).push(msg);
+              rqS = keepRearmed(session, ptuid, line.length);
               noteHelperResults(session, msg); // verify r3 (see the watcher's twin above)
             }
             // Broadcast to parent (for tool card status) + normalize for subagent viewers
-            broadcastToSession(session, id, { type: 'subagent-message', sessionId: id, parentToolUseId: ptuid, message: msg });
+            broadcastToSession(session, id, { type: 'subagent-message', sessionId: id, parentToolUseId: ptuid, message: msg, ...totalOf(rqS) });
             if (ptuid) {
               if (!session._subNormalizers) session._subNormalizers = new Map();
               if (!session._subNormalizers.has(ptuid)) {
+                if (rqS) continue;   // H3: a RE-ARMED helper's view is built only when a viewer opens it (its earlier part read from disk there)
                 const subMM = new MessageManager(`sub-${ptuid}`);
                 subMM.onOp((op) => broadcastToSession(session, id, { type: 'msg', sessionId: `sub-${ptuid}`, ...op }));
                 session._subNormalizers.set(ptuid, subMM);

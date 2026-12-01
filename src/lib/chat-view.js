@@ -1389,7 +1389,7 @@ class ChatView {
       } else if (msg.type === 'permission-mode-ack' && msg.sessionId === sessionId) {
         this._onPermissionModeAck(msg);
       } else if (msg.type === 'subagent-message' && msg.sessionId === sessionId) {
-        this._onSubagentMessage(msg.parentToolUseId, msg.message);
+        this._onSubagentMessage(msg.parentToolUseId, msg.message, msg.total, msg.partial);
       } else if (msg.type === 'subagent-count' && msg.sessionId === sessionId) {
         this._onSubagentCount(msg.parentToolUseId, msg.earlier, msg.partial);   // H3: a restore-re-armed helper's earlier records, told once as their count
       } else if (msg.type === 'tool-progress' && msg.sessionId === sessionId) {
@@ -6746,14 +6746,22 @@ class ChatView {
     if (!parentToolUseId) return;
     if (!this._subagentEarlier) this._subagentEarlier = new Map();
     this._subagentEarlier.set(parentToolUseId, { n: Math.max(0, Math.floor(Number(earlier) || 0)), partial: !!partial });
+    if (this._subagentCounts) this._subagentCounts.set(parentToolUseId, 0);   // the frame counts EVERY record up to it: a page open across the restart had counted some already
     this._onSubagentMessage(parentToolUseId, null);   // the card's line drawn now, with the count alone
   }
 
-  _onSubagentMessage(parentToolUseId, msg) {
+  _onSubagentMessage(parentToolUseId, msg, total, partial) {
     if (!parentToolUseId) return;
     // Track message count for tool card status
     if (!this._subagentCounts) this._subagentCounts = new Map();
     if (msg) this._subagentCounts.set(parentToolUseId, (this._subagentCounts.get(parentToolUseId) || 0) + 1);
+    // H3: a re-armed helper's record carries the hub's running TOTAL (its earlier count + every record told since) — the card draws that:
+    // a page opened after the count frame draws the whole number too
+    if (msg && total != null && Number.isFinite(Number(total))) {
+      if (!this._subagentEarlier) this._subagentEarlier = new Map();
+      this._subagentEarlier.set(parentToolUseId, { n: Math.max(0, Math.floor(Number(total))), partial: !!partial });
+      this._subagentCounts.set(parentToolUseId, 0);
+    }
 
     // Update pending Agent card status
     const pending = this._messageList.querySelector(`[data-tool-id="${parentToolUseId}"]`);
