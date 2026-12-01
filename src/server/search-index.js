@@ -132,6 +132,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     // B-b291: the FIRST op of every worker (one FIFO): what no row may hold — before any row is written. With an async
     // source (the hub's) that is the groups engine's cache, never a log read on this loop; the whole set follows
     // (read off the loop) and a search waits for it (clearedReady).
+    partialGroups.clear();   // 2c's cure (r6878): a starting worker is handed every group's set — the partial ones named by its own answer
     const all = (() => { try { return clearedCopiesAll(); } catch { return null; } })();
     if (all && typeof all.then === 'function') {
       // B-4543: this worker's OWN chain — ten tries of its own, and until its whole set lands a search says a cleared word may be found
@@ -142,6 +143,9 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     return api;
   }
   let clearedReady = null, clearedPartial = false;   // B-4543: the worker holds less than the whole cleared set — a search answer says so
+  // row B-5ab4 unit 2c's cure (主开发 r6878): groups a clear's notice handed AS PARTIAL (the groups engine could not read their set whole
+  // yet) — a search answer says a cleared word may be found until each one's whole set lands (the refill's own notice)
+  const partialGroups = new Set();
   /** The async set handed over: `whole` only when every group was read (a group whose log could not be read is asked again). */
   const handOver = (r, mine) => { const groups = (r && r.groups) || {}, partial = (r && Array.isArray(r.partial)) ? r.partial : []; if (partial.length) retryCleared(mine); else clearedRetries = 0; clearedPartial = partial.length > 0; return call('addCleared', { groups, whole: !partial.length }).catch((e) => { if (worker === mine) clearedPartial = true; throw e; }); }; // a whole set gives a later partial its ten tries again (cure 2); a delivery the live worker refused is said
   /** B-4543: ONLY A FAILED READ SPENDS A TRY, and a chain belongs to ITS worker. A delivery lost to an exiting worker spends
@@ -157,7 +161,9 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   /** A group message was cleared: its group's rows are judged again. No worker now ⇒ the next one is handed the whole set. */
   function noteCleared(gid) {
     if (!worker || !gid) return;
-    call('addCleared', { groups: copiesOf(String(gid)) }).catch(() => { });
+    const groups = copiesOf(String(gid)), g = groups[String(gid)];
+    if (g && g.partial) partialGroups.add(String(gid)); else partialGroups.delete(String(gid));   // 2c's cure (r6878): handed as partial, said so
+    call('addCleared', { groups }).catch(() => { });
   }
 
   function call(op, payload, { timeoutMs = 0 } = {}) {
@@ -317,7 +323,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     return r;
   }
 
-  const api = { start, schedule, backfill, noteLive, noteArtifact, noteCleared, search, status, rebuild, forget, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
+  const api = { start, schedule, backfill, noteLive, noteArtifact, noteCleared, search, status, rebuild, forget, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
   return api;
 }
 

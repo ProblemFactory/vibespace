@@ -1711,6 +1711,7 @@ function create({
    *  (originalsOfAsync); it lands only if no clear moved the group's set meanwhile. A refill that FAILS is said once (its own line)
    *  and asked again at the NEXT judge that finds the set partial — never in a loop, never by a timer. */
   const needleRefills = new Map();   // gid → the refill in flight
+  const refillSaid = new Set();   // 2c's cure (r6878): the groups whose failing refill was said — said once until one lands
   function refillNeedles(gid, vids) {
     if (needleRefills.has(gid)) return;
     const want = vids.slice();
@@ -1719,8 +1720,12 @@ function create({
         const m = await originalsOfAsync(gid, want);
         if (clearedVids(all()[gid]).length !== want.length) return;   // a clear landed meanwhile: the next judge reads its own set
         heldNeedles.set(gid, needlesOf(gid, [...m.values()].filter(Boolean), want.length, false));
+        refillSaid.delete(gid);
+        // row B-5ab4 unit 2c's cure (主开发 r6878): the refill LANDED — the search index is handed the WHOLE set now (the clears'
+        // notice road: its rows of that group judged again, its «may be partial» word lifted); no card is re-worded (no keys)
+        try { onCleared(gid, []); } catch (e) { log.warn && log.warn(`[groups] the search index was not handed the whole cleared set (${gid}): ${(e && e.message) || e}`); }
       } catch (err) {
-        log.warn && log.warn(`[groups] a cleared group's set could not be read off the loop (${gid}): ${(err && err.message) || err} — its held wakes stay held; read again at the next judge`);
+        if (!refillSaid.has(gid)) { refillSaid.add(gid); log.warn && log.warn(`[groups] a cleared group's set could not be read off the loop (${gid}): ${(err && err.message) || err} — its held wakes stay held; read again at the next judge`); }   // said ONCE until one lands (r6878)
       } finally { needleRefills.delete(gid); }
     })();
     needleRefills.set(gid, run);
@@ -1763,7 +1768,7 @@ function create({
   /** B-b291: WHAT THE SEARCH INDEX MAY NOT HOLD — per group whose cleared index is not empty (`gid`: that group only):
    *  the cleared records' card keys and their witnesses (the ladder judge's, cached with it). Words leave this engine
    *  only as witnesses, never as records; the index keeps them in memory, never on its disk. */
-  const copyOf = (c) => ({ keys: c.keys.slice(), witnesses: c.recs.map((r) => r.text), wholes: c.wholes.map((x) => ({ ...x })) });
+  const copyOf = (c) => ({ keys: c.keys.slice(), witnesses: c.recs.map((r) => r.text), wholes: c.wholes.map((x) => ({ ...x })), ...(c.partial ? { partial: true } : {}) });   // 2c's cure (主开发 r6878): a partial set is never handed over as whole
   function clearedCopies(gid = null, { cachedOnly = false } = {}) {
     const out = {};
     for (const [id, g] of Object.entries(all())) {
@@ -1783,7 +1788,10 @@ function create({
       const vids = clearedVids(g);
       if (!vids.length) continue;
       let c = heldNeedles.get(id);
-      if (!needlesFresh(c, vids)) {
+      // row B-5ab4 unit 2c's cure (主开发 r6878): a cached PARTIAL set (the bounded twin's, on a healthy long log) is never what a
+      // starting worker is handed as whole — the refill in flight is awaited, else the walk reads it; a failure names the group partial
+      if (c && c.partial && needleRefills.has(id)) { try { await needleRefills.get(id); } catch { } c = heldNeedles.get(id); }
+      if (!needlesFresh(c, vids) || c.partial) {
         let recs;
         try { recs = [...(await originalsOfAsync(id, vids)).values()].filter(Boolean); } catch (e) { log.warn && log.warn(`[groups] a cleared group's log was not read (${id}): ${e && e.message}`); partial.push(id); continue; } // never cached: the ladder's judge and the next ask read it again
         c = needlesOf(id, recs, vids.length, false); heldNeedles.set(id, c);   // row B-5ab4 unit 2c: the walk reads to the first byte — whole

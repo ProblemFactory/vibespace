@@ -853,6 +853,49 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
     const thc = await run5(await copy("if (e.name !== 'AbortError') { rows = []; sel = -1; painted = ''; status.textContent = t('Search failed'); } }", "if (e.name !== 'AbortError') status.textContent = t('Search failed'); }", 'thrownkeeps'), 'thrown');   // stale-pins: kept (the RED control puts the release's text back)
     ok(thc.act !== -1, `CONTROL (a thrown answer keeps the old place): the old selection comes back — the leg goes RED (${thc.act})`, thc);
   }
+  // §10b row B-5ab4 unit 2c's cure (主开发 r6878): a cleared message whose ORIGINAL lies past the bounded read stays cleared in the search
+  {
+    const SMALLCS = MUT.load('src/channel-store.js', anchored(read('src/channel-store.js'), 'const FIND_SYNC_BYTES = 64 * 1024 * 1024;', 'const FIND_SYNC_BYTES = 2 * 1024 * 1024;', 'a bounded read of 2 MiB'), 'small-bound-2c');
+    const { makeRecord } = require(path.join(REPO, 'src/channel-record.js'));
+    const PLANT = 'the cobaltwhisper memo: plans for the vault and more words';
+    const boundScene = async (GEmod) => {
+      const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-bound-'));
+      const store = SMALLCS.createChannelStore({ dir: path.join(d, 'channels'), log: quiet });
+      let t = 2e12;
+      const mkGE = () => (GEmod || require(path.join(REPO, GE_REL))).create({ store, deliver: null, broadcast() { }, now: () => (t += 60000), roster: () => ROSTER, groupSetting: () => 'none', onCleared: (gid) => SI.noteCleared(gid), log: quiet });
+      let ge = mkGE();
+      const wire = () => SI.setClearedSource((gid, o) => ge.clearedCopies(gid, o), () => ge.clearedCopiesAsync());
+      wire();
+      const gid = (await ge.create({ by: G.OWNER, name: 'long', members: [ME, OTHER], quiet: true, consent: () => ({ ok: true }) })).group.id;
+      const old = (await ge.post({ group: gid, from: ME, text: PLANT })).message;
+      // the long log: 7 000 records (≈ 3 MB) stored after the planted one — the planted record lies past the bounded read
+      const fill = Array.from({ length: 7000 }, (_, i) => makeRecord({ adapterId: 'groups', convId: gid, vendorId: `gf-${i}`, at: Number(old.at) + 1000 + i * 1000, author: { id: ME, name: 'me', isSelf: false, isBot: false }, text: `filler ${i} ${'f'.repeat(380)}`, mentions: [], raw: { kind: 'message' } }));
+      for (let i = 0; i < fill.length; i += 1000) store.appendRecords('groups', gid, fill.slice(i, i + 1000));
+      await ge.clearMessages({ group: gid, ids: [old.vendorId], by: G.OWNER });   // the clear's own walk is whole: the clear lands
+      // A HUB START: a fresh engine (its cache empty); a judge's read (the synchronous copies) leaves the set PARTIAL and starts the refill
+      ge = mkGE(); wire();
+      const pre = ge.clearedCopies(gid)[gid] || {};
+      const x = SI.use(SI.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 20 })); x.start();
+      const partialAtStart = x.stats().clearedPartial;
+      // a live conversation that carries the cleared message's card (its key <group>:<instant>, its words) — indexed after the start
+      const s = { backend: 'claude', backendSessionId: sidNew(), host: '', _normEpoch: 1, _historyLoaded: true, _normalizer: N.createMessageManager('claude', 'w-bound') };
+      N.feedPeerCard(s, { fromName: 'me', text: PLANT, group: { id: gid, at: old.at, name: 'long' } });
+      SI.noteLive(s); await new Promise((rr) => setTimeout(rr, 60)); await x.call('status', {});
+      for (let i = 0; i < 400 && (ge.clearedCopies(gid)[gid] || {}).partial; i++) await new Promise((rr) => setTimeout(rr, 10));   // the refill lands
+      await new Promise((rr) => setTimeout(rr, 60)); await x.call('status', {});
+      const hits = (await x.search({ q: 'cobaltwhisper', scope: 'chats', limit: 20 })).hits;
+      const out = { prePartial: !!pre.partial, partialAtStart, hits: hits.length, partialAfter: !!x.stats().clearedPartial };
+      await x.close({ final: true }); store.close(); SI.setClearedSource(null);
+      return out;
+    };
+    const b = await boundScene(null);
+    ok(b.prePartial && b.partialAtStart === true && b.hits === 0 && b.partialAfter === false,
+      `§10b r6878: a cleared message whose original lies past the bounded read (a 3 MB group log, the read bound 2 MiB) — a judge left the set partial before the worker started; the worker said «may be partial» until the WHOLE set landed, and a card of it indexed after the start is NOT found (${b.hits})`, JSON.stringify(b));
+    const GSRC = read(GE_REL);
+    const TIP2C = MUT.load(GE_REL, anchored(anchored(GSRC, "      if (c && c.partial && needleRefills.has(id)) { try { await needleRefills.get(id); } catch { } c = heldNeedles.get(id); }\n      if (!needlesFresh(c, vids) || c.partial) {\n", "      if (!needlesFresh(c, vids)) {\n", 'the start as 2c first lined it'), "        try { onCleared(gid, []); } catch (e) {", "        try { (() => { })(gid, []); } catch (e) {", 'a landing that tells no one'), 'tip-2c');
+    const br = await boundScene(TIP2C);
+    ok(br.prePartial && br.hits >= 1, `RED CONTROL (2c as first lined: the partial cache handed as whole, the refill's landing told no one): the cleared words are found (${br.hits}) — the leg above is red on it`, JSON.stringify(br));
+  }
 }
 console.log('§11 who wrote a hit (B-19bd): a user row the person never typed carries the person-row verdict');
 {

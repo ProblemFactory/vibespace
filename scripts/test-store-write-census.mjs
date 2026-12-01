@@ -1492,7 +1492,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/search-index.js", "{ groups: copiesOf(null, { cachedOnly: true }), wh", 2, "other"],
           ["src/server/search-index.js", "{ groups: copiesOf(null), whole: true }", 1, "other"],
           ["src/server/search-index.js", "{ groups, whole: !partial.length }", 1, "other"],
-          ["src/server/search-index.js", "{ groups: copiesOf(String(gid)) }", 1, "other"],
+          ["src/server/search-index.js", "{ groups }", 1, "other"],   // row B-5ab4 unit 2c's cure (主开发 r6878): noteCleared reads the copies once (their partial mark said) and hands them
           ["src/server/search-index.js", "{ hits: r.hits, groups: r.groups, total: r.total, ", 1, "other"],
           ["src/server/spend-guard.js", "{ ok: false, why: list.length ? (nmU ? 'no-member'", 1, "other"],
           ["src/server/spend-guard.js", "{ reason, groups: [...byKey.values()], state, limi", 2, "other"],

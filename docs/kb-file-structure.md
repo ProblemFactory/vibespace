@@ -12580,6 +12580,15 @@ the door's «failed» — never «not found» for a record that is there); `orig
 the judge WITHHOLD the stashed wake (C1: `{keep: true}`, judged again at every read — the release redacted only what it had found and
 delivered the rest) and starts ONE refill off the loop (C2: one a group; a refill that fails is said once and asked again at the next
 judge, never in a loop, never by a timer). None of these reads the conversation index; they read groups.json and the group's log.
+2c's CURE (主开发 r6878 — what was cleared stays cleared, by every road): the bounded twin leaves a PARTIAL set on a HEALTHY long log
+(a cleared original older than its 64 MiB), so a partial set is an ordinary state. It is NEVER handed to the search index as whole:
+a copy of it carries `partial` (a clear's notice hands it so, and src/server/search-index.js keeps saying «a cleared word may be
+found» for that group — `partialGroups` — until its whole set lands); a starting worker's set (`clearedCopiesAsync`) awaits the
+refill in flight or reads again when the cached set is partial; and THE REFILL's LANDING hands the whole set to the search index
+(`onCleared(gid, [])` — the clears' own notice road: that group's rows judged again; no card re-worded). A refill that keeps
+failing is said ONCE until one lands. A withheld wake is judged again at the deliverer's next read of that conversation's stash
+(not when the refill lands: the deliverer has no door that re-reads one conversation's stash on demand — said, not built). The
+windowed search (`search`) does not count a file that changed under its walk as scanned, and says its answer may be incomplete.
 
 **Agent groups (2.369.159, design §22.5): `groups.json` is the THIRD file
 behind the single-owner rule** — `store.groups.update(fn)` is the ONE door

@@ -17,6 +17,10 @@
 //      for it; an id only a message's words name finds nothing (red: a walk that takes a line by its bytes).
 //   ⑥ A CLEAR WHOSE WALK FAILS clears nothing and is refused by name («unreadable»; the door's «failed») — never «not found» for a
 //      record that is there (the deletion law's strict read, 主开发 r6783 / r6814); red: the read that finds none (every id «unknown»).
+//   ⑦ 2c's CURE (主开发 r6878): THE START's SET — a cached PARTIAL set (the bounded twin's, on a healthy long log) is never handed to a
+//      starting search worker as whole: the refill in flight awaited, the whole set answered (red: 2c as first lined — the partial
+//      set, nothing named partial). ⑧ THE REFILL's LANDING hands the whole set to the search index (its notice, no keys) and a copy
+//      of a partial set says so (red: a refill that tells no one); a refill that keeps failing is said ONCE (red: once a failure).
 // Run: node scripts/test-group-log-reads.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,9 +63,9 @@ function engineOver(st, { GEmod = GE, fail = 0 } = {}) {
     : k === 'findRecordsBounded' ? (...a) => { calls.bounded++; return t.findRecordsBounded(...a); }
     : k === 'readTail' ? (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeSync++; return t.readTail(a, b, o); }
     : k === 'readTailAsync' ? (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeAsync++; return t.readTailAsync(a, b, o); } : t[k]) });
-  const box = { judge: null, warns: [] };
+  const box = { judge: null, warns: [], notes: [] };   // notes: the search index's notices (onCleared) — 2c's cure (r6878)
   let t = T0 + N * 1000 + 1e6;
-  const ge = GEmod.create({ store, deliver: { registerStashJudge: (f) => { box.judge = f; } }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', log: { ...quiet, warn: (...a) => box.warns.push(a.join(' ')) } });
+  const ge = GEmod.create({ store, deliver: { registerStashJudge: (f) => { box.judge = f; } }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared: (gid, keys) => box.notes.push([gid, (keys || []).length]), log: { ...quiet, warn: (...a) => box.warns.push(a.join(' ')) } });
   return { ge, calls, box };
 }
 // A WORLD: a group, its stand-in log of N records (as post writes them), the head's CLEAR records cleared by the real engine
@@ -221,5 +225,51 @@ console.log('⑥ a clear whose walk FAILS clears nothing and is refused by name 
   ok(fr.r.ok === true && fr.r.unknown.length === 2 && fr.door.refused.length === 0 && fr.door.unknown.length === 1, 'RED CONTROL: a clear whose failed read finds none answers every id «unknown» — the person hears «not found» for a message that is stored — the leg above is red on it', { r: fr.r, door: fr.door });
 }
 
-for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit 2c ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
+console.log('⑦ 2c\'s cure (r6878): the start\'s set — a cached partial set is never handed over as whole');
+{
+  const startSet = async (GEmod) => {
+    const W7 = await world({ CSmod: SMALL });   // a store bound to 2 MiB: the head's cleared records lie past it
+    await W7.ge.clearMessages({ group: W7.gid, ids, by: G.OWNER });
+    const E7 = engineOver(W7.st, { GEmod });   // a hub start: a fresh engine, its cache empty
+    const pre = E7.ge.clearedCopies(W7.gid)[W7.gid] || {};   // a judge / a cache-only first op: the bounded read — PARTIAL, a refill started
+    const r = await E7.ge.clearedCopiesAsync();   // a search worker starting before the refill lands
+    const g = r.groups[W7.gid] || { keys: [] };
+    W7.st.close();
+    return { prePartial: !!pre.partial, preKeys: (pre.keys || []).length, keys: g.keys.length, named: r.partial.includes(W7.gid), copyPartial: !!g.partial };
+  };
+  const a = await startSet(GE);
+  ok(a.prePartial && a.preKeys < CLEAR && ((a.keys === CLEAR && !a.copyPartial) || a.named), `⑦ the start's set after a judge left it partial (${a.preKeys} of ${CLEAR} keys, marked partial): the WHOLE set (${a.keys} keys) — or the group named partial; never the partial cache handed as whole`, a);
+  const START = "      if (c && c.partial && needleRefills.has(id)) { try { await needleRefills.get(id); } catch { } c = heldNeedles.get(id); }\n      if (!needlesFresh(c, vids) || c.partial) {\n";
+  const ar = await startSet(MB.load('src/server/groups-engine.js', anchored(ESRC, START, '      if (!needlesFresh(c, vids)) {\n', 'the start\'s set as 2c first lined it'), 'start-takes-partial'));
+  ok(ar.keys < CLEAR && !ar.named, `RED CONTROL (2c as first lined): the start's set hands the cached partial set (${ar.keys} of ${CLEAR} keys) and names nothing partial — the leg above is red on it`, ar);
+}
+
+console.log('⑧ 2c\'s cure (r6878): the refill\'s landing hands the whole set to the search index; a failing refill is said once');
+{
+  const landing = async (GEmod, fail = 0) => {
+    const W8 = await world({ CSmod: SMALL });
+    await W8.ge.clearMessages({ group: W8.gid, ids, by: G.OWNER });
+    const E8 = engineOver(W8.st, { GEmod, fail });
+    const c1 = E8.ge.clearedCopies(W8.gid)[W8.gid] || {};   // what a clear's notice reads: a copy of the partial set — marked partial
+    for (let i = 0; i < 20000 && E8.calls.walksDone < 1; i++) await nextTurn();
+    for (let i = 0; i < 50; i++) await nextTurn();
+    let c2 = E8.ge.clearedCopies(W8.gid)[W8.gid] || {};
+    if (fail > 1) { for (let k = 1; k < fail; k++) { const n0 = E8.calls.walksDone; E8.ge.clearedCopies(W8.gid); for (let i = 0; i < 20000 && E8.calls.walksDone <= n0; i++) await nextTurn(); for (let i = 0; i < 50; i++) await nextTurn(); } c2 = E8.ge.clearedCopies(W8.gid)[W8.gid] || {}; }
+    W8.st.close();
+    return { c1Partial: !!c1.partial, c2Partial: !!c2.partial, c2Keys: (c2.keys || []).length, notes: E8.box.notes.filter((x) => x[0] === W8.gid), warns: E8.box.warns.filter((w) => /could not be read off the loop/.test(w)).length };
+  };
+  const l = await landing(GE);
+  ok(l.c1Partial && !l.c2Partial && l.c2Keys === CLEAR && JSON.stringify(l.notes) === JSON.stringify([[l.notes[0] && l.notes[0][0], 0]]),
+    `⑧ a copy of a partial set says partial (what a clear's notice hands the index); when the refill LANDS the search index is told once (its notice, no card keys) and the next copy is whole (${l.c2Keys} keys)`, l);
+  const NOTELL = MB.load('src/server/groups-engine.js', anchored(ESRC, "        try { onCleared(gid, []); } catch (e) {", "        try { (() => { })(gid, []); } catch (e) {", 'a refill that tells no one'), 'refill-tells-no-one');
+  const lr = await landing(NOTELL);
+  ok(lr.notes.length === 0 && !lr.c2Partial, 'RED CONTROL (2c as first lined): a refill that lands tells no one — the search index keeps what it was handed (the leg above is red on it)', lr);
+  const f2 = await landing(GE, 2);
+  ok(f2.warns === 1 && f2.c2Partial, `⑧ a refill that keeps failing (two in a row) is said ONCE (${f2.warns}); the set stays partial, said so`, f2);
+  const MANY = MB.load('src/server/groups-engine.js', anchored(ESRC, "        if (!refillSaid.has(gid)) { refillSaid.add(gid); log.warn && log.warn(", "        if (true) { log.warn && log.warn(", 'a failure said each time'), 'said-each-failure');
+  const fm = await landing(MANY, 2);
+  ok(fm.warns === 2, `RED CONTROL: a refill said at every failure says it twice (${fm.warns}) — the leg above is red on it`);
+}
+
+for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 11, label: 'B-5ab4 unit 2c + its cure ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

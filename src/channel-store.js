@@ -3187,7 +3187,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           end = start;
           if (end > 0) await nextTurn();
         }
-      } catch { } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId} (a search)`, e); } }
+      } catch { files--; truncated = true; } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId} (a search)`, e); } }   // 2c's cure (r6878): a file that changed under the walk is not counted as scanned; the answer says it may be incomplete
       if (hits.length > limit * 4) { hits.sort((a, b) => cmpRecord(b, a)); hits.length = limit * 2; }
     }
     hits.sort((a, b) => cmpRecord(b, a));
