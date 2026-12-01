@@ -252,7 +252,7 @@ try {
     const merged = (c) => c.calls.some((x) => /VS-MERGE|tar -cf/.test(x));
     // the RED restores this road before the cure WHOLE: the destination's kind not asked (taken for no folder) AND no file's mark — the
     // cure's (1)(c) alone would refuse it too (the two names are equal), so the kind's ask is proven with the file's mark cut beside it
-    const KIND_FALSE = anchored(anchored(FILES, 'const destIsDir = await R.fs.info(R.host, to).then((i) => !!i.isDirectory, () => false); const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir,', 'const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir: false,', 'the destination\'s own kind asked'),   // stale-pins: kept — the RED restores the text before r7147
+    const KIND_FALSE = anchored(anchored(FILES, 'let destIsDir = false; try { destIsDir = !!(await R.fs.info(R.host, to)).isDirectory; } catch (e) { let there = true; try { there = await R.fs.standsAt(R.host, to); } catch (e2) { return fsErrorBody(e2); } if (there) return fsErrorBody(e); } const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir,', 'const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir: false,', 'the destination\'s own kind asked'),   // stale-pins: kept — the RED restores the text before r7147
       '  if (!destIsDir && fileOf(src).name !== fileOf(destPath).name) return null;\n', '  if (!destIsDir) return null;\n', 'the file\'s mark');   // stale-pins: kept — the RED restores the text before r7147
     const r = scene(), ra = aliased(r), red = await call(routes(KIND_FALSE, 'r3-kind-false').__doMove, { host: 'm1', src: r.from, dest: path.join(ra, 'proj'), overwrite: true }, { rfs: machineEnv(r, { ALIAS: ra }) });
     ok(res.code === 400 && res.body.code === 'into_itself' && !merged(sc) && read(path.join(sc.from, 'x.txt')) === 'new x\n' && read(path.join(sc.from, 'sub/y.txt')) === 'new y\n' && !stages(sc.from).length
@@ -286,7 +286,8 @@ try {
     fs.writeFileSync(path.join(BIN, 'stat'), `#!/bin/sh\nexec ${REAL_STAT} "$@"\n`); fs.chmodSync(path.join(BIN, 'stat'), 0o755);
     const turn = () => new Promise((z) => setTimeout(z, 25));
     // the stand-in machine: its merge's extract stalls (a far disk that hangs); a command over its link that writes the stop mark fails (that
-    // disk); ending the ssh client ends the far command — its child is ended as a group, as ssh's channel close ends the remote session
+    // disk). The stand-in ends its far command as a GROUP when the road ends its child: a real ssh client without a pty does NOT end the far
+    // sh that way (it may run on until its next write meets the closed pipe) — which is why the answer says only what the road knows (r7248)
     const run = async (text, tag) => {
       const sc = scene(), H = path.join(ROOT, `stall-${tag}`), m = machineEnv(sc, { BIN, TAR_STALL: H }), kids = [];
       const run0 = m._run; m._run = (id, cmd) => (/\/stop'?$|\/stop /.test(cmd) ? Promise.reject(new Error('ssh: connect to host m1: the far disk does not answer')) : run0(id, cmd));
@@ -305,8 +306,8 @@ try {
     const live = await run(FILES, 'r3-cancel-live');
     const WAITS = anchored(FILES, '.catch(endChild); const t = setTimeout(endChild, CANCEL_END_MS); if (t.unref) t.unref(); child.once(\'close\', () => clearTimeout(t)); }; }', '.catch(() => { for (const x of [child.stdin, child.stdout, child.stderr]) { try { x && x.destroy(); } catch { } } }); }; }', 'the child ended by its handle');   // stale-pins: kept — the RED restores the text before r7147
     const red = await run(WAITS, 'r3-cancel-red');
-    ok(live.facts[0] === 'stalled' && live.res.code === 400 && live.res.body.cancelled === true && /^cancelled: the merge into \S+ on that machine was ended; the move kept its source$/.test(live.res.body.error) && live.src === 'new x\n'
-      && red.facts[0] === 'stalled' && !/on that machine was ended/.test(String(red.res.body && red.res.body.error)),
+    ok(live.facts[0] === 'stalled' && live.res.code === 400 && live.res.body.cancelled === true && /^cancelled: the hub ended its link to the merge into \S+ on that machine — that merge may still be ending there; the move kept its source$/.test(live.res.body.error) && live.src === 'new x\n'
+      && red.facts[0] === 'stalled' && !/ended its link/.test(String(red.res.body && red.res.body.error)),
       `the Cancel (${live.facts.join(' → ')}): «${live.res.body && live.res.body.error}», the source whole; RED (round 3's Cancel: its streams closed only, in a copy): ${red.facts.join(' → ')} «${red.res.body && (red.res.body.error || 'success')}» — never ended by the road`, { live: live.res.body, red: red.res.body });
   }
   console.log('⑳ 主开发 r7147 (3): THIS machine — a move with Replace across disks takes the landing\'s deadline, and a stop at it says what stands where');
@@ -321,6 +322,50 @@ try {
     ok(seen.timeoutMs === 600000 && res.code === 400 && /^the move into \S+ did not end within 10 minutes and was stopped: the files it had moved stand in \S+, the rest stay in \S+$/.test(String(res.body && res.body.error))
       && rseen.timeoutMs === undefined && /^Storage not responding/.test(String(red.body && red.body.error)),
       `asked with the landing's ${seen.timeoutMs} ms; a stop at it: «${res.body && res.body.error}»; RED (the pool's deadline and words, in a copy): «${red.body && red.body.error}»`, { res: res.body, red: red.body });
+  }
+
+  console.log('㉑ 主开发 r7248 («unknown refuses» made whole): a move with Replace whose destination cannot be read — for another reason than «not there» — answers the storage\'s own refusal, on THIS machine and on ONE ssh machine; nothing moved');
+  {
+    const eio = () => Object.assign(new Error('EIO: i/o error, lstat'), { code: 'EIO', errno: -5, syscall: 'lstat' });
+    // THIS machine: the law (B) look at the destination meets an EIO (a mount that drops) — the pool's worker is never asked to move
+    const here = async (text, tag) => {
+      const sc = scene(), ops = [], l0 = fs.promises.lstat;
+      const P = { call: async (op, x) => { ops.push(op); return W_LIVE.runOp(op, x).result; } };
+      fs.promises.lstat = function (p, ...a) { return String(p) === sc.site ? Promise.reject(eio()) : l0.call(fs.promises, p, ...a); };
+      try { return { res: await call(routes(text, tag).__doMove, { src: sc.from, dest: sc.site, overwrite: true }, { P }), ops, src: read(path.join(sc.from, 'x.txt')) }; }
+      finally { fs.promises.lstat = l0; }
+    };
+    const REL = anchored(FILES, "try { dl = await fs.promises.lstat(d); } catch (e) { if (!e || e.code !== 'ENOENT') return res.status(400).json(fsErrorBody(e)); dl = null; }", 'try { dl = await fs.promises.lstat(d); } catch { dl = null; }', 'unknown refuses here');   // stale-pins: kept — the RED restores round 3's catch
+    const a = await here(FILES, 'r3f-eio-live'), ra = await here(REL, 'r3f-eio-red');
+    ok(a.res.code === 400 && /EIO|i\/o error/i.test(String(a.res.body && a.res.body.error)) && !a.ops.includes('move') && a.src === 'new x\n' && ra.ops.includes('move'),
+      `THIS machine: «${a.res.body && a.res.body.error}», the worker never asked (${a.ops.join(' · ') || 'nothing'}), the source whole; RED (round 3's catch: unreadable read as absent, in a copy): the worker asked to move (${ra.ops.join(' · ')})`, { a: a.res.body, ra: ra.res.body });
+    // ONE ssh machine: the destination's kind cannot be asked (its info fails) while the machine says it stands — that storage's refusal
+    const far = async (text, tag) => {
+      const sc = scene(), m = machineEnv(sc, {}), i0 = m.info.bind(m);
+      m.info = (id, p) => (String(p).replace(/\/+$/, '') === sc.site ? Promise.reject(new Error('stat: cannot stat ' + sc.site + ': Input/output error')) : i0(id, p));
+      const res = await call(routes(text, tag).__doMove, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m });
+      return { res, src: read(path.join(sc.from, 'x.txt')), site: read(path.join(sc.site, 'x.txt')) };
+    };
+    const CHAIN = anchored(FILES, 'let destIsDir = false; try { destIsDir = !!(await R.fs.info(R.host, to)).isDirectory; } catch (e) { let there = true; try { there = await R.fs.standsAt(R.host, to); } catch (e2) { return fsErrorBody(e2); } if (there) return fsErrorBody(e); }',
+      'const destIsDir = await R.fs.info(R.host, to).then((i) => !!i.isDirectory, () => false);', 'unknown refuses there');   // stale-pins: kept — the RED restores round 3's guess
+    const b = await far(FILES, 'r3f-far-live'), rb = await far(CHAIN, 'r3f-far-red');
+    ok(b.res.code === 400 && /Input\/output error/.test(String(b.res.body && b.res.body.error)) && b.src === 'new x\n' && b.site === 'old x\n'
+      && !(rb.res.code === 400 && /Input\/output error/.test(String(rb.res.body && rb.res.body.error))),
+      `ONE ssh machine: «${b.res.body && b.res.body.error}», nothing moved; RED (round 3's guess «a file», in a copy): ${rb.res.code} «${rb.res.body && (rb.res.body.error || 'success')}» — the unknown read as known`, { b: b.res.body, rb: rb.res.body });
+  }
+  console.log('㉒ 主开发 r7248: THIS machine — a Cancel pressed while law (B)\'s question runs (its mark on a slow mount) is looked at again before the worker: nothing moved');
+  {
+    const run = async (text, tag) => {
+      const sc = scene(), ops = [], l0 = fs.promises.lstat, op = { done: 0, total: 0, status: 'running', cancel: null };
+      const P = { call: async (o, x) => { ops.push(o); return W_LIVE.runOp(o, x).result; } };
+      fs.promises.lstat = function (p, ...a) { if (String(p) === sc.site && !op.cancelAsked) { op.cancelAsked = true; if (!op.holdsCancel) op.status = 'cancelled'; } return l0.call(fs.promises, p, ...a); };   // the press lands during the question
+      try { return { res: await call(routes(text, tag).__doMove, { src: sc.from, dest: sc.site, overwrite: true }, { P, op }), ops, src: read(path.join(sc.from, 'x.txt')), site: read(path.join(sc.site, 'x.txt')) }; }
+      finally { fs.promises.lstat = l0; }
+    };
+    const NO_LOOK = anchored(FILES, "    if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was moved', cancelled: true });\n    const moved = await sfs(req).call('move',", "    const moved = await sfs(req).call('move',", 'the look before the worker');
+    const a = await run(FILES, 'r3f-look-live'), r = await run(NO_LOOK, 'r3f-look-red');
+    ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.error === 'cancelled before anything was moved' && !a.ops.includes('move') && a.src === 'new x\n' && a.site === 'old x\n' && r.ops.includes('move'),
+      `«${a.res.body && a.res.body.error}», the worker never asked, both folders as they were; RED (the look cut, in a copy): the worker moved (${r.ops.join(' · ')})`, { a: a.res.body, r: r.res.body });
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();

@@ -810,6 +810,15 @@ try {
     ok(intoWords(res, 'moved') && whole(a.src) && !(a.s.kids || []).length && kept(res) && !fs.existsSync(path.join(r.src, 'x.txt')),
       `«${res.body && res.body.error}», nothing read, the mark gone; RED (the mark cut, in a copy): two identities, the move merged the shared folder into itself and REMOVED it (${red.code})`, { res: res.body, red: red.body });
   }
+  console.log('㊴b 主开发 r7248: a FILE moved between machines onto ITSELF (shared storage, each machine its own identity) — the file\'s mark beside it refuses; the file whole');
+  {
+    const NO_FILE = anchored(FILES, '  if (!destIsDir && fileOf(src).name !== fileOf(destPath).name) return null;\n', '  if (!destIsDir) return null;\n', 'the file\'s mark');   // stale-pins: kept — the RED restores the text before r7147
+    const IDS = { FAKE_IDS: 'h-from=1111 h-to=2222' };
+    const a = sceneOf(IDS), f = path.join(a.src, 'x.txt'), res = await transfer(LIVE, a.s, { src: f, dest: f, move: true });
+    const r = sceneOf(IDS), rf = path.join(r.src, 'x.txt'), red = await transfer(load(NO_FILE, 'no-file-mark'), r.s, { src: rf, dest: rf, move: true });
+    ok(res.code === 400 && res.body.code === 'into_itself' && /is the file being moved/.test(res.body.error || '') && read(f) === 'new x\n' && !stages(a.src).length && kept(res) && read(rf) !== 'new x\n',
+      `«${res.body && res.body.error}», the file whole, the mark gone; RED (no mark for a file, in a copy): ${red.code} «${red.body && (red.body.error || 'success')}» — the file ${read(rf) === null ? 'GONE' : 'changed'}`, { res: res.body, red: red.body });
+  }
   console.log('㊵ law (B): two different folders with EQUAL device:inode numbers on machines of different identities — NOT refused (merged, the source removed after); one that can say and one that cannot are two machines; neither can say: refused only on that match');
   {
     const at = (env) => { const sc = sceneOf({ STAT_SAME: '1', ...env }), site = path.join(sc.P, 'site'); tree(site, { 'keep.txt': 'kept\n' }); return { ...sc, site }; };
