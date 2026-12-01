@@ -234,13 +234,20 @@ let _codexRateLimitCacheAt = 0;
 // token. It rate-limits HARD on bursts (~5 rapid requests → 429 for 5 min;
 // verified), so we poll once per ~5 min and on 429 back off for the advised
 // window, keeping the last-known value rather than retry-storming.
-let _rateLimitBackoffUntil = 0;
+// 主开发 r6978 (the reset mark's proof, its first commit): THE VENDOR's 429 BACKOFF IS KEYED BY THE ACCOUNT whose read it refused. The release
+// kept ONE value for the whole hub: another account's 429 silently ate a person's press read of a member just marked reset (no read
+// ran, no row, nothing said). A timer road (the opt-in poll) still honors ANY standing backoff (backoffAny); a person's press reads its
+// own account's (backoffFor) — and a read that does not run says why and when (the route's `reason` / `retryAt`, worded by the page)
+const _rateLimitBackoffUntil = new Map();   // account key ('__hub__' when the setter names none) → until (ms)
+const backoffSet = (key, until) => { _rateLimitBackoffUntil.set(String(key || '__hub__'), until); };
+const backoffFor = (key) => Math.max(_rateLimitBackoffUntil.get(String(key)) || 0, _rateLimitBackoffUntil.get('__hub__') || 0);
+const backoffAny = () => { let m = 0; for (const v of _rateLimitBackoffUntil.values()) if (v > m) m = v; return m; };
 
 function refreshRateLimit() {
-  if (Date.now() < _rateLimitBackoffUntil) return; // honoring a prior 429
+  if (Date.now() < backoffAny()) return; // honoring a prior 429 (any account's: a timer road)
   const token = getOAuthToken();                   // read-only; null if expired
   if (!token) return;                              // keep last-known; Claude refreshes the token
-  _fetchOAuthUsage(token);
+  _fetchOAuthUsage(token, undefined, '__global__');
 }
 
 // GET /api/oauth/usage reply → usage-cache shape: the claude harness's
@@ -250,9 +257,9 @@ const _parseUsage = claudeQuota.parseOAuthUsage;
 // Consume RAW vendor reply bodies the DEVICE op returned (quota-refresh runs
 // the human-gated fetch ON the machine holding the login — design §Quota
 // refresh origin; the parse stays here, one implementation for both origins).
-function _consumeDeviceQuota(r) {
+function _consumeDeviceQuota(r, bkey = null) {
   if (!r || !r.usage) return null;
-  if (r.usage.status === 429) { _rateLimitBackoffUntil = Date.now() + 300000; return null; }
+  if (r.usage.status === 429) { backoffSet(bkey, Date.now() + 300000); return null; }
   if (r.usage.status !== 200) return null;
   let u = null; try { u = _parseUsage(JSON.parse(r.usage.body)); } catch { return null; }
   if (r.roles && r.roles.status === 200) {
@@ -279,7 +286,9 @@ function _deviceSaid(e, peek) {
 }
 
 // cb(usageObj) on a 200; cb(null) on any failure (caller keeps last-known).
-function _fetchOAuthUsage(token, cb) {
+/** the same read, its 429 backoff keyed by the account `bkey` names (r6978) */
+const _fetchOAuthUsageFor = (bkey, token, cb) => _fetchOAuthUsage(token, cb, bkey);
+function _fetchOAuthUsage(token, cb, bkey = null) {
   cb = cb || ((u) => { if (u) { _rateLimitCache = u; writeUsageCache(); } });
   // OAuth-only endpoint; a real API key can't read subscription usage.
   if (typeof token === 'string' && token.startsWith('sk-ant-api')) { cb(null); return; }
@@ -297,7 +306,7 @@ function _fetchOAuthUsage(token, cb) {
     res.on('end', () => {
       if (res.statusCode === 429) {
         const ra = parseInt(res.headers['retry-after'] || '300', 10);
-        _rateLimitBackoffUntil = Date.now() + (Number.isFinite(ra) ? ra : 300) * 1000;
+        backoffSet(bkey, Date.now() + (Number.isFinite(ra) ? ra : 300) * 1000);
         console.warn(`[rate-limit] /api/oauth/usage 429 — backing off ${ra}s (keeping last-known)`);
         cb(null); return;
       }
@@ -597,12 +606,12 @@ let _acctUsageRR = 0;
 let _lastGlobalUsagePoll = 0;
 function pollUsageActive() {
   if (!usagePollingEnabled()) return;               // OPT-IN gate
-  if (Date.now() < _rateLimitBackoffUntil) return;  // honoring a prior 429
+  if (Date.now() < backoffAny()) return;  // honoring a prior 429 (any account's: a timer road)
   // Global login (the machine's own) — at most every 5 min.
   if (Date.now() - _lastGlobalUsagePoll > 300000) {
     _lastGlobalUsagePoll = Date.now();
     const gtok = getOAuthToken();
-    if (gtok) _fetchOAuthUsage(gtok, (u) => { if (u) { _rateLimitCache = u; writeUsageCache(); } });
+    if (gtok) _fetchOAuthUsage(gtok, (u) => { if (u) { _rateLimitCache = u; writeUsageCache(); } }, '__global__');
   }
   // One named subscription per tick (round-robin); idle/expired-token accounts
   // are skipped and keep last-known.
@@ -613,7 +622,7 @@ function pollUsageActive() {
   const a = subs[_acctUsageRR++ % subs.length];
   const token = accounts.usageToken(a.id);
   if (!token) return;
-  _fetchOAuthUsage(token, (u) => { if (u) _accountUsage[a.id] = { ...u, name: a.name, email: a.email }; });
+  _fetchOAuthUsage(token, (u) => { if (u) _accountUsage[a.id] = { ...u, name: a.name, email: a.email }; }, a.id);
 }
 setInterval(pollUsageActive, 90000);
 
@@ -1186,7 +1195,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   // (READ-ONLY — never refreshed) and do the same single human-gated call.
   if (req.body?.host && hosts) {
     const hid = String(req.body.host);
-    if (Date.now() < _rateLimitBackoffUntil) return res.json({ throttled: true, reason: 'backoff' });
+    { const until = backoffFor('host:' + hid); if (Date.now() < until) return res.json({ throttled: true, reason: 'backoff', retryAt: until }); }
     // Host-HELD account variant (2.245.0): {host, account} together — read the
     // account's OWN creds dir on the host (~/.vibespace/subs/<id>; READ-ONLY,
     // never refreshed — same §ban-safety class as the machine-login peek
@@ -1212,7 +1221,7 @@ app.post('/api/usage/refresh', async (req, res) => {
         // of the same login file: refused by name, its token unused) runs before such an agent is asked (src/agentd/client.js)
         const r = await dm.quotaRefresh({ subDir: aid, humanGated: true, lawFirst: () => _firstLook(hosts.readRemoteSubOAuth(hid, aid)) });
         if (r && r.refused === 'long-lived') throw usageBearerRefusal('the account\'s folder on the host');   // the agent's own reason
-        const u = _consumeDeviceQuota(r);
+        const u = _consumeDeviceQuota(r, 'host:' + hid);
         if (!u) throw new Error('device refresh returned no usable reading');
         return u;
       };
@@ -1231,7 +1240,7 @@ app.post('/api/usage/refresh', async (req, res) => {
       }).catch((e) => _deviceSaid(e, () => hosts.readRemoteSubOAuth(hid, aid)).then((token) => {
         _onDemandUsageAt[tkey] = Date.now();
         if (!token) return res.json({ error: 'no currently-valid login for this account on the host — run a session on it there first' });
-        _fetchOAuthUsage(token, (u) => {
+        _fetchOAuthUsageFor('host:' + hid, token, (u) => {
           if (!u) return res.json({ error: 'refresh failed (rate-limited or offline) — kept last-known' });
           u.source = 'on-demand-held'; // B-ff9d: a reading another machine made, for an account it HOLDS — never this hub's own /usage panel
           u.scopedFetchedAt = Date.now();
@@ -1292,7 +1301,7 @@ app.post('/api/usage/refresh', async (req, res) => {
         } catch { }
       }
       if (r && r.refused === 'long-lived') throw lawSaid || usageBearerRefusal('the host\'s login');   // the agent's own reason (or the law's first look)
-      const u = _consumeDeviceQuota(r);
+      const u = _consumeDeviceQuota(r, 'host:' + hid);
       if (!u) throw new Error('device refresh returned no usable reading');
       return u;
     };
@@ -1311,7 +1320,7 @@ app.post('/api/usage/refresh', async (req, res) => {
     }).catch((e) => _deviceSaid(e, () => hosts.readRemoteOAuth(hid)).then((token) => {
       _onDemandUsageAt['host:' + hid] = Date.now(); // stamp only after the probe reached the host
       if (!token) return res.json({ error: 'no currently-valid login token on the host — log in / run claude there first' });
-      _fetchOAuthUsage(token, (u) => {
+      _fetchOAuthUsageFor('host:' + hid, token, (u) => {
         if (!u) return res.json({ error: 'refresh failed (rate-limited or offline) — kept last-known' });
         u.source = 'on-demand-remote';
         u.scopedFetchedAt = Date.now();
@@ -1333,8 +1342,8 @@ app.post('/api/usage/refresh', async (req, res) => {
     return;
   }
   const key = String(req.body?.account || '__global__');
-  if (Date.now() < _rateLimitBackoffUntil) return res.json({ throttled: true, reason: 'backoff' });
-  if (Date.now() - (_onDemandUsageAt[key] || 0) < 60000) return res.json({ throttled: true });
+  { const until = backoffFor(key); if (Date.now() < until) return res.json({ throttled: true, reason: 'backoff', retryAt: until }); }   // r6978: THIS account's backoff only
+  if (Date.now() - (_onDemandUsageAt[key] || 0) < 60000) return res.json({ throttled: true, reason: 'paced', retryAt: (_onDemandUsageAt[key] || 0) + 60000 });   // r6978: said with its reason
   // CONTROL-CHANNEL preference (B-7edc, 2.260.0): if a live LOCAL claude chat
   // session is billed to this account, ask ITS CLI via get_usage instead of
   // touching the API ourselves — the fetch is then made by the first-party
@@ -1473,7 +1482,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   if (!token && !isGlobal && typeof accounts.usageTokenRefusal === 'function' && accounts.usageTokenRefusal(key) === 'long-lived') return res.json({ error: 'not refreshed — the account\'s folder holds a long-lived token, and a long-lived token is never sent as a usage bearer (it is an inference credential; the CLI itself never reads usage with it) — its usage refreshes when a session uses it, or re-login', rung: 'token', identityVerified: false, skipped });
   if (!token) return res.json({ error: 'no currently-valid token for this account (nor its linked machine login) — run a session on it (the CLI refreshes its own login), then retry' });
   _onDemandUsageAt[key] = Date.now();
-  _fetchOAuthUsage(token, (u) => {
+  _fetchOAuthUsageFor(key, token, (u) => {
     if (!u) return res.json({ error: 'refresh failed (rate-limited or offline) — kept last-known' });
     u.source = 'on-demand';
     u.scopedFetchedAt = Date.now(); // scoped buckets only ever come from here — track their own age
