@@ -18,7 +18,7 @@ const del = (url) => fetchJson(url, { method: 'DELETE' });
 function stateWords(r) {
   const o = r && r.last && r.last.outcome;
   if (!o || o === 'answered') return t('Linked.');
-  if (o === 'vault_locked') return t('The browser profile on {name} cannot start until its owner unlocks the vault there.', { name: r.name });   // 主开发 r6996
+  if (o === 'proxy_credential_unreadable') return t('The browser profile on {name} cannot start until its owner unlocks the vault there.', { name: r.name });   // 主开发 r6996
   if (o === 'link_ended') return t('{name} ended the link.', { name: r.name });
   if (o === 'lost') return t('The last ask got no answer: whether it ran there is unknown.');
   return t('The last ask did not go through ({code}).', { code: o });

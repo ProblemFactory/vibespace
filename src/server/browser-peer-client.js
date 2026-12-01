@@ -49,12 +49,15 @@ function handleOf(h) { const m = HANDLE_RE.exec(String(h || '')); return m ? { l
 /** THE BELT ROWS (scripts/test-peer-text-census.mjs): every string the linked VibeSpace supplied, toward an agent */
 function peerRunText(out) { return toAgentText(String(out == null ? '' : out), { max: OUT_MAX, kind: 'block' }); }
 function peerProfileLine({ label, aName, handle }) { return `${handle}  «${toAgentText(label, { kind: 'line' })}» of ${toAgentText(aName, { kind: 'line' })} (linked VibeSpace)`; }
-// 主开发 r6996: the linked side's vault locked is said where it is and whose it is (this side's own lock is lockedRefusal below)
+// 主开发 r6996: the linked side's vault locked is said where it is and whose it is. The other side answers it as the start of a profile
+// whose proxy login is a vault entry, refused (lane A's read (5): proxy_credential_unreadable); this side's own lock is lockedRefusal below
+const A_LOCKED_CODE = 'proxy_credential_unreadable';
 const A_LOCKED_WORDS = 'The browser profile on {name} cannot start until its owner unlocks the vault there.';
-/** a code the other side supplied, said only if the closed table knows it (any other string is never repeated) */
-const saidCode = (c, fallback) => (typeof c === 'string' && Object.prototype.hasOwnProperty.call(PL.CODE_WORDS, c) ? c : fallback);
+/** a code the other side supplied, said only if this side knows it (the closed table, or the linked side's locked vault) — any other
+ *  string is never repeated */
+const saidCode = (c, fallback) => (typeof c === 'string' && (c === A_LOCKED_CODE || Object.prototype.hasOwnProperty.call(PL.CODE_WORDS, c)) ? c : fallback);
 function peerRefusalText(code, { aName = '' } = {}) {
-  if (code === 'vault_locked') return toAgentText(A_LOCKED_WORDS.replace('{name}', () => aName || 'the linked VibeSpace'), { kind: 'line' });
+  if (code === A_LOCKED_CODE) return toAgentText(A_LOCKED_WORDS.replace('{name}', () => aName || 'the linked VibeSpace'), { kind: 'line' });
   const w = PL.wordsOf(code);
   const said = w.params ? String(w.key).replace(/\{(\w+)\}/g, (m, k) => (w.params[k] !== undefined ? w.params[k] : m)) : w.key;
   return toAgentText(`${said}${aName ? ` (${aName})` : ''}`, { kind: 'line' });

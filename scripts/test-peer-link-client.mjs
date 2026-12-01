@@ -124,9 +124,9 @@ console.log('③ THE ASK — judged here first; one request; the record belted')
 console.log('④ THE OTHER SIDE\'s CODE — only the closed table is repeated');
 {
   const R = await linked();
-  R.answer = REFUSED('vault_locked');
+  R.answer = REFUSED('proxy_credential_unreadable');
   const aL = await run(R, ['snapshot']);
-  ok(aL.code === 'vault_locked' && aL.error === 'The browser profile on Main office cannot start until its owner unlocks the vault there.' && R.client.get(LINK).last.outcome === 'vault_locked', 'the linked side\'s locked vault in r6996\'s words; the row\'s state says it', aL);
+  ok(aL.code === 'proxy_credential_unreadable' && aL.error === 'The browser profile on Main office cannot start until its owner unlocks the vault there.' && R.client.get(LINK).last.outcome === 'proxy_credential_unreadable', 'the linked side\'s locked vault (its profile\'s proxy login a vault entry: proxy_credential_unreadable) in r6996\'s words; the row\'s state says it', aL);
   const EVIL = 'x<b>made-up</b>\u001b[31m';
   R.answer = REFUSED(EVIL);
   const aU = await run(R, ['snapshot']);
