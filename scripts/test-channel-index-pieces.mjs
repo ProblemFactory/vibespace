@@ -63,4 +63,55 @@ async function countWalk(mod) {
   ok(!!red && red[3].count !== red[3].keys, 'RED CONTROL: a copy without the whole-map recount keeps a stale count after the act that deleted rows by its own hand', JSON.stringify(red && red[3]));
 }
 
+// ── ② THE SPLITTER (src/channel-index-pieces.js, PURE): the same object JSON.parse makes, at every piece size ─────────────
+console.log('② the splitter: equal to JSON.parse of the whole text on every fixture, at every piece size; refusals by name');
+{
+  const PC = require(path.join(REPO, 'src/channel-index-pieces.js'));
+  const split = (text, piece, opts = {}) => { const b = Buffer.isBuffer(text) ? text : Buffer.from(text, 'utf8'); const s = PC.createSplitter(opts); for (let i = 0; i < b.length; i += piece) s.push(b.subarray(i, Math.min(b.length, i + piece))); return s.end(); };
+  const same = (a, b) => JSON.stringify(Object.keys(a)) === JSON.stringify(Object.keys(b)) && Object.keys(a).every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]))
+    && (!a.conversations || typeof a.conversations !== 'object' || JSON.stringify(Object.keys(a.conversations)) === JSON.stringify(Object.keys(b.conversations)));
+  const rows = {};
+  for (let i = 0; i < 700; i++) rows[`acct${i % 3}/c${i}`] = { key: `acct${i % 3}/c${i}`, title: i % 5 ? `a title ${i}` : 'quotes \" and \\ backslashes \\\\" and braces { } [ ] in a string', n: i, list: [1, { a: '}' }, [']']], uni: i % 7 ? 'ü — 日本 — 😀' : '\ud800 a lone surrogate', empty: {}, nil: null };
+  const store = JSON.stringify({ v: 1, conversations: rows, updatedAt: 7, accountGrants: { a: [1, 2] } }, null, 1);
+  const fixtures = {
+    'the store\'s own layout (JSON.stringify(ix, null, 1)), 700 rows': store,
+    'compact (no whitespace)': JSON.stringify({ v: 1, conversations: rows, filters: [] }),
+    'tables before and after, a string and a number at the top': JSON.stringify({ name: 'x \"y\"', conversations: { 'a/1': { k: 1 } }, n: -1.5e3, t: true, z: null }),
+    'an empty map': '{ "v": 1, "conversations": {} }',
+    'scalar rows (a string, a number, null, true)': '{"conversations":{"a/1":"s \\" t","a/2":42,"a/3":null,"a/4":true}}',
+    'a duplicate row key (first place, last value) and a duplicate top key': '{"conversations":{"a/1":{"x":1},"a/2":{"x":2},"a/1":{"x":3}},"v":1,"v":2}',
+    'a key named __proto__': '{"conversations":{"__proto__":{"polluted":true},"a/1":{}},"__proto__":{"top":1}}',
+    'escaped quotes ending in backslashes inside keys': '{"conversations":{"a/\\\\":{"q":"\\\\\\""},"a/\\"q\\"":{}}}',
+  };
+  const pieces = [1, 2, 3, 7, 64, 4096];
+  const bad = [];
+  for (const [name, text] of Object.entries(fixtures)) {
+    const whole = JSON.parse(text);
+    for (const p of pieces) {
+      const r = split(text, p, { chunkRows: 4 });
+      if (!r.ok || !same(r.doc, whole) || r.rows !== Object.keys(whole.conversations || {}).length || r.bytes !== Buffer.byteLength(text)) bad.push(`${name} @${p}: ${r.ok ? 'differs' : r.words}`);
+    }
+  }
+  ok(bad.length === 0, `the splitter's answer EQUALS JSON.parse of the whole text — ${Object.keys(fixtures).length} fixtures × piece sizes ${pieces.join(', ')} bytes (every boundary crossed: inside strings, escapes, keys, multi-byte characters, between rows), chunks of 4 rows`, JSON.stringify(bad.slice(0, 5)));
+  const sha = (t) => require('crypto').createHash('sha1').update(t).digest('hex');
+  ok(split(store, 4096).sha1 === sha(store), 'the streamed sha1 is the sha1 of the whole bytes (the start\'s print)');
+  const refusals = {
+    parse: split('{"conversations":{"a/1":{"x":1}', 3),
+    parseRow: split('{"conversations":{"a/1":{"x":1,}}}', 5),
+    trailing: split('{"conversations":{"a/1":{}},}', 4),
+    after: split('{"conversations":{}} x', 4),
+    shapeArray: split('[1, 2]', 2),
+    shapeNoConvs: split('{"v":1}', 2),
+    shapeNull: split('{"conversations":null}', 3),
+    row: split(`{"conversations":{"a/small":{},"a/big":{"t":"${'x'.repeat(5000)}"}}}`, 512, { rowBytesMax: 4096 }),
+  };
+  const r = refusals;
+  ok(r.parse.ok === false && r.parse.why === 'parse' && r.parseRow.why === 'parse' && r.trailing.why === 'parse' && r.after.why === 'parse' && r.shapeArray.why === 'shape' && r.shapeNoConvs.why === 'shape' && r.shapeNull.why === 'shape',
+    'refused by name: not JSON (cut short, a bad row, a trailing comma, bytes after the end) ⇒ parse; JSON that is not an index (an array, no «conversations», a null one) ⇒ shape — the release\'s own verdict in meaning', JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.why]))));
+  ok(r.row.ok === false && r.row.why === 'row' && r.row.key === 'a/big' && r.row.size > 4096 && /the row «a\/big»/.test(r.row.words) && /bytes/.test(r.row.words),
+    'a single row past the row bound is refused BY NAME — its key and its size in the words (a person can act on them)', JSON.stringify({ why: r.row.why, key: r.row.key, size: r.row.size }));
+  const arrConvs = split('{"conversations":[1,2]}', 3);
+  ok(arrConvs.ok === true && Array.isArray(arrConvs.doc.conversations) && Array.isArray(JSON.parse('{"conversations":[1,2]}').conversations), 'an array «conversations» passes as the release\'s test passes it (an object of any kind): the verdict unchanged in meaning');
+}
+
 report();
