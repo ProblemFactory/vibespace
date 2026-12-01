@@ -575,9 +575,11 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     const platform = platformOfHandle(dm);
     if (!M.DESKTOP_PLATFORMS.includes(platform)) throw notDesktop(hostId, platform);
     const have = desktops.get(hostId);
-    const vnc = have && have.dm === dm && have.vnc && have.vnc.ok ? have.vnc : await probeDesktop(hostId, dm);
+    const reused = !!(have && have.dm === dm && have.vnc && have.vnc.ok);
+    const vnc = reused ? have.vnc : await probeDesktop(hostId, dm);
     if (!vnc.ok) { desktops.delete(hostId); const e = named('no_vnc', `${hostId}: ${vnc.why || vnc.code}`); e.vnc = vnc; e.platform = platform; throw e; }
     desktops.set(hostId, { dm, platform, vnc });
+    if (!reused) signinFormUnspoken.delete(hostId);   // B-e16b: a FRESH probe (a new link) — the machine may speak another form now (learned again at its next try); a reused one keeps what the hub learned: no try per window
     return { ok: true, id: M.machineDesktopId(hostId), hostId, platform, auth: vnc.auth, type: vnc.type, signin: signinState(hostId) }; // lane desktop-vnc-remember: whether the hub signs in by itself
   }
   /** The bridge's target for a `machine-desktop.<hostId>` id (SYNC): the opened machine while its link is up — `rfb` to
@@ -590,7 +592,17 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     const d = hostId ? desktops.get(hostId) : null;
     if (!d || !M.DESKTOP_PLATFORMS.includes(platformOfHandle(d.dm))) return null;
     let taken = null;
-    const signIn = { take: () => { const c = rememberedSignin(hostId); taken = c ? c.at : null; return c; }, said: (v) => { if (v && !v.ok && v.code === 'refused' && taken != null) signinRefused.set(hostId, taken); } };
+    // B-e16b (r7231 (4)/(5)): an «unusable» verdict is remembered against the row too — NEVER as a refusal (it counts no failure
+    // and is tried again at the next window: once a socket) — so the dialog can SAY it. A `key` one (an ARD key past the hub's
+    // bound) is a fact about the machine until the link's next fresh probe: no tick, no auto, the chip promises nothing. An
+    // `unanswered` one (the credentials went out, the machine never answered — it may have counted a failure) is never sent again
+    // by itself, like a refusal, until the person signs in anew
+    const signIn = { take: () => { const c = rememberedSignin(hostId); taken = c ? c.at : null; return c; }, said: (v) => {
+      if (!v) return;
+      if (v.ok) { signinUnusable.delete(hostId); return; }
+      if (v.code === 'refused' && taken != null) { signinRefused.set(hostId, taken); signinUnusable.delete(hostId); return; }
+      if (v.code === 'unusable' && taken != null) { const kind = UNUSABLE_KINDS.includes(v.kind) ? v.kind : 'other'; signinUnusable.set(hostId, { row: taken, kind }); if (kind === 'key') signinFormUnspoken.add(hostId); }
+    } };
     return { kind: D.VNC_NATIVE.stream, port: vncPort, hostId, humanOnly: true, signIn };
   }
   /** The bridge's words when a machine desktop's upstream closed: the machine's link is gone ⇒ it went offline. */
@@ -978,17 +990,28 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
   // refusal there is remembered against THAT row (`signinRefused` — a machine's lockout counts failures: the hub never tries
   // it again until the person signs in anew or forgets it); unpairing the machine forgets it (hosts.onRemoved below).
   const signinRefused = new Map(); // hostId → the updatedAt of the row the machine refused
+  // B-e16b (lane nl-mounts, 主开发 r7231 — the owner's report: a Mac's remembered sign-in was never used, and the page still promised it):
+  const UNUSABLE_KINDS = Object.freeze(['form', 'key', 'bytes', 'time', 'busy', 'unanswered', 'other']);   // src/server/rfb-signin.js's verdict kinds
+  const signinUnusable = new Map(); // hostId → { row: the updatedAt of the row the hub could not use, kind } — said by the dialog, never a refusal
+  const signinFormUnspoken = new Set(); // hostIds whose ARD key the hub learned is past its bound (kind `key`) — until the link's next FRESH probe
   const hubSpeaks = (vnc) => !!(vnc && vnc.ok && vnc.reply !== 'RFB 003.003\n' && RS.rowAuthOf(vnc.type)); // verify r1: an RFB 3.3 server picks the type itself — the gate never answers one: no tick, no auto
   const sealedSignin = (hostId) => { const st = credentialsOf(); return st && typeof st.resolveMachine === 'function' ? st.resolveMachine('desktop-signin', hostId) : null; }; // the row's id spelled at the call (the registry's consumer census)
   /** Is the vault locked (the store's key unreadable for that reason — src/key-file.js VAULT_LOCKED)? */
   const vaultLocked = () => { const st = credentialsOf(); try { const r = st && typeof st.keyRefusal === 'function' ? st.keyRefusal() : null; return !!r && r.code === KF.VAULT_LOCKED; } catch { return false; } };
   /** THE STATE the page words (never a secret): `kept` a row exists · `auth` its kind · `at` when it was written · `locked`
    *  the vault is · `refused` the machine refused THIS row · `can` the hub could sign in to this machine (its sign-in type,
-   *  from the last probe — the dialog offers the tick only then) · `auto` the next connection is signed in by the hub. */
+   *  from the last probe — the dialog offers the tick only then) · `auto` the next connection is signed in by the hub ·
+   *  B-e16b: `unusable` { kind } = the hub could NOT use THIS row at its last try, for a reason that is not the machine's refusal
+   *  (the dialog says so: sign in by hand this time; not while the vault is locked — the lock is what is said then; `unanswered`
+   *  also stops the hub's own tries of that row) · `cannot` 'type' | 'key' = the hub KNOWS it cannot speak this machine's sign-in
+   *  (a type it does not answer; an ARD key past its bound, learned at a try): no tick (one sentence), no auto, the chip promises
+   *  nothing. */
   function signinState(hostId) {
     const st = credentialsOf();
     const vnc = (desktops.get(hostId) || {}).vnc || null;
-    const can = !!(st && typeof st.setMachineValues === 'function' && hubSpeaks(vnc));
+    const formUnspoken = signinFormUnspoken.has(hostId);
+    const cannot = vnc && vnc.ok && !hubSpeaks(vnc) ? 'type' : formUnspoken && hubSpeaks(vnc) ? 'key' : null;
+    const can = !!(st && typeof st.setMachineValues === 'function' && hubSpeaks(vnc) && !formUnspoken);
     let view = null;
     try { view = st && typeof st.machineView === 'function' ? st.machineView('desktop-signin', hostId) : null; } catch { view = null; }
     const kept = !!(view && view.hasValues);
@@ -996,8 +1019,11 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     const auth = kept ? view.values.auth || null : null;
     const locked = vaultLocked();
     const refused = kept && signinRefused.has(hostId) && signinRefused.get(hostId) === at;
-    const auto = kept && !locked && !refused && hubSpeaks(vnc) && RS.pickType(auth, vnc.types) !== null;
-    return { kept, auth, at, locked, refused, can, auto };
+    const u = signinUnusable.get(hostId);
+    const unanswered = kept && !!u && u.row === at && u.kind === 'unanswered';   // the machine may have counted it: never sent again by itself
+    const auto = kept && !locked && !refused && !unanswered && !formUnspoken && hubSpeaks(vnc) && RS.pickType(auth, vnc.types) !== null;
+    const unusable = kept && !refused && !locked && u && u.row === at ? { kind: u.kind } : null;
+    return { kept, auth, at, locked, refused, can, auto, unusable, cannot };
   }
   /** The sealed row opened for ONE connection of the bridge — null when the hub does not sign in by itself. */
   function rememberedSignin(hostId) {
@@ -1033,13 +1059,14 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     const vnc = (desktops.get(hostId) || {}).vnc || null;
     const auth = hubSpeaks(vnc) ? RS.rowAuthOf(vnc.type) : null;
     if (!auth) throw named('signin_unsupported', `the hub cannot sign in to ${hostName(hostId)}'s VNC server by itself (${vnc && vnc.ok ? `its sign-in type ${vnc.type}` : 'it was not reached yet'}) — nothing was stored`);
+    if (signinFormUnspoken.has(hostId)) throw named('signin_unsupported', `the hub cannot sign in to ${hostName(hostId)} by itself (its Apple Remote Desktop key is longer than the ${RS.ARD_MAX_KEY} bytes the hub speaks) — nothing was stored`);   // B-e16b
     if (vaultLocked()) throw named('vault_locked', 'the vault is locked — unlock it first (Unlock… at the top of the page; For you names what is waiting on it); nothing was stored');
     const password = body && typeof body.password === 'string' ? body.password : '';
     const username = body && typeof body.username === 'string' ? body.username : '';
     if (!password) throw named('bad-request', 'a password is required — nothing was stored');
     if (RS.namesUser(auth) && !username) throw named('bad-request', 'a user name is required for this machine — nothing was stored');
     st.setMachineValues('desktop-signin', hostId, { auth, username: RS.namesUser(auth) ? username : '', password });
-    signinRefused.delete(hostId);
+    signinRefused.delete(hostId); signinUnusable.delete(hostId);
     auditSignin(hostId, 'desktop-signin-remember', { ok: true, auth });
     log.log?.(`[desktop] ${hostId}: its desktop sign-in remembered — sealed (${auth})`);
     return signinState(hostId);
@@ -1050,7 +1077,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     const st = signinStore();
     const had = signinState(hostId).kept;
     st.clearMachineValues('desktop-signin', hostId);
-    signinRefused.delete(hostId);
+    signinRefused.delete(hostId); signinUnusable.delete(hostId);
     if (had) { auditSignin(hostId, 'desktop-signin-forget', { ok: true }); log.log?.(`[desktop] ${hostId}: its desktop sign-in forgotten`); }
     return signinState(hostId);
   }
@@ -1058,7 +1085,8 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
    *  sign-in and its RemoteApp sign-in — and its opened desktop dropped. */
   function forgetMachineSignins(hostId) {
     desktops.delete(hostId);
-    signinRefused.delete(hostId);
+    signinFormUnspoken.delete(hostId);
+    signinRefused.delete(hostId); signinUnusable.delete(hostId);
     const st = credentialsOf();
     if (!st || typeof st.clearMachineValues !== 'function') return;
     for (const row of ['desktop-signin', RA.CREDENTIAL_ROW]) {

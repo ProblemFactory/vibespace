@@ -11775,6 +11775,17 @@ export default {
   "{machine}’s sign-in forgotten": "已忘掉{machine}的登录", // lane desktop-vnc-remember
   "This machine’s desktop sign-in is sealed in the vault; VibeSpace signs in by itself while the vault is unlocked. Forget it in the machine’s dialog (Apps → the machine).": "这台机器的桌面登录已封进保险库；保险库解锁时 VibeSpace 自动登录。可在机器对话框里忘掉（应用 → 这台机器）。", // lane desktop-vnc-remember
   "Sign-in remembered": "登录已记住", // lane desktop-vnc-remember
+  "VibeSpace could not use the remembered sign-in: this machine’s sign-in is not one VibeSpace speaks. Sign in by hand.": "VibeSpace 无法使用记住的登录：这台机器的登录方式 VibeSpace 不支持。请手动登录。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace could not use the remembered sign-in this time: the machine sent sign-in values VibeSpace does not accept. Sign in by hand.": "VibeSpace 这次无法使用记住的登录：这台机器发来的登录数值 VibeSpace 不接受。请手动登录。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace could not use the remembered sign-in this time: the sign-in did not finish in time. Sign in by hand.": "VibeSpace 这次无法使用记住的登录：登录没有及时完成。请手动登录。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace could not use the remembered sign-in this time: it was busy with other sign-ins. Sign in by hand.": "VibeSpace 这次无法使用记住的登录：它正忙于其他登录。请手动登录。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace could not use the remembered sign-in this time: the sign-in did not complete. Sign in by hand.": "VibeSpace 这次无法使用记住的登录：登录没有完成。请手动登录。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace could not use the remembered sign-in: this Mac’s sign-in uses a key longer than VibeSpace speaks. Sign in by hand.": "VibeSpace 无法使用记住的登录：这台 Mac 的登录使用的密钥比 VibeSpace 支持的更长。请手动登录。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace sent the remembered sign-in but the machine never answered, so it is not sent again by itself. Sign in by hand.": "VibeSpace 已发送记住的登录，但机器没有回应，所以不会再自动发送。请手动登录。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace cannot sign in to this Mac by itself (its sign-in uses a key longer than VibeSpace speaks), so it does not offer to remember it.": "VibeSpace 无法自行登录这台 Mac（它的登录使用的密钥比 VibeSpace 支持的更长），所以不提供记住登录。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace cannot sign in to this machine by itself (its sign-in is not one VibeSpace speaks), so it does not offer to remember it.": "VibeSpace 无法自行登录这台机器（它的登录方式 VibeSpace 不支持），所以不提供记住登录。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace cannot sign in to this machine by itself, so the remembered sign-in is not used. Forget it in the machine’s dialog (Apps → the machine).": "VibeSpace 无法自行登录这台机器，所以记住的登录不会被使用。可在机器对话框里忘掉（应用 → 这台机器）。", // B-e16b (lane nl-mounts, r7231)
+  "Sign-in remembered — not usable here": "登录已记住 — 在此无法使用", // B-e16b (lane nl-mounts, r7231)
   "Desktop sign-in": "桌面登录", // lane desktop-vnc-remember
   "Sign-in kind": "登录方式", // lane desktop-vnc-remember
   "Which sign-in the machine’s VNC server asks for — set by VibeSpace, never typed.": "机器的 VNC 服务要求的登录方式——由 VibeSpace 设置，不用输入。", // lane desktop-vnc-remember

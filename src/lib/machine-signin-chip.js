@@ -7,6 +7,11 @@ import { escHtml } from './utils.js';
 /** `state` = the machine's row of GET /api/desktop/machine-desktop/signins (absent = none kept) → the chip's HTML ('' = none). */
 export function signinChipHtml(state) {
   if (!state || state.kept !== true) return '';
+  // B-e16b (主开发 r7231 (4)): where the hub KNOWS it cannot speak the machine's sign-in, the chip makes no working promise
+  if (state.cannot) {
+    const why = t('VibeSpace cannot sign in to this machine by itself, so the remembered sign-in is not used. Forget it in the machine’s dialog (Apps → the machine).');
+    return `<span class="agents-mach-chip agents-mach-signin agents-mach-signin-unused" title="${escHtml(why)}">${escHtml(t('Sign-in remembered — not usable here'))}</span>`;
+  }
   const tip = t('This machine’s desktop sign-in is sealed in the vault; VibeSpace signs in by itself while the vault is unlocked. Forget it in the machine’s dialog (Apps → the machine).');
   return `<span class="agents-mach-chip agents-mach-signin" title="${escHtml(tip)}">${escHtml(t('Sign-in remembered'))}</span>`;
 }

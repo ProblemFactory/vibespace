@@ -4,10 +4,16 @@
 //   DH over the Oakley group 2 prime, AES-128-ECB) · mslogon [113] (UltraVNC — a type the hub does not speak: refused) · none [1]
 //   · rfb33 (an RFB 3.3 server: it picks VNC auth itself as a u32 — the hub never answers one; verify r1)
 // The answer is judged by code the hub does not share: VNC auth by noVNC's OWN DES (node_modules/@novnc/novnc/core/crypto/des.js,
-// key = the password's characters as noVNC's genDES spells them), ARD by node's DiffieHellman + AES. A wrong answer gets
+// key = the password's characters as noVNC's genDES spells them), ARD by the machine's OWN Diffie-Hellman (machineDh: BigInt, a
+// 256-bit exponent — never the hub's code) + node's AES. A wrong answer gets
 // SecurityResult 1 + "Authentication failed" and the connection ends. A tiny framebuffer (64×48, one colour) answers every
 // non-incremental update request so a real noVNC reaches "connected". NOT a test-*.mjs (no tier) — like scratch.mjs.
 // Every connection is a row of `seen`: { n, types, type, verdict: none | ok | refused, user, session }.
+// B-e16b (lane nl-mounts, 主开发 r7231): `ardPrime` = the ARD prime it offers (default Oakley group 2, 128 bytes; a current Mac's
+// 512 = RFC 3526's 4096-bit group, node's own getDiffieHellman('modp16') — a REAL prime, never typed here); `ardRaw` = bytes it
+// sends INSTEAD of its own key values ({ generator, prime, serverKey } Buffers, or `header` alone: a key length and nothing more)
+// — a machine whose values no sign-in can use (the hub must end «unusable» by name before any math); `ardRawCount` = how many ARD
+// sign-ins get them (default all): 1 = only the first (the hub's own try), the next ones meet a real machine.
 import net from 'node:net';
 import crypto from 'node:crypto';
 import { DESECBCipher } from '../node_modules/@novnc/novnc/core/crypto/des.js';
@@ -23,8 +29,19 @@ export function novncDes(password, challenge) {
   return Buffer.from(DESECBCipher.importKey(key).encrypt({ name: 'DES-ECB' }, new Uint8Array(challenge)));
 }
 
-export function fakeVncMachine({ mode = 'vnc', password = '', username = null, name = 'FAKE-DESK', w = 64, h = 48, colour = [40, 150, 70] } = {}) {
-  const st = { mode, password, username, refuseBefore: null };
+/** RFC 3526's MODP groups as node knows them: 'modp2' (1024-bit, 128 B — Oakley group 2), 'modp16' (4096-bit, 512 B), 'modp18' (8192-bit, 1024 B) */
+export const modpPrime = (name) => crypto.getDiffieHellman(name).getPrime();
+// B-e16b: the machine's OWN Diffie-Hellman for a long prime — BigInt with a 256-bit exponent (as a machine may choose): node's
+// DiffieHellman CHECKS its prime at construction, and an 8192-bit check held the suite's loop (the hub's too) for seconds
+const bigOf = (b) => BigInt('0x' + (Buffer.from(b).toString('hex') || '0'));
+const powMod = (b, e, m) => { let r = 1n; b %= m; while (e > 0n) { if (e & 1n) r = (r * b) % m; e >>= 1n; b = (b * b) % m; } return r; };
+const bytesLen = (n, len) => { let h = n.toString(16); if (h.length % 2) h = '0' + h; return pad(Buffer.from(h, 'hex'), len); };
+export function machineDh(prime) {
+  const p = bigOf(prime), x = bigOf(crypto.randomBytes(32)) + 2n, L = prime.length;
+  return { pub: bytesLen(powMod(2n, x, p), L), secret: (peer) => bytesLen(powMod(bigOf(peer), x, p), L) };
+}
+export function fakeVncMachine({ mode = 'vnc', password = '', username = null, name = 'FAKE-DESK', w = 64, h = 48, colour = [40, 150, 70], ardPrime = OAKLEY2, ardRaw = null, ardRawCount = Infinity } = {}) {
+  const st = { mode, password, username, refuseBefore: null, ardPrime, ardRaw, ardRawLeft: ardRawCount };
   const seen = [];
   const conns = new Set();
   const server = net.createServer((sock) => {
@@ -57,15 +74,22 @@ export function fakeVncMachine({ mode = 'vnc', password = '', username = null, n
           if (t === 1) { pass(); continue; }
           if (t === 2) { vncChallenge(); continue; }
           if (t === 16) { sock.write(Buffer.concat([u32(0), u32(1), u32(2), Buffer.from('STDVVNCAUTH_')])); stage = 'tight'; continue; }
-          if (t === 30) { dh = crypto.createDiffieHellman(OAKLEY2, Buffer.from([2])); dh.generateKeys(); sock.write(Buffer.concat([Buffer.from([0, 2]), u16(128), OAKLEY2, pad(dh.getPublicKey(), 128)])); stage = 'ard'; continue; }
+          if (t === 30) {
+            if (st.ardRaw && st.ardRawLeft > 0) { st.ardRawLeft--; const r = st.ardRaw; sock.write(r.header ? r.header : Buffer.concat([r.generator, u16(r.prime.length), r.prime, r.serverKey])); row.ardRaw = true; stage = 'ard-raw'; continue; }   // B-e16b: values no sign-in can use
+            const P = st.ardPrime, L = P.length;
+            dh = machineDh(P); row.keyLen = L;
+            sock.write(Buffer.concat([Buffer.from([0, 2]), u16(L), P, dh.pub])); stage = 'ard'; continue;
+          }
           refuse(); return;
         }
         if (stage === 'tight') { if (buf.length < 4) return; const c = buf.readUInt32BE(0); buf = buf.subarray(4); if (c !== 2) { refuse(); return; } vncChallenge(); continue; }
         if (stage === 'vnc') { if (buf.length < 16) return; const r = buf.subarray(0, 16); buf = buf.subarray(16); judge(Buffer.compare(novncDes(st.password, challenge), r) === 0); continue; }
+        if (stage === 'ard-raw') { if (buf.length) { row.answeredRaw = true; buf = Buffer.alloc(0); } return; }   // whatever comes is never a sign-in: noted, never judged
         if (stage === 'ard') {
-          if (buf.length < 256) return;
-          const ct = buf.subarray(0, 128), cpub = buf.subarray(128, 256); buf = buf.subarray(256);
-          const key = crypto.createHash('md5').update(pad(dh.computeSecret(cpub), 128)).digest();
+          const L = row.keyLen;
+          if (buf.length < 128 + L) return;
+          const ct = buf.subarray(0, 128), cpub = buf.subarray(128, 128 + L); buf = buf.subarray(128 + L);
+          const key = crypto.createHash('md5').update(dh.secret(cpub)).digest();
           const dc = crypto.createDecipheriv('aes-128-ecb', key, null); dc.setAutoPadding(false);
           const pt = Buffer.concat([dc.update(ct), dc.final()]);
           const cut = (b) => { const z = b.indexOf(0); return b.subarray(0, z < 0 ? b.length : z).toString('utf8'); };

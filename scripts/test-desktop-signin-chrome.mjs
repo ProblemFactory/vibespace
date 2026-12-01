@@ -18,6 +18,14 @@
 //      summary, its title says where it is sealed and where to forget it; none when nothing is kept     machines-chip.png
 //   ⑦ ja: the dialog's words (「このマシンのサインインを記憶する」 and the sealed sentence)
 //   ⑧ RED CONTROL: a relay that ignores the remembered sign-in (a patched copy) ⇒ ②'s window ASKS — the leg can fail
+//   B-e16b (lane nl-mounts, 主开发 r7231 — the owner's report: a Mac's remembered sign-in was never used, and the page still promised it):
+//   ⑨ a CURRENT Mac (a 512-byte key) whose remembered sign-in the hub could not use THIS time (its first answer's values bad):
+//      the dialog SAYS so (「VibeSpace 这次无法使用记住的登录：…请手动登录。」), the tick ON; the name + password typed ⇒ 已连接;
+//      the NEXT window connects BY ITSELF — the hub's 512-byte handshake (the owner's case)              signin-unusable.png
+//   ⑩ a Mac past the bound: the dialog says it could not be used AND why there is no tick (one sentence, never a greyed box);
+//      the same link's next window is not tried (ONE connection); the Machines chip 「登录已记住 — 在此无法使用」  signin-cannot.png
+//   ⑪ ja: the same two sentences
+//   ⑫ RED: the page built from a copy of the dialog without those two lines ⇒ the dialog says NOTHING of it (the release's silence)
 // PNGs when `--shots <dir>`.
 import fs from 'node:fs';
 import net from 'node:net';
@@ -28,7 +36,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
-import { fakeVncMachine } from './fake-vnc-machine.mjs';
+import { fakeVncMachine, modpPrime } from './fake-vnc-machine.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -79,7 +87,24 @@ const dm = {
     return h;
   },
 };
-const hosts = { deviceBounded: async () => dm, connectedDevice: (id) => (id === HOST ? dm : null), get: (id) => (id === HOST ? { id, name: 'WIN-DESK1', transport: 'dial' } : null), isLocal: (id) => !id || id === 'local', list: () => [{ id: HOST, name: 'WIN-DESK1', transport: 'dial' }], linkState: () => 'online' };
+// B-e16b: two Macs — a current one (512 B) whose FIRST ARD answer carries values no sign-in can use (the hub's own try), and one
+// whose key length is past the hub's bound (1025 B, and nothing more)
+const P512 = modpPrime('modp16');
+const EVEN512 = Buffer.from(P512); EVEN512[EVEN512.length - 1] &= 0xfe;
+const MAC5 = 'mac-5', MACX = 'mac-x', MACU = 'xw ü', PWA = 'Ma' + crypto.randomBytes(4).toString('hex') + 'c-ü';
+const mMac5 = await fakeVncMachine({ mode: 'ard', username: MACU, password: PWA, name: 'MAC-512', ardPrime: P512, ardRaw: { generator: Buffer.from([0, 2]), prime: EVEN512, serverKey: Buffer.alloc(512, 7) }, ardRawCount: 1 });
+const mMacX = await fakeVncMachine({ mode: 'ard', username: MACU, password: PWA, name: 'MAC-PAST', ardRaw: { header: Buffer.from([0, 2, 4, 1]) } });
+machines.push(mMac5, mMacX);
+const dmFor = (m, platform) => ({ ...dm, status: () => ({ connected: true, info: { platform, capabilities: [] } }), tcpForward: async () => {
+  const s = net.connect(m.port, '127.0.0.1');
+  await new Promise((r, j) => { s.once('connect', r); s.once('error', j); });
+  const h = { onData: null, onClose: null, write: (b) => s.write(b), close: () => s.destroy() };
+  s.on('data', (b) => h.onData && h.onData(b)); s.on('close', () => h.onClose && h.onClose()); s.on('error', () => { });
+  return h;
+} });
+const DMS = { [HOST]: dm, [MAC5]: dmFor(mMac5, 'darwin'), [MACX]: dmFor(mMacX, 'darwin') };
+const NAMES = { [HOST]: 'WIN-DESK1', [MAC5]: 'MAC-512', [MACX]: 'MAC-PAST' };
+const hosts = { deviceBounded: async (id) => DMS[id], connectedDevice: (id) => DMS[id] || null, get: (id) => (DMS[id] ? { id, name: NAMES[id], transport: 'dial' } : null), isLocal: (id) => !id || id === 'local', list: () => Object.keys(DMS).map((id) => ({ id, name: NAMES[id], transport: 'dial' })), linkState: () => 'online' };
 
 // ── the hub: the vault (set up, unlocked) → the store → the access layer → the bridge + routes ──
 const quiet = { log() { }, warn() { }, error() { }, info() { } };
@@ -121,24 +146,35 @@ const app = { wm, _hideWelcome() {}, ws: { onGlobal() { return () => {}; } }, op
 const M = { hostId: ${JSON.stringify(HOST)}, label: 'WIN-DESK1', setup: 'win32', code: 'desktop_ready', auth: 'password' };
 window.__open = () => { openMachineDesktop(app, M); return true; };
 window.__closeAll = () => { for (const b of document.querySelectorAll('#machine-desktop-signin .file-tool-btn, #machine-desktop-dialog .dialog-close')) b.click(); for (const id of [...wm.windows.keys()]) wm.closeWindow(id); document.querySelectorAll('#machine-desktop-signin, #machine-desktop-dialog, #global-toasts').forEach((e) => e.remove()); return true; };
+window.__openHost = (hostId, label) => { openMachineDesktop(app, { hostId, label, setup: 'darwin', code: 'desktop_ready', auth: 'ard' }); return true; };   // B-e16b: a Mac
 window.__dialog = () => { showMachineDesktopDialog(app, M, { recheck: async () => M }); return true; };
 window.__chip = (kept) => { const s = document.createElement('div'); s.className = 'agents-mach-sum'; s.id = 'chip-card'; s.style.cssText = 'width:360px;margin:20px;border:1px solid var(--border)';
-  s.innerHTML = '<span class="agents-mach-dot"></span><span class="agents-mach-name">WIN-DESK1</span><span class="agents-machine-sub">设备</span>' + signinChipHtml(kept ? { kept: true } : null) + '<span class="agents-mach-quota" style="color:var(--green,#3fb950)">5h 12%</span>';
+  s.innerHTML = '<span class="agents-mach-dot"></span><span class="agents-mach-name">WIN-DESK1</span><span class="agents-machine-sub">设备</span>' + signinChipHtml(kept === true ? { kept: true } : (kept || null)) + '<span class="agents-mach-quota" style="color:var(--green,#3fb950)">5h 12%</span>';
   document.body.append(s); return true; };`;
 await esbuild.build({ stdin: { contents: entry, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(root, 'page.js'), loader: { '.css': 'empty' }, logLevel: 'error' });
+// ⑫'s page: the dialog WITHOUT B-e16b's two lines (its «could not be used» line, its «why no tick» sentence) — the release's silence
+const MD_SRC = fs.readFileSync(path.join(REPO, 'src/lib/machine-desktop.js'), 'utf8');
+const UNUSED_LINE = MD_SRC.split('\n').find((l) => l.startsWith('    else if (s.unusable) {')) || '';
+const CANNOT_LINE = MD_SRC.split('\n').find((l) => l.startsWith('    } else if (s.cannot) {')) || '';
+const SILENT = editAnchor(editAnchor(MD_SRC, UNUSED_LINE + '\n', '', 'src/lib/machine-desktop.js'), CANNOT_LINE, '    }', 'src/lib/machine-desktop.js');
+ok(!!UNUSED_LINE && !!CANNOT_LINE, '⑫\'s copy: the dialog\'s two B-e16b lines found');
+await esbuild.build({ stdin: { contents: entry, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(root, 'page-red.js'), loader: { '.css': 'empty' }, logLevel: 'error',
+  plugins: [{ name: 'silent-dialog', setup(b) { b.onLoad({ filter: /src\/lib\/machine-desktop\.js$/ }, () => ({ contents: SILENT, loader: 'js', resolveDir: path.join(REPO, 'src/lib') })); } }] });
 const web = express(); web.use(express.json()); web.use(R.router);
 const CSS = ['style', 'viewers', 'chat', 'fonts'].filter((nm) => fs.existsSync(path.join(REPO, `public/${nm}.css`)));
 for (const nm of CSS) web.get(`/${nm}.css`, (q, s) => s.type('text/css').send(fs.readFileSync(path.join(REPO, `public/${nm}.css`))));
 web.get('/page.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page.js'))));
+web.get('/page-red.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page-red.js'))));
 web.get('/novnc.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(NOVNC)));
 const HTML = `<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${CSS.map((nm) => `<link rel="stylesheet" href="/${nm}.css">`).join('')}<style>body{margin:0;background:var(--bg-root);height:100vh;overflow:hidden}</style></head><body><script src="/page.js"></script></body></html>`;
 web.get('/', (q, s) => s.type('text/html').send(HTML));
+web.get('/red', (q, s) => s.type('text/html').send(HTML.replace('/page.js', '/page-red.js')));
 const PORT = await freePort();
 srv = http.createServer(web);
 srv.on('upgrade', (req, socket, head) => bridge.handleUpgrade(req, socket, head, bridge.upgradeId(new URL(req.url, 'http://x').pathname)));
 await new Promise((r) => srv.listen(PORT, '127.0.0.1', r));
 const api = async (method, url, body) => { const r = await fetch(`http://127.0.0.1:${PORT}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); return r.json().catch(() => null); };
-const stateOf = async () => ((await api('GET', `/api/desktop/machine-desktop/signins?host=${HOST}`)) || {}).signin || null;
+const stateOf = async (host = HOST) => ((await api('GET', `/api/desktop/machine-desktop/signins?host=${host}`)) || {}).signin || null;
 const fileNow = () => { try { return fs.readFileSync(path.join(dataDir, 'integrations.json'), 'utf8'); } catch { return ''; } };
 
 // ── Chrome: a scratch profile, its own process group (killed whole at exit), headless ──
@@ -149,7 +185,7 @@ const cenv = { ...process.env, HOME: chromeHome, XDG_RUNTIME_DIR: chromeRun }; d
 chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', '--font-render-hinting=none', `--user-data-dir=${path.join(root, 'chrome-profile')}`, 'about:blank'], { stdio: 'ignore', env: cenv, detached: true });
 const WebSocket = require(path.join(REPO, 'node_modules/ws'));
 for (let i = 0; i < 120; i++) { try { await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json(); break; } catch { await sleep(250); } }
-async function page(lang) {
+async function page(lang, red = false) {
   const tg = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(tg.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => ws.on('open', r));
@@ -163,7 +199,7 @@ async function page(lang) {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error('page threw: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 600)); return r.result?.result?.value; };
   const until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
-  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); await sleep(300); await until('typeof window.__open === "function"', 10000);
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/${red ? 'red' : ''}` }); await sleep(300); await until('typeof window.__open === "function"', 10000);
   const shot = async (file, sel) => {
     if (!SHOTS) return;
     fs.mkdirSync(SHOTS, { recursive: true });
@@ -179,7 +215,9 @@ const DLG = '#machine-desktop-signin';
 const asked = (p, ms = 15000) => p.until(`!!document.querySelector('${DLG} input[type=password]')`, ms);
 const dialogFacts = (p) => p.ev(`(() => { const d = document.querySelector('${DLG}'); if (!d) return null; const k = d.querySelector('.machine-desktop-signin-keep input');
   return { said: d.querySelector('.machine-desktop-signin-said')?.textContent || '', refused: d.querySelector('.machine-desktop-signin-refused')?.textContent || null, locked: d.querySelector('.machine-desktop-signin-locked')?.textContent || null, where: d.querySelector('.machine-desktop-signin-locked-where')?.textContent || null,
-    keep: k ? { checked: k.checked, label: d.querySelector('.machine-desktop-signin-keep').textContent } : null }; })()`);
+    keep: k ? { checked: k.checked, label: d.querySelector('.machine-desktop-signin-keep').textContent } : null,
+    unusable: d.querySelector('.machine-desktop-signin-unusable')?.textContent || null, cannot: d.querySelector('.machine-desktop-signin-cannot')?.textContent || null, user: !!d.querySelector('input[type=text]') }; })()`);
+const typeUser = (p, user, pw) => p.ev(`(() => { const f = document.querySelector('${DLG} form'); f.querySelector('input[type=text]').value = ${JSON.stringify(user)}; f.querySelector('input[type=password]').value = ${JSON.stringify(pw)}; f.requestSubmit(); return true; })()`);
 const tick = (p) => p.ev(`(() => { document.querySelector('${DLG} .machine-desktop-signin-keep input').click(); return true; })()`);
 const type = (p, pw) => p.ev(`(() => { const f = document.querySelector('${DLG} form'); f.querySelector('input[type=password]').value = ${JSON.stringify(pw)}; f.requestSubmit(); return true; })()`);
 const connected = (p, ms = 20000) => p.until(`(() => { const s = document.querySelector('${WIN} .desktop-strip-status'); return !!s && /已连接|接続/.test(s.textContent); })()`, ms);
@@ -297,6 +335,73 @@ console.log('⑧ RED CONTROL');
   const dlgReal = await p.ev(`!!document.querySelector('${DLG}')`);
   ok(gateOf(s) && gateOf(s.auto) && gateOf(askedBlind) && gateOf(upReal) && !dlgReal, '⑧ a relay that ignores the remembered sign-in ⇒ the window ASKS (the real one: by itself) — ②\'s leg can fail', { auto: s && s.auto, askedBlind, upReal, dlgReal });
   p.close();
+}
+
+console.log('⑨ – ⑫ B-e16b: a Mac');
+{
+  const ZH_BYTES = 'VibeSpace 这次无法使用记住的登录：这台机器发来的登录数值 VibeSpace 不接受。请手动登录。';
+  const ZH_CANNOT = 'VibeSpace 无法自行登录这台 Mac（它的登录使用的密钥比 VibeSpace 支持的更长），所以不提供记住登录。';
+  const p = await page('zh');
+  store.setMachineValues('desktop-signin', MAC5, { auth: 'ard', username: MACU, password: PWA });   // sealed as a person sealed it before the fix
+  const n9 = mMac5.seen.length;
+  await p.ev(`window.__openHost(${JSON.stringify(MAC5)}, 'MAC-512')`);
+  ok(verdictOf(await asked(p)), '⑨ a current Mac whose remembered sign-in could not be used THIS time ⇒ the dialog');
+  const f9 = await dialogFacts(p);
+  ok(gateOf(f9) && f9.unusable === ZH_BYTES && gateOf(f9.keep) && f9.keep.checked === true && f9.user === true && !f9.refused && !f9.cannot, '⑨ it SAYS so: 「' + ZH_BYTES + '」 — the tick ON, a name and a password asked (never the first-time words as if nothing were kept)', f9);
+  await p.shot('signin-unusable.png', DLG);
+  await typeUser(p, MACU, PWA);
+  ok(verdictOf(await connected(p)), '⑨ the name + password typed ⇒ 已连接 (the page\'s own ARD over the 512-byte key)');
+  ok(gateOf(mMac5.seen.slice(n9).some((r) => r.ardRaw)) && verdictOf(mMac5.seen.slice(n9).some((r) => r.verdict === 'ok' && r.keyLen === 512)), '⑨ the machine saw the hub\'s try (its bad values) and then took the typed sign-in', mMac5.seen.slice(n9));
+  await p.ev('window.__closeAll()'); await sleep(250);
+  const n9b = mMac5.seen.length;
+  await p.ev(`window.__openHost(${JSON.stringify(MAC5)}, 'MAC-512')`);
+  const up9 = await connected(p, 25000);
+  const dlg9 = await p.ev(`!!document.querySelector('${DLG}')`);
+  ok(gateOf(up9) && !dlg9 && mMac5.seen.slice(n9b).length === 1 && mMac5.seen.slice(n9b)[0].verdict === 'ok' && mMac5.seen.slice(n9b)[0].keyLen === 512, '⑨ THE OWNER\'S CASE: the next window connects BY ITSELF — the hub\'s own 512-byte handshake, no dialog, nothing typed', { up9, dlg9, rows: mMac5.seen.slice(n9b) });
+  await p.ev('window.__closeAll()'); await sleep(250);
+
+  store.setMachineValues('desktop-signin', MACX, { auth: 'ard', username: MACU, password: PWA });
+  await p.ev(`window.__openHost(${JSON.stringify(MACX)}, 'MAC-PAST')`);
+  ok(verdictOf(await asked(p)), '⑩ a Mac past the bound ⇒ the dialog');
+  const f10 = await dialogFacts(p);
+  ok(gateOf(f10) && f10.unusable === null && f10.cannot === ZH_CANNOT && f10.keep === null, '⑩ ONE sentence says why the hub cannot sign in by itself and there is no tick: 「' + ZH_CANNOT + '」 — the box absent (never greyed)', f10);
+  await p.shot('signin-cannot.png', DLG);
+  await p.ev('window.__closeAll()'); await sleep(250);
+  const n10 = mMacX.seen.length;
+  await p.ev(`window.__openHost(${JSON.stringify(MACX)}, 'MAC-PAST')`);
+  ok(gateOf(await asked(p)) && mMacX.seen.slice(n10).length === 1, '⑩ the same link\'s next window is not tried: ONE plain connection, the dialog', mMacX.seen.slice(n10));
+  await p.ev('window.__closeAll()');
+  const sx = await stateOf(MACX);
+  await p.ev(`window.__chip(${JSON.stringify(sx)})`);
+  const c10 = await p.ev(`(() => { const c = document.querySelector('#chip-card .agents-mach-signin'); return c ? { text: c.textContent, title: c.title } : null; })()`);
+  ok(gateOf(sx) && sx.cannot === 'key' && gateOf(c10) && c10.text === '登录已记住 — 在此无法使用' && verdictOf(/无法自行登录/.test(c10.title)), '⑩ the Machines chip makes no working promise: 「登录已记住 — 在此无法使用」', { sx, c10 });
+  await p.shot('machines-chip-cannot.png', '#chip-card');
+  await p.ev(`document.getElementById('chip-card').remove()`);
+  p.close();
+
+  const pj = await page('ja');
+  await pj.ev(`window.__openHost(${JSON.stringify(MACX)}, 'MAC-PAST')`);
+  ok(verdictOf(await asked(pj)), '⑪ ja: the dialog');
+  const f11 = await dialogFacts(pj);
+  ok(gateOf(f11) && f11.unusable === null && f11.cannot === 'VibeSpace はこの Mac に自動でサインインできません（VibeSpace が対応するより長い鍵を使うサインインです）。そのため記憶は提案しません。', '⑪ ja: the one sentence', f11);
+  await pj.ev('window.__closeAll()');
+  pj.close();
+
+  const pr = await page('zh', true);
+  mMac5.st.ardRawLeft = 1;
+  await pr.ev(`window.__openHost(${JSON.stringify(MAC5)}, 'MAC-512')`);
+  ok(verdictOf(await asked(pr)), '⑫ RED page: the 512 Mac whose try could not be used ⇒ the dialog');
+  const fr5 = await dialogFacts(pr);
+  const st5 = await stateOf(MAC5);   // the hub DID try and said so: the page's silence is the copy's, never the hub's
+  await pr.ev('window.__closeAll()'); await sleep(250);
+  await pr.ev(`window.__openHost(${JSON.stringify(MACX)}, 'MAC-PAST')`);
+  ok(verdictOf(await asked(pr)), '⑫ RED page: the Mac past the bound ⇒ the dialog');
+  const frx = await dialogFacts(pr);
+  const stx = await stateOf(MACX);
+  await pr.ev('window.__closeAll()');
+  ok(gateOf(st5) && gateOf(st5.unusable) && st5.unusable.kind === 'bytes' && gateOf(stx) && stx.cannot === 'key' && gateOf(fr5) && fr5.unusable === null && gateOf(frx) && frx.unusable === null && frx.cannot === null && frx.keep === null, '⑫ RED (the dialog without those two lines): the hub said unusable (bytes) and cannot (key), the copy\'s dialog says NOTHING of either — the release\'s silence; ⑨ / ⑩ can fail', { st5, stx, fr5, frx });
+  pr.close();
+  for (const h of [MAC5, MACX]) store.clearMachineValues('desktop-signin', h);
 }
 
 for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 3 })) ok(verdictOf(r.pass), 'tree: ' + r.name, r.pass ? undefined : r.detail);

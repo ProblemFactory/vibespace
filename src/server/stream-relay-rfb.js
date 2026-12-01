@@ -214,7 +214,7 @@ function bridgeOf(ctx) {
       }
       sock.on('data', (d) => {
         if (mine !== sock) return;
-        if (gate && !gate.done) { gate.fromServer(d); return; } // the hub's own sign-in: the browser hears nothing of it
+        if (gate && !gate.done) { if (gate.fromServer(d) === false) { try { mine.destroy(); } catch { /* gone */ } } return; }   /* B-e16b: false = more than a sign-in needs — that upstream closed */ // the hub's own sign-in: the browser hears nothing of it
         if (ws.readyState !== 1) return;
         down += d.length;
         ws.send(d);

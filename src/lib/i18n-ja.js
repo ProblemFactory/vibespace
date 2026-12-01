@@ -11774,6 +11774,17 @@ export default {
   "{machine}’s sign-in forgotten": "{machine}のサインインを忘れました", // lane desktop-vnc-remember
   "This machine’s desktop sign-in is sealed in the vault; VibeSpace signs in by itself while the vault is unlocked. Forget it in the machine’s dialog (Apps → the machine).": "このマシンのデスクトップのサインインは保管庫に封印されています。保管庫のロック解除中は VibeSpace が自動でサインインします。マシンのダイアログ（アプリ → マシン）で忘れられます。", // lane desktop-vnc-remember
   "Sign-in remembered": "サインイン記憶済み", // lane desktop-vnc-remember
+  "VibeSpace could not use the remembered sign-in: this machine’s sign-in is not one VibeSpace speaks. Sign in by hand.": "VibeSpace は記憶したサインインを使えませんでした。このマシンのサインイン方式に VibeSpace は対応していません。手動でサインインしてください。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace could not use the remembered sign-in this time: the machine sent sign-in values VibeSpace does not accept. Sign in by hand.": "VibeSpace は今回、記憶したサインインを使えませんでした。マシンが VibeSpace の受け付けないサインインの値を送ってきました。手動でサインインしてください。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace could not use the remembered sign-in this time: the sign-in did not finish in time. Sign in by hand.": "VibeSpace は今回、記憶したサインインを使えませんでした。サインインが時間内に終わりませんでした。手動でサインインしてください。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace could not use the remembered sign-in this time: it was busy with other sign-ins. Sign in by hand.": "VibeSpace は今回、記憶したサインインを使えませんでした。ほかのサインインの処理中でした。手動でサインインしてください。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace could not use the remembered sign-in this time: the sign-in did not complete. Sign in by hand.": "VibeSpace は今回、記憶したサインインを使えませんでした。サインインが完了しませんでした。手動でサインインしてください。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace could not use the remembered sign-in: this Mac’s sign-in uses a key longer than VibeSpace speaks. Sign in by hand.": "VibeSpace は記憶したサインインを使えませんでした。この Mac のサインインは VibeSpace が対応するより長い鍵を使います。手動でサインインしてください。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace sent the remembered sign-in but the machine never answered, so it is not sent again by itself. Sign in by hand.": "VibeSpace は記憶したサインインを送りましたが、マシンが応答しなかったため、自動では再送しません。手動でサインインしてください。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace cannot sign in to this Mac by itself (its sign-in uses a key longer than VibeSpace speaks), so it does not offer to remember it.": "VibeSpace はこの Mac に自動でサインインできません（VibeSpace が対応するより長い鍵を使うサインインです）。そのため記憶は提案しません。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace cannot sign in to this machine by itself (its sign-in is not one VibeSpace speaks), so it does not offer to remember it.": "VibeSpace はこのマシンに自動でサインインできません（VibeSpace が対応していないサインイン方式です）。そのため記憶は提案しません。", // B-e16b (lane nl-mounts, r7231)
+  "VibeSpace cannot sign in to this machine by itself, so the remembered sign-in is not used. Forget it in the machine’s dialog (Apps → the machine).": "VibeSpace はこのマシンに自動でサインインできないため、記憶したサインインは使われません。マシンのダイアログ（アプリ → マシン）で忘れられます。", // B-e16b (lane nl-mounts, r7231)
+  "Sign-in remembered — not usable here": "サインイン記憶済み — ここでは使えません", // B-e16b (lane nl-mounts, r7231)
   "Desktop sign-in": "デスクトップのサインイン", // lane desktop-vnc-remember
   "Sign-in kind": "サインインの種類", // lane desktop-vnc-remember
   "Which sign-in the machine’s VNC server asks for — set by VibeSpace, never typed.": "マシンの VNC サーバーが求めるサインインの種類 — VibeSpace が設定し、入力はしません。", // lane desktop-vnc-remember

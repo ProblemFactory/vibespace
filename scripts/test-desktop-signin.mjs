@@ -29,6 +29,23 @@
 //   registry row's password `secret: false` ⇒ integrations.json holds the plaintext (the seal census is RED); a relay that
 //   ignores the remembered sign-in ⇒ §3's viewer is asked [2]
 //   §10 the words: every new key has zh + ja; the brief's zh sentences verbatim
+//   B-e16b (lane nl-mounts, 主开发 r7231 — the owner's report: a Mac's remembered sign-in was NEVER used: a current Mac offers a
+//   512-byte ARD key, the gate refused every key past 256 bytes):
+//   §5b A CURRENT MAC (512 bytes, RFC 3526's 4096-bit prime) and THE BOUND (1024): signed in by the hub through the real bridge;
+//      a row sealed as the release sealed it (same kind, same fields, written straight into the store) is used with nothing typed;
+//      RED (the release's 256-byte cap, in a copy of the gate the real bridge loads): the 512 Mac's viewer is asked
+//   §5c THE MACHINE's BYTES (a device input): a key length of 0 or past the bound, a prime of 0 / 1 / 3 / even, a generator of
+//      0 / 1 / not below the prime, a public value of 0 / 1 / p − 1 / not below the prime, more bytes than a sign-in needs —
+//      each ends «unusable» BY NAME before any math: nothing more is sent, no worker starts; RED (the judge removed): a worker starts
+//   §5d THE LOOP: the longest turn of the hub's loop while ONE handshake runs, for 128, 512 and 1024 bytes — at most a quarter of
+//      what the same 512-byte agreement holds it ON the loop, measured in the run (the numbers printed for the line); RED (the
+//      agreement on the loop, a copy — the release's road for a current Mac): ONE turn holds at least half the agreement's time
+//   §5e AT MOST ARD_IN_FLIGHT at once (the third waits its turn and answers); a worker silent past its bound ⇒ «unusable» (time),
+//      ended; the worker is handed the machine's PUBLIC values only — a spy worker never sees the name or the password;
+//      RED (the cap lifted, a copy): three run at once
+//   §5f THE STATE THE PAGE WORDS: a remembered sign-in the hub could not use is `unusable` { kind } (never a refusal: tried again
+//      at the next window, once a socket); a form the hub learned it does not speak is `cannot: 'form'` — no tick, no auto,
+//      remember ⇒ 409; a fresh connect asks again
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -37,7 +54,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
-import { fakeVncMachine, novncDes, OAKLEY2 } from './fake-vnc-machine.mjs';
+import { fakeVncMachine, novncDes, OAKLEY2, modpPrime, machineDh } from './fake-vnc-machine.mjs';
 import { verdictOf, gateOf as gateOfGuard } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -91,7 +108,17 @@ const mWin = await fakeVncMachine({ mode: 'vnc', password: PW, name: 'WIN-A' });
 const mMac = await fakeVncMachine({ mode: 'ard', username: 'xw ü', password: PWA, name: 'MAC-A' });
 const mUltra = await fakeVncMachine({ mode: 'mslogon', name: 'WIN-U' });
 const mOld = await fakeVncMachine({ mode: 'rfb33', password: PW, name: 'WIN-33' });
-const MACHINES = { [HOST]: { m: mWin, platform: 'win32', name: 'Lab PC' }, [MAC]: { m: mMac, platform: 'darwin', name: 'Lab Mac' }, [ULTRA]: { m: mUltra, platform: 'win32', name: 'Ultra PC' }, [OLD]: { m: mOld, platform: 'win32', name: 'Old PC' } };
+// B-e16b: a current Mac (512 B), one at the bound (1024 B), one past it (a key length of 1025 and nothing more), one whose prime is even
+const P512 = modpPrime('modp16'), P1024 = modpPrime('modp18');
+const u16b = (n) => Buffer.from([(n >> 8) & 255, n & 255]);
+const EVEN512 = Buffer.from(P512); EVEN512[EVEN512.length - 1] &= 0xfe;
+const MAC5 = 'mac-5', MACB = 'mac-b', MACX = 'mac-x', MACBAD = 'mac-bad';
+const mMac5 = await fakeVncMachine({ mode: 'ard', username: 'xw ü', password: PWA, name: 'MAC-5', ardPrime: P512 });
+const mMacB = await fakeVncMachine({ mode: 'ard', username: 'xw ü', password: PWA, name: 'MAC-B', ardPrime: P1024 });
+const mMacX = await fakeVncMachine({ mode: 'ard', username: 'xw ü', password: PWA, name: 'MAC-X', ardRaw: { header: Buffer.concat([Buffer.from([0, 2]), u16b(1025)]) } });
+const mMacBad = await fakeVncMachine({ mode: 'ard', username: 'xw ü', password: PWA, name: 'MAC-BAD', ardRaw: { generator: Buffer.from([0, 2]), prime: EVEN512, serverKey: Buffer.alloc(512, 7) } });
+const MACHINES = { [HOST]: { m: mWin, platform: 'win32', name: 'Lab PC' }, [MAC]: { m: mMac, platform: 'darwin', name: 'Lab Mac' }, [ULTRA]: { m: mUltra, platform: 'win32', name: 'Ultra PC' }, [OLD]: { m: mOld, platform: 'win32', name: 'Old PC' },
+  [MAC5]: { m: mMac5, platform: 'darwin', name: 'Mac 512' }, [MACB]: { m: mMacB, platform: 'darwin', name: 'Mac 1024' }, [MACX]: { m: mMacX, platform: 'darwin', name: 'Mac past' }, [MACBAD]: { m: mMacBad, platform: 'darwin', name: 'Mac bad' } };
 const dmOf = (hostId) => {
   const net = require('node:net');
   return {
@@ -184,7 +211,7 @@ await section('§1 the crypto — the hub\'s answers against code it does not sh
   const dh = crypto.createDiffieHellman(OAKLEY2, Buffer.from([2])); dh.generateKeys();
   const pk = dh.getPublicKey(); const pub = pk.length < 128 ? Buffer.concat([Buffer.alloc(128 - pk.length), pk]) : pk;
   const long = 'L'.repeat(70);
-  const out = RS.ardResponse({ generator: Buffer.from([0, 2]), prime: OAKLEY2, serverKey: pub }, '名前 user', long);
+  const out = await RS.ardResponse({ generator: Buffer.from([0, 2]), prime: OAKLEY2, serverKey: pub }, '名前 user', long);   // B-e16b: the agreement in its worker, the sealing on the loop
   const sh = dh.computeSecret(out.subarray(128)); const shared = sh.length < 128 ? Buffer.concat([Buffer.alloc(128 - sh.length), sh]) : sh;
   const dc = crypto.createDecipheriv('aes-128-ecb', crypto.createHash('md5').update(shared).digest(), null); dc.setAutoPadding(false);
   const pt = Buffer.concat([dc.update(out.subarray(0, 128)), dc.final()]);
@@ -193,12 +220,13 @@ await section('§1 the crypto — the hub\'s answers against code it does not sh
   ok(RS.rowAuthOf(30) === 'ard' && RS.rowAuthOf(2) === 'vnc' && RS.rowAuthOf(16) === 'vnc' && verdictOf([1, 6, 19, 22, 113].every((t) => RS.rowAuthOf(t) === null)), 'the kinds the hub speaks: 30 ard · 2 / 16 vnc — MSLogonII / VeNCrypt / RA2ne / XVP / None: nothing offered');
   ok(RS.pickType('vnc', [16, 2]) === 2 && RS.pickType('vnc', [16]) === 16 && RS.pickType('ard', [30, 2]) === 30 && RS.pickType('ard', [2]) === null && RS.pickType('user', [113]) === null && RS.pickType('nope', [2]) === null, 'the type it answers with: 2 before 16 for a VNC password; none the row speaks ⇒ null');
   ok(RS.namesUser('ard') === true && RS.namesUser('vnc') === false && RS.namesUser('toString') === false, 'a name rides an ARD row only');
-  { // verify r1: the ARD key length is capped at 256 bytes BEFORE any arithmetic (a 1024-byte prime cost the hub 0.8 s of BigInt per connection)
+  { // verify r1 → B-e16b (r7231 (1)): the ARD key length is judged BEFORE anything more is read — past the hub's bound (1024 B) a
+    // form it does not speak, by name; the bound itself is read on (a current Mac's 512 and the bound are spoken: §5b)
     const ends = []; const gateOf = () => RS.signInGate({ auth: 'ard', username: 'u', password: 'p' }, { toServer() { }, toBrowser() { }, onEnd: (v) => ends.push(v) });
     const h = Buffer.alloc(4); h.writeUInt16BE(2, 0);
-    const g1 = gateOf(); g1.fromServer(Buffer.from('RFB 003.008\n')); g1.fromServer(Buffer.from([1, 30])); h.writeUInt16BE(257, 2); g1.fromServer(h);
-    const g2 = gateOf(); g2.fromServer(Buffer.from('RFB 003.008\n')); g2.fromServer(Buffer.from([1, 30])); h.writeUInt16BE(256, 2); g2.fromServer(h); const waiting = !g2.ended; g2.abort('test over');
-    ok(ends.length === 2 && ends[0].code === 'unusable' && gateOfGuard(/key length 257/.test(ends[0].why)) && gateOfGuard(waiting) && verdictOf(/test over/.test(ends[1].why)), 'ARD: a key length past 256 bytes is refused by name before any arithmetic; 256 is read on', ends);
+    const g1 = gateOf(); g1.fromServer(Buffer.from('RFB 003.008\n')); g1.fromServer(Buffer.from([1, 30])); h.writeUInt16BE(RS.ARD_MAX_KEY + 1, 2); g1.fromServer(h);
+    const g2 = gateOf(); g2.fromServer(Buffer.from('RFB 003.008\n')); g2.fromServer(Buffer.from([1, 30])); h.writeUInt16BE(RS.ARD_MAX_KEY, 2); g2.fromServer(h); const waiting = !g2.ended; g2.abort('test over');
+    ok(RS.ARD_MAX_KEY === 1024 && ends.length === 2 && ends[0].code === 'unusable' && ends[0].kind === 'key' && gateOfGuard(ends[0].why.includes(`key length ${RS.ARD_MAX_KEY + 1}`)) && gateOfGuard(waiting) && verdictOf(/test over/.test(ends[1].why)), `ARD: a key length past the hub's bound (${RS.ARD_MAX_KEY} B) is «unusable» by name, kind key, before anything more is read; the bound itself is read on`, ends);
   }
 });
 
@@ -264,6 +292,244 @@ await section('§5 a Mac (ARD) and an UltraVNC machine', async () => {
   const c33 = await connect(OLD);
   const r33 = await api('POST', '/api/desktop/machine-desktop/signin', { host: OLD, password: PW });
   ok(c33.status === 200 && c33.json.type === 2 && c33.json.signin.can === false && r33.status === 409 && r33.json.code === 'signin_unsupported' && !recordOf()[`desktop-signin/${OLD}`], 'an RFB 3.3 server (it picks VNC auth itself; the gate never answers one): can false — remember ⇒ 409 signin_unsupported, nothing stored (verify r1)', { connect: c33.json && c33.json.signin, remember: r33.json });
+});
+
+// ── B-e16b (lane nl-mounts, 主开发 r7231): A MAC's REMEMBERED SIGN-IN, USED ──
+const dhOf = (prime) => machineDh(prime).pub;   // a machine's public value (the stand-in's own short-exponent DH: no prime check holds the loop)
+/** a copy of the gate the REAL bridge loads (the relay → the relay registry → the bridge, each a copy naming the next) */
+function bridgeWithGate(gateSrc, tag) {
+  const gateCopy = MUT.write('src/server/rfb-signin.js', gateSrc, tag);
+  const relaySrc = fs.readFileSync(path.join(repo, 'src/server/stream-relay-rfb.js'), 'utf8');
+  const relayCopy = MUT.write('src/server/stream-relay-rfb.js', editAnchor(relaySrc, "require('./rfb-signin.js')", `require(${JSON.stringify(gateCopy)})`, 'src/server/stream-relay-rfb.js'), tag);
+  const regsSrc = fs.readFileSync(path.join(repo, 'src/server/stream-relays.js'), 'utf8');
+  const regsCopy = MUT.write('src/server/stream-relays.js', editAnchor(regsSrc, "require('./stream-relay-rfb.js')", `require(${JSON.stringify(relayCopy)})`, 'src/server/stream-relays.js'), tag);
+  const dsSrc = fs.readFileSync(path.join(repo, 'src/server/desktop-stream.js'), 'utf8');
+  const DSc = MUT.load('src/server/desktop-stream.js', editAnchor(dsSrc, "require('./stream-relays.js')", `require(${JSON.stringify(regsCopy)})`, 'src/server/desktop-stream.js'), tag);
+  return DSc.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPort: (h, p) => access.forwardPort(h, p) });
+}
+const GATE_SRC = fs.readFileSync(path.join(repo, 'src/server/rfb-signin.js'), 'utf8');
+
+await section('§5b a CURRENT Mac (512 B) and the bound (1024 B) — signed in by the hub', async () => {
+  ok(P512.length === 512 && P1024.length === 1024 && RS.ARD_MAX_KEY === 1024, 'the primes are real (RFC 3526 4096 / 8192 bits, node\'s own groups): 512 and 1024 bytes', { p512: P512.length, p1024: P1024.length });
+  // (r7231 (5)) the row a person ALREADY sealed — the release's own shape, written straight into the store — is used as it stands
+  const c5 = await connect(MAC5);
+  store.setMachineValues('desktop-signin', MAC5, { auth: 'ard', username: 'xw ü', password: PWA });
+  const s5 = await stateOf(MAC5);
+  const n5 = mMac5.seen.length;
+  const v5 = await viewer(MAC5);
+  ok(c5.status === 200 && c5.json.auth === 'ard' && s5.kept && s5.auto && v5.how === 'hub' && v5.name === 'MAC-5' && rowsSince(mMac5, n5).length === 1 && rowsSince(mMac5, n5)[0].keyLen === 512 && rowsSince(mMac5, n5)[0].verdict === 'ok' && rowsSince(mMac5, n5)[0].user === 'xw ü',
+    'a current Mac (a 512-byte key): the row sealed as the release sealed it is USED — the hub signs in, the machine opened the name and the password, nothing typed, ONE connection', { state: s5, how: v5.how, rows: rowsSince(mMac5, n5) });
+  const cb = await connect(MACB);
+  const rb = await api('POST', '/api/desktop/machine-desktop/signin', { host: MACB, username: 'xw ü', password: PWA });
+  const nb = mMacB.seen.length;
+  const vb = await viewer(MACB, { ms: 15000 });
+  ok(cb.status === 200 && rb.status === 200 && rb.json.signin.auto === true && vb.how === 'hub' && rowsSince(mMacB, nb)[0].keyLen === 1024 && rowsSince(mMacB, nb)[0].verdict === 'ok', 'the bound (a 1024-byte key): remembered through the route, signed in by the hub', { how: vb.how, rows: rowsSince(mMacB, nb) });
+  // RED: the release's cap (256 B) in a copy of the gate the real bridge loads ⇒ the 512 Mac's viewer is asked
+  const capped = editAnchor(GATE_SRC, '        if (keyLen > M.ARD_MAX_KEY) return unusable(', '        if (keyLen > 256) return unusable(', 'src/server/rfb-signin.js');
+  const real = bridge;
+  bridge = bridgeWithGate(capped, 'cap256');
+  const nr = mMac5.seen.length;
+  const vr = await viewer(MAC5);
+  bridge = real;
+  const sr = await stateOf(MAC5);
+  ok(vr.how === 'asked' && rowsSince(mMac5, nr).length === 2 && rowsSince(mMac5, nr)[0].verdict === 'none' && sr.unusable && sr.unusable.kind === 'key',
+    'RED (the release\'s 256-byte cap, in the bridge\'s copy of the gate): the 512 Mac\'s viewer is asked — the remembered sign-in unused (the owner\'s report); the state says so (unusable, key)', { how: vr.how, rows: rowsSince(mMac5, nr), state: sr });
+  const again0 = await connect(MAC5);   // the same link: its probe reused — what the hub learned stands (no try per window)
+  dms[MAC5] = dmOf(MAC5);
+  const again = await connect(MAC5);   // a NEW link: a fresh probe — the learned form is asked again
+  const n6 = mMac5.seen.length;
+  const v6 = await viewer(MAC5);
+  ok(again0.json.signin.cannot === 'key' && again0.json.signin.auto === false && again.status === 200 && again.json.signin.cannot === null && v6.how === 'hub' && (await stateOf(MAC5)).unusable === null, 'the same link keeps the learned form (cannot form, no auto); a NEW link\'s fresh probe forgets it — the real gate signs in again and the «could not be used» is cleared by the success', { again0: again0.json.signin, how: v6.how });
+});
+
+await section('§5c THE MACHINE\'s BYTES — judged before any math, each «unusable» by name', async () => {
+  const run = async (after, { gateSrc = null } = {}) => {
+    const R0 = gateSrc ? MUT.load('src/server/rfb-signin.js', gateSrc, 'nojudge') : RS;
+    const ends = [], sent = [];
+    const started0 = R0.ardPool().started;
+    const g = R0.signInGate({ auth: 'ard', username: 'xw ü', password: PWA }, { toServer: (b) => sent.push(Buffer.from(b)), toBrowser() { }, onEnd: (v) => ends.push(v) });
+    g.fromServer(Buffer.from('RFB 003.008\n')); g.fromServer(Buffer.from([1, 30])); g.fromServer(after);
+    await until(() => g.ended, 5000, 10);
+    if (!g.ended) g.abort('test over');
+    return { end: ends[0] || null, sentAfterType: sent.length - 2, workers: R0.ardPool().started - started0 };
+  };
+  const ard = (gen, prime, key) => Buffer.concat([gen, u16b(prime.length), prime, key]);
+  const G2 = Buffer.from([0, 2]), Y = dhOf(P512);
+  const num = (n, len = 512) => { const b = Buffer.alloc(len); let h = n.toString(16); if (h.length % 2) h = '0' + h; const x = Buffer.from(h, 'hex'); x.copy(b, len - x.length); return b; };
+  const P = BigInt('0x' + P512.toString('hex'));
+  const cases = [
+    ['a key length of 0', Buffer.concat([G2, u16b(0)]), 'bytes', /key length of 0/],
+    ['a key length past the bound', Buffer.concat([G2, u16b(RS.ARD_MAX_KEY + 1)]), 'key', /past the 1024 bytes/],
+    ['a prime of zero', ard(G2, Buffer.alloc(512), Y), 'bytes', /prime is zero or one/],
+    ['a prime of one', ard(G2, num(1n), Y), 'bytes', /prime is zero or one/],
+    ['an even prime', ard(G2, EVEN512, Y), 'bytes', /prime is even/],
+    ['a prime of three', ard(G2, num(3n), num(2n)), 'bytes', /too small/],
+    ['a generator of 0', ard(Buffer.from([0, 0]), P512, Y), 'bytes', /generator is 0, 1/],
+    ['a generator of 1', ard(Buffer.from([0, 1]), P512, Y), 'bytes', /generator is 0, 1/],
+    ['a generator not below the prime', ard(Buffer.from([0, 9]), num(7n), num(3n)), 'bytes', /generator is 0, 1 or not below/],
+    ['a public value of 0', ard(G2, P512, Buffer.alloc(512)), 'bytes', /public value is 0, 1/],
+    ['a public value of 1', ard(G2, P512, num(1n)), 'bytes', /public value is 0, 1/],
+    ['a public value of p − 1', ard(G2, P512, num(P - 1n)), 'bytes', /prime − 1/],
+    ['a public value not below the prime', ard(G2, P512, Buffer.from(P512)), 'bytes', /public value is 0, 1, its prime − 1 or not below/],
+    ['more bytes than a sign-in needs', Buffer.concat([G2, u16b(1024), Buffer.alloc(70 * 1024, 5)]), 'bytes', /more than a sign-in needs/],
+  ];
+  const got = [];
+  for (const [name, after, kind, re] of cases) { const r = await run(after); got.push({ name, kind: r.end && r.end.kind, why: r.end && r.end.why, sent: r.sentAfterType, workers: r.workers, good: !!(r.end && r.end.code === 'unusable' && r.end.kind === kind && re.test(r.end.why) && r.sentAfterType === 0 && r.workers === 0) }); }
+  ok(got.every((g) => g.good), `each of ${cases.length} inputs ends «unusable» by name (its kind), nothing more sent to the machine, NO worker started: ${got.map((g) => g.name).join(' · ')}`, got.filter((g) => !g.good));
+  // RED: the judge removed (both of its calls) ⇒ an even prime reaches a worker
+  let nj = editAnchor(GATE_SRC, "        const bad = M.ardJudge(bytes);\n        if (bad) return unusable(bad.why, bad.kind);\n", '', 'src/server/rfb-signin.js');
+  nj = editAnchor(nj, "    const bad = M.ardJudge(bytes);\n    if (bad) { resolve({ bad }); return; }", '    const bad = null;', 'src/server/rfb-signin.js');
+  const red = await run(ard(G2, EVEN512, Y), { gateSrc: nj });
+  ok(red.workers === 1, 'RED (the judge removed, a copy): an even prime reaches a worker — the judge is what keeps a device\'s bytes from the math', red);
+});
+
+/** the longest gap between two turns of this thread's loop while `work` runs (a 2 ms timer: its slack included) */
+async function longestTurn(work) {
+  let last = performance.now(), max = 0;
+  const iv = setInterval(() => { const n = performance.now(); if (n - last > max) max = n - last; last = n; }, 2);
+  const t0 = performance.now();
+  let r; try { r = await work(); } finally { clearInterval(iv); }
+  const n = performance.now(); if (n - last > max) max = n - last;
+  return { max: Math.round(max), ms: Math.round(n - t0), r };
+}
+await section('§5d THE LOOP — the agreement never holds it', async () => {
+  const sizes = [['128', OAKLEY2], ['512', P512], ['1024 (the bound)', P1024]];
+  const rows = [];
+  for (const [label, prime] of sizes) {
+    const bytes = { generator: Buffer.from([0, 2]), prime, serverKey: dhOf(prime) };
+    const m = await longestTurn(() => RS.ardResponse(bytes, 'xw ü', PWA));
+    rows.push({ label, longestTurnMs: m.max, handshakeMs: m.ms, ok: Buffer.isBuffer(m.r) && m.r.length === 128 + prime.length });
+  }
+  console.log(`  measured (r7231 (1), the worker): ${rows.map((r) => `${r.label} B — the loop's longest turn ${r.longestTurnMs} ms, the handshake ${r.handshakeMs} ms`).join(' · ')}`);
+  // THE CONTROL, measured in this run: the same 512-byte agreement ON the loop (a copy) — the release's road for a current Mac
+  const onLoop = MUT.load('src/server/rfb-signin.js', editAnchor(GATE_SRC, "    if (bad) { resolve({ bad }); return; }   // judged before anything starts: no worker for bytes no agreement can use", "    if (bad) { resolve({ bad }); return; }   // judged before anything starts: no worker for bytes no agreement can use\n    { resolve(M.ardAgree(bytes)); return; }   // CONTROL: the agreement on the loop", 'src/server/rfb-signin.js'), 'onloop');
+  const bytes5 = { generator: Buffer.from([0, 2]), prime: P512, serverKey: dhOf(P512) };
+  const ctl = await longestTurn(() => onLoop.ardResponse(bytes5, 'xw ü', PWA));
+  console.log(`  measured (the CONTROL, the 512-byte agreement on the loop): the loop's longest turn ${ctl.max} ms`);
+  const h512 = rows[1].handshakeMs;
+  ok(rows.every((r) => r.ok) && rows.every((r) => r.longestTurnMs <= 0.25 * ctl.max), `while one handshake runs in its worker the hub's loop never turns slower than a quarter of what the same 512-byte agreement holds it ON the loop (${ctl.max} ms, this run) — 128, 512 and the bound: ${rows.map((r) => r.longestTurnMs).join(' / ')} ms`, { rows, ctl: ctl.max });
+  ok(ctl.max >= 0.5 * h512, `RED (the agreement on the loop, a copy — the release's road): a current Mac's 512-byte handshake holds the loop ${ctl.max} ms in ONE turn — at least half of the agreement's own time (${h512} ms in its worker)`, { ctl: ctl.max, h512 });
+});
+
+await section('§5e AT MOST TWO at once, a bound, and the worker sees no secret', async () => {
+  const bytes = { generator: Buffer.from([0, 2]), prime: P512, serverKey: dhOf(P512) };
+  const before = RS.ardPool();
+  const asks = [RS.ardKeys(bytes), RS.ardKeys(bytes), RS.ardKeys(bytes)];
+  const mid = RS.ardPool();
+  const answers3 = await Promise.all(asks);
+  for (const a of answers3) if (a.shared) a.shared.fill(0);
+  const after = RS.ardPool();
+  ok(RS.ARD_IN_FLIGHT === 2 && mid.live === 2 && mid.waiting === 1 && answers3.every((a) => a.pub && a.pub.length === 512) && after.live === 0 && after.started - before.started === 3,
+    `three asks at once: ${mid.live} workers run, ${mid.waiting} waits its turn; all three answer; none left running`, { mid, after });
+  const noCap = MUT.load('src/server/rfb-signin.js', editAnchor(GATE_SRC, 'const ARD_IN_FLIGHT = 2;', 'const ARD_IN_FLIGHT = 99;', 'src/server/rfb-signin.js'), 'nocap');
+  const asksR = [noCap.ardKeys(bytes), noCap.ardKeys(bytes), noCap.ardKeys(bytes)];
+  const midR = noCap.ardPool();
+  for (const a of await Promise.all(asksR)) if (a.shared) a.shared.fill(0);
+  ok(midR.live === 3, 'RED (the cap lifted, a copy): three run at once', midR);
+  // a worker silent past its bound ⇒ «unusable» (time); it is ended
+  const silent = path.join(root, 'silent-ard-worker.cjs');
+  fs.writeFileSync(silent, "require('worker_threads').parentPort.on('message', () => { });\n");
+  RS.setArdWorkerFile(silent);
+  const ends = [];
+  const g = RS.signInGate({ auth: 'ard', username: 'xw ü', password: PWA }, { toServer() { }, toBrowser() { }, onEnd: (v) => ends.push(v), ardBoundMs: 300 });
+  g.fromServer(Buffer.from('RFB 003.008\n')); g.fromServer(Buffer.from([1, 30])); g.fromServer(Buffer.concat([Buffer.from([0, 2]), u16b(512), P512, bytes.serverKey]));
+  await until(() => g.ended, 5000, 10);
+  const liveAfter = (await until(() => RS.ardPool().live === 0, 3000, 10)) ? 0 : RS.ardPool().live;
+  ok(ends[0] && ends[0].code === 'unusable' && ends[0].kind === 'time' && /did not finish within/.test(ends[0].why) && liveAfter === 0, 'a worker silent past its bound ⇒ «unusable» (time) by name; the worker is ended', { end: ends[0], liveAfter });
+  // the worker is handed the machine's PUBLIC values only: a spy worker never sees the name or the password
+  const spy = path.join(root, 'spy-ard-worker.cjs');
+  fs.writeFileSync(spy, "const { parentPort, workerData } = require('worker_threads');\nparentPort.on('message', (msg) => { if (!msg || msg.type !== 'dh') return; const seen = { keys: Object.keys(msg).sort(), bytes: Object.values(msg).filter((v) => v && typeof v.byteLength === 'number').map((v) => Buffer.from(v).toString('latin1')).join(''), workerData: workerData === undefined ? null : workerData, env: Object.values(process.env).join('\\u0000') }; parentPort.postMessage({ type: 'done', bad: { kind: 'other', why: JSON.stringify(seen) } }); });\n");
+  RS.setArdWorkerFile(spy);
+  const ends2 = [];
+  const g2 = RS.signInGate({ auth: 'ard', username: 'xw ü', password: PWA }, { toServer() { }, toBrowser() { }, onEnd: (v) => ends2.push(v) });
+  g2.fromServer(Buffer.from('RFB 003.008\n')); g2.fromServer(Buffer.from([1, 30])); g2.fromServer(Buffer.concat([Buffer.from([0, 2]), u16b(512), P512, bytes.serverKey]));
+  await until(() => g2.ended, 5000, 10);
+  RS.setArdWorkerFile(null);
+  let seen = null; try { seen = JSON.parse(ends2[0].why); } catch { seen = null; }
+  const pwBytes = [Buffer.from(PWA, 'utf8').toString('latin1'), Buffer.from('xw ü', 'utf8').toString('latin1')];
+  ok(seen && JSON.stringify(seen.keys) === JSON.stringify(['g', 'p', 'type', 'y']) && seen.bytes.length === 2 + 512 + 512 && !pwBytes.some((x) => seen.bytes.includes(x)) && seen.workerData === null && !seen.env.includes(PWA) && !seen.env.includes('xw ü'),
+    'the worker is handed the generator, the prime and the machine\'s public value ONLY — never the name, never the password: not in its message, its workerData or its env (a spy worker kept all three)', seen && { keys: seen.keys, n: seen.bytes.length, workerData: seen.workerData });
+  // a gate that ENDS while its worker computes frees that worker and its turn at once (never its 10 s bound)
+  const gateOf = (R0) => { const g0 = R0.signInGate({ auth: 'ard', username: 'xw ü', password: PWA }, { toServer() { }, toBrowser() { }, onEnd() { } }); g0.fromServer(Buffer.from('RFB 003.008\n')); g0.fromServer(Buffer.from([1, 30])); g0.fromServer(Buffer.concat([Buffer.from([0, 2]), u16b(512), P512, bytes.serverKey])); return g0; };
+  RS.setArdWorkerFile(silent);
+  const g3 = gateOf(RS);
+  const held = RS.ardPool().live;
+  g3.abort('the window closed');
+  const freed = !!(await until(() => RS.ardPool().live === 0, 1500, 10));
+  RS.setArdWorkerFile(null);
+  const noCancel = MUT.load('src/server/rfb-signin.js', editAnchor(GATE_SRC, '    if (ardWait) { try { ardWait.cancel(); } catch { } ardWait = null; }', '', 'src/server/rfb-signin.js'), 'nocancel');
+  noCancel.setArdWorkerFile(silent);
+  const g4 = gateOf(noCancel);
+  g4.abort('the window closed');
+  const freedR = !!(await until(() => noCancel.ardPool().live === 0, 600, 10));
+  noCancel.setArdWorkerFile(null);
+  ok(held === 1 && freed && !freedR, `a gate that ends while its worker computes frees it at once (${held} → 0) — RED (no cancel, a copy): the worker keeps its turn past the window`, { held, freed, freedR });
+  // once the credentials went out, an end without the machine's answer is «unanswered» (sent) — never a plain retry
+  const sentTo = [], ends3 = [];
+  const g5 = RS.signInGate({ auth: 'ard', username: 'xw ü', password: PWA }, { toServer: (b) => sentTo.push(b.length), toBrowser() { }, onEnd: (v) => ends3.push(v), boundMs: 800 });
+  g5.fromServer(Buffer.from('RFB 003.008\n')); g5.fromServer(Buffer.from([1, 30]));
+  g5.fromServer(Buffer.concat([Buffer.from([0, 2]), u16b(128), OAKLEY2, dhOf(OAKLEY2)]));
+  await until(() => g5.ended, 5000, 10);
+  ok(ends3[0] && ends3[0].code === 'unusable' && ends3[0].kind === 'unanswered' && ends3[0].sent === true && sentTo.includes(256), 'the credentials went out (256 bytes) and the machine never answered ⇒ «unusable», kind unanswered, sent — the access layer never sends that row again by itself', ends3[0]);
+  // the cap holds until the browser answered: a machine that floods after it took the sign-in is cut (false ⇒ the relay closes it)
+  const g6 = RS.signInGate({ auth: 'vnc', password: PW }, { toServer() { }, toBrowser() { }, onEnd() { } });
+  g6.fromServer(Buffer.from('RFB 003.008\n')); g6.fromServer(Buffer.from([1, 2])); g6.fromServer(crypto.randomBytes(16)); g6.fromServer(Buffer.from([0, 0, 0, 0]));
+  const tookIt = g6.ended && !g6.done;
+  const okSmall = g6.fromServer(Buffer.alloc(100)), cut = g6.fromServer(Buffer.alloc(70 * 1024));
+  ok(tookIt && okSmall === true && cut === false, 'the machine took the sign-in, the browser has not answered yet: its first bytes are held, more than a sign-in needs ⇒ false (the relay closes that upstream)', { tookIt, okSmall, cut });
+});
+
+await section('§5f THE STATE THE PAGE WORDS — said, never a refusal, never a loop', async () => {
+  const cbad = await connect(MACBAD);
+  const rbad = await api('POST', '/api/desktop/machine-desktop/signin', { host: MACBAD, username: 'xw ü', password: PWA });
+  const n1 = mMacBad.seen.length;
+  const v1 = await viewer(MACBAD);
+  const s1 = await stateOf(MACBAD);
+  const n2 = mMacBad.seen.length, rows1 = n2 - n1;
+  const v2 = await viewer(MACBAD);
+  const s2 = await stateOf(MACBAD);
+  ok(cbad.status === 200 && rbad.status === 200 && v1.how === 'asked' && rows1 === 2 && s1.kept && s1.unusable && s1.unusable.kind === 'bytes' && s1.refused === false && s1.auto === true && s1.can === true && s1.cannot === null
+    && v2.how === 'asked' && rowsSince(mMacBad, n2).length === 2 && s2.unusable && s2.unusable.kind === 'bytes',
+    'a remembered sign-in the hub could not use (the machine\'s values): the viewer signs in by hand on a fresh connection; the state says unusable (bytes) — NOT a refusal: the next window tries ONCE again (2 connections each, never a loop)', { s1, rows1, rows2: rowsSince(mMacBad, n2).length });
+  const cx = await connect(MACX);
+  store.setMachineValues('desktop-signin', MACX, { auth: 'ard', username: 'xw ü', password: PWA });
+  const nx = mMacX.seen.length;
+  const vx = await viewer(MACX);
+  const sx = await stateOf(MACX);
+  const nx2 = mMacX.seen.length, rowsX1 = nx2 - nx;
+  const vx2 = await viewer(MACX);
+  const rx = await api('POST', '/api/desktop/machine-desktop/signin', { host: MACX, username: 'xw ü', password: PWA });
+  ok(cx.status === 200 && vx.how === 'asked' && rowsX1 === 2 && sx.cannot === 'key' && sx.can === false && sx.auto === false && sx.unusable && sx.unusable.kind === 'key'
+    && vx2.how === 'asked' && rowsSince(mMacX, nx2).length === 1 && rx.status === 409 && rx.json.code === 'signin_unsupported',
+    'a key past the hub\'s bound, learned at a try: cannot key · can false · auto false — the next window is NOT tried (ONE plain connection); remember ⇒ 409 signin_unsupported', { sx, rows2: rowsSince(mMacX, nx2).length, rx: rx.json && rx.json.code });
+  const cx1 = await connect(MACX);
+  dms[MACX] = dmOf(MACX);
+  const cx2 = await connect(MACX);
+  ok(cx1.json.signin.cannot === 'key' && cx2.json.signin.cannot === null && cx2.json.signin.can === true, 'the same link keeps it (no try per window); a NEW link\'s fresh probe asks the machine again', { same: cx1.json.signin, fresh: cx2.json.signin });
+  // «unanswered» (the credentials went out, no answer): the row is never sent again by itself — like a refusal — until remembered anew
+  const tg = access.machineDesktopTarget(`machine-desktop.${MAC}`);
+  const crU = tg && tg.signIn.take();
+  if (tg) tg.signIn.said({ ok: false, code: 'unusable', kind: 'unanswered', sent: true, why: 'the machine never answered the sign-in the hub sent' });
+  const sU = await stateOf(MAC);
+  const reU = await api('POST', '/api/desktop/machine-desktop/signin', { host: MAC, username: 'xw ü', password: PWA });
+  ok(!!crU && sU.unusable && sU.unusable.kind === 'unanswered' && sU.auto === false && sU.refused === false && reU.status === 200 && reU.json.signin.auto === true && reU.json.signin.unusable === null,
+    'an unanswered sign-in (sent, never answered): the state says so and the hub does NOT send that row again by itself (auto false — the machine may have counted it); remembered anew ⇒ auto again', { sU, re: reU.json && reU.json.signin });
+  // RED (the release's said(): an «unusable» never remembered, a form never learned — a copy of the access layer beside the real
+  // one, over the same store): the past-bound Mac's state promises auto and offers the tick, and EVERY window tries the form again
+  const ACC_SRC = fs.readFileSync(path.join(repo, 'src/server/desktop-access.js'), 'utf8');
+  const AR = MUT.load('src/server/desktop-access.js', editAnchor(ACC_SRC, "      if (v.code === 'unusable' && taken != null) {", '      if (false) {', 'src/server/desktop-access.js'), 'release-said');
+  const accessR = AR.create({ hosts: { ...hosts, onRemoved: () => () => { } }, install: false, integrations: store, log: quiet, probeMs: 3000 });
+  const bridgeR = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => accessR.machineDesktopTarget(id), forwardPort: (h, p) => accessR.forwardPort(h, p) });
+  await accessR.openMachineDesktop(MACX);
+  const realB = bridge; bridge = bridgeR;
+  const nR = mMacX.seen.length;
+  const vR1 = await viewer(MACX), vR2 = await viewer(MACX);
+  bridge = realB;
+  const sR = accessR.signinsView(MACX).signin;
+  try { accessR.shutdown(); } catch { }
+  ok(vR1.how === 'asked' && vR2.how === 'asked' && rowsSince(mMacX, nR).length === 4 && !sR.unusable && sR.cannot === null && sR.can === true && sR.auto === true,
+    'RED (the release\'s said(), a copy of the access layer): nothing remembered — the state still promises auto, the tick stays offered, and EVERY window tries the form again (2 connections each)', { sR, rows: rowsSince(mMacX, nR).length });
+  for (const h of [MACX, MACBAD, MAC5, MACB]) store.clearMachineValues('desktop-signin', h);   // the later sections meet the rows they meet today
 });
 
 await section('§6 WRONG — the password changed on the machine', async () => {
@@ -346,7 +612,7 @@ await section('§9 THE SINKS — every password used, nowhere but the sealed row
 await section('CONTROLS — the census can see', async () => {
   // (a) a planted log line in rememberSignin ⇒ the log sink sees the password
   const accSrc = fs.readFileSync(path.join(repo, 'src/server/desktop-access.js'), 'utf8');
-  const anchor = "    signinRefused.delete(hostId);\n    auditSignin(hostId, 'desktop-signin-remember', { ok: true, auth });\n";
+  const anchor = "    signinRefused.delete(hostId); signinUnusable.delete(hostId);\n    auditSignin(hostId, 'desktop-signin-remember', { ok: true, auth });\n";   // B-e16b: the remember clears the unusable mark too
   ok(verdictOf(accSrc.includes(anchor)), 'the planted-log anchor is in desktop-access.js');
   const leakAcc = MUT.load('src/server/desktop-access.js', editAnchor(accSrc, anchor, "    log.log?.('remembered ' + password);\n" + anchor, "src/server/desktop-access.js"), 'leaklog');
   const lLogs = [];
@@ -393,7 +659,13 @@ await section('§10 the words', async () => {
   const zh = (await import(pathToFileURL(path.join(repo, 'src/lib/i18n-zh.js')).href)).default;
   const ja = (await import(pathToFileURL(path.join(repo, 'src/lib/i18n-ja.js')).href)).default;
   const keys = ['Remember this machine’s sign-in', 'The remembered password did not work — type it again', 'The vault is locked — unlock it to sign in automatically', 'Forget sign-in', 'Sign-in remembered', '{machine}’s sign-in remembered — sealed in the vault', '{machine}’s sign-in forgotten', 'Could not remember the sign-in: {why}',
-    '{machine} asks for its VNC password. VibeSpace seals it in the vault and signs in by itself while the vault is unlocked.', '{machine} asks for your Mac user name and password. VibeSpace seals them in the vault and signs in by itself while the vault is unlocked.', 'Desktop sign-in', 'Used by the desktop window of a paired Windows or macOS machine'];
+    '{machine} asks for its VNC password. VibeSpace seals it in the vault and signs in by itself while the vault is unlocked.', '{machine} asks for your Mac user name and password. VibeSpace seals them in the vault and signs in by itself while the vault is unlocked.', 'Desktop sign-in', 'Used by the desktop window of a paired Windows or macOS machine',
+    // B-e16b (r7231 (4)): what the dialog says when the remembered sign-in could not be used, why the tick is absent, the chip
+    'VibeSpace could not use the remembered sign-in: this machine’s sign-in is not one VibeSpace speaks. Sign in by hand.', 'VibeSpace could not use the remembered sign-in this time: the machine sent sign-in values VibeSpace does not accept. Sign in by hand.',
+    'VibeSpace could not use the remembered sign-in this time: the sign-in did not finish in time. Sign in by hand.', 'VibeSpace could not use the remembered sign-in this time: it was busy with other sign-ins. Sign in by hand.',
+    'VibeSpace could not use the remembered sign-in this time: the sign-in did not complete. Sign in by hand.', 'VibeSpace cannot sign in to this Mac by itself (its sign-in uses a key longer than VibeSpace speaks), so it does not offer to remember it.',
+    'VibeSpace could not use the remembered sign-in: this Mac’s sign-in uses a key longer than VibeSpace speaks. Sign in by hand.', 'VibeSpace sent the remembered sign-in but the machine never answered, so it is not sent again by itself. Sign in by hand.',
+    'VibeSpace cannot sign in to this machine by itself (its sign-in is not one VibeSpace speaks), so it does not offer to remember it.', 'VibeSpace cannot sign in to this machine by itself, so the remembered sign-in is not used. Forget it in the machine’s dialog (Apps → the machine).', 'Sign-in remembered — not usable here'];
   const missing = keys.filter((k) => !zh[k] || !ja[k]);
   ok(!missing.length, `every new key has zh + ja (${keys.length})`, missing);
   ok(zh['Remember this machine’s sign-in'] === '记住这台机器的登录' && zh['The remembered password did not work — type it again'] === '上次记住的密码不对，请重输' && zh['The vault is locked — unlock it to sign in automatically'] === '保险库已锁定——先解锁后可自动登录' && zh['Forget sign-in'] === '忘掉登录' && zh['Sign-in remembered'] === '登录已记住', 'the brief\'s zh words verbatim: 记住这台机器的登录 · 上次记住的密码不对，请重输 · 保险库已锁定——先解锁后可自动登录 · 忘掉登录 · 登录已记住');

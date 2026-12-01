@@ -92,6 +92,24 @@ export function desktopRefusalText(r, m) {
  *  (GET …/signins: `refused` — the remembered one did not work, the tick stays on · `locked` — the vault is: no tick, it is
  *  said · `can` — the hub can sign in to this machine itself: only then is the tick offered). → creds (+ remember) | null */
 const asking = new Map();   // the sign-ins on screen, by machine + what they ask: an ask while its form is open shares its answer
+/** B-e16b (主开发 r7231 (4)): the hub's `unusable.kind` (src/server/rfb-signin.js) → one sentence: what happened; sign in by hand */
+function unusableWords(kind) {
+  switch (kind) {
+    case 'form': return t('VibeSpace could not use the remembered sign-in: this machine’s sign-in is not one VibeSpace speaks. Sign in by hand.');
+    case 'key': return t('VibeSpace could not use the remembered sign-in: this Mac’s sign-in uses a key longer than VibeSpace speaks. Sign in by hand.');
+    case 'unanswered': return t('VibeSpace sent the remembered sign-in but the machine never answered, so it is not sent again by itself. Sign in by hand.');
+    case 'bytes': return t('VibeSpace could not use the remembered sign-in this time: the machine sent sign-in values VibeSpace does not accept. Sign in by hand.');
+    case 'time': return t('VibeSpace could not use the remembered sign-in this time: the sign-in did not finish in time. Sign in by hand.');
+    case 'busy': return t('VibeSpace could not use the remembered sign-in this time: it was busy with other sign-ins. Sign in by hand.');
+    default: return t('VibeSpace could not use the remembered sign-in this time: the sign-in did not complete. Sign in by hand.');
+  }
+}
+/** B-e16b: where the hub KNOWS it cannot speak this machine's sign-in (`cannot`: 'type' | 'key') — why the tick is absent */
+function cannotWords(cannot) {
+  return cannot === 'key'
+    ? t('VibeSpace cannot sign in to this Mac by itself (its sign-in uses a key longer than VibeSpace speaks), so it does not offer to remember it.')
+    : t('VibeSpace cannot sign in to this machine by itself (its sign-in is not one VibeSpace speaks), so it does not offer to remember it.');
+}
 function askCredentials(m, types, auth, sign = null) {
   // lane dialog-yield r3: the machine asks again while its sign-in form is open (noVNC's credentialsrequired can fire twice) —
   // the form is raised and BOTH askers get the one answer the person gives (c3ed5f0a replaced the form: the first ask hung;
@@ -100,7 +118,7 @@ function askCredentials(m, types, auth, sign = null) {
   const was = asking.get(k);
   // r4: the ask's form is judged by its shell's live() — never its root's isConnected: a QUEUED sign-in (behind another form's
   // ask) has a detached root, and the second ask ended the first one with null («sign-in cancelled») while its form waited
-  // not the subject: sign — the hub's word on THIS machine's sign-in (refused / locked / can), read at the ask; a second ask while the form is open shares its answer
+  // not the subject: sign — the hub's word on THIS machine's sign-in (refused / locked / can; B-e16b: unusable / cannot), read at the ask; a second ask while the form is open shares its answer
   if (was && was.live && was.live()) return createModalShell({ id: 'machine-desktop-signin', key: k, kind: 'form' }).ready.then(() => was.p);   // (the same id + key: the open — or queued — one raised; the one answer the person gives)
   if (was) { asking.delete(k); was.finish(null); }   // its form ended without an answer (a window torn down): that ask ends, a fresh one opens
   let finish = null, shellLive = null;
@@ -122,6 +140,9 @@ function askCredentials(m, types, auth, sign = null) {
     const said = el('p', NOTE); said.className = 'machine-desktop-signin-said';
     form.append(said);
     if (s.refused) { const w = el('p', 'color:var(--warning, #d9822b);font-size:12px;margin:6px 0', t('The remembered password did not work — type it again')); w.className = 'machine-desktop-signin-refused'; form.append(w); }
+    // B-e16b (主开发 r7231 (4)): a remembered sign-in the hub COULD NOT USE (not the machine's refusal) is SAID — what happened, and
+    // that the person signs in by hand this time — never the first-time words as if nothing were kept
+    else if (s.unusable && !s.cannot) { const w = el('p', 'color:var(--warning, #d9822b);font-size:12px;margin:6px 0', unusableWords(s.unusable.kind)); w.className = 'machine-desktop-signin-unusable'; form.append(w); }
     const field = (type, ph) => { const i = el('input', 'display:block;width:100%;box-sizing:border-box;margin:6px 0'); i.type = type; i.autocomplete = 'off'; i.spellcheck = false; i.placeholder = ph; form.append(i); return i; };
     const user = wantUser ? field('text', t('User name')) : null;
     const pass = field('password', t('Password'));
@@ -129,11 +150,11 @@ function askCredentials(m, types, auth, sign = null) {
     if (s.locked) { const w = el('p', NOTE, t('The vault is locked — unlock it to sign in automatically')); w.className = 'machine-desktop-signin-locked'; const where = el('p', NOTE, t('Unlock… at the top of the page; For you names what is waiting on it')); where.className = 'machine-desktop-signin-locked-where'; form.append(w, where); } // the owner's words verbatim (test-desktop-signin-chrome ④), the two facts on their own line beside them (test-vault-words)
     else if (s.can) {
       const lab = el('label', 'margin:6px 0'); lab.className = 'dialog-check-row machine-desktop-signin-keep'; // the house checkbox row (the box beside its words)
-      keep = document.createElement('input'); keep.type = 'checkbox'; keep.checked = !!s.refused; // a refused one was remembered before: the tick stays on
+      keep = document.createElement('input'); keep.type = 'checkbox'; keep.checked = !!(s.refused || (s.kept && s.unusable)); // a refused (or unused) one was remembered before: the tick stays on
       keep.onchange = () => { said.textContent = words(keep.checked); };
       lab.append(keep, el('span', null, t('Remember this machine’s sign-in')));
       form.append(lab);
-    }
+    } else if (s.cannot) { const w = el('p', NOTE, cannotWords(s.cannot)); w.className = 'machine-desktop-signin-cannot'; form.append(w); }   // B-e16b r7231 (4): no tick where the hub KNOWS it cannot speak the form — one sentence, never a greyed box
     said.textContent = words(!!(keep && keep.checked));
     const row = el('div'); row.className = 'desktop-install-actions';
     const go = btn('btn-create', t('Sign in'), null); go.type = 'submit';
