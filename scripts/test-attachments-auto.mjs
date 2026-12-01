@@ -165,6 +165,10 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
     await new Promise((r) => setTimeout(r, 120));
     ok(R.W.calls.length === before, 'never paid twice (A3): handed again, the kept files and the remembered over-size one are NOT asked of the vendor again', { before, after: R.W.calls.length });
+    // the card's KEPT line reads unit 1's tally off the loop: the first view asks, a later one says it (two files, 64 bytes each)
+    const keptOk = await settle(() => { const k = R.eng.autoView('pics').kept; return !!k && k.files === 2; });
+    const kv = R.eng.autoView('pics').kept;
+    ok(keptOk && kv.files === 2 && kv.bytes === 128 && R.W.calls.length === before, 'the card\'s kept count and size: unit 1\'s files.tallyOf (walked off the loop, kept current by its landings) — the view answers at once and says the last known', kv);
   }
   {
     const R = await rig('cut', [{ name: 'lark.bin', stated: null, real: 3 * MB }], { mb: 0, seams: OPEN });
@@ -232,6 +236,34 @@ console.log('⑦ THE ACCOUNT CARD\'s LINE (r6592 F1 / A8): said only while the f
     'RED (the release\'s road): a card that draws no such line — paused or waiting, the person is told nothing — is red');
   const R = MUT.load('src/channel-caps.js', anchored(fs.readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf8'), "    return free !== null && floor > 0 ? t(", "    return false ? t(", 'the two numbers dropped'), 'caps');
   ok(say(LOW, mkT(null), R) !== en[0], 'RED: a line that drops F1\'s two numbers is red by its words', say(LOW, mkT(null), R));
+}
+
+console.log('⑧ THE CARD\'s KEPT LINE and A TILE\'s «LARGER THAN THE SIZE» (r6592\'s pictures), in en / zh / ja');
+{
+  const fs = require('node:fs');
+  const CC = require(path.join(REPO, 'src/channel-caps.js'));
+  const ZH = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, JA = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
+  const mkT = (d) => (k, p) => { let s = (d && d[k]) || k; if (p) s = s.replace(/\{(\w+)\}/g, (m, x) => (p[x] !== undefined ? String(p[x]) : m)); return s; };
+  const GB = 1073741824, MB = 1048576;
+  const kept = (files, bytes, t = mkT(null)) => CC.autoKeptText({ kept: { files, bytes } }, { t });
+  ok(kept(1234, 3.2 * GB) === 'Attachments kept: 1,234 files · 3.2 GB' && kept(1, 5 * MB) === 'Attachments kept: 1 file · 5 MB' && kept(3, 2048) === 'Attachments kept: 3 files · 2 KB',
+    'the card\'s kept line: the count and the size, in r6592\'s own form («Attachments kept: 1,234 files · 3.2 GB»)', [kept(1234, 3.2 * GB), kept(1, 5 * MB), kept(3, 2048)]);
+  ok([kept(0, 0), CC.autoKeptText({ kept: null }), CC.autoKeptText(null), CC.autoKeptText({})].every((x) => x === ''), 'no kept line before the first count or with nothing kept');
+  const over = (ks, t = mkT(null)) => CC.overSizeText(ks, { t });
+  const O200 = { over: { by: 'length', bytes: 300 * MB, size: 200 * MB, at: 1 } };
+  ok(over(O200) === 'Larger than 200 MB — fetched when you open it' && over({ over: { by: 'cut', bytes: 2049 * MB, size: 2048 * MB, at: 1 } }) === 'Larger than 2 GB — fetched when you open it' && over({ over: { by: 'cut', bytes: 9, at: 1 } }) === 'Larger than the size fetched by itself — fetched when you open it',
+    'a tile found larger than the size: the size it was found under (keptState.over.size), never today\'s setting', [over(O200)]);
+  ok([null, {}, { over: null }, { ...O200, kept: { bytes: 9, at: 2 } }, { ...O200, gone: { status: 404, at: 2 } }].every((k) => over(k) === ''), 'no such word once the file is kept (a person\'s open fetched it), when its platform no longer serves it (unit 1\'s own word), or with no find');
+  for (const [d, name] of [[ZH, 'zh'], [JA, 'ja']]) {
+    const out = [kept(1234, 3.2 * GB, mkT(d)), kept(1, 5 * MB, mkT(d)), over(O200, mkT(d)), over({ over: { by: 'cut', bytes: 9, at: 1 } }, mkT(d))];
+    ok(out.every((x) => x && !/Attachments kept|Larger than|fetched when/.test(x)) && out[0].includes('1,234') && out[0].includes('3.2 GB') && out[2].includes('200 MB'), `${name}: the kept line and the tile's word in ${name}, their numbers kept`, out);
+  }
+  const WIN = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf8'), PANEL = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
+  const tileSays = (txt) => /\n    if \(ks && ks\.gone\) words\.appendChild\([^\n]*\n    const overW = chanCaps\.overSizeText\(ks, \{ t \}\);[^\n]*\n    if \(overW\) words\.appendChild\(el\('span', 'chanmsg-att-size', overW\)\);\n/.test(txt);
+  const cardSays = (txt) => /\n    const keptWords = chanCaps\.autoKeptText\(a\.auto, \{ t \}\);[^\n]*\n    if \(keptWords\) \{ const n = noteLine\('chan-sec-note', keptWords\); n\.dataset\.chanKept = a\.id; out\.push\(n\); \}\n/.test(txt);
+  ok(tileSays(WIN) && cardSays(PANEL), 'the tile says it beside unit 1\'s «no longer served» (the messages answer\'s keptState); the card says the kept line under its held line (the account summary\'s auto.kept)');
+  ok(!tileSays(anchored(WIN, "    if (overW) words.appendChild(el('span', 'chanmsg-att-size', overW));\n", '', 'the release: the tile says nothing')) && !cardSays(anchored(PANEL, "    if (keptWords) { const n = noteLine('chan-sec-note', keptWords); n.dataset.chanKept = a.id; out.push(n); }\n", '', 'the release: no kept line')),
+    'RED (the release\'s road): a tile that says nothing of the size (the person learns it only by opening) and a card with no kept line are red');
 }
 
 console.log(failed ? `\nFAILED (${passed} passed, ${failed} failed)` : `\nALL PASS (${passed})`);

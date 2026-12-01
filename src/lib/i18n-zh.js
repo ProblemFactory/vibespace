@@ -17455,4 +17455,8 @@ export default {
   "Fetching attachments by themselves: waiting — {vendor} asked to slow down ({n} s)": "自动下载附件：等待中 — {vendor} 要求放慢速度（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
   "Fetching attachments by themselves: waiting — {vendor} refused the last fetch; it tries again ({n} s)": "自动下载附件：等待中 — {vendor} 拒绝了上一次下载；稍后重试（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
   "Fetching attachments by themselves: waiting — the background share of {vendor}'s minute is spent ({n} s)": "自动下载附件：等待中 — {vendor} 每分钟额度中留给后台的份额已用完（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
+  "Attachments kept: 1 file · {size}": "已保留的附件：1 个文件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
+  "Attachments kept: {n} files · {size}": "已保留的附件：{n} 个文件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
+  "Larger than {size} — fetched when you open it": "大于 {size}——打开时再下载",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
+  "Larger than the size fetched by itself — fetched when you open it": "超过自动下载的大小——打开时再下载",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
 };

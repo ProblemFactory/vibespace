@@ -370,6 +370,8 @@ function attachmentNode(rec, a, base) {
     // keptState); what was kept here still opens (unit 2, lane bl-vault, adds its «larger than the size» beside this)
     const ks = a.keptState;
     if (ks && ks.gone) words.appendChild(el('span', 'chanmsg-att-size', ks.kept ? t('No longer served by its platform — kept here') : t('No longer served by its platform')));
+    const overW = chanCaps.overSizeText(ks, { t });   // unit 2 (lane bl-vault): found larger than the size fetched by itself — fetched when opened
+    if (overW) words.appendChild(el('span', 'chanmsg-att-size', overW));
     c.appendChild(words);
     c.appendChild(icon('download', 12, 'chanmsg-att-dl'));
     c.title = t('Download {name} — it is saved, never opened here', { name: a.name || t('attachment') });

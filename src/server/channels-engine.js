@@ -6530,7 +6530,18 @@ function create(deps = {}) {
     }
   }
   /** What the account card says (en / zh / ja on the client): paused (the floor's two numbers), waiting (the vendor's «slow down»). */
-  const autoView = (adapterId) => { const st = autoSt.get(adapterId), t = now(); return { mb: AA.autoMBOf(autoSetting()), queued: (autoQ.get(adapterId) || []).length, paused: st && st.paused ? st.paused : null, waiting: st && st.slowUntil > t ? { code: st.waitCode, sec: Math.ceil((st.slowUntil - t) / 1000) } : null, keep: (autoRecOf(adapterId) || {}).autoKeep || null }; };
+  // the account's KEPT TALLY (r6592's card line «Attachments kept: N files · X GB»): unit 1's files.tallyOf — walked ONCE off the loop at its
+  // first ask, then kept current by unit 1's own landings, moves and removals; asked here with no await (one ask in flight an account),
+  // the card says the last known (null until the first answer) — never a walk on the loop
+  const autoTally = new Map(), autoTallyIn = new Set();
+  const autoTallyOf = (adapterId) => {
+    if (store.files && typeof store.files.tallyOf === 'function' && !autoTallyIn.has(adapterId)) {
+      autoTallyIn.add(adapterId);
+      Promise.resolve().then(() => store.files.tallyOf(adapterId)).then((v) => { if (v && Number.isFinite(v.files) && Number.isFinite(v.bytes)) autoTally.set(adapterId, { files: v.files, bytes: v.bytes }); }, (e0) => log.warn(`[channels] ${adapterId}: the kept attachments could not be counted (${e0 && e0.message})`)).finally(() => autoTallyIn.delete(adapterId));
+    }
+    return autoTally.get(adapterId) || null;
+  };
+  const autoView = (adapterId) => { const st = autoSt.get(adapterId), t = now(); return { mb: AA.autoMBOf(autoSetting()), queued: (autoQ.get(adapterId) || []).length, paused: st && st.paused ? st.paused : null, waiting: st && st.slowUntil > t ? { code: st.waitCode, sec: Math.ceil((st.slowUntil - t) / 1000) } : null, keep: (autoRecOf(adapterId) || {}).autoKeep || null, kept: autoTallyOf(adapterId) }; };
   const attInflight = new Map();   // `${adapterId}/${convId}/${msg}/${attId}` -> Promise of the answer
   const attRefused = new Map();    // same key -> {code, error, retryAfterSec, until} (a VENDOR's refusal, remembered)
   function rememberedRefusal(k, t = now()) {

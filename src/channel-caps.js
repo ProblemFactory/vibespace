@@ -1777,6 +1777,27 @@ function autoFetchText(auto, { t = defaultT, vendor = '' } = {}) {
   if (w.code === 'backoff') return t('Fetching attachments by themselves: waiting — {vendor} refused the last fetch; it tries again ({n} s)', { vendor, n });
   return t('Fetching attachments by themselves: waiting — the background share of {vendor}\'s minute is spent ({n} s)', { vendor, n });
 }
+/** B-5ab4 part B unit 2 (lane bl-vault; r6592's picture): the ACCOUNT CARD's kept line — «Attachments kept: 1,234 files · 3.2 GB» — from
+ *  the engine's autoView(account).kept (unit 1's tally, read off the loop); '' before the first count or with nothing kept. */
+function autoKeptText(auto, { t = defaultT } = {}) {
+  const k = auto && typeof auto === 'object' && auto.kept && typeof auto.kept === 'object' ? auto.kept : null;
+  const n = k ? num(k.files) : null, b = k ? num(k.bytes) : null;
+  if (!(n > 0) || b === null) return '';
+  const size = b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : b >= 1048576 ? `${Math.round(b / 1048576)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+  return n === 1 ? t('Attachments kept: 1 file · {size}', { size }) : t('Attachments kept: {n} files · {size}', { n: n.toLocaleString('en-US'), size });
+}
+/** B-5ab4 part B unit 2 (lane bl-vault; r6592 A3's picture): a TILE's word for a file found LARGER THAN THE SIZE fetched by itself —
+ *  «Larger than 200 MB — fetched when you open it», the size the find was made under (`keptState.over.size`, bytes). '' for no such
+ *  find, once the file is kept (a person's open fetched it), or when the platform no longer serves it (unit 1's own word). */
+function overSizeText(ks, { t = defaultT } = {}) {
+  const k = ks && typeof ks === 'object' ? ks : null;
+  const o = k && k.over && typeof k.over === 'object' ? k.over : null;
+  if (!o || k.kept || k.gone) return '';
+  const b = num(o.size);
+  if (!(b > 0)) return t('Larger than the size fetched by itself — fetched when you open it');
+  const mb = Math.round(b / 1048576);
+  return t('Larger than {size} — fetched when you open it', { size: mb >= 1024 && mb % 1024 === 0 ? `${mb / 1024} GB` : `${mb} MB` });
+}
 /** lane lark-signin-dialog (the owner 2026-10-26: his Re-authorize dialog finished 77 s after the consent LANDED — it waited for
  *  the pass after it): THE END OF A CONSENT as the sign-in dialog reads it off ONE account's `channels-updated` row. The engine
  *  stamps `lastAuthAt` when a consent lands (success or failure), so a stamp other than `base` (the row's when the consent
@@ -1809,6 +1830,7 @@ function narrowRowVerdict(flow, scopes = []) {
 module.exports = {
   consentChainText, narrowRowVerdict,   // lane lark-consent-chain
   autoFetchText,   // B-5ab4 part B unit 2 (lane bl-vault): the account card's line on the fetch by itself
+  autoKeptText, overSizeText,   // B-5ab4 part B unit 2 (lane bl-vault): the card's kept line; a tile's «larger than the size»
   consentEndOf,   // lane lark-signin-dialog
   sendWhyText, threadWhyText, reactWhyText, reactReadText, refusedScopeText,
   CONV_CAPS_TTL_MS, HOST_FACTS_TTL_MS, PUSH_HEARTBEAT_MS, SCAN_SOURCE_ORDER, OFFER_WHAT,

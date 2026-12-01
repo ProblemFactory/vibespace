@@ -17454,4 +17454,8 @@ export default {
   "Fetching attachments by themselves: waiting — {vendor} asked to slow down ({n} s)": "添付ファイルの自動取得：待機中 — {vendor} から速度を落とすよう求められました（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
   "Fetching attachments by themselves: waiting — {vendor} refused the last fetch; it tries again ({n} s)": "添付ファイルの自動取得：待機中 — {vendor} が前回の取得を拒否しました。もう一度試します（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
   "Fetching attachments by themselves: waiting — the background share of {vendor}'s minute is spent ({n} s)": "添付ファイルの自動取得：待機中 — {vendor} の 1 分あたりの枠のうちバックグラウンド用の分を使い切りました（{n} 秒）",   // B-5ab4 unit 2: the account card's line on the fetch by itself (r6592 F1 / A8)
+  "Attachments kept: 1 file · {size}": "保存済みの添付ファイル：1 件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
+  "Attachments kept: {n} files · {size}": "保存済みの添付ファイル：{n} 件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
+  "Larger than {size} — fetched when you open it": "{size} を超えています——開いたときに取得します",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
+  "Larger than the size fetched by itself — fetched when you open it": "自動取得の上限を超えています——開いたときに取得します",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
 };
