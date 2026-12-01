@@ -516,5 +516,234 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     'the next rebuild loads it: loaded, nothing said, the held card replayed ONCE into the new view, the hold cleared', JSON.stringify({ loaded: s._historyLoaded, nl: s._historyNotLoaded, cards: peerCards(s._normalizer) }));
 }
 
+
+// ── r6974 THE LOAD LINE (the heap incident of 2.369.425; the design round's memo, «the load line») ────────────────────────────────
+// At most TWO conversations hub-wide between «history read asked» and «rebuild settled» (PURE src/load-line.js + its queue
+// src/server/load-line.js, entered by the attach in its pending window). Each leg has its red control: the ONE SEAM (the bound set to
+// none — the release's road), or a copy of src/ws-handler.js that forgets one piece. Waits are counted turns or the line's own facts.
+{
+  const LLP = require(path.join(REPO, 'src/load-line.js'));
+  const LLQ = require(path.join(REPO, 'src/server/load-line.js'));
+  const turns = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : setImmediate(f)); setImmediate(f); });
+  const until = async (f, n = 4000) => { for (let i = 0; i < n && !f(); i++) await turns(1); return !!f(); };
+  const untilMs = async (f, steps = 400) => { for (let i = 0; i < steps && !f(); i++) await new Promise((r) => setTimeout(r, 5)); return !!f(); };   // a fact the line's own timers bring (counted, ≤ 2 s)
+  // ① THE PURE TABLE — each boundary its own row
+  const V = (o) => LLP.admitVerdict(o);
+  const rows = [
+    ['one in the making of two ⇒ take', V({ bound: 2, inMaking: 1 }) === 'take'],
+    ['two in the making of two ⇒ wait', V({ bound: 2, inMaking: 2 }) === 'wait'],
+    ['a loaded conversation passes with no slot, at the bound too', V({ bound: 2, inMaking: 2, loaded: true }) === 'pass'],
+    ['the second asker of a conversation in the making JOINS (a free slot or not): no second slot', V({ bound: 2, inMaking: 1, held: true }) === 'join' && V({ bound: 2, inMaking: 2, held: true }) === 'join'],
+    ['no bound (the seam off) passes every ask — the release\'s road', V({ bound: Infinity, inMaking: 99 }) === 'pass'],
+    ['a person\'s load before a bulk resume\'s (the bulk one asked first)', LLP.nextWaiter([{ bulk: true, seq: 1 }, { bulk: false, seq: 2 }]) === 1],
+    ['first come first served within each class', LLP.nextWaiter([{ bulk: false, seq: 5 }, { bulk: false, seq: 3 }]) === 1 && LLP.nextWaiter([{ bulk: true, seq: 9 }, { bulk: true, seq: 4 }]) === 1],
+    ['nobody waits ⇒ none picked', LLP.nextWaiter([]) === -1],
+    ['the deadline: overdue at it, not a millisecond before', LLP.overdue(0, LLP.SLOT_DEADLINE_MS) === true && LLP.overdue(0, LLP.SLOT_DEADLINE_MS - 1) === false],
+    ['the seam: «off» ⇒ no bound, an integer ⇒ that bound, else the default 2', LLP.boundOf('off') === Infinity && LLP.boundOf('3') === 3 && LLP.boundOf('') === 2 && LLP.boundOf('0') === 2 && LLP.boundOf('x') === 2 && LLP.boundOf(undefined) === 2],
+    ['the journal line names the conversation, the wait and the time', /sess-x: its history load held a slot 301\.5 s \(it waited 2 s for it\) — past the 300 s bound/.test(LLP.letGoWords({ key: 'sess-x', waitedMs: 2000, heldMs: 301500, deadlineMs: 300000 }))],
+  ];
+  for (const [n, c] of rows) ok(c === true, 'THE LOAD LINE (PURE): ' + n);
+
+  // ② THE QUEUE WITH PLANTED PROMISES — 40 first loads in one tick; a planted read (2 turns) and a planted rebuild (6 turns, ONE AT A
+  // TIME on a chain, as src/normalizers.js rebuilds). THE CHAIN STAYS FED: a rebuild is FED when its read had ended before the rebuild
+  // ahead of it ended (one read ahead) — the chain never idles waiting for a read.
+  const loads = async (b, n = 40) => {
+    LLQ.resetLoadLine(); LLQ.setLoadLineBound(b);
+    let inFlight = 0, peakOwn = 0, peakLine = 0, done = 0, ended = 0, unfed = 0, pos = 0, chain = Promise.resolve();
+    const loaded = new Array(n).fill(false);
+    const one = async (i) => {
+      const t = await LLQ.enter('c' + i, { loaded: () => loaded[i] });
+      try {
+        inFlight++; peakOwn = Math.max(peakOwn, inFlight); peakLine = Math.max(peakLine, LLQ.stats().inMaking);
+        await turns(2);                                  // the read
+        const endedAtRead = ended, p = pos++;
+        if (p >= 1 && endedAtRead >= p) unfed++;          // the rebuild ahead had ended before this read did: the chain idled
+        const r = chain.then(() => turns(6)).then(() => { ended++; });
+        chain = r; await r;
+        loaded[i] = true; done++;
+      } finally { inFlight--; if (t) t.leave(); }
+    };
+    await Promise.all(Array.from({ length: n }, (_, i) => one(i)));
+    const s = LLQ.stats();
+    return { peakOwn, peakLine, done, unfed, after: s.inMaking + s.slots + s.waiting };
+  };
+  const two = await loads(2), none = await loads(Infinity), oneLane = await loads(1);
+  ok(two.peakOwn <= 2 && two.peakLine === 2 && two.done === 40 && two.after === 0, `THE LOAD LINE: 40 first loads in one tick — never more than 2 in the making (${two.peakOwn} at most), all 40 ended, the line empty after`, JSON.stringify(two));
+  ok(none.peakOwn === 40 && none.done === 40, `RED CONTROL (the seam off — the release's road): all 40 in the making at once (${none.peakOwn}) — the pile`, JSON.stringify(none));
+  ok(two.unfed === 0, `THE CHAIN STAYS FED at a bound of 2: every rebuild's read had ended before the rebuild ahead of it (${two.unfed} idle of 39)`, JSON.stringify(two));
+  ok(oneLane.unfed === 39 && oneLane.done === 40, `RED CONTROL (a bound of 1 planted): the chain idles before every rebuild but the first (${oneLane.unfed} of 39)`, JSON.stringify(oneLane));
+
+  // ③ A SLOT IS THE CONVERSATION's (law 5) and EVERY EXIT LEAVES (law 6), at the queue
+  {
+    LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+    const order = [];
+    const hold = () => { let r; const p = new Promise((x) => { r = x; }); return { p, r }; };
+    const h = { a: hold(), b: hold() };
+    const ta = await LLQ.enter('A'), tb = await LLQ.enter('B');
+    const pc = LLQ.enter('C').then((t) => { order.push('C'); return t; });
+    let aLoaded = false;
+    const pa2 = LLQ.enter('A', { loaded: () => aLoaded }).then((t) => { order.push('A2 ' + (t && t.kind)); return t; });   // a second asker of A: joins
+    await turns(3);
+    const joined = LLQ.stats().joined, inMaking0 = LLQ.stats().inMaking;
+    // A's loader exits BEFORE loading (its socket closed): the slot stays A's — its joiner takes it over, C still waits
+    try { throw new Error('planted throw in the read'); } catch { } finally { ta.leave(); }
+    await turns(3);
+    const afterA = { order: order.slice(), inMaking: LLQ.stats().inMaking, waiting: LLQ.stats().waiting };
+    const ta2 = await pa2;
+    // B's rebuild settles: its slot frees, C takes it
+    tb.leave(); const tc = await pc;
+    // A's heir loads and settles: nobody waits
+    aLoaded = true; ta2.leave(); tc.leave();
+    const end = LLQ.stats();
+    ok(joined === 1 && inMaking0 === 2 && afterA.order.join(',') === 'A2 slot' && afterA.inMaking === 2 && afterA.waiting === 1 && order.join(',') === 'A2 slot,C' && end.inMaking === 0 && end.slots === 0 && end.handedOver === 1,
+      'THE LOAD LINE: the slot is the CONVERSATION\'s — a second asker of A joined (no second slot); A\'s first asker leaving before it loaded (a throw, under its finally) handed the slot to A\'s joiner, never to C waiting; each leave freed what it held, the line empty at the end', JSON.stringify({ joined, inMaking0, afterA, order, end }));
+    // a joiner of a conversation whose load SETTLED passes with no slot
+    LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+    let dLoaded = false;
+    const td = await LLQ.enter('D'); const pd2 = LLQ.enter('D', { loaded: () => dLoaded });
+    dLoaded = true; td.leave(); const td2 = await pd2;
+    ok(!!td2 && td2.kind === 'pass' && LLQ.stats().slots === 0, 'THE LOAD LINE: a second asker of a conversation whose load settled while it waited PASSES — no slot, no second read', JSON.stringify({ kind: td2 && td2.kind, s: LLQ.stats() }));
+  }
+
+  // ④ NO SLOT IS HELD SILENTLY (law 7): a load that never settles is let go of at the deadline — the journal names it, the next loads
+  {
+    const said = [];
+    LLQ.resetLoadLine(); LLQ.setLoadLineBound(1); LLQ.setLoadLineTimes({ deadlineMs: 30, journal: (l) => said.push(l) });
+    const stuck = await LLQ.enter('stuck-conv');   // never left
+    const next = LLQ.enter('next-conv');
+    let got = null; next.then((t) => { got = t; });
+    const freed = await untilMs(() => !!got);
+    ok(freed && !!stuck && got && got.kind === 'slot' && LLQ.stats().letGo === 1 && said.length === 1 && /stuck-conv: its history load held a slot .* past the 0 s bound the line lets go/.test(said[0]),
+      `THE LOAD LINE: a load that never settles is let go of at its deadline — the journal names the conversation, the wait and the time («${(said[0] || '').slice(0, 90)}…»), and the next conversation loads`, JSON.stringify({ freed, letGo: LLQ.stats().letGo, said }));
+    if (got) got.leave();
+    LLQ.resetLoadLine(); LLQ.setLoadLineTimes({ deadlineMs: 1e9 });
+    const stuck2 = await LLQ.enter('stuck-conv'); let got2 = null; LLQ.enter('next-conv').then((t) => { got2 = t; });
+    const freed2 = await untilMs(() => !!got2, 40);   // 200 ms: past the 30 ms the leg above let go at
+    ok(!!stuck2 && !freed2, 'RED CONTROL (no deadline): every later load waits behind the stuck one', JSON.stringify({ freed2 }));
+    LLQ.resetLoadLine(); LLQ.setLoadLineTimes({ deadlineMs: LLP.SLOT_DEADLINE_MS, journal: (l) => console.warn(l) }); LLQ.setLoadLineBound(2);
+  }
+
+  // ⑤ THE REAL ATTACH over stand-in sockets (test-codex-history-line's rig: the tree's src/ws-handler.js, a fake wss, a context that
+  // answers what an attach asks). The conversations are opencode's (its harness warms nothing); their READERS are planted: a read
+  // waits on its own gate, the records are none — so every count is the line's alone.
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const { anchored } = await import('./scratch.mjs');
+  const os = require('os');
+  const wshSrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
+  const MC = mutantCopies('load-line', REPO);
+  const copy = (tag, edits) => { let t = wshSrc; for (const [from, to] of edits) t = anchored(t, from, to, 'the load line red: ' + tag); return MC.load('src/ws-handler.js', t, tag); };
+  const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-load-line-'));
+  const rig = (WSH, n, tag) => {
+    const sessions = new Map(), gates = new Map(), cnt = { reads: 0, raws: 0 };
+    const gate = (id) => { if (!gates.has(id)) { let r; const p = new Promise((x) => { r = x; }); gates.set(id, { p, r, open: false }); } return gates.get(id); };
+    const reader = (s0, id) => ({ _read: false, raw() { cnt.raws++; return []; }, async rawAsync({ wanted } = {}) { if (this._read) return []; if (typeof wanted === 'function' && !wanted()) return null; cnt.reads++; await gate(id).p; this._read = true; if (typeof wanted === 'function' && !wanted()) return null; return []; },
+      chatStatus: () => ({}), wrapperMeta: () => ({}), activePendingPermissions: () => ({}), taskState: () => null, isStreaming: false, notLoaded: null, fromStart: true });
+    const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, BUFFERS_DIR: scratchDir, SOCKETS_DIR: scratchDir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
+      broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: reader }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+    const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
+    WSH.registerWsHandler(wss, ctx);
+    const sids = Array.from({ length: n }, (_, i) => `ll-${tag}-${i}`);
+    for (const sid of sids) sessions.set(sid, { backend: 'opencode', mode: 'chat', backendSessionId: 'oc-' + sid, cwd: '/srv/stand-in', buffer: '', name: sid, clients: new Map(), _normalizer: createMessageManager('opencode', sid), _historyLoaded: false, _normEpoch: 1 });
+    const connect = () => { const h = {}, frames = []; const sock = { readyState: 1, bufferedAmount: 0, send: (t) => frames.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } }; wss.clients.add(sock); on.connection(sock); return { sock, h, frames }; };
+    const attached = (c, sid) => c.frames.filter((f) => f.type === 'attached' && f.sessionId === sid);
+    const close = (c) => { c.sock.readyState = 3; try { c.h.close && c.h.close(); } catch { } };
+    const openGates = () => { for (const g of gates.values()) if (!g.open) { g.open = true; g.r(); } };
+    return { sessions, sids, cnt, gate, connect, attached, close, openGates };
+  };
+  const WSH = require(path.join(REPO, 'src/ws-handler.js'));
+  // ⑤a THE BOUND, on the real attach: one page re-attaches 12 windows in one tick — 2 reads start, 10 wait (acked), then all 12 answer
+  const storm = async (WSHx, tag, b) => {
+    LLQ.resetLoadLine(); LLQ.setLoadLineBound(b);
+    const R = rig(WSHx, 12, tag), c = R.connect();
+    R.sids.forEach((sid, k) => { c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: k + 1 })); });
+    await until(() => R.cnt.reads >= Math.min(12, b), 4000); await turns(20);
+    const first = { reads: R.cnt.reads, inMaking: LLQ.stats().inMaking, waiting: LLQ.stats().waiting };
+    let peak = 0;
+    const all = await until(() => { R.openGates(); peak = Math.max(peak, LLQ.stats().inMaking); return R.sids.every((sid) => R.attached(c, sid).length === 1); }, 8000);
+    return { first, peak, all, reads: R.cnt.reads, after: LLQ.stats() };
+  };
+  const on2 = await storm(WSH, 'on', 2), off = await storm(WSH, 'off', Infinity);
+  ok(on2.first.reads === 2 && on2.first.inMaking === 2 && on2.first.waiting === 10 && on2.peak <= 2 && on2.all && on2.reads === 12 && on2.after.slots === 0 && on2.after.waiting === 0,
+    'THE LOAD LINE on the REAL attach: a page re-attaching 12 windows in one tick — 2 reads start, 10 wait in the line; never more than 2 in the making; all 12 answered once; the line empty after', JSON.stringify(on2));
+  ok(off.first.reads === 12 && off.all, `RED CONTROL (the seam off — the release's road): all 12 reads start at once (${off.first.reads})`, JSON.stringify(off.first));
+
+  // ⑤b EVERY EXIT LEAVES, on the real attach: a newer attach of the same window (attachId 2) arrives while the first holds the slot —
+  // the first breaks at its newer-attach check (no read), its finally leaves, the newer takes the slot over and answers. RED: a copy
+  // without the case's finally — the slot stays held and the newer attach never answers
+  const supersede = async (WSHx, tag) => {
+    LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+    const R = rig(WSHx, 1, tag), c = R.connect(), sid = R.sids[0];
+    c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1 }));
+    c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 2 }));
+    const answered = await until(() => { R.openGates(); return R.attached(c, sid).length >= 1; }, 3000);
+    await turns(20);
+    const a = R.attached(c, sid);
+    return { answered, n: a.length, id: a[0] ? a[0].attachId : null, reads: R.cnt.reads, slots: LLQ.stats().slots, handedOver: LLQ.stats().handedOver };
+  };
+  const sup = await supersede(WSH, 'sup');
+  const noFinally = copy('no-finally', [["          } finally { if (loadTicket) loadTicket.leave(); }   // r6974 THE LOAD LINE: EVERY exit leaves", '          } finally { }   // r6974 RED: no leave']]);
+  const supRed = await supersede(noFinally, 'sup-red');
+  ok(sup.answered && sup.n === 1 && sup.id === 2 && sup.reads === 1 && sup.slots === 0 && sup.handedOver === 1,
+    'THE LOAD LINE, EVERY EXIT LEAVES (the real attach): a newer attach of the window came while the first held the slot — the first left at its newer-attach check without reading, the slot passed to the newer one (the conversation keeps it), which read once and answered (attachId 2); the line empty after', JSON.stringify(sup));
+  ok(!supRed.answered && supRed.slots === 1, 'RED CONTROL (a copy without the case\'s finally): the first attach\'s break left its slot held — the newer one never answered', JSON.stringify(supRed));
+
+  // ⑤c THE BELTS (the real attach): the page closes while 2 reads run and 10 windows wait ⇒ the 10 leave unread in the close's turn, the
+  // 2 reads end unwanted ⇒ no rebuild starts, no answer text is built. RED: the release's road (the seam off, no `wanted`, no belts)
+  const closing = async (WSHx, tag, b) => {
+    LLQ.resetLoadLine(); LLQ.setLoadLineBound(b);
+    const R = rig(WSHx, 12, tag), c = R.connect();
+    R.sids.forEach((sid, k) => { c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: k + 1 })); });
+    await until(() => R.cnt.reads >= Math.min(12, b), 4000); await turns(20);
+    const before = { reads: R.cnt.reads, waiting: LLQ.stats().waiting };
+    R.close(c);
+    const leftNow = LLQ.stats().waiting;
+    R.openGates(); await turns(200);
+    const answered = R.sids.filter((sid) => R.attached(c, sid).length).length;
+    return { before, leftNow, reads: R.cnt.reads, rebuilds: R.cnt.raws, answered, after: LLQ.stats() };
+  };
+  const belts = await closing(WSH, 'belts', 2);
+  const release = copy('no-belts', [
+    [', wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });   // r6974 belt', ' });   // r6974 RED: no wanted'],
+    ["                  if (ws.readyState !== WS_OPEN) break;   // r6974 belt: no rebuild started", '                  // r6974 RED: no belt'],
+    ["              if (ws.readyState !== WS_OPEN) break;   // r6974 belt: a socket gone meanwhile", '              // r6974 RED: no belt'],
+  ]);
+  const beltsRed = await closing(release, 'belts-red', Infinity);
+  ok(belts.before.reads === 2 && belts.before.waiting === 10 && belts.leftNow === 0 && belts.reads === 2 && belts.rebuilds === 0 && belts.answered === 0 && belts.after.slots === 0,
+    'THE LOAD LINE\'s BELTS (the real attach): the page closed while 2 reads ran and 10 windows waited ⇒ the 10 left unread in the close\'s own turn, the 2 reads ended unwanted ⇒ no rebuild started (no records parsed for nobody), no answer built; the line empty', JSON.stringify(belts));
+  ok(beltsRed.reads === 12 && beltsRed.rebuilds === 12, `RED CONTROL (the release's road — no line, no \`wanted\` at the first read, no belts): ${beltsRed.reads} reads and ${beltsRed.rebuilds} rebuilds for a page that had closed`, JSON.stringify(beltsRed));
+
+  // ⑤d THE ACKS (law 3): a window waiting in the line is told at the attach's cadence (here 15 ms), and never after it leaves (its timer
+  // stopped — read off the line, not off a clock). RED: a copy whose entry hands no ack — the waiting window hears nothing after its first
+  const acks = async (WSHx, tag) => {
+    LLQ.resetLoadLine(); LLQ.setLoadLineBound(2); LLQ.setLoadLineTimes({ ackMs: 15 });
+    const R = rig(WSHx, 3, tag), c = R.connect();
+    R.sids.forEach((sid, k) => { c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: k + 1 })); });
+    const w = R.sids[2], queuedAcks = () => c.frames.filter((f) => f.type === 'attach-ack' && f.sessionId === w && f.queued === true).length;
+    const told = await untilMs(() => queuedAcks() >= 3);
+    const n1 = queuedAcks(), timersWaiting = LLQ.stats().ackTimers;
+    R.close(c);
+    const after = LLQ.stats();
+    LLQ.setLoadLineTimes({ ackMs: 10000 }); R.openGates(); await turns(50);
+    return { told, n1, timersWaiting, waitingAfter: after.waiting, timersAfter: after.ackTimers };
+  };
+  const ak = await acks(WSH, 'acks');
+  const noAck = copy('no-ack', [["                  ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } } });", '                  });   // r6974 RED: no ack']]);
+  LLQ.setLoadLineTimes({ ackMs: 15 });
+  const akRed = await (async () => { LLQ.resetLoadLine(); LLQ.setLoadLineBound(2); const R = rig(noAck, 3, 'acks-red'), c = R.connect(); R.sids.forEach((sid, k) => { c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: k + 1 })); }); await until(() => LLQ.stats().waiting === 1, 4000); const timers = LLQ.stats().ackTimers; R.close(c); R.openGates(); await turns(50); return { waiting: 1, timers }; })();
+  LLQ.setLoadLineTimes({ ackMs: 10000 });
+  ok(ak.told && ak.n1 >= 3 && ak.timersWaiting === 1 && ak.waitingAfter === 0 && ak.timersAfter === 0, `THE LOAD LINE's ACKS: the window waiting in the line was told at the cadence (${ak.n1} queued acks; its ack timer running), and when it left with its socket its timer stopped (the line's own count, never a clock)`, JSON.stringify(ak));
+  ok(akRed.timers === 0, 'RED CONTROL (an entry that hands no ack): a window waiting in the line has no ack timer — it would hear nothing while it waits', JSON.stringify(akRed));
+
+  // ⑥ THE WIRING, read from the source: the entry stands in the pending window after the kept copies' wait and BEFORE the task-state warm
+  // (claude's whole-tail warm); the first read passes `wanted`; the close handler drops the socket's waiters; ONE finally ends the case
+  const at = (x) => wshSrc.indexOf(x);
+  const iKept = at('if (s0._keptLoad) { try { await s0._keptLoad; } catch { } }'), iEnter = at('loadTicket = await LOAD_LINE.enter(data.sessionId'), iWarm = at('              await warmTaskStateFor(s0);');
+  ok(iKept > 0 && iEnter > iKept && iWarm > iEnter && wshSrc.split('await warmTaskStateFor(s0);').length === 2, 'THE LOAD LINE (wiring): the entry stands after the kept copies\' wait and before the task-state warm, in the pending window', JSON.stringify({ iKept, iEnter, iWarm }));
+  ok(/await readOffLoop\(sm, \{ bulk: bulkRead, label: data\.sessionId, wanted: \(\) => ws\.readyState === WS_OPEN && activeSessions\.get\(data\.sessionId\) === session \}\);/.test(wshSrc) && /ws\.on\('close', \(\) => \{[\s\S]{0,700}try \{ LOAD_LINE\.dropSocket\(ws\); \} catch \{ \}/.test(wshSrc) && wshSrc.split('} finally { if (loadTicket) loadTicket.leave(); }').length === 2,
+    'THE LOAD LINE (wiring): the first read passes `wanted`; the close handler drops the socket\'s waiters; ONE finally leaves at every exit of the case');
+  LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+  try { fs.rmSync(scratchDir, { recursive: true, force: true }); } catch { }
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

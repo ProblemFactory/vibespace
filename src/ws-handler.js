@@ -11,6 +11,7 @@ const { chipAsksOf } = require('./helper-ask.js'); // PURE (lane S1): the pendin
 const { createWsHeartbeat } = require('./server/ws-heartbeat');
 const { readOffLoop, ATTACH_ACK_MS } = require('./attach-read'); // lane resume-all-paced L3: every attach reads a codex history off the loop, acked while it waits
 const BULK = require('./bulk-read');   // B-cd4b: the bulk mark's ONE place (isBulk / replied at the doors / personAct)
+const LOAD_LINE = require('./server/load-line.js');   // r6974 THE LOAD LINE: at most two conversations hub-wide between «history read asked» and «rebuild settled»
 const { addressableId } = require('./claude-lock-capture');   // the id a live session may be addressed by (a pending fork's borrowed id is nobody's)
 const { listCodexThreads } = require('./codex-session-store');
 const { findCodexSessionJsonlPath, extractCodexThreadMeta } = require('./adapters/codex');
@@ -1741,12 +1742,26 @@ function registerWsHandler(wss, ctx) {
           let waitedFor = null;   // the session whose kept copies were waited for before the join (r4)
           let reSm = null;        // a RE-ATTACH's reader, read off the loop in this pending window (lane resume-all-paced L3 P1)
           let sidecarFacts = null;   // r6050 (c): the streaming backstop's sidecar facts, read off the loop in this pending window
+          let loadTicket = null;     // r6974 THE LOAD LINE's ticket (src/server/load-line.js): left at «rebuild settled» or at ANY exit (the finally below)
+          try {
           {
             const s0 = activeSessions.get(data.sessionId);
             if (s0 && s0.mode === 'chat') {
               waitedFor = s0;
               s0.clients.set(ws, { cols: 120, rows: 30, caps: clientCaps(data), pending: true }); attachedSessions.add(data.sessionId);
               if (s0._keptLoad) { try { await s0._keptLoad; } catch { } }
+              // r6974 THE LOAD LINE (the heap incident of 2.369.425: a reconnect's storm of first loads piled read tails in the heap): a
+              // conversation whose history is not loaded enters the hub's ONE line HERE — in the pending window, before its first whole-
+              // tail read (claude's task-state warm IS that read) — and holds its slot until its rebuild settles. The slot is the
+              // CONVERSATION's: a second asker joins it (no second read). Waiting, the window is acked; a closed socket or a newer attach
+              // of this window leaves unread. A conversation REPLACED meanwhile passes (it loads as the release does — the rare corner)
+              if (s0._normalizer && !s0._historyLoaded) {
+                loadTicket = await LOAD_LINE.enter(data.sessionId, { bulk: BULK.isBulk(s0), sock: ws,
+                  wanted: () => ws.readyState === WS_OPEN && !(attachId != null && ws.__attachLatest && ws.__attachLatest.get(data.sessionId) > attachId),
+                  loaded: () => !!s0._historyLoaded || activeSessions.get(data.sessionId) !== s0,
+                  ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } } });
+                if (!loadTicket) { if (s0.clients.get(ws)?.pending) s0.clients.delete(ws); break; }   // it left while it waited: nothing read, nothing answered
+              }
               await warmTaskStateFor(s0);
               // lane resume-all-paced L3 P1 on THIS rule (every wait of an attach here, never between the join and the verdict): a
               // RE-ATTACH (the history loaded) reads its codex history off the loop now, acked while it waits; the attach below keeps
@@ -1825,10 +1840,11 @@ function registerWsHandler(wss, ctx) {
                   // lane resume-all-paced (L2): a store that can read its records OFF the loop does so first (codex: the parse in the
                   // transcript worker, the merge in slices — measured 380–880 ms of one sync hold per 120 MB rollout); raw() then reads it.
                   // L3: its turn in the hub's line — a person's window first, the first attach of a bulk resume's conversation after them
-                  await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId });
+                  await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });   // r6974 belt: a socket gone (or a session replaced) while its read waited reads nothing
+                  if (ws.readyState !== WS_OPEN) break;   // r6974 belt: no rebuild started for a socket that is gone (nor its records parsed on the loop by raw())
                   await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
                 }
-                finally { clearInterval(progressTimer); }
+                finally { clearInterval(progressTimer); if (loadTicket) loadTicket.leave(); }   // r6974: the slot leaves at «rebuild settled» (or at a throw in it)
                 // A kill / CLI exit can land during the (now non-blocking)
                 // rebuild — never hand the client a live ChatView on a dead
                 // session (review-caught).
@@ -1983,6 +1999,7 @@ function registerWsHandler(wss, ctx) {
               // unloaded). r2743 (3) as r2873 (a) meant it: the final word («not found») is never said of a conversation this hub started
               // FRESH (asked before its file is written: it keeps «not known yet» and the re-ask); a restored or resumed one is told —
               // the reader's one rule (finalWordFor). A VIEW carries it too
+              if (ws.readyState !== WS_OPEN) break;   // r6974 belt: a socket gone meanwhile gets no answer text built
               if (attachId != null && ws.__attachLatest && ws.__attachLatest.get(data.sessionId) > attachId) break;   // r4686: AGAIN after the waits above — a newer attach that came meanwhile answers; this one builds and sends nothing
               const livePayload = { type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: session.name, cwd: session.cwd, mode: 'chat', ...require('./codex-session-store.js').finalWordFor(sm, session), historyNotLoaded: session._historyLoaded ? null : (session._historyNotLoaded || null), historyNotLoadedInfo: session._historyLoaded ? null : withRetryIn(session._historyNotLoadedInfo),   // row B-422c: the page says the history waits on the reader
                 totalCount, chatStatus, isStreaming, streamingLabel, streamingKind: isStreaming ? (session._streamingKind || null) : null, autoResume: autoResume?.statusFor?.(data.sessionId) || null, outputStyle: session._outputStyle || null, worktree: !!session._worktree, worktreePath: session._worktreePath || null, spawnOrigin: { model: session._modelOrigin || null, effort: session._effortOrigin || null }, taskState: sm.taskState(), pendingPermissions: pendingPerms,
@@ -2151,6 +2168,7 @@ function registerWsHandler(wss, ctx) {
             // failure (otherwise it waits forever on a blank window)
             ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, message: `Session ${data.sessionId} not found` }));
           }
+          } finally { if (loadTicket) loadTicket.leave(); }   // r6974 THE LOAD LINE: EVERY exit leaves — each break above, the ended-during-attach, a throw
           break;
         }
 
@@ -2328,6 +2346,7 @@ function registerWsHandler(wss, ctx) {
       try { const de = getDesign && getDesign(); if (de) de.unwatchSocket(ws); } catch { }   // a closed socket's design watches end with it
       try { require('./server/claude-signin.js').socketClosed(ws); } catch { }   // lane door-signin-fixes: the sign-in runs this page held
       try { require('./session-store').dropJsonlViews(ws); } catch { }   // B-360d (A): its history windows hold their tails no more
+      try { LOAD_LINE.dropSocket(ws); } catch { }   // r6974 THE LOAD LINE: its waiters leave in this turn, unread
       for (const sid of attachedSessions) {
         const session = activeSessions.get(sid);
         if (session) {
