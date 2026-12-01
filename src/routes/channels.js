@@ -977,8 +977,13 @@ router.get('/api/channels/outbox/:id', (req, res) => {
   } catch (e) { fail(res, e); }
 });
 /** B-3dc8 U2 (r6400 item 18): THE ONE READ of one reach (`rq-`) or wake (`wr-`) request — by its id, or by the For-you item it filed
- *  (a reach request's item names no request id) — for the one-card page; refused by the decide route's own person verdict BEFORE
- *  anything is read; mounted HERE, before /api/channels/:adapterId/:convId (which would take reach-requests/<id> as a conversation) (every bearer, a body or query token: human_only; another site: cross_site); 404 for none. */
+ *  (a reach request's item names no request id) — for the one-card page; mounted HERE, before /api/channels/:adapterId/:convId (which
+ *  would take reach-requests/<id> as a conversation). r6714 / r6782: the host check first (the decide route's order), then the PICTURE
+ *  read's verdict (pictureVerdict) BEFORE anything is read — every bearer, a body or query token human_only (personVerdict's
+ *  isAnyBearer: every form the picture read's refuseAgentBearer refuses, and the body and query tokens beside); another site's page,
+ *  a sibling site (same-site) or a foreign Origin cross_site; NEITHER header SERVED, as the picture read is — this hub's own page over
+ *  plain HTTP, and on an instance with no sign-in a local caller with neither header (a read, no write). 404 for none. The decide
+ *  POST keeps its own strict person verdict. */
 router.get('/api/channels/reach-requests/:id', (req, res) => {
   try {
     forHost(req);   // r6714 T4: the decide route's own order — the host check, then the verdict
