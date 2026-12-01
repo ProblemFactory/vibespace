@@ -1317,7 +1317,8 @@ export class ChatInput {
     // the pictures come back WITH the words, after any the person added since — none of theirs removed (主开发 r6527); an open queue
     // edit refuses pictures, so they wait in the tray for the box's next send, as a person's own picked ones would
     const pics = !!(p && p.attachments && p.attachments.length);
-    if (pics) { this._attachments = [...(this._attachments || []), ...p.attachments]; this._renderAttachments(); }
+    if (pics && (this._editingQueueId || this._pendingEdit)) this._picsAfterEdit = [...(this._picsAfterEdit || []), ...p.attachments];   // r6573 (3): out of the tray until the edit closes
+    else if (pics) { this._attachments = [...(this._attachments || []), ...p.attachments]; this._renderAttachments(); }
     return put === 'none' && pics ? 'restored' : put;
   }
 
@@ -1341,11 +1342,23 @@ export class ChatInput {
     const r = landDraftPrepend({ current: this._textarea.value, selStart: this._textarea.selectionStart, selEnd: this._textarea.selectionEnd, value: prefix, prepended: prefix.length });
     clearTimeout(this._draftTimer); this._draftTimer = null;   // no pending autosave writes back the box it read before
     this._textarea.value = r.value;
-    try { if (typeof this._textarea.setSelectionRange === 'function') this._textarea.setSelectionRange(r.selStart, r.selEnd); } catch { }
+    if (typeof document !== 'undefined' && document.activeElement === this._textarea) { try { if (typeof this._textarea.setSelectionRange === 'function') this._textarea.setSelectionRange(r.selStart, r.selEnd); } catch { } }   // r6573 (2): only the box the person is in
     this._autoSize?.();
     saveDraft('chat', this._sessionId, r.value);
     return 'prefixed';
   }
+
+  /** row B-437e's follow (主开发 r6573 (3)): pictures a refused send gave back while a queued message was open for editing waited out of
+   *  the tray (the edit refuses pictures); the edit closed — cancelled, or its save answered — so they come into the tray now, after
+   *  the person's own. → how many came */
+  _releasePicsAfterEdit() {
+    if (this._editingQueueId || this._pendingEdit || !this._picsAfterEdit || !this._picsAfterEdit.length) return 0;
+    const n = this._picsAfterEdit.length;
+    this._attachments = [...(this._attachments || []), ...this._picsAfterEdit]; this._picsAfterEdit = null; this._renderAttachments();
+    return n;
+  }
+  /** How many given-back pictures wait for the open edit to close (the view's words say where they are). */
+  picsWaitingForEdit() { return (this._picsAfterEdit && this._picsAfterEdit.length) || 0; }
 
   /** The hub drew this send's message (its own id): nothing to give back for it any more. */
   sentLanded(msgId) { if (this._sentAwaiting && msgId) this._sentAwaiting.delete(msgId); }
@@ -1372,6 +1385,7 @@ export class ChatInput {
       // so the user can re-send after checking the conversation; without this
       // the prompt vanished with zero trace.
       const { text } = this._pendingSend;
+      const sentId = this._pendingSend.msgId;   // r6573 (1): the kept entry of THIS send
       this._pendingSend = null;
       this.hideTyping();
       // …into a box that may already hold the NEXT thing the user typed (they
@@ -1385,7 +1399,7 @@ export class ChatInput {
         restoredMsg: t('Connection lost — your message may not have been sent; the text was restored to the input'),
         keptMsg: t('Connection lost — your last message may not have been sent (the input already had text, so it was left alone)'),
         noneMsg: t('Connection lost — your last message may not have been sent'),
-      });
+      }) === 'restored' && sentId && this._sentAwaiting && this._sentAwaiting.delete(sentId);   // r6573 (1): words given back here are never given back twice (a replayed send refused later)
     }
     if (dead && this._pendingEdit) {
       // Same class: the edit frame may never have reached the server, and its
@@ -2008,6 +2022,7 @@ export class ChatInput {
     const p = this._pendingEdit;
     if (!p) return;
     this._pendingEdit = null;
+    this._releasePicsAfterEdit();   // r6573 (3): the edit's save answered — the given-back pictures come into the tray
     if (this._editTimer) { clearTimeout(this._editTimer); this._editTimer = null; }
     // NO EXIT FROM HERE MAY LEAVE A SPINNER (round-3 verifier). The row is
     // 'pending' only while THIS edit is in flight and this function IS the end
@@ -2160,6 +2175,7 @@ export class ChatInput {
     if (this._editDraftBefore !== null) { this._textarea.value = this._editDraftBefore; this._autoSize?.(); }
     this._editDraftBefore = null;
     this._editOriginalText = null;
+    this._releasePicsAfterEdit();   // r6573 (3): the given-back pictures waited for this
     this._renderQueue();
     if (!silent) this._textarea.focus();
   }

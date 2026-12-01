@@ -20,6 +20,10 @@
 //     keeps its placeholder on one line (measured: its inner width against the placeholder's one-line width); the squeeze's own scene
 //     (a name grown until the note leaves the box ~24 px) on the cure and, RED, on the release (chat.css with the block stripped);
 //     every other note of the row shown with one word never shares the box's line. PNGs box-width-<en|zh>-<390|520>-<before|after>.png
+//   ⑦ row B-437e's follow (主开发 r11168): A REFUSED SEND WITH ITS WORDS BACK — the picture. A PLANT, said: the real ChatInput, the
+//     real CSS and the real toast; the hub's refusal (send_failed) stubbed: the give-back road called as chat-view's _giveRefusedBack
+//     calls it (ChatInput.refusedSend with THAT send's msgId), the toast's words read from src/lib/chat-view.js's own text. A send,
+//     then words typed since: the refused words come back IN FRONT, a blank line between. PNG refused-send-words-back-en-520.png
 // PNGs: PHONE_COMPOSER_PNG_DIR (default: the scratch dir; else the kit's --shots folder VS_UI_SHOTS_DIR), named <PHONE_COMPOSER_TAG|after>-390.png, -412.png,
 //   -412-light.png, -390-rec.png, -390-settings.png, -390-sheet.png, -390-shot.png, desk-1100.png
 import fs from 'node:fs';
@@ -67,6 +71,8 @@ const client = require(path.join(REPO, 'src/server/dropline-client.js')).create(
 const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
 const entry = `import { ChatInput } from ${JSON.stringify(path.join(REPO, 'src/lib/chat-input.js'))};
 import { ChatStatusBar } from ${JSON.stringify(path.join(REPO, 'src/lib/chat-status-bar.js'))};
+import { showToast } from ${JSON.stringify(path.join(REPO, 'src/lib/utils.js'))};
+window.__toast = showToast;   // ⑦ (row B-437e's follow): the real toast
 window.__sent = [];
 const ws = { send(m) { if (m && m.type === 'chat-input') window.__sent.push(m.text); }, on() {}, off() {}, onMessage() {}, isConnected: () => true };
 window.__mount = () => {
@@ -460,6 +466,37 @@ console.log('\n⑥ the box keeps its width (主开发 r8870): a note in the comp
       ok(`${w}${phone ? ' (phone)' : ''} ${lang} RED: the row's law stripped (what the release had) squeezes the box — the note (${rb.w} px) on the box's line, the field ${rel ? rel.field.w : '?'} px, its placeholder cut (${rel ? rel.inner : '?'} < ${rel ? rel.ph : '?'} px)`, Array.isArray(rBetween) && rBetween.length === 0 && !!rel && !ownLine(rel.note, rel.wrap) && !keeps(rel), { rBetween, rb, rel });
     }
   }
+}
+
+console.log('\n⑦ row B-437e\'s follow (主开发 r11168): a refused send with its words back — the picture');
+{
+  // A PLANT, said: the real ChatInput, the real CSS and the real toast (src/lib/utils.js showToast); the hub's refusal stubbed — the
+  // page's give-back road called as chat-view's _giveRefusedBack calls it (ChatInput.refusedSend with THAT send's msgId); the toast's
+  // words READ from src/lib/chat-view.js's own text (the send_failed reason, then the prefixed put-back), never typed here
+  const CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');
+  const reasonT = (CV.match(/case 'send_failed': return t\('([^']+)', \{ cause \}\);/) || [])[1];
+  const putT = (CV.match(/msg\.code === 'send-refused'[^\n]*?put === 'prefixed' \? t\('([^']+)'\)/) || [])[1];
+  ok('⑦ setup: the toast\'s words found in src/lib/chat-view.js (the send_failed reason and the prefixed put-back)', !!reasonT && !!putT, { reasonT, putT });
+  const words = `${String(reasonT || '').replace('{cause}', 'the session did not accept the message: EPIPE')} ${putT || ''}`;
+  const SENT = 'Please summarize the release notes', SINCE = 'and the open issues';
+  const r = await page(520, 640, { phone: false, lang: 'en' });
+  const got = await r.ev(`(() => {
+    const ci = window.__ci, ta = ci._textarea;
+    ta.value = ${JSON.stringify(SENT)}; ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ci._send();
+    const id = [...(ci._sentAwaiting ? ci._sentAwaiting.keys() : [])].pop() || null;
+    const cleared = ta.value === '';
+    ta.value = ${JSON.stringify(SINCE)}; ta.dispatchEvent(new Event('input', { bubbles: true }));
+    const put = ci.refusedSend(id);
+    window.__toast(${JSON.stringify(words)}, { type: 'error' });
+    return { id: !!id, cleared, put, box: ta.value, sent: window.__sent.slice(-1)[0] || null };
+  })()`);
+  await r.ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  const toast = await r.ev(`(() => { const all = [...document.querySelectorAll('.toast, [class*="toast"]')].filter((e) => e.getBoundingClientRect().width > 0); return all.map((e) => e.textContent).join(' | '); })()`);
+  await r.shot('refused-send-words-back-en-520.png', 640);
+  r.close();
+  ok(`⑦ 520 en: a send the hub refused by name (send_failed) gives its words back IN FRONT of the words typed since, a blank line between — the box «${String(got.box).replace(/\n/g, '⏎')}»; the toast «${toast.slice(0, 200)}»; PNG refused-send-words-back-en-520.png`,
+    got.id && got.cleared && got.put === 'prefixed' && got.box === SENT + '\n\n' + SINCE && got.sent === SENT && toast.includes(putT || '\u0000') && toast.includes('EPIPE'), got);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

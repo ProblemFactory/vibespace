@@ -228,6 +228,18 @@ const SCOPED_REFUSAL_CODES = new Set([
   'queue-op-unsupported',  // the harness has no such input-queue operation
 ]);
 /** Is this `error` frame a refusal of one action (vs. "this session is gone")? */
+/** row B-437e's follow (主开发 r6573 (4), r6799): a send of the person's own typing the hub refused by name — the reason's own sentence,
+ *  first; the cause in the hub's words, drawn as TEXT (showToast: never markup). The put-back's sentence follows it. */
+function sendRefusedWords(m) {
+  const cause = String((m && m.error) || '').slice(0, 300);
+  switch (m && m.reason) {
+    case 'no_session': return t('This conversation is not running here any more.');
+    case 'attach_failed': return t('This conversation could not be reconnected after the restart. The hub said: «{cause}»', { cause });
+    case 'not_chat': return t('This conversation takes no messages now. The hub said: «{cause}»', { cause });   // not a live chat — or ended / being ended (B-318f, 主开发 r9058, rides the same code since 12-05): the hub's words say which
+    case 'send_failed': return t('The conversation did not take your message ({cause}).', { cause });
+    default: return t('The conversation refused your message.');
+  }
+}
 /** B-5a4d root unit 3: a Send again / Dismiss the hub's door refused — said by its name, in the window that pressed. */
 function undeliveredRefusalWords(m) {
   switch (m && m.reason) {
@@ -2822,7 +2834,8 @@ class ChatView {
     const put = this._chatInput?.refusedSend?.(msg && msg.msgId);
     if (!put) return null;
     if (msg.code === 'rewind-out') this._sayRefusedSend(put, msg.left);
-    else if (put === 'restored' || put === 'prefixed' || put === 'stashed') showToast(put === 'restored' ? t('Your message was not sent; it is back in the box.') : put === 'prefixed' ? t('Your message was not sent; it is back in the box, in front of what you typed since.') : t('Your message was not sent; it is in your draft, not in the queued message you are editing.'), { type: 'error' });
+    else if (put === 'restored' || put === 'prefixed' || put === 'stashed') showToast((msg.code === 'send-refused' ? sendRefusedWords(msg) + ' ' : '') + (put === 'restored' ? t('Your message was not sent; it is back in the box.') : put === 'prefixed' ? t('Your message was not sent; it is back in the box, in front of what you typed since.') : t('Your message was not sent; it is in your draft, not in the queued message you are editing.'))
+      + (put === 'stashed' && this._chatInput?.picsWaitingForEdit?.() ? ' ' + t('Its pictures come back to the tray when the edit closes.') : ''), { type: 'error' });   // row B-437e's follow (r6573 (3)(4)): the reason first; where the pictures wait
     if (put === 'action') this._giveActionsBack();
     return put;
   }
@@ -8463,6 +8476,7 @@ class ChatView {
       if (msg.code === 'rewind-out' && msg.scope === 'goal') { this._sayRefusedGoal(this._chatInput?.refusedGoal?.() || null, msg.left); return; }   // B-437e (r2682): a goal press waits on a rewind out
       if (msg.code === 'rewind-out') { this._giveRefusedBack(msg); return; }
       if (msg.code === 'input-rejected' && msg.msgId) this._giveRefusedBack(msg);   // row B-437e (r6527): refused by name ⇒ its words back; the hub's own line below says why
+      if (msg.code === 'send-refused') { this._giveRefusedBack(msg); return; }   // row B-437e's follow (r6573 (4)): the four silent refusals — the words back, said ONCE by the box that sent it (no ✗ line)
       // A refused LIVE style switch can be a FACT about this session: only
       // 'style-wrapper-old' means THIS wrapper will never serve the verb, so
       // only it flips the flag — the chip's menu then offers the restart row

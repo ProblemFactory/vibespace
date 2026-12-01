@@ -1528,16 +1528,20 @@ function registerWsHandler(wss, ctx) {
 
         case 'chat-input': {
           // THE TYPING PATH lives in src/server/user-input.js (design-user-inbox-reply
-          // D1.1): ONE implementation shared with the For-you reply route. Only the
-          // two SEND refusals answer this socket (code 'input-rejected' — a send
-          // refusal, never an attach failure: inc-mt2arppw); no live session / not a
-          // chat session stay a silent no-op, exactly as before the extraction.
+          // D1.1): ONE implementation shared with the For-you reply route. The two
+          // SEND refusals answer this socket (code 'input-rejected' — a send
+          // refusal, never an attach failure: inc-mt2arppw); since row B-437e's
+          // follow the four that were silent answer it too, by name (below).
           // `steer` = the person's door (.361): hand it to the running turn — only `true` counts
           const r = sendUserInput(data.sessionId, data.text, { msgId: data.msgId, origin: 'ws', steer: data.steer === true });
           if (!r.ok && (r.code === 'input_rejected' || r.code === 'too_large')) {
             try { ws.send(JSON.stringify({ type: 'error', code: 'input-rejected', sessionId: data.sessionId, msgId: data.msgId ?? null, error: r.error, message: r.error })); } catch { }   // row B-437e (r6527): with THAT send's id — its words come back
           }
           if (!r.ok && r.code === 'rewind_out') { try { ws.send(JSON.stringify({ type: 'error', code: 'rewind-out', scope: 'action', sessionId: data.sessionId, msgId: data.msgId ?? null, left: r.left, error: r.error, message: r.error })); } catch { } } // B-437e: the words come back to the box
+          // row B-437e's follow (主开发 r6573 (4), r6799): THE FOUR SILENT REFUSALS answered BY NAME, with THAT send's id — no live session,
+          // not a chat session, a survivor not reconnected after a restart, a write the session did not take: one frame, the code as
+          // `reason` (the undelivered door's own name, `send-refused`), scoped to the action (a page from before reads it as one line)
+          if (!r.ok && ['no_session', 'not_chat', 'attach_failed', 'send_failed'].includes(r.code)) { try { ws.send(JSON.stringify({ type: 'error', code: 'send-refused', scope: 'action', reason: r.code, sessionId: data.sessionId, msgId: data.msgId ?? null, error: r.error, message: r.error })); } catch { } }
           break;
         }
 
