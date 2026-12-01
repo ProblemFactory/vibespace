@@ -97,6 +97,9 @@ const F = {
   'generic-secret-assign': { red: [P('pass', 'word: \'') + rnd(ALNUM, 24) + '\''], near: [P('pass', 'word: \'') + rnd(ALNUM, 15) + '\'', P('pass', 'word: \'') + 'a'.repeat(24) + '\''] },
   'vibespace-webhook-token': { red: [P('vs', 'wh_') + rnd(HEX, 48)], near: [P('vs', 'wh_') + rnd(HEX, 47), P('vs', 'wh_') + rnd(HEX, 20) + 'G' + rnd(HEX, 27)] },
   'vibespace-webhook-pair-code': { red: [P('vs', 'wp_') + rnd(B64URL, 60)], near: [P('vs', 'wp_') + rnd(B64URL, 39), P('vs', 'wp_') + rnd(ALNUM, 10) + '.' + rnd(ALNUM, 40)] },
+  // row B-98ea: a linked VibeSpace's one-time code (base64url, 16+) and its 32-byte link secret (exactly 43 base64url)
+  'vibespace-peer-link-code': { red: [P('vs', 'il_') + rnd(B64URL, 60)], near: [P('vs', 'il_') + rnd(B64URL, 15), P('vs', 'il_') + rnd(ALNUM, 8) + '.' + rnd(ALNUM, 20)] },
+  'vibespace-peer-link-secret': { red: [P('vs', 'lk_') + rnd(ALNUM, 43)], near: [P('vs', 'lk_') + rnd(ALNUM, 42), P('vs', 'lk_') + rnd(ALNUM, 44)] },
   'basic-auth-url': { red: [P('https', '://u') + rnd(ALNUM, 3) + ':' + rnd(ALNUM, 8) + '@h.example/'], near: [P('https', '://u') + rnd(ALNUM, 3) + ':' + rnd(ALNUM, 5) + '@h.example/', P('https', '://u') + rnd(ALNUM, 3) + ':' + rnd(ALNUM, 8) + '#h.example/'] },
 };
 const scan = (text, opts = {}) => S.scanText(text, 'fixture.mjs', opts);
@@ -308,7 +311,7 @@ ok(/\n {4}if \(!runSecretScan\(\{ cwd: runRoot, sha \}\)\.ok\)/.test(fastGate) &
 const OWN_PATTERN = /xox\[|gh\[pousr\]|github_pat_|sk-ant-|AKIA|AIza|GOCSPX|glpat-|PRIVATE KEY|T3Blbk|npm_\[|hf_\[|SG\\\./;
 for (const [name, text] of [['scripts/git-hooks/pre-push', hook], ['scripts/ci.mjs', ci], ['.github/workflows/secret-scan.yml', wf], ['.github/workflows/ci.yml', ciYml]]) ok(!OWN_PATTERN.test(text), `${name} carries no secret pattern of its own`, (OWN_PATTERN.exec(text) || [])[0]);
 const PARTNER = ['slack-token', 'slack-config-token', 'slack-app-token', 'slack-webhook', 'github-token', 'github-pat', 'gitlab-token', 'anthropic-key', 'openai-key', 'google-api-key', 'google-oauth-secret', 'google-oauth-token', 'aws-akid', 'aws-secret', 'stripe-key', 'twilio-api-key', 'sendgrid-key', 'npm-token', 'pypi-token', 'huggingface-token', 'private-key-block'];
-const GENERIC = ['private-key', 'cephx-key', 'jwt', 'mongo-uri', 'pg-uri', 'generic-secret-assign', 'vibespace-webhook-token', 'vibespace-webhook-pair-code', 'basic-auth-url'];
+const GENERIC = ['private-key', 'cephx-key', 'jwt', 'mongo-uri', 'pg-uri', 'generic-secret-assign', 'vibespace-webhook-token', 'vibespace-webhook-pair-code', 'vibespace-peer-link-code', 'vibespace-peer-link-secret', 'basic-auth-url'];
 ok(JSON.stringify(S.RULES.filter((r) => r.partner).map((r) => r.id)) === JSON.stringify(PARTNER), `THE ONE TABLE: ${PARTNER.length} partner rows, by id`, S.RULES.filter((r) => r.partner).map((r) => r.id));
 ok(JSON.stringify(S.RULES.filter((r) => !r.partner).map((r) => r.id)) === JSON.stringify(GENERIC), `…and ${GENERIC.length} generic rows`, S.RULES.filter((r) => !r.partner).map((r) => r.id));
 const tableAt = scanSrc.indexOf('export const RULES = ['), tableEnd = scanSrc.indexOf('\n];\n', tableAt);
