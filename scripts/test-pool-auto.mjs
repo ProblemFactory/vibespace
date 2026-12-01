@@ -4416,6 +4416,22 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       displayFiles: (dir) => [{ path: path.join(dir, SIGN), stat: true }], machineStatus: () => ({ installed: false, loggedIn: null }) },
   });
   ck('unit A ⑳ the fixture harness is member-bound by DERIVATION (pool AND account-bound; it declares no member-bound row)', BC.capsOf(MBID).memberBound === true);
+  // 主开发 r6904 — A SUITE's READING NEVER DEPENDS ON THE DAY IT RUNS: the engine legs below go through the chooser, which reads the REAL
+  // clock (memberBoundPick asks no clock of the leg), so the hunt's readings hang on THE RUN's own clock — read three hours before the
+  // run, their windows resetting three days after it; never on a fixed instant (1800000000 is a day in January 2027: past it every
+  // fixture window has lifted and the members tie)
+  const RUN = Math.floor(Date.now() / 1000), RAT = (RUN - 3 * 3600) * 1000, rwk = RUN + 3 * 86400;
+  const rlim = (id, wins) => QM.makeLimit({ limitId: id, name: id, scope: 'model', source: 'cli-usage', fetchedAt: RAT,
+    windows: wins.map(([kind, used, reset]) => QM.makeWindow({ kind, usedPct: used, resetsAt: reset, measuredAt: RAT })) });
+  {
+    const fixedForm = [m('Work', lim(G, [['7d', 70, wk]]), lim(Cg, [['7d', 10, wk]])), m('Home', lim(G, [['7d', 20, wk]]), lim(Cg, [['7d', 100, wk]]))];
+    const runForm = [m('Work', rlim(G, [['7d', 70, rwk]]), rlim(Cg, [['7d', 10, rwk]])), m('Home', rlim(G, [['7d', 20, rwk]]), rlim(Cg, [['7d', 100, rwk]]))];
+    const at = (members, nowSec) => APA.decideBoundStart({ members, limitId: G, nowSec });
+    ck('unit A RED (r6904, a PLANTED clock past the fixed reset): readings hung on a FIXED instant flip the pick on a day past it — Home (80 % of G left) before, Work after (every window lifted, a tie kept by the members\' order)',
+      at(fixedForm, wk - 60).member === 'Home' && at(fixedForm, wk + 60).member === 'Work' && at(fixedForm, wk + 60).basis === 'lifted-unread');
+    ck('unit A r6904: the hunt\'s readings hang on the run\'s own clock — Home on the run\'s day and three hours later alike (the engine legs read the real clock)',
+      at(runForm, RUN).member === 'Home' && at(runForm, RUN + 3 * 3600).member === 'Home' && at(runForm, RUN).basis === 'read');
+  }
   const mbWorld = (AM = AccountManager) => {
     const root = fsx.mkdtempSync(path.join(scr, 'mb-')), dataDir = path.join(root, 'data');
     const am = new AM({ dataDir });
@@ -4423,7 +4439,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     for (const id of ids.slice(0, 2)) fsx.writeFileSync(path.join(dataDir, 'mbx-subs', id, SIGN), '1');
     const cacheDir = path.join(dataDir, 'usage-cache'); fsx.mkdirSync(cacheDir, { recursive: true });
     const W = require(path.resolve('src/usage-cache-write.js'));
-    const reading = (id, limits) => W.writeCacheObject({ cacheDir, key: id, obj: { backend: MBID, source: 'cli-usage' }, set: QM.makeLimitSet({ identity: id, fetchedAt: AT, source: 'cli-usage', limits }), measuredAt: AT, source: 'cli-usage', backend: MBID });
+    const reading = (id, limits) => W.writeCacheObject({ cacheDir, key: id, obj: { backend: MBID, source: 'cli-usage' }, set: QM.makeLimitSet({ identity: id, fetchedAt: RAT, source: 'cli-usage', limits }), measuredAt: RAT, source: 'cli-usage', backend: MBID });
     const sessions = new Map(), orders = [], notices = [];
     const eng = require(path.resolve('src/server/usage-pool-engine.js')).create({
       app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
@@ -4439,8 +4455,8 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   const quietly = (f) => { const o = console.log, w = console.warn, lines = []; console.log = (...a) => lines.push(a.join(' ')); console.warn = (...a) => lines.push(a.join(' ')); try { return f(); } finally { console.log = o; console.warn = w; } };
   const w = mbWorld();
   const [Wk, Hm, Sp] = w.ids;
-  w.reading(Wk, [lim(G, [['7d', 70, wk]]), lim(Cg, [['7d', 10, wk]])]);
-  w.reading(Hm, [lim(G, [['7d', 20, wk]]), lim(Cg, [['7d', 100, wk]])]);
+  w.reading(Wk, [rlim(G, [['7d', 70, rwk]]), rlim(Cg, [['7d', 10, rwk]])]);   // r6904: on the run's own clock
+  w.reading(Hm, [rlim(G, [['7d', 20, rwk]]), rlim(Cg, [['7d', 100, rwk]])]);
   const P = quietly(() => w.am.createPool({ name: 'Team', backend: MBID })).id;
   const hunt = (verb) => { const p = w.poolPaths(); ck(`unit A HUNT after ${verb}: no path named pool-* under the subs folder (nor a per-conversation link folder)`, p.length === 0); if (p.length) console.log('     found: ' + p.join(', ')); };
   hunt('create');
