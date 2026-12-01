@@ -636,13 +636,13 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`).catch(() => null);
   // B-cef0 U2 (the page's half): the window that plays a handed Mac's stream answers a still ask with ONE frame of its own <video> — its
   // size, its stream's key, in view, playing; a window whose hand-over is paused answers nothing (nothing of the screen leaves)
-  const feed = (facts) => p.ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x._handover); if (!w) return false; w._handover.facts(${JSON.stringify(facts)}); return true; })()`);
+  const feed = (facts) => p.ev(`(() => { const w = [...window.__app.wm.windows.values()].find((x) => x._handover); if (!w) return false; w._handover.facts(${JSON.stringify(facts)}); return true; })()`);
   await p.ev('window.__stillPosts = []; true');
   const fed = await feed({ state: 'agent', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' }, stillAsk: { id: 'ask-page-1' } });
   const got1 = await p.until('(window.__stillPosts || []).length > 0', 8000);
   const post1 = got1 ? await p.ev(`(() => { const b = window.__stillPosts[0], v = document.querySelector('${WIN} video'); return { id: b.id, host: b.host, key: b.key, streamKey: window.__streamKey, w: b.w, h: b.h, vw: v && v.videoWidth, vh: v && v.videoHeight, state: b.state, visible: b.visible, paused: b.paused, head: (b.png64 || '').slice(0, 11), len: (b.png64 || '').length, ageMs: b.ageMs }; })()`) : null;
   // r6834 (4): «a paused hand-over answers nothing» by the window's OWN mark, read right after the facts landed (draw is synchronous) — no clock
-  const marksOf = (pp) => pp.ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x._handover); return { stills: w ? w._handover.stills : null, posts: (window.__stillPosts || []).length }; })()`);
+  const marksOf = (pp) => pp.ev(`(() => { const w = [...window.__app.wm.windows.values()].find((x) => x._handover); return { stills: w ? w._handover.stills : null, posts: (window.__stillPosts || []).length }; })()`);
   const mark1 = await marksOf(p);
   await p.ev('window.__stillPosts = []; true');
   await feed({ state: 'user', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' }, stillAsk: { id: 'ask-page-2' } });
@@ -690,7 +690,7 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
     const held = await pp.until('typeof window.__heldBlob === "function"', 8000);   // the frame drawn and encoded; its callback held
     await feedFn({ state: 'user', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' } });   // the owner's input paused it meanwhile
     await pp.ev('(window.__heldBlob && window.__heldBlob(), true)');
-    const settled = await pp.until(`(() => { const w = [...app.wm.windows.values()].find((x) => x._handover); const d = w && w._handover.stills[${JSON.stringify(id)}]; return d === 'dropped' || (d === 'posted' && (window.__stillPosts || []).length > 0); })()`, 8000);
+    const settled = await pp.until(`(() => { const w = [...window.__app.wm.windows.values()].find((x) => x._handover); const d = w && w._handover.stills[${JSON.stringify(id)}]; return d === 'dropped' || (d === 'posted' && (window.__stillPosts || []).length > 0); })()`, 8000);
     const r = await marksOf(pp);
     await pp.ev('(HTMLCanvasElement.prototype.toBlob = window.__realToBlob, true)');
     return { held, settled, did: r.stills ? r.stills[id] : null, posts: r.posts };
@@ -705,7 +705,7 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
     await pr.ev(WRAP); await pr.ev(`window.__macMode = 'displays'`);
     await pr.ev(`window.__open(${JSON.stringify(MM)})`);
     const upR = await playing(pr);
-    const feedR = (facts) => pr.ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x._handover); if (!w) return false; w._handover.facts(${JSON.stringify(facts)}); return true; })()`);
+    const feedR = (facts) => pr.ev(`(() => { const w = [...window.__app.wm.windows.values()].find((x) => x._handover); if (!w) return false; w._handover.facts(${JSON.stringify(facts)}); return true; })()`);
     const red = upR ? await holdOnce(pr, feedR, 'ask-red-1') : null;
     await feedR(null); await pr.close();
     ok(!!red && red.held && red.did === 'posted' && red.posts === 1, 'r6834 (4) RED CONTROL: the window WITHOUT its re-check after the encode posts the frame encoded under a hand-over that paused meanwhile', red);
