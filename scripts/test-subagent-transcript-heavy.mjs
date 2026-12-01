@@ -9,7 +9,7 @@
 //      answered «none» as the release did in the end); RED: the bound that ends every walk (the next ask refused again). And
 //      (r3103 (1)) a kept miss never hides a file written at the exact place since; RED: the kept miss asked first
 //   ⑭b THE HELPER WATCH's LOOP TURN (incident hotfix H3, 主开发 r6980 line 9): a restore's re-arm of a running helper over a 32 MB
-//      log — the arm and its count hold no turn of 250 ms (the loop's own delay histogram), the count whole; RED: the release's re-arm
+//      log — the arm and its count hold no turn of 250 ms (the suite's own 5 ms ticker), the count whole; RED: the release's re-arm
 //      (from offset 0: the whole log decoded, parsed, kept and told in one pass)
 // Over the same stand-in home as the fast file (300 project folders), the REAL route and the transcript pool's REAL workers.
 // Run: node scripts/test-subagent-transcript-heavy.mjs
@@ -185,7 +185,6 @@ console.log('⑥ WHOLE — an agent past the histories\' head + tail bound (2 Mi
 console.log('⑭b THE HELPER WATCH\'s LOOP TURN (incident hotfix H3, 主开发 r6980) — a restore\'s re-arm over a 32 MB helper log holds no turn of 250 ms');
 {
   const N = require(path.join(REPO, 'src/normalizers.js'));
-  const { monitorEventLoopDelay } = await import('node:perf_hooks');
   const CS_PATH = path.join(REPO, 'src/server/stdout/claude-stream-json.js');
   const CS = fs.readFileSync(CS_PATH, 'utf-8');
   // the consumer as the hub builds it (the fast file's ⑭ harness): one parent conversation, its broadcasts counted
@@ -204,16 +203,20 @@ console.log('⑭b THE HELPER WATCH\'s LOOP TURN (incident hotfix H3, 主开发 r
     return { s, close, counts: () => counts, told: () => told };
   };
   const HL = 'e0000000000000e1', hl = agent(SUB, HL, 32, 40), TU = `tu-${HL}`;
+  // THE LONGEST TURN, by the suite's own ticker (every 5 ms, the gap between two ticks): a turn the loop holds shows as the gap the
+  // ticker meets when the loop comes back — read only after a few ticks past the end (a delay histogram turned off at once saw none)
   const turnOf = async (consumer, done) => {
-    const H = harness(consumer), h = monitorEventLoopDelay({ resolution: 10 });
-    h.enable();
+    const H = harness(consumer);
+    let last = performance.now(), maxGap = 0;
+    const ticker = setInterval(() => { const t = performance.now(); if (t - last > maxGap) maxGap = t - last; last = t; }, 5);
     const t0 = Date.now();
     quiet();
     try {
       H.s._startSubagentWatcher(TU, HL, 0, undefined, { fromEnd: true });
       for (let i = 0; i < 12000 && !done(H); i++) await sleep(10);
-    } finally { loud(); h.disable(); }
-    const r = { maxMs: Math.round(h.max / 1e6), ms: Date.now() - t0, done: done(H), earlier: H.s._helperRearm?.get(TU)?.earlier, partial: H.s._helperRearm?.get(TU)?.partial, told: H.told() };
+      await sleep(60);   // the ticks after the last turn
+    } finally { loud(); clearInterval(ticker); }
+    const r = { maxMs: Math.round(maxGap), ms: Date.now() - t0, done: done(H), earlier: H.s._helperRearm?.get(TU)?.earlier, partial: H.s._helperRearm?.get(TU)?.partial, told: H.told() };
     H.close();
     return r;
   };
