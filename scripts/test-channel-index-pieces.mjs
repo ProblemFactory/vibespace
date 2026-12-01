@@ -189,4 +189,30 @@ console.log('⑤ readIndexFamily (the readers with no engine): in pieces; a docu
   ok(!!back && back !== 'threw' && Object.values((back && back.conversations) || {}).length === 0, 'RED CONTROL: the release\'s road hands the foreign document back unreplayed — its readers count no rows and pass', back);
 }
 
+// ── ⑥ AN INDEX READ MISSING WHERE NONE STOOD LANDS EMPTY AT THE OPEN (r6728, line 6) ─────────────────────────────────────
+console.log('⑥ a fresh folder: an empty index lands at the open, so the first birth is journaled; where a journal or a log stands: as the release');
+async function freshScene(mod, tag, plant = null) {
+  const { createChannelStore } = mod;
+  const dir = path.join(ROOT, `fresh-${tag}`); fs.mkdirSync(dir, { recursive: true });
+  if (plant) plant(dir);
+  const st = createChannelStore({ dir, log: quiet });
+  const landed = fs.existsSync(path.join(dir, 'index.json'));
+  await st.index.update(() => { st.index.entry('a', 'first'); });
+  const js = st.index.journalStats();
+  st.close();
+  return { landed, wholeOwedAfterBirth: !!js.wholeOwed, journalLines: js.lines };
+}
+{
+  const STORE = require(path.join(REPO, 'src/channel-store.js'));
+  const fresh = await freshScene(STORE, 'a1');
+  ok(fresh.landed && !fresh.wholeOwedAfterBirth && fresh.journalLines >= 1, 'a fresh folder: index.json (empty) is on disk after the open, and the first birth rides the JOURNAL (no whole write owed)', fresh);
+  const withJournal = await freshScene(STORE, 'journal', (d) => fs.writeFileSync(path.join(d, 'index-acts.ndjson'), JSON.stringify({ seq: 1, at: 1, rows: { 'a/old': { key: 'a/old', id: 'old', adapterId: 'a' } } }) + '\n'));
+  const withLog = await freshScene(STORE, 'log', (d) => { fs.mkdirSync(path.join(d, 'msgs', 'a'), { recursive: true }); fs.writeFileSync(path.join(d, 'msgs', 'a', 'old.ndjson'), '{"vendorId":"m1","at":1}\n'); });
+  ok(!withJournal.landed && !withLog.landed, 'where a journal stands, or a message log, an index that once stood is NOT replaced by an empty one at the open — the start is the release\'s', { withJournal, withLog });
+  const anchor = '  if (ixLoad.missing && !ixLoad.blocked && !actsAtStart && !logsStand()) {';
+  const mut = STORE_SRC.split(anchor).length === 2 ? MUTE.load('src/channel-store.js', STORE_SRC.replace(anchor, '  if (false) {'), 'no-empty-landing') : null;
+  const red = mut ? await freshScene(mut, 'red') : null;
+  ok(!!red && !red.landed && red.wholeOwedAfterBirth, 'RED CONTROL: the release\'s road — no index at the open, the first birth journals nothing and owes the whole file (the 5× loss road)', red);
+}
+
 report();

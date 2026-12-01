@@ -3722,6 +3722,16 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     catch (e) { warn(`[channels] poll-stamps.json not written (${(e && e.code) || (e && e.message) || e}) — kept in memory, retried`); return false; }   // the writer keeps it owed and retries
   }
 
+  // row B-f37d A1 (主开发 r6728, line 6): AN INDEX READ MISSING WHERE NONE EVER STOOD lands EMPTY at the open, by the writer's exclusive
+  // create — `missing` clears with it, so the first birth is JOURNALED (the road on which a 5× build lost every row: an index read missing
+  // journals nothing until its first whole write lands). ONLY where NEITHER a journal NOR a message log stands: an index that once stood
+  // and is missing (a lost file, a data folder not mounted yet) is never replaced by an empty one here — that start is the release's (the
+  // census's H3, its own later unit).
+  const logsStand = () => { try { return fs.readdirSync(msgsDir).length > 0; } catch { return true; } };   // unknown ⇒ stood: never landed over
+  if (ixLoad.missing && !ixLoad.blocked && !actsAtStart && !logsStand()) {
+    dirty = true;
+    try { flush(); } catch (e) { warn(`[channels] index.json (a first, empty one) was not written at the open (${(e && e.code) || (e && e.message) || e}) — the first births wait for its first whole write, as before`); }
+  }
   interval = setInterval(() => {   // every tick sweeps (B-f32b); a dirty index is the writer's (its pace, its retries)
     try { sweep(); } catch (e) { warn('[channels] index sweep failed:', (e && e.message) || e); }
     if (dirty) markDirty();
