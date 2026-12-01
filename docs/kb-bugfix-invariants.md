@@ -1042,6 +1042,7 @@
 **The class in that file.** `openPipeSession`: the daemon sends no `session-exit` on a pipe channel (a child's end is the `_remote_exit` line in its bytes, which each caller keeps); its `onExit` is only the link's death, a later callback than the read that opened it — not cured. `tcpForward` already keeps its bytes and its close (A SERVER-SPEAKS-FIRST FORWARD DROPPED ITS FIRST BYTES, below). The streams (`_streamOp`, read-range, transcript-op) and the reverse forward (`_onTcpAccept`) are handed their consumer in the channel's own entry, before any frame can come.
 **Legs.** test-dial-bridge-credit §11: the device writes the open, a line and the end together (one read): the attach side is told the open, the line, then the end, once; an end in a later read is told as before. test-pty-duck §6: the real engine, the real `daemonPtyShim` and the real device client over a one-read link: with the socket file there the dead attach is let go, its ladder re-attaches, and a message typed meanwhile is refused by name («not a live chat session»); with no socket file the session ends and «exited» is told once. RED, both: the release's handle — the end dropped, the session «attached» to a dead shim, the message accepted.
 不变量 = a session handle keeps an end that comes before its listener and hands it over once one is set — after the setter's own run, so a caller's wiring in that run (its consumers, its open, its kept bytes) comes first.
+- (2026-12-01) A STAT WITHOUT `-c` WAS READ AS AN UNREACHABLE MACHINE (主开发 r6759, lane bl-scratch): `stat -c F f || stat -f G f` — GNU's `-f` is the file system's form; its text stood where a number was read, and the transcript probe's failing end read as «host unreachable». 不变量 = each form on its own, digits only; a form's failure is never the machine's (kb-bugfix-invariants)
 
 ## A DOOR OF THE NEW SESSION FORM THREW THE HALF-FILLED FORM AWAY (the owner, 2026-11-28; 主开发 r5746, lane bl-phone-ui)
 
@@ -11031,3 +11032,20 @@ Red on the product before each fix.
 **Limits, said.** A page older than the count frame draws only the records since the restart (the stale-tab case). A helper armed live (task_started) keeps today's unbounded buffers until its end — the incident's door is the restore's. A view, once opened, holds the log as any running helper's view does.
 **不变量.** A RESTORE RE-TELLS NOTHING WITHOUT BOUND: a helper's earlier records are counted, never re-read into the heap or re-sent; a log is never passed off as whole when it is not.
 **Gates.** test-subagent-transcript ⑭ (no re-telling; the count first; a partial count; the bound; the viewer's whole log, a record kept during its read, and its said degradation; the gap before the count, a failed read opened again and two viewers at once, a line still being written, the count's long line; the page — each with its red), test-session-brain-dark, test-attach-rebuild; the storm scene (lane bl-tests-a) judges the door heavy.
+## A STAT WITHOUT `-c` WAS READ AS AN UNREACHABLE MACHINE (主开发 r6759, lane bl-scratch, 2026-12-01)
+**The fault.** Seven shell lines asked a file's size or time as `stat -c FMT f 2>/dev/null || stat -f FMT2 f`.
+- On GNU, `-f` is the FILE SYSTEM's form and FMT2 is read as a file name. So a `-c` that failed (a stat without it: a minimal busybox; a file gone in between) printed the file system's text where a number was read.
+- The class was found by lane bl-scratch's file road (B-e0df, law (4)).
+- THE ONE A PERSON SAW: src/hosts.js `_fetchRemoteByFindOnce`, the transcript probe. Its second form ran without `2>/dev/null` and its failure ended the probe non-zero. `_ssh` rejects any non-zero end, and the catch reads a rejection as «host unreachable»: a minute's down memo, the stale transcript served or nothing.
+- «Nothing found» (`[ -n "$f" ]` false) ended the same way, so the road's own «gone remotely» branch could never be reached.
+**The invariant.**
+- Each form is asked ON ITS OWN, and only digits are taken («<digits> <digits>» for two fields; «size=<digit>…» for the incident's text).
+- A form's failure is never the machine's: the transcript probe always ends 0, its size falls back to `wc -c` (its time then 0), and «nothing found» answers empty.
+- The sites:
+  - src/hosts.js: the transcript probe; accountsStatus's CMT / XMT (`vsmt`); fetchWorkflowState's `mt`.
+  - src/ctx-sync.js syncGroupCtxOverDevice's inventory (`vsmt`, 0 as before) — a DEVICE INPUT.
+  - src/dir-slice-script.js `mt` / `sz` — a DEVICE INPUT.
+  - src/incident.js probe_transcript.
+  - src/server/design-engine.js remoteReadScript / remoteMetaScript.
+- Variable names that cannot collide with the scripts' own: `vs_v`, `vs_n`.
+**Gates.** scripts/test-stat-forms.mjs (fast). Each site is run by its own function or its own template under a stand-in `stat`: NOC (no `-c`; the machine's own `-f`) and BSD (`-f` takes a format). Each RED is the line as taken (an anchored copy). The premise of the REDs that need it — this runner's `stat -f` answers text — is measured, else a named SKIP.
