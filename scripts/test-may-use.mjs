@@ -68,7 +68,7 @@ console.log('— ① THE MODEL: the owner\'s order, by what, the two target door
     A('automation-key-use', 'k2', { ok: false, code: 'not_granted' }), A('automation-key-reach', 'r1', { ok: true, via: 'everyone' }), A('group-visibility', 'g1', { ok: true, via: 'everyone' }),
     A('vault-use', 'v:a#value', { ok: false, code: 'groups_unreadable' }), A('window', 'w2', { ok: true, via: 'a-word-nobody-knows' }),
   ] });
-  ok(JSON.stringify(v.kinds.map((k) => k.kind)) === JSON.stringify(['sessions', 'channels', 'browser', 'vault', 'keys', 'exits', 'windows', 'builtins']), '① the kinds in THE OWNER\'S ORDER: sessions, channels first among the resources, browser, vault, keys, exits, windows, the built-ins last', v.kinds.map((k) => k.kind));
+  ok(JSON.stringify(v.kinds.map((k) => k.kind)) === JSON.stringify(['sessions', 'channels', 'browser', 'vault', 'keys', 'exits', 'windows', 'signin', 'builtins']), '① the kinds in THE OWNER\'S ORDER: sessions, channels first among the resources, browser, vault, keys, exits, windows, the sign-in notice\'s «Always» (B-1bdf cure r6943), the built-ins last', v.kinds.map((k) => k.kind));
   const all = JSON.stringify(v);
   ok(!all.includes('"r1"') && !all.includes('group-visibility') && M.NOT_SHOWN['automation-key-reach'] && M.NOT_SHOWN['group-visibility'], '① the two TARGET doors (a key acting ON it, its group shown to outsiders) are not shown — named in NOT_SHOWN');
   const br = v.kinds.find((k) => k.kind === 'browser');
@@ -323,8 +323,8 @@ console.log('— ⑪ CURE r1 MUST 3 + SHOULD e — no count without a door; a �
   const exits = Array.from({ length: 12 }, (_, i) => A('exit', `h${i}:use`, { ok: true, via: 'everyone' }));
   const v = M.viewOf({ answers: [...wins, ...exits] });
   const W = v.kinds.find((k) => k.kind === 'windows'), X = v.kinds.find((k) => k.kind === 'exits');
-  ok(W.rows.length === 40 && W.more === 0 && W.uncut && X.rows.length === 12 && X.more === 0 && JSON.stringify(M.UNCUT) === '["keys","exits","windows"]',
-    '⑪ exits and windows have no window that lists them whole: they are NEVER cut (every row drawn, no «N more» that opens nothing); nor the keys (r5746 unit two: Properties draws EVERY key as a tick, its standing this verdict)', { w: W.rows.length, x: X.rows.length });
+  ok(W.rows.length === 40 && W.more === 0 && W.uncut && X.rows.length === 12 && X.more === 0 && JSON.stringify(M.UNCUT) === '["keys","exits","windows","signin"]',
+    '⑪ exits and windows have no window that lists them whole: they are NEVER cut (every row drawn, no «N more» that opens nothing); nor the keys (r5746 unit two: Properties draws EVERY key as a tick, its standing this verdict); nor the sign-in notice\'s «Always» (B-1bdf: one row a kind, each with its Take it back)', { w: W.rows.length, x: X.rows.length });
   const keys = [...Array.from({ length: 5 }, (_, i) => A('automation-key-use', 'k' + i, { ok: true, via: 'everyone' })), A('automation-key-use', 'kx1', { ok: false, code: 'excepted', except: { kind: 'group', id: 'g1' } }), A('automation-key-use', 'kx2', { ok: false, code: 'groups_unreadable' })];
   // (the keys kind is uncut since r5746 unit two — the bound every cut kind takes, bounded(), is judged on the same seven rows)
   const K = M.bounded(keys.map(M.rowOf).filter(Boolean));

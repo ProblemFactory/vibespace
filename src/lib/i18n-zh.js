@@ -16791,7 +16791,18 @@ export default {
   "The conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": "发起请求的对话可以使用它，但每条命令仍会给你看卡片（它未写明主机）；锁定保险库即结束。要无需卡片地使用，请在保险库窗口里该条目的行上打开「可供 agent 运行使用」。",   // B-3dc8 U3 (r6578 (3)): a saved paste card's grant, as it now stands   // r6703: the store's bound kept (≤ 400), the saved form in the open form's own words
   "{who} tried to read an SSH key: {file}": "{who} 试图读取一个 SSH 密钥：{file}",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
   "Seen: {tool} on {file}. The step did not run. The agent was told to use the vault instead (a key stored there is used for a command without being read).": "看到：{tool} 作用于 {file}。这一步没有执行。已告诉智能体改用保险库（存在那里的密钥可以给命令使用，而不会被读出）。",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
-  "Allowed for this conversation — its tool calls reach that key without asking": "已对这个会话允许——它的工具调用可直接使用该密钥，不再询问",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
+  "Allowed for this conversation — take it back in its Properties, under What it may use": "已对这个会话允许——可在它的属性里「能用什么」处收回",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice (cure r6943)
+  "VibeSpace restarted before you answered — the card is closed; the agent is asked again at its next try": "VibeSpace 在你回答前重启了——这张卡片已关闭；智能体下一次尝试时会再次询问",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice (cure r6943)
+  "VibeSpace restarted before you answered — the agent is asked again at its next try": "VibeSpace 在你回答前重启了——智能体下一次尝试时会再次询问",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice (cure r6943)
+  "{who} ran a command that names an SSH key: {file}": "{who} 运行了一条提到 SSH 密钥的命令：{file}",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice (cure r6943)
+  "SSH keys": "SSH 密钥",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Reads your SSH keys without asking": "不经询问读取你的 SSH 密钥",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "What you allowed on a sign-in notice — its tool calls read that kind of key without asking": "你在登录提醒上允许的——它的工具调用读取这类密钥时不再询问",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Nothing allowed — a tool call that reads an SSH key asks you first": "未允许任何——读取 SSH 密钥的工具调用会先问你",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Take it back": "收回",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Taken back — its next key read asks you again": "已收回——它下次读取密钥时会再问你",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Nothing to take back — it was not allowed for this conversation itself": "没有可收回的——它并不是对这个会话本身允许的",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Could not take it back: {why}": "无法收回：{why}",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Allowed once — the agent's next try goes through": "已允许一次——智能体下一次尝试会通过",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
   "Refused — the agent is told on its next try": "已拒绝——智能体下一次尝试时会被告知",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
 };

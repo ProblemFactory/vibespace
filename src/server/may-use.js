@@ -93,6 +93,7 @@ function create({
       part('keys', 'automation-key-use', () => { const a = get('automation'); return a && typeof a.mayUseFor === 'function' ? a.mayUseFor(doorFacts) : []; });
       part('exits', 'exit', () => { const x = get('exits'); return x && typeof x.mayUseFor === 'function' ? x.mayUseFor(doorFacts) : []; });
       part('windows', 'window', () => { const w = get('windows'); return w && typeof w.mayUseFor === 'function' ? w.mayUseFor(doorFacts) : []; });
+      part('signin', 'sign-in-place', () => signInAnswers(doorFacts));   // B-1bdf (cure r6943): the owner's «Always» on a sign-in notice — seen and taken back here
     }
     return { answers, accounts, parts };
   }
@@ -112,6 +113,22 @@ function create({
         const label = str(typeof jm.labelOf === 'function' ? jm.labelOf(j) : j.id);   // THE job label accessor (test-architecture §93 — never the record's name raw)
         out.push({ door: 'vault-job', resource: `${row.resource}|${j.id}`, name: `${m ? m[1] : row.resource} · ${label}`, ok: true, via: 'conversation', detail: { job: label, jobId: str(j.id) } });
       }
+    }
+    return out;
+  }
+  /** sign-in-place (B-1bdf unit 1, cure r6943 — «what a person adds, the person can see and take back»): the door's rows judged for
+   *  THIS conversation by the grant model's own verdict — its own «Always» drawn with its Take back (the sign-in notice's revoke,
+   *  the store's one writer); a row that admits it through a group or everyone drawn with its via; one left out said. */
+  function signInAnswers(df) {
+    const st = typeof grants === 'function' ? grants() : grants;
+    if (!st || typeof st.rowsOfDoor !== 'function') return [];
+    const GM = require('../grant-model.js');
+    const out = [];
+    for (const row of st.rowsOfDoor('sign-in-place')) {
+      const v = GM.admits([row], { conversationKeys: df.conversationKeys, groupIds: df.groupIds, inheritedGroupIds: df.inheritedGroupIds, groupsUnreadable: df.groupsUnreadable });
+      const base = { door: 'sign-in-place', resource: str(row.resource), name: str(row.resource) };
+      if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: str(v.entry.id) } : {}) });
+      else if (v.code === 'excepted' || v.code === 'groups_unreadable' || v.code === 'unknown_shape') out.push({ ...base, ok: false, code: v.code, ...(v.code === 'excepted' && v.entry ? { except: v.entry } : {}) });
     }
     return out;
   }

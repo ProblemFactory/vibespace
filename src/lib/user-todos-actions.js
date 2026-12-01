@@ -654,8 +654,8 @@ export function inboxModel(app) {
       // sign-in notice): the person's answer (a cookie route; a bearer is refused by name) — once (the agent's NEXT try passes) /
       // always (this conversation, a grants row) / deny (refused, no new card for the hour)
       const r = await fetchJson(`${declaredDoor}${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer: answer === 'always' ? 'always' : answer === 'once' ? 'once' : 'deny' }) });
-      if (r && r.ok) { showToast(r.outcome === 'always' ? t('Allowed for this conversation — its tool calls reach that key without asking') : r.outcome === 'once' ? t('Allowed once — the agent\'s next try goes through') : t('Refused — the agent is told on its next try')); return true; }
-      showToast((r && r.code) === 'ask_unknown' ? t('That request is gone') : (r && r.error) || t('server unreachable'), { type: 'error' });
+      if (r && r.ok) { showToast(r.outcome === 'always' ? t('Allowed for this conversation — take it back in its Properties, under What it may use') : r.outcome === 'once' ? t('Allowed once — the agent\'s next try goes through') : t('Refused — the agent is told on its next try')); return true; }
+      showToast((r && r.code) === 'ask_restarted' ? t('VibeSpace restarted before you answered — the card is closed; the agent is asked again at its next try') : (r && r.code) === 'ask_unknown' ? t('That request is gone') : (r && r.error) || t('server unreachable'), { type: 'error' });
       return false;
     }
     if (rec && rec.action && rec.action.type === 'vault-words-ask') {

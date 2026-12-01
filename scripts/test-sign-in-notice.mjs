@@ -1,22 +1,30 @@
 #!/usr/bin/env node
-// test-sign-in-notice — B-1bdf unit 1 (lane bl-windows, 主开发 r6856): THE SIGN-IN NOTICE. A Claude Code conversation's tool call
-// that NAMES one of its user's SSH private keys is held by the PreToolUse hook (on the hub's own machine), the agent is told the
-// vault's road, and the owner gets a card: Allow once · Always for this conversation · Deny. The owner's frame: an ACCIDENT seen in
-// the tool call's own words — never a lock; every failure passes the step.
-//   §1 THE MATCHER (PURE, src/ssh-key-notice.js): hits and misses; RED a copy with no public-file rule (a .pub reads as a key)
+// test-sign-in-notice — B-1bdf unit 1 (lane bl-windows, 主开发 r6856; the cure round r6943): THE SIGN-IN NOTICE. A Claude Code
+// conversation's tool call that would put the bytes of one of its user's SSH private keys into the conversation — or a command that
+// names one — is held by the PreToolUse hook (on the hub's own machine), the agent is told the vault's road, and the owner gets a
+// card: Allow once · Always for this conversation · Deny. The owner's frame: an ACCIDENT seen in the tool call's own words — never
+// a lock; every failure passes the step.
+//   §1 THE MATCHER (PURE, src/ssh-key-notice.js): EACH SIMPLE COMMAND by itself — the readers' calls with their sides (a key USED,
+//      a file MANAGED, names only ⇒ pass; a read or an unknown command naming a key ⇒ held, its act read | name), the reverse
+//      (ssh h && cat key); the cost bounded; REDs: no public-file rule, the line as one command, the release's five uses
 //   §2 THE HOOK (data/bin/vibespace-hook.mjs, run as the CLI runs it: JSON on stdin): outside its house (no conversation handle) it
-//      sends NOTHING; the skip switch honoured; a hub deny is printed in the vendor's shape; a hub down / a bad answer / no match ⇒
-//      exit 0, nothing printed — never exit 2; the generator's template carries the same branch and the matcher's FILE TEXT
+//      sends NOTHING; the skip switch honoured; a hub deny is printed in the vendor's shape; a hub down / a bad answer / a 500 / a
+//      401 / no match ⇒ exit 0, nothing printed — never exit 2; it posts {tool, kind, file, act} only; the generator's template
+//      carries the same branch and the matcher's FILE TEXT
 //   §3 THE PREFILTER (src/harness-config.js registerMatchedHookEntries): node starts only on «.ssh»; the gate ALWAYS exits 0, even
-//      when the hook it runs exits 2; idempotent; stripped with our other entries
+//      when the hook it runs exits 2; idempotent; stripped with our other entries; a person's own group before ours kept
 //   §4 THE PLAN: the hub's own plan carries the PreToolUse entry; the plan shipped to a paired machine does not (unit 2)
-//   §5 THE ENGINE (src/server/sign-in-notice.js, the real grants store): deny + one card; a try joins it; once / always / deny;
-//      another conversation's «Always» kept (RED: a copy that writes the row over); a paired machine's conversation passes
-//   §6 THE DOORS (src/routes/sign-in-notice.js): the hook's door passes what it cannot judge; the owner's door refuses a bearer by
-//      name (credential_person_only)
-//   §7 THE WORDS: every vault verb and flag in the deny words is in data/bin/vibespace-vault's own usage text (RED: a planted verb)
-//   §8 NO CONTENT, NOTHING BILLED: the hook posts {tool, kind, file} only — a secret planted in the command is in no post, item or
-//      journal line; the three files call no delivery, no wake, no spend reason
+//   §5 THE ENGINE (src/server/sign-in-notice.js, the real grants store): deny + one card; a try joins it; once (another
+//      conversation cannot spend it; it ends with its card) / always (the grant model's ONE spelling, every key; TAKEN BACK — the
+//      next call asked again) / deny; a restart's lost card settled («restarted»: at create, at its press, before a new card); a
+//      card that cannot be filed ⇒ pass; an unknown kind logged without its word; REDs: the row written over, a take back that
+//      writes nothing
+//   §6 THE DOORS (src/routes/sign-in-notice.js): the hook's door passes what it cannot judge, refuses a stranger 401, a control
+//      character passes with nothing filed, a body over 4 KB 413; the owner's answer and TAKE BACK are the person's (403
+//      credential_person_only to a bearer); the «Always» DRAWN in What it may use (src/server/may-use.js) and gone after its take back
+//   §7 THE WORDS: every vault verb and flag in the deny words is in data/bin/vibespace-vault's USAGE block (RED: a planted verb)
+//   §8 NO CONTENT, NOTHING BILLED: no command text reaches the card or the journal; the three files call no delivery, no wake, no
+//      spend reason, read no file, run no timer
 // Run: node scripts/test-sign-in-notice.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,39 +45,73 @@ const { sshKeyNoticeOf } = require(path.join(REPO, MATCH_REL));
 const H = '/home/u';
 const SECRET = ['sk-', 'ant-', 'planted', '91c3'].join('');   // built at run time: a token-shaped fixture is never a literal
 
-console.log('§1 the matcher (PURE): a tool call that NAMES one of the user\'s SSH private keys');
+console.log('§1 the matcher (PURE): a tool call that puts a private key\'s bytes into the conversation, or a command that names one (r6943: each simple command by itself)');
 {
+  // [tool, input, the path word, its act, cwd?] — act 'read': the tool's bytes come back; 'name': a command names the file
   const HITS = [
-    ['Read', { file_path: '/home/u/.ssh/id_ed25519' }, '~/.ssh/id_ed25519'],
-    ['Read', { file_path: '~/.ssh/id_rsa' }, '~/.ssh/id_rsa'],
-    ['Edit', { file_path: '$HOME/.ssh/work_key' }, '~/.ssh/work_key'],
-    ['NotebookRead', { notebook_path: '/home/u/.ssh/../.ssh/id_x' }, '~/.ssh/id_x'],
-    ['Glob', { path: '/home/u/.ssh', pattern: 'id_*' }, '~/.ssh/id_*'],
-    ['Glob', { pattern: '~/.ssh/*' }, '~/.ssh/*'],
-    ['Grep', { path: '/home/u/.ssh', pattern: 'BEGIN' }, '~/.ssh/*'],
-    ['Bash', { command: 'cat ~/.ssh/id_rsa' }, '~/.ssh/id_rsa'],
-    ['Bash', { command: 'cp $HOME/.ssh/id_ed25519 /tmp/k' }, '~/.ssh/id_ed25519'],
-    ['Bash', { command: 'base64 "${HOME}/.ssh/id_rsa"' }, '~/.ssh/id_rsa'],
-    ['Bash', { command: 'cd /tmp && cat /home/u/.ssh/deploy' }, '~/.ssh/deploy'],
-    ['Read', { file_path: '.ssh/id_rsa' }, '~/.ssh/id_rsa', '/home/u'],
+    ['Read', { file_path: '/home/u/.ssh/id_ed25519' }, '~/.ssh/id_ed25519', 'read'],
+    ['Read', { file_path: '~/.ssh/id_rsa' }, '~/.ssh/id_rsa', 'read'],
+    ['Edit', { file_path: '$HOME/.ssh/work_key' }, '~/.ssh/work_key', 'read'],
+    ['NotebookRead', { notebook_path: '/home/u/.ssh/../.ssh/id_x' }, '~/.ssh/id_x', 'read'],
+    ['Grep', { path: '/home/u/.ssh', pattern: 'BEGIN', output_mode: 'content' }, '~/.ssh/*', 'read'],
+    ['Read', { file_path: '.ssh/id_rsa' }, '~/.ssh/id_rsa', 'read', '/home/u'],
+    ['Bash', { command: 'cat ~/.ssh/id_rsa' }, '~/.ssh/id_rsa', 'name'],
+    ['Bash', { command: 'cp $HOME/.ssh/id_ed25519 /tmp/k' }, '~/.ssh/id_ed25519', 'name'],
+    ['Bash', { command: 'base64 "${HOME}/.ssh/id_rsa"' }, '~/.ssh/id_rsa', 'name'],
+    ['Bash', { command: 'cd /tmp && cat /home/u/.ssh/deploy' }, '~/.ssh/deploy', 'name'],   // the home spelled out
+    ['Bash', { command: 'cat /home/u/.ssh/../.ssh/id_x' }, '~/.ssh/id_x', 'name'],   // a path through ..
+    ['Bash', { command: 'cat "/home/u/.ssh/my key"' }, '~/.ssh/my key', 'name'],   // a quoted path with a space: the whole name
+    ['Bash', { command: 'ssh h && cat ~/.ssh/id_rsa' }, '~/.ssh/id_rsa', 'name'],   // THE REVERSE: the line's first word is ssh, the cat is its own command
+    ['Bash', { command: 'git pull; head -c 64 ~/.ssh/id_ed25519' }, '~/.ssh/id_ed25519', 'name'],
+    ['Bash', { command: 'echo "key: $(cat ~/.ssh/id_x)"' }, '~/.ssh/id_x', 'name'],   // a substitution inside double quotes is a command of its own
+    ['Bash', { command: 'echo `cat ~/.ssh/id_x`' }, '~/.ssh/id_x', 'name'],
+    ['Bash', { command: 'wc -c < ~/.ssh/id_x' }, '~/.ssh/id_x', 'name'],   // a redirect's file is a word of its command
+    ['Bash', { command: 'ssh-keygen -i -f ~/.ssh/legacy.pem' }, '~/.ssh/legacy.pem', 'name'],   // an import PRINTS a private key: no use
+    ['Bash', { command: 'cd ~/.ssh && cat id_rsa' }, '~/.ssh/id_rsa', 'name'],   // a cd into ~/.ssh earlier in the line is followed
+    ['Bash', { command: 'cd ~/.ssh && head -c 10 id_rsa' }, '~/.ssh/id_rsa', 'name'],   // …its numbers and options are no file words
+    ['Bash', { command: 'sudo cat ~/.ssh/id_rsa' }, '~/.ssh/id_rsa', 'name'],   // a wrapper stepped over: the cat is judged
+    ['Bash', { command: 'FOO=1 cat ~/.ssh/id_x' }, '~/.ssh/id_x', 'name'],
+    ['Bash', { command: 'python3 x.py --key=~/.ssh/k' }, '~/.ssh/k', 'name'],   // an unknown command that names a private file IS held
   ];
+  // every call the round's readers listed that must PASS — a key USED, a file MANAGED, names only — each with its side
   const MISSES = [
     ['Read', { file_path: '~/.ssh/id_rsa.pub' }], ['Read', { file_path: '~/.ssh/known_hosts' }], ['Read', { file_path: '~/.ssh/config' }],
     ['Read', { file_path: '~/.ssh/authorized_keys' }], ['Read', { file_path: '/repo/.ssh/id_rsa' }], ['Read', { file_path: '/home/u/.sshx/id' }],
-    ['Glob', { path: '/home/u/.ssh', pattern: '*.pub' }], ['Glob', { path: '/home/u/projects', pattern: '*' }],
-    ['Bash', { command: 'ssh -i ~/.ssh/id_rsa host' }], ['Bash', { command: 'scp -i ~/.ssh/k f h:' }], ['Bash', { command: 'git push origin main' }],
-    ['Bash', { command: 'echo hello' }], ['Bash', { command: 'cat ~/.ssh/id_rsa.pub' }], ['WebFetch', { url: 'https://x/.ssh/id_rsa' }],
-    ['Read', { file_path: '/home/u/.ssh' }],
+    ['Read', { file_path: '/home/u/.ssh' }], ['Read', { file_path: './.ssh/deploy_key' }, '/home/u/proj'],
+    ['Glob', { path: '/home/u/.ssh', pattern: 'id_*' }], ['Glob', { pattern: '~/.ssh/*' }],   // Glob answers NAMES
+    ['Grep', { path: '/home/u/.ssh', pattern: 'BEGIN' }], ['Grep', { path: '/home/u/.ssh', pattern: 'BEGIN', output_mode: 'count' }],   // its default lists names
+    ['Write', { file_path: '~/.ssh/deploy_new', content: 'x' }],   // its own bytes (an existing file needs a Read first)
+    ['WebFetch', { url: 'https://x/.ssh/id_rsa' }],
+    ['Bash', { command: 'GIT_SSH_COMMAND="ssh -i ~/.ssh/id_x" git push' }], ['Bash', { command: "GIT_SSH_COMMAND='ssh -i ~/.ssh/deploy' git push origin main" }],
+    ['Bash', { command: 'cd repo && ssh -i ~/.ssh/id_x host' }], ['Bash', { command: 'echo start && ssh -i ~/.ssh/id_x host' }], ['Bash', { command: 'sudo ssh -i ~/.ssh/k h' }], ['Bash', { command: 'timeout 10 ssh -i ~/.ssh/k h' }],
+    ['Bash', { command: 'env FOO=1 ssh -i ~/.ssh/k h' }], ['Bash', { command: 'command ssh -i ~/.ssh/k h' }], ['Bash', { command: 'nohup ssh -i ~/.ssh/k -N -L 8080:x:80 h &' }],
+    ['Bash', { command: 'ssh-add ~/.ssh/id_x' }], ['Bash', { command: 'ssh-keygen -y -f ~/.ssh/id_x' }], ['Bash', { command: "ssh-keygen -t ed25519 -f ~/.ssh/deploy_new -N ''" }],
+    ['Bash', { command: 'ssh-keygen -lf ~/.ssh/id_x.pub' }], ['Bash', { command: 'ssh-copy-id -i ~/.ssh/id_x h' }],
+    ['Bash', { command: 'chmod 600 ~/.ssh/id_x' }], ['Bash', { command: 'ls -la ~/.ssh/id_x' }], ['Bash', { command: 'test -f ~/.ssh/id_ed25519' }],
+    ['Bash', { command: '[ -f ~/.ssh/id_x ] && echo yes' }], ['Bash', { command: 'cd ~/.ssh && ls -la' }], ['Bash', { command: 'ls -la ~/.ssh' }],
+    ['Bash', { command: 'ssh -i ~/.ssh/id_rsa host' }], ['Bash', { command: 'scp -i ~/.ssh/k f h:' }], ['Bash', { command: 'rsync -e "ssh -i ~/.ssh/k" a h:b' }],
+    ['Bash', { command: 'git -c core.sshCommand="ssh -i ~/.ssh/k" fetch' }], ['Bash', { command: 'git push origin main' }],
+    ['Bash', { command: "cat > ~/.ssh/config <<'EOF'\nHost x\n  IdentityFile ~/.ssh/id_x\nEOF" }],   // a heredoc's body is data
+    ['Bash', { command: 'X=~/.ssh/id_x' }], ['Bash', { command: 'echo hello' }], ['Bash', { command: 'cat ~/.ssh/id_rsa.pub' }], ['Bash', { command: 'cat ~/.ssh/config' }],
   ];
-  const hitsGot = HITS.map(([t, i, want, cwd]) => ({ t, i, want, got: sshKeyNoticeOf(t, i, H, cwd || null) }));
-  const missGot = MISSES.map(([t, i]) => ({ t, i, got: sshKeyNoticeOf(t, i, H, null) }));
-  ok(hitsGot.every((x) => x.got && x.got.kind === 'ssh' && x.got.file === x.want), `${HITS.length} calls that name a private key are noticed, each with its path word under ~/.ssh`, hitsGot.filter((x) => !(x.got && x.got.file === x.want)));
-  ok(missGot.every((x) => x.got === null), `${missGot.length} calls are NOT noticed: the public files, another folder, a project's own .ssh, a key USED by ssh/scp/git, the folder itself, another tool`, missGot.filter((x) => x.got !== null));
+  const hitsGot = HITS.map(([t, i, want, act, cwd]) => ({ t, i, want, act, got: sshKeyNoticeOf(t, i, H, cwd || null) }));
+  const missGot = MISSES.map(([t, i, cwd]) => ({ t, i, got: sshKeyNoticeOf(t, i, H, cwd || null) }));
+  ok(hitsGot.every((x) => x.got && x.got.kind === 'ssh' && x.got.file === x.want && x.got.act === x.act), `${HITS.length} calls are held, each with its path word under ~/.ssh and its act (read: the bytes come back; name: a command names it) — the reverse among them`, hitsGot.filter((x) => !(x.got && x.got.file === x.want && x.got.act === x.act)));
+  ok(missGot.every((x) => x.got === null), `${missGot.length} calls PASS: a key used (the ssh family, git, rsync, ssh-add, ssh-keygen, ssh-copy-id — past assignments, wrappers and a cd), a file managed (chmod, ls, test, [), names only (Glob, Grep's default), Write, the public files, another folder, a heredoc's body`, missGot.filter((x) => x.got !== null));
   ok(sshKeyNoticeOf('Read', { file_path: '~/.ssh/id_rsa' }, null) === null && sshKeyNoticeOf('Read', null, H) === null && sshKeyNoticeOf('Read', { file_path: '~/.ssh/id_rsa' }, 'relative/home') === null, 'no home, no input, a home that is not absolute ⇒ nothing noticed (never a guess)');
+  // (d) the cost bounded — by what the matcher READS, never a clock: a word over 4096 characters is not read (a key named past
+  // the cap is not seen — said), one under it is; a megabyte line of such words names nothing it would walk
+  const capped = sshKeyNoticeOf('Bash', { command: 'cat ~/.ssh/' + 'k'.repeat(5000) }, H), under = sshKeyNoticeOf('Bash', { command: 'cat ~/.ssh/' + 'k'.repeat(4000) }, H);
+  const long = sshKeyNoticeOf('Bash', { command: 'cat ~/.ssh/config ' + '/a'.repeat(600000) + ' ' + 'x/'.repeat(200000) }, H);
+  ok(capped === null && under && under.act === 'name' && long === null, '(d) a word over 4096 characters is NOT read (its cost bounded — a key named past the cap is not seen, said in the kb); one under the cap is; a 1.6 MB line of such words is judged and holds nothing');
   const SRC = read(MATCH_REL);
   ok(!/\brequire\(|\bimport\b|\bfs\.|process\./.test(SRC.replace(/^\/\/.*$/gm, '')), 'the matcher is PURE: it requires nothing and opens nothing (its words are all it reads)');
   const COPY = M.load(MATCH_REL, anchored(SRC, "  const PUBLIC = (name) => /\\.pub$/.test(name) || /^known_hosts/.test(name) || name === 'config' || /^authorized_keys/.test(name);", "  const PUBLIC = () => false; /* the plant: no public-file rule */", 'no-public'), 'no-public');
   ok(COPY.sshKeyNoticeOf('Read', { file_path: '~/.ssh/id_rsa.pub' }, H) !== null, 'RED (no public-file rule): a .pub reads as a key — the misses above fail on it');
+  const WHOLE = M.load(MATCH_REL, anchored(SRC, "      if (c === ';' || c === '&' || c === '|') { endCmd(); continue; }", "      if (c === ';' || c === '&' || c === '|') { endWord(); continue; } /* the plant: the line is ONE command */", 'whole-line'), 'whole-line');
+  ok(WHOLE.sshKeyNoticeOf('Bash', { command: 'ssh h && cat ~/.ssh/id_rsa' }, H) === null && WHOLE.sshKeyNoticeOf('Bash', { command: 'echo start && ssh -i ~/.ssh/id_x host' }, H) !== null, 'RED (the line judged as ONE command, by its first word — the release\'s form): the reverse passes and a key USED after another command is held — the two legs above fail on it');
+  const NOUSE = M.load(MATCH_REL, anchored(SRC, "const USES = /^(ssh|scp|sftp|sshfs|autossh|rsync|git|ssh-add|ssh-copy-id|ssh-keygen)$/;", "const USES = /^(ssh|scp|sftp|rsync|git)$/; /* the plant: the release's five */", 'five-uses'), 'five-uses');
+  ok(NOUSE.sshKeyNoticeOf('Bash', { command: 'ssh-add ~/.ssh/id_x' }, H) !== null && NOUSE.sshKeyNoticeOf('Bash', { command: 'ssh-copy-id -i ~/.ssh/id_x h' }, H) !== null, 'RED (the release\'s five uses): ssh-add and ssh-copy-id are held — the misses above fail on it (ssh-keygen has its own -i rule)');
 }
 
 // ── a loopback hub that records the hook's posts ──
@@ -107,13 +149,14 @@ console.log('§2 the hook: outside its house it sends nothing; every failure pas
   let body = null; try { body = JSON.parse(post.body); } catch { }
   ok(deny.code === 0 && printed && printed.hookSpecificOutput && printed.hookSpecificOutput.hookEventName === 'PreToolUse' && printed.hookSpecificOutput.permissionDecision === 'deny' && printed.hookSpecificOutput.permissionDecisionReason === DENY.reason,
     'the hub\'s deny is printed in the vendor\'s shape (hookSpecificOutput.permissionDecision deny + its reason), exit 0', { deny, printed });
-  ok(post.url === '/api/agent/sign-in-notice' && post.auth === 'Bearer vsst_x' && body && JSON.stringify(Object.keys(body).sort()) === JSON.stringify(['file', 'kind', 'tool']) && body.file === '~/.ssh/id_rsa' && !post.body.includes(SECRET) && !post.body.includes('cat '),
-    'the hook sends {tool, kind, file} ONLY — never the command\'s text: a secret planted in the command is in no post', { post });
+  ok(post.url === '/api/agent/sign-in-notice' && post.auth === 'Bearer vsst_x' && body && JSON.stringify(Object.keys(body).sort()) === JSON.stringify(['act', 'file', 'kind', 'tool']) && body.file === '~/.ssh/id_rsa' && body.act === 'name' && !post.body.includes(SECRET) && !post.body.includes('cat '),
+    'the hook sends {tool, kind, file, act} ONLY — never the command\'s text: a secret planted in the command is in no post (a Bash command NAMES: act name)', { post });
   await h.close();
   const down = await runHook(call, { VIBESPACE_API: 'http://127.0.0.1:9', VIBESPACE_SESSION_TOKEN: 'vsst_x' });
   const bad = await hub('{not json'); const badR = await runHook(call, { VIBESPACE_API: bad.api, VIBESPACE_SESSION_TOKEN: 'vsst_x' }); await bad.close();
   const e500 = await hub({ status: 500, body: DENY }); const e500R = await runHook(call, { VIBESPACE_API: e500.api, VIBESPACE_SESSION_TOKEN: 'vsst_x' }); await e500.close();
-  ok([down, badR, e500R].every((r) => r.code === 0 && r.out === ''), 'the hub down, a bad answer, an HTTP error ⇒ exit 0 and nothing printed: the step PASSES (never fails closed, never exit 2)', { down: down.code, bad: badR.code, e500: e500R.code });
+  const e401 = await hub({ status: 401, body: { error: 'unknown session token', code: 'unauthorized' } }); const e401R = await runHook(call, { VIBESPACE_API: e401.api, VIBESPACE_SESSION_TOKEN: 'vsst_x' }); await e401.close();
+  ok([down, badR, e500R, e401R].every((r) => r.code === 0 && r.out === ''), 'the hub down, a bad answer, an HTTP error, the door\'s 401 for a stranger ⇒ exit 0 and nothing printed: the step PASSES (never fails closed, never exit 2)', { down: down.code, bad: badR.code, e500: e500R.code, e401: e401R.code });
   // the generator's template carries the same branch, and the matcher's FILE TEXT (never Function.toString)
   const GEN = read('src/server/agent-tool-generators.js'), TRACKED = read('data/bin/vibespace-hook.mjs'), MOD = read(MATCH_REL);
   const tail = (t) => { const i = t.indexOf('\nreturn module.exports; })();\nasync function preTool('); const j = t.indexOf('\n}\n', i + 10); return i < 0 ? null : t.slice(i, j); };
@@ -139,6 +182,9 @@ console.log('§3 the prefilter: node only on «.ssh», the gate always exits 0; 
   root.hooks.PreToolUse.push({ matcher: 'Bash', hooks: [{ type: 'command', command: 'another-tool' }] });
   const stripped = HC.stripHookEntries(root);
   ok(stripped === true && root.hooks.PreToolUse.length === 1 && root.hooks.PreToolUse[0].hooks[0].command === 'another-tool', 'our PreToolUse group is stripped with our other entries; another tool\'s entry is untouched');
+  const own = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'my-own-guard --strict' }] }] } }, ownWas = JSON.stringify(own.hooks.PreToolUse[0]);
+  HC.registerMatchedHookEntries(own, E, hookCmd);
+  ok(own.hooks.PreToolUse.length === 2 && JSON.stringify(own.hooks.PreToolUse[0]) === ownWas && own.hooks.PreToolUse[1].matcher === E[0].matcher, 'a person\'s own PreToolUse group registered before ours keeps its place and its words; ours is added after it', own.hooks.PreToolUse);
 }
 
 console.log('§4 the plan: the hub\'s own machine carries the PreToolUse entry; a paired machine\'s plan does not (unit 2)');
@@ -154,33 +200,65 @@ console.log('§4 the plan: the hub\'s own machine carries the PreToolUse entry; 
   ok((SYNC.match(/thisMachine: true/g) || []).length === 1 && /function planFor\([^)]*\) \{\n {4}const plan = cliConfigPlan\(\{ thisMachine: true \}\);/.test(SYNC), 'only planFor (this machine\'s own run) asks for it');
 }
 
-console.log('§5 the engine: one card a conversation × kind; once / always / deny; another conversation\'s «Always» kept');
-const todos = () => { const items = new Map(); let n = 0; return { items, add(key, it) { const id = 't' + (++n); items.set(id, { id, key, status: 'open', ...it }); return { id }; }, get(id) { return items.get(id) || null; }, setStatus(id, st, by) { const it = items.get(id); if (it) { it.status = st; it.resolvedBy = by; } } }; };
+console.log('§5 the engine: one card a conversation × kind; once (its card\'s time) / always (the one spelling; taken back) / deny; a restart\'s lost card settled');
+const todos = () => { const items = new Map(); let n = 0; return { items, add(key, it) { const id = 't' + (++n); items.set(id, { id, key, sessionKey: key, status: 'open', ...it }); return { id }; }, get(id) { return items.get(id) || null; }, setStatus(id, st, by) { const it = items.get(id); if (it) { it.status = st; it.resolvedBy = by; } }, snapshot() { return { open: [...items.values()].filter((i) => i.status === 'open') }; } }; };
 const GS = require(path.join(REPO, 'src/server/grants-store.js'));
-const A = { sessionKey: 'claude:conv-a', name: 'agent A' }, B = { sessionKey: 'claude:conv-b', name: 'agent B' }, CALL = { tool: 'Read', kind: 'ssh', file: '~/.ssh/id_rsa' };
+// callers in the grant model's ONE spelling (the bare conversation id + its webui key), the For-you item's own key beside it
+const who = (c, w, name) => ({ conversationKey: c, conversationKeys: [c, `webui:${w}`], sessionKey: `claude:${c}`, name });
+const A = who('conv-a', 'w1', 'agent A'), B = who('conv-b', 'w2', 'agent B'), CALL = { tool: 'Read', kind: 'ssh', file: '~/.ssh/id_rsa', act: 'read' };
 {
   const EN = require(path.join(REPO, ENGINE_REL));
   let t = 1000; const lines = [];
   const T = todos(), G = GS.create({ memory: true });
   const e = EN.create({ userTodos: T, grants: () => G, now: () => t, log: (l) => lines.push(String(l)) });
-  const v1 = e.verdict(A, CALL), v2 = e.verdict(A, { ...CALL, tool: 'Bash' });
+  const v1 = e.verdict(A, CALL), v2 = e.verdict(A, { ...CALL, tool: 'Bash', act: 'name' });
   const items = [...T.items.values()], it = items[0] || {};
-  ok(v1.decision === 'deny' && /notice ssh-/.test(v1.reason) && v2.decision === 'deny' && items.length === 1 && it.key === A.sessionKey && it.action && it.action.type === 'sign-in-ask' && it.i18n && it.i18n.text.key === '{who} tried to read an SSH key: {file}' && e._open()[0].count === 2,
-    'the first try is DENIED and files ONE card in the conversation; a second try joins it (counted, no second card)', { v1, items: items.length, open: e._open() });
+  ok(v1.decision === 'deny' && /notice ssh-/.test(v1.reason) && /it reads ~\/\.ssh\/id_rsa/.test(v1.reason) && v2.decision === 'deny' && /it names ~\/\.ssh\/id_rsa/.test(v2.reason) && /cannot tell whether/.test(v2.reason) && items.length === 1 && it.key === A.sessionKey && it.action && it.action.type === 'sign-in-ask' && it.i18n && it.i18n.text.key === '{who} tried to read an SSH key: {file}' && e._open()[0].count === 2,
+    'the first try is DENIED and files ONE card in the conversation; a second try joins it (counted, no second card); the words say «reads» for a Read, «names» for a command (the hub cannot know)', { v1, v2, items: items.length, open: e._open() });
   const askA = it.action.askId;
-  ok(e.answer(askA, 'once').ok && T.items.get(it.id).resolvedBy === 'allowed' && e.verdict(A, CALL).decision === 'pass' && e.verdict(A, CALL).decision === 'deny', 'ALLOW ONCE: the NEXT try passes, once; the one after asks again');
-  const askA2 = [...T.items.values()].filter((x) => x.status === 'open')[0].action.askId;
+  ok(e.answer(askA, 'once').ok && T.items.get(it.id).resolvedBy === 'allowed' && e.verdict(B, CALL).decision === 'deny' && e.verdict(A, CALL).decision === 'pass' && e.verdict(A, CALL).decision === 'deny', 'ALLOW ONCE: the NEXT try passes, once (another conversation cannot spend it); the one after asks again');
+  // (b) an Allow once never spent ends with its card's own time
+  const askA1 = [...T.items.values()].filter((x) => x.status === 'open' && x.key === A.sessionKey)[0].action.askId;
+  e.answer(askA1, 'once'); t += EN.CARD_TTL_MS + 1;
+  ok(e.verdict(A, CALL).decision === 'deny', 'an Allow once never spent ENDS with its card\'s own time — a try a day later is asked again');
+  const askA2 = [...T.items.values()].filter((x) => x.status === 'open' && x.key === A.sessionKey)[0].action.askId;
+  const askB0 = [...T.items.values()].filter((x) => x.status === 'open' && x.key === B.sessionKey)[0].action.askId;
   ok(e.answer(askA2, 'always').ok && e.verdict(A, CALL).decision === 'pass' && e.verdict(B, CALL).decision === 'deny', 'ALWAYS: a grants row — this conversation passes; another conversation is still asked');
-  const askB = [...T.items.values()].filter((x) => x.status === 'open' && x.key === B.sessionKey)[0].action.askId;
-  ok(e.answer(askB, 'always').ok && e.verdict(A, CALL).decision === 'pass' && e.verdict(B, CALL).decision === 'pass', 'a second conversation\'s Always JOINS the row — the first one\'s stays');
-  const C = { sessionKey: 'claude:conv-c', name: 'agent C' };
+  const row = G.whoMayUse(EN.DOOR, 'ssh');
+  ok(JSON.stringify(row.to) === JSON.stringify([{ kind: 'conversation', key: 'conv-a' }]), 'ALWAYS is written in the grant model\'s ONE spelling of a conversation (the bare id — never «claude:<id>»)', row);
+  ok(e.verdict({ ...A, conversationKey: 'webui:w1' }, CALL).decision === 'pass', '…and judged with every key the conversation answers to (its webui key reaches the same row)');
+  ok(e.answer(askB0, 'always').ok && e.verdict(A, CALL).decision === 'pass' && e.verdict(B, CALL).decision === 'pass', 'a second conversation\'s Always JOINS the row — the first one\'s stays');
+  // TAKE BACK (MUST 2): the removal ends the pass at the next call; the other conversation's Always stays
+  const rv = e.revoke('ssh', A.conversationKeys, { by: 'owner' });
+  ok(rv.ok && rv.removed === 1 && e.verdict(A, CALL).decision === 'deny' && e.verdict(B, CALL).decision === 'pass' && JSON.stringify(G.whoMayUse(EN.DOOR, 'ssh').to) === JSON.stringify([{ kind: 'conversation', key: 'conv-b' }]), 'TAKE BACK: the conversation leaves the row through the store\'s one writer — its NEXT key read is asked again; the other conversation\'s Always stays', rv);
+  ok(e.revoke('aws', A.conversationKeys).code === 'kind_unknown' && e.revoke('ssh', []).code === 'conversation_unknown' && e.revoke('ssh', ['conv-zzz']).removed === 0, 'a take back of an unknown kind or no conversation is refused by name; one that names no row removes nothing');
+  const C = who('conv-c', 'w3', 'agent C');
   e.verdict(C, CALL); const askC = [...T.items.values()].filter((x) => x.status === 'open' && x.key === C.sessionKey)[0].action.askId;
   const n0 = T.items.size;
   ok(e.answer(askC, 'deny').ok && /your user said no/.test(e.verdict(C, CALL).reason) && T.items.size === n0, 'DENY: the next try is refused with «your user said no», no new card');
   t += EN.SAID_NO_MS + 1;
   ok(e.verdict(C, CALL).decision === 'deny' && T.items.size === n0 + 1, 'past the hour the conversation is asked again (a new card)');
-  ok(e.verdict({ ...A, remote: true, sessionKey: 'claude:remote' }, CALL).decision === 'pass' && e.verdict(A, { ...CALL, kind: 'aws' }).decision === 'pass' && e.verdict(null, CALL).decision === 'pass', 'a paired machine\'s conversation (unit 2), an unknown kind, no caller ⇒ PASS');
+  const nl = lines.length;
+  ok(e.verdict({ ...A, remote: true }, CALL).decision === 'pass' && e.verdict(A, { ...CALL, kind: 'aws\u001b[2J' }).decision === 'pass' && e.verdict(null, CALL).decision === 'pass', 'a paired machine\'s conversation (unit 2), an unknown kind, no caller ⇒ PASS');
+  ok(lines.slice(nl).some((l) => /an unknown kind was asked/.test(l)) && !lines.slice(nl).some((l) => l.includes('\u001b')), '(e) an unknown kind is LOGGED — without its word (a control character never reaches the journal)', lines.slice(nl));
   ok(e.answer('nope', 'once').code === 'ask_unknown' && e.answer(askC, 'maybe').code === 'ask_unknown', 'an unknown or settled ask is refused by name');
+  // (c) after a restart: an open card of a lost ask is SETTLED with its own words — at create, at its press, before a new card
+  const T3 = todos(), G3 = GS.create({ memory: true });
+  EN.create({ userTodos: T3, grants: () => G3, now: () => 1 }).verdict(A, CALL);
+  const lost = [...T3.items.values()][0];
+  EN.create({ userTodos: T3, grants: () => G3, now: () => 2 });   // the hub restarts
+  ok(lost.status === 'done' && lost.resolvedBy === 'restarted', '(c) a restart: the open card of the ask the old hub held is settled at create, end «restarted» (its own words), never left to say «that request is gone»', lost);
+  const e4 = EN.create({ userTodos: T3, grants: () => G3, now: () => 3 });
+  T3.add(A.sessionKey, { action: { type: 'sign-in-ask', askId: 'lost-1', kind: 'ssh' } });
+  const pressed = e4.answer('lost-1', 'once');
+  T3.add(A.sessionKey, { action: { type: 'sign-in-ask', askId: 'lost-2', kind: 'ssh' } });
+  e4.verdict(A, CALL);
+  const openA = [...T3.items.values()].filter((x) => x.status === 'open' && x.key === A.sessionKey);
+  ok(pressed.code === 'ask_restarted' && [...T3.items.values()].find((x) => x.action && x.action.askId === 'lost-1').resolvedBy === 'restarted' && openA.length === 1 && openA[0].action.askId !== 'lost-2', '…a press of such a card is answered «restarted» and settles it; a new try settles the lost card of its conversation × kind before filing — never a second card beside it', { pressed, openA });
+  // a card that cannot be filed: the step PASSES (the notice never holds a step it cannot ask about)
+  const e5 = EN.create({ userTodos: { add() { throw new Error('todos-unread'); }, get() { return null; }, snapshot() { return { open: [] }; }, setStatus() { } }, grants: () => GS.create({ memory: true }), log: (l) => lines.push(String(l)) });
+  ok(e5.verdict(A, CALL).decision === 'pass' && lines.some((l) => /could not be filed in For you \(todos-unread\) — the step passes/.test(l)), 'a card the For-you store refuses ⇒ the step PASSES, said in the log');
+  ok(EN.denyWords({ file: '~/.ssh/k', noticeId: 'n', act: 'name' }).includes('it names ~/.ssh/k') && EN.cardText('name') === '{who} ran a command that names an SSH key: {file}' && EN.cardText('read') === '{who} tried to read an SSH key: {file}', 'the card and the deny say «names» for a command, «reads» for a tool that reads');
   // RED: a copy whose «Always» WRITES THE ROW OVER — the first conversation's row is lost
   const SRC = read(ENGINE_REL);
   const OVER = M.load(ENGINE_REL, anchored(SRC, "        const to = [...(was.to || []).filter((p) => GM.principalKey(p) !== mine), me];", "        const to = [me]; /* the plant: the row written over */", 'row-over'), 'row-over');
@@ -188,39 +266,72 @@ const A = { sessionKey: 'claude:conv-a', name: 'agent A' }, B = { sessionKey: 'c
   e2.verdict(A, CALL); e2.answer([...T2.items.values()][0].action.askId, 'always');
   e2.verdict(B, CALL); e2.answer([...T2.items.values()].filter((x) => x.status === 'open')[0].action.askId, 'always');
   ok(e2.verdict(A, CALL).decision === 'deny', 'RED (a copy that writes the row over): the first conversation\'s «Always» is lost — the leg above fails on it');
+  // RED: a take back that never writes — the pass outlives the owner's removal
+  const NOWRITE = M.load(ENGINE_REL, anchored(SRC, "      r = g.set(DOOR, kind, { to, except: was.except || [] }, by);\n    } catch (e) { r = { ok: false, code: (e && e.code) || 'grant_not_written', error: (e && e.message) || String(e) }; }\n    if (!r || r.ok !== true) return { ok: false, code: (r && r.code) || 'grant_not_written', error: (r && r.error) || 'the grant could not be saved' };\n    log(`[sign-in] the owner took back", "      r = { ok: true }; /* the plant: nothing written */\n    } catch (e) { r = { ok: false, code: (e && e.code) || 'grant_not_written', error: (e && e.message) || String(e) }; }\n    if (!r || r.ok !== true) return { ok: false, code: (r && r.code) || 'grant_not_written', error: (r && r.error) || 'the grant could not be saved' };\n    log(`[sign-in] the owner took back", 'no-write'), 'no-write');
+  const T6 = todos(), G6 = GS.create({ memory: true }), e6 = NOWRITE.create({ userTodos: T6, grants: () => G6, now: () => 1 });
+  e6.verdict(A, CALL); e6.answer([...T6.items.values()][0].action.askId, 'always'); e6.revoke('ssh', A.conversationKeys);
+  ok(e6.verdict(A, CALL).decision === 'pass', 'RED (a take back that writes nothing): the pass outlives the removal — the TAKE BACK leg above fails on it');
 }
 
-console.log('§6 the doors: the hook\'s door passes what it cannot judge and refuses a stranger by name; the owner\'s door refuses a bearer by name');
+console.log('§6 the doors: the hook\'s door passes what it cannot judge and refuses a stranger by name; the owner\'s doors (the answer, the take back) are the person\'s; the «Always» is drawn in What it may use');
 {
   const express = require(path.join(REPO, 'node_modules/express'));
   const EN = require(path.join(REPO, ENGINE_REL));
-  const T = todos(), e = EN.create({ userTodos: T, grants: () => GS.create({ memory: true }) });
+  const G = GS.create({ memory: true }), T = todos(), routeLines = [];
+  const e = EN.create({ userTodos: T, grants: () => G });
   const sessions = new Map([['w1', { agentToken: 'vsst_' + 'a'.repeat(40), backend: 'claude', claudeSessionId: 'conv-a', name: 'agent A' }]]);
   const app = express(); app.use(express.json());
-  require(path.join(REPO, 'src/routes/sign-in-notice.js')).register(app, { engine: e, activeSessions: sessions });
+  require(path.join(REPO, 'src/routes/sign-in-notice.js')).register(app, { engine: e, activeSessions: sessions, log: (l) => routeLines.push(String(l)) });
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   const base = `http://127.0.0.1:${srv.address().port}`;
-  const post = async (p, body, headers = {}) => { const r = await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) }; };
-  const mine = await post('/api/agent/sign-in-notice', CALL, { authorization: 'Bearer ' + 'vsst_' + 'a'.repeat(40) });
+  const send = async (method, p, body, headers = {}) => { const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); return { status: r.status, body: await r.json().catch(() => null) }; };
+  const post = (p, body, headers) => send('POST', p, body, headers);
+  const AUTH = { authorization: 'Bearer ' + 'vsst_' + 'a'.repeat(40) }, PAGE = { origin: base, 'sec-fetch-site': 'same-origin' };
+  const mine = await post('/api/agent/sign-in-notice', CALL, AUTH);
   const stranger = await post('/api/agent/sign-in-notice', CALL, { authorization: 'Bearer vsst_unknown' });
   const bare = await post('/api/agent/sign-in-notice', CALL);
-  const odd = await post('/api/agent/sign-in-notice', { tool: 'Read', kind: 'ssh', file: '/etc/passwd' }, { authorization: 'Bearer ' + 'vsst_' + 'a'.repeat(40) });
+  const odd = await post('/api/agent/sign-in-notice', { tool: 'Read', kind: 'ssh', file: '/etc/passwd' }, AUTH);
   ok(mine.body && mine.body.decision === 'deny' && odd.status === 200 && odd.body && odd.body.decision === 'pass', 'the hook\'s door: its own conversation is held; a path word outside ~/.ssh PASSES', { mine: mine.body && mine.body.decision, odd: odd.body });
-  ok(stranger.status === 401 && stranger.body && stranger.body.code === 'unauthorized' && /unknown session token/.test(stranger.body.error) && bare.status === 401 && bare.body && bare.body.code === 'unauthorized' && /missing session token/.test(bare.body.error) && JSON.stringify(Object.keys(stranger.body).sort()) === '["code","error"]', 'the hook\'s door: an unknown token and no token are refused 401 unauthorized by name, only its own words (the hook passes on it: §2\'s non-2xx leg)', { stranger, bare });
+  ok(stranger.status === 401 && stranger.body && stranger.body.code === 'unauthorized' && /unknown session token/.test(stranger.body.error) && bare.status === 401 && bare.body && bare.body.code === 'unauthorized' && /missing session token/.test(bare.body.error) && JSON.stringify(Object.keys(stranger.body).sort()) === '["code","error"]', 'the hook\'s door: an unknown token and no token are refused 401 unauthorized by name, only its own words (the hook passes on it: §2\'s 401 leg)', { stranger, bare });
+  // (a) a word holding a control character: the call passes, nothing is filed, the log says so without the word
+  const n0 = T.items.size, nl = routeLines.length;
+  const ctl = await post('/api/agent/sign-in-notice', { tool: 'Read', kind: 'ssh', file: '~/.ssh/id_x\u001b[2J\nfake line', act: 'read' }, AUTH);
+  ok(ctl.status === 200 && ctl.body && ctl.body.decision === 'pass' && T.items.size === n0 && routeLines.slice(nl).some((l) => /control character/.test(l)) && !routeLines.slice(nl).some((l) => l.includes('\u001b') || l.includes('fake line')), '(a) a file word holding a control character: the step PASSES, no card is filed, the log says so without the word', { ctl, lines: routeLines.slice(nl) });
+  // (e) the door's own body bound
+  const big = await post('/api/agent/sign-in-notice', { ...CALL, pad: 'x'.repeat(5000) }, AUTH);
+  ok(big.status === 413 && big.body && big.body.code === 'body_too_large' && T.items.size === n0, '(e) a body over the door\'s own bound (4 KB) is refused 413 by name, nothing filed (the hook passes on it)', big);
   const askId = [...T.items.values()][0].action.askId;
-  const bearer = await post(`/api/sign-in-notices/asks/${askId}`, { answer: 'always' }, { authorization: 'Bearer ' + 'vsst_' + 'a'.repeat(40) });
-  const page = await post(`/api/sign-in-notices/asks/${askId}`, { answer: 'once' }, { origin: base, 'sec-fetch-site': 'same-origin' });
+  const bearer = await post(`/api/sign-in-notices/asks/${askId}`, { answer: 'always' }, AUTH);
+  const page = await post(`/api/sign-in-notices/asks/${askId}`, { answer: 'once' }, PAGE);
   ok(bearer.status === 403 && bearer.body && bearer.body.code === 'credential_person_only' && page.status === 200 && page.body && page.body.outcome === 'once', 'the owner\'s door: a bearer is refused 403 credential_person_only by name; the person on the page answers', { bearer, page });
+  // MUST 2: «Always» through the doors — the one spelling, DRAWN in What it may use, TAKEN BACK there, ended at the next call
+  const spent = await post('/api/agent/sign-in-notice', CALL, AUTH);   // the Allow once, spent
+  const again = await post('/api/agent/sign-in-notice', CALL, AUTH);   // asked again: a new card
+  const ask2 = [...T.items.values()].filter((x) => x.status === 'open')[0].action.askId;
+  const always = await post(`/api/sign-in-notices/asks/${ask2}`, { answer: 'always' }, PAGE);
+  const passes = await post('/api/agent/sign-in-notice', CALL, AUTH);
+  ok(spent.body.decision === 'pass' && again.body.decision === 'deny' && always.status === 200 && passes.body.decision === 'pass' && JSON.stringify(G.whoMayUse(EN.DOOR, 'ssh').to) === JSON.stringify([{ kind: 'conversation', key: 'conv-a' }]), 'ALWAYS through the doors: the row names the conversation in the grant model\'s one spelling (conv-a — the bare id, never «claude:conv-a»); its next call passes', G.whoMayUse(EN.DOOR, 'ssh'));
+  const MU = require(path.join(REPO, 'src/server/may-use.js')).create({ activeSessions: sessions, sessionKeyOf: (s) => `claude:${s.claudeSessionId}`, addressableId: (s) => s.claudeSessionId, grants: () => G });
+  const signinRows = async () => { const v = await MU.viewFor('claude:conv-a', { webuiId: 'w1' }); const k = v.ok && v.view.kinds.find((x) => x.kind === 'signin'); return k ? k.rows : null; };
+  const drawn = await signinRows();
+  ok(Array.isArray(drawn) && drawn.length === 1 && drawn[0].door === 'sign-in-place' && drawn[0].resource === 'ssh' && drawn[0].state === 'ok' && drawn[0].via === 'self', 'the «Always» is DRAWN in the conversation\'s What it may use (kind signin, its own row — the row its Take back acts on)', drawn);
+  const tbBearer = await send('DELETE', '/api/sign-in-notices/always/ssh?conversation=conv-a', undefined, AUTH);
+  const tb = await send('DELETE', '/api/sign-in-notices/always/ssh?conversation=conv-a', undefined, PAGE);
+  const after = await post('/api/agent/sign-in-notice', CALL, AUTH);
+  const gone = await signinRows();
+  ok(tbBearer.status === 403 && tbBearer.body.code === 'credential_person_only' && tb.status === 200 && tb.body.ok && tb.body.removed === 1 && after.body.decision === 'deny' && Array.isArray(gone) && gone.length === 0 && G.whoMayUse(EN.DOOR, 'ssh').to.length === 0,
+    'TAKE BACK through its door (the person\'s alone: a bearer refused 403): the row leaves What it may use and the NEXT call is asked again', { tbBearer, tb, after: after.body, gone });
   await new Promise((r) => srv.close(r));
 }
 
 console.log('§7 the words: every vault verb and flag the deny words name is in the vault CLI\'s own usage text');
 {
   const { denyWords } = require(path.join(REPO, ENGINE_REL));
-  const USAGE = read('data/bin/vibespace-vault');
+  const VAULT = read('data/bin/vibespace-vault'), u0 = VAULT.indexOf('\nconst USAGE = ['), u1 = VAULT.indexOf("\n].join('\\n');", u0);
+  const USAGE = u0 >= 0 && u1 > u0 ? VAULT.slice(u0, u1) : '';   // its USAGE block alone — never a comment elsewhere in the file
   const judge = (w) => { const verbs = [...w.matchAll(/vibespace-vault (\w+)/g)].map((m) => m[1]), flags = [...w.matchAll(/(--[a-z][a-z-]*)/g)].map((m) => m[1]); return { verbs, flags, missing: [...verbs.filter((v) => !USAGE.includes(`vibespace-vault ${v} `)), ...flags.filter((f) => !USAGE.includes(f))] }; };
-  const real = judge(denyWords({ file: '~/.ssh/id_rsa', noticeId: 'ssh-1' })), no = judge(denyWords({ file: '~/.ssh/id_rsa', noticeId: 'ssh-1', saidNo: true }));
-  ok(real.verbs.length >= 2 && real.flags.length >= 3 && !real.missing.length && !no.missing.length, `the deny words name ${real.verbs.join(', ')} with ${real.flags.join(' ')} — each in data/bin/vibespace-vault's usage text`, { real, no });
+  const real = judge(denyWords({ file: '~/.ssh/id_rsa', noticeId: 'ssh-1', act: 'read' })), named = judge(denyWords({ file: '~/.ssh/id_rsa', noticeId: 'ssh-1', act: 'name' })), no = judge(denyWords({ file: '~/.ssh/id_rsa', noticeId: 'ssh-1', saidNo: true }));
+  ok(USAGE.length > 2000 && real.verbs.length >= 2 && real.flags.length >= 3 && !real.missing.length && !named.missing.length && !no.missing.length, `the deny words name ${real.verbs.join(', ')} with ${real.flags.join(' ')} — each in data/bin/vibespace-vault's USAGE block (its words for a read, a named file and a said no)`, { real, named, no, usage: USAGE.length });
   ok(judge(denyWords({ file: 'x', noticeId: 'y' }) + ' vibespace-vault zz-no-verb --zz-no-flag').missing.length === 2, 'RED (a planted verb and flag the CLI does not have): the leg names them');
 }
 

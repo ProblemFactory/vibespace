@@ -16790,7 +16790,18 @@ export default {
   "The conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": "依頼した会話は使えますが、どのコマンドでも引き続きカードが表示されます（ホストを指定していません）。保管庫をロックすると終了します。カードなしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。",   // B-3dc8 U3 (r6578 (3)): a saved paste card's grant, as it now stands   // r6703: the store's bound kept (≤ 400), the saved form in the open form's own words
   "{who} tried to read an SSH key: {file}": "{who} が SSH 鍵を読み取ろうとしました：{file}",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
   "Seen: {tool} on {file}. The step did not run. The agent was told to use the vault instead (a key stored there is used for a command without being read).": "検出：{file} に対する {tool}。この手順は実行されませんでした。エージェントには代わりに保管庫を使うよう伝えました（保管庫の鍵は読み出されずにコマンドで使われます）。",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
-  "Allowed for this conversation — its tool calls reach that key without asking": "この会話に許可しました — ツール呼び出しは確認なしでその鍵に届きます",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
+  "Allowed for this conversation — take it back in its Properties, under What it may use": "この会話に許可しました — プロパティの「使えるもの」で取り消せます",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice (cure r6943)
+  "VibeSpace restarted before you answered — the card is closed; the agent is asked again at its next try": "回答の前に VibeSpace が再起動しました — このカードは閉じました。エージェントは次の試行で改めて確認されます",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice (cure r6943)
+  "VibeSpace restarted before you answered — the agent is asked again at its next try": "回答の前に VibeSpace が再起動しました — エージェントは次の試行で改めて確認されます",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice (cure r6943)
+  "{who} ran a command that names an SSH key: {file}": "{who} が SSH 鍵を指すコマンドを実行しました：{file}",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice (cure r6943)
+  "SSH keys": "SSH 鍵",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Reads your SSH keys without asking": "確認なしで SSH 鍵を読む",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "What you allowed on a sign-in notice — its tool calls read that kind of key without asking": "サインイン通知で許可したもの — そのツール呼び出しは確認なしでこの種類の鍵を読みます",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Nothing allowed — a tool call that reads an SSH key asks you first": "許可なし — SSH 鍵を読むツール呼び出しはまず確認します",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Take it back": "取り消す",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Taken back — its next key read asks you again": "取り消しました — 次に鍵を読むときは改めて確認します",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Nothing to take back — it was not allowed for this conversation itself": "取り消すものはありません — この会話自体には許可されていません",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Could not take it back: {why}": "取り消せませんでした：{why}",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Allowed once — the agent's next try goes through": "一度だけ許可しました — エージェントの次の試みは通ります",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
   "Refused — the agent is told on its next try": "拒否しました — エージェントには次の試みで伝えられます",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
 };

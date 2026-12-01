@@ -180,6 +180,11 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
       (r) => doorBtn('exit', t('Who may use it'), `data-host="${escHtml(r.resource.replace(/:(use|run)$/, ''))}" data-label="${escHtml(r.name)}"`));
     simple('windows', 'windows', ic('monitor'), t('Shared windows'), t('Desktop app windows shared with it'), '', t('No desktop window is shared with it'),
       (r) => doorBtn('window', t('Share…'), `data-id="${escHtml(r.resource)}" data-label="${escHtml(r.name)}"`));
+    // B-1bdf unit 1 (cure r6943 — «what a person adds, the person can see and take back»): the owner's «Always» on a sign-in notice;
+    // its own row carries Take it back (the sign-in notice's revoke — the grants store's one writer), the next key read asks again
+    for (const r of (kinds.signin && kinds.signin.rows) || []) r.name = r.resource === 'ssh' ? t('Reads your SSH keys without asking') : r.resource;
+    simple('signin', 'signin', ic('lock'), t('SSH keys'), t('What you allowed on a sign-in notice — its tool calls read that kind of key without asking'), '', t('Nothing allowed — a tool call that reads an SSH key asks you first'),
+      (r) => (r.state === 'ok' && r.via === 'self' ? doorBtn('signin-off', t('Take it back'), `data-kind="${escHtml(r.resource)}"`) : ''));
     if (st.narrow) el.innerHTML = head + `<div class="ns-res-list" data-card="vibespace">${[...res, builtin].map((r) => accLine(r, !!st.open[r.key])).join('')}</div>`;
     else el.innerHTML = head + `<div class="ns-card" data-card="vibespace">${res.map(provRow).join('')}</div>` + `<div class="ns-card-h"><i class="ns-dot"></i>${escHtml(t('Built in · always on'))}</div><div class="ns-card ns-builtin">${builtinRows}</div>`;
   }
@@ -197,6 +202,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     else if (ds.door === 'bprofs') openBrowserProfilesWindow(app);
     else if (ds.door === 'exit') openExitAccessDialog(app, { hostId: ds.host, name: ds.label || '' });
     else if (ds.door === 'window') openShareDialog(app, ds.id, { label: ds.label || '' });
+    else if (ds.door === 'signin-off') takeBackSignIn(ds.kind);
   });
   el.addEventListener('change', async (e) => {
     // r5746 unit two: a key's tick — the form's writer (the store's own grant, the narrowest reach); an untick takes this
@@ -237,6 +243,16 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   }
   /** The tick taken back: the account's access list without this conversation's own row, through the same PUT (the list's
    *  stamp; read again once when it moved). */
+  /** B-1bdf (cure r6943): take back the owner's «Always» on a sign-in notice — DELETE /api/sign-in-notices/always/:kind (the person's
+   *  door; the conversation leaves the door's grants row through the store's one writer); a refusal said by name. */
+  async function takeBackSignIn(kind) {
+    const cid = st.data && st.data.facts && st.data.facts.cid;
+    if (!cid || !kind) { showToast(t('This conversation has no id of its own yet — try again in a moment'), { type: 'error' }); return; }
+    const r = await fetchJson(`/api/sign-in-notices/always/${encodeURIComponent(kind)}?conversation=${encodeURIComponent(cid)}`, { method: 'DELETE' });
+    if (r && r.ok) showToast(r.removed ? t('Taken back — its next key read asks you again') : t('Nothing to take back — it was not allowed for this conversation itself'));
+    else showToast(t('Could not take it back: {why}', { why: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error' });
+    refresh();
+  }
   async function removeAccess(a, cid, again = true) {
     const g = await grainState({ kind: 'account', adapter: { id: a.id } });
     // SHOULD b: an untick that does nothing SAYS why — never a silent return

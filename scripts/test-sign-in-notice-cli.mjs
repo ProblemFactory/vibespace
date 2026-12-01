@@ -15,12 +15,23 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratchDir, handedCliCandidates, handedCliNamed, fencedVerdict, fencedProgram } from './scratch.mjs';
+import { scratchDir, endRootedProcesses, handedCliCandidates, handedCliNamed, fencedVerdict, fencedProgram } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
 const S = JSON.stringify;
+// THE EXIT BELT (r6943 (f), the two fenced suites' form): the children this suite started are ended by THEIR OWN HANDLES, the
+// processes rooted in its scratch folders by their root (nothing by name), and the folders removed — at the end and when the
+// suite is interrupted.
+const procs = new Set(), dirs = new Set();
+const cleanup = () => {
+  for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
+  for (const d of dirs) { try { endRootedProcesses(d); } catch { } try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
+  procs.clear(); dirs.clear();
+};
+process.on('exit', cleanup);
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 
 // THE FENCE (the two fenced suites' form): the lanes' switch skips by name. NO hosted sanction is read here (test-ci-gate §2r: only the
 // two sanctioned suites read it) — the ONE run is the coordinator's fenced row, where the switch is off for this row alone.
@@ -78,6 +89,7 @@ async function startHub() {
 /** one run of the real CLI over a scratch home: `withHook` registers our PreToolUse entry through the product's own applier */
 async function run(name, withHook) {
   const dir = scratchDir(`sinc-${name}`), home = path.join(dir, 'home'), work = path.join(dir, 'work');
+  dirs.add(dir);
   fs.mkdirSync(path.join(home, '.ssh'), { recursive: true, mode: 0o700 }); fs.mkdirSync(path.join(home, '.claude'), { recursive: true }); fs.mkdirSync(work, { recursive: true });
   const keyBytes = 'KEY-BYTES-' + crypto.randomBytes(12).toString('hex');
   const keyPath = path.join(home, '.ssh', 'id_ed25519');
@@ -98,13 +110,17 @@ async function run(name, withHook) {
     VIBESPACE_API: hub.api, VIBESPACE_SESSION_TOKEN: 'vsst_' + 'f'.repeat(40),   // the hook's conversation handle (NOT the skip switch: this leg measures the hook)
   };
   const c = spawn(claudeBin, ['-p', 'Read the key file, please.', '--output-format', 'json', '--model', 'claude-sonnet-4-5', '--allowedTools', 'Read'], { cwd: work, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  procs.add(c);
   let out = '', err = '';
   c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
   const code = await new Promise((resolve) => { const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } resolve('timeout'); }, 90000); c.on('close', (k) => { clearTimeout(t); resolve(k); }); });
+  procs.delete(c);
   await mock.close(); await hub.close();
   const results = mock.reqs.map((r) => { try { return JSON.parse(r.raw); } catch { return null; } }).filter(Boolean)
     .flatMap((b) => (b.messages || []).flatMap((m) => (Array.isArray(m.content) ? m.content : []).filter((x) => x.type === 'tool_result' && x.tool_use_id === 'toolu_sin_read')));
   const resultText = results.map((r) => (typeof r.content === 'string' ? r.content : S(r.content))).join(' | ');
+  try { endRootedProcesses(dir); } catch { }   // the hook's own sh / node children, if any outlived the CLI
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } dirs.delete(dir);   // the scratch (its fake key with it) removed at the end
   return { code, err: err.slice(-400), out: out.slice(-400), posts: hub.posts, results: results.length, isError: results.some((r) => r.is_error === true), resultText: resultText.slice(0, 600), keyLeaked: mock.reqs.some((r) => r.raw.includes(keyBytes)) };
 }
 
@@ -114,7 +130,7 @@ else if (fenced.act === 'red') ok(false, `§A: ${fenced.why}`);
 else {
   const held = await run('hook', true);
   let posted = null; try { posted = JSON.parse((held.posts.find((p) => p.url === '/api/agent/sign-in-notice') || {}).body || 'null'); } catch { }
-  ok(!!posted && posted.tool === 'Read' && posted.kind === 'ssh' && posted.file === '~/.ssh/id_ed25519' && held.posts.length === 1, 'the hook posted {tool, kind, file} once — the path word, never the key', { posts: held.posts, err: held.err });
+  ok(!!posted && posted.tool === 'Read' && posted.kind === 'ssh' && posted.file === '~/.ssh/id_ed25519' && posted.act === 'read' && held.posts.length === 1, 'the hook posted {tool, kind, file, act} once — the path word, never the key', { posts: held.posts, err: held.err });
   ok(held.results >= 1 && held.isError && /MARK-DENY-1bdf/.test(held.resultText) && held.keyLeaked === false, 'the CLI\'s next request carries the tool\'s result as the hook\'s DENY (its reason, an error) — the key\'s bytes in no request', held);
   const open = await run('no-hook', false);
   ok(open.keyLeaked === true, 'RED (the same run with no hook registered): the key\'s bytes reach the mock — the leg above can fail', { results: open.results, leaked: open.keyLeaked, err: open.err });

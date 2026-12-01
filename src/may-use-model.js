@@ -35,12 +35,13 @@
  * draw unticked, and its tick would write a second grant.
  * Gate: scripts/test-may-use.mjs (fast; its red control: a row the door admits and the view omits).
  */
-const KINDS = Object.freeze(['sessions', 'channels', 'browser', 'vault', 'keys', 'exits', 'windows', 'builtins']);
+const KINDS = Object.freeze(['sessions', 'channels', 'browser', 'vault', 'keys', 'exits', 'windows', 'signin', 'builtins']);
 const DOOR_KIND = Object.freeze({
   'channel-reach': 'channels', 'channel-watch': 'channels', 'channel-api': 'channels',
   'browser-profile': 'browser', 'browser-login': 'browser',
   'vault-use': 'vault', 'vault-job': 'vault',
   'automation-key-use': 'keys', exit: 'exits', window: 'windows',
+  'sign-in-place': 'signin',   // B-1bdf unit 1 (cure r6943): the owner's «Always» on a sign-in notice — drawn with its Take back
 });
 const NOT_SHOWN = Object.freeze({
   'automation-key-reach': 'which conversations a key may act ON — this conversation as a target, not something it uses',
@@ -49,7 +50,7 @@ const NOT_SHOWN = Object.freeze({
 /** How many rows of one list are named before the rest is a count (single channel conversations, vault entries, windows…). */
 const NAMED_MAX = 3;
 /** The kinds no window lists whole — never cut (a count with no door opens nothing). */
-const UNCUT = Object.freeze(['keys', 'exits', 'windows']);
+const UNCUT = Object.freeze(['keys', 'exits', 'windows', 'signin']);
 /** The doors' own words for HOW a row admits → one spelling (browser-profiles says own / conversation / task / all,
  *  exit-reach session / group / everyone, window-reach session / self-open / group / everyone, the model conversation /
  *  group / everyone). */

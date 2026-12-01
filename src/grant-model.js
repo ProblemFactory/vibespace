@@ -104,8 +104,8 @@ const DOORS = Object.freeze(['browser-profile', 'automation-key-use', 'automatio
  *  space, no `#`) or `*`; or `*` alone. */
 const RESOURCE_SHAPES = Object.freeze({
   'browser-login': /^(?:\*|https?:\/\/(?:[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,20}|\[[0-9a-f:.]{2,45}\])(?::\d{1,5})?#(?:\*|[^\s#A-Z\u0000-\u001f\u007f]{1,160}))$/,
-  'vault-use': /^[a-z][a-z-]{0,30}:[^\s\u0000-\u001f\u007f]{1,330}#[\w.:-]{1,60}$/,
-  'sign-in-place': /^ssh$/,   // B-1bdf unit 1: the place kinds the sign-in notice knows (unit 1: the SSH keys alone)   // lane vault-use-grants: the Vault window's row id (src/vault-inventory.js refOf)
+  'vault-use': /^[a-z][a-z-]{0,30}:[^\s\u0000-\u001f\u007f]{1,330}#[\w.:-]{1,60}$/,   // lane vault-use-grants: the Vault window's row id (src/vault-inventory.js refOf)
+  'sign-in-place': /^ssh$/,   // B-1bdf unit 1: the place kinds the sign-in notice knows (unit 1: the SSH keys alone)
   'vault-job': /^[a-z][a-z-]{0,30}:[^\s\u0000-\u001f\u007f]{1,330}#[\w.:-]{1,60}$/,   // lane vault-job-road: the same row id as vault-use's
   'connection': /^cn-[0-9a-f]{12}$/,   // row B-2565: a declared connection's id (src/connection-model.js ID_RE — the store mints it)
 });
