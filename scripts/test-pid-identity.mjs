@@ -59,7 +59,8 @@ function table(PI, label) {
     ['no starttime (an older build)', v({ pid: 4242 }), 'unknown-identity'],
     ['no /proc, no ps', v({ pid: 4242, lstart: 'Tue Oct 7 01:00:00 2026' }, { procRoot: noproc, ps: () => ({ ran: false }) }), 'unknown'],
     ['no /proc, ps says same', v({ pid: 4242, lstart: 'Tue Oct  7 01:00:00 2026' }, { procRoot: noproc, ps: () => ({ ran: true, state: 'S', lstart: 'Tue Oct 7 01:00:00 2026' }) }), 'same'],
-    ['no /proc, ps says another start', v({ pid: 4242, lstart: 'Tue Oct 7 01:00:00 2026' }, { procRoot: noproc, ps: () => ({ ran: true, state: 'S', lstart: 'Wed Oct 8 02:00:00 2026' }) }), 'pid-recycled'],
+    ['no /proc, ps says another start (a text read the same way: C, UTC)', v({ pid: 4242, lstart: 'Tue Oct 7 01:00:00 2026', lform: 'u' }, { procRoot: noproc, ps: () => ({ ran: true, state: 'S', lstart: 'Wed Oct 8 02:00:00 2026' }) }), 'pid-recycled'],
+    ['no /proc, another text whose reader is unknown (B-0bd4 U1, L-mac)', v({ pid: 4242, lstart: 'Tue Oct 7 01:00:00 2026' }, { procRoot: noproc, ps: () => ({ ran: true, state: 'S', lstart: 'Wed Oct 8 02:00:00 2026' }) }), 'unknown'],
     ['no /proc, ps finds none', v({ pid: 4242, lstart: 'Tue Oct 7 01:00:00 2026' }, { procRoot: noproc, ps: () => ({ ran: true, lstart: null }) }), 'gone'],
     ['no /proc, a starttime-only record', v({ pid: 4242, starttime: 1000 }, { procRoot: noproc, ps: () => ({ ran: true, lstart: 'x' }) }), 'unknown'],
     ['aliveIdentity same / zombie / unknown', [PI.aliveIdentity({ pid: 4242, starttime: 1000 }, o), PI.aliveIdentity({ pid: 4343, starttime: 2000 }, o), PI.aliveIdentity({ pid: 4242 }, o)].join(), 'true,false,'],
@@ -502,11 +503,11 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   const TV = await PI.tokenVerdicts([{ pid: 11, token: 'u' + T1 }, { pid: 12, token: 'u' + T1 }, { pid: 13, token: 'p' + L15 }, { pid: 14, token: 'u' + T1 }, { pid: 15, token: 'p' + L16 }], { procfs: false, listing: async (o) => (o && o.own ? oMap : cMap) });
   ok(TV.join() === 'same,pid-recycled,same,gone,unknown', `the listings: u same · u another · an earlier release's p, equal read its way → SAME (still ours after the update) · not listed gone · a p that differs → unknown, never another (${TV.join(', ')})`);
   // …and one record at a time (tokenVerdict): the C/UTC read says 'u', the release's way reads the p birth again
-  const psBoth = (cmd, args, o) => ({ status: 0, error: null, stdout: (o && o.env && o.env.TZ === 'UTC0' ? T1 : L15) + '\n' });
+  const psBoth = (cmd, args, o) => ({ status: 0, error: null, stdout: (o && o.env && o.env.TZ === 'UTC0' && o.env.LANG === 'C' ? T1 : L15) + '\n' });
   const tvP = (tok) => PI.tokenVerdict(99999998, tok, '', { read: readSeq(errOf('ENOENT')), procfs: false, ps: psBoth });
   const TP = [tvP('p' + L15), tvP('p' + 'Mon Nov 30  15:04:51 2026'), tvP('p' + L16), tvP('u' + T1), tvP('u' + T2)];
   ok(TP.join() === 'same,same,unknown,same,pid-recycled', `tokenVerdict: a release-form p birth equal read its way → same (spaces folded); differing → unknown; u compared with u (${TP.join(', ')})`);
-  const nopSrc = editAnchor(src, "  if (String(token)[0] === 'p' && cur[0] === 'u') { const t = legacyLstartOf(pid, io); return t && t === String(token).slice(1).trim().replace(/\\s+/g, ' ') ? 'same' : 'unknown'; }   // r6855\n", '', 'src/proc-identity.js');
+  const nopSrc = editAnchor(src, "  if (String(token)[0] === 'p' && cur[0] === 'u') { const old = startTokenOf(pid, io, true).token; return old && old === 'p' + String(token).slice(1).trim().replace(/\\s+/g, ' ') ? 'same' : 'unknown'; }\n", '', 'src/proc-identity.js');
   fs.writeFileSync(path.join(tmp, 'proc-identity-no-release-p.js'), nopSrc);
   const NOP = require(path.join(tmp, 'proc-identity-no-release-p.js'));
   const tvNop = NOP.tokenVerdict(99999998, 'p' + L15, '', { read: readSeq(errOf('ENOENT')), procfs: false, ps: psBoth });

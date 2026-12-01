@@ -91,7 +91,7 @@
 "scripts/test-dir-slice-remote.mjs": 4,
 "scripts/test-discovery-spawn.mjs": 1,
 "scripts/test-exit-access-ui.mjs": 1,
-"scripts/test-exit-forensics-pins.mjs": 9,
+"scripts/test-exit-forensics-pins.mjs": 8,
 "scripts/test-exit-forensics.mjs": 17,
 "scripts/test-exit-run.mjs": 1,
 "scripts/test-fork-restore.mjs": 3,

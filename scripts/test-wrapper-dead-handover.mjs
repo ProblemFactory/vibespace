@@ -580,13 +580,20 @@ WD.section('㉑');
 {
   let calls = 0;
   const rows = new Map([[101, { stat: 'S', lstart: 'Mon Nov 23 05:00:00 2026' }], [102, { stat: 'Z', lstart: 'Mon Nov 23 05:00:01 2026' }], [103, { stat: 'S', lstart: 'Mon Nov 23 05:00:02 2026' }]]);
-  const asks = [{ pid: 101, token: 'pMon Nov 23  05:00:00 2026' }, { pid: 102, token: 'pMon Nov 23 05:00:01 2026' }, { pid: 103, token: 'pTue Nov 24 05:00:02 2026' }, { pid: 104, token: 'pMon Nov 23 05:00:03 2026' }, { pid: 101, token: 'l12345' }, { pid: 105, token: '' }];
+  const asks = [{ pid: 101, token: 'uMon Nov 23  05:00:00 2026' }, { pid: 102, token: 'uMon Nov 23 05:00:01 2026' }, { pid: 103, token: 'uTue Nov 24 05:00:02 2026' }, { pid: 104, token: 'uMon Nov 23 05:00:03 2026' }, { pid: 101, token: 'l12345' }, { pid: 105, token: '' }];   // B-0bd4 U1: the births read in the C locale and UTC ('u'), as every writer records them now
   const answered = await PI.tokenVerdicts(asks, { procfs: false, listing: async () => { calls++; return rows; } });
   const failed = await PI.tokenVerdicts(asks, { procfs: false, listing: async () => null });
   const threw = await PI.tokenVerdicts(asks, { procfs: false, listing: async () => { throw new Error('ps did not answer'); } });
   const red = await RED_VERDICTS.tokenVerdicts(asks, { procfs: false, listing: async () => null });
   ok(J(answered) === J(['same', 'zombie', 'pid-recycled', 'gone', 'unknown', 'unknown-identity']) && calls === 1,
     'a listing that answered: the same start = same, Z = zombie, another start = recycled, not listed = GONE, a procfs birth = unknown here, no birth = unknown-identity — ONE listing for all six', { answered, calls });
+  // B-0bd4 U1 (主开发 r6855, THE UPDATE ITSELF): an EARLIER release's 'p' birth (read in its reader's own locale and zone) is compared with
+  // ONE listing read that same way — equal = the same process (still ours after the update); a start that differs = unknown, never recycled
+  let ownCalls = 0;
+  const pAsks = [{ pid: 101, token: 'pMon Nov 23  05:00:00 2026' }, { pid: 103, token: 'pTue Nov 24 05:00:02 2026' }, { pid: 104, token: 'pMon Nov 23 05:00:03 2026' }];
+  const pAns = await PI.tokenVerdicts(pAsks, { procfs: false, listing: async (o) => { if (o && o.own) ownCalls++; return rows; } });
+  ok(J(pAns) === J(['same', 'unknown', 'gone']) && ownCalls === 1,
+    "an earlier release's 'p' births: ONE listing read their way — the same start = same (still ours after the update), another = unknown (never recycled), not listed = gone", { pAns, ownCalls });
   ok(failed.every((v) => v === 'unknown' || v === 'unknown-identity') && threw.every((v) => v === 'unknown' || v === 'unknown-identity'),
     'a listing that failed or passed its bound (no answer) or threw: every verdict UNKNOWN — never «gone» (a living CLI is never called gone because ps did not answer)', { failed, threw });
   ok(red.includes('gone'), 'RED: a copy that reads a failed listing as an answer calls the records gone', { red });

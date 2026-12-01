@@ -88,13 +88,15 @@ let _procfs = null;   // B-f64b: Linux's procfs, read once (a platform fact)
  *  read of a birth runs in the C locale and UTC, whatever the reader's own env, so the writer and the checker read the SAME text —
  *  token 'u'. Only these names, never this process's env. An older 'p' text was read in its writer's locale and zone: unknown. */
 function psBirthEnv() { return { PATH: process.env.PATH || '/usr/bin:/bin', LC_ALL: 'C', LANG: 'C', TZ: 'UTC0' }; }
+/** B-0bd4 U1 (r6855): the release's way to read an older 'p' birth — THIS reader's own locale and zone, by name (never its whole env) */
+function psOwnEnv() { const e = { PATH: process.env.PATH || '/usr/bin:/bin' }; for (const k of ['LANG', 'LC_ALL', 'LC_TIME', 'TZ']) if (process.env[k]) e[k] = process.env[k]; return e; }
 const BIRTH_RETRY_MS = 10;
 function birthPause(ms) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { } }
 /** B-0bd4 U1 (line 8 (b)): a birth read → { token, unread }. «Unread» is NOT «gone»: the kernel answered nothing NOW (a full file
  *  table, a refused or failed read, a ps that could not start) for a process that may live — read again twice, 10 ms apart, then said
  *  (a writer records no birth and says why; a checker answers unknown). Gone = /proc has no such pid (ENOENT / ESRCH) or ps found none. */
-function startTokenOf(pid, io) {   // io = { read, ps, procfs } — a suite's stand-ins (the file read, the ps run, the platform fact)
-  const read = (io && io.read) || ((f) => fs.readFileSync(f, 'utf-8')), runPs = (io && io.ps) || spawnSync;
+function startTokenOf(pid, io, own) {   // io = { read, ps, procfs } — a suite's stand-ins; own = read ps the release's way ('p', r6855)
+  const read = (io && io.read) || ((f) => fs.readFileSync(f, 'utf-8'));
   for (let i = 0; i < 3; i++) {
     let code = '';
     try {
@@ -111,9 +113,10 @@ function startTokenOf(pid, io) {   // io = { read, ps, procfs } — a suite's st
   if (io && typeof io.procfs === 'boolean' ? io.procfs : _procfs) return { token: '', unread: false };   // B-f64b: on Linux's procfs its silence is the answer (gone) — ps reads the same /proc
   for (let i = 0; i < 2; i++) {
     try {
-      const r = runPs('ps', ['-p', String(pid), '-o', 'lstart='], { encoding: 'utf-8', timeout: 3000, env: psBirthEnv() });   // B-f64b cure: never unbounded (macOS / BSD)
+      const o = { encoding: 'utf-8', timeout: 3000, env: own ? psOwnEnv() : psBirthEnv() };
+      const r = io && io.ps ? io.ps('ps', ['-p', String(pid), '-o', 'lstart='], o) : spawnSync('ps', ['-p', String(pid), '-o', 'lstart='], o);   // B-f64b cure: never unbounded (macOS / BSD)
       const s = String(r.stdout || '').trim().replace(/\s+/g, ' ');
-      if (s) return { token: 'u' + s, unread: false };
+      if (s) return { token: (own ? 'p' : 'u') + s, unread: false };
       if (!r.error && r.status === 1) return { token: '', unread: false };   // ps found no such pid: gone
       if (!(r.error && r.error.code === 'EAGAIN')) break;   // a ps that could not fork is tried once more; any other failure is said
     } catch { break; }
@@ -121,22 +124,14 @@ function startTokenOf(pid, io) {   // io = { read, ps, procfs } — a suite's st
   return { token: '', unread: true };
 }
 function startToken(pid) { return startTokenOf(pid).token; }
-/** B-0bd4 U1 (主开发 r6855, THE UPDATE ITSELF): an EARLIER release recorded 'p' + `ps -o lstart=` read in ITS reader's own locale and
- *  zone — read again that way (this reader's own env), its spaces folded: equal ⇒ the same process (still ours after the update);
- *  a text that differs is unknown, never another process (L-mac) */
-function legacyLstartOf(pid, io) {
-  try { const r = ((io && io.ps) || spawnSync)('ps', ['-p', String(pid), '-o', 'lstart='], { encoding: 'utf-8', timeout: 3000 }); return String(r.stdout || '').trim().replace(/\s+/g, ' '); } catch { return ''; }
-}
-/** This box's boot id ('' with no procfs) — recorded beside a token: a reboot ends every process a record names. */
-function bootToken() { try { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf-8').trim(); } catch { return ''; } }
-/** A RECORDED birth (startToken's form) against the pid now → same | zombie | pid-recycled | gone | unknown-identity
- *  (no birth recorded) | unknown (the recorded rung is not readable here). Only `same` may be signalled. */
 function tokenVerdict(pid, token, bootId, io) {
   if (!(Number(pid) > 1) || !token) return 'unknown-identity';
   if (bootId) { const b = bootToken(); if (b && b !== bootId) return 'gone'; }
   const read = startTokenOf(pid, io), cur = read.token;
   if (!cur) return read.unread ? 'unknown' : 'gone';   // B-0bd4 U1: an unread birth is never «gone»
-  if (String(token)[0] === 'p' && cur[0] === 'u') { const t = legacyLstartOf(pid, io); return t && t === String(token).slice(1).trim().replace(/\s+/g, ' ') ? 'same' : 'unknown'; }   // r6855
+  // B-0bd4 U1 (主开发 r6855, THE UPDATE ITSELF): an EARLIER release recorded 'p' + `ps -o lstart=` in ITS reader's own locale and zone —
+  // read again that way (this reader's own env): equal ⇒ the same process (still ours after the update); differing ⇒ unknown, never another
+  if (String(token)[0] === 'p' && cur[0] === 'u') { const old = startTokenOf(pid, io, true).token; return old && old === 'p' + String(token).slice(1).trim().replace(/\s+/g, ' ') ? 'same' : 'unknown'; }
   if (cur[0] !== String(token)[0]) return 'unknown';
   if (cur !== String(token)) return 'pid-recycled';
   try { const st = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8'); if (st[st.lastIndexOf(')') + 2] === 'Z') return 'zombie'; } catch { }

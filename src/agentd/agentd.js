@@ -1281,11 +1281,10 @@ fs.writeFileSync(path.join(STATE, 'agentd.pid'), String(process.pid));
 machineProbes.armSandboxCheck();   // lane lg-providers (主开发 r6246 (A) / r6325): the command-sandbox check runs only in an agent started as one — never on a suite's or a lane's temp home (the rule reads this process's own home)
 // B-0bd4 U1 (主开发 r6740): the agent's OWN birth beside its pid file — the pid, its start by the one road, the boot identity — written by
 // the agent itself at its start (the pid file keeps its bare number: its readers parse a number). Whoever ends an agent by its pid
-// proves it by this record, or leaves it to the reaper. Written whole (a side name, then the rename)
+// proves it by this record, or leaves it to the reaper. Written whole, through the device's one durable door (DFILE)
 try {
   const born = PI.birthOf(process.pid), bf = path.join(STATE, 'agentd.birth');
-  fs.writeFileSync(bf + '.' + process.pid + '.tmp', JSON.stringify({ pid: process.pid, start: born.token, boot: PI.bootToken(), ...(born.unread ? { birth: 'unread' } : {}) }));
-  fs.renameSync(bf + '.' + process.pid + '.tmp', bf);
+  DFILE.writeDurable({ fs, file: bf, tmp: bf + '.' + process.pid + '.tmp', data: JSON.stringify({ pid: process.pid, start: born.token, boot: PI.bootToken(), ...(born.unread ? { birth: 'unread' } : {}) }), mode: 0o600, log });   // the device's one door for its records
 } catch (e) { log('the agent\'s own birth record could not be written (' + (e && e.message) + ') — it is ended by its own road only'); }
 // TOFU (design q-042 D2): the first start of an install pins the release keys shipped IN this bundle
 if (!fs.existsSync(TRUST_FILE) && RK.RELEASE_KEYS.length) { try { pinTrust(RK.RELEASE_KEYS, 'bundle'); log(`release keys pinned: ${RK.RELEASE_KEYS.map((k) => k.keyId).join(', ')} (the first start of this install)`); } catch (e) { log(`release keys NOT pinned: ${e.message}`); } }

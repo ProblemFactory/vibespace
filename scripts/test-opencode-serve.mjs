@@ -341,7 +341,12 @@ console.log('— ④ locator / keeper');
   // ── the RUNAWAY guard: sustained CPU / RSS blowout stops + parks + notifies
   const dir8 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-loc-'));
   const mock8 = await startMockServe();
-  fs.writeFileSync(path.join(dir8, 'opencode-serve.json'), JSON.stringify({ port: mock8.port, pid: 999000001, startedAt: Date.now(), cwd: path.join(dir8, 'opencode-serve', 'cwd') }));
+  // B-0bd4 U1: the record names a REAL process with its BIRTH (a record with none is never signalled — the leg after this one); killPid stays
+  // a stand-in, so the process lives to be ended by its own handle at the end
+  const PI8 = require(path.join(REPO, 'src/proc-identity.js'));
+  const run8 = spawn('sleep', ['300'], { stdio: 'ignore' }); children.add(run8.pid);
+  for (let i = 0; i < 40 && !PI8.startToken(run8.pid); i++) await sleep(25);
+  fs.writeFileSync(path.join(dir8, 'opencode-serve.json'), JSON.stringify({ port: mock8.port, pid: run8.pid, start: PI8.startToken(run8.pid), bootId: PI8.bootToken(), startedAt: Date.now(), cwd: path.join(dir8, 'opencode-serve', 'cwd') }));
   let t8 = 1_000_000, proc8 = { cpuTicks: 0, memBytes: 300 * 2 ** 20, memMetric: 'pss', rssBytes: 320 * 2 ** 20 }, killed8 = 0;
   const tele8 = [], errs8 = [], states8 = [];
   const loc8 = serve.createServeLocator({
@@ -367,6 +372,21 @@ console.log('— ④ locator / keeper');
   t8 += 31 * 60000;
   ok('…and after the hour it tries exactly once more (the record is gone, so it takes the spawn rung)', (await loc8.client({ budgetMs: 500 })) === null && loc8.state().parked === false && /must not spawn/.test(loc8.state().lastError || ''), loc8.state());
   loc8.stop(); await mock8.close();
+  try { run8.kill('SIGKILL'); } catch { }
+  // B-0bd4 U1: THE SAME RUNAWAY WITH NO RECORDED BIRTH is never signalled: parked by name «NOT stopped», its record KEPT, no second serve
+  {
+    const dir9 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-loc-'));
+    const mock9 = await startMockServe();
+    fs.writeFileSync(path.join(dir9, 'opencode-serve.json'), JSON.stringify({ port: mock9.port, pid: 999000002, startedAt: Date.now(), cwd: path.join(dir9, 'opencode-serve', 'cwd') }));
+    let t9 = 1_000_000, p9 = { cpuTicks: 0, memBytes: 300 * 2 ** 20, memMetric: 'pss', rssBytes: 320 * 2 ** 20 }, killed9 = 0;
+    const loc9 = serve.createServeLocator({ dataDir: dir9, command: 'opencode', log: { warn() { }, log() { }, error() { } }, spawnImpl: () => { throw new Error('must not spawn'); }, now: () => t9, guardSampleMs: 0, readProc: () => p9, killPid: () => { killed9++; } });
+    await loc9.client({ budgetMs: 3000 });
+    for (let i = 0; i < 7; i++) { t9 += 60000; p9 = { cpuTicks: p9.cpuTicks + 165 * 60, memBytes: 300 * 2 ** 20, memMetric: 'pss', rssBytes: 320 * 2 ** 20 }; loc9._sampleGuard(); }
+    const st9 = loc9.state();
+    ok('a runaway whose record holds NO birth is never signalled: parked by name «NOT stopped», its record kept (no second serve beside it)',
+      st9.parked === true && st9.parkedKind === 'runaway' && killed9 === 0 && /was NOT stopped: its record holds no birth/.test(String(st9.lastError || '')) && fs.existsSync(path.join(dir9, 'opencode-serve.json')), st9);
+    loc9.stop(); await mock9.close();
+  }
   // the RSS bound trips at once (no sustain window)
   const dir9 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-loc-'));
   const mock9 = await startMockServe();

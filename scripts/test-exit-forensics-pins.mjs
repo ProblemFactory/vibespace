@@ -120,7 +120,6 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
   const KILL_DOORS = {
     'src/ws-handler.js': [2, 'actor terminate: the ws kill case — every client door is App.killSession'],
     'src/server/vault-run-door.js': [3, 'vibespace-vault run (lane vault-run-door; declared by lane vault-manual-and-lock): its OWN child\'s process group (SIGTERM, SIGKILL after the grace — a timeout, a lock, the caller gone, the run\'s end) with the child handle as its fallback, and a stray carrying the run\'s mark found by a fresh /proc scan — never a pid read from a file'],
-    'src/adapters/claude-code.js': [1, "actor interrupt: the Stop's SIGINT fallback"],
     'src/server/sysinfo-wiring.js': [1, 'actor user-signal: the System panel'],
     'src/server/hub-port.js': [1, 'not a conversation: the hub\'s OWN end (endSelf: process.kill(process.pid, \'SIGTERM\') — its normal shutdown, the stores flushed), the ONE site of every end the separation\'s port module makes (a bad start, no interface within the re-join bound, a refused join)'],
     'src/routes/sessions.js': [1, 'actor user-kill: /api/kill-pid'],
@@ -138,7 +137,7 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
     'src/hosts.js': [1, 'device: an install child on a timeout'],
     'src/server/cli-usage-door.js': [1, "not respawned: the Re-check usage read's OWN `agy -p /usage` child (lane antigravity-card-fixes; int332 seam — the lane forked before this census's row set), SIGKILL at the read's timeout — a bounded one-shot a person pressed for; its exit is the read's answer (a named refusal), never a session's"],
     'src/server/cli-models-door.js': [2, "not respawned: the models listing's OWN `agy models` child, the leader of its own process group (lane agy-models-report, rounds 2–3) — its group SIGKILLed before the leader's exit is seen (the 20 s timeout, the 64 KiB cap), and after it only on proof a member of ours is alive (the number not reused; the pipe held or a /proc member started since the child); a bounded one-shot a person's opening / press asked for; its exit is the listing's verdict, no session"],
-    'src/opencode-serve.js': [5, 'not respawned: OpenCode serve (backend ≠ claude)'],
+    'src/opencode-serve.js': [4, 'not respawned: OpenCode serve (backend ≠ claude) — B-0bd4 U1: its birth-less rung retired (one call fewer)'],
     'src/desktop-serve.js': [3, 'not a conversation: desktop apps'],
     'src/device-mount.js': [2, 'not a conversation: rclone mounts — its own rclone daemon (B-323e, lane bl-machines-b: the unmount pair and the held files\' open now ride the starter, which ends them at their bound)'],
     'src/mounts.js': [2, 'not a conversation: mounts — the token reader, a pending start\'s child (B-e783: the daemons\' own kills go through PI.signalIdentity, src/proc-identity.js — a recycled pid is never signalled; B-91aa: a hung health probe\'s `ls` is the starter\'s child, killed there — src/server/child-starter-proc.js; B-323e: the cache count and machine-mounts\' ls / realpath children are the starter\'s too)'],
