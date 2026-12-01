@@ -29,6 +29,7 @@ const STORES = Object.freeze({
   'session-meta.read': row('read', 'session-meta/<sock>', 'src/server/session-stdout.js'),
   'pool-pin.write': row('write', 'pool-pins/<pool>/<sock>', 'src/pool-pin-record.js', ['write']),   // lane lg-group-parents B-526c unit 2: the person's pin, before its answer
   'pool-pin.read': row('read', 'pool-pins/<pool>', 'src/pool-pin-record.js'),
+  'pool-marks.write': row('write', 'pool-marks', 'src/server/pool-marks.js', ['setMark', 'dropPool']),   // B-4373 unit B (主开发 r6902): the member-bound pool's mark, its ONE home — through the store writer
   'session-status.write': row('write', 'session-status', 'src/session-status.js', ['_save']),   // through the store writer (lane hub-loop-stalls commit 2)
   'reset-claims.write': row('write', 'usage-reset-claims', 'src/usage-reset-claim.js', ['save']),   // through the store writer (lane account-reset-door K2)
   'usage-cache.write': row('write', 'usage-cache.json', 'src/usage-routes.js', ['writeUsageCache']),   // through the store writer (B-360d part 3 U2)

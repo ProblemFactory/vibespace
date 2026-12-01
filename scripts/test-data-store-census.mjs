@@ -97,6 +97,7 @@ const ROWS = Object.freeze([
   { store: 'job-secrets.leftover.json', module: 'src/server/job-secrets-door.js', read: ['let a = SR.storeAnswer(read, { valid: REC_VALID });'], verdict: U, why: 'held: the leftover record kept' },
   { store: 'layouts.json', module: 'src/routes/persistence.js', read: ['const layoutsHold = SH.create({'], verdict: U, why: 'store-hold' },
   { store: 'bookmarks.json', module: 'src/routes/persistence.js', read: ['const bookmarksHold = SH.create({'], verdict: U, why: 'store-hold' },
+  { store: 'pool-marks.json', module: 'src/server/pool-marks.js', read: ['  const hold = SH.create({'], verdict: U, why: 'store-hold (B-4373 unit B, 主开发 r6902: the member-bound pool\'s mark, its ONE home — a held read refuses the resume by name)' },
   { store: 'custom-themes.json', module: 'src/routes/persistence.js', read: ['const themesHold = SH.create({'], verdict: U, why: 'store-hold' },
   { store: 'user-state.json', module: 'src/routes/persistence.js', read: ['const userStateHold = SH.create({'], verdict: U, why: 'store-hold (the conversation list)' },
   { store: 'settings.json', module: 'src/routes/persistence.js', read: ['const settingsHold = SH.create({'], verdict: U, why: 'store-hold' },

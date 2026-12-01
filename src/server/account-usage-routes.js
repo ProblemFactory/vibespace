@@ -1170,6 +1170,8 @@ const usageDoor = require('./cli-usage-door.js').createCliUsageDoor({
 // …and its SECOND caller (lane agy-wall-signal, the owner's ruling «A» 2026-11-02): a usage wall an account's conversation
 // names is written as a reading and fires ONE read of that account through this same door (src/server/stream-wall.js —
 // once per account per wall, judge-gated, never a timer; only where the descriptor declares `onDemand.onWallSignal`)
+// B-4373 unit B (主开发 r6902): THE POOL MARK's ONE HOME — the member-bound pool's «in pool X», keyed by the harness and the conversation's id
+require('./pool-marks.js').configure({ dataDir: path.join(rootDir, 'data') });
 require('./stream-wall.js').configure({ harnessOf: (id) => { try { return require('../harnesses').get(id); } catch { return null; } },
   cacheDir: path.join(rootDir, 'data', 'usage-cache'), door: usageDoor,
   // the wrapper's own sidecar (server.js BUFFERS_DIR/<webui id>.json): its agy `init.model` — the wall's model for a wrapper
