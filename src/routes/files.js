@@ -991,7 +991,7 @@ router.post('/api/paste-image', async (req, res) => {
             } catch { }
             if (Date.now() - pollStart < pollFor) return void setTimeout(poll, 200);
             if (retriesLeft > 0 && req.app.locals.refreshXEnv) {
-              req.app.locals.refreshXEnv();
+              await req.app.locals.refreshXEnv();
               return attempt(retriesLeft - 1);
             }
             const why = clipboardWhy(last, clipEnv.DISPLAY);

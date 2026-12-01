@@ -1576,7 +1576,7 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
   dataFolder.arm(); // B-8797: the data folder's look, 30 s on (an unref'd timer: the mount table only — never the start's path)
   memSampler.start(); // the jobs (1.5 s), the apps (2.5 s) and the engine distribution (4 s) are armed in the listen step's LAST turn (below, B-cd4b: they never run before the step has ended, however many conversations) · lane engine-distribution: the fleet's engine plugin (fleet.json browserEngine) — ONE async job, never on the boot path // Background Work engine: adopt-first, never blocks boot; Layer 0 apps: a rebuilt machine's apps put back (the replay marker hit = nothing)
   console.log(`  dtach: ${DTACH_CMD}, node: ${NODE_CMD}, claude: ${CLAUDE_CMD}, codex: ${CODEX_CMD}`);
-  if (process.platform === 'linux') console.log(`  X display: ${X_ENV.DISPLAY || '(none)'}${X_ENV.XAUTHORITY ? ' (xauth: ' + X_ENV.XAUTHORITY + ')' : ''} — clipboard image paste ${X_ENV.probed ? 'ready' : 'UNAVAILABLE (no working X display found)'}`);
+  if (process.platform === 'linux') console.log(X_ENV.landed && !X_ENV.landed() ? '  X display: probing (src/x-env.js says its verdict in its own line when the probe lands)' : `  X display: ${X_ENV.DISPLAY || '(none)'}${X_ENV.XAUTHORITY ? ' (xauth: ' + X_ENV.XAUTHORITY + ')' : ''} — clipboard image paste ${X_ENV.probed ? 'ready' : 'UNAVAILABLE (no working X display found)'}`);
 
   // Local sessions run through the device daemon (machine #0) — GRADUATED,
   // no flag. Started here, but the boot restore below does NOT wait for it:

@@ -49,75 +49,17 @@ function create({ rootDir, CLAUDE_CMD_RAW, CODEX_CMD_RAW, resolveCmd,
   getTelemetry = () => null, getPlugins = () => null, getHeldPtyIds = () => [], serverSetting = () => undefined }) {
   const USAGE_CACHE_DIR = path.join(rootDir, 'data', 'usage-cache');
 // ── X display detection (Linux clipboard / xclip) ──
-// The inherited DISPLAY is unreliable: the server is often (re)started from
-// shells with a stale value (e.g. :99 with no X server behind it), and under
-// XWayland the display also needs the compositor's XAUTHORITY cookie — without
-// it even the right display number fails. Probe candidates at startup and use
-// the first {DISPLAY, XAUTHORITY} pair that actually answers; this env is used
-// for the server's own xclip calls AND injected into spawned sessions (the CLI
-// reads the clipboard itself on Ctrl+V).
-function detectXDisplay() {
-  if (process.platform !== 'linux') return { DISPLAY: process.env.DISPLAY || '', XAUTHORITY: process.env.XAUTHORITY || '' };
-  const displays = [];
-  if (process.env.DISPLAY) displays.push(process.env.DISPLAY);
-  try {
-    for (const f of fs.readdirSync('/tmp/.X11-unix')) {
-      if (/^X\d+$/.test(f)) { const d = ':' + f.slice(1); if (!displays.includes(d)) displays.push(d); }
-    }
-  } catch {}
-  const xauths = [];
-  if (process.env.XAUTHORITY) xauths.push(process.env.XAUTHORITY);
-  try {
-    const rd = `/run/user/${process.getuid()}`;
-    for (const f of fs.readdirSync(rd)) {
-      // .mutter-Xwaylandauth.XXXXXX, Xauthority, xauth_XXXXXX (sddm), …
-      // NOTE: "Xwaylandauth" does NOT contain the substring "xauth" — match "auth"
-      if (/auth/i.test(f)) xauths.push(path.join(rd, f));
-    }
-  } catch {}
-  xauths.push(path.join(os.homedir(), '.Xauthority'));
-  const xauthCandidates = ['', ...xauths.filter((p, i, a) => p && a.indexOf(p) === i && fs.existsSync(p))];
-  const xsetCmd = resolveCmd('xset');
-  for (const d of displays) {
-    for (const xa of xauthCandidates) {
-      try {
-        execFileSync(xsetCmd, ['q'], {
-          env: { ...process.env, DISPLAY: d, ...(xa ? { XAUTHORITY: xa } : {}) },
-          timeout: 1500, stdio: 'ignore',
-        });
-        return stabilizeXAuth({ DISPLAY: d, XAUTHORITY: xa, probed: true });
-      } catch {}
-    }
-  }
-  return { DISPLAY: process.env.DISPLAY || '', XAUTHORITY: process.env.XAUTHORITY || '', probed: false }; // best effort
-}
-// Compositor restarts mint a NEW per-instance cookie file
-// (.mutter-Xwaylandauth.XXXXXX) while every already-running session keeps the
-// OLD path in its env — the clipboard silently dies for all of them (real
-// incident 2026-07-09: an Xwayland restart at 18:42 broke image paste in 11
-// live sessions at once). Stabilize: merge the working cookie into
-// ~/.Xauthority and hand THAT path to sessions — processes re-open the auth
-// file on every X request, so after a future rotation one refreshXEnv() merge
-// heals everything, old sessions included, without respawns.
-function stabilizeXAuth(found) {
-  if (!found.probed || !found.XAUTHORITY) return found;
-  const home = path.join(os.homedir(), '.Xauthority');
-  if (found.XAUTHORITY === home) return found;
-  try {
-    execFileSync(resolveCmd('xauth'), ['merge', found.XAUTHORITY], {
-      env: { ...process.env, XAUTHORITY: home }, timeout: 3000, stdio: 'ignore',
-    });
-    // switch to the stable path only if it actually answers
-    execFileSync(resolveCmd('xset'), ['q'], {
-      env: { ...process.env, DISPLAY: found.DISPLAY, XAUTHORITY: home }, timeout: 1500, stdio: 'ignore',
-    });
-    return { ...found, XAUTHORITY: home };
-  } catch { return found; }
-}
-// ONE mutable object — ws-handler and app.locals hold references to it, so a
-// refresh propagates everywhere (new spawns + the paste route) without rewiring.
-const X_ENV = detectXDisplay();
-function refreshXEnv() { Object.assign(X_ENV, detectXDisplay()); return X_ENV; }
+// THE PROBE LIVES IN src/x-env.js (主开发 r7294 / r7303, lane hub-loop-stalls): never on the hub's loop — no synchronous child, ONE
+// deadline for the whole probe, a socket nobody listens on costs no child, every child through the hub's starter with its service
+// env plus DISPLAY / XAUTHORITY. X_ENV stays the ONE mutable object (ws-handler and app.locals hold references to it, so a refresh
+// propagates everywhere — new spawns + the paste route — without rewiring); it holds the inherited pair until the first probe lands,
+// and a local conversation's start awaits that landing (X_ENV.ready(), src/ws-create.js). refreshXEnv() answers a promise: one
+// probe at a time. A suite's own resolveCmd (a stand-in) still names the tools; the hub's own (cli-cmd's SYNCHRONOUS lookup) is
+// never asked here — the probe takes its async twin (the starter's which).
+const XE = require('../x-env.js').createXEnv(resolveCmd && resolveCmd !== require('./cli-cmd.js').resolveCmd ? { resolveTool: async (name) => resolveCmd(name) } : {});
+const X_ENV = XE.X_ENV;
+function refreshXEnv() { return XE.refresh(); }
+const detectXDisplay = XE.detect, stabilizeXAuth = XE.stabilize;   // promises now; their names kept on the export line
 const CLAUDE_CMD = CLAUDE_CMD_RAW.startsWith('/') ? CLAUDE_CMD_RAW : resolveCmd(CLAUDE_CMD_RAW);
 const CODEX_CMD = CODEX_CMD_RAW.startsWith('/') ? CODEX_CMD_RAW : resolveCmd(CODEX_CMD_RAW);
 // codex 0.153 thread/read fallback (B-21e4 item 5): the codex store's warmTranscript may run ONE

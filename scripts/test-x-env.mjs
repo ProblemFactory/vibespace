@@ -1,0 +1,226 @@
+#!/usr/bin/env node
+// THE DISPLAY PROBE NEVER HOLDS THE HUB's LOOP (主开发 r7294 / r7303, lane hub-loop-stalls) — src/x-env.js over the hub's REAL
+// starter (src/server/child-starter.js) with STAND-IN programs for xset and xauth (sh scripts in this suite's own scratch bin,
+// each call appended to a log), a socket folder of its own (sockets this suite binds itself: dead ones left by a child it ends,
+// live ones it listens on), its own home and sign-in folder. No real display; no fixed path under the temp folder.
+//  ① many dead sockets and none alive: NO child is started, and the loop's longest turn while the probe runs is judged against
+//     the release's synchronous probe over the same folder in the same run. RED: the release's form holds the loop
+//  ② displays that accept and never reply: the probe ends at its ONE deadline, the loop never held; its journal line names them
+//     and says no sign-in file's bytes. RED: a deadline per pair outlives the one deadline
+//  ③ the first replying pair wins (the second display with the second sign-in file) and the merge runs as before: X_ENV holds the
+//     stable ~/.Xauthority. RED: a probe that skips the merge
+//  ④ a start before the first landing: X_ENV holds the inherited pair until then, ready() settles with the probed pair — or, with
+//     a hung display, at the deadline with the fallback; src/ws-create.js's local start awaits it (an anchor). RED: a start
+//     without the wait reads the inherited pair; a ws-create without its line is named
+//  ⑤ two refreshes at once are ONE probe. RED: a refresh that starts its own
+//  ⑥ NO CHILD FROM THE HUB, EVER: a starter on its old direct road is never asked — the fallback pair, said ONCE, the next refresh
+//     tries again. RED: a probe that asks the starter on that road
+//  ⑦ the named lines: files.js awaits the refresh; server.js's start line says «probing» before the landing; cli-env wires x-env
+import fs from 'node:fs';
+import path from 'node:path';
+import net from 'node:net';
+import { spawn, execFileSync } from 'node:child_process';
+import { performance } from 'node:perf_hooks';
+import { createRequire } from 'node:module';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+import { endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only through what proves it its own
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const { ok, report } = checker();
+const M = mutantCopies('x-env', REPO);
+const XE = require(path.join(REPO, 'src/x-env.js'));
+const SRC = fs.readFileSync(path.join(REPO, 'src/x-env.js'), 'utf8');
+const { createChildStarter } = require(path.join(REPO, 'src/server/child-starter.js'));
+const quiet = { log() { }, warn() { }, error() { } };
+const ROOT = scratch('x-env');
+fs.rmSync(ROOT, { recursive: true, force: true });
+fs.mkdirSync(ROOT, { recursive: true });
+const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN);
+const LOG = path.join(ROOT, 'calls.log');
+const servers = [];
+const S = createChildStarter({ log: quiet });   // the hub's own starter road, a starter of this suite's
+function cleanup() { for (const s of servers) { try { s.close(); } catch { } } try { S.closePipe(); } catch { } fs.rmSync(ROOT, { recursive: true, force: true }); }
+process.on('exit', cleanup);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const COOKIE = 'COOKIE-BYTES-NEVER-SAID';
+
+/** a world: its socket folder, sign-in folder, home; the stand-ins answer the pairs in `reply` and sleep on the displays in `hang` */
+let worldN = 0;
+function world({ reply = [], hang = [] } = {}) {
+  const w = path.join(ROOT, 'w' + (++worldN));
+  const x = { dir: w, sock: path.join(w, 'x11'), auth: path.join(w, 'run'), home: path.join(w, 'home') };
+  for (const d of [x.sock, x.auth, x.home]) fs.mkdirSync(d, { recursive: true });
+  const pairs = reply.map(([d, a]) => `"${d}|${a}") exit 0 ;;`).join('\n  ');
+  const hung = hang.length ? `case "$DISPLAY" in ${hang.map((d) => `"${d}"`).join('|')}) exec sleep 30 ;; esac` : '';
+  fs.writeFileSync(path.join(BIN, `xset-${worldN}`), `#!/bin/sh\necho "xset $* D=$DISPLAY A=$XAUTHORITY" >> "${LOG}.${worldN}"\ncase "$DISPLAY|$XAUTHORITY" in\n  ${pairs || '"never|never") exit 0 ;;'}\nesac\n${hung}\nexit 1\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(BIN, `xauth-${worldN}`), `#!/bin/sh\necho "xauth $* A=$XAUTHORITY" >> "${LOG}.${worldN}"\nexit 0\n`, { mode: 0o755 });
+  const n = worldN;
+  x.calls = () => { try { return fs.readFileSync(`${LOG}.${n}`, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+  x.tool = (name) => Promise.resolve(path.join(BIN, `${name}-${n}`));
+  x.xset = path.join(BIN, `xset-${n}`);
+  return x;
+}
+/** a socket that accepts and never replies (this suite listens on it) */
+async function live(x, num) {
+  const srv = net.createServer(() => { /* accepts; says nothing */ });
+  await new Promise((r, j) => { srv.once('error', j); srv.listen(path.join(x.sock, 'X' + num), r); });
+  servers.push(srv);
+  return srv;
+}
+/** sockets nobody listens on: a child of this suite binds them and is ended by its own handle — the files stay, no listener */
+async function dead(x, nums) {
+  const c = spawn(process.execPath, ['-e', `const net = require('net'); let n = 0; const want = ${JSON.stringify(nums.map((k) => path.join(x.sock, 'X' + k)))}; for (const p of want) net.createServer().listen(p, () => { if (++n === want.length) process.stdout.write('ready\\n'); }); setInterval(() => { }, 1000);`], { stdio: ['ignore', 'pipe', 'ignore'] });
+  await new Promise((resolve) => { c.stdout.on('data', (b) => { if (String(b).includes('ready')) resolve(); }); c.on('exit', resolve); });
+  const gone = new Promise((r) => c.on('exit', r));
+  endChild(c, 'SIGKILL');
+  await gone;
+}
+/** the loop's longest turn while `fn` runs (a 2 ms ticker; the gap between two ticks) */
+async function longestTurn(fn) {
+  let last = performance.now(), max = 0;
+  const iv = setInterval(() => { const t = performance.now(); max = Math.max(max, t - last); last = t; }, 2);
+  const out = await fn();
+  clearInterval(iv); max = Math.max(max, performance.now() - last);
+  return { out, max };
+}
+const mk = (x, o = {}, Mod = XE) => Mod.createXEnv({ platform: 'linux', inherited: { DISPLAY: '', XAUTHORITY: '' }, socketDir: x.sock, authDirs: () => [x.auth], home: () => x.home, resolveTool: x.tool, starter: () => S, log: quiet, ...o });
+/** THE RELEASE's SYNCHRONOUS PROBE (src/server/cli-env.js detectXDisplay at 2.369.428, its loop kept as the RED): xset q per display
+ *  × candidate, each a synchronous child — the same folder, the same candidates, the same stand-in */
+function releaseProbe(x, candidates) {
+  const displays = [];
+  for (const f of fs.readdirSync(x.sock)) if (/^X\d+$/.test(f)) displays.push(':' + f.slice(1));
+  for (const d of displays) for (const xa of candidates) {
+    try { execFileSync(x.xset, ['q'], { env: { ...process.env, DISPLAY: d, ...(xa ? { XAUTHORITY: xa } : {}) }, timeout: 1500, stdio: 'ignore' }); return d; } catch { }
+  }
+  return null;
+}
+
+console.log('① many dead sockets and none alive: no child; the loop never held (against the release\'s synchronous probe)');
+{
+  const x = world();
+  fs.writeFileSync(path.join(x.home, '.Xauthority'), COOKIE);   // two candidates: none, ~/.Xauthority
+  await dead(x, Array.from({ length: 40 }, (_, i) => 100 + i));
+  const socks = fs.readdirSync(x.sock).filter((f) => /^X\d+$/.test(f));
+  const reqs0 = S.stats().requests;
+  const a = await longestTurn(() => mk(x).X_ENV.ready());
+  const reqs = S.stats().requests - reqs0, calls = x.calls().length;
+  ok(socks.length === 40 && calls === 0 && reqs === 0 && a.out.probed === false, `40 dead sockets, none alive: NO child started (the starter asked ${reqs} times, the stand-in called ${calls} times) — the inherited pair stands`, { socks: socks.length, calls, reqs, out: a.out });
+  const t0 = performance.now(); const found = releaseProbe(x, ['', path.join(x.home, '.Xauthority')]); const syncTurn = performance.now() - t0;
+  const syncCalls = x.calls().length;
+  ok(found === null && syncCalls === 80, `RED (the release's synchronous probe over the same folder): ${syncCalls} children, ONE turn of ${Math.round(syncTurn)} ms`, { found, syncCalls });
+  ok(a.max * 4 < syncTurn, `the probe's longest turn (${a.max.toFixed(1)} ms) is under a quarter of the release's one turn (${Math.round(syncTurn)} ms) over the same folder in the same run`, { async: a.max, sync: syncTurn });
+}
+
+console.log('② displays that accept and never reply: ONE deadline, the loop never held');
+{
+  const x = world({ hang: [':201', ':202', ':203'] });
+  for (const k of [201, 202, 203]) await live(x, k);
+  fs.writeFileSync(path.join(x.home, '.Xauthority'), COOKIE);
+  const lines = [], DL = 600;
+  const o = { deadlineMs: DL, xsetMs: 500, log: { log: (l) => lines.push(l), warn: (l) => lines.push(l) } };
+  const t0 = performance.now();
+  const a = await longestTurn(() => mk(x, o).X_ENV.ready());
+  const took = performance.now() - t0;
+  ok(a.out.probed === false && took < DL * 1.5 && took >= DL * 0.8, `three hung displays: the probe answers the fallback at its ONE deadline (${Math.round(took)} ms for a ${DL} ms deadline)`, { took, out: a.out });
+  ok(a.max * 4 < DL, `the loop is never held while it waits (its longest turn ${a.max.toFixed(1)} ms, a quarter of the deadline is ${DL / 4} ms)`, { max: a.max });
+  const said = lines.filter((l) => l.startsWith('[x-env] X display:'));
+  ok(said.length === 1 && /— not reached within the probe's [\d.]+ s: :201/.test(said[0]) && !lines.some((l) => l.includes(COOKIE)), `ONE journal line names what it did not reach, and no sign-in file's bytes: «${said[0] || ''}»`, lines);
+  const per = anchored(anchored(SRC, 'const t0 = performance.now(), left = () => deadlineMs - (performance.now() - t0);', 'const t0 = performance.now(), left = () => xsetMs;', 'one deadline'), 'inflight = Promise.race([detect(ctx), cut])', 'inflight = detect(ctx)', 'the cut');
+  const xr = world({ hang: [':211', ':212', ':213'] });
+  for (const k of [211, 212, 213]) await live(xr, k);
+  const t1 = performance.now(); await mk(xr, o, M.load('src/x-env.js', per, 'per-pair')).X_ENV.ready(); const tookR = performance.now() - t1;
+  ok(tookR >= DL * 1.5, `RED (a deadline per pair, no one deadline): the probe outlives its deadline — ${Math.round(tookR)} ms for three hung displays`, { tookR });
+}
+
+console.log('③ the first replying pair wins; the merge as before');
+{
+  const x0 = { n: worldN + 1 };
+  const homeAuth = (w) => path.join(w, 'home', '.Xauthority');
+  const wdir = path.join(ROOT, 'w' + x0.n);
+  const A = path.join(wdir, 'run', 'Xauthority-a');
+  const x = world({ reply: [[':302', A], [':302', homeAuth(wdir)]] });
+  fs.writeFileSync(A, COOKIE); fs.writeFileSync(homeAuth(wdir), COOKIE);
+  for (const k of [301, 302]) await live(x, k);
+  const X = mk(x).X_ENV; await X.ready();
+  const calls = x.calls();
+  const merge = calls.find((l) => l.startsWith('xauth merge'));
+  ok(X.probed === true && X.DISPLAY === ':302' && X.XAUTHORITY === homeAuth(wdir), `the second display with the second sign-in file wins, then the stable file: ${X.DISPLAY} (${X.XAUTHORITY})`, { X, calls });
+  ok(!!merge && merge === `xauth merge ${A} A=${homeAuth(wdir)}` && calls.indexOf(merge) === calls.length - 2 && calls[calls.length - 1] === `xset q D=:302 A=${homeAuth(wdir)}`, `the merge as before: «${merge}», then xset q on the stable file`, calls);
+  ok(calls.filter((l) => l.includes('D=:301')).length === 3 && calls.indexOf(`xset q D=:302 A=${A}`) > calls.findIndex((l) => l.includes('D=:301')), 'the order kept: the first display with all three candidates, then the second (none first, then the sign-in file)', calls);
+  const noMerge = anchored(SRC, 'return stabilize(found, left, ctx); }', 'return found; }', 'the merge');
+  const xr = world({ reply: [[':312', path.join(ROOT, 'w' + (worldN + 1), 'run', 'Xauthority-a')]] });
+  fs.writeFileSync(path.join(xr.auth, 'Xauthority-a'), COOKIE); fs.writeFileSync(homeAuth(xr.dir), COOKIE);
+  for (const k of [311, 312]) await live(xr, k);
+  const R = mk(xr, {}, M.load('src/x-env.js', noMerge, 'no-merge')).X_ENV; await R.ready();
+  ok(R.XAUTHORITY !== homeAuth(xr.dir) && !xr.calls().some((l) => l.startsWith('xauth')), `RED (a probe that skips the merge): X_ENV keeps the rotating file (${R.XAUTHORITY})`, xr.calls());
+}
+
+console.log('④ a start before the first landing');
+{
+  const H4 = path.join(ROOT, 'w' + (worldN + 1), 'home', '.Xauthority');
+  const x = world({ reply: [[':401', H4]] });
+  fs.writeFileSync(H4, COOKIE);
+  await live(x, 401);
+  const X = mk(x).X_ENV;
+  const before = { DISPLAY: X.DISPLAY, probed: X.probed, landed: X.landed() };
+  ok(before.DISPLAY === '' && before.probed === false && before.landed === false, 'RED (a start that reads X_ENV without the wait): before the landing it holds the inherited pair', before);
+  await X.ready();
+  ok(X.probed === true && X.DISPLAY === ':401' && X.landed() === true && Object.keys(X).join() === 'DISPLAY,XAUTHORITY,probed' && JSON.stringify({ ...X }) === JSON.stringify({ DISPLAY: ':401', XAUTHORITY: H4, probed: true }), `a start that awaits ready() gets the probed pair (${X.DISPLAY}); ready and landed are not carried by a spread`, { ...X });
+  const xh = world({ hang: [':411'] }); await live(xh, 411);
+  const t0 = performance.now(); const H = mk(xh, { deadlineMs: 500, xsetMs: 400 }).X_ENV; await H.ready(); const took = performance.now() - t0;
+  ok(H.probed === false && took < 500 * 1.5, `a hung display: ready() settles by the deadline (${Math.round(took)} ms) with the fallback`, { H: { ...H }, took });
+  const WSC = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
+  const LINE = '          if (!data.hostId) await X_ENV?.ready?.();';
+  const order = (t) => { const i = t.indexOf(LINE), j = t.indexOf('await spawnFor(null)[sessionMode]'), k = t.indexOf('`DISPLAY=${X_ENV?.DISPLAY'); return t.split(LINE).length === 2 && i > 0 && i < j && j < k; };
+  ok(order(WSC), 'src/ws-create.js: the local start awaits the first probe ONCE, before its spawn ladder and before it writes DISPLAY / XAUTHORITY');
+  ok(!order(WSC.replace(LINE + '\n', '')), 'RED (a ws-create without its line): the anchor names it');
+}
+
+console.log('⑤ two refreshes at once are one probe');
+{
+  const H5 = path.join(ROOT, 'w' + (worldN + 1), 'home', '.Xauthority');
+  const x = world({ reply: [[':501', H5]] }); fs.writeFileSync(H5, COOKIE); await live(x, 501);
+  const E = mk(x); await E.X_ENV.ready();
+  const per = x.calls().length, p1 = E.refresh(), p2 = E.refresh();
+  await Promise.all([p1, p2]);
+  const n = x.calls().length - per;
+  ok(per > 0 && p1 === p2 && n === per, `two refreshes at once: one promise, one probe (${n} children, as one probe asks ${per})`, x.calls());
+  const two = anchored(SRC, '    if (inflight) return inflight;\n', '', 'one at a time');
+  const E2 = mk(x, {}, M.load('src/x-env.js', two, 'two-probes')); await E2.X_ENV.ready();
+  const m0 = x.calls().length; await Promise.all([E2.refresh(), E2.refresh()]);
+  ok(x.calls().length - m0 === 2 * per, `RED (a refresh that starts its own): two probes, ${x.calls().length - m0} children`);
+}
+
+console.log('⑥ no child from the hub, ever: a starter on its old road is never asked');
+{
+  const H6 = path.join(ROOT, 'w' + (worldN + 1), 'home', '.Xauthority');
+  const x = world({ reply: [[':601', H6]] }); fs.writeFileSync(H6, COOKIE); await live(x, 601);
+  let runs = 0, road = 'direct';
+  const fake = { run: async (...a) => { runs++; return S.run(...a); }, stats: () => ({ ...S.stats(), direct: road === 'direct' }) };
+  const lines = [];
+  const E = mk(x, { starter: () => fake, log: { log: (l) => lines.push(l), warn: (l) => lines.push(l) } });
+  await E.X_ENV.ready(); await E.refresh();
+  const said = lines.filter((l) => /did not reach the hub's starter/.test(l));
+  ok(runs === 0 && E.X_ENV.probed === false && said.length === 1, `the starter on its old road: never asked (${runs} runs), the inherited pair stands, said ONCE over two probes`, lines);
+  road = 'own'; await E.refresh();
+  ok(runs > 0 && E.X_ENV.probed === true && E.X_ENV.DISPLAY === ':601', 'the next refresh with the starter on its own road probes again: the pair is had', { runs, X: { ...E.X_ENV } });
+  const asks = anchored(SRC, "    if (st && st.direct) return { ok: false, why: 'the starter is on its old road (a start from the hub)' };\n", '', 'the old road refused');
+  let runsR = 0; const fakeR = { run: async (...a) => { runsR++; return S.run(...a); }, stats: () => ({ ...S.stats(), direct: true }) };
+  const R = mk(x, { starter: () => fakeR }, M.load('src/x-env.js', asks, 'old-road')); await R.X_ENV.ready();
+  ok(runsR > 0, `RED (a probe that asks the starter on its old road — a child started from the hub): ${runsR} run(s)`);
+  ok(!/execFileSync|execSync|spawnSync|require\('child_process'\)/.test(SRC), 'src/x-env.js holds no child of its own: no synchronous child, no child_process at all (the starter starts each)');
+}
+
+console.log('⑦ the named lines');
+{
+  const rd = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+  ok(rd('src/routes/files.js').split('await req.app.locals.refreshXEnv();').length === 2, 'src/routes/files.js: the paste route\'s re-probe is awaited (one line)');
+  ok(rd('server.js').split("X_ENV.landed && !X_ENV.landed() ? '  X display: probing").length === 2, 'server.js: the start line says «probing» before the first landing (one line)');
+  const ce = rd('src/server/cli-env.js');
+  ok(ce.split("require('../x-env.js').createXEnv(").length === 2 && !/detectXDisplay\(\)|execFileSync\(xsetCmd|execFileSync\(resolveCmd\('x/.test(ce), 'src/server/cli-env.js wires src/x-env.js; the synchronous probe is gone');   // stale-pins: kept (a deliberate absence check of the release's synchronous probe)
+}
+
+report();

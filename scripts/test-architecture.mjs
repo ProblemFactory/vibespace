@@ -8680,7 +8680,7 @@ await section(async () => {
     ["src/routes/files.js", "const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webui-archive-'));", "unique", "mkdtemp"],
     ["src/server/throwaway-root.js", "function tmpRootsOf({ fixed = TMP_ROOTS, tmpdir = os.tmpdir()", "read", "B-ba47 shape H (r1278): THE one list of temp roots every gate judges against (fixture-guard's TMP_ROOTS + the temp variable's folder: absolute, never the disk's root, never the folder that holds the handed home) — a judgment, nothing made"],
     ["src/server/claude-signin.js", "tmpRoot = os.tmpdir(),", "unique", "its scratch is a mkdtemp under it"],
-    ["src/server/cli-env.js", "fs.readdirSync('/tmp/.X11-unix')", "system", "reads the X server's socket dir"],
+    ["src/x-env.js", "const SOCKET_DIR = '/tmp/.X11-unix';", "system", "the X server's socket dir: listed and its sockets connect-tested, off the loop (主开发 r7303)"],
     ["src/server/cli-self-measure.js", "scratchBases = () =>", "unique", "its run root is a per-run name"],
     ["src/server/hub-tmp.js", "function hubTmpRoot({ dataDir, tmpRoot = os.tmpdir()", "per-data", "THE hub's own folder: vibespace-<uid>-<8 hex of the data folder>"],
     ["src/server/hub-tmp.js", "async function hubTmpDir(purpose, { dataDir, tmpRoot = os.tmpdir()", "per-data", "the same"],

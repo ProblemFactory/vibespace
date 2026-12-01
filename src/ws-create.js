@@ -1722,6 +1722,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             cliShellPath = cliCmds.spawnPath?.(backend) || null; // the shell found it ⇒ its PATH is the spawn's base
           }
           const usageEnvPairs = [];
+          if (!data.hostId) await X_ENV?.ready?.();   // 主开发 r7303: a LOCAL start awaits the hub's FIRST display probe (src/x-env.js) — at most its one deadline after the hub's start, nothing once it has landed
           if (!data.hostId) {   // B-0bd4 U1: the local ladder too answers nothing once it has answered the socket (a resume refused by name)
             const lsp = await spawnFor(null)[sessionMode](ladderCtx({ usageEnvPairs }));
             if (!lsp) return;
