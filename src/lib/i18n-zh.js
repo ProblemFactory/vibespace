@@ -16760,16 +16760,16 @@ export default {
   "The relay waits to set its token": "中继等着设置它的令牌", // B-627b (r6629): the vault's locked notice, one line a waiter
   "The relay waits to start": "中继等着启动", // B-627b (r6629): the vault's locked notice, one line a waiter
   "The relay waits to publish a public URL": "中继等着发布一个公开网址", // B-627b (r6629): the vault's locked notice, one line a waiter
-  "Conversation “{who}” waits for its link to {thing}": "对话「{who}」等着它到 {thing} 的链路", // B-627b (r6629): the vault's locked notice, one line a waiter
-  "A conversation waits for its link to {thing}": "一个对话等着它到 {thing} 的链路", // B-627b (r6629): the vault's locked notice, one line a waiter
-  "Conversation “{who}” waits for its link to a paired machine": "对话「{who}」等着它到一台已配对机器的链路", // B-627b (r6629): the vault's locked notice, one line a waiter
-  "A conversation waits for its link to a paired machine": "一个对话等着它到一台已配对机器的链路", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits for its link to {thing}": "对话「{who}」等着连接 {thing}", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits for its link to {thing}": "一个对话等着连接 {thing}", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits for its link to a paired machine": "对话「{who}」等着连接一台已配对的机器", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits for its link to a paired machine": "一个对话等着连接一台已配对的机器", // B-627b (r6629): the vault's locked notice, one line a waiter
   "Conversation “{who}” waits to use an automation key": "对话「{who}」等着使用一个自动化密钥", // B-627b (r6629): the vault's locked notice, one line a waiter
   "A conversation waits to use an automation key": "一个对话等着使用一个自动化密钥", // B-627b (r6629): the vault's locked notice, one line a waiter
   "Conversation “{who}” waits to ask you for a value": "对话「{who}」等着向你要一个值", // B-627b (r6629): the vault's locked notice, one line a waiter
   "A conversation waits to ask you for a value": "一个对话等着向你要一个值", // B-627b (r6629): the vault's locked notice, one line a waiter
-  "Conversation “{who}” waits to run a command with its secrets": "对话「{who}」等着带着它的机密运行一个命令", // B-627b (r6629): the vault's locked notice, one line a waiter
-  "A conversation waits to run a command with its secrets": "一个对话等着带着它的机密运行一个命令", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits to run a command with its secrets": "对话「{who}」等着用它的机密运行命令", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits to run a command with its secrets": "一个对话等着用它的机密运行命令", // B-627b (r6629): the vault's locked notice, one line a waiter
   "Machine “{who}” waits for its device link": "机器「{who}」等着它的设备链路", // B-627b (r6629): the vault's locked notice, one line a waiter
   "A paired machine waits for its device link": "一台已配对的机器等着它的设备链路", // B-627b (r6629): the vault's locked notice, one line a waiter
   "Channel account “{who}” waits to sign in": "渠道账号「{who}」等着登录", // B-627b (r6629): the vault's locked notice, one line a waiter

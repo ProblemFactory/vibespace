@@ -9,7 +9,8 @@
 //     `vibespace-api conversations.rename`, `device link`, `the accounts store`), its first and last refusal, how many;
 //   · KEYED BY THE LOCK EPOCH (the engine's `epoch`, bumped at every unlock and lock): a note from another epoch starts the
 //     list afresh, and the unlock clears it;
-//   · BOUNDED: ≤ 50 actors × ≤ 8 verbs each; the rest a count (`more` = refusals past the table, `moreVerbs` on a row);
+//   · BOUNDED: ≤ 50 actors × ≤ 8 verbs each; the rest a count (`more` = waiters past the list, `moreVerbs` = kinds past a row's
+//     table — each counted ONCE, B-627b follow r6835 (1));
 //   · `fresh` = the note changed what the owner reads (a new actor, a new verb, the first refusal past a bound) — the hub
 //     refreshes its one item only then, so a door that refuses every second refreshes nothing.
 // B-627b (主开发 r6522 / r6629, THE FLAT FORM — the owner reads Chinese and met «VibeSpace (a website login)» inside a translated
@@ -22,6 +23,7 @@
 
 const MAX_ACTORS = 50;
 const MAX_VERBS = 8;
+const COUNTED_MAX = 1000;   // B-627b follow (r6835 (1)): the pairs past a bound counted once each — at most this many remembered
 const NAME_MAX = 80;
 const VERB_MAX = 80;
 const HUB = 'VibeSpace';  // the hub itself — a store's own key read, a sealed file
@@ -107,8 +109,13 @@ const agentWords = (what) => (what ? `the vault is locked — ${what}; ${TOLD}` 
 function createBlocked() {
   let epoch = null;
   const rows = new Map();   // actor → { actor, verbs, moreVerbs, first, last, n }
+  // B-627b follow (主开发 r6835 (1)): «…and at least N more» MUST BE TRUE — a waiter past a bound (an actor past the list, a kind past
+  // a row's table) is counted ONCE, by its pair, however often it is refused again; a bounded set (COUNTED_MAX): once full, nothing
+  // more is counted, so N stays a lower bound
+  const counted = new Set();
   let more = 0, refusals = 0;
-  const reset = (e) => { rows.clear(); more = 0; refusals = 0; epoch = e; };
+  const reset = (e) => { rows.clear(); counted.clear(); more = 0; refusals = 0; epoch = e; };
+  const firstPast = (key) => { if (counted.has(key) || counted.size >= COUNTED_MAX) return false; counted.add(key); return true; };
   /** One refusal. → { fresh, count } (`fresh` = what the owner reads changed). */
   function note({ actor, verb, at = 0, epoch: e = null } = {}) {
     if (e !== epoch) reset(e);
@@ -119,14 +126,14 @@ function createBlocked() {
     refusals++;
     let row = rows.get(id), fresh = false;
     if (!row) {
-      if (rows.size >= MAX_ACTORS) { more++; return { fresh: more === 1, count: rows.size }; }
+      if (rows.size >= MAX_ACTORS) { const first = firstPast(`${id}\n${kv}`); if (first) more++; return { fresh: first && more === 1, count: rows.size }; }
       row = { actor: a, cls: clsOf(v), verbs: [], moreVerbs: 0, first: t, last: t, n: 0 };
       rows.set(id, row);
       fresh = true;
     }
     row.n++; row.last = Math.max(row.last, t);
     if (!row.verbs.some((x) => JSON.stringify(x) === kv)) {
-      if (row.verbs.length < MAX_VERBS) { row.verbs.push(v); fresh = true; } else { row.moreVerbs++; if (row.moreVerbs === 1) fresh = true; }
+      if (row.verbs.length < MAX_VERBS) { row.verbs.push(v); fresh = true; } else if (firstPast(`${id}\n${kv}`)) { row.moreVerbs++; if (row.moreVerbs === 1) fresh = true; }
     }
     return { fresh, count: rows.size };
   }
@@ -150,4 +157,4 @@ function itemWords(s) {
 }
 
 module.exports = { createBlocked, actorName, itemWords, agentWords, AGENT_WORDS, TOLD, HUB, MAX_ACTORS, MAX_VERBS, ID_SHAPED,
-  WAITS, UNKNOWN, WAIT_LINES_MAX, wait, actorOf, storeWait, secretWait, lineOf, english };   // B-627b
+  WAITS, UNKNOWN, WAIT_LINES_MAX, wait, actorOf, storeWait, secretWait, lineOf, english, STORE_KINDS, COUNTED_MAX };   // B-627b

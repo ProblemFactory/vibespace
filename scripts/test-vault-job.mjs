@@ -524,8 +524,9 @@ async function legLocked() {
   W.release();
   const r = W.create({ kind: 'service', restart: 'never' });
   const job = W.jm.jobs.get(r.job.id);
-  const blocked = JSON.stringify(W.vault.blockedSummary());
-  row(job.state === 'waiting' && job.waitFor === 'vault' && job.runs.length === 0 && job.supervise.consecutiveFails === 0 && blocked.includes('"wait":"job-start"'), 'locked ⇒ waiting for the vault: no run, no counted failure, the lock\'s ONE helper names the job', { state: job.state, blocked });
+  const blocked = JSON.stringify(W.vault.blockedSummary()), label = W.jm.labelOf(job);
+  const named = !!label && (W.vault.blockedSummary().actors || []).some((a) => a.actor === label && a.verbs.some((v) => v && v.wait === 'job-start'));   // B-627b follow (主开发 r6835 (4)): the job's LABEL is the waiter's name
+  row(job.state === 'waiting' && job.waitFor === 'vault' && job.runs.length === 0 && job.supervise.consecutiveFails === 0 && blocked.includes('"wait":"job-start"') && named, 'locked ⇒ waiting for the vault: no run, no counted failure, the lock\'s ONE helper names the job by its LABEL (the waiter «job-start», the label its name)', { state: job.state, label, blocked });
   const st = W.jm.start(job);
   rows.startAnswer = st;
   row(st.ok && st.state === 'waiting' && st.waitFor === 'vault' && st.after === VJ.waitWords('vault') && /⚙ System ▸ Vault…/.test(st.after) && job.state === 'waiting' && job.runs.length === 0, 'round 2: start() of the waiting service answers its WAIT — state waiting, the hub\'s words (where a person unlocks it) — never «what its last run left running is stopped first»', st);

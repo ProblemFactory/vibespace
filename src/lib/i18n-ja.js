@@ -16758,7 +16758,7 @@ export default {
   "VibeSpace waits to read the stored secret {thing}": "VibeSpace が保存されたシークレット {thing} を読むのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
   "The relay waits to set its token": "リレーがトークンの設定を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
   "The relay waits to start": "リレーが起動を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
-  "The relay waits to publish a public URL": "リレーが公開 URL の公開を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "The relay waits to publish a public URL": "リレーが公開 URL の発行を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
   "Conversation “{who}” waits for its link to {thing}": "会話「{who}」が {thing} へのリンクを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
   "A conversation waits for its link to {thing}": "ある会話が {thing} へのリンクを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
   "Conversation “{who}” waits for its link to a paired machine": "会話「{who}」がペアリング済みのマシンへのリンクを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter

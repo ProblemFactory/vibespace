@@ -53,7 +53,7 @@ const MORE_LINE = i18nKey('…and {n} more, refused while it is locked');
 // each kind of wait its own word, its params strings only), then «…and N more». BLOCKED_TEXT / ROW_LINE stay for a notice stored before
 // (its joined strings still draw as they are)
 const WAITING_TEXT = i18nKey('The vault is locked — what waits on it is listed below. Enter the second password to unlock.');
-const MORE_PLUS = i18nKey('…and at least {n} more, refused while it is locked');   // a verb past a row's table or a caller past the list counted once   // n = the further callers listed; `N+` once some fell past the list's 50 (counted, not named)
+const MORE_PLUS = i18nKey('…and at least {n} more, refused while it is locked');   // n = the waiter lines past the eight shown + every waiter past a bound (a kind past a row's table, a caller past the list), each counted ONCE (B-627b follow, r6835 (1))
 // lane vault-use-law (design q-043 D7): THE DAILY-FAILURE CARD's words — {who} = the actor's name (a conversation, a job,
 // «someone at <address>»), {what} = the entry in words (VU.entryLabel), {n} = the failures in the day
 const FAILING_TEXT = 'Failed vault uses in a day';   // + « — <who>: <what>» = THE row's identity (the store dedupes by bucket + text + action)
