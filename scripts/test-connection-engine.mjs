@@ -48,15 +48,17 @@ const fs = require('fs'), path = require('path');
 const SHELF = ${J(SHELF)}, verb = process.argv[2];
 const put = (n, v) => fs.writeFileSync(path.join(SHELF, n), typeof v === 'string' ? v : JSON.stringify(v));
 const has = (n) => fs.existsSync(path.join(SHELF, n));
-put('env-' + verb + '.json', { PATH: process.env.PATH || null, HOME: process.env.HOME || null, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || null, VS_STANDIN_SHELF: process.env.VS_STANDIN_SHELF || null, secret: process.env.VS_STANDIN_TOKEN || null, hub: Object.keys(process.env).filter((k) => k.startsWith('VIBESPACE_')) });
-if (verb === 'standin-state') { if (has('approved')) { process.stdout.write(JSON.stringify({ standin_holder: 'standin-holder', standin_ticket: 'standin-t1' })); process.exit(0); } process.exit(3); }
+put('env-' + verb + '.json', { cwd: process.cwd(), PATH: process.env.PATH || null, HOME: process.env.HOME || null, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || null, VS_STANDIN_SHELF: process.env.VS_STANDIN_SHELF || null, secret: process.env.VS_STANDIN_TOKEN || null, hub: Object.keys(process.env).filter((k) => k.startsWith('VIBESPACE_')) });
+if (verb === 'standin-state') { if (has('state-fails')) process.exit(9); if (has('state-hold')) { const t0 = Date.now(); while (!has('state-release') && Date.now() - t0 < 10000) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } } if (has('approved')) { process.stdout.write(JSON.stringify({ standin_holder: 'standin-holder', standin_ticket: 'standin-t1' })); process.exit(0); } process.exit(3); }
 else if (verb === 'standin-pull') { put('pulled', '1'); process.exit(has('pull-fails') ? 1 : 0); }
+else if (verb === 'standin-pull2') { put('pulled2', '1'); process.exit(0); }
 else if (verb === 'standin-enter' || verb === 'standin-refresh') {
   process.on('SIGTERM', () => { put('got-term', '1'); process.exit(143); });
   const host = has('other-host') ? 'elsewhere.example.test' : ${J(HOST)};
   process.stderr.write('<b>stand-in</b> warming up\\n');
+  if (has('burst')) process.stderr.write(Array.from({ length: 200 }, (_, i) => 'standin-burst ' + i).join('\\n') + '\\n');
   process.stderr.write('vs-standin-gate: kindly confirm the stand-in at https://' + host + '/standin-confirm standinkey ${CODE}\\n');
-  const tick = setInterval(() => { if (has('approve')) { clearInterval(tick); put('approved', '1'); process.exit(has('enter-fails') ? 1 : 0); } }, 30);
+  const tick = setInterval(() => { if (has('approve')) { clearInterval(tick); if (!has('approve-unmarked')) put('approved', '1'); process.exit(has('enter-fails') ? 1 : 0); } }, 30);
 } else process.exit(2);
 `, { mode: 0o755 });
 const DECL = Object.freeze({
@@ -89,14 +91,16 @@ function fakeTodos() {
     whenRead: (fn) => fn() };
 }
 const CHILDREN = [];
-function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs } = {}) {
-  const starts = [], runs = [];
-  const E = mod.create({ store, userTodos: todos, serverSetting: (k) => (k === 'connections.cliLogins' ? on : undefined), env: ENV, log: quiet, graceMs: 300, ...(boundMs ? { boundMs } : {}),
-    ask: async () => ask,
+function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs, timers } = {}) {
+  const starts = [], runs = [], shows = [], kids = [];
+  const counted = { get: (i) => store.get(i), noteReading: (i, r) => store.noteReading(i, r), showLive: (i, p) => { shows.push(i); return store.showLive(i, p); } };
+  const E = mod.create({ store: counted, userTodos: todos, ...(timers ? { timers } : {}), serverSetting: (k) => (k === 'connections.cliLogins' ? on : undefined), env: ENV, log: quiet, graceMs: 300, ...(boundMs ? { boundMs } : {}),
+    ask: typeof ask === 'function' ? ask : async () => ask,
     starter: () => ({ run: (file, argv, o) => { runs.push({ file, argv, o }); return new Promise((res) => cp.execFile(file, argv, { env: o.env, timeout: o.timeoutMs, maxBuffer: o.maxBuffer }, (e, so, se) => res({ started: true, code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, signal: (e && e.signal) || null, stdout: String(so || ''), stderr: String(se || ''), timedOut: !!(e && e.killed) }))); } }),
-    childProcess: { spawn: (...a) => { const c = cp.spawn(...a); starts.push(a); CHILDREN.push(c); return c; } } });
-  return { E, todos, starts, runs };
+    childProcess: { spawn: (...a) => { const c = cp.spawn(...a); starts.push(a); CHILDREN.push(c); kids.push(c); return c; } } });
+  return { E, todos, starts, runs, shows, kids };
 }
+const endKids = async (R0) => { for (const c of R0.kids) { try { if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL'); } catch { } } await until(() => R0.kids.every((c) => c.exitCode !== null || c.signalCode !== null), 3000); };
 const DATA = dirOf('data');
 const store = CS.create({ dataDir: DATA, wss: fakeWss(), writer: diskWriter(), log: quiet });
 const id = (await store.declare(JSON.parse(J(DECL)))).row.id;
@@ -168,14 +172,21 @@ const R = rig({ store });
   await until(() => RA.E.live(id) && ['signed-in', 'ended'].includes(RA.E.live(id).phase));
   ok((RA.E.live(id) || {}).phase === 'signed-in', '⑤ RED: a copy where any end with a signed-in reading approves says «Signed in» after an exit 1 (the leg above can fail)', RA.E.live(id));
   rm('enter-fails', 'approve', 'approved', 'pulled'); }
-{ const RB = rig({ store, boundMs: 400 });
-  await RB.E.signIn(id);
+{ // r6944 MUST 3: the bound's leg waits for a FACT — the stand-in's first line, printed after its SIGTERM handler is set — and only
+  // then fires the bound VibeSpace armed (injected timers: the one-hour callback itself, no 400 ms race with node's start)
+  const T = { armed: [], set: (f, ms) => { const h = { f, ms, cleared: false }; T.armed.push(h); return h; }, clear: (h) => { if (h) h.cleared = true; } };
+  const RB = rig({ store, timers: T });
+  rm('got-term'); await RB.E.signIn(id);
+  const lined = await until(() => RB.E.live(id) && RB.E.live(id).lines.length >= 1);
+  const bound = T.armed.find((h) => h.ms === CE.SIGN_IN_BOUND_MS && !h.cleared);
+  if (bound) bound.f();
   const ended = await until(() => RB.E.live(id) && RB.E.live(id).phase === 'ended', 5000);
-  ok(!!(ended && /one-hour bound/.test(RB.E.live(id).why) && fs.existsSync(shelf('got-term'))), '⑥ VibeSpace\'s own bound ends the child by its handle and says so as the hub\'s (one hour; here a stand-in bound)', RB.E.live(id));
+  ok(!!(lined && bound && ended && RB.E.live(id).whyCode === 'bound' && /one-hour bound/.test(RB.E.live(id).why) && fs.existsSync(shelf('got-term'))), '⑥ VibeSpace\'s own ONE-HOUR bound (armed at the start, fired here after the stand-in\'s first line) ends the child by its handle and says so as the hub\'s', { lined, bound: !!bound, live: RB.E.live(id) });
   rm('got-term');
   const RT = rig({ store, mod: mutant("    if (was && (was.child || was.phase === 'starting' || ALIVE.includes(was.phase))) return refused('sign_in_running'", "    if (false) return refused('sign_in_running'", 'two-children') });
   await RT.E.signIn(id); await until(() => RT.E.live(id) && RT.E.live(id).phase === 'waiting'); await RT.E.signIn(id);
-  ok(RT.starts.length === 2, '⑥ RED: a copy without the held check starts a second child (the leg above can fail)', RT.starts.length); }
+  ok(RT.starts.length === 2, '⑥ RED: a copy without the held check starts a second child (the leg above can fail)', RT.starts.length);
+  await endKids(RT); rm('got-term'); }
 
 // ── ⑦ THE DOORS ──
 console.log('⑦ the doors: the person\'s own page only; the switch off starts nothing');
@@ -201,6 +212,168 @@ function harness(routesModule, { on = true, engine }) {
   const rm0 = await harness(mut, { engine: D.E }).call('POST /api/connections/:id/check', BEARER);
   ok(rm0.statusCode !== 403, '⑦ RED: with the verdict line out of a copy of the routes, the bearer reaches the engine (the leg above can fail)', rm0.statusCode); }
 
+// ── ⑨ U2's ROUND (主开发 r6944): an edit and a remove end what runs · approved needs the reading · a wait sees what landed ──
+console.log('⑨ r6944: an edit / a remove ends what runs · approved is never the exit alone · a wait sees what landed meanwhile · the smalls');
+{ const PAGE9 = { 'sec-fetch-site': 'same-origin', host: 'hub.example.test' };
+  const route = (engine, { on = true, routes = CR, st = store } = {}) => {
+    const handlers = {};
+    const app = { get: (q, h) => { handlers['GET ' + q] = h; }, post: (q, h) => { handlers['POST ' + q] = h; }, put: (q, h) => { handlers['PUT ' + q] = h; }, delete: (q, h) => { handlers['DELETE ' + q] = h; } };
+    routes.registerConnectionRoutes(app, { store: st, engine, serverSetting: (k) => (k === 'connections.cliLogins' ? on : undefined) });
+    return async (key, cid, body = {}) => { const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } }; await handlers[key]({ headers: PAGE9, body, params: { id: cid } }, res); return res; };
+  };
+  const declare = async (label, o = {}, st = store) => (await st.declare({ ...JSON.parse(J(DECL)), label, ...o })).row.id;
+  const clean = () => rm('approve', 'approved', 'got-term', 'pulled', 'pulled2', 'approve-unmarked', 'state-fails', 'state-hold', 'state-release', 'pull-fails', 'enter-fails', 'other-host', 'burst');
+  const waits = (R0, cid) => until(() => R0.E.live(cid) && R0.E.live(cid).phase === 'waiting');
+  const over = (R0, cid) => until(() => R0.E.live(cid) && ['ended', 'signed-in'].includes(R0.E.live(cid).phase));
+  const exists = (n) => fs.existsSync(shelf(n));
+  const statusRuns = (R0) => R0.runs.filter((x) => x.argv[0] === 'standin-state').length;
+
+  // MUST 1 — AN EDIT ENDS WHAT RUNS (a label alone does not)
+  clean();
+  const idE = await declare('Stand-in edit');
+  const RE = rig({ store }), callE = route(RE.E);
+  await RE.E.signIn(idE); await waits(RE, idE);
+  const lab = await callE('PUT /api/connections/:id', idE, { label: 'Stand-in edit, renamed' });
+  const labKept = RE.E.live(idE).phase === 'waiting' && RE.E.live(idE).whyCode === null;
+  const ed = await callE('PUT /api/connections/:id', idE, { verbs: { ...DECL.verbs, renew: ['standin-refresh', '--standin-other'] } });
+  const saidAtOnce = RE.E.live(idE).whyCode === 'edited';
+  const endedE = await until(() => RE.E.live(idE) && RE.E.live(idE).phase === 'ended');
+  ok(!!(lab.statusCode === 200 && labKept && ed.statusCode === 200 && saidAtOnce && endedE && exists('got-term') && RE.E.live(idE).whyCode === 'edited'), 'r6944 MUST 1: an edit of a verb ends the running sign-in by its handle, said «the connection was changed»; an edit of the label alone does not', { lab: lab.statusCode, labKept, ed: ed.statusCode, live: RE.E.live(idE) });
+  { clean(); const idE2 = await declare('Stand-in edit red');
+    const REm = rig({ store, mod: mutant("    if (v.ok && !CM.readingKept(was, v.row)) { l.stopped = true; setWhy(l, 'edited'); endEntry(l); }", '    if (false) { }', 'edit-ends-nothing') });
+    await REm.E.signIn(idE2); await waits(REm, idE2);
+    await route(REm.E)('PUT /api/connections/:id', idE2, { verbs: { ...DECL.verbs, renew: ['standin-refresh', '--standin-other'] } });
+    ok(REm.E.live(idE2).whyCode === null && REm.kids.every((c) => !c.killed), 'MUST 1 RED: a copy whose edit ends nothing leaves the child running (the leg above can fail)', REm.E.live(idE2));
+    await endKids(REm); }
+
+  // MUST 1 — A REMOVE ENDS WHAT RUNS, then the grants, then the row; a remove the store refuses leaves no stale part in the mirror
+  clean();
+  const idR = await declare('Stand-in remove');
+  const RR = rig({ store }), callR = route(RR.E);
+  await RR.E.signIn(idR); await until(() => RR.E.live(idR) && RR.E.live(idR).phase === 'waiting' && RR.E.live(idR).code);
+  const del = await callR('DELETE /api/connections/:id', idR);
+  const killedAtOnce = RR.kids.length === 1 && RR.kids[0].killed === true;
+  const termedR = await until(() => exists('got-term'));
+  ok(!!(del.statusCode === 200 && killedAtOnce && termedR && RR.E.live(idR) === null && !store.get(idR)), 'r6944 MUST 1: a remove ends the running sign-in by its handle, drops the engine\'s entry, then the row goes', { del: del.statusCode, killedAtOnce, live: RR.E.live(idR) });
+  { clean(); const idR2 = await declare('Stand-in remove red');
+    const RRm = rig({ store, mod: mutant('    if (l.child) endEntry(l);\n    live.delete(String(id)); show(String(id));', '    live.delete(String(id)); show(String(id));', 'remove-ends-nothing') });
+    await RRm.E.signIn(idR2); await waits(RRm, idR2);
+    await route(RRm.E)('DELETE /api/connections/:id', idR2);
+    ok(RRm.kids.length === 1 && RRm.kids[0].killed === false, 'MUST 1 RED: a copy whose remove ends nothing leaves the removed connection\'s child running (the leg above can fail)');
+    await endKids(RRm); }
+  { clean(); const stF = CS.create({ dataDir: dirOf('data-refused'), wss: fakeWss(), grants: { remove: () => ({ ok: false, code: 'store_unreadable', error: 'held' }) }, writer: diskWriter(), log: quiet });
+    const idF = await declare('Stand-in refused remove', {}, stF);
+    const RF = rig({ store: stF });
+    await RF.E.signIn(idF); await until(() => RF.E.live(idF) && RF.E.live(idF).code);
+    const dF = await route(RF.E, { st: stF })('DELETE /api/connections/:id', idF);
+    const part = stF.sync.data[idF] && stF.sync.data[idF].signIn;
+    ok(dF.statusCode === 503 && dF.body.code === 'grants_not_removed' && !!stF.get(idF) && part === null, 'r6944: a remove the store REFUSES (its grants could not go) leaves the row standing and NO stale part in the mirror — no link, no code', { status: dF.statusCode, part });
+    await until(() => exists('got-term')); await endKids(RF);
+    clean(); const idF2 = await declare('Stand-in refused remove red', {}, stF);
+    const RFm = rig({ store: stF, mod: mutant('    live.delete(String(id)); show(String(id));   // r6944', '    live.delete(String(id));   // r6944', 'stale-part') });
+    await RFm.E.signIn(idF2); await until(() => RFm.E.live(idF2) && RFm.E.live(idF2).code);
+    await route(RFm.E, { st: stF })('DELETE /api/connections/:id', idF2);
+    ok(!!(stF.sync.data[idF2] && stF.sync.data[idF2].signIn && stF.sync.data[idF2].signIn.code === CODE), 'RED: a copy that does not clear the mirror keeps the stale link and code after a refused remove (the leg above can fail)');
+    await endKids(RFm); }
+
+  // THE HOLE — a remove that lands while the login shell answers: the press starts nothing, files no card; the bound and Stop hold the entry
+  clean();
+  const idW = await declare('Stand-in window');
+  let release; const gate = new Promise((r) => { release = r; });
+  const RW = rig({ store, ask: () => gate.then(() => FOUND) }), callW = route(RW.E);
+  const pending = RW.E.signIn(idW);
+  await until(() => RW.E.live(idW) && RW.E.live(idW).phase === 'starting');
+  const delW = await callW('DELETE /api/connections/:id', idW);
+  release(); const sW = await pending;
+  ok(!!(delW.statusCode === 200 && !sW.ok && sW.code === 'connection_changed' && RW.starts.length === 0 && !RW.todos.items.some((i) => i.action && i.action.connection === idW)), 'r6944 THE HOLE: a remove that lands while the login shell answers — the press starts NOTHING and files no card for the gone row', { delW: delW.statusCode, sW, starts: RW.starts.length });
+  { clean(); const idW2 = await declare('Stand-in window red');
+    let rel2; const gate2 = new Promise((r) => { rel2 = r; });
+    const RWm = rig({ store, ask: () => gate2.then(() => FOUND), mod: mutant('    if (!still(row.id, l)) {   // r6944: a remove or an edit landed', '    if (false) {   // r6944: a remove or an edit landed', 'no-recheck') });
+    const p2 = RWm.E.signIn(idW2);
+    await until(() => RWm.E.live(idW2) && RWm.E.live(idW2).phase === 'starting');
+    await route(RWm.E)('DELETE /api/connections/:id', idW2);
+    rel2(); await p2;
+    ok(RWm.starts.length === 1 && RWm.E.stop(idW2).code === 'no_sign_in', 'THE HOLE RED: a copy without the re-check starts a child for the removed connection — and nothing can Stop it (the leg above can fail)', { starts: RWm.starts.length });
+    await endKids(RWm); }
+
+  // MUST 2 — APPROVED IS NEVER THE TOOL's WORD ALONE: exit 0 then a reading that says signed out, or fails
+  clean(); touch('approve-unmarked');
+  const R2 = rig({ store });
+  await R2.E.signIn(id); await waits(R2, id); touch('approve'); await over(R2, id);
+  const out1 = R2.E.live(id);
+  clean(); touch('approve-unmarked'); touch('state-fails');
+  await R2.E.signIn(id); await waits(R2, id); touch('approve'); await over(R2, id);
+  const out2 = R2.E.live(id);
+  ok(!!(out1.phase === 'ended' && out1.exitCode === 0 && out1.whyCode === 'reading_signed_out' && out2.phase === 'ended' && out2.exitCode === 0 && out2.whyCode === 'reading_unknown' && !exists('pulled')), 'r6944 MUST 2: an exit 0 followed by a reading that says signed out — or one that cannot tell — is never «Signed in»; each says the reading\'s own reason, and no after-sign-in command runs', { out1, out2 });
+  { clean(); touch('approve-unmarked'); touch('state-fails');
+    const R2m = rig({ store, mod: mutant('      if (r && r.ok && r.reading && r.reading.signedIn === true) {', '      if (true) {', 'exit-alone-approves') });
+    await R2m.E.signIn(id); await waits(R2m, id); touch('approve'); await over(R2m, id);
+    ok((R2m.E.live(id) || {}).phase === 'signed-in', 'MUST 2 RED: a copy that approves on the exit alone says «Signed in» though the reading cannot tell (the leg above can fail)', R2m.E.live(id)); }
+
+  // MUST 2 — an after-sign-in command that fails STOPS the rest, and each result is said
+  clean(); touch('pull-fails');
+  const id2 = await declare('Stand-in two steps', { verbs: { ...DECL.verbs, afterSignIn: [['standin-pull'], ['standin-pull2']] } });
+  const R3 = rig({ store });
+  await R3.E.signIn(id2); await waits(R3, id2); touch('approve'); await over(R3, id2);
+  const o3 = R3.E.live(id2);
+  ok(!!(o3.phase === 'ended' && o3.whyCode === 'after_failed' && o3.whyParams.step === 1 && o3.whyParams.total === 2 && o3.after.length === 1 && o3.after[0].exitCode === 1 && exists('pulled') && !exists('pulled2')), 'r6944 MUST 2: an after-sign-in command that fails stops the rest — the second never runs — and its step and exit are said', o3);
+  { clean(); touch('pull-fails');
+    const R3m = rig({ store, mod: mutant('          if (a.exitCode !== 0) break;   // a failure stops the rest', '', 'no-stop') });
+    await R3m.E.signIn(id2); await waits(R3m, id2); touch('approve'); await over(R3m, id2);
+    ok(exists('pulled2'), 'MUST 2 RED: a copy without the stop runs the second command after the first failed (the leg above can fail)'); }
+
+  // SMALL — the reading after the exit is a FRESH one: a Check now that began before the exit is never counted as it
+  clean(); touch('state-hold');
+  const R4 = rig({ store });
+  await R4.E.signIn(id); await waits(R4, id);
+  const b4 = statusRuns(R4); const early = R4.E.read(id);
+  await until(() => statusRuns(R4) === b4 + 1);
+  touch('approve'); await until(() => R4.E.live(id) && R4.E.live(id).phase === 'reading');
+  touch('state-release'); await early; await over(R4, id);
+  ok(statusRuns(R4) - b4 === 2, 'r6944: the reading after the exit is a FRESH one — a Check now that began before the exit is never counted as it (two status runs)', statusRuns(R4) - b4);
+  { clean(); touch('state-hold');
+    const R4m = rig({ store, mod: mutant('    if (reads.has(row.id) && !fresh) return reads.get(row.id);', '    if (reads.has(row.id)) return reads.get(row.id);', 'joins-early') });
+    await R4m.E.signIn(id); await waits(R4m, id);
+    const b4m = statusRuns(R4m); const e4 = R4m.E.read(id);
+    await until(() => statusRuns(R4m) === b4m + 1);
+    touch('approve'); await until(() => R4m.E.live(id) && R4m.E.live(id).phase === 'reading');
+    touch('state-release'); await e4; await over(R4m, id);
+    ok(statusRuns(R4m) - b4m === 1, 'RED: a copy whose end-of-sign-in reading joins the one in flight runs ONE status read (the leg above can fail)', statusRuns(R4m) - b4m); }
+
+  // SMALL — «Stop this sign-in» passes while the switch is off (it only ends what the hub holds); the child starts in its HOME
+  clean(); rm('env-standin-enter.json', 'env-standin-refresh.json');
+  const R5 = rig({ store });
+  await R5.E.signIn(id); await waits(R5, id); await until(() => R5.E.live(id).lines.length >= 1);   // its env file is written before its first line
+  const seen = envSeen(R5.E.live(id).verb === 'renew' ? 'standin-refresh' : 'standin-enter');
+  const st5 = await route(R5.E, { on: false })('POST /api/connections/:id/sign-in/stop', id);
+  const termed5 = await until(() => exists('got-term'));
+  ok(!!(st5.statusCode === 200 && st5.body.stopping === true && termed5), 'r6944: «Stop this sign-in» passes while the switch is off — it only ends what the hub holds', st5.body);
+  ok(!!(seen && seen.cwd === ENV.HOME), 'the sign-in child runs in the HOME it is given, never in the hub\'s own folder', seen && seen.cwd);
+  { clean(); const R5m = rig({ store }); await R5m.E.signIn(id); await waits(R5m, id);
+    const offM = M.load('src/routes/connections.js', edit(read('src/routes/connections.js'), 'act((req) => engine.stop(req.params.id), { evenOff: true })', 'act((req) => engine.stop(req.params.id))', 'src/routes/connections.js'), 'stop-gated');
+    const r5 = await route(R5m.E, { on: false, routes: offM })('POST /api/connections/:id/sign-in/stop', id);
+    ok(r5.statusCode === 409 && r5.body.code === 'connections_off', 'RED: a copy whose Stop rides the switch refuses it while off (the leg above can fail)', r5.body);
+    R5m.E.stop(id); await over(R5m, id); }
+
+  // SMALL — ONE mirror broadcast a tick for a tool that prints fast
+  clean(); touch('burst');
+  const R7 = rig({ store });
+  await R7.E.signIn(id); await until(() => R7.E.live(id) && R7.E.live(id).code);
+  const n7 = R7.shows.filter((x) => x === id).length;
+  ok(n7 <= 12 && R7.E.live(id).lines.length === 8, `r6944: ONE mirror broadcast a tick — 200 lines in one burst make ${n7} broadcasts, never one a line`, n7);
+  R7.E.stop(id); await over(R7, id);
+  { clean(); touch('burst');
+    const R7m = rig({ store, mod: mutant('      showSoon();\n    };', '      show(row.id);\n    };', 'show-per-line') });
+    await R7m.E.signIn(id); await until(() => R7m.E.live(id) && R7m.E.live(id).code);
+    ok(R7m.shows.filter((x) => x === id).length >= 200, 'RED: a copy that shows on every line broadcasts 200 times or more (the leg above can fail)', R7m.shows.length);
+    R7m.E.stop(id); await over(R7m, id); }
+
+  // SMALLS in the dialog (its source): «Renew…» by the engine's rule, each after-result drawn, the reason by its code, text only
+  const DLG = read('src/lib/connection-sign-in.js');
+  const dialogOk = (t) => /const renews = !!\(row\.verbs && row\.verbs\.renew\) && !\(row\.lastReading && row\.lastReading\.signedIn === false\);/.test(t) && /afterList\.textContent = s && Array\.isArray\(s\.after\) \? s\.after\.map\(afterWords\)/.test(t) && /case 'reading_signed_out':/.test(t) && /case 'after_failed':/.test(t) && !/innerHTML|insertAdjacentHTML|outerHTML/.test(t);
+  ok(dialogOk(DLG) && !dialogOk(edit(DLG, '    said.textContent = s && Array.isArray(s.lines)', '    said.innerHTML = s && Array.isArray(s.lines)', 'src/lib/connection-sign-in.js')), 'r6944 smalls: the dialog says «Renew…» only where a renew verb is declared (the engine\'s rule), draws each after-sign-in result, words the ended reason by its code in the page\'s language, and writes the tool\'s words as text only (RED: an innerHTML planted is found)');
+  clean(); }
+
 // ── ⑧ THE LAWS ──
 console.log('⑧ the laws: memory only · no fetch · only the held handle is signalled; a restart says «not seen»');
 { const files = []; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else files.push(p); } }; walk(DATA);
@@ -212,9 +385,9 @@ console.log('⑧ the laws: memory only · no fetch · only the held handle is si
   leaky.E.stop(id); await until(() => leaky.E.live(id).phase === 'ended'); rm('got-term');   // its end re-words the card: the copy's action then carries the code
   ok(leaky.todos.items.some((i) => J(i).includes(CODE)), '(i) RED: a copy that puts the code into the card\'s action is found by the search (the leg above can fail)');
   const NET = /\bfetch\(|\bhttps?\.(?:get|request)\(|\bnet\.connect\(|require\('(?:https?|net|undici)'\)/g;
-  ok((ENGINE0.match(NET) || []).length === 0 && (edit(ENGINE0, '  function end(id) {', '  function end(id) { fetch(\'https://\' + id);', 'src/server/connection-engine.js').match(NET) || []).length === 1, 'r6825 (ii): the engine fetches nothing from any address (RED: a planted fetch is counted)');
+  ok((ENGINE0.match(NET) || []).length === 0 && (edit(ENGINE0, '  function endEntry(l) {', '  function endEntry(l) { fetch(\'https://\' + l);', 'src/server/connection-engine.js').match(NET) || []).length === 1, 'r6825 (ii): the engine fetches nothing from any address (RED: a planted fetch is counted)');
   const kills = (src) => ({ proc: (src.match(/\bprocess\.kill\(/g) || []).length, held: (src.match(/\bc\.kill\('SIG(?:TERM|KILL)'\)/g) || []).length });
-  ok(J(kills(ENGINE0)) === J({ proc: 0, held: 2 }) && kills(edit(ENGINE0, '  function end(id) {', '  function end(id) { ' + ['process', 'kill(-1);'].join('.'), 'src/server/connection-engine.js')).proc === 1, 'r6825 (iii): the only signals are SIGTERM and SIGKILL to the HELD handle — no process.kill, no pid, no pattern (RED: a planted process.kill is counted)');
+  ok(J(kills(ENGINE0)) === J({ proc: 0, held: 2 }) && kills(edit(ENGINE0, '  function endEntry(l) {', '  function endEntry(l) { ' + ['process', 'kill(-1);'].join('.'), 'src/server/connection-engine.js')).proc === 1, 'r6825 (iii): the only signals are SIGTERM and SIGKILL to the HELD handle — no process.kill, no pid, no pattern (RED: a planted process.kill is counted)');
   const T = fakeTodos(); T.add('connections', { origin: 'login', kind: 'action', text: 'x', action: { type: CE.CARD_TYPE, connection: id, phase: 'waiting' } });
   rig({ store, todos: T });
   const it = T.items[0];

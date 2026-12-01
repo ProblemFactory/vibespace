@@ -44,7 +44,8 @@ const WORDS = Object.freeze({
 });
 
 function create({ store, userTodos = null, serverSetting = () => undefined, starter = () => require('./child-starter.js').childStarter(),
-  ask = null, childProcess = require('child_process'), env = process.env, now = Date.now, log = console, boundMs = SIGN_IN_BOUND_MS, graceMs = STOP_GRACE_MS } = {}) {
+  ask = null, childProcess = require('child_process'), env = process.env, now = Date.now, log = console, boundMs = SIGN_IN_BOUND_MS, graceMs = STOP_GRACE_MS,
+  timers = { set: (f, ms) => setTimeout(f, ms), clear: (t) => clearTimeout(t) } } = {}) {
   if (!store) throw new Error('connection-engine: store is required');
   const on = () => { try { return serverSetting('connections.cliLogins') === true; } catch { return false; } };
   const askOf = ask || (async (name) => { const C = require('./cli-cmd.js'); const { shell } = await C.loginShellOf(); return C.askShell(name, { shell }); });
@@ -53,7 +54,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   const agentAt = new Map();    // id → when an agent's report last asked a reading
   const locating = new Map();   // id → the one login-shell ask in flight
 
-  const publicLive = (l) => (l ? { phase: l.phase, verb: l.verb, startedAt: l.startedAt, link: l.link, code: l.code, lines: [...l.lines], refusal: l.refusal, exitCode: l.exitCode, signal: l.signal, why: l.why, after: l.after || null } : null);
+  const publicLive = (l) => (l ? { phase: l.phase, verb: l.verb, startedAt: l.startedAt, link: l.link, code: l.code, lines: [...l.lines], refusal: l.refusal, exitCode: l.exitCode, signal: l.signal, why: l.why, whyCode: l.whyCode, whyParams: l.whyParams, after: l.after || null } : null);
   const show = (id) => { try { store.showLive(id, publicLive(live.get(id))); } catch (e) { log.warn(`[connections] the live sign-in could not be shown: ${e && e.message}`); } };
 
   // ── THE CARD: one For-you item a connection; its words the hub's (the label is the person's), never the tool's ──
@@ -95,27 +96,44 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   }
   const refused = (code, why) => ({ ok: false, code, error: why });
 
-  // ── A STATUS READ (an event only; one in flight a connection) ──
-  function read(id, why = 'person') {
+  // r6944 (U2's round): WHAT LANDS WHILE THE ENGINE WAITS IS SEEN WHEN IT RESUMES — after each wait (the shell's answer, the run,
+  // the reading, each after-sign-in command) the row is read again: gone, or changed in what produces a reading ⇒ nothing more
+  // starts or runs, and no card is filed for a row that is gone
+  const sameRow = (begun) => { const now0 = begun && store.get(begun.id); return !!now0 && CM.readingKept(begun, now0); };
+  const still = (id, l) => live.get(id) === l && sameRow(l.row);
+  /** the ended reason as a CODE the page words in its own language (src/lib/connection-sign-in.js), the English beside it */
+  const WHY = Object.freeze({ stopped: 'stopped by you', edited: 'the connection was changed', removed: 'the connection was removed', changed: 'the connection changed while it ran',
+    bound: 'ended by VibeSpace’s own one-hour bound', exit: 'exit {exitCode}', signal: 'ended by {signal}', not_started: 'it could not be started ({code})',
+    reading_signed_out: 'the reading after it says signed out', reading_unknown: 'the reading after it could not tell ({reason})', reading_refused: 'the reading after it was refused ({code})',
+    after_failed: 'signed in, but after-sign-in command {step} of {total} failed (exit {exitCode})' });
+  const setWhy = (l, code, params = {}) => { l.whyCode = code; l.whyParams = params; l.why = WHY[code].replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined && params[k] !== null ? String(params[k]) : '—')); };
+
+  // ── A STATUS READ (an event only; one in flight a connection — `fresh`: never one that began before, r6944) ──
+  function read(id, why = 'person', { fresh = false } = {}) {
     if (!on()) return Promise.resolve(refused('connections_off', 'Connections are off'));
     const row = store.get(id);
     if (!row) return Promise.resolve(refused('no_such_connection', 'no connection by that id'));
     if (why === 'agent') { const t = agentAt.get(row.id) || 0; if (now() - t < AGENT_READ_MS && reads.has(row.id)) return reads.get(row.id); if (now() - t < AGENT_READ_MS) return Promise.resolve({ ok: true, reading: row.lastReading, kept: true }); agentAt.set(row.id, now()); }
-    if (reads.has(row.id)) return reads.get(row.id);
-    const p = locate(row).then(async (at) => {
+    if (reads.has(row.id) && !fresh) return reads.get(row.id);
+    const before = reads.has(row.id) ? reads.get(row.id).catch(() => null) : Promise.resolve();   // a reading that began BEFORE never counts as this one
+    const changed = () => refused('connection_changed', 'the connection changed or was removed while VibeSpace read it: nothing was kept');
+    const p = before.then(() => locate(row)).then(async (at) => {
+      if (!sameRow(row)) return changed();
       if (at.refusal) { card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell'); return refused(at.refusal, at.why); }
       const r = await capturedRun(at.path, row.verbs.status, row, at.shellPath);
+      if (!sameRow(row)) return changed();
       const s = r && !r.unknown && !r.timedOut && !r.overflow ? CM.readStatus(row, { exit: r.code, stdout: r.stdout }) : { signedIn: 'unknown', expiresAt: null, account: null, why: r && r.timedOut ? 'the status read passed its bound' : r && r.overflow ? 'the status answer passed its bound' : 'the status read gave no answer' };
       const reading = { signedIn: s.signedIn, expiresAt: s.expiresAt, account: s.account, asOf: now() };
       store.noteReading(row.id, reading);
       if (s.signedIn === false && !live.get(row.id)?.child) card(row, 'needed');
       return { ok: true, reading, why: s.why };
-    }).finally(() => reads.delete(row.id));
+    }).finally(() => { if (reads.get(row.id) === p) reads.delete(row.id); });
     reads.set(row.id, p);
     return p;
   }
 
   // ── THE SIGN-IN CHILD (the person's press) ──
+  const homeOf = () => (typeof env.HOME === 'string' && env.HOME.startsWith('/') ? env.HOME : undefined);   // its cwd: the HOME it is given, never the hub's own folder
   async function signIn(id) {
     if (!on()) return refused('connections_off', 'Connections are off');
     const row = store.get(id);
@@ -123,21 +141,27 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const was = live.get(row.id);
     if (was && (was.child || was.phase === 'starting' || ALIVE.includes(was.phase))) return refused('sign_in_running', 'a sign-in of this connection is running: open its card');
     const verbName = row.lastReading && row.lastReading.signedIn === false ? 'signIn' : (row.verbs.renew ? 'renew' : 'signIn');
-    const l = { child: null, phase: 'starting', verb: verbName, startedAt: now(), lines: [], link: null, code: null, refusal: null, exitCode: null, signal: null, why: null, after: null, stopped: false, bounded: false, bound: null, grace: null };
+    const l = { row, child: null, phase: 'starting', verb: verbName, startedAt: now(), lines: [], link: null, code: null, refusal: null, exitCode: null, signal: null, why: null, whyCode: null, whyParams: null, after: null, stopped: false, bounded: false, bound: null, grace: null, showQueued: false };
     live.set(row.id, l); show(row.id);
     const at = await locate(row);
+    if (!still(row.id, l)) {   // r6944: a remove or an edit landed while the login shell answered — nothing starts
+      if (live.get(row.id) === l) { live.delete(row.id); show(row.id); }
+      return refused('connection_changed', 'the connection changed or was removed before its sign-in started: nothing was started');
+    }
     if (at.refusal) { live.delete(row.id); show(row.id); card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell'); return refused(at.refusal, at.why); }
     let child;
     // THE ONE DIRECT START (scripts/start-triggers.mjs, a 'press' row): the person's press, its env built here by the lawful builder
-    try { child = childProcess.spawn(at.path, row.verbs[verbName], { env: serviceEnv(env, { egress: true, keep: keepOf(row), add: at.shellPath ? { PATH: at.shellPath } : {} }), stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { l.phase = 'ended'; l.why = `it could not be started (${(e && e.code) || 'error'})`; show(row.id); card(row, 'ended'); return refused('not_started', l.why); }
+    try { child = childProcess.spawn(at.path, row.verbs[verbName], { env: serviceEnv(env, { egress: true, keep: keepOf(row), add: at.shellPath ? { PATH: at.shellPath } : {} }), cwd: homeOf(), stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { l.phase = 'ended'; setWhy(l, 'not_started', { code: (e && e.code) || 'error' }); show(row.id); card(row, 'ended'); return refused('not_started', l.why); }
     l.child = child; l.phase = 'waiting';
-    child.on('error', (e) => { l.why = `it could not be started (${(e && e.code) || 'error'})`; });   // FIRST, before any pipe is touched
+    child.on('error', (e) => { setWhy(l, 'not_started', { code: (e && e.code) || 'error' }); });   // FIRST, before any pipe is touched
+    // r6944: ONE mirror broadcast a tick, however fast the tool prints
+    const showSoon = () => { if (l.showQueued) return; l.showQueued = true; setImmediate(() => { l.showQueued = false; if (live.get(row.id) === l) show(row.id); }); };
     const onLine = (line) => {
       const text = String(line).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').slice(0, LINE_MAX);
       if (!text.trim()) return;
       l.lines.push(text); if (l.lines.length > KEEP_LINES) l.lines.shift();
       if (!l.link) { const a = CM.approvalOf(text, row); if (a) { if (a.link) { l.link = a.link; l.code = a.code; l.refusal = null; } else if (!l.code) { l.code = a.code; l.refusal = a.refusal; } } }
-      show(row.id);
+      showSoon();
     };
     for (const s of [child.stdout, child.stderr]) {
       if (!s) continue;
@@ -146,65 +170,84 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
       s.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { onLine(buf.slice(0, i)); buf = buf.slice(i + 1); } if (buf.length > LINE_MAX) { onLine(buf); buf = ''; } });
       s.on('end', () => { if (buf) onLine(buf); buf = ''; });
     }
-    l.bound = setTimeout(() => { l.bounded = true; end(row.id); }, boundMs);
+    l.bound = timers.set(() => { l.bounded = true; endEntry(l); }, boundMs);   // r6944: the ENTRY it was armed for — never a lookup by id a remove has emptied
     child.on('close', (code, signal) => { closed(row.id, l, code, signal); });
     show(row.id); card(row, 'waiting');
     return { ok: true, started: true, verb: verbName };
   }
-  /** end the held child BY ITS HANDLE: SIGTERM, then SIGKILL after the grace (never a pid, never a pattern) */
-  function end(id) {
-    const l = live.get(id);
+  /** end THIS entry's held child BY ITS HANDLE: SIGTERM, then SIGKILL after the grace (never a pid, never a pattern, never a lookup) */
+  function endEntry(l) {
     if (!l || !l.child) return false;
     const c = l.child;
     try { c.kill('SIGTERM'); } catch { }
-    clearTimeout(l.grace);
-    l.grace = setTimeout(() => { if (l.child === c) { try { c.kill('SIGKILL'); } catch { } } }, graceMs);
+    timers.clear(l.grace);
+    l.grace = timers.set(() => { if (l.child === c) { try { c.kill('SIGKILL'); } catch { } } }, graceMs);
     return true;
   }
+  /** «Stop this sign-in» — passes while the switch is off too (r6944): it only ends what the hub holds */
   function stop(id) {
     const l = live.get(String(id));
     if (!l || !l.child) return refused('no_sign_in', 'no sign-in of this connection is running');
-    l.stopped = true; end(String(id));
+    l.stopped = true; setWhy(l, 'stopped'); endEntry(l);
     return { ok: true, stopping: true };
   }
-  async function closed(id, l, code, signal) {
-    clearTimeout(l.bound); clearTimeout(l.grace);
-    l.child = null; l.exitCode = Number.isInteger(code) ? code : null; l.signal = signal || null;
-    if (live.get(id) !== l) return;   // removed meanwhile: nothing more is said of it
+  /** a remove or an edit landed while the engine waited: a gone row files nothing; a changed one ends, said once */
+  function resumedGone(id, l) {
+    if (live.get(id) !== l) return;   // removed: beforeRemove dropped the entry and cleared the mirror — nothing more is said
     const row = store.get(id);
-    if (!row) { live.delete(id); return; }
+    if (!row) { live.delete(id); show(id); return; }
+    l.phase = 'ended'; if (!l.whyCode || l.whyCode === 'exit') setWhy(l, l.stopped ? 'edited' : 'changed'); show(id); card(row, 'ended');
+  }
+  async function closed(id, l, code, signal) {
+    timers.clear(l.bound); timers.clear(l.grace);
+    l.child = null; l.exitCode = Number.isInteger(code) ? code : null; l.signal = signal || null;
+    if (!still(id, l)) return resumedGone(id, l);
+    const row = l.row;
     if (l.exitCode === 0 && !l.stopped && !l.bounded) {
       l.phase = 'reading'; show(id);
-      const r = await read(id, 'sign-in-end');
+      const r = await read(id, 'sign-in-end', { fresh: true });   // exit 0 AND THEN a reading that began after it
+      if (!still(id, l)) return resumedGone(id, l);
       if (r && r.ok && r.reading && r.reading.signedIn === true) {
         l.phase = 'after'; show(id);
         l.after = [];
-        for (const argv of row.verbs.afterSignIn || []) {
+        const steps = row.verbs.afterSignIn || [];
+        for (let i = 0; i < steps.length; i++) {
           const at = await locate(row);
-          const a = at.refusal ? { exitCode: null, why: at.why } : await capturedRun(at.path, argv, row, at.shellPath).then((x) => ({ exitCode: x && Number.isInteger(x.code) ? x.code : null, why: x && x.timedOut ? 'passed its bound' : x && x.unknown ? 'no answer' : null }));
+          if (!still(id, l)) return resumedGone(id, l);
+          const a = at.refusal ? { step: i + 1, exitCode: null, why: at.why } : await capturedRun(at.path, steps[i], row, at.shellPath).then((x) => ({ step: i + 1, exitCode: x && Number.isInteger(x.code) ? x.code : null, why: x && x.timedOut ? 'passed its bound' : x && x.unknown ? 'no answer' : null }));
+          if (!still(id, l)) return resumedGone(id, l);
           l.after.push(a); show(id);
-          if (a.exitCode !== 0) break;
+          if (a.exitCode !== 0) break;   // a failure stops the rest
         }
-        if (l.after.every((a) => a.exitCode === 0)) { l.phase = 'signed-in'; l.why = null; show(id); cardDone(id); return; }
-        l.phase = 'ended'; l.why = 'signed in, but an after-sign-in command failed'; show(id); card(row, 'ended'); return;
+        if (l.after.length === steps.length && l.after.every((a) => a.exitCode === 0)) { l.phase = 'signed-in'; l.why = null; l.whyCode = null; show(id); cardDone(id); return; }
+        const bad = l.after.find((a) => a.exitCode !== 0);
+        l.phase = 'ended'; setWhy(l, 'after_failed', { step: bad.step, total: steps.length, exitCode: bad.exitCode }); show(id); card(row, 'ended'); return;
       }
-      l.phase = 'ended'; l.why = 'the tool exited 0, but the reading after it does not say signed in'; show(id); card(row, 'ended'); return;
+      // r6944: the reading's OWN reason, never one vague sentence
+      if (r && r.ok && r.reading && r.reading.signedIn === false) setWhy(l, 'reading_signed_out');
+      else if (r && r.ok) setWhy(l, 'reading_unknown', { reason: r.why || '—' });
+      else setWhy(l, 'reading_refused', { code: (r && r.code) || 'unknown' });
+      l.phase = 'ended'; show(id); card(row, 'ended'); return;
     }
     l.phase = 'ended';
-    l.why = l.stopped ? 'stopped by you' : l.bounded ? 'ended by VibeSpace’s own one-hour bound' : l.why || (l.signal ? `ended by ${l.signal}` : `exit ${l.exitCode}`);
+    if (l.bounded) setWhy(l, 'bound');
+    else if (!l.stopped && l.whyCode !== 'not_started') { if (l.signal) setWhy(l, 'signal', { signal: l.signal }); else setWhy(l, 'exit', { exitCode: l.exitCode }); }
     show(id); card(row, 'ended');
   }
 
-  /** an edit that changes what produces a reading ends a running sign-in first; a removal ends it, then grants, then the row */
+  /** an edit that changes what produces a reading ends a running sign-in first (any phase: the resumed engine re-reads the row);
+   *  a removal ends it, drops the engine's entry and clears the mirror's live part, then the grants, then the row */
   function beforeEdit(id, input) {
-    const was = store.get(id); if (!was || !live.get(was.id)?.child) return;
+    const was = store.get(id), l = was && live.get(was.id);
+    if (!l || !(l.child || l.phase === 'starting' || ALIVE.includes(l.phase))) return;
     const v = CM.validateDeclaration(input, { existing: was });
-    if (v.ok && !CM.readingKept(was, v.row)) { live.get(was.id).stopped = true; end(was.id); }
+    if (v.ok && !CM.readingKept(was, v.row)) { l.stopped = true; setWhy(l, 'edited'); endEntry(l); }
   }
   function beforeRemove(id) {
     const l = live.get(String(id)); if (!l) return;
-    if (l.child) { l.stopped = true; end(String(id)); }
-    live.delete(String(id));
+    l.stopped = true; setWhy(l, 'removed');
+    if (l.child) endEntry(l);
+    live.delete(String(id)); show(String(id));   // r6944: a remove the store then refuses leaves no stale part (link, code) in the mirror
   }
 
   // ── A RESTART: a card whose child was alive says its end was not seen; the orphan is never signalled ──

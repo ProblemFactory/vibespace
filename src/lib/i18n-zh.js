@@ -17082,4 +17082,18 @@ export default {
   "Code: {code}": "验证码：{code}",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "Stop this sign-in": "停止这次登录",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "Connections": "连接",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card's group head
+  "you stopped it": "你停止了它",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the connection was changed while it ran": "运行期间这个连接被修改了",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the connection changed while it ran": "运行期间这个连接发生了变化",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the connection was removed": "这个连接已被移除",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "VibeSpace ended it after its own one-hour bound": "VibeSpace 按自己的一小时上限结束了它",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the tool ended with exit {exitCode}": "工具以退出码 {exitCode} 结束",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the tool was ended by {signal}": "工具被 {signal} 结束",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the tool could not be started ({code})": "工具无法启动（{code}）",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the tool ended, but the reading after it says signed out": "工具结束了，但之后的读取显示已退出登录",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the tool ended, but the reading after it could not tell ({reason})": "工具结束了，但之后的读取无法判断（{reason}）",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the tool ended, but the reading after it was refused ({code})": "工具结束了，但之后的读取被拒绝（{code}）",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "signed in, but command {step} of {total} declared for after a sign-in ended with exit {exitCode}; the rest did not run": "已登录，但登录后要执行的第 {step} 条命令（共 {total} 条）以退出码 {exitCode} 结束；其余的没有运行",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "after the sign-in, command {step}: done": "登录后的第 {step} 条命令：完成",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "after the sign-in, command {step}: exit {exitCode}": "登录后的第 {step} 条命令：退出码 {exitCode}",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
 };

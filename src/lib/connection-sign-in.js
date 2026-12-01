@@ -12,6 +12,28 @@ import { btn, el } from './channel-chrome.js';
 
 const post = (url) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 const RUNNING = Object.freeze(['starting', 'waiting', 'reading', 'after']);
+/** r6944: the ended reason in THIS page's language — the engine sends a code from its closed set and its numbers (the English `why` only
+ *  for a code this page does not know) */
+const whyWords = (s) => {
+  const p = s.whyParams || {};
+  switch (s.whyCode) {
+    case 'stopped': return t('you stopped it');
+    case 'edited': return t('the connection was changed while it ran');
+    case 'changed': return t('the connection changed while it ran');
+    case 'removed': return t('the connection was removed');
+    case 'bound': return t('VibeSpace ended it after its own one-hour bound');
+    case 'exit': return t('the tool ended with exit {exitCode}', { exitCode: p.exitCode });
+    case 'signal': return t('the tool was ended by {signal}', { signal: p.signal });
+    case 'not_started': return t('the tool could not be started ({code})', { code: p.code });
+    case 'reading_signed_out': return t('the tool ended, but the reading after it says signed out');
+    case 'reading_unknown': return t('the tool ended, but the reading after it could not tell ({reason})', { reason: p.reason });
+    case 'reading_refused': return t('the tool ended, but the reading after it was refused ({code})', { code: p.code });
+    case 'after_failed': return t('signed in, but command {step} of {total} declared for after a sign-in ended with exit {exitCode}; the rest did not run', { step: p.step, total: p.total, exitCode: p.exitCode === null || p.exitCode === undefined ? '—' : p.exitCode });
+    default: return s.why || (s.signal ? s.signal : `exit ${s.exitCode}`);
+  }
+};
+/** r6944: each after-sign-in command's own result, drawn (which one ran, which failed and its exit) */
+const afterWords = (a) => (a.exitCode === 0 ? t('after the sign-in, command {step}: done', { step: a.step }) : t('after the sign-in, command {step}: exit {exitCode}', { step: a.step, exitCode: a.exitCode === null || a.exitCode === undefined ? '—' : a.exitCode }));
 const phaseWords = (s) => {
   if (!s) return '';
   if (s.phase === 'starting') return t('Starting the sign-in…');
@@ -19,7 +41,7 @@ const phaseWords = (s) => {
   if (s.phase === 'reading') return t('Reading the connection…');
   if (s.phase === 'after') return t('Signed in — running the commands declared for after a sign-in…');
   if (s.phase === 'signed-in') return t('Signed in.');
-  if (s.phase === 'ended') return t('This sign-in ended: {why}', { why: s.why || (s.signal ? s.signal : `exit ${s.exitCode}`) });
+  if (s.phase === 'ended') return t('This sign-in ended: {why}', { why: whyWords(s) });
   return '';
 };
 
@@ -40,7 +62,8 @@ export async function openConnectionSignIn(app, id) {
   const saidHead = el('div', 'bnew-field-head', t('The tool said:'));
   const said = document.createElement('pre'); said.className = 'conn-signin-said';
   const acts = el('div', 'conn-signin-acts', '');
-  body.append(state, linkRow, code, vendor, saidHead, said, acts);
+  const afterList = el('div', 'bnew-hint conn-signin-after', '');
+  body.append(state, linkRow, code, vendor, afterList, saidHead, said, acts);
   const press = async (path) => {
     let r; try { r = await post(`/api/connections/${encodeURIComponent(id)}/${path}`); } catch (e) { r = { ok: false, error: e && e.message }; }
     if (!r || !r.ok) showToast((r && r.error) || t('VibeSpace could not do that now.'), { type: 'error' });
@@ -58,12 +81,15 @@ export async function openConnectionSignIn(app, id) {
     } else if (s && s.phase === 'waiting' && s.code) linkRow.textContent = t('No link is shown: the tool gave none on the declared host.');
     code.textContent = s && s.code ? t('Code: {code}', { code: s.code }) : '';
     vendor.style.display = s && s.phase === 'waiting' ? '' : 'none';
+    afterList.textContent = s && Array.isArray(s.after) ? s.after.map(afterWords).join('\n') : '';
     said.textContent = s && Array.isArray(s.lines) ? s.lines.join('\n') : '';
     saidHead.style.display = said.textContent ? '' : 'none';
     acts.replaceChildren();
     if (s && s.phase === 'waiting') acts.appendChild(btn(t('Stop this sign-in'), () => press('sign-in/stop')));
     if (!running) {
-      acts.appendChild(btn(row.lastReading && row.lastReading.signedIn === false ? t('Sign in…') : t('Renew…'), () => press('sign-in')));
+      // r6944: «Renew…» only where a renew verb is declared and the reading does not say signed out — the engine's own rule
+      const renews = !!(row.verbs && row.verbs.renew) && !(row.lastReading && row.lastReading.signedIn === false);
+      acts.appendChild(btn(renews ? t('Renew…') : t('Sign in…'), () => press('sign-in')));
       acts.appendChild(btn(t('Check now'), () => press('check')));
     }
   }

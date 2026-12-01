@@ -10,7 +10,7 @@
 // U2 (主开发 r6825) — THE SIGN-IN, the person's own presses (the engine: src/server/connection-engine.js):
 //   POST   /api/connections/:id/check          → { ok, reading } — ONE status read (an event, never a timer)
 //   POST   /api/connections/:id/sign-in        → { ok, started, verb } | sign_in_running — the sign-in child, started by the hub
-//   POST   /api/connections/:id/sign-in/stop   → { ok, stopping } | no_sign_in — ended by the handle the hub holds
+//   POST   /api/connections/:id/sign-in/stop   → { ok, stopping } | no_sign_in — ended by the handle the hub holds (passes while the switch is off)
 //   An edit of the command, a verb, the reading rule or the plain names ends a running sign-in first.
 // THE SWITCH `connections.cliLogins` (off by default; read here by serverSetting only): off ⇒ every write is `connections_off`.
 const WO = require('../write-origin.js');
@@ -32,9 +32,9 @@ function registerConnectionRoutes(app, { store, engine = null, serverSetting = (
   const body = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null);
   const answer = (res, r) => res.status(r && r.ok ? 200 : (STATUS[r && r.code] || 400)).json(r);
   const off = (res) => answer(res, { ok: false, code: 'connections_off', error: 'Connections are off — turn on «Connections» in Settings first' });
-  const act = (fn) => async (req, res) => {
+  const act = (fn, { evenOff = false } = {}) => async (req, res) => {
     if (!owner(req, res)) return;
-    if (!on()) return off(res);
+    if (!evenOff && !on()) return off(res);
     try { answer(res, await fn(req)); } catch (e) { res.status(500).json({ ok: false, code: 'not_written', error: e && e.message }); }
   };
 
@@ -48,7 +48,7 @@ function registerConnectionRoutes(app, { store, engine = null, serverSetting = (
   if (engine) {
     app.post('/api/connections/:id/check', act((req) => engine.read(req.params.id, 'person')));
     app.post('/api/connections/:id/sign-in', act((req) => engine.signIn(req.params.id)));
-    app.post('/api/connections/:id/sign-in/stop', act((req) => engine.stop(req.params.id)));
+    app.post('/api/connections/:id/sign-in/stop', act((req) => engine.stop(req.params.id), { evenOff: true }));   // r6944: Stop passes while the switch is off — it only ends what the hub holds
   }
 }
 

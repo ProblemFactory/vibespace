@@ -17081,4 +17081,18 @@ export default {
   "Code: {code}": "コード：{code}",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "Stop this sign-in": "このサインインを停止",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card and its dialog
   "Connections": "接続",   // row B-2565 «Connections» U2 (lane bl-tests-chrome): the sign-in card's group head
+  "you stopped it": "あなたが停止しました",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the connection was changed while it ran": "実行中に接続が変更されました",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the connection changed while it ran": "実行中に接続が変わりました",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the connection was removed": "接続は削除されました",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "VibeSpace ended it after its own one-hour bound": "VibeSpace が自身の 1 時間の上限で終了しました",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the tool ended with exit {exitCode}": "ツールは終了コード {exitCode} で終了しました",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the tool was ended by {signal}": "ツールは {signal} で終了しました",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the tool could not be started ({code})": "ツールを起動できませんでした（{code}）",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the tool ended, but the reading after it says signed out": "ツールは終了しましたが、その後の読み取りではサインアウトしています",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the tool ended, but the reading after it could not tell ({reason})": "ツールは終了しましたが、その後の読み取りでは判断できませんでした（{reason}）",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "the tool ended, but the reading after it was refused ({code})": "ツールは終了しましたが、その後の読み取りは拒否されました（{code}）",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "signed in, but command {step} of {total} declared for after a sign-in ended with exit {exitCode}; the rest did not run": "サインインしましたが、サインイン後のコマンド {step}（全 {total} 件）は終了コード {exitCode} で終了しました。残りは実行されていません",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "after the sign-in, command {step}: done": "サインイン後のコマンド {step}：完了",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
+  "after the sign-in, command {step}: exit {exitCode}": "サインイン後のコマンド {step}：終了コード {exitCode}",   // row B-2565 «Connections» U2 cure (r6944): the sign-in dialog's ended reason and after-sign-in results
 };
