@@ -41,8 +41,11 @@ const W = Object.freeze({
   askedBy: 'The administrator asks for the restart by {date}.',
   waitingByHand: 'Restart allowed. The administrator does the restart at the next round; it may come at any moment from now.',
   waitingPaused: 'Restart allowed. The administrator has paused updates for now.',
-  gone: 'VibeSpace has stopped answering. A restart for the update was allowed, so the administrator has probably started it. This page comes back by itself.',
-  goneMinutes: 'VibeSpace has stopped answering. A restart for the update was allowed, so the administrator has probably started it. This page comes back by itself, usually in about {m} minutes.',
+  // U4's round (主开发 r7114 (3)): the «gone» words follow the variant, and say what IS true even when the hold keeps the page — it
+  // reconnects (the settled words of the cost dialog), it does not promise to come back on its own
+  gone: 'VibeSpace has stopped answering. A restart for the update was allowed, so the administrator has probably started it. This page reconnects by itself when the restart is over.',
+  goneMinutes: 'VibeSpace has stopped answering. A restart for the update was allowed, so the administrator has probably started it. This page reconnects by itself when the restart is over, usually in about {m} minutes.',
+  gonePaused: 'VibeSpace has stopped answering. Updates are paused for now, so this may not be the update. This page reconnects by itself when VibeSpace is back.',
   late: 'VibeSpace has not come back yet. Nothing in the home folder is lost.',
   whatItDoes: 'What a restart does…',
   cancel: 'Cancel',
@@ -66,9 +69,9 @@ const NO_ANSWER = 'No answer — nothing was changed; try again';
 const R = Object.freeze({
   asking: 'Restart allowed. Asking for it now; it begins within seconds.',
   held: 'Restart allowed. It begins as soon as the update service can take it.',
-  released: 'VibeSpace is restarting for the update. This page comes back by itself. A restart already on its way cannot be called back.',
-  releasedMinutes: 'VibeSpace is restarting for the update. This page comes back by itself, usually in about {m} minutes. A restart already on its way cannot be called back.',
-  maybe: 'The restart may be starting. If it does, this page comes back by itself.',
+  released: 'VibeSpace is restarting for the update. This page reconnects by itself when the restart is over. A restart already on its way cannot be called back.',
+  releasedMinutes: 'VibeSpace is restarting for the update. This page reconnects by itself when the restart is over, usually in about {m} minutes. A restart already on its way cannot be called back.',
+  maybe: 'The restart may be starting. If it does, this page reconnects by itself when it is over.',
   unreached: 'The update service did not answer. This VibeSpace runs as before; it is asked again shortly.',
   refused: 'The update service said no: {why}. Nothing stopped.',
   refusedBare: 'Nothing stopped.',
@@ -87,6 +90,7 @@ const RELEASE_CODE_WORDS = Object.freeze({
 });
 
 let app = null, body = null, view = null /* null | 'gone' | 'held' | 'late' */, waitSeq = 0, lateTimer = null, said = '';
+let pressing = false;   // U4's round (主开发 r7114 (1)): a strip press is out — its button is not drawn, a second press is ignored
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const stateOf = (b) => (b && b.ok === true && typeof b.state === 'string' ? b.state : 'none');
@@ -140,7 +144,7 @@ function draw() {
   let button = null, second = null;   // K6: late alone draws a second
   if (view === 'held') { parts.push(t(STALE_WORDS.unsaved)); button = [t(W.reload), () => location.reload()]; }
   else if (view === 'late') { parts.push(t(W.late)); if (target && target.contact) parts.push({ own: String(target.contact) }); button = [t(W.reload), () => location.reload()]; }
-  else if (view === 'gone') { const m = minutesOf(target); parts.push(releaseOf(body) ? releasedWords(target) : m ? t(W.goneMinutes, { m }) : t(W.gone)); }   // K6: a pod with the road was released by the press, not by the administrator
+  else if (view === 'gone') { const m = minutesOf(target); parts.push(releaseOf(body) ? releasedWords(target) : body && body.variant === 'paused' ? t(W.gonePaused) : m ? t(W.goneMinutes, { m }) : t(W.gone)); }   // K6: a pod with the road was released by the press, not by the administrator
   else if (st === 'not-placed') parts.push(t(W.notPlaced));
   else if (st === 'app-first') { parts.push(t(W.appFirst)); if (app && app._repoDir && typeof app._showUpdateConfirmDialog === 'function') button = [t('Update VibeSpace…'), () => app._showUpdateConfirmDialog()]; }
   else if (st === 'asked') {
@@ -161,6 +165,7 @@ function draw() {
   }
   for (const p of parts) text.append(typeof p === 'string' ? document.createTextNode(p) : el('span', 'pus-own', p.own));
   const kids = [ic, text];
+  if (pressing) { button = null; second = null; }   // U4's round (1): while a strip press is out its buttons are not drawn
   if (button) { const b = el('button', 'pus-go', button[0]); b.type = 'button'; b.addEventListener('click', button[1]); kids.push(b); }
   if (second) { const b = el('button', 'pus-go pus-second', second[0]); b.type = 'button'; b.addEventListener('click', second[1]); kids.push(b); }
   if (said) kids.push(el('span', 'pus-said', said));
@@ -177,9 +182,19 @@ async function press(kind) {
   if (r && r.ok === true) { take(r); return null; }
   return wordsOfRefusal(r);
 }
-async function withdraw() { const why = await press('withdraw'); if (why) { said = why; draw(); } }
+/** U4's round (主开发 r7114 (1)): ONE strip press at a time — while it is out the strip draws no button and a second press is ignored;
+ *  a refusal draws the button again with its sentence */
+async function stripPress(kind) {
+  if (pressing) return;
+  pressing = true; said = ''; draw();
+  let why = null;
+  try { why = await press(kind); } finally { pressing = false; }
+  if (why) said = why;
+  draw();
+}
+async function withdraw() { return stripPress('withdraw'); }
 /** K6: [Restart now] — a fresh consent (with the road the hub renews the wish's time and calls at once) */
-async function restartNow() { const why = await press('consent'); if (why) { said = why; draw(); } }
+async function restartNow() { return stripPress('consent'); }
 
 /** THE COST DIALOG (law 1): bl-jobs' settled sentences, in their groups; the owner's reason as text; the press records the wish. */
 const COST = Object.freeze([
@@ -245,6 +260,7 @@ export function openCostDialog(b = body) {
     go.hidden = true; later.hidden = true;   // law 4: no greyed button — while the press is in flight there is none
     const why2 = await press('consent');
     if (!why2) { sh.close?.(); return; }
+    if (!saidEl.isConnected) { said = why2; draw(); return; }   // U4's round (主开发 r7114 (2)): the dialog was closed (Escape) while the press was out — the refusal is said in the strip
     saidEl.textContent = why2; saidEl.hidden = false; go.hidden = false; later.hidden = false;   // said where it was pressed
   });
   later.addEventListener('click', () => sh.close?.());

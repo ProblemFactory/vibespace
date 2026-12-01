@@ -5041,10 +5041,15 @@ Nothing is drawn yet: the hub's engine with its two presses (U2) and the notice 
 **The road's sentences on the page (K6, lane card-door-in-chat; 主开发 r7033 / r7035).** On a pod whose release names the road, the strip in «waiting» words the call's state from the read's `release` field:
 - asking: «it begins within seconds», no button;
 - held: «it begins as soon as the update service can take it», with Cancel;
-- released: restarting, the page comes back by itself, and a restart already on its way cannot be called back; no button;
+- released: restarting, the page reconnects by itself when the restart is over, and a restart already on its way cannot be called back; no button;
 - maybe: may be starting, no button;
 - unreached: runs as before and is asked again shortly, with Cancel;
 - refused: each of the service's codes in the page's own words, «Nothing stopped.», and Restart now (a fresh yes; the service answers again, in the same words while its cause stands);
 - late: did not start in time, with Restart now and Cancel.
 
 A paused target keeps its own words unless a release is already on its way. When the connection falls on such a pod, the progress view says the release, never that the administrator probably started it. The cost dialog's button reads «Allow the restart» on every pod: before the press the page cannot tell the road, and the strip says the moment after it. Without the field every sentence of U4 stays as it is.
+
+**U4's round, ridden in K6 (主开发 r7114).**
+- A press on the strip is attended: while it is out the strip draws no button and a second press is ignored; a refusal brings the button back with its sentence.
+- A consent refused after the dialog was closed (Escape) is said in the strip.
+- When the connection falls, the words follow the variant. By hand: the administrator has probably started the restart. Paused: it may not be the update. Either way the page reconnects by itself, and never promises to come back on its own while unsaved work keeps it.

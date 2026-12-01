@@ -54,10 +54,14 @@ const json = (status, body) => new Response(JSON.stringify(body), { status, head
 window.fetch = async (url, opts = {}) => {
   const u = String(url); P.calls.push([u, (opts && opts.method) || 'GET', opts && opts.body ? String(opts.body) : null]);
   if (u.startsWith('/api/boot')) { const next = P.boot.length > 1 ? P.boot.shift() : P.boot[0]; if (!next || next === 'down') throw new TypeError('Failed to fetch'); return json(200, { phase: next }); }
-  const a = P.answers[u]; if (!a) throw new TypeError('Failed to fetch'); return json(a[0], a[1]);
+  const a = P.answers[u]; if (!a) throw new TypeError('Failed to fetch');
+  if (P.gate[u]) return new Promise((r) => P.gate[u].push(() => r(json(a[0], a[1]))));   // U4's round: an answer HELD until P.open(u)
+  return json(a[0], a[1]);
 };
 const app = { ws: { onGlobal: (f) => P.G.push(f), onStateChange: (f) => P.S.push(f) }, _repoDir: '/home/x/vibespace', _showUpdateConfirmDialog() { P.updateOpened++; }, _pageHoldsWork: () => P.hold };
 P.start = (read) => { P.answers['/api/pod-update'] = [200, read]; initPodUpdate(app); };
+P.startBare = () => initPodUpdate(app);   // U4's round: a read with no answer at all (an older hub, the network down)
+P.gate = {}; P.open = (u) => { const q = P.gate[u] || []; delete P.gate[u]; q.forEach((f) => f()); };
 P.push = (b) => P.G.forEach((f) => f({ type: 'pod-update', ...b }));
 P.socket = (on) => P.S.forEach((f) => f(on));
 // the standing strips, each by ITS OWN insertion line (src/lib/app.js the banner; src/lib/vault-unlock.js the vault strip; src/lib/store-held.js the held strip)
@@ -82,7 +86,12 @@ await bundleOf('red-markup', (t) => anchorIn(t, "  for (const p of parts) text.a
 await bundleOf('red-hold', (t) => anchorIn(t, "  if (app && typeof app._pageHoldsWork === 'function' && app._pageHoldsWork()) { view = 'held'; draw(); return; }\n", '', 'red-hold'));
 // K6's reds: a Cancel drawn once released; the administrator's words on a road pod's progress view; a code outside the list shown raw
 await bundleOf('red-k6-cancel', (t) => anchorIn(t, "    case 'released': parts.push(releasedWords(target)); return [null, null];\n", "    case 'released': parts.push(releasedWords(target)); return [cancel, null];\n", 'red-k6-cancel'));
-await bundleOf('red-k6-admin', (t) => anchorIn(t, 'parts.push(releaseOf(body) ? releasedWords(target) : m ? t(W.goneMinutes, { m }) : t(W.gone)); }', 'parts.push(m ? t(W.goneMinutes, { m }) : t(W.gone)); }', 'red-k6-admin'));
+await bundleOf('red-k6-admin', (t) => anchorIn(t, 'parts.push(releaseOf(body) ? releasedWords(target) : body && body.variant === \'paused\' ? t(W.gonePaused) : m ? t(W.goneMinutes, { m }) : t(W.gone)); }', 'parts.push(m ? t(W.goneMinutes, { m }) : t(W.gone)); }', 'red-k6-admin'));
+// U4's round (主开发 r7114): an unguarded strip press; a refusal lost behind a closed dialog; a state added to the drawn set; the reason through t()
+await bundleOf('red-unguarded', (t) => anchorIn(t, "  if (pressing) return;\n  pressing = true; said = ''; draw();", "  pressing = true; said = ''; draw();", 'red-unguarded'));
+await bundleOf('red-escape-lost', (t) => anchorIn(t, "    if (!saidEl.isConnected) { said = why2; draw(); return; }", '', 'red-escape-lost'));
+await bundleOf('red-drawn-done', (t) => anchorIn(t, "const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed']);", "const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed', 'done']);", 'red-drawn-done'));
+await bundleOf('red-reason-t', (t) => anchorIn(t, "return String(r[lang] || r.en || ''); };", "return t(String(r[lang] || r.en || '')); };", 'red-reason-t'));
 await bundleOf('red-k6-raw', (t) => anchorIn(t, '    case \'refused\': { const why = RELEASE_CODE_WORDS[rel.code];', '    case \'refused\': { const why = RELEASE_CODE_WORDS[rel.code] || rel.code;', 'red-k6-raw'));
 
 // ── Chrome, through the door ──
@@ -109,12 +118,17 @@ const drawn = (state, extra = {}) => ({ ok: true, state, variant: null, target: 
 await metrics(1280, 800);
 
 console.log('① nothing is drawn unless the state says so (law 6)');
+// U4's round (r7114 (4)): the read was taken (its fetch is in the stub's calls) and two turns of the page's loop have run
+const readSettled = async () => { await until('window.__pu.calls.some((c) => c[0] === "/api/pod-update")'); await ev('new Promise((r) => setTimeout(() => setTimeout(r, 0), 0))'); };
 {
   const none = [];
   for (const read of [{ ok: true, state: 'none' }, { ok: true, state: 'done' }, { ok: true, state: 'restarting' }, { ok: true, state: 'overdue' }, { ok: false, code: 'agent_forbidden' }]) {
-    await open('real'); await ev(`window.__pu.start(${JSON.stringify(read)})`); await sleep(150); none.push([read.state || read.code, await strip()]);
+    await open('real'); await ev(`window.__pu.start(${JSON.stringify(read)})`); await readSettled(); none.push([read.state || read.code, await strip()]);
   }
-  ok(none.every(([, s]) => s === null), 'none, done, a reserved state, another unit\'s state and a refused read draw NOTHING', none);
+  await open('real'); await ev('window.__pu.startBare()'); await readSettled(); none.push(['no answer at all', await strip()]);
+  ok(none.every(([, s]) => s === null), 'none, done, a reserved state, another unit\'s state, a refused read and a read with NO answer at all (an older hub, the network down) draw NOTHING — each judged once its read was taken (a fact, never a fixed wait)', none);
+  await open('red-drawn-done'); await ev(`window.__pu.start(${JSON.stringify({ ok: true, state: 'done' })})`); await readSettled();
+  ok((await strip()) !== null, 'RED control: a drawn set that holds «done» draws a strip for it (the leg above bites)');
 }
 
 console.log('② each slice-1 state: its sentence and its ONE button');
@@ -243,8 +257,8 @@ const RD = (state, code, extra = {}) => drawn('waiting', { variant: 'by-hand', w
   const want = [
     ['asking', 'Restart allowed. Asking for it now; it begins within seconds.', []],
     ['held', 'Restart allowed. It begins as soon as the update service can take it.', ['Cancel']],
-    ['released', 'VibeSpace is restarting for the update. This page comes back by itself. A restart already on its way cannot be called back.', []],
-    ['maybe', 'The restart may be starting. If it does, this page comes back by itself.', []],
+    ['released', 'VibeSpace is restarting for the update. This page reconnects by itself when the restart is over. A restart already on its way cannot be called back.', []],
+    ['maybe', 'The restart may be starting. If it does, this page reconnects by itself when it is over.', []],
     ['unreached', 'The update service did not answer. This VibeSpace runs as before; it is asked again shortly.', ['Cancel']],
     ['late', 'The restart did not start in time. Nothing stopped.', ['Restart now', 'Cancel']],
   ];
@@ -315,6 +329,53 @@ const RD = (state, code, extra = {}) => drawn('waiting', { variant: 'by-hand', w
   const p = await ev(`(() => { const vw = window.innerWidth; return [...document.querySelectorAll('#pod-update-strip .pus-go')].map((b) => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, vw }; }); })()`);
   ok(p.length === 2 && p.every((b) => b.l >= 0 && b.r <= b.vw + 0.5), 'the phone (390 × 844, ja): late\'s two buttons stand inside the screen', p);
   await metrics(1280, 800);
+}
+
+console.log('⑪ U4\'s round (主开发 r7114, ridden in K6): the strip\'s press attended, a refusal behind a closed dialog said, the gone words true, the reason never a dictionary key');
+{
+  // (1) THE MUST: one strip press at a time — no button while it is out, a second press ignored, a refusal draws the button again
+  const once = async (name) => {
+    await open(name); await ev(`window.__pu.start(${JSON.stringify(drawn('waiting', { variant: 'by-hand', wish: { by: 'person', at: 2 } }))})`); await until('document.getElementById("pod-update-strip")');
+    await ev(`window.__pu.answers['/api/pod-update/withdraw'] = [503, { ok: false, code: 'not-written', error: 'x' }]; window.__pu.gate['/api/pod-update/withdraw'] = [];`);
+    await ev('(() => { const b = document.querySelector("#pod-update-strip .pus-go"); b.click(); b.click(); })()');
+    const during = await strip(), calls = await ev('window.__pu.calls.filter((c) => c[0] === "/api/pod-update/withdraw").length');
+    await ev('window.__pu.open("/api/pod-update/withdraw")'); await until('document.querySelector("#pod-update-strip .pus-said")');
+    return { during, calls, after: await strip() };
+  };
+  const g = await once('real');
+  ok(g.calls === 1 && g.during && g.during.buttons.length === 0 && g.after && g.after.said === 'The choice could not be saved — nothing was changed; try again' && g.after.buttons.join() === 'Cancel',
+    'two presses of [Cancel]: exactly ONE call; while it is out the strip draws no button; its refusal draws [Cancel] again with its sentence', g);
+  const gr = await once('red-unguarded');
+  ok(gr.calls === 2, 'RED control: an unguarded press sends two calls (the leg above bites)', gr.calls);
+  // (2) a refused consent after the dialog was closed by Escape: said in the strip
+  const esc = async (name) => {
+    await open(name); await ev(`window.__pu.start(${JSON.stringify(drawn('asked', { firstShownAt: 1 }))})`); await until('document.getElementById("pod-update-strip")');
+    await ev('document.querySelector("#pod-update-strip .pus-go").click()'); await until('document.getElementById("pod-update-dialog")');
+    await ev(`window.__pu.answers['/api/pod-update/consent'] = [503, { ok: false, code: 'not-written', error: 'x' }]; window.__pu.gate['/api/pod-update/consent'] = [];`);
+    await ev('document.querySelector("#pod-update-dialog .pud-go").click()');
+    await ev('document.getElementById("pod-update-dialog").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))'); await until('!document.getElementById("pod-update-dialog")');
+    await ev('window.__pu.open("/api/pod-update/consent")'); await until('!!document.querySelector("#pod-update-strip .pus-said")', 2000);
+    return strip();
+  };
+  const e = await esc('real');
+  ok(e && e.state === 'asked' && e.said === 'The choice could not be saved — nothing was changed; try again', 'a consent refused after the dialog was closed by Escape: the refusal is said IN THE STRIP (a person\'s failed press reaches the person)', e);
+  const er = await esc('red-escape-lost');
+  ok(er && !er.said, 'RED control: a refusal written only into the closed dialog is said nowhere (the leg above bites)', er);
+  // (3) the «gone» words follow the variant, true where the hold keeps the page
+  const goneOf = async (variant, lang = '') => {
+    await open('real', lang); await ev(`window.__pu.start(${JSON.stringify(drawn('waiting', { variant, wish: { by: 'person', at: 1 } }))}); window.__pu.boot = ["down"];`); await until('document.getElementById("pod-update-strip")');
+    await ev('window.__pu.socket(false)'); await until('document.getElementById("pod-update-strip")?.dataset.state === "gone"');
+    return strip();
+  };
+  const gb = await goneOf('by-hand'), gp = await goneOf('paused'), gz = await goneOf('paused', 'lang=zh');
+  ok(gb && /reconnects by itself when the restart is over/.test(gb.text) && !/comes back by itself/.test(gb.text) && gp && /Updates are paused for now, so this may not be the update/.test(gp.text) && !/probably started/.test(gp.text)
+    && gz && gz.text.includes(ZH['VibeSpace has stopped answering. Updates are paused for now, so this may not be the update. This page reconnects by itself when VibeSpace is back.']),
+    'the socket falls: by hand, the administrator has probably started it and the page reconnects; paused, never «probably started» (the variant contradicts it); zh from its own row', { gb: gb && gb.text, gp: gp && gp.text });
+  // (4) the reason planted as a string that IS a dictionary key by itself
+  const keyed = async (name) => { await open(name, 'lang=zh'); await ev(`window.__pu.start(${JSON.stringify(drawn('asked', { target: { ...T0, reason: { en: 'en', zh: 'Cancel' } } }))})`); await until('document.getElementById("pod-update-strip")'); return strip(); };
+  const kk = await keyed('real'), kr = await keyed('red-reason-t');
+  ok(kk && kk.own === 'Cancel', 'the owner\'s reason that IS a dictionary key by itself («Cancel») stays the owner\'s string, never translated', kk);
+  ok(kr && kr.own === ZH['Cancel'], 'RED control: a reason handed to t() comes out translated (the leg above bites)', kr);
 }
 
 console.log('⑨ the pins');
