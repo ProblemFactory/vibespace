@@ -104,6 +104,7 @@ const { createChannelRegistry, ChannelError } = require('../channels/index.js');
 const { identityOf, identityMismatch, heldIdentity, mismatchSentence, namelessSentence, cancelledSentence, stampIdentity } = require('../channel-identity.js');   // verify r5: whose account a consent may land on; r6: the held identity read off the token it holds, a nameless consent; r7: a cancelled consent; lane slack-grid-identity: the one stamp rule
 const caps = require('../channel-caps.js');
 const LoopBlame = require('./loop-blame.js');   // lane lark-refresh-stall r2: what held the loop — the slow sync fs calls it timed (a stall's words name only that)
+const { turn: loopTurn } = require('./loop-turns.js');   // B-f37d A2: one job a loop turn (the boot's queue) — each account's boot re-judge a turn of its own
 const fake = require('../channels/fake.js');
 const { secretBox, holdsCiphertext, vaultForDir } = require('../secret-box.js');
 const VB = require('../vault-blocked.js');   // PURE: a refusal's actor name (lane vault-locked-refusal-notice)
@@ -550,6 +551,8 @@ function create(deps = {}) {
   // lane channel-threads: ONE write hook — every log writer (a pass, the push lane, a backfill, a trim, the side
   // log) keeps the derived caches (the thread index, the message → conversation map) honest; never a call-site list
   const store = createChannelStore({ dir: path.join(dataDir, 'channels'), now, log, onWrite: (a, c, w) => onStoreWrite(a, c, w), walk, heldRetry: deps.channelsHeldRetry || null });
+  // B-f37d A2: the boot trace's step (server.js wires bootTrace.step through channels-wiring): a start step's hold carries its name
+  const bootStep = typeof deps.bootStep === 'function' ? deps.bootStep : (name, fn) => fn();
   // B-f276 (主开发 r460): A HELD INDEX PAUSES THE CHANNELS ENGINE — nothing runs half-blind over the empty list. While the
   // store's index is held (its read failed), no tick, no poll, no push taken in, no send: every door refuses BY NAME (the
   // store's own code: store-blocked, 503) before any state changes. HELD_DOORS (below the API) is the census of the doors.
@@ -10811,7 +10814,11 @@ function create(deps = {}) {
     if (userTodos && typeof userTodos.whenRead === 'function') userTodos.whenRead(askReconcile, "the channels' boot asks reconcile"); else askReconcile();
     // inc-muk9jj0j-rel3: a verdict judged before the account's LAST credential change (a re-authorization that landed
     // before this code) is re-judged once at boot — the read path re-judges on the way out anyway; this persists it
-    for (const rec of adapterRecords().adapters) rejudgeConvCaps(rec, 'boot').catch(() => {});
+    // B-f37d A2 (主开发 r6924; measure 5: the accounts' re-judge held start()'s turn 222 ms at 198 043 rows over ten accounts, 324 ms
+    // at 1.5x — each account's size probe walks the whole index once): EACH ACCOUNT's RE-JUDGE IS A STEP OF ITS OWN, in a loop turn
+    // of its own after start()'s (src/server/loop-turns.js: one job a turn), named in the boot trace (`bootStep`: its share read by
+    // the gate); nothing else of the start moves. A stop before its turn re-judges nothing; a reader meanwhile re-judges on its way out.
+    for (const rec of adapterRecords().adapters.slice()) loopTurn(() => { if (stopped) return; bootStep(`caps-rejudge ${rec.id}`, () => { rejudgeConvCaps(rec, 'boot').catch(() => {}); }); });
     clientSwapCheck().catch((err) => log.warn(`[channels] boot client-swap check failed: ${(err && err.message) || err}`));   // B-166e part 2 (1): a swap while the hub was down
     // B-f276 A2: a family held at the open paused this start; the start on read (above) runs it whole once they read — its
     // passes (the caps re-judge, the client-swap check) then see the accounts taken in
