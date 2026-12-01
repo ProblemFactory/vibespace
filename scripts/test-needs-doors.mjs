@@ -2544,10 +2544,24 @@ console.log('⑩ THE VERIFIER\'S LIST FOR PICKS 3–6 (stored words — the cens
   // reshapeItems' callback (src/server/ledger-shape-notice.js `x.i18n = w.i18n`) are no filing — that road passes no door that cuts — and
   // words that come from outside the tree (an agent's or a plugin's own i18n through the routes) are no producer of src/
   const KEY_MAX = require(path.join(REPO, 'src/user-todos.js')).I18N_KEY_MAX;
-  const pastNow = [...storedNow].filter((x) => x.length > KEY_MAX);
+  const pastKeysOf = (keys) => [...keys].filter((x) => x.length > KEY_MAX);   // THE check — the NOW leg's and its planted red's
+  const pastNow = pastKeysOf(storedNow);
   ok(Number.isInteger(KEY_MAX) && KEY_MAX > 0 && storedNow.size > 500 && pastNow.length === 0,
     `stored words (r6744): every key a For-you filing makes NOW (${storedNow.size}, read by the census's own road to its fixpoint) is within the store's bound (I18N_KEY_MAX ${KEY_MAX}) — no line is cut on the real road`,
     pastNow.map((x) => `«${x.slice(0, 60)}…» (${x.length} characters, filed at ${(SWN.words.get(x) || []).slice(0, 2).join(', ')})`));
+  // r6761 (the cure round's must): THE RED is a PLANTED reading, never the release's own state (a release cut with the U3 follow files none):
+  // the release 2.369.426's six as it filed them (typed once from its blobs, with their filing producers); the same check names all six
+  const REL_SIX = Object.freeze([
+    ["src/server/vault-paste-door.js", "It said it needs it for: {hosts}. If you paste it, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read (a shell, an interpreter, an unknown program) still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window."],
+    ["src/server/vault-paste-door.js", "It said it needs it for: {hosts}. If you save the file, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window."],
+    ["src/server/host-key-watch.js", "If you did not reinstall it, make it dial out again (Remote → {machine} → Dial-out → Remove dial-out, then Upgrade to dial-out): that makes a new pairing and stops whoever holds the old one. If you reinstalled it yourself, forget its key (Remote → {machine} → Host key…): the next agent that proves a key is pinned, and VibeSpace tells you which. Until then its dial-out link is refused; its ssh road still works."],
+    ["src/server/usage-pool-engine.js", "{member} ({provider}) was deleted and no other {provider} account in pool \"{pool}\" can take this conversation, so nothing moved it. Allow once moves it to {offer} ({offerProvider}) — it restarts and its model becomes {model}. Always for this pool lets the pool move a conversation to another provider by itself from now on, with a line in the conversation each time. Deny leaves it where it is — add or sign in a {provider} account and it moves there."],
+    ["src/server/task-groups-wiring.js", "It is kept exactly as it is: nothing writes it. Until it reads, Task Groups are not shown and nothing is recorded — an agent's progress line or a parked row is refused, and the agent is told. VibeSpace reads it again every few minutes and at every start; check the storage that holds the data folder. A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel."],
+    ["src/server/task-groups-wiring.js", "It is kept exactly as it is: nothing writes it, and it will not read better by itself. Put a backup of it in its place (read within minutes), or move it aside and restart VibeSpace — a start then finds no file and begins with no Task Groups. Until then Task Groups are not shown and nothing is recorded. A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel."],
+  ]);
+  const planted = pastKeysOf(REL_SIX.map(([, x]) => x));
+  ok(planted.length === 6 && REL_SIX.every(([, x]) => planted.includes(x)),
+    'RED (r6744 / r6761): the NOW leg\'s check over a PLANTED reading — the release 2.369.426\'s six, typed as filed — names all six: the leg fails the day a producer files one again', REL_SIX.map(([f, x]) => `${f} ${x.length}`));
   ok(SWN.filings.some((x) => x.pass) && SWN.filings.some((x) => x.recv === 'forYou' && x.words.size > 0),
     'stored words: a pass-through adapter (`forYou: { add(…, item) }`) stores what its callers hand in — and its callers (forYou.add) are filings the census reads', SWN.filings.filter((x) => x.pass).map((x) => `${x.f}:${x.line}`));
   // CLOSURE 4 (item 1): THE CENSUS FOLLOWS A HANDLE TO ITS STORE — the store and its filing methods read from the tree; every call of
@@ -2685,9 +2699,11 @@ console.log('⑩ THE VERIFIER\'S LIST FOR PICKS 3–6 (stored words — the cens
     relStored = storedOf(SWR.words.keys(), relZh, relDoor);
     console.log(`  · EXCUSED (r6729): the release ${relVer} filed ${pastBound.length} sentence(s) past its store's bound — stored cut, a text no dictionary knew; nothing of them is lost by the update: ${printPast(pastBound, (x) => SWR.words.get(x)) || 'none'}`);
     const unnamed = pastBound.filter((x) => !namedOf(x, SWR.words.get(x)));
-    const relPast = [...SWR.words.keys()].filter((x) => x.length > KEY_MAX);   // r6744 (3): the NOW leg's own check, over the release's reading
-    ok(relPast.length === 6 && relPast.every((x) => namedOf(x, SWR.words.get(x))),
-      `RED (r6744): the NOW leg's check over the release ${relVer}'s reading names the release's six — the vault's two grant lines, the host-key steps, the pool's offer, the Task Groups holds' two (handed in through a variable)`, relPast.map((x) => `${x.slice(0, 50)}… (${x.length})`));
+    // r6761: a leg that reads the LAST RELEASE never turns red because a release was cut — read over the release, each key past the bound
+    // is NAMED and they are AT MOST the list's size (a release with the U3 follow files none: 0, green); the six named are the six planted
+    const relPast = pastKeysOf(SWR.words.keys());
+    ok(relPast.every((x) => namedOf(x, SWR.words.get(x))) && relPast.length <= PAST_BOUND_NAMED.length && PAST_BOUND_NAMED.length === REL_SIX.length && PAST_BOUND_NAMED.every(([f, s0]) => REL_SIX.some(([f2, x]) => f2 === f && x.startsWith(s0))),
+      `stored words (r6744 / r6761): the NOW leg's check over the release ${relVer}'s reading — each of its ${relPast.length} key(s) past the bound is a named row (at most ${PAST_BOUND_NAMED.length}, the six planted above); a release with the U3 follow files none`, relPast.filter((x) => !namedOf(x, SWR.words.get(x))).map((x) => `${x.slice(0, 50)}… (${x.length})`));
     const notMet = PAST_BOUND_NAMED.filter(([f, s]) => !pastBound.some((x) => x.startsWith(s) && (SWR.words.get(x) || []).some((w) => w.startsWith(`${f}:`))));
     if (notMet.length) console.log(`  · PAST_BOUND_NAMED rows the release ${relVer} no longer files: ${notMet.map(([f, s]) => `${f} «${s.slice(0, 40)}…»`).join(' · ')} (a release with the U3 follow files none — the rows may go)`);
     ok(unnamed.length === 0 && pastBound.length <= PAST_BOUND_NAMED.length && PAST_BOUND_NAMED.length === 6,

@@ -535,6 +535,7 @@ console.log('⑪ 主开发 r6703: a producer\'s line reaches the page as the sen
   // L2 ON THE REAL ROAD: the card built by the producer's own call, filed through the store's own door (its line bound applied), read back
   const VPx = require(path.join(REPO, 'src/vault-paste.js'));
   const dir = fsx.mkdtempSync(path.join(require('node:os').tmpdir(), 'ut-l2-'));
+  process.on('exit', () => { try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* gone */ } });   // r6761 should: the store's folder leaves with the run
   const ut = new UT.UserTodoManager({ dataDir: dir });
   const file = (kind, hosts) => {
     const c = VPx.cardOf({ who: 'Builder', words: 'the deploy token', purpose: 'ship it', target: { kind: 'entry', entryKind: kind, label: 'deploy token', hosts }, grant: { hosts } });
