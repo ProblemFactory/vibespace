@@ -124,8 +124,10 @@ const NOW = Date.now(), MIN = 60e3;
   store.close && store.close();
 }
 
+// r6869: the hub's stdout and stderr are piped — its own words are read (its listening line, its last lines at an exit); the
+// note sits here, outside the options object, which the §57 / §113 census walks as code (a quote in a comment opens a string)
 const boot = () => spawn(process.execPath, ['server.js'], {
-  cwd: wt, stdio: 'ignore',
+  cwd: wt, stdio: ['ignore', 'pipe', 'pipe'],
   env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1', VIBESPACE_CHANNELS_FAKE_BIG: '120', VIBESPACE_CHANNELS_FAKE_FILES: '1' },
 });
 const srv = boot();
@@ -140,8 +142,43 @@ const cleanup = () => {
 };
 process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
-const waitServer = async () => { for (let i = 0; i < 160; i++) { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); return true; } catch { await sleep(250); } } return false; };
-ok(await waitServer(), 'the worktree server booted (the fake accounts + a disabled Lark account)');
+// r6869 (lane bl-tests-a; the hosted proof 46569652758, heavy 3/7 node 24: the first try CRASHED at 2.9 s — «the worktree server
+// booted», then the next ask of the hub's port refused (ECONNREFUSED, an unhandled fetch)). «Booted» was SOMETHING ANSWERING on the
+// port — never tied to THIS hub: an answer from another program that held the freed port, or from the hub just before it ended,
+// read the same. Now: the hub's OWN listening line on its OWN stdout, naming its port («running at http://localhost:<port>»), is the
+// fact; its exit first is a red by name with its last words (the exit code, its output's tail); a bound only ends a wait that will
+// never come. The hub's output is kept (a tail) and an exit at any later time is said with it.
+const outOf = (child) => { const o = { text: '', exited: null }; const keep = (d) => { o.text = (o.text + d).slice(-20000); }; child.stdout.on('data', keep); child.stderr.on('data', keep); child.on('exit', (code, signal) => { o.exited = { code, signal }; }); return o; };
+const listeningOf = (child, o, port, ms) => new Promise((res) => {
+  const re = new RegExp(`running at http://localhost:${port}(?!\\d)`);
+  let tm = null;
+  const done = (v) => { clearTimeout(tm); child.stdout.off('data', look); child.stderr.off('data', look); child.off('exit', gone); res(v); };
+  const look = () => { if (re.test(o.text)) done({ ok: true }); };
+  const gone = (code, signal) => done({ ok: false, why: `the hub (pid ${child.pid}) EXITED (code ${code}, signal ${signal}) before its listening line on ${port}; its last words: ${o.text.slice(-800)}` });
+  child.stdout.on('data', look); child.stderr.on('data', look); child.on('exit', gone);
+  tm = setTimeout(() => done({ ok: false, why: `HARNESS: no listening line on ${port} within ${ms / 1000} s (the suite's bound, not a verdict); its words so far: ${o.text.slice(-800)}` }), ms);
+  look(); if (o.exited) gone(o.exited.code, o.exited.signal);
+});
+let quitting = false; process.on('exit', () => { quitting = true; });
+const srvOut = outOf(srv);
+srv.on('exit', (code, signal) => { if (!quitting) console.error(`  [harness] the scratch hub (pid ${srv.pid}) exited mid-run (code ${code}, signal ${signal}); its last words: ${srvOut.text.slice(-800)}`); });
+// r6869 RED CONTROL, PLACED (a port another program answers, the hub itself gone — never waited for): the release's wait (any
+// answer on the port) reads «booted»; the hub's own listening line never came — not booted, its exit said by name
+{
+  const http = require('http');
+  const port2 = await freePort();
+  const decoy = http.createServer((q, r) => { r.end('{}'); });
+  await new Promise((r) => decoy.listen(port2, '127.0.0.1', r));
+  const dead = spawn(process.execPath, ['-e', 'console.log("a stand-in hub that never listens"); process.exit(3)'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const deadOut = outOf(dead);
+  const releaseSaid = await (async () => { try { await fetch(`http://127.0.0.1:${port2}/api/home`); return true; } catch { return false; } })();
+  const own = await listeningOf(dead, deadOut, port2, 10000);
+  decoy.close();
+  ok(releaseSaid === true && own.ok === false && /EXITED \(code 3/.test(own.why), 'RED CONTROL (placed: another program answers on the port, the hub itself exited): the release\'s wait reads «booted»; the hub\'s own listening line never came — not booted, its exit said by name', own.why);
+}
+const L0 = await listeningOf(srv, srvOut, PORT, 90000);
+ok(L0.ok, `the worktree server booted — its OWN listening line on port ${PORT} (the fake accounts + a disabled Lark account)`, L0.why);
+if (!L0.ok) { console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`); process.exit(1); }
 const api = async (method, p, body) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); let j = {}; try { j = await r.json(); } catch {} return { status: r.status, json: j }; };
 // the fake accounts ingest their rooms (a pass each; the big room holds 120)
 for (let i = 0; i < 80; i++) { const r = await api('GET', '/api/channels/fake-poll/fake-poll-big/messages?limit=5'); if (r.status === 200 && (r.json.records || []).length) break; await sleep(250); }
