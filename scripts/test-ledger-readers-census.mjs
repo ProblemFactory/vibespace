@@ -61,19 +61,26 @@ console.log('④ the measurement — this tree\'s walker and ledger, CLEAN and D
   const LD = require(path.join(REPO, 'src/usage-ledger-dedup.js'));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-readers-'));   // (not the fixture prefix: its project names would be skipped)
   const SID = '1b2c3d4e-0000-4000-8000-00000000aaaa', now = Date.now();
-  const rec = (i) => JSON.stringify({ type: 'assistant', sessionId: SID, cwd: '/w/proj', requestId: `req_L_${i}`, timestamp: new Date(now - (20 - i) * 60e3).toISOString(),
+  // r6767 (lane bl-tests-a): THE STAMPS HANG ON ONE INSTANT WELL INSIDE A MONTH. The ledger's shards are UTC months (UsageHistory
+  // _shardFor: getUTCMonth — in either zone), and the legs read ONE shard (the first by name). Stamped minutes before NOW, the five
+  // records fell into TWO shards in a month's first twenty minutes (the kit's UTC row on 1 December, run 869384beb-20261201000538-both:
+  // «the premise … 2 → 2 rows», #17, #16 and the control red). stampAt(now) is now — or, in a month's first hour, an hour before that
+  // month began: the five records (19 to 15 minutes before it) and the remote batch (9 to 5) always share one shard, still recent
+  const stampAt = (t) => { const d = new Date(t), m0 = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); return t - m0 >= 3600e3 ? t : m0 - 3600e3; };
+  const at = stampAt(now);
+  const rec = (i, base = at) => JSON.stringify({ type: 'assistant', sessionId: SID, cwd: '/w/proj', requestId: `req_L_${i}`, timestamp: new Date(base - (20 - i) * 60e3).toISOString(),
     message: { id: `msg_L_${i}`, model: 'claude-sonnet-4-5', usage: { input_tokens: 1000, output_tokens: 200, cache_read_input_tokens: 50, cache_creation: { ephemeral_5m_input_tokens: 70 } } } }) + '\n';
-  const build = async (form) => {
+  const build = async (form, base = at) => {
     const home = path.join(tmp, form, 'home'), data = path.join(tmp, form, 'data'), P = path.join(home, '.claude', 'projects');
     fs.mkdirSync(path.join(P, '-w-proj'), { recursive: true }); fs.mkdirSync(data, { recursive: true });
-    const fp = path.join(P, '-w-proj', SID + '.jsonl'); fs.writeFileSync(fp, rec(1) + rec(2) + rec(3));
+    const fp = path.join(P, '-w-proj', SID + '.jsonl'); fs.writeFileSync(fp, rec(1, base) + rec(2, base) + rec(3, base));
     const uh = new UsageHistory({ dataDir: data, homeDir: home });
     await uh.scan({ force: true });
     if (form === 'doubled') fs.symlinkSync(path.join(P, '-w-proj'), path.join(P, '-w-proj-alias'));
-    fs.appendFileSync(fp, rec(4) + rec(5));
+    fs.appendFileSync(fp, rec(4, base) + rec(5, base));
     await uh.scan({ force: true });
-    const shard = fs.readdirSync(uh.dir).filter((x) => /^events-\d{4}-\d{2}\.ndjson$/.test(x)).map((x) => path.join(uh.dir, x))[0];
-    return { uh: new UsageHistory({ dataDir: data, homeDir: home }), shard, base: path.join(tmp, form) };
+    const shards = fs.readdirSync(uh.dir).filter((x) => /^events-\d{4}-\d{2}\.ndjson$/.test(x)).sort().map((x) => path.join(uh.dir, x));
+    return { uh: new UsageHistory({ dataDir: data, homeDir: home }), shard: shards[0], shards, base: path.join(tmp, form) };
   };
   try {
     const C = await build('clean'), D = await build('doubled');
@@ -95,21 +102,29 @@ console.log('④ the measurement — this tree\'s walker and ledger, CLEAN and D
     ok(dd && dd.removed === 2 && dd.kept === 5, `#16 dedupSteps — the dedup job removes exactly the copies, and says so (${dd && dd.removed} removed, ${dd && dd.kept} kept)`);
     const R = new UsageHistory({ dataDir: path.join(tmp, 'remote', 'data'), homeDir: path.join(tmp, 'remote', 'home') });
     fs.mkdirSync(path.join(tmp, 'remote', 'home', '.claude', 'projects'), { recursive: true });
-    const ev = (i) => JSON.stringify({ rid: `req_R_${i}`, mid: `msg_R_${i}`, ts: now - (10 - i) * 60e3, sid: SID, model: 'claude-sonnet-4-5', cwd: '/r/p', origin: 'main', i: 1000, cw5: 70, cw1: 0, cr: 50, o: 200, tier: null });
+    const ev = (i) => JSON.stringify({ rid: `req_R_${i}`, mid: `msg_R_${i}`, ts: at - (10 - i) * 60e3, sid: SID, model: 'claude-sonnet-4-5', cwd: '/r/p', origin: 'main', i: 1000, cw5: 70, cw1: 0, cr: 50, o: 200, tier: null });
     const ing = R.ingestRemoteEvents('h1', 'box', [1, 2, 3, 4, 4, 5, 5].map(ev).join('\n') + '\n');
     ok(ing && ing.appended === 5 && ing.duplicates === 2, `#20 a remote machine's doubled batch (7 rows, 5 ids) lands ONCE (${ing && ing.appended} appended, ${ing && ing.duplicates} refused)`);
     ok(raw(D.shard) === 7 && raw(D.shard) !== Number(tot(D.uh).split(' ')[0]), `CONTROL: a reader that summed the shard's raw lines would read ${raw(D.shard)} requests for 5 — what this census exists to keep out`);
+    // r6767 THE CLOCK PLANTED at a month's first minutes (never waited for): 1 December, 00:17Z — the hour of the kit's red. The
+    // release's stamps (minutes before that now) fall into TWO shards, the first holding 2 of the 5 rows (red as that night); the
+    // stamps on stampAt(that now) share ONE shard, all five rows in it. The shard is a UTC month in either zone: the same in both
+    const PLANT = Date.UTC(2026, 11, 1, 0, 17);
+    const Pold = await build('planted-release', PLANT), Pcure = await build('planted-cure', stampAt(PLANT));
+    ok(Pold.shards.length === 2 && raw(Pold.shard) === 2 && Pcure.shards.length === 1 && raw(Pcure.shard) === 5,
+      `RED CONTROL (the clock planted at 00:17Z on 1 December): the release's stamps land in ${Pold.shards.length} shards, the first holding ${raw(Pold.shard)} of the 5 rows (the premise red as that night); stamped on stampAt they land in ${Pcure.shards.length} shard, ${raw(Pcure.shard)} rows`,
+      { release: Pold.shards.map((s) => [path.basename(s), raw(s)]), cure: Pcure.shards.map((s) => [path.basename(s), raw(s)]) });
   } finally {
     // B-f2cb: every UsageHistory here writes its cursors through the ONE store writer, on its own paced thread — the folder is
     // removed only once that writer has written what it owes under it: flushSync of those files (the writer's own door — the
     // write in flight lands first, then what is owed; what UsageHistory.flushCursors does), never a race with a rename landing
     // inside the folder mid-remove (ENOTEMPTY after every check had passed). The files waited for are COUNTED (the clean and
-    // the doubled ledgers' cursors: two — a wait over none would be vacuous), then forgotten (no later write of them)
+    // the doubled ledgers' cursors and the two planted-clock scenes' (r6767): four — a wait over none would be vacuous), then forgotten
     const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
     const ours = () => SW.stats().map((x) => x.file).filter((f) => typeof f === 'string' && f.startsWith(tmp + path.sep));
     const mine = ours(), fl = SW.flushSync(mine), owed = ours().filter((f) => SW.pending(f));
     for (const f of ours()) SW.forget(f);
-    ok(mine.length === 2 && fl.left.length === 0 && !owed.length, `the measurement's folder goes only once the store writer owes nothing under it — ${mine.length} cursors file(s) flushed (${fl.written.length} written now, ${fl.left.length} left, ${owed.length} owed)`, { mine: mine.map((f) => path.relative(tmp, f)), left: fl.left, owed });
+    ok(mine.length === 4 && fl.left.length === 0 && !owed.length, `the measurement's folder goes only once the store writer owes nothing under it — ${mine.length} cursors file(s) flushed (${fl.written.length} written now, ${fl.left.length} left, ${owed.length} owed)`, { mine: mine.map((f) => path.relative(tmp, f)), left: fl.left, owed });
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });   // (a backstop only: the flush above is the cure)
   }
 }

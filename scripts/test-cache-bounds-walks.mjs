@@ -73,6 +73,10 @@ const pick = (a) => a[Math.floor(rnd() * a.length)];
 const MODELS = ['claude-opus-4-1', 'claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-fable-5-1', 'gpt-6-astra'];
 const ACCTS = [null, 'acc-a', 'acc-b', 'pool-1'];
 const shardOf = (ts) => { const d = new Date(ts); return `events-${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}.ndjson`; };
+// r6767 (lane bl-tests-a): the legs that rewrite a shard under a walk take ONE shard well inside the fixture's 200 days (≈600 rows,
+// cold in every window here), never the FIRST by name — that is the month of NOW − 200 days, and when that instant falls in a month's
+// last hours the first shard can hold one row or none (its two lines swapped or shrunk would judge nothing): a reading by the calendar
+const MID_SHARD = shardOf(NOW - 100 * DAY);
 let rn = 0;
 function mkRow(ts) {
   const host = rnd() < 0.15 ? 'H1' : null;
@@ -173,7 +177,7 @@ console.log('§6–§11 r2: the cold walk off the loop, held, single-flight; the
   const before2 = t.aggregate({ from: NOW - 300 * DAY });
   t.walkHook = () => { t.walkHook = null; t.ledgerWindowMs = 20 * DAY; t._evCache.checkedAt = 0; writeRows(t.dir, [mkRow(NOW - 60e3)]); t._loadEvents(); };
   const a2 = await t.aggregateAsync({ rows: true, from: NOW - 300 * DAY }); eq(a2.totals, before2.totals, '§7 a slide falling due mid-walk: the walk answers its own plan (as-of its start)');
-  const shrink = () => { t.walkHook = null; const f = path.join(t.dir, fs.readdirSync(t.dir).filter((x) => x.startsWith('events-')).sort()[0]); const ls = fs.readFileSync(f, 'utf8').split('\n'); fs.writeFileSync(f, ls.slice(1).join('\n')); t._evCache.checkedAt = 0; t._loadEvents(); };
+  const shrink = () => { t.walkHook = null; const f = path.join(t.dir, MID_SHARD); const ls = fs.readFileSync(f, 'utf8').split('\n'); fs.writeFileSync(f, ls.slice(1).join('\n')); t._evCache.checkedAt = 0; t._loadEvents(); };
   t.walkHook = shrink; const a3 = await t.aggregateAsync({ rows: true, to: NOW }); eq(a3.totals, t.aggregate({ to: NOW }).totals, '§7 a shard shrink mid-walk: the worker reads STALE places, the cache rebuilds, the worker re-runs — the sync answer');
   { // control (no re-run): the fold of a walk planned BEFORE the shrink, answered as is
     t._loadEvents(); const cc = t._evCache, h0 = cc.events.length, tss = new Float64Array(h0), locs = new Float64Array(h0);
@@ -239,7 +243,7 @@ let month30Prep = null, month30Run = null, readingOnly30 = null;
   ok(allRowsCalls === 0, `§13 no fold of the ledger on the loop (_allRows ×${allRowsCalls})`);
   ok(tries13 >= 1 && offLoop(allRowsCalls, walks13), `§13 OFF THE LOOP by its mechanism: the hook's work ran ×${tries13} (each try appended), the walk ran in a worker ×${walks13}, the ledger folded on the loop ×${allRowsCalls}`);
   // rewrites on every try ⇒ the worker re-runs (≤ 3), then an ERROR — still never the loop
-  const swapTwo = () => { const f = path.join(t.dir, fs.readdirSync(t.dir).filter((x) => x.startsWith('events-')).sort()[0]); const ls = fs.readFileSync(f, 'utf8').split('\n'); [ls[0], ls[1]] = [ls[1], ls[0]]; fs.writeFileSync(f, ls.join('\n')); t._evCache.checkedAt = 0; t._loadEvents(); };
+  const swapTwo = () => { const f = path.join(t.dir, MID_SHARD); const ls = fs.readFileSync(f, 'utf8').split('\n'); [ls[0], ls[1]] = [ls[1], ls[0]]; fs.writeFileSync(f, ls.join('\n')); t._evCache.checkedAt = 0; t._loadEvents(); };
   t.walkHook = swapTwo; let err13 = null; allRowsCalls = 0;
   try { await t.aggregateAsync({ rows: true, to: NOW - 2 }); } catch (e) { err13 = e; } t.walkHook = null;
   ok(err13 && err13.code === 'STALE' && allRowsCalls === 0, `§13 a shard rewritten under EVERY try ⇒ ${err13 && err13.code}: "${err13 && err13.message.slice(0, 60)}…", the loop never folded`);
@@ -249,7 +253,7 @@ let month30Prep = null, month30Run = null, readingOnly30 = null;
   const UH2 = M.load('src/usage-history.js', r2rung, 'r2rung').UsageHistory;
   const t2 = new UH2({ dataDir: path.join(tmp, 'r3'), homeDir: tmp }); t2.ledgerWindowMs = 40 * DAY; t2.ledgerHotMaxBytes = 60 * 1024; t2.warm();
   let n2 = 0; const real2 = t2._allRows.bind(t2); t2._allRows = function* (...x) { n2++; yield* real2(...x); };
-  const swap = (u) => { const f = path.join(u.dir, fs.readdirSync(u.dir).filter((x) => x.startsWith('events-')).sort()[0]); const ls = fs.readFileSync(f, 'utf8').split('\n'); [ls[0], ls[1]] = [ls[1], ls[0]]; fs.writeFileSync(f, ls.join('\n')); u._evCache.checkedAt = 0; u._loadEvents(); };
+  const swap = (u) => { const f = path.join(u.dir, MID_SHARD); const ls = fs.readFileSync(f, 'utf8').split('\n'); [ls[0], ls[1]] = [ls[1], ls[0]]; fs.writeFileSync(f, ls.join('\n')); u._evCache.checkedAt = 0; u._loadEvents(); };
   let tries2 = 0; t2.walkHook = () => { tries2++; swap(t2); };
   const w2 = t2._coldWalks || 0;
   await t2.aggregateAsync({ rows: true, to: NOW - 3 }).catch(() => null); t2.walkHook = null;
