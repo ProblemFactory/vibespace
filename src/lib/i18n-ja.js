@@ -16797,7 +16797,7 @@ export default {
   "SSH keys": "SSH 鍵",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Reads your SSH keys without asking": "確認なしで SSH 鍵を読む",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "What you allowed on a sign-in notice — its tool calls read that kind of key without asking": "サインイン通知で許可したもの — そのツール呼び出しは確認なしでこの種類の鍵を読みます",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
-  "Nothing allowed — a tool call that reads an SSH key asks you first": "許可なし — SSH 鍵を読むツール呼び出しはまず確認します",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Nothing allowed — a Claude Code conversation on this machine asks you before a tool call reads an SSH key": "許可なし — このマシンの Claude Code の会話は、ツール呼び出しが SSH 鍵を読む前に確認します",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Take it back": "取り消す",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Taken back — its next key read asks you again": "取り消しました — 次に鍵を読むときは改めて確認します",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Nothing to take back — it was not allowed for this conversation itself": "取り消すものはありません — この会話自体には許可されていません",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back

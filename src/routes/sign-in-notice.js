@@ -16,7 +16,9 @@ const { sameToken } = require('../pairing-token.js');
 const { personOnlyDoor } = require('./account-tails.js');
 
 const BODY_MAX = 4096;   // {tool, kind, file, act} is a few hundred bytes: the door's own bound, under the app's parser
-const CONTROL = /[\u0000-\u001f\u007f]/;
+// the control characters (both ranges), the direction marks and overrides, and the two line separators (r7031 (1)): a word holding
+// one is never drawn or logged — the call passes, nothing is filed
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
 
 function register(app, { engine, activeSessions, log = () => { } }) {
   const GM = require('../grant-model.js');

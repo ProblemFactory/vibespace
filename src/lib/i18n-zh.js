@@ -16798,7 +16798,7 @@ export default {
   "SSH keys": "SSH 密钥",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Reads your SSH keys without asking": "不经询问读取你的 SSH 密钥",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "What you allowed on a sign-in notice — its tool calls read that kind of key without asking": "你在登录提醒上允许的——它的工具调用读取这类密钥时不再询问",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
-  "Nothing allowed — a tool call that reads an SSH key asks you first": "未允许任何——读取 SSH 密钥的工具调用会先问你",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Nothing allowed — a Claude Code conversation on this machine asks you before a tool call reads an SSH key": "未允许任何——这台机器上的 Claude Code 会话在工具调用读取 SSH 密钥前会先问你",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Take it back": "收回",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Taken back — its next key read asks you again": "已收回——它下次读取密钥时会再问你",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Nothing to take back — it was not allowed for this conversation itself": "没有可收回的——它并不是对这个会话本身允许的",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back

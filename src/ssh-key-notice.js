@@ -1,5 +1,5 @@
 'use strict';
-// B-1bdf unit 1 (lane bl-windows, 主开发 r6856; the law of r6943) — PURE: does a Claude Code tool call put the BYTES of one of its
+// B-1bdf unit 1 (lane bl-windows, 主开发 r6856; the law of r6943, said whole in r7031) — PURE: does a Claude Code tool call put the BYTES of one of its
 // user's SSH private keys (a file under ~/.ssh that is not one of the public files) into the conversation, or copy them? The ONE
 // matcher, run INSIDE the PreToolUse hook (the hook generator embeds this FILE's text: src/server/agent-tool-generators.js), so the
 // hub receives a kind, a path word and an act only — never the command's text, never a byte. It opens nothing: no fs, no require —
@@ -16,12 +16,16 @@
 //     is held), Glob answers names.
 //   - Bash: EACH SIMPLE COMMAND of the line is judged by itself — cut at the shell's separators (; & && | || a newline, ( ) $( ) and
 //     backticks, even inside double quotes), quotes and escapes read as the shell reads them, a heredoc's body skipped (it is data),
-//     leading NAME=value words and the plain wrappers (env, sudo, timeout, nohup, command, exec, nice, time) and the shell's own
-//     words (if, then, do, !, { …) stepped over, a `cd <folder>` earlier in the line followed for the relative words after it.
-//     NOT held: a command that USES a key (ssh, scp, sftp, sshfs, autossh, rsync, git, ssh-add, ssh-copy-id, ssh-keygen — but
-//     ssh-keygen -i, an import that prints a private key, is not a use) or only MANAGES the file (chmod, chown, chgrp, ls, stat,
-//     test, [, [[). HELD, act 'name': any other command whose words (its arguments, a redirect's file, a NAME=value) name a
-//     private file under ~/.ssh — the unit's purpose: an unknown form is held, never passed.
+//     leading NAME=value words and the plain wrappers (env, sudo, timeout, nohup, command, exec, nice, time, sshpass) and the shell's
+//     own words (if, then, do, !, { …) stepped over, a `cd <folder>` earlier in the line followed (a word reached only through it is
+//     judged when it has a key's shape), a shell's `-c` string judged as a line of its own. THE WHOLE LAW (r7031): a key-use command
+//     is NOT held when the key is its CREDENTIAL and IS held when the key is its CARGO — the users (ssh, scp, sftp, sshfs, autossh,
+//     mosh, rsync, git, ssh-add, ssh-copy-id, ssh-keygen, ansible, ansible-playbook) pass, their cargo judged: an INPUT redirect's file (for
+//     every command), scp / sftp / rsync operands past their valued options and a remote host:path, git add / hash-object paths, an
+//     ssh-keygen -i import's file, an ansible module's words (its private-key options are the credential); a folder copied is every
+//     file in it. NOT held: a file MANAGED (chmod, chown, chgrp, ls, stat, test, [, [[, rm) or words printed (echo, printf). HELD,
+//     act 'name': any other command whose words (its arguments, an output redirect's file, a NAME=value) name a private file under
+//     ~/.ssh — the unit's purpose: an unknown form is held, never passed.
 //   - never held: the public files (*.pub, known_hosts*, config, authorized_keys*), the folder itself with no file named, any
 //     other folder, a project's own .ssh (not under the home); a word over 4096 characters is not read (its cost bounded).
 function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
@@ -78,13 +82,14 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     return glob ? judge(underSsh(glob, cwd), 'read') : null;
   }
   if (tool !== 'Bash') return null;   // Write (its own bytes), Glob (names), every other tool
-  const cmd = typeof toolInput.command === 'string' ? toolInput.command : '';
-  if (!cmd.includes('.ssh')) return null;
+  const cmd0 = typeof toolInput.command === 'string' ? toolInput.command : '';
+  if (!cmd0.includes('.ssh')) return null;
 
-  // ── the line → its simple commands, each a list of words as the shell reads them ──
-  const REDIR = '\u0000>';   // a redirect's mark: the word after it is the redirect's file
-  const cmds = [];
-  {
+  // ── a line → its simple commands, each a list of words as the shell reads them ──
+  const R_IN = '\u0000<', R_OUT = '\u0000>', R_STR = '\u0000<<<';   // a redirect's mark: the word after it is its file (in / out) or its text
+  const isRedir = (x) => x === R_IN || x === R_OUT || x === R_STR;
+  const commandsOf = (cmd) => {
+    const cmds = [];
     let words = [], w = null, dq = false;
     const stack = [];        // the open $( … ) / ( … ) / ` … ` — '"' or '"`' when opened inside double quotes
     const heredocs = [];     // the delimiters of the heredocs opened on this line, in order
@@ -138,8 +143,11 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
       }
       if (c === '<' || c === '>') {
         if (w !== null && /^\d+$/.test(w)) w = null;   // `2>` — the fd's number is no word
-        endWord(); words.push(REDIR);
-        while (cmd[i + 1] === '<' || cmd[i + 1] === '>' || cmd[i + 1] === '&' || cmd[i + 1] === '|') i++;
+        endWord();
+        let j = i;
+        while (cmd[j + 1] === '<' || cmd[j + 1] === '>' || cmd[j + 1] === '&' || cmd[j + 1] === '|') j++;
+        words.push(cmd.slice(i, j + 1).startsWith('<<<') ? R_STR : c === '<' ? R_IN : R_OUT);
+        i = j;
         continue;
       }
       if (c === ' ' || c === '\t' || c === '\r') { endWord(); continue; }
@@ -147,20 +155,34 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
       w = (w || '') + c;
     }
     endCmd();
-  }
+    return cmds;
+  };
 
   // ── each simple command by itself ──
   const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
   const KEYWORDS = new Set(['!', '{', '}', 'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', 'for', 'in', 'case', 'esac', 'select']);
-  const USES = /^(ssh|scp|sftp|sshfs|autossh|rsync|git|ssh-add|ssh-copy-id|ssh-keygen)$/;
-  const MANAGES = /^(chmod|chown|chgrp|ls|stat|test|\[|\[\[)$/;
+  // a key's USERS: the key is their CREDENTIAL — passed; what they CARRY is judged (cargoOf)
+  const USES = /^(ssh|scp|sftp|sshfs|autossh|mosh|rsync|git|ssh-add|ssh-copy-id|ssh-keygen|ansible|ansible-playbook)$/;
+  const MANAGES = /^(chmod|chown|chgrp|ls|stat|test|\[|\[\[|rm)$/;   // the file MANAGED: its mode, its owner, a listing, a test, its removal
+  const WORDS_ONLY = /^(echo|printf)$/;   // their arguments are text they print, never a file they read
+  const SHELLS = /^(sh|bash|zsh|dash)$/;
+  // the options of the cargo carriers that TAKE A VALUE — that value is the credential's or the transport's (the identity, the config,
+  // an option string, the remote shell, the port and their kin), never cargo
+  const VALUED = {
+    scp: /^-[cDFiJloPSX]$/,
+    sftp: /^-[BbcDFiJloPRSsX]$/,
+    rsync: /^(-[efBTM]|--(rsh|rsync-path|exclude|include|filter|files-from|exclude-from|include-from|password-file|log-file|temp-dir|partial-dir|backup-dir|compare-dest|copy-dest|link-dest|port|chmod|chown|suffix|timeout|bwlimit|out-format|info|debug|block-size|max-size|min-size|remote-option|sockopts|iconv|usermap|groupmap))$/,
+    ansible: /^--(private-key|key-file)$/,
+    'ansible-playbook': /^--(private-key|key-file)$/,
+  };
+  const KEYNAME = /^(id_[\w.-]+|[\w.-]+_(rsa|dsa|ecdsa|ed25519|key)|[\w.-]+\.(pem|key))$/;   // a key's usual names (a word reached only through a cd)
   const baseName = (x) => String(x || '').replace(/^.*\//, '');
   /** the index of the command's own word: past assignments, redirects, the shell's own words and the plain wrappers */
   const commandAt = (ws) => {
     let i = 0;
     for (;;) {
       for (;;) {
-        if (i < ws.length && ws[i] === REDIR) { i += 2; continue; }
+        if (i < ws.length && isRedir(ws[i])) { i += 2; continue; }
         if (i < ws.length && (ASSIGN.test(ws[i]) || KEYWORDS.has(ws[i]))) { i++; continue; }
         break;
       }
@@ -169,42 +191,96 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
       if (b === 'sudo') { i++; while (i < ws.length && ws[i].startsWith('-')) { const o = ws[i++]; if (o === '--') break; if (/^-[ugCDhpRrTUt]$/.test(o)) i++; } continue; }
       if (b === 'timeout') { i++; while (i < ws.length && ws[i].startsWith('-')) { const o = ws[i++]; if (o === '--') break; if (/^-[sk]$/.test(o)) i++; } i++; continue; }   // then its duration
       if (b === 'nice') { i++; while (i < ws.length && ws[i].startsWith('-')) { const o = ws[i++]; if (o === '--') break; if (o === '-n') i++; } continue; }
+      if (b === 'sshpass') { i++; while (i < ws.length && ws[i].startsWith('-')) { const o = ws[i++]; if (o === '--') break; if (/^-[pfdP]$/.test(o)) i++; } continue; }   // its password road is its own
       if (b === 'command') { i++; while (i < ws.length && /^-[pvV]+$/.test(ws[i])) i++; continue; }
       if (b === 'nohup' || b === 'exec' || b === 'time') { i++; while (i < ws.length && /^-/.test(ws[i])) { const o = ws[i++]; if (o === '--') break; } continue; }
       return i;
     }
   };
-  /** a word → the path part it names (`--file=~/.ssh/k`, `IdentityFile=~/.ssh/k` → the part after the last = or : before it) */
+  /** a word → the path part it names (`--file=~/.ssh/k`, `src=~/.ssh/k dest=/tmp` → the part after the last = or : before it, to its blank) */
   const pathOfWord = (x) => {
     const at = x.indexOf('.ssh/');
     if (at < 0) return x;
     const cut = Math.max(x.lastIndexOf('=', at), x.lastIndexOf(':', at));
-    return cut >= 0 ? x.slice(cut + 1) : x;
+    if (cut < 0) return x;
+    const p = x.slice(cut + 1), sp = p.search(/\s/);
+    return sp >= 0 ? p.slice(0, sp) : p;
   };
-  let here = typeof cwd === 'string' && cwd.startsWith('/') ? cwd : null;
-  for (const ws of cmds) {
-    const at = commandAt(ws);
-    if (at >= ws.length) continue;   // assignments or a redirect alone: no command reads anything
-    const name = baseName(ws[at]);
-    if (name === 'cd') { const to = ws.slice(at + 1).find((x) => x !== REDIR && !x.startsWith('-')); const abs = to ? absOf(to, here) : ''; if (abs) here = abs; else if (!to) here = H; continue; }
-    if (name === 'ssh-keygen' ? !ws.slice(at + 1).some((x) => /^-[A-Za-z]*i/.test(x)) : USES.test(name)) continue;   // a key USED
-    if (MANAGES.test(name)) continue;   // the file MANAGED: its mode, its owner, a listing, a test
-    for (let k = 0; k < ws.length; k++) {
-      const x = ws[k], afterRedir = k > 0 && ws[k - 1] === REDIR;
-      if (x === REDIR) continue;
-      // before the command's word: only a NAME=value's value and a redirect's file are its words (never a wrapper or its option)
-      if (k < at && !afterRedir && !ASSIGN.test(x)) continue;
-      if (k === at && !x.includes('/')) continue;   // the command's own name (a path to a key run as a program still counts)
-      const word = ASSIGN.test(x) && !afterRedir ? x.slice(x.indexOf('=') + 1) : x;
-      if (!word || word.length > WORD_MAX) continue;
-      // a word that names no .ssh itself is read only through a `cd` into ~/.ssh earlier in the line: never an option or a number
-      if (!word.includes('.ssh') && (word.startsWith('-') || /^\d+$/.test(word))) continue;
-      if (word.startsWith('-') && !word.includes('=') && !word.includes(':')) continue;   // `-i~/.ssh/k` names no path the shell expands
-      const n = judge(underSsh(pathOfWord(word), here), 'name');
+  /** one word → the notice (act name), or null. `folderIsAll`: the folder itself counts as every file in it (a copy of the folder) */
+  const judgeWord = (x, base, folderIsAll) => {
+    if (typeof x !== 'string' || !x || x.length > WORD_MAX) return null;
+    const p = pathOfWord(x);
+    if (!p.includes('.ssh') && !KEYNAME.test(baseName(p))) return null;   // reached only through a cd into ~/.ssh: a key-shaped name only
+    const rel = underSsh(p, base);
+    if (rel === '' && folderIsAll) return judge('*', 'name');
+    return judge(rel, 'name');
+  };
+  /** a key USER's cargo — what it would copy, add or print — judged; the credential forms pass */
+  const cargoOf = (name, args, here) => {
+    if (name === 'ssh-keygen') {
+      // an IMPORT (-i) prints the private key it reads: its file (the -f value) is cargo; every other form uses or makes a key
+      let imp = false;
+      for (let k = 0; k < args.length; k++) { const x = args[k]; if (isRedir(x)) { k++; continue; } if (/^-[CftNPbEmnOZaIVzDsrRFwY]$/.test(x)) { k++; continue; } if (/^-[A-Za-z]+$/.test(x) && x.includes('i')) imp = true; }
+      if (!imp) return null;
+      for (const x of args) { if (isRedir(x) || x.startsWith('-')) continue; const n = judgeWord(x, here, true); if (n) return n; }
+      return null;
+    }
+    if (name === 'git') {
+      // past git's own options (-C <path>, -c <name=value>, --git-dir=…): add and hash-object CARRY their path operands into a repository
+      let k = 0, base = here;
+      while (k < args.length && args[k].startsWith('-')) { const o = args[k++]; if (o === '-C' && k < args.length) { const a = absOf(args[k++], base); if (a) base = a; } else if (o === '-c' && k < args.length) k++; }
+      const sub = args[k];
+      if (sub !== 'add' && sub !== 'hash-object') return null;
+      for (let j = k + 1; j < args.length; j++) { const x = args[j]; if (isRedir(x)) { j++; continue; } if (sub === 'hash-object' && x === '-t') { j++; continue; } if (x === '--') continue; if (x.startsWith('-')) continue; const n = judgeWord(x, base, true); if (n) return n; }
+      return null;
+    }
+    const V = VALUED[name];
+    if (!V) return null;   // ssh, sshfs, autossh, ssh-add, ssh-copy-id: the key is the credential (their stdin is judged with every command's)
+    const ansible = name.startsWith('ansible');
+    for (let k = 0; k < args.length; k++) {
+      const x = args[k];
+      if (isRedir(x)) { k++; continue; }
+      if (V.test(x)) { k++; continue; }   // the value of an option that takes one: the credential's or the transport's
+      if (x.startsWith('-')) continue;
+      if (ansible && /(private[_-]?key|key[_-]?file)[\w-]*=/i.test(x)) continue;   // a key handed as the play's credential
+      if (!ansible && /^[^/]*:/.test(x)) continue;   // host:path — a file of the remote machine, not this one's
+      const n = judgeWord(x, here, true);
       if (n) return n;
     }
-  }
-  return null;
+    return null;
+  };
+  const judgeLine = (cmd, here0, depth) => {
+    let here = here0;
+    for (const ws of commandsOf(cmd)) {
+      // an INPUT redirect's file is read by the shell into the command — judged for every command (a use's stdin, a loop's < key, $(< key))
+      for (let k = 0; k + 1 < ws.length; k++) if (ws[k] === R_IN) { const n = judgeWord(ws[k + 1], here, false); if (n) return n; }
+      const at = commandAt(ws);
+      if (at >= ws.length) continue;   // assignments or a redirect alone: nothing else is read
+      const name = baseName(ws[at]), args = ws.slice(at + 1);
+      if (name === 'cd') { const to = args.find((x) => !isRedir(x) && !x.startsWith('-')); const abs = to ? absOf(to, here) : ''; if (abs) here = abs; else if (!to) here = H; continue; }
+      if (SHELLS.test(name)) {
+        // `bash -c '…'`: its command string is a line of its own, judged by the same law
+        const ci = args.findIndex((x) => /^-[a-z]*c[a-z]*$/.test(x));
+        if (ci >= 0 && ci + 1 < args.length) { if (depth < 3) { const n = judgeLine(args[ci + 1], here, depth + 1); if (n) return n; } continue; }
+      }
+      if (WORDS_ONLY.test(name) || MANAGES.test(name)) continue;
+      if (USES.test(name)) { const n = cargoOf(name, args, here); if (n) return n; continue; }
+      // any other command: every word that names a private file is held (an unknown form is held, never passed)
+      for (let k = 0; k < ws.length; k++) {
+        const x = ws[k], prev = k > 0 ? ws[k - 1] : null;
+        if (isRedir(x) || prev === R_IN || prev === R_STR) continue;   // an input's file is judged above; a here-string's text is data
+        if (k < at && prev !== R_OUT && !ASSIGN.test(x)) continue;   // before the command: only a NAME=value's value and a redirect's file
+        if (k === at && !x.includes('/')) continue;   // the command's own name (a path to a key run as a program still counts)
+        const word = ASSIGN.test(x) && prev !== R_OUT ? x.slice(x.indexOf('=') + 1) : x;
+        if (!word || /^\d+$/.test(word)) continue;
+        if (word.startsWith('-') && !(word.includes('.ssh/') && (word.includes('=') || word.includes(':')))) continue;   // an option, unless it hands a path
+        const n = judgeWord(word, here, false);
+        if (n) return n;
+      }
+    }
+    return null;
+  };
+  return judgeLine(cmd0, typeof cwd === 'string' && cwd.startsWith('/') ? cwd : null, 0);
 }
 
 module.exports = { sshKeyNoticeOf };

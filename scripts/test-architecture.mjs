@@ -7298,6 +7298,7 @@ await section(async () => {
     ['src/server/vault-job-door.js', 'function revoke(', /\bwrite\(/], ['src/server/vault-job-door.js', 'function dropRow(', /\bg\.remove\(/], ['src/server/vault-job-door.js', 'function jobGone(', /\.setMany\(/], // …its ✕, an entry deleted, a job removed / cleared (write = the door's one g.set; jobGone: ONE setMany for every row a clear touches)
     ['src/server/sign-in-notice.js', 'function answer(', /\bg\.set\(/], // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's «Always» (the conversation joins its door's row)
     ['src/server/sign-in-notice.js', 'function revoke(', /\bg\.set\(/], // B-1bdf (cure r6943): the owner's TAKE BACK of that «Always» (What it may use) — the conversation leaves the row
+    ['src/server/sign-in-notice.js', 'function rekey(', /\bg\.set\(/], // B-1bdf (r7031 (3)): an «Always» written under a webui key follows the conversation's lasting id
   ];
   const judgeC = (getSrc) => WRITERS97.filter(([f, head, re]) => !re.test(bodyOf(strip97(getSrc(f)), head))).map(([f, head]) => `${f} ${head} does not call the ONE writer`);
   const badC = judgeC(read);

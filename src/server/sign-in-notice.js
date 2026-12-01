@@ -40,11 +40,13 @@ function denyWords({ file, noticeId, saidNo = false, act = 'name' }) {
 const cardText = (act) => (act === 'read' ? '{who} tried to read an SSH key: {file}' : '{who} ran a command that names an SSH key: {file}');
 
 /**
- * create({ userTodos, grants, now, log })
- *   userTodos — the For-you store (add / get / setStatus / snapshot)
+ * create({ userTodos, grants, now, log, keyNow })
+ *   userTodos — the For-you store (add / get / setStatus / openItems)
  *   grants    — the grants store, or a getter of it (rowsFor, whoMayUse, set — its ONE writer)
+ *   keyNow    — (a conversation key) → the conversation's LASTING key now (its conversation id) | null — the wiring's, over the
+ *               live sessions: an «Always» is written under the id the conversation keeps (r7031 (3))
  */
-function create({ userTodos = null, grants = null, now = Date.now, log = () => { } } = {}) {
+function create({ userTodos = null, grants = null, now = Date.now, log = () => { }, keyNow = null } = {}) {
   const GM = require('../grant-model.js');
   const G = () => { try { return typeof grants === 'function' ? grants() : grants; } catch { return null; } };
   const open = new Map();     // `${conversationKey}\n${kind}` → { askId, noticeId, todoId, count, file, tool, act, sessionKey, conversationKey, who, kind, at }
@@ -56,14 +58,30 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
   const alwaysFor = (caller, kind) => {
     const g = G();
     if (!g || typeof g.rowsFor !== 'function') return false;
-    try { return GM.admits(g.rowsFor(DOOR, kind), { conversationKeys: keysOf(caller) }).ok === true; } catch { return false; }
+    let v;
+    try { v = GM.admits(g.rowsFor(DOOR, kind), { conversationKeys: keysOf(caller) }); } catch { return false; }
+    if (!v || v.ok !== true) return false;
+    // a row written under the conversation's webui key (before it had its lasting id) is RE-KEYED to that id now — so the person
+    // still sees and takes it back once this conversation is no longer live (r7031 (3))
+    if (v.entry && v.entry.kind === 'conversation' && /^webui:/.test(String(v.entry.key)) && !/^webui:/.test(caller.conversationKey)) rekey(g, kind, String(v.entry.key), caller.conversationKey);
+    return true;
   };
+  /** the one writer, once: a conversation principal's webui key → its lasting id */
+  function rekey(g, kind, from, to) {
+    try {
+      const was = typeof g.whoMayUse === 'function' ? g.whoMayUse(DOOR, kind) : null;
+      if (!was || !Array.isArray(was.to)) return;
+      const list = was.to.filter((p) => !(p && p.kind === 'conversation' && (String(p.key) === from || String(p.key) === to)));
+      const r = g.set(DOOR, kind, { to: [...list, { kind: 'conversation', key: to }], except: was.except || [] }, 'sign-in-notice');
+      if (r && r.ok) log(`[sign-in] an «Always» written before its conversation had its id now follows the id (${kind})`);
+    } catch { }
+  }
   /** settle an open card whose ask this hub no longer holds (a restart lost it) — its own end word, never «that request is gone» */
   const settleLost = (pred) => {
-    if (!userTodos || typeof userTodos.snapshot !== 'function' || typeof userTodos.setStatus !== 'function') return 0;
+    if (!userTodos || typeof userTodos.openItems !== 'function' || typeof userTodos.setStatus !== 'function') return 0;
     let n = 0;
     try {
-      for (const it of userTodos.snapshot().open || []) {
+      for (const it of userTodos.openItems() || []) {
         const a = it && it.action;
         if (!a || a.type !== ACTION_TYPE || byAsk.has(String(a.askId || '')) || !pred(it)) continue;
         try { userTodos.setStatus(it.id, 'done', 'restarted'); n++; } catch { }
@@ -129,7 +147,9 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
       let r;
       try {
         const was = typeof g.whoMayUse === 'function' ? g.whoMayUse(DOOR, rec.kind) : { to: [], except: [] };
-        const me = { kind: 'conversation', key: rec.conversationKey }, mine = GM.principalKey(me);
+        let lasting = rec.conversationKey;
+        try { const k = typeof keyNow === 'function' ? keyNow(rec.conversationKey) : null; if (typeof k === 'string' && k) lasting = k; } catch { }
+        const me = { kind: 'conversation', key: lasting }, mine = GM.principalKey(me);
         const to = [...(was.to || []).filter((p) => GM.principalKey(p) !== mine), me];
         r = g.set(DOOR, rec.kind, { to, except: was.except || [] }, by);
       } catch (e) { r = { ok: false, code: (e && e.code) || 'grant_not_written', error: (e && e.message) || String(e) }; }

@@ -117,15 +117,16 @@ function create({
     return out;
   }
   /** sign-in-place (B-1bdf unit 1, cure r6943 — «what a person adds, the person can see and take back»): the door's rows judged for
-   *  THIS conversation by the grant model's own verdict — its own «Always» drawn with its Take back (the sign-in notice's revoke,
-   *  the store's one writer); a row that admits it through a group or everyone drawn with its via; one left out said. */
+   *  THIS conversation by the grant model's own verdict OVER THE ENGINE's OWN FACTS (the conversation's keys alone — r7031 (2): the
+   *  engine never judges a group or everyone here, so neither does the view: what is drawn is what passes) — its own «Always» drawn
+   *  with its Take back (the sign-in notice's revoke, the store's one writer); one left out said. */
   function signInAnswers(df) {
     const st = typeof grants === 'function' ? grants() : grants;
     if (!st || typeof st.rowsOfDoor !== 'function') return [];
     const GM = require('../grant-model.js');
     const out = [];
     for (const row of st.rowsOfDoor('sign-in-place')) {
-      const v = GM.admits([row], { conversationKeys: df.conversationKeys, groupIds: df.groupIds, inheritedGroupIds: df.inheritedGroupIds, groupsUnreadable: df.groupsUnreadable });
+      const v = GM.admits([row], { conversationKeys: df.conversationKeys });   // THE ENGINE's own facts (its keys alone — r7031 (2)): what is drawn is what passes
       const base = { door: 'sign-in-place', resource: str(row.resource), name: str(row.resource) };
       if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: str(v.entry.id) } : {}) });
       else if (v.code === 'excepted' || v.code === 'groups_unreadable' || v.code === 'unknown_shape') out.push({ ...base, ok: false, code: v.code, ...(v.code === 'excepted' && v.entry ? { except: v.entry } : {}) });

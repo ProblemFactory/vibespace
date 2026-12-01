@@ -183,7 +183,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     // B-1bdf unit 1 (cure r6943 — «what a person adds, the person can see and take back»): the owner's «Always» on a sign-in notice;
     // its own row carries Take it back (the sign-in notice's revoke — the grants store's one writer), the next key read asks again
     for (const r of (kinds.signin && kinds.signin.rows) || []) r.name = r.resource === 'ssh' ? t('Reads your SSH keys without asking') : r.resource;
-    simple('signin', 'signin', ic('lock'), t('SSH keys'), t('What you allowed on a sign-in notice — its tool calls read that kind of key without asking'), '', t('Nothing allowed — a tool call that reads an SSH key asks you first'),
+    simple('signin', 'signin', ic('lock'), t('SSH keys'), t('What you allowed on a sign-in notice — its tool calls read that kind of key without asking'), '', t('Nothing allowed — a Claude Code conversation on this machine asks you before a tool call reads an SSH key'),
       (r) => (r.state === 'ok' && r.via === 'self' ? doorBtn('signin-off', t('Take it back'), `data-kind="${escHtml(r.resource)}"`) : ''));
     if (st.narrow) el.innerHTML = head + `<div class="ns-res-list" data-card="vibespace">${[...res, builtin].map((r) => accLine(r, !!st.open[r.key])).join('')}</div>`;
     else el.innerHTML = head + `<div class="ns-card" data-card="vibespace">${res.map(provRow).join('')}</div>` + `<div class="ns-card-h"><i class="ns-dot"></i>${escHtml(t('Built in · always on'))}</div><div class="ns-card ns-builtin">${builtinRows}</div>`;
