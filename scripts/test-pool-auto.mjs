@@ -4709,6 +4709,26 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       const BCAST = /const r = engine\.setConversationPoolMark\(sid, b\.pool\);\n    if \(r\.ok\) \{ try \{ broadcastActiveSessions\(\); \} catch \{ \} \}/;
       ck('unit C (r7362) the mark route broadcasts the conversations on a mark that took — another open page redraws its chip and its Pool row', BCAST.test(aur));
       ck('unit C RED (r7362): a route that answers without the broadcast fails that pin (another page keeps the old chip)', !BCAST.test(aur.replace(/\n    if \(r\.ok\) \{ try \{ broadcastActiveSessions\(\); \} catch \{ \} \}[^\n]*/, '')));
+      // 主开发 r7488 (the rest): THE ROUTE's SIGN-IN LEG BY ONE REAL REQUEST each — the route's own handler (its text, lifted) over the REAL
+      // person gate (src/routes/vault.js personVerdict) and an engine that counts: an agent's bearer and a request from no page are
+      // refused BY NAME before anything is asked or written; a person's press on the page reaches the engine once, and broadcasts
+      {
+        const HM = /app\.post\('\/api\/accounts\/pool-mark', (\(req, res\) => \{\n[\s\S]*?\n\})\);\n/.exec(aur);
+        const reqAt = createRequire(path.resolve('src/server/account-usage-routes.js'));
+        const mount = (text) => { const calls = [], bc = { n: 0 }; const eng = { setConversationPoolMark: (sid, pool) => { calls.push([sid, pool]); return { ok: true, sid, pool }; } };
+          const h = new Function('require', 'engine', 'broadcastActiveSessions', 'return ' + text)(reqAt, eng, () => { bc.n++; });
+          const ask = (headers) => { const out = {}; const res = { status(c) { out.code = c; return this; }, json(o) { out.body = o; return this; } }; h({ headers, body: { sessionId: 'w-mark-1', pool: 'pool-0a1b2c3d4e5f' }, socket: {} }, res); return { code: out.code, word: out.body && out.body.code, asked: calls.length, told: bc.n }; };
+          return ask; };
+        const AGENT = { authorization: 'Bearer vsst_planted', 'sec-fetch-site': 'same-origin' }, NOPAGE = {}, PERSON = { 'sec-fetch-site': 'same-origin' };
+        const real = HM ? mount(HM[1]) : null;
+        const ra = real ? real(AGENT) : {}, rn = real ? real(NOPAGE) : {}, rp = real ? real(PERSON) : {};
+        const gateOk = !!real && ra.code === 403 && ra.word === 'human_only' && ra.asked === 0 && ra.told === 0 && rn.code === 403 && rn.word === 'cross_site' && rn.asked === 0 && rn.told === 0 && rp.code === 200 && rp.asked === 1 && rp.told === 1;
+        ck('r7488 the mark route by ONE REAL REQUEST each: an agent\'s bearer ⇒ 403 human_only, a request from no page ⇒ 403 cross_site — nothing asked of the engine, nothing broadcast; a person\'s press reaches the engine once and broadcasts', gateOk);
+        if (!gateOk) console.log('    ' + JSON.stringify({ found: !!HM, ra, rn, rp }));
+        const open = HM ? mount(HM[1].replace("    const who = require('../routes/vault.js').personVerdict(req);\n", "    const who = { ok: true };\n")) : null;
+        const oa = open ? open(AGENT) : {};
+        ck('r7488 RED: the route without its gate takes an agent\'s bearer — the engine is asked and the pages are told (the leg above is red on it)', HM && HM[1].includes("    const who = require('../routes/vault.js').personVerdict(req);\n") && oa.code === 200 && oa.asked === 1 && oa.told === 1);
+      }
       // 主开发 r7105 (the must 主开发 raised): the pool's removal reads the marks' home only for a MEMBER-BOUND pool, judged before the delete
       const DROP_GATE = /const _wasBoundPool = _wasPool && \(\(\) => \{ try \{ return accounts\.memberBoundPool\(accounts\.get\(req\.params\.id\)\) === true; \} catch \{ return false; \} \}\)\(\);[^\n]*\n[\s\S]{0,8000}?if \(_wasBoundPool\) \{ try \{ const n = require\('\.\/pool-marks\.js'\)\.shared\(\)\?\.dropPool\(req\.params\.id\);/;
       ck('unit B cure (r7105) the pool\'s removal drops marks ONLY for a member-bound pool (judged before the delete) — a hub with none never reads data/pool-marks.json', DROP_GATE.test(aur) && !/if \(_wasPool\) \{ try \{ const n = require\('\.\/pool-marks\.js'\)/.test(aur));   // stale-pins: kept — an ABSENCE check: the release's unguarded drop must not come back
