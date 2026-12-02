@@ -25,6 +25,8 @@
 //   ⑩ a Mac past the bound: the dialog says it could not be used AND why there is no tick (one sentence, never a greyed box);
 //      the same link's next window is not tried (ONE connection); the Machines chip 「登录已记住 — 在此无法使用」  signin-cannot.png
 //   ⑪ ja: the same two sentences
+//   ⑬ B-e16b's follow: a hub layer whose marks file is TORN (not read): the remembered sign-in is NOT sent by itself (one plain
+//      connection), the dialog says «VibeSpace is not using the remembered sign-in for now…», the chip makes no promise — zh + en
 //   ⑫ RED: the page built from a copy of the dialog without those two lines ⇒ the dialog says NOTHING of it (the release's silence)
 // PNGs when `--shots <dir>`.
 import fs from 'node:fs';
@@ -43,7 +45,7 @@ const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const NOVNC = path.join(REPO, 'public/novnc.js');
-const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i > 0 ? process.argv[i + 1] : null; })();
+const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i > 0 ? process.argv[i + 1] : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'desktop-signin-chrome') : null; })();   // the kit's shots run hands its folder (主开发 r7094 / r7403)
 let pass = 0, fail = 0;
 const ok = (c, msg, detail) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg + (detail !== undefined ? '\n      ' + JSON.stringify(detail).slice(0, 900) : '')); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -424,6 +426,48 @@ console.log('⑨ – ⑫ B-e16b: a Mac');
   pr.close();
   }
   for (const h of [MAC5, MACX]) store.clearMachineValues('desktop-signin', h);
+}
+
+console.log('⑬ B-e16b\'s follow: the marks file NOT READ — a remembered sign-in is not sent by itself, the dialog and the chip say so (zh, en)');
+{
+  // a second hub layer over a data folder of its own whose marks file is TORN: the real store read, the real state — no plant
+  const heldDir = path.join(root, 'hub-held'); fs.mkdirSync(heldDir, { recursive: true });
+  fs.writeFileSync(path.join(heldDir, 'desktop-signin-marks.json'), '{"v":1,"marks":{"win-a":{"row":');
+  mWin.st.password = PW;
+  store.setMachineValues('desktop-signin', HOST, { auth: 'vnc', username: '', password: PW });   // sealed BEFORE that layer's start: the right password
+  const accessH = require(path.join(REPO, 'src/server/desktop-access.js')).create({ hosts, install: false, integrations: store, log: quiet, probeMs: 3000, dataDir: heldDir });
+  await accessH.marksRead();
+  const bridgeH = DS.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => accessH.machineDesktopTarget(id), forwardPort: (h, p) => accessH.forwardPort(h, p) });
+  const bridgeReal = bridge; bridge = bridgeH;
+  const VNC_CTX = { status: async () => ({ available: true, running: false }) };
+  R.setup({ access: accessH, stream: bridgeH, vnc: VNC_CTX });
+  ok(accessH.signinMarksState().state === 'held', '⑬ the second layer read its torn marks file as NOT READ (held)', accessH.signinMarksState());
+  const WORDS = {
+    zh: { said: 'VibeSpace 暂时不使用记住的登录：它没能读取之前登录尝试的记录。请手动登录。', chip: '登录已记住 — 在此无法使用', tip: 'VibeSpace 暂时不使用记住的登录：它没能读取之前登录尝试的记录。' },
+    en: { said: 'VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read. Sign in by hand.', chip: 'Sign-in remembered — not usable here', tip: 'VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read.' },
+  };
+  for (const lang of ['zh', 'en']) {
+    const w = WORDS[lang], sfx = lang === 'zh' ? '' : '-' + lang;
+    const ph = await page(lang);
+    const n13 = mWin.seen.length;
+    await ph.ev('window.__open()');
+    ok(gateOf(await asked(ph)) && mWin.seen.slice(n13).length === 1, `⑬ ${lang}: the marks not read ⇒ the remembered sign-in (the right password) is NOT sent by itself — one plain connection, the dialog asks`, mWin.seen.slice(n13));
+    const f13 = await dialogFacts(ph);
+    ok(gateOf(f13) && f13.unusable === w.said && !f13.refused && !f13.cannot, `⑬ ${lang}: the dialog says so — 「${w.said}」`, f13);
+    await ph.shot(`signin-held${sfx}.png`, DLG);
+    await ph.ev('window.__closeAll()');
+    const sh = await stateOf(HOST);
+    await ph.ev(`window.__chip(${JSON.stringify(sh)})`);
+    const c13 = await ph.ev(`(() => { const c = document.querySelector('#chip-card .agents-mach-signin'); return c ? { text: c.textContent, title: c.title } : null; })()`);
+    ok(gateOf(sh) && gateOf(sh.unusable) && sh.unusable.kind === 'held' && sh.auto === false && gateOf(c13) && c13.text === w.chip && c13.title === w.tip, `⑬ ${lang}: the Machines chip makes no working promise — 「${w.chip}」, its title 「${w.tip}」`, { sh, c13 });
+    await ph.shot(`machines-chip-held${sfx}.png`, '#chip-card');
+    await ph.ev(`document.getElementById('chip-card').remove()`);
+    ph.close();
+  }
+  bridge = bridgeReal;
+  R.setup({ access, stream: bridgeReal, vnc: VNC_CTX });
+  try { accessH.shutdown(); } catch { /* gone */ }
+  store.clearMachineValues('desktop-signin', HOST);
 }
 
 for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 3 })) ok(verdictOf(r.pass), 'tree: ' + r.name, r.pass ? undefined : r.detail);
