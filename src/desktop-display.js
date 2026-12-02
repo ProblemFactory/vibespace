@@ -1213,14 +1213,43 @@ async function utf8LocaleEnv(env, { bins = null, now = Date.now } = {}) {
  * 2026-11-22). It is LC_CTYPE only, from the UTF-8 rule's own walk above (C.UTF-8, then the env's own UTF-8 locale, then
  * what `locale -a` lists), so messages, numbers and dates keep the C library's defaults. A person's own locale (any of the
  * three named, whatever it is) is NEVER replaced. → `{ env, locale, added, why }`; `why` names a walk that found none.
+ * B-fbbe (lane nl-mounts, 主开发 r7934 (c)) WIDENS «none named» to the browsers' ONE verdict (src/browser-verbs.js ctypeVerdict): none
+ * named, or the C / POSIX locale named («no charset») — an LC_ALL of C / POSIX handed on as LANG with the same value — and the
+ * character type alone becomes UTF-8. A locale named with a real charset (UTF-8 or not) is still never replaced.
  */
-async function appStartEnv(env, { bins = null, now = Date.now } = {}) {
+async function appStartEnv(env, { bins = null, now = Date.now, platform = process.platform } = {}) {
   const base = env || {};
-  const named = ctypeOf(base);
-  if (named) return { env: base, locale: named, added: false, why: 'named' };
+  const BV = require('./browser-verbs.js');
+  if (!BV.ctypeVerdict(base, platform).act) return { env: base, locale: ctypeOf(base), added: false, why: 'named' };
   const u = await utf8LocaleEnv(base, { bins, now });
   if (!u.ok) return { env: base, locale: '', added: false, why: u.why };
-  return { env: { ...base, LC_CTYPE: u.locale }, locale: u.locale, added: true, why: u.verified ? 'verified' : 'unverified' };
+  return { env: BV.withUtf8Ctype(base, u.locale, platform), locale: u.locale, added: true, why: u.verified ? 'verified' : 'unverified' };
+}
+/**
+ * B-fbbe (lane nl-mounts, 主开发 r7903 / r7934 (b)): THE UTF-8 CHARACTER TYPE's NAME a browser start hands (src/browser-verbs.js
+ * withUtf8Ctype) — the walk above (C.UTF-8, then what `locale -a` lists that names UTF-8), its children each with their bound,
+ * the whole walk with a deadline, ASKED ONCE A PROCESS AND KEPT (never a synchronous call on the loop: `locale` is named, never
+ * looked for on PATH here). A walk that found none, or did not answer by its deadline ⇒ C.UTF-8, unverified — said once in the
+ * journal. → Promise<{ locale, verified, why }>
+ */
+const CTYPE_WALK_MS = 5000;
+let _ctypeWalk = null;
+function ctypeLocaleOnce({ deadlineMs = CTYPE_WALK_MS, walk = utf8LocaleEnv, log = (m) => console.warn(m), fresh = false } = {}) {   // fresh: a suite's own walk, never the process's kept one
+  if (_ctypeWalk && !fresh) return _ctypeWalk;
+  let t = null, done = false;
+  const end = (r) => { if (done) return null; done = true; clearTimeout(t); return r; };
+  const unverified = (why) => { const r = end({ locale: UTF8_LOCALE, verified: false, why }); if (r) { try { log(`[locale] a browser's character type: ${why} — ${UTF8_LOCALE} is handed unverified`); } catch { } } return r; };
+  const p = new Promise((resolve) => {
+    t = setTimeout(() => resolve(unverified(`the locale walk did not answer within ${deadlineMs} ms`)), deadlineMs);
+    if (t && t.unref) t.unref();
+    const wenv = { PATH: process.env.PATH || '' };   // + where the C library finds its locales (its fresh read's should: a NixOS-style machine)
+    for (const k of ['LOCPATH', 'LOCALE_ARCHIVE']) if (typeof process.env[k] === 'string' && process.env[k]) wenv[k] = process.env[k];
+    Promise.resolve().then(() => walk(wenv, { bins: { locale: 'locale' } })).then(
+      (u) => { if (done) return; if (u && u.ok && u.locale) resolve(end({ locale: u.locale, verified: !!u.verified, why: u.verified ? 'verified' : 'unverified' })); else resolve(unverified((u && u.why) || 'no UTF-8 locale answered')); },
+      (e) => { if (!done) resolve(unverified(`the locale walk failed (${String((e && e.message) || e).slice(0, 120)})`)); });
+  });
+  if (!fresh) _ctypeWalk = p;
+  return p;
 }
 // One `xwininfo -root -tree` child line: indent, id, the NAME, `: ("instance" "Class")`,
 // then `WxH+relX+relY  +absX+absY`. Parsed from the RIGHT, because the name is
@@ -1621,7 +1650,7 @@ module.exports = {
   pidAlive, procStart, sameProcess, procSample,
   sessionMembers, refreshSessions, sessionCensus, environHas, sessionSample, sessionSampleSync, markerCensus, environCensus,
   parseWininfoTree, windowTree, viewableWindows, enumerateWindows, displaySize, setDisplaySize, applyWindowPlan, xpraVersion, installFacts, installState,
-  UTF8_LOCALE, utf8Env, utf8LocaleEnv, appStartEnv,
+  UTF8_LOCALE, utf8Env, utf8LocaleEnv, appStartEnv, ctypeLocaleOnce, CTYPE_WALK_MS,
   VNC_NATIVE, RFB_VIEWER_TYPES, RFB_VERSIONS, rfbAuthOf, rfbGreeting, // design 014 D1
   appA11yBus, // lane app-display-a11y-bus
   PORTAL_LIBEXEC_DIRS, portalBins, a11yBusAddress, startPortalBus, unmountUnder, // lane app-display-portal

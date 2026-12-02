@@ -577,6 +577,35 @@ export function priorityJudge(read, files) {
   }
   return red;
 }
+/** B-fbbe (lane nl-mounts, 主开发 r7903 / r7934): A BROWSER WE START ALWAYS HAS A UTF-8 CHARACTER TYPE — every place the hub, its CLIs or
+ *  a device agent start a browser hands the env through the ONE verdict (src/browser-verbs.js ctypeVerdict / withUtf8Ctype): when the
+ *  character type it would hand is not named, or C / POSIX, LC_CTYPE alone becomes UTF-8. Rows: [file, what, the call spelled, count].
+ *  A row whose call is gone or counted otherwise ⇒ RED by name (a start that no longer hands it). CTYPE_NOT names the browser children
+ *  that take NO such env, with the reason. */
+export const CTYPE_ROADS = Object.freeze([
+  ['src/browser-verbs.js', 'THE ONE VERDICT: the character type that applies (LC_ALL > LC_CTYPE > LANG), acting only when it is not named or named C / POSIX', "if (CTYPE_NO_CHARSET.includes(e[by])) return { act: true, by, value: e[by],", 1],
+  ['src/browser-facts.js', 'A — the agent-browser runtime (the keeper\'s browsers, this machine\'s access road, a paired machine\'s browser-serve): every call that may start the daemon and its browser hands it', 'if (ctype) e = VERBS.withUtf8Ctype(e, ctype, platform);', 1],
+  ['src/browser-facts.js', '…asked on every call, before the call (a call whose env names its own character type runs as before)', 'if (!VERBS.ctypeVerdict({ ...base, ...extra }, platform).act) return runWith(args, extra, opts, null);', 1],
+  ['src/server/browser-attach-launch.js', 'B — the keeper\'s attach road: Chrome itself, on the display session', 'env = BV.withUtf8Ctype(env, name, platform);', 1],
+  ['data/bin/vibespace-browser', 'C — the agent\'s CLI: a command that may start the session\'s browser (an older verb table beside it without the verdict changes nothing)', 'const next = V.withUtf8Ctype(env, await ctypeName(), process.platform);', 1],
+  ['src/desktop-display.js', 'D — every application the desktop starts, a browser among them (appStartEnv: B-34bc\'s «none named» widened to «none, C or POSIX»)', 'return { env: BV.withUtf8Ctype(base, u.locale, platform),', 1],
+  ['src/app-system.js', '…and the app system\'s helper lets the character type cross (its allowlist; its sudo rule and the helper\'s own list are held equal by test-app-system)', "'LC_ALL', 'LC_CTYPE',", 1],
+  ['src/desktop-display.js', 'THE NAME: the desktop\'s verified walk, asked ONCE a process and kept (a child per question, the whole walk with its deadline; none ⇒ C.UTF-8, said once)', 'function ctypeLocaleOnce({', 1],
+]);
+export const CTYPE_NOT = Object.freeze([
+  ['src/server/engine-distribution.js', 'E — a browser engine kernel\'s `--version`, run once after its install: no session, no page, no download'],
+  ['src/server/browser-builds-keeper.js', 'F — a pinned browser build\'s `--version`: no session, no page, no download'],
+]);
+/** THE CHARACTER TYPE CENSUS: (file) → its text (the mutants hand a patched one) ⇒ the reds, by name */
+export function ctypeJudge(read) {
+  const red = [];
+  for (const [file, what, needle, count] of CTYPE_ROADS) {
+    const n = (read(file) || '').split(needle).length - 1;
+    if (n !== count) red.push(`CTYPE ROAD ${file}: ${what} — «${needle}» ${n}× (the row says ${count}): a browser start there no longer hands its UTF-8 character type`);
+  }
+  for (const [file, why] of CTYPE_NOT) if (!read(file)) red.push(`DEAD character-type exception ${file} (${why}) — the file is gone`);
+  return red;
+}
 export const KINDS = Object.freeze(['probe', 'upstream', 'default', 'self', 'debt']);
 /** B-323e THE WHOLE ENV (主开发's ruling (A)): a request that hands THE STARTER (src/server/child-starter.js) its child's WHOLE env
  *  (`wholeEnv: true` + `env`) — the starter starts that one child with exactly it. Each such request is a ROW:

@@ -34,8 +34,8 @@ const SUDOERS_PATH = '/etc/sudoers.d/~vibespace-sysroot'; // `~` sorts after eve
 const HELPER_CONTRACT = 1;
 const SUDOERS_UID_MARK = '#VS_UID'; // the drop-in's user: INSTALL_SCRIPT writes `#<SUDO_UID>` (a comment until then)
 // the boot install's digests of deploy/sysroot (INSTALL_SCRIPT installs only these bytes; test-app-system holds them equal)
-const HELPER_SHA256 = '4d41ffd72f8e0bbad45be6a853fb6bdea10a4c3f7f9524e0ee61095522e12b4e';
-const SUDOERS_SHA256 = 'fb5e42491eb9a6cf947c30d8b5294156b365907b95c8c8c2d8532970d8e86bbe';
+const HELPER_SHA256 = 'b01a586e398565aab58f6cd99c8536ca71ca712e986fa64ecffc09e7d820bb7a';
+const SUDOERS_SHA256 = 'ccfc05a793521474140f7a60b9e6e323450c2670ee5d3680cf98ed31e96bac49';
 /** The shim template's version — a shim of an older version (or a changed target) is rewritten when the catalog is read. */
 const SHIM_VERSION = 1;
 const SHIM_MARK = '# vibespace app-system shim v';
@@ -46,7 +46,7 @@ const DEB_DIR = '/var/cache/vibespace';
 const MINBASE_TARBALL = '/usr/share/vibespace/sysroot-minbase.tar.gz';
 /** THE ENVIRONMENT ALLOWLIST: what sudo keeps (SUDOERS_TEXT env_keep) = what the helper lets cross into the app (its
  *  loop) — nothing else, never VIBESPACE_SESSION_TOKEN, never the host PATH. test-app-system pins all three equal. */
-const ENV_KEEP = Object.freeze(['DISPLAY', 'XAUTHORITY', 'VIBESPACE_DESKTOP_APP', 'LANG', 'LANGUAGE', 'LC_ALL', 'TZ', 'TERM', 'COLORTERM']);
+const ENV_KEEP = Object.freeze(['DISPLAY', 'XAUTHORITY', 'VIBESPACE_DESKTOP_APP', 'LANG', 'LANGUAGE', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TERM', 'COLORTERM']);   // LC_CTYPE: B-fbbe (lane nl-mounts, 主开发 r7934 (c)) — the UTF-8 character type the desktop hands an application (appStartEnv) crosses too
 /** `--root` runs ONLY these (apt / dpkg, from the server's slot) — the helper refuses any other command as root. */
 const ROOT_COMMANDS = Object.freeze(['apt-get', 'apt-cache', 'apt-mark', 'dpkg', 'dpkg-query']);
 const SYS_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';

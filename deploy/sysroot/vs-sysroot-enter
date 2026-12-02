@@ -6,7 +6,7 @@
 # probes P2/P3/P5/P6/P7/P8 on a test pod (2026-09-27). Installed root-owned at /usr/local/libexec/vibespace/ by the
 # server after listen (only when VIBESPACE_APP_SYSTEM is set — src/app-system-serve.js) together with the sudoers
 # drop-in deploy/sysroot/vibespace-sysroot.sudoers (= src/app-system.js SUDOERS_TEXT, `visudo -cf` first, 0440):
-#   Defaults!<this path> !use_pty, !pam_session, !pam_setcred, env_keep += "DISPLAY XAUTHORITY VIBESPACE_DESKTOP_APP LANG LANGUAGE LC_ALL TZ TERM COLORTERM"
+#   Defaults!<this path> !use_pty, !pam_session, !pam_setcred, env_keep += "DISPLAY XAUTHORITY VIBESPACE_DESKTOP_APP LANG LANGUAGE LC_ALL LC_CTYPE TZ TERM COLORTERM"
 #   #<uid> ALL=(root) NOPASSWD:NOSETENV: <this path>   (the server user's uid; NOSETENV: no variable from the sudo command line
 #   beyond env_keep — the user's `ALL` rule would imply SETENV; the file sorts after every user-named drop-in)
 # The drop-in grants nothing new (the pod user is already NOPASSWD: ALL); it makes sudo EXEC this helper on
@@ -29,7 +29,7 @@
 # below. `bash -p` reads no BASH_ENV and imports no function; nothing but builtins runs before the re-exec (same pid);
 # the allowlisted values travel as VS_KEEP_<name> to the app's environment only — root code runs LC_ALL=C on PATH_ROOT.
 IFS=$' \t\n'
-KEEP="DISPLAY XAUTHORITY VIBESPACE_DESKTOP_APP LANG LANGUAGE LC_ALL TZ TERM COLORTERM"
+KEEP="DISPLAY XAUTHORITY VIBESPACE_DESKTOP_APP LANG LANGUAGE LC_ALL LC_CTYPE TZ TERM COLORTERM"
 PATH_ROOT=/usr/sbin:/usr/bin:/sbin:/bin
 dirty=
 for v in $(compgen -e); do case $v in PATH|LC_ALL|SUDO_UID|VS_SYSROOT_ENV|VS_KEEP_*|PWD|OLDPWD|SHLVL|_) ;; *) dirty=1;; esac; done

@@ -67,8 +67,16 @@ async function endChild(child, { termMs = 1500 } = {}) {
  * SPAWN Chrome for the attach road and read its port. `argv` = A.attachArgv's; `env` = the keeper's base env + the display
  * session's DISPLAY / XAUTHORITY (the caller composes it); `logFile` = where its stdout + stderr go (truncated per launch).
  * → `{ok: true, pid, port, wsPath, ms, child}` | `{ok: false, code, error}` (`cdp_port_missing` / `launch_failed`).
+ * B-fbbe (lane nl-mounts, 主开发 r7903 / r7934): the env it is handed names no character type, or C / POSIX ⇒ Chrome gets a UTF-8
+ * LC_CTYPE alone (src/browser-verbs.js — the ONE verdict), its name from the walk asked once a process (`ctypeLocale`, a suite's seam).
  */
-async function spawnChrome({ exe, argv, env, profileDir, logFile, waitMs = A.PORT_WAIT_MS, stepMs = A.PORT_STEP_MS, now = Date.now } = {}) {
+async function spawnChrome({ exe, argv, env, profileDir, logFile, waitMs = A.PORT_WAIT_MS, stepMs = A.PORT_STEP_MS, now = Date.now, ctypeLocale = null, platform = process.platform } = {}) {
+  const BV = require('../browser-verbs.js');
+  if (BV.ctypeVerdict(env, platform).act) {
+    let name = 'C.UTF-8';
+    try { const r = await (typeof ctypeLocale === 'function' ? ctypeLocale() : require('../desktop-display.js').ctypeLocaleOnce()); if (r && typeof r.locale === 'string' && r.locale) name = r.locale; } catch { /* C.UTF-8, said by the walk */ }
+    env = BV.withUtf8Ctype(env, name, platform);
+  }
   const portFile = path.join(String(profileDir), A.PORT_FILE);
   try { fs.rmSync(portFile, { force: true }); } catch (e) { return { ok: false, code: 'launch_failed', error: `the stale ${A.PORT_FILE} in ${profileDir} could not be removed (${e.message}) — never connected to` }; }
   let fd = null;

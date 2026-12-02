@@ -17,6 +17,11 @@
 //      (the holdDialogs precedent — a different launch config relaunches Chrome).
 //   ④ Controls (scripts/mutant-copy.mjs): a verdict that ignores the user's value, and a browser-env that never passes
 //      the setting, are both RED against the rows above.
+//   ⑥ B-fbbe (lane nl-mounts, 主开发 r7903 / r7934): a browser we start always has a UTF-8 CHARACTER TYPE — the ONE verdict
+//      (src/browser-verbs.js) over every locale shape (none, C / POSIX in each of LC_ALL / LC_CTYPE / LANG, a UTF-8 one, a real
+//      non-UTF-8 charset untouched), the agent-browser runtime's call, every desktop application (appStartEnv), the app system's
+//      helper, the walk's name asked once, this suite's own door — REDS: the wider rule, no LC_ALL branch, the runtime as released,
+//      B-34bc's rule as released.
 //
 // The measurement behind the flag (navigator.webdriver true → false, headed AND headless, agent-browser 0.38.1) is
 // scripts/measure-automation-flag.mjs, recorded in docs/kb-file-structure.md (browser-env.js). No real browser here.
@@ -24,7 +29,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, SUITE_CTYPE } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
 import { wired, FIXTURE_ID } from './fixtures/browser-switcher-views.mjs';
@@ -328,6 +333,83 @@ console.log('— B-574d browser-stores 7/8: a generated config read back, or wri
   const R1x = readBack(BE1, 'red', 1);
   if (!R1x.tore) skip7('7/8 RED'); else ok(R1x.variant === 'C', 'RED (anchored copy: one write, no second): the config that tore once drops the conversation to rung C — 7/8 goes red', R1x);
 }
+
+// ⑥ B-fbbe (lane nl-mounts, 主开发 r7903 / r7934): A BROWSER WE START ALWAYS HAS A UTF-8 CHARACTER TYPE — measured on the hub box (rows
+// 2289 / 2291 against 2293): Chrome with no locale saved two Chinese-named downloads as «download». THE ONE VERDICT (src/browser-verbs.js
+// ctypeVerdict / withUtf8Ctype): it acts only when the character type is not named, or named C / POSIX; then LC_CTYPE alone becomes
+// UTF-8 (an LC_ALL of C / POSIX handed on as LANG); a locale named with a real charset is the person's and stays. Its starts: A the
+// agent-browser runtime, D every desktop application (appStartEnv), G this suite's own door (scripts/scratch.mjs); B (the attach
+// road's Chrome) and C (the agent's CLI) are held by the spawn census (test-architecture §94, CTYPE_ROADS). The NAME: the walk once.
+console.log('— ⑥ B-fbbe: a browser we start always has a UTF-8 character type (the one verdict, its starts, the walk asked once)');
+await (async () => {
+  const BV = require('../src/browser-verbs.js');
+  const U = 'C.UTF-8', L = 'linux';
+  const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+  const applies = (e) => e.LC_ALL || e.LC_CTYPE || e.LANG || '';   // the character type that APPLIES (LC_ALL > LC_CTYPE > LANG)
+  const rows = [
+    ['none named ⇒ LC_CTYPE alone', { PATH: '/x' }, { PATH: '/x', LC_CTYPE: U }],
+    ['an empty value is no value', { LANG: '', LC_ALL: '' }, { LANG: '', LC_ALL: '', LC_CTYPE: U }],
+    ['LANG=C ⇒ the character type alone (the language, the formats, LANGUAGE stay)', { LANG: 'C', LC_TIME: 'de_DE.UTF-8', LANGUAGE: 'fr' }, { LANG: 'C', LC_TIME: 'de_DE.UTF-8', LANGUAGE: 'fr', LC_CTYPE: U }],
+    ['LC_CTYPE=POSIX ⇒ replaced (it decided over a UTF-8 LANG)', { LANG: 'en_US.UTF-8', LC_CTYPE: 'POSIX' }, { LANG: 'en_US.UTF-8', LC_CTYPE: U }],
+    ['LC_ALL=C ⇒ handed on as LANG=C, the categories it overrode not handed', { LC_ALL: 'C', LANG: 'en_US.UTF-8', LC_TIME: 'de_DE.UTF-8', LC_MESSAGES: 'fr_FR.UTF-8' }, { LANG: 'C', LC_CTYPE: U }],
+    ['a UTF-8 locale named ⇒ untouched', { LANG: 'zh_CN.UTF-8' }, { LANG: 'zh_CN.UTF-8' }],
+    ['a REAL non-UTF-8 charset named ⇒ the person\'s choice, untouched', { LANG: 'zh_CN.GB18030' }, { LANG: 'zh_CN.GB18030' }],
+    ['…an LC_ALL of one too', { LC_ALL: 'fr_FR.ISO-8859-1', LANG: 'C' }, { LC_ALL: 'fr_FR.ISO-8859-1', LANG: 'C' }],
+    ['…a locale with no charset suffix (its own default charset)', { LANG: 'en_US' }, { LANG: 'en_US' }],
+  ];
+  for (const [what, env, want] of rows) { const got = BV.withUtf8Ctype(env, U, L); ok(same(got, want), `B-fbbe the verdict — ${what}`, { env, got }); }
+  ok(rows.every(([, env]) => { const got = BV.withUtf8Ctype(env, U, L); return BV.ctypeVerdict(env, L).act ? /\.utf-?8$/i.test(applies(got)) : applies(got) === applies(env); }),
+    'B-fbbe: after the change the character type that APPLIES is UTF-8 wherever the verdict acted, and the person\'s own wherever it did not');
+  ok(!BV.ctypeVerdict({}, 'darwin').act && !BV.ctypeVerdict({ LANG: 'C' }, 'win32').act && same(BV.withUtf8Ctype({ LANG: 'C' }, U, 'darwin'), { LANG: 'C' }), 'B-fbbe: nothing on macOS or Windows (their file names are not decided by these variables)');
+  const MB = mutantCopies('bfbbe-ctype', REPO);
+  const BVSRC = fs.readFileSync(path.join(REPO, 'src/browser-verbs.js'), 'utf8');
+  const WIDE = MB.load('src/browser-verbs.js', editAnchor(BVSRC, '  if (CTYPE_NO_CHARSET.includes(e[by])) return', "  if (CTYPE_NO_CHARSET.includes(e[by]) || !/\\.utf-?8(@|$)/i.test(e[by])) return", 'src/browser-verbs.js'), 'bfbbe-wide');
+  const wg = WIDE.withUtf8Ctype({ LANG: 'zh_CN.GB18030' }, U, L);
+  ok(wg.LC_CTYPE === U, 'RED (a verdict that counts a named non-UTF-8 charset as none — the wider rule first proposed): the person\'s own GB18030 character type is overwritten; the untouched row above would be red', wg);
+  const NOALL = MB.load('src/browser-verbs.js', editAnchor(BVSRC, "  if (v.by === 'LC_ALL') { delete out.LC_ALL; for (const c of CTYPE_CATEGORIES) delete out[c]; out.LANG = v.value; }\n", '', 'src/browser-verbs.js'), 'bfbbe-noall');
+  const na = NOALL.withUtf8Ctype({ LC_ALL: 'C' }, U, L);
+  ok(applies(na) === 'C', 'RED (no LC_ALL branch): LC_CTYPE is set, but LC_ALL=C still decides — the browser\'s character type stays C', na);
+  // site A: the agent-browser runtime — every call hands the verdict's env (a suite's stand-in runner asks no walk: C.UTF-8)
+  const F = require('../src/browser-facts.js');
+  const pick = (e) => ({ LC_ALL: e.LC_ALL, LC_CTYPE: e.LC_CTYPE, LANG: e.LANG });
+  const callOf = async (Fm, env, extra = {}) => { let seen = null; const fx = (bin, args, o, cb) => { seen = o.env; setImmediate(() => cb(null, '{"success":true,"data":{}}\n', '')); }; await Fm.createBrowserRuntime({ env, execFileImpl: fx, daemonCwd: () => ({ ok: true, dir: ROOT }), ...extra }).info(null); return seen || {}; };
+  const a0 = await callOf(F, { PATH: '/x' }), a1 = await callOf(F, { PATH: '/x', LANG: 'en_US.UTF-8' });
+  const a2 = await callOf(F, { PATH: '/x', LC_ALL: 'POSIX' }, { ctypeLocale: async () => ({ locale: 'en_US.UTF-8', verified: true }) });
+  ok(a0.LC_CTYPE === U && !a0.LANG && !a0.LC_ALL && a1.LANG === 'en_US.UTF-8' && !a1.LC_CTYPE && a2.LC_CTYPE === 'en_US.UTF-8' && a2.LANG === 'POSIX' && !a2.LC_ALL,
+    'B-fbbe site A — the agent-browser runtime (the keeper, this machine\'s access road, a paired machine\'s browser-serve) hands the verdict\'s env on its call: none named ⇒ LC_CTYPE alone; a UTF-8 LANG untouched; LC_ALL=POSIX ⇒ LANG=POSIX + the walk\'s name', { a0: pick(a0), a1: pick(a1), a2: pick(a2) });
+  const BFSRC = fs.readFileSync(path.join(REPO, 'src/browser-facts.js'), 'utf8');
+  const NOA = MB.load('src/browser-facts.js', editAnchor(BFSRC, '    if (ctype) e = VERBS.withUtf8Ctype(e, ctype, platform);', '', 'src/browser-facts.js'), 'bfbbe-noa');
+  const ar = await callOf(NOA, { PATH: '/x' });
+  ok(!ar.LC_CTYPE && !ar.LANG && !ar.LC_ALL, 'RED (the runtime as released: no verdict on its call): a call with no locale starts the daemon and its browser with none — the reported harm', pick(ar));
+  // site D: every desktop application (appStartEnv) takes the SAME verdict — B-34bc's «none named» widened to «none, C or POSIX»
+  const DD = require('../src/desktop-display.js');
+  const noTool = { bins: { locale: null } };   // no `locale` to ask: the rule's C.UTF-8, unverified (no child here)
+  const d0 = await DD.appStartEnv({ PATH: '/x', LANG: 'C', LC_TIME: 'de_DE.UTF-8' }, noTool), d1 = await DD.appStartEnv({ PATH: '/x', LANG: 'fr_FR.ISO-8859-1' }, noTool), d2 = await DD.appStartEnv({ PATH: '/x', LC_ALL: 'POSIX', LC_TIME: 'de_DE.UTF-8' }, noTool);
+  ok(d0.added && d0.env.LC_CTYPE === U && d0.env.LANG === 'C' && d0.env.LC_TIME === 'de_DE.UTF-8' && !d1.added && !d1.env.LC_CTYPE && d2.added && d2.env.LANG === 'POSIX' && !d2.env.LC_ALL && !d2.env.LC_TIME && d2.env.LC_CTYPE === U,
+    'B-fbbe site D — every application the desktop starts takes the SAME verdict: LANG=C ⇒ LC_CTYPE alone; a real non-UTF-8 charset untouched; LC_ALL=POSIX handed on as LANG', { d0: pick(d0.env), d1: pick(d1.env), d2: pick(d2.env) });
+  const DDSRC = fs.readFileSync(path.join(REPO, 'src/desktop-display.js'), 'utf8');
+  const OLD = MB.load('src/desktop-display.js', editAnchor(DDSRC, '  if (!BV.ctypeVerdict(base, platform).act) return', '  if (ctypeOf(base) || !BV.ctypeVerdict(base, platform).act) return', 'src/desktop-display.js'), 'bfbbe-b34bc');
+  const od = await OLD.appStartEnv({ PATH: '/x', LANG: 'C' }, noTool);
+  ok(!od.added && !od.env.LC_CTYPE, 'RED (B-34bc\'s rule as released: only when NO locale is named): a LANG=C machine\'s applications start with no UTF-8 character type', pick(od.env));
+  const AS = require('../src/app-system.js');
+  ok(AS.ENV_KEEP.includes('LC_CTYPE') && AS.SUDOERS_TEXT.includes(' LC_ALL LC_CTYPE '), 'B-fbbe site D — the app system\'s helper lets the character type cross (its allowlist and its sudo rule; test-app-system holds the helper\'s own list equal)');
+  // the NAME: the desktop's walk, asked ONCE a process and kept; a walk past its deadline, or one that found none ⇒ C.UTF-8 unverified, said once
+  const said = [], log = (m) => said.push(m);
+  const hold = setInterval(() => { }, 1000);   // the walks below wait on unref'd timers: this run stays alive while they do
+  const w1 = await DD.ctypeLocaleOnce({ fresh: true, walk: async () => ({ ok: true, locale: 'en_US.UTF-8', verified: true }), log });
+  const w2 = await DD.ctypeLocaleOnce({ fresh: true, walk: () => new Promise(() => { }), deadlineMs: 60, log });
+  let lateFail = null; const late = new Promise((res, rej) => { lateFail = rej; });
+  const w3 = await DD.ctypeLocaleOnce({ fresh: true, walk: () => late, deadlineMs: 60, log }); lateFail(new Error('late')); await new Promise((r) => setTimeout(r, 30));
+  const w4 = await DD.ctypeLocaleOnce({ fresh: true, walk: async () => ({ ok: false, why: '`locale charmap` answers no UTF-8 for any of them' }), log });
+  clearInterval(hold);
+  ok(w1.locale === 'en_US.UTF-8' && w1.verified && w2.locale === U && !w2.verified && /did not answer within 60 ms/.test(w2.why) && w3.locale === U && !w3.verified && w4.locale === U && !w4.verified && said.length === 3 && said.every((l) => l.includes('C.UTF-8 is handed unverified')),
+    'B-fbbe the NAME — the walk\'s verified answer; a walk past its deadline ⇒ C.UTF-8 unverified, said ONCE (its late failure says nothing more); a walk that found none ⇒ C.UTF-8 unverified, said', { w1, w2, w3, w4, said });
+  const k1 = DD.ctypeLocaleOnce({ walk: async () => ({ ok: true, locale: U, verified: true }), log }), k2 = DD.ctypeLocaleOnce({ log });
+  ok(k1 === k2, 'B-fbbe the NAME is asked ONCE a process and kept: a second ask answers the same promise — no second walk (the process\'s one walk: ③\'s keeper asked it first when its env named no locale)');
+  // site G: this suite's own door — the env every Chrome it starts inherits
+  ok(!BV.ctypeVerdict(process.env, process.platform).act && (SUITE_CTYPE === null || (SUITE_CTYPE.set.includes('LC_CTYPE') && process.env.LC_CTYPE === U)),
+    `B-fbbe site G — the suites' own browser door (scripts/scratch.mjs): this run's env ${SUITE_CTYPE ? `named no UTF-8 character type: LC_CTYPE=C.UTF-8 set (${SUITE_CTYPE.set.join(', ')}${SUITE_CTYPE.unset.length ? `; not handed: ${SUITE_CTYPE.unset.join(', ')}` : ''})` : 'named its own'} — every Chrome a suite starts inherits it`);
+})();
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

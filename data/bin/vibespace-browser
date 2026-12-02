@@ -87,6 +87,18 @@ function loadVerbs() {
   process.exit(2);
 }
 const V = loadVerbs();
+/** B-fbbe: the UTF-8 character type's NAME — in a checkout, the desktop's walk (src/desktop-display.js ctypeLocaleOnce: asked once
+ *  this process, its children bounded); on a host (no checkout beside this CLI) C.UTF-8 */
+async function ctypeName() {
+  const root = path.join(__dirname, '..', '..');
+  try {
+    if (fs.existsSync(path.join(root, 'server.js')) && fs.existsSync(path.join(root, 'src', 'desktop-display.js'))) {
+      const r = await require(path.join(root, 'src', 'desktop-display.js')).ctypeLocaleOnce({ log: () => { } });
+      if (r && typeof r.locale === 'string' && r.locale) return r.locale;
+    }
+  } catch { /* C.UTF-8 */ }
+  return 'C.UTF-8';
+}
 /** lane browser-stuck (2026-09-28): the page-dialog words (PURE src/browser-stuck.js — the source in a checkout, the
  *  boot-time copy `vibespace-browser-stuck.js` beside this file on a host). OPTIONAL: without it (an older install) the
  *  browser CLI's own dialog lines pass through unchanged; the server's answers carry their own sentences either way.
@@ -1084,6 +1096,13 @@ async function runPage(c) {
   // r4: rung H's host-decided scratch profile is under the ACCOUNT's home (never a $HOME the shell moved)
   const built = startsNothing ? null : V.childEnv(process.env, r, { home: HOMES.home, uid: typeof process.getuid === 'function' ? process.getuid() : null, ownDir });
   const env = built ? built.env : null;
+  // B-fbbe (lane nl-mounts, 主开发 r7903 / r7934): a command that may START the browser hands it a UTF-8 character type when this env
+  // names none, or C / POSIX — the ONE verdict (the verb table's ctypeVerdict; an older copy beside this CLI without it changes nothing)
+  if (env && typeof V.ctypeVerdict === 'function' && V.ctypeVerdict(env, process.platform).act) {
+    const next = V.withUtf8Ctype(env, await ctypeName(), process.platform);
+    for (const k of Object.keys(env)) if (!Object.prototype.hasOwnProperty.call(next, k)) delete env[k];
+    Object.assign(env, next);
+  }
   if (built && built.needsConfig) {
     const cc = composeConfig();
     if (cc.code) refuseLocally(cc);

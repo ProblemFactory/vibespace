@@ -1352,6 +1352,42 @@ const pairsMap = (pairs) => {
   return m;
 };
 const absPath = (v) => typeof v === 'string' && v.length > 1 && v[0] === '/' && !v.includes('\0');
+// ── B-fbbe (lane nl-mounts, 主开发 r7903 / r7934): A BROWSER WE START ALWAYS HAS A UTF-8 CHARACTER TYPE ─────────────────────────
+// Measured on the hub box (rows 2289 / 2291 against 2293, 2026-12-02): Chrome started with NO locale saved two Chinese-named
+// downloads as «download»; with one UTF-8 locale variable it kept both names. THE ONE VERDICT every browser start reads (the
+// spawn census names each: scripts/spawn-env-census.mjs CTYPE_ROADS, test-architecture §94): the character type a start
+// would hand is decided by LC_ALL, else LC_CTYPE, else LANG (POSIX — an empty value is no value). It ACTS only when that is
+// NOT NAMED, or named C or POSIX («no charset» — the measured harm): the start then hands a UTF-8 LC_CTYPE ALONE, and the
+// person's language and formats stay as they were. A locale a person NAMED with a real charset — UTF-8 or not — is that
+// person's choice and is never touched. An LC_ALL of C or POSIX overrides every category, so LC_CTYPE alone cannot win
+// against it: it is handed on as LANG with the same value (the same meaning for every category; the category variables it
+// had overridden are not handed) and LC_CTYPE alone becomes UTF-8. Nothing on macOS or Windows (their file names are not
+// decided by these variables). PURE: the UTF-8 locale's NAME is the caller's (src/desktop-display.js ctypeLocaleOnce —
+// the desktop's verified walk, once a process).
+const CTYPE_DECIDERS = Object.freeze(['LC_ALL', 'LC_CTYPE', 'LANG']);
+const CTYPE_NO_CHARSET = Object.freeze(['C', 'POSIX']);
+const CTYPE_CATEGORIES = Object.freeze(['LC_COLLATE', 'LC_MONETARY', 'LC_NUMERIC', 'LC_TIME', 'LC_MESSAGES', 'LC_PAPER', 'LC_NAME', 'LC_ADDRESS', 'LC_TELEPHONE', 'LC_MEASUREMENT', 'LC_IDENTIFICATION']);
+/** → `{ act: false, why }` | `{ act: true, by: 'LC_ALL' | 'LC_CTYPE' | 'LANG' | null, value: <the C / POSIX value> | null, why }` */
+function ctypeVerdict(env, platform) {
+  if (platform === 'darwin' || platform === 'win32') return { act: false, why: `${platform}: a browser's file names are not decided by locale variables there` };
+  const e = env && typeof env === 'object' ? env : {};
+  const by = CTYPE_DECIDERS.find((k) => typeof e[k] === 'string' && e[k] !== '') || null;
+  if (!by) return { act: true, by: null, value: null, why: 'no locale variable is named' };
+  if (CTYPE_NO_CHARSET.includes(e[by])) return { act: true, by, value: e[by], why: `${by}=${e[by]} names no charset` };
+  return { act: false, why: `${by}=${String(e[by]).slice(0, 64)} is named` };
+}
+/** a COPY of `env` as the start hands it: the verdict's change applied with `locale` (a UTF-8 locale's name) — the env itself when
+ *  the verdict does not act or no name is given */
+function withUtf8Ctype(env, locale, platform) {
+  const base = env && typeof env === 'object' ? env : {};
+  const v = ctypeVerdict(base, platform);
+  if (!v.act || typeof locale !== 'string' || !locale) return { ...base };
+  const out = { ...base };
+  if (v.by === 'LC_ALL') { delete out.LC_ALL; for (const c of CTYPE_CATEGORIES) delete out[c]; out.LANG = v.value; }
+  out.LC_CTYPE = locale;
+  return out;
+}
+
 /**
  * → `{ env, dropped }`: `dropped` = the AGENT_BROWSER_* keys of `base` the
  * agent ADDED (not the session's own spawn pairs) whose value does not reach
@@ -1608,4 +1644,6 @@ module.exports = {
   hasVaultFillFlag, parseFillVaultArgs, parseSnapshotRefs,
   // lane digit-zero: a fill / type / keyboard type read back; a key's code refused
   readBackPlan, keyNameVerdict,
+  // B-fbbe (lane nl-mounts, r7903 / r7934): a browser we start always has a UTF-8 character type — THE ONE VERDICT
+  CTYPE_DECIDERS, CTYPE_NO_CHARSET, CTYPE_CATEGORIES, ctypeVerdict, withUtf8Ctype,
 };

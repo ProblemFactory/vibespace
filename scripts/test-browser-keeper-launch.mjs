@@ -73,7 +73,7 @@ let mode = 'ok'; try { mode = fs.readFileSync(path.join(ST, 'chrome-mode'), 'utf
 try { mode = fs.readFileSync(path.join(ST, 'chrome-mode-' + udd.replace(/[^A-Za-z0-9]/g, '_')), 'utf8').trim(); } catch {} // one profile's own mode (the cdp_port_missing keeper leg)
 // B-7e49: its port is written 15 ms after it listens; a leg that reads the WAIT itself (② new: r.ms >= 100) sets chrome-delay (120 ms)
 let delay = 15; try { delay = Number(fs.readFileSync(path.join(ST, 'chrome-delay'), 'utf8').trim()) || delay; } catch {}
-fs.appendFileSync(path.join(ST, 'chrome.log'), JSON.stringify({ pid: process.pid, args, mode, DISPLAY: process.env.DISPLAY || null, XAUTHORITY: process.env.XAUTHORITY || null, TMPDIR: process.env.TMPDIR || null, TZ: process.env.TZ || null, ab: Object.keys(process.env).filter((k) => k.startsWith('AGENT_BROWSER_')) }) + '\\n');
+fs.appendFileSync(path.join(ST, 'chrome.log'), JSON.stringify({ pid: process.pid, args, mode, DISPLAY: process.env.DISPLAY || null, XAUTHORITY: process.env.XAUTHORITY || null, TMPDIR: process.env.TMPDIR || null, TZ: process.env.TZ || null, LC_ALL: process.env.LC_ALL || null, LC_CTYPE: process.env.LC_CTYPE || null, LANG: process.env.LANG || null, ab: Object.keys(process.env).filter((k) => k.startsWith('AGENT_BROWSER_')) }) + '\\n');
 process.on('SIGTERM', () => process.exit(0));
 if (mode === 'exit') { console.error('ERROR: the profile appears to be in use by another Google Chrome process'); process.exit(21); }
 const pfile = path.join(udd, 'DevToolsActivePort');
@@ -118,6 +118,28 @@ ok(!r.ok && r.code === 'cdp_port_missing' && !/stale one/.test(r.error) && !aliv
 setMode('exit');
 r = await ATL.spawnChrome({ exe: path.join(FAKE_BIN, 'google-chrome'), argv: [`--user-data-dir=${PD}`], env: baseEnv, profileDir: PD, logFile: path.join(S, 'io.log'), waitMs: 3000 });
 ok(!r.ok && r.code === 'launch_failed' && gateOf(/exit code 21/.test(r.error)) && verdictOf(/in use by another Google Chrome/.test(r.error)), 'an early exit is said with its code and its last words (the log FILE, never a pipe) — launch_failed, never the deadline\'s cdp_port_missing: it was seen before the deadline', r);
+
+// B-fbbe (lane nl-mounts, 主开发 r7903 / r7934 — its fresh read's should: the attach road held by its EFFECT, not its spelling): the
+// Chrome the launcher starts gets a UTF-8 character type when the env it is handed names none, or C / POSIX (src/browser-verbs.js, the
+// ONE verdict; the name from the walk asked once a process); a person's real charset stays — RED: the launcher as released
+{
+  setMode('ok');
+  const PL = path.join(S, 'profile-locale'); fs.mkdirSync(PL, { recursive: true });
+  const ATLSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-attach-launch.js'), 'utf8');
+  const launchLoc = async (M, env) => {
+    const x = await M.spawnChrome({ exe: path.join(FAKE_BIN, 'google-chrome'), argv: [`--user-data-dir=${PL}`], env, profileDir: PL, logFile: path.join(S, 'locale.log') });
+    const e = x.ok ? (chromeLog().find((y) => y.pid === x.pid) || null) : null;
+    if (x.ok) { try { x.child.kill('SIGTERM'); } catch { } await until(() => !alive(x.pid)); }   // its own handle (the launcher hands the child): never a number
+    return { ok: !!x.ok, LC_ALL: e && e.LC_ALL, LC_CTYPE: e && e.LC_CTYPE, LANG: e && e.LANG };
+  };
+  const UTF8 = /\.utf-?8$/i;
+  const none = await launchLoc(ATL, baseEnv), own = await launchLoc(ATL, { ...baseEnv, LANG: 'fr_FR.ISO-8859-1' }), all = await launchLoc(ATL, { ...baseEnv, LC_ALL: 'C' });
+  ok(none.ok && UTF8.test(none.LC_CTYPE || '') && !none.LANG && !none.LC_ALL && own.ok && own.LANG === 'fr_FR.ISO-8859-1' && !own.LC_CTYPE && all.ok && all.LANG === 'C' && !all.LC_ALL && UTF8.test(all.LC_CTYPE || ''),
+    `B-fbbe: the attach road's Chrome — no locale ⇒ LC_CTYPE ${none.LC_CTYPE} alone; a person's fr_FR.ISO-8859-1 untouched; LC_ALL=C ⇒ LANG=C + a UTF-8 LC_CTYPE`, { none, own, all });
+  const NOB = mutantCopies('bfbbe-attach', REPO).load('src/server/browser-attach-launch.js', editAnchor(ATLSRC, '    env = BV.withUtf8Ctype(env, name, platform);\n', '', 'src/server/browser-attach-launch.js'), 'bfbbe-noattach');
+  const red = await launchLoc(NOB, baseEnv);
+  ok(red.ok && !red.LC_CTYPE && !red.LANG && !red.LC_ALL, 'RED (the launcher as released): the attach road\'s Chrome starts with no locale at all — the reported harm', red);
+}
 
 const SOCKBASE = path.join(S, 's'); fs.mkdirSync(SOCKBASE, { recursive: true }); // production's base is /tmp (it exists)   // (③'s, the keeper's socket base)
 

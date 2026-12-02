@@ -6772,6 +6772,15 @@ await section(async () => {
   const argv93 = s93.sites.flatMap((x) => (x.argv || []).map((w) => w.name));
   ok(j93.red.length === 0, `§94 ${s93.sites.length} child sites + ${s93.copies.length} whole-env copies: every raw one a row with its reason ${JSON.stringify(cls93)}; ${argv93.length} NAME=value words on argv, none secret-shaped${argv93.length ? ' (' + [...new Set(argv93)].join(' ') + ')' : ''}; ${j93.roads.length} ssh roads ${JSON.stringify(road93)}${j93.red.length ? ' — RED: ' + j93.red.join(' | ') : ''}`);
   { const rd94b = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf8'); } catch { return ''; } }, pr94b = C.priorityJudge(rd94b, C.filesOf(REPO)); ok(!pr94b.length, `§94b B-460d THE PRIORITY ROADS (scripts/spawn-env-census.mjs): ${C.PRIORITY_ROADS.length} places, every session line a row or an exception (${C.PRIORITY_EXCEPT.length}) — what a local conversation or a job starts takes nice -n 5 there; mutants in test-session-spawn-line ④${pr94b.length ? ' — ' + pr94b.join(' | ') : ''}`); }
+  // §94 B-fbbe (lane nl-mounts, 主开发 r7903 / r7934): A BROWSER WE START ALWAYS HAS A UTF-8 CHARACTER TYPE — every start (CTYPE_ROADS: the
+  // agent-browser runtime, the attach road's Chrome, the agent's CLI, every desktop application, the helper's allowlist, the walk once)
+  // hands its env through the ONE verdict; CTYPE_NOT names the `--version` runs. CONTROL: a start with its call cut is red by name
+  { const rdF = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf8'); } catch { return ''; } };
+    const ct = C.ctypeJudge(rdF);
+    const cutB = C.ctypeJudge((f) => (f === 'src/server/browser-attach-launch.js' ? rdF(f).replace('env = BV.withUtf8Ctype(env, name, platform);', '') : rdF(f)));
+    const cutC = C.ctypeJudge((f) => (f === 'data/bin/vibespace-browser' ? rdF(f).replace('const next = V.withUtf8Ctype(env, await ctypeName(), process.platform);', 'const next = env;') : rdF(f)));
+    ok(!ct.length && gateOf(cutB.some((r) => r.startsWith('CTYPE ROAD src/server/browser-attach-launch.js'))) && verdictOf(cutC.some((r) => r.startsWith('CTYPE ROAD data/bin/vibespace-browser'))),
+      `§94 B-fbbe THE CHARACTER TYPE ROADS (scripts/spawn-env-census.mjs): ${C.CTYPE_ROADS.length} rows read clean — ${[...new Set(C.CTYPE_ROADS.map((r) => r[0]))].join(', ')}; not a start that hands one: ${C.CTYPE_NOT.map((r) => r[0]).join(', ')} (a \`--version\` run) — CONTROLS: the attach road's call cut, the CLI's call cut, each red by name`, ct); }
   // §94c B-323e's RATCHET (lane bl-keys-misc, 主开发 r1351): EVERY DIRECT START OF THE HUB NAMES WHAT FIRES IT (scripts/start-triggers.mjs) —
   // a press, a start, a long-lived child, a TIMER (a KEPT start, its reason in its row — B-323e closed on words, 主开发 r5690), another
   // process; a synchronous start on a timer is red

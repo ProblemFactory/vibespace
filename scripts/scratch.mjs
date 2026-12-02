@@ -699,6 +699,35 @@ export const REHOMED = (() => {
     + `${STARTED_ENV ? '' : '; the environment it was started with is not readable here (no /proc): every name was judged'}\n`);
   return Object.freeze({ home, why: v.why, dropped: Object.freeze(dropped), notCarried: Object.freeze(notCarried), linked: Object.freeze(linked), node: node ? Object.freeze({ file: node.file }) : null, initPaths, seam: SEAM, carried: Object.freeze(carried), notCarriedNames: Object.freeze(notCarriedNames), compared: HANDED.HOME, own: Object.freeze(own), ownPath: Object.freeze(ownPath), browsers });
 })();
+/** B-fbbe (lane nl-mounts, 主开发 r7903 / r7934): THE SUITES' OWN BROWSER DOOR — every suite's Chrome inherits this process's env (most
+ *  launch lines name none): it gets a UTF-8 CHARACTER TYPE by the browsers' ONE verdict (src/browser-verbs.js ctypeVerdict /
+ *  withUtf8Ctype) — when the env names no character type, or C / POSIX, LC_CTYPE=C.UTF-8 ALONE (an LC_ALL of C / POSIX is handed on
+ *  as LANG, the same meaning); a locale the runner named with a real charset stays. After the re-home (its env is built above).
+ *  THE DOOR IS THE SUITE's OWN (its fresh read's should): a HUB a suite boots gets the RUNNER's own locale names back
+ *  (withRunnerLocale — hub-boot.mjs startHub and strippedEnv), so the product under test meets the runner's condition (a box row's:
+ *  none) and takes its own road (src/browser-verbs.js, its five starts). → null when nothing changed, else { set, unset, was, now }. */
+export const SUITE_CTYPE = (() => {
+  let BV = null;
+  try { BV = require('../src/browser-verbs.js'); } catch (e) { if (!e || e.code !== 'MODULE_NOT_FOUND') throw e; return null; }   // a stub checkout (scripts/ci-gate-kit.mjs stubGateRepo) carries no product: no door there
+  if (!BV.ctypeVerdict(process.env, process.platform).act) return null;
+  const next = BV.withUtf8Ctype(process.env, 'C.UTF-8', process.platform);
+  const unset = Object.keys(process.env).filter((k) => !Object.prototype.hasOwnProperty.call(next, k));
+  const set = Object.keys(next).filter((k) => process.env[k] !== next[k]);
+  const was = Object.fromEntries([...set, ...unset].map((k) => [k, process.env[k]]));
+  for (const k of unset) delete process.env[k];
+  for (const k of set) process.env[k] = next[k];
+  const now = Object.fromEntries(set.map((k) => [k, process.env[k]]));
+  return Object.freeze({ set: Object.freeze(set), unset: Object.freeze(unset), was: Object.freeze(was), now: Object.freeze(now) });
+})();
+/** An env built from this process's, with the RUNNER's own locale names back where it still carries the door's (a hub under test) —
+ *  any other env as it is */
+export function withRunnerLocale(env) {
+  if (!SUITE_CTYPE || !env || typeof env !== 'object') return env;
+  if (!SUITE_CTYPE.set.every((k) => env[k] === SUITE_CTYPE.now[k]) || SUITE_CTYPE.unset.some((k) => Object.prototype.hasOwnProperty.call(env, k))) return env;
+  const out = { ...env };
+  for (const [k, v] of Object.entries(SUITE_CTYPE.was)) { if (v === undefined) delete out[k]; else out[k] = v; }
+  return out;
+}
 /** THE DRIVER'S DOOR, LEFT ALONE (主开发 r2775, the box's real-driver rows read NO READING): a process the re-home LEAVES ALONE (its
  *  handed home is already under a temp root — every box row's own scratch home, r2203; a file the re-home judges only: a test-* /
  *  dbg-* file, or a main file of this checkout's scripts folder that is no NOT_REHOMED row — never the tier runner) keeps the PATH it was handed, and a runner

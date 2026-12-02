@@ -583,14 +583,26 @@ function runDir(inject = null) {
  *   closeAll(ns)           `close --all`          — the CLI's own stop
  * `execFileImpl` is injectable; the fast gate drives a FAKE binary on PATH.
  */
-function createBrowserRuntime({ cmd = 'agent-browser', execFileImpl = execFile, env = process.env, log = null, daemonCwd = null, pinned = null, tmpDir = null } = {}) {
+function createBrowserRuntime({ cmd = 'agent-browser', execFileImpl = execFile, env = process.env, log = null, daemonCwd = null, pinned = null, tmpDir = null, ctypeLocale = null, platform = process.platform } = {}) {
   const base = sanitizeProbeEnv(env);
   const binOf = execFileImpl === execFile ? binaryResolver(cmd, env, { pinned }) : () => cmd;
+  // B-fbbe (lane nl-mounts, 主开发 r7903 / r7934): THE BROWSER's CHARACTER TYPE — any call may START the daemon and its browser:
+  // when the env a call hands names no character type, or C / POSIX (src/browser-verbs.js ctypeVerdict, the ONE verdict), the call
+  // hands a UTF-8 LC_CTYPE alone (withUtf8Ctype). Its name: the caller's `ctypeLocale`, else the walk asked once a process
+  // (src/desktop-display.js ctypeLocaleOnce), kept here once it answered; a suite's stand-in runner asks no walk (C.UTF-8)
+  let ctypeKnown = typeof ctypeLocale === 'function' || execFileImpl === execFile ? null : 'C.UTF-8';
+  const ctypeAsk = () => Promise.resolve().then(() => (typeof ctypeLocale === 'function' ? ctypeLocale() : require('./desktop-display.js').ctypeLocaleOnce()))
+    .then((r) => (r && typeof r.locale === 'string' && r.locale) || 'C.UTF-8', () => 'C.UTF-8').then((n) => { ctypeKnown = n; return n; });
   // verify r2 (H1): `cli` = THE BROWSER'S OWN CLI for this call (the keeper's `{path}` — the binary of the version its
   // daemon runs, never the current `browser.cli` when they differ: a client of another version restarts the daemon and
   // its Chrome), or `{gone}` = that version is no longer installed ⇒ refused by name, never a silent fall to PATH
-  const run = (args, extra, { timeout = 15000, cli = null, attach = null } = {}) => new Promise((resolve) => {
+  const run = (args, extra, opts = {}) => {
+    if (!VERBS.ctypeVerdict({ ...base, ...extra }, platform).act) return runWith(args, extra, opts, null);
+    return ctypeKnown ? runWith(args, extra, opts, ctypeKnown) : ctypeAsk().then((n) => runWith(args, extra, opts, n));
+  };
+  const runWith = (args, extra, { timeout = 15000, cli = null, attach = null } = {}, ctype = null) => new Promise((resolve) => {
     let e = { ...base, ...extra, AGENT_BROWSER_JSON: '1' };
+    if (ctype) e = VERBS.withUtf8Ctype(e, ctype, platform);   // B-fbbe: the character type alone (a UTF-8 name), nothing else of the person's locale
     // lane one-browser-b1: a call on the ATTACH road (the keeper spawned Chrome; src/browser-attach.js) — `--cdp <its ws
     // url>` first, no launch key in the env, the config's own socket root: it can reach that Chrome and never start one
     if (attach && typeof attach.cdp === 'string' && attach.cdp) { const c = A.attachCall(args, e, attach); args = c.args; e = c.env; }
