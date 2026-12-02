@@ -9,7 +9,7 @@ import { P, O, readStanding, targetPresence } from './facts.mjs';
 import { frame } from './command.mjs';
 
 const USAGE = `usage: close.mjs [--clear] [--yes]
-  --clear                     also remove the target (the field podUpdate of the presets' fleet.json)
+  --clear                     also remove the target (the field podUpdate of the presets' key «fleet», the pods' fleet.json)
   --namespace <ns> (default fleet-users) · --service-namespace <ns> (default rollout-system)
   --presets-secret <name> (default vibespace-cluster-presets) · --pass-env <NAME> · --timeout-seconds <n> (default 120)
   --yes                       the second word: run the WRITE acts the printed plan lists`;

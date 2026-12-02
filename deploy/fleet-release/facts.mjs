@@ -81,7 +81,7 @@ export function podWords(pod) {
   const builtFor = typeof ann['vibespace-built-for'] === 'string' && P.ID_RE.test(ann['vibespace-built-for']) ? ann['vibespace-built-for'] : null;
   return { ready, builtFor, reason: waiting && /^[A-Za-z]{1,40}$/.test(waiting) ? waiting : null };
 }
-/** R2: THE TARGET's PRESENCE — the field podUpdate in the presets Secret's fleet.json (its data stays in memory, never printed):
+/** R2: THE TARGET's PRESENCE — the field podUpdate in the presets Secret's key «fleet», the pods' fleet.json (its data stays in memory, never printed):
  *  true (a target the pod's own reader reads) / false (none, or the Secret not found) / null (the read failed) */
 export function targetPresence(run, namespace, presetsName) {
   const r = run('kubectl', ['get', 'secret', presetsName, '-n', namespace, '-o', 'json'], { act: 'read the presets', timeoutMs: 30000 });

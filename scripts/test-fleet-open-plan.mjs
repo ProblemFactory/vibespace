@@ -6,7 +6,8 @@
 //   §2 the record, the access rule and its binding from K4's ONE renderer; the service's code is exactly its three files
 //   §3 the proofs: P6 first; each answer judged by its OWN words — an impersonation refusal is never the fence's refusal, an
 //      owner's own refusal is never the access rule refusing the service; P6's list holds exactly one rule
-//   §4 the target: the pod's own reader, for this id; set as ONE field of the presets, every other field and key kept
+//   §4 the target: the pod's own reader, for this id; set as ONE field of the presets, every other field and key kept; the key it
+//      writes is the key the CHART projects to the pods' fleet.json (and the README makes) — read from them, never re-typed
 //   §5 the agreed flag: hostile input, a closed word; its one fixed read
 //   §6 the record changed in one thing; the printed plans name what they write and what a failed proof removes, by exact name
 import path from 'node:path';
@@ -95,6 +96,15 @@ console.log('§4 the target');
   const lw = O.presetsWith(sec, later);
   ok(O.targetRawIn(lw.object).aLaterField.made === 'up' && O.targetIn(lw.object).aLaterField === undefined && O.targetRawIn(off.object) === null, 'the standing target read AS WRITTEN (pause and resume rewrite it, its later field kept) — the reader\'s form beside it');
   ok(/not JSON: left as it stands/.test(O.presetsWith({ ...sec, data: { [O.PRESETS_KEY]: Buffer.from('{').toString('base64') } }, null).why) && /was not read/.test(O.presetsWith(null, null).why), 'a fleet.json that does not read is left as it stands, refused by name');
+  // 主开发 r7760's cure: the key is READ from the chart (the cluster Secret's projected item whose path is fleet.json) and from the
+  // README's --from-file line — R2 wrote «fleet.json», a key no pod mounts, and the stand-in agreed with the module, not the chart
+  const chart = fs.readFileSync(path.join(ROOT, 'deploy/helm/vibespace-user/templates/main.yaml'), 'utf8'), readme = fs.readFileSync(path.join(ROOT, 'deploy/README.md'), 'utf8');
+  const clusterSrc = chart.slice(chart.indexOf('name: {{ $presets.clusterSecret'), chart.indexOf('-preset-override', chart.indexOf('name: {{ $presets.clusterSecret')));
+  const chartKeys = [...clusterSrc.matchAll(/\{ key: ([A-Za-z0-9._-]+), path: fleet\.json \}/g)].map((m) => m[1]), readmeKeys = [...new Set([...readme.matchAll(/--from-file=([A-Za-z0-9._-]+)=fleet\.json/g)].map((m) => m[1]))];
+  const keyOk = (mod) => chartKeys.length === 1 && readmeKeys.length === 1 && mod.PRESETS_KEY === chartKeys[0] && mod.PRESETS_KEY === readmeKeys[0];
+  ok(keyOk(O) && O.PRESETS_KEY === 'fleet', 'the target goes into the key the CHART projects to the pods\' fleet.json and the README makes (read from both, one key each)', { chartKeys, readmeKeys, key: O.PRESETS_KEY });
+  const oldKey = mutant("const PRESETS_KEY = 'fleet';\n", `const PRESETS_KEY = '${['fleet', 'json'].join('.')}';\n`, 'the key no pod mounts');   // built: no quoted file name in this suite (test-integration-registry's file census)
+  ok(!keyOk(oldKey), 'RED: R2\'s key «fleet.json» is a key no pod mounts — the census above refuses it (the law above bites)');
   const wipe = mutant('  const next = { ...fleet };', '  const next = {};', 'the other fields dropped');
   ok(JSON.parse(Buffer.from(wipe.presetsWith(sec, T).object.data[O.PRESETS_KEY], 'base64').toString()).relayUrl === undefined, 'RED: a writer that rebuilds fleet.json drops the relay and the engine fields of every pod (the law above bites)');
 }

@@ -12,7 +12,8 @@
 //     the admission policy's refusal names the policy, the access rule's names the SERVICE's identity, an impersonation refusal
 //     says «cannot impersonate». A P2–P4 that ends in any refusal but the policy's is a FAILED proof, never a pass.
 //   · THE TARGET is the presets record's field `podUpdate` (src/preset-layers.js FLEET_FIELDS; the pod's own parseTarget,
-//     src/pod-update-model.js) in fleet.json of the cluster presets Secret — set LAST, removed by the close's --clear.
+//     src/pod-update-model.js) in the pods' fleet.json — the cluster presets Secret's data KEY «fleet», which the chart projects to
+//     that file — set LAST, removed by the close's --clear.
 //   · THE AGREED FLAG of a pod (the release-agreed road) is the hub's pod-update.json, read over ONE fixed exec as hostile input.
 
 const K4 = require('./fleet-release-plan.js');
@@ -23,7 +24,11 @@ const S = require('./fleet-stage-plan.js');
 const RECORD_MAP = 'release-record', CODE_MAP = 'releaser-code', SERVICE = 'releaser', ACCOUNT = 'releaser';
 /** the service's code: the script and the two PURE modules it loads from its own folder (deploy/fleet-release/releaser.mjs:27-29) */
 const CODE_FILES = Object.freeze(['releaser.mjs', 'fleet-release-plan.js', 'pod-release-wire.js']);
-const PRESETS_KEY = 'fleet.json';
+/** the cluster presets Secret's data KEY whose text the pods read as the file fleet.json: the chart projects key «fleet» to path
+ *  fleet.json (deploy/helm/vibespace-user/templates/main.yaml, the cluster Secret's items; deploy/README.md makes the Secret with
+ *  --from-file=fleet=…) and the product reads the FILE (src/preset-layers.js). 主开发 r7760's cure: R2 wrote the key «fleet.json»,
+ *  which no pod mounts — test-fleet-open-plan §4 now reads this key FROM the chart and the README, so the two cannot part again. */
+const PRESETS_KEY = 'fleet';
 /** a pod's flag file: HOME=/home/vibe (deploy/docker/Dockerfile:223), the checkout $HOME/vibespace (deploy/docker/entrypoint.sh:8),
  *  the hub's pod-update.json in its data folder (src/server/pod-update-engine.js FILE_NAME) — that last step by convention */
 const FLAG_PATH = '/home/vibe/vibespace/data/pod-update.json';
@@ -133,7 +138,7 @@ function targetOf(text, id) {
   if (t.id !== id) return bad(`the target file names another id (${S.shown(t.id, 40)})`);
   return { ok: true, target: v };
 }
-/** the presets Secret with fleet.json's ONE field podUpdate set (a target) or removed (null), every other field and key kept;
+/** the presets Secret with its fleet text's ONE field podUpdate set (a target) or removed (null), every other field and key kept;
  *  its resourceVersion kept, so `kubectl replace -f -` refuses if anything changed it since the read → { ok, object, had } */
 function presetsWith(secret, target) {
   const m = secret && secret.metadata;
@@ -242,7 +247,7 @@ function openPlanLines({ id, ns, serviceNs, rows, left, held, presetsName }) {
     `  read  the proofs P6, P1–P5 and P7 as ${identityOf(serviceNs)} (server-side dry runs on ${S.shown(held)})`,
     `  if a proof fails: WRITE delete RoleBinding ${K4.ROLE}, then Role ${K4.ROLE} in ${S.shown(ns)} (by exact name; «not found» is a pass); the service stays at 0, the target is not set`,
     `  WRITE scale Deployment ${SERVICE} in ${S.shown(serviceNs)} to 1`,
-    `  WRITE the target LAST: the field podUpdate of ${PRESETS_KEY} in Secret ${S.shown(presetsName)} (${S.shown(ns)})`,
+    `  WRITE the target LAST: the field podUpdate of its key ${PRESETS_KEY} (the pods' fleet.json) in Secret ${S.shown(presetsName)} (${S.shown(ns)})`,
     `afterwards: every release in the record may be released by its person's own press; nothing else is written`);
   return out;
 }
@@ -251,7 +256,7 @@ function closePlanLines({ ns, serviceNs, clear, presetsName }) {
   return [`close: the service stopped, the access rule taken away${clear ? ', the target removed' : ''}`,
     `  WRITE scale Deployment ${SERVICE} in ${S.shown(serviceNs)} to 0`,
     `  WRITE delete RoleBinding ${K4.ROLE}, then Role ${K4.ROLE} in ${S.shown(ns)} (by exact name; «not found» is a pass)`,
-    ...(clear ? [`  WRITE remove the field podUpdate of ${PRESETS_KEY} in Secret ${S.shown(presetsName)} (${S.shown(ns)})`] : []),
+    ...(clear ? [`  WRITE remove the field podUpdate of its key ${PRESETS_KEY} (the pods' fleet.json) in Secret ${S.shown(presetsName)} (${S.shown(ns)})`] : []),
     'afterwards: no press reaches the service; a pod still behind keeps its notice with the by-hand words'];
 }
 
