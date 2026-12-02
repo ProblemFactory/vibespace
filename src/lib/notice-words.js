@@ -90,3 +90,11 @@ export function afterErrorWords(afterError, t) {
   // happens next, from the record (src/lib/stopped-why.js)
   return t('Antigravity stopped after the vendor\'s error: «{error}». Resume it to continue.', { error: e });
 }
+
+/** B-4373 unit C (主开发 r7362 — left by unit B): A CONVERSATION's POOL MARK NOT SAVED at its CLI's first frame, in the reader's language
+ *  from the record's own fact (its why; the hub's English text is the same — src/server/stdout/acp-events.js poolMarkUnsavedNotice). PURE */
+export function poolMarkUnsavedWords(mark, t) {
+  const why = String((mark && mark.why) || '').slice(0, 80);
+  const tail = t('It keeps its pool while it runs; to keep it in its pool when it is resumed, choose the pool again in Session properties › Billing › Pool.');
+  return (why === 'store_unread' ? t('The pool of this conversation was not saved — the list of pool marks could not be read.') : t('The pool of this conversation was not saved ({why}).', { why: why || 'refused' })) + ' ' + tail;
+}

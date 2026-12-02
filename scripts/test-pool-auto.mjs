@@ -4696,6 +4696,41 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       await feed({ backend: MBID, mode: 'chat', buffer: '', sockName: 'cw-r', _poolMark: { pool: SP } }, [{ type: 'acp', kind: 'session', sessionId: CA }], redA);
       ck('unit B cure RED (leg 1): a reader without that line leaves the home empty — the next resume would read «no mark» and leave the pool', PMk.shared().markOf(MBID, CA) === null);
     }
+    // ── B-4373 unit C (主开发 r7362 — left by unit B): A HOME THAT CANNOT BE WRITTEN AT THE CLI's FIRST FRAME IS SAID IN THE CONVERSATION — one notice
+    // its page words in the reader's language (src/lib/notice-words.js poolMarkUnsavedWords; the hub's English text the same), never the journal alone
+    {
+      const { mutantCopies: mc } = await import('./mutant-copy.mjs');
+      const { anchored: an } = await import('./scratch.mjs');
+      const evSrc = fsx.readFileSync(path.resolve('src/server/stdout/acp-events.js'), 'utf8');
+      const saidOf = async (S, recs, mod = require(path.resolve('src/server/stdout/acp-events.js'))) => {
+        let onData = null; const fed = [];
+        quietly(() => mod.create({ engine: { noteTurnEnd() { } }, noteHarnessModels() { }, deliverRef: null, permissionRulesRef: null })
+          .attach(S, 'sx', { onData: (cb) => { onData = cb; } }, { feedLive(sess, rec) { fed.push(rec); }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } }));
+        await quietlyA(async () => { onData(recs.map((r) => JSON.stringify(r)).join('\r\n') + '\r\n'); await new Promise((r) => setImmediate(r)); });
+        return fed.filter((r) => r && r.noticeKind === 'pool-mark-unsaved');
+      };
+      const CH = '00000000-0000-4000-8000-0000000000a3', CK = '00000000-0000-4000-8000-0000000000a4';
+      homes(path.join(scr, 'marks-held-frame'), '{"v":1,"marks":');   // the home's file torn: it cannot be read — held
+      const held = await saidOf({ backend: MBID, mode: 'chat', buffer: '', sockName: 'cw-h', _poolMark: { pool: SP } }, [{ type: 'acp', kind: 'session', sessionId: CH }]);
+      homes(path.join(scr, 'marks-ok-frame'));
+      const fine = await saidOf({ backend: MBID, mode: 'chat', buffer: '', sockName: 'cw-k', _poolMark: { pool: SP } }, [{ type: 'acp', kind: 'session', sessionId: CK }]);
+      const NW = await import(path.resolve('src/lib/notice-words.js'));
+      const zhD = (await import('../src/lib/i18n-zh.js')).default, jaD = (await import('../src/lib/i18n-ja.js')).default;
+      const tOf = (d) => (k, p) => { let x = (d && Object.prototype.hasOwnProperty.call(d, k) && d[k]) || k; if (p) x = x.replace(/\{(\w+)\}/g, (m, q) => (p[q] !== undefined ? String(p[q]) : m)); return x; };
+      const n = held[0] || {};
+      ck(`unit C (r7362) a home that cannot be written at the CLI's first frame is SAID in the conversation: ONE notice (${held.length}), its why «${n.poolMark && n.poolMark.why}», a warning — a home that writes says nothing (${fine.length})`,
+        held.length === 1 && n.level === 'warning' && !!n.poolMark && n.poolMark.why === 'store_unread' && fine.length === 0);
+      const en = NW.poolMarkUnsavedWords(n.poolMark, tOf(null)), zh = NW.poolMarkUnsavedWords(n.poolMark, tOf(zhD)), ja = NW.poolMarkUnsavedWords(n.poolMark, tOf(jaD)), other = NW.poolMarkUnsavedWords({ why: 'EACCES' }, tOf(null));
+      ck('unit C …the page\'s words in English ARE the hub\'s text, and Chinese and Japanese are the dictionaries\' own (no English left); another why is named in its own sentence',
+        en === n.text && zh !== en && ja !== en && !/[A-Za-z]{6,}/.test(zh.replace(/Session properties|Billing|Pool/g, '')) && /\(EACCES\)/.test(other));
+      const MA2 = fsx.readFileSync(path.resolve('src/acp-message-manager.js'), 'utf8'), CR2 = fsx.readFileSync(path.resolve('src/lib/chat-renderers.js'), 'utf8');
+      ck('unit C …the message manager carries its fact to the page and the chat draws it in the reader\'s language (one branch)', MA2.includes('...(sandbox ? { sandbox } : {}), ...(poolMark ? { poolMark } : {}) }]')
+        && CR2.includes("if (msg.noticeKind === 'pool-mark-unsaved' && msg.content?.[0]?.poolMark) {") && CR2.includes('escHtml(poolMarkUnsavedWords(msg.content[0].poolMark, t))'));
+      const redS = mc('acp-unsaved', path.resolve('.')).load('src/server/stdout/acp-events.js', an(evSrc, " try { feedLive(session, poolMarkUnsavedNotice((e && e.code) || (e && e.message) || 'refused')); } catch { }", '', 'the notice cut'), 'acp-no-notice');
+      homes(path.join(scr, 'marks-held-frame-red'), '{"v":1,"marks":');
+      const heldRed = await saidOf({ backend: MBID, mode: 'chat', buffer: '', sockName: 'cw-hr', _poolMark: { pool: SP } }, [{ type: 'acp', kind: 'session', sessionId: CH }], redS);
+      ck('unit C RED (r7362): a reader whose refused write is said in the journal alone tells the conversation nothing', heldRed.length === 0);
+    }
     // ── 主开发 r7105 leg must (2): THE MARK's PERSON-ONLY ROAD — its route's gate (a pin) and the REAL engine's checks, each with a red ──
     {
       const { mutantCopies: mc } = await import('./mutant-copy.mjs');
