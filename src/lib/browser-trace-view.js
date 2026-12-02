@@ -1369,6 +1369,10 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     if (!v.forgottenUnread && !(v.forgotten || []).length && !v.forgottenDamaged) fg.appendChild(el('div', 'bprof-empty chat-status-dim', t('Nothing set aside.')));
     for (const f of v.forgotten || []) fg.appendChild(forgottenRow(f));
     // design 015 (c): MAINTENANCE — the Browser CLI row, the last sweep + Sweep now, the retention text in full
+    // row B-98ea lane A, the pictures' follow's find F-a (test-browser-who-ui ⑪ S3 / S4, run 11cf484ef-20261202053759h-box): «Linked VibeSpaces» is built ONCE
+    // (above, its rows its own loader's) and this render's replaceChildren took it away at the first render — no person ever saw it.
+    // It is put back at EVERY render, after the profiles and before Maintenance
+    body.appendChild(linked);
     const mt = section(t('Maintenance'), '');
     const s = v.sweep;
     const swl = el('div', 'bprof-sweep');

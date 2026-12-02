@@ -613,6 +613,10 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     ok(verdictOf(await p2.click(`${ROW} .bprof-who-change`)), '⑧ 更改… on the phone');
     await until(() => p2.ev(`!!document.querySelector('${DLG} .pp-chip')`), 8000, 60);
     const r360 = await p2.rects({ pairs: [[DLG, '.pp-chip, button, .bwho-answer, .pp-input'], [`${DLG} .pp-list`, '.pp-row', { h: true }]], viewport: false, minHeights: [[`${DLG} .pp-row`, 40], [`${DLG} .pp-chip`, 36]] });
+    // 主开发 r7540 (F-b): WHAT THE ROOM HOLDS at 360 × 740, said beside the census — the dialog's box, its scrolling body's room against
+    // its scroll height, and each part's height (the body's own parts, then the dialog's) — the phone form is chosen from these numbers
+    const room360 = await p2.ev(`(() => { const d = document.querySelector('${DLG}'); if (!d) return null; const b = d.querySelector('.bwho-body') || d; const h = (e) => Math.round(e.getBoundingClientRect().height); const nm = (e) => String(e.className || e.tagName).split(' ')[0] || e.tagName; return { vh: innerHeight, dialog: h(d), body: { room: b.clientHeight, scroll: b.scrollHeight }, bodyParts: [...b.children].filter((c) => getComputedStyle(c).display !== 'none').map((c) => nm(c) + ' ' + h(c)), dialogParts: [...d.children].map((c) => nm(c) + ' ' + h(c)), peers: [...b.querySelectorAll('.bwho-peers > *')].filter((c) => getComputedStyle(c).display !== 'none').map((c) => nm(c) + ' ' + h(c)) }; })()`);
+    console.log(`    (⑧ 360 px, the room: ${J(room360)})`);
     const dW = await p2.ev(`Math.round(document.querySelector('${DLG}').getBoundingClientRect().width)`);
     const docW = await p2.ev('document.documentElement.scrollWidth');
     ok(!r360.problems.length && dW <= 360 && docW <= 360, `⑧ 360 px: the dialog ${dW} px, the page ${docW} px wide; picker rows ≥ 40 px, chips ≥ 36 px, every part inside the dialog`, r360.problems);
@@ -899,6 +903,35 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         await p3.frames();
         await p3.shot(`24-${lang}-end-not-written-PLANT`);
       }
+
+      // ═══ ⑪ RED CONTROL OF F-a (主开发 r7540): the panel's render WITHOUT the cure's append of «Linked VibeSpaces». The second hub
+      // stopped by its handle, the cure's ONE line cut from its tree's copy (found once, by the line and the Maintenance line under it),
+      // its bundle built again by the suite's own esbuild call (as its first copy's), S4's planted grants.json taken back (this control
+      // plants one thing), the hub started again: a link that STANDS (the links door lists it) and the panel that ASKED for the links,
+      // yet no row of it in the page — the release's render took the section away; the cure is what puts it back ═══
+      console.log('— ⑪ RED (F-a): the panel built without its render\'s append of «Linked VibeSpaces»');
+      try { H2.hub.srv.kill('SIGKILL'); } catch { }
+      const downR = await until(() => H2.hub.srv.exitCode !== null || H2.hub.srv.signalCode !== null, 10000, 50);
+      const BTV2 = path.join(T2, 'src', 'lib', 'browser-trace-view.js'), MT = "    const mt = section(t('Maintenance'), '');\n", CURE = '    body.appendChild(linked);\n' + MT;
+      const btv2 = fs.readFileSync(BTV2, 'utf8'), plantedR = btv2.split(CURE).length === 2;
+      if (plantedR) fs.writeFileSync(BTV2, btv2.replace(CURE, MT));
+      let rebuiltR = false;
+      if (plantedR) { try { await require('esbuild').build({ entryPoints: [path.join(T2, 'src/client.js')], bundle: true, outfile: path.join(T2, 'public/bundle.js'), format: 'iife', platform: 'browser', target: 'es2020', loader: { '.css': 'css' }, minify: true, logLevel: 'silent' }); rebuiltR = true; } catch { rebuiltR = false; } }
+      if (!ok(linkedVerdict(!!downR && plantedR && rebuiltR), `⑪ RED (F-a): planted — the second hub stopped, the cure's one line cut from its tree's copy (${plantedR ? 'found once' : 'NOT found once'}), its bundle built again (${rebuiltR ? 'built' : 'NOT built'})`)) return;
+      try { fs.renameSync(`${GRANTS2}.before-plant`, GRANTS2); } catch { try { fs.rmSync(GRANTS2, { force: true }); } catch { } }
+      if (!ok(linkedVerdict(await bootHub2()), `⑪ RED (F-a): the second hub started again over the planted bundle (its address now ${H2.origin})`, H2.hub && H2.hub.journalOf().slice(-800))) return;
+      await p3.load('en', 1280, 800);
+      const mintedR = await p3.ev(`fetch('/api/peer-link/codes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Study VibeSpace' }) }).then((r) => r.json())`);
+      const spR = mintedR && mintedR.ok && mintedR.code ? await pairWith(mintedR.code, 'Desk R') : { ok: false, mintedR };
+      const standsR = await p3.ev(`fetch('/api/peer-link/links').then((r) => r.json()).then((j) => (j.links || []).map((l) => l.name))`);
+      const nR = await nAnswers();
+      await p3.ev(`(() => { for (const id of [...window.app.wm.windows.keys()]) { try { window.app.wm.closeWindow(id); } catch {} } window.app.openBrowserProfiles(); return true; })()`);
+      const askedR = await until(async () => (await answersFrom(nR, /^GET \/api\/peer-link\/links$/)).length > 0, 10000, 80);
+      await until(() => p3.ev(`!!document.querySelector('.bprof-section-title')`), 8000, 80);
+      await sleep(1000);   // the panel's own loader answered (askedR) and drew what it draws; a second's grace, never a judged wait
+      const rowsR = await p3.ev(`document.querySelectorAll('.bprof-linked-row').length`);
+      ok(linkedVerdict(spR.ok === true && Array.isArray(standsR) && standsR.includes('Desk R') && !!askedR && rowsR === 0),
+        `⑪ RED (F-a) as it must be: the link "Desk R" stands (the links door lists it) and the panel asked for the links, yet ${rowsR} rows of it are in the page — without the render's append the section is never seen`, { spR, standsR, askedR: !!askedR, rowsR });
     })();
 
     const errs = [...p1.errors, ...p2.errors, ...(p3 ? p3.errors : [])].filter((e) => !/ResizeObserver/.test(e));
