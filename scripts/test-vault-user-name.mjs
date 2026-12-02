@@ -279,6 +279,12 @@ console.log('⑥ THE TURN — the person\'s one press, both ways');
   const bad = await w.hit('/api/vault/entry-kind', { body: { entry: E, kind: 'login' } });
   const kindNow = (w.vault.secretNames().find((x) => x.name === E) || {}).kind;
   ok((asAgent.status === 401 || (asAgent.status === 403 && asAgent.json.code === 'human_only')) && !/"ok":true/.test(asAgent.body) && kindNow === 'secret' && other.status === 409 && other.json.code === 'kind_not_here' && bad.status === 400 && bad.json.code === 'bad_kind', 'the turn is the PERSON\'s (a bearer is refused — at the sign-in gate, before the door — and nothing turns); another family\'s entry ⇒ kind_not_here; an unknown kind ⇒ bad_kind', { a: asAgent.json, o: other.json, b: bad.json });
+  // 主开发 r7634 (2): the window the dialog's press opens at the hub ends once the turn has landed or failed — its own page secret, posted to
+  // reveal-end right after the turn's answer, whatever it says (the page's own check, at the hub: test-vault-window-chrome ⑪)
+  const VWS = fs.readFileSync(path.join(REPO, 'src/lib/vault-window.js'), 'utf8');
+  const turnFn = VWS.slice(VWS.indexOf('  function askTurnToName(row) {'), VWS.indexOf('  function kindTurn(row) {'));
+  ok(turnFn.length > 0 && /const r = await fetchJson\('\/api\/vault\/entry-kind', [^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*fetchJson\('\/api\/vault\/reveal-end', \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json' \}, body: JSON\.stringify\(\{ page: w\.page \}\) \}\);\n\s*go\._vwBusy = false;/.test(turnFn),
+    'r7634 (2): the turn\'s dialog ENDS the window its press opened (reveal-end, its own page secret) right after the turn\'s answer — landed or failed, before either is read', turnFn.length);
   await w.end();
   STOPS.length = 0;
   const wr = await world({ jobs: jobsOf(), routesMod: loadAs('src/routes/vault.js', cutOf('src/routes/vault.js', 'try { stopped = jobAsks.kindMasked(', 'try { stopped = 0 && jobAsks.kindMasked(')) });
@@ -314,6 +320,17 @@ console.log('⑦ THE REQUEST — an agent asks for a user name');
   const dict = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
   const valOf = (f) => { const m = new RegExp(JSON.stringify(said).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':\\s*("(?:[^"\\\\]|\\\\.)*")').exec(dict(f)); return m ? JSON.parse(m[1]) : ''; };
   ok(/If what it asks for is a password or a key, Refuse\.$/.test(said) && /拒绝/.test(valOf('src/lib/i18n-zh.js')) && /拒否/.test(valOf('src/lib/i18n-ja.js')), 'THE CARD\'s DEFENCE (pinned): «If what it asks for is a password or a key, Refuse» ends its sentence — and its Chinese and Japanese say Refuse too', { said, zh: valOf('src/lib/i18n-zh.js'), ja: valOf('src/lib/i18n-ja.js') });
+  // 主开发 r7634 (1): ONE WORD for an agent on the vault's request cards in Chinese — every row they draw that names an agent says «agent»
+  // (the plain card's last line, the web-login card's and the two-step code card's rows), never «助手» / «代理»
+  const zhMap = (src) => { const m = new Map(); for (const x of src.matchAll(/^  ("(?:[^"\\]|\\.)*"):\s*("(?:[^"\\]|\\.)*")/gm)) { try { m.set(JSON.parse(x[1]), JSON.parse(x[2])); } catch { } } return m; };
+  const ZH = zhMap(dict('src/lib/i18n-zh.js')), NOTE = 'Wrong name or kind? Refuse — the agent can ask again with the right one.';
+  const keysOf = (src) => [...src.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g), ...src.matchAll(/\bi18nKey\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
+  const CK = [...new Set([...keysOf(box), ...keysOf(dict('src/vault-paste.js'))])].filter((k) => /\bagents?\b/.test(k) && ZH.has(k));
+  const otherWord = (m) => CK.filter((k) => /助手|代理/.test(m.get(k) || ''));
+  const left = otherWord(ZH), noteZh = ZH.get(NOTE) || '';
+  ok(CK.length >= 20 && CK.includes(NOTE) && left.length === 0 && /— agent 可以/.test(noteZh), `r7634 (1): ONE WORD for an agent on the vault's cards in Chinese — the ${CK.length} rows they draw that name an agent say «agent» (the card's last line too), never «助手» / «代理»`, { left, noteZh });
+  const was = otherWord(new Map([...ZH, [NOTE, noteZh.replace('agent ', '助手')]]));
+  ok(was.length === 1 && was[0] === NOTE, 'RED (the last line as it was, «助手可以…»): the census finds it — the leg above reads every row', was);
   const si = box.slice(box.indexOf('export function secretInput('), box.indexOf('\n}\n', box.indexOf('export function secretInput(')));
   ok(/i\.autocomplete = 'off';/.test(si) && /notSignIn\(i\)/.test(si) && !/input\.autocomplete\s*=/.test(box.slice(box.indexOf('const shown = isUserNameAsk(item)'), box.indexOf('const shown = isUserNameAsk(item)') + 400)), 'r7504 (6): the SHOWN field is the vault\'s own field (secretInput): autocomplete off and the «not a sign-in» marks — the shown branch changes neither', si.slice(0, 300));
   const P0 = loadAs('src/vault-paste.js', cutOf('src/vault-paste.js', ", 'user-name': 'user-name', username: 'user-name', user: 'user-name' });", ' });'));

@@ -863,7 +863,21 @@ if (process.env.VS_UI_SHOTS_DIR) {
     check(`⑪ ${tag}: «${w.toName}» opens the turn's OWN dialog — it names «${LOGIN}», says what the turn does, asks the second password; its Confirm says «${w.make}»`, !!dlg5 && dlg5.says.includes(LOGIN) && dlg5.pw && dlg5.go === w.make && (lang !== 'en' || /never hidden from an agent’s text/.test(dlg5.says)), dlg5);
     if (phone) await toastsGone();
     check(`⑪ ${tag}: picture — the turn says itself before it lands`, await pic(`b0b6d-5-turn-asks-${tag}.png`));
+    // 主开发 r7634 (2): the window the turn's own press opens at the hub ENDS once the turn has landed — judged by its difference: its
+    // end HELD (Fetch, request stage), the page secret it names is OPEN at the hub; released, the same secret is CLOSED
+    autoGo = false; await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/vault/reveal-end', requestStage: 'Request' }] });
     await typeInto('#vault-kind-turn-pw', SECOND); await click('.vault-kind-turn-go');
+    let endHeld = null;
+    for (const t0 = Date.now(); !endHeld && Date.now() - t0 < 15000;) { const i = paused.findIndex((p) => new globalThis.URL(p.request.url).pathname === '/api/vault/reveal-end'); if (i >= 0) endHeld = paused.splice(i, 1)[0]; else await sleep(100); }
+    const endPage = (() => { try { return String(JSON.parse((endHeld && endHeld.request.postData) || '{}').page || ''); } catch { return ''; } })();
+    const winOf = (pg) => evalJs(`fetch('/api/vault/contents', { headers: { 'X-Vault-Page': ${JSON.stringify(JSON.stringify(pg))} } }).then((r) => r.json()).then((j) => (j && j.reveal) || null).catch(() => null)`);
+    const winHeld = endPage ? await winOf(endPage) : null;
+    if (endHeld) await cdp('Fetch.continueRequest', { requestId: endHeld.requestId });
+    for (const p of paused.splice(0)) await cdp('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {});
+    await cdp('Fetch.disable');
+    let winAfter = null;
+    for (const t0 = Date.now(); endPage && Date.now() - t0 < 8000;) { winAfter = await winOf(endPage); if (winAfter && winAfter.open === false) break; await sleep(150); }
+    check(`⑪ ${tag}: the window the turn's press opened at the hub ENDS once the turn has landed — its page secret OPEN while its end was held, CLOSED after (r7634 (2))`, !!endPage && !!winHeld && winHeld.open === true && !!winAfter && winAfter.open === false, { held: !!endHeld, winHeld, winAfter });
     const p1 = await until(`(() => { const r = ${rowOf(LOGIN)}; return r && r.dataset.purpose === 'user-names' && r.querySelector('.vw-shown') ? true : null; })()`, { timeout: 10000 }) ? await rowFacts(LOGIN) : null;
     check(`⑪ ${tag}: «${w.toName}» ⇒ the same entry now SHOWS «deployer-ops» under «User names», with «${w.toSecret}»`, !!p1 && p1.shown === 'deployer-ops' && p1.turn === w.toSecret, p1);
     if (phone) await toastsGone();

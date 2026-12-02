@@ -366,6 +366,9 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
         pw.value = '';
         if (!(w && w.ok && typeof w.page === 'string')) { go._vwBusy = false; err.textContent = revealWords(w || {}); if (w && w.code === 'vault_locked') { close(); lockedNow(); } else pw.focus(); return; }
         const r = await fetchJson('/api/vault/entry-kind', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vault-Page': w.page }, body: JSON.stringify({ entry: row.entry, kind: 'user-name' }) });
+        // 主开发 r7634 (2): the window this press opened at the hub serves THIS one request — it ends once the turn has landed or failed
+        // (its own page secret; this page's own window, if one is open, is another and stays)
+        fetchJson('/api/vault/reveal-end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: w.page }) });
         go._vwBusy = false;
         if (r && r.ok) { done = true; close(); showToast(t('{name} is a user name now — shown, never masked', { name })); try { refresh(); } catch { } return; }
         if (r && r.code === 'vault_locked') { close(); lockedNow(); return; }
