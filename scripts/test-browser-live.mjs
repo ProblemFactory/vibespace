@@ -2289,6 +2289,7 @@ await (async () => {
         // page by the CLI's own `window new`; the view and Take over stood on its FIRST tab while it worked in the new window. On the real
         // driver: the view comes to the new window's tab (its active chip, its address), Take over drives THAT tab (a click lands in its
         // page), and the pictures are taken (before, the view after the move, at the takeover; the view in Chinese on the agent's tab).
+        // r7790: then the person watches ANOTHER tab, and the address beside its picture is THAT tab's (r7650 (5)), en + zh, with pictures.
         // THE PLANTS, said: the grid pages are this suite's own local pages; `window new` is the agent's own CLI verb. Written by reading:
         // its first run is the box row's (r7582: the real driver is a door the kit never hands).
         {
@@ -2313,6 +2314,26 @@ await (async () => {
           // the same view in CHINESE (a page's language is its own: a reload), then English again for the rest of the suite
           await q('L.send({ type: "handback" }); return true;');
           await untilQ(q, 'return L.state().mode !== "takeover"');
+          // r7790 (主开发; r7650 (5)): THE ADDRESS BESIDE A PICTURE IS THAT PICTURE's TAB's — the person presses ANOTHER tab's chip (the
+          // agent's first page, behind the new window): the address line reads THAT tab's own address, never the agent's; pictures en + zh.
+          // The tab's address is read from the agent's own `tab list --json` (an oracle beside the view).
+          const tl13 = await vb(['tab', 'list', '--json']);
+          let other13 = null;
+          try { const line = String(tl13.stdout || '').split('\n').map((l) => l.trim()).filter((l) => l.startsWith('{')).pop() || '{}'; const tabs = ((JSON.parse(line).data || {}).tabs) || []; other13 = tabs.find((x) => x && !x.active && x.targetId && /\/grid\?n=/.test(String(x.url || '')) && !/n=hlw/.test(String(x.url || ''))) || null; } catch { other13 = null; }
+          const watchOther13 = async () => {
+            if (!other13) return null;
+            const id = String(other13.targetId).toUpperCase(), want = String(other13.url);
+            const pressed = await q(`const c = [...L.el().querySelectorAll('.browser-live-tabchip')].find((x) => String(x.dataset.target || '').toUpperCase() === ${JSON.stringify(id)}); if (c) c.click(); return !!c;`);
+            let w = null; const t0 = Date.now();
+            while (Date.now() - t0 < 15000) { w = await q("const w = (L.state().tabRow || {}).watch; return { watch: w ? String(w.targetId || '').toUpperCase() : null, url: (L.el().querySelector('.browser-live-url') || {}).textContent || '' };"); if (w && w.watch === id && w.url.includes(want)) break; await sleep(250); }
+            return { id, want, pressed, ...(w || {}) };
+          };
+          const followAgain13 = () => q("const a = ((L.state().tabRow || {}).rows || []).find((x) => x.active); const c = a ? [...L.el().querySelectorAll('.browser-live-tabchip')].find((x) => String(x.dataset.target || '') === String(a.targetId)) : null; if (c) c.click(); return !!c;");
+          const w13 = await watchOther13();
+          await shot13('en-b1202-4-a-watched-tabs-own-address');
+          ok(!!other13 && !!w13 && w13.pressed === true && w13.watch === w13.id && w13.url.includes(w13.want) && !/n=hlw/.test(w13.url),
+            `⑬ r7650 (5): the person watches ANOTHER tab (its chip): the address beside the picture is THAT tab's own (${w13 && w13.url}), never the agent's`, JSON.stringify({ other13, w13 }));
+          await followAgain13();
           const relang = async (lang) => {
             await evaluate(`(() => { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); setTimeout(() => location.reload(), 50); return true; })()`).catch(() => null);
             await sleep(800);
@@ -2325,6 +2346,11 @@ await (async () => {
           const zh13 = await onNew();
           await shot13('zh-b1202-the-view-on-the-agents-tab');
           ok(!!zh13 && zh13.active === 'grid hlw', `⑬ zh — the view in Chinese stands on the agent's tab (active chip «${zh13 && zh13.active}»)`, JSON.stringify(zh13));
+          const wz13 = await watchOther13();
+          await shot13('zh-b1202-a-watched-tabs-own-address');
+          ok(!!wz13 && wz13.pressed === true && wz13.watch === wz13.id && wz13.url.includes(wz13.want) && !/n=hlw/.test(wz13.url),
+            `⑬ zh — the watched tab's own address beside its picture in Chinese too (${wz13 && wz13.url})`, JSON.stringify(wz13));
+          await followAgain13();
           await relang('en');
         }
       }
