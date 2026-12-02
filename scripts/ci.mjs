@@ -3686,11 +3686,18 @@ export function runBuildAsync({ cwd = repo, log = console.log, reuse = false, en
     // to npm alone would leave the chain's inner steps writing into a checkout the cleanup removes. The build runs in its OWN process
     // group (detached), and every signal the run sends it goes to THAT group: the group its own detached spawn made — never a lookup,
     // never a walk (the kill law). Its handle is what `inflight` holds; the handler and cleanup call its kill as they call a suite's.
+    // ONLY BEFORE THE LEADER's EXIT IS SEEN (the pid census, test-architecture §85): while npm is unreaped its number is held and the
+    // group is ours; once its exit is seen nothing more is sent (a member that outlives its leader is not followed; the 30 s forced
+    // exit ends the run regardless). Its price, said: a SIGKILL to the RUN's own group no longer reaches the build (another group) —
+    // a SIGTERM, a SIGINT or a SIGHUP does, through the handler (supersession sends SIGTERM to the run's group).
     let child;
     try { child = spawnImpl('npm', ['run', 'build'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: buildEnvOf(env, prep.npmDir), detached: true }); }
-    catch (e) { resolve(buildEnd({ status: null, signal: null, error: e, stdout: '', stderr: String((e && e.message) || e) }, { cwd, log, reuse, ...prep })); return; }
-    let ended = false;
-    const handle = { kill: (sig) => { ended = true; try { process.kill(-child.pid, sig); } catch { try { child.kill(sig); } catch { } } } };
+    catch (e) {
+      try { resolve(buildEnd({ status: null, signal: null, error: e, stdout: '', stderr: String((e && e.message) || e) }, { cwd, log, reuse, ...prep })); }
+      catch (e2) { resolve({ ok: false, ms: Date.now() - prep.t, error: String((e2 && e2.message) || e2) }); }
+      return;
+    }
+    const handle = { kill: (sig) => { if (!child.pid || child.exitCode !== null || child.signalCode !== null) return; try { process.kill(-child.pid, sig); } catch { try { child.kill(sig); } catch { } } } };
     if (inflight) inflight.add(handle);
     let stdout = '', stderr = '', timedOut = false, done = false;
     child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
@@ -3699,7 +3706,6 @@ export function runBuildAsync({ cwd = repo, log = console.log, reuse = false, en
     const timer = setTimeout(() => { timedOut = true; handle.kill('SIGTERM'); }, timeoutMs);
     const end = (status, signal, error) => {
       if (done) return; done = true; clearTimeout(timer); if (inflight) inflight.delete(handle);
-      if (ended) { try { process.kill(-child.pid, 'SIGKILL'); } catch { } }   // the run ended it: no member of its own group outlives it
       try { resolve(buildEnd({ status, signal, error: timedOut ? { code: 'ETIMEDOUT' } : error, stdout, stderr }, { cwd, log, reuse, ...prep })); }
       catch (e) { resolve({ ok: false, ms: Date.now() - prep.t, error: String((e && e.message) || e) }); }
     };

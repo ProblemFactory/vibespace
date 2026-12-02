@@ -47,7 +47,7 @@ const SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf8');
 const stallOn = (env) => `{ const f = process.env.${env}; if (f && fs.existsSync(f)) { try { fs.writeFileSync(f + '.in', String(process.pid)); } catch { } while (fs.existsSync(f)) sleepSync(20); } }`;
 const WT_LINE = "      wt = addScratchWorktree(sha, 'heavy');\n";
 const BUILD_SPAWN = "  const r = spawnSync('npm', ['run', 'build'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], timeout: BUILD_TIMEOUT_MS, encoding: 'utf-8', env: buildEnvOf(env, prep.npmDir) });\n";   // runBuild (the sync road: the red arms)
-const BUILD_SPAWN_ASYNC = "    try { child = spawnImpl('npm', ['run', 'build'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: buildEnvOf(env, prep.npmDir) }); }\n";   // runBuildAsync (r7553: the heavy run's road)
+const BUILD_SPAWN_ASYNC = "    try { child = spawnImpl('npm', ['run', 'build'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: buildEnvOf(env, prep.npmDir), detached: true }); }\n";   // runBuildAsync (r7553: the heavy run's road)
 const ASYNC_CALL = ['noteChildResult(await runBuildAsync({ cwd: runRoot, reuse: !isolate, inflight }))', 'noteChildResult(runBuild({ cwd: runRoot, reuse: !isolate }))'];   // the heavy run's build call → today's sync form
 const PRE_TURN = '    await loopTurn();\n    let abandonedWhy = abandoned();\n';
 const POST_TURN = '    if (!abandonedWhy) await loopTurn();\n';
@@ -228,16 +228,24 @@ console.log('⑦ the build\'s async road on its own (r7553)');
   // the wait ends 250 ms after the build's own exit when a grandchild still holds its pipes (a chain that does not pass a signal on)
   const t1 = Date.now(), r3 = await runBuildAsync({ cwd, log: () => {}, inflight, spawnImpl: fakeNpm("require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 3000)'], { stdio: 'inherit' }).unref(); process.exit(0)") });
   ok(r3.ok === true && Date.now() - t1 < 2000, '⑦ a grandchild that holds the build\'s pipes does not hold the run: the wait ends after the build\'s own exit (not the grandchild\'s 3 s)', { r3, ms: Date.now() - t1 });
-  // THE BUILD's OWN GROUP: the run's kill (through inflight, as the handler sends it) reaches a grandchild of the chain too
-  const pidFile = path.join(cwd, 'grandchild.pid');
-  const inner = "require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 20000)";   // node -e: argv[1] is its first argument
-  const p4 = runBuildAsync({ cwd, log: () => {}, inflight, spawnImpl: fakeNpm(`require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(inner)}, ${JSON.stringify(pidFile)}], { stdio: 'inherit' }); setTimeout(() => {}, 20000)`) });
-  const born = await until(() => fs.existsSync(pidFile), 5000);
-  const gpid = born ? Number(fs.readFileSync(pidFile, 'utf8')) : 0;
-  for (const c of inflight) { try { c.kill('SIGTERM'); } catch { } }   // the handler's own loop, as heavyGate runs it
-  const r4 = await p4;
-  const gone = await until(() => { try { process.kill(gpid, 0); return false; } catch { return true; } }, 3000);   // signal 0: a look at our own grandchild, nothing sent
-  ok(born && gpid > 0 && gone && r4.ok === false && inflight.size === 0, '⑦ the run\'s kill goes to the build\'s own process group: the chain\'s grandchild ends with it (the group its own detached spawn made)', { born, gpid, gone, r4 });
+  // THE BUILD's OWN GROUP: the run's kill (through inflight, as the handler sends it) reaches a grandchild of the chain too. The grandchild
+  // writes a mark on its own SIGTERM (the run's kill reached it), and without one ends by itself a moment after its parent is gone (a
+  // kill that reached only the build's own child): the leg tells which kill ended it, and leaves nothing running either way.
+  const inner = "const fs = require('fs'), [pf, mf] = process.argv.slice(1), p0 = process.ppid; process.on('SIGTERM', () => { fs.writeFileSync(mf, 'SIGTERM'); process.exit(0); }); setInterval(() => { if (process.ppid !== p0) setTimeout(() => process.exit(0), 300); }, 50); setTimeout(() => process.exit(0), 20000); fs.writeFileSync(pf + '.t', String(process.pid)); fs.renameSync(pf + '.t', pf)";   // node -e: argv[1] and argv[2] are its two arguments
+  const groupLeg = async (tag, spawnImpl) => {
+    const pidFile = path.join(cwd, tag + '.pid'), markFile = path.join(cwd, tag + '.term'), own = new Set();
+    const p = runBuildAsync({ cwd, log: () => {}, inflight: own, spawnImpl: spawnImpl(`require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(inner)}, ${JSON.stringify(pidFile)}, ${JSON.stringify(markFile)}], { stdio: 'inherit' }); setTimeout(() => {}, 20000)`) });
+    const born = await until(() => { try { return /^[0-9]+$/.test(fs.readFileSync(pidFile, 'utf8')); } catch { return false; } }, 5000);   // written whole (a rename)
+    const gpid = born ? Number(fs.readFileSync(pidFile, 'utf8')) : 0, held = own.size;
+    for (const c of own) { try { c.kill('SIGTERM'); } catch { } }   // the handler's own loop, as heavyGate runs it
+    const r = await p;
+    const gone = gpid > 0 && await until(() => { try { process.kill(gpid, 0); return false; } catch { return true; } }, 5000);   // signal 0: a look at our own grandchild, nothing sent
+    return { born, gpid, held, gone, term: fs.existsSync(markFile), ok: r.ok, after: own.size };
+  };
+  const g4 = await groupLeg('group', fakeNpm);
+  ok(g4.born && g4.gone && g4.term && g4.ok === false && g4.held === 1 && g4.after === 0, '⑦ the run\'s kill goes to the build\'s own process group: the chain\'s grandchild gets the SIGTERM itself (its mark) — the group its own detached spawn made', g4);
+  const g4r = await groupLeg('nogroup', (script) => (cmd, args, opts) => spawn(process.execPath, ['-e', script], { ...opts, detached: false }));
+  ok(g4r.born && g4r.gone && !g4r.term && g4r.ok === false, '⑦ RED CONTROL (the same build without its own group: the stand-in cuts `detached`): the kill reaches the build\'s own child only — the grandchild never gets the SIGTERM (no mark; it ends by itself after its parent)', g4r);
 }
 
 console.log('⑥ the wiring');

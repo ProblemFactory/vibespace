@@ -37,6 +37,7 @@ export const ROWS = [
   [RK, "&& proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGKILL')", 'legacy', 'proven\\(m, role\\)', 'stop: the survivors 2.5 s later (re-proven)', 12, 1, RKWHY],
   ['deploy/docker/entrypoint.sh', 'kill -TERM "$child"', 'handle', '"$child"', 'the entrypoint\'s own $! child'],
   [CI, "process.kill(child.pid, 'SIGKILL'", 'handle', 'child.pid', 'a held gate child'],
+  [CI, 'process.kill(-child.pid, sig)', 'handle', '-child.pid', "the heavy run's own build group (runBuildAsync, spawned detached) BEFORE its leader's exit is seen (`exitCode` and `signalCode` still null): the run's signal handler, its cleanup and the build's own 600 s bound — the leader is unreaped, the group is ours (主开发 r7553, lane bl-ci)"],
   [CI, 'process.kill(o.pid, sig)', 'starttime', 'sameProcess\\(o,', 'the reaper\'s victims (own copy: rows from the same /proc pass; a starttime-less row is never signalled, said — B-5ee1)'],
   [CI, 'const alive = (pid) => { try { process.kill(pid, 0)', 'probe', 'the reaper\'s liveness wait', 'nothing'],
   ['src/agentd/stream-screen.js', 'try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === \'EPERM\'); }', 'probe', 'lane machine-needs-at-pairing pick 2: is the ffmpeg fetch still running (its PowerShell\'s pid in ffmpeg.fetching, written within 2 h) — the answer only holds the hub\'s install slot; a recycled pid reads ALIVE (fail closed: the hub\'s own bound frees the slot)', 'nothing'],
