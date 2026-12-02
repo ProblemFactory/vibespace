@@ -571,7 +571,8 @@ function retireDeadSocket(sockFile, socketPath) {
       const deadAt = deadTally.at || (deadTally.at = Date.now());   // ONE instant per pass: its duplicates are ordered by createdAt
       let deadAfterError = null;
       const wid = typeof dm.webuiSessionId === 'string' && /^[A-Za-z0-9._-]+$/.test(dm.webuiSessionId) && !dm.webuiSessionId.includes('..') ? dm.webuiSessionId : null;
-      if (wid && dm.backend === 'antigravity') { try { const wm = JSON.parse(fs.readFileSync(path.join(BUFFERS_DIR, wid + '.json'), 'utf-8')); deadAfterError = wm && wm.endedAfterError && typeof wm.endedAfterError === 'object' ? wm.endedAfterError : null; } catch { deadAfterError = null; } }
+      if (wid) { try {   // any harness's dead run: only the Antigravity wrapper writes this fact (no id branch here — test-architecture §78)
+        const wm = JSON.parse(fs.readFileSync(path.join(BUFFERS_DIR, wid + '.json'), 'utf-8')); deadAfterError = wm && wm.endedAfterError && typeof wm.endedAfterError === 'object' ? wm.endedAfterError : null; } catch { deadAfterError = null; } }
       const kept = deadAfterError ? (() => { const r = exitedAfterErrorRecordOf(dm, deadAfterError, 1, deadAt); r.afterError.dead = true; return r; })()
         : { ...dm, status: 'stopped', stoppedAt: deadAt, stopReason: STOP_DEAD_SOCKET };
       // B-574d: the copy is THE STORE WRITER's (never a write on the boot's loop — a machine's reboot retires every local

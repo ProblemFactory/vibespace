@@ -299,9 +299,11 @@ console.log('⑥ THE ONE END RECORD\'s contract (主开发 14:51Z): the one boun
   const M3 = path.join(ROOT, 'meta3'); fs.cpSync(M2, M3, { recursive: true });   // the RED's world, copied BEFORE the real run (a losing copy's file is deleted)
   const ranked = ((await mk(BR, M2).stoppedSessions()).find((r) => r.backendSessionId === CIDR) || {});
   ok(ranked.stopReason === 'ended', 'AN END OUTRANKS A RESTART: a newer restart\'s copy of the same conversation never turns «ended» back into «a restart ended it»', ranked);
-  const RK = "const endRank = (m) => (m && m.stopReason === STOP_ENDED ? 1 : 0);";
+  // B-882d (主开发 r7701 (2)): the rank the copies' meeting reads is keepRank now (ended 2 > an exit after the vendor's error 1 > a restart 0) — the
+  // defect built whole: no rank at all
+  const RK = "const keepRank = (m) => (m && m.stopReason === STOP_ENDED ? 2 : m && m.stopReason === STOP_EXITED_AFTER_ERROR ? 1 : 0);";
   if (src.split(RK).length !== 2) throw new Error('anchor missing: the rank');
-  const MUTR = mutantCopies('end-record-rank', REPO).load('src/server/boot-restore.js', anchored(src, RK, 'const endRank = () => 0;', 'no-rank'), 'no-rank');
+  const MUTR = mutantCopies('end-record-rank', REPO).load('src/server/boot-restore.js', anchored(src, RK, 'const keepRank = () => 0;', 'no-rank'), 'no-rank');
   const unranked = ((await mk(MUTR, M3).stoppedSessions()).find((r) => r.backendSessionId === CIDR) || {});
   ok(unranked.stopReason === 'dead-socket-at-boot', 'RED: without the rank the newer restart copy wins — the end is forgotten', unranked);
   // THE CREATE ROAD CONSUMES NOTHING (主开发 2026-11-19 03:17Z — the manager stack restacked onto int411 met B-a5a4 (2)): a kept
