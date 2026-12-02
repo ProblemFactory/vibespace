@@ -209,10 +209,17 @@ try {
   try { ws.close(); } catch { }
   // THE MACHINE RESTART: the hub AND everything it started (each stub CLI carries the root's HOME) ended by identity — the helper's
   // stop, not hubOnly (no session outlives a machine restart); then a bounded wait for the first hub's own exit, red by name at its bound
-  const first = hub, ended = first.stop();
+  // 主开发 r7916: A MACHINE RESTART IS A TRUE CRASH — graceMs 0 (scripts/hub-boot.mjs: «a suite that must stage a TRUE crash asks
+  // graceMs: 0»). Since r7620 (6) (aed100edb / bb460c1ea) the helper's hard signal is GRACED, SIGTERM first: dtach's master then
+  // removes its own socket and the first hub shuts down on its own road, so the boot never met R's dead socket (train 431's hosted red).
+  // R's socket, named before the restart: the premise is witnessed — the restart LEAVES it, dead, as a machine restart does
+  const sockR = (() => { const dir = path.join(wt, 'data', 'session-meta'); for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json'))) { try { const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); if (m && (m.claudeSessionId === R.sid || m.backendSessionId === R.sid)) return f.slice(0, -'.json'.length); } catch { } } return null; })();
+  const first = hub, ended = first.stop({ graceMs: 0 });
   const gone = await until(() => (first.child.exitCode !== null || first.child.signalCode ? true : null), 10000);
   console.log(`    the restart's stop: ${ended.signalled.length} ended by identity (${ended.signalled.map((x) => x.via).join(', ')}), ${ended.left.length} left${ended.left.length ? ' — ' + JSON.stringify(ended.left) : ''}`);
   ok(!!gone && ended.left.length === 0, 'the restart ended the first hub (its process gone within 10 s) and everything it started', { gone, ended });
+  const sockLeft = !!sockR && fs.existsSync(path.join(wt, 'data', 'sockets', sockR));
+  ok(sockLeft, `THE PREMISE: the restart LEFT R's socket behind (${sockR || 'no socket named'}), dead — what a machine restart leaves and the boot retires (a graced end would let dtach remove it)`, { sockR, sockLeft });
   const kept = [endOnPurpose(P.sid, { kind: 'person', actorId: 'person', name: null }), endOnPurpose(A.sid, { kind: 'agent', actorId: `agent:${C.sid}`, name: 'coordinator' }), endOnPurpose(K.sid, { kind: 'person', actorId: 'person', name: null })];   // piece 3's endedBy {kind, actorId, name}
   ok(kept.every(Boolean), 'the kept records of the three ended on purpose (stand-in for piece 3\'s writer)', kept);
   const booted = await boot();
