@@ -64,6 +64,7 @@ export const CENSUS = [
   ['artifact-card.js', 'tabindex', 'control', 'a deliverable\'s chat card (0, role button, Enter / Space open it beside the chat — lane artifacts-model)'],
   ['app-install-dialog.js', 'input', 'text', 'Install an app…: the search box, the .deb path, a package source\'s fields, Let an agent help…\'s request (lane custom-app)'],
   ['browser-build-dialog.js', 'tabindex', 'control', 'Download another build…: the row that opens the picker and every offered version row of the picker (role button, Enter / Space act — lane chrome-builds-download)'],
+  ['browser-trace-view.js', 'tabindex', 'control', 'B-2449: a step\'s Before / After picture in the step dialog (role button, Enter / Space open it large) and its large picture (the window\'s own viewer, focused so ← / → reach the dialog; a press or Escape closes it) — no text box'],
   ['browser-build-dialog.js', 'input', 'text+control', 'Change build…: the build radios; a chrome file\'s path box (lane browser-admin 2a — classified at verify r2: the lane never ran this heavy census)'],
   ['browser-live-window.js', 'textarea', 'view', 'the live view\'s keyboard sink'],
   ['browser-live-window.js', 'input', 'text', 'BROWSE YOURSELF\'s address row (his own box: the H exemption — never a reclaim nor a yield); a page dialog\'s prompt answer (lane browser-stuck) — the .197 integration'],

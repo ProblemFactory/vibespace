@@ -323,6 +323,7 @@ export const EXCUSES = {
   'view:usage-popup': 'needs a usage reading — the bar hides its usage door while there is none, as in the scratch hub',
   'dialog:pool-members-dialog': 'needs a pool — accounts.js createPool refuses with no logged-in subscription, and a scratch hub has none: its member rows (the long names it is for) cannot be drawn',
   'popover:hand:utils:showImageOverlay': 'needs a picture to show full screen (a picture in a conversation or a file)',
+  'popover:hand:browser-trace-view:frameViewer>show': 'needs a recorded agent-browser step with a frame (B-2449: its picture large, fit inside its own window — the step dialog or the replay window; read on the page by test-browser-replay-ui ③d / ⑥b)',
 };
 /** The words that excuse a key, or null when it has none: its own, else its file's. */
 export function excuseOf(s) {

@@ -36,7 +36,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, deadPort } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -391,12 +391,13 @@ console.log('— ⑧ B-2449: the box probe\'s raw «Command failed: <path> --cdp
 {
   const TOK = ['9f3c2a1b', '7e6d5c4b', '3a2f1e0d'].join('');   // a token-shaped value built at run time, never a literal
   const PROG = ['', 'opt', 'vs', 'node_modules', '.bin', 'agent-browser'].join('/');
-  const RAW = `Command failed: ${PROG} --cdp ws://127.0.0.1:41873/m/${TOK} get box #go`;   // the owner's shape, cut by the 200-char slice before any more
+  const DEAD = await deadPort();   // the mediator's port in the owner's shape: one the kernel just released (§81 — never a fixed endpoint)
+  const RAW = `Command failed: ${PROG} --cdp ws://127.0.0.1:${DEAD}/m/${TOK} get box #go`;   // the owner's shape, cut by the 200-char slice before any more
   const RAW2 = `${RAW}\nError: Element not found: #go`;
   const leaks = (x) => { const j = JSON.stringify(x); return j.includes(TOK) || j.includes('127.0.0.1') || j.includes('ws://') || j.includes(PROG) || /Command failed/i.test(j); };
   ok(T.targetWhy(RAW) === T.BOX_UNREAD && T.targetWhy(RAW2) === `${T.BOX_UNREAD}: Error: Element not found: #go`,
     `⑧ targetWhy: the echoed command line, the address with its token and the path go; the CLI's own words after them stay, said as the element box not read (${JSON.stringify([T.targetWhy(RAW), T.targetWhy(RAW2)])})`);
-  ok(T.targetWhy('no runtime to ask') === 'no runtime to ask' && T.targetWhy(null) === T.BOX_UNREAD && T.targetWhy(T.targetWhy(RAW2)) === T.targetWhy(RAW2) && T.targetWhy(`stalled on ${PROG} at ws://127.0.0.1:9/m/${TOK}`) === 'stalled on … at …',
+  ok(T.targetWhy('no runtime to ask') === 'no runtime to ask' && T.targetWhy(null) === T.BOX_UNREAD && T.targetWhy(T.targetWhy(RAW2)) === T.targetWhy(RAW2) && T.targetWhy(`stalled on ${PROG} at ws://127.0.0.1:${DEAD}/m/${TOK}`) === 'stalled on … at …',
     '⑧ targetWhy: a plain why is itself, none says the box was not read, it is idempotent, and a path or an address anywhere in it goes');
   const pos = T.positionOf({ kind: 'target', params: { selector: '#go' }, box: null, boxWhy: RAW });
   ok(pos.kind === 'target' && pos.selector === '#go' && pos.why === T.BOX_UNREAD && !leaks(pos), `⑧ positionOf (the record WRITTEN): the target keeps its selector and a plain why — no path, no address, no token (${JSON.stringify(pos)})`);
