@@ -23,6 +23,9 @@
 //   ⑦ r7593 (the owner's incident 2026-12-02): the REAL watchTarget over a stand-in page whose every capture makes one screencast
 //      frame — a hidden tab's watch goes to polling once and stays (the capture's own frame never «paints again»), the pace stands;
 //      a tab that paints again returns to the screencast. RED: today's line (the guard cut) flips once a poll cycle.
+//   ⑦b B-4de8 (主开发 r7688): TWO real watches of one hidden tab (two pages of a person) over a stand-in page whose every capture makes one
+//      frame for EVERY screencast of it, the bridge's own polled picture of the tab between: each watch stays «polling» (the capture count
+//      is the TAB's); the first leaving takes nothing the second reads. RED: each watch's own count (the .430 form) — the second goes «screencast».
 // Run: node scripts/test-browser-tab-watch.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -571,6 +574,70 @@ console.log('— ⑦ r7593: the REAL watchTarget over a stand-in page — a fram
   const red = await run(VPred, {}, 1400);
   ok(red.ok && red.modes.length >= 4 && red.modes.filter((m) => m === 'screencast').length >= 2,
     '⑦ RED (today\'s line: every frame «paints again»): the same hidden tab flips polling ↔ screencast once a poll cycle — each flip a «watching» record to the page (the incident\'s loop)', red);
+}
+// ═══ ⑦b B-4de8 THE TAB's COUNT (主开发 r7688): two pages of a person watch ONE hidden tab ═══
+console.log('— ⑦b B-4de8: two REAL watches of one hidden tab — a capture\'s frame reaches EVERY screencast of the tab, and is a capture\'s for each');
+{
+  const VP = require('../src/server/browser-viewport.js');
+  const { WebSocketServer } = require('ws');
+  const TID = T(0x4de8);
+  // THE STAND-IN PAGE (a plant in Chrome's own shape): a hidden tab whose screencast draws nothing; each Page.captureScreenshot — on
+  // ANY socket of the page — answers its picture and makes the tab produce ONE frame for EVERY socket that started a screencast of it
+  const sharedStandIn = async () => {
+    const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' }); servers.push(wss); await new Promise((r) => wss.on('listening', r));
+    const casts = new Set(), seen = { captures: 0, sockets: 0 };
+    wss.on('connection', (sock) => {
+      seen.sockets++;
+      let sid = 0;
+      const frame = () => { try { sock.send(J({ method: 'Page.screencastFrame', params: { data: 'AAAA', metadata: { deviceWidth: 800, deviceHeight: 600 }, sessionId: ++sid } })); } catch { /* closed */ } };
+      sock.on('message', (d) => {
+        let m = null; try { m = JSON.parse(String(d)); } catch { return; }
+        if (!m || !m.id) return;
+        if (m.method === 'Page.startScreencast') { casts.add(frame); sock.send(J({ id: m.id, result: {} })); return; }
+        if (m.method === 'Page.stopScreencast') { casts.delete(frame); sock.send(J({ id: m.id, result: {} })); return; }
+        if (m.method === 'Page.captureScreenshot') { seen.captures++; sock.send(J({ id: m.id, result: { data: 'BBBB' } })); setTimeout(() => { for (const f of [...casts]) f(); }, 5); return; }
+        if (m.method === 'Page.getLayoutMetrics') { sock.send(J({ id: m.id, result: { cssLayoutViewport: { clientWidth: 800, clientHeight: 600 } } })); return; }
+        sock.send(J({ id: m.id, result: {} }));
+      });
+      sock.on('close', () => casts.delete(frame));
+    });
+    return { cdp: `ws://127.0.0.1:${wss.address().port}/devtools/browser/standin`, seen, close: () => new Promise((r) => { try { for (const c of wss.clients) c.terminate(); wss.close(() => r()); } catch { r(); } }) };
+  };
+  // the first page watches; 250 ms later the SECOND page watches the same tab; at 500 ms the bridge's own polled picture of that tab
+  // (captureTarget); at 750 ms the first page leaves — the second page's watch alone to 1000 ms
+  const twoPages = async (mod) => {
+    const s = await sharedStandIn();
+    const side = () => ({ modes: [], polled: 0, cast: 0 });
+    const A = side(), B = side();
+    const hooks = (X) => ({ onMode: (m) => X.modes.push(m), onFrame: (f) => { if (f.data === 'BBBB') X.polled++; else X.cast++; }, onEnd: () => {}, firstFrameMs: 150, pollMs: 100, timeoutMs: 2000 });
+    const wa = await mod.watchTarget(s.cdp, TID, hooks(A));
+    await sleep(250);
+    const wb = await mod.watchTarget(s.cdp, TID, hooks(B));
+    await sleep(250);
+    const bridgePic = await mod.captureTarget(s.cdp, TID, { timeoutMs: 2000 });
+    await sleep(250);
+    const bBefore = { polled: B.polled, modes: B.modes.length };
+    if (wa && wa.ok) wa.close();
+    const heldAfterA = mod.capturesOf(TID);
+    await sleep(250);
+    const bAlone = { polled: B.polled - bBefore.polled, modes: B.modes.slice(bBefore.modes) };
+    if (wb && wb.ok) wb.close();
+    const heldAfterB = mod.capturesOf(TID);
+    await s.close();
+    return { ok: !!(wa && wa.ok && wb && wb.ok), first: A, second: B, bridgePic: !!(bridgePic && bridgePic.ok), bAlone, heldAfterA, heldAfterB, captures: s.seen.captures };
+  };
+  // RED: the watch's count its OWN again (r7593's form — the watch's entry under a key of its own, so only its own captures count),
+  // the cure's one line cut once
+  const vsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-viewport.js'), 'utf8');
+  const TAB = '  const tabCount = readCaptures(targetId);\n';
+  const VPown = M.load('src/server/browser-viewport.js', anchored(vsrc, TAB, "  const tabCount = readCaptures(`${targetId}#${Math.random()}`); // RED: the watch's own count\n", 'B-4de8 the tab count'), 'tw-own-count');
+  const [cured, red] = await Promise.all([twoPages(VP), twoPages(VPown)]);
+  ok(cured.ok && cured.bridgePic && J(cured.first.modes) === J(['polling']) && J(cured.second.modes) === J(['polling']) && cured.first.cast === 0 && cured.second.cast === 0 && cured.first.polled >= 3 && cured.second.polled >= 3,
+    '⑦b BESIDE: two pages watch one hidden tab, and the bridge polls its own picture of it too — EACH watch polls its own pictures and stays «polling»: every capture\'s frame (its own, the other page\'s, the bridge\'s) is a capture\'s for both, never «paints again»', J(cured));
+  ok(cured.ok && cured.bAlone.polled >= 1 && cured.bAlone.modes.length === 0 && cured.heldAfterA > 0 && cured.heldAfterB === 0,
+    '⑦b a watch that ENDS takes nothing the other reads: the first page leaves and the second page\'s watch goes on polling, its tab\'s count held for it; the last watch\'s leaving drops the count', J({ bAlone: cured.bAlone, heldAfterA: cured.heldAfterA, heldAfterB: cured.heldAfterB }));
+  ok(red.ok && red.second.cast > 0 && !(red.second.modes.length === 1 && red.second.modes[0] === 'polling'),
+    `⑦b RED (each watch counts only its own captures — the .430 hotfix's form): the SECOND page takes the first page's capture frames as the tab painting (${red.second.cast} frames; its modes ${J(red.second.modes)}, never «polling» alone) — its view draws the window, no own picture of the tab`, J(red));
 }
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 3, label: '⑥ ' })) ok(r.pass, r.name, r.detail);
 console.log(`\n${fail ? '✗' : '✓'} test-browser-tab-watch: ${pass} passed, ${fail} failed`);

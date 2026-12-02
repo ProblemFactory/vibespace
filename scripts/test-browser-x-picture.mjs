@@ -27,8 +27,10 @@
 //      r5: an agent's window mapped over his resting pointer (on top in X, drawn under his) — his press, no move, is raised in X
 //      first and lands in HIS page (the X stack read before and after, by xwininfo: the raise read off X, never assumed).
 //   ⑨ r7593 (the owner's incident 2026-12-02): a person's watch of a tab HIDDEN in its window on the X view draws that tab's own polled
-//      picture with its words and HOLDS it — the X stream never closes and opens again; the same watch in Chinese alone in a second page;
-//      pictures en + zh (the plants said in the scene). The form beside another page's watch of that tab is row B-4de8's (its cure).
+//      picture with its words and HOLDS it — the X stream never closes and opens again; pictures en + zh (the plants said in the scene).
+//      B-4de8 (主开发 r7688): the same watch in Chinese in a SECOND page BESIDE the first page's own watch of that tab — each draws the
+//      tab's own picture (the capture count is the tab's); the first page then follows the agent and the second page's watch, alone,
+//      keeps it. Its red: the .430 release (the second page drew the agent's window and said nothing — the placing row 9021bf6ef).
 // SKIPs (with the reason) without dtach, the real agent-browser at the attach road's own minimum (src/browser-attach.js
 // ATTACH_MIN_DRIVER, r2876), Google Chrome, xpra / xauth, or when the server
 // took the driver road. Scratch only (/tmp/vs-xpicture-<pid>): never ~/.agent-browser, never the owner's display or bus,
@@ -711,26 +713,34 @@ console.log('— ⑨ r7593: a person watches a tab hidden in its window on the X
   await shot9(P, 'en-x9-watched-hidden-tab');
   ok(!!en.own && en.mounts === 0 && en.off === en.samples && !!en.pxEnd && near(en.pxEnd, BLOCK, 40) && gateOf(en.own.tip.includes(EN9)),
     `⑨ en — the person's chip on the GREEN tab hidden behind the agent's red one: the view draws the green tab's OWN polled picture (${JSON.stringify(en.own && en.own.px)}) with its words, and HOLDS it 8 s: ${en.mounts} X mounts in ${en.samples} samples (the incident: one every 1.1–1.4 s), still green at the end (${JSON.stringify(en.pxEnd)})`, JSON.stringify({ ...en, own: en.own && { why: en.own.why, tip: en.own.tip, chip: en.own.chip } }));
-  // back on the agent's tab (its chip): the X picture returns to the agent's window
-  const redChip = await P.l("const c = [...L.el().querySelectorAll('.browser-live-tabchip')].find((x) => x.dataset.target && x.dataset.target !== " + JSON.stringify(greenId || '') + "); if (c) c.click(); return c ? c.dataset.target : null;");
-  const xAgain = redChip ? await until(async () => { const q = await view(P); return q.mounted ? q : null; }, 20000, 250) : null;
-  ok(!!xAgain, `⑨ following the agent's tab again (its chip ${String(redChip || '').slice(0, 8)}): the X picture is the view's again`, JSON.stringify(await view(P)));
-  // THE SAME WATCH IN CHINESE, ALONE: a SECOND page in zh watches the green tab after the first page followed the agent (主开发 r7650).
-  // The form BESIDE the first page's own watch of that tab LEFT this suite for row B-4de8 (box row 2172: a second watcher of a tab
-  // another page already watches is not served and is told nothing — a product fault of its own); that row's cure brings it back
-  // here as its leg, with its red. Every wait checked and said (r7637).
+  // B-4de8 (主开发 r7688): THE SAME WATCH IN CHINESE, BESIDE — a SECOND page in zh watches the green tab WHILE the first page still
+  // watches it (a person with two pages open). Each draws the tab's OWN polled picture and holds it: every capture's frame is a capture's
+  // for both watches (the capture count is the TAB's). Its red is the .430 release (each watch its own count: the second page drew the
+  // agent's window and said nothing — the placing row 9021bf6ef). Every wait checked and said (r7637).
+  const ownNow = async (V) => { const q = await view(V); const px = gG ? await imgPx(V, gG.x, gG.y) : null; return { own: !q.mounted && q.why === 'background-tab' && !!px && near(px, BLOCK, 40), why: q.why, mounted: q.mounted, px }; };
+  const holdNow = async (V, ms) => { let mounts = 0, wasOn = false, samples = 0, off = 0; const t0 = Date.now(); while (Date.now() - t0 < ms) { const q = await view(V); samples++; if (q.mounted && !wasOn) mounts++; if (!q.mounted) off++; wasOn = q.mounted; await sleep(100); } const pxEnd = gG ? await imgPx(V, gG.x, gG.y) : null; return { mounts, samples, off, pxEnd }; };
   const P2 = await viewerPage({ lang: 'zh' });
-  let zh = null, x2 = null;
+  let zh = null, x2 = null, firstBeside = null;
   if (P2.ready) {
     await P2.ev(`window.app.openBrowserLive({ sessionId: ${JSON.stringify(S1.sessionId)}, profileId: ${JSON.stringify(PID)} })`);
     await until(() => P2.l('app.wm.focusWindow(w.id); w.element.style.left = "20px"; w.element.style.top = "10px"; w.element.style.width = "1300px"; w.element.style.height = "920px"; if (w.onResize) w.onResize(); return true;'), 15000, 200);
     x2 = await until(async () => { const x = await P2.l('return L.x();'); return x && x.mounted && x.status === 'connected' ? x : null; }, 45000, 200);
     zh = await watchAndHold(P2, 6000);
+    firstBeside = await ownNow(P);
     if (zh.own) await shot9(P2, 'zh-x9-watched-hidden-tab');
   }
-  ok(!!P2.ready && !!x2 && !!zh && !!zh.own && zh.mounts === 0 && zh.off === zh.samples && !!zhRow && gateOf(zh.own.tip.includes(zhRow)),
-    `⑨ zh — the same watch in Chinese, alone in a second page (the first page on the agent's tab): the tab's own picture held (${zh ? zh.mounts : '–'} X mounts in ${zh ? zh.samples : '–'} samples), its words the zh row («${zhRow}»)`,
-    JSON.stringify({ x2: !!x2, clicked: zh && zh.clicked, mounts: zh && zh.mounts, samples: zh && zh.samples, tip: zh && zh.own && zh.own.tip, seen: zh && zh.seen }));
+  ok(!!P2.ready && !!x2 && !!zh && !!zh.own && zh.mounts === 0 && zh.off === zh.samples && !!zhRow && gateOf(zh.own.tip.includes(zhRow)) && !!firstBeside && firstBeside.own === true,
+    `⑨ zh — the same watch in Chinese, in a SECOND page BESIDE the first page's own watch of that tab (B-4de8): the tab's own picture held (${zh ? zh.mounts : '–'} X mounts in ${zh ? zh.samples : '–'} samples), its words the zh row («${zhRow}»); the first page meanwhile still draws its own picture of the tab (${JSON.stringify(firstBeside && firstBeside.px)})`,
+    JSON.stringify({ x2: !!x2, clicked: zh && zh.clicked, mounts: zh && zh.mounts, samples: zh && zh.samples, tip: zh && zh.own && zh.own.tip, seen: zh && zh.seen, firstBeside }));
+  // back on the agent's tab — the FIRST page (its chip): the X picture returns to ITS window; the second page's watch stands alone and
+  // keeps the tab's picture (B-4de8: a watch that ends takes nothing the other reads)
+  const redChip = await P.l("const c = [...L.el().querySelectorAll('.browser-live-tabchip')].find((x) => x.dataset.target && x.dataset.target !== " + JSON.stringify(greenId || '') + "); if (c) c.click(); return c ? c.dataset.target : null;");
+  const xAgain = redChip ? await until(async () => { const q = await view(P); return q.mounted ? q : null; }, 20000, 250) : null;
+  ok(!!xAgain, `⑨ following the agent's tab again (its chip ${String(redChip || '').slice(0, 8)}): the X picture is the view's again`, JSON.stringify(await view(P)));
+  const zhAfter = zh && zh.own ? await holdNow(P2, 3000) : null;
+  ok(!!zhAfter && zhAfter.mounts === 0 && zhAfter.off === zhAfter.samples && !!zhAfter.pxEnd && near(zhAfter.pxEnd, BLOCK, 40),
+    `⑨ the first page followed the agent: the SECOND page's watch, alone now, still draws the tab's own picture (${zhAfter ? zhAfter.mounts : '–'} X mounts in ${zhAfter ? zhAfter.samples : '–'} samples, ${JSON.stringify(zhAfter && zhAfter.pxEnd)} at the end) — the first watch's end took nothing from it (B-4de8)`,
+    JSON.stringify(zhAfter));
 }
 
 await done();

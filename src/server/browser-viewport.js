@@ -119,6 +119,7 @@ const cssSizeOf = (metrics) => {
 async function captureFrame(cdpUrl, { activeUrl = '', quality = 80, timeoutMs = READ_MS, WebSocketImpl = WebSocket } = {}) {
   const t = await targetOf(cdpUrl, activeUrl, timeoutMs);
   if (!t.ok) return { ok: false, error: t.error };
+  noteCapture(t.target.id); // B-4de8: a capture of the tab, counted for every watch of it
   const r = await pageCommands(t.target.webSocketDebuggerUrl, [
     { method: 'Page.getLayoutMetrics' },
     { method: 'Page.captureScreenshot', params: { format: 'jpeg', quality: Math.max(10, Math.min(100, Math.round(Number(quality) || 80))), fromSurface: true, captureBeyondViewport: false } },
@@ -336,6 +337,7 @@ function pageUrlOf(cdpUrl, targetId) {
 async function captureTarget(cdpUrl, targetId, { quality = 70, timeoutMs = READ_MS, WebSocketImpl = WebSocket } = {}) {
   const u = pageUrlOf(cdpUrl, targetId);
   if (!u) return { ok: false, error: 'no such tab' };
+  noteCapture(targetId); // B-4de8: a capture of the tab, counted for every watch of it
   const r = await pageCommands(u, [
     { method: 'Page.getLayoutMetrics' },
     { method: 'Page.captureScreenshot', params: { format: 'jpeg', quality: Math.max(10, Math.min(100, Math.round(Number(quality) || 70))), fromSurface: true, captureBeyondViewport: false } },
@@ -371,6 +373,26 @@ async function visibilityOf(cdpUrl, targetId, { timeoutMs = READ_MS, WebSocketIm
  * frame. `onFrame({data, metadata})` in the stream's own frame shape, `onMode('screencast'|'polling')`, `onEnd(why)` once.
  * → {ok:true, close} | {ok:false, error}; never throws.
  */
+// B-4de8 (主开发 r7688): THE CAPTURE COUNT BELONGS TO THE TAB. A capture this hub makes of a tab (a watch's poll, the bridge's polled
+// picture of a hidden tab on show (captureTarget), a fresh frame (captureFrame), a loop's screenshot (browser-dialogs captureTab)) makes
+// the tab produce ONE screencast frame, and EVERY screencast of that tab gets it: a second page's watch of the same tab too. So every
+// watch reads the ONE count of its tab, never only its own captures (r7593's count was the watch's: the second page read the first
+// page's capture frames as «paints again», stayed «screencast» and drew the agent's window). Held while a watch reads it; a watch that
+// ends leaves the count to the others (the entry goes with the tab's last watch). Only a watched tab's captures need counting.
+const tabCaptures = new Map(); // TARGET (upper case) → { n: the captures counted, watches: the watches reading it }
+const tabKeyOf = (targetId) => String(targetId || '').toUpperCase();
+/** One capture this hub makes of a tab: counted for every watch of it (none watching: nothing to count). */
+function noteCapture(targetId) { const e = tabCaptures.get(tabKeyOf(targetId)); if (e) e.n++; }
+/** The tab's count as a watch reads it (0 while nobody watches). */
+function capturesOf(targetId) { const e = tabCaptures.get(tabKeyOf(targetId)); return e ? e.n : 0; }
+/** A watch reads its tab's count: → {note() (its own capture), count(), leave()} (leave once; the last watch's leave drops the entry). */
+function readCaptures(targetId) {
+  const k = tabKeyOf(targetId);
+  let e = tabCaptures.get(k); if (!e) { e = { n: 0, watches: 0 }; tabCaptures.set(k, e); }
+  e.watches++;
+  let left = false;
+  return { note: () => { e.n++; }, count: () => e.n, leave: () => { if (left) return; left = true; e.watches--; if (e.watches <= 0 && tabCaptures.get(k) === e) tabCaptures.delete(k); } };
+}
 async function watchTarget(cdpUrl, targetId, { onFrame = () => {}, onMode = () => {}, onEnd = () => {}, maxWidth = 1600, maxHeight = 1600, firstFrameMs = 1000, pollMs = 500, timeoutMs = READ_MS, WebSocketImpl = WebSocket } = {}) {
   const u = pageUrlOf(cdpUrl, targetId);
   if (!u) return { ok: false, code: 'no_tab', error: 'no such tab' }; // live-watch-polish G5: every refusal carries a code the client words
@@ -378,20 +400,22 @@ async function watchTarget(cdpUrl, targetId, { onFrame = () => {}, onMode = () =
   const opened = await new Promise((resolve) => { const t = setTimeout(() => resolve(false), timeoutMs); ws.once('open', () => { clearTimeout(t); resolve(true); }); ws.once('error', () => { clearTimeout(t); resolve(false); }); });
   if (!opened) { try { ws.terminate(); } catch { /* */ } return { ok: false, code: 'unreachable', error: 'the tab could not be reached' }; }
   let id = 100, ended = false, mode = 'screencast', lastFrameAt = 0, pollTimer = null, busy = false;
-  // r7593: the captures this watch made, and their count at the frame before — a frame with a capture between is that capture's own
-  let captures = 0, capturesAtFrame = 0;
+  // r7593: a frame with a capture between it and the frame before is that capture's own — B-4de8: the TAB's count (every capture this
+  // hub makes of it, by any watch or read), never only this watch's
+  const tabCount = readCaptures(targetId);
+  let capturesAtFrame = tabCount.count();
   const frameVerdict = require('../browser-windows.js').watchFrameVerdict;
   const startedAt = Date.now();
   const waiting = new Map();
   const call = (method, params = {}) => new Promise((resolve) => { const i = ++id; waiting.set(i, resolve); try { ws.send(JSON.stringify({ id: i, method, params })); } catch { waiting.delete(i); resolve({ error: { message: 'closed' } }); } setTimeout(() => { if (waiting.has(i)) { waiting.delete(i); resolve({ error: { message: `${method} timed out` } }); } }, timeoutMs); });
-  const end = (why) => { if (ended) return; ended = true; if (pollTimer) clearInterval(pollTimer); try { ws.close(); } catch { /* */ } try { onEnd(why); } catch { /* */ } };
+  const end = (why) => { if (ended) return; ended = true; tabCount.leave(); if (pollTimer) clearInterval(pollTimer); try { ws.close(); } catch { /* */ } try { onEnd(why); } catch { /* */ } };
   const setMode = (m) => { if (m === mode) return; mode = m; try { onMode(m); } catch { /* */ } };
   ws.on('message', (d) => {
     let m = null; try { m = JSON.parse(String(d)); } catch { return; }
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); return; }
     if (m.method === 'Page.screencastFrame' && m.params) {
       try { ws.send(JSON.stringify({ id: ++id, method: 'Page.screencastFrameAck', params: { sessionId: m.params.sessionId } })); } catch { /* */ }
-      const captureBetween = captures !== capturesAtFrame; capturesAtFrame = captures;
+      const all = tabCount.count(); const captureBetween = all !== capturesAtFrame; capturesAtFrame = all;
       if (!frameVerdict({ mode, captureBetween }).paints) return; // r7593: the capture's own frame — the mode, its clock and the picture stay the poll's
       lastFrameAt = Date.now(); setMode('screencast');
       try { onFrame({ data: m.params.data, metadata: m.params.metadata || {} }); } catch { /* */ }
@@ -410,7 +434,7 @@ async function watchTarget(cdpUrl, targetId, { onFrame = () => {}, onMode = () =
     if (v.mode !== 'polling') return;
     setMode('polling');
     busy = true;
-    captures++; // r7593: the frame this capture makes the tab produce is the capture's, never «paints again»
+    tabCount.note(); // r7593 / B-4de8: the frame this capture makes the tab produce is a capture's for every watch of the tab
     const r = await call('Page.captureScreenshot', { format: 'jpeg', quality: 70, fromSurface: true, captureBeyondViewport: false });
     const lm = await call('Page.getLayoutMetrics');
     busy = false;
@@ -566,4 +590,4 @@ async function stopLoadingOf(cdpUrl, targetId, { timeoutMs = READ_MS, WebSocketI
   const r = await pageCommand(u, 'Page.stopLoading', {}, timeoutMs, WebSocketImpl);
   return r.ok ? { ok: true } : { ok: false, error: r.error || 'no answer' };
 }
-module.exports = { firstEntryIs /* row B-0e4a */, stopLoadingOf, readViewport, captureFrame, watchCopies, copyWatchSource, browserTargets, pageAnswers, openWindow, windowOf, windowBoundsOf, setWindowBounds /* lane browser-x-in-window */, closeTarget, openTabInWindow, openTabByActivate, navigateTarget, OPENER_WORLD, captureTarget, visibilityOf, watchTarget, pageUrlOf, COPY_TEXT_MAX, READ_MS };
+module.exports = { firstEntryIs /* row B-0e4a */, stopLoadingOf, readViewport, captureFrame, watchCopies, copyWatchSource, browserTargets, pageAnswers, openWindow, windowOf, windowBoundsOf, setWindowBounds /* lane browser-x-in-window */, closeTarget, openTabInWindow, openTabByActivate, navigateTarget, OPENER_WORLD, captureTarget, visibilityOf, watchTarget, noteCapture, capturesOf /* B-4de8: the tab's capture count */, pageUrlOf, COPY_TEXT_MAX, READ_MS };

@@ -112,6 +112,9 @@ const BM = () => BMm || (BMm = require('../browser-mediation.js')); // lane vaul
 // lane passkey-sink: the PURE passkey signer — asked only on a kernel with `webauthn` (required at first use, like SF / PT)
 let WAm = null;
 const WA = () => WAm || (WAm = require('../webauthn-sign.js'));
+// B-4de8: the tab's capture count (browser-viewport noteCapture) — required at first use, like SF / PT (a loop's screenshot only)
+let VPm = null;
+const VP = () => VPm || (VPm = require('./browser-viewport.js'));
 // lane passkey-browse-yourself: the user's own key (`hu-…`) → its profile — required at first use (only a human key asks it)
 let HMm = null;
 const HM = () => HMm || (HMm = require('../browser-human.js'));
@@ -1972,6 +1975,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!e) return { ok: false, code: 'no_loop', error: 'no tab of yours is looping' };
     if (!e.sid) return { ok: false, code: 'not_watched', error: 'VibeSpace is not attached to that tab' };
     const loop = e.loop ? { ...ST.loopBlock(e.loop) } : null;
+    try { VP().noteCapture(e.targetId); } catch { /* a copy of this file beside the dialog modules alone: nothing watches there */ } // B-4de8: counted for every watch of the tab
     const r = await call(w, 'Page.captureScreenshot', { format: 'png' }, e.sid, timeoutMs);
     if (!r || r.timeout || r.error || !(r.result && typeof r.result.data === 'string')) return { ok: false, code: 'no_picture', error: ST.noPictureText(loop), loop };
     return { ok: true, data: r.result.data, url: ST.pageText(e.url, 300), title: ST.pageText(e.title, 120), loop, targetId: e.targetId };
