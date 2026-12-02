@@ -5803,6 +5803,13 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
   :is(#user-todos-popup, #phone-home) .ut-item.ut-open > .ut-body:has(> .ut-go) > .ut-text { grid-area: 1 / 1; padding-top: calc((44px - 1.4em) / 2); }
   :is(#user-todos-popup, #phone-home) .ut-item.ut-open > .ut-body > .ut-go { grid-area: 1 / 2; position: static; align-self: start; }
   :is(#user-todos-popup, #phone-home) .ut-item.ut-open:has(> .ut-body > .ut-go) > .ut-dot { margin-top: calc(4px + (44px - 22.4px) / 2); } /* the dot follows its line down */
+  /* 主开发 r7733 (B-627b follow 4's phone picture): an open row whose BODY draws its declared door (user-todos-row.js doorHtml —
+     an unresolved row) shows that door ONCE — the trailing door is the folded row's (and a resolved row's) way, never a second one.
+     The open row's grid stays (its actions keep their place last, order 2); the door row's grid is ONE column, its trailing door gone */
+  :is(#user-todos-popup, #phone-home) .ut-item.ut-open > .ut-body:has(> .ut-door-answer) > .ut-go { display: none; }
+  :is(#user-todos-popup, #phone-home) .ut-item.ut-open > .ut-body:has(> .ut-door-answer) { grid-template-columns: minmax(0, 1fr); }
+  :is(#user-todos-popup, #phone-home) .ut-item.ut-open > .ut-body:has(> .ut-door-answer) > .ut-text { padding-top: 0; }
+  :is(#user-todos-popup, #phone-home) .ut-item.ut-open:has(> .ut-body > .ut-door-answer) > .ut-dot { margin-top: 4px; }
   /* the fold (acceptance round 2): a full-width row AFTER the band's shown rows (user-todos-panel.js drawBands — on touch) */
   :is(#user-todos-popup, #phone-home) .ut-band > .ut-fold { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px 0 22px; }
   :is(#user-todos-popup, .ut-mini-popover, .cn-card, #phone-home) .ut-item .ut-detail { max-height: none; }
