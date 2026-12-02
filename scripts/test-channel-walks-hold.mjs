@@ -84,7 +84,11 @@ const dataDir = path.join(ROOT, 'data'); fs.mkdirSync(dataDir, { recursive: true
 const si = globalThis.setInterval;
 globalThis.setInterval = () => ({ unref() { }, ref() { }, [Symbol.toPrimitive]: () => 0 });
 let eng;
-try { eng = ENG.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => { }, now: () => T, log: quiet, censusTimer: () => ({ cancel() { } }), liveSessions: () => [] }); }
+// the store's seam between two slices of a walk (as test-channel-walks ③'s): ① holds the per-account build's FIRST slice on a promise
+// it owns until its road has answered (2.369.429 proof, 主开发 r7456) — the slicing itself stays the product's
+let keysSeam = null;
+const walkSeam = { onSlice: async (i, what) => { if (what !== 'account-keys' || !keysSeam) return; const f = keysSeam; keysSeam = null; await f; } };
+try { eng = ENG.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => { }, now: () => T, log: quiet, censusTimer: () => ({ cancel() { } }), liveSessions: () => [], walk: walkSeam }); }
 finally { globalThis.setInterval = si; }
 const ectx = lastCtx, ix = eng.store.index;
 await eng.store.adapters.update(() => {
@@ -131,23 +135,32 @@ const ROADS = {
 };
 
 // ═══ ① THE MAP's SLICED BUILD ═════════════════════════════════════════════════════════════════════════════════════════════
-console.log('① the per-account map after a whole-map touch: built in slices, started by a road');
+console.log('① the per-account map after a whole-map touch: built in slices, started by the touch (row B-f37d A1 follow, r6968 (6)); no road builds or finishes it in its turn');
 {
+  // the 2.369.429 proof (主开发 r7456, the skeptic's form): since row B-f37d A1 follow (r6968 (6)) the WHOLE-MAP TOUCH starts the
+  // sliced build itself. The state is read BEFORE the touch; the touch is made WITHOUT awaiting the store; the build's first slice
+  // is HELD at the store's seam while the road runs at once — the road may neither build the map nor finish it in its turn
+  let letGo = null; keysSeam = new Promise((z) => { letGo = z; });
+  const stPre = ix.keysStats();
   await ix.update((x) => { delete x.conversations[`${A[0]}/c${String(SIZES[0] - 1).padStart(6, '0')}`]; });
-  await ix.durable();
   const st0 = ix.keysStats();
   const first = await holdOf(() => eng.reachCountFor(ASKERS['no row names it']()));
   const stA = ix.keysStats();
   console.log(`  · PRINTED: while the map is void the road answers by the release's walk (slow and right, 主开发 r4325): ${first.turn} ms, «${first.out}»`);
+  ok(st0.warming && !st0.kept && st0.builds === stPre.builds + 1 && stA.warming && !stA.kept && stA.builds === st0.builds && stA.sliced === st0.sliced && first.err === null,
+    `① the whole-map touch STARTS the sliced build (warming, not kept, ${st0.builds - stPre.builds} build more); the road run at once neither built nor finished the map in its turn (still warming: ${stA.builds - st0.builds} builds, ${stA.sliced - st0.sliced} slices landed in it) — no error`, { stPre, st0, stA, err: first.err });
+  letGo();   // the first slice goes on
   const h = await holdOf(() => ix.keysReady());
   const st1 = ix.keysStats();
-  ok(!st0.kept && stA.warming && !stA.kept && st1.kept && first.err === null && h.err === null, `① the first road after the touch started the SLICED build (never the whole map in its turn): void before it, warming and not kept after the road's turn, kept at the build's landing — no error`, { st0, stA, st1, errs: [first.err, h.err].filter(Boolean) });
-  clock(h.turn <= BOUND_MS, `① …to its landing the loop's longest turn ${h.turn} ms (histogram ${h.hist} ms) of ${h.total} ms — ≤ ${BOUND_MS} ms`, LAW_WHY, { h: { turn: h.turn, total: h.total } });
-  // PRINTED: the same map rebuilt WHOLE in one turn (a keysOf after a void — B-dfa4's own road, found holder 2)
+  ok(st1.kept && !st1.warming && st1.builds === stPre.builds + 1 && st1.sliced === stPre.sliced + 1 && h.err === null, `① …kept at the build's landing: ONE build after the touch, and it was the sliced one (builds +${st1.builds - stPre.builds}, sliced +${st1.sliced - stPre.sliced}) — no error`, { st1, err: h.err });
+  clock(h.turn <= BOUND_MS, `① …to its landing the loop's longest turn ${h.turn} ms (histogram ${h.hist} ms) of ${h.total} ms — ≤ ${BOUND_MS} ms (the touch's own index write overlaps this window: the store is awaited after it)`, LAW_WHY, { h: { turn: h.turn, total: h.total } });
+  await ix.durable();   // the store, only after the clock's window
+  // PRINTED (found holder 2, the release's road): a keysOf after a whole-map touch built the map WHOLE in one turn; since row B-f37d
+  // A1 follow the touch builds it in slices, landed during the store's write below — the keysOf after it reads the kept map
   await ix.update((x) => { delete x.conversations[`${A[0]}/c${String(SIZES[0] - 2).padStart(6, '0')}`]; });
   await ix.durable();
   const w = await holdOf(() => ix.keysOf(A[0]).length);
-  console.log(`  · PRINTED (found holder 2, not this unit's): the per-account map rebuilt WHOLE by keysOf after a whole-map touch: one turn of ${w.turn} ms`);
+  console.log(`  · PRINTED (found holder 2, not this unit's): keysOf after a whole-map touch and the store's write (the touch's sliced build landed meanwhile): one turn of ${w.turn} ms`);
 }
 // PRINTED (主开发 r4526 (2)): THE KEPT COPY's SIZE — the per-account map at the stand-in, the heap read after a full collection
 // before and after its whole build; beside it a slot alone and a map of the same keys holding a number (what the place cost)
