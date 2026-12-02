@@ -318,12 +318,17 @@ console.log('⑤ MUTANTS (patched copies outside the tree)');
     const W = world(), Wu = world(), Wr = world();
     await W.ops.openConversation(MKWORKER, AUTO);
     const ru = await Wu.ops.openConversation({ ...MKWORKER, unattended: false }, AUTO);
-    const noMark = mut('no-unattended', ", reqId, unattended: true };", ", reqId };");
+    const noMark = mut('no-unattended', "createHeadless(v.spec, b.by, birthBy, { unattended: true })", "createHeadless(v.spec, b.by, birthBy)");   // B-4373 unit C: the mark is named at its caller (the open), so the red drops it THERE — stale-pins: kept (the RED plants back the call without it)
     let red = 'not built';
     if (!noMark.missing) { const ops = noMark.M.forDeps({ handleCreate: Wr.handleCreate, spendGuard: Wr.spendGuard, activeSessions: Wr.activeSessions, getSessionKey: Wr.getSessionKey, specTables: () => TABLES }); await ops.openConversation(MKWORKER, AUTO); red = Wr.lastFrame ? Wr.lastFrame.unattended : 'no frame'; }
     ok(!!W.lastFrame && W.lastFrame.unattended === true, "B-4373 unit B cure (r7105 leg 3): an automation's open hands the create unattended:true — the one place ws-create reads «nobody pressed»", W.lastFrame && W.lastFrame.unattended);
     ok(!ru.ok || (!!Wu.lastFrame && Wu.lastFrame.unattended === true), '…a spec that says unattended:false cannot unset it (refused, or the frame still carries the mark)', { ok: ru.ok, code: ru.code, mark: Wu.lastFrame && Wu.lastFrame.unattended });
     ok(red === undefined, 'RED (leg 3): a copy of conversation-ops without it hands a frame with no mark — ws-create would start the conversation on an account at its limit', red);
+    // B-4373 unit C (主开发 r7362 — unit B's should): THE MARK IS NAMED AT ITS CALLER — the headless helper marks nothing by itself (a later
+    // caller that is a person's attended road inherits no refusal); the automation key's open names it
+    const CO = fs.readFileSync(path.resolve('src/server/conversation-ops.js'), 'utf8');
+    ok(CO.includes('  const createHeadless = async (spec, by, birthBy = null, { unattended = false } = {}) => {') && CO.includes('reqId, ...(unattended ? { unattended: true } : {}) };')
+      && (CO.match(/createHeadless\(v\.spec, b\.by, birthBy, \{ unattended: true \}\)/g) || []).length === 1, 'B-4373 unit C (r7362): «nobody pressed» is named at the automation key\'s open — the headless helper\'s own default marks nothing');
   }
 }
 
