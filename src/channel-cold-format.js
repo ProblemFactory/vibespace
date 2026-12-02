@@ -19,6 +19,8 @@
 // head and columns alone (sum); parse proves every row's bytes too (bodySum), so a torn byte of a row's kind, app or text is a NAMED
 // refusal, never a quietly different conversation. The head's room: 358 bytes at most besides the account id (every number at its
 // widest), so an id of up to 153 bytes (as JSON writes it) fits; a longer one is refused at build, never cut.
+// THE ROW's NUMBER EVERYWHERE (主开发 r7266, C1b's first commit): every build and parse refusal names a thread by its row number,
+// never its id's text (a vendor's id is a person's data — a refusal goes to a journal).
 // THE WORDS OF A REFUSAL (r7258 (4)): «whose» = the account or the OWNER is not the one asked; «seat» = the segment's NUMBER or its
 // row count is not the manifest's (where it sits). The rest: size, head, shape, sum, offset, line, build.
 // The PURE tier admits no require, so the hash is HANDED IN (opts.sum: bytes → hex);
@@ -79,13 +81,13 @@ function lineOf(t, i) {
   if (typeof t.id !== 'string' || !t.id) throw refused('build', `thread ${i} has no id`);
   // r7258 (1): BUILD NEVER MAKES WHAT PARSE REFUSES — a string that is not well formed is refused here, by the row's NUMBER (never its text)
   for (const k of ['id', 'title', 'participants', 'vendorId', 'kind']) if (typeof t[k] === 'string' && !wellFormed(t[k])) throw refused('build', `thread ${i}: its ${k} is not a well-formed string`);
-  if (typeof t.title !== 'string' || !t.title) throw refused('build', `thread ${t.id} is not named (no title): only a named thread lands cold`);
-  if (t.participants != null && typeof t.participants !== 'string') throw refused('build', `thread ${t.id}: participants is not text`);
-  if (!isWhole(t.lastAt, 1, Number.MAX_SAFE_INTEGER)) throw refused('build', `thread ${t.id} has no date (lastAt): only a dated thread lands cold`);
+  if (typeof t.title !== 'string' || !t.title) throw refused('build', `thread ${i} is not named (no title): only a named thread lands cold`);
+  if (t.participants != null && typeof t.participants !== 'string') throw refused('build', `thread ${i}: participants is not text`);
+  if (!isWhole(t.lastAt, 1, Number.MAX_SAFE_INTEGER)) throw refused('build', `thread ${i} has no date (lastAt): only a dated thread lands cold`);
   const line = { id: t.id, title: t.title, participants: t.participants || '', lastAt: t.lastAt };
-  if (t.vendorId != null && t.vendorId !== t.id) { if (typeof t.vendorId !== 'string' || !t.vendorId) throw refused('build', `thread ${t.id}: vendorId is not text`); line.vendorId = t.vendorId; }
-  if (t.kind != null && t.kind !== 'thread') { if (typeof t.kind !== 'string' || !t.kind) throw refused('build', `thread ${t.id}: kind is not text`); line.kind = t.kind; }
-  if (t.app === true) line.app = true; else if (t.app != null && t.app !== false) throw refused('build', `thread ${t.id}: app is not true or false`);
+  if (t.vendorId != null && t.vendorId !== t.id) { if (typeof t.vendorId !== 'string' || !t.vendorId) throw refused('build', `thread ${i}: vendorId is not text`); line.vendorId = t.vendorId; }
+  if (t.kind != null && t.kind !== 'thread') { if (typeof t.kind !== 'string' || !t.kind) throw refused('build', `thread ${i}: kind is not text`); line.kind = t.kind; }
+  if (t.app === true) line.app = true; else if (t.app != null && t.app !== false) throw refused('build', `thread ${i}: app is not true or false`);
   return line;
 }
 
@@ -101,9 +103,9 @@ function build(threads, o = {}) {
   if (!isWhole(o.seg, 0, MAX_SEG)) throw refused('build', `seg ${o.seg} is not a whole number 0..${MAX_SEG}`);
   if (!isWhole(o.landedAt, 1, Number.MAX_SAFE_INTEGER)) throw refused('build', 'landedAt is not a time');
   const rows = threads.length, lines = threads.map(lineOf);
-  const ids = new Set(); for (const l of lines) { if (ids.has(l.id)) throw refused('build', `thread ${l.id} twice in one segment`); ids.add(l.id); }
-  const rowBytes = lines.map((l) => { const b = enc.encode(JSON.stringify(l) + '\n'); if (b.length > MAX_LINE) throw refused('build', `thread ${l.id}'s line is ${b.length} bytes, past ${MAX_LINE}`); return b; });
-  const nameBytes = lines.map((l) => { const b = enc.encode(namesEntry(l) + '\n'); if (b.length > MAX_ENTRY) throw refused('build', `thread ${l.id}'s names entry is ${b.length} bytes, past ${MAX_ENTRY}`); return b; });
+  const ids = new Map(); lines.forEach((l, i) => { if (ids.has(l.id)) throw refused('build', `threads ${ids.get(l.id)} and ${i} are one conversation: twice in one segment`); ids.set(l.id, i); });
+  const rowBytes = lines.map((l, i) => { const b = enc.encode(JSON.stringify(l) + '\n'); if (b.length > MAX_LINE) throw refused('build', `thread ${i}'s line is ${b.length} bytes, past ${MAX_LINE}`); return b; });
+  const nameBytes = lines.map((l, i) => { const b = enc.encode(namesEntry(l) + '\n'); if (b.length > MAX_ENTRY) throw refused('build', `thread ${i}'s names entry is ${b.length} bytes, past ${MAX_ENTRY}`); return b; });
   const rowsLen = rowBytes.reduce((s, b) => s + b.length, 0), namesLen = nameBytes.reduce((s, b) => s + b.length, 0);
   const colsLen = COLS_PER_ROW * rows + COLS_EXTRA, namesAt = HEAD_BYTES + colsLen, rowsAt = namesAt + namesLen, size = rowsAt + rowsLen;
   const out = new Uint8Array(size), dv = new DataView(out.buffer);
@@ -127,6 +129,18 @@ function build(threads, o = {}) {
   out.fill(0x20, 0, HEAD_BYTES - 1); out.set(hb, 0); out[HEAD_BYTES - 1] = 0x0a;
   return out;
 }
+
+/** THE HEAD's ROOM AT ITS BOUNDARY (主开发 r7266): the head's bytes with EVERY number at its widest (2 048 rows, every block at its
+ *  stated bound, every time 16 digits, an owner, both sums) for this account id — 358 + the id as JSON writes it, so 153 bytes fit
+ *  the 511 and 154 do not. THE WINDOW, said: a small segment's numbers are narrower, so a longer id fits a small head and not a large
+ *  one — C1b's store decides an account ONCE, at its first landing, by this widest head (never some segments landed, others refused). */
+function widestHeadBytes(acct) {
+  const rows = MAX_ROWS, namesLen = rows * MAX_ENTRY, rowsLen = rows * MAX_LINE, namesAt = HEAD_BYTES + COLS_PER_ROW * rows + COLS_EXTRA;
+  const T = Number.MAX_SAFE_INTEGER, hex = 'f'.repeat(40);
+  return enc.encode(JSON.stringify({ vsc: VSC, kind: KIND, acct: String(acct), owner: 'f'.repeat(16), seg: MAX_SEG, rows, landedAt: T, minAt: T, maxAt: T, colsAt: HEAD_BYTES, namesAt, namesLen, rowsAt: namesAt + namesLen, rowsLen, sum: hex, bodySum: hex })).length;
+}
+/** an account id every segment of it can carry: a well-formed, non-empty string whose widest head fits */
+const acctFits = (acct) => typeof acct === 'string' && acct.length > 0 && wellFormed(acct) && widestHeadBytes(acct) <= HEAD_BYTES - 1;
 
 /** Judge the head alone (its bytes only, nothing past them): every number a whole number inside its stated bound, the places
  *  where the size equation puts them, then the size equation itself — before anything else of the file is touched. */
@@ -201,4 +215,4 @@ function coldRow(line, { linkedAt = 0 } = {}) {
 }
 const ROW_FACTS = Object.freeze(['vendorId', 'kind', 'title', 'participants', 'named', 'app', 'lastAt', 'readAt']);
 
-module.exports = { HEAD_BYTES, MAX_ROWS, MAX_LINE, MAX_ENTRY, REASONS, ROW_FACTS, fpOf, printOf, namesEntry, build, headOf, parse, coldRow };
+module.exports = { HEAD_BYTES, MAX_ROWS, MAX_LINE, MAX_ENTRY, MAX_SEG, REASONS, ROW_FACTS, fpOf, printOf, namesEntry, build, headOf, parse, coldRow, widestHeadBytes, acctFits };

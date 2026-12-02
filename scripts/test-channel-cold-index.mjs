@@ -117,7 +117,7 @@ try {
       `the old index byte for byte; the new one: ${JSON.stringify(c)} (m2's older copy dead, m1's shadow carried)`);
     let refusedLower = false; try { X.merge(nx, segs[0].seg); } catch { refusedLower = true; }
     ok(refusedLower, 'a segment number not above the last one is refused (a segment is written once; numbers only rise)');
-    const IN_PLACE = anchored(SRC, '  const H = new Float64Array(n), A = new Float64Array(n), O = new Uint32Array(n), F = new Uint8Array(n);\n  H.set(ix.H);', '  const H = ix.H, A = ix.A, O = ix.O, F = ix.F;\n  if (false) H.set(ix.H);', 'new arrays for a merge');
+    const IN_PLACE = anchored(SRC, '  const H = alloc(Float64Array, n), A = alloc(Float64Array, n), O = alloc(Uint32Array, n), F = alloc(Uint8Array, n);\n  H.set(ix.H);', '  const H = ix.H, A = ix.A, O = ix.O, F = ix.F;\n  if (false) H.set(ix.H);', 'new arrays for a merge');
     let shared = false; try { const red = copy(IN_PLACE, 'in-place'), rix = red.fromSegments([segs[0].seg]), rnx = red.merge(rix, segs[1].seg); shared = rnx.H === rix.H && rnx.F === rix.F; } catch { shared = true; }
     ok(IN_PLACE !== SRC && shared, 'RED (the merge writing into the arrays it was handed, in a copy): the new generation shares the old one\'s arrays — a reader of the old index reads them change');
     // THE TAIL (the ten lines' 5): what landed since this generation is looked at BEFORE the arrays; once a generation holds its
@@ -157,6 +157,24 @@ try {
     const callers = pageFiles.filter((f) => /\bmergePage\b/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(REPO, f));
     ok(!callers.length && /export \{[^}]*\bpageOrder\b[^}]*\} from '\.\.\/channel-focus\.js'/.test(fs.readFileSync(path.join(REPO, 'src/lib/channel-focus.js'), 'utf8')),
       `nothing of the page calls the merge (${callers.join(', ') || 'no page file names it'}); src/lib/channel-focus.js re-exports a named list without it (主开发 r7144 (d))`);
+  }
+
+  console.log('⑥b THE ALLOCATOR (C1b, 主开发 r7298 (5)): shared arrays answer as plain ones; every buffer sized once; 29 bytes a thread');
+  {
+    const ids = Array.from({ length: 120 }, (_, i) => `s${i}`);
+    const { segs } = segsOf([{ seg: 1, ids: ids.slice(0, 60) }, { seg: 2, ids: ids.slice(40, 100) }, { seg: 3, ids: ids.slice(90) }]);
+    const plain = X.merge(X.fromSegments([segs[0].seg, segs[1].seg]), segs[2].seg);
+    const shared = X.merge(X.fromSegments([segs[0].seg, segs[1].seg], X.sharedAlloc), segs[2].seg, X.sharedAlloc);
+    const arrs = (ix) => ['H', 'A', 'O', 'K', 'T', 'F'].map((k) => ix[k]);
+    const same = ['H', 'A', 'O', 'K', 'T', 'F'].every((k) => JSON.stringify(Array.from(plain[k])) === JSON.stringify(Array.from(shared[k]))) && JSON.stringify(X.counts(plain)) === JSON.stringify(X.counts(shared));
+    ok(same && ids.every((id) => JSON.stringify(X.lookup(plain, FMT.printOf(ACCT, id))) === JSON.stringify(X.lookup(shared, FMT.printOf(ACCT, id)))),
+      `the same index either way: every array equal, every lookup equal, the counts ${JSON.stringify(X.counts(shared))}`);
+    // r7298 (4) NO BUFFER THAT GROWS: each array its OWN fixed SharedArrayBuffer of exactly n elements (never growable, never shared
+    // between two arrays) — and the plain default allocates no shared memory at all
+    const fixed = arrs(shared).every((a) => a.buffer instanceof SharedArrayBuffer && a.buffer.growable !== true && a.buffer.byteLength === a.length * a.BYTES_PER_ELEMENT && a.length === shared.n)
+      && new Set(arrs(shared).map((a) => a.buffer)).size === 6 && arrs(plain).every((a) => !(a.buffer instanceof SharedArrayBuffer));
+    ok(fixed, `six fixed shared buffers of ${shared.n} elements each, none growable; the plain default none shared`);
+    ok(X.bytesOf(shared) === X.BYTES_PER_THREAD * shared.n && X.BYTES_PER_THREAD === 29 && X.bytesOf(null) === 0, `the generation's bytes: ${X.bytesOf(shared)} = 29 × ${shared.n} (H 8, A 8, O 4, K 4, T 4, F 1)`);
   }
 
   console.log('⑦ PURE: the module requires nothing, reads no clock, no random, no process, no file');

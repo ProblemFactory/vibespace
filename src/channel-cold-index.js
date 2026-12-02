@@ -12,17 +12,25 @@
 // id read proves).
 // A MERGE never writes into the arrays it was handed: a landed segment makes NEW arrays (C1b takes the new generation by one
 // assignment); the old index stays whole for every reader of it.
+// THE ALLOCATOR (C1b's first commit, 主开发 r7298 (5) yes — additive): fromSegments and merge take `alloc(Ctor, n)`, plain arrays by
+// default (this suite's), SHARED ones in C1b's reader thread (`sharedAlloc`: the main thread reads the reader's generation without a
+// copy). A generation's buffers are SIZED ONCE (r7298 (4)): a fixed SharedArrayBuffer of exactly n elements, never a growable one.
 
 const SHADOWED = 1, DEAD = 2;
+const plainAlloc = (C, n) => new C(n);
+const sharedAlloc = (C, n) => new C(new SharedArrayBuffer(n * C.BYTES_PER_ELEMENT));
+/** The bytes a generation's arrays hold (H A O K T F: 29 a thread — the memo's m4). */
+const bytesOf = (ix) => (ix ? ix.H.byteLength + ix.A.byteLength + ix.O.byteLength + ix.K.byteLength + ix.T.byteLength + ix.F.byteLength : 0);
+const BYTES_PER_THREAD = 29;
 
 /** Build from parsed segments ({head, threads} of src/channel-cold-format.js parse, each with its file offsets) — or from the
  *  pure test's own rows. segs: [{ seg, rows, rowsAt, ends: [offset…, end] (the row lines' offsets in the file, rows + 1),
  *  prints: [], lastAts: [] }]. */
-function fromSegments(segs) {
+function fromSegments(segs, alloc = plainAlloc) {
   const list = segs.slice().sort((a, b) => a.seg - b.seg);
   for (let i = 1; i < list.length; i++) if (list[i].seg === list[i - 1].seg) throw new Error(`cold index: segment ${list[i].seg} twice`);
   const n = list.reduce((s, g) => s + g.rows, 0);
-  const H = new Float64Array(n), A = new Float64Array(n), O = new Uint32Array(n), F = new Uint8Array(n);
+  const H = alloc(Float64Array, n), A = alloc(Float64Array, n), O = alloc(Uint32Array, n), F = alloc(Uint8Array, n);
   const table = [];
   let ord = 0;
   for (const g of list) {
@@ -30,13 +38,13 @@ function fromSegments(segs) {
     table.push({ seg: g.seg, first: ord, rows: g.rows, end: g.ends[g.rows] });
     for (let i = 0; i < g.rows; i++, ord++) { H[ord] = g.prints[i]; A[ord] = g.lastAts[i]; O[ord] = g.ends[i]; }
   }
-  return derive({ H, A, O, F, table, n });
+  return derive({ H, A, O, F, table, n }, alloc);
 }
 
 // K (ords by print, ties by ord) and T (ords by lastAt descending, ties by ord); then the dead rule over K
-function derive(ix) {
+function derive(ix, alloc = plainAlloc) {
   const { H, A, F, n } = ix;
-  const K = new Uint32Array(n), T = new Uint32Array(n);
+  const K = alloc(Uint32Array, n), T = alloc(Uint32Array, n);
   for (let i = 0; i < n; i++) { K[i] = i; T[i] = i; }
   K.sort((a, b) => (H[a] - H[b]) || (a - b));
   T.sort((a, b) => (A[b] - A[a]) || (a - b));
@@ -113,14 +121,14 @@ function floorCount(ix, at) {
 
 /** MERGE one landed segment: NEW arrays, the old index untouched (C1b takes the generation by one assignment). A segment number at or
  *  below one already held is refused (a segment is written once, numbers only rise). F's bits are carried; the dead rule derived again. */
-function merge(ix, g) {
+function merge(ix, g, alloc = plainAlloc) {
   if (ix.table.length && g.seg <= ix.table[ix.table.length - 1].seg) throw new Error(`cold index: segment ${g.seg} is not above ${ix.table[ix.table.length - 1].seg}`);
   if (g.prints.length !== g.rows || g.lastAts.length !== g.rows || g.ends.length !== g.rows + 1) throw new Error(`cold index: segment ${g.seg}'s columns do not match its rows`);
   const n = ix.n + g.rows;
-  const H = new Float64Array(n), A = new Float64Array(n), O = new Uint32Array(n), F = new Uint8Array(n);
+  const H = alloc(Float64Array, n), A = alloc(Float64Array, n), O = alloc(Uint32Array, n), F = alloc(Uint8Array, n);
   H.set(ix.H); A.set(ix.A); O.set(ix.O); for (let i = 0; i < ix.n; i++) F[i] = ix.F[i] & SHADOWED;   // DEAD is derived again
   for (let i = 0; i < g.rows; i++) { H[ix.n + i] = g.prints[i]; A[ix.n + i] = g.lastAts[i]; O[ix.n + i] = g.ends[i]; }
-  return derive({ H, A, O, F, table: [...ix.table, { seg: g.seg, first: ix.n, rows: g.rows, end: g.ends[g.rows] }], n });
+  return derive({ H, A, O, F, table: [...ix.table, { seg: g.seg, first: ix.n, rows: g.rows, end: g.ends[g.rows] }], n }, alloc);
 }
 
 /** THE TAIL: what landed since the arrays' generation (the landing buffer's prints and the segments not yet merged) — looked at before
@@ -136,6 +144,6 @@ function segmentOf(parsed, printOf) {
   return { seg: h.seg, rows: h.rows, prints: parsed.threads.map((l) => printOf(h.acct, l.id)), lastAts: parsed.threads.map((l) => l.lastAt), ends };
 }
 
-const empty = () => fromSegments([]);
+const empty = (alloc) => fromSegments([], alloc);
 
-module.exports = { SHADOWED, DEAD, fromSegments, segmentOf, empty, lineAt, lookup, counts, shadow, pageCandidates, floorCount, merge, lookupWithTail, dropTail };
+module.exports = { SHADOWED, DEAD, plainAlloc, sharedAlloc, bytesOf, BYTES_PER_THREAD, fromSegments, segmentOf, empty, lineAt, lookup, counts, shadow, pageCandidates, floorCount, merge, lookupWithTail, dropTail };

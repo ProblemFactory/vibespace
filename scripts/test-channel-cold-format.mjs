@@ -195,6 +195,38 @@ try {
     ok(f1 === 'offset' && f2 === 'line', `(5) an offset a million bytes past its block: «${f1}»; RED (the release's order, in a copy): «${f2}»`);
   }
 
+  console.log('⑧ C1a\'s short round\'s smalls in C1b\'s first commit (主开发 r7266): the head\'s room at its boundary, a torn second sum, the row\'s number');
+  {
+    const why8 = (fn) => { try { fn(); return 'parsed'; } catch (e) { return e.reason || `(no reason: ${e.message})`; } };
+    // THE HEAD's ROOM: 358 bytes besides the id, every number at its widest — 153 bytes of id fit the 511, 154 do not
+    const id153 = 'a'.repeat(153), id154 = 'a'.repeat(154);
+    ok(F.widestHeadBytes('') === 358 && F.widestHeadBytes(id153) === 511 && F.widestHeadBytes(id154) === 512 && F.acctFits(id153) && !F.acctFits(id154),
+      `the widest head (2 048 rows, every block at its bound, 16-digit times, an owner, both sums): ${F.widestHeadBytes(id153)} bytes with a 153-byte id (fits the 511), ${F.widestHeadBytes(id154)} with 154 (refused)`);
+    // …measured as JSON WRITES it: an id of 152 characters with one quote in it is 153 bytes there (fits), with two is 154 (refused)
+    ok(F.acctFits('a'.repeat(151) + '"') && !F.acctFits('a'.repeat(150) + '""'), 'the id is measured as JSON writes it (a quote is two bytes there)');
+    const b153 = F.build([thread(0)], { ...O, acct: id153 }), p153 = F.parse(b153, { acct: id153 }, { sum });
+    ok(p153.head.acct === id153, `a segment of a 153-byte id builds and parses (${b153.length} bytes)`);
+    // THE WINDOW, said by a fact: a 154-byte id fits a SMALL segment's head — built and parsed — which is why the store decides an
+    // account ONCE by the widest head (acctFits), never by the segment at hand
+    const b154 = (() => { try { return F.build([thread(0)], { ...O, acct: id154 }); } catch { return null; } })();
+    ok(!!b154 && F.parse(b154, { acct: id154 }, { sum }).head.acct === id154 && !F.acctFits(id154), 'THE WINDOW: a 154-byte id fits one small segment\'s head (built and parsed) and is still refused for the account by the widest head');
+    // A TORN SECOND SUM FIELD: not forty hex → «head»; another forty hex → «sum»
+    const b = F.build(many(3), O), h = JSON.parse(headText(b));
+    const s1 = why8(() => F.parse(rehead(b, { bodySum: 'z'.repeat(40) }, { resum: false }), {}, { sum }));
+    const s2 = why8(() => F.parse(rehead(b, { bodySum: (h.bodySum[0] === '0' ? '1' : '0') + h.bodySum.slice(1) }, { resum: false }), {}, { sum }));
+    ok(s1 === 'head' && s2 === 'sum', `a torn bodySum field: not forty hex «${s1}»; another forty hex «${s2}»`);
+    // THE ROW's NUMBER EVERYWHERE: every build refusal of a thread names its row's number, never its id's text
+    const ID = 'made-up-id-' + 'q'.repeat(8);
+    const bads = [{ title: '' }, { lastAt: 0 }, { participants: 7 }, { vendorId: 7 }, { kind: 7 }, { app: 'yes' }, { title: 'x'.repeat(F.MAX_LINE) }, { title: 'Made-up ' + String.fromCharCode(0xd800) }];
+    const said = (x) => { try { F.build([thread(5), { ...thread(9), id: ID, ...x }], O); return null; } catch (e) { return e.message; } };
+    const msgs = bads.map(said), dup = (() => { try { F.build([{ ...thread(1), id: ID }, { ...thread(2), id: ID }], O); return null; } catch (e) { return e.message; } })();
+    ok(msgs.every((m) => m && /thread 1\b/.test(m) && !m.includes(ID)) && !!dup && /threads 0 and 1\b/.test(dup) && !dup.includes(ID),
+      `every build refusal names the row's number, never the id's text (${msgs.length + 1}: ${[...msgs, dup].map((m) => `«${String(m).replace(/^cold segment refused \(build\): /, '').slice(0, 40)}»`).join(' · ')})`);
+    const ROWID = anchored(SRC, "throw refused('build', `thread ${i} is not named (no title): only a named thread lands cold`);", "throw refused('build', `thread ${t.id} is not named (no title): only a named thread lands cold`);", 'the unnamed refusal');   // stale-pins: kept — the RED's copy writes the release's words back
+    const m2 = (() => { try { copy(ROWID, 'row-id').build([{ ...thread(9), id: ID, title: '' }], O); return null; } catch (e) { return e.message; } })();
+    ok(!!m2 && m2.includes(ID), `RED (the release's words, in a copy): the refusal quotes the id's text («${String(m2).slice(0, 80)}»)`);
+  }
+
   console.log('⑦ PURE: the module requires nothing, reads no clock, no random, no process, no file');
   {
     const code = SRC.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
