@@ -229,7 +229,10 @@ try {
     app._showAgentsDialog();
     for (let i = 0; i < 100; i++) {
       const row = document.querySelector('.acct-key-row[data-pooled="1"][data-id=${JSON.stringify(JSON.stringify(ids.pool)).slice(1, -1)}]');
-      if (row) {
+      // the row, and its members' usage cells FILLED (the page fills them from its own read of the usage after the dialog opens): the
+      // FACT waited for — the evaluator returned at the row alone and read the cells empty on a fast machine (the box, f01026478)
+      const filled = row && [...row.querySelectorAll('.acct-pool-mem-use .acct-usage-cell')].every((c) => !!c.innerHTML);
+      if (row && (filled || i === 99)) {
         row.scrollIntoView({ block: 'center' });
         const head = row.closest('.ob-backend') && row.closest('.ob-backend').querySelector('.acct-roster-head');
         return { text: row.textContent.replace(/\\s+/g, ' ').trim(), cells: [...row.querySelectorAll('.acct-pool-mem-use')].map((u) => ({ name: (u.querySelector('.acct-pool-mem-name') || {}).textContent, key: (u.querySelector('.acct-usage-cell') || { dataset: {} }).dataset.usageKey, drawn: !!(u.querySelector('.acct-usage-cell') || {}).innerHTML })),
