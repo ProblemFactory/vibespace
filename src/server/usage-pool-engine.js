@@ -3596,6 +3596,7 @@ function noteTurnEnd(session, rec = null) {
   // began live before the stall cannot carry its pins into the next live turn.
   if (recordIsLate(session, rec)) {
     noteLateFact(session, 'turn end', liveFactVerdict(session, rec));
+    { const sid = session && session._webuiId, p = sid ? _markProofs.get(sid) : null; if (p && p.sentAt) markProofEnded(sid, p, 'late-end'); }   // 主开发 r7378 (2): a SENT proof's turn that can no longer tell ends here (journal; its mark stays spent)
     session._turnWallSigs = []; session._turnWorkAfterSig = 0;
     session._turnLaneDefer = null; session._turnBannerLane = null;
     session._turnReadingSlot = null; session._turnWallRefile = null; session._turnWallRefuted = null; session._turnLedgerHeld = null; session._turnAsks = null;
@@ -4905,7 +4906,9 @@ const _markProofSaid = new Set();
 function markProofHeld(sid, now = Date.now()) {
   const p = _markProofs.get(sid);
   if (!p) return false;
-  const gone = !activeSessions.has(sid);
+  // 主开发 r7378 (2): ITS CONVERSATION's END, KNOWN — gone from the hub (the exit path deletes it), or REPLACED under the same id (a
+  // respawn: the process its turn ran in is gone, so that turn can tell nothing)
+  const live = activeSessions.get(sid), gone = !live || (p.sess && live !== p.sess);
   // 主开发 r7270: a proof the gate SENT was tried — held until its turn tells (markProofRan / markProofRefused), its bound counted from the
   // SENDING; an UNSENT one is held from its placing (its continue is due in 45 s)
   const bound = p.sentAt ? now - p.sentAt >= MARK_PROOF_SENT_HOLD_MS : now - p.at >= MARK_PROOF_HOLD_MS;
@@ -4914,7 +4917,7 @@ function markProofHeld(sid, now = Date.now()) {
 }
 // 主开发 r7182 (a) + (d): A PROOF OVER UNSENT — whoever notices first (its hold, its conversation gone, its gate) — GIVES ITS MARK BACK (the
 // mark may ask again) and, its «tries» said, says ONCE in the conversation that it was not tried and why, in plain words
-const MARK_PROOF_WHY = Object.freeze({ gone: 'its conversation is gone', 'not-delivered': 'its continue could not be delivered', expired: 'its turn did not start within its hold', 'sent-bound': 'its turn did not tell within two hours of its sending', moved: 'the conversation no longer lands on it', settled: 'a reading settled the mark first', pinned: 'pinned since', paying: 'a turn there could be paid for', 'other-limit': 'another limit of the member is spent' });
+const MARK_PROOF_WHY = Object.freeze({ 'late-end': 'its turn\'s end came as a late record, which tells nothing about now', gone: 'its conversation is gone', 'not-delivered': 'its continue could not be delivered', expired: 'its turn did not start within its hold', 'sent-bound': 'its turn did not tell within two hours of its sending', moved: 'the conversation no longer lands on it', settled: 'a reading settled the mark first', pinned: 'pinned since', paying: 'a turn there could be paid for', 'other-limit': 'another limit of the member is spent' });
 function markProofEnded(sid, p, why) {
   _markProofs.delete(sid);
   if (p && p.cause === 'press') { markTryEnded(sid, p, p.sentAt ? { kind: 'no-answer', why: why === 'gone' ? 'gone' : 'lost' } : { kind: 'not-run', why }); return; }
@@ -5009,7 +5012,7 @@ function markProofPlace(id, session, armWall, now = Date.now()) {
     try { ar.noteRecovered(id, 'the proof of a reset mark was not placed', { worked: false }); } catch { }
     return false;
   }
-  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, lanes: pm.lanes, family: pm.family, at: now };
+  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, lanes: pm.lanes, family: pm.family, at: now, sess: session };   // sess: 主开发 r7378 (2) — the process it was placed in
   _markProofs.set(id, mp); markProofSpend(mp.keys);
   console.log(`[pool] ${id}: ${pm.member}, marked reset by a person and unconfirmed, takes this conversation as its one proof — its own continue in ${MARK_PROOF_NEAR_MS / 1000} s`);
   markProofLine(session, mp, 'tries');
