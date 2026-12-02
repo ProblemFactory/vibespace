@@ -337,4 +337,54 @@ console.log('⑧ A COUNT RIDES A PACED WRITE (主开发 r7509 REQUIRED 6): durab
   ok(hp.effect.kind === 'readHold' && hpr.effect.kind === 'none', `a press on a held walk looks NOW (${hp.effect.kind}); RED CONTROL: a copy without it waits for the hold's own timer (${hpr.effect.kind})`, { hp: hp.effect, hpr: hpr.effect });
 }
 
+console.log('⑨ THE CURE ROUND\'s SMALLS (主开发 r7581): a counter lives until its end is written; a conversation\'s own pause is never shortened');
+{
+  // (1) THE COUNTER LIVES UNTIL THE END IS WRITTEN: the ladder's top marks the end on the counter; a kill before the end's own write
+  // reads the mark at the next head step and writes the end again — never four asks more from nought
+  const killRun = (M) => {
+    const st = stateOf('running'); st.convs = { c1: { still: 0, unread: 0, fails: 3 } };
+    const top = M.walkNext(st, { type: 'failed', at: 1000, n: 5, convId: 'c1', code: 'transport' }, ctx());
+    const back = M.readWalk(JSON.parse(JSON.stringify(top.state)));   // the record as a restart reads it: the end's own write never came
+    back.phase = 'running'; back.why = null; back.until = null; back.key = null;
+    const head = M.walkNext(back, { type: 'head', at: 1000, n: back.step.n, convId: 'c1', answer: { record: { at: 500, vendorId: 'v500' } } }, ctx(T + 10e3));
+    const done = M.walkNext(head.state, { type: 'endWritten', at: 1000, n: head.state.step.n, convId: 'c1', code: 'transport', afterCall: true }, ctx(T + 11e3));
+    return { top: top.effect.kind, kept: !!(top.state.convs.c1 && top.state.convs.c1.end), head: head.effect.kind === 'writeEnd' ? `writeEnd:${head.effect.code}` : head.effect.kind, after: Object.keys(done.state.convs) };
+  };
+  const kr = killRun(S);
+  ok(kr.top === 'writeEnd' && kr.kept && kr.head === 'writeEnd:transport' && kr.after.length === 0, `the ladder's top keeps the counter, its end marked, until the end's own write (${kr.kept}); after a kill the head step writes the end again, asking nothing (${kr.head}); endWritten drops it (${kr.after.length} left)`, kr);
+  const MKEEP = MUTE.load('src/walk-step.js', anchored(SRC, "    if (e0) { e0.end = { code: code || null, words: String(words || '').slice(0, 300) }; delete e0.until; }", '    if (e0) delete s.convs[c];', 'the counter dropped before the end is written'), 'counter-dropped');
+  const krr = killRun(MKEEP);
+  ok(!krr.kept && krr.head === 'call', `RED CONTROL: a copy that drops the counter with its end asks again after a kill (${krr.head}) — the ladder from nought; the leg above would go red`, krr);
+  const tm = stateOf('running'); tm.convs = { c1: { still: 0, unread: 0, fails: 0, end: { code: 'transport', words: 'w' } } };
+  const tidyKeeps = S.walkNext(tm, EVENTS['page(moved)'], ctx());
+  const MTIDY = MUTE.load('src/walk-step.js', anchored(SRC, ' && !e.end && !e.until) delete s.convs[c]; }', ') delete s.convs[c]; }', 'tidy forgets the mark'), 'tidy-forgets');
+  const tidyRed = MTIDY.walkNext(tm, EVENTS['page(moved)'], ctx());
+  ok(!!(tidyKeeps.state.convs.c1 && tidyKeeps.state.convs.c1.end) && !tidyRed.state.convs.c1, `tidy keeps an entry that carries an end mark (${!!tidyKeeps.state.convs.c1}); RED CONTROL: a tidy that forgets the mark drops it (${!!tidyRed.state.convs.c1})`, { keeps: tidyKeeps.state.convs, red: tidyRed.state.convs });
+  // (2) A LATE FAILURE INSIDE AN ACCOUNT's WAIT: the account's 15 s wait stands, and the conversation's own pause (30 min) still holds it
+  const ownRun = (M) => {
+    const st = stateOf('running'); Object.assign(st, { phase: 'wait', why: 'vault-locked', since: T - 1000, until: T + 15e3, key: null }); st.convs = { c1: { still: 0, unread: 0, fails: 2 } };
+    const late = M.walkNext(st, { type: 'failed', at: 1000, n: 5, convId: 'c1', code: 'transport', late: true }, ctx());
+    const after = M.readWalk(JSON.parse(JSON.stringify(late.state))); after.phase = 'running'; after.why = null; after.until = null;   // the account's wait ended
+    const head = M.walkNext(after, { type: 'head', at: 1000, n: after.step.n, convId: 'c1', answer: { record: { at: 500, vendorId: 'v500' } } }, ctx(T + 16e3));
+    return { kept: late.state.why, effect: head.effect.kind, why: head.state.why, until: head.state.until ? head.state.until - T : null };
+  };
+  const or = ownRun(S);
+  ok(or.kept === 'vault-locked' && or.effect === 'later' && or.why === 'failed' && or.until === 30 * 60e3, `a late failure inside the account's 15 s wait: the wait stands («${or.kept}»), and when it ends the conversation waits out its OWN pause (${Math.round((or.until || 0) / 60e3)} min) — never asked sooner`, or);
+  const MOWN = MUTE.load('src/walk-step.js', anchored(SRC, '    if (own > t) return out(s, setWait(s, t, \'failed\', Math.min(own - t, UNTIL_MAX_MS), c), true);\n', '', 'the own pause never read'), 'own-pause-unread');
+  const orr = ownRun(MOWN);
+  ok(orr.effect === 'call', `RED CONTROL: a copy that never reads the conversation's own pause asks it as soon as the account's wait ends (${orr.effect}) — the leg above would go red`, orr);
+  // (3) ONE CONVERSATION's PAUSE NEVER SHORTENS ANOTHER's: c2 paused 30 min, then c1's 1 min pause takes the walk's wait — c2 is not asked at 1 min
+  const twoRun = (M) => {
+    const st = stateOf('running'); st.convs = { c2: { still: 0, unread: 0, fails: 3, until: T + 30 * 60e3 } };
+    const c1 = M.walkNext(st, { type: 'failed', at: 1000, n: 5, convId: 'c1', code: 'transport' }, ctx());
+    const at61 = M.readWalk(JSON.parse(JSON.stringify(c1.state))); at61.phase = 'running'; at61.why = null; at61.until = null; at61.key = null; at61.step = { convId: 'c2', n: at61.step.n + 1 };
+    const head = M.walkNext(at61, { type: 'head', at: 1000, n: at61.step.n, convId: 'c2', answer: { record: { at: 500, vendorId: 'v500' } } }, ctx(T + 61e3));
+    return { c1wait: c1.state.until - T, effect: head.effect.kind, left: head.state.until ? head.state.until - (T + 61e3) : null };
+  };
+  const tr = twoRun(S);
+  ok(tr.c1wait === 60e3 && tr.effect === 'later' && tr.left === 30 * 60e3 - 61e3, `c1's 1 min pause replaced the walk's wait; at 61 s c2 is NOT asked — its own 30 min pause stands (${Math.round((tr.left || 0) / 1000)} s left)`, tr);
+  const trr = twoRun(MOWN);
+  ok(trr.effect === 'call', `RED CONTROL: without the conversation's own pause c2 is asked at 61 s (${trr.effect}) — the leg above would go red`, trr);
+}
+
 report();

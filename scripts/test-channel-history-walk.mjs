@@ -1032,6 +1032,33 @@ console.log("⑦e the round's cure (r7509): the late ladder, the doors' truth, a
   ok(klr.setup && klr.asked === 0, `RED CONTROL: a start that resumes nothing never asks it again (${klr.asked}) — the leg above would go red`, klr);
 }
 
+// ── ⑦f THE CURE ROUND's SMALLS (主开发 r7581 (4)): a call leaves only while the step that chose it is still the record's
+console.log("⑦f the cure round's smalls (r7581): the step that chose a call is still the record's when it leaves");
+{
+  // THE INTERLEAVE the reader could not rule out, PLACED by a stall: the step waits in its belt (the read mark set below the oldest
+  // record) while a late failure of the same conversation is applied by the one writer through the record's own door — the
+  // step's number moved on; the call must not leave
+  const interLeg = async (edits = null) => {
+    const W = await mkWorld({ spec: [['deep', 260]], edits });
+    await unsetRead(W, 'deep');   // an unset read mark: the step's belt (an index write) runs before its call
+    const realIx = W.eng.store.index.update;
+    let release = null, held = false;
+    W.eng.store.index.update = (fn, o) => { if (!held) { held = true; return new Promise((z) => { release = z; }).then(() => realIx(fn, o)); } return realIx(fn, o); };
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    { const t0 = Date.now(); while (!held && Date.now() - t0 < FACT_MS) await sleep(5); }
+    await W.eng.store.adapters.update(() => { const w0 = STEP.readWalk(W.rec().walk); W.rec().walk = STEP.walkNext(w0, { type: 'failed', at: w0.at, n: w0.step.n, convId: 'deep', code: 'transport', late: true }, { now: Date.now(), gapMs: 0 }).state; });
+    const o0 = W.world.older.length;
+    release();
+    { const t0 = Date.now(); while (!W.looks.length && Date.now() - t0 < FACT_MS) await sleep(5); }   // the chain's own next look: it ended
+    W.eng.store.index.update = realIx;
+    return { held, asked: W.world.older.length - o0, why: W.walk().waitingWhy, setup: W.setup };
+  };
+  const il = await interLeg();
+  ok(il.held && il.asked === 0 && il.why === 'failed', `a late failure applied while the step waited in its belt: the call never leaves (${il.asked} asked); the conversation's pause is said («${il.why}»)`, il);
+  const ilr = await interLeg([["    { const cur = WalkStep.readWalk(rec.walk); if (!cur || cur.foreign || Number(cur.at) !== Number(eff.at) || Number(cur.step && cur.step.n) !== Number(eff.n)) return { type: 'unwanted', ...base }; }\n", '']]);
+  ok(ilr.setup && ilr.asked === 1, `RED CONTROL: a step that does not read the record's step before its call asks beside the failure (${ilr.asked}) — the leg above would go red`, ilr);
+}
+
 clearInterval(keepAlive);
 for (const e of engines) { try { e.stop(); } catch { } }
 report();

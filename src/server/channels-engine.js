@@ -6181,7 +6181,8 @@ function create(deps = {}) {
   /** ONE STEP OF THE ONE WRITER: walkNext runs INSIDE the record's update (call-ordered with every other write of the record). Its
    *  write is AWAITED TO THE DISK when the step's state chooses a call or changes more than a count (WalkStep.mustLand — r7509
    *  REQUIRED 6, the ten lines' item 4); a count rides the paced write. `landed` false when an awaited write did not land (r7395
-   *  (1): no call then). A record of another shape is never written over (r7509 REQUIRED 3). */
+   *  (1): no call then). A record of another shape is never written over (r7509 REQUIRED 3). The awaited write goes through the
+   *  paced door and is promoted by landed() (the store writer's durable(): urgent, rank 0) — no paced debounce before a call. */
   async function walkApply(rec, event) {
     const w0 = WalkStep.readWalk(rec.walk);
     if (w0 && w0.foreign) { walkSayForeign(rec, w0); return null; }
@@ -6302,6 +6303,9 @@ function create(deps = {}) {
     // rule 19 again, right before the call (a person's scroll may have started this conversation's flight since the head read)
     const v = Drain.olderVerdict(olderMemOf(e, convId), now());
     if (v.act !== 'vendor') return { type: 'head', ...base, answer: v.act === 'join' ? { join: true, ms: Drain.OLDER_FLOOR_MS } : v.act === 'floor' ? { floor: v.retryAfterMs } : { exhausted: true } };
+    // 主开发 r7581 (4): THE STEP THAT CHOSE THIS CALL IS STILL THE RECORD's — an event applied meanwhile (a late failure, a stop, a
+    // new walk) moved the step's number on: the call is read as no longer wanted and never leaves
+    { const cur = WalkStep.readWalk(rec.walk); if (!cur || cur.foreign || Number(cur.at) !== Number(eff.at) || Number(cur.step && cur.step.n) !== Number(eff.n)) return { type: 'unwanted', ...base }; }
     let landedPage, timer = null;
     const flight = spendAs('walk', () => olderFlight(rec, e, convId, oldest ? { at: Number(oldest.at), vendorId: oldest.vendorId || null } : null, historyPageSize()), () => walkWanted(rec, e, convId));
     const late = new Promise((r) => { timer = setTimeout(() => r(null), Math.max(0, Number(walkFlightDeadlineMs) || 0)); if (timer.unref) timer.unref(); });
