@@ -585,9 +585,9 @@ await leg('⑫', async () => {
       const id = 'app-notes-' + tag; ds._store().apps[id] = { id, notify: 'on' };
       const dir = path.join(ds.logRoot, id, 'portal'); fs.mkdirSync(dir, { recursive: true });
       const l1 = JSON.stringify({ nid: 1, app: 'Made-up', summary: 'the first notice', at: 1 }) + '\n', l2 = JSON.stringify({ nid: 2, app: 'Made-up', summary: 'the second notice', at: 2 }) + '\n';
-      const file = path.join(dir, 'notify.jsonl'); fs.writeFileSync(file, l1 + l2);
+      const noteFile = path.join(dir, 'notify.jsonl'); fs.writeFileSync(noteFile, l1 + l2);
       const ro = fs.openSync, rr = fs.readSync, fds = new Set(); let k = 0;
-      fs.openSync = function (f, ...a) { const fd = ro.call(this, f, ...a); if (String(f) === file) fds.add(fd); return fd; };
+      fs.openSync = function (f, ...a) { const fd = ro.call(this, f, ...a); if (String(f) === noteFile) fds.add(fd); return fd; };
       fs.readSync = function (fd, b, off, len, pos, ...a) { if (fds.has(fd) && k < 2) { const c = k++ === 0 ? Math.min(Buffer.byteLength(l1), len) : 0; return c > 0 ? rr.call(this, fd, b, off, c, pos) : 0; } return rr.call(this, fd, b, off, len, pos, ...a); };
       let first; try { first = ds.notifications(id).notes.map((x) => x.nid); } finally { fs.openSync = ro; fs.readSync = rr; }
       return { first, second: ds.notifications(id).notes.map((x) => x.nid) };

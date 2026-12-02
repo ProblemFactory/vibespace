@@ -202,7 +202,7 @@ console.log('— ⑦ THE WIRING');
   const i = ss.indexOf('WF.primeWrapperCaps(BUFFERS_DIR, id, session.socketPath, { newWrapper: !!newWrapper })'), j = ss.indexOf("    const streamProto = capsOf(session.backend).streamProtocol;");
   const fnAt = ss.lastIndexOf('function setupSessionPty(', i);
   ok(i > 0 && j > i && fnAt > 0 && ss.indexOf('\nfunction ', fnAt + 10) > j && /if \(session\.mode === 'chat'\) \{ try \{ WF\.primeWrapperCaps/.test(ss), 'setupSessionPty primes a chat session\'s caps at its pty\'s birth, before its stream consumer is chosen');
-  ok(/function removeWrapperFiles\(BUFFERS_DIR, id\) \{\n  dropWrapperCaps\(id\);/.test(wf), 'removeWrapperFiles (every end path\'s one list) drops the copy');
+  ok(/function removeWrapperFiles\(BUFFERS_DIR, id(?:, \{ keepBuf = false \} = \{\})?\) \{\n  dropWrapperCaps\(id\);/.test(wf), 'removeWrapperFiles (every end path\'s one list) drops the copy');
   const cs = read('src/server/stdout/claude-stream-json.js'), wc = read('src/ws-create.js');
   ok(/if \(msg\.type === 'queue_changed' && Array\.isArray\(msg\.verbs\)\) \{ try \{ WF\.noteAdvertVerbs\(id, msg\.verbs\); \} catch \{ \} \}/.test(cs) && /const WF = require\('\.\.\/\.\.\/server\/wrapper-files\.js'\);/.test(cs),
     'the claude consumer hands every queue_changed carrying verbs to noteAdvertVerbs (r6410: the wrapper\'s own publication, after its side file)');

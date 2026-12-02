@@ -360,7 +360,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
         if (!byPerson) lost.push(k);
         audit({ keyId: k.id, subject: 'owner', verb: 'key.revoke', ok: true, by: byPerson ? ((tk && !tk.lost && tk.by) || (filed && filed.by) || 'user') : 'vault', note: byPerson ? SETTLED_NOTE : 'its value had left the vault' });
       }
-      log(`automation-keys.json: ${gone.length} key(s) revoked at the read — ${lost.length} whose values had left the vault${gone.length - lost.length - unknown.length > 0 ? `, ${gone.length - lost.length - unknown.length} a revoke taken while the list could not be read` : ''}${unknown.length ? `, ${unknown.length} not known (the audit's takes not read whole: ${unknown.map((k) => k.name).join(', ')})` : ''}`);
+      log(`automation-keys.json: ${gone.length} key(s) revoked at the read — ${lost.length} whose values had left the vault${gone.length - lost.length - unknown.length > 0 ? `, ${gone.length - lost.length - unknown.length} a revoke taken while the list could not be read` : ''}${unknown.length ? `, ${unknown.length} not known (the audit's takes not read whole)` : ''}`);
       // (3): a value lost another way (no person's revoke): said ONCE to the person, the count and the names (scripts stop working)
       if (lost.length && attention && typeof attention.keysRevoked === 'function') { try { attention.keysRevoked({ names: lost.map((k) => k.name) }); } catch (e2) { log(`the notice of ${lost.length} revoked key(s) was not filed (${(e2 && e2.message) || e2})`); } }
     };

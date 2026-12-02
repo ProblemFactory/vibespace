@@ -121,7 +121,7 @@ async function dies(tag, { wrapper = WRAPPER, takenIn = false } = {}) {
   const cli = killCli(w);
   await Promise.race([w.exited, sleep(8000)]);
   const before = { buf: fs.existsSync(w.buf), meta: fs.existsSync(path.join(c.buffers, w.hubId + '.json')) };
-  WF.removeWrapperFiles(c.buffers, w.hubId);   // THE HUB's EXIT TEARDOWN (src/server/session-stdout.js:428 calls exactly this)
+  WF.removeWrapperFiles(c.buffers, w.hubId);   // THE HUB's EXIT TEARDOWN (src/server/session-stdout.js calls this; r7308: with keepBuf only when its tail was not read whole)
   await until(() => !fs.existsSync(w.buf), 3000);   // by order: the buffer gone (its other kinds go off the loop)
   return { c, w, MS, handed, cli, before, after: { buf: fs.existsSync(w.buf), handedDir: fs.existsSync(path.join(c.buffers, 'handed')) }, exited: w.child.exitCode !== null || w.child.signalCode !== null };
 }
@@ -142,7 +142,7 @@ ok(J(said1t.map((r) => [r.state, r.msg_ids])) === J([['landed', [S1t.MS]]]) && r
 say('② THE EXIT TEARDOWN removes the wrapper\'s files — the conversation\'s record stays');
 WD.section('②');
 const STDOUT_SRC = fs.readFileSync(path.join(ROOT, 'src/server/session-stdout.js'), 'utf8');
-ok(S1.before.buf && !S1.after.buf && S1.after.handedDir && !!rec1 && !WF.WRAPPER_FILE_KINDS.includes('handed') && STDOUT_SRC.includes("require('./wrapper-files.js').removeWrapperFiles(BUFFERS_DIR, id);"),
+ok(S1.before.buf && !S1.after.buf && S1.after.handedDir && !!rec1 && !WF.WRAPPER_FILE_KINDS.includes('handed') && STDOUT_SRC.includes("require('./wrapper-files.js').removeWrapperFiles(BUFFERS_DIR, id, { keepBuf: !!tailUnread });"),
   'the teardown (the tree\'s own removeWrapperFiles, what session-stdout\'s exit calls) took the buffer — the record under handed/ is no wrapper file kind and survived', { before: S1.before, after: S1.after });
 
 say('③ THE STOPPED VIEW — the first place the person looks');

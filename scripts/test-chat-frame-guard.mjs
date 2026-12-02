@@ -364,7 +364,7 @@ setInterval(() => {}, 1e3);
     `the age sweep's pattern is THE ONE LIST's — every kind matches, <id>.receipts among them (${kinds.join(', ') || 'no list'} · ${WF.AGED_WRAPPER_FILE})`);
   ok(!/\/\^\(\.\+\)\\\.\(buf\|/.test(sv) && !/AGED_WRAPPER_FILE = \//.test(wfSrc), 'no sweep spells a pattern of its own (server.js reads the list\'s; wrapper-files builds it from the list)');
   const endPaths = [['src/ws-handler.js', 'data.sessionId'], ['src/server/session-stdout.js', 'id'], ['src/server/boot-restore.js', 'id']];
-  const ownList = endPaths.filter(([f, v]) => { const t = fs.readFileSync(path.join(REPO, f), 'utf8'); return !t.includes(`removeWrapperFiles(BUFFERS_DIR, ${v});`) || /\b(unlink|unlinkSync|rm|rmSync)\(path\.join\(BUFFERS_DIR, [\w.]+ \+ '\.(buf|json|receipts|img)'\)/.test(t); }).map(([f]) => f);
+  const ownList = endPaths.filter(([f, v]) => { const t = fs.readFileSync(path.join(REPO, f), 'utf8'); return !(t.includes(`removeWrapperFiles(BUFFERS_DIR, ${v});`) || t.includes(`removeWrapperFiles(BUFFERS_DIR, ${v}, { keepBuf: `)) || /\b(unlink|unlinkSync|rm|rmSync)\(path\.join\(BUFFERS_DIR, [\w.]+ \+ '\.(buf|json|receipts|img)'\)/.test(t); }).map(([f]) => f);
   ok(!ownList.length, `every end path removes THE ONE LIST and spells none of its own — the kill (ws-handler endSession), the exit teardown (session-stdout), a duplicate retired at boot (boot-restore retireDuplicate) (off: ${ownList.join(', ') || 'none'})`);
   {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cfg-wf-'));

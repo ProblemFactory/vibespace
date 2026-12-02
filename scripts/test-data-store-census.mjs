@@ -509,7 +509,8 @@ const DELETION_CALLS = Object.freeze({
   'src/server/window-targets-engine.js': 1, 'src/server/wrapper-files.js': 6, 'src/server/writes-lost.js': 2,   /* B-574d (lane nl-journals): + the off-loop write's temp removed on a failed write; + the exit's removal of a write's temp still in flight */ 'src/signin-witness-worker.js': 2,
   'src/signin-witness.js': 2, 'src/spawn/ssh.js': 1, 'src/ssh-key.js': 1, 'src/store-hold.js': 6,
   'src/store-read-hold.js': 9, /* lane lg-store-writes, the first landing r3691: +3 — landFirst's removals of its temp (a link that failed, a second name, the set-aside) */ 'src/store-writer-worker.js': 6, 'src/store-writer.js': 2, 'src/task-groups.js': 2,
-  'src/transcript-service.js': 3, 'src/usage-cache-write.js': 1, 'src/usage-hold-road.js': 1, 'src/usage-ledger-dedup.js': 4,
+  'src/remote-fs.js': 1, /* r7308 (lane card-door-in-chat): a Windows fetch's own local copy removed when its bytes were not read whole */
+  'src/transcript-service.js': 4, /* r7308: + the rescue's temp removed when the stream did not carry the whole file */ 'src/usage-cache-write.js': 1, 'src/usage-hold-road.js': 1, 'src/usage-ledger-dedup.js': 4,
   'src/user-todos.js': 1, 'src/vnc.js': 1, 'src/webdav.js': 7, 'src/ws-create.js': 2,
   'src/ws-handler.js': 5,   /* lane hub-loop-stalls unit 2 of (g), follow (主开发 r6695 (6)): + a Stop of a survivor listed while its files were read removes its OWN wrapper files (the id its record names) — THE ONE LIST (wrapper-files.js), as the kill's own call */
 });

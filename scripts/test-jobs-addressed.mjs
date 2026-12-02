@@ -1118,6 +1118,7 @@ for (const [n, plant] of MUT.slice(0, 4)) ok((plant.jobs || plant.routes || plan
   const untilLeg = (JM, tag) => {
     const m = new JM({ dataDir: path.join(tmp, 'jobs-short-' + tag), broadcast() { }, log() { }, notifyUser() { return { ok: true }; },
       deliverToConversation: async () => ({ ok: true, lane: 'message', peerName: 'x' }), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true });
+    m.init(); for (const t of m._timers || []) clearInterval(t);   // ready, its timers off (as the suite's other engines)
     const j = mkJob(m, { kind: 'task', name: 'drv-until-short-' + tag }), r = run0(j); j.untilOutput = 'READY';
     const ud = path.join(tmp, 'until-short-' + tag); fs.mkdirSync(ud, { recursive: true });
     const logF = path.join(ud, 'current.log'); fs.writeFileSync(logF, 'boot\nREADY\n');

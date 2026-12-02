@@ -41,7 +41,7 @@ function fakeDevice(store) {
       const rel = p.split('/ctx-remote/')[1];
       const f = store.get(rel);
       if (!f) throw new Error('missing');
-      return { data: f.data.slice(start, start + len) };
+      return { size: f.data.length, data: f.data.slice(start, start + len), counted: true };   // r7308: as today's client answers (the file's size, the count read)
     },
   };
 }
