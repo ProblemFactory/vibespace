@@ -1469,9 +1469,16 @@ console.log('§WALK the earlier-messages walk: a person\'s press starts it — n
   const ENGS = engineSource(REPO);
   const j = judge(ENGS);
   ok(JSON.stringify(j) === JSON.stringify(want), 'the walk\'s vendor road (olderFlight → e.adapter.older) is reached only from the person\'s scroll and the walk\'s call; the call only as the effect the pump performs; the walk\'s one writer (walkNext) only from the pump\'s own step; the pump only from the person\'s two doors, the start\'s resume of a PERSON\'s record, its own next look and its own call\'s late failure', JSON.stringify(j));
-  { const st = read('src/walk-step.js').split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*\*)/.test(l)).join('\n');
-    const named = ['require(', 'fetch(', 'adapter', 'olderFlight', 'http', 'older('].filter((w) => st.includes(w));
-    ok(named.length === 0, `the walk's one writer (src/walk-step.js) names no adapter and builds no request: none of ${['require(', 'fetch(', 'adapter', 'olderFlight', 'http', 'older('].join(' ')} in its code (${named.join(', ') || 'none'})`, named); }
+  { const WORDS = ['require(', 'fetch(', 'adapter', 'olderFlight', 'http', 'older('];
+    const namedOf = (src) => { const st = src.split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*\*)/.test(l)).join('\n'); return WORDS.filter((w) => st.includes(w)); };
+    const WS_SRC = read('src/walk-step.js');
+    const named = namedOf(WS_SRC);
+    ok(named.length === 0, `the walk's one writer (src/walk-step.js) names no adapter and builds no request: none of ${WORDS.join(' ')} in its code (${named.join(', ') || 'none'})`, named);
+    // 主开发 r7509 (the round's SHOULD): the word list's CONTROL — a planted require and a planted vendor call in a copy are both caught,
+    // the same words in a comment are not (the «fetch» inside «fetched» trap)
+    const planted = WS_SRC.replace("const NONE = Object.freeze({ kind: 'none' });", "const NONE = Object.freeze({ kind: 'none' });\nconst https = require('node:https');\nconst ask = (e, c) => e.adapter.older(c);");
+    const pn = namedOf(planted);
+    ok(planted !== WS_SRC && pn.includes('require(') && pn.includes('older(') && pn.includes('adapter') && pn.includes('http') && namedOf(WS_SRC + '\n// fetched by the engine; require( and older( in a comment\n').length === 0, `CONTROL: a copy of the one writer with a planted require and a planted vendor call is caught (${pn.join(', ')}); the same words in a comment are not`, pn); }
   const rc = read('src/routes/channels.js');
   const doors = (rc.match(/engine\(\)\.walk(?:Start|Stop)\(/g) || []).length;
   const guarded = (rc.match(/if \(refuseAgentBearer\(req, res, WALK_IS_OWNERS\)\) return; readerAnswer\(res, await engine\(\)\.walk(?:Start|Stop)\(/g) || []).length;

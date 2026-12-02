@@ -14,8 +14,12 @@
  *            stopped (the person's stop) | done (every conversation of the scope ended)
  *   counts   done, all, failed (the conversations a failure or a refusal ended), fetched, oldestAt
  *   ladders  signIn (expired sign-ins in a row), saves (pages in a row this computer could not save)
- *   convs    { [convId]: {still, unread, fails} } — only while non-zero, at most BOUNDS.convsMax at once: past it the walk
+ *   convs    { [convId]: {still, unread, fails, end?} } (end: a late failure's end, marked for the next head step) — only while non-zero, at most BOUNDS.convsMax at once: past it the walk
  *            ENDS by «counters-full», said (a counter is never dropped in silence)
+ *
+ * A RECORD OF ANOTHER SHAPE (主开发 r7509 REQUIRED 3: a later version met after a roll-back, an unknown phase, a field that is no
+ * object) is HELD IN PLACE: readWalk names it `foreign` (its why «record-unknown»), walkNext writes nothing over it, the
+ * person's doors refuse by name. Only U1's older shape, KNOWN BY ITS OWN FIELDS, is mapped.
  *
  * EVENTS: press / stop (the person's), look / restart (the loop's), and the answers of the effects — hold, queue, head, page,
  * slow (a page's save past its deadline), failed (`late`: a flight that failed AFTER its deadline — the same failure road),
@@ -49,11 +53,30 @@ const HOLD_WHYS = Object.freeze(['not-supported', 'disabled', 'bounds', 'index-h
 /** The account's waits: a page that comes meanwhile (a step already out) never lifts them before their end. */
 const ACCOUNT_WAITS = Object.freeze(['vendor-limit', 'sign-in', 'not-saved', 'vault-locked', 'account-changed']);
 const NONE = Object.freeze({ kind: 'none' });
+/** The why of a record of another shape, held in place (r7509 REQUIRED 3). */
+const FOREIGN_WHY = 'record-unknown';
 
 const num = (x, d = 0) => (x !== null && x !== undefined && x !== '' && Number.isFinite(Number(x)) ? Number(x) : d);
 const isLive = (s) => !!s && LIVE.includes(s.phase);
 const inScope = (s, c) => s.scope === 'account' || (s.scope && Array.isArray(s.scope.convs) && s.scope.convs.includes(String(c)));
 const clone = (s) => (s ? JSON.parse(JSON.stringify(s)) : s);
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const scopeKnown = (sc) => sc === 'account' || (isObj(sc) && Array.isArray(sc.convs));
+const countish = (x) => x === undefined || x === null || Number.isFinite(Number(x));
+/** U1's older shape, KNOWN BY ITS OWN FIELDS: no version, a boolean `on`, a scope, its counts object — and none of v2's own. */
+const olderShape = (w) => w.v === undefined && typeof w.on === 'boolean' && scopeKnown(w.scope) && isObj(w.convs) && ['done', 'all', 'failed'].every((k) => countish(w.convs[k]))
+  && w.phase === undefined && w.counts === undefined && w.step === undefined;
+/** The v2 shape: its version, a known phase, a scope, its counts — and every object field an object. */
+const v2Shape = (w) => w.v === V && PHASES.includes(w.phase) && scopeKnown(w.scope) && isObj(w.counts)
+  && ['convs', 'step', 'limit', 'facts'].every((k) => w[k] === undefined || w[k] === null || isObj(w[k]));
+/** A record of another shape: held in place, its why said; never live, never written over. */
+function foreignOf(w) {
+  const seen = isObj(w) ? `v ${JSON.stringify(w.v === undefined ? null : w.v)}, phase ${JSON.stringify(w.phase === undefined ? null : w.phase)}` : Array.isArray(w) ? 'a list' : `a ${typeof w}`;
+  return {
+    v: V, foreign: true, seen, on: false, by: null, at: null, scope: 'account', phase: 'hold', why: FOREIGN_WHY, since: null, until: null, key: null, facts: null,
+    limit: null, doneAt: null, endedAt: null, counts: { done: 0, all: 0, failed: 0, fetched: 0, oldestAt: null }, signIn: 0, saves: 0, convs: {}, step: { convId: null, n: 0 },
+  };
+}
 
 function scopeOf(w) {
   return w && w.scope === 'account' ? 'account' : { convs: Array.isArray(w && w.scope && w.scope.convs) ? w.scope.convs.map(String).slice(-BOUNDS.scopeMax) : [] };
@@ -68,11 +91,13 @@ function fresh(t, by, scope, prev) {
   };
 }
 
-/** THE READER: the record's walk in the v2 shape, or null. U1's older shape (no `v`) is read once — on: true reads as running
- *  (its wait word is said again by the next look), a limit as ended, doneAt as done, anything else as stopped; its counts are
- *  carried, its ladders start at zero. The writer writes only v: 2. */
+/** THE READER: the record's walk in the v2 shape, or null (no walk). U1's older shape (known by its own fields) is read once —
+ *  on: true reads as running (its wait word is said again by the next look), a limit as ended, doneAt as done, anything else as
+ *  stopped; its counts are carried, its ladders start at zero. ANY OTHER SHAPE is `foreign` (r7509 REQUIRED 3): held in place.
+ *  The writer writes only v: 2. */
 function readWalk(w) {
-  if (!w || typeof w !== 'object') return null;
+  if (w === undefined || w === null) return null;
+  if (!isObj(w) || !(v2Shape(w) || olderShape(w))) return foreignOf(w);
   const v2 = w.v === V;
   const c = v2 ? (w.counts || {}) : { done: w.convs && w.convs.done, all: w.convs && w.convs.all, failed: w.convs && w.convs.failed, fetched: w.fetched, oldestAt: w.oldestAt };
   let phase;
@@ -86,7 +111,8 @@ function readWalk(w) {
   if (v2 && w.convs && typeof w.convs === 'object') {
     for (const [id, x] of Object.entries(w.convs)) {
       const e = { still: num(x && x.still), unread: num(x && x.unread), fails: num(x && x.fails) };
-      if (e.still || e.unread || e.fails) convs[id] = e;
+      if (isObj(x && x.end)) e.end = { code: String(x.end.code || 'vendor-error').slice(0, 40), words: String(x.end.words || '').slice(0, 300) };   // a late failure's end, marked (r7509)
+      if (e.still || e.unread || e.fails || e.end) convs[id] = e;
     }
   }
   return {
@@ -133,6 +159,7 @@ function walkNext(s0, ev, ctx = {}) {
   const gap = Math.max(0, num(ctx.gapMs, BOUNDS.holdMs));
   const e = ev && typeof ev === 'object' ? ev : {};
   const s = clone(s0) || null;
+  if (s && s.foreign) return { state: null, effect: NONE, say: false, log: null, refused: { code: FOREIGN_WHY, words: `this account's walk record is of a shape this version does not read (${s.seen}) — it is kept as it is, and nothing is fetched` } };   // r7509 REQUIRED 3: never written over
   const out = (state, effect, say = false, log = null) => ({ state, effect: effect || NONE, say: !!say, log });
   const end = (state, code, words) => out(state, setEnded(state, t, code, words), true);
   const over = (state) => end(state, 'counters-full', `more than ${BOUNDS.convsMax} conversations carry a pending count at once — the walk ended there; fetching again starts it anew`);
@@ -149,6 +176,7 @@ function walkNext(s0, ev, ctx = {}) {
     if (!conv) s.scope = 'account';
     else if (s.scope !== 'account') s.scope = { convs: [...new Set([...s.scope.convs, conv])].slice(-BOUNDS.scopeMax) };
     if (s.phase === 'wait' && s.key) { setRunning(s); return out(s, { kind: 'later', ms: gap }, true); }   // a press lifts ONE conversation's pause, never an account wait
+    if (s.phase === 'hold') return out(s, { kind: 'readHold' }, true);   // r7509 REQUIRED 5: a press on a HELD walk looks now (a hold is woken by a fact or a press)
     return out(s, NONE, true);   // the walk goes on at its own pace: a second press keeps the gap between steps
   }
   if (e.type === 'stop') {
@@ -209,6 +237,8 @@ function walkNext(s0, ev, ctx = {}) {
   if (e.type === 'head') {
     if (stale(e)) return goOn();
     const c = String(e.convId), a = e.answer || {};
+    const mark = s.convs[c] && s.convs[c].end;   // r7509 REQUIRED 2: a late failure's end, marked — written now, nothing asked
+    if (mark) { delete s.convs[c]; return out(s, { kind: 'writeEnd', convId: c, code: mark.code, words: mark.words, afterCall: true, at: s.at, n: s.step.n }, true); }
     if (a.join) return out(s, setWait(s, t, 'page-landing', Math.max(1000, num(a.ms, BOUNDS.holdMs))), true);   // a page of it is still landing: no second request
     if (a.floor) return out(s, { kind: 'later', ms: Math.max(250, num(a.floor)) });
     if (a.exhausted) return out(s, { kind: 'writeEnd', convId: c, code: null, words: null, afterCall: false, at: s.at, n: s.step.n });
@@ -274,7 +304,16 @@ function walkNext(s0, ev, ctx = {}) {
     if (code === 'vault-locked' || code === 'account-changed') return out(s, setWait(s, t, code, BOUNDS.holdMs), true);
     if (!c || !inScope(s, c)) return e.late ? out(s, NONE) : goOn();
     const cv = convEntry(s, c); if (!cv) return over(s);
-    if (e.late) { cv.fails += 1; return out(s, NONE, true); }   // counted: the conversation's next step meets it live
+    if (e.late) {
+      // r7509 REQUIRED 2: a failure that settles AFTER the flight's deadline takes the SAME ladder. It comes from outside the chain
+      // (a step may be in flight), so its END is MARKED on the counter and the conversation's next head step writes it, asking
+      // nothing; its pause is set; the step's number moves on (an answer still in flight of it is read as stale)
+      s.step = { convId: c, n: s.step.n + 1 };
+      cv.fails += 1;
+      if (code === 'forbidden' || code === 'not-found' || cv.fails > PAUSES.length) { cv.end = { code, words }; return out(s, { kind: 'later', ms: 0 }, true); }
+      if (s.phase === 'hold' || accountWaitAhead(s, t)) return out(s, NONE, true);   // counted; a hold or the account's own wait stands (it is longer)
+      return out(s, setWait(s, t, 'failed', PAUSES[cv.fails - 1], c), true);
+    }
     if (code === 'forbidden' || code === 'not-found') { delete s.convs[c]; return out(s, { kind: 'writeEnd', convId: c, code, words, afterCall: true, at: s.at, n: s.step.n }, true); }
     cv.fails += 1;
     if (cv.fails > PAUSES.length) { delete s.convs[c]; return out(s, { kind: 'writeEnd', convId: c, code, words, afterCall: true, at: s.at, n: s.step.n }, true); }
@@ -306,7 +345,20 @@ function viewOf(s) {
     waitingSince: waits ? (num(s.since) || null) : null, waitingWhy: waits ? (s.why || null) : null, waitingUntil: s.phase === 'wait' ? (num(s.until) || null) : null,
     waitingFacts: f ? { free: num(f.free) || null, floor: num(f.floor) || null, unread: !!f.unread, bounded: !!f.bounded } : null,
     limit: s.limit ? { code: s.limit.code, words: s.limit.words, at: s.limit.at } : null, doneAt: num(s.doneAt) || null, endedAt: num(s.endedAt) || null,
+    foreign: !!s.foreign,
   };
 }
 
-module.exports = { walkNext, readWalk, viewOf, fresh, V, PHASES, LIVE, BOUNDS, UNTIL_MAX_MS, HOLD_WHYS, ACCOUNT_WAITS };
+/** r7509 REQUIRED 6 (the ten lines' item 4): which writes of a step are DURABLE (awaited to the disk) — a state that chooses a CALL
+ *  (the landed law, unchanged), and a change of more than a count: the walk's identity, its phase and why (since, until, key,
+ *  facts), its ends, its ladders, a conversation's counter. The counts and the step's own number ride a PACED write. */
+const LAND_KEYS = Object.freeze(['v', 'on', 'by', 'at', 'scope', 'phase', 'why', 'since', 'until', 'key', 'facts', 'limit', 'doneAt', 'endedAt', 'signIn', 'saves', 'convs']);
+function mustLand(before, after, effect) {
+  if (!after) return false;
+  if (effect && effect.kind === 'call') return true;
+  if (!before) return true;
+  const j = (x) => JSON.stringify(x === undefined ? null : x);
+  return LAND_KEYS.some((k) => j(before[k]) !== j(after[k]));
+}
+
+module.exports = { walkNext, readWalk, viewOf, fresh, mustLand, V, PHASES, LIVE, BOUNDS, UNTIL_MAX_MS, HOLD_WHYS, ACCOUNT_WAITS, FOREIGN_WHY, LAND_KEYS };

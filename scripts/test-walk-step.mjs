@@ -19,6 +19,7 @@ const SRC = fs.readFileSync(path.join(REPO, 'src/walk-step.js'), 'utf-8');
 const MUTE = mutantCopies('walk-step', REPO);
 const T = 1_800_000_000_000, GAP = 4000;
 const ctx = (now = T) => ({ now, gapMs: GAP });
+const NONE_EFF = { kind: 'none' };
 
 /** A state of each phase, stepping conversation c1 at step 5 of the walk that started at 1000. */
 function stateOf(phase, extra = {}) {
@@ -59,6 +60,7 @@ const EVENTS = {
   'failed(missing-scope)': { type: 'failed', ...A, code: 'missing-scope' },
   'failed(auth-expired)': { type: 'failed', ...A, code: 'auth-expired' },
   'failed(older-not-saved)': { type: 'failed', ...A, code: 'older-not-saved' },
+  'failed(late)': { type: 'failed', ...A, code: 'transport', late: true },   // r7509 REQUIRED 2: a failure after the flight's deadline
   unwanted: { type: 'unwanted', ...A },
   endWritten: { type: 'endWritten', ...A, code: null, afterCall: true },
   saveFailed: { type: 'saveFailed', words: 'EIO' },
@@ -66,8 +68,8 @@ const EVENTS = {
 };
 // THE TABLE: the phase and the effect each live phase answers each event with (a live phase P = running | wait | hold)
 const LIVE_ROW = (P) => ({
-  'press(account)': P === 'wait' ? 'running/later' : `${P}/none`,   // a press lifts ONE conversation's pause (the wait's key), never an account wait
-  'press(c3)': P === 'wait' ? 'running/later' : `${P}/none`,
+  'press(account)': P === 'wait' ? 'running/later' : P === 'hold' ? 'hold/readHold' : `${P}/none`,   // a press lifts ONE conversation's pause (the wait's key), never an account wait; a held walk looks NOW (r7509 REQUIRED 5)
+  'press(c3)': P === 'wait' ? 'running/later' : P === 'hold' ? 'hold/readHold' : `${P}/none`,
   'stop(account)': 'stopped/cancel',
   'stop(c2)': `${P}/none`,
   look: P === 'wait' ? 'wait/later' : `${P}/readHold`,
@@ -92,6 +94,7 @@ const LIVE_ROW = (P) => ({
   'failed(missing-scope)': 'ended/cancel',
   'failed(auth-expired)': 'wait/later',
   'failed(older-not-saved)': 'wait/later',
+  'failed(late)': P === 'hold' ? 'hold/none' : 'wait/later',   // the same ladder's pause; a hold stands (counted)
   unwanted: `${P}/later`,   // the next look's hold says which door — never a hold read at once (a door the hold did not see would spin)
   endWritten: `${P}/later`,
   saveFailed: 'wait/later',
@@ -100,6 +103,20 @@ const LIVE_ROW = (P) => ({
 const DEAD_ROW = (P) => Object.fromEntries(Object.keys(EVENTS).map((k) => [k, k.startsWith('press') ? 'running/readHold' : `${P}/none`]));
 
 console.log('① THE EXHAUSTIVE LEG: every phase by every event against the table — and every answer a valid state');
+/** The table read against a module (the tree's, or a red copy): the cells whose phase or effect is not the table's. */
+const tableWrong = (M) => {
+  const out = [];
+  for (const P of S.PHASES) {
+    const row = S.LIVE.includes(P) ? LIVE_ROW(P) : DEAD_ROW(P);
+    for (const [name, ev] of Object.entries(EVENTS)) {
+      let r = null;
+      try { r = M.walkNext(stateOf(P), ev, ctx()); } catch { r = null; }
+      const got = r ? `${r.state ? r.state.phase : 'null'}/${r.effect.kind}` : 'threw';
+      if (got !== row[name]) out.push(`${P} × ${name}: ${got} (wanted ${row[name]})`);
+    }
+  }
+  return out;
+};
 {
   const wrong = [], invalid = [];
   for (const P of S.PHASES) {
@@ -131,6 +148,9 @@ console.log('① THE EXHAUSTIVE LEG: every phase by every event against the tabl
   const M = MUTE.load('src/walk-step.js', anchored(SRC, "  const goOn = () => out(s, { kind: 'later', ms: gap });", "  const goOn = () => out(s, NONE);", 'stale answers stop the walk'), 'stale-stops');
   const r = M.walkNext(stateOf('running'), EVENTS['head(stale)'], ctx());
   ok(r.effect.kind === 'none', `RED CONTROL: a step whose stale answer says «none» leaves the walk with no next look (${r.effect.kind}) — the table above would go red`, r.effect);
+  // the round's SHOULD (r7509): the WHOLE table read against the copy, not one cell
+  const tw = tableWrong(M);
+  ok(tableWrong(S).length === 0 && tw.length >= 3, `RED CONTROL: the whole table read against that copy finds ${tw.length} wrong cells (the tree's: ${tableWrong(S).length})`, tw.slice(0, 6));
 }
 
 console.log('② A WAIT READ FROM THE RECORD IS BOUNDED (r7395 (2)): held at the walk\'s own longest step, said once; an end in the past looks now, once');
@@ -167,7 +187,8 @@ console.log('④ THE ROUND\'s ITEMS: a late failure, stale answers, the gap kept
   const late = S.walkNext(s, { type: 'failed', at: 1000, n: 5, convId: 'c1', code: 'rate-limited', detail: { retryAfterSec: 120 }, late: true }, ctx());
   ok(late.state.phase === 'wait' && late.state.why === 'vendor-limit' && late.state.until === T + 120e3, `a late rate limit of an earlier step: the account WAITS the vendor's 120 s («${late.state.why}»)`, late.state);
   const lateC = S.walkNext(s, { type: 'failed', at: 1000, n: 5, convId: 'c1', code: 'transport', late: true }, ctx());
-  ok(lateC.state.convs.c1 && lateC.state.convs.c1.fails === 1 && lateC.effect.kind === 'none', 'a late failure of one conversation is COUNTED on its own counter (its next step meets it live); the step in flight is not disturbed', lateC.state.convs);
+  ok(!!lateC.state.convs.c1 && lateC.state.convs.c1.fails === 1 && lateC.state.phase === 'wait' && lateC.state.why === 'failed' && lateC.state.key === 'c1' && lateC.state.until === T + 60e3 && lateC.state.step.convId === 'c1' && lateC.state.step.n === 8 && lateC.effect.kind === 'later',
+    'a late failure of one conversation is COUNTED and takes the SAME ladder (主开发 r7509 REQUIRED 2): its pause set (1 min), the step\'s number moved on — the answer still in flight is read as stale', { convs: lateC.state.convs, phase: lateC.state.phase, key: lateC.state.key, step: lateC.state.step });
   const ML = MUTE.load('src/walk-step.js', anchored(SRC, "    if (e.late ? num(e.at) !== num(s.at) : stale(e)) return e.late ? out(s, NONE) : goOn();", '    if (stale(e)) return goOn();', 'late failures read as stale'), 'late-swallowed');
   const ml = ML.walkNext(s, { type: 'failed', at: 1000, n: 5, convId: 'c1', code: 'rate-limited', detail: { retryAfterSec: 120 }, late: true }, ctx());
   ok(ml.state.phase === 'running', `RED CONTROL: a step that reads a late failure as stale swallows the vendor's wait (${ml.state.phase}) — the leg above would go red`, ml.state.phase);
@@ -215,6 +236,34 @@ console.log('⑤ THE LADDERS: two still pages, three unread heads, three expired
   ok(s.phase === 'ended' && s.limit.code === 'not-saved', `four failed saves in a row END the walk by «${s.limit && s.limit.code}»`, s.limit);
   s = stateOf('running'); r = S.walkNext(s, EVENTS['failed(older-not-saved)'], ctx()); r = S.walkNext(r.state, EVENTS['page(moved)'], ctx());
   ok(r.state.saves === 0 && r.state.signIn === 0, 'a page that lands resets the account\'s ladders', { saves: r.state.saves, signIn: r.state.signIn });
+  // the round's SHOULD (r7509): the ladders' own red — a changed bound turns a copy red
+  const MLAD = MUTE.load('src/walk-step.js', anchored(SRC, '  stillMax: 2,', '  stillMax: 3,', 'the still ladder one higher'), 'still-ladder');
+  { let x = MLAD.walkNext(stateOf('running'), EVENTS['page(still)'], ctx()); x = MLAD.walkNext(x.state, EVENTS['page(still)'], ctx());
+    ok(x.effect.kind !== 'writeEnd', `RED CONTROL: a copy whose still ladder is one higher does not end at the second empty page (${x.effect.kind}) — the first leg of ⑤ would go red`, x.effect); }
+  // r7509 REQUIRED 2: A FAILURE AFTER THE FLIGHT's DEADLINE takes the SAME ladder — pause 1, 5, 30 min, then the conversation's end
+  const lateRun = (M) => {
+    let st = stateOf('running'); const seen = [];
+    for (let i = 0; i < 4; i++) {
+      st.phase = 'running'; st.why = null; st.until = null; st.key = null;   // the pause ran out, the walk asked c1 again
+      const x = M.walkNext(st, { type: 'failed', at: 1000, n: st.step.n, convId: 'c1', code: 'transport', late: true }, ctx());
+      const mk = x.state.convs.c1 && x.state.convs.c1.end;
+      seen.push(mk ? `marked:${mk.code}/${x.effect.kind}` : `${x.state.phase}/${x.state.why}/${x.state.key}/${x.state.until ? x.state.until - T : null}`);
+      st = x.state;
+    }
+    // the conversation's next head step (the chain's own): the marked end is written, nothing asked
+    st.phase = 'running'; st.why = null; st.until = null; st.key = null;
+    const h = M.walkNext(st, { type: 'head', at: 1000, n: st.step.n, convId: 'c1', answer: { record: { at: 500, vendorId: 'v500' } } }, ctx());
+    seen.push(h.effect.kind === 'writeEnd' ? `end:${h.effect.code}` : h.effect.kind);
+    return seen;
+  };
+  const lr = lateRun(S);
+  ok(JSON.stringify(lr) === JSON.stringify(['wait/failed/c1/60000', 'wait/failed/c1/300000', 'wait/failed/c1/1800000', 'marked:transport/later', 'end:transport']), `four failures after the flight's deadline: paused 1, 5, 30 min, then the end MARKED and written at the conversation's next head step — never asked again (${lr.join(' → ')})`, lr);
+  { const acct = stateOf('running'); Object.assign(acct, { phase: 'wait', why: 'vendor-limit', since: T - 1000, until: T + 30 * 60e3, key: null });
+    const x = S.walkNext(acct, { type: 'failed', at: 1000, n: 5, convId: 'c1', code: 'transport', late: true }, ctx());
+    ok(x.state.phase === 'wait' && x.state.why === 'vendor-limit' && x.state.until === T + 30 * 60e3 && x.state.convs.c1.fails === 1 && x.effect.kind === 'none', 'a late failure inside the vendor\'s own wait is counted and the vendor\'s wait stands (never shortened)', { phase: x.state.phase, why: x.state.why, effect: x.effect }); }
+  const MLATE = MUTE.load('src/walk-step.js', anchored(SRC, '    if (e.late) {\n', '    if (e.late) { cv.fails += 1; return out(s, NONE, true); }\n    if (false) {\n', 'a late failure counted only'), 'late-counted');
+  const lrr = lateRun(MLATE);
+  ok(!lrr.some((x) => x.startsWith('end:') || x.startsWith('marked:') || x.startsWith('wait/failed')), `RED CONTROL: a copy that only counts a late failure never pauses and never ends (${lrr.join(' → ')}) — the leg above would go red`, lrr);
 }
 
 console.log('⑥ THE OLDER SHAPE (U1\'s record) is read once: its counts carried, its ladders from zero; the writer writes only v: 2');
@@ -227,13 +276,65 @@ console.log('⑥ THE OLDER SHAPE (U1\'s record) is read once: its counts carried
     'U1\'s on:false reads as ended (a limit), done (doneAt), stopped (endedAt)');
   const w = S.walkNext(r, { type: 'look' }, ctx());
   ok(w.state.v === 2, 'the first step writes the v: 2 shape', w.state.v);
+  // the round's SHOULD (r7509): the older shape's reader has its red
+  const MOLD = MUTE.load('src/walk-step.js', anchored(SRC, "  else if (w.on === true) phase = 'running';", "  else if (w.on === true) phase = 'stopped';", 'the older on:true read as stopped'), 'older-stopped');
+  ok(MOLD.readWalk(u1).phase === 'stopped', `RED CONTROL: a copy that reads U1's on:true as stopped answers «${MOLD.readWalk(u1).phase}» — the first leg of ⑥ would go red`, MOLD.readWalk(u1).phase);
+}
+
+console.log('⑥b A RECORD OF ANOTHER SHAPE IS HELD IN PLACE, NEVER WRITTEN OVER (主开发 r7509 REQUIRED 3): only U1\'s shape, known by its own fields, is mapped');
+{
+  const v2 = stateOf('running');
+  const shapes = {
+    'a later version (v: 3)': { ...v2, v: 3 },
+    'an unknown phase': { ...v2, phase: 'paused' },
+    'counts that are no object': { ...v2, counts: 'x' },
+    'a step that is no object': { ...v2, step: 7 },
+    'U1\'s fields with a v2 phase': { on: true, by: 'owner', at: 1000, scope: 'account', convs: { done: 1, all: 2 }, phase: 'running' },
+    'a string': 'running', 'a list': [1, 2], 'a number': 5,
+  };
+  const held = Object.entries(shapes).map(([k, w]) => [k, S.readWalk(w)]);
+  ok(held.every(([, x]) => x && x.foreign === true && x.on === false && x.phase === 'hold' && x.why === S.FOREIGN_WHY), `each of ${held.length} other shapes is HELD by name («${S.FOREIGN_WHY}»), never read as a walk`, held.filter(([, x]) => !(x && x.foreign)).map(([k]) => k));
+  ok(S.readWalk(undefined) === null && S.readWalk(null) === null && S.readWalk(v2).foreign === undefined && S.readWalk({ on: false, by: 'owner', at: 1, scope: 'account', convs: { done: 0, all: 0 } }).phase === 'stopped', 'no walk is null; the v2 shape and U1\'s shape are read as walks');
+  const pr = S.walkNext(S.readWalk(shapes['a later version (v: 3)']), EVENTS['press(account)'], ctx());
+  const lk = S.walkNext(S.readWalk(shapes['an unknown phase']), EVENTS.look, ctx());
+  ok(pr.state === null && pr.effect.kind === 'none' && pr.refused && pr.refused.code === S.FOREIGN_WHY && /kept as it is/.test(pr.refused.words) && lk.state === null && lk.effect.kind === 'none', 'a press or a look on it writes NOTHING over it: no state, no effect, the press refused by name', { pr, lk });
+  const vw = S.viewOf(S.readWalk('x'));
+  ok(vw.foreign === true && vw.on === false && vw.phase === 'hold' && vw.waitingWhy === S.FOREIGN_WHY, 'the card reads it held, by its why', vw);
+  const MFOR = MUTE.load('src/walk-step.js', anchored(SRC, '  if (!isObj(w) || !(v2Shape(w) || olderShape(w))) return foreignOf(w);', '  if (!isObj(w)) return null;', 'every object read as a walk'), 'foreign-read');
+  const fr = MFOR.readWalk(shapes['a later version (v: 3)']);
+  ok(!!fr && !fr.foreign && fr.on === true, `RED CONTROL: a copy that reads every object as a walk reads a later version as ${fr && fr.phase} (on: ${fr && fr.on}) and its first step writes over it — the legs above would go red`, fr && fr.phase);
 }
 
 console.log('⑦ THE MODULE NAMES NO ADAPTER AND BUILDS NO REQUEST (r7395 (4)): pure — no require, no clock, no store');
 {
-  const code = SRC.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).join('\n');
-  const hits = ['require(', 'Date.now', 'fetch(', 'adapter', 'olderFlight', 'http', 'setTimeout', 'process.', 'fs.'].filter((w) => code.includes(w));
+  const hitsOf = (src) => { const code = src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).join('\n'); return ['require(', 'Date.now', 'fetch(', 'adapter', 'olderFlight', 'http', 'setTimeout', 'process.', 'fs.'].filter((w) => code.includes(w)); };
+  const hits = hitsOf(SRC);
   ok(hits.length === 0, `src/walk-step.js's code names none of: require, the clock, fetch, an adapter, olderFlight, http, a timer, the process, the file system (${hits.join(', ') || 'none'})`, hits);
+  // the round's SHOULD (r7509): the word list's CONTROL — a planted require and a planted request in a copy are both caught
+  // (and a comment that names them is not: the «fetch» inside «fetched» trap)
+  const planted = SRC.replace("const NONE = Object.freeze({ kind: 'none' });", "const NONE = Object.freeze({ kind: 'none' });\nconst planted = require('node:https');\nconst ask = (u) => fetch(u);");
+  const ph = hitsOf(planted);
+  ok(planted !== SRC && ph.includes('require(') && ph.includes('fetch(') && ph.includes('http') && hitsOf(SRC + '\n// fetched by the engine; require( in a comment\n').length === 0, `CONTROL: a copy with a planted require and a planted request is caught (${ph.join(', ')}); the same words in a comment are not`, ph);
+}
+
+console.log('⑧ A COUNT RIDES A PACED WRITE (主开发 r7509 REQUIRED 6): durable only for a call and for more than a count; a press on a held walk looks now (REQUIRED 5)');
+{
+  const st = stateOf('running');
+  const moved = S.walkNext(st, EVENTS['page(moved)'], ctx());
+  const head = S.walkNext(stateOf('running'), EVENTS['head(record)'], ctx());
+  const still = S.walkNext(stateOf('running'), EVENTS['page(still)'], ctx());
+  const waitIt = S.walkNext(stateOf('running'), EVENTS['failed(transport)'], ctx());
+  const look = S.walkNext(stateOf('wait'), EVENTS.look, ctx());
+  const rows = [['a page that moved (counts only)', moved, false], ['the call (the landed law)', head, true], ['an empty page (a counter)', still, true], ['a pause (the phase)', waitIt, true], ['a look inside a wait (nothing)', look, false]];
+  const bad = rows.filter(([, r, want]) => S.mustLand(stateOf(r === look ? 'wait' : 'running'), r.state, r.effect) !== want);
+  ok(bad.length === 0 && S.mustLand(null, moved.state, moved.effect) === true && S.mustLand(st, null, NONE_EFF) === false, `durable for ${rows.filter((x) => x[2]).map((x) => x[0]).join(', ')}; paced for ${rows.filter((x) => !x[2]).map((x) => x[0]).join(', ')}`, bad.map((x) => x[0]));
+  const MLAND = MUTE.load('src/walk-step.js', anchored(SRC, "  if (effect && effect.kind === 'call') return true;\n", '', 'a call rides a paced write'), 'call-paced');
+  const callOnly = { ...stateOf('running') };   // the head answer that chooses the call changes nothing but the effect
+  ok(MLAND.mustLand(callOnly, { ...callOnly }, { kind: 'call' }) === false, 'RED CONTROL: a copy that lets a call ride a paced write would send a request before its state landed — the leg above would go red');
+  const hp = S.walkNext(stateOf('hold'), EVENTS['press(account)'], ctx());
+  const MPH = MUTE.load('src/walk-step.js', anchored(SRC, "    if (s.phase === 'hold') return out(s, { kind: 'readHold' }, true);   // r7509 REQUIRED 5: a press on a HELD walk looks now (a hold is woken by a fact or a press)\n", '', 'a press on a hold waits'), 'press-hold');
+  const hpr = MPH.walkNext(stateOf('hold'), EVENTS['press(account)'], ctx());
+  ok(hp.effect.kind === 'readHold' && hpr.effect.kind === 'none', `a press on a held walk looks NOW (${hp.effect.kind}); RED CONTROL: a copy without it waits for the hold's own timer (${hpr.effect.kind})`, { hp: hp.effect, hpr: hpr.effect });
 }
 
 report();

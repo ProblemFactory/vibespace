@@ -76,6 +76,7 @@ function modFor(world, kind = 'wkf') {
           if (world.paceGate) { world.atGate = true; await world.paceGate; }   // r7267's readers: a leg holds the request before its pace door
           try { if (deps.pace) await deps.pace(1); } finally { world.paced = (world.paced || 0) + 1; }   // every page passes the engine's pace door, as Lark's and Slack's
           world.older.push({ id, before: before && before.vendorId });
+          if (world.lateFail && world.lateFail.has(id)) { await new Promise((z) => setTimeout(z, world.lateFailMs || 80)); throw new CH.ChannelError('transport', 'the request was held past its deadline, then dropped', { retryable: true }); }   // r7509: a flight that fails AFTER its deadline
           const f = world.failNext.shift();
           if (f) throw new CH.ChannelError(f.code, f.words || 'refused', { retryable: f.code !== 'forbidden', detail: f.detail || {} });
           const x = world.convs.get(id); const all = x ? x.recs : [];
@@ -863,16 +864,16 @@ console.log("⑦d the one writer (r7395): the call after the landing, the restar
   const rsr = await restartLeg([["    until: v2 && phase === 'wait' ? (num(w.until) || null) : null,", '    until: null,', 'step']]);
   ok(rsr.setup && rsr.asked >= 1, `RED CONTROL: a reader that drops the wait's end asks at once after a restart (${rsr.asked}) — the leg above would go red`, rsr);
   // (3) A FAILURE AFTER THE PAGE's DEADLINE takes the failure road (the save fails 100 ms after a 30 ms deadline)
-  const lateLeg = async (edits = null) => {
+  const lateLeg = async (edits = null, bound = 5000) => {   // the tree's wait ends on its fact («not-saved»); a red copy's on the bound
     const W = await mkWorld({ edits, flightDeadlineMs: 30 });
     W.eng.store.prependRecordsAsync = () => new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' })), 100));
     await W.eng.walkStart('wk', 'account', { by: 'owner' });
-    { const t0 = Date.now(); while (W.walk().waitingWhy !== 'not-saved' && Date.now() - t0 < 1500) await sleep(10); }
+    { const t0 = Date.now(); while (W.walk().waitingWhy !== 'not-saved' && Date.now() - t0 < bound) await sleep(10); }
     return { why: W.walk().waitingWhy, setup: W.setup };
   };
   const lt = await lateLeg();
   ok(lt.why === 'not-saved', `a save that fails after the page's deadline is read by the failure road: the account's save ladder says it («${lt.why}»), never swallowed`, lt);
-  const ltr = await lateLeg([["      flight.then(() => {}, (err) => { const ev = walkFailedOf(err, base); if (ev.type === 'failed') walkPump(rec.id, { ...ev, late: true }).catch((e2) => log.warn(`[channels] ${rec.id}: the walk's late failure could not be read: ${(e2 && e2.message) || e2}`)); });\n", '      flight.catch(() => {});\n']]);   // the second cure's form: a late failure swallowed
+  const ltr = await lateLeg([["      flight.then(() => {}, (err) => { const ev = walkFailedOf(err, base); if (ev.type === 'failed') walkPump(rec.id, { ...ev, late: true }).catch((e2) => log.warn(`[channels] ${rec.id}: the walk's late failure could not be read: ${(e2 && e2.message) || e2}`)); });\n", '      flight.catch(() => {});\n']], 600);   // the second cure's form: a late failure swallowed
   ok(ltr.setup && ltr.why === 'page-landing', `RED CONTROL: a step that reads a late failure as stale leaves «${ltr.why}» — the failure swallowed; the leg above would go red`, ltr);
   // (4) A PREPEND ABANDONED EVERY TIME (the log rewritten meanwhile): the account's save ladder — four requests, then the walk ENDS
   const ab = await mkWorld();
@@ -886,6 +887,132 @@ console.log("⑦d the one writer (r7395): the call after the landing, the restar
   await em.eng.walkStart('wk', 'account', { by: 'owner' });
   await em.drive({ max: 20 });
   ok(em.world.older.filter((x) => x.id === 'deep').length === 2 && em.entry('deep').olderEnd && em.entry('deep').olderEnd.code === 'no-progress', `an empty page with a cursor: ${em.world.older.filter((x) => x.id === 'deep').length} asks, then «${em.entry('deep').olderEnd && em.entry('deep').olderEnd.code}» (a page of duplicates: ⑦ (2), the same two)`, em.entry('deep').olderEnd);
+}
+
+// ── ⑦e THE ROUND's CURE (主开发 r7509): the late road's ladder, the doors' truth, a record of another shape held, a press on a hold,
+//    a count on a paced write, two steps arriving together, a restart with a flight out
+console.log("⑦e the round's cure (r7509): the late ladder, the doors' truth, another shape held, a held press, the paced count, two steps at once, the restart mid-flight");
+{
+  // REQUIRED 2: EVERY FLIGHT FAILS AFTER ITS DEADLINE — at most four asks, then the conversation ENDS by name
+  const lateAll = async (edits = null) => {
+    const W = await mkWorld({ spec: [['deep', 260]], edits, flightDeadlineMs: 30 });
+    W.world.lateFail = new Set(['deep']); W.world.lateFailMs = 80;
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    await W.drive({ max: 120, stopWhen: () => !!W.entry('deep').olderEnd || W.world.older.length > 6 });   // past six asks the ladder is already broken (a red copy): stop there
+    const asks = W.world.older.filter((x) => x.id === 'deep').length;
+    return { asks, end: W.entry('deep').olderEnd || null, setup: W.setup };
+  };
+  const la = await lateAll();
+  ok(la.asks === 4 && !!la.end && la.end.code === 'transport', `every flight fails after its deadline: ${la.asks} asks (paused 1, 5, 30 min between), then the conversation ENDS by «${la.end && la.end.code}»`, la);
+  const lar = await lateAll([["    if (e.late) {\n", "    if (e.late) { cv.fails += 1; return out(s, NONE, true); }\n    if (false) {\n", 'step']]);
+  ok(lar.setup && lar.asks > 4 && !lar.end, `RED CONTROL: a late failure only counted asks again with no pause and no end (${lar.asks} asks, no end) — the leg above would go red`, lar);
+
+  // REQUIRED 4: A DOOR ANSWERS THE TRUTH OF ITS WRITE — a press or a stop whose write did not land answers «not saved», by name
+  const doorLeg = async (edits = null) => {
+    const W = await mkWorld({ edits });
+    const real = W.eng.store.adapters.update;
+    W.eng.store.adapters.update = (fn) => real(fn, { paced: true }).then(() => { throw Object.assign(new Error('adapters.json not written (EIO)'), { code: 'EIO' }); });
+    const a = await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    const b = await W.eng.walkStop('wk', 'account', { by: 'owner' });
+    W.eng.store.adapters.update = real;
+    return { start: a, stop: b, setup: W.setup };
+  };
+  const dl = await doorLeg();
+  ok(dl.start.ok === false && dl.start.code === 'walk-not-saved' && /could not be saved on this computer \(EIO\)/.test(dl.start.error) && dl.stop.ok === false && dl.stop.code === 'walk-not-saved', `a press and a stop whose write did not land answer «${dl.start.code}» / «${dl.stop.code}» — never «ok»: «${dl.start.error}»`, dl);
+  const dlr = await doorLeg([["    return walkDoorAnswer(rec, r0, 'nothing is fetched until it can be');\n", "    return { ok: true, walk: walkView(rec) };\n"]]);
+  ok(dlr.setup && dlr.start.ok === true, 'RED CONTROL: a press that answers «ok» whatever its write did — the leg above would go red', dlr.start);
+
+  // REQUIRED 3: A RECORD OF ANOTHER SHAPE IS HELD IN PLACE — the doors refuse it by name, no step writes over it, the card says it
+  const heldLeg = async (edits = null) => {
+    const W = await mkWorld({ edits });
+    const later = { v: 3, phase: 'paused', on: true, by: 'owner', at: 1, scope: 'account', counts: { done: 1 }, more: { x: 1 } };
+    await W.eng.store.adapters.update(() => { W.rec().walk = JSON.parse(JSON.stringify(later)); });
+    const a = await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    const b = await W.eng.walkStop('wk', 'account', { by: 'owner' });
+    await W.settle();
+    return { start: a, stop: b, kept: JSON.stringify(W.rec().walk) === JSON.stringify(later), view: a.walk || null, asked: W.world.older.length, setup: W.setup };
+  };
+  const hl = await heldLeg();
+  ok(hl.start.ok === false && hl.start.code === 'record-unknown' && hl.stop.code === 'record-unknown' && hl.kept && hl.asked === 0 && hl.view && hl.view.foreign === true && hl.view.waitingWhy === 'record-unknown', `a later version's record (v 3, «paused»): the press and the stop refused «${hl.start.code}», the record KEPT byte for byte, nothing asked, the card reads it held`, hl);
+  const hlr = await heldLeg([['  if (!isObj(w) || !(v2Shape(w) || olderShape(w))) return foreignOf(w);', '  if (!isObj(w)) return null;', 'step']]);
+  ok(hlr.setup && hlr.start.ok === true && !hlr.kept, `RED CONTROL: a reader that maps every object writes over the later record at the press (kept: ${hlr.kept}) — the leg above would go red`, { start: hlr.start.ok, kept: hlr.kept });
+
+  // REQUIRED 5: A PRESS ON A HELD WALK LOOKS NOW — the vault unlocked, the press asks at once (never the hold's own timer)
+  const holdPress = async (edits = null, bound = 5000) => {   // the tree's wait ends on its fact (the ask); a red copy's on the bound
+    const W = await mkWorld({ edits });
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    await W.settle();
+    W.world.vaultLocked = true; await W.eng.pass('wk', { force: true });   // the pass reads the account's auth state: vault-locked (as ⑦ (6))
+    { const l = W.looks.shift(); W.tick(l.wait); await l.run(); }
+    const why0 = W.walk().waitingWhy, phase0 = W.walk().phase;
+    W.world.vaultLocked = false; await W.eng.pass('wk', { force: true });   // the person unlocks; the hold's own timer is left in the queue, never run
+    const o0 = W.world.older.length;
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    { const t0 = Date.now(); while (W.world.older.length === o0 && Date.now() - t0 < bound) await sleep(10); }
+    return { why0, phase0, asked: W.world.older.length - o0, setup: W.setup };
+  };
+  const hp = await holdPress();
+  ok(hp.phase0 === 'hold' && hp.why0 === 'vault-locked' && hp.asked >= 1, `a walk HELD by the locked vault: the person unlocks and presses — it looks NOW and asks (${hp.asked}), never after the hold's own timer`, hp);
+  const hpr = await holdPress([["    if (s.phase === 'hold') return out(s, { kind: 'readHold' }, true);   // r7509 REQUIRED 5: a press on a HELD walk looks now (a hold is woken by a fact or a press)\n", '', 'step']], 600);
+  ok(hpr.setup && hpr.asked === 0, `RED CONTROL: a press on a hold that waits for the hold's timer asks nothing (${hpr.asked}) — the leg above would go red`, hpr);
+
+  // REQUIRED 6: A COUNT RIDES A PACED WRITE — the disk is awaited for every call and every change of more than a count, never for a count
+  const pacedLeg = async (edits = null) => {
+    const W = await mkWorld({ spec: [['deep', 260]], edits });
+    let ups = 0, lands = 0;
+    const realU = W.eng.store.adapters.update, realL = W.eng.store.adapters.landed;
+    W.eng.store.adapters.update = (fn, o) => { ups++; return realU(fn, o); };
+    W.eng.store.adapters.landed = () => { lands++; return realL(); };
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    await W.drive({ max: 60 });
+    W.eng.store.adapters.update = realU; W.eng.store.adapters.landed = realL;
+    return { ups, lands, asks: W.world.older.length, done: W.walk().phase, setup: W.setup };
+  };
+  const pl = await pacedLeg();
+  // awaited: the press (a new walk), each call, the end (done) — and nothing else: every look, hold, queue, page and end of a conversation rode the paced write
+  ok(pl.done === 'done' && pl.asks >= 1 && pl.lands >= pl.asks && pl.lands <= pl.asks + 3 && pl.ups >= 3 * pl.asks, `a walk of ${pl.asks} pages: ${pl.ups} writes, ${pl.lands} of them awaited to the disk (the press, every call, the end) — the counts rode the paced write`, pl);
+  const plr = await pacedLeg([['  if (!before) return true;\n', '  if (!before || after) return true;\n', 'step']]);
+  ok(plr.setup && plr.lands > plr.asks + 3 && plr.lands > pl.lands, `RED CONTROL: a writer that awaits every step awaits ${plr.lands} writes for ${plr.asks} pages (the tree: ${pl.lands}) — the leg above would go red`, plr);
+
+  // W7: TWO STEPS ARRIVING TOGETHER — a timer's look while a call is out changes nothing; its look comes once the call ends
+  const twoLeg = async (edits = null, bound = 2000) => {
+    const W = await mkWorld({ spec: [['deep', 260]], edits });
+    await W.eng.walkStart('wk', 'account', { by: 'owner' });
+    await W.settle();
+    let release = null; W.world.paceGate = new Promise((z) => { release = z; }); W.world.atGate = false;
+    const l = W.looks.shift(); W.tick(l.wait);
+    const first = l.run();
+    { const t0 = Date.now(); while (!W.world.atGate && Date.now() - t0 < FACT_MS) await sleep(5); }
+    const before = { phase: W.walk().phase, why: W.walk().waitingWhy, looks: W.looks.length };
+    await Promise.race([l.run(), sleep(bound)]);   // the same timer firing again while the call is out (bounded: a red copy's second call would wait at the gate)
+    const during = { phase: W.walk().phase, why: W.walk().waitingWhy, looks: W.looks.length };
+    W.world.paceGate = null; release();
+    await first; await W.settle();
+    return { before, during, after: W.looks.map((x) => x.wait), asks: W.world.older.length, setup: W.setup };
+  };
+  const tw = await twoLeg();
+  ok(tw.during.phase === 'running' && tw.during.why === null && tw.during.looks === tw.before.looks && tw.after.filter((w) => w === 0).length === 1, `a timer's look while the call is out changes nothing (${tw.during.phase}, ${tw.during.looks} looks); its look comes ONCE the call ends (the looks owed then: ${tw.after.join(', ')} ms)`, tw);
+  const twr = await twoLeg([['          if (!mine) { if (walkBusy.has(adapterId)) { walkKick.add(adapterId); return; } walkBusy.add(adapterId); mine = true; }', '          if (!mine) { walkBusy.add(adapterId); mine = true; }']], 600);
+  ok(twr.setup && (twr.during.phase !== 'running' || twr.during.looks !== twr.before.looks), `RED CONTROL: two chains at once — the second one's steps run while the call is out (${twr.during.phase}/${twr.during.why}) — the leg above would go red`, twr.during);
+
+  // W2: A RESTART WITH A FLIGHT OUT AT THE KILL — the page is asked again exactly once
+  const killLeg = async (edits = null, bound = 5000) => {
+    const P = await mkWorld({ spec: [['deep', 260]] });
+    P.world.paceGate = new Promise(() => {}); P.world.atGate = false;   // the dead hub's flight never comes back
+    await P.eng.walkStart('wk', 'account', { by: 'owner' });
+    { const t0 = Date.now(); while (!P.world.atGate && Date.now() - t0 < FACT_MS) await sleep(5); }
+    P.eng.stop();
+    P.world.paceGate = null;
+    const o0 = P.world.older.length;
+    const R = await mkWorld({ dataDir: P.dir, pollFirst: false, startEngine: true, worldIn: P.world, edits });
+    { const t0 = Date.now(); while (P.world.older.length === o0 && Date.now() - t0 < bound) await sleep(10); }
+    if (P.world.older.length > o0) await R.settle();   // the page's next look, once it was asked (a red copy that resumes nothing owes no look: never waited out)
+    return { asked: P.world.older.length - o0, phase: R.walk().phase, setup: R.setup };
+  };
+  const kl = await killLeg();
+  ok(kl.asked === 1 && kl.phase === 'running', `a restart with a flight out at the kill: the page is asked again EXACTLY once (${kl.asked}) before the walk's next look`, kl);
+  const klr = await killLeg([["      if (!w || w.on !== true || w.by !== 'owner') continue;", '      continue;']], 600);
+  ok(klr.setup && klr.asked === 0, `RED CONTROL: a start that resumes nothing never asks it again (${klr.asked}) — the leg above would go red`, klr);
 }
 
 clearInterval(keepAlive);

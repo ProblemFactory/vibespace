@@ -585,10 +585,12 @@ question about another machine is the failure the rule exists to stop.
     engine refuses by name `not-supported` (no `caps.walk`), `disabled`,
     `history-bounded` (the hub keeps history bounded: the trim would delete what
     it fetched), `not-found`, `forbidden` (not the person's press), and a
-    window's stop inside the account's walk `account-walk`. `walk` = `{on, by,
+    window's stop inside the account's walk `account-walk`, a record of a shape this
+    version does not read 409 `record-unknown` (held in place, never written over),
+    and an event whose write did not land 503 `walk-not-saved` (never «ok»). `walk` = `{on, by,
     at, scope: 'account'|{convs}, convs: {done, all, failed}, oldestAt, fetched,
     waitingSince, waitingWhy, waitingFacts, limit: {code, words, at}|null,
-    doneAt, endedAt, phase, waitingUntil}` (the record's v: 2 state through src/walk-step.js viewOf; `phase` running | wait | hold | ended | stopped | done; `waitingFacts.bounded` = a wait held at its bound). `convs.failed` = the conversations a failure or a
+    doneAt, endedAt, phase, waitingUntil, foreign}` (the record's v: 2 state through src/walk-step.js viewOf; `foreign` = a record of another shape, held: `phase` hold, `waitingWhy` `record-unknown`; `phase` running | wait | hold | ended | stopped | done; `waitingFacts.bounded` = a wait held at its bound). `convs.failed` = the conversations a failure or a
     refusal ended (a walk done with `failed` > 0 is never «all here»).
     `waitingWhy` codes: the hold's `not-supported`, `disabled`, `bounds`,
     `index-held` (the store paused), `vault-locked`, `sign-in`, `backoff`,

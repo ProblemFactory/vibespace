@@ -6079,8 +6079,10 @@ function create(deps = {}) {
     if (no) return no;
     const convId = scope && typeof scope === 'object' && scope.convId ? String(scope.convId) : null;
     if (convId && !known(adapterId, convId)) return { ok: false, code: 'not-found', error: 'No such conversation' };
-    await walkPump(adapterId, { type: 'press', scope: convId ? { convId } : 'account', by: 'owner' });
-    return { ok: true, walk: walkView(rec) };
+    const held = walkForeignRefusal(rec, 'nothing was started');
+    if (held) return held;
+    const r0 = await walkPump(adapterId, { type: 'press', scope: convId ? { convId } : 'account', by: 'owner' });
+    return walkDoorAnswer(rec, r0, 'nothing is fetched until it can be');
   }
   /** A PERSON's stop: nothing more is fetched; the stopped record keeps its counts (a later press is a NEW walk, counted anew from
    *  its own start). A conversation's stop leaves the account's walk (and the others) as they are: it leaves the queue in the
@@ -6090,18 +6092,41 @@ function create(deps = {}) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
     if (!rec) return { ok: false, code: 'not-found', error: 'No such account' };
     const convId = scope && typeof scope === 'object' && scope.convId ? String(scope.convId) : null;
+    const held = walkForeignRefusal(rec, 'nothing was changed');
+    if (held) return held;
     const w0 = WalkStep.readWalk(rec.walk);
     if (!w0 || !w0.on) return { ok: true, walk: walkView(rec) };
     if (convId && w0.scope === 'account') return { ok: false, code: 'account-walk', error: "this conversation is fetched by its account's walk — stop it on the account's card", walk: walkView(rec) };
     let left = null;
     if (convId) { const q = walkQueues.get(adapterId); if (q) { const i = q.keys.indexOf(`${adapterId}/${convId}`); if (i >= 0) q.keys.splice(i, 1); left = q.keys.length + q.unwalked; } }
-    await walkPump(adapterId, { type: 'stop', convId, left });
-    return { ok: true, walk: walkView(rec) };
+    const r0 = await walkPump(adapterId, { type: 'stop', convId, left });
+    return walkDoorAnswer(rec, r0, 'the walk is stopped now, but after a restart it may go on');
+  }
+  /** r7509 REQUIRED 4 (what a person is told is true): a door answers «ok» only when its event's write did what it says — a write
+   *  that did not land answers that it was not saved, by name. */
+  function walkDoorAnswer(rec, r0, after) {
+    if (r0 && r0.landed) return { ok: true, walk: walkView(rec) };
+    const why = r0 && r0.why ? ` (${r0.why})` : '';
+    return { ok: false, code: 'walk-not-saved', error: `the earlier-messages walk's record could not be saved on this computer${why} — ${after}`, walk: walkView(rec) };
+  }
+  /** r7509 REQUIRED 3: a record of ANOTHER SHAPE is held in place — said ONCE an account, refused by name at the person's doors,
+   *  never written over (walkApply writes nothing over it). */
+  const walkForeignSaid = new Set();   // a handle: the accounts whose held record was said
+  function walkSayForeign(rec, w) {
+    if (walkForeignSaid.has(rec.id)) return;
+    walkForeignSaid.add(rec.id);
+    log.warn(`[channels] ${rec.id}: the earlier-messages walk's record is of a shape this version does not read (${w.seen}) — it is kept as it is, and nothing is fetched`);
+  }
+  function walkForeignRefusal(rec, what) {
+    const w = WalkStep.readWalk(rec.walk);
+    if (!w || !w.foreign) return null;
+    walkSayForeign(rec, w);
+    return { ok: false, code: WalkStep.FOREIGN_WHY, error: `this account's earlier-messages walk record is of a shape this version does not read (${w.seen}) — it is kept as it is; ${what}`, walk: walkView(rec) };
   }
   /** U1's cure (主开发 r7111): a REMOVED account's walk leaves nothing behind (its next look, its queue, its handles). */
   function walkForget(adapterId) {
     const h = walkTimers.get(adapterId); if (h) clearTimeout(h);
-    walkTimers.delete(adapterId); walkQueues.delete(adapterId); walkSaidAt.delete(adapterId); walkKick.delete(adapterId);
+    walkTimers.delete(adapterId); walkQueues.delete(adapterId); walkSaidAt.delete(adapterId); walkKick.delete(adapterId); walkForeignSaid.delete(adapterId);
     const pre = `${adapterId}/`;
     for (const k of [...walkHeadOut.keys()]) if (k.startsWith(pre)) walkHeadOut.delete(k);
   }
@@ -6110,6 +6135,7 @@ function create(deps = {}) {
   function walkResume() {
     for (const rec of adapterRecords().adapters) {
       const w = WalkStep.readWalk(rec.walk);
+      if (w && w.foreign) { walkSayForeign(rec, w); continue; }   // held in place, said once at the start
       if (!w || w.on !== true || w.by !== 'owner') continue;
       walkPump(rec.id, { type: 'restart' }).catch((err) => log.warn(`[channels] ${rec.id}: the earlier-messages walk failed: ${(err && err.message) || err}`));
     }
@@ -6150,20 +6176,31 @@ function create(deps = {}) {
     const t = now();
     if (say || t - (walkSaidAt.get(adapterId) || 0) >= WALK_NOTIFY_MS) { walkSaidAt.set(adapterId, t); notify([]); }
   }
-  /** ONE STEP OF THE ONE WRITER: walkNext runs INSIDE the record's update (call-ordered with every other write of the record), and the
-   *  record is written DURABLE — `landed` false when that write did not land (r7395 (1): no call then). */
+  /** ONE STEP OF THE ONE WRITER: walkNext runs INSIDE the record's update (call-ordered with every other write of the record). Its
+   *  write is AWAITED TO THE DISK when the step's state chooses a call or changes more than a count (WalkStep.mustLand — r7509
+   *  REQUIRED 6, the ten lines' item 4); a count rides the paced write. `landed` false when an awaited write did not land (r7395
+   *  (1): no call then). A record of another shape is never written over (r7509 REQUIRED 3). */
   async function walkApply(rec, event) {
-    let r = null, landed = true;
+    const w0 = WalkStep.readWalk(rec.walk);
+    if (w0 && w0.foreign) { walkSayForeign(rec, w0); return null; }
+    let r = null, landed = true, why = null, durable = false;
     try {
-      await store.adapters.update(() => { r = WalkStep.walkNext(WalkStep.readWalk(rec.walk), event, { now: now(), gapMs: walkGapMs(rec) }); if (r.state) rec.walk = r.state; });
+      await store.adapters.update(() => {
+        const before = WalkStep.readWalk(rec.walk);
+        if (before && before.foreign) return;
+        r = WalkStep.walkNext(before, event, { now: now(), gapMs: walkGapMs(rec) });
+        if (r.state) rec.walk = r.state;
+        durable = WalkStep.mustLand(before, r.state, r.effect);
+      }, { paced: true });
+      if (durable) await store.adapters.landed();
     } catch (err) {
-      landed = false;
-      log.warn(`[channels] ${rec.id}: the earlier-messages walk's record could not be written (${(err && err.code) || (err && err.message) || err})`);
+      landed = false; why = (err && err.code) || (err && err.message) || String(err);
+      log.warn(`[channels] ${rec.id}: the earlier-messages walk's record could not be written (${why})`);
     }
     if (!r) return null;
     if (r.log) log.warn(`[channels] ${rec.id}: ${r.log}`);
     walkSay(rec.id, r.say);
-    return { effect: r.effect, landed };
+    return { effect: r.effect, landed, why };
   }
   /** THE PUMP — walkNext's ONLY CALLER (主开发 r7394 / r7395): it applies an event (a person's press or stop, the loop's look or
    *  restart, the answer of an effect) and performs the ONE effect the step chose — a read, the call, a conversation's end, the
@@ -6203,6 +6240,7 @@ function create(deps = {}) {
     })();
     if (person) chain.catch((err) => log.warn(`[channels] ${adapterId}: the earlier-messages walk failed: ${(err && err.message) || err}`));
     else await chain;
+    return r0;   // the event's own write: a person's door answers by it (r7509 REQUIRED 4)
   }
   /** THE ENGINE PERFORMS ONE EFFECT and answers with the event walkNext reads next. A removed account is forgotten (no answer). */
   async function walkEffect(rec, eff, landed) {
