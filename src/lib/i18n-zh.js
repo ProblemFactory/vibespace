@@ -17978,4 +17978,5 @@ export default {
   "The account that holds this conversation cannot be told yet — it is not resumed on another account; try again once the hub has read its accounts' conversations.": "还说不出是哪个账号持有这个会话——不会在别的账号上恢复它；等中枢读完各账号的会话后再试。",   // lane bl-accounts, B-4373 unit C: unit B's refusals keyed (主开发 r7362 / r7488)
   "Every account of pool \"{pool}\" is at its limit — the first lifts at {time}: a start nobody pressed is not sent into it.": "池「{pool}」的每个账号都已到上限——最早在 {time} 解除：没人按下的启动不会被送进去。",   // lane bl-accounts, B-4373 unit C: unit B's refusals keyed (主开发 r7362 / r7488)
   "Every account of pool \"{pool}\" is at its limit: a start nobody pressed is not sent into it.": "池「{pool}」的每个账号都已到上限：没人按下的启动不会被送进去。",   // lane bl-accounts, B-4373 unit C: unit B's refusals keyed (主开发 r7362 / r7488)
+  "{login} — {pool} → {name}": "{login} — {pool} → {name}",   // lane bl-accounts, B-4373 unit C: Billing › This run of a member-bound pool's conversation (the words are the names)
 };

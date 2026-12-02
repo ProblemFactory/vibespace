@@ -2228,6 +2228,13 @@ class WindowManager {
         words = { full: '', short: '' };
         el.innerHTML = glyph(KEY_SVG) + '?';
         tip = t('Billing identity unknown (started before tracking)');
+      } else if (auth.source === 'login-account' && auth.pool) {
+        // B-4373 unit C (主开发 r7362): a conversation of a MEMBER-BOUND pool (Antigravity) — «{pool} → {member}»: the pool its mark names and
+        // the account it is bound to (the billing identity carries both: src/harnesses/antigravity.js)
+        const poolName = String(auth.pool), member = auth.name || t('CLI login');
+        words = chipWords({ name: poolName, target: member });
+        el.innerHTML = glyph(POOL_SVG) + `<span class="wab-name">${escHtml(poolName)}</span><span class="wab-pool-tgt"> → ${escHtml(member)}</span><span class="wab-short">${escHtml(words.short)}</span>`;
+        tip = words.full + ' · ' + t(auth.label || 'Subscription account') + (hn ? ' · ' + t('on "{name}"', { name: hn }) : '');
       } else {
         const label = auth.name || (hn ? t('CLI login') + ' @ ' + hn : t('CLI login'));
         words = chipWords({ name: label });

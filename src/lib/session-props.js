@@ -339,6 +339,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
       : a.source === 'codex-subscription' ? t('ChatGPT account — {name}', { name: a.name || 'ChatGPT' })
       : a.source === 'codex-cli' ? t('ChatGPT login (the machine’s own)')
       // the descriptor's own words (antigravity: 'Google account' / 'Google login'), never an id branch
+      : a.source === 'login-account' && a.pool ? t('{login} — {pool} → {name}', { login: t(a.label || 'Subscription'), pool: String(a.pool), name: a.name || '' })   // B-4373 unit C (r7362): the pool its mark names → the account it is bound to
       : a.source === 'login-account' ? t('{login} — {name}', { login: t(a.label || 'Subscription'), name: a.name || '' })
       : a.source === 'login-cli' ? t('{login} (the machine’s own)', { login: t(a.label || 'CLI login') })
       : t('Unknown (started before tracking)');

@@ -17977,4 +17977,5 @@ export default {
   "The account that holds this conversation cannot be told yet — it is not resumed on another account; try again once the hub has read its accounts' conversations.": "この会話を持つアカウントはまだ分かりません——別のアカウントでは再開しません。ハブが各アカウントの会話を読み終えてから、もう一度試してください。",   // lane bl-accounts, B-4373 unit C: unit B's refusals keyed (主开发 r7362 / r7488)
   "Every account of pool \"{pool}\" is at its limit — the first lifts at {time}: a start nobody pressed is not sent into it.": "プール「{pool}」のすべてのアカウントが上限です——最初に解除されるのは {time}：誰も押していない開始は送りません。",   // lane bl-accounts, B-4373 unit C: unit B's refusals keyed (主开发 r7362 / r7488)
   "Every account of pool \"{pool}\" is at its limit: a start nobody pressed is not sent into it.": "プール「{pool}」のすべてのアカウントが上限です：誰も押していない開始は送りません。",   // lane bl-accounts, B-4373 unit C: unit B's refusals keyed (主开发 r7362 / r7488)
+  "{login} — {pool} → {name}": "{login} — {pool} → {name}",   // lane bl-accounts, B-4373 unit C: Billing › This run of a member-bound pool's conversation (the words are the names)
 };
