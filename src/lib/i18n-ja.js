@@ -18004,4 +18004,7 @@ export default {
   "All {login} accounts": "すべての {login} アカウント",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "Every {login} account is in the pool, including ones you add later": "すべての {login} アカウントがプールに入っています（後で追加するものも含む）",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "Pool set to all {login} accounts (incl. future ones)": "プールをすべての {login} アカウントに設定しました（今後追加するものも含む）",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "The pool of this conversation was not saved — the list of pool marks could not be read.": "この会話のプールは保存されませんでした — プールの印の一覧を読めませんでした。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
+  "The pool of this conversation was not saved ({why}).": "この会話のプールは保存されませんでした（{why}）。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
+  "It keeps its pool while it runs; to keep it in its pool when it is resumed, choose the pool again in Session properties › Billing › Pool.": "実行中はプールを保ちます。再開したときもプールに残すには、セッションのプロパティ › 課金 › プール でもう一度選んでください。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
 };

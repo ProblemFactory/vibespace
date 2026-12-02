@@ -12,6 +12,7 @@ import { diagramFences, mayHoldDiagram, isMermaidLang } from './mermaid-model.js
 import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, fetchJson, pressSays } from './utils.js';
 import { routeErrorText } from './channel-words.js'; // B-f37d C4a: a stored id under older mail not read is said by its own code
 import { sandboxCardWords, afterErrorWords, noticeWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
+import { poolMarkUnsavedWords } from './notice-words.js'; // B-4373 unit C: a conversation's pool mark not saved, in the reader's language
 import { track } from './telemetry-client.js';
 import { renderCodeBlock, rehighlightCodeBlock, stripAnsi, getHljsLanguages } from './highlight.js';
 import { UI_ICONS } from './icons.js';
@@ -2190,6 +2191,14 @@ class ChatRenderers {
       const el = document.createElement('div');
       el.className = 'chat-msg chat-msg-system chat-system-notification chat-harness-notice chat-harness-notice-high';
       el.innerHTML = `<span class="chat-system-text">${UI_ICONS.alert} ${escHtml(afterErrorWords(msg.content[0].afterError, t))}</span>`;
+      return { el, sideEffect: null };
+    }
+    // B-4373 unit C (主开发 r7362): THE CONVERSATION's POOL MARK NOT SAVED at its first frame — worded HERE, in the reader's language, from the
+    // record's why (src/lib/notice-words.js poolMarkUnsavedWords; the hub's English text is the same)
+    if (msg.noticeKind === 'pool-mark-unsaved' && msg.content?.[0]?.poolMark) {
+      const el = document.createElement('div');
+      el.className = 'chat-msg chat-msg-system chat-system-notification chat-harness-notice chat-harness-notice-high';
+      el.innerHTML = `<span class="chat-system-text">${UI_ICONS.alert} ${escHtml(poolMarkUnsavedWords(msg.content[0].poolMark, t))}</span>`;
       return { el, sideEffect: null };
     }
     // THE BACKSTOP SPOKE (lane claude-steer-inject r5): a window the CLI owed a turn never answered — the held messages go now

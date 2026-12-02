@@ -18005,4 +18005,7 @@ export default {
   "All {login} accounts": "所有 {login} 账号",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "Every {login} account is in the pool, including ones you add later": "每个 {login} 账号都在池中，包括你以后添加的",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "Pool set to all {login} accounts (incl. future ones)": "池已设为所有 {login} 账号（包括以后添加的）",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "The pool of this conversation was not saved — the list of pool marks could not be read.": "这个会话的池没有保存——池标记列表读不出来。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
+  "The pool of this conversation was not saved ({why}).": "这个会话的池没有保存（{why}）。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
+  "It keeps its pool while it runs; to keep it in its pool when it is resumed, choose the pool again in Session properties › Billing › Pool.": "它运行期间保留它的池；要在恢复时仍留在池中，请在 会话属性 › 计费 › 池 中再次选择这个池。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
 };
