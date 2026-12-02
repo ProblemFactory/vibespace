@@ -136,7 +136,9 @@ export function claimTestWords(test, { t = id, when = clockOf } = {}) {
     // of this hub, which the press's own reader lists), never another account's name
     case 'moved': case 'moved-later': {
       const title = String((test && test.title) || '').slice(0, 80), pool = String((test && test.pool) || '').slice(0, 80);
-      const head = c === 'moved' ? t('«{title}» of pool «{pool}» moved to this account and continues there now: one turn tells whether your reset holds.', { title, pool }) : t('«{title}» of pool «{pool}» moved to this account and continues there within a minute: one turn tells whether your reset holds.', { title, pool });
+      // 主开发 r7633 MUST 3: never «now» while a gate can still refuse; the arm's real instant when it was not sent at the press
+      const at = Number(test && test.at);
+      const head = c === 'moved' ? t('«{title}» of pool «{pool}» moved to this account: its continue is checked there, then tried — one turn tells whether your reset holds.', { title, pool }) : Number.isFinite(at) && at > 0 ? t('«{title}» of pool «{pool}» moved to this account and continues there at {time}: one turn tells whether your reset holds.', { title, pool, time: when(at) }) : t('«{title}» of pool «{pool}» moved to this account; its continue waits its turn there: one turn tells whether your reset holds.', { title, pool });
       return n > 1 ? `${head} ${t('The other {n} stopped conversations wait for that.', { n })}` : n === 1 ? `${head} ${t('The other stopped conversation waits for that.')}` : head;
     }
     // 主开发 r7397 (2): nobody's continue is owed — the conversations stopped with Auto-continue off wait for a person, and the press says
@@ -146,7 +148,9 @@ export function claimTestWords(test, { t = id, when = clockOf } = {}) {
       const head = n > 1 ? (pool ? t('{n} conversations of pool «{pool}» stopped at a limit and continue only when you press Continue, because Auto-continue is off for them.', { n, pool }) : t('{n} conversations of its pools stopped at a limit and continue only when you press Continue, because Auto-continue is off for them.', { n }))
         : (pool ? t('A conversation of pool «{pool}» stopped at a limit and continues only when you press Continue, because Auto-continue is off for it.', { pool }) : t('A conversation of its pools stopped at a limit and continues only when you press Continue, because Auto-continue is off for it.'));
       const go = n > 1 ? t('Press Continue in one: it goes to this account first, as your mark\'s one try.') : t('Press Continue there: it goes to this account first, as your mark\'s one try.');
-      return test.proof === true ? `${head} ${go} ${t('A new conversation of the pool also starts on this account.')}` : `${head} ${go}`;
+      // 主开发 r7633 MUST 2: the Continue's promise only where a person's Continue would take the proof at this moment (`goes`)
+      const tail = [test.goes === true ? go : '', test.proof === true ? t('A new conversation of the pool also starts on this account.') : ''].filter(Boolean).join(' ');
+      return tail ? `${head} ${tail}` : head;
     }
     case 'other-limit': return t('Nothing was sent: another limit of this account is still used up.');
     case 'quarantined': return n > 1 ? t('None of the {n} stopped conversations is tried now: this account refused them in the last minutes.', { n }) : t('The stopped conversation is not tried now: this account refused it in the last minutes.');
@@ -300,6 +304,7 @@ const MARK_PROOF_CARD_RX = Object.freeze(Object.fromEntries(Object.entries(MARK_
 export function markProofCardFacts(body, { t = id, when = clockOf } = {}) {
   const lines = String(body == null ? '' : body).trim().split('\n');
   const first = (lines[0] || '').trim();
+  if (first.length > 800) return null;   // 主开发 r7633 (if cheap): a length bound before the patterns
   for (const [k, rx] of Object.entries(MARK_PROOF_CARD_RX)) {
     const m = first.match(rx);
     if (!m) continue;

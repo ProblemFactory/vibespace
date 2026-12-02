@@ -952,7 +952,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // (`forDefault`: the store is placing the POOL's default, not this conversation — no proving spawn there, lane reset-unproven r3)
                 // (`resumeOf`, B-d578 pool unit (a): a RESUME names the backend id it resumes — a conversation the pool moved to another
                 // provider starts on the member it was moved to, not where the rules under 'never' would put it back; a fork never)
-                chooseMember: (poolId, how = {}) => poolChooser?.(poolId, { model: data.model || data._placementModelHint || null, hinted: !data.model, forDefault: !!how.forDefault, ...(how.fallbackOnly ? { fallbackOnly: true } : {}), ...(data._poolPin && !how.forDefault ? { pin: data._poolPin.memberId } : {}), ...(data.resumeId && !data.fork ? { resumeOf: String(data.resumeId) } : {}) }),
+                // 主开发 r7633 (2): ONE id a create, minted at its chooser's first ask and kept on the frame — the reservation binds to THIS create alone (the bind reads data._startProofId)
+                chooseMember: (poolId, how = {}) => poolChooser?.(poolId, { model: data.model || data._placementModelHint || null, hinted: !data.model, forDefault: !!how.forDefault, ...(how.fallbackOnly ? { fallbackOnly: true } : {}), ...(data._poolPin && !how.forDefault ? { pin: data._poolPin.memberId } : {}), ...(data.resumeId && !data.fork ? { resumeOf: String(data.resumeId) } : {}), startProofId: data._startProofId || (data._startProofId = 'sp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8)) }),
                 pinned: !!data._poolPin, // a codex pool spawns straight onto the chooser's answer only for a pinned conversation
               });
             }
@@ -2342,7 +2343,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // pick's basis, its room, the age of the reading it rests on and when a limit lifts (the line after the create says them)
               ...(session._poolMark ? { pool: { id: session._poolMark.pool, name: (() => { try { return accounts?.get?.(session._poolMark.pool)?.name || null; } catch { return null; } })() },
                 ...(spawnAccount && spawnAccount.pool && spawnAccount.pool.pick ? { pick: { basis: spawnAccount.pool.pick.basis, pct: spawnAccount.pool.pick.pct, readAt: spawnAccount.pool.pick.readAt, liftsAt: spawnAccount.pool.pick.liftsAt } } : {}) } : {}),
-              ...(() => { try { const pf = markProofStartBind?.(session); return pf ? { proof: pf } : {}; } catch { return {}; } })(),   // 主开发 r7397 (3): a new conversation placed as a reset mark's proof — said on the page
+              ...(() => { try { const pf = markProofStartBind?.(session, { startProofId: data._startProofId || null }); return pf ? { proof: pf } : {}; } catch { return {}; } })(),   // 主开发 r7397 (3): a new conversation placed as a reset mark's proof — said on the page
             },
             // The CREATOR never gets an 'attached' payload, so the live style /
             // auto-resume state must ride here or the resumed window shows
