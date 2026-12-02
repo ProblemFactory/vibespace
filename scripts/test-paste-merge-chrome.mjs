@@ -74,7 +74,7 @@ const perFileMs = (() => {
   for (let i = 0; i < 300; i++) { const p = path.join(d, `p${i}`); fs.cpSync(path.join(d, `s${i}`), p); const fd = fs.openSync(p, 'r'); fs.fsyncSync(fd); fs.closeSync(fd); fs.renameSync(p, path.join(d, `d${i}`)); }
   const ms = Number(process.hrtime.bigint() - t0) / 1e6 / 300; fs.rmSync(d, { recursive: true, force: true }); return ms;
 })();
-const BIG_N = Math.min(30000, Math.max(3000, Math.ceil(10000 / Math.max(perFileMs, 0.01))));
+const BIG_N = Math.min(30000, Math.max(3000, Math.ceil(16000 / Math.max(perFileMs, 0.01))));   // ~16 s of staging: the count's two readings (1.2 s apart), the pictures and the press all land while it runs
 fs.mkdirSync(BIG, { recursive: true });
 for (let i = 0; i < BIG_N; i++) fs.writeFileSync(path.join(BIG, `f${String(i).padStart(5, '0')}.txt`), `${i}\n`);
 console.log(`(④'s merge: ${BIG_N} files — this machine stages one in ${perFileMs.toFixed(3)} ms)`);
@@ -204,6 +204,13 @@ try {
         await answer();
         const BIGROW = `[...document.querySelectorAll('.file-list .file-item.file-uploading')].find((r) => ((r.querySelector('.file-name') || {}).textContent || '').trim() === ${J(Wd.copying)})`;   // THIS paste's row, by its own name
         const row = await until(`(() => { const r = [...document.querySelectorAll('.file-list .file-item.file-uploading')], b = ${BIGROW}; return b ? { n: r.length, name: ((b.querySelector('.file-name') || {}).textContent || '').trim(), pct: ((b.querySelector('.file-upload-pct') || {}).textContent || '').trim(), where: ${EX}.currentPath } : null; })()`, { timeout: 20000, step: 50 });
+        // r7516 (3): A COUNT THAT MOVES — the hub measures what landed every 1.2 s (attachDuPoll): two different readings above zero on the
+        // row before its pictures and the press (its first read pictured and pressed before the first reading: «0%», «0 B»)
+        const COUNT = `(() => { const r = ${BIGROW}, p = r && r.querySelector('.file-upload-pct'); return p ? p.textContent.trim() : null; })()`;
+        const moved = (c) => !!c && /[1-9]/.test(c.replace(/^\d+%/, ''));   // a size past its percent, above zero
+        const c1 = await until(`(() => { const c = ${COUNT}; return c && /[1-9]/.test(c.replace(/^\\d+%/, '')) ? c : null; })()`, { timeout: 8000, step: 100 });
+        const c2 = c1 && await until(`(() => { const c = ${COUNT}; return c && c !== ${J(c1)} && /[1-9]/.test(c.replace(/^\\d+%/, '')) ? c : null; })()`, { timeout: 8000, step: 100 });
+        ok(moved(c1) && moved(c2) && c1 !== c2, `④ ${tag}: its count MOVES while it runs — «${c1}», then «${c2}»`);
         await shot(`4-row.${tag}.png`);
         ok(!!row && row.n === 1 && row.name === Wd.copying && row.where === DEST, `④ ${tag}: ONE row where the paste was made (${row && row.where}), «${row && row.name}», its count «${row && row.pct}»`);
         const pop = await evalJs(`(() => { const x = ${EX}; x._triggerUpload(x._uploadBtn); const p = document.querySelector('.upload-popover'); return p ? { head: ((p.querySelector('.upload-menu-label') || {}).textContent || '').trim(), items: p.querySelectorAll('.upload-active-item').length, size: ((p.querySelector('.upload-active-size') || {}).textContent || '').trim() } : null; })()`);
