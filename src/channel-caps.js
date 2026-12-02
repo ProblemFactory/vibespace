@@ -1772,7 +1772,7 @@ function autoFetchText(auto, { t = defaultT, vendor = '' } = {}) {
   }
   if (p && p.why === 'unread') return t('Automatic attachment download: paused — the disk\'s free space could not be read');
   const w = a.waiting && typeof a.waiting === 'object' ? a.waiting : null, n = w ? num(w.sec) : null;
-  if (!w || !(n > 0)) return '';
+  if (!w || !(n > 0) || w.code === 'pace') return '';   // the pace's idle time (the account's own reads go first): no words — the card says those reads
   if (w.code === 'rate-limited') return t('Automatic attachment download: waiting — {vendor} asked to slow down ({n} s)', { vendor, n });
   if (w.code === 'backoff') return t('Automatic attachment download: waiting — {vendor} refused the last fetch; it tries again ({n} s)', { vendor, n });
   return t('Automatic attachment download: waiting — the background share of {vendor}\'s minute is spent ({n} s)', { vendor, n });

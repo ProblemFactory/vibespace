@@ -6531,7 +6531,25 @@ function create(deps = {}) {
    *  account's minute is spent (N s)»), its wait the window's end */
   function backgroundShareRefusal(rec, e) {
     const sh = walkShareRefusal(rec, e);
-    return sh ? { ok: false, code: 'background-share', error: `the account's background share of the minute is spent (${sh.share.spent} of ${sh.share.limit}) — fetched by itself in ${sh.retryAfterSec} s`, retryAfterSec: sh.retryAfterSec, share: sh.share } : null;
+    if (sh) return { ok: false, code: 'background-share', error: `the account's background share of the minute is spent (${sh.share.spent} of ${sh.share.limit}) — fetched by itself in ${sh.retryAfterSec} s`, retryAfterSec: sh.retryAfterSec, share: sh.share };
+    const ms = autoPaceWait(rec, e);   // the pace's idle time only — read again here, right before the vendor's call
+    return ms > 0 ? { ok: false, code: 'pace', error: `the account's pace is in use by its own reads — fetched by itself once it stands idle (${ms} ms)`, retryAfterMs: ms, retryAfterSec: Math.ceil(ms / 1000) } : null;
+  }
+  /** THE PACE's IDLE TIME ONLY (the form's heavy read: test-channels-e2e ⑰'s first read of 41 rooms at 2 a second stood at 15 in 100 s):
+   *  every metered unit drains the account's per-second bucket (rule 18; `charge`), and a fetch by itself is metered UNPACED — so the
+   *  files of the new rooms (a third of their messages) put the bucket in debt and the account's own reads (the drain reads as the bucket fills) waited
+   *  behind them. A fetch by itself now goes only when the bucket is FULL and has stood full one unit longer (nobody charged it
+   *  meanwhile): a read that waits on the pace — the drain's (it spends at its cost, never waiting for a full bucket) or a paced call's —
+   *  always goes first, and the bucket is never put in debt by a fetch by itself. 0 = idle (or no pace declared, or a bucket never
+   *  charged: full), else the milliseconds until it would be (at most a minute; asked again then). The card says nothing of it. */
+  function autoPaceWait(rec, e) {
+    const d = paceDecl(rec);
+    if (!d || !e || !e.paceTok) return 0;
+    if (!(d.unitsPerSec > 0)) return 60e3;
+    const b = bucketOf(d, e), t = paceClock();
+    const raw = b.tokens + (Math.max(0, t - b.lastRefillAt) * d.unitsPerSec) / 1000 - (Number(e.paceInflight) || 0);   // NOT capped at the burst: how long it has stood full
+    const short = d.burst + 1 - raw;
+    return short <= 1e-6 ? 0 : Math.max(1, Math.min(60e3, Math.ceil((short * 1000) / d.unitsPerSec)));
   }
   /** THE DOOR: queue a stored message's files; answers at once (never awaits a vendor). */
   function attachmentsAuto(adapterId, convId, records, { by = 'live' } = {}) {
@@ -6558,11 +6576,11 @@ function create(deps = {}) {
   function autoKick() { if (autoBusy || stopped) return; autoBusy = true; setImmediate(() => { autoRun().catch((e0) => log.warn(`[channels] the fetch by itself stopped: ${e0 && e0.message}`)).finally(() => { autoBusy = false; }); }); }
   /** RESUME a queue a stored message filled (a vendor's «slow down», the floor's pause) — it adds no work; ONE wake, the earliest asked */
   function autoResumeIn(ms) {
-    const at = now() + Math.max(1000, ms);
+    const at = now() + Math.max(50, ms);   // a pace wait is milliseconds (its idle time); every other wait is a second or more
     if (autoWake && autoWakeAt <= at) return;
     if (autoWake) clearTimeout(autoWake);
     autoWakeAt = at;
-    autoWake = setTimeout(() => { autoWake = null; autoWakeAt = 0; autoKick(); }, Math.max(1000, ms)); if (autoWake.unref) autoWake.unref();
+    autoWake = setTimeout(() => { autoWake = null; autoWakeAt = 0; autoKick(); }, Math.max(50, ms)); if (autoWake.unref) autoWake.unref();
   }
   /** r7197 MUST 1: THE ROOM of a by-itself fetch — before its first byte the floor is asked with what the file NEEDS, every 64 MiB after
    *  with nothing more; `box.hold` keeps the hold that cut it (its two numbers, said by the pause) */
@@ -6577,6 +6595,8 @@ function create(deps = {}) {
       for (const id of ready) {
         const rec = autoRecOf(id), st = autoStOf(id);
         if (!rec || rec.enabled === false) continue;
+        const pw = autoPaceWait(rec, live.get(id) || null);   // the pace's idle time only: while the account's own reads use it, nothing is picked
+        if (pw > 0) { st.waitCode = 'pace'; st.slowUntil = now() + pw; continue; }
         // the ASIDE first (a file a low disk cut: its one more try needs room above the floor greater than what it got) — its SMALLEST need
         // (r7437 (7): a smaller entry behind a held one is tried when there is room for it) — then the queue's head; a held aside never
         // stops the account's other files (r7334 N4)
@@ -6651,6 +6671,7 @@ function create(deps = {}) {
     }
     // r7503 (4): the account switched OFF between the pick and its fetch — not a try: the file goes back to the head of its queue (kept for a re-enable)
     if (code === 'disabled') { autoQOf(rec.id).unshift(it); return; }
+    if (code === 'pace') { st.waitCode = code; st.slowUntil = now() + Math.max(1, Number(r.retryAfterMs) || 1000); autoQOf(rec.id).unshift(it); return; }   // the pace's idle time: not a try
     // the vendor's «slow down», its back-off, the share or the minute's budget: obeyed for its stated time, the file back at the head of the
     // LIVE queue object
     if (['rate-limited', 'backoff', 'vendor-budget', 'background-share', 'budget'].includes(code)) { st.waitCode = code; st.slowUntil = now() + Math.max(1, Number(r.retryAfterSec) || 60) * 1000; autoQOf(rec.id).unshift(it); return; }
@@ -6732,7 +6753,7 @@ function create(deps = {}) {
   const autoTallyOf = (adapterId) => autoTally.get(adapterId) || null;   // the last answer — the view asks nothing
   /** the card's WORDS of an account's fetch by itself (paused; waiting on the vendor) — a change of them is PUSHED (the cache law: a
    *  digest field no push said is a stale card on every other client) */
-  const autoCardKey = (id) => { const st = autoSt.get(id); return st ? JSON.stringify([st.paused, st.slowUntil > now() ? st.waitCode : null]) : '[null,null]'; };
+  const autoCardKey = (id) => { const st = autoSt.get(id); return st ? JSON.stringify([st.paused, st.slowUntil > now() && st.waitCode !== 'pace' ? st.waitCode : null]) : '[null,null]'; };   // the pace's idle time has no words
   const autoView = (adapterId) => { const st = autoSt.get(adapterId), t = now(); return { mb: AA.autoMBOf(autoSetting()), queued: (autoQ.get(adapterId) || []).length, aside: (autoAside.get(adapterId) || []).length, paused: st && st.paused ? st.paused : null, waiting: st && st.slowUntil > t ? { code: st.waitCode, sec: Math.ceil((st.slowUntil - t) / 1000) } : null, keep: (autoRecOf(adapterId) || {}).autoKeep || null, kept: autoTallyOf(adapterId) }; };
   const attInflight = new Map();   // `${adapterId}/${convId}/${msg}/${attId}` -> Promise of the answer
   const attRefused = new Map();    // same key -> {code, error, retryAfterSec, until} (a VENDOR's refusal, remembered)

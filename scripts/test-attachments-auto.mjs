@@ -297,7 +297,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   })();
   const moduleOf = (W, { streamed = false } = {}) => ({
     kind: 'pics',
-    caps: { ...fake.fakePoll.caps, receive: 'poll', attachments: 'fetch', ...(streamed ? { attachmentsStreamed: true } : {}), olderHistory: 'page', budget: { unit: 'request', default: W.budget || 600, settingKey: null, metered: true } },
+    caps: { ...fake.fakePoll.caps, receive: 'poll', attachments: 'fetch', ...(streamed ? { attachmentsStreamed: true } : {}), olderHistory: 'page', budget: { unit: 'request', default: W.budget || 600, settingKey: null, metered: true }, ...(W.pace ? { pace: W.pace } : {}) },
     create(record, deps) {
       const meter = deps.meter || (() => {});
       const rec = (m) => REC.makeRecord({ adapterId: record.id, convId: 'room', vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: m.attachments, threadKey: 'room', raw: {} });
@@ -330,9 +330,10 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const ob = (r) => before === null || Number(r.at) < Number(before) || (Number(r.at) === Number(before) && beforeId !== null && String(r.vendorId || '') < String(beforeId));
     return { records: all.filter(ob).slice(-limit) };
   };
-  async function rig(name, files, { mb = 200, seams = {}, E0 = ENG, streamed = false, reuse = false, autoKeep = undefined, pass = true, start = false, pager = null, onWorld = null, clock = null, warns = null, real = false, disk = null, budget = null, ss = null, realDisk = false } = {}) {
+  async function rig(name, files, { mb = 200, seams = {}, E0 = ENG, streamed = false, reuse = false, autoKeep = undefined, pass = true, start = false, pager = null, onWorld = null, clock = null, warns = null, real = false, disk = null, budget = null, ss = null, realDisk = false, pace = null, paceClock = null } = {}) {
     const W = worldOf(files), registry = CH.createChannelRegistry();
     if (budget) W.budget = budget;   // the form's share leg: a small minute (no pace is declared by the stand-in: nothing waits on a per-second bucket)
+    if (pace) W.pace = pace;   // the pace leg's own declaration (a per-second bucket), its clock the leg's (`paceClock`)
     if (typeof onWorld === 'function') onWorld(W);   // a leg's stand-ins that watch the vendor's calls
     registry.register(moduleOf(W, { streamed }));
     const dataDir = path.join(ROOT, name);
@@ -344,7 +345,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     let eng = null;
     const sm = pager ? { ...seams, pageOf: pagerOf(W, () => eng, pager) } : seams;
     const logOf = warns ? { ...quiet, warn: (x) => warns.push(String(x)) } : quiet;
-    eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now() + (clock ? clock.skew : 0), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? (typeof mb === 'function' ? mb() : mb) : ss && k in ss ? ss[k] : undefined), liveSessions: () => [], log: logOf, autoSeams: sm, autoKeepPage: pager ? (pager.limit0 || 2) : undefined, ...(real ? { autoReal: true } : {}), ...(realDisk ? {} : { diskRead: () => (typeof disk === 'function' ? disk() : disk) }) });   // the form: `real` = the channels' wiring's readers; the disk read is the leg's
+    eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now() + (clock ? clock.skew : 0), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? (typeof mb === 'function' ? mb() : mb) : ss && k in ss ? ss[k] : undefined), liveSessions: () => [], log: logOf, autoSeams: sm, autoKeepPage: pager ? (pager.limit0 || 2) : undefined, ...(real ? { autoReal: true } : {}), ...(realDisk ? {} : { diskRead: () => (typeof disk === 'function' ? disk() : disk) }), ...(paceClock ? { paceClock } : {}) });   // the form: `real` = the channels' wiring's readers; the disk read is the leg's
     if (pass) await eng.pass('pics', { force: true });
     if (start) eng.start();
     const keepOf = () => (JSON.parse(fs.readFileSync(adaptersFile, 'utf8')).adapters.find((x) => x.id === 'pics') || {}).autoKeep;
@@ -929,6 +930,35 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(osR.hold && osR.gate && !osR.counts, 'RED (the walk\'s share counting the walk alone): the census sees the fetches uncounted', osR);
   const shP = await shareScene(copyOf([["    if (typeof gate === 'function') { const g = gate(rec, e); if (g) return g; }", "    { const g = (typeof gate === 'function' ? gate : (r1, e1) => seamShare(r1, e1))(rec, e); if (g) return g; }"]], 'every open on the share'), 'red2');
   ok(shP.person === false && shP.personCode === 'background-share', 'RED (a person\'s open put on the background share): refused while the share is spent — the leg above is red on it', shP);
+  // (2b) THE PACE's IDLE TIME ONLY (the form's heavy read: test-channels-e2e ⑰'s first read stood at 15 of 41 rooms in 100 s): every
+  // metered unit drains the account's per-second bucket, and a fetch by itself was metered UNPACED — the new rooms' files put the bucket
+  // in debt and the account's own reads waited behind them. A fetch by itself now goes only when the bucket is FULL and has stood full one
+  // unit longer: with the pace's clock standing after the live sync's pass (the bucket never full again) NOTHING is fetched by itself —
+  // no try, no find, no words on the card; once the clock runs, the three files go one by one
+  const paceScene = async (E0, tag) => {
+    const pc = { t: 0, at: 0, run: false };
+    const paceClock = () => (pc.run ? pc.t + (performance.now() - pc.at) : pc.t);
+    const pfiles = Array.from({ length: 3 }, (_, i) => ({ name: `p${i}.pdf`, stated: 1 * MB, real: 16 }));
+    const R = await rig(`form-pace-${tag}`, pfiles, { E0, real: true, disk: { free: 600 * GBf, total: 1000 * GBf }, pace: { unitsPerSec: 8, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock });
+    const b0 = R.eng.budgetOf('pics');
+    const held = await settle(() => { const v = R.eng.autoView('pics'); return R.W.calls.length > 0 || !!(v.waiting && v.waiting.code === 'pace'); }, 3000);
+    await new Promise((r) => setTimeout(r, 120));   // nothing is asked while the clock stands (a late fetch would show here)
+    const v1 = R.eng.autoView('pics');
+    const out = { held, passSpent: b0 && b0.spent, during: R.W.calls.length, waiting: v1.waiting && v1.waiting.code, queued: v1.queued, card: cardOf(R) };
+    pc.at = performance.now(); pc.run = true;   // the pace's clock runs: nobody else spends it
+    await settle(() => R.W.calls.length >= 3, 5000);
+    out.after = R.W.calls.length;
+    const recs = await Promise.all(pfiles.map((_, i) => R.eng.store.files.recordOf({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` })));
+    out.finds = recs.filter((x) => x && x.over).length;
+    out.kept = (await Promise.all(pfiles.map((_, i) => R.eng.store.files.get({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` })))).filter((g) => g && g.file).length;
+    stop(R);
+    return out;
+  };
+  const pa = await paceScene(ENG, 'own');
+  ok(pa.held && pa.during === 0 && pa.waiting === 'pace' && pa.queued === 3 && pa.card === '' && pa.after === 3 && pa.kept === 3 && pa.finds === 0,
+    'THE PACE\'s IDLE TIME ONLY: with the account\'s bucket below full (the live sync\'s pass spent it, the pace\'s clock standing) NOTHING is fetched by itself — three files queued, no try, no find, no words on the card; once the clock runs the bucket fills and stands full, and the three are fetched by themselves and kept', pa);
+  const paR = await paceScene(copyOf([['  function autoPaceWait(rec, e) {\n    const d = paceDecl(rec);', '  function autoPaceWait(rec, e) {\n    return 0; const d = paceDecl(rec);']], 'the fetch by itself unpaced'), 'red');
+  ok(paR.during === 3, `RED (the fetch by itself metered unpaced, as the form read before this cure): ${paR.during} fetched by themselves while the account's bucket stood below full — the units the account's own reads were waiting for`, paR);
   // (3) A PERSON's OPEN WITH THE DISK NOT READ (r7808 (2)): that open keeps the release's 100 MB bound — a 10 MB file opens; a 300 MB one
   // is refused BY ITS CAUSE (another try may pass), nothing of it kept; the fetches by themselves stay paused; once the disk reads again
   // the next open has no bound but the floor
