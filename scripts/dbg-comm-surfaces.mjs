@@ -1246,10 +1246,13 @@ async function imPass({ lang, viewport, theme }) {
 
 // ── B-5ab4 part B UNIT 2 (lane bl-vault; 主开发 r7403 (1) / r7430): THE FETCH BY ITSELF's PICTURES ──
 // One pass a language × viewport (dark) on the stand-in accounts with eight synthetic rooms (VIBESPACE_CHANNELS_FAKE_CONVS). In THIS
-// base the disk floor's reader is not wired (its seam HOLDS): nothing is fetched by itself. REAL, by the product's own roads: the card's
-// «paused» line (the stand-in sync stored the rooms, their files were handed to the fetch by itself, the floor unread), the kept line
-// (a room's pictures drawn on open and kept), the size's row (Settings at its row; the size set to 50 MB through the settings route),
-// and a person's open (the tile's own route). The tiles' FINDS are PLANTS, each SAID as a plant in its scene: written between two boots
+// base the disk floor's reader is not wired (its seam HOLDS): nothing is fetched by itself. REAL, by the product's own roads: THE ACCOUNT
+// CARD's two lines on a SLACK account (the card draws them only on a vendor account's card — a stand-in kind is a SOURCE): the account
+// connected through the product's own paste-back against the suite's LOOPBACK Slack stand-in (scripts/fixtures/channels-vendor-stub.cjs
+// preloaded into the hub, as test-slack-search-chrome does: no request leaves the machine, witnessed by the stub's own call log) — its
+// recorded #general files handed to the fetch by itself and paused at the unread floor, its picture kept on open (the kept line); the
+// stand-in rooms' pictures kept on open; the size's row (Settings at its row; set to 50 MB through the settings route); a person's open
+// (the tile's own route). The tiles' FINDS are PLANTS, each SAID as a plant in its scene: written between two boots
 // by unit 1's OWN door (the store's files.mark) with the find the worker or unit 1 would write — the stand-in states no sizes, never
 // fails a body and never runs out of disk, and its «gone» picture answers «forbidden», not «no longer served».
 const AUTO_ACCT = 'fake-poll', AUTO_MB = 1048576;
@@ -1266,17 +1269,9 @@ async function autoPass({ lang, viewport }) {
   log(`=== AUTO PASS ${tag} ===`);
   if (srv) { srv.kill('SIGKILL'); await waitDown(); srv = null; }
   resetData();
-  // THE ACCOUNT's SIGN-IN EVIDENCE, A PLANT said (heavy run 5a1ab9fcc-20261202065347h-box: the card's lines never drew): the panel says
-  // «connected» — and draws the health line the fetch by itself's lines hang under — only from the RECORD's evidence (a token, an
-  // expiry or its scopes: channel-caps authState); the engine's own stand-in seed writes none. The stand-in account is written here,
-  // as the IM pass writes it, WITH the scopes a sign-in writes; the store then holds no other account (the engine seeds only an empty one)
-  {
-    const { createChannelStore } = require(path.join(wt, 'src/channel-store.js'));
-    const st0 = createChannelStore({ dir: path.join(wt, 'data/channels'), log: { log() {}, warn() {}, error() {} } });
-    await st0.adapters.update((ad) => { ad.adapters.push({ id: AUTO_ACCT, kind: AUTO_ACCT, label: AUTO_ACCT, enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: ['fake'] }, lastPass: null, consecutiveFailures: 0 }); });
-    st0.close && st0.close();
-  }
-  const FAKE_ROOMS = { VIBESPACE_CHANNELS_FAKE_CONVS: '8' };
+  // THE LOOPBACK SLACK STAND-IN, preloaded into BOTH lives (a Slack account's sync without it would ask slack.com itself)
+  const stubDir = path.join(OUT, `${tag}-slack-stub`); fs.mkdirSync(stubDir, { recursive: true }); fs.writeFileSync(path.join(stubDir, 'mode.json'), '{}');
+  const FAKE_ROOMS = { VIBESPACE_CHANNELS_FAKE_CONVS: '8', NODE_OPTIONS: `--require ${path.join(wt, 'scripts/fixtures/channels-vendor-stub.cjs')}`, VS_VENDOR_STUB_DIR: stubDir };
   srv = bootServer(FAKE_ROOMS); if (!(await waitServer())) throw new Error('server did not boot (AUTO)');
   const CC = require(path.join(wt, 'src/channel-caps.js'));
   const tr = (key, params) => L(lang, key, params);
@@ -1289,23 +1284,31 @@ async function autoPass({ lang, viewport }) {
     return page;
   };
   // THE ACCOUNT CARD (desktop: the rail panel's section; phone: the Channels window's «Accounts» part, unfolded as a person does)
-  const card = async (page) => {
+  const card = async (page, acct = AUTO_ACCT) => {
     if (!mobile) await openPanel(page);
     else await page.evaljs(`(() => { const w = window.app.openChannels({ forceWindow: true }); return !!w; })()`);
     // «Accounts» unfolded as a person does, on every width (the desktop panel folds it too — the run above shot it folded)
     await waitFor(page, `!!document.querySelector('[data-part="accounts"]')`, 40);
     await page.evaljs(`(() => { for (const p of document.querySelectorAll('[data-part="accounts"]')) if (p.classList.contains('chan-part-collapsed')) p.querySelector('.chan-part-head').click(); return 1; })()`);
-    await page.evaljs(`(() => { const s = document.querySelector('[data-adapter=${JSON.stringify(AUTO_ACCT)}].chan-collapsed'); if (s) { const h = s.querySelector('.chan-sec-head'); if (h) h.click(); } return 1; })()`);
-    const drawn = await waitFor(page, `!!document.querySelector('[data-chan-auto=${JSON.stringify(AUTO_ACCT)}]')`, 60);
-    await page.evaljs(`(() => { for (const e of document.querySelectorAll('[data-shot="card"]')) delete e.dataset.shot; const l = document.querySelector('[data-chan-auto=${JSON.stringify(AUTO_ACCT)}]'); const c = l && (l.closest('.chan-sec') || l.parentElement); if (c) c.dataset.shot = 'card'; return !!c; })()`);
+    await page.evaljs(`(() => { const s = document.querySelector('[data-adapter=${JSON.stringify(acct)}].chan-collapsed'); if (s) { const h = s.querySelector('.chan-sec-head'); if (h) h.click(); } return 1; })()`);
+    const drawn = await waitFor(page, `!!document.querySelector('[data-chan-auto=${JSON.stringify(acct)}]')`, 60);
+    await page.evaljs(`(() => { for (const e of document.querySelectorAll('[data-shot="card"]')) delete e.dataset.shot; const l = document.querySelector('[data-chan-auto=${JSON.stringify(acct)}]'); const c = l && (l.closest('.chan-sec') || l.parentElement); if (c) c.dataset.shot = 'card'; return !!c; })()`);
     return drawn;
   };
-  const lineText = (page, attr) => page.evaljs(`(() => { const l = document.querySelector('[${attr}=${JSON.stringify(AUTO_ACCT)}]'); return l ? l.textContent.trim() : ''; })()`);
+  const lineText = (page, attr, acct = AUTO_ACCT) => page.evaljs(`(() => { const l = document.querySelector('[${attr}=${JSON.stringify(acct)}]'); return l ? l.textContent.trim() : ''; })()`);
   // ── THE FIRST LIFE: the stand-in sync stores the rooms; their files are handed to the fetch by itself; the floor is unread: PAUSED ──
   let page = await open();
   for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).filter((x) => /^fake-poll-room-/.test(x.id || '')).length >= 8) break; await sleep(250); }
-  const paused = (await card(page)) && (await lineText(page, 'data-chan-auto')).includes(CC.autoFetchText({ mb: 200, paused: { why: 'unread' }, waiting: null, queued: 1 }, { t: tr, vendor: '' }).trim());
-  scene(tag, 'the account card: «fetching attachments by themselves: paused — the disk\'s free space could not be read» (the pause REAL: this base\'s floor reader is not wired, its seam holds; the account\'s sign-in evidence a PLANT, said)', paused, `the card line says «${await lineText(page, 'data-chan-auto')}»`);
+  // THE SLACK ACCOUNT through the product's own paste-back (the stub's recorded token), as test-slack-search-chrome connects it
+  const SV = require(path.join(wt, 'scripts/fixtures/slack-vendor.cjs'));
+  const con = await api('POST', '/api/channels/adapters/slack/connect', {});
+  const SLACK = con.json && con.json.adapter && con.json.adapter.id;
+  const fin = SLACK ? await api('POST', `/api/channels/adapters/${encodeURIComponent(SLACK)}/auth/finish`, { url: SV.TOKEN }) : null;
+  scene(tag, 'a SLACK account connected through the product\'s own paste-back against the suite\'s LOOPBACK Slack stand-in (no request leaves the machine)', !!(SLACK && fin && fin.status === 200), `connect ${con.status}, finish ${fin && fin.status}`);
+  for (let i = 0; i < 120; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).some((x) => x.adapterId === SLACK && x.id === 'C0GENERAL')) break; await sleep(250); }
+  const pausedWords = CC.autoFetchText({ mb: 200, paused: { why: 'unread' }, waiting: null, queued: 1 }, { t: tr, vendor: '' }).trim();
+  const paused = (await card(page, SLACK)) && (await lineText(page, 'data-chan-auto', SLACK)).includes(pausedWords);
+  scene(tag, 'the Slack account\'s card: «fetching attachments by themselves: paused — the disk\'s free space could not be read» (REAL: its recorded #general files handed to the fetch by itself; this base\'s floor reader is not wired, its seam holds)', paused, `the card line says «${await lineText(page, 'data-chan-auto', SLACK)}»`);
   await capture(page, tag, 'card-paused', '[data-shot="card"]', { pad: 4 });
   // a room opened: its pictures DRAW (a person's open: unit 1 keeps each) — the card's kept line follows its tally
   if (mobile) await closeAllWindows(page);
@@ -1315,8 +1318,18 @@ async function autoPass({ lang, viewport }) {
   scene(tag, 'a room\'s pictures drawn on its open — each KEPT by unit 1 (REAL)', drew, 'no picture drew in the room\'s window');
   await capture(page, tag, 'tile-kept', '[data-shot="win"]');
   await closeAllWindows(page);
-  const keptLine = await card(page) && await waitFor(page, `!!document.querySelector('[data-chan-kept=${JSON.stringify(AUTO_ACCT)}]')`, 60);
-  scene(tag, 'the account card: its KEPT line under the paused one («Attachments kept: N files · X KB», REAL: unit 1\'s tally; the account\'s sign-in evidence a PLANT, said)', keptLine, 'no kept line on the card');
+  if (SLACK) {   // the Slack #general's picture drawn on its open — kept by unit 1 (the Slack card's kept line follows its tally)
+    await openWin(page, SLACK, 'C0GENERAL');
+    await waitFor(page, `(() => { const w = ${WIN('C0GENERAL')}; return !!(w && [...w.content.querySelectorAll('img')].some((i) => i.complete && i.naturalWidth > 0)); })()`, 60);
+    await sleep(800);
+    await closeAllWindows(page);
+    // …and its plan.pdf OPENED by a person through the tile's own route (read to its end, no cached answer): a kept file whatever the picture
+    const m = (await api('GET', `/api/channels/${encodeURIComponent(SLACK)}/C0GENERAL/messages?limit=200`)).json;
+    const hit = ((m && m.records) || []).find((r) => ((r && r.attachments) || []).some((a) => String(a.id) === 'F0PLAN001'));
+    if (hit) await page.evaljs(`fetch('/api/channels/' + encodeURIComponent(${JSON.stringify(SLACK)}) + '/C0GENERAL/attachment/F0PLAN001?msg=' + encodeURIComponent(${JSON.stringify(String(hit.vendorId))}), { cache: 'no-store' }).then(async (r) => { await r.arrayBuffer(); return r.status; })`);
+  }
+  const keptLine = await card(page, SLACK) && await waitFor(page, `!!document.querySelector('[data-chan-kept=${JSON.stringify(SLACK)}]')`, 60);
+  scene(tag, 'the Slack account\'s card: its KEPT line under the paused one («Attachments kept: N files · X KB», REAL: unit 1\'s tally of the picture kept on its open)', keptLine, 'no kept line on the card');
   await capture(page, tag, 'card-kept', '[data-shot="card"]', { pad: 4 });
   await page.close();
   // ── THE PLANTS (between two boots): five «notes» files of the rooms, never fetched, each given a find by unit 1's OWN door ──
@@ -1355,7 +1368,7 @@ async function autoPass({ lang, viewport }) {
     if (name === 'tile-over-open') {
       // THE PERSON's OPEN: the tile's own route (what its press asks) — the file lands, the word goes
       // its body READ to its end (the landing completes with the read — the run above read only the status, and the record was not kept yet)
-      const got = await page.evaljs(`fetch('/api/channels/' + encodeURIComponent(${JSON.stringify(AUTO_ACCT)}) + '/' + encodeURIComponent(${JSON.stringify(p.conv)}) + '/attachment/' + encodeURIComponent(${JSON.stringify(p.att)}) + '?msg=' + encodeURIComponent(${JSON.stringify(p.msg)})).then(async (r) => { await r.arrayBuffer(); return r.status; })`);
+      const got = await page.evaljs(`fetch('/api/channels/' + encodeURIComponent(${JSON.stringify(AUTO_ACCT)}) + '/' + encodeURIComponent(${JSON.stringify(p.conv)}) + '/attachment/' + encodeURIComponent(${JSON.stringify(p.att)}) + '?msg=' + encodeURIComponent(${JSON.stringify(p.msg)}), { cache: 'no-store' }).then(async (r) => { await r.arrayBuffer(); return r.status; })`);   // r7661: no cached answer (one Chrome serves every pass; the route answers «private, max-age=3600»)
       const keptNow = async () => { const m = (await api('GET', `/api/channels/${encodeURIComponent(AUTO_ACCT)}/${encodeURIComponent(p.conv)}/messages?limit=200`)).json; const recs = (m && (m.records || m.messages)) || (Array.isArray(m) ? m : []); for (const r of recs) for (const a of (r && r.attachments) || []) if (String(a.id) === p.att) return !!(a.keptState && a.keptState.kept); return false; };
       for (let i = 0; i < 40 && !(await keptNow()); i++) await sleep(250);   // KEPT, said by the messages answer, before the page reads it again
       await page.close(); page = await open();   // the page READ AGAIN (as a person's reload): the room's messages and their finds asked anew
@@ -1371,6 +1384,8 @@ async function autoPass({ lang, viewport }) {
     await closeWin(page, p.conv); await sleep(200);
   }
   scene(tag, `five «notes» files found for the plants (${planted.length})`, planted.length === AUTO_PLANTS.length, `only ${planted.length} planted`);
+  { const calls = (() => { try { return fs.readFileSync(path.join(stubDir, 'calls.ndjson'), 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } })();
+    scene(tag, `the loopback Slack stand-in answered every vendor call (${calls.length}, slack.com / files.slack.com only) — no request left the machine`, calls.length > 0 && calls.every((c) => c.host === 'slack.com' || c.host === 'files.slack.com'), JSON.stringify(calls.slice(0, 3))); }
   // ── THE SIZE's ROW: Settings opened at it (its own link), the size 50 MB (set through the settings route above) ──
   await page.evaljs(`(() => { window.app._settingsUI.open({ focusKey: 'channels.attachmentAutoMB' }); return 1; })()`);
   const rowDrawn = await waitFor(page, `!!document.querySelector('.settings-row[data-path="channels.attachmentAutoMB"]')`, 40);
