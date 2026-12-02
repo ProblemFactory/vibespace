@@ -4914,13 +4914,13 @@ function markProofHeld(sid, now = Date.now()) {
 }
 // 主开发 r7182 (a) + (d): A PROOF OVER UNSENT — whoever notices first (its hold, its conversation gone, its gate) — GIVES ITS MARK BACK (the
 // mark may ask again) and, its «tries» said, says ONCE in the conversation that it was not tried and why, in plain words
-const MARK_PROOF_WHY = Object.freeze({ gone: 'its conversation is gone', expired: 'its turn did not start within its hold', 'sent-bound': 'its turn did not tell within two hours of its sending', moved: 'the conversation no longer lands on it', settled: 'a reading settled the mark first', pinned: 'pinned since', paying: 'a turn there could be paid for', 'other-limit': 'another limit of the member is spent' });
+const MARK_PROOF_WHY = Object.freeze({ gone: 'its conversation is gone', 'not-delivered': 'its continue could not be delivered', expired: 'its turn did not start within its hold', 'sent-bound': 'its turn did not tell within two hours of its sending', moved: 'the conversation no longer lands on it', settled: 'a reading settled the mark first', pinned: 'pinned since', paying: 'a turn there could be paid for', 'other-limit': 'another limit of the member is spent' });
 function markProofEnded(sid, p, why) {
   _markProofs.delete(sid);
   if (p && p.cause === 'press') { markTryEnded(sid, p, p.sentAt ? { kind: 'no-answer', why: why === 'gone' ? 'gone' : 'lost' } : { kind: 'not-run', why }); return; }
   // 主开发 r7270 THE LAW: only a proof ended UNSENT says «not tried» and gives its mark back — a SENT one was tried: its end is said in the
   // journal only, and the mark keeps its one proof
-  if (p.sentAt) { console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} was sent and ended (${MARK_PROOF_WHY[why] || why}) before its turn told — the mark keeps its one proof; nothing is said in the conversation`); return; }
+  if (p.sentAt) { console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} was sent and ended (${MARK_PROOF_WHY[why] || why}) — the mark keeps its one proof; nothing is said in the conversation`); return; }
   markProofSpend(p.keys, false);
   console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} ended unsent (${MARK_PROOF_WHY[why] || why}) — the mark may ask again`);
   const s = activeSessions.get(sid);
@@ -5034,6 +5034,16 @@ function markProofGate(id, session, mp, now = Date.now()) {
   markProofEnded(id, mp, code);
   return false;
 }
+/** 主开发 r7378 (1): THE DELIVERY's ANSWER — auto-resume's own (`deliverContinue`'s ok at its two sites, the single fire and the bulk
+ *  resume): a proof is SENT only where its continue was truly handed (the gate may answer yes and the delivery still decline: the
+ *  breaker read again, the cap's hold, the spend's hold, a record that did not land, an arm changed); a delivery that answers no ends
+ *  it UNSENT — its mark given back, «not tried» said once in its conversation */
+function markProofDelivered(id, ok, now = Date.now()) {
+  const p = id ? _markProofs.get(id) : null;
+  if (!p || p.sentAt) return;
+  if (ok) { p.sentAt = now; console.log(`[pool] ${id}: the reset mark's proof — its continue was delivered on ${p.member} (one turn tells)`); return; }
+  markProofEnded(id, p, 'not-delivered');
+}
 /** THE PROOF's TURN RAN (noteTurnEnd, a turn not walled): the member served it — its reading settles the mark; the proof is over */
 function markProofRan(session, { sigs = [], slot = null, said = null } = {}) {
   const id = session && session._webuiId, mp = id ? (_markProofs.get(id) || markTryLive(id)) : null;   // r8836 C: a try on record is heard whenever its turn ends
@@ -5088,13 +5098,14 @@ const markProofKeys = () => ({   // lazy: create()'s i18nKey marker is declared 
   refusedKept: i18nKey('Pool "{pool}": {member} refused the turn of "{title}" — it is still at a limit. Your reset mark is not confirmed and asks no more tries; the conversation waits for its reset.'),
   // 主开发 r7182 (d): a «tries» line's close when the proof ends unsent — one sentence a reason
   expired: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — its turn did not start in time. The pool decides its next turn as before.'),
+  notDelivered: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — its continue could not be delivered. The pool decides its next turn as before.'),   // 主开发 r7378 (1)
   moved: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — it moved to another account first. The pool decides its next turn as before.'),
   settled: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — a reading answered your reset mark first. The pool decides its next turn as before.'),
   pinned: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — it was pinned to an account since. The pool decides its next turn as before.'),
   paying: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — a turn there could be paid for. The pool decides its next turn as before.'),
   otherLimit: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — another of its limits is used up. The pool decides its next turn as before.'),
 });
-const MARK_PROOF_NOT_TRIED = Object.freeze({ expired: 'expired', moved: 'moved', settled: 'settled', pinned: 'pinned', paying: 'paying', 'other-limit': 'otherLimit' });   // gone: nobody to tell
+const MARK_PROOF_NOT_TRIED = Object.freeze({ 'not-delivered': 'notDelivered', expired: 'expired', moved: 'moved', settled: 'settled', pinned: 'pinned', paying: 'paying', 'other-limit': 'otherLimit' });   // gone: nobody to tell
 function markProofLine(session, mp, kind, why = null) {
   try {
     const k = kind === 'notTried' ? MARK_PROOF_NOT_TRIED[why] : kind;
@@ -11617,7 +11628,7 @@ function maybeStopOnFallback(session, id, from, to) {
     _memberWakeAt, _loginReadAt, MEMBER_WAKE_FLOOR_MS, MEMBER_READING_FRESH_MS, LOGIN_READ_FLOOR_MS, // the wake's floors are WALL-CLOCK: a suite winds them back instead of sleeping through them (same seam as _poolAutoLast)
     maybeRepinLockedModel, maybeStopOnFallback, modelsMatch, noteServedModel, noteModelFallback, servedDefinesModel, projectionFamilyFor, rerouteAnnouncedBy, // the two stdout-fed model facts + the fallback predicate + the PROJECTION family + THE REROUTE THIS RECORD ANNOUNCES (2026-09-13: one implementation for the parse AND the device feed; r2: one rule for "which cap can refuse this turn"; r4: the fact is placed BEFORE its readers, at both feeds)
     poolChooserForModel, poolReadCache, probeUsageForAccountKey,
-    noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire,
+    noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire, markProofDelivered,
     _offerIdle: () => !_offerBusy && !_offerQueue.length && !_offerWalkTimer.size,   // r6432 (2): the one queue's own empty mark (a leg waits on the fact that it drained) — r6466 (c): an offer walk waiting out its floor counts too
     noteStoppedBy, clearStoppedBy, noteTurnRunning, noteTurnStart, noteTurnError, sessionWallVerdict, // lane auto-resume-bulk: WHY a session stopped — the fact's writer/clearer, the turn-start + typed-error hooks the stdout consumers call, and the pool's live answer the bulk resume skips by
     noteStreamRecord, recordIsLate, liveFactVerdict, // a LATE record is not a live fact (lane-hot-switch): both feeds show every record to noteStreamRecord first

@@ -205,8 +205,8 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
     ['src/server/usage-pool-engine.js', 'codex reset credit consumed', false], // the LIMIT moved; the conversation produced nothing
     ['src/server/usage-pool-engine.js', 'codex reset credit consumed (by another conversation on this account)', false], // design-reset-credits r2: a FOLLOWER of a sibling's credit — the limit moved for it too; it produced nothing
     ['src/server/auto-resume.js', 'disabled', false],                       //  the feature was switched off under a live arm
-    ['src/server/auto-resume.js', 'its stop is over: a turn ran after the promise', false],
-    ['src/server/usage-pool-engine.js', 'the proof of a reset mark was not placed', false],   // 主开发 r7270 (1): a reset mark's proof took back the near arm its link write did not follow — a disarm, never proof of work   // r3196 (lane bl-loop-b): the FIRE found the conversation went on (its stop fact cleared) — a disarm, never proof of work
+    ['src/server/auto-resume.js', 'its stop is over: a turn ran after the promise', false],   // r3196 (lane bl-loop-b): the FIRE found the conversation went on (its stop fact cleared) — a disarm, never proof of work
+    ['src/server/usage-pool-engine.js', 'the proof of a reset mark was not placed', false],   // 主开发 r7270 (1): a reset mark's proof took back the near arm its link write did not follow — a disarm, never proof of work
   ];
   const walk = (d, out = []) => {
     for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) {
