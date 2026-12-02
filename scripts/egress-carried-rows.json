@@ -50,7 +50,6 @@
   "test-chat-enter-ime",
   "test-claude-hot-switch",
   "test-codex-p2-wrapper-pins",
-  "test-codex-remote-wrapper",
   "test-collab-live-counter-pins",
   "test-connection-notice",
   "test-connection-notice-bound",
