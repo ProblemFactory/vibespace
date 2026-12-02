@@ -14,9 +14,9 @@
 //    «unknown») is never asked; the probe answers the fallback pair, says so ONCE in the journal, and the next refresh tries again.
 //  · ONE DEADLINE for the whole probe (DEADLINE_MS from its start): each child's bound is today's bound or the time left,
 //    whichever is smaller; at the deadline the probe answers what it has.
-//  · A SOCKET NOBODY LISTENS ON COSTS NO CHILD: each listed display is first tried by a connect on its socket (CONNECT_MS,
-//    CONNECT_AT_ONCE together); only a display that accepts is asked. The inherited display in a host form (host:N) has no socket
-//    in the folder: it is asked directly, under the same deadline.
+//  · A SOCKET NOBODY LISTENS ON COSTS NO CHILD: each LISTED display is first tried by a connect on its socket (CONNECT_MS,
+//    CONNECT_AT_ONCE together); only a display that accepts is asked. The INHERITED display is asked directly, as the release asked
+//    it (its socket file may be gone while its server answers on the abstract socket; a host form has none here), under the deadline.
 //  · THE ORDER AND THE WINNER AS BEFORE: the inherited display first, then the listeners in the folder's order; each display with
 //    each sign-in candidate (none, the inherited XAUTHORITY, /run/user/<uid>/*auth*, ~/.Xauthority); the first pair that replies
 //    wins, then the merge into ~/.Xauthority as before. ONE CHANGE: a pair whose xset reaches its bound marks its display HUNG for
@@ -35,6 +35,7 @@ const { performance } = require('perf_hooks');
 const DEADLINE_MS = 4000;      // the WHOLE probe's one deadline (主开发 r7303)
 const CONNECT_MS = 250;        // one socket's connect test
 const CONNECT_AT_ONCE = 16;    // connect tests in flight together
+const ACCESS_MS = 300;         // one sign-in candidate's existence check (a home on a slow share), cut to the time left (r7352 (4))
 const XSET_MS = 1500;          // xset q, as before (each cut to the time left)
 const MERGE_MS = 3000;         // xauth merge, as before
 const SOCKET_DIR = '/tmp/.X11-unix';
@@ -72,7 +73,7 @@ function createXEnv({ platform = process.platform, inherited = { DISPLAY: proces
   const linux = platform === 'linux';
   const fallback = () => (linux ? { DISPLAY: inh.DISPLAY, XAUTHORITY: inh.XAUTHORITY, probed: false } : { DISPLAY: inh.DISPLAY, XAUTHORITY: inh.XAUTHORITY });
   const X_ENV = fallback();
-  let inflight = null, landedOnce = false, unreachSaid = false, lastLine = '';
+  let inflight = null, landedOnce = false, unreachSaid = false, lastLine = '', merging = false;
   /** the starter is asked only while it can be reached on ITS road: never on the old direct road (a child from the hub), never
    *  down after a fault (its next start could fall to that road) — a starter not yet started is started by its first ask */
   const reach = () => {
@@ -92,8 +93,11 @@ function createXEnv({ platform = process.platform, inherited = { DISPLAY: proces
     if (!r || r.unknown) return { unreachable: (r && r.why) || 'the starter gave no answer' };
     return { ok: r.code === 0 && !r.timedOut && !r.overflow && !r.error, timedOut: !!r.timedOut };
   }
-  /** a tool's path within the time left (no answer in time ⇒ null: nothing is asked) */
-  const toolIn = (name, ms) => new Promise((resolve) => {
+  /** a tool's path within the time left (no answer in time ⇒ null: nothing is asked). The lookup is a child too (the starter's
+   *  which): asked only while the starter can be reached ON ITS ROAD (r7352 (2)) — never a lookup started from the hub */
+  const toolIn = (name, ms, ctx = null) => new Promise((resolve) => {
+    const r0 = reach();
+    if (!r0.ok) { if (ctx) ctx.unreachable = r0.why; return resolve(null); }
     const t = setTimeout(() => resolve(null), Math.max(1, ms));
     Promise.resolve().then(() => resolveTool(name)).then((p) => { clearTimeout(t); resolve(p || name); }, () => { clearTimeout(t); resolve(name); });
   });
@@ -101,15 +105,20 @@ function createXEnv({ platform = process.platform, inherited = { DISPLAY: proces
   async function stabilize(found, left = () => deadlineMs, ctx = { cut: false }) {
     if (!found || !found.probed || !found.XAUTHORITY) return found;
     const stable = path.join(home(), '.Xauthority');
-    if (found.XAUTHORITY === stable || ctx.cut || left() <= 0) return found;
-    const xauth = await toolIn('xauth', left());
-    if (!xauth || ctx.cut || left() <= 0) return found;
-    const m = await ask(xauth, ['merge', found.XAUTHORITY], { XAUTHORITY: stable }, Math.min(mergeMs, left()));
-    if (!m.ok || ctx.cut || left() <= 0) return found;
-    const xset = await toolIn('xset', left());
-    if (!xset || ctx.cut || left() <= 0) return found;
-    const q = await ask(xset, ['q'], { DISPLAY: found.DISPLAY, XAUTHORITY: stable }, Math.min(xsetMs, left()));
-    return q.ok ? { ...found, XAUTHORITY: stable } : found;
+    // ONE MERGE AT A TIME (r7352 (3)): a probe cut at its deadline may still have its merge's last child running — a refresh then
+    // keeps the found pair as it is and merges at the next refresh, never a second merge into the same file beside the first
+    if (found.XAUTHORITY === stable || ctx.cut || left() <= 0 || merging) return found;
+    merging = true;
+    try {
+      const xauth = await toolIn('xauth', left(), ctx);
+      if (!xauth || ctx.cut || left() <= 0) return found;
+      const m = await ask(xauth, ['merge', found.XAUTHORITY], { XAUTHORITY: stable }, Math.min(mergeMs, left()));
+      if (!m.ok || ctx.cut || left() <= 0) return found;
+      const xset = await toolIn('xset', left(), ctx);
+      if (!xset || ctx.cut || left() <= 0) return found;
+      const q = await ask(xset, ['q'], { DISPLAY: found.DISPLAY, XAUTHORITY: stable }, Math.min(xsetMs, left()));
+      return q.ok ? { ...found, XAUTHORITY: stable } : found;
+    } finally { merging = false; }
   }
   /** THE PROBE (it assigns nothing) → { DISPLAY, XAUTHORITY, probed } plus the facts its journal line says */
   async function detect(ctx = { cut: false, best: null, notReached: [], unreachable: null }) {
@@ -130,17 +139,22 @@ function createXEnv({ platform = process.platform, inherited = { DISPLAY: proces
     }
     auths.push(path.join(home(), '.Xauthority'));
     const uniq = auths.filter((p, i, a) => p && a.indexOf(p) === i);
-    const there = await Promise.all(uniq.map((p) => fs.promises.access(p).then(() => true, () => false)));
+    // each candidate's existence asked off the loop and BOUNDED (r7352 (4): a home on a share that stalls answers «not there» in time)
+    const accessIn = (p, ms) => new Promise((resolve) => { const t = setTimeout(() => resolve(false), Math.max(1, ms)); fs.promises.access(p).then(() => { clearTimeout(t); resolve(true); }, () => { clearTimeout(t); resolve(false); }); });
+    const there = await Promise.all(uniq.map((p) => accessIn(p, Math.min(ACCESS_MS, left()))));
     const candidates = ['', ...uniq.filter((_, i) => there[i])];
-    // THE CONNECT TESTS (a dead socket costs no child): CONNECT_AT_ONCE at a time, each bounded
+    // THE CONNECT TESTS (a dead socket costs no child): CONNECT_AT_ONCE at a time, each bounded — the LISTED displays only. The
+    // INHERITED display is asked directly as the release asked it (r7352 (1)): its file may be gone (a cleaner of the temp folder)
+    // while its server still answers on the abstract socket — one child, under the one deadline
     const verdict = new Map();
-    const queue = displays.filter((d) => socketOf(d, socketDir));
+    const queue = displays.filter((d) => d !== inh.DISPLAY && socketOf(d, socketDir));
     await Promise.all(Array.from({ length: Math.min(CONNECT_AT_ONCE, queue.length) }, async () => {
       for (let d = queue.shift(); d !== undefined; d = queue.shift()) verdict.set(d, left() > 0 ? await accepts(socketOf(d, socketDir), Math.min(connectMs, left())) : false);
     }));
-    const asked = displays.filter((d) => !socketOf(d, socketDir) || verdict.get(d));
+    const asked = displays.filter((d) => d === inh.DISPLAY || !socketOf(d, socketDir) || verdict.get(d));
     if (!asked.length) return fallback();
-    const xset = await toolIn('xset', left());
+    const xset = await toolIn('xset', left(), ctx);
+    if (ctx.unreachable) return fallback();
     if (!xset) { ctx.notReached.push(...asked); return fallback(); }
     for (let i = 0; i < asked.length; i++) {
       const d = asked[i];

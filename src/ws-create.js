@@ -1806,7 +1806,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // lane cli-shell-truth: the base is the person's login-shell PATH when the shell found the CLI (a
               // `#!/usr/bin/env node` shim finds the node their shell would); the hub's own otherwise
               `PATH=${integrationOn ? AGENT_BIN_DIR + ':' : ''}${cliShellPath || process.env.PATH || '/usr/local/bin:/usr/bin:/bin'}`,
-              // Probed working X display (see server.js detectXDisplay) — the CLI
+              // Probed working X display (src/x-env.js; a LOCAL start awaited its first landing above) — the CLI
               // reads the clipboard itself on Ctrl+V, so it needs BOTH vars
               `DISPLAY=${X_ENV?.DISPLAY || process.env.DISPLAY || ''}`,
               ...(X_ENV?.XAUTHORITY ? [`XAUTHORITY=${X_ENV.XAUTHORITY}`] : []),

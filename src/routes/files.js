@@ -950,9 +950,9 @@ router.post('/api/paste-image', async (req, res) => {
     // Set system clipboard with image — macOS uses osascript, Linux uses xclip
     // B-323e's family, 主开发 r1066 — the paste's own site: the clipboard's READS (the poll below, every 200 ms for up to 5 s) and
     // macOS's one write run through the hub's STARTER (src/server/child-starter.js: a small process forks them, never the hub; each
-    // awaited, each bounded, its env the one this route built) — they no longer hold the hub's loop. NOT YET OFF THE LOOP (r1090,
-    // said): a poll that runs out re-probes the display ONCE (req.app.locals.refreshXEnv → src/server/cli-env.js detectXDisplay /
-    // stabilizeXAuth, src/server/cli-cmd.js resolveCmd) — synchronous children, the loop-child census's DEBT rows «per refreshXEnv».
+    // awaited, each bounded, its env the one this route built) — they no longer hold the hub's loop. A poll that runs out re-probes
+    // the display ONCE and awaits it (req.app.locals.refreshXEnv → src/x-env.js, 主开发 r7303: off the loop too — every child
+    // through the starter, one deadline for the whole probe, one probe at a time).
     // The program that OWNS the clipboard (xclip: it lives until another program takes the clipboard, by design) is started as before.
     // A picture the clipboard never takes is ANSWERED BY NAME within the same bound (`code` + `error`; the terminal words it) — before,
     // the answer was a silent `ready: false`; a read that finds NO program answers that at once (no further read, no re-probe)

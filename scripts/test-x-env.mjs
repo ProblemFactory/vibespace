@@ -112,6 +112,10 @@ console.log('① many dead sockets and none alive: no child; the loop never held
   const syncCalls = x.calls().length;
   ok(found === null && syncCalls === 80, `RED (the release's synchronous probe over the same folder): ${syncCalls} children, ONE turn of ${Math.round(syncTurn)} ms`, { found, syncCalls });
   ok(a.max * 4 < syncTurn, `the probe's longest turn (${a.max.toFixed(1)} ms) is under a quarter of the release's one turn (${Math.round(syncTurn)} ms) over the same folder in the same run`, { async: a.max, sync: syncTurn });
+  const NOTEST = anchored(SRC, '    const asked = displays.filter((d) => d === inh.DISPLAY || !socketOf(d, socketDir) || verdict.get(d));\n', '    const asked = displays;\n', 'the connect test');
+  const before = x.calls().length;
+  await mk(x, {}, M.load('src/x-env.js', NOTEST, 'no-connect-test')).X_ENV.ready();
+  ok(x.calls().length - before > 0, `RED (a probe without its connect test): the dead sockets cost children again (${x.calls().length - before})`);
 }
 
 console.log('② displays that accept and never reply: ONE deadline, the loop never held');
@@ -128,6 +132,14 @@ console.log('② displays that accept and never reply: ONE deadline, the loop ne
   ok(a.max * 4 < DL, `the loop is never held while it waits (its longest turn ${a.max.toFixed(1)} ms, a quarter of the deadline is ${DL / 4} ms)`, { max: a.max });
   const said = lines.filter((l) => l.startsWith('[x-env] X display:'));
   ok(said.length === 1 && /— not reached within the probe's [\d.]+ s: :201/.test(said[0]) && !lines.some((l) => l.includes(COOKIE)), `ONE journal line names what it did not reach, and no sign-in file's bytes: «${said[0] || ''}»`, lines);
+  const perHung = (xx) => xx.calls().filter((l) => l.startsWith('xset q D=:201') || l.startsWith('xset q D=:221')).length;
+  ok(perHung(x) === 1, `A HUNG DISPLAY is asked ONCE in a probe: its other sign-in files are not tried (${perHung(x)} call on :201, two candidates)`, x.calls());
+  const NOHUNG = anchored(SRC, '        if (r.timedOut) { ctx.notReached.push(d); break; }', '        if (r.timedOut) { ctx.notReached.push(d); }', 'the hung rule');
+  const xh = world({ hang: [':221', ':222', ':223'] }); for (const k of [221, 222, 223]) await live(xh, k);
+  fs.writeFileSync(path.join(xh.home, '.Xauthority'), COOKIE);
+  const oh = { ...o, deadlineMs: DL * 3 };   // room for a second ask on the same display (the red's own premise, not a bound judged)
+  await mk(xh, oh, M.load('src/x-env.js', NOHUNG, 'no-hung')).X_ENV.ready();
+  ok(perHung(xh) > 1, `RED (no hung rule): the hung display is asked again with its other sign-in file (${perHung(xh)} calls)`, xh.calls());
   const per = anchored(anchored(SRC, 'const t0 = performance.now(), left = () => deadlineMs - (performance.now() - t0);', 'const t0 = performance.now(), left = () => xsetMs;', 'one deadline'), 'inflight = Promise.race([detect(ctx), cut])', 'inflight = detect(ctx)', 'the cut');
   const xr = world({ hang: [':211', ':212', ':213'] });
   for (const k of [211, 212, 213]) await live(xr, k);
@@ -166,7 +178,7 @@ console.log('④ a start before the first landing');
   await live(x, 401);
   const X = mk(x).X_ENV;
   const before = { DISPLAY: X.DISPLAY, probed: X.probed, landed: X.landed() };
-  ok(before.DISPLAY === '' && before.probed === false && before.landed === false, 'RED (a start that reads X_ENV without the wait): before the landing it holds the inherited pair', before);
+  ok(before.DISPLAY === '' && before.probed === false && before.landed === false, 'before the landing X_ENV holds the inherited pair (what a start without the wait would read; the ws-create anchor below is the red)', before);
   await X.ready();
   ok(X.probed === true && X.DISPLAY === ':401' && X.landed() === true && Object.keys(X).join() === 'DISPLAY,XAUTHORITY,probed' && JSON.stringify({ ...X }) === JSON.stringify({ DISPLAY: ':401', XAUTHORITY: H4, probed: true }), `a start that awaits ready() gets the probed pair (${X.DISPLAY}); ready and landed are not carried by a spread`, { ...X });
   const xh = world({ hang: [':411'] }); await live(xh, 411);
@@ -212,7 +224,60 @@ console.log('⑥ no child from the hub, ever: a starter on its old road is never
   let runsR = 0; const fakeR = { run: async (...a) => { runsR++; return S.run(...a); }, stats: () => ({ ...S.stats(), direct: true }) };
   const R = mk(x, { starter: () => fakeR }, M.load('src/x-env.js', asks, 'old-road')); await R.X_ENV.ready();
   ok(runsR > 0, `RED (a probe that asks the starter on its old road — a child started from the hub): ${runsR} run(s)`);
-  ok(!/execFileSync|execSync|spawnSync|require\('child_process'\)/.test(SRC), 'src/x-env.js holds no child of its own: no synchronous child, no child_process at all (the starter starts each)');
+  ok(!/execFileSync|execSync|spawnSync|\bchild_process\b/.test(SRC), 'src/x-env.js holds no child of its own: no synchronous child, no child_process at all, in any spelling (the starter starts each)');
+}
+
+console.log('⑧ the round\'s cure (主开发 r7352): the inherited display asked as on the release; the lookup reached on the starter\'s road; one merge at a time; a rejected probe');
+{
+  // (1) an inherited display whose socket FILE is gone (its server answers on the abstract socket): asked directly, as the release did
+  const H8 = path.join(ROOT, 'w' + (worldN + 1), 'home', '.Xauthority');
+  const x = world({ reply: [[':701', H8]] }); fs.writeFileSync(H8, COOKIE);
+  const X = mk(x, { inherited: { DISPLAY: ':701', XAUTHORITY: '' } }).X_ENV; await X.ready();
+  ok(!fs.existsSync(path.join(x.sock, 'X701')) && X.probed === true && X.DISPLAY === ':701', `the INHERITED display with no socket file is asked directly (one child) and found: ${X.DISPLAY} probed`, { ...X });
+  const OLD = anchored(anchored(SRC, '    const queue = displays.filter((d) => d !== inh.DISPLAY && socketOf(d, socketDir));\n', '    const queue = displays.filter((d) => socketOf(d, socketDir));\n', 'the inherited display tested'), '    const asked = displays.filter((d) => d === inh.DISPLAY || !socketOf(d, socketDir) || verdict.get(d));\n', '    const asked = displays.filter((d) => !socketOf(d, socketDir) || verdict.get(d));\n', 'the inherited display filtered');   // stale-pins: kept (the round's own text planted back as the RED)
+  const R1 = mk(x, { inherited: { DISPLAY: ':701', XAUTHORITY: '' } }, M.load('src/x-env.js', OLD, 'inherited-tested')).X_ENV; await R1.ready();
+  ok(R1.probed === false, 'RED (the connect test on the inherited display too): its server is never asked — paste would stop working there');
+  // (2) the tools' lookup is a child too: a starter that falls to its old road between the probe's first look and the lookup
+  const H9 = path.join(ROOT, 'w' + (worldN + 1), 'home', '.Xauthority');
+  const y = world({ reply: [[':711', H9]] }); fs.writeFileSync(H9, COOKIE); await live(y, 711);
+  const flip = () => { let n = 0; return { run: (...a) => S.run(...a), stats: () => ({ ...S.stats(), direct: n++ >= 1 }) }; };
+  let looked = 0; const tool = (name) => { looked++; return y.tool(name); };
+  const Y = mk(y, { starter: (() => { const f = flip(); return () => f; })(), resolveTool: tool }).X_ENV; await Y.ready();
+  ok(looked === 0 && Y.probed === false, `a starter on its old road by the time of the lookup: the lookup is NOT asked (${looked}) — no child from the hub, in the lookup too`);
+  const NOREACH = anchored(SRC, '    const r0 = reach();\n    if (!r0.ok) { if (ctx) ctx.unreachable = r0.why; return resolve(null); }\n', '', 'the lookup\'s reach');
+  let lookedR = 0; const toolR = (name) => { lookedR++; return y.tool(name); };
+  await mk(y, { starter: (() => { const f = flip(); return () => f; })(), resolveTool: toolR }, M.load('src/x-env.js', NOREACH, 'lookup-unreached')).X_ENV.ready();
+  ok(lookedR > 0, `RED (a lookup that skips the reach test): the starter's which is asked on its old road (${lookedR})`);
+  // (3) ONE MERGE AT A TIME: a probe cut at its deadline while its merge still runs; the refresh after it merges nothing beside it
+  const mergeWorld = async () => {
+    const wd = path.join(ROOT, 'w' + (worldN + 1)), A = path.join(wd, 'run', 'Xauthority-m'), HM = path.join(wd, 'home', '.Xauthority');
+    const z = world({ reply: [[':801', A], [':801', HM]] }); fs.writeFileSync(A, COOKIE); fs.writeFileSync(HM, COOKIE); await live(z, 801);
+    let release = null; const held = new Promise((r) => { release = r; }); let merges = 0;
+    const st = { run: (cmd, args, o) => { if (/xauth/.test(String(cmd))) { merges++; return held; } return S.run(cmd, args, o); }, stats: () => S.stats() };
+    return { z, st, release, count: () => merges };
+  };
+  const mw = await mergeWorld();
+  const E = mk(mw.z, { starter: () => mw.st, deadlineMs: 600, xsetMs: 500 }); await E.X_ENV.ready();
+  await E.refresh();
+  ok(mw.count() === 1 && E.X_ENV.probed === true, `a probe cut while its merge ran, then a refresh: ONE merge into the stable file (${mw.count()})`);
+  mw.release({ code: 0 });
+  const NOGUARD = anchored(SRC, ' || merging) return found;', ') return found;', 'one merge at a time');
+  const mr = await mergeWorld();
+  const ER = mk(mr.z, { starter: () => mr.st, deadlineMs: 600, xsetMs: 500 }, M.load('src/x-env.js', NOGUARD, 'two-merges')); await ER.X_ENV.ready();
+  await ER.refresh();
+  ok(mr.count() === 2, `RED (no guard): a second merge beside the first (${mr.count()})`);
+  mr.release({ code: 0 });
+  // a REJECTED probe: ready() still settles (the fallback), and the next refresh starts a new probe
+  const H10 = path.join(ROOT, 'w' + (worldN + 1), 'home', '.Xauthority');
+  const r = world({ reply: [[':721', H10]] }); fs.writeFileSync(H10, COOKIE); await live(r, 721);
+  let first = true; const dirs = () => { if (first) { first = false; throw new Error('the auth folder ask threw'); } return [r.auth]; };
+  const Q = mk(r, { authDirs: dirs }); await Q.X_ENV.ready();
+  const was = Q.X_ENV.probed; await Q.refresh();
+  ok(was === false && Q.X_ENV.probed === true, 'a probe that THREW: ready() settles with the fallback, and the next refresh starts a new probe that finds the pair');
+  const STUCK = anchored(SRC, '.finally(() => { inflight = null; });', ';', 'the probe let go');
+  let first2 = true; const dirs2 = () => { if (first2) { first2 = false; throw new Error('the auth folder ask threw'); } return [r.auth]; };
+  const QR = mk(r, { authDirs: dirs2 }, M.load('src/x-env.js', STUCK, 'stuck')); await QR.X_ENV.ready(); await QR.refresh();
+  ok(QR.X_ENV.probed === false, 'RED (a probe never let go): the refresh after a thrown probe hands the old one back — the fallback for good');
 }
 
 console.log('⑦ the named lines');

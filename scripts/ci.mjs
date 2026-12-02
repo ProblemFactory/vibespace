@@ -5696,6 +5696,7 @@ function removeScratchWorktree(wt) {
 // test-fixture-isolation is LAST: it sweeps for the litter any suite left.
 export const FAST_MAX_LANES = 4;
 export const FAST_SERIAL = [
+  { name: 'test-x-env', why: 'clock: the display probe\'s ONE deadline (a seam) is judged with a stated slack, the loop\'s longest turn against the release\'s synchronous probe and a quarter of the deadline (主开发 r7303 / r7352)' },
   { name: 'test-fs-canary', why: 'clock: the canary\'s OWN stat and loop ms are judged against each other — a blocked loop: fs × 4 < loop; a busy pool: loop × 4 < fs — and the hold ≥ 1200 (lane wall-clock-ratchet-down: no literal bound left), over real threads and the shared pool' },
   { name: 'test-mail-frame', why: 'clock: the hostile shapes at MAX_HTML_BYTES are judged ≤ 5 × a benign mail\'s CPU time, the old loops in children' },
   { name: 'test-channel-blocks', why: 'clock: ⑬ ⑯ judge every hostile shape ≤ 150 × the rung\'s benign walk (CPU) and its controls past it; ⑱ a 1 MB post ≤ 8 × the post at the bound (its linear pin + control are WORK since .209)' },
