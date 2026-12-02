@@ -216,7 +216,7 @@ console.log('(d) a synchronous flush behind a flying write: it waits — measure
   // stamps and adapters are rewrites, one lane); the copy returns «held» there at once, the write still in flight
   {
     const { mutantCopies } = await import('./mutant-copy.mjs');
-    const swSrc = fs.readFileSync(path.join(REPO, 'src/store-writer.js'), 'utf8'), ANCH = 'if (l.inflight && !settleInflight(l, deadline, waitedBy)) return';
+    const swSrc = fs.readFileSync(path.join(REPO, 'src/store-writer.js'), 'utf8'), ANCH = 'if (l.inflight && !settleInflight(l, deadline, waitedBy, s.name)) return';   // r7856 (2): the settle names the store the caller asked for
     let SWg = null; try { SWg = mutantCopies('loop-free-d1', REPO).load('src/store-writer.js', anchored(swSrc, ANCH, 'if (l.inflight) return', 'd1-gives-up-at-once'), 'gives-up-at-once'); } catch { SWg = null; }   // anchored(): the anchor present ONCE, else no copy (said below)
     let vr = null, rMs = null, rFlying = null;
     if (SWg) {

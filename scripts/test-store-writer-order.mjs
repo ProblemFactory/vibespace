@@ -361,4 +361,52 @@ const S2 = [...Array(40)].map((_, i) => 9000 + i);
     '④ an urgent row says the moment it became urgent (rowOf), and the order places it by that moment (placeOf)');
 }
 
+// ── ⑤ 主开发 r7856 (2): WHEN THE LOOP WAITS ON A STORE's WRITE, THE JOURNAL NAMES THE STORE ───────────────────────────────────
+// the REAL writer over a stand-in thread that runs the REAL writeJob after a PLACED hold (scripts/fixtures/store-stand-writer.cjs):
+// a synchronous flush waits past a quarter of a second ⇒ ONE line with the store's code name, how long, the kind of caller, and
+// whether it landed; a wait behind another store's write names the store asked for; a short wait says nothing; RED: the release
+console.log('⑤ the loop\'s wait on a store\'s write names the store (主开发 r7856 (2))');
+{
+  const SW = require(path.join(REPO, 'src/store-writer.js'));
+  const SAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(dirOf('stand'), 'ctl'));
+  const waitScene = (Mod, { full = true } = {}) => {
+    const d = dirOf('wait'), lines = [], W = Mod.create({ log: { warn: (l) => lines.push(String(l)), log() { } }, workerPath: SAND.path });
+    const fileOf = (n) => path.join(d, n), said = () => lines.filter((l) => l.includes('the main loop WAITED'));
+    try {
+      SAND.hold('wait-a.json', 300);   // (1) a write held 300 ms, landed within the bound
+      W.dirty(fileOf('wait-a.json'), { produce: () => '{"a":1}' });
+      W.flushSync([fileOf('wait-a.json')], { waitedBy: 'a person\'s press (the suite)' });
+      const one = said().slice();
+      SAND.hold('wait-b.json', 700);   // (2) a write held past its bound of 300 ms
+      W.dirty(fileOf('wait-b.json'), { produce: () => '{"b":1}' });
+      W.flushSync([fileOf('wait-b.json')], { budgetMs: 300, waitedBy: 'a close (the suite)' });
+      const two = said().slice(one.length);
+      W.dirty(fileOf('wait-c.json'), { produce: () => '{"c":1}' });   // (3) another store's write, behind b's still in flight
+      W.flushSync([fileOf('wait-c.json')], { budgetMs: 3000, waitedBy: 'a migration (the suite)' });
+      const three = said().slice(one.length + two.length);
+      if (!full) return { one, two, three, four: [], five: [], all: lines };   // the red needs (1)–(3) only
+      W.dirty(fileOf('wait-d.json'), { produce: () => '{"d":1}' });   // (4) an unheld write: a short wait, nothing said
+      W.flushSync([fileOf('wait-d.json')], { waitedBy: 'a person\'s press (the suite)' });
+      const four = said().slice(one.length + two.length + three.length);
+      SAND.hold('wait-a.json', 300);   // (5) the same store and the same kind of caller again within the minute: not said again
+      W.dirty(fileOf('wait-a.json'), { produce: () => '{"a":2}' });
+      W.flushSync([fileOf('wait-a.json')], { waitedBy: 'a person\'s press (the suite)' });
+      const five = said().slice(one.length + two.length + three.length + four.length);
+      return { one, two, three, four, five, all: lines };
+    } finally { SAND.unhold && SAND.unhold('wait-a.json'); try { W.stop(); } catch { } }
+  };
+  const got = waitScene(SW);
+  const secs = (l) => Number((/WAITED (\d+\.\d+) s/.exec(l || '') || [])[1]);
+  ok(got.one.length === 1 && /WAITED \d+\.\d+ s on wait-a\.json's write \(a person's press \(the suite\)\) — it landed$/.test(got.one[0]) && secs(got.one[0]) >= 0.25 && !got.one[0].includes(path.sep + 'wait-a'),
+    `⑤ a synchronous flush that waited on a held write says ONE line by the store's name, how long, the caller's kind, landed: «${got.one[0]}»`, got.all);
+  ok(got.two.length === 1 && /on wait-b\.json's write \(a close \(the suite\)\) — it was still in flight at the bound$/.test(got.two[0]) && secs(got.two[0]) >= 0.25,
+    `⑤ a wait that ended at its bound says so: «${got.two[0]}»`, got.all);
+  ok(got.three.length === 1 && /on wait-b\.json's write \(a migration \(the suite\); it asked for wait-c\.json\) — it landed$/.test(got.three[0]),
+    `⑤ a wait behind another store's write names that store and the one asked for: «${got.three[0]}»`, got.all);
+  ok(got.four.length === 0 && got.five.length === 0, `⑤ a short wait says nothing (${got.four.length} lines); the same store and kind of caller within the minute are not said again (${got.five.length} lines)`, got.all);
+  const RED = asModule('src/store-writer.js', anchored(srcOf('src/store-writer.js'), '    if (!f || !(waitedMs >= WAIT_SAY_MS)) return;\n', '    return;\n', 'the release: the wait not said'));
+  const red = waitScene(RED, { full: false });
+  ok(red.one.length === 0 && red.two.length === 0 && red.three.length === 0, `⑤ RED CONTROL — 2.369.430's writer: the same held waits leave no line naming the store (${red.one.length + red.two.length + red.three.length} lines)`, red.all);
+}
+
 report();

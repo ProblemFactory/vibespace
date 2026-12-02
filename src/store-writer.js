@@ -56,6 +56,10 @@ const SLOW_MS = 1000;           // a single write slower than this is said
 // store reads it without loading this module first.
 const LATER = Symbol.for('vibespace.store-writer.later');
 const SLOW_SAY_EVERY_MS = 60000;
+// 主开发 r7856 (2): WHEN THE LOOP WAITS ON A STORE's WRITE, THE JOURNAL NAMES THE STORE — a synchronous settle (the main thread blocked
+// until the writer thread's job lands, or its bound) that waited this long or more says ONE line; at most once a minute for one store
+// and one kind of caller, the waits not said then counted in the next line
+const WAIT_SAY_MS = 250, WAIT_SAY_EVERY_MS = 60000;
 const mono = () => { const t = process.hrtime(); return t[0] * 1e3 + t[1] / 1e6; };
 const mbOf = (b) => (b >= P.MB ? `${(b / P.MB).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
@@ -135,6 +139,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   const holder = (file) => LANES.find((l) => (l.inflight && l.inflight.name === file) || l.parked.some((j) => j.s.file === file)) || null;
   const inflightOf = (file) => { const l = LANES.find((x) => x.inflight && x.inflight.name === file); return l ? l.inflight : null; };
   const say = (line) => { try { log.warn?.(line); } catch { } };
+  const waitSaid = new Map();   // r7856 (2): «<store name>\n<caller kind>» → { at, unsaid, longest }
   /** 主开发 r5002 / r5010: a store's write whose SYNC its file system does not do at all LANDED (the thread's answer, its cells, or the
    *  main thread's own road) — SAID ONCE for this writer's whole life (both lanes, a restarted thread, the main-thread road), in the hub
    *  door's one spelling (src/fd-close.js syncUnsupportedWords): the store's name and the code, no path */
@@ -730,17 +735,19 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   /** wait (blocking — the loop cannot turn here) for the thread's job in flight, at most until `deadline`. The thread
    *  NOTIFIES the cell this waits on: a waited write ends when the write ends (round 6's amend — it ended at the 50 ms
    *  poll); `waitsTimedOut` counts a wait that ended by its poll with the job still in flight (the fast pin reads it) */
-  function settleInflight(l, deadline, waitedBy = 'the exit') {
+  function settleInflight(l, deadline, waitedBy = 'the exit', asked = null) {
     if (!l.inflight) return true;
     const S = l.S;
     if (!S) return false;
+    const w0 = now(), f0 = l.inflight;   // r7856 (2): how long the loop waits here, and on whose write
     if (l.feed) drainPieces(l);   // a whole write mid-pieces: the rest goes out NOW, in this call, in order (r1328 (2))
     if (!l.inflight) return true;   // the drain's post threw: the job is over, its failure said (fail) — the flush and the EXIT go on (r1388 (2))
     while (Atomics.load(S, 1) < l.posted) {
       const rest = deadline - now();
-      if (rest <= 0) return false;
+      if (rest <= 0) { waitSaidOf(f0, now() - w0, waitedBy, false, asked); return false; }
       if (Atomics.wait(S, 1, Atomics.load(S, 1), Math.min(rest, 50)) === 'timed-out' && Atomics.load(S, 1) < l.posted) waitsTimedOut++;
     }
+    waitSaidOf(f0, now() - w0, waitedBy, true, asked);
     const f = l.inflight; l.inflight = null;
     const s = stores.get(f.name);
     if (f.unlink) { if (s && s.forgotten) stores.delete(f.name); return true; }
@@ -750,13 +757,27 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (s && s.forgotten && !f.append && Atomics.load(S, 2) !== 2) postUnlink(l, s);   // forgotten while it flew: gone again — on the thread
     return true;
   }
+  /** 主开发 r7856 (2): THE LOOP's WAIT ON A STORE's WRITE, SAID BY THE STORE's NAME — one line when a synchronous settle waited
+   *  WAIT_SAY_MS or more: the store's code name (its file's base name: never a path, never content), how long the loop waited, the kind
+   *  of caller that asked (`waitedBy`), whether the write landed or was still in flight at the bound, and — when the loop waited behind
+   *  another store's write in the same lane — the store it asked for. At most once a minute for one store and one kind of caller; the
+   *  waits not said then are counted, with their longest, in the next line */
+  function waitSaidOf(f, waitedMs, waitedBy, landed, asked) {
+    if (!f || !(waitedMs >= WAIT_SAY_MS)) return;
+    const s = stores.get(f.name), name = s ? s.name : require('path').basename(String(f.name || '')), kind = String(waitedBy || 'a synchronous flush');
+    const key = name + '\n' + kind, t = now(), w = waitSaid.get(key);
+    if (w && t - w.at < WAIT_SAY_EVERY_MS) { w.unsaid++; w.longest = Math.max(w.longest, waitedMs); return; }
+    const more = w && w.unsaid ? ` · ${w.unsaid} more such wait${w.unsaid === 1 ? '' : 's'} of it since the last line, the longest ${(w.longest / 1000).toFixed(2)} s` : '';
+    waitSaid.set(key, { at: t, unsaid: 0, longest: 0 });
+    say(`[store-write] the main loop WAITED ${(waitedMs / 1000).toFixed(2)} s on ${name}'s write (${kind}${asked && asked !== name ? `; it asked for ${asked}` : ''}) — ${landed ? 'it landed' : 'it was still in flight at the bound'}${more}`);
+  }
   /** ROUND 3 (law 2): a write the main thread needs NOW is still the THREAD's — posted, then waited for (Atomics, bounded by
    *  `deadline`); the main thread never writes a moved store's bytes itself (only a writer whose thread is gone — law E i's
    *  fallback, said once — writes here). → 'ok' | 'failed' | 'held' (the thread still has it at the deadline) */
   function writeWaiting(s, p, since, deadline, waitedBy) {
     const l = laneOf(p);
     if (!p.rewrite) s.lane = l.name; if (p.append) s.appends = true;   // round wgxur2rci (4): a rewrite leaves its append store's lane guess
-    if (l.inflight && !settleInflight(l, deadline, waitedBy)) return 'held';   // its OWN lane's job first (an append never waits on W)
+    if (l.inflight && !settleInflight(l, deadline, waitedBy, s.name)) return 'held';   // its OWN lane's job first (an append never waits on W) — r7856 (2): the store asked for, named when the wait was behind another's
     if (l.mainOnly || !startWorker(l) || !l.S) { const wp = mainParts(s, p, since); return wp && writeHere(s, wp, since) ? 'ok' : 'failed'; }
     const f0 = s.failures, a0 = s.appeared;
     post(l, s, p, since);
