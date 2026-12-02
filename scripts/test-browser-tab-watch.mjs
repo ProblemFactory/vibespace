@@ -636,8 +636,10 @@ console.log('— ⑦b B-4de8: two REAL watches of one hidden tab — a capture\'
   // out CAPTURE_FRAME_MS after their answers; 450 ms more of ordinary polls; then the tab PAINTS: the watch leaves the poll at that paint
   // (the paints the stand-in sent before the watch said «screencast» are counted)
   const bound = async (mod) => {
-    const s = await standIn(); const W = side(); let paintsAtFlip = null;
-    const w = await mod.watchTarget(s.cdp, TIDB, { ...hooks(W), onMode: (m) => { W.modes.push(m); if (m === 'screencast' && paintsAtFlip === null) paintsAtFlip = s.seen.paintsSent; } });
+    const s = await standIn(); const W = side(); let paintsAtFlip = null, said = 'screencast', capShownPolling = 0;
+    // a capture's frame counted as shown WHILE POLLING by the mode the watch had said when it came (after the flip, a capture in flight
+    // shows its frame in the screencast: the law, never a fault — 6b74e33f0's gate, the UTC zone)
+    const w = await mod.watchTarget(s.cdp, TIDB, { ...hooks(W), onMode: (m) => { said = m; W.modes.push(m); if (m === 'screencast' && paintsAtFlip === null) paintsAtFlip = s.seen.paintsSent; }, onFrame: (f) => { if (f.data === 'BBBB') W.polled++; else { W.shown.push(f.data); if (f.data === 'CCCC' && said === 'polling') capShownPolling++; } } });
     await sleep(250); s.seen.frameless = 4;
     for (let i = 0; i < 40 && s.seen.frameless > 0; i++) await sleep(25);
     const framelessDone = s.seen.frameless === 0;
@@ -647,7 +649,7 @@ console.log('— ⑦b B-4de8: two REAL watches of one hidden tab — a capture\'
     for (let i = 0; i < 40 && paintsAtFlip === null; i++) await sleep(25);
     const paints = w && w.ok ? w.paints() : null; if (w && w.ok) w.close();
     await s.close();
-    return { ok: !!(w && w.ok), framelessDone, claimsBeforePaint, paintsAtFlip, modes: W.modes, paints, shownWhilePolling: W.shown.filter((d) => d === 'CCCC').length };
+    return { ok: !!(w && w.ok), framelessDone, claimsBeforePaint, paintsAtFlip, modes: W.modes, paints, shownWhilePolling: capShownPolling };
   };
   // ⑦c (r7762 THE PICTURE): a VISIBLE tab that paints, watched in the screencast; the bridge's capture of it between: every frame the tab
   // sent is SHOWN (its capture's frame too — a true render), the watch never leaves the screencast; the paint stops, then the count
