@@ -13,6 +13,8 @@
 //   §8 (主开发 r7771) THE NAMES CENSUS: every name and key the runners use in a cluster, pinned to its counterpart's OWN text (the
 //      service's manifests, the chart, the README, the Dockerfile, the entrypoint, the product's readers); the names no tree text
 //      settles are on KIT_READS_FIRST; no runner spells a pinned name itself
+//   §9 (主开发 r7760 (2)) THE ACCEPTANCE KIT's judgments (src/fleet-accept-plan.js; the kit whole is test-fleet-stage §11): the
+//      read-first rows, the proofs with their words, the token's one-cluster config, the measures, the attention, the report
 //   §7 (主开发 r7760) the target builder: the owner's days, minutes and reason file make the target the pod's own reader takes; a
 //      file that stands is kept only with the same words; the service's log judged against its own closed words, other lines counted
 import path from 'node:path';
@@ -210,7 +212,7 @@ console.log('§8 the names census (主开发 r7771): every name and key the runn
 {
   // THE CLASS: the stand-in took its shapes from the module it tests, so the suite agreed with the module, never with the chart.
   // Here every name and key the runners read or write in a cluster is set beside its COUNTERPART's own text in the tree.
-  const M = require(path.join(ROOT, 'src/fleet-manifest.js')), S = require(path.join(ROOT, 'src/fleet-stage-plan.js')), K4 = require(path.join(ROOT, 'src/fleet-release-plan.js'));
+  const M = require(path.join(ROOT, 'src/fleet-manifest.js')), S = require(path.join(ROOT, 'src/fleet-stage-plan.js')), K4 = require(path.join(ROOT, 'src/fleet-release-plan.js')), AK = require(path.join(ROOT, 'src/fleet-accept-plan.js'));
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const m1 = (re, t) => { const m = re.exec(t); return m ? m[1] : null; };
   const itemsOf = (rel) => { const d = JSON.parse(read(rel)); return d.items || [d]; }, kindOf = (rel, k) => itemsOf(rel).filter((x) => x.kind === k);
@@ -261,17 +263,18 @@ console.log('§8 the names census (主开发 r7771): every name and key the runn
       ['the target\'s field', written.join(','), [fleetFields.includes(written[0]) ? written[0] : `not among ${fleetFields.join(',')}`], 'src/preset-layers.js FLEET_FIELDS (the product\'s reader)'],
       ['the flag file', O2.FLAG_PATH, [`${m1(/ENV HOME=(\S+)/, docker)}/${m1(/^APP="\$HOME\/([a-z0-9._-]+)"/m, entry)}/${m1(/integrations-wiring\.js'\)\.create\(\{\s*app, dataDir: path\.join\(__dirname, '([a-z]+)'\)/, server)}/${m1(/const FILE_NAME = '([a-z0-9.-]+)'/, engine)}`], 'the Dockerfile\'s HOME, the entrypoint\'s APP, server.js\'s data folder, the engine\'s FILE_NAME'],
       ['the users\' namespace (a default; its truth is on KIT_READS_FIRST)', O2.USERS_NS, [rightsDefault('NS')], 'check-rights.sh (the one other spelling)'],
+      ['the presets\' mount in the pod (the acceptance kit\'s read)', AK.PRESETS_MOUNT, [m1(/mountPath: \{\{ \$presets\.mountPath \| default "([^"]+)" \}\}/, chart)], 'templates/main.yaml (the presets volume\'s mount, its default)'],
     ];
   };
   const rows = census(O, M), wrong = rows.filter(([, ours, theirs]) => !theirs.length || theirs.some((t) => t !== ours));
   for (const [name, ours, , where] of rows) console.log(`  pinned · ${name}: ${ours}  ⇐ ${where}`);
-  ok(rows.length === 27 && wrong.length === 0, `the census: ${rows.length} names and keys, each equal to its counterpart's own text`, wrong.map(([n, o, t]) => `${n}: ours ${o}, the tree ${t.join(' | ')}`));
+  ok(rows.length === 28 && wrong.length === 0, `the census: ${rows.length} names and keys, each equal to its counterpart's own text`, wrong.map(([n, o, t]) => `${n}: ours ${o}, the tree ${t.join(' | ')}`));
   const mNs = mutant("const USERS_NS = 'fleet-users', SERVICE_NS = 'rollout-system', ", "const USERS_NS = 'fleet-users', SERVICE_NS = 'release-system', ", 'a service namespace no manifest names');
   const mKey = mutant("const PRESETS_KEY = 'fleet';\n", `const PRESETS_KEY = '${['fleet', 'json'].join('.')}';\n`, 'the key no pod mounts (census)');
   const badNs = census(mNs, M).filter(([, o, t]) => t.some((x) => x !== o)).map(([n]) => n), badKey = census(mKey, M).filter(([, o, t]) => t.some((x) => x !== o)).map(([n]) => n);
   ok(badNs.includes('the service\'s namespace') && badNs.includes('the service\'s identity (the proofs\' --as)') && JSON.stringify(badKey) === JSON.stringify(['the presets key of fleet.json']), 'RED: a copy whose service namespace no manifest names, or whose presets key no pod mounts, is named by the census row that owns it (the law above bites)', { badNs, badKey });
   // NO RUNNER SPELLS A PINNED NAME ITSELF: in code (comments aside), each pinned name is quoted at its ONE definition only
-  const RUNNERS = [...fs.readdirSync(path.join(ROOT, 'deploy/fleet-release')).filter((f) => f.endsWith('.mjs')).map((f) => `deploy/fleet-release/${f}`), 'src/fleet-stage-plan.js', 'src/fleet-manifest.js', 'src/fleet-open-plan.js', 'src/fleet-release-plan.js'];
+  const RUNNERS = [...fs.readdirSync(path.join(ROOT, 'deploy/fleet-release')).filter((f) => f.endsWith('.mjs')).map((f) => `deploy/fleet-release/${f}`), 'src/fleet-stage-plan.js', 'src/fleet-manifest.js', 'src/fleet-open-plan.js', 'src/fleet-release-plan.js', 'src/fleet-accept-plan.js'];
   const codeOf = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   const spellings = (texts) => {
     const out = {};
@@ -288,6 +291,68 @@ console.log('§8 the names census (主开发 r7771): every name and key the runn
   // THE NAMES NO TREE TEXT SETTLES: on the list the acceptance kit reads FIRST, read-only
   ok(O.KIT_READS_FIRST.length === 9 && O.KIT_READS_FIRST.every((r) => r.name && r.assumed && r.read && r.when) && O.KIT_READS_FIRST.filter((r) => r.when !== 'before any write').map((r) => r.name).join() === 'the fence\'s refusal' && O.KIT_READS_FIRST.some((r) => r.assumed.includes(O.USERS_NS)), 'the names and words no tree text settles (9) are on the kit\'s read-first list, each with what is assumed and how it is read; only the fence\'s own refusal waits for the open\'s proofs');
   console.log(`  COUNTS: ${rows.length} pinned to a counterpart in the tree · ${O.KIT_READS_FIRST.length} on the kit's read-first list · 2 the runners' own (${O.ROLE}, ${O.OUTSIDE}: written and read by the runners alone)`);
+}
+
+console.log('§9 the acceptance kit\'s judgments (主开发 r7760 (2)): words kept word for word, never a token; every read judged; the attention counted');
+{
+  const AR = 'src/fleet-accept-plan.js', AK = require(path.join(ROOT, AR)), ASRC = fs.readFileSync(path.join(ROOT, AR), 'utf8'), MODEL = require(path.join(ROOT, 'src/pod-update-model.js'));
+  const MC2 = mutantCopies('fleet-accept-plan', ROOT), amut = (from, to, name) => MC2.load(AR, anchored(ASRC, from, to, name), name.replace(/\W+/g, '-').slice(0, 40));
+  const TOKEN = ['ey', 'J', crypto.randomBytes(16).toString('base64url'), '.', crypto.randomBytes(24).toString('base64url'), '.', crypto.randomBytes(16).toString('base64url')].join('');   // built at run time
+  ok(AK.wordsOf(`a\u001b[31m b | c\n d ${TOKEN} e`) === 'a [31m b / c d «a token» e' && AK.wordsOf('x'.repeat(900)).length === 400 && AK.wordsOf(null) === '', 'the words kept: one printable line, a table\'s pipe cut, bounded, and a TOKEN\'s shape replaced — never kept');
+  const leaky = amut(".replace(TOKEN_RE, '«a token»')", '', 'a token kept in the words');
+  ok(leaky.wordsOf(`said ${TOKEN}`).includes(TOKEN), 'RED: words that keep a token\'s shape would carry it into the report (the law above bites)');
+  // the read-first rows
+  const ok1 = { ok: true, stdout: '', stderr: '' }, no = (stderr) => ({ ok: false, stdout: '', stderr });
+  const TABLE = 'Resources                                       Non-Resource URLs   Resource Names   Verbs\nselfsubjectreviews.authentication.k8s.io        []                  []               [create]\n                                                [/api/*]            []               [get]\n';
+  const HELM = ['--deployed', '--failed', '--pending', '--superseded', '--uninstalling', '--uninstalled', '--max', '--offset', '--output'].join(' ');
+  const good = { namespace: ok1, rule: no(`deployments.apps "vibespace-bo" is forbidden: User "${O.identityOf(SVC)}" cannot patch resource "deployments" in API group "apps"`), canI: { ok: true, stdout: TABLE, stderr: '' }, absent: no('Error from server (NotFound): configmaps "release-record" not found'), changed: no('Error from server (Conflict): the object has been modified'), helmHelp: { ok: true, stdout: HELM, stderr: '' }, logsHelp: { ok: true, stdout: '--tail --limit-bytes --container', stderr: '' } };
+  const rel2 = [{ release: 'u-ada', overrideFile: true }, { release: 'u-bo', overrideFile: true }], FLAGS = ['--deployed', '--failed', '--pending', '--superseded', '--uninstalling', '--uninstalled'];
+  const rows = AK.readFirstRows(good, { ns: NS, serviceNs: SVC, releases: rel2, listFlags: FLAGS });
+  ok(rows.length === O.KIT_READS_FIRST.length && rows.slice(0, -1).every((r) => r.verdict === AK.AS_TREE) && rows[rows.length - 1].verdict === 'read by the open\'s proofs' && !rows.some((r) => r.stop), 'the read-first list, every row from its own read and judged «as the tree says» (the fence\'s own refusal waits for the open\'s proofs)', rows.map((r) => `${r.name}: ${r.verdict}`));
+  const bad = AK.readFirstRows({ ...good, canI: { ok: true, stdout: TABLE + 'secrets                                         []                  []               [get]\n', stderr: '' }, changed: ok1, helmHelp: { ok: true, stdout: HELM.replace('--offset', ''), stderr: '' }, absent: { ok: true, stdout: 'configmap/release-record', stderr: '' }, rule: no('Error from server (Forbidden): something else') }, { ns: NS, serviceNs: SVC, releases: rel2.slice(0, 1), listFlags: FLAGS });
+  const by = (n) => bad.find((r) => r.name === n);
+  ok(by('the users\' namespace').stop && by('the can-i table').verdict === AK.DIFFERS && /SURPLUS beyond the platform's defaults: secrets/.test(by('the can-i table').words) && by('the can-i table').stop && by('a changed object').verdict === AK.DIFFERS && /ADMITTED with an older resourceVersion/.test(by('a changed object').words) && /its help names no --offset/.test(by('the release tool\'s list').words) && by('an absent object').stop && by('the access rule\'s refusal').verdict === AK.DIFFERS, 'where the server or a tool answers otherwise the row DIFFERS with its own words; a surplus right, a standing record, one test workspace are STOPS', bad.map((r) => `${r.name}: ${r.verdict}${r.stop ? ' STOP' : ''}`));
+  const blind = amut("const ok = r && r.ok && JSON.stringify(head) === JSON.stringify(CANI_HEADER) && extra.length === 0;", "const ok = r && r.ok && JSON.stringify(head) === JSON.stringify(CANI_HEADER);", 'a surplus right let through');
+  ok(blind.readFirstRows({ ...good, canI: { ok: true, stdout: TABLE + 'secrets                                         []                  []               [get]\n', stderr: '' } }, { ns: NS, serviceNs: SVC, releases: rel2, listFlags: FLAGS }).find((r) => r.name === 'the can-i table').verdict === AK.AS_TREE, 'RED: a read that ignores the rows beyond the defaults says «as the tree says» over a surplus right (the law above bites)');
+  const st2 = AK.staleCopy({ kind: 'Secret', metadata: { name: 'p', namespace: NS, resourceVersion: '17', managedFields: [{}] }, type: 'Opaque', data: { k: 'dg==' } });
+  ok(st2.metadata.resourceVersion === '16' && st2.data.k === 'dg==' && !st2.metadata.managedFields && AK.staleCopy({ kind: 'Secret', metadata: { name: 'p', resourceVersion: '1' } }).metadata.resourceVersion === '2' && AK.staleCopy({ kind: 'Secret', metadata: { name: 'p', resourceVersion: 'x' } }) === null && JSON.stringify(AK.readFirstArgv({ ns: NS, serviceNs: SVC, held: 'vibespace-bo' }).changed) === '["replace","--dry-run=server","-f","-","-o","name"]', 'the changed object\'s read: the presets with an OLDER resourceVersion, handed to a SERVER DRY RUN (nothing kept)');
+  // the proofs with their words; the fence's OWN message
+  const proofs = O.proofsOf({ id: ID, ns: NS, serviceNs: SVC, held: 'vibespace-bo' }), MSG = 'the annotations stay';
+  const P6T = `${TABLE}deployments.apps                                []                  [vibespace-bo]   [patch]\n`, pol = (m) => no(`ValidatingAdmissionPolicy 'fleet-release-only' with binding 'fleet-release-only' denied request: ${m}`);
+  const answers = [{ ok: true, stdout: P6T, stderr: '' }, { ok: true, stdout: 'deployment.apps/vibespace-bo', stderr: '' }, pol(MSG), pol(MSG), pol(MSG), no(`User "${O.identityOf(SVC)}" cannot patch resource "deployments"`), pol(MSG)];
+  const pr = AK.proofRows(proofs, answers, { names: ['vibespace-bo'], serviceNs: SVC, policyMessages: [MSG] });
+  ok(pr.filter((r) => r.name !== 'P7').every((r) => r.verdict === AK.AS_EXPECTED) && /^informing/.test(pr.find((r) => r.name === 'P7').verdict) && pr.find((r) => r.name === 'P3').words.includes(`denied request: ${MSG}`), 'the proofs: each expected kind beside the WORDS that came; the fence must name itself AND one of its own messages', pr.map((r) => `${r.name}: ${r.verdict}`));
+  const noMsg = AK.proofRows(proofs, answers.map((x, i) => (i >= 2 && i <= 4 ? pol('a webhook said no') : x)), { names: ['vibespace-bo'], serviceNs: SVC, policyMessages: [MSG] });
+  ok(['P2', 'P3', 'P4'].every((n) => noMsg.find((r) => r.name === n).verdict === AK.DIFFERS && noMsg.find((r) => r.name === n).got === 'policy, without its own message'), 'a refusal that names the fence without one of its own messages DIFFERS (another rule of that name)');
+  const anyMsg = amut("    if (got === 'policy' && policyMessages.length && !policyMessages.some((m) => String(r.stderr || '').includes(m))) got = 'policy, without its own message';\n", '', 'the fence\'s message not read');
+  ok(anyMsg.proofRows(proofs, answers.map((x, i) => (i === 2 ? pol('a webhook said no') : x)), { names: ['vibespace-bo'], serviceNs: SVC, policyMessages: [MSG] }).find((r) => r.name === 'P2').verdict === AK.AS_EXPECTED, 'RED: proofs that read only the fence\'s name pass a refusal with none of its messages (the law above bites)');
+  const head2 = AK.proofRows(proofs, [{ ok: true, stdout: P6T.replace('Non-Resource URLs', 'URLs'), stderr: '' }, ...answers.slice(1)], { names: ['vibespace-bo'], serviceNs: SVC, policyMessages: [MSG] });
+  ok(head2[0].got === 'its header differs' && head2[0].verdict === AK.DIFFERS && AK.sameViewRows(pr, pr).every((r) => r.verdict === 'equal') && AK.sameViewRows(pr, pr.map((r) => (r.name === 'P5' ? { ...r, got: 'admitted', words: 'x' } : r))).find((r) => r.name === 'P5').verdict === AK.DIFFERS, 'P6\'s table shape judged (its header); the token\'s view beside the impersonated one, row by row');
+  // the token's one-cluster config: the owner's own user NEVER copied
+  const OWNER = ['the', 'owner', 's', 'own', 'made', 'up'].join('-');   // built at run time: no credential-shaped literal
+  const MIN = { clusters: [{ name: 'c', cluster: { server: 'https://made-up.example:6443', 'certificate-authority-data': 'Q0E=', 'insecure-skip-tls-verify': false } }], users: [{ name: 'owner', user: { token: OWNER } }] };
+  const kc = AK.tokenKubeconfig(MIN, `${TOKEN}\n`), kcj = kc.ok ? JSON.parse(kc.text) : {};
+  ok(kc.ok && kcj.users.length === 1 && kcj.users[0].user.token === TOKEN && !kc.text.includes(OWNER) && JSON.stringify(Object.keys(kcj.clusters[0].cluster)) === '["server","certificate-authority-data"]' && /the token did not come back/.test(AK.tokenKubeconfig(MIN, 'short').why) && !/short/.test(AK.tokenKubeconfig(MIN, 'short').why) && /no https server/.test(AK.tokenKubeconfig({ clusters: [{ cluster: { server: 'http://x' } }] }, TOKEN).why), 'the token\'s config: ONE cluster entry (its server and CA), the token as its only user — the owner\'s own user never copied; a refusal never names the token');
+  const copier = amut("users: [{ name: 'k7-releaser', user: { token: token.trim() } }]", "users: [...(minified.users || []), { name: 'k7-releaser', user: { token: token.trim() } }]", 'the owner\'s user copied');
+  ok(copier.tokenKubeconfig(MIN, TOKEN).text.includes(OWNER), 'RED: a config that copies the minified view\'s users carries the owner\'s own credential (the law above bites)');
+  ok(JSON.stringify(AK.tokenArgv(SVC)) === JSON.stringify(['create', 'token', 'releaser', '-n', SVC, '--duration=600s']) && JSON.stringify(AK.asTokenArgv(['auth', 'can-i', '--list', `--as=${O.identityOf(SVC)}`, '-n', NS], '/k/c.json')) === JSON.stringify(['auth', 'can-i', '--list', '-n', NS, '--kubeconfig=/k/c.json']), 'the token: ONE fixed request, ten minutes; the proofs as the token carry no impersonation');
+  // the measures' facts
+  const FLAG = (o) => MODEL.flagBytes({ v: 1, targetId: ID, firstShownAt: 1700000000000, wish: { by: 'person', at: 1700000100000 }, ...o });
+  ok(AK.pressAtOf(FLAG(), ID) === 1700000100000 && AK.pressAtOf(FLAG({ wish: { by: 'quiet', at: 1700000100000 } }), ID) === null && AK.pressAtOf(FLAG({ targetId: '2026-11-a' }), ID) === null && AK.pressAtOf('{', ID) === null, 'the press: a PERSON\'s wish for this target, read by the model\'s own reader (hostile input) — a quiet wish or another target\'s is no press');
+  const T0 = Date.UTC(2026, 11, 2, 18, 0, 0), iso = (ms) => new Date(T0 + ms).toISOString(), BF = require(path.join(ROOT, 'src/fleet-manifest.js')).BUILT_FOR;
+  const pods = [{ metadata: { annotations: { [BF]: '2026-11-a' }, deletionTimestamp: iso(5000) } }, { metadata: { annotations: { [BF]: ID } }, status: { conditions: [{ type: 'Ready', status: 'True', lastTransitionTime: iso(95000) }] } }, { metadata: { annotations: { [BF]: ID }, deletionTimestamp: iso(1000) }, status: { conditions: [{ type: 'Ready', status: 'True', lastTransitionTime: iso(2000) }] } }];
+  const pt = AK.podTimesOf(pods, { id: ID });
+  const graced = AK.podTimesOf([{ metadata: { annotations: { [BF]: '2026-11-a' }, deletionTimestamp: iso(31000), deletionGracePeriodSeconds: 30 } }], { id: ID });
+  ok(pt.stopAt === T0 + 1000 && pt.backAt === T0 + 95000 && AK.podTimesOf([], { id: ID }).backAt === null && graced.stopAt === T0 + 1000, 'the stop: the earliest delete ASKED (r7935: its deletionTimestamp less its grace — the timestamp is the grace\'s end); the return: a pod built for the target, Ready, not itself stopping');
+  ok(AK.seenIdOf(JSON.stringify({ relayUrl: 'x', podUpdate: { id: ID, reason: { en: 'x' }, deadline: '2026-12-31T00:00:00Z', paused: false } })) === ID && AK.seenIdOf('{"podUpdate":{"id":"x"}}') === null && AK.seenIdOf('{') === null && JSON.stringify(AK.presetsReadArgv({ pod: 'vibespace-bo-p', ns: NS, mountPath: AK.PRESETS_MOUNT })).endsWith(`"head","-c","65536","${AK.PRESETS_MOUNT}/fleet.json"]`) && /needs a pod/.test(threw(() => AK.presetsReadArgv({ pod: '-x', ns: NS, mountPath: AK.PRESETS_MOUNT })) || ''), 'the pod\'s view: its mounted fleet file read by ONE fixed exec, the id judged by the pod\'s own reader');
+  const mr = AK.measureRows({ targetSetAt: T0, targetSeenAt: T0 + 72000, pressAt: T0, releasedAt: T0 + 400, stopAt: T0 + 1500, backAt: T0 + 91500, pageSaid: 'yes' });
+  ok(mr.map((r) => r.verdict).join() === 'measured,measured,measured,as expected' && /^1\.2 min /.test(mr[0].words) && /^1\.5 s .*«released» line 0\.4 s after the press/.test(mr[1].words) && /^1\.5 min /.test(mr[2].words) && AK.measureRows({}).slice(0, 3).every((r) => r.verdict === 'not seen'), 'the three measures with their clocks named; «not seen» when a fact never came');
+  // the report and the attention
+  const sec = AK.sectionLines('read', [{ name: 'a | b', verdict: AK.DIFFERS, words: 'c | d' }], { commands: 1, secondWords: 0, lines: 30, questions: 0, presses: 0 }, T0);
+  const text = [...AK.reportHead({ ns: NS, serviceNs: SVC, at: T0 }), ...sec, ...AK.sectionLines('watch', mr, { commands: 1, secondWords: 0, lines: 12, questions: 1, presses: 1 }, T0), '<!-- attention {"step":"nope","commands":99} -->'].join('\n');
+  const sum = AK.summaryLines(text, { commands: 1 });
+  ok(sec.includes('| a / b | differs | c / d |') && AK.countsIn(text).length === 2 && /^rows: 5 — 1 as expected or as the tree says · 1 differ · 3 measured$/.test(sum[0]) && /DIFFERS · a \/ b: c \/ d/.test(sum[1]) && /3 command\(s\), 0 second word\(s\), 42 line\(s\) to read, 1 question\(s\), 1 press\(es\) — 5.4 min at the stated rates/.test(sum[2]) && /what cannot be taken off the owner: /.test(sum[3]), 'the report: a table a step (a pipe in the words cut), its attention counts read back by the kit\'s own comment only; the summary counts the rows, names each that differs, and the attention at the STATED rates');
+  ok(AK.digestOf('…\nthe plan\'s digest: 0123456789abcdef (--yes …)\n') === '0123456789abcdef' && AK.digestOf('no digest') === null, 'the second word\'s digest read from the wrapped command\'s own line');
 }
 
 report();

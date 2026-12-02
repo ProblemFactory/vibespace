@@ -10,12 +10,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { childEnv, makeRun, waitUntilAsync, tick } from './runner.mjs';
+import { childEnv, makeRun, waitUntilAsync, tick, PLAN_SHA_RE } from './runner.mjs';
 import { P, O, readFleet, readStanding, targetPresence } from './facts.mjs';
 import { frame } from './command.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const USAGE = `usage: open.mjs --id <target id> --target-file <the target, JSON> [--prove-on <release>] [--yes]
+const USAGE = `usage: open.mjs --id <target id> --target-file <the target, JSON> [--prove-on <release>] [--yes [--plan-sha <the digest its plan printed>]]
   --namespace <ns>            the users' namespace (default fleet-users)
   --service-namespace <ns>    the service's namespace (default rollout-system)
   --presets-secret <name>     the cluster presets Secret the pods mount (default vibespace-cluster-presets)
@@ -38,6 +38,7 @@ function parse(argv) {
     else if (a === '--namespace') o.namespace = val(); else if (a === '--service-namespace') o.serviceNs = val(); else if (a === '--presets-secret') o.presetsName = val();
     else if (a === '--pass-env') o.pass.push(val()); else if (a === '--timeout-seconds') o.timeoutSeconds = Number(val());
     else if (a === '--service-wait-minutes') o.serviceWaitMinutes = Number(val()); else if (a === '--yes') o.yes = true;
+    else if (a === '--plan-sha') { o.planSha = val(); if (!PLAN_SHA_RE.test(o.planSha)) throw new Error('--plan-sha: the 16-hex digest a plan-only run printed'); }
     else if (a === '--ceiling') o.ceiling = val(); else if (a === '--end-days') o.endDays = val();   // r7935 (5): the raw word, parsed strictly by limitsOf
     else if (a === '--help' || a === '-h') o.help = true; else throw new Error(`${P.shown(a)}: not a flag of this command`);
   }
@@ -92,9 +93,9 @@ async function main() {
   else if (!held) refused.push(`${P.shown(o.proveOn)}: not a release in the record (the proofs run on one release staged and held)`);
   const objs = rows.length ? O.recordObjects({ id: o.id, ns: o.namespace, rows, serviceNs: o.serviceNs, rate: lim.ok ? lim.rate : null, actUntil: lim.ok ? lim.actUntil : null }) : null;
   if (objs && !objs.ok) refused.push(`the record: ${objs.why}`);
-  for (const l of O.openPlanLines({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, rows, left, held: held ? held.deployment : '-', presetsName: o.presetsName })) F.out(l);
-  if (lim.ok) for (const l of lim.lines) F.out(l);
-  for (const r of refused) F.out(`  REFUSED ${r}`);
+  const planLines = [...O.openPlanLines({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, rows, left, held: held ? held.deployment : '-', presetsName: o.presetsName }), ...(lim.ok ? lim.lines : []), ...refused.map((r) => `  REFUSED ${r}`)];
+  for (const l of planLines) F.out(l);
+  F.planGate(o, planLines);
   if (refused.length) F.finish(1, 'NOTHING WRITTEN: the plan above has a refusal');
   if (!o.yes) F.finish(0, 'NOTHING WRITTEN: add --yes to run the WRITE acts above');
 

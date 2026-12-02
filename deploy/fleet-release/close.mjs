@@ -4,11 +4,11 @@
 // said), and with --clear the target's one field removed from the presets (the Secret's resourceVersion kept: a change meanwhile
 // refuses). The plan is printed first; a writing act runs only with --yes; the closing block is read again at every exit. Pods
 // still behind keep their notice with the by-hand words. Every act on a cluster is the owner's own hand.
-import { childEnv, makeRun, tick, waitUntilAsync } from './runner.mjs';
+import { childEnv, makeRun, tick, waitUntilAsync, PLAN_SHA_RE } from './runner.mjs';
 import { P, O, readStanding, targetPresence } from './facts.mjs';
 import { frame } from './command.mjs';
 
-const USAGE = `usage: close.mjs [--clear] [--yes]
+const USAGE = `usage: close.mjs [--clear] [--yes [--plan-sha <the digest its plan printed>]]
   --clear                     also remove the target (the field podUpdate of the presets' key «fleet», the pods' fleet.json)
   --namespace <ns> (default fleet-users) · --service-namespace <ns> (default rollout-system)
   --presets-secret <name> (default vibespace-cluster-presets) · --pass-env <NAME> · --timeout-seconds <n> (default 120)
@@ -18,6 +18,7 @@ function parse(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], val = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${a} needs a value`); return v; };
     if (a === '--clear') o.clear = true; else if (a === '--yes') o.yes = true;
+    else if (a === '--plan-sha') { o.planSha = val(); if (!PLAN_SHA_RE.test(o.planSha)) throw new Error('--plan-sha: the 16-hex digest a plan-only run printed'); }
     else if (a === '--namespace') o.namespace = val(); else if (a === '--service-namespace') o.serviceNs = val(); else if (a === '--presets-secret') o.presetsName = val();
     else if (a === '--pass-env') o.pass.push(val()); else if (a === '--timeout-seconds') o.timeoutSeconds = Number(val());
     else if (a === '--help' || a === '-h') o.help = true; else throw new Error(`${P.shown(a)}: not a flag of this command`);
@@ -35,7 +36,9 @@ async function main() {
   if (o.help) { F.out(USAGE); process.exit(0); }
   const run = makeRun({ env: childEnv(process.env, o.pass), defaultTimeoutMs: o.timeoutSeconds * 1000, onAct: F.onAct });
   F.setCtx({ run, namespace: o.namespace, serviceNs: o.serviceNs, presetsName: o.presetsName });
-  for (const l of O.closePlanLines({ ns: o.namespace, serviceNs: o.serviceNs, clear: o.clear, presetsName: o.presetsName })) F.out(l);
+  const planLines = O.closePlanLines({ ns: o.namespace, serviceNs: o.serviceNs, clear: o.clear, presetsName: o.presetsName });
+  for (const l of planLines) F.out(l);
+  F.planGate(o, planLines);
   if (!o.yes) F.finish(0, 'NOTHING WRITTEN: add --yes to run the WRITE acts above');
   const said = [];
   // THE SERVICE TO 0 first (no press is answered from here), read back from its Deployment

@@ -46,9 +46,12 @@ const TREE = (() => {
     fleetKey: (/\{ key: ([A-Za-z0-9._-]+), path: fleet\.json \}/.exec(src) || [])[1],
     service: svc.metadata.name, serviceContainer: svc.spec.template.spec.containers[0].name,
     policy: adm.find((x) => x.kind === 'ValidatingAdmissionPolicy').metadata.name, policyBinding: adm.find((x) => x.kind === 'ValidatingAdmissionPolicyBinding').metadata.name,
+    // K7: the presets' mount in the pod (the chart's default) and the fence's own messages (admission.yaml's validations)
+    presetsMount: (/mountPath: \{\{ \$presets\.mountPath \| default "([^"]+)" \}\}/.exec(chart) || [])[1],
+    policyMessages: adm.find((x) => x.kind === 'ValidatingAdmissionPolicy').spec.validations.map((v) => v.message),
   };
 })();
-if (Object.values(TREE).some((v) => typeof v !== 'string' || !v)) throw new Error(`the tree's names could not be read: ${JSON.stringify(TREE)}`);
+if (Object.values(TREE).some((v) => !(typeof v === 'string' ? v : Array.isArray(v) && v.length))) throw new Error(`the tree's names could not be read: ${JSON.stringify(TREE)}`);
 const FORBIDDEN = ['--atomic', '--force', '--install', '--wait', '--wait-for-jobs', '--recreate-pods', '--reset-values', '--cleanup-on-fail', '--rollback-on-failure'];
 const ALLOW = new Set(['PATH', 'HOME', 'KUBECONFIG', 'USER', 'LOGNAME', 'TZ', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'all_proxy', 'LANG', 'LANGUAGE', 'LC_ALL']);
 const ORIGIN = 'http://releaser.rollout-system.svc:8080';   // made up
@@ -62,8 +65,8 @@ function world(releases, { mutate = null, extra = {} } = {}) {
   const w = path.join(S, `w${++n}`), W = { w, tree: path.join(w, 't'), fake: path.join(w, 'fake'), run: path.join(w, 'run'), home: path.join(w, 'home'), tmp: path.join(w, 'tmp') };
   for (const d of [path.join(W.tree, 'deploy/fleet-release'), path.join(W.tree, 'src'), path.join(W.fake, 'bin'), W.run, W.home, W.tmp]) fs.mkdirSync(d, { recursive: true });
   fs.chmodSync(W.run, 0o700);
-  for (const f of ['runner.mjs', 'child-bound.cjs', 'facts.mjs', 'stage.mjs', 'status.mjs', 'check-rights.sh', 'command.mjs', 'open.mjs', 'close.mjs', 'hand.mjs', 'releaser.mjs']) fs.copyFileSync(path.join(ROOT, 'deploy/fleet-release', f), path.join(W.tree, 'deploy/fleet-release', f));
-  for (const f of ['fleet-stage-plan.js', 'fleet-manifest.js', 'pod-release-wire.js', 'pod-update-model.js', 'fleet-open-plan.js', 'fleet-release-plan.js']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(W.tree, 'src', f));
+  for (const f of ['runner.mjs', 'child-bound.cjs', 'facts.mjs', 'stage.mjs', 'status.mjs', 'check-rights.sh', 'command.mjs', 'open.mjs', 'close.mjs', 'hand.mjs', 'releaser.mjs', 'accept.mjs', 'admission.yaml']) fs.copyFileSync(path.join(ROOT, 'deploy/fleet-release', f), path.join(W.tree, 'deploy/fleet-release', f));
+  for (const f of ['fleet-stage-plan.js', 'fleet-manifest.js', 'pod-release-wire.js', 'pod-update-model.js', 'fleet-open-plan.js', 'fleet-release-plan.js', 'fleet-accept-plan.js']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(W.tree, 'src', f));
   for (const [rel, from, to] of mutate ? (Array.isArray(mutate[0]) ? mutate : [mutate]) : []) { const p = path.join(W.tree, rel), t = fs.readFileSync(p, 'utf8'); if (t.split(from).length !== 2) throw new Error(`a mutant's anchor is not in ${rel} once: ${from.slice(0, 60)}`); fs.writeFileSync(p, t.replace(from, to)); }
   fs.copyFileSync(path.join(ROOT, 'scripts/fixtures/fleet-stage/fake-cluster.cjs'), path.join(W.fake, 'fake-cluster.cjs'));
   for (const p of ['helm', 'kubectl']) fs.writeFileSync(path.join(W.fake, 'bin', p), `#!${process.execPath}\nrequire('../fake-cluster.cjs')(${JSON.stringify(p)}, process.argv.slice(2));\n`, { mode: 0o755 });
@@ -92,6 +95,7 @@ const scene = (title, r) => console.log(`\n----- SCENE: ${title} (exit ${r.code}
 const REASON = path.join(S, 'reason.json');
 fs.writeFileSync(REASON, JSON.stringify({ en: 'A made-up reason for a made-up update.', zh: '虚构更新的虚构原因。', ja: '架空の更新の架空の理由。' }));
 const MODEL = (await import(pathToFileURL(path.join(ROOT, 'src/pod-update-model.js')).href)).default;   // the pod's OWN reader of a target
+const A_ = (await import(pathToFileURL(path.join(ROOT, 'src/fleet-accept-plan.js')).href)).default;   // K7: the kit's verdict words
 const STAGE = ['--id', '2026-12-a', '--chart', './made-up-chart.tgz', '--prove', 'u-ada', '--deadline-days', '7', '--minutes', '4', '--reason-file', REASON];
 const ADOPT = ['--adopt', '--chart', './made-up-chart.tgz', '--url', ORIGIN];
 
@@ -511,4 +515,97 @@ console.log('§8 the open: the record, the access rule, the proofs as the servic
   const bk = cmd(BK, 'hand.mjs', ['--back', 'u-ada', '--id', T_ID, '--chart', './made-up-chart.tgz', '--set', 'image.tag=1.0.1', '--yes']);
   ok(bk.code === 0 && /read back u-ada: staged and held/.test(bk.out) && /BACK: u-ada on its corrected template/.test(bk.out), '--back <release>: the corrected template staged HELD, read back, then released by the owner\'s hand — its pod back', bk.out);
 }
+// ===================== K7 (主开发 r7760 (2)): THE OWNER's ACCEPTANCE KIT, whole, over the stand-in — a scripted owner =====================
+console.log('§11 the acceptance kit: one command a step, the read-first list, the second word on exactly the plan, the three measures, ONE report');
+{
+  const K_ID = 'k7-test';
+  const pod = (user, id, o = {}) => ({ metadata: { name: `vibespace-${user}-p`, creationTimestamp: new Date(Date.now() - 3600000).toISOString(), annotations: { [TREE.builtFor]: id }, ...(o.stop ? { deletionTimestamp: o.stop } : {}) }, status: { conditions: [{ type: 'Ready', status: 'True', lastTransitionTime: o.readyAt || new Date(Date.now() - 3600000).toISOString() }], containerStatuses: [{ ready: true, state: { running: {} } }] } });
+  const OWNER_TOKEN = ['made', 'up', 'owner', crypto.randomBytes(12).toString('hex')].join('-');   // built at run time; it must never leave config view
+  const kitWorld = (extra = {}, mutate = null) => world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }, { extra: { ...STANDING(), pods: { ada: [pod('ada', '2026-11-a')], bo: [pod('bo', '2026-11-a')] }, propagateMs: 1500, ownerToken: OWNER_TOKEN, ...extra }, mutate });
+  const KIT = (W2) => ['--report', path.join(W2.w, 'k7-report.md'), '--namespace', 'fleet-users', '--id', K_ID, '--watch-minutes', '2'];
+  const kit = (W2, step, { input = '', args = [] } = {}) => { const r = spawnSync(process.execPath, [path.join(W2.tree, 'deploy/fleet-release/accept.mjs'), step, ...KIT(W2), ...args], { cwd: W2.w, env: envOf(W2), input, encoding: 'utf8', timeout: 240000 }); return { code: r.status, out: String(r.stdout || '') + String(r.stderr || '') }; };
+  const reportOf = (W2) => { try { return fs.readFileSync(path.join(W2.w, 'k7-report.md'), 'utf8'); } catch { return ''; } };
+  const section = (W2, step) => { const t = reportOf(W2), i = t.indexOf(`## ${step} — `); if (i < 0) return []; const j = t.indexOf('\n## ', i + 4); return t.slice(i, j < 0 ? undefined : j).split('\n').filter((l) => /^\| (?!row \|)(?!---)/.test(l)).map((l) => l.split(' | ').map((x) => x.replace(/^\| |\s\|$/g, ''))); };
+  const verdictOf = (rows, name) => (rows.find((r) => r[0] === name) || [])[1];
+  const KW = kitWorld();
+  // read — the read-first list FIRST, read-only, before any write
+  const b0 = acts(KW).length, rd = kit(KW, 'read');
+  scene('the kit\'s «read»: the read-first list, judged', rd);
+  const rr = section(KW, 'read');
+  ok(rd.code === 0 && rr.length === 10 && rr.every((r) => [A_.AS_EXPECTED, A_.AS_TREE, 'read by the open\'s proofs'].includes(r[1])) && kubeWrites(acts(KW).slice(b0)).length === 0 && writes(acts(KW).slice(b0)).length === 0, 'read: every row of the read-first list is read and judged «as the tree says» (the fence\'s own refusal waits for the open\'s proofs) — and nothing is written', rr.map((r) => `${r[0]}: ${r[1]}`));
+  ok(/^\| the access rule's refusal \| as the tree says \| .*User "system:serviceaccount:rollout-system:releaser" cannot patch resource "deployments"/m.test(reportOf(KW)) && /^\| the can-i table \| as the tree says \| the platform's default rows only \|$/m.test(reportOf(KW)) && /Conflict/.test(verdictOf(rr, 'a changed object') === A_.AS_TREE ? reportOf(KW) : ''), 'the server\'s own WORDS are kept, word for word (the access rule\'s refusal naming the service; a changed object\'s conflict)');
+  // stage — the plan whole, the typed second word, the writes on exactly that plan
+  const st = kit(KW, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
+  scene('the kit\'s «stage»: the plan, the second word, the writes', st);
+  const sr = section(KW, 'stage');
+  ok(st.code === 0 && /the plan's digest: [0-9a-f]{16} /.test(st.out) && /type yes to run exactly these writes/.test(st.out) && verdictOf(sr, 'the stage.mjs writes') === A_.AS_EXPECTED && verdictOf(sr, 'the prover u-ada') === A_.AS_EXPECTED && verdictOf(sr, 'the held u-bo') === A_.AS_EXPECTED && acts(KW).some((a) => a.prog === 'helm' && a.argv[0] === 'upgrade' && !a.argv.includes('--dry-run=server') && a.argv.includes('--plan-sha') === false), 'stage: the plan printed whole with its digest, «yes» typed, the writes run; the prover released and back, the other HELD — judged from the live objects', sr);
+  // open — and MEASURE (a): the target reaching the pod, read where the pod reads it
+  const op = kit(KW, 'open', { input: 'yes\n' });
+  scene('the kit\'s «open» and the measure (a)', op);
+  const orr = section(KW, 'open');
+  ok(op.code === 0 && ['the open.mjs writes', 'the record and the code', 'the access rule and its binding', 'the service up', 'the target, as the pods read it'].every((n) => verdictOf(orr, n) === A_.AS_EXPECTED) && verdictOf(orr, '(a) a changed target reaching the pod') === 'measured' && /^\| \(a\) a changed target reaching the pod \| measured \| 0\.[0-9] min /m.test(reportOf(KW)) && acts(KW).some((a) => a.argv[0] === 'exec' && a.argv[a.argv.length - 1] === `${TREE.presetsMount}/fleet.json`), 'open: the writes on the plan read; what stands judged; (a) MEASURED by reading the pod\'s own mounted fleet file (the stand-in shows the target a moment late)', orr);
+  // proofs — every answer's WORDS, the fence's own message among them
+  const pf = kit(KW, 'proofs');
+  scene('the kit\'s «proofs»: P1–P7 with their words', pf);
+  const pr = section(KW, 'proofs');
+  ok(pf.code === 0 && ['P6', 'P1', 'P2', 'P3', 'P4', 'P5'].every((n) => verdictOf(pr, n) === A_.AS_EXPECTED) && /^informing/.test(verdictOf(pr, 'P7')) && /ValidatingAdmissionPolicy 'fleet-release-only' with binding 'fleet-release-only' denied request: the annotations stay/.test(reportOf(KW)) && verdictOf(pr, 'the fence\'s refusal (the read-first list\'s last row)') === A_.AS_TREE, 'proofs: P1–P6 as expected, each with the words that came — the fence names itself AND its own message (admission.yaml\'s); P7 informs; the read-first list\'s last row settled', pr.map((r) => `${r[0]}: ${r[1]}`));
+  // token-proofs — the same proofs as a REAL short-lived token, compared; the token in no output and no report; the owner never copied
+  const tp = kit(KW, 'token-proofs', { input: 'yes\n' });
+  scene('the kit\'s «token-proofs»', tp);
+  const tr = section(KW, 'token-proofs'), toks = Object.keys(stateOf(KW).tokens || {});
+  ok(tp.code === 0 && tr.length === 7 && tr.every((r) => r[1] === 'equal') && toks.length === 1 && toks.every((t) => !(tp.out + reportOf(KW) + JSON.stringify(acts(KW).map((a) => a.argv))).includes(t)) && stateOf(KW).ownerLeaked !== true && !fs.readdirSync(KW.run).some((x) => x.startsWith('vs-fleet-stage-')), 'token-proofs: the seven answers AS the token equal the impersonated ones; the token is in no output, no argument and no report; the owner\'s own user never copied; its private file gone', tr.map((r) => `${r[0]}: ${r[1]}`));
+  // watch — the press played by the suite (the person, then the service, then the platform), the kit's read-only watch measures
+  const wr = await new Promise((resolve) => {
+    const ch = spawn(process.execPath, [path.join(KW.tree, 'deploy/fleet-release/accept.mjs'), 'watch', ...KIT(KW)], { cwd: KW.w, env: envOf(KW), stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '', pressed = false, asked = false;
+    const edit = (fn) => { const p2 = path.join(KW.fake, 'state.json'), x = JSON.parse(fs.readFileSync(p2, 'utf8')); fn(x); fs.writeFileSync(p2, JSON.stringify(x, null, 1)); };
+    const on = (d) => {
+      out += String(d);
+      if (!pressed && /PRESS NOW/.test(out)) {
+        pressed = true; const at = Date.now();
+        edit((x) => { x.flags = { ...(x.flags || {}), bo: MODEL.flagBytes({ v: 1, targetId: K_ID, firstShownAt: at - 60000, wish: { by: 'person', at } }) }; });
+        setTimeout(() => edit((x) => { const now = new Date().toISOString(); x.pods.bo = [pod('bo', '2026-11-a', { stop: now })]; x.serviceLog = [...(x.serviceLog || []), `${now} released bo ${K_ID}`]; x.releases['u-bo'].deployment.spec.paused = false; }), 1200);
+        setTimeout(() => edit((x) => { x.pods.bo = [pod('bo', K_ID, { readyAt: new Date().toISOString() })]; }), 4200);
+      }
+      if (!asked && /did the page say it was restarting BEFORE it stopped/.test(out)) { asked = true; ch.stdin.write('yes\n'); }
+    };
+    ch.stdout.on('data', on); ch.stderr.on('data', on);
+    const t = setTimeout(() => ch.kill('SIGKILL'), 200000);
+    ch.on('close', (code) => { clearTimeout(t); resolve({ code, out }); });
+  });
+  scene('the kit\'s «watch»: the press, the stop, the rebuild', wr);
+  const wt = section(KW, 'watch');
+  ok(wr.code === 0 && ['(b) a press to the stop', '(c) a rebuild'].every((n) => verdictOf(wt, n) === 'measured') && verdictOf(wt, 'the page said it was restarting BEFORE it stopped (a person\'s eyes)') === A_.AS_EXPECTED && /the service's «released» line/.test(reportOf(KW)), 'watch: (b) the press to the stop and (c) the rebuild MEASURED by the kit\'s own read-only watch while the person pressed; the page\'s words asked of a person', wt);
+  // close — the plan, the second word, then what stands judged
+  const cl = kit(KW, 'close', { input: 'yes\n' });
+  scene('the kit\'s «close»', cl);
+  const cr = section(KW, 'close');
+  ok(cl.code === 0 && ['the close.mjs writes', 'the service at zero', 'the access rule and its binding gone', 'the target gone, as the pods read it'].every((n) => verdictOf(cr, n) === A_.AS_EXPECTED), 'close: the writes on the plan read; the service at 0, the rule gone, the target gone as the pods read it', cr);
+  // report — the summary and THE ATTENTION, counted on this run
+  const rp = kit(KW, 'report');
+  scene('the kit\'s «report»: the summary the owner hands back', rp);
+  const att = /the owner's ATTENTION: (\d+) command\(s\), (\d+) second word\(s\), (\d+) line\(s\) to read, (\d+) question\(s\), (\d+) press\(es\) — ([0-9.]+) min/.exec(rp.out);
+  ok(rp.code === 0 && /^rows: \d+ — \d+ as expected or as the tree says · 0 differ · 3 measured$/m.test(rp.out) && att && Number(att[1]) === 8 && Number(att[2]) === 4 && Number(att[4]) === 1 && Number(att[5]) === 1 && /what cannot be taken off the owner: /.test(rp.out) && /^## summary$/m.test(reportOf(KW)), 'report: no row differs, three measured; the ATTENTION counted on this run (8 commands — «report» too — 4 second words, 1 question, 1 press, the lines read) at the stated rates; what cannot be taken off the owner said', att && att.slice(1));
+  console.log(`  THE ATTENTION ON THE STAND-IN: ${att ? `${att[1]} commands, ${att[2]} second words, ${att[3]} lines to read, ${att[4]} question, ${att[5]} press — ${att[6]} min` : 'not read'}`);
+  // the second word that is not «yes» writes NOTHING
+  const NW = kitWorld(); kit(NW, 'read');
+  const nb = acts(NW).length, no = kit(NW, 'stage', { input: 'no\n', args: ['--chart', './made-up-chart.tgz'] });
+  ok(no.code === 0 && writes(acts(NW).slice(nb)).length === 0 && verdictOf(section(NW, 'stage'), 'the second word') === 'not given', 'a second word that is not «yes» writes NOTHING (said in the report)', no.out.split('\n').slice(-4));
+  // a step before «read», a report that stands
+  const NR = kitWorld(), pre = kit(NR, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }), twice = kit(KW, 'read');
+  ok(pre.code === 2 && /was not begun by the «read» step/.test(pre.out) && acts(NR).length === 0 && twice.code === 2 && /stands: name a new file/.test(twice.out), 'a step before «read» runs nothing; a report is never overwritten');
+  // the read-first list DIFFERS where the server or a tool does: a surplus right (a STOP), a server that takes an older version, a help without a flag
+  const SX = kitWorld({ extraRule: true, conflictBlind: true, helpLacks: '--limit-bytes' }), sx = kit(SX, 'read'), sxr = section(SX, 'read');
+  ok(sx.code === 1 && verdictOf(sxr, 'the can-i table') === A_.DIFFERS && /SURPLUS beyond the platform's defaults: secrets/.test(reportOf(SX)) && /^STOP: a right beyond the platform's defaults/m.test(sx.out) && verdictOf(sxr, 'a changed object') === A_.DIFFERS && /admitted with an older resourceVersion/i.test(reportOf(SX)) && verdictOf(sxr, 'the log read') === A_.DIFFERS && /its help names no --limit-bytes/.test(reportOf(SX)), 'read: where the server or a tool answers otherwise, the row DIFFERS with its words — a surplus right is a STOP', sxr.map((r) => `${r[0]}: ${r[1]}`));
+  // THE PLAN's DIGEST at the command: --plan-sha of another plan writes nothing; RED: a frame without the comparison writes
+  const PS = openWorld({ 'u-ada': STAGED('ada') }), ps = cmd(PS, 'open.mjs', [...OPEN(PS), '--yes', '--plan-sha', '0000000000000000']);
+  ok(ps.code === 1 && /NOTHING WRITTEN: the plan changed since it was read \(its digest now [0-9a-f]{16}, not 0000000000000000\)/.test(ps.out) && kubeWrites(acts(PS)).length === 0, 'the second word acts on EXACTLY the plan read: --plan-sha of another plan writes nothing', ps.out.split('\n').filter((l) => /NOTHING/.test(l)));
+  const PM = openWorld({ 'u-ada': STAGED('ada') }, {}, ['deploy/fleet-release/command.mjs', "      if (o.planSha && o.planSha !== d) finish(1, `NOTHING WRITTEN: the plan changed since it was read (its digest now ${d}, not ${o.planSha}) — read it again`);\n", '']), pm = cmd(PM, 'open.mjs', [...OPEN(PM), '--yes', '--plan-sha', '0000000000000000']);
+  ok(kubeWrites(acts(PM)).length > 0, 'RED: a frame that does not compare the digest writes on a plan nobody read (the law above bites)');
+  // RED: a kubeconfig that copied the owner's own user — the stand-in sees it
+  const LK = kitWorld({}, ['src/fleet-accept-plan.js', "users: [{ name: 'k7-releaser', user: { token: token.trim() } }]", "users: [...(minified.users || []), { name: 'k7-releaser', user: { token: token.trim() } }]"]);
+  kit(LK, 'read'); kit(LK, 'token-proofs', { input: 'yes\n' });
+  ok(stateOf(LK).ownerLeaked === true, 'RED: a token file that copied the owner\'s own user is seen by the stand-in (the law above bites)');
+}
+
 report();

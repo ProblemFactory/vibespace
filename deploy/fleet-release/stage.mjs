@@ -17,7 +17,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { childEnv, makeRun, makeScratch, leftovers, waitUntilAsync, tick } from './runner.mjs';
+import { childEnv, makeRun, makeScratch, leftovers, waitUntilAsync, tick, planDigest, PLAN_SHA_RE } from './runner.mjs';
 import { P, M, O, readFleet, readFacts, readPods, podWords, readStanding } from './facts.mjs';
 
 const USAGE = `usage: stage.mjs --id <target id> --chart <path> [--set key=value …] --prove <release>[,<release>…]
@@ -47,6 +47,7 @@ function parse(argv) {
     else if (a === '--side-objects-reviewed') o.reviewed = true; else if (a === '--adopt') o.adopt = true; else if (a === '--yes') o.yes = true;
     else if (a === '--deadline-days') o.days = Number(val()); else if (a === '--minutes') o.minutes = Number(val()); else if (a === '--reason-file') o.reasonFile = val();
     else if (a === '--contact') o.contact = val(); else if (a === '--app-floor') o.appFloor = val(); else if (a === '--target-out') o.targetOut = val();
+    else if (a === '--plan-sha') { o.planSha = val(); if (!PLAN_SHA_RE.test(o.planSha)) throw new Error('--plan-sha: the 16-hex digest a plan-only run printed'); }
     else if (a === '--help' || a === '-h') o.help = true; else throw new Error(`${P.shown(a)}: not a flag of this command`);
   }
   if (!(o.podWaitMinutes > 0 && o.podWaitMinutes <= 120) || !(o.timeoutSeconds > 0 && o.timeoutSeconds <= 1800)) throw new Error('a wait or a timeout out of its range');
@@ -162,10 +163,16 @@ async function stage(o, run, fleet) {
     if (!d.ok) { diffRefused.push(f.release); if (d.needsSideReview && !o.reviewed) lines.push(`  ${P.shown(f.release)}: its side objects go live AT ONCE under the running pod — read them, then add --side-objects-reviewed`); }
   }
   try { acts = P.stageActs({ id: o.id, releases: fleet.facts.filter((x) => staged.has(x.release) && !diffRefused.includes(x.release)), proving: pre.proving.filter((p) => !diffRefused.includes(p)), chart: o.chart, sets: o.sets }); } catch (e) { finish(2, String(e.message)); }
-  for (const l of [...P.planLines({ id: o.id, pre, acts }), ...lines]) out(l);
+  const planLines = [...P.planLines({ id: o.id, pre, acts }), ...lines];
+  for (const l of planLines) out(l);
   out(`THE TARGET the open takes — read it: ${o.target.file} (${o.target.kept ? 'KEPT as it stands: a re-run, its deadline stays' : 'WRITTEN once the staging is done'})`);
   for (const l of o.target.text.trimEnd().split('\n')) out(`    ${l}`);
   await tick();
+  // K7: THE SECOND WORD ON EXACTLY THE PLAN READ — the digest of the plan's lines (the target's block aside: its deadline counts from
+  // the run's own moment and it is no act); a --yes run handed --plan-sha of another plan ends here, nothing written
+  const digest = planDigest(planLines);
+  if (!o.yes) out(`the plan's digest: ${digest} (--yes --plan-sha ${digest} runs exactly this plan)`);
+  else if (o.planSha && o.planSha !== digest) finish(1, `NOTHING WRITTEN: the plan changed since it was read (its digest now ${digest}, not ${o.planSha}) — read it again`);
   if (!pre.ok || diffRefused.length) finish(1, 'NOTHING WRITTEN: the plan above has a refusal');
   if (!o.yes) finish(0, 'NOTHING WRITTEN: add --yes to run the WRITE acts above');
   const byName = new Map(fleet.facts.map((f) => [f.release, f]));

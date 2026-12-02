@@ -3,7 +3,7 @@
 // block included, on the error stream), the closing block read again at EVERY exit, a signal handled in the command's next turn
 // (the last act begun said), the scratch folder removed on every exit path (the process's own exit event included), and the turn
 // before a write (a signal sent to the command alone during the reads before it ends the run there: no act starts after a stop).
-import { tick } from './runner.mjs';
+import { tick, planDigest } from './runner.mjs';
 import { P, readFleet, readStanding } from './facts.mjs';
 
 export function frame() {
@@ -29,6 +29,13 @@ export function frame() {
     /** the turn before a write: a signal that came during the reads is handled here and its handler ends the run */
     beforeWrite: () => tick(),
     onAct: (a) => { inFlight = a; },
+    /** THE SECOND WORD ON EXACTLY THE PLAN READ (K7): a plan-only run prints its plan's digest; a --yes run handed --plan-sha ends
+     *  at once when its own plan digests otherwise — nothing is written on a plan nobody read */
+    planGate: (o, lines) => {
+      const d = planDigest(lines);
+      if (!o.yes) { out(`the plan's digest: ${d} (--yes --plan-sha ${d} runs exactly this plan)`); return; }
+      if (o.planSha && o.planSha !== d) finish(1, `NOTHING WRITTEN: the plan changed since it was read (its digest now ${d}, not ${o.planSha}) — read it again`);
+    },
     setCtx: (c) => { ctx = c; },
     setScratch: (s) => { scratch = s; },
   };

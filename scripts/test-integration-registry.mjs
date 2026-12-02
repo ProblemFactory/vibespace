@@ -783,6 +783,7 @@ const FILE_RE = /VIBESPACE_PRESETS_DIR|['"`]\/etc\/vibespace\/presets|['"`](?:gd
 const FILE_ALLOW = new Map([
   ['src/hub-env-knobs.json', 'B-ba47 shape H: the DERIVED list of every env name the hub\'s code reads — it NAMES VIBESPACE_PRESETS_DIR so a re-homed hub carries it; it reads no directory'],
   ['src/server/cluster-presets.js', 'THE reader of the presets directory'],
+  ['src/fleet-accept-plan.js', 'B-079b K7 (lane bl-jobs): the owner\'s acceptance kit READS a test pod\'s mounted fleet file over ONE fixed exec (the measure of a changed target reaching a pod; the path is the chart\'s mount, pinned by test-fleet-open-plan §8) — it reads no directory of this host; the pods\' one reader stays src/server/cluster-presets.js'],
   ['deploy/helm/vibespace-user/templates/main.yaml', 'renders the projected volume + VIBESPACE_PRESETS_DIR'],
   ['scripts/test-cluster-presets.mjs', 'the reader\'s own suite'],
   ['scripts/test-mounts-oauth.mjs', 'clears VIBESPACE_PRESETS_DIR so the lazily-made shared reader has no directory'],

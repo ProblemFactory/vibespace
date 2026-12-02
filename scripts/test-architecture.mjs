@@ -196,6 +196,7 @@ const PURE = new Set(['src/read-stood-whole.js' /* r7522 (lane card-door-in-chat
   // registry + lease model and the keeper's verdicts — imports nothing (P0/P1); and the ONE
   // constants home every process keeper counts and bounds by (src/keeper-limits.js)
   'src/browser-profiles.js', 'src/keeper-limits.js',
+  'src/fleet-accept-plan.js', // row B-079b K7 (lane bl-jobs, 主开发 r7760 (2)): the owner's acceptance kit's judgments — the read-first list, the proofs with their words, the token's one-cluster config, the three measures, the attention at stated rates, the report's lines
   'src/fleet-open-plan.js', // row B-079b K5's runners R2 (lane bl-jobs, 主开发 r7254 / r7422): the open, the close and the by-hand verbs — the record rows, the proofs judged by their own words, the target as one field of the presets, the flag as hostile input; requires the PURE stage plan, K4's renderer, the model and the wire
   'src/fleet-manifest.js', // row B-079b K5's runners R1 (lane bl-jobs, 主开发 r7254): the manifest reader — helm's streams cut into kinds, names and digests by their text, the facts of a release typed, the status words; requires nothing
   'src/fleet-stage-plan.js', // row B-079b K5 (lane bl-jobs): the owner's stage commands' decisions over cluster FACTS handed in — the preflight, the classes, the diff, the acts and their argument arrays; never a cluster call

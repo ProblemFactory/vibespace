@@ -652,6 +652,16 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   forced.
 - `deploy/fleet-release/close.mjs [--clear] [--yes]` — the service to zero, the rule and its binding deleted by exact name,
   with `--clear` the target removed.
+- `deploy/fleet-release/accept.mjs <step> --report <file> --namespace <a TEST namespace>` — THE ACCEPTANCE on a test namespace
+  that holds two test workspaces of this chart (the first proves, the second waits for your one press). The steps, one command
+  each, in order: `read` · `stage --chart <chart>` · `open` · `proofs` · `token-proofs` · `watch` · `close` · `report`.
+  - `read` checks, before anything is written, what only your cluster can settle: the refusal words, the rights table, the
+    tools' flags.
+  - Every write step shows its plan and waits for you to type `yes`; it then runs exactly that plan.
+  - `open` measures how long a changed target takes to reach a pod; `watch` measures the seconds from your press to the stop
+    and the minutes of the rebuild, and asks you once what the page said.
+  - `token-proofs` repeats the proofs with a real ten-minute token of the service's account.
+  - Hand back the ONE report file `report` completes: it holds no secret and no token.
 - `deploy/fleet-release/hand.mjs` — the by-hand verbs, each printing its plan first: `--pause` / `--resume --id <target>`,
   `--release <release> --id <target>`, `--release-agreed --id <target>` (one fixed read of each staged pod's flag; only the
   agreed released), `--back <release> --id <target> --chart <chart> [--set …]`, `--rekey <release> --chart <chart> --url <origin>`.

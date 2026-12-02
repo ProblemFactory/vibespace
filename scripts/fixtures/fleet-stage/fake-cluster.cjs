@@ -33,6 +33,7 @@ module.exports = function fake(prog, argv) {
   const relOfUser = (u) => Object.values(state.releases).find((r) => r.values.user === u);
 
   if (prog === 'helm') {
+    if (argv[0] === 'list' && argv[1] === '--help') return say(['This command lists all of the releases for a specified namespace.', ...['--deployed', '--failed', '--pending', '--superseded', '--uninstalling', '--uninstalled', '--max', '--offset', '--output'].filter((f) => f !== state.helpLacks).map((f) => `      ${f}   (made-up help)`)].join('\n') + '\n');   // K7: the tool's own list help
     if (argv[0] === 'list') {
       const all = argv.includes('--all') || argv.includes('-a');
       if (all && state.helm4) fail('Error: unknown flag: --all');
@@ -95,10 +96,14 @@ module.exports = function fake(prog, argv) {
     // ConfigMaps, the access rule and its binding, the presets Secret — and the proofs as the service's identity, each refusal in
     // ITS OWN words: the impersonation («cannot impersonate»), the access rule (the identity named), the fence (the policy named)
     const sd = state.standing || (state.standing = { policy: false, policyBinding: false, service: null, configmaps: {}, roles: {}, bindings: {}, secrets: {} });   // nothing stands unless a leg plants it (R1's worlds: the fence and the service absent)
-    const as = (argv.find((x) => x.startsWith('--as=')) || '').slice(5);
+    // K7: a proof AS A TOKEN — the identity the fake minted that token for (its kubeconfig file read); the owner's own user copied
+    // into it would be a LEAK, marked for the suite
+    const kcFile = (argv.find((x) => x.startsWith('--kubeconfig=')) || '').slice(13);
+    const tokenAs = kcFile ? (() => { try { const t = fs.readFileSync(kcFile, 'utf8'); if (state.ownerToken && t.includes(state.ownerToken)) { state.ownerLeaked = true; save(); } const c = JSON.parse(t); return (state.tokens || {})[c.users[0].user.token] || 'system:anonymous'; } catch { return 'system:anonymous'; } })() : '';
+    const asFlag = (argv.find((x) => x.startsWith('--as=')) || '').slice(5), as = asFlag || tokenAs;
     const stdin = () => JSON.parse(fs.readFileSync(0, 'utf8'));
     const key = (n) => `${ns}/${n}`;
-    if (as && state.refuseImpersonate) fail(`Error from server (Forbidden): serviceaccounts "releaser" is forbidden: User "made-up-owner" cannot impersonate resource "serviceaccounts" in API group "" in the namespace "rollout-system"`);
+    if (asFlag && state.refuseImpersonate) fail(`Error from server (Forbidden): serviceaccounts "releaser" is forbidden: User "made-up-owner" cannot impersonate resource "serviceaccounts" in API group "" in the namespace "rollout-system"`);
     if (argv[0] === 'auth' && as) {
       const lines = ['Resources                                       Non-Resource URLs   Resource Names   Verbs', 'selfsubjectreviews.authentication.k8s.io        []                  []               [create]', '                                                [/api/*]            []               [get]'];
       for (const [k, b] of Object.entries(sd.bindings)) if (k.startsWith(`${ns}/`) && b.subjects.some((x) => `system:serviceaccount:${x.namespace}:${x.name}` === as)) { const r = sd.roles[`${ns}/${b.roleRef.name}`]; if (r) for (const rule of r.rules) lines.push(`deployments.apps                                []                  [${[...rule.resourceNames].sort().join(' ')}]   [${rule.verbs.join(' ')}]`); }
@@ -142,6 +147,20 @@ module.exports = function fake(prog, argv) {
     if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicybinding' && sd.policyBinding && argv[2] === N.policyBinding) return say(`validatingadmissionpolicybinding.admissionregistration.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])] && flag('-o') === 'name') return say(`secret/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])]) { const x = sd.secrets[key(argv[2])]; return say(JSON.stringify({ apiVersion: 'v1', kind: 'Secret', metadata: { name: argv[2], namespace: ns, resourceVersion: String(x.rv), labels: { made: 'up' } }, type: 'Opaque', data: x.data })); }
+    // ── K7, THE ACCEPTANCE KIT's READS (made-up answers in the tools' shapes) ──
+    if (argv[0] === 'get' && argv[1] === 'namespace') { if (argv[2] !== 'fleet-users') fail(`Error from server (NotFound): namespaces "${argv[2]}" not found`); return say(`namespace/${argv[2]}\n`); }
+    if (argv[0] === 'logs' && argv[1] === '--help') return say(['Print the logs for a container in a pod or specified resource.', '  -c, --container=\'\': Print the logs of this container', ...(state.helpLacks === '--limit-bytes' ? [] : ['      --limit-bytes=0: Maximum bytes of logs to return.']), '      --tail=-1: Lines of recent log file to display.'].join('\n') + '\n');
+    if (argv[0] === 'config' && argv[1] === 'view') return say(JSON.stringify({ apiVersion: 'v1', kind: 'Config', clusters: [{ name: 'made-up', cluster: { server: 'https://made-up.example:6443', 'certificate-authority-data': Buffer.from('a made-up authority').toString('base64') } }], users: [{ name: 'made-up-owner', user: { token: state.ownerToken || 'none' } }], contexts: [{ name: 'made-up', context: { cluster: 'made-up', user: 'made-up-owner' } }], 'current-context': 'made-up' }));
+    if (argv[0] === 'create' && argv[1] === 'token') {   // a TokenRequest: nothing stays but the fake's memory of whom it named (built at run time: no token-shaped literal)
+      const seg = (n) => require('crypto').randomBytes(n).toString('base64url'), t = ['ey', 'J', seg(18), '.', seg(30), '.', seg(24)].join('');
+      state.tokens = { ...(state.tokens || {}), [t]: `system:serviceaccount:${ns}:${argv[2]}` }; save(); return say(t + '\n');
+    }
+    if (argv[0] === 'replace' && argv.includes('--dry-run=server')) {   // a SERVER DRY RUN: judged, never kept
+      const it = stdin(), x = sd.secrets[`${it.metadata.namespace}/${it.metadata.name}`];
+      if (it.kind !== 'Secret' || !x) fail('Error from server (NotFound): secrets not found');
+      if (String(it.metadata.resourceVersion) !== String(x.rv) && !state.conflictBlind) fail(`Error from server (Conflict): Operation cannot be fulfilled on secrets "${it.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`);
+      return say(`secret/${it.metadata.name} replaced (server dry run)\n`);
+    }
     if (argv[0] === 'replace') {
       const it = stdin();   // read ONCE
       if (it.kind === 'ConfigMap') {   // r7627: the record's conditional write — its resourceVersion as read, else a conflict
@@ -155,7 +174,12 @@ module.exports = function fake(prog, argv) {
       if (it.kind !== 'Secret' || !x) fail('Error from server (NotFound): secrets not found');
       if (state.bumpPresets) { x.rv += 1; delete state.bumpPresets; save(); }   // another writer changed it since the read (ONCE: kept before the conflict exits)
       if (String(it.metadata.resourceVersion) !== String(x.rv)) fail(`Error from server (Conflict): Operation cannot be fulfilled on secrets "${it.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`);
-      x.data = it.data; x.rv += 1; save(); return say(`secret/${it.metadata.name}\n`);
+      x.prev = x.data; x.at = Date.now(); x.data = it.data; x.rv += 1; save(); return say(`secret/${it.metadata.name}\n`);
+    }
+    if (argv[0] === 'exec' && argv[argv.length - 1] === `${N.presetsMount}/fleet.json`) {   // K7: the POD's view of the cluster presets — the chart's projected key, a moment late
+      const x = sd.secrets[`fleet-users/${N.presetsSecret}`], late = !!(x && x.at && Date.now() - x.at < (state.propagateMs || 0)), data = x ? (late ? x.prev : x.data) || {} : {};
+      if (data[N.fleetKey] === undefined) fail(`head: cannot open '${argv[argv.length - 1]}' for reading: No such file or directory`);
+      return say(Buffer.from(String(data[N.fleetKey]), 'base64').toString('utf8').slice(0, Number(argv[argv.indexOf('head') + 2])));
     }
     if (argv[0] === 'exec') {
       const user = String(argv[1]).replace(/^vibespace-/, '').replace(/-p$/, ''), text = (state.flags || {})[user];
@@ -167,7 +191,7 @@ module.exports = function fake(prog, argv) {
       const allowed = Object.entries(sd.bindings).some(([k, b]) => k.startsWith(`${ns}/`) && b.subjects.some((x) => `system:serviceaccount:${x.namespace}:${x.name}` === as) && ((sd.roles[`${ns}/${b.roleRef.name}`] || {}).rules || []).some((rule) => rule.resourceNames.includes(dep) && rule.verbs.includes('patch')));
       if (!allowed) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: User "${as}" cannot patch resource "deployments" in API group "apps" in the namespace "${ns}"`);
       const flip = ops.length === 3 && ops[0].op === 'test' && ops[0].path === '/spec/paused' && ops[1].op === 'test' && /annotations/.test(ops[1].path) && ops[2].op === 'replace' && ops[2].path === '/spec/paused' && ops[2].value === false;
-      if (sd.policy && sd.policyBinding && !state.policyOff && !flip) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: ValidatingAdmissionPolicy '${N.policy}' with binding '${N.policyBinding}' denied request: only the release service's three-operation flip`);
+      if (sd.policy && sd.policyBinding && !state.policyOff && !flip) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: ValidatingAdmissionPolicy '${N.policy}' with binding '${N.policyBinding}' denied request: ${(N.policyMessages || []).find((m) => (ops.length === 0 ? /un-pauses/ : ops.some((op) => /^\/metadata\/annotations/.test(op.path)) ? /annotations/ : /spec/).test(m)) || 'made-up'}`);   // K7: the tree's own message of the validation that fails
       if (!r || r.deployment.spec.paused !== true) fail('The request is invalid: the test of /spec/paused failed');
       return say(`deployment.apps/${dep} patched (server dry run)\n`);
     }

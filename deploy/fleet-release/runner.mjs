@@ -12,6 +12,7 @@
 //     command NAMES each folder of its own prefix this user owns (one read of one folder; nothing removed by a pattern).
 //   · EVERY WAIT HAS A DEADLINE.
 import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -108,6 +109,11 @@ export function makeScratch(env = process.env) {
 /** the command's loop gets a turn: a signal that came while a child ran is handled HERE, between two acts (a synchronous run
  *  never lets its handler run before it ends) */
 export const tick = () => new Promise((r) => setTimeout(r, 0));
+/** THE PLAN's DIGEST (K7, 主开发 r7760 (2): «every cluster WRITE prints its plan and waits for a second explicit word»): the first 16
+ *  hex of a sha256 over the plan's lines as printed (each trimmed) — the second word, --yes --plan-sha <it>, runs exactly the plan
+ *  that was read, or nothing */
+export const planDigest = (lines) => crypto.createHash('sha256').update(lines.map((l) => String(l).trim()).join('\n')).digest('hex').slice(0, 16);
+export const PLAN_SHA_RE = /^[0-9a-f]{16}$/;
 /** the same wait, asynchronous: a signal is handled during it */
 export async function waitUntilAsync(check, { deadlineMs, everyMs = 2000, now = () => Date.now() } = {}) {
   if (!(deadlineMs > 0)) throw new Error('every wait has a deadline');

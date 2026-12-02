@@ -1,0 +1,267 @@
+#!/usr/bin/env node
+// THE OWNER's ACCEPTANCE KIT (row B-079b K7; lane bl-jobs; 主开发 r7760 (2), r7771; the design memo of round 3, «ownerOneTimeSteps» 6).
+// ONE command a step, in this order — read · stage · open · proofs · token-proofs · watch · close · report — against the owner's TEST
+// namespace (two test workspaces of the ordinary chart: the first proves, the second waits for THE press), with the owner's own rights.
+//   · every read-only confirmation is RUN AND JUDGED here (src/fleet-accept-plan.js) and printed as one short table — «as expected»,
+//     «as the tree says», or what differed, word for word; the read-first list (O.KIT_READS_FIRST) comes FIRST, before any write;
+//   · every WRITE step prints the wrapped command's plan whole and waits for a typed «yes»; the writes then run on EXACTLY that plan
+//     (--plan-sha: a plan that changed meanwhile writes nothing);
+//   · the three measures are taken by the kit's own read-only watch (the target reaching the pod — in «open», right after the target
+//     is set; the press to the stop and the rebuild — in «watch», while the owner does the one press);
+//   · ONE report file, which the owner hands back: each step appends its section and its attention counts.
+// No lane, gate or suite runs this against a cluster: scripts/test-fleet-stage.mjs §11 runs it whole against the stand-in programs.
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { childEnv, makeRun, makeScratch, waitUntilAsync } from './runner.mjs';
+import { P, O, readFleet, readPods, readStanding, targetPresence, LIST_STATUS_FLAGS } from './facts.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const A = createRequire(import.meta.url)(path.join(HERE, '..', '..', 'src', 'fleet-accept-plan.js'));
+const USAGE = `usage: accept.mjs <step> --report <file> --namespace <the TEST namespace> [--service-namespace <ns>] [--id <test id>]
+  the steps, one command each, in this order: ${A.STEPS.join(' · ')}
+  --report <file>           the ONE report file: «read» begins it, every later step appends its section; hand it back whole
+  --namespace <ns>          the TEST namespace: two test workspaces of the ordinary chart (the first proves, the second waits for the press)
+  --service-namespace <ns>  the service's namespace (default ${O.SERVICE_NS})
+  --id <id>                 the harmless test target (default k7-<today, UTC>): stage, open, proofs, watch
+  --chart <path>            the chart you deploy with (stage)
+  --watch-minutes <n>       how long the watch waits for the press and the return (default 40)
+  --pass-env <NAME>         one more environment NAME for kubectl and helm; --timeout-seconds <n> each call's own limit
+Every WRITE step prints its plan whole and waits for you to type «yes» — anything else writes nothing — and the writes then run on
+exactly that plan. Nothing a release holds, no seed and no token is ever written into the report.`;
+
+function parse(argv) {
+  const o = { step: argv[0], namespace: null, serviceNs: O.SERVICE_NS, pass: [], timeoutSeconds: 60, watchMinutes: 40 };
+  for (let i = 1; i < argv.length; i++) {
+    const a = argv[i], val = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${a} needs a value`); return v; };
+    if (a === '--report') o.report = val(); else if (a === '--namespace') o.namespace = val(); else if (a === '--service-namespace') o.serviceNs = val();
+    else if (a === '--id') o.id = val(); else if (a === '--chart') o.chart = val(); else if (a === '--watch-minutes') o.watchMinutes = Number(val());
+    else if (a === '--pass-env') o.pass.push(val()); else if (a === '--timeout-seconds') o.timeoutSeconds = Number(val());
+    else throw new Error(`${P.shown(a)}: not a flag of this kit`);
+  }
+  if (!A.STEPS.includes(o.step)) throw new Error(`${P.shown(o.step || '(none)')}: not a step (${A.STEPS.join(' · ')})`);
+  if (!o.report) throw new Error('--report: the ONE report file');
+  if (o.step !== 'report') for (const n of [o.namespace, o.serviceNs]) if (!/^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/.test(String(n))) throw new Error(`--namespace and --service-namespace: names (${P.shown(n)})`);
+  o.id = o.id || `k7-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`;
+  if (!P.ID_RE.test(o.id)) throw new Error('--id: the model\'s own form');
+  if (!(o.timeoutSeconds > 0 && o.timeoutSeconds <= 600) || !(o.watchMinutes > 0 && o.watchMinutes <= 240)) throw new Error('a limit out of its range');
+  return o;
+}
+
+// ── the output, counted (every line printed is a line the owner reads) ──────────────────────────────────────────────────────────────
+const counts = { commands: 1, secondWords: 0, lines: 0, questions: 0, presses: 0 };
+const say = (...ls) => { for (const l of ls) for (const x of String(l).split('\n')) { process.stdout.write(x + '\n'); counts.lines++; } };
+let scratch = null;
+process.on('exit', () => { if (scratch) scratch.remove(); });
+let childLive = null;
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { if (childLive) return; if (scratch) scratch.remove(); process.exit(130); });   // a wrapped command handles its own stop and closing block
+/** ONE typed line from the owner (bounded in time); null when none came */
+function askLine(prompt, ms = 600000) {
+  return new Promise((resolve) => {
+    process.stdout.write(`${prompt} `);
+    const rl = readline.createInterface({ input: process.stdin, terminal: false });
+    let done = false; const end = (v) => { if (done) return; done = true; clearTimeout(t); rl.close(); resolve(v); };
+    const t = setTimeout(() => end(null), ms);
+    rl.once('line', (l) => end(String(l).trim().slice(0, 40)));
+    rl.once('close', () => end(null));
+  });
+}
+/** THE SECOND WORD: the plan was printed whole above; anything but «yes» writes nothing */
+async function secondWord() { counts.secondWords++; return (await askLine('type yes to run exactly these writes (anything else writes nothing):')) === A.YES; }
+/** a wrapped command of this folder, its output shown AS IT COMES and kept → { code, out } */
+function command(script, args) {
+  return new Promise((resolve) => {
+    let out = '';
+    const ch = spawn(process.execPath, [path.join(HERE, script), ...args], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    childLive = ch;
+    const take = (d) => { const t = String(d); out += t; process.stdout.write(t); counts.lines += (t.match(/\n/g) || []).length; };
+    ch.stdout.on('data', take); ch.stderr.on('data', take);
+    ch.on('close', (code, signal) => { childLive = null; resolve({ code: code === null ? 130 : code, signal, out }); });
+  });
+}
+
+// ── the report ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+function reportBegun(file) { try { return fs.readFileSync(file, 'utf8').startsWith(A.REPORT_HEAD); } catch { return false; } }
+function append(o, rows) {
+  const lines = A.sectionLines(o.step, rows, counts, Date.now());
+  fs.appendFileSync(o.report, lines.join('\n') + '\n');
+  say(...lines.filter((l) => !l.startsWith('<!--')));
+}
+/** the test namespace's two test workspaces, in name order: the first proves, the second waits for the press */
+function testPair(facts) {
+  const withFile = facts.filter((f) => f.overrideFile === true && typeof f.who === 'string').sort((a, b) => (a.release < b.release ? -1 : 1));
+  return withFile.length >= 2 ? { prover: withFile[0], held: withFile[1] } : null;
+}
+
+// ── the steps ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+async function stepRead(o, run) {
+  const fleet = readFleet(run, o.namespace), facts = fleet.ok ? fleet.facts : [], pair = testPair(facts);
+  const argv = A.readFirstArgv({ ns: o.namespace, serviceNs: o.serviceNs, held: pair ? pair.held.deployment : 'none' });
+  const ask = (prog, k, extra = {}) => run(prog, argv[k], { act: `read first: ${k}`, ...extra });
+  const a = { namespace: ask('kubectl', 'namespace'), rule: pair ? ask('kubectl', 'rule') : null, canI: ask('kubectl', 'canI'), absent: ask('kubectl', 'absent'), helmHelp: ask('helm', 'helmHelp'), logsHelp: ask('kubectl', 'logsHelp') };
+  const pr = ask('kubectl', 'presets'); let sec = null; try { sec = pr.ok ? JSON.parse(pr.stdout) : null; } catch { sec = null; }
+  const stale = A.staleCopy(sec);
+  a.changed = stale ? run('kubectl', argv.changed, { input: JSON.stringify(stale), act: 'read first: a dry run with an older resourceVersion' }) : null;
+  const rows = A.readFirstRows(a, { ns: o.namespace, serviceNs: o.serviceNs, releases: facts, listFlags: LIST_STATUS_FLAGS });
+  if (pair) rows.unshift({ name: 'the test pair', verdict: A.AS_EXPECTED, words: `${pair.prover.release} proves (released at the stage); ${pair.held.release} waits for THE press` });
+  append(o, rows);
+  const stops = rows.filter((r) => r.stop);
+  for (const r of stops) say(`STOP: ${r.stop} — ${r.words}`);
+  return stops.length ? 1 : 0;
+}
+async function stepStage(o, run) {
+  if (!o.chart) { say('--chart: the chart you deploy with'); return 2; }
+  const pair = testPair(readFleet(run, o.namespace).facts || []);
+  if (!pair) { append(o, [{ name: 'the test pair', verdict: A.DIFFERS, words: 'two test workspaces with the override file are needed' }]); return 1; }
+  // the reason file beside the report (no secret; removed after the step) — never in a private folder of the stage's own prefix,
+  // which the stage would rightly name as a leftover of an earlier run
+  const reason = `${o.report}.reason-${o.id}.json`;
+  fs.writeFileSync(reason, JSON.stringify({ en: 'An acceptance test of the update road, on a test workspace.', zh: '在测试工作区上验收更新的通道。', ja: 'テスト用のワークスペースで、更新の経路を受け入れ試験します。' }));
+  try {
+  const args = ['--namespace', o.namespace, '--id', o.id, '--chart', o.chart, '--prove', pair.prover.release, '--deadline-days', '1', '--minutes', '5', '--reason-file', reason, '--target-out', `${o.report}.target-${o.id}.json`, ...o.pass.flatMap((n) => ['--pass-env', n])];
+  return await wrapped(o, run, 'stage.mjs', args, () => {
+    const after = readFleet(run, o.namespace).facts || [], p = after.find((f) => f.release === pair.prover.release), h = after.find((f) => f.release === pair.held.release);
+    return [
+      { name: `the prover ${pair.prover.release}`, verdict: p && p.paused === false && p.builtFor === o.id ? A.AS_EXPECTED : A.DIFFERS, words: p ? `paused ${p.paused}, its template for ${p.builtFor}` : 'not read' },
+      { name: `the held ${pair.held.release}`, verdict: h && h.paused === true && h.pendingTemplate === true && h.builtFor === o.id ? A.AS_EXPECTED : A.DIFFERS, words: h ? `paused ${h.paused}, a pending template ${h.pendingTemplate}, for ${h.builtFor}` : 'not read' },
+    ];
+  });
+  } finally { fs.rmSync(reason, { force: true }); }
+}
+async function stepOpen(o, run) {
+  const tf = `${o.report}.target-${o.id}.json`, pair = testPair(readFleet(run, o.namespace).facts || []);
+  if (!fs.existsSync(tf) || !pair) { append(o, [{ name: 'the stage before it', verdict: A.DIFFERS, words: !pair ? 'two test workspaces are needed' : 'the target file the stage writes is not there: run the «stage» step first' }]); return 1; }
+  const args = ['--namespace', o.namespace, '--service-namespace', o.serviceNs, '--id', o.id, '--target-file', tf, '--prove-on', pair.held.release, '--ceiling', '5/5', '--end-days', '1', ...o.pass.flatMap((n) => ['--pass-env', n])];
+  let setAt = null;
+  const code = await wrapped(o, run, 'open.mjs', args, async () => {
+    setAt = Date.now();   // the open sets the target LAST and ends: the kit's own clock, a moment after the write
+    const st = readStanding(run, { namespace: o.namespace, serviceNs: o.serviceNs, presetsName: O.PRESETS_NAME }), is = (b, want) => (b === want ? A.AS_EXPECTED : A.DIFFERS);
+    const rows = [
+      { name: 'the record and the code', verdict: st.record === true && st.code === true ? A.AS_EXPECTED : A.DIFFERS, words: `the record ${st.record}, the code ${st.code}` },
+      { name: 'the access rule and its binding', verdict: st.role === true && st.binding === true ? A.AS_EXPECTED : A.DIFFERS, words: `the rule ${st.role}, its binding ${st.binding}` },
+      { name: 'the service up', verdict: is(st.serviceReplicas, 1), words: `${st.serviceReplicas} replica(s), ${st.serviceReady} ready` },
+      { name: 'the target, as the pods read it', verdict: is(st.target, true), words: `the presets' key ${O.PRESETS_KEY} carries a target the pod's reader takes: ${st.target}` },
+    ];
+    // MEASURE (a): the target reaching the POD — read where the pod reads it (its mounted fleet file), one fixed exec every 10 s
+    const user = pair.held.who, w = await waitUntilAsync(() => {
+      const pod = (readPods(run, o.namespace, user) || []).find((x) => !(x.metadata || {}).deletionTimestamp);
+      const r = pod ? run('kubectl', A.presetsReadArgv({ pod: pod.metadata.name, ns: o.namespace, mountPath: A.PRESETS_MOUNT }), { act: 'read the pod\'s fleet file' }) : null;
+      return { done: !!r && r.ok && A.seenIdOf(r.stdout) === o.id };
+    }, { deadlineMs: 15 * 60000, everyMs: 10000 });
+    rows.push(A.measureRows({ targetSetAt: setAt, targetSeenAt: w.ok ? Date.now() : null, pollMs: 10000 })[0]);
+    return rows;
+  });
+  return code;
+}
+async function stepProofs(o, run) {
+  const facts = readFleet(run, o.namespace).facts || [], pair = testPair(facts);
+  if (!pair) { append(o, [{ name: 'the test pair', verdict: A.DIFFERS, words: 'two test workspaces are needed' }]); return 1; }
+  const names = O.rowsOf(facts, o.id).rows.map((r) => r.deployment), proofs = O.proofsOf({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, held: pair.held.deployment });
+  const answers = proofs.map((p) => run('kubectl', p.argv, { act: `proof ${p.name}` }));
+  const rows = A.proofRows(proofs, answers, { names, serviceNs: o.serviceNs, policyMessages: policyMessages() });
+  const fence = rows.filter((r) => ['P2', 'P3', 'P4'].includes(r.name));
+  rows.push({ name: 'the fence\'s refusal (the read-first list\'s last row)', verdict: fence.every((r) => r.got === 'policy') ? A.AS_TREE : A.DIFFERS, words: fence.map((r) => `${r.name}: ${r.got}`).join(' · ') });
+  append(o, rows);
+  return rows.some((r) => r.verdict === A.DIFFERS) ? 1 : 0;
+}
+/** the fence's own messages, read from the tree's admission.yaml (its JSON form) */
+function policyMessages() {
+  try { const d = JSON.parse(fs.readFileSync(path.join(HERE, 'admission.yaml'), 'utf8')); return (d.items || [d]).filter((x) => x.kind === 'ValidatingAdmissionPolicy').flatMap((x) => ((x.spec || {}).validations || []).map((v) => v.message)).filter((m) => typeof m === 'string' && m.length > 8); } catch { return []; }
+}
+async function stepTokenProofs(o, run) {
+  const facts = readFleet(run, o.namespace).facts || [], pair = testPair(facts);
+  if (!pair) { append(o, [{ name: 'the test pair', verdict: A.DIFFERS, words: 'two test workspaces are needed' }]); return 1; }
+  say(`token-proofs for ${o.id}:`, `  WRITE create a token of the service's account ${o.serviceNs}/${O.ACCOUNT}, 10 minutes (a TokenRequest: no object stays; the token is read in memory, written only into a private file this step removes, never printed)`,
+    '  read  the proofs P6, P1–P5 and P7 AS that token (no impersonation), then impersonated again — compared row by row');
+  if (!(await secondWord())) { append(o, [{ name: 'the second word', verdict: 'not given', words: 'nothing written' }]); return 0; }
+  scratch = makeScratch();
+  const view = run('kubectl', ['config', 'view', '--minify', '--raw', '-o', 'json'], { act: 'read the current context\'s cluster' });
+  let minified = null; try { minified = view.ok ? JSON.parse(view.stdout) : null; } catch { minified = null; }
+  const tok = run('kubectl', A.tokenArgv(o.serviceNs), { act: 'create the service\'s short-lived token' });
+  const cfg = tok.ok ? A.tokenKubeconfig(minified, tok.stdout) : { ok: false, why: `the token was not made — ${A.wordsOf(tok.stderr, 200)}` };
+  if (!cfg.ok) { append(o, [{ name: 'the token', verdict: A.DIFFERS, words: cfg.why }]); return 1; }
+  const file = scratch.file('k7-kubeconfig.json', cfg.text);
+  const names = O.rowsOf(facts, o.id).rows.map((r) => r.deployment), proofs = O.proofsOf({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, held: pair.held.deployment });
+  const asToken = A.proofRows(proofs, proofs.map((p) => run('kubectl', A.asTokenArgv(p.argv, file), { act: `proof ${p.name} as the token` })), { names, serviceNs: o.serviceNs, policyMessages: policyMessages() });
+  const impersonated = A.proofRows(proofs, proofs.map((p) => run('kubectl', p.argv, { act: `proof ${p.name} impersonated` })), { names, serviceNs: o.serviceNs, policyMessages: policyMessages() });
+  scratch.remove(); scratch = null;
+  const rows = A.sameViewRows(impersonated, asToken);
+  append(o, rows);
+  return rows.some((r) => r.verdict !== 'equal') ? 1 : 0;
+}
+async function stepWatch(o, run) {
+  const facts = readFleet(run, o.namespace).facts || [], pair = testPair(facts);
+  if (!pair) { append(o, [{ name: 'the test pair', verdict: A.DIFFERS, words: 'two test workspaces are needed' }]); return 1; }
+  const user = pair.held.who, who = pair.held.who;
+  let pressAt = null, releasedAt = null, stopAt = null, backAt = null;
+  counts.presses++;
+  say(`PRESS NOW: open the page of the workspace ${pair.held.release} and press «Update». The kit watches, read-only, for up to ${o.watchMinutes} min.`);
+  await waitUntilAsync(() => {
+    const pods = readPods(run, o.namespace, user) || [], t = A.podTimesOf(pods, { id: o.id });
+    if (stopAt === null) stopAt = t.stopAt;
+    if (backAt === null && t.backAt !== null) backAt = t.backAt;
+    if (pressAt === null) {
+      const pod = pods.find((x) => x && x.metadata) || null;
+      const f = pod ? run('kubectl', O.flagReadArgv({ pod: pod.metadata.name, ns: o.namespace }), { act: 'read the pod\'s flag' }) : null;
+      if (f && f.ok) pressAt = A.pressAtOf(f.stdout, o.id);
+    }
+    if (releasedAt === null) {   // the service's own line, read every pass until it is seen (bounded: its last 200 lines)
+      const lg = run('kubectl', O.logArgv(o.serviceNs), { act: 'read the service\'s log' });
+      const line = lg.ok ? O.serviceLogOf(lg.stdout).lines.find((l) => l.endsWith(` released ${who} ${o.id}`)) : null;
+      if (line) releasedAt = Date.parse(line.slice(0, 24));
+    }
+    return { done: backAt !== null && pressAt !== null };
+  }, { deadlineMs: o.watchMinutes * 60000, everyMs: 2000 });
+  counts.questions++;
+  const page = await askLine('did the page say it was restarting BEFORE it stopped? type yes or no:');
+  append(o, A.measureRows({ pressAt, releasedAt, stopAt, backAt, pageSaid: page === 'yes' || page === 'no' ? page : null }).slice(1));
+  return backAt !== null ? 0 : 1;
+}
+async function stepClose(o, run) {
+  return wrapped(o, run, 'close.mjs', ['--namespace', o.namespace, '--service-namespace', o.serviceNs, '--clear', ...o.pass.flatMap((n) => ['--pass-env', n])], () => {
+    const st = readStanding(run, { namespace: o.namespace, serviceNs: o.serviceNs }), t = targetPresence(run, o.namespace, O.PRESETS_NAME);
+    return [
+      { name: 'the service at zero', verdict: st.serviceReplicas === 0 ? A.AS_EXPECTED : A.DIFFERS, words: `${st.serviceReplicas} replica(s)` },
+      { name: 'the access rule and its binding gone', verdict: st.role === false && st.binding === false ? A.AS_EXPECTED : A.DIFFERS, words: `the rule ${st.role}, its binding ${st.binding}` },
+      { name: 'the target gone, as the pods read it', verdict: t === false ? A.AS_EXPECTED : A.DIFFERS, words: `a target in the presets' key ${O.PRESETS_KEY}: ${t}` },
+    ];
+  });
+}
+async function stepReport(o) {
+  const text = fs.readFileSync(o.report, 'utf8'), lines = A.summaryLines(text, counts);   // this step's own command counted too
+  say(...lines);
+  fs.appendFileSync(o.report, ['## summary', '', ...lines.map((l) => `- ${l}`), ''].join('\n') + '\n');
+  return 0;
+}
+/** A WRITE STEP: the wrapped command's plan (no --yes) printed whole, the typed second word, then --yes --plan-sha on EXACTLY that
+ *  plan; what stands after it judged by `judge` (read from the live objects) */
+async function wrapped(o, run, script, args, judge) {
+  const plan = await command(script, args), digest = A.digestOf(plan.out);
+  if (plan.code !== 0 || !digest) { append(o, [{ name: `the ${script} plan`, verdict: A.DIFFERS, words: plan.code !== 0 ? `its plan has a refusal (exit ${plan.code}): ${A.wordsOf(plan.out.split('\n').filter((l) => /REFUSED|NOTHING/.test(l)).join(' · '))}` : 'its plan printed no digest' }]); return 1; }
+  if (!(await secondWord())) { append(o, [{ name: 'the second word', verdict: 'not given', words: 'nothing written' }]); return 0; }
+  const act = await command(script, [...args, '--yes', '--plan-sha', digest]);
+  const rows = [{ name: `the ${script} writes`, verdict: act.code === 0 ? A.AS_EXPECTED : A.DIFFERS, words: A.wordsOf((act.out.trim().split('\n').reverse().find((l) => /^(STAGED|OPEN|CLOSED|STOPPED|NOTHING WRITTEN|INTERRUPTED)/.test(l)) || `exit ${act.code}`), 300) }];
+  if (act.signal || act.code === 130) { append(o, rows); return 130; }
+  if (act.code === 0) rows.push(...(await judge()));
+  append(o, rows);
+  return act.code === 0 && !rows.some((r) => r.verdict === A.DIFFERS) ? 0 : 1;
+}
+
+async function main() {
+  let o;
+  try { o = parse(process.argv.slice(2)); } catch (e) { say(String(e.message), USAGE); process.exit(2); }
+  if (o.step === 'read') {
+    if (fs.existsSync(o.report)) { say(`the report ${o.report} stands: name a new file (a report is never overwritten)`); process.exit(2); }
+    fs.writeFileSync(o.report, A.reportHead({ ns: o.namespace, serviceNs: o.serviceNs, at: Date.now() }).join('\n') + '\n', { flag: 'wx', mode: 0o644 });
+  } else if (!reportBegun(o.report)) { say(`the report ${o.report} was not begun by the «read» step: run «read» first`); process.exit(2); }
+  if (o.step === 'report') process.exit(await stepReport(o));
+  const run = makeRun({ env: childEnv(process.env, o.pass), defaultTimeoutMs: o.timeoutSeconds * 1000 });
+  const steps = { read: stepRead, stage: stepStage, open: stepOpen, proofs: stepProofs, 'token-proofs': stepTokenProofs, watch: stepWatch, close: stepClose };
+  const code = await steps[o.step](o, run);
+  for (const n of run.notes) say(n);
+  process.exit(code);
+}
+main().catch((e) => { process.stdout.write(`STOPPED: ${P.shown(String(e && e.message), 200)}\n`); if (scratch) scratch.remove(); process.exit(1); });

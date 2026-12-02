@@ -1,0 +1,228 @@
+'use strict';
+// ROW B-079b K7 — THE OWNER's ACCEPTANCE KIT (lane bl-jobs; 主开发 r7760 (2), r7771; the design memo of round 3, «ownerOneTimeSteps» 6,
+// «factsStillToConfirm», «ownerMustReadOnTheCluster»): its judgments, PURE (no file, no socket, no clock, no child process; a row of
+// test-architecture's PURE set). deploy/fleet-release/accept.mjs runs ONE command a step against the owner's TEST namespace, with the
+// owner's own rights, and hands the answers here; every row comes back «as expected» (or «as the tree says») or what differed, WORD
+// FOR WORD — bounded, printable, a token never among them. No lane, gate or suite runs the kit against a cluster: scripts/test-fleet-stage
+// §11 runs it whole against the stand-in programs, and its report's ATTENTION section is what the owner's minutes are measured by.
+const O = require('./fleet-open-plan.js');
+const S = require('./fleet-stage-plan.js');
+const MODEL = require('./pod-update-model.js');
+const M = require('./fleet-manifest.js');
+
+/** the chart's mount of the presets in the pod (`presets.mountPath`, its default) — pinned to the chart by test-fleet-open-plan §8 */
+const PRESETS_MOUNT = '/etc/vibespace/presets';
+
+const KIT_VERSION = 'k7-1';
+/** the steps, in the owner's order: one command each */
+const STEPS = Object.freeze(['read', 'stage', 'open', 'proofs', 'token-proofs', 'watch', 'close', 'report']);
+const AS_EXPECTED = 'as expected', AS_TREE = 'as the tree says', DIFFERS = 'differs';
+const WORDS_MAX = 400;
+const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]+/g;
+const TOKEN_RE = /eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/g;   // a signed token's shape: never in a word kept
+/** what a server or a tool answered → ONE printable line, bounded; a token's shape is replaced, never kept; a table's pipe is cut */
+const wordsOf = (t, max = WORDS_MAX) => String(t == null ? '' : t).replace(TOKEN_RE, '«a token»').replace(CONTROL_RE, ' ').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, max);
+const row = (name, verdict, words, extra = {}) => ({ name, verdict, words: wordsOf(words), ...extra });
+
+// ── STEP read: THE READ-FIRST LIST (O.KIT_READS_FIRST), read-only, before any write ─────────────────────────────────────────────────
+const CANI_HEADER = Object.freeze(['Resources', 'Non-Resource URLs', 'Resource Names', 'Verbs']);
+/** a can-i table's header cut into its columns (two spaces or more apart) */
+const headerOf = (text) => String(text || '').split('\n')[0].trim().split(/\s{2,}/);
+/** the read argv the kit asks first — ONE fixed array each, read-only (a dry run sends nothing that stays) */
+function readFirstArgv({ ns, serviceNs, held }) {
+  if (![ns, serviceNs].every((n) => /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/.test(String(n))) || !/^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/.test(String(held))) throw new Error('a read needs the namespaces and one test Deployment by name');
+  const as = `--as=${O.identityOf(serviceNs)}`;
+  return {
+    namespace: ['get', 'namespace', ns, '-o', 'name'],
+    rule: ['patch', 'deployment', held, '-n', ns, '--type', 'json', '-p', JSON.stringify(S.releasePatch('k7-read-first')), '--dry-run=server', as, '-o', 'name'],
+    canI: ['auth', 'can-i', '--list', as, '-n', ns],
+    absent: ['get', 'configmap', O.RECORD_MAP, '-n', serviceNs, '-o', 'name'],
+    presets: ['get', 'secret', O.PRESETS_NAME, '-n', ns, '-o', 'json'],
+    changed: ['replace', '--dry-run=server', '-f', '-', '-o', 'name'],
+    helmHelp: ['list', '--help'],
+    logsHelp: ['logs', '--help'],
+  };
+}
+/** the presets Secret with an OLDER resourceVersion (one less, or 1) — handed to a SERVER DRY RUN replace: the conflict's words are
+ *  read, nothing is written → object | null */
+function staleCopy(secret) {
+  const m = secret && secret.metadata;
+  if (!secret || secret.kind !== 'Secret' || !m || typeof m.resourceVersion !== 'string' || !/^[0-9]{1,20}$/.test(m.resourceVersion)) return null;
+  const rv = BigInt(m.resourceVersion), stale = rv > 1n ? String(rv - 1n) : String(rv + 1n);
+  const meta = { name: m.name, namespace: m.namespace, resourceVersion: stale };
+  return { apiVersion: 'v1', kind: 'Secret', metadata: meta, ...(secret.type ? { type: secret.type } : {}), data: secret.data || {} };
+}
+/** the read-first rows, in KIT_READS_FIRST's order, from the answers ({ ok, stdout, stderr } each; a missing one = not read) and the
+ *  facts the kit read → [{ name, assumed, verdict, words, stop? }] — `stop` names a row the kit cannot go past */
+function readFirstRows(a, { ns, serviceNs, releases = [], listFlags = [] }) {
+  const ans = (k) => a[k] || null, err = (r) => (r ? r.stderr || r.stdout || '' : 'not read');
+  const out = [];
+  for (const k of O.KIT_READS_FIRST) {
+    const base = { assumed: k.assumed, when: k.when };
+    if (k.name === 'the users\' namespace') {
+      const r = ans('namespace'), withFile = releases.filter((f) => f.overrideFile === true);
+      const ok = r && r.ok && withFile.length >= 2;
+      out.push({ ...row(k.name, ok ? AS_TREE : DIFFERS, ok ? `${ns}: ${releases.length} release(s), ${withFile.length} with the override file` : !r || !r.ok ? `${ns}: ${err(r)}` : `${ns}: ${releases.length} release(s), ${withFile.length} with the override file — the test needs TWO (one proves, one waits for the press)`), ...base, ...(ok ? {} : { stop: 'the test namespace and its two test workspaces' }) });
+    } else if (k.name === 'the access rule\'s refusal') {
+      const r = ans('rule'), kind = r ? O.answerOf(r, serviceNs) : 'not read';
+      out.push({ ...row(k.name, kind === 'rule' ? AS_TREE : DIFFERS, err(r)), ...base, ...(kind === 'impersonation' ? { stop: 'your rights may not act as the service' } : {}) });
+    } else if (k.name === 'the impersonation refusal') {
+      const r = ans('canI'), imp = r && !r.ok && /cannot impersonate/i.test(err(r));
+      out.push({ ...row(k.name, r && (r.ok || imp) ? AS_TREE : DIFFERS, r && r.ok ? 'answered: your rights may act as the service' : err(r)), ...base, ...(imp ? { stop: 'your rights may not act as the service: no proof can be asked' } : {}) });
+    } else if (k.name === 'the can-i table') {
+      const r = ans('canI'), head = r && r.ok ? headerOf(r.stdout) : [], extra = r && r.ok ? O.oneRuleOf(r.stdout, []).extra : [];
+      const ok = r && r.ok && JSON.stringify(head) === JSON.stringify(CANI_HEADER) && extra.length === 0;
+      out.push({ ...row(k.name, ok ? AS_TREE : DIFFERS, !r || !r.ok ? err(r) : JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? `its header: ${head.join(' · ')}` : extra.length ? `SURPLUS beyond the platform's defaults: ${extra.join('; ')}` : 'the platform\'s default rows only'), ...base, ...(extra.length ? { stop: 'a right beyond the platform\'s defaults: settle it first' } : {}) });
+    } else if (k.name === 'an absent object') {
+      const r = ans('absent'), ok = r && !r.ok && /not ?found/i.test(err(r));
+      out.push({ ...row(k.name, ok ? AS_TREE : DIFFERS, r && r.ok ? `the record stands (${wordsOf(r.stdout, 80)}): an open stands, or a close left it — run close.mjs first` : err(r)), ...base, ...(r && r.ok ? { stop: 'a record stands' } : {}) });
+    } else if (k.name === 'a changed object') {
+      const r = ans('changed'), ok = r && !r.ok && /conflict|has been modified/i.test(err(r));
+      out.push({ ...row(k.name, ok ? AS_TREE : DIFFERS, r ? (r.ok ? 'the dry run was ADMITTED with an older resourceVersion' : err(r)) : 'not read (the presets Secret was not read)'), ...base });
+    } else if (k.name === 'the release tool\'s list') {
+      const r = ans('helmHelp'), text = r && r.ok ? r.stdout : '', missing = [...listFlags, '--max', '--offset', '--output'].filter((f) => !text.includes(f));
+      out.push({ ...row(k.name, r && r.ok && !missing.length ? AS_TREE : DIFFERS, !r || !r.ok ? err(r) : missing.length ? `its help names no ${missing.join(', ')}` : 'its help names every flag the list asks'), ...base });
+    } else if (k.name === 'the log read') {
+      const r = ans('logsHelp'), text = r && r.ok ? r.stdout : '', missing = ['--tail', '--limit-bytes', '--container'].filter((f) => !text.includes(f));
+      out.push({ ...row(k.name, r && r.ok && !missing.length ? AS_TREE : DIFFERS, !r || !r.ok ? err(r) : missing.length ? `its help names no ${missing.join(', ')}` : 'its help names --tail, --limit-bytes and --container'), ...base });
+    } else {
+      out.push({ ...row(k.name, 'read by the open\'s proofs', 'the access rule must stand for it: the open\'s proofs read it, and the kit\'s «proofs» step keeps its words'), ...base });
+    }
+  }
+  return out;
+}
+
+// ── STEP proofs (and token-proofs): the proofs P1–P7 with their WORDS ────────────────────────────────────────────────────────────────
+/** each proof's expected kind beside the kind and the WORDS that came (the fence's refusal must name the policy AND carry one of its
+ *  own messages, read from admission.yaml by the runner); P6's table shape judged (its header, exactly one rule) → rows */
+function proofRows(proofs, answers, { names, serviceNs, policyMessages = [] }) {
+  return proofs.map((p, i) => {
+    const r = answers[i];
+    if (!r) return { ...row(p.name, DIFFERS, 'not asked'), what: p.what, expect: p.expect, got: 'not asked' };
+    let got = O.answerOf(r, serviceNs), words = r.ok ? wordsOf(r.stdout, 160) : wordsOf(r.stderr);
+    if (p.name === 'P6' && got === 'admitted') {
+      const head = headerOf(r.stdout), one = O.oneRuleOf(r.stdout, names);
+      got = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? 'its header differs' : one.ok ? 'one rule' : 'more than one rule';
+      words = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? `its header: ${head.join(' · ')}` : one.ok ? `the one rule: patch deployments.apps [${[...names].sort().join(' ')}]` : `beyond it: ${one.extra.join('; ') || 'the access rule not listed'}`;
+    }
+    if (got === 'policy' && policyMessages.length && !policyMessages.some((m) => String(r.stderr || '').includes(m))) got = 'policy, without its own message';
+    const verdict = p.informing ? `informing (${got})` : got === p.expect ? AS_EXPECTED : DIFFERS;
+    return { ...row(p.name, verdict, words), what: p.what, expect: p.expect, got };
+  });
+}
+/** the token's view beside the impersonated one (the memo: «the impersonated view and the real one are shown equal») → rows */
+function sameViewRows(impersonated, token) {
+  return impersonated.map((a) => {
+    const b = token.find((x) => x.name === a.name);
+    return { ...row(a.name, b && b.got === a.got ? 'equal' : DIFFERS, b ? `impersonated: ${a.got} · the real token: ${b.got}${b.got === a.got ? '' : ` — ${b.words}`}` : 'not asked with the token'), got: b ? b.got : 'not asked' };
+  });
+}
+/** the token proofs' argv: the same proofs, as the TOKEN (its kubeconfig), never --as */
+const asTokenArgv = (argv, kubeconfig) => [...argv.filter((x) => !String(x).startsWith('--as=')), `--kubeconfig=${kubeconfig}`];
+/** the token's own request → ONE fixed argv (10 minutes, the service's account; the token comes back on stdout, read in memory) */
+const tokenArgv = (serviceNs) => ['create', 'token', O.ACCOUNT, '-n', serviceNs, '--duration=600s'];
+const TOKEN_OK = /^[A-Za-z0-9._-]{20,8192}$/;
+/** a kubeconfig of ONE cluster entry — the owner's current context's server and its CA, read in memory from the minified raw view —
+ *  and the service's short-lived token; the owner's own user is NEVER copied → { ok, text } | { ok: false, why } (the why never
+ *  names the token) */
+function tokenKubeconfig(minified, token) {
+  if (typeof token !== 'string' || !TOKEN_OK.test(token.trim())) return { ok: false, why: 'the token did not come back in its form' };
+  const c = minified && Array.isArray(minified.clusters) && minified.clusters[0] && minified.clusters[0].cluster;
+  if (!c || typeof c.server !== 'string' || !/^https:\/\/[^\s/]+/.test(c.server)) return { ok: false, why: 'the current context names no https server' };
+  const cluster = { server: c.server };
+  for (const k of ['certificate-authority-data', 'certificate-authority', 'tls-server-name', 'proxy-url']) if (typeof c[k] === 'string') cluster[k] = c[k];
+  const cfg = { apiVersion: 'v1', kind: 'Config', clusters: [{ name: 'k7', cluster }], users: [{ name: 'k7-releaser', user: { token: token.trim() } }], contexts: [{ name: 'k7', context: { cluster: 'k7', user: 'k7-releaser' } }], 'current-context': 'k7' };
+  return { ok: true, text: JSON.stringify(cfg) + '\n' };
+}
+
+// ── STEP open and watch: THE THREE MEASURES, from the kit's own read-only watch ──────────────────────────────────────────────────────
+const PRESETS_READ_MAX = 65536;
+/** the presets Secret's last write, by the server's own clock (its managed fields' times) → ms | null */
+function lastWriteOf(secret) {
+  const mf = secret && secret.metadata && Array.isArray(secret.metadata.managedFields) ? secret.metadata.managedFields : [];
+  const t = mf.map((x) => Date.parse(x && x.time)).filter(Number.isFinite);
+  return t.length ? Math.max(...t) : null;
+}
+/** the fleet file the POD reads (one bounded exec read of the mounted file) → the target's id it shows, or null */
+function seenIdOf(text) {
+  if (typeof text !== 'string' || text.length > PRESETS_READ_MAX) return null;
+  try { const t = MODEL.parseTarget(JSON.parse(text).podUpdate); return t ? t.id : null; } catch { return null; }
+}
+/** the exec read of the pod's mounted fleet file → ONE fixed argv (the chart's mount path, pinned by test-fleet-open-plan §8) */
+function presetsReadArgv({ pod, ns, mountPath }) {
+  if (!/^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/.test(String(pod)) || !/^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/.test(String(ns)) || !/^\/[A-Za-z0-9/._-]{1,200}$/.test(String(mountPath))) throw new Error('the presets read needs a pod, a namespace and the mount path');
+  return ['exec', pod, '-n', ns, '-c', O.CONTAINER, '--', 'head', '-c', String(PRESETS_READ_MAX), `${mountPath.replace(/\/+$/, '')}/fleet.json`];
+}
+/** the person's press from the pod's flag (hostile input, the model's own reader): the wish's time for THIS target, by a person → ms | null */
+function pressAtOf(flagText, id) {
+  const f = MODEL.parseFlag(String(flagText || ''));
+  return f && f.targetId === id && f.wish && f.wish.by === 'person' && Number.isSafeInteger(f.wish.at) ? f.wish.at : null;
+}
+/** the release's pods → the old pod's stop (its deletionTimestamp, the earliest) and the new pod's return (Ready, built for the id) */
+function podTimesOf(pods, { id }) {
+  const list = Array.isArray(pods) ? pods : [];
+  // r7935 (3): a pod's deletionTimestamp is the END of its grace — the stop was ASKED its deletionGracePeriodSeconds before it
+  const stops = list.map((p) => { const m = (p || {}).metadata || {}, d = Date.parse(m.deletionTimestamp), g = Number(m.deletionGracePeriodSeconds); return Number.isFinite(d) ? d - (Number.isFinite(g) && g >= 0 ? g * 1000 : 0) : NaN; }).filter(Number.isFinite);
+  const back = list.filter((p) => { const ann = (((p || {}).metadata || {}).annotations) || {}; return ann[M.BUILT_FOR] === id && !(p.metadata || {}).deletionTimestamp; })
+    .map((p) => ((((p || {}).status || {}).conditions) || []).find((c) => c && c.type === 'Ready' && c.status === 'True'))
+    .map((c) => Date.parse(c && c.lastTransitionTime)).filter(Number.isFinite);
+  return { stopAt: stops.length ? Math.min(...stops) : null, backAt: back.length ? Math.min(...back) : null };
+}
+const minutes = (ms) => Math.round(ms / 6000) / 10, seconds = (ms) => Math.round(ms / 100) / 10;
+/** the three measures → rows («measured» or «not seen», each with its own clocks named) */
+function measureRows({ targetSetAt = null, targetSeenAt = null, pollMs = 10000, pressAt = null, releasedAt = null, stopAt = null, backAt = null, pageSaid = null }) {
+  const out = [];
+  out.push(row('(a) a changed target reaching the pod', targetSetAt !== null && targetSeenAt !== null ? 'measured' : 'not seen', targetSetAt !== null && targetSeenAt !== null ? `${minutes(Math.max(0, targetSeenAt - targetSetAt))} min (from the presets' last write, the server's clock, to the first read in the pod that showed the id; one read every ${pollMs / 1000} s)` : `${targetSetAt === null ? 'the presets\' last write was not read' : 'the pod never showed the id within the watch'}`));
+  out.push(row('(b) a press to the stop', pressAt !== null && stopAt !== null ? 'measured' : 'not seen', pressAt !== null && stopAt !== null ? `${seconds(stopAt - pressAt)} s (the press: the pod's flag, the pod's clock; the stop: the old pod's delete asked — its deletionTimestamp less its grace — the server's clock)${releasedAt !== null ? `; the service's «released» line ${seconds(releasedAt - pressAt)} s after the press` : ''}` : `${pressAt === null ? 'no press of a person was read from the flag' : 'the old pod was never seen stopping'}`));
+  out.push(row('(c) a rebuild', stopAt !== null && backAt !== null ? 'measured' : 'not seen', stopAt !== null && backAt !== null ? `${minutes(backAt - stopAt)} min (the old pod's delete to the new pod Ready, built for the target; the server's clock)` : 'the new pod was never seen Ready within the watch'));
+  out.push(row('the page said it was restarting BEFORE it stopped (a person\'s eyes)', pageSaid === 'yes' ? AS_EXPECTED : pageSaid === 'no' ? DIFFERS : 'not answered', pageSaid === null ? 'no answer' : `the owner answered «${pageSaid}»`));
+  return out;
+}
+
+// ── STEPS stage, open, close: THE SECOND WORD on exactly the plan read ──────────────────────────────────────────────────────────────
+/** the plan's digest line a command prints on its plan-only run (the hex comes from the runner, which hashes S.actLinesOf) */
+const DIGEST_RE = /^the plan's digest: ([0-9a-f]{16}) /m;
+const digestOf = (out) => { const m = DIGEST_RE.exec(String(out || '')); return m ? m[1] : null; };
+const YES = 'yes';
+
+// ── THE REPORT and THE ATTENTION ────────────────────────────────────────────────────────────────────────────────────────────────────
+/** the stated rates the attention is counted at (a person's reading is never stopwatched: counts × these rates, both said) */
+const RATES = Object.freeze({ commandMin: 0.5, linesPerMin: 30, secondWordMin: 0.25, questionMin: 0.5, pressMin: 2 });
+/** what cannot be taken off the owner — said in the report as it is in the line */
+const NOT_OFF = Object.freeze(['the second word before each write (the law)', 'the one press and the page\'s words before the stop (a person\'s eyes)', 'saying who holds the rights the read lists (a person\'s judgment)', 'making the two test workspaces, the owner\'s usual way']);
+/** each step's counts → the totals and the minutes at the stated rates */
+function attentionOf(steps) {
+  const t = { commands: 0, secondWords: 0, lines: 0, questions: 0, presses: 0 };
+  for (const s of steps || []) for (const k of Object.keys(t)) t[k] += Number.isSafeInteger(s[k]) ? s[k] : 0;
+  const min = t.commands * RATES.commandMin + t.lines / RATES.linesPerMin + t.secondWords * RATES.secondWordMin + t.questions * RATES.questionMin + t.presses * RATES.pressMin;
+  return { ...t, minutes: Math.round(min * 10) / 10 };
+}
+const REPORT_HEAD = '# The update road\'s acceptance report';
+const ATT_RE = /^<!-- attention (\{[^\n]{2,400}\}) -->$/gm;
+const reportHead = ({ ns, serviceNs, at }) => [REPORT_HEAD, '', `Kit ${KIT_VERSION} · the test namespace ${S.shown(ns)} · the service's namespace ${S.shown(serviceNs)} · begun ${new Date(at).toISOString()}`, '', 'Hand this file back whole. It holds no secret: every word in it was cut to one printable line, and a token\'s shape is replaced.', ''];
+/** one step's section: its table, and its attention counts as a machine-read comment (the «report» step sums them) */
+function sectionLines(step, rows, counts, at) {
+  const out = [`## ${step} — ${new Date(at).toISOString()}`, '', '| row | verdict | words |', '|---|---|---|'];
+  for (const r of rows) out.push(`| ${wordsOf(r.name, 120)} | ${wordsOf(r.verdict, 60)} | ${wordsOf(r.words)} |`);
+  out.push('', `<!-- attention ${JSON.stringify({ step, commands: counts.commands | 0, secondWords: counts.secondWords | 0, lines: counts.lines | 0, questions: counts.questions | 0, presses: counts.presses | 0 })} -->`, '');
+  return out;
+}
+/** a report's text → its steps' attention counts (only lines of the kit's own comment form) */
+function countsIn(text) {
+  const out = [];
+  for (const m of String(text || '').matchAll(ATT_RE)) { try { const o = JSON.parse(m[1]); if (STEPS.includes(o.step)) out.push(o); } catch { /* not the kit's */ } }
+  return out;
+}
+/** the summary the «report» step prints and appends: every row's verdict counted, the measures, the attention */
+function summaryLines(text, own = null) {
+  const rows = String(text || '').split('\n').filter((l) => /^\| (?!row \|)(?!---)/.test(l)).map((l) => l.split(' | ').map((x) => x.replace(/^\| |\s\|$/g, '')));
+  const by = (v) => rows.filter((r) => r[1] === v).length, att = attentionOf([...countsIn(text), ...(own ? [{ commands: 1 }] : [])]);   // the «report» command itself
+  const differ = rows.filter((r) => r[1] === DIFFERS).map((r) => `  DIFFERS · ${r[0]}: ${r[2]}`);
+  return [`rows: ${rows.length} — ${by(AS_EXPECTED) + by(AS_TREE) + by('equal')} as expected or as the tree says · ${by(DIFFERS)} differ · ${by('measured')} measured`, ...differ,
+    `the owner's ATTENTION: ${att.commands} command(s), ${att.secondWords} second word(s), ${att.lines} line(s) to read, ${att.questions} question(s), ${att.presses} press(es) — ${att.minutes} min at the stated rates (a command ${RATES.commandMin} min, ${RATES.linesPerMin} lines a minute, a second word ${RATES.secondWordMin} min, a question ${RATES.questionMin} min, the press and the page ${RATES.pressMin} min)`,
+    `what cannot be taken off the owner: ${NOT_OFF.join('; ')}`];
+}
+
+module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
+  proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, PRESETS_READ_MAX, lastWriteOf, seenIdOf, presetsReadArgv, pressAtOf, podTimesOf,
+  measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };
