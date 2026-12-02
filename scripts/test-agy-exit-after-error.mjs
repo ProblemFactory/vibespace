@@ -134,7 +134,7 @@ console.log('③ a hub start between the two');
   const d = path.join(DIR, 'three');
   const h1 = hub(require(path.join(REPO, BR_REL)), d);
   await exitOnce(h1, sessionOf());
-  const FRESH = MUT.load(BR_REL, BR_SRC, 'fresh');                            // a NEW hub process's boot-restore, over the same folders
+  const FRESH = MUT.load(BR_REL, BR_SRC, 'fresh', { same: true });                            // a NEW hub process's boot-restore, over the same folders
   const h2 = hub(FRESH, d);
   const read = await countOf(h2);
   await exitOnce(h2, sessionOf());

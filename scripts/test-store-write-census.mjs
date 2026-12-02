@@ -2062,10 +2062,12 @@ console.log('⑫ the writer\'s forget is the file owner\'s removal — a step ri
   // riding that version ran at the landing, before onWritten); a kept copy's removal by its owner (boot-restore unlinkKept: forget,
   // then its unlink); an end's record that did not land, told «kept nothing» to the person (boot-restore keepEnded: a write of it in
   // flight is removed again once it lands) — none is a drop of a write someone waits on
+  // …and B-882d (lane nl-mounts): keepExitedAfterError's record of an exit after the vendor's error, made ONCE at a teardown, the same
+  // road as keepEnded's — one that did not land is said, «kept nothing», and its write in flight removed again once it lands
   // B-574d browser-stores 8/8 (lane nl-migrations): the browser keeper's records door (forgetRecord) — an install's running marker and a CLI's
   // verified witness, forgotten where the install removes the file — and browser-env's orphan sweep of a C rung's .cwd sidecar (a
   // record on the writer since 7/8) with its suite stand-in for a sidecar never written (_cwdDrop): a late landing never brings any back
-  const FORGET_CALLERS = { 'src/server/boot-restore.js': 3, 'src/mounts.js': 1, 'src/server/browser-env.js': 2, 'src/server/browser-keeper.js': 1, 'src/server/session-stdout.js': 2, 'src/task-groups.js': 1, 'src/usage-history.js': 1 };   // B-574d (lane nl-journals): + mounts.js — the Gmail cursor's OWNER removes its file at a reseed (a scope change), forgotten at the writer first
+  const FORGET_CALLERS = { 'src/server/boot-restore.js': 4, 'src/mounts.js': 1, 'src/server/browser-env.js': 2, 'src/server/browser-keeper.js': 1, 'src/server/session-stdout.js': 2, 'src/task-groups.js': 1, 'src/usage-history.js': 1 };   // B-574d (lane nl-journals): + mounts.js — the Gmail cursor's OWNER removes its file at a reseed (a scope change), forgotten at the writer first
   const fc = forgetCensus(files);
   // ORDER-FREE (主开发 r5529, lane nl-mounts): both sides sorted by file, then compared — a folder walk's order is the file system's,
   // never the table's (ordered text read red at train423 with the SAME counts, file for file, only listed in another order)

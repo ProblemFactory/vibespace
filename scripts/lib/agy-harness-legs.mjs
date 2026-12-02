@@ -77,6 +77,8 @@ export function judge(half, run, ownSrc, otherSrc, legs = LEGS, total = TOTAL) {
 export function controls(half, run, ownSrc, otherSrc, legs = LEGS) {
   const mine = legs.filter((l) => l.file === half).map((l) => l.id), theirs = legs.filter((l) => l.file !== half).map((l) => l.id);
   const held = (rows, i) => rows[i][1];
+  // a heading id the table LACKS, built from the table itself (B-882d: the plant was «⑳», until ⑳ became a row and the plant built nothing)
+  let lacking = '㉑'; while (legs.some((l) => l.id === lacking) || lacking === TABLE_CHECK) lacking += 'ʹ';
   const lessOne = legs.map((l, i) => (i ? l : { ...l, marks: l.marks - 1 }));
   const lost = new Map([...run.marks].map(([k, v]) => [k, k === mine[0] ? v - 1 : v]));
   const planted = [
@@ -87,8 +89,8 @@ export function controls(half, run, ownSrc, otherSrc, legs = LEGS) {
     ['a table with an id twice', !held(judge(half, run, ownSrc, otherSrc, [...legs, { ...legs[0], marks: 0 }]), 0)],
     ['a table row whose skippable is no whole number above 0', !held(judge(half, run, ownSrc, otherSrc, legs.map((l, i) => (i ? l : { ...l, skippable: 0 }))), 0)],
     ['a table row naming no file', !held(judge(half, run, ownSrc, otherSrc, legs.map((l, i) => (i ? l : { ...l, file: 'neither' }))), 0)],
-    ['a run that printed a heading the table lacks', !held(judge(half, { seen: [...run.seen.slice(0, 1), '⑳', ...run.seen.slice(1)], marks: run.marks, skips: run.skips }, ownSrc, otherSrc, legs), 1)],
-    ['a source holding a heading the table lacks', !held(judge(half, run, ownSrc, `${otherSrc}\nconsole.log('— ⑳ new');`, legs), 3)],
+    ['a run that printed a heading the table lacks', !held(judge(half, { seen: [...run.seen.slice(0, 1), lacking, ...run.seen.slice(1)], marks: run.marks, skips: run.skips }, ownSrc, otherSrc, legs), 1)],
+    ['a source holding a heading the table lacks', !held(judge(half, run, ownSrc, `${otherSrc}\nconsole.log('— ${lacking} new');`, legs), 3)],
     ['the twin holding one of this half\'s headings too (a section in both files)', !held(judge(half, run, ownSrc, `${otherSrc}\nconsole.log('— ${mine[0]} again');`, legs), 3)],
     ['this file missing one of its own headings (a section in neither file)', !held(judge(half, run, String(ownSrc).split(`console.log('— ${mine[0]} `).join("console.log('gone "), otherSrc, legs), 3)],
   ];
