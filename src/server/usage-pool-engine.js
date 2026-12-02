@@ -5092,7 +5092,7 @@ function markProofOnContinue(id, session, now = Date.now()) {
   try { accounts.ensureSessionPoolLink(session._accountId, id, pm.member, { why: 'mark-proof' }); }
   catch (e) { console.warn(`[pool] ${id}: a person's Continue could not be placed on ${pm.member}, marked reset (${e.message}) — the continue is held as before`); return false; }
   const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, at: now, sess: session, cause: 'continue', goesAt: now };
-  _markProofs.set(id, mp); markProofSpend(mp.keys);
+  _markProofs.set(id, mp); markProofSpend(mp.keys);   // the person's Continue: spent as it goes
   console.log(`[pool] ${id}: a person's Continue finds no member usable — ${pm.member}, marked reset by a person and unconfirmed, takes it as the mark's one proof (the person's own turn)`);
   markProofLine(session, mp, 'tries');
   return true;
@@ -5378,8 +5378,7 @@ function claimPressTest(key, lanes, { pressed = null } = {}) {
     if (pick && pick.id) {
       const title = convName(pick.s, pick.id), pool = accounts.get(pick.s._accountId)?.name || pick.s._accountId;
       if (markProofPlace(pick.id, pick.s, {}, now, { only: key, cause: 'press' })) {
-        let r = null;
-        try { r = ar.fireNowOnClaim(pick.id, '按你的重置声明试着继续（未确认）', { cause: 'claim-test', pressed, on: key }); } catch { r = null; }
+        const r = claimFire(pick.id);
         console.log(`[reset-claim] a person's mark: ${pick.id}, the oldest armed of its pool, is moved to it as the mark's one proof — ${r && r.sent ? 'its continue went now' : `its continue waits its near arm (${(r && r.why) || 'not sent now'})`}; ${pick.others} other(s) wait for the reading`);
         return { code: r && r.sent ? 'moved' : 'moved-later', title, pool, n: pick.others };
       }
@@ -5654,9 +5653,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
     // a HELD process (r4) is continued only on a POSITIVE answer about the login
     // it holds: its verdict is that one member's, and "cannot tell" is not a go
     if (v.usable === false || (v.held && v.usable !== true)) {
-      // 主开发 r7397 (2) / r7406 (2): A PERSON's OWN CONTINUE that finds no member usable takes the mark's one proof (the same gates as the
-      // press's pick; the person's turn, counted as theirs); a Continue that finds a usable member took the ordinary road above
-      if (personAsked && pooled && markProofOnContinue(id, session, at)) return true;
+      if (personAsked && pooled && markProofOnContinue(id, session, at)) return true;   // 主开发 r7406 (2)
       // HELD AND SAID (acceptance r3): no member can serve on the reading after the probe — the journal names the wall
       if (pooled) console.log(`[auto-resume] ${id}: continue held at the fire — no member of ${a.name || scope} can serve on the reading after the probe (${String(v.reason || '').slice(0, 400)})`);
       if (v.blockedUntil > Date.now()) getAutoResume()?.armIfEnabled?.(id, session, v.blockedUntil, 're-armed at fire: ' + v.reason, { cause: withChecking(armCauseFor(v, null, null, 0), session) });
