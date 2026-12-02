@@ -1838,9 +1838,12 @@ await (async () => {
     let seq = 0, overage = false, gone = false, r0 = null, ar = null, bGates = 0;
     ar = mod.create({
       dataDir: dir, activeSessions: active, serverSetting: () => false,
-      sendToSession: (id) => { L.sent.push(id); if (overageAfter === id) overage = true; if (goneAfter === id) gone = true; if (stopAfter === id) ar.stopBatch(r0.batchId); if (offAfter === id) ar.setEnabledAll(false); if (hangGate && id === 'a') setTimeout(() => ar.stopBatch(r0.batchId), 30); return true; },
+      sendToSession: (id) => { L.sent.push(id); if (overageAfter === id) overage = true; if (goneAfter === id) gone = true; if (stopAfter === id) ar.stopBatch(r0.batchId); if (offAfter === id) ar.setEnabledAll(false); return true; },
       fireIdentity: (id, s2) => ({ key: s2._slot, name: s2._slot }),
-      beforeFire: (id, s2) => { if (hangGate && id === 'b' && !(bGates++)) return new Promise(() => { }); if (moveTo && id === 'b') s2._slot = moveTo; return true; },   // the batch's gate for b hangs; a LATER gate (a single continue's) answers
+      // 主开发 r7554 (the 2.369.429 hosted first-try red of 17b, placed by a probe): the Stop comes as the batch ENTERS b's gate — a fact of
+      // the scene, never a clock (a Stop 30 ms after a's delivery raced the batch's pace on a loaded runner: before b's gate was asked, the
+      // single continue's gate was b's FIRST, this stand-in's hanging one, and the red copy sent nothing)
+      beforeFire: (id, s2) => { if (hangGate && id === 'b' && !(bGates++)) { Promise.resolve().then(() => ar.stopBatch(r0.batchId)); return new Promise(() => { }); } if (moveTo && id === 'b') s2._slot = moveTo; return true; },   // the batch's gate for b hangs; a LATER gate (a single continue's) answers
       // THE AUTHORIZER'S STATE RULES as a stand-in: paid overage in use refuses every unattended producer (a batch of one too)
       authorizeSpendBatch: (items) => { L.auth.push(items.map((x) => `${x.id}@${x.identity && x.identity.key}`).join()); if (overage) return { ok: false, why: 'overage-in-use' }; if (gone && items.length === 1) return { ok: false, why: 'no-member', pool: 'Team pool', identity: null }; if (badReask && items.length === 1) return { ok: true, holds: [0, 1].map(() => ({ sessionId: items[0].id, identity: items[0].identity, hold: 'h' + (++seq) })) }; if (refuseMoved && items.length === 1 && items[0].identity && items[0].identity.key === 'C') return { ok: false, why: 'hour-cap' }; return { ok: true, holds: items.map((x) => ({ sessionId: x.id, identity: x.identity, hold: 'h' + (++seq) })) }; },
       renewSpend: (holds) => L.renew.push(holds.join()),
@@ -1854,7 +1857,8 @@ await (async () => {
     if (ranSince) active.get('b')._stoppedBy = null;   // the person typed into b before the batch reached it
     const until = Date.now() + 5000;
     while (Date.now() < until && !(ar.batchStatus(r0.batchId) || {}).done) await new Promise((r) => setTimeout(r, 10));
-    if (fireBAfter) { ar.fireNow('b', 'the pool moved it (the abandoned gate\'s switch)'); await new Promise((r) => setTimeout(r, 80)); }
+    // b's single continue judged by its own facts (the flag at its start, fireNow's answer, the continue observed) — never a fixed wait
+    if (fireBAfter) { const sb = active.get('b'), flagUp = !!sb._arFiring, started = !!ar.fireNow('b', 'the pool moved it (the abandoned gate\'s switch)'); const bound = Date.now() + 5000; while (started && !L.sent.includes('b') && Date.now() < bound) await new Promise((r) => setImmediate(r)); L.fireB = { flagUp, started, sent: L.sent.includes('b') }; }
     return { rec: ar.batchStatus(r0.batchId), L };
   };
   const real = { create };
@@ -1915,7 +1919,9 @@ await (async () => {
   const ab = await run(real, { hangGate: true, armB: true, fireBAfter: true });
   const mG = mutantAr([["          if (gateP && (gate === 'stopped' || gate === 'no-answer')) { let t2 = null; const tok = {}; gateHeld.set(e.id, tok); const free = () => { clearTimeout(t2); if (gateHeld.get(e.id) === tok) { gateHeld.delete(e.id); session._arFiring = false; } }; t2 = setTimeout(free, bulkGateHoldMs); if (t2.unref) t2.unref(); gateP.then(free, free); }\n          else session._arFiring = false;", '          session._arFiring = false;   // PRE-AMEND: cleared while the abandoned gate still runs']]);
   const cG = mG.mod ? await run(mG.mod, { hangGate: true, armB: true, fireBAfter: true }) : null;
-  ok('17b. a conversation the Stop left in its gate is NOT continued by that gate\'s pool switch (the in-flight flag held until the gate settles); RED: the flag cleared at once lets the single continue through', ab.L.sent.join() === 'a' && gateOf((ab.rec.stopped || []).some((x) => x.id === 'b')) && mG.hits === 1 && !!cG && cG.L.sent.join() === 'a,b', mG.err || JSON.stringify({ ab: ab.L.sent, cG: cG && cG.L.sent }));
+  ok('17b. a conversation the Stop left in its gate is NOT continued by that gate\'s pool switch (the in-flight flag held until the gate settles); RED: the flag cleared at once lets the single continue through', ab.L.sent.join() === 'a' && (ab.rec.stopped || []).some((x) => x.id === 'b') && mG.hits === 1 && !!cG && cG.L.sent.join() === 'a,b', mG.err || JSON.stringify({ ab: ab.L.sent, cG: cG && cG.L.sent }));
+  ok('17b. …its scene formed by its own facts (主开发 r7554): the batch entered b\'s gate before the Stop, so at b\'s single continue the real code\'s flag is UP and that continue answers false, while the red copy\'s flag is DOWN and its continue is OBSERVED — the control cannot stay green for another reason: a refusal by any other guard leaves the red copy\'s continue unstarted, and a Stop before b\'s gate leaves its flag down in the real code too',
+    !!ab.L.fireB && ab.L.fireB.flagUp === true && ab.L.fireB.started === false && ab.L.fireB.sent === false && !!cG && !!cG.L.fireB && cG.L.fireB.flagUp === false && cG.L.fireB.started === true && cG.L.fireB.sent === true, JSON.stringify({ ab: ab.L.fireB, cG: cG && cG.L.fireB }));
   // THE HOLD FREES ONLY ITS OWN (主开发's should on the U2 cure): the bound's timer frees the flag, a single continue raises it
   // for ITS gate, then the batch's abandoned gate settles at last — that late settle must not take the single continue's flag down
   const holdScene = async (mod) => {

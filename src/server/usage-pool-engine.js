@@ -5378,7 +5378,7 @@ function claimPressTest(key, lanes, { pressed = null } = {}) {
     if (pick && pick.id) {
       const title = convName(pick.s, pick.id), pool = accounts.get(pick.s._accountId)?.name || pick.s._accountId;
       if (markProofPlace(pick.id, pick.s, {}, now, { only: key, cause: 'press' })) {
-        const r = claimFire(pick.id);
+        const r = claimFire(pick.id, pressed);
         console.log(`[reset-claim] a person's mark: ${pick.id}, the oldest armed of its pool, is moved to it as the mark's one proof — ${r && r.sent ? 'its continue went now' : `its continue waits its near arm (${(r && r.why) || 'not sent now'})`}; ${pick.others} other(s) wait for the reading`);
         return { code: r && r.sent ? 'moved' : 'moved-later', title, pool, n: pick.others };
       }
