@@ -575,11 +575,29 @@ else {
         } catch (e) { console.log(`    PLACE (${why}): not read — ${e && e.message}`); }
       };
       // its read (M1): the page under the form counts every key it is sent — the person types into the FORM, never into the page
+      // B-9f3d (主开发 r7682 (2)): THE SUITE'S OWN PAGE SEAM over the address act's answer (window.fetch wrapped BY THE SUITE, nothing of
+      // the product changed): it counts the navigate POSTs (asked) and each answer the page has READ and acted on (landed: one turn after
+      // its body is read, so the page's own .then has run); `holdNext` holds the next answer until the suite lets it go
+      await A.ev(`(() => { if (window.__vsNav) return true; const of = window.fetch.bind(window); const N = window.__vsNav = { asked: 0, landed: 0, holdNext: false, held: null, release() { const r = N.held; N.held = null; if (r) r(); return !!r; } }; window.fetch = (u, o) => { const p = of(u, o); if (!/\\/api\\/browser\\/browse\\/[^/]+\\/navigate$/.test(String(u))) return p; N.asked++; const hold = N.holdNext; N.holdNext = false; return p.then((res) => { const j = res.json.bind(res); res.json = () => j().then((v) => { setTimeout(() => { N.landed++; }, 0); return v; }); return hold ? new Promise((r) => { N.held = () => r(res); }) : res; }); }; return true; })()`);
+      const navNow = () => A.ev('window.__vsNav ? { asked: window.__vsNav.asked, landed: window.__vsNav.landed, held: !!window.__vsNav.held } : null').catch(() => null);
+      // the scene's premise a FACT: a next typing starts only after the last address act's OWN answer landed (never the page's report alone)
+      const navLanded = async (tag) => { const n = await until(async () => { const x = await navNow(); return x && x.asked > 0 && x.landed >= x.asked ? x : null; }, 30000, 50); if (!n) console.log(`    · (g1) the address act's own answer had NOT landed before ${tag} (30 s): ${JSON.stringify(await navNow())}`); return n; };
+      await A.ev('window.__vsNav.holdNext = true');
       await typeA(`${SITE}/keys?n=k1`);
       const k1 = await innerUntil('k1', () => true, 20000);
       if (!k1) await placeAlone('the key-counting page never reported');
       const formNow = 'const b = L.el().querySelector(".browser-live-dialog"); return b && b.style.display !== "none" && b.querySelector(".browser-live-prompt-user") ? { text: b.textContent, bold: !!b.querySelector("b"), dialog: !!b.querySelector(".browser-live-prompt-pass") } : null;';
-      await typeA(`${SITE}/auth?n=sign1`);
+      // B-9f3d, THE LAW DRIVEN: the k1 act's answer is HELD in the page while the person types the next address, then let go before its
+      // Enter — it lands and takes nothing: the caret and the typed address stay in the box, and that Enter opens the sign-in page
+      const heldK1 = await until(async () => (((await navNow()) || {}).held === true ? true : null), 15000, 50);
+      await A.h('const i = L.el().querySelector(".browser-live-address-input"); if (!i) return false; i.focus(); i.select(); return true;');
+      await A.call('Input.insertText', { text: `${SITE}/auth?n=sign1` });
+      await A.ev('window.__vsNav.release()');
+      const landedK1 = await until(async () => { const x = await navNow(); return x && x.landed >= 1 ? x : null; }, 15000, 50);
+      const kept = await A.h('const i = L.el().querySelector(".browser-live-address-input"); return i ? { caret: document.activeElement === i, value: i.value } : null;').catch(() => null);
+      ok(heldK1 === true && landedK1 !== null && kept !== null && kept.caret === true && kept.value === `${SITE}/auth?n=sign1`,
+        'B-9f3d: the first address\'s answer HELD in the page while the person typed the next one, then let go — it LANDED and took nothing: the caret and the typed address stayed in the address box', JSON.stringify({ heldK1, landedK1, kept }));
+      await A.key('Enter', { code: 'Enter', vk: 13, text: '\r' });
       const bar1 = await until(() => A.h(formNow).catch(() => null), 30000, 200);
       if (!bar1) await placeAlone('no sign-in form came');
       ok(gateOf(bar1) && gateOf(/The page asks you to sign in/.test(bar1.text)) && gateOf(bar1.text.includes(`127.0.0.1:${CP}`)) && gateOf(bar1.text.includes('Lane <b>Realm</b>')) && !bar1.bold && verdictOf(bar1.dialog),
@@ -599,10 +617,12 @@ else {
       const gone1 = await until(() => A.h('const b = L.el().querySelector(".browser-live-dialog"); return !b || b.style.display === "none" || !b.querySelector(".browser-live-prompt-user");').catch(() => null), 10000, 200);
       ok(!!signed && signed.user === 'ann' && !!gone1 && (reports.get('k1') || {}).keys === 0, 'their Sign in reaches the site — the page commits (the site saw the user name and password), the form goes, and the page under it never got a key', JSON.stringify({ signed, gone1, k1: reports.get('k1') }));
       // law 6, AFTER the form proved the hook armed on this tab (its read, S4): a page with no challenge loses no request
+      await navLanded('plain1');
       await typeA(`${SITE}/plain?n=plain1`);
       const plain = await innerUntil('plain1', (r) => r.loaded === true, 30000);
       ok(gateOf(plain) && plain.imgs === 12 && hits.get('plain1') === 13, `law 6: a page with no challenge, the sign-in hook armed on this tab (the form just came through it) — the page and its 12 images each reach the site ONCE and the page loads (${hits.get('plain1')} requests)`, JSON.stringify({ plain, hits: hits.get('plain1') }));
       // Cancel on ANOTHER ORIGIN (its read, M2: Chrome sends the answer it just used to the same origin by itself — no challenge there): the second loopback port
+      await navLanded('sign2');
       await typeA(`${CANCEL}/auth?n=sign2`);
       const bar2 = await until(() => A.h(formNow).catch(() => null), 30000, 200);
       ok(!!bar2 && verdictOf(await pressSel('.browser-live-prompt-cancel')), 'the next sign-in: the form again, and a real click on its Cancel');

@@ -229,6 +229,16 @@ function addressVerdict(input) {
   return { ok: true, url: u.href };
 }
 /**
+ * B-9f3d (主开发 r7682 (2)): THE ADDRESS ACT'S ANSWER HANDS THE CARET ON (out of the address box, into the page) ONLY while the box
+ * still holds exactly what its Enter submitted, nobody typed into it since, and the caret is still in it. A late answer (the first
+ * address's open still out while the person types the next one) takes nothing: the next address's keys and its Enter stay in the box.
+ * `sent` = the box at the Enter, `now` = the box at the answer: {value, edits (the box's own input-event count), focused}.
+ */
+function addressHandsOn(sent, now) {
+  if (!isObj(sent) || !isObj(now) || typeof sent.value !== 'string' || !Number.isFinite(sent.edits)) return false;
+  return now.focused === true && now.value === sent.value && now.edits === sent.edits;
+}
+/**
  * HIS TABS (verify r1, H6): the tab `tab new` bound for him + every tab it opened, transitively — Chrome's own `openerId`
  * (MEASURED on 154 through the keeper: set for a target=_blank link (implicit noopener), rel="noopener noreferrer",
  * window.open and window.open(…,'noopener'); an agent's popup names the AGENT's tab). Everything else in the browser is a
@@ -460,7 +470,7 @@ module.exports = {
   HUMAN_KEY_RE, HUMAN_HOLDER, HUMAN_SYNC_PREFIX, HUMAN_STATES, HUMAN_END_REASONS, NAV_VERBS, TAB_REF_RE, REFUSAL_CODES, LAUNCH_CODES,
   DEFAULT_HUMAN_KEEP_MS, MIN_HUMAN_KEEP_MS, HUMAN_KEEP_SETTING, TYPE_IDLE_MS, WHEEL_IDLE_MS, CLICK_SLOP_PX,
   humanKeyFor, isHumanKey, profileOfHumanKey, humanSyncId, recordsMine, humanKeepMs, keepFor,
-  browseYourselfVerdict, humanStep, endReasonOf, awayExpired, humanAttachVerdict, humanEndChoices, humanHolderRow, addressVerdict, navArgv, humanTabSet, orphanTabSet, humanTabVerdict,
+  browseYourselfVerdict, humanStep, endReasonOf, awayExpired, humanAttachVerdict, humanEndChoices, humanHolderRow, addressVerdict, addressHandsOn, navArgv, humanTabSet, orphanTabSet, humanTabVerdict,
   newActState, humanActStep, humanActFlush, humanActDueIn, chordName,
   humanRefusalText, humanStateLine, humanShareLine,
 };

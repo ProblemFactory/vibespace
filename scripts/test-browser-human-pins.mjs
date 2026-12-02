@@ -8,10 +8,13 @@
 // the trace routes' and the replay window's pins, the live window's wiring pins (src/lib/browser-live-window.js), and ④ the words
 // (src/browser-human.js's keys in src/lib/i18n-zh.js and src/lib/i18n-ja.js). Each reads the file it pins BY NAME, so ci.mjs's
 // affected rule selects this suite on any change of one of them.
+// B-9f3d (主开发 r7682 (2)): the address act's answer hands the caret on only while the box holds what its Enter sent, untouched —
+// the PURE law by table, the page's own address-row lines driven over a stand-in box and a held answer, and their RED (the verdict cut).
 // Run: node scripts/test-browser-human-pins.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { anchored } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname;
@@ -379,6 +382,60 @@ console.log('— ⑤ B-b56d: the person’s open that the browser’s own sign-i
   ok(nav.length > 0 && baseNav.length < nav.length && !/openSignInVerdict/.test(baseNav) && /did not go through/.test(baseNav), 'CONTROL plant: the copy is the keeper\'s navigateHuman with the verdict\'s two lines taken out (what 2.369.412 runs)');
   const legOn = (src) => { const a = src.indexOf('HM.openSignInVerdict({ why, stuck: stuckSource(key) })'), b = src.indexOf("the user's ${v.act} did not go through"), c = src.indexOf("throw namedError('nav_failed', why)"); return !!src && a > 0 && a < b && b < c && /if \(sheet\) \{[^\n]*return \{ ok: true, act: v\.act, url: v\.url \|\| null, signIn: sheet/.test(src); };
   ok(legOn(nav) && !legOn(baseNav) && !/signIn: sheet/.test(baseNav) && /throw namedError\('nav_failed', why\)/.test(baseNav), 'CONTROL (B-b56d, the source text): the leg\'s own predicate holds on the keeper and FAILS on the copy without the verdict, whose text goes on to throw nav_failed — the person read «Could not open it» while the browser asked them to sign in (RED for the leg above)');
+}
+
+// ── B-9f3d (主开发 r7682 (2)): A LATE ANSWER OF THE LAST ADDRESS NEVER TAKES THE CARET FROM THE NEXT ONE ──
+console.log('— B-9f3d: the address act’s answer hands the caret on only while the box holds what its Enter sent, untouched');
+{
+  const at = (value, edits, focused = true) => ({ value, edits, focused });
+  const K1 = 'http://127.0.0.1:9/keys?n=k1', AUTH = 'http://127.0.0.1:9/auth?n=sign1';
+  const T = [
+    ['answered at once: the box as sent, the caret in it', at(K1, 3), at(K1, 3), true],
+    ['the next address typed since (the late answer)', at(K1, 3), at(AUTH, 5), false],
+    ['the same address typed again since', at(K1, 3), at(K1, 4), false],
+    ['the box emptied since', at(K1, 3), at('', 4), false],
+    ['the caret left the box (another box has it)', at(K1, 3), at(K1, 3, false), false],
+    ['no box read at the Enter', null, at(K1, 3), false],
+    ['no box read at the answer', at(K1, 3), null, false],
+  ];
+  const bad = T.filter(([, a, b, want]) => HM.addressHandsOn(a, b) !== want).map(([n]) => n);
+  ok(bad.length === 0, `B-9f3d, the PURE law (${T.length} rows): the answer hands the caret on only while the address box holds what its Enter sent, nobody typed into it since, and the caret is still in it`, J(bad));
+  // THE PAGE'S OWN LINES, driven: the address row's block of src/lib/browser-live-window.js (the typing count, its snapshot, the
+  // input and keydown listeners), run over a stand-in box, the navigate answer held by the leg, and a sink that counts its focus
+  const LW = fs.readFileSync(path.join(REPO, 'src/lib/browser-live-window.js'), 'utf8');
+  const END = '\n  }, { signal: winInfo._listenerCtl?.signal });';
+  const from = LW.indexOf('\n  let addrEdits = 0;'), kd = from > 0 ? LW.indexOf("\n  addrInput.addEventListener('keydown'", from) : -1, to = kd > 0 ? LW.indexOf(END, kd) : -1;
+  const block = from > 0 && to > kd ? LW.slice(from, to + END.length) : '';
+  ok(block.length > 0 && /^import \{ addressHandsOn \} from '\.\.\/browser-human\.js';/m.test(LW), 'B-9f3d PIN: the page\'s address row (the typing count, its snapshot, the keydown) is found, and the page reads the PURE law from src/browser-human.js', J({ from, kd, to }));
+  const { enterSubmits } = await import(pathToFileURL(path.join(REPO, 'src/lib/chat-enter-keys.js')).href);
+  const drive = (code) => {
+    const doc = { activeElement: null }, calls = [], navs = [], answers = [];
+    const box = { value: '', on: {}, addEventListener(type, fn) { this.on[type] = fn; }, blur() { calls.push('blur'); if (doc.activeElement === box) doc.activeElement = null; } };
+    const humanNav = (body) => { navs.push(body && body.url); return new Promise((resolve) => answers.push(resolve)); };
+    const sink = () => { calls.push('sink'); doc.activeElement = 'sink'; };
+    new Function('addrInput', 'humanNav', 'enterSubmits', 'driving', 'focusSink', 'st', 'addressHandsOn', 'document', 'winInfo', code)(box, humanNav, enterSubmits, () => true, sink, { url: '' }, HM.addressHandsOn, doc, {});
+    const type = (text) => { doc.activeElement = box; box.value = text; if (box.on.input) box.on.input({}); };
+    const enter = () => { if (box.on.keydown) box.on.keydown({ key: 'Enter', keyCode: 13, isComposing: false, preventDefault() {} }); };
+    const answer = async (i, v) => { if (answers[i]) answers[i](v); await new Promise((r) => setImmediate(r)); };
+    const now = () => ({ calls: calls.join(' '), navs: navs.slice(), caretInBox: doc.activeElement === box, value: box.value });
+    return { type, enter, answer, now };
+  };
+  const scenes = async (code) => {
+    const a = drive(code); a.type(K1); a.enter(); await a.answer(0, true); const atOnce = a.now();
+    const b = drive(code); b.type(K1); b.enter(); b.type(AUTH); await b.answer(0, true); const late = b.now(); b.enter(); await b.answer(1, true); const next = b.now();
+    const c = drive(code); c.type(K1); c.enter(); await c.answer(0, false); const refused = c.now();
+    return { atOnce, late, next, refused };
+  };
+  const holds = (r) => r.atOnce.calls === 'blur sink' && !r.atOnce.caretInBox
+    && r.late.calls === '' && r.late.caretInBox && r.late.value === AUTH
+    && J(r.next.navs) === J([K1, AUTH]) && r.next.calls === 'blur sink' && !r.next.caretInBox
+    && r.refused.calls === '' && r.refused.caretInBox;
+  const cured = block ? await scenes(block) : null;
+  ok(!!cured && holds(cured), 'B-9f3d, the page\'s own lines: answered at once ⇒ the caret handed on to the page; the answer LATE while the next address is typed ⇒ the caret and the typed address STAY in the box, and THAT address\'s Enter goes and its own answer hands on; a refused answer hands nothing', J(cured));
+  // RED CONTROL: the same lines with the law cut (the hand-on on any good answer — the release's rule), applied once by its anchor
+  const cut = block ? anchored(block, 'if (ok && addressHandsOn(sent, addrNow())) {', 'if (ok) {', 'b9f3d-hand-on-unconditioned') : '';
+  const red = cut ? await scenes(cut) : null;
+  ok(!!red && cut !== block && !holds(red) && red.late.calls === 'blur sink' && !red.late.caretInBox, `CONTROL (B-9f3d): the page's lines with the law cut — the late answer TAKES the caret (${red && red.late.calls}), the next address's Enter would go to the page`, J(red && red.late));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

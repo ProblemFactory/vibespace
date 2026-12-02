@@ -170,6 +170,7 @@ import { ownResumable, keptLineWords, startNoteWords } from '../browser-fact.js'
 import { receiptBook, noteInputSent, noteInputReceipt, sweepInputReceipts } from '../browser-stream.js'; // lane S2: every input has a receipt
 import { restartRefusalWords } from './browser-build-model.js'; // B-53df: the Restart's refusal by its code (PURE words)
 import { humanEndChoices, humanRefusalText, humanSyncId, addressVerdict, humanShareLine, LAUNCH_CODES } from '../browser-human.js'; // BROWSE YOURSELF (B-6ae8): the user's own browsing — its end buttons, its refusals, the address row (PURE)
+import { addressHandsOn } from '../browser-human.js'; // B-9f3d: the address act's answer hands the caret on only while the box holds what was sent, untouched
 import { dialogWords, answeredWords, stuckWords, promptWords, permissionWords, printWords, personPromptLines } from '../browser-stuck.js'; // lane browser-stuck: a page dialog / an unresponsive page in words (PURE)
 import { surfaceWords } from '../browser-surfaces.js'; // lane browser-surfaces: a browser kernel's prompt in words — its answers are the buttons (PURE)
 import { createLoopBanner, loopTabRowOf, loopDoorsShown } from './browser-loop-banner.js';
@@ -2731,8 +2732,12 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     if (!r || r.error) { showToast(r && r.code === 'not_web' ? t('Only web addresses') : (r && ['not_browsing', 'not_your_tab', 'tabs_unreadable'].includes(r.code) ? humanRefusalText(r.code, { label: humanLabel() }, t) : t('Could not open it: {why}', { why: String((r && r.error) || t('server unreachable')) })), { type: 'error' }); return false; }
     return true;
   }
+  // B-9f3d (主开发 r7682 (2)): the box's own typing count — a late answer of the last address never takes the caret from the next one
+  let addrEdits = 0;
+  const addrNow = () => ({ value: addrInput.value, edits: addrEdits, focused: document.activeElement === addrInput });
+  addrInput.addEventListener('input', () => { addrEdits++; }, { signal: winInfo._listenerCtl?.signal });
   addrInput.addEventListener('keydown', (e) => {
-    if (enterSubmits(e)) { e.preventDefault(); const u = addrInput.value.trim(); if (u) humanNav({ url: u }).then((ok) => { if (ok) { addrInput.blur(); if (driving()) focusSink(); } }); }
+    if (enterSubmits(e)) { e.preventDefault(); const u = addrInput.value.trim(); if (u) { const sent = addrNow(); humanNav({ url: u }).then((ok) => { if (ok && addressHandsOn(sent, addrNow())) { addrInput.blur(); if (driving()) focusSink(); } }); } }
     else if (e.key === 'Escape') { e.preventDefault(); addrInput.value = st.url && st.url !== 'about:blank' ? st.url : ''; addrInput.blur(); if (driving()) focusSink(); }
   }, { signal: winInfo._listenerCtl?.signal });
   addrInput.addEventListener('focus', () => { try { addrInput.select(); } catch { /* */ } }, { signal: winInfo._listenerCtl?.signal });
