@@ -14,7 +14,8 @@
 //                      before runBuild's spawnSync (the red arms' road) — after the pre-build question, its child not yet born.
 // The stub's build appends to a file and holds 3 s; its one suite appends to another and holds 3 s.
 //   ①② THE WINDOW BEFORE THE BUILD: SIGTERM in the stall — the cure builds NOTHING and the checkout is gone at once; RED CONTROL
-//       (the loop turn before the pre-build question cut): the build RUNS after the signal and the checkout outlives the cure's bound.
+//       (the loop turn before the pre-build question cut AND the sync build — the async build's own first await is a second defense
+//       there): the build RUNS after the signal and the checkout outlives the cure's bound.
 //   ③④ THE BUILD'S OWN START: SIGTERM in the stall — the cure (r7553: the build an async child in `inflight`) ENDS THE BUILD and the
 //       checkout goes inside the bound, no suite after; ③b RED CONTROL (the build in spawnSync, today's form — the .429 proof's red
 //       of test-ci-heavy-launch (1b)): the stand-in's whole build is waited; ④ RED CONTROL (the sync build and the post-build loop
@@ -55,7 +56,9 @@ const planted = (src, tag) => anchored(anchored(anchored(src, WT_LINE, WT_LINE +
   BUILD_SPAWN, '  ' + stallOn('VS_SIG_STALL_BUILD') + '   // PLANTED: the build\'s own start (sync road)\n' + BUILD_SPAWN, tag + ': build'),
   BUILD_SPAWN_ASYNC, '    ' + stallOn('VS_SIG_STALL_BUILD') + '   // PLANTED: the build\'s own start (async road)\n' + BUILD_SPAWN_ASYNC, tag + ': build async');
 const CURE = planted(SRC, 'the cure');
-const NO_PRE = planted(anchored(SRC, PRE_TURN, '    let abandonedWhy = abandoned();\n', 'no pre turn'), 'no pre turn');
+// ② cuts BOTH defenses of that window: the pre-build turn AND the async build (its first await is a turn too — the gate's red at
+// 01b6fee17: with the turn cut alone the async build was ended at once, 7 ms, the checkout gone in 106 ms) — the form released on 11-21
+const NO_PRE = planted(anchored(anchored(SRC, PRE_TURN, '    let abandonedWhy = abandoned();\n', 'no pre turn'), ASYNC_CALL[0], ASYNC_CALL[1], 'sync build for no pre turn'), 'no pre turn');
 // r7553: today's sync build (spawnSync) — a SIGTERM at the build's own start waits the stand-in's whole build
 const SYNC_BUILD = planted(anchored(SRC, ASYNC_CALL[0], ASYNC_CALL[1], 'sync build'), 'sync build');
 // the 11-21 control: the sync build AND the post-build turn cut — a lane starts the suite (the async build's own await would see it)
@@ -196,7 +199,7 @@ for (const s of [preCure, preCtl]) ok(madeStall(s), `${s.tag}: the scene was mad
 judged(preCure, madeStall(preCure), !preCure.built && preCure.goneMs !== null && preCure.goneMs < BOUND && preCure.unregistered && preCure.lockGone && preCure.verdict.length === 0 && /stopping: this run was terminated from outside \(SIGTERM\)/.test(preCure.out),
   `① THE CURE: one whole loop turn before the pre-build question — the queued SIGTERM is SEEN: NO build, the checkout gone in ${preCure.goneMs} ms (< ${BOUND}), unregistered, the lock released, no verdict, and the run says why`, brief(preCure));
 judged(preCtl, madeStall(preCtl), preCtl.built && (preCtl.goneMs === null || preCtl.goneMs >= BOUND),
-  `② RED CONTROL (the loop turn before the pre-build question cut, as released): the build RUNS after the signal and the checkout outlives ${BOUND} ms (${preCtl.goneMs === null ? 'not gone in 8 s' : preCtl.goneMs + ' ms'}) — the leg's red, made at will`, brief(preCtl));
+  `② RED CONTROL (the loop turn before the pre-build question cut AND the build in spawnSync, as released on 11-21): the build RUNS after the signal and the checkout outlives ${BOUND} ms (${preCtl.goneMs === null ? 'not gone in 8 s' : preCtl.goneMs + ' ms'}) — the leg's red, made at will`, brief(preCtl));
 
 console.log('③④ the build\'s own start');
 ok(madeStall(startCure), `${startCure.tag}: the scene was made — the gate stalled at the build's own start (before its child is born), was SIGTERMed there${madeStall(startCure) ? '' : notMade(startCure)}`, brief(startCure));
@@ -223,19 +226,18 @@ console.log('⑦ the build\'s async road on its own (r7553)');
   const p1 = runBuildAsync({ cwd, log: () => {}, inflight, spawnImpl: fakeNpm('setTimeout(() => {}, 300)') });
   const seen = inflight.size, r1 = await p1;
   ok(seen === 1 && inflight.size === 0 && r1.ok === true, '⑦ the build is held in the run\'s own inflight while it runs and leaves it at its end (a 300 ms stand-in, green)', { seen, after: inflight.size, r1 });
-  const t0 = Date.now(), r2 = await runBuildAsync({ cwd, log: () => {}, inflight, timeoutMs: 300, spawnImpl: fakeNpm('setTimeout(() => {}, 20000)') });
-  ok(r2.ok === false && r2.killedFromOutside === false && inflight.size === 0 && Date.now() - t0 < 5000, '⑦ its own bound ends its own child (as spawnSync\'s timeout did) — a RED of the build, never an abort from outside (killedFromOutside false), out of inflight, far inside the stand-in\'s 20 s', { r2, ms: Date.now() - t0 });
+  const r2 = await runBuildAsync({ cwd, log: () => {}, inflight, timeoutMs: 300, spawnImpl: fakeNpm('setTimeout(() => {}, 20000)') });
+  ok(r2.ok === false && r2.killedFromOutside === false && inflight.size === 0, '⑦ its own bound ends its own child (as spawnSync\'s timeout did): a RED of the build — the stand-in would end GREEN after its 20 s — never an abort from outside (killedFromOutside false), out of inflight', { r2 });
   // the wait ends 250 ms after the build's own exit when a grandchild still holds its pipes (a chain that does not pass a signal on);
   // the grandchild holds them until the leg's own stop mark, then ends by itself — nothing outlives the leg
   const pid3 = path.join(cwd, 'pipes.pid'), stop3 = path.join(cwd, 'pipes.stop');
   const inner3 = "const fs = require('fs'), [pf, sf] = process.argv.slice(1); setInterval(() => { if (fs.existsSync(sf)) process.exit(0); }, 50); setTimeout(() => process.exit(0), 20000); fs.writeFileSync(pf + '.t', String(process.pid)); fs.renameSync(pf + '.t', pf)";   // node -e: argv[1] and argv[2] are its two arguments
-  const t1 = Date.now(), r3 = await runBuildAsync({ cwd, log: () => {}, inflight, spawnImpl: fakeNpm(`require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(inner3)}, ${JSON.stringify(pid3)}, ${JSON.stringify(stop3)}], { stdio: 'inherit' }).unref(); process.exit(0)`) });
-  const ms3 = Date.now() - t1;
+  const r3 = await runBuildAsync({ cwd, log: () => {}, inflight, spawnImpl: fakeNpm(`require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(inner3)}, ${JSON.stringify(pid3)}, ${JSON.stringify(stop3)}], { stdio: 'inherit' }).unref(); process.exit(0)`) });
   const born3 = await until(() => { try { return /^[0-9]+$/.test(fs.readFileSync(pid3, 'utf8')); } catch { return false; } }, 5000), gpid3 = born3 ? Number(fs.readFileSync(pid3, 'utf8')) : 0;
   const held3 = gpid3 > 0 && (() => { try { process.kill(gpid3, 0); return true; } catch { return false; } })();   // signal 0: it still held the pipes when the wait ended
   fs.writeFileSync(stop3, 'stop');
   const gone3 = gpid3 > 0 && await until(() => { try { process.kill(gpid3, 0); return false; } catch { return true; } }, 5000);
-  ok(r3.ok === true && ms3 < 2000 && held3 && gone3, '⑦ a grandchild that holds the build\'s pipes does not hold the run: the wait ends after the build\'s own exit while the grandchild still lives (it ends at the leg\'s own mark)', { r3, ms: ms3, held3, gone3 });
+  ok(r3.ok === true && held3 && gone3, '⑦ a grandchild that holds the build\'s pipes does not hold the run: the wait ended after the build\'s own exit while the grandchild still lived (it ends only at the leg\'s own mark)', { r3, held3, gone3 });
   // THE BUILD's OWN GROUP: the run's kill (through inflight, as the handler sends it) reaches a grandchild of the chain too. The grandchild
   // writes a mark on its own SIGTERM (the run's kill reached it), and without one ends by itself a moment after its parent is gone (a
   // kill that reached only the build's own child): the leg tells which kill ended it, and leaves nothing running either way.
