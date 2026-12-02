@@ -98,7 +98,7 @@ const M = mutantCopies('anchor-sweep-reads', REPO);
 const A_SRC = fs.readFileSync(path.join(REPO, 'src/usage-anchors.js'), 'utf8');
 const E_SRC = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8');
 const R_SRC = fs.readFileSync(path.join(REPO, 'src/reading-repair.js'), 'utf8');
-const KEPT_READ = "    if (this._ready) { const r = this._kept.get(this._name(key)); return r ? JSON.parse(JSON.stringify(r)) : null; }\n";
+const KEPT_READ = "    if (this._ready && !(this._unread && this._unread.has(this._name(key)))) { const r = this._kept.get(this._name(key)); return r ? JSON.parse(JSON.stringify(r)) : null; }\n";   // r7436 (2): a file «not read» at the prime is read whole when asked
 const VIEW_STEP = '      usageEstimator.withView(view, () => step(k, g));\n';
 const REPAIR_NOTE = "    if (res.files) require('./usage-anchors.js').noteAnchorsRewritten(anchorsDir);\n";   // r1976 (e): in a finally
 const WINDOW_NOTE = "    require('./usage-anchors.js').noteAnchorsRewritten(anchorsDir);\n";   // repairAnchorsByWindow's, in its finally

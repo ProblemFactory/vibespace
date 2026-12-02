@@ -646,8 +646,8 @@ await leg('⑬ a short read', async () => {
     '            const got = fs.readSync(fd, buf, 0, Math.min(buf.length, end - pos), pos);\n            if (got <= 0) { end = pos; break; }\n'];   // stale-pins: kept
   const EACH = ['      const got = readExact(fd, buf, want, pos, file);   // r7308: a short count is «not read» (it threw), never a hole stepped over\n',
     '      const got = fs.readSync(fd, buf, 0, want, pos);\n      if (got <= 0) break;\n'];   // stale-pins: kept
-  const APPEND = ['try { const size = fs.fstatSync(src).size; for (let pos = 0; pos < size;) { const n = readExact(src, buf, Math.min(buf.length, size - pos), pos, from); fs.writeSync(dst, buf, 0, n); pos += n; } fs.fsyncSync(dst); }',
-    'try { for (let pos = 0; ;) { const n = fs.readSync(src, buf, 0, buf.length, pos); if (n <= 0) break; fs.writeSync(dst, buf, 0, n); pos += n; } fs.fsyncSync(dst); }'];   // stale-pins: kept
+  const APPEND = ['try { const size = fs.fstatSync(src).size; for (let pos = 0; pos < size;) { const n = readExact(src, buf, Math.min(buf.length, size - pos), pos, from); fs.writeSync(dst, buf, 0, n); pos += n; } }',
+    'try { for (let pos = 0; ;) { const n = fs.readSync(src, buf, 0, buf.length, pos); if (n <= 0) break; fs.writeSync(dst, buf, 0, n); pos += n; } }'];   // r7436: the sync now follows the copy or its cut-back   // stale-pins: kept
   const run = (L, file, opts, target, plan) => { let res = null, threw = null; try { res = plantReads(target || file, plan, () => L.runNow(L.dedupSteps(file, opts))); } catch (e) { threw = e; } return { res, threw }; };
   const shardIn = (d, text) => { fs.mkdirSync(d, { recursive: true }); const f = path.join(d, 'usage-ledger-2026-10~sr.ndjson'); fs.writeFileSync(f, text); return f; };
   const rowsOf = (ids) => ids.map((i) => JSON.stringify({ rid: `r${i}`, ts: FDC_T0 + i, n: 1 })).join('\n') + '\n';
@@ -693,7 +693,7 @@ await leg('⑬ a short read', async () => {
   const two = { step: 16, plan: (k) => (k === 1 ? 0 : undefined) };
   const e2 = arch(LD, 'second-tree', two);
   ok(e2.threw && e2.threw.code === 'ESHORTREAD' && e2.whole && e2.archUnchanged && e2.partGone, `⑬ the archive's copies read short at their SECOND step (16-byte steps): thrown by name, the shard byte for byte (${e2.whole}), the archive CUT BACK to its bytes before the copy (${e2.archUnchanged})`);
-  const CUTBACK = ['    catch (e) { try { fs.ftruncateSync(dst, at); fs.fsyncSync(dst); } catch { /* the throw below names the read */ } throw e; }', '    catch (e) { throw e; }'];
+  const CUTBACK = ['      catch (e) { cut = e; try { fs.ftruncateSync(dst, at); } catch (te) { e.cutBackFailed = (te && te.code) || String(te); } }', '      catch (e) { cut = e; }'];
   const e2r = arch(red('no-cut-back', [CUTBACK]), 'second-red', two);
   ok(e2r.threw && e2r.partial, `⑬ RED CONTROL: an append with no cut-back leaves its first step in the archive — a partial block the next run appends again (partial: ${e2r.partial})`);
   // (5) r7436 (3): THE HOLD ROAD's INLINE INDEX read short: the index dropped and the batch DEFERRED, nothing appended, nothing thrown;

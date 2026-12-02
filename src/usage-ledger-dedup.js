@@ -226,14 +226,18 @@ function writerOf(file, step) {
 /** `from`'s bytes appended to `to` (a rename when `to` does not exist yet), a step at a time — WHOLE OR NOT AT ALL (主开发 r7436 (1)):
  *  a read that answers short after a step was written cuts `to` back to its size before this copy, then throws. */
 function appendFile(to, from, step) {
-  if (!fs.existsSync(to)) { fs.renameSync(from, to); fs.writeFileSync(from, ''); return; }
+  if (!fs.existsSync(to)) { fs.renameSync(from, to); return; }   // the temp's bytes ARE the archive now (its caller's removal of `from` finds nothing)
   const src = fs.openSync(from, 'r'), buf = Buffer.alloc(step);
   try {   // r611: each descriptor has one owner and one close — the source's is closed even when the destination never opens
     const dst = fs.openSync(to, 'a');
-    const at = fs.fstatSync(dst).size;   // r7436 (1): where this copy began — a copy cut short is cut back to it (never a partial or torn block the next run appends again)
-    try { const size = fs.fstatSync(src).size; for (let pos = 0; pos < size;) { const n = readExact(src, buf, Math.min(buf.length, size - pos), pos, from); fs.writeSync(dst, buf, 0, n); pos += n; } fs.fsyncSync(dst); }
-    catch (e) { try { fs.ftruncateSync(dst, at); fs.fsyncSync(dst); } catch { /* the throw below names the read */ } throw e; }   // r7308: the archive's copies are appended WHOLE (to the size read at the start) or it throws before its tmp is removed
-    finally { fs.closeSync(dst); }
+    try {
+      const at = fs.fstatSync(dst).size;   // r7436 (1): where this copy began — a copy cut short is cut back to it (never a partial or torn block the next run appends again)
+      let cut = null;
+      try { const size = fs.fstatSync(src).size; for (let pos = 0; pos < size;) { const n = readExact(src, buf, Math.min(buf.length, size - pos), pos, from); fs.writeSync(dst, buf, 0, n); pos += n; } }   // r7308: the archive's copies are appended WHOLE (to the size read at the start) or it throws before its tmp is removed
+      catch (e) { cut = e; try { fs.ftruncateSync(dst, at); } catch (te) { e.cutBackFailed = (te && te.code) || String(te); } }
+      fs.fsyncSync(dst);   // ONE sync: the copy whole, or the archive as it was before it
+      if (cut) throw cut;
+    } finally { fs.closeSync(dst); }
   } finally { fs.closeSync(src); }
 }
 /** One ts range of a split pass holds the row? A row whose ts cannot be read belongs to the first range. */
@@ -364,7 +368,7 @@ function* dedupSteps(file, { step = STEP_BYTES, maxIds = MAX_IDS, archiveDir = n
         }
         fs.fsyncSync(w.fd);
         w.close();   // r797 (2): the writer is closed BEFORE the archive append — a close that now throws ends the run with the archive untouched (else the next run appended the same copies again)
-        if (arch) { arch.flush(); fs.fsyncSync(arch.fd); arch.close(); arch = null; appendFile(archFile, archTmp, step); fs.unlinkSync(archTmp); } // the differing copies are kept BEFORE the rewrite
+        if (arch) { arch.flush(); fs.fsyncSync(arch.fd); arch.close(); arch = null; appendFile(archFile, archTmp, step); try { fs.unlinkSync(archTmp); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } } // the differing copies are kept BEFORE the rewrite
         try { fs.chmodSync(tmp, st.mode & 0o777); } catch { }
         fs.renameSync(tmp, file);
         return Object.assign(res, { after: w.bytes, renamed: true, at: now() });
