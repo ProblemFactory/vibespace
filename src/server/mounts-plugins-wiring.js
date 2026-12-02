@@ -311,7 +311,7 @@ const deliveryWakeSeams = { keyOf: endedKeyOf, factsOf: (key) => resumeFactsOf(k
   // place-8: the hand-over waits for THE RESUMED SESSION's inbox (the reopen answers when only its wrapper is spawned) — the ladder's own reach
   inboxOf: require('./delivery-wake.js').inboxOfOver({ deliver: () => deliver, activeSessions }),
   // B-882d (r7847 (a)): does a session stand for this conversation now — the one start's mark is taken back ONLY when none does
-  sessionStands: (key) => { const k = String(key || ''), i = k.indexOf(':'); if (i <= 0 || !activeSessions) return true; const b = k.slice(0, i), id = k.slice(i + 1); if (!id) return true; const addr = require('../claude-lock-capture').addressableId; for (const s of activeSessions.values()) { if (!s || (s.backend || 'claude') !== b) continue; let a = null; try { a = addr(s); } catch { a = null; } if (a === id) return true; } return false; },   // the conversation a session ADDRESSES (a pending fork addresses none — the stopped list's own rule)
+  sessionStands: require('./delivery-wake.js').sessionStandsOver({ activeSessions }),   // the conversation a session ADDRESSES (a pending fork addresses none — the stopped list's own rule); r7934 (3): its ONE body, driven by its leg
   // place-8 follow-up: a start that answered after the line's bound records its own end (the record says what happened)
   noteLateWake: (cid, entry, answer) => (deliver && typeof deliver.noteLateWake === 'function' ? deliver.noteLateWake(cid, entry, answer) : false),
   // rule 3 (every wake is SEEN): the resumed session carries the line its window shows and the System panel's row repeats

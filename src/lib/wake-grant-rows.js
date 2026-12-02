@@ -89,16 +89,16 @@ export async function wakeGrantDoor(session) {
 export function waitingWords(w, fmt) {
   const n = w && Number(w.n);
   // r3299 row 7: the stash HELD — said on every stopped row (what waits is not known: never «nothing waiting»), beside a count it has
-  if (w && w.stashUnread) { const held = t('the list of messages waiting could not be read just now — VibeSpace reads it again by itself'); return n > 0 ? `${t('{n} notices are waiting for it', { n })} · ${held}` : held; }
+  if (w && w.stashUnread) { const held = t('the list of messages waiting could not be read just now — VibeSpace reads it again by itself'); return n > 0 ? `${n === 1 ? t('1 notice is waiting for it') : t('{n} notices are waiting for it', { n })} · ${held}` : held; }
   if (!n || n < 1) return '';
   const code = w.code || null;
-  if (!code) return t('{n} notices are waiting for it', { n });
-  if (code === 'limit' && w.until && typeof fmt === 'function') return t('{n} notices are waiting — not resumed: its account is at its limit until {when}', { n, when: fmt(w.until) });
-  if (code === 'readopt-pending') return t('{n} notices are waiting — they go by themselves once VibeSpace has re-adopted the conversations left running on its paired machines', { n });
+  if (!code) return n === 1 ? t('1 notice is waiting for it') : t('{n} notices are waiting for it', { n });   // r7934 (4): one notice is said as one, on every line below
+  if (code === 'limit' && w.until && typeof fmt === 'function') return n === 1 ? t('1 notice is waiting — not resumed: its account is at its limit until {when}', { when: fmt(w.until) }) : t('{n} notices are waiting — not resumed: its account is at its limit until {when}', { n, when: fmt(w.until) });
+  if (code === 'readopt-pending') return n === 1 ? t('1 notice is waiting — it goes by itself once VibeSpace has re-adopted the conversations left running on its paired machines') : t('{n} notices are waiting — they go by themselves once VibeSpace has re-adopted the conversations left running on its paired machines', { n });
   // B-882d (r7847 (f)): after the vendor's error the row's own sentence says the cause — this line says only what waits and who sends it
-  if (code === 'stopped_again' || code === 'after_error_started') return t('{n} notices are waiting — they go when you resume it', { n });
-  if (code === 'spend-held') return t('{n} notices are waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears', { n });   // B-ef83 unit 1: the gate could not judge (its record held) — the wake is OWED to that hold's lift, asked once   // the stores chain's two roads: a wake that WAITS (it goes by itself), never «not resumed»
-  return t('{n} notices are waiting — not resumed: {why}', { n, why: refusalWords(code, w) });
+  if (code === 'stopped_again' || code === 'after_error_started') return n === 1 ? t('1 notice is waiting: it goes when you resume it') : t('{n} notices are waiting — they go when you resume it', { n });   // r7934 (4): one is one
+  if (code === 'spend-held') return n === 1 ? t('1 notice is waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears') : t('{n} notices are waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears', { n });   // B-ef83 unit 1: the gate could not judge (its record held) — the wake is OWED to that hold's lift, asked once   // the stores chain's two roads: a wake that WAITS (it goes by itself), never «not resumed»
+  return n === 1 ? t('1 notice is waiting — not resumed: {why}', { why: refusalWords(code, w) }) : t('{n} notices are waiting — not resumed: {why}', { n, why: refusalWords(code, w) });
 }
 /** a refusal's code in the person's words (the ended row's «— not resumed: {why}», the resumed window's «— but …») */
 export function refusalWords(code, x = null) {   // `x` = the answer's own facts (its pool)

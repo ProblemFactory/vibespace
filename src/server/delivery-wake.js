@@ -141,7 +141,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // mark stays (a run may be live: if it ends while the hub is down, the mark is what keeps it at one start)
     const standsWhy = (r) => { if (r && r.created === true) return 'its create answered before the failure'; if (r && r.sessionId) return 'a session stands for it'; if (typeof seams.sessionStands !== 'function') return 'whether a session stands could not be asked'; try { return seams.sessionStands(key) === true ? 'a session stands for it' : null; } catch { return 'whether a session stands could not be asked'; } };
     const nothingStarted = (r) => standsWhy(r) === null;
-    const unmark = async (r = null) => { if (!once) return; if (!nothingStarted(r)) { log(`[delivery-wake] ${cid}: its start may have run (${standsWhy(r)}) — the start mark stays`); return; } let ok = false; try { ok = (await markStart(false)) === true; } catch { ok = false; } if (!ok) log(`[delivery-wake] ${cid}: its record's start mark was not written back on disk — this hub reads it unmarked; after a restart its row says «started once» (resume it yourself)`); };
+    const unmark = async (r = null) => { if (!once) return; if (!nothingStarted(r)) { log(`[delivery-wake] ${cid}: its start may have run (${standsWhy(r)}) — the start mark stays`); return; } let ok = false; try { ok = (await markStart(false)) === true; } catch { ok = false; } if (!ok) log(`[delivery-wake] ${cid}: its record's start mark was not written back on disk — this hub reads it unmarked; after a restart its row says «May have started once after the vendor's error» (only a Resume starts it)`); };
     if (once) {
       let marked = false;
       try { marked = (await markStart(true)) === true; } catch { marked = false; }
@@ -323,4 +323,25 @@ function automationVerbs({ jobs = () => null, keyNameOf = () => null, groupsOf =
   };
 }
 
-module.exports = { create, automationVerbs, inboxOfOver, sharedRegistryIds, INBOX_WAIT_MS };
+/** B-882d (r7847 (a), r7934 (3)): DOES A SESSION STAND FOR THIS CONVERSATION NOW — the wiring's ONE seam (src/server/mounts-plugins-wiring.js;
+ *  the one start's mark is taken back ONLY when none does). A key is `<backend>:<conversation id>`; a session stands when one of that
+ *  backend ADDRESSES the id (claude-lock-capture addressableId: a pending fork addresses none — the stopped list's own rule). Ids are
+ *  compared by their LAST label: a conversation id is a bare uuid, so a host-labelled spelling on either side (`<host>:<id>`) is the same
+ *  conversation — never «none stands» because a label was added. A key it cannot read answers true (the mark stays: the safe side) */
+function sessionStandsOver({ activeSessions = null, addressableId = null } = {}) {
+  const addr = addressableId || require('../claude-lock-capture.js').addressableId;
+  const bare = (x) => { const s = String(x); return s.slice(s.lastIndexOf(':') + 1); };
+  return (key) => {
+    const k = String(key || ''), i = k.indexOf(':');
+    if (i <= 0 || !activeSessions || typeof activeSessions.values !== 'function') return true;
+    const b = k.slice(0, i), id = bare(k.slice(i + 1));
+    if (!id) return true;
+    for (const s of activeSessions.values()) {
+      if (!s || (s.backend || 'claude') !== b) continue;
+      let a = null; try { a = addr(s); } catch { a = null; }
+      if (a && bare(a) === id) return true;
+    }
+    return false;
+  };
+}
+module.exports = { create, automationVerbs, inboxOfOver, sessionStandsOver, sharedRegistryIds, INBOX_WAIT_MS };

@@ -543,7 +543,9 @@ export default {
   "Show the notices": "お知らせを表示",
   "Acknowledge every finished job here that you have not looked at yet — the red count drops, nothing is deleted": "ここにある、まだ見ていない終了済みジョブをすべて既読にします — 赤い件数が減るだけで、何も削除されません",
   "{n} notices are waiting — they go by themselves once VibeSpace has re-adopted the conversations left running on its paired machines": "{n} 件の通知が待機中です——VibeSpace がペアリング済みマシンで動き続けている会話を引き継ぎ直した後、自動で届きます",
+  "1 notice is waiting — it goes by itself once VibeSpace has re-adopted the conversations left running on its paired machines": "1 件の通知が待機中です——VibeSpace がペアリング済みマシンで動き続けている会話を引き継ぎ直した後、自動で届きます", // r7934 (4): one notice (lane nl-mounts)
   "{n} notices are waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears": "{n} 件の通知が待機中です——まだ起こしていません：VibeSpace はいま利用上限を判断できません。解消されたら一度だけもう一度確認します",
+  "1 notice is waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears": "1 件の通知が待機中です——まだ起こしていません：VibeSpace はいま利用上限を判断できません。解消されたら一度だけもう一度確認します", // r7934 (4): one notice (lane nl-mounts)
   "Not woken yet — VibeSpace could not judge its spending limits just now; it asks again once that clears": "まだ起こしていません——VibeSpace はいま利用上限を判断できません。解消されたら一度だけもう一度確認します",
   "Not woken — the retry park was full; its words wait in the stash for its next turn": "まだ起こしていません——再試行の待ち行列がいっぱいでした。内容は保留箱で次のターンを待ちます",
   "Could not mark them seen": "既読にできませんでした",
@@ -16338,8 +16340,11 @@ export default {
   "Resumed {when} to deliver: {what} — allowed by the key «{by}»": "{when} に次を届けるため再開：{what} — キー「{by}」が許可しました",
   "Let a job resume its conversation after an end on purpose": "意図的に終了した会話をジョブが再開できるようにする",
   "{n} notices are waiting for it": "{n} 件の通知が待っています",
+  "1 notice is waiting for it": "1 件の通知が待っています", // r7934 (4): one notice (lane nl-mounts)
   "{n} notices are waiting — not resumed: its account is at its limit until {when}": "{n} 件の通知が待っています — 再開しませんでした：アカウントが {when} まで上限に達しています",
+  "1 notice is waiting — not resumed: its account is at its limit until {when}": "1 件の通知が待っています — 再開しませんでした：アカウントが {when} まで上限に達しています", // r7934 (4): one notice (lane nl-mounts)
   "{n} notices are waiting — not resumed: {why}": "{n} 件の通知が待っています — 再開しませんでした：{why}",
+  "1 notice is waiting — not resumed: {why}": "1 件の通知が待っています — 再開しませんでした：{why}", // r7934 (4): one notice (lane nl-mounts)
   "it was ended on purpose, and none of them may resume it": "意図的に終了されており、どれも再開を許可されていません",
   "how it ended is not known": "どのように終了したか分かりません",
   "Antigravity stopped after the vendor's error: «{error}». Resume it to continue.": "Antigravity はベンダーのエラーのあと停止しました：「{error}」。再開すれば続けられます。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
@@ -16348,6 +16353,7 @@ export default {
   "May have started once after the vendor's error; how that run ended is not known — only your Resume starts it.": "ベンダーのエラーのあと一度起動した可能性があります。その実行がどう終わったかは分かりません——起動できるのはあなたの「再開」だけです。", // B-882d (lane nl-mounts, r7847 (c))
   "it may have been started once after the vendor's error — nothing waiting starts it again; resume it yourself if it is not running": "ベンダーのエラーのあと一度起動した可能性があります——待っているメッセージで再び起動することはありません。動いていなければ自分で再開してください", // B-882d (lane nl-mounts, r7847 (c))
   "{n} notices are waiting — they go when you resume it": "{n} 件の通知が待っています——再開すると届きます", // B-882d (lane nl-mounts, r7847 (f))
+  "1 notice is waiting: it goes when you resume it": "1 件の通知が待っています——再開すると届きます", // B-882d (lane nl-mounts, r7934 (4))
   "Stopped after the vendor's error: «{error}». Resume it to continue.": "ベンダーのエラーのあと停止しました：「{error}」。再開すれば続けられます。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
   "Started {when} after the vendor's error to deliver: {what} — once; if it stops the same way again, only your Resume starts it": "{when} にベンダーのエラーのあと配信のため起動しました：{what} — 一度だけです。同じように再び停止した場合は、あなたの「再開」でのみ起動します", // B-882d (lane nl-mounts, r7552)
   "it stopped again before any turn of it ended well, after the vendor's error had stopped it — resume it yourself": "ベンダーのエラーで停止したあと、正常に終わったターンがないまま再び停止しました——ご自身で再開してください", // B-882d (lane nl-mounts, r7552)

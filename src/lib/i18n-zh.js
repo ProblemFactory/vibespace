@@ -543,7 +543,9 @@ export default {
   "Show the notices": "展开通知",
   "Acknowledge every finished job here that you have not looked at yet — the red count drops, nothing is deleted": "把这里所有已结束、你还没看过的任务标为已看——红色计数会降下来，不会删除任何东西",
   "{n} notices are waiting — they go by themselves once VibeSpace has re-adopted the conversations left running on its paired machines": "{n} 条通知在等待——VibeSpace 重新接管其配对机器上仍在运行的对话后，它们会自行送达",
+  "1 notice is waiting — it goes by itself once VibeSpace has re-adopted the conversations left running on its paired machines": "1 条通知在等待——VibeSpace 重新接管其配对机器上仍在运行的对话后，它会自行送达", // r7934 (4): one notice (lane nl-mounts)
   "{n} notices are waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears": "{n} 条通知在等待——尚未唤醒：VibeSpace 此刻无法判断其花费上限；一旦恢复会再询问一次",
+  "1 notice is waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears": "1 条通知在等待——尚未唤醒：VibeSpace 此刻无法判断其花费上限；一旦恢复会再询问一次", // r7934 (4): one notice (lane nl-mounts)
   "Not woken yet — VibeSpace could not judge its spending limits just now; it asks again once that clears": "尚未唤醒——VibeSpace 此刻无法判断其花费上限；一旦恢复会再询问一次",
   "Not woken — the retry park was full; its words wait in the stash for its next turn": "尚未唤醒——重试队列已满；它的内容在暂存区等待下一轮带到",
   "Could not mark them seen": "无法标为已看",
@@ -16339,8 +16341,11 @@ export default {
   "Resumed {when} to deliver: {what} — allowed by the key «{by}»": "{when} 为送达以下内容而恢复：{what}——由密钥「{by}」允许",
   "Let a job resume its conversation after an end on purpose": "允许后台任务在对话被有意结束后恢复它",
   "{n} notices are waiting for it": "有 {n} 条通知在等它",
+  "1 notice is waiting for it": "有 1 条通知在等它", // r7934 (4): one notice (lane nl-mounts)
   "{n} notices are waiting — not resumed: its account is at its limit until {when}": "有 {n} 条通知在等它——未恢复：其账号已到额度上限，直到 {when}",
+  "1 notice is waiting — not resumed: its account is at its limit until {when}": "有 1 条通知在等它——未恢复：其账号已到额度上限，直到 {when}", // r7934 (4): one notice (lane nl-mounts)
   "{n} notices are waiting — not resumed: {why}": "有 {n} 条通知在等它——未恢复：{why}",
+  "1 notice is waiting — not resumed: {why}": "有 1 条通知在等它——未恢复：{why}", // r7934 (4): one notice (lane nl-mounts)
   "it was ended on purpose, and none of them may resume it": "它是被有意结束的，这些内容都无权恢复它",
   "how it ended is not known": "不知道它是怎么结束的",
   "Antigravity stopped after the vendor's error: «{error}». Resume it to continue.": "Antigravity 在服务方报错后停止了：「{error}」。恢复它即可继续。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
@@ -16349,6 +16354,7 @@ export default {
   "May have started once after the vendor's error; how that run ended is not known — only your Resume starts it.": "在服务方报错后可能已启动过一次；那次运行如何结束不得而知——只有你点「恢复」才会启动它。", // B-882d (lane nl-mounts, r7847 (c))
   "it may have been started once after the vendor's error — nothing waiting starts it again; resume it yourself if it is not running": "它在服务方报错后可能已启动过一次——等着它的消息不会再启动它；如果它没在运行，请自己恢复它", // B-882d (lane nl-mounts, r7847 (c))
   "{n} notices are waiting — they go when you resume it": "有 {n} 条通知在等它——你恢复它时就会送达", // B-882d (lane nl-mounts, r7847 (f))
+  "1 notice is waiting: it goes when you resume it": "有 1 条通知在等它——你恢复它时就会送达", // B-882d (lane nl-mounts, r7934 (4))
   "Stopped after the vendor's error: «{error}». Resume it to continue.": "在服务方报错后停止：「{error}」。恢复它即可继续。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
   "Started {when} after the vendor's error to deliver: {what} — once; if it stops the same way again, only your Resume starts it": "{when}在服务方报错后为投递而启动：{what} — 仅此一次；若它再次这样停止，只有你点“恢复”才会启动它", // B-882d (lane nl-mounts, r7552)
   "it stopped again before any turn of it ended well, after the vendor's error had stopped it — resume it yourself": "它在服务方报错停止后又再次停止，期间没有一个回合正常结束——请自己恢复它", // B-882d (lane nl-mounts, r7552)

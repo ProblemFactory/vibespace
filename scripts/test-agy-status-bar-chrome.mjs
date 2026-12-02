@@ -419,7 +419,7 @@ try {
   const fill = (s, p) => String(s).replace(/\{(\w+)\}/g, (_, k) => (p[k] != null ? String(p[k]) : `{${k}}`));
   const NF = 'NOT_FOUND (code 404): Requested entity was not found.';
   const K = { notice: "Antigravity stopped after the vendor's error: «{error}». Resume it to continue.", once: "Stopped after the vendor's error: «{error}». A message waiting for it may start it once.",
-    again: "Stopped again after the vendor's error before any turn of it ended well — only your Resume starts it.", waiting: '{n} notices are waiting — they go when you resume it',
+    again: "Stopped again after the vendor's error before any turn of it ended well — only your Resume starts it.", waiting: '{n} notices are waiting — they go when you resume it', waiting1: '1 notice is waiting: it goes when you resume it',
     started: "Started {when} after the vendor's error to deliver: {what} — once; if it stops the same way again, only your Resume starts it" };
   const say = (lang, k, p = {}) => fill(lang === 'zh' ? (ZH[K[k]] || `«no zh row for ${K[k]}»`) : K[k], p);
   const findStopped = (dir) => { const out = []; const walk = (d, depth) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of es) { const f = path.join(d, e.name); if (e.isDirectory() && depth < 2) walk(f, depth + 1); else if (e.name.endsWith('.json.stopped')) out.push(f); } }; walk(dir, 0); return out; };
@@ -457,7 +457,7 @@ try {
     check(`⑦ ${lang}: REAL — the stopped row reached the page and the window's bar says its ONE sentence from the record: 「${ONCE}」`, typeof note === 'string' && note.startsWith(ONCE), note);
     await shotView(sv, `agy-after-error-${lang}.png`);
     // PLANT (said): the hub's facts after the one start and a second stop SEEN by its teardown — the row's count 2, ONE message waiting refused «stopped again»
-    const AGAIN = say(lang, 'again'), WAIT = say(lang, 'waiting', { n: 1 });   // r7847 (f): the bar's sentence says the cause once; the waiting row only what waits
+    const AGAIN = say(lang, 'again'), WAIT = say(lang, 'waiting1');   // r7847 (f): the bar's sentence says the cause once; the waiting row only what waits — r7934 (4): one notice is ONE
     const planted = await evalJs(`(() => { const v = ${viewOf(sv)}; const r = (app.sidebar._allSessions || []).find((x) => x && x.backend === 'antigravity' && x.backendSessionId === ${JSON.stringify(bsid)} && x.status === 'stopped'); if (!v || !r) return null; r.afterError = { ...(r.afterError || {}), count: 2 }; r.waiting = { n: 1, code: 'stopped_again' }; v._refreshResumeNote(); const n = v._resumeBar.querySelector('.chat-resume-note'); const w = n.querySelector('.chat-resume-waiting'); return { head: n.firstChild ? n.firstChild.nodeValue : '', wait: w ? w.textContent : null }; })()`);
     check(`⑦ ${lang}: PLANT — the wake row, drawn by the page's own bar from the hub's facts: 「${AGAIN}」 and 「${WAIT}」`, !!planted && planted.head.startsWith(AGAIN) && planted.wait === WAIT, planted);
     await shotView(sv, `agy-stopped-again-${lang}.png`);

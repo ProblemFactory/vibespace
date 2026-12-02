@@ -186,7 +186,7 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
   deleteSessionMeta, broadcastToSession, broadcastActiveSessions,
-  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { } }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam)
+  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
   const hosts = mk(getHosts);
   const dialBridge = mk(getDialBridge);
   const exitProxyRef = mk(getExitProxy); // B-92a4: a session the re-probe un-adopts ends its exit pairs + waiting asks like any ended one
@@ -484,6 +484,21 @@ async function deadFactsOf(wid) {
   try { wm = JSON.parse(raw); } catch { return { unread: 'its bytes do not parse' }; }
   return wm && typeof wm === 'object' && wm.endedAfterError && typeof wm.endedAfterError === 'object' ? { fact: wm.endedAfterError } : { missing: true };
 }
+/** r7934 (1): THE RE-PROBE's READ OF A DEAD RUN's FACTS HAS A BOUND OF ITS OWN (the boot's read rides the probe's cap): a read that never
+ *  settles (a hung data/ filesystem) is cut at DEAD_FACTS_BOUND_MS → null — that one socket stays waiting ('alive' still asked, as a
+ *  probe the cap cut), never retired on a read that did not answer, and the pass ends; every other waiting socket is settled.
+ *  ONE READ IN FLIGHT PER RUN (its reader's MUST): a read the bound cut still holds a pool thread while its file hangs — the next
+ *  pass waits on THAT read again (a late answer serves it), never a new one; so a hung data/ never takes one more thread a pass */
+const DEAD_FACTS_BOUND_MS = Number(deadFactsBoundMs) > 0 ? Number(deadFactsBoundMs) : 2000;
+const factsInFlight = new Map();   // wid → its read in flight
+async function deadFactsWithin(wid, ms = DEAD_FACTS_BOUND_MS) {
+  let read = factsInFlight.get(wid);
+  if (!read) { read = deadFactsOf(wid).finally(() => { if (factsInFlight.get(wid) === read) factsInFlight.delete(wid); }); factsInFlight.set(wid, read); }
+  let t = null;
+  try { return await Promise.race([read, new Promise((r) => { t = setTimeout(() => r(null), ms); })]); }
+  finally { clearTimeout(t); }
+}
+const factsCutSaid = new Set();   // said once per socket: a read its bound cut
 function probeSockets() {
   if (probing) return probing;
   const capMs = Number(process.env.VIBESPACE_PROBE_CAP_MS) || PROBE_CAP_MS;
@@ -1089,12 +1104,13 @@ async function reprobePass(onlyKeys = null) {
   if (!onlyKeys) {   // 1. the sockets' own questions — a groups-only pass (the boot's deferred pairs) asks none
   const own = new Set([...activeSessions.values()].map((s) => s && s.pty && s.pty.pid).filter(Boolean));
   const asks = [];
+  let factsCut = false;   // r7934 (1): once a dead run's read was cut in THIS pass, no new read starts in it (the others stay waiting — a hung data/ is the whole folder's)
   for (const [sockFile, p] of [...pendingProbes]) { // 1. is the socket alive — four at a time, like the boot's probes
     if (activeSessions.get(p.id) !== p.session) { pendingProbes.delete(sockFile); continue; } // ended or replaced meanwhile (a Terminate): nothing left to settle
     if (p.q.has('alive')) asks.push(async () => {
       const v = await ownedP(p.socketPath, true, () => { }, own, starterP);
       if (v === true) p.q.delete('alive');
-      else if (v === false && activeSessions.get(p.id) === p.session) { let dm0 = null; try { dm0 = readSessionMeta(sockFile); } catch { dm0 = null; } const f = await deadFactsOf(widOf(dm0)); if (activeSessions.get(p.id) !== p.session) return; retireDeadSocket(sockFile, p.socketPath, f); unadopt(p.id, p.session); pendingProbes.delete(sockFile); tally.dead.push(sockFile); }
+      else if (v === false && activeSessions.get(p.id) === p.session) { if (factsCut && !factsInFlight.has(p.wid)) { p.cut = true; return; } const f = await deadFactsWithin(p.wid); if (f === null) { factsCut = true; p.cut = true; if (!factsCutSaid.has(sockFile)) { factsCutSaid.add(sockFile); say(`${sockFile}: its run's own wrapper file did not answer within ${DEAD_FACTS_BOUND_MS / 1000} s — it stays waiting (asked again at the next try; never retired on a read that did not answer)`); } return; } p.cut = false; if (activeSessions.get(p.id) !== p.session) return; retireDeadSocket(sockFile, p.socketPath, f); unadopt(p.id, p.session); pendingProbes.delete(sockFile); tally.dead.push(sockFile); }
     });
   }
   const drain = async () => { for (let a; (a = asks.shift());) { try { await a(); } catch { } } };
@@ -1135,7 +1151,7 @@ async function reprobePass(onlyKeys = null) {
   for (const [sockFile, p] of [...pendingProbes]) { if (p.q.size) tally.open.push(sockFile); else { pendingProbes.delete(sockFile); tally.alive.push(sockFile); } }
   say(`re-probe ${reprobeTries}/${REPROBE_MS.length}: ${tally.alive.length} alive, ${tally.dead.length} dead (retired), ${tally.duplicate.length} duplicate (retired), ${tally.open.length} still unanswered`);
   sayDead(` (re-probe ${reprobeTries})`); // the same road as the boot's: what its dead ones became
-  if (tally.open.length && reprobeTries === REPROBE_MS.length) say(`re-probe gave up after ${reprobeTries} tries: ${tally.open.join(', ')} kept alive — a non-answer is never a kill`);
+  if (tally.open.length && reprobeTries === REPROBE_MS.length) say(`re-probe gave up after ${reprobeTries} tries: ${tally.open.map((s) => (pendingProbes.get(s) && pendingProbes.get(s).cut ? `${s} (found ended — its run's own file did not answer)` : s)).join(', ')} kept alive — a non-answer is never a kill`);
   return tally;
 }
 
@@ -1538,7 +1554,7 @@ function restoreSessions() {
     session._helperAskedAt = (meta.helperAskedAt && typeof meta.helperAskedAt === 'object') ? meta.helperAskedAt : null; // verify r3: each waiting helper ask's first-seen instant — the 60 s inbox clock survives the restart
     queue.push([id, socketPath, session]);   // B-cd4b: its pty attach in the bounded batches below (it is in the live set now)
     if (seedOf !== undefined) (inHand ? inHand.seeds : seeds).push([id, session, seedOf]);   // r6695 (8): a late survivor's seed is its own (the finish's are never taken by it)
-    if (open.size) pendingProbes.set(sockFile, { id, session, socketPath, q: open });
+    if (open.size) pendingProbes.set(sockFile, { id, session, socketPath, q: open, wid: widOf(meta) });   // wid (r7934 (2)): the dead run's facts are read by THIS id — the re-probe reads no meta on the loop for it
 
     console.log(`  ✓ Reconnected: ${session.name} (${session.cwd})`);
     yield;
@@ -1645,6 +1661,7 @@ function restoreSessions() {
   };
   const finish = () => {   // B-cd4b unit 3: after the LAST registration batch (every survivor in the live set): the attaches, the said lines, the timers
   finished = true;   // r6695 (5): a survivor registered after this takes the arms below on its own (lateArms)
+  deadFactsNow = null;   // r7934 (6): the boot's map of the dead runs' facts ends with its retires (every one ran in the batches above) — no later retire reads a past boot's answer
   drainSurvivorAttaches(attachQueue, { tRestore, tBuilt: performance.now(), regTurns });
   sayDead();
   if (pendingProbes.size) {

@@ -19,12 +19,18 @@
 //     pass-through cut (the record «not known»: the reported fault), no mark (it starts again) · ⑧ a restart's record never replaces it
 //     (RED: the old rank); a DEAD run's own fact raises the count (RED: not carried) · ⑨ the restore lists it as it is; the stopped row's
 //     sentence from its record; the chrome scene's premises, fast (the stand-in's notfound as a child; the notice through the manager)
+//  r7934 (the small commit after the small follow): ⑦ the wiring's REAL seam (sessionStandsOver) over a remote conversation whose
+//     session carries a host-labelled id, through the real start — RED: a seam that compares the ids exactly takes the mark back (a second
+//     start); the take-back that could not be written says the row's present words · ⑨ «1 notice is waiting» · ⑩ the re-probe's read of a
+//     dead run's facts has a BOUND (a FIFO nobody writes: that socket stays waiting, the pass ends — RED: no bound, the pass never ends); it
+//     reads no meta on the loop for it (RED: the read back: two); the cause said once wherever the waiting words are drawn (RED: a planted
+//     list that draws them alone); the boot's map of dead facts ends with its restore
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
@@ -194,7 +200,10 @@ console.log('⑤ the words, three surfaces, three languages; the exit rule uncha
     "Stopped after the vendor's error: «{error}». Resume it to continue.",
     "May have started once after the vendor's error; how that run ended is not known — only your Resume starts it.",
     "it may have been started once after the vendor's error — nothing waiting starts it again; resume it yourself if it is not running",
-    "{n} notices are waiting — they go when you resume it"];
+    "{n} notices are waiting — they go when you resume it", "1 notice is waiting: it goes when you resume it",
+    "1 notice is waiting for it", "1 notice is waiting — not resumed: its account is at its limit until {when}", "1 notice is waiting — not resumed: {why}",
+    "1 notice is waiting — it goes by itself once VibeSpace has re-adopted the conversations left running on its paired machines",
+    "1 notice is waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears"];
   const zh = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, ja = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
   const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
   const NW = src('src/lib/notice-words.js'), CI = src('src/lib/chat-input.js'), WG = src('src/lib/wake-grant-rows.js'), CR = src('src/lib/chat-renderers.js'), AM = src('src/acp-message-manager.js');
@@ -245,8 +254,8 @@ const factWait = async (fn, ms) => { const t0 = Date.now(); for (;;) { const v =
 
 console.log('⑦ the REAL start (src/server/delivery-wake.js) over the kept record — and a hub that was down at its second end');
 const DWS_REL = 'src/server/delivery-wake.js', DWS_SRC = fs.readFileSync(path.join(REPO, DWS_REL), 'utf8');
-const wakeOf = (DWm, h, { noSeam = false, answer = null, stands = null } = {}) => {
-  const R = { probes: 0, reopens: 0, lines: [], marks: [] };
+const wakeOf = (DWm, h, { noSeam = false, answer = null, stands = null, standsFn = null, failBack = false } = {}) => {
+  const R = { probes: 0, reopens: 0, lines: [], marks: [], logs: [] };
   const orch = DWm.create({
     resumeLine: { submit: ({ payload }) => ({ ok: true, result: Promise.resolve().then(() => payload.run()) }) },
     getStashHandover: () => ({ heldWhyOfWake: () => null, claimForWake: () => ({ ok: true, claim: 'c-1' }), releaseWake: () => { }, handOverWake: async () => ({ ok: true, delivered: 1 }) }),
@@ -255,15 +264,15 @@ const wakeOf = (DWm, h, { noSeam = false, answer = null, stands = null } = {}) =
       factsOf: async (key) => ({ ...RL.keptFacts(await h.br.keptRecordOf(key), null), goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w/proj' }),   // piece 4's REAL reader over the REAL record
       rowOf: () => ({ headless: true, resumeContinues: 'goal' }),
       reopen: async () => { R.reopens++; const r = await h.br.keptRecordOf(KEY); R.markedAtReopen = !!(r && r.meta.afterError && r.meta.afterError.startedAt); return answer || { ok: true, sessionId: 'w-1' }; },
-      ...(stands === null ? {} : { sessionStands: () => stands }),
+      ...(standsFn ? { sessionStands: standsFn } : stands === null ? {} : { sessionStands: () => stands }),   // standsFn: the wiring's REAL seam (r7934 (3))
       inboxOf: () => ({ open: true }),
       noteResumed: (sid, line) => { R.lines.push(line); },
-      ...(noSeam ? {} : { markAfterErrorStart: (k, on) => { R.marks.push(on); return h.br.markAfterErrorStart(k, on); } }),   // the wiring's seam over THIS instance — none: the module's own door (production)
+      ...(noSeam ? {} : { markAfterErrorStart: (k, on) => { R.marks.push(on); return on === false && failBack ? false : h.br.markAfterErrorStart(k, on); } }),   // failBack: a take-back that is not written   // the wiring's seam over THIS instance — none: the module's own door (production)
     },
     spendGuard: { authorize: () => { R.probes++; return { ok: true }; } },
     identityOf: () => ({ key: 'slot-1', name: 'Personal' }),
     quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'k-1',
-    sleep: () => Promise.resolve(), log: () => { },
+    sleep: () => Promise.resolve(), log: (m) => { R.logs.push(String(m)); },
   });
   const wake = () => quietly(() => orch.onEndedWake(CID, { metas: [{ kind: 'peer' }], producers: ['groups'], fromName: 'lane-a', spendReason: 'peer-wake' }));
   return { R, wake };
@@ -297,10 +306,10 @@ const wakeOf = (DWm, h, { noSeam = false, answer = null, stands = null } = {}) =
   ok(m.first.outcome === 'delivered' && m.second.outcome === 'delivered' && m.second.reopens === 1, 'RED (a server copy that marks nothing): after the hub that was down, the SAME record starts it again — a second billed start', { first: m.first.outcome, second: m.second });
   // r7847 (a): THE MARK IS TAKEN BACK ONLY WHEN NOTHING STARTED — a reopen that failed AFTER its create answered («created» seen), or with a
   // session standing for the conversation, keeps it; a failure with neither takes it back (the one start not spent)
-  const backOf = async (DWm, tag, answer, stands) => {
+  const backOf = async (DWm, tag, answer, stands, standsFn = null) => {
     const d = path.join(DIR, tag); const h1 = hub(require(path.join(REPO, BR_REL)), d);
     await exitOnce(h1, sessionOf());
-    const w1 = wakeOf(DWm, h1, { answer, stands }), first = await w1.wake();
+    const w1 = wakeOf(DWm, h1, { answer, stands, standsFn }), first = await w1.wake();
     const rec = await h1.br.keptRecordOf(KEY);
     const h2 = hub(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), d);   // the hub that was down when that run ended
     const w2 = wakeOf(DWm, h2), second = await w2.wake();
@@ -315,6 +324,35 @@ const wakeOf = (DWm, h, { noSeam = false, answer = null, stands = null } = {}) =
   const ANYBACK = MUT.load(DWS_REL, anchored(DWS_SRC, '    const nothingStarted = (r) => standsWhy(r) === null;', '    const nothingStarted = () => true;', 'take back on any failure'), 'anyback');
   const kr = await backOf(ANYBACK, 'seven-back-red', CREATED, false);
   ok(!kr.marked && kr.second === 'delivered' && kr.reopens2 === 1, 'RED (a copy that takes the mark back on any failure): a run whose create answered has no mark — the hub that was down starts it a second time', kr);
+  // r7934 (3): THE WIRING's REAL SEAM — src/server/mounts-plugins-wiring.js's sessionStands IS src/server/delivery-wake.js sessionStandsOver over
+  // its live sessions — over a REMOTE conversation whose live session carries a host-labelled id, through the REAL start: a failed reopen
+  // while it stands keeps the mark (the next hub starts nothing); none standing takes it back — RED: a seam that compares the ids exactly
+  // reads «none stands», the mark is taken back: a second start by itself
+  const WIRE = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+  const DWreal = require(path.join(REPO, DWS_REL));
+  const LABELLED = `h200:${CID}`;
+  const remoteOf = (id) => new Map([['s-remote', { backend: 'antigravity', backendSessionId: id, host: 'h200', mode: 'chat', socketPath: '/nope' }]]);
+  const seamOf = (DWx, m) => DWx.sessionStandsOver({ activeSessions: m });
+  const sa = { plain: seamOf(DWreal, remoteOf(CID))(KEY), keyLabelled: seamOf(DWreal, remoteOf(CID))(`antigravity:${LABELLED}`), idLabelled: seamOf(DWreal, remoteOf(LABELLED))(KEY),
+    none: seamOf(DWreal, new Map())(KEY), otherHarness: seamOf(DWreal, new Map([['s-c', { backend: 'claude', claudeSessionId: CID }]]))(KEY), unreadKey: seamOf(DWreal, new Map())('nokey') };
+  ok(WIRE.split('sessionStands:').length === 2 && WIRE.includes("  sessionStands: require('./delivery-wake.js').sessionStandsOver({ activeSessions }),") && sa.plain && sa.keyLabelled && sa.idLabelled && !sa.none && !sa.otherHarness && sa.unreadKey,
+    'r7934 (3): the wiring\'s sessionStands IS the one body (sessionStandsOver over its live sessions) — a remote conversation\'s session stands under its plain key, a host-labelled key, and a host-labelled id of its own; none stands with no session or another harness\'s; a key it cannot read keeps the mark', sa);
+  const kl = await backOf(DWreal, 'seven-back-seam', { ok: false, why: 'no' }, null, seamOf(DWreal, remoteOf(LABELLED)));
+  const k0 = await backOf(DWreal, 'seven-back-seam-none', { ok: false, why: 'no' }, null, seamOf(DWreal, new Map()));
+  ok(kl.marked && kl.second === 'after_error_started' && kl.reopens2 === 0 && !k0.marked && k0.second === 'delivered',
+    'through the REAL start with the REAL seam: a failed reopen while the remote conversation\'s session stands (its id host-labelled) keeps the mark — the next hub starts nothing; with none standing the mark is taken back', { kl, k0 });
+  const EXACT = MUT.load(DWS_REL, anchored(anchored(DWS_SRC, '    const b = k.slice(0, i), id = bare(k.slice(i + 1));', '    const b = k.slice(0, i), id = k.slice(i + 1);', 'the id read whole'), '      if (a && bare(a) === id) return true;', '      if (a === id) return true;', 'the ids compared exactly'), 'exactseam');
+  const kx = await backOf(DWreal, 'seven-back-seam-red', { ok: false, why: 'no' }, null, seamOf(EXACT, remoteOf(LABELLED)));
+  ok(!kx.marked && kx.second === 'delivered' && kx.reopens2 === 1, 'RED (a seam that compares the ids exactly — the small follow\'s): the host-labelled session reads «none stands», the mark is taken back and the hub that was down starts it a SECOND time by itself', kx);
+  // r7934 (6): a take-back that could not be written says the row's PRESENT words (that record reads unmarked on this hub, marked after a restart)
+  const dl = path.join(DIR, 'seven-back-log'), hl = hub(require(path.join(REPO, BR_REL)), dl);
+  await exitOnce(hl, sessionOf());
+  const wl = wakeOf(DWreal, hl, { answer: { ok: false, why: 'no' }, standsFn: seamOf(DWreal, new Map()), failBack: true });
+  await wl.wake();
+  const tl = wl.R.logs.find((l) => l.includes('start mark was not written back')) || null;
+  const SWsrc7 = fs.readFileSync(path.join(REPO, 'src/lib/stopped-why.js'), 'utf8');
+  ok(!!tl && tl.includes('«May have started once after the vendor\'s error»') && !tl.includes('«started once»') && SWsrc7.includes("May have started once after the vendor\\'s error; how that run ended is not known"),
+    'r7934 (6): the take-back that was not written back says what the row says after a restart — «May have started once after the vendor\'s error» (the row\'s own sentence), never the old «started once»', { tl });
   // the follow's own MUST: «NOT KNOWN» REACHES THE WAKE ROAD — a dead run's record whose facts could not be read, through piece 4's REAL
   // reader (keptFacts) and the REAL start: refused «not known», nothing reopened — RED: the start's meta without the field (a restart's rule)
   const unreadOf = async (DWm, tag) => {
@@ -443,8 +481,11 @@ console.log('⑨ the restore lists it as it is; the row\'s sentence; the chrome 
     'r7701 (3) / r7847 (c): the stopped row and the resume bar say ONE sentence for this reason, from the record — a first stop: a waiting message may start it once; marked (its start may never have run, its end not seen): «may have started once», only your Resume; stopped again: only your Resume; no count: no promise', { one, marked, two, none });
   const WGm = await import(pathToFileURL(path.join(REPO, 'src/lib/wake-grant-rows.js')).href);
   const w2 = WGm.waitingWords({ n: 1, code: 'stopped_again' }, null), wm = WGm.waitingWords({ n: 2, code: 'after_error_started' }, null), wo = WGm.waitingWords({ n: 1, code: 'spend' }, null);
-  ok(w2 === '1 notices are waiting — they go when you resume it' && wm === '2 notices are waiting — they go when you resume it' && !/vendor|stopped again/.test(w2 + wm) && /not resumed/.test(wo),
-    'r7847 (f): at the second end the waiting row says only what waits and who sends it — the bar\'s own sentence says the cause once (another refusal keeps its «not resumed: …»)', { w2, wm, wo });
+  ok(w2 === '1 notice is waiting: it goes when you resume it' && wm === '2 notices are waiting — they go when you resume it' && !/vendor|stopped again/.test(w2 + wm) && /not resumed/.test(wo),
+    'r7847 (f) / r7934 (4): at the second end the waiting row says only what waits and who sends it — one notice is ONE («1 notice is waiting: it goes when you resume it»); the bar\'s own sentence says the cause once (another refusal keeps its «not resumed: …»)', { w2, wm, wo });
+  const ones = [{ n: 1 }, { n: 1, code: 'readopt-pending' }, { n: 1, code: 'spend-held' }, { n: 1, code: 'spend' }, { n: 1, stashUnread: true }, { n: 1, code: 'limit', until: 1 }].map((w) => WGm.waitingWords(w, () => 'soon'));
+  ok(ones.every((x) => /^1 notice is waiting\b/.test(x)) && WGm.waitingWords({ n: 2 }, null) === '2 notices are waiting for it' && WGm.waitingWords({ n: 3, code: 'spend' }, null).startsWith('3 notices are waiting — not resumed'),
+    'r7934 (4), on every waiting line (its fresh read\'s find): one notice is said as one — no code, a limit, the re-adoption, the spend hold, a refusal, a held list; two or more stay plural', ones);
   // the chrome scene's premises (r7403 (2)): the stand-in's `notfound` as a short child — its stderr line, its result, its own exit 3
   const FX = path.join(REPO, 'scripts/fixtures/antigravity-agy');
   const kid = await new Promise((res) => {
@@ -462,6 +503,122 @@ console.log('⑨ the restore lists it as it is; the row\'s sentence; the chrome 
   const msgs = new AcpMessageManager('x').convertHistory([{ ts: 1, type: 'acp', kind: 'notice', level: 'error', text: 'Antigravity stopped after the vendor\'s error («x»). Resume it to continue.', noticeKind: 'agent-exited-after-error', afterError: { error: ERR.error, code: 3 } }]);
   const nm = msgs.find((x) => x && x.noticeKind === 'agent-exited-after-error') || null;
   ok(!!nm && !!nm.content[0].afterError && /NOT_FOUND/.test(nm.content[0].afterError.error) && nm.content[0].afterError.code === '3', 'the wrapper\'s notice record, through the hub\'s own message manager: the kind and the afterError facts the page draws (the field the chrome scene reads)', nm && nm.content[0]);
+}
+
+console.log('⑩ r7934: the re-probe\'s read has a bound and reads no meta on the loop; the cause said once where the waiting words are drawn; the map ends');
+{
+  // (1) + (2): a socket the boot's probe could not answer (pgrep's own fault, 3) is adopted WAITING; at the re-probe it is DEAD (fuser 1, pgrep
+  // 1). Its run's own wrapper file: a FIFO nobody writes (a read that never settles — a hung data/ filesystem), or the file of that end
+  const BIN_U = path.join(DIR, 'ten-bin-u'), BIN_D = path.join(DIR, 'ten-bin-d');
+  for (const [dir, pg] of [[BIN_U, 3], [BIN_D, 1]]) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'fuser'), '#!/bin/sh\nexit 1\n', { mode: 0o755 }); fs.writeFileSync(path.join(dir, 'pgrep'), `#!/bin/sh\nexit ${pg}\n`, { mode: 0o755 }); }
+  const BOUND = 300;   // the hub's bound is 2 s; create's deadFactsBoundMs (a suite's seam, as retireWaitMs) — the same road, a shorter wait
+  const waitingOver = async (BRm, tag, { fifo = true } = {}) => {
+    const d = path.join(DIR, tag);
+    for (const x of ['meta', 'buffers', 'sockets']) fs.mkdirSync(path.join(d, x), { recursive: true });
+    const sock = `cw-97${++seq}-1793900000000`, wid = 'sess-' + sock.slice(3);
+    fs.writeFileSync(path.join(d, 'sockets', sock), '');
+    fs.writeFileSync(path.join(d, 'meta', sock + '.json'), JSON.stringify({ webuiSessionId: wid, createdAt: 1793900000000, name: 'nf', cwd: '/w/proj', backend: 'antigravity', mode: 'chat', backendSessionId: CID }));
+    fs.writeFileSync(path.join(d, 'buffers', wid + '.json'), JSON.stringify({ mode: 'chat' }));   // its wrapper's side file, as a live run's (the restore reads it)
+    let reads = 0;
+    const metaOf = (s0) => { if (s0 === sock) reads++; try { return JSON.parse(fs.readFileSync(path.join(d, 'meta', s0 + '.json'), 'utf8')); } catch { return {}; } };
+    const A = BRm.create({ rootDir: d, PORT: 0, BUFFERS_DIR: path.join(d, 'buffers'), META_DIR: path.join(d, 'meta'), SOCKETS_DIR: path.join(d, 'sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
+      activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { }, readSessionMeta: metaOf,
+      writeSessionMeta: (s0, m) => fs.writeFileSync(path.join(d, 'meta', s0 + '.json'), JSON.stringify(m)), deleteSessionMeta: (s0) => { try { fs.unlinkSync(path.join(d, 'meta', s0 + '.json')); } catch { } },
+      broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { }, deadFactsBoundMs: BOUND });
+    const p0 = process.env.PATH; process.env.PATH = BIN_U + ':' + p0;
+    try { await quietly(async () => { await A.probeSockets(); await A.restoreSessions(); }); } finally { process.env.PATH = p0; }
+    const waiting = (A.probePending().get(sock) || []).includes('alive');
+    const wf = path.join(d, 'buffers', wid + '.json');   // planted AFTER the restore (its own read of the side file ran then)
+    let planted = false;
+    fs.unlinkSync(wf);
+    if (fifo) { const mk = spawnSync('mkfifo', [wf]); planted = mk.status === 0 && fs.statSync(wf).isFIFO(); }
+    else { fs.writeFileSync(wf, JSON.stringify({ childExitCode: 3, endedAfterError: { ...ERR } })); planted = true; }
+    // a writer opens and closes: every read blocked in its open ends (EOF); asked until no reader is left (a read still queued for a
+    // pool thread reaches its open later), bounded — → how many times a reader was there
+    const release = async () => { let n = 0, none = 0; const t0 = Date.now(); while (Date.now() - t0 < 3000 && (n === 0 || none < 4)) { try { fs.closeSync(fs.openSync(wf, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK)); n++; none = 0; } catch { none++; } await new Promise((res) => setTimeout(res, 25)); } return n; };
+    return { A, sock, waiting, planted, reads: () => reads, release, metaThere: () => fs.existsSync(path.join(d, 'meta', sock + '.json')) };
+  };
+  const lg = async (fn) => { const lines = [], l = console.log, w = console.warn; console.log = (...a) => lines.push(a.join(' ')); console.warn = (...a) => lines.push(a.join(' ')); try { return { r: await fn(), lines }; } finally { console.log = l; console.warn = w; } };
+  const g = await waitingOver(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), 'ten-bound');
+  const NOBOUND = MUT.load(BR_REL, anchored(BR_SRC, 'const f = await deadFactsWithin(p.wid);', 'const f = await deadFactsOf(p.wid);', 'the read with no bound'), 'nobound');
+  const r = await waitingOver(NOBOUND, 'ten-bound-red');
+  ok(g.waiting && g.planted && r.waiting && r.planted, 'the scene formed: each socket adopted WAITING by the boot (its probe unanswered), then its run\'s own wrapper file a FIFO nobody writes', { g: [g.waiting, g.planted], r: [r.waiting, r.planted] });
+  const p0 = process.env.PATH; process.env.PATH = BIN_D + ':' + p0;
+  let run = null;
+  try {
+    run = await lg(async () => {
+      const t0 = Date.now(), gp = g.A.reprobePending(), rp = r.A.reprobePending();
+      let rDone = false; rp.then(() => { rDone = true; }, () => { rDone = true; });
+      const gT = await Promise.race([gp, new Promise((res) => setTimeout(() => res(null), 10000))]);
+      const gMs = Date.now() - t0;
+      await new Promise((res) => setTimeout(res, 2 * BOUND));   // the red has had the green's whole wait and two bounds more
+      const redHung = !rDone;
+      const relG = await g.release(), relR = await r.release();
+      const rT = await Promise.race([rp, new Promise((res) => setTimeout(() => res(null), 10000))]);
+      return { gT, gMs, redHung, rT, relG, relR };
+    });
+  } finally { process.env.PATH = p0; }
+  const { gT, gMs, redHung, rT, relG, relR } = run.r;
+  ok(relG >= 1 && relR >= 1, 'the scene ended: each hung read was released (a writer opened its FIFO)', { relG, relR });
+  const cutLine = run.lines.find((l) => l.includes(`${g.sock}: its run's own wrapper file did not answer within`)) || null;
+  ok(!!gT && gT.open.includes(g.sock) && !gT.dead.includes(g.sock) && (g.A.probePending().get(g.sock) || []).includes('alive') && g.metaThere() && !!cutLine,
+    'r7934 (1): the re-probe found it dead and its run\'s own file did not answer — the read is CUT at its bound: the pass ENDS, that socket stays waiting (alive asked again, nothing retired), said once', { gMs, open: gT && gT.open, dead: gT && gT.dead, cutLine });
+  ok(redHung && !!rT && rT.dead.includes(r.sock), 'RED (a copy whose read has no bound): the pass did not end while the read hung — every other waiting socket waits with it; it ended only once the FIFO was written', { redHung, dead: rT && rT.dead });
+  // its reader's MUST: ONE READ IN FLIGHT PER RUN — a read its bound cut still holds a pool thread while the file hangs; the NEXT pass
+  // waits on that read again, never starts one more (a hung data/ never takes one more thread a pass) — RED: a new read each pass
+  const twoPasses = async (BRm, tag) => {
+    const o = await waitingOver(BRm, tag);
+    const RF = fs.promises.readFile; let reads = 0;
+    fs.promises.readFile = function (f, ...a) { if (String(f).endsWith(`${'sess-' + o.sock.slice(3)}.json`)) reads++; return RF.call(this, f, ...a); };
+    const q0 = process.env.PATH; process.env.PATH = BIN_D + ':' + q0;
+    let t1 = null, t2 = null, rel = 0;
+    try { t1 = await quietly(() => o.A.reprobePending()); t2 = await quietly(() => o.A.reprobePending()); }
+    finally { fs.promises.readFile = RF; process.env.PATH = q0; rel = await o.release(); }
+    return { formed: o.waiting && o.planted, reads, open: !!t1 && !!t2 && t1.open.includes(o.sock) && t2.open.includes(o.sock), rel };
+  };
+  const p1 = await twoPasses(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), 'ten-flight');
+  const NOFLIGHT = MUT.load(BR_REL, anchored(BR_SRC, '  let read = factsInFlight.get(wid);', '  let read = null;', 'a new read each pass'), 'noflight');
+  const p2 = await twoPasses(NOFLIGHT, 'ten-flight-red');
+  ok(p1.formed && p1.open && p1.reads === 1 && p1.rel >= 1, 'r7934 (1), its reader\'s MUST: two passes over the same hung file start ONE read — the second waits on the first (cut again at its bound; the socket still waiting)', p1);
+  ok(p2.open && p2.reads === 2, 'RED (a copy that starts a new read each pass): two reads of one hung file — one more pool thread held a pass, until the hub\'s pool is gone', p2);
+  const readsOf = async (BRm, tag) => {
+    const o = await waitingOver(BRm, tag, { fifo: false });
+    const q0 = process.env.PATH; process.env.PATH = BIN_D + ':' + q0;
+    let t = null; const r0 = o.reads();
+    try { t = await quietly(() => o.A.reprobePending()); await quietly(() => o.A.stoppedSettled()); } finally { process.env.PATH = q0; }
+    const rec = await quietly(() => o.A.keptRecordOf(KEY));
+    return { formed: o.waiting, dead: !!t && t.dead.includes(o.sock), reads: o.reads() - r0, reason: rec && rec.meta.stopReason, count: rec && rec.meta.afterError ? rec.meta.afterError.count : null };
+  };
+  const m1 = await readsOf(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), 'ten-reads');
+  const READBACK = MUT.load(BR_REL, anchored(BR_SRC, 'const f = await deadFactsWithin(p.wid);', 'let dm0 = null; try { dm0 = readSessionMeta(sockFile); } catch { dm0 = null; } const f = await deadFactsWithin(widOf(dm0));', 'the meta read again on the loop'), 'readback');
+  const m2 = await readsOf(READBACK, 'ten-reads-red');
+  ok(m1.formed && m1.dead && m1.reads === 1 && m1.reason === 'exited-after-error' && m1.count === 1,
+    'r7934 (2): the re-probe\'s dead road reads the run\'s facts by the id the restore already held — ONE synchronous meta read for the dead socket (the retire\'s own, as in the release); its record is one of that end', m1);
+  ok(m2.dead && m2.reads === 2, 'RED (the small follow\'s form: the meta read again before the facts): two synchronous reads on the loop for one dead socket', m2);
+  // (5) THE CAUSE IS SAID ONCE WHERE THE WAITING WORDS ARE DRAWN: every page module that draws them (src/lib — waitingWords / endedWaitLine of
+  // wake-grant-rows.js) draws the row's own sentence beside them (stoppedWhyOf / stoppedWhyFor, within the six lines above); the job's journal
+  // and the sender's refusal carry the hub's why, which names the cause
+  const LIBDIR = path.join(REPO, 'src/lib');
+  const libFiles = fs.readdirSync(LIBDIR).filter((f) => f.endsWith('.js') && f !== 'wake-grant-rows.js').map((f) => [f, fs.readFileSync(path.join(LIBDIR, f), 'utf8')]);
+  const drawers = (files) => {
+    const out = [];
+    for (const [f, txt] of files) {
+      if (!txt.includes("from './wake-grant-rows.js'")) continue;
+      const L = txt.split('\n');
+      L.forEach((line, i) => { if (/\b(waitingWords|endedWaitLine)\(/.test(line) && !/^\s*import\b/.test(line)) out.push({ f, line: i + 1, paired: L.slice(Math.max(0, i - 6), i + 1).some((x) => /\bstoppedWhy(Of|For)\(/.test(x)) }); });
+    }
+    return out;
+  };
+  const dr = drawers(libFiles);
+  const pl = drawers([...libFiles, ['planted-list.js', "import { waitingWords } from './wake-grant-rows.js';\nexport const rowLine = (s) => waitingWords(s.waiting, null);\n"]]);
+  const twoWhy = D.endedRule(D.endedHow({ stopReason: 'exited-after-error', afterError: { count: 2, error: ERR.error } })).why;
+  const startedWhy = D.endedRule(D.endedHow({ stopReason: 'exited-after-error', afterError: { count: 1, startedAt: 1, error: ERR.error } })).why;
+  const JOBS = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
+  ok(dr.length === 3 && dr.every((x) => x.paired) && [...new Set(dr.map((x) => x.f))].sort().join() === 'chat-view.js,session-card.js' && pl.length === 4 && pl.filter((x) => !x.paired).map((x) => x.f).join() === 'planted-list.js'
+    && /vendor's error/.test(twoWhy) && /vendor's error/.test(startedWhy) && JOBS.includes('its owner is ended and was not resumed: ${extra.why'),
+    'r7934 (5): the waiting words are drawn in THREE places, each beside the row\'s own sentence (the sidebar card; the ended window\'s bar, drawn and refreshed) — the cause said there once; the job\'s journal and the sender\'s refusal carry the hub\'s why, which names it — RED: a planted list drawing the words alone is named', { dr, twoWhy, startedWhy });
+  // (6) the boot's map of the dead runs' facts: set by the restore, cleared at its end
+  ok(BR_SRC.split('deadFactsNow = ').length - 1 === 3 && BR_SRC.includes('the said lines, the timers\n  deadFactsNow = null;'), 'r7934 (6), hygiene: the boot\'s map of the dead runs\' facts is set by its restore and cleared at the restore\'s end (finish) — no retire reads it after its boot (today none would: the re-probe hands its own facts)');
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);
