@@ -1997,6 +1997,7 @@ console.log('\n§2o a picture is of the page in front: every script that opens a
     // r1354 (lane bl-tests-e): the scripts THE PAGE FACTORY names, each read (three readers + by hand, 2026-11-21) — front
     'scripts/dbg-comm-surfaces.mjs': ['front', "a debugging script, not a suite: each pass opens ONE page (newPage) and closes it (/json/close) before the next pass opens its own; its window.open records and opens nothing", "const close = async () => { try { await fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t.id}`); }"],
     'scripts/test-agent-window-chrome.mjs': ['front', OWN_WINDOW, "send('Target.createTarget', { url: 'about:blank', newWindow: true })"],
+    'scripts/test-agy-pool-pages-chrome.mjs': ['front', OWN_WINDOW, "send('Target.createTarget', { url: 'about:blank', newWindow: true })"],
     'scripts/test-attention-policy-ui.mjs': ['front', "every shot is of the newest /json/new page: d's shots come before ph opens; ph, sp, each loop's p and sb are shot before the next page opens", "const ph = await page(390, 844, 'w=100%25');"],
     'scripts/test-auto-resume-bulk-chrome.mjs': ['front', OWN_WINDOW, "send('Target.createTarget', { url: 'about:blank', newWindow: true })"],
     'scripts/test-channel-api-chrome.mjs': ['front', "p1 is shot before the next newPage() opens; p3, p9, p10 and pH are each shot before a later page opens", "await p1.shot('api-dialog-zh.png'"],   // B-1747 (r3179): the anchor reads the same before and after the guard tool's wrap
