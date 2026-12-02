@@ -76,7 +76,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stampScratchRun } from './scratch-run.mjs';
-import { withoutVendorKeys, daemonNamed } from './scratch.mjs';
+import { withoutVendorKeys, daemonNamed, insideRoot as insideRootOf, cwdTarget } from './scratch.mjs';   // r8010: the ONE tie rule lives in scratch.mjs, beside daemonNamed
 import { signalRoad, graceOnRoad } from './lib/ends-by-identity.mjs';   // r7620 (5): ONE deadline on a signal's road, shared by every graced end
 const require = createRequire(import.meta.url);
 const { FIXTURE_CWD_PREFIX, TMP_ROOTS } = require('../src/fixture-guard.js');
@@ -231,7 +231,7 @@ const commOf = (pid, procRoot) => { try { return fs.readFileSync(`${procRoot}/${
 /** Inside `r` on RESOLVED paths: the value as written AND what it resolves to both lie in `r` — a link out of the root is not
  *  inside, a link into it does not make an outsider an insider; a missing name is resolved through its existing ancestors. (The
  *  resolution runs only for a value already written inside the root — never a stat of an outside path.) */
-const insideRoot = (v, r) => { if (!v || !path.isAbsolute(v)) return false; const lex = path.resolve(v); return isIn(lex, r) && isIn(real(lex), r); };
+const insideRoot = (v, r) => insideRootOf(v, r);   // r8010: by path segments, through no link — the ONE rule (scratch.mjs insideRoot), shared with scratch.mjs
 
 /** THE ROOTED JUDGEMENT of one pid → { via: 'home' | 'daemon-root' | null, near: 'cwd' | 'argv' | null }. SELECTED (via) only by
  *  its READABLE environ: the HOME inside the root, else a daemon root inside the root — values the helper handed out. A cwd or an
@@ -271,7 +271,7 @@ export function recordKin(r, hubPid, procRoot = '/proc') {
 /** r7706: is `pid` NEAR the root — its cwd or an argv path in it (the facts the judgement says as «near»)? → 'cwd' | 'argv' | null.
  *  No environ read. */
 function nearOf(pid, r, procRoot = '/proc') {
-  try { if (insideRoot(fs.readlinkSync(`${procRoot}/${pid}/cwd`).replace(/ \(deleted\)$/, ''), r)) return 'cwd'; } catch { /* unreadable */ }
+  try { if (insideRoot(cwdTarget(fs.readlinkSync(`${procRoot}/${pid}/cwd`)), r)) return 'cwd'; } catch { /* unreadable */ }
   try { const toks = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0'); return toks.some((t) => insideRoot(t, r) || (t.includes('=') && insideRoot(t.slice(t.indexOf('=') + 1), r))) ? 'argv' : null; } catch { return null; }
 }
 /** r7711 (主开发's word): THE SESSION KEEPER of this root — a dtach master (its command dtach) whose arguments name a socket under the
@@ -285,7 +285,7 @@ function sessionKeeperOf(pid, r, procRoot = '/proc') {
 /** r7906: THE DEVICE DAEMON's TIE to the root that needs NO environment — its working folder (the kernel's link) or its script (the
  *  word at the script's position) inside the root, by path segments. With the daemon's SHAPE (daemonNamed) it selects; nothing opened. */
 function daemonTiedTo(pid, r, procRoot = '/proc') {
-  try { if (insideRoot(fs.readlinkSync(`${procRoot}/${pid}/cwd`).replace(/ \(deleted\)$/, ''), r)) return true; } catch { /* unreadable */ }
+  try { if (insideRoot(cwdTarget(fs.readlinkSync(`${procRoot}/${pid}/cwd`)), r)) return true; } catch { /* unreadable */ }
   try { const a = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean); return a.length > 1 && insideRoot(a[1], r); } catch { return false; }
 }
 /** r7706 (1): THIS RUN's own start, in the stat file's clock, less hub-boot's 2-tick margin. r7906: null when unreadable — the
@@ -332,7 +332,9 @@ export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, 
     // environment it was handed; r7906: the device daemon by its SHAPE and a tie needing no environment (its working folder or its
     // script in the root), nothing opened; EVERY OTHER near process is said as near and left — its environment never opened
     const nr = nearOf(pid, r, procRoot);
-    const j = nr && sessionKeeperOf(pid, r, procRoot) ? { via: 'session-socket', near: null } : leadsHere(f.ppid) || kin.has(`${pid}:${st0}`) ? rootedVia(pid, r, procRoot) : daemonNamed(pid, procRoot) && daemonTiedTo(pid, r, procRoot) ? { via: 'daemon-shape', near: null } : { via: null, near: nr || (daemonNamed(pid, procRoot) ? 'daemon' : null), opened: false };
+    const keeper = !!nr && sessionKeeperOf(pid, r, procRoot), own = leadsHere(f.ppid) || kin.has(`${pid}:${st0}`);
+    const dn = !keeper && !own && daemonNamed(pid, procRoot);   // r8010 (3): the daemon's shape asked ONCE a process
+    const j = keeper ? { via: 'session-socket', near: null } : own ? rootedVia(pid, r, procRoot) : dn && daemonTiedTo(pid, r, procRoot) ? { via: 'daemon-shape', near: null } : { via: null, near: nr || (dn ? 'daemon' : null), opened: false };
     if (!j.via && !j.near) continue;
     if (starttimeOf(pid, procRoot) !== st0) continue;   // the judgement read another process than the start time did
     if (j.via) { out.push({ pid, starttime: st0, via: j.via }); chosen.add(pid); }

@@ -1495,6 +1495,26 @@ export function freeDisplay(seed, { exists = (p) => fs.existsSync(p) } = {}) {
 function rootedEndJudge(end) {
   try { return require('../src/proc-identity.js'); } catch (e) { process.stderr.write(`scratch: ${end}(): src/proc-identity.js could not be loaded (${e && e.message}) — NOTHING was signalled; this root's processes are left running\n`); throw e; }
 }
+// THE ONE TIE RULE of the two shared rooted enders (this file and scripts/hub-boot.mjs, which imports it from here as it imports
+// daemonNamed; 主开发 r8010): a word lies inside a root BY PATH SEGMENTS, THROUGH NO LINK — its lexical path (dot-dot segments
+// resolved) AND its real path (every link followed) both inside the root's real path. A word that leads out of the root by dot-dot,
+// or through a link in the root that points out of it, is NOT inside. Here, never a file of its own: a tree copied without it would
+// not load scratch.mjs (test-home-verdict's and the gate's stub trees copy this file by name).
+/** A path's REAL spelling: every link followed; a part that is not there is kept as written, under its parent's real spelling. */
+export const realOf = (p) => { const r = path.resolve(String(p)); try { return fs.realpathSync(r); } catch { const d = path.dirname(r); return d === r ? r : path.join(realOf(d), path.basename(r)); } };
+
+/** Is `p` the folder `dir` or inside it, by whole path segments (never a string prefix of a longer name)? */
+export const isIn = (p, dir) => p === dir || p.startsWith(dir === '/' ? '/' : dir + '/');
+
+/** Is the word `v` (an absolute path) inside the root whose REAL path is `rootReal`? By path segments, through no link. */
+export function insideRoot(v, rootReal) {
+  if (!v || !path.isAbsolute(String(v))) return false;
+  const lex = path.resolve(String(v));
+  return isIn(lex, rootReal) && isIn(realOf(lex), rootReal);
+}
+
+/** The kernel's link of a working folder reads «<path> (deleted)» once that folder is gone: both enders read past it the same way. */
+export const cwdTarget = (link) => String(link == null ? '' : link).replace(/ \(deleted\)$/, '');
 /** r7706 (THE BOX's LAW — a suite opens the environment of nothing it did not make): THE ROOTED LISTING, PURE over `procRoot` (a
  *  stand-in table in the legs — it signals nothing). → the identities rooted in `r`. (1) NOTHING BORN BEFORE `since` IS JUDGED AT
  *  ALL — its start (stat field 22) is all that is read of it; (2) among those born since, of a process whose parents lead back to
@@ -1512,7 +1532,8 @@ function rootedEndJudge(end) {
  *  the folder and the command line alone placing): the legs' red control only. `read` = the legs' counting seam. */
 export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, since = 0, read = fs.readFileSync, placed = new Set(), names = null, skip = null, narrow = true, PI = null, near = null, kin = null } = {}) {
   const r = path.resolve(String(root || ''));
-  const under = (x) => { const v = String(x || ''); return v === r || v.startsWith(r + '/'); };
+  const rr = realOf(r);   // r8010: the root's real path
+  const under = (x) => insideRoot(x, rr);   // r8010: THE ONE TIE RULE (insideRoot, below) — by path segments, through no link
   const J = PI || rootedEndJudge('rootedIdsOf');
   let pids = names; if (!pids) { try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return []; } }
   const skipped = skip || new Set([self]);
@@ -1533,17 +1554,19 @@ export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, sinc
     // what places it NEAR the root: its working folder, or an argv in it (its command and arguments — read of one born since only)
     // r7906: of EVERY process born since, its command line (and, through daemonNamed, its comm) is read — never its environment
     let nr = null, raw = '', cwdIn = false;
-    try { cwdIn = under(fs.readlinkSync(`${procRoot}/${pid}/cwd`)); } catch { }
+    try { cwdIn = under(cwdTarget(fs.readlinkSync(`${procRoot}/${pid}/cwd`))); } catch { }   // r8010 (2): read past the kernel's «(deleted)»
     try { raw = String(read(`${procRoot}/${pid}/cmdline`, 'utf8')); } catch { }
     if (cwdIn) nr = 'cwd'; else if (raw.split(/[\0\s]+/).some((t) => under(t) || t.split('=').slice(1).some((v) => under(v)))) nr = 'argv';
     const argv = raw.split('\0').filter(Boolean);
     let rooted = false;
-    if (!narrow || leadsHere(ppid) || (kin && kin.has(`${pid}:${id.starttime}`))) {   // r7726: a fact the run holds — its lineage, or a child RECORDED while its placed parent lived (`kin`)
+    const own = !narrow || leadsHere(ppid) || (kin && kin.has(`${pid}:${id.starttime}`));   // r7726: a fact the run holds — its lineage, or a child RECORDED while its placed parent lived (`kin`)
+    const dn = !own && daemonNamed(pid, procRoot, read);   // r8010 (3): the daemon's shape asked ONCE a process
+    if (own) {
       rooted = !!nr;
       if (!rooted) try { const env = String(read(`${procRoot}/${pid}/environ`, 'utf8')).split('\0'); rooted = ['HOME', ...DAEMON_ROOT_ENV].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { }   // (2)
-    } else if (daemonNamed(pid, procRoot, read) && (cwdIn || (argv.length > 1 && under(argv[1])))) rooted = true;   // r7906: the DAEMON by its SHAPE, tied to the root by its working folder or its script (no environment): nothing opened
-    else if (nr && argv.length > 1 && path.basename(argv[0]) === 'dtach' && argv.slice(1).some((t) => under(t) && /\/data\/sockets\//.test(t.slice(r.length)))) rooted = true;   // r7711: the SESSION KEEPER by its command and arguments — nothing opened
-    else { const dn = narrow && daemonNamed(pid, procRoot, read); if ((nr || dn) && near) near.push({ pid, starttime: id.starttime, near: dn ? 'daemon' : nr }); continue; }   // r7726: near, not shown as the run's — said and left; r7914: the daemon's shape with no tie — said and left, its environment never opened
+    } else if (dn && (cwdIn || (argv.length > 1 && under(argv[1])))) rooted = true;   // r7906: the DAEMON by its SHAPE, tied to the root by its working folder or its script (no environment): nothing opened
+    else if (nr && argv.length > 1 && path.basename(argv[0]) === 'dtach' && argv.slice(1).some((t) => under(t) && /(?:^|\/)data\/sockets\//.test(path.relative(r, path.resolve(t))))) rooted = true;   // r7711: the SESSION KEEPER by its command and arguments — nothing opened
+    else { if ((nr || dn) && near) near.push({ pid, starttime: id.starttime, near: dn ? 'daemon' : nr }); continue; }   // r7726: near, not shown as the run's — said and left; r7914: the daemon's shape with no tie — said and left, its environment never opened
     if (!rooted) continue;
     placed.add(pid);
     out.push(id);
@@ -1553,7 +1576,6 @@ export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, sinc
 export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc', self = process.pid, late = true, since = null, read = fs.readFileSync, narrow = true } = {}) {   // late: r7620 (4)'s second listing (false: the suite's red control only); since / read: r7706 (the start before which nothing is judged; the legs' counting seam)
   const r = path.resolve(String(root || ''));
   if (!r || r === '/' || !r.startsWith('/tmp/')) throw new Error(`endRootedProcesses(): refusing root ${JSON.stringify(root)} (a /tmp scratch dir only)`);
-  const under = (x) => { const v = String(x || ''); return v === r || v.startsWith(r + '/'); };
   const skip = new Set();
   for (let q = self; q > 1 && !skip.has(q);) {
     skip.add(q);
@@ -1670,7 +1692,7 @@ function endDaemonIdsOf(root, { signal = 'SIGKILL', procRoot = '/proc', passes =
   const PI = rootedEndJudge('endDaemonsOf');
   const r = path.resolve(String(root || ''));
   if (!r || r === '/' || !r.startsWith('/tmp/')) throw new Error(`endDaemonsOf(): refusing root ${JSON.stringify(root)} (a /tmp scratch dir only)`);
-  const under = (x) => { const v = String(x || ''); return v === r || v.startsWith(r + '/'); };
+  const rReal = realOf(r), under = (x) => insideRoot(x, rReal);   // r8010: the ONE tie rule — by path segments, through no link
   const hit = new Map(); // pid → its identity
   const leftSaid = new Set();   // r7914: a daemon's shape nothing ties to this root — said once (pid:start), left
   const named = (pid) => daemonNamed(pid, procRoot);   // r7906: the one SHAPE gate, shared with the rooted listing
@@ -1692,7 +1714,7 @@ function endDaemonIdsOf(root, { signal = 'SIGKILL', procRoot = '/proc', passes =
     const leads = (q0) => { for (let q = q0, n = 0; q > 1 && n < 64; n++) { if (q === self) return true; const b = born.get(q); if (!b) return false; q = b.ppid; } return false; };
     for (const [pid, { id, ppid }] of born) {
       if (!named(pid)) continue;   // r7906: the daemon's SHAPE first — an editor or a shell command naming the bundle is no daemon
-      let cwd = ''; try { cwd = fs.readlinkSync(`${procRoot}/${pid}/cwd`); } catch { }
+      let cwd = ''; try { cwd = cwdTarget(fs.readlinkSync(`${procRoot}/${pid}/cwd`)); } catch { }   // r8010 (2): past the kernel's «(deleted)»
       let argv = []; try { argv = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean); } catch { }
       if (under(cwd) || (argv.length > 1 && under(argv[1]))) { end(id); continue; }   // r7906: tied by its working folder or its script — nothing opened
       if (!leads(ppid)) {   // r7914 (the coordinator's ruling): only its environment could tie it — LEFT AND SAID, its environment never opened
