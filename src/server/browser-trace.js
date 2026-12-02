@@ -233,6 +233,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (!line.trim()) return 0;
     let e; try { e = JSON.parse(line); } catch { return 1; }
     if (!(e && T.isEntryId(e.id))) return 1;
+    e = T.cleanStoredEntry(e);   // B-2449: a target's why kept raw before the cure (a command line, the mediator's address + token) is read back clean
     if (pos.has(e.id)) out[pos.get(e.id)] = e; else { pos.set(e.id, out.length); out.push(e); }
     byId.set(e.id, { scope, entry: e });
     return 0;

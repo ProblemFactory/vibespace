@@ -8660,7 +8660,7 @@ label.chan-cap-row { cursor: default; }
 .browser-trace-row.failed .browser-trace-row-status { color: var(--red, #e55); }
 .browser-trace-row-pos { font-size: 11px; color: var(--text-secondary); font-family: var(--font-mono, monospace); overflow-wrap: anywhere; }
 .browser-trace-row-note { font-size: 10px; }
-.browser-trace-dialog { max-width: min(1100px, 96vw); }
+.browser-trace-dialog { max-width: min(1100px, 96vw); position: relative; }   /* B-2449: the large picture's viewer is fit to the dialog */
 .browser-trace-dialog-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; margin-bottom: 8px; }
 .browser-trace-dialog-head .file-tool-btn { width: auto; padding: 0 8px; }
 .browser-trace-dialog-pos { color: var(--text-secondary); white-space: nowrap; }
@@ -8670,6 +8670,13 @@ label.chan-cap-row { cursor: default; }
 .browser-trace-dialog-cap { font-size: 11px; color: var(--text-secondary); margin-bottom: 3px; }
 .browser-trace-dialog-box { position: relative; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-secondary); min-height: 80px; overflow: hidden; }
 .browser-trace-dialog-img { display: block; width: 100%; height: auto; }
+/* B-2449 (the owner: «this picture cannot be enlarged»): a step's picture pressed → large in the window's own viewer, fit to it */
+.browser-trace-dialog-box.has-frame, .brp-pic { cursor: zoom-in; }
+.browser-trace-dialog-box:focus-visible, .brp-pic:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.browser-trace-viewer { position: absolute; inset: 0; z-index: 20; display: flex; padding: 10px; box-sizing: border-box; background: var(--bg-dialog); cursor: zoom-out; outline: none; }
+.brp > .browser-trace-viewer { background: var(--bg-window); }
+.browser-trace-viewer-box { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.browser-trace-viewer-img { display: block; max-width: 100%; max-height: 100%; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .browser-trace-dialog-missing { padding: 24px 8px; text-align: center; font-size: 11px; color: var(--text-dim); }
 .browser-trace-overlay { position: absolute; pointer-events: none; box-sizing: border-box; }
 .browser-trace-overlay.dot { width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 35%, transparent); box-shadow: 0 0 0 2px var(--bg); }
@@ -8706,7 +8713,7 @@ label.chan-cap-row { cursor: default; }
 .browser-live-session-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .browser-live-session-replay { flex: 0 0 auto; }
 /* ── THE BROWSER REPLAY WINDOW (2026-09-27): sessions + actions left, the picture right; narrow ⇒ stacked, ≥ 44 px ── */
-.brp { display: flex; height: 100%; min-height: 0; outline: none; color: var(--text); background: var(--bg-window); }
+.brp { display: flex; height: 100%; min-height: 0; outline: none; color: var(--text); background: var(--bg-window); position: relative; }
 .brp-side { flex: 0 0 300px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); background: var(--bg-sidebar); }
 .brp-head { padding: 6px 10px; font-size: 11px; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--border); }
 .brp-sessions { flex: 0 1 auto; max-height: 40%; overflow: auto; border-bottom: 1px solid var(--border); }

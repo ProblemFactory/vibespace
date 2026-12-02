@@ -26,6 +26,12 @@
 //      untraced observation, so an agent's set is ONE row); the agent's own set through the REAL recorder: asked → got and
 //      who ruled (a pin), ok false when it did not apply, never a fit and never folded (a fit on either side stays its own
 //      run); CONTROL: a copy without the row ⇒ the recorder drops the agent's set.
+//   ⑧ B-2449 (the owner's picture, 2026-12-02): A TARGET's WHY IS PLAIN WORDS — the box probe's failure (Node's «Command
+//      failed: <the program's absolute path> --cdp ws://127.0.0.1:<port>/m/<token> get box …») was kept whole in the step's
+//      record and drawn beside «succeeded»: `targetWhy` drops the echoed command line, every address with a scheme and every
+//      absolute path (the CLI's own words after them stay); `positionOf` keeps it so, `positionText` shows a record stored
+//      before the cure clean, and the REAL recorder serves such a record clean (its one index parser). CONTROLS: each of the
+//      three roads planted back raw — red by name.
 // ~190 ms, scratch dirs only, no browser, no vendor call.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -378,6 +384,41 @@ console.log('— ⑦ the row census + the agent\'s own set viewport: one agent-v
   const Tx = M.load('src/browser-trace.js', x, 'no-agent-viewport');
   ok(Tx.classifyAction('agent-viewport') === null && !Tx.isTracedCommand({ type: 'command', id: 'v1', action: 'agent-viewport' }), 'control (e): the copy drops the agent\'s set — ⑦ would be red');
   tr7.shutdown();
+}
+
+// ═══ ⑧ B-2449: a target's why is plain words — written clean, shown clean, read back clean ═══
+console.log('— ⑧ B-2449: the box probe\'s raw «Command failed: <path> --cdp <the mediator\'s address + token>» never reaches a record or a page');
+{
+  const TOK = ['9f3c2a1b', '7e6d5c4b', '3a2f1e0d'].join('');   // a token-shaped value built at run time, never a literal
+  const PROG = ['', 'opt', 'vs', 'node_modules', '.bin', 'agent-browser'].join('/');
+  const RAW = `Command failed: ${PROG} --cdp ws://127.0.0.1:41873/m/${TOK} get box #go`;   // the owner's shape, cut by the 200-char slice before any more
+  const RAW2 = `${RAW}\nError: Element not found: #go`;
+  const leaks = (x) => { const j = JSON.stringify(x); return j.includes(TOK) || j.includes('127.0.0.1') || j.includes('ws://') || j.includes(PROG) || /Command failed/i.test(j); };
+  ok(T.targetWhy(RAW) === T.BOX_UNREAD && T.targetWhy(RAW2) === `${T.BOX_UNREAD}: Error: Element not found: #go`,
+    `⑧ targetWhy: the echoed command line, the address with its token and the path go; the CLI's own words after them stay, said as the element box not read (${JSON.stringify([T.targetWhy(RAW), T.targetWhy(RAW2)])})`);
+  ok(T.targetWhy('no runtime to ask') === 'no runtime to ask' && T.targetWhy(null) === T.BOX_UNREAD && T.targetWhy(T.targetWhy(RAW2)) === T.targetWhy(RAW2) && T.targetWhy(`stalled on ${PROG} at ws://127.0.0.1:9/m/${TOK}`) === 'stalled on … at …',
+    '⑧ targetWhy: a plain why is itself, none says the box was not read, it is idempotent, and a path or an address anywhere in it goes');
+  const pos = T.positionOf({ kind: 'target', params: { selector: '#go' }, box: null, boxWhy: RAW });
+  ok(pos.kind === 'target' && pos.selector === '#go' && pos.why === T.BOX_UNREAD && !leaks(pos), `⑧ positionOf (the record WRITTEN): the target keeps its selector and a plain why — no path, no address, no token (${JSON.stringify(pos)})`);
+  const stored = { kind: 'target', selector: '#go', box: null, why: RAW };   // a record stored BEFORE the cure (kept up to a gigabyte a profile)
+  ok(T.positionText(stored) === `#go (${T.BOX_UNREAD})` && !leaks(T.positionText(stored)), `⑧ positionText (every page: the step dialog's Action line, the replay's caption, the Actions pane): a stored raw why is SHOWN clean («${T.positionText(stored)}»)`);
+  // the REAL recorder's read road: an index line stored before the cure is served clean (its one parser)
+  const plant = (w) => {
+    const dir = path.join(w.DATA, T.TRACE_DIR, P1); fs.mkdirSync(dir, { recursive: true });
+    const e = { id: 'tr-0000000b2449', at: clock, sessionId: 's-a', browserKey: KA, profileId: P1, action: 'click', kind: 'target', ok: true, durationMs: 231, params: { selector: '#go' }, position: stored, text: 'agent-browser click #go' };
+    fs.appendFileSync(path.join(dir, R.INDEX_FILE), JSON.stringify(e) + '\n');
+  };
+  const served = (Rmod, name) => { const w = world(name); plant(w); const tr = mkRecorder(w, [], Rmod); const got = tr.list({ profileId: P1, limit: 10 }).find((x) => x.id === 'tr-0000000b2449') || null; try { tr.shutdown(); } catch { } return got; };
+  const got = served(R, 'w8');
+  ok(!!got && got.ok === true && got.position && got.position.why === T.BOX_UNREAD && !leaks(got), `⑧ the REAL recorder: a stored record with the raw why is SERVED clean — the step's own result (ok, 231 ms) as it was (${JSON.stringify(got && got.position)})`);
+  // CONTROLS: each road planted back raw
+  const TSRC = read('src/browser-trace.js'), RSRC = read('src/server/browser-trace.js');
+  const Tw = M.load('src/browser-trace.js', editAnchor(TSRC, "why: targetWhy(boxWhy) };", "why: boxWhy || BOX_UNREAD };", 'src/browser-trace.js'), 'b2449-raw-write');
+  ok(leaks(Tw.positionOf({ kind: 'target', params: { selector: '#go' }, box: null, boxWhy: RAW })), '⑧ CONTROL (the write kept raw, as 2.369.429): the record holds the program\'s path, the mediator\'s address and its token — red');
+  const Ts = M.load('src/browser-trace.js', editAnchor(TSRC, "` (${targetWhy(p.why)})`", "` (${p.why})`", 'src/browser-trace.js'), 'b2449-raw-show');
+  ok(leaks(Ts.positionText(stored)), '⑧ CONTROL (the page shows the stored why as it stands): «Command failed: …» with the address and token on the page — red');
+  const Rr = M.load('src/server/browser-trace.js', editAnchor(RSRC, 'e = T.cleanStoredEntry(e);', '', 'src/server/browser-trace.js'), 'b2449-raw-read');
+  ok(leaks(served(Rr, 'w8x')), '⑧ CONTROL (the index read back as it stands): the stored token is served to the page — red');
 }
 
 tr1.shutdown();

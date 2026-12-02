@@ -16814,6 +16814,8 @@ export default {
   "{who} ran a command that names an SSH key: {file}": "{who} 运行了一条提到 SSH 密钥的命令：{file}",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice (cure r6943)
   "SSH keys": "SSH 密钥",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Reads your SSH keys without asking": "不经询问读取你的 SSH 密钥",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Show this picture large": "放大查看这张图片",   // B-2449 (lane bl-windows): a step's Before / After picture, pressed, large in the window's own viewer
+  "Close the large picture (Esc)": "关闭大图（Esc）",   // B-2449 (lane bl-windows): the large picture's own close (a press or Esc)
   "What you allowed on a sign-in notice — its tool calls read that kind of key without asking": "你在登录提醒上允许的——它的工具调用读取这类密钥时不再询问",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Nothing allowed — a Claude Code conversation on this machine asks you before a tool call reads an SSH key": "未允许任何——这台机器上的 Claude Code 会话在工具调用读取 SSH 密钥前会先问你",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Take it back": "收回",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back

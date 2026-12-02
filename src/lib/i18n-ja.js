@@ -16813,6 +16813,8 @@ export default {
   "{who} ran a command that names an SSH key: {file}": "{who} が SSH 鍵を指すコマンドを実行しました：{file}",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice (cure r6943)
   "SSH keys": "SSH 鍵",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Reads your SSH keys without asking": "確認なしで SSH 鍵を読む",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
+  "Show this picture large": "この画像を拡大表示",   // B-2449 (lane bl-windows): a step's Before / After picture, pressed, large in the window's own viewer
+  "Close the large picture (Esc)": "拡大画像を閉じる（Esc）",   // B-2449 (lane bl-windows): the large picture's own close (a press or Esc)
   "What you allowed on a sign-in notice — its tool calls read that kind of key without asking": "サインイン通知で許可したもの — そのツール呼び出しは確認なしでこの種類の鍵を読みます",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Nothing allowed — a Claude Code conversation on this machine asks you before a tool call reads an SSH key": "許可なし — このマシンの Claude Code の会話は、ツール呼び出しが SSH 鍵を読む前に確認します",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Take it back": "取り消す",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back

@@ -238,15 +238,35 @@ function commandText(action, redacted) {
   if (Array.isArray(r.files)) parts.push(...r.files);
   return parts.join(' ');
 }
+/**
+ * B-2449 (the owner's picture, 2026-12-02): A TARGET's WHY AS A RECORD KEEPS IT AND A PAGE SHOWS IT. The box probe
+ * (src/server/browser-trace.js probeBox: `agent-browser get box <selector>` over the lease's CDP url) failing is the
+ * runtime's own error — Node's «Command failed: <the program's absolute path> --cdp ws://127.0.0.1:<port>/m/<token> …» —
+ * and it was kept whole as the step's «why», drawn beside a result that said the step succeeded. That echoed command line
+ * goes, every address with a scheme goes (the mediator's loopback address and its token open a door), every absolute path
+ * goes; the CLI's own plain words after it stay. A failed probe is said as what it is: the element's box was not read —
+ * never the step's failure (the step's result is its own command's, resultOk). Idempotent: a why already clean is itself.
+ */
+const BOX_UNREAD = 'the element box was not resolved';
+function targetWhy(raw) {
+  let s = String(raw == null ? '' : raw).replace(/\r/g, '');
+  const echoed = /^\s*Command failed:/i.test(s);
+  s = s.replace(/^\s*Command failed:[^\n]*(?:\n|$)/i, '');
+  s = s.replace(/[a-z][a-z0-9+.-]*:\/\/\S*/gi, '…');
+  s = s.replace(/(^|[\s('"=:])\/[^\s'"()]+/g, '$1…');
+  s = s.replace(/\s+/g, ' ').trim();
+  if (!s.replace(/[….,;:\s]/g, '')) return BOX_UNREAD;
+  return (echoed ? `${BOX_UNREAD}: ${s}` : s).slice(0, 200);
+}
 /** The POSITION an entry records: a point (CSS px), a target with its box (or
- *  without one, saying why), the keys, a scroll, a navigation. */
+ *  without one, saying why — B-2449: in plain words, targetWhy), the keys, a scroll, a navigation. */
 function positionOf({ kind, params, box = null, boxWhy = null } = {}) {
   const p = params && typeof params === 'object' ? params : {};
   if (kind === 'point') return Number.isFinite(p.x) && Number.isFinite(p.y) ? { kind: 'point', x: Number(p.x), y: Number(p.y) } : { kind: 'input', why: 'no coordinates in the command' };
   if (kind === 'target') {
     const selector = selectorOf(p);
     if (box && Number.isFinite(box.x) && Number.isFinite(box.y) && Number.isFinite(box.width) && Number.isFinite(box.height)) return { kind: 'box', selector, box: { x: Number(box.x), y: Number(box.y), width: Number(box.width), height: Number(box.height) } };
-    return { kind: 'target', selector, box: null, why: boxWhy || 'the element box was not resolved' };
+    return { kind: 'target', selector, box: null, why: targetWhy(boxWhy) };
   }
   if (kind === 'keys') return { kind: 'keys', keys: String(p.key || p.keys || '') };
   if (kind === 'scroll') return { kind: 'scroll', direction: String(p.direction || 'down'), amount: Number(p.amount) || 0 };
@@ -720,12 +740,21 @@ function assignEntriesToWindows(windows, entries, { pad = 2000, skew = 500 } = {
   }
   return out;
 }
+/** B-2449: A RECORD READ BACK (the server's one index parser): a target's why as targetWhy says it — the records kept before
+ *  the cure (up to a gigabyte a profile) are served clean, and the next rewrite of the index keeps them clean. Every other
+ *  field as it stands; the same object when nothing changes. */
+function cleanStoredEntry(e) {
+  const p = e && e.position;
+  if (!p || p.kind !== 'target' || p.why == null) return e;
+  const why = targetWhy(p.why);
+  return why === p.why ? e : { ...e, position: { ...p, why } };
+}
 /** The position as one short line (the kinds are the wire's words; the client wraps them). */
 function positionText(position) {
   const p = position || {};
   if (p.kind === 'point') return `${p.x},${p.y}`;
   if (p.kind === 'box' && p.box) return `${p.selector || ''} ${Math.round(p.box.width)}×${Math.round(p.box.height)} @ ${Math.round(p.box.x)},${Math.round(p.box.y)}`.trim();
-  if (p.kind === 'target') return `${p.selector || ''}${p.why ? ` (${p.why})` : ''}`.trim();
+  if (p.kind === 'target') return `${p.selector || ''}${p.why ? ` (${targetWhy(p.why)})` : ''}`.trim();   // B-2449: a record stored before the cure is shown clean too
   if (p.kind === 'keys') return String(p.keys || '');
   if (p.kind === 'scroll') return `${p.direction || ''} ${p.amount || 0}`.trim();
   if (p.kind === 'navigation') return String(p.url || '');
@@ -755,5 +784,5 @@ module.exports = {
   traceBytesLimit, entryFrameBytes, entryListBytes, traceSizePlan, recordingVerdict, recordingFileFor, isRecordingFile,
   cleanRecordError, recordingChipWords, // lane live-input: a failed record start's words kept without its command line / paths; the bar's recording chip
   sweepScope, queueVerdict, housekeepingVerdict, forgetVerdict, forgottenDirName, isForgottenName, orphanCandidates, orphanPathVerdict, scopeDigest,
-  HOUSEKEEPING_STATES, frameUrl, bytesText, toolCommandText, traceSummary, unionWindow, assignEntriesToWindows, positionText, armGapFor,
+  HOUSEKEEPING_STATES, frameUrl, bytesText, toolCommandText, traceSummary, unionWindow, assignEntriesToWindows, positionText, targetWhy, cleanStoredEntry, BOX_UNREAD, armGapFor,
 };

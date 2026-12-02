@@ -21,7 +21,7 @@ import { fetchJson, showToast } from './utils.js';
 import { registerWindowType } from './window-types.js';
 import { UI_ICONS } from './icons.js';
 import { btn } from './channel-chrome.js';
-import { drawOverlay, positionKindText, statusText, showFitsPref, fitsToggle, fitRowText, fitRowTitle } from './browser-trace-view.js';
+import { drawOverlay, frameViewer, positionKindText, statusText, showFitsPref, fitsToggle, fitRowText, fitRowTitle } from './browser-trace-view.js';
 import { frameUrl, timelineLabel, positionText, foldFits, fitCount, isFitEntry } from '../browser-trace.js'; // lane trace-fits: the page-size fold
 import { replayEmpty, frameState, replayKey, playTick, pickSession, pickIndex, PLAY_STEP_MS, isSessionId } from '../browser-sessions.js';
 import { whenText, sessionRowText, emptyText, replayTitle, retentionText, actionsText, durationText, traceHeldText } from './browser-session-words.js';
@@ -121,6 +121,13 @@ export function openBrowserReplayWindow(app, opts = {}) {
   const pic = el('div', 'brp-pic');
   const img = el('img', 'brp-img'); img.alt = ''; img.draggable = false;
   pic.appendChild(img);
+  // B-2449 (the owner, 2026-12-02: «this picture cannot be enlarged»): the step's picture, pressed, large in THIS window's own
+  // viewer (browser-trace-view.js frameViewer: fit to the window, a second press or Escape closes it, ← / → still step)
+  const viewer = frameViewer(root);
+  pic.setAttribute('role', 'button'); pic.tabIndex = 0; pic.title = t('Show this picture large');
+  const openLarge = () => { const e = st.steps[st.index]; if (e && pic.style.display !== 'none' && frameState(e, st.which) === 'frame') viewer.show(e, st.which, frameSrc(e, st.which)); };
+  pic.addEventListener('click', (ev) => { ev.stopPropagation(); openLarge(); });
+  pic.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); openLarge(); } });
   const empty = el('div', 'brp-empty');
   stage.append(pic, empty);
   const caption = el('div', 'brp-caption');
@@ -239,6 +246,8 @@ export function openBrowserReplayWindow(app, opts = {}) {
   const current = () => st.sessions.find((s) => s.id === st.chosen) || null;
 
   // ── the picture ──
+  /** a step's frame address (a coalesced fit's after frame is a new file under the run's id) */
+  const frameSrc = (e, which) => frameUrl(e.id, which) + (isFitEntry(e) && e.n > 1 && which === 'after' ? `?v=${e.n}` : '');
   function setWhich(w) { st.which = w === 'before' ? 'before' : 'after'; renderPicture(); }
   function show(i) {
     st.index = Math.max(0, Math.min(Math.max(0, st.steps.length - 1), Number(i) || 0));
@@ -256,7 +265,15 @@ export function openBrowserReplayWindow(app, opts = {}) {
     empty.style.display = on ? '' : 'none';
     pic.style.display = on ? 'none' : '';
   }
+  /** B-2449: the large picture follows the step (the keys, Play, Before / After), or closes when the step has no such frame */
   function renderPicture() {
+    drawPicture();
+    if (!viewer.isOpen()) return;
+    const e = st.steps[st.index] || null;
+    if (!st.error && e && pic.style.display !== 'none' && frameState(e, st.which) === 'frame') viewer.show(e, st.which, frameSrc(e, st.which));
+    else viewer.close();
+  }
+  function drawPicture() {
     const s = current();
     const e = st.steps[st.index] || null;
     const kind = st.error ? null : replayEmpty({ traceOn: st.traceOn, sessions: st.sessions, session: s, entries: st.steps });
@@ -277,7 +294,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
     const fstate = frameState(e, st.which);
     if (fstate === 'frame') {
       setEmpty(null);
-      const url = frameUrl(e.id, st.which) + (isFitEntry(e) && e.n > 1 && st.which === 'after' ? `?v=${e.n}` : ''); // a coalesced fit's after frame is a new file under the run's id
+      const url = frameSrc(e, st.which);
       if (img.dataset.url !== url) { img.dataset.url = url; img.src = url; }
       drawOverlay(pic, img, e, st.which);
     } else if (fstate === 'removed') setEmpty('frames-removed');
@@ -363,7 +380,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
   winInfo.onClose = () => { st.closed = true; stop(); if (st.reloadTimer) clearTimeout(st.reloadTimer); try { app.ws?.offGlobal?.(onGlobal); } catch { /* optional */ } try { ro && ro.disconnect(); } catch { /* */ } };
   winInfo._browserReplay = {
     target: () => st.tg, select, load, key: applyKey,
-    state: () => ({ sessions: st.sessions.length, chosen: st.chosen, index: st.index, n: st.steps.length, entries: st.entries.length, ticks: actList.querySelectorAll('.brp-tick').length, showFits: showFitsPref(), total: st.entriesTotal, which: st.which, playing: st.playing, traceOn: st.traceOn, empty: empty.style.display === 'none' ? null : empty.dataset.kind || null, error: st.error, limit: st.limit }),
+    state: () => ({ large: viewer.isOpen() ? viewer.which() : null, sessions: st.sessions.length, chosen: st.chosen, index: st.index, n: st.steps.length, entries: st.entries.length, ticks: actList.querySelectorAll('.brp-tick').length, showFits: showFitsPref(), total: st.entriesTotal, which: st.which, playing: st.playing, traceOn: st.traceOn, empty: empty.style.display === 'none' ? null : empty.dataset.kind || null, error: st.error, limit: st.limit }),
   };
   applyNarrow();
   renderPicture();

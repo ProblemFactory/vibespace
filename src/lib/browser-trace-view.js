@@ -186,6 +186,57 @@ export function drawOverlay(pane, img, entry, which) {
   };
   if (img.complete && img.naturalWidth) place(); else img.addEventListener('load', place, { once: true });
 }
+/**
+ * B-2449 (the owner, 2026-12-02: «this picture cannot be enlarged»): A STEP's PICTURE LARGE, IN THE WINDOW's OWN VIEWER.
+ * `host` = the window's own box (the entry dialog, the replay window's root — positioned): the frame fit to it whole, its
+ * click point drawn as on the small one (drawOverlay). A second press on it closes it, and so does Escape by the app's ONE
+ * float protocol (data-popover: the floats go first, the dialog stays); the keys ← / → keep stepping (it takes the focus
+ * inside the window, so they reach the window's own handler) and the caller shows the new step in it. The image is set by
+ * its src property — never markup — at the frame's own address (no new route). Its removal by the protocol hands the focus
+ * back to what held it. → { show(entry, which, url), close(), isOpen(), which() }
+ */
+export function frameViewer(host) {
+  let v = null, which = null, before = null, mo = null;
+  const gone = () => {
+    if (mo) { mo.disconnect(); mo = null; }
+    const back = before; v = null; which = null; before = null;
+    if (back && back.isConnected && typeof back.focus === 'function') { try { back.focus({ preventScroll: true }); } catch { /* */ } }
+  };
+  const close = () => { if (v && v.isConnected) v.remove(); if (v) gone(); };
+  function show(entry, w, url) {
+    if (!v || !v.isConnected) {
+      if (v) gone();
+      before = document.activeElement;
+      v = el('div', 'browser-trace-viewer');
+      v.dataset.popover = '1';   // the app's Escape removes every float first (src/lib/app.js), a form's own Escape waits for it
+      v.tabIndex = -1;
+      v.setAttribute('role', 'dialog');
+      v.setAttribute('aria-label', t('Close the large picture (Esc)'));
+      v.title = t('Close the large picture (Esc)');
+      const box = el('div', 'browser-trace-viewer-box');
+      const img = el('img', 'browser-trace-viewer-img'); img.alt = ''; img.draggable = false;
+      box.appendChild(img); v.appendChild(box);
+      v.addEventListener('click', (ev) => { ev.stopPropagation(); close(); });   // the second press
+      host.appendChild(v);
+      if (typeof MutationObserver === 'function') { mo = new MutationObserver(() => { if (v && !v.isConnected) gone(); }); mo.observe(host, { childList: true }); }
+      try { v.focus({ preventScroll: true }); } catch { /* */ }
+    }
+    const box = v.firstChild, img = box.firstChild;
+    which = w === 'before' ? 'before' : 'after';
+    v.dataset.which = which;
+    if (img.dataset.url !== url) { img.dataset.url = url; img.src = url; }
+    drawOverlay(box, img, entry, which);
+  }
+  return { show, close, isOpen: () => !!(v && v.isConnected), which: () => (v && v.isConnected ? which : null) };
+}
+/** B-2449: a picture a person can press to see it large (a button to the keyboard too: Enter / Space). */
+function pressable(node, open) {
+  node.setAttribute('role', 'button');
+  node.tabIndex = 0;
+  node.title = t('Show this picture large');
+  node.addEventListener('click', (ev) => { ev.stopPropagation(); open(); });
+  node.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); open(); } });
+}
 /** Open ONE entry; `list` = the entries it came from (← / → step through them). */
 export function openTraceEntryDialog(app, entry, list = null) {
   const entries = Array.isArray(list) && list.length ? list : [entry];
@@ -193,6 +244,7 @@ export function openTraceEntryDialog(app, entry, list = null) {
   const shell = createModalShell({ id: 'browser-trace-entry-dialog', key: entry && entry.id, title: t('Browser action'), dialogClass: 'browser-trace-dialog', minWidth: '520px', escapeToClose: true, kind: 'form' });
   if (shell.raised) return null;   // raised: the same subject's form, as it was
   const { body, overlay, close } = shell;
+  const viewer = frameViewer(shell.dialog);   // B-2449: either picture, pressed, large in this dialog
   const head = el('div', 'browser-trace-dialog-head');
   const prev = el('button', 'file-tool-btn', '←'); prev.title = t('Previous action');
   const next = el('button', 'file-tool-btn', '→'); next.title = t('Next action');
@@ -203,6 +255,7 @@ export function openTraceEntryDialog(app, entry, list = null) {
   const mk = (label) => { const w = el('div', 'browser-trace-dialog-pane'); w.appendChild(el('div', 'browser-trace-dialog-cap', label)); const box = el('div', 'browser-trace-dialog-box'); const img = el('img', 'browser-trace-dialog-img'); img.alt = ''; img.draggable = false; box.appendChild(img); w.appendChild(box); return { w, box, img, cap: w.firstChild }; };
   const before = mk(t('Before')), after = mk(t('After'));
   pics.append(before.w, after.w);
+  for (const [pane, which] of [[before, 'before'], [after, 'after']]) pressable(pane.box, () => { const e = entries[index]; if (e && e[which]) viewer.show(e, which, frameUrl(e.id, which)); });
   const meta = el('div', 'browser-trace-dialog-meta');
   const note = el('div', 'browser-trace-dialog-note chat-status-dim', retentionSentence());
   body.append(head, pics, meta, note);
@@ -215,12 +268,14 @@ export function openTraceEntryDialog(app, entry, list = null) {
     for (const [pane, which] of [[before, 'before'], [after, 'after']]) {
       const f = e[which];
       pane.box.classList.toggle('empty', !f);
+      pane.box.classList.toggle('has-frame', !!f);
       pane.img.style.display = f ? '' : 'none';
       const missing = pane.box.querySelector('.browser-trace-dialog-missing'); if (missing) missing.remove();
       if (f) { pane.img.src = frameUrl(e.id, which); drawOverlay(pane.box, pane.img, e, which); }
       else { pane.box.appendChild(el('div', 'browser-trace-dialog-missing', which === 'after' ? t('no after frame (the stream ended first)') : t('no before frame (the first action after the stream opened)'))); }
     }
     after.cap.textContent = e.afterSame ? t('After (nothing repainted)') : t('After');
+    if (viewer.isOpen()) { const w = viewer.which(); if (e[w]) viewer.show(e, w, frameUrl(e.id, w)); else viewer.close(); }   // B-2449: the keys step the large picture too
     meta.replaceChildren();
     const row = (k, v) => { if (!v) return; const r = el('div', 'browser-trace-dialog-row'); r.appendChild(el('span', 'browser-trace-dialog-k', k)); r.appendChild(el('span', 'browser-trace-dialog-v', v)); meta.appendChild(r); };
     row(t('Action'), `${String(e.action || '')} · ${positionKindText(e.position)} ${positionText(e.position)}`.trim());
@@ -233,7 +288,7 @@ export function openTraceEntryDialog(app, entry, list = null) {
   next.onclick = () => show(index + 1);
   overlay.addEventListener('keydown', (ev) => { if (ev.key === 'ArrowLeft') { ev.preventDefault(); show(index - 1); } else if (ev.key === 'ArrowRight') { ev.preventDefault(); show(index + 1); } });
   show(index);
-  return { ...shell, show, close, index: () => index };
+  return { ...shell, show, close, index: () => index, viewer };
 }
 
 // ── the tool card loader ──
