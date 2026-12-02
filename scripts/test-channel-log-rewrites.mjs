@@ -631,12 +631,12 @@ console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count 
   const tr = await twoTrims(MB.load('src/channel-store.js', anchored(SRC, OPEN, "    const watches = new Set([watch]); appendWatch.set(watchKey, watches);\n", 'one slot a conversation (the second trim takes the first one\'s)'), 'one-watch-slot'));
   ok(tr.fired && tr.premise === 'walking' && tr.kept === 0, `RED CONTROL (one watch slot a conversation): the second trim took the slot — the first trim's side trim DROPPED that line (${tr.kept})`, tr);
 }
-console.log('⑱ r7287 (2) / r7288: THE PREPEND ROAD\'s FIRST DEDUP READ OFF THE LOOP, its head read proven, its sets bounded');
+console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ OFF THE LOOP, its head read proven, its sets bounded by their WEIGHT, exact under writes and a removal');
 {
   const TB = 2 * 1024 * 1024;   // the store's TAIL_BYTES: the async tail's first window starts at size − TB
   const base = open(); const recs = fill(base, 9000, T);   // ~4 MB: past DEDUP_MAX, and the tail's first window lies past the head's
   const size0 = fs.statSync(logOf(base)).size;
-  const copyOf = (Smod = S) => { const t = open({}, Smod); fs.mkdirSync(path.dirname(logOf(t)), { recursive: true }); fs.copyFileSync(logOf(base), logOf(t)); return t; };   // a store with NO set, over the same bytes
+  const copyOf = (Smod = S, opts = {}) => { const t = open(opts, Smod); fs.mkdirSync(path.dirname(logOf(t)), { recursive: true }); fs.copyFileSync(logOf(base), logOf(t)); return t; };   // a store with NO set, over the same bytes
   // THE PLANT's hook: every FileHandle read of one log passes fn(pos, len) — undefined: read as it is; {bytesRead}: answered so; a throw:
   // the read fails. `onClose`: each such handle's close, after it resolved.
   const hookReads = (file, fn, onClose = null) => {
@@ -654,7 +654,7 @@ console.log('⑱ r7287 (2) / r7288: THE PREPEND ROAD\'s FIRST DEDUP READ OFF THE
   };
   const older = rec(700000, recs[0].at - 60e3);
   const occ = (o, id, conv = C) => fs.readFileSync(logOf(o, conv), 'utf8').split('\n').filter((l) => l.includes(`"vendorId":"${id}"`)).length;
-  const census = (o) => { const r = o.st.dedupCensus(); const m = /(\d+) let go/.exec(r.unit); return { sets: r.count, letGo: m ? Number(m[1]) : null }; };
+  const census = (o) => { const r = o.st.dedupCensus(); const m = /(\d+) let go/.exec(r.unit), h = /(\d+) the poll's/.exec(r.unit); return { sets: r.count, letGo: m ? Number(m[1]) : null, hot: h ? Number(h[1]) : null, bytes: r.bytes }; };
 
   // (a) a prepend on a conversation with NO set builds it off the loop
   const firstRead = async (Smod) => {
@@ -670,7 +670,8 @@ console.log('⑱ r7287 (2) / r7288: THE PREPEND ROAD\'s FIRST DEDUP READ OFF THE
   ok(ra.bytes > 0 && ra.duplicates === 1, `RED CONTROL (the release's first read): the set is built by a SYNCHRONOUS tail read on the loop — ${ra.bytes} bytes`, ra);
 
   // (b) two prepends at once build the set ONCE — the first build's read HELD until the second prepend has asked (a fact: its head
-  // read's handle closed, then one turn), never a count of loop turns
+  // read's handle closed, then one turn), never a count of loop turns (r7731: one turn is enough — the second prepend asks for the set
+  // in the microtasks after its head handle's close, and every microtask runs before the setImmediate that releases the hold)
   const twoAtOnce = async (Smod) => {
     const t = copyOf(Smod); let builds = 0, held = null, release = null, closes = 0, armed = false;
     const heldNow = new Promise((r) => { held = r; });
@@ -708,22 +709,40 @@ console.log('⑱ r7287 (2) / r7288: THE PREPEND ROAD\'s FIRST DEDUP READ OFF THE
   const rc = await headNought(MB.load('src/channel-store.js', anchored(SRC, HEAD, RELHEAD, 'the release\'s head read'), 'dedup-head-release'));
   ok(rc.fired && !rc.same && rc.copies === 2 && !rc.abandoned, `RED CONTROL (the release's head read): judged against HALF a head (none) — the log's oldest record stored twice (${rc.copies})`, rc);
 
-  // (d) THE BOUND: 300 conversations written — 256 sets kept, the least recently used let go; a let-go conversation's next prepend
-  // builds its set again and still answers its duplicate exactly
-  const bound = async (Smod) => {
-    const t = open({}, Smod);
-    for (let i = 0; i < 300; i++) t.st.appendRecords(A, `b${i}`, [rec(800000 + i, T - 3600e3)]);
+  // (d) r7731 MUST 2 (i): THE BOUND IS WHAT THE SETS WEIGH — 300 small conversations the poll wrote ALL keep their sets under the real
+  // ceiling (a small conversation's set is never let go to keep a count); past a ceiling handed small (200 one-id sets' weight) the
+  // least recently used go, and a set the poll touched again STAYS (a hit moves its set in the use order)
+  const one = (() => { const t = open(); t.st.appendRecords(A, 'w1', [rec(1, T)]); const b = t.st.dedupCensus().bytes; shut(t); return b; })();   // a one-id set's weight
+  const manySmall = async (Smod, opts, touch) => {
+    const t = open(opts, Smod);
+    for (let i = 0; i < 300; i++) { t.st.appendRecords(A, `b${i}`, [rec(800000 + i, T - 3600e3)]); if (touch && i === 150) t.st.appendRecords(A, 'b0', [rec(800000, T - 3600e3)]); }
     const c1 = census(t);
-    const w = await t.st.prependRecordsAsync(A, 'b0', [rec(900000, T - 7200e3), rec(800000, T - 3600e3)]);
-    const c2 = census(t);   // b0's set built again: still 256 kept, one more let go
-    const out = { ...c1, after: c2, appended: w.appended, duplicates: w.duplicates, copies: occ(t, 'm800000', 'b0') }; shut(t);
+    const cr = countSync(logOf(t, 'b0')); const again = t.st.appendRecords(A, 'b0', [rec(800000, T - 3600e3)]); const b0Read = cr.done();
+    shut(t);
+    return { ...c1, b0Read, dup: again.duplicates };
+  };
+  const dw = await manySmall(S, {}, false);
+  ok(one === 96 && dw.sets === 300 && dw.letGo === 0 && dw.b0Read === 0 && dw.dup === 1, `⑱ (d) r7731 MUST 2 (i): 300 small conversations the poll wrote — ALL ${dw.sets} sets kept under the weight's ceiling (${dw.letGo} let go; ${dw.bytes} bytes): a small conversation's set is never let go to keep a count; the first one's next page reads nothing on the loop (${dw.b0Read} bytes)`, dw);
+  const COUNTED = anchored(anchored(SRC, "    if (dedupWeight <= dedupCap) return;\n", "    if (dedup.size <= 256) return;\n", 'a bound that counts conversations'), "    while (dedupWeight > dedupCap) {\n", "    while (dedup.size > 256) {\n", 'a bound that counts conversations');
+  const rdw = await manySmall(MB.load('src/channel-store.js', COUNTED, 'dedup-count-bound'), {}, false);
+  ok(rdw.sets === 256 && rdw.letGo === 44 && rdw.b0Read > 0, `RED CONTROL (a bound that COUNTS conversations — the unit's first form): ${rdw.sets} kept, ${rdw.letGo} let go; the first one's next page parses its log on the loop again (${rdw.b0Read} bytes)`, rdw);
+  const ds = await manySmall(S, { dedupSetsBytes: 200 * one }, true);
+  ok(ds.sets === 200 && ds.letGo === 100 && ds.b0Read === 0 && ds.dup === 1, `⑱ (d) past a ceiling handed small (200 one-id sets' weight): ${ds.sets} kept, ${ds.letGo} let go, the least recently used first — the first conversation, touched again by the poll halfway, STAYS (its next page reads ${ds.b0Read} bytes)`, ds);
+  const NOMOVE = anchored(SRC, "  function touchSet(key, s) { dedup.delete(key); dedup.set(key, s); weighSet(key); fitSets(key); return s; }", "  function touchSet(key, s) { weighSet(key); fitSets(key); return s; }", 'a hit that does not move its set');
+  const rds = await manySmall(MB.load('src/channel-store.js', NOMOVE, 'dedup-hit-no-move'), { dedupSetsBytes: 200 * one }, true);
+  ok(rds.b0Read > 0, `RED CONTROL (a hit that does not move its set): the first conversation, touched again, is let go as the oldest — its next page parses its log on the loop (${rds.b0Read} bytes)`, rds);
+  // …and a set let go is built again by its next prepend: the REBUILT SET answers an id OUTSIDE the head window (the log's newest record)
+  const rebuilt = async (Smod) => {
+    const t = copyOf(Smod, { dedupSetsBytes: 1 });   // a ceiling of one byte: every set but the one in use is let go
+    await t.st.prependRecordsAsync(A, C, [older]);   // C's set built off the loop
+    t.st.appendRecords(A, 'x1', [rec(990001, T)]);   // another set used: C's let go
+    const c1 = census(t);
+    const w = await t.st.prependRecordsAsync(A, C, [rec(700001, recs[0].at - 120e3), { ...recs[8999] }]);
+    const out = { ...c1, appended: w.appended, duplicates: w.duplicates, copies: occ(t, recs[8999].vendorId) }; shut(t);
     return out;
   };
-  const bd = await bound(S);
-  ok(bd.sets === 256 && bd.letGo === 44 && bd.after.sets === 256 && bd.after.letGo === 45 && bd.appended === 1 && bd.duplicates === 1 && bd.copies === 1, `⑱ (d) 300 conversations: ${bd.sets} sets kept (the bound 256), ${bd.letGo} let go; the first one let go answers its duplicate exactly on its next prepend (stored ${bd.copies} time)`, bd);
-  const BOUND = "    while (dedup.size > DEDUP_SETS_MAX) { const old = dedup.keys().next().value; dedup.delete(old); basePlaces.delete(old); dedupLetGo++; }\n";
-  const rd = await bound(MB.load('src/channel-store.js', anchored(SRC, BOUND, '', 'no bound'), 'dedup-no-bound'));
-  ok(rd.sets === 300, `RED CONTROL (no bound): every conversation's set kept (${rd.sets})`, rd);
+  const rb2 = await rebuilt(S);
+  ok(rb2.letGo >= 1 && rb2.appended === 1 && rb2.duplicates === 1 && rb2.copies === 1, `⑱ (d) …a conversation whose set was let go (${rb2.letGo} let go) builds it again on its next prepend, and the REBUILT SET answers an id OUTSIDE the head window (the log's newest record): a duplicate, stored once (${rb2.copies})`, rb2);
 
   // (e) a FAILED first read caches nothing: the prepend says it; the next one builds the set and judges exactly
   const failedFirst = async (Smod) => {
@@ -741,6 +760,127 @@ console.log('⑱ r7287 (2) / r7288: THE PREPEND ROAD\'s FIRST DEDUP READ OFF THE
   const READ1 = "          const r = await readTailSettled(adapterId, convId, { limit: DEDUP_MAX, raw: true });\n";
   const re = await failedFirst(MB.load('src/channel-store.js', anchored(SRC, READ1, "          let r; try { r = await readTailSettled(adapterId, convId, { limit: DEDUP_MAX, raw: true }); } catch { r = { records: [] }; }\n", 'an empty set cached on a failure'), 'dedup-empty-cached'));
   ok(re.fired && !re.threw && re.copies === 2, `RED CONTROL (an empty set cached on a failure): the newest record's copy stored twice (${re.copies})`, re);
+
+  // THE HOLD of the next legs: a dedup build's pass is a handle on the log whose FIRST read is a whole tail window past offset 0 (the
+  // head read starts at 0; the rewrite's first read is its probe); the FIRST pass is held at its second read (a fact: its first window
+  // was read) until released; every pass is counted (a build that reads again makes a second one)
+  const holdPass = (t) => {
+    let passes = 0, holding = false, held = null, release = null;
+    const heldNow = new Promise((r) => { held = r; }), gate = new Promise((r) => { release = r; });
+    const file = path.resolve(logOf(t)), O0 = fs.promises.open;
+    fs.promises.open = async function (pth, ...x) {
+      const fh = await O0.call(this, pth, ...x);
+      if (path.resolve(String(pth)) !== file) return fh;
+      let reads = 0, pass = false;
+      return new Proxy(fh, { get(tt, k) {
+        if (k === 'read') return async (buf, o, len, pos) => {
+          const nth = reads++;
+          if (nth === 0 && pos > 0 && len === TB) { pass = true; passes++; } else if (pass && nth === 1 && passes === 1 && !holding) { holding = true; held(); await gate; }
+          return tt.read(buf, o, len, pos);
+        };
+        const v = tt[k]; return typeof v === 'function' ? v.bind(tt) : v;
+      } });
+    };
+    return { heldNow, release: () => release(), off: () => { fs.promises.open = O0; }, passes: () => passes };
+  };
+  // (f) r7731 (a) EXACT UNDER WRITES: a FAILED APPEND THAT LANDED A PREFIX between the two windows of a held build — the poll's append
+  // built its own set, wrote one line and threw (a planted write failure after the first line); the release's r4 line dropped its set:
+  // the held build READS AGAIN and its set holds the landed line's id (offered again: a duplicate, stored once)
+  const underFailedAppend = async (Smod) => {
+    const t = copyOf(Smod), h = holdPass(t);
+    const landed = rec(720001, T + 60e3), lost = rec(720002, T + 61e3);
+    let threw = null;
+    try {
+      const p = t.st.prependRecordsAsync(A, C, [older]);
+      await h.heldNow;
+      const W0 = fs.writeSync; let n = 0;
+      fs.writeSync = function (fd, buf, o, len, ...x) { if (n++ === 0 && Buffer.isBuffer(buf)) { const nl = buf.indexOf(10, o); return W0.call(fs, fd, buf, o, nl >= o ? nl - o + 1 : len); } throw Object.assign(new Error('a planted write failure'), { code: 'EIO' }); };
+      try { t.st.appendRecords(A, C, [landed, lost]); } catch (e) { threw = (e && e.code) || String(e); } finally { fs.writeSync = W0; }
+      h.release(); await p;
+    } finally { h.off(); }
+    const again = t.st.appendRecords(A, C, [landed]);
+    const out = { threw, passes: h.passes(), dup: again.duplicates, copies: occ(t, landed.vendorId), lostCopies: occ(t, lost.vendorId) }; shut(t);
+    return out;
+  };
+  const ff = await underFailedAppend(S);
+  ok(ff.threw === 'EIO' && ff.passes === 2 && ff.dup === 1 && ff.copies === 1 && ff.lostCopies === 0, `⑱ (f) r7731 (a) a failed append that LANDED A PREFIX between the two windows of a held build: the build READ AGAIN (${ff.passes} passes) — the landed id offered again is a duplicate, stored once (${ff.copies})`, ff);
+  const RE = "          if (r.stale || b.written) continue;   // a rewrite renamed under the read, or a write landed: read again\n";
+  const rf = await underFailedAppend(MB.load('src/channel-store.js', anchored(SRC, RE, "          if (r.stale) continue;\n", 'a build blind to a write under it'), 'dedup-blind-write'));
+  ok(rf.passes === 1 && rf.copies === 2, `RED CONTROL (a build blind to a write under it): it keeps its first read (${rf.passes} pass) — the landed id stored TWICE (${rf.copies})`, rf);
+  // (g) r7731 (a) THE SET A SYNCHRONOUS WRITER BUILT MEANWHILE STANDS: a SUCCESSFUL append under the held build (the poll's road builds
+  // its own set first) — the build takes that set and reads no second time; the appended id offered again: a duplicate, stored once
+  const underSyncSet = async (Smod) => {
+    const t = copyOf(Smod), h = holdPass(t), sw = rec(730001, T + 60e3);
+    try { const p = t.st.prependRecordsAsync(A, C, [older]); await h.heldNow; t.st.appendRecords(A, C, [sw]); h.release(); await p; } finally { h.off(); }
+    const again = t.st.appendRecords(A, C, [sw]);
+    const out = { passes: h.passes(), dup: again.duplicates, copies: occ(t, sw.vendorId) }; shut(t);
+    return out;
+  };
+  const gs = await underSyncSet(S);
+  ok(gs.passes === 1 && gs.dup === 1 && gs.copies === 1, `⑱ (g) r7731 (a) a successful append under the held build: the set its synchronous writer built STANDS — the build reads no second time (${gs.passes} pass); the appended id a duplicate, stored once`, gs);
+  const STANDS = "          if (stands) return touchSet(key, stands);   // a synchronous writer (the poll's append) built it under the read: its set is exact\n";
+  const rg = await underSyncSet(MB.load('src/channel-store.js', anchored(SRC, STANDS, '', 'the set that stands ignored'), 'dedup-no-stands'));
+  ok(rg.passes === 2, `RED CONTROL (the set that stands ignored): the build reads the log a second time (${rg.passes} passes)`, rg);
+  // (h) r7731 MUST 1: AN ACCOUNT REMOVED UNDER A HELD BUILD — the removal is a write to every log of the account for a build in flight,
+  // and nothing is kept for an account removed since the build began; the account added back under its id, an id its REMOVED log held
+  // offered: STORED ONCE (never judged a duplicate of a log that is gone)
+  const removedUnder = async (Smod) => {
+    const t = copyOf(Smod), h = holdPass(t);
+    let pw = null, perr = null;
+    // the reviewer's order (r7731 MUST 1's scene): the build's last read and its keep end BEFORE the purge's folder removal — that
+    // removal (fs.promises.rm) is held until the prepend, and its build, has ended (a fact), then let go
+    const RM0 = fs.promises.rm; let rmGo = null; const rmHeld = new Promise((r) => { rmGo = r; });
+    fs.promises.rm = async function (...x) { await rmHeld; return RM0.apply(this, x); };
+    try {
+      const p = t.st.prependRecordsAsync(A, C, [older]).then((x) => { pw = x; }, (e) => { perr = e; });
+      await h.heldNow;
+      const purge = t.st.purgeAccount(A);   // THE REMOVAL under the held build: its marks set synchronously, its folder after
+      h.release(); await p; rmGo(); await purge;
+    } finally { h.off(); fs.promises.rm = RM0; }
+    await t.st.adapters.update((a) => { a.adapters.push({ id: A, kind: 'slack', label: 'A', enabled: true }); });   // THE ACCOUNT BACK under its id
+    await t.st.joinedOf(A);
+    const back = { ...recs[8999] };
+    const w = t.st.appendRecords(A, C, [back]);
+    const out = { prepend: perr ? (perr.code || perr.message) : pw ? (pw.why || (pw.gone ? 'gone' : `appended ${pw.appended}`)) : null, appended: w.appended, duplicates: w.duplicates, gone: !!w.gone, copies: fs.existsSync(logOf(t)) ? occ(t, back.vendorId) : 0 };
+    shut(t);
+    return out;
+  };
+  const hr = await removedUnder(S);
+  ok(hr.appended === 1 && hr.duplicates === 0 && hr.copies === 1, `⑱ (h) r7731 MUST 1: the account REMOVED under a held build, then added back under its id — an id its removed log held is STORED ONCE (the build kept nothing; the prepend: «${hr.prepend}»)`, hr);
+  const GONE = "          if (goneAccounts.has(adapterId) || (purgeSeq.get(adapterId) || 0) !== ep) throw logChanged();   // r7731 MUST 1: removed since the build began — nothing kept for it\n";
+  const PURGEW = "    for (const [k, b] of dedupBuilds) if (String(k).startsWith(pre)) b.written++;\n";
+  const rh = await removedUnder(MB.load('src/channel-store.js', anchored(anchored(SRC, GONE, '', 'the build blind to a removal'), PURGEW, '', 'the removal no write'), 'dedup-blind-removal'));
+  ok(rh.appended === 0 && rh.duplicates === 1, `RED CONTROL (the unit before this cure: the build blind to the removal): the removed log's ids KEPT under the account's id — the re-added account's message judged a duplicate and NEVER STORED (${rh.copies} copies)`, rh);
+  // (i) r7731 MUST 2 — THE WALK LETS GO NONE OF THE POLL's SETS: 40 conversations the poll holds, then a walk of older pages over 100
+  // other conversations (their logs on disk) under a ceiling of 50 one-id sets' weight — the walk's sets go among themselves; every
+  // conversation the poll holds keeps its set (its next page reads nothing on the loop)
+  const walkVsPoll = async (Smod) => {
+    const t = open({ dedupSetsBytes: 50 * one }, Smod);
+    for (let i = 0; i < 40; i++) t.st.appendRecords(A, `p${i}`, [rec(810000 + i, T - 3600e3)]);
+    for (let i = 0; i < 100; i++) { const f = logOf(t, `w${i}`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(rec(820000 + i, T - 3600e3)) + '\n'); }
+    for (let i = 0; i < 100; i++) await t.st.prependRecordsAsync(A, `w${i}`, [rec(830000 + i, T - 7200e3)]);
+    const c = census(t); let pollRead = 0;
+    for (let i = 0; i < 40; i++) { const cr = countSync(logOf(t, `p${i}`)); t.st.appendRecords(A, `p${i}`, [rec(810000 + i, T - 3600e3)]); pollRead += cr.done(); }
+    shut(t);
+    return { ...c, pollRead };
+  };
+  const wp = await walkVsPoll(S);
+  ok(wp.hot === 40 && wp.letGo > 0 && wp.bytes <= 50 * one && wp.pollRead === 0, `⑱ (i) r7731 MUST 2: a walk of older pages over 100 conversations under a small ceiling let go ${wp.letGo} sets — NONE of the ${wp.hot} the poll holds (their next pages read ${wp.pollRead} bytes on the loop); the sets weigh ${wp.bytes} bytes, within the ceiling`, wp);
+  const ONEORDER = "      for (const k of dedup.keys()) if (k !== keep && !pollHot.has(k)) { victim = k; break; }\n";
+  const rw = await walkVsPoll(MB.load('src/channel-store.js', anchored(SRC, ONEORDER, '', 'one use order for the walk and the poll'), 'dedup-one-order'));
+  ok(rw.pollRead > 0, `RED CONTROL (one use order for the walk and the poll): the walk lets go the poll's sets — their next pages parse their logs on the loop again (${rw.pollRead} bytes)`, rw);
+  // (j) r7731 MUST 2 (iii): A PAGE THAT BRINGS NOTHING TO JUDGE ASKS NO SET — none, or no record with an id: nothing read on the loop
+  const nothingPage = async (Smod) => {
+    const t = copyOf(Smod), cr = countSync(logOf(t));
+    const w1 = t.st.appendRecords(A, C, []), w2 = t.st.appendRecords(A, C, [{ text: 'no id' }]);
+    const out = { bytes: cr.done(), sets: census(t).sets, appended: w1.appended + w2.appended }; shut(t);
+    return out;
+  };
+  const np = await nothingPage(S);
+  ok(np.bytes === 0 && np.sets === 0 && np.appended === 0, `⑱ (j) r7731 MUST 2 (iii): a page that brings nothing to judge (none, or no record with an id) asks NO set — ${np.bytes} bytes read on the loop, no set built`, np);
+  const EMPTY = "    if (!list.some((r) => r && r.vendorId)) return { appended: 0, duplicates: 0, lastAt: null, lastText: null, healed: false, freshAt: [], fresh: [], widened: [] };\n";
+  const rn = await nothingPage(MB.load('src/channel-store.js', anchored(SRC, EMPTY, '', 'the set asked for an empty page'), 'dedup-empty-page'));
+  ok(rn.bytes > 0 && rn.sets === 1, `RED CONTROL (the set asked for an empty page — the release's road): the whole tail parsed on the loop for nothing (${rn.bytes} bytes)`, rn);
   shut(base);
 }
 for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit 2a + 2b\'s cure + the chain\'s follow + its last ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
