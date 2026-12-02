@@ -426,7 +426,7 @@ export function hostKeyImported(accts, cliKey) {
   const tails = new Set((accts || []).map((a) => a && a.tail).filter((x) => typeof x === 'string' && x));
   return !!(cliKey && typeof cliKey.tail === 'string' && cliKey.tail && tails.has(cliKey.tail));
 }
-/** B-4373 unit C (主开发 r7362 (a)): HOW A MEMBER-BOUND POOL BEHAVES, in plain words from declared rows (the hub's caps
+/** B-4373 unit C (主开发 r7362 (a)): how a member-bound pool behaves, in plain words from declared rows (the hub's caps
  *  `memberBound`, the descriptor's billing row's account word) — the create dialog's line under its name field, the add button's
  *  hover, the Members dialog's head. Never a rule about pooling. null for a pool that is not member-bound (its own words stand). */
 export function boundPoolLine(backend) {
@@ -434,7 +434,7 @@ export function boundPoolLine(backend) {
   const b = billingRow(backend);
   return t('A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on.', { login: t(b.accountLogin || b.globalLogin) });
 }
-/** B-4373 unit C (主开发 r7362): A MEMBER-BOUND POOL's ROW on an isolated-home roster. It has no current member (each conversation
+/** B-4373 unit C (主开发 r7362): a member-bound pool's ROW on an isolated-home roster. It has no current member (each conversation
  *  is bound to the real account its start picked), so the row never says «no target»: it says what the pool DOES, and its usage
  *  cell lists each member's own reading as that member's row draws it — each a cell the 8 s poll repaints by the member's own key.
  *  data-pooled: never one of the two rows closest to a reset (markSoonRows). PURE → the row's HTML */
