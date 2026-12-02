@@ -17303,6 +17303,7 @@ export default {
   "that tab is not the agent’s": "那个标签页不是智能体的",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
   "its browser is not running on this machine": "它的浏览器不在这台机器上运行",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
   "the browser did not answer": "浏览器没有应答",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "all its conversations": "它的所有对话",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7853): a linked chip's reach words
   "a linked VibeSpace": "一个关联的 VibeSpace",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7853): a linked grant drawn on its row; the tray's kept linked row
   "A linked VibeSpace: its agents drive this browser on this machine and can open what this machine can reach": "关联的 VibeSpace：它的 agent 在这台机器上操控这个浏览器，可以打开这台机器能访问的地址",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7853): a linked grant drawn on its row; the tray's kept linked row
   "Only the conversations, Task Groups and linked VibeSpaces listed here can use it. Picking it for another conversation (New Session, Session properties) adds that conversation.": "只有这里列出的会话、任务组和关联的 VibeSpace 能使用它。在别的会话里选它（新建会话、会话属性）会把那个会话加进来。",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7853): a linked grant drawn on its row; the tray's kept linked row

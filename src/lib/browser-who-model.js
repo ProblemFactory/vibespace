@@ -95,14 +95,15 @@ export function whoChips(use, { t = (s) => s, nameOfConversation = () => '', tas
   }
   return { mode: 'only', chips, nobody, linked: chips.filter((c) => c.kind === 'peer').length };
 }
-/** 主开发 r7853: a LINKED VibeSpace's row as a chip of its own — «All conversations of ‹its name›» (the name the links' list states,
- *  drawn as TEXT by the cell; «a linked VibeSpace» when that list is not read or does not name it); never dead, never amber: its
- *  agents can drive this browser on this machine (the tooltip says so). Its key is THE ONE MAP's. */
+/** 主开发 r7853: a LINKED VibeSpace's row as a chip of its own — ITS NAME (the name the links' list states, drawn as TEXT by the cell;
+ *  «a linked VibeSpace» when that list is not read or does not name it) with its reach words «all its conversations» (they yield
+ *  first when the row is tight, as a Task Group's do: a narrow row still names the VibeSpace); never dead, never amber: its agents
+ *  can drive this browser on this machine (the tooltip says so). Its key is THE ONE MAP's. */
 function linkedChip(w, { t = (s) => s, linkNameOf = () => null } = {}) {
   let n = null;
   try { n = linkNameOf(w.peer); } catch { n = null; }
-  const name = t('All conversations of {name}', { name: typeof n === 'string' && n ? n : t('a linked VibeSpace') });
-  return { key: whoRowAs(w, 'key'), kind: 'peer', cls: 'is-linked', glyph: 'link', name, live: false, dead: false, amber: false,
+  const name = typeof n === 'string' && n ? n : t('a linked VibeSpace');
+  return { key: whoRowAs(w, 'key'), kind: 'peer', cls: 'is-linked', glyph: 'link', name, reach: t('all its conversations'), live: false, dead: false, amber: false,
     tooltip: t('A linked VibeSpace: its agents drive this browser on this machine and can open what this machine can reach') };
 }
 

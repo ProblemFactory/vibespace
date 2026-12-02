@@ -273,9 +273,9 @@ console.log('⑥ whoever may use a profile is drawn on its row: a linked grant i
     return { a, b, c, la: linkedOf(a), lb: linkedOf(b), lc: linkedOf(c) };
   };
   const r = judge(BWM);
-  ok(verdictOf(r.a.nobody === '' && r.la.length === 1 && r.la[0].name === 'All conversations of Desk B' && !r.la[0].dead && r.la[0].cls === 'is-linked' && /drive this browser on this machine/.test(r.la[0].tooltip) && r.a.linked === 1),
-    `a deleted Task Group AND a linked VibeSpace: NO «nobody» — the linked grant is a chip of its own, «${r.la[0] && r.la[0].name}», named by its tooltip`, r.a);
-  ok(verdictOf(r.lb.length === 1 && r.lb[0].name === 'All conversations of a linked VibeSpace' && r.b.chips.length === 1 && r.b.linked === 1), `a profile granted ONLY to a linked VibeSpace draws its chip (the links' list not read: «${r.lb[0] && r.lb[0].name}»)`, r.b);
+  ok(verdictOf(r.a.nobody === '' && r.la.length === 1 && r.la[0].name === 'Desk B' && r.la[0].reach === 'all its conversations' && !r.la[0].dead && r.la[0].cls === 'is-linked' && /drive this browser on this machine/.test(r.la[0].tooltip) && r.a.linked === 1),
+    `a deleted Task Group AND a linked VibeSpace: NO «nobody» — the linked grant is a chip of its own, «${r.la[0] && r.la[0].name}» with its reach words «${r.la[0] && r.la[0].reach}», named by its tooltip`, r.a);
+  ok(verdictOf(r.lb.length === 1 && r.lb[0].name === 'a linked VibeSpace' && r.b.chips.length === 1 && r.b.linked === 1), `a profile granted ONLY to a linked VibeSpace draws its chip (the links' list not read: «${r.lb[0] && r.lb[0].name}»)`, r.b);
   ok(verdictOf(r.c.mode === 'all' && r.c.kept === 0 && r.lc.length === 1 && r.c.allText === 'All agents'), 'under «All agents» the linked grant stands BESIDE that chip (All admits no linked holder) — never counted as a row kept beside All', r.c);
   // RED: TODAY's FILTER (131ebf1e9: the picker's rows only — a linked grant drawn nowhere)
   const MM = mutantCopies('who-chips-red', REPO);

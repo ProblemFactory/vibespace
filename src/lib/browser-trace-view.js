@@ -771,7 +771,7 @@ export function whoCell(app, { onChange = null, linkNameOf = () => null } = {}) 
   const setText = (n, v) => { if (n.textContent !== v) n.textContent = v; };
   function chipNode(c) {
     let n = nodes.get(c.key);
-    const sig = JSON.stringify([c.kind, c.cls, c.glyph, c.name, c.live, c.amber, c.tooltip, c.backend, !!c.only]);
+    const sig = JSON.stringify([c.kind, c.cls, c.glyph, c.name, c.reach || '', c.live, c.amber, c.tooltip, c.backend, !!c.only]);
     if (n && n.dataset.sig === sig) return n;
     if (!n) { n = chromeEl('span', 'bprof-who-chip'); n.dataset.key = c.key; nodes.set(c.key, n); }
     n.dataset.sig = sig;
@@ -783,6 +783,7 @@ export function whoCell(app, { onChange = null, linkNameOf = () => null } = {}) 
     else n.appendChild(chromeEl('span', 'bprof-who-dot'));
     n.appendChild(chromeEl('span', 'bprof-who-name', c.name));
     if (c.kind === 'task' && !c.dead) n.appendChild(chromeEl('span', 'bprof-who-reach', c.only ? t('this group only') : t('and its child groups')));   // the chain's cure (B1)
+    else if (c.reach) n.appendChild(chromeEl('span', 'bprof-who-reach', c.reach));   // 主开发 r7853: a linked VibeSpace's chip — its reach words (the model's), yielding first
     n.title = c.tooltip ? c.name + ' — ' + c.tooltip : c.name;
     return n;
   }
