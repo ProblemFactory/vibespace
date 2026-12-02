@@ -37,9 +37,13 @@ process.on('exit', () => { try { fs.rmSync(D, { recursive: true, force: true });
 // each wrapper, and the table's `own`: what the scenes started and set free), two made-up STRANGERS from the table, nothing else
 const STANDIN = path.join(ROOT, 'scripts/fixtures/stop-record/standin-proc.cjs'), TABLE = path.join(D, 'standin-table.json'), READS = path.join(D, 'standin-reads.log');
 const STAT = (pid, comm) => `${pid} (${comm}) S 1 ${pid} ${pid} 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 ${2 ** 40} 0 0`;   // made up: a start past every real one
+// 主开发 r7788, THE KILL LAW: a made-up stranger's number is one NO kernel hands out — 2^22 and above (the fixture's NEVER_A_PID_FROM,
+// with how that is known); this suite cannot require the fixture before its environment is set, so the same bound is written here
+// and §4 holds the two equal
+const NEVER_A_PID = 2 ** 22, SA = NEVER_A_PID + 1001, SB = NEVER_A_PID + 1002;
 const STRANGERS = [
-  { pid: 4194301, files: { stat: STAT(4194301, 'made-up-a'), environ: 'PATH=/usr/bin\0VIBESPACE_JOB_ID=jb-made-up-other\0', cmdline: 'sleep\0' + '300\0' } },
-  { pid: 4194302, files: { stat: STAT(4194302, 'made-up-b'), environ: 'HOME=/nowhere\0', cmdline: 'made-up\0' } },
+  { pid: SA, files: { stat: STAT(SA, 'made-up-a'), environ: 'PATH=/usr/bin\0VIBESPACE_JOB_ID=jb-made-up-other\0', cmdline: 'sleep\0' + '300\0' } },
+  { pid: SB, files: { stat: STAT(SB, 'made-up-b'), environ: 'HOME=/nowhere\0', cmdline: 'made-up\0' } },
 ];
 const OWN = new Set();
 const addOwn = (...pids) => { let more = false; for (const p of pids) if (Number(p) > 1 && !OWN.has(Number(p))) { OWN.add(Number(p)); more = true; } if (more || !fs.existsSync(TABLE)) fs.writeFileSync(TABLE, JSON.stringify({ own: [...OWN], strangers: STRANGERS })); };
@@ -218,11 +222,16 @@ console.log('§4 the stand-in for the machine\'s process table: what this suite 
   ok(said === 'ENOENT' && loose(`/proc/${parent}/stat`).real === true, 'RED (reading nothing): the stand-in REFUSES a process this suite did not make; a copy without its «own» test would open it (the law above bites)', { said });
   // THE CACHE's MOMENT (the gate's first try, both zones): a child born since the last walk is asked FRESH once, never refused —
   // judged by a state whose cached moment lacks the child and whose fresh walk has it (reading nothing)
-  const born = 4194299, moment = (fresh) => ({ own: new Set(fresh ? [process.pid, born] : [process.pid]), strangers: new Map() });
+  const born = NEVER_A_PID + 1003, moment = (fresh) => ({ own: new Set(fresh ? [process.pid, born] : [process.pid]), strangers: new Map() });
   let bornSaid = 'refused'; try { bornSaid = SI.makeJudge({ state: moment })(`/proc/${born}/stat`).real === true ? 'read' : 'other'; } catch { bornSaid = 'refused'; }
   const STALE = path.join(D, 'standin-stale.cjs');
   fs.writeFileSync(STALE, anchored(fs.readFileSync(STANDIN, 'utf8'), '    if (!st && !s.own.has(pid)) { s = state(true); st = s.strangers.get(pid); }\n', '', 'a stand-in that trusts its cached moment'));
   let staleSaid = 'read'; try { require(STALE).makeJudge({ state: moment })(`/proc/${born}/stat`); } catch (e) { staleSaid = e.code; }
+  // THE KILL LAW (r7788): every made-up number is one no kernel hands out, and a table's stranger below that bound is never honoured
+  ok(SI.NEVER_A_PID_FROM === NEVER_A_PID && [...STRANGERS.map((x) => x.pid), born].every((p) => p >= SI.NEVER_A_PID_FROM) && SI.strangersOf([{ pid: NEVER_A_PID - 3 }]).size === 0 && SI.strangersOf([{ pid: SA }]).get(SA) && SI.strangersOf(null).size === 0, 'THE KILL LAW: every made-up stranger (and the born one) is numbered 2^22 or above — a number no Linux kernel hands out (pid_max is at most 2^22, one past the largest PID) — so no signal of a scene, a copy or a red can reach a real process by it; a table stranger BELOW that bound is never honoured', { strangers: STRANGERS.map((x) => x.pid), born });
+  const LOW = path.join(D, 'standin-low.cjs');
+  fs.writeFileSync(LOW, anchored(fs.readFileSync(STANDIN, 'utf8'), '.filter((s) => s && Number.isSafeInteger(Number(s.pid)) && Number(s.pid) >= NEVER_A_PID_FROM)', '', 'a stand-in that honours any number'));
+  ok(require(LOW).strangersOf([{ pid: NEVER_A_PID - 3 }]).size === 1, 'RED: a copy without the bound honours a stranger numbered below 2^22 — a number a real process on the box can hold (the law above bites)');
   ok(bornSaid === 'read' && staleSaid === 'ENOENT', 'a child born inside the cache\'s moment is asked fresh and read as OUR OWN; RED: a copy that trusts its cached moment refuses it — the first try\'s «H not alive» and its crash (the law above bites)', { bornSaid, staleSaid });
 }
 report();

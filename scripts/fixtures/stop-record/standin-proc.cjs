@@ -11,6 +11,14 @@
 // Inert without VS_STANDIN_TABLE and VS_STANDIN_ROOT. Made-up values only; a stranger is never a real process.
 const fs = require('fs');
 const PID_RE = /^\/proc\/(\d+)(?:\/(.*))?$/;
+// A MADE-UP STRANGER's NUMBER IS ONE NO KERNEL HANDS OUT (主开发 r7788, the kill law: no signal of this suite, its copies and its reds
+// included, can reach a process the suite did not make). man 5 proc_sys_kernel, /proc/sys/kernel/pid_max: «the value in this file is
+// one greater than the maximum PID», «PIDs greater than this value are not allocated», and «On 64-bit systems, pid_max can be set to
+// any value up to 2^22 (PID_MAX_LIMIT, approximately 4 million)» (32768 at most on 32-bit). So no Linux machine ever holds a process
+// numbered 2^22 or above: a read of such a number is the table's, and a signal to it reaches nothing, whatever a scene, a copy or a red
+// does. A table's stranger BELOW it is never honoured (its reads are refused like any number the suite did not make).
+const NEVER_A_PID_FROM = 2 ** 22;
+const strangersOf = (list) => new Map((Array.isArray(list) ? list : []).filter((s) => s && Number.isSafeInteger(Number(s.pid)) && Number(s.pid) >= NEVER_A_PID_FROM).map((s) => [Number(s.pid), s]));
 const gone = (p) => Object.assign(new Error(`ENOENT: no such file or directory, open '${p}'`), { code: 'ENOENT', errno: -2, syscall: 'open', path: p });
 /** THE DECISION for one path — reads nothing itself: → { real: true } (read it) | { text } (the table's) | throws «no such file» */
 function makeJudge({ state, log = () => {} }) {
@@ -40,7 +48,7 @@ function install({ table: tablePath, roots, logPath }) {
     if (!fresh && cache && Date.now() - cacheAt < 40) return cache;
     const t = table(), own = new Set([process.pid]);
     for (const r of [...roots, ...(t.own || [])]) if (Number(r) > 1) tree(Number(r), own);
-    cache = { own, strangers: new Map((t.strangers || []).map((s) => [Number(s.pid), s])) }; cacheAt = Date.now();
+    cache = { own, strangers: strangersOf(t.strangers) }; cacheAt = Date.now();
     return cache;
   };
   const log = (what, pid, file) => { if (logPath) try { fs.appendFileSync(logPath, `${process.pid} ${what} ${pid} ${file || ''}\n`); } catch { } };
@@ -56,4 +64,4 @@ function install({ table: tablePath, roots, logPath }) {
 }
 const E = process.env;
 if (E.VS_STANDIN_TABLE && E.VS_STANDIN_ROOT) install({ table: E.VS_STANDIN_TABLE, roots: String(E.VS_STANDIN_ROOT).split(',').map(Number).filter((n) => n > 1), logPath: E.VS_STANDIN_LOG || '' });
-module.exports = { makeJudge, install, PID_RE };
+module.exports = { makeJudge, install, PID_RE, NEVER_A_PID_FROM, strangersOf };
