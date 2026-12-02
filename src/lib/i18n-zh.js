@@ -6447,6 +6447,7 @@ export default {
   "Loading older messages is paused for a moment": "加载更早的消息暂停片刻",
   "Older messages came from the platform but could not be saved on this computer — nothing was kept; try again": "更早的消息已从平台取回，但无法保存到这台电脑上——什么都没有保留；请再试一次",
   "Older messages came from the platform, but this conversation's saved copy was rewritten here while they were being saved (cleared or tidied) — nothing was kept; try again": "更早的消息已从平台取回，但保存时这段对话在本机的副本被改写了（被清除或整理）——什么都没有保留；请再试一次",
+  "Older messages came from the platform, but this conversation's saved copy could not be read whole just now — nothing was kept; try again": "更早的消息已从平台取回，但这段对话在本机的副本暂时无法完整读取——什么都没有保留；请再试一次",
   "title contains": "标题包含",
   "includes the person": "包含这个人",
   "a message from (address or @domain)": "有来自（地址或 @域名）的消息",

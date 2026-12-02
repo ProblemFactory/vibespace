@@ -7462,6 +7462,10 @@ button.chan-attn-head:hover { background: var(--bg-hover); }
 .chanwin-touched-chip:hover { color: var(--accent); border-color: var(--accent); }
 .chanwin-touched-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
 .chanwin-err { font-size: 12px; color: var(--bad-text); }
+/* r7390 (5): the group window's Retry under «could not be read» — the window's own pill, never a bare native button */
+.chanwin-retry { align-self: center; margin-top: 6px; font: inherit; font-size: 11px; padding: 2px 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); cursor: pointer; }
+.chanwin-retry:hover { color: var(--accent); border-color: var(--accent); }
+.chanwin-retry:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--accent); }
 /* THE LIST (channel-polish): a RUN = one author's messages within 5 minutes — ONE avatar + name line on
    its first message, the rest tight under it with their own time shown in the avatar's gutter on hover
    (and in a title). Runs breathe apart; a row washes on hover; a system line is centred, dim, no avatar. */

@@ -850,7 +850,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const dedup = new Map(); // `${adapterId}/${convId}` -> Set<vendorId>
   // r7287 (b) (my reader's find): a trim OFF the loop in flight → the vendorIds appended to its conversation while it runs (its side trim
   // keeps their lines: a message appended between the rename and the side trim is in the new log but in none of the walk's sets)
-  const appendWatch = new Map();
+  // r7390 (1): a SET of watches a conversation (two trims that overlap each hear every append; each deletes only its own)
+  const appendWatch = new Map();   // `${adapterId}/${convId}` → Set<Set<vendorId>>
 
   // ── THE POLL STAMPS' SIDE FILE (design 011 lane 2): `{v, fields, stamps: {key: [lastPollAt, lastScanAt,
   // walkStartedAt]}}`, memory authoritative, written as the journal's COMPACTION (B-360d) and at close; a key whose row left
@@ -1822,7 +1823,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     }
     // DURABLE NOW — and only now may the set claim to hold them.
     for (const r of fresh) rememberVendorId(set, r.vendorId);
-    { const aw = appendWatch.get(`${adapterId}/${convId}`); if (aw) for (const r of fresh) aw.add(String(r.vendorId)); }   // r7287 (b): a trim in flight hears every append
+    { const ws = appendWatch.get(`${adapterId}/${convId}`); if (ws) for (const aw of ws) for (const r of fresh) aw.add(String(r.vendorId)); }   // r7287 (b): a trim in flight hears every append
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const r of fresh) notePlace(bp, r); }
     let lastAt = null, lastText = null;
     // lane lark-system-records: a vendor notice never moves the row's last line / instant (the preview is the newest MESSAGE)
@@ -1949,7 +1950,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    * than a window out of `at` order is the one shape this cannot see, and
    * the r2 reader could not either.
    */
-  function readTail(adapterId, convId, { limit = 50, before = null, beforeId = null, strict = false } = {}) {
+  // r7390 (9): TWO FLAGS — `strict`: a failure is thrown (only ENOENT reads empty); `raw` (by default as `strict`, the dedup rebuild):
+  // the records as written, no patch pass. A strict reader that serves records (the groups engine) passes `raw: false`
+  function readTail(adapterId, convId, { limit = 50, before = null, beforeId = null, strict = false, raw = strict } = {}) {
     const fp = logPath(adapterId, convId);
     const want = Math.max(1, limit);
     const out = [];
@@ -1990,7 +1993,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     out.sort(cmpRecord);
     // lane lark-threads (A1): every READ serves the record as its place patches make it; the strict reader (the dedup
     // rebuild) reads the bytes as written — the door judges an offer against the stored copy AND the patches apart
-    return strict ? out.slice(-want) : patched(adapterId, convId, out.slice(-want));
+    return raw ? out.slice(-want) : patched(adapterId, convId, out.slice(-want));
   }
 
   /** readTail's ASYNC twin (lane queued-is-not-woke laws 2 + 3, shape C — the wait reading's log read, OFF THE LOOP): the same backward window
@@ -2296,7 +2299,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       while (end > 0 && size - end < FIND_SYNC_BYTES) {
         const start = Math.max(0, end - TAIL_BYTES);
         const buf = Buffer.allocUnsafe(end - start);
-        fs.readSync(fd, buf, 0, buf.length, start);
+        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a record from an unread buffer
         let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
         if (start > 0) {
           const nl = chunk.indexOf(0x0a);
@@ -2312,7 +2315,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         }
         end = start;
       }
-    } catch { return null; } finally { try { fs.closeSync(fd); } catch {} }
+    } catch (e) { if (e && e.code === 'ECHANGED') throw e; return null; } finally { try { fs.closeSync(fd); } catch {} }   // r7290 (3)(a): «not read» by name
     return null;
   }
 
@@ -2542,7 +2545,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const folded = new Map();   // r7287 (b): message → the place it was folded with (trimSide drops a place line only if that place covers it)
     const liveIds = new Set();
     const watchKey = `${adapterId}/${convId}`, watch = new Set();
-    appendWatch.set(watchKey, watch);
+    let watches = appendWatch.get(watchKey); if (!watches) appendWatch.set(watchKey, watches = new Set()); watches.add(watch);
+    const unwatch = () => { const ws = appendWatch.get(watchKey); if (!ws) return; ws.delete(watch); if (!ws.size) appendWatch.delete(watchKey); };   // only its own
     let r;
     try { r = await rewriteLog(adapterId, convId, 'the retention trim', async ({ src, size, write }) => {
       await forEachWindow(src, size, async (lines) => {
@@ -2559,8 +2563,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         }
         if (out.length) await write(out.join('\n') + '\n');
       }, 'rewrite');
-    }); } catch (e) { appendWatch.delete(watchKey); throw e; }
-    if (!r.renamed) { appendWatch.delete(watchKey); return { removed: 0, kept: keep ? null : ats.length, side: null, folded: 0, ...(r.abandoned ? { abandoned: true, why: r.why } : {}) }; }   // r6783 (2): which end it met rides the answer
+    }); } catch (e) { unwatch(); throw e; }
+    if (!r.renamed) { unwatch(); return { removed: 0, kept: keep ? null : ats.length, side: null, folded: 0, ...(r.abandoned ? { abandoned: true, why: r.why } : {}) }; }   // r6783 (2): which end it met rides the answer
     for (const id of r.tailIds) liveIds.add(id);
     // r7287 (b) (my reader's find): between the rename and this side trim the door awaited two closes — a message appended there is in
     // the NEW log but in no set above, and its side lines (a reaction, a place) would be dropped: every append the trim HEARD while it
@@ -2571,7 +2575,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     for (const id of watch) liveIds.add(id);
     dropDedup(`${adapterId}/${convId}`);
     let side = null;
-    try { side = trimSide(adapterId, convId, { liveIds, folded }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); } finally { appendWatch.delete(watchKey); }
+    try { side = trimSide(adapterId, convId, { liveIds, folded }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); } finally { unwatch(); }
     wrote(adapterId, convId, { kind: 'trim' });
     return { removed, kept: kept + r.tailIds.length, side, folded: folded.size };
   }
@@ -3107,10 +3111,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     try {
       const size = fs.fstatSync(fd).size;
       const buf = Buffer.allocUnsafe(Math.min(size, 64 * 1024));
-      fs.readSync(fd, buf, 0, buf.length, 0);
+      if (fs.readSync(fd, buf, 0, buf.length, 0) !== buf.length) throw logChanged();   // r7290 (3)(a): never «the oldest» from an unread buffer
       for (const line of buf.toString('utf-8').split('\n')) { if (!line) continue; try { return patchedOne(adapterId, convId, JSON.parse(line)); } catch { continue; } }
       return null;
-    } catch { return null; } finally { try { fs.closeSync(fd); } catch {} }
+    } catch (e) { if (e && e.code === 'ECHANGED') throw e; return null; } finally { try { fs.closeSync(fd); } catch {} }   // r7290 (3)(a): «not read» by name
   }
 
   /**
@@ -3816,12 +3820,16 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         const size = fs.fstatSync(fd).size;
         const start = Math.max(0, size - 4096);
         const buf = Buffer.allocUnsafe(size - start);
-        fs.readSync(fd, buf, 0, buf.length, start);
+        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a day from an unread buffer
         const last = buf.toString('utf-8').trimEnd().split('\n').pop();
         const at = Number(JSON.parse(last).at);
         return Number.isFinite(at) ? dayStamp(at) : null;
       } finally { fs.closeSync(fd); }
-    } catch { return null; }
+    } catch (e) {
+      // r7290 (3)(a): «not read», said by name — no roll this time (as a last line that does not parse); that day's lines roll with the next
+      if (e && e.code === 'ECHANGED') warn('[channels] the audit log\'s last line could not be read whole — its day is not known, no roll this time');
+      return null;
+    }
   }
   function audit(rec) {
     const t = now();

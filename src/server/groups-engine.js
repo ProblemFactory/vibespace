@@ -374,7 +374,10 @@ function create({
     if (!(lastAt > since)) { unreadMemo.set(key, { since, lastAt, mode, sig, n: 0 }); return 0; }
     const m = unreadMemo.get(key);
     if (m && m.since === since && m.lastAt === lastAt && m.mode === mode && m.sig === sig) return m.n;
-    if (!log) { try { log = readLog(g.id); } catch (e) { sayUnreadable(g.id, e); return null; } }   // r7157: a log not read is «not counted yet», never 0
+    if (!log) {
+      if (notCounted.get(g.id) === lastAt) return null;   // r7390 (3): already found unreadable at this newest time — not asked again until the group changes
+      try { log = readLog(g.id); } catch (e) { sayUnreadable(g.id, e); notCounted.set(g.id, lastAt); while (notCounted.size > 1024) notCounted.delete(notCounted.keys().next().value); return null; }   // r7157: a log not read is «not counted yet», never 0
+    }
     const take = unreceivedFor(g, who);
     const n = (log || readLog(g.id)).filter((r) => r.at > since && !(r.author && r.author.id === who) && take(r)).length;
     unreadMemo.set(key, { since, lastAt, mode, sig, n });
@@ -384,6 +387,7 @@ function create({
   function unreadOwed(g, who, since) {
     const lastAt = Number(g.lastAt) || 0;
     if (!(lastAt > since)) return false;
+    if (notCounted.get(g.id) === lastAt) return false;   // r7390 (3): «not counted» at this newest time — unreadFor reads nothing
     const mode = modeOf(g, who), sig = mode === 'mention' ? reachSig(g, who) : '', m = unreadMemo.get(g.id + '|' + who);
     return !(m && m.since === since && m.lastAt === lastAt && m.mode === mode && m.sig === sig);
   }
@@ -476,11 +480,20 @@ function create({
     const n = Math.max(1, Number(opts.limit) || 50);
     // 主开发 r7157 (the chain's look): A LOG THAT COULD NOT BE READ IS «NOT READ», NEVER «EMPTY» — `strict`: only ENOENT (no log yet)
     // reads empty; any other failure is thrown, and every reader below answers it by name (the read verb: page-unreadable)
-    return RC.foldClears(store.readTail(A, gid, { ...opts, strict: true, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);
+    // r7390 (9): TWO FLAGS — `strict` (a failure thrown) and `raw: false` (the records served as every reader serves them: the patch
+    // pass stays on — `strict` alone would turn it off, as for the store's dedup rebuild)
+    const out = RC.foldClears(store.readTail(A, gid, { ...opts, strict: true, raw: false, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);
+    readWell(gid);
+    return out;
   }
   const readLog = (gid) => readFolded(gid, { limit: LOG_READ });
   /** r7157: a group log that could not be read, said ONCE a group in the journal (its store words only, never a message's) */
   const unreadableSaid = new Set();
+  // r7390 (3): «NOT COUNTED» REMEMBERED — a group whose log could not be read, at the newest time it was asked at (gid → lastAt): the
+  // unread count asks the log again only when the group changes (one read a change, never one a broadcast for each member)
+  const notCounted = new Map();
+  // r7390 (4): a group that READ WELL again is said again when it next fails; its «not counted» goes with it
+  const readWell = (gid) => { unreadableSaid.delete(gid); notCounted.delete(gid); };
   const sayUnreadable = (gid, e) => { if (unreadableSaid.has(gid)) return; unreadableSaid.add(gid); while (unreadableSaid.size > 1024) unreadableSaid.delete(unreadableSaid.values().next().value); (log.warn || log.log || (() => {})).call(log, `[groups] a group's log could not be read (${gid}): ${(e && e.code) || (e && e.message) || e} — said by name to every reader, never read as empty`); };
   /** readFolded's ASYNC twin (lane queued-is-not-woke laws 2 + 3, shape C — the reading's log read, OFF THE LOOP): the same
    *  fold over the store's async tail (a FileHandle) */
@@ -489,6 +502,7 @@ function create({
     const n = Math.max(1, Number(opts.limit) || 50);
     const o = { ...opts, limit: n + clearedCountOf(g) };
     const raw = typeof store.readTailAsync === 'function' ? await store.readTailAsync(A, gid, o) : { records: store.readTail(A, gid, o), whole: false };
+    readWell(gid);   // r7390 (4)
     return { records: RC.foldClears(raw.records, g && g.cleared).slice(-n), whole: !!raw.whole };
   }
 
@@ -845,7 +859,8 @@ function create({
   /** THE ONLY SILENT END IS A REPORT THAT CARRIED THE MESSAGE (acceptance r6, P24, measured: under B-a354 the marker also moves past a record the member's mode does not hand it; an owed wake was cancelled as «carried», posts 0, the sender still held «sent in N s»). THE ONE READING of a marker past an owed record, for the settle and for the frame: null = carried, the silent end; else the fall, said. A sender none of whose records the report handed hears it even when another sender's rode. */
   function owedPastMarker(g, m, e) {
     let j;
-    try { j = sendersRide(g, m, e); } catch (err) { (log.warn || log.log || (() => {})).call(log, `[groups] an owed wake's records could not be read (${(err && err.message) || err}): read as carried`); return null; }
+    // r7390 (6): a read that failed is NOT «carried» (the silent end): the same held wait as owedWords' own read — it waits and is asked again
+    try { j = sendersRide(g, m, e); } catch (err) { sayUnreadable(g.id, err); return { wait: 'its group\'s messages could not be read just now — it waits and is asked again', held: true }; }
     if (j.carried && !j.unread.length) return null;
     if (j.carried) { e.senders = j.unread; e.meta = { ...(e.meta || {}), vids: [] }; }   // the carried half settles as carried: its await rows are not this fall's — only a SENDER's record carries a half (r9, F1′)
     if (!j.span.length) return { fall: 'no report would reach it' };
@@ -1954,10 +1969,11 @@ function create({
     const trailerReserve = cands.length > 1 ? Buffer.byteLength(waitingLine(widest), 'utf-8') + 2 : 0;   // a lone group can never need the trailer
     let room = cap - Buffer.byteLength(head, 'utf-8') - trailerReserve;
     const entries = [], quiet = [], waiting = [];
+    const notRead = new Set();   // r7390 (7): the waiting groups whose log could not be read (the trailer says so)
     for (const g of cands) {
       if (room < MIN_REPORT_ROOM) { waiting.push(g); continue; }
       // r7157: a log not read is NEVER «nothing to say» — that moved the marker past messages never delivered: the group WAITS
-      let lgR; try { lgR = readLog(g.id); } catch (e) { sayUnreadable(g.id, e); waiting.push(g); continue; }
+      let lgR; try { lgR = readLog(g.id); } catch (e) { sayUnreadable(g.id, e); notRead.add(g.id); waiting.push(g); continue; }
       const rep = G.reportFor(g, lgR, cid, { budget: Math.min(G.REPORT_BUDGET, room), also: reachFor(g, cid) });
       if (!rep) { quiet.push({ groupId: g.id, upTo: g.lastAt }); continue; }   // only its own messages since — nothing to say, move the marker
       if (rep.fits === false) { waiting.push(g); continue; }
@@ -1967,7 +1983,7 @@ function create({
     const compose = () => {
       if (!entries.length && !waiting.length) return '';
       const parts = [head, ...entries.map((e) => e.text)];
-      if (waiting.length) parts.push(waitingLine(waiting));
+      if (waiting.length) parts.push(waitingLine(waiting, WAITING_NAMED, notRead));
       return parts.join('\n\n');
     };
     let text = compose();
@@ -1981,7 +1997,7 @@ function create({
     if (!entries.length && waiting.length) {
       text = '';
       for (let n = WAITING_NAMED; n >= 0 && !text; n--) {
-        const t = [head, waitingLine(waiting, n)].join('\n\n');
+        const t = [head, waitingLine(waiting, n, notRead)].join('\n\n');
         if (Buffer.byteLength(t, 'utf-8') <= cap) text = t;
       }
     }
@@ -1990,10 +2006,20 @@ function create({
   }
   /** The trailer: at most WAITING_NAMED groups named (each name clipped), the
    *  rest counted — bounded whatever the names are. */
-  function waitingLine(waiting, nameAtMost = WAITING_NAMED) {
-    const named = waiting.slice(0, nameAtMost).map((g) => `"${clipName(inertFrames(g.name))}" ${g.id}`);
-    const more = waiting.length - named.length;
-    return `(${waiting.length} more group(s) with new messages — ${named.length ? named.join(', ') : 'none named here'}${more > 0 ? ` +${more} more` : ''} — arrive on your next turn, or vibespace-msg read <group>)`;
+  function waitingLine(waiting, nameAtMost = WAITING_NAMED, notRead = null) {
+    // r7390 (7): a group whose log could not be read is said AS SUCH — never «with new messages: read them» (that read answers the
+    // refusal); with none, the line is the release's byte for byte. The names stay bounded: at most `nameAtMost` in all
+    const unread = notRead && notRead.size ? waiting.filter((g) => notRead.has(g.id)) : [];
+    const fresh = unread.length ? waiting.filter((g) => !notRead.has(g.id)) : waiting;
+    const part = (list, at, count, tail) => {
+      const named = list.slice(0, at).map((g) => `"${clipName(inertFrames(g.name))}" ${g.id}`);
+      const more = list.length - named.length;
+      return `${list.length} ${count} — ${named.length ? named.join(', ') : 'none named here'}${more > 0 ? ` +${more} more` : ''} — ${tail}`;
+    };
+    const parts = [];
+    if (fresh.length) parts.push(part(fresh, nameAtMost, 'more group(s) with new messages', 'arrive on your next turn, or vibespace-msg read <group>'));
+    if (unread.length) parts.push(part(unread, Math.max(0, nameAtMost - Math.min(nameAtMost, fresh.length)), 'group(s) whose messages could not be read just now', 'asked again on your next turn'));
+    return `(${parts.join('; ')})`;
   }
   /** The report was handed out: its CARDS first (lane group-report-card — synchronously, before any await, so they
    *  land in the chat while the hook's answer is composed: under the message that carried them, oldest first,

@@ -511,5 +511,103 @@ console.log('⑬–⑯ r7287 (b), the class hunt\'s finds: what came after the r
   const tr = tailShort(MB.load('src/channel-store.js', anchored(SRC, TCOUNT, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted tail read'), 'tail-uncounted'), true);
   ok(tr.fired && !tr.threw, `RED CONTROL (the release): the strict reader answered ${tr.recs} records off a half-read window — no «log changed»`, tr);
 }
+console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count their reads; the 64-byte probe bites; two trims keep their own watches');
+{
+  // (a) THE THREE READERS — a planted SHORT read (nought bytes) whose buffer still holds a STALE line, as a reused buffer would: each
+  // says «not read» by name; the release's readers take their answer from that unread buffer
+  const STALE_REC = rec(424242, T - 99 * DAY);   // a record this log never held
+  const plantStale = (file, line) => {
+    const o0 = fs.openSync, r0 = fs.readSync, fds = new Set(); let planted = 0;
+    fs.openSync = function (p, ...a) { const fd = o0.call(this, p, ...a); if (path.resolve(String(p)) === path.resolve(file)) fds.add(fd); return fd; };
+    fs.readSync = function (fd, buf, off, len, pos) {
+      if (!fds.has(fd)) return r0.call(this, fd, buf, off, len, pos);
+      planted++; const b = Buffer.from(line); const o = typeof off === 'number' ? off : 0; const n = typeof len === 'number' ? len : buf.length - o;
+      for (let i = 0; i < n; i++) buf[o + i] = b[i % b.length];   // the unread part of the buffer: stale bytes
+      return 0;
+    };
+    return { done: () => { fs.openSync = o0; fs.readSync = r0; return planted; } };
+  };
+  const readers = (Smod) => {
+    const o = open({}, Smod); fill(o, 50, T);
+    const said = (fn) => { try { const r = fn(); return { threw: null, got: r ? (r.vendorId || r) : null }; } catch (e) { return { threw: e.code || e.message, got: null }; } };
+    let p = plantStale(logOf(o), JSON.stringify(STALE_REC) + '\n');
+    const f = said(() => o.st.findRecord(A, C, STALE_REC.vendorId));
+    const od = said(() => o.st.oldestRecord(A, C));
+    const pl1 = p.done();
+    // the audit's day: yesterday's line on disk, a fresh store's first audit reads it (a roll names its day)
+    shut(o);
+    // the day's line on disk is EXACTLY two stale lines long: the unread buffer then ends on a whole stale line (the last line is the one parsed)
+    const staleDay = JSON.stringify({ at: T - 5 * DAY, kind: 'stale' }) + '\n', base0 = JSON.stringify({ at: T - DAY, kind: 'x' });
+    const ad = path.join(o.dir, 'audit.ndjson'); fs.writeFileSync(ad, JSON.stringify({ at: T - DAY, kind: 'x', pad: 'p'.repeat(2 * staleDay.length - base0.length - 10) }) + '\n');
+    const warns = [];
+    const o2 = { dir: o.dir, w: SW.create({ log: quiet }) }; o2.st = Smod.createChannelStore({ dir: o.dir, log: { ...quiet, warn: (...a) => warns.push(a.join(' ')) }, now: () => T, writer: o2.w });
+    p = plantStale(ad, staleDay);
+    try { o2.st.audit({ kind: 'y' }); } finally { var pl2 = p.done(); }
+    const shards = fs.existsSync(path.join(o.dir, 'archive')) ? fs.readdirSync(path.join(o.dir, 'archive')).filter((x) => /^audit-/.test(x)) : [];
+    shut(o2);
+    return { planted: pl1 > 0 && pl2 > 0, find: f, oldest: od, shards, auditSaid: warns.some((w) => /audit log's last line could not be read whole/.test(w)) };
+  };
+  const ra = readers(S);
+  ok(ra.planted && ra.find.threw === 'ECHANGED' && ra.oldest.threw === 'ECHANGED' && ra.shards.length === 0 && ra.auditSaid,
+    `⑰ (a) a SHORT read is «not read» BY NAME on the three readers that only read: findRecord (${ra.find.threw}), oldestRecord (${ra.oldest.threw}), the audit's day (said in the journal; no roll this time — ${ra.shards.length} shards) — never an answer from an unread buffer`, ra);
+  const FREAD = "        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a record from an unread buffer\n";
+  const OREAD = "      if (fs.readSync(fd, buf, 0, buf.length, 0) !== buf.length) throw logChanged();   // r7290 (3)(a): never «the oldest» from an unread buffer\n";
+  const AREAD = "        if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a day from an unread buffer\n";
+  const rr = readers(MB.load('src/channel-store.js', anchored(anchored(anchored(SRC, FREAD, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted find'), OREAD, "      fs.readSync(fd, buf, 0, buf.length, 0);\n", 'the release\'s uncounted oldest'), AREAD, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted audit day'), 'readers-uncounted'));
+  ok(rr.planted && rr.find.got === STALE_REC.vendorId && rr.oldest.got === STALE_REC.vendorId && rr.shards.some((x) => x.includes(new Date(T - 5 * DAY).toISOString().slice(0, 10))),
+    `RED CONTROL (the release's three readers): a record the log never held FOUND (${rr.find.got}), taken for THE OLDEST (${rr.oldest.got}), and the audit rolled into a day read from nowhere (${rr.shards.join(', ')})`, rr);
+
+  // (b) THE 64-BYTE PROBE (r7390 (8)): a log CUT AND GROWN BACK ON ITS INODE between two windows of a trim's walk — the walk reaches
+  // the size it set out with, the inode and the size pass; only the probe sees that the bytes it set out to carry are gone
+  const regrown = async (Smod) => {
+    const box = { done: false, planted: null };
+    box.o = open({ rewritePause: async ({ phase, pos }) => {
+      if (box.done || phase !== 'rewrite' || !(pos > 0)) return;
+      box.done = true;
+      const f = logOf(box.o), n0 = fs.statSync(f).size, ino = fs.statSync(f).ino;
+      fs.truncateSync(f, Math.floor(n0 / 2));   // THE PLANT: another writer cuts the log back on its inode…
+      let add = ''; for (let i = 0; Buffer.byteLength(add) < n0 - Math.floor(n0 / 2) + 300; i++) add += JSON.stringify(rec(950000 + i, T - 3 * DAY)) + '\n';
+      fs.appendFileSync(f, add);   // …and grows it back past where the walk set out to stop
+      box.planted = { ino: fs.statSync(f).ino === ino, bytes: fs.readFileSync(f) };
+    } }, Smod);
+    const o = box.o; fill(o, 6200, T);
+    const r = await o.st.trimAsync(A, C, {});
+    const after = fs.readFileSync(logOf(o)); shut(o);
+    return { fired: box.done, sameInode: box.planted && box.planted.ino, abandoned: !!(r && r.abandoned), why: (r && r.why) || null, stands: !!(box.planted && box.planted.bytes.equals(after)) };
+  };
+  const rg = await regrown(S);
+  ok(rg.fired && rg.sameInode && rg.abandoned && rg.why === 'cut' && rg.stands, `⑰ (b) a log cut and grown back ON ITS INODE under the walk: the trim is ABANDONED («${rg.why}») by the 64-byte probe — the log stands as the other writer left it`, rg);
+  const PROBE_LINE = SRC.split('\n').find((l) => l.startsWith('          if (PROBE) { const live = Buffer.alloc(PROBE);')) + '\n';
+  const rgr = await regrown(MB.load('src/channel-store.js', anchored(SRC, PROBE_LINE, '', 'no 64-byte probe'), 'no-probe'));
+  ok(rgr.fired && rgr.sameInode && !rgr.abandoned && !rgr.stands, `RED CONTROL (the probe line cut): the walk's mix of the old head and the regrown bytes is RENAMED over the log — every other check passed`, rgr);
+
+  // (c) TWO TRIMS OF ONE CONVERSATION THAT OVERLAP (r7390 (1)): each keeps its OWN watch — an append in the first trim's gap (its
+  // placed stall «renamed») is heard by the first trim, while the second trim's walk has begun (a FACT: its «rewrite» stall, held
+  // until the append landed)
+  const twoTrims = async (Smod) => {
+    const vid = 'm-late-2', box = { fired: false };
+    let walked = null, appended = null;
+    const secondWalk = new Promise((r) => { walked = r; }), landed = new Promise((r) => { appended = r; });
+    box.o = open({ rewritePause: async ({ phase }) => {
+      if (phase === 'renamed' && !box.fired) {
+        box.fired = true;
+        box.premise = await Promise.race([secondWalk.then(() => 'walking'), box.p2.then(() => 'settled')]);
+        box.o.st.appendRecords(A, C, [{ ...rec(7777778, T), vendorId: vid }]);
+        box.o.st.appendSide(A, C, [{ k: 'rx', msg: vid, at: T + 1, form: 'delta', op: 'add', key: 'THUMBSUP', actor: { id: 'u1' }, src: 'event' }]);
+        appended();
+      } else if (phase === 'rewrite' && box.fired && !box.held) { box.held = true; walked(); await landed; }
+    } }, Smod);
+    const o = box.o; fill(o, 6200, T);
+    const p1 = o.st.trimAsync(A, C, {}); box.p2 = o.st.trimAsync(A, C, {});
+    await Promise.all([p1, box.p2]);
+    const kept = o.st.readSide(A, C, { msgs: new Set([vid]) }).length; shut(o);
+    return { fired: box.fired, premise: box.premise || null, kept };
+  };
+  const tt = await twoTrims(S);
+  ok(tt.fired && tt.premise === 'walking' && tt.kept === 1, `⑰ (c) two trims of one conversation that overlap: an append in the first trim's gap keeps its side line (${tt.kept}) — each trim hears it through its own watch`, tt);
+  const OPEN = "    let watches = appendWatch.get(watchKey); if (!watches) appendWatch.set(watchKey, watches = new Set()); watches.add(watch);\n";
+  const tr = await twoTrims(MB.load('src/channel-store.js', anchored(SRC, OPEN, "    const watches = new Set([watch]); appendWatch.set(watchKey, watches);\n", 'one slot a conversation (the second trim takes the first one\'s)'), 'one-watch-slot'));
+  ok(tr.fired && tr.premise === 'walking' && tr.kept === 0, `RED CONTROL (one watch slot a conversation): the second trim took the slot — the first trim's side trim DROPPED that line (${tr.kept})`, tr);
+}
 for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit 2a + 2b\'s cure + the chain\'s follow + its last ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

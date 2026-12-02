@@ -456,6 +456,12 @@ function atYouView(en) {
   return { atYouAts: ats, ...(l ? { atYouText: l.text || '', atYouWho: l.who || '' } : {}) };
 }
 const COALESCE_MAX_SECONDS = 600;
+// r7390 (2): THE WHY SAID TO A PERSON IS TRUE — an abandoned prepend says «rewritten» only when the log was (the store's whys
+// replaced, cut, removed); a read that came back short (`short`) has its own words and code word; any other (`tail`: more new
+// messages than the rewrite carries) the plain «could not be saved»
+const REWRITTEN_WHYS = new Set(['replaced', 'cut', 'removed']);
+const abandonWords = (why) => (REWRITTEN_WHYS.has(why) ? 'the log was rewritten while the page was written' : why === 'short' ? 'the log could not be read whole while the page was written' : 'the log changed while the page was written');
+const abandonWhyWord = (why) => (REWRITTEN_WHYS.has(why) ? { why: 'log-rewritten' } : why === 'short' ? { why: 'log-short' } : {});
 
 
 function create(deps = {}) {
@@ -2463,7 +2469,9 @@ function create(deps = {}) {
       // file backwards to its first byte, synchronously), and every waiting hit used to pay it on the page's own pass, before
       // any read could have landed it (60 hits × the log, per feed page); a hit is asked of the log only once its read ran
       if (!(Number(laneOf(en).walkStartedAt) >= h.observedAt)) continue;   // its chat read has not run since — it waits
-      if (msgHeld(rec.id, h.convId, vid)) { e.feedMissing.delete(vid); continue; }   // the read found it
+      const held = msgHeld(rec.id, h.convId, vid);
+      if (held === null) continue;   // r7290 (3)(a): the log could not be read whole — the hit WAITS (no vendor call on a guess)
+      if (held) { e.feedMissing.delete(vid); continue; }   // the read found it
       e.feedMissing.delete(vid);
       e.byIdTick.n++;
       let r;
@@ -2634,7 +2642,7 @@ function create(deps = {}) {
   /** Is this message in the conversation's log? (the message → conversation cache first, else the store's own lookup) */
   function msgHeld(adapterId, convId, vid) {
     if (msgConv.get(`${adapterId}\u0000${vid}`) === convId) return true;
-    try { return !!store.findRecord(adapterId, convId, vid); } catch { return false; }
+    try { return !!store.findRecord(adapterId, convId, vid); } catch (e) { return e && e.code === 'ECHANGED' ? null : false; }   // r7290 (3)(a): null = «not read» (never «not held»)
   }
   /** Rule 22's clocks: `threadRecheckAt` (any recheck — the timer's cadence reads it) and `threadRecheckPressAt` (the
    *  owner's press — its own 60 s floor reads it). */
@@ -5871,7 +5879,9 @@ function create(deps = {}) {
         return { ok: true, refused: 'older-floor', code: 'older-floor', error: `older history of this conversation was asked from the vendor less than ${Math.ceil(Drain.OLDER_FLOOR_MS / 1000)} s ago — try again in ${s} s`, retryAfterMs: v.retryAfterMs, retryAfterSec: s, records: withView(rec, local, { convId }), source: 'local', fetched: 0, exhausted: false };
       }
       if (!affordable(rec, e)) return { ...budgetRefusal(rec, e), ok: true, refused: 'vendor-budget', records: withView(rec, local, { convId }), source: 'local', fetched: 0, exhausted: false };
-      const oldest = local.length ? local[0] : (before !== null && before !== undefined ? { at: Number(before), vendorId: beforeId || null } : store.oldestRecord(adapterId, convId));
+      // r7290 (3)(a): the boundary is NEVER «the oldest» of a log not read whole — the page says it could not be read (no vendor ask from no boundary)
+      let oldest;
+      try { oldest = local.length ? local[0] : (before !== null && before !== undefined ? { at: Number(before), vendorId: beforeId || null } : store.oldestRecord(adapterId, convId)); } catch (err) { if (err && err.code === 'ECHANGED') return { ok: false, code: 'page-unreadable', error: 'this conversation\'s saved messages could not be read whole just now — nothing was asked; try again' }; throw err; }
       // THE FLIGHT: the memory says `ask` in the same synchronous step the promise is filed — a second caller in
       // this instant sees `inflight` and joins
       e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), 'ask', now()));
@@ -5885,7 +5895,7 @@ function create(deps = {}) {
           // as «vendor-error»; this refusal is this computer's own, marked for the flight's catch below)
           // row B-5ab4 unit 2a (主开发 r6567): the page lands OFF THE LOOP (prependRecordsAsync: streamed, the old bytes behind a new head;
           // an append during it kept, once)
-          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error(`the log was rewritten while the page was written (${w.why || 'abandoned'})`), { code: 'EABANDONED' }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code === 'EABANDONED' && err.message) || (err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true, rewritten: !!(err && err.code === 'EABANDONED') }); }
+          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error(`${abandonWords(w.why)} (${w.why || 'abandoned'})`), { code: 'EABANDONED', why: w.why || null }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code === 'EABANDONED' && err.message) || (err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true, storeWhy: err && err.code === 'EABANDONED' ? (err.why || 'abandoned') : null }); }
           e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), { type: 'landed', exhausted: !!r.exhausted }, now()));
           return { r, w };
         } catch (err) { e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), 'failed', now())); throw err; }   // the flight ended without an answer: nothing remembered, the floor's clock kept
@@ -5895,7 +5905,7 @@ function create(deps = {}) {
       try { landed = await flight; }
       catch (err) {
         if (err && err.olderNotSaved) log.warn && log.warn(`[channels] ${adapterId}/${convId}: ${(err && err.message) || err}`);   // r7092 (b): the journal says the why too (store words only, no message's)
-        return { ok: false, code: err && err.olderNotSaved ? 'older-not-saved' : err instanceof ChannelError ? err.code : 'vendor-error', ...(err && err.rewritten ? { why: 'log-rewritten' } : {}), error: String((err && err.message) || err), records: local };
+        return { ok: false, code: err && err.olderNotSaved ? 'older-not-saved' : err instanceof ChannelError ? err.code : 'vendor-error', ...(err && err.storeWhy ? abandonWhyWord(err.storeWhy) : {}), error: String((err && err.message) || err), records: local };
       }   // r5834 (4): a refused save is named as a write
       finally { if (olderFlights.get(key) === flight) olderFlights.delete(key); }
       const { r, w } = landed;
@@ -8214,11 +8224,13 @@ function create(deps = {}) {
   function storedHit(adapterId, convId, vendorId, at, memo) {
     if (!store.index.has(`${adapterId}/${convId}`)) { memo.unknown++; return false; }
     let o = memo.oldest.get(convId);
-    if (o === undefined) { const r0 = store.oldestRecord(adapterId, convId); o = r0 ? Number(r0.at) || 0 : 0; memo.oldest.set(convId, o); }
+    // r7290 (3)(a): a log not read whole is never «the oldest» (nothing cached) and never «not stored» by a guess: the hit is SHOWN
+    // (section two — a copy the local log may hold, shown twice at worst, never dropped on an unread log); counted in `memo.unread`
+    if (o === undefined) { let r0; try { r0 = store.oldestRecord(adapterId, convId); } catch (err) { if (err && err.code === 'ECHANGED') { memo.unread = (memo.unread || 0) + 1; return false; } throw err; } o = r0 ? Number(r0.at) || 0 : 0; memo.oldest.set(convId, o); }
     // verify r1 F1: a search hit's instant is WHOLE SECONDS (Lark's ISO 8601 form), a stored record's milliseconds — the
     // conversation's oldest stored message must never read as older than the stored history (it is in section one)
     if (!o || Math.floor(Number(at) / 1000) < Math.floor(o / 1000)) { memo.older++; return false; }
-    return !!store.findRecord(adapterId, convId, vendorId);
+    try { return !!store.findRecord(adapterId, convId, vendorId); } catch (err) { if (err && err.code === 'ECHANGED') { memo.unread = (memo.unread || 0) + 1; return false; } throw err; }
   }
   /** THE MEASUREMENT (VS1–VS4, shape only — counts, names, booleans, never a word): on the change feed's existing
    *  record (`rec.feed.counters.fullSearch` — the account that has the feed is the account whose search facts are
@@ -8360,7 +8372,7 @@ function create(deps = {}) {
     // time (Gmail's metadata read): what the local copy already holds (its stored instant — section one shows it, no
     // read) and, for an agent, which conversations it may be shown (`shows` — none ⇒ no read: neither its units nor its
     // count spent). An adapter answering a page in one request ignores both; the merge and the reach judge decide anyway.
-    const storedAt = (cid, vid) => { if (!store.index.has(`${rec.id}/${cid}`)) return 0; const r0 = store.findRecord(rec.id, String(cid), String(vid)); return r0 ? Number(r0.at) || 0 : 0; };
+    const storedAt = (cid, vid) => { if (!store.index.has(`${rec.id}/${cid}`)) return 0; let r0 = null; try { r0 = store.findRecord(rec.id, String(cid), String(vid)); } catch (err) { if (!(err && err.code === 'ECHANGED')) throw err; } return r0 ? Number(r0.at) || 0 : 0; };   // r7290 (3)(a): a hint — an unread log hints «not stored» (the merge and the reach judge anyway)
     try {
       do {
         if (pages > 0 && (!affordable(rec, e) || Feed.pagesLeft(e.searchCalls, now(), sd.perMin) <= 0)) break;

@@ -3270,28 +3270,33 @@ console.log('\n⑭ the server belt under /older: one flight, the floor, the reme
     const u = await unsaved(T); T.close();
     ok(u.asked === 1, '⑥b PLANT: the store\'s prepend of the page was asked (its gate)', JSON.stringify(u));
     ok(u.status === 503 && u.ok === false && u.code === 'older-not-saved' && verdictOf(u.kept), `⑥b a page that came but could not be saved: 503 «older-not-saved» (${u.status} ${u.code}), nothing kept — never a vendor's error`, JSON.stringify(u)); }
-  { const NOSAVE = "          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error(`the log was rewritten while the page was written (${w.why || 'abandoned'})`), { code: 'EABANDONED' }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code === 'EABANDONED' && err.message) || (err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true, rewritten: !!(err && err.code === 'EABANDONED') }); }";
+  { const NOSAVE = "          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error(`${abandonWords(w.why)} (${w.why || 'abandoned'})`), { code: 'EABANDONED', why: w.why || null }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code === 'EABANDONED' && err.message) || (err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true, storeWhy: err && err.code === 'EABANDONED' ? (err.why || 'abandoned') : null }); }";
     const U = await belt('belt-unsaved-red', { engineEdits: [[NOSAVE, "          w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []);"]] });
     const ur = await unsaved(U);
     ok(gateOf(U.setup) && ur.asked === 1 && ur.code === 'vendor-error' && ur.status === 502, 'RED CONTROL (the release: the refused write taken for the vendor\'s) — 502 «vendor-error»: ⑥b would redden', JSON.stringify(ur));
     U.close(); }
   // ⑥c row B-5ab4 chain follow (主开发 r6748 (1)): AN ABANDONED PREPEND (the log rewritten between two windows of the page's write — the
   // webhook clear's rewrite) answers «older-not-saved», and the page is never recorded as landed (it was never stored)
-  const abandoned = async (BB) => {
+  const abandoned = async (BB, storeWhy = 'replaced') => {
     BB.tick(2000);
     const real = BB.eng.store.prependRecordsAsync; let asked = 0;
-    BB.eng.store.prependRecordsAsync = async () => { asked++; return { appended: 0, duplicates: 0, widened: [], abandoned: true }; };
+    BB.eng.store.prependRecordsAsync = async () => { asked++; return { appended: 0, duplicates: 0, widened: [], abandoned: true, why: storeWhy }; };
     const n0 = BB.localCount('deep'), b = BB.boundary('deep');
     let x; try { x = await BB.post('deep', b); } finally { BB.eng.store.prependRecordsAsync = real; }
     const kept = BB.localCount('deep') === n0;   // judged BEFORE the next ask: that one lands a real page (the store's own prepend)
     // r7024 (the follow's round): NOTHING WAS RECORDED AS LANDED — the next ask past the floor reaches the vendor again (one call)
     const calls1 = BB.world.older; BB.tick(2000); const y = await BB.post('deep', b);
-    return { asked, status: x.status, code: x.json.code, why: x.json.why || null, said: /rewritten while the page was written/.test(String(x.json.error || '')), ok: x.json.ok, kept, again: y.json.source === 'vendor' && BB.world.older === calls1 + 1 };
+    return { asked, status: x.status, code: x.json.code, why: x.json.why || null, said: /rewritten while the page was written/.test(String(x.json.error || '')), saidShort: /could not be read whole while the page was written/.test(String(x.json.error || '')), ok: x.json.ok, kept, again: y.json.source === 'vendor' && BB.world.older === calls1 + 1 };
   };
   { const T = await belt('belt-abandoned'); const a = await abandoned(T); T.close();
+    const T2 = await belt('belt-abandoned-short'); const s = await abandoned(T2, 'short'); T2.close();   // each scene its own belt (a fresh world of older pages)
+    const T3 = await belt('belt-abandoned-tail'); const tl = await abandoned(T3, 'tail'); T3.close();
+    // r7390 (2): THE WHY SAID TO A PERSON IS TRUE — «rewritten» only when the store's why says the log was replaced, cut or removed
+    ok(s.why === 'log-short' && s.saidShort && !s.said && s.code === 'older-not-saved' && s.kept, `⑥c r7390 (2): a prepend abandoned because a read came back SHORT says so («${s.why}»), never «rewritten»`, JSON.stringify(s));
+    ok(tl.why === null && !tl.said && !tl.saidShort && tl.code === 'older-not-saved' && tl.kept, `⑥c r7390 (2): any other abandon (more new messages than the rewrite carries) gets the plain «could not be saved» — no why word`, JSON.stringify(tl));
     ok(a.why === 'log-rewritten' && a.said, `⑥c r7092 (b): the answer carries the why as a code word («${a.why}», the page's own sentence) and the store's why in its error words (the journal's line)`, JSON.stringify(a));
     ok(a.asked === 1 && a.status === 503 && a.ok === false && a.code === 'older-not-saved' && a.kept && a.again, `⑥c an ABANDONED prepend (the log rewritten meanwhile): 503 «older-not-saved» (${a.status} ${a.code}), nothing kept, never recorded as landed — the next ask past the floor reaches the vendor again`, JSON.stringify(a)); }
-  { const ABN = "if (w && w.abandoned) throw Object.assign(new Error(`the log was rewritten while the page was written (${w.why || 'abandoned'})`), { code: 'EABANDONED' }); ";
+  { const ABN = "if (w && w.abandoned) throw Object.assign(new Error(`${abandonWords(w.why)} (${w.why || 'abandoned'})`), { code: 'EABANDONED', why: w.why || null }); ";
     const U2 = await belt('belt-abandoned-red', { engineEdits: [[ABN, '']] });
     const ar = await abandoned(U2);
     ok(U2.setup && ar.asked === 1 && ar.ok === true, 'RED CONTROL: an engine that takes an abandoned prepend for a landed page answers ok (the vendor\'s page fetched, never stored) — ⑥c would redden', JSON.stringify(ar));
@@ -6453,7 +6458,8 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
     const landed = E8.eng.store.readTail('larky', 'oc_s', { limit: 500 }).filter((r) => /^om_slate/.test(r.vendorId)).length;
     ok(first === 0 && gateOf(perPass.every((n) => n <= 5)) && W8.calls.byId.length === 30 && landed === 30, `(H) the page's own pass scans the log for none of the 30 waiting hits (it was 30 — one whole-file scan each); each later pass scans at most the ${5} it reads by id; every reply lands`, JSON.stringify({ first, perPass, byId: W8.calls.byId.length, landed }));
     // CONTROL: the pre-verify order — the log asked before the gate — pays a scan per waiting hit on the page's own pass
-    const GATE = "      if (!(Number(laneOf(en).walkStartedAt) >= h.observedAt)) continue;   // its chat read has not run since — it waits\n      if (msgHeld(rec.id, h.convId, vid)) { e.feedMissing.delete(vid); continue; }   // the read found it\n";
+    // r7290 (3)(a): the log asked after the gate answers «not read» as null — the hit waits (three lines where the release had one)
+    const GATE = "      if (!(Number(laneOf(en).walkStartedAt) >= h.observedAt)) continue;   // its chat read has not run since — it waits\n      const held = msgHeld(rec.id, h.convId, vid);\n      if (held === null) continue;   // r7290 (3)(a): the log could not be read whole — the hit WAITS (no vendor call on a guess)\n      if (held) { e.feedMissing.delete(vid); continue; }   // the read found it\n";
     ok(esrc.split(GATE).length === 2, '(H) CONTROL setup: the gate-then-log order is present once');
     const engCopyH = patchPath('src/server', 'channels-engine');
     writeCopy(engCopyH, esrc.replace(GATE, "      if (msgHeld(rec.id, h.convId, vid)) { e.feedMissing.delete(vid); continue; }\n      if (!(Number(laneOf(en).walkStartedAt) >= h.observedAt)) continue;\n"));

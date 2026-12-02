@@ -59,29 +59,31 @@ function countSync(file) {
   return { done: () => { fs.openSync = o0; fs.readSync = r0; fs.readFileSync = f0; return bytes; } };
 }
 // ONE ENGINE over a store (its reads counted by name); `fail` = how many of the walks to refuse (a placed EIO)
-function engineOver(st, { GEmod = GE, fail = 0, holdAt = 0, notice = false } = {}) {
+function engineOver(st, { GEmod = GE, fail = 0, holdAt = 0, notice = false, wired = false } = {}) {
+  // r7390 (8): `calls.failRead` = a group id whose log the engine cannot read (THE PLANT: thrown to a strict reader as EIO, read
+  // empty by a lenient one — as the store does); `wired`: the owed-wake door and a delivery that records each send
   // holdAt: the walk (1-based) held until `calls.release()` — a clear PLACED inside a refill's walk (r7024); notice: the search index's
   // own road at each notice — it reads the copies (clearedCopies → the bounded twin) as src/server/search-index.js noteCleared does
   let release = () => { }; const held = holdAt ? new Promise((res) => { release = res; }) : null;
-  const calls = { walks: 0, walksDone: 0, bounded: 0, wholeSync: 0, wholeAsync: 0, fail, release: () => release() };
+  const calls = { walks: 0, walksDone: 0, bounded: 0, wholeSync: 0, wholeAsync: 0, fail, release: () => release(), failRead: null, failedReads: 0 };
   const store = new Proxy(st, { get: (t, k) => (k === 'findRecordsAsync' ? async (...a) => { const nth = ++calls.walks; try { if (held && nth === holdAt) await held; if (calls.fail > 0) { calls.fail--; throw Object.assign(new Error('a placed EIO'), { code: 'EIO' }); } return await t.findRecordsAsync(...a); } finally { calls.walksDone++; } }
     : k === 'findRecordsBounded' ? (...a) => { calls.bounded++; return t.findRecordsBounded(...a); }
-    : k === 'readTail' ? (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeSync++; return t.readTail(a, b, o); }
+    : k === 'readTail' ? (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeSync++; if (calls.failRead && b === calls.failRead) { calls.failedReads++; if (o && o.strict) throw Object.assign(new Error('a planted read failure'), { code: 'EIO' }); return []; } return t.readTail(a, b, o); }
     : k === 'readTailAsync' ? (a, b, o) => { if (o && o.limit >= 1e6) calls.wholeAsync++; return t.readTailAsync(a, b, o); } : t[k]) });
-  const box = { judge: null, warns: [], notes: [], copies: [] };   // notes: the search index's notices (onCleared) — 2c's cure (r6878); copies: what each notice read (r7024)
+  const box = { judge: null, warns: [], notes: [], copies: [], sends: [], owed: null };   // notes: the search index's notices (onCleared) — 2c's cure (r6878); copies: what each notice read (r7024)
   let t = T0 + N * 1000 + 1e6;
-  const ge = GEmod.create({ store, deliver: { registerStashJudge: (f) => { box.judge = f; } }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared: (gid, keys) => { box.notes.push([gid, (keys || []).length]); if (notice && box.ge) { const c = box.ge.clearedCopies(gid)[gid] || null; box.copies.push(c ? { keys: c.keys.length, partial: !!c.partial } : null); } }, log: { ...quiet, warn: (...a) => box.warns.push(a.join(' ')) } });
+  const ge = GEmod.create({ store, deliver: { registerStashJudge: (f) => { box.judge = f; }, ...(wired ? { registerOwedWake: (p, h) => { box.owed = h; }, deliverToConversation: async (...a) => { box.sends.push(a); return { ok: true, lane: 'test' }; } } : {}) }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared: (gid, keys) => { box.notes.push([gid, (keys || []).length]); if (notice && box.ge) { const c = box.ge.clearedCopies(gid)[gid] || null; box.copies.push(c ? { keys: c.keys.length, partial: !!c.partial } : null); } }, log: { ...quiet, warn: (...a) => box.warns.push(a.join(' ')) } });
   box.ge = ge;
   return { ge, calls, box };
 }
 // A WORLD: a group, its stand-in log of N records (as post writes them), the head's CLEAR records cleared by the real engine
-async function world({ CSmod = CS, GEmod = GE } = {}) {
+async function world({ CSmod = CS, GEmod = GE, n = N, wired = false } = {}) {
   const dir = path.join(ROOT, `w${++seq}`, 'channels');
   const st = CSmod.createChannelStore({ dir, log: quiet });
-  const e = engineOver(st, { GEmod });
+  const e = engineOver(st, { GEmod, wired });
   const gid = (await e.ge.create({ by: G.OWNER, name: 'long', members: [ME, OTHER], quiet: true, consent: () => ({ ok: true }) })).group.id;
-  const recs = Array.from({ length: N }, (_, i) => makeRecord({ adapterId: 'groups', convId: gid, vendorId: `gm-${i}`, at: T0 + 1e6 + i * 1000, author: { id: ME, name: 'me', isSelf: false, isBot: false }, text: textOf(i), mentions: [], raw: { kind: 'message' } }));
-  for (let i = 0; i < N; i += 2000) st.appendRecords('groups', gid, recs.slice(i, i + 2000));
+  const recs = Array.from({ length: n }, (_, i) => makeRecord({ adapterId: 'groups', convId: gid, vendorId: `gm-${i}`, at: T0 + 1e6 + i * 1000, author: { id: ME, name: 'me', isSelf: false, isBot: false }, text: textOf(i), mentions: [], raw: { kind: 'message' } }));
+  for (let i = 0; i < n; i += 2000) st.appendRecords('groups', gid, recs.slice(i, i + 2000));
   const gdir = path.join(dir, 'msgs', 'groups'), file = path.join(gdir, fs.readdirSync(gdir).find((x) => x.endsWith('.ndjson')));
   return { dir, st, gid, file, ...e };
 }
@@ -329,14 +331,14 @@ console.log('⑪ r7157 (the chain\'s look): a group log that could not be read i
     fs.chmodSync(W11.file, 0o600);
     const after = W11.ge.read({ by: G.OWNER, group: W11.gid, limit: 50 });
     W11.st.close();
-    return { planted, before: before.ok && before.records.length, pending: !!(rep0 && (rep0.pending || []).length), ok: r.ok, code: r.code || null, error: r.error || '', records: (r.records || []).length, marked: (rep.marks || []).some((m) => m.groupId === W11.gid), waits: /more group\(s\) with new messages/.test(rep.text || ''), after: after.ok && after.records.length };
+    return { planted, before: before.ok && before.records.length, pending: !!(rep0 && (rep0.pending || []).length), ok: r.ok, code: r.code || null, error: r.error || '', records: (r.records || []).length, marked: (rep.marks || []).some((m) => m.groupId === W11.gid), waits: /group\(s\) whose messages could not be read just now/.test(rep.text || ''), after: after.ok && after.records.length };
   };
   const u = await unread(GE);
   ok(u.planted && u.before === 50 && u.ok === false && u.code === 'page-unreadable' && !/no messages/i.test(u.error) && u.after === 50,
     `⑪ the group's read (the window's and the agent's) answers a log it could not read BY NAME — \`${u.code}\` «${u.error}» — never «no messages»; readable again, the same page (${u.after})`, u);
   ok(u.planted && u.marked === false && u.waits, `⑪ the turn's report over a log it could not read moves NO marker (the group is named as waiting) — the release read it as «nothing to say» and moved the marker past messages never delivered`, u);
-  const LENIENT = "    return RC.foldClears(store.readTail(A, gid, { ...opts, strict: true, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);\n";
-  const ur = await unread(MB.load('src/server/groups-engine.js', anchored(ESRC, LENIENT, "    return RC.foldClears(store.readTail(A, gid, { ...opts, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);\n", 'the release\'s lenient group read'), 'lenient-read'));
+  const LENIENT = "    const out = RC.foldClears(store.readTail(A, gid, { ...opts, strict: true, raw: false, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);\n";   // r7390 (9): the folded read's two flags
+  const ur = await unread(MB.load('src/server/groups-engine.js', anchored(ESRC, LENIENT, "    const out = RC.foldClears(store.readTail(A, gid, { ...opts, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);\n", 'the release\'s lenient group read'), 'lenient-read'));
   ok(ur.ok === true && ur.records === 0 && ur.marked === true, `RED CONTROL (the release's lenient read): «${ur.records} messages», an OK answer — and the report MOVED the marker of a group it never read (${ur.marked})`, ur);
   // the page and the routes (no DOM here: the source, each with its own red above — the read's code is what they answer)
   const CW = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf8');
@@ -344,6 +346,83 @@ console.log('⑪ r7157 (the chain\'s look): a group log that could not be read i
     '⑪ the group window says the first page\'s own sentence with its Retry and the older page\'s (once until a page lands; scrolling again asks again from where it stood) — «No messages yet.» only for a log read and empty');
   const RT = fs.readFileSync(path.join(REPO, 'src/routes/channels.js'), 'utf8'), AR = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8');
   ok(/if \(code === 'page-unreadable'\) return res\.status\(503\)/.test(RT) && /if \(code === 'page-unreadable'\) return res\.status\(503\)\.json\(msgRefusalAnswer\(r, code\)\)/.test(AR), '⑪ both group routes (the owner\'s window, the agent\'s read) answer it 503 by name');
+}
+
+console.log('⑫ r7390 (3)(4)(6)(7)(8): a group log NOT READ on every other road — the unread count asked once a change, the journal said again after a good read, the strip, the trailer, the wake, the owed frame, a pair\'s close');
+{
+  const scene = async (GEmod) => {
+    const X = await world({ GEmod, n: 60, wired: true });
+    const out = { gid: X.gid };
+    const said = () => X.box.warns.filter((w) => w.includes(X.gid) && /could not be read/.test(w)).length;
+    // OTHER's marker moves past p1 (its report committed while the log reads); p2 is then new for it; a second group stays readable
+    const p1 = await X.ge.post({ group: X.gid, from: ME, text: 'one for other' });
+    const rep0 = X.ge.reportsForTurn(OTHER, {}); await X.ge.commitReports(OTHER, rep0.marks);
+    const p2 = await X.ge.post({ group: X.gid, from: ME, text: 'two for other' });
+    const g2 = (await X.ge.create({ by: G.OWNER, name: 'side', members: [ME, OTHER], quiet: true, consent: () => ({ ok: true }) })).group.id;
+    await X.ge.post({ group: g2, from: ME, text: 'side news' });
+    out.g2 = g2;
+    X.calls.failRead = X.gid;   // THE PLANT
+    const r0 = X.calls.failedReads;
+    out.unread = [0, 1, 2].map(() => { const e = X.ge.listFor(OTHER).find((x) => x.id === X.gid); return e ? e.unread : 'missing'; });
+    out.listReads = X.calls.failedReads - r0;
+    try { const pv = X.ge.reportsForTurn(OTHER, { preview: true }); out.strip = (pv.pending || []).map((x) => x.groupId); } catch (e) { out.strip = 'threw: ' + (e.code || e.message); }
+    try { const rp = X.ge.reportsForTurn(OTHER, {}); out.trailer = (String(rp.text || '').match(/\(\d+ [^()]*group\(s\)[^()]*\)\s*$/) || [null])[0]; out.marks = (rp.marks || []).map((m) => m.groupId); } catch (e) { out.trailer = 'threw: ' + (e.code || e.message); out.marks = []; }
+    const s0 = X.box.sends.length;
+    let wk = null; try { wk = await X.ge.wake(X.gid, OTHER, p2.message, 'mention'); } catch (e) { wk = { ok: false, reason: 'threw: ' + (e.code || e.message) }; }
+    out.wake = { ok: !!(wk && wk.ok), reason: (wk && wk.reason) || null, sent: X.box.sends.length - s0 };
+    const frame = (at) => { try { return X.box.owed ? X.box.owed.render(OTHER, { meta: { gid: X.gid, at, fromAt: at, why: 'always', awaitAt: null, vids: [] }, senders: [ME] }) : 'no owed door'; } catch (e) { return 'threw: ' + (e.code || e.message); } };
+    out.owedPast = frame(p1.message.at);    // the marker already PAST the record (owedPastMarker)
+    out.owedBelow = frame(p2.message.at);   // the marker below it (owedWords' own read)
+    out.saidFirst = said();
+    X.calls.failRead = null; const good = X.ge.read({ by: G.OWNER, group: X.gid, limit: 5 }); out.goodRead = !!(good && good.ok);
+    X.calls.failRead = X.gid; X.ge.read({ by: G.OWNER, group: X.gid, limit: 5 });
+    out.saidAgain = said();
+    // a PAIR's close over a log not read: the close lands; its words omit the count
+    X.calls.failRead = null;
+    const pr = await X.ge.sendToAgent({ from: ME, to: OTHER, text: 'hello', wake: false, create: true });
+    const pg = (pr && pr.group && pr.group.id) || null;
+    X.calls.failRead = pg;
+    let ended = null; try { await X.ge.onConversationEnded(OTHER, { why: 'archived' }); ended = 'ok'; } catch (e) { ended = 'threw: ' + (e.code || e.message); }
+    const closed = pg ? X.st.readTail('groups', pg, { limit: 20 }).find((r) => r && r.raw && r.raw.kind === 'closed') : null;
+    out.pair = { pg: !!pg, ended, closed: !!closed, lost: closed ? closed.raw.lost : null, text: closed ? String(closed.text || '') : null };
+    X.calls.failRead = null; X.st.close();
+    return out;
+  };
+  const x = await scene(GE);
+  const WAIT = /its group's messages could not be read just now — it waits and is asked again/;
+  ok(x.unread.every((u) => u === null) && x.listReads === 1, `⑫ (3) the unread count of a group not read is «not counted» (${x.unread.join(', ')}) — and asked of the log ONCE for three lists (${x.listReads}), never once a list`, x);
+  ok(Array.isArray(x.strip) && x.strip.includes(x.g2) && !x.strip.includes(x.gid), `⑫ the pending strip lists the readable group and NOTHING for the one not read (${JSON.stringify(x.strip)})`, x);
+  ok(typeof x.trailer === 'string' && /^\(1 group\(s\) whose messages could not be read just now — "long" /.test(x.trailer) && /asked again on your next turn\)$/.test(x.trailer.trim()) && !/vibespace-msg read/.test(x.trailer) && !x.marks.includes(x.gid), `⑫ (7) the report's trailer says the group could not be read (${x.trailer}) — never «with new messages: read them»; no marker moves for it`, x);
+  ok(x.wake.ok === false && x.wake.reason === 'the group\'s messages could not be read' && x.wake.sent === 0, `⑫ the wake over a log not read is NOT sent («${x.wake.reason}», ${x.wake.sent} sends)`, x);
+  ok(x.owedPast && x.owedPast.held === true && WAIT.test(String(x.owedPast.wait)) && x.owedBelow && x.owedBelow.held === true && WAIT.test(String(x.owedBelow.wait)), `⑫ (6) the owed frame over a log not read is HELD on both branches — the marker past the record (owedPastMarker) as below it — never the silent end, never a fall`, x);
+  ok(x.saidFirst === 1 && x.goodRead && x.saidAgain === 2, `⑫ (4) the journal says a group not read ONCE (${x.saidFirst}) — and AGAIN after it read well and failed again (${x.saidAgain})`, x);
+  ok(x.pair.pg && x.pair.ended === 'ok' && x.pair.closed && x.pair.lost === 0 && !/not delivered/.test(x.pair.text), `⑫ a pair's close over a log not read LANDS (its closed record), and its words omit the count it could not read («${x.pair.text}»)`, x);
+  // THE REDS, each its own copy
+  const red = async (from, to, label) => scene(MB.load('src/server/groups-engine.js', Array.isArray(from) ? from.reduce((src, f, i) => anchored(src, f, to[i], label), ESRC) : anchored(ESRC, from, to, label), label.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)));
+  const m3 = await red("      if (notCounted.get(g.id) === lastAt) return null;   // r7390 (3): already found unreadable at this newest time — not asked again until the group changes\n", '', 'no not-counted memo');
+  ok(m3.listReads >= 3, `RED CONTROL (no «not counted» memo): the log asked at EVERY list (${m3.listReads} for three)`, m3);
+  const m4 = await red("  const readWell = (gid) => { unreadableSaid.delete(gid); notCounted.delete(gid); };\n", "  const readWell = (gid) => { notCounted.delete(gid); };\n", 'said once for good');
+  ok(m4.saidFirst === 1 && m4.saidAgain === 1, `RED CONTROL («said once» never lifted): the second outage is NOT said (${m4.saidAgain})`, m4);
+  const m7 = await red("sayUnreadable(g.id, e); notRead.add(g.id); waiting.push(g); continue; }", "sayUnreadable(g.id, e); waiting.push(g); continue; }", 'trailer as new messages');
+  ok(typeof m7.trailer === 'string' && /more group\(s\) with new messages — "long" .* vibespace-msg read <group>\)$/.test(m7.trailer.trim()), `RED CONTROL (the trailer not told): «${m7.trailer}» — a read that answers the refusal`, m7);
+  const mp = await red("      let lgP; try { lgP = readLog(g.id); } catch (e) { sayUnreadable(g.id, e); continue; }", "      let lgP = readLog(g.id);", 'strip without its catch');
+  ok(typeof mp.strip === 'string' && /^threw/.test(mp.strip), `RED CONTROL (the strip's read unguarded): one group not read takes the WHOLE strip (${mp.strip})`, mp);
+  const mw = await red("    let logW; try { logW = readLog(gid); } catch (e) { sayUnreadable(gid, e); return { ok: false, reason: 'the group\\'s messages could not be read' }; }", "    let logW; try { logW = readLog(gid); } catch (e) { logW = []; }", 'wake reads empty');
+  ok(mw.wake.reason !== 'the group\'s messages could not be read', `RED CONTROL (the release: a log not read read as empty): the wake answers «${mw.wake.reason}» (${mw.wake.sent} sends) — never that the log could not be read`, mw);
+  const m6 = await red("    try { j = sendersRide(g, m, e); } catch (err) { sayUnreadable(g.id, err); return { wait: 'its group\\'s messages could not be read just now — it waits and is asked again', held: true }; }", "    try { j = sendersRide(g, m, e); } catch (err) { return null; }", 'owed past read as carried');
+  ok(m6.owedPast === null, `RED CONTROL (the marker-past branch read as carried): the owed frame ends SILENTLY (${JSON.stringify(m6.owedPast)})`, m6);
+  const LEN12 = "    const out = RC.foldClears(store.readTail(A, gid, { ...opts, strict: true, raw: false, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);\n";
+  const mo = await red(LEN12, "    const out = RC.foldClears(store.readTail(A, gid, { ...opts, limit: n + clearedCountOf(g) }), g && g.cleared).slice(-n);\n", 'the lenient folded read');
+  ok(mo.owedBelow && !mo.owedBelow.held && typeof mo.owedBelow.fall === 'string', `RED CONTROL (the release's lenient read): the owed frame FALLS over a log it never read («${mo.owedBelow && mo.owedBelow.fall}»)`, mo);
+  const ml = await red(["let lost = 0; try { lost = readLog(g.id)", "; } catch (e) { sayUnreadable(g.id, e); lost = 0; }"], ["let lost = 0; { lost = readLog(g.id)", "; }"], 'close count unguarded');
+  ok(!(ml.pair.ended === 'ok' && ml.pair.closed), `RED CONTROL (the close's count unguarded): the conversation's end over a log not read is LOST (${ml.pair.ended}; closed record ${ml.pair.closed})`, ml);
+}
+
+{
+  // r7390 (5) — the group window after a FAILED FIRST PAGE (no DOM here: read off the source; the coordinator's second walk pictures it)
+  const CW5 = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf8'), CSS5 = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
+  ok(/list\.appendChild\(again\);\n\s+firstFailed = true;\n\s+if \(group\) \{ drawBar\(\); drawFoot\(\); \}/.test(CW5) && /if \(firstFailed && g && !group\) \{ group = g; drawBar\(\); drawFoot\(\); \}/.test(CW5) && /if \(!group\) \{ if \(g\) group = g; return; \}\n\s+if \(firstFailed\) \{[\s\S]{0,700}?render\(\)[\s\S]{0,120}?return;\n\s+\}/.test(CW5) && /^\.chanwin-retry \{[^}]*border-radius: 999px[^}]*\}/m.test(CSS5),
+    '⑫ (5) the group window after a failed first page: a broadcast never draws under «could not be read» (this group\'s messages ask the first page again); the bar and the box to write in stand; the Retry has its own style');
 }
 
 for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 12, label: 'B-5ab4 unit 2c + its cure + the chain\'s last ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);

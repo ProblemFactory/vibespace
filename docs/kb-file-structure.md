@@ -388,6 +388,7 @@ src/channel-store.js — + (B-360d found holder 4) the index's slice test counts
 src/channel-files.js — NEW (B-5ab4 3B unit 1, r6592/r6654): THE ATTACHMENTS KEPT FOR GOOD: hub-made names <kind>-<hex>/c-<hex>/<month>/m-<hex>/f-<hex>[.ext], the streamed door put (link(2), never a clobber), the record f-<hex>.record.json, tally, trimTo ⇒ kb-file-structure.md
 src/channel-store.js — + (B-5ab4 unit 1) store.files = channels/files/ (the purge takes an account's kept folders); moveOldAttachments: the old cache's ONE move into the layout (link, never a copy or a delete), off the loop ⇒ kb-file-structure.md
 src/channel-store.js — + (B-5ab4 unit 2a) the log rewritten OFF THE LOOP: trimAsync by windows + rewriteLog, prependRecordsAsync, search by windows, findRecordAsync, findRecord bounded (64 MiB) ⇒ kb-file-structure.md
+src/channel-store.js — + (r7290 (3), r7390) A SHORT READ IS NEVER THE WHOLE: findRecord, oldestRecord and the audit's day count their reads («not read» by name); the trim's append watch a SET a conversation; readTail's two flags (strict, raw); what a rewrite may lose, said ⇒ kb-file-structure.md
 src/channel-store.js — + (r7287) A REWRITE CARRIES THE WHOLE OR NOTHING: a nought-byte read is «log changed»; the walk must reach the start size and end on the same bytes before the rename; the side read and the sync tail count their reads; the side trim keeps late appends and late widenings
 src/channel-store.js — + (B-5ab4 unit 2c) findRecordsAsync (one walk for a set of ids, off the loop) and findRecordsBounded (its synchronous twin, the newest 64 MiB) ⇒ kb-file-structure.md
 scripts/test-channel-store-loop-free.mjs + fixtures/fs-stall.cjs — fast (channel-store-off-loop c1): a stall placed in every main-thread sync write under the store's dir over a fake-adapter pass; slow writer; outbox kill; flush behind a write ⇒ kb-file-structure.md
@@ -12604,6 +12605,33 @@ refill in flight or reads again when the cached set is partial; and THE REFILL's
 failing is said ONCE until one lands. A withheld wake is judged again at the deliverer's next read of that conversation's stash
 (not when the refill lands: the deliverer has no door that re-reads one conversation's stash on demand — said, not built). The
 windowed search (`search`) does not count a file that changed under its walk as scanned, and says its answer may be incomplete.
+
+**B-5ab4's small follow and its cure (lane lg-rewind, 2026-12-01, 主开发 r7287 / r7290 / r7390) — A SHORT READ IS NEVER THE WHOLE;
+WHAT A REWRITE MAY AND MAY NOT LOSE.** Every read of a channel log by position checks its count: a read of nought bytes below the size
+is the log CHANGING (`logChanged`, ECHANGED «read it again»); an off-loop rewrite renames its temp only when its walk reached the size
+read at its start AND the last 64 bytes it set out to carry still stand at the rename (a log cut and grown back on its inode is
+caught); `findRecord`, `oldestRecord` and the audit's `auditDayOnDisk` answer «not read» by name (a throw; the audit: no roll this
+time), never «no such record», «the oldest» or a day taken from an unread buffer — the engine's callers: an older page with no
+boundary says `page-unreadable` (no vendor ask), a waiting search hit waits, a vendor search hit is SHOWN (never dropped on an unread
+log). (b) THE HUB IS THE ONLY APPENDER of a channel log: an off-loop rewrite copies the tail up to the size its last stat read and
+renames with nothing awaited between — an append by ANOTHER process after that stat would be lost at the rename; if a second writer
+ever appears it must write through the hub (or every rewrite re-stat under a lock that writer honours). (c) `appendLines`' one-byte
+heal read (does the log end in a newline?) does not check its count: a nought read adds one empty line — append only; readers skip
+empty lines. (d) A SIDE LINE THAT DOES NOT PARSE IS DROPPED at every side rewrite (a torn side line is a half-written reaction or
+place line, which no reader ever folded — a place it would have carried is offered again by the next page that carries its
+message); the MESSAGE log KEEPS its torn lines (one can be the only copy of what a person wrote). (e) The three synchronous rewrites
+(`rewriteRecords`, `trim`, `prependRecords`) read the WHOLE file before they decode: only bytes that were never valid UTF-8 change (to
+U+FFFD, in a kept torn line); the off-loop rewrites cut windows at newline bytes and copy the rest as bytes — no character is split.
+(f) THE PURGE's RACE: an off-loop rewrite whose last stat ran before an account's purge can rename the log back in; the purge's final
+check removes it again («one more removal tried for a folder that came back»). Leg test-channel-log-rewrites ②e holds a purge that
+lands BEFORE the rewrite's final stat; the order stat → purge → rename has NO leg. THE TRIM's APPEND WATCH (r7287, r7390 (1)): a
+message appended between a trim's rename and its side trim keeps its side lines — each trim of a conversation keeps its OWN watch (a
+set a conversation; each closes only its own). `readTail` carries TWO flags (r7390 (9)): `strict` (a failure is thrown; only ENOENT
+reads empty) and `raw` (no patch pass — by default as `strict`, the dedup rebuild's bytes as written); the groups engine's folded
+read is strict and NOT raw. A GROUP LOG NOT READ (r7157, r7390 (3)(4)(7)): the unread count remembers «not counted» at the group's
+newest time (one read a change, never one a broadcast for each member); the journal says a failure once until the group reads well
+again; the turn's report names such a group «could not be read just now — asked again on your next turn»; an older page abandoned
+because a read came back short says so (`why: 'log-short'`), «rewritten» only when the log was replaced, cut or removed.
 
 **Agent groups (2.369.159, design §22.5): `groups.json` is the THIRD file
 behind the single-owner rule** — `store.groups.update(fn)` is the ONE door

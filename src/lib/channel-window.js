@@ -2077,6 +2077,9 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   // entry's `lastText` is a message's words — lane-redact verify r6, the first page raced a clear)
   let groupGen = 0;
   let groupUnreadSaid = false;   // 主开发 r7157: «older messages could not be read» said once until a page lands (the platform window's rule)
+  // r7390 (5): the FIRST page could not be read — a broadcast never draws messages under its sentence; one that brings this group's
+  // messages asks the first page again (one ask at a time: `rereading`)
+  let firstFailed = false, rereading = false;
   async function loadPage({ prepend = false } = {}) {
     const q = new URLSearchParams({ limit: String(PAGE) });
     if (prepend && oldest !== null) q.set('before', String(oldest));
@@ -2253,6 +2256,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   async function render() {
     list.textContent = '';
     seen.clear(); drawn.clear(); oldest = null;
+    firstFailed = false;
     const r = await loadPage({});
     // r7157: A LOG THAT COULD NOT BE READ is said as such, with its retry — never «No messages yet.» (said only when the log was read
     // and holds none) and never the not-found bar; the retry reads again from the start once the cause is gone
@@ -2261,6 +2265,8 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
       const again = el('button', 'chanwin-retry', t('Retry'));
       again.addEventListener('click', () => { render().catch(() => {}); }, { signal: winInfo._listenerCtl?.signal });
       list.appendChild(again);
+      firstFailed = true;
+      if (group) { drawBar(); drawFoot(); }   // r7390 (5): the group's bar and its box to write in stand under a page that could not be read
       return;
     }
     if (r.error || !group) {
@@ -2329,8 +2335,17 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     // answers): a window opened (or replayed) while a clear landed returned here on `!group` and dropped the clear, and its
     // first page — read before the clear — drew the original words for good. The cleared records are remembered first
     // (clearedSeen: place() substitutes them) and so is the group's newest entry; nothing is drawn before the first page.
+    // r7390 (5): the group becomes known while its first page could not be read — the bar and the box to write in stand at once
+    if (firstFailed && g && !group) { group = g; drawBar(); drawFoot(); }
     if (Array.isArray(msg.cleared)) { for (const c of msg.cleared) if (c && c.groupId === groupId && c.record) { drawn.set(c.vendorId, c.record); clearedSeen.set(c.vendorId, c.record); } }
     if (!group) { if (g) group = g; return; }
+    if (firstFailed) {
+      // r7390 (5): never drawn UNDER «could not be read»: the bar follows the broadcast; this group's new messages ask the first
+      // page again — a page that lands draws everything, a failure says it again
+      if (g) { group = g; drawBar(); }
+      if (Array.isArray(msg.messages) && msg.messages.some((m) => m && m.convId === groupId) && !rereading) { rereading = true; render().catch(() => {}).finally(() => { rereading = false; }); }
+      return;
+    }
     const wasArchived = !!group.archivedAt;
     if (g) { group = g; drawBar(); }
     const landed = Array.isArray(msg.messages) ? place(msg.messages.filter((m) => m && m.convId === groupId)) : 0;
