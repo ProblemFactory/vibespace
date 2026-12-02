@@ -82,6 +82,7 @@ const R = Object.freeze({
   refusedBare: 'Nothing stopped.',
   late: 'The restart did not start in time. Nothing stopped.',
   restartNow: 'Restart now',
+  askAgain: 'Ask again',   // 主开发 r7325: under a refusal a press only asks again (the same consent); «Restart now» stays in late, where it is true
 });
 /** K6: the service's refusal codes (K2's closed list), worded by the page — never a word of the service */
 const RELEASE_CODE_WORDS = Object.freeze({
@@ -119,14 +120,14 @@ function goneWords(b, target) {
 }
 /** K6: the road's sentence into `parts`, and its buttons [first, second] (null = none); null for a state this build does not know */
 function roadDraw(rel, target, parts) {
-  const cancel = [t(W.cancel), () => withdraw()], again = [t(R.restartNow), () => restartNow()];
+  const cancel = [t(W.cancel), () => withdraw()], again = [t(R.restartNow), () => restartNow()], ask = [t(R.askAgain), () => restartNow()];
   switch (rel.state) {
     case 'asking': parts.push(t(R.asking)); return [null, null];
     case 'held': parts.push(t(R.held)); return [cancel, null];
     case 'released': parts.push(releasedWords(target)); return [null, null];
     case 'maybe': parts.push(t(R.maybe)); return [null, null];
     case 'unreached': parts.push(t(R.unreached)); return [cancel, null];
-    case 'refused': { const why = ownWord(RELEASE_CODE_WORDS, rel.code); parts.push(why ? t(R.refused, { why: t(why) }) : t(R.refusedBare)); return [again, null]; }
+    case 'refused': { const why = ownWord(RELEASE_CODE_WORDS, rel.code); parts.push(why ? t(R.refused, { why: t(why) }) : t(R.refusedBare)); return [ask, null]; }
     case 'late': parts.push(t(R.late)); return [again, cancel];
     default: return null;
   }

@@ -16923,6 +16923,7 @@ export default {
   "Nothing stopped.": "什么都没有停止。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
   "The restart did not start in time. Nothing stopped.": "重启没有按时开始。什么都没有停止。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
   "Restart now": "立即重启",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "Ask again": "再问一次",   // 主开发 r7325 (lane card-door-in-chat): the pod update strip's button under a refusal (the press asks again)
   "it does not know this VibeSpace": "它不认识这个 VibeSpace",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
   "this VibeSpace's clock does not match": "这个 VibeSpace 的时钟对不上",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
   "the update has changed": "更新已经变了",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button

@@ -16922,6 +16922,7 @@ export default {
   "Nothing stopped.": "何も止まっていません。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
   "The restart did not start in time. Nothing stopped.": "再起動が時間内に始まりませんでした。何も止まっていません。",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
   "Restart now": "今すぐ再起動",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
+  "Ask again": "もう一度依頼する",   // 主开发 r7325 (lane card-door-in-chat): the pod update strip's button under a refusal (the press asks again)
   "it does not know this VibeSpace": "この VibeSpace を認識していません",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
   "this VibeSpace's clock does not match": "この VibeSpace の時計が合っていません",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button
   "the update has changed": "更新内容が変わりました",   // row B-079b K6 (lane card-door-in-chat): the road's sentences on the pod update's strip and its dialog's button

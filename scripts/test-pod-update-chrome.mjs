@@ -20,11 +20,13 @@ import { scratch, freePort, ONBOARDED_SOURCE, CHROME_QUIET } from './scratch.mjs
 //      a blip (the hub answers at once) → no reload; 20 minutes → the late words, the contact as text, «Reload the page»
 //   ⑨ the pins: app.js's stale watch and this module ask the ONE hold (app._pageHoldsWork); no page value stored; zh and ja drawn
 //   ⑩ K6 (lane card-door-in-chat — 主开发 r7033 / r7035): «waiting» with K2's optional `release` — each state's sentence and buttons
-//      (asking, released and maybe none; held and unreached [Cancel]; refused by each code [Restart now]; late [Restart now] [Cancel]),
+//      (asking, released and maybe none; held and unreached [Cancel]; refused by each code [Ask again] (主开发 r7325); late [Restart now] [Cancel]),
 //      zh and ja; a paused target keeps its words unless a release is on its way; Restart now posts a consent; the progress view on a
 //      road pod says the release, never «the administrator has probably started it»; the phone holds late's two buttons
 //   ⑬ THE COST DIALOG's TWO ANSWERS (主开发 r7204): the app's own buttons (their computed look, never the bare button face) in the dialog's
 //      footer outside the scrolled body, both inside the viewport with the body at its top — a phone (en, zh) and a desktop; red: today's tree
+//   ⑩ PICTURES (主开发 r7403 (1)): with VS_UI_SHOTS_DIR set (the kit's --shots), the refused (paused) and late strips in en, zh and ja,
+//      a desktop (1280 × 800) and a phone (390 × 844), into <dir>/test-pod-update-chrome/ — twelve, checked written
 //   ⑭ THE NEWEST READ WINS (主开发 r7213): in the PRESSING tab a consent's own reply that comes after the service's pushed answer
 //      draws nothing (held, refused, unreached); a read's answer after a push the same; the socket DOWN when the service's answer is
 //      pushed (r7216): the progress view's probe read, or the read at the socket's return, puts the strip right; the deadline said
@@ -112,6 +114,7 @@ await bundleOf('red-unguarded', (t) => anchorIn(t, "  if (pressing) return;\n  p
 await bundleOf('red-escape-lost', (t) => anchorIn(t, "    if (!saidEl.isConnected) { said = why2; draw(); return; }", '', 'red-escape-lost'));
 await bundleOf('red-drawn-done', (t) => anchorIn(t, "const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed']);", "const DRAWN = Object.freeze(['app-first', 'asked', 'waiting', 'not-placed', 'done']);", 'red-drawn-done'));
 await bundleOf('red-reason-t', (t) => anchorIn(t, "return String(r[lang] || r.en || ''); };", "return t(String(r[lang] || r.en || '')); };", 'red-reason-t'));
+await bundleOf('red-k6-restart', (t) => anchorIn(t, 'return [ask, null]; }', 'return [again, null]; }', 'red-k6-restart'));   // r7325: «Restart now» under a refusal
 await bundleOf('red-k6-raw', (t) => anchorIn(t, '    case \'refused\': { const why = ownWord(RELEASE_CODE_WORDS, rel.code);', '    case \'refused\': { const why = ownWord(RELEASE_CODE_WORDS, rel.code) || rel.code;', 'red-k6-raw'));
 
 // ── Chrome, through the door ──
@@ -293,9 +296,9 @@ const RD = (state, code, extra = {}) => drawn('waiting', { variant: 'by-hand', w
   const refusals = [];
   for (const [code, why] of Object.entries(CODES)) {
     await ev(`window.__pu.push(${JSON.stringify(RD('refused', code))})`); await until(`document.getElementById("pod-update-strip")?.textContent.includes(${JSON.stringify(why)})`);
-    const s = await strip(); refusals.push([code, s && s.text.includes(`The update service said no: ${why}. Nothing stopped.`) && s.buttons.join() === 'Restart now']);
+    const s = await strip(); refusals.push([code, s && s.text.includes(`The update service said no: ${why}. Nothing stopped.`) && s.buttons.join() === 'Ask again']);
   }
-  ok(refusals.every(([, good]) => good), `refused: each of the ${refusals.length} codes in the page's own words, «Nothing stopped.», and [Restart now]`, refusals);
+  ok(refusals.every(([, good]) => good), `refused: each of the ${refusals.length} codes in the page's own words, «Nothing stopped.», and [Ask again] (r7325: the press asks again; «Restart now» is late's)`, refusals);
   const RAW = '<img src=x onerror="window.__xss=1">raw-word';
   await ev(`window.__pu.push(${JSON.stringify(RD('refused', RAW))})`); await until('(() => { const x = document.getElementById("pod-update-strip")?.textContent || ""; return x.includes("Nothing stopped.") && !x.includes("The update service said no"); })()');
   const raw = await strip();
@@ -317,6 +320,12 @@ const RD = (state, code, extra = {}) => drawn('waiting', { variant: 'by-hand', w
   await ev('document.querySelector("#pod-update-strip .pus-second").click()'); await until('document.getElementById("pod-update-strip")?.dataset.state === "asked"');
   const wd = await ev('window.__pu.calls.filter((c) => c[0] === "/api/pod-update/withdraw")');
   ok(cons.length === 1 && JSON.parse(cons[0][2]).id === '2026-12-a' && wd.length === 1 && (await strip()).state === 'asked', 'late: [Restart now] posts a fresh consent and the strip says «asking» from its answer; [Cancel] posts a withdraw', { cons, wd });
+  // r7325: refused's [Ask again] is the same fresh consent
+  await ev(`window.__pu.push(${JSON.stringify(RD('refused', 'paused'))})`); await until('/updates are paused for now/.test(document.getElementById("pod-update-strip")?.textContent || "")');
+  await ev(`window.__pu.answers['/api/pod-update/consent'] = [200, ${JSON.stringify(RD('asking'))}]`);
+  await ev('document.querySelector("#pod-update-strip .pus-go").click()'); await until('/Asking for it now/.test(document.getElementById("pod-update-strip")?.textContent || "")');
+  const cons2 = await ev('window.__pu.calls.filter((c) => c[0] === "/api/pod-update/consent")');
+  ok(cons2.length === 2 && JSON.parse(cons2[1][2]).id === '2026-12-a', 'refused: [Ask again] posts the same fresh consent and the strip says «asking» from its answer', cons2.length);
   // zh and ja, each from its own rows
   for (const [lang, table] of [['zh', ZH], ['ja', JA]]) {
     await open('real', `lang=${lang}`); await ev(`window.__pu.start(${JSON.stringify(RD('late'))})`); await until('document.getElementById("pod-update-strip")');
@@ -324,7 +333,7 @@ const RD = (state, code, extra = {}) => drawn('waiting', { variant: 'by-hand', w
     const frame = table['The update service said no: {why}. Nothing stopped.'].replace('{why}', table['updates are paused for now']);
     await ev(`window.__pu.push(${JSON.stringify(RD('refused', 'paused'))})`); await until(`document.getElementById("pod-update-strip")?.textContent.includes(${JSON.stringify(frame)})`);
     const r = await strip();
-    ok(s && s.text.includes(table['The restart did not start in time. Nothing stopped.']) && s.buttons.join() === [table['Restart now'], table['Cancel']].join() && r && r.text.includes(frame), `${lang}: late and refused / paused drawn from its own rows, the code's words inside the frame`, { s, r });
+    ok(s && s.text.includes(table['The restart did not start in time. Nothing stopped.']) && s.buttons.join() === [table['Restart now'], table['Cancel']].join() && r && r.text.includes(frame) && r.buttons.join() === table['Ask again'], `${lang}: late and refused / paused drawn from its own rows, the code's words inside the frame`, { s, r });
   }
   // the progress view on a road pod: the release's words, never the administrator's
   const toGoneRoad = async (name) => {
@@ -343,12 +352,32 @@ const RD = (state, code, extra = {}) => drawn('waiting', { variant: 'by-hand', w
   await open('red-k6-raw'); await ev(`window.__pu.start(${JSON.stringify(RD('refused', RAW))})`); await until('document.getElementById("pod-update-strip")');
   const rr = await strip();
   ok(rr && rr.text.includes('raw-word'), 'RED: a code outside the list shown raw puts a word of the service on the page (the leg above bites)', rr);
+  await open('red-k6-restart'); await ev(`window.__pu.start(${JSON.stringify(RD('refused', 'paused'))})`); await until('document.getElementById("pod-update-strip")');
+  const rk = await strip();
+  ok(rk && rk.buttons.join() === 'Restart now', 'RED: «Restart now» under a refusal (the release before r7325) is seen by the leg above', rk);
   // the phone: late's two buttons inside the screen (ja)
   await metrics(390, 844, true);
   await open('real', 'lang=ja'); await ev(`window.__pu.start(${JSON.stringify(RD('late'))})`); await until('document.getElementById("pod-update-strip")');
   const p = await ev(`(() => { const vw = window.innerWidth; return [...document.querySelectorAll('#pod-update-strip .pus-go')].map((b) => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, vw }; }); })()`);
   ok(p.length === 2 && p.every((b) => b.l >= 0 && b.r <= b.vw + 0.5), 'the phone (390 × 844, ja): late\'s two buttons stand inside the screen', p);
   await metrics(1280, 800);
+  // r7403 (1): THE PICTURES — the suite's own shots (the kit's --shots sets VS_UI_SHOTS_DIR): refused (paused) and late, en / zh / ja, a desktop and a phone
+  const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-pod-update-chrome') : null;
+  if (SHOTS) {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    const wrote = [];
+    for (const lang of ['en', 'zh', 'ja']) for (const [w, h, mobile, form] of [[1280, 800, false, 'desktop'], [390, 844, true, 'phone']]) {
+      await metrics(w, h, mobile);
+      await open('real', `lang=${lang}`); await ev(`window.__pu.start(${JSON.stringify(RD('refused', 'paused'))})`); await until('document.getElementById("pod-update-strip")?.querySelector(".pus-go")');
+      for (const [st, read] of [['refused', null], ['late', RD('late')]]) {
+        if (read) { await ev(`window.__pu.push(${JSON.stringify(read)})`); await until('document.getElementById("pod-update-strip")?.querySelectorAll(".pus-go").length === 2 || document.getElementById("pod-update-strip")?.querySelector(".pus-second")'); }
+        const name = `k6-${st}-${lang}-${form}-${w}.png`;
+        try { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.result.data, 'base64')); wrote.push(name); } catch { /* said below */ }
+      }
+    }
+    await metrics(1280, 800);
+    ok(wrote.length === 12, `the pictures: refused and late in en, zh and ja, a desktop and a phone — ${wrote.length} of 12 written to ${SHOTS}`, wrote);
+  } else console.log('  · the pictures: not asked (no VS_UI_SHOTS_DIR) — the kit\'s --shots takes them');
 }
 
 console.log('⑪ U4\'s round (主开发 r7114, ridden in K6): the strip\'s press attended, a refusal behind a closed dialog said, the gone words true, the reason never a dictionary key');
@@ -481,7 +510,7 @@ console.log('⑭ the newest read wins (主开发 r7213): the pressing tab after 
   const right = (x) => !!x && !!x.text && x.text.includes(WORDS[x.st]) && !x.text.includes(ASKING);
   const seen = [];
   for (const [st, code] of [['held'], ['refused', 'paused'], ['unreached']]) seen.push(await pressed('real', st, code));
-  ok(seen.every(right) && seen[1].buttons.join() === 'Restart now', 'the PRESSING tab: a consent from the dialog whose own reply comes AFTER the service\'s pushed answer draws the pushed state, never «asking» again — held, refused (its Restart now door drawn), unreached', seen);
+  ok(seen.every(right) && seen[1].buttons.join() === 'Ask again', 'the PRESSING tab: a consent from the dialog whose own reply comes AFTER the service\'s pushed answer draws the pushed state, never «asking» again — held, refused (its Ask again door drawn), unreached', seen);
   const red = await pressed('red-reply-drawn', 'refused', 'paused');
   ok(!right(red), 'RED control: today\'s tree (the reply drawn whatever came first) says «asking» after the refusal, with no door (the leg above bites)', red);
   // the read on the socket's return: its answer (made before the push) comes after the push
@@ -528,8 +557,8 @@ console.log('⑭ the newest read wins (主开发 r7213): the pressing tab after 
     const x = await strip(); return { st: 'refused', text: x && x.text, buttons: x && x.buttons, beforeReturn: before && before.text };
   };
   const dx = await fellAfterPush('real'), dy = await fellFirst('real'), dyRed = await fellFirst('red-no-return-read');
-  ok(right(dx) && (dx.afterProbe || '').includes(WORDS.refused) && dx.buttons.join() === 'Restart now', 'the socket down when the answer is pushed, after «asking» reached the tab: the progress view\'s probe finds the hub up and ITS read draws the newest word (refused, its door); the dropped reply draws nothing; the socket\'s return reads again', dx);
-  ok(right(dy) && (dy.beforeReturn || '').includes(ASKING) && dy.buttons.join() === 'Restart now', 'the socket down before any push: the press\'s reply is drawn (none came), and the read at the socket\'s return puts the strip right (refused, its door)', dy);
+  ok(right(dx) && (dx.afterProbe || '').includes(WORDS.refused) && dx.buttons.join() === 'Ask again', 'the socket down when the answer is pushed, after «asking» reached the tab: the progress view\'s probe finds the hub up and ITS read draws the newest word (refused, its door); the dropped reply draws nothing; the socket\'s return reads again', dx);
+  ok(right(dy) && (dy.beforeReturn || '').includes(ASKING) && dy.buttons.join() === 'Ask again', 'the socket down before any push: the press\'s reply is drawn (none came), and the read at the socket\'s return puts the strip right (refused, its door)', dy);
   ok(!right(dyRed), 'RED control: a page with no read at the socket\'s return stays on «asking» (the leg above bites)', dyRed);
   // (a) the deadline, midnight UTC of the 8th, in a page whose zone is America/Los_Angeles: the afternoon of the 7th, with its hour
   await send('Emulation.setTimezoneOverride', { timezoneId: 'America/Los_Angeles' });
