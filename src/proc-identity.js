@@ -307,7 +307,7 @@ function membersOf({ pgid = 0, since = 0, mark = '', first = [], maxRows = MEMBE
  *  WHAT THE STOP DOES NOT OWN (cure, MUST A): `exclude` = identities [[pid, starttime]] (starttime 0: that pid, whatever its start)
  *  that are PRUNED — never added AND never walked into: what lives under the hub, another conversation's holder or another job's
  *  wrapper is theirs, however it came to sit under this root (a hub restarted from inside a conversation or a job) */
-function childTreeOf(root, { since = 0, maxRows = 512, maxMs = 50, procRoot = '/proc', exclude = [] } = {}) {
+function childTreeOf(root, { since = 0, maxRows = 512, maxMs = 50, procRoot = '/proc', exclude = [], under = null } = {}) {   // B-25a2: `under` (a Map) notes the parent each row was LISTED under
   const rows = [], seen = new Set([Number(root)]), queue = [Number(root)], t0 = Date.now(), keep = new Map();
   for (const x of exclude || []) { const p = Number(Array.isArray(x) ? x[0] : x); if (p > 1 && p !== Number(root)) keep.set(p, Number(Array.isArray(x) ? x[1] : 0) || 0); }
   let cut = false, pruned = 0;
@@ -320,6 +320,7 @@ function childTreeOf(root, { since = 0, maxRows = 512, maxMs = 50, procRoot = '/
       if (!(c > 1) || seen.has(c)) continue;
       if (rows.length >= maxRows || Date.now() - t0 > maxMs) { cut = true; break walk; }
       seen.add(c);
+      if (under) under.set(c, p);
       let st = '';
       try { st = fs.readFileSync(`${procRoot}/${c}/stat`, 'utf8'); } catch { continue; }
       const o = st.indexOf('('), e = st.lastIndexOf(')');

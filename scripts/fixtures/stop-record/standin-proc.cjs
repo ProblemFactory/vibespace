@@ -8,6 +8,8 @@
 //     files, and of the table's `own`: what the scenes' jobs started and set free) and the table's made-up STRANGERS;
 //   · a read of /proc/<pid>/… → OWN: the real read, LOGGED; a STRANGER: its made-up file from the table; ANYTHING ELSE: «no such file»
 //     (the reader already takes an unreadable process as gone and a chain as ended), LOGGED as refused — never opened.
+//   · B-25a2: the table's `adopt` ({ "<an own pid>": [made-up pids] }) lists made-up strangers as children of one of OUR processes — its
+//     children file is read for real and gets them appended (a scene's made-up hub under the job's first process).
 // Inert without VS_STANDIN_TABLE and VS_STANDIN_ROOT. Made-up values only; a stranger is never a real process.
 const fs = require('fs');
 const PID_RE = /^\/proc\/(\d+)(?:\/(.*))?$/;
@@ -19,6 +21,9 @@ const PID_RE = /^\/proc\/(\d+)(?:\/(.*))?$/;
 // does. A table's stranger BELOW it is never honoured (its reads are refused like any number the suite did not make).
 const NEVER_A_PID_FROM = 2 ** 22;
 const strangersOf = (list) => new Map((Array.isArray(list) ? list : []).filter((s) => s && Number.isSafeInteger(Number(s.pid)) && Number(s.pid) >= NEVER_A_PID_FROM).map((s) => [Number(s.pid), s]));
+// B-25a2: ONLY A STRANGER OF THE TABLE (2^22 and above) IS EVER ADOPTED — a number a real process can hold is never presented as a
+// child of ours (the kill law: a walk that took it for the job's would signal it)
+const adoptOf = (adopt, strangers) => new Map(Object.entries(adopt && typeof adopt === 'object' ? adopt : {}).map(([p, kids]) => [Number(p), (Array.isArray(kids) ? kids : []).map(Number).filter((k) => strangers.has(k))]).filter(([p, kids]) => p > 1 && kids.length));
 const gone = (p) => Object.assign(new Error(`ENOENT: no such file or directory, open '${p}'`), { code: 'ENOENT', errno: -2, syscall: 'open', path: p });
 /** THE DECISION for one path — reads nothing itself: → { real: true } (read it) | { text } (the table's) | throws «no such file» */
 function makeJudge({ state, log = () => {} }) {
@@ -32,6 +37,7 @@ function makeJudge({ state, log = () => {} }) {
     // table and the children files of our own processes, never a stranger's
     if (!st && !s.own.has(pid)) { s = state(true); st = s.strangers.get(pid); }
     if (st) { log('table', pid, file); const v = (st.files || {})[file]; if (v === undefined) throw gone(p); return { text: String(v) }; }
+    if (s.own.has(pid) && s.adopt && s.adopt.has(pid) && file === `task/${pid}/children`) { log('read', pid, file); return { real: true, add: s.adopt.get(pid) }; }   // B-25a2: with the table's adopted made-up children
     if (s.own.has(pid)) { log('read', pid, file); return { real: true }; }
     log('refused', pid, file); throw gone(p);
   };
@@ -48,7 +54,8 @@ function install({ table: tablePath, roots, logPath }) {
     if (!fresh && cache && Date.now() - cacheAt < 40) return cache;
     const t = table(), own = new Set([process.pid]);
     for (const r of [...roots, ...(t.own || [])]) if (Number(r) > 1) tree(Number(r), own);
-    cache = { own, strangers: strangersOf(t.strangers) }; cacheAt = Date.now();
+    const strangers = strangersOf(t.strangers);
+    cache = { own, strangers, adopt: adoptOf(t.adopt, strangers) }; cacheAt = Date.now();
     return cache;
   };
   const log = (what, pid, file) => { if (logPath) try { fs.appendFileSync(logPath, `${process.pid} ${what} ${pid} ${file || ''}\n`); } catch { } };
@@ -57,11 +64,12 @@ function install({ table: tablePath, roots, logPath }) {
   const isProc = (p) => p === '/proc' || p === '/proc/';
   const asText = (t, a) => ((a[0] === 'utf8' || a[0] === 'utf-8' || a[0] === 'latin1' || (a[0] && a[0].encoding)) ? t : Buffer.from(t, 'latin1'));
   fs.readdirSync = function (p, ...a) { if (isProc(p)) return listing(a[0]); const j = judge(p); return j.real ? rd.call(fs, p, ...a) : []; };
-  fs.readFileSync = function (p, ...a) { const j = judge(p); return j.real ? rf.call(fs, p, ...a) : asText(j.text, a); };
+  const withAdopted = (v, add) => { if (!add || !add.length) return v; const t = Buffer.isBuffer(v) ? v.toString('latin1') : String(v), out = t + (t && !/\s$/.test(t) ? ' ' : '') + add.join(' ') + ' '; return Buffer.isBuffer(v) ? Buffer.from(out, 'latin1') : out; };
+  fs.readFileSync = function (p, ...a) { const j = judge(p); return j.real ? withAdopted(rf.call(fs, p, ...a), j.add) : asText(j.text, a); };
   fs.readlinkSync = function (p, ...a) { const j = judge(p); return j.real ? rl.call(fs, p, ...a) : j.text; };
   fs.promises.readdir = async function (p, ...a) { if (isProc(p)) return listing(a[0]); const j = judge(p); return j.real ? prd.call(fs.promises, p, ...a) : []; };
-  fs.promises.readFile = async function (p, ...a) { const j = judge(p); return j.real ? prf.call(fs.promises, p, ...a) : asText(j.text, a); };
+  fs.promises.readFile = async function (p, ...a) { const j = judge(p); return j.real ? withAdopted(await prf.call(fs.promises, p, ...a), j.add) : asText(j.text, a); };
 }
 const E = process.env;
 if (E.VS_STANDIN_TABLE && E.VS_STANDIN_ROOT) install({ table: E.VS_STANDIN_TABLE, roots: String(E.VS_STANDIN_ROOT).split(',').map(Number).filter((n) => n > 1), logPath: E.VS_STANDIN_LOG || '' });
-module.exports = { makeJudge, install, PID_RE, NEVER_A_PID_FROM, strangersOf };
+module.exports = { makeJudge, install, PID_RE, NEVER_A_PID_FROM, strangersOf, adoptOf };

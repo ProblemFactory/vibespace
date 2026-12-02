@@ -9,6 +9,8 @@
 // Fast, real processes: the REAL engine (memoryRungs: [] — the group rung) over a COPY of the real wrapper in a scratch data folder,
 // its record's pace placed at 100 ms (the copy's one anchored line; the product's is 2 s) so a scene takes a second. Each law with
 // its RED, an anchored copy.
+// §5 (B-25a2, 主开发 r7981): what a record walk keeps out is judged from its LISTING — the decision pure on the wrapper as a module,
+// and the probe's hold scene as a fast leg on the stand-in table (made-up hubs and children, the table's `adopt`), each with its red.
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -120,7 +122,7 @@ const R1r = await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), /^ {2}
 ok(R1r.g && R1r.gAlive === true, 'RED (the stop without the record — the release\'s reach): G is LEFT RUNNING', { gAlive: R1r.gAlive });
 const R1k = await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), 'if (now && now[1] === r[1]) out.push(', 'if (now) out.push(', 'the record without its start comparison'), 'rec-nocmp');
 ok(R1k.aAlive === false, 'RED (recordNow without its start comparison): the STRANGER is signalled — witness A ended', { aAlive: R1k.aAlive, said: R1k.said, states: R1k.states });
-const R1h = await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), ' || (kt && kt(r[0]))) continue;', ') continue;', 'the record without the stop\'s keep-out'), 'rec-nokeep');
+const R1h = await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), ' || keptNow.has(r[0])) continue;', ') continue;', 'the record without the stop\'s keep-out'), 'rec-nokeep');
 ok(R1h.h && R1h.hAlive === false, 'RED (the record without the stop\'s keep-out at record time): H, under a hub\'s shape when it was walked, is ENDED at the stop', { hAlive: R1h.hAlive });
 
 // ════════ §2 WHAT A STOP COULD NOT LOOK AT — the exit record, the run's own line, the journal (never an alarm) ════════
@@ -233,5 +235,136 @@ console.log('§4 the stand-in for the machine\'s process table: what this suite 
   fs.writeFileSync(LOW, anchored(fs.readFileSync(STANDIN, 'utf8'), '.filter((s) => s && Number.isSafeInteger(Number(s.pid)) && Number(s.pid) >= NEVER_A_PID_FROM)', '', 'a stand-in that honours any number'));
   ok(require(LOW).strangersOf([{ pid: NEVER_A_PID - 3 }]).size === 1, 'RED: a copy without the bound honours a stranger numbered below 2^22 — a number a real process on the box can hold (the law above bites)');
   ok(bornSaid === 'read' && staleSaid === 'ENOENT', 'a child born inside the cache\'s moment is asked fresh and read as OUR OWN; RED: a copy that trusts its cached moment refuses it — the first try\'s «H not alive» and its crash (the law above bites)', { bornSaid, staleSaid });
+}
+// ════════ §5 B-25a2 (主开发 r7981) — WHAT A RECORD WALK KEEPS OUT IS JUDGED FROM ITS LISTING ════════
+console.log('§5 B-25a2 (主开发 r7981): what a record walk keeps out is judged from its LISTING — a row listed under a kept process stays kept though that process has gone since; a doubt is left alone; a row kept once in a run is never recorded later in it; nothing else moves');
+// THE DECISION, PURE: the tree's wrapper as a module (recordKeepOf) over made-up listings — every number 2^22 or above (the kill law:
+// a row of a listing, never a process). Each law with its RED: an anchored copy of the wrapper, loaded the same way
+const asModule = (file) => { const argv = process.argv.splice(2); try { return require(file); } finally { process.argv.push(...argv); } };
+const koCopy = (src, tag) => { const f = path.join(D, `ko-${tag}`, 'bin', 'job-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, src); return asModule(f).recordKeepOf; };
+const KO = asModule(path.join(ROOT, 'data/bin/job-wrapper.js')).recordKeepOf;
+const MU = (k) => NEVER_A_PID + 3000 + k;
+const [W5, S5, K5, H5, X5, Y5, L5, Z5] = [1, 2, 3, 4, 5, 6, 7, 8].map(MU);
+const R5 = (pid, start = 7000) => [pid, start, pid, 'made-up'];
+const id5 = (pid, start = 7000) => `${pid}:${start}`;
+// the listing (breadth first: a parent before its children, childTreeOf's order): the job's first process S under the wrapper W; a hub
+// K and a plain X under S; H under K; Y under X
+const LIST5 = [R5(S5), R5(K5), R5(X5), R5(H5), R5(Y5)], UNDER5 = new Map([[S5, W5], [K5, S5], [X5, S5], [H5, K5], [Y5, X5]]);
+const decide = (ko, { rows = LIST5, under = UNDER5, kept = new Set(), root = {}, chain = {}, self = {} } = {}) => ko(rows, { under, kept, rootOf: (p) => (p in root ? root[p] : false), chainOf: (p) => !!chain[p], selfOf: (p) => !!self[p] });
+const keepOf = (o) => [S5, K5, X5, H5, Y5, L5, Z5].filter((p) => o.keep.has(p)).map((p) => p - NEVER_A_PID);
+const l1 = decide(KO, { root: { [K5]: true } });
+ok(l1.keep.has(K5) && l1.keep.has(H5) && !l1.keep.has(X5) && !l1.keep.has(Y5) && l1.once.includes(id5(H5)), '(1) A ROW LISTED UNDER A KEPT PROCESS IS KEPT, judged from the listing: H, listed under the hub K, is kept though its fresh chain no longer reaches K (K exited after its own read) — and remembered for the run; the plain X and Y are recorded', { keep: keepOf(l1), once: l1.once.length });
+const KO_NOLIST = koCopy(anchored(WRAP, '    if (known || pass.has(under.get(pid))) {', '    if (known) {', 'the walk without its listing'), 'nolist');
+ok(!decide(KO_NOLIST, { root: { [K5]: true } }).keep.has(H5), 'RED (the walk judged by the fresh chain alone, the release\'s judgement): H is RECORDED (the law above bites)');
+const ROWS2 = [R5(S5), R5(X5), R5(H5)], UNDER2 = new Map([[S5, W5], [X5, S5], [H5, X5]]);
+const l2 = decide(KO, { rows: ROWS2, under: UNDER2, chain: { [H5]: true } });
+ok(l2.keep.has(H5) && !l2.keep.has(X5), '(2) WHEN TWO READS DISAGREE THE ROW IS LEFT ALONE, the other way: H listed under a plain X (the listing says «not under a kept process»), its fresh chain reaches one: H kept', { keep: keepOf(l2) });
+const KO_NOCHAIN = koCopy(anchored(WRAP, 'if (rootOf(pid, r[1]) !== false || chainOf(pid)) {', 'if (rootOf(pid, r[1]) !== false) {', 'the walk without the fresh chain'), 'nochain');
+ok(!decide(KO_NOCHAIN, { rows: ROWS2, under: UNDER2, chain: { [H5]: true } }).keep.has(H5), 'RED (the walk judged by its listing alone): H is RECORDED although its chain reaches a kept process (the law above bites)');
+const l3 = decide(KO, { root: { [K5]: null } });
+ok(l3.keep.has(K5) && l3.keep.has(H5) && !l3.keep.has(Y5) && l3.once.includes(id5(K5)) && l3.once.includes(id5(H5)), '(2) A DOUBT IS LEFT ALONE (the hold scene, pure): the hub K exited between the listing and the judgement and its own read cannot be made (null) — K and what is listed under it (H) are kept and remembered; the plain Y is recorded', { keep: keepOf(l3), once: l3.once.length });
+const KO_NODOUBT = koCopy(anchored(WRAP, 'if (rootOf(pid, r[1]) !== false || chainOf(pid)) {', 'if (rootOf(pid, r[1]) === true || chainOf(pid)) {', 'a doubt read as «not a hub»'), 'nodoubt');
+const l3r = decide(KO_NODOUBT, { root: { [K5]: null } });
+ok(!l3r.keep.has(K5) && !l3r.keep.has(H5), 'RED (a doubt read as «not a hub», the release\'s hub test): K and H are RECORDED (the law above bites)', { keep: keepOf(l3r) });
+// (3): walk 1 lists H under the standing hub; at walk 2 the hub is gone and H is listed under S; at walk 3 H's pid holds ANOTHER start
+const later = (ko) => { const w1 = decide(ko, { root: { [K5]: true } }), kept = new Set(w1.once); const w2 = decide(ko, { rows: [R5(S5), R5(H5), R5(Y5)], under: new Map([[S5, W5], [H5, S5], [Y5, S5]]), kept }); for (const k of w2.once) kept.add(k); const w3 = decide(ko, { rows: [R5(S5), R5(H5, 7001)], under: new Map([[S5, W5], [H5, S5]]), kept }); return { w1, w2, w3 }; };
+const l4 = later(KO);
+ok(l4.w2.keep.has(H5) && !l4.w2.keep.has(Y5), '(3) KEPT ONCE IN A RUN, NEVER RECORDED LATER IN IT: at a later walk the hub is gone and H is listed under the job\'s first process S, its chain reaching no kept process — still kept (its identity remembered); Y recorded', { keep: keepOf(l4.w2) });
+ok(!l4.w3.keep.has(H5), '…a RECYCLED pid with another start is a new process: H\'s pid with another start, under S, is recorded', { keep: keepOf(l4.w3) });
+const KO_NOMEM = koCopy(anchored(WRAP, 'known = kept.has(k);', 'known = false;', 'the walk without its memory'), 'nomem');
+ok(!later(KO_NOMEM).w2.keep.has(H5), 'RED (the walk without its memory, the release\'s later walk): H, under S now, is RECORDED (the law above bites)');
+const KO_PIDONLY = koCopy(anchored(WRAP, 'k = `${r[0]}:${r[1]}`,', 'k = String(r[0]),', 'an identity by its pid alone'), 'pidonly');
+ok(later(KO_PIDONLY).w3.keep.has(H5), 'RED (an identity by its pid alone): the recycled pid is KEPT, a new process left out of the record (the law above bites)');
+ok(!l1.keep.has(Y5) && !l3.keep.has(Y5) && !l4.w2.keep.has(Y5) && decide(KO).keep.size === 0, 'THE CONTROL: a plain child of the job never under a kept process (Y) is RECORDED as today in every walk above; a listing with no kept process keeps nothing');
+const KO_ALL = koCopy(anchored(WRAP, 'if (rootOf(pid, r[1]) !== false || chainOf(pid)) {', 'if (true) {', 'a walk that keeps every row'), 'all');
+ok(decide(KO_ALL).keep.has(Y5), 'RED (a cure gone too far, every row kept): the plain Y is LEFT OUT of the record (the control bites)');
+const ROWS6 = [R5(S5), R5(L5), R5(Z5)], UNDER6 = new Map([[S5, W5], [L5, S5], [Z5, L5]]);
+const l6 = decide(KO, { rows: ROWS6, under: UNDER6, self: { [L5]: true } });
+ok(l6.keep.has(L5) && !l6.keep.has(Z5) && l6.once.length === 0, '(4) NOTHING ELSE MOVES: the hub\'s own launcher L (r1263 (b)) is kept as itself in that walk only, never remembered; its other child Z is the job\'s and recorded, as the release judges it', { keep: keepOf(l6), once: l6.once.length });
+const KO_LPASS = koCopy(anchored(WRAP, '    if (selfOf(pid)) keep.add(pid);', '    if (selfOf(pid)) { keep.add(pid); pass.add(pid); }', 'a launcher that passes its keep-out'), 'lpass');
+ok(decide(KO_LPASS, { rows: ROWS6, under: UNDER6, self: { [L5]: true } }).keep.has(Z5), 'RED (a launcher that passes its keep-out to its children): Z is LEFT OUT of the record (the law above bites)');
+
+// THE HOLD SCENE ON THE STAND-IN TABLE (the probe's scene, r7951, made a fast leg): the REAL engine over a copy of the tree's wrapper (its
+// pace at 100 ms, its grace placed at 300 ms: a made-up member never ends) in its own data folder; the copy reads /proc through the
+// stand-in with ITS OWN table — two made-up hubs (K1, K2: `node <checkout>/server.js` by their command lines), under each a made-up child
+// (H1, H2), the hubs listed under the job's first process S (the table's `adopt`, made-up numbers only). The control G is REAL: a plain
+// child of the job (its own session, no environment) out of the tree after half a second, so only the record reaches it. THE HOLD is
+// placed ONCE: the first walk whose listing holds H1 says «held» and waits for the suite's word; the suite takes K1 out of the table (the
+// hub exited, H1 re-parented out of the tree) and the copy reads K1 GONE before it judges. Then K2 exits and H2 is re-parented under S
+// (a later walk lists it there: law (3)); then H2 leaves the tree; then the stop. RED: the release's walk, the same scene beside it.
+const STATP = (pid, comm, ppid) => `${pid} (${comm}) S ${ppid} ${pid} ${pid} 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 ${2 ** 40} 0 0`;
+const [K1, H1, K2, H2] = [11, 12, 13, 14].map(MU);
+const hubRow = (pid, ppid, kid) => ({ pid, files: { stat: STATP(pid, 'node', ppid), cmdline: `${process.execPath}\0${path.join(D, 'server.js')}\0`, exe: process.execPath, environ: 'HOME=/nowhere\0', [`task/${pid}/children`]: `${kid} ` } });
+const kidRow = (pid, ppid) => ({ pid, files: { stat: STATP(pid, 'sleep', ppid), cmdline: 'sleep\0' + '300\0', exe: '/usr/bin/sleep', environ: 'HOME=/nowhere\0', [`task/${pid}/children`]: '' } });
+const RELEASE_WALK = (src) => {
+  let t = anchored(src, '  const under = new Map();\n', '', 'the release\'s walk keeps no lister');
+  t = anchored(t, ', exclude: keptOutHere(), under });', ', exclude: keptOutHere() });', 'the release\'s listing');
+  t = anchored(t, /^ {2}\/\/ B-25a2 \(r7981\): judged from the LISTING[^]*?\n {2}for \(const k of once\) [^\n]*\n/m, '', 'the release\'s walk: no decision from its listing');
+  return anchored(t, ' || keptNow.has(r[0])) continue;', ' || (kt && kt(r[0]))) continue;', 'the release\'s walk: the fresh chain of each row');
+};
+const holdScene = async (form, src) => {
+  const dd = path.join(D, `b25-${form}`), f = (n) => path.join(dd, n), q = (x) => JSON.stringify(x);
+  fs.mkdirSync(path.join(dd, 'bin'), { recursive: true });
+  const TBL = f('table.json'), LOG = f('reads.log'), SF = f('s.pid'), GF = f('g.pid'), READY = f('ready'), HELD = f('held.json'), GO = f('go'), GONE = f('gone.json'), NOTE = f('walk.json'), SIG = f('signals.log');
+  const own = new Set(); let phase = { strangers: [] };
+  const put = (p) => { if (p) phase = p; fs.writeFileSync(TBL, JSON.stringify({ own: [...own], ...phase })); };
+  put();
+  const head = `process.env.VS_STANDIN_TABLE = ${q(TBL)}; process.env.VS_STANDIN_ROOT = ${q(String(process.pid))} + ',' + process.pid; process.env.VS_STANDIN_LOG = ${q(LOG)}; require(${q(STANDIN)});   /* this scene's own table */\n`;
+  let t = anchored(src, "const fs = require('fs');\n", "const fs = require('fs');\n" + head, 'the scene\'s table at the copy\'s head');
+  t = anchored(PACE(t), STOP_LINE, 'const stopMs = 300;   /* PLACED: a 300 ms grace (a made-up member never ends) */', 'the stop\'s grace at 300 ms');
+  t = anchored(t, '  RECORD.cut = !!tr.cut;\n', `  RECORD.cut = !!tr.cut;\n  try { if (!globalThis.__b25held && tr.rows.some((r) => r[0] === ${H1})) { globalThis.__b25held = true; const w = new Int32Array(new SharedArrayBuffer(4)); fs.writeFileSync(${q(HELD)}, JSON.stringify({ listed: tr.rows.map((r) => r[0]), n: globalThis.__b25n || 0 })); let t1 = Date.now(); while (!fs.existsSync(${q(GO)}) && Date.now() - t1 < 5000) Atomics.wait(w, 0, 0, 10); t1 = Date.now(); while (statOf(${K1}) && Date.now() - t1 < 2000) Atomics.wait(w, 0, 0, 10); fs.writeFileSync(${q(GONE)}, JSON.stringify({ k1Gone: !statOf(${K1}) })); } } catch { }   /* PLACED: the hold, once, between the listing and the keep-out */\n`, 'the placed hold');
+  t = anchored(t, '  for (const m of [RECORD.rows, RECORD.over]) for (const [k, r] of m) {', `  try { globalThis.__b25n = (globalThis.__b25n || 0) + 1; const e = globalThis.__b25ever || (globalThis.__b25ever = new Set()); for (const r of [...RECORD.rows.values(), ...RECORD.over.values()]) e.add(r[0]); fs.writeFileSync(${q(NOTE)}, JSON.stringify({ n: globalThis.__b25n, ever: [...e], listed: tr.rows.map((r) => r[0]) })); } catch { }   /* the suite's witness: what ever entered the record, and this walk's listing */\n  for (const m of [RECORD.rows, RECORD.over]) for (const [k, r] of m) {`, 'the walk says what entered the record');
+  t = anchored(t, "const termOnce = (p, pass = 'stop') => { if (termed.has(termKey(p)) || !same(p)) return false; ", `const termOnce = (p, pass = 'stop') => { if (termed.has(termKey(p)) || !same(p)) return false; try { fs.appendFileSync(${q(SIG)}, p[0] + ' ' + pass + '\\n'); } catch { } `, 'every signal the stop sends, noted');
+  fs.writeFileSync(path.join(dd, 'bin', 'job-wrapper.js'), t);
+  const jsonOf = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+  const logs = [];
+  const E5 = new JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [] });
+  E5.init();
+  const script = `echo $$ > ${SF}; ( setsid env -i /bin/sh -c 'echo $$ > ${GF}; exec sleep 300' & sleep 0.5 ); : > ${READY}; while :; do sleep 0.1; done`;
+  const job = E5.jobs.get(E5.create({ kind: 'task', name: `b25-${form}`, cmd: { argv: ['sh', '-c', script] }, owner }, caller).job.id);
+  const watch = setInterval(() => { const g = pidIn(GF); if (g > 1 && !own.has(g)) { own.add(g); addOwn(g); put(); } }, 10);   // G: ours before it leaves the tree
+  const out = { form, up: false, held: null, gone: null, judged: false, laterOk: false, outOk: false, ready: false, gRecorded: false, ended: false, ever: [], sigs: [], g: 0, gAlive: null };
+  try {
+    out.up = await until(async () => { await E5._sweep(); const st = E5._readStamp(job); if (st && st.pid) addOwn(st.pid); return !!st && E5._verifyAlive(st) && pidIn(SF) > 1; });
+    const S = pidIn(SF);
+    put({ strangers: [hubRow(K1, S, H1), kidRow(H1, K1), hubRow(K2, S, H2), kidRow(H2, K2)], adopt: { [S]: [K1, K2] } });
+    out.held = (await until(() => !!jsonOf(HELD), 5000)) ? jsonOf(HELD) : null;
+    put({ strangers: [kidRow(H1, 1), hubRow(K2, S, H2), kidRow(H2, K2)], adopt: { [S]: [K2] } });   // K1 exited: H1 re-parented out of the tree
+    fs.writeFileSync(GO, '');
+    out.gone = (await until(() => !!jsonOf(GONE), 5000)) ? jsonOf(GONE) : null;
+    const n0 = out.held ? out.held.n : 0;
+    out.judged = await until(() => ((jsonOf(NOTE) || {}).n || 0) > n0, 3000);   // the held walk judged
+    put({ strangers: [kidRow(H1, 1), kidRow(H2, S)], adopt: { [S]: [H2] } });   // K2 exited: H2 re-parented under S
+    out.laterOk = await until(() => { const w = jsonOf(NOTE); return !!w && w.listed.includes(H2) && !w.listed.includes(K2); }, 3000);   // a later walk LISTED H2 with K2 gone: under S
+    put({ strangers: [kidRow(H1, 1), kidRow(H2, 1)], adopt: {} });   // H2 out of the tree: at the stop only the record reaches H1 and H2
+    out.outOk = await until(() => { const w = jsonOf(NOTE); return !!w && !w.listed.includes(H2); }, 3000);
+    out.ready = await until(() => fs.existsSync(READY) && pidIn(GF) > 1, 5000);
+    const gp = pidIn(GF), g = gp > 1 ? { pid: gp, starttime: Number(PI.starttimeOf(gp)), bootId: PI.bootIdOf() } : null;
+    if (g) { ours.push(g); out.g = gp; }
+    out.gRecorded = await until(() => { const w = jsonOf(NOTE); return !!w && !!g && w.ever.includes(gp); }, 3000);
+    E5.stop(job);
+    out.ended = await until(async () => { await E5._sweep(); const r0 = job.runs[job.runs.length - 1]; return !!(r0 && r0.endedAt); }, 15000);
+    out.gAlive = g ? PI.aliveIdentity(g) === true : null;
+  } finally { clearInterval(watch); E5.shutdown(); }
+  out.ever = (jsonOf(NOTE) || { ever: [] }).ever;
+  try { out.sigs = fs.readFileSync(SIG, 'utf8').trim().split('\n').filter(Boolean).map((l) => l.split(' ')).map(([p, w]) => [Number(p), w]); } catch { out.sigs = []; }
+  return out;
+};
+const [B5, B5r] = await Promise.all([holdScene('cure', WRAP), holdScene('release', RELEASE_WALK(WRAP))]);
+const formed5 = (z) => !!z.held && z.held.listed.includes(K1) && z.held.listed.includes(H1) && !!z.gone && z.gone.k1Gone === true && z.judged && z.laterOk && z.outOk && z.ready;
+const sent5 = (z, p) => z.sigs.filter((s) => s[0] === p).map((s) => s[1]);
+const made5 = (z) => [K1, H1, K2, H2].filter((p) => z.ever.includes(p) || sent5(z, p).length).map((p) => p - NEVER_A_PID);
+const facts5 = (z) => ({ form: z.form, up: z.up, held: z.held && z.held.listed.map((p) => (p >= NEVER_A_PID ? `made-up+${p - NEVER_A_PID}` : 'ours')), gone: z.gone, judged: z.judged, laterOk: z.laterOk, outOk: z.outOk, ready: z.ready, ended: z.ended });
+ok(B5.up && B5.ended && formed5(B5) && B5r.up && B5r.ended && formed5(B5r), 'PLANT (its witness, both copies): the first walk that LISTED H1 under the hub K1 held; K1 exited and the copy read it GONE before its judgement; a later walk listed H2 with its hub gone (under the job\'s first process S); then H2 left the tree; the stop ended the run', [facts5(B5), facts5(B5r)]);
+ok(formed5(B5) && made5(B5).length === 0, 'THE HOLD SCENE (the probe\'s, a fast leg on the stand-in table): H1, listed under the hub and judged after the hub\'s exit, NEVER entered the record and the stop signalled none of it; H2, kept while its hub stood and listed under S at a later walk, never entered the record either (law (3)); nor either hub', { madeUpInRecordOrSignalled: made5(B5), sigs: B5.sigs.map(([p, w]) => [p >= NEVER_A_PID ? `made-up+${p - NEVER_A_PID}` : 'ours', w]) });
+ok(B5.gRecorded && B5.g > 1 && sent5(B5, B5.g).length === 1 && B5.gAlive === false, 'THE CONTROL (real): G, a plain child of the job never under a kept process (its own session, no environment, out of the tree after half a second), was RECORDED and the stop ENDED it, one signal, as today', { gRecorded: B5.gRecorded, sent: sent5(B5, B5.g), gAlive: B5.gAlive });
+ok(formed5(B5r) && B5r.ever.includes(H1) && sent5(B5r, H1).length > 0 && B5r.ever.includes(H2) && sent5(B5r, H2).length > 0, 'RED (the release\'s walk, the same scene): H1 ENTERED the record and the stop SIGNALLED it (the probe\'s race); H2 entered it at the later walk and was signalled too, each a made-up number, so the signal reached nothing (the law above bites)', { madeUpInRecordOrSignalled: made5(B5r) });
+{
+  const rows = ['cure', 'release'].flatMap((form) => { try { return fs.readFileSync(path.join(D, `b25-${form}`, 'reads.log'), 'utf8').split('\n').filter(Boolean).map((l) => l.split(' ')); } catch { return []; } });
+  ok(rows.some((r) => r[1] === 'table' && Number(r[2]) === K1) && rows.every((r) => r[1] !== 'read' || Number(r[2]) < NEVER_A_PID) && !rows.some((r) => r[1] === 'read' && (Number(r[2]) === process.ppid || Number(r[2]) === 1)), `the scene's stand-in: every made-up row was answered by its table, never opened; nothing this suite did not make was read (${rows.length} reads, ${rows.filter((r) => r[1] === 'refused').length} refused)`);
+  ok(SI.adoptOf({ [S5]: [K1, NEVER_A_PID - 5, MU(99)] }, SI.strangersOf([{ pid: K1 }])).get(S5).join() === String(K1) && SI.adoptOf(null, new Map()).size === 0, 'THE KILL LAW (the table\'s adoption): only a made-up stranger the table holds is ever listed as a child of ours; a number a real process can hold, or one the table does not hold, never');
+  const ADOPT = path.join(D, 'standin-adopt-any.cjs');
+  fs.writeFileSync(ADOPT, anchored(fs.readFileSync(STANDIN, 'utf8'), '.filter((k) => strangers.has(k))', '', 'a stand-in that adopts any number'));
+  ok(require(ADOPT).adoptOf({ [S5]: [NEVER_A_PID - 5] }, new Map()).get(S5).length === 1, 'RED: a copy without the bound adopts a number a real process can hold (the law above bites)');
 }
 report();

@@ -109,7 +109,7 @@ function siblingsSubtreeOf(root, cg) {
   let parent = own; try { if (fs.statSync(app).isDirectory()) parent = app; } catch { }
   try { return fs.readFileSync(path.join(parent, 'cgroup.subtree_control'), 'utf8'); } catch { return ''; }
 }
-if (!process.argv[2] && require.main !== module) { module.exports = { allocationRefused, systemdMajor, scopeResultEnd, scopeEventsEnd, capOf, sharedAncestors, leftWords, cpuWeightArgs, siblingsSubtreeOf }; return; }
+if (!process.argv[2] && require.main !== module) { module.exports = { allocationRefused, systemdMajor, scopeResultEnd, scopeEventsEnd, capOf, sharedAncestors, leftWords, cpuWeightArgs, siblingsSubtreeOf, recordKeepOf }; return; }
 
 const ctlDir = process.argv[2];
 const specPath = process.argv[3];
@@ -744,7 +744,7 @@ const rowOf = (pid) => { const r = pid ? statOf(pid) : null; return r && r[0] !=
  *  WHAT THE STOP DOES NOT OWN (cure, MUST A): `exclude` = identities [[pid, starttime]] (starttime 0: that pid, whatever its start)
  *  that are PRUNED — never added AND never walked into: what lives under the hub, another conversation's holder or another job's
  *  wrapper is theirs, however it came to sit under this root (a hub restarted from inside a conversation or a job) */
-function childTreeOf(root, { since = 0, maxRows = 512, maxMs = 50, procRoot = '/proc', exclude = [] } = {}) {
+function childTreeOf(root, { since = 0, maxRows = 512, maxMs = 50, procRoot = '/proc', exclude = [], under = null } = {}) {   // B-25a2: `under` (a Map) notes the parent each row was LISTED under
   const rows = [], seen = new Set([Number(root)]), queue = [Number(root)], t0 = Date.now(), keep = new Map();
   for (const x of exclude || []) { const p = Number(Array.isArray(x) ? x[0] : x); if (p > 1 && p !== Number(root)) keep.set(p, Number(Array.isArray(x) ? x[1] : 0) || 0); }
   let cut = false, pruned = 0;
@@ -757,6 +757,7 @@ function childTreeOf(root, { since = 0, maxRows = 512, maxMs = 50, procRoot = '/
       if (!(c > 1) || seen.has(c)) continue;
       if (rows.length >= maxRows || Date.now() - t0 > maxMs) { cut = true; break walk; }
       seen.add(c);
+      if (under) under.set(c, p);
       let st = '';
       try { st = fs.readFileSync(`${procRoot}/${c}/stat`, 'utf8'); } catch { continue; }
       const o = st.indexOf('('), e = st.lastIndexOf(')');
@@ -1041,7 +1042,16 @@ function keptTest() {
   // job's main when it started the hub as its child, or one backgrounded beside the main) is the hub's own supervisor: never a
   // stop's, never a drain's. A main on that chain IS «the hub» for the latch and the main door (mainKept)
   const hub = Number(all.hub) || 0, above = hub > 1 && keep.has(hub) ? hubChain(hub, { stop: process.pid }).pids : new Set();
-  return (pid) => { const p = Number(pid); if (!memo.has(p)) memo.set(p, keptByChain(p, keep, { stop, isRoot: isHub }) || above.has(p)); return memo.get(p); };
+  const fn = (pid) => { const p = Number(pid); if (!memo.has(p)) memo.set(p, keptByChain(p, keep, { stop, isRoot: isHub }) || above.has(p)); return memo.get(p); };
+  // B-25a2: the record walk's three reads, apart (the stop's own test above is untouched): `root` — the row's OWN read as a root its
+  // children inherit, a hub by its shape (true / false / null: its own read could not be made — an exiting process, a doubt);
+  // `chain` — the fresh parent chain (a named root or a hub at or above it); `self` — the hub's own launchers, kept as themselves
+  // only (r1263 (b): their other children are the job's, as the release judges them)
+  const chained = new Map();
+  fn.chain = (pid) => { const p = Number(pid); if (!chained.has(p)) chained.set(p, keptByChain(p, keep, { stop, isRoot: isHub })); return chained.get(p); };
+  fn.self = (pid) => above.has(Number(pid));
+  fn.root = (pid, start) => hubShape3(Number(pid), Number(start) || 0);
+  return fn;
 }
 /** B-2c5c r1 (M4): a process that IS a VibeSpace hub of this checkout — `node …/server.js` by its argv (the checkout's own path, or
  *  `server.js` run from the checkout as its cwd). The wrapper lives at <checkout>/data/bin */
@@ -1049,6 +1059,15 @@ const CHECKOUT = path.resolve(__dirname, '..', '..'), SERVER_JS = path.join(CHEC
 /** B-2c5c r2 (R3): is this pid's executable node — or unknown (its link unreadable: kept, never dropped on a guess)? */
 function nodeOrUnknown(pid) {
   try { return /node/i.test(path.basename(fs.readlinkSync(`/proc/${pid}/exe`))); } catch { return true; }
+}
+/** B-25a2: a row's OWN read as a root, its doubt said — null when the process the listing named cannot be read as ITSELF now: gone,
+ *  a zombie, another start (a recycled pid), or EXITING (PF_EXITING, 0x4, in its stat flags: a process tears its command line down
+ *  while it exits, and hubShaped would say «no hub» of a hub in its last instant); else hubShaped's own answer (the wrapper's ONE
+ *  command-line read). Its stat read only — never a second read of the command line */
+function hubShape3(pid, start = 0) {
+  const r = statOf(pid);
+  if (!r || r[0] === 'Z' || r[0] === 'X' || (start && Number(r[19]) !== Number(start)) || (Number(r[6]) & 4)) return null;
+  return hubShaped(pid);
 }
 function hubShaped(pid) {
   if (!nodeOrUnknown(pid)) return false;   // its read (SHOULD 6): `tail -f server.js` in the checkout is no hub
@@ -1148,17 +1167,50 @@ const stopEsc = new Map();   // B-7ca1: this run's escapees the STOP STEP signal
 // FIRST REACH beside the walk at the stop: a process that left the tree after one pace (a double fork) is found by the job's own
 // record, never by the machine's table. The machine's scan (escapedOf) stays the LAST LOOK, for one that left the tree at once.
 const LAST_LOOK = { cut: false };
-const RECORD = { paceMs: 2000, max: 4096, overMax: 65536, walkMs: 50, rows: new Map(), over: new Map(), cut: false, skip: false };   // over: the members past its rows — EACH ONCE (r6110 (b)), their identities only
+// B-25a2 (r7981 (3)): `kept` — the identities (pid AND start: a recycled pid with another start is a new process) this run once kept
+// out of the record, never recorded later in it; held for the run's life, bounded: the first `keptMax` (past it, a row is judged afresh
+// at each walk, as the release judges every row)
+const RECORD = { paceMs: 2000, max: 4096, overMax: 65536, walkMs: 50, rows: new Map(), over: new Map(), cut: false, skip: false, kept: new Set(), keptMax: 4096 };   // over: the members past its rows — EACH ONCE (r6110 (b)), their identities only
+/** B-25a2 (主开发 r7981): WHAT A RECORD WALK KEEPS OUT IS JUDGED FROM ITS LISTING — never from a later read of a row's parents alone.
+ *  `rows` in the listing's order (a parent before its children: childTreeOf's queue); `under` the parent each row was LISTED under;
+ *  `kept` the identities this run once kept out; `recorded(key)` a row already in the record (judged when it entered, never re-read,
+ *  as the release); `rootOf(pid, start)` the row's own read as a root its children inherit (true / false / null: it cannot be read as
+ *  the process listed — gone, exiting, another start);
+ *  `chainOf(pid)` the fresh parent chain's verdict; `selfOf(pid)` kept as itself only (the hub's own launchers). A row's identity is
+ *  its pid AND its start (`pid:start`, the record's own key): a recycled pid with another start is a new process.
+ *    (1) a row LISTED UNDER a process this listing kept is kept — and passes that to the rows listed under it;
+ *    (2) WHEN TWO READS DISAGREE THE ROW IS LEFT ALONE: kept when the listing says «under a kept process» OR a fresh chain reaches
+ *        one; a row whose own read could not be made (it exited between the listing and this judgement: a hub's exit in that
+ *        instant is the race of the row) is a DOUBT — kept, as what is listed under it;
+ *    (3) KEPT ONCE IN A RUN, NEVER RECORDED LATER IN IT: every row kept by (1) or (2) is remembered (`once`), and a row whose identity
+ *        this run remembers stays kept whatever its parent now.
+ *  → { keep: Set of the pids this walk does not record, once: the identities to remember } */
+function recordKeepOf(rows, { under, kept, recorded = () => false, rootOf, chainOf, selfOf = () => false }) {
+  const pass = new Set(), keep = new Set(), once = [];
+  for (const r of rows || []) {
+    const pid = r[0], k = `${r[0]}:${r[1]}`, known = kept.has(k);
+    if (known || pass.has(under.get(pid))) { keep.add(pid); pass.add(pid); if (!known) once.push(k); continue; }   // (1), (3)
+    if (recorded(k)) continue;
+    if (rootOf(pid, r[1]) !== false || chainOf(pid)) { keep.add(pid); pass.add(pid); once.push(k); continue; }   // a root, a doubt, (2)
+    if (selfOf(pid)) keep.add(pid);   // a launcher of the hub: kept as itself in this walk, judged afresh at the next (as the release)
+  }
+  return { keep, once };
+}
 function recordWalk() {
   if (!child || exited || stopping || !rung || rung.by === 'cgroup') return;
   if (RECORD.skip) { RECORD.skip = false; return; }
   const t0 = Date.now();
-  const tr = childTreeOf(process.pid, { since: Number(stamp.starttime) || 0, maxRows: 512, maxMs: RECORD.walkMs, exclude: keptOutHere() });
+  const under = new Map();
+  const tr = childTreeOf(process.pid, { since: Number(stamp.starttime) || 0, maxRows: 512, maxMs: RECORD.walkMs, exclude: keptOutHere(), under });
   RECORD.cut = !!tr.cut;
   const kt = keptTest();   // r6110 (a): WHAT THE STOP KEEPS OUT NEVER ENTERS THE RECORD — the same test (a hub's shape and its chain), at record time
+  // B-25a2 (r7981): judged from the LISTING — a row listed under a kept process is kept though that process has gone since, a doubt
+  // is left alone, and a row once kept in this run is never recorded later in it (recordKeepOf)
+  const { keep: keptNow, once } = recordKeepOf(tr.rows, { under, kept: RECORD.kept, recorded: (k) => RECORD.rows.has(k) || RECORD.over.has(k), rootOf: kt.root, chainOf: kt.chain, selfOf: kt.self });
+  for (const k of once) if (RECORD.kept.size < RECORD.keptMax) RECORD.kept.add(k);
   for (const r of tr.rows) {
     const k = termKey(r);
-    if (RECORD.rows.has(k) || RECORD.over.has(k) || (kt && kt(r[0]))) continue;
+    if (RECORD.rows.has(k) || RECORD.over.has(k) || keptNow.has(r[0])) continue;
     if (RECORD.rows.size < RECORD.max) RECORD.rows.set(k, r); else if (RECORD.over.size < RECORD.overMax) RECORD.over.set(k, r);   // past its rows: counted once each
   }
   for (const m of [RECORD.rows, RECORD.over]) for (const [k, r] of m) { if (Date.now() - t0 > 2 * RECORD.walkMs) break; if (!same(r)) m.delete(k); }
