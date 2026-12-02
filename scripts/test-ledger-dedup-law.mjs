@@ -26,6 +26,9 @@
 //     every descriptor closed once, the archive untouched — the writer is closed BEFORE the append; CONTROL the release's order ⇒
 //     the archive already holds the copies), the line reader's handle (alone: thrown named; after a read error: its closeError),
 //     an archive append whose destination cannot open (the source closed, nothing leaks)
+//   ⑬ (r7308) THE SHORT-READ LAW: a shard read short is «not read» — the unfinished row's read for the rename, the pass, the line
+//      reader and the archive's append each throw it by name; the shard byte for byte, the tmps gone, the archive as it was. REDS:
+//      the release's four lines (zeros renamed in; a short count stepped over as a hole; the start answered as the end; copies lost)
 // Sparse files only (fs.truncateSync — no disk, no load).
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -621,6 +624,73 @@ await leg('⑫ a failed close', async () => {
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });
+// ⑬ THE SHORT-READ LAW (主开发 r7297 / r7308 / r7322, lane card-door-in-chat): a positional read of a shard that answers short is
+// «not read». The run throws it by name, the shard stays byte for byte, the tmp files go and the archive is untouched: never a row
+// judged, copied or renamed from an unread part of a buffer, never a hole stepped over for a short count. Placed by a stand-in
+// fs.readSync on the descriptors of ONE file: a planted count reads that many bytes for real, a 0 reads none. Each RED CONTROL is
+// the release's line planted back on a copy.
+const plantReads = (target, plan, fn) => {
+  const ro = fs.openSync, rr = fs.readSync, fds = new Set(); let k = 0;
+  fs.openSync = function (f, ...a) { const fd = ro.call(this, f, ...a); if (String(f) === target) fds.add(fd); return fd; };
+  fs.readSync = function (fd, buf, off, len, pos, ...a) {
+    if (fds.has(fd)) { const p = plan(k++, pos, len); if (p !== undefined) return p > 0 ? rr.call(this, fd, buf, off, Math.min(p, len), pos) : 0; }
+    return rr.call(this, fd, buf, off, len, pos, ...a);
+  };
+  try { return fn(); } finally { fs.openSync = ro; fs.readSync = rr; }
+};
+await leg('⑬ a short read', async () => {
+  const { anchored } = await import('./scratch.mjs'), { mutantCopies } = await import('./mutant-copy.mjs');
+  const MC = mutantCopies('ldl-short-read', REPO);
+  const red = (tag, pairs) => MC.load('src/usage-ledger-dedup.js', pairs.reduce((t, [a, b]) => anchored(t, a, b, `test-ledger-dedup-law ⑬ ${tag}`), DEDUP_SRC), tag);
+  const REST = ['readExact(fd, rest, rest.length, end, file);', 'fs.readSync(fd, rest, 0, rest.length, end);'];   // stale-pins: kept — the release's line, planted back
+  const PASS = ['            const got = readExact(fd, buf, Math.min(buf.length, end - pos), pos, file);   // r7308: a short count throws — only a FULL slice with no newline is a hole\n',
+    '            const got = fs.readSync(fd, buf, 0, Math.min(buf.length, end - pos), pos);\n            if (got <= 0) { end = pos; break; }\n'];   // stale-pins: kept
+  const EACH = ['      const got = readExact(fd, buf, want, pos, file);   // r7308: a short count is «not read» (it threw), never a hole stepped over\n',
+    '      const got = fs.readSync(fd, buf, 0, want, pos);\n      if (got <= 0) break;\n'];   // stale-pins: kept
+  const APPEND = ['try { const size = fs.fstatSync(src).size; for (let pos = 0; pos < size;) { const n = readExact(src, buf, Math.min(buf.length, size - pos), pos, from); fs.writeSync(dst, buf, 0, n); pos += n; } fs.fsyncSync(dst); }',
+    'try { for (let pos = 0; ;) { const n = fs.readSync(src, buf, 0, buf.length, pos); if (n <= 0) break; fs.writeSync(dst, buf, 0, n); pos += n; } fs.fsyncSync(dst); }'];   // stale-pins: kept
+  const run = (L, file, opts, target, plan) => { let res = null, threw = null; try { res = plantReads(target || file, plan, () => L.runNow(L.dedupSteps(file, opts))); } catch (e) { threw = e; } return { res, threw }; };
+  const shardIn = (d, text) => { fs.mkdirSync(d, { recursive: true }); const f = path.join(d, 'usage-ledger-2026-10~sr.ndjson'); fs.writeFileSync(f, text); return f; };
+  const rowsOf = (ids) => ids.map((i) => JSON.stringify({ rid: `r${i}`, ts: FDC_T0 + i, n: 1 })).join('\n') + '\n';
+  // (1) THE UNFINISHED LAST ROW: the bytes of a row whose newline is not written yet ride over verbatim — read the third time at
+  // its place (the pass, the catch-up's line reader, then the rename's own read), and that read answers 0
+  const torn = '{"rid":"r9","ts":' + (FDC_T0 + 9), body = rowsOf([1, 2, 3, 2, 4]);
+  const atRest = () => { let m = 0; return (k, pos, len) => (pos === body.length && len === torn.length && ++m === 3 ? 0 : undefined); };
+  const one = (L, tag) => { const f = shardIn(path.join(tmp, `sr-rest-${tag}`), body + torn), before = fs.readFileSync(f); const r = run(L, f, {}, null, atRest()); return { ...r, whole: fs.readFileSync(f).equals(before), nul: fs.readFileSync(f).includes(0), tmpGone: !fs.existsSync(f + L.TMP_SUFFIX), file: f }; };
+  const a = one(LD, 'tree');
+  ok(a.threw && a.threw.code === 'ESHORTREAD' && a.threw.path === a.file && a.whole && a.tmpGone,
+    `⑬ the unfinished last row read short for the rename: «not read» — the run THROWS it by name («${a.threw && a.threw.message}»), the shard byte for byte (${a.whole}), the tmp gone (${a.tmpGone})`);
+  const a2 = run(LD, a.file, {}, null, () => undefined);
+  ok(a2.res && a2.res.renamed && a2.res.removed === 1 && fs.readFileSync(a.file, 'utf8').endsWith(torn), `⑬ …the next run (nothing planted) dedups and keeps the unfinished row verbatim (renamed ${a2.res && a2.res.renamed}, removed ${a2.res && a2.res.removed})`);
+  const ar = one(red('release-rest', [REST]), 'release');
+  ok(ar.res && ar.res.renamed && ar.nul, `⑬ RED CONTROL: the release's read (its count unread) renames the shard with NUL bytes where the unfinished row was (renamed ${ar.res && ar.res.renamed}, NUL ${ar.nul})`);
+  // (2) THE PASS: its first read answers 10 bytes (no newline in them), the next 0 — a short count, never «a MiB with no newline»
+  const pass = (L, tag) => { const f = shardIn(path.join(tmp, `sr-pass-${tag}`), rowsOf([1, 2, 3, 4, 5])), before = fs.readFileSync(f); const r = run(L, f, {}, null, (k) => (k === 0 ? 10 : k === 1 ? 0 : undefined)); return { ...r, whole: fs.readFileSync(f).equals(before), r1: fs.readFileSync(f, 'utf8').includes('"rid":"r1"') }; };
+  const b = pass(LD, 'tree');
+  ok(b.threw && b.threw.code === 'ESHORTREAD' && b.whole, `⑬ the pass read 10 bytes, then 0: «not read» — thrown by name, the shard byte for byte (${b.whole}); no hole stepped over`);
+  const br = pass(red('release-pass', [PASS]), 'release');
+  ok(br.res && br.res.renamed && br.res.skipped === 10 && !br.r1, `⑬ RED CONTROL: the release's pass steps the short count over as a hole — «skipped» ${br.res && br.res.skipped} alone renames a shard with NO repeat, and row r1 is torn away (r1 kept: ${br.r1})`);
+  // (3) THE LINE READER (the catch-up's and the hold road's): a zero count before its end throws, never «the end»
+  const lf = shardIn(path.join(tmp, 'sr-each'), rowsOf([1, 2, 3])), lsz = fs.statSync(lf).size;
+  const each = (L) => { let lines = 0, out = null, threw = null; try { out = plantReads(lf, (k) => (k === 0 ? 0 : undefined), () => L.eachLine(lf, 0, lsz, () => { lines++; })); } catch (e) { threw = e; } return { out, threw, lines }; };
+  const c = each(LD), cr = each(red('release-each', [EACH]));
+  ok(c.threw && c.threw.code === 'ESHORTREAD' && c.lines === 0, `⑬ eachLine: a zero count before the end it was asked for throws by name (${c.threw && c.threw.code}), no line handed on`);
+  ok(!cr.threw && cr.out === 0 && cr.lines === 0, `⑬ RED CONTROL: the release's eachLine answers the place it started (${cr.out}) as «the last whole line» — its caller takes the unread rows for an unfinished tail`);
+  // (4) THE ARCHIVE's APPEND: the differing copies are appended WHOLE before the rewrite, or nothing is rewritten
+  const arch = (L, tag) => {
+    const d = path.join(tmp, `sr-arch-${tag}`), f = shardIn(d, rowsOf([1, 2, 3, 4, 5]) + JSON.stringify({ rid: 'r3', ts: FDC_T0 + 3, n: 2 }) + '\n' + JSON.stringify({ rid: 'r2', ts: FDC_T0 + 2, n: 1 }) + '\n');
+    const opts = { archiveDir: path.join(d, 'arch') }, af = path.join(opts.archiveDir, `usage-ledger-dedup-${path.basename(f).replace(/\.ndjson$/, '')}.ndjson`);
+    fs.mkdirSync(opts.archiveDir, { recursive: true }); fs.writeFileSync(af, '{"rid":"r0","ts":1,"n":9}\n');   // an archive that exists: the copies are APPENDED to it (read back from its .part)
+    const before = fs.readFileSync(f), r = run(L, f, opts, af + '.part', (k) => (k === 0 ? 0 : undefined));
+    const archived = fs.readFileSync(af, 'utf8'), now = fs.readFileSync(f, 'utf8');
+    return { ...r, whole: fs.readFileSync(f).equals(before), archUnchanged: archived === '{"rid":"r0","ts":1,"n":9}\n', copyLost: !now.includes('"n":2') && !archived.includes('"n":2'), partGone: !fs.existsSync(af + '.part') };
+  };
+  const e = arch(LD, 'tree');
+  ok(e.threw && e.threw.code === 'ESHORTREAD' && e.whole && e.archUnchanged && e.partGone, `⑬ the archive's copies read back short for their append: thrown by name, the shard byte for byte (${e.whole}), the archive as it was (${e.archUnchanged}), its .part gone`);
+  const er = arch(red('release-append', [APPEND]), 'release');
+  ok(er.res && er.res.renamed && er.copyLost, `⑬ RED CONTROL: the release's append stops at the zero count, removes the .part and renames — the differing copy is in neither the shard nor the archive (lost: ${er.copyLost})`);
+});
+
 console.log('  · ' + legMs.join(' · '));
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

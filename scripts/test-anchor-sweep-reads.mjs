@@ -11,6 +11,8 @@
 //  ③ a store whose last lines are not read yet: the sweep waits for that read (off the loop), then steps reading nothing
 //  ④ a repair that rewrites a file (the real repairAnchors) says so: the next sweep judges by the rewritten last line, as the
 //     release reads it
+//  ⑩ (r7308) a last line read SHORT at the prime ⇒ the prime rejects, the store not ready, lastAnchor reads whole (RED: the release
+//     parses the short text: an earlier line kept as the last)
 //  ⑤ RED CONTROLS (copies through scratch.mjs anchored): the kept line cut (the release's whole read every minute), the view
 //     cut (the fresh step's estimator stats the file), the repair's notice cut (a stale kept line: the release records, it not)
 import fs from 'node:fs';
@@ -313,5 +315,34 @@ const primeScene = async (Mod, code) => {
   const Empty = M.load('src/usage-anchors.js', anchored(A_SRC, "catch (e) { if (!e || e.code !== 'ENOENT') throw e; names = []; }", 'catch { names = []; }', 'a failed listing taken as an empty one'), 'prime-empty');
   const r = await primeScene(Empty, 'EIO');
   ok(!!(r.ready === true), 'CONTROL (a failed listing taken as an empty one): the store is marked ready with every kept line empty — red', r);
+}
+// ⑩ r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): an anchors file's tail read SHORT at the prime
+// (the file shrank under the read: its first two lines answered, then a zero count) is «not read» — the prime rejects, the store
+// stays NOT ready and lastAnchor answers by its own whole read (the file's true last line); never an earlier line kept as the last
+console.log('\n— ⑩ (r7308) a last line read short at the prime ⇒ not ready, never an earlier line kept');
+const shortPrime = async (Mod, tag) => {
+  const root = path.join(ROOT, 'short-' + tag), key = 'acct-short-' + tag;
+  const store = new Mod.UsageAnchors({ dataDir: root }), f = store._file(key);
+  fs.mkdirSync(store.dir, { recursive: true });
+  const recs = [1, 2, 3].map((i) => JSON.stringify({ fetchedAt: 1790000000000 + i * 60000, n: i }));
+  fs.writeFileSync(f, recs.join('\n') + '\n');
+  const cut = Buffer.byteLength(recs[0] + '\n' + recs[1] + '\n'), real = fs.promises.open;
+  fs.promises.open = async function (p0, ...a) {
+    const fh = await real.call(this, p0, ...a);
+    if (String(p0) === f) { let k = 0; const read = fh.read.bind(fh); fh.read = async (b, off, len, pos) => (k++ === 0 ? read(b, off, Math.min(cut, len), pos) : { bytesRead: 0, buffer: b }); }
+    return fh;
+  };
+  let threw = null; try { await store.prime(); } catch (e) { threw = (e && e.code) || 'error'; } finally { fs.promises.open = real; }
+  const last = store.lastAnchor(key);
+  return { ready: store.ready(), threw, last: last && last.n, syncReads: store.syncReads };
+};
+{
+  const A = require(path.join(REPO, 'src/usage-anchors.js'));
+  const g = await shortPrime(A, 'tree');
+  ok(!!(g.ready === false && g.threw === 'ESHORTREAD' && g.last === 3 && g.syncReads === 1), `⑩ a last line read short at the prime: «not read» — the prime rejects (${g.threw}), the store NOT ready, lastAnchor reads the file whole: line ${g.last} (the true last)`, g);
+  const NOW_SR = "      if (got < want) throw Object.assign(new Error(`${path.basename(fp)}: ${got} of ${want} bytes read — not read`), { code: 'ESHORTREAD' });\n";
+  const Rel = M.load('src/usage-anchors.js', anchored(A_SRC, NOW_SR, '', 'r7308 the release: a short read parsed'), 'r7308-release-short');
+  const r = await shortPrime(Rel, 'release');
+  ok(!!(r.ready === true && r.last === 2), `⑩ RED CONTROL (the release: a short read parsed): the store is ready with line ${r.last} kept as the last record (red)`, r);
 }
 report();

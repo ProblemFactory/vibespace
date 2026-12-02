@@ -150,7 +150,12 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
     }
     try {
       const size = fs.fstatSync(fd).size, n = Math.min(size, 2 * 1024 * 1024), buf = Buffer.alloc(n);
-      fs.readSync(fd, buf, 0, n, size - n);
+      // r7308 (the short-read law, lane card-door-in-chat): the tail is read to the length asked at its start; a zero count before it
+      // is «not read» — the day's spend UNKNOWN (the unread road above: every paid judgment refused by name, the counter kept as saved,
+      // no trim; its read again lifts it), never a counter rebuilt from part of the day
+      let got = 0;
+      while (got < n) { const k = fs.readSync(fd, buf, got, n - got, size - n + got); if (!(k > 0)) break; got += k; }
+      if (got < n) return { unread: 'short-read' };
       // the index (law 6: the count comes from this read — no second whole read): each whole line by its byte offset; a tail that
       // starts inside a line skips it, as the rows always did
       const base = size - n, idx = [], rows = [];
@@ -683,7 +688,9 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
     try {
       fh = await fs.promises.open(F.journal, 'r');
       const size = (await fh.stat()).size, n = Math.min(size, 2 * 1024 * 1024), buf = Buffer.alloc(n);
-      await fh.read(buf, 0, n, size - n);
+      let got = 0;
+      while (got < n) { const { bytesRead } = await fh.read(buf, got, n - got, size - n + got); if (!(bytesRead > 0)) break; got += bytesRead; }
+      if (got < n) return null;   // r7308: a tail read short is NO FIGURE (null, as an unread journal), never a smaller month
       return buf.toString('utf8').split('\n').slice(n < size ? 1 : 0).map((l) => { try { return JSON.parse(l); } catch { return null; } });
     } catch (e) { if (e && e.code === 'ENOENT') return []; return null; } finally { if (fh) await fh.close().catch(() => { }); }   // a journal never written is a $0 month; one that could not be READ is NO FIGURE (null), never $0
   }

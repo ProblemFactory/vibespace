@@ -50,12 +50,15 @@ async function lastRecordOf(fp) {
       const buf = Buffer.alloc(want);
       let got = 0;
       while (got < want) { const r = await fh.read(buf, got, want - got, size - want + got); if (!r.bytesRead) break; got += r.bytesRead; }
+      // r7308 (the short-read law, lane card-door-in-chat): a zero count before the length asked at the start is «not read» — the
+      // file shrank under the read: never an earlier line taken for the last record (prime rejects; lastAnchor reads it whole meanwhile)
+      if (got < want) throw Object.assign(new Error(`${path.basename(fp)}: ${got} of ${want} bytes read — not read`), { code: 'ESHORTREAD' });
       const text = buf.toString('utf-8', 0, got);
       const nl = text.lastIndexOf('\n', text.length - 2);
       if (nl === -1 && want < size) continue;
       try { return JSON.parse(text.slice(nl + 1)); } catch { return null; }
     }
-  } catch { return null; } finally { if (fh) { try { await fh.close(); } catch (e) { console.warn(`[usage-anchors] ${fp}: its close failed (${(e && e.code) || e})`); } } }
+  } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } finally { if (fh) { try { await fh.close(); } catch (e) { console.warn(`[usage-anchors] ${fp}: its close failed (${(e && e.code) || e})`); } } }   // r7308: «no file» is null; a read that failed or came back short is said, never «none»
 }
 /** A repair or a migration of THIS process rewrote anchors files under `dir`: every store over it reads its kept last lines
  *  again (off the loop); until that read lands, lastAnchor answers as before it (a whole read). */

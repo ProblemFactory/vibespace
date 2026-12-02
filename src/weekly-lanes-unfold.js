@@ -65,7 +65,12 @@ function tailLines(file, bytes) {
     if (!len) return [];
     fd = fs.openSync(file, 'r');
     const buf = Buffer.alloc(len);
-    fs.readSync(fd, buf, 0, len, st.size - len);
+    // r7308 (the short-read law, lane card-door-in-chat): the tail is read to the length asked at its start; short ⇒ «not read» —
+    // in the migration's run its repair is not run (migration-input-unread: the next start tries again), never the plan's week
+    // written from an older event because the newest was in bytes not read
+    let got = 0;
+    while (got < len) { const n = fs.readSync(fd, buf, got, len - got, st.size - len + got); if (!(n > 0)) break; got += n; }
+    if (got < len) throw Object.assign(new Error(`${got} of ${len} bytes read — not read`), { code: 'ESHORTREAD' });
     const lines = buf.toString('utf8').split('\n');
     if (st.size > len) lines.shift();
     return lines;

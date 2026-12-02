@@ -7334,7 +7334,12 @@ function catchUpResetCreditFromBuffer(session, id) {
   let text = '';
   try {
     const st = fs.statSync(f); const take = Math.min(st.size, RESET_CATCHUP_TAIL_BYTES); if (!take) return null;
-    const fd = fs.openSync(f, 'r'); try { const b = Buffer.alloc(take); fs.readSync(fd, b, 0, take, st.size - take); text = b.toString('utf8'); } finally { fs.closeSync(fd); }
+    // r7308 (the short-read law; lane card-door-in-chat, 主开发's named exception in this file: this ONE read): the tail is read to the
+    // length asked at its start; short ⇒ «not read» — nothing fed (a push whose answer sits in the unread part would be re-fed as
+    // live), one line, and the next attach reads the file again (the orphan path covers the meanwhile)
+    let got = 0;
+    const fd = fs.openSync(f, 'r'); try { const b = Buffer.alloc(take); while (got < take) { const n = fs.readSync(fd, b, got, take - got, st.size - take + got); if (!(n > 0)) break; got += n; } text = got === take ? b.toString('utf8') : ''; } finally { fs.closeSync(fd); }
+    if (got < take) { console.warn(`[reset-credit] ${id}: the buffer file's tail was not read (${got} of ${take} bytes) — nothing fed from it; the next attach reads it again`); return null; }
   } catch { return null; }
   const recs = [];
   for (const line of text.split('\n')) {

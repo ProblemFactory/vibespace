@@ -517,6 +517,43 @@ try {
       const root8 = path.join(tmp, 'inst8'); fs.mkdirSync(path.join(root8, 'data'), { recursive: true });
       const rep8 = unfoldWeeklyLanes({ dataDir: path.join(root8, 'data'), id: 'probe' });
       ok(rep8.unreadable === null && rep8.refused === 0 && rep8.scanned === 0, 'r2 CONTROL: no usage-cache dir at all (a fresh instance) is nothing to repair — a success, never a retry loop', JSON.stringify(rep8));
+    // ── r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): a session buffer's tail read SHORT (its
+    // older event answered, then a zero count) is «not read»: in the run the repair is NOT run (failed, migration-input-unread:
+    // no ledger row, the plan week untouched; the next boot retries); outside a run the key is left. Never the plan week written
+    // from the older event because the newest was in bytes not read. RED CONTROL: the release's read (its count unread)
+    {
+      const root9 = path.join(tmp, 'inst9-short'); const d9 = path.join(root9, 'data'); const cache9 = path.join(d9, 'usage-cache');
+      for (const sub of ['usage-cache', 'session-meta', 'session-buffers', 'subs/sub-s']) fs.mkdirSync(path.join(d9, sub), { recursive: true });
+      const fresh = () => { fs.writeFileSync(path.join(cache9, 'sub-s.json'), JSON.stringify(incident)); fs.writeFileSync(path.join(cache9, '.window-sub-s'), JSON.stringify(sidecar)); };
+      fresh();
+      fs.writeFileSync(path.join(d9, 'session-meta', 'cw-9-100.json'), JSON.stringify({ accountId: 'sub-s', backend: 'claude', mode: 'chat' }));
+      const buf9 = path.join(d9, 'session-buffers', 'sess-9-100.buf'), olderLine = JSON.stringify(OLDER) + '\n';
+      fs.writeFileSync(buf9, olderLine + JSON.stringify(OWNER_RECORD) + '\n');
+      const short = (fn) => {   // the buffer's descriptors only: its first read answers the older event, then 0
+        const ro = fs.openSync, rr = fs.readSync, fds = new Set(); let k = 0;
+        fs.openSync = function (f, ...a) { const fd = ro.call(this, f, ...a); if (String(f) === buf9) fds.add(fd); return fd; };
+        fs.readSync = function (fd, b, off, len, pos, ...a) { if (fds.has(fd)) { const c = k++ === 0 ? Buffer.byteLength(olderLine) : 0; return c > 0 ? rr.call(this, fd, b, off, Math.min(c, len), pos) : 0; } return rr.call(this, fd, b, off, len, pos, ...a); };
+        try { return fn(); } finally { fs.openSync = ro; fs.readSync = rr; }
+      };
+      const led9 = () => { try { return JSON.parse(fs.readFileSync(path.join(d9, 'migrations.json'), 'utf-8')); } catch { return { applied: {} }; } };
+      const plan9 = () => JSON.parse(fs.readFileSync(path.join(cache9, 'sub-s.json'), 'utf-8')).sevenDay.utilization;
+      const m9 = create({ rootDir: root9, homeDir: scratchHomeDir, serverNotice: () => { } });
+      const res9 = short(() => m9.runLocalMigrations().find((r) => r.id === '2026-09-weekly-lanes-unfold'));
+      ok(res9?.status === 'failed' && /could not be read/.test(res9.error || '') && !led9().applied['2026-09-weekly-lanes-unfold'] && Math.abs(plan9() - 0.86) < 1e-9,
+        'r7308: the buffer\'s tail read short in the run ⇒ «not read» — the run FAILS by name, no ledger row, the plan week untouched', JSON.stringify({ res9, plan: plan9() }));
+      const res9b = m9.runLocalMigrations().find((r) => r.id === '2026-09-weekly-lanes-unfold');
+      ok(res9b?.status === 'ran' && Math.abs(plan9() - 0.43) < 1e-9, 'r7308: …the next boot reads it whole and repairs from the NEWEST event (0.43)', JSON.stringify({ res9b, plan: plan9() }));
+      fresh();
+      const WLU_SRC = fs.readFileSync(path.join(REPO_ROOT, 'src/weekly-lanes-unfold.js'), 'utf8');
+      const NOW_TL = "    let got = 0;\n    while (got < len) { const n = fs.readSync(fd, buf, got, len - got, st.size - len + got); if (!(n > 0)) break; got += n; }\n    if (got < len) throw Object.assign(new Error(`${got} of ${len} bytes read — not read`), { code: 'ESHORTREAD' });\n";
+      const OLD_TL = "    fs.readSync(fd, buf, 0, len, st.size - len);\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
+      const Rel = mutantCopies('migrations-short-read', REPO_ROOT).load('src/weekly-lanes-unfold.js', anchored(WLU_SRC, NOW_TL, OLD_TL, 'r7308 the release tail read'), 'release-tail-read');
+      const now9 = short(() => unfoldWeeklyLanes({ dataDir: d9, id: 'probe' })), planNow = plan9();
+      fresh();
+      const rel9 = short(() => Rel.unfoldWeeklyLanes({ dataDir: d9, id: 'probe' })), planRel = plan9();
+      ok(Math.abs(planNow - 0.86) < 1e-9 && now9.keys.find((k) => k.key === 'sub-s')?.action !== 'repaired', 'r7308: outside a run the short read leaves the key (nothing written)', JSON.stringify({ planNow, keys: now9.keys }));
+      ok(Math.abs(planRel - 0.40) < 1e-9, 'r7308 RED CONTROL: the release\'s read (its count unread) takes the OLDER event for the newest and writes the plan week 0.40', JSON.stringify({ planRel }));
+    }
     }
   }
 

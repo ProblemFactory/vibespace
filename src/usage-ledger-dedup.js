@@ -124,6 +124,19 @@ function shapeOf(file, { samples = SAMPLES, sampleBytes = SAMPLE_BYTES } = {}) {
   } finally { fs.closeSync(fd); }
   return shapeEnd(out, seen, perHost);
 }
+/** THE SHORT-READ LAW (主开发 r7297 / r7308 / r7322, lane card-door-in-chat): exactly `want` bytes of `fd` at `pos` into `buf`, or a
+ *  throw. The read goes on to the length asked AT ITS START (a file growing under it is read no further); a zero count before
+ *  it is «not read» (ESHORTREAD, naming the file), never a shorter whole: no row is judged, copied or renamed from an unread
+ *  part of a buffer. → `want`. */
+function readExact(fd, buf, want, pos, file) {
+  let got = 0;
+  while (got < want) {
+    const n = fs.readSync(fd, buf, got, want - got, pos + got);
+    if (!(n > 0)) throw Object.assign(new Error(`${path.basename(String(file))}: ${got} of ${want} bytes read at ${pos} — not read`), { code: 'ESHORTREAD', path: file });
+    got += n;
+  }
+  return got;
+}
 /** Every whole line of [from, to) of a file, read in `step`-byte slices (one reused buffer; a line longer than a slice is
  *  read whole on its own) → the place after the last whole line. `fn(buf, a, b, offset)` sees the line [a, b) of `buf`.
  *  `limit`: stop after the slice that took the read past `from + limit` (a stepped caller's step). */
@@ -135,8 +148,7 @@ function eachLine(file, from, to, fn, { step = STEP_BYTES, limit = Infinity } = 
     let pos = from;
     while (pos < to) {
       const want = Math.min(buf.length, to - pos);
-      const got = fs.readSync(fd, buf, 0, want, pos);
-      if (got <= 0) break;
+      const got = readExact(fd, buf, want, pos, file);   // r7308: a short count is «not read» (it threw), never a hole stepped over
       const last = buf.subarray(0, got).lastIndexOf(10);
       if (last < 0) {
         if (pos + got >= to) break; // an unfinished last line
@@ -217,7 +229,7 @@ function appendFile(to, from, step) {
   const src = fs.openSync(from, 'r'), buf = Buffer.alloc(step);
   try {   // r611: each descriptor has one owner and one close — the source's is closed even when the destination never opens
     const dst = fs.openSync(to, 'a');
-    try { for (let pos = 0; ;) { const n = fs.readSync(src, buf, 0, buf.length, pos); if (n <= 0) break; fs.writeSync(dst, buf, 0, n); pos += n; } fs.fsyncSync(dst); }
+    try { const size = fs.fstatSync(src).size; for (let pos = 0; pos < size;) { const n = readExact(src, buf, Math.min(buf.length, size - pos), pos, from); fs.writeSync(dst, buf, 0, n); pos += n; } fs.fsyncSync(dst); }   // r7308: the archive's copies are appended WHOLE (to the size read at the start) or it throws before its tmp is removed
     finally { fs.closeSync(dst); }
   } finally { fs.closeSync(src); }
 }
@@ -288,8 +300,7 @@ function* dedupSteps(file, { step = STEP_BYTES, maxIds = MAX_IDS, archiveDir = n
         let buf = Buffer.alloc(step);
         try {
           for (let pos = 0; pos < end && !split;) {
-            const got = fs.readSync(fd, buf, 0, Math.min(buf.length, end - pos), pos);
-            if (got <= 0) { end = pos; break; }
+            const got = readExact(fd, buf, Math.min(buf.length, end - pos), pos, file);   // r7308: a short count throws — only a FULL slice with no newline is a hole
             const last = buf.subarray(0, got).lastIndexOf(10);
             if (last < 0) {
               if (pos + got >= end) { end = pos; break; }
@@ -318,8 +329,7 @@ function* dedupSteps(file, { step = STEP_BYTES, maxIds = MAX_IDS, archiveDir = n
           const fd = fs.openSync(file, 'r'); let buf = Buffer.alloc(step);
           try {
             for (let pos = 0; pos < end;) {
-              const got = fs.readSync(fd, buf, 0, Math.min(buf.length, end - pos), pos);
-              if (got <= 0) break;
+              const got = readExact(fd, buf, Math.min(buf.length, end - pos), pos, file);   // r7308
               const last = buf.subarray(0, got).lastIndexOf(10);
               if (last < 0) { if (pos + got >= end) break; if (buf.length < LINE_MAX) { buf = Buffer.alloc(Math.min(LINE_MAX, buf.length * 2)); continue; } pos += got; continue; }
               for (let q = 0; q <= last;) { const nl = buf.indexOf(10, q); if (nl > q) { const ts = tsAt(buf, q, nl); if (ts < span[0]) span[0] = ts; if (ts > span[1]) span[1] = ts; } q = nl + 1; }
@@ -346,7 +356,7 @@ function* dedupSteps(file, { step = STEP_BYTES, maxIds = MAX_IDS, archiveDir = n
         w.flush();
         if (!res.removed && !res.skipped) return Object.assign(res, { after: st.size }); // nothing repeated (and no hole): the shard stays as it is
         if (end < st.size) { // an unfinished last row (its newline not written yet) rides over verbatim
-          const rest = Buffer.alloc(st.size - end); const fd = fs.openSync(file, 'r'); try { fs.readSync(fd, rest, 0, rest.length, end); } finally { fs.closeSync(fd); }
+          const rest = Buffer.alloc(st.size - end); const fd = fs.openSync(file, 'r'); try { readExact(fd, rest, rest.length, end, file); } finally { fs.closeSync(fd); }   // r7308: never zeros renamed in for a row's bytes
           w.raw(rest);
         }
         fs.fsyncSync(w.fd);

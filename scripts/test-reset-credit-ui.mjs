@@ -1708,6 +1708,39 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
     { const c = await legLost(engNoCatchUp, (key) => ({ type: 'codex-reset-credit', idempotencyKey: key, readFirst: true }));
       ok('§4e ⑧ CONTROL (the catch-up removed — the r9 engine): the press stays unknown on a 10-min cooldown, the person told NOTHING — the incident shape for every restart longer than the wrapper\'s wait (the leg sees the rule)', c.fed === null && c.rec.outcome === 'unknown' && c.block === 'cooldown' && c.notices.length === 0, JSON.stringify([c.fed, c.rec.outcome, c.block, c.notices.length]));
       c.w.killTimers(); }
+    // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW; this file is lane bl-accounts', and this ONE read
+    // is the coordinator's named exception): the buffer file's tail read SHORT at the attach (its first record answered, then a zero
+    // count) is «not read» — nothing fed, one line, the record as it was; the next attach reads the file again and settles it. RED
+    // CONTROL: the release's read (its count unread) finds no answer in the bytes it did not read and RE-FEEDS the answered push as live
+    { const NOW_READ = "    const fd = fs.openSync(f, 'r'); try { const b = Buffer.alloc(take); while (got < take) { const n = fs.readSync(fd, b, got, take - got, st.size - take + got); if (!(n > 0)) break; got += n; } text = got === take ? b.toString('utf8') : ''; } finally { fs.closeSync(fd); }\n    if (got < take) { console.warn(`[reset-credit] ${id}: the buffer file's tail was not read (${got} of ${take} bytes) — nothing fed from it; the next attach reads it again`); return null; }\n";
+      const OLD_READ = "    const fd = fs.openSync(f, 'r'); try { const b = Buffer.alloc(take); fs.readSync(fd, b, 0, take, st.size - take); text = b.toString('utf8'); } finally { fs.closeSync(fd); }\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
+      const engRelRead = require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(esrc10, NOW_READ, OLD_READ, 'src/server/usage-pool-engine.js (r7308 the release read)'), 'r7308-release-read'));
+      const shortRead = (bufFile, firstLen, fn) => {   // the buffer file's descriptors only: its first read answers `firstLen` bytes, then 0
+        const ro = fs.openSync, rr = fs.readSync, fds = new Set(); let k = 0; const warns = [], wo = console.warn;
+        fs.openSync = function (p, ...a) { const fd = ro.call(this, p, ...a); if (String(p) === bufFile) fds.add(fd); return fd; };
+        fs.readSync = function (fd, b, off, len, pos, ...a) { if (fds.has(fd)) { const c = k++ === 0 ? firstLen : 0; return c > 0 ? rr.call(this, fd, b, off, Math.min(c, len), pos) : 0; } return rr.call(this, fd, b, off, len, pos, ...a); };
+        console.warn = (...a) => warns.push(a.join(' '));
+        try { return { out: fn(), warns }; } finally { fs.openSync = ro; fs.readSync = rr; console.warn = wo; }
+      };
+      const legShort = async (engine) => { J.length = 0; const w = world({ engine }); w.s1.stubHold = true; press(w); const key = w.keyOf(0);
+        await runReal(w, 'short-' + Math.random().toString(36).slice(2, 7), { type: 'codex-reset-credit', idempotencyKey: key, readFirst: true });
+        const w2 = await bootW(w, engine); const bufFile = path.join(w2.root, 'data', 'session-buffers', 'cx1.buf');
+        // the planted count ends right AFTER the push's record: its answer (the `skipped` written after it) is in the bytes not read
+        let firstLen = 0; { let off = 0; for (const l of fs.readFileSync(bufFile, 'utf8').split('\n')) { off += Buffer.byteLength(l) + 1; let m = null; try { m = JSON.parse(l); } catch { m = null; } if (m && m.payload && m.payload.type === 'rate_limits_updated' && m.payload.idempotencyKey === key) { firstLen = off; break; } } }
+        const before = rec(w2.tries());
+        const s1 = shortRead(bufFile, firstLen, () => jl(() => w2.eng.catchUpResetCreditFromBuffer(w2.s1, 'cx1')));
+        const mid = rec(w2.tries());
+        const again = jl(() => w2.eng.catchUpResetCreditFromBuffer(w2.s1, 'cx1'));
+        return { firstLen, before, fed: s1.out, warns: s1.warns, mid, again, after: rec(w2.tries()), w: w2 }; };
+      const g = await legShort(engMod);
+      ok('§4e ⑧ r7308 the buffer file read SHORT at the attach (its push read, its answer not): «not read» — nothing fed (null), ONE line says it, the record as it was; the next attach reads it whole and settles the press',
+        g.firstLen > 0 && g.fed === null && g.warns.filter((l) => /buffer file's tail was not read/.test(l)).length === 1 && JSON.stringify(g.mid) === JSON.stringify(g.before) && g.again && g.after.outcome === 'skipped',
+        { firstLen: g.firstLen, fed: g.fed, warns: g.warns, mid: g.mid, again: g.again, after: g.after });
+      g.w.killTimers();
+      const r = await legShort(engRelRead);
+      ok('§4e ⑧ r7308 RED CONTROL: the release\'s read (its count unread) re-feeds the push whose answer was in the bytes it did not read — as live',
+        !!r.fed && Array.isArray(r.fed.fed) && r.fed.fed.some((x) => /^rate_limits_updated:beforeReset/.test(x)), { fed: r.fed });
+      r.w.killTimers(); }
     // (§4e ⑧ the catch-up's source pins — MOVED to the fast scripts/test-reset-credit-ui-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
     { const w = world(); ok('§4e ⑧ a session with no open attempt costs no file read (null, no journal line)', jl(() => w.eng.catchUpResetCreditFromBuffer(w.s1, 'cx1')) === null && !J.some((l) => /buffer file/.test(l))); w.killTimers(); }
   }

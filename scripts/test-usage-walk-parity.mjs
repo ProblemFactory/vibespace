@@ -782,13 +782,13 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
 
   // (b) THE HUB, through UsageHistory: the readers' scenes, the mount gate tripping at a chosen yield of ONE walk
   let sceneNo = 0;
-  const hubScene = (budget) => {
+  const hubScene = (budget, UH = UsageHistory) => {
     const root = path.join(b6Root, 'hub-' + (++sceneNo)), hh = path.join(root, 'home'), hd = path.join(root, 'data');
     const PJ = path.join(hh, '.claude', 'projects'), A = path.join(PJ, '-srv-proj-a');
     fs.mkdirSync(A, { recursive: true }); fs.mkdirSync(hd, { recursive: true });
     let k = 0, yields = 0, pauseAt = 0;
     const prevCx = process.env.CODEX_HOME; process.env.CODEX_HOME = path.join(hh, '.codex');
-    const h = new UsageHistory({ dataDir: hd, homeDir: hh, scanBudgetBytes: budget, scanYield: () => { yields++; return new Promise(setImmediate); }, paused: () => pauseAt > 0 && yields >= pauseAt });
+    const h = new UH({ dataDir: hd, homeDir: hh, scanBudgetBytes: budget, scanYield: () => { yields++; return new Promise(setImmediate); }, paused: () => pauseAt > 0 && yields >= pauseAt });
     if (prevCx === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = prevCx;
     const sc = {
       h, PJ, A, home: hh,
@@ -841,6 +841,36 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     ok(gateOf(failed.r) && gateOf(failed.r.error) && gateOf(failed.kept) && midRows === 5 && miss.length === 0 && rows.length === new Set(rows).size && after.r.added === 3 && after.r.reWalked === 3,
       'B-6ded HUB an append that fails AT the commit (one shard written, the next refused): `_cursors` as the walk found it; once the fault clears every request is in the ledger once — the re-read rows refused by the ledger\'s id filter',
       `error ${failed.r && failed.r.error}, map ${failed.kept ? 'as found' : 'ADVANCED'}, ${midRows} rows mid-way, then added ${after.r.added} reWalked ${after.r.reWalked}, missing ${JSON.stringify(miss)}, ${rows.length} rows / ${new Set(rows).size}`);
+  }
+
+  // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): ON A COLD LEDGER the commit reads each shard's
+  // tail for the request ids a killed walk already appended (its cursor write lost). A tail read that answers short is «not read»:
+  // the walk appends NOTHING, is dropped by name (`tail-unread`) and leaves `_cursors` as it found it; the next walk refuses the
+  // re-read rows. Placed by a stand-in FileHandle read on the shard (0 bytes). RED CONTROL: the release's read (its count unread)
+  {
+    const tailLeg = async (UH) => {
+      const sc = hubScene(300, UH);
+      const before = JSON.parse(JSON.stringify(sc.h._cursors));
+      sc.add(sc.A, S1, 2); await sc.walk();            // the killed walk's rows landed …
+      sc.h._cursors = before;                          // … and its cursor write was lost
+      const cold = !sc.h._evCache;                     // the premise: the ledger is cold (the tail road is the one walked)
+      const shard = path.join(sc.h.dir, 'events-2026-10.ndjson'), realOpen = fs.promises.open;
+      fs.promises.open = async function (f, ...a) { const fh = await realOpen.call(this, f, ...a); if (String(f) === shard) fh.read = async (b) => ({ bytesRead: 0, buffer: b }); return fh; };
+      let cut; try { cut = await sc.walk(); } finally { fs.promises.open = realOpen; }
+      const mid = sc.rows(), after = await sc.walk(), rows = sc.rows();
+      return { cold, cut, mid, after, rows, say: `premise cold ${cold}; the cut walk ${JSON.stringify(cut.r && { added: cut.r.added, dropped: cut.r.dropped })}, map ${cut.kept ? 'as found' : 'ADVANCED'}, ${mid.length} rows then; the next walk added ${after.r && after.r.added} reWalked ${after.r && after.r.reWalked}; ${rows.length} rows / ${new Set(rows).size}` };
+    };
+    const t = await tailLeg(UsageHistory);
+    ok(t.cold && t.cut.r && t.cut.r.dropped === 'tail-unread' && t.cut.r.added === 0 && t.cut.kept && t.mid.length === 2 && t.rows.length === 2 && new Set(t.rows).size === 2 && t.after.r.added === 0,
+      'r7308 THE COLD LEDGER\'s TAIL READ SHORT: «not read» — the walk appends nothing (dropped `tail-unread`), `_cursors` as it found it; the next walk refuses the two re-read rows: every request once', t.say);
+    const src0 = fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf-8');
+    const NOW_TAIL = "            const b = Buffer.alloc(n); let got = 0;\n            while (got < n) { const { bytesRead } = await fh.read(b, got, n - got, st.size - n + got); if (!(bytesRead > 0)) break; got += bytesRead; }\n            if (got < n) { tailUnread = `${path.basename(shard)}: ${got} of ${n} bytes`; break; }\n";
+    const OLD_TAIL = "            const b = Buffer.alloc(n); await fh.read(b, 0, n, st.size - n);\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
+    const { UsageHistory: Rel } = mutantCopies('walkpar-short-read', REPO).load('src/usage-history.js', editAnchor(src0, NOW_TAIL, OLD_TAIL, 'r7308 the release tail read'), 'release-tail-read');
+    class RelLedger extends Rel { constructor(o) { super(o); this.ledgerWindowMs = this.ledgerHotMaxBytes = 1e15; } }
+    const r = await tailLeg(RelLedger);
+    ok(r.cut.r && !r.cut.r.dropped && r.rows.length > new Set(r.rows).size,
+      'r7308 RED CONTROL: the release\'s tail read (its count unread) finds no request id in the bytes it did not read — the killed walk\'s rows are appended AGAIN (a request counted twice)', r.say);
   }
 
   // (c) THE SHIPPED SCANNER: its commit point is a flushed stdout — a dead pipe (the ssh link gone) leaves its cursor file

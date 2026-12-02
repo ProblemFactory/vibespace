@@ -1061,6 +1061,29 @@
 **Legs.** test-reading-truth keeps, in the fast tier, THE LAW as ONE text (the module and the statusline's block, byte for byte); its FIVE-HOUR block runs in the heavy twin test-reading-truth-five-hour (READING_TRUTH_FIVE_HOUR=1 — slow for the fast tier):  THE TABLE through the real engine and the real statusline (X → P, a five-hour limit or none at each end × hot or cold × who states first — the moved conversation, an unmoved one, a refusal, a window opened after the move, the statusline of a moved terminal); THE ROUND's TWO MUSTS through the real roads (the return leg X → P → X, a late reply filed on X and then P's fresh window, a window carried twice X → P → Q) and r8710's moved reset (X restating its own window moved by 1 s, 1 min, just under one snap: written; with Q's window inside the snap: held); THE SNAP's cells where nothing is known; the request rule's second form; THE GENERATOR: three members (A with a limit, B without, C with a limit — within one snap of A's in the near worlds), every sequence of up to three moves, a carry of nought, one or two statements after each move, a fresh window at each point, a late reply after each move, a start of the hub at each point, each stater, and a member's own window restated with its reset moved by 1 s / 1 min / just under one snap (up to two moves) — judged by (a) no statement ever written on a member not its owner and (b) every own statement held is a cost of the closed list above, which names no cost the worlds do not show; its reds: today's tree (655e4167a: the return leg held, a late reply erasing what was known), the time rule alone (the fresh window held) and d2faa2d3e's judge (a moved reset on its own member held) walked as laws of their own, and through the real roads the release, the tombstone alone, the statusline as released, the move off not asked, no margin (engine and statusline), nothing remembered (engine and statusline), and d2faa2d3e's judge through the real engine (the reset moved by one second held on X).
 - (2026-12-01) VIBESPACE's OWN NOTICES LIVED ONLY IN A LOADED HISTORY: a rebuild lost them. 不变量 = one ring on the conversation (256 KiB, bytes only; an open offer kept), placed by its own time; no twin ringed, no turn number moved (C1, r7067) (kb-bugfix-invariants)
 - (2026-12-01) A LOADED HISTORY WEIGHED NOTHING ON ANY RECORD (主开发 r7044): no census said how much text the loaded histories held. FIX = each manager counts the characters fed; the census says the sum. 不变量 = a heap kept per conversation is on the census before its budget (kb-design-lessons §11)
+- (2026-12-01) A SHORT READ WAS TAKEN FOR THE WHOLE FILE: zeros renamed over a ledger shard's row, a day's spend rebuilt low (主开发 r7297 / r7308, lane card-door-in-chat). 不变量 = a read by position checks its count; a short one is «not read», never «empty» (kb-bugfix-invariants)
+## A SHORT READ WAS TAKEN FOR THE WHOLE FILE (主开发 r7297 / r7308 / r7322; lane card-door-in-chat, unit M «money and the ledger», on 2.369.428)
+**The class.** A read by position (`fs.readSync(fd, buf, 0, n, pos)`, a FileHandle's `read`) answers how many bytes it read. A
+buffer made by `Buffer.alloc(n)` is zeros past that count. The hunt at 2.369.427 (lines/card-door-in-chat-short-read-hunt.md: 140
+positional reads, 47 with the count ignored) found readers that used the whole buffer anyway. A shard of the usage ledger was
+renamed with NUL bytes where its unfinished last row was (src/usage-ledger-dedup.js). Rows a killed walk had appended were appended
+again, because their request ids were in bytes not read (src/usage-history.js). The day's spend counter was rebuilt from part of the
+journal at a start, so the belt allowed spend past its cap (src/server/decision-engine.js). A reset-credit push was re-fed as live
+because its answer was in the unread tail (src/server/usage-pool-engine.js). A one-shot repair wrote the plan's week from an older
+event (src/weekly-lanes-unfold.js). An earlier anchor line was kept as the last (src/usage-anchors.js).
+**不变量 (the law, one form).** A positional read delivers exactly what was asked, or it is «not read».
+- The read goes on to the length asked AT ITS START (a file growing under it is read no further), and a zero count before it ends
+  it as «not read»: a named error (`ESHORTREAD`) or a named state, never «empty», never a shorter whole.
+- From an unread buffer nothing is written, renamed, removed, counted, filed or said; no cursor moves past bytes not read.
+- Each reader then tries again at its own next natural turn: the ledger dedup's next start or growth alarm; the next scan from the
+  same cursors; the journal's own read again (it lifts the hold and raises the counter); the next attach; the next boot; the next sweep.
+- While the day's spend is unread every paid judgment is refused by name. A person's own press says so in plain words on the page
+  (the owner's Test, the drafter card, the settings' «Draft from my recent decisions»), and the hold's line is said once.
+**Where it lives.** usage-ledger-dedup.js `readExact` (the pass, the span, the line reader, the unfinished row, the archive's append);
+usage-hold-road.js (the inline index read drops the index and is read again at the next ingest); usage-history.js (`tail-unread`);
+decision-engine.js (`journalRead` → `{ unread: 'short-read' }`; the month → no figure); usage-pool-engine.js (the catch-up feeds
+nothing); weekly-lanes-unfold.js `tailLines` (throws inside the migration's read); usage-anchors.js `lastRecordOf` (the prime rejects).
+Each has a leg that plants the short count in-process and a red that is the release's line.
 
 ## A HUB DIED OF ITS HEAP SIXTEEN TIMES IN NINETEEN MINUTES ON A 128 GB MACHINE (INCIDENT H1, 主开发 r6929 / r6931 / r6933; lane bl-jobs, a hotfix on .427)
 

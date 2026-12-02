@@ -1378,7 +1378,9 @@ class SettingsUI {
           const r = await fetchJson('/api/channels/decision/draft', { method: 'POST' });
           d.disabled = false;
           if (!r || r.error || r.ok === false || !r.text) {
-            const why = r && r.why === 'labels-unread' ? t('the labels you taught could not be read — nothing was lost; try again in a few minutes (it reads them again by itself)') : r && r.why === 'need-both-labels' ? t('answer ✓ and ✗ on a few judged rows first') : (r && (r.why || r.error)) || t('server unreachable');   // r3193 MUST (4)
+            // r7322 (2) (lane card-door-in-chat): the person's own press is refused by NAME, in plain words — the day's spend unread is said as
+            // the drafter card says it (src/lib/learn-card.js), never its bare code
+            const why = r && r.why === 'labels-unread' ? t('the labels you taught could not be read — nothing was lost; try again in a few minutes (it reads them again by itself)') : r && r.why === 'spend-unread' ? t('the LLM plugin\'s record of what it spent today could not be read — nothing was spent; try again in a few minutes (it reads it again by itself)') : r && r.why === 'need-both-labels' ? t('answer ✓ and ✗ on a few judged rows first') : (r && (r.why || r.error)) || t('server unreachable');   // r3193 MUST (4)
             showToast(t('No lines proposed ({n} of your decisions read) — {why}', { n: (r && r.read) || 0, why }), { type: 'error' });
             return;
           }

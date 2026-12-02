@@ -859,7 +859,10 @@ class UsageHistory {
       // ROUND 4 (true words 6): ON A COLD LEDGER — the boot's own order: the walk runs BEFORE the warm — the rows a killed walk
       // appended (its cursor write lost) are the TAIL of their shards: each shard this walk appends to has its last bytes read
       // (fs.promises, ≤ TAIL_DEDUP_MAX) and a row whose request id is there is not appended again (20 kills: bounded)
-      let tailRids = null;
+      // r7308 (the short-read law, lane card-door-in-chat): a tail read short of what it asked at its start, or any error but «no
+      // shard yet», is «not read»: this walk is dropped before anything is appended (as a reloaded cursor store drops it below) —
+      // never rows appended again because their request ids were in bytes not read. The next scan walks again from the same cursors
+      let tailRids = null, tailUnread = null;
       if (!this._evCache || (typeof this.ledgerLoading === 'function' && this.ledgerLoading())) {
         tailRids = new Set();
         for (const [shard, lines] of Object.entries(shardBuffers)) {
@@ -868,11 +871,14 @@ class UsageHistory {
           try {
             fh = await fs.promises.open(shard, 'r');
             const st = await fh.stat(), want = Math.min(TAIL_DEDUP_MAX, Math.max(TAIL_DEDUP_MIN, 2 * lines.reduce((a, l) => a + l.length + 1, 0))), n = Math.min(st.size, want);
-            const b = Buffer.alloc(n); await fh.read(b, 0, n, st.size - n);
+            const b = Buffer.alloc(n); let got = 0;
+            while (got < n) { const { bytesRead } = await fh.read(b, got, n - got, st.size - n + got); if (!(bytesRead > 0)) break; got += bytesRead; }
+            if (got < n) { tailUnread = `${path.basename(shard)}: ${got} of ${n} bytes`; break; }
             for (const l of b.toString('utf8').split('\n')) { if (!l) continue; let rid = null; try { rid = JSON.parse(l).rid; } catch { rid = null; } if (rid) tailRids.add(rid); }
-          } catch { } finally { try { if (fh) await fh.close(); } catch { } }
+          } catch (e) { if (!(e && e.code === 'ENOENT')) { tailUnread = `${path.basename(shard)}: ${(e && e.code) || (e && e.message) || e}`; break; } } finally { try { if (fh) await fh.close(); } catch { } }
         }
       }
+      if (tailUnread) { console.warn(`[usage] a shard's tail was not read (${tailUnread}) — this walk appends nothing; the next scan walks again from the same cursors`); return { added: 0, filesTouched, dropped: 'tail-unread' }; }
       // A repair re-read the cursor store WHILE this walk was parked at a
       // budget point (reloadCursors after a migration): the walk advanced the
       // map the repair replaced, so writing it back would resurrect what the

@@ -359,7 +359,12 @@ class UsageHoldRoad {
     if (!ix.ino) ix.ino = st.ino;
     if (ix.loading) return false;
     if (st.size === ix.size) return true;
-    if (st.size - ix.size <= (this.ingestIndexInlineBytes || INGEST_IX_INLINE_BYTES)) { ix.size = this._readRids(shard, ix, ix.size, st.size); return true; }
+    if (st.size - ix.size <= (this.ingestIndexInlineBytes || INGEST_IX_INLINE_BYTES)) {
+      // r7308 (the short-read law): a read the shard answered short is «not read» — the index is dropped and read again at the next
+      // ingest (its stepped twin below does the same), never an index missing the rows it did not read
+      try { ix.size = this._readRids(shard, ix, ix.size, st.size); } catch (e) { console.warn(`[usage] the ingest index of ${path.basename(shard)} could not be read: ${(e && e.message) || e} — read again at the next ingest`); this._ingestIx.delete(shard); return false; }
+      return true;
+    }
     const gen = (function* (self) { while (ix.size < st.size) { const end = self._readRids(shard, ix, ix.size, st.size, WARM_SLICE_BYTES); if (end === ix.size) break; ix.size = end; yield; } })(this);
     ix.loading = LD.runStepped(gen, { sliceMs: 20 }).catch((e) => { console.warn(`[usage] the ingest index of ${path.basename(shard)} could not be read: ${(e && e.message) || e} — read again at the next ingest`); this._ingestIx.delete(shard); })
       .finally(() => { ix.loading = null; });

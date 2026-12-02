@@ -18,6 +18,8 @@
 //      a stall of 300 ms put on the part's removal holds that window open — the leg green through it; RED CONTROL: the old wait (the
 //      copy alone) under the same stall judges inside the window
 //   L4 the journal unread, the counter behind it (a stop before its write landed) ⇒ refused by name (never under-counted)
+//   L4s (r7308) the journal's tail read SHORT at the boot ⇒ «not read»: refused by name, the counter as saved, the hold said once; read
+//       again ⇒ raised; the month's figure read short ⇒ no figure (REDS: the release's two reads, their counts unread)
 //   L5 nothing is written while held: the three files' bytes unchanged, no journal line appended
 //   L6 the read again: the refusal gone ⇒ the real spend read ⇒ «daily-budget»
 //   L7 the person is told ONCE
@@ -224,6 +226,55 @@ try {
   ok(g4.held === 'spend-unread' && g4.asked === 0, `the journal cannot be read and the counter says 0.001 USD (under the budget): REFUSED by name («${g4.held}») — never under-counted (${g4.asked} asked)`, g4);
   ok(g4.lifted === 'daily-budget' && g4.asked === 0, `L4b: the journal read again ALONE (the counter readable): the counter raised to the journal's 0.05 USD ⇒ «${g4.lifted}», nothing sent`, g4);
   ok(r4.lifted === 'answered' && r4.asked === 1, `RED: no raise at the journal's lift ⇒ the judgment is SENT on the short counter («${r4.lifted}», ${r4.asked} asked)`, r4);
+
+  // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): the boot's journal tail read SHORT (its older
+  // line answered, then a zero count) is «not read»: the day's spend UNKNOWN — every paid judgment refused by name, the counter kept
+  // as saved, never rebuilt from part of the day; the journal's read again raises it. The month's figure read short is NO FIGURE.
+  // Placed by a stand-in read on the journal's own descriptor / handle. RED CONTROLS: the release's two reads (their counts unread)
+  console.log('— L4s (r7308) the journal\'s tail read SHORT at the boot ⇒ refused by name; the month\'s figure read short ⇒ no figure');
+  const plantSync = (file, plan) => {
+    const ro = fs.openSync, rr = fs.readSync, fds = new Set(); let k = 0;
+    fs.openSync = function (p, ...a) { const fd = ro.call(this, p, ...a); if (String(p) === file) fds.add(fd); return fd; };
+    fs.readSync = function (fd, buf, off, len, pos, ...a) { if (fds.has(fd)) { const c = plan(k++, len); if (c !== undefined) return c > 0 ? rr.call(this, fd, buf, off, Math.min(c, len), pos) : 0; } return rr.call(this, fd, buf, off, len, pos, ...a); };
+    return () => { fs.openSync = ro; fs.readSync = rr; };
+  };
+  const OLD_ROW = JSON.stringify({ at: T - 3 * 86400e3, use: 'rule', outcome: 'ok', usd: 0.5, inputTokens: 100, outputTokens: 2 }) + '\n';   // a row of an earlier day
+  const BOOT_NOW = "      let got = 0;\n      while (got < n) { const k = fs.readSync(fd, buf, got, n - got, size - n + got); if (!(k > 0)) break; got += k; }\n      if (got < n) return { unread: 'short-read' };\n";
+  const BOOT_OLD = "      fs.readSync(fd, buf, 0, n, size - n);\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
+  const runS = async (Mod, tag) => {
+    const w = world(tag);
+    fs.writeFileSync(w.F.usage, usageDoc(0.001)); fs.writeFileSync(w.F.journal, OLD_ROW + journalOf(0.05));
+    const undo = plantSync(w.F.journal, (k) => (k === 0 ? Buffer.byteLength(OLD_ROW) : k === 1 ? 0 : undefined));   // the older line, then 0
+    let e; try { e = w.engine({}, Mod); } finally { undo(); }
+    const n = asked, st = e.status(), r = await judge(e, 21), usage = bytes(w.F.usage);
+    await e.readAgain();
+    const rb = await judge(e, 22);
+    return { held: r.ok ? 'answered' : r.why, unknown: st.today.unknown || null, usageKept: usage === usageDoc(0.001), notices: w.notices.filter((x) => x.id === 'decision-unread').length, lifted: rb.ok ? 'answered' : rb.why, asked: asked - n };
+  };
+  const gS = await runS(E, 'l4s'), rS = await runS(engineCopy([[BOOT_NOW, BOOT_OLD]], 'release-boot-read'), 'l4sr');
+  ok(gS.held === 'spend-unread' && gS.unknown && gS.unknown.file === 'decision-journal.jsonl' && gS.usageKept && gS.notices === 1 && gS.asked === 0,
+    `L4s the boot's journal tail read short (its older line, then a zero count): «not read» — the paid judgment REFUSED by name («${gS.held}»), the spend unknown in status, the counter's bytes as saved, the hold said ONCE (${gS.notices} notice), nothing sent`, gS);
+  ok(gS.lifted === 'daily-budget' && gS.asked === 0, `L4s …the journal read again (whole): the counter raised to today's 0.05 USD ⇒ «${gS.lifted}», nothing sent`, gS);
+  ok(rS.held === 'answered' && rS.asked >= 1, `L4s RED CONTROL: the release's read (its count unread) rebuilds today's counter from the zeros — no raise, the judgment SENT on the short counter («${rS.held}», ${rS.asked} asked)`, rS);
+  // the month's figure (Settings › Spending): read off the loop when the engine starts — read short ⇒ null (no figure)
+  const MONTH_NOW = "      let got = 0;\n      while (got < n) { const { bytesRead } = await fh.read(buf, got, n - got, size - n + got); if (!(bytesRead > 0)) break; got += bytesRead; }\n      if (got < n) return null;   // r7308: a tail read short is NO FIGURE (null, as an unread journal), never a smaller month\n";
+  const MONTH_OLD = "      await fh.read(buf, 0, n, size - n);\n";   // stale-pins: kept
+  const runM = async (Mod, tag) => {
+    const w = world(tag);
+    fs.writeFileSync(w.F.usage, usageDoc(0.001)); fs.writeFileSync(w.F.journal, journalOf(0.05));
+    const realOpenP = fs.promises.open; let closed = false;
+    fs.promises.open = async function (p, ...a) {
+      const fh = await realOpenP.call(this, p, ...a);
+      if (String(p) === w.F.journal) { const close = fh.close.bind(fh); fh.read = async (b) => ({ bytesRead: 0, buffer: b }); fh.close = async () => { try { return await close(); } finally { closed = true; } }; }
+      return fh;
+    };
+    let e; try { e = w.engine({}, Mod); for (let i = 0; i < 300 && !closed; i++) await sleep(10); } finally { fs.promises.open = realOpenP; }
+    await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
+    return { closed, month: e.status().month };
+  };
+  const gM = await runM(E, 'l4m'), rM = await runM(engineCopy([[MONTH_NOW, MONTH_OLD]], 'release-month-read'), 'l4mr');
+  ok(gM.closed && gM.month === null, `L4s the month's tail read short: NO FIGURE (month ${JSON.stringify(gM.month)}), never a smaller sum`, gM);
+  ok(rM.closed && typeof rM.month === 'number' && rM.month < 0.05, `L4s RED CONTROL: the release's month read (its count unread) shows a figure below the journal's 0.05 USD (${rM.month})`, rM);
 
   console.log('— L8 MUST 1 (r4121): the counter held at a start, the journal read; its reads placed as failing AFTER the start; the counter lifts');
   const run8 = async (Mod, tag, torn = false) => {
