@@ -14,7 +14,11 @@
 //   ⑥ a lock naming another pid ⇒ both kept (RED: the lock's pid not compared)
 //   ⑦ links (r7311 (1)): a link at the socket's name, at the lock's name, or as the socket's folder ⇒ «kept: not ours»; the
 //      link and its target untouched (REDs: lstat → stat, O_NOFOLLOW cut)
-//   ⑧ off the loop (r7311 (2)): no synchronous call in the module; the connect test answers by its bound (RED: the timer cut)
+//   ⑦b (r7369) an UNREAD process table ⇒ «kept: not read», the wait never ends early (RED: the catch-all); the SECOND LOOK keeps a
+//      socket replaced after the connect test (RED: no second look); another user's lock / socket (REDs: owner checks cut); a folder
+//      at the lock's name (RED: its type not judged); ⑦(c)'s folder-as-link RED
+//   ⑧ off the loop (r7311 (2)): no synchronous call in the module; a connect that NEVER completes answers «no-answer» and the socket
+//      is kept (RED: the timer cut — it hangs)
 //   ⑨ refusals: a non-number display or no recorded identity ⇒ nothing touched
 //   ⑩ WIRING desktop-serve: the keeper's Stop of an app whose display part dies without its files ⇒ its two files gone after
 //      the teardown, the person's Stop answered first (RED: the call cut — the files stay)
@@ -198,26 +202,80 @@ try {
     fs.symlinkSync(path.join(real, '.X11-unix'), path.join(R2, '.X11-unix')); fs.unlinkSync(lockOf(21, real));
     const rc = await XL.removeEndedDisplayFiles({ display: ':21', serverPid: s3.pid, serverStart: s3.start, root: R2 });
     ok(/^kept: not ours \(its folder is no plain folder\)/.test(rc.socket) && exists(sockOf(21, real)), 'the socket\'s folder is a link: kept, the target folder\'s socket untouched', rc);
+    const FOLDER = mutant('folder-follows', [["else if (dst.error || !dst.isDirectory()) return keepBoth(", "else if (dst.error) return keepBoth("]]);
+    const rcm = await FOLDER.removeEndedDisplayFiles({ display: ':21', serverPid: s3.pid, serverStart: s3.start, root: R2 });
+    ok(!exists(sockOf(21, real)), 'RED: with the folder check cut, the socket is removed THROUGH the folder link (the target folder\'s socket gone)', rcm);
   }
-  console.log('⑧ off the loop (r7311 (2)): no synchronous call; the connect test answers by its bound');
+  console.log('⑦b r7369: an unread process table, the second look, another user\'s entries, a lock that is no regular file');
+  {
+    // (1) AN UNREAD PROCESS TABLE IS «NOT READ», NEVER «GONE»: <procRoot>/<pid>/stat is a FOLDER (EISDIR)
+    const s = await standIn(23, 'clean'); await endOf(s, 'SIGKILL');
+    const P = path.join(root, 'proc-unread'); fs.mkdirSync(path.join(P, '4242', 'stat'), { recursive: true });
+    fs.writeFileSync(lockOf(23), String(4242).padStart(10) + '\n');
+    const ru = await XL.removeEndedDisplayFiles({ display: ':23', serverPid: 4242, serverStart: '1', root: R, procRoot: P });
+    ok(/^kept: not read \(its process table: EISDIR\)/.test(ru.socket) && exists(sockOf(23)) && exists(lockOf(23)), 'a process table that cannot be read is «kept: not read» — both files stay', ru);
+    const wst = await XL.waitServerGone({ pid: 4242, start: '1', waitMs: 300, stepMs: 50, procRoot: P });
+    ok(wst === 'unread:EISDIR', `the wait for its end never ends early on it (it answers ${wst} at its bound)`);
+    const CATCHALL = mutant('unread-as-gone', [["  } catch (e) { return e && (e.code === 'ENOENT' || e.code === 'ESRCH') ? null : { unread: (e && e.code) || 'error' }; }", "  } catch { return null; }"]]);
+    const rum = await CATCHALL.removeEndedDisplayFiles({ display: ':23', serverPid: 4242, serverStart: '1', root: R, procRoot: P });
+    ok(rum.socket === 'removed', 'RED: with every failed read taken for «gone» (the release\'s catch-all), the files are removed', rum);
+    // (2) THE SECOND LOOK: the socket replaced between the connect test and the removal is kept (a new entry at the name)
+    const other = path.join(root, 'swap'); fs.mkdirSync(other, { recursive: true });
+    const mkSwap = async () => { const t = await standIn(24, 'clean', { r: other }); await endOf(t, 'SIGKILL'); return sockOf(24, other); };
+    const s2 = await standIn(25, 'clean'); await endOf(s2, 'SIGKILL');
+    let swapIno = null;
+    const swapThenRefuse = async (p) => { const n = await mkSwap(); fs.renameSync(n, p); swapIno = fs.lstatSync(p).ino; return 'refused'; };
+    const rs = await call(XL, s2, { connect: swapThenRefuse });
+    ok(rs.socket === 'kept: replaced since it was looked at' && exists(sockOf(25)) && fs.lstatSync(sockOf(25)).ino === swapIno, 'a socket replaced after the connect test: the NEW one is kept (the second look)', rs);
+    try { fs.unlinkSync(sockOf(25)); } catch { }
+    const s2b = await standIn(25, 'clean'); await endOf(s2b, 'SIGKILL');
+    const NOLOOK = mutant('no-second-look', [["if (again && !again.error && again.isSocket() && sameEntry(again, sockSt)) {", "if (again && !again.error && again.isSocket()) {"]]);
+    await call(NOLOOK, s2b, { connect: swapThenRefuse });
+    ok(!exists(sockOf(25)), 'RED: without the second look the NEW socket is removed');
+    try { fs.unlinkSync(lockOf(25)); } catch { }
+    // (3) ANOTHER USER's lock, then another user's socket (the uid seam)
+    const s3 = await standIn(26, 'clean'); await endOf(s3, 'SIGKILL');
+    const someoneElse = process.getuid() + 1;
+    const rl = await call(XL, s3, { uid: someoneElse });
+    ok(/^kept: not ours \(another user's lock\)/.test(rl.lock) && exists(sockOf(26)) && exists(lockOf(26)), 'a lock another user owns: both kept', rl);
+    const NOLOCKUID = mutant('no-lock-uid', [["    if (uid != null && st.uid !== uid) return { kept: 'kept: not ours (another user\\'s lock)' };\n", ""]]);
+    const rlm = await call(NOLOCKUID, s3, { uid: someoneElse });
+    ok(/^kept: not ours \(another user's socket\)/.test(rlm.socket), 'RED: with the lock\'s owner not compared, the judgement reaches the socket (kept only by its own owner check)', rlm);
+    fs.unlinkSync(lockOf(26));
+    const rsock = await call(XL, s3, { uid: someoneElse });
+    ok(/^kept: not ours \(another user's socket\)/.test(rsock.socket) && exists(sockOf(26)), 'a socket another user owns: kept', rsock);
+    const NOSOCKUID = mutant('no-socket-uid', [["    else if (uid != null && sockSt.uid !== uid) return keepBoth('kept: not ours (another user\\'s socket)');\n", ""]]);
+    await call(NOSOCKUID, s3, { uid: someoneElse });
+    ok(!exists(sockOf(26)), 'RED: with the socket\'s owner not compared, another user\'s socket is removed');
+    // (4) A LOCK THAT IS NO REGULAR FILE: a folder at the lock's name
+    const s4 = await standIn(27, 'clean'); await endOf(s4, 'SIGKILL');
+    fs.unlinkSync(lockOf(27)); fs.mkdirSync(lockOf(27));
+    const rf = await call(XL, s4).catch((e) => ({ rejected: e.code }));
+    ok(/^kept: not ours \(the lock is no regular file\)/.test(rf.lock || '') && exists(sockOf(27)), 'a folder at the lock\'s name: «kept: not ours», the socket kept', rf);
+    const NOFILE = mutant('lock-any-type', [["    if (!st.isFile()) return { kept: 'kept: not ours (the lock is no regular file)' };\n", ""]]);
+    const rfm = await call(NOFILE, s4).catch((e) => ({ rejected: e.code }));
+    ok(!/^kept: not ours \(the lock is no regular file\)/.test(rfm.lock || ''), 'RED: with the lock\'s type not judged, the folder is read as a lock (no named «kept»)', rfm);
+    fs.rmdirSync(lockOf(27)); try { fs.unlinkSync(sockOf(27)); } catch { }
+  }
+  console.log('⑧ off the loop (r7311 (2)): no synchronous call; a connect that never completes answers «no answer» by its bound');
   {
     const code = fs.readFileSync(XL_PATH, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).join('\n');
     const syncs = code.match(/\b\w+Sync\(/g) || [];
     ok(syncs.length === 0, 'the module calls nothing synchronous (fs.promises and net only)', syncs);
     ok(XL.CONNECT_MS === 250, `the connect test's bound is stated: ${XL.CONNECT_MS} ms`);
-    // a listener that never answers: a socket whose accept queue is full stands in — simplest and exact: a connect that the
-    // stand-in's net layer never completes is out of reach, so the bound is read on a socket path that never resolves:
-    // a FIFO at the name (connect answers ECONNREFUSED/ENOTSOCK at once) is no hang; the bound is asserted through the seam
-    const hang = (p, ms) => XL.connectTest(p, ms);
-    const v = await Promise.race([hang(path.join(root, 'no-such.sock'), 200), sleep(2000).then(() => 'hung')]);
+    const v = await Promise.race([XL.connectTest(path.join(root, 'no-such.sock'), 200), sleep(2000).then(() => 'hung')]);
     ok(v === 'ENOENT', `a connect to nothing answers by its code, never a hang (${v})`);
+    // a connect that NEVER completes (the open seam hands a socket that never answers)
+    const never = () => ({ once() { }, destroy() { } });
+    const nv = await Promise.race([XL.connectTest('/never', 100, { open: never }), sleep(2000).then(() => 'hung')]);
+    ok(nv === 'no-answer', `a connect that never completes answers «no-answer» at its bound (${nv})`);
     const NOTIMER = mutant('no-timer', [["const t = setTimeout(() => end('no-answer'), ms);", "const t = null;"]]);
-    const srv = net.createServer(() => { /* never writes, never ends — the connect completes */ });
-    await new Promise((r) => srv.listen(path.join(root, 'quiet.sock'), r));
-    const live = await NOTIMER.connectTest(path.join(root, 'quiet.sock'), 100);
-    ok(live === 'listened', 'a listening socket answers «listened» whatever the bound (the bound matters only to a connect that never completes)', live);
-    srv.close();
-    ok(/setTimeout\(\(\) => end\('no-answer'\), ms\)/.test(fs.readFileSync(XL_PATH, 'utf8')), 'the bound\'s timer is in the connect test (its no-timer mutant is the one place a hang could come from)');
+    const nm = await Promise.race([NOTIMER.connectTest('/never', 100, { open: never }), sleep(1500).then(() => 'hung')]);
+    ok(nm === 'hung', 'RED: with the timer cut, a connect that never completes hangs the judgement', nm);
+    const s = await standIn(28, 'clean'); await endOf(s, 'SIGKILL');
+    const rk = await call(XL, s, { connect: (p, ms) => XL.connectTest(p, ms, { open: never }) });
+    ok(rk.socket === `kept: no answer in ${XL.CONNECT_MS} ms` && exists(sockOf(28)), 'the helper KEEPS a socket whose connect never answers', rk);
+    try { fs.unlinkSync(sockOf(28)); fs.unlinkSync(lockOf(28)); } catch { }
   }
   console.log('⑨ refusals: nothing touched');
   {

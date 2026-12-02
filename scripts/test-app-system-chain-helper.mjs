@@ -226,6 +226,7 @@ await leg('§4', async () => {
   const kids = [];
   const fakeDisplay = {
     ...D,
+    xFilesRoot: root,   // r7369 (lane bl-windows): the teardown's display-files judgement looks in this suite's scratch, never the shared /tmp
     hostFacts: async () => ({ hostId: null, bins: { fakex: '/bin/true' }, [['xp', 'ra'].join('')]: null /* B-7e49: the key ASSEMBLED, as the tier rule's own suites do (test-ci-gate-shards §8c) — the host derivation reads program words, and this null field starts no display program: the suite starts none */, browsers: {}, office: { exec: null, path: null, program: null, confinement: null, modules: null }, at: Date.now() }),
     RECIPES: Object.freeze({ 'fake-x': async (ctx) => { const c = await D.spawnDetached('sleep', ['600'], { env: ctx.base, logFd: ctx.logFd, name: 'fake-x' }).spawned; kids.push(c.pid); ctx.onPart('x', c, { display: FAKE_DISPLAY, port: 1, alsoServer: true }); return { display: FAKE_DISPLAY, port: 1, shared: false, wm: false }; } }),
     waitForListen: async () => ({ ok: true }), listenerHeldBy: () => true,

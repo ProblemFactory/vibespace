@@ -80,6 +80,7 @@ const FAKE_DISPLAY = ':4093'; // nothing listens there; no X call reaches it (th
 const kids = [];
 const fakeDisplay = {
   ...D,
+  xFilesRoot: root,   // r7369 (lane bl-windows): the teardown's display-files judgement looks in this suite's scratch, never the shared /tmp
   hostFacts: async () => ({ hostId: null, bins: { fakex: '/bin/true' }, xpra: null, browsers: {}, office: { exec: null, path: null, program: null, confinement: null, modules: null }, at: Date.now() }),
   RECIPES: Object.freeze({
     'fake-x': async (ctx) => {

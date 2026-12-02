@@ -70,11 +70,11 @@ function portListening(port, timeoutMs = 700) {
   });
 }
 
-/** /proc start time (clock ticks since boot, field 22) — with the pid, the
- *  identity of a process; null when gone or unreadable (non-Linux). */
 const XL = require('./x-display-leftovers.js');   // r7311 (lane bl-windows): the stopped Xvnc's own socket + lock
 const VNC_STOP_WAIT_MS = 3000;   // r7311: how long stop()'s tail waits for its Xvnc to be gone (asynchronous; stop() answers at once)
 
+/** /proc start time (clock ticks since boot, field 22) — with the pid, the
+ *  identity of a process; null when gone or unreadable (non-Linux). */
 function procStart(pid) {
   try {
     const s = fs.readFileSync(`/proc/${pid}/stat`, 'latin1');
@@ -325,9 +325,10 @@ class VncManager {
     // Asynchronous: stop() answers at once, as before (only the hub's own shutdown calls it)
     const disp = own.display || this.display;
     this.afterStop = XL.waitServerGone({ pid: own.pid, start: own.start, waitMs: VNC_STOP_WAIT_MS })
-      .then((gone) => (gone ? XL.removeEndedDisplayFiles({ display: disp, serverPid: own.pid, serverStart: own.start, root: this._xFilesRoot })
-        : { display: disp, removed: [], said: `display ${disp}: its Xvnc outlived ${VNC_STOP_WAIT_MS} ms — its files are its own` }))
-      .then((r) => { if (r && r.removed && r.removed.length) console.log(`[vnc] ${r.said} (the Xvnc ended without removing them)`); return r; }, (e) => { console.warn(`[vnc] the Desktop display's own files could not be judged (${e.message})`); return null; });
+      .then((st) => (st === 'gone' ? XL.removeEndedDisplayFiles({ display: disp, serverPid: own.pid, serverStart: own.start, root: this._xFilesRoot })
+        : { display: disp, removed: [], kept: true, said: st === 'alive' ? `display ${disp}: its Xvnc outlived ${VNC_STOP_WAIT_MS} ms — its files are its own` : `display ${disp}: kept — not read (its process table: ${String(st).slice(7)})` }))
+      // r7369 (3): ONE journal line for every outcome (removed, absent, every «kept», the wait outlived)
+      .then((r) => { const kept = !!(r && (r.kept || r.refused || /kept: /.test(`${r.socket || ''} ${r.lock || ''}`))); (kept ? console.warn : console.log)(`[vnc] ${r.said}${r.removed && r.removed.length ? ' (the Xvnc ended without removing them)' : ''}`); return r; }, (e) => { console.warn(`[vnc] the Desktop display's own files could not be judged (${e.message})`); return null; });
     return true;
   }
 

@@ -34,37 +34,46 @@ function displayNumber(d) {
   return n <= 65535 ? n : null;
 }
 
-/** The start time /proc states for `pid` now (stat field 22), or null when it is gone or unreadable. */
+/** The start time /proc states for `pid` now (stat field 22); null ONLY when the entry is truly absent (ENOENT / ESRCH — the
+ *  process is gone); any other failure (EMFILE, EACCES, EIO, a planted EISDIR) is `{ unread: <code> }` — NEVER «gone»
+ *  (主开发 r7369 (1): an unread process table is «not read»). */
 async function startOf(pid, procRoot = '/proc') {
   try {
     const s = await fs.promises.readFile(path.join(procRoot, String(pid), 'stat'), 'latin1');
     const f = s.slice(s.lastIndexOf(')') + 2).split(' ');
     return f[19] || null;
-  } catch { return null; }
+  } catch (e) { return e && (e.code === 'ENOENT' || e.code === 'ESRCH') ? null : { unread: (e && e.code) || 'error' }; }
 }
 
-/** Gone = no process at `pid`, or one under another start time (a recycled pid). */
-async function serverGone({ pid, start, procRoot = '/proc' } = {}) {
+/** The server's state now: 'gone' (no process at `pid`, or one under another start time — a recycled pid) · 'alive' ·
+ *  'unread:<code>' (its process table could not be read: never taken for gone). A dead but UNREAPED server (a zombie keeps its
+ *  stat and its start) reads 'alive' — kept, the safe direction. */
+async function serverState({ pid, start, procRoot = '/proc' } = {}) {
   const now = await startOf(pid, procRoot);
-  return now == null || String(now) !== String(start);
+  if (now && typeof now === 'object') return `unread:${now.unread}`;
+  return now == null || String(now) !== String(start) ? 'gone' : 'alive';
 }
+const serverGone = async (o) => (await serverState(o)) === 'gone';
 
-/** Wait (bounded) until the server is gone → true; still there at the bound → false. */
+/** Wait (bounded) until the server is gone → 'gone'; at the bound its last state ('alive' or 'unread:<code>') — an unread table
+ *  never ends the wait early. */
 async function waitServerGone({ pid, start, waitMs = 3000, stepMs = GONE_STEP_MS, procRoot = '/proc' } = {}) {
   const until = Date.now() + Math.max(0, waitMs);
   for (;;) {
-    if (await serverGone({ pid, start, procRoot })) return true;
-    if (Date.now() >= until) return false;
+    const st = await serverState({ pid, start, procRoot });
+    if (st === 'gone') return 'gone';
+    if (Date.now() >= until) return st;
     await new Promise((r) => setTimeout(r, stepMs));
   }
 }
 
-/** The bounded connect test: 'listened' | 'refused' | 'no-answer' | the error's code. */
-function connectTest(sockPath, ms = CONNECT_MS) {
+/** The bounded connect test: 'listened' | 'refused' | 'no-answer' (no answer within `ms`) | the error's code. `open` = the legs'
+ *  seam (a connect that never completes). */
+function connectTest(sockPath, ms = CONNECT_MS, { open = (o) => net.connect(o) } = {}) {
   return new Promise((resolve) => {
     let done = false;
     const end = (v) => { if (done) return; done = true; clearTimeout(t); try { c.destroy(); } catch { /* closed */ } resolve(v); };
-    const c = net.connect({ path: sockPath });
+    const c = open({ path: sockPath });
     const t = setTimeout(() => end('no-answer'), ms);
     c.once('connect', () => end('listened'));
     c.once('error', (e) => end(e && e.code === 'ECONNREFUSED' ? 'refused' : String((e && e.code) || 'error')));
@@ -108,7 +117,9 @@ async function removeEndedDisplayFiles({ display, serverPid, serverStart, root =
   const out = { display: n, socket: null, lock: null, removed: [] };
   const say = () => { out.said = `display :${n} — socket ${out.socket} · lock ${out.lock}`; return out; };
   const keepBoth = (why) => { out.socket = out.socket || why; out.lock = out.lock || why; return say(); };
-  if (!(await serverGone({ pid: serverPid, start: serverStart, procRoot }))) return keepBoth('kept: its server lives');
+  const state = await serverState({ pid: serverPid, start: serverStart, procRoot });
+  if (state.startsWith('unread:')) return keepBoth(`kept: not read (its process table: ${state.slice(7)})`);
+  if (state !== 'gone') return keepBoth('kept: its server lives');
   const dir = path.join(root, '.X11-unix');
   const sockPath = path.join(dir, `X${n}`);
   const lockPath = path.join(root, `.X${n}-lock`);
@@ -151,4 +162,4 @@ async function removeEndedDisplayFiles({ display, serverPid, serverStart, root =
   return say();
 }
 
-module.exports = { removeEndedDisplayFiles, waitServerGone, serverGone, startOf, displayNumber, connectTest, X_ROOT, CONNECT_MS, GONE_STEP_MS };
+module.exports = { removeEndedDisplayFiles, waitServerGone, serverState, serverGone, startOf, displayNumber, connectTest, X_ROOT, CONNECT_MS, GONE_STEP_MS };

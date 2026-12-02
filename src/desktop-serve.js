@@ -1574,11 +1574,17 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const args = { display: rec.display, serverPid: rec.pids && rec.pids.x, serverStart: rec.starts && rec.starts.x, root: display.xFilesRoot || XL.X_ROOT };
     if (!args.display || !args.serverPid || args.serverStart == null) return null;
     return XL.removeEndedDisplayFiles(args).then((r) => {
+      // r7369 (3): ONE journal line for every outcome. On the xpra rung the lock names xpra's OWN Xvfb, so «another's lock» is that
+      // rung's ordinary answer until the xpra measure decides: said at the quieter level, ONCE a record (a Stop's second pass is silent)
+      const words = `${r.socket || ''} ${r.lock || ''}`;
       if (r.removed && r.removed.length) log.log?.(`[desktop] ${rec.id}: ${r.said} (its X server ended without removing them)`);
-      else if (/kept: (?!its server lives)/.test(`${r.socket} ${r.lock}`)) log.warn?.(`[desktop] ${rec.id}: ${r.said}`);
+      else if (/kept: another's lock/.test(words) && rec.backend === 'xpra') { if (!xpraSaid.has(rec.id)) { xpraSaid.add(rec.id); log.log?.(`[desktop] ${rec.id}: ${r.said} — the xpra rung's own display server holds them`); } }
+      else if (/kept: /.test(words) || r.refused) log.warn?.(`[desktop] ${rec.id}: ${r.said}`);
+      else log.log?.(`[desktop] ${rec.id}: ${r.said}`);
       return r;
-    }, (e) => { log.warn?.(`[desktop] ${rec.id}: its display's own files could not be judged (${e.message})`); return null; });
+    }, (e) => { log.warn?.(`[desktop] ${rec.id}: its display's own files could not be judged (${e.message})`); return null; }).catch(() => null);   // a logger that throws loses nothing
   }
+  const xpraSaid = new Set();   // r7369 (3): the records whose xpra display's «another's lock» was said once
   /** app → picture server → WM → X, each session verified empty (ONE fresh
    *  session-table read for the whole pass), THEN whatever still carries the
    *  session marker (rule 10 — the members the sid table lost). Every
