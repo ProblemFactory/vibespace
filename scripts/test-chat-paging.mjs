@@ -1102,7 +1102,8 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     const list = v._messageList, lr = list.getBoundingClientRect();
     const st = v._historyStatus && v._historyStatus.isConnected ? v._historyStatus : null, pill = st ? st.querySelector('.chat-system') : null;
     const link = pill ? [...pill.querySelectorAll('span')].find((x) => x.style.cursor === 'pointer') : null, r = link ? link.getBoundingClientRect() : null;
-    return { open: true, win: hit[0], cards: list.querySelectorAll('.chat-msg').length, gapCards: list.querySelectorAll('.chat-msg[data-msg-id^="gap:"]').length,
+    const lt = lr.top, topCard = [...list.querySelectorAll('.chat-msg')].find((c) => { const r = c.getBoundingClientRect(); return r.bottom > lt + 4 && r.height > 0; });
+    return { open: true, win: hit[0], cards: list.querySelectorAll('.chat-msg').length, topText: topCard ? (topCard.textContent || '').trim().slice(0, 60) : null, gapCards: list.querySelectorAll('.chat-msg[data-msg-id^="gap:"]').length,
       ws: v._windowStart, total: v._total, armed: !!v._gapMinimapActive, probing: !!v._gapMinimapLoading, probeFailed: v._gapProbeFailed ? (v._gapProbeFailed.code || 'no code') : null,
       row: pill ? { text: pill.firstChild && pill.firstChild.nodeType === 3 ? pill.firstChild.textContent : pill.textContent, kind: st.dataset.kind, retry: link ? link.textContent : null, at: r && r.width ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null } : null,
       pt: lr.width && lr.height ? { x: Math.round(lr.left + lr.width / 2), y: Math.round(lr.top + Math.min(lr.height / 2, 200)) } : null };
@@ -1171,21 +1172,19 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       fs.chmodSync(FA, 0o600);   // the plant lifted
       if (lang === 'en') {
         await SP(RETRY_OF(SIDA));
-        const g = await until(SIDA, (x) => x.gapCards > 0 && !(x.row && x.row.kind === 'error'), 60000, '§4i (a) en: the older page after Retry');
-        check(`§4i (a) en: the transcript readable again, a press on Retry LANDS the older page (${g && g.gapCards} older cards) and the row is gone`, !!g && g.gapCards > 0 && !(g.row && g.row.kind === 'error'), sayRow(g));
+        const g = await until(SIDA, (x) => x.cards > f.cards && !(x.row && x.row.kind === 'error'), 60000, '§4i (a) en: the older page after Retry');
+        check(`§4i (a) en: the transcript readable again, a press on Retry LANDS the older page (${f && f.cards} → ${g && g.cards} cards) and the row is gone`, !!g && !!f && g.cards > f.cards && !(g.row && g.row.kind === 'error'), sayRow(g));
+        // the picture of the landing: the older page lands ABOVE the reader (anchored) — a person's wheel up shows its turns
+        await wheelUntil(SIDA, (x) => /seam (question|answer) 2\d{3}\b/.test(x.topText || ''), 30000, '§4i (a) en: an older turn on screen');
         await shoot(SIDA, '2-older-page-retried-en-1280.png');
       }
       await closeView(SIDA);
     }
-    // (b) A FAILED PROBE — the copy opened once readable (the hub keeps its newest part), closed, THEN the plant; opened again in
-    // each language and width: the probe's read fails and latches its cause; the wheel up at the window's top draws the retry
-    // row with the PROBE's sentence, never «No earlier messages»; at the end the plant lifted, Retry probes again and it answers
-    if (await stage('en', 1280, 800, false)) {
-      const w = await open(SIDB, 'seam B warm', (x) => x.cards > 0 && (x.armed || !!x.probeFailed), '§4i (b): the copy opened once readable');
-      check(`§4i (b): the copy opened once readable — its probe answered (${w && w.cards} cards)`, !!w && w.armed, sayRow(w));
-      await closeView(SIDB);
-    }
-    fs.chmodSync(FB, 0o000);   // THE PLANT (b): the transcript made unreadable before the window opens again
+    // (b) A FAILED PROBE — a copy NEVER read by this hub (a copy read once leaves its line index in the hub: a probe after it answers
+    // from that, not from the file), made unreadable before its first open: its probe's read fails and latches its cause; the wheel up
+    // at the window's top draws the retry row with the PROBE's sentence, never «No earlier messages» (the window's own «not loaded»
+    // words of its load stand beside it); at the end the plant lifted, Retry probes again and it answers
+    fs.chmodSync(FB, 0o000);   // THE PLANT (b): the copy made unreadable before it is ever opened
     const SCENES = [['en', 1280, 800, false, '4'], ['zh', 1280, 800, false, '5'], ['en', 390, 844, true, '6'], ['zh', 390, 844, true, '7']];
     for (const [lang, width, height, mobile, no] of SCENES) {
       if (!(await stage(lang, width, height, mobile))) continue;
