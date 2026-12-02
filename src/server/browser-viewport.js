@@ -415,7 +415,7 @@ async function watchTarget(cdpUrl, targetId, { onFrame = () => {}, onMode = () =
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); return; }
     if (m.method === 'Page.screencastFrame' && m.params) {
       try { ws.send(JSON.stringify({ id: ++id, method: 'Page.screencastFrameAck', params: { sessionId: m.params.sessionId } })); } catch { /* */ }
-      const all = tabCount.count(); const captureBetween = all !== capturesAtFrame; capturesAtFrame = all;
+      const captureBetween = tabCount.count() > capturesAtFrame; if (captureBetween) capturesAtFrame++; // B-4de8: each capture is owed ONE frame (two close captures — this page's, another page's, the bridge's — make two)
       if (!frameVerdict({ mode, captureBetween }).paints) return; // r7593: the capture's own frame — the mode, its clock and the picture stay the poll's
       lastFrameAt = Date.now(); setMode('screencast');
       try { onFrame({ data: m.params.data, metadata: m.params.metadata || {} }); } catch { /* */ }

@@ -526,8 +526,8 @@ console.log('— ⑦ r7593: the REAL watchTarget over a stand-in page — a fram
   const { WebSocketServer } = require('ws');
   ok(J(WIN.watchFrameVerdict({ mode: 'polling', captureBetween: true })) === J({ paints: false, why: 'the-capture-own-frame' })
     && WIN.watchFrameVerdict({ mode: 'polling', captureBetween: false }).paints === true
-    && WIN.watchFrameVerdict({ mode: 'screencast', captureBetween: true }).paints === true && WIN.watchFrameVerdict({}).paints === true,
-    '⑦ PURE watchFrameVerdict: while polling, a frame with a capture between it and the frame before is that capture\'s own (never a paint); every other frame paints');
+    && WIN.watchFrameVerdict({ mode: 'screencast', captureBetween: true }).paints === false && WIN.watchFrameVerdict({}).paints === true,
+    '⑦ PURE watchFrameVerdict (B-4de8: in either mode — a watch new to a tab another watch polls starts in the screencast): a frame with a capture between it and the frame before is that capture\'s own (never a paint); every other frame paints');
   // THE STAND-IN PAGE (a plant): a hidden tab — its screencast draws nothing; each Page.captureScreenshot answers its picture AND makes the
   // tab produce ONE screencast frame (the placed cause); `paintFrom` = from that capture on, the tab paints again (frames, no capture between)
   const TID = T(0x7593);
@@ -636,8 +636,8 @@ console.log('— ⑦b B-4de8: two REAL watches of one hidden tab — a capture\'
     '⑦b BESIDE: two pages watch one hidden tab, and the bridge polls its own picture of it too — EACH watch polls its own pictures and stays «polling»: every capture\'s frame (its own, the other page\'s, the bridge\'s) is a capture\'s for both, never «paints again»', J(cured));
   ok(cured.ok && cured.bAlone.polled >= 1 && cured.bAlone.modes.length === 0 && cured.heldAfterA > 0 && cured.heldAfterB === 0,
     '⑦b a watch that ENDS takes nothing the other reads: the first page leaves and the second page\'s watch goes on polling, its tab\'s count held for it; the last watch\'s leaving drops the count', J({ bAlone: cured.bAlone, heldAfterA: cured.heldAfterA, heldAfterB: cured.heldAfterB }));
-  ok(red.ok && red.second.cast > 0 && !(red.second.modes.length === 1 && red.second.modes[0] === 'polling'),
-    `⑦b RED (each watch counts only its own captures — the .430 hotfix's form): the SECOND page takes the first page's capture frames as the tab painting (${red.second.cast} frames; its modes ${J(red.second.modes)}, never «polling» alone) — its view draws the window, no own picture of the tab`, J(red));
+  ok(red.ok && red.second.cast > 0,
+    `⑦b RED (each watch counts only its own captures — the .430 hotfix's form): the SECOND page takes the first page's capture frames as the tab painting (${red.second.cast} frames; its modes ${J(red.second.modes)}) — its view draws the window while they come, no own picture of the tab`, J(red));
 }
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 3, label: '⑥ ' })) ok(r.pass, r.name, r.detail);
 console.log(`\n${fail ? '✗' : '✓'} test-browser-tab-watch: ${pass} passed, ${fail} failed`);

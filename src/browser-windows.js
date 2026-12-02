@@ -174,8 +174,11 @@ function watchModeVerdict({ framesSeen = 0, waitedMs = 0, firstFrameMs = WATCH_F
  *  `Page.captureScreenshot` makes it produce one screencast frame; read as a paint it set the screencast again, a second later
  *  the polling again, each flip said to the page. While polling, a frame moves the mode back to the screencast only when NO
  *  capture stands between it and the frame before it (no clock of its own). PURE → `{paints}` (+ `why` when it does not). */
+// B-4de8 (主开发 r7688): IN EITHER MODE. A watch that joins a tab another page's watch already polls starts in «screencast»; the other
+// watch's capture frames reached it before it ever polled, so «while polling» let them read as paints and it never left the screencast
+// (the second page drew the agent's window). `mode` is kept in the signature; a frame with a capture between is the capture's in both.
 function watchFrameVerdict({ mode = 'screencast', captureBetween = false } = {}) {
-  return mode === 'polling' && captureBetween === true ? { paints: false, why: 'the-capture-own-frame' } : { paints: true };
+  return captureBetween === true ? { paints: false, why: 'the-capture-own-frame' } : { paints: true };
 }
 
 /**
