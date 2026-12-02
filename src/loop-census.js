@@ -115,7 +115,7 @@ const OWNERS = Object.freeze([
       name('mounts-plugins-wiring|plugins|ports-relay-routes|read-stood-whole'),   // r7522 (lane card-door-in-chat): read-stood-whole — the ONE rule an older device agent's read is judged by   // B-73c4: ports-relay-routes — «Try again» on a Ports row whose public address is still up
       but('plugin-', 'loader'), but('jobs?-', 'logs-sweep(?:-worker)?'),   // cure r3: hosts, mounts, port-forward, plugin-loader, jobs are SPLIT rows
       name('app-card|app-manifest|app-recipes|app-system|window-(?:reach|request|targets|targets-engine|desktop|unshown|fill|fill-engine|audit)|exit-(?:proxy|reach|routes|shell)'),   // B-47aa U1: window-fill (+ its engine) beside the window targets
-      name(`browser|browser-(?:${BROWSER_ROWS})`)] },
+      name(`browser|browser-(?:${BROWSER_ROWS})`), name('who-rows')] },   // r7703: who-rows — the ONE resolver of a browser profile's «who may use it» rows
   { id: 'conversation', words: 'the conversation, the machine side: create and spawn, the stream parse and its side effects, the hook’s door, files, the keepers’ processes, machine facts',
     rules: [dir('spawn|adapters|agent-routes|server/stdout'), name('signal-ledger') /* B-346d's recorder: the hub's own signals to the keepers' processes */, new RegExp(`^src/harnesses/(?!(?:${QUOTA_HARNESS})\\.js$)[\\w.-]+\\.js$`),
       but('browser-', `${BROWSER_ROWS}|${BROWSER_VAULT}|${BROWSER_SPLIT}`), but('stream-', 'wall'), but('cli-', 'usage-door'), but('agy-', 'turn-usage'), but('codex-', CODEX_MONEY),

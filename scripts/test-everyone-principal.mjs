@@ -701,7 +701,8 @@ console.log('⑤ wiring: every dialog maps the All row onto its model\'s own spe
   const BW = read('src/lib/browser-who-dialog.js');
   ok(gateOf(/everyone: \{ key: EVERYONE_KEY \}/.test(BW)) && gateOf(/const use0 = draftUse\(d\.sel, wire\);/.test(BW)) && !/bwho-radio|radiogroup/.test(BW), 'browser who-can-use: one picker, All first, mapped through draftUse (the radios are gone)');
   const RT = read('src/routes/browser-trace.js');
-  ok(verdictOf(/patch\.use = sv\.mode === 'all' \? \(rows\.length \? \{ mode: 'all', who: rows, \.\.\.ex \} : \{ mode: 'all', \.\.\.ex \}\)/.test(RT)), 'the browser PATCH route carries the rows kept beside All (resolved like a list\'s)');
+  const WRT = read('src/server/who-rows.js');   // 主开发 r7703: the PATCH route hands its rows to the ONE resolver, which keeps them beside All
+  ok(/const use = sv\.mode === 'all' \? \(rows\.length \? \{ mode: 'all', who: rows, \.\.\.ex \} : \{ mode: 'all', \.\.\.ex \}\)/.test(WRT) && /patch\.use = wr\.use;/.test(RT), 'the browser PATCH route carries the rows kept beside All (resolved like a list\'s)');
   const WT = read('src/server/window-targets-engine.js');
   // lane grants-unify: «who it reaches» is the ONE admission over that row alone (All = an `everyone` entry ⇒ every live caller)
   ok(gateOf(/const one = \{ door: 'window', resource: '-', to: \[R\.rowOfRecord\(\{ windowId: '-', rows: \[row\] \}\)\.to\[0\]\]/.test(WT)) && verdictOf(/const v = GM\.admits\(\[one\]/.test(WT)), 'the window engine counts every live agent session as reached by an All row (the share view\'s "who it reaches")');

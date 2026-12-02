@@ -43,21 +43,26 @@ const ROWS = {
 const DEPS = { keyForPickedSession: async (s) => ({ ok: true, key: 'cid:cid-' + String(s).replace(/^w-/, '') }), exceptKeyForPicked: (s) => ({ ok: true, key: 'cid:cid-' + String(s).replace(/^w-/, '') }), status: { no_browser_key: 409, 'session-gone': 410, 'bad-request': 400 } };
 
 /** ① the walk of the model's kinds through a resolver → the problems, each named (an empty list is green) */
-async function walk(kinds, resolve) {
+async function walk(kinds, resolve, law = []) {
   const problems = [];
   for (const kind of kinds) {
     const rows = ROWS[kind];
     if (!rows) { problems.push(`the model names «${kind}»: no row of it here — no door is shown to take it (add its rows to the one resolver and to this walk)`); continue; }
+    let resolved = 0;
     for (const { row, out } of rows) {
       for (const [where, use] of [['who', { mode: 'only', who: [row] }], ['except', { mode: 'all', except: [row] }]]) {
         const sv = B.useShapeVerdict(use);
-        if (!sv.ok) { problems.push(`use.${where}: the model's own verdict refuses its own kind «${kind}» (${J(row)}): ${sv.error}`); continue; }
+        // the MODEL's own law (its shape verdict refuses the kind in this place, e.g. «a linked VibeSpace is never left out»): said,
+        // never a door's refusal — the doors walk what the model admits
+        if (!sv.ok) { law.push(`use.${where}: the model's own law refuses «${kind}» there — ${sv.error}`); continue; }
         let r = null; try { r = await resolve(sv, DEPS); } catch (e) { r = { ok: false, body: { error: 'threw: ' + ((e && e.message) || e) } }; }
         if (!r || !r.ok) { problems.push(`use.${where}: «${kind}» ${J(row)} REFUSED by the door's walk: ${J(r && r.body)}`); continue; }
         const got = where === 'who' ? (r.use.who || [])[0] : (r.use.except || [])[0];
         if (!got || !out(got)) problems.push(`use.${where}: «${kind}» ${J(row)} came out as ${J(got)} — ${got && got.kind !== kind ? `TURNED INTO «${got.kind}»` : 'not itself'}`);
+        else resolved++;
       }
     }
+    if (!resolved) problems.push(`the model names «${kind}» but no place of it was walked through the door (the model's own law refused it everywhere, or the door did)`);
   }
   return problems;
 }
@@ -77,8 +82,10 @@ const ROUTES = fs.readdirSync(path.join(REPO, 'src/routes')).filter((f) => f.end
 
 console.log('① the walk: every kind the model names, in use.who and use.except, through the one resolver');
 {
-  const p = await walk(B.WHO_KINDS, WR.resolveWhoRows);
-  ok(verdictOf(B.WHO_KINDS.includes('peer') && p.length === 0), `every kind of the model (${B.WHO_KINDS.join(', ')}) comes out of the one resolver as ITSELF, in use.who and use.except — never refused for its kind, never another kind`, p);
+  const law = [];
+  const p = await walk(B.WHO_KINDS, WR.resolveWhoRows, law);
+  if (law.length) console.log(`    (the model's own law, not a door's: ${law.join(' · ')})`);
+  ok(verdictOf(B.WHO_KINDS.includes('peer') && p.length === 0), `every kind of the model (${B.WHO_KINDS.join(', ')}) comes out of the one resolver as ITSELF wherever the model admits it, in use.who and use.except — never refused for its kind, never another kind`, p);
 }
 
 console.log('② both doors: every route that shapes «who may use it» hands its rows to the one resolver');
