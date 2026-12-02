@@ -270,21 +270,46 @@ console.log('— ③ the agent\'s CLI reads the pin beside itself; browser-env\'
   const cli = read('data/bin/vibespace-browser');
   // hotfix 2.369.405 (lane vault-login): the CLI decides first whether the command STARTS the browser program — a vault fill
   // (the hub fills through its own socket) and a verb of our own (runOursPage) start nothing and get no program; EVERY OTHER
-  // command resolves the program through realBinary(), with the pin read beside the CLI. The law in that form:
+  // command resolves the program through realBinary(), with the pin read beside the CLI. B-98ea (lane B, 45af3b666; 主开发 r7448):
+  // a THIRD kind starts nothing — a linked VibeSpace's profile (a strict `peer:pl-…/bp-…` handle) runs on its own VibeSpace: the
+  // hub's peer-run is asked and the process leaves. The law in that form: the line is stated EXACTLY (only a trailing comment may
+  // follow it — no statement rides it), and the third kind is proven here as a spawn-road law: the handle is the strict pattern,
+  // and its branch stands before the first resolve call, starts nothing and leaves the process — a linked handle never falls
+  // through to a local run with an empty program.
+  const PEER_RE_LINE = "\nconst PEER_HANDLE_RE = /^peer:pl-[0-9a-f]{8}\\/bp-[0-9a-f]{8}$/;\n", PEER_TEST_LINE = "\nconst peerHandle = PEER_HANDLE_RE.test(String(handle || ''));\n";
+  const PEER_HEAD = '\n  if (peerHandle) {\n', FIRST_RESOLVE = "call('POST', '/api/agent/browser/resolve'";
+  const peerBranch = (src) => {   // the ONE branch (a second is no branch to judge) → its place and its body up to its own closing line
+    const at = src.indexOf(PEER_HEAD);
+    if (at < 0 || src.indexOf(PEER_HEAD, at + 1) >= 0) return null;
+    const end = src.indexOf('\n  }\n', at + PEER_HEAD.length);
+    return end < 0 ? null : { at, body: src.slice(at + PEER_HEAD.length, end) };
+  };
+  const peerLaw = (src) => {
+    const b = peerBranch(src), resolveAt = src.indexOf(FIRST_RESOLVE);
+    const last = b ? (b.body.split('\n').filter((l) => l.trim()).pop() || '') : '';
+    return src.includes(PEER_RE_LINE) && src.includes(PEER_TEST_LINE) && !!b && resolveAt > b.at
+      && /^    process\.exit\(/.test(last) && !b.body.includes('realBinary(') && !b.body.includes(FIRST_RESOLVE);
+  };
   const pinLaw = (src) => /return V\.resolveRealBinary\(\{[^\n]*pinned: pinned \? pinnedCli\(\) : null \}\);/.test(src)
-    && /\n  const startsNothing = Boolean\(\(isVaultFill && vaultFillArgs\) \|\| cls\.ours\);\n/.test(src)
+    && /\n  const startsNothing = Boolean\(\(isVaultFill && vaultFillArgs\) \|\| cls\.ours \|\| peerHandle\);(?:[ \t]+\/\/[^\n]*)?\n/.test(src)
     && /\n  let bin = startsNothing \? \{ ok: true, path: '' \} : realBinary\(\);\n/.test(src)
-    && /const toolsDir = path\.join\(__dirname, '\.\.', 'browser-tools'\);/.test(src) && /V\.cliPinVerdict\(JSON\.parse\(fs\.readFileSync\(path\.join\(toolsDir, 'cli-pin\.json'\)/.test(src);
-  ok(verdictOf(pinLaw(cli)), 'data/bin/vibespace-browser resolves the real binary with the pin read BESIDE itself (data/browser-tools/cli-pin.json; a remote machine has none ⇒ PATH) for every command that starts the program; only a vault fill and a verb of our own (they start nothing) get none');
+    && /const toolsDir = path\.join\(__dirname, '\.\.', 'browser-tools'\);/.test(src) && /V\.cliPinVerdict\(JSON\.parse\(fs\.readFileSync\(path\.join\(toolsDir, 'cli-pin\.json'\)/.test(src)
+    && peerLaw(src);
+  ok(verdictOf(pinLaw(cli)), 'data/bin/vibespace-browser resolves the real binary with the pin read BESIDE itself (data/browser-tools/cli-pin.json; a remote machine has none ⇒ PATH) for every command that starts the program; only a vault fill, a verb of our own and a linked VibeSpace\'s profile start nothing and get none — the linked handle the strict pattern, its branch before the first resolve call, starting nothing and leaving the process');
   // …and it CAN STILL FAIL: a copy that hands a program-starting verb an empty program, one that calls every command one
-  // that starts nothing, one that widens «starts nothing» past its two kinds, and one that drops the pin — each is red
+  // that starts nothing, one that widens «starts nothing» past its three kinds (mutant three keeps the third kind: it changes
+  // only the fill clause), one that drops the pin, one that loosens the linked handle past its strict pattern, and one whose
+  // linked branch falls through to a local run — each is red, each cut found EXACTLY ONCE in the CLI and applied once
+  const STARTS = '  const startsNothing = Boolean((isVaultFill && vaultFillArgs) || cls.ours || peerHandle);';
   const pinMutants = [
-    ['every command gets an empty program', cli.replace("  let bin = startsNothing ? { ok: true, path: '' } : realBinary();", "  let bin = { ok: true, path: '' };")],
-    ['every command «starts nothing»', cli.replace('  const startsNothing = Boolean((isVaultFill && vaultFillArgs) || cls.ours);', '  const startsNothing = true;')],
-    ['«starts nothing» widened to every fill', cli.replace('  const startsNothing = Boolean((isVaultFill && vaultFillArgs) || cls.ours);', "  const startsNothing = Boolean(cls.verb === 'fill' || cls.ours);")],
-    ['the pin dropped', cli.replace('pinned: pinned ? pinnedCli() : null', 'pinned: null')],
-  ];
-  ok(verdictOf(pinMutants.every(([, src]) => src !== cli && !pinLaw(src))), 'CONTROL: each mutant of that law is RED — an empty program for a verb that starts it, every command or every fill «starts nothing», the pin dropped', pinMutants.map(([n, src]) => ({ n, applied: src !== cli, law: pinLaw(src) })));
+    ['every command gets an empty program', "  let bin = startsNothing ? { ok: true, path: '' } : realBinary();", "  let bin = { ok: true, path: '' };"],
+    ['every command «starts nothing»', STARTS, '  const startsNothing = true;'],
+    ['«starts nothing» widened to every fill', STARTS, "  const startsNothing = Boolean(cls.verb === 'fill' || cls.ours || peerHandle);"],
+    ['the pin dropped', 'pinned: pinned ? pinnedCli() : null', 'pinned: null'],
+    ['the linked handle loosened past its strict pattern', PEER_RE_LINE, '\nconst PEER_HANDLE_RE = /^peer:/;\n'],
+    ['the linked branch falls through to a local run with an empty program', '\n    process.exit(Number.isInteger(pr.code) && pr.code >= 0 && pr.code < 256 ? pr.code : 1);\n  }\n', '\n  }\n'],
+  ].map(([n, from, to]) => ({ n, once: cli.split(from).length === 2, src: cli.replace(from, () => to) }));
+  ok(verdictOf(pinMutants.every((x) => x.once && x.src !== cli && !pinLaw(x.src))), 'CONTROL: each mutant of that law is RED — an empty program for a verb that starts it, every command or every fill «starts nothing», the pin dropped, the linked handle loosened, the linked branch falling through to a local run (each cut found once, applied once)', pinMutants.map((x) => ({ n: x.n, once: x.once, applied: x.src !== cli, law: pinLaw(x.src) })));
   const m = /\nfunction pinnedCli\(\) \{[\s\S]*?\n\}\n/.exec(cli);
   const fakeDir = path.join(ROOT, 'clihome', 'data', 'bin'); fs.mkdirSync(fakeDir, { recursive: true });
   const tools = path.join(ROOT, 'clihome', 'data', 'browser-tools'); fs.mkdirSync(tools, { recursive: true });
