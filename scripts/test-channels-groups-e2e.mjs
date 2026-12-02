@@ -899,5 +899,142 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
   ok(gateOf(li) && gateOf(li.row) && !li.live && verdictOf(/归档/.test(li.label)), '⑬ zh: the closed pair is listed under the archived groups (not among the live rows)', JSON.stringify(li));
 }
 
+// ── ⑭ 主开发 r7390 (5) / r7491 / r7492 — B-5ab4 the small follow's cure: A GROUP WHOSE LOG COULD NOT BE READ. THE PLANT, said as a
+// plant: the scratch hub's own group log made unreadable (its mode 000), the mode it had put back after. Its window: the first page
+// says so with its Retry (the window's own pill, never a bare native button) and the bar and the box to write in stand AT OPEN (ONE
+// ask of the groups' list route names the group); a broadcast after the failure (a member's notify mode set) draws NOTHING under the
+// sentence; the log readable again, the next message asks the first page again and it lands. Shots (VS_SHOTS_DIR): desktop 1280 and
+// phone 390, English and Chinese. RED: a client whose list ask is cut draws the box only at the next broadcast ──
+{
+  const BETA = AGENTS[1];
+  const ug = await api('POST', '/api/channel-groups', { name: 'unread lane', members: AGENTS.map((a) => a.cid), quiet: true });
+  const ugid = ug.body && ug.body.group && ug.body.group.id;
+  const p0 = await api('POST', '/api/agent/msg/send', { to: ugid, text: 'the first words of the unread lane' }, { Authorization: 'Bearer ' + AGENTS[0].token });
+  const gdir = path.join(wt, 'data', 'channels', 'msgs', 'groups');
+  const file = ugid && fs.existsSync(gdir) ? (fs.readdirSync(gdir).filter((x) => x.endsWith('.ndjson') && x.includes(ugid)).map((x) => path.join(gdir, x))[0] || null) : null;
+  ok(ug.status === 200 && !!ugid && p0.status === 200 && !!file, '⑭ FIXTURE: a group of alpha and beta with one message — its log on the scratch hub\'s own disk', JSON.stringify([ug.status, p0.status, file]).slice(0, 300));
+  const mode0 = file ? fs.statSync(file).mode & 0o777 : 0o600;
+  const unplant = () => { try { if (file) fs.chmodSync(file, mode0); } catch {} };
+  process.on('exit', unplant);
+  const plant = () => { fs.chmodSync(file, 0o000); try { fs.accessSync(file, fs.constants.R_OK); return false; } catch { return true; } };
+  const ST = `(() => {
+    const w = [...window.app.wm.windows.values()].find((x) => x._openSpec && x._openSpec.convId === '${ugid}');
+    if (!w) return null;
+    const c = w.content, err = c.querySelector('.chanwin-list .chanwin-err'), btn = c.querySelector('.chanwin-list .chanwin-retry');
+    const cs = btn ? getComputedStyle(btn) : null;
+    return { said: err ? err.textContent : null, retry: btn ? { text: btn.textContent, radius: cs.borderTopLeftRadius, bg: cs.backgroundColor, old: !!btn.__old14 } : null, typed: ((c.querySelector('.chan-group-composer textarea') || {}).value) ?? null,
+      rows: [...c.querySelectorAll('.chanwin-list .chanmsg')].map((r) => (r.querySelector('.chanmsg-body') || r).textContent),
+      bar: ((c.querySelector('.chanwin-title-row b') || {}).textContent) || null, box: !!c.querySelector('.chan-group-composer'), empty: !!c.querySelector('.chanwin-list .chanwin-empty'),
+      seq: { box: window.__box14 || 0, bc: window.__bc14 || 0 } };
+  })()`;
+  // THE ORDER OF TWO FACTS, never a time: the box's first appearance and the notify broadcast's arrival, numbered by one counter
+  const ARM = `(() => { window.__seq14 = 0; window.__box14 = 0; window.__bc14 = 0;
+    new MutationObserver(() => { if (!window.__box14 && [...window.app.wm.windows.values()].some((x) => x._openSpec && x._openSpec.convId === '${ugid}' && x.content.querySelector('.chan-group-composer'))) window.__box14 = ++window.__seq14; }).observe(document.body, { childList: true, subtree: true });
+    window.app.ws.onGlobal((m) => { if (!window.__bc14 && m && m.type === 'channel-groups-updated' && Array.isArray(m.groups) && m.groups.some((g) => g.id === '${ugid}' && (g.members || []).some((x) => x.member === '${BETA.cid}' && x.notify === 'mention'))) window.__bc14 = ++window.__seq14; });
+    return 1; })()`;
+  const until14 = async (pg, pred, ms = 20000) => { let v = null; for (const end = Date.now() + ms; Date.now() < end;) { try { v = await pg.evaljs(ST); } catch { v = null; } if (v && pred(v)) return v; await sleep(250); } return markTimedOut(v, ms, 'until14 (the unread group window)'); };
+  // the kit's shots folder (tb … --heavy-own … --shots sets VS_UI_SHOTS_DIR; VS_SHOTS_DIR by hand), this scene's own subfolder
+  const shots = process.env.VS_UI_SHOTS_DIR || process.env.VS_SHOTS_DIR || '';
+  const shotDir = shots ? path.join(shots, 'channels-groups-unread') : '';
+  // a picture of the page AS DRAWN: the page brought to the front (a background tab keeps its first frame — the splash), and the
+  // splash gone (a FACT: #loading-screen removed by the client) before the capture; a splash that never goes is said, never hidden
+  const shoot = async (pg, name) => {
+    if (!shotDir) return;
+    fs.mkdirSync(shotDir, { recursive: true });
+    try { await pg.cdp('Page.bringToFront'); } catch {}
+    let gone = false; for (const end = Date.now() + 5000; Date.now() < end && !gone;) { try { gone = await pg.evaljs(`!document.getElementById('loading-screen')`); } catch { gone = false; } if (!gone) await sleep(100); }
+    if (!gone) markTimedOut({ splash: 'still there' }, 5000, `shoot ${name} (the splash gone)`);
+    if (!(await front(pg))) markTimedOut({ window: 'not found' }, 0, `shoot ${name} (the window in front)`);
+    const png = await pg.cdp('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(shotDir, name), Buffer.from(png.result.data, 'base64'));
+  };
+  const SAID = { en: 'The messages of this conversation could not be read just now — open it again to try once more', zh: '这个会话的消息暂时无法读取 —— 重新打开它即可重试' };
+  const page = async (lang, width, height, mobile) => {
+    const pg = await newPage();
+    try { await pg.cdp('Network.setCacheDisabled', { cacheDisabled: true }); } catch {}
+    await pg.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
+    await pg.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {}` });
+    if (!(await pg.load())) return null;
+    // the app BOOTED (its layout restored: a window opened before that is covered by the windows the layout brings back), then
+    // every older window closed — the scene's window is the one drawn (the browser suites' own staging)
+    const ready = await pg.evaljs(`Promise.race([window.app.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 20000))])`);
+    if (!ready) markTimedOut({ ready: false }, 20000, 'page (the app ready)');
+    await pg.evaljs(`(() => { for (const id of [...window.app.wm.windows.keys()]) { try { window.app.wm.closeWindow(id); } catch {} } return 1; })()`);
+    return pg;
+  };
+  // the scene's window IN FRONT: the phone's home page hidden (it boots over a window on a phone width) and the window revealed
+  const front = (pg) => pg.evaljs(`(() => { try { window.app.phoneHome?.hide?.(); } catch {} const w = [...window.app.wm.windows.values()].find((x) => x._openSpec && x._openSpec.convId === '${ugid}'); if (w) window.app.wm.revealWindow(w.id); return !!w; })()`);
+  const openIt = async (pg) => { await pg.evaljs(`(() => { window.app.openChannel('groups', '${ugid}'); return 1; })()`); await front(pg); };
+  const closeIt = (pg) => pg.evaljs(`(() => { for (const w of [...window.app.wm.windows.values()].filter((x) => x._openSpec && x._openSpec.convId === '${ugid}')) window.app.wm.closeWindow(w.id); return 1; })()`);
+  const notify = (mode) => api('POST', `/api/channel-groups/${ugid}/notify`, { member: BETA.cid, notify: mode });
+  const pill = (v) => !!(v && v.retry && v.retry.text && v.retry.radius === '999px' && v.retry.bg === 'rgba(0, 0, 0, 0)');   // the window's pill: round, no native fill
+
+  // (A) English, desktop: the failed first page — the sentence, the Retry's own pill, the bar and the box AT OPEN (before any broadcast)
+  const pA = await page('en', 1280, 900, false);
+  await pA.evaljs(ARM);
+  ok(!!file && plant(), '⑭ PLANT: the group\'s log made unreadable on the scratch hub\'s own disk (mode 000 — said as a plant)');
+  await openIt(pA);
+  const a0 = await until14(pA, (v) => v.said && v.box && v.bar);
+  ok(a0 && a0.said === SAID.en && a0.retry && a0.retry.text === 'Retry' && pill(a0) && a0.rows.length === 0 && !a0.empty && a0.box && a0.bar === 'unread lane' && a0.seq.box > 0 && a0.seq.bc === 0,
+    '⑭ en: the first page that could not be read says so, its Retry is the window\'s own pill, and the bar and the box to write in stand AT OPEN (before any broadcast) — never «No messages yet.», no message drawn', JSON.stringify(a0));
+  await shoot(pA, 'unread-first-page-en-1280.png');
+  // r7493 MUST 2: what a person typed under the failed page STANDS through a re-read the person did not ask for (and through the Retry)
+  const DRAFT = 'a draft the person is typing';
+  await pA.evaljs(`(() => { const w = [...window.app.wm.windows.values()].find((x) => x._openSpec && x._openSpec.convId === '${ugid}'); const ta = w.content.querySelector('.chan-group-composer textarea'); ta.focus(); ta.value = ${JSON.stringify(DRAFT)}; ta.dispatchEvent(new Event('input', { bubbles: true })); const b = w.content.querySelector('.chanwin-list .chanwin-retry'); b.__old14 = 1; b.click(); return 1; })()`);
+  const aR = await until14(pA, (v) => v.said && v.retry && !v.retry.old);   // a NEW Retry: the re-read ran and failed again (a fact)
+  ok(aR && aR.said === SAID.en && aR.typed === DRAFT && aR.box, '⑭ r7493 MUST 2: the Retry re-reads (the log still unreadable: the sentence again) and what the person typed STANDS in the box', JSON.stringify(aR));
+  await shoot(pA, 'unread-retried-draft-kept-en-1280.png');
+  // (B) a broadcast after the failure (beta's notify mode set — groups.json only, the log untouched): nothing drawn under the sentence
+  const nb = await notify('mention');
+  const a1 = await until14(pA, (v) => v.seq.bc > 0);
+  ok(nb.status === 200 && a1 && a1.seq.bc > 0 && a1.said === SAID.en && a1.rows.length === 0 && a1.box && a1.bar === 'unread lane' && a1.seq.box < a1.seq.bc,
+    '⑭ a broadcast after the failure draws NOTHING under the sentence; the box stood before it (the order of the two facts)', JSON.stringify({ nb: nb.status, a1 }));
+  await shoot(pA, 'unread-after-broadcast-en-1280.png');
+  // (C) the log readable again: the next message's broadcast asks the first page again — it lands
+  unplant();
+  const p1 = await api('POST', '/api/agent/msg/send', { to: ugid, text: 'readable again' }, { Authorization: 'Bearer ' + AGENTS[0].token });
+  const a2 = await until14(pA, (v) => !v.said && v.rows.includes('readable again'));
+  ok(p1.status === 200 && a2 && !a2.said && a2.rows.includes('the first words of the unread lane') && a2.rows.includes('readable again') && a2.box && a2.typed === DRAFT,
+    '⑭ the log readable again: the next message asks the first page again and it LANDS — the sentence gone, both messages drawn, the typed draft still in the box', JSON.stringify(a2));
+  await shoot(pA, 'unread-landed-en-1280.png');
+  await closeIt(pA);
+  await notify('next-turn');
+
+  // (D) the failed first page in Chinese (desktop) and at a phone's width (English, Chinese): its words, its pill, the box at open
+  for (const [lang, width, height, mobile] of [['zh', 1280, 900, false], ['en', 390, 844, true], ['zh', 390, 844, true]]) {
+    const pg = await page(lang, width, height, mobile);
+    ok(!!pg && plant(), `⑭ ${lang} ${width}: PLANT again (mode 000)`);
+    await openIt(pg);
+    const v = await until14(pg, (x) => x.said && x.box && x.bar);
+    ok(v && v.said === SAID[lang] && pill(v) && v.rows.length === 0 && v.box && !!v.bar, `⑭ ${lang} ${width}: «${SAID[lang]}», the Retry's own pill, the bar and the box at open`, JSON.stringify(v));
+    await shoot(pg, `unread-first-page-${lang}-${width}.png`);
+    await closeIt(pg); unplant();
+  }
+
+  // RED: a client whose list ask is CUT (the bundle rebuilt from a copy of the window without it) draws the box only at the next broadcast
+  const CW = path.join(wt, 'src/lib/channel-window.js'), cw0 = fs.readFileSync(CW, 'utf8');
+  const ASK = "      else knowGroup();   // r7492: the group not known yet — ONE ask of the list route names it\n";
+  const BUILD = 'npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css';
+  ok(cw0.split(ASK).length === 2, '⑭ RED CONTROL setup: the list ask stands once in the window');
+  if (cw0.split(ASK).length === 2) {
+    try {
+      fs.writeFileSync(CW, cw0.replace(ASK, ''));
+      execSync(BUILD, { cwd: wt, stdio: 'ignore' });
+      const pr = await page('en', 1280, 900, false);
+      await pr.evaljs(ARM);
+      ok(!!pr && plant(), '⑭ RED CONTROL: PLANT again (mode 000)');
+      await openIt(pr);
+      await until14(pr, (x) => !!x.said);
+      await notify('mention');
+      const r1 = await until14(pr, (x) => x.seq.bc > 0 && x.box);
+      ok(r1 && r1.said === SAID.en && r1.seq.bc > 0 && r1.box && r1.seq.box > r1.seq.bc, '⑭ RED CONTROL (the list ask cut): the box appears only AFTER the next broadcast — the leg above would be RED', JSON.stringify(r1));
+      await closeIt(pr); unplant(); await notify('next-turn');
+    } finally {
+      fs.writeFileSync(CW, cw0);
+      execSync(BUILD, { cwd: wt, stdio: 'ignore' });
+    }
+  }
+}
+
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);
