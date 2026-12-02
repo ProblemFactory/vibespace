@@ -126,7 +126,7 @@ try {
 
   console.log('① ② the row and the window — English');
   await openPage('en');
-  const EN = `Not stopped: pid ${PID} on ${MACHINE} may still be running this conversation — on ${MACHINE}, «ps -o args= -p ${PID}» shows what it is, and if it is this conversation's agent CLI, «kill ${PID}» ends it. Then press Resume again.`;
+  const EN = `Not stopped: pid ${PID} on ${MACHINE} may still be running this conversation — on ${MACHINE}, «ps -p ${PID} -o args» shows what it is, and if it is this conversation's agent CLI, «kill ${PID}» ends it. Then press Resume again.`;
   const EN_RE = new RegExp('^' + EN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const en = await scene('en', String(EN_RE));
   check('① the ROW of a conversation that may still run: its card says the mark\'s sentence (the machine, the pid, what to run there, then «press Resume again»)', en.row === true && en.rowText === EN, { rowText: en.rowText, shown: en.shown });
@@ -135,7 +135,7 @@ try {
 
   console.log('③ the same in Chinese');
   await openPage('zh');
-  const ZH = `未停止：${MACHINE} 上的进程 ${PID} 可能仍在运行这个对话——在 ${MACHINE} 上，«ps -o args= -p ${PID}» 会显示它是什么；如果它是这个对话的智能体 CLI，«kill ${PID}» 会结束它。然后再按“恢复”。`;
+  const ZH = `未停止：${MACHINE} 上的进程 ${PID} 可能仍在运行这个对话——在 ${MACHINE} 上，«ps -p ${PID} -o args» 会显示它是什么；如果它是这个对话的智能体 CLI，«kill ${PID}» 会结束它。然后再按“恢复”。`;
   const ZH_RE = new RegExp('^' + ZH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const zh = await scene('zh', String(ZH_RE));
   check('③ 中文: the row and the window say «未停止：…然后再按“恢复”。»', zh.row === true && zh.rowText === ZH && zh.pressed && zh.opened && !!zh.note && zh.note.text.startsWith(ZH), { rowText: zh.rowText, note: zh.note, shown: zh.shown });

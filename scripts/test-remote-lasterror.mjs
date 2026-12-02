@@ -8,7 +8,7 @@
 // transport prints the keeper's _remote_mayrun sentinel and ends as the keeper's attach does (4); the wrapper never attaches again
 // (the transport ran ONCE), records no exit code of the CLI, keeps the state in its final meta and ends (0). RED: a copy of each
 // wrapper without its may-run end reconnects (the transport runs again).
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import { spawn } from 'child_process';
 import fs from 'fs';
 import os from 'os';
@@ -71,9 +71,9 @@ const M = mutantCopies('mayrun-wrappers', REPO);
 const cwSrc = fs.readFileSync(path.join(REPO, 'data/bin/chat-wrapper.js'), 'utf8'), xwSrc = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
 const END = '    if (OFFSET_MODE && remoteExited === null && remoteMayRun && !shuttingDown) { endMayRun(); return; }\n';
 const XEND = "  if (msg.type === '_remote_mayrun') {";
-if (cwSrc.split(END).length !== 3 || xwSrc.split(XEND).length !== 2) { failed++; console.error(`  ✗ ANCHOR: the may-run end (chat-wrapper ×${cwSrc.split(END).length - 1}, codex ×${xwSrc.split(XEND).length - 1}) — the RED copies are not the controls they say`); }
 const [cw, xw, cwR, xwR] = await Promise.all([runWrapper('data/bin/chat-wrapper.js', 'cw'), runWrapper('data/bin/codex-chat-wrapper.js', 'xw'),
-  runWrapper(M.write('data/bin/chat-wrapper.js', cwSrc.split(END).join(''), 'no-mayrun-end'), 'cw-red'), runWrapper(M.write('data/bin/codex-chat-wrapper.js', xwSrc.replace(XEND, '  if (false) {'), 'no-mayrun-end'), 'xw-red')]);
+  runWrapper(M.write('data/bin/chat-wrapper.js', anchored(cwSrc, END, '', 'chat-wrapper without its may-run end', { count: 2 }), 'no-mayrun-end'), 'cw-red'),
+  runWrapper(M.write('data/bin/codex-chat-wrapper.js', anchored(xwSrc, XEND, '  if (false) {', 'codex wrapper that does not read the sentinel'), 'no-mayrun-end'), 'xw-red')]);   // anchored(): a gone or doubled anchor THROWS by name
 const mark = (m) => m.remote?.state === 'may-run' && m.remote?.pid === 4242 && m.remote?.why === 'no-birth' && m.childExitCode === null;
 check('chat wrapper: on the may-run sentinel it ends (0) after ONE transport run — never attaching again', cw.code === 0 && cw.runs === 1, JSON.stringify({ code: cw.code, runs: cw.runs }));
 check('chat wrapper: its final meta keeps remote.state may-run (pid 4242, no-birth) and no exit code of the CLI', mark(cw.meta), JSON.stringify({ remote: cw.meta.remote, childExitCode: cw.meta.childExitCode }));

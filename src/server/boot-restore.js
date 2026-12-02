@@ -800,14 +800,18 @@ async function markAfterErrorStart(key, on = true) {
 async function keepEnded(sockFile, meta, endedBy, endFacts = null) {
   const id = resumeIdOf(meta);
   if (!sockFile || !id) return null;
-  const kept = endedRecordOf(meta, endedBy, endFacts);
+  return landKept(sockFile, endedRecordOf(meta, endedBy, endFacts), id, `[end] ${sockFile}: its ended record`);
+}
+/** THE ONE LANDING of a record kept at an END — a person's Terminate or an agent's admitted end (keepEnded), and the may-run end
+ *  (keepMayRun, B-0bd4 U2). `said` names the record in its journal line. → the record, or null */
+async function landKept(sockFile, kept, id, said) {
   const file = keptFile(sockFile);
   // B-574d (the family's ruling (b)): made ONCE at an END — a person's Terminate or an agent's admitted end, one conversation at a
   // time: THE STORE WRITER, the record AWAITED to its DURABLE landing (synced on the writer's thread; the release's was unsynced). A
   // record that did not land is said and dropped — kept nothing (a write of it still in flight is removed again once it lands)
   let why = null, landed = false;
   try { landed = (await keepCopy(file, kept, (w) => { why = w; }).durable(file)) === true; } catch (e) { why = e.message; }
-  if (!landed) { try { storeWriter().forget(file); } catch { } console.warn(`[end] ${sockFile}: its ended record could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
+  if (!landed) { try { storeWriter().forget(file); } catch { } console.warn(`${said} could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
   keepStopped(sockFile, kept, id);
   return kept;
 }
@@ -817,12 +821,8 @@ async function keepEnded(sockFile, meta, endedBy, endFacts = null) {
 async function keepMayRun(sockFile, meta, mark) {
   const id = resumeIdOf(meta);
   if (!sockFile || !id) { console.warn(`[may-run] ${sockFile || '?'}: no conversation id in its record — its mark is said in the log only (pid ${mark && mark.pid})`); return null; }
-  const kept = mayRunRecordOf(meta, mark), file = keptFile(sockFile);
-  let why = null, landed = false;
-  try { landed = (await keepCopy(file, kept, (w) => { why = w; }).durable(file)) === true; } catch (e) { why = e.message; }
-  if (!landed) { try { storeWriter().forget(file); } catch { } console.warn(`[may-run] ${sockFile}: its record could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
-  keepStopped(sockFile, kept, id);
-  console.log(`[may-run] ${sockFile}: kept STOPPED — pid ${kept.mayRun.pid} on ${kept.mayRun.machine || 'its machine'} may still run (${kept.mayRun.why}); nothing signalled`);
+  const kept = await landKept(sockFile, mayRunRecordOf(meta, mark), id, `[may-run] ${sockFile}: its record`);
+  if (kept) console.log(`[may-run] ${sockFile}: kept STOPPED — pid ${kept.mayRun.pid} on ${kept.mayRun.machine || 'its machine'} may still run (${kept.mayRun.why}); nothing signalled`);
   return kept;
 }
 /**

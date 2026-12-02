@@ -175,7 +175,7 @@ const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 // the words ask the person to look before ending it — never «end it» of a pid that may be a stranger's
 // B-0bd4 U2 (主开发 r7640 (1)): the refusal TEACHES THE WAY — the machine, the pid, what a person runs there to see it and end it, then
 // «press Resume again» (the may-run row says the same tail: src/lib/stopped-why.js)
-const SWEEP_BLOCK_KEY = i18nKey("Not resumed: pid {pid} on {machine} may still be writing this conversation — on {machine}, «ps -o args= -p {pid}» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again.");
+const SWEEP_BLOCK_KEY = i18nKey("Not resumed: pid {pid} on {machine} may still be writing this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again.");
 function sweepBlock(r, machine) {
   const pid = (r && (r.unproven || [])[0]) || ((r && r.refused) || []).find((x) => x.why === 'unknown')?.pid;
   if (!pid) return null;

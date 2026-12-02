@@ -340,9 +340,11 @@ async function settleRecordedServe(rec) {
   // was written for: signalled only while that start names it now. Another process holding the pid ⇒ not ours (cleared, never
   // signalled); a record with no start (an older op wrote it) or a start not read now ⇒ NOT STOPPED, refused by name, the record kept
   const bv = rec.start ? tokenVerdict(pid, String(rec.start), String(rec.bootId || '')) : null;
+  // its words teach the way (r7640 (1)); the two commands are joined as words, never a shell line of this file
+  const wayOutOf = (p) => 'On this machine, «ps -p ' + p + ' -o args» shows what it is, and if it is that serve, «kill ' + p + '» ends it. Then ask again.';
   if (bv === 'pid-recycled') { deleteRecord(); return 'clear'; }
   if (bv !== 'same') {
-    throw new Error(`not stopped: the recorded \`opencode serve\` (pid ${pid}, port ${rec.port}) is alive but unresponsive, and ${rec.start ? 'its recorded start could not be read now' : 'its record holds no start (an older VibeSpace wrote it)'} — VibeSpace never signals a process it cannot prove is that serve, and never starts a second one beside it. On this machine, «ps -o args= -p ${pid}» shows what it is, and if it is that serve, «kill ${pid}» ends it. Then ask again.`);
+    throw new Error(`not stopped: the recorded \`opencode serve\` (pid ${pid}, port ${rec.port}) is alive but unresponsive, and ${rec.start ? 'its recorded start could not be read now' : 'its record holds no start (an older VibeSpace wrote it)'} — VibeSpace never signals a process it cannot prove is that serve, and never starts a second one beside it. ${wayOutOf(pid)}`);
   }
   try { process.kill(pid, 'SIGTERM'); } catch { }
   if (!(await waitForExit(pid, RECORD_KILL_WAIT_MS))) {

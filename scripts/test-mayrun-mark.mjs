@@ -190,21 +190,21 @@ console.log('⑤ the words agree: the stopped row and the refused Resume');
   const SW = await import(pathToFileURL(path.join(REPO, 'src/lib/stopped-why.js')).href);
   const rowWords = SW.stoppedWhyText('may-run', { mayRun: { pid: PID, why: 'no-birth', machine: MACHINE } });
   const block = WS.sweepBlock({ unproven: [String(PID)], refused: [] }, MACHINE);
-  const SAME = `pid ${PID} on ${MACHINE} may still be`, WAY = `on ${MACHINE}, «ps -o args= -p ${PID}» shows what it is, and if it is this conversation's agent CLI, «kill ${PID}» ends it. Then press Resume again.`;
+  const SAME = `pid ${PID} on ${MACHINE} may still be`, WAY = `on ${MACHINE}, «ps -p ${PID} -o args» shows what it is, and if it is this conversation's agent CLI, «kill ${PID}» ends it. Then press Resume again.`;
   ok(rowWords.startsWith('Not stopped: ') && rowWords.includes(SAME) && rowWords.endsWith(WAY) && !!block && block.message.startsWith('Not resumed: ') && block.message.includes(SAME) && block.message.endsWith(WAY),
     `⑤ en: the row and the refused Resume TEACH THE WAY in one tail — the machine, the pid, what to run there, then «press Resume again»`, { rowWords, block: block && block.message });
   const noPid = SW.stoppedWhyText('may-run', { host: 'box-1' });
   ok(noPid.includes('may still be running on box-1 — on box-1, find it among its processes') && noPid.endsWith('Then press Resume again.') && SW.stoppedWhyText('may-run', null).includes('its machine'), '⑤ no pid in the record: the sentence names the machine (or «its machine»), how to find it there, then «press Resume again»', noPid);
   const zh = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default;
   const ja = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
-  const ROW_KEY = "Not stopped: pid {pid} on {machine} may still be running this conversation — on {machine}, «ps -o args= -p {pid}» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again.";
+  const ROW_KEY = "Not stopped: pid {pid} on {machine} may still be running this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again.";
   const KEYS = [ROW_KEY, WS.SWEEP_BLOCK_KEY, "Not stopped: this conversation's agent CLI may still be running on {machine} — on {machine}, find it among its processes (for example with «ps -ef») and end it there. Then press Resume again.",
     "Not stopped: this conversation's agent CLI may still be running on its machine — find it there among its processes (for example with «ps -ef») and end it. Then press Resume again.", 'not stopped — may still run there', 'its machine',
     'it was not stopped: its agent CLI may still be running on its machine — end it there, then resume it'];
   const missing = KEYS.flatMap((k) => [zh[k] ? null : `zh: ${k.slice(0, 40)}`, ja[k] ? null : `ja: ${k.slice(0, 40)}`]).filter(Boolean);
   ok(missing.length === 0, `⑤ zh / ja hold every key of the mark (${KEYS.length})`, missing);
-  const ZH_WAY = '——在 {machine} 上，«ps -o args= -p {pid}» 会显示它是什么；如果它是这个对话的智能体 CLI，«kill {pid}» 会结束它。然后再按“恢复”。';
-  const JA_WAY = ' — {machine} で «ps -o args= -p {pid}» を実行すると正体がわかります。この会話のエージェント CLI なら «kill {pid}» で終了します。その後、もう一度「再開」を押してください。';
+  const ZH_WAY = '——在 {machine} 上，«ps -p {pid} -o args» 会显示它是什么；如果它是这个对话的智能体 CLI，«kill {pid}» 会结束它。然后再按“恢复”。';
+  const JA_WAY = ' — {machine} で «ps -p {pid} -o args» を実行すると正体がわかります。この会話のエージェント CLI なら «kill {pid}» で終了します。その後、もう一度「再開」を押してください。';
   ok(zh[ROW_KEY].includes('{machine} 上的进程 {pid} 可能仍在') && zh[ROW_KEY].endsWith(ZH_WAY) && zh[WS.SWEEP_BLOCK_KEY].endsWith(ZH_WAY)
     && ja[ROW_KEY].includes('{machine} の pid {pid} がまだこの会話を') && ja[ROW_KEY].endsWith(JA_WAY) && ja[WS.SWEEP_BLOCK_KEY].endsWith(JA_WAY),
     '⑤ zh / ja: the row and the refused Resume teach the way in the same words');

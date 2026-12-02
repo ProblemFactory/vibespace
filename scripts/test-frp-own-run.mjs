@@ -170,7 +170,7 @@ try {
     return { alive: alive(pid), code, held: !!st.heldElsewhere, running: !!st.running };
   };
   const fr = await freshOver(FRP, 'fresh');
-  const RELFRESH = MC.load('src/plugins/frp.js', anchored(SRC, '  if (!run || !run.pid) return !!legacy;\n', '  if (!run || !run.pid) return true;\n', 'B-1217 the release\'s reading of no recorded run'), 'rel-fresh');
+  const RELFRESH = MC.load('src/plugins/frp.js', anchored(SRC, '  if (!pid || !run || !run.pid || run.pid !== pid) return false;\n', '  if (!pid) return false;\n  if (!run || !run.pid) return true;\n  if (run.pid !== pid) return false;\n', 'B-1217 the release\'s reading of no recorded run'), 'rel-fresh');   // B-0bd4 U2: its anchor moved with the line
   const frR = await freshOver(RELFRESH, 'fresh-red');
   ok(fr.alive && fr.code === 'relay_held_elsewhere' && fr.held && !fr.running && !frR.alive,
     `④ a FRESH instance (no run of its own) over another instance's client: a settings change and a Stop never touch it (it lives: ${fr.alive}); the Stop refused by name (${fr.code}); the status «held elsewhere» (${fr.held}), not «running» (${fr.running}) — RED «no recorded run» read as its own (the release): the other instance's client ended (${!frR.alive})`, { fr, frR });

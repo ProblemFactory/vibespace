@@ -435,7 +435,7 @@ http.createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(J
     ok('⑤ a silent recorded serve whose record holds NO BIRTH is NEVER signalled (B-0bd4 U2 H): nothing started, the record kept',
       r.ok === false && h.signalled() === false && alive(h.pid) === true && spawns(home).length === 0 && !!rec && rec.pid === h.pid, { r, rec });
     ok('…its refusal says «not stopped», names the pid and the port, and TEACHES THE WAY (what to run there to see it and end it, then ask again)',
-      e.includes('not stopped: the recorded') && e.includes(`pid ${h.pid}, port ${sock.port}`) && e.includes('its record holds no start') && e.includes(`«ps -o args= -p ${h.pid}»`) && e.includes(`«kill ${h.pid}» ends it. Then ask again.`), e);
+      e.includes('not stopped: the recorded') && e.includes(`pid ${h.pid}, port ${sock.port}`) && e.includes('its record holds no start') && e.includes(`«ps -p ${h.pid} -o args»`) && e.includes(`«kill ${h.pid}» ends it. Then ask again.`), e);
     if (!relSettle) ok('RED: the release\'s settle copy can be built (its anchor stands)', false);
     else {
       const home2 = mkHome(); const sock2 = await socket();
