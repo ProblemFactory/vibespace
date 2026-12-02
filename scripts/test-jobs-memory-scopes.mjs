@@ -1176,14 +1176,20 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
     const dir = scratch(), termF = path.join(dir, 'member.term'), pidF = path.join(dir, 'member.pid'), go = path.join(dir, 'end');
     const placedF = path.join(dir, 'placed.unread');
     if (placeUnread) fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), anchored(WRAPPER_SRC, LOOK_AT, `  const look = (e, r, second) => {\n    const v = (() => { try { return Number(fs.readFileSync(${JSON.stringify(placedF)}, 'utf8')) === Number(e); } catch { return false; } })() ? { unread: 'exec' } : envOf('/proc', e, r);`, 'r5663: the drain scan meets a placed unreadable process'));
-    const MEMBER = `sh -c 'echo $$ > ${pidF}; trap "date +%s%N > ${termF}; exit 0" TERM; while :; do sleep 0.1; done' &`;
+    // 主开发 r7920 (the train's hosted first-try red, placed by reading): the member's mark was written by `date`, a CHILD its trap forks
+    // after the stop — a new process of the group that the drain rightly gives its first SIGTERM («what our SIGTERM reaches only now
+    // hears it now»), so the mark could die unwritten while the member, which DID hear, ended cleanly («heard false, gone in 298 ms»).
+    // Now: the trap is set BEFORE the pid is written (a pid read means the handler stands), its mark is the shell's BUILTIN echo (no
+    // child, nothing a drain reaches), and the time heard is the mark file's own write time, read after the member's exit
+    const MEMBER = `sh -c 'trap "echo heard > ${termF}; exit 0" TERM; echo $$ > ${pidF}; while :; do sleep 0.1; done' &`;
     // round 11: the job ends ON THE LEG'S WORD, after its intent (it ended at 0.5 s on its own: the runner's load wrote the intent
     // after that end — the member SIGTERMed by the end's drain −260 ms «after» the intent, stopBy null: red)
     const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 2000 } });
     // (race: the intent near the job's own end at 0.5 s, the order NOT the leg's — the record names one of two outcomes)
     const j = E.jobs.get(E.create({ kind: 'task', name: `who-${how}`, cmd: { argv: ['sh', '-c', `${MEMBER} echo ready; ${how === 'alone' ? 'exec sleep 30' : how === 'race' ? 'sleep 0.5' : `while [ ! -e ${go} ]; do sleep 0.02; done`}`] }, memoryMb: 1024, owner }, caller).job.id);
-    await until(() => ready(j) && fs.existsSync(pidF), 30000, 10);
-    const member = Number(fs.readFileSync(pidF, 'utf8')), st = E._readStamp(j);
+    const pidOf = () => { try { const t = fs.readFileSync(pidF, 'utf8'); return /^\d+\s*$/.test(t) ? Number(t) : 0; } catch { return 0; } };
+    const formed = await until(() => ready(j) && pidOf() > 0, 30000, 10);   // FORMED: the member stands with its trap set
+    const member = pidOf(), st = E._readStamp(j);
     // the placed neighbour: started AFTER the wrapper (its start ≥ the stamp's), its own group — what the scan reads env by env
     const neighbour = placeUnread ? spawn('sleep', ['30'], { detached: true, stdio: 'ignore' }) : null;
     if (neighbour) { neighbour.unref(); fs.writeFileSync(placedF, String(neighbour.pid)); }
@@ -1193,18 +1199,20 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
     let goneAt = 0;
     await until(() => { if (!alive(member)) { goneAt = Date.now(); return true; } return false; }, 30000, 5); // hang guards, never a verdict
     await until(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 30000, 10);
-    const termAt = (() => { try { return Math.round(Number(fs.readFileSync(termF, 'utf8').trim()) / 1e6); } catch { return 0; } })();
+    const termAt = (() => { try { return fs.readFileSync(termF, 'utf8').trim() === 'heard' ? Math.round(fs.statSync(termF).mtimeMs) : 0; } catch { return 0; } })();   // the mark's own write time, read after the exit
     const logText = fs.readFileSync(lastRun(j).log, 'utf8'), ex = readJson(exitOf(j)) || {}, said = (logText.match(/\[job-wrapper\] stop: [^\n]*/) || [''])[0];
     const saids = logText.match(/\[job-wrapper\] stop: [^\n]*/g) || [];   // r5663: EVERY stop line, in order (the race's judge reads them all)
     if (neighbour) { try { process.kill(neighbour.pid, 'SIGKILL'); } catch { } }
     try { process.kill(member, 'SIGKILL'); } catch { } if (E._verifyAlive(st)) { try { process.kill(-st.pid, 'SIGKILL'); } catch { } }
     stopEngine(E);
-    return { how, heard: termAt > 0, heardIn: termAt ? termAt - t0 : -1, goneIn: goneAt ? goneAt - t0 : -1, stopBy: ex.stopBy || null, left: ex.left || null, forced: ex.forced || null, said, saids, code: ex.code };
+    return { how, placed: placeUnread, formed, heard: termAt > 0, heardIn: termAt ? termAt - t0 : -1, goneIn: goneAt ? goneAt - t0 : -1, stopBy: ex.stopBy || null, left: ex.left || null, forced: ex.forced || null, said, saids, code: ex.code };
   };
   const [A, I, R, P] = await Promise.all([one('alone'), one('intent'), one('race'), one('race', { placeUnread: true })]);
-  ok(A.heardIn >= 0 && A.goneIn >= 0 && A.stopBy === 'signal' && !A.forced && !(A.left && A.left.force) && /\(a signal to the wrapper alone — the wrapper signals its group\)$/.test(A.said),
+  // r7920: A SCENE THAT DID NOT FORM SAYS SO, as its own line — never a verdict over a member that never stood with its trap set
+  for (const x of [A, I, R, P]) if (!x.formed) ok(false, `NOT FORMED — the ${x.how}${x.placed ? ' (placed)' : ''} scene: its member never stood with its trap set (no pid in its file in 30 s) — nothing of it is judged`, x);
+  if (A.formed) ok(A.heardIn >= 0 && A.goneIn >= 0 && A.stopBy === 'signal' && !A.forced && !(A.left && A.left.force) && /\(a signal to the wrapper alone — the wrapper signals its group\)$/.test(A.said),
     `the wrapper signalled alone: its helper heard SIGTERM (${A.heardIn} ms after) and ended cleanly — «${A.said}», stopBy ${A.stopBy}, nothing by force (e7147b71: no SIGTERM ever, killed at the grace — «… after its SIGTERM — killed»)`, A);
-  ok(I.heardIn >= 0 && I.stopBy === 'intent' && !I.forced && !(I.left && I.left.force) && /\(the engine's stop never reached its group — the wrapper signals it; its main process had already ended\)$/.test(I.said),
+  if (I.formed) ok(I.heardIn >= 0 && I.stopBy === 'intent' && !I.forced && !(I.left && I.left.force) && /\(the engine's stop never reached its group — the wrapper signals it; its main process had already ended\)$/.test(I.said),
     `an intent with no signal after it: the wrapper delivers it — the helper heard SIGTERM ${I.heardIn} ms after the intent (the job ended on the leg's word, after it; a signal waited for ≤ 0.5 s), stopBy ${I.stopBy}; round 10: its main had ended — said, never signalled by pid (e7147b71: marked, never sent — killed at the grace)`, I);
   // round 11 (主开发): A STOP RACING THE END NAMES ONE OF TWO OUTCOMES, whichever came first — the wrapper found the intent at the
   // job's end (stopBy intent, said) or the job ended on its own first (its end's drain SIGTERMed the helper, no stop recorded);
@@ -1221,7 +1229,7 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
     return { a, b, scanWords, words: a ? 'the wrapper found the intent at the end and delivered it' : b ? 'the job ended on its own first (no stop recorded; its end drained the helper)' : 'NEITHER' };
   };
   const RO = outcomeOf(R);
-  ok((RO.a || RO.b) && R.heard && !R.forced && !(R.left && R.left.force),
+  if (R.formed) ok((RO.a || RO.b) && R.heard && !R.forced && !(R.left && R.left.force),
     `a Stop racing the job's own end names ONE of two outcomes — ${RO.words}${RO.scanWords.length ? ` (its end's scan said its own word: «${RO.scanWords[0].slice(0, 120)}»)` : ''} — the helper heard a SIGTERM, nothing by force`, R);
   // THE PLACEMENT (r5663), law 1: the plant in force is read in the product's own words — the scan said it could not read 1 process; else
   // a NAMED SKIP. Its job ends on its own (no intent written: outcome B, the hosted red's, by construction). Then the RELEASE's judge (no
@@ -1229,7 +1237,7 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
   // names the outcome, the scan's word beside it
   const PO = outcomeOf(P);
   const plantIn = PO.scanWords.some((l) => /could not read 1 process/.test(l));
-  if (!plantIn) { skip++; ok.say(`  - SKIP the placed-unread race (r5663): the plant was not in force — its scan said no «could not read 1 process» (${JSON.stringify(P.saids).slice(0, 200)})`); }
+  if (!P.formed) { /* said above, NOT FORMED */ } else if (!plantIn) { skip++; ok.say(`  - SKIP the placed-unread race (r5663): the plant was not in force — its scan said no «could not read 1 process» (${JSON.stringify(P.saids).slice(0, 200)})`); }
   else {
     const releaseB = !P.stopBy && !P.said && P.code === 0, releaseA = P.stopBy === 'intent' && INTENT_LINE.test(P.said);
     ok(!releaseA && !releaseB, `PLACED (r5663): the race's end scan met an unreadable process (in force: «${PO.scanWords[0].slice(0, 90)}») — the RELEASE's judge reads NEITHER over it (the hosted first-try red, at will)`, P);
