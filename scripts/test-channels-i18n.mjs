@@ -411,6 +411,43 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       viol.slice(0, 30).map((v) => `${v.what} ${v.where}: ${v.detail}`).join('\n    '));
   }
 
+  // ── ⑤ THE FETCH BY ITSELF's PICTURES (B-5ab4 part B unit 2, lane bl-vault; 主开发 r7403 (1) / r7430): the driver's AUTO pass —
+  // the account card paused and why, its kept line, a room's kept pictures, the tiles' finds (PLANTS, each said: unit 1's own door
+  // wrote them), a too-large file before and after a person's open, the size's row — Chinese and English, desktop and phone. Every
+  // scene must FORM; with the kit's --shots (VS_UI_SHOTS_DIR handed to this suite) its PNGs are copied there for the coordinator's look
+  {
+    const autoOut = scratch('chan-auto');
+    fs.mkdirSync(autoOut, { recursive: true });
+    const AUTO_LANGS = ['zh', 'en'], AUTO_VIEWS = ['desktop', 'mobile'];
+    console.log(`⑤ the fetch by itself's pictures (${AUTO_LANGS.join(' + ')} · ${AUTO_VIEWS.join(' + ')} · dark) → ${autoOut}`);
+    const t3 = Date.now();
+    const r3 = spawnSync(process.execPath, [path.join(repo, 'scripts/dbg-comm-surfaces.mjs')], {
+      cwd: repo, encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000,
+      env: { ...process.env, VS_UI_AUTO: 'only', VS_UI_IM: '', VS_UI_SHOTS_DIR: autoOut, VS_UI_LANGS: AUTO_LANGS.join(','), VS_UI_VIEWPORTS: AUTO_VIEWS.join(','), VS_UI_THEMES: 'dark' },
+    });
+    const log3 = (r3.stdout || '') + (r3.stderr || '');
+    fs.writeFileSync(path.join(autoOut, 'driver.log'), log3);
+    timeOf('⑤ the auto passes', log3);
+    ok(r3.status === 0, `the auto pass exited 0 in ${Math.round((Date.now() - t3) / 1000)}s (log: ${path.join(autoOut, 'driver.log')})`, r3.status === 0 ? '' : log3.split('\n').slice(-12).join('\n'));
+    let idx3 = null;
+    try { idx3 = JSON.parse(fs.readFileSync(path.join(autoOut, 'index.json'), 'utf-8')); } catch {}
+    const rows3 = (idx3 && idx3.shots) || [];
+    ok(!rows3.some((x) => x.name === 'PASS-FAILED'), 'no auto pass failed', JSON.stringify(rows3.filter((x) => x.name === 'PASS-FAILED')));
+    sayScenes('⑤ the auto passes', sceneOf(rows3));
+    const AUTO_SHOTS = ['card-paused', 'tile-kept', 'card-kept', 'tile-over-open', 'tile-over-opened', 'tile-gone', 'tile-failed', 'tile-disk', 'tile-max', 'settings-size-row'];
+    const missing = [];
+    for (const lang of AUTO_LANGS) for (const v of AUTO_VIEWS) for (const n of AUTO_SHOTS) { const f = path.join(autoOut, `auto-${lang}-${v}-${n}.png`); if (!fs.existsSync(f) || fs.statSync(f).size < 1500) missing.push(path.basename(f)); }
+    ok(missing.length === 0, `every picture the coordinator asked is taken: ${AUTO_SHOTS.length} scenes × ${AUTO_LANGS.length} languages × ${AUTO_VIEWS.length} widths`, missing.join(', '));
+    const kitShots = process.env.VS_UI_SHOTS_DIR;   // the kit's --shots folder (its pack carries PNGs only, bounded)
+    if (kitShots) {
+      const dest = path.join(kitShots, 'channels-auto');
+      fs.mkdirSync(dest, { recursive: true });
+      let n = 0;
+      for (const f of fs.readdirSync(autoOut)) if (/^auto-(zh|en)-(desktop|mobile)-[a-z-]+\.png$/.test(f)) { fs.copyFileSync(path.join(autoOut, f), path.join(dest, f)); n++; }
+      console.log(`  · ⑤ the pictures: ${n} PNG(s) copied to the kit's shots folder (channels-auto/)`);
+    }
+  }
+
   console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
   process.exit(fail ? 1 : 0);
 }

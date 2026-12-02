@@ -855,6 +855,9 @@ function latinLeaks(tag) {
 // the phone's interactive targets.
 // ════════════════════════════════════════════════════════════════════════
 const IM = String(process.env.VS_UI_IM || '').trim();
+// B-5ab4 part B UNIT 2 (lane bl-vault; 主开发 r7403 (1) / r7430): '' (default) = no fetch-by-itself pass; 'only' = THE AUTO PASS alone
+// (autoPass below: the fetch by itself's pictures — the account card, the tiles' finds, the size's row)
+const AUTO = String(process.env.VS_UI_AUTO || '').trim();
 const FACE = String(process.env.VS_UI_FACE || '').trim();
 const MIN = 60e3;
 
@@ -1241,22 +1244,153 @@ async function imPass({ lang, viewport, theme }) {
   await page.close();
 }
 
+// ── B-5ab4 part B UNIT 2 (lane bl-vault; 主开发 r7403 (1) / r7430): THE FETCH BY ITSELF's PICTURES ──
+// One pass a language × viewport (dark) on the stand-in accounts with eight synthetic rooms (VIBESPACE_CHANNELS_FAKE_CONVS). In THIS
+// base the disk floor's reader is not wired (its seam HOLDS): nothing is fetched by itself. REAL, by the product's own roads: the card's
+// «paused» line (the stand-in sync stored the rooms, their files were handed to the fetch by itself, the floor unread), the kept line
+// (a room's pictures drawn on open and kept), the size's row (Settings at its row; the size set to 50 MB through the settings route),
+// and a person's open (the tile's own route). The tiles' FINDS are PLANTS, each SAID as a plant in its scene: written between two boots
+// by unit 1's OWN door (the store's files.mark) with the find the worker or unit 1 would write — the stand-in states no sizes, never
+// fails a body and never runs out of disk, and its «gone» picture answers «forbidden», not «no longer served».
+const AUTO_ACCT = 'fake-poll', AUTO_MB = 1048576;
+const AUTO_PLANTS = [   // [shot name, the find, what the scene says]
+  ['tile-over-open', { over: { by: 'length', bytes: 80 * AUTO_MB, size: 50 * AUTO_MB } }, 'a file found larger than the size (80 MB over 50 MB): fetched when a person opens it'],
+  ['tile-gone', { gone: { status: 'not-found' } }, 'a file its platform no longer serves (unit 1\'s word)'],
+  ['tile-failed', { over: { by: 'failures', n: 3, tries: 0, round: 1, size: 50 * AUTO_MB, stopped: true } }, 'a file that failed three times by itself'],
+  ['tile-disk', { over: { by: 'disk', n: 0, tries: 2, received: 2 * AUTO_MB, size: 50 * AUTO_MB, stopped: true } }, 'a file a low disk cut twice'],
+  ['tile-max', { over: { by: 'length', bytes: 300 * AUTO_MB, size: 200 * AUTO_MB } }, 'a file larger than this connection can fetch (300 MB; the open bounded at 100 MB in this base)'],
+];
+async function autoPass({ lang, viewport }) {
+  const mobile = viewport === 'mobile', theme = 'dark';
+  const tag = `auto-${lang}-${viewport}`;
+  log(`=== AUTO PASS ${tag} ===`);
+  if (srv) { srv.kill('SIGKILL'); await waitDown(); srv = null; }
+  resetData();
+  const FAKE_ROOMS = { VIBESPACE_CHANNELS_FAKE_CONVS: '8' };
+  srv = bootServer(FAKE_ROOMS); if (!(await waitServer())) throw new Error('server did not boot (AUTO)');
+  const CC = require(path.join(wt, 'src/channel-caps.js'));
+  const tr = (key, params) => L(lang, key, params);
+  const open = async () => {
+    const page = await newPage(mobile ? { width: 375, height: 667, mobile: true } : { width: 1200, height: 800, mobile: false });
+    await page.prime({ lang, theme, sidebarWidth: 260 });
+    if (!(await page.load())) throw new Error('app did not load (AUTO)');
+    await waitFor(page, `(() => { const s = document.getElementById('loading-screen'); return !s || getComputedStyle(s).display === 'none' || getComputedStyle(s).opacity === '0'; })()`, 40);
+    await sleep(300);
+    return page;
+  };
+  // THE ACCOUNT CARD (desktop: the rail panel's section; phone: the Channels window's «Accounts» part, unfolded as a person does)
+  const card = async (page) => {
+    if (!mobile) await openPanel(page);
+    else {
+      await page.evaljs(`(() => { const w = window.app.openChannels({ forceWindow: true }); return !!w; })()`);
+      await waitFor(page, `!!document.querySelector('.chan-window [data-part="accounts"]')`, 40);
+      await page.evaljs(`(() => { const p = document.querySelector('.chan-window [data-part="accounts"]'); if (p && p.classList.contains('chan-part-collapsed')) p.querySelector('.chan-part-head').click(); return 1; })()`);
+    }
+    const drawn = await waitFor(page, `!!document.querySelector('[data-chan-auto=${JSON.stringify(AUTO_ACCT)}]')`, 60);
+    await page.evaljs(`(() => { for (const e of document.querySelectorAll('[data-shot="card"]')) delete e.dataset.shot; const l = document.querySelector('[data-chan-auto=${JSON.stringify(AUTO_ACCT)}]'); const c = l && (l.closest('.chan-sec') || l.parentElement); if (c) c.dataset.shot = 'card'; return !!c; })()`);
+    return drawn;
+  };
+  const lineText = (page, attr) => page.evaljs(`(() => { const l = document.querySelector('[${attr}=${JSON.stringify(AUTO_ACCT)}]'); return l ? l.textContent.trim() : ''; })()`);
+  // ── THE FIRST LIFE: the stand-in sync stores the rooms; their files are handed to the fetch by itself; the floor is unread: PAUSED ──
+  let page = await open();
+  for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).filter((x) => /^fake-poll-room-/.test(x.id || '')).length >= 8) break; await sleep(250); }
+  const paused = (await card(page)) && (await lineText(page, 'data-chan-auto')).includes(CC.autoFetchText({ mb: 200, paused: { why: 'unread' }, waiting: null, queued: 1 }, { t: tr, vendor: '' }).trim());
+  scene(tag, 'the account card: «fetching attachments by themselves: paused — the disk\'s free space could not be read» (REAL: this base\'s floor reader is not wired, its seam holds)', paused, `the card line says «${await lineText(page, 'data-chan-auto')}»`);
+  await capture(page, tag, 'card-paused', '[data-shot="card"]', { pad: 4 });
+  // a room opened: its pictures DRAW (a person's open: unit 1 keeps each) — the card's kept line follows its tally
+  if (mobile) await closeAllWindows(page);
+  await openWin(page, AUTO_ACCT, 'fake-poll-room-1');
+  const drew = await waitFor(page, `(() => { const w = ${WIN('fake-poll-room-1')}; return !!(w && [...w.content.querySelectorAll('img')].some((i) => i.complete && i.naturalWidth > 0)); })()`, 60);
+  await sleep(800);
+  scene(tag, 'a room\'s pictures drawn on its open — each KEPT by unit 1 (REAL)', drew, 'no picture drew in the room\'s window');
+  await capture(page, tag, 'tile-kept', '[data-shot="win"]');
+  await closeAllWindows(page);
+  const keptLine = await card(page) && await waitFor(page, `!!document.querySelector('[data-chan-kept=${JSON.stringify(AUTO_ACCT)}]')`, 60);
+  scene(tag, 'the account card: its KEPT line under the paused one («Attachments kept: N files · X KB», REAL: unit 1\'s tally)', keptLine, 'no kept line on the card');
+  await capture(page, tag, 'card-kept', '[data-shot="card"]', { pad: 4 });
+  await page.close();
+  // ── THE PLANTS (between two boots): five «notes» files of the rooms, never fetched, each given a find by unit 1's OWN door ──
+  srv.kill('SIGKILL'); await waitDown(); srv = null;
+  const { createChannelStore } = require(path.join(wt, 'src/channel-store.js'));
+  const store = createChannelStore({ dir: path.join(wt, 'data/channels'), log: { log() {}, warn() {}, error() {} } });
+  const notes = [];
+  for (let n = 1; n <= 8 && notes.length < AUTO_PLANTS.length; n++) {
+    const conv = `fake-poll-room-${n}`;
+    for (const r of store.readTail(AUTO_ACCT, conv, { limit: 2000 }) || []) for (const a of (r && r.attachments) || []) if (/^notes-\d+\.txt$/.test(String(a.name || '')) && notes.length < AUTO_PLANTS.length) notes.push({ conv, r, a });
+  }
+  const planted = [];
+  for (let k = 0; k < notes.length; k++) {
+    const { conv, r, a } = notes[k];
+    const spec = { account: AUTO_ACCT, kind: AUTO_ACCT, conv, msg: String(r.vendorId), msgAt: r.at, att: String(a.id), name: a.name, mime: a.mime };
+    try { await store.files.mark(spec, { ...AUTO_PLANTS[k][1] }); planted.push({ k, conv, msg: String(r.vendorId), att: String(a.id), name: a.name }); } catch (e) { log(tag, 'plant failed', e.message); }
+  }
+  store.close && store.close();
+  srv = bootServer(FAKE_ROOMS); if (!(await waitServer())) throw new Error('server did not boot (AUTO, second life)');
+  { const r = await api('PATCH', '/api/settings', { 'channels.attachmentAutoMB': 50 }); if (r.status !== 200) log(tag, 'the size setting', 'HTTP', r.status, String(r.text || '').slice(0, 120)); }
+  page = await open();
+  for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).some((x) => x.id === 'fake-poll-room-1')) break; await sleep(250); }
+  // ── THE SECOND LIFE: each planted tile in its room's window, scrolled into view (the words the tile draws are the product's) ──
+  const OPEN_MAX = 100 * AUTO_MB;   // this base: the stand-in answers in MEMORY and no open floor is wired — keptStates bounds the open
+  const tileText = (p) => page.evaljs(`(() => { const w = ${WIN(p.conv)}; if (!w) return null; const a = [...w.content.querySelectorAll('a.chanmsg-att')].find((x) => (x.querySelector('.chanmsg-att-name') || {}).textContent === ${JSON.stringify(p.name)}); if (!a) return null; a.scrollIntoView({ block: 'center' }); return [...a.querySelectorAll('.chanmsg-att-size')].map((x) => x.textContent.trim()).join(' | '); })()`);
+  const want = (k) => (AUTO_PLANTS[k][1].gone ? tr('No longer served by its platform') : CC.overSizeText({ over: { ...AUTO_PLANTS[k][1].over, max: OPEN_MAX } }, { t: tr }));
+  for (const p of planted) {
+    const [name, , what] = AUTO_PLANTS[p.k];
+    await openWin(page, AUTO_ACCT, p.conv);
+    await waitFor(page, `(() => { const w = ${WIN(p.conv)}; return !!(w && w.content.querySelector('a.chanmsg-att')); })()`, 40);
+    await sleep(400);
+    const said = await tileText(p);
+    await sleep(250);
+    scene(tag, `A PLANT (unit 1's own door wrote the find): ${what} — the tile says «${want(p.k)}»`, !!said && said.includes(want(p.k)), `the tile says «${said}»`);
+    await capture(page, tag, name, '[data-shot="win"]');
+    if (name === 'tile-over-open') {
+      // THE PERSON's OPEN: the tile's own route (what its press asks) — the file lands, the word goes
+      const got = await page.evaljs(`fetch('/api/channels/' + encodeURIComponent(${JSON.stringify(AUTO_ACCT)}) + '/' + encodeURIComponent(${JSON.stringify(p.conv)}) + '/attachment/' + encodeURIComponent(${JSON.stringify(p.att)}) + '?msg=' + encodeURIComponent(${JSON.stringify(p.msg)})).then((r) => r.status)`);
+      await page.close(); page = await open();   // the page READ AGAIN (as a person's reload): the room's messages and their finds asked anew
+      for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).some((x) => x.id === p.conv)) break; await sleep(250); }
+      await openWin(page, AUTO_ACCT, p.conv);
+      await waitFor(page, `(() => { const w = ${WIN(p.conv)}; return !!(w && w.content.querySelector('a.chanmsg-att')); })()`, 40);
+      await sleep(400);
+      const after = await tileText(p);
+      await sleep(250);
+      scene(tag, 'the same file after a person OPENS it (REAL: its route answered, unit 1 kept it) — the word is gone', got === 200 && after !== null && !after.includes(want(p.k)), `the open answered HTTP ${got}; the tile says «${after}»`);
+      await capture(page, tag, 'tile-over-opened', '[data-shot="win"]');
+    }
+    await closeWin(page, p.conv); await sleep(200);
+  }
+  scene(tag, `five «notes» files found for the plants (${planted.length})`, planted.length === AUTO_PLANTS.length, `only ${planted.length} planted`);
+  // ── THE SIZE's ROW: Settings opened at it (its own link), the size 50 MB (set through the settings route above) ──
+  await page.evaljs(`(() => { window.app._settingsUI.open({ focusKey: 'channels.attachmentAutoMB' }); return 1; })()`);
+  const rowDrawn = await waitFor(page, `!!document.querySelector('.settings-row[data-path="channels.attachmentAutoMB"]')`, 40);
+  await page.evaljs(`(() => { const w = [...window.app.wm.windows.values()].find((x) => x.type === 'settings' || (x._openSpec && x._openSpec.action === 'openSettings')); const el = w && (w.element || w.el); if (el) el.dataset.shot = 'settings'; const r = document.querySelector('.settings-row[data-path="channels.attachmentAutoMB"]'); if (r) r.scrollIntoView({ block: 'center' }); return !!el; })()`);
+  await sleep(2600);   // the row's focus mark fades (2.4 s)
+  const rowVal = await page.evaljs(`(() => { const s = document.querySelector('.settings-row[data-path="channels.attachmentAutoMB"] select'); return s ? s.value : null; })()`);
+  scene(tag, 'the size\'s row in Settings: «Fetch attachments by themselves up to», set to 50 MB (REAL)', rowDrawn && String(rowVal) === '50', `the row drew: ${rowDrawn}; its value: ${rowVal}`);
+  await capture(page, tag, 'settings-size-row', '[data-shot="settings"]');
+  await page.close();
+}
+
 const runs = [];
 for (const theme of THEMES) for (const lang of LANGS) for (const viewport of VIEWPORTS) {
   if (theme !== 'dark' && !LIGHT_LANGS.includes(lang)) continue;
   runs.push({ lang, viewport, theme });
 }
-if (IM !== 'only') for (const r of runs) {
+if (IM !== 'only' && AUTO !== 'only') for (const r of runs) {
   const tag = `${r.lang}-${r.viewport}-${r.theme}`;
   try { await pass(r); }
   catch (e) { log(`PASS ${tag} FAILED:`, e.message); manifest.push({ tag, name: 'PASS-FAILED', error: e.message }); }
   if (r.lang !== 'en') log(tag, 'latin-only strings on screen:', latinLeaks(tag));
 }
-if (IM) for (const r of runs) {
+if (IM && AUTO !== 'only') for (const r of runs) {
   const tag = `im-${r.lang}-${r.viewport}-${r.theme}`;
   try { await imPass(r); }
   catch (e) { log(`IM PASS ${tag} FAILED:`, e.message); manifest.push({ tag, name: 'PASS-FAILED', error: e.message }); }
   if (r.lang !== 'en') log(tag, 'latin-only strings on screen:', latinLeaks(tag));
+}
+if (AUTO) for (const r of runs) {
+  if (r.theme !== 'dark') continue;   // the auto pass draws dark (a colour question is the classic passes')
+  const tag = `auto-${r.lang}-${r.viewport}`;
+  try { await autoPass(r); }
+  catch (e) { log(`AUTO PASS ${tag} FAILED:`, e.message); manifest.push({ tag, name: 'PASS-FAILED', error: e.message }); }
 }
 fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({ at: new Date().toISOString(), runs, shots: manifest }, null, 1));
 log(`${manifest.length} shots → ${OUT}`);
