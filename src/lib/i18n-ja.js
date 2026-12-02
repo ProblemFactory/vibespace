@@ -17978,4 +17978,13 @@ export default {
   "Every account of pool \"{pool}\" is at its limit — the first lifts at {time}: a start nobody pressed is not sent into it.": "プール「{pool}」のすべてのアカウントが上限です——最初に解除されるのは {time}：誰も押していない開始は送りません。",   // lane bl-accounts, B-4373 unit C: unit B's refusals keyed (主开发 r7362 / r7488)
   "Every account of pool \"{pool}\" is at its limit: a start nobody pressed is not sent into it.": "プール「{pool}」のすべてのアカウントが上限です：誰も押していない開始は送りません。",   // lane bl-accounts, B-4373 unit C: unit B's refusals keyed (主开发 r7362 / r7488)
   "{login} — {pool} → {name}": "{login} — {pool} → {name}",   // lane bl-accounts, B-4373 unit C: Billing › This run of a member-bound pool's conversation (the words are the names)
+  "Stay on this account": "このアカウントのまま",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "Marked in pool «{pool}».": "プール「{pool}」に入れました。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "Stays on {name}.": "{name} のままです。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "That pool does not keep its conversations on their own accounts — nothing was changed.": "そのプールは会話をそれぞれのアカウントに置きません——何も変更していません。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "That pool does not list this conversation's account — nothing was changed.": "そのプールにはこの会話のアカウントがありません——何も変更していません。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "The pool marks could not be read — nothing was changed.": "プールの印が読めません——何も変更していません。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "This conversation has no id yet — its pool can be set once it has started.": "この会話にはまだ ID がありません——始まってからプールを設定できます。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "A conversation on another machine has no pool here.": "別のマシンの会話には、ここでのプールはありません。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "The pool could not be set — nothing was changed.": "プールを設定できませんでした——何も変更していません。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
 };

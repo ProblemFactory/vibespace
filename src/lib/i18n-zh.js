@@ -17979,4 +17979,13 @@ export default {
   "Every account of pool \"{pool}\" is at its limit — the first lifts at {time}: a start nobody pressed is not sent into it.": "池「{pool}」的每个账号都已到上限——最早在 {time} 解除：没人按下的启动不会被送进去。",   // lane bl-accounts, B-4373 unit C: unit B's refusals keyed (主开发 r7362 / r7488)
   "Every account of pool \"{pool}\" is at its limit: a start nobody pressed is not sent into it.": "池「{pool}」的每个账号都已到上限：没人按下的启动不会被送进去。",   // lane bl-accounts, B-4373 unit C: unit B's refusals keyed (主开发 r7362 / r7488)
   "{login} — {pool} → {name}": "{login} — {pool} → {name}",   // lane bl-accounts, B-4373 unit C: Billing › This run of a member-bound pool's conversation (the words are the names)
+  "Stay on this account": "留在这个账号上",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "Marked in pool «{pool}».": "已标记在池「{pool}」中。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "Stays on {name}.": "留在 {name} 上。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "That pool does not keep its conversations on their own accounts — nothing was changed.": "那个池不会把会话留在各自的账号上——什么都没有改。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "That pool does not list this conversation's account — nothing was changed.": "那个池没有列出这个会话的账号——什么都没有改。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "The pool marks could not be read — nothing was changed.": "池标记读不出来——什么都没有改。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "This conversation has no id yet — its pool can be set once it has started.": "这个会话还没有 id——开始后才能设置它的池。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "A conversation on another machine has no pool here.": "别的机器上的会话在这里没有池。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
+  "The pool could not be set — nothing was changed.": "池设置不了——什么都没有改。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
 };

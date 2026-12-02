@@ -2,7 +2,7 @@ import { UI_ICONS } from './icons.js';
 import { escHtml, copyText, showConfirmDialog, stripCwdHostLabel, taskGroupColor, fetchJson, showToast, showContextMenu, statusListHeldWords } from './utils.js';
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): a status entry's menu + the cleared sentence
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
-import { getBackendMeta, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu, backendFeatureCaps } from './agent-meta.js';
+import { memberBound, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu, backendFeatureCaps } from './agent-meta.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
 import { loadInto, renderInto } from './permission-rules-view.js';
 import { t, tc, deviceLocale } from './i18n.js';
@@ -12,6 +12,7 @@ import { needLine, needDoorButton, settingsDoor } from './need-line.js'; // lane
 import { techFold } from './plain-words.js'; // lane ui-plain-words: the mechanics under ONE fold
 import { maskedNoteOf } from './foryou-links.js'; // lane mask-value-shape: a link a belt masked inside says so (THE note, one rule with For you)
 import { placementNote } from './pool-priority-model.js'; // 2026-09-28 (PURE)
+import { poolMarkRefusalWords } from './account-wall-words.js'; // B-4373 unit C: the Pool row's refusals (PURE)
 import { registerOpenAction } from './window-types.js';
 import { metaChanged } from '../task-delta.js'; // PURE (lane task-group-fanout): did a tasks-updated delta move anything but a log
 import { ownedJobsView } from '../job-model.js'; // B-70f9 ② (PURE): the jobs this conversation owns, attention first
@@ -351,6 +352,27 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     // THE CONVERSATION'S POOL PIN (2026-09-28): said in words — the pin holds until the member
     // cannot serve, then the pool's own rules run until it can again
     if (a && a.source === 'pooled' && s.poolPin && s.poolPin.name) row(bilSec, t('Pool pin'), escHtml(t('Pinned to {name} (automatic otherwise)', { name: s.poolPin.name })));
+    // B-4373 unit C (主开发 r7362): THE CONVERSATION's POOL — a member-bound pool's conversation (Antigravity) is put IN a pool that lists its
+    // account, or OUT («Stay on this account»: never offered a move, never moved), by the mark's person-only route; its refusals in words
+    {
+      const sbe0 = s.backend || 'claude', acctId = a && a.source === 'login-account' ? a.accountId || null : null;
+      const pools = acctId && !s.host && s.webuiId && memberBound(sbe0) ? (app._accounts?.accounts || []).filter((x) => x && x.type === 'pooled' && x.memberBound && (x.backend || 'claude') === sbe0 && (!Array.isArray(x.members) || x.members.includes(acctId))) : [];
+      if (pools.length) {
+        const pr = document.createElement('div'); pr.className = 'session-detail-row';
+        pr.innerHTML = `<span class="session-detail-label">${escHtml(t('Pool'))}</span>`;
+        const sel = document.createElement('select'); sel.className = 'session-config-select'; sel.style.flex = '1';
+        const cur = (a && a.poolId) || '';
+        for (const p of pools) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name || p.id; if (p.id === cur) o.selected = true; sel.appendChild(o); }
+        const stay = document.createElement('option'); stay.value = ''; stay.textContent = t('Stay on this account'); if (!cur) stay.selected = true; sel.appendChild(stay);
+        sel.onchange = async () => {
+          const pool = sel.value || null;
+          let r = null; try { r = await fetchJson('/api/accounts/pool-mark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: s.webuiId, pool }) }); } catch (e) { r = { ok: false, code: 'failed', error: e && e.message }; }
+          if (r && r.ok) { showToast(pool ? t('Marked in pool «{pool}».', { pool: (pools.find((p) => p.id === pool) || {}).name || pool }) : t('Stays on {name}.', { name: (a && a.name) || '' })); return; }
+          sel.value = cur; showToast(poolMarkRefusalWords(r, { t }), { type: 'error' });
+        };
+        pr.appendChild(sel); bilSec.appendChild(pr);
+      }
+    }
     // Account override for the NEXT resume
     const acctRow = document.createElement('div');
     acctRow.className = 'session-detail-row';
