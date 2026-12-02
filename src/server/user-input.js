@@ -200,12 +200,12 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
         return { ok: false, code: 'too_large', error: refusal, reason: caps?.reason === 'no-sidecar' ? 'no-sidecar' : 'old-wrapper' };   // the reason by name (batch 20 cure: only «still starting» is a wait)
       }
     }
-    const wasInFlight = requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }); // read BEFORE the flag write
     // 主开发 r7878 (d): A PERSON'S OWN NEXT TURN in a conversation a limit stopped IS the reset mark's one try where one stands that this
     // conversation may take (the engine's own answer — the same as its Continue button's): its link is placed on the marked account BEFORE
     // the words go (its process reads the link at its next request); the try is SENT when the write lands, ended unsent if it does not
     let proofTurn = null;
-    if (human && !handing && !steer && !wasInFlight && typeof onPersonTurn === 'function') { try { proofTurn = onPersonTurn(sessionId, session); } catch { proofTurn = null; } }
+    if (human && !handing && !steer && !requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }) && typeof onPersonTurn === 'function') { try { proofTurn = onPersonTurn(sessionId, session); } catch { proofTurn = null; } }
+    const wasInFlight = requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }); // read BEFORE the flag write
     session._isStreaming = true;
     session._lastSendLocal = localCommandText(text);   // B-ba09 r1282 (2): is this send itself a local command (no prompt behind it)?
     if (!wasInFlight) delete session._turnOpenSaidAt;   // lane queued-is-not-woke (the cut, D): a turn marked running with no opening record yet says «it is in a turn»
