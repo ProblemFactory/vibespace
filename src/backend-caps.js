@@ -635,8 +635,10 @@ const BACKEND_CAPS = {
   // takes no input mid-turn — so its 'steer', lane agy-harness-fixes, STOPS the running turn (a restart on
   // the same conversation, what it did stays) and runs the steered message first; 'steer-all' / run-now /
   // run-all stay false), a turn ends on agy's own `result` event (authoritative), no persona verb, no
-  // per-session worktree flag. No pool / quota probe in commit 1 (the machine login only; the
-  // `-p /usage` reading and the per-account HOME root follow). hotSwitch 'unverified' = cold.
+  // per-session worktree flag. No quota probe (the `-p /usage` reading is a person's press, the wall's and the after-turn read).
+  // ITS POOL (B-4373 unit C, 主开发 r7362 — the flip, alone): `pool: true` makes it MEMBER-BOUND by derivation (pool AND
+  // accountBound, deriveMemberBound below): a new conversation starts on one of the pool's accounts and stays there; the pool
+  // has no link, so hotSwitch 'unverified' (cold) is never asked of it.
   // peerDelivery 'rpc-queue' (lane agy-peer-wake, 2026-10-24 — the owner's `vibespace-msg send … --wake` to a live
   // Antigravity conversation said «woke 0 agents · 1 wake refused»): the wrapper always SERVED the 'peer-message' frame
   // (idle ⇒ a turn, busy ⇒ its queue); the row said stash-only and the advert said peerMessage:false. Proven by the frame
@@ -647,7 +649,7 @@ const BACKEND_CAPS = {
     // RESUME CONTINUES (the manager design's piece 4, 主开发 2026-11-17): may a resume with NOTHING sent start a turn by itself?
     // 'goal' = it continues an active goal; 'nothing' = read to start nothing. agy-wrapper.js has no goal and no continue on resume — READ, not measured
     resumeContinues: 'nothing',
-    pool: false, hotSwitch: 'unverified', hotSwitchEvidence: null, promptCache: null, imageLimits: null, planC: false, sealedOrders: false, resetCredit: false, quotaProbe: null, scopedCapsOnDemand: false, fork: false, forkAtMessage: false, review: false, renameWriteback: false, titleRecord: null,
+    pool: true, hotSwitch: 'unverified', hotSwitchEvidence: null, promptCache: null, imageLimits: null, planC: false, sealedOrders: false, resetCredit: false, quotaProbe: null, scopedCapsOnDemand: false, fork: false, forkAtMessage: false, review: false, renameWriteback: false, titleRecord: null,
     checkpoints: NO_CHECKPOINTS, // no programmatic rewind door (essay at NO_CHECKPOINTS)
     streamProtocol: 'acp-events',
     modelFacts: false,          // its server states no model facts: the chip takes the model a LIVE init names (lane fable-52-cli-321 r5)

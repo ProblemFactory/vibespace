@@ -4403,8 +4403,8 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   }
   // «MEMBER-BOUND» IS DERIVED, NEVER HAND-SET
   const BC = require(path.resolve('src/backend-caps.js'));
-  ck('unit A ⑲ member-bound is DERIVED (pool AND accountBound) for every shipped row — no shipped pool is member-bound while the caps say no pool',
-    gateOf(Object.keys(BC.BACKEND_CAPS).every((id) => BC.capsOf(id).memberBound === BC.deriveMemberBound(BC.capsOf(id)))) && BC.capsOf('antigravity').memberBound === false && BC.capsOf('codex').memberBound === false && BC.capsOf('claude').memberBound === false);
+  ck('unit A ⑲ member-bound is DERIVED (pool AND accountBound) for every shipped row — Antigravity\'s pool IS (B-4373 unit C\'s flip: its pool AND its store\'s accountBound); Codex\'s and Claude\'s are not',
+    gateOf(Object.keys(BC.BACKEND_CAPS).every((id) => BC.capsOf(id).memberBound === BC.deriveMemberBound(BC.capsOf(id)))) && BC.capsOf('antigravity').memberBound === true && BC.capsOf('codex').memberBound === false && BC.capsOf('claude').memberBound === false);
   BC.contributeCaps('mb-handset', { pool: false, accountBound: true, memberBound: true });
   ck('unit A ⑲b a row that HAND-SETS member-bound against its own pool row is derived over (false)', BC.capsOf('mb-handset').memberBound === false);
   BC.contributeCaps('mb-handset', null);
