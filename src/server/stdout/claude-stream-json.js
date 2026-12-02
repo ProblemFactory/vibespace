@@ -798,7 +798,8 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // (the REMOTE session is fine). Surfaced as a status-bar chip; the
           // attach payload carries the current value for refreshes.
           if (msg.type === '_remote_state') {
-            const rs = { state: msg.state, attempts: msg.attempts || 0, at: Date.now(), lastError: msg.lastError || null };
+            const rs = { state: msg.state, attempts: msg.attempts || 0, at: Date.now(), lastError: msg.lastError || null,
+              ...(msg.state === 'may-run' ? { pid: Number.isSafeInteger(msg.pid) && msg.pid > 0 ? msg.pid : null, why: msg.why === 'unread' ? 'unread' : 'no-birth' } : {}) };   // B-0bd4 U2: the keeper's may-run mark (r7574 (b))
             session._remoteState = msg.state === 'connected' ? null : rs;
             broadcastToSession(session, id, { type: 'remote-state', sessionId: id, ...rs });
             broadcastActiveSessions(); // card chip follows the transport state (2.219.1)

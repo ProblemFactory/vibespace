@@ -14550,6 +14550,12 @@ export default {
   "Its process ended outside VibeSpace.": "它的进程在 VibeSpace 之外结束了。",
   "Session ended — its process ended outside VibeSpace; it answered none of five reconnects.": "会话已结束——它的进程在 VibeSpace 之外结束了；五次重新连接都没有回应。",
   "{n} message(s) you sent here never reached it — send them again after Resume.": "你在这里发送的 {n} 条消息没有送达——恢复后请重新发送。",
+  "not stopped — may still run there": "未停止——可能仍在那台机器上运行",   // B-0bd4 U2 (lane bl-chat-c, r7574 (b)): the may-run mark
+  "Not stopped: this conversation's agent CLI may still be running on its machine — if it is, end it on that machine, then press Resume.": "未停止：这个对话的智能体 CLI 可能仍在它的机器上运行——如果是，请在那台机器上结束它，再按“恢复”。",
+  "Not stopped: pid {pid} on {machine} may still be running this conversation — if that pid is this conversation's agent CLI, end it on that machine, then press Resume.": "未停止：{machine} 上的进程 {pid} 可能仍在运行这个对话——如果这个进程是这个对话的智能体 CLI，请在那台机器上结束它，再按“恢复”。",
+  "Not stopped: this conversation's agent CLI may still be running on {machine} — if it is, end it on that machine, then press Resume.": "未停止：这个对话的智能体 CLI 可能仍在 {machine} 上运行——如果是，请在那台机器上结束它，再按“恢复”。",
+  "its machine": "它的机器",
+  "it was not stopped: its agent CLI may still be running on its machine — end it there, then resume it": "它没有停止：它的智能体 CLI 可能仍在它的机器上运行——请在那里结束它，再恢复它",
   "Terminated by «{name}» at {time}.": "{time} 由「{name}」终止。", // lane end-obeys-verdict (majordomo piece 3, the design's words)
   "Terminated by hand at {time}.": "{time} 手动终止。", // lane end-obeys-verdict
   "Ended mid-task by «{name}» at {time}.": "{time} 由「{name}」在任务中途结束。", // lane end-obeys-verdict: a forced end (the worker was cut)

@@ -419,6 +419,11 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       // cap) — the record-unread road's listing (never opened, Stop ends it), registered in full by itself once its read lands
       rchip.innerHTML = `<span class="chip-icon">${UI_ICONS.refresh || ''}</span><span class="chip-text">${escHtml(tr('its files are still being read'))}</span>`;   // r6695 (7): one of the page's own drawn icons
       rchip.dataset.tip = tr('This conversation keeps running. VibeSpace is still reading its files from the data folder, so it is not opened here yet; it opens by itself once its files are read. Stop ends it.');
+    } else if (s.remoteState === 'may-run') {
+      // B-0bd4 U2 (主开发 r7574 (b)): the keeper could not prove the CLI's process on its machine — it may still run there; the wrapper
+      // is ending (never «host unreachable», never running): the stopped row says it whole once its record is kept
+      rchip.innerHTML = `<span class="chip-icon">${UI_ICONS.alert || ''}</span><span class="chip-text">${escHtml(tr('not stopped — may still run there'))}</span>`;
+      rchip.dataset.tip = tr("Not stopped: this conversation's agent CLI may still be running on its machine — if it is, end it on that machine, then press Resume.");
     } else if (s.remoteState === 'record-unread') {
       // r3245 (1): a live conversation whose record could not be read at the hub's start — LISTED by its socket's name, never opened
       // here (its attach is refused by name, its words saying why); Stop ends it (r3749: words of its own, the record's, not «status»)

@@ -125,6 +125,21 @@ const STOP_ENDED = 'ended';
 // conversation the vendor answered NOT_FOUND, its CLI exiting 3 a second later) keeps a record of its own — the wake road reads it
 // (src/delivery-wake.js endedHow): ONE start by a waiting delivery, never a second before a turn of it ended well (`afterError.count`)
 const STOP_EXITED_AFTER_ERROR = 'exited-after-error';
+// B-0bd4 U2 (主开发 r7574 (b)): THE MAY-RUN MARK — a conversation whose CLI MAY still run on its machine (the keeper could not prove its
+// process: its record holds no birth, or its birth could not be read; it signalled nothing and wrote nothing ended), its wrapper ended
+// on that mark. Kept STOPPED with a reason of its own: never «ended», never a restart's (no Resume all offers it, no delivery wakes
+// it), listed with the mark's words; it leaves only as every kept copy does — the conversation runs again after a Resume that the
+// writer sweep ADMITTED (the pid read gone on that machine), or a newer stop. No timer and no age clears it
+const STOP_MAY_RUN = 'may-run';
+/** PURE: the kept record of a may-run end — the session's meta, stopped now, with the mark: the pid (a positive safe integer only,
+ *  a device's input), why (no-birth | unread), when the keeper said it, and the machine (its id and its name). */
+function mayRunRecordOf(meta, mark, now = Date.now()) {
+  const m = meta && typeof meta === 'object' ? meta : {}, k = mark && typeof mark === 'object' ? mark : {};
+  const pid = Number.isSafeInteger(k.pid) && k.pid > 0 ? k.pid : null;
+  return { ...m, status: 'stopped', stoppedAt: now, stopReason: STOP_MAY_RUN,
+    mayRun: { pid, why: k.why === 'unread' ? 'unread' : 'no-birth', at: Number(k.at) > 0 ? Number(k.at) : now, host: m.host || null, machine: m.hostName ? String(m.hostName).slice(0, 120) : (m.host || null) } };
+}
+let liveKept = null;   // the running hub's kept-record writer (create() sets it): the teardown's road to keepMayRun, no new wiring
 const storeWriter = () => require('../store-writer.js').storeWriter();
 /** B-574d (lane bl-jobs, slice «session-and-job-records»): A KEPT COPY (`<sock>.json.stopped` — a restart's dead socket, an end on
  *  purpose) reaches the disk through THE STORE WRITER: one job (no debounce; rank 0, nothing re-derives it), atomic and SYNCED on
@@ -650,7 +665,7 @@ const newerStop = (a, b) => (msOf(a.stoppedAt) - msOf(b.stoppedAt) || msOf(a.cre
 // Terminate, an agent's admitted end) stands over a restart's copy of the same conversation, newer or not — a later restart that finds
 // its stale dead socket never turns it back into «a restart ended it»; it leaves with the kept copy only at a turn that RAN well
 // (consumeKeptOf) or by the stopped list's live check — never at the create (主开发's ruling 2026-11-19 03:17Z)
-const endRank = (m) => (m && m.stopReason === STOP_ENDED ? 1 : 0);
+const endRank = (m) => (m && (m.stopReason === STOP_ENDED || m.stopReason === STOP_MAY_RUN) ? 1 : 0);   // B-0bd4 U2: a may-run mark ranks as an end
 // …EXCEPT THE POOL's RESTART of a LATER stop (B-87fd, 主开发 r6039 (3)): its record is written at the hub's end of a LIVE session, so the
 // conversation ran again after that older end — an older person's end never speaks for the stop the pool made
 const poolStop = (m) => !!(m && m.endedBy && typeof m.endedBy === 'object' && m.endedBy.kind === 'restart');
@@ -796,6 +811,20 @@ async function keepEnded(sockFile, meta, endedBy, endFacts = null) {
   keepStopped(sockFile, kept, id);
   return kept;
 }
+/** B-0bd4 U2 (主开发 r7574 (b)): the may-run end's kept record — written by the teardown of a wrapper that ended on the keeper's mark,
+ *  AFTER the session left the live map, through THE STORE WRITER awaited to its landing (keepEnded's road); one that did not land is
+ *  said and keeps nothing. → the record, or null */
+async function keepMayRun(sockFile, meta, mark) {
+  const id = resumeIdOf(meta);
+  if (!sockFile || !id) { console.warn(`[may-run] ${sockFile || '?'}: no conversation id in its record — its mark is said in the log only (pid ${mark && mark.pid})`); return null; }
+  const kept = mayRunRecordOf(meta, mark), file = keptFile(sockFile);
+  let why = null, landed = false;
+  try { landed = (await keepCopy(file, kept, (w) => { why = w; }).durable(file)) === true; } catch (e) { why = e.message; }
+  if (!landed) { try { storeWriter().forget(file); } catch { } console.warn(`[may-run] ${sockFile}: its record could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
+  keepStopped(sockFile, kept, id);
+  console.log(`[may-run] ${sockFile}: kept STOPPED — pid ${kept.mayRun.pid} on ${kept.mayRun.machine || 'its machine'} may still run (${kept.mayRun.why}); nothing signalled`);
+  return kept;
+}
 /**
  * THE ONE READ BEFORE THE KILL (the contract): the kill body removes the session's meta and its wrapper's sidecar, so the facts a
  * resume needs are read from the sidecar NOW — ONE async read, BOUNDED (END_READ_MS, a second); past it, or failed, the record is
@@ -849,6 +878,7 @@ async function stoppedSessions() {
       startedAt: m.stoppedAt || m.createdAt || 0, stoppedAt: m.stoppedAt || null, stopReason: m.stopReason || STOP_DEAD_SOCKET, accountId: m.accountId || (accountBoundOf(m.backend) ? 'subscription' : null), kept: e.sockFile,
       ...(m.endedBy && typeof m.endedBy === 'object' ? { endedBy: m.endedBy } : {}), // lane end-obeys-verdict: who ended it on purpose
       ...(m.stopReason === STOP_EXITED_AFTER_ERROR && m.afterError && typeof m.afterError === 'object' ? { afterError: { count: Number.isInteger(m.afterError.count) ? m.afterError.count : null, started: Number(m.afterError.startedAt) > 0, error: String(m.afterError.error || '').slice(0, 300) } } : {}), // B-882d r7701 (3): the row's sentence, from the record
+      ...(m.mayRun && typeof m.mayRun === 'object' ? { mayRun: m.mayRun } : {}), // B-0bd4 U2: the may-run mark (pid, why, machine)
       ...(m.host ? { host: m.host } : {}), // its MACHINE: a paired machine's conversation is never listed as a local row (a resume goes there)
       ...(m.nameExplicit === true && m.name ? { nameExplicit: true, webuiName: m.name } : {}), // THE NAME LADDER: a GIVEN name is rung ② (src/session-name.js); a default is not
       ...(k.startsWith('sock:') ? { forkPending: true } : {}) }); // a pending fork's copy: kept and listed here, but `id` is its PARENT's — no sidebar row (routes/sessions)
@@ -2001,11 +2031,13 @@ async function readoptOrphanKeeperSessions() {
 
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
   liveMarkAfterErrorStart = markAfterErrorStart;   // r7701 (2): the wake road's start mark, the same way
+  liveKept = { keepMayRun };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions,
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
     stoppedSettled: () => Promise.all([...settling]), // the kept metas' transcript answers (settleStopped) — a test's wait
     keepEnded, endFactsBefore, // lane end-obeys-verdict: the ONE end record — its one read before the kill, its writer (it leaves with the kept copy: consumeKeptOf below, or the stopped list's live check — 主开发 2026-11-19 03:17Z)
     stoppedSessions, keptRecordOf, // THE READ-BACK: the kept metas as /api/sessions' stopped rows (routes/sessions, server.js); one conversation's record (the resume verb — piece 4 reads it)
+    keepMayRun, // B-0bd4 U2 (r7574 (b)): the may-run end's kept record
     consumeKeptOf, keepExitedAfterError, markAfterErrorStart }; // B-a5a4 (2): a turn ended on a live session — its conversation's kept copy goes at once (server.js noteTurnEnd)
 }
 // B-cd4b (round wzvgb5033, the MUST): WHAT A SURVIVOR WROTE BETWEEN THE RESTORE'S READ AND ITS ATTACH. A dtach master DROPS what it
@@ -2078,3 +2110,5 @@ module.exports = { create, lastApiKeySource, restoreBufOf, restoreCatchUp, heldO
   STOP_EXITED_AFTER_ERROR, keptMetaOfSession, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),
   markAfterErrorStart: (...a) => (liveMarkAfterErrorStart ? liveMarkAfterErrorStart(...a) : Promise.resolve(false)) }; // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
+// B-0bd4 U2: the may-run reason, its PURE record, and the running hub's writer of it (null before a create, or when none ran)
+Object.assign(module.exports, { STOP_MAY_RUN, mayRunRecordOf, keepMayRunNow: (sockFile, meta, mark) => (liveKept ? liveKept.keepMayRun(sockFile, meta, mark) : Promise.resolve(null)) });

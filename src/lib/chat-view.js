@@ -59,7 +59,7 @@ import { requestPhrases } from '../command-words.js'; // PURE (lane door-healthy
 import { stallVerdict, waitingOnUser } from '../turn-state.js'; // PURE (lane parked-ask-stall): the delivery-stall verdict + "is the turn waiting on the user"
 import { hasPendingHelperAsk, askState, isWaiting } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask — the fold rule + the waiting chip's words
 import { endedWaitLine } from './wake-grant-rows.js'; // the manager design's piece 7: an ended window's «n notices are waiting»
-import { stoppedWhyFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: the read-only window says why its session stopped
+import { stoppedWhyFor, stoppedWhyText } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: the read-only window says why its session stopped
 import { fineScrollEntry, pushFine, FINE_SCROLL_MS } from './scroll-forensics.js'; // lane run-open-jump (B-a7a9): the FINE scroll trace after a run toggle / the ↓ (PURE)
 import { NeedsCards, hiddenRecord } from './chat-needs-card.js'; // lane chat-needs-you-card: this conversation's own For-you items as cards in its chat + the «waiting for you · N» chip
 import { endLineWords } from './left-behind-line.js'; // B-69a7: a press's outcome said in place (the line never grows)
@@ -1463,6 +1463,11 @@ class ChatView {
           this._renderers.appendSystem(t('Session ended — its process ended outside VibeSpace; it answered none of five reconnects.'));
           const unsent = Number(msg.unsent) || 0;
           if (unsent > 0) this._renderers.appendSystem(t('{n} message(s) you sent here never reached it — send them again after Resume.', { n: unsent }));
+          this._setReadOnly();
+        } else if (msg.mayRun && typeof msg.mayRun === 'object') {
+          // B-0bd4 U2 (主开发 r7574 (b)): NOT an end — the keeper could not prove the CLI's process on its machine; nothing was signalled.
+          // The stopped row's own sentence (stopped-why), never «Session ended.» and never «crashed»
+          this._renderers.appendSystem(stoppedWhyText('may-run', { mayRun: msg.mayRun }));
           this._setReadOnly();
         } else {
           // Classified death detail (2.226.0): show WHY it died — "Session

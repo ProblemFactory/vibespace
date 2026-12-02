@@ -80,6 +80,7 @@ function deliveryResumeVerdict(facts = {}, harness = {}) {
 const RESTART_REASON = 'dead-socket-at-boot';
 const ENDED_REASON = 'ended';   // piece 3's reason for an end on purpose, beside `endedBy`
 const AFTER_ERROR_REASON = 'exited-after-error';   // B-882d: the process ended by itself after the vendor's error ended its turn (src/server/boot-restore.js)
+const MAY_RUN_REASON = 'may-run';   // B-0bd4 U2 (主开发 r7574 (b)): not stopped — its CLI may still run on its machine (boot-restore STOP_MAY_RUN)
 /** THE GRANT, on a job or schedule row (the jobs engine's record): true = it may wake its owner conversation when that conversation
  *  was ended on purpose. Absent = no. */
 const GRANT_FIELD = 'wakesEndedOwner';
@@ -114,6 +115,7 @@ function endedHow(m = null) {
     // ended by some road (seen or not — a hub that was down sees no teardown) before any turn of it ended well
     return { kind: 'after_error', at, by: null, name: null, count, started: Number.isFinite(Number(a.startedAt)) && Number(a.startedAt) > 0, error: String(a.error || '').slice(0, 300) };
   }
+  if (reason === MAY_RUN_REASON) { const k = m.mayRun && typeof m.mayRun === 'object' ? m.mayRun : {}; return { kind: 'may-run', at, by: null, name: null, pid: Number.isSafeInteger(k.pid) && k.pid > 0 ? k.pid : null, machine: k.machine ? String(k.machine) : (m.host ? String(m.host) : null) }; }   // B-0bd4 U2
   const e = m.endedBy && typeof m.endedBy === 'object' ? m.endedBy : null;
   if (reason === ENDED_REASON) return { kind: e && e.kind === 'agent' ? 'agent' : e && e.kind === 'person' ? 'person' : 'on_purpose', at, by: e && (e.actorId || e.by) ? String(e.actorId || e.by) : null, name: e && e.name ? String(e.name) : null };   // piece 3's endedBy {kind, actorId, name}
   return { kind: 'unknown', at, by: null, name: null, why: `its record says «${reason}», not a restart` };
@@ -154,6 +156,8 @@ function endedRule(how, deliveries = []) {
     if (jobs.length) return { ok: true, rule: 'granted', jobs };
     return { ok: false, code: 'ended_on_purpose', why: `it was ended on purpose by ${whoEnded(h)}, and what is waiting does not have the person's permission to wake it` };
   }
+  // B-0bd4 U2 (主开发 r7574 (b), bound 2): THE MAY-RUN MARK — never woken (a start beside a writer that may live is two writers): it waits, in the mark's words
+  if (h.kind === 'may-run') return { ok: false, code: 'may_run', why: `it was not stopped: ${h.pid ? `pid ${h.pid}` : 'its agent CLI'} on ${h.machine || 'its machine'} may still be running it — it waits until a person ends that process there and resumes it` };
   return { ok: false, code: 'ended_unknown', why: `${h.why || 'how it ended is not known'} — it waits until it is resumed` };
 }
 

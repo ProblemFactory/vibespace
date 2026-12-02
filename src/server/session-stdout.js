@@ -494,6 +494,11 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     try { socketExists = !!session.socketPath && fs.existsSync(session.socketPath); } catch {}
     const facts = exitFacts({ meta: wrapperMeta, socketPath: session.socketPath || null, socketExists, wrapperRunning: settle.running, asked: session._exitAsked, now: Date.now() });
     const childCode = facts.code;
+    // B-0bd4 U2 (主开发 r7574 (b)): a wrapper that ended on the keeper's MAY-RUN mark — its final meta's remote state (its meta unread:
+    // the state its stream said) — the CLI may still run on its machine. Not dropped and never resumed by the hub: kept STOPPED with
+    // the mark below (boot-restore keepMayRun), the unexpected-exit resume skipped
+    const mayRunMark = wrapperMeta && wrapperMeta.remote && wrapperMeta.remote.state === 'may-run' ? wrapperMeta.remote
+      : (session._remoteState && session._remoteState.state === 'may-run' ? session._remoteState : null);
     // CLI-death classifier (2.226.0, user directive "不要静默失败"): known
     // canned errors become a machine reason + the matched line, which rides
     // the `exited` broadcast so the window shows WHY it died (read-only bar /
@@ -521,12 +526,16 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // minimum breadcrumb an incident needs.
     console.log(`[session] exited ${id} "${session.name || ''}" mode=${session.mode} backend=${session.backend || 'claude'}${childCode != null ? ' code=' + childCode : ''}${exitReason ? ' reason=' + exitReason : ''}${facts.suffix}`);
     global.__vsEvent?.('session-exited', `${session.mode}/${session.backend || 'claude'}${childCode != null ? '/code=' + childCode : ''}${exitReason ? '/' + exitReason : ''}${facts.eventSuffix}`);
-    broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}) });
+    broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
     try { require('./helper-asks').forget(session); } catch { } // lane S1 verify r1: a dead parent's helper asks wait for nobody — timers cleared, For-you items resolved
     try { require('./main-asks').forget(session); } catch { } // lane parked-ask-inbox: a dead conversation's own asks wait for nobody
     try { exitProxyRef.onSessionEnd?.(session, id); } catch { } // verify-r2: its exit pairs are dropped with their connections, its waiting asks settled
     activeSessions.delete(id);
+    // B-0bd4 U2: the may-run record is the session's own meta (read before its removal; what the hub holds when it is unread), kept
+    const mayRunMeta = mayRunMark && cleanupOnExit && session.sockName ? { webuiSessionId: id, backend: session.backend || 'claude', backendSessionId: session.backendSessionId || session.claudeSessionId || null,
+      claudeSessionId: session.claudeSessionId || null, name: session.name || '', cwd: session.cwd || '', mode: session.mode || 'chat', host: session.host || null, hostName: session.hostName || null, ...(readSessionMeta(session.sockName) || {}) } : null;
     if (cleanupOnExit && session.sockName) deleteSessionMeta(session.sockName);
+    if (mayRunMeta) require('./boot-restore.js').keepMayRunNow(session.sockName, mayRunMeta, mayRunMark).then(() => broadcastActiveSessions(), (e) => console.warn(`[may-run] ${id}: its record was not kept — ${e && e.message}`));
     // Buffer + wrapper-meta files are only meaningful while the dtach session
     // lives (restore reads them) — on real teardown they're dead weight that
     // used to accumulate forever (129 files / 28MB observed for 8 live
@@ -588,7 +597,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     }
     // B-f698: an UNEXPECTED exit while working is resumed ONCE by itself (no continue, no bill) + one For-you item;
     // a second one only notifies. The rule is PURE (exit-facts unexpectedExitVerdict) over the facts the line printed.
-    try { require('./unexpected-exit').onExit(session, id, facts, { midTurn }); } catch (e) { console.warn(`[unexpected-exit] ${id}: not judged — ${e.message}`); }
+    if (!mayRunMark) try { require('./unexpected-exit').onExit(session, id, facts, { midTurn }); } catch (e) { console.warn(`[unexpected-exit] ${id}: not judged — ${e.message}`); }
     broadcastActiveSessions();
     };
     settleWrapperMeta(wrapperMetaPath, WRAPPER_SETTLE_MS, finishTeardown);

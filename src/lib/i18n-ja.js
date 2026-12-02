@@ -14549,6 +14549,12 @@ export default {
   "Its process ended outside VibeSpace.": "そのプロセスは VibeSpace の外で終了しました。",
   "Session ended — its process ended outside VibeSpace; it answered none of five reconnects.": "セッションが終了しました — そのプロセスは VibeSpace の外で終了しました。5 回の再接続にどれも応答がありませんでした。",
   "{n} message(s) you sent here never reached it — send them again after Resume.": "ここで送信した {n} 件のメッセージは届いていません — 再開後にもう一度送信してください。",
+  "not stopped — may still run there": "停止していません — まだそのマシンで動いている可能性があります",   // B-0bd4 U2 (lane bl-chat-c, r7574 (b)): the may-run mark
+  "Not stopped: this conversation's agent CLI may still be running on its machine — if it is, end it on that machine, then press Resume.": "停止していません：この会話のエージェント CLI がまだそのマシンで動いている可能性があります — そうなら、そのマシンで終了してから「再開」を押してください。",
+  "Not stopped: pid {pid} on {machine} may still be running this conversation — if that pid is this conversation's agent CLI, end it on that machine, then press Resume.": "停止していません：{machine} の pid {pid} がまだこの会話を実行している可能性があります — その pid がこの会話のエージェント CLI なら、そのマシンで終了してから「再開」を押してください。",
+  "Not stopped: this conversation's agent CLI may still be running on {machine} — if it is, end it on that machine, then press Resume.": "停止していません：この会話のエージェント CLI がまだ {machine} で動いている可能性があります — そうなら、そのマシンで終了してから「再開」を押してください。",
+  "its machine": "そのマシン",
+  "it was not stopped: its agent CLI may still be running on its machine — end it there, then resume it": "停止していません：そのエージェント CLI がまだそのマシンで動いている可能性があります — そこで終了してから再開してください",
   "Terminated by «{name}» at {time}.": "{time} に「{name}」が終了しました。", // lane end-obeys-verdict (majordomo piece 3, the design's words)
   "Terminated by hand at {time}.": "{time} に手動で終了しました。", // lane end-obeys-verdict
   "Ended mid-task by «{name}» at {time}.": "{time} に「{name}」が作業の途中で終了しました。", // lane end-obeys-verdict: a forced end (the worker was cut)

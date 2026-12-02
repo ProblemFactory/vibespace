@@ -54,7 +54,8 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           // rides as an event_msg record from the wrapper; mirror the
           // claude branch's broadcast so the status-bar chip works
           if (msg.type === 'event_msg' && payload.type === '_remote_state') {
-            session._remoteState = payload.state === 'connected' ? null : { state: payload.state, attempts: payload.attempts || 0, at: Date.now() };
+            session._remoteState = payload.state === 'connected' ? null : { state: payload.state, attempts: payload.attempts || 0, at: Date.now(),
+              ...(payload.state === 'may-run' ? { pid: Number.isSafeInteger(payload.pid) && payload.pid > 0 ? payload.pid : null, why: payload.why === 'unread' ? 'unread' : 'no-birth' } : {}) };   // B-0bd4 U2 (r7574 (b))
             broadcastToSession(session, id, { type: 'remote-state', sessionId: id, state: payload.state, attempts: payload.attempts || 0 });
             continue;
           }

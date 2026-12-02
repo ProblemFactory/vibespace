@@ -12,7 +12,7 @@ const rowFor = (rows, backend, id) => (rows || []).find((s) => s && (s.backend |
 
 /** Remember the stopped rows' reasons from a /api/sessions list (layout restoreState reads one at boot). */
 export function noteStoppedRows(rows) {
-  for (const r of rows || []) if (r && r.status === 'stopped' && r.stopReason) seen.set(keyOf(r.backend, r.backendSessionId || r.sessionId), { reason: r.stopReason, at: r.stoppedAt || null, endedBy: r.endedBy || null, afterError: r.afterError || null });
+  for (const r of rows || []) if (r && r.status === 'stopped' && r.stopReason) seen.set(keyOf(r.backend, r.backendSessionId || r.sessionId), { reason: r.stopReason, at: r.stoppedAt || null, endedBy: r.endedBy || null, afterError: r.afterError || null, mayRun: r.mayRun || null });
 }
 /** The sentence for a stop reason — '' for none (a conversation simply not running) or one this build does not word.
  *  `ended` (lane end-obeys-verdict, majordomo piece 3): an end on purpose says WHO and when — an agent by its name, a person
@@ -38,6 +38,14 @@ export function stoppedWhyText(reason, row = null) {
     if (by && by.kind === 'agent' && by.forced === true) return t('Ended mid-task by «{name}» at {time}.', { name: String(by.name || '?'), time });   // a forced end: the worker was cut
     if (by && by.kind === 'agent' && by.name) return t('Terminated by «{name}» at {time}.', { name: String(by.name), time });
     return t('Terminated by hand at {time}.', { time });
+  }
+  // B-0bd4 U2 (主开发 r7574 (b)): THE MAY-RUN MARK — not stopped: the keeper could not prove the CLI's process (no birth, or not read)
+  // and signalled nothing; the words agree with the writer sweep's refused Resume (src/writer-sweep.js SWEEP_BLOCK_KEY): look first
+  if (reason === 'may-run') {
+    const k = row && row.mayRun && typeof row.mayRun === 'object' ? row.mayRun : null;
+    const machine = String((k && k.machine) || (row && row.host) || t('its machine'));
+    return k && k.pid ? t("Not stopped: pid {pid} on {machine} may still be running this conversation — if that pid is this conversation's agent CLI, end it on that machine, then press Resume.", { pid: String(k.pid), machine })
+      : t("Not stopped: this conversation's agent CLI may still be running on {machine} — if it is, end it on that machine, then press Resume.", { machine });
   }
   return '';
 }
@@ -74,8 +82,8 @@ export function stoppedWhyFor(backend, id, rows) {
   if (r && r.status !== 'stopped') { seen.delete(k); return ''; } // it runs again: the boot's reason is spent
   // the row's own reason first; the remembered one only for THAT stop (r2: a later stop for another reason is never worded
   // «ended while the server was down» for the page's life)
-  if (r) return stoppedWhyText(r.stopReason || (was && was.at && r.stoppedAt === was.at ? was.reason : null), r.stopReason ? r : { stoppedAt: was && was.at, endedBy: was && was.endedBy, afterError: was && was.afterError });
-  return stoppedWhyText(was ? was.reason : null, was ? { stoppedAt: was.at, endedBy: was.endedBy, afterError: was.afterError } : null);
+  if (r) return stoppedWhyText(r.stopReason || (was && was.at && r.stoppedAt === was.at ? was.reason : null), r.stopReason ? r : { stoppedAt: was && was.at, endedBy: was && was.endedBy, afterError: was && was.afterError, mayRun: was && was.mayRun });
+  return stoppedWhyText(was ? was.reason : null, was ? { stoppedAt: was.at, endedBy: was.endedBy, afterError: was.afterError, mayRun: was.mayRun } : null);
 }
 /** The account a conversation's row names (a kept meta's, the agy index's account root) — a resume nobody gave an account
  *  goes there, never to the harness's default (the conversation lives in that account's store). undefined = no row says. */
