@@ -1927,9 +1927,9 @@ console.log('— §7 negative controls (patched copies, scripts/mutant-copy.mjs)
   }
   {
     // B-cfe6 slice 2: the chat's attach is its row's now (src/lib/window-layout-rows.js conversationRestore)
-    const RSRC0 = read('src/lib/window-layout-rows.js'), find = "        ? { mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined }\n";
+    const RSRC0 = read('src/lib/window-layout-rows.js'), find = "        ? { mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined, shown: ctx.shownOf ? ctx.shownOf(ws) : true }   // STAGE B: the restore's word (layout.js restoreCtx.shownOf)\n";   // STAGE B: + the restore's shown
     ok(gateOf(RSRC0.includes(find)) && gateOf(LSRC0.includes(CFE6_DISPATCH)) && verdictOf(LSRC0.includes(CFE6_IMPORT)), 'control ring-attach-nameless: the patched line exists in the chat\'s row (window-layout-rows.js), and layout.js\'s dispatch and import');
-    const rowsX = M.write('src/lib/window-layout-rows.js', editAnchor(RSRC0, find, "        ? { mode: 'chat', backend: alive.backend || backend, machine: true }\n", 'src/lib/window-layout-rows.js'), 'ring-attach-nameless', { esm: true });
+    const rowsX = M.write('src/lib/window-layout-rows.js', editAnchor(RSRC0, find, "        ? { mode: 'chat', backend: alive.backend || backend, machine: true, shown: ctx.shownOf ? ctx.shownOf(ws) : true }\n", 'src/lib/window-layout-rows.js'), 'ring-attach-nameless', { esm: true });
     const LMx = (await import(M.write('src/lib/layout.js', rowsVia(LSRC0, rowsX), 'ring-attach-nameless', { esm: true }))).LayoutManager;
     const f = await ringRestoreLegs(RealDM, LMx, { quiet: true });
     ok(f.length === 1 && verdictOf(f.some((n) => /each attach CARRIES the conversation id/.test(n))), `control ring-attach-nameless (2.369.340's attach): the window's openSpec names no conversation until 'attached' — RED (${f.length})`);

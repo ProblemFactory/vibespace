@@ -26,6 +26,10 @@
 //   ② SURVIVE — a hub restart where dtach lives: the N conversations live, each buffer full (the chat wrapper's 500 KB
 //     ring, stream-json turns with their result lines); the measured boot re-attaches every one (src/server/boot-restore.js
 //     restoreSessions).
+//     STAGE B (主开发 r7043): the page returns with the 8 smallest windows displayed, 4 hidden by an OLDER page (no caps word: loaded
+//     as today — the meter's in-run control) and every other one hidden by this page (the caps word + shown:false). Judged: each
+//     hidden one answered «not_shown» from its ring; the hub's srv-jsonl-parse-bytes over the return ≤ the displayed and older-page
+//     ones' transcripts (× 1.25 + 4 MB) and above the displayed ones' alone (r7403 (2): the meter's premises in test-claude-warm-pages).
 // Each measured boot: the hub's loop under a 10 ms preload clock (every gap ≥ 20 ms with its main-thread CPU and run-queue
 // wait; its record written by a worker thread, never on the loop it measures — r5864, counted in every boot, the release's
 // clock its red) beside an idle same-box control clock; GET /login every 500 ms from a SEPARATE process (its own loop idle) from the
@@ -300,7 +304,7 @@ async function socket() {
   ws.on('message', (d) => {
     let m = null;
     if (d.length <= 65536) { try { m = JSON.parse(String(d)); } catch { return; } }
-    else { const h = String(d.subarray(0, 400)); const ty = /"type":"([^"]+)"/.exec(h), sid = /"sessionId":"([^"]+)"/.exec(h); m = { type: ty && ty[1], sessionId: sid && sid[1], big: d.length }; }
+    else { const h = String(d.subarray(0, 400)); const ty = /"type":"([^"]+)"/.exec(h), sid = /"sessionId":"([^"]+)"/.exec(h), hn = /"historyNotLoaded":"([^"]+)"/.exec(String(d.subarray(0, 4000))); m = { type: ty && ty[1], sessionId: sid && sid[1], big: d.length, historyNotLoaded: hn ? hn[1] : null }; }   // STAGE B: an answer's cause stands in its head
     if (!m) return;
     if (m.reqId && (m.type === 'created' || m.type === 'error')) { const f = ends.get(m.reqId); if (f) f(m); }
     if (m.type === 'killed' && m.sessionId) killed.set(m.sessionId, { ok: m.ok === true, reason: m.reason || null, at: Date.now() });
@@ -313,7 +317,7 @@ async function socket() {
   const create = (frame, ms) => new Promise((r) => { if (ws.readyState !== 1) { r({ type: 'closed' }); return; } const t = setTimeout(() => { ends.delete(frame.reqId); r({ type: 'timeout' }); }, ms); ends.set(frame.reqId, (m) => { clearTimeout(t); ends.delete(frame.reqId); r(m); }); ws.send(S(frame)); });
   // the page's slab (src/lib/view-visibility.js attachSlab): the full text window while no other attach of this socket is
   // unanswered, the floor behind one
-  const attach = (sessionId) => new Promise((r) => { const slab = inFlight >= 1 ? 'floor' : 'text'; inFlight++; attached.set(sessionId, (m) => { attached.delete(sessionId); inFlight--; r(m); }); if (ws.readyState !== 1) { attached.delete(sessionId); inFlight--; r({ type: 'closed' }); return; } ws.send(S({ type: 'attach', sessionId, slab })); });
+  const attach = (sessionId, extra = {}) => new Promise((r) => { const slab = inFlight >= 1 ? 'floor' : 'text'; inFlight++; attached.set(sessionId, (m) => { attached.delete(sessionId); inFlight--; r(m); }); if (ws.readyState !== 1) { attached.delete(sessionId); inFlight--; r({ type: 'closed' }); return; } ws.send(S({ type: 'attach', sessionId, slab, ...extra })); });   // STAGE B: `extra` = the page's caps word and its shown:false
   return { ws, create, attach, errs, killed };
 }
 const resumeFrame = (c, reqId, bulk = false) => ({ type: 'create', backend: 'claude', mode: 'chat', cwd: c.cwd, sessionName: c.name, resume: true, resumeId: c.sid, cols: 120, rows: 30, reqId, ...(bulk ? { bulk: true } : {}) });
@@ -686,9 +690,18 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
   check(`${label}: the restore says every survivor, its longest registration turn and each batch under ${HOLD_LAW_MS} ms`, !!rl && rl.n === liveIds.size && rl.regLongest < HOLD_LAW_MS && rl.longest < HOLD_LAW_MS, rl);
   // THE PAGE COMES BACK: an open page reconnects and re-attaches every window at once (the floor slab behind the first,
   // src/lib/view-visibility.js attachSlab) — each one's history rebuilt from its buffer and transcript
+  // STAGE B (主开发 r7043, the owner's «step four» — a window not on screen gets no transcript byte): THE PAGE COMES BACK WITH MOST OF
+  // ITS WINDOWS NOT ON SCREEN. The D_SHOWN smallest conversations displayed; the next O_OLD hidden by an OLDER page (no caps word — the
+  // hub never reads its shown:false: today's road, the in-run control that the meter sees a hidden window's load); every other one
+  // hidden by this page (the caps word + shown:false: answered from its output ring alone, «not loaded: not_shown»)
+  const mbOf = new Map(convs.filter((c) => live.has(c.sid)).map((c) => [live.get(c.sid), c.mb]));
+  const bySize = [...liveIds].sort((a, b) => (mbOf.get(a) || 0) - (mbOf.get(b) || 0));
+  const D_SHOWN = Math.min(8, bySize.length), O_OLD = Math.min(4, Math.max(0, bySize.length - D_SHOWN));
+  const roleOf = new Map(bySize.map((id, k) => [id, k < D_SHOWN ? 'shown' : k < D_SHOWN + O_OLD ? 'old' : 'hidden']));
+  const frameOf = (id) => (roleOf.get(id) === 'hidden' ? { caps: ['op-seq', 'history-on-show'], shown: false } : roleOf.get(id) === 'old' ? { caps: ['op-seq'], shown: false } : { caps: ['op-seq', 'history-on-show'] });
   const pg = await socket();
   const tA = Date.now();
-  const att = await Promise.race([Promise.all([...liveIds].map((id) => pg.attach(id).then((a) => ({ id, ms: Date.now() - tA, type: a.type })))), sleep(Math.max(30000, Math.min(240000, left() - 90000))).then(() => null)]);
+  const att = await Promise.race([Promise.all([...liveIds].map((id) => pg.attach(id, frameOf(id)).then((a) => ({ id, ms: Date.now() - tA, type: a.type, cause: a.historyNotLoaded || null })))), sleep(Math.max(30000, Math.min(240000, left() - 90000))).then(() => null)]);
   const tLastAttach = Date.now();
   if (att) { const sa = [...att].sort((x, y) => y.ms - x.ms).slice(0, 3); console.log(`  ${att.length} re-attaches answered in ${((tLastAttach - tA) / 1000).toFixed(1)} s (slowest ${sa.map((a) => `${a.ms} ms ${a.type}`).join(', ')})`); }
   check(`${label}: every survivor re-attached by the returning page (${att ? att.filter((a) => a.type === 'attached').length : 0} of ${liveIds.size})`, !!att && att.every((a) => a.type === 'attached'));
@@ -698,6 +711,21 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
   pg.ws.close();
   const tEnd = Date.now();
   await asksAnswered(tag, tEnd);
+  {   // STAGE B: the answers' causes, and the transcript the hub parsed over the page's return (its own ledger: srv-jsonl-parse-bytes,
+      // stamped at every parse — in the transcript worker or on the loop — and flushed within 2 s)
+    const mbSum = (role) => bySize.filter((id) => roleOf.get(id) === role).reduce((n, id) => n + (mbOf.get(id) || 0), 0);
+    const hid = (att || []).filter((a) => roleOf.get(a.id) === 'hidden'), seen = (att || []).filter((a) => roleOf.get(a.id) !== 'hidden');
+    check(`${label}: STAGE B — every window this page holds off-screen (${hid.length}) was answered «not loaded: not_shown» from its ring; every displayed one and every older page's hidden one (${seen.length}) with its history (${seen.filter((a) => a.cause).length} with a cause)`,
+      hid.length > 0 && hid.every((a) => a.type === 'attached' && a.cause === 'not_shown') && seen.length === D_SHOWN + O_OLD && seen.every((a) => a.type === 'attached' && !a.cause), S(hid.filter((a) => a.cause !== 'not_shown').slice(0, 3)));
+    await sleep(3000);
+    let parsed = 0, n = 0;
+    try { const dir = path.join(wt, 'data', 'telemetry'); for (const f of fs.readdirSync(dir)) if (/^events-.*\.ndjson$/.test(f)) for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) { if (!l) continue; try { const r = JSON.parse(l); if (r.name === 'srv-jsonl-parse-bytes' && r.ts >= tA && r.ts <= tEnd + 2500) { parsed += Number(r.value) || 0; n++; } } catch { } } } catch { }
+    const MBx = (b) => (b / 1e6).toFixed(1) + ' MB', shownB = (mbSum('shown') + mbSum('old')) * 1e6, oldB = mbSum('old') * 1e6;
+    const words = `the hub parsed ${MBx(parsed)} of transcript in ${n} parses over the page's return — the ${D_SHOWN} displayed and ${O_OLD} older-page windows hold ${MBx(shownB)}, the ${hid.length} hidden ones ${MBx(mbSum('hidden') * 1e6)}`;
+    if (PAGE === 'held') check(`${label}: STAGE B — ${words}: no more than the displayed and older-page ones' own (× 1.25 + 4 MB), and more than the displayed ones' alone (the older page's hidden loads were seen by the meter: ≥ half of their ${MBx(oldB)})`,
+      parsed <= shownB * 1.25 + 4e6 && parsed >= mbSum('shown') * 1e6 + oldB * 0.5);
+    else console.log(`  STAGE B (printed — the page returned at ready, the restore's own reads in the window): ${words}`);
+  }
   const restoredN = (logOf(tag).match(/✓ Reconnected: /g) || []).length;   // boot-restore.js says one line a survivor
   console.log(`  the hub reconnected ${restoredN} of ${liveIds.size}`);
   check(`${label}: the hub REGISTERED every survivor (its «✓ Reconnected» line, said at registration: ${restoredN} of ${liveIds.size}) — the attaches' end is the restore's own line, above`, restoredN === liveIds.size);

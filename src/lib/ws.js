@@ -6,7 +6,7 @@ import { metric } from './telemetry-client.js';
 // that said so (an old client keeps today's unbounded delivery). One spelling,
 // applied at the wire so no attach site can forget it (and `request`'s
 // pending-dedup compares the same text `send` queued).
-const ATTACH_CAPS = ['op-seq'];
+const ATTACH_CAPS = ['op-seq', 'history-on-show'];   // history-on-show (STAGE B, r7043): this page says `shown: false` for a window it does not paint and loads its history at the first show
 const wireText = (d) => JSON.stringify(d && d.type === 'attach' && !d.caps ? { ...d, caps: ATTACH_CAPS } : d);
 
 class WsManager {

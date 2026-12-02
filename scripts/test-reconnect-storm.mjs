@@ -40,6 +40,10 @@
 // drop — the reconnect waits 2–3 s — so nothing is queued yet then) attaches
 // within one round trip of the un-hide, its slot cancelled; (f) loadHistory
 // rebuilds (calls minus identical-skips) ≤ the control's.
+// (k) STAGE B (主开发 r7043, the fix's last scene): a HUB RESTART (SIGTERM, the conversations live on in dtach) unloads every
+// history; the open page reconnects by itself — each window held off-screen says shown:false and is answered «not_shown» from its
+// ring, each displayed one loads; the hub's own srv-jsonl-parse-bytes over the return ≤ the displayed windows' transcripts (none of
+// the hidden ones'); one hidden window then shown asks once, loads, and the meter rises by its transcript (the control).
 //
 // (d) RESTATED (ckpt61 hosted cure, 2.369.412's hosted proof, 主开发 2026-11-19 20:39Z): the block put waits on the
 // attach's path, so «the handler's CPU inside the emit» became the receipt's prefix, not the attach — the leg is now judged
@@ -370,13 +374,17 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
   return r; }; } } }
 `);
   let journal = '';
-  const srv = spawn(process.execPath, ['-r', preload, 'server.js'], { cwd: wt, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stub, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
-  procs.add(srv);
   // (j): the server's own journal line for a cut is the FIRST sign of it (the telemetry ledger flushes seconds later) — it stops the burst
   let cutSeenAt = 0;
   const onOut = (d) => { journal = (journal + d).slice(-20000); if (!cutSeenAt && /a client stopped draining/.test(String(d))) cutSeenAt = Date.now(); };
-  srv.stdout.on('data', onOut); srv.stderr.on('data', onOut);
+  // ONE start of this suite's hub (test-architecture §57c counts the starts outside scripts/hub-boot.mjs): the first, and (k)'s restart
+  const bootHub = () => {
+    const p = spawn(process.execPath, ['-r', preload, 'server.js'], { cwd: wt, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stub, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
+    procs.add(p); p.stdout.on('data', onOut); p.stderr.on('data', onOut);
+    return p;
+  };
+  const srv = bootHub();
   const chromeDir = scratch(`rstorm-${variant}-chrome`); dirs.add(chromeDir);
   const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox',
     '--disable-dev-shm-usage', '--window-size=1500,1050', '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore' });
@@ -712,12 +720,112 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
       events: lagged.length, eventsTotal: telemetryEvents('ws-lagged', 0, Date.now() + 1).length - lagBefore, detail: lagged.map((e) => e.detail), cutAfterMs: tCut - tLag, bufMax, recoveredMs, dom: rec.dom, traced,
       attachFrames: (attachFrames || []).map((f) => ({ len: f.len, slab: f.slab, held: f.held, replay: f.replay })) };
   }
+  // ── (k) STAGE B (主开发 r7043, the owner's «step four»): A HUB RESTART WITH THE WINDOWS NOT ON SCREEN (fix only, the last scene) ──
+  // The hub is stopped (SIGTERM: its stores flushed, the conversations live on in dtach) and started again over the same data: every
+  // history is unloaded. The open page reconnects by itself: each window held off-screen re-attaches saying shown:false (beside the
+  // page's caps word) and is answered from its output ring alone — «not loaded: not_shown» — while each displayed one loads. Judged:
+  // the frames and the answers; the transcript the hub PARSED over the return (its own srv-jsonl-parse-bytes rows — the meter's
+  // premises read fast by r7403 (2)'s twin in test-claude-warm-pages) is no more than the displayed windows' own; then ONE hidden
+  // window is shown: it asks once, loads, and the meter rises by its transcript (the meter sees a hidden window's load: the control)
+  let srvB = null;
+  if (variant === 'fix') {
+    const TAIL = require(path.join(repo, 'src/adapters/codex.js')).JSONL_TAIL_BYTES;
+    const MB = (b) => (b / 1048576).toFixed(1) + ' MB';
+    const sizeOf = (i) => { try { return Math.min(fs.statSync(path.join(proj, `${SIDS[i]}.jsonl`)).size, TAIL); } catch { return 0; } };
+    const pre = await ev(`(() => { const app = window.app, wins = window.__stormWins, S = window.__storm, sid = ${JSON.stringify(ids)};
+      const idx = {}; sid.forEach((s, i) => { idx[s] = i; });
+      S.b = { attached: [], sends: [] };
+      app.ws.globalHandlers.unshift((m) => { if (m.type === 'attached' && m.sessionId in idx) S.b.attached.push({ i: idx[m.sessionId], cause: m.historyNotLoaded || null, t: Date.now() }); });
+      const send1 = app.ws.send.bind(app.ws);
+      app.ws.send = (m) => { if (m && m.type === 'attach' && m.sessionId in idx) S.b.sends.push({ i: idx[m.sessionId], shown: m.shown !== false, t: Date.now() }); return send1(m); };
+      return wins.map((w) => !!app.sessions.get(w)?._suspended); })()`);
+    const hidB = pre.map((s, i) => (s ? i : -1)).filter((i) => i >= 0), shownB = pre.map((s, i) => (s ? -1 : i)).filter((i) => i >= 0);
+    const U = hidB.includes(12) ? 12 : hidB[hidB.length - 1];   // the window shown at the end: the minimized one
+    const tStop = Date.now();
+    try { srv.kill('SIGTERM'); } catch { }
+    const exited = await until(() => srv.exitCode !== null || srv.signalCode !== null, 30000, 100);
+    procs.delete(srv);
+    srvB = bootHub();   // the same start as the first (§57c: one site)
+    const upB = await until(async () => { try { return (await fetch(`http://127.0.0.1:${PORT}/api/home`)).ok; } catch { return false; } }, 60000);
+    const tUp = Date.now();
+    const back = await until(async () => (await ev(`new Set(window.__storm.b.attached.map((a) => a.i)).size`)) === ids.length, 90000, 500);
+    await sleep(2500);   // the ledger flushes within 2 s of a record
+    const got = await ev(`(() => { const S = window.__storm.b, first = {}, sent = {}; for (const a of S.attached) if (!(a.i in first)) first[a.i] = a; for (const s of S.sends) if (!(s.i in sent)) sent[s.i] = s; return { first, sent }; })()`);
+    const tBack = Date.now();
+    const parsedBack = sum(telemetryMetric('srv-jsonl-parse-bytes', tStop, tBack));
+    // r7403 (1) THE PICTURES, by this suite's own shots flag (--shots <dir> or VS_UI_SHOTS_DIR): a window's element, clipped
+    const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i > 0 ? process.argv[i + 1] : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'reconnect-storm') : null; })();
+    const shotOf = async (file, sid) => {
+      if (!SHOTS) return null;
+      const r = await ev(`(() => { const app = window.app; for (const [id, w] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(sid)} && w.element) { const b = w.element.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; } } return null; })()`);
+      if (!r || !(r.w > 0)) { console.log(`    (no picture ${file}: the window is not drawn)`); return null; }
+      const pic = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: r.x, y: r.y, width: r.w, height: r.h, scale: 1 } });
+      if (!pic.result || !pic.result.data) return null;
+      fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, file), Buffer.from(pic.result.data, 'base64')); console.log(`    (PNG ${path.join(SHOTS, file)})`);
+      return file;
+    };
+    const tU = Date.now();
+    const lineOf = (sid) => `(() => { const app = window.app; for (const [id] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(sid)}) { const el = v._historyNotLoadedEl; return el && el.isConnected ? el.textContent.trim() : null; } } return null; })()`;
+    const lineSeen = async (sid) => { let t = null; await until(async () => { t = await ev(lineOf(sid)); return !!t; }, 5000, 10); return t; };   // drawn at the show (the hider's sync may run a frame later)
+    await ev(`(() => { window.app.wm.restore(window.__stormWins[${U}]); return true; })()`);
+    const lineU = await lineSeen(ids[U]);
+    await shotOf('stage-b-shown-line-en.png', ids[U]);
+    const loadedU = await until(async () => ev(`(() => { const v = window.app.sessions.get(window.__stormWins[${U}]); const a = window.__storm.b.attached.filter((x) => x.i === ${U}); return !!v && a.length >= 2 && !a[a.length - 1].cause && v._historyNotShown === false && (v._messages || []).length > 0; })()`), 60000, 250);
+    await sleep(2500);
+    const uB = await ev(`(() => { const S = window.__storm.b; return { sends: S.sends.filter((s) => s.i === ${U} && s.t >= ${tU}).map((s) => s.shown), attached: S.attached.filter((a) => a.i === ${U}).map((a) => a.cause) }; })()`);
+    await shotOf('stage-b-shown-loaded-en.png', ids[U]);
+    const parsedU = sum(telemetryMetric('srv-jsonl-parse-bytes', tU, Date.now()));
+    const shownBytes = shownB.reduce((n, i) => n + sizeOf(i), 0), hiddenBytes = hidB.reduce((n, i) => n + sizeOf(i), 0), uBytes = sizeOf(U);
+    result.stageB = { hidden: hidB, shown: shownB, exited, upAfterMs: tUp - tStop, back, causes: Object.fromEntries(Object.entries(got.first).map(([i, a]) => [i, a.cause])), sent: Object.fromEntries(Object.entries(got.sent).map(([i, s]) => [i, s.shown])), parsedBack, shownBytes, hiddenBytes, U, uB, loadedU, parsedU, uBytes };
+    check(`(k) STAGE B: the hub restarted (SIGTERM, ${exited ? 'exited' : 'NOT EXITED'}), answered again ${upB ? ((tUp - tStop) / 1000).toFixed(1) + ' s later' : 'NEVER'}, and every window re-attached by itself (${back ? 'all ' + ids.length : 'NOT ALL'})`, exited && upB && back, journal.slice(-800));
+    check(`(k) STAGE B: each of the ${hidB.length} windows held off-screen re-attached saying shown:false and was answered «not loaded: not_shown» from its ring; each of the ${shownB.length} displayed ones re-attached shown and was answered with its history`,
+      hidB.length >= 10 && hidB.every((i) => got.sent[i] && got.sent[i].shown === false && got.first[i] && got.first[i].cause === 'not_shown') && shownB.every((i) => got.sent[i] && got.sent[i].shown === true && got.first[i] && !got.first[i].cause), JSON.stringify({ causes: result.stageB.causes, sent: result.stageB.sent }));
+    check(`(k) STAGE B: the hub parsed ${MB(parsedBack)} of transcript over the return — no more than the ${shownB.length} displayed windows' own (${MB(shownBytes)} × 1.25 + 4 MB) and at least half of it (the displayed ones loaded); none of the ${hidB.length} hidden ones' ${MB(hiddenBytes)}`,
+      parsedBack <= shownBytes * 1.25 + 4 * 1048576 && parsedBack >= shownBytes * 0.5);
+    check(`(k) STAGE B: window ${U} SHOWN after the return — it asked once (${uB.sends.filter((x) => x).length} shown attach of ${uB.sends.length}), loaded its history (${loadedU ? 'yes' : 'NO'}), and the meter rose by its transcript (${MB(parsedU)} of its ${MB(uBytes)}: the meter sees a hidden window's load)`,
+      loadedU && uB.sends.length === 1 && uB.sends[0] === true && parsedU >= uBytes * 0.8 && parsedU <= uBytes * 1.25 + 4 * 1048576, JSON.stringify(uB));
+    check(`(k) STAGE B: at the show, before the answer, the window says its line («${lineU}»)`, lineU === 'Loading its saved history…');
+    // THE PAGE RELOADED IN CHINESE — the restore's own road (src/lib/view-visibility.js restoredHidden, read in a real browser): the tab
+    // hosts behind their guests restore with shown:false and are answered not_shown (their histories were never shown since the restart);
+    // the windows of the desktops not on screen are not built (no attach); one host brought to its chain's front says its line in
+    // Chinese, then loads. The frames are read by a script the page runs before its own (the socket's sends and «attached» heads)
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const W = window.WebSocket; window.__sbFrames = [];
+      const Wrapped = function (...a) { const s = new W(...a); const send0 = s.send.bind(s);
+        s.send = (d) => { try { if (typeof d === 'string' && d.startsWith('{"type":"attach"')) { const m = JSON.parse(d); window.__sbFrames.push({ dir: 'out', sid: m.sessionId, shown: m.shown !== false }); } } catch { } return send0(d); };
+        s.addEventListener('message', (e) => { try { if (typeof e.data === 'string' && e.data.startsWith('{"type":"attached"')) { const h = e.data.slice(0, 4000); const sid = (/"sessionId":"([^"]+)"/.exec(h) || [])[1]; window.__sbFrames.push({ dir: 'in', sid, cause: (/"historyNotLoaded":"([^"]+)"/.exec(h) || [])[1] || null }); } } catch { } });
+        return s; };
+      Wrapped.prototype = W.prototype; Object.assign(Wrapped, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 }); window.WebSocket = Wrapped; })();` });
+    await ev(`(() => { localStorage.setItem('vibespace.lang', 'zh'); return true; })()`);
+    await cdp('Page.reload', {});
+    const rebooted = await until(async () => { try { return !!(await ev('!!(window.app && window.app.ready)')); } catch { return false; } }, 60000, 250);
+    if (rebooted) await ev('window.app.ready.then(() => true)');
+    const tabHosts = [10, 11].filter((i) => hidB.includes(i)), otherDesk = hidB.filter((i) => i < 10);
+    const answeredZ = await until(async () => { const f = await ev('window.__sbFrames || []'); return tabHosts.every((i) => f.some((x) => x.dir === 'in' && x.sid === ids[i])); }, 60000, 250);
+    await sleep(1500);
+    const fz = await ev('window.__sbFrames || []');
+    const firstOut = (i) => fz.find((x) => x.dir === 'out' && x.sid === ids[i]), firstIn = (i) => fz.find((x) => x.dir === 'in' && x.sid === ids[i]);
+    check(`(k) STAGE B, THE PAGE's RESTORE (reloaded in Chinese): each tab host behind its guest (${tabHosts.join(', ')}) restored saying shown:false and was answered not_shown; the ${otherDesk.length} windows of the desktops not on screen were not attached at all`,
+      rebooted && answeredZ && tabHosts.length === 2 && tabHosts.every((i) => firstOut(i) && firstOut(i).shown === false && firstIn(i) && firstIn(i).cause === 'not_shown') && otherDesk.every((i) => !firstOut(i)),
+      JSON.stringify({ rebooted, answeredZ, hosts: tabHosts.map((i) => [firstOut(i), firstIn(i)]), desk: otherDesk.filter((i) => firstOut(i)) }));
+    const Z = tabHosts[0];
+    await ev(`(() => { const app = window.app; for (const [id, w] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(ids[Z] || '')}) { const ch = w._tabChain; if (ch) app.wm.switchTab(ch, ch.tabs.indexOf(id)); return true; } } return false; })()`);
+    const lineZ = await lineSeen(ids[Z] || '');
+    await shotOf('stage-b-shown-line-zh.png', ids[Z]);
+    const loadedZ = await until(async () => ev(`(() => { const app = window.app; for (const [id] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(ids[Z] || '')}) return v._historyNotShown === false && (v._messages || []).length > 0 && !(v._historyNotLoadedEl && v._historyNotLoadedEl.isConnected); } return false; })()`), 60000, 250);
+    await sleep(800);
+    await shotOf('stage-b-shown-loaded-zh.png', ids[Z]);
+    const outZ = (await ev('window.__sbFrames || []')).filter((x) => x.dir === 'out' && x.sid === ids[Z]).map((x) => x.shown);
+    check(`(k) STAGE B, in Chinese: the host brought to its chain's front said its line («${lineZ}»), asked once with a shown attach (${outZ.join(' → ')}), and loaded (${loadedZ ? 'yes' : 'NO'})`,
+      lineZ === '正在加载保存的历史…' && loadedZ && outZ.length === 2 && outZ[0] === false && outZ[1] === true, JSON.stringify({ lineZ, outZ }));
+    try { await ev(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`); } catch { }
+  }
   result.pageErrors = pageErrors.slice(0, 5);
   await killAll();
   try { ctl.close(); } catch { }
   try { cdpWs.close(); } catch { }
   try { chrome.kill('SIGKILL'); } catch { } procs.delete(chrome);
   try { srv.kill('SIGKILL'); } catch { } procs.delete(srv);
+  if (srvB) { try { srvB.kill('SIGKILL'); } catch { } procs.delete(srvB); }   // (k) STAGE B's restarted hub
   try { execSync(`pkill -9 -f ${JSON.stringify(wt)}`, { stdio: 'ignore' }); } catch { }
   return result;
 }

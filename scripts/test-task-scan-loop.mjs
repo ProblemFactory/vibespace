@@ -133,7 +133,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
     // `attached` — a resume by seq would then skip the frames it replays
     const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
     const wshSrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
-    const WARM = '              await warmTaskStateFor(s0);\n', PEND = "              s0.clients.set(ws, { cols: 120, rows: 30, caps: clientCaps(data), pending: true }); attachedSessions.add(data.sessionId);\n";
+    const WARM = '              if (!hiddenAsk) await warmTaskStateFor(s0);\n', PEND = "              s0.clients.set(ws, { cols: 120, rows: 30, caps: clientCaps(data), pending: true }); attachedSessions.add(data.sessionId);\n";
     const SKIP = "      if (seq && entry && entry.pending) continue;";
     const SB = require(path.join(REPO, 'src/server/session-broadcast.js')), sbSrc = fs.readFileSync(path.join(REPO, 'src/server/session-broadcast.js'), 'utf8');
     const JOIN = "            session.clients.set(ws, { cols: 120, rows: 30, caps: clientCaps(data) });\n            attachedSessions.add(data.sessionId);\n";

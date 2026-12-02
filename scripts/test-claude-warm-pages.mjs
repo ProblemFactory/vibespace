@@ -232,7 +232,7 @@ try {
       } finally { st.warmTranscript = w0; }
     };
     const g9 = await road(require(path.join(REPO, 'src/transcript-service.js')));
-    const gap = anchored(tsSrc, '...(live ? { session: live } : {}), bulk: bulkOf(r) }); } catch { }   // r1035: the conversation\'s own mark', '...(live ? { session: live } : {}) }); } catch { }', 'ts-no-mark');   // stale-pins: kept (the red plants the road without the mark)
+    const gap = anchored(tsSrc, '...(live ? { session: live } : {}), bulk: bulkOf(r) }); } catch { }', '...(live ? { session: live } : {}) }); } catch { }', 'ts-no-mark');   // stale-pins: kept (the red plants the road without the mark)
     const r9 = await road(require(M.write('src/transcript-service.js', gap, 'ts-no-mark')));
     ok(g9.calls.length === 2 && g9.calls[0].bulk === true && g9.raws[0] === true && g9.calls[1].bulk === false && g9.cleared && g9.asked && g9.asked.ok,
       `the history road of a bulk resume's conversation warms in the BULK line (the conversation's own mark) and its raw read with it; a person's own act clears the mark and asks the warm as a person's (${JSON.stringify(g9.calls)})`, g9);
@@ -445,6 +445,30 @@ try {
     const rsSrc = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8');
     ok((rsSrc.match(/gone: \(\) => !!\(req\.socket && req\.socket\.destroyed\)/g) || []).length === 2 && /result = await transcripts\.searchFull\(ref, fp, req\.query\.search\);/.test(rsSrc),
       'the routes (pinned by text): the history route and the todos route tell the door when the asker hung up; the plain full search awaits its answer (ALSO CURED: it spread a Promise and replied no match)');
+  }
+
+  // r7403 (2) — THE FAST TWIN OF A HEAVY READ's SETUP: test-boot-resume-shape (SURVIVE, STAGE B) judges the transcript a hub parsed over
+  // a page's return by the hub's own ledger rows of `srv-jsonl-parse-bytes` (name, ts, value). Its premises, read here: an attach's two
+  // warms of one conversation (the task-state warm, then the transcript warm — claude's are one function) stamp ONCE, the whole size of a
+  // transcript under the tail bound; the row lands in data/telemetry/events-*.ndjson with those three fields
+  console.log('— r7403 (2): the fast twin of test-boot-resume-shape\'s STAGE B read (the parse meter, the ledger row)');
+  {
+    const sid = 'a0b10000-0000-4000-8000-00000000c5b1', fp = path.join(PROJ, sid + '.jsonl');
+    fs.copyFileSync(big('twin-2mb.jsonl', 2), fp); S.jsonlCacheClear?.();
+    const size = fs.statSync(fp).size, stamps = [];
+    const m0 = global.__vsMetric; global.__vsMetric = (name, value) => { if (name === 'srv-jsonl-parse-bytes') stamps.push(value); };
+    let r1 = null, r2 = null;
+    try { r1 = await S.warmSessionJsonlAsync(sid, CWD); r2 = await S.warmSessionJsonlAsync(sid, CWD); } finally { global.__vsMetric = m0; }
+    ok(r1 === true && r2 === true && stamps.length === 1 && stamps[0] === size && size < codex.JSONL_TAIL_BYTES,
+      `a transcript under the tail bound (${size} bytes) warmed twice as an attach warms it: ONE stamp of srv-jsonl-parse-bytes, its whole size (${stamps.join(', ') || 'none'})`, { r1, r2, stamps, size });
+    const { Telemetry } = require(path.join(REPO, 'src/telemetry.js'));
+    const tdir = path.join(HOME, 'twin-data'); fs.mkdirSync(tdir, { recursive: true });
+    const tel = new Telemetry({ dataDir: tdir, version: 'twin' });
+    const t0 = Date.now(); tel.record({ kind: 'metric', name: 'srv-jsonl-parse-bytes', value: size }); tel.flush();
+    const rows = [];
+    for (const f of fs.readdirSync(path.join(tdir, 'telemetry'))) if (/^events-.*\.ndjson$/.test(f)) for (const l of fs.readFileSync(path.join(tdir, 'telemetry', f), 'utf8').split('\n')) { if (l) rows.push(JSON.parse(l)); }
+    const row = rows.find((x) => x.name === 'srv-jsonl-parse-bytes');
+    ok(!!row && row.value === size && Number.isFinite(row.ts) && row.ts >= t0 && row.ts <= Date.now(), 'the ledger row the heavy read sums: data/telemetry/events-*.ndjson, its name, its value, its ts (the hub\'s clock at the record)', row);
   }
 } catch (e) { fail++; console.log('  ✗ threw: ' + ((e && e.stack) || e)); }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

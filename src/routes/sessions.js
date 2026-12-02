@@ -63,7 +63,7 @@ function setup(ctx) {
   // R3 (three-tier): the transcript read composite lives in ONE service —
   // this interface is the future `transcript.*` device op schema.
   const { createTranscriptService } = require('../transcript-service');
-  const transcripts = createTranscriptService({ activeSessions, createSessionMessages, hosts });
+  const transcripts = createTranscriptService({ activeSessions, createSessionMessages, hosts, loadLine: require('../server/load-line.js') });   // STAGE B: a view not loaded passes the hub's ONE load line
 
   // Get chat message history for a Claude session (JSONL + optional buffer)
   router.get('/api/session-messages', async (req, res) => {

@@ -740,7 +740,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   // ⑥ THE WIRING, read from the source: the entry stands in the pending window after the kept copies' wait and BEFORE the task-state warm
   // (claude's whole-tail warm); the first read passes `wanted`; the close handler drops the socket's waiters; ONE finally ends the case
   const at = (x) => wshSrc.indexOf(x);
-  const iKept = at('if (s0._keptLoad) { try { await s0._keptLoad; } catch { } }'), iEnter = at('loadTicket = await LOAD_LINE.enter(data.sessionId'), iWarm = at('              await warmTaskStateFor(s0);');
+  const iKept = at('if (s0._keptLoad) { try { await s0._keptLoad; } catch { } }'), iEnter = at('loadTicket = await LOAD_LINE.enter(data.sessionId'), iWarm = at('              if (!hiddenAsk) await warmTaskStateFor(s0);');   // stage B: a hidden window's ask warms nothing
   ok(iKept > 0 && iEnter > iKept && iWarm > iEnter && wshSrc.split('await warmTaskStateFor(s0);').length === 2, 'THE LOAD LINE (wiring): the entry stands after the kept copies\' wait and before the task-state warm, in the pending window', JSON.stringify({ iKept, iEnter, iWarm }));
   ok(gateOf(/await readOffLoop\(sm, \{ bulk: bulkRead, label: data\.sessionId, wanted: \(\) => ws\.readyState === WS_OPEN && activeSessions\.get\(data\.sessionId\) === session \}\);/.test(wshSrc)) && gateOf(/ws\.on\('close', \(\) => \{[\s\S]{0,700}try \{ LOAD_LINE\.dropSocket\(ws\); \} catch \{ \}/.test(wshSrc)) && wshSrc.split('} finally { if (loadTicket) loadTicket.leave(); }').length === 2,
     'THE LOAD LINE (wiring): the first read passes `wanted`; the close handler drops the socket\'s waiters; ONE finally leaves at every exit of the case');
@@ -822,6 +822,128 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     ok(gateOf(told) && n1 >= 3 && during === 1 && after === 0 && afterLeave === 0 && iAck > 0 && iQuiet > iAck && iProg > iQuiet && iProg - iQuiet < 200,
       `r7039 (d): a slot ticket acks from its admission (${n1} acks, its timer on the line) until quiet() — or its leave — stops it; the attach starts it at admission (r7109 (2): never to a socket no longer open) and quiets it right before the rebuild's own progress acks`, JSON.stringify({ n1, during, after, afterLeave, iAck, iQuiet, iProg }));
   }
+  // ── STAGE B (主开发 r7043 / r7047, the owner's «step four»): A WINDOW NOT ON SCREEN GETS NO TRANSCRIPT BYTE ──────────────────────────
+  // The real attach over the same stand-in sockets, now of CLAUDE conversations (the harness whose store declares `ringReader`). A page
+  // that knows the caps word says `shown: false` for a window it does not paint: such an attach takes NO slot of the load line, runs NO
+  // warm, fetches nothing from a remote machine and makes no transcript reader — its reader is the ring-only one ({ ringOnly: true }) —
+  // and the window is answered «not loaded» with its own cause `not_shown`; the first SHOWN attach then loads as today. Controls: an
+  // older page (no caps word) and a harness without `ringReader` load as today. RED: a copy with the release's rule (no hidden attach)
+  {
+    const H = require(path.join(REPO, 'src/harnesses')).get('claude');
+    const realWarm = { t: H.store.warmTranscript, s: H.store.warmTaskState };
+    const warms = { n: 0 };
+    H.store.warmTranscript = async () => { warms.n++; return true; };
+    H.store.warmTaskState = async () => { warms.n++; return true; };
+    const SHOW_CAPS = ['op-seq', 'history-on-show'];
+    const rigB = (WSHx, n, tag, { backend = 'claude', host = null, ring = null } = {}) => {
+      const sessions = new Map(), cnt = { ring: 0, full: 0, reads: 0, ringRaws: 0, fullRaws: 0, fetches: 0 };
+      const reader = (s0, id, opts) => {
+        const ringOnly = !!(opts && opts.ringOnly === true);
+        if (ringOnly) cnt.ring++; else cnt.full++;
+        return { _read: false, raw() { if (ringOnly) cnt.ringRaws++; else cnt.fullRaws++; return ringOnly && ring ? ring : []; }, async rawAsync() { if (ringOnly) return []; if (this._read) return []; cnt.reads++; this._read = true; return []; },
+          chatStatus: () => ({}), wrapperMeta: () => ({}), activePendingPermissions: () => ({}), taskState: () => null, isStreaming: false, notLoaded: null, fromStart: true };
+      };
+      const hosts = { fetchTranscript: async () => { cnt.fetches++; } };
+      const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, BUFFERS_DIR: scratchDir, SOCKETS_DIR: scratchDir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
+        broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: reader, ...(host ? { hosts } : {}) }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+      const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
+      WSHx.registerWsHandler(wss, ctx);
+      const sids = Array.from({ length: n }, (_, i) => `sb-${tag}-${i}`);
+      for (const sid of sids) sessions.set(sid, { backend, mode: 'chat', ...(backend === 'claude' ? { claudeSessionId: 'cl-' + sid } : { backendSessionId: 'oc-' + sid }), ...(host ? { host } : {}), cwd: '/srv/stand-in', buffer: '', name: sid, clients: new Map(), _normalizer: createMessageManager(backend, sid), _historyLoaded: false, _normEpoch: 1 });
+      const connect = () => { const h = {}, frames = [], texts = []; const sock = { readyState: 1, bufferedAmount: 0, send: (t) => { texts.push(t); frames.push(JSON.parse(t)); }, on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } }; wss.clients.add(sock); on.connection(sock); return { sock, h, frames, texts }; };
+      const attached = (c, sid) => c.frames.filter((f) => f.type === 'attached' && f.sessionId === sid);
+      return { sessions, sids, cnt, connect, attached };
+    };
+    // one page: attaches every window hidden (caps word + shown:false), then shows ONE of them, then attaches the others hidden again
+    const scene = async (WSHx, tag, { caps = SHOW_CAPS, backend = 'claude', host = null, n = 3 } = {}) => {
+      LLQ.resetLoadLine(); LLQ.setLoadLineBound(2); warms.n = 0;
+      const R = rigB(WSHx, n, tag, { backend, host }), c = R.connect();
+      R.sids.forEach((sid, k) => { c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: k + 1, ...(caps ? { caps } : {}), shown: false })); });
+      const all = await until(() => R.sids.every((sid) => R.attached(c, sid).length === 1), 4000);
+      const hidden = { ...R.cnt, warms: warms.n, line: LLQ.stats(), causes: R.sids.map((sid) => (R.attached(c, sid)[0] || {}).historyNotLoaded || null), loaded: R.sids.map((sid) => !!R.sessions.get(sid)._historyLoaded) };
+      if (host) return { all, hidden };
+      const shownSid = R.sids[0];
+      c.h.message(JSON.stringify({ type: 'attach', sessionId: shownSid, attachId: 50, ...(caps ? { caps } : {}) }));
+      const shownOk = await until(() => R.attached(c, shownSid).length === 2, 4000);
+      const sf = R.attached(c, shownSid)[1] || {};
+      const shown = { ...R.cnt, warms: warms.n, line: LLQ.stats(), cause: sf.historyNotLoaded || null, loaded: !!R.sessions.get(shownSid)._historyLoaded };
+      R.sids.slice(1).forEach((sid, k) => { c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 60 + k, ...(caps ? { caps } : {}), shown: false })); });
+      const againOk = await until(() => R.sids.slice(1).every((sid) => R.attached(c, sid).length === 2), 4000);
+      const again = { ...R.cnt, warms: warms.n, causes: R.sids.slice(1).map((sid) => (R.attached(c, sid)[1] || {}).historyNotLoaded || null) };
+      return { all, hidden, shownOk, shown, againOk, again };
+    };
+    try {
+      const B = await scene(WSH, 'hidden');
+      ok(B.all && B.hidden.full === 0 && B.hidden.reads === 0 && B.hidden.fullRaws === 0 && B.hidden.ring === 3 && B.hidden.ringRaws === 3 && B.hidden.warms === 0
+        && B.hidden.line.admitted === 0 && B.hidden.line.joined === 0 && B.hidden.line.passed === 0 && B.hidden.causes.every((x) => x === 'not_shown') && B.hidden.loaded.every((x) => x === false),
+        'STAGE B (the real attach): a page re-attaching 3 claude windows NOT ON SCREEN (the caps word, shown:false) — no slot of the load line, no warm, no transcript reader (3 ring-only readers, each drawn once); every window answered «not loaded» with the cause not_shown, none loaded', JSON.stringify(B.hidden));
+      ok(B.shownOk && B.shown.full === 1 && B.shown.reads === 1 && B.shown.fullRaws === 1 && B.shown.warms >= 1 && B.shown.line.admitted === 1 && B.shown.cause === null && B.shown.loaded === true,
+        'STAGE B: the FIRST SHOWN attach of one of them loads as today — its slot in the line, its warm, ONE transcript read and rebuild; answered with its history (no cause), loaded', JSON.stringify(B.shown));
+      ok(B.againOk && B.again.ringRaws === 3 && B.again.ring === 5 && B.again.full === 1 && B.again.reads === 1 && B.again.causes.every((x) => x === 'not_shown'),
+        'STAGE B: a hidden attach of a window already answered not_shown rebuilds nothing again (its ring-only reader is not drawn: 3 draws stand) and reads no transcript', JSON.stringify(B.again));
+      const old = await scene(WSH, 'old-page', { caps: ['op-seq'] });
+      ok(old.all && old.hidden.full === 3 && old.hidden.reads === 3 && old.hidden.ring === 0 && old.hidden.warms >= 3 && old.hidden.line.admitted === 3 && old.hidden.causes.every((x) => x === null),
+        'STAGE B CONTROL (an older page — no caps word, even with shown:false): every window loads as today (3 reads, 3 slots, the warm)', JSON.stringify(old.hidden));
+      const oc = await scene(WSH, 'no-ring-reader', { backend: 'opencode' });
+      ok(oc.all && oc.hidden.full === 3 && oc.hidden.reads === 3 && oc.hidden.ring === 0 && oc.hidden.line.admitted === 3 && oc.hidden.causes.every((x) => x === null) && H.store.ringReader === true && require(path.join(REPO, 'src/harnesses')).get('opencode').store?.ringReader !== true,
+        'STAGE B CONTROL (a harness whose store does not declare ringReader — opencode): the hidden attach loads as today (3 reads, 3 slots)', JSON.stringify(oc.hidden));
+      const rem = await scene(WSH, 'remote', { host: 'stand-in-host', n: 1 });
+      ok(rem.all && rem.hidden.fetches === 0 && rem.hidden.full === 0 && rem.hidden.causes[0] === 'not_shown',
+        'STAGE B (a conversation on another machine): the hidden attach fetches NOTHING from that machine and answers not_shown', JSON.stringify(rem.hidden));
+      const releaseRule = copy('stage-b-release', [["const notShownAttach = (data, session) => !!(data && data.shown === false", 'const notShownAttach = (data, session) => false && !!(data && data.shown === false']]);
+      const red = await scene(releaseRule, 'red');
+      const redRem = await scene(releaseRule, 'red-remote', { host: 'stand-in-host', n: 1 });
+      ok(red.all && red.hidden.full === 3 && red.hidden.reads === 3 && red.hidden.line.admitted === 3 && red.hidden.warms >= 3 && redRem.hidden.fetches === 1,
+        `RED CONTROL (the release's rule — no hidden attach): the 3 windows not on screen took ${red.hidden.line.admitted} slots, read ${red.hidden.reads} transcripts, warmed; the remote one was fetched (${redRem.hidden.fetches})`, JSON.stringify({ red: red.hidden, redRem: redRem.hidden }));
+      // r7403 (2) — THE FAST TWIN OF THE HEAVY READ's PREMISE: test-boot-resume-shape (SURVIVE, STAGE B) reads a hidden window's cause off
+      // the FIRST 4000 BYTES of an answer over 64 KB (it parses no frame that size) — a hidden answer carrying its ring's messages is such
+      // a frame: here a ring of 80 turns of 4 KB texts, the frame read as text
+      const big = 'word '.repeat(800);
+      const bigRing = makeRecords(80).map((r) => (r.message && Array.isArray(r.message.content) ? { ...r, message: { ...r.message, content: r.message.content.map((b) => (b.type === 'text' ? { ...b, text: b.text + ' ' + big } : b.type === 'tool_result' ? { ...b, content: b.content + ' ' + big } : b)) } } : r));
+      const twin = await (async () => {
+        LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+        const R = rigB(WSH, 1, 'twin', { ring: bigRing }), c = R.connect(), sid = R.sids[0];
+        c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: SHOW_CAPS, shown: false }));
+        await until(() => R.attached(c, sid).length === 1, 4000);
+        const t = c.texts.find((x) => x.startsWith('{"type":"attached"')) || '';
+        return { len: t.length, at: t.indexOf('"historyNotLoaded":"not_shown"'), messages: ((R.attached(c, sid)[0] || {}).messages || []).length, full: R.cnt.full };
+      })();
+      ok(twin.len > 65536 && twin.at > 0 && twin.at < 4000 && twin.messages > 0 && twin.full === 0,
+        `STAGE B — r7403 (2), the heavy read's premise: a hidden window's answer carrying its ring (${twin.messages} messages) is a frame over 64 KB (${twin.len} bytes) whose cause stands in its first 4000 bytes (at ${twin.at}) — where test-boot-resume-shape reads it`, JSON.stringify(twin));
+    } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
+  }
+
+  // STAGE B (its ten lines, 4 — memo 1 law 6): THE PER-REQUEST ROAD PASSES THE LOAD LINE. The history route's view (src/transcript-
+  // service.js view(): page / turnmap / search) of a conversation not loaded reads its whole tail into the main heap: one page asking
+  // 20 views of 10 conversations at once (two requests each) — never more than 2 in the making, ONE read a conversation (the second
+  // request joins the first's flight), all 20 answered, the line empty after. REDS: the release's road (no line handed: all 10 reads
+  // at once) and a copy without the flight (the second request of a conversation reads its tail again: 20 reads)
+  {
+    const TSsrc = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf8');
+    const TS = require(path.join(REPO, 'src/transcript-service.js'));
+    const noFlight = MC.load('src/transcript-service.js', anchored(TSsrc, '    const flying = flights.get(fk);', '    const flying = null;   // STAGE B RED: no flight', 'stage B red: no flight'), 'no-flight');
+    const viewScene = async (TSx, line, tag) => {
+      LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+      const gates = new Map(), cnt = { reads: 0, open: 0, peak: 0 };
+      const gate = (id) => { if (!gates.has(id)) { let r; const p = new Promise((x) => { r = x; }); gates.set(id, { p, r }); } return gates.get(id); };
+      const svc = TSx.createTranscriptService({ activeSessions: new Map(), hosts: null, ...(line ? { loadLine: line } : {}),
+        createSessionMessages: (shape) => ({ raw: () => [], async rawAsync() { cnt.reads++; cnt.open++; cnt.peak = Math.max(cnt.peak, cnt.open); await gate(shape.backendSessionId).p; cnt.open--; } }) });
+      const ids = Array.from({ length: 10 }, (_, i) => `vw-${tag}-${i}`);
+      const asks = ids.flatMap((id) => [0, 1].map(() => svc.page({ backend: 'opencode', sessionId: id, cwd: '/srv/stand-in' }, { offset: 0, limit: 5 })));
+      await until(() => cnt.reads >= (line ? 2 : 10), 4000); await turns(20);
+      const first = { reads: cnt.reads, inMaking: LLQ.stats().inMaking, waiting: LLQ.stats().waiting };
+      let settled = false, peakLine = 0; const done = Promise.all(asks); done.then(() => { settled = true; }, () => { settled = true; });
+      await until(() => { for (const g of gates.values()) g.r(); peakLine = Math.max(peakLine, LLQ.stats().inMaking); return settled; }, 8000);
+      const out = await done.catch(() => []);
+      return { first, peak: cnt.peak, peakLine, reads: cnt.reads, answered: out.filter((x) => x && Array.isArray(x.messages)).length, after: LLQ.stats() };
+    };
+    const vOn = await viewScene(TS, LLQ, 'on'), vOff = await viewScene(TS, null, 'off'), vNoFlight = await viewScene(noFlight, LLQ, 'no-flight');
+    ok(vOn.first.reads === 2 && vOn.first.inMaking === 2 && vOn.first.waiting === 8 && vOn.peak <= 2 && vOn.peakLine <= 2 && vOn.reads === 10 && vOn.answered === 20 && vOn.after.slots === 0 && vOn.after.waiting === 0,
+      'STAGE B, THE PER-REQUEST ROAD: one page asked 20 views of 10 conversations not loaded at once — 2 reads started, 8 conversations waited in the hub\'s line, never more than 2 in the making; ONE read a conversation (the second request joined its flight); all 20 answered; the line empty after', JSON.stringify(vOn));
+    ok(vOff.first.reads === 10 && vOff.peak === 10 && vOff.answered === 20, `RED CONTROL (the release's road — no line handed): all ${vOff.first.reads} reads in the making at once`, JSON.stringify(vOff.first));
+    ok(vNoFlight.reads === 20 && vNoFlight.answered === 20, `RED CONTROL (a copy without the flight): the second request of each conversation read its tail again — ${vNoFlight.reads} reads for 10 conversations`, JSON.stringify({ reads: vNoFlight.reads }));
+  }
+
   LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
   try { fs.rmSync(scratchDir, { recursive: true, force: true }); } catch { }
 }

@@ -1154,6 +1154,7 @@ export default {
   "Link folder to a task": "フォルダをタスクにリンク",
   "Linked folders": "リンク済みフォルダ",
   "Loading history…": "履歴を読み込み中…",
+  "Loading its saved history…": "保存された履歴を読み込み中…",   // STAGE B (r7043)
   "Loading task…": "タスクを読み込み中…",
   "Loading…": "読み込み中…",
   "Local": "ローカル",

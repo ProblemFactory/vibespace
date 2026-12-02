@@ -558,7 +558,7 @@ console.log('— reconnect wiring pins');
   ok('the App owns ONE queue, ranked by _reconnectRank, its held retries capped by the page\'s attaches in flight too (r4686: the socket\'s own count), reset on every drop', gateOf(/this\._reconnectQueue = createReconnectQueue\(\{ rankOf: \(view\) => this\._reconnectRank\(view\), pageInFlight: \(\) => this\.ws\?\.attachesInFlight\?\.\(\) \?\? 0 \}\);/.test(app)) && verdictOf(/if \(!connected\) \{ this\._reconnectQueue\.reset\(\); return; \}/.test(app)));
   ok('the queue asks the PURE verdict (reconnectSlot), never re-spells the delays', gateOf(/import \{ reconnectSlot \} from '\.\/view-visibility\.js';/.test(rq)) && !/1500|250\b|6000/.test(rq.replace(/^\/\/.*$/gm, '')));
   ok('the terminal re-attach loop is untouched (still sends attach at once for TerminalSession)', verdictOf(/if \(session instanceof TerminalSession && session\.sessionId\) \{\s*\n\s*this\.ws\.send\(\{ type: 'attach', sessionId: session\.sessionId \}\);/.test(app)));
-  ok('the ladder still stamps reattachAt at the SEND inside _reattach (queue time is never server silence)', verdictOf(/const attachFrame = \{ type: 'attach', sessionId: this\.sessionId, attachId \};[\s\S]{0,1800}this\.ws\.send\(attachFrame\);[\s\S]{0,1600}const reattachAt = Date\.now\(\);/.test(cv))); // (perf D: the frame may carry sinceSeq — built once, sent once: r4686, the ladder no longer re-sends it)
+  ok('the ladder still stamps reattachAt at the SEND inside _reattach (queue time is never server silence)', verdictOf(/const attachFrame = \{ type: 'attach', sessionId: this\.sessionId, attachId, \.\.\.\(this\._suspended \? \{ shown: false \} : \{\}\) \};[\s\S]{0,2000}this\.ws\.send\(attachFrame\);[\s\S]{0,1600}const reattachAt = Date\.now\(\);/.test(cv))); // (perf D: the frame may carry sinceSeq — built once, sent once: r4686, the ladder no longer re-sends it)
   ok('ci.mjs runs the reconnect-storm harness (heavy)', verdictOf(/name: 'test-reconnect-storm', tier: 'heavy'/.test(read('scripts/ci.mjs'))));
 }
 
@@ -763,6 +763,102 @@ console.log('— B-360d: a hidden view owes its chip reads until it is shown (co
     }
   }
   globalThis.fetch = realFetch;
+}
+
+// ── 7. STAGE B (主开发 r7043 / r7047, the owner's «step four»): A WINDOW NOT ON SCREEN GETS NO TRANSCRIPT BYTE — the page's half ──
+// The restore knows from the saved entry, BEFORE the first attach, which windows it holds off-screen (PURE restoredHidden) and says
+// `shown: false` on their first attach beside the caps word; a chat view answered `not_shown` asks for its history ONCE when it is shown.
+console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back asks once when shown');
+{
+  const { restoredHidden } = require(path.join(REPO, 'src/lib/view-visibility.js'));
+  const chain = (tabs, active, extra = {}) => ({ tabs, active, ...extra });
+  const host = { winId: 'w1', tabChain: chain(['w1', 'w2', 'w3'], 0) }, hostBack = { winId: 'w1', tabChain: chain(['w1', 'w2'], 1) };
+  const split = (pair) => ({ winId: 'w1', tabChain: chain(['w1', 'w2', 'w3'], 0, { layout: 'split', split: { pair } }) });
+  const rows = [
+    ['a lone window ⇒ shown', restoredHidden({ winId: 'a' }, {}) === false],
+    ['minimized in this page\'s arrangement ⇒ held', restoredHidden({ winId: 'a' }, { arrangement: { isMinimized: true } }) === true],
+    ['a tab group\'s host in front ⇒ shown', restoredHidden(host, { windows: [host] }) === false],
+    ['a tab group\'s host behind its guest ⇒ held', restoredHidden(hostBack, { windows: [hostBack] }) === true],
+    ['a guest behind its host ⇒ held (its chain read off the host\'s saved entry)', restoredHidden({ winId: 'w2', isTabGuest: true }, { windows: [host] }) === true],
+    ['the guest in front ⇒ shown', restoredHidden({ winId: 'w2', isTabGuest: true }, { windows: [hostBack] }) === false],
+    ['a number and its string name one window', restoredHidden({ winId: 2, isTabGuest: true }, { windows: [{ winId: 1, tabChain: chain([1, 2], 1) }] }) === false && restoredHidden({ winId: '1', tabChain: chain([1, 2], 1) }, {}) === true],
+    ['a split shows its pair ⇒ both members shown', restoredHidden({ winId: 'w2', isTabGuest: true }, { windows: [split(['w1', 'w2'])] }) === false && restoredHidden(split(['w1', 'w2']), {}) === false],
+    ['a third tab of a split ⇒ held', restoredHidden({ winId: 'w3', isTabGuest: true }, { windows: [split(['w1', 'w2'])] }) === true],
+    ['a split whose pair is not of its tabs ⇒ shown (a record it cannot read never holds a window back)', restoredHidden({ winId: 'w3', isTabGuest: true }, { windows: [split(['w1', 'w9'])] }) === false],
+    ['a guest whose host entry is missing ⇒ shown', restoredHidden({ winId: 'w2', isTabGuest: true }, { windows: [] }) === false],
+    ['a chain with no front index ⇒ shown', restoredHidden({ winId: 'w2', tabChain: { tabs: ['w1', 'w2'] } }, {}) === false],
+    ['no entry ⇒ shown', restoredHidden(null) === false && restoredHidden(undefined, {}) === false],
+  ];
+  for (const [n, c] of rows) ok('⑦ STAGE B restoredHidden (PURE): ' + n, c === true);
+
+  // the frames: one caps word on the wire; the restore's first attach and a suspended view's re-attach say shown:false
+  const wsSrc = read('src/lib/ws.js'), slSrc = read('src/lib/session-lifecycle.js'), layoutSrc = read('src/lib/layout.js'), cvSrc = read('src/lib/chat-view.js'), hubSrc = read('src/ws-handler.js');
+  ok('⑦ STAGE B (wiring): the page\'s caps word is the hub\'s — every attach carries it at the wire',
+    /const ATTACH_CAPS = \['op-seq', 'history-on-show'\];/.test(wsSrc) && hubSrc.includes("const HISTORY_ON_SHOW = 'history-on-show';"));
+  ok('⑦ STAGE B (wiring): the restore\'s alive branch asks restoredHidden of the saved entry; the first attach says shown:false only then',
+    /shown: !restoredHidden\(ws, \{ arrangement: arrangementFor\(layers, ws\), windows: \(state && state\.windows\) \|\| \[\] \}\)/.test(layoutSrc)
+    && slSrc.includes('slab: attachSlab({ inFlight: this.ws.attachesInFlight?.() ?? 0 }), ...(shown === false ? { shown: false } : {}) }'));
+  ok('⑦ STAGE B (wiring): a suspended view\'s re-attach says shown:false — and clears the asked mark (the next show asks again)',
+    cvSrc.includes("const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId, ...(this._suspended ? { shown: false } : {}) };")
+    && cvSrc.includes('    if (this._suspended) this._historyShowAsked = false;'));
+
+  // the view's rule, on the real prototype
+  const stageView = (proto) => {
+    const v = mkView({ proto }), lines = [];
+    Object.assign(v, { _readOnly: false, _asks: 0, _lines: lines, _reattach() { v._asks++; },
+      _renderers: { appendSystem: (w) => { lines.push(w); return { isConnected: true, removed: false, remove() { this.removed = true; this.isConnected = false; }, querySelector: () => ({ set textContent(x) { lines.push(x); } }) }; } } });
+    return v;
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+  const scene = async (proto) => {
+    const v = stageView(proto);
+    v.setHidden('minimized', true);
+    v._sayHistoryNotLoaded('not_shown'); await tick();
+    const hidden = { asks: v._asks, lines: v._lines.length };
+    v.setHidden('minimized', false); v._clearResumeRetail(); await tick();
+    const shown = { asks: v._asks, lines: [...v._lines] };
+    const line = v._historyNotLoadedEl;
+    v._sayHistoryNotLoaded('not_shown'); await tick();
+    const again = { asks: v._asks, removed: !!(line && line.removed) };
+    return { hidden, shown, again };
+  };
+  const S = await scene(ChatView.prototype);
+  ok('⑦ STAGE B: a view answered not_shown while it is HIDDEN asks nothing and draws no line', S.hidden.asks === 0 && S.hidden.lines === 0, JSON.stringify(S.hidden));
+  ok('⑦ STAGE B: SHOWN, it asks ONCE (a shown attach) and says «Loading its saved history…»', S.shown.asks === 1 && S.shown.lines.length === 1 && S.shown.lines[0] === 'Loading its saved history…', JSON.stringify(S.shown));
+  ok('⑦ STAGE B: a not_shown answer after its ask, on screen, asks nothing more and leaves no line standing (no loop)', S.again.asks === 1 && S.again.removed === true, JSON.stringify(S.again));
+  const D = stageView(ChatView.prototype);
+  D._sayHistoryNotLoaded('not_shown'); await tick(); await tick();
+  ok('⑦ STAGE B: a view ON SCREEN answered not_shown (the window showed before the answer) asks at once — one ask', D._asks === 1, JSON.stringify({ asks: D._asks }));
+  // THE RESTORE's ORDER (the race a real page has): the restore rebuilds its tab chains a second after its windows (layout.js — the
+  // chain step), and a not_shown answer reads no transcript, so it lands FIRST: a view the restore held off-screen waits for that step
+  // (layout.js restoreChainsQueued) before it judges itself displayed — its tab's hider stands then and it asks nothing; one the chain
+  // step leaves on screen asks once after it. RED: the form without the wait — the hidden tab asks before its hider stands
+  const restoreScene = async (proto, { hiddenByChain }) => {
+    const v = stageView(proto); let release = null;
+    v._restoredHidden = true; v.app = { layoutManager: { restoreChainsQueued: new Promise((r) => { release = r; }) } };
+    v._sayHistoryNotLoaded('not_shown'); await tick(); await tick();
+    const before = v._asks;
+    if (hiddenByChain) v.setHidden('tab', true);   // the chain step: its hider for a tab behind the front one
+    release(); await tick(); await tick();
+    const after = v._asks;
+    if (hiddenByChain) { v.setHidden('tab', false); v._clearResumeRetail(); await tick(); }
+    return { before, after, shown: v._asks, lines: [...v._lines] };
+  };
+  const RH = await restoreScene(ChatView.prototype, { hiddenByChain: true }), RS = await restoreScene(ChatView.prototype, { hiddenByChain: false });
+  ok('⑦ STAGE B, THE RESTORE\'s ORDER: a window the restore held off-screen, answered not_shown BEFORE its chain step, asks nothing then nor after its tab\'s hider stands — and asks once when its tab is brought to the front',
+    RH.before === 0 && RH.after === 0 && RH.shown === 1 && RH.lines[0] === 'Loading its saved history…', JSON.stringify(RH));
+  ok('⑦ STAGE B, THE RESTORE\'s ORDER: one the chain step leaves on screen asks once, after the step', RS.before === 0 && RS.after === 1, JSON.stringify(RS));
+  ok('⑦ STAGE B (wiring): the restore\'s chain step resolves restoreChainsQueued in its finally; a view born of a hidden restore is marked',
+    layoutSrc.includes("setTimeout(() => { try { this.queueRecordChains(this.app.desktopManager?.activeDesktopId || null, state); } finally { chainsQueued(); } }, 1000);")
+    && slSrc.includes('if (shown === false) chatView._restoredHidden = true;'));
+  let NCV = null, noWaitErr = null;
+  try { ({ ChatView: NCV } = await import(mutantCopies('stage-b-no-wait', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '        const settled = this._restoredHidden ? this.app?.layoutManager?.restoreChainsQueued : null;', '        const settled = null;   // STAGE B RED: no wait for the chain step', 'stage-b-no-wait'), 'stage-b-no-wait', { esm: true }))); } catch (e) { noWaitErr = String(e && e.message || e); }
+  if (!NCV) ok('⑦ STAGE B RED control (no wait): the copy could not be built — the control is not the control it says', false, noWaitErr);
+  else { const NR = await restoreScene(NCV.prototype, { hiddenByChain: true }); ok(`⑦ STAGE B RED control (the form without the wait): the tab behind its front one asked before its hider stood (${NR.before} ask)`, NR.before === 1, JSON.stringify(NR)); }
+  let RCV = null, redErr = null;
+  try { ({ ChatView: RCV } = await import(mutantCopies('stage-b-show', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '      if (this._historyNotShown) this._showHistoryNow();', '      /* STAGE B RED: no ask at the show */', 'stage-b-no-show-ask'), 'stage-b-no-show-ask', { esm: true }))); } catch (e) { redErr = String(e && e.message || e); }
+  if (!RCV) ok('⑦ STAGE B RED control: the copy could not be built — the control is not the control it says', false, redErr);
+  else { const R = await scene(RCV.prototype); ok(`⑦ STAGE B RED control (a copy whose un-hide does not ask): the view shown stays without its history (${R.shown.asks} asks)`, R.shown.asks === 0, JSON.stringify(R.shown)); }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

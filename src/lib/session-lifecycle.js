@@ -976,7 +976,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return { set: (s) => { el.textContent = s; }, remove: () => el.remove() };
   },
 
-  attachSession(serverId, name, cwd, { mode, syncId, backend = 'claude', backendSessionId, hostId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, machine = false, quiet = false, openAt: pressAt = null } = {}) {
+  attachSession(serverId, name, cwd, { mode, syncId, backend = 'claude', backendSessionId, hostId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, machine = false, quiet = false, openAt: pressAt = null, shown = true } = {}) {   // shown — STAGE B (r7043): false = the restore knows this window is held off-screen (view-visibility restoredHidden)
     const unattended = unattendedOpen(this, quiet);   // B-c87d (r364): a fact of the page, never the syncId or `machine` an open reuses
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act (the press a road hands on — r558 — else NOW); nobody on this page started it: the page's start
     cwd = stripCwdHostLabel(cwd); // keep openSpec.cwd a REAL path — it persists into layouts and feeds later resumes
@@ -1041,7 +1041,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // perf r1: the slab this attach asks for — a window just created is
     // displayed, so only the burst rule applies (a page reload / a cold open of
     // many windows shares a few text windows; the rest take the floor).
-    this.ws.request({ type: 'attach', sessionId: serverId, slab: attachSlab({ inFlight: this.ws.attachesInFlight?.() ?? 0 }) }, (msg) => {
+    this.ws.request({ type: 'attach', sessionId: serverId, slab: attachSlab({ inFlight: this.ws.attachesInFlight?.() ?? 0 }), ...(shown === false ? { shown: false } : {}) }, (msg) => {   // STAGE B: a window the restore holds off-screen gets no transcript byte until it is shown
       // PROOF OF LIFE (2.234.1's ack, consumed here too): the server answers
       // this synchronously at the top of every attach, so a long wait after it
       // is the transcript pull / history rebuild working — not a dead
@@ -1083,6 +1083,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         pending.remove();
         if (msg.mode === 'chat' || isChat) {
           const chatView = new ChatView(winInfo, this.ws, serverId, this);
+          if (shown === false) chatView._restoredHidden = true;   // STAGE B: the restore held this window off-screen — its view waits for the restore's chain step before it judges itself displayed
           this.sessions.set(winInfo.id, chatView); this.wm.syncHiddenViews?.(); // a view born hidden (mobile/tab/minimized) starts suspended (inc-mu6bfv1t-4drq)
           this._mobileNav?.updateTitle?.();   // the top bar's search door follows the conversation now on show (its view is registered after its window became active — a view-only window's magnifier stayed off; lane mask-value-shape)
           if (msg.messages?.length) {

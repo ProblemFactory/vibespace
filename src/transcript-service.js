@@ -60,7 +60,13 @@ function picturePool() {
 const isDeviceHandle = (fp) => typeof fp === 'string' && fp.startsWith(DEVICE_HANDLE);
 
 const BULK = require('./bulk-read');   // B-cd4b r1062: the bulk mark's ONE place
-function createTranscriptService({ activeSessions, createSessionMessages, hosts }) {
+function createTranscriptService({ activeSessions, createSessionMessages, hosts, loadLine = null }) {
+  // STAGE B (主开发 r7043, its ten lines 4 — memo 1 law 6): THE PER-REQUEST ROAD PASSES THE LOAD LINE. A view of a conversation whose
+  // history is not loaded reads its whole tail into the main heap: it enters the hub's ONE line (`loadLine`, src/server/load-line.js —
+  // the hub hands it; a device's service has none and reads as before) BEFORE its warm and its read, and holds the slot until its
+  // conversion ends. ONE FLIGHT A CONVERSATION: a second request for the same conversation joins the first's read and its throwaway
+  // manager (never a second read of one tail)
+  const flights = new Map();
   // ── R3 SWITCHOVER (2.292.0): remote reads are served BY THE MACHINE THAT
   // HOLDS THE BYTES (the daemon's `transcript-op`, dark since 2.285.0 with a
   // byte-identical parity suite). The wire now carries parsed KBs instead of
@@ -234,8 +240,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts 
     // codex = the 0.153 thread/read fallback for a MISSING rollout (B-21e4
     // item 5, local only); a harness without the hook skips
     // (B-299b A1: + the live session, when there is one — antigravity reads its account's cards for it; claude / codex ignore it)
-    const live = liveSession(r);
-    try { const warm = harnessOf(r.backend || 'claude').store?.warmTranscript; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, ...(live ? { session: live } : {}), bulk: bulkOf(r) }); } catch { }   // r1035: the conversation's own mark
+    const live = liveSession(r);   // (its warm — r1035's bulk mark kept — runs inside its flight below: STAGE B)
     const session = liveSession(r);
     // An attach rebuild in flight: join it instead of converting again
     // (review-caught: the HTTP side re-entered the exact sync stall the
@@ -245,6 +250,21 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts 
       return { mm: session._normalizer, session };
     }
     if (r.memo && r.memo.view) return r.memo.view;   // this request converted it already (one request, one read)
+    const fk = `view:${r.host || ''}:${r.backend || 'claude'}:${r.sessionId}`;
+    const flying = flights.get(fk);
+    if (flying) { const v = await flying; if (r.memo) r.memo.view = v; return v; }   // STAGE B: one flight a conversation — this request joins it
+    const run = (async () => {
+      const ticket = loadLine && typeof loadLine.enter === 'function' ? await loadLine.enter(fk, { bulk: !!bulkOf(r) }) : null;   // STAGE B: its turn in the hub's line
+      try {
+        try { const warm = harnessOf(r.backend || 'claude').store?.warmTranscript; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, ...(live ? { session: live } : {}), bulk: bulkOf(r) }); } catch { }   // r1035: in its slot now (the warm IS the whole-tail read)
+        return await readView(r, session);
+      } finally { if (ticket && typeof ticket.leave === 'function') ticket.leave(); }   // STAGE B: the slot leaves when the conversion ends (or at a throw)
+    })();
+    flights.set(fk, run);
+    try { const v = await run; if (r.memo) r.memo.view = v; return v; } finally { if (flights.get(fk) === run) flights.delete(fk); }
+  }
+  /** The read and the conversion of a view not loaded — inside its flight (STAGE B), the line's slot held around it */
+  async function readView(r, session) {
     const sm = readerFor(r, session);
     if (typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r) }); // lane resume-all-paced (L2): a store that reads its records off the loop does so first (codex) — r1035: in the bulk line while the conversation is a bulk resume's
     if (typeof sm.prepare === 'function') await sm.prepare(); // S9: a serve-backed reader (opencode stopped conversation) loads here — LOUD on failure, a user opened it
@@ -254,7 +274,6 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts 
     // it — `notLoaded`, the page's «not loaded yet» — never a short history passed off as the whole one
     const notLoaded = sm.notLoaded || null;
     const notLoadedInfo = notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null;   // r1243: which door, when again; B-a60e (r2439): «not known yet» one more cause
-    if (r.memo) r.memo.view = { mm, session, notLoaded, notLoadedInfo };
     return { mm, session, notLoaded, notLoadedInfo };
   }
   const saidOf = (v) => (v && v.notLoaded ? { notLoaded: v.notLoaded, ...(v.notLoadedInfo ? { storageHung: v.notLoadedInfo.storageHung, readerGone: !!v.notLoadedInfo.readerGone, readerCause: v.notLoadedInfo.readerCause || null, ...(v.notLoadedInfo.notKnownYet ? { notKnownYet: v.notLoadedInfo.notKnownYet } : {}), retryAt: v.notLoadedInfo.retryAt, retryIn: Number(v.notLoadedInfo.retryAt) ? Math.max(0, v.notLoadedInfo.retryAt - Date.now()) : null } : {}) } : {});   // retryIn: the delay from the hub's now (a page's clock is not the hub's)

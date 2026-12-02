@@ -159,4 +159,27 @@ function revealDesktop({ raise = true, desktopId = null, activeId = null, stageI
   return switched ? { act: 'tell' } : { act: 'switch', to: desktopId };
 }
 
-module.exports = { HIDE_REASONS, BOX_HIDERS, hiddenReasons, revealDesktop, isDisplayed, windowMarks, reconnectSlot, RECONNECT_BASE_MS, RECONNECT_STEP_MS, RECONNECT_CAP_MS, attachSlab, ATTACH_TEXT_BURST };
+/** STAGE B (主开发 r7043, the owner's «step four»): IS A SAVED WINDOW HELD OFF-SCREEN WHEN THIS PAGE RESTORES IT — known from the
+ *  saved entry BEFORE its first attach is sent (the window manager derives its hiders only after the window stands). Minimized in this
+ *  page's arrangement, or a tab of a group whose front tab is another (a split shows its pair: a third tab is held). A desktop that is not on screen builds
+ *  its windows only when it is shown (a switch replays it), so it never asks here. `windows` = the record's saved entries.
+ *  → true = the first attach says `shown: false` (the hub answers it from the conversation's output ring alone) */
+function restoredHidden(entry, { arrangement = null, windows = [] } = {}) {
+  if (!entry || typeof entry !== 'object') return false;
+  if (arrangement && arrangement.isMinimized) return true;
+  const id = entry.winId || entry.id;
+  const chain = entry.tabChain && Array.isArray(entry.tabChain.tabs) ? entry.tabChain
+    : entry.isTabGuest ? ((Array.isArray(windows) ? windows : []).find((w) => w && w.tabChain && Array.isArray(w.tabChain.tabs) && w.tabChain.tabs.includes(id)) || {}).tabChain : null;
+  if (!chain || id == null) return false;
+  const me = String(id), tabs = chain.tabs.map(String);
+  if (!tabs.includes(me)) return false;
+  if (chain.layout === 'split') {   // a split shows its pair; another tab of its chain is held behind one of them
+    const pair = chain.split && Array.isArray(chain.split.pair) && chain.split.pair.length === 2 ? chain.split.pair.map(String) : null;
+    return !!pair && pair.every((p) => tabs.includes(p)) && !pair.includes(me);
+  }
+  if (!Number.isInteger(chain.active)) return false;
+  const front = tabs[chain.active];
+  return front != null && front !== me;
+}
+
+module.exports = { HIDE_REASONS, BOX_HIDERS, hiddenReasons, revealDesktop, isDisplayed, windowMarks, reconnectSlot, RECONNECT_BASE_MS, RECONNECT_STEP_MS, RECONNECT_CAP_MS, attachSlab, ATTACH_TEXT_BURST, restoredHidden };

@@ -204,7 +204,7 @@ const chatAttachments = CAM.create({ root: path.join(rootDir, 'data', 'chat-atta
 });
 chatAttachments.sweepTemps().catch(() => { });
 require('../routes/chat-attachments.js').registerChatAttachmentRoutes(app, { store: chatAttachments,
-  transcripts: require('../transcript-service').createTranscriptService({ activeSessions, createSessionMessages: null, hosts }),
+  transcripts: require('../transcript-service').createTranscriptService({ activeSessions, createSessionMessages: null, hosts, loadLine: require('./load-line.js') }),   // STAGE B: through the hub's ONE load line
   hostKnown: (h) => { try { return !!(hosts && hosts.get(h)); } catch { return false; } },
   cwdOf: (tx, b) => { for (const s of activeSessions.values()) if (s && !s.host && (s.backend || 'claude') === b && (s.backendSessionId || s.claudeSessionId) === tx) return s.cwd || ''; return ''; } });
 // lane setting-doors pick 2: THE HOLDS of a one-press setting change — the press's ONE act (the hold on disk before the value) and the
@@ -1261,7 +1261,7 @@ const { readLayouts, writeLayouts, flushLayouts } = persistenceRouter;
 
 // Session discovery functions imported from ./src/session-store.js
 // Helper to create SessionMessages with correct context
-function createSessionMessages(session, sessionId) {
+function createSessionMessages(session, sessionId, { ringOnly = false } = {}) {   // STAGE B: ringOnly — the harness's reader of the output ring alone (its store declares ringReader)
   // Descriptor-declared readers first (S8: every ACP harness ships
   // store.SessionMessages — the wrapper journal is its whole history);
   // claude/codex keep their historical classes below unchanged.
@@ -1283,7 +1283,7 @@ function createSessionMessages(session, sessionId) {
   }
   return session?.backend === 'codex'
     ? new CodexSessionMessages(session, sessionId, { buffersDir: BUFFERS_DIR })
-    : new SessionMessages(session, sessionId, { buffersDir: BUFFERS_DIR, permissionModes: PERMISSION_MODES });
+    : new SessionMessages(session, sessionId, { buffersDir: BUFFERS_DIR, permissionModes: PERMISSION_MODES, ringOnly: ringOnly === true });
 }
 
   // ── OpenCode serve ACCESS + its action routes (S9 remainder, B-eac2) ──

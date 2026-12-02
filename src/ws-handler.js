@@ -270,6 +270,16 @@ async function warmTaskStateFor(session) {
   } catch { } finally { if (t) clearTimeout(t); }
 }
 
+// STAGE B (主开发 r7043 / r7047, the owner's «step four»): A WINDOW NOT ON SCREEN GETS NO TRANSCRIPT BYTE. A page that knows the caps
+// word HISTORY_ON_SHOW says `shown: false` for a window it does not paint; such an attach of a conversation whose history is not
+// loaded, of a harness whose store declares `ringReader` (never a harness id), is answered from the OUTPUT RING ALONE — no load line,
+// no warm, no remote fetch, no transcript read — by the «not loaded» road with its own cause (`not_shown`); the history loads at the
+// first SHOWN attach (the ONE load entry below, untouched). An older page sends no caps word ⇒ today's road; an older hub knows
+// neither word ⇒ today's road.
+const HISTORY_ON_SHOW = 'history-on-show';
+const notShownAttach = (data, session) => !!(data && data.shown === false && session && session.mode === 'chat' && session._normalizer && !session._historyLoaded
+  && (clientCaps(data) || []).includes(HISTORY_ON_SHOW) && harnessOf(session.backend || 'claude').store?.ringReader === true);
+
 // row B-422c (r1243): the time the page asks again, said as a DELAY too (`retryIn`, ms from the hub's now) — a page's clock is not
 // the hub's; the page counts from its own now when the frame lands
 const withRetryIn = (info) => (info ? { ...info, retryIn: Number(info.retryAt) ? Math.max(0, info.retryAt - Date.now()) : null } : null);
@@ -1861,7 +1871,8 @@ function registerWsHandler(wss, ctx) {
               // tail read (claude's task-state warm IS that read) — and holds its slot until its rebuild settles. The slot is the
               // CONVERSATION's: a second asker joins it (no second read). Waiting, the window is acked; a closed socket or a newer attach
               // of this window leaves unread. A conversation REPLACED meanwhile passes (it loads as the release does — the rare corner)
-              if (s0._normalizer && !s0._historyLoaded) {
+              const hiddenAsk = notShownAttach(data, s0);   // STAGE B: the output ring alone — nothing to line up, nothing to warm
+              if (s0._normalizer && !s0._historyLoaded && !hiddenAsk) {
                 loadTicket = await LOAD_LINE.enter(data.sessionId, { bulk: BULK.isBulk(s0), sock: ws,
                   wanted: () => ws.readyState === WS_OPEN && !(attachId != null && ws.__attachLatest && ws.__attachLatest.get(data.sessionId) > attachId),
                   loaded: () => !!s0._historyLoaded || activeSessions.get(data.sessionId) !== s0,
@@ -1869,7 +1880,7 @@ function registerWsHandler(wss, ctx) {
                 if (!loadTicket) { if ((ws.readyState === 2 || ws.readyState === 3) && s0.clients.get(ws)?.pending) s0.clients.delete(ws); break; }   // it left while it waited: nothing read, nothing answered; the pending entry goes only with a closed socket (r7039 (a): a newer attach of the window owns it)
                 if (loadTicket.kind === 'slot') loadTicket.ackWhileLoading(() => { if (ws.readyState !== WS_OPEN) return; try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } });   // r7039 (d): told from the admission
               }
-              await warmTaskStateFor(s0);
+              if (!hiddenAsk) await warmTaskStateFor(s0);
               // lane resume-all-paced L3 P1 on THIS rule (every wait of an attach here, never between the join and the verdict): a
               // RE-ATTACH (the history loaded) reads its codex history off the loop now, acked while it waits; the attach below keeps
               // this reader. A first attach reads after its harness's warm (below — a missing rollout is written there first)
@@ -1897,7 +1908,8 @@ function registerWsHandler(wss, ctx) {
               // Remote session: pull its transcript into the local cache BEFORE
               // the first history load, so pre-resume history renders and the
               // pagination/search machinery has a real file to work on.
-              if (session.host && hosts && !session._historyLoaded && (session.claudeSessionId || session.backendSessionId)) {
+              const hidden = notShownAttach(data, session);   // STAGE B: a window not on screen, its history not loaded — the ring alone
+              if (session.host && hosts && !session._historyLoaded && !hidden && (session.claudeSessionId || session.backendSessionId)) {
                 try {
                   const rid = session.claudeSessionId || session.backendSessionId;
                   await hosts.fetchTranscript(session.host, session.backend || 'claude', rid); // the harness's store.remoteFind names where it lives
@@ -1905,14 +1917,23 @@ function registerWsHandler(wss, ctx) {
                 catch (e) { console.error('remote jsonl fetch failed:', e.message); }
               }
               if (session._keptLoad && session !== waitedFor) { try { await session._keptLoad; } catch { } } // the copies' kept pictures, read off the loop at the restore (r6) — waited for before the join (B-299b A2 r4) unless the session was replaced meanwhile
-              const sm = reSm && session === waitedFor ? reSm : createSessionMessages(session, data.sessionId);   // a re-attach's reader read before the join
+              const sm = !hidden && reSm && session === waitedFor ? reSm : createSessionMessages(session, data.sessionId, hidden ? { ringOnly: true } : {});   // a re-attach's reader read before the join; STAGE B: a hidden window's reader of the ring alone
               // Initialize normalizer from full JSONL + buffer history on first attach.
               // Can't use total===0: PTY output via processLive may have populated the
               // normalizer with partial buffer data before any client connected.
               // the first attach of a conversation a paced «Resume all» created reads in the hub's BULK line, behind every person's
               // window (lane resume-all-paced L3 cure); every later attach is a person's
               const bulkRead = BULK.isBulk(session);   // read through the one place; consumed when this attach REPLIES (its door, below)
-              if (session._normalizer && !session._historyLoaded) {
+              if (hidden && session._historyNotLoaded !== 'not_shown') {
+                // STAGE B: the conversation drawn from its OUTPUT RING ALONE (no line, no warm, no transcript read) by the «not loaded»
+                // road with its own cause; a later hidden attach finds it so and rebuilds nothing; the first SHOWN attach loads it below
+                await sm.rawAsync();   // the reader's door, as every read of a reader takes it (test-transcript-door's census): a ring-only reader warms and reads no transcript
+                const ringRecords = sm.raw();
+                await rebuildHistory(session, data.sessionId, ringRecords, { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, notLoaded: 'not_shown', notLoadedInfo: null });
+                if (ws.readyState !== WS_OPEN) break;
+                if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
+              }
+              if (session._normalizer && !session._historyLoaded && !hidden) {
                 // 2.235.0: warm the JSONL parse cache in the transcript worker
                 // FIRST — the sync rebuild below then reads a warm cache
                 // instead of blocking the loop ~0.5-1s per big-tail parse

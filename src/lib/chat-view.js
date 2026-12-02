@@ -3251,6 +3251,7 @@ class ChatView {
       this._tickCollab(); // the ages went stale while hidden — repaint on the first frame back
       this._scheduleAxSync('resume'); // the band is re-derived once the geometry is real again (a suspended view skips the pass)
       this._askOwedChips(); // B-360d: the chip reads owed while it was hidden are asked now, one per name
+      if (this._historyNotShown) this._showHistoryNow();   // STAGE B: its one ask
       // The settle carries the re-tail timer's slack (see reTail below): the
       // scroll handler must not be free to decide in the gap BETWEEN the
       // window expiring and the re-tail running.
@@ -3903,6 +3904,17 @@ class ChatView {
    *  the page ASKS AGAIN BY ITSELF — the decision is src/lib/history-reask.js's (PURE: the back-off, the cheap ask, the reload) */
   _sayHistoryNotLoaded(code, { info = null } = {}) {   // (a caller's `again` — a reset that removed the line — needs nothing now: the line's place decides)
     if (!code) return;
+    if (code === 'not_shown') {   // STAGE B (r7043): the hub kept the history back for a window not on screen — no line, no re-ask while hidden
+      this._historyNotShown = true;
+      if (this._historyShowAsked) { try { this._historyNotLoadedEl?.remove(); } catch { } this._historyNotLoadedEl = null; return; }   // asked shown, answered not_shown again: nothing more (no loop, no promise left standing)
+      if (!this._suspended) {   // displayed: ONE ask — after the hiders this frame applies; for a window the restore held off-screen, after the
+        // restore's chain step too (a tab's hider stands only then: layout.js restoreChainsQueued; _showHistoryNow asks nothing of a suspended view)
+        const ask = () => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => this._showHistoryNow()); else this._showHistoryNow(); };
+        const settled = this._restoredHidden ? this.app?.layoutManager?.restoreChainsQueued : null;
+        if (settled && typeof settled.then === 'function') settled.then(ask, ask); else ask();
+      }
+      return;
+    }
     if (this._readOnly) this._listenHistoryReady();   // a view: the hub tells it too (its view waits on that history — r1461 (2))
     const at = this._reaskEvent({ type: 'not-loaded', code, info }).due;   // the time the page REALLY asks again (the back-off, an earlier ask kept)
     let words;
@@ -3913,8 +3925,19 @@ class ChatView {
     if (inner) { inner.textContent = words; return; }   // the line stands: only its words change (no row added, none moved)
     this._historyNotLoadedEl = this._renderers.appendSystem(words);
   }
+  /** STAGE B (r7043): a view whose history the hub kept back (`not_shown`) is ON SCREEN — it asks ONCE (a shown attach) with its line;
+   *  the answer with the history removes the line (_historyLoadedNow), a second `not_shown` asks nothing more */
+  _showHistoryNow() {
+    if (!this._historyNotShown || this._historyShowAsked || this._suspended || this._disposed || this._readOnly) return;
+    this._historyShowAsked = true;
+    const words = t('Loading its saved history…');
+    const el = this._historyNotLoadedEl, inner = el && el.isConnected ? el.querySelector('.chat-system') : null;
+    if (inner) inner.textContent = words; else this._historyNotLoadedEl = this._renderers.appendSystem(words);
+    this._reattach();
+  }
   /** the history loaded (an answer carried it): no more asks, the line gone */
   _historyLoadedNow(msg = null) {
+    this._historyNotShown = false; this._historyShowAsked = false;   // STAGE B: the kept-back history is here
     this._reaskEvent({ type: 'loaded' });
     try { this._historyReadyOff?.(); } catch { } this._historyReadyOff = null;
     // B-a60e (主开发 r2439 (2)): IT ENDS — a rollout this page said «not known yet» that a whole walk then found ABSENT: the line's words
@@ -7353,7 +7376,8 @@ class ChatView {
     // Never asked of a server that never advertised it (an old server).
     const attachId = ++attachIdSeq;   // r4686: THIS attach's id (the page's one rising count), echoed by the hub on its ack and its answer
     this._liveAttachId = attachId;
-    const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId };
+    const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId, ...(this._suspended ? { shown: false } : {}) };   // STAGE B: a view held off-screen says so (the hub reads it only beside the page's caps word)
+    if (this._suspended) this._historyShowAsked = false;   // STAGE B: a hidden ask supersedes a shown one (its late answer is dropped by its id) — the next show asks again
     // …unless an op this view was handed FAILED to apply (perf r1): the
     // watermark then no longer means "everything up to here is on screen", so
     // the resume asks for no seq — the server answers the full rung and the

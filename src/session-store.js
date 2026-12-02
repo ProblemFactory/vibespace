@@ -1415,7 +1415,8 @@ function bufferRecordsOf(session, buffer, kept, resolve) {
 const KC = require('./kept-copies.js');
 
 class SessionMessages {
-  constructor(session, sessionId, { buffersDir, permissionModes } = {}) {
+  constructor(session, sessionId, { buffersDir, permissionModes, ringOnly = false } = {}) {
+    this._ringOnly = ringOnly === true;   // STAGE B (r7043): a window not on screen — the output ring alone, no transcript byte
     this._session = session;
     this._sessionId = sessionId;
     this._buffersDir = buffersDir;
@@ -1430,7 +1431,7 @@ class SessionMessages {
   _ensureParsed() {
     if (this._all) return;
     const session = this._session;
-    const historySessionId = getHistorySessionId(session);
+    const historySessionId = this._ringOnly ? null : getHistorySessionId(session);   // STAGE B: a ring-only reader names no transcript
     const jsonl = historySessionId ? parseSessionJsonl(historySessionId, session.cwd) : [];
     // B-437e files tier (r1247): whether these records reach back to the transcript's FIRST byte — a transcript past the tail
     // bound is read from its tail only (src/adapters/codex.js readJsonlTail: the span's start); no transcript read: not known
@@ -1575,7 +1576,7 @@ class SessionMessages {
   async rawAsync({ wanted = null, bulk = false } = {}) {
     if (this._all) return this._all;
     if (typeof wanted === 'function' && !wanted()) return null;
-    const id = getHistorySessionId(this._session);
+    const id = this._ringOnly ? null : getHistorySessionId(this._session);   // STAGE B: a ring-only reader warms no transcript
     if (id) { try { await warmSessionJsonlAsync(id, this._session.cwd, bulk === true ? { bulk: true } : null); } catch { } }
     if (typeof wanted === 'function' && !wanted()) return null;
     this._ensureParsed();

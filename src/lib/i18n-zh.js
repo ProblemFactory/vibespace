@@ -1155,6 +1155,7 @@ export default {
   "Link folder to a task": "将文件夹关联到任务",
   "Linked folders": "已关联的文件夹",
   "Loading history…": "正在加载历史…",
+  "Loading its saved history…": "正在加载保存的历史…",   // STAGE B (r7043): a window shown for the first time after a restart
   "Loading task…": "正在加载任务…",
   "Loading…": "加载中…",
   "Local": "本机",
