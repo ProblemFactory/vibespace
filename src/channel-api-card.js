@@ -222,12 +222,16 @@ function resolvedFactOf(p) { const o = outcomeOf(p); return { apiOutcome: { key:
 /** THE RECEIPT the agent reads on its next turn (the outbox receipts' stash) — `api wait` is a convenience, not the only way.
  *  `inline` (lane inline-receipts-compose-api): the SAME words read by the CLI that waited on it (`api … --wait`), which
  *  prints the full answer beside them — so no pointer to `api wait`. */
+// B-c507: the receipt reads a rejection's reason WHOLE up to this many characters (the store keeps up to 500,
+// src/server/channel-api.js) — the page's reason box stops here and says so, so the agent reads every character typed.
+// ONE number on both roads (主开发 r7611): the Outbox's receipt reads the same 400 (src/channel-policy.js REASON_READ_MAX)
+const REASON_READ_MAX = 400;
 function receiptText(p, { inline = false } = {}) {
   const f = fateOf(p), r = p.result || {};
   const what = `API proposal ${p.id} (${p.method} ${p.host}${p.path} on ${p.credLabel || p.cred})`;
   const tail = `\`vibespace-channels api wait ${p.id}\` prints the full answer`;
   if (f === 'ran') return `${what}: the user approved it and it RAN — HTTP ${r.status || 0}, ${sizeText(r.bytes)}.${inline ? '' : ` ${tail}.`}`;
-  if (f === 'rejected') return `${what}: REJECTED by ${p.decidedBy && p.decidedBy !== 'user' ? p.decidedBy : 'the user'}${p.reason ? ` — "${String(p.reason).slice(0, 300)}"` : ''}. Nothing ran.`;
+  if (f === 'rejected') return `${what}: REJECTED by ${p.decidedBy && p.decidedBy !== 'user' ? p.decidedBy : 'the user'}${p.reason ? ` — "${String(p.reason).slice(0, REASON_READ_MAX)}"` : ''}. Nothing ran.`;
   if (f === 'expired') return `${what}: EXPIRED — unanswered for 24 h. Nothing ran; ask again if it is still needed.`;
   if (f === 'withdrawn') return `${what}: WITHDRAWN — ${p.reason || 'access ended'}. Nothing ran.`;
   if (f === 'failed' && redirectOf(p)) return `${what}: approved, but the vendor redirected it — ${r.error}.${p.resubmittedAs ? ` The user resubmitted it there as proposal ${p.resubmittedAs}.` : ''}`;
@@ -255,4 +259,4 @@ function sweepVerdicts(list, { now = Date.now(), live = () => null } = {}) {
   return out;
 }
 
-module.exports = { TTL_MS, BODY_SHOWN, NOTE_MAX, SENSITIVE_CHIP, FATES, SWEEP_BY, REDIRECT_WHY_WORDS, fateOf, sizeText, outcomeOf, statusOf, answerOf, outcomeMore, titleOf, titleWords, rowModel, rowWords, cardModel, forYouOf, resolvedFactOf, receiptText, chainIds, sweepVerdicts };
+module.exports = { TTL_MS, BODY_SHOWN, NOTE_MAX, REASON_READ_MAX, SENSITIVE_CHIP, FATES, SWEEP_BY, REDIRECT_WHY_WORDS, fateOf, sizeText, outcomeOf, statusOf, answerOf, outcomeMore, titleOf, titleWords, rowModel, rowWords, cardModel, forYouOf, resolvedFactOf, receiptText, chainIds, sweepVerdicts };

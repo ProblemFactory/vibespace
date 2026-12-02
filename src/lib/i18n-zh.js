@@ -5131,6 +5131,7 @@ export default {
   "Reach & policy…": "可见性与策略…",
   "Reach granted": "已授予可见性",
   "Reason (the agent reads it)": "理由(agent 会读到)",
+  "At most {n} characters": "最多 {n} 个字符",
   "Receipt not delivered: {why}": "回执未送达: {why}",
   "Receipt recorded": "回执已记录",
   "Reject": "拒绝",

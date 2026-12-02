@@ -8,7 +8,7 @@ import { stampAt } from './page-time.js';
 import { runsOf } from '../outbox-census.js';   // lane outbox-window-scroll-filter: identical consecutive Outbox rows are ONE row ×n
 import { fetchJson, showToast } from './utils.js';
 import { t, resolveLang } from './i18n.js';
-import { enterSubmits } from './chat-enter-keys.js';
+import { enterSubmits, EnterGuard } from './chat-enter-keys.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const tw = (w) => (w ? t(w.key, w.params) : '');
@@ -77,8 +77,11 @@ export function renderApiCard(rec, prev = null, { app = null, head = true } = {}
   const m = C.cardModel(rec);
   const sig = `${m.sig}|${head ? 1 : 0}`;
   if (prev && prev._sig === sig) return prev;
+  // B-c507: a card whose reason box is open is LEFT ALONE while it still waits (the Outbox's keyed card does the same) —
+  // a redraw never drops what the person is typing
+  if (prev && prev._actionable && m.actionable && prev.querySelector('.chan-api-reject-pop')) return prev;
   const card = el('div', `chan-api-card chan-api-proposal chan-api-fate-${m.fate}`);
-  card.dataset.key = m.id; card.dataset.fate = m.fate; card._sig = sig;
+  card.dataset.key = m.id; card.dataset.fate = m.fate; card._sig = sig; card._actionable = !!m.actionable;
   if (head) card.appendChild(titleEl(app, m.head));
   if (m.note) card.appendChild(el('div', 'chan-api-note', `“${m.note}”`));
   const meta = el('div', 'chan-api-meta');
@@ -127,18 +130,48 @@ export function renderApiCard(rec, prev = null, { app = null, head = true } = {}
   if (prev && prev.parentNode) prev.replaceWith(card);
   return card;
 }
-/** Reject's popover — the reason is optional and the agent reads it; Enter rejects, Esc closes. */
+/** B-c507 (the owner's report on 2.369.429: «Shift+Enter does not make a new line but sends»): A REFUSAL'S REASON BOX HOLDS
+ *  LINES — a text area that grows with its text (six lines, then it scrolls). A sent refusal cannot be taken back, so ONLY a
+ *  plain Enter sends (or the box's button): Shift+Enter is the new line (the text area's own), a chord sends nothing, and an
+ *  Enter the input method owns — its composing flag, its key code 229, or the burst that ends a composition (the house
+ *  EnterGuard, chat-enter-keys.js) — sends nothing. `max` is what the agent's receipt reads whole (the store keeps more):
+ *  at it the box says so. The reason goes as typed, its new lines kept. ONE implementation: the Outbox's two boxes
+ *  (channel-outbox.js) and the API card's below. */
+export const REASON_ROWS_MAX = 6;
+export function reasonBox(cls, label, { max = 0, send }) {
+  const field = el('textarea', `${cls} chan-reason-box`);
+  field.rows = 1; field.placeholder = label; field.setAttribute('aria-label', label);
+  if (max > 0) field.maxLength = max;
+  const bound = el('div', 'chan-reason-bound', max > 0 ? t('At most {n} characters', { n: max }) : '');
+  bound.hidden = true;
+  const guard = new EnterGuard();
+  field.addEventListener('compositionstart', () => guard.compositionstart());
+  field.addEventListener('compositionend', () => guard.compositionend());
+  field.addEventListener('input', () => {
+    field.style.height = 'auto';   // (grows with its text; the style's max-height stops it at REASON_ROWS_MAX lines, then it scrolls)
+    field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+    bound.hidden = !(max > 0 && field.value.length >= max);
+  });
+  field.addEventListener('keydown', (e) => {
+    if (!enterSubmits(e)) return;   // not Enter, or the input method's own
+    if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;   // Shift+Enter: the text area's new line; no chord sends
+    e.preventDefault();
+    if (guard.enter(e) === 'send') send();   // ('ime-swallow': the Enter that ended a composition — nothing sent, no line)
+  });
+  return { field, bound };
+}
+/** Reject's popover — the reason is optional and the agent reads it; Enter rejects (Shift+Enter: a new line), Esc closes. */
 function rejectPop(row, id) {
   const had = row.querySelector('.chan-api-reject-pop');
   if (had) { had.remove(); return; }
   const pop = el('div', 'chan-api-reject-pop'); pop.setAttribute('role', 'dialog');
-  const why = el('input', 'chan-api-why'); why.placeholder = t('Why (the agent reads it)'); why.setAttribute('aria-label', t('Why (the agent reads it)'));
   const go = el('button', 'mounts-btn chan-api-reject-go', t('Reject')); go.type = 'button';
+  const { field: why, bound } = reasonBox('chan-api-why chan-opt-input', t('Why (the agent reads it)'), { max: C.REASON_READ_MAX, send: () => go.click() });
   const no = el('button', 'mounts-btn chan-api-reject-cancel', t('Cancel')); no.type = 'button';
   go.addEventListener('click', (ev) => { ev.stopPropagation(); pop.remove(); answerApiProposal(id, 'reject', { reason: why.value.trim() || null }); });
   no.addEventListener('click', (ev) => { ev.stopPropagation(); pop.remove(); });
-  why.addEventListener('keydown', (ev) => { if (enterSubmits(ev)) go.click(); else if (ev.key === 'Escape') pop.remove(); });
-  pop.append(why, go, no);
+  why.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !ev.isComposing) pop.remove(); });
+  pop.append(why, go, no, bound);
   row.appendChild(pop);
   why.focus();
 }

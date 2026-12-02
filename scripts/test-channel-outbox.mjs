@@ -146,11 +146,23 @@ console.log('§2 the real engine + the fake adapter');
   ok(stash.length === 1 && stash[0].cid === 'agent-1' && stash[0].env.source === 'channel-receipt' && /SENT after the user edited/.test(stash[0].env.text) && /edited by the user/.test(stash[0].env.text), 'a refused free-lane delivery is STASHED for the next turn, with the final text', JSON.stringify(stash[0] && stash[0].env.text.slice(0, 120)));
   ok(a.proposal.receiptDelivery && a.proposal.receiptDelivery.stashed === true && a.proposal.receiptDelivery.woke === false, 'the delivery outcome is recorded on the proposal');
   // REJECT the second ⇒ pointer retracted by THIS producer
-  const r = await eng.reject(p2.proposal.id, { reason: 'not now' });
-  ok(r.ok && r.proposal.state === 'rejected' && r.proposal.receipt.status === 'rejected' && r.proposal.receipt.reason === 'not now', 'reject ⇒ rejected with the reason on the receipt');
+  // B-c507 (主开发 r7611): ONE BOUND ON BOTH ROADS, 400 — a reason of 400 characters with new lines (the person's Shift+Enter) is kept
+  // as typed and the receipt the agent reads carries every character (below: the stashed receipt). RED: a copy whose receipt cuts at 300
+  const R400 = (() => { let s = ''; for (let n = 1; s.length < 400; n++) s += (s ? '\n' : '') + `line ${n}: the numbers are not final yet, wait for the review`; return s.slice(0, 399) + '.'; })();
+  const r = await eng.reject(p2.proposal.id, { reason: R400 });
+  ok(r.ok && r.proposal.state === 'rejected' && r.proposal.receipt.status === 'rejected' && r.proposal.receipt.reason === R400 && R400.length === 400 && R400.includes('\n'), 'reject ⇒ rejected with the reason on the receipt (400 characters with their new lines, as typed — B-c507)');
   const after = userTodos.get(items[0].id);
   ok(after.status === 'done' && after.resolvedBy === 'system' && eng.store.index.snapshot().conversations[KEY].pendingTodoId === null, 'the last proposal leaving awaiting-approval RETRACTS the pointer (status done by "system") and clears pendingTodoId');
   ok(delivered.length === 2 && stash.length === 2, 'the rejection receipt rode the ladder too (and was stashed)');
+  ok(P.REASON_READ_MAX === 400 && stash.length === 2 && String(stash[1].env.text).includes(`reason: ${R400}`), 'B-c507: the receipt the agent reads carries the 400-character reason WHOLE, its new lines as typed', { max: P.REASON_READ_MAX, text: stash[1] && String(stash[1].env.text).slice(-600) });
+  {
+    const { mutantCopies } = await import('./mutant-copy.mjs');
+    const MC = mutantCopies('chan-outbox-c507', REPO);
+    const PSRC = fs.readFileSync(path.join(REPO, 'src/channel-policy.js'), 'utf-8');
+    const P300 = MC.load('src/channel-policy.js', editAnchor(PSRC, 'const REASON_READ_MAX = 400;', 'const REASON_READ_MAX = 300;', 'src/channel-policy.js'), 'c507-old-cut');
+    const blk = P300.renderReceiptBlock(r.proposal.receipt);
+    ok(!blk.includes(`reason: ${R400}`) && blk.includes(`reason: ${R400.slice(0, 300)}`), 'RED (B-c507): a copy whose receipt cuts at the old 300 keeps only the first 300 characters — the leg above reads red there');
+  }
   // AUDIT: attempt BEFORE the request, outcome after; draftedBy/approvedBy/sentAs/identityMarking on the lines
   const audit = eng.store.auditTail().filter((l) => l.kind === 'outbox' && l.proposalId === p.proposal.id).map((l) => l.op);
   ok(JSON.stringify(audit) === JSON.stringify(['propose', 'approve', 'attempt', 'outcome']), 'audit: propose → approve → attempt (before the request) → outcome (after)', JSON.stringify(audit));

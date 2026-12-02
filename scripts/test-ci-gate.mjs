@@ -1845,7 +1845,7 @@ console.log('\n§2o a picture is of the page in front: every script that opens a
     'scripts/test-task-detail-chrome.mjs': ['front', OWN_WINDOW, "Target.createTarget', { url: 'about:blank', newWindow: true }"],
     'scripts/test-usage-window-pivots.mjs': ['front', "all shots are of P, before the second tab Q opens; Q, R, S and X are never captured", "const Q = await page('after.js');"],
     'scripts/test-voice-chrome.mjs': ['front', "each block opens a new page() and captures only that newest page", "async function page(w, h, origin, { touch = false, on = true } = {})"],
-    'scripts/test-voice-follow-chrome.mjs': ['front', "p is captured before the next page opens; the later shots are of the page just opened", "async function page(w, h, { touch = false, b = 'page', follow = true } = {})"],
+    'scripts/test-voice-follow-chrome.mjs': ['front', "p is captured before the next page opens; the later shots are of the page just opened", "async function page(w, h, { touch = false, b = 'page', follow = true, lang = 'zh' } = {})"],   // (B-c507: ①b's English page opens after ①'s closed and shoots only itself)
     'scripts/test-voice-teach-chrome.mjs': ['front', "its consent tab and mutant tabs are closed and p brought back to the front before p's shots; every other shot is of the newest page", "await back.cdp('Page.bringToFront');"],
     'scripts/test-webhook-section-place.mjs': ['front', "d's shots come before ph opens; ph is the newest at its shot", "const ph = await page(390, 844, 'b=after.js&w=100%25');"],
   };

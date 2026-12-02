@@ -313,12 +313,11 @@ export const CENSUS = [
   ['channel-outbox.js', 'details', 'control', 'the proposal\'s "Original text" fold'],
   // B-2198 (the raw API, joined at the 2.369.212 integration): the proposal card and the API access dialog
   ['channel-api-card-view.js', 'details', 'control', 'the card\'s frozen-request fold (method, host, path, headers, the body\'s first 400 chars)'],
-  ['channel-api-card-view.js', 'input', 'text', 'the Reject\'s "Why (the agent reads it)" box'],
+  ['channel-api-card-view.js', 'textarea', 'text', 'a refusal\'s reason box (B-c507: ONE text area, reasonBox — the API card\'s «Why (the agent reads it)» and the Outbox\'s two «Reason (the agent reads it)»)'],
   ['channel-api-dialog.js', 'input', 'text+control', 'API access: a credential\'s per-day cap (number); the All agents write tick (checkbox)'],
   ['channel-api-dialog.js', 'select', 'choice', 'API access: the credential picker, a principal\'s tier'],
   ['exit-runs-dialog.js', 'details', 'control', 'a command\'s row in the machine\'s Commands… list (lane exit-run-output; joined at the 2.369.200 integration)'],
   ['channel-outbox.js', 'tabindex', 'control', 'the Outbox ROW (0, role=button — B-f467: Enter opens its full card)'],
-  ['channel-outbox.js', 'input', 'text', 'the reject reason'],
   ['channel-outbox.js', 'textarea', 'text', 'THE OUTBOX EDITOR (a proposal edited before approval)'],
   ['channel-reach-editor.js', 'select', 'choice', 'the sending policy; a grant\'s level'],
   ['channel-reach-editor.js', 'input', 'control', 'a sending guard\'s house switch — files / links / off-hours (a checkbox, role=switch: the policy row and the account Edit dialog — lane guards-door, joined at the 2.369.245 integration)'],

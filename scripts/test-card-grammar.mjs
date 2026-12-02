@@ -311,6 +311,82 @@ for (const lang of ['en', 'zh']) {
   sec.stop();
 }
 
+// ── ②b B-c507 (the owner's report on 2.369.429: «Shift+Enter does not make a new line but sends» — a sent refusal cannot be
+// taken back): A REFUSAL'S REASON BOX HOLDS LINES. reasonBox (channel-api-card-view.js) is the ONE box of the API card and of the
+// Outbox's two: a text area; ONLY a plain Enter sends; Shift+Enter is the text area's own new line (not prevented, nothing sent);
+// an Enter the input method owns (its composing flag, its key code 229) and the Enter in a composition's end burst send nothing;
+// a chord sends nothing; the reason goes with its new lines; its bound is the receipt's (what the agent reads whole), said when
+// met; a redraw while it waits keeps the open box. Each leg RED on its own changed copy of the view (the old one-line handler
+// first: the owner's road). Real keys in real Chrome: test-voice-follow-chrome (B-c507) ──
+console.log('②b the refusal\'s reason box (B-c507)');
+const VIEW_SRC = fs.readFileSync(path.join(ROOT, 'src/lib/channel-api-card-view.js'), 'utf8');
+const viewOf = async (src, name) => {
+  const r = await esbuild.build({
+    stdin: { contents: src, resolveDir: path.join(ROOT, 'src/lib'), sourcefile: 'channel-api-card-view.js', loader: 'js' }, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent',
+    plugins: [{ name: 'stubs', setup(b) {
+      b.onResolve({ filter: /^\.\/(utils|i18n)\.js$/ }, (a) => (/channel-api-card-view\.js$|<stdin>$/.test(a.importer) ? { path: path.basename(a.path), namespace: 'stub' } : null));
+      b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: stubs[a.path], loader: 'js', resolveDir: ROOT }));
+    } }],
+  });
+  const f = path.join(tmp, `card-view-${name}.cjs`);
+  fs.writeFileSync(f, r.outputFiles[0].text);
+  return require(f);
+};
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const reasonFacts = async (VV) => {
+  globalThis.__LANG = null;
+  calls.length = 0;
+  const o = {};
+  const c = VV.renderApiCard(FX.send, null, { app });
+  c.querySelector('.chan-api-reject').click();
+  const f = c.querySelector('.chan-api-reject-pop .chan-api-why');
+  if (!f) return { none: true };
+  const bound = c.querySelector('.chan-api-reject-pop .chan-reason-bound');
+  const sent = () => calls.filter((x) => x.url === '/api/channels/api/proposals/api-send/reject').map((x) => x.body.reason);
+  const key = (ev) => { let prevented = false; f.dispatch('keydown', { key: 'Enter', keyCode: 13, isComposing: false, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault() { prevented = true; }, ...ev }); return prevented; };
+  o.tag = f.tagName; o.max = f.maxLength; o.boundHidden = !bound || bound.hidden;
+  f.value = 'x'.repeat(400); f.dispatch('input');
+  o.boundAt = bound && !bound.hidden ? bound.textContent : null;
+  f.value = 'line one'; f.dispatch('input');
+  o.boundBelow = !bound || bound.hidden;
+  o.shiftPrevented = key({ shiftKey: true }); await tick(); o.shiftSent = sent().length; o.openAfterShift = !!c.querySelector('.chan-api-reject-pop');
+  o.composingPrevented = key({ isComposing: true }); o.k229Prevented = key({ keyCode: 229 }); await tick(); o.composingSent = sent().length;
+  f.dispatch('compositionend'); o.burstPrevented = key({}); await tick(); o.burstSent = sent().length;
+  o.chordPrevented = [key({ ctrlKey: true }), key({ metaKey: true }), key({ altKey: true })].some(Boolean); await tick(); o.chordSent = sent().length;
+  // a redraw while it waits (a drawn word changed, still pending) keeps the card — and the box with what was typed
+  const kept = VV.renderApiCard({ ...FX.send, body: '{"receive_id":"oc_fixture","msg_type":"text","n":2}', bodyBytes: 52 }, c, { app });
+  o.kept = kept === c && c.querySelector('.chan-api-reject-pop .chan-api-why') === f;
+  f.value = 'line one\nline two\nline three';
+  o.enterPrevented = key({}); await tick();
+  o.sent = sent();
+  return o;
+};
+const R = await reasonFacts(V);
+ok(R.tag === 'TEXTAREA', 'B-c507: the API card\'s reason box is a TEXT AREA (it can hold a line)', R);
+ok(R.max === 400 && R.boundHidden === true && R.boundAt === 'At most 400 characters' && R.boundBelow === true, 'B-c507: its bound is the receipt\'s (400 on both roads, 主开发 r7611: what the agent reads whole) — unsaid below it, said when met', R);
+ok(R.shiftPrevented === false && R.shiftSent === 0 && R.openAfterShift === true, 'B-c507: Shift+Enter is the text area\'s own new line (not prevented) and sends NOTHING', R);
+ok(R.composingPrevented === false && R.k229Prevented === false && R.composingSent === 0, 'B-c507: an Enter the input method owns (composing flag; key code 229) sends nothing', R);
+ok(R.burstPrevented === true && R.burstSent === 0, 'B-c507: the Enter in a composition\'s end burst (the owner\'s Chrome: a plain keydown) sends nothing, and makes no line', R);
+ok(R.chordPrevented === false && R.chordSent === 0, 'B-c507: Ctrl / Cmd / Alt + Enter send nothing (only a plain Enter sends)', R);
+ok(R.kept === true, 'B-c507: a redraw while the proposal still waits keeps the card and its open box (what was typed is never dropped)', R);
+ok(R.enterPrevented === true && R.sent.length === 1 && R.sent[0] === 'line one\nline two\nline three', 'B-c507: a plain Enter sends ONCE, the reason with its new lines as typed', R);
+const cut = (src, a, b) => { if (src.split(a).length !== 2) return null; return src.replace(a, b); };
+const REASON_REDS = [
+  ['the old one-line handler (Enter in any spelling sends — the owner\'s road)', (s) => cut(s, "    if (!enterSubmits(e)) return;   // not Enter, or the input method's own\n    if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;   // Shift+Enter: the text area's new line; no chord sends\n    e.preventDefault();\n    if (guard.enter(e) === 'send') send();", "    if (enterSubmits(e)) { e.preventDefault(); send(); }"), (r) => r.shiftSent > 0],
+  ['no input-method guard (any Enter key)', (s) => cut(s, "    if (!enterSubmits(e)) return;   // not Enter, or the input method's own\n", "    if (e.key !== 'Enter') return;\n"), (r) => r.composingSent > 0],
+  ['no composition end burst', (s) => cut(s, "  field.addEventListener('compositionend', () => guard.compositionend());\n", ''), (r) => r.burstSent > 0],
+  ['Enter never sends', (s) => cut(s, "    if (guard.enter(e) === 'send') send();", '    guard.enter(e);'), (r) => r.sent.length === 0],
+  ['a redraw drops the open box', (s) => cut(s, "  if (prev && prev._actionable && m.actionable && prev.querySelector('.chan-api-reject-pop')) return prev;\n", ''), (r) => r.kept === false],
+  ['no bound', (s) => cut(s, '  if (max > 0) field.maxLength = max;\n', ''), (r) => r.max !== 400],
+];
+for (const [i, [label, apply, isRed]] of REASON_REDS.entries()) {
+  const src = apply(VIEW_SRC);
+  if (!src) { ok(false, `B-c507 RED «${label}»: its anchor is gone in src/lib/channel-api-card-view.js`); continue; }
+  const r = await reasonFacts(await viewOf(src, `c507-${i}`));
+  ok(isRed(r), `B-c507 RED «${label}» ⇒ its leg reads red`, r);
+}
+globalThis.__LANG = null;
+
 // ── ③ RED CONTROLS ──
 console.log('③ RED controls');
 const mk = (tag, cl, kids = [], extra = {}) => { const e = new El(tag); e.className = cl; for (const k of kids) e.append(k); Object.assign(e, extra); return e; };

@@ -98,14 +98,13 @@ import * as chanCaps from '../channel-caps.js';
 import * as P from '../channel-policy.js';
 // a3 i18n: a route failure is worded by its CODE, never by the engine's sentence.
 import { routeErrorText } from './channel-words.js';
-import { apiOutboxSection, outboxSecHead, paintSecHead, apiCardsUnread } from './channel-api-card-view.js';   // B-2198 part 2: one row per raw-API proposal, its card under it
+import { apiOutboxSection, outboxSecHead, paintSecHead, apiCardsUnread, reasonBox } from './channel-api-card-view.js';   // B-2198 part 2: one row per raw-API proposal, its card under it
 import { fateOf as apiFate } from '../channel-api-card.js';
 import { outboxCensus, outboxView } from '../outbox-census.js';   // lane outbox-window-scroll-filter: ONE count, ONE filter
 import { draftBehindSearch } from '../channel-touch.js';   // B-0f26: a row whose press shows the search results says where its draft waits   // lane outbox-window-scroll-filter: ONE count, ONE filter
 import { outboxRowsOf, outboxFilterOf, conversationKeys, partlySent, proposalFaceOf } from '../outbox-chip.js';   // lane outbox-session-chip: «drafted by <conversation>» — the rows the chip counts
 import { noteOutbox, currentOutbox, onOutbox, conversationOutbox, wireOutboxFeed } from './outbox-feed.js';   // lane outbox-session-chip: the client's Outbox rows (the window follows them; its read feeds them) + the chip's ONE verdict
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
-import { enterSubmits } from './chat-enter-keys.js';
 
 const ICON = svgIcon16('<path d="M2.5 4.5h11v8h-11z"/><path d="M2.5 4.5l5.5 4 5.5-4"/><path d="M8 2v3"/>');
 const JSON_HDR = { 'Content-Type': 'application/json' };
@@ -791,17 +790,15 @@ export function renderProposalCard(app, p, { compact = false, line = false, onLi
         const old = card.querySelector('.chan-prop-rejectbox');
         if (old) old.remove();
         const box = el('div', 'chan-prop-rejectbox');
-        const inp = el('input', 'chan-opt-input');
-        inp.type = 'text'; inp.placeholder = t('Reason (the agent reads it)');
         const go = btn(t('Reject'), null, 'mounts-btn-primary');
+        const { field: inp, bound } = reasonBox('chan-opt-input', t('Reason (the agent reads it)'), { max: P.REASON_READ_MAX, send: () => go.click() });   // B-c507: lines; only a plain Enter sends
         go.onclick = armedOnly(card, async () => {
           go.disabled = true;
           const r = await post(`/api/channels/outbox/${encodeURIComponent(p.id)}/reject`, { reason: inp.value, ...(toAgent ? { deliver: 'next-turn', expectWakes: 0 } : {}) });
           if (!r) { go.disabled = false; return; }
           showToast(t('Rejected'));
         });
-        inp.addEventListener('keydown', (e) => { if (enterSubmits(e)) go.click(); });   // an input method's committing Enter is its own (inc-mv7mdv6b-emxq)
-        box.append(inp, go);
+        box.append(inp, go, bound);
         act.after(box);
         inp.focus();
       });
@@ -869,9 +866,8 @@ export function renderProposalCard(app, p, { compact = false, line = false, onLi
       const old = card.querySelector('.chan-prop-rejectbox');
       if (old) old.remove();
       const box = el('div', 'chan-prop-rejectbox');
-      const inp = el('input', 'chan-opt-input');
-      inp.type = 'text'; inp.placeholder = t('Reason (the agent reads it)');
       const go = btn(toAgent ? rejectLabel(deliver, { box: true }) : t('Reject'), null, 'mounts-btn-primary');
+      const { field: inp, bound } = reasonBox('chan-opt-input', t('Reason (the agent reads it)'), { max: P.REASON_READ_MAX, send: () => go.click() });   // B-c507: lines; only a plain Enter sends
       if (toAgent) go.dataset.deliver = deliver;
       go.onclick = armedOnly(card, async () => {
         go.disabled = true;
@@ -881,8 +877,7 @@ export function renderProposalCard(app, p, { compact = false, line = false, onLi
         showToast(t('Rejected'));
         { const pacedWords = woke && r.proposal ? P.receiptPacedText(r.proposal, { t }) : ''; if (pacedWords) showToast(pacedWords, { type: 'warn' }); }
       });
-      inp.addEventListener('keydown', (e) => { if (enterSubmits(e)) go.click(); });   // an input method's committing Enter is its own (inc-mv7mdv6b-emxq)
-      box.append(inp, go);
+      box.append(inp, go, bound);
       act.after(box);
       inp.focus();
     };

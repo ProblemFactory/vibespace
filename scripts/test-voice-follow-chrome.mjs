@@ -58,7 +58,7 @@ const ok = (name, cond, detail) => { if (typeof cond !== 'boolean') throw new Ty
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const root = scratch('voice-follow');
-const SHOTS = process.env.VIBESPACE_VOICE_PNG_DIR || root;
+const SHOTS = process.env.VS_UI_SHOTS_DIR || process.env.VIBESPACE_VOICE_PNG_DIR || root;   // (B-c507: the kit's --shots folder first)
 let chrome = null, srv = null, vendor = null;
 const end = (code) => { try { chrome && chrome.kill('SIGKILL'); } catch { } try { srv && srv.close(); vendor && vendor.close(); } catch { } process.exit(code); };
 // a leg that throws (a page exception, a missing element) is a RED with Chrome torn down — never an orphaned browser
@@ -259,7 +259,7 @@ const FAKE_MIC = `(() => {
   }
   window.MediaRecorder = FakeRecorder;
 })();`;
-async function page(w, h, { touch = false, b = 'page', follow = true } = {}) {
+async function page(w, h, { touch = false, b = 'page', follow = true, lang = 'zh' } = {}) {
   const tg = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(tg.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => ws.on('open', r));
@@ -283,7 +283,7 @@ async function page(w, h, { touch = false, b = 'page', follow = true } = {}) {
   };
   await cdp('Runtime.enable'); await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', 'zh'); } catch {} ${FAKE_MIC}` });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {} ${FAKE_MIC}` });
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   if (touch) await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
@@ -348,6 +348,51 @@ const noEnter = (d) => !d.events.some((e) => e.ev === 'keydown' && e.key === 'En
 const inputFired = (d) => d.events.some((e) => e.ev === 'input');
 const judged = {};
 
+// B-c507 (the owner's report on 2.369.429: «Shift+Enter does not make a new line but sends» — a sent refusal cannot be taken
+// back): A REFUSAL'S REASON BOX HOLDS LINES. Real keys on the real boxes (the Outbox card's and the API card's): Shift+Enter makes a
+// line and sends NOTHING; the box grows with its text; the input method's Enter (a composition, its key code 229, the commit) sends
+// nothing; a plain Enter sends ONCE, the reason with its lines as typed. The pictures: the box holding three lines on each card, in
+// the page's language. Each leg's red: test-card-grammar ②b (a changed copy of the view per leg).
+async function reasonScene(p, lang) {
+  const enter = async (modifiers = 0) => {
+    await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r', modifiers });
+    await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers });
+  };
+  const LINES = ['The numbers are not final yet.', 'Wait for the review on Friday,', 'then post the short summary.'];
+  const WHOLE = LINES.join('\n');
+  for (const [where, plant, open, sel, card, file] of [
+    ['the Outbox card', "window.__outbox('The quarterly numbers are in — shall I post them to the product room?')", '.chan-prop [data-reject]', '.chan-prop-rejectbox textarea.chan-opt-input', '.chan-prop', `reason-box-outbox-${lang}.png`],
+    ['the API card', 'window.__api()', '.chan-api-reject', '.chan-api-reject-pop textarea.chan-api-why', '.chan-api-card', `reason-box-api-${lang}.png`],
+  ]) {
+    routes.length = 0;
+    await p.ev(plant);
+    await p.clickSel(open);
+    const focused = await p.until(`document.activeElement === document.querySelector(${JSON.stringify(sel)})`);
+    const h0 = await p.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? e.offsetHeight : 0; })()`);
+    await p.cdp('Input.insertText', { text: LINES[0] });
+    await enter(8);   // Shift+Enter
+    await p.cdp('Input.insertText', { text: LINES[1] });
+    await enter(8);
+    await p.cdp('Input.insertText', { text: LINES[2] });
+    await sleep(300);
+    const f = await p.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? { value: e.value, h: e.offsetHeight, sh: e.scrollHeight, ch: e.clientHeight } : null; })()`);
+    ok(`B-c507 (${lang}) ${where}: Shift+Enter makes a NEW LINE and sends nothing — three lines in the box, no request`, gateOf(focused) && !!f && f.value === WHOLE && routes.length === 0, { f, routes });
+    ok(`B-c507 (${lang}) ${where}: the box GREW with its text (one line when it opened, three now, none hidden)`, !!f && f.h > h0 && f.sh <= f.ch + 1, { h0, f });
+    await p.shot(file, card);
+    await p.cdp('Input.imeSetComposition', { text: '时间', selectionStart: 2, selectionEnd: 2 });
+    await p.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 });
+    await p.cdp('Input.insertText', { text: '时间' });   // the commit (compositionend)
+    await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 });
+    await sleep(400);
+    const v2 = await p.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? e.value : null; })()`);
+    ok(`B-c507 (${lang}) ${where}: the input method's Enter sends nothing (the committed word stays in the box)`, routes.length === 0 && v2 === WHOLE + '时间', { v2, routes });
+    await enter(0);
+    for (let i = 0; i < 40 && !routes.length; i++) await sleep(50);
+    ok(`B-c507 (${lang}) ${where}: a plain Enter sends ONCE, the reason with its lines as typed`, routes.length === 1 && gateOf(/\/reject$/.test(routes[0].url)) && routes[0].body.reason === WHOLE + '时间', routes);
+    routes.length = 0;
+  }
+}
+
 console.log('① desk 1280 — the boxes the owner named, and the rest of the client: focus ⇒ the microphone beside the field ⇒ the words at the caret, nothing committed');
 {
   const p = await page(1280, 860);
@@ -355,12 +400,12 @@ console.log('① desk 1280 — the boxes the owner named, and the rest of the cl
   // — the Outbox proposal's REJECT reason box: it had NO microphone (the owner's 「拒绝」) —
   await p.ev(`window.__outbox('The quarterly numbers are in — shall I post them to the product room?')`);
   await p.clickSel('.chan-prop [data-reject]');
-  const rj = '.chan-prop-rejectbox input.chan-opt-input';
+  const rj = '.chan-prop-rejectbox textarea.chan-opt-input';
   await p.until(`document.activeElement === document.querySelector(${JSON.stringify(rj)})`);
   await p.until(`!!document.querySelector(${JSON.stringify(MIC)})`, 3000);
   const g1 = await geo(p, rj);
   ok('the Outbox proposal\'s REJECT reason box (focused by Reject…) has a microphone — BESIDE the field (not over it), inside the view, on top, an SVG; ONE', gateOf(g1.mic) && !g1.overField && gateOf(g1.inView) && gateOf(g1.onTop) && gateOf(g1.svg) && gateOf(g1.focused) && g1.n === 1, g1);
-  judged['channel-outbox.js inp'] = await p.ev(`window.__judge(${JSON.stringify(rj)})`);
+  judged['channel-api-card-view.js field outbox'] = await p.ev(`window.__judge(${JSON.stringify(rj)})`);   // (B-c507: the Outbox's box is reasonBox's text area; a key's third word is a label)
   await p.shot('follow-reject.png', '.chan-prop');
   const d1 = await dictate(p, rj);
   ok('dictated into the reject box: the words land AT THE CARET ("Hello DICTATEDworld"), `input` fired, the field kept the focus through both presses (no blur)', gateOf(d1.recording) && gateOf(d1.landed) && gateOf(d1.focusRec) && gateOf(d1.focused) && gateOf(noBlur(d1)) && verdictOf(inputFired(d1)), d1);
@@ -394,9 +439,10 @@ console.log('① desk 1280 — the boxes the owner named, and the rest of the cl
   await p.until(`document.activeElement === document.querySelector('.chan-api-why')`);
   await p.until(`!!document.querySelector(${JSON.stringify(MIC)})`, 3000);
   const g3 = await geo(p, '.chan-api-why');
-  judged['channel-api-card-view.js why'] = await p.ev(`window.__judge('.chan-api-why')`);
+  judged['channel-api-card-view.js field api'] = await p.ev(`window.__judge('.chan-api-why')`);
   const d3 = await dictate(p, '.chan-api-why');
   ok('the API proposal\'s reject popover: a microphone beside its box; the words at the caret; the popover still open, nothing rejected', gateOf(g3.mic) && !g3.overField && gateOf(d3.landed) && gateOf(d3.focused) && gateOf(noBlur(d3)) && (gateOf(await p.ev(`!!document.querySelector('.chan-api-reject-pop')`))) && routes.length === 0, { g3, d3 });
+  await reasonScene(p, 'zh');   // B-c507: the reason box's real keys and its pictures (zh)
   // — the chat question card's own answer: a dictated line break is a SPACE (no Enter), the card's rule runs —
   await p.ev('window.__ask()');
   await p.clickSel('.chat-ask-custom');
@@ -464,6 +510,13 @@ console.log('① desk 1280 — the boxes the owner named, and the rest of the cl
   const d10 = await dictate(p, '.zz-email', { want: 'Hello worldDICTATED' });
   ok('a type=email box (no caret API in Chrome): the words at its end, never an exception', gateOf(d10.landed) && verdictOf(d10.focused), d10);
   ok('no page error on the desk legs', (await p.ev('window.__errs')).length === 0, await p.ev('window.__errs'));
+  p.close();
+}
+
+console.log('①b B-c507 — a refusal\'s reason box in English: the same real keys, its pictures (en)');
+{
+  const p = await page(1280, 860, { lang: 'en' });
+  await reasonScene(p, 'en');
   p.close();
 }
 
@@ -552,7 +605,7 @@ for (const [w, h] of [[390, 844], [375, 812]]) {
   const p = await page(w, h, { touch: true });
   await p.ev(`window.__outbox('The quarterly numbers are in — shall I post them to the product room?')`);
   await p.tapSel('.chan-prop [data-reject]');
-  const rj = '.chan-prop-rejectbox input.chan-opt-input';
+  const rj = '.chan-prop-rejectbox textarea.chan-opt-input';
   await p.until(`document.activeElement === document.querySelector(${JSON.stringify(rj)})`);
   // the keyboard-yield strip (the chat's "your keys come here" line) right above the box
   await p.ev(`(() => { const s = document.createElement('div'); s.className = 'chat-kbd-yield'; s.textContent = '你在给 agent 打字（浏览器仍由你驾驶）'; document.querySelector('.chan-prop-rejectbox').before(s); return true; })()`);
@@ -603,9 +656,9 @@ console.log('⑤ RED CONTROL = the base\'s shape (the follower unexported in a p
   ok('the control bundle has no followFocus (voice-input.base-shape.js: today\'s file, the follower unexported)', p.started === 'absent', p.started);
   await p.ev(`window.__outbox('The quarterly numbers are in — shall I post them to the product room?')`);
   await p.clickSel('.chan-prop [data-reject]');
-  await p.until(`document.activeElement === document.querySelector('.chan-prop-rejectbox input')`);
+  await p.until(`document.activeElement === document.querySelector('.chan-prop-rejectbox textarea')`);
   await sleep(800);
-  const base = await p.ev(`(() => { const f = document.querySelector('.chan-prop-rejectbox input'), r = f.getBoundingClientRect(); const near = [...document.querySelectorAll('.chat-voice-btn')].filter((b) => { const q = b.getBoundingClientRect(); return q.width > 0 && Math.abs(q.top - r.top) < 80; }).length; return { focused: document.activeElement === f, mics: near }; })()`);
+  const base = await p.ev(`(() => { const f = document.querySelector('.chan-prop-rejectbox textarea'), r = f.getBoundingClientRect(); const near = [...document.querySelectorAll('.chat-voice-btn')].filter((b) => { const q = b.getBoundingClientRect(); return q.width > 0 && Math.abs(q.top - r.top) < 80; }).length; return { focused: document.activeElement === f, mics: near }; })()`);
   ok('BASE SHAPE: the focused reject box has no microphone at all — the check ① proves is RED without the follower', gateOf(base.focused) && base.mics === 0, base);
   p.close();
 }

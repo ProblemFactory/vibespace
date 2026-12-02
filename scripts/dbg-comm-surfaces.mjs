@@ -652,7 +652,7 @@ async function pass({ lang, viewport, theme }) {
   if (p3.id) { await cardAction(page, 'fake-poll-ops', p3.id, 'button[data-approve]', 'chan-prop-unknown'); await sleep(300); await scrollCardIntoView(page, 'fake-poll-ops', p3.id); await capture(page, tag, 'card-04-unknown', `.chan-prop${CARD(p3.id)}`, { pad: 6 }); }
   const p4 = await page.evaljs(PROPOSE('fake-poll-ops', 'That ticket is ready for review.'));
   if (p4.id) {
-    await page.evaljs(`(() => { const w = ${WIN('fake-poll-ops')}; const card = w.content.querySelector('.chan-prop[data-proposal="${p4.id}"]'); card.querySelector('button[data-reject]').click(); const box = card.querySelector('.chan-prop-rejectbox'); if (!box) return 'no box'; box.querySelector('input').value = 'Wrong tone for that room'; return 'ok'; })()`);
+    await page.evaljs(`(() => { const w = ${WIN('fake-poll-ops')}; const card = w.content.querySelector('.chan-prop[data-proposal="${p4.id}"]'); card.querySelector('button[data-reject]').click(); const box = card.querySelector('.chan-prop-rejectbox'); if (!box) return 'no box'; box.querySelector('textarea').value = 'Wrong tone for that room'; return 'ok'; })()`);
     await sleep(200); await scrollCardIntoView(page, 'fake-poll-ops', p4.id);
     await capture(page, tag, 'card-05-reject-box', `.chan-prop${CARD(p4.id)}`, { pad: 6 });
     await cardAction(page, 'fake-poll-ops', p4.id, '.chan-prop-rejectbox button', 'chan-prop-rejected');

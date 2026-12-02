@@ -1216,6 +1216,10 @@ function reconcileWhyText(code, { t = defaultT } = {}) {
 /** The reason stored on a rejection the user gave no words for — a CONTRACT
  *  string (agents read it off the receipt), never rendered as-is by the card. */
 const REJECTED_DEFAULT_REASON = 'rejected by the user';
+// B-c507: a receipt reads a rejection's reason WHOLE up to this many characters (the store keeps up to 500,
+// src/server/channels-outbound.js) — the page's reason box stops here and says so, so the agent reads every character typed.
+// ONE number on both roads (主开发 r7611): the API card's receipt reads the same 400 (src/channel-api-card.js REASON_READ_MAX)
+const REASON_READ_MAX = 400;
 
 /** The `t()` this module falls back to when no translator is injected — the
  *  English key with its params substituted (src/lib/i18n.js's own rule). */
@@ -1744,7 +1748,7 @@ function renderReceiptBlock(receipt, { adapterLabel = null, title = null, text =
   // the follow (r1402 (2)): a decided place that no longer sat on the text at the send is SAID (it went as its characters)
   if (r.notified && Number.isInteger(r.notified.unplaced) && r.notified.unplaced > 0) lines.push(`not placed: ${r.notified.unplaced} decided mention${r.notified.unplaced === 1 ? '' : 's'} no longer sat on the text at the send and went as plain characters — nobody was notified by ${r.notified.unplaced === 1 ? 'it' : 'them'}`);
   if (r.reconciled) lines.push('this outcome was established by a reconcile check after the send\'s result was lost');
-  if (r.reason) lines.push(`reason: ${inertFrames(String(r.reason)).slice(0, 400)}`);
+  if (r.reason) lines.push(`reason: ${inertFrames(String(r.reason)).slice(0, REASON_READ_MAX)}`);   // (its new lines kept: read as typed)
   // 2026-09-27: WHAT THE USER CHANGED, not only the final text — a line diff
   // of the agent's proposal against what was sent (the final text itself only
   // when the proposal's own words are not at hand: a pre-diff caller).
@@ -1782,7 +1786,7 @@ module.exports = {
   REACTION_POLICIES, reactionPolicyOf, REACTION_OPS, validateReaction, reactionQuote, decideReaction, decideRecall, recallVerdict,
   PLACEMENTS, THREAD_PLACEMENTS, ROOT_REPLIES, PLACEMENT_NOUNS, isThreadPlacement, placementsOf, filePlacementsOf, rootReplyOf, placementOf, placementWords, placementVerdict, placementText, placementRefusalText,
   honestyLine, withHonestyLine, canReconcile, reconcileVerdict,
-  REJECTED_DEFAULT_REASON, outcomeOf, outcomeText, reconcileWhyText,
+  REJECTED_DEFAULT_REASON, REASON_READ_MAX, outcomeOf, outcomeText, reconcileWhyText,
   // r6 verify (2026-09-28): what you approve is what runs — the reply's anchor (F1), its recipients (F3),
   // the digest of the card (F6), the arming delay (F6), the characters that hide what a line says (O1)
   replyAnchorVerdict, anchorView, envelopeVerdict, ENVELOPE_HEADER_MAX, envelopeAddresses, withAddedCc, addressesOf, shownFields, shownDigest, decisionSummary, ARM_MS, armVerdict, rearmVerdict,

@@ -554,8 +554,10 @@ const red = by('RED');
 ok('every text-box Enter in src/lib goes through enterSubmits(e) / the full guard (no RED row)', red.length === 0, red.map((r) => `${r.file}:${r.line} ${r.kind} ${r.why}${r.guard ? ' guard=' + r.guard : ''}`));
 ok('the census sees the class: ≥ 25 guarded text-box sites and ≥ 25 exempt rows (a broken classifier shrinks one side)', by('OK').length >= 25 && by('EXEMPT').length >= 25, { ok: by('OK').length, exempt: by('EXEMPT').length });
 ok('an unresolvable receiver is never assumed a button: unknown-kind rows are guarded, or exempt only by a narrowing of the event target', !rows.some((r) => r.kind === 'unknown' && r.verdict !== 'OK' && !r.narrow), rows.filter((r) => r.kind === 'unknown').map((r) => `${r.file}:${r.line} ${r.why} ${r.verdict}`));
-const rj = rows.filter((r) => r.file === 'channel-outbox.js' && /chan-opt-input|el\(input\)/.test(r.why) && r.kind === 'text');
-ok('the incident\'s reject boxes (channel-outbox.js, input.chan-opt-input) are text-box rows and guarded', rj.length === 2 && verdictOfGuard(rj.every((r) => r.verdict === 'OK')), rj);
+// B-c507 (主开发 r7605): the incident's reject boxes are ONE text area now — reasonBox in channel-api-card-view.js, which draws the
+// Outbox's two boxes and the API card's (only a plain Enter sends; Shift+Enter a line); its one handler is a text-box row, guarded
+const rj = rows.filter((r) => r.file === 'channel-api-card-view.js' && /textarea/.test(r.why) && r.kind === 'text');
+ok('the incident\'s reject boxes (B-c507: ONE text area, reasonBox in channel-api-card-view.js — the Outbox\'s two and the API card\'s) are a text-box row, guarded', rj.length === 1 && verdictOfGuard(rj.every((r) => r.verdict === 'OK')), rj);
 ok(`the census's cost is a census over what it scans: ${cost.files} files / ${cost.bytes} B / ${cost.nodes} AST nodes, its selector searches ${CV.markupPerByte.toFixed(2)} B read per parsed byte — each within ${COST_GROWTH} × the base declared at ${COST_BASE.at}`, !CV.problems.some((p) => !/bare parse/.test(p)), CV.problems);
 ok(`its time is RELATIVE: CPU ${CV.ratio.toFixed(2)} × the bare parse + walk of ${ref.name} measured in this process, scaled to every node parsed (≤ ${COST_RATIO_MAX} ×) — no absolute millisecond bound`, CV.ratio <= COST_RATIO_MAX, CV.problems);
 

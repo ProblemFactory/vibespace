@@ -388,8 +388,15 @@ const B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
   ok(r.code === 'api_pending' && r.proposal.sensitive === 'delete' && r.proposal.offersAlways === false, 'DELETE is always a proposal, never "always allow"', r.proposal);
   const sh = api.ownerView().creds[0].shapes;
   ok(sh.length === 1 && gateOf(api.revokeShape(sh[0].id).ok) && api.ownerView().creds[0].shapes.length === 0, 'the always-allowed shape is listed in the owner view and revocable');
-  r = api.reject(r.proposal.id, { reason: 'not now' });
-  ok(gateOf(r.ok) && api.proposalFor(A, r.proposal.id).proposal.reason === 'not now', 'Reject carries a reason the agent reads');
+  // B-c507 (主开发 r7611): ONE BOUND ON BOTH ROADS, 400 — the reason box stops there and the agent's receipt reads it WHOLE. A reason
+  // of 400 characters with new lines (the person's Shift+Enter) is stored as typed and every character is in the receipt the agent
+  // reads (receiptText — what channel-api-cards.js delivers). RED: the old receipt cut (300) on a copy of src/channel-api-card.js
+  const R400 = (() => { let s = ''; for (let n = 1; s.length < 400; n++) s += (s ? '\n' : '') + `line ${n}: the numbers are not final yet, wait for the review`; return s.slice(0, 399) + '.'; })();
+  r = api.reject(r.proposal.id, { reason: R400 });
+  const rjp = api.proposalFor(A, r.proposal.id).proposal;
+  ok(gateOf(r.ok) && R400.length === 400 && R400.includes('\n') && rjp.reason === R400 && CARD.REASON_READ_MAX === 400 && CARD.receiptText(rjp).includes(`"${R400}"`), 'Reject carries a reason the agent reads: 400 characters with their new lines, stored as typed, WHOLE in the agent\'s receipt (B-c507)', { len: R400.length, stored: rjp.reason === R400, max: CARD.REASON_READ_MAX, receipt: CARD.receiptText(rjp).length });
+  const CARD300 = MUT.load('src/channel-api-card.js', mutate(textOf('src/channel-api-card.js'), 'const REASON_READ_MAX = 400;', 'const REASON_READ_MAX = 300;'), 'c507-old-cut');
+  ok(!CARD300.receiptText(rjp).includes(`"${R400}"`) && CARD300.receiptText(rjp).includes(`"${R400.slice(0, 300)}"`), 'RED (B-c507): the old receipt cut (300) on a copy keeps only the reason\'s first 300 characters — the leg above reads red there');
   // the budget wall of the grant
   await api.setTiers('lark-1', [{ principal: { kind: 'agent', id: 'conv-A' }, tier: 'read', perDay: 3 }]);
   const api3 = mkOrch(ORCH, eng, fs.mkdtempSync(path.join(tmpRoot, 'd-')));

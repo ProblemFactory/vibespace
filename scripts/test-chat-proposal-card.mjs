@@ -366,8 +366,8 @@ try {
   check('the phone row\'s chip: «… · 等你审批»', !!ph && verdictOf(/^提案 · .+ · 等你审批$/.test(ph.chip || '')), ph && ph.chip);
   await sleep(900);
   check('chat-card-phone-zh.png', verdictOf(await shot('chat-card-phone-zh.png', CARD('toolu_cpc2a'), 6)));
-  check('a REAL click on Reject… opens its reason box', gateOf(await realClick(`${PCARD('toolu_cpc2a', pid2)} .chan-prop-actions button[data-reject]`)) && verdictOf(await waitFor(`!!document.querySelector(${JSON.stringify(PCARD('toolu_cpc2a', pid2) + ' .chan-prop-rejectbox input')})`, 5000)), lastMiss);
-  await evalJs(`document.querySelector(${JSON.stringify(PCARD('toolu_cpc2a', pid2) + ' .chan-prop-rejectbox input')}).focus(); true`);
+  check('a REAL click on Reject… opens its reason box', gateOf(await realClick(`${PCARD('toolu_cpc2a', pid2)} .chan-prop-actions button[data-reject]`)) && verdictOf(await waitFor(`!!document.querySelector(${JSON.stringify(PCARD('toolu_cpc2a', pid2) + ' .chan-prop-rejectbox textarea')})`, 5000)), lastMiss);
+  await evalJs(`document.querySelector(${JSON.stringify(PCARD('toolu_cpc2a', pid2) + ' .chan-prop-rejectbox textarea')}).focus(); true`);
   await realType('not now');
   check('…and a REAL click on its Reject sends the decision', verdictOf(await realClick(`${PCARD('toolu_cpc2a', pid2)} .chan-prop-rejectbox button`)), lastMiss);
   const rj = await waitFor(`(() => { const ch = document.querySelector(${JSON.stringify(CHIP('toolu_cpc2a'))}); const c = document.querySelector(${JSON.stringify(PCARD('toolu_cpc2a', pid2))}); return ch && c && /已拒绝$/.test(ch.textContent) && c.classList.contains('chan-prop-lined') ? ch.textContent : null; })()`, 15000);
@@ -437,8 +437,8 @@ try {
   const v2 = await evalJs(`(() => { const b = document.querySelector(${JSON.stringify(RAPP(rx2))}); return b ? { label: b.textContent, deliver: b.dataset.deliver } : null; })()`);
   check('the second reaction\'s card, KEPT through the re-render, still says next turn (the patch never moves a reaction\'s words)', !!v2 && !/唤醒/.test(v2.label) && v2.deliver === 'next-turn', v2);
   // the reject road, unchanged
-  check('a REAL click on the second card\'s Reject… opens its reason box', gateOf(await realClick(`${CHATP(rx2)} .chan-prop-actions button[data-reject]`)) && verdictOf(await waitFor(`!!document.querySelector(${JSON.stringify(CHATP(rx2) + ' .chan-prop-rejectbox input')})`, 5000)), lastMiss);
-  await evalJs(`document.querySelector(${JSON.stringify(CHATP(rx2) + ' .chan-prop-rejectbox input')}).focus(); true`);
+  check('a REAL click on the second card\'s Reject… opens its reason box', gateOf(await realClick(`${CHATP(rx2)} .chan-prop-actions button[data-reject]`)) && verdictOf(await waitFor(`!!document.querySelector(${JSON.stringify(CHATP(rx2) + ' .chan-prop-rejectbox textarea')})`, 5000)), lastMiss);
+  await evalJs(`document.querySelector(${JSON.stringify(CHATP(rx2) + ' .chan-prop-rejectbox textarea')}).focus(); true`);
   await realType('not this one');
   check('…and a REAL click on its Reject sends the decision', verdictOf(await realClick(`${CHATP(rx2)} .chan-prop-rejectbox button`)), lastMiss);
   const rj7 = await waitFor(`(() => { const c = document.querySelector(${JSON.stringify(CHATP(rx2))}); return !!c && c.classList.contains('chan-prop-rejected'); })()`, 15000);

@@ -5130,6 +5130,7 @@ export default {
   "Reach & policy…": "閲覧権とポリシー…",
   "Reach granted": "閲覧権を付与しました",
   "Reason (the agent reads it)": "理由(エージェントが読みます)",
+  "At most {n} characters": "最大 {n} 文字",
   "Receipt not delivered: {why}": "受領通知は届いていません: {why}",
   "Receipt recorded": "受領通知を記録しました",
   "Reject": "却下",

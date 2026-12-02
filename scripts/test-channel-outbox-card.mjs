@@ -922,7 +922,7 @@ async function chatReadLegs(ENGmod, name) {
         await zrej.onclick({ isTrusted: true });
         const zbox = find(zc, 'chan-prop-rejectbox')[0] || null;
         const zgo = zbox && zbox._all().find((e) => e.tagName === 'BUTTON');
-        const zinp = zbox && zbox._all().find((e) => e.tagName === 'INPUT');
+        const zinp = zbox && zbox._all().find((e) => e.tagName === 'TEXTAREA');   // (B-c507: the reason box is a text area)
         if (zinp) zinp.value = 'not this one';
         // a proposal inserted on top MOVES the card (the box open under the pointer) — it arms again
         CO.renderInlineProposals(app, [{ ...rx, id: 'p-rx3' }, { ...rp, id: 'p-rx3-top', at: 50 }], zsec);

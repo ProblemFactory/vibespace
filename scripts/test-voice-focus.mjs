@@ -249,9 +249,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const anchors = [
     ['vault-unlock.js', (r) => r.name === 'i' && r.facts.type === 'password', 'secret', 'the vault\'s unlock password'],
     ['vault-reveal.js', (r) => r.name === 'pw', 'secret', 'the vault\'s SECOND password'],
-    ['channel-outbox.js', (r) => r.name === 'inp', 'target', 'the Outbox proposal\'s REJECT reason box (both, the reaction card\'s too)', 2],
     ['channel-outbox.js', (r) => r.name === 'editor', 'target', 'the Outbox proposal\'s EDIT box'],
-    ['channel-api-card-view.js', (r) => r.name === 'why', 'target', 'the API proposal\'s reject reason'],
+    ['channel-api-card-view.js', (r) => r.name === 'field' && r.tag === 'textarea', 'target', 'a refusal\'s reason box (B-c507: ONE text area, reasonBox — the API card\'s and the Outbox\'s two, the reaction card\'s too)'],
     ['chat-renderers.js', (r) => r.name === 'customInput', 'target', 'the chat question card\'s own answer'],
     ['theme-editor.js', (r) => r.name === 'nameInput', 'target', 'the theme editor\'s name'],
     ['utils.js', (r) => r.name === 'input' && r.tag === 'input', 'target', 'showInputDialog\'s one-line box'],

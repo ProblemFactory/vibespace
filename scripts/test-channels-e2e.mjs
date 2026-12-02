@@ -478,7 +478,7 @@ const PROPOSE = (text) => `(async () => {
     card.querySelector('button[data-reject]').click();   // Reject… (a4: reject · edit · approve, by data attribute never by position)
     const box = card.querySelector('.chan-prop-rejectbox');
     if (!box) return { fail: 'no reject box' };
-    box.querySelector('input').value = 'wrong tone for that room';
+    box.querySelector('textarea').value = 'wrong tone for that room';   // (B-c507: the reason box is a text area)
     box.querySelector('button').click();
     for (let i = 0; i < 80; i++) {
       const c2 = w.content.querySelector('.chanwin-outbox .chan-prop[data-proposal="${second.id}"]');
@@ -506,7 +506,7 @@ const PROPOSE = (text) => `(async () => {
   const boxOpen = await p1.evaljs(`(() => {
     const card = ${CARD};
     card.querySelector('button[data-reject]').click();
-    const inp = card.querySelector('.chan-prop-rejectbox input.chan-opt-input');
+    const inp = card.querySelector('.chan-prop-rejectbox textarea.chan-opt-input');
     if (!inp) return { fail: 'no reject box' };
     window.__rjKeys = [];
     inp.addEventListener('keydown', (e) => window.__rjKeys.push({ key: e.key, composing: e.isComposing, code: e.keyCode }), true);
@@ -521,13 +521,13 @@ const PROPOSE = (text) => `(async () => {
   await p1.cdp('Input.insertText', { text: '时间' });   // the commit (compositionend)
   await p1.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 });
   await sleep(1500);   // the incident's receipt came a second after its Enter
-  const held = await p1.evaljs(`(() => { const card = ${CARD}; const inp = card && card.querySelector('.chan-prop-rejectbox input.chan-opt-input'); return { cls: card && card.className, value: inp ? inp.value : null, keys: window.__rjKeys }; })()`);
+  const held = await p1.evaljs(`(() => { const card = ${CARD}; const inp = card && card.querySelector('.chan-prop-rejectbox textarea.chan-opt-input'); return { cls: card && card.className, value: inp ? inp.value : null, keys: window.__rjKeys }; })()`);
   const imeKey = (held.keys || []).find((k) => k.key === 'Enter');
   ok(!!imeKey && (imeKey.composing === true || imeKey.code === 229), '⑩c the IME\'s Enter reached the reject box AS the input method\'s (isComposing / keyCode 229 — the ring\'s [composing])', JSON.stringify(held.keys));
   ok(gateOf(/chan-prop-awaiting-approval/.test(held.cls || '')) && rejectLines() === 0, '⑩c … and posted NOTHING: the card still awaits approval, no reject line in the audit (inc-mv7mdv6b-emxq rejected here)', JSON.stringify({ cls: held.cls, rejects: rejectLines() }));
   ok(held.value === 'wrong 时间', '⑩c … the committed word stays in the box after the words before it', JSON.stringify(held.value));
   if (process.env.VS_PNG_DIR) {   // the Ops window raised, the card in view, the caret back in the box (the plain Enter below types there)
-    const r = await p1.evaljs(`(() => { const w = [...window.app.wm.windows.values()].find((x) => x._openSpec && x._openSpec.convId === 'fake-poll-ops'); window.app.wm.focusWindow(w.id); const card = ${CARD}; card.scrollIntoView({ block: 'center' }); card.querySelector('.chan-prop-rejectbox input.chan-opt-input')?.focus(); const b = card.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; })()`);
+    const r = await p1.evaljs(`(() => { const w = [...window.app.wm.windows.values()].find((x) => x._openSpec && x._openSpec.convId === 'fake-poll-ops'); window.app.wm.focusWindow(w.id); const card = ${CARD}; card.scrollIntoView({ block: 'center' }); card.querySelector('.chan-prop-rejectbox textarea.chan-opt-input')?.focus(); const b = card.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; })()`);
     await sleep(300);
     const shot = await frontShot(FS, p1.key, p1.bring, () => p1.cdp('Page.captureScreenshot', { format: 'png', clip: { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: r.w + 16, height: r.h + 16, scale: 1 } }), { name: 'the picture reject-box-ime.png' });
     if (shot.result && shot.result.data) { fs.mkdirSync(process.env.VS_PNG_DIR, { recursive: true }); fs.writeFileSync(path.join(process.env.VS_PNG_DIR, 'reject-box-ime.png'), Buffer.from(shot.result.data, 'base64')); }
