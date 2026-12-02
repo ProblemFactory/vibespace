@@ -5019,6 +5019,22 @@ function markProofPlace(id, session, armWall, now = Date.now(), { only = null, c
   markProofLine(session, mp, 'tries');
   return true;
 }
+/** 主开发 r7397 (2) / r7406 (2): A PERSON's OWN CONTINUE (an attended fire: the bulk resume's press) that finds NO member usable becomes the
+ *  mark's one proof — the same gates as the wall's and the press's pick (markProofAtWall: never pinned, never on another machine, a pool
+ *  whose processes take a proof, one proof out a member and none while a press's test is out, a standing plan mark, never a test that
+ *  could be paid for); its link placed on the marked member, its «tries» line said; the person's continue then goes there, counted as
+ *  the person's, and its delivery stamps it SENT (markProofDelivered). No arm: the person's press IS the fire. → true | false */
+function markProofOnContinue(id, session, now = Date.now()) {
+  const pm = markProofAtWall(session, now);
+  if (!pm) return false;
+  try { accounts.ensureSessionPoolLink(session._accountId, id, pm.member, { why: 'mark-proof' }); }
+  catch (e) { console.warn(`[pool] ${id}: a person's Continue could not be placed on ${pm.member}, marked reset (${e.message}) — the continue is held as before`); return false; }
+  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, at: now, sess: session, cause: 'continue' };
+  _markProofs.set(id, mp); markProofSpend(mp.keys);
+  console.log(`[pool] ${id}: a person's Continue finds no member usable — ${pm.member}, marked reset by a person and unconfirmed, takes it as the mark's one proof (the person's own turn)`);
+  markProofLine(session, mp, 'tries');
+  return true;
+}
 /** AT THE FIRE (beforeAutoResumeFire): the proof's own gate — no pool pass, no probe (its turn is the test). true ⇒ its continue is
  *  sent; false ⇒ the proof is over unsent (its mark may ask again) and the pool's own gate decides, as for any continue */
 function markProofGate(id, session, mp, now = Date.now()) {
@@ -5573,6 +5589,9 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
     // a HELD process (r4) is continued only on a POSITIVE answer about the login
     // it holds: its verdict is that one member's, and "cannot tell" is not a go
     if (v.usable === false || (v.held && v.usable !== true)) {
+      // 主开发 r7397 (2) / r7406 (2): A PERSON's OWN CONTINUE that finds no member usable takes the mark's one proof (the same gates as the
+      // press's pick; the person's turn, counted as theirs); a Continue that finds a usable member took the ordinary road above
+      if (personAsked && pooled && markProofOnContinue(id, session, at)) return true;
       // HELD AND SAID (acceptance r3): no member can serve on the reading after the probe — the journal names the wall
       if (pooled) console.log(`[auto-resume] ${id}: continue held at the fire — no member of ${a.name || scope} can serve on the reading after the probe (${String(v.reason || '').slice(0, 400)})`);
       if (v.blockedUntil > Date.now()) getAutoResume()?.armIfEnabled?.(id, session, v.blockedUntil, 're-armed at fire: ' + v.reason, { cause: withChecking(armCauseFor(v, null, null, 0), session) });
