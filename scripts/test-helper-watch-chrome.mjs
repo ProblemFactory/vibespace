@@ -26,6 +26,7 @@ import { createRequire } from 'node:module';
 import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, realClicker } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
+import { startChrome } from './cdp-page-target.mjs';
 
 const VNC_ENV = await vncEnv();
 const require = createRequire(import.meta.url);
@@ -76,8 +77,8 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 const HUB_ENV = { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: path.join(stubDir, 'claude'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1' };
 let hub = startHub({ root, tree: wt, port: PORT, env: HUB_ENV });
-const chrome = spawn(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',
-  '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, HOME: chromeHome } });
+const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',
+  '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-helper-watch-chrome' });
 let cleaned = false;
 const cleanup = () => { if (cleaned) return; cleaned = true; try { chrome.kill('SIGKILL'); } catch {} };
 process.on('exit', cleanup);
@@ -86,8 +87,6 @@ await hub.ready();
 
 // ── raw CDP ──
 const WebSocket = require('ws');
-let target = null;
-for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((x) => x.type === 'page'); } catch {} if (!target) await sleep(250); }
 if (!target) { console.error('✗ chrome never exposed a CDP page target'); process.exit(1); }
 const sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r) => sock.on('open', r));
@@ -118,7 +117,9 @@ const viewerRead = () => evalJs(`(() => { const h = ${HEAD}; if (!h) return { he
   return { head: h.textContent, listIsNext: !!list && list.classList.length > 0 && !list.classList.contains('chat-head-note'), steps, inside, headTop: Math.round(h.getBoundingClientRect().top), listTop: list ? Math.round(list.getBoundingClientRect().top) : null }; })()`);
 const ordered = (r) => !!r && !!r.head && r.listIsNext && !r.inside && r.steps.length >= 2 && r.steps.every((s, i) => i === 0 || s > r.steps[i - 1]) && r.headTop <= r.listTop;
 const shot = async (name) => { if (!SHOTS) return null; const r = await cdp('Page.captureScreenshot', { format: 'png' }); const f = path.join(SHOTS, name); fs.writeFileSync(f, Buffer.from(r.data, 'base64')); return f; };
-const openPage = async () => {
+const openPage = async (lang = 'en') => {
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)})}catch{}` });
   await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
   await evalJs('new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 20000) return rej(new Error("no app after 20s")); setTimeout(w, 200); })(); })');
   await sleep(800);
@@ -143,8 +144,7 @@ const viewLog = async (lang, SENTENCE) => {
 try {
   await cdp('Runtime.enable'); await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE + ';try{localStorage.setItem("vibespace.lang","en")}catch{}' });
-  await openPage();
+  await openPage('en');
 
   console.log('① a stub claude behind the real chat-wrapper; its helper runs and tells a record a second');
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
@@ -173,7 +173,7 @@ try {
   check('② the hub is up again after its restart', up === true);
 
   console.log('③ View Log after the restart — English');
-  await openPage();
+  await openPage('en');
   check('③ the conversation reattaches after the restart with its running helper card', await attach(sid));
   const EN = /^Earlier records of this helper's log are not shown — open it again after it finishes\.$/;
   const en = await viewLog('en', String(EN));
@@ -181,9 +181,7 @@ try {
   check(`③ a record that arrived while the viewer was open is drawn LAST, the earlier ones above it in order (steps ${JSON.stringify(en.after.steps)}), the head line still first`, en.grew === true && ordered(en.after), en.after);
 
   console.log('④ the same in Chinese');
-  await evalJs('localStorage.setItem("vibespace.lang", "zh"); true');
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'try{localStorage.setItem("vibespace.lang","zh")}catch{}' });
-  await openPage();
+  await openPage('zh');
   check('④ the conversation reattaches with the page in Chinese', await attach(sid));
   const ZH = /^这个助手日志的较早记录没有显示——等它结束后再打开一次。$/;
   const zh = await viewLog('zh', String(ZH));
