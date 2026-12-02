@@ -1,15 +1,17 @@
 // row B-422c (主开发 r3077): THE NOTICE NAMES THE CAUSE IT HAS. The transcript reader's refusal of a history, said in the page's words
 // by its KIND. The hub sends the facts it holds: `storageHung` (the storage did not answer), `readerGone` (the reader closed for good),
-// `readerCause` ('busy': the reader is alive and busy or at its bound; 'restarting': no live worker, one is being started again). The
+// `readerCause` ('busy': the reader is alive and busy or at its bound; 'restarting': no live worker, one is being started again;
+// 'unreadable': the transcript is there and its read failed — 主开发 r7885, the window's own load). The
 // storage's and a gone reader outrank the cause; with none of them known the sentence names NO cause. ONE table for every place that
 // says it (the chat's toast, the line where the history would be, the search's status) — PURE but for `t` (the page's language).
 import { t } from './i18n.js';
 
-/** the refusal's facts → 'storage' | 'gone' | 'busy' | 'restarting' | null (not known) */
+/** the refusal's facts → 'storage' | 'gone' | 'busy' | 'restarting' | 'unreadable' | null (not known) */
 export function readerKindOf(info) {
   if (!info) return null;
   if (info.storageHung) return 'storage';
   if (info.readerGone) return 'gone';
+  if (info.readerCause === 'unreadable') return 'unreadable';   // 主开发 r7885: the transcript there, its read failed (the storage's and a gone reader's outrank it)
   return info.readerCause === 'busy' || info.readerCause === 'restarting' ? info.readerCause : null;
 }
 
@@ -21,6 +23,7 @@ export function readerAskWords(info, when = null) {
   if (k === 'gone') return when ? t('The transcript reader is not running — trying again at {time}.', { time: when }) : t('The transcript reader is not running.');
   if (k === 'busy') return t('The transcript reader is busy — try again in a moment.');
   if (k === 'restarting') return t('The transcript reader is restarting — try again in a moment.');
+  if (k === 'unreadable') return t("This conversation's saved history could not be read — try again in a moment.");
   return t("This conversation's history could not be read just now — try again in a moment.");
 }
 
@@ -31,5 +34,6 @@ export function readerLineWords(info, when) {
   if (k === 'gone') return t('The history is not loaded yet, or not all of it — the transcript reader is not running. Trying again at {time}.', { time: when });
   if (k === 'busy') return t('The history is not loaded yet, or not all of it — the transcript reader is busy. It fills in here by itself in a moment.');
   if (k === 'restarting') return t('The history is not loaded yet, or not all of it — the transcript reader is restarting. It fills in here by itself in a moment.');
+  if (k === 'unreadable') return t("This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at {time}.", { time: when });   // r7885: no «by itself» promised — a mode that refuses may stand
   return t('The history is not loaded yet, or not all of it — it could not be read just now. It fills in here by itself in a moment.');
 }

@@ -3618,6 +3618,8 @@ export default {
   "Couldn't load earlier messages: this conversation's saved history could not be read": "以前のメッセージを読み込めませんでした：この会話の保存された履歴を読み取れませんでした",
   "The search could not finish: the machine this conversation runs on did not answer — press Enter to try again": "検索を完了できませんでした：この会話が動いているマシンが応答しませんでした —— Enter キーでもう一度試せます",
   "The search could not finish: this conversation's saved history could not be read — press Enter to try again": "検索を完了できませんでした：この会話の保存された履歴を読み取れませんでした —— Enter キーでもう一度試せます",
+  "This conversation's saved history could not be read — try again in a moment.": "この会話の保存された履歴を読み取れませんでした。少し後でもう一度お試しください。",
+  "This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at {time}.": "この会話の保存された履歴を読み取れないため、読み込まれていません（または一部のみ）。{time} に再試行します。",
   "The search could not finish — press Enter to try again": "検索を完了できませんでした —— Enter キーでもう一度試せます",
   "Couldn't load messages received while offline": "オフライン中に受信したメッセージを読み込めませんでした",
   "Couldn't load more messages": "これ以上メッセージを読み込めませんでした",

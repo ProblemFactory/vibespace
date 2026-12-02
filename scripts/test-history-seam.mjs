@@ -17,9 +17,12 @@
 //      the machine's raw words (red: the release's empty slab)
 //   §8 THE LANDING and THE PAGE: a file-mode match carries its record key; the landing compares it and takes hit 0; the probe at every
 //      size; «No earlier messages» only where the start is known; every cause sentence in zh and ja with no slot for raw words
+//   §10 THE WINDOW's OWN LOAD (主开发 r7885): a transcript that is there and cannot be read answers «not loaded» with its cause, on the
+//      real load (find + parse, a planted mode 000) — never nought messages (red: the release's catch, every failure read as none)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { anchored, scratch } from './scratch.mjs';   // FIRST after node's own (§113)
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -293,6 +296,54 @@ console.log('§9 a short read is never taken for the whole (主开发 r7299 (1);
   const REL = require(MB.write('src/adapters/codex.js', anchored(anchored(CODEX_SRC, "const JSONL_HEAD_BYTES = 2 * 1024 * 1024;\nconst JSONL_TAIL_BYTES = 32 * 1024 * 1024;\n", `const JSONL_HEAD_BYTES = ${HEAD};\nconst JSONL_TAIL_BYTES = ${TAIL};\n`, 'the readers\' small bounds'), "    if (n !== len) throw Object.assign(new Error('the transcript changed while its lines were read — read it again'), { code: 'ESHORTREAD' });\n", '', 'the release\'s one read'), 'lr-uncounted'));
   const er = ends(REL);
   ok(!er.threw && er.recs < total, `RED (the release's single read): half a slab answered as the whole — ${er.recs} of ${total} records, no «not read»`, er);
+}
+
+console.log('§10 the window\'s own load of a transcript that cannot be read (主开发 r7885): «not loaded» with its cause, never nought messages');
+{
+  // THE REAL LOAD: SessionMessages over a made-up conversation in a made-up home (the find walks its projects folder, the parse reads
+  // it) — exactly what the view's attach, a live attach and /api/session-messages read. THE PLANT, said as a plant: its mode set to
+  // 000 (the file there, its open refused); lifted after.
+  const HOME0 = process.env.HOME, home = path.join(ROOT, 'home10'), cwd = path.join(ROOT, 'cwd10');
+  const sid = '5e0000aa-0000-4000-8000-0000000000a1', proj = path.join(home, '.claude', 'projects', 'seam-load'), fp = path.join(proj, `${sid}.jsonl`);
+  fs.mkdirSync(proj, { recursive: true }); fs.mkdirSync(cwd, { recursive: true });
+  fs.writeFileSync(fp, conversation(3).map((r) => JSON.stringify(r)).join('\n') + '\n');
+  // the RED: the release's catch — every failure of the read answered as no history (the ENOENT line made the whole rule)
+  const RELEASE = require(MB.write('src/session-store.js', anchored(read('src/session-store.js'), "    if (e && e.code === 'ENOENT') return [];\n", '    return [];\n', 'the load\'s catch: the release\'s every failure as none')));
+  const load = (mod) => { const sm = new mod.SessionMessages({ cwd, backend: 'claude', buffer: '', backendSessionId: sid, claudeSessionId: sid }, 'history-seam'); const raw = sm.raw(); return { n: raw.length, notLoaded: sm.notLoaded, cause: sm.notLoadedReaderCause }; };
+  const w0 = console.warn, st0 = fs.statSync, warns = [];
+  process.env.HOME = home;   // the transcript lives here — never the machine's own home
+  try {
+    fs.chmodSync(fp, 0o000);   // THE PLANT: the transcript there and unreadable
+    let refused = null; try { fs.closeSync(fs.openSync(fp, 'r')); refused = 'opened'; } catch (e) { refused = e.code || 'threw'; }
+    ok(refused === 'EACCES', `the plant formed: the transcript is there and its open answers ${refused} (a runner that reads every mode cannot plant it: NOT FORMED, said)`);
+    console.warn = (...a) => { warns.push(a.map(String).join(' ')); };
+    const a = load(SS), b = load(SS);
+    console.warn = w0;
+    ok(a.n === 0 && a.notLoaded === 'transcript_reader_restarting' && a.cause === 'unreadable', `the window's load answers «not loaded» with its cause «unreadable» (${JSON.stringify(a)}) — the road of a history not loaded yet: the page draws its line in that cause's words, asks again by itself, and probes`, a);
+    const told = warns.filter((x) => x.includes(sid));
+    ok(b.notLoaded === 'transcript_reader_restarting' && b.cause === 'unreadable' && told.length === 1 && told[0].includes('EACCES'), `a second load says the same; the journal was told the raw code ONCE (${told.length}: ${told[0] || 'none'})`, warns);
+    const r = load(RELEASE);
+    ok(r.n === 0 && r.notLoaded === null, `RED (the release's catch): nought messages and no «not loaded» — the page then says «No messages in this session's transcript yet.» (${JSON.stringify(r)})`, r);
+    fs.chmodSync(fp, 0o600);   // the plant lifted
+    const c = load(SS);
+    ok(c.n > 0 && c.notLoaded === null, `the transcript readable again: the next load (the page's own re-ask) carries its ${c.n} records, untagged`, c);
+    // a transcript GONE between its find and its read reads as none — there the empty sentence is true
+    const lp = path.resolve(fp);
+    fs.statSync = function (p, ...x) { if (path.resolve(String(p)) === lp) throw Object.assign(new Error('ENOENT: the plant'), { code: 'ENOENT' }); return st0.call(this, p, ...x); };
+    let d; try { d = load(SS); } finally { fs.statSync = st0; }
+    ok(d.n === 0 && d.notLoaded === null, `a transcript gone between its find and its read (a planted ENOENT) reads as none, untagged (${JSON.stringify(d)})`, d);
+  } finally { console.warn = w0; fs.statSync = st0; process.env.HOME = HOME0; try { fs.chmodSync(fp, 0o600); } catch { } }
+  // THE PAGE's WORDS: the cause's own sentence (one table), the storage's and a gone reader's outrank it; zh and ja rows whole
+  const RW = await import(pathToFileURL(path.join(REPO, 'src/lib/reader-words.js')).href);
+  const U = { readerCause: 'unreadable' }, LINE = "This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at {time}.", ASK = "This conversation's saved history could not be read — try again in a moment.";
+  ok(RW.readerKindOf(U) === 'unreadable' && RW.readerLineWords(U, '12:00:00') === LINE.replace('{time}', '12:00:00') && RW.readerAskWords(U, null) === ASK, `the line and the ask say the cause: «${RW.readerLineWords(U, '12:00:00')}» · «${RW.readerAskWords(U, null)}»`);
+  ok(RW.readerKindOf({ ...U, storageHung: true }) === 'storage' && RW.readerKindOf({ ...U, readerGone: true }) === 'gone', 'the storage\'s and a gone reader\'s causes outrank it');
+  const dict = (f) => { const t = read(f); const out = new Map(); for (const x of t.matchAll(/^ {2}("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),$/gm)) out.set(JSON.parse(x[1]), JSON.parse(x[2])); return out; };
+  const ZH = dict('src/lib/i18n-zh.js'), JA = dict('src/lib/i18n-ja.js');
+  ok([LINE, ASK].every((w) => ZH.has(w) && JA.has(w)) && [ZH, JA].every((d) => d.get(LINE).includes('{time}')), 'both sentences whole in zh and ja (the line keeps its time)');
+  // THE PROBE ON THAT ROAD: every road that says «not loaded» draws its line through _sayHistoryNotLoaded, which probes once it is drawn
+  const cv = read('src/lib/chat-view.js'), body = cv.slice(cv.indexOf('  _sayHistoryNotLoaded(code, '), cv.indexOf('  _historyLoadedNow(msg = null) {'));
+  ok(/this\._historyNotLoadedEl = this\._renderers\.appendSystem\(words\);\n(?:\s*\/\/.*\n)*\s*if \(this\._canPaginate && !this\._gapProbeFailed\) this\._initGapMinimap\(\);\n\s*\}\n/.test(body), 'the line drawn ⇒ the probe runs (a window that can paginate; a latched cause is asked again by its Retry)');
 }
 
 report();

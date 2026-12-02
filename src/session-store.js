@@ -750,6 +750,7 @@ const notLoadedList = (info = {}) => Object.assign([], { notLoaded: NOT_LOADED, 
 // NOTIFIED at its one entry point): a session answered «not loaded» is remembered; the warm or the parse that next LOADS it tells
 // every listener once (ws-handler pushes `history-ready` to that conversation's clients — the page asks again, never a re-open)
 const _awaitingRead = new Set();
+const _unreadableSaid = new Set();   // 主开发 r7885: the sessions whose unreadable transcript the journal was told of (bounded as the others)
 const _readableListeners = new Set();
 function onHistoryReadable(fn) { _readableListeners.add(fn); return () => _readableListeners.delete(fn); }
 function noteAwaiting(id) { _awaitingRead.delete(id); _awaitingRead.add(id); while (_awaitingRead.size > FP_OF_MAX) _awaitingRead.delete(_awaitingRead.keys().next().value); }
@@ -990,7 +991,22 @@ function parseSessionJsonl(claudeSessionId, cwd) {
     _jsonlCachePut(claudeSessionId, r.entry);   // refreshes the LRU position on a hit too
     if (held) { const h = _warmHandoff.get(claudeSessionId); if (_jsonlCache.get(claudeSessionId) === r.entry) _warmHandoff.delete(claudeSessionId); else if (h && h.entry !== r.entry) h.entry = r.entry; }   // admitted ⇒ the cache holds it; a newer read (an append) ⇒ the handoff carries it, its time unchanged
     return r.entry.messages;
-  } catch { return []; }
+  } catch (e) {
+    // 主开发 r7885 (E1's find, on the window's own load): a transcript that IS there and cannot be read (a mode that refuses, an
+    // I/O error, a read that ended short) is NOT an empty history — the load answers «not loaded» with its cause, `unreadable`, on
+    // the road a history not loaded yet takes (the page draws its line, asks again by itself, and probes: the top says the same
+    // cause with Retry); a copy this hub kept stays drawn under the tag. Only a transcript gone between its find and its read
+    // (ENOENT) reads as none. Its raw code goes to the journal, once a session.
+    if (e && e.code === 'ENOENT') return [];
+    if (!_unreadableSaid.has(claudeSessionId)) {
+      _unreadableSaid.add(claudeSessionId);
+      while (_unreadableSaid.size > FP_OF_MAX) _unreadableSaid.delete(_unreadableSaid.values().next().value);
+      console.warn(`[session-store] the transcript of ${claudeSessionId} could not be read: ${(e && (e.code || e.message)) || e}`);
+    }
+    noteAwaiting(claudeSessionId);
+    const kept = _jsonlCache.get(claudeSessionId), info = { readerCause: 'unreadable' };
+    return kept && Array.isArray(kept.messages) ? taggedKeptOf(kept.messages, info) : notLoadedList(info);
+  }
 }
 
 /** B-437e files tier (r1247 / r1307): the parse `jsonl` is the WHOLE transcript — the cache entry it came from is that very
