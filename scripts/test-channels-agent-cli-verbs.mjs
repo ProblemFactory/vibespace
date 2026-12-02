@@ -563,7 +563,8 @@ console.log('\n⑳ design 008 S6: list — the newest 200 visible + how many mor
   const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
   const MUTE = mutantCopies('chan-agent-cli', REPO);
   const esrc = engineSource(REPO);
-  const patched = (from, to, tag) => { if (esrc.split(from).length !== 2) throw new Error(`control ${tag}: the anchor moved`); return MUTE.load(ENGP, esrc.replace(from, to), tag); };
+  // r7455 (3): a moved anchor is a RED LEG by name and skips that one control — it never throws (a throw left every later scene unread)
+  const patched = (from, to, tag) => { const n = esrc.split(from).length - 1; if (n !== 1) { ok(false, `CONTROL ${tag}: its anchor stands ${n} times (once expected) — this control did NOT run; restate the anchor`); return null; } return MUTE.load(ENGP, esrc.replace(from, to), tag); };
   const AG = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' };
   const A = 'fake-poll', T = 1_800_000_000_000;
   const quiet = { log() {}, warn() {}, error() {} };
@@ -585,27 +586,32 @@ console.log('\n⑳ design 008 S6: list — the newest 200 visible + how many mor
     listAnswer = null;
     const rows = (out) => out.split('\n').filter((l) => /^fake-poll\/bulk-\d+  — /.test(l)).map((l) => Number(/bulk-(\d+)/.exec(l)[1]));
     const req = (out) => out.split('\n').filter((l) => /^fake-poll\/\S+  — .*· requestable$/.test(l)).length;
-    const more = (out) => { const m = /^… (\d+) more conversations? you can see — only the newest (\d+) are listed; use search/m.exec(out); return m ? Number(m[1]) : null; };
+    // r7455 (1): the count line as it stands since B-5ab4 unit one (e199fc618) — «…; the next page: vibespace-channels list[ --all] --before <key>; or search…»:
+    // the count AND the next page's key (with the --all flag it carries) are read from it
+    const moreLine = (out) => /^… (\d+) more conversations? you can see — only the newest (\d+) are listed(?:; the next page: vibespace-channels list( --all)? --before (\S+))?; or search/m.exec(out);
+    const more = (out) => { const m = moreLine(out); return m ? Number(m[1]) : null; };
+    const next = (out) => { const m = moreLine(out); return m && m[4] ? { key: m[4], all: !!m[3] } : null; };
+    const lastRow = (out) => { const r = rows(out); return r.length ? `fake-poll/bulk-${r[r.length - 1]}` : null; };   // the last READABLE row listed (the rows' own order)
     const moreReq = (out) => { const m = /^… (\d+) more you may request — only the newest 200 are listed$/m.exec(out); return m ? Number(m[1]) : null; };
-    return { plain, all, rows: rows(plain.out), more: more(plain.out), rowsAll: rows(all.out), moreAll: more(all.out), req: req(all.out), moreReq: moreReq(all.out), secretInPlain: /secret|Secret/.test(plain.out) };
+    return { plain, all, rows: rows(plain.out), more: more(plain.out), rowsAll: rows(all.out), moreAll: more(all.out), req: req(all.out), moreReq: moreReq(all.out), secretInPlain: /secret|Secret/.test(plain.out), next: next(plain.out), last: lastRow(plain.out), nextAll: next(all.out), lastAll: lastRow(all.out) };
   };
   const eng = await mk(ENG, 'real');
   const hiddenDir = eng.listFor(AG, { all: true });
   const dirTotal = hiddenDir.conversations.filter((c) => c.directory).length + hiddenDir.moreRequestable;
   const r = await drive(eng);
   const newest = r.rows.length === 200 && Math.min(...r.rows) === 5 && Math.max(...r.rows) === 204 && new Set(r.rows).size === 200;
-  ok(r.plain.code === 0 && newest && r.more === 5 && !r.secretInPlain, '`list`: the newest 200 of the 205 conversations it can see, then ONE line "5 more … use search" — the 230 newer hidden ones are neither listed nor counted', JSON.stringify({ rows: r.rows.length, min: Math.min(...r.rows), more: r.more, secret: r.secretInPlain, tail: r.plain.out.split('\n').slice(-4) }));
-  ok(r.all.code === 0 && r.rowsAll.length === 200 && r.moreAll === 5 && dirTotal >= 230 && r.req === 200 && r.moreReq === dirTotal - 200, `\`list --all\`: 200 readable + 200 requestable titles (the newest of ${dirTotal} — every one a title the directory lets it request), each part's rest counted on its own line`, JSON.stringify({ rows: r.rowsAll.length, more: r.moreAll, req: r.req, moreReq: r.moreReq, dirTotal }));
+  ok(r.plain.code === 0 && newest && r.more === 5 && !r.secretInPlain && r.next && r.next.key === r.last && r.last === 'fake-poll/bulk-5' && !r.next.all, '`list`: the newest 200 of the 205 conversations it can see, then ONE line «5 more … the next page: … --before fake-poll/bulk-5 (the last row it listed); or search» — the 230 newer hidden ones are neither listed nor counted, and the next page\'s key is a row it was shown', JSON.stringify({ rows: r.rows.length, min: Math.min(...r.rows), more: r.more, next: r.next, last: r.last, secret: r.secretInPlain, tail: r.plain.out.split('\n').slice(-4) }));
+  ok(r.all.code === 0 && r.rowsAll.length === 200 && r.moreAll === 5 && dirTotal >= 230 && r.req === 200 && r.moreReq === dirTotal - 200 && r.nextAll && r.nextAll.all && r.nextAll.key === r.lastAll && r.lastAll === 'fake-poll/bulk-5', `\`list --all\`: 200 readable + 200 requestable titles (the newest of ${dirTotal} — every one a title the directory lets it request), each part's rest counted on its own line; the next page (--all --before) starts at the last READABLE row listed, never a requestable title`, JSON.stringify({ rows: r.rowsAll.length, more: r.moreAll, req: r.req, moreReq: r.moreReq, dirTotal }));
   const ans = eng.listFor(AG);
   ok(ans.max === 200 && ans.more === 5 && ans.moreRequestable === 0 && ans.conversations.length === 200 && !ans.conversations.some((c) => c.directory), 'the engine\'s answer: conversations (200) + more (5) + moreRequestable (0 without --all) + max (200)', JSON.stringify({ n: ans.conversations.length, more: ans.more, mr: ans.moreRequestable, max: ans.max }));
   eng.stop();
   // CONTROLS (patched engine copies, the same CLI and stub)
-  const e1 = await mk(patched('  const LIST_FOR_MAX = 200;', '  const LIST_FOR_MAX = 1e9;', 'no-bound'), 'c1');
+  { const Mc1 = patched('  const LIST_FOR_MAX = 200;', '  const LIST_FOR_MAX = 1e9;', 'no-bound'); if (Mc1) { const e1 = await mk(Mc1, 'c1');
   const c1 = await drive(e1); e1.stop();
-  ok(c1.rows.length === 205 && c1.more === null, 'CONTROL: an engine copy with no bound lists all 205 and says nothing more — the leg above would be RED', JSON.stringify({ rows: c1.rows.length, more: c1.more }));
-  const e2 = await mk(patched('    return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX };', '    return { ok: true, conversations: out, more: Object.keys(store.index.live()).length - out.length, moreRequestable, max: LIST_FOR_MAX };', 'count-all'), 'c2');
+  ok(c1.rows.length === 205 && c1.more === null, 'CONTROL: an engine copy with no bound lists all 205 and says nothing more — the leg above would be RED', JSON.stringify({ rows: c1.rows.length, more: c1.more })); } }
+  { const Mc2 = patched('    return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX, ...nextOf };', '    return { ok: true, conversations: out, more: Object.keys(store.index.live()).length - out.length, moreRequestable, max: LIST_FOR_MAX, ...nextOf };', 'count-all'); if (Mc2) { const e2 = await mk(Mc2, 'c2');
   const c2 = await drive(e2); e2.stop();
-  ok(c2.rows.length === 200 && c2.more !== null && c2.more > 5, `CONTROL: a copy counting the whole index says ${c2.more} more (the hidden conversations leak through the number) — the leg above would be RED`, JSON.stringify({ more: c2.more }));
+  ok(c2.rows.length === 200 && c2.more !== null && c2.more > 5, `CONTROL: a copy counting the whole index says ${c2.more} more (the hidden conversations leak through the number) — the leg above would be RED`, JSON.stringify({ more: c2.more })); } }
   for (const x of copiesCensus(MUTE.files, MUTE.dir, REPO, { minCopies: 2, label: '⑳ ' })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail));
 }
 
@@ -630,7 +636,8 @@ console.log('\n㉑ lane channels-proposals-recall: proposals [--all] · recall <
   const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
   const MUTE = mutantCopies('chan-agent-cli-recall', REPO);
   const esrc = engineSource(REPO);
-  const patched = (from, to, tag) => { if (esrc.split(from).length !== 2) throw new Error(`control ${tag}: the anchor moved`); return MUTE.load(ENGP, esrc.replace(from, to), tag); };
+  // r7455 (3): a moved anchor is a RED LEG by name and skips that one control — it never throws (a throw left every later scene unread)
+  const patched = (from, to, tag) => { const n = esrc.split(from).length - 1; if (n !== 1) { ok(false, `CONTROL ${tag}: its anchor stands ${n} times (once expected) — this control did NOT run; restate the anchor`); return null; } return MUTE.load(ENGP, esrc.replace(from, to), tag); };
   const AG = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' };
   const OTHER = { ...AG, id: 'agent-2', name: 'Other' };
   const A = 'fake-poll', C = 'fake-poll-ops', KEY = `${A}/${C}`;
@@ -765,24 +772,24 @@ console.log('\n㉑ lane channels-proposals-recall: proposals [--all] · recall <
     const usage0 = 'vibespace-channels — read connected channels, PROPOSE replies (Communication panel)';
     ok(cut.length < cliSrc.length && o1.out.startsWith(usage0) && o2.out.startsWith(usage0) && calls.length === 0, 'CONTROL ①: the pre-fix CLI has no door — `proposals` and `recall` print the usage ("' + usage0 + '") and send nothing', JSON.stringify({ o1: o1.out.slice(0, 80), calls: calls.length }));
     // ② an engine copy that never marks the record recalled ⇒ the "reads RECALLED" leg would be RED
-    const e2 = await mk(patched("    if (!recalledAt()) appendSides(rec, convId, [{ k: 'fx', msg: id, at: Number(r && r.at) || now(), src: by === 'agent' ? 'agent' : 'self', facts: Rev.recallFacts() }]);\n", '', 'no-recalled-mark'), 'c2');
+    { const Mc2 = patched("    if (!recalledAt()) appendSides(rec, convId, [{ k: 'fx', msg: id, at: Number(r && r.at) || now(), src: by === 'agent' ? 'agent' : 'self', facts: Rev.recallFacts() }]);\n", '', 'no-recalled-mark'); if (Mc2) { const e2 = await mk(Mc2, 'c2');
     const p2 = await e2.eng.proposeRecall(AG, A, C, { msg: 'm-mine' });
     await e2.eng.approve(p2.proposal.id, { by: 'user' });
     const rt2 = await recalledText(e2.eng, 'm-mine');
     ok(e2.eng.store.outbox.snapshot().proposals[p2.proposal.id].state === 'sent' && !/recalled at/.test(String(rt2)), 'CONTROL ②: a copy that never writes the recall line sends it and the message still reads as never recalled — the leg above would be RED', rt2);
-    e2.eng.stop();
+    e2.eng.stop(); } }
     // ③ a copy whose proposal skips the verdict ⇒ someone else's message becomes a recall card (the not-yours leg RED)
-    const e3 = await mk(patched('    const v = P.recallVerdict({ record: target, row, recalledAt, now: now() });', '    const v = { ok: true };', 'no-verdict'), 'c3');
+    { const Mc3 = patched('    const v = P.recallVerdict({ record: target, row, recalledAt, now: now() });', '    const v = { ok: true };', 'no-verdict'); if (Mc3) { const e3 = await mk(Mc3, 'c3');
     const p3 = await e3.eng.proposeRecall(AG, A, C, { msg: String(e3.peerId) });
     ok(!!(p3 && p3.ok && p3.proposal && p3.proposal.state === 'awaiting-approval'), 'CONTROL ③: a copy that skips the verdict files a recall of someone else\'s message for the user to approve — the not-yours leg would be RED', JSON.stringify(p3 && { ok: p3.ok, code: p3.code }));
-    e3.eng.stop();
+    e3.eng.stop(); } }
     // ④ a copy whose list does not filter by the drafter ⇒ another agent's proposal is listed (and could be "withdrawn")
-    const e4 = await mk(patched("  const ownProposals = (ctx) => proposalsFor().filter((p) => p.draftedBy && p.draftedBy.kind === 'agent' && ctx && p.draftedBy.id === ctx.id);", '  const ownProposals = (ctx) => proposalsFor();', 'all-drafters'), 'c4');
+    { const Mc4 = patched("  const ownProposals = (ctx) => proposalsFor().filter((p) => p.draftedBy && p.draftedBy.kind === 'agent' && ctx && p.draftedBy.id === ctx.id);", '  const ownProposals = (ctx) => proposalsFor();', 'all-drafters'); if (Mc4) { const e4 = await mk(Mc4, 'c4');
     await e4.eng.propose(OTHER, A, C, { text: 'another agent\'s draft' });
     wire(e4.eng);
     const l4 = await run(['proposals']);
     ok(/another agent's draft/.test(l4.out), 'CONTROL ④: a copy listing every drafter\'s proposals shows another agent\'s draft — the "never another agent\'s" leg would be RED', l4.out);
-    e4.eng.stop();
+    e4.eng.stop(); } }
     proposalsAnswer = null; recallAnswer = null;
     for (const x of copiesCensus(MUTE.files, MUTE.dir, REPO, { minCopies: 3, label: '㉑ ' })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail));
   }
