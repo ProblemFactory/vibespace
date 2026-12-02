@@ -451,23 +451,33 @@ console.log('⑦ the pictures suite\'s plant, walked fast (test-agy-pool-pages-c
     cap.pool = true; cap.memberBound = true;   // as the chrome suite runs it (it SKIPs by name while the caps say no pool)
     const PL = await import(pathToFileURL(path.join(REPO, 'scripts/agy-pool-plant.mjs')).href);
     const { am: pam, ids } = await PL.plantAccounts(path.join(ROOT, 'plant-data'));
-    const row = pam.list().accounts.find((x) => x.id === ids.pool);
-    ok('the plant: a MEMBER-BOUND pool «Team» offering both signed-in Google accounts, made by the product\'s own AccountManager',
-      !!row && row.memberBound === true && row.name === PL.POOL_NAME && (row.memberOptions || []).map((m) => m.id).sort().join() === [ids.P, ids.W].sort().join() && PL.MEMBERS.every((m) => pam.list().accounts.some((x) => x.id === ids[m.key] && x.loggedIn)), JSON.stringify(row && { mb: row.memberBound, opts: row.memberOptions }));
+    const rows = pam.list().accounts;
+    const pairOk = (pr, i) => { const row = rows.find((x) => x.id === pr.pool); return !!row && row.memberBound === true && row.name === PL.PAIRS[i].pool && (row.memberOptions || []).map((m) => m.id).sort().join() === [pr.P, pr.W].sort().join() && PL.MEMBERS.every((m) => rows.some((x) => x.id === pr[m.key] && x.loggedIn && x.name === PL.memberName(m.key, i))); };
+    ok(`the plant: ${PL.PAIRS.length} pairs, each a MEMBER-BOUND pool offering its own two signed-in Google accounts («${PL.POOL_NAME}» the first), made by the product's own AccountManager`,
+      ids.pairs.length === PL.PAIRS.length && ids.pool === ids.pairs[0].pool && ids.pairs.every(pairOk), JSON.stringify(rows.map((x) => ({ n: x.name, mb: x.memberBound, o: (x.memberOptions || []).map((m) => m.id), li: x.loggedIn }))));
+    // THE DOOR's MINUTE (cli-usage-door PACE_MS, every caller — 主开发 r7868 / r7871): a scene that presses reads a pair no scene before it
+    // read; a scene that presses nothing (`readBy`) stands on the readings its named scene read on the same pair — never a wait
+    const readPairs = [], bad = [];
+    for (const sc of PL.SCENES) {
+      if (sc.readBy) { const by = PL.SCENES.find((x) => x.key === sc.readBy); if (!by || by.pair !== sc.pair || JSON.stringify(by.readings) !== JSON.stringify(sc.readings) || PL.SCENES.indexOf(by) > PL.SCENES.indexOf(sc)) bad.push(sc.key); continue; }
+      if (!sc.readings) continue;
+      if (readPairs.includes(sc.pair)) bad.push(sc.key); else readPairs.push(sc.pair);
+    }
+    ok('the scenes are separated by WHICH accounts the door has read: each press on a pair no scene before it read, each `readBy` on its scene\'s readings and pair', bad.length === 0, bad.join(' '));
     const U = require(path.join(REPO, 'src/harnesses/antigravity-usage.js')), WALL = require(path.join(REPO, 'src/harnesses/antigravity-wall.js')), AUTO = require(path.join(REPO, 'src/account-pool-auto.js'));
     const now = Date.now();
     for (const sc of PL.SCENES) {
       const judged = {};
       const members = PL.MEMBERS.map((m) => {
         const spec = sc.readings && sc.readings[m.key];
-        if (!spec) return { id: ids[m.key], limits: [] };
+        if (!spec) return { id: ids.pairs[sc.pair][m.key], limits: [] };
         const j = U.judgeUsageAnswer({ code: 0, stdout: JSON.stringify(PL.envelope(spec, now)), stderr: '', measuredAt: now });
         judged[m.key] = j.verdict;
-        return { id: ids[m.key], limits: j.verdict === 'reading' ? j.reading.limits : null };
+        return { id: ids.pairs[sc.pair][m.key], limits: j.verdict === 'reading' ? j.reading.limits : null };
       });
       const d = AUTO.decideBoundStart({ members, limitId: sc.model ? WALL.modelGroupOf(sc.model) : null, walls: [], left: [], nowSec: Math.floor(now / 1000) });
       ok(`scene «${sc.key}»: each envelope is a READING to agy's own judge, and the pick is «${sc.want.basis}» on ${sc.want.member}${sc.want.pct != null ? ` (${sc.want.pct} % left)` : ''}`,
-        members.every((m) => m.limits !== null) && !!d && d.basis === sc.want.basis && d.member === ids[sc.want.member] && (sc.want.pct == null || Math.round(Number(d.pct)) === sc.want.pct), JSON.stringify({ judged, d }));
+        members.every((m) => m.limits !== null) && !!d && d.basis === sc.want.basis && d.member === ids.pairs[sc.pair][sc.want.member] && (sc.want.pct == null || Math.round(Number(d.pct)) === sc.want.pct), JSON.stringify({ judged, d }));
     }
     ok('the suite\'s row in ci.mjs is heavy and names its fast twin', /\{ name: 'test-agy-pool-pages-chrome', tier: 'heavy',[^\n]*test-manage-agents ⑦/.test(read('scripts/ci.mjs')));
   } finally {

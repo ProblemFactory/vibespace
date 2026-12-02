@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // test-agy-pool-pages-chrome — B-4373 unit C (lane bl-accounts, 主开发 r7362 (b), r7403): THE ANTIGRAVITY POOL's PAGES, PICTURED BY THE
-// UNIT's OWN SUITE. A scratch hub (scripts/hub-boot.mjs startHub: its own tree, data folder and HOME) holding two Google accounts and a
-// pool «Team» planted by THE PLANT (scripts/agy-pool-plant.mjs — the same recipe its fast twin, test-manage-agents ⑦, walks in-process).
+// UNIT's OWN SUITE. A scratch hub (scripts/hub-boot.mjs startHub: its own tree, data folder and HOME) holding Google accounts in pairs,
+// each pair a pool («Team» the first), planted by THE PLANT (scripts/agy-pool-plant.mjs — the same recipe its fast twin,
+// test-manage-agents ⑦, walks in-process). The door reads an account once a minute (cli-usage-door PACE_MS, a person's press too): a
+// scene whose readings differ from those already read reads them on a pair the door has not read — the scenes are separated by WHICH
+// accounts the door has read, never by a wait (主开发 r7868 / r7871: on a fast machine the scenes are less than a minute apart).
 // Each scene's readings reach the hub through the product's OWN door: the fake agy (scripts/fixtures/antigravity-agy, AGY_STUB_USAGE =
 // file:<the scene's envelope>) answers `-p /usage`, and a person's press on the page (POST /api/accounts/home-subscription/:id/usage —
 // the ⋯ Re-check road) reads it. No vendor, no real login, no turn. Headless Chrome over CDP; English and Chinese; 1280 px and a 390 px phone.
@@ -10,10 +13,12 @@
 //      that passed) · all-at-limit (both spent: the first to lift) — the toast says it in the page's words
 //   ② the conversation's Session Properties › Billing: «This run» says «{login} — Team → {member}», the same line under it; the «Pool»
 //      row selects Team, «Stay on this account» beside it
-//   ③ the chips: the title chip «Team → Personal Ultra» (and «Team → Work» for the conversation started on Work), the status bar's pill
+//   ③ the chips: the title chip «Team → Personal Ultra» (and «Team C → Work C» for the all-at-limit conversation, on its own pair's
+//      pool); the status bar's billing pill is the PHONE's (the app feeds it there alone): ⑧ reads it in «⚙ Conversation settings»
 //   ④ the roster: Manage agents › Antigravity CLI — «+ Add pooled account…», the pool's row (what it does — never «no target» — and each
 //      member's reading in its cell)
-//   ⑤ «Members & placement…»: the members alone (no placement radio, no keys section, no per-member move), «All Google accounts»
+//   ⑤ «Members & placement…»: the members alone (no placement radio, no keys section, no per-member move), «All Google accounts» off
+//      and «Team»'s pair ticked
 //   ⑥ the New Session form: the pool's option «Team — the account with the most room»
 //   then Chinese at 1280 (④ ⑤ ⑥ ② ③) and the phone in Chinese and English (② ③).
 // A SKIP by name while Antigravity's caps say no pool (src/backend-caps.js — the unit's last commit turns it on). PNGs only into
@@ -69,7 +74,7 @@ process.env.HOME = fakeHome;
 const { am: plantAm, ids } = await PL.plantAccounts(DATA);
 try { plantAm.close(); } catch { }   // its writes are on disk (persisted); from here the hub's own AccountManager is the one writer of that folder
 process.env.HOME = HOME0;
-const nameOf = (key) => PL.MEMBERS.find((m) => m.key === key).name;
+const nameOf = (key, pair = 0) => PL.memberName(key, pair);   // member `key`'s account in pair `pair` (PL.PAIRS)
 
 // the stand-in CLIs: the fake agy (its usage answer = the scene's envelope file) and a claude that only answers its version
 const FAKE_BIN = path.join(fakeHome, 'fake-bin'); fs.mkdirSync(FAKE_BIN, { recursive: true });
@@ -98,7 +103,7 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { clean
 
 try {
   const up = await until(async () => { if (hub.child.exitCode !== null) return 'dead'; await fetch(`http://127.0.0.1:${PORT}/api/home`); return 'up'; }, 120000, 250);
-  check('the scratch hub answers, the plant in its data folder (two Google accounts signed in, the pool «Team»)', up === 'up', hub.log().slice(-600));
+  check(`the scratch hub answers, the plant in its data folder (${PL.PAIRS.length} pairs of Google accounts signed in, each its pool — «Team» the first)`, up === 'up', hub.log().slice(-600));
   if (up !== 'up') throw new Error('no server');
   const ver = await until(async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(), 30000);
   const cdp = new WebSocket(ver.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
@@ -130,18 +135,19 @@ try {
   // a scene's readings, through the product's door: the envelope file the fake agy answers, then a person's press on the page per member
   const readScene = async (pg, sc) => {
     const out = {};
+    if (sc.readBy) return out;   // these readings stand: the scene `readBy` read them on this pair (the door would refuse a second read inside its minute)
     for (const m of PL.MEMBERS) {
       const spec = sc.readings && sc.readings[m.key];
       if (!spec) continue;
       fs.writeFileSync(ENVELOPE, JSON.stringify(PL.envelope(spec, Date.now())));
-      out[m.key] = await pg.ev(`fetch('/api/accounts/home-subscription/' + encodeURIComponent(${JSON.stringify(ids[m.key])}) + '/usage', { method: 'POST' }).then((r) => r.json()).catch((e) => ({ error: String(e) }))`);
+      out[m.key] = await pg.ev(`fetch('/api/accounts/home-subscription/' + encodeURIComponent(${JSON.stringify(ids.pairs[sc.pair][m.key])}) + '/usage', { method: 'POST' }).then((r) => r.json()).catch((e) => ({ error: String(e) }))`);
     }
     return out;
   };
   // a create on the pool through the page's own road; → the new conversation's server id
-  const createOn = async (pg, name, model) => {
+  const createOn = async (pg, name, model, poolId = ids.pool) => {
     const before = await pg.ev(`[...app.sessions.values()].filter((v) => v && v._messageList).map((v) => v.sessionId)`);
-    await pg.ev(`(document.querySelectorAll('.global-toast').forEach((n) => n.remove()), window.__toasts && (window.__toasts.length = 0), app.createSession(${JSON.stringify({ cwd: CWD, name, mode: 'chat', backend: 'antigravity', accountId: ids.pool, ...(model ? { model } : {}) })}), true)`);
+    await pg.ev(`(document.querySelectorAll('.global-toast').forEach((n) => n.remove()), window.__toasts && (window.__toasts.length = 0), app.createSession(${JSON.stringify({ cwd: CWD, name, mode: 'chat', backend: 'antigravity', accountId: poolId, ...(model ? { model } : {}) })}), true)`);
     return until(() => pg.ev(`(() => { const b = ${JSON.stringify(before)}; const v = [...app.sessions.values()].find((x) => x && x._messageList && !b.includes(x.sessionId)); return v ? v.sessionId : null; })()`), 30000, 250);
   };
   const lineToast = (pg) => until(() => pg.ev(`(window.__toastTexts ? window.__toastTexts() : []).find((s) => /^(Started on|Every account of)|^从 |的每个账号/.test(s)) || null`), 20000, 200);
@@ -152,7 +158,7 @@ try {
     const tt = (k, p) => t(k, p ? { ...p, ...('age' in p ? { age: '\u0001' } : {}), ...('time' in p ? { time: '\u0002' } : {}) } : p);
     return WW.boundPickWords(fake, { t: tt, member, pool, now: Date.now() });
   };
-  const lineRe = (sc, t, member) => new RegExp('^' + wantLine(sc, t, { member }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[\u0001\u0002]/g, '.+?') + '$');
+  const lineRe = (sc, t, member, pool = PL.PAIRS[sc.pair].pool) => new RegExp('^' + wantLine(sc, t, { member, pool }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[\u0001\u0002]/g, '.+?') + '$');
 
   // ── the desktop page, English ──────────────────────────────────────────────────────────────────────────────────────────────────────
   const D = await newPage(1280, 860, false, 'en');
@@ -163,20 +169,24 @@ try {
   for (const sc of PL.SCENES) {
     const r = await readScene(D, sc);
     const readOk = Object.values(r).every((x) => x && x.ok === true);
-    if (sc.readings) check(`«${sc.key}»: the readings reached the hub through the product's door (a person's press, the fake agy's envelope)`, readOk, r);
-    const sid = await createOn(D, 'pool-' + sc.key, sc.model);
+    if (sc.readings && !sc.readBy) check(`«${sc.key}»: the readings reached the hub through the product's door (a person's press on ${PL.PAIRS[sc.pair].pool}'s two, the fake agy's envelope)`, readOk, r);
+    const sid = await createOn(D, 'pool-' + sc.key, sc.model, ids.pairs[sc.pair].pool);
     convs[sc.key] = sid;
     const toast = sid ? await lineToast(D) : null;
-    const member = nameOf(sc.want.member);
-    check(`«${sc.key}»: the create starts on ${member} and the toast says it — «${toast || '(none)'}»`, !!sid && !!toast && lineRe(sc, tEn, member).test(toast), { sid, toast, want: wantLine(sc, tEn, { member }) });
+    const member = nameOf(sc.want.member, sc.pair), pool = PL.PAIRS[sc.pair].pool;
+    check(`«${sc.key}»: the create on ${pool} starts on ${member} and the toast says it — «${toast || '(none)'}»`, !!sid && !!toast && lineRe(sc, tEn, member).test(toast), { sid, toast, want: wantLine(sc, tEn, { member, pool }) });
     keep(await shot(D, `line-${sc.key}-en-1280.png`));
   }
 
   WD.section?.('② Session Properties › Billing');
   console.log('② SESSION PROPERTIES › BILLING — «This run», the line under it, the «Pool» row');
+  // Session Properties opens on the SIDEBAR's row of the conversation (app.openSessionProps(row) — the road every card and menu takes; a
+  // bare server id is no row key): a conversation created a moment ago reaches the sidebar's list at its next poll, so the open is
+  // asked until its row is there
   const billing = (pg, sid) => pg.ev(`(async () => {
-    app.openSessionProps(${JSON.stringify(sid)});
+    let opened = false;
     for (let i = 0; i < 80; i++) {
+      if (!opened) { const row = (app.sidebar._allSessions || []).find((x) => x && x.webuiId === ${JSON.stringify(sid)}); if (row) { app.openSessionProps(row); opened = true; } }
       const roots = [...document.querySelectorAll('.session-props')];
       const r = roots[roots.length - 1];
       const rows = r ? [...r.querySelectorAll('.session-detail-row')] : [];
@@ -202,13 +212,14 @@ try {
   }
 
   WD.section?.('③ the chips');
-  console.log('③ THE CHIPS — the title chip and the status bar\'s pill say «Team → member»');
+  console.log('③ THE CHIPS — the title chips say «pool → member»');
   const chips = (pg) => pg.ev(`(() => ({ titles: [...document.querySelectorAll('.win-auth-badge')].map((e) => ((e.querySelector('.wab-name') || {}).textContent || '') + ((e.querySelector('.wab-pool-tgt') || {}).textContent || '')),
     pills: [...app.sessions.values()].filter((v) => v && v._statusBar && v._statusBar.element).map((v) => v._statusBar.element.textContent.replace(/\\s+/g, ' ')) }))()`);
   {
-    const c = await until(async () => { const x = await chips(D); return x && x.titles.some((s) => s === 'Team → Personal Ultra') ? x : null; }, 15000);
-    check('a title chip says «Team → Personal Ultra», the all-at-limit conversation\'s «Team → Work»', !!c && c.titles.includes('Team → Personal Ultra') && c.titles.includes('Team → Work'), c);
-    check('…and the status bar\'s pill «⣿ Team → Personal Ultra»', !!c && c.pills.some((s) => s.includes('⣿ Team → Personal Ultra')), c && c.pills.slice(0, 3));
+    const atLimit = PL.PAIRS[2].pool + ' → ' + nameOf('W', 2);   // the all-at-limit conversation, on its own pair's pool
+    const c = await until(async () => { const x = await chips(D); return x && x.titles.includes('Team → Personal Ultra') && x.titles.includes(atLimit) ? x : null; }, 15000);
+    check(`a title chip says «Team → Personal Ultra», the all-at-limit conversation's «${atLimit}»`, !!c, c || await chips(D));
+    // the status bar's billing pill is the PHONE's (app feeds it there alone — chat-status-bar «only rendered when fed»): read in ⑧
     keep(await shot(D, 'chips-en-1280.png'));
   }
 
@@ -242,18 +253,21 @@ try {
     const a = (app._accounts && app._accounts.accounts || []).find((x) => x.id === ${JSON.stringify(ids.pool)});
     app._poolMembersDialog(${JSON.stringify(ids.pool)}, a, () => {});
     for (let i = 0; i < 80; i++) {
-      const d = [...document.querySelectorAll('[id^="pool-members-dialog"]')].pop();
-      if (d && d.querySelector('.pool-mem-list')) return { radio: !!d.querySelector('.pool-place-row'), keys: !!d.querySelector('.pool-fb-section'), all: ((d.querySelector('.pool-mem-all b') || {}).textContent || '').trim(),
-        rows: [...d.querySelectorAll('.pool-prio-row')].map((r) => r.textContent.replace(/\\s+/g, ' ').trim()), menus: d.querySelectorAll('.pool-prio-menu').length, head: ((d.querySelector('.usage-note') || {}).textContent || '').trim() };
+      const list = [...document.querySelectorAll('.pool-mem-list')].pop();   // the dialog's OWN list: its title's id («…-title») shares the dialog's prefix
+      const d = list && (list.closest('[id^="pool-members-dialog"]') || list.parentElement);
+      if (d) return { radio: !!d.querySelector('.pool-place-row'), keys: !!d.querySelector('.pool-fb-section'), all: ((d.querySelector('.pool-mem-all b') || {}).textContent || '').trim(),
+        allOn: !!(d.querySelector('#pool-mem-all') || {}).checked, checked: [...d.querySelectorAll('.pool-mem-cb:checked')].map((x) => x.dataset.id),
+        rows: [...d.querySelectorAll('.pool-prio-row')].map((r) => ({ id: r.dataset.id, text: r.textContent.replace(/\\s+/g, ' ').trim() })), menus: d.querySelectorAll('.pool-prio-menu').length, head: ((d.querySelector('.usage-note') || {}).textContent || '').trim() };
       await new Promise((x) => setTimeout(x, 150));
     }
     return null;
   })()`);
-  const closeMembers = (pg) => pg.ev(`(() => { const d = [...document.querySelectorAll('[id^="pool-members-dialog"]')].pop(); const x = d && (d.querySelector('.dialog-close') || (d.parentElement && d.parentElement.querySelector('.dialog-close'))); if (x) x.click(); return !!x; })()`);
+  const closeMembers = (pg) => pg.ev(`(() => { const l = [...document.querySelectorAll('.pool-mem-list')].pop(); const d = l && l.closest('[id^="pool-members-dialog"]'); const x = d && (d.querySelector('.dialog-close') || (d.parentElement && d.parentElement.querySelector('.dialog-close'))); if (x) x.click(); return !!x; })()`);
   {
     const m = await members(D);
     check('no placement radio, no keys section, no per-member ⋯ (gather / pin) — the members alone', !!m && !m.radio && !m.keys && m.menus === 0, m);
-    check('«All Google accounts» and both members, each signed in («logged in»)', !!m && m.all === 'All Google accounts' && m.rows.length === 2 && m.rows.every((s) => /logged in/.test(s)), m);
+    const two = [ids.P, ids.W];   // «Team» lists its own pair (the plant's PAIRS): «All Google accounts» off, its two ticked, each signed in
+    check('«All Google accounts» (off: «Team» lists its pair) and both members ticked, each signed in («logged in»)', !!m && m.all === 'All Google accounts' && !m.allOn && m.checked.slice().sort().join() === two.slice().sort().join() && two.every((id) => m.rows.some((r) => r.id === id && /logged in/.test(r.text))), m);
     check('…its head says how the pool behaves (r7362 (a))', !!m && m.head === 'A new conversation starts on whichever of your Google accounts has the most room; each conversation stays on the account it started on.', m && m.head);
     keep(await shot(D, 'members-en-1280.png'));
     await closeMembers(D);
@@ -303,13 +317,22 @@ try {
   }
   for (const lang of ['zh', 'en']) {
     WD.section?.('the phone ' + lang);
-    console.log(`⑧ THE PHONE (390 px, ${lang}) — Billing and the chip, where a phone has no hover`);
+    console.log(`⑧ THE PHONE (390 px, ${lang}) — Billing, the chip and the billing pill, where a phone has no hover`);
     const M = await newPage(390, 844, true, lang);
     check(`the phone page is up (${lang})`, !!M.ready);
     await M.ev(`(app.attachSession(${JSON.stringify(convs.read)}, 'pool-read', ${JSON.stringify(CWD)}, { mode: 'chat', backend: 'antigravity' }), true)`);
     const c = await until(async () => { const x = await chips(M); return x && (x.titles.includes('Team → Personal Ultra') || x.pills.some((s) => s.includes('Team → Personal Ultra'))) ? x : null; }, 15000);
     check(`phone ${lang}: the conversation's chip names «Team → Personal Ultra»`, !!c, await chips(M));
     keep(await shot(M, `chips-${lang}-390.png`));
+    // THE STATUS BAR's BILLING PILL, the phone's (lane phone-chip B-e5ff): the «Who pays» row of «⚙ Conversation settings», the door pressed
+    const pill = await until(() => M.ev(`(() => { document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove());
+      const v = [...app.sessions.values()].find((x) => x && x.sessionId === ${JSON.stringify(convs.read)} && x._statusBar && x._statusBar.element);
+      const door = v && v._statusBar.element.querySelector('.chat-status-settings'); if (!door) return null; door.click();
+      const val = document.querySelector('.chat-status-dropdown .chat-status-settings-row[data-row="billing"] .chat-status-settings-value');
+      return val ? val.textContent.replace(/\\s*›$/, '').trim() : null; })()`), 15000);
+    check(`phone ${lang}: «Conversation settings» › the billing row says «⣿ Team → ${nameOf('P')}»`, !!pill && pill.includes('⣿ Team → ' + nameOf('P')), pill);
+    keep(await shot(M, `pill-${lang}-390.png`));
+    await M.ev(`(document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()), true)`);
     const b = await billing(M, convs.read);
     const t = lang === 'zh' ? tZh : tEn;
     check(`phone ${lang}: Billing says the pool and the member, the line after the create under it`, !!b && String(b.run).includes('Team → ' + nameOf('P')) && lineRe(PL.SCENES[1], t, nameOf('P')).test(String(b.next || '').trim()), b);
