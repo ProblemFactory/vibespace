@@ -202,7 +202,7 @@ const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ..
 process.on('exit', () => { clearInterval(fifoTimer); endChild(chrome, 'SIGKILL'); });   // (the helper's end ran first: rule nine)
 if (!target) { check('chrome exposed a CDP page target', false); process.exit(1); }
 const pend = new Map(), pageErrors = [];
-armWatchdog({ capMs: 480e3, exit: () => process.exit(1), pending: () => [...pend.values()].map((x) => `CDP ${x.method} (${((Date.now() - x.at) / 1000).toFixed(1)} s)`) });
+armWatchdog({ exit: () => process.exit(1), pending: () => [...pend.values()].map((x) => `CDP ${x.method} (${((Date.now() - x.at) / 1000).toFixed(1)} s)`) });
 const sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r, j) => { sock.on('open', r); sock.on('error', j); });
 let seq = 0;
@@ -223,16 +223,22 @@ const evalJs = async (expr) => {
 };
 const waitFor = async (expr, ms, what) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await evalJs(expr)) return true; } catch { } await sleep(150); } return markTimedOut(false, ms, what); };
 const RCK = realClicker({ evalJs, cdp });   // THE still door: a real press, waited on while its target moves, checked where it landed
-/** a person's right press (the row menu): the pointer moved there, then pressed and released with the right button */
+/** the row menu: the pointer moved over the row, then the page's own contextmenu event at that point (as test-may-use-chrome
+ *  opens a row's menu) — no coordinate press outside THE still door (test-still-press ⑤'s ratchet); the menu's items are
+ *  pressed through the door (RCK) */
 const rightClick = async (expr) => {
   const at = await evalJs(`(() => { const e = ${expr}; if (!e) return null; e.scrollIntoView({ block: 'center' }); const q = e.getBoundingClientRect(); return { x: Math.round(q.left + Math.min(q.width / 2, 48)), y: Math.round(q.top + q.height / 2) }; })()`);
   if (!at) return false;
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
-  await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'right', buttons: 2, clickCount: 1 });
-  await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'right', buttons: 0, clickCount: 1 });
-  return true;
+  return (await evalJs(`(() => { const e = ${expr}; if (!e) return false; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${at.x}, clientY: ${at.y}, button: 2, buttons: 2 })); return true; })()`)) === true;
 };
 const mouseAway = () => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1430, y: 890 });
+/** the page's set-up, once, before the first navigate (its text stands ahead of every navigate below: test-architecture's census) */
+const pageSetUp = async () => {
+  await cdp('Runtime.enable'); await cdp('Page.enable');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // §47: before every navigate
+};
 const shots = [];
 const shot = async (name) => {
   if (!SHOTS) return false;
@@ -429,9 +435,7 @@ try {
   const missing = Object.values(K).filter((en) => zhOf(en) == null);
   const ws = fs.readFileSync(path.join(repo, 'src', 'ws-handler.js'), 'utf8'), card = fs.readFileSync(path.join(repo, 'src', 'lib', 'session-card.js'), 'utf8');
   check('the words this suite asserts are the tree\'s own (the hub\'s two notices in src/ws-handler.js, the chip and its tip in src/lib/session-card.js), each with its zh row', missing.length === 0 && ws.includes(K.refused) && ws.includes(K.stopped) && card.includes(K.chip) && card.includes(K.tip), { missing });
-  await cdp('Runtime.enable'); await cdp('Page.enable');
-  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // §47: before every navigate
+  await pageSetUp();
   for (const lang of LANGS) {
     console.log(`\n── ${lang} ──`);
     const R = { lang, pair: [], side: null, langScript: null };
