@@ -128,6 +128,19 @@ console.log('② the stream\'s word when the final meta is unread');
   ok(SW.stoppedReasonFor('claude', back[0].backendSessionId, again) === 'may-run' && lay.includes("    stopped = stopped.filter((d) => reasonOf(d) !== 'ended' && reasonOf(d) !== 'may-run');"),
     '② the Resume-all offer reads the reason (stoppedReasonFor) and leaves a may-run row out, as an ended one');
 }
+console.log('②a the merge: a discovered stopped row of the same conversation takes the mark');
+{
+  const saSrc = fs.readFileSync(path.join(REPO, 'src/sessions-assemble.js'), 'utf8');
+  const SA = require(path.join(REPO, 'src/sessions-assemble.js'));
+  const kept = [BR.mayRunRecordOf({ backend: 'claude', backendSessionId: 'c-merge', host: 'box-1', hostName: MACHINE, name: 'Merged' }, { pid: PID, why: 'no-birth', at: 3 }, 9)].map((m) => ({ ...m, sessionId: 'c-merge', kept: 'cw-m' }));
+  const rowsOf = (M) => M.mergeKeptStopped([{ backend: 'claude', sessionId: 'c-merge', backendSessionId: 'c-merge', status: 'stopped', name: 'first message' }], kept);
+  const row = rowsOf(SA)[0];
+  const MARKS = "      ...(k.mayRun && typeof k.mayRun === 'object' ? { mayRun: k.mayRun } : {}) });";
+  const SAx = mutantCopies('mayrun-merge', REPO).load('src/sessions-assemble.js', anchored(saSrc, MARKS, '      });', 'merge-without-the-mark'), 'merge-without-the-mark');
+  const red = rowsOf(SAx)[0];
+  ok(row.stopReason === 'may-run' && !!row.mayRun && row.mayRun.pid === PID && row.mayRun.machine === MACHINE && red.stopReason === 'may-run' && !red.mayRun,
+    '②a a paired machine\'s own stopped row of that conversation takes the mark from the kept record (the sentence names the pid and the machine) — RED: the merge without it keeps the reason and loses the pid', { row, red });
+}
 console.log('②b the unexpected-exit resume is skipped for it');
 {
   const ssSrc = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8');
