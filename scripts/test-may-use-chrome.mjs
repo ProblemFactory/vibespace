@@ -230,9 +230,13 @@ check('the same read from the page itself (the cookie): 200', page === 200, page
 console.log('— ㉒ B-5b8a: the «SSH keys» card of this conversation (a Claude Code conversation on the hub\'s own machine), en and zh');
 {
   const ROW = `${SEC} .ns-card[data-card="vibespace"] > [data-row="signin"]`;
-  const cardOf = async () => { await sizeTo(900); return until(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); if (!r) return null; r.scrollIntoView({ block: 'center' }); return { text: (r.textContent || '').replace(/\s+/g, ' ').trim() }; })()`, 10000); };
+  const cardOf = async () => { await sizeTo(900); return until(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); if (!r) return null; r.scrollIntoView({ block: 'center' }); return { text: (r.textContent || '').replace(/\\s+/g, ' ').trim() }; })()`, 10000); };   // \\s inside the template: a bare \s is a plain «s» there (the first read lost every lowercase s)
+  // the picture shows the card, not what stands over it: the welcome tour (its own Skip — this suite's seeded key does not keep it
+  // away on 2.369.429, every shot of the suite showed it) and an earlier leg's toast
+  const clearView = () => evalJs(`(() => { const s = document.getElementById('ob-skip'); if (s && s.offsetParent) s.click(); document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); return true; })()`);
   const en = await cardOf();
   check('㉒ en: the «SSH keys» card is drawn for this conversation, its empty words its own (nothing allowed yet)', !!en && en.text.includes('SSH keys') && en.text.includes('Nothing allowed'), en);
+  await clearView(); await sleep(300);
   await shot('may-use-signin-en.png');
   // zh: the page's own language word (localStorage vibespace.lang, read at boot), the page loaded again, Properties opened at the
   // section by the menu's own command (session.mayUse → app.openSessionProps(s, { section: 'may-use' }))
@@ -242,6 +246,7 @@ console.log('— ㉒ B-5b8a: the «SSH keys» card of this conversation (a Claud
   const opened = back && (await until(`(() => { const s = (app.sidebar?._allSessions || []).find((x) => x.webuiId === ${JSON.stringify(wid)}); if (!s) return null; app.openSessionProps(s, { section: 'may-use' }); return true; })()`, 20000));
   const zh = opened ? await cardOf() : null;
   check('㉒ zh: the same card in Chinese (「SSH 密钥」), the page loaded again in zh and the section opened by the menu\'s own command', !!zh && zh.text.includes('SSH 密钥'), { back, opened, zh });
+  await clearView(); await sleep(300);
   await shot('may-use-signin-zh.png');
   await evalJs(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
 }
