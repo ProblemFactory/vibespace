@@ -793,10 +793,12 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     // hosts behind their guests restore with shown:false and are answered not_shown (their histories were never shown since the restart);
     // the windows of the desktops not on screen are not built (no attach); one host brought to its chain's front says its line in
     // Chinese, then loads. The frames are read by a script the page runs before its own (the socket's sends and «attached» heads)
-    await ev(`(() => { localStorage.setItem('vibespace.lang', 'zh'); return true; })()`);
+    await ev(`(() => { localStorage.setItem('vibespace.lang', 'zh'); window.__oldPage = 1; return true; })()`);   // the old document carries a mark: the new one does not
     await cdp('Page.reload', {});
-    const rebooted = await until(async () => { try { return !!(await ev('!!(window.app && window.app.ready)')); } catch { return false; } }, 60000, 250);
+    const rebooted = await until(async () => { try { return !!(await ev('!window.__oldPage && !!(window.app && window.app.ready)')); } catch { return false; } }, 60000, 250);
     if (rebooted) await ev('window.app.ready.then(() => true)');
+    // the page's restore read as facts (a miss prints them): the desktops, the active one, each saved desktop's window count, the windows drawn
+    const restoreFacts = () => ev(`(() => { const app = window.app, dm = app && app.desktopManager; return { href: location.pathname, ready: document.readyState, lang: localStorage.getItem('vibespace.lang'), desktops: dm ? (dm._desktops || []).map((d) => d.name || d.id) : null, active: dm ? String(dm._activeId || '') : null, saved: dm && dm._savedStates ? [...dm._savedStates].map(([id, st]) => [String(id).slice(-6), ((st && st.windows) || []).length]) : null, windows: app && app.wm ? app.wm.windows.size : null, els: document.querySelectorAll('.window').length }; })()`);
     const tabHosts = [10, 11].filter((i) => hidB.includes(i)), otherDesk = hidB.filter((i) => i < 10);
     // the views' OWN facts (chat-view: _restoredHidden = the restore's first attach said shown:false; _historyNotShown = answered not_shown)
     const viewOf = (sid) => `(() => { const app = window.app; for (const [id] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(sid)}) return { win: String(id), restoredHidden: !!v._restoredHidden, notShown: !!v._historyNotShown, asked: !!v._historyShowAsked, suspended: !!v._suspended, reasons: [...(v._hiddenReasons || [])].join('+'), n: (v._messages || []).length }; } return null; })()`;
@@ -807,7 +809,7 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     const winsZ = await ev(`[...window.app.wm.windows].map(([id, w]) => { const v = window.app.sessions.get(id); return v ? (v.sessionId || '?').slice(-6) + (v._suspended ? ':h' : ':s') : (w.type || 'win'); })`);
     check(`(k) STAGE B, THE PAGE's RESTORE (reloaded in Chinese): each tab host behind its guest (${tabHosts.join(', ')}) restored saying shown:false and was answered not_shown, held by its tab; the ${otherDesk.length} windows of the desktops not on screen were not built`,
       rebooted && answeredZ && tabHosts.length === 2 && hostsZ.every((f) => f && f.restoredHidden && f.notShown && f.suspended && /tab/.test(f.reasons)) && deskZ.length === 0,
-      JSON.stringify({ rebooted, answeredZ, hosts: hostsZ, desk: deskZ, windows: winsZ }));
+      JSON.stringify({ rebooted, answeredZ, hosts: hostsZ, desk: deskZ, windows: winsZ, restore: await restoreFacts().catch((e) => String(e && e.message || e)) }));
     const Z = tabHosts[0];
     await holdAnswer(ids[Z] || '');
     const tZ = Date.now();
