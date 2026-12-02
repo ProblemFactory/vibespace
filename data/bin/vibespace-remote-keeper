@@ -133,7 +133,11 @@ function tokenVerdict(pid, token, bootId, io) {
   if (!cur) return read.unread ? 'unknown' : 'gone';   // B-0bd4 U1: an unread birth is never «gone»
   // B-0bd4 U1 (主开发 r6855, THE UPDATE ITSELF): an EARLIER release recorded 'p' + `ps -o lstart=` in ITS reader's own locale and zone —
   // read again that way (this reader's own env): equal ⇒ the same process (still ours after the update); differing ⇒ unknown, never another
-  if (String(token)[0] === 'p' && cur[0] === 'u') { const old = startTokenOf(pid, io, true).token; return old && old === 'p' + String(token).slice(1).trim().replace(/\s+/g, ' ') ? 'same' : 'unknown'; }
+  if (String(token)[0] === 'p' && cur[0] === 'u') {
+    const old = startTokenOf(pid, io, true).token, same = !!old && old === 'p' + String(token).slice(1).trim().replace(/\s+/g, ' ');
+    if (!same && old && io && io.seen) io.seen.differs = true;   // r7364: READ and DIFFERING (not unread) — told to a caller that asks; the verdict stays unknown
+    return same ? 'same' : 'unknown';
+  }
   if (cur[0] !== String(token)[0]) return 'unknown';
   if (cur !== String(token)) return 'pid-recycled';
   try { const st = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8'); if (st[st.lastIndexOf(')') + 2] === 'Z') return 'zombie'; } catch { }

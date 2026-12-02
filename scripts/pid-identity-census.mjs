@@ -46,7 +46,7 @@ export const ROWS = [
   [AG, 'let alive = false; try { process.kill(pid, 0)', 'probe', 'a claude lock pid — discovery liveness', 'nothing'],
   [AG, 'try { process.kill(pid, 0); alive = true; }', 'probe', 'a session pid — discovery liveness', 'nothing'],
   [AG, 'try { process.kill(m.childPid, 0); }', 'probe', 'the existence half of _childAlive (adoption liveness); signals need _childProven', 'nothing'],
-  [AG, "process.kill(m.childPid, 'SIGTERM')", 'identity', '_childProven\\(m\\)', 'a session child on TERMINATE (fixed: was _childAlive, which assumed alive when unverifiable)'],
+  [AG, "process.kill(m.childPid, 'SIGTERM')", 'identity', '_childProven\\(m(, seen\\.v)?\\)', 'a session child on TERMINATE (fixed: was _childAlive, which assumed alive when unverifiable); r7364: the proof is the press\'s one verdict, handed in'],
   [AG, "process.kill(m.childPid, 'SIGKILL')", 'identity', '_childProven\\(m\\)', 'the same, 2.5 s later (fixed)'],
   ['src/browser-facts.js', "try { process.kill(pid, 0); } catch (e) { return !!(e && e.code === 'EPERM'); }", 'probe', 'pidAlive: existence + zombie; identity is sameProcess (proc-identity)', 'nothing'],
   ['src/cli-identity.js', 'kill -0 "$1" 2>/dev/null && return 0', 'probe', 'shell liveness inside the CLI identity fns', 'nothing'],

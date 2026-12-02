@@ -1117,7 +1117,7 @@ class DeviceManager {
     return new Promise((resolve) => {
       const t = setTimeout(() => { conn.pending.delete(id); resolve({ ok: null, why: 'no-answer' }); }, waitMs);
       if (t.unref) t.unref();
-      conn.pending.set(id, (m) => { clearTimeout(t); resolve(m && m.linkLost ? { ok: null, why: 'link-lost' } : { ok: m && m.ok === true ? true : false, ...(m && m.ok !== true ? { why: String(m.why || 'error'), ...(m.pid ? { pid: m.pid } : {}) } : {}) }); });
+      conn.pending.set(id, (m) => { clearTimeout(t); resolve(m && m.linkLost ? { ok: null, why: 'link-lost' } : { ok: m && m.ok === true ? true : false, ...(m && m.ok !== true ? { why: String(m.why || 'error'), ...(m.pid ? { pid: m.pid } : {}), ...(m.differs === true ? { differs: true } : {}) } : {}) }); });
       conn.mux.control({ op: 'kill-pipe-session', sid, id });
     });
   }

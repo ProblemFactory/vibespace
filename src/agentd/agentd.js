@@ -1649,19 +1649,21 @@ const pipeSessions = {
   // earlier release's 'p' text is read again that release's way (equal = ours; differing = unknown: never dead, never another
   // process). → 'same' | 'zombie' | 'gone' | 'pid-recycled' | 'unknown' | 'unknown-identity'. A Windows birth ('w') keeps U0's
   // one read of the process's own creation time (no read = unknown)
-  _birthVerdict(m) {
+  _birthVerdict(m, seen) {   // r7364: `seen` (optional) is told when an earlier-form start was READ and DIFFERS (seen.differs)
     if (!(m && m.childPid > 1 && m.startTime)) return 'unknown-identity';
     if (String(m.startTime)[0] === 'w') { const b = PI.birthToken(m.childPid); return !b ? 'unknown' : b === m.startTime ? 'same' : 'pid-recycled'; }
-    return PI.tokenVerdict(m.childPid, m.startTime, '');
+    return PI.tokenVerdict(m.childPid, m.startTime, '', seen ? { seen } : undefined);
   },
-  _childProven(m) { // the identity a signal needs: the start token recorded at spawn, the SAME process now (B-1cc6)
+  _childProven(m, given) { // the identity a signal needs: the start token recorded at spawn, the SAME process now (B-1cc6)
     // B-0bd4 U0: the BIRTH road — on Windows one read of the process's own creation time; elsewhere the one judge (U1 cure)
     if (!(m && m.childPid > 1 && m.startTime)) return false;
-    const v = this._birthVerdict(m);
+    // B-0bd4 U1 follow (主开发 r7364): a verdict judged a moment ago at the SAME press is handed in — one judge a Terminate, not two;
+    // none handed in (the second step 2.5 s later, every other caller) = read now
+    const v = given !== undefined ? given : this._birthVerdict(m);
     this._birthRead.set(m, v);
     return v === 'same' || v === 'zombie';
   },
-  _childAlive(m) {
+  _childAlive(m, seen) {   // r7364: `seen` (optional) keeps the verdict judged here (seen.v) for the proof at the same press
     if (!m || !m.childPid) return false;
     try { process.kill(m.childPid, 0); } catch { return false; }
     this._answered.add(m);
@@ -1673,7 +1675,8 @@ const pipeSessions = {
     // check — polled by the adopt watcher, the sweep, the listing — is the pid's own (kill 0 above); a signal proves the birth
     if (String(m.startTime || '')[0] === 'w') return true;
     if (m.startTime) {   // B-0bd4 U1 cure (r6991): the one judge — 'unknown' (its pid answers, its birth not comparable now) is ALIVE
-      const v = this._birthVerdict(m);
+      const v = this._birthVerdict(m, seen);
+      if (seen) seen.v = v;
       if (v === 'same' || v === 'zombie' || v === 'unknown') return true;
       if (v === 'gone' || v === 'pid-recycled') return false;
     }
@@ -1833,10 +1836,18 @@ const pipeSessions = {
     let out = { ok: false, why: 'gone' };
     // B-0bd4 U0: the pid ANSWERS (kill 0 — even where the legacy cmdline rung says «not ours»): then its birth alone decides, and a
     // refusal is never answered «gone» while that pid lives
-    if (this._childAlive(m) || this._answered.has(m)) {
+    const seen = {};   // r7364: the liveness look's verdict IS the proof at this press (the SIGTERM follows in the same turn)
+    if (this._childAlive(m, seen) || this._answered.has(m)) {
       // B-1cc6: _childAlive may answer from a legacy cmdline match or "cannot verify — assume"; a SIGNAL needs the
       // spawn-recorded start token to match NOW. A meta without one (an older daemon wrote it) is reported, never killed.
-      if (!this._childProven(m)) { const b = this._birthRead.get(m); log('kill ' + sid + ': pid ' + m.childPid + ' — ' + PI.UNPROVABLE + ' — not signalled'); out = { ok: false, why: !m.startTime ? 'unprovable' : b === 'pid-recycled' ? 'recycled' : 'unread', pid: m.childPid }; }   // U1 cure: only the judge's «another process» is «recycled»
+      if (!this._childProven(m, seen.v)) {
+        const b = this._birthRead.get(m);
+        log('kill ' + sid + ': pid ' + m.childPid + ' — ' + (b === 'gone' ? 'gone between its two looks' : PI.UNPROVABLE) + ' — not signalled');
+        // U1 cure: only the judge's «another process» is «recycled»; r7364: a process GONE between the two looks is «gone» (the hub's
+        // outcome table: stopped), and a start READ in the earlier form that DIFFERS rides as `differs` beside «unread» (an older hub,
+        // whose refusals are unprovable / unread, still refuses; a newer one says that the start differs)
+        out = { ok: false, why: !m.startTime ? 'unprovable' : b === 'pid-recycled' ? 'recycled' : b === 'gone' ? 'gone' : 'unread', ...(b === 'unknown' && seen.differs ? { differs: true } : {}), pid: m.childPid };
+      }
       else {
         try { process.kill(m.childPid, 'SIGTERM'); out = { ok: true }; } catch { out = { ok: false, why: 'gone' }; }
         // the second step only while that pid still lives (its liveness first: no second birth read for a process already gone)

@@ -5843,7 +5843,7 @@ await section(async () => {
   const [jf, jt] = files85.find(([f]) => f === 'src/jobs.js');
   const bare = jt.replace('return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok;', 'try { process.kill(stamp.pid, sig); return true; } catch { return false; }');
   const [af, at] = files85.find(([f]) => f === 'src/agentd/agentd.js');
-  const noProof = at.replace('if (this._childProven(m)) process.kill(', 'if (this._childAlive(m)) process.kill(').replace(/if \(!this\._childProven\(m\)\)[^\n]*\n\s*else \{/, '{');
+  const noProof = at.replace('if (this._childProven(m)) process.kill(', 'if (this._childAlive(m)) process.kill(').replace(/if \(!this\._childProven\(m, seen\.v\)\) \{\n[\s\S]*?\n {6}\}\n\s*else \{/, '{');   // r7364: the refusal is a block now
   const red85 = (f, src) => C.judgeCensus([[f, src]]).red.length > 0;
   const r85 = [
     ['a bare process.kill(stamp.pid) planted into jobs.js', bare !== jt && red85(jf, bare), true],

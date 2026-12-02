@@ -554,7 +554,11 @@ function tokenVerdict(pid, token, bootId, io) {
   if (!cur) return read.unread ? 'unknown' : 'gone';   // B-0bd4 U1: an unread birth is never «gone»
   // B-0bd4 U1 (主开发 r6855, THE UPDATE ITSELF): an EARLIER release recorded 'p' + `ps -o lstart=` in ITS reader's own locale and zone —
   // read again that way (this reader's own env): equal ⇒ the same process (still ours after the update); differing ⇒ unknown, never another
-  if (String(token)[0] === 'p' && cur[0] === 'u') { const old = startTokenOf(pid, io, true).token; return old && old === 'p' + String(token).slice(1).trim().replace(/\s+/g, ' ') ? 'same' : 'unknown'; }
+  if (String(token)[0] === 'p' && cur[0] === 'u') {
+    const old = startTokenOf(pid, io, true).token, same = !!old && old === 'p' + String(token).slice(1).trim().replace(/\s+/g, ' ');
+    if (!same && old && io && io.seen) io.seen.differs = true;   // r7364: READ and DIFFERING (not unread) — told to a caller that asks; the verdict stays unknown
+    return same ? 'same' : 'unknown';
+  }
   if (cur[0] !== String(token)[0]) return 'unknown';
   if (cur !== String(token)) return 'pid-recycled';
   try { const st = fs.readFileSync('/proc/' + pid + '/stat', 'utf-8'); if (st[st.lastIndexOf(')') + 2] === 'Z') return 'zombie'; } catch { }
@@ -675,6 +679,13 @@ function notReadWords(name, machine) {
   const params = { name: String(name || 'VibeSpace'), machine: String(machine || 'this machine') };
   return { text: NOT_READ_KEY.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: NOT_READ_KEY, params } };
 }
+/** B-0bd4 U1 follow (主开发 r7364): a stop REFUSED because the start WAS read and DIFFERS from the recorded one (an earlier release's
+ *  form, read again its way) — that pid may be another program now: no stop was sent, and the person is asked to check it */
+const DIFFERS_KEY = i18nKey("No stop was sent to «{name}» on {machine}: its start differs from the recorded one — check on that machine that this is still the conversation's own process.");
+function differsWords(name, machine) {
+  const params = { name: String(name || 'VibeSpace'), machine: String(machine || 'this machine') };
+  return { text: DIFFERS_KEY.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: DIFFERS_KEY, params } };
+}
 /** B-0bd4 U1 (road B): a Stop's SECOND step (the SIGINT 2 s after the stop request) withheld — the conversation's process holds no
  *  recorded birth. Its first road (the stop request) stands; said once per conversation */
 const SECOND_STEP_KEY = i18nKey("Stop's second step was not sent to «{name}»: its start was never recorded — it stops at its turn's end, or close it.");
@@ -740,7 +751,7 @@ module.exports = {
   childTreeOf, keptByChain, hubChain, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
   hasProc, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, reportOnce, startToken,
-  bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, withheldWords, noBirthWords, notReadWords, secondStepWords, killAnswerOutcome, legacyOnce,
+  bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, withheldWords, noBirthWords, notReadWords, differsWords, secondStepWords, killAnswerOutcome, legacyOnce,
   wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS, powershellPath, startTokenOf, birthOf, psBirthEnv,
   _resetReported: () => { _reported.clear(); _legacySaid.clear(); },
 };

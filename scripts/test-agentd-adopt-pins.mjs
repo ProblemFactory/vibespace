@@ -38,14 +38,14 @@ console.log('— B-0bd4 U0: the birth road at the spawn and the signal, the kill
   const CL = fs.readFileSync(path.join(repo, 'src/agentd/client.js'), 'utf8');
   const bodyOf = (src, head) => { const i = src.indexOf(head); if (i < 0) return ''; const j = src.indexOf('\n  },', i); return src.slice(i, j); };
   const pins = (ag) => {
-    const alive = bodyOf(ag, '  _childAlive(m) {'), proven = bodyOf(ag, '  _childProven(m) {'), kill = bodyOf(ag, '  kill(sid) {'), verdict = bodyOf(ag, '  _birthVerdict(m) {');
+    const alive = bodyOf(ag, '  _childAlive(m, seen) {'), proven = bodyOf(ag, '  _childProven(m, given) {'), kill = bodyOf(ag, '  kill(sid) {'), verdict = bodyOf(ag, '  _birthVerdict(m, seen) {');   // r7364: each takes the press's verdict
     return {
       spawn: /const born = PI\.birthOf\(child\.pid\);\n\s*fs\.writeFileSync\(P2\.meta, JSON\.stringify\(\{ childPid: child\.pid, startedAt: Date\.now\(\), cmd: \[cmd, \.\.\.\(args \|\| \[\]\)\], startTime: born\.token, \.\.\.\(born\.unread \? \{ birth: 'unread' \} : \{\}\) \}\)\);/.test(ag),   // U1: the birth by the one road, an unread one said
       // U1 cure (r6991): the signal proves the birth by the ONE judge (a Windows birth by U0's one read of its creation time)
-      proven: proven.includes('const v = this._birthVerdict(m);') && proven.includes("return v === 'same' || v === 'zombie';")
-        && verdict.includes("if (String(m.startTime)[0] === 'w') { const b = PI.birthToken(m.childPid);") && verdict.includes("return PI.tokenVerdict(m.childPid, m.startTime, '');"),
-      poll: alive.indexOf("if (String(m.startTime || '')[0] === 'w') return true;") > 0 && alive.indexOf("if (String(m.startTime || '')[0] === 'w') return true;") < alive.indexOf('this._birthVerdict(m)') && !alive.includes('birthToken'),
-      answer: kill.includes("if (!m) return { ok: false, why: 'no-session' };") && kill.includes("out = { ok: false, why: !m.startTime ? 'unprovable' : b === 'pid-recycled' ? 'recycled' : 'unread', pid: m.childPid };") && /\n    return out;$/.test(kill),
+      proven: proven.includes('const v = given !== undefined ? given : this._birthVerdict(m);') && proven.includes("return v === 'same' || v === 'zombie';")
+        && verdict.includes("if (String(m.startTime)[0] === 'w') { const b = PI.birthToken(m.childPid);") && verdict.includes("return PI.tokenVerdict(m.childPid, m.startTime, '', seen ? { seen } : undefined);"),
+      poll: alive.indexOf("if (String(m.startTime || '')[0] === 'w') return true;") > 0 && alive.indexOf("if (String(m.startTime || '')[0] === 'w') return true;") < alive.indexOf('this._birthVerdict(m, seen)') && !alive.includes('birthToken'),
+      answer: kill.includes("if (!m) return { ok: false, why: 'no-session' };") && kill.includes("out = { ok: false, why: !m.startTime ? 'unprovable' : b === 'pid-recycled' ? 'recycled' : b === 'gone' ? 'gone' : 'unread', ...(b === 'unknown' && seen.differs ? { differs: true } : {}), pid: m.childPid };") && /\n    return out;$/.test(kill),
       handler: ag.includes("if (msg.op === 'kill-pipe-session') { let r = { ok: false, why: 'error' }; try { r = pipeSessions.kill(msg.sid) || r; } catch { } if (msg.id != null) mux.control({ op: 'kill-result', id: msg.id, ...r }); return; }"),
       caps: /'probe-sandbox' \/\*[^*]*\*\/, 'kill-result' \/\*[^*]*\*\/, 'usage-scan'/.test(ag),   // the pick form: the release's probe-sandbox keeps its pinned place after producer-bounds
     };
@@ -100,20 +100,22 @@ console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birt
   const pidStartTimeNow = () => 'u' + CUTC;   // the agent's own start read NOW: the new form
   const objText = (src) => { const a = src.indexOf('const pipeSessions = {'), b = src.indexOf('\n};', a); return a >= 0 && b > a ? src.slice(a + 'const pipeSessions = '.length, b + 2) : 'null'; };
   const keeperText = (src) => { const a = src.indexOf('const mergedState = async (sid) => {'), b = src.indexOf('\n};', a); return a >= 0 && b > a ? src.slice(a + 'const mergedState = '.length, b + 2) : 'null'; };
+  const psCalls = { n: 0 };
   const piOf = (relText) => {
-    const io = { procfs: false, read: () => { const e = new Error('no procfs here'); e.code = 'ENOENT'; throw e; }, ps: (cmd, args, o) => ({ status: 0, stdout: ((o && o.env && o.env.LC_TIME) ? relText : CUTC) + '\n' }) };
-    return { ...PIreal, tokenVerdict: (p, t, b) => PIreal.tokenVerdict(p, t, b, io), birthToken: pidStartTimeNow };
+    // r7364: `relText` null = ps finds no such pid (gone); false = every ps fails (unread); psCalls counts every ps the judge runs
+    const io = { procfs: false, read: () => { const e = new Error('no procfs here'); e.code = 'ENOENT'; throw e; }, ps: (cmd, args, o) => { psCalls.n++; return relText === null ? { status: 1, stdout: '' } : relText === false ? { status: null, stdout: '', error: Object.assign(new Error('ps failed'), { code: 'EIO' }) } : { status: 0, stdout: ((o && o.env && o.env.LC_TIME) ? relText : CUTC) + '\n' }; } };
+    return { ...PIreal, tokenVerdict: (p, t, b, x) => PIreal.tokenVerdict(p, t, b, x && x.seen ? { ...io, seen: x.seen } : io), birthToken: pidStartTimeNow };
   };
   const scene = (src, relText, meta) => {
     const dir = scratch('agentd-k3'); fs.mkdirSync(dir, { recursive: true });
     const sid = 's-k3'; fs.writeFileSync(path.join(dir, sid + '.json'), JSON.stringify(meta)); fs.writeFileSync(path.join(dir, sid + '.out'), '');
-    const signals = [], ticks = [], logs = [];
+    const signals = [], ticks = [], logs = [], timeouts = [];   // r7364: the scene keeps its timers (the second step is driven by hand)
     const proc = { kill: (pid, sig) => { signals.push([pid, sig]); return true; }, env: {}, platform: 'darwin', pid: 1 };
     const noSpawn = (m) => { throw new Error('the scene spawns nothing (' + m + ')'); };
     const o = new Function('fs', 'path', 'PI', 'pidStartTime', 'pidCmdline', 'SESS_DIR', 'log', 'process', 'require', 'spawnEnv', 'AR', 'setInterval', 'setTimeout', 'clearInterval', 'return ' + objText(src))(
-      fs, path, piOf(relText), pidStartTimeNow, () => '', dir, (l) => logs.push(l), proc, noSpawn, undefined, undefined, (fn) => { ticks.push(fn); return { unref() { } }; }, () => ({ unref() { } }), () => { });
+      fs, path, piOf(relText), pidStartTimeNow, () => '', dir, (l) => logs.push(l), proc, noSpawn, undefined, undefined, (fn) => { ticks.push(fn); return { unref() { } }; }, (fn) => { timeouts.push(fn); return { unref() { } }; }, () => { });
     const read = () => ({ meta: JSON.parse(fs.readFileSync(path.join(dir, sid + '.json'), 'utf8')), out: fs.readFileSync(path.join(dir, sid + '.out'), 'utf8') });
-    return { o, sid, signals, ticks, read, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
+    return { o, sid, signals, ticks, timeouts, read, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
   };
   const pMeta = { childPid: 4242, startedAt: Date.now() - 60000, cmd: ['stand-in-cli'], startTime: 'p' + REL };
   const run = (src, relText) => {
@@ -133,13 +135,32 @@ console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birt
       other.exited === undefined && other.exitLines === 0 && other.alive === true && other.kill.ok === false && other.kill.why === 'unread' && other.outcome !== 'stopped' && other.terms === 0, JSON.stringify(other));
     // RED: the U1 tip's equality planted back (the liveness, the proof, the answer)
     const rel = AG
-      .replace("    if (m.startTime) {   // B-0bd4 U1 cure (r6991): the one judge — 'unknown' (its pid answers, its birth not comparable now) is ALIVE\n      const v = this._birthVerdict(m);\n      if (v === 'same' || v === 'zombie' || v === 'unknown') return true;\n      if (v === 'gone' || v === 'pid-recycled') return false;\n    }",
+      .replace("    if (m.startTime) {   // B-0bd4 U1 cure (r6991): the one judge — 'unknown' (its pid answers, its birth not comparable now) is ALIVE\n      const v = this._birthVerdict(m, seen);\n      if (seen) seen.v = v;\n      if (v === 'same' || v === 'zombie' || v === 'unknown') return true;\n      if (v === 'gone' || v === 'pid-recycled') return false;\n    }",
         '    if (m.startTime) {\n      const cur = pidStartTime(m.childPid);\n      if (cur) return cur === m.startTime;\n    }')   // stale-pins: kept — the U1 tip's line, put back by the control
-      .replace("    const v = this._birthVerdict(m);\n    this._birthRead.set(m, v);\n    return v === 'same' || v === 'zombie';", '    const birth = PI.birthToken(m.childPid);\n    this._birthRead.set(m, birth);\n    return birth === m.startTime;')   // stale-pins: kept
-      .replace("b === 'pid-recycled' ? 'recycled' : 'unread'", "b ? 'recycled' : 'unread'");   // stale-pins: kept
+      .replace("    const v = given !== undefined ? given : this._birthVerdict(m);\n    this._birthRead.set(m, v);\n    return v === 'same' || v === 'zombie';", '    const birth = PI.birthToken(m.childPid);\n    this._birthRead.set(m, birth);\n    return birth === m.startTime;')   // stale-pins: kept
+      .replace("b === 'pid-recycled' ? 'recycled' : b === 'gone' ? 'gone' : 'unread'", "b ? 'recycled' : 'unread'");   // stale-pins: kept
     const rs = run(rel, REL), ro = run(rel, OTHER);
     check('RED CONTROL: the U1 tip\'s equality — the live release-born child is ended as a crash at the open, and a Terminate reads «recycled», told «stopped» with nothing signalled',
       rel !== AG && rs.crashed && rs.exited === 143 && rs.exitLines === 1 && ro.kill.why === 'recycled' && ro.outcome === 'stopped' && ro.terms === 0, JSON.stringify({ rs, ro }));
+    // B-0bd4 U1 FOLLOW (主开发 r7364): ONE judge at a Terminate's press, the second step read again at ITS signal; a process GONE
+    // between the two looks answers «gone»; a start READ in the earlier form that DIFFERS rides as `differs` beside «unread»
+    const killOnly = (src, relText, step) => {
+      const S = scene(src, relText, pMeta); psCalls.n = 0;
+      const k = S.o.kill(S.sid), n = psCalls.n;
+      let n2 = 0; if (step && S.timeouts[0]) { psCalls.n = 0; S.timeouts[0](); n2 = psCalls.n; }   // the SIGKILL step, 2.5 s later
+      const terms = S.signals.filter(([, x]) => x === 'SIGTERM').length, kills = S.signals.filter(([, x]) => x === 'SIGKILL').length;
+      S.done();
+      return { k, n, n2, terms, kills, outcome: PIreal.killAnswerOutcome(k) };
+    };
+    const one = killOnly(AG, REL, true), twice = killOnly(AG.replace('if (!this._childProven(m, seen.v)) {', 'if (!this._childProven(m)) {'), REL);   // stale-pins: kept — the form's second judge
+    check(`a Terminate of a record in the earlier form judges ONCE at its press (${one.n} process-table reads, the SIGTERM sent) and its second step reads the proof AGAIN at its own signal (${one.n2} reads, the SIGKILL sent) — RED: the form's second judge at the press reads ${twice.n}`,
+      one.n === 2 && one.k.ok === true && one.terms === 1 && one.n2 === 2 && one.kills === 1 && twice.n === 4 && twice.k.ok === true, JSON.stringify({ one, twice }));
+    const gone = killOnly(AG, null), goneRed = killOnly(AG.replace("b === 'gone' ? 'gone' : ", ''), null);   // stale-pins: kept — the form's mapping
+    check(`a process GONE between the two looks (its pid answered, then no process holds it) answers «gone» — the outcome table reads it ${gone.outcome} — and nothing is signalled; RED: the form answered «${goneRed.k.why}»`,
+      gone.k.ok === false && gone.k.why === 'gone' && gone.outcome === 'stopped' && gone.terms === 0 && goneRed.k.why === 'unread' && goneRed.outcome !== 'stopped', JSON.stringify({ gone, goneRed }));
+    const diff = killOnly(AG, OTHER), unread = killOnly(AG, false), diffRed = killOnly(AG.replace('seen ? { seen } : undefined', 'undefined'), OTHER);   // stale-pins: kept — no one asks the judge
+    check('a start READ in the earlier form that DIFFERS answers «unread» WITH differs (an older hub still refuses on «unread»; a newer one says the start differs); a ps that read nothing answers «unread» with no differs; nothing is signalled — RED: the form carried no differs',
+      diff.k.why === 'unread' && diff.k.differs === true && diff.terms === 0 && unread.k.why === 'unread' && !('differs' in unread.k) && unread.terms === 0 && diffRed.k.why === 'unread' && !('differs' in diffRed.k), JSON.stringify({ diff, unread, diffRed }));
     // THE MINTING GUARD (the skeptic's should (2)): the adopt never writes a birth over one the spawn recorded «unread»
     const mint = (src) => { const S = scene(src, REL, { childPid: 4343, startedAt: Date.now(), cmd: ['stand-in-cli'], startTime: '', birth: 'unread' }); S.o._adopt(S.sid, S.read().meta); const m = S.read().meta; S.done(); return m; };
     const kept = mint(AG), minted = mint(AG.replace("if (!m.startTime && m.birth !== 'unread') {", 'if (!m.startTime) {'));   // stale-pins: kept — the guard removed
@@ -155,6 +176,41 @@ console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birt
     const kRel = await keeper(AG.replace("PI.tokenVerdict(Number(km.keeperPid), String(km.keeperStart), '') === 'same'", 'pidStartTime(Number(km.keeperPid)) === km.keeperStart'), REL);   // stale-pins: kept — the U1 tip's equality
     check('the agent\'s keeper check: a keeper the release started is ALIVE (equal read the release\'s way), unknown when its text differs; RED: the equality reads it unknown', kSame === 'alive' && kOther === 'unknown' && kRel === 'unknown', JSON.stringify({ kSame, kOther, kRel }));
   } finally { if (LCT === undefined) delete process.env.LC_TIME; else process.env.LC_TIME = LCT; }
+}
+
+// B-0bd4 U1 FOLLOW (主开发 r7364) — THE HUB's half: the agent's `differs` reaches the hub (the client keeps it) and is said in its own
+// words; ONE PRESS, ONE REFUSAL in every timing — the hub's killPressAsk, lifted from its own text and driven frame by frame (each next
+// frame AFTER the previous ask settled: the hub's finally clears the in-flight ask), against the form's in-flight-only sharing
+console.log('— B-0bd4 U1 follow: the start that differs is said so; one press, one refusal in every timing —');
+{
+  const W = fs.readFileSync(path.join(repo, 'src/ws-handler.js'), 'utf8'), SL = fs.readFileSync(path.join(repo, 'src/lib/session-lifecycle.js'), 'utf8');
+  const PIreal = require('../src/proc-identity.js');
+  const { DeviceManager } = require('../src/agentd/client.js');
+  const c = { sent: [], info: { capabilities: ['kill-result'] }, nextId: 3, pending: new Map(), mux: { control: (m) => c.sent.push(m) } };
+  const d = Object.create(DeviceManager.prototype); d.connect = async () => c;
+  const pr = d.killPipeSession('s-d'); await new Promise((r) => setImmediate(r));
+  const f = c.sent[0] || {}; const cb = c.pending.get(f.id); if (cb) { c.pending.delete(f.id); cb({ op: 'kill-result', id: f.id, ok: false, why: 'unread', differs: true, pid: 77 }); }
+  const got = await pr;
+  const dw = PIreal.differsWords('night build', 'paired-mac'), nw = PIreal.notReadWords('night build', 'paired-mac');
+  check(`the client keeps the agent's differs (${JSON.stringify(got)}), and its words say the start DIFFERS — never «could not be read»`,
+    got.ok === false && got.why === 'unread' && got.differs === true && got.pid === 77 && /its start differs from the recorded one/.test(dw.text) && /«night build» on paired-mac/.test(dw.text) && !/could not be read/.test(dw.text) && dw.i18n.key !== nw.i18n.key, JSON.stringify({ got, dw }));
+  check('the hub says the differing start in those words, and «not read» only without it (the same notice key: one said a press)',
+    W.includes("const w = ans.differs ? PI.differsWords(nm, where) : PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${where}:${nm}`, w.text,"));
+  const kText = (W.match(/function killPressAsk\(pre, press, ask\) \{[\s\S]*?\n\}\n/) || [''])[0];
+  const KPA = kText ? new Function(kText + 'return killPressAsk;')() : null;
+  const formAsk = (pre, press, ask) => { const asker = !pre._killAsk; if (asker) pre._killAsk = ask(); return { asker, asking: pre._killAsk }; };   // the form's road: in flight only
+  const drive = (kpa, frames) => {
+    const pre = {}; let asks = 0, said = 0;
+    for (const p of frames) { const { asker, asking } = kpa(pre, p, () => { asks++; return Promise.resolve({ ok: false, why: 'unread' }); }); if (asker) said++; if (pre._killAsk === asking) pre._killAsk = null; }
+    return { asks, said, kept: pre._killPresses ? pre._killPresses.size : 0 };
+  };
+  const late = KPA && drive(KPA, ['p1x9', 'p1x9', 'p1x9']), again = KPA && drive(KPA, ['p1x9', 'q2y8']), older = KPA && drive(KPA, ['', '']);
+  const many = KPA && drive(KPA, ['a001', 'a002', 'a003', 'a004', 'a005', 'a006', 'a007', 'a008', 'a009']), red = drive(formAsk, ['p1x9', 'p1x9']);
+  check(`ONE PRESS, ONE REFUSAL in every timing: a press's later frames, each AFTER its ask settled, ask nothing and say nothing (${late && late.asks} ask, ${late && late.said} said); a NEW press asks and says again (${again && again.said}); an older page with no press id keeps the in-flight sharing (${older && older.said} said for two settled frames); the last 8 presses kept (${many && many.kept}) — RED: the form's sharing said it ${red.said} times`,
+    !!KPA && late.asks === 1 && late.said === 1 && again.asks === 2 && again.said === 2 && older.said === 2 && many.kept === 8 && red.said === 2, JSON.stringify({ late, again, older, many, red }));
+  check('the page names its press on BOTH frames of a Terminate (and the re-sent one is that same frame)',
+    /const press = Math\.random\(\)\.toString\(36\)\.slice\(2, 12\) \|\| 'press0';\n\s*if \(backendSessionId\) this\.ws\.send\(\{ type: 'kill', sessionId: webuiId, backendSessionId, press, \.\.\.tree \}\);\n\s*const msg = \{ type: 'kill', sessionId: webuiId, press, \.\.\.tree \};/.test(SL));
+  check('the hub reads the press id only in its own form (4 to 16 lowercase letters and digits) and hands it to killPressAsk', W.includes("const press = typeof data.press === 'string' && /^[a-z0-9]{4,16}$/.test(data.press) ? data.press : '';\n        const { asker, asking } = killPressAsk(pre, press, () =>"));
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nagentd adoption text pins passed');

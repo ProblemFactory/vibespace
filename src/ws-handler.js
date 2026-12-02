@@ -276,6 +276,20 @@ const withRetryIn = (info) => (info ? { ...info, retryIn: Number(info.retryAt) ?
 let _historyReadableOff = null;   // the one listener of this process (a later registration — a test's next scene — replaces it)
 // r1461 (2): the VIEW windows waiting on a history (a stopped conversation, View History — not in activeSessions): history id → the
 // sockets and the view ids they asked under; told once at that history's readable, then forgotten. Bounded; a closed socket skipped
+// B-0bd4 U1 follow (主开发 r7364): ONE PRESS, ONE REFUSAL IN EVERY TIMING. A Terminate press is two frames (2.369.16: the id-resolving
+// one once, the acknowledged one re-sent), and the page names its press on both. A frame of a press already asked gets THAT ask — even
+// after it settled — and is no asker (it says nothing); a frame with no press id (an older page) shares only an ask in flight. The
+// asks by press live on the conversation, the last 8 kept. `ask` starts the one ask. → { asker, asking }
+function killPressAsk(pre, press, ask) {
+  const presses = press ? (pre._killPresses || (pre._killPresses = new Map())) : null;
+  let asking = presses ? presses.get(press) : undefined;
+  const asker = !asking && !pre._killAsk;
+  if (asker) pre._killAsk = ask();
+  if (!asking) asking = pre._killAsk;
+  if (presses && !presses.has(press)) { presses.set(press, asking); if (presses.size > 8) presses.delete(presses.keys().next().value); }
+  return { asker, asking };
+}
+
 function createViewWaiters({ max = 4096 } = {}) {
   const byId = new Map();
   return {
@@ -499,16 +513,16 @@ function registerWsHandler(wss, ctx) {
         let ans = null;
         // U1 cure (the round's should): ONE ask a press — the page sends a press as two frames (the id-resolving one once, the
         // acknowledged one re-sent; 2.369.16), and both meet here: the second waits on the first's ask, and only the asker SAYS a refusal
-        const asker = !pre._killAsk;
-        if (asker) pre._killAsk = (async () => { try { const dm = await askDm(); return (await dm.killPipeSession(sidSafe)) || null; } catch (e) { console.warn('[session] terminate: the agent could not be asked first:', e.message); return null; } })();
-        const asking = pre._killAsk;
+        // r7364: ONE press, ONE refusal in every timing (killPressAsk, above registerWsHandler)
+        const press = typeof data.press === 'string' && /^[a-z0-9]{4,16}$/.test(data.press) ? data.press : '';
+        const { asker, asking } = killPressAsk(pre, press, () => (async () => { try { const dm = await askDm(); return (await dm.killPipeSession(sidSafe)) || null; } catch (e) { console.warn('[session] terminate: the agent could not be asked first:', e.message); return null; } })());
         try { ans = await asking; } finally { if (pre._killAsk === asking) pre._killAsk = null; }
         if (ans && ans.ok === false && (ans.why === 'unprovable' || ans.why === 'unread')) {
           const nm = pre.name || sidSafe;
-          if (asker) console.warn(`[session] terminate ${data.sessionId} on ${where}: REFUSED by the agent (${ans.why}${ans.pid ? ', pid ' + ans.pid : ''}) — nothing signalled, the conversation stays listed`);
+          if (asker) console.warn(`[session] terminate ${data.sessionId} on ${where}: REFUSED by the agent (${ans.why}${ans.differs ? ', its start read and differing' : ''}${ans.pid ? ', pid ' + ans.pid : ''}) — nothing signalled, the conversation stays listed`);
           if (!asker) { /* the same press's second frame: answered below, said once by its asker */ }
           else if (ans.why === 'unprovable') notifyKillNoBirth(nm, where);
-          else { const w = PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${where}:${nm}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }
+          else { const w = ans.differs ? PI.differsWords(nm, where) : PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${where}:${nm}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }
           try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: false, reason: ans.why === 'unprovable' ? 'no-birth' : 'not-read' }); } catch { }
           return;
         }
