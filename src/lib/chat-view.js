@@ -1125,6 +1125,11 @@ class ChatView {
       this._handler = (msg) => {
         if (msg.type === 'msg' && msg.sessionId === sessionId) {
           this._onOp(msg);
+        } else if (msg.type === 'attached' && msg.sessionId === sessionId) {
+          // H3 (the helper watch, 主开发 r7174): a READ-ONLY view (a helper's viewer) registers THIS handler, not the live one below —
+          // its log's HEAD LINE is drawn here from every attach answer (the hub's earlierNotShown; '' removes it), or a viewer never
+          // shows it (found by its pictures: test-helper-watch-chrome read the field on the page's socket and no head line drawn)
+          this.setHeadNote(earlierNotShownText(msg.earlierNotShown));
         } else if (msg.type === 'browser-trace-appended') {
           this._browserTrace?.onAppended(msg); // a stopped conversation reviewed while its resume acts: the key matches
         } else if (msg.type === 'browser-trace-status') {

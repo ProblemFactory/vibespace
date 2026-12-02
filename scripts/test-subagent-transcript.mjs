@@ -1112,8 +1112,14 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
     const red = scene(tipPlace);
     ok(cur.atHead && cur.said && cur.heads === 1 && cur.cleared && !red.atHead,
       `the sentence is the log's HEAD line: above every record and kept there (${cur.order}), one line after a second attach (${cur.heads}), cleared by a whole answer (${cur.cleared}); RED CONTROL (inside the record list): ${red.order} — a record that arrives later lands BELOW it`);
-    ok(/this\._lastAttachedAt = Date\.now\(\);[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*this\.setHeadNote\(earlierNotShownText\(msg\.earlierNotShown\)\);/.test(CV) && !CV.includes('view._renderers.appendSystem(notShown)'),   // stale-pins: kept — the absence check of the tip's append
-      'every road draws it: the view\'s OWN attached handler sets the head line from every attach (the first open, a restored window, a re-attach after a restart) — nothing appends it into the list');
+    // …and THE READ-ONLY VIEW's handler (a helper's viewer registers THAT one, never the live one): found by the pictures — the hub
+    // sent the field, the viewer drew no head line. RED: the read-only handler without its attached branch (the tip before the find)
+    const roHandler = (src) => { const a = src.indexOf('    if (this._readOnly) {'), b = a >= 0 ? src.indexOf('      this.ws.onGlobal(this._handler);', a) : -1; return a >= 0 && b > a ? src.slice(a, b) : ''; };
+    const RO_BRANCH = "        } else if (msg.type === 'attached' && msg.sessionId === sessionId) {";
+    const roDraws = (src) => { const h = roHandler(src); return h.includes(RO_BRANCH) && /\} else if \(msg\.type === 'attached' && msg\.sessionId === sessionId\) \{\n(?:\s*\/\/[^\n]*\n)*\s*this\.setHeadNote\(earlierNotShownText\(msg\.earlierNotShown\)\);/.test(h); };
+    const roRed = anchored(CV, /        \} else if \(msg\.type === 'attached' && msg\.sessionId === sessionId\) \{\n(?:\s*\/\/[^\n]*\n)*\s*this\.setHeadNote\(earlierNotShownText\(msg\.earlierNotShown\)\);\n/, '', 'the read-only view without its head line');
+    ok(/this\._lastAttachedAt = Date\.now\(\);[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*this\.setHeadNote\(earlierNotShownText\(msg\.earlierNotShown\)\);/.test(CV) && roDraws(CV) && !roDraws(roRed) && !CV.includes('view._renderers.appendSystem(notShown)'),   // stale-pins: kept — the absence check of the tip's append
+      'every road draws it: the view\'s OWN attached handler sets the head line from every attach (the first open, a restored window, a re-attach after a restart), the LIVE handler and the READ-ONLY one a helper\'s viewer registers — nothing appends it into the list; RED: a read-only handler without its attached branch');
   }
   T._resetForTest();
 }
