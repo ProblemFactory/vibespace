@@ -17230,4 +17230,7 @@ export default {
   "«{command}» was not found by your login shell.": "你的登录 shell 找不到「{command}」。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
   "Your login shell did not answer.": "你的登录 shell 没有回应。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
   "Nothing was started — check again.": "没有启动任何东西——请再查看一次。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
+  "The view moved to the tab the agent works in": "画面已转到智能体正在使用的标签页",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
+  "This tab does not answer — the view is moving to the tab the agent works in; take over again in a moment": "这个标签页没有响应——画面正在转到智能体正在使用的标签页；请稍后再接管",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
+  "The agent’s tab does not answer and it has no other live tab — there is nothing to take over until it answers": "智能体的标签页没有响应，也没有其他可用的标签页——在它响应之前无法接管",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
 };

@@ -94,12 +94,12 @@ function pageCommands(wsUrl, cmds, timeoutMs, WebSocketImpl) {
 }
 
 /** The page target a reading / a capture is about (the stream's ACTIVE tab by url). */
-async function targetOf(cdpUrl, activeUrl, timeoutMs) {
+async function targetOf(cdpUrl, activeUrl, timeoutMs, { targetId = null, avoid = [] } = {}) {   // row B-1202 (6): by the stream's own id first
   const h = hostPortOf(cdpUrl);
   if (!h) return { ok: false, error: 'no CDP endpoint' };
   const list = await getJson(h, '/json/list', timeoutMs);
   if (!list.ok) return { ok: false, error: list.error };
-  const t = S.pickViewportTarget(list.json, { activeUrl });
+  const t = S.pickViewportTarget(list.json, { activeUrl, targetId, avoid });
   return t ? { ok: true, target: t } : { ok: false, error: 'the browser has no page target' };
 }
 const cssSizeOf = (metrics) => {
@@ -116,8 +116,8 @@ const cssSizeOf = (metrics) => {
  * screencast draws), over one page socket, bounded. → `{ok:true, data (base64
  * jpeg), clientWidth, clientHeight, targetId}` | `{ok:false, error}`; never throws.
  */
-async function captureFrame(cdpUrl, { activeUrl = '', quality = 80, timeoutMs = READ_MS, WebSocketImpl = WebSocket } = {}) {
-  const t = await targetOf(cdpUrl, activeUrl, timeoutMs);
+async function captureFrame(cdpUrl, { activeUrl = '', targetId = null, avoid = [], quality = 80, timeoutMs = READ_MS, WebSocketImpl = WebSocket } = {}) {
+  const t = await targetOf(cdpUrl, activeUrl, timeoutMs, { targetId, avoid });   // row B-1202 (6): by the stream's own id first
   if (!t.ok) return { ok: false, error: t.error };
   const claimed = noteCapture(t.target.id); // B-4de8: a capture of the tab, a claim on one frame for every watch of it
   const r = await pageCommands(t.target.webSocketDebuggerUrl, [
@@ -132,12 +132,12 @@ async function captureFrame(cdpUrl, { activeUrl = '', quality = 80, timeoutMs = 
   return { ok: true, data, clientWidth: size ? size.clientWidth : 0, clientHeight: size ? size.clientHeight : 0, targetId: t.target.id || null };
 }
 
-async function readViewport(cdpUrl, { activeUrl = '', timeoutMs = READ_MS, WebSocketImpl = WebSocket } = {}) {
+async function readViewport(cdpUrl, { activeUrl = '', targetId = null, avoid = [], timeoutMs = READ_MS, WebSocketImpl = WebSocket } = {}) {
   const h = hostPortOf(cdpUrl);
   if (!h) return { ok: false, error: 'no CDP endpoint' };
   const list = await getJson(h, '/json/list', timeoutMs);
   if (!list.ok) return { ok: false, error: list.error };
-  const t = S.pickViewportTarget(list.json, { activeUrl });
+  const t = S.pickViewportTarget(list.json, { activeUrl, targetId, avoid });   // row B-1202 (6): by the stream's own id first
   if (!t) return { ok: false, error: 'the browser has no page target' };
   const r = await pageCommand(t.webSocketDebuggerUrl, 'Page.getLayoutMetrics', {}, timeoutMs, WebSocketImpl);
   if (!r.ok) return { ok: false, error: r.error };

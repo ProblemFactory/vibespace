@@ -17229,4 +17229,7 @@ export default {
   "«{command}» was not found by your login shell.": "ログインシェルで「{command}」が見つかりませんでした。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
   "Your login shell did not answer.": "ログインシェルが応答しませんでした。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
   "Nothing was started — check again.": "何も開始されていません — もう一度確認してください。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
+  "The view moved to the tab the agent works in": "表示をエージェントが作業中のタブに移しました",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
+  "This tab does not answer — the view is moving to the tab the agent works in; take over again in a moment": "このタブは応答しません — 表示をエージェントが作業中のタブに移しています。少し後でもう一度操作を引き継いでください",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
+  "The agent’s tab does not answer and it has no other live tab — there is nothing to take over until it answers": "エージェントのタブが応答せず、ほかに使えるタブもありません — 応答するまで操作を引き継げません",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
 };

@@ -393,6 +393,30 @@ function withoutRid(msg) { if (!isObj(msg) || msg.rid === undefined) return msg;
 const TABS_RECORD_LATENCY_P99_MS = 20.37;
 const TAKEOVER_ANCHOR_GRACE_MS = Math.ceil(3 * TABS_RECORD_LATENCY_P99_MS); // 62
 function takeoverAnchor(activeTarget, now) { return { target: activeTarget == null || activeTarget === '' ? null : String(activeTarget), at: Number(now) || 0, switched: null }; }
+/** row B-1202 (主开发 r7635): THE VIEW FOLLOWS THE AGENT's TAB — PURE. `agentTab` = the tab the CLI last reported (a `tab new`, a `tab <id>`,
+ *  a `window new`), `fresh` = that report not judged yet, `active` = the stream's own active row (what the live view and Take over show),
+ *  `takeover` + `personTab` = a person drives having chosen a tab by its chip (that choice stands until the browser is given back),
+ *  `moving` = a move of the hub's in flight → {act: 'none' | 'move' | 'wait', why, consumed}: ONE judgment a report (`consumed`) — the
+ *  daemon's later choices are its own, never fought; where the two rows agree nothing is sent. */
+function followVerdict({ agentTab = null, fresh = false, active = null, takeover = false, personTab = null, moving = false } = {}) {
+  const want = String(agentTab || '').toUpperCase(), cur = String(active || '').toUpperCase();
+  if (!want || !fresh) return { act: 'none', why: 'no report to judge', consumed: false };
+  if (!cur) return { act: 'wait', why: 'the stream has not named its tab yet', consumed: false };
+  if (cur === want) return { act: 'none', why: 'they agree', consumed: true };
+  if (takeover && personTab) return { act: 'none', why: 'a person drives and chose a tab by its chip', consumed: true };
+  if (moving) return { act: 'wait', why: 'a move is in flight', consumed: false };
+  return { act: 'move', why: 'the stream names another tab active', consumed: true };
+}
+/** row B-1202 (3): A DEAD TAB IS NEVER HANDED TO A PERSON TO DRIVE — PURE, for a takeover asked on the tab on show (`active`, the hung
+ *  check's `bg`): ok, or the view first moves to the agent's live tab (`tab_moving`, `follow`), or refused by name (`tab_unresponsive`).
+ *  A hung tab hidden in its window (`bg.polled`) keeps 主开发's rulings S2/S3: the takeover is where the person brings it forward. */
+function takeoverTabVerdict({ active = null, bg = null, agentTab = null } = {}) {
+  const cur = String(active || '').toUpperCase();
+  if (!cur || !bg || bg.state !== 'unresponsive' || String(bg.targetId || '').toUpperCase() !== cur) return { ok: true };
+  if (agentTab && String(agentTab).toUpperCase() !== cur) return { ok: false, code: 'tab_moving', follow: true };
+  if (bg.polled === true) return { ok: true, why: 'hidden-hung' };
+  return { ok: false, code: 'tab_unresponsive' };
+}
 function takeoverAnchorStep(anchor, { activeTarget = null, now = 0, graceMs = TAKEOVER_ANCHOR_GRACE_MS } = {}) {
   if (!isObj(anchor)) return null;
   const t = activeTarget == null || activeTarget === '' ? null : String(activeTarget);
@@ -720,12 +744,16 @@ function jpegSize(b64, { maxChars = 65536 } = {}) {
  *  url is the stream's ACTIVE tab (agent-browser's own `tabs` record), else the
  *  first ordinary page (tabs of one window share its viewport). `targets` =
  *  `/json/list` rows. Null when there is no page at all. */
-function pickViewportTarget(targets, { activeUrl = '', targetId = null } = {}) {
+function pickViewportTarget(targets, { activeUrl = '', targetId = null, avoid = [] } = {}) {
   const pages = (Array.isArray(targets) ? targets : []).filter((t) => t && t.type === 'page' && typeof t.webSocketDebuggerUrl === 'string');
   if (!pages.length) return null;
   const u = String(activeUrl || '');
   if (targetId) { const byId = pages.find((t) => t.id === String(targetId)); if (byId) return byId; } // lane live-input: the stream's own active tab by its CDP id first (0.38.1 names it)
-  return (u && pages.find((t) => t.url === u)) || pages.find((t) => !/^(chrome|devtools|chrome-extension):/.test(String(t.url || ''))) || pages[0];
+  // row B-1202 (主开发 r7635 (6)): with no id to go by, a tab known not to answer (`avoid`: the hung check's) is never the pick while
+  // another page stands — a live target before a dead one
+  const dead = new Set((Array.isArray(avoid) ? avoid : []).map((x) => String(x || '').toUpperCase()).filter(Boolean));
+  const live = dead.size ? pages.filter((t) => !dead.has(String(t.id || '').toUpperCase())) : pages, pool = live.length ? live : pages;
+  return (u && pool.find((t) => t.url === u)) || pool.find((t) => !/^(chrome|devtools|chrome-extension):/.test(String(t.url || ''))) || pool[0];
 }
 /** The upstream records a viewer is never handed: the daemon's own `cdp_url`
  *  command/result pair (the bridge asks it for the viewport read — the raw
@@ -1017,7 +1045,7 @@ module.exports = {
   CHILD_REF_PREFIX, childRefFor, childKeyOfRef, liveViewPlan, viewTargetRunning,
   clampFps, maxFpsAcross, viewerMessageVerdict, frameGate, backpressureVerdict, hello, drawnRect, pointerToDevice, deviceToViewport, liveTitle,
   // lane J (inc-muhgv0fb-9i4u): the picture vs the page — two sizes, one basis
-  toLocal, frameGeometry, pageViewportFor, sameAspect, jpegSize, pickViewportTarget, privateUpstream, SCROLLBAR_MAX_PX,
+  toLocal, frameGeometry, pageViewportFor, sameAspect, jpegSize, pickViewportTarget, privateUpstream, SCROLLBAR_MAX_PX, followVerdict, takeoverTabVerdict /* row B-1202 */,
   // P3 (§4.3): the viewer's input as the stream server's CDP-shaped records
   modifiersOf, mouseRecord, wheelRecord, keyRecord, touchRecord,
   clickCountNext, MULTI_CLICK_MS, MULTI_CLICK_PX, // lane live-input: a double / triple click and a drag reach the page (text can be selected to copy)

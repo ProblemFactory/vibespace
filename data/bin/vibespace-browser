@@ -1266,7 +1266,10 @@ async function runPage(c) {
     // verify r4 #1 + vault-login r22: `tab new` and `tab <id>` report the resulting active targetId so the watch binds / tracks the aimed tab; `snapshot` reports parsed `@ref` lines so Hub builds its own backendNodeId map
     const isTabNew = words[0] === 'tab' && words[1] === 'new';
     const isTabSwitch = words[0] === 'tab' && !!words[1] && !['new', 'list', 'close'].includes(words[1]);
-    const tabAck = isTabNew && code === 0 && profileId ? await tabNewAck(outText, { bin: bin.path, env, cwd: runCwd.dir, wantsJson }) : null;
+    // row B-1202 (主开发 r7635): a `window new` opens the tab the agent works in next — reported like `tab new`'s (the live view and
+    // Take over follow the agent's tab, the dialog watch binds it, the vault's fill aims at it)
+    const isWindowNew = words[0] === 'window' && words[1] === 'new';
+    const tabAck = (isTabNew || isWindowNew) && code === 0 && profileId ? await tabNewAck(outText, { bin: bin.path, env, cwd: runCwd.dir, wantsJson }) : null;
     const tabSwitchAck = isTabSwitch && code === 0 && profileId ? await tabNewAck(outText, { bin: bin.path, env, cwd: runCwd.dir, wantsJson }) : null;
     const snapshotRefs = words[0] === 'snapshot' && code === 0 && profileId && typeof V.parseSnapshotRefs === 'function' ? V.parseSnapshotRefs(outText) : null;
     // int347 (the alert race): the verb's OWN daemon printed a page dialog line ⇒ the audit waits for the watch to have it

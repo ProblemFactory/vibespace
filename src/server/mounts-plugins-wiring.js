@@ -1632,6 +1632,8 @@ function createSessionMessages(session, sessionId) {
       },
       // lane browser-stuck: the agent's `dialog accept|dismiss` is a page act on the trace like any other (the stream mirror's own shape)
       traceDialogAct: (act) => browserStream?.tapDialogAct?.(act),
+      // row B-1202 (主开发 r7635): the tab the CLI reported is the conversation's tab — the live view's bridge follows it (its own `tab <id>`)
+      agentTab: (q) => (browserStream && typeof browserStream.noteAgentTab === 'function' ? browserStream.noteAgentTab(q) : null),
       // lane launch-picture-size: a conversation's FIXED picture size (the agent's `size`, the user's Pin size… in the live window)
       browserFixed: (q) => (browserStream && typeof browserStream.setFixed === 'function' ? browserStream.setFixed(q) : { ok: false, code: 'unavailable', error: 'the live view is not available on this server' }),
       // lane browser-viewport-answer: a pin rules an agent's raw `set viewport|device` (judged before it runs); the set answers with the page's size + one trace row

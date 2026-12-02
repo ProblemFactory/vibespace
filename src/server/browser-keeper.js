@@ -5386,6 +5386,37 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** One of HIS tabs closes under HIS session — never his last; his current tab first moves to another of his; the tab his
    *  set is rooted at, closed, hands the root to the ones that stay (his popups stay his). */
+
+  /** row B-1202 (主开发 r7635 (2)): THE HUB's MOVE of a conversation's session to the tab its agent works in — by the session's OWN
+   *  `tab <id>` (the very exec a person's chip switch runs above: never a second road). The live view's bridge asks it only where the
+   *  daemon's stream names another tab active than the one the CLI reported, and never while a person drives a takeover having pressed
+   *  a tab chip (the bridge judges that first). A tab the session does not list is never switched to. → {ok: true, targetId} |
+   *  {ok: false, code, error} — never throws (the bridge says a failure in its journal and leaves the view as it is). */
+  async function agentTabFollow({ target, targetId } = {}) {
+    try {
+      ensureLoaded();
+      const id = String(targetId || '').toUpperCase();
+      if (!TBS.TARGET_ID_RE.test(id)) return { ok: false, code: 'bad-request', error: 'a CDP target id is needed' };
+      if (!target || !target.kind || target.kind === 'human') return { ok: false, code: 'not_a_conversation', error: 'only a conversation\'s own session follows its agent\'s tab' };
+      const bk = target.kind === 'child' ? String(target.handle || '') : (target.kind === 'ephemeral' ? String(target.ns || target.sessionName || '').replace(/^vs-/, '') : String(target.sessionName || '').replace(/^vs-/, ''));
+      const eph = target.kind === 'ephemeral' || target.kind === 'child';
+      const e = eph ? ephemeralFor(bk) : null;
+      const p = eph ? (e ? profile(e.profileId) : null) : profile(target.profileId);
+      const rec = p ? reg.browsers[p.id] : null;
+      if (!p || !B.isLiveBrowser(rec) || !isLocalRec(rec)) return { ok: false, code: 'browser_stopped', error: 'this browser is not running' };
+      if (!eph && isMediated(p)) return { ok: false, code: 'mediated', error: 'a mediated browser\'s tabs are its lease\'s' };
+      const opts = eph ? { extraEnv: pairsEnv(pairsOf(p.id) || []) } : await leaseCliOpts(p.id, bk), ns = eph ? null : nsOf(p.id);
+      if (!opts) return { ok: false, code: 'browser_no_cdp', error: noCdpError(p) };
+      const rows = await tabListUnder(ns, opts);
+      if (!rows) return { ok: false, code: 'tabs_unreadable', error: TBS.tabRefusalText('tabs_unreadable') };
+      if (!tabRowOf(rows, id)) return { ok: false, code: 'no_such_tab', error: TBS.tabRefusalText('no_such_tab') };
+      const pinTab = !eph && !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles); // the switch's own pin rule (userTabAct)
+      const r = await rt.exec(ns, [...(pinTab ? ['--pin-tab'] : []), 'tab', id, '--json'], { ...opts, timeout: 30000 });
+      if (execFailed(r)) return { ok: false, code: 'tab_failed', error: execWhy(r) };
+      log.log?.(`[browser] ${eph ? `${bk} (its own browser)` : `${bk} on ${p.id}`}: the live view's bridge moved the session to the tab its agent works in, ${id.slice(0, 8)} (the session's own tab verb)`);
+      return { ok: true, targetId: id };
+    } catch (err) { return { ok: false, code: err && err.code ? String(err.code) : 'failed', error: String((err && err.message) || err) }; }
+  }
   async function closeHumanTab(h, id) {
     const p = profile(h.profileId);
     const rec = p ? reg.browsers[p.id] : null;
@@ -9748,11 +9779,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     }
     return { ok: false, error: 'unreachable' };
   }
-  async function viewportFor(target, { activeUrl = '' } = {}) {
+  async function viewportFor(target, { activeUrl = '', targetId = null, avoid = [] } = {}) {   // row B-1202 (6): the stream's own tab by id
     ensureLoaded();
     if (!target || !target.ok) return { ok: false, error: 'no target' };
     const VP = require('./browser-viewport.js');
-    return withCdpUrl(target, (url) => VP.readViewport(url, { activeUrl }));
+    return withCdpUrl(target, (url) => VP.readViewport(url, { activeUrl, targetId, avoid }));
   }
 
   /** lane S4 (naive study 2 — "实况画面只占窗格上面一截" + the phone's desktop-width strip): SIZE THE PAGE TO THE PANE.
@@ -9839,11 +9870,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   /** lane S4 (the blank picture): a FRESH frame of the target's active tab, asked of the page over CDP (server-side;
    *  the raw endpoint never leaves it — lane J's rule) when the stream sent none after a navigation. The endpoint
    *  resolves exactly like `viewportFor`'s (remembered per target, forgotten on the first failure). */
-  async function freshFrameFor(target, { activeUrl = '' } = {}) {
+  async function freshFrameFor(target, { activeUrl = '', targetId = null, avoid = [] } = {}) {   // row B-1202 (6): the stream's own tab by id
     ensureLoaded();
     if (!target || !target.ok) return { ok: false, error: 'no target' };
     const VP = require('./browser-viewport.js');
-    return withCdpUrl(target, (url) => VP.captureFrame(url, { activeUrl }));
+    return withCdpUrl(target, (url) => VP.captureFrame(url, { activeUrl, targetId, avoid }));
   }
 
   /** lane live-input: COPY OUT — watch the target's active tab for the copies the page performs while the user drives
@@ -10021,7 +10052,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     streamPortFor, // P2: the live view's port (attachment or ephemeral; MULTIVIEW: a helper's — a view never STARTS any of them: released / stopped / not-started are said)
     noteStreamClosed, // VERIFY r1 H2: the bridge's upstream closed on an ephemeral relay — judge the process now
     leaseCliOpts, // naive study 2: the ONE way a CLI call under a lease's session reaches the keeper's browser (CDP, never the directory)
-    agentTabAct, tabOwnersFor, userTabAct, bootstrapTabRoot, currentTabOf, // lane browser-resume C (§3.9, ruling 3): the agent's own tab verbs, whose tab it is (the bridge's row), the user's ✕ / switch
+    agentTabAct, tabOwnersFor, userTabAct, agentTabFollow /* row B-1202 */, bootstrapTabRoot, currentTabOf, // lane browser-resume C (§3.9, ruling 3): the agent's own tab verbs, whose tab it is (the bridge's row), the user's ✕ / switch
     ephemeralPairsFor: (browserKey) => { ensureLoaded(); const p = reg.profiles.find((x) => isEph(x) && x.owner.id === String(browserKey || '')); return p ? (pairsOf(p.id) || null) : null; }, // naive study 2 (finding 4): a sub-agent browser's OWN pairs — the recorder's tap on it
     viewportFor, // lane J: the page's own viewport (the live view's input space)
     tabVisibilityFor, captureTabFor, watchTabFor, // lane browser-windows (U3/U0b): a background tab is said and polled; a watched tab's frames

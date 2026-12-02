@@ -2563,11 +2563,14 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       case 'result': st.running = false; renderStrip(); break;
       // P5 (§4.5 / D35): the recorder's entry for THIS pane, pushed by the bridge to every viewer (never the bytes)
       case 'trace': if (m.entry && timeline.push(m.entry)) renderTraceBtn(); break;
+      case 'agent-tab-followed': showToast(t('The view moved to the tab the agent works in'), { duration: 4000 }); break; // row B-1202 (2): the hub's move, said in one sentence
       case 'refused':
         if (m.code === 'held') showToast(t('Another viewer holds the controls'), { type: 'warn' });
         else if (m.code === 'browser_restarting') showToast(t('The browser is restarting — take over again in a few seconds, when it is back'), { type: 'warn' }); // verify r2 (H2)
         else if (m.code === 'size_pinned') showToast(t('The picture size is pinned at {w}×{h} — change it from the window menu', { w: Number(m.width) || 0, h: Number(m.height) || 0 }), { type: 'warn' }); // lane launch-picture-size: "Fit here" refused by name
         else if (m.code === 'wake_count_changed') { st.wakes = Number.isInteger(m.wakes) ? m.wakes : st.wakes; renderMode(); showToast(t('Hand back now wakes {n} conversation(s) — nothing was handed back; press it again to confirm', { n: Number(m.wakes) || 0 }), { type: 'warn' }); }
+        else if (m.code === 'tab_moving') showToast(t('This tab does not answer — the view is moving to the tab the agent works in; take over again in a moment'), { type: 'warn' }); // row B-1202 (3): a dead tab is never handed to a person to drive
+        else if (m.code === 'tab_unresponsive') showToast(t('The agent’s tab does not answer and it has no other live tab — there is nothing to take over until it answers'), { type: 'warn' });
         else if (m.code !== 'watch-mode') showToast(String(m.error || m.code || 'refused'), { type: 'warn' });
         break;
       default: break;

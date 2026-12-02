@@ -1228,6 +1228,114 @@ console.log('\n— §T the heavy twin holds ③d\'s rows B-98f5 / B-bcf8');
   if (planted === twin) ok(false, '§T RED CONTROL: its plant took the still legs out of the twin', 'the plant was not in force — the twin holds no still legs to take out; nothing judged');
   else ok(!holds(planted), 'RED CONTROL — a twin without the still legs is no longer the moved block: §T goes red');
 }
+// ═══ ③e row B-1202 (主开发 r7635): THE VIEW FOLLOWS THE AGENT's TAB, in whatever window it stands ═══
+// The live view and Take over showed the stream's own `active` row; an agent that opened its page by `window new` worked in the new
+// window while the view (and a takeover) stood on its dead first tab. THE PLANTS, said: a stand-in daemon stream that keeps tab 1
+// `active` until the session's own `tab <id>` moves it (the keeper's agentTabFollow, stood in: it records the ask and makes the stream
+// name that tab), the CLI's report handed straight to the bridge's noteAgentTab (as the audit route does), the hung check's verdict
+// planted on the relay for the takeover legs.
+console.log('— ③e row B-1202: the live view and Take over follow the tab the agent works in (a `window new` tab), never a dead first tab');
+{
+  const SP = require('../src/browser-stream.js');
+  const A1 = T(1), A2 = T(2), A3 = T(3);
+  const fv = (o) => SP.followVerdict(o);
+  const v1 = fv({ agentTab: A2, fresh: true, active: A1 }), v2 = fv({ agentTab: A1, fresh: true, active: A1 }), v3 = fv({ agentTab: A2, fresh: true, active: A1, takeover: true, personTab: A3 });
+  const v4 = fv({ agentTab: A2, fresh: false, active: A1 }), v5 = fv({ agentTab: A2, fresh: true, active: null }), v6 = fv({ agentTab: A2, fresh: true, active: A1, moving: true }), v7 = fv({ agentTab: A2, fresh: true, active: A1, takeover: true, personTab: null });
+  ok(v1.act === 'move' && v1.consumed === true && v2.act === 'none' && v2.consumed === true && v3.act === 'none' && v3.consumed === true && v4.act === 'none' && v4.consumed === false && v5.act === 'wait' && v5.consumed === false && v6.act === 'wait' && v6.consumed === false && v7.act === 'move',
+    '③e PURE followVerdict: the stream names another tab than the CLI reported ⇒ move, judged once; they agree ⇒ nothing sent; a person drives having pressed a chip ⇒ that choice stands; no fresh report ⇒ nothing; the stream not named yet / a move in flight ⇒ wait; a takeover with no chip pressed moves with the agent', { v1, v2, v3, v4, v5, v6, v7 });
+  const tv = (o) => SP.takeoverTabVerdict(o), hung = { state: 'unresponsive', targetId: A1 };
+  const t1 = tv({ active: A1, bg: hung, agentTab: A2 }), t2 = tv({ active: A1, bg: hung, agentTab: null }), t3 = tv({ active: A1, bg: { ...hung, polled: true }, agentTab: null }), t4 = tv({ active: A1, bg: null, agentTab: A2 }), t5 = tv({ active: A1, bg: { state: 'hidden', targetId: A1 }, agentTab: null });
+  ok(t1.ok === false && t1.code === 'tab_moving' && t1.follow === true && t2.ok === false && t2.code === 'tab_unresponsive' && t3.ok === true && t4.ok === true && t5.ok === true,
+    '③e PURE takeoverTabVerdict: a takeover on a tab that does not answer while the agent\'s live tab stands ⇒ the view moves there first (tab_moving); with none ⇒ refused by name (tab_unresponsive); a hung tab HIDDEN in its window keeps the S2/S3 road; a tab that answers ⇒ ok', { t1, t2, t3, t4, t5 });
+  const pg = (id, url) => ({ id, type: 'page', url, webSocketDebuggerUrl: `ws://127.0.0.1:9/devtools/page/${id}` });
+  const lst = [pg(A1, 'about:blank'), pg(A2, 'https://signin.example/')];
+  const pk1 = SP.pickViewportTarget(lst, { activeUrl: 'about:blank', targetId: A2 }), pk2 = SP.pickViewportTarget(lst, { activeUrl: '', avoid: [A1] }), pk3 = SP.pickViewportTarget(lst, { activeUrl: '' }), pk4 = SP.pickViewportTarget([pg(A1, 'about:blank')], { avoid: [A1] });
+  ok(pk1.id === A2 && pk2.id === A2 && pk3.id === A1 && pk4.id === A1, '③e PURE pickViewportTarget (the side reads): by the stream\'s own id first; with no id, a tab known not to answer is never the pick while another page stands (and is when it is the only one)', { pk1: pk1.id, pk2: pk2.id, pk3: pk3.id, pk4: pk4.id });
+
+  const { WebSocket, WebSocketServer } = require('ws');
+  const tabsRec = (active) => JSON.stringify({ type: 'tabs', tabs: [{ tabId: 't1', targetId: A1, title: 'blank', url: 'about:blank', active: active === A1 }, { tabId: 't2', targetId: A2, title: 'Sign in', url: 'https://signin.example/', active: active === A2 }] });
+  const bridgeRun = async (Bmod, steps) => {
+    const follows = [], acts = []; let upWs = null;
+    const fk = {
+      setFor: () => ({ attachments: [{ profileId: 'bp-0000c0f1', alias: 'work', isDefault: true, label: 'Work' }], handles: ['work'], defaultId: 'bp-0000c0f1', children: [] }),
+      list: () => ({ profiles: [{ id: 'bp-0000c0f1', label: 'Work' }] }),
+      streamPortFor: async () => ({ ok: true, port: upPort }), inputStateFor: () => ({ input: 'agent' }),
+      tabOwnersFor: async () => ({ ok: true, owners: { [A1]: 'agent', [A2]: 'agent' }, mediated: false, adoptable: false }),
+      agentTabFollow: async ({ targetId }) => { follows.push(targetId); setTimeout(() => { if (upWs) upWs.send(tabsRec(targetId)); }, 30); return { ok: true, targetId }; },
+      userTabAct: async (x) => { acts.push(x.targetId); return { ok: true, act: x.act, targetId: x.targetId, switchedTo: x.targetId }; },
+      takeover: ({ viewerId }) => ({ ok: true, state: { input: 'user', takenAt: Date.now(), takenBy: { viewerId, at: Date.now() } } }),
+    };
+    const upWss = new WebSocketServer({ port: 0, host: '127.0.0.1' }); await new Promise((r) => upWss.on('listening', r));
+    const upPort = upWss.address().port;
+    upWss.on('connection', (ws) => { upWs = ws; ws.send(JSON.stringify({ type: 'status', connected: true })); ws.send(tabsRec(A1)); });
+    const activeS = new Map([['sess-a', { _browserKey: KA, webuiId: 'sess-a' }]]);
+    const br = Bmod.create({ keeper: fk, activeSessions: activeS, requestAuthed: () => true, log: quiet });
+    const hs = http.createServer(); servers.push(hs); hs.on('upgrade', (req, sock, head) => br.handleUpgrade(req, sock, head));
+    await new Promise((r) => hs.listen(0, '127.0.0.1', r));
+    const ws = new WebSocket(`ws://127.0.0.1:${hs.address().port}/api/browser/stream?session=sess-a`); const got = [];
+    ws.on('message', (d) => { try { got.push(JSON.parse(String(d))); } catch { /* binary */ } });
+    await new Promise((r, e) => { ws.on('open', r); ws.on('error', e); });
+    await until(() => got.some((m) => m.type === 'tabs') && [...br._relays.values()].some((r) => String(r.activeTarget || '').toUpperCase() === A1), 3000);
+    const relayOf = () => [...br._relays.values()][0] || null;
+    const note = (tid) => br.noteAgentTab({ sessionId: 'sess-a', browserKey: KA, profileId: 'bp-0000c0f1', targetId: tid });
+    const out = await steps({ br, ws, got, follows, acts, relayOf, note, up: () => upWs });
+    ws.close(); br.shutdown?.(); upWss.close();
+    return out;
+  };
+  const frameRec = (data) => JSON.stringify({ type: 'frame', data, metadata: { deviceWidth: 10, deviceHeight: 10 } });
+  const followScene = async ({ br, ws, got, follows, relayOf, note, up }) => {
+    const nAgree = note(A1); await sleep(150);
+    const agreeFollows = follows.length;
+    note(A2); // the agent's `window new`: the CLI reports tab 2 while the stream still names tab 1 active
+    up().send(frameRec('T0xE')); // a frame of the OLD tab while the move lands
+    const said = await until(() => got.some((m) => m.type === 'agent-tab-followed'), 3000);
+    await until(() => String((relayOf() || {}).activeTarget || '').toUpperCase() === A2, 2000);
+    up().send(frameRec('TkVX')); // the new tab's first frame
+    await sleep(300);
+    const frames = got.filter((m) => m.type === 'frame').map((m) => m.data);
+    ws.send(JSON.stringify({ type: 'takeover' }));
+    await until(() => got.some((m) => m.type === 'mode-ack' || m.type === 'refused'), 2000);
+    const r = relayOf();
+    return { nAgree, agreeFollows, follows: [...follows], said: !!said, rec: got.find((m) => m.type === 'agent-tab-followed') || null, frames, anchor: r && r.anchor ? r.anchor.target : null };
+  };
+  const B0 = require('../src/server/browser-stream.js');
+  const f = await bridgeRun(B0, followScene);
+  ok(f.nAgree === 1 && f.agreeFollows === 0, '③e the REAL bridge: the CLI reports the tab the stream already names — nothing is sent (no move asked)', f);
+  ok(J(f.follows) === J([A2]) && f.said === true && !!f.rec && f.rec.from === A1 && f.rec.to === A2,
+    '③e the REAL bridge: the agent\'s `window new` tab reported while the stream names its first tab ⇒ the session is moved ONCE by its own tab verb (the keeper\'s agentTabFollow) and the view says it in one record (agent-tab-followed)', f);
+  ok(!f.frames.includes('T0xE') && f.frames.includes('TkVX'), '③e the first frame after the move is the NEW tab\'s — the old tab\'s frame that came while the move landed is held, never handed as now', f.frames);
+  ok(String(f.anchor || '').toUpperCase() === A2, '③e Take over after the move anchors on the agent\'s tab (the person drives the page that needs them)', f.anchor);
+  // a PERSON's chip choice while driving stands: no move while the browser is not given back
+  const personScene = async ({ ws, got, follows, acts, relayOf, note }) => {
+    ws.send(JSON.stringify({ type: 'takeover' }));
+    await until(() => got.some((m) => m.type === 'mode-ack' || m.type === 'refused'), 2000);
+    ws.send(JSON.stringify({ type: 'tab-act', act: 'switch', targetId: A1, rid: 31 }));
+    await until(() => got.some((m) => m.type === 'tab-ack' && m.rid === 31), 2000);
+    note(A2); await sleep(250);
+    return { follows: [...follows], acts: [...acts], personTab: (relayOf() || {}).personTab || null };
+  };
+  const pc = await bridgeRun(B0, personScene);
+  ok(pc.follows.length === 0 && J(pc.acts) === J([A1]) && pc.personTab === A1, '③e a person who drives and pressed a tab chip keeps that tab: the agent\'s reported tab moves nothing until the browser is given back', pc);
+  // a DEAD tab is never handed to a person to drive (the hung check's verdict planted on the relay)
+  const deadScene = (withAgentTab) => async ({ ws, got, follows, relayOf }) => {
+    const r = relayOf(); r.bg = { ...r.bg, state: 'unresponsive', targetId: A1, polled: false }; if (withAgentTab) { r.agentTab = A2; r.agentTabFresh = false; }
+    ws.send(JSON.stringify({ type: 'takeover' }));
+    await until(() => got.some((m) => m.type === 'refused' || m.type === 'mode-ack'), 2000);
+    await sleep(150);
+    const ref = got.find((m) => m.type === 'refused') || null;
+    return { code: ref ? ref.code : null, follows: [...follows] };
+  };
+  const dm = await bridgeRun(B0, deadScene(true)), dn = await bridgeRun(B0, deadScene(false));
+  ok(dm.code === 'tab_moving' && J(dm.follows) === J([A2]) && dn.code === 'tab_unresponsive' && dn.follows.length === 0,
+    '③e a takeover asked on the agent\'s tab that does not answer: with the agent\'s live tab standing the view moves there first and the press is refused by name (tab_moving); with none, refused by name (tab_unresponsive) — never a dead tab handed to drive', { dm, dn });
+  // RED: today's bridge — the follow cut out of a copy (both of its calls, each found once)
+  const bsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8');
+  const cut1 = "      judgeFollow(r, 'the CLI reported the agent\\'s tab');\n", cut2 = "      judgeFollow(relay, 'the stream named its tab');\n";
+  const Bred = M.load('src/server/browser-stream.js', editAnchor(editAnchor(bsrc, cut1, '', 'src/server/browser-stream.js'), cut2, '', 'src/server/browser-stream.js'), 'b1202-no-follow');
+  const fr = await bridgeRun(Bred, followScene);
+  ok(fr.follows.length === 0 && fr.said === false && fr.frames.includes('T0xE') && String(fr.anchor || '').toUpperCase() === A1,
+    '③e RED (today\'s bridge: no follow): the view stays on the dead first tab, its frame handed as now, and Take over anchors there', fr);
+}
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 5, label: '① ' })) ok(verdictOf(r.pass), r.name, r.detail);
 console.log(`\n${fail ? '✗' : '✓'} test-browser-tabs: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

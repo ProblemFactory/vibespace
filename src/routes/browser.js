@@ -2185,6 +2185,11 @@ router.post('/api/agent/browser/audit', async (req, res) => {
     if (profileId && tabObj && (tabObj.switched || tabObj.new) && tabTid && ctx.dialogs && typeof ctx.dialogs.noteActiveTab === 'function') {
       try { const t0 = dialogTargetFor(k, f, profileId); if (t0.ok) ctx.dialogs.noteActiveTab(t0, tabTid); } catch { /* optional */ }
     }
+    // row B-1202 (主开发 r7635): the tab the CLI reports (`tab new`, `tab <id>`, `window new`) is the conversation's tab — the live view's
+    // bridge is told; it moves the session there by the session's own `tab <id>` only where the daemon's stream names another tab active
+    if (profileId && tabObj && (tabObj.switched || tabObj.new) && tabTid && typeof ctx.agentTab === 'function') {
+      try { ctx.agentTab({ sessionId: f.sessionId, browserKey: f.browserKey, profileId, targetId: tabTid }); } catch { /* optional */ }
+    }
     // int347: `daemonSaw` = the dialog type the verb's own daemon printed (its «… dialog is blocking the page» line) — awaited on the watch
     const saw = req.body?.daemonSaw && typeof req.body.daemonSaw === 'object' && typeof req.body.daemonSaw.type === 'string' ? { type: req.body.daemonSaw.type.slice(0, 24) } : null;
     const dlg = profileId ? await dialogAnswerFor(k, f, profileId, { arm: false, outcome: req.body?.dialog ? 'held-by-dialog' : req.body?.loop ? 'loop' : req.body?.timedOut ? 'timeout' : 'ok', ended: true, bind: tabAck, saw }) : (endVerb(f), {}); // lane site-reset: a verb cut at a navigation loop is not a timeout (the loop explains it)
