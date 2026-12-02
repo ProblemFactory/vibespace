@@ -699,7 +699,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   };
   const re1 = await reEnableScene(ENG, 'own');
   ok(re1.calls === 1 && re1.queued === 0, 'r7503 (3): the RE-ENABLE itself kicks the worker — the account\'s kept queue is fetched with no new message', re1);
-  const re2 = await reEnableScene(copyOf([["    autoKick,   // B-5ab4 unit 2 (r7503 (3)): the auth module's re-enable kicks the fetch by itself (the account's kept queue goes on at once)\n", '']], 'no kick at the re-enable'), 'red');
+  const re2 = await reEnableScene(copyOf([["    autoKick,   // B-5ab4 unit 2 (r7503 (3)): the auth module's re-enable kicks the fetch by itself (the account's kept queue goes on at once)\n", "    autoKick: () => {},   // the red: the re-enable kicks nothing (the context row keeps its field)\n"]], 'no kick at the re-enable'), 'red');
   ok(re2.calls === 0 && re2.queued === 1, 'RED (this tip): a re-enabled account with no new message keeps its queue idle', re2);
   // r7503 (4) — «DISABLED» BETWEEN A PICK AND ITS FETCH IS NOT A TRY: the worker's read of the file's record is held, the account switched
   // off meanwhile; the door answers «disabled» — the file goes back to its queue, no failure counted
