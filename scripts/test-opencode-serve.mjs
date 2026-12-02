@@ -444,11 +444,30 @@ async function takenGap(tries) {
   loc.stop();
   return { healthy, source: st.source, lastError: st.lastError, ...scene, said: said.join('').trim() };
 }
+// THE PREMISE IS FORMED OR THE SCENE LEAVES BY NAME (主开发 r7478 — test-opencode-serve@UTC red once in run 16b8080f2-20261202043025-both:
+// «(the holder could not take port 41781: EADDRINUSE)» — another process took the port before the holder): a scene whose holder lost
+// the race is formed again on a fresh port, at most four tries, each said; one never formed is a NAMED skip the gate counts — never
+// a red on a lost race, never a pass
+async function formedGap(tries, run = takenGap) {   // `run`: the scene (a seam for the control below)
+  const lost = [];
+  for (let i = 1; i <= 4; i++) { const r = await run(tries); if (r.held) return { ...r, attempts: i, lost }; lost.push(r.said); }
+  return { unformed: true, attempts: 4, lost };
+}
+const unformedSkip = (what, r) => console.log(`  – ④b ${what} SKIPPED: its premise did not form in ${r.attempts} tries — the holder lost every port race (${r.lost.join(' · ').slice(0, 300)})`);
 {
-  const gap = await takenGap(null);
-  ok('a port taken in the gap (held by the spawn, placed): the stand-in listens again, SAYS SO, and the locator adopts it healthy', gateOf(gap.held) && gateOf(gap.released) && gateOf(gap.healthy) && gap.source === 'spawned' && verdictOf(/port \d+ is taken \(EADDRINUSE\) — listening again in 100 ms \(try 2 of 50\)/.test(gap.said)), gap);
-  const red = await takenGap(1);
-  ok('RED (today\'s stand-in, one try): the same placed stall ends the serve — the locator adopts nothing, the exit and its cause said', gateOf(red.held) && !red.healthy && gateOf(/exited \(code 1\)/.test(String(red.lastError))) && verdictOf(/listen on port \d+ failed \(EADDRINUSE\) after 1 of 1 tries/.test(red.said)), red);
+  const gap = await formedGap(null);
+  if (gap.unformed) unformedSkip('a port taken in the gap (held by the spawn, placed)', gap);
+  else ok(`a port taken in the gap (held by the spawn, placed; formed at try ${gap.attempts}): the stand-in listens again, SAYS SO, and the locator adopts it healthy`, gateOf(gap.held) && gateOf(gap.released) && gateOf(gap.healthy) && gap.source === 'spawned' && verdictOf(/port \d+ is taken \(EADDRINUSE\) — listening again in 100 ms \(try 2 of 50\)/.test(gap.said)), gap);
+  const red = await formedGap(1);
+  if (red.unformed) unformedSkip('its RED (today\'s stand-in, one try)', red);
+  else ok(`RED (today's stand-in, one try; formed at try ${red.attempts}): the same placed stall ends the serve — the locator adopts nothing, the exit and its cause said`, gateOf(red.held) && !red.healthy && gateOf(/exited \(code 1\)/.test(String(red.lastError))) && verdictOf(/listen on port \d+ failed \(EADDRINUSE\) after 1 of 1 tries/.test(red.said)), red);
+  // CONTROL (r7478): the loop itself, over a scene whose holder LOSES every race and one that wins at its second try — unformed is said by
+  // name with the holder's own error (never judged, never a red); a scene formed late is judged as formed
+  const lose = async () => ({ held: false, said: '(the holder could not take port 4242: EADDRINUSE)' });
+  let k = 0; const lateWin = async () => (++k < 2 ? lose() : { held: true, said: '' });
+  const never = await formedGap(null, lose), late = await formedGap(null, lateWin);
+  ok(`CONTROL: a scene whose holder loses every port race is UNFORMED after ${never.attempts} tries, each loss said (${never.lost.length}); one that wins at its second try is formed at try ${late.attempts}`,
+    never.unformed === true && never.attempts === 4 && never.lost.length === 4 && never.lost.every((l) => /could not take port \d+: EADDRINUSE/.test(l)) && !late.unformed && late.attempts === 2 && late.lost.length === 1, { never, late });
 }
 
 console.log('— ⑤ serve-backed reader + the harness store contract');
