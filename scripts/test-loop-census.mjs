@@ -481,7 +481,15 @@ try {
     const wf = M.write('src/server/sync-fs-witness-worker.js', w, name);
     return M.write('src/server/sync-fs-witness.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/sync-fs-witness.js'), 'utf8'), "path.join(__dirname, 'sync-fs-witness-worker.js')", JSON.stringify(wf), 'busy-worker-copy'), name);
   };
-  const busy = async (tree) => {
+  // 主开发 r7668 (the kit's first try red in the UTC zone, run 455880797-20261202122712-both: MUTANT (1)'s premise did not form — the
+  // second take held 5 asks against the carried 5 halvings, an equal largest ask 0.147 ms). WHAT DECIDED THE SECOND TAKE's ASKS WAS THE
+  // CLOCK: an ask in flight at the first take answers into the NEXT hour (src/server/sync-fs-witness-worker.js takeCensus: «its own ask
+  // in flight closes whole»), and the take's reset puts the census back at its 20 ms rate, so a tick in the two takes' round trip that
+  // found the main thread on the CPU asked; that one answer moves the halving mark into the second hour (its ask its own largest).
+  // NOW A FACT THE LEG MAKES: the second hour asks NOTHING by the product's own gate — the sampling setting turned off (wire: the flag
+  // every census tick reads first, each tick counted «paused») before the first take, on again after the second; and the leg READS that
+  // fact: the second hour's own asks are 0 (the control's asks; the mutant's asks beyond the busy hour's, which it keeps)
+  const busy = async (tree, forget) => {
     const had = Object.getOwnPropertyDescriptor(globalThis, HK);
     let w = null;
     try {
@@ -492,18 +500,22 @@ try {
         await sleep(60);   // the census ticking
         B.burn(200);       // the loop held 200 ms (under the hold's bar): the census asks at its ticks, each answered inside the burn
         await sleep(60);   // the last answer read
+        w.wire({ samplingOn: () => false });   // r7668: the second hour asks nothing (the product's own gate)
         b1 = await take(w); b2 = await take(w);
-        if (b1 && b2 && b1.asks >= 2 && b1.halved) break;
+        w.wire({ samplingOn: () => true });
+        if (b1 && b2 && b1.asks >= 2 && b1.halved && ownAsks2(b1, b2, forget) === 0) break;
       }
-      return { b1, b2, planted: !!(b1 && b2 && b1.asks >= 2 && b1.halved) };
+      return { b1, b2, own2: b1 && b2 ? ownAsks2(b1, b2, forget) : null, planted: !!(b1 && b2 && b1.asks >= 2 && b1.halved && ownAsks2(b1, b2, forget) === 0) };
     } finally { try { if (had) Object.defineProperty(globalThis, HK, had); else delete globalThis[HK]; } catch { } if (w) w.stop(); }
   };
-  const shown = (x) => x && x.b2 && { b1: { asks: x.b1.asks, halved: x.b1.halved }, b2: { asks: x.b2.asks, halved: x.b2.halved, askMaxMs: x.b2.askMaxMs, families: x.b2.families, notSampled: x.b2.ticks.notSampled } };
-  const ctl = await busy(treeOf('busy-control', false));
-  if (!ctl.planted) noFact('the busy hour (the control): two asks and a halved mark', shown(ctl));
+  /** the second hour's OWN asks — the control's asks; the mutant's asks beyond the busy hour's, which its reset keeps */
+  function ownAsks2(b1, b2, forget) { return forget ? b2.asks - b1.asks : b2.asks; }
+  const shown = (x) => x && x.b2 && { own2: x.own2, b1: { asks: x.b1.asks, halved: x.b1.halved }, b2: { asks: x.b2.asks, halved: x.b2.halved, askMaxMs: x.b2.askMaxMs, families: x.b2.families, notSampled: x.b2.ticks.notSampled } };
+  const ctl = await busy(treeOf('busy-control', false), false);
+  if (!ctl.planted) noFact('the busy hour (the control): two asks and a halved mark, then a second hour of no ask of its own', shown(ctl));
   else ok(ctl.b2.fromM === ctl.b1.toM && gateOf(ownHalved(ctl.b2)) && verdictOf(ownAsks(ctl.b2)), `(e) r6044 CONTROL — a BUSY hour (${ctl.b1.asks} asks, its rate halved ${ctl.b1.halved.times} time(s)), then the next take: its own from zero — ${ctl.b2.asks} asks, halved ${ctl.b2.halved ? ctl.b2.halved.times : 'never'} (both clauses green)`, shown(ctl));
-  const mut = await busy(treeOf('busy-mutant', true));
-  if (!mut.planted) noFact('the busy hour (the mutant): two asks and a halved mark', shown(mut));
+  const mut = await busy(treeOf('busy-mutant', true), true);
+  if (!mut.planted) noFact('the busy hour (the mutant): two asks and a halved mark, then a second hour of no ask of its own', shown(mut));
   else {
     ok(!ownHalved(mut.b2), `(e) r6044 MUTANT (1) — a reset that forgets the halved mark: the next take carries the busy hour's («halved ${mut.b2.halved && mut.b2.halved.times} time(s), its ask ${mut.b2.halved && mut.b2.halved.askMs.toFixed(2)} ms» against its own largest ${mut.b2.askMaxMs.toFixed(2)} ms) — RED by (1)'s clause`, shown(mut));
     ok(!ownAsks(mut.b2), `(e) r6044 MUTANT (3) — a reset that forgets the asks: the next take carries ${mut.b2.asks} asks against the ticks they booked — RED by (3)'s clause`, shown(mut));
