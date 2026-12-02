@@ -1430,7 +1430,9 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   // row B-1202 (主开发 r7650 (5)): the address beside a picture is THAT picture's tab's — while a person watches another tab, the watched
   // tab's own address (off the stream's tabs record); with none known yet, the agent's, plainly marked as the agent's
   const shownUrl = () => shownAddress({ watch: st.watch, tabs: st.tabs, agentUrl: st.url }).url;
-  const renderUrl = () => { const a = shownAddress({ watch: st.watch, tabs: st.tabs, agentUrl: st.url }); urlEl.textContent = a.marked ? t('The agent’s tab: {url}', { url: a.url }) : a.url; urlEl.title = urlEl.textContent; openBtn.disabled = !a.url; if (H && document.activeElement !== addrInput && addrInput.value !== (st.url || '')) addrInput.value = st.url && st.url !== 'about:blank' ? st.url : ''; };
+  // r7948: the address beside a picture, as said on EVERY surface — the agent's own, while a watched tab's is not known, marked so
+  const shownLabel = () => { const a = shownAddress({ watch: st.watch, tabs: st.tabs, agentUrl: st.url }); return !a.url ? '' : a.marked ? t('The agent’s tab: {url}', { url: a.url }) : a.url; };
+  const renderUrl = () => { const a = shownAddress({ watch: st.watch, tabs: st.tabs, agentUrl: st.url }); urlEl.textContent = shownLabel(); urlEl.title = urlEl.textContent; openBtn.disabled = !a.url; if (H && document.activeElement !== addrInput && addrInput.value !== (st.url || '')) addrInput.value = st.url && st.url !== 'about:blank' ? st.url : ''; };
   // lane browser-tabs-by-window (the owner, 2026-10-08): the holders' windows in this client's words (the sidebar's name
   // first, as the tab row's names) — the row and the pane group by the SAME facts
   const tabLeasesNow = () => (st.tabLeases || []).map((l) => ({ windowId: l.windowId, holder: { word: l.word, name: (l.sessionId ? nameOfSession(String(l.sessionId)) : '') || l.name || '' } }));
@@ -2255,7 +2257,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       else if (key === 'continue') rows.push({ label: contBtn.textContent, title: contBtn.title, action: () => contBtn.onclick() }); // lane browser-resume B: the between-turns hand-back, folded
       else if (key === 'quit') rows.push({ label: quitBtn.textContent, title: quitBtn.title, action: () => quitBtn.onclick() }); // BROWSE YOURSELF: "Quit the whole browser", folded on a narrow bar (Close never folds)
       else if (key === 'bind') rows.push({ label: bindLabel(), title: bindTitle(), action: () => toggleBind() });
-      else if (key === 'url') rows.push({ label: shownUrl() ? (shownUrl().length > 90 ? shownUrl().slice(0, 89) + '…' : shownUrl()) : t('Open this URL in a web view'), title: t('Open this URL in a web view'), disabled: !shownUrl(), action: () => openBtn.onclick() });
+      else if (key === 'url') rows.push({ label: shownLabel() ? (shownLabel().length > 90 ? shownLabel().slice(0, 89) + '…' : shownLabel()) : t('Open this URL in a web view'), title: t('Open this URL in a web view'), disabled: !shownUrl(), action: () => openBtn.onclick() });
       else if (key === 'open') { if (!out.includes('url')) rows.push({ label: t('Open this URL in a web view'), disabled: !shownUrl(), action: () => openBtn.onclick() }); }
       else if (key === 'viewers') rows.push({ caption: viewersEl.textContent, title: viewersEl.title });
       else if (key === 'rec') rows.push({ label: recEl.textContent, title: recEl.title, action: () => recEl.onclick() });
@@ -2570,13 +2572,15 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       // P5 (§4.5 / D35): the recorder's entry for THIS pane, pushed by the bridge to every viewer (never the bytes)
       case 'trace': if (m.entry && timeline.push(m.entry)) renderTraceBtn(); break;
       case 'agent-tab-followed': showToast(t('The view moved to the tab the agent works in'), { duration: 4000 }); break; // row B-1202 (2): the hub's move, said in one sentence
+      // M2 (r7948): a move that failed is said in one sentence, its reason in plain words (the next press is judged by what stands)
+      case 'agent-tab-follow-failed': showToast(t('The view could not move to the tab the agent works in: {why}', { why: m.code === 'no_such_tab' ? t('that tab is gone') : m.code === 'not_your_tab' ? t('that tab is not the agent’s') : m.code === 'browser_stopped' ? t('its browser is not running on this machine') : t('the browser did not answer') }), { type: 'warn', duration: 6000 }); break;
       case 'refused':
         if (m.code === 'held') showToast(t('Another viewer holds the controls'), { type: 'warn' });
         else if (m.code === 'browser_restarting') showToast(t('The browser is restarting — take over again in a few seconds, when it is back'), { type: 'warn' }); // verify r2 (H2)
         else if (m.code === 'size_pinned') showToast(t('The picture size is pinned at {w}×{h} — change it from the window menu', { w: Number(m.width) || 0, h: Number(m.height) || 0 }), { type: 'warn' }); // lane launch-picture-size: "Fit here" refused by name
         else if (m.code === 'wake_count_changed') { st.wakes = Number.isInteger(m.wakes) ? m.wakes : st.wakes; renderMode(); showToast(t('Hand back now wakes {n} conversation(s) — nothing was handed back; press it again to confirm', { n: Number(m.wakes) || 0 }), { type: 'warn' }); }
         else if (m.code === 'tab_moving') showToast(t('This tab does not answer — the view is moving to the tab the agent works in; take over again in a moment'), { type: 'warn' }); // row B-1202 (3): a dead tab is never handed to a person to drive
-        else if (m.code === 'tab_unresponsive') showToast(t('The agent’s tab does not answer and it has no other live tab — there is nothing to take over until it answers'), { type: 'warn' });
+        else if (m.code === 'tab_unresponsive') showToast(t('The agent’s tab does not answer — there is nothing to take over until it answers'), { type: 'warn' });
         else if (m.code !== 'watch-mode') showToast(String(m.error || m.code || 'refused'), { type: 'warn' });
         break;
       default: break;

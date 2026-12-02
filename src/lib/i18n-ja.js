@@ -17231,6 +17231,11 @@ export default {
   "Nothing was started — check again.": "何も開始されていません — もう一度確認してください。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
   "The view moved to the tab the agent works in": "表示をエージェントが作業中のタブに移しました",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
   "This tab does not answer — the view is moving to the tab the agent works in; take over again in a moment": "このタブは応答しません — 表示をエージェントが作業中のタブに移しています。少し後でもう一度操作を引き継いでください",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
-  "The agent’s tab does not answer and it has no other live tab — there is nothing to take over until it answers": "エージェントのタブが応答せず、ほかに使えるタブもありません — 応答するまで操作を引き継げません",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
+  "The agent’s tab does not answer — there is nothing to take over until it answers": "エージェントのタブが応答しません — 応答するまで操作を引き継げません",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
   "The agent’s tab: {url}": "エージェントのタブ：{url}",   // row B-1202 (lane bl-tests-chrome, 主开发 r7650 (5)): the address beside a watched picture, the agent's marked as such
+  "The view could not move to the tab the agent works in: {why}": "エージェントが作業中のタブに表示を移せませんでした：{why}",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "that tab is gone": "そのタブはもうありません",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "that tab is not the agent’s": "そのタブはエージェントのものではありません",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "its browser is not running on this machine": "そのブラウザーはこのマシンで動いていません",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "the browser did not answer": "ブラウザーが応答しませんでした",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
 };

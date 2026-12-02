@@ -5392,24 +5392,48 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  daemon's stream names another tab active than the one the CLI reported, and never while a person drives a takeover having pressed
    *  a tab chip (the bridge judges that first). A tab the session does not list is never switched to. → {ok: true, targetId} |
    *  {ok: false, code, error} — never throws (the bridge says a failure in its journal and leaves the view as it is). */
-  async function agentTabFollow({ target, targetId } = {}) {
+  /** row B-1202 M2 (r7948): THE ROAD OF A FOLLOW, synchronous — can the hub move this conversation's session at all (a conversation's
+   *  own session, a live browser on this machine, not a mediated one)? The follow below and the bridge's takeover verdict («moving» is
+   *  said only where a move can come) read this one verdict. → {ok, bk, eph, p, rec} | {ok:false, code, error}; never throws. */
+  function followRoadOf(target) {
     try {
       ensureLoaded();
-      const id = String(targetId || '').toUpperCase();
-      if (!TBS.TARGET_ID_RE.test(id)) return { ok: false, code: 'bad-request', error: 'a CDP target id is needed' };
       if (!target || !target.kind || target.kind === 'human') return { ok: false, code: 'not_a_conversation', error: 'only a conversation\'s own session follows its agent\'s tab' };
       const bk = target.kind === 'child' ? String(target.handle || '') : (target.kind === 'ephemeral' ? String(target.ns || target.sessionName || '').replace(/^vs-/, '') : String(target.sessionName || '').replace(/^vs-/, ''));
       const eph = target.kind === 'ephemeral' || target.kind === 'child';
       const e = eph ? ephemeralFor(bk) : null;
       const p = eph ? (e ? profile(e.profileId) : null) : profile(target.profileId);
       const rec = p ? reg.browsers[p.id] : null;
-      if (!p || !B.isLiveBrowser(rec) || !isLocalRec(rec)) return { ok: false, code: 'browser_stopped', error: 'this browser is not running' };
-      if (!eph && isMediated(p)) return { ok: false, code: 'mediated', error: 'a mediated browser\'s tabs are its lease\'s' };
+      if (!eph && p && isMediated(p)) return { ok: false, code: 'mediated', error: 'a mediated browser\'s tabs are its lease\'s' }; // running or not: never this road's
+      if (!p || !B.isLiveBrowser(rec) || !isLocalRec(rec)) return { ok: false, code: 'browser_stopped', error: 'this browser is not running on this machine' };
+      return { ok: true, bk, eph, p, rec };
+    } catch (err) { return { ok: false, code: 'failed', error: String((err && err.message) || err) }; }
+  }
+  async function agentTabFollow({ target, targetId, stillWanted = null } = {}) {
+    try {
+      ensureLoaded();
+      const id = String(targetId || '').toUpperCase();
+      if (!TBS.TARGET_ID_RE.test(id)) return { ok: false, code: 'bad-request', error: 'a CDP target id is needed' };
+      const road = followRoadOf(target);
+      if (!road.ok) return { ok: false, code: road.code, error: road.error };
+      const { bk, eph, p } = road;
       const opts = eph ? { extraEnv: pairsEnv(pairsOf(p.id) || []) } : await leaseCliOpts(p.id, bk), ns = eph ? null : nsOf(p.id);
       if (!opts) return { ok: false, code: 'browser_no_cdp', error: noCdpError(p) };
       const rows = await tabListUnder(ns, opts);
       if (!rows) return { ok: false, code: 'tabs_unreadable', error: TBS.tabRefusalText('tabs_unreadable') };
       if (!tabRowOf(rows, id)) return { ok: false, code: 'no_such_tab', error: TBS.tabRefusalText('no_such_tab') };
+      // r7948: THE SAME FENCE AS THE AGENT's OWN SWITCH (agentTabAct): on a shared browser a tab that is not this conversation's (a
+      // person's own browsing, another holder's) is never moved to — the one ownership verdict, asked here too
+      if (!eph) {
+        const targets = await tabTargetsOf(rawCdpOf(p.id, opts));
+        const active = ((rows.find((x) => x.active) || {}).targetId) || null;
+        const owners = targets ? TBS.tabOwners({ targets, holders: tabHoldersOf(p.id, active ? { [bk]: String(active).toUpperCase() } : {}) }) : null;
+        if (!owners) return { ok: false, code: 'tabs_unreadable', error: TBS.tabRefusalText('tabs_unreadable') };
+        const av = TBS.agentTabVerdict({ act: 'switch', ref: id, targetId: id, own: TBS.ownSetOf(owners, bk), current: active ? String(active).toUpperCase() : null });
+        if (!av.ok) return { ok: false, code: av.code, error: av.error || TBS.tabRefusalText(av.code) };
+      }
+      // never fought (r7948): the bridge's last word before the session's own verb runs — a newer report, or the stream already there
+      if (typeof stillWanted === 'function' && !stillWanted()) return { ok: false, code: 'superseded', error: 'the agent switched its own tab meanwhile' };
       const pinTab = !eph && !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles); // the switch's own pin rule (userTabAct)
       const r = await rt.exec(ns, [...(pinTab ? ['--pin-tab'] : []), 'tab', id, '--json'], { ...opts, timeout: 30000 });
       if (execFailed(r)) return { ok: false, code: 'tab_failed', error: execWhy(r) };
@@ -10052,7 +10076,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     streamPortFor, // P2: the live view's port (attachment or ephemeral; MULTIVIEW: a helper's — a view never STARTS any of them: released / stopped / not-started are said)
     noteStreamClosed, // VERIFY r1 H2: the bridge's upstream closed on an ephemeral relay — judge the process now
     leaseCliOpts, // naive study 2: the ONE way a CLI call under a lease's session reaches the keeper's browser (CDP, never the directory)
-    agentTabAct, tabOwnersFor, userTabAct, agentTabFollow /* row B-1202 */, bootstrapTabRoot, currentTabOf, // lane browser-resume C (§3.9, ruling 3): the agent's own tab verbs, whose tab it is (the bridge's row), the user's ✕ / switch
+    agentTabAct, tabOwnersFor, userTabAct, agentTabFollow /* row B-1202 */, agentTabFollowable: ({ target } = {}) => { const r = followRoadOf(target); return r.ok ? { ok: true } : { ok: false, code: r.code }; } /* row B-1202 M2 */, bootstrapTabRoot, currentTabOf, // lane browser-resume C (§3.9, ruling 3): the agent's own tab verbs, whose tab it is (the bridge's row), the user's ✕ / switch
     ephemeralPairsFor: (browserKey) => { ensureLoaded(); const p = reg.profiles.find((x) => isEph(x) && x.owner.id === String(browserKey || '')); return p ? (pairsOf(p.id) || null) : null; }, // naive study 2 (finding 4): a sub-agent browser's OWN pairs — the recorder's tap on it
     viewportFor, // lane J: the page's own viewport (the live view's input space)
     tabVisibilityFor, captureTabFor, watchTabFor, // lane browser-windows (U3/U0b): a background tab is said and polled; a watched tab's frames

@@ -17232,6 +17232,11 @@ export default {
   "Nothing was started — check again.": "没有启动任何东西——请再查看一次。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
   "The view moved to the tab the agent works in": "画面已转到智能体正在使用的标签页",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
   "This tab does not answer — the view is moving to the tab the agent works in; take over again in a moment": "这个标签页没有响应——画面正在转到智能体正在使用的标签页；请稍后再接管",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
-  "The agent’s tab does not answer and it has no other live tab — there is nothing to take over until it answers": "智能体的标签页没有响应，也没有其他可用的标签页——在它响应之前无法接管",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
+  "The agent’s tab does not answer — there is nothing to take over until it answers": "智能体的标签页没有响应——在它响应之前无法接管",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
   "The agent’s tab: {url}": "智能体的标签页：{url}",   // row B-1202 (lane bl-tests-chrome, 主开发 r7650 (5)): the address beside a watched picture, the agent's marked as such
+  "The view could not move to the tab the agent works in: {why}": "视图无法移到智能体正在使用的标签页：{why}",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "that tab is gone": "那个标签页已经不在了",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "that tab is not the agent’s": "那个标签页不是智能体的",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "its browser is not running on this machine": "它的浏览器不在这台机器上运行",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "the browser did not answer": "浏览器没有应答",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
 };

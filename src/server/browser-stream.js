@@ -410,6 +410,9 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
   // given back). Said in the view in one sentence. The old tab's frames are held until the stream names the new one (bounded).
   const FOLLOW_HOLD_MS = 5000;
   const deadTabsOf = (relay) => (relay.bg && relay.bg.state === 'unresponsive' && relay.bg.targetId ? [String(relay.bg.targetId)] : []); // (6) the side reads' «avoid»
+  // M2 (r7948): can the hub move this session at all — the keeper's own road verdict (a mediated browser, a browser on another
+  // machine, a person's own browsing: no); a keeper with no such verdict is taken at its word (the move is tried and said if it fails)
+  const followableOf = (relay) => { if (!keeper || typeof keeper.agentTabFollowable !== 'function') return true; try { const r = keeper.agentTabFollowable({ target: relay.target }); return !!(r && r.ok); } catch { return false; } };
   const followHolds = (relay) => !!relay.followTo && String(relay.activeTarget || '').toUpperCase() !== relay.followTo && now() - relay.followAt < FOLLOW_HOLD_MS;
   function judgeFollow(relay, why) {
     if (relays.get(relay.key) !== relay || isHuman(relay) || !relay.agentTab || !relay.agentTabFresh) return;
@@ -418,12 +421,22 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (v.consumed) relay.agentTabFresh = false;
     if (v.act !== 'move') { if (v.consumed && cur !== want) log.log?.(`[browser-live] ${relay.key}: the agent's tab is ${want.slice(0, 8)}, the view stays on ${cur.slice(0, 8)} — ${v.why} (until the browser is given back)`); return; }
     if (!keeper || typeof keeper.agentTabFollow !== 'function') return;
+    // M2 (r7948): where the hub cannot move this session at all (a mediated browser, a browser on another machine) nothing is tried
+    // and nothing is promised (followableOf below also keeps «moving» out of a takeover's refusal)
+    if (!followableOf(relay)) { log.log?.(`[browser-live] ${relay.key}: the agent's tab is ${want.slice(0, 8)}, the view stays on ${cur.slice(0, 8)} — the hub cannot move this browser's session`); return; }
     relay.following = true; relay.followTo = want; relay.followAt = now();
     const anchorWas = relay.anchor;
     if (relay.anchor) relay.anchor = S.takeoverAnchor(want, now()); // a takeover with no chip pressed moves WITH the agent's tab (never «tab_switched»)
-    Promise.resolve().then(() => keeper.agentTabFollow({ target: relay.target, targetId: want })).catch((e) => ({ ok: false, error: String(e && e.message) })).then((r) => {
+    // never fought, at the last moment too (r7948): just before the session's own verb runs, the report is still the one wanted and the
+    // stream still names another tab — a move that would land after the agent's next own switch is dropped
+    const stillWanted = () => relays.get(relay.key) === relay && relay.agentTab === want && String(relay.activeTarget || '').toUpperCase() !== want;
+    Promise.resolve().then(() => keeper.agentTabFollow({ target: relay.target, targetId: want, stillWanted })).catch((e) => ({ ok: false, error: String(e && e.message) })).then((r) => {
       relay.following = false;
       if (relays.get(relay.key) !== relay) return;
+      if (r && !r.ok && r.code === 'superseded') { relay.followTo = null; if (relay.anchor && anchorWas) relay.anchor = anchorWas; log.log?.(`[browser-live] ${relay.key}: the move to ${want.slice(0, 8)} was dropped — the agent's own tab verb came first`); return; }
+      // M2 (r7948): A MOVE THAT FAILED IS SAID, and the reported tab is forgotten — the next press is judged by what stands (refused
+      // by name, or the hidden-hung road), never «moving» again for a move that cannot come
+      if (!r || !r.ok) { if (relay.agentTab === want) { relay.agentTab = null; relay.agentTabFresh = false; } for (const v of relay.viewers.values()) send(v.ws, { type: 'agent-tab-follow-failed', to: want, code: String((r && r.code) || 'failed') }); }
       if (!r || !r.ok) { relay.followTo = null; if (relay.anchor && anchorWas) relay.anchor = anchorWas; log.warn?.(`[browser-live] ${relay.key}: the view could not follow the agent's tab ${want.slice(0, 8)} (${(r && (r.code || r.error)) || 'no answer'}) — it stays on ${cur.slice(0, 8)}`); return; }
       log.log?.(`[browser-live] ${relay.key}: the view follows the agent's tab — the session moved from ${cur.slice(0, 8)} to ${want.slice(0, 8)} by its own tab verb (${why})`);
       for (const v of relay.viewers.values()) send(v.ws, { type: 'agent-tab-followed', from: cur, to: want });
@@ -607,7 +620,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
       inq: [], inflight: 0, fitClaim: null, copyWatch: null, lastCopy: null, copyArm: null, // copyArm: the holder's last copy GESTURE the bridge forwarded (verify: a copy leaves the server only on it — single-use)
       cmds: new Map(), // r6 A-F8: the last CMD_MEMORY `command` records by id (a confirmation's target = its paired command's params)
       acts: null, actSeq: 0, actTimer: null, // BROWSE YOURSELF: the user's input → ACTS on the taps (humanActStep's state, the synthetic ids, the burst flush)
-      bg: { state: null, targetId: null, since: 0, checkedAt: 0, busy: false, pollTimer: null, pollBusy: false }, bgTimer: null, lastBg: null, // lane browser-windows (U0b): the tab on show paints nothing (a background tab of its window) — said + polled
+      bg: { state: null, targetId: null, since: 0, checkedAt: 0, busy: false, pollTimer: null, pollBusy: false, polled: false }, bgTimer: null, lastBg: null, // lane browser-windows (U0b): the tab on show paints nothing (a background tab of its window) — said + polled
       lastOwners: null, ownersTimer: null, ownersBusy: false, ownersAgain: false, // lane browser-resume C: the tab row's `tab-owners` (judged by the keeper after a `tabs` record, debounced)
     };
     // P3: the keeper may already say somebody drives (an HTTP takeover, a
@@ -766,10 +779,10 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     }
     // row B-1202 (3): a DEAD tab is never handed to a person to drive. The tab on show that does not answer: while a live tab of the
     // agent stands (the tab the CLI reported), the view moves there first and the press is asked again; with none, refused by name
-    { const tv = S.takeoverTabVerdict({ active: relay.activeTarget, bg: relay.bg, agentTab: relay.agentTab });
+    { const tv = S.takeoverTabVerdict({ active: relay.activeTarget, bg: relay.bg, agentTab: relay.agentTab, canMove: followableOf(relay) });
       if (tv.follow) { relay.agentTabFresh = true; judgeFollow(relay, 'a takeover asked on a tab that does not answer'); }
       if (tv.code === 'tab_moving') return { ok: false, code: 'tab_moving', error: 'the agent\'s tab here does not answer — the view moves to the tab it works in; take over again in a moment' };
-      if (tv.code === 'tab_unresponsive') return { ok: false, code: 'tab_unresponsive', error: 'the agent\'s tab does not answer and it has no other live tab — there is nothing to take over until it answers' }; }
+      if (tv.code === 'tab_unresponsive') return { ok: false, code: 'tab_unresponsive', error: 'the agent\'s tab does not answer — there is nothing to take over until it answers' }; }
     if (keeper && typeof keeper.takeover === 'function') {
       const r = keeper.takeover({ browserKey: relay.browserKey, profileId: relay.target.profileId || null, viewerId: viewer.id, sessionId: relay.sessionId, holderAlive, viewerAlive });
       if (r.ok && !unsubInput) applyInputState(relay, r.state, 'takeover');
@@ -1438,6 +1451,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     const own = WIN.ownPictureVerdict({ id, lastFrameOf: relay.lastFrameOf });   // r178: the hub's last picture is THIS tab's (a view that does not drive shows it, or none)
     if (b.targetId !== id) b.shotOf = null;
     b.state = state; b.targetId = id; b.since = now();
+    b.polled = state === 'unresponsive' ? polled === true : false; // row B-1202 M1 (r7948): the verdict's fact lives in the relay's own record, written where it is judged
     if (b.pollTimer) { clearInterval(b.pollTimer); b.pollTimer = null; }
     if (state === 'unresponsive') {
       log.log?.(`[browser-live] ${relay.key}: the tab on show (${String(id).slice(0, 8)}) sends no picture and does not answer (${String(why).slice(0, 80)}) — a busy or hung page; said on the view, asked again every ${Math.max(5000, bgSilenceMs) / 1000} s`);
@@ -1459,7 +1473,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (b.state !== 'unresponsive' || !relay.lastBg) return;
     let was = null; try { was = JSON.parse(relay.lastBg); } catch { return; }
     if (!was || was.front === true) return;
-    b.shotOf = null;
+    b.shotOf = null; b.polled = false; // row B-1202 M1: brought to the front — no longer a hung tab hidden in its window
     relay.lastBg = JSON.stringify({ ...was, polled: false, front: true });
     log.log?.(`[browser-live] ${relay.key}: the hung tab ${String(b.targetId || '').slice(0, 8)} was brought to the front of its window — said in front (the window's picture again)`);
     broadcast(relay, relay.lastBg);
@@ -1470,7 +1484,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     const b = relay.bg;
     if (!b.state) return;
     const id = b.targetId;
-    b.state = null; b.targetId = null; b.checkedAt = 0; b.frameTimes = []; b.shotOf = null;
+    b.state = null; b.targetId = null; b.checkedAt = 0; b.frameTimes = []; b.shotOf = null; b.polled = false; // row B-1202 M1: cleared with the background
     if (b.pollTimer) { clearInterval(b.pollTimer); b.pollTimer = null; }
     relay.lastBg = null;
     log.log?.(`[browser-live] ${relay.key}: the tab ${String(id || '').slice(0, 8)} is no longer a silent background tab (${why})`);

@@ -175,6 +175,7 @@ const cardOps = (sid, id) => opsOf.get(sid).filter((o) => (o.op === 'create' && 
 const keeper = K.create({ dataDir: DATA, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(chrome.port) }), serverSetting: (k) => settings[k], liveKeys: () => new Set([...active.values()].map((s) => s._browserKey)), install: false, log: quiet, hostKnown: () => false, driveHoldMs: 200 }); // one driver at a time (owner ruling A): the claim lapses after 0.2 s quiet here, 90 s in the product
 const holdersOf = (profileId) => { const out = (keeper.list().leases || []).filter((l) => l && l.profileId === profileId && l.browserKey).map((l) => ({ browserKey: l.browserKey, sessionId: l.sessionId || null, ephemeral: !!l.ephemeral })); return out; };
 let worldQuietMs; // verify r1: one block shortens the watch's quiet rule (the product's 8 s) — every other row keeps it
+const agentTabSeen = []; // row B-1202 (r7948): what the route hands the live view's bridge (production: mounts-plugins-wiring → noteAgentTab)
 function mkWorld({ Dmod = D, PRmod = PR, RTmod = RT } = {}) {
   const dialogs = Dmod.create({ keeper, log: quiet, holdersOf, leaseCountOf: (pid) => new Set(holdersOf(pid).map((h) => h.browserKey)).size, captureTimeoutMs: 800, ...(worldQuietMs ? { quietMs: worldQuietMs } : {}) }); // the product's 4 s bound, shortened for the fast tier (the heavy suite runs it at 4 s)
   keeper.setStuckSource((bk) => dialogs.stuckForKey(bk));
@@ -193,7 +194,7 @@ function mkWorld({ Dmod = D, PRmod = PR, RTmod = RT } = {}) {
     clearSite: PRmod.siteResetClearer({ dialogs, keeper }) });
   N.setProposalCardSource(({ session = null } = {}) => (session && session._browserKey ? runner.cardsFor(session._browserKey) : []));
   const app = express(); app.use(express.json());
-  RTmod.setup({ keeper, activeSessions: active, dialogs, browserEnv: () => null, tasksForSession: () => [], persistPin: () => {}, notice: () => {},
+  RTmod.setup({ keeper, activeSessions: active, dialogs, browserEnv: () => null, tasksForSession: () => [], persistPin: () => {}, notice: () => {}, agentTab: (q) => { agentTabSeen.push({ ...q }); },
     proposals: { filed: (r) => runner.filed(r), approve: (id, o) => runner.approve(id, o), reject: (id, o) => runner.reject(id, o), rejectionFor: (q) => runner.rejectionFor(q) },
     siteResets: { propose: ({ f, t, host, url }) => runner.fileSiteReset({ profileId: t.profileId, host, url, browserKey: f.browserKey, sessionId: f.sessionId }) } });
   app.use(RTmod.router);
@@ -649,21 +650,22 @@ try {
           W.dialogs.noteActiveTab = (t, id) => { seen.noted.push(String(id)); return n0.call(W.dialogs, t, id); };
           return { seen, done: () => { W.dialogs.bindTab = b0; W.dialogs.noteActiveTab = n0; } };
         };
-        const o0W = fake.opens().length; const s1 = spyW();
+        const o0W = fake.opens().length, a0W = agentTabSeen.length; const s1 = spyW();
         rb = await cli(sB, ['window', 'new', 'https://app.bank.test/b-win', '--json'], { bin: binU });
         s1.done();
-        const oW = fake.opens().slice(o0W);
-        ok(rb.code === 0 && oW.length === 1 && oW[0].verb === 'window new' && s1.seen.noted.length === 1 && s1.seen.noted[0] === oW[0].targetId && s1.seen.binds.length === 1 && s1.seen.binds[0].id === oW[0].targetId && s1.seen.binds[0].bk === sB._browserKey,
-          'row B-1202: `window new --json` (the driver answers a tab label only, as 0.38.2 does) — the CLI reads the active tab back; the audit records THAT tab as the conversation\'s (the vault fill\'s aim) and binds it to B', { rb: rb.code, err: rb.err.slice(0, 300), out: rb.out.slice(0, 200), oW, seen: s1.seen });
+        const oW = fake.opens().slice(o0W), handed = agentTabSeen.slice(a0W);
+        ok(rb.code === 0 && oW.length === 1 && oW[0].verb === 'window new' && s1.seen.noted.length === 1 && s1.seen.noted[0] === oW[0].targetId && s1.seen.binds.length === 1 && s1.seen.binds[0].id === oW[0].targetId && s1.seen.binds[0].bk === sB._browserKey
+          && handed.length === 1 && handed[0].targetId === oW[0].targetId && handed[0].browserKey === sB._browserKey,
+          'row B-1202: `window new --json` (the driver answers a tab label only, as 0.38.2 does) — the CLI reads the active tab back; the audit records THAT tab as the conversation\'s (the vault fill\'s aim), binds it to B, and HANDS it to the live view\'s bridge (r7948: the route\'s own hand)', { rb: rb.code, err: rb.err.slice(0, 300), out: rb.out.slice(0, 200), oW, seen: s1.seen, handed });
         // ITS RED: the release's JSON road (the answer's targetId, else nothing) — `window new`'s tab is never reported: nothing recorded, nothing bound
         const JSON_ROAD = "  if (wantsJson) { const tid = lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)); if (tid) return Promise.resolve({ targetId: tid, via: 'json' }); }\n";
         const binW = MUT.write('data/bin/vibespace-browser', editAnchor(editAnchor(cliSrcU, "const tabFenced = r.kind === 'attachment' && !r.mediated;", 'const tabFenced = false;', 'data/bin/vibespace-browser'), JSON_ROAD, "  if (wantsJson) return Promise.resolve(lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)) ? { targetId: lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)), via: 'json' } : null);\n", 'data/bin/vibespace-browser'), 'b1202-json-no-readback', { esm: false });
-        const o1W = fake.opens().length; const s2 = spyW();
+        const o1W = fake.opens().length, a1W = agentTabSeen.length; const s2 = spyW();
         rb = await cli(sB, ['window', 'new', 'https://app.bank.test/b-win2', '--json'], { bin: binW });
         s2.done();
         const oW2 = fake.opens().slice(o1W);
-        ok(rb.code === 0 && oW2.length === 1 && oW2[0].verb === 'window new' && s2.seen.noted.length === 0 && s2.seen.binds.length === 0,
-          'CONTROL (row B-1202): a CLI that reads only the answer\'s targetId reports no tab for `window new --json` (the driver DID open it) — nothing recorded, nothing bound; the row above reddens on it', { rb: rb.code, oW2, seen: s2.seen }); }
+        ok(rb.code === 0 && oW2.length === 1 && oW2[0].verb === 'window new' && s2.seen.noted.length === 0 && s2.seen.binds.length === 0 && agentTabSeen.length === a1W,
+          'CONTROL (row B-1202): a CLI that reads only the answer\'s targetId reports no tab for `window new --json` (the driver DID open it) — nothing recorded, nothing bound, nothing handed to the bridge; the row above reddens on it', { rb: rb.code, oW2, seen: s2.seen }); }
       // lane site-reset-windows: the FENCED path (this shared profile, the shipped CLI) — B's `tab new` is the KEEPER's: ONE tab in B's
       // OWN window over CDP (rung 2 of lane browser-windows on the fake window model), B's session bound to it, navigated; the binary's
       // `tab new` never runs. Born while A's verb is in flight, it is B's (its root + the route's bind of the keeper's ack), never A's

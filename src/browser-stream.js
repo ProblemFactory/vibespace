@@ -409,11 +409,13 @@ function followVerdict({ agentTab = null, fresh = false, active = null, takeover
 }
 /** row B-1202 (3): A DEAD TAB IS NEVER HANDED TO A PERSON TO DRIVE — PURE, for a takeover asked on the tab on show (`active`, the hung
  *  check's `bg`): ok, or the view first moves to the agent's live tab (`tab_moving`, `follow`), or refused by name (`tab_unresponsive`).
- *  A hung tab hidden in its window (`bg.polled`) keeps 主开发's rulings S2/S3: the takeover is where the person brings it forward. */
-function takeoverTabVerdict({ active = null, bg = null, agentTab = null } = {}) {
+ *  A hung tab hidden in its window (`bg.polled`) keeps 主开发's rulings S2/S3: the takeover is where the person brings it forward.
+ *  M2 (r7948): «moving» is said only where the hub can move the session (`canMove`: not a mediated browser, not one on another
+ *  machine); elsewhere the press is judged by what stands. */
+function takeoverTabVerdict({ active = null, bg = null, agentTab = null, canMove = true } = {}) {
   const cur = String(active || '').toUpperCase();
   if (!cur || !bg || bg.state !== 'unresponsive' || String(bg.targetId || '').toUpperCase() !== cur) return { ok: true };
-  if (agentTab && String(agentTab).toUpperCase() !== cur) return { ok: false, code: 'tab_moving', follow: true };
+  if (agentTab && canMove !== false && String(agentTab).toUpperCase() !== cur) return { ok: false, code: 'tab_moving', follow: true };
   if (bg.polled === true) return { ok: true, why: 'hidden-hung' };
   return { ok: false, code: 'tab_unresponsive' };
 }
