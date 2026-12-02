@@ -110,7 +110,7 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
 {
   const [B, BX] = await Promise.all([birthlessDaemon('real'), birthlessDaemon('red')]);
   ok(B.born.childStart === PI.startToken(B.born.childPid) && B.born.keeperStart === PI.startToken(B.d.pid) && B.born.bootId === PI.bootToken(), `a new keeper daemon records each pid WITH its birth in the same write (childStart ${B.born.childStart}, keeperStart ${B.born.keeperStart})`);
-  const mLive = mutKeeper('keeper-liveness-by-birth', "  if (!(m.keeperStart ? proven(m, 'keeper') : isKeeperPid(m.keeperPid))) return false;", "  if (!proven(m, 'keeper')) return false;");
+  const mLive = mutKeeper('keeper-liveness-by-birth', "  if (!(m.keeperStart ? proven(m, 'keeper') : isKeeperPid(m.keeperPid))) return false;", "  if (!proven(m, 'keeper')) return false;");   // stale-pins: kept — U2's first liveness, planted by this RED on purpose
   const [attErr, redErr] = await Promise.all([runOnce(KEEPER, B), runOnce(mLive, BX)]);
   const re = JSON.parse(fs.readFileSync(B.metaP, 'utf8'));
   ok(re.childStart === undefined && re.keeperStart === undefined && re.keeperPid === B.born.keeperPid && /this meta holds no recorded birth for its child and its keeper — nothing is re-recorded, nothing of it is signalled/.test(attErr) && !/takeover/.test(attErr),

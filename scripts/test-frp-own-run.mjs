@@ -80,7 +80,7 @@ try {
   const OWN_TEXT = SRC.slice(i, j + 2);
   const { ownRunOf, unprovenRunOf } = new Function(`${OWN_TEXT}\n${SRC.slice(i2, j2 + 2)}\nreturn { ownRunOf, unprovenRunOf };`)();
   // the release's ownRunOf, VERBATIM (B-0bd4 U2 I retired its three «ours» answers) — the RED of the legs below and of ②'s unproven stop
-  const RELEASE_OWN = "function ownRunOf(run, pid, startOf, { legacy = false, by = '', sameBy = null } = {}) {\n  if (!pid) return false;\n  if (!run || !run.pid) return !!legacy;\n  if (run.pid !== pid) return false;\n  if (run.by && by && !(sameBy ? sameBy(run.by, by) : run.by === by)) return false;\n  if (run.start == null) return true;\n  const st = startOf(pid);\n  return st == null || st === run.start;\n}\n";
+  const RELEASE_OWN = "function ownRunOf(run, pid, startOf, { legacy = false, by = '', sameBy = null } = {}) {\n  if (!pid) return false;\n  if (!run || !run.pid) return !!legacy;\n  if (run.pid !== pid) return false;\n  if (run.by && by && !(sameBy ? sameBy(run.by, by) : run.by === by)) return false;\n  if (run.start == null) return true;\n  const st = startOf(pid);\n  return st == null || st === run.start;\n}\n";   // stale-pins: kept — the release's ownRunOf, planted by its RED on purpose
   const k0 = SRC.indexOf('function takeoverEnded('), k1 = SRC.indexOf('\n}\n', k0);   // r2329 (4): an unreadable entry is NOT ended
   if (k0 < 0 || k1 < k0) throw new Error('takeoverEnded moved');
   const endedOf = (text) => new Function(`${text}\nreturn takeoverEnded;`)();

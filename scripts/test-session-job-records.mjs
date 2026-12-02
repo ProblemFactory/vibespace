@@ -339,7 +339,7 @@ async function ended(modPath, tag, { place = false } = {}) {
   const lines = await said(async () => { r = await A.keepEnded(sock, END_META(1), { kind: 'person', actorId: null, name: null }); });
   const onDisk = (() => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } })();
   const rows = (await A.stoppedSessions()).filter((x) => x.backendSessionId === UUID(101));
-  return { answered: !!r, onDisk: !!(onDisk && onDisk.stopReason === 'ended' && onDisk.endedBy && onDisk.endedBy.kind === 'person'), fromHere: onLoopSince(i0, W.META, /\.json\.stopped/), rows: rows.length, left: jobsUnder(W.META), said: lines.filter((l) => l.includes(`[end] ${sock}: its ended record could not be written`) && l.includes('kept nothing')).length };
+  return { answered: !!r, onDisk: !!(onDisk && onDisk.stopReason === 'ended' && onDisk.endedBy && onDisk.endedBy.kind === 'person'), fromHere: onLoopSince(i0, W.META, /\.json\.stopped/), rows: rows.length, left: jobsUnder(W.META), said: lines.filter((l) => l.includes(`[end] ${sock}: its ended record could not be written`) && l.includes('kept nothing')).length };   // stale-pins: kept — a journal line read at run time: keepEnded hands these words to the one landing (landKept), which prints them whole
 }
 {
   const real = await ended(path.join(ROOT, BR_REL), 'end');

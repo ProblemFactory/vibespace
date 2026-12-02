@@ -145,7 +145,7 @@ console.log('②b the unexpected-exit resume is skipped for it');
 {
   const ssSrc = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8');
   const GUARD = "    if (!mayRunMark) try { require('./unexpected-exit').onExit(session, id, facts, { midTurn }); }";
-  const engU = makeEngine(mutantCopies('mayrun-ue', REPO).write('src/server/session-stdout.js', anchored(ssSrc, GUARD, "    try { require('./unexpected-exit').onExit(session, id, facts, { midTurn }); }", 'ue-unguarded'), 'ue-unguarded'));
+  const engU = makeEngine(mutantCopies('mayrun-ue', REPO).write('src/server/session-stdout.js', anchored(ssSrc, GUARD, "    try { require('./unexpected-exit').onExit(session, id, facts, { midTurn }); }", 'ue-unguarded'), 'ue-unguarded'));   // stale-pins: kept — the release's unguarded line, planted by this RED on purpose
   ueAsked = 0;
   tear(engU, 5, { childExitCode: null, childExitSignal: null, remote: MARK });
   await new Promise((r) => setTimeout(r, 30));
@@ -164,7 +164,7 @@ console.log('③ the rank: a newer restart\'s copy never turns the mark into «a
   ok(ranked.stopReason === 'may-run' && ranked.mayRun && ranked.mayRun.pid === PID, '③ the mark stands over a NEWER restart\'s copy of the same conversation (it ranks as an end)', ranked);
   const brSrc = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
   const RK = 'const endRank = (m) => (m && (m.stopReason === STOP_ENDED || m.stopReason === STOP_MAY_RUN) ? 1 : 0);';
-  const BRx = mutantCopies('mayrun-rank', REPO).load('src/server/boot-restore.js', anchored(brSrc, RK, 'const endRank = (m) => (m && m.stopReason === STOP_ENDED ? 1 : 0);', 'rank-of-an-end-only'), 'rank-of-an-end-only');
+  const BRx = mutantCopies('mayrun-rank', REPO).load('src/server/boot-restore.js', anchored(brSrc, RK, 'const endRank = (m) => (m && m.stopReason === STOP_ENDED ? 1 : 0);', 'rank-of-an-end-only'), 'rank-of-an-end-only');   // stale-pins: kept — today's rank, planted by this RED on purpose
   const unranked = (await mkBoot(BRx, M3).stoppedSessions()).find((r) => r.backendSessionId === CIDR) || {};
   ok(unranked.stopReason === 'dead-socket-at-boot', 'RED: today\'s rank (an end on purpose only) — the newer restart copy wins, the mark is forgotten and a delivery may wake it', unranked);
   mkBoot(BR, META);   // the running instance again (the registration names the last created)
