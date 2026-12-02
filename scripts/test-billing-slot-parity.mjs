@@ -198,6 +198,7 @@ export const ROWS = Object.freeze([
   ['_resolveHomeSpawn', 'src/accounts.js', 'resolveForSpawn', 'pile', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'beforeAutoResumeFire', 'spend', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'beforeClaimFire', 'spend', 1],   // B-9a24 U1: the press's own gate
+  ['_wallScope', 'src/server/usage-pool-engine.js', 'markProofContinueTakes', 'spend', 1],   // 主开发 r7710 (B): the press's «off» count asks the Continue branch's own verdict — the pool's, for that conversation, the scope the fire reads
   ['_wallScope', 'src/server/usage-pool-engine.js', 'gateOnFiled', 'spend', 1],   // r5798: the offer road's gate on the filed reading (no read)
   ['_wallScope', 'src/server/usage-pool-engine.js', 'holdRemoved', 'pool', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'onWalledTurn', 'readings', 1],
