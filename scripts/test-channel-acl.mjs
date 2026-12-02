@@ -868,7 +868,10 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
   // the conversation's VIEW warmed first: its thread index reads the newest THREAD_IX_RECORDS (5 000) records once — a COUNT, the
   // release's bound (a log under the bounds held no more), cached for the conversation; judged on its own below
   const lines5 = fs.readFileSync(W.file, 'utf8').split('\n').filter(Boolean), newest5k = lines5.slice(-5000).reduce((n, l) => n + Buffer.byteLength(l) + 1, 0);
-  const cw = countSync(W.file); const newest = await W.eng.messagesAsync(A, C, { limit: 50 }); const warm = cw.done();
+  // 主开发 r7855: the declared name field's reads counted over the same view (the engine asks src/channel-settings.js's declaredKey)
+  const CSET = require(path.join(REPO, 'src/channel-settings.js'));
+  const nameReads = () => { const d0 = CSET.declaredKey; let n = 0; CSET.declaredKey = (kind, role, ...a) => { if (role === 'nameField') n += 1; return d0(kind, role, ...a); }; return { done: () => { CSET.declaredKey = d0; return n; } }; };
+  const nr = nameReads(); const cw = countSync(W.file); const newest = await W.eng.messagesAsync(A, C, { limit: 50 }); const warm = cw.done(); const nameN = nr.done();
   let c = countSync(W.file);
   const page = await W.eng.messagesAsync(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 });
   const local = await W.eng.loadOlder(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 });
@@ -878,6 +881,15 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
     `§W a page 60 records from the head of a ${(size / 1048576).toFixed(1)} MiB log: the route's messagesAsync and loadOlder's local page answer the release's 50 records, and NOT ONE byte of the log is read synchronously (${syncBytes})`, { size, syncBytes, page: (page || []).length, local: local.source });
   ok(Array.isArray(newest) && newest.length === 50 && warm > 0 && warm <= newest5k + 2 * 1048576 && warm < size - 2 * 1048576,
     `§W the view's one synchronous read is its thread index — the newest 5 000 records, once a conversation (a count, the release's bound): ${warm} bytes of ${size}, never a walk to a boundary`, { warm, newest5k, size });
+  // 主开发 r7855: THE NAME FIELD ONCE A BATCH — that view builds the thread index over 5 000 records; the vendor's declared name row (and
+  // its setting) is read ONCE for the build and once for the page's own records, never once a record (a hub's loop was held 1.3–1.5 s
+  // with its sample in declaredKey under nameFieldOf: every record of every index built again read it)
+  ok(nameN >= 1 && nameN <= 3, `§W the view's thread index (5 000 records) and its page read the declared name field ${nameN} time(s): once a batch, never once a record`, { nameN });
+  { const NAMEPER = MU.load('src/server/channels-engine.js', editAnchor(ESRC_W, 'field: field == null ? nameFieldOf(rec.kind) : field,', 'field: nameFieldOf(rec.kind),', 'src/server/channels-engine.js'), 'name-per-record');
+    const Wn = await world(NAMEPER, 'name-red', 600);
+    try { const nr2 = nameReads(); await Wn.eng.messagesAsync(A, C, { limit: 50 }); const nameRed = nr2.done();
+      ok(nameRed >= 600, `RED CONTROL: the release's view (the name field read in each record's view) reads it ${nameRed} times for the same view of a 600-record log — the leg above would go red`, { nameRed });
+    } finally { try { Wn.eng.stop(); } catch { } } }
   ok(relBytes >= size - 60 * 800 - 2 * 1048576, `RED CONTROL (the release's reader): the synchronous tail reader reads the log back from its end to that boundary on the loop — ${relBytes} of ${size} bytes in one turn`, { relBytes, size });
   c = countSync(W.file);
   const top = await W.eng.loadOlder(A, C, { before: head.at, beforeId: head.vendorId, limit: 50 });

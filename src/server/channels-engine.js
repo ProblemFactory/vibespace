@@ -4205,14 +4205,14 @@ function create(deps = {}) {
    *  record stored before D3 calls "app" gets its name, a text stored before D1 with markup in it is read by
    *  the markup reader. ONE hook every read passes (the window's page, an agent's read, both searches); the
    *  store is never rewritten. A view that throws leaves the record as stored. */
-  function viewOf(rec, r) {
+  function viewOf(rec, r, field = null) {   // `field`: the batch's name field, read ONCE by a caller that views many (主开发 r7855)
     let mod = null;
     try { mod = rec ? registry.get(rec.kind) : null; } catch { mod = null; }
     const fn = mod && typeof mod.recordView === 'function' ? mod.recordView : null;
     if (!r) return r;
     let out = r;
     if (fn) { try { out = fn(r) || r; } catch { out = r; } }
-    return withAuthor(rec, out);
+    return withAuthor(rec, out, field);
   }
   /**
    * WHO IS THIS, at the ONE view door (lane lark-threads B2–B5, 2026-10-01): the author as the owner reads it —
@@ -4221,7 +4221,7 @@ function create(deps = {}) {
    * the vendor `name` kept (the title, the search key, what a filter matches); `external` when the sender's organization
    * is not the account's; a bot never "app" (the module's own view ran first; a nameless bot is "Bot <last 4>").
    */
-  function withAuthor(rec, r) {
+  function withAuthor(rec, r, field = null) {
     if (!r || !r.author || typeof r.author !== 'object' || !rec) return r;
     { const pa = personView(rec, r.author); if (pa !== r.author) r = { ...r, author: pa }; }   // lane channels-list-polish: self + the people memo
     let a = r.author;
@@ -4229,7 +4229,7 @@ function create(deps = {}) {
     const alias = aliasOf(rec.id, a.id);
     let tenantSelf = null;
     try { const e = live.get(rec.id); tenantSelf = e && e.adapter && typeof e.adapter.selfTenant === 'function' ? e.adapter.selfTenant() : null; } catch { tenantSelf = null; }
-    const v = Authors.authorView(a, { alias, field: nameFieldOf(rec.kind), selfTenant: tenantSelf, tenant: rawFactsOf(rec, r).tenant });
+    const v = Authors.authorView(a, { alias, field: field == null ? nameFieldOf(rec.kind) : field, selfTenant: tenantSelf, tenant: rawFactsOf(rec, r).tenant });
     return { ...r, author: v };
   }
   /**
@@ -4284,7 +4284,9 @@ function create(deps = {}) {
     try { v = serverSetting(key); } catch { v = null; }
     return Authors.NAME_FIELDS.includes(v) ? v : 'department';
   }
-  const viewsOf = (rec, records) => (Array.isArray(records) ? records.map((r) => viewOf(rec, r)) : records);
+  // THE NAME FIELD ONCE A BATCH (主开发 r7855: a hub's loop held 1.3–1.5 s with its sample in declaredKey under nameFieldOf — a
+  // thread index built again views up to THREAD_IX_RECORDS records, and each read the vendor's declared row and its setting)
+  const viewsOf = (rec, records) => { if (!Array.isArray(records)) return records; const f = rec && records.length ? nameFieldOf(rec.kind) : null; return records.map((r) => viewOf(rec, r, f)); };
   /** A search hit's record keeps its tree but never its formatted body (the owner's search lists words). */
   const withoutBody = (r) => (r && Array.isArray(r.attachments) && r.attachments.some((a) => a && a.role === 'body') ? { ...r, attachments: r.attachments.filter((a) => !(a && a.role === 'body')) } : r);
   // verify r3 (lane lark-search-poll): THE AGENT'S COPY IS JUDGED ON THE WAY OUT — the frame check learned to look through
@@ -6833,7 +6835,8 @@ function create(deps = {}) {
       // lane lark-threads (B2/B3): the records through the ONE view door — a quote's author, a pane's participants read the
       // owner's name / the vendor's way, never "app"
       const vrec = adapterRecords().adapters.find((x) => x.id === adapterId) || null;
-      if (store.index.live()[k]) for (const r0 of store.readTail(adapterId, convId, { limit: THREAD_IX_RECORDS })) { const r = vrec ? viewOf(vrec, r0) : r0; if (r && r.vendorId) { c.recs.set(String(r.vendorId), r); noteMsgConv(adapterId, convId, String(r.vendorId)); } }
+      const vField = vrec ? nameFieldOf(vrec.kind) : null;   // the name field ONCE for the build (主开发 r7855), never once a record
+      if (store.index.live()[k]) for (const r0 of store.readTail(adapterId, convId, { limit: THREAD_IX_RECORDS })) { const r = vrec ? viewOf(vrec, r0, vField) : r0; if (r && r.vendorId) { c.recs.set(String(r.vendorId), r); noteMsgConv(adapterId, convId, String(r.vendorId)); } }
       thIx.set(k, c);
       if (thIx.size > THREAD_IX_LRU) thIx.delete(thIx.keys().next().value);
     } else { thIx.delete(k); thIx.set(k, c); }
@@ -9641,9 +9644,10 @@ function create(deps = {}) {
     let tail = [];
     if (store.index.peek(`${rec.id}/${convId}`)) { try { tail = store.readTail(rec.id, convId, { limit: fresh.length + 3 }) || []; } catch { tail = []; } }   // a KNOWN conversation's own log only
     const ids = tail.map((r) => String(r && r.id));
+    const tailField = nameFieldOf(rec.kind);   // the name field ONCE for the batch (主开发 r7855)
     return (r) => {
       const i = ids.indexOf(String(r.id));
-      return (i >= 0 ? tail.slice(Math.max(0, i - 3), i) : tail.slice(-3)).filter((x) => x && !FO.systemRead(x)).map((x) => { const v = viewOf(rec, x); return `${(v.author && (v.author.display || v.author.name)) || 'someone'}: ${v.text || ''}`; });
+      return (i >= 0 ? tail.slice(Math.max(0, i - 3), i) : tail.slice(-3)).filter((x) => x && !FO.systemRead(x)).map((x) => { const v = viewOf(rec, x, tailField); return `${(v.author && (v.author.display || v.author.name)) || 'someone'}: ${v.text || ''}`; });
     };
   }
   // lane judged-watch-state (B-f42e): THE ROAD's facts once a batch (decisionEngine.roadFacts — the plugin, its switch, the
@@ -9896,7 +9900,8 @@ function create(deps = {}) {
     if (stopped || !Array.isArray(fresh0) || !fresh0.length) return;
     // lane lark-threads (B2–B5): the batch through the ONE view door — a wake / a For-you item names an author as the owner
     // reads them (`author.display`: the owner's name › the vendor's way); the vendor `name` (what a rule matches) unchanged
-    const fresh = fresh0.map((r) => viewOf(rec, r));
+    const freshField = nameFieldOf(rec.kind);   // the name field ONCE for the batch (主开发 r7855)
+    const fresh = fresh0.map((r) => viewOf(rec, r, freshField));
     // lane slack-file-send-key (B-2840): a self-authored share re-keys a file send BEFORE this batch is judged (the share
     // precedes its replies by ts, so a reply in this very batch already names a known message); never costs the wake
     try { await learnSentFiles(rec, convId, fresh0); } catch (err) { log.warn(`[channels] ${rec.id}/${convId}: a file send's message could not be learned (a reply under it will not count): ${(err && err.message) || err}`); }
