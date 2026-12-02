@@ -284,7 +284,7 @@ const hubMidExit = (H, tag, { newOwner = false } = {}) => {
   const recK = [];
   const kill = (pid) => { recK.push(pid); if (pid !== 7001) return; fs.rmSync(path.join(F, '7001', 'environ'), { force: true });   // mid-exit: its environ empty, its cwd stays
     if (newOwner) fs.writeFileSync(path.join(F, '7001', 'stat'), '7001 (x) S 1 7001 7001 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2000 0 0'); };   // …or the pid already another process's
-  const { out, said: s9 } = saidDuring(() => H.endHub({ pid: 7001, starttime: 1000, root: R, procRoot: F, kill }));
+  const { out, said: s9 } = saidDuring(() => H.endHub({ pid: 7001, starttime: 1000, root: R, procRoot: F, kill, graceMs: 0 }));   // the scene is the listing after the signal, not record 2977's grace (r7893): ONE hard signal
   return { killed: recK, left: out.left.map((x) => `${x.pid}:${x.why}`), said: s9.filter((l) => /left pid 700[12]/.test(l)).map((l) => (/left pid (\d+)/.exec(l) || [])[1]) };
 };
 const m9 = hubMidExit(HB, 'midexit');
