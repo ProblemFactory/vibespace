@@ -52,7 +52,8 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     refusedKept: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at a limit. Your reset mark is not confirmed and asks no more tries; the conversation waits for its reset.',
     moved: 'Pool "{pool}": conversation "{title}" was not tried on {member} — it moved to another account first. The pool decides its next turn as before.',
     expired: 'Pool "{pool}": conversation "{title}" was not tried on {member} — its turn did not start in time. The pool decides its next turn as before.',
-    paying: 'Pool "{pool}": conversation "{title}" was not tried on {member} — a turn there could be paid for. The pool decides its next turn as before.' };
+    paying: 'Pool "{pool}": conversation "{title}" was not tried on {member} — a turn there could be paid for. The pool decides its next turn as before.',
+    notDelivered: 'Pool "{pool}": conversation "{title}" was not tried on {member} — its continue could not be delivered. The pool decides its next turn as before.' };
   // A WORLD: Work (X, the pool's default), Home (M, marked reset by a person), Spare (Y) — each at its weekly limit by its reading
   const world = ({ E = engReal, mark = { 'plan:7d': 100 }, readM = reading({ days: 2 }), arOn = true, codex = false, armNull = false, firesOut = null, reuse = null, batchAnswer = null } = {}) => {
     if (reuse) return engineOver(reuse, { E, arOn, armNull, firesOut, batchAnswer });
@@ -77,7 +78,8 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   // the engine (and its auto-resume stand-in) over a world's stores — a FRESH one over the same stores is the hub after a restart
   const engineOver = (st, { E = engReal, arOn = true, armNull = false, firesOut = null, batchAnswer = null } = {}) => {
     const { root, dataDir, cacheDir, am, X, M, Y, P, put, codex, realLink } = st;
-    const sessions = new Map(), notices = [], arms = [], lines = [], disarms = [];
+    const sessions = new Map(), notices = [], arms = [], lines = [], disarms = [], stamps = new Map(), claims = [];   // stamps/claims: 主开发 r7397's pick
+    let claimAns = null;
     let on_ = arOn;
     const batches = [], tries = [], noGo = new Set();   // tries: the batch's hooks for a mark's try (主开发 r8829 (6)); noGo: conversations auto-resume says cannot go (r8829 (8))
     const ar = { resumeBatch(o) { const mt = o && o.markTry; let v = null; try { v = mt && typeof mt.verdict === 'function' ? mt.verdict() : null; } catch { v = null; } if (mt) tries.push(mt); batches.push({ ids: (o && o.ids) || null, pressed: (o && o.pressed) || null, sid: mt ? mt.sid : null, member: mt ? mt.member : null, usable: v ? v.usable : null });
@@ -135,7 +137,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     // THE GATE: the proof's own (no pool pass, no probe) — its continue goes to the marked member
     const g1 = await w.capA(() => w.eng.beforeAutoResumeFire('s', s));
     ck(`mark proof gate: at the fire the proof's own gate sends ITS continue onto Home — no pass moved it (gate ${g1}, on ${w.on('s')}, journal ${J(w.lines.filter((l) => /reset mark's proof — its own continue/.test(l)).length)})`,
-      g1 === true && w.on('s') === 'M' && w.lines.some((l) => /\[auto-resume\] s: the reset mark's proof — its own continue goes to /.test(l)));
+      g1 === true && w.on('s') === 'M' && w.lines.some((l) => /\[auto-resume\] s: the reset mark's proof — its own continue may go to /.test(l)));
     // ⑦ REFUSED: the proof's turn walls ON Home — said once; the wall's own wait follows; the mark asks no more
     w.wall(s, w.M);
     const refusedN = w.said('refused') + w.said('refusedKept');
@@ -278,7 +280,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         !!n1 && n1.code === 'waiting' && !!n3 && n3.code === 'nobody' && v.batches.length === 0 && (!v2 || v2.batches.length === 0));
       const wd = AW.claimTestWords({ code: 'nobody', m: 0, proof: true }), w0 = AW.claimTestWords({ code: 'nobody', m: 0 }), w2 = AW.claimTestWords({ code: 'nobody', m: 2, proof: true });
       ck(`mark proof, the press's words: the proof's sentence (${J(wd)}); without it, today's (${J(w0)}); with stopped ones parked elsewhere, today's (${J(w2)})`,
-        /The first conversation of its pool that has to change account will check it/.test(wd) && w0 === 'No stopped conversation is waiting on this account right now.' && /2 it stopped are parked on other accounts/.test(w2));
+        /The next new conversation of its pool starts on it, and with Auto-continue on, the next one that stops at a limit moves there/.test(wd) && w0 === 'No stopped conversation is waiting on this account right now.' && /2 it stopped are parked on other accounts/.test(w2));
     }
   }
 
@@ -381,6 +383,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const v = world({ E }); if (!v) return null;
       const s = v.mk('s'), t = v.mk('t'), u = v.mk('u');
       v.wall(s, v.X); const g = await v.capA(() => v.eng.beforeAutoResumeFire('s', s));
+      v.cap(() => v.eng.markProofDelivered('s', g === true));   // auto-resume's own delivery answer (主开发 r7378 (1))
       const real = Date.now; let out = null;
       try {
         Date.now = () => real() + 11 * 60e3;   // the placing + ten minutes: the proof's turn runs on (no turn end)
@@ -398,7 +401,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       !!r && r.gate === true && r.at10.s === 'M' && r.at10.notTried === 0 && r.at10.tArms === 0 && r.uArms === 0 && r.silent && r.notTried === 0);
     const red = engRed('sent-unstamped', [["  if (!why) { if (mp.cause !== 'press') mp.sentAt = now; else mp.gatedAt = now;", "  if (!why) { if (mp.cause !== 'press') { } else mp.gatedAt = now;   /* RED: no SENT stamp */"]]);   // the RED: the gate's line without the SENT stamp (a wall's proof; a press's try is stamped at the batch's hand, r8829 (6))
     const b = red ? await sentScene(red) : null;
-    ck(`mark proof RED (r7270): a gate that does not stamp the proof SENT — ten minutes into its turn the conversation is told «not tried» while that turn runs on Home, and its mark is given back (another conversation takes a second proof) (${J(b && b.at10)})`, !!b && b.at10.notTried === 1 && b.at10.tArms === 1);
+    ck(`mark proof RED (r7270): a delivery that does not stamp the proof SENT — ten minutes into its turn the conversation is told «not tried» while that turn runs on Home, and its mark is given back (another conversation takes a second proof) (${J(b && b.at10)})`, !!b && b.at10.notTried === 1 && b.at10.tArms === 1);
   }
   // r7270 (1): the near arm landed and the link's write failed — the near arm is taken back (no «continues at» for a proof never placed),
   // and the wall's own wait is armed over it
