@@ -6,6 +6,8 @@
 // in discrete steps, and measures viewport displacement a user would perceive
 // as a jump: (a) the anchor element shifting inside the viewport between our
 // scripted steps, (b) scrollTop moving away from where the script put it.
+// §4i (E1, 主开发 r7068 / r7081 / r7403 (1)): the seam's causes PICTURED — a failed older page and a failed probe, each its
+// cause's own sentence with Retry (never «No earlier messages»), en + zh, desktop 1280 and phone 390 (VS_UI_SHOTS_DIR/history-seam).
 // Run: node scripts/test-chat-paging.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -18,6 +20,7 @@ import { writeHugeTranscript } from './huge-transcript-fixture.mjs';
 import { judgeGesture, formatGesture, SNAP_SOURCE, RING_SINCE_SOURCE, WHEEL_POINT_SOURCE, JUMP_SLACK_VIEWPORTS, DELIVERY_MIN_FRACTION, PAGE_UP_BAND_PX, historyAbove } from './paging-gesture-rules.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p) — §4i's waits
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const { fixtureLitter } = require('../src/fixture-guard.js');
@@ -1053,6 +1056,157 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
   }
   cleanupTail();
   process.off('exit', cleanupTail);
+}
+
+// ── §4i E1 «THE SEAM TELLS THE TRUTH», PICTURED (主开发 r7068 / r7081; r7403 (1): the unit's own scene, its shots with its line).
+// A transcript past the 32 MiB tail whose OLDER part is short lines (three older pages of 2000) and whose newest 34 MiB are turns
+// with a large tool output (the resident holds few cards: the wheel reaches its top in a few notches). THE PLANTS, said as plants:
+// a copy's mode set to 000 — (a) AFTER its window opened (the probe answered; the older page's read fails), (b) BEFORE (the probe's
+// read fails) — and put back after. Every step is a real wheel notch or a real press; every wait is a FACT (a row drawn with its
+// words, a probe latched or answered, older cards landed). The reds live in the unit's legs (test-history-seam §8, test-history-seam-heavy ④).
+console.log('§4i E1: a cause at the top, never a false end — a failed older page and a failed probe each say their cause with Retry (en + zh, 1280 and 390)');
+{
+  const shots = process.env.VS_UI_SHOTS_DIR || '';
+  const shotDir = shots ? path.join(shots, 'history-seam') : '';
+  const SIDA = fixtureSid('e1a'), SIDB = fixtureSid('e1b');
+  const FA = path.join(PROJ, `${SIDA}.jsonl`), FB = path.join(PROJ, `${SIDB}.jsonl`);
+  {
+    let t = Date.now() - 5 * 86400e3, n = 0;
+    const ts = () => new Date((t += 10e3)).toISOString();
+    const fd = fs.openSync(FA, 'w');
+    try {
+      const put = (o) => fs.writeSync(fd, JSON.stringify(o) + '\n');
+      for (let i = 0; i < 3000; i++) {
+        put({ type: 'user', message: { role: 'user', content: `seam question ${i}` }, uuid: `e1-u-${n++}`, timestamp: ts() });
+        put({ type: 'assistant', message: { id: `e1msg_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: `seam answer ${i}` }], usage: { input_tokens: 10, output_tokens: 5 } }, uuid: `e1-a-${n++}`, timestamp: ts() });
+      }
+      const BIG = 'o'.repeat(256 * 1024);   // the tool's whole output (the transcript's own field): bytes on disk, one short card on the page
+      for (let i = 3000; fs.fstatSync(fd).size < 34 * 1048576; i++) {
+        const tid = `toolu_e1_${i}`;
+        put({ type: 'user', message: { role: 'user', content: `seam question ${i}` }, uuid: `e1-u-${n++}`, timestamp: ts() });
+        put({ type: 'assistant', message: { id: `e1msg_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id: tid, name: 'Bash', input: { command: `echo ${i}` } }], usage: {} }, uuid: `e1-t-${n++}`, timestamp: ts() });
+        put({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: tid, content: `ok ${i}` }] }, toolUseResult: { stdout: BIG, stderr: '' }, uuid: `e1-r-${n++}`, timestamp: ts() });
+        put({ type: 'assistant', message: { id: `e1msg_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: `seam answer ${i}` }], usage: { input_tokens: 10, output_tokens: 5 } }, uuid: `e1-a-${n++}`, timestamp: ts() });
+      }
+    } finally { fs.closeSync(fd); }
+    fs.copyFileSync(FA, FB);
+    console.log(`  §4i transcript: ${n} records, ${(fs.statSync(FA).size / 1048576).toFixed(1)} MB (two copies)`);
+  }
+  const SLAB = { en: "Couldn't load earlier messages: this conversation's saved history could not be read", zh: '无法加载更早的消息：这个会话保存的历史无法读取' };
+  const PROBE = { en: "Could not check for earlier messages: this conversation's saved history could not be read", zh: '无法检查是否有更早的消息：这个会话保存的历史无法读取' };
+  const NONE = ['No earlier messages', '没有更早的消息'], RETRY = { en: 'Retry', zh: '重试' };
+  // the view's state, read off the page: its cards, its window, the probe's latch, the status row (its words, its Retry and where it is)
+  const STATE = (sid) => `(() => {
+    const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)});
+    const v = hit ? hit[1] : null; if (!v || !v._messageList) return { open: false };
+    const list = v._messageList, lr = list.getBoundingClientRect();
+    const st = v._historyStatus && v._historyStatus.isConnected ? v._historyStatus : null, pill = st ? st.querySelector('.chat-system') : null;
+    const link = pill ? [...pill.querySelectorAll('span')].find((x) => x.style.cursor === 'pointer') : null, r = link ? link.getBoundingClientRect() : null;
+    return { open: true, win: hit[0], cards: list.querySelectorAll('.chat-msg').length, gapCards: list.querySelectorAll('.chat-msg[data-msg-id^="gap:"]').length,
+      ws: v._windowStart, total: v._total, armed: !!v._gapMinimapActive, probing: !!v._gapMinimapLoading, probeFailed: v._gapProbeFailed ? (v._gapProbeFailed.code || 'no code') : null,
+      row: pill ? { text: pill.firstChild && pill.firstChild.nodeType === 3 ? pill.firstChild.textContent : pill.textContent, kind: st.dataset.kind, retry: link ? link.textContent : null, at: r && r.width ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null } : null,
+      pt: lr.width && lr.height ? { x: Math.round(lr.left + lr.width / 2), y: Math.round(lr.top + Math.min(lr.height / 2, 200)) } : null };
+  })()`;
+  const until = async (sid, pred, ms, what) => { const end = Date.now() + ms; let s = null; while (Date.now() < end) { try { s = await evaljs(STATE(sid)); } catch { s = null; } if (s && pred(s)) return s; await sleep(300); } return markTimedOut(s, ms, what); };
+  // a person's wheel: one real notch up over the list, then the state read — until the fact comes
+  const wheelUntil = async (sid, pred, ms, what) => { const end = Date.now() + ms; let s = null, notches = 0; while (Date.now() < end) { try { s = await evaljs(STATE(sid)); } catch { s = null; } if (s && pred(s)) return { ...s, notches }; if (s && s.pt) { await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s.pt.x, y: s.pt.y }); await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: s.pt.x, y: s.pt.y, deltaX: 0, deltaY: -800 }); notches++; } await sleep(250); } return markTimedOut(s, ms, what); };
+  const press = async (at) => { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 }); };
+  // the view IN FRONT: the phone's home page hidden (it boots over a window on a phone width), the window revealed; on a desktop it
+  // fills the workspace (the suite's own staging, OPEN_HUGE's)
+  const FRONT = (sid, desk) => `(() => {
+    try { window.app.phoneHome?.hide?.(); } catch {}
+    const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)});
+    const w = hit ? window.app.wm.windows.get(hit[0]) : null; if (!w) return false;
+    window.app.wm.revealWindow(w.id);
+    if (${desk ? 'true' : 'false'}) { const wsEl = document.getElementById('workspace') || document.querySelector('.workspace'); if (wsEl) { const wr = wsEl.getBoundingClientRect(); const el = w.element; el.style.left = '0px'; el.style.top = '0px'; el.style.width = wr.width + 'px'; el.style.height = wr.height + 'px'; if (w.onResize) try { w.onResize(); } catch {} } }
+    return true;
+  })()`;
+  let langScript = null, desk = true;
+  // a page in a language at a width: the app READY (its layout restored), every window it brought back closed — the scene's window is the one drawn
+  const stage = async (lang, width, height, mobile) => {
+    desk = !mobile;
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
+    if (langScript) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: langScript });
+    langScript = (await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {}` })).result?.identifier || null;
+    if (!(await pageReady(PORT, `§4i ${lang} ${width}`))) return false;
+    const ready = await evaljs(`Promise.race([window.app.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 20000))])`);
+    if (!ready) markTimedOut({ ready: false }, 20000, `§4i ${lang} ${width} (the app ready)`);
+    await evaljs(`(() => { for (const id of [...window.app.wm.windows.keys()]) { try { window.app.wm.closeWindow(id); } catch {} } return 1; })()`);
+    return true;
+  };
+  const open = async (sid, title, pred, what) => {
+    await evaljs(`(() => { window.app.viewSession(${JSON.stringify(sid)}, ${JSON.stringify(CWD)}, ${JSON.stringify(title)}); return 1; })()`);
+    const s = await until(sid, (x) => x.open && !x.probing && pred(x), 90000, what);
+    await evaljs(FRONT(sid, desk));
+    return s;
+  };
+  const closeView = (sid) => evaljs(`(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); if (hit) window.app.wm.closeWindow(hit[0]); return 1; })()`);
+  // a picture of the page AS DRAWN: brought to the front, the splash gone (a fact), the view in front
+  const shoot = async (sid, name) => {
+    if (!shotDir) return;
+    fs.mkdirSync(shotDir, { recursive: true });
+    try { await cdp('Page.bringToFront'); } catch {}
+    let gone = false; for (const end = Date.now() + 5000; Date.now() < end && !gone;) { try { gone = await evaljs(`!document.getElementById('loading-screen')`); } catch { gone = false; } if (!gone) await sleep(100); }
+    if (!gone) markTimedOut({ splash: 'still there' }, 5000, `§4i shoot ${name} (the splash gone)`);
+    if (!(await evaljs(FRONT(sid, desk)))) markTimedOut({ window: 'not found' }, 0, `§4i shoot ${name} (the view in front)`);
+    await sleep(150);   // one paint after the reveal (the capture reads the composited frame)
+    const png = await cdp('Page.captureScreenshot', { format: 'png' });
+    if (png.result?.data) fs.writeFileSync(path.join(shotDir, name), Buffer.from(png.result.data, 'base64'));
+  };
+  const sayRow = (s) => JSON.stringify(s && { row: s.row, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
+  try {
+    // (a) A FAILED OLDER PAGE — en + zh at 1280: the probe answered (a gap, its sentinel), THEN the plant; the wheel up past the
+    // resident's top asks the older page: it fails and SAYS its cause, with Retry; the plant lifted, Retry lands the older page
+    for (const lang of ['en', 'zh']) {
+      if (!(await stage(lang, 1280, 800, false))) continue;
+      const o = await open(SIDA, `seam A ${lang}`, (x) => x.cards > 0 && (x.armed || !!x.probeFailed), `§4i (a) ${lang}: the view open and its probe answered`);
+      check(`§4i (a) ${lang}: the view opened over the resident (${o && o.cards} cards, window ${o && o.ws}..${o && o.total}) and its probe ANSWERED — a gap, its sentinel installed`, !!o && o.armed && !o.probeFailed, sayRow(o));
+      fs.chmodSync(FA, 0o000);   // THE PLANT (a): the transcript made unreadable after the probe answered
+      const f = await wheelUntil(SIDA, (x) => !!x.row && x.row.kind === 'error', 150000, `§4i (a) ${lang}: the older page's failure said`);
+      check(`§4i (a) ${lang}: the wheel up past the resident's top (${f && f.notches} notches) asked the older page — its read failed and the row SAYS its cause: «${f && f.row && f.row.text}» with «${f && f.row && f.row.retry}»; no older card drawn`,
+        !!f && !!f.row && f.row.text === SLAB[lang] && f.row.retry === RETRY[lang] && f.ws === 0 && f.gapCards === 0 && !NONE.includes(f.row.text), sayRow(f));
+      await shoot(SIDA, `${lang === 'en' ? 1 : 3}-older-page-failed-${lang}-1280.png`);
+      fs.chmodSync(FA, 0o600);   // the plant lifted
+      if (lang === 'en') {
+        if (f && f.row && f.row.at) await press(f.row.at);
+        const g = await until(SIDA, (x) => x.gapCards > 0 && !(x.row && x.row.kind === 'error'), 60000, '§4i (a) en: the older page after Retry');
+        check(`§4i (a) en: the transcript readable again, a press on Retry LANDS the older page (${g && g.gapCards} older cards) and the row is gone`, !!g && g.gapCards > 0 && !(g.row && g.row.kind === 'error'), sayRow(g));
+        await shoot(SIDA, '2-older-page-retried-en-1280.png');
+      }
+      await closeView(SIDA);
+    }
+    // (b) A FAILED PROBE — the copy opened once readable (the hub keeps its newest part), closed, THEN the plant; opened again in
+    // each language and width: the probe's read fails and latches its cause; the wheel up at the window's top draws the retry
+    // row with the PROBE's sentence, never «No earlier messages»; at the end the plant lifted, Retry probes again and it answers
+    if (await stage('en', 1280, 800, false)) {
+      const w = await open(SIDB, 'seam B warm', (x) => x.cards > 0 && (x.armed || !!x.probeFailed), '§4i (b): the copy opened once readable');
+      check(`§4i (b): the copy opened once readable — its probe answered (${w && w.cards} cards)`, !!w && w.armed, sayRow(w));
+      await closeView(SIDB);
+    }
+    fs.chmodSync(FB, 0o000);   // THE PLANT (b): the transcript made unreadable before the window opens again
+    const SCENES = [['en', 1280, 800, false, '4'], ['zh', 1280, 800, false, '5'], ['en', 390, 844, true, '6'], ['zh', 390, 844, true, '7']];
+    for (const [lang, width, height, mobile, no] of SCENES) {
+      if (!(await stage(lang, width, height, mobile))) continue;
+      const o = await open(SIDB, `seam B ${lang} ${width}`, (x) => !!x.probeFailed || x.armed, `§4i (b) ${lang} ${width}: the probe ended`);
+      check(`§4i (b) ${lang} ${width}: the view opened (${o && o.cards} cards drawn) and its probe FAILED — latched by its cause «${o && o.probeFailed}»`, !!o && o.probeFailed === 'transcript-unreadable' && !o.armed, sayRow(o));
+      const f = await wheelUntil(SIDB, (x) => !!x.row && x.row.kind === 'error', 150000, `§4i (b) ${lang} ${width}: the retry row`);
+      check(`§4i (b) ${lang} ${width}: the wheel up at the window's top (${f && f.notches} notches) draws the retry row with the PROBE's cause — «${f && f.row && f.row.text}» with «${f && f.row && f.row.retry}» — never «${NONE[lang === 'en' ? 0 : 1]}»`,
+        !!f && !!f.row && f.row.text === PROBE[lang] && f.row.retry === RETRY[lang] && f.ws === 0 && !NONE.includes(f.row.text), sayRow(f));
+      await shoot(SIDB, `${no}-probe-failed-${lang}-${width}.png`);
+      if (no === '7') {
+        fs.chmodSync(FB, 0o600);   // the plant lifted
+        if (f && f.row && f.row.at) await press(f.row.at);
+        const g = await until(SIDB, (x) => x.armed && !x.probeFailed, 60000, '§4i (b): the probe after Retry');
+        check('§4i (b) zh 390: the transcript readable again, a press on Retry probes again and it ANSWERS (a gap, its sentinel installed) — the cause cleared', !!g && g.armed && !g.probeFailed, sayRow(g));
+        await shoot(SIDB, '8-probe-retried-zh-390.png');
+      }
+      await closeView(SIDB);
+    }
+  } finally {
+    for (const f of [FA, FB]) { try { fs.chmodSync(f, 0o600); } catch {} }
+    if (langScript) { try { await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: langScript }); } catch {} }
+    try { await cdp('Emulation.clearDeviceMetricsOverride'); } catch {}
+  }
 }
 
 // ── 5. THE REAL HOME IS UNTOUCHED. Not "no new entry at all": this box runs
