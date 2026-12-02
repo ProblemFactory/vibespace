@@ -1350,6 +1350,32 @@ console.log('— ⑮–⑲ (lane agy-harness-fixes-2): the mode through the ring
 for (const [n, c, e] of await fixes2) ok(n, verdictOf(c), e);
 
 
+console.log('— ⑳ B-882d: agy ends by itself after the vendor\'s error ended its turn (NOT_FOUND, exit 3) — the fact and its words');
+{
+  // the REPORTED shape (主开发 r7552): the stand-in's `notfound` — an AGY_ERROR NOT_FOUND (404) line, a result ERROR, then agy EXITS 3 300 ms later
+  const scene = async (wrapper, exitCode = 3) => {
+    const w = startWrapper({ wrapper, env: { AGY_STUB_NOTFOUND_EXIT: String(exitCode) } });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'notfound please', msgId: 'nf1' });
+      await w.until(() => w.exited, 8000, 'the wrapper ends with its agy');
+      await w.until(() => w.closed, 4000, 'its records whole').catch(() => null);
+      let meta = null; try { meta = JSON.parse(fs.readFileSync(path.join(w.dir, 's.json'), 'utf8')); } catch { meta = null; }
+      return { code: w.exited.code, end: w.find('prompt_end'), after: w.all('notice', (r) => r.noticeKind === 'agent-exited-after-error'), logNotice: w.all('notice', (r) => /see agy-wrapper\.log/.test(String(r.text || ''))), meta: meta && meta.endedAfterError ? meta.endedAfterError : null };
+    } finally { await w.stop(); }
+  };
+  const srcW = fs.readFileSync(WRAPPER, 'utf8');
+  const NOFACT = path.join(MUTBIN, 'agy-wrapper-b882d-nofact.js');
+  fs.writeFileSync(NOFACT, anchored(srcW, "    const afterError = !!turnErrorEnd && (!cur || !cur.heard) && !shuttingDown && !authFailed && !signal && code != null && code !== 0 && code !== 2;", '    const afterError = false;', 'B-882d the release (no fact)'));
+  const [real, clean, red] = await Promise.all([scene(WRAPPER, 3), scene(WRAPPER, 0), scene(NOFACT, 3)]);
+  const a = real.after[0];
+  ok('an ERROR turn (NOT_FOUND) then agy\'s own exit 3: the wrapper ends 3, its meta says endedAfterError {the vendor\'s words, code 3}, ONE notice carries the facts for the page (afterError) — and no «see agy-wrapper.log»',
+    real.code === 3 && !!real.end && real.end.stopReason === 'error' && !!real.meta && /NOT_FOUND \(code 404\)/.test(real.meta.error) && String(real.meta.code) === '3'
+      && real.after.length === 1 && !!a && a.afterError && /NOT_FOUND/.test(a.afterError.error) && String(a.afterError.code) === '3' && real.logNotice.length === 0, real);
+  ok('a CLEAN exit (0) after the same error ended its turn writes no such fact and says no such notice (the release\'s road)', clean.code === 0 && !clean.meta && clean.after.length === 0, clean);
+  ok('RED (the release, a copy with no fact): the same scene leaves no endedAfterError in the meta and says «see agy-wrapper.log»', red.code === 3 && !red.meta && red.after.length === 0 && red.logNotice.length === 1, red);
+}
+
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');
 {
   const OWN = fs.readFileSync(path.join(REPO, FILES.heavy), 'utf8'), OTHER = fs.readFileSync(path.join(REPO, FILES.fast), 'utf8');

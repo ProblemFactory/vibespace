@@ -575,6 +575,17 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       } catch {}
       require('./wrapper-files.js').removeWrapperFiles(BUFFERS_DIR, id, { keepBuf: !!tailUnread }); // THE ONE LIST (lane human-cli r5): .buf, .json, .receipts (off the loop); r7308: the .buf kept when its tail was not read whole
     }
+    // B-882d (主开发 r7552): a process that ended BY ITSELF after an error ended its turn — its wrapper's meta says so
+    // (`endedAfterError`: data/bin/agy-wrapper.js) — keeps a kept record of its own, the session already out of the live map: the wake
+    // road reads it (one start by a waiting delivery, never a second before a turn of it ended well). A meta that is missing or torn
+    // writes nothing: «not known», as before. Nothing starts here.
+    // …and a conversation STARTED from such a record that ends again before any turn of it ended well — whatever its exit — counts again
+    // (boot-restore keepExitedAfterError judges both: neither ⇒ nothing is kept, the release's road)
+    const afterError = wrapperMeta && typeof wrapperMeta === 'object' && wrapperMeta.endedAfterError && typeof wrapperMeta.endedAfterError === 'object' ? wrapperMeta.endedAfterError : null;
+    if (session.sockName && !session.host) {
+      try { require('./boot-restore.js').keepExitedAfterError(session.sockName, session, id, afterError).catch((e) => console.warn(`[exit] ${id}: its record of an exit after the vendor's error was not kept — ${e && e.message}`)); }
+      catch (e) { console.warn(`[exit] ${id}: its record of an exit after the vendor's error was not kept — ${e && e.message}`); }
+    }
     // B-f698: an UNEXPECTED exit while working is resumed ONCE by itself (no continue, no bill) + one For-you item;
     // a second one only notifies. The rule is PURE (exit-facts unexpectedExitVerdict) over the facts the line printed.
     try { require('./unexpected-exit').onExit(session, id, facts, { midTurn }); } catch (e) { console.warn(`[unexpected-exit] ${id}: not judged — ${e.message}`); }

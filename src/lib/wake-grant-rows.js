@@ -102,6 +102,7 @@ export function waitingWords(w, fmt) {
 export function refusalWords(code, x = null) {   // `x` = the answer's own facts (its pool)
   return code === 'ended_on_purpose' ? t('it was ended on purpose, and none of them may resume it')
     : code === 'ended_unknown' ? t('how it ended is not known')
+      : code === 'stopped_again' ? t('it stopped again before any turn of it ended well, after the vendor\'s error had stopped it — resume it yourself')   // B-882d
       : code === 'spend' ? t('the spend ceiling refused')
         : code === 'identity' ? t('the account it would bill cannot be named')
           : code === 'limit_unread' ? t('its account\u2019s limit could not be read')

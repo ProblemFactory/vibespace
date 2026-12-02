@@ -149,6 +149,13 @@ function sandboxOfNotice(rec) {
   const f = s.fact && typeof s.fact === 'object' ? { state: String(s.fact.state || '').slice(0, 40), why: String(s.fact.why || '').slice(0, 300) } : null;
   return { words: String(s.words || '').slice(0, 200), fact: f };
 }
+/** B-882d (主开发 r7552): an agy wrapper's «stopped after the vendor's error» notice (noticeKind 'agent-exited-after-error') carries
+ *  its facts — the error's words (ANOTHER PARTY's text, bounded) and the exit's code — so the page words it in its own language. */
+function afterErrorOfNotice(rec) {
+  const a = rec && rec.noticeKind === 'agent-exited-after-error' && rec.afterError && typeof rec.afterError === 'object' ? rec.afterError : null;
+  if (!a) return null;
+  return { error: String(a.error || '').slice(0, 300), code: a.code == null ? null : String(a.code).slice(0, 20) };
+}
 /** A USAGE WALL's room sentence (lane agy-wall-signal: src/server/stream-wall.js read it from the account's reading),
  *  carried by whichever record carried the wall first — the facts only (a name, a whole percent); the client says the
  *  sentence in the UI's language. Anything malformed ⇒ null. */
@@ -499,7 +506,8 @@ class AcpMessageManager extends MessageWindow {
     const isErr = rec.level === 'error';
     const wallRoom = wallRoomOf(rec);
     const sandbox = sandboxOfNotice(rec);   // lane lg-providers (r6384): the sandbox card's structure, worded by the page in its own language
-    const msg = this._create({ role: 'system', status: isErr ? 'error' : 'complete', content: [{ type: 'system_info', text: isErr ? `Error: ${text}` : text, ...(wallRoom ? { wallRoom } : {}), ...(sandbox ? { sandbox } : {}) }], noticeKind: rec.noticeKind || 'notice' });
+    const afterError = afterErrorOfNotice(rec);   // B-882d: the «stopped after the vendor's error» facts, worded by the page
+    const msg = this._create({ role: 'system', status: isErr ? 'error' : 'complete', content: [{ type: 'system_info', text: isErr ? `Error: ${text}` : text, ...(wallRoom ? { wallRoom } : {}), ...(sandbox ? { sandbox } : {}), ...(afterError ? { afterError } : {}) }], noticeKind: rec.noticeKind || 'notice' });
     if (emit) this._emit({ op: 'create', message: msg });
   }
 

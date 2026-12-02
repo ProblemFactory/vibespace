@@ -82,7 +82,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     try { const sh0 = getStashHandover(); heldNow = sh0 && typeof sh0.heldWhyOfWake === 'function' ? sh0.heldWhyOfWake(entry) : null; } catch (e) { heldNow = `whether its producer can judge it could not be asked (${(e && e.message) || e}) — unknown is held`; }
     if (heldNow) return { ok: false, outcome: 'held', code: 'held', why: String(heldNow).slice(0, 200) };
     // the kept record read ONCE, through piece 4's reader (src/server/resume-line.js keptFacts): how it ended, who ended it, the account
-    const meta = facts && facts.kept ? { stopReason: facts.stopReason || null, stoppedAt: facts.stoppedAt || null, endedBy: facts.endedBy || null, accountId: facts.accountId || null, host: facts.hostId || null } : null;
+    const meta = facts && facts.kept ? { stopReason: facts.stopReason || null, stoppedAt: facts.stoppedAt || null, endedBy: facts.endedBy || null, accountId: facts.accountId || null, host: facts.hostId || null, afterError: facts.afterError || null } : null;   // B-882d: afterError
     const verdict0 = D.deliveryResumeVerdict({ ...(facts || {}), archived: seams.isArchived(key) }, seams.rowOf(backend));
     const verdict = verdict0 && verdict0.code === 'archived' ? { ...verdict0, why: archivedWhy(key, verdict0.why) } : verdict0;
     const how = D.endedHow(meta);
@@ -178,7 +178,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (ho && ho.ok) {
       // RULE 3: the wake is SEEN — the window's line and the System panel's row read this fact (no For-you item per wake)
       const grantBy = g.rule === 'granted' ? ((deliveries.find((d) => d && d.granted && ended.jobs.includes(String(d.jobId))) || {}).grantBy || null) : null;
-      const line = D.resumedLine(namesOf(entry), now(), { by: grantBy });
+      const line = D.resumedLine(namesOf(entry), now(), { by: grantBy, afterError: g.rule === 'after-error-once' });   // B-882d
       try { if (line && typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, { ...line, rule: g.rule, jobs: ended.jobs || [] }); } catch (e) { log(`[delivery-wake] ${cid}: the resumed line could not be set — ${(e && e.message) || e}`); }
       return { ok: true, outcome: 'delivered', sessionId: r.sessionId, delivered: ho.delivered || 0, rule: g.rule || null };
     }

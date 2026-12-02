@@ -341,9 +341,18 @@ function startChild() {
   const childExited = (code, signal) => {
     subsAtExit();
     const cur = activePrompt;
+    // B-882d: the last turn that ENDED ended in agy's own ERROR (turnErrorEnd), and agy then ended BY ITSELF with an exit code of its own
+    // (not 0, not 2 — which has words of its own — and no signal: an outside kill is no vendor's answer) before a turn after it heard
+    // anything (none open, or the next one — a line queued during the error turn — open with nothing read back yet). Judged BEFORE that
+    // open turn is ended below. The fact (the meta the hub's teardown reads) and a notice the page words itself; nothing restarts it here
+    const afterError = !!turnErrorEnd && (!cur || !cur.heard) && !shuttingDown && !authFailed && !signal && code != null && code !== 0 && code !== 2;
+    const said = afterError ? String(turnErrorEnd.error || 'an error').slice(0, 300) : null;
     if (cur) endPrompt(cur, 'error', { message: `Antigravity exited (${signal || code})` }, cur.opts || {});
     if (cur && !cur.dispatched) peerBack(cur, `Antigravity exited (${signal || code}) before it was delivered`); // its handler never answers now
-    if (!shuttingDown && !authFailed) {
+    if (afterError) {
+      meta.endedAfterError = { error: said, code, at: Date.now() };
+      notice('error', `Antigravity stopped after the vendor's error («${said}»). Resume it to continue — a message waiting for it may start it once.`, 'agent-exited-after-error', { afterError: { error: said, code } });
+    } else if (!shuttingDown && !authFailed) {
       if (code === 2) notice('error', 'Antigravity ended this session (exit 2): its stream refused a message it does not take in a running session (a slash command or a control message). Resume the conversation to continue.', 'agent-exited');
       else if (!markReadyDone || code) notice('error', `Antigravity exited (${signal ? 'signal ' + signal : 'exit code ' + code}) — see agy-wrapper.log. Resume the conversation to continue.`, 'agent-exited');
     }
@@ -570,6 +579,11 @@ const stoppedChild = (from) => !!from && from !== childEnding && (from !== child
  *  A process stopped in the MIDDLE of a turn (Stop, Steer: its turn is still open) says nothing, as above; nor does an
  *  interruption it reports on its way out. */
 const turnOpenOn = new WeakSet();     // the processes a dispatched turn is still open on (no result read from them yet)
+// B-882d (主开发 r7552): A PROCESS THAT ENDS BY ITSELF AFTER AN ERROR ENDED ITS TURN (the vendor said NOT_FOUND, then agy exited 3 a
+// second later) says so — the turn's error text (agy's AGY_ERROR line of THIS turn, else the result's error) and the exit's code go
+// in the meta (`endedAfterError`, read by the hub's teardown: a kept record of its own) and in a notice the page words itself
+let lastAgyError = null;     // the AGY_ERROR text read during the turn now open (or the last one) — reset at each prompt's start
+let turnErrorEnd = null;     // the last turn's end when it was an ERROR ({ error, at }); a turn that ends otherwise clears it
 const lateErrorOf = new WeakMap();    // a replaced process → the model it served, while its one late error may still be said
 const agyErrorText = (line) => { const m = /^AGY_ERROR:\s*(\{.*\})\s*$/.exec(String(line).trim()); if (!m) return null; const j = safeJsonParse(m[1], {}); return String(j.short_error || j.message || m[1].slice(0, 300)); };
 function lateError(line, from) {
@@ -583,6 +597,7 @@ function lateError(line, from) {
 function handleEvent(line, from = null) {
   const ev = safeJsonParse(line);
   if (!ev || typeof ev !== 'object' || typeof ev.event !== 'string') { log(`agy stdout non-event: ${clip(line, 200)}`); return; }
+  if (activePrompt && ev.event !== 'init' && !stoppedChild(from)) activePrompt.heard = true;   // B-882d: the open turn heard agy back
   if (ev.event === 'init') {
     const init = ev.init || {};
     if (init.permission_mode) meta.agy = { ...(meta.agy || {}), permissionMode: String(init.permission_mode) };
@@ -650,7 +665,9 @@ function handleEvent(line, from = null) {
     if (!activePrompt) { if (r.status && r.status !== 'SUCCESS') notice('error', `Antigravity: ${r.error || r.status}`, 'agent-error'); return; }
     const st = String(r.status || 'SUCCESS');
     const stop = st === 'SUCCESS' ? 'end_turn' : (st === 'CANCELED' || st === 'INTERRUPTED') ? 'cancelled' : 'error';
+    const errWords = stop === 'error' ? String(lastAgyError || r.error || st).slice(0, 300) : null;   // B-882d: read BEFORE the end (the next queued prompt resets them)
     endPrompt(activePrompt, stop, stop === 'error' ? { message: String(r.error || st), status: st } : null, activePrompt.opts || {});
+    if (errWords) turnErrorEnd = { error: errWords, at: Date.now() };   // agy's own ERROR ended the turn
     return;
   }
   log(`agy event ignored: ${clip(ev.event, 60)}`);
@@ -741,7 +758,7 @@ function handleStderr(line, from = null, { ending: endingIn = false } = {}) {
     return;
   }
   const m = /^AGY_ERROR:\s*(\{.*\})\s*$/.exec(line.trim());
-  if (m) { const j = safeJsonParse(m[1], {}); notice('error', `Antigravity: ${j.short_error || j.message || m[1].slice(0, 300)}`, 'agy-error', servedField()); return; }
+  if (m) { const j = safeJsonParse(m[1], {}); const w = String(j.short_error || j.message || m[1].slice(0, 300)).slice(0, 300); if (activePrompt) lastAgyError = w; else if (turnErrorEnd) turnErrorEnd.error = w; notice('error', `Antigravity: ${j.short_error || j.message || m[1].slice(0, 300)}`, 'agy-error', servedField()); return; }
   const nothing = NO_OUTPUT_RE.test(line) ? noOutputSkippedNothing() : null;
   if (nothing) { log(`no soft-deny card: ${nothing}`); return; }
   // B-bba6: a skip said as agy ENDS gets no card — its «allow and retry» would need the process this wrapper ends with
@@ -953,6 +970,7 @@ function stopRunningTurn(why) {
 }
 function endPrompt(mine, stopReason, error, opts) {
   record('prompt_end', { promptId: mine.id, stopReason, error: error || null, ...(stopReason === 'error' ? servedField() : {}) });
+  turnErrorEnd = null;   // B-882d: any end clears it — only agy's own ERROR result sets it again (the result road, after this)
   if (activePrompt === mine) activePrompt = null;
   meta.streaming = false; meta.activePromptId = null; scheduleMeta();
   if (opts.retry && retryBypass) { retryBypass = false; if (!pendingRestart) pendingRestart = 'retry done: back to the mode'; }
@@ -985,6 +1003,7 @@ async function runPrompt(text, opts = {}) {
   const promptId = `p${++promptSeq}-${process.pid}`;
   const mine = { id: promptId, cancelled: false, dispatched: false, opts, text }; // text: Stop puts an UNDISPATCHED prompt back into the composer (lane stop-refills-composer)
   activePrompt = mine;
+  lastAgyError = null;   // B-882d: this turn's own error words only
   meta.streaming = true; meta.activePromptId = promptId; scheduleMeta();
   let body = text;
   let carriedId = null;

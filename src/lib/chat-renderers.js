@@ -10,7 +10,7 @@ import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: THE o
 import { mountChatPictures, pictureOrigin } from './md-images.js'; // r5721 unit two (主开发 r5882): a message's pictures, from the conversation's folder
 import { diagramFences, mayHoldDiagram, isMermaidLang } from './mermaid-model.js';
 import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, fetchJson, pressSays } from './utils.js';
-import { sandboxCardWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
+import { sandboxCardWords, afterErrorWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
 import { track } from './telemetry-client.js';
 import { renderCodeBlock, rehighlightCodeBlock, stripAnsi, getHljsLanguages } from './highlight.js';
 import { UI_ICONS } from './icons.js';
@@ -2173,6 +2173,14 @@ class ChatRenderers {
       const el = document.createElement('div');
       el.className = 'chat-msg chat-msg-system chat-system-notification chat-harness-notice chat-harness-notice-high';
       el.innerHTML = `<span class="chat-system-text">${UI_ICONS.alert} ${escHtml(sandboxCardWords(msg.content[0].sandbox, t))}</span>`;
+      return { el, sideEffect: null };
+    }
+    // B-882d (主开发 r7552): an Antigravity conversation STOPPED after the vendor's error ended its turn — worded HERE in the reader's
+    // language from the wrapper's facts (src/lib/notice-words.js afterErrorWords); its English text is the same sentence
+    if (msg.noticeKind === 'agent-exited-after-error' && msg.content?.[0]?.afterError) {
+      const el = document.createElement('div');
+      el.className = 'chat-msg chat-msg-system chat-system-notification chat-harness-notice chat-harness-notice-high';
+      el.innerHTML = `<span class="chat-system-text">${UI_ICONS.alert} ${escHtml(afterErrorWords(msg.content[0].afterError, t))}</span>`;
       return { el, sideEffect: null };
     }
     // THE BACKSTOP SPOKE (lane claude-steer-inject r5): a window the CLI owed a turn never answered — the held messages go now

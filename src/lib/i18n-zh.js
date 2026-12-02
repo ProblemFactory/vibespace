@@ -16343,6 +16343,9 @@ export default {
   "{n} notices are waiting — not resumed: {why}": "有 {n} 条通知在等它——未恢复：{why}",
   "it was ended on purpose, and none of them may resume it": "它是被有意结束的，这些内容都无权恢复它",
   "how it ended is not known": "不知道它是怎么结束的",
+  "Antigravity stopped after the vendor's error: «{error}». Resume it to continue — a message waiting for it may start it once.": "Antigravity 在服务方报错后停止了：「{error}」。恢复它即可继续——等着它的消息可能会让它启动一次。", // B-882d (lane nl-mounts, r7552)
+  "Started {when} after the vendor's error to deliver: {what} — once; if it stops the same way again, only your Resume starts it": "{when}在服务方报错后为投递而启动：{what} — 仅此一次；若它再次这样停止，只有你点“恢复”才会启动它", // B-882d (lane nl-mounts, r7552)
+  "it stopped again before any turn of it ended well, after the vendor's error had stopped it — resume it yourself": "它在服务方报错停止后又再次停止，期间没有一个回合正常结束——请自己恢复它", // B-882d (lane nl-mounts, r7552)
   "the spend ceiling refused": "支出上限拒绝了",
   "the account it would bill cannot be named": "无法确定要计费的账号",
   "it resumes only in a window": "它只能在窗口里恢复",

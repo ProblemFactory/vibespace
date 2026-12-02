@@ -358,9 +358,7 @@ function opsOver(getDeps) {
   // keepEnded) — around the kill body, never inside it. A person's Terminate: kind person; an agent's admitted end: kind agent, its
   // KEY's id and name (the one end record's contract, 主开发 14:51Z). The facts a resume needs come from ONE bounded read of the
   // wrapper's sidecar before the kill (boot-restore endFactsBefore, at most a second — a Terminate never waits longer).
-  const keptMetaOf = (s, id) => ({ webuiSessionId: id, backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.claudeSessionId || null,
-    claudeSessionId: s.claudeSessionId || null, name: s.name || '', cwd: s.cwd || '', mode: s.mode || 'terminal', accountId: s._accountId || null,
-    createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}) });   // THE NAME LADDER: the record says whether its name was GIVEN (a creation's / a rename's) — a default never outranks a discovered first message
+  const keptMetaOf = (s, id) => require('./boot-restore.js').keptMetaOfSession(s, id);   // ONE builder (B-882d: an exit after the vendor's error keeps the same fields) — THE NAME LADDER rides it
   const endedByOf = (by) => {
     // B-87fd, the pool's restart (主开发 r5961): the hub's own end before its resume is a RESTART's record — never a person's Terminate, so a
     // start after it offers the conversation and a delivery may wake it if its resume never came

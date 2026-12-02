@@ -121,6 +121,10 @@ function turnRan(rec, session) {
 // lane end-obeys-verdict (majordomo piece 3): an END ON PURPOSE — a person's Terminate or an agent's admitted end — keeps the same
 // stopped record, reason `ended`, with who ended it (kind person | agent, the actor's id, a name) and when (stoppedAt)
 const STOP_ENDED = 'ended';
+// B-882d (主开发 r7552): a process that ended BY ITSELF after an error ended its turn (its wrapper's meta `endedAfterError`: an Antigravity
+// conversation the vendor answered NOT_FOUND, its CLI exiting 3 a second later) keeps a record of its own — the wake road reads it
+// (src/delivery-wake.js endedHow): ONE start by a waiting delivery, never a second before a turn of it ended well (`afterError.count`)
+const STOP_EXITED_AFTER_ERROR = 'exited-after-error';
 const storeWriter = () => require('../store-writer.js').storeWriter();
 /** B-574d (lane bl-jobs, slice «session-and-job-records»): A KEPT COPY (`<sock>.json.stopped` — a restart's dead socket, an end on
  *  purpose) reaches the disk through THE STORE WRITER: one job (no debounce; rank 0, nothing re-derives it), atomic and SYNCED on
@@ -146,6 +150,22 @@ function unlinkKept(sockFile, file, done = null) {
   fs.unlink(file, (err) => { saidUnlinkFailure(sockFile, err); if (done) done(); });
 }
 
+/** THE KEPT META OF A SESSION (the fields an end's record keeps — one builder: conversation-ops' end and B-882d's exit read it) */
+function keptMetaOfSession(s, id) {
+  return { webuiSessionId: id, backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.claudeSessionId || null,
+    claudeSessionId: s.claudeSessionId || null, name: s.name || '', cwd: s.cwd || '', mode: s.mode || 'terminal', accountId: s._accountId || null,
+    createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}) };   // THE NAME LADDER: the record says whether its name was GIVEN
+}
+/** B-882d — THE KEPT RECORD OF AN EXIT AFTER THE VENDOR's ERROR, PURE: the error's words (another party's text, bounded), the exit's code,
+ *  and the COUNT of such exits since a turn of it last ended well (1 = the first: a waiting delivery may start it ONCE). */
+function exitedAfterErrorRecordOf(meta, afterError, count, now = Date.now()) {
+  const a = afterError && typeof afterError === 'object' ? afterError : {};
+  const n = Number.isInteger(count) && count >= 1 ? count : null;   // a count not known is written as none — the wake road reads «not known», never a first time
+  return { ...meta, status: 'stopped', stoppedAt: now, stopReason: STOP_EXITED_AFTER_ERROR,
+    afterError: { error: String(a.error || '').slice(0, 300), code: a.code == null ? null : String(a.code).slice(0, 20), count: n, ...(a.again ? { again: String(a.again).slice(0, 20) } : {}) } };
+}
+/** B-882d: the live instance's keeper of an exit after the vendor's error (set by create(); the teardown reaches it here) */
+let liveKeepExitedAfterError = null;
 function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
@@ -637,6 +657,31 @@ function endedRecordOf(meta, endedBy, endFacts = null, now = Date.now()) {
   const facts = endFacts && typeof endFacts === 'object' ? endFacts : { goalStated: false, queueRead: false, notStated: 'nothing was read before the end' };
   return { ...meta, status: 'stopped', stoppedAt: now, stopReason: STOP_ENDED, endedBy: by, endFacts: facts };
 }
+/** B-882d — at the TEARDOWN of every local session (src/server/session-stdout.js, after it left the live map), through THIS hub's instance:
+ *  `afterError` = its wrapper's `endedAfterError` fact, or null. A record of its own is kept when (a) the fact is there, or (b) the
+ *  conversation ALREADY holds such a record — it was started from it and ended again before any turn of it ended well (a turn that
+ *  did consumes it, consumeKeptOf), whatever its exit: it may not be started by a delivery again. The count = the earlier record's
+ *  + 1; an earlier count not stated is NOT KNOWN (the new record states none). THE STORE WRITER, awaited to its landing; a record
+ *  that could not be written, or that an earlier record outranks (an end on purpose), keeps nothing new and says so. → record | null */
+async function keepExitedAfterError(sockFile, session, id, afterError) {
+  const meta = keptMetaOfSession(session || {}, id);
+  const rid = resumeIdOf(meta);
+  if (!sockFile || !rid) return null;
+  await loadKept();
+  const was = keptStopped.get(`${meta.backend || 'claude'}:${rid}`);
+  const prior = was && was.meta && was.meta.stopReason === STOP_EXITED_AFTER_ERROR ? (was.meta.afterError && typeof was.meta.afterError === 'object' ? was.meta.afterError : {}) : null;
+  const fact = afterError && typeof afterError === 'object' ? afterError : null;
+  if (!fact && !prior) return null;   // the release's road: nothing to keep
+  const prevCount = !prior ? 0 : Number.isInteger(prior.count) && prior.count >= 1 ? prior.count : null;
+  const words = fact || { error: prior.error, code: null, again: 'no-turn' };   // ended AGAIN with no turn ended well and no fact: the earlier words stand
+  const kept = exitedAfterErrorRecordOf(meta, words, prevCount === null ? null : prevCount + 1);
+  const file = keptFile(sockFile);
+  let why = null, landed = false;
+  try { landed = (await keepCopy(file, kept, (w) => { why = w; }).durable(file)) === true; } catch (e) { why = e.message; }
+  if (!landed) { try { storeWriter().forget(file); } catch { } console.warn(`[exit] ${sockFile}: its record of an exit after the vendor's error could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
+  if (keepStopped(sockFile, kept, rid) === sockFile) { console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (an end on purpose) — that one stands`); return null; }
+  return kept;
+}
 async function keepEnded(sockFile, meta, endedBy, endFacts = null) {
   const id = resumeIdOf(meta);
   if (!sockFile || !id) return null;
@@ -697,6 +742,7 @@ async function stoppedSessions() {
   for (const s of activeSessions.values()) { const id = pairedSession(s) ? null : addressableId(s); if (id) live.add(`${(s && s.backend) || 'claude'}:${id}`); } // a paired machine's session addresses no copy of this machine's
   const rows = [];
   for (const [k, e] of [...keptStopped]) {
+    if (live.has(k) && e.meta && e.meta.stopReason === STOP_EXITED_AFTER_ERROR) continue;   // B-882d: its COUNT stays until a turn of the live run ends well (consumeKeptOf) — not listed while it runs
     if (live.has(k)) { keptStopped.delete(k); unlinkKept(e.sockFile, keptFile(e.sockFile)); continue; } // resumed: the live session is the record now
     const m = e.meta;
     rows.push({ backend: m.backend || 'claude', sessionId: e.id, backendSessionId: e.id, cwd: m.cwd || '', name: m.name || '', mode: m.mode || 'terminal', status: 'stopped',
@@ -1849,12 +1895,13 @@ async function readoptOrphanKeeperSessions() {
   if (adopted) { refreshWebuiPids(); broadcastActiveSessions(); }
 }
 
+  liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions,
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
     stoppedSettled: () => Promise.all([...settling]), // the kept metas' transcript answers (settleStopped) — a test's wait
     keepEnded, endFactsBefore, // lane end-obeys-verdict: the ONE end record — its one read before the kill, its writer (it leaves with the kept copy: consumeKeptOf below, or the stopped list's live check — 主开发 2026-11-19 03:17Z)
     stoppedSessions, keptRecordOf, // THE READ-BACK: the kept metas as /api/sessions' stopped rows (routes/sessions, server.js); one conversation's record (the resume verb — piece 4 reads it)
-    consumeKeptOf }; // B-a5a4 (2): a turn ended on a live session — its conversation's kept copy goes at once (server.js noteTurnEnd)
+    consumeKeptOf, keepExitedAfterError }; // B-a5a4 (2): a turn ended on a live session — its conversation's kept copy goes at once (server.js noteTurnEnd)
 }
 // B-cd4b (round wzvgb5033, the MUST): WHAT A SURVIVOR WROTE BETWEEN THE RESTORE'S READ AND ITS ATTACH. A dtach master DROPS what it
 // reads while no client is attached (bridge-watch.js, measured). At the release the read and the attach ran in ONE turn; with the
@@ -1922,4 +1969,6 @@ function restoreCatchUp(rb, { max = RESTORE_CATCHUP_MAX } = {}) {
 // B-cd4b: the LAST billing source a buffer holds (the restore's backfill reads the copy the restore already holds) — PURE
 const API_KEY_SOURCE = 'apiKeySource":"';
 function lastApiKeySource(text) { const k = text.lastIndexOf(API_KEY_SOURCE); if (k < 0) return null; const m = /^apiKeySource":"([^"]*)"/.exec(text.slice(k, k + 200)); return m ? m[1] : null; }
-module.exports = { create, lastApiKeySource, restoreBufOf, restoreCatchUp, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE }; // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
+module.exports = { create, lastApiKeySource, restoreBufOf, restoreCatchUp, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
+  STOP_EXITED_AFTER_ERROR, keptMetaOfSession, exitedAfterErrorRecordOf,   // B-882d: an exit after the vendor's error
+  keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)) }; // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)

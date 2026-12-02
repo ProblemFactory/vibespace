@@ -34,6 +34,7 @@
 //                                   for this account; continuing in the default mode.» (the init then names the default mode)
 //       text naming `deny`        → a soft-deny notice on stderr (the run continues); under --dangerously-skip-permissions
 //                                   the tool runs instead (a run_command step)
+//       text naming `notfound`    → B-882d: an AGY_ERROR NOT_FOUND (404) line, result ERROR, then agy EXITS 3 300 ms later (exit $AGY_STUB_NOTFOUND_EXIT)
 //       text naming `fail`        → result ERROR + an AGY_ERROR line on stderr · `slow` → the turn takes $AGY_STUB_SLOW_MS
 //       text naming `faillate`    → the same two, the result FIRST and the AGY_ERROR line only once the file $AGY_STUB_ERR_GATE
 //                                   exists (8 s bound) — the two pipes in the order a loaded machine can deliver them, placed
@@ -254,6 +255,12 @@ async function turn(text) {
     process.stderr.write(last); fs.closeSync(2); await gateWait(process.env.AGY_STUB_EXIT_GATE || ''); process.exit(1);
   }
   if (/\bfaillate\b/.test(text)) { await gateWait(process.env.AGY_STUB_RESULT_GATE || ''); out({ event: 'result', result: { conversation_id: cid, status: 'ERROR', response: '', error: 'model unavailable', duration_seconds: 0.1, num_turns: turns, usage: usage(turns) } }); const gate = process.env.AGY_STUB_ERR_GATE || ''; for (let k = 0; gate && k < 400 && !fs.existsSync(gate); k++) await sleep(20); const line = `AGY_ERROR: {"short_error":${JSON.stringify(process.env.AGY_STUB_ERR_SHORT || 'model unavailable')},"status":"UNAVAILABLE","code":503,"retryable":true}\n`; if (process.env.AGY_STUB_LATE_RELEASE) { const g = require('child_process').spawn(process.execPath, ['-e', "const [f, l] = process.argv.slice(1); const t = setInterval(() => { if (require('fs').existsSync(f)) { clearInterval(t); process.stderr.write(l); process.exit(0); } }, 20); setTimeout(() => process.exit(0), 15000);", process.env.AGY_STUB_LATE_RELEASE, line], { stdio: ['ignore', 'ignore', 'inherit'] }); logLine({ holder: g.pid }); return; } process.stderr.write(process.env.AGY_STUB_ERR_TWICE === '1' ? line + line : line); return; }
+  if (/\bnotfound\b/.test(text)) {   // B-882d (主开发 r7552): the REPORTED shape — the vendor answers NOT_FOUND (404), the turn ends in an ERROR, and agy EXITS 3 a moment later by itself
+    process.stderr.write('AGY_ERROR: {"short_error":"NOT_FOUND (code 404): Requested entity was not found.","status":"NOT_FOUND","code":404,"retryable":false}\n');
+    out({ event: 'result', result: { conversation_id: cid, status: 'ERROR', response: '', error: 'NOT_FOUND (code 404): Requested entity was not found.', duration_seconds: 0.1, num_turns: turns, usage: usage(turns) } });
+    setTimeout(() => process.exit(Number(process.env.AGY_STUB_NOTFOUND_EXIT || 3)), 300);
+    return;
+  }
   if (/\bfail\b/.test(text)) { process.stderr.write('AGY_ERROR: {"short_error":"model unavailable","status":"UNAVAILABLE","code":503,"retryable":true}\n'); out({ event: 'result', result: { conversation_id: cid, status: 'ERROR', response: '', error: 'model unavailable', duration_seconds: 0.1, num_turns: turns, usage: usage(turns) } }); return; }
   const reply = `Antigravity (${model}${effort ? ', ' + effort : ''}, ${mode}): ${text}`;
   const i = step++;

@@ -119,7 +119,7 @@ const endGoal = (at) => (at && at.goalStated === true ? statedGoal({ goalStatus:
  *  today); the mode the wrapper's 'chat' else the meta's (boot-restore's own rule, default 'terminal'). What the record cannot
  *  say is UNKNOWN, never «none». */
 function keptFacts(k, wm = null) {
-  if (!k || !k.meta) return { goal: 'unknown', queue: null, timerMark: null, mode: null, cwd: null, hostId: null, kept: false, stopReason: null, stoppedAt: null, endedBy: null, accountId: null };
+  if (!k || !k.meta) return { goal: 'unknown', queue: null, timerMark: null, mode: null, cwd: null, hostId: null, kept: false, stopReason: null, stoppedAt: null, endedBy: null, accountId: null, afterError: null };
   const m = k.meta;
   const at = m.endFacts && typeof m.endFacts === 'object' ? m.endFacts : null;
   if (!wm || typeof wm !== 'object') wm = null;
@@ -128,7 +128,8 @@ function keptFacts(k, wm = null) {
     cwd: (at && at.folder) || m.cwd || null, hostId: (at && at.machine) || m.host || null, kept: true, ended: !!at,
     // the manager design's piece 7 reads HOW it ended and WHO pays through this ONE reader (never a second parse): the record's
     // reason (none = a restart's — boot-restore's own default), its instant, piece 3's endedBy {kind, actorId, name}, the account
-    stopReason: m.stopReason || null, stoppedAt: Number(m.stoppedAt) || null, endedBy: m.endedBy && typeof m.endedBy === 'object' ? m.endedBy : null, accountId: m.accountId || null };
+    stopReason: m.stopReason || null, stoppedAt: Number(m.stoppedAt) || null, endedBy: m.endedBy && typeof m.endedBy === 'object' ? m.endedBy : null, accountId: m.accountId || null,
+    afterError: m.afterError && typeof m.afterError === 'object' ? m.afterError : null };   // B-882d: an exit after the vendor's error — its words, its code, its count
 }
 
 /** The verb's facts of an ended conversation: its kept record (an end's carries the facts as of the end — piece 3 writes it) and,

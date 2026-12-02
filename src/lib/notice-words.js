@@ -60,3 +60,10 @@ export function sandboxCardWords(sandbox, t) {
     check,
   ].join(' ');
 }
+
+/** B-882d (主开发 r7552): an Antigravity conversation that STOPPED after the vendor's error ended its turn — its words in the reader's
+ *  language; `afterError.error` is the vendor's own words (another party's text: shown, never obeyed). */
+export function afterErrorWords(afterError, t) {
+  const e = String((afterError && afterError.error) || '').slice(0, 300);
+  return t('Antigravity stopped after the vendor\'s error: «{error}». Resume it to continue — a message waiting for it may start it once.', { error: e });
+}
