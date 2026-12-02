@@ -9,6 +9,7 @@
 //  §2 the mechanics the judge reads: a terminated busy worker leaves /proc/self/task while the main thread is blocked;
 //     one asleep in a fifo's open is still listed after the bound
 //  §3 the real UsageHistory in a child server (SIGTERM → its flush → process.exit), a fifo-blocked fold stub:
+//     (主开发 r7615) a stuck child holds its loop until its fold worker sleeps in the open, so its deadline meets a worker asleep;
 //     STUCK (census row) ⇒ gone within the bound + the line, the stores' exit listeners first;
 //     a fold IN FLIGHT asleep in its read (its 10 min deadline far off) ⇒ the same;
 //     a fold merely busy ⇒ exit 0, no line (it terminates normally)
@@ -106,6 +107,21 @@ const uh = new UsageHistory({ dataDir: data, homeDir: data });
 uh.ledgerWindowMs = 40 * DAY; uh.ledgerHotMaxBytes = 60 * 1024; uh.warm();
 uh.coldWorkerFile = stub;
 if (mode === 'stuck') { uh.coldFoldDeadlineMs = 300; uh.coldTerminateDeadlineMs = 300; }
+// 主开发 r7615: THE STUCK SCENE IS PLACED. The fold's deadline counts from its worker's construction, so on a loaded runner it could
+// pass before the stub worker reached its blocking open: terminate() then ended a worker not yet asleep (it exits: no stuck worker,
+// the scene never formed; the release's hosted run 46854886882). In a stuck mode this child holds its own main thread from the walk's
+// start (the walk count turns 1 in the worker's constructing step) until a thread of its own sleeps in the fifo open (wchan
+// wait_for_partner), bounded: the deadline's timer runs on the loop, so it fires only after, on a worker asleep - stuck by construction
+if (mode === 'stuck') {
+  const sleeping = () => { try { return fs.readdirSync('/proc/self/task').some((t) => { try { return fs.readFileSync('/proc/self/task/' + t + '/wchan', 'utf8') === 'wait_for_partner'; } catch { return false; } }); } catch { return false; } };
+  const hold = setInterval(() => {
+    if (uh._coldWalks !== 1) return;
+    clearInterval(hold);
+    const word = new Int32Array(new SharedArrayBuffer(4)), bound = Date.now() + 20000;
+    while (!sleeping() && Date.now() < bound) Atomics.wait(word, 0, 0, 5);
+    console.log(sleeping() ? 'HELD: the fold worker asleep in its open before its deadline' : 'HELD: the fold worker NOT asleep at the bound');
+  }, 1);
+}
 process.on('SIGTERM', () => { console.error('FLUSH: the server shutdown'); process.exit(0); }); // server.js: shutdown ends in process.exit
 uh.aggregateAsync({ to: NOW - 40, rows: true }).then(() => console.log('FOLDED'), (e) => console.log('FOLD ' + e.code));   // the ROW road: the cold worker's fold is what this suite stops (B-360d unit 1: the window answers from the cells)
 const t = setInterval(() => {
@@ -153,6 +169,10 @@ const legs = {
 const all = Object.values(legs);
 const up = await until(() => all.every((c) => /READY/.test(c.out) && (c.name.includes('busy') || c.name.includes('every') || asleep(c))), 20000, 'every child to be READY (a blocked fold asleep in its fifo open)');
 ok(verdictOf(up), `six child servers up: ${all.map((c) => c.name + ' ' + ((c.out.match(/READY (.*)/) || [])[1] || c.out.slice(-80) + c.err.slice(-200))).join(' · ')}`);
+// 主开发 r7615: the stuck scene's premise, said by each stuck-mode child — its fold worker slept in its open BEFORE its deadline (placed,
+// never the runner's speed); a child whose worker never slept names it here, not as a later leg's red
+const stuckKids = all.filter((c) => c.mode === 'stuck');
+ok(stuckKids.every((c) => /HELD: the fold worker asleep in its open before its deadline/.test(c.out)), `the stuck scene placed: each stuck-mode child's fold worker slept in its open before its deadline (${stuckKids.map((c) => c.name + ' ' + (((c.out.match(/HELD: [^\n]*/) || [])[0]) || 'no HELD line')).join(' · ')})`);
 // (B-1217 member 17, unit 2) THE SCENE IS PLACED: each busy fold's worker writes «spin.<its process>» in the SAME synchronous step as
 // the loop it spins in, and the SIGTERM waits for every busy child's mark — never a 200 ms hope (a fold not yet spinning is judged
 // on a worker that is not busy)
