@@ -1062,6 +1062,7 @@
 - (2026-12-01) VIBESPACE's OWN NOTICES LIVED ONLY IN A LOADED HISTORY: a rebuild lost them. 不变量 = one ring on the conversation (256 KiB, bytes only; an open offer kept), placed by its own time; no twin ringed, no turn number moved (C1, r7067) (kb-bugfix-invariants)
 - (2026-12-01) A LOADED HISTORY WEIGHED NOTHING ON ANY RECORD (主开发 r7044): no census said how much text the loaded histories held. FIX = each manager counts the characters fed; the census says the sum. 不变量 = a heap kept per conversation is on the census before its budget (kb-design-lessons §11)
 - (2026-12-01) A SHORT READ WAS TAKEN FOR THE WHOLE FILE: zeros renamed over a ledger shard's row, a day's spend rebuilt low (主开发 r7297 / r7308, lane card-door-in-chat). 不变量 = a read by position checks its count; a short one is «not read», never «empty» (kb-bugfix-invariants)
+- (2026-12-01) A SHORT READ WAS TAKEN FOR THE WHOLE FILE ON A DEVICE, IN EVIDENCE AND IN A PERSON'S FILES (主开发 r7297 / r7308, lane card-door-in-chat, unit D). 不变量 = a read by position checks its count; short is «not read» (kb-bugfix-invariants)
 ## A SHORT READ WAS TAKEN FOR THE WHOLE FILE (主开发 r7297 / r7308 / r7322; lane card-door-in-chat, unit M «money and the ledger», on 2.369.428)
 **The class.** A read by position (`fs.readSync(fd, buf, 0, n, pos)`, a FileHandle's `read`) answers how many bytes it read. A
 buffer made by `Buffer.alloc(n)` is zeros past that count. The hunt at 2.369.427 (lines/card-door-in-chat-short-read-hunt.md: 140
@@ -1084,7 +1085,6 @@ usage-hold-road.js (the inline index read drops the index and is read again at t
 decision-engine.js (`journalRead` → `{ unread: 'short-read' }`; the month → no figure); usage-pool-engine.js (the catch-up feeds
 nothing); weekly-lanes-unfold.js `tailLines` (throws inside the migration's read); usage-anchors.js `lastRecordOf` (the prime rejects).
 Each has a leg that plants the short count in-process and a red that is the release's line.
-- (2026-12-01) A SHORT READ WAS TAKEN FOR THE WHOLE FILE ON A DEVICE, IN EVIDENCE AND IN A PERSON'S FILES (主开发 r7297 / r7308, lane card-door-in-chat, unit D). 不变量 = a read by position checks its count; short is «not read» (kb-bugfix-invariants)
 ## A SHORT READ WAS TAKEN FOR THE WHOLE FILE ON A DEVICE, IN EVIDENCE AND IN A PERSON'S FILES (主开发 r7297 / r7308 / r7322; lane card-door-in-chat, unit D, on 2.369.428)
 **The class** (the hunt: lines/card-door-in-chat-short-read-hunt.md). A read by position whose count was ignored, read where the
 damage is a person's file, the evidence of a crash, or a device's bytes. The paired machine's agent padded a short `read-range` with
