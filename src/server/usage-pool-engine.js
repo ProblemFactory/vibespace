@@ -5075,7 +5075,7 @@ function markProofPlace(id, session, armWall, now = Date.now(), { only = null, c
     try { ar.noteRecovered(id, 'the proof of a reset mark was not placed', { worked: false }); } catch { }
     return false;
   }
-  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, lanes: pm.lanes, family: pm.family, at: now, sess: session, cause };   // sess: 主开发 r7378 (2) — the process it was placed in
+  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, lanes: pm.lanes, family: pm.family, at: now, sess: session, cause, goesAt: cause === 'press' ? now : nearAt };   // sess: 主开发 r7378 (2) — the process it was placed in
   _markProofs.set(id, mp); markProofSpend(mp.keys);
   console.log(`[pool] ${id}: ${pm.member}, marked reset by a person and unconfirmed, takes this conversation as its one proof — its own continue in ${MARK_PROOF_NEAR_MS / 1000} s`);
   markProofLine(session, mp, 'tries');
@@ -5091,7 +5091,7 @@ function markProofOnContinue(id, session, now = Date.now()) {
   if (!pm) return false;
   try { accounts.ensureSessionPoolLink(session._accountId, id, pm.member, { why: 'mark-proof' }); }
   catch (e) { console.warn(`[pool] ${id}: a person's Continue could not be placed on ${pm.member}, marked reset (${e.message}) — the continue is held as before`); return false; }
-  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, at: now, sess: session, cause: 'continue' };
+  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, at: now, sess: session, cause: 'continue', goesAt: now };
   _markProofs.set(id, mp); markProofSpend(mp.keys);
   console.log(`[pool] ${id}: a person's Continue finds no member usable — ${pm.member}, marked reset by a person and unconfirmed, takes it as the mark's one proof (the person's own turn)`);
   markProofLine(session, mp, 'tries');
@@ -5197,7 +5197,8 @@ function markProofLine(session, mp, kind, why = null) {
     const sid = session._webuiId;
     const params = { pool: accounts.get(mp.poolId)?.name || mp.poolId, title: convName(session, sid), member: nameOf(mp.member) };
     const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m, x) => (params[x] !== undefined ? String(params[x]) : m));
-    try { feedPeerCard(session, { fromName: 'VibeSpace', kind: 'notification', text: fill(key) }); } catch { }
+    const goes = kind === 'tries' && Number.isFinite(mp.goesAt) ? `\nIts continue goes at ${new Date(mp.goesAt).toISOString()}.` : '';   // 主开发 r7418 (5): the phone reads the member and the time in the card (src/lib/account-wall-words.js markProofCardFacts)
+    try { feedPeerCard(session, { fromName: 'VibeSpace', kind: 'notification', text: fill(key) + goes }); } catch { }
     serverNotice(`pool-mark-proof-${sid}-${k}-${mp.at}`, fill(key), { level: kind === 'tries' ? 1 : 2, i18n: { key, params } });
   } catch { }
 }

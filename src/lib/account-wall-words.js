@@ -270,3 +270,46 @@ export function markTryDialogWords({ name = null, model = null } = {}, { t = id 
   const nm = String(name || '').slice(0, 80), md = String(model || '').slice(0, 40);
   return `${md ? t(MARK_TRY_DIALOG.nowCap, { name: nm, model: md }) : t(MARK_TRY_DIALOG.now, { name: nm })} ${t(MARK_TRY_DIALOG.none)}`;
 }
+
+// 主开发 r7418 (1) (2) (5): THE PROOF's CARDS IN THE CONVERSATION — the engine stores each as its English sentence (usage-pool-engine
+// markProofLine → feedPeerCard; the templates below are pinned equal to its markProofKeys by test-pool-mark-proof). Read back here
+// into a SHORT HEAD of its own words (never a sentence cut with dots) and the WHOLE sentence, both in the page's language; the «tries»
+// card's second line carries its continue's instant, said in the page's clock (the phone, whose chip is too narrow, reads it here)
+export const MARK_PROOF_CARD_SENTENCES = Object.freeze({
+  tries: 'Pool "{pool}": conversation "{title}" tries {member} — you marked it reset; one turn tells.',
+  refused: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at its limit, and your reset mark on it is cleared. The conversation waits for its reset.',
+  refusedKept: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at a limit. Your reset mark is not confirmed and asks no more tries; the conversation waits for its reset.',
+  expired: 'Pool "{pool}": conversation "{title}" was not tried on {member} — its turn did not start in time. The pool decides its next turn as before.',
+  notDelivered: 'Pool "{pool}": conversation "{title}" was not tried on {member} — its continue could not be delivered. The pool decides its next turn as before.',
+  moved: 'Pool "{pool}": conversation "{title}" was not tried on {member} — it moved to another account first. The pool decides its next turn as before.',
+  settled: 'Pool "{pool}": conversation "{title}" was not tried on {member} — a reading answered your reset mark first. The pool decides its next turn as before.',
+  pinned: 'Pool "{pool}": conversation "{title}" was not tried on {member} — it was pinned to an account since. The pool decides its next turn as before.',
+  paying: 'Pool "{pool}": conversation "{title}" was not tried on {member} — a turn there could be paid for. The pool decides its next turn as before.',
+  otherLimit: 'Pool "{pool}": conversation "{title}" was not tried on {member} — another of its limits is used up. The pool decides its next turn as before.',
+});
+const MARK_PROOF_CARD_HEADS = Object.freeze({
+  tries: 'Tries {member}: your reset mark',
+  refused: '{member} refused: your reset mark is cleared',
+  refusedKept: '{member} refused: your reset mark is not confirmed',
+  notTried: 'Not tried on {member}',
+});
+export const MARK_PROOF_CARD_TIME_LINE = 'Its continue goes at {time}.';
+const MARK_PROOF_CARD_RX = Object.freeze(Object.fromEntries(Object.entries(MARK_PROOF_CARD_SENTENCES).map(([k, tpl]) =>
+  [k, new RegExp('^' + tpl.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(pool|title|member)\}/g, '(?<$1>[\\s\\S]+?)') + '$')])));
+/** a stored proof card's body → { title: { text }, body, folded: false } (the notice card's facts: noticeCardView) | null (not one) */
+export function markProofCardFacts(body, { t = id, when = clockOf } = {}) {
+  const lines = String(body == null ? '' : body).trim().split('\n');
+  const first = (lines[0] || '').trim();
+  for (const [k, rx] of Object.entries(MARK_PROOF_CARD_RX)) {
+    const m = first.match(rx);
+    if (!m) continue;
+    const params = { pool: m.groups.pool, title: m.groups.title, member: m.groups.member };
+    const head = t(MARK_PROOF_CARD_HEADS[k === 'tries' || k === 'refused' || k === 'refusedKept' ? k : 'notTried'], params);
+    const atIso = k === 'tries' ? ((lines.slice(1).join('\n').match(/^Its continue goes at (\S+)\.$/m) || [])[1] || null) : null;
+    const atMs = atIso ? Date.parse(atIso) : NaN;
+    const whole = t(MARK_PROOF_CARD_SENTENCES[k], params) + (Number.isFinite(atMs) ? ' ' + t(MARK_PROOF_CARD_TIME_LINE, { time: when(atMs) }) : '');
+    return { title: { text: head }, body: whole, folded: false };
+  }
+  return null;
+}
+
