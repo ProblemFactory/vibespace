@@ -103,7 +103,7 @@ console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birt
   const psCalls = { n: 0 };
   const piOf = (relText) => {
     // r7364: `relText` null = ps finds no such pid (gone); false = every ps fails (unread); psCalls counts every ps the judge runs
-    const io = { procfs: false, read: () => { const e = new Error('no procfs here'); e.code = 'ENOENT'; throw e; }, ps: (cmd, args, o) => { psCalls.n++; return relText === null ? { status: 1, stdout: '' } : relText === false ? { status: null, stdout: '', error: Object.assign(new Error('ps failed'), { code: 'EIO' }) } : { status: 0, stdout: ((o && o.env && o.env.LC_TIME) ? relText : CUTC) + '\n' }; } };
+    const io = { procfs: false, read: () => { const e = new Error('no procfs here'); e.code = 'ENOENT'; throw e; }, ps: (cmd, args, o) => { psCalls.n++; const rt = typeof relText === 'function' ? relText() : relText; return rt === null ? { status: 1, stdout: '' } : rt === false ? { status: null, stdout: '', error: Object.assign(new Error('ps failed'), { code: 'EIO' }) } : { status: 0, stdout: ((o && o.env && o.env.LC_TIME) ? rt : CUTC) + '\n' }; } };
     return { ...PIreal, tokenVerdict: (p, t, b, x) => PIreal.tokenVerdict(p, t, b, x && x.seen ? { ...io, seen: x.seen } : io), birthToken: pidStartTimeNow };
   };
   const scene = (src, relText, meta) => {
@@ -144,9 +144,11 @@ console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birt
       rel !== AG && rs.crashed && rs.exited === 143 && rs.exitLines === 1 && ro.kill.why === 'recycled' && ro.outcome === 'stopped' && ro.terms === 0, JSON.stringify({ rs, ro }));
     // B-0bd4 U1 FOLLOW (主开发 r7364): ONE judge at a Terminate's press, the second step read again at ITS signal; a process GONE
     // between the two looks answers «gone»; a start READ in the earlier form that DIFFERS rides as `differs` beside «unread»
-    const killOnly = (src, relText, step) => {
-      const S = scene(src, relText, pMeta); psCalls.n = 0;
+    const killOnly = (src, relText, step, stepText) => {   // r7511: `stepText` — what the start reads at the second step (it may have changed)
+      let cur = relText;
+      const S = scene(src, () => cur, pMeta); psCalls.n = 0;
       const k = S.o.kill(S.sid), n = psCalls.n;
+      if (stepText !== undefined) cur = stepText;
       let n2 = 0; if (step && S.timeouts[0]) { psCalls.n = 0; S.timeouts[0](); n2 = psCalls.n; }   // the SIGKILL step, 2.5 s later
       const terms = S.signals.filter(([, x]) => x === 'SIGTERM').length, kills = S.signals.filter(([, x]) => x === 'SIGKILL').length;
       S.done();
@@ -161,6 +163,11 @@ console.log('— B-0bd4 U1 cure: a meta the release wrote (an earlier \'p\' birt
     const diff = killOnly(AG, OTHER), unread = killOnly(AG, false), diffRed = killOnly(AG.replace('seen ? { seen } : undefined', 'undefined'), OTHER);   // stale-pins: kept — no one asks the judge
     check('a start READ in the earlier form that DIFFERS answers «unread» WITH differs (an older hub still refuses on «unread»; a newer one says the start differs); a ps that read nothing answers «unread» with no differs; nothing is signalled — RED: the form carried no differs',
       diff.k.why === 'unread' && diff.k.differs === true && diff.terms === 0 && unread.k.why === 'unread' && !('differs' in unread.k) && unread.terms === 0 && diffRed.k.why === 'unread' && !('differs' in diffRed.k), JSON.stringify({ diff, unread, diffRed }));
+    // r7511 (1): THE START CHANGES between the first signal and the step 2.5 s later (the pid is another program by then): the step
+    // reads the proof AGAIN and sends NO second signal — RED: a copy whose step skips the proof (the count of reads alone guards nothing)
+    const moved = killOnly(AG, REL, true, OTHER), blind = killOnly(AG.replace('if (this._childProven(m)) ', ''), REL, true, OTHER);   // stale-pins: kept — the step without its proof (its condition cut; the call stays the agent's own text)
+    check(`the pid's start CHANGES before the second step: the SIGTERM went at the press, the step reads the start again (${moved.n2} reads) and sends NO SIGKILL — RED: a step without its proof sends ${blind.kills}`,
+      moved.k.ok === true && moved.terms === 1 && moved.n2 === 2 && moved.kills === 0 && blind.kills === 1, JSON.stringify({ moved, blind }));
     // THE MINTING GUARD (the skeptic's should (2)): the adopt never writes a birth over one the spawn recorded «unread»
     const mint = (src) => { const S = scene(src, REL, { childPid: 4343, startedAt: Date.now(), cmd: ['stand-in-cli'], startTime: '', birth: 'unread' }); S.o._adopt(S.sid, S.read().meta); const m = S.read().meta; S.done(); return m; };
     const kept = mint(AG), minted = mint(AG.replace("if (!m.startTime && m.birth !== 'unread') {", 'if (!m.startTime) {'));   // stale-pins: kept — the guard removed
@@ -191,11 +198,26 @@ console.log('— B-0bd4 U1 follow: the start that differs is said so; one press,
   const pr = d.killPipeSession('s-d'); await new Promise((r) => setImmediate(r));
   const f = c.sent[0] || {}; const cb = c.pending.get(f.id); if (cb) { c.pending.delete(f.id); cb({ op: 'kill-result', id: f.id, ok: false, why: 'unread', differs: true, pid: 77 }); }
   const got = await pr;
-  const dw = PIreal.differsWords('night build', 'paired-mac'), nw = PIreal.notReadWords('night build', 'paired-mac');
+  const dw = PIreal.differsWords('night build', 'paired-mac', 77), nw = PIreal.notReadWords('night build', 'paired-mac');
   check(`the client keeps the agent's differs (${JSON.stringify(got)}), and its words say the start DIFFERS — never «could not be read»`,
-    got.ok === false && got.why === 'unread' && got.differs === true && got.pid === 77 && /its start differs from the recorded one/.test(dw.text) && /«night build» on paired-mac/.test(dw.text) && !/could not be read/.test(dw.text) && dw.i18n.key !== nw.i18n.key, JSON.stringify({ got, dw }));
+    got.ok === false && got.why === 'unread' && got.differs === true && got.pid === 77 && /the start of pid 77 differs from the recorded one/.test(dw.text) && /if it still runs there, end it on that machine\.$/.test(dw.text) && /«night build» on paired-mac/.test(dw.text) && !/could not be read/.test(dw.text) && dw.i18n.key !== nw.i18n.key, JSON.stringify({ got, dw }));
   check('the hub says the differing start in those words, and «not read» only without it (the same notice key: one said a press)',
-    W.includes("const w = ans.differs ? PI.differsWords(nm, where) : PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${where}:${nm}`, w.text,"));
+    W.includes("const w = ans.differs ? PI.differsWords(nm, where, ans.pid) : PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${where}:${nm}`, w.text,"));
+  // r7511 (5): an OLDER device agent's reply carries no differs — the hub says the NOT-READ words (the hub's own choice, lifted from its text
+  // and run over the client's real answer); RED: a choice that takes «unread» for «differs» says the differing words to an older agent
+  {
+    const c2 = { sent: [], info: { capabilities: ['kill-result'] }, nextId: 5, pending: new Map(), mux: { control: (m) => c2.sent.push(m) } };
+    const d2 = Object.create(DeviceManager.prototype); d2.connect = async () => c2;
+    const pr2 = d2.killPipeSession('s-old'); await new Promise((r) => setImmediate(r));
+    const f2 = c2.sent[0] || {}; const cb2 = c2.pending.get(f2.id); if (cb2) { c2.pending.delete(f2.id); cb2({ op: 'kill-result', id: f2.id, ok: false, why: 'unread', pid: 78 }); }
+    const oldAns = await pr2;
+    const chooseText = (W.match(/const w = (ans\.differs \? PI\.differsWords\(nm, where, ans\.pid\) : PI\.notReadWords\(nm, where\));/) || [])[1] || '';
+    const choose = chooseText ? new Function('ans', 'PI', 'nm', 'where', 'return ' + chooseText + ';') : null;
+    const wrong = new Function('ans', 'PI', 'nm', 'where', 'return ans.why === \'unread\' ? PI.differsWords(nm, where, ans.pid) : PI.notReadWords(nm, where);');
+    const wOld = choose && choose(oldAns, PIreal, 'night build', 'paired-mac'), wNew = choose && choose(got, PIreal, 'night build', 'paired-mac'), wRed = wrong(oldAns, PIreal, 'night build', 'paired-mac');
+    check(`an OLDER agent's reply (no differs: ${JSON.stringify(oldAns)}) gets the NOT-READ words; a newer one's differs gets the differing words with its pid — RED: a choice that takes «unread» for «differs» says «${String(wRed.text).slice(0, 60)}…» to the older agent`,
+      !!choose && !('differs' in oldAns) && /its start could not be read/.test(wOld.text) && /the start of pid 77 differs/.test(wNew.text) && /differs from the recorded one/.test(wRed.text), JSON.stringify({ oldAns, wOld: wOld && wOld.text, wNew: wNew && wNew.text }));
+  }
   const kText = (W.match(/function killPressAsk\(pre, press, ask\) \{[\s\S]*?\n\}\n/) || [''])[0];
   const KPA = kText ? new Function(kText + 'return killPressAsk;')() : null;
   const formAsk = (pre, press, ask) => { const asker = !pre._killAsk; if (asker) pre._killAsk = ask(); return { asker, asking: pre._killAsk }; };   // the form's road: in flight only
@@ -209,7 +231,7 @@ console.log('— B-0bd4 U1 follow: the start that differs is said so; one press,
   check(`ONE PRESS, ONE REFUSAL in every timing: a press's later frames, each AFTER its ask settled, ask nothing and say nothing (${late && late.asks} ask, ${late && late.said} said); a NEW press asks and says again (${again && again.said}); an older page with no press id keeps the in-flight sharing (${older && older.said} said for two settled frames); the last 8 presses kept (${many && many.kept}) — RED: the form's sharing said it ${red.said} times`,
     !!KPA && late.asks === 1 && late.said === 1 && again.asks === 2 && again.said === 2 && older.said === 2 && many.kept === 8 && red.said === 2, JSON.stringify({ late, again, older, many, red }));
   check('the page names its press on BOTH frames of a Terminate (and the re-sent one is that same frame)',
-    /const press = Math\.random\(\)\.toString\(36\)\.slice\(2, 12\) \|\| 'press0';\n\s*if \(backendSessionId\) this\.ws\.send\(\{ type: 'kill', sessionId: webuiId, backendSessionId, press, \.\.\.tree \}\);\n\s*const msg = \{ type: 'kill', sessionId: webuiId, press, \.\.\.tree \};/.test(SL));
+    !/'press0'/.test(SL) && /const press = Math\.random\(\)\.toString\(36\)\.slice\(2, 12\);[^\n]*\n\s*if \(backendSessionId\) this\.ws\.send\(\{ type: 'kill', sessionId: webuiId, backendSessionId, press, \.\.\.tree \}\);\n\s*const msg = \{ type: 'kill', sessionId: webuiId, press, \.\.\.tree \};/.test(SL));
   check('the hub reads the press id only in its own form (4 to 16 lowercase letters and digits) and hands it to killPressAsk', W.includes("const press = typeof data.press === 'string' && /^[a-z0-9]{4,16}$/.test(data.press) ? data.press : '';\n        const { asker, asking } = killPressAsk(pre, press, () =>"));
 }
 

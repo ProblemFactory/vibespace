@@ -522,7 +522,7 @@ function registerWsHandler(wss, ctx) {
           if (asker) console.warn(`[session] terminate ${data.sessionId} on ${where}: REFUSED by the agent (${ans.why}${ans.differs ? ', its start read and differing' : ''}${ans.pid ? ', pid ' + ans.pid : ''}) — nothing signalled, the conversation stays listed`);
           if (!asker) { /* the same press's second frame: answered below, said once by its asker */ }
           else if (ans.why === 'unprovable') notifyKillNoBirth(nm, where);
-          else { const w = ans.differs ? PI.differsWords(nm, where) : PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${where}:${nm}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }
+          else { const w = ans.differs ? PI.differsWords(nm, where, ans.pid) : PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${where}:${nm}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }
           try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: false, reason: ans.why === 'unprovable' ? 'no-birth' : 'not-read' }); } catch { }
           return;
         }

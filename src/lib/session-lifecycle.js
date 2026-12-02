@@ -775,7 +775,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const tree = arguments[2] && arguments[2].endTree === true ? { endTree: true } : {};   // the door's { endTree } (the signature stays the seam's)
     // B-0bd4 U1 follow (主开发 r7364): ONE press, ONE refusal — both frames of this press and every resend name it, so the hub says a
     // refusal once whatever the timing (a new press, a new id: asked again)
-    const press = Math.random().toString(36).slice(2, 12) || 'press0';
+    const press = Math.random().toString(36).slice(2, 12);   // r7511: no fixed fallback — an id the hub's pattern refuses takes the older page's road
     if (backendSessionId) this.ws.send({ type: 'kill', sessionId: webuiId, backendSessionId, press, ...tree });
     const msg = { type: 'kill', sessionId: webuiId, press, ...tree };
     const cancel = this.ws.request(msg, (m) => (m.type === 'killed' || m.type === 'exited') && m.sessionId === webuiId,

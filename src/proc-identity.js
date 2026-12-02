@@ -681,9 +681,9 @@ function notReadWords(name, machine) {
 }
 /** B-0bd4 U1 follow (主开发 r7364): a stop REFUSED because the start WAS read and DIFFERS from the recorded one (an earlier release's
  *  form, read again its way) — that pid may be another program now: no stop was sent, and the person is asked to check it */
-const DIFFERS_KEY = i18nKey("No stop was sent to «{name}» on {machine}: its start differs from the recorded one — check on that machine that this is still the conversation's own process.");
-function differsWords(name, machine) {
-  const params = { name: String(name || 'VibeSpace'), machine: String(machine || 'this machine') };
+const DIFFERS_KEY = i18nKey("No stop was sent to «{name}» on {machine}: the start of pid {pid} differs from the recorded one (it may be another program now) — if it still runs there, end it on that machine.");   // r7511: what to do next, as its not-read twin says it, and the pid the reply carries
+function differsWords(name, machine, pid) {
+  const params = { name: String(name || 'VibeSpace'), machine: String(machine || 'this machine'), pid: String(pid ?? '?') };
   return { text: DIFFERS_KEY.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: DIFFERS_KEY, params } };
 }
 /** B-0bd4 U1 (road B): a Stop's SECOND step (the SIGINT 2 s after the stop request) withheld — the conversation's process holds no
