@@ -20,6 +20,7 @@ import { fleetPluginWords } from './browser-build-model.js'; // lane fleet-plugi
 export function relayRefusalWords(x) {
   const c = x && x.code;
   return c === 'relay_held_elsewhere' ? t('Another VibeSpace instance in this home runs the relay client — this instance leaves it alone')
+    : c === 'relay_run_unproven' ? t("This home’s relay client is not proven this instance’s own: its run record holds no birth — VibeSpace never judges, restarts or signals it. If it still runs, end it on this machine (its pid is in ~/.vibespace/plugins/frp/frpc.pid: «ps -o args= -p PID» shows what it is, «kill PID» ends it), or take it over from its card.")   // B-0bd4 U2 (I, r7640 (1)): an unproven run of its own — the way out taught
     : c === 'relay_takeover_moved' ? t('The relay client changed since this page read it — look again')
     : c === 'relay_takeover_stuck' ? t('The other relay client was not seen to end — nothing was started')
     : c === 'relay_owner_unknown' ? t('This home’s relay client is not yet known as this instance’s or another’s — its data folder is still being read; try again in a minute, or take it over from its card')   // r2638

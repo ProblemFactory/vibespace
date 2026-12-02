@@ -1340,7 +1340,7 @@ export function installSidebarRail(Sidebar) {
     /** B-73c4: why a row's public address is still up, in the page's words (the relay's own codes worded here; another reason as the hub said it) */
     _owedPortWords(f) {
       const o = f.unpublishOwed || {}, c = o.code;
-      const why = c === 'relay_held_elsewhere' || c === 'relay_owner_unknown' ? relayRefusalWords({ code: c })
+      const why = c === 'relay_held_elsewhere' || c === 'relay_owner_unknown' || c === 'relay_run_unproven' ? relayRefusalWords({ code: c })
         : c === 'relay_unpublish_unremoved' ? tr('the relay file could not be removed')
         : c === 'relay_unpublish_unreloaded' ? tr('the relay client did not take the removal and may still serve the address until it reloads')
         : c === 'relay_unanswered' ? tr('the relay did not answer in time')

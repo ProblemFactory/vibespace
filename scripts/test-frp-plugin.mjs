@@ -724,7 +724,9 @@ async function hubLegs() {
         ['A', '.364, the LOCK started it (the shared token sealed, the vault locked)', { locked: true }, { status: true, restart: true, why: /because the vault was locked when it started/ }],
         ['B', '.364, a TRIAL (knockTrialAt 2 s before its start)', { trialAt: 2000 }, { status: false, restart: false }],
         ['C', '.364, no shared token held', { noToken: true }, { status: false, restart: false }],
-        ['D', 'production (.363: no frpcRun, the misread stamp, retired, frp:token gone)', { v363: true, noToken: true }, { status: false, restart: false, why: /and this instance holds none\. Set the relay token again/ }],
+        // B-0bd4 U2 (I, 主开发 r6855 (c)): a client with NO run record is no longer «ours» (the legacy flag retired) — left alone, and
+        // the door says so in its own words (an unproven run of its own: what to run here to end it, or the card's take-over)
+        ['D', 'production (.363: no frpcRun, the misread stamp, retired, frp:token gone) — not proven its own since B-0bd4 U2', { v363: true, noToken: true }, { status: false, restart: false, why: /^relay_run_unproven: .*its run record holds no birth/ }],
       ];
       for (const [tag, label, shape, want] of SHAPES) {
         const JR = path.join(ROOT, 'upgrade-' + tag), dir = path.join(JR, 'frp'), dataDir = path.join(JR, 'data'), MODEJ = path.join(JR, 'mode.json'), SAWJ = path.join(JR, 'saw.jsonl');

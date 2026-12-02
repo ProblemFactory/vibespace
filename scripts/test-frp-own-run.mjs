@@ -7,11 +7,13 @@
 // STAND-IN — a link named frpc to a SHELL waiting in a builtin read on this suite's own FIFO (its command line says frpc; no child),
 // started by this suite and ended by the pid and start it holds, at EVERY exit (its end, a throw, a signal); no relay, no net. WHY A
 // SHELL (主开发 r1977's find on the daemon suite): a tool that checks its own name refuses to run as «frpc» (uutils' multicall tail).
-//  ① the verdict (ownRunOf, read from the file): its own pid and start ⇒ own; another pid, or its pid with another start, or a run
-//     another data folder recorded (a copy of data/) ⇒ not; no recorded run ⇒ own ONLY when its record shows an older build's own
-//     start (desiredUp) — an instance that never started a client owns none
+//  ① the verdict (ownRunOf, read from the file): its own pid whose RECORDED BIRTH names it now ⇒ own (B-0bd4 U2 I: the one identity
+//     road, the start token and the boot); another pid, a recycled pid, a start not read now, no start, an older build's start, a run
+//     another data folder recorded (a copy of data/), no recorded run at all (the legacy flag retired) ⇒ not — RED the release's
+//     ownRunOf verbatim; its own pid with no provable birth is UNPROVEN (unprovenRunOf), said in its own words
 //  ② THE KILL LAW: stop() over another run's client leaves it alive and its pid file in place, said once; over its own run it ends
-//     it — RED the release's stop (the pid file's client signalled)
+//     it — RED the release's stop (the pid file's client signalled); over its OWN pid whose run record holds no birth it
+//     refuses (relay_run_unproven) and the client lives — RED the release's ownRunOf (by its pid alone) ends it
 //  ③ THE WATCH: a manager whose watch was armed over its own run, the home's client now ANOTHER run's and the newest login line of
 //     the home's log a refusal of the shared token: that client is never judged nor restarted (it lives; no trial stamped), said
 //     once — over its OWN run the same line restarts it (the release's road, kept) — RED the release's watch (another run's ended)
@@ -73,34 +75,50 @@ const REFUSED = "2026-11-21 23:00:00 [W] [client/service.go:319] connect to serv
 const SI = global.setInterval;
 try {
   console.log('① the verdict: ownRunOf');
-  const i = SRC.indexOf('function ownRunOf('), j = SRC.indexOf('\n}\n', i);
-  if (i < 0 || j < i) throw new Error('ownRunOf moved');
-  const ownRunOf = new Function(`${SRC.slice(i, j + 2)}\nreturn ownRunOf;`)();
-  const st = (v) => () => v;
+  const i = SRC.indexOf('function ownRunOf('), j = SRC.indexOf('\n}\n', i), i2 = SRC.indexOf('function unprovenRunOf('), j2 = SRC.indexOf('\n}\n', i2);
+  if (i < 0 || j < i || i2 < 0 || j2 < i2) throw new Error('ownRunOf / unprovenRunOf moved');
+  const OWN_TEXT = SRC.slice(i, j + 2);
+  const { ownRunOf, unprovenRunOf } = new Function(`${OWN_TEXT}\n${SRC.slice(i2, j2 + 2)}\nreturn { ownRunOf, unprovenRunOf };`)();
+  // the release's ownRunOf, VERBATIM (B-0bd4 U2 I retired its three «ours» answers) — the RED of the legs below and of ②'s unproven stop
+  const RELEASE_OWN = "function ownRunOf(run, pid, startOf, { legacy = false, by = '', sameBy = null } = {}) {\n  if (!pid) return false;\n  if (!run || !run.pid) return !!legacy;\n  if (run.pid !== pid) return false;\n  if (run.by && by && !(sameBy ? sameBy(run.by, by) : run.by === by)) return false;\n  if (run.start == null) return true;\n  const st = startOf(pid);\n  return st == null || st === run.start;\n}\n";
   const k0 = SRC.indexOf('function takeoverEnded('), k1 = SRC.indexOf('\n}\n', k0);   // r2329 (4): an unreadable entry is NOT ended
   if (k0 < 0 || k1 < k0) throw new Error('takeoverEnded moved');
   const endedOf = (text) => new Function(`${text}\nreturn takeoverEnded;`)();
   const TE = endedOf(SRC.slice(k0, k1 + 2)), TER = endedOf(anchored(SRC.slice(k0, k1 + 2), '  if (st === undefined) return false;\n', '  if (st === undefined) return true;\n', 'B-1217 an unreadable entry read as ended'));
   ok(TE(null, null, 5) === true && TE(undefined, null, 5) === false && TE(undefined, 5, 5) === false && TE(['Z'], 5, 5) === true && TE(['S'], 6, 5) === true && TE(['S'], 5, 5) === false && TE(['S'], null, 5) === false && TER(undefined, null, 5) === true,
     '① the take-over\'s end (r2329 (4)): no such process or a zombie or another start ⇒ ended; its stat or its start unreadable ⇒ NOT ended (unknown is never «it ended») — RED an unreadable entry read as ended');
-  ok(ownRunOf({ pid: 10, start: 5 }, 10, st(5)) === true && ownRunOf({ pid: 10, start: 5 }, 11, st(5)) === false && ownRunOf({ pid: 10, start: 5 }, 10, st(6)) === false
-    && ownRunOf({ pid: 10 }, 10, st(6)) === true && ownRunOf(null, 10, st(5)) === false && ownRunOf(null, 10, st(5), { legacy: true }) === true && ownRunOf({ pid: 10, start: 5 }, 10, st(null)) === true && ownRunOf({ pid: 10 }, 0, st(5)) === false
-    && ownRunOf({ pid: 10, start: 5, by: '/a/data' }, 10, st(5), { by: '/b/data' }) === false && ownRunOf({ pid: 10, start: 5, by: '/a/data' }, 10, st(5), { by: '/a/data' }) === true
-    && ownRunOf({ pid: 10, start: 5, by: '/a/data' }, 10, st(5), { by: '/b/data', sameBy: () => true }) === true && ownRunOf({ pid: 10, start: 5, by: '/a/data' }, 10, st(5), { by: '/b/data', sameBy: () => false }) === false,
-    '① its own pid and start ⇒ own; another pid, or its pid with another start (the pid came back), or a run another data folder recorded ⇒ not; no start recorded ⇒ by its pid; NO run recorded ⇒ own only by an older build\'s own start (legacy); a start that cannot be read ⇒ by its pid');
+  const vt = (v) => () => v, T = 'l5';   // the identity verdict the plugin's verdictOf answers (proc-identity tokenVerdict), a start token
+  ok(ownRunOf({ pid: 10, start: T, bootId: 'b' }, 10, vt('same')) === true && ownRunOf({ pid: 10, start: T }, 11, vt('same')) === false && ownRunOf({ pid: 10, start: T }, 10, vt('pid-recycled')) === false
+    && ownRunOf({ pid: 10, start: T }, 10, vt('unknown')) === false && ownRunOf({ pid: 10 }, 10, vt('same')) === false && ownRunOf({ pid: 10, start: 5 }, 10, vt('same')) === false
+    && ownRunOf(null, 10, vt('same')) === false && ownRunOf({ pid: 10, start: T }, 0, vt('same')) === false
+    && ownRunOf({ pid: 10, start: T, by: '/a/data' }, 10, vt('same'), { by: '/b/data' }) === false && ownRunOf({ pid: 10, start: T, by: '/a/data' }, 10, vt('same'), { by: '/a/data' }) === true
+    && ownRunOf({ pid: 10, start: T, by: '/a/data' }, 10, vt('same'), { by: '/b/data', sameBy: () => true }) === true && ownRunOf({ pid: 10, start: T, by: '/a/data' }, 10, vt('same'), { by: '/b/data', sameBy: () => false }) === false,
+    '① «ours» ONLY for its own pid whose RECORDED BIRTH names it now (B-0bd4 U2 I): another pid, a recycled pid, a start not read now, no start, an older build\'s start (not a token), no run at all ⇒ not; a run another data folder recorded ⇒ not');
+  ok(unprovenRunOf({ pid: 10 }, 10, vt('same')) === true && unprovenRunOf({ pid: 10, start: T }, 10, vt('unknown')) === true && unprovenRunOf(null, 10, vt('same'), { wanted: true }) === true
+    && unprovenRunOf(null, 10, vt('same')) === false && unprovenRunOf({ pid: 10, start: T }, 10, vt('same')) === false && unprovenRunOf({ pid: 11 }, 10, vt('same')) === false && unprovenRunOf({ pid: 10, by: '/a' }, 10, vt('same'), { by: '/b' }) === false,
+    '① UNPROVEN, said in its own words: the pid its record names with no birth that names it now, or no record where an older build left the service wanted; never another pid nor another folder\'s run');
+  const relOwn = new Function(`${RELEASE_OWN}return ownRunOf;`)();
+  ok(relOwn(null, 10, () => 5, { legacy: true }) === true && relOwn({ pid: 10 }, 10, () => 6) === true && relOwn({ pid: 10, start: 5 }, 10, () => null) === true,
+    'RED: the release\'s ownRunOf answered «ours» for no run (the legacy flag), for a run with no start, and for a start not read now — each «not ours» above');
 
   console.log('② the kill law: stop()');
   const stopOver = async (FRP, tag, { own }) => {
     const rec = { enabled: false }, h = hostOf(tag, rec), v = FRP.create(h);
     const pid = await client(); fs.writeFileSync(path.join(h.dir, 'frpc.pid'), String(pid));
-    rec.frpcRun = own ? { pid, at: Date.now(), start: PI.starttimeOf(pid) } : { pid: 999999, at: Date.now() - 3600e3, start: 1 };
+    rec.frpcRun = own === 'unproven' ? { pid, at: Date.now() } : own ? { pid, at: Date.now(), start: PI.startToken(pid), bootId: PI.bootToken() } : { pid: 999999, at: Date.now() - 3600e3, start: 1 };   // unproven: its pid with no birth (B-0bd4 U2 I)
     const s0 = said.filter(OTHER).length, codes = [];
     for (let k = 0; k < 2; k++) { try { v.stop(); codes.push('stopped'); } catch (e) { codes.push(e && e.code); } }   // pressed twice: said ONCE
-    await until(() => !alive(pid), own || FRP !== FRP_REAL ? 2000 : 150);   // its round: its own end waited on (the fact); over another's, a short look
+    await until(() => !alive(pid), own === true || FRP !== FRP_REAL ? 2000 : 150);   // its round: its own end waited on (the fact); over another's, a short look
     return { alive: alive(pid), pidFile: fs.existsSync(path.join(h.dir, 'frpc.pid')), saidOther: said.filter(OTHER).length - s0, codes: codes.join(' ') };
   };
   const FRP = require(path.join(REPO, 'src/plugins/frp.js')), FRP_REAL = FRP;
   const sOther = await stopOver(FRP, 'stop-other', { own: false }), sOwn = await stopOver(FRP, 'stop-own', { own: true });
+  // B-0bd4 U2 (I): ITS OWN pid with a run record that holds no birth — never signalled, refused in its own words (the way out taught)
+  const sUnp = await stopOver(FRP, 'stop-unproven', { own: 'unproven' });
+  const RELOWN = MC.load('src/plugins/frp.js', anchored(SRC, OWN_TEXT, RELEASE_OWN, 'B-0bd4 U2 the release\'s ownRunOf'), 'rel-own');
+  const sUnpR = await stopOver(RELOWN, 'stop-unproven-red', { own: 'unproven' });
+  ok(sUnp.alive && sUnp.pidFile && sUnp.codes === 'relay_run_unproven relay_run_unproven' && !sUnpR.alive,
+    `② its OWN pid whose run record holds no birth: stop() refuses (${sUnp.codes}), the client lives (${sUnp.alive}) and its pid file stays (${sUnp.pidFile}) — RED the release's ownRunOf (by its pid alone) ends it (${!sUnpR.alive})`, { sUnp, sUnpR });
   const RELSTOP = MC.load('src/plugins/frp.js', anchored(SRC, '        const any = frpDaemonPid(), pid = ownRunPid();', '        const any = frpDaemonPid(), pid = any;', 'B-1217 the release\'s stop'), 'rel-stop');
   const sOtherR = await stopOver(RELSTOP, 'stop-other-red', { own: false });
   ok(sOther.alive && sOther.pidFile && sOther.saidOther === 1 && sOther.codes === 'relay_held_elsewhere relay_held_elsewhere' && !sOwn.alive && !sOwn.pidFile && sOwn.codes.startsWith('stopped') && !sOtherR.alive,
@@ -113,7 +131,7 @@ try {
   const watchOver = async (FRPm, tag, { own }) => {
     const rec = { enabled: false, frpcIdentity: 'instance', frpcKnock: true, frpcLogFrom: 0 }, h = hostOf(tag, rec), v = FRPm.create(h);
     const mine = await client(); fs.writeFileSync(path.join(h.dir, 'frpc.pid'), String(mine));
-    rec.frpcRun = { pid: mine, at: Date.now(), start: PI.starttimeOf(mine) };
+    rec.frpcRun = { pid: mine, at: Date.now(), start: PI.startToken(mine), bootId: PI.bootToken() };
     v.bootReplay();   // a frpc a previous life started: its login is watched again (its own run)
     let pid = mine;
     if (!own) {   // another instance under this home: its client replaces this one's (a stop of its own, a start of its own)
@@ -208,10 +226,10 @@ try {
     const real0 = path.join(T, 'data-real-' + tag); fs.mkdirSync(real0);
     const there = path.join(T, (how === 'gap' ? 'gap-' : 'gone-') + tag, 'data');
     if (how === 'link') {   // recorded at its old real place; the folder moved to a new one and the old path is now a link to it
-      rec.frpcRun = { pid, at: Date.now(), start: PI.starttimeOf(pid), by: real0 };
+      rec.frpcRun = { pid, at: Date.now(), start: PI.startToken(pid), bootId: PI.bootToken(), by: real0 };
       const real1 = path.join(T, 'data-nvme-' + tag); fs.renameSync(real0, real1); fs.symlinkSync(real1, real0); h.dataDir = real1;
     } else {   // gone: the install moved or was renamed (later a folder appears at that path again); gap: ANOTHER instance's folder (a copy of data/ seeded from it) missing at the first answer — its mount's gap — and back a minute later
-      rec.frpcRun = { pid, at: Date.now(), start: PI.starttimeOf(pid), by: there }; h.dataDir = real0;
+      rec.frpcRun = { pid, at: Date.now(), start: PI.startToken(pid), bootId: PI.bootToken(), by: there }; h.dataDir = real0;
     }
     const rp0 = fs.promises.realpath, SI1 = global.setInterval, ST1 = global.setTimeout, held = [], minute = [];
     let asks = 0, settled = 0, ahead = 0, armed = 0;
@@ -256,9 +274,9 @@ try {
     const real0 = path.join(T, 'data-real-' + tag); fs.mkdirSync(real0);
     const there = path.join(T, (how === 'gap' ? 'gap-' : 'gone-') + tag, 'data');
     if (how === 'link') {   // a moved install: the record's old real place is now a link to the new one
-      rec.frpcRun = { pid, at: Date.now(), start: PI.starttimeOf(pid), by: real0 };
+      rec.frpcRun = { pid, at: Date.now(), start: PI.startToken(pid), bootId: PI.bootToken(), by: real0 };
       const real1 = path.join(T, 'data-nvme-' + tag); fs.renameSync(real0, real1); fs.symlinkSync(real1, real0); h.dataDir = real1;
-    } else { rec.frpcRun = { pid, at: Date.now(), start: PI.starttimeOf(pid), by: there }; h.dataDir = real0; }   // gone: its own; gap: another instance's, back later
+    } else { rec.frpcRun = { pid, at: Date.now(), start: PI.startToken(pid), bootId: PI.bootToken(), by: there }; h.dataDir = real0; }   // gone: its own; gap: another instance's, back later
     const rp0 = fs.promises.realpath, ST1 = global.setTimeout, minute = [];
     let asks = 0, settled = 0, ahead = 0, starts = 0;
     fs.promises.realpath = (...a) => { asks++; return rp0(...a).finally(() => { settled++; }); };
