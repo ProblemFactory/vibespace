@@ -4656,6 +4656,18 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           ck(`unit B small cure (r7488) the lookup is BOUNDED: a home that never answers ends at its bound, unread (${Jx(hung)}) — the create's reply is never held for ever`, !!hung && hung.timedOut === true && hung.unread.length >= 1);
         } finally { fsx.promises.stat = realStat; MB_HOLDERS.delete(CR); }
       }
+      // B-4373 unit C (主开发 r7362 / r7488): UNIT B's REFUSALS SPEAK THE PAGE's LANGUAGE — every frame of the five codes carries its key
+      // (and params), as ws-create's held refusals do; each key has its zh and ja rows (the page prefers msg.i18n: session-lifecycle)
+      {
+        const wsrc3 = fsx.readFileSync(path.resolve('src/ws-create.js'), 'utf8'), ZHs = fsx.readFileSync(path.resolve('src/lib/i18n-zh.js'), 'utf8'), JAs = fsx.readFileSync(path.resolve('src/lib/i18n-ja.js'), 'utf8');
+        const CODES = ['pool_fork_member', 'resume-two-holders', 'resume-holder-unknown', 'pool_all_at_limit'];
+        const frames = wsrc3.split('\n').filter((l) => CODES.some((c) => l.includes(`code: '${c}'`)) || /code: \(e && e\.code\) \|\| 'store_unread', resumeId/.test(l));
+        const bare = frames.filter((l) => !/ i18n: /.test(l));
+        const keys = frames.flatMap((l) => [...l.matchAll(/i18nKey\((".*?[^\\]")\)/g)].map((m) => JSON.parse(m[1])));
+        const missing = keys.filter((k) => !(ZHs.includes(JSON.stringify(k) + ':') && JAs.includes(JSON.stringify(k) + ':')));
+        ck(`unit C (r7362) unit B's refusals keyed: ${frames.length} frames of the five codes, each with its i18n key; ${keys.length} keys, each with its zh and ja rows`, frames.length >= 7 && bare.length === 0 && keys.length >= 9 && missing.length === 0, JSON.stringify({ bare: bare.map((l) => l.trim().slice(0, 80)), missing }));
+        ck('unit C (r7362) …and a frame the seam refused carries its key: the two-holders refusal\'s own words and params', !!u2.err && !!u2.err.i18n && /accounts each hold a copy of this conversation/.test(u2.err.i18n.key) && u2.err.i18n.params && u2.err.i18n.params.n === 2, u2.err && u2.err.i18n);
+      }
       MB_HOLDERS.clear(); SESS._noteSweptRows([]);
     }
     // ── 主开发 r7105 leg must (1): THE MARK's WRITE AT THE ID's ADOPTION — the REAL acp-events reader fed the CLI's first frame ──
