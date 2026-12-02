@@ -1275,7 +1275,7 @@ if (process.env.VS_UI_SHOTS_DIR) {
   const PICS = path.join(process.env.VS_UI_SHOTS_DIR, 'paste-door');
   const formed = [];
   const say = (name, isFormed, why = '') => { formed.push(`${name}: ${isFormed ? 'formed' : 'NOT formed'}${why ? ' — ' + why : ''}`); };
-  const snap = async (pg, file) => { try { await pg.front?.(); const r = await pg.cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PICS, file), Buffer.from(r.data, 'base64')); return true; } catch { return false; } };
+  const snap = async (pg, file) => { try { await pg.front(); const r = await pg.cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PICS, file), Buffer.from(r.data, 'base64')); return true; } catch { return false; } };
   const EXW = 'app.wm.windows.get(app.wm.activeWindowId)._explorer';
   const menuWords = (pg) => pg.evalJs(`[...document.querySelectorAll('.context-menu .context-menu-item')].map((el) => el.textContent.trim())`);
   const menuAway = (pg) => pg.evalJs(`document.querySelectorAll('.context-menu').forEach((m) => m.remove()); true`);
