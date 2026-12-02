@@ -632,7 +632,7 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   if (giveM) await p.ev(`document.querySelector('${WIN} .desktop-strip-handover-give').click()`);
   const noteM = (await p.until(`!!document.querySelector('.machine-desktop-handover-note')`, 5000)) ? await p.ev(`document.querySelector('.machine-desktop-handover-note').textContent`) : null;
   if (noteM) await p.shot('mac-give-form.png', '.machine-desktop-handover'); // B-cef0 U1: the picture of a Mac's give form
-  ok(giveM && !!noteM && /截图就是这个窗口正在显示的那一帧/.test(noteM) && /开着、浏览器标签页在前台/.test(noteM) && /窗口最小化或在别的桌面上都可以/.test(noteM) && !/它能看到这块屏幕，并通过/.test(noteM), 'B-cef0 U1 L4 → U2: a Mac\'s give says the truth — its screenshot is the frame THIS window shows, so the window stays open, its tab in front — minimised or on another desktop is fine (a Windows machine\'s words stay)', noteM);
+  ok(gateOf(giveM) && !!noteM && /截图就是这个窗口正在显示的那一帧/.test(noteM) && /开着、浏览器标签页在前台/.test(noteM) && /窗口最小化或在别的桌面上都可以/.test(noteM) && !/它能看到这块屏幕，并通过/.test(noteM), 'B-cef0 U1 L4 → U2: a Mac\'s give says the truth — its screenshot is the frame THIS window shows, so the window stays open, its tab in front — minimised or on another desktop is fine (a Windows machine\'s words stay)', noteM);
   await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`).catch(() => null);
   // B-cef0 U2 (the page's half): the window that plays a handed Mac's stream answers a still ask with ONE frame of its own <video> — its
   // size, its stream's key, in view, playing; a window whose hand-over is paused answers nothing (nothing of the screen leaves)
@@ -649,7 +649,7 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   await feed({ state: 'user', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' }, stillAsk: { id: 'ask-page-2' } });
   const mark2 = await marksOf(p);
   const got2 = mark2.posts > 0;
-  ok(fed && got1 && !!post1 && post1.id === 'ask-page-1' && post1.host === MM.hostId && !!post1.key && post1.key === post1.streamKey && post1.w === post1.vw && post1.h === post1.vh && post1.w > 0 && post1.state === 'playing' && post1.visible === true && !post1.paused && post1.head === 'iVBORw0KGgo' && post1.len > 100 && (post1.ageMs === null || post1.ageMs >= 0) && !!mark1.stills && mark1.stills['ask-page-1'] === 'posted' && !!mark2.stills && mark2.stills['ask-page-2'] === 'not_driving' && !got2,
+  ok(gateOf(fed) && gateOf(got1) && !!post1 && post1.id === 'ask-page-1' && post1.host === MM.hostId && !!post1.key && post1.key === post1.streamKey && post1.w === post1.vw && post1.h === post1.vh && post1.w > 0 && post1.state === 'playing' && post1.visible === true && !post1.paused && post1.head === 'iVBORw0KGgo' && post1.len > 100 && (post1.ageMs === null || post1.ageMs >= 0) && !!mark1.stills && mark1.stills['ask-page-1'] === 'posted' && !!mark2.stills && mark2.stills['ask-page-2'] === 'not_driving' && !got2,
     'B-cef0 U2: the window that plays a handed Mac\'s stream answers a still ask with ONE PNG frame of its own <video> — its size (the stream picture\'s), its stream\'s key, in view, playing, the frame\'s age; a paused hand-over\'s window answers nothing (r6834: its own mark says not_driving the moment the facts land — no wait)', { post1, mark1, mark2 });
   // r6834 (1) «IN VIEW» IS MEASURED, NOT BELIEVED: the window hidden each way the product hides one — MINIMISED (src/lib/window.js minimize:
   // its inline display none) and ON ANOTHER DESKTOP (PURE src/lib/view-visibility.js windowMarks: visibility hidden) — then the stream's
@@ -680,7 +680,7 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   };
   const hidMin = await hiddenAsk('minimized', 'ask-hidden-min'), hidDesk = await hiddenAsk('desktop', 'ask-hidden-desk');
   const hiddenOk = (x) => x.shown === false && x.frames >= 15 && x.got && x.visible === true && x.state === 'playing' && x.adv != null && x.adv >= 12 && x.adv < 150;
-  ok(minLine && deskMarks.visibility === 'hidden' && hiddenOk(hidMin) && hiddenOk(hidDesk),
+  ok(gateOf(minLine) && deskMarks.visibility === 'hidden' && gateOf(hiddenOk(hidMin)) && verdictOf(hiddenOk(hidDesk)),
     'r6834 (1) «in view» MEASURED: a window MINIMISED (display none, as src/lib/window.js minimize writes it) and one ON ANOTHER DESKTOP (visibility hidden, view-visibility.js\'s marks) — each truly not shown (checkVisibility false) — keep playing: 15 frames presented after the hide, and the still answered then carries a frame number past the one at the hide (the picture CHANGED after it was hidden) — the code stays, the words say minimised or on another desktop is fine, its tab in front', { minLine, hidMin, hidDesk });
   // r6834 (4): THE WINDOW's RE-CHECK AFTER THE ENCODE — the encode's callback (toBlob's) is HELD in the page, the owner's input pauses the
   // hand-over meanwhile, then the callback lands: nothing is posted, the window marks the ask dropped. Its RED: the page without the re-check
@@ -698,7 +698,7 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   };
   const hold1 = await holdOnce(p, feed, 'ask-page-3');
   await feed(null);
-  ok(hold1.held && hold1.settled && hold1.did === 'dropped' && hold1.posts === 0, 'r6834 (4): the window re-checks the lease AFTER the encode — the hand-over paused while the frame encoded (its callback held) ⇒ nothing posted, the window marks the ask dropped', hold1);
+  ok(gateOf(hold1.held) && gateOf(hold1.settled) && hold1.did === 'dropped' && hold1.posts === 0, 'r6834 (4): the window re-checks the lease AFTER the encode — the hand-over paused while the frame encoded (its callback held) ⇒ nothing posted, the window marks the ask dropped', hold1);
   await p.ev("localStorage.removeItem('vibespace.desktopModes')"); // lane desktop-display-modes: the pick is remembered per machine — the later legs open the main display
   await p.close();
   {
@@ -709,7 +709,7 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
     const feedR = (facts) => pr.ev(`(() => { const w = [...window.__app.wm.windows.values()].find((x) => x._handover); if (!w) return false; w._handover.facts(${JSON.stringify(facts)}); return true; })()`);
     const red = upR ? await holdOnce(pr, feedR, 'ask-red-1') : null;
     await feedR(null); await pr.close();
-    ok(!!red && red.held && red.did === 'posted' && red.posts === 1, 'r6834 (4) RED CONTROL: the window WITHOUT its re-check after the encode posts the frame encoded under a hand-over that paused meanwhile', red);
+    ok(!!red && gateOf(red.held) && red.did === 'posted' && red.posts === 1, 'r6834 (4) RED CONTROL: the window WITHOUT its re-check after the encode posts the frame encoded under a hand-over that paused meanwhile', red);
   }
   // 主开发 r7278: the stand-in Mac's VNC road asks its sign-in over the whole page (its backdrop blurs the strip and the toast) — the
   // scene CANCELS it as a person would (the picture area then says «已取消登录»; the strip and its doors stay), so every picture of the
@@ -759,15 +759,15 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
     await p.until(`/访达/.test((document.getElementById('global-toasts') || {}).textContent || '')`, 5000);
     const r = await p.ev(`({ asked: window.__asked, toast: (document.getElementById('global-toasts') || {}).textContent || '' })`);
     if (mode === 'regrant-ok') {
-      ok(door && !/关掉再打开/.test(words) && /再把它加回去/.test(words) && label === '打开设置和访达' && same(r.asked[1], { host: 'win-a', pane: 'screen', reveal: 'helper' }) && /选中了 vibespace-screen 的访达窗口/.test(r.toast), 'B-cef0 U1: helper_changed_regrant — the strip says the recipe that works (remove vibespace-screen, add it again — never «off and on»), its ONE press «打开设置和访达» posts reveal: helper and the toast names both halves', { words, label, r });
+      ok(gateOf(door) && !/关掉再打开/.test(words) && /再把它加回去/.test(words) && label === '打开设置和访达' && gateOf(same(r.asked[1], { host: 'win-a', pane: 'screen', reveal: 'helper' })) && /选中了 vibespace-screen 的访达窗口/.test(r.toast), 'B-cef0 U1: helper_changed_regrant — the strip says the recipe that works (remove vibespace-screen, add it again — never «off and on»), its ONE press «打开设置和访达» posts reveal: helper and the toast names both halves', { words, label, r });
       if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-door.png', WIN); await wordShots(p, 'mac-regrant-door');
-    } else { if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-old-agent.png'); await wordShots(p, 'mac-regrant-old-agent'); ok(door && !!r.asked[1] && r.asked[1].reveal === 'helper' && /~\/\.vibespace\/helpers\/vibespace-screen/.test(r.toast) && /⌘⇧G/.test(r.toast) && /复制路径/.test(r.toast) && /更新它的 agent/.test(r.toast), 'B-cef0 U1: an agent older than settings-reveal — the pane alone was opened and the toast gives the helper\'s path in words, ⌘⇧G, «复制路径» and the old agent\'s door', r); }
+    } else { if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-old-agent.png'); await wordShots(p, 'mac-regrant-old-agent'); ok(gateOf(door) && !!r.asked[1] && r.asked[1].reveal === 'helper' && /~\/\.vibespace\/helpers\/vibespace-screen/.test(r.toast) && /⌘⇧G/.test(r.toast) && /复制路径/.test(r.toast) && /更新它的 agent/.test(r.toast), 'B-cef0 U1: an agent older than settings-reveal — the pane alone was opened and the toast gives the helper\'s path in words, ⌘⇧G, «复制路径» and the old agent\'s door', r); }
     const vis = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()`;
     const giveUp = await p.until(vis(`${WIN} .desktop-strip-handover-give`), 5000);
     if (giveUp) await p.ev(`document.querySelector('${WIN} .desktop-strip-handover-give').click()`);
     const said = (await p.until(`/交给 agent 依靠串流/.test((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '')`, 3000)) ? await p.ev(`document.querySelector('${WIN} .desktop-strip-note').textContent`) : null;
     const dlg = await p.ev(`!!document.querySelector('.machine-desktop-handover')`);
-    ok(giveUp && !!said && /「打开设置和访达」/.test(said) && !dlg, 'B-cef0 U1 L3: the picture without the stream still draws 「交给 agent」; its press says why in the strip\'s note (the stream is not playing: the strip\'s own reason) and names the strip\'s own door «打开设置和访达» — no dialog', { giveUp, said, dlg });
+    ok(gateOf(giveUp) && !!said && /「打开设置和访达」/.test(said) && !dlg, 'B-cef0 U1 L3: the picture without the stream still draws 「交给 agent」; its press says why in the strip\'s note (the stream is not playing: the strip\'s own reason) and names the strip\'s own door «打开设置和访达» — no dialog', { giveUp, said, dlg });
     if (mode === 'regrant-ok') { if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-give.png', WIN); await wordShots(p, 'mac-regrant-give', { notice: false, toast: false, note: true }); }
     await p.close();
   }

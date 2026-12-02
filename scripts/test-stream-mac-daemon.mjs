@@ -136,14 +136,14 @@ const pictures = (rtp) => { const out = []; let cur = []; for (const p of rtp) {
     const rv = await dm.settingsOpen('bogus', { by: 'system:test', reveal: 'helper' });
     const rxa = await dm._request({ op: 'settings-open', pane: 'bogus', reveal: '/tmp/../etc/hosts', timeoutMs: 15000, by: 'system:test' }), rx = rxa.result || rxa;
     const helperHalf = (r) => !!r && r.ok === false && r.code === 'bad_pane' && !!r.failed && !!r.failed.finder && r.failed.finder.code === 'not_tried';
-    ok(at >= 0 && caps[at + 1] === 'settings-reveal' && helperHalf(rv) && !!rx && rx.code === 'bad_pane' && !rx.failed,
+    ok(at >= 0 && caps[at + 1] === 'settings-reveal' && gateOf(helperHalf(rv)) && !!rx && rx.code === 'bad_pane' && !rx.failed,
       'B-cef0 U1: the real handler — settings-reveal in the hello right after quota-refresh-bearer-law; reveal: helper reaches the Mac\'s source (an unknown pane: nothing runs, the Finder half named not_tried); any other value from the wire is dropped (the pane\'s answer alone)', { next: caps[at + 1], rv, rx });
     const planted = editAnchor(macText, /function openSettings\(pane, \{ reveal = null \} = \{\}\) \{/, 'function openSettings(pane) { return Promise.resolve({ ok: true, pane, planted: "a source with no Finder half" }); }\n  function openSettingsOfMac(pane, { reveal = null } = {}) {', 'the bundle (stream-mac.js openSettings)');
     const plantedFile = path.join(copyDir, 'no-finder', 'vibespace-agentd.js'); fs.mkdirSync(path.dirname(plantedFile), { recursive: true }); fs.writeFileSync(plantedFile, planted);
     const hN = home('smac-no-finder'); const dmN = deviceOn(hN, plantedFile); await dmN.connect();
     const rn = await dmN.settingsOpen('screen', { by: 'system:test', reveal: 'helper' });
     dmN.stop(); endDaemonsOf(rootOf(hN));
-    ok(planted !== macText && !!rn && rn.ok === true && rn.planted && same(rn.opened, ['settings']) && !!rn.failed && rn.failed.finder.code === 'not_mac',
+    ok(planted !== macText && !!rn && rn.ok === true && gateOf(rn.planted) && gateOf(same(rn.opened, ['settings'])) && !!rn.failed && rn.failed.finder.code === 'not_mac',
       'B-cef0 U1: a source with no Finder half (planted) answers the pane; the handler names the Finder half not_mac — a press never reads as both opened', rn);
     const dropped = editAnchor(macText, /sc\.openSettings\(String\(msg\.pane \|\| (?:""|'')\), \{ reveal \}\)/, 'sc.openSettings(String(msg.pane || ""))', 'the bundle (agentd.js settings-open handler)');
     const droppedFile = path.join(copyDir, 'drops-reveal', 'vibespace-agentd.js'); fs.mkdirSync(path.dirname(droppedFile), { recursive: true }); fs.writeFileSync(droppedFile, dropped);
