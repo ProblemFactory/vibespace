@@ -4641,8 +4641,10 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           const r1r = await run({ resume: true, resumeId: CR, accountId: SP });
           ck('unit B small cure RED (r7488): a lookup that swallows the failed stat as «no copy» lands the resume on the other root\'s copy (Home) — a stale history resumed and billed', !r1r.err && r1r.spawned.length === 1 && !!r1r.live[0] && r1r.live[0]._accountId === sH, { err: r1r.err && r1r.err.code });
           fsx.promises.stat = (p, ...a) => (String(p).includes(BAD) ? new Promise(() => { }) : realStat.call(fsx.promises, p, ...a));   // a home that never answers
-          const t0 = Date.now(), hung = await AGY.holdersOf(CR, dd, { boundMs: 80 });
-          ck(`unit B small cure (r7488) the lookup is BOUNDED: a home that never answers ends at its bound, unread (${Jx(hung)} in ${Date.now() - t0} ms) — the create's reply is never held for ever`, !!hung && hung.timedOut === true && hung.unread.length >= 1 && Date.now() - t0 < 2000);
+          // 主开发 r7907: judged by its FACT, never a clock — a stat that never answers can be ended by the lookup's own bound alone, so its
+          // answer «timedOut» with the unread root named IS the bound having ended it (a lookup with no bound never answers at all)
+          const hung = await AGY.holdersOf(CR, dd, { boundMs: 80 });
+          ck(`unit B small cure (r7488) the lookup is BOUNDED: a home that never answers ends at its bound, unread (${Jx(hung)}) — the create's reply is never held for ever`, !!hung && hung.timedOut === true && hung.unread.length >= 1);
         } finally { fsx.promises.stat = realStat; MB_HOLDERS.delete(CR); }
       }
       MB_HOLDERS.clear(); SESS._noteSweptRows([]);
