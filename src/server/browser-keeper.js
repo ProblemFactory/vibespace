@@ -8177,7 +8177,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function auditPeer({ browserKey = null, profileId = null, verb = null, ok = true, peer = null, conversation = null } = {}) {
     const line = B.auditLine({ at: now(), sessionId: null, browserKey, profileId, verb: B.auditVerbOf(Array.isArray(verb) ? verb : [verb]), ok, peer, conversation });
     auditOwed += line + '\n';
-    try { writerOf().dirty(path.join(dataDir, AUDIT_FILE), { name: 'browser-audit.write', mode: FILE_MODE, makeDir: true, produce: () => { if (!auditOwed) return null; const b = auditOwed; auditOwed = ''; return { append: b }; } }); }
+    const auditFile = path.join(dataDir, AUDIT_FILE);
+    try { writerOf().dirty(auditFile, { name: 'browser-audit.write', mode: FILE_MODE, makeDir: true, produce: () => { if (!auditOwed) return null; const b = auditOwed; auditOwed = ''; return { append: b }; } }); }
     catch (e) { log.warn?.(`[browser] a linked command's audit line not written: ${e && e.message}`); }
     return line;
   }

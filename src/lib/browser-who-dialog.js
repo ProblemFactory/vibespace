@@ -136,8 +136,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   nameBox.placeholder = t('This VibeSpace\'s name, as the other one will see it');
   async function doMint() {
     const name = nameBox.value.trim();
-    codeLine.textContent = '';
-    if (!name) { codeLine.append(noteLine('bwho-peer-refused', mintRefusalWords({ code: 'bad_name' }, t), { warn: true })); nameBox.focus(); return; }
+    if (!name) { codeLine.replaceChildren(noteLine('bwho-peer-refused', mintRefusalWords({ code: 'bad_name' }, t), { warn: true })); nameBox.focus(); return; }
     mintBtn.disabled = true;
     const r = await fetchJson('/api/peer-link/codes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
     mintBtn.disabled = false;

@@ -279,10 +279,10 @@ console.log('⑩ a stranger\'s body is bounded BEFORE any parse, the gate asked 
   const a = await served(OWN, e);
   const over = await a.raw('/api/peer-link/ask', big, { authorization: 'Bearer ' + secretOf(30) });
   const bad = await a.raw('/api/peer-link/pair', '{ not json');
-  ok(over.status === 413 && over.body && over.body.code === 'body_too_large' && bad.status === 400 && bad.body && bad.body.code === 'body_unreadable', `a body over the door's own bound is refused BY THAT BOUND (${over.status}), one that does not parse by name (${bad.status}) — never the hub's 50 MB parse`, { over, bad });
+  ok(over.status === 413 && over.body && over.body.code === 'body_too_large' && bad.status === 400 && bad.body && bad.body.code === 'bad_body', `a body over the door's own bound is refused BY THAT BOUND (${over.status}), one that does not parse by name (${bad.status}) — never the hub's 50 MB parse`, { over, bad });
   let last = null; for (let i = 0; i < 40 && !(last && last.status === 429); i++) last = await a.raw('/api/peer-link/pair', '{ not json');
   const after = await a.raw('/api/peer-link/ask', '{ not json either', { authorization: 'Bearer ' + secretOf(30) });
-  ok(!!last && last.status === 429 && after.status === 429 && after.body && after.body.code === 'rate_limited', 'every refused body is CHARGED at the stranger gate, and a blocked address is answered BEFORE its body is read (429, not «unreadable»)', { last, after });
+  ok(!!last && last.status === 429 && after.status === 429 && after.body && after.body.code === 'rate_limited', 'every refused body is CHARGED at the stranger gate, and a blocked address is answered BEFORE its body is read (429, not «bad_body»)', { last, after });
   a.close();
   const r = await served(RELEASE_OWN, e);
   const relOver = await r.raw('/api/peer-link/ask', big, { authorization: 'Bearer ' + secretOf(31) });

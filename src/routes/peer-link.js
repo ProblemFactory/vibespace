@@ -125,7 +125,7 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
   router.use((err, req, res, next) => {
     if (!DOORS.has(req.path)) return next(err);
     const big = err && (err.type === 'entity.too.large' || err.status === 413);
-    return refuse(req, res, big ? 413 : 400, { ok: false, v: 1, code: big ? 'body_too_large' : 'body_unreadable' });
+    return refuse(req, res, big ? 413 : 400, { ok: false, v: 1, code: big ? 'body_too_large' : 'bad_body' });
   });
   return { router, LIMITS };
 }
