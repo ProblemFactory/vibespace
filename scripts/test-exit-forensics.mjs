@@ -1027,7 +1027,7 @@ function tombTeardown(eng, id, metaObj) {
   {
     const CATCH = '      } catch { /* no buffer / read failed — nothing to keep */ }\n';
     // the line after the tomb sweep: the wrapper files' removal — THE ONE LIST since lane human-cli r5 (it was the .buf unlink)
-    const AFTER = "      require('./wrapper-files.js').removeWrapperFiles(BUFFERS_DIR, id);";
+    const AFTER = "      require('./wrapper-files.js').removeWrapperFiles(BUFFERS_DIR, id, { keepBuf: !!tailUnread });";   // r7308: the .buf kept when its tail was not read whole
     const SWEEP_END = '      } catch {}\n' + AFTER;
     const inside = stdoutSrc.includes(CATCH) && stdoutSrc.includes(SWEEP_END)
       ? editAnchor(editAnchor(stdoutSrc, CATCH, '', "src/server/session-stdout.js"), SWEEP_END, '      } catch {}\n' + CATCH + AFTER, "src/server/session-stdout.js") : stdoutSrc;

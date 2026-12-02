@@ -365,7 +365,11 @@ module.exports = {
         const size = fs.fstatSync(fd).size, from = Math.max(Number(h.peek().frpcLogFrom) || 0, size - 16384);
         if (from >= size) return null;
         const b = Buffer.alloc(size - from);
-        fs.readSync(fd, b, 0, b.length, from);
+        // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): read to the length asked at its start;
+        // short ⇒ «not read» (null, its error answer): never an older login line taken for the newest (a trial stamped, frpc restarted)
+        let got = 0;
+        while (got < b.length) { const k = fs.readSync(fd, b, got, b.length - got, from + got); if (!(k > 0)) break; got += k; }
+        if (got < b.length) return null;
         return RT.loginOf(b.toString('utf8'));
       } catch { return null; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { } }
     };
@@ -426,9 +430,12 @@ module.exports = {
         if (size - scan.offset > SCAN_MAX) { scan.offset = size - SCAN_MAX; scan.rest = ''; }
         if (size > scan.offset) {
           const b = Buffer.alloc(size - scan.offset);
-          fs.readSync(fd, b, 0, b.length, scan.offset);
-          scan.offset = size;
-          const text = scan.rest + b.toString('utf8'), cut = text.lastIndexOf('\n');
+          // r7308: the cursor moves by the bytes READ (never to the size): a short count leaves the unread lines for the next scan, a
+          // zero count moves nothing — never a login or a proxy start skipped for good
+          let got = 0;
+          while (got < b.length) { const k = fs.readSync(fd, b, got, b.length - got, scan.offset + got); if (!(k > 0)) break; got += k; }
+          scan.offset += got;
+          const text = scan.rest + b.toString('utf8', 0, got), cut = text.lastIndexOf('\n');
           scan.rest = cut < 0 ? text : text.slice(cut + 1);
           if (cut >= 0) Object.assign(scan, RT.runOf(text.slice(0, cut), scan, { at: Math.round(st.mtimeMs) }));   // the log's clock mapped onto the hub's
         }

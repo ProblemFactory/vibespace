@@ -290,9 +290,10 @@ const WRAPPER_FILE_KINDS = ['buf', 'json', 'img', 'receipts', 'settings'];   // 
 const SAME_BREATH = new Set(['buf', 'json']);   // removed at once, as every end path always did (test-exit-forensics §4 reads their absence on the next line)
 /** A session's wrapper files go with it: the buffer and the sidecar at once, every other kind OFF THE LOOP (`fs.rm` with
  *  a callback — a file or a folder alike); one already gone is no error. */
-function removeWrapperFiles(BUFFERS_DIR, id) {
+function removeWrapperFiles(BUFFERS_DIR, id, { keepBuf = false } = {}) {
   dropWrapperCaps(id);   // (f): the held caps go with the session's files
   for (const k of WRAPPER_FILE_KINDS) {
+    if (keepBuf && k === 'buf') continue;   // r7308 (lane card-door-in-chat): the exit tomb could not read its tail whole — the buffer IS the evidence; the age sweep takes it
     const f = path.join(BUFFERS_DIR, `${id}.${k}`);
     if (SAME_BREATH.has(k)) { try { fs.unlinkSync(f); } catch { } } else fs.rm(f, { recursive: true, force: true }, () => { });
   }

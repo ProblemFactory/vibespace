@@ -167,6 +167,33 @@ const inc = (await import(path.join(repo, 'src', 'incident.js'))).default || (aw
   const r2c = typeof cj === 'function' ? cj(src, dst, 20 * 1024) : null;
   check('copyJsonWhole: under the ceiling ⇒ the bytes verbatim', gateOf(r2c) && fs.readFileSync(dst, 'utf8') === '{"x":1}' && !r2c.trimmed);
 }
+// r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): a frozen copy never holds zeros for bytes it did
+// not read — copyTail read SHORT writes NO file and says `short-read` (env.json carries it); copyJsonWhole's raw tail read short is ''
+// with its marker (`rawTailUnread`). Placed by a stand-in read on the source's descriptor (10 bytes, then 0). RED: the release's read
+{
+  const d = scratch('inc-short-read'); fs.mkdirSync(d, { recursive: true });
+  process.on('exit', () => { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} });
+  const shortOn = (file, fn) => {
+    const ro = fs.openSync, rr = fs.readSync, fds = new Set(); let k = 0;
+    fs.openSync = function (f, ...a) { const fd = ro.call(this, f, ...a); if (String(f) === file) fds.add(fd); return fd; };
+    fs.readSync = function (fd, b, off, len, pos, ...a) { if (fds.has(fd)) { const c = k++ === 0 ? Math.min(10, len) : 0; return c > 0 ? rr.call(this, fd, b, off, c, pos) : 0; } return rr.call(this, fd, b, off, len, pos, ...a); };
+    try { return fn(); } finally { fs.openSync = ro; fs.readSync = rr; }
+  };
+  const src = path.join(d, 'term.buf'), dst = path.join(d, 'term.tail'); fs.writeFileSync(src, 'the screen\'s last lines\n'.repeat(40));
+  const tailRun = (M) => { try { fs.rmSync(dst); } catch {} const r = shortOn(src, () => M.copyTail(src, dst, 64 * 1024)); return { r, file: fs.existsSync(dst) ? fs.readFileSync(dst) : null }; };
+  const g = tailRun(inc);
+  check('r7308 copyTail read short: NO frozen file, said by name (short-read) — never zeros for the screen', !!g.r && g.r.error === 'short-read' && g.file === null, JSON.stringify(g.r));
+  const jsrc = path.join(d, 'big.json'), jdst = path.join(d, 'big-frozen.json'); fs.writeFileSync(jsrc, '{"not json' + 'z'.repeat(50 * 1024));
+  const gj = (() => { shortOn(jsrc, () => inc.copyJsonWhole(jsrc, jdst, 20 * 1024)); try { return JSON.parse(fs.readFileSync(jdst, 'utf8')); } catch { return null; } })();
+  check('r7308 copyJsonWhole\'s raw tail read short: rawTail \'\' and the marker says it (valid JSON still)', !!gj && gj.rawTail === '' && !!(gj._frozenTrimmed && gj._frozenTrimmed.rawTailUnread), JSON.stringify(gj && gj._frozenTrimmed));
+  const { mutantCopies } = await import('./mutant-copy.mjs'), { anchored } = await import('./scratch.mjs');
+  const ISRC = fs.readFileSync(path.join(repo, 'src', 'incident.js'), 'utf8');
+  const NOW_CT = "      let got = 0;\n      while (got < n) { const k = fs.readSync(fd, buf, got, n - got, st.size - n + got); if (!(k > 0)) break; got += k; }\n      if (got < n) return { error: 'short-read', read: got, asked: n };\n";
+  const OLD_CT = "      fs.readSync(fd, buf, 0, n, st.size - n);\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
+  const Rel = mutantCopies('incident-short-read', repo).load('src/incident.js', anchored(ISRC, NOW_CT, OLD_CT, 'r7308 the release copyTail'), 'release-copytail');
+  const rr = tailRun(Rel);
+  check('r7308 RED CONTROL (the release\'s copyTail): the frozen copy holds zeros for the screen it did not read', !!rr.file && rr.file.includes(0), JSON.stringify(rr.r));
+}
 const probe = inc.buildRemoteTranscriptProbe([CID, TID]);
 check('remote probe: claude find line = the pre-B-8ebb expression', verdictOf(probe.includes(`find "$HOME"/.claude/projects -maxdepth 2 -name "${CID}.jsonl" 2>/dev/null | head -3); do probe_transcript "$f" "claude"; done`)), probe.slice(0, 300));
 check('remote probe: codex rollouts (.jsonl and .jsonl.zst) probed under $HOME/.codex/sessions', gateOf(probe.includes(`rollout-*${TID}.jsonl.zst`)) && gateOf(probe.includes('"$HOME"/.codex/sessions')) && verdictOf(probe.includes('probe_transcript "$f" "codex"')), probe.slice(-400));

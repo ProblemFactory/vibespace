@@ -250,7 +250,16 @@ async function knownKeysOf(h, { file } = {}) {
   let text = '';
   try {
     const fh = await fs.promises.open(file, 'r');
-    try { const b = Buffer.alloc(KNOWN_FILE_MAX + 1); const { bytesRead } = await fh.read(b, 0, b.length, 0); if (bytesRead > KNOWN_FILE_MAX) throw knownRefusal('host-key-known-too-big', `this hub's known_hosts file is over ${KNOWN_FILE_MAX / 1048576} MiB, so it is not read for a pin`); text = b.subarray(0, bytesRead).toString('utf-8'); }
+    // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): the file read WHOLE (to the size it had at the
+    // read's start) or refused — a short read would drop its last lines, a revoked mark among them, and pin a revoked key
+    try {
+      const size = (await fh.stat()).size;
+      if (size > KNOWN_FILE_MAX) throw knownRefusal('host-key-known-too-big', `this hub's known_hosts file is over ${KNOWN_FILE_MAX / 1048576} MiB, so it is not read for a pin`);
+      const b = Buffer.alloc(size); let got = 0;
+      while (got < size) { const { bytesRead } = await fh.read(b, got, size - got, got); if (!(bytesRead > 0)) break; got += bytesRead; }
+      if (got < size) throw Object.assign(new Error(`${got} of ${size} bytes read`), { code: 'ESHORTREAD' });
+      text = b.toString('utf-8');
+    }
     finally { await fh.close(); }
   } catch (e) {
     if (e && e.code === 'ENOENT') return [];

@@ -594,5 +594,24 @@ console.log('§11 the end in the open\'s own read (主开发 r6498): a dialed te
   ok('the release copy lives outside the tree', MUT.files.every((f) => !f.startsWith(REPO)));
 }
 
+// §9 r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): AR.readAt — `want` bytes read to the length
+// asked at the start: the bytes READ (never zeros), null when none; the device's two cursors (the sealed-orders scan, the
+// session-events tail) move by the read's LENGTH. RED CONTROLS: a reader that hands its whole buffer (a planted copy); the cursors
+// by the length asked (the release's text)
+console.log('§9 r7308 a read by position hands the bytes READ; the device\'s cursors move by them');
+{
+  const stand = (answers) => { let k = 0; return { readSync: (fd, b, off, len) => { const c = Math.min(answers[k++] ?? 0, len); for (let i = 0; i < c; i++) b[off + i] = 0x41 + i; return c; } }; };
+  const a = AR.readAt(stand([3, 0]), 7, 100, 10), z = AR.readAt(stand([0]), 7, 100, 10), w = AR.readAt(stand([4, 6]), 7, 0, 10);
+  ok(`§9 readAt: 3 of 10 then 0 ⇒ the 3 bytes READ (${a && a.length}); a zero count ⇒ null (${z}); 4 then 6 ⇒ the whole 10 (${w && w.length})`, !!a && a.length === 3 && !a.includes(0) && z === null && !!w && w.length === 10);
+  const ARSRC = fs.readFileSync(path.join(REPO, ARF), 'utf8');
+  const padded = mutantCopies('dial-bridge-short-read', REPO).load(ARF, ARSRC.replace('  return got > 0 ? b.subarray(0, got) : null;\n', '  return b;\n'), 'whole-buffer');
+  const pr = padded.readAt(stand([3, 0]), 7, 100, 10);
+  ok(`§9 RED CONTROL (a reader that hands its whole buffer): 10 bytes, zeros among them (${pr && pr.length})`, !!pr && pr.length === 10 && pr.includes(0));
+  const AGT = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
+  const cur = (t) => t.includes('        this._tails.set(sid, pos + got.length);\n') && t.includes('                  t.pos += got.length;\n') && !t.includes('this._tails.set(sid, pos + want)') && !t.includes('t.pos += want;');
+  ok('§9 the device\'s two cursors move by the read\'s LENGTH (the sealed-orders scan, the session-events tail) — never by the length asked', cur(AGT));
+  ok('§9 RED CONTROL: the release\'s cursor (by the length asked) fails it', !cur(AGT.replace('        this._tails.set(sid, pos + got.length);\n', '        this._tails.set(sid, pos + want);\n')));
+}
+
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

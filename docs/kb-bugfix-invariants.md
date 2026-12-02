@@ -1084,6 +1084,30 @@ usage-hold-road.js (the inline index read drops the index and is read again at t
 decision-engine.js (`journalRead` → `{ unread: 'short-read' }`; the month → no figure); usage-pool-engine.js (the catch-up feeds
 nothing); weekly-lanes-unfold.js `tailLines` (throws inside the migration's read); usage-anchors.js `lastRecordOf` (the prime rejects).
 Each has a leg that plants the short count in-process and a red that is the release's line.
+- (2026-12-01) A SHORT READ WAS TAKEN FOR THE WHOLE FILE ON A DEVICE, IN EVIDENCE AND IN A PERSON'S FILES (主开发 r7297 / r7308, lane card-door-in-chat, unit D). 不变量 = a read by position checks its count; short is «not read» (kb-bugfix-invariants)
+## A SHORT READ WAS TAKEN FOR THE WHOLE FILE ON A DEVICE, IN EVIDENCE AND IN A PERSON'S FILES (主开发 r7297 / r7308 / r7322; lane card-door-in-chat, unit D, on 2.369.428)
+**The class** (the hunt: lines/card-door-in-chat-short-read-hunt.md). A read by position whose count was ignored, read where the
+damage is a person's file, the evidence of a crash, or a device's bytes. The paired machine's agent padded a short `read-range` with
+zeros and hashed them as the file's, so the hub's length checks passed: a remote transcript cache, a Windows preview or download,
+and the editor's text (whose save would then cut the file) could all carry bytes never read. Four cursors moved by the length ASKED
+(the sealed-orders scan, the session-events tail, an app's notifications, a task's until-marker), so the unread records were passed
+for good. The exit tomb wrote zeros as a crash's last screen and then removed the buffer. The incident's frozen copies held zeros.
+The transcript rescue swapped a temp in without counting what it carried. The Task Group context quoted a cut file to every member
+agent. known_hosts read short dropped its revoked marks. A kept browser's note read short sent its folder to the age sweep. The
+automation audit read short told a person a key's value was lost. frp's log cursor passed logins and proxy starts.
+**不变量 (the law, one form).** A positional read delivers exactly what was asked (read to the length asked AT ITS START), or it is
+«not read»: nothing is written, renamed, removed, counted, filed or said from an unread buffer; a cursor moves by the bytes READ.
+- THE DEVICE: `read-range` sends a short read SHORT and says so in its hello (`read-range-counted`, on the existing op: no new op).
+  Every hub consumer meets the count. AN OLDER AGENT (no word) is asked nothing new and trusted no further than what still stands:
+  whatever lands, stamps or verifies its bytes states the file again after the read and refuses on a moved size or time (the exit
+  pull's own road). The agent's bundle bytes change with it (esbuild's closure of `build:agentd`).
+- THE EDITOR: a text handed to the page is the whole file or «not read» by name (`not_read_whole`): no save is ever offered over a
+  file not read whole.
+- THE EVIDENCE: no frozen copy holds zeros for bytes it did not read; after a short read nothing is removed (the buffer kept).
+- A PERSON's FILES: a rewrite never puts its temp in a file's place unless the bytes it carried are the whole (lane lg-rewind's
+  r7287); a file read for an agent's context is whole or «reading»; known_hosts whole or refused.
+**Known and left (said in the unit's line):** src/session-store.js's tail ids for the claim (a third state, «not read», in three
+files) — a counted read alone keeps the mtime fallback.
 
 ## A HUB DIED OF ITS HEAP SIXTEEN TIMES IN NINETEEN MINUTES ON A 128 GB MACHINE (INCIDENT H1, 主开发 r6929 / r6931 / r6933; lane bl-jobs, a hotfix on .427)
 

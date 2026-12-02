@@ -1711,6 +1711,33 @@ console.log('② the cost of one parked thread, measured (printed, never asserte
   } finally { pool.close(); }
 }
 
+// r7322 (3) / r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): THE EDITOR on the REAL route
+// (GET /api/file/content?host=…): a paired machine's file read SHORT (a counted agent's reply cut at half) is «not read» — the route
+// answers a refusal by name and NO text, so the page never offers a save over a file it did not read whole. RED CONTROL: the
+// release's read hands the page the shorter text beside the full size (a save of it would cut the file)
+console.log('①s r7308 the editor: a paired machine\'s file read short is refused by name, never a shorter text beside the full size');
+{
+  const express = require('express');
+  const TEXT = 'line one of the notes\nline two\nline three — its end\n', SIZE = Buffer.byteLength(TEXT);
+  const dmOf = () => ({ fsStat: async () => ({ stat: { size: SIZE, mtimeMs: 1790000000000, isDir: false } }), fsReadRange: async (p, start, len) => ({ size: SIZE, data: Buffer.from(TEXT).subarray(start, start + Math.floor(len / 2)), counted: true }) });
+  const routeAsk = async (Mod) => {
+    const rf = new Mod.RemoteFs({ get: (id) => ({ id, name: id, transport: 'dial' }) }), dm = dmOf();
+    rf._win = async () => null; rf._dev = async () => dm; rf._devAbs = async (id, d, p) => p;
+    const app = express(); app.use(express.json()); app.locals.getRemoteFs = () => rf; app.use(require(path.join(REPO, 'src/routes/files.js')));
+    const srv = app.listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
+    try { return await httpAsk(srv.address().port, `/api/file/content?host=dev-1&path=${encodeURIComponent('/home/u/notes.txt')}`); } finally { srv.close(); }
+  };
+  const g = await routeAsk(require(path.join(REPO, 'src/remote-fs.js')));
+  ok(g.status >= 400 && /not read whole/.test(String(g.json && g.json.error)) && !(g.json && 'content' in g.json),
+    `①s the editor's real route: a short read is refused by name (${g.status}: «${g.json && String(g.json.error).slice(0, 70)}»), no text handed to the page — no save can cut the file`, g.json);
+  const RFSRC = fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8');
+  const NOW_EDIT = "        if (rr.data.length !== st.stat.size || (!rr.counted && !(await this._unmoved(dm, abs, st.stat)))) throw notReadWhole(filePath, rr.data.length, st.stat.size);\n";
+  const Rel = mutantCopies('safe-fs-path-memory-short-read', REPO).load('src/remote-fs.js', anchored(RFSRC, NOW_EDIT, '', 'r7308 the release: the text as read'), 'release-editor-read');
+  const r = await routeAsk(Rel);
+  ok(r.status === 200 && r.json && typeof r.json.content === 'string' && Buffer.byteLength(r.json.content) < r.json.size,
+    `①s RED CONTROL (the release's read): the page is handed ${r.json && Buffer.byteLength(r.json.content || '')} bytes of text beside the full size ${r.json && r.json.size} — a save of it would cut the file`, r.json);
+}
+
 // r4293: no HELD call of the suite ran out its bound (a held call is let go, ended by its deadline, or ended with its worker)
 { const ran = HELD_ALL.flatMap((h) => h.expired()); ok(ran.length === 0, `no held call or held boot ran out its bound (${HOLD_BOUND_MS / 1000} s): each was let go or ended by its deadline or its worker's end${ran.length ? ' — RAN OUT: ' + ran.join(', ') : ''}`, ran); }
 report();

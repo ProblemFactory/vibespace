@@ -176,6 +176,34 @@ const RETIRE_RELEASE = '      try { const tmp = `${stopped}.${process.pid}.tmp`;
 const AFTER_LANDING = "      const landed = W.afterLanding(stopped, () => { dropSocket(socketPath); deleteSessionMeta(sockFile); }, { what: 'the dead socket and the live meta, removed once its stopped copy landed', timeoutMs: null });";
 const DELETE_FIRST = '      dropSocket(socketPath); deleteSessionMeta(sockFile); const landed = Promise.resolve();';
 
+// ①s r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): the exit tomb's tail read SHORT (the buffer's
+// read answers 10 bytes, then 0) is «not read»: NO .tail is written from unread bytes, the .buf is KEPT (then the only whole evidence;
+// the age sweep takes it, the tomb's own life) and the tomb's meta says `tailUnread`. RED CONTROL: the release's read — a .tail of
+// zeros, and the buffer removed after it
+console.log('— ①s (r7308) the exit tomb\'s tail read short: no tail from unread bytes, the buffer kept, said in the meta —');
+async function shortTomb(modPath, tag) {
+  const root = path.join(D, tag); fs.mkdirSync(root, { recursive: true });
+  const eng = engineOf(modPath, root), id = `sess-sjr-${tag}`, bufF = path.join(root, 'buffers', id + '.buf');
+  placeWrapper(root, id, 7); fs.writeFileSync(bufF, 'the last screen, its first line\nits second line\n');
+  const ro = fs.openSync, rr = fs.readSync, fds = new Set(); let k = 0;
+  fs.openSync = function (f, ...a) { const fd = ro.call(this, f, ...a); if (String(f) === bufF) fds.add(fd); return fd; };
+  fs.readSync = function (fd, b, off, len, pos, ...a) { if (fds.has(fd)) { const c = k++ === 0 ? Math.min(10, len) : 0; return c > 0 ? rr.call(this, fd, b, off, c, pos) : 0; } return rr.call(this, fd, b, off, len, pos, ...a); };
+  try { quiet(() => teardown(eng, root, id)); } finally { fs.openSync = ro; fs.readSync = rr; }
+  const TD = path.join(root, 'data', 'exit-tombs'), metaF = path.join(TD, id + '.meta.json'), tailF = path.join(TD, id + '.tail');
+  await until(() => fs.existsSync(metaF) && jobsUnder(TD) === 0, 8000);
+  let meta = null; try { meta = JSON.parse(fs.readFileSync(metaF, 'utf8')); } catch { meta = null; }
+  const tail = fs.existsSync(tailF) ? fs.readFileSync(tailF) : null;
+  return { tail: tail ? tail.length : null, zeros: !!tail && tail.includes(0), bufKept: fs.existsSync(bufF), unread: (meta && meta.tailUnread) || null };
+}
+{
+  const g = await shortTomb(path.join(ROOT, SS_REL), 'tomb-short');
+  ok(g.tail === null && g.bufKept && g.unread && g.unread.read === 10, `①s the tomb's tail read short (10 bytes, then 0): no .tail, the buffer KEPT, the meta says it (${JSON.stringify(g.unread)})`, g);
+  const NOW_TAIL = "        let got = 0;\n        try { while (got < take) { const k = fs.readSync(fd, tail, got, take - got, st.size - take + got); if (!(k > 0)) break; got += k; } } catch { tailUnread = { asked: take, read: got }; } finally { fs.closeSync(fd); }\n        if (!tailUnread && got < take) tailUnread = { asked: take, read: got };\n        if (!tailUnread) fs.writeFileSync(path.join(tombDir, `${id}.tail`), tail);\n";
+  const OLD_TAIL = "        fs.readSync(fd, tail, 0, take, st.size - take);\n        fs.closeSync(fd);\n        fs.writeFileSync(path.join(tombDir, `${id}.tail`), tail);\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
+  const r = await shortTomb(M.write(SS_REL, anchored(SSTXT, NOW_TAIL, OLD_TAIL, 'r7308-release-tail'), 'release-tail'), 'tomb-short-red');
+  ok(r.zeros && !r.bufKept, `①s RED CONTROL (the release's read): a .tail of zeros (${r.tail} bytes) and the buffer removed after it — the evidence gone`, r);
+}
+
 console.log('— ② a dead socket\'s stopped copy: the store writer; the live meta removed only after the copy landed —');
 async function reboot(modPath, tag, n = 12) {
   const W = world(tag), socks = Array.from({ length: n }, (_, i) => W.add(i + 1));

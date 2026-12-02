@@ -731,6 +731,10 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     if (typeof dm.fsReadRange !== 'function') throw named('host_needs_daemon', `${hostId}: its agent cannot read files`);
     const r = await dm.fsReadRange(String(absPath), 0, maxBytes);
     if (r.size != null && r.size > maxBytes) throw named('too-large', `${absPath} on ${hostId} is ${r.size} bytes (over ${maxBytes})`);
+    // r7308 (the short-read law, lane card-door-in-chat): the file whole or «not read» by name — never a shorter file handed on as
+    // the whole; an older agent's padded bytes stand only when a stat after the read still says the size it read
+    if (r.size != null && r.data.length !== Math.min(r.size, maxBytes)) throw named('not-read', `${absPath} on ${hostId}: ${r.data.length} of ${r.size} bytes read — not read whole`);
+    if (!r.counted) { let s2 = null; try { s2 = (await dm.fsStat(String(absPath))).stat; } catch { s2 = null; } if (!s2 || s2.size !== r.size) throw named('not-read', `${absPath} on ${hostId} moved under its read — not read whole`); }
     return r.data;
   }
 

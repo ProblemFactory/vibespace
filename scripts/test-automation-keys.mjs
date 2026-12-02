@@ -1285,7 +1285,30 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     const ESRC9 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
     const MXA = M.load('src/server/automation-engine.js', editAnchor(ESRC9, "      audit({ keyId, subject: 'owner', verb: 'key.revoke', ok: true, by, note: TAKE_NOTE });", '', 'src/server/automation-engine.js'), 'r5889-no-take-audit');
     const T1X = await takeThenRestart(MXA);
-    ok(T1X.notices.length === 1 && verdictOf(/on-purpose/.test(String(T1X.notices[0].text || ''))), 'RED CONTROL (r5889 (1), the take\'s audit line taken out, in a copy): after the restart the notice tells the person to mint again the key they revoked on purpose', { notices: T1X.notices.map((i) => i.text) });
+    ok(T1X.notices.length === 1 && /on-purpose/.test(String(T1X.notices[0].text || '')), 'RED CONTROL (r5889 (1), the take\'s audit line taken out, in a copy): after the restart the notice tells the person to mint again the key they revoked on purpose', { notices: T1X.notices.map((i) => i.text) });
+    // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): the audit's takes read SHORT at the restart's
+    // settle (64 bytes, then 0 — the take line in the bytes not read) are UNREAD: the revoked key is said «unknown» — no notice of a lost
+    // value, no «its value had left the vault». RED CONTROL: the release's read (its count unread) tells the person to mint again
+    const shortTakes = async (mod) => {
+      const w2 = await mkWorld('r7308-short-' + Math.random().toString(36).slice(2, 8));
+      const e0 = engOf(ENG, w2, w2.vault); const K = e0.mint({ name: 'on-purpose', scopes: ['conversations.rename'] }); e0.grant(K.key.id, ['session:conv-1']);
+      const pl = placeOnce(STORE_OF(w2)); let eh = null; try { eh = engOf(mod, w2, w2.vault); } finally { pl.undo(); }
+      eh.revoke(K.key.id, { by: 'user' });
+      const attention = VH.createVaultAttention({ userTodos: w2.userTodos, now: w2.now });
+      const auditF = path.resolve(path.join(w2.dir, A.AUDIT_FILE)), keepOpen = fs.promises.open;
+      fs.promises.open = async function (p, ...x) { const fh = await keepOpen.call(this, p, ...x); if (path.resolve(String(p)) === auditF) { let k = 0; const read0 = fh.read.bind(fh); fh.read = async (b, off, len, pos) => (k++ === 0 ? read0(b, off, Math.min(64, len), pos) : { bytesRead: 0, buffer: b }); } return fh; };
+      try { engOf(mod, w2, w2.vault, { attention }); await new Promise((r) => setTimeout(r, 150)); } finally { fs.promises.open = keepOpen; }
+      const auditText = (() => { try { return fs.readFileSync(path.join(w2.dir, A.AUDIT_FILE), 'utf8'); } catch { return ''; } })();
+      const lines = auditText.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((j) => j && j.key === K.key.id && j.verb === 'key.revoke');
+      const notices = ((w2.userTodos.snapshot() || {}).open || []).filter((i) => i.origin === 'vault' && /automation key\(s\) revoked/.test(String(i.text || '')));
+      return { lines: lines.map((j) => [j.by, j.note]), notices: notices.map((i) => String(i.text || '')) };
+    };
+    const S1 = await shortTakes(ENG);
+    ok(S1.notices.length === 0 && S1.lines.some(([by]) => by === 'unknown') && !S1.lines.some(([, note]) => /value had left the vault/.test(note || '')),
+      'r7308 the audit\'s takes read SHORT at the restart: the key is said «unknown» — no notice of a lost value, no «its value had left the vault»', S1);
+    const MXS = M.load('src/server/automation-engine.js', editAnchor(ESRC9, "      let got = 0;\n      while (got < len) { const { bytesRead } = await fh.read(buf, got, len - got, st.size - len + got); if (!(bytesRead > 0)) break; got += bytesRead; }\n      if (got < len) { log(`the audit's takes were not read whole (${got} of ${len} bytes) — a revoked key with no take in memory is said «unknown», never a lost value`); return TAKES_UNREAD; }\n", "      await fh.read(buf, 0, len, st.size - len);\n", 'src/server/automation-engine.js'), 'r7308-release-takes-read');
+    const S1X = await shortTakes(MXS);
+    ok(S1X.notices.length === 1 && /on-purpose/.test(S1X.notices[0]), 'r7308 RED CONTROL (the release\'s read, its count unread): the person is told to mint again the key they revoked on purpose', S1X);
     // (2) + (3): two keys for one verb, one taken, its settle's write refused (it stays taken)
     const twoKeys = async (mod) => {
       const w3 = await mkWorld('r5889-two-' + Math.random().toString(36).slice(2, 8));

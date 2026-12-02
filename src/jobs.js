@@ -4857,14 +4857,19 @@ class JobManager {
       if (st.size < job._untilCursor) { job._untilCursor = 0; job._untilCarry = ''; } // rotated
       if (st.size === job._untilCursor) return;
       const len = Math.min(st.size - job._untilCursor, 65536); // per-tick byte budget
+      // r7308 (the short-read law, lane card-door-in-chat; this file is lane bl-scratch's, this ONE read touched): read to the length
+      // asked at its start; the cursor moves by the bytes READ and only those are searched — a zero count moves nothing (the next
+      // tick reads them); the descriptor is closed in a finally (a read that throws no longer leaks it)
       const fd = fs.openSync(logPath, 'r');
       const buf = Buffer.alloc(len);
-      fs.readSync(fd, buf, 0, len, job._untilCursor); fs.closeSync(fd);
-      job._untilCursor += len;
+      let got = 0;
+      try { while (got < len) { const k = fs.readSync(fd, buf, got, len - got, job._untilCursor + got); if (!(k > 0)) break; got += k; } } finally { fs.closeSync(fd); }
+      if (!got) return;
+      job._untilCursor += got;
       // literal substring on capped-length text (no agent regex on the main loop). THE UNTERMINATED LAST LINE IS CARRIED into the next
       // read (stage L3's settle round, 主开发 r2600 / round wtlm3ig4w): a marker a read boundary — a tick's byte budget, or the log
       // masker's settle holding a line's last characters back — cut in two fires when its line completes
-      const lines = ((job._untilCarry || '') + buf.toString('utf-8')).split('\n');
+      const lines = ((job._untilCarry || '') + buf.toString('utf-8', 0, got)).split('\n');
       job._untilCarry = lines[lines.length - 1].slice(-4096);
       if (lines.some((l) => l.slice(0, 4096).includes(job.untilOutput))) {
         if (this._hubIsMain(job, run)) { run._untilRefused = true; this._hubMainRefusal(job, run, 'its until-marker'); return; }   // B-2c5c: THE MAIN DOOR — never said «completing», never marked hit (its end would read «until-output»); the run marked: no scan again

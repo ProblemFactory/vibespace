@@ -141,6 +141,24 @@ async function rescueRun(mod, fail) {
   ok(!todayFail.err && todayFail.now !== todayFail.bytes, 'RED (today\'s rescue): a failing disk is never asked, the transcript is swapped anyway', todayFail.err ? todayFail.err.message : 'swapped');
 }
 
+// ①w r7308 THE WHOLE-BYTES LAW (主开发 r7297 / r7308 / r7322, lane card-door-in-chat; lane lg-rewind's r7287): the rescue's stream that
+// ends EARLY (the transcript cut under it — placed by a stand-in createReadStream ending at half the file) replaces NOTHING: refused by
+// name, the transcript as it was, the temp gone, the backup kept. RED CONTROL: the release's rescue swaps the short temp over the
+// transcript and its last lines are lost
+{
+  const early = async (mod) => {
+    const keepCRS = fs.createReadStream;
+    fs.createReadStream = function (p, o) { if (!/\.claude\/projects\/-tmp-x\/[0-9a-f-]+\.jsonl$/.test(String(p))) return keepCRS.call(this, p, o); let size = 0; try { size = fs.statSync(p).size; } catch { size = 0; } return keepCRS.call(this, p, { ...(o || {}), end: Math.floor(size / 2) }); };
+    try { return await rescueRun(mod); } finally { fs.createReadStream = keepCRS; }
+  };
+  const e1 = await early(path.join(REPO, TS_REL));
+  ok(!!e1.err && /read \d+ of \d+ bytes/.test(e1.err.message) && /nothing was replaced/.test(e1.err.message) && e1.now === e1.bytes && !e1.tmpLeft && e1.backups.length === 1,
+    `①w a rescue whose stream ended early replaces nothing — said by name («${e1.err && e1.err.message.slice(0, 90)}»), the transcript as it was, the temp gone, the backup kept`, e1.err ? e1.err.message : 'NO ERROR');
+  const relWB = MC.write(TS_REL, anchored(TS, '    if (input.bytesRead !== sizeBefore || sizeNow !== sizeBefore) {\n', '    if (false) {\n', 'r7308 the release: no whole-bytes check'), 'release-whole-bytes');
+  const e2 = await early(relWB);
+  ok(!e2.err && e2.now !== e2.bytes && !e2.now.includes('"uuid":"u3"'), 'RED (the release\'s rescue): the short temp is swapped over the transcript — its last lines lost', e2.err ? e2.err.message : `now ${e2.now.length} of ${e2.bytes.length} bytes`);
+}
+
 // ── ② a CLI's own settings file ──────────────────────────────────────────────────────────────────────────────────────────────
 console.log('② a CLI\'s own settings file (src/harness-config.js commitWrite / commitCreate — the shipped helper\'s writer)');
 const HC_REL = 'src/harness-config.js', HCT = fs.readFileSync(path.join(REPO, HC_REL), 'utf8');

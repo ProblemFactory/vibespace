@@ -75,6 +75,21 @@ try {
   let errMsg = '';
   try { await dm.fsReadRange(path.join(tmp, 'nope.bin'), 0, 10); } catch (e) { errMsg = e.message; }
   check('missing-file read rejects instead of hanging', !!errMsg, errMsg);
+
+  // 6) r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW), on the REAL daemon: its hello says
+  //    `read-range-counted` and the client marks every read counted; a REAL short read — a kernel file whose stat says 4096 bytes and
+  //    whose read answers a few (a sysfs attribute) — comes back as the bytes READ, never zeros padded to the length asked (the
+  //    release padded it: its RED is the action's own text, scripts/test-remote-save-safe.mjs ⑮)
+  const caps = (dm.status && dm.status().info && dm.status().info.capabilities) || [];
+  check('r7308 the real daemon says read-range-counted in its hello', Array.isArray(caps) && caps.includes('read-range-counted'), JSON.stringify(caps).slice(0, 200));
+  const sysFile = ['/sys/devices/system/cpu/online', '/sys/kernel/mm/transparent_hugepage/enabled'].find((f) => { try { const st = fs.statSync(f); return st.size > 0 && fs.readFileSync(f).length < st.size; } catch { return false; } });
+  if (!sysFile) console.log('  ⊘ SKIP r7308 the real short read — this machine has no kernel file whose stat says more than its read (sysfs absent)');
+  else {
+    const st = fs.statSync(sysFile), truth = fs.readFileSync(sysFile);
+    const rr = await dm.fsReadRange(sysFile, 0, st.size);
+    check(`r7308 a REAL short read on the real daemon (${sysFile}: stat ${st.size}, read ${truth.length}): the bytes READ, counted — never ${st.size} with zeros`,
+      rr.counted === true && rr.data.length === truth.length && rr.data.equals(truth) && !rr.data.includes(0), `counted ${rr.counted}, ${rr.data.length} bytes, zeros ${rr.data.includes(0)}`);
+  }
 } catch (e) {
   failed++; console.error('  ✗ threw:', e.stack || e.message);
 } finally {

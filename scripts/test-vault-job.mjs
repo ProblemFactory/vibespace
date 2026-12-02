@@ -1816,7 +1816,7 @@ const QUIET_FLUSH = (() => { try { return swap(WRAP_SRC, '  if (vmask.over) { co
 const VR_SRC = fs.readFileSync(path.join(REPO, 'src/vault-run.js'), 'utf8'), VS_SRC = fs.readFileSync(path.join(REPO, 'src/vault-scrubber.js'), 'utf8');
 const scrubMut = (from, to) => ({ 'vault-scrubber.js': swap(VS_SRC, from, to), 'vault-run.js': VR_SRC });
 const SETTLE_OLD = (() => { try { return scrubMut("    const lastLine = (x) => { const ln = x.lastIndexOf('\\n') + 1; return ln + cutTailStart(x.slice(ln), { unfinished: true }); };", '    const lastLine = (x) => cutTailStart(x);'); } catch { return null; } })();
-const UNTIL_NOCARRY = (() => { try { return swap(JOBS_SRC, "      const lines = ((job._untilCarry || '') + buf.toString('utf-8')).split('\\n');", "      const lines = buf.toString('utf-8').split('\\n');"); } catch { return null; } })();
+const UNTIL_NOCARRY = (() => { try { return swap(JOBS_SRC, "      const lines = ((job._untilCarry || '') + buf.toString('utf-8', 0, got)).split('\\n');", "      const lines = buf.toString('utf-8', 0, got).split('\\n');")   /* r7308: the line reads the bytes READ (its count) */; } catch { return null; } })();
 // r2773 (1)'s control: a settle that DROPS the run it keeps (its kept tails forgotten) — a copy of src/vault-run.js
 // round w3aprsv38 (c): each settle cure's OWN red over ①e's three lines — MUST ONE cut alone (the last line still searched alone,
 // every view's first trigger an end: a and b) · MUST TWO cut alone (the whole held text searched, the unfinished-piece rule kept: c) ·

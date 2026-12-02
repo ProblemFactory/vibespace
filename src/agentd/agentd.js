@@ -30,8 +30,12 @@ const FS_ACTIONS = {
       const start = Math.max(0, Number(m.start) || 0);
       const len = Math.max(0, Math.min(Number(m.len) || 0, size - start));
       const buf = Buffer.alloc(len);
-      if (len) f.readSync(fd, buf, 0, len, start);
-      return { size, data: buf };
+      // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): read to the length asked at its start; a
+      // short count is sent SHORT (the bytes read, never zeros counted and hashed as the file's), and the hub's count meets it. The
+      // hello says so (`read-range-counted`): an older agent pads, and the hub re-stats what such an agent hands it
+      let n = 0;
+      while (n < len) { const k = f.readSync(fd, buf, n, len - n, start + n); if (!(k > 0)) break; n += k; }
+      return { size, data: n === len ? buf : buf.subarray(0, n) };
     } finally { f.closeSync(fd); }
   },
   // B-bcb8's save unit (主开发 r5816 / r5824 / r5900): A PERSON's SAVE (`save`, asked by the hub's RemoteFs.write only — ctx-sync, harvest
@@ -282,14 +286,25 @@ const discoveryKept = { snap: null, at: 0 };   // B-5278 unit 2 (r849): the last
 // B-5278 unit 2, part 3: a file's text, or null when it holds more than max bytes (it is never read past max + 1)
 function readAtMost(p, max, raw = false) {
   const fd = fs.openSync(p, 'r');
-  try { const b = Buffer.alloc(max + 1); const n = fs.readSync(fd, b, 0, max + 1, 0); return n > max ? null : raw ? b.subarray(0, n) : b.subarray(0, n).toString('utf-8'); }
-  finally { fs.closeSync(fd); }
+  try {
+    // r7308: read to the length asked at its start (the file's size, at most max + 1): a zero count before it is «not read» — it
+    // throws (its callers count it, never write it), never a shorter file taken as the whole
+    const ask = Math.min(fs.fstatSync(fd).size, max + 1), b = Buffer.alloc(ask); let n = 0;
+    while (n < ask) { const k = fs.readSync(fd, b, n, ask - n, n); if (!(k > 0)) break; n += k; }
+    if (n < ask) throw Object.assign(new Error(`${n} of ${ask} bytes read — not read`), { code: 'ESHORTREAD' });
+    return n > max ? null : raw ? b.subarray(0, n) : b.subarray(0, n).toString('utf-8');
+  } finally { fs.closeSync(fd); }
 }
 // …and its first max bytes (an older agent's file past a bound is read to that bound only)
 function readHeadOf(p, max, raw = false) {
   const fd = fs.openSync(p, 'r');
-  try { const b = Buffer.alloc(max); const n = fs.readSync(fd, b, 0, max, 0); return raw ? b.subarray(0, n) : b.subarray(0, n).toString('utf-8'); }
-  finally { fs.closeSync(fd); }
+  try {
+    // r7308: the head read to the length asked at its start (the file's size, at most max); short ⇒ «not read» (it throws)
+    const ask = Math.min(fs.fstatSync(fd).size, max), b = Buffer.alloc(ask); let n = 0;
+    while (n < ask) { const k = fs.readSync(fd, b, n, ask - n, n); if (!(k > 0)) break; n += k; }
+    if (n < ask) throw Object.assign(new Error(`${n} of ${ask} bytes read — not read`), { code: 'ESHORTREAD' });
+    return raw ? b.subarray(0, n) : b.subarray(0, n).toString('utf-8');
+  } finally { fs.closeSync(fd); }
 }
 // B-5278 unit 2 (r1135, THE PASSIVE READINGS ARE ONE RULE on both roads — the ssh twin is hosts.js PASSIVE_PEEK_SH, held equal by
 // the parity leg): the first PASSIVE_FILES_MAX names by code unit (answer-caps passivePick), each read within PASSIVE_FILE_MAX; a
@@ -1529,10 +1544,12 @@ const sealedOrders = {
         let pos = this._tails.has(sid) ? this._tails.get(sid) : st2.size; // start at NOW — only new output
         if (st2.size <= pos) { this._tails.set(sid, Math.min(pos, st2.size)); continue; }
         const want = Math.min(st2.size - pos, 512 * 1024);
-        const buf = Buffer.alloc(want);
-        let fd; try { fd = fs.openSync(outFp, 'r'); fs.readSync(fd, buf, 0, want, pos); } catch { continue; } finally { try { fs.closeSync(fd); } catch { } }
-        this._tails.set(sid, pos + want);
-        const banner = parseLimitBanner(buf.toString('utf8'));
+        // r7308 (the short-read law, lane card-door-in-chat): the bytes READ (AR.readAt) — the cursor moves by their count, the
+        // banner is searched in them alone; nothing read leaves the cursor (the next scan reads it)
+        let fd, got = null; try { fd = fs.openSync(outFp, 'r'); got = AR.readAt(fs, fd, pos, want); } catch { continue; } finally { try { fs.closeSync(fd); } catch { } }
+        if (!got) continue;
+        this._tails.set(sid, pos + got.length);
+        const banner = parseLimitBanner(got.toString('utf8'));
         if (!banner) continue;
         // LINKAGE (adversarial review): the banner must come from a session
         // that actually BILLS this pool, or an unrelated session hitting its
@@ -2411,7 +2428,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           // per-op capability gating (three-tier design): consumers check the
           // capability, NEVER parse daemonVersion — unknown ops on an old
           // daemon get no reply and hang the request until its timeout
-          capabilities: ['probe', 'transcript-op', 'transcript-picture', 'pipe-detach' /* B-beaf: a CLOSE on a pipe session's channel ends its tail */, 'pipe-attach-end' /* B-5a4d: attach-pipe-session's offset 'end' = its file's end at the attach (a hub that read the history from the wrapper's own file) */, 'device-key', 'hub-key', 'answer-bounds' /* lane lg-remote-hardening (q-042 D8): an over-long answer or push is refused by name, the link kept */, 'producer-bounds' /* B-5278 unit 2: each producer bounded by construction — the hub lowers its caps for this agent (answer-caps BOUNDED_CAPS) */, 'probe-sandbox' /* lane lg-providers (r5751): this machine's command-sandbox fact */, 'kill-result' /* B-0bd4 U0: kill-pipe-session asked with an id answers its outcome — a kill refused (no birth) is said where the person pressed */, 'usage-scan', 'usage-scan-hub-cursor', 'discovery-claims', 'place-secret', 'quota-refresh', 'quota-refresh-bearer-law' /* B-5e0d: this agent's quota-refresh never sends a long-lived token */, 'usage-events', 'pool-orders', 'sysinfo', 'dir-collect' /* r1636: the folder field's facts collected HERE (src/dir-collect.js; the hub plans and shapes) — an agent without it is asked nothing (the hub keeps the sh road) */, 'design-fs', 'session-events', 'proc-list', 'left-behind' /* B-69a7: a READ of what a stopped turn's tool left (pid, name, start only) */, 'left-behind-end' /* B-69a7 (b): a person's press on that line, ended HERE (each row re-proven) */, 'settings-merge' /* B-e7c0: a subscription pick's merge of the person's own settings file, made HERE */, 'peer-post', 'opencode-serve', 'browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts' /* B-e799: the stop answers its outcome in fields */, 'desktop-serve', 'window-track', 'window-pin', 'dial-status', 'run-shell', 'app-install', 'fs-portable', 'fs-write-stream', 'desktop-apps-list', 'display-facts', 'remoteapp-facts', 'cli-level' /* B-24e2: probe-cli answers `level` for the build a conversation runs (an agent without it is asked nothing) — placed before the stream run: suites pin the list's head, its last twelve and its tail */, 'peer-state' /* B-95fc U1: is a conversation running here and its inbox open (an agent without it is asked nothing) */, 'peer-post-wait' /* B-95fc U2: peer-post's waitMs — the machine waits for its own registry record, then posts */, 'sent-rows' /* B-9a2e: a transcript op's params may carry {id: rows} — what VibeSpace sent, held for that op's reads */, 'stream-offer', 'input-events', 'stream-facts', 'stream-screen', 'stream-mac', 'stream-window', 'stream-windows', 'settings-open', 'desktop-grab', 'desktop-input', 'stream-mic', 'stream-audio'],
+          capabilities: ['probe', 'transcript-op', 'transcript-picture', 'pipe-detach' /* B-beaf: a CLOSE on a pipe session's channel ends its tail */, 'pipe-attach-end' /* B-5a4d: attach-pipe-session's offset 'end' = its file's end at the attach (a hub that read the history from the wrapper's own file) */, 'device-key', 'hub-key', 'answer-bounds' /* lane lg-remote-hardening (q-042 D8): an over-long answer or push is refused by name, the link kept */, 'producer-bounds' /* B-5278 unit 2: each producer bounded by construction — the hub lowers its caps for this agent (answer-caps BOUNDED_CAPS) */, 'probe-sandbox' /* lane lg-providers (r5751): this machine's command-sandbox fact */, 'kill-result' /* B-0bd4 U0: kill-pipe-session asked with an id answers its outcome — a kill refused (no birth) is said where the person pressed */, 'usage-scan', 'usage-scan-hub-cursor', 'discovery-claims', 'place-secret', 'quota-refresh', 'quota-refresh-bearer-law' /* B-5e0d: this agent's quota-refresh never sends a long-lived token */, 'usage-events', 'pool-orders', 'sysinfo', 'dir-collect' /* r1636: the folder field's facts collected HERE (src/dir-collect.js; the hub plans and shapes) — an agent without it is asked nothing (the hub keeps the sh road) */, 'design-fs', 'session-events', 'proc-list', 'left-behind' /* B-69a7: a READ of what a stopped turn's tool left (pid, name, start only) */, 'left-behind-end' /* B-69a7 (b): a person's press on that line, ended HERE (each row re-proven) */, 'settings-merge' /* B-e7c0: a subscription pick's merge of the person's own settings file, made HERE */, 'peer-post', 'opencode-serve', 'browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts' /* B-e799: the stop answers its outcome in fields */, 'desktop-serve', 'window-track', 'window-pin', 'dial-status', 'run-shell', 'app-install', 'fs-portable', 'fs-write-stream', 'read-range-counted' /* r7308 (lane card-door-in-chat): read-range sends a short read SHORT — never zeros padded and hashed as the file's bytes; the hub trusts such a read by its count (an agent without it: re-stated) */, 'desktop-apps-list', 'display-facts', 'remoteapp-facts', 'cli-level' /* B-24e2: probe-cli answers `level` for the build a conversation runs (an agent without it is asked nothing) — placed before the stream run: suites pin the list's head, its last twelve and its tail */, 'peer-state' /* B-95fc U1: is a conversation running here and its inbox open (an agent without it is asked nothing) */, 'peer-post-wait' /* B-95fc U2: peer-post's waitMs — the machine waits for its own registry record, then posts */, 'sent-rows' /* B-9a2e: a transcript op's params may carry {id: rows} — what VibeSpace sent, held for that op's reads */, 'stream-offer', 'input-events', 'stream-facts', 'stream-screen', 'stream-mac', 'stream-window', 'stream-windows', 'settings-open', 'desktop-grab', 'desktop-input', 'stream-mic', 'stream-audio'],
         }));
         return;
       }
@@ -2638,11 +2655,13 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
                   }
                   if (st2.size <= t.pos) { if (st2.size < t.pos) { t.buf = ''; t.dec = null; } t.pos = Math.min(t.pos, st2.size); continue; }   // B-b968: a file replaced (shorter) starts a new stream
                   const want = Math.min(st2.size - t.pos, 1024 * 1024);
-                  const buf = Buffer.alloc(want);
-                  let fd = null;
-                  try { fd = fs.openSync(outFp, 'r'); fs.readSync(fd, buf, 0, want, t.pos); } catch { continue; } finally { if (fd != null) try { fs.closeSync(fd); } catch { } }
-                  t.pos += want;
-                  (t.dec ||= utf8Stream((s) => { t.buf += s; }))(buf);   // B-b968: a read that ends inside a character holds its bytes for the next read
+                  // r7308 (the short-read law, lane card-door-in-chat): the bytes READ (AR.readAt): the stream moves by their count
+                  // and decodes them alone (never zeros as NUL characters); nothing read moves nothing (the next tick reads it)
+                  let fd = null, got = null;
+                  try { fd = fs.openSync(outFp, 'r'); got = AR.readAt(fs, fd, t.pos, want); } catch { continue; } finally { if (fd != null) try { fs.closeSync(fd); } catch { } }
+                  if (!got) continue;
+                  t.pos += got.length;
+                  (t.dec ||= utf8Stream((s) => { t.buf += s; }))(got);   // B-b968: a read that ends inside a character holds its bytes for the next read
                   const lines = t.buf.split('\n');
                   t.buf = lines.pop(); // partial tail carries over
                   if (!t.mm) {

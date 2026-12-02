@@ -1181,10 +1181,12 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (size < n.off) { n.off = 0; n.tail = ''; } // a new bus wrote a new file
     if (size === n.off) return;
     const from = Math.max(n.off, size - NOTE_READ_MAX), buf = Buffer.alloc(size - from);
-    let fd = null;
-    try { fd = fs.openSync(file, 'r'); fs.readSync(fd, buf, 0, buf.length, from); } catch (e) { log.warn?.(`[desktop] ${rec.id}: notifications not read — ${e.message}`); return; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* closed */ } }
-    n.off = size;
-    const lines = (n.tail + buf.toString('utf8')).split('\n');
+    // r7308 (the short-read law, lane card-door-in-chat; this file is lane bl-windows', this ONE read touched): read to the length
+    // asked at its start; the cursor moves by the bytes READ and only those bytes are lines — a zero count moves nothing
+    let fd = null, got = 0;
+    try { fd = fs.openSync(file, 'r'); while (got < buf.length) { const k = fs.readSync(fd, buf, got, buf.length - got, from + got); if (!(k > 0)) break; got += k; } } catch (e) { log.warn?.(`[desktop] ${rec.id}: notifications not read — ${e.message}`); return; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* closed */ } }
+    n.off = from + got;
+    const lines = (n.tail + buf.toString('utf8', 0, got)).split('\n');
     n.tail = lines.pop();
     for (const line of lines) {
       const note = M.notifyRecord(line, { now: now() });

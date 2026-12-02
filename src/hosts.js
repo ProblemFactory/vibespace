@@ -3410,6 +3410,10 @@ class HostManager {
         if (!remotePath) return fs.existsSync(cachePath) ? cachePath : null;
         const st = await dm.fsStat(remotePath);
         const size = st.stat.size, mtime = Math.floor(st.stat.mtimeMs / 1000);
+        // r7308 (the short-read law, lane card-door-in-chat): an agent that does not COUNT its read (no `read-range-counted`: it pads a
+        // short read with zeros) is never trusted beyond what still stands — its bytes are landed only when the file's size and time
+        // after the read are the ones stated before it; else «not read» (the ssh rung, the next poll)
+        const unmovedAfter = async (r) => { if (r && r.counted) return; const s2 = await dm.fsStat(remotePath); if (!s2 || !s2.stat || s2.stat.size !== size || Math.floor(s2.stat.mtimeMs / 1000) !== mtime) throw new Error('read-range not counted by this agent and the file moved under it — not read'); };
         // cache "valid" requires the FILE to actually hold meta.size bytes — a
         // pre-2.187.0 truncated fetch stamped full-size meta over a 256KB stump,
         // and for a transcript that never grows again (stopped session) the
@@ -3451,6 +3455,7 @@ class HostManager {
           // cached a 256KB prefix as a "complete" 45MB transcript — the
           // permanently-ancient-history incident); mismatch → legacy ssh
           if (delta.data.length !== size - localSize) throw new Error(`short read-range: ${delta.data.length} of ${size - localSize}`);
+          await unmovedAfter(delta);   // r7308: an older agent's padded read is landed only on a file that did not move under it
           // …and never at an offset the slot has already moved past (round 4):
           // a stale offset appends a DUPLICATE region. Under the cap the whole
           // file is still fetchable, so fall through to the whole read below;
@@ -3476,6 +3481,7 @@ class HostManager {
           // no/invalid prefix (or remote rotated smaller) — full streamed fetch
           const whole = await dm.fsReadRange(remotePath, 0, size);
           if (whole.data.length !== size) throw new Error(`short read-range: ${whole.data.length} of ${size}`);
+          await unmovedAfter(whole);   // r7308
           await this._landCacheNotExact(metaPath, meta, id);   // r4006 law D: the old record claims no exact size before the copy is handed
           await this._landCacheWhole(cachePath, whole.data, id);   // B-0248 unit 4: the store writer's thread writes it (landed before its record)
           dropScanMemo();

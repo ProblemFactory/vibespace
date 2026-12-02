@@ -96,7 +96,11 @@ function copyTail(src, dest, cap) {
     const fd = fs.openSync(src, 'r');
     try {
       const buf = Buffer.alloc(n);
-      fs.readSync(fd, buf, 0, n, st.size - n);
+      // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): read to the length asked at its start; a
+      // frozen copy never holds zeros for bytes it did not read — short, NO file is written and the bundle says so by name
+      let got = 0;
+      while (got < n) { const k = fs.readSync(fd, buf, got, n - got, st.size - n + got); if (!(k > 0)) break; got += k; }
+      if (got < n) return { error: 'short-read', read: got, asked: n };
       fs.writeFileSync(dest, buf);
       return { bytes: n, truncatedFrom: st.size > cap ? st.size : null };
     } finally { fs.closeSync(fd); }
@@ -138,7 +142,8 @@ function copyJsonWhole(src, dest, ceiling = META_COPY_MAX) {
       const tailBytes = Math.max(0, Math.floor(ceiling / 4) - 1024);   // escaping may grow a string up to ~×2 (×6 for control bytes); stay well inside
       const fd = fs.openSync(src, 'r');
       let raw = '';
-      try { const n = Math.min(st.size, tailBytes); const buf = Buffer.alloc(n); fs.readSync(fd, buf, 0, n, st.size - n); raw = buf.toString('utf8'); } finally { fs.closeSync(fd); }
+      // r7308: the raw tail read to the length asked at its start; short ⇒ «not read» — no tail of zeros: '' and the marker says it
+      try { const n = Math.min(st.size, tailBytes); const buf = Buffer.alloc(n); let got = 0; while (got < n) { const k = fs.readSync(fd, buf, got, n - got, st.size - n + got); if (!(k > 0)) break; got += k; } if (got < n) marker.rawTailUnread = { asked: n, read: got }; else raw = buf.toString('utf8'); } finally { fs.closeSync(fd); }
       out = { _frozenTrimmed: marker, rawTail: raw };
       while (size(out) > ceiling && out.rawTail.length) out.rawTail = out.rawTail.slice(Math.ceil(out.rawTail.length / 2));
     } else {
@@ -372,4 +377,4 @@ async function captureRemote({ hosts, hostIds, cids }) {
   return out;
 }
 
-module.exports = { captureLocal, captureRemote, buildRemoteTranscriptProbe, REMOTE_SCRIPT, copyJsonWhole, META_COPY_MAX };
+module.exports = { captureLocal, captureRemote, buildRemoteTranscriptProbe, REMOTE_SCRIPT, copyJsonWhole, copyTail /* r7308: its short-read leg (test-incident) */, META_COPY_MAX };

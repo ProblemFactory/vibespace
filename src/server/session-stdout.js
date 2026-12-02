@@ -543,19 +543,24 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     if (cleanupOnExit) {
       const tombDir = path.join(rootDir, 'data', 'exit-tombs');
       try { fs.mkdirSync(tombDir, { recursive: true }); } catch {}
+      // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): the tail is read to the length asked at its
+      // start; read short (or the read threw), NO .tail is written from unread bytes and the BUFFER IS KEPT — it is then the only whole
+      // evidence (removed by the age sweep, the tomb's own life); the tomb's meta says so (`tailUnread`)
+      let tailUnread = null;
       try {
         const bufPath = path.join(BUFFERS_DIR, id + '.buf');
         const st = fs.statSync(bufPath);
         const fd = fs.openSync(bufPath, 'r');
         const take = Math.min(st.size, 65536);
         const tail = Buffer.alloc(take);
-        fs.readSync(fd, tail, 0, take, st.size - take);
-        fs.closeSync(fd);
-        fs.writeFileSync(path.join(tombDir, `${id}.tail`), tail);
+        let got = 0;
+        try { while (got < take) { const k = fs.readSync(fd, tail, got, take - got, st.size - take + got); if (!(k > 0)) break; got += k; } } catch { tailUnread = { asked: take, read: got }; } finally { fs.closeSync(fd); }
+        if (!tailUnread && got < take) tailUnread = { asked: take, read: got };
+        if (!tailUnread) fs.writeFileSync(path.join(tombDir, `${id}.tail`), tail);
       } catch { /* no buffer / read failed — nothing to keep */ }
       try {
         const tomb = { ...(wrapperMeta && typeof wrapperMeta === 'object' ? wrapperMeta : (settle.torn ? { metaUnreadable: true } : { metaMissing: true })),
-          exitedAt: Date.now(), socketFate: facts.socketFate, wrapperFate: facts.wrapperFate, settleMs: settle.waitedMs };
+          exitedAt: Date.now(), socketFate: facts.socketFate, wrapperFate: facts.wrapperFate, settleMs: settle.waitedMs, ...(tailUnread ? { tailUnread } : {}) };
         keepTomb(path.join(tombDir, `${id}.meta.json`), JSON.stringify(tomb), id);   // B-574d: the tomb's META is THE STORE WRITER's (below); the .tail above and the sweep below stay on the loop
       } catch (e) { console.warn(`[session] exit tomb meta for ${id} not written: ${e.message}`); }
       // opportunistic sweep: tombs (.tail AND .meta.json) older than 7 days
@@ -565,7 +570,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
           try { const s = fs.statSync(path.join(tombDir, f)); if (tombExpired(s.mtimeMs, now)) fs.unlinkSync(path.join(tombDir, f)); } catch {}
         }
       } catch {}
-      require('./wrapper-files.js').removeWrapperFiles(BUFFERS_DIR, id); // THE ONE LIST (lane human-cli r5): .buf, .json, .receipts (off the loop)
+      require('./wrapper-files.js').removeWrapperFiles(BUFFERS_DIR, id, { keepBuf: !!tailUnread }); // THE ONE LIST (lane human-cli r5): .buf, .json, .receipts (off the loop); r7308: the .buf kept when its tail was not read whole
     }
     // B-f698: an UNEXPECTED exit while working is resumed ONCE by itself (no continue, no bill) + one For-you item;
     // a second one only notifies. The rule is PURE (exit-facts unexpectedExitVerdict) over the facts the line printed.

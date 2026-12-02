@@ -1117,6 +1117,35 @@ console.log('㉟ r3961 (5): HOLD 4 — a reconcile over an UNREADABLE note, and 
   ok(g.kept === false && g.code === 'kept_note_unreadable' && S2.brief(K2).notKept === 'kept_note_unreadable', 'the start over a note it cannot read (EACCES, placed): NOT kept, by its code — the person\'s card and the agent\'s answer say it', g);
 }
 
+console.log('㉟s r7308: a kept folder\'s note read SHORT in the listing child is «unreadable» — the reconcile is unknown, no sweep removes the folder');
+// r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): the listing child's read of a note answers SHORT
+// (placed in the REAL child through its listExec seam: a wrap of its own readSync prepended to its source — 5 bytes, then 0). A
+// folder whose row was LOST and that no binding names: the note is «unreadable», the reconcile UNKNOWN, and neither the kept sweep nor
+// the browser-env boot sweep removes it. RED CONTROL: the release's child parses the short note as «bad» → «untrue» → no row is made,
+// and the boot sweep removes the folder with its sign-ins
+{
+  const PLANT = "{const f=require('fs'),r=f.readSync;let k=0;f.readSync=function(fd,b,o,l,p){return k++===0?r.call(this,fd,b,o,Math.min(5,l),p):0}}";
+  const shortList = (cmd, args, opts, cb) => realExecFile(cmd, [args[0], PLANT + args[1], ...args.slice(2)], opts, cb);
+  const sRun = async (KS) => {
+    const A = freshKey(), CA = freshConv();
+    const dir = noteWorld({ folders: [[A, { key: A, conversation: CA, firstAt: 1000 }]] });   // a true note, no row, no binding
+    const { S, be, there } = startOver(dir, KS, { listExec: shortList });
+    await S.reconcile('start').catch(() => false);
+    const state = S._reconcileState();
+    try { await S.sweep(); } catch { }
+    try { be.sweep(new Set(), { graceMs: 0 }); } catch { }
+    const out = { state, kept: there(A) };
+    try { S.shutdown(); } catch { }
+    return out;
+  };
+  const g = await sRun(KS0);
+  ok(g.state === 'unknown' && g.kept, `㉟s a note read short in the listing child: the reconcile is unknown (${g.state}), the folder kept through the kept sweep and the boot sweep`, g);
+  const NOW_LS = "const b=Buffer.alloc(z.size);let g=0;while(g<z.size){const k=fs.readSync(fd,b,g,z.size-g,g);if(!(k>0))break;g+=k}if(g<z.size)st='unreadable';else{try{doc=JSON.parse(b.toString('utf8'));st='doc'}catch(e){st='bad'}}";
+  const OLD_LS = "const b=Buffer.alloc(z.size);fs.readSync(fd,b,0,z.size,0);try{doc=JSON.parse(b.toString('utf8'));st='doc'}catch(e){st='bad'}";   // stale-pins: kept — the release's child, planted back as the RED CONTROL
+  const r = await sRun(overKN(anchored(KNSRC, NOW_LS, OLD_LS, 'r7308 the release listing child'), 'kept-sweep-short-read').KS);
+  ok(!r.kept, `㉟s RED CONTROL (the release's child: a short note parsed as bad → untrue): the folder is removed with its sign-ins (kept ${r.kept}, reconcile ${r.state})`, r);
+}
+
 console.log('㊱ r3961 (5): THE BOOT SWEEP\'s RULE 2 IN A PROCESS WITH NO LIVE STORE — a folder holding a note file is never removed by age');
 async function noStoreRun(BEm) {
   const K = freshKey();

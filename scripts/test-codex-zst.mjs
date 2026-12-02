@@ -390,6 +390,33 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
   const c3 = await hm.fetchTranscript('hz', 'codex', TIDR);
   ok(fs.readFileSync(c3, 'utf8') === plainBig, 'a compressed cache is never delta-appended to either — the plain twin comes back whole');
 
+  // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): an OLDER agent (no `read-range-counted`: a short
+  // read comes back PADDED with zeros to the length asked) is never trusted beyond what still stands — the file is stated again after
+  // the read and a moved size or time lands NOTHING (the cache is not written from bytes not read). RED CONTROL: the release lands them
+  {
+    const srTid = '77777777-6666-4555-8444-333333333333', srText = Buffer.from(rollout(srTid, '/work/remote', 'remote codex thread', 30)), srPath = `/home/u/.codex/sessions/2026/09/05/rollout-2026-09-05T00-00-00-${srTid}.jsonl`;
+    const srScene = async (HM, tag) => {
+      const dd = path.join(home, 'hostdata-sr-' + tag); fs.mkdirSync(dd, { recursive: true });
+      const h2 = new HM({ dataDir: dd }); h2._state.hosts.push({ id: 'hs', name: 'S', transport: 'dial' });
+      h2._ssh = async () => { throw new Error('the legacy ssh rung: not taken in this leg'); };
+      let stats = 0;
+      h2.deviceBounded = async () => ({
+        runCmd: async () => ({ stdout: srPath + '\n', stderr: '', code: 0 }),
+        fsStat: async () => ({ stat: stats++ === 0 ? { size: srText.length, mtimeMs: 5000e3 } : { size: srText.length - 9, mtimeMs: 5001e3 } }),   // the file shrank under the read
+        fsReadRange: async (p, off, len) => ({ data: Buffer.concat([srText.subarray(off, off + len - 9), Buffer.alloc(9)]) }),   // an older agent: padded, no `counted`
+      });
+      let c = null, threw = null; try { c = await h2.fetchTranscript('hs', 'codex', srTid); } catch (e) { threw = e; }
+      const cached = c && fs.existsSync(c) ? fs.readFileSync(c) : null;
+      return { threw: threw && threw.message, zeros: !!cached && cached.includes(0) };
+    };
+    const g = await srScene(HostManager, 'tree');
+    ok(!g.zeros && !!g.threw, `r7308 an older agent's padded read of a file that moved under it lands nothing — the cache holds no zeros (${g.threw && g.threw.slice(0, 80)})`, g);
+    const HSRC = fs.readFileSync(path.join(REPO, 'src/hosts.js'), 'utf8');
+    const RelHM = mutantCopies('codex-zst-short-read', REPO).load('src/hosts.js', HSRC.replace("          await unmovedAfter(whole);   // r7308\n", ''), 'release-whole-read').HostManager;
+    const r = await srScene(RelHM, 'release');
+    ok(r.zeros, 'r7308 RED CONTROL (the release: no statement after the read): the padded zeros are landed as the remote transcript', r);
+  }
+
   // the slab win must survive: the SAME plain file growing still syncs a delta
   reads.length = 0;
   const plainGrown = plainBig + rec({ timestamp: '2026-09-05T00:01:00.000Z', type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 5, cached_input_tokens: 0, output_tokens: 1 }, total_token_usage: { total_tokens: 6 } } } });

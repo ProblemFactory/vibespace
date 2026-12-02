@@ -1146,8 +1146,12 @@ class TaskGroupManager {
       if (size > READ_CAP) return { text: '', size, binary: false, big: true };
       fd = fs.openSync(abs, 'r');
       const b = Buffer.alloc(size);
-      const n = fs.readSync(fd, b, 0, size, 0);
-      const buf = b.subarray(0, n);
+      // r7308 (the short-read law, lane card-door-in-chat): read to the size asked at its start; short ⇒ «not read» (`reading`: the
+      // Context plan says nothing of it) — never a cut file quoted as «contents below» beside its full size; the storage road's twin
+      let n = 0;
+      while (n < size) { const k = fs.readSync(fd, b, n, size - n, n); if (!(k > 0)) break; n += k; }
+      if (n < size) return { text: '', size, binary: false, big: false, reading: true };
+      const buf = b;
       if (buf.subarray(0, 8192).includes(0)) return { text: '', size, binary: true, big: false };
       return { text: buf.toString('utf-8'), size, binary: false, big: false };
     } catch { return { text: '', size: 0, binary: false, big: false, missing: true }; }

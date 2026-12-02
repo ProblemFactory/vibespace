@@ -1111,6 +1111,35 @@ const MUT = [
 for (const [n, plant, re] of MUT) { const r = staticRed({ ...SRC, ...plant }); ok(verdictOf(r.some((x) => re.test(x))), `STATIC CONTROL: ${n} ⇒ RED by name`, r); }
 for (const [n, plant] of MUT.slice(0, 4)) ok((plant.jobs || plant.routes || plant.model) !== (plant.jobs ? JSRC : plant.routes ? SRC.routes : SRC.model), `…the control «${n}» changed its copy (its anchor still exists)`);
 
+// r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): a task's until-marker scan whose read answers
+// SHORT moves its cursor by the bytes READ — a zero count moves nothing, a short count only what it read — so the marker in the
+// unread bytes is found on the next tick. RED CONTROL: the release's cursor (by the length asked) passes the marker for good
+{
+  const untilLeg = (JM, tag) => {
+    const m = new JM({ dataDir: path.join(tmp, 'jobs-short-' + tag), broadcast() { }, log() { }, notifyUser() { return { ok: true }; },
+      deliverToConversation: async () => ({ ok: true, lane: 'message', peerName: 'x' }), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true });
+    const j = mkJob(m, { kind: 'task', name: 'drv-until-short-' + tag }), r = run0(j); j.untilOutput = 'READY';
+    const ud = path.join(tmp, 'until-short-' + tag); fs.mkdirSync(ud, { recursive: true });
+    const logF = path.join(ud, 'current.log'); fs.writeFileSync(logF, 'boot\nREADY\n');
+    const un = stub(m, { _ctlDir: () => ud });
+    const ro = fs.openSync, rr = fs.readSync, fds = new Set(); let plan = [];
+    fs.openSync = function (f, ...a) { const fd = ro.call(this, f, ...a); if (String(f) === logF) fds.add(fd); return fd; };
+    fs.readSync = function (fd, b, off, len, pos, ...a) { if (fds.has(fd) && plan.length) { const c = plan.shift(); return c > 0 ? rr.call(this, fd, b, off, Math.min(c, len), pos) : 0; } return rr.call(this, fd, b, off, len, pos, ...a); };
+    const cur = [];
+    try {
+      plan = [0]; try { m._untilScan(j, r); } catch { } cur.push(j._untilCursor || 0);      // a zero count
+      plan = [5, 0]; try { m._untilScan(j, r); } catch { } cur.push(j._untilCursor || 0);   // «boot\n» read, then 0
+      plan = []; try { m._untilScan(j, r); } catch { } cur.push(j._untilCursor || 0);       // the rest, whole
+    } finally { fs.openSync = ro; fs.readSync = rr; un(); }
+    return { cur };
+  };
+  const g = untilLeg(JobManager, 'tree');
+  ok(JSON.stringify(g.cur) === '[0,5,11]', `r7308 the until-marker scan read short: the cursor moves by the bytes READ (${JSON.stringify(g.cur)}) — the marker in the unread bytes is read on the next tick`, g);
+  const Rel = mutantCopies('jobs-addressed-short-read', REPO).load('src/jobs.js', anchored(JSRC, '      if (!got) return;\n      job._untilCursor += got;\n', '      job._untilCursor += len;\n', 'r7308 the release cursor'), 'release-until-cursor').JobManager;
+  const r = untilLeg(Rel, 'release');
+  ok(r.cur[0] === 11, `r7308 RED CONTROL (the release's cursor, by the length asked): a zero count moves it past the whole log (${JSON.stringify(r.cur)}) — the marker never read`, r);
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

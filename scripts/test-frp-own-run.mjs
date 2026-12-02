@@ -309,6 +309,36 @@ try {
     && (IURL.split('...(e && e.code ? { code: e.code } : {})').length - 1) === 2;
   ok(np.code === 'relay_takeover_refused' && np.alive && !npR.alive && page && WIRE.includes('plugins.takeOver(req.params.id, { pid: b.pid, start: b.start, press: true })') && (WIRE.split('plugins.takeOver(').length - 1) === 1 && WIRE.includes("const why = require('../write-origin.js').ownerPageWhy(req);") && WO.ownerPageWhy({ headers: {}, socket: {} }) !== null && WO.ownerPageWhy({ headers: { authorization: 'Bearer vsst_x' }, socket: {} }) === 'bearer',
     `⑦ a take-over asked by anything but the person's press (the watch, the boot, a timer, a publish, an agent's road) is refused by name (${np.code}) and touches nothing (${np.alive}); only the page's own route presses it, and there only from the person's own page (a header-less request and every bearer refused); the card's take-over asks a plain confirm and sends the process it showed, and the relay's codes are worded on every door (the forward's publish and unpublish, the instance's address) — RED unattended: the client ended (${!npR.alive})`, { np, npR });
+
+  // ⑨ r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): frpc.log read SHORT — the run scan's cursor moves
+  // by the bytes READ (a proxy start in the unread part is counted on the next scan, never passed for good), and the login state read
+  // short is «not read» (null: never an older refusal taken for the newest — a trial stamped and frpc restarted on it). Each read from
+  // the plugin's own text (its two closures, their few names handed in). RED CONTROLS: the release's two reads
+  console.log('⑨ r7308 frpc.log read short: the run scan\'s cursor by the bytes read; the login state «not read»');
+  {
+    const RTm = require(path.join(REPO, 'src/relay-token.js'));
+    const closure = (text, head) => { const a = text.indexOf(head), b = text.indexOf('\n    };\n', a); if (a < 0 || b < a) throw new Error(`${head.trim()} moved`); return text.slice(a, b + 7); };
+    const scanOf = (text) => new Function('h', 'runIdOf', 'frpDir', 'fs', 'path', 'RT', `let scan = null; const SCAN_MAX = 1 << 20;\n${closure(text, '    const runScan = () => {')}\nreturn runScan;`);   // eslint-disable-line no-new-func
+    const loginOfText = (text) => new Function('h', 'frpDir', 'fs', 'path', 'RT', `${closure(text, '    const loginState = () => {')}\nreturn loginState;`);   // eslint-disable-line no-new-func
+    const dir = path.join(T, 'frp-short'); fs.mkdirSync(dir, { recursive: true });
+    const logF = path.join(dir, 'frpc.log');
+    const LOGIN = '2026-11-21 23:00:01 [I] [client/service.go:328] [a1] login to server success, get run id [a1]\n', PROXY = '2026-11-21 23:00:02 [I] [client/control.go:165] [a1] [web] start proxy success\n';
+    const hh = { peek: () => ({ frpcRun: null, frpcLogFrom: 0 }) };
+    const plantFirst = (count, fn) => { const ro = fs.openSync, rr = fs.readSync, fds = new Set(); let k = 0; fs.openSync = function (f, ...a) { const fd = ro.call(this, f, ...a); if (String(f) === logF) fds.add(fd); return fd; }; fs.readSync = function (fd, b, off, len, pos, ...a) { if (fds.has(fd) && k < 2) { const c = k++ === 0 ? Math.min(count, len) : 0; return c > 0 ? rr.call(this, fd, b, off, c, pos) : 0; } return rr.call(this, fd, b, off, len, pos, ...a); }; try { return fn(); } finally { fs.openSync = ro; fs.readSync = rr; } };
+    const scanRun = (text) => { fs.writeFileSync(logF, LOGIN + PROXY); const rs = scanOf(text)(hh, () => 'run-a1', () => dir, fs, path, RTm); const s1 = plantFirst(Buffer.byteLength(LOGIN), () => rs()); const p1 = s1.proxies; const s2 = rs(); return { p1, p2: s2.proxies }; };
+    const g = scanRun(SRC);
+    ok(g.p1 === 0 && g.p2 === 1, `⑨ the run scan read short (its login line only, then 0): the proxy start counted on the next scan (${g.p1} → ${g.p2}) — never passed for good`, g);
+    const NOW_SC = "          let got = 0;\n          while (got < b.length) { const k = fs.readSync(fd, b, got, b.length - got, scan.offset + got); if (!(k > 0)) break; got += k; }\n          scan.offset += got;\n          const text = scan.rest + b.toString('utf8', 0, got), cut = text.lastIndexOf('\\n');\n";
+    const OLD_SC = "          fs.readSync(fd, b, 0, b.length, scan.offset);\n          scan.offset = size;\n          const text = scan.rest + b.toString('utf8'), cut = text.lastIndexOf('\\n');\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
+    const r = scanRun(anchored(SRC, NOW_SC, OLD_SC, 'r7308 the release run scan'));
+    ok(r.p2 === 0, `⑨ RED CONTROL (the release's scan: its cursor to the size): the proxy start in the unread part is never counted (${r.p1} → ${r.p2})`, r);
+    const loginRun = (text) => { fs.writeFileSync(logF, REFUSED + LOGIN); const ls = loginOfText(text)(hh, () => dir, fs, path, RTm); return plantFirst(Buffer.byteLength(REFUSED), () => ls()); };
+    const gl = loginRun(SRC);
+    ok(gl === null, `⑨ the login state read short (the older refusal read, the newer login not): «not read» (${JSON.stringify(gl)}) — never the refusal taken for the newest`, gl);
+    const NOW_LS = "        let got = 0;\n        while (got < b.length) { const k = fs.readSync(fd, b, got, b.length - got, from + got); if (!(k > 0)) break; got += k; }\n        if (got < b.length) return null;\n";
+    const rl = loginRun(anchored(SRC, NOW_LS, "        fs.readSync(fd, b, 0, b.length, from);\n", 'r7308 the release login read'));
+    ok(rl && rl.ok === false, `⑨ RED CONTROL (the release's read): the older refusal is read as the newest login state (${JSON.stringify(rl)}) — the watch would stamp a trial and restart frpc`, rl);
+  }
 } finally {
   global.setInterval = SI; console.log = log0; console.warn = warn0;
   endKids();   // by the pid and start this suite holds

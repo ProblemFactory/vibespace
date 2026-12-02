@@ -78,6 +78,19 @@ console.log('① THE READER: the keys this hub already trusts for a record');
   const Skip = M.load('src/host-keys.js', anchored(SRC, "    if (revoked.has(k.key)) continue;   // r1602 (1): revoked anywhere in the file ⇒ never this machine's pin\n", '', 'revoked-skipped'), 'revoked-skipped');
   const rr = await Skip.knownKeysOf({ host: 'box-r', port: 22 }, { file: rev });
   ok(rr.some((k) => k.key === KR), 'CONTROL (the release\'s reader: a marker line skipped, not honoured — a copy): the revoked key would be pinned — RED');
+  // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): the file read SHORT (its first line, the trust
+  // line, read; its @revoked mark not) is «not read» — refused by name (host-key-known-unreadable), never the revoked key pinned. RED
+  // CONTROL: the release's single read (sliced to its count, taken as the whole file)
+  const shortKnown = async (Mod) => {
+    const keep = fs.promises.open, cut = Buffer.byteLength('box-r ssh-ed25519 ' + KR + '\n');
+    fs.promises.open = async function (p, ...x) { const fh = await keep.call(this, p, ...x); if (String(p) === rev) { let k = 0; const read0 = fh.read.bind(fh); fh.read = async (b, off, len, pos) => (k++ === 0 ? read0(b, off, Math.min(cut, len), pos) : { bytesRead: 0, buffer: b }); } return fh; };
+    try { return { keys: await Mod.knownKeysOf({ host: 'box-r', port: 22 }, { file: rev }) }; } catch (e) { return { code: e && e.code }; } finally { fs.promises.open = keep; }
+  };
+  const sk = await shortKnown(HK);
+  ok(sk.code === 'host-key-known-unreadable', `r7308 known_hosts read short (its trust line read, its revocation not): refused by name (${sk.code || JSON.stringify(sk.keys)}) — never a revoked key pinned`);
+  const RelK = M.load('src/host-keys.js', anchored(SRC, "      if (got < size) throw Object.assign(new Error(`${got} of ${size} bytes read`), { code: 'ESHORTREAD' });\n      text = b.toString('utf-8');\n", "      text = b.subarray(0, got).toString('utf-8');\n", 'r7308 the release: a short read taken whole'), 'release-known-read');
+  const skr = await shortKnown(RelK);
+  ok(Array.isArray(skr.keys) && skr.keys.some((k) => k.key === KR), 'r7308 RED CONTROL (the release\'s read: a short text taken as the whole file): the revoked key is offered for the pin');
   // a file over the bound and one that cannot be read: refused by their own codes, never «no key yet», never the path
   const big = path.join(tmp, 'known_hosts.big');
   fs.writeFileSync(big, Buffer.alloc(HK.KNOWN_FILE_MAX + 16, 0x23));

@@ -1205,8 +1205,12 @@ class DeviceManager {
     else legacy = true; // ancient daemon without counts: resolve on fs-done like before
     maybeFinish();
     await donePromise;
-    if (sink) return { size: ack.size, sent: received, sha256: doneSha };
-    return { size: ack.size, data: Buffer.concat(chunks) };
+    // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): `counted` = the agent says (its hello's
+    // `read-range-counted`) that a short read is sent SHORT (its bytes read, never zeros padded to the length asked). An older agent
+    // pads: a consumer that lands, stamps or verifies such bytes re-stats the file after the read and refuses on a moved size or time
+    const counted = !!conn.info?.capabilities?.includes?.('read-range-counted');
+    if (sink) return { size: ack.size, sent: received, sha256: doneSha, counted };
+    return { size: ack.size, data: Buffer.concat(chunks), counted };
   }
   /** lane exit-transfer — an agent's PUSH: `source` (a Readable: the CLI's request body) streamed onto the device's
    *  `write-stream` (`fs-write-stream`; an older agent is NEVER asked — it would hang — `host_needs_daemon` by name):

@@ -132,6 +132,11 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
       const r = await dm.fsReadRange(`${remoteDir}/${rel}`, 0, FILE_CAP + 1);
       if (!r?.data) continue;
       if (r.data.length > FILE_CAP) { onSkip(rel, 'size', r.data.length); continue; }
+      // r7308 (the short-read law, lane card-door-in-chat): only a WHOLE read is written here — a short count (the file's size as the
+      // device stated it at the read) is «not read», and an older agent's padded bytes stand only when a stat after the read still
+      // says that size; else nothing is written (the next pass reads it again)
+      if (typeof r.size === 'number' && r.data.length !== Math.min(r.size, FILE_CAP + 1)) continue;
+      if (!r.counted) { let s2 = null; try { s2 = (await dm.fsStat(`${remoteDir}/${rel}`)).stat; } catch { s2 = null; } if (!s2 || s2.size !== r.size) continue; }
       await fsp.mkdir(path.dirname(lp), { recursive: true });
       await fsp.writeFile(lp, r.data);
       pulled++;

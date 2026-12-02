@@ -540,6 +540,20 @@ console.log('④ the conversions: a storage path is never read on the main threa
     'SafeFs contextFiles ≡ task-groups _listContextFiles (path order, .git skipped, sizes + mtimes)', proto._listContextFiles(lc, 100));
   const same = ['NOTES.md', 'bin.dat', 'big.txt'].every((f) => JSON.stringify(runOp('textHead', { path: path.join(lc, f), cap: 64 * 1024 }).result) === JSON.stringify(proto._readText(path.join(lc, f))));
   ok(verdictOf(same), 'SafeFs textHead ≡ task-groups _readText (text, binary, past READ_CAP = big)');
+  // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): a short read (5 bytes, then 0) — both twins answer
+  // «reading» (still EQUAL), never a cut text quoted to the group's agents beside its full size. RED CONTROL: the release's single read
+  // hands the 5 bytes over as the whole file
+  const shortRead = (fn) => { const rr = fs.readSync; let k = 0; fs.readSync = function (fd, b, off, len, pos, ...x) { const c = k++ === 0 ? Math.min(5, len) : 0; return c > 0 ? rr.call(this, fd, b, off, c, pos) : 0; }; try { return fn(); } finally { fs.readSync = rr; } };
+  const nf = path.join(lc, 'NOTES.md');
+  const sw = shortRead(() => runOp('textHead', { path: nf, cap: 64 * 1024 }).result), stl = shortRead(() => proto._readText(nf));
+  ok(sw.reading === true && sw.text === '' && JSON.stringify(sw) === JSON.stringify(stl), `r7308 a short read: both twins answer «reading» (${JSON.stringify(sw)}) — never a cut text beside its full size`, { sw, stl });
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const SWSRC = fs.readFileSync(path.join(REPO, 'src/safe-fs-worker.js'), 'utf8');
+  const NOW_TH = "      let n = 0;\n      while (n < size) { const k = fs.readSync(fd, b, n, size - n, n); if (!(k > 0)) break; n += k; }\n      if (n < size) return { result: { text: '', size, binary: false, big: false, reading: true } };\n      const buf = b;\n";
+  const OLD_TH = "      const n = fs.readSync(fd, b, 0, size, 0);\n      const buf = b.subarray(0, n);\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
+  const relW = mutantCopies('sync-fs-census-short-read', REPO).load('src/safe-fs-worker.js', anchored(SWSRC, NOW_TH, OLD_TH, 'r7308 the release textHead'), 'release-texthead');
+  const rw = shortRead(() => relW.runOp('textHead', { path: nf, cap: 64 * 1024 }).result);
+  ok(!rw.reading && rw.text.length === 5 && rw.size > 5, `r7308 RED CONTROL (the release's single read): ${rw.text.length} bytes handed over as the whole file of ${rw.size}`, rw);
   // a Task Group on the STORAGE root: no main-thread sync call lands there, the answers come from SafeFs facts
   SP.setRoots([{ root: store, kind: 'storage', name: 'NAS' }]);
   const onStore = [];

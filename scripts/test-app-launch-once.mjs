@@ -574,5 +574,32 @@ await leg('⑫', async () => {
   for (const p of kids) { try { process.kill(p, 'SIGKILL'); } catch {} }
   fs.rmSync(root, { recursive: true, force: true });
 }
+// r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): an app's notifications journal read SHORT (the
+// first read answers its first line only, then 0) moves the cursor by the bytes READ — the unread notice is read at the next drain,
+// never skipped for good. RED CONTROL: the release's cursor (to the file's size)
+{
+  const noApps0 = { catalogRows: () => [], refreshCatalog: async () => {}, witnessRows: () => [] };
+  const notesLeg = (mod, tag) => {
+    const ds = mod.install({ dataDir: path.join(root, `ds-notes-${tag}`), env, display: fakeDisplay, backends: BACKENDS, registryRows: [], log, now, tickMs: 3600e3, apps: noApps0 });
+    try {
+      const id = 'app-notes-' + tag; ds._store().apps[id] = { id, notify: 'on' };
+      const dir = path.join(ds.logRoot, id, 'portal'); fs.mkdirSync(dir, { recursive: true });
+      const l1 = JSON.stringify({ nid: 1, app: 'Made-up', summary: 'the first notice', at: 1 }) + '\n', l2 = JSON.stringify({ nid: 2, app: 'Made-up', summary: 'the second notice', at: 2 }) + '\n';
+      const file = path.join(dir, 'notify.jsonl'); fs.writeFileSync(file, l1 + l2);
+      const ro = fs.openSync, rr = fs.readSync, fds = new Set(); let k = 0;
+      fs.openSync = function (f, ...a) { const fd = ro.call(this, f, ...a); if (String(f) === file) fds.add(fd); return fd; };
+      fs.readSync = function (fd, b, off, len, pos, ...a) { if (fds.has(fd) && k < 2) { const c = k++ === 0 ? Math.min(Buffer.byteLength(l1), len) : 0; return c > 0 ? rr.call(this, fd, b, off, c, pos) : 0; } return rr.call(this, fd, b, off, len, pos, ...a); };
+      let first; try { first = ds.notifications(id).notes.map((x) => x.nid); } finally { fs.openSync = ro; fs.readSync = rr; }
+      return { first, second: ds.notifications(id).notes.map((x) => x.nid) };
+    } finally { try { ds.shutdown(); } catch { } }
+  };
+  const g = notesLeg(DS, 'tree');
+  ok(JSON.stringify(g.first) === '[1]' && JSON.stringify(g.second) === '[1,2]', `r7308 the journal read short: the first drain takes the notice it READ (${JSON.stringify(g.first)}), the next drain the one it had not (${JSON.stringify(g.second)}) — none skipped`, g);
+  const DSRC = fs.readFileSync(path.join(repo, 'src/desktop-serve.js'), 'utf8');
+  const Rel = mutantCopies('launch-once-short-read', repo).load('src/desktop-serve.js', anchored(DSRC, '    n.off = from + got;\n', '    n.off = size;\n', 'r7308 the release cursor'), 'release-notes-cursor');
+  const r = notesLeg(Rel, 'release');
+  ok(!r.second.includes(2), `r7308 RED CONTROL (the release's cursor, to the size): the second notice is skipped for good (${JSON.stringify(r.second)})`, r);
+}
+
 console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass}) in ${((Date.now() - T0) / 1000).toFixed(1)} s`);
 process.exit(fail ? 1 : 0);

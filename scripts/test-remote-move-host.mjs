@@ -273,4 +273,30 @@ try {
       `a move from the hub to m1 onto m1's «dl», and from m1 to the hub onto the hub's «dh» — each a link to nothing: the 409 the page asks its question from, both links kept (the hub's half by an async lstat that follows no link, the 427 form) — RED (the release's test, following the link): there ${b8r.there}, here ${b8r.here}`, { b8, b8r });
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
+// r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): a Windows machine's file fetched to a LOCAL copy
+// (the preview's road, _winFetchToLocal) read SHORT is «not read» — the partial copy is removed and the fetch refused by name. AN OLDER
+// AGENT (no `read-range-counted`: it pads a short read with zeros) is never trusted beyond what still stands: the file is stated again
+// after the read, and a moved size or time refuses the copy. REDS: the release's fetch (a short copy, or zeros, kept as the file)
+{
+  const TEXT = 'the remote file, thirty bytes!\n', SZ = Buffer.byteLength(TEXT);
+  const dmOf = ({ counted, movedAfter }) => { let stats = 0; return {
+    fsStat: async () => ({ stat: stats++ === 0 || !movedAfter ? { size: SZ, mtimeMs: 1790000000000, isDir: false } : { size: SZ - 10, mtimeMs: 1790000005000, isDir: false } }),
+    fsReadRange: async (p, pos, len) => (counted ? { size: SZ, data: pos === 0 ? Buffer.from(TEXT).subarray(0, 12) : Buffer.alloc(0), counted: true } : { size: SZ, data: Buffer.concat([Buffer.from(TEXT).subarray(pos, pos + 12), Buffer.alloc(len - 12)]), counted: false }) }; };
+  const fetchWith = async (Cls, opts) => {
+    const out = path.join(scratch('rmh-short-read'), `copy-${Math.random().toString(36).slice(2, 8)}.txt`); fs.mkdirSync(path.dirname(out), { recursive: true });
+    const m = new Cls({ get: () => ({ id: 'm1', name: 'm1', transport: 'ssh' }) });
+    let r = null, threw = null; try { r = await m._winFetchToLocal(dmOf(opts), 'C:/made/up.txt', out, 1 << 20); } catch (e) { threw = e; }
+    return { r, threw, kept: fs.existsSync(out), bytes: fs.existsSync(out) ? fs.readFileSync(out) : null };
+  };
+  const RF = require(path.join(REPO, 'src/remote-fs.js'));
+  const c = await fetchWith(RF.RemoteFs, { counted: true }), o = await fetchWith(RF.RemoteFs, { counted: false, movedAfter: true });
+  ok(c.threw && c.threw.code === 'not_read_whole' && !c.kept, `r7308 a counted short read (12 of ${SZ} bytes): the copy removed, refused by name («${c.threw && c.threw.message}»)`, { kept: c.kept });
+  ok(o.threw && o.threw.code === 'not_read_whole' && !o.kept, 'r7308 an OLDER agent (its read padded) and the file moved under it (stated again after): the copy removed, refused — never zeros kept as the file', { kept: o.kept });
+  const RFSRC = fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8');
+  const NOW_FETCH = "    if (written !== st.size || (!counted && !(await this._unmoved(dm, filePath, st)))) { await fs.promises.unlink(outPath).catch(() => { }); throw notReadWhole(filePath, written, st.size); }\n";
+  const Rel = mutantCopies('rmh-short-read', REPO).load('src/remote-fs.js', anchored(RFSRC, NOW_FETCH, '', 'r7308 the release fetch'), 'release-fetch');
+  const cr = await fetchWith(Rel.RemoteFs, { counted: true }), or = await fetchWith(Rel.RemoteFs, { counted: false, movedAfter: true });
+  ok(cr.r && cr.kept && cr.bytes.length < SZ && or.r && or.kept && or.bytes.includes(0), `r7308 RED CONTROL (the release's fetch): a short copy kept as the file (${cr.bytes && cr.bytes.length} of ${SZ} bytes), and an older agent's zeros kept`, { short: cr.bytes && cr.bytes.length, zeros: or.bytes && or.bytes.includes(0) });
+}
+
 report();

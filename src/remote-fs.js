@@ -102,6 +102,9 @@ function homeFromOutput(out) {
   return /^\/[^\x00-\x1f\x7f]*$/.test(line) ? line : null;
 }
 
+/** r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): a remote file read short is «not read», named */
+const notReadWhole = (p, got, size) => Object.assign(new Error(`${p}: ${got} of ${size} bytes read — not read whole; nothing was shown or saved, open it again`), { code: 'not_read_whole', notRead: true, status: 409 });
+
 class RemoteFs {
   constructor(hostManager) { this.hosts = hostManager; this._homes = new Map(); this._shSeen = new WeakMap(); this._by = null; this._directSaid = new Set(); }   // _directSaid: B-bcb8's save unit — made HERE, so every request's view (as()) shares it
   /** lane device-act-audit: THIS request's view — every act it sends a device (a write, a rename, a shell line) names
@@ -201,13 +204,18 @@ class RemoteFs {
     try { st = (await dm.fsStat(filePath)).stat; } catch { st = null; }
     if (!st || st.isDir) { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(404).end(); } return; }
     try {
-      for (let pos = 0; pos < (st.size || 0) && !gone;) {
+      let pos = 0, counted = true;
+      for (; pos < (st.size || 0) && !gone;) {
         const rr = await dm.fsReadRange(filePath, pos, Math.min(WIN_CHUNK, st.size - pos));
+        if (rr.counted === false) counted = false;
         if (!rr.data.length) break;
         name();
         if (!res.write(rr.data)) await new Promise((r) => { res.once('drain', r); res.once('close', r); });
         pos += rr.data.length;
       }
+      // r7308 (the short-read law, lane card-door-in-chat): a download is the whole file or it ENDS UNFINISHED (destroyed, never a
+      // clean end of a cut file); an older agent's padded bytes are whole only when the file stands as stated after the read
+      if (!gone && (pos < (st.size || 0) || (!counted && !(await this._unmoved(dm, filePath, st))))) { try { res.destroy(new Error('not read whole')); } catch { } return; }
       name(); res.end();
     } catch { try { res.end(); } catch { } }
   }
@@ -217,16 +225,24 @@ class RemoteFs {
     if (st.isDir) throw new Error('file read failed (a folder)');
     if (st.size > cap) throw Object.assign(new Error(`file too large (>${Math.round(cap / 1048576)}MB)`), { status: 413 });
     const fd = fs.openSync(outPath, 'w');
-    let written = 0;
+    let written = 0, counted = true;
     try {
       while (written < st.size) {
         const rr = await dm.fsReadRange(filePath, written, Math.min(WIN_CHUNK, st.size - written));
+        if (rr.counted === false) counted = false;
         if (!rr.data.length) break;
         fs.writeSync(fd, rr.data); written += rr.data.length;
       }
     } finally { fs.closeSync(fd); }
+    // r7308: the local copy is the whole file, or it is removed and «not read» by name — never a preview of a cut file; an older
+    // agent's padded bytes stand only when the file is as stated after the read
+    if (written !== st.size || (!counted && !(await this._unmoved(dm, filePath, st)))) { await fs.promises.unlink(outPath).catch(() => { }); throw notReadWhole(filePath, written, st.size); }
     return { size: written };
   }
+
+  /** r7308: an OLDER agent (no `read-range-counted`) pads a short read with zeros — its bytes are whole only when the file still
+   *  stands as stated (its size and its time) after the read */
+  async _unmoved(dm, p, st) { try { const s2 = (await dm.fsStat(p)).stat; return !!s2 && !!st && s2.size === st.size && s2.mtimeMs === st.mtimeMs; } catch { return false; } }
 
   // Run a remote command, resolve stdout (Buffer). Rejects on non-zero exit.
   // DIAL hosts have no ssh — route the SAME shell command over the device link
@@ -351,7 +367,7 @@ class RemoteFs {
         const isDirectory = !!st.stat.isDir;
         let isBinary = false;
         if (!isDirectory && st.stat.size > 0) {
-          try { const rr = await dm.fsReadRange(abs, 0, Math.min(8192, st.stat.size)); isBinary = rr.data.includes(0); } catch { }
+          try { const want = Math.min(8192, st.stat.size), rr = await dm.fsReadRange(abs, 0, want); if (rr.data.length === want) isBinary = rr.data.includes(0); } catch { }   // r7308: judged from a whole read only
         }
         return { path: filePath, size: st.stat.size || 0, modified: st.stat.mtimeMs || 0, isBinary, isDirectory };
       } catch (e) {
@@ -404,8 +420,12 @@ class RemoteFs {
         const st = await dm.fsStat(abs);
         if (st.stat.size > maxBytes) { const e = new Error('File too large (>10MB). Use hex viewer.'); e.size = st.stat.size; throw e; }
         const rr = await dm.fsReadRange(abs, 0, st.stat.size);
+        // r7322 (3) / r7308 THE EDITOR: a text handed to the page is the WHOLE file or «not read» (named) — never a shorter text beside
+        // the full size, which a save would then write over the file; an older agent's padded bytes are whole only when the file
+        // stands as stated after the read
+        if (rr.data.length !== st.stat.size || (!rr.counted && !(await this._unmoved(dm, abs, st.stat)))) throw notReadWhole(filePath, rr.data.length, st.stat.size);
         return { path: filePath, content: rr.data.toString('utf-8'), size: st.stat.size };
-      } catch (e) { if (e.size || w) throw e; /* too-large is REAL (a Windows agent's every error); others → legacy */ }
+      } catch (e) { if (e.size || e.notRead || w) throw e; /* too-large and not-read-whole are REAL (a Windows agent's every error); others → legacy */ }
     }
     const info = await this.info(id, filePath);
     if (info.size > maxBytes) { const e = new Error('File too large (>10MB). Use hex viewer.'); e.size = info.size; throw e; }

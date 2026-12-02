@@ -296,19 +296,24 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   const SETTLED_NOTE = 'the revoke taken while automation-keys.json could not be read, written on file';
   const TAKES_TAIL = 1 << 20;   // the audit's last MiB: a take is settled at the next load, long before a MiB of lines
   /** r5889 (1): the takes on file — the audit's tail read OFF the loop (one bounded read) → Map keyId → { by } of the TAKE lines naming `ids` */
+  // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): the audit's tail not read whole is UNREAD —
+  // distinct from «no take on file»: a revoked key with no take in memory is then said «unknown», never a lost value
+  const TAKES_UNREAD = Object.freeze({ unread: true });
   async function takesOf(ids) {
     const out = new Map();
     let fh = null;
     try {
       fh = await fs.promises.open(AUDIT, 'r');
       const st = await fh.stat(), len = Math.min(st.size, TAKES_TAIL), buf = Buffer.alloc(len);
-      await fh.read(buf, 0, len, st.size - len);
+      let got = 0;
+      while (got < len) { const { bytesRead } = await fh.read(buf, got, len - got, st.size - len + got); if (!(bytesRead > 0)) break; got += bytesRead; }
+      if (got < len) { log(`the audit's takes were not read whole (${got} of ${len} bytes) — a revoked key with no take in memory is said «unknown», never a lost value`); return TAKES_UNREAD; }
       for (const line of buf.toString('utf8').split('\n')) {
         if (!line.includes(TAKE_NOTE)) continue;
         let j = null; try { j = JSON.parse(line); } catch { continue; }
         if (j && j.verb === 'key.revoke' && j.note === TAKE_NOTE && ids.has(j.key)) out.set(j.key, { by: j.by || 'user' });
       }
-    } catch (e) { if (!(e && e.code === 'ENOENT')) log(`the audit's takes could not be read back (${(e && e.code) || e}) — the revoked keys are said as lost values`); }
+    } catch (e) { if (!(e && e.code === 'ENOENT')) { log(`the audit's takes could not be read back (${(e && e.code) || e}) — a revoked key with no take in memory is said «unknown», never a lost value`); return TAKES_UNREAD; } }
     finally { if (fh) await fh.close().catch((e) => log(`the audit file did not close after its takes were read (${(e && e.code) || e})`)); }
     return out;
   }
@@ -346,19 +351,21 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const inMem = new Map(taken);
     taken.clear();
     const sayAll = (takesOnFile) => {
-      const lost = [];
+      const unread = !!(takesOnFile && takesOnFile.unread);   // r7308: the takes on file were not read whole
+      const lost = [], unknown = [];
       for (const k of gone) {
-        const tk = inMem.get(k.id), filed = takesOnFile && takesOnFile.get(k.id);
+        const tk = inMem.get(k.id), filed = !unread && takesOnFile && takesOnFile.get(k.id);
         const byPerson = (!!tk && !tk.lost) || !!filed;
+        if (!byPerson && unread && !tk) { unknown.push(k); audit({ keyId: k.id, subject: 'owner', verb: 'key.revoke', ok: true, by: 'unknown', note: 'its take could not be read back' }); continue; }   // r7308: never told as a loss
         if (!byPerson) lost.push(k);
         audit({ keyId: k.id, subject: 'owner', verb: 'key.revoke', ok: true, by: byPerson ? ((tk && !tk.lost && tk.by) || (filed && filed.by) || 'user') : 'vault', note: byPerson ? SETTLED_NOTE : 'its value had left the vault' });
       }
-      log(`automation-keys.json: ${gone.length} key(s) revoked at the read — ${lost.length} whose values had left the vault${lost.length < gone.length ? `, ${gone.length - lost.length} a revoke taken while the list could not be read` : ''}`);
+      log(`automation-keys.json: ${gone.length} key(s) revoked at the read — ${lost.length} whose values had left the vault${gone.length - lost.length - unknown.length > 0 ? `, ${gone.length - lost.length - unknown.length} a revoke taken while the list could not be read` : ''}${unknown.length ? `, ${unknown.length} not known (the audit's takes not read whole: ${unknown.map((k) => k.name).join(', ')})` : ''}`);
       // (3): a value lost another way (no person's revoke): said ONCE to the person, the count and the names (scripts stop working)
       if (lost.length && attention && typeof attention.keysRevoked === 'function') { try { attention.keysRevoked({ names: lost.map((k) => k.name) }); } catch (e2) { log(`the notice of ${lost.length} revoked key(s) was not filed (${(e2 && e2.message) || e2})`); } }
     };
     if (gone.every((k) => inMem.has(k.id))) sayAll(null);
-    else takesOf(new Set(gone.map((k) => k.id))).then(sayAll, () => sayAll(null));
+    else takesOf(new Set(gone.map((k) => k.id))).then(sayAll, () => sayAll(TAKES_UNREAD));   // r7308: a read that failed is unread, never «no take»
     return db;
   }
   function hydrate() {

@@ -78,6 +78,16 @@ function heldPump({ pos = 0, stat, read, send, chunk = 65536 }) {
   return { pass, wake() { if (!held) return; held = false; pass(); }, get held() { return held; }, get pos() { return pos; } };
 }
 
+/** r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): `want` bytes of `fd` at `pos`, read to the
+ *  length asked at the start (a file growing under it is read no further). → the bytes READ (a Buffer of exactly their count; a
+ *  short count is a shorter buffer, never zeros), or null when nothing was read. A cursor moves by its length, never by `want`.
+ *  fs is the caller's own (injected), as fileTail's. */
+function readAt(fs, fd, pos, want) {
+  const b = Buffer.alloc(want);
+  let got = 0;
+  while (got < want) { const n = fs.readSync(fd, b, got, want - got, pos + got); if (!(n > 0)) break; got += n; }
+  return got > 0 ? b.subarray(0, got) : null;
+}
 /** THE DEVICE'S TAIL OVER ITS BUFFER FILE (src/agentd/agentd.js pipeSessions.attach runs exactly this): the file opened at
  *  the first pass that finds it, read at positions with readSync, closed by close(); fs is the daemon's own (injected).
  *  → { pass(), wake(), close(), held, pos, fd } — pass / wake never throw (a read error ends the pass where it was). */
@@ -110,4 +120,4 @@ function endOf({ file, fs }) {
   }
 }
 
-module.exports = { heldSender, attachRoads, pumpPass, heldPump, fileTail, endOf };
+module.exports = { heldSender, attachRoads, pumpPass, heldPump, fileTail, endOf, readAt };

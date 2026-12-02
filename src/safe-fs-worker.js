@@ -583,8 +583,13 @@ const OPS = {
     const fd = fs.openSync(p, 'r');
     try {
       const b = Buffer.alloc(size);
-      const n = fs.readSync(fd, b, 0, size, 0);
-      const buf = b.subarray(0, n);
+      // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW; this file is lane bl-scratch's, this ONE read
+      // touched): read to the size asked at its start; a zero count before it is «not read» — `reading`, never a cut file quoted to an
+      // agent as the whole beside its full size (src/task-groups.js _readText answers the same, held equal by test-sync-fs-census ④)
+      let n = 0;
+      while (n < size) { const k = fs.readSync(fd, b, n, size - n, n); if (!(k > 0)) break; n += k; }
+      if (n < size) return { result: { text: '', size, binary: false, big: false, reading: true } };
+      const buf = b;
       if (buf.subarray(0, 8192).includes(0)) return { result: { text: '', size, binary: true, big: false } };
       return { result: { text: buf.toString('utf-8'), size, binary: false, big: false } };
     } finally { try { fs.closeSync(fd); } catch { } }

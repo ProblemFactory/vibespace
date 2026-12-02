@@ -445,7 +445,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts 
     fs.copyFileSync(fp, backup);
     const tmp = fp + '.rescue-tmp';
     const readline = require('readline');
-    const rl = readline.createInterface({ input: fs.createReadStream(fp), crlfDelay: Infinity });
+    const input = fs.createReadStream(fp);   // r7308: kept — the bytes it carried are counted before the swap
+    const rl = readline.createInterface({ input, crlfDelay: Infinity });
     const out = fs.createWriteStream(tmp, { mode: 0o600 });
     let lines = 0, replaced = 0, skipped = 0;
     for await (const line of rl) {
@@ -464,6 +465,14 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts 
       else { skipped++; } // oversized AND unparseable/shape-unknown: dropping is safer than keeping poison
     }
     await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
+    // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE WHOLE-BYTES LAW, lane lg-rewind's r7287): a rewrite never puts its
+    // temp in the transcript's place unless the bytes it carried are the WHOLE: the stream read exactly the size the rescue began
+    // with, and the file still has that size. Else nothing is replaced — the temp goes, the backup stays, said by name
+    let sizeNow = -1; try { sizeNow = (await fs.promises.stat(fp)).size; } catch { sizeNow = -1; }
+    if (input.bytesRead !== sizeBefore || sizeNow !== sizeBefore) {
+      await fs.promises.unlink(tmp).catch(() => { });
+      throw new Error(`rescue: read ${input.bytesRead} of ${sizeBefore} bytes${sizeNow !== sizeBefore ? ` (the file is ${sizeNow < 0 ? 'gone' : sizeNow + ' bytes'} now)` : ''} — nothing was replaced, the transcript is as it was (its backup: ${path.basename(backup)})`);
+    }
     if (!replaced && !skipped) { try { fs.unlinkSync(tmp); fs.unlinkSync(backup); } catch { } return { replaced: 0, skipped: 0, lines, sizeBefore, sizeAfter: sizeBefore, backup: null }; }
     // B-ddf3 (THE LAW of B-9275: a file's new bytes are on disk before its name points at them): the backup and the rewritten
     // transcript are synced before the swap, on the thread pool (never the loop), so a power loss cannot leave the person's
