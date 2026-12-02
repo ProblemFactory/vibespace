@@ -396,10 +396,14 @@ function cacheRow(name, { bytes = 0, count = 0, unit = 'entries', ceiling = null
 // entry costs are an ESTIMATE, never measured here (an id of 30–40 characters ≈ 56 bytes of string + its Set slot and the table's
 // slack; a place: a Map slot + a three-field object): the census row says «estimated».
 const DEDUP_SETS_BYTES = 500 * MB;
+// r7787 (b): A SET's FIXED WEIGHT beside its ids and places (estimated): the Set itself, its entries in the store's maps (the set,
+// its places map, its weight, its place in a use order) and its key — so very many small or empty sets are bounded too (an empty
+// set weighs this; 500 MiB holds at most 1 024 000 of them)
+const DEDUP_SET_BYTES = 512;
 const DEDUP_ID_BYTES = 96;
 const DEDUP_PLACE_BYTES = 160;
 
 module.exports = {
-  MB, DAY_MS, DEDUP_SETS_BYTES, DEDUP_ID_BYTES, DEDUP_PLACE_BYTES, LEDGER_WINDOW_DAYS, LEDGER_HOT_MAX_BYTES, JSONL_CACHE_MAX_BYTES, JSONL_CACHE_IDLE_MS, JSONL_CACHE_MAX_ENTRIES, JSONL_LIVE_MAX_BYTES, ESTIMATOR_LINES_MAX_BYTES,
+  MB, DAY_MS, DEDUP_SETS_BYTES, DEDUP_SET_BYTES, DEDUP_ID_BYTES, DEDUP_PLACE_BYTES, LEDGER_WINDOW_DAYS, LEDGER_HOT_MAX_BYTES, JSONL_CACHE_MAX_BYTES, JSONL_CACHE_IDLE_MS, JSONL_CACHE_MAX_ENTRIES, JSONL_LIVE_MAX_BYTES, ESTIMATOR_LINES_MAX_BYTES,
   ESTIMATOR_LINES_IDLE_MS, ESTIMATOR_LIVE_MAX_BYTES, COLD_COLUMNS_MAX_BYTES, COLD_FOLD_DEADLINE_MS, COLD_QUEUE_MAX, COLD_ROW_BUDGET, COLD_TERMINATE_DEADLINE_MS, foldCapRule, locOk, locOf, evictLru, evictIdle, ledgerCutoff, ledgerCutoffSorted, coldable, idHash, ColdSlab, HashIndex, cacheRow, TOKEN_FIELDS, NAME_FIELDS,
 };

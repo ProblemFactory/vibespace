@@ -12649,23 +12649,29 @@ newest time (one read a change, never one a broadcast for each member); the jour
 again; the turn's report names such a group «could not be read just now — asked again on your next turn»; an older page abandoned
 because a read came back short says so (`why: 'log-short'`), «rewritten» only when the log was replaced, cut or removed.
 
-**B-5ab4 THE PREPEND ROAD's FIRST DEDUP READ (lane lg-rewind, 2026-12-01/02, 主开发 r7287 (2) / r7288 / r7731).** `dedupSetAsync`
+**B-5ab4 THE PREPEND ROAD's FIRST DEDUP READ (lane lg-rewind, 2026-12-01/02, 主开发 r7287 (2) / r7288 / r7731 / r7787).** `dedupSetAsync`
 builds the dedup set off the loop (the async tail, raw records; strict: only ENOENT reads empty, a failure caches nothing; single
 flight; a write that lands under its read reads again; a set a synchronous writer built meanwhile is the one that stands; an ACCOUNT
-REMOVED since the build began keeps nothing — its purge counts as a write to every log of that account and moves its purge count);
-the prepend's head read reads until it holds min(size, 2 MiB) — a nought read abandons it «short»; the set and its judging stand in
-the same turn (a trim's drop landing in that one microtask makes the place door read the log: still exact). THE BOUND IS WHAT THE
-SETS WEIGH (r7731), never how many conversations hold one: past DEDUP_SETS_BYTES = 500 MiB (src/cache-bounds.js, estimated: ids ×
-96 + places × 160 bytes — the ceiling r7288 stated) the least recently used set is let go — the sets the poll never asked for (the
-walk's prepends) first, the poll's last, never the set in use; memory only, rebuilt from the log by its next writer. A page that
-brings nothing to judge asks no set. The census row «channel dedup sets» (`dedupCensus`, enforced by `keepSet` / `fitSets`; it drops
-an orphan places map first) joins the memory census through server.js's owners' line. HOW OFTEN THE POLL READS A TAIL ON THE LOOP:
-once a boot per conversation it touches, and again only after a REAL let-go under the weight — a full set weighs at most 8 000 ×
-(96 + 160) = 2 048 000 bytes, so a set the poll holds goes only once the poll's own sets used after it weigh past 500 MiB less its
-own: at least 255 conversations of 8 000 records each touched by the poll since it (the walk lets none of them go). AT THE CEILING —
-a poll round over more than 255 full-size conversations — each of them pays one synchronous tail read (up to 8 000 records) a round;
-below it, none after the first. A KNOWN DEBT: the poll's `appendRecords` keeps that SYNCHRONOUS first build; its measure is that
-read's loop time on the owner's largest logs, read beside the census's «let go since boot».
+REMOVED keeps nothing — a build never begins for a gone account, the purge counts as a write to every log of that account and moves its
+purge count, and the prepend compares the count it took at ITS start); the prepend's head read reads until it holds min(size, 2 MiB) —
+a nought read abandons it «short»; the set and its judging stand in the same turn (a trim's drop landing in that one microtask makes
+the place door read the log: still exact). THE BOUND IS WHAT THE SETS WEIGH (r7731), never how many conversations hold one: a set
+weighs 512 bytes FIXED (DEDUP_SET_BYTES: the Set, its entries in the store's maps, its key) + 96 an id + 160 a place (estimated); past
+DEDUP_SETS_BYTES = 500 MiB (src/cache-bounds.js — the ceiling r7288 stated) a set is let go: the least recently used of those the POLL
+never asked for first (the walk's prepends, a by-id land, the thread walk, the push ingest, the groups engine), then the least recently
+used of the poll's (marked by the poll's own ingest alone: it comes back to that conversation), never the set in use. TWO USE ORDERS:
+a let-go is CONSTANT work a set (the first key of one order, at most two looks); nothing walks and nothing copies the keys on an
+append, a prepend or a build, and a failed append's orphan (the r4 line drops the set alone) goes on that road. Memory only, rebuilt
+from the log by its next writer. A page that brings nothing to judge asks no set. The census row «channel dedup sets» (`dedupCensus`,
+enforced by `keepSet` / `fitSets`) joins the memory census through server.js's owners' line; it SWEEPS the orphan places maps (one
+pass over the sets kept, at each census — periodic, never on a writer's road). HOW OFTEN THE POLL READS A TAIL ON THE LOOP: once a boot
+for each conversation it touches, and again only after a REAL let-go under the weight — a set the poll holds goes only once the poll's
+own sets used after it weigh past 500 MiB less its own: of full sets (8 000 ids and places, 2 048 512 bytes) at least 255
+conversations touched by the poll since it; of small ones many more (20 ids, no place, 2 432 bytes: about 215 000; an empty set, 512
+bytes: 1 024 000). AT THE CEILING — a poll round over more conversations than that — each pays one synchronous tail read (up to
+8 000 records) a round, and its let-go a constant few steps; below it, none after the first. A KNOWN DEBT: the poll's
+`appendRecords` keeps that SYNCHRONOUS first build; its measure is that read's loop time on the owner's largest logs, read beside the
+census's «let go since boot».
 
 **Agent groups (2.369.159, design §22.5): `groups.json` is the THIRD file
 behind the single-owner rule** — `store.groups.update(fn)` is the ONE door

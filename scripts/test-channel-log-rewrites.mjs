@@ -715,20 +715,20 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   const one = (() => { const t = open(); t.st.appendRecords(A, 'w1', [rec(1, T)]); const b = t.st.dedupCensus().bytes; shut(t); return b; })();   // a one-id set's weight
   const manySmall = async (Smod, opts, touch) => {
     const t = open(opts, Smod);
-    for (let i = 0; i < 300; i++) { t.st.appendRecords(A, `b${i}`, [rec(800000 + i, T - 3600e3)]); if (touch && i === 150) t.st.appendRecords(A, 'b0', [rec(800000, T - 3600e3)]); }
+    for (let i = 0; i < 300; i++) { t.st.appendRecords(A, `b${i}`, [rec(800000 + i, T - 3600e3)], { poll: true }); if (touch && i === 150) t.st.appendRecords(A, 'b0', [rec(800000, T - 3600e3)], { poll: true }); }
     const c1 = census(t);
     const cr = countSync(logOf(t, 'b0')); const again = t.st.appendRecords(A, 'b0', [rec(800000, T - 3600e3)]); const b0Read = cr.done();
     shut(t);
     return { ...c1, b0Read, dup: again.duplicates };
   };
   const dw = await manySmall(S, {}, false);
-  ok(one === 96 && dw.sets === 300 && dw.letGo === 0 && dw.b0Read === 0 && dw.dup === 1, `⑱ (d) r7731 MUST 2 (i): 300 small conversations the poll wrote — ALL ${dw.sets} sets kept under the weight's ceiling (${dw.letGo} let go; ${dw.bytes} bytes): a small conversation's set is never let go to keep a count; the first one's next page reads nothing on the loop (${dw.b0Read} bytes)`, dw);
+  ok(one === 608 && dw.sets === 300 && dw.letGo === 0 && dw.b0Read === 0 && dw.dup === 1, `⑱ (d) r7731 MUST 2 (i): 300 small conversations the poll wrote — ALL ${dw.sets} sets kept under the weight's ceiling (${dw.letGo} let go; ${dw.bytes} bytes): a small conversation's set is never let go to keep a count; the first one's next page reads nothing on the loop (${dw.b0Read} bytes)`, dw);
   const COUNTED = anchored(anchored(SRC, "    if (dedupWeight <= dedupCap) return;\n", "    if (dedup.size <= 256) return;\n", 'a bound that counts conversations'), "    while (dedupWeight > dedupCap) {\n", "    while (dedup.size > 256) {\n", 'a bound that counts conversations');
   const rdw = await manySmall(MB.load('src/channel-store.js', COUNTED, 'dedup-count-bound'), {}, false);
   ok(rdw.sets === 256 && rdw.letGo === 44 && rdw.b0Read > 0, `RED CONTROL (a bound that COUNTS conversations — the unit's first form): ${rdw.sets} kept, ${rdw.letGo} let go; the first one's next page parses its log on the loop again (${rdw.b0Read} bytes)`, rdw);
   const ds = await manySmall(S, { dedupSetsBytes: 200 * one }, true);
   ok(ds.sets === 200 && ds.letGo === 100 && ds.b0Read === 0 && ds.dup === 1, `⑱ (d) past a ceiling handed small (200 one-id sets' weight): ${ds.sets} kept, ${ds.letGo} let go, the least recently used first — the first conversation, touched again by the poll halfway, STAYS (its next page reads ${ds.b0Read} bytes)`, ds);
-  const NOMOVE = anchored(SRC, "  function touchSet(key, s) { dedup.delete(key); dedup.set(key, s); weighSet(key); fitSets(key); return s; }", "  function touchSet(key, s) { weighSet(key); fitSets(key); return s; }", 'a hit that does not move its set');
+  const NOMOVE = anchored(SRC, "  function touchSet(key, s) { if (dedup.get(key) !== s) dedup.set(key, s); useSet(key); weighSet(key); fitSets(key); return s; }", "  function touchSet(key, s) { if (dedup.get(key) !== s) dedup.set(key, s); weighSet(key); fitSets(key); return s; }", 'a hit that does not move its set');
   const rds = await manySmall(MB.load('src/channel-store.js', NOMOVE, 'dedup-hit-no-move'), { dedupSetsBytes: 200 * one }, true);
   ok(rds.b0Read > 0, `RED CONTROL (a hit that does not move its set): the first conversation, touched again, is let go as the oldest — its next page parses its log on the loop (${rds.b0Read} bytes)`, rds);
   // …and a set let go is built again by its next prepend: the REBUILT SET answers an id OUTSIDE the head window (the log's newest record)
@@ -744,6 +744,24 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   const rb2 = await rebuilt(S);
   ok(rb2.letGo >= 1 && rb2.appended === 1 && rb2.duplicates === 1 && rb2.copies === 1, `⑱ (d) …a conversation whose set was let go (${rb2.letGo} let go) builds it again on its next prepend, and the REBUILT SET answers an id OUTSIDE the head window (the log's newest record): a duplicate, stored once (${rb2.copies})`, rb2);
 
+  // (k) r7787 THE LET-GO IS CONSTANT WORK A VICTIM: 20 000 sets, every one the poll's, past a ceiling of 10 000 sets' weight — one more
+  // conversation the poll writes costs a constant number of the let-go's steps (each key it looks at, each set it lets go: the store's
+  // own count, never a time); RED (the cure's first form: the let-go walks the use order past every set the poll holds)
+  const letGoWork = async (Smod) => {
+    let steps = 0, counting = false;
+    const t = open({ dedupSetsBytes: 10000 * one, dedupStep: () => { if (counting) steps++; } }, Smod);
+    for (let i = 0; i < 20000; i++) t.st.appendRecords(A, `k${i}`, [rec(860000 + i, T - 3600e3)], { poll: true });
+    const c1 = census(t);
+    counting = true; t.st.appendRecords(A, 'k-last', [rec(890000, T - 3600e3)], { poll: true }); counting = false;
+    const c2 = census(t); shut(t);
+    return { steps, kept: c1.sets, letGo: c1.letGo, hot: c1.hot, after: c2.sets };
+  };
+  const lw = await letGoWork(S);
+  ok(lw.kept === 10000 && lw.letGo === 10000 && lw.hot === 10000 && lw.after === 10000 && lw.steps > 0 && lw.steps <= 8, `⑱ (k) r7787: 20 000 sets, every one the poll's, past a ceiling of 10 000 sets' weight (${lw.kept} kept, ${lw.letGo} let go): one more conversation the poll writes costs ${lw.steps} let-go steps — constant, whatever the number kept`, lw);
+  const VICTIM = "      const victim = firstOf(coldOrder, keep) ?? firstOf(hotOrder, keep);   // r7787: the walk's least recently used, else the poll's — at most two looks an order\n";
+  const WALKED = "      let victim; for (const k of dedup.keys()) { if (dedupStep) dedupStep('look'); if (k !== keep && !hotOrder.has(k)) { victim = k; break; } } if (victim === undefined) for (const k of dedup.keys()) { if (dedupStep) dedupStep('look'); if (k !== keep) { victim = k; break; } }   // RED: the cure's first form, the walk\n";
+  const lr = await letGoWork(MB.load('src/channel-store.js', anchored(SRC, VICTIM, WALKED, 'the walk past every set the poll holds'), 'dedup-walk'));
+  ok(lr.steps > 5000, `RED CONTROL (the cure's first form: the let-go walks the use order past every set the poll holds): ${lr.steps} steps for that one append`, lr);
   // (e) a FAILED first read caches nothing: the prepend says it; the next one builds the set and judges exactly
   const failedFirst = async (Smod) => {
     const t = copyOf(Smod); let fired = false;
@@ -856,18 +874,18 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   // conversation the poll holds keeps its set (its next page reads nothing on the loop)
   const walkVsPoll = async (Smod) => {
     const t = open({ dedupSetsBytes: 50 * one }, Smod);
-    for (let i = 0; i < 40; i++) t.st.appendRecords(A, `p${i}`, [rec(810000 + i, T - 3600e3)]);
+    for (let i = 0; i < 40; i++) t.st.appendRecords(A, `p${i}`, [rec(810000 + i, T - 3600e3)], { poll: true });   // the POLL's own ingest marks its sets
     for (let i = 0; i < 100; i++) { const f = logOf(t, `w${i}`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(rec(820000 + i, T - 3600e3)) + '\n'); }
     for (let i = 0; i < 100; i++) await t.st.prependRecordsAsync(A, `w${i}`, [rec(830000 + i, T - 7200e3)]);
     const c = census(t); let pollRead = 0;
-    for (let i = 0; i < 40; i++) { const cr = countSync(logOf(t, `p${i}`)); t.st.appendRecords(A, `p${i}`, [rec(810000 + i, T - 3600e3)]); pollRead += cr.done(); }
+    for (let i = 0; i < 40; i++) { const cr = countSync(logOf(t, `p${i}`)); t.st.appendRecords(A, `p${i}`, [rec(810000 + i, T - 3600e3)], { poll: true }); pollRead += cr.done(); }
     shut(t);
     return { ...c, pollRead };
   };
   const wp = await walkVsPoll(S);
   ok(wp.hot === 40 && wp.letGo > 0 && wp.bytes <= 50 * one && wp.pollRead === 0, `⑱ (i) r7731 MUST 2: a walk of older pages over 100 conversations under a small ceiling let go ${wp.letGo} sets — NONE of the ${wp.hot} the poll holds (their next pages read ${wp.pollRead} bytes on the loop); the sets weigh ${wp.bytes} bytes, within the ceiling`, wp);
-  const ONEORDER = "      for (const k of dedup.keys()) if (k !== keep && !pollHot.has(k)) { victim = k; break; }\n";
-  const rw = await walkVsPoll(MB.load('src/channel-store.js', anchored(SRC, ONEORDER, '', 'one use order for the walk and the poll'), 'dedup-one-order'));
+  const ONEORDER = "  function markHot(key) { if (hotOrder.has(key)) return; coldOrder.delete(key); hotOrder.set(key, true); }   // a mark, never a move: the use order moves at a use (useSet)\n";
+  const rw = await walkVsPoll(MB.load('src/channel-store.js', anchored(SRC, ONEORDER, '  function markHot(key) { }\n', 'one use order for the walk and the poll'), 'dedup-one-order'));
   ok(rw.pollRead > 0, `RED CONTROL (one use order for the walk and the poll): the walk lets go the poll's sets — their next pages parse their logs on the loop again (${rw.pollRead} bytes)`, rw);
   // (j) r7731 MUST 2 (iii): A PAGE THAT BRINGS NOTHING TO JUDGE ASKS NO SET — none, or no record with an id: nothing read on the loop
   const nothingPage = async (Smod) => {

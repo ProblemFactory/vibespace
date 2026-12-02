@@ -3271,7 +3271,7 @@ function create(deps = {}) {
       if (outlived(rec, e)) return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' };
       if (Array.isArray(r.changed)) for (const id of r.changed.slice(0, DUE_HINTS_MAX)) if (id && String(id) !== String(convId)) hints.add(String(id));
       // 1. the LOG first — durable before anything claims progress
-      const w = store.appendRecords(rec.id, convId, r.records);
+      const w = store.appendRecords(rec.id, convId, r.records, { poll: true });   // r7787 (a): the POLL's own ingest — it comes back to this conversation (its dedup set held hot)
       appended += w.appended; duplicates += w.duplicates;
       if (w.appended > 0) olderChanged(e, convId);   // rule 19: a record arrived — the "nothing older" memory is forgotten
       if (Array.isArray(w.freshAt)) freshAt.push(...w.freshAt);
