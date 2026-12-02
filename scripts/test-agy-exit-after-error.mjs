@@ -192,8 +192,9 @@ console.log('⑤ the words, three surfaces, three languages; the exit rule uncha
     "Stopped after the vendor's error: «{error}». A message waiting for it may start it once.",
     "Stopped again after the vendor's error before any turn of it ended well — only your Resume starts it.",
     "Stopped after the vendor's error: «{error}». Resume it to continue.",
-    "Started once after the vendor's error; how that run ended is not known — only your Resume starts it.",
-    "it was started once after the vendor's error — nothing waiting starts it again; resume it yourself if it is not running"];
+    "May have started once after the vendor's error; how that run ended is not known — only your Resume starts it.",
+    "it may have been started once after the vendor's error — nothing waiting starts it again; resume it yourself if it is not running",
+    "{n} notices are waiting — they go when you resume it"];
   const zh = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, ja = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
   const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
   const NW = src('src/lib/notice-words.js'), CI = src('src/lib/chat-input.js'), WG = src('src/lib/wake-grant-rows.js'), CR = src('src/lib/chat-renderers.js'), AM = src('src/acp-message-manager.js');
@@ -244,7 +245,7 @@ const factWait = async (fn, ms) => { const t0 = Date.now(); for (;;) { const v =
 
 console.log('⑦ the REAL start (src/server/delivery-wake.js) over the kept record — and a hub that was down at its second end');
 const DWS_REL = 'src/server/delivery-wake.js', DWS_SRC = fs.readFileSync(path.join(REPO, DWS_REL), 'utf8');
-const wakeOf = (DWm, h, { noSeam = false } = {}) => {
+const wakeOf = (DWm, h, { noSeam = false, answer = null, stands = null } = {}) => {
   const R = { probes: 0, reopens: 0, lines: [], marks: [] };
   const orch = DWm.create({
     resumeLine: { submit: ({ payload }) => ({ ok: true, result: Promise.resolve().then(() => payload.run()) }) },
@@ -253,7 +254,8 @@ const wakeOf = (DWm, h, { noSeam = false } = {}) => {
       keyOf: () => ({ sessionKey: KEY }), isArchived: () => false,
       factsOf: async (key) => ({ ...RL.keptFacts(await h.br.keptRecordOf(key), null), goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w/proj' }),   // piece 4's REAL reader over the REAL record
       rowOf: () => ({ headless: true, resumeContinues: 'goal' }),
-      reopen: async () => { R.reopens++; const r = await h.br.keptRecordOf(KEY); R.markedAtReopen = !!(r && r.meta.afterError && r.meta.afterError.startedAt); return { ok: true, sessionId: 'w-1' }; },
+      reopen: async () => { R.reopens++; const r = await h.br.keptRecordOf(KEY); R.markedAtReopen = !!(r && r.meta.afterError && r.meta.afterError.startedAt); return answer || { ok: true, sessionId: 'w-1' }; },
+      ...(stands === null ? {} : { sessionStands: () => stands }),
       inboxOf: () => ({ open: true }),
       noteResumed: (sid, line) => { R.lines.push(line); },
       ...(noSeam ? {} : { markAfterErrorStart: (k, on) => { R.marks.push(on); return h.br.markAfterErrorStart(k, on); } }),   // the wiring's seam over THIS instance — none: the module's own door (production)
@@ -287,12 +289,47 @@ const wakeOf = (DWm, h, { noSeam = false } = {}) => {
     'AT MOST ONCE ACROSS A HUB THAT WAS DOWN (r7701 (2)): the started run ended while the hub was down (no teardown, no count raised) — the new hub reads the MARK: «started once», no guard asked, nothing reopened', g.second);
   const gp = await scene(require(path.join(REPO, DWS_REL)), path.join(DIR, 'seven-prod'), null, { noSeam: true });
   ok(gp.first.outcome === 'delivered' && gp.first.marked && gp.markedAtReopen && gp.second.code === 'after_error_started' && gp.second.reopens === 0, 'the same through the PRODUCTION road (no seam: the server calls boot-restore\'s module door) — marked on disk before the reopen; the next hub refuses', { first: gp.first, second: gp.second });
-  const NOPASS = MUT.load(DWS_REL, anchored(DWS_SRC, ', afterError: facts.afterError || null }', ' }', 'the pass-through cut'), 'nopass');
+  const NOPASS = MUT.load(DWS_REL, anchored(DWS_SRC, ', afterError: facts.afterError || null, deadFacts:', ', deadFacts:', 'the pass-through cut'), 'nopass');
   const p = await scene(NOPASS, path.join(DIR, 'seven-red-pass'));
   ok(p.first.outcome === 'refused' && p.first.reopens === 0 && p.first.probes === 0, 'RED (a server copy without the record\'s afterError passed on): the count-1 record reads «not known» and nothing starts it — the reported fault back', p.first);
   const NOMARK = MUT.load(DWS_REL, anchored(DWS_SRC, "    const once = g.rule === 'after-error-once';", '    const once = false;', 'no start mark'), 'nomark');
   const m = await scene(NOMARK, path.join(DIR, 'seven-red-mark'));
   ok(m.first.outcome === 'delivered' && m.second.outcome === 'delivered' && m.second.reopens === 1, 'RED (a server copy that marks nothing): after the hub that was down, the SAME record starts it again — a second billed start', { first: m.first.outcome, second: m.second });
+  // r7847 (a): THE MARK IS TAKEN BACK ONLY WHEN NOTHING STARTED — a reopen that failed AFTER its create answered («created» seen), or with a
+  // session standing for the conversation, keeps it; a failure with neither takes it back (the one start not spent)
+  const backOf = async (DWm, tag, answer, stands) => {
+    const d = path.join(DIR, tag); const h1 = hub(require(path.join(REPO, BR_REL)), d);
+    await exitOnce(h1, sessionOf());
+    const w1 = wakeOf(DWm, h1, { answer, stands }), first = await w1.wake();
+    const rec = await h1.br.keptRecordOf(KEY);
+    const h2 = hub(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), d);   // the hub that was down when that run ended
+    const w2 = wakeOf(DWm, h2), second = await w2.wake();
+    return { first: first && first.outcome, marked: !!(rec && rec.meta.afterError && rec.meta.afterError.startedAt), second: second && (second.code || second.outcome), reopens2: w2.R.reopens };
+  };
+  const CREATED = { ok: false, why: 'the conversation did not start: a throw after the spawn', created: true };   // the create answered before the throw (inbox-reopen's catch says so)
+  const kc = await backOf(require(path.join(REPO, DWS_REL)), 'seven-back-created', CREATED, false);
+  const ks = await backOf(require(path.join(REPO, DWS_REL)), 'seven-back-stands', { ok: false, why: 'no' }, true);
+  const kn = await backOf(require(path.join(REPO, DWS_REL)), 'seven-back-none', { ok: false, why: 'no' }, false);
+  ok(kc.marked && kc.second === 'after_error_started' && kc.reopens2 === 0 && ks.marked && ks.second === 'after_error_started' && !kn.marked && kn.second === 'delivered' && kn.reopens2 === 1,
+    'r7847 (a): the mark is taken back ONLY when nothing started — a failure after «created», or with a session standing, keeps it (the next hub starts nothing); a failure with neither takes it back (the one start not spent)', { kc, ks, kn });
+  const ANYBACK = MUT.load(DWS_REL, anchored(DWS_SRC, '    const nothingStarted = (r) => standsWhy(r) === null;', '    const nothingStarted = () => true;', 'take back on any failure'), 'anyback');
+  const kr = await backOf(ANYBACK, 'seven-back-red', CREATED, false);
+  ok(!kr.marked && kr.second === 'delivered' && kr.reopens2 === 1, 'RED (a copy that takes the mark back on any failure): a run whose create answered has no mark — the hub that was down starts it a second time', kr);
+  // the follow's own MUST: «NOT KNOWN» REACHES THE WAKE ROAD — a dead run's record whose facts could not be read, through piece 4's REAL
+  // reader (keptFacts) and the REAL start: refused «not known», nothing reopened — RED: the start's meta without the field (a restart's rule)
+  const unreadOf = async (DWm, tag) => {
+    const d = path.join(DIR, tag); const h0 = hub(require(path.join(REPO, BR_REL)), d); void h0;
+    const s0 = sessionOf();
+    fs.writeFileSync(path.join(d, 'meta', s0.sockName + '.json.stopped'), JSON.stringify({ ...require(path.join(REPO, BR_REL)).keptMetaOfSession(s0, 'sess-u'), status: 'stopped', stoppedAt: Date.now(), stopReason: 'dead-socket-at-boot', deadFacts: 'unread' }));
+    const h = hub(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), d);
+    const w = wakeOf(DWm, h), r = await w.wake();
+    return { outcome: r && r.outcome, code: r && r.code, reopens: w.R.reopens, probes: w.R.probes };
+  };
+  const un = await unreadOf(require(path.join(REPO, DWS_REL)), 'seven-unread');
+  const NODEAD = MUT.load(DWS_REL, anchored(DWS_SRC, ', deadFacts: facts.deadFacts || null } : null;', ' } : null;', 'the start\'s meta without the field'), 'nodead');
+  const unR = await unreadOf(NODEAD, 'seven-unread-red');
+  ok(un.outcome === 'refused' && un.code === 'ended_unknown' && un.reopens === 0 && un.probes === 0 && unR.reopens === 1,
+    'a dead run whose own facts could not be read reaches the wake road «not known» (piece 4\'s real reader, the real start): refused, nothing asked, nothing reopened — RED (the field not passed on): the restart\'s rule reopens it', { un, unR });
   // a record that already counts 2 (or is marked): nothing is asked, nothing starts
   const h = hub(require(path.join(REPO, BR_REL)), path.join(DIR, 'seven-two'));
   await exitOnce(h, sessionOf()); const live = sessionOf(); h.activeSessions.set('l-7', live); await quietly(() => h.br.stoppedSessions()); h.activeSessions.delete('l-7'); await exitOnce(h, live);
@@ -329,21 +366,22 @@ console.log('⑧ a restart\'s record never replaces it; a DEAD run\'s own fact r
   };
   const c = await deadOver(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), path.join(DIR, 'eight-dead'));
   ok(c.count === 2 && c.rule === 'stopped_again', 'a DEAD run whose own wrapper said the same end, met by the earlier record: the count CARRIED and RAISED (2) — «stopped again»', c);
-  const NOCARRY = MUT.load(BR_REL, anchored(BR_SRC, '  const carried = afterErrorCarried(winner.meta, otherMeta);\n', '  return;\n', 'not carried'), 'nocarry');
+  const NOCARRY = MUT.load(BR_REL, anchored(BR_SRC, 'otherMeta.stopReason === STOP_EXITED_AFTER_ERROR) carried = afterErrorCarried(winner.meta, otherMeta);', 'otherMeta.stopReason === STOP_EXITED_AFTER_ERROR) carried = null;', 'not carried'), 'nocarry');
   const cr = await deadOver(NOCARRY, path.join(DIR, 'eight-dead-red'));
   ok(cr.count === 1 && cr.rule === 'go', 'RED (a copy that carries no count): the dead run\'s record reads count 1 — a delivery would start it again', cr);
   // fresh read 3: THE BOOT's OWN ROAD — a dead socket (fake fuser / pgrep: dead) of a run whose wrapper file says «endedAfterError», retired by
   // the REAL restoreSessions over the earlier record: the kept record is one of THAT end, the count carried and raised; RED: the read cut
-  const bootOver = async (BRm, tag) => {
+  const bootOver = async (BRm, tag, { earlier = true, wfile = JSON.stringify({ childExitCode: 3, endedAfterError: { ...ERR } }), wdir = false } = {}) => {
     const d = path.join(DIR, tag), bin = path.join(d, 'bin');
     const h1 = hub(require(path.join(REPO, BR_REL)), d);
-    await exitOnce(h1, sessionOf());
+    if (earlier) await exitOnce(h1, sessionOf());
     fs.mkdirSync(bin, { recursive: true });
     for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
     const sock = `cw-90${++seq}-1793900000000`, wid = 'sess-' + sock.slice(3);
     fs.writeFileSync(path.join(d, 'sockets', sock), '');
     fs.writeFileSync(path.join(d, 'meta', sock + '.json'), JSON.stringify({ webuiSessionId: wid, createdAt: 1793900000000, name: 'nf', cwd: '/w/proj', backend: 'antigravity', mode: 'chat', backendSessionId: CID }));
-    fs.writeFileSync(path.join(d, 'buffers', wid + '.json'), JSON.stringify({ childExitCode: 3, endedAfterError: { ...ERR } }));
+    if (wdir) fs.mkdirSync(path.join(d, 'buffers', wid + '.json'), { recursive: true });   // a read that FAILS (EISDIR) — not a missing file
+    else if (wfile !== null) fs.writeFileSync(path.join(d, 'buffers', wid + '.json'), wfile);
     const metaOf = (s0) => { try { return JSON.parse(fs.readFileSync(path.join(d, 'meta', s0 + '.json'), 'utf8')); } catch { return {}; } };
     const A = BRm.create({ rootDir: d, PORT: 0, BUFFERS_DIR: path.join(d, 'buffers'), META_DIR: path.join(d, 'meta'), SOCKETS_DIR: path.join(d, 'sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
       activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { }, readSessionMeta: metaOf,
@@ -352,13 +390,32 @@ console.log('⑧ a restart\'s record never replaces it; a DEAD run\'s own fact r
     const p0 = process.env.PATH; process.env.PATH = bin + ':' + p0;
     try { await quietly(async () => { await A.probeSockets(); A.restoreSessions(); await A.stoppedSettled(); }); } finally { process.env.PATH = p0; }
     const r = await quietly(() => A.keptRecordOf(KEY));
-    return { reason: r && r.meta.stopReason, count: r && r.meta.afterError ? r.meta.afterError.count : null, dead: !!(r && r.meta.afterError && r.meta.afterError.dead), rule: D.endedRule(D.endedHow(r && r.meta)).code || 'go' };
+    return { reason: r && r.meta.stopReason, count: r && r.meta.afterError ? r.meta.afterError.count : null, dead: !!(r && r.meta.afterError && r.meta.afterError.dead), facts: (r && r.meta.deadFacts) || null, rule: D.endedRule(D.endedHow(r && r.meta)).code || 'go' };
   };
   const bo = await bootOver(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), 'eight-boot');
   ok(bo.reason === 'exited-after-error' && bo.count === 2 && bo.dead && bo.rule === 'stopped_again', 'THE BOOT\'s OWN ROAD (restoreSessions over a dead socket): the dead run\'s wrapper said «ended after the vendor\'s error» — its record is one of that end, the earlier count carried and RAISED: «stopped again»', bo);
-  const NOREAD = MUT.load(BR_REL, anchored(BR_SRC, "deadAfterError = wm && wm.endedAfterError && typeof wm.endedAfterError === 'object' ? wm.endedAfterError : null;", 'deadAfterError = null;', 'the dead run\'s file unread'), 'noread');
+  const NOREAD = MUT.load(BR_REL, anchored(BR_SRC, "wm.endedAfterError && typeof wm.endedAfterError === 'object' ? { fact: wm.endedAfterError } : { missing: true };", "wm.endedAfterError && typeof wm.endedAfterError === 'object' ? { missing: true } : { missing: true };", 'the dead run\'s file unread'), 'noread');
   const br = await bootOver(NOREAD, 'eight-boot-red');
   ok(br.count === 1 && br.rule === 'go', 'RED (a copy that never reads the dead run\'s file): the earlier count-1 record stands unraised — a delivery would start it again', br);
+  // r7847 (b): AN UNREAD WRAPPER FILE IS «NOT READ», NEVER «NO FACT» — only a MISSING file means no fact (and no earlier record to stand over it)
+  const torn = await bootOver(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), 'eight-boot-torn', { earlier: false, wfile: '{"childExitCode":3,"endedAfterErr' });
+  const none = await bootOver(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), 'eight-boot-none', { earlier: false, wfile: null });
+  ok(torn.reason === 'dead-socket-at-boot' && torn.facts === 'unread' && torn.rule === 'ended_unknown' && none.reason === 'dead-socket-at-boot' && none.facts === null && none.rule === 'go',
+    'r7847 (b), off the boot\'s loop (d): a TORN wrapper file reads «not known» — nothing starts it by itself; only a MISSING file means no fact (the restart\'s rule, as before)', { torn, none });
+  const TORNFACT = MUT.load(BR_REL, anchored(BR_SRC, "  try { wm = JSON.parse(raw); } catch { return { unread: 'its bytes do not parse' }; }", '  try { wm = JSON.parse(raw); } catch { return { missing: true }; }', 'a torn file read as no fact'), 'tornfact');
+  const tr = await bootOver(TORNFACT, 'eight-boot-torn-red', { earlier: false, wfile: '{"childExitCode":3,"endedAfterErr' });
+  ok(tr.facts === null && tr.rule === 'go', 'RED (a copy that reads torn bytes as «no fact»): the restart\'s rule would start it — two unattended starts where the law says one', tr);
+  // fresh read (the follow's own): a read that FAILS (not a missing file) is not known too — RED: a copy that reads every failure as «no fact»
+  const eis = await bootOver(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), 'eight-boot-eisdir', { earlier: false, wdir: true });
+  const ANYFAIL = MUT.load(BR_REL, anchored(BR_SRC, "  catch (e) { return e && e.code === 'ENOENT' ? { missing: true } : { unread: String((e && e.code) || 'it could not be read').slice(0, 60) }; }", '  catch (e) { return { missing: true }; }', 'every failure read as no fact'), 'anyfail');
+  const eisR = await bootOver(ANYFAIL, 'eight-boot-eisdir-red', { earlier: false, wdir: true });
+  ok(eis.facts === 'unread' && eis.rule === 'ended_unknown' && eisR.facts === null && eisR.rule === 'go', 'a read that FAILS (a folder where the file is: EISDIR) reads «not known» — RED (every failure read as «no fact»): the restart\'s rule would start it', { eis, eisR });
+  // the follow's own MUST: AN EARLIER RECORD OF THIS END MET BY A DEAD RUN WHOSE FACTS COULD NOT BE READ — its count is not known either
+  const te = await bootOver(MUT.load(BR_REL, BR_SRC, `fresh-${++seq}`, { same: true }), 'eight-boot-torn-earlier', { earlier: true, wfile: '{"childExitCode":3,"endedAfterErr' });
+  const NOUNREAD = MUT.load(BR_REL, anchored(BR_SRC, "  else if (a && winner.meta.stopReason === STOP_EXITED_AFTER_ERROR && a.count === 1 && otherMeta && otherMeta.deadFacts === 'unread'", "  else if (false && a && winner.meta.stopReason === STOP_EXITED_AFTER_ERROR && a.count === 1 && otherMeta && otherMeta.deadFacts === 'unread'", 'the earlier count stands'), 'nounread');
+  const teR = await bootOver(NOUNREAD, 'eight-boot-torn-earlier-red', { earlier: true, wfile: '{"childExitCode":3,"endedAfterErr' });
+  ok(te.reason === 'exited-after-error' && te.count === null && te.rule === 'ended_unknown' && teR.count === 1 && teR.rule === 'go',
+    'an earlier record of this end (count 1) met by a NEWER dead run whose own file could not be read: its count becomes not known — nothing starts it by itself; RED (the earlier count stands): a delivery would start it a second time', { te, teR });
   // r7701 (5): the outrank is asked BEFORE the write — an end on purpose on the SAME socket is never written over
   const h = hub(require(path.join(REPO, BR_REL)), path.join(DIR, 'eight-same'));
   const s0 = sessionOf();
@@ -382,8 +439,12 @@ console.log('⑨ the restore lists it as it is; the row\'s sentence; the chrome 
   const base = { backend: 'antigravity', backendSessionId: CID, status: 'stopped', stopReason: 'exited-after-error' };
   const one = SW.stoppedWhyOf({ ...base, afterError: { count: 1, started: false, error: ERR.error } }), marked = SW.stoppedWhyOf({ ...base, afterError: { count: 1, started: true, error: ERR.error } });
   const two = SW.stoppedWhyOf({ ...base, afterError: { count: 2, started: false, error: ERR.error } }), none = SW.stoppedWhyOf({ ...base, afterError: { count: null, started: false, error: ERR.error } });
-  ok(/may start it once/.test(one) && /NOT_FOUND/.test(one) && /how that run ended is not known/.test(marked) && /only your Resume starts it/.test(marked) && /Stopped again/.test(two) && marked !== two && !/start it once/.test(none) && /Resume it to continue/.test(none),
-    'r7701 (3): the stopped row and the resume bar say ONE sentence for this reason, from the record — a first stop: a waiting message may start it once; started once (its end not seen): not known, only your Resume; stopped again: only your Resume; no count: no promise', { one, marked, two, none });
+  ok(/may start it once/.test(one) && /NOT_FOUND/.test(one) && /^May have started once/.test(marked) && /how that run ended is not known/.test(marked) && /only your Resume starts it/.test(marked) && /Stopped again/.test(two) && marked !== two && !/start it once/.test(none) && /Resume it to continue/.test(none),
+    'r7701 (3) / r7847 (c): the stopped row and the resume bar say ONE sentence for this reason, from the record — a first stop: a waiting message may start it once; marked (its start may never have run, its end not seen): «may have started once», only your Resume; stopped again: only your Resume; no count: no promise', { one, marked, two, none });
+  const WGm = await import(pathToFileURL(path.join(REPO, 'src/lib/wake-grant-rows.js')).href);
+  const w2 = WGm.waitingWords({ n: 1, code: 'stopped_again' }, null), wm = WGm.waitingWords({ n: 2, code: 'after_error_started' }, null), wo = WGm.waitingWords({ n: 1, code: 'spend' }, null);
+  ok(w2 === '1 notices are waiting — they go when you resume it' && wm === '2 notices are waiting — they go when you resume it' && !/vendor|stopped again/.test(w2 + wm) && /not resumed/.test(wo),
+    'r7847 (f): at the second end the waiting row says only what waits and who sends it — the bar\'s own sentence says the cause once (another refusal keeps its «not resumed: …»)', { w2, wm, wo });
   // the chrome scene's premises (r7403 (2)): the stand-in's `notfound` as a short child — its stderr line, its result, its own exit 3
   const FX = path.join(REPO, 'scripts/fixtures/antigravity-agy');
   const kid = await new Promise((res) => {

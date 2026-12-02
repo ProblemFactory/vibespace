@@ -95,6 +95,8 @@ export function waitingWords(w, fmt) {
   if (!code) return t('{n} notices are waiting for it', { n });
   if (code === 'limit' && w.until && typeof fmt === 'function') return t('{n} notices are waiting — not resumed: its account is at its limit until {when}', { n, when: fmt(w.until) });
   if (code === 'readopt-pending') return t('{n} notices are waiting — they go by themselves once VibeSpace has re-adopted the conversations left running on its paired machines', { n });
+  // B-882d (r7847 (f)): after the vendor's error the row's own sentence says the cause — this line says only what waits and who sends it
+  if (code === 'stopped_again' || code === 'after_error_started') return t('{n} notices are waiting — they go when you resume it', { n });
   if (code === 'spend-held') return t('{n} notices are waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears', { n });   // B-ef83 unit 1: the gate could not judge (its record held) — the wake is OWED to that hold's lift, asked once   // the stores chain's two roads: a wake that WAITS (it goes by itself), never «not resumed»
   return t('{n} notices are waiting — not resumed: {why}', { n, why: refusalWords(code, w) });
 }
@@ -103,7 +105,7 @@ export function refusalWords(code, x = null) {   // `x` = the answer's own facts
   return code === 'ended_on_purpose' ? t('it was ended on purpose, and none of them may resume it')
     : code === 'ended_unknown' ? t('how it ended is not known')
       : code === 'stopped_again' ? t('it stopped again before any turn of it ended well, after the vendor\'s error had stopped it — resume it yourself')   // B-882d
-      : code === 'after_error_started' ? t('it was started once after the vendor\'s error — nothing waiting starts it again; resume it yourself if it is not running')   // B-882d r7701
+      : code === 'after_error_started' ? t('it may have been started once after the vendor\'s error — nothing waiting starts it again; resume it yourself if it is not running')   // B-882d r7701
       : code === 'spend' ? t('the spend ceiling refused')
         : code === 'identity' ? t('the account it would bill cannot be named')
           : code === 'limit_unread' ? t('its account\u2019s limit could not be read')

@@ -85,7 +85,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     // THE SEAM (src/server/conversation-ops.js openConversation): with a socket it runs the ws create case itself,
     // byte-identical — a person's reopen, so no spend gate and no spec judging (those are an automation's)
     try { await open(spec.data, { kind: 'human', actBy: typeof by === 'string' ? by : null }, { ws: sock, attachedSessions: new Set() }); }
-    catch (e) { return { ok: false, why: 'the conversation did not start: ' + e.message }; }
+    catch (e) { const madeAt = sock.frames.find((f) => f && f.type === 'created' && f.sessionId); return { ok: false, why: 'the conversation did not start: ' + e.message, ...(madeAt ? { created: true, sessionId: madeAt.sessionId } : {}) }; }   // B-882d r7847 (a): a throw AFTER the create said «created» — a run may stand; the caller is told
     const made = sock.frames.find((f) => f && f.type === 'created' && f.sessionId);
     const err = sock.frames.find((f) => f && f.type === 'error');
     if (made) {

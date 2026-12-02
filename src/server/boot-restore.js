@@ -470,16 +470,31 @@ function askedRead(m, sockFile, now) {
   return d;
 }
 let probed = null, probing = null;
+let deadFactsNow = null;   // B-882d: THIS restore's probe answer of each dead socket's run's own facts (the restore takes `probed` before it retires)
+/** B-882d (r7847 (b) (d)) — A DEAD RUN's OWN FACTS, read OFF the loop (one fs.promises read of its wrapper's file, any harness — only the
+ *  Antigravity wrapper writes this fact; no id branch, test-architecture §78): → {fact} | {missing} (no file: no fact) | {unread: why}
+ *  (a read that failed, bytes that did not parse) — never «no fact» for an unread file */
+const widOf = (m) => (m && typeof m.webuiSessionId === 'string' && /^[A-Za-z0-9._-]+$/.test(m.webuiSessionId) && !m.webuiSessionId.includes('..') ? m.webuiSessionId : null);
+async function deadFactsOf(wid) {
+  if (!wid) return { missing: true };
+  let raw = null;
+  try { raw = await fs.promises.readFile(path.join(BUFFERS_DIR, wid + '.json'), 'utf-8'); }
+  catch (e) { return e && e.code === 'ENOENT' ? { missing: true } : { unread: String((e && e.code) || 'it could not be read').slice(0, 60) }; }
+  let wm = null;
+  try { wm = JSON.parse(raw); } catch { return { unread: 'its bytes do not parse' }; }
+  return wm && typeof wm === 'object' && wm.endedAfterError && typeof wm.endedAfterError === 'object' ? { fact: wm.endedAfterError } : { missing: true };
+}
 function probeSockets() {
   if (probing) return probing;
   const capMs = Number(process.env.VIBESPACE_PROBE_CAP_MS) || PROBE_CAP_MS;
-  const out = { alive: new Map(), remoteAlive: new Map(), programs: new Map(), unanswered: new Map(), reads: new Map(), capMs, capped: false };
+  const out = { alive: new Map(), remoteAlive: new Map(), programs: new Map(), unanswered: new Map(), reads: new Map(), deadFacts: new Map(), capMs, capped: false };   // deadFacts: B-882d — a dead socket's run's own facts (deadFactsOf)
   const asking = new Map(); // sockFile → the question in flight
   let closed = false; // the cap (or the end): a late answer writes nothing, a queued question is never asked
   probing = (async () => {
     let sockets = []; try { sockets = fs.readdirSync(SOCKETS_DIR).filter(f => f.startsWith('cw-')); } catch { }
     const metas = [], records = [];
-    for (const sockFile of sockets) { let m; try { m = readSessionMeta(sockFile); } catch { continue; } records.push({ sockFile, m }); if (ownsItsId(m)) metas.push({ sockFile, m }); }
+    const metaOf = new Map();   // B-882d: each socket's meta, for its run's own facts when it is judged dead
+    for (const sockFile of sockets) { let m; try { m = readSessionMeta(sockFile); } catch { continue; } records.push({ sockFile, m }); metaOf.set(sockFile, m); if (ownsItsId(m)) metas.push({ sockFile, m }); }
     // lane hub-loop-stalls, unit 2 of (g) (主开发 r6456): THE RESTORE's OWN READS BEFORE LISTEN, OFF THE LOOP — each survivor's wrapper
     // files (whose record reads) by fs.promises, FOUR AT A TIME beside the probes, each folded as it lands (out.reads: sockFile → its
     // read: `R` once landed, `landed` its promise). The registration takes them in hand and reads nothing; a read still out at the cap
@@ -495,7 +510,7 @@ function probeSockets() {
     const readDrain = async () => { for (let a; (a = readQ.shift());) { try { await a(); } catch { } } };   // never stopped by the cap: a read still out lands later
     const readsDone = Promise.all([readDrain(), readDrain(), readDrain(), readDrain()]);
     const answer = (map, key, v) => { if (!closed) map.set(key, v); };
-    const asks = sockets.map((sockFile) => async () => answer(out.alive, sockFile, await ownedP(path.join(SOCKETS_DIR, sockFile), true, (q) => { if (closed) throw new Error('past the cap'); asking.set(sockFile, q); })));
+    const asks = sockets.map((sockFile) => async () => { const v = await ownedP(path.join(SOCKETS_DIR, sockFile), true, (q) => { if (closed) throw new Error('past the cap'); asking.set(sockFile, q); }); if (v === false) { const f = await deadFactsOf(widOf(metaOf.get(sockFile))); answer(out.deadFacts, sockFile, f); } answer(out.alive, sockFile, v); });   // B-882d: a dead socket's run's own facts, read here, off the loop — its «dead» answered only WITH them (a read the cap cut: unanswered, the re-probe reads them)
     for (const { sockFile, m } of metas) if (m.host) asks.push(async () => answer(out.remoteAlive, sockFile, await ownedP(path.join(SOCKETS_DIR, sockFile), false)));
     // B-b2d3 step 2: each member of a LOCAL duplicate pair — its program read from its wrapper's side file (programOf), first in line
     const pairs = new Map(); for (const { sockFile, m } of metas) if (!m.host && m.claudeSessionId) { const k = dedupKey(m); if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push({ sockFile, m }); }
@@ -527,7 +542,7 @@ function probeFacts(o) {
  *  r1 of lane dead-socket-keeps-chat-meta: «names a conversation» = its harness's resumable id (resumeIdOf); the kept copy
  *  says `status: 'stopped'`, `stopReason`, and is READ BACK (keptStopped → stoppedSessions → /api/sessions: the sidebar's
  *  stopped row, the window's history, the resume-all offer — with the name, cwd and account it kept). */
-function retireDeadSocket(sockFile, socketPath) {
+function retireDeadSocket(sockFile, socketPath, facts = undefined) {   // facts: the dead run's own wrapper facts, read OFF the loop by the probe that judged it dead (deadFactsOf)
   console.log(`  ✗ Dead socket: ${sockFile} — cleaning up`);
   // B-574d (主开发 r5005): THE DEAD SOCKET LEAVES WITH ITS RECORD. On the kept-copy road it goes only once the stopped copy LANDED,
   // in the same step as the live meta: a hub killed before that landing leaves the dead socket, and the next start retires it
@@ -565,16 +580,16 @@ function retireDeadSocket(sockFile, socketPath) {
     const cid = resumeIdOf(dm);
     if (!dm.orphanedAt && cid) {
       const stopped = path.join(META_DIR, sockFile + '.json.stopped');
-      // B-882d (主开发 r7701 (2)): the dead run's OWN wrapper facts — it ended after the vendor's error while the hub was down: its record is
-      // one of THAT end (a first one: count 1), which carries an earlier record's count of the same conversation, raised (keepStopped) —
-      // never a restart's record that would read «restart» and start it again. One small read of its wrapper's file (data/, never a mount)
+      // B-882d (r7701 (2), r7847 (b) (d)): the dead run's OWN wrapper facts — read OFF the boot's loop by the probe that judged it dead
+      // (deadFactsOf, before this synchronous retire): «endedAfterError» ⇒ a record of THAT end (count 1, `dead`), which carries an earlier
+      // record's count, raised (keepStopped); a MISSING file ⇒ no fact, the restart's record; a read that failed, bytes that did not parse,
+      // or no answer within the probe's bound ⇒ «not known» (`deadFacts: 'unread'`): nothing starts it by itself, and a record of this end
+      // it meets is not known either (carryAfterError) — never «no fact»
       const deadAt = deadTally.at || (deadTally.at = Date.now());   // ONE instant per pass: its duplicates are ordered by createdAt
-      let deadAfterError = null;
-      const wid = typeof dm.webuiSessionId === 'string' && /^[A-Za-z0-9._-]+$/.test(dm.webuiSessionId) && !dm.webuiSessionId.includes('..') ? dm.webuiSessionId : null;
-      if (wid) { try {   // any harness's dead run: only the Antigravity wrapper writes this fact (no id branch here — test-architecture §78)
-        const wm = JSON.parse(fs.readFileSync(path.join(BUFFERS_DIR, wid + '.json'), 'utf-8')); deadAfterError = wm && wm.endedAfterError && typeof wm.endedAfterError === 'object' ? wm.endedAfterError : null; } catch { deadAfterError = null; } }
-      const kept = deadAfterError ? (() => { const r = exitedAfterErrorRecordOf(dm, deadAfterError, 1, deadAt); r.afterError.dead = true; return r; })()
-        : { ...dm, status: 'stopped', stoppedAt: deadAt, stopReason: STOP_DEAD_SOCKET };
+      const f = facts !== undefined ? facts : (deadFactsNow && deadFactsNow.has(sockFile) ? deadFactsNow.get(sockFile) : (widOf(dm) ? { unread: 'not read by the probe' } : { missing: true }));
+      if (f && f.unread) console.warn(`    ↳ ${sockFile}: its run's own wrapper file could not be read (${f.unread}) — how it ended is not known; nothing starts it by itself`);
+      const kept = f && f.fact ? (() => { const r = exitedAfterErrorRecordOf(dm, f.fact, 1, deadAt); r.afterError.dead = true; return r; })()
+        : { ...dm, status: 'stopped', stoppedAt: deadAt, stopReason: STOP_DEAD_SOCKET, ...(f && f.unread ? { deadFacts: 'unread' } : {}) };
       // B-574d: the copy is THE STORE WRITER's (never a write on the boot's loop — a machine's reboot retires every local
       // conversation in one pass); the dead socket and the live meta (its ONE delete road) go only AFTER the copy LANDED — or when
       // its owner removes the copy (a forget runs every step that waits on that file's landing: a superseded or consumed copy).
@@ -633,8 +648,12 @@ const outranks = (a, b) => keepRank(a) > keepRank(b) && !(endRank(a) === 1 && po
  *  carries the other's count, raised, written through the store writer (said when it cannot be) */
 function carryAfterError(winner, otherMeta) {
   const a = winner && winner.meta && winner.meta.afterError;
-  if (!a || a.dead !== true || a.carried === true || !otherMeta || otherMeta.stopReason !== STOP_EXITED_AFTER_ERROR) return null;
-  const carried = afterErrorCarried(winner.meta, otherMeta);
+  let carried = null;
+  if (a && a.dead === true && a.carried !== true && otherMeta && otherMeta.stopReason === STOP_EXITED_AFTER_ERROR) carried = afterErrorCarried(winner.meta, otherMeta);
+  // r7847 (b): a record of this end met by a NEWER dead run whose own facts could not be read — how that run ended is not known, so its count is
+  // not known either (count none ⇒ the wake road reads «not known»): never the earlier count standing for a run that may have ended the same way
+  else if (a && winner.meta.stopReason === STOP_EXITED_AFTER_ERROR && a.count === 1 && otherMeta && otherMeta.deadFacts === 'unread' && newerStop(otherMeta, winner.meta)) carried = { ...winner.meta, afterError: { ...a, count: null, unreadAfter: true } };
+  if (!carried) return null;
   winner.meta = carried;
   try { return keepCopy(keptFile(winner.sockFile), carried, (why) => console.warn(`    ↳ ${winner.sockFile}: its record's count, carried from the earlier one, is not written yet (${why}) — the earlier record stays until it lands`)); }
   catch (e) { console.warn(`    ↳ ${winner.sockFile}: its record's count, carried from the earlier one, could not be written (${e.message}) — the earlier record stays`); return { afterLanding: () => Promise.resolve() }; }
@@ -717,9 +736,10 @@ async function keepExitedAfterError(sockFile, session, id, afterError) {
   await loadKept();
   const was = keptStopped.get(`${meta.backend || 'claude'}:${rid}`);
   const prior = was && was.meta && was.meta.stopReason === STOP_EXITED_AFTER_ERROR ? (was.meta.afterError && typeof was.meta.afterError === 'object' ? was.meta.afterError : {}) : null;
+  const priorUnread = !!(was && was.meta && was.meta.deadFacts === 'unread');   // r7847 (b): the record of a dead run whose own facts were not read — what it counted is not known
   const fact = afterError && typeof afterError === 'object' ? afterError : null;
   if (!fact && !prior) return null;   // the release's road: nothing to keep
-  const prevCount = !prior ? 0 : Number.isInteger(prior.count) && prior.count >= 1 ? prior.count : null;
+  const prevCount = !prior ? (priorUnread ? null : 0) : Number.isInteger(prior.count) && prior.count >= 1 ? prior.count : null;
   const words = fact || { error: prior.error, code: null, again: 'no-turn' };   // ended AGAIN with no turn ended well and no fact: the earlier words stand
   const kept = exitedAfterErrorRecordOf(meta, words, prevCount === null ? null : prevCount + 1);
   // r7701 (5): «does an earlier record outrank this» is asked BEFORE the write — an end on purpose is never written over, whatever its socket
@@ -1074,7 +1094,7 @@ async function reprobePass(onlyKeys = null) {
     if (p.q.has('alive')) asks.push(async () => {
       const v = await ownedP(p.socketPath, true, () => { }, own, starterP);
       if (v === true) p.q.delete('alive');
-      else if (v === false && activeSessions.get(p.id) === p.session) { retireDeadSocket(sockFile, p.socketPath); unadopt(p.id, p.session); pendingProbes.delete(sockFile); tally.dead.push(sockFile); }
+      else if (v === false && activeSessions.get(p.id) === p.session) { let dm0 = null; try { dm0 = readSessionMeta(sockFile); } catch { dm0 = null; } const f = await deadFactsOf(widOf(dm0)); if (activeSessions.get(p.id) !== p.session) return; retireDeadSocket(sockFile, p.socketPath, f); unadopt(p.id, p.session); pendingProbes.delete(sockFile); tally.dead.push(sockFile); }
     });
   }
   const drain = async () => { for (let a; (a = asks.shift());) { try { await a(); } catch { } } };
@@ -1306,6 +1326,7 @@ function restoreSessions() {
   ensureDir(SOCKETS_DIR);
   ensureDir(BUFFERS_DIR);
   const P = probed || { alive: new Map(), remoteAlive: new Map(), programs: new Map(), unanswered: new Map() }; probed = null; probing = null; // the probes answer THIS restore only (none ran: every socket is unanswered)
+  deadFactsNow = P.deadFacts || null;   // B-882d (fresh read 2, MUST 1): the dead sockets' own facts this probe read — the retire below decides from them
   const sockets = fs.readdirSync(SOCKETS_DIR).filter(f => f.startsWith('cw-'));
   if (!sockets.length) return;
 

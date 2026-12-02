@@ -98,7 +98,12 @@ function endedHow(m = null) {
   if (!m || typeof m !== 'object') return { kind: 'unknown', at: null, by: null, name: null, why: 'no record of how it ended was kept' };
   const reason = m.stopReason == null ? RESTART_REASON : String(m.stopReason);
   const at = Number(m.stoppedAt) || null;
-  if (reason === RESTART_REASON) return { kind: 'restart', at, by: null, name: null };
+  if (reason === RESTART_REASON) {
+    // B-882d (主开发 r7847 (b)): a dead run's record whose OWN facts could not be read at the boot (a read that failed, bytes that did not
+    // parse, no answer within the probe's bound) — how it ended is NOT KNOWN: nothing starts it by itself
+    if (m.deadFacts === 'unread') return { kind: 'unknown', at, by: null, name: null, why: 'its run\'s own wrapper file could not be read at the boot — how it ended is not known' };
+    return { kind: 'restart', at, by: null, name: null };
+  }
   // B-882d (主开发 r7552): its record states the vendor's error (another party's words, bounded) and how many such exits since a turn of
   // it ended well — a record that does not state its count is «not known», never guessed
   if (reason === AFTER_ERROR_REASON) {
@@ -140,7 +145,7 @@ function endedRule(how, deliveries = []) {
     if (h.count === 1 && !h.started) return { ok: true, rule: 'after-error-once', jobs: [] };
     // r7701 fresh read 6/7: MARKED but not seen ending again — how its run ended is NOT KNOWN (a hub that was down, a start that never ran,
     // or it runs now under another window): its own words, true in each case — never «it stopped again»
-    if (h.count === 1 && h.started) return { ok: false, code: 'after_error_started', why: 'it was started once after the vendor\'s error — nothing waiting starts it again; resume it yourself if it is not running' };
+    if (h.count === 1 && h.started) return { ok: false, code: 'after_error_started', why: 'it may have been started once after the vendor\'s error — nothing waiting starts it again; resume it yourself if it is not running' };
     // r7701 (4): words toward an AGENT (the sender's refusal, the job's journal) carry the code's sentence, never the vendor's own words
     return { ok: false, code: 'stopped_again', why: 'it stopped again before any turn of it ended well, after the vendor\'s error had stopped it — resume it yourself; nothing waiting starts it again' };
   }

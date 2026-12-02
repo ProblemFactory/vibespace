@@ -82,7 +82,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     try { const sh0 = getStashHandover(); heldNow = sh0 && typeof sh0.heldWhyOfWake === 'function' ? sh0.heldWhyOfWake(entry) : null; } catch (e) { heldNow = `whether its producer can judge it could not be asked (${(e && e.message) || e}) — unknown is held`; }
     if (heldNow) return { ok: false, outcome: 'held', code: 'held', why: String(heldNow).slice(0, 200) };
     // the kept record read ONCE, through piece 4's reader (src/server/resume-line.js keptFacts): how it ended, who ended it, the account
-    const meta = facts && facts.kept ? { stopReason: facts.stopReason || null, stoppedAt: facts.stoppedAt || null, endedBy: facts.endedBy || null, accountId: facts.accountId || null, host: facts.hostId || null, afterError: facts.afterError || null } : null;   // B-882d: afterError
+    const meta = facts && facts.kept ? { stopReason: facts.stopReason || null, stoppedAt: facts.stoppedAt || null, endedBy: facts.endedBy || null, accountId: facts.accountId || null, host: facts.hostId || null, afterError: facts.afterError || null, deadFacts: facts.deadFacts || null } : null;   // B-882d: afterError
     const verdict0 = D.deliveryResumeVerdict({ ...(facts || {}), archived: seams.isArchived(key) }, seams.rowOf(backend));
     const verdict = verdict0 && verdict0.code === 'archived' ? { ...verdict0, why: archivedWhy(key, verdict0.why) } : verdict0;
     const how = D.endedHow(meta);
@@ -136,8 +136,12 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // mark not on disk starts nothing (the message waits); a start that did not happen takes the mark back
     const once = g.rule === 'after-error-once';
     const markStart = (on) => Promise.resolve(typeof seams.markAfterErrorStart === 'function' ? seams.markAfterErrorStart(key, on) : require('./boot-restore.js').markAfterErrorStart(key, on));
-    // the take-back is AWAITED before the answer (fresh read 8): a wake judged next must not read the mark of a start that never happened
-    const unmark = async () => { if (!once) return; let ok = false; try { ok = (await markStart(false)) === true; } catch { ok = false; } if (!ok) log(`[delivery-wake] ${cid}: its record's start mark was not written back on disk — this hub reads it unmarked; after a restart its row says «started once» (resume it yourself)`); };
+    // the take-back is AWAITED before the answer (fresh read 8): a wake judged next must not read the mark of a start that never happened —
+    // and it is taken back ONLY WHEN NOTHING STARTED (r7847 (a)): no «created» seen and no session standing for the conversation; else the
+    // mark stays (a run may be live: if it ends while the hub is down, the mark is what keeps it at one start)
+    const standsWhy = (r) => { if (r && r.created === true) return 'its create answered before the failure'; if (r && r.sessionId) return 'a session stands for it'; if (typeof seams.sessionStands !== 'function') return 'whether a session stands could not be asked'; try { return seams.sessionStands(key) === true ? 'a session stands for it' : null; } catch { return 'whether a session stands could not be asked'; } };
+    const nothingStarted = (r) => standsWhy(r) === null;
+    const unmark = async (r = null) => { if (!once) return; if (!nothingStarted(r)) { log(`[delivery-wake] ${cid}: its start may have run (${standsWhy(r)}) — the start mark stays`); return; } let ok = false; try { ok = (await markStart(false)) === true; } catch { ok = false; } if (!ok) log(`[delivery-wake] ${cid}: its record's start mark was not written back on disk — this hub reads it unmarked; after a restart its row says «started once» (resume it yourself)`); };
     if (once) {
       let marked = false;
       try { marked = (await markStart(true)) === true; } catch { marked = false; }
@@ -148,11 +152,11 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     catch (e) { r = { ok: false, why: (e && e.message) || String(e) }; }
     // the stores chain's two roads (主开发 02:59Z): a wake refused ONLY because the re-adoption of the machines' left-running conversations
     // has not settled STAYS OWED (outcome 'waits'): the park keeps it and runs it once the re-adoption settles — never ended, never on a timer
-    if (r && r.ok === false && r.code === 'readopt-pending') { await unmark(); sh.releaseWake(cid, claim); return { ok: false, outcome: 'waits', code: 'readopt-pending', why: 'it runs on a paired machine and waits for VibeSpace to re-adopt the conversations left running there (its record of the paired machines could not be read until now) — it goes by itself then' }; }
-    if (!r || !r.ok) { await unmark(); sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', why: (r && r.why) || 'the conversation did not start' }; }
+    if (r && r.ok === false && r.code === 'readopt-pending') { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'waits', code: 'readopt-pending', why: 'it runs on a paired machine and waits for VibeSpace to re-adopt the conversations left running there (its record of the paired machines could not be read until now) — it goes by itself then' }; }
+    if (!r || !r.ok) { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', why: (r && r.why) || 'the conversation did not start' }; }
     // MUST 3 (主开发 12:46Z): it was ALREADY running (a page resumed it under another id) — no hand-over, no «had been ended»
     // sentence into a live agent, no resumed mark: the claim goes back and the words ride the live roads
-    if (r.already === true) { await unmark(); sh.releaseWake(cid, claim); return { ok: true, outcome: 'running', sessionId: r.sessionId, already: true, why: 'it was already running — the words ride its next turn' }; }
+    if (r.already === true) { await unmark(r); sh.releaseWake(cid, claim); return { ok: true, outcome: 'running', sessionId: r.sessionId, already: true, why: 'it was already running — the words ride its next turn' }; }
     // THE LINE'S PLACE ENDS AT THE REOPEN (place-8, 主开发 2026-11-20 03:44Z, condition 1): the wait for THAT session's inbox and the
     // hand-over run OFF the line (handOverResumed) — a slow CLI on one machine never holds another conversation's resume by the bound.
     // A CLAIM TAKEN IS ALWAYS ENDED (主开发 04:07Z, the must): the rest STARTS HERE, whoever hears this answer — a start that answers after
