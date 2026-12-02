@@ -29,6 +29,8 @@
 //      RED: a hook that walks the account's kept keys
 //   ⑭ r7774 (a) THE SIZE: 100 000 made-up conversations (50 a instant): the scan's longest turn on the loop and the whole
 //      pass's scan work, PRINTED (a measure, judged by the reader of the line); the slices and the order asserted
+//   ⑮ r7779: SEVERAL RESTARTS IN ONE PASS — each conversation read at most twice (once by MAIN, once by TAIL), never once a
+//      restart. RED: a rule that reads again at every restart (MAIN begun again at the newest)
 // Per-pid scratch (scripts/scratch.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -388,6 +390,37 @@ console.log('⑭ r7774 (a): the size — 100 000 made-up conversations of one ac
   const mean = scanMs.reduce((x, y) => x + y, 0) / scanMs.length;
   const passScans = Math.ceil(N / K) + 2;
   console.log(`  MEASURE (r7774 (a), made-up rows, this run): at ${N} conversations a scan reads ${N} kept slots in ${Math.ceil(N / SLICE)} slices; the LONGEST turn on the loop ${longest.toFixed(2)} ms; a whole scan ${mean.toFixed(1)} ms (mean of ${scanMs.length}). THE WHOLE PASS's SCAN WORK: ${passScans} scans (one a page of ${K} conversations, MAIN's end, TAIL) = ${(passScans * N).toLocaleString('en-US')} slot reads ≈ ${(passScans * mean / 1000).toFixed(1)} s of scanning in slices; load ${(await import('node:os')).loadavg()[0].toFixed(1)}`);
+}
+
+console.log('⑮ r7779: several restarts in one pass — each conversation read at most twice (once by MAIN, once by TAIL), never once a restart');
+{
+  const run = async (mod) => {
+    const st = mkStore();
+    const convs = M10();
+    await plant(st, convs);
+    const handed = new Map();
+    let record = mod.startPlace(T + 20000), restarts = 0, done = false, steps = 0;
+    const restartAt = new Set([3, 7, 12, 16]);   // hub starts inside MAIN, the record written at every step (no unwritten page)
+    while (!done && steps < 400) {
+      const pager = mod.createHistoryPager({ index: st.index, pageOf: HP.storePageOf(st), page: 2 });
+      const box = { place: record };
+      for (;;) {
+        const r = await pager.step(A, {}, box.place);
+        steps++;
+        box.place = mod.nextPlace(box.place, r.place);
+        record = JSON.parse(JSON.stringify(box.place));
+        for (const x of r.records) { const id = `${r.convId}|${x.vendorId}`; handed.set(id, (handed.get(id) || 0) + 1); }
+        if (r.done) { done = true; break; }
+        if (restartAt.has(steps)) { restarts++; record = mod.restartPlace(record); break; }
+      }
+    }
+    const all = idsOf(convs), counts = all.map((id) => handed.get(id) || 0);
+    return { done, restarts, max: Math.max(...counts), min: Math.min(...counts), twice: counts.filter((n) => n === 2).length };
+  };
+  const r = await run(HP);
+  ok(r.done && r.restarts === 4 && r.min === 1 && r.max === 2, `${r.restarts} restarts inside MAIN in one pass: every stored record handed at least once and at most TWICE (${r.twice} of 20 twice: what MAIN read before a restart, read once more by TAIL at the pass's end) — never once a restart`, JSON.stringify(r));
+  const R = mutant('a rule that reads again at every restart', [['? lowerCeil(place, place.main) : place; }', '? { ...place, main: null, msg: null } : place; }']]);
+  if (R) { const rr = await run(R); ok(rr.done && rr.max > 2, `RED CONTROL (a rule that reads again at every restart — MAIN begun again at the newest): a record handed ${rr.max} times in one pass — the leg above is red on it`, JSON.stringify(rr)); }
 }
 
 for (const st of stores) { try { st.close(); } catch { } }
