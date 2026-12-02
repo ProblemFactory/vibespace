@@ -508,6 +508,7 @@
 - A REMOTE CODEX CONVERSATION ENDED WHERE IT SHOULD RECONNECT (r7736): a write into a gone transport input (EPIPE) had no listener, the wrapper ended 1. FIX = a listener; the line requeued for the reconnect. 不变量 = a failed write is the transport's end, never the wrapper's (essay below)
 - THE KEEPER's AGE SWEEP TOOK A LIVE CONVERSATION's SOCKET AND RECORD (B-a2b0): every run removed files 7 d old by time alone; a second agent or «missing» followed. FIX = a record's files go only once it says it ended, 7 d after; a stray only unheld
 - A FAILED WRITE INTO A CHILD WAS A STACK, NEVER THE CHILD'S END SAID (r8121): no listener on a child's gone input (EPIPE) — ACP ended 1; chat logged «Uncaught» and, remote, lost the turn. FIX = a listener from the spawn; the write's callback says it (remote chat: requeued)
+- A PROCESS THAT MAY STILL RUN WAS WRITTEN «CRASHED», AND FOUR WRITERS STILL MINTED A BIRTH (B-0bd4 U2): keeper, agent adopt, OpenCode op, frp. FIX = no birth minted or proved later; the MAY-RUN mark (kept STOPPED, its own reason, Resume admitted by a read). 不变量 = nothing ended, nothing signalled, for what may run (essay below)
 - A SLACK FILE SEND WAS KEYED BY ITS FILE ID (B-2840): the share message's ts was never learned, a thread reply under it never counted as a reply to the agent. FIX = the self-authored share re-keys the sent proposal at ingest (no vendor call). 不变量 = a sent ledger is keyed by what a reply names
 - THE MOUNT PROBE ASKED THE VENDOR EVERY MINUTE (owner's OneDrive): dir-cache 30s under a 1 m poll broke rclone's poll < ttl, each probe = a Graph listing; a child got the s3 row; log truncated per remount. FIX = ONE PURE argv builder, dirCache by row, append + rotate. 不变量 = argv cells are row facts
 - THE HEALTH SWEEP TORE A CLOUD MOUNT DOWN ON ONE SLOW LISTING (OneDrive, 37×/7 d): a 6 s ls, no cloud strikes, a CPU guard blind to network waits, a cold probe; a child read the s3 row. FIX = two questions, a PURE verdict table, witnesses logged. 不变量 = a teardown names the daemon's own silence
@@ -11237,3 +11238,38 @@ Red on the product before each fix.
 **The count, by reading (the release .430).** The same shape, a stdin write with no error listener (a try/catch does not catch the asynchronous error), stands in data/bin/chat-wrapper.js (sendChild), data/bin/acp-wrapper.js and data/bin/job-wrapper.js. data/bin/agy-wrapper.js already has one. Named, not cured here.
 **不变量.** A TRANSPORT'S FAILED WRITE IS THE TRANSPORT'S END, NEVER THE WRAPPER'S: the line waits for the next transport.
 **Gates.** test-codex-remote-wrapper: a stand-in transport answers the handshake, then closes its input while it still runs. A user turn written then fails, the wrapper lives, the transport's end reconnects, and the turn's line reaches the next transport. RED: the release's wrapper ends 1 on that write.
+## A PROCESS THAT MAY STILL RUN WAS WRITTEN «CRASHED», AND FOUR WRITERS STILL MINTED OR PROVED A BIRTH (B-0bd4 U2, lane bl-chat-c, 主开发 r6855 / r7574 / r7640, 2026-12-02)
+**The symptom.** U1 stopped signalling a record with no birth. Four places still acted as if they knew who the process was:
+- the remote keeper re-recorded a birth it read NOW into a birth-less meta (a pid since reused would be taken for the conversation);
+- a pipe-mode orphan whose claude still answered got a crash written over it, and the conversation then looked ended and resumable beside a writer that may live;
+- the device agent's adopt minted a birth the same way;
+- the OpenCode op on a paired machine signalled its recorded serve by its command line alone, and frp counted a run with no record, no start or an unreadable start as «ours».
+**The fix.**
+- *The keeper* (data/bin/vibespace-remote-keeper): `proven()` is the recorded birth alone. A birth-less record answers `UNPROVEN:<pid>` at a stop, prints «not stopped», and nothing is written as ended. `rerecord` mints nothing.
+  - A birth-less FIFO child whose daemon is gone is taken over for its OUTPUT ONLY (`outputOnly`). Its SIGTERM leaves the child alone.
+  - `alive()` judges a birth-less older daemon by kill 0 and its command line. That is liveness for an attach only, never a proof to signal.
+- *THE MAY-RUN MARK* (r7574 (b)). For a pipe-mode orphan that may live, the keeper writes `mayRun {pid, why: no-birth|unread}` into its meta and a `_remote_mayrun` sentinel into the buffer. It does so only for a reader whose `run` argv says `--caps mayrun`; an older reader gets today's crash form, the degradation. Its attach then ends.
+  - Both chat wrappers end on that sentinel and never attach again. They record no exit code, say `_remote_state may-run` and keep `remote.state 'may-run'` in their final meta.
+  - The hub's teardown (src/server/session-stdout.js) reads it and keeps the conversation STOPPED with its own reason, `may-run` (src/server/boot-restore.js `keepMayRun`, reached through the running instance's registration `keepMayRunNow`, with no new wiring in server.js).
+  - That record carries the pid, why and machine, and ranks as an end. One sentence says it on the row, in the window and on its tile (src/lib/stopped-why.js).
+  - Resume all leaves it out. delivery-wake holds every waiting delivery in the mark's words (code `may_run`). The unexpected-exit resume is skipped.
+  - THE WAY OUT is the person's Resume. The writer sweep reads the keeper's record again: `UNPROVEN` or `REFUSED` while the pid answers (the Resume is refused); once the pid is gone the keeper's stop writes the end and the Resume is admitted. No timer and no age clears it.
+- *THE WORDS TEACH THE WAY* (r7640 (1)). The row and the refused Resume share one tail: on the machine, «ps -o args= -p PID» shows what it is; if it is this conversation's agent CLI, «kill PID» ends it; then press Resume again. The same words appear in en, zh and ja.
+- *A DEVICE's PID IS BOUNDED* (r7640 (2)) before any sentence or journal line. Each door keeps a positive safe integer only: the wrappers, both stream consumers, the kept record, the exit frame, delivery-wake, and the sweep's REFUSED / UNPROVEN parse.
+- *The device agent* (src/agentd/agentd.js `_adopt`) mints no birth.
+- *The OpenCode op* carries the keeper's SHIPPED TWIN of src/proc-identity.js and records the serve's start and boot at its spawn. A silent recorded serve is signalled only while that start names it now. Otherwise the op refuses «not stopped», keeps the record, starts nothing, and teaches the way.
+- *frp* (src/plugins/frp.js `ownRunOf`) answers «ours» only for its pid whose recorded birth names it now, by the one road. The legacy flag is RETIRED (r6855 (c)). An unproven run of its own is left alone and refused in its own words, `relay_run_unproven`.
+**The census.** scripts/pid-identity-census.mjs has no `legacy` kind any more. A row of that kind is red, dated or not; the keeper's five rows are identity rows.
+**不变量.** NOTHING IS WRITTEN AS ENDED, AND NOTHING IS SIGNALLED, FOR A PROCESS THAT MAY STILL RUN.
+- A birth is recorded at a spawn and never read in later.
+- A conversation whose CLI may still run stays listed in a state of its own. Its way out is the person's Resume, admitted by a read.
+**Gates.**
+- test-mayrun-mark: the hub's half, in-process, each part with its red.
+- test-pid-identity: the twins, the sweep's pid bound and the refusal's words.
+- test-pid-identity-procs: the keeper's real legs (birth-less stops, the older daemon's liveness, the output-only takeover, the mark, the degradation, the way out).
+- test-remote-lasterror: both wrappers for real.
+- test-opencode-remote: a birth-less silent serve, never signalled.
+- test-frp-own-run: the verdict, the unproven stop.
+- test-agentd-adopt-pins and test-agentd-adopt: no mint.
+- test-end-obeys-verdict: the rank and Resume all.
+- test-architecture section 85: the retired kind.
