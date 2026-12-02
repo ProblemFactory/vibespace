@@ -24,6 +24,48 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { writeHugeTranscript } from './huge-transcript-fixture.mjs';
 import { judgeGesture, formatGesture, SNAP_SOURCE, RING_SINCE_SOURCE, WHEEL_POINT_SOURCE, JUMP_SLACK_VIEWPORTS } from './paging-gesture-rules.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
+import vm from 'node:vm';
+// §4i THE LANDING's MARKS (主开发 r7844, on the probe's table — ae7817822, two tries alike: a wheel read after the slab's write and
+// before the first animation frame is seen by the page at the written place, is not scrolled by the browser, and one notch of two is
+// lost; a held page never forms that moment, the natural order does): the plant MARKS the landing's write (the view's _applyWheelCarry,
+// by 'gapUp:carry') and its first and second animation frames — no hold, nothing of the page's work changed; a wheel's phase is read off
+// these marks (WHEEL_RECORD_SRC). `clearMark` (the red control): the product's landing mark cleared at the write — the release's road.
+// THE PLANTED WHEEL (主开发 r7911 — said as a plant): with `plant` = { px, x, y } the page itself dispatches one wheel event (deltaY −px)
+// on the element under the wheel's point IN THE SAME TASK as the landing's write: read after the write and before the first frame by
+// construction — row N's condition (seen by the listener, never scrolled by the browser: an event the page dispatches has no default
+// action). The product's paging listener reads it as it reads a real wheel (chat-view.js reads no isTrusted). The real wheel's aimed
+// attempts (rows N, Nc) stand beside it as the evidence that the window exists.
+const PLANT_MARKS = (clearMark, plant = null) => `(() => { const v = window.__v; if (!v) return false; if (!v.__lnOrig) v.__lnOrig = v._applyWheelCarry;
+  const T0 = window.__lnT0 || performance.now(), now = () => Math.round(performance.now() - T0);
+  const P = window.__lnPlant = { armed: true, clearMark: ${!!clearMark}, plant: ${JSON.stringify(plant)}, planted: false, held: false, mark: null, frame1: false, frameEnded: false, writeT: null, f1T: null, f2T: null };
+  v._applyWheelCarry = function (dir, by, o) { const r = v.__lnOrig.call(this, dir, by, o);
+    if (P.armed && by === 'gapUp:carry') { P.armed = false; P.writeT = now(); P.held = true; P.mark = this._landingFrame === true; if (P.clearMark) this._landingFrame = false;
+      requestAnimationFrame(() => { P.frame1 = true; P.f1T = now(); requestAnimationFrame(() => { P.frameEnded = true; P.f2T = now(); }); });
+      if (P.plant) { const t = document.elementFromPoint(P.plant.x, P.plant.y) || window.__list; P.planted = t.dispatchEvent(new WheelEvent('wheel', { deltaY: -P.plant.px, deltaMode: 0, clientX: P.plant.x, clientY: P.plant.y, bubbles: true, cancelable: true, composed: true })) !== undefined; } }
+    return r; };
+  return true; })()`;
+const UNPLANT_LANDING = '(() => { const v = window.__v; if (v && v.__lnOrig) { delete v._applyWheelCarry; delete v.__lnOrig; } window.__lnPlant = null; return true; })()';
+const PLANT_STATE_SRC = '(() => { const P = window.__lnPlant; return P ? { mark: P.mark, planted: P.planted, writeT: P.writeT, f1T: P.f1T, f2T: P.f2T } : null; })()';
+const PAGE_NOW_SRC = '(() => Math.round(performance.now() - (window.__lnT0 || 0)))()';   // the page's own clock (the marks' clock) at the release
+// §4i's own page sources, each a builder (r7783 (1): every source handed to the page is parsed before anything starts)
+const JUMP_TOP_SRC = '(async () => { await window.__v.jumpToIndex(0); return true; })()';
+const MARK_SRC = '(() => { const R = window.__v._traceRing || []; return R.length ? R[R.length - 1].seq : 0; })()';
+const RING_OF = (mark, tags) => `(window.__v._traceRing || []).filter((e) => e.seq > ${mark} && /^(${tags})/.test(e.tag)).map((e) => ({ tag: e.tag, ...Object.fromEntries(Object.entries(e).filter(([k]) => !['tag', 'seq', 't'].includes(k)).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v) : v])) }))`;
+const WHEEL_RECORD_SRC = `(() => { const list = window.__list; window.__lnWheels = []; const t0 = performance.now(); window.__lnT0 = t0; list.addEventListener('wheel', (e) => { window.__lnWheels.push({ t: Math.round(performance.now() - t0), st: Math.round(list.scrollTop), dy: e.deltaY, lf: window.__lnPlant && window.__lnPlant.held ? !window.__lnPlant.frameEnded : null, ph: window.__lnPlant ? (!window.__lnPlant.held ? 'before-write' : !window.__lnPlant.frame1 ? 'write..f1' : !window.__lnPlant.frameEnded ? 'f1..f2' : 'after-f2') : null }); }, { capture: true, passive: true }); return 1; })()`;
+const SAMPLE_AT = (off) => `(() => { const list = window.__list, c = window.__lnCard; return c && c.isConnected ? [Math.round(c.getBoundingClientRect().top - list.getBoundingClientRect().top) - ${off}, Math.round(list.scrollTop), list.scrollHeight] : null; })()`;
+const WHEELS_SRC = 'window.__lnWheels || []';
+// THE PARSE (r7783 (1)): each source built once, parsed by the runtime's own parser — no page, no browser; one that does not parse
+// ends the run here, in its first second, by name (a typing error in a string cost a box row: 4d21455f4, row 2245)
+const parsePageSources = (sources, when) => {
+  for (const [name, src] of Object.entries(sources)) {
+    try { new vm.Script(src, { filename: `page-source:${name}` }); }
+    catch (e) { console.log(`  ✗ THE PAGE SOURCE «${name}» DOES NOT PARSE (${when}): ${e.message}`); process.exit(1); }
+  }
+  console.log(`  [page sources] ${Object.keys(sources).length} parsed ${when}`);
+};
+parsePageSources({ PLANT_MARKS: PLANT_MARKS(false), PLANT_MARKS_control: PLANT_MARKS(true), PLANT_MARKS_wheel: PLANT_MARKS(false, { px: 300, x: 400, y: 300 }), UNPLANT_LANDING, PLANT_STATE_SRC, PAGE_NOW_SRC, JUMP_TOP_SRC, MARK_SRC,
+  RING_OF: RING_OF(7, 'wheelTop|gapUp'), WHEEL_RECORD_SRC, SAMPLE_AT: SAMPLE_AT(36), WHEELS_SRC }, 'at the suite\'s top');
+const LN_COUNT = { formed: 0, notFormed: 0 };   // §4i: the rows formed and not formed, said in the closing line (r7844)
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (test-architecture §57 — startHub refuses an env without them)
 const require = createRequire(import.meta.url);
 const { fixtureLitter } = require('../src/fixture-guard.js');
@@ -92,8 +134,11 @@ ws.on('message', (d) => {
 // is its witness, told to the page) and releases when the page asks (400 ms after the scroll) with a picture of natural size 100 × 258
 const HELD = { id: null, url: null };
 const HELD_SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="258"><rect width="100" height="258" fill="#888"/></svg>').toString('base64');
+const SLAB = { on: false, id: null, url: null, paused: 0 };   // §4i: the gap slab's answer held at the network (its scene arms it)
 function onPaused(p) {
-  if (!String(p.request?.url || '').includes('vs-bc22-held')) { cdp('Fetch.continueRequest', { requestId: p.requestId }); return; }
+  const url = String(p.request?.url || '');
+  if (SLAB.on && url.includes('session-history-gap') && /[?&]endLine=/.test(url) && !SLAB.id) { SLAB.id = p.requestId; SLAB.url = url; SLAB.paused++; return; }   // §4i: the slab's answer, held
+  if (!url.includes('vs-bc22-held')) { cdp('Fetch.continueRequest', { requestId: p.requestId }); return; }
   HELD.id = p.requestId; HELD.url = p.request.url;
   evaljs('(() => { const R = window.__ral; if (R) { R.paused = (R.paused || 0) + 1; R.askedAt = R.t0 ? Math.round(performance.now() - R.t0) : -1; } return 1; })()').catch(() => 0);
 }
@@ -1289,6 +1334,114 @@ const searchScene = async (tail) => {
   check(`§4h ONE AUTHORITY, A CARD REPLACED ABOVE THE READING LINE: the scene held (the watch alive ${sw.after?.alive}, the card ${sw.after?.grew} px taller) and the card at the reading line stayed (${sw.after?.moved} px; ± ${NOTCH_TOL_PX})`, !!sw.after?.ok && sw.after.alive && sw.after.grew >= 150 && Math.abs(sw.after.moved) <= NOTCH_TOL_PX, JSON.stringify(sw.after));
 }
 
+// ── 4i. THE NOTCH AND THE LANDING, THE ORDER PLACED (主开发 r7518 (c) / r7523 — the 2.369.429 candidate's hosted proof, Node 22: the
+// landing of the first hold carried ONE notch of the two sent before the page was quiet — its wheelCarry px 18 with less 282, 300 held
+// where Node 24 held 600 — and the card moved one notch, not two: a person's wheel notch did nothing). THE SLAB's ANSWER IS HELD AT THE
+// NETWORK (CDP Fetch at the Response stage: the hold IS the plant, the paused answer its witness), and the second notch is placed
+// against the LANDING's FACT, never against the clock — (before) while the answer is held, the page's handler having taken it; (together)
+// sent with the answer's release, one CDP batch; (after) at the landing's own fact (gapUp:done in the page's trace), before the page is
+// quiet. THE LAW, every order: the card read before the first notch ends exactly two notches from where it was (± NOTCH_TOL_PX), once
+// the page is quiet and the slab's rows have settled. Each scene prints the product's own trace of it (wheelTop, wheelCarry, gapUp).
+// the two §4i sources built on the suite's READ_TOP and QUIET (defined in §4h's part): parsed before §4i's first scene
+const BEFORE_SRC = `(async () => { ${READ_TOP} await paint(); const c = topCard(); window.__lnCard = c; return c ? { st: Math.round(list.scrollTop), off: Math.round(c.getBoundingClientRect().top - lt()) } : null; })()`;
+const END_SRC = `(async () => { ${READ_TOP} await (${QUIET})(list); await paint(); const c = window.__lnCard; return c && c.isConnected ? { st: Math.round(list.scrollTop), off: Math.round(c.getBoundingClientRect().top - lt()) } : null; })()`;
+parsePageSources({ BEFORE_SRC, END_SRC }, 'before §4i');
+const landingOrder = async (order, { aimMs = null } = {}) => {
+  if (!(await pageReady(PORT, 'landing order ' + order))) return { order, ok: false, why: 'no page' };
+  await sleep(1500);
+  SLAB.on = true; SLAB.id = null; SLAB.paused = 0;
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*session-history-gap*', requestStage: 'Response' }] });
+  const release = async () => { const id = SLAB.id; SLAB.id = null; if (id) await cdp('Fetch.continueRequest', { requestId: id }); return !!id; };
+  try {
+    const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge test landing ' + order));
+    if (!opened?.ok) return { order, ok: false, why: 'the page did not open' };
+    await evaljs(JUMP_TOP_SRC); await sleep(2500);   // the registered tail's start: the gap above it
+    const rect = opened.rect, NOTCH = CADENCE.hold.deltaY;
+    const pt = (await evaljs(WHEEL_POINT_SOURCE('up', 2 * NOTCH))) || { x: Math.round(rect.x + rect.w / 2), y: Math.round(rect.y + rect.h / 2) };
+    const mark = await evaljs(MARK_SRC);
+    const ringOf = (tags) => evaljs(RING_OF(mark, tags));
+    const count = async (tag) => (await ringOf(tag)).length;
+    const before = await evaljs(BEFORE_SRC);
+    if (!before) return { order, ok: false, why: 'no card at the reading line' };
+    const wheel = () => cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: -NOTCH });
+    // THE EVIDENCE: every wheel event the page received, the scrollTop it found there and its PHASE against the landing's marks (a capture
+    // listener, passive: it changes nothing), and the card's place sampled after the landing
+    await evaljs(WHEEL_RECORD_SRC);
+    await evaljs(PLANT_MARKS(order === 'Nc' || order === 'Pc', /^Pc?$/.test(order) ? { px: NOTCH, x: pt.x, y: pt.y } : null));   // the landing's marks from the first notch on — no hold (P, Pc: + the planted wheel)
+    const waitFor = async (fn, ms) => { const t = Date.now() + ms; while (Date.now() < t) { if (await fn()) return true; await sleep(20); } return !!(await fn()); };
+    await wheel();                                                                 // the first notch, at the top: the slab is asked
+    const held = await waitFor(() => !!SLAB.id, 10000);                            // THE FACT: its answer is held at the network
+    if (!held) return { order, ok: false, why: 'the slab was never asked (no answer held)', ring: await ringOf('wheelTop|gapUp|wheelCarry') };
+    const took1 = await count('wheelTop');
+    let placed = null, relT = null;
+    if (order === 'M0') { await wheel(); placed = await waitFor(async () => (await count('wheelTop')) > took1, 4000); await release(); }   // while the answer is held
+    else if (order === 'N' || order === 'Nc') {   // the natural order: the release and the wheel together, or the wheel AIMED at the write the attempt before measured
+      relT = await evaljs(PAGE_NOW_SRC);
+      if (aimMs == null) { const a = release(), b = wheel(); await Promise.all([a, b]); }
+      else { const t = Date.now(); await release(); await sleep(Math.max(0, t + aimMs - Date.now())); await wheel(); }
+      placed = true;
+    }
+    else if (order === 'P' || order === 'Pc') { await release(); placed = true; }   // the second wheel is the plant's, at the write
+    else { await release(); placed = await waitFor(async () => (await count('gapUp:done')) > 0, 10000); await wheel(); }   // M3: at the landing's fact
+    const landed = await waitFor(async () => (await count('gapUp:done')) > 0, 15000);
+    const sampleAt = SAMPLE_AT(before.off);
+    const samples = []; const tL = Date.now();
+    for (const ms of [0, 50, 150, 400, 1000]) { await sleep(Math.max(0, tL + ms - Date.now())); samples.push([ms, await evaljs(sampleAt)]); }
+    await sleep(Math.max(0, tL + CADENCE.hold.settle - Date.now()));
+    const end = await evaljs(END_SRC);
+    const ring = await ringOf('wheelTop|wheelCarry|wheelSelf|gapUp:reader|gapUp:done|gapUp:carry|gapUp:settle|wheelPending|userNav');
+    const wheels = await evaljs(WHEELS_SRC), marks = await evaljs(PLANT_STATE_SRC);
+    // the runs pass's own restores after the landing (the 27 px — its own unit, after this one): their moves of the list, taken out of
+    // the notch's law and SAID beside it (a restore from F to T moves the read card by F − T)
+    const runs = (await ringOf('runsRestore')).map((r) => ({ from: r.from, to: r.to, read: !!r.read }));
+    const runsMove = runs.reduce((n, r) => n + (Number.isFinite(r.from) && Number.isFinite(r.to) ? r.from - r.to : 0), 0);
+    const moved = end ? end.off - before.off : null;
+    const o = { order, aimMs, relT, writeAfter: marks && marks.writeT != null && relT != null ? marks.writeT - relT : null, placed, landed, moved, noteMoved: moved == null ? null : moved - runsMove, runsMove, want: order === 'Nc' || order === 'Pc' ? NOTCH : 2 * NOTCH, phase: wheels[1] ? wheels[1].ph : null, planted: marks ? marks.planted : null, marks, self: ring.filter((r) => r.tag === 'wheelSelf').length, before, end, paused: SLAB.paused, wheels, samples, runs, ring: ring.slice(0, 20) };
+    if (!end || placed !== true || !landed) o.why = `the scene did not run whole (placed ${placed}, landed ${landed}, end ${JSON.stringify(end)})`;
+    console.log(`  [landing order ${order}] ${JSON.stringify(o)}`);
+    return o;
+  } finally {
+    SLAB.on = false; if (SLAB.id) await release().catch(() => 0);
+    await evaljs(UNPLANT_LANDING).catch(() => 0);
+    await cdp('Fetch.disable');
+  }
+};
+{
+  console.log('§4i the notch and the landing (主开发 r7844, on the probe\'s table): the card read before the first notch ends exactly two notches from it, a row judged only when its moment FORMED (the second wheel\'s phase against the landing\'s own marks)');
+  const ROWS = [
+    ['M0', 'before-write', 'the second notch taken while the slab\'s answer was held — carried at the top'],
+    ['M3', 'after-f2', 'the second notch at the landing\'s fact — read after its second frame, scrolled from the written place'],
+    ['N', 'write..f1', 'the release and the second notch sent together — read after the landing\'s write, before its first frame (the window of the lost notch)'],
+    ['Nc', 'write..f1', 'RED CONTROL, the same with the landing\'s mark cleared (the release\'s road): the notch read in the window is LOST'],
+    ['P', 'write..f1', 'THE PLANTED WHEEL (a plant, said): the page dispatches the second notch in the landing\'s write task — read in the window on every machine, never scrolled by the browser'],
+    ['Pc', 'write..f1', 'RED CONTROL of the plant, the landing\'s mark cleared: the planted notch is LOST'],
+  ];
+  // N and Nc: up to four attempts each (r7911), a fresh scene each; after the first, the wheel is AIMED at the write the attempt
+  // before measured (the page's delay from the release to the landing's write, off its own marks), nudged by the phase it read
+  const ATTEMPTS = 4;
+  const run = async (order, want) => {
+    if (!/^Nc?$/.test(order)) return landingOrder(order);
+    let o = null, aim = null, nudge = 1;
+    for (let k = 1; k <= ATTEMPTS; k++) {
+      o = await landingOrder(order, { aimMs: aim });
+      if (o.why || o.phase === want) { if (k > 1) o.attempt = k; return o; }
+      console.log(`  · §4i (${order}) attempt ${k} of ${ATTEMPTS} NOT FORMED: the wheel read in «${o.phase}»${aim == null ? ' (sent with the release)' : ` (aimed ${aim} ms after the release)`}; the write came ${o.writeAfter} ms after the release`);
+      if (o.phase === 'before-write') nudge += 3; else if (o.phase === 'f1..f2' || o.phase === 'after-f2') nudge -= 3;
+      if (Number.isFinite(o.writeAfter)) aim = Math.max(0, o.writeAfter + nudge);
+    }
+    o.attempts = ATTEMPTS; return o;
+  };
+  for (const [order, want, words] of ROWS) {
+    const o = await run(order, want);
+    if (o.why) { check(`§4i THE NOTCH AND THE LANDING (${order}): ${words}`, false, o.why); continue; }
+    if (o.phase !== want) { LN_COUNT.notFormed++; console.log(`  ⊘ SKIP §4i (${order}) NOT FORMED${o.attempts ? ` after ${o.attempts} attempts` : ''}: ${words} — the second wheel was read in the phase «${o.phase}», not «${want}» (the landing's marks ${JSON.stringify(o.marks)}); never a pass, never a red`); continue; }
+    LN_COUNT.formed++;
+    const runsSaid = o.runsMove ? `; the runs pass's own restore after the landing moved it ${o.runsMove} px more (the 27 px: its own unit, after this one)` : '';
+    check(`§4i THE NOTCH AND THE LANDING (${order}), FORMED in «${want}»${o.attempt ? ` at attempt ${o.attempt}` : ''}: ${words} — the card read before the first notch moved ${o.noteMoved} px of the ${o.want} (± ${NOTCH_TOL_PX})${order === 'Nc' ? '' : '; no notch lost'}${o.self ? ` (the page scrolled the notch itself ${o.self} time(s))` : ''}${runsSaid}`,
+      Math.abs(o.noteMoved - o.want) <= NOTCH_TOL_PX, JSON.stringify({ phase: o.phase, marks: o.marks, moved: o.moved, runs: o.runs, wheels: o.wheels, samples: o.samples, ring: o.ring }));
+  }
+}
+
 // ── THE REAL HOME IS UNTOUCHED (test-chat-paging §5's rule, carried with the move): not "no new entry at all" — this box runs
 // many real sessions concurrently and a genuine project dir may appear mid-run. What must be impossible is a FIXTURE entry.
 // src/fixture-guard.js owns the predicate; the sweep suite runs the same one over the whole dir.
@@ -1307,5 +1460,5 @@ const searchScene = async (tail) => {
 }
 
 ws.close();
-console.log(failed === 0 ? `ALL PASS (${passed})` : `${failed} FAILED`);
+console.log(failed === 0 ? `ALL PASS (${passed}; §4i formed ${LN_COUNT.formed}, not formed ${LN_COUNT.notFormed})` : `${failed} FAILED (§4i formed ${LN_COUNT.formed}, not formed ${LN_COUNT.notFormed})`);
 process.exit(failed ? 1 : 0);
