@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';   // FIRST after node's own (§113)
+import { anchored, scratch } from './scratch.mjs';   // FIRST after node's own (§113)
 import { checker } from './lib/check.mjs';
 
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -101,9 +101,9 @@ ok(foreign.status === 200 && none.status === 200 && [foreign, none].every((x) =>
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const M = mutantCopies('history-seam-heavy', REPO);
   const TS = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf8');
-  const tsCopy = M.write('src/transcript-service.js', TS.replace(" else unreadable = readRefusal(e); }", ' }'), 'no-unreadable');
+  const tsCopy = M.write('src/transcript-service.js', anchored(TS, " else unreadable = readRefusal(e); }", ' }', 'the release\'s read with no cause'), 'no-unreadable');
   const RS = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8');
-  const rsCopy = M.write('src/routes/sessions.js', RS.replace("require('../transcript-service')", `require(${JSON.stringify(tsCopy)})`), 'no-unreadable-route');
+  const rsCopy = M.write('src/routes/sessions.js', anchored(RS, "require('../transcript-service')", `require(${JSON.stringify(tsCopy)})`, 'the route over the copied service'), 'no-unreadable-route');
   const routesR = require(rsCopy);
   routesR.setup({ activeSessions, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers2'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
   const appR = express(); appR.use(routesR.router);

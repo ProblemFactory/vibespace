@@ -1540,7 +1540,8 @@ class SessionMessages {
    *  or a queued message is not an assistant record. Shared arrays are never touched: `_all` / `_display` are filtered copies. */
   _seamCut(jsonl, historySessionId) {
     this._residentStart = null;
-    const entry = historySessionId ? (_jsonlCache.get(historySessionId) || _handoffGet(historySessionId)) : null;
+    const cached = historySessionId ? _jsonlCache.get(historySessionId) : null;   // the tail entry the rebuild converted: the cache's, else its handoff
+    const entry = cached || (historySessionId ? _handoffGet(historySessionId) : null);
     if (!entry || entry.messages !== jsonl || !Array.isArray(entry.starts) || !Number.isFinite(entry.spanStart)) return;
     const lead = entry.spanStart > 0 ? SEAM.leadingRun(jsonl) : { n: 0, key: null, whole: false };   // r7092 (a): a tail from byte 0 skips nothing
     const k = lead.whole ? 0 : lead.n;

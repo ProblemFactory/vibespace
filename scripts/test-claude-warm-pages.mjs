@@ -308,7 +308,9 @@ try {
       const rows = [];
       for (const { door, backend, source, d } of ROWS) {
         const c = conv(TSm, backend, source); CUR = c;
-        let n = c.seen.length; await d.drive(c); const first = c.seen.slice(n), served = c.served.slice(), consumed = c.live._bulkRead === false;
+        // E1 (主开发 r7081 (b)): a door of the seek family answers a paired machine that did not answer with a NAMED refusal
+        // (device-unreachable) — never an empty answer; the row still reads which door asked in a line
+        let n = c.seen.length; await d.drive(c).catch((e) => { if (!(e && e.code === 'device-unreachable' && source === 'device-failed')) throw e; }); const first = c.seen.slice(n), served = c.served.slice(), consumed = c.live._bulkRead === false;
         c.local(); n = c.seen.length; await d.drive(c); const second = c.seen.slice(n);
         rows.push({ name: `${door}${backend === 'codex' ? ' (codex)' : ''} by ${source}`, door, source, line: d.line, first, served, consumed, second });
       }
