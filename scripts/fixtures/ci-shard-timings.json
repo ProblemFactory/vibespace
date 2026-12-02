@@ -16,7 +16,8 @@
   "3890a3328-20261130182102h-box (test-browser-login-reds only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "292185767-20261130183054h-box (test-engine-distribution-reds only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "127aa0a97-20261130235739h-box (test-channel-groups-held only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
-  "ac4675f2d-20261130080018h-box (test-mount-store-writes-refused only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)"
+  "ac4675f2d-20261130080018h-box (test-mount-store-writes-refused only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
+  "1f6cd1e0a-20261202093907h-box (test-vault-job-wrapper only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)"
  ],
  "ms": {
   "test-account-reset-door-controls": 13689,
@@ -429,6 +430,7 @@
   "test-vault-hour-grant": 5882,
   "test-vault-job-chrome": 66102,
   "test-vault-job-verify": 47871,
+  "test-vault-job-wrapper": 4316,
   "test-vault-login-table": 87545,
   "test-vault-paste-chrome": 138124,
   "test-vault-run-model-deep": 26260,
