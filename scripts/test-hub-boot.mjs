@@ -61,8 +61,10 @@ const STANDIN = `'use strict';
 const http = require('http'), fs = require('fs'), { spawn } = require('child_process'), path = require('path');
 const R = process.env.HB_ROOT, OUT = process.env.HB_OUT, TAG = process.env.HB_TAG, PATH = process.env.PATH;
 const keep = (f) => "require('fs').writeFileSync(" + JSON.stringify(f) + ", String(process.pid)); setInterval(() => { if (!require('fs').existsSync(" + JSON.stringify(R) + ")) process.exit(0); }, 200);";
-// g1: a DETACHED GRANDCHILD — started through a parent that exits, so the hub is not its parent; its cwd in the root, the HOME inherited
-const mid = spawn(process.execPath, ['-e', "require('child_process').spawn(process.execPath, ['-e', " + JSON.stringify(keep(path.join(R, TAG + '-g1.pid'))) + "], { cwd: " + JSON.stringify(path.join(R, 'proj')) + ", detached: true, stdio: 'ignore' }).unref()"], { stdio: 'ignore' });
+// g1: a DETACHED GRANDCHILD — started through a parent that exits, so the hub is not its parent; its cwd in the root, the HOME inherited;
+// r7711: it stands for a SESSION KEEPER (a dtach master re-parented away from the run): its command dtach, its argument a socket under
+// the root's own sockets folder — the facts it is selected by, nothing of it opened
+const mid = spawn(process.execPath, ['-e', "require('child_process').spawn(process.execPath, ['-e', " + JSON.stringify(keep(path.join(R, TAG + '-g1.pid'))) + ", " + JSON.stringify(path.join(R, 't', 'data', 'sockets', 'cw-' + TAG + '-g1')) + "], { argv0: 'dtach', cwd: " + JSON.stringify(path.join(R, 'proj')) + ", detached: true, stdio: 'ignore' }).unref()"], { stdio: 'ignore' });
 // g2: cwd OUTSIDE the root, the HOME it was given inside (inherited from the hub)
 spawn(process.execPath, ['-e', keep(path.join(R, TAG + '-g2.pid'))], { cwd: OUT, detached: true, stdio: 'ignore', env: { HOME: process.env.HOME, PATH } }).unref();
 // g3: cwd '/', a HOME outside, the device daemon root inside
@@ -155,8 +157,8 @@ console.log('③ the judgement over the live processes — selected by the envir
 const O = await keeper('outsider-a', { cwd: path.join(A, 'proj'), env: { HOME: OUT } });   // the outsider: its cwd in A, its own HOME outside
 const judge = (root) => { const near = []; const sel = Object.fromEntries(HB.rootedProcesses(root, { near }).map((x) => [x.pid, x.via])); return { sel, near: Object.fromEntries(near.map((x) => [x.pid, x.near])) }; };
 const jA = judge(A);
-const wantA = { [a1.hub.pid]: 'home', [a1.kids.g1.pid]: 'home', [a1.kids.g2.pid]: 'home', [a1.kids.g3.pid]: 'daemon-root' };
-ok(JSON.stringify(jA.sel) === JSON.stringify(wantA), 'selected in A: the hub, g1 and g2 by the HOME it was given, g3 by the daemon root it was given — and nothing else', jA.sel);
+const wantA = { [a1.hub.pid]: 'home', [a1.kids.g1.pid]: 'session-socket', [a1.kids.g2.pid]: 'home', [a1.kids.g3.pid]: 'daemon-root' };
+ok(JSON.stringify(jA.sel) === JSON.stringify(wantA), 'selected in A: the hub and g2 by the HOME it was given, g3 by the daemon root it was given, g1 (the re-parented session keeper, r7711) by its command and its socket under the root — and nothing else', jA.sel);
 ok(jA.near[O.pid] === 'cwd' && !(O.pid in jA.sel), `the outsider (${O.pid}, cwd in A, its own HOME outside) is NEAR by its cwd — never selected`, jA.near);
 const bPids = [b1.hub.pid, b1.kids.g1.pid, b1.kids.g2.pid, b1.kids.g3.pid];
 ok(gateOf(bPids.every((p) => !(p in jA.sel) && !(p in jA.near))) && Object.keys(judge(B).sel).length === 4, 'the look-alike hub in B (same name, same argv) and its children are not A\'s');
@@ -739,26 +741,31 @@ console.log('— the computed mark (B-ba47 follow-up, r979): every road × every
   ft(9103, { starttime: 1001, cwd: OUT, env: { HOME: HOMEN }, argv: ['x'] });                      // a DESCENDANT of this run (its parent is this process)
   ft(9104, { starttime: 1002, ppid: 9103, cwd: OUT, env: { HOME: HOMEN }, argv: ['x'] });          // its child (lineage through a selected parent)
   ft(9105, { starttime: 1003, ppid: 1, comm: 'vibespace-devic', cwd: OUT, env: { VIBESPACE_DEVICE_ROOT: path.join(RN, 'dev') } });   // the device DAEMON, detached, by its name
-  ft(9106, { starttime: 1004, ppid: 1, cwd: path.join(RN, 'in'), env: { HOME: OUT } });           // a stranger NEAR the root (its cwd in it; its own HOME)
+  ft(9106, { starttime: 1004, ppid: 1, cwd: path.join(RN, 'in'), env: { HOME: OUT } });           // a stranger's SHELL sitting in the root (its cwd in it; its own HOME)
+  ft(9107, { starttime: 1005, ppid: 1, cwd: OUT, env: { HOME: HOMEN }, argv: ['dtach', '-n', path.join(RN, 't', 'data', 'sockets', 'cw-9107'), 'node', 'wrapper.js'] });   // r7711: a SESSION KEEPER re-parented away from the run
+  ft(9108, { starttime: 1006, ppid: 9107, cwd: OUT, env: { HOME: HOMEN }, argv: ['node', 'wrapper.js'] });   // the wrapper under it
   fs.mkdirSync(path.join(RN, 'in'), { recursive: true });
   const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.test(f)).map((f) => Number(/\/(\d+)\/environ$/.exec(f)[1])))].sort();
   const readsOfPid = (seen, pid) => seen.filter((f) => f.includes(`/${pid}/`) && !/\/stat$/.test(f));
   // hub-boot's rootedProcesses (the gate's selection by the HOME / daemon root it handed out)
-  const { out: hbSel, seen: hbSeen } = readsOf(() => HB.rootedProcesses(RN, { procRoot: FT, since: SINCE }));
+  const hbNear = [];
+  const { out: hbSel, seen: hbSeen } = readsOf(() => HB.rootedProcesses(RN, { procRoot: FT, since: SINCE, near: hbNear }));
   const hbPick = hbSel.map((x) => `${x.pid}:${x.via}`).sort().join();
-  ok(readsOfPid(hbSeen, 9101).length === 0 && hbPick === '9103:home,9104:home,9105:daemon-root', `hub-boot: the stranger OLDER than the root — nothing of it read but its start; selected: the descendant, its child (through its selected parent), the daemon by its name (${hbPick})`, { hbPick, reads9101: readsOfPid(hbSeen, 9101) });
-  ok(JSON.stringify(envReads(hbSeen)) === JSON.stringify([9103, 9104, 9105, 9106]), 'hub-boot: environments opened — the descendant, its child, the daemon (by its name), the one NEAR the root (its cwd in it, said as near); the stranger born since with no lineage: NEVER opened', envReads(hbSeen));
-  const HB_OPEN = await mutant('narrow-off', patch("    const j = nearOf(pid, r, procRoot) || leadsHere(f.ppid) || daemonNamed(pid, procRoot) ? rootedVia(pid, r, procRoot) : { via: null, near: null };", "    const j = rootedVia(pid, r, procRoot);"));
+  ok(readsOfPid(hbSeen, 9101).length === 0 && hbPick === '9103:home,9104:home,9105:daemon-root,9107:session-socket,9108:home', `hub-boot: the stranger OLDER than the root — nothing of it read but its start; selected: the descendant, its child (through its selected parent), the daemon by its name, the re-parented session keeper by its command and socket, the wrapper under it by its parent (${hbPick})`, { hbPick, reads9101: readsOfPid(hbSeen, 9101) });
+  ok(JSON.stringify(envReads(hbSeen)) === JSON.stringify([9103, 9104, 9105, 9108]), 'hub-boot: environments opened — the descendant, its child, the daemon (by its name), the wrapper under the keeper (its parent placed); the session keeper itself, the stranger born since with no lineage and the stranger\'s shell sitting in the root: NEVER opened (the reads are counted)', envReads(hbSeen));
+  const n9106 = hbNear.find((x) => x.pid === 9106);
+  ok(!!n9106 && n9106.opened === false && !hbSel.some((x) => x.pid === 9106), 'r7711: the stranger\'s shell sitting in the root is SAID as near and left — never opened, never signalled (as the outsider\'s shell must be)', hbNear);
+  const HB_OPEN = await mutant('narrow-off', patch("    const j = nr && sessionKeeperOf(pid, r, procRoot) ? { via: 'session-socket', near: null } : leadsHere(f.ppid) || daemonNamed(pid, procRoot) ? rootedVia(pid, r, procRoot) : { via: null, near: nr, opened: false };", "    const j = rootedVia(pid, r, procRoot);"));
   const { out: hbSelR, seen: hbSeenR } = readsOf(() => HB_OPEN.rootedProcesses(RN, { procRoot: FT, since: SINCE }));
-  ok(envReads(hbSeenR).includes(9102) && hbSelR.some((x) => x.pid === 9102), 'RED CONTROL (hub-boot, the listing before r7706): the stranger born since is OPENED — and selected by the HOME planted in it (it would be signalled)', envReads(hbSeenR));
+  ok(envReads(hbSeenR).includes(9102) && envReads(hbSeenR).includes(9106) && hbSelR.some((x) => x.pid === 9102), 'RED CONTROL (hub-boot, the listing before r7706): the stranger born since and the stranger\'s shell in the root are OPENED — the one is selected by the HOME planted in it (it would be signalled)', envReads(hbSeenR));
   const HB_OLD = await mutant('since-off', patch("    if (!f || f.starttime < since) continue;", "    if (!f) continue;"));
   const { seen: hbSeenO } = readsOf(() => HB_OLD.rootedProcesses(RN, { procRoot: FT, since: SINCE }));
   ok(readsOfPid(hbSeenO, 9101).length > 0, 'RED CONTROL (hub-boot without «born since»): the stranger older than the root is read', readsOfPid(hbSeenO, 9101));
   // scratch.mjs's rooted listing (endRootedProcesses / the late listing), the same laws — it signals nothing here (a pure listing)
   const counted = [], cread = (f, ...a) => { counted.push(String(f)); return fs.readFileSync(f, ...a); };
   const scPick = rootedIdsOf(RN, { procRoot: FT, since: SINCE, read: cread }).map((x) => x.pid).sort().join();
-  ok(readsOfPid(counted, 9101).length === 0 && scPick === '9103,9104,9105,9106', `scratch: the stranger OLDER than the root — nothing of it read but its start; placed: the descendant, its child, the daemon by its name, the one near (its cwd) (${scPick})`, { scPick });
-  ok(JSON.stringify(envReads(counted)) === JSON.stringify([9103, 9104, 9105]), 'scratch: environments opened — the descendant, its child, the daemon; the stranger born since with no lineage NEVER (the reads are counted), the near one placed by its cwd before any environment', envReads(counted));
+  ok(readsOfPid(counted, 9101).length === 0 && scPick === '9103,9104,9105,9106,9107,9108', `scratch: the stranger OLDER than the root — nothing of it read but its start; placed: the descendant, its child, the daemon by its name, the one whose cwd is in the root and the session keeper by its socket argument (scratch's own rule: the folder and the command line place), the wrapper under the keeper by its parent (${scPick})`, { scPick });
+  ok(JSON.stringify(envReads(counted)) === JSON.stringify([9103, 9104, 9105, 9108]), 'scratch: environments opened — the descendant, its child, the daemon, the wrapper under the placed keeper; the stranger born since with no lineage NEVER (the reads are counted); the cwd and argv ones placed before any environment', envReads(counted));
   const counted2 = [], cread2 = (f, ...a) => { counted2.push(String(f)); return fs.readFileSync(f, ...a); };
   const scOld = rootedIdsOf(RN, { procRoot: FT, since: SINCE, read: cread2, narrow: false }).map((x) => x.pid);
   ok(envReads(counted2).includes(9102) && scOld.includes(9102) && scOld.includes(9101), 'RED CONTROL (scratch, the listing before r7706): the stranger born since is OPENED and placed by its planted HOME, and the one older than the root is judged', { env: envReads(counted2), placed: scOld });

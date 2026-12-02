@@ -251,10 +251,18 @@ export function rootedVia(pid, r, procRoot = '/proc') {
   return { via: null, near: null };
 }
 
-/** r7706: is `pid` NEAR the root — its cwd or an argv path in it (the facts the judgement says as «near»)? No environ read. */
+/** r7706: is `pid` NEAR the root — its cwd or an argv path in it (the facts the judgement says as «near»)? → 'cwd' | 'argv' | null.
+ *  No environ read. */
 function nearOf(pid, r, procRoot = '/proc') {
-  try { if (insideRoot(fs.readlinkSync(`${procRoot}/${pid}/cwd`).replace(/ \(deleted\)$/, ''), r)) return true; } catch { /* unreadable */ }
-  try { const toks = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0'); return toks.some((t) => insideRoot(t, r) || (t.includes('=') && insideRoot(t.slice(t.indexOf('=') + 1), r))); } catch { return false; }
+  try { if (insideRoot(fs.readlinkSync(`${procRoot}/${pid}/cwd`).replace(/ \(deleted\)$/, ''), r)) return 'cwd'; } catch { /* unreadable */ }
+  try { const toks = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0'); return toks.some((t) => insideRoot(t, r) || (t.includes('=') && insideRoot(t.slice(t.indexOf('=') + 1), r))) ? 'argv' : null; } catch { return null; }
+}
+/** r7711 (主开发's word): THE SESSION KEEPER of this root — a dtach master (its command dtach) whose arguments name a socket under the
+ *  root's own sockets folder (…/data/sockets/…). Selected by its command and arguments alone, NOTHING else opened: the masters
+ *  re-parent away from the run (no lineage reaches them), and the wrappers and agent programs under one are placed by their parent. */
+function sessionKeeperOf(pid, r, procRoot = '/proc') {
+  let toks = []; try { toks = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean); } catch { return false; }
+  return toks.length > 1 && path.basename(toks[0]) === 'dtach' && toks.slice(1).some((t) => insideRoot(t, r) && /\/data\/sockets\//.test(t));
 }
 /** r7706 (1): THIS RUN's own start, in the stat file's clock, less hub-boot's 2-tick margin — 0 when unreadable. */
 const selfSince = () => { const f = statFields(process.pid); return f ? Math.max(0, f.starttime - 2) : 0; };
@@ -294,11 +302,14 @@ export function rootedProcesses(root, { procRoot = '/proc', self = process.pid, 
   for (const { pid, f } of born) {
     const st0 = f.starttime;
     if (f.state === 'D' || anyThreadStuck(pid, procRoot)) { if (stuck) stuck.push({ pid, starttime: st0 }); continue; }   // an uninterruptible wait: its environ is not read
-    const j = nearOf(pid, r, procRoot) || leadsHere(f.ppid) || daemonNamed(pid, procRoot) ? rootedVia(pid, r, procRoot) : { via: null, near: null };
+    // r7711: the session keeper by its command and arguments (nothing opened); a process of this run's lineage or the daemon by its
+    // name by the environment it was handed; EVERY OTHER near process is said as near and left — its environment never opened
+    const nr = nearOf(pid, r, procRoot);
+    const j = nr && sessionKeeperOf(pid, r, procRoot) ? { via: 'session-socket', near: null } : leadsHere(f.ppid) || daemonNamed(pid, procRoot) ? rootedVia(pid, r, procRoot) : { via: null, near: nr, opened: false };
     if (!j.via && !j.near) continue;
     if (starttimeOf(pid, procRoot) !== st0) continue;   // the judgement read another process than the start time did
     if (j.via) { out.push({ pid, starttime: st0, via: j.via }); chosen.add(pid); }
-    else if (near) near.push({ pid, starttime: st0, near: j.near });
+    else if (near && j.near) near.push({ pid, starttime: st0, near: j.near, opened: j.opened !== false });
   }
   return out;
 }
@@ -364,7 +375,9 @@ export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, 
       // process that took the pid (another start time) and a cwd-only stranger never signalled are still left and said
       if (done.has(`${n.pid}:${n.starttime}`)) continue;
       left.push({ pid: n.pid, why: `its ${n.near} only` });
-      say(`left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${root}, but its environ carries no HOME or daemon root the helper handed out`);
+      say(n.opened === false
+        ? `left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${root}, but it is not this run's (no lineage to it, not its session keeper): its environment was never opened`
+        : `left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${root}, but its environ carries no HOME or daemon root the helper handed out`);
     }
     if (!fresh.length && !stuck.length) break;   // a pass that found a process in an uninterruptible wait looks again
     for (const x of fresh) done.add(`${x.pid}:${x.starttime}`);
