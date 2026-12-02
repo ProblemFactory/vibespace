@@ -5,7 +5,7 @@
 // channel accounts (VIBESPACE_CHANNELS_FAKE=1). The fast twin is scripts/test-may-use.mjs (the doors, the cost, the route).
 //   ① the conversation's card menu has «What it may use…»; it opens Session Properties AT that section (scrolled into view)
 //   ② the section in THE OWNER'S ORDER (sessions, channels first among the resources, browser, vault, keys, exits, windows, the
-//      built-ins last); its Task Group named; an account the group grants ticked and LOCKED, «through Task Group …»
+//      sign-in notice's «Always» (SSH keys — B-1bdf unit 1), the built-ins last); its Task Group named; an account the group grants ticked and LOCKED, «through Task Group …»
 //   ③ the channel tick is the form's own: ticking an account writes THIS conversation's access row (the same PUT the New
 //      Session form writes — read back from the hub), unticking takes it back
 //   ④ LIVE: a grant changed elsewhere (every agent given a third account, through the API) redraws the section — no reopen
@@ -129,7 +129,7 @@ const SHAPE = `(() => { const s = document.querySelector(${JSON.stringify(SEC)})
 const sizeTo = async (W) => { const id = await evalJs(`(() => { for (const [id, w] of app.wm.windows) if (w._sessionPropsKey) return id; return null; })()`); await evalJs(`(() => { const w = app.wm.windows.get(${JSON.stringify(id)}); w.element.style.width = '${W}px'; return true; })()`); return until(`(() => { const m = ${SHAPE}; return !!m && (m.w < 400 ? m.acc && !m.cards : m.cards && !m.acc) ? m : null; })()`, 5000); };
 const wide = await sizeTo(900);
 const order = await evalJs(`[...document.querySelectorAll(${JSON.stringify(SEC + ' .ns-card[data-card="vibespace"] > [data-row], ' + SEC + ' .ns-card[data-card="vibespace"] > [data-fact], ' + SEC + ' .ns-builtin')})].map((e) => e.classList.contains('ns-builtin') ? 'builtins' : (e.dataset.row || e.dataset.fact))`);
-check('the kinds in THE OWNER\'S ORDER: sessions, channels, browser, vault, keys, exits, windows — the built-ins last (read on the cards, the window 900 px)', !!wide && wide.cards && JSON.stringify(order) === JSON.stringify(['sessions', 'chan', 'bprof', 'vault', 'keys', 'exits', 'windows', 'builtins']), { order, shape: wide });
+check('the kinds in THE OWNER\'S ORDER: sessions, channels, browser, vault, keys, exits, windows, the sign-in notice\'s «Always» (SSH keys) — the built-ins last (read on the cards, the window 900 px)', !!wide && wide.cards && JSON.stringify(order) === JSON.stringify(['sessions', 'chan', 'bprof', 'vault', 'keys', 'exits', 'windows', 'signin', 'builtins']), { order, shape: wide });
 await sizeTo(440);
 const g1row = await until(`(() => { const r = document.querySelector(${JSON.stringify(SEC + ' .ns-acc.granted[data-acc-row="' + A1.id + '"]')}); if (!r) return null; const i = r.querySelector('input'); return { checked: i && i.checked, disabled: i && i.disabled, text: r.textContent }; })()`, 15000);
 check(`«${A1.label}»: ticked and locked, «through Task Group …» naming the group, can send`, g1row && g1row.checked && g1row.disabled && g1row.text.includes('Through Task Group') && g1row.text.includes(TITLE) && g1row.text.includes('can send'), g1row);
