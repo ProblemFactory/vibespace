@@ -47,7 +47,9 @@ if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && ali
 const tabNew = a === 'tab' && b === 'new';
 const winNew = a === 'window' && b === 'new'; // row B-1202: a new window's tab (0.38.2's answer below: a tab label, no targetId)
 if (a === 'open' || tabNew || winNew) {
-  const url = tabNew || winNew ? argv[2] : b;
+  // row B-1202 (r7964, box row 2308): 0.38.2's `window new` opens a BLANK window and no address there — a suite asks the other answer
+  // (a driver that loads it) by the state file «window-new-loads»
+  const url = tabNew ? argv[2] : winNew ? (fs.existsSync(path.join(st, 'window-new-loads')) ? (argv[2] || 'about:blank') : 'about:blank') : b;
   let s = read();
   if (!(s && alive(s.pid))) {
     if (fs.existsSync(path.join(st, prefix.exe ? 'fail-cloak' : 'fail-plain'))) { process.stderr.write('fake: the browser did not start\\n'); process.exit(1); }

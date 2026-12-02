@@ -168,6 +168,20 @@ const UNRESPONSIVE_MS = 8000;
 /** row B-1202 (主开发 r7650 (5)): THE ADDRESS BESIDE A PICTURE IS THAT PICTURE's TAB's — PURE. While a person watches another tab, the
  *  watched tab's own address (off the stream's tabs record); with none known yet, the agent's, `marked` as the agent's (never shown
  *  bare under another tab's picture). With no watch, the agent's address as it always was. → {url, marked} */
+/** row B-1202 law 7 (主开发 r7963 / r7964, box row 2308): THE ADDRESS BESIDE A PICTURE FOLLOWS THE TAB THE PICTURE IS OF, at a navigation
+ *  AND at a change of the active tab; a tab with no page yet shows what the browser itself says its address is, never another tab's.
+ *  A conversation's view moved its address only on the stream's navigation record (or when it had none): the agent's switch to a new
+ *  window's blank tab left the old tab's address beside the blank picture. PURE, at each tabs record: (the tab named active before,
+ *  the record, the address held) → {active, url}: ANOTHER active tab ⇒ its own address as the record says it (empty when it says none);
+ *  the same tab ⇒ the address held (a navigation's own record keeps its word), filled from the record only when empty. */
+function activeAddressStep({ prevActive = null, tabs = [], url = '' } = {}) {
+  const act = Array.isArray(tabs) ? tabs.find((x) => x && x.active) : null;
+  const id = act && act.targetId ? String(act.targetId).toUpperCase() : null;
+  const own = act && typeof act.url === 'string' ? act.url : '';
+  if (!id) return { active: prevActive || null, url: String(url || '') };
+  if (id !== String(prevActive || '').toUpperCase()) return { active: id, url: own };
+  return { active: id, url: url ? String(url) : own };
+}
 function shownAddress({ watch = null, tabs = [], agentUrl = '' } = {}) {
   if (!watch || !watch.targetId) return { url: String(agentUrl || ''), marked: false };
   const id = String(watch.targetId).toUpperCase();
@@ -546,6 +560,7 @@ const CREATE_SITE_RE = /Target\.createTarget'|['"]tab['"], ?['"]new['"]|window\.
 
 module.exports = {
   CAPTURE_FRAME_MS, CAPTURE_CLAIM_MAX_MS, // B-4de8 (主开发 r7762): a capture's claim on one frame, bounded
+  activeAddressStep, // row B-1202 law 7 (r7964): the address follows the active tab
   WINDOWS_PROOF, ownWindowParams, windowCreateParams, instanceOf, hasOwnWindow, windowMates,
   TAB_LABELS_MAX, withTabLabel, labelTargetOf, withLabelsOnRows,
   stuckPolledVerdict, broughtFrontVerdict, ownPictureVerdict, WATCH_FIRST_FRAME_MS, WATCH_POLL_MS, watchModeVerdict, watchFrameVerdict /* r7593 */, shownAddress /* row B-1202 */, TAB_CLICK_ACTS, tabClickVerdict, currentTabFront /* r4412 */, BACKGROUND_SILENCE_MS, UNRESPONSIVE_MS,

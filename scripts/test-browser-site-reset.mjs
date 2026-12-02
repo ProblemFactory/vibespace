@@ -655,8 +655,14 @@ try {
         s1.done();
         const oW = fake.opens().slice(o0W), handed = agentTabSeen.slice(a0W);
         ok(rb.code === 0 && oW.length === 1 && oW[0].verb === 'window new' && s1.seen.noted.length === 1 && s1.seen.noted[0] === oW[0].targetId && s1.seen.binds.length === 1 && s1.seen.binds[0].id === oW[0].targetId && s1.seen.binds[0].bk === sB._browserKey
-          && handed.length === 1 && handed[0].targetId === oW[0].targetId && handed[0].browserKey === sB._browserKey,
-          'row B-1202: `window new --json` (the driver answers a tab label only, as 0.38.2 does) — the CLI reads the active tab back; the audit records THAT tab as the conversation\'s (the vault fill\'s aim), binds it to B, and HANDS it to the live view\'s bridge (r7948: the route\'s own hand)', { rb: rb.code, err: rb.err.slice(0, 300), out: rb.out.slice(0, 200), oW, seen: s1.seen, handed });
+          && handed.length === 1 && handed[0].targetId === oW[0].targetId && handed[0].browserKey === sB._browserKey
+          && rb.err.includes("note: a new blank window is open and is this session's tab now; the address was not opened: run `vibespace-browser open https://app.bank.test/b-win` [window_new_blank]"),
+          'row B-1202: `window new --json` (the driver answers a tab label only and opens a BLANK window, as 0.38.2 does) — the CLI reads the active tab back; the audit records THAT tab as the conversation\'s (the vault fill\'s aim), binds it to B, and HANDS it to the live view\'s bridge (r7948: the route\'s own hand); the reply tells the agent the address was not opened (r7964)', { rb: rb.code, err: rb.err.slice(0, 300), out: rb.out.slice(0, 200), oW, seen: s1.seen, handed });
+        // r7964, THE OTHER ANSWER: a driver that DOES load the address in the new window — the read-back shows it, nothing is added to the reply
+        fs.writeFileSync(path.join(AB, 'window-new-loads'), '');
+        const rbL = await cli(sB, ['window', 'new', 'https://app.bank.test/b-win-loads', '--json'], { bin: binU });
+        fs.rmSync(path.join(AB, 'window-new-loads'), { force: true });
+        ok(rbL.code === 0 && !rbL.err.includes('[window_new_blank]'), 'row B-1202 (r7964): `window new` whose read-back shows the address LOADED — nothing is added to the reply (judged by the read-back, never assumed of the driver)', { code: rbL.code, err: rbL.err.slice(0, 300) });
         // ITS RED: the release's JSON road (the answer's targetId, else nothing) — `window new`'s tab is never reported: nothing recorded, nothing bound
         const JSON_ROAD = "  if (wantsJson) { const tid = lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)); if (tid) return Promise.resolve({ targetId: tid, via: 'json' }); }\n";
         const binW = MUT.write('data/bin/vibespace-browser', editAnchor(editAnchor(cliSrcU, "const tabFenced = r.kind === 'attachment' && !r.mediated;", 'const tabFenced = false;', 'data/bin/vibespace-browser'), JSON_ROAD, "  if (wantsJson) return Promise.resolve(lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)) ? { targetId: lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)), via: 'json' } : null);\n", 'data/bin/vibespace-browser'), 'b1202-json-no-readback', { esm: false });

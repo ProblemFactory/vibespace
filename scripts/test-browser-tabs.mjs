@@ -1430,6 +1430,28 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
     && gateOf(lw.includes("        if (st.watch) renderUrl(); // row B-1202 (5): a watched tab's address comes off this record\n"))
     && verdictOf(lw.includes("renderTabRow(); renderWatchLine(); renderUrl(); // row B-1202 (5)")),
     '③e PIN (the page): the address line, its open button and the folded menu read shownAddress — the line and the folded menu\'s row with the same «The agent\'s tab: …» mark (r7948); it is redrawn when a watch starts or moves and when the tabs record lands');
+  // r7964 (box row 2308): THE ADDRESS BESIDE A PICTURE FOLLOWS THE TAB THE PICTURE IS OF, at a navigation AND at a change of the active
+  // tab; a tab with no page yet shows what the browser itself says its address is, never another tab's — PURE activeAddressStep
+  const addrSteps = (W) => {
+    const t1 = [{ targetId: A1, url: 'http://x.test/form', active: true }, { targetId: A2, url: 'about:blank', active: false }];
+    const t2 = [{ targetId: A1, url: 'http://x.test/form', active: false }, { targetId: A2, url: 'about:blank', active: true }];
+    const s0 = W.activeAddressStep({ prevActive: null, tabs: t1, url: '' });
+    const s1 = W.activeAddressStep({ prevActive: s0.active, tabs: t1, url: 'http://x.test/form#2' });
+    const s2 = W.activeAddressStep({ prevActive: s1.active, tabs: t2, url: 'http://x.test/form#2' });
+    const s3 = W.activeAddressStep({ prevActive: A1, tabs: [{ targetId: A2, url: '', active: true }], url: 'http://x.test/form' });
+    const s4 = W.activeAddressStep({ prevActive: A1, tabs: [], url: 'http://x.test/form' });
+    return { s0, s1, s2, s3, s4 };
+  };
+  const as0 = addrSteps(WINx);
+  ok(as0.s0.url === 'http://x.test/form' && as0.s1.url === 'http://x.test/form#2' && as0.s2.active === A2 && as0.s2.url === 'about:blank' && as0.s3.url === '' && as0.s4.url === 'http://x.test/form',
+    '③e PURE activeAddressStep (r7964): the first record fills the address; the same tab keeps a navigation\'s word; a switch to the new window\'s blank tab carries ITS address (about:blank); a tab whose address the browser has not said shows none, never the old tab\'s; no active row ⇒ as held', as0);
+  const WSRC = fs.readFileSync(path.join(REPO, 'src/browser-windows.js'), 'utf8');
+  const ADDR_SWITCH = "  if (id !== String(prevActive || '').toUpperCase()) return { active: id, url: own };\n";
+  const Wnoswitch = M.load('src/browser-windows.js', editAnchor(WSRC, ADDR_SWITCH, '', 'src/browser-windows.js'), 'b1202-address-no-switch');
+  const asR = addrSteps(Wnoswitch);
+  ok(asR.s2.url === 'http://x.test/form#2' && asR.s3.url === 'http://x.test/form', `③e RED (the release's rule: a conversation's address moved only by a navigation, or when empty): the agent's switch to the blank tab keeps the OLD tab's address beside the blank picture («${asR.s2.url}») — box row 2308's line`, asR);
+  ok(gateOf(lw.includes("import { activeAddressStep } from '../browser-windows.js';")) && verdictOf(lw.includes("const ax = activeAddressStep({ prevActive: st.activeSeen || null, tabs: st.tabs, url: st.url }); st.activeSeen = ax.active; if (ax.url !== st.url) { st.url = ax.url; renderUrl(); }")),
+    '③e PIN (r7964): the page\'s tabs record reads activeAddressStep for the agent\'s address (a conversation\'s view too, not only the person\'s own window)');
   { // r7948: THE WIRE from the route to the bridge (the route's own hand is test-browser-site-reset's spy) and THE SIDE READS' ids
     const wiring = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
     const routes = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');

@@ -349,7 +349,7 @@ function runBinQuiet(bin, args, { env, cwd, ms = 10000 }) {
 function tabNewAck(outText, { bin, env, cwd, wantsJson }) {
   const idOf = (x) => (typeof x === 'string' && /^[0-9A-Za-z_-]{4,64}$/.test(x) ? x : null);
   const lastJson = (text, pick) => { for (const line of String(text || '').split('\n').reverse()) { const l = line.trim(); if (!l.startsWith('{')) continue; try { const v = pick(JSON.parse(l)); if (v) return v; } catch { /* not the result line */ } } return null; };
-  if (wantsJson) { const tid = lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)); if (tid) return Promise.resolve({ targetId: tid, via: 'json' }); }
+  if (wantsJson) { const hit = lastJson(outText, (j) => (j && j.data && idOf(j.data.targetId) ? { targetId: idOf(j.data.targetId), url: typeof j.data.url === 'string' ? j.data.url : null } : null)); if (hit) return Promise.resolve({ ...hit, via: 'json' }); }
   // row B-1202 (主开发 r7715, the window measure): `window new --json` answers a tab LABEL only (0.38.2: data.tabId, no targetId) —
   // its tab is the driver's ACTIVE tab (measured: the next command reads it), so it is read back as the text form reads it
   return new Promise((resolve) => {
@@ -358,7 +358,9 @@ function tabNewAck(outText, { bin, env, cwd, wantsJson }) {
     const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { /* ended */ } resolve(null); }, 3000);
     c.stdout.on('data', (d) => { out += d; });
     c.on('error', () => { clearTimeout(t); resolve(null); });
-    c.on('exit', () => { clearTimeout(t); const id = lastJson(out, (j) => { const tabs = j && j.data && Array.isArray(j.data.tabs) ? j.data.tabs : null; const act = tabs ? tabs.find((x) => x && x.active) : null; return idOf(act && act.targetId); }); resolve(id ? { targetId: id, via: 'list' } : null); });
+    // row B-1202 (r7964): the read-back's tab with ITS address (the reply below judges by it); read at 'close' — every byte of the
+    // child's answer is in by then ('exit' can come before its output is read, the Node docs' own word)
+    c.on('close', () => { clearTimeout(t); const hit = lastJson(out, (j) => { const tabs = j && j.data && Array.isArray(j.data.tabs) ? j.data.tabs : null; const act = tabs ? tabs.find((x) => x && x.active) : null; return idOf(act && act.targetId) ? { targetId: idOf(act.targetId), url: typeof act.url === 'string' ? act.url : null } : null; }); resolve(hit ? { ...hit, via: 'list' } : null); });
   });
 }
 function printRefusal(r) {
@@ -1360,6 +1362,10 @@ async function runPage(c) {
     const outShown = strip ? DS.stripDaemonDialogLines(outText) : outText, errShown = strip ? DS.stripDaemonDialogLines(errText) : errText;
     if (!(open && wantsJson)) process.stdout.write(outShown); // --json with a dialog: the ONE JSON object on stdout is ours
     process.stderr.write(errShown);
+    // row B-1202 (主开发 r7964): THE AGENT IS TOLD WHAT HAPPENED — a `window new` given an address whose read-back tab is still the blank
+    // page (this driver opens a blank window and opens no address there): one line, by that fact. Where the read-back shows the address
+    // loaded, or says nothing of an address, nothing is added
+    if (isWindowNew && code === 0 && tabAck && words[2] && String(tabAck.url || '') === 'about:blank' && !/^about:blank$/i.test(String(words[2]))) console.error(`note: a new blank window is open and is this session's tab now; the address was not opened: run \`vibespace-browser open ${words[2]}\` [window_new_blank]`);
     // lane browser-viewport-answer (B-6dae ①): the agent's own set answers with the page's RESULTING size, read after it
     if (vpSet && code === 0 && !open && au && !au._failed && au.viewport && au.viewport.line) (wantsJson ? console.error : console.log)(au.viewport.line);
     if (navVerb) { const h = navHint(tail); if (h) console.error(h); }

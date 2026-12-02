@@ -2298,19 +2298,32 @@ await (async () => {
           await q('L.send({ type: "handback" }); return true;');
           await untilQ(q, 'return L.state().mode !== "takeover"');
           await shot13('en-b1202-1-before-window-new');
+          const onNew = () => q("const r = ((L.state().tabRow || {}).rows || []).find((x) => x.active); const u = (L.el().querySelector('.browser-live-url') || {}).textContent || ''; return { active: r ? r.title : null, id: r ? String(r.targetId || '').toUpperCase() : null, url: u, mode: L.state().mode };");
+          const before13 = await onNew();
+          // r7963 / r7964 (box row 2308): on this driver `window new` opens a new window whose ONE tab is BLANK and the driver's active tab
+          // (the measure's fact, there headless); an address handed to it is never opened. The agent is TOLD so by its reply (the read-back),
+          // and its own NEXT command opens the page — which must land in the new window's tab (law 1, proved here on the X display)
           const wn = await vb(['window', 'new', `http://127.0.0.1:${CP}/grid?n=hlw`]);
-          await until(() => vps.has('hlw'), 20000, 100);
-          const onNew = () => q("const r = ((L.state().tabRow || {}).rows || []).find((x) => x.active); const u = (L.el().querySelector('.browser-live-url') || {}).textContent || ''; return { active: r ? r.title : null, url: u, mode: L.state().mode };");
-          let seen13 = null; const t13 = Date.now();
-          while (Date.now() - t13 < 20000) { seen13 = await onNew(); if (seen13 && seen13.active === 'grid hlw' && /n=hlw/.test(seen13.url)) break; await sleep(250); }
-          await shot13('en-b1202-2-the-view-on-the-new-windows-tab');
-          ok(gateOf(wn.ok) && vps.has('hlw') && !!seen13 && seen13.active === 'grid hlw' && /n=hlw/.test(seen13.url),
-            `⑬ the agent's \`window new\`: the live view comes to the NEW window's tab (active chip «${seen13 && seen13.active}», address ${seen13 && seen13.url}) — never its first tab`, JSON.stringify({ wn: wn.ok ? 'ok' : String(wn.stderr || wn.stdout || '').slice(0, 300), seen13 }));
-          await q('L.send({ type: "takeover" }); return true;');
-          await untilQ(q, 'return L.state().mode === "takeover" && L.state().mine');
-          const c13 = await clickOnce({ dsf: 1, scale: 1, win: [1400, 800], n: 'hlw' });
-          await shot13('en-b1202-3-take-over-on-the-agents-tab');
-          ok(!c13.lost && c13.off <= 2, `⑬ Take over drives THAT tab: a click on grid cell (10,5) lands in the new window's page (${c13.lost ? 'LOST' : `(${c13.x},${c13.y}) off ${c13.off.toFixed(1)}`})`, JSON.stringify(c13));
+          const wnNote = (String(wn.stderr || '').split('\n').find((l) => l.includes('[window_new_blank]')) || '').trim();
+          console.log(`  · ⑬ the reply to \`window new <address>\`: ${wnNote ? '«' + wnNote + '»' : 'no line added (the read-back showed the address loaded, or said none)'}`);
+          let blank13 = null; { const t0 = Date.now(); while (Date.now() - t0 < 20000) { blank13 = await onNew(); if (blank13 && blank13.id && before13 && blank13.id !== before13.id && (blank13.url === 'about:blank' || blank13.url === '')) break; await sleep(250); } }
+          await shot13('en-b1202-2-the-new-windows-blank-tab');
+          ok(gateOf(wn.ok) && !!blank13 && !!before13 && !!blank13.id && blank13.id !== before13.id && (blank13.url === 'about:blank' || blank13.url === ''),
+            `⑬ the agent's \`window new\`: the live view comes to the NEW window's tab, and the address beside its picture is THAT tab's own (${JSON.stringify(blank13 && blank13.url)}) — never the first tab's (${before13 && before13.url}) (r7964: law 7 at a change of the active tab)`, JSON.stringify({ wn: wn.ok ? 'ok' : String(wn.stderr || wn.stdout || '').slice(0, 300), before13, blank13, wnNote }));
+          const op13 = await vb(['open', `http://127.0.0.1:${CP}/grid?n=hlw`]);
+          const hlw = await until(() => vps.has('hlw'), 20000, 100);
+          let seen13 = null; { const t0 = Date.now(); while (Date.now() - t0 < 20000) { seen13 = await onNew(); if (seen13 && seen13.active === 'grid hlw' && /n=hlw/.test(seen13.url)) break; await sleep(250); } }
+          await shot13('en-b1202-3-the-view-on-the-new-windows-page');
+          const landed13 = !!(seen13 && blank13 && seen13.id === blank13.id);
+          ok(gateOf(op13.ok) && hlw === true && !!seen13 && seen13.active === 'grid hlw' && /n=hlw/.test(seen13.url) && landed13,
+            `⑬ the agent's NEXT command (its own \`open\`) lands IN the new window's tab — the page reported from that tab (${seen13 && seen13.id ? seen13.id.slice(0, 8) : '?'} = the new window's ${blank13 && blank13.id ? blank13.id.slice(0, 8) : '?'}), the view on it (active chip «${seen13 && seen13.active}», address ${seen13 && seen13.url})`, JSON.stringify({ op: op13.ok ? 'ok' : String(op13.stderr || op13.stdout || '').slice(0, 300), hlw, seen13, blank13 }));
+          if (hlw === true && landed13) {
+            await q('L.send({ type: "takeover" }); return true;');
+            await untilQ(q, 'return L.state().mode === "takeover" && L.state().mine');
+            const c13 = await clickOnce({ dsf: 1, scale: 1, win: [1400, 800], n: 'hlw' });
+            await shot13('en-b1202-4-take-over-on-the-agents-tab');
+            ok(!c13.lost && c13.off <= 2, `⑬ Take over drives THAT tab: a click on grid cell (10,5) lands in the new window's page (${c13.lost ? 'LOST' : `(${c13.x},${c13.y}) off ${c13.off.toFixed(1)}`})`, JSON.stringify(c13));
+          } else ok(false, '⑬ Take over drives THAT tab: NOT JUDGED — the agent\'s page never stood in the new window\'s tab (the line above)', JSON.stringify({ hlw, landed13 }));
           // the same view in CHINESE (a page's language is its own: a reload), then English again for the rest of the suite
           await q('L.send({ type: "handback" }); return true;');
           await untilQ(q, 'return L.state().mode !== "takeover"');
@@ -2330,7 +2343,7 @@ await (async () => {
           };
           const followAgain13 = () => q("const a = ((L.state().tabRow || {}).rows || []).find((x) => x.active); const c = a ? [...L.el().querySelectorAll('.browser-live-tabchip')].find((x) => String(x.dataset.target || '') === String(a.targetId)) : null; if (c) c.click(); return !!c;");
           const w13 = await watchOther13();
-          await shot13('en-b1202-4-a-watched-tabs-own-address');
+          await shot13('en-b1202-5-a-watched-tabs-own-address');
           ok(!!other13 && !!w13 && w13.pressed === true && w13.watch === w13.id && w13.url.includes(w13.want) && !/n=hlw/.test(w13.url),
             `⑬ r7650 (5): the person watches ANOTHER tab (its chip): the address beside the picture is THAT tab's own (${w13 && w13.url}), never the agent's`, JSON.stringify({ other13, w13 }));
           await followAgain13();
