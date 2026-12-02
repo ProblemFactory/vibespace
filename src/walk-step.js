@@ -250,6 +250,7 @@ function walkNext(s0, ev, ctx = {}) {
     if (!hold && s.phase !== 'running') setRunning(s);
     if (l.exhausted) { delete s.convs[c]; return out(s, { kind: 'writeEnd', convId: c, code: null, words: null, afterCall: true, at: s.at, n: s.step.n }, true); }
     const moved = appended > 0 && !!ol && (!oldest || num(ol.at) < num(oldest.at) || (num(ol.at) === num(oldest.at) && String(ol.vendorId) < String(oldest.vendorId)));
+    if (moved && s.convs[c]) { s.convs[c].still = 0; tidy(s, c); }   // r7507: a page that moved ends a run of empty pages — «in a row», as U1
     if (moved) return out(s, { kind: 'later', ms: hold ? num(s.until) - t : gap }, true);
     const cv = convEntry(s, c); if (!cv) return over(s);
     cv.still += 1;

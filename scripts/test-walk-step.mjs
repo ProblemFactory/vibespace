@@ -198,6 +198,13 @@ console.log('⑤ THE LADDERS: two still pages, three unread heads, three expired
   let s = stateOf('running'); let r;
   r = S.walkNext(s, EVENTS['page(still)'], ctx()); r = S.walkNext(r.state, EVENTS['page(still)'], ctx());
   ok(r.effect.kind === 'writeEnd' && r.effect.code === 'no-progress', `two pages that land nothing older: the conversation ends by «${r.effect.code}»`, r.effect);
+  // r7507 (lane lg-providers' find at the lined tip): «in a row» — a page that MOVED zeroes the count, as U1 did (walkStill.delete)
+  const sms = (W) => { let x = W.walkNext(stateOf('running'), EVENTS['page(still)'], ctx()); x = W.walkNext(x.state, EVENTS['page(moved)'], ctx()); const mid = x.state.convs.c1 || null; x = W.walkNext(x.state, EVENTS['page(still)'], ctx()); return { mid, r: x }; };
+  const g = sms(S);
+  ok(g.mid === null && g.r.effect.kind === 'later' && g.r.state.convs.c1 && g.r.state.convs.c1.still === 1, `still, moved, still: the conversation goes on (after the moved page no count is kept; after the next empty one, still ${g.r.state.convs.c1 && g.r.state.convs.c1.still})`, { mid: g.mid, effect: g.r.effect });
+  const MSM = MUTE.load('src/walk-step.js', anchored(SRC, "    if (moved && s.convs[c]) { s.convs[c].still = 0; tidy(s, c); }   // r7507: a page that moved ends a run of empty pages — «in a row», as U1\n", '', 'a moved page keeps the still count'), 'still-kept');
+  const gm = sms(MSM);
+  ok(gm.r.effect.kind === 'writeEnd' && gm.r.effect.code === 'no-progress', `RED CONTROL: a copy whose moved page keeps the count ends the conversation by «${gm.r.effect.code}» at the second empty page with a good one between — the leg above would go red`, gm.r.effect);
   s = stateOf('running'); for (let i = 0; i < 3; i++) { r = S.walkNext(s, { ...EVENTS['head(unread)'] }, ctx()); s = r.state; s.phase = 'running'; s.step = { convId: 'c1', n: 5 }; }
   ok(r.effect.kind === 'writeEnd' && r.effect.code === 'log-unread' && !r.effect.afterCall, `three unread head reads: the conversation ends by «${r.effect.code}», nothing asked`, r.effect);
   const nr = S.walkNext(stateOf('running'), { type: 'head', ...A, answer: { unread: 'head-not-record' } }, ctx());
