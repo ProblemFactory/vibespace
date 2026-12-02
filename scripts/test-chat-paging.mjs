@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, stillPresser } from './scratch.mjs';
 import { writeHugeTranscript } from './huge-transcript-fixture.mjs';
 import { judgeGesture, formatGesture, SNAP_SOURCE, RING_SINCE_SOURCE, WHEEL_POINT_SOURCE, JUMP_SLACK_VIEWPORTS, DELIVERY_MIN_FRACTION, PAGE_UP_BAND_PX, historyAbove } from './paging-gesture-rules.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
@@ -1110,7 +1110,9 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
   const until = async (sid, pred, ms, what) => { const end = Date.now() + ms; let s = null; while (Date.now() < end) { try { s = await evaljs(STATE(sid)); } catch { s = null; } if (s && pred(s)) return s; await sleep(300); } return markTimedOut(s, ms, what); };
   // a person's wheel: one real notch up over the list, then the state read — until the fact comes
   const wheelUntil = async (sid, pred, ms, what) => { const end = Date.now() + ms; let s = null, notches = 0; while (Date.now() < end) { try { s = await evaljs(STATE(sid)); } catch { s = null; } if (s && pred(s)) return { ...s, notches }; if (s && s.pt) { await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s.pt.x, y: s.pt.y }); await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: s.pt.x, y: s.pt.y, deltaX: 0, deltaY: -800 }); notches++; } await sleep(250); } return markTimedOut(s, ms, what); };
-  const press = async (at) => { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 }); };
+  // a person's press on a view's Retry, through THE still door (test-still-press: it lands only on a target that stands still)
+  const SP = stillPresser({ evalJs: evaljs, cdp });
+  const RETRY_OF = (sid) => `JS:(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; const st = v && v._historyStatus && v._historyStatus.isConnected ? v._historyStatus : null; return st ? [...st.querySelectorAll('span')].find((x) => x.style.cursor === 'pointer') || null : null; })()`;
   // the view IN FRONT: the phone's home page hidden (it boots over a window on a phone width), the window revealed; on a desktop it
   // fills the workspace (the suite's own staging, OPEN_HUGE's)
   const FRONT = (sid, desk) => `(() => {
@@ -1168,7 +1170,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       await shoot(SIDA, `${lang === 'en' ? 1 : 3}-older-page-failed-${lang}-1280.png`);
       fs.chmodSync(FA, 0o600);   // the plant lifted
       if (lang === 'en') {
-        if (f && f.row && f.row.at) await press(f.row.at);
+        await SP(RETRY_OF(SIDA));
         const g = await until(SIDA, (x) => x.gapCards > 0 && !(x.row && x.row.kind === 'error'), 60000, '§4i (a) en: the older page after Retry');
         check(`§4i (a) en: the transcript readable again, a press on Retry LANDS the older page (${g && g.gapCards} older cards) and the row is gone`, !!g && g.gapCards > 0 && !(g.row && g.row.kind === 'error'), sayRow(g));
         await shoot(SIDA, '2-older-page-retried-en-1280.png');
@@ -1195,7 +1197,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       await shoot(SIDB, `${no}-probe-failed-${lang}-${width}.png`);
       if (no === '7') {
         fs.chmodSync(FB, 0o600);   // the plant lifted
-        if (f && f.row && f.row.at) await press(f.row.at);
+        await SP(RETRY_OF(SIDB));
         const g = await until(SIDB, (x) => x.armed && !x.probeFailed, 60000, '§4i (b): the probe after Retry');
         check('§4i (b) zh 390: the transcript readable again, a press on Retry probes again and it ANSWERS (a gap, its sentinel installed) — the cause cleared', !!g && g.armed && !g.probeFailed, sayRow(g));
         await shoot(SIDB, '8-probe-retried-zh-390.png');

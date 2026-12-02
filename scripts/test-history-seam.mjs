@@ -58,7 +58,7 @@ const message = (mid, n = 4, { tools = true } = {}) => {
   }
   return [...lines, ...tus.map(resultRec)];
 };
-const conversation = (turns, n = 4) => { const out = []; for (let i = 0; i < turns; i++) out.push(userRec(i), ...message(`msg_${i}`, n)); return out; };
+const conversation = (turns, n = 4, tag = '') => { const out = []; for (let i = 0; i < turns; i++) out.push(userRec(i), ...message(`msg_${tag}${i}`, n)); return out; };
 let fN = 0;
 const writeT = (recs) => { const fp = path.join(ROOT, `t${++fN}.jsonl`); fs.writeFileSync(fp, recs.map((r) => JSON.stringify(r)).join('\n') + '\n'); return fp; };
 const append = (fp, recs) => fs.appendFileSync(fp, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -214,7 +214,7 @@ console.log('§5 the placeholder: a prompt keyed by hash live is never re-read a
 
 console.log('§6 the exit: a message longer than a slab');
 {
-  const fp = writeT([...conversation(5), userRec('big'), ...message('msg_huge', 120), ...conversation(5)]);
+  const fp = writeT([...conversation(5), userRec('big'), ...message('msg_huge', 120), ...conversation(5, 4, 'after_')]);   // its own message ids (the fixture's first form repeated msg_0..msg_4 after the message: the whole conversion merged them)
   const total = fileRecs(fp).length;
   const slabs = await slabsDown(svc, fp, total, 20);
   const ids = slabs.flatMap((s) => idsOf(s.messages));
@@ -223,7 +223,7 @@ console.log('§6 the exit: a message longer than a slab');
   const all = JSON.stringify(slabs.map((x) => x.messages));
   const lost = [];
   for (let k = 0; k < 119; k += 2) if (!all.includes(`thinking msg_huge/${k} `)) lost.push(k);
-  ok(cut.length > 0 && ids.length === new Set(ids).size && lost.length === 0, `slabs of 20 lines over a 120-line message: ${cut.length} said \`runCut\`; no id twice (${ids.length} cards, the whole conversion ${whole.length}); none of its 60 thinking blocks dropped (${lost.length})`);
+  ok(cut.length > 0 && ids.length === new Set(ids).size && lost.length === 0, `slabs of 20 lines over a 120-line message: ${cut.length} said \`runCut\`; no id twice (${ids.length} cards, the whole conversion ${whole.length}); none of its 60 thinking blocks dropped (${lost.length})`, { twice: ids.filter((x, i) => ids.indexOf(x) !== i).slice(0, 10) });
   ok(cut.every((s) => s.messages.filter((m) => /:m:msg_huge/.test(m.id)).every((m) => /@L\d+/.test(m.id))), 'the exit\'s cards of that message take the piece\'s first line in their id (`@L<line>`) — they collide with nothing');
 }
 
@@ -260,7 +260,7 @@ console.log('§8 the landing and the page');
   ok(/\n    if \(this\._canPaginate\) this\._initGapMinimap\(\);\n/.test(cv) && !/this\._total > 50 && this\._canPaginate\) this\._initGapMinimap\(\)/.test(cv), 'the probe runs for every conversation that can paginate (the release: past 50 cards only)');
   ok(/this\._gapProbeFailed = r\.ok \? null : \{ code: r\.code \|\| null \};/.test(cv) && /if \(this\._gapProbeFailed\) \{ this\._showHistoryStatus\(this\._probeFailedWords\(this\._gapProbeFailed\.code\)/.test(cv), 'a failed probe latches its cause; the top then draws the retry row, never «No earlier messages»');
   const words = [...read('src/lib/history-causes.js').matchAll(/t\('((?:[^'\\]|\\.)*)'\)/g)].map((x) => x[1].replace(/\\'/g, "'"));
-  const dict = (f) => { const t = read(f); const out = new Map(); for (const x of t.matchAll(/^ {2}("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),$/gm)) out.set(JSON.parse(x[1]), JSON.parse(x[2])); return out; };
+  const dict = (f) => { const t = read(f); const out = new Map(); for (const x of t.matchAll(/^ {2}("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),$/gm)) out.set(JSON.parse(x[1].replace(/\\'/g, "'")), JSON.parse(x[2].replace(/\\'/g, "'"))); return out; };
   const ZH = dict('src/lib/i18n-zh.js'), JA = dict('src/lib/i18n-ja.js');
   ok(words.length === 9 && words.every((w) => ZH.has(w) && JA.has(w)) && words.every((w) => !/\{/.test(w)), `every cause sentence (${words.length}) is whole in en, zh and ja, with no slot a raw error could fill`, words.filter((w) => !ZH.has(w) || !JA.has(w)).join(' | '));
 }

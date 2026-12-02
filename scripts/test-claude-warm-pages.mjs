@@ -298,6 +298,7 @@ try {
       taskState: { sources: FAM, line: true, drive: (c) => c.svc.taskState(c.ref()) },
       gapInfo: { sources: FAM, line: false, drive: (c) => c.svc.gapInfo(c.ref()) },
       gapSlab: { sources: FAM, line: false, drive: (c) => c.svc.gapSlab(c.ref(), c.fp(), 0, 4) },
+      gapSlabAt: { sources: FAM, line: false, drive: (c) => c.svc.gapSlabAt(c.ref(), c.fp(), 0, 4) },   // E1: the route's slab (the run rule, the causes)
       searchFull: { sources: FAM, line: false, drive: (c) => c.svc.searchFull(c.ref(), c.fp(), Q) },
       searchFullStream: { sources: FAM, line: false, drive: (c) => c.svc.searchFullStream(c.ref(), c.fp(), Q, () => { }, {}) },
       fullTurnmap: { sources: FAM, line: false, drive: (c) => c.svc.fullTurnmap(c.ref(), c.fp()) },
@@ -310,17 +311,20 @@ try {
         const c = conv(TSm, backend, source); CUR = c;
         // E1 (主开发 r7081 (b)): a door of the seek family answers a paired machine that did not answer with a NAMED refusal
         // (device-unreachable) — never an empty answer; the row still reads which door asked in a line
-        let n = c.seen.length; await d.drive(c).catch((e) => { if (!(e && e.code === 'device-unreachable' && source === 'device-failed')) throw e; }); const first = c.seen.slice(n), served = c.served.slice(), consumed = c.live._bulkRead === false;
+        let refused = false;
+        let n = c.seen.length; await d.drive(c).catch((e) => { if (!(e && e.code === 'device-unreachable' && source === 'device-failed')) throw e; refused = true; }); const first = c.seen.slice(n), served = c.served.slice(), consumed = c.live._bulkRead === false;
         c.local(); n = c.seen.length; await d.drive(c); const second = c.seen.slice(n);
-        rows.push({ name: `${door}${backend === 'codex' ? ' (codex)' : ''} by ${source}`, door, source, line: d.line, first, served, consumed, second });
+        rows.push({ name: `${door}${backend === 'codex' ? ' (codex)' : ''} by ${source}`, door, source, line: d.line, first, served, consumed, second, refused });
       }
       CUR = null; return rows;
     });
     const good = await table(TS10);
-    const rowOk = (x) => x.consumed && (x.source !== 'device' || (x.served.length > 0 && x.served.every((b) => b === true)))
+    // E1: a door that REFUSES (it throws: device-unreachable) consumes nothing — the doors' own law (src/transcript-service.js: «a door
+    // whose reply FAILS … consumes nothing: the retry is still the first read»)
+    const rowOk = (x) => x.refused ? (!x.consumed && x.first.every((b) => b === true) && x.second.every((b) => b === true)) : x.consumed && (x.source !== 'device' || (x.served.length > 0 && x.served.every((b) => b === true)))
       && x.first.every((b) => b === true) && x.second.every((b) => b === false) && (!x.line || (x.second.length > 0 && (x.source === 'device' || x.source === 'hub-copy' || x.first.length > 0)))
       && (x.source !== 'hub-copy' || x.first.length === 0);   // STAGE B (r7043, memo 1 law 6): a reply the hub's own copy answers reads NOTHING of the file (its whole-tail warm rides the view's flight, after the copy's answer)
-    for (const x of good.out) ok(rowOk(x), `${x.name}: the first reply ${x.source === 'device' ? `served while bulk (${x.served.join(',')})` : x.source === 'hub-copy' ? `read nothing of the file — the hub's copy answered (stage B: no whole-tail warm; ${x.first.join(',') || 'no read'})` : `read bulk (${x.first.join(',') || 'no line: the file itself'})`}, consumed at its reply; the read after a person's (${x.second.join(',') || 'no line'})`, x);
+    for (const x of good.out) ok(rowOk(x), x.refused ? `${x.name}: REFUSED by name (device-unreachable, E1) — the refusal consumes nothing (consumed ${x.consumed}): the retry is still the first read` : `${x.name}: the first reply ${x.source === 'device' ? `served while bulk (${x.served.join(',')})` : x.source === 'hub-copy' ? `read nothing of the file — the hub's copy answered (stage B: no whole-tail warm; ${x.first.join(',') || 'no read'})` : `read bulk (${x.first.join(',') || 'no line: the file itself'})`}, consumed at its reply; the read after a person's (${x.second.join(',') || 'no line'})`, x);
     ok(good.out.filter((x) => x.source === 'device-failed').length === good.warns.filter((w) => /device read failed for h10/.test(w)).length,
       `every device that failed was SAID once (${good.warns.length} saying(s)), its local fallback then replied`, good.warns);
     // RED: THE TIP'S SHAPE — the consume inside three roads (view after its conversion, status, the todos read), no door
