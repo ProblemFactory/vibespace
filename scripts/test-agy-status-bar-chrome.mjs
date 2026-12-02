@@ -466,6 +466,9 @@ try {
     const line = sid2 ? await waitVal(`(() => { const v = ${viewOf(st)}; if (!v || !v._chatInput) return null; v._chatInput.setResumedBy({ key: ${JSON.stringify(K.started)}, params: { what: 'lane-a' }, at: Date.now(), afterError: true }); const el = v._container.querySelector('.chat-resumed-line'); return el && !el.hidden ? el.textContent : null; })()`, 15000) : null;
     const tail = say(lang, 'started', { what: 'lane-a', when: '\u0000' }).split('\u0000')[1];
     check(`⑦ ${lang}: PLANT — the one start's line, drawn by the composer's own renderer: «…${tail}»`, typeof line === 'string' && line.endsWith(tail) && line.length > tail.length, line);
+    // the pictures' own find (zh: the line shared the box's row and crushed it): the line has a row of its own, the box keeps its width
+    const geo = await evalJs(`(() => { const v = ${viewOf(st)}; const el = v && v._container.querySelector('.chat-resumed-line'); const ta = v && v._container.querySelector('textarea'); if (!el || !ta) return null; const a = el.parentElement.getBoundingClientRect(), l = el.getBoundingClientRect(), b = ta.getBoundingClientRect(); return { area: Math.round(a.width), line: Math.round(l.width), box: Math.round(b.width), above: l.bottom <= b.top + 1 }; })()`);
+    check(`⑦ ${lang}: the one start's line takes a row of its own above the box — the box keeps its width (box ${geo && geo.box} of ${geo && geo.area} px)`, !!geo && geo.above === true && geo.box >= 0.5 * geo.area, geo);
     await shotView(st, `agy-started-once-${lang}.png`);
   };
   await afterErrorScene('en');
