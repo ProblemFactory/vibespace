@@ -112,7 +112,7 @@ export function notOnDiskWords(r, { t = id } = {}) {
  *  record, never a promise: «being tried» only once its continue was asked inside the press). `test.code` →
  *  'tried' {n} · 'out' {at, until} (a continue onto this account recorded, not answered) · 'recent' {n} (each tried in the last
  *  minutes) · 'quarantined' {n} · 'loop-cap' {n} (the breaker's own reasons) · 'cap' {n, cap} (a mark on a model's cap: no test, the law
- *  of 2026-11-18) · 'nobody' {m, proof} (none lands on it; m parked elsewhere; `proof`: the first conversation of its pool that needs another account takes the mark's one proof — 主开发 r6978) · 'other-limit' · 'overage-in-use' · 'overage-allowed' · 'paying-unknown' (a test that
+ *  of 2026-11-18) · 'nobody' {m, proof} (none lands on it; m parked elsewhere; `proof`: a new conversation of its pool, or one that stops at a limit with Auto-continue on, takes the mark's one proof — 主开发 r6978 / r7397 (2)) · 'moved' / 'moved-later' {title, pool, n} (the oldest armed conversation moved here as the proof; n left on their waits — r7397 (1)) · 'off' {n, pool, proof} (conversations stopped with Auto-continue off: a person's Continue tries it — r7397 (2)) · 'other-limit' · 'overage-in-use' · 'overage-allowed' · 'paying-unknown' (a test that
  *  can bill proves nothing: r5474 / r5505) · 'checking' (a gate of this account's test still out: r5505 (4)) · 'refused' {why: the attended door's code} ·
  *  'not-pressed' (the continue could not start inside the press: NOTHING was sent). `when(ms)` words a time. No account name. */
 export function claimTestWords(test, { t = id, when = clockOf } = {}) {
@@ -131,7 +131,23 @@ export function claimTestWords(test, { t = id, when = clockOf } = {}) {
     case 'checking': return t('A stopped conversation on this account is being checked now; nothing more is sent until that check answers.');
     case 'recent': return n > 1 ? t('None of the {n} stopped conversations could be tried now: each was tried in the last minutes.', { n }) : t('The stopped conversation could not be tried now: it was tried in the last minutes.');
     case 'cap': return n > 1 ? t('{n} conversations were stopped by the {cap} limit. A mark alone does not continue them; they continue when a reading shows that limit reset. Refresh reads it now.', { n, cap }) : t('The conversation was stopped by the {cap} limit. A mark alone does not continue it; it continues when a reading shows that limit reset. Refresh reads it now.', { cap });
-    case 'nobody': return test.proof === true && m === 0 ? t('No stopped conversation is waiting on this account right now. The first conversation of its pool that has to change account will check it: one turn there; if it is refused, you are told, and the mark asks no more tries.') : m > 1 ? t('No stopped conversation is waiting on this account right now; {m} it stopped are parked on other accounts and move here once a reading confirms.', { m }) : m === 1 ? t('No stopped conversation is waiting on this account right now; one it stopped is parked on another account and moves here once a reading confirms.') : t('No stopped conversation is waiting on this account right now.');
+    case 'nobody': return test.proof === true && m === 0 ? t('No stopped conversation is waiting on this account right now. The next new conversation of its pool starts on it, and with Auto-continue on, the next one that stops at a limit moves there: one turn tells whether your reset holds; if it is refused, you are told.') : m > 1 ? t('No stopped conversation is waiting on this account right now; {m} it stopped are parked on other accounts and move here once a reading confirms.', { m }) : m === 1 ? t('No stopped conversation is waiting on this account right now; one it stopped is parked on another account and moves here once a reading confirms.') : t('No stopped conversation is waiting on this account right now.');
+    // 主开发 r7397 (1): ONE conversation already waiting at a limit was moved here as the mark's one proof — its title only (a conversation
+    // of this hub, which the press's own reader lists), never another account's name
+    case 'moved': case 'moved-later': {
+      const title = String((test && test.title) || '').slice(0, 80), pool = String((test && test.pool) || '').slice(0, 80);
+      const head = c === 'moved' ? t('«{title}» of pool «{pool}» moved to this account and continues there now: one turn tells whether your reset holds.', { title, pool }) : t('«{title}» of pool «{pool}» moved to this account and continues there within a minute: one turn tells whether your reset holds.', { title, pool });
+      return n > 1 ? `${head} ${t('The other {n} stopped conversations wait for that.', { n })}` : n === 1 ? `${head} ${t('The other stopped conversation waits for that.')}` : head;
+    }
+    // 主开发 r7397 (2): nobody's continue is owed — the conversations stopped with Auto-continue off wait for a person, and the press says
+    // what will try this account
+    case 'off': {
+      const pool = test && test.pool ? String(test.pool).slice(0, 80) : '';
+      const head = n > 1 ? (pool ? t('{n} conversations of pool «{pool}» stopped at a limit and continue only when you press Continue, because Auto-continue is off for them.', { n, pool }) : t('{n} conversations of its pools stopped at a limit and continue only when you press Continue, because Auto-continue is off for them.', { n }))
+        : (pool ? t('A conversation of pool «{pool}» stopped at a limit and continues only when you press Continue, because Auto-continue is off for it.', { pool }) : t('A conversation of its pools stopped at a limit and continues only when you press Continue, because Auto-continue is off for it.'));
+      const go = n > 1 ? t('Press Continue in one: it goes to this account first, as your mark\'s one try.') : t('Press Continue there: it goes to this account first, as your mark\'s one try.');
+      return test.proof === true ? `${head} ${go} ${t('A new conversation of the pool also starts on this account.')}` : `${head} ${go}`;
+    }
     case 'other-limit': return t('Nothing was sent: another limit of this account is still used up.');
     case 'quarantined': return n > 1 ? t('None of the {n} stopped conversations is tried now: this account refused them in the last minutes.', { n }) : t('The stopped conversation is not tried now: this account refused it in the last minutes.');
     case 'loop-cap': return n > 1 ? t('None of the {n} stopped conversations is tried now: their automatic continues for this hour are used up.', { n }) : t('The stopped conversation is not tried now: its automatic continues for this hour are used up.');

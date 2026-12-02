@@ -4975,7 +4975,7 @@ function markProofGates(member, poolId, model, session = null, now = Date.now(),
   return v && v.usable === true ? null : 'other-limit';
 }
 /** AT A WALL: the proof this walled conversation takes → { member, keys } | null */
-function markProofAtWall(session, now = Date.now()) {
+function markProofAtWall(session, now = Date.now(), only = null) {
   const sid = session && session._webuiId, poolId = session && session._accountId;
   if (!sid || !poolId || session.host || poolPinOf(session)) return null;   // a pin is the person's; a remote conversation's link is its machine's
   const a = accounts.get(poolId);
@@ -4987,6 +4987,7 @@ function markProofAtWall(session, now = Date.now()) {
   const on = sessionBillingMember(session, poolId).id, flying = provingInFlight(now), model = sessionModelFor(session);
   for (const m of healthyPoolMembers(poolId)) {
     if (!m || m.id === on || flying.has(m.id) || markProofOutFor(m.id, now)) continue;
+    if (only && m.id !== only) continue;   // 主开发 r7397 (1): the press places on ITS marked member alone
     if (markProofFiresOut(m.id, now)) continue;   // 主开发 r7182 (b): the press's own test still out on it
     const fam = familyOfModel(model) || null;
     const keys = standingPlanMark(m.id, fam);
@@ -4998,10 +4999,10 @@ function markProofAtWall(session, now = Date.now()) {
 }
 /** AT A WALL, nobody usable: THIS conversation becomes the proof — its link placed on the marked member, armed as the usable road
  *  arms. → true (placed and armed: the wall's own wait is not armed) | false */
-function markProofPlace(id, session, armWall, now = Date.now()) {
+function markProofPlace(id, session, armWall, now = Date.now(), { only = null, cause = 'wall' } = {}) {
   const ar = getAutoResume();
   if (!ar || typeof ar.armIfEnabled !== 'function' || (typeof ar.enabledFor === 'function' && !ar.enabledFor(session))) return false;   // no continue is owed: no proof
-  const pm = markProofAtWall(session, now);
+  const pm = markProofAtWall(session, now, only);
   if (!pm) return false;
   // 主开发 r7182 (c): THE ARM's ANSWER FIRST — no arm, no move, no «tries» line, no spent mark (a proof is the conversation's own continue)
   const armed = ar.armIfEnabled(id, session, now + MARK_PROOF_NEAR_MS, 'tries a member marked reset', { ...armWall, cause: { kind: 'mark-proof', member: pm.member } });
@@ -5012,7 +5013,7 @@ function markProofPlace(id, session, armWall, now = Date.now()) {
     try { ar.noteRecovered(id, 'the proof of a reset mark was not placed', { worked: false }); } catch { }
     return false;
   }
-  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, lanes: pm.lanes, family: pm.family, at: now, sess: session };   // sess: 主开发 r7378 (2) — the process it was placed in
+  const mp = { member: pm.member, poolId: session._accountId, keys: pm.keys, lanes: pm.lanes, family: pm.family, at: now, sess: session, cause };   // sess: 主开发 r7378 (2) — the process it was placed in
   _markProofs.set(id, mp); markProofSpend(mp.keys);
   console.log(`[pool] ${id}: ${pm.member}, marked reset by a person and unconfirmed, takes this conversation as its one proof — its own continue in ${MARK_PROOF_NEAR_MS / 1000} s`);
   markProofLine(session, mp, 'tries');
@@ -5290,6 +5291,21 @@ function claimPressTest(key, lanes, { pressed = null } = {}) {
   if (!pick) {
     if (markProofWaits(key, marked)) { markTryRow(key, { kind: 'waiting' }); return { code: 'waiting' }; }
     const m = [...activeSessions.values()].filter((s0) => s0 && s0._stoppedBy && s0._stoppedBy.memberId === key && !s0._isStreaming).length;
+    // 主开发 r7397 (1): ONE conversation already waiting at a limit IS the proof, at once — the oldest armed, placed by the wall's own
+    // placement (its near arm, then its link), its own owed continue through the press's test (counted); the others stay on their waits
+    const pick = !m ? markProofPressPick(key, live, now) : null;
+    if (pick && pick.id) {
+      const title = convName(pick.s, pick.id), pool = accounts.get(pick.s._accountId)?.name || pick.s._accountId;
+      if (markProofPlace(pick.id, pick.s, {}, now, { only: key, cause: 'press' })) {
+        let r = null;
+        try { r = ar.fireNowOnClaim(pick.id, '按你的重置声明试着继续（未确认）', { cause: 'claim-test', pressed, on: key }); } catch { r = null; }
+        console.log(`[reset-claim] a person's mark: ${pick.id}, the oldest armed of its pool, is moved to it as the mark's one proof — ${r && r.sent ? 'its continue went now' : `its continue waits its near arm (${(r && r.why) || 'not sent now'})`}; ${pick.others} other(s) wait for the reading`);
+        return { code: r && r.sent ? 'moved' : 'moved-later', title, pool, n: pick.others };
+      }
+    } else if (pick && pick.code) return { code: pick.code };
+    // 主开发 r7397 (2): nobody's continue is owed — conversations stopped with auto-continue OFF wait for a person: the press says so
+    const off = !m ? markProofOffStopped(key) : { n: 0 };
+    if (off.n) return { code: 'off', n: off.n, pool: off.pool, ...(markProofWaits(key, marked) ? { proof: true } : {}) };
     return { code: 'nobody', m };
   }
   let store = null; try { store = resetClaimsStore(); } catch { store = null; }
@@ -5430,6 +5446,51 @@ function markTryRecoverOne(key) {
 function markTryRecover() {
   let st = null; try { st = resetClaimsStore(); } catch { return; }
   for (const [key] of Object.entries(st.forClients() || {})) { try { markTryRecoverOne(key); } catch (e) { console.warn(`[reset-claim] the boot's try recovery failed for ${key}: ${e && e.message}`); } }
+}
+/** 主开发 r7397 (1) / r7406: THE PRESS's PICK — no armed conversation lands on the marked member `key`: of the ARMED conversations (a
+ *  continue owed: auto-continue on) of a pool listing it — live on THIS hub, idle, not pinned, not stopped by a model's cap (a cap mark
+ *  tests nothing), their continue landing on ANOTHER member — the OLDEST ARMED (auto-resume's own arm stamp; a tie by the server id)
+ *  whose pool and model pass the proof's own gates (markProofGates: never a test that could be paid for) → { id, s, others } (others:
+ *  the conversations left on their waits) | { code } (every candidate's gates refused: the first refusal's code) | null (none) */
+function markProofPressPick(key, live, now = Date.now()) {
+  const ar = getAutoResume();
+  if (!ar || typeof ar.armStamp !== 'function' || !standingPlanMark(key)) return null;
+  if (markProofOutFor(key, now) || markProofFiresOut(key, now) || provingInFlight(now).has(key)) return null;   // one proof a mark, one out a member
+  const lands = (s) => { try { const f = fireIdentityFor(s); return f ? f.key : null; } catch { return null; } };
+  const capStop = (s) => { const f = s && s._stoppedBy; return !!(f && f.kind === 'quota' && f.bucket === 'scoped'); };
+  const cands = [];
+  for (const [id, s] of live) {
+    if (!s || s.host || s._isStreaming || poolPinOf(s) || capStop(s) || _markProofs.has(id)) continue;
+    const a = s._accountId ? accounts.get(s._accountId) : null;
+    if (!a || a.type !== 'pooled' || !capsOf(a.backend || 'claude').planC) continue;   // a process that holds its member for life takes no proof
+    if (!healthyPoolMembers(a.id).some((m) => m && m.id === key) || lands(s) === key) continue;
+    const at = ar.armStamp(id);
+    if (at == null) continue;
+    cands.push({ id, s, at });
+  }
+  if (!cands.length) return null;
+  cands.sort((x, y) => (x.at - y.at) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  let refused = null;
+  for (const c of cands) {
+    const g = markProofGates(key, c.s._accountId, sessionModelFor(c.s), c.s, now);
+    if (!g) return { id: c.id, s: c.s, others: cands.length - 1 };
+    refused = refused || g;
+  }
+  return { code: refused };
+}
+/** 主开发 r7397 (2) / r7406 (4): the conversations of a pool listing `key`, on THIS hub, stopped at a limit with nobody's continue owed (their
+ *  auto-continue off) — the ones a person can press Continue in here → { n, pool } (pool: the name, when they share one) */
+function markProofOffStopped(key) {
+  const ar = getAutoResume();
+  let n = 0; const pools = new Set();
+  for (const s of activeSessions.values()) {
+    if (!s || s.host || s._isStreaming || !s._stoppedBy || s._stoppedBy.kind !== 'quota' || poolPinOf(s)) continue;
+    const a = s._accountId ? accounts.get(s._accountId) : null;
+    if (!a || a.type !== 'pooled' || !capsOf(a.backend || 'claude').planC || !healthyPoolMembers(a.id).some((m) => m && m.id === key)) continue;
+    try { if (ar && typeof ar.enabledFor === 'function' && ar.enabledFor(s)) continue; } catch { }   // armed ones are the pick's
+    n++; pools.add(a.name || a.id);
+  }
+  return { n, pool: pools.size === 1 ? [...pools][0] : null };
 }
 /** B-9a24 U1: the press's test's gate, wired beside beforeAutoResumeFire (server.js picks it for a fire whose `claimOn` names the marked
  *  account): one gate turn, the accounts list read, then claimGate. Fail closed. */
