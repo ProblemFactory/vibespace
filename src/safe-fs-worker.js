@@ -92,10 +92,22 @@ function readCapped(p, capBytes) {
 // never put each other's partial in place, and nothing that stands is removed first (a person's own `<name>.vs-partial` stays theirs)
 let partSeq = 0;
 const tagOf = (tag) => (typeof tag === 'string' && /^[A-Za-z0-9-]{1,48}$/.test(tag) ? tag : `${process.pid}-${threadId}-${Date.now().toString(36)}-${++partSeq}`);
-function stagePart(src, dest, tag) {   // the copy into `<dest>.vs-partial-<tag>`, every file of it synced; → the partial's path (renamed by the caller)
+function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-partial-<tag>`, every file of it synced; → the partial's path (renamed by the caller)
   const part = `${dest}.vs-partial-${tagOf(tag)}`;
   try {
-    fs.cpSync(src, part, { recursive: true });
+    if (o.cancel) {   // a file alone is one step of the same walk
+      // 主开发 r7823 (1): A PLAIN COPY HOLDS ITS CANCEL TOO — a folder copied to a new name is staged FILE BY FILE, the Cancel's mark read
+      // between files (r7516 (1)); a Cancel ends the stage and its partial is taken back below — nothing landed, so nothing is said
+      // landed; a folder made here gets its source's mode back once its files are in
+      const modes = [];
+      for (const stack = [[src, part]]; stack.length;) {
+        const [s, d] = stack.pop(), l = fs.lstatSync(s);
+        if (l.isDirectory()) { fs.mkdirSync(d, { mode: 0o700 }); modes.push([d, l.mode & 0o7777]); for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]); continue; }
+        if (cancelAsked(o)) throw CANCELLED();
+        fs.cpSync(s, d);
+      }
+      for (const [d, m] of modes.reverse()) fs.chmodSync(d, m);
+    } else fs.cpSync(src, part, { recursive: true });
     // B-ddf3 (lane bl-vault, r4361): every file of the partial synced ONCE at the end of the copy (a file, or each file of a tree), here on
     // the pool's own thread (never the hub's loop); a failed sync is a failed copy, said by name (the partial removed below)
     for (const stack = [part]; stack.length;) {
@@ -115,8 +127,8 @@ function stagePart(src, dest, tag) {   // the copy into `<dest>.vs-partial-<tag>
 // name by link(2), which refuses a name made while the bytes were copied (EEXIST) where rename(2) would replace it; the part then goes
 // (one that cannot is a leftover, never a failure: the file landed). A folder, or a disk with no hard links (NO_HARD_LINK), keeps the
 // rename — its window, said in the kb (Node gives no RENAME_NOREPLACE)
-function stageCopy(src, dest, tag, keep = false) {
-  const part = stagePart(src, dest, tag);
+function stageCopy(src, dest, tag, keep = false, o = {}) {
+  const part = stagePart(src, dest, tag, o);
   try {
     if (keep && fs.lstatSync(part).isFile()) {
       let linked = false;
@@ -170,11 +182,23 @@ const whyOf = (e) => { if (e && e.cancelled) return 'cancelled'; const m = Strin
 const plainStop = (landed, total, dest, rel, e) => Object.assign(new Error(`landed ${landed} of ${total} in ${dest}: ${rel}: ${whyOf(e)}`), { code: (e && e.code) || 'EIO', landed, total, ...(e && e.cancelled ? { cancelled: true } : {}) });
 // r7516 (1): the Cancel's MARK read BETWEEN files — nothing that landed before the press is removed or moved back
 const cancelAsked = (o) => !!(o && o.cancel && fs.existsSync(o.cancel));
+// 主开发 r7823 (2): a stop BEFORE the first file (the source's count, the refusal's look over both trees) says the one coded sentence
+// too — «nothing landed in <the folder pasted into>: <file>: <why>» — never the system's own words with the source's full path
+const nothingLanded = (shown, rel, e) => Object.assign(new Error(`nothing landed in ${shown}: ${rel}: ${whyOf(e)}`), { code: (e && e.code) || 'EIO' });
+const before = (fn, src, shown) => {
+  try { return fn(); } catch (e) {
+    if (!e || !e.code || e.cancelled || / — nothing was replaced$/.test(String(e.message))) throw e;   // a refusal keeps its own coded words
+    const r = e.path ? path.relative(src, String(e.path)) : '';
+    throw nothingLanded(shown, r && !r.startsWith('..') ? r : path.basename(String(e.path || src)), e);
+  }
+};
+// r7823 (2): this machine's MOVE words a kind met midway as the copy does — the plain sentence (its «why» a kind that stands in its place)
+const metMidwayPlain = (landed, total, shown, d, dest, what) => (landed ? plainStop(landed, total, shown, path.relative(dest, d) || path.basename(d), new Error(`it is ${what}`)) : refusal(d, dest, what));
 const CANCELLED = () => Object.assign(new Error('cancelled'), { code: 'ECANCELED', cancelled: true });
 function mergeOver(src, dest, tag, o = {}) {
-  const stood = new Set(), no = mergeRefusal(src, dest, stood);
+  const stood = new Set(), no = before(() => mergeRefusal(src, dest, stood), src, o.shown || dest);
   if (no) throw no;
-  const total = filesIn(src);   // r7340 F1: the count says «of how many»
+  const total = before(() => filesIn(src), src, o.shown || dest);   // r7340 F1: the count says «of how many»
   let landed = 0, rel = path.basename(src), one = false;   // one: a FILE pasted (no folder merged) — said from the folder it lands in, by its name there
   try {
     for (const stack = [[src, dest]]; stack.length;) {
@@ -212,13 +236,15 @@ function moveMerge(src, dest, tag, o = {}) {
   if (o.open) for (const st = [src]; st.length;) { const p = st.pop(), l = fs.lstatSync(p); if (!l.isDirectory()) continue; if ((l.mode & 0o700) !== 0o700) { was.set(path.relative(src, p), l.mode & 0o7777); fs.chmodSync(p, (l.mode & 0o7777) | 0o700); } for (const x of fs.readdirSync(p)) if (!(o.skipTop && p === src && x.startsWith('.vs-partial-'))) st.push(path.join(p, x)); }
   if (o.skipTop) for (const x of fs.readdirSync(src)) if (x.startsWith('.vs-partial-')) (o.notes || []).push({ code: 'stage_skipped', name: x });
   const skip = (s, n) => o.skipTop && s === src && n.startsWith('.vs-partial-');
-  const no = o.refusal ? o.refusal(src, dest, skip) : mergeRefusal(src, dest);   // the form's mergeRefusal takes r6651 (6)'s count third, never a skip
+  const look = (fn) => (o.plain ? before(fn, src, o.shown || dest) : fn());   // r7823 (2): this machine's move — a stop before the first file coded too
+  const mid = o.plain ? metMidwayPlain : metMidway;
+  const no = look(() => (o.refusal ? o.refusal(src, dest, skip) : mergeRefusal(src, dest)));   // the form's mergeRefusal takes r6651 (6)'s count third, never a skip
   if (no) throw no;
   // fresh read 3 (S6): the source stands INSIDE the destination at `up`, and holds `up` again — the walk would land files inside the very
   // folder it removes after: refused by name before anything moved
   { const up = path.relative(dest, src); if (up && !up.startsWith('..') && !path.isAbsolute(up)) { let again = false; try { fs.lstatSync(path.join(src, up)); again = true; } catch { } if (again) throw Object.assign(new Error(`the folder being moved stands inside ${o.shown || dest} and holds ${up} again: the merge would land files inside the folder it removes — nothing was moved`), { code: 'EINVAL' }); } }
   const t = tagOf(tag), same = sameDisk(src, dest), made = [];
-  const total = o.skipTop ? fs.readdirSync(src).filter((x) => !skip(src, x)).reduce((k, x) => k + filesIn(path.join(src, x)), 0) : filesIn(src);
+  const total = look(() => (o.skipTop ? fs.readdirSync(src).filter((x) => !skip(src, x)).reduce((k, x) => k + filesIn(path.join(src, x)), 0) : filesIn(src)));
   let landed = 0;
   const synced = (f) => { let fd = null, fault = null; try { fd = fs.openSync(f, 'r'); } catch (oe) { if (oe && oe.code === 'EACCES') { const m = fs.statSync(f).mode & 0o7777; fs.chmodSync(f, m | 0o400); try { fd = fs.openSync(f, 'r'); } catch (e2) { fault = e2; } finally { fs.chmodSync(f, m); } } else fault = oe; } if (fd != null) { try { fs.fsyncSync(fd); } catch (se) { if (!FC.syncUnsupportedLands(se, 'a folder merged from another machine', (l) => console.warn(`[safe-fs] ${l}`))) fault = se; } try { fs.closeSync(fd); } catch (ce) { if (!fault) fault = ce; } } if (fault) throw fault; };
   const walk = (s, d) => {
@@ -228,13 +254,13 @@ function moveMerge(src, dest, tag, o = {}) {
       const sp = path.join(s, n), dp = path.join(d, n), rel = path.relative(src, sp), sl = fs.lstatSync(sp);
       let dl = null; try { dl = fs.lstatSync(dp); } catch (e) { if (e.code !== 'ENOENT') throw stop(landed, total, o.shown || dest, rel, e); }   // r7147: the shown path, as every stop of the walk
       if (sl.isDirectory()) {
-        if (dl && !dl.isDirectory()) throw metMidway(landed, total, o.shown || dest, dp, dest, standsAs(dl));   // read again: never into a link
+        if (dl && !dl.isDirectory()) throw mid(landed, total, o.shown || dest, dp, dest, standsAs(dl));   // read again: never into a link
         if (!dl && same && !o.syncFirst && !o.open) { const k = filesIn(sp); try { fs.renameSync(sp, dp); landed += k; continue; } catch (e) { if (e.code !== 'EXDEV') throw stop(landed, total, o.shown || dest, rel, e); } }
         if (!dl) { let mine = true; try { fs.mkdirSync(dp); } catch (e) { let now = null; try { now = fs.lstatSync(dp); } catch { } if (!(e.code === 'EEXIST' && now && now.isDirectory() && !now.isSymbolicLink())) throw stop(landed, total, o.shown || dest, rel, e); mine = false; } if (mine) made.push([dp, was.has(rel) ? was.get(rel) : sl.mode & 0o7777]); }   // S4: a folder another hand made meanwhile is found, as mergeOver finds it
         walk(sp, dp);
         continue;
       }
-      if (dl && dl.isDirectory()) throw metMidway(landed, total, o.shown || dest, dp, dest, 'a folder, not a file');
+      if (dl && dl.isDirectory()) throw mid(landed, total, o.shown || dest, dp, dest, 'a folder, not a file');
       try {
         let moved = false;
         if (o.syncFirst && sl.isFile()) synced(sp);
@@ -611,7 +637,7 @@ const OPS = {
     let held = true;
     try { fs.lstatSync(dest); } catch (e) { if (e && e.code === 'ENOENT') held = false; else throw e; }
     if (held) { const e = new Error(`EEXIST: dest exists: ${dest}`); e.code = 'EEXIST'; throw e; }
-    stageCopy(src, dest, tag, true);   // staged through `.vs-partial-<tag>`, synced, then its name taken by link(2): never over a name made meanwhile (B-1db4)
+    stageCopy(src, dest, tag, true, { cancel });   // staged through `.vs-partial-<tag>`, synced, then its name taken by link(2): never over a name made meanwhile (B-1db4); r7823 (1): the Cancel's mark between files
     return { result: { success: true } };
   },
 

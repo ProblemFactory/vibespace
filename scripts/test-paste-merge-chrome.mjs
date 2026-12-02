@@ -93,7 +93,10 @@ ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) {
 const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); ws.send(JSON.stringify({ id, method, params })); });
 const evalJs = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); return r.result ? r.result.value : undefined; };
 const until = async (expr, { timeout = 15000, step = 100 } = {}) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await evalJs(expr); } catch { } if (v) return v; if (Date.now() - t0 > timeout) return v; await sleep(step); } };
-const shot = async (name) => { try { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name.replace(/[^\w.-]+/g, '_')), Buffer.from(r.data, 'base64')); } catch (e) { console.log(`  (shot ${name}: ${e.message})`); } };
+// r7823: a picture waits for the page's FINITE animations to end (a toast fades in over 0.18 s: its first read pictured 3-stop's
+// toast half-way in, dark on dark); an endless spinner is not waited for, 3 s at most
+const settled = () => until(`document.getAnimations().every((a) => a.playState !== 'running' || (a.effect && a.effect.getTiming && a.effect.getTiming().iterations === Infinity))`, { timeout: 3000, step: 100 });
+const shot = async (name) => { try { await settled(); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name.replace(/[^\w.-]+/g, '_')), Buffer.from(r.data, 'base64')); } catch (e) { console.log(`  (shot ${name}: ${e.message})`); } };
 const desk = async () => { await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] }); };
 const phone = async () => { await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] }); };
 const URL_ = hub.url('/');
@@ -101,7 +104,8 @@ const load = async (lang) => {
   await evalJs(`(() => { try { localStorage.setItem('vibespace.lang', ${J(lang)}); } catch {} return true; })()`).catch(() => null);
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // §47: before every navigation (the onboarded preset)
   await loadPage(cdp, URL_, { bootMs: 60000 });
-  await until(`!document.getElementById('loading-screen')`, { timeout: 30000 }); await sleep(800);
+  await until(`!document.getElementById('loading-screen')`, { timeout: 30000 });
+  await until(`typeof window.app === 'object' && !!window.app && typeof window.app.openFileExplorer === 'function'`, { timeout: 15000 });   // r7823 (5): the fact the old 800 ms waited for
 };
 // the Files window's own calls: its listing, its selection + clipboard (what its menu's Copy / Cut and Ctrl+C / Ctrl+X call), its paste
 const EX = 'window.__pmx._explorer';
@@ -119,11 +123,11 @@ const WORDS = {
   en: { title: 'Overwrite?', yes: 'Overwrite', merge: 'files with the same name are replaced; every other file in it stays', done: ['Pasted ', 'Cancelled'], pasted: 'Pasted 1 items', failed: 'Pasted 0, failed 1 — ',
     kindFile: 'site is a file, not a folder — nothing was replaced', kindFolder: 'photos is a folder, not a file — nothing was replaced',
     denied: (dest) => new RegExp(`^Pasted 0, failed 1 — landed ([01]) of 2 in ${esc(dest)}: b\\.jpg: permission denied$`), copying: 'Copying big…', head: 'Copying', rowCancelled: 'Cancelled',
-    cancel: (dest) => new RegExp(`^Cancelled: landed (\\d+) of (\\d+) in ${esc(dest)}: (f\\d{5}\\.txt): cancelled$`) },
+    cancel: (dest) => new RegExp(`^Cancelled: landed (\\d+) of (\\d+) in ${esc(dest)} — stopped at (f\\d{5}\\.txt)$`) },
   zh: { title: '要覆盖吗？', yes: '覆盖', merge: '同名文件被替换，文件夹里的其他文件保持不变', done: ['已粘贴', '已取消'], pasted: '已粘贴 1 个项目', failed: '已粘贴 0 个，失败 1 个 — ',
     kindFile: 'site 是文件，不是文件夹——什么都没有替换', kindFolder: 'photos 是文件夹，不是文件——什么都没有替换',
     denied: (dest) => new RegExp(`^已粘贴 0 个，失败 1 个 — 已在 ${esc(dest)} 落地 ([01])/2 个：b\\.jpg：没有权限$`), copying: '正在复制 big…', head: '正在复制', rowCancelled: '已取消',
-    cancel: (dest) => new RegExp(`^已取消：已在 ${esc(dest)} 落地 (\\d+)/(\\d+) 个：(f\\d{5}\\.txt)：已取消$`) },
+    cancel: (dest) => new RegExp(`^已取消：已在 ${esc(dest)} 落地 (\\d+)/(\\d+) 个 — 停在 (f\\d{5}\\.txt)$`) },
 };
 const RAW = /EACCES|EPERM|vs-partial|copyfile|cpSync|\/w\/src\//;   // the system's raw words, a partial's name, the call's own words, a source path
 const scene = async (label, fn) => { try { await fn(); } catch (e) { ok(false, `${label}: the scene threw — ${e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e}`); } finally { await evalJs(`(() => { document.querySelectorAll('.dialog-overlay').forEach((e) => e.remove()); return true; })()`).catch(() => null); await clean().catch(() => null); } };
@@ -222,14 +226,21 @@ try {
         const pressed = await evalJs(`(() => { const r = ${BIGROW}, b = r && r.querySelector('.file-upload-cancel'); if (b) b.click(); return !!b; })()`);
         ok(pressed, `④ ${tag}: the row's own Cancel pressed while it runs (${before} of ${BIG_N} landed at the press)`);
         const t = await toast(Wd.done, { timeout: 60000 });
-        const rowSays = await evalJs(`(() => { const r = ${BIGROW}, p = r && r.querySelector('.file-upload-pct'); return p ? p.textContent.trim() : null; })()`);
+        // r7823 (4) / (5): an ENDED row says its item's own name («big»), never «Copying big…»; it is read AFTER the paste's own refresh has
+        // drawn the listing again (the row element the end left is detached, a new one drawn by the listing from its kept state — a FACT,
+        // bounded at 2.5 s, inside the 3 s a stopped row stays): a state that only the first paint holds would read «Failed» there
+        const ENDED = `[...document.querySelectorAll('.file-list .file-item.file-uploading')].find((r) => ((r.querySelector('.file-name') || {}).textContent || '').trim() === 'big')`;
+        await evalJs(`(() => { const r = ${ENDED}; if (r) r.dataset.pmxEnded = '1'; return !!r; })()`);
+        const rowSays = await until(`(() => { const r = ${ENDED}; if (!r || r.dataset.pmxEnded) return null; return { word: ((r.querySelector('.file-upload-pct') || {}).textContent || '').trim(), dim: r.classList.contains('file-upload-cancelled'), red: r.classList.contains('file-upload-error') }; })()`, { timeout: 2500, step: 50 });
         await shot(`4-cancelled.${tag}.png`);
+        // the window after the op's end: its toast came AFTER the worker returned — a write still in flight would land inside 1.5 s (a
+        // bounded window, said: there is no fact for «nothing more»)
         const k1 = landedAt(); await sleep(1500); const k2 = landedAt(), m = t && Wd.cancel(DBIG).exec(t.body), n = m ? Number(m[1]) : -1;
         if (t && t.body.startsWith(Wd.done[0])) ok(false, `④ ${tag}: the merge of ${BIG_N} files ended before the press («${t.body}») — this machine copies faster than its own measure said; the scene did not form`);
         ok(!!m && !t.error && Number(m[2]) === BIG_N, `④ ${tag}: a Cancel said as a Cancel with its count, never a failure — «${t && t.body}»`);
         ok(n >= before && n < BIG_N && n === k1 && k1 === k2 && rd(path.join(DBIG, 'keep.txt')) === BYTES.keep && !(names(DBIG) || []).some((x) => x.includes('.vs-partial-')),
           `④ ${tag}: what landed stays and NOTHING more lands after the press — the sentence counts ${n}, the folder holds ${k1}, then ${k2}; the destination's own keep.txt stays; no partial left`);
-        ok(rowSays === null || rowSays === Wd.rowCancelled, `④ ${tag}: the row ends «${rowSays}» (or is gone)`);
+        ok(!!rowSays && rowSays.word === Wd.rowCancelled && rowSays.dim && !rowSays.red, `④ ${tag}: the ended row, drawn again by the listing, reads «big» and «${rowSays && rowSays.word}», its bar dim (${rowSays && rowSays.dim}), never the error red (${rowSays && rowSays.red})`, rowSays);
         fs.rmSync(DBIG, { recursive: true, force: true }); fs.mkdirSync(DBIG); fs.writeFileSync(path.join(DBIG, 'keep.txt'), BYTES.keep);
       });
     }

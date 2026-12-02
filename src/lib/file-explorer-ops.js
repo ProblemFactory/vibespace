@@ -63,6 +63,10 @@ const MERGE_WHY = Object.freeze({ 'permission denied': () => t('permission denie
 export function fsErrorText(d) {
   const p = (d && d.params) || {};
   // r7340: THIS machine's copy or move with Replace stopped (or was cancelled): ONE sentence — what landed of how many, where, the file, why
+  // r7823 (2) / (4): nothing landed before the stop; a Cancel says WHERE it stopped (never a second «cancelled»); the deadlines worded
+  if (d && d.code === 'merge_stopped' && p.total == null) return t('nothing landed in {dest}: {file}: {why}', { dest: String(p.dest || ''), file: String(p.file || ''), why: (MERGE_WHY[p.why] || MERGE_WHY['it could not be copied'])() });
+  if (d && d.code === 'merge_stopped' && p.why === 'cancelled') return t('landed {landed} of {total} in {dest} — stopped at {file}', { landed: String(p.landed), total: String(p.total), dest: String(p.dest || ''), file: String(p.file || '') });
+  if (d && d.code === 'merge_deadline') return p.verb === 'copy' ? t('the copy into {dest} did not end within {min} minutes and was stopped: what it had copied stands there; the one file it was writing may be left beside its own name, half-written, under a temporary name', { dest: String(p.dest || ''), min: String(p.min || '') }) : t('the move into {dest} did not end within {min} minutes and was stopped: what it had moved stands there, the rest stays where it was', { dest: String(p.dest || ''), min: String(p.min || '') });
   if (d && d.code === 'merge_stopped') return t('landed {landed} of {total} in {dest}: {file}: {why}', { landed: String(p.landed), total: String(p.total), dest: String(p.dest || ''), file: String(p.file || ''), why: (MERGE_WHY[p.why] || MERGE_WHY['it could not be copied'])() });
   if (d && d.error === 'cancelled before anything was copied') return t('cancelled before anything was copied');
   if (d && d.error === 'cancelled before anything was moved') return t('cancelled before anything was moved');
@@ -431,7 +435,7 @@ export function installExplorerOps(FileExplorer) {
     if (!here.dir) { showToast(t('Nothing was pasted: this window shows no folder yet'), { type: 'error' }); return; }   // a first listing that failed: never the machine's root (every door: a row's, the window's, the empty place's, Ctrl/⌘+V)
     const srcHost = clip.host || '', destHost = here.host;
     const sameHost = srcHost === destHost;
-    let overwriteAll = null, done = 0, failed = 0, cancelled = 0;
+    let overwriteAll = null, done = 0, failed = 0, cancelled = 0, stoppedAt = -1;
     const cancelSaid = [];   // r7516: a Cancel is said as a Cancel with its count, never as a failure
     const said = [], noted = [], declined = [];   // declined: names the person's own Cancel left out (r6992 (b): never a failure) · noted: what a folder merge SAID (B-e0df); said: a failure's own words (B-6821)
     // progress:1 → the server answers with an opId immediately and the copy
@@ -472,10 +476,13 @@ export function installExplorerOps(FileExplorer) {
         out = await attempt(true);
       }
       if (out.notes) noted.push(...out.notes);   // B-e0df (S-5): what a merge said, on a failure too
-      if (out.ok) { done++; } else if (out.cancelled) { cancelled++; if (out.error && (out.counted || /^landed \d+ of \d+ in /.test(out.error))) cancelSaid.push(out.error); break; } else { failed++; if (out.error && out.error !== 'exists') said.push(out.error); }   // r7516: a Cancel ends the paste, counted apart, never as failed —   // B-6821: a failure's words reach the toast — r6399 M2: a Cancel that stopped a merge says how many files already stand, and where
+      if (out.ok) { done++; } else if (out.cancelled) { cancelled++; stoppedAt = clip.paths.indexOf(src); if (out.error && (out.counted || /^landed \d+ of \d+ in /.test(out.error))) cancelSaid.push(out.error); break; } else { failed++; if (out.error && out.error !== 'exists') said.push(out.error); }   // r7516: a Cancel ends the paste, counted apart, never as failed —   // B-6821: a failure's words reach the toast — r6399 M2: a Cancel that stopped a merge says how many files already stand, and where
     }
     if (clip.op === 'cut' && done && !failed && !declined.length && !cancelled) CUT_DONE.add(clip);   // r7421 (4): only a Cut whose every item moved (a Cancel, r7516, ends the paste before the rest)
-    if (clip.op === 'cut' && done && this.app._fileClipboard === clip) { this.app._fileClipboard = null; clipboardMoved(); }   // only THIS Cut's clipboard: a Copy made while it ran stays
+    // 主开发 r7823 (3): a Cut cancelled midway keeps on the clipboard the item it stopped in (its rest stands at the source) and every
+    // item not tried; a Cut that ended keeps nothing — only THIS Cut's clipboard, either way (r7421: a Copy made while it ran stays), the change said to the paste door (r6999)
+    if (clip.op === 'cut' && cancelled && stoppedAt >= 0 && this.app._fileClipboard === clip) { this.app._fileClipboard = { ...clip, paths: clip.paths.slice(stoppedAt) }; this._applySelectionClasses?.(); clipboardMoved(); }
+    else if (clip.op === 'cut' && done && this.app._fileClipboard === clip) { this.app._fileClipboard = null; clipboardMoved(); }   // only THIS Cut's clipboard: a Copy made while it ran stays
     const noteWords = noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '';   // B-e0df (S-5): the first note, and how many more
     const declinedWords = declined.length ? notPastedWords(declined) : '';   // r6992 (b): what the person's Cancel left out, in the upload's own words
     const cancelWords = !cancelled ? '' : cancelSaid.length ? t('Cancelled: {words}', { words: cancelSaid[0] }) : t('Cancelled');   // r6399 M2: a plain Cancel says only that
@@ -516,8 +523,12 @@ export function installExplorerOps(FileExplorer) {
         if (shown) {
           upload.status = ok ? 'done' : (cancelled ? 'cancelled' : 'error');   // r7516: a Cancel stays a Cancel when the listing draws its row again (its paste's own refresh)
           upload.pct = 100;
+          // 主开发 r7823 (4): a row that ENDED no longer says it runs — its item's own name, beside «100%», «Cancelled» or «Failed»
+          const ended = dest.slice(dest.lastIndexOf('/') + 1) || label;
+          upload.displayNames = [ended];
           for (const ref of upload.domRefs.values()) {
-            ref.row.classList.add(ok ? 'file-upload-done' : 'file-upload-error');
+            const nm = ref.row.querySelector('.file-name'); if (nm) nm.textContent = ended;
+            ref.row.classList.add(ok ? 'file-upload-done' : cancelled ? 'file-upload-cancelled' : 'file-upload-error');   // r7815: a Cancel is no failure — dim
             ref.fill.style.width = '100%';
             ref.pctLabel.textContent = ok ? '100%' : (cancelled ? t('Cancelled') : t('Failed'));
           }

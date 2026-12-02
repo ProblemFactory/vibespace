@@ -217,6 +217,9 @@
 .file-upload-done .file-upload-fill { background: var(--green); }
 .file-upload-done { opacity: 0.5; }
 .file-upload-error .file-upload-fill { background: var(--red); width: 100% !important; }
+/* 主开发 r7815: a Cancel is no failure — its row's bar and word dim (theme variables only), never the error red */
+.file-upload-cancelled .file-upload-fill { background: var(--text-dim); width: 100% !important; }
+.file-upload-cancelled .file-upload-pct { color: var(--text-dim); }
 
 /* Active upload item in popover (multi-line) */
 .upload-active-item { padding: 6px 12px; }

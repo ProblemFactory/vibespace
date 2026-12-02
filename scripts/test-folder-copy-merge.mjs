@@ -561,7 +561,7 @@ try {
   {
     const OPS = fs.readFileSync(path.join(REPO, 'src/lib/file-explorer-ops.js'), 'utf8');
     // round 3's second follow (r7340 / r7516): a Cancel is counted APART — the branch that says its count is read from the page's text
-    const condOf = (text) => { const m = /else if \(out\.cancelled\) \{ cancelled\+\+; if \(([^\n]*?)\) cancelSaid\.push\(out\.error\);/.exec(text); return m ? m[1] : null; };
+    const condOf = (text) => { const m = /else if \(out\.cancelled\) \{ cancelled\+\+; stoppedAt = clip\.paths\.indexOf\(src\); if \(([^\n]*?)\) cancelSaid\.push\(out\.error\);/.exec(text); return m ? m[1] : null; };
     const says = (cond, out) => { try { return !!new Function('out', `return (${cond});`)(out); } catch { return null; } };   // the page's own condition, read from its text
     const stopped = { ok: false, error: 'landed 3 of 9 in /x/site: cancelled', cancelled: true }, plain = { ok: false, error: 'cancelled', cancelled: true };
     const cond = condOf(OPS), WAS = condOf(anchored(OPS, "if (out.error && (out.counted || /^landed \\d+ of \\d+ in /.test(out.error))) cancelSaid.push(out.error);", "if (false) cancelSaid.push(out.error);", 'the count of a stopped merge said'));

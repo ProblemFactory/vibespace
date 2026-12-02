@@ -320,7 +320,7 @@ try {
       "moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag, ...(cm.mark ? { cancel: cm.mark } : {}), shown: d });", 'the landing\'s deadline');   // the MOVE's own call: the copy with Replace takes the deadline too (r7516)
     const rseen = {}; const rstalled = { call: async (op, x, o) => { if (op === 'move') { rseen.timeoutMs = o && o.timeoutMs; throw Object.assign(new Error('Storage not responding (operation timed out).'), { status: 503, safeFsTimeout: true, deadline: true }); } return W_LIVE.runOp(op, x).result; } };
     const r = scene(), red = await call(routes(BARE, 'r3-move-bare').__doMove, { src: r.from, dest: r.site, overwrite: true }, { P: rstalled });
-    ok(seen.timeoutMs === 600000 && res.code === 400 && /^the move into \S+ did not end within 10 minutes and was stopped: the files it had moved stand in \S+, the rest stay in \S+$/.test(String(res.body && res.body.error))
+    ok(seen.timeoutMs === 600000 && res.code === 400 && /^the move into \S+ did not end within 10 minutes and was stopped: what it had moved stands there, the rest stays where it was$/.test(String(res.body && res.body.error)) && res.body.code === 'merge_deadline' && res.body.params && res.body.params.verb === 'move' && res.body.params.min === 10   // r7823 (2): coded, ONE path
       && rseen.timeoutMs === undefined && /^Storage not responding/.test(String(red.body && red.body.error)),
       `asked with the landing's ${seen.timeoutMs} ms; a stop at it: «${res.body && res.body.error}»; RED (the pool's deadline and words, in a copy): «${red.body && red.body.error}»`, { res: res.body, red: red.body });
   }
@@ -404,6 +404,56 @@ try {
     ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.code === 'merge_stopped' && p.why === 'cancelled' && p.landed === 10 && a.n === 10 && a.landed === 10 && a.keep === 'kept\n'
       && r.res.code === 200 && r.n === r.total && r.landed === r.total,
       `a Cancel after the tenth of ${a.total} files: «${a.res.body && a.res.body.error}» — ${a.n} copies in all (none after the press), ${a.landed} landed and kept; RED (no mark handed, in a copy): ${r.n} copies, ${r.landed} of ${r.total} landed — the Cancel unattended`, { a: a.res.body, r: r.res.body });
+  }
+  console.log('㉕ 主开发 r7823 (5): THIS machine — a Cancel pressed while the COPY looks at its destination is looked at again before the worker: nothing copied');
+  {
+    const run = async (text, tag) => {
+      const sc = scene(), ops = [], op = { done: 0, total: 0, status: 'running', cancel: null }, to = path.join(sc.home, 'copy-new'), base = pool(W_LIVE);
+      const P = { call: async (o, x, opt) => { ops.push(o); if (o === 'standing' && !op.cancelAsked) { op.cancelAsked = true; if (!op.holdsCancel) op.status = 'cancelled'; } return base.call(o, x, opt); } };   // the press lands during the destination's look
+      const res = await call(routes(text, tag).__doCopy, { src: sc.from, dest: to, overwrite: false }, { P, op });
+      return { res, ops, landed: fs.existsSync(to) };
+    };
+    const NO_LOOK = anchored(FILES, "    if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was copied', cancelled: true });   // r7516 (1): a Cancel asked before the worker: nothing copied\n", '', 'the copy\'s look before the worker');
+    const a = await run(FILES, 'r3f3-look-live'), r = await run(NO_LOOK, 'r3f3-look-red');
+    ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.error === 'cancelled before anything was copied' && !a.ops.includes('copy') && !a.landed && r.ops.includes('copy'),
+      `«${a.res.body && a.res.body.error}», the worker never asked, nothing at the new name; RED (the look cut, in a copy): the worker asked (${r.ops.join(' · ')})`, { a: a.res.body, r: r.res.body });
+  }
+  console.log('㉖ 主开发 r7823 (1): THIS machine — a copy to a NEW name holds its Cancel: read between files, its stage taken back, never «Cancelled» while it lands whole');
+  {
+    const cp0 = fs.cpSync;
+    const run = async (text, tag) => {
+      const sc = scene(); for (let i = 0; i < 30; i++) fs.writeFileSync(path.join(sc.from, `f${String(i).padStart(2, '0')}.txt`), `f${i}\n`);
+      const to = path.join(sc.home, 'copy-new'), op = { done: 0, total: 0, status: 'running', cancel: null }; let n = 0;
+      // the DELETE route's own steps (asked; held or not; its mark LANDED — in-process the worker is synchronous, so the press writes the
+      // mark itself, as the hub's async write lands beside a real worker thread): after the tenth file, or before a whole-tree copy
+      const press = () => { op.cancelAsked = true; if (!op.holdsCancel) op.status = 'cancelled'; if (op.cancelMark) fs.writeFileSync(op.cancelMark, ''); };
+      fs.cpSync = function (s, d, ...a) { const whole = !!(a[0] && a[0].recursive); if (whole) press(); const out = cp0.call(fs, s, d, ...a); if (!whole && ++n === 10) press(); return out; };
+      let res; try { res = await call(routes(text, tag).__doCopy, { src: sc.from, dest: to, overwrite: false }, { op }); } finally { fs.cpSync = cp0; }
+      return { res, n, op, left: fs.readdirSync(sc.home).filter((x) => x.startsWith('copy-new')), whole: fs.existsSync(to) ? fs.readdirSync(to).length : 0 };
+    };
+    const NOMARK = anchored(FILES, "    const cm = await localCancelMark(op);   // 主开发 r7823 (1)", "    const cm = await localCancelMark(null);   // 主开发 r7823 (1)", 'the plain copy\'s mark');
+    const a = await run(FILES, 'r3f3-plain-live'), r = await run(NOMARK, 'r3f3-plain-red');
+    ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.error === 'cancelled before anything was copied' && a.n === 10 && a.left.length === 0 && a.op.status !== 'cancelled'
+      && r.res.code === 200 && r.op.status === 'cancelled' && r.whole === 32,
+      `a Cancel after the tenth file of a copy to a new name: «${a.res.body && a.res.body.error}» — ${a.n} copies, its stage taken back (${a.left.length} left at the new name), never said «cancelled» while it ran; RED (no mark, in a copy): the op said «${r.op.status}» and the whole folder landed (${r.whole} entries)`, { a: a.res.body, r: r.res.body });
+  }
+  console.log('㉗ 主开发 r7823 (5): THIS machine — the MOVE with Replace hands its Cancel to the worker: read between files, what moved stays, the count said');
+  {
+    const rn0 = fs.renameSync;
+    const run = async (text, tag) => {
+      const sc = scene(); for (let i = 0; i < 30; i++) fs.writeFileSync(path.join(sc.from, `f${String(i).padStart(2, '0')}.txt`), `f${i}\n`);
+      const op = { done: 0, total: 0, status: 'running', cancel: null }; let n = 0;
+      fs.renameSync = function (s, d, ...a) { const out = rn0.call(fs, s, d, ...a); if (/\/f\d\d\.txt$/.test(String(d)) && ++n === 10) { op.cancelAsked = true; if (op.cancelMark) fs.writeFileSync(op.cancelMark, ''); } return out; };
+      let res; try { res = await call(routes(text, tag).__doMove, { src: sc.from, dest: sc.site, overwrite: true }, { op }); } finally { fs.renameSync = rn0; }
+      const fx = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => /^f\d\d\.txt$/.test(x)).length : 0);
+      return { res, n, moved: fx(sc.site), srcLeft: fx(sc.from) };
+    };
+    const NOMARK = anchored(FILES, "moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag, ...(cm.mark ? { cancel: cm.mark } : {}), shown: d }", "moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag, shown: d }", 'the move\'s mark handed to the worker');
+    const a = await run(FILES, 'r3f3-move-live'), r = await run(NOMARK, 'r3f3-move-red');
+    const p = (a.res.body && a.res.body.params) || {};
+    ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.code === 'merge_stopped' && p.why === 'cancelled' && a.moved === 10 && a.srcLeft === 20
+      && r.res.code === 200 && r.moved === 30 && r.srcLeft === 0,
+      `a Cancel after the tenth file of a move with Replace: «${a.res.body && a.res.body.error}» — ${a.moved} moved and kept there, ${a.srcLeft} still at the source; RED (no mark handed, in a copy): ${r.moved} moved — the Cancel unattended`, { a: a.res.body, r: r.res.body });
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();

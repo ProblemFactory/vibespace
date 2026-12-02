@@ -291,7 +291,8 @@ export function installExplorerUploads(FileExplorer) {
         // Build upload row
         const row = document.createElement('div'); row.className = 'file-item file-uploading';
         if (upload.status === 'done') row.classList.add('file-upload-done');
-        if (upload.status === 'error' || upload.status === 'cancelled') row.classList.add('file-upload-error');
+        if (upload.status === 'error') row.classList.add('file-upload-error');
+        if (upload.status === 'cancelled') row.classList.add('file-upload-cancelled');   // 主开发 r7815: a Cancel is no failure — drawn dim, never the error red
         const iconEl = document.createElement('span'); iconEl.className = 'file-icon';
         iconEl.innerHTML = upload.isFolder && upload.displayNames.length === 1 ? FILE_ICONS.folder : getFileIcon(displayName);
         const nameEl = document.createElement('span'); nameEl.className = 'file-name'; nameEl.textContent = displayName;

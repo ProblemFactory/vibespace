@@ -1645,6 +1645,10 @@ export default {
   "Memory read": "記憶読み取り",
   // round 3's second follow (主开发 r7340 / r7516): the stop's sentence and its plain reasons; a Cancel said; the transfer head
   "landed {landed} of {total} in {dest}: {file}: {why}": "{dest} に {total} 件中 {landed} 件を配置：{file}：{why}",
+  "nothing landed in {dest}: {file}: {why}": "{dest} には何も配置されていません：{file}：{why}",
+  "landed {landed} of {total} in {dest} — stopped at {file}": "{dest} に {total} 件中 {landed} 件を配置 — {file} で停止",
+  "the copy into {dest} did not end within {min} minutes and was stopped: what it had copied stands there; the one file it was writing may be left beside its own name, half-written, under a temporary name": "{dest} へのコピーは {min} 分以内に終わらず停止しました：コピー済みのものはそこにあります。書き込み中だった 1 つのファイルが、一時的な名前で書きかけのまま元の名前の横に残っている場合があります",
+  "the move into {dest} did not end within {min} minutes and was stopped: what it had moved stands there, the rest stays where it was": "{dest} への移動は {min} 分以内に終わらず停止しました：移動済みのものはそこにあり、残りは元の場所にあります",
   "permission denied": "権限がありません",
   "the disk is read-only": "ディスクが読み取り専用です",
   "the disk could not read or write it": "ディスクが読み書きできませんでした",

@@ -1646,6 +1646,10 @@ export default {
   "Memory read": "记忆读取",
   // round 3's second follow (主开发 r7340 / r7516): the stop's sentence and its plain reasons; a Cancel said; the transfer head
   "landed {landed} of {total} in {dest}: {file}: {why}": "已在 {dest} 落地 {landed}/{total} 个：{file}：{why}",
+  "nothing landed in {dest}: {file}: {why}": "在 {dest} 什么都没有落地：{file}：{why}",
+  "landed {landed} of {total} in {dest} — stopped at {file}": "已在 {dest} 落地 {landed}/{total} 个 — 停在 {file}",
+  "the copy into {dest} did not end within {min} minutes and was stopped: what it had copied stands there; the one file it was writing may be left beside its own name, half-written, under a temporary name": "复制到 {dest} 未在 {min} 分钟内结束，已被停止：已复制的内容留在那里；正在写入的那一个文件可能以临时名称、只写了一半，留在它自己的名字旁边",
+  "the move into {dest} did not end within {min} minutes and was stopped: what it had moved stands there, the rest stays where it was": "移动到 {dest} 未在 {min} 分钟内结束，已被停止：已移动的内容留在那里，其余的留在原处",
   "permission denied": "没有权限",
   "the disk is read-only": "磁盘为只读",
   "the disk could not read or write it": "磁盘无法读写它",

@@ -545,7 +545,7 @@ async function owRun(modPath, op, fail, { exdev = false, kind = 'file', finalFai
   };
   const two = await twoAtOnce(SFW_LIVE);
   ok(!two.err && !!two.second && !two.second.err && same(two.now, NEW) && !two.left.length, 'TWO copies with overwrite of one name at once: both answered, each through its OWN partial — the later rename\'s bytes stand whole, no partial left', `${two.err ? two.err.message : 'ok'} · ${two.second && two.second.err ? two.second.err.message : 'ok'} · ${two.left.join(', ')}`);
-  const oneName = anchored(SFW, "  const part = `${dest}.vs-partial-${tagOf(tag)}`;\n  try {\n    fs.cpSync(src, part, { recursive: true });", "  const part = dest + '.vs-partial';\n  try {\n    fs.rmSync(part, { recursive: true, force: true });\n    fs.cpSync(src, part, { recursive: true });", '31a873660\'s one partial name, removed first');
+  const oneName = anchored(SFW, "  const part = `${dest}.vs-partial-${tagOf(tag)}`;\n  try {\n", "  const part = dest + '.vs-partial';\n  try {\n    fs.rmSync(part, { recursive: true, force: true });\n", '31a873660\'s one partial name, removed first');   // r7823: the stage's head as it stands (a file-by-file walk or one cpSync after it) — the defect whole on both
   const two2 = await twoAtOnce(MC.write(SFW_REL, withOps(oneName), 'sfw-one-name'));
   ok(!!two2.err && two2.err.code === 'ENOENT', 'RED (31a873660\'s one partial name): the second copy took the first\'s partial — the first copy FAILS (its partial gone from under it)', two2.err ? two2.err.message : 'NO ERROR');
   const mine2 = await owRun(MC.write(SFW_REL, withOps(oneName), 'sfw-one-name-mine'), 'copy', undefined, { mine: true });

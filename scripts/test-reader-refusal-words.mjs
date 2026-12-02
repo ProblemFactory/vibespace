@@ -190,7 +190,7 @@ console.log('③ THE LEGACY GET /api/dir-complete: a refusal is named, its bound
 console.log('④ AN UPLOAD REFUSED AT FILE k: the reply says what LANDED, the page re-posts only the rest');
 {
   const NOW = require(path.join(REPO, 'src/routes/files.js'));
-  const rel = editAnchor(FILES_SRC, "    res.status(err.status || 400).json({ ...(err.pullBody || { error: err.message }), ...landedBody(landedL, landedDir) });", '    res.status(err.status || 400).json(err.pullBody || { error: err.message });', 'src/routes/files.js');   // stale-pins: kept (the release's line is this red copy's REPLACEMENT, never an anchor)
+  const rel = editAnchor(FILES_SRC, "    res.status(err.status || 400).json({ ...(err.pullBody || { error: err.message, ...mergeStopped(err) }), ...landedBody(landedL, landedDir) });", '    res.status(err.status || 400).json(err.pullBody || { error: err.message });', 'src/routes/files.js');   // stale-pins: kept (the release's line is this red copy's REPLACEMENT, never an anchor)
   const RELEASE = M.load('src/routes/files.js', rel, 'b422c-files-up-release');
   // the unit's first form (6f3e594b3): the local refusal road answered `landed` and noted nothing — the landed file had no upload row
   const FIRST = M.load('src/routes/files.js', editAnchor(FILES_SRC, '    note(landedL);\n    res.status(err.status || 400)', '    res.status(err.status || 400)', 'src/routes/files.js'), 'b422c-files-up-first');

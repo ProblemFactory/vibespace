@@ -112,7 +112,7 @@ ok(f4.code === 200 && f4.body && f4.body.kept === false && JSON.stringify(f4.bod
   `④ the standing TOPS, one worker call: «${f4.body && f4.body.stand.join('», «')}» (a folder upload's root, a dangling link by lstat; «new.txt» free; «../outside.txt» never asked) — RED (the check following links): «${f4r.body && f4r.body.stand.join('», «')}», the link read as free; a conversation's kept folder: kept ${keptRes.body && keptRes.body.kept} (convOk ${keptOn}: it numbers, never asked)`, JSON.stringify({ f4, f4r, kept: keptRes.body }));
 
 console.log('⑤ a name made while the bytes were copied');
-const NO_KEEP = require(MC.write(WORKER_REL, anchored(src(WORKER_REL), "    stageCopy(src, dest, tag, true);", "    stageCopy(src, dest, tag);", 'the staged copy renamed'), 'no-keep'));   // stale-pins: kept — the release's copy, the RED
+const NO_KEEP = require(MC.write(WORKER_REL, anchored(src(WORKER_REL), "    stageCopy(src, dest, tag, true, { cancel });", "    stageCopy(src, dest, tag, false, { cancel });", 'the staged copy renamed'), 'no-keep'));   // stale-pins: kept — the release's copy, the RED
 const made = async (Wx) => { const d = scene(), b = path.join(d, 'dest', 'b.txt'); const realL = fs.linkSync, realR = fs.renameSync; let planted = 0; const plant = () => { if (!planted) { fs.writeFileSync(b, 'made meanwhile\n'); planted++; } }; fs.linkSync = function (x, y) { if (y === b) plant(); return realL.call(fs, x, y); }; fs.renameSync = function (x, y) { if (y === b) plant(); return realR.call(fs, x, y); }; try { const res = await upload(LIVE.upload, Wx, d, [['b.txt', 'the upload\n']]); return { code: res.code, bodyCode: res.body && res.body.code, planted, b: read(b), parts: fs.readdirSync(path.join(d, 'dest')).filter((n) => n.includes('vs-partial')).length }; } finally { fs.linkSync = realL; fs.renameSync = realR; } };
 const f5 = await made(W), f5r = await made(NO_KEEP);
 ok(f5.planted === 1 && f5.code === 409 && f5.bodyCode === 'upload_target_stands' && f5.b === 'made meanwhile\n' && f5.parts === 0 && f5r.planted === 1 && f5r.code === 200 && f5r.b === 'the upload\n',
@@ -329,13 +329,11 @@ ok(s15.code === 400 && !Array.isArray(s15.stand) && s15r.code === 200 && Array.i
 console.log('⑯ a paste or a move onto a dangling link\'s name');
 // re-pointed by lane bl-scratch (B-e0df round 3's cure, 主开发 r7147): the copy's and the move's catches now differ (the kind conflict's
 // code; the move's deadline words) — the release's catch restored in each, by its own anchor
-const FOLLOWS = routesOf(require(MC.write(FILES_REL, anchored(anchored(anchored(src(FILES_REL),
+const FOLLOWS = routesOf(require(MC.write(FILES_REL, anchored(anchored(src(FILES_REL),
   "    if (!overwrite && (await sfs(req).call('standing', { paths: [d] })).stands[0]) return res.status(409).json({ error: 'exists', dest: d });",
-  "    if (!overwrite && (await sfs(req).call('exists', { path: d })).exists) return res.status(409).json({ error: 'exists', dest: d });", 'the release\'s test, following the link', { count: 2 }),   // stale-pins: kept — the release's test, the RED
-  "  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message, ...kindStands(e), ...mergeStopped(e) }); } finally { stop?.(); }",
-  "  } catch (e) { res.status(e.status || 400).json({ error: e.message, ...kindStands(e), ...mergeStopped(e) }); } finally { stop?.(); }", 'the release\'s catch, the copy'),
+  "    if (!overwrite && (await sfs(req).call('exists', { path: d })).exists) return res.status(409).json({ error: 'exists', dest: d });", 'the release\'s test, following the link', { count: 2 }),
   "  } catch (e) {\n    if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d });\n",
-  "  } catch (e) {\n", 'the release\'s catch, the move'), 'follows')));   // the REDs restore the release's catch
+  "  } catch (e) {\n", 'the release\'s catch, the copy and the move (主开发 r7823: both catches open alike now — the defect whole on both)', { count: 2 }), 'follows')));   // the REDs restore the release's catch
 const dangling = async (R, which) => { const d = scene(), a = path.join(d, 'up', 'a.txt'), b = path.join(d, 'dest', 'b.txt'); fs.writeFileSync(a, 'A\n'); fs.symlinkSync('nowhere', b); const res = answer(); await R[which]({ body: { src: a, dest: b, overwrite: false }, query: {}, headers: {}, socket: {}, app: { locals: locals(W) } }, res); let link = null; try { link = fs.readlinkSync(b); } catch { } return { code: res.code, error: res.body && res.body.error, link }; };
 const c16 = await dangling(LIVE, 'copy'), m16 = await dangling(LIVE, 'move'), c16r = await dangling(FOLLOWS, 'copy');
 ok(c16.code === 409 && c16.error === 'exists' && c16.link === 'nowhere' && m16.code === 409 && m16.error === 'exists' && m16.link === 'nowhere' && c16r.code === 400 && /EEXIST/.test(String(c16r.error)),
@@ -430,7 +428,7 @@ console.log('㉑ the paste run for real (r7421)');
     await paste.call(ex, hereOf('/w/b'), CUTA);
     return { kept: ex.app._fileClipboard === COPYA, cleared: ex.app._fileClipboard === null, done: done.has(CUTA) }; };
   const a21 = await runA(OPS21);
-  const a21r = await runA(anchored(OPS21, "    if (clip.op === 'cut' && done && this.app._fileClipboard === clip) {", "    if (clip.op === 'cut' && done) {", 'the release-era guard cut: any clipboard cleared'));
+  const a21r = await runA(anchored(OPS21, "    else if (clip.op === 'cut' && done && this.app._fileClipboard === clip) {", "    else if (clip.op === 'cut' && done) {", 'the release-era guard cut: any clipboard cleared'));
   ok(!!a21 && a21.kept && a21.done && !!a21r && a21r.cleared,
     `㉑a a Copy made while a Cut's paste runs STAYS on the clipboard (the Cut marked moved) — RED (the guard cut, a copy): the Copy lost`, { a21, a21r });
   // (b) a Cut another door already moved: said, nothing sent
