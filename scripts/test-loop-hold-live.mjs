@@ -836,8 +836,15 @@ async function legConditions() {
   // times and the law is judged on the first run a sample landed in; in EVERY run the hold's line never says «idle» nor «no JavaScript
   // frame»; a box that landed none is a NAMED skip with its line printed
   const AW_RE = /between JavaScript frames|task_queues|awaitHog|awaitWorkHog/;
+  // 主开发 r7559 (the 2.369.429 second candidate's hosted first try, shard heavy 4/7, Node 22): a run LANDED a sample only by the hold
+  // line's OWN verdict — the text before «; its last moment:». The answer at the hold's end is said apart there with its frame
+  // (src/loop-hold.js, r147), so the whole line named awaitWorkHog on an UNSAMPLED run, and that run was judged as a landing
+  const verdictPart = (l) => String(l).split('; its last moment:')[0];
+  const landed = (l) => AW_RE.test(verdictPart(l));
+  const UNSAMPLED_LINE = "[loop-hold] the main loop was held 0.4 s — on the CPU in user mode — JavaScript or native code, not sampled: the main thread ran 0.4 s of the 0.4 s measured (user 0.4, kernel 0.0); not sampled (no sample landed inside it — asked 3 times: the answer came at its end, with no frame of it (2), answered as it ended); its last moment: awaitWorkHog (src/hogs.js:28) (the held work's end, or the JavaScript right after it); heap 0.0 of 4.0 GB, external 0.0 GB, rss 0.1 GB";   // the hosted run's line, word for word
+  ok(verdictOf(!landed(UNSAMPLED_LINE) && AW_RE.test(UNSAMPLED_LINE)), 'condition 3\'s «landed» rule reads the hold line\'s verdict, never its last moment: the hosted unsampled line (r7559) is NO landing — RED CONTROL: the whole-line test takes it for one');
   let aw = null, al = null; const awTries = [];
-  for (let k = 0; k < 3 && !al; k++) { aw = await run({ plan: 'await', n: 400000, work: true }); const hl = holdLines(aw); awTries.push(hl.find((l) => l.startsWith('[loop-hold] the main loop was held')) || '(no hold line)'); al = hl.find((l) => AW_RE.test(l)) || null; }
+  for (let k = 0; k < 3 && !al; k++) { aw = await run({ plan: 'await', n: 400000, work: true }); const hl = holdLines(aw); awTries.push(hl.find((l) => l.startsWith('[loop-hold] the main loop was held')) || '(no hold line)'); al = hl.find(landed) || null; }
   ok(verdictOf(awTries.every((l) => !/no JavaScript frame|idle/.test(l))), `condition 3, every run (${awTries.length}): an await chain's hold never says «idle» nor «no JavaScript frame» — sampled or not`, awTries);
   site(); if (!al) skip('condition 3: a loop held by an await chain is JavaScript (between its jobs, or in the drain that runs them)', `no sample landed inside the chain in ${awTries.length} runs — its lines: ${awTries.map((l) => l.slice(0, 200)).join(' | ')}`);
   else ok(gateOf(new RegExp(` — JavaScript${WAITED}: `).test(al)) && !/no JavaScript frame|idle/.test(al), `condition 3: a loop held by an await chain — JavaScript (between its jobs, or in the drain that runs them), never «idle», never «no JavaScript frame» (run ${awTries.length} of at most 3): ${al}`, aw.lines);
