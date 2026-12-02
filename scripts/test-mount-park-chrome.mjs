@@ -135,9 +135,16 @@ try {
       // the item as DRAWN: in the viewport and on top at its own point (elementFromPoint), never only its text somewhere in the page — its
       // second read's phone leg passed on a text the sliding column still covered; the phone's tray stands in #phone-home
       const item = await until(`(() => { for (const x of document.querySelectorAll('#user-todos-popup .ut-item .ut-text, #phone-home .ut-item .ut-text, .ut-item .ut-text')) { if (!x.textContent.includes('OneDrive')) continue; const r = x.getBoundingClientRect(); if (!r.width || !r.height) continue; const cx = r.left + Math.min(r.width / 2, 40), cy = r.top + Math.min(r.height / 2, 10); if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight) continue; const hit = document.elementFromPoint(cx, cy), row = x.closest('.ut-item'); if (hit && row && hit.closest('.ut-item') === row && document.getAnimations().every((a) => a.playState !== 'running' || (a.effect && a.effect.getTiming && a.effect.getTiming().iterations === Infinity))) return x.textContent; } return null; })()`, { timeout: 15000 });
+      // the PHONE's page draws a row as ONE line (its time cut off: its third read's picture «Storage OneDrive is disconnected: i…»): a person
+      // taps the row and the accordion opens it, its whole sentence drawn — the leg does the same and takes the text only when nothing of it
+      // is clipped (the desktop's tray draws the time in its first lines)
+      const opened = form !== 'phone' ? true : await (async () => {
+        await evalJs(`(() => { const x = [...document.querySelectorAll('#phone-home .ut-item .ut-text, #user-todos-popup .ut-item .ut-text')].find((e) => e.textContent.includes('OneDrive') && e.getClientRects().length); if (x) x.click(); return !!x; })()`);
+        return until(`(() => { const x = [...document.querySelectorAll('#phone-home .ut-item .ut-text, #user-todos-popup .ut-item .ut-text')].find((e) => e.textContent.includes('OneDrive') && e.getClientRects().length); const row = x && x.closest('.ut-item'); return !!row && row.classList.contains('ut-open') && x.scrollHeight <= x.clientHeight + 1 && x.scrollWidth <= x.clientWidth + 1 && document.getAnimations().every((a) => a.playState !== 'running' || (a.effect && a.effect.getTiming && a.effect.getTiming().iterations === Infinity)); })()`, { timeout: 8000 });
+      })();
       await shot(`2-foryou-two-zones.${tag}.png`);
-      ok(typeof item === 'string' && item.includes(WORDS[lang].foryou) && pageSays(item),
-        `② ${tag}: the item names the SAME time as the row — the page's zone, named (${AT_HUB} UTC), never the device's ${AT} — «${item}»`);
+      ok(typeof item === 'string' && item.includes(WORDS[lang].foryou) && pageSays(item) && !!opened,
+        `② ${tag}: the item names the SAME time as the row — the page's zone, named (${AT_HUB} UTC), never the device's ${AT}${form === 'phone' ? ' — the row opened by a tap, its whole sentence drawn' : ''} — «${item}»`);
       await evalJs(`(() => { try { app.phoneHome && app.phoneHome.hide && app.phoneHome.hide(); } catch {} document.querySelectorAll('#user-todos-popup, .context-menu').forEach((e) => { try { e.remove(); } catch {} }); return true; })()`);   // the phone's first screen put away before ③
       console.log(`③ the Files window at the parked storage's folder (${tag})`);
       await evalJs(`(() => { app.openFileExplorer(${JSON.stringify(FOLDER)}); return true; })()`);
