@@ -106,12 +106,13 @@ module.exports = function fake(prog, argv) {
       for (const it of list.items || [list]) {
         if (state.failApply === it.kind) fail(`Error from server (Forbidden): ${it.kind} could not be applied`);
         const k = `${it.metadata.namespace}/${it.metadata.name}`;
-        if (it.kind === 'ConfigMap') sd.configmaps[k] = it.data; else if (it.kind === 'Role') sd.roles[k] = it; else if (it.kind === 'RoleBinding') sd.bindings[k] = it; else fail('the fake applies no ' + it.kind);
+        if (it.kind === 'ConfigMap') { sd.configmaps[k] = it.data; sd.cmrv = sd.cmrv || {}; sd.cmrv[k] = (sd.cmrv[k] || 0) + 1; } else if (it.kind === 'Role') sd.roles[k] = it; else if (it.kind === 'RoleBinding') sd.bindings[k] = it; else fail('the fake applies no ' + it.kind);
         names.push(`${it.kind.toLowerCase()}/${it.metadata.name}`);
       }
       save(); return say(names.join('\n') + '\n');
     }
     if (argv[0] === 'delete' && (argv[1] === 'role' || argv[1] === 'rolebinding')) {
+      if (state.failDelete === argv[1]) fail(`Error from server (Forbidden): ${argv[1]}s.rbac.authorization.k8s.io "${argv[2]}" is forbidden: the delete was refused`);   // a take-back that FAILS (r7627 (7))
       const m = argv[1] === 'role' ? sd.roles : sd.bindings;
       if (!m[key(argv[2])]) fail(`Error from server (NotFound): ${argv[1]}s.rbac.authorization.k8s.io "${argv[2]}" not found`);
       delete m[key(argv[2])]; save(); return say(`${argv[1]}.rbac.authorization.k8s.io "${argv[2]}" deleted\n`);
@@ -124,22 +125,31 @@ module.exports = function fake(prog, argv) {
       if (!sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
       return say(JSON.stringify({ kind: 'Deployment', metadata: { name: 'releaser' }, spec: { replicas: sd.service.replicas }, status: { readyReplicas: state.serviceStuck ? 0 : sd.service.replicas } }));
     }
-    if (argv[0] === 'get' && argv[1] === 'configmap' && sd.configmaps[key(argv[2])]) return say(flag('-o') === 'name' ? `configmap/${argv[2]}\n` : JSON.stringify({ kind: 'ConfigMap', metadata: { name: argv[2], namespace: ns }, data: sd.configmaps[key(argv[2])] }));
+    if (argv[0] === 'get' && argv[1] === 'configmap' && sd.configmaps[key(argv[2])]) return say(flag('-o') === 'name' ? `configmap/${argv[2]}\n` : JSON.stringify({ kind: 'ConfigMap', metadata: { name: argv[2], namespace: ns, resourceVersion: String((sd.cmrv || {})[key(argv[2])] || 1) }, data: sd.configmaps[key(argv[2])] }));
     if (argv[0] === 'get' && (argv[1] === 'role' || argv[1] === 'rolebinding') && (argv[1] === 'role' ? sd.roles : sd.bindings)[key(argv[2])]) return say(`${argv[1]}.rbac.authorization.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicy' && sd.policy) return say(`validatingadmissionpolicy.admissionregistration.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicybinding' && sd.policyBinding) return say(`validatingadmissionpolicybinding.admissionregistration.k8s.io/${argv[2]}\n`);
+    if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])] && flag('-o') === 'name') return say(`secret/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])]) { const x = sd.secrets[key(argv[2])]; return say(JSON.stringify({ apiVersion: 'v1', kind: 'Secret', metadata: { name: argv[2], namespace: ns, resourceVersion: String(x.rv), labels: { made: 'up' } }, type: 'Opaque', data: x.data })); }
     if (argv[0] === 'replace') {
-      const it = stdin(), x = sd.secrets[`${it.metadata.namespace}/${it.metadata.name}`];
+      const it = stdin();   // read ONCE
+      if (it.kind === 'ConfigMap') {   // r7627: the record's conditional write — its resourceVersion as read, else a conflict
+        const k = `${it.metadata.namespace}/${it.metadata.name}`; sd.cmrv = sd.cmrv || {};
+        if (!sd.configmaps[k]) fail(`Error from server (NotFound): configmaps "${it.metadata.name}" not found`);
+        if (state.bumpRecord) { sd.cmrv[k] = (sd.cmrv[k] || 1) + 1; delete state.bumpRecord; save(); }   // another by-hand verb changed it since the read (ONCE: kept before the conflict exits)
+        if (String(it.metadata.resourceVersion) !== String(sd.cmrv[k] || 1)) fail(`Error from server (Conflict): Operation cannot be fulfilled on configmaps "${it.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`);
+        sd.configmaps[k] = it.data; sd.cmrv[k] = (sd.cmrv[k] || 1) + 1; save(); return say(`configmap/${it.metadata.name}\n`);
+      }
+      const x = sd.secrets[`${it.metadata.namespace}/${it.metadata.name}`];
       if (it.kind !== 'Secret' || !x) fail('Error from server (NotFound): secrets not found');
-      if (state.bumpPresets) { x.rv += 1; delete state.bumpPresets; }   // another writer changed it since the read
+      if (state.bumpPresets) { x.rv += 1; delete state.bumpPresets; save(); }   // another writer changed it since the read (ONCE: kept before the conflict exits)
       if (String(it.metadata.resourceVersion) !== String(x.rv)) fail(`Error from server (Conflict): Operation cannot be fulfilled on secrets "${it.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`);
       x.data = it.data; x.rv += 1; save(); return say(`secret/${it.metadata.name}\n`);
     }
     if (argv[0] === 'exec') {
       const user = String(argv[1]).replace(/^vibespace-/, '').replace(/-p$/, ''), text = (state.flags || {})[user];
       if (text === undefined) fail(`head: cannot open '${argv[argv.length - 1]}' for reading: No such file or directory`);
-      return say(String(text).slice(0, Number(argv[argv.indexOf('-c', 4) + 1]) || 1025));
+      return say(String(text).slice(0, Number(argv[argv.indexOf('head') + 2])));   // head's own -c (the read's byte bound)
     }
     if (argv[0] === 'patch' && argv.includes('--dry-run=server') && as) {
       const dep = argv[2], ops = JSON.parse(flag('-p')), r = relOfUser(String(dep).replace(/^vibespace-/, ''));

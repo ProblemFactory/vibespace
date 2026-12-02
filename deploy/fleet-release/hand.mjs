@@ -75,10 +75,11 @@ async function main() {
     const paused = o.verb === 'pause';
     const recR = run('kubectl', ['get', 'configmap', O.RECORD_MAP, '-n', o.serviceNs, '-o', 'json'], { act: 'read the record' }), rec = json(recR);
     const sec = json(run('kubectl', ['get', 'secret', o.presetsName, '-n', o.namespace, '-o', 'json'], { act: 'read the presets' }));
-    const now = sec ? O.targetIn(sec) : null;
+    const now = sec ? O.targetIn(sec) : null, raw = sec ? O.targetRawIn(sec) : null;   // r7627 (6): rewritten AS WRITTEN, only paused changed
     const rc = rec ? O.recordChanged(((rec.data || {})[O.RECORD_KEY]) || '', { id: o.id, paused }) : { ok: false, why: /not ?found/i.test(recR.stderr) ? 'no record stands (no open)' : 'the record could not be read' };
-    const tw = now && now.id === o.id ? O.presetsWith(sec, { ...JSON.parse(JSON.stringify(now)), paused }) : { ok: false, why: now ? 'the target standing is another id' : 'no target stands, or the presets could not be read' };
+    const tw = now && raw && now.id === o.id ? O.presetsWith(sec, { ...raw, paused }) : { ok: false, why: now ? 'the target standing is another id' : 'no target stands, or the presets could not be read' };
     F.out(`${o.verb} target ${P.shown(o.id, 40)} (soft: it reaches the pods and the service with the lag of a mounted file)`);
+    F.out(`  ${O.inFlightOf(fleet.facts, o.id).line}`);   // r7627: what is in flight, from the facts already read
     F.out(`  WRITE the record's paused flag → ${paused}${rc.ok ? '' : `  — REFUSED: ${rc.why}`}`);
     F.out(`  WRITE the target's paused field → ${paused}${tw.ok ? '' : `  — REFUSED: ${tw.why}`}`);
     if (!rc.ok || !tw.ok) F.finish(1, 'NOTHING WRITTEN: the plan above has a refusal');
@@ -86,15 +87,19 @@ async function main() {
     const order = paused ? ['target', 'record'] : ['record', 'target'];   // pause: the pods stop offering first; resume: the service answers first
     for (const what of order) {
       await F.beforeWrite();
-      const r = what === 'record' ? run('kubectl', ['apply', '-f', '-', '-o', 'name'], { input: O.listText([O.recordMap({ serviceNs: o.serviceNs, text: rc.text })]), act: `the record's paused → ${paused}` })
+      // r7627: the record's write is CONDITIONAL on the version read (as the target's): a change meanwhile refuses, never overwritten
+      const r = what === 'record' ? run('kubectl', ['replace', '-f', '-', '-o', 'name'], { input: JSON.stringify(O.recordMap({ serviceNs: o.serviceNs, text: rc.text, resourceVersion: (rec.metadata || {}).resourceVersion })), act: `the record's paused → ${paused}` })
         : run('kubectl', ['replace', '-f', '-', '-o', 'name'], { input: JSON.stringify(tw.object), act: `the target's paused → ${paused}` });
       F.stoppedBy(r);
       if (!r.ok) F.finish(1, `STOPPED at the ${what}${/conflict|has been modified/i.test(r.stderr) ? ' — it changed since it was read: run again' : r.words ? ` — ${r.words}` : ''}`);
       F.out(`  ran the ${what}'s paused → ${paused}`);
     }
+    // r7627 (2): BOTH read back and judged — the record as the target is; «read back» only for what was read back
+    const r2 = json(run('kubectl', ['get', 'configmap', O.RECORD_MAP, '-n', o.serviceNs, '-o', 'json'], { act: 'read the record back' })), p2 = r2 ? O.recordPausedIn(r2) : null;
     const s2 = json(run('kubectl', ['get', 'secret', o.presetsName, '-n', o.namespace, '-o', 'json'], { act: 'read the presets back' })), t2 = s2 ? O.targetIn(s2) : null;
-    if (!t2 || t2.paused !== paused) F.finish(1, `STOPPED: the target read back ${t2 ? `paused ${t2.paused}` : 'not read'}`);
-    F.finish(0, `${paused ? 'PAUSED' : 'RESUMED'}: the record and the target say paused ${paused} (read back)`);
+    const bad = [...(p2 !== paused ? [`the record read back ${p2 === null ? 'not read' : `paused ${p2}`}`] : []), ...(!t2 || t2.paused !== paused ? [`the target read back ${t2 ? `paused ${t2.paused}` : 'not read'}`] : [])];
+    if (bad.length) F.finish(1, `STOPPED: ${bad.join('; ')}`);
+    F.finish(0, `${paused ? 'PAUSED' : 'RESUMED'}: the record and the target say paused ${paused} (both read back)`);
   }
 
   if (o.verb === 'release') {
@@ -175,9 +180,9 @@ async function main() {
       const rc = O.recordChanged(rec.data[O.RECORD_KEY], { row: { deployment: one.deployment, pub: W.publicOfSeed(seed, crypto) } });
       if (!rc.ok) F.finish(1, `STOPPED: the record's row could not follow (${rc.why}) — that pod's presses answer «not known» until the record is re-applied by the open`);
       await F.beforeWrite();
-      const ap = run('kubectl', ['apply', '-f', '-', '-o', 'name'], { input: O.listText([O.recordMap({ serviceNs: o.serviceNs, text: rc.text })]), act: 'the record\'s row' });
+      const ap = run('kubectl', ['replace', '-f', '-', '-o', 'name'], { input: JSON.stringify(O.recordMap({ serviceNs: o.serviceNs, text: rc.text, resourceVersion: (rec.metadata || {}).resourceVersion })), act: 'the record\'s row' });   // r7627: conditional on the version read
       F.stoppedBy(ap);
-      if (!ap.ok) F.finish(1, `STOPPED at the record's row${ap.words ? ` — ${ap.words}` : ''}: that pod's presses answer «not known» until it is re-applied`);
+      if (!ap.ok) F.finish(1, `STOPPED at the record's row${/conflict|has been modified/i.test(ap.stderr) ? ' — the record changed since it was read (another by-hand verb ran meanwhile)' : ap.words ? ` — ${ap.words}` : ''}: that pod's presses answer «not known» until the record carries its new key — close.mjs, then the open again (the open renders the record from the stored keys)`);
       F.out(`  the record's row of ${P.shown(one.deployment)}: the new public half`);
     }
     F.finish(0, `REKEYED ${P.shown(one.release)}${inRecord ? ', its record row following' : ''}`);

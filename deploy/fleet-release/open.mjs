@@ -5,7 +5,7 @@
 // identity on one held release — any of P1–P6 wrong: the binding and the access rule are taken back by exact name, nothing more
 // happens, and the command says the staged releases are released by hand — then the service to 1 and THE TARGET LAST. The plan
 // is printed first; a writing act runs only with --yes; the closing block is read again at every exit. Every act on a cluster is
-// the owner's own hand: no lane, gate or suite runs this against one (scripts/test-fleet-open.mjs runs it against fake programs).
+// the owner's own hand: no lane, gate or suite runs this against one (scripts/test-fleet-stage.mjs §8–§10 runs it against fake programs).
 // The real server's way with impersonated dry runs is the owner's acceptance step (admission-proofs.md, «once, at acceptance»).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -69,6 +69,12 @@ async function main() {
   if (st.service !== true) refused.push(`the service (Deployment ${O.SERVICE}) is ${word(st.service)}: apply deploy/fleet-release/releaser.yaml by hand first`);
   else if (st.serviceReplicas !== 0) refused.push(`the service is not at zero (${Number.isInteger(st.serviceReplicas) ? `${st.serviceReplicas} replica(s)` : 'not read'}): an open starts from a closed service — run close.mjs first`);
   if (st.target === null) refused.push(`the presets Secret ${P.shown(o.presetsName)} could not be read (its target is set LAST)`);
+  else {
+    // r7627 (3): an ABSENT presets Secret refuses UP FRONT as an unread one does — the target would have nowhere to go, and nothing
+    // is written first (no record, no rule, no proof, no service)
+    const pr = run('kubectl', ['get', 'secret', o.presetsName, '-n', o.namespace, '-o', 'name'], { act: 'read the presets', timeoutMs: 30000 });
+    if (!pr.ok) refused.push(`the presets Secret ${P.shown(o.presetsName)} is ${/not ?found/i.test(pr.stderr) ? 'ABSENT' : 'not read'} in ${P.shown(o.namespace)}: the target has nowhere to go — create the cluster presets first (the chart's presets.clusterSecret)`);
+  }
   const { rows, left } = O.rowsOf(fleet.facts, o.id);
   const held = o.proveOn ? rows.find((r) => r.release === o.proveOn) : rows[0];
   if (!rows.length) refused.push('zero releases staged and held for this target: an access rule with zero names is refused');
@@ -111,7 +117,11 @@ async function main() {
       F.stoppedBy(d);
       F.out(d.ok ? `  took back ${kind} ${O.ROLE}` : /not ?found/i.test(d.stderr) ? `  ${kind} ${O.ROLE}: not found — a pass` : `  ${kind} ${O.ROLE}: NOT taken back${d.words ? ` — ${d.words}` : ''} (close.mjs takes it away by name)`);
     }
-    F.finish(1, 'STOPPED: the access rule and its binding taken back; the service stays at 0; the target is not set — the staged releases are released by hand (hand.mjs --release-agreed, or --release <release>)');
+    // r7627 (1): the last line comes from the rule's and the binding's presence READ BACK after the take-back — never «taken back»
+    // from the deletes' exits alone
+    const back = readStanding(run, { namespace: o.namespace, serviceNs: o.serviceNs }), word = (b) => (b === true ? 'STILL STANDS' : b === false ? 'gone' : 'not read');
+    if (back.role === false && back.binding === false) F.finish(1, 'STOPPED: the access rule and its binding taken back (read back: both gone); the service stays at 0; the target is not set — the staged releases are released by hand (hand.mjs --release-agreed, or --release <release>)');
+    F.finish(1, `STOPPED: the access rule ${word(back.role)}, its binding ${word(back.binding)} (read back) — NOT taken back: close.mjs takes them away by name; the service stays at 0; the target is not set — the staged releases are released by hand (hand.mjs --release-agreed, or --release <release>)`);
   }
 
   // THE SERVICE TO 1, read back with a deadline
@@ -132,7 +142,7 @@ async function main() {
   await F.beforeWrite();
   const rp = run('kubectl', ['replace', '-f', '-', '-o', 'name'], { input: JSON.stringify(pw.object), act: 'set the target' });
   F.stoppedBy(rp);
-  if (!rp.ok) F.finish(1, `STOPPED at the target${/conflict|has been modified/i.test(rp.stderr) ? ' — the presets Secret changed since it was read: run the open again' : rp.words ? ` — ${rp.words}` : ''}`);
+  if (!rp.ok) F.finish(1, `STOPPED at the target${/conflict|has been modified/i.test(rp.stderr) ? ' — the presets Secret changed since it was read: run close.mjs, then the open again (the open starts from a closed service)' : rp.words ? ` — ${rp.words}` : ''}`);
   const back = targetPresence(run, o.namespace, o.presetsName);
   if (back !== true) F.finish(1, `STOPPED: the target read back ${back === false ? 'absent' : 'not read'}`);
   F.finish(0, `OPEN for ${P.shown(o.id, 40)}: ${rows.length} release(s) in the record, the proofs passed, the service up, the target set — every press starts its own rebuild`);

@@ -1,8 +1,8 @@
 'use strict';
-// ROW B-079b K5's RUNNERS, part R2 (lane bl-jobs; 主开发 r7254 / r7393 / r7422; the design memo of round 3, «ownerStepsEachUpdate»
-// (e)–(g), 4 and 5): THE OPEN, THE CLOSE AND THE BY-HAND VERBS — their decisions, PURE (no file, no socket, no clock, no child
-// process; a row of test-architecture's PURE set). The runners (deploy/fleet-release/open.mjs, close.mjs and stage.mjs's by-hand
-// verbs) read cluster facts with the owner's own rights, hand them here, and apply ONLY the objects and run ONLY the argument
+// ROW B-079b K5's RUNNERS, part R2 (lane bl-jobs; 主开发 r7254 / r7393 / r7422 / r7627; the design memo of round 3,
+// «ownerStepsEachUpdate» (e)–(g), 4 and 5): THE OPEN, THE CLOSE AND THE BY-HAND VERBS — their decisions, PURE (no file, no socket, no
+// clock, no child process; a row of test-architecture's PURE set). The runners (deploy/fleet-release/open.mjs, close.mjs and hand.mjs,
+// the by-hand verbs) read cluster facts with the owner's own rights, hand them here, and apply ONLY the objects and run ONLY the argument
 // arrays built here. Names, kinds and closed words leave this module — never a seed (a row carries the PUBLIC half only).
 //   · THE RECORD, THE ACCESS RULE AND ITS BINDING come from unit K4's ONE renderer (src/fleet-release-plan.js rightsOf) over
 //     ONE list: the releases staged and held for the target, each with its key's public half.
@@ -50,7 +50,8 @@ function rowsOf(facts, id) {
   }
   return { rows, left };
 }
-/** the record (ConfigMap `release-record`), the access rule and its binding from K4's ONE renderer over ONE list */
+/** the record (ConfigMap `release-record`), the access rule and its binding from K4's ONE renderer over ONE list (the open writes a
+ *  FRESH record for its target: a by-hand verb's change to an older target's record is replaced by design) */
 function recordObjects({ id, ns, rows, paused = false, serviceNs }) {
   const r = K4.rightsOf({ id, ns, rows: (rows || []).map(({ who, deployment, pub }) => ({ who, deployment, pub })), paused }, { serviceNs, account: ACCOUNT });
   if (!r.ok) return bad(r.why);
@@ -122,13 +123,15 @@ function proofVerdict(proofs, answers, { names, serviceNs }) {
   return { ok: wrong.length === 0, asked: answers.length, impersonation: false, wrong, informed };
 }
 
-/** THE TARGET from the owner's file: the pod's OWN reader (parseTarget) must read it, for this id → { ok, target } */
+/** THE TARGET from the owner's file: the pod's OWN reader (parseTarget) must read it, for this id → { ok, target } — the target
+ *  written is the owner's OWN parsed object, unknown fields KEPT (r7627 (6): the model's contract allows additive fields — an older
+ *  runner must never drop a field a later unit adds); the reader only judges it */
 function targetOf(text, id) {
   let v; try { v = JSON.parse(String(text)); } catch { return bad('the target file is not JSON'); }
   const t = MODEL.parseTarget(v);
   if (!t) return bad('the pod\'s own reader reads the target file as no target (its fields: id, reason { en … }, deadline, paused; optional image, appFloor, minutes, contact, callerKey)');
   if (t.id !== id) return bad(`the target file names another id (${S.shown(t.id, 40)})`);
-  return { ok: true, target: JSON.parse(JSON.stringify(t)) };
+  return { ok: true, target: v };
 }
 /** the presets Secret with fleet.json's ONE field podUpdate set (a target) or removed (null), every other field and key kept;
  *  its resourceVersion kept, so `kubectl replace -f -` refuses if anything changed it since the read → { ok, object, had } */
@@ -152,6 +155,11 @@ function presetsWith(secret, target) {
 function targetIn(secret) {
   try { return MODEL.parseTarget(JSON.parse(Buffer.from(String(secret.data[PRESETS_KEY]), 'base64').toString('utf8')).podUpdate); } catch { return null; }
 }
+/** the target the presets Secret holds now AS WRITTEN (unknown fields kept), when the pod's own reader reads it → the raw object, or
+ *  null — pause and resume rewrite it with only its paused field changed (r7627 (6)) */
+function targetRawIn(secret) {
+  try { const raw = JSON.parse(Buffer.from(String(secret.data[PRESETS_KEY]), 'base64').toString('utf8')).podUpdate; return MODEL.parseTarget(raw) ? raw : null; } catch { return null; }
+}
 
 /** THE AGREED FLAG of one pod, read over the exec road as HOSTILE input: a closed word — agreed · not agreed · no flag · unread
  *  (more bytes than the flag's own cap, not the flag's form) */
@@ -161,7 +169,8 @@ function agreedOf(text, id) {
   if (s.length > MODEL.FLAG_MAX) return 'unread';
   const f = MODEL.parseFlag(s);
   if (!f) return 'unread';
-  return f.targetId === id && f.wish !== null && f.wish !== undefined ? 'agreed' : 'not agreed';
+  // r7627 (5): an agreement is a PERSON's wish — a quiet wish (by: 'quiet', the pod's own rule) is not one
+  return f.targetId === id && f.wish && f.wish.by === 'person' ? 'agreed' : 'not agreed';
 }
 /** the ONE fixed argument array of that read (a pod's name judged; no shell text; bounded bytes: one more than the cap) */
 function flagReadArgv({ pod, ns }) {
@@ -185,8 +194,23 @@ function recordChanged(text, { id, paused, row } = {}) {
   const t = JSON.stringify(next), now = K4.recordOf(t);
   return now.ok ? { ok: true, text: t } : bad(`the changed record does not read (${now.why})`);
 }
-/** the record ConfigMap carrying a text */
-const recordMap = ({ serviceNs, text }) => ({ apiVersion: 'v1', kind: 'ConfigMap', metadata: { name: RECORD_MAP, namespace: serviceNs }, data: { [K4.RECORD_KEY]: text } });
+/** the record ConfigMap carrying a text; with the resourceVersion it was READ at (r7627), `kubectl replace -f -` refuses when anything
+ *  changed it since — the record's by-hand writes are conditional, as the target's are */
+const recordMap = ({ serviceNs, text, resourceVersion = null }) => ({ apiVersion: 'v1', kind: 'ConfigMap', metadata: { name: RECORD_MAP, namespace: serviceNs, ...(typeof resourceVersion === 'string' ? { resourceVersion } : {}) }, data: { [K4.RECORD_KEY]: text } });
+/** the record's paused flag as it reads back (K4's strict parser) → true / false / null (not read) */
+function recordPausedIn(configMap) {
+  try { const r = K4.recordOf(String(configMap.data[K4.RECORD_KEY])); return r.ok ? r.record.paused === true : null; } catch { return null; }
+}
+/** r7627: WHAT IS IN FLIGHT for a target, from the facts already read: released on it and still rebuilding, staged and held */
+function inFlightOf(facts, id) {
+  const releasing = [], held = [];
+  for (const f of facts || []) {
+    if (!f || f.builtFor !== id) continue;
+    if (f.paused === true && f.pendingTemplate === true) held.push(f.release);
+    else if (f.paused === false && Number.isInteger(f.updatedReplicas) && Number.isInteger(f.replicas) && f.updatedReplicas < f.replicas) releasing.push(f.release);
+  }
+  return { releasing, held, line: `in flight on ${S.shown(id, 40)}: ${releasing.length} release(s) released and still rebuilding${releasing.length ? ` (${releasing.map((r) => S.shown(r)).join(', ')})` : ''}; ${held.length} staged and held` };
+}
 /** THE REKEY's argument array: the adopt's shape (the chart, HELD, the road's field from a values FILE), its own description */
 function rekeyArgv({ release, namespace, chart, valuesFile }) {
   const a = S.adoptArgv({ release, namespace, chart, valuesFile });
@@ -233,4 +257,4 @@ function closePlanLines({ ns, serviceNs, clear, presetsName }) {
 
 module.exports = { ROLE: K4.ROLE, RECORD_KEY: K4.RECORD_KEY, RECORD_MAP, CODE_MAP, SERVICE, ACCOUNT, CODE_FILES, PRESETS_KEY, FLAG_PATH, CONTAINER, OUTSIDE, identityOf,
   rowsOf, recordObjects, codeObject, listText, proofsOf, answerOf, oneRuleOf, proofVerdict, targetOf, presetsWith, targetIn,
-  agreedOf, flagReadArgv, recordChanged, recordMap, rekeyArgv, keyReadBack, openPlanLines, closePlanLines };
+  agreedOf, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, openPlanLines, closePlanLines };
