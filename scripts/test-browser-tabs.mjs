@@ -1377,7 +1377,7 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
   const Bm1 = M.load('src/server/browser-stream.js', editAnchor(BSRC, POLLED_LINE, '', 'src/server/browser-stream.js'), 'b1202-m1-no-polled');
   const [hh, hhRed] = [await hiddenHung(B0), await hiddenHung(Bm1)];
   ok(hh.polledPic && hh.hung && !!hh.bg && hh.bg.polled === true && String(hh.bg.targetId).toUpperCase() === A1 && hh.code === 'ok',
-    '③e M1 (r7948): a hung tab HIDDEN in its window, reached by the bridge\\'s own road (its picture polled, then no answer past the bound) — Take over is granted (the release\\'s road: the person brings it forward in the browser\\'s own strip)', hh);
+    '③e M1 (r7948): a hung tab HIDDEN in its window, reached by the bridge\'s own road (its picture polled, then no answer past the bound) — Take over is granted (the release\'s road: the person brings it forward in the browser\'s own strip)', hh);
   ok(hhRed.hung && hhRed.code === 'tab_unresponsive', `③e M1 RED (the bridge as it stood — the verdict's fact never on the relay's own record): the same tab's takeover refused «${hhRed.code}» while the view says «bring it forward»`, hhRed);
   // M2 (r7948): A MOVE THAT FAILED IS SAID, AND THE REPORTED TAB FORGOTTEN — the agent's reported tab (closed since; no report says it):
   // the first press «moving», the failure said in one record, the second press refused by name. RED: the bridge as it stood («moving» for ever)
@@ -1396,7 +1396,7 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
   const Bm2 = M.load('src/server/browser-stream.js', editAnchor(BSRC, FAILED_LINE, '', 'src/server/browser-stream.js'), 'b1202-m2-not-said');
   const [fm, fmRed] = [await failedMove(B0), await failedMove(Bm2)];
   ok(fm.hung && fm.p1 === 'tab_moving' && fm.said && !!fm.failed && String(fm.failed.to).toUpperCase() === A2 && fm.failed.code === 'no_such_tab' && fm.p2 === 'tab_unresponsive' && J(fm.tried) === J([A2]),
-    '③e M2 (r7948): the agent\\'s reported tab cannot be reached — the first press «moving» (the move asked once), the failure SAID to the view (agent-tab-follow-failed, its reason), and the reported tab forgotten: the second press is refused by name (tab_unresponsive)', fm);
+    '③e M2 (r7948): the agent\'s reported tab cannot be reached — the first press «moving» (the move asked once), the failure SAID to the view (agent-tab-follow-failed, its reason), and the reported tab forgotten: the second press is refused by name (tab_unresponsive)', fm);
   ok(fmRed.hung && fmRed.p1 === 'tab_moving' && !fmRed.said && fmRed.p2 === 'tab_moving', `③e M2 RED (the bridge as it stood): the failure said to nobody and the second press «${fmRed.p2}» again — a door that never opens`, fmRed);
   // M2: where the hub cannot move the session at all (the keeper's road verdict: a mediated browser, one on another machine), no move is
   // tried and «moving» is never said — the press is judged by what stands
