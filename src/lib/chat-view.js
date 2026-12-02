@@ -1569,7 +1569,7 @@ class ChatView {
   setHeadNote(text) {
     const list = this._messageList;
     if (!list || !list.parentNode) return;
-    if (!text) { if (this._headNoteEl) { this._headNoteEl.remove(); this._headNoteEl = null; } return; }
+    if (!text) { if (this._headNoteEl) { this._headNoteEl.remove(); this._headNoteEl = null; try { this._headRo?.disconnect?.(); } catch { } this._headRo = null; this._keptHeight?.(); } return; }
     if (!this._headNoteEl) {
       const el = document.createElement('div');
       el.className = 'chat-msg chat-msg-system chat-head-note';
@@ -1577,8 +1577,12 @@ class ChatView {
       el.innerHTML = '<div class="chat-system"></div>';
       list.parentNode.insertBefore(el, list);
       this._headNoteEl = el;
+      // r7745: its height (one line, or more at a narrow width) moves what floats over the list's top edge below it — kept current as
+      // the window's width changes, as the kept strip's is
+      if (typeof ResizeObserver === 'function') { try { this._headRo = new ResizeObserver(() => this._keptHeight()); this._headRo.observe(el); } catch { } }
     }
     this._headNoteEl.firstChild.textContent = text;
+    this._keptHeight?.();
   }
 
   loadHistory(messages, totalCount, isStreaming, meta) {
@@ -2411,7 +2415,11 @@ class ChatView {
   _keptHeight() {
     const st = this._container && this._container.style;
     if (!st || typeof st.setProperty !== 'function') return;
-    st.setProperty('--chat-kept-h', `${this._keptStrip && this._keptStrip.isConnected ? Number(this._keptStrip.offsetHeight) || 0 : 0}px`);
+    // H3 (the helper watch, 主开发 r7745): a helper's HEAD LINE stands above the list too — what floats over the list's top edge (the
+    // position pill, the history pill, the run bar, the left-behind line) moves below both, so nothing is ever drawn over the sentence
+    const kept = this._keptStrip && this._keptStrip.isConnected ? Number(this._keptStrip.offsetHeight) || 0 : 0;
+    const head = this._headNoteEl && this._headNoteEl.isConnected ? Number(this._headNoteEl.offsetHeight) || 0 : 0;
+    st.setProperty('--chat-kept-h', `${kept + head}px`);
   }
   _redrawKeptLines() {
     if (this._keptLines || this._keptTorn) this._drawKeptStrip();

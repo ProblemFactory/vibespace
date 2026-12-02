@@ -135,6 +135,20 @@ const attach = async (sid) => {
   return waitFor(`!!(${VIEW}) && !!${VIEW}._container.querySelector('.chat-agent-view-btn')`, 30000);
 };
 /** View Log on the running card (a real press), then the viewer's head line and ONE more record after it opened */
+/** 主开发 r7745: NOTHING IS DRAWN OVER THE HEAD LINE — the sentence's own line boxes (a Range over its words) meet no visible element of
+ *  the view that floats (absolute / fixed / sticky: the position pill, the history pill, the run bar, …). Rectangles, never
+ *  elementFromPoint: the position pill takes no pointer events, so a point read would pass straight through it */
+const CLEAR = `(() => { const h = ${HEAD}; if (!h) return { ok: false, why: 'no head line' };
+  const rg = document.createRange(); rg.selectNodeContents(h); const words = [...rg.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+  const v = h.closest('.chat-view') || document.body, over = [];
+  for (const e of v.querySelectorAll('*')) {
+    if (e === h || h.contains(e) || e.contains(h)) continue;
+    const cs = getComputedStyle(e); if (!/^(absolute|fixed|sticky)$/.test(cs.position) || cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+    const b = e.getBoundingClientRect(); if (!b.width || !b.height) continue;
+    if (words.some((w) => b.left < w.right && b.right > w.left && b.top < w.bottom && b.bottom > w.top)) over.push(String(e.className || e.tagName).slice(0, 48));
+  }
+  const r = h.getBoundingClientRect();
+  return { ok: words.length > 0 && over.length === 0, over: [...new Set(over)], lines: words.length, width: Math.round(r.width), height: Math.round(r.height) }; })()`;
 const viewLog = async (lang, SENTENCE) => {
   // the helper's card folds with its run («1 agent ops · running…», chat.collapseKinds 'agent' — the default): the run's header opens it,
   // as a person does, before the press (test-agy-subagent-chrome's road; the first run of this suite pressed a folded, hidden button)
@@ -152,8 +166,9 @@ const viewLog = async (lang, SENTENCE) => {
   const grew = await waitFor(`(() => { const h = ${HEAD}; const l = h && h.nextElementSibling; const s = l ? [...l.querySelectorAll('.chat-msg')].map((m) => (/helper step (\\d+)/.exec(m.textContent) || [])[1]).filter(Boolean).map(Number) : []; return s.length && s[s.length - 1] > ${last0}; })()`, 20000);
   await sleep(300);
   const after = await viewerRead();
+  const clear = await evalJs(CLEAR);
   const file = await shot(`helper-viewer-head-${lang}.png`);
-  return { pressed, opened, grew, first, after, file, told };
+  return { pressed, opened, grew, first, after, file, told, clear };
 };
 
 try {
@@ -195,11 +210,34 @@ try {
   check(`③ the viewer's HEAD LINE is the sentence «${en.first && en.first.head}», outside the record list (the element just before it)`, en.pressed === true && en.opened === true && !!en.first.head && EN.test(en.first.head) && en.first.listIsNext && !en.first.inside, { ...en.first, pressed: en.pressed, told: en.told });
   check(`③ a record that arrived while the viewer was open is drawn LAST, the earlier ones above it in order (steps ${JSON.stringify(en.after.steps)}), the head line still first`, en.grew === true && ordered(en.after), en.after);
 
+  check(`③ nothing is drawn over the head line: no floating element of the view meets the sentence's words (${JSON.stringify(en.clear)})`, !!en.clear && en.clear.ok === true, en.clear);
+  // ③b THE WINDOW's FLOOR (主开发 r7745): the viewer narrowed to the window floor (320 px, src/lib/window-min-size.js WINDOW_FLOOR — the
+  // width an edge drag stops at): the sentence wraps whole, and still nothing is drawn over it
+  {
+    const narrowed = await evalJs(`(() => { const w = [...document.querySelectorAll('.window')].find((e) => e.querySelector('.chat-head-note')); if (!w) return false; w.style.width = '320px'; return true; })()`);
+    await waitFor(`(() => { const h = ${HEAD}; return !!h && h.getBoundingClientRect().width < 320; })()`, 3000);
+    await sleep(400);   // the head line's height told to what floats over the list (its ResizeObserver)
+    const nclear = await evalJs(CLEAR), nhead = await viewerRead();
+    const nfile = await shot('helper-viewer-head-en-narrow.png');
+    en.narrowFile = nfile;
+    check(`③b at the window's floor (320 px) the head line is the sentence whole (${nclear && nclear.height} px high) and nothing is drawn over it (${JSON.stringify(nclear)})`, narrowed === true && !!nhead.head && EN.test(nhead.head) && !!nclear && nclear.ok === true, { nclear, head: nhead.head });
+    // CONTROL: the release's place of what floats over the list's top edge (its offset WITHOUT the head line), the position pill shown
+    // with words — the same read sees it over the sentence (the read is not blind)
+    const ctl = await evalJs(`(() => { const h = ${HEAD}; const v = h && h.closest('.chat-view'); const p = v && v.querySelector('.chat-pos-indicator'); if (!p) return null;
+      const was = { kept: v.style.getPropertyValue('--chat-kept-h'), cls: p.className, text: p.textContent };
+      v.style.setProperty('--chat-kept-h', '0px'); p.classList.remove('hidden'); p.textContent = '120-170 / 3000';
+      const r = ${CLEAR};
+      v.style.setProperty('--chat-kept-h', was.kept); p.className = was.cls; p.textContent = was.text;
+      return r; })()`);
+    check('CONTROL: the position pill at the release\'s place (no head line in its offset) is seen over the sentence by the same read', !!ctl && ctl.ok === false && ctl.over.some((c) => /chat-pos-indicator/.test(c)), ctl);
+  }
+
   console.log('④ the same in Chinese');
   await openPage('zh');
   check('④ the conversation reattaches with the page in Chinese', await attach(sid));
   const ZH = /^这个助手日志的较早记录没有显示——等它结束后再打开一次。$/;
   const zh = await viewLog('zh', String(ZH));
+  check(`④ 中文: nothing is drawn over the head line (${JSON.stringify(zh.clear)})`, !!zh.clear && zh.clear.ok === true, zh.clear);
   check(`④ 中文: the head line «${zh.first && zh.first.head}» outside the list; a newer record drawn last (steps ${JSON.stringify(zh.after.steps)})`, zh.pressed === true && zh.opened === true && !!zh.first.head && ZH.test(zh.first.head) && zh.grew === true && ordered(zh.after), { first: zh.first, after: zh.after, told: zh.told });
 
   { // CONTROL: the sentence put INSIDE the record list by hand — the order read says so
@@ -208,7 +246,7 @@ try {
     await evalJs(`(() => { document.getElementById('hw-ctl')?.remove(); return true; })()`);
     check('CONTROL: the sentence put inside the record list ⇒ the order read sees it there (the order legs are not blind)', planted.inside === true && !ordered(planted), planted);
   }
-  if (SHOTS) check(`the shots are written: ${SHOTS}`, [en.file, zh.file].every((f) => !!f && fs.existsSync(f) && fs.statSync(f).size > 1000), { en: en.file, zh: zh.file });
+  if (SHOTS) check(`the shots are written: ${SHOTS}`, [en.file, zh.file, en.narrowFile].every((f) => !!f && fs.existsSync(f) && fs.statSync(f).size > 1000), { en: en.file, zh: zh.file });
   check('no page exception in the whole run', pageErrors.length === 0, pageErrors.slice(0, 3));
 } catch (e) {
   failed++;
