@@ -143,7 +143,7 @@ console.log('— ① the descriptor, re-derived from what agy 1.4.3 measured');
   ok('settings: the table IS the descriptor\'s; its effort / mode options are agy\'s own values', g.settings === tbl && gateOf(tbl.rows.find((r) => r.key === 'defaultEffort').options.filter((o) => o.value).every((o) => AGY_EFFORTS.includes(o.value)))
     && verdictOf(tbl.rows.find((r) => r.key === 'defaultPermissionMode').options.filter((o) => o.value).every((o) => AGY_MODES.includes(o.value))));
   ok('auto-resume: a limit signal (the wall, lane agy-wall-signal) and NO resume verb ⇒ derived never offered', JSON.stringify(capsOf('antigravity').autoResume) === JSON.stringify({ signal: true, resume: null, supported: false }));
-  ok('commit 2 = named Google accounts, each its own HOME root (localOnly, nothing shipped); still no pool', !!g.creds && g.creds.spawnForm === 'isolated-home' && g.creds.localOnly === true && g.creds.files.length === 0 && capsOf('antigravity').pool === false);
+  ok('commit 2 = named Google accounts, each its own HOME root (localOnly, nothing shipped); its pool member-bound (B-4373 unit C\'s flip)', !!g.creds && g.creds.spawnForm === 'isolated-home' && g.creds.localOnly === true && g.creds.files.length === 0 && capsOf('antigravity').pool === true && capsOf('antigravity').memberBound === true);
   ok('the job door strips agy\'s login names (GEMINI_API_KEY / AGY_ADC_AUTH / GOOGLE_GEMINI_BASE_URL — names the binary holds)', verdictOf(['GEMINI_API_KEY', 'AGY_ADC_AUTH', 'GOOGLE_GEMINI_BASE_URL'].every((n) => HE.VENDOR_CREDENTIAL_ENV.includes(n) && FX.env.names.includes(n))));
 }
 

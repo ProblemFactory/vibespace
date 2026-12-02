@@ -12,7 +12,7 @@
 //     list AGY_SLASH_COMMANDS (./antigravity-slash.js); a line that starts with a path is text; an unauthenticated agy prints its
 //     OAuth URL and waits 60 s for a pasted code ON STDIN — the wrapper kills it and says auth-required.
 // Commit 1: the MACHINE's own Antigravity login. Commit 2 (creds below): named Google accounts, each its own HOME ROOT.
-// Commit 3 shipped the `-p /usage` judge; lane antigravity-card-fixes the READING (AGY_QUOTA below), no pool.
+// Commit 3 shipped the `-p /usage` judge; lane antigravity-card-fixes the READING (AGY_QUOTA below); its pool is MEMBER-BOUND (B-4373: backend-caps `pool`).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -180,8 +180,8 @@ const spawnEnvOf = (dir) => ({ HOME: dir, DBUS_SESSION_BUS_ADDRESS: 'disabled:' 
 /** THE QUOTA CONTRACT (lane antigravity-card-fixes): NULL_QUOTA's honest nothing — NO probe rung (`'cli-usage'` would arm claude's auto-cli TIMER, src/server/auto-cli-loop.js,
  *  and spawn `claude -p /usage` on these accounts) — plus `onDemand`: the usage command agy answers without a turn,
  *  read for ONE named account on a person's Re-check by src/server/cli-usage-door.js, in the account's own HOME root
- *  (cwd = its empty login dir), judged + parsed by antigravity-usage.js. No pool: agy keeps a conversation in its
- *  HOME root's own store, so a conversation cannot move to another account.
+ *  (cwd = its empty login dir), judged + parsed by antigravity-usage.js. Its pool is MEMBER-BOUND (B-4373): agy keeps a
+ *  conversation in its HOME root's own store, so a conversation never moves to another account — the pool picks the account a NEW one starts on.
  *  THE PASSIVE HALF (lane agy-wall-signal, 2026-11-02): a wall the stream names IS a reading — `signalFromStream` reads the
  *  wrapper's refusal (./antigravity-wall.js) and src/server/stream-wall.js writes it (the limit at 100 % until the reset
  *  agy named); `onDemand.onWallSignal` (the owner's ruling «A»): that wall fires ONE on-demand read of the account
