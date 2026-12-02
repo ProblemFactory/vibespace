@@ -218,6 +218,31 @@ console.log('— B-0bd4 U1 follow: the start that differs is said so; one press,
     check(`an OLDER agent's reply (no differs: ${JSON.stringify(oldAns)}) gets the NOT-READ words; a newer one's differs gets the differing words with its pid — RED: a choice that takes «unread» for «differs» says «${String(wRed.text).slice(0, 60)}…» to the older agent`,
       !!choose && !('differs' in oldAns) && /its start could not be read/.test(wOld.text) && /the start of pid 77 differs/.test(wNew.text) && /differs from the recorded one/.test(wRed.text), JSON.stringify({ oldAns, wOld: wOld && wOld.text, wNew: wNew && wNew.text }));
   }
+  // r7570: THE PID IN THE WORDS IS A DEVICE's INPUT — the client keeps it only as a positive safe integer; a long text or a negative number
+  // reaches neither the notice nor the journal (the journal line reads the client's answer); RED: the shaper without its bound hands it on
+  {
+    const CLs = fs.readFileSync(path.join(repo, 'src/agentd/client.js'), 'utf8');
+    const shapeText = (CLs.match(/function killAnswerOf\(m\) \{[\s\S]*?\n\}\n/) || [''])[0];
+    const looseText = shapeText.replace('Number.isSafeInteger(m.pid) && m.pid > 0 ? m.pid : null', 'm.pid || null');
+    const loose = shapeText && looseText !== shapeText ? new Function(looseText + 'return killAnswerOf;')() : null;
+    const LONG = '9'.repeat(5000);
+    const askWith = async (pid) => {
+      const c = { sent: [], info: { capabilities: ['kill-result'] }, nextId: 9, pending: new Map(), mux: { control: (m) => c.sent.push(m) } };
+      const d = Object.create(DeviceManager.prototype); d.connect = async () => c;
+      const pr = d.killPipeSession('s-pid'); await new Promise((r) => setImmediate(r));
+      const f = c.sent[0] || {}; const cb = c.pending.get(f.id); if (cb) { c.pending.delete(f.id); cb({ op: 'kill-result', id: f.id, ok: false, why: 'unread', differs: true, pid }); }
+      return pr;
+    };
+    const aLong = await askWith(LONG), aNeg = await askWith(-5), aOk = await askWith(4242);
+    const chooseT = (W.match(/const w = (ans\.differs \? PI\.differsWords\(nm, where, ans\.pid\) : PI\.notReadWords\(nm, where\));/) || [])[1] || '';
+    const pick = chooseT ? new Function('ans', 'PI', 'nm', 'where', 'return ' + chooseT + ';') : null;
+    const say = (a) => (pick ? pick(a, PIreal, 'night build', 'paired-mac').text : '');
+    const journalReadsAnswer = W.includes("REFUSED by the agent (${ans.why}${ans.differs ? ', its start read and differing' : ''}${ans.pid ? ', pid ' + ans.pid : ''})");
+    const redAns = loose ? loose({ ok: false, why: 'unread', differs: true, pid: LONG }) : null;
+    check(`a reply's pid is a DEVICE's input: a long text and a negative number are dropped by the client, the words say «pid ?» and the journal line reads only that answer; a positive integer is kept (${aOk.pid}) — RED: the shaper without its bound hands ${String(redAns && redAns.pid).length} characters on and the words print them`,
+      !!pick && !('pid' in aLong) && !('pid' in aNeg) && aOk.pid === 4242 && /pid \? differs/.test(say(aLong)) && !say(aLong).includes(LONG) && /pid \? differs/.test(say(aNeg)) && /pid 4242 differs/.test(say(aOk)) && journalReadsAnswer
+      && !!redAns && say(redAns).includes(LONG), JSON.stringify({ aLong: Object.keys(aLong), aNeg, aOk, neg: say(aNeg) }));
+  }
   const kText = (W.match(/function killPressAsk\(pre, press, ask\) \{[\s\S]*?\n\}\n/) || [''])[0];
   const KPA = kText ? new Function(kText + 'return killPressAsk;')() : null;
   const formAsk = (pre, press, ask) => { const asker = !pre._killAsk; if (asker) pre._killAsk = ask(); return { asker, asking: pre._killAsk }; };   // the form's road: in flight only

@@ -98,6 +98,15 @@ const gateRefusal = (e) => stageMark(e, 'gate');
 
 /** THE ERROR OF AN AGENT'S ERROR REPLY (`_request` rejects with it): its words, a lost link's code, an op refused by the
  *  device's own allow flags (code / flag / remedy), and the reason an op named for itself (`refused`, B-5e0d's quota-refresh). */
+/** B-0bd4 U0 / U1 (主开发 r7570): the device agent's kill-result shaped for the hub. Its pid is a DEVICE's input (another party's
+ *  text): kept only as a positive safe integer, else none — the words then say their «?» and the journal prints no pid. → {ok, why?, pid?,
+ *  differs?} (a lost link: {ok: null, why: 'link-lost'}) */
+function killAnswerOf(m) {
+  if (m && m.linkLost) return { ok: null, why: 'link-lost' };
+  if (m && m.ok === true) return { ok: true };
+  const pid = m && Number.isSafeInteger(m.pid) && m.pid > 0 ? m.pid : null;
+  return { ok: false, why: String((m && m.why) || 'error'), ...(pid ? { pid } : {}), ...(m && m.differs === true ? { differs: true } : {}) };
+}
 function replyError(m) {
   return Object.assign(new Error(m.error), typeof m.code === 'string' && /^discovery-/.test(m.code) ? { code: m.code } : {}, m.code === 'collector-stuck' ? { code: m.code, ...(m.state && typeof m.state === 'object' ? { state: m.state } : {}) } : {} /* r2974: the folder collector's refusal by name — the hub takes the release's road */, m.code === 'answer-too-large' ? { code: m.code, bytes: m.bytes, cap: m.cap, op: m.op, params: { op: m.op, size: AC.sizeOf(m.bytes), cap: AC.sizeOf(m.cap) } } : {}, m.linkLost ? { code: 'link_lost' } : {}, m.op === 'op-refused' ? { code: m.code, flag: m.flag, remedy: m.remedy } : {}, typeof m.refused === 'string' ? { refused: m.refused } : {});
 }
@@ -1117,7 +1126,7 @@ class DeviceManager {
     return new Promise((resolve) => {
       const t = setTimeout(() => { conn.pending.delete(id); resolve({ ok: null, why: 'no-answer' }); }, waitMs);
       if (t.unref) t.unref();
-      conn.pending.set(id, (m) => { clearTimeout(t); resolve(m && m.linkLost ? { ok: null, why: 'link-lost' } : { ok: m && m.ok === true ? true : false, ...(m && m.ok !== true ? { why: String(m.why || 'error'), ...(m.pid ? { pid: m.pid } : {}), ...(m.differs === true ? { differs: true } : {}) } : {}) }); });
+      conn.pending.set(id, (m) => { clearTimeout(t); resolve(killAnswerOf(m)); });
       conn.mux.control({ op: 'kill-pipe-session', sid, id });
     });
   }
