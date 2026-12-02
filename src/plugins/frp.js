@@ -277,7 +277,7 @@ module.exports = {
     const ownUnknown = () => {
       const pid = frpDaemonPid(), run = h.peek().frpcRun, mine = dataFolder();
       if (!pid || !run || run.pid !== pid || !run.by || !mine || run.by === mine) return false;
-      if (run.start != null) { const st = startOf(pid); if (st != null && st !== run.start) return false; }
+      if (run.start != null && verdictOf(pid, String(run.start), run.bootId || '') === 'pid-recycled') return false;   // B-0bd4 U2 (I): the record's birth by the one road (its start is a token now, never the raw start time)
       const a = realKept.get(run.by), b = realKept.get(mine);
       return !(a && a.v === null) && !(a && typeof a.v === 'string' && b && typeof b.v === 'string');
     };
