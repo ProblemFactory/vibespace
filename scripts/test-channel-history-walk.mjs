@@ -869,7 +869,7 @@ console.log("⑦d the one writer (r7395): the call after the landing, the restar
   };
   const rs = await restartLeg();
   ok(rs.why0 === 'vendor-limit' && rs.asked === 0 && rs.wait >= 100e3 && rs.why === 'vendor-limit', `a restart inside the vendor's 120 s wait: NO request (${rs.asked}); the first look comes at the wait's end (${Math.round(rs.wait / 1000)} s), said («${rs.why}»)`, rs);
-  const rsr = await restartLeg([["    until: v2 && phase === 'wait' ? (num(w.until) || null) : null,", '    until: null,', 'step']]);
+  const rsr = await restartLeg([["    until: v2 && phase === 'wait' ? (num(w.until) || null) : null,", '    until: null,', 'step'], ["    if (s.phase === 'wait' && !(num(s.until) > 0)) {", '    if (false) {', 'step']]);   // r7958: an unread end is held at the bound now — the red drops that hold too
   ok(rsr.setup && rsr.asked >= 1, `RED CONTROL: a reader that drops the wait's end asks at once after a restart (${rsr.asked}) — the leg above would go red`, rsr);
   // (3) A FAILURE AFTER THE PAGE's DEADLINE takes the failure road (the save fails 50 ms after a 30 ms deadline: its timer is set after the
   //     deadline's and expires later, so the order is the timers' own)
@@ -1127,7 +1127,7 @@ console.log('⑧ U2: the account row says the walk; the card\'s words for each s
   const cutWhy = "    case 'not-supported': return t('this account no longer offers its earlier messages');\n";
   const CCw = MUTE.load('src/channel-caps.js', anchored(CCSRC, cutWhy, '', 'caps-unworded'), 'caps-unworded');
   ok(!!(CCw && unworded(CCw.walkWaitText).join() === 'not-supported'), 'RED CONTROL: a card without the words of one why (not-supported) is found by the leg above', CCw && unworded(CCw.walkWaitText));
-  const CCh = MUTE.load('src/channel-caps.js', anchored(CCSRC, "${w.phase === 'hold' ? t('Fetching earlier messages is paused') : t('Fetching earlier messages')}", "${t('Fetching earlier messages')}", 'caps-hold-fetching'), 'caps-hold-fetching');
+  const CCh = MUTE.load('src/channel-caps.js', anchored(CCSRC, "${w.phase === 'hold' || held ? t('Fetching earlier messages is paused') : t('Fetching earlier messages')}", "${t('Fetching earlier messages')}", 'caps-hold-fetching'), 'caps-hold-fetching');
   const heldRed = CCh && CCh.walkLines({ ...base, walk: { on: true, phase: 'hold', scope: 'account', convs: { done: 0, all: 2 }, fetched: 0, waitingWhy: 'index-held' } }, { stamp: day, size });
   ok(!!(heldRed && /^Fetching earlier messages — /.test(heldRed.lines[0].text)), 'RED CONTROL: a card that reads no phase words a hold «fetching earlier messages» — the leg above would go red', heldRed && heldRed.lines[0].text);
   const F = await mkWorld();
@@ -1160,10 +1160,15 @@ console.log("⑧b U2's round (r7863): the window's item, the press's toast says 
     noKind: M.walkMenuOf({ kind: null, bounded: false, walk: null, enabled: true }, 'c1'),
     foreign: M.walkMenuOf({ kind: 'older-pager', bounded: false, walk: { on: false, foreign: true }, enabled: true }, 'c1'),
     off: M.walkMenuOf({ kind: 'older-pager', bounded: false, walk: null, enabled: false }, 'c1'),
+    boundedOwn: M.walkMenuOf({ kind: 'older-pager', bounded: true, walk: on({ convs: ['c1'] }), enabled: true }, 'c1'),   // r7958 (2): on, since bounded — its Stop
+    offOwn: M.walkMenuOf({ kind: 'older-pager', bounded: false, walk: on({ convs: ['c1'] }), enabled: false }, 'c1'),
   });
-  const want = { none: 'fetch', account: null, own: 'stop', other: 'fetch', bounded: null, noKind: null, foreign: null, off: null };
+  const want = { none: 'fetch', account: null, own: 'stop', other: 'fetch', bounded: null, noKind: null, foreign: null, off: null, boundedOwn: 'stop', offOwn: 'stop' };
   const mr = menuRows(CC);
-  ok(JSON.stringify(mr) === JSON.stringify(want), `the window's item: none yet → Fetch; inside the account's walk → none; its own walk → Stop; another conversation's → Fetch; a bounded hub, no walk, a record of another shape, an account turned off → none`, mr);
+  ok(JSON.stringify(mr) === JSON.stringify(want), `the window's item: none yet → Fetch; inside the account's walk → none; its own walk → Stop, in EVERY state (a hub since bounded, an account turned off); another conversation's → Fetch; a bounded hub, no walk, a record of another shape, an account turned off → no Fetch`, mr);
+  const CCg = MUTE.load('src/channel-caps.js', anchored(CCSRC, "  const c = walkCoversOf(ws, convId);\n  if (c === 'own') return 'stop';", "  if (!ws || !ws.kind || ws.bounded || ws.enabled === false) return null;\n  const c = walkCoversOf(ws, convId);\n  if (c === 'own') return 'stop';", 'menu-gates-first'), 'menu-gates-first');
+  const mg = menuRows(CCg);
+  ok(mg.boundedOwn === null && mg.offOwn === null, `RED CONTROL: the cure's first form (the gates before the Stop) leaves a walk that is on with NO Stop on a hub since bounded (${mg.boundedOwn}) or an account turned off (${mg.offOwn}) — the leg above would go red`, mg);
   const CCm = MUTE.load('src/channel-caps.js', anchored(CCSRC, "  if (!ws || !ws.kind || ws.bounded || ws.enabled === false || (ws.walk && ws.walk.foreign)) return null;", "  if (!ws || !ws.kind || ws.bounded) return null;", 'menu-anywhere'), 'menu-anywhere');
   const mrr = menuRows(CCm);
   ok(mrr.foreign === 'fetch' && mrr.off === 'fetch', `RED CONTROL: the round's form offers «Fetch» on a record of another shape (${mrr.foreign}) and on an account turned off (${mrr.off}) — controls that can never work; the leg above would go red`, mrr);
@@ -1181,6 +1186,20 @@ console.log("⑧b U2's round (r7863): the window's item, the press's toast says 
   const CCt = MUTE.load('src/channel-caps.js', anchored(CCSRC, "  const wl = walkLines({ ...row, walk: r.walk }, { t, ...(stamp ? { stamp } : {}), ...(size ? { size } : {}) });", "  return { type: 'info', text: r.walk.on ? t('Fetching earlier messages') : t('Fetching earlier messages stopped') };\n  const wl = walkLines({ ...row, walk: r.walk }, { t, ...(stamp ? { stamp } : {}), ...(size ? { size } : {}) });", 'toast-fetching'), 'toast-fetching');
   const tsr = toasts(CCt);
   ok(tsr.held.text === 'Fetching earlier messages', `RED CONTROL: the round's toast («${tsr.held.text}») over a card that says paused — the leg above would go red`, tsr.held);
+  // r7958 (2): THE CARD — a walk that is on, on a hub since bounded: its line and its Stop; r7958: the cause in the card's own word
+  const hold = (why, extra = {}) => ({ on: true, phase: 'hold', scope: 'account', convs: { done: 3, all: 12 }, fetched: 420, waitingWhy: why, ...extra });
+  const bo = CC.walkLines({ ...row, walkBounded: true, walk: hold('bounds') }, { stamp: day, size });
+  const vaultCard = CC.walkLines({ ...row, auth: { state: 'vault-locked' }, walk: hold('vault-locked') }, { stamp: day, size }).lines[0].text;
+  const offCard = CC.walkLines({ ...row, enabled: false, walk: hold('disabled') }, { stamp: day, size }).lines[0].text;
+  const vaultToast = CC.walkLines({ ...row, walk: hold('vault-locked') }, { stamp: day, size }).lines[0].text;
+  const heldCause = CC.walkLines({ ...row, walk: { on: true, phase: 'wait', scope: 'account', convs: { done: 3, all: 12 }, fetched: 420, waitingWhy: 'vendor-limit', waitingFacts: { held: 'disabled' } } }, { stamp: day, size }).lines[0].text;
+  ok(bo.verb === 'stop' && /^Fetching earlier messages is paused — .* — keeping is bounded on this hub$/.test(bo.lines[0].text) && /— the vault is locked$/.test(vaultCard) && /— disabled$/.test(offCard) && /For you names what waits on it; Unlock… there$/.test(vaultToast) && /^Fetching earlier messages is paused — .* — the account is turned off$/.test(heldCause),
+    `a walk that is on, on a hub since bounded: its line and its Stop («${bo.lines[0].text}»); on the vault's card the cause alone («…${vaultCard.slice(-20)}»), on an account turned off the card's own word («…${offCard.slice(-10)}»); off the card the way stays said; a hold under the vendor's wait says its own cause («…${heldCause.slice(-26)}»)`, { bo, vaultCard, offCard, heldCause });
+  const CCb = MUTE.load('src/channel-caps.js', anchored(CCSRC, '  if (x.walkBounded && !(x.walk && x.walk.on)) return', '  if (x.walkBounded) return', 'bounded-no-stop'), 'bounded-no-stop');
+  const CCc = MUTE.load('src/channel-caps.js', anchored(CCSRC, '    const ww = onCard || walkWaitText(', '    const ww = walkWaitText(', 'cause-twice'), 'cause-twice');
+  const boR = CCb.walkLines({ ...row, walkBounded: true, walk: hold('bounds') }, { stamp: day, size });
+  const vaultR = CCc.walkLines({ ...row, auth: { state: 'vault-locked' }, walk: hold('vault-locked') }, { stamp: day, size }).lines[0].text;
+  ok(boR.verb === null && /Unlock… there$/.test(vaultR), `RED CONTROL: the round's card draws no Stop for that walk (${boR.verb}) and says the vault's way twice («…${vaultR.slice(-24)}») — the leg above would go red`, { verb: boR.verb, vaultR });
   // THE SIZE IS NEVER A PART STATED AS THE WHOLE (r7863 (3))
   const sz = (M, partial) => M.walkLines({ ...row, walk: { on: false, endedAt: 1, scope: 'account', convs: { done: 1, all: 2 }, fetched: 50 }, walkLogBytes: 3 * 1048576, walkLogPartial: partial }, { stamp: day, size }).lines[1].text;
   const CCz = MUTE.load('src/channel-caps.js', anchored(CCSRC, "x.walkLogPartial ? t('At least {size} of messages kept on this hub for this account', { size: size(Number(x.walkLogBytes)) }) : ", '', 'size-whole'), 'size-whole');
@@ -1214,12 +1233,12 @@ console.log("⑧b U2's round (r7863): the window's item, the press's toast says 
   const dlr = await doorLeg([["    if (r0 && r0.first) { let h = null; await Promise.race([r0.first, new Promise((z) => { h = setTimeout(z, WALK_DOOR_LOOK_MS); if (h.unref) h.unref(); })]); clearTimeout(h); }\n", '']]);
   ok(dlr.setup && dlr.phase === 'running' && /^Fetching earlier messages — /.test(dlr.toast || ''), `RED CONTROL: a door that answers at the press's own write says «${dlr.toast}» over a card that turns paused — the leg above would go red`, dlr);
   // THE STEP AT EVERY PACE WAIT (lens one): a late failure applied while the request waits before its pace door — it is never sent
-  const paceStep = async (edits = null) => {
+  const paceStep = async (edits = null, late = { code: 'transport' }) => {
     const W = await mkWorld({ spec: [['deep', 260]], edits });
     let letGo = null; W.world.paceGate = new Promise((z) => { letGo = z; }); W.world.atGate = false;
     await W.eng.walkStart('wk', 'account', { by: 'owner' });
     { const t0 = Date.now(); while (!W.world.atGate && Date.now() - t0 < FACT_MS) await sleep(5); if (!W.world.atGate) harness('the request at its pace door'); }
-    await W.eng.store.adapters.update(() => { const w0 = STEP.readWalk(W.rec().walk); W.rec().walk = STEP.walkNext(w0, { type: 'failed', at: w0.at, n: w0.step.n, convId: 'deep', code: 'transport', late: true }, { now: Date.now(), gapMs: 0 }).state; });
+    await W.eng.store.adapters.update(() => { const w0 = STEP.readWalk(W.rec().walk); W.rec().walk = STEP.walkNext(w0, { type: 'failed', at: w0.at, n: w0.step.n, convId: 'deep', ...late, late: true }, { now: Date.now(), gapMs: 0 }).state; });
     const o0 = W.world.older.length, p0 = W.world.paced || 0;
     W.world.paceGate = null; letGo();
     { const t0 = Date.now(); while ((W.world.paced || 0) === p0 && Date.now() - t0 < FACT_MS) await sleep(5); }   // the pace door answered
@@ -1230,6 +1249,13 @@ console.log("⑧b U2's round (r7863): the window's item, the press's toast says 
   ok(ps.asked === 0, `a late failure that moved the step while the request waited before its pace door: the request is never sent (${ps.asked})`, ps);
   const psr = await paceStep([['() => walkWanted(rec, e, convId) && stepStill());', '() => walkWanted(rec, e, convId));']]);
   ok(psr.setup && psr.asked === 1, `RED CONTROL: a pace wait that reads only the walk's on, not its step, sends it (${psr.asked}) — the leg above would go red`, psr);
+  // r7958 (1): THE FIFTH ROAD — a late limit of the vendor (it does not move the step) lands while another conversation's request waits
+  // before its pace door: a call leaves only if no account wait is ahead AT THE MOMENT IT LEAVES
+  const LIMIT = { code: 'rate-limited', detail: { retryAfterSec: 3600 } };
+  const pl = await paceStep(null, LIMIT);
+  ok(pl.asked === 0, `a late limit of the vendor (its hour) while the request waited before its pace door: the request is never sent (${pl.asked})`, pl);
+  const plr = await paceStep([['&& Number(cur.step && cur.step.n) === Number(eff.n) && !WalkStep.accountWaitAhead(cur, now()); };', '&& Number(cur.step && cur.step.n) === Number(eff.n); };']], LIMIT);
+  ok(plr.setup && plr.asked === 1, `RED CONTROL: a pace wait that reads the step but not the account's wait sends it inside the vendor's hour (${plr.asked}) — the leg above would go red`, plr);
   // A MARKED COUNTER WHOSE END THE INDEX SHOWS GOES AT THE QUEUE (r7863 (2)): a kill between the end's index write and endWritten
   const endLeg = async (edits = null) => {
     const W = await mkWorld({ edits });

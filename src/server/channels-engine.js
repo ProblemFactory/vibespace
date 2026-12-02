@@ -6004,7 +6004,7 @@ function create(deps = {}) {
   function walkLogBytesOf(rec) {
     const m = walkLogs.get(rec.id);
     if (rec.walk && typeof store.logBytes === 'function' && !(m && m.p) && (!m || now() - m.at >= WALK_LOGS_MS)) {
-      const p = store.logBytes(rec.id).then((r) => { const was = walkLogs.get(rec.id); walkLogs.set(rec.id, { bytes: r.bytes, partial: !!r.partial, at: now(), p: null }); if (!was || was.bytes !== r.bytes || !!was.partial !== !!r.partial) notify([]); }, () => { walkLogs.set(rec.id, { bytes: m ? m.bytes : null, at: now(), p: null }); });
+      const p = store.logBytes(rec.id).then((r) => { const was = walkLogs.get(rec.id); walkLogs.set(rec.id, { bytes: r.bytes, partial: !!r.partial, at: now(), p: null }); if (!was || was.bytes !== r.bytes || !!was.partial !== !!r.partial) notify([]); }, () => { walkLogs.set(rec.id, { bytes: m ? m.bytes : null, partial: !!(m && m.partial), at: now(), p: null }); });
       walkLogs.set(rec.id, { bytes: m ? m.bytes : null, partial: !!(m && m.partial), at: m ? m.at : 0, p });
     }
     return m && Number.isFinite(m.bytes) ? m.bytes : null;
@@ -6334,8 +6334,9 @@ function create(deps = {}) {
     // 主开发 r7581 (4): THE STEP THAT CHOSE THIS CALL IS STILL THE RECORD's — an event applied meanwhile (a late failure, a stop, a
     // new walk) moved the step's number on: the call is read as no longer wanted and never leaves
     { const cur = WalkStep.readWalk(rec.walk); if (!cur || cur.foreign || Number(cur.at) !== Number(eff.at) || Number(cur.step && cur.step.n) !== Number(eff.n)) return { type: 'unwanted', ...base }; }
+    { const cur = WalkStep.readWalk(rec.walk); if (cur && WalkStep.accountWaitAhead(cur, now())) return { type: 'unwanted', ...base }; }   // r7958 (1): a late limit of the vendor applied meanwhile — no call inside its time
     let landedPage, timer = null;
-    const stepStill = () => { const cur = WalkStep.readWalk(rec.walk); return !!cur && !cur.foreign && Number(cur.at) === Number(eff.at) && Number(cur.step && cur.step.n) === Number(eff.n); };   // r7863: the step read again at every pace wait of its requests too
+    const stepStill = () => { const cur = WalkStep.readWalk(rec.walk); return !!cur && !cur.foreign && Number(cur.at) === Number(eff.at) && Number(cur.step && cur.step.n) === Number(eff.n) && !WalkStep.accountWaitAhead(cur, now()); };   // r7863: the step read again at every pace wait of its requests too; r7958 (1): and no account wait ahead AT THE MOMENT it leaves (a late limit does not move the step)
     const flight = spendAs('walk', () => olderFlight(rec, e, convId, oldest ? { at: Number(oldest.at), vendorId: oldest.vendorId || null } : null, historyPageSize()), () => walkWanted(rec, e, convId) && stepStill());
     const late = new Promise((r) => { timer = setTimeout(() => r(null), Math.max(0, Number(walkFlightDeadlineMs) || 0)); if (timer.unref) timer.unref(); });
     try { landedPage = await Promise.race([flight, late]); }

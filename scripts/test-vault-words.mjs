@@ -155,6 +155,7 @@ const ROWS = {
     ['the vault is locked — For you names what waits on it; Unlock… there', 'person', 'B-5ab4 step 3A U2 (lane lg-providers): the account card says why the earlier-messages walk waits — For you names it, Unlock… there (zh / ja)'],
     [K1N, 'person', 'the channels card\'s reply line and its health words (place 7)', { count: 2 }],
     ['vault locked', 'label', 'the account header\'s two-word state chip — its card line (the row above) says the facts'],
+    ['the vault is locked', 'label', 'B-5ab4 step 3A U2\'s cure (主开发 r7958): the walk line\'s cause ON a card whose own vault line above it tells and offers Unlock… — the way is said once there'],
   ],
   'src/lib/channel-words.js': [[K1N, 'person', 'a channel account\'s health words (the panel)']],
   'src/integration-registry.js': [[K1N, 'person', 'an integration row whose sign-in is sealed']],

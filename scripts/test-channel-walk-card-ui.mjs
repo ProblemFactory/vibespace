@@ -41,6 +41,8 @@ renderChannelsPanel(app, document.getElementById('host'));`;
 }
 await bundle('after.js');
 await bundle('nowalk.js', { from: '    const wl = chanCaps.walkLines(a, {', to: '    const wl = { lines: [], verb: null } || chanCaps.walkLines(a, {' }).catch((e) => ok(false, 'CONTROL bundle (no walk lines)', e.message));
+// r7958: the cure's first form — the walk drawn on a CONNECTED card only (the three held cards would say nothing and have no Stop)
+await bundle('connonly.js', { from: '  const walkOn = !!(a.walk && a.walk.on);', to: '  const walkOn = false;' }).catch((e) => ok(false, 'CONTROL bundle (connected only)', e.message));
 
 // ── the stub server (synthesized — never anyone's data)
 const NOW = Date.now(), H = 3600e3, DAY = 86400e3, MB = 1048576;
@@ -62,6 +64,8 @@ const SCENES = [
   acct('slack:signin', 'slack', 'Slack sign-in', { auth: { state: 'expired', user: 'Member', why: 'needs-reauth' }, authState: 'expired', walk: view({ phase: 'hold', waitingSince: NOW - 60e3, waitingWhy: 'sign-in' }) }),
   acct('slack:vault', 'slack', 'Slack vault', { auth: { state: 'vault-locked', user: 'Member' }, authState: 'vault-locked', walk: view({ phase: 'hold', waitingSince: NOW - 60e3, waitingWhy: 'vault-locked' }) }),
   acct('slack:off', 'slack', 'Slack off', { enabled: false, walk: view({ phase: 'hold', waitingSince: NOW - 60e3, waitingWhy: 'disabled' }) }),
+  // 主开发 r7958 (2): A WALK THAT IS ON HAS ITS STOP IN EVERY STATE — on a hub since switched to bounded keeping
+  acct('slack:boundedon', 'slack', 'Slack bounded on', { walkBounded: true, walk: view({ phase: 'hold', waitingSince: NOW - 60e3, waitingWhy: 'bounds' }) }),
   acct('agents:a', 'agents', 'Agents', { walkKind: null, walkWhy: 'made-here' }),
   acct('gmail:a', 'gmail', 'Gmail', { walkKind: null, walkWhy: 'all-mail-later' }),
 ];
@@ -156,8 +160,9 @@ const W = {
     bounded: /^Keeping is bounded on this hub, so earlier messages are not fetched/, made: /made here/, mail: /^Fetching all earlier mail is not here yet\.$/,
     foreign: /^This account's earlier-messages record is of a kind this version does not read — it is kept as it is, and nothing is fetched\.$/,
     signin: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — the sign-in expired — sign in again on this account$/,
-    vault: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — the vault is locked — For you names what waits on it; Unlock… there$/,
-    off: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — the account is turned off$/ },
+    vault: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — the vault is locked$/,   // r7958: the cause alone — the card's own line says the way
+    off: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — disabled$/,   // r7958: the card's own word, one word for one state
+    boundedon: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — keeping is bounded on this hub$/ },
   zh: { never: /^更早的消息只在你向上滚动时抓取。$/, start: '抓取全部更早的消息', stop: '停止',
     run: /^正在抓取更早的消息 — 12 个会话中已完成 3 个，已抓取 420 条消息/,
     wait: /^正在抓取更早的消息 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 平台说到了上限——按它要求的时间等待$/,
@@ -167,8 +172,9 @@ const W = {
     full: /^抓取更早的消息已结束：同时等待的会话太多——再次抓取会重新开始$/,
     bounded: /^本实例的保存有上限/, made: /^没有可从平台抓取的更早消息——这些消息就是在这里产生的。$/, mail: /^抓取全部更早的邮件还没有上线。$/, foreign: /^这个账号抓取更早消息的记录是这个版本读不懂的格式——原样保留，不会抓取任何消息。$/,
     signin: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 登录已过期——请在这个账号上重新登录$/,
-    vault: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 保险库已锁定——「待你处理」里写着在等它的事；在那里解锁$/,
-    off: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 这个账号已关闭$/ },
+    vault: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 保险库已锁定$/,
+    off: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 已禁用$/,
+    boundedon: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 本实例的保存有上限$/ },
 };
 const judge = (S, lang, label) => {
   const w = W[lang], C = S.cards, one = (id) => C[id] || { lines: [] };
@@ -178,6 +184,7 @@ const judge = (S, lang, label) => {
     ['slack:stopped', w.stopped[0], 'start'], ['slack:done', w.done, 'start'], ['slack:early', w.early, 'start'], ['slack:full', w.full, 'start'],
     ['slack:bounded', w.bounded, null], ['slack:foreign', w.foreign, null], ['agents:a', w.made, null], ['gmail:a', w.mail, null],
     ['slack:signin', w.signin, 'stop'], ['slack:vault', w.vault, 'stop'], ['slack:off', w.off, 'stop'],   // r7863 (1): on, not connected — its hold's words and its Stop
+    ['slack:boundedon', w.boundedon, 'stop'],   // r7958 (2): on, the hub since bounded — its Stop
   ];
   const bad = rows.filter(([id, re, verb]) => !(re.test(line0(id)) && one(id).verb === verb && one(id).shown && (verb ? one(id).btn === (verb === 'stop' ? w.stop : w.start) : one(id).btn === null)));
   ok(bad.length === 0, `${label} ① every card says its walk in its own words, with ONE switch where a walk can run and none where it cannot (${rows.length} cards)`, JSON.stringify(bad.map(([id]) => [id, one(id)])));
@@ -208,7 +215,7 @@ for (const lang of ['en', 'zh']) {
   const P = await ph.ev(CARDS);
   judge(P, lang, `phone ${lang}`);
   const verbs = Object.values(P.cards).filter((c) => c.verb);
-  ok(verbs.length === 11 && verbs.every((c) => c.btnH >= 36), `phone ${lang} ① every switch is a 36 px target (${verbs.map((c) => c.btnH).join(' ')})`, JSON.stringify(verbs));
+  ok(verbs.length === 12 && verbs.every((c) => c.btnH >= 36), `phone ${lang} ① every switch is a 36 px target (${verbs.map((c) => c.btnH).join(' ')})`, JSON.stringify(verbs));
   await ph.shot(`phone-${lang}.png`);
   ph.close();
 }
@@ -219,6 +226,13 @@ if (fs.existsSync(path.join(dir, 'nowalk.js'))) {
   const X = await c.ev(CARDS);
   const n = Object.values(X.cards).filter((k) => k.lines.length === 0 && !k.verb).length;
   ok(n === adapters.length, `CONTROL: without them no card says its walk (${n} of ${adapters.length} silent) — leg ① would be red`, JSON.stringify(X.cards['slack:held']));
+  c.close();
+}
+if (fs.existsSync(path.join(dir, 'connonly.js'))) {
+  const c = await page(1100, 900, 'b=connonly.js&lang=en');
+  const X = await c.ev(CARDS);
+  const silent = ['slack:signin', 'slack:vault', 'slack:off'].filter((id) => X.cards[id] && X.cards[id].lines.length === 0 && !X.cards[id].verb);
+  ok(silent.length === 3 && X.cards['slack:run'].verb === 'stop', `CONTROL (r7958): the cure's first form — the walk on a connected card only — leaves the three held walks unsaid and without a Stop (${silent.length} of 3 silent) — leg ① would be red`, JSON.stringify(silent));
   c.close();
 }
 report();

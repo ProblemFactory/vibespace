@@ -6551,6 +6551,7 @@ export default {
   "the live sync first": "新しいメッセージの同期を優先しています",
   "the vendor asked to slow down": "ベンダーから速度を落とすよう求められています",
   "the vault is locked — For you names what waits on it; Unlock… there": "保管庫がロックされています。「あなた宛て」に待っているものが表示されます。そこでロックを解除してください",
+  "the vault is locked": "保管庫がロックされています",
   "the disk is nearly full": "ディスクの空きが少なくなっています",
   "the account is turned off": "このアカウントはオフになっています",
   "keeping is bounded on this hub": "このハブでは保存量に上限があります",

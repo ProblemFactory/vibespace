@@ -6552,6 +6552,7 @@ export default {
   "the live sync first": "先同步新消息",
   "the vendor asked to slow down": "平台要求放慢",
   "the vault is locked — For you names what waits on it; Unlock… there": "保险库已锁定——「待你处理」里写着在等它的事；在那里解锁",
+  "the vault is locked": "保险库已锁定",
   "the disk is nearly full": "磁盘快满了",
   "the account is turned off": "这个账号已关闭",
   "keeping is bounded on this hub": "本实例的保存有上限",

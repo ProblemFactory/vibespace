@@ -85,10 +85,13 @@ function scopeOf(w) {
 
 /** A NEW walk (a press on a walk that is not on): its `n` goes on from the record's, so an answer of the old walk is stale. */
 function fresh(t, by, scope, prev) {
+  // 主开发 r7958 (3): THE VENDOR's OWN TIME OUTLIVES A STOP AND A START — it is the ACCOUNT's (`vendorUntil`, kept on the record
+  // whatever the walk does): a walk started inside it starts IN that wait and says so; a press never sends a call before it
+  const vu = num(prev && prev.vendorUntil) > t ? Math.min(num(prev.vendorUntil), t + UNTIL_MAX_MS) : null;
   return {
-    v: V, on: true, by: by || 'owner', at: t, scope, phase: 'running', why: null, since: null, until: null, key: null, facts: null,
+    v: V, on: true, by: by || 'owner', at: t, scope, phase: vu ? 'wait' : 'running', why: vu ? 'vendor-limit' : null, since: vu ? t : null, until: vu, key: null, facts: null,
     limit: null, doneAt: null, endedAt: null, counts: { done: 0, all: 0, failed: 0, fetched: 0, oldestAt: null },
-    signIn: 0, saves: 0, convs: {}, step: { convId: null, n: num(prev && prev.step && prev.step.n) + 1 },
+    signIn: 0, saves: 0, convs: {}, step: { convId: null, n: num(prev && prev.step && prev.step.n) + 1 }, vendorUntil: vu,
   };
 }
 
@@ -127,6 +130,7 @@ function readWalk(w) {
     counts: { done: num(c.done), all: num(c.all), failed: num(c.failed), fetched: num(c.fetched), oldestAt: num(c.oldestAt) || null },
     signIn: v2 ? num(w.signIn) : 0, saves: v2 ? num(w.saves) : 0, convs,
     step: { convId: v2 && w.step && w.step.convId ? String(w.step.convId) : null, n: v2 && w.step ? num(w.step.n) : 0 },
+    vendorUntil: v2 ? (num(w.vendorUntil) || null) : null,   // r7958 (3): the vendor's own time, the ACCOUNT's — outlives a stop and a start
   };
 }
 
@@ -134,6 +138,7 @@ function setRunning(s) { s.phase = 'running'; s.on = true; s.why = null; s.since
 function setWait(s, t, why, ms, key = null, facts = null) {
   const same = s.phase === 'wait' && s.why === why;
   s.phase = 'wait'; s.on = true; s.why = why; s.since = same && s.since ? s.since : t; s.until = t + ms; s.key = key; s.facts = facts;
+  if (why === 'vendor-limit') s.vendorUntil = s.until;   // r7958 (3): the vendor's time, kept past this walk
   return { kind: 'later', ms };
 }
 function setHold(s, t, why, ms, facts) {
@@ -185,7 +190,7 @@ function stepOf(s0, ev, ctx = {}) {
   // ── THE PERSON's EVENTS: applied whatever is in flight (a stop lands before any further request of the walk) ──
   if (e.type === 'press') {
     const conv = e.scope && typeof e.scope === 'object' && e.scope.convId ? String(e.scope.convId) : null;
-    if (!isLive(s)) return out(fresh(t, e.by, conv ? { convs: [conv] } : 'account', s), { kind: 'readHold' }, true);
+    if (!isLive(s)) { const f = fresh(t, e.by, conv ? { convs: [conv] } : 'account', s); return out(f, f.phase === 'wait' ? { kind: 'later', ms: num(f.until) - t } : { kind: 'readHold' }, true); }   // r7958 (3): inside the vendor's time the new walk waits it
     if (!conv) s.scope = 'account';
     else if (s.scope !== 'account') s.scope = { convs: [...new Set([...s.scope.convs, conv])].slice(-BOUNDS.scopeMax) };
     if (s.phase === 'wait' && s.key) { if (s.convs[s.key]) { delete s.convs[s.key].until; tidy(s, s.key); } setRunning(s); return out(s, { kind: 'later', ms: gap }, true); }   // a press lifts ONE conversation's pause (its own with it), never an account wait
@@ -217,6 +222,10 @@ function stepOf(s0, ev, ctx = {}) {
   const goOn = () => out(s, { kind: 'later', ms: gap });   // a stale answer: the walk goes on at its gap (never stalls)
 
   if (e.type === 'look' || e.type === 'restart') {
+    if (s.phase === 'wait' && !(num(s.until) > 0)) {   // r7958: a wait whose end cannot be read is held at the bound — «not read» is never «no wait»
+      s.until = t + UNTIL_MAX_MS; s.facts = { ...(s.facts || {}), bounded: true };
+      return out(s, { kind: 'later', ms: UNTIL_MAX_MS }, true, `a wait read from the record has no end that can be read — held at ${Math.round(UNTIL_MAX_MS / 60e3)} min`);
+    }
     if (s.phase === 'wait') {
       const left = num(s.until) - t;
       if (left > UNTIL_MAX_MS) {   // a clock that went back, a damaged record: held at the bound, said once
@@ -366,7 +375,9 @@ function walkNext(s0, ev, ctx = {}) {
   const ahead = Math.min(num(s0.until), t + UNTIL_MAX_MS);
   const s = r.state;
   if (accountWaitAhead(s, t) && num(s.until) >= ahead) return r;   // a wait of the account as long or longer stands
+  const heldWhy = s.phase === 'hold' && s.why ? String(s.why) : null;   // r7958: a hold's own cause (turned off, the vault) is said; the wait stands
   s.phase = 'wait'; s.on = true; s.why = s0.why; s.since = s0.since; s.until = ahead; s.key = s0.key || null; s.facts = s0.facts ? { ...s0.facts } : null;
+  if (heldWhy) s.facts = { ...(s.facts || {}), held: heldWhy };
   if (num(s0.until) > ahead) s.facts = { ...(s.facts || {}), bounded: true };
   const eff = r.effect || NONE;
   const keep = eff.kind === 'writeEnd' || eff.kind === 'none' || (eff.kind === 'later' && num(eff.ms) >= ahead - t);   // an end written asks nothing; a later look as late stands
@@ -382,7 +393,7 @@ function viewOf(s) {
     on: !!s.on, by: s.by || null, at: num(s.at) || null, scope: s.scope === 'account' ? 'account' : { convs: s.scope.convs.slice() }, phase: s.phase,
     convs: { done: num(s.counts.done), all: num(s.counts.all), failed: num(s.counts.failed) }, oldestAt: num(s.counts.oldestAt) || null, fetched: num(s.counts.fetched),
     waitingSince: waits ? (num(s.since) || null) : null, waitingWhy: waits ? (s.why || null) : null, waitingUntil: s.phase === 'wait' ? (num(s.until) || null) : null,
-    waitingFacts: f ? { free: num(f.free) || null, floor: num(f.floor) || null, unread: !!f.unread, bounded: !!f.bounded } : null,
+    waitingFacts: f ? { free: num(f.free) || null, floor: num(f.floor) || null, unread: !!f.unread, bounded: !!f.bounded, held: f.held ? String(f.held) : null } : null,
     limit: s.limit ? { code: s.limit.code, words: s.limit.words, at: s.limit.at } : null, doneAt: num(s.doneAt) || null, endedAt: num(s.endedAt) || null,
     foreign: !!s.foreign,
   };
@@ -391,7 +402,7 @@ function viewOf(s) {
 /** r7509 REQUIRED 6 (the ten lines' item 4): which writes of a step are DURABLE (awaited to the disk) — a state that chooses a CALL
  *  (the landed law, unchanged), and a change of more than a count: the walk's identity, its phase and why (since, until, key,
  *  facts), its ends, its ladders, a conversation's counter. The counts and the step's own number ride a PACED write. */
-const LAND_KEYS = Object.freeze(['v', 'on', 'by', 'at', 'scope', 'phase', 'why', 'since', 'until', 'key', 'facts', 'limit', 'doneAt', 'endedAt', 'signIn', 'saves', 'convs']);
+const LAND_KEYS = Object.freeze(['v', 'on', 'by', 'at', 'scope', 'phase', 'why', 'since', 'until', 'key', 'facts', 'limit', 'doneAt', 'endedAt', 'signIn', 'saves', 'convs', 'vendorUntil']);
 function mustLand(before, after, effect) {
   if (!after) return false;
   if (effect && effect.kind === 'call') return true;
@@ -400,4 +411,4 @@ function mustLand(before, after, effect) {
   return LAND_KEYS.some((k) => j(before[k]) !== j(after[k]));
 }
 
-module.exports = { walkNext, readWalk, viewOf, fresh, mustLand, V, PHASES, LIVE, BOUNDS, UNTIL_MAX_MS, HOLD_WHYS, ACCOUNT_WAITS, FOREIGN_WHY, LAND_KEYS };
+module.exports = { walkNext, readWalk, viewOf, fresh, mustLand, accountWaitAhead, V, PHASES, LIVE, BOUNDS, UNTIL_MAX_MS, HOLD_WHYS, ACCOUNT_WAITS, FOREIGN_WHY, LAND_KEYS };

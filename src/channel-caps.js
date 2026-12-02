@@ -1123,7 +1123,9 @@ function walkLines(a, { t = defaultT, stamp = (ms) => new Date(ms).toISOString()
     if (x.walkWhy === 'all-mail-later') return { lines: [{ text: t('Fetching all earlier mail is not here yet.'), warn: false }], verb: null };   // 主开发 r6606
     return { lines: [], verb: null };
   }
-  if (x.walkBounded) return { lines: [{ text: t('Keeping is bounded on this hub, so earlier messages are not fetched — the next trim would delete them.'), warn: false }], verb: null };
+  // r7958 (2): A WALK THAT IS ON HAS ITS STOP IN EVERY STATE — on a hub since switched to bounded keeping it is drawn (paused, «keeping is
+  // bounded on this hub») with its Stop; only a walk that is not on reads the bounded line, with no control (r6571 (2))
+  if (x.walkBounded && !(x.walk && x.walk.on)) return { lines: [{ text: t('Keeping is bounded on this hub, so earlier messages are not fetched — the next trim would delete them.'), warn: false }], verb: null };
   const w = x.walk || null;
   const lines = [];
   const failedOf = (w0) => Number(w0.convs && w0.convs.failed) || 0;   // U1's cure (r7111 (5)): the conversations a failure or a refusal ended, counted apart
@@ -1136,10 +1138,16 @@ function walkLines(a, { t = defaultT, stamp = (ms) => new Date(ms).toISOString()
   if (!w) lines.push({ text: t('Earlier messages are fetched only as you scroll up.'), warn: false });
   else if (w.foreign) return { lines: [{ text: t("This account's earlier-messages record is of a kind this version does not read — it is kept as it is, and nothing is fetched."), warn: true }], verb: null };   // r7509: held in place, no switch
   else if (w.on) {
-    const ww = walkWaitText(w.waitingWhy, { t, facts: w.waitingFacts || null, size });
+    // r7958: a hold that came while the account's wait stands is said by ITS cause (turned off, the vault), the wait kept on the record
+    const held = w.waitingFacts && w.waitingFacts.held ? String(w.waitingFacts.held) : null;
+    const why = held || w.waitingWhy;
+    // r7958 (主开发's look): on a card whose own line already says the cause WITH its door (the vault's Unlock, the account's Enable), the
+    // walk's line says the cause alone, in the card's own word — never the way said twice, never two words for one state
+    const onCard = why === 'disabled' && x.enabled === false ? t('disabled') : why === 'vault-locked' && x.auth && x.auth.state === 'vault-locked' ? t('the vault is locked') : null;
+    const ww = onCard || walkWaitText(why, { t, facts: w.waitingFacts || null, size });
     const wait = ww ? ` — ${ww}` : '';
     // the one writer (主开发 r7394 (1)): a hold is its own phase — the card says «paused» and why, never «fetching»
-    lines.push({ text: `${w.phase === 'hold' ? t('Fetching earlier messages is paused') : t('Fetching earlier messages')} — ${tail(w)}${wait}`, warn: false });
+    lines.push({ text: `${w.phase === 'hold' || held ? t('Fetching earlier messages is paused') : t('Fetching earlier messages')} — ${tail(w)}${wait}`, warn: false });
     verb = 'stop';
   } else if (w.limit) lines.push({ text: t('Fetching earlier messages ended: {words}', { words: walkEndText(w.limit, { t }) }), warn: true });
   else if (w.doneAt && failedOf(w) > 0) lines.push({ text: `${t('Fetching earlier messages finished — some conversations ended early')} — ${tail(w)}`, warn: true });   // r7111 (5): never «all here» over a failure
@@ -1149,10 +1157,11 @@ function walkLines(a, { t = defaultT, stamp = (ms) => new Date(ms).toISOString()
   if (Number(x.walkLogBytes) > 0) lines.push({ text: x.walkLogPartial ? t('At least {size} of messages kept on this hub for this account', { size: size(Number(x.walkLogBytes)) }) : t('{size} of messages kept on this hub for this account', { size: size(Number(x.walkLogBytes)) }), warn: false });
   return { lines, verb };
 }
-/** r7863: THE WINDOW's ⋯ ITEM for one conversation's walk — 'fetch' | 'stop' | null, from the account's row as the panel keeps it
- *  (`{kind, bounded, walk, enabled}`): nothing where the adapter has no walk, the hub keeps history bounded, the account is turned
- *  off or its walk record is of another shape (the card draws no switch there either); inside the account's walk nothing (the
- *  card says it); 'stop' for this conversation's own walk; else 'fetch'. */
+/** r7863 / r7958 (2): THE WINDOW's ⋯ ITEM for one conversation's walk — 'fetch' | 'stop' | null, from the account's row as the panel
+ *  keeps it (`{kind, bounded, walk, enabled}`). FIRST the Stop: this conversation's own walk that is on has «Stop» in EVERY state
+ *  (the hub's keeping since bounded, the account turned off — the card draws its Stop there too). Inside the account's walk nothing
+ *  (the card's Stop says it). Then «Fetch», only where a walk can run: the adapter has one, the hub keeps history, the account is on
+ *  and its record is of a shape this version reads; else nothing. */
 function walkCoversOf(ws, convId) {
   const w = ws && ws.walk;
   if (!w || !w.on) return null;
@@ -1160,9 +1169,11 @@ function walkCoversOf(ws, convId) {
   return w.scope && Array.isArray(w.scope.convs) && w.scope.convs.includes(String(convId)) ? 'own' : null;
 }
 function walkMenuOf(ws, convId) {
-  if (!ws || !ws.kind || ws.bounded || ws.enabled === false || (ws.walk && ws.walk.foreign)) return null;
   const c = walkCoversOf(ws, convId);
-  return c === 'own' ? 'stop' : c === 'account' ? null : 'fetch';
+  if (c === 'own') return 'stop';   // r7958 (2): the Stop first, whatever the gates say
+  if (c === 'account') return null;
+  if (!ws || !ws.kind || ws.bounded || ws.enabled === false || (ws.walk && ws.walk.foreign)) return null;
+  return 'fetch';
 }
 /** r7863 (4): THE PRESS's TOAST says what the card says — a refusal as itself (`errorText`, the panel's words for an answer), else the
  *  card's own first line over the answer's walk (a press on a held walk: «paused» and why, never «fetching»). */

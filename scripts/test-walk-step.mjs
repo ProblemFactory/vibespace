@@ -460,4 +460,36 @@ console.log('⑩ U2\'s ROUND (主开发 r7863): the account\'s wait is never sho
   ok(fr.until === S.UNTIL_MAX_MS && fr.log && frr.until === 10 * 86400e3, `a conversation's pause read from the record past the walk's longest wait is held at it and said once (${Math.round(fr.until / 60e3)} min, said: ${fr.log}); RED CONTROL: unbounded it waits again and again, never said (${Math.round(frr.until / 86400e3)} days)`);
 }
 
+console.log('⑪ THE SHORT ROUND (主开发 r7958): the vendor\'s own time outlives a stop and a start; a wait whose end cannot be read is held; a hold\'s cause is said while the account\'s wait stands');
+{
+  // (3) LIMIT, STOP, START: the new walk starts IN the vendor's time and says so — no call before it
+  const lss = (M) => {
+    const lim = M.walkNext(stateOf('running'), { type: 'failed', ...A, code: 'rate-limited', detail: { retryAfterSec: 3600 } }, ctx());
+    const stop = M.walkNext(lim.state, EVENTS['stop(account)'], ctx(T + 1000));
+    const back = M.readWalk(JSON.parse(JSON.stringify(stop.state)));   // the record as written, read again
+    const start = M.walkNext(back, EVENTS['press(account)'], ctx(T + 2000));
+    const after = M.walkNext(back, EVENTS['press(account)'], ctx(T + 3600e3 + 1));
+    return { kept: back.vendorUntil, phase: start.state.phase, why: start.state.why, on: start.state.on, until: start.state.until, effect: start.effect.kind, ms: start.effect.ms, after: `${after.state.phase}/${after.effect.kind}` };
+  };
+  const ls = lss(S);
+  ok(ls.kept === T + 3600e3 && ls.phase === 'wait' && ls.why === 'vendor-limit' && ls.on === true && ls.until === T + 3600e3 && ls.effect === 'later' && ls.ms === 3600e3 - 2000 && ls.after === 'running/readHold',
+    `the vendor's hour, then a stop, then a start: the stopped record keeps the vendor's time; the new walk is ON and waits it («${ls.why}», ${Math.round(ls.ms / 60e3)} min) — no call before it; after it a start looks at once (${ls.after})`, ls);
+  const MLSS = MUTE.load('src/walk-step.js', anchored(SRC, '  const vu = num(prev && prev.vendorUntil) > t ? Math.min(num(prev.vendorUntil), t + UNTIL_MAX_MS) : null;', '  const vu = null;', 'a start forgets the vendor'), 'start-forgets-vendor');
+  const lsr = lss(MLSS);
+  ok(lsr.phase === 'running' && lsr.effect === 'readHold', `RED CONTROL: a start that forgets the vendor's time looks at once (${lsr.phase}/${lsr.effect}) — its next steps call inside the hour; the leg above would go red`, lsr);
+  // small: a stored wait whose end cannot be read is HELD at the bound, said — «not read» is never «no wait»
+  const ur = (M) => M.walkNext(stateOf('wait', { why: 'vendor-limit', key: null, until: null }), EVENTS.look, ctx());
+  const u = ur(S);
+  const MUR = MUTE.load('src/walk-step.js', anchored(SRC, "    if (s.phase === 'wait' && !(num(s.until) > 0)) {", '    if (false) {', 'an unread end reads as no wait'), 'unread-end');
+  const ux = ur(MUR);
+  ok(u.effect.kind === 'later' && u.effect.ms === S.UNTIL_MAX_MS && u.state.until === T + S.UNTIL_MAX_MS && u.state.facts && u.state.facts.bounded === true && !!u.log && ux.effect.kind === 'readHold',
+    `a vendor's wait whose end cannot be read is held at the walk's longest wait (${Math.round(u.effect.ms / 60e3)} min, bounded, said); RED CONTROL: read as no wait it looks at once (${ux.effect.kind})`, { tree: u.effect, red: ux.effect });
+  // small: a hold that arrives while the account's wait stands — the wait kept, the hold's own cause said
+  const hc = (M) => { const st = stateOf('running'); Object.assign(st, { phase: 'wait', why: 'vendor-limit', since: T - 1000, until: T + 3600e3, key: null }); const r = M.walkNext(st, { type: 'hold', answer: { why: 'disabled', ms: 60e3 } }, ctx()); return { why: r.state.why, until: r.state.until, held: M.viewOf(r.state).waitingFacts && M.viewOf(r.state).waitingFacts.held }; };
+  const h = hc(S);
+  const MHC = MUTE.load('src/walk-step.js', anchored(SRC, '  if (heldWhy) s.facts = { ...(s.facts || {}), held: heldWhy };\n', '', 'the hold\'s cause dropped'), 'hold-cause-dropped');
+  const hx = hc(MHC);
+  ok(h.why === 'vendor-limit' && h.until === T + 3600e3 && h.held === 'disabled' && !hx.held, `an account turned off while the vendor's hour stands: the wait kept (${h.why}), the hold's own cause carried for the card («${h.held}»); RED CONTROL: without it the card would say only the vendor's time (${hx.held})`, { h, hx });
+}
+
 report();
