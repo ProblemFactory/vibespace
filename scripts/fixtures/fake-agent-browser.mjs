@@ -45,8 +45,9 @@ if (a === '--version') {
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? (s.version || '0.38.1') : null } }); process.exit(0); }
 { const s = read(); if (s && alive(s.pid) && s.version && s.version !== MYV) { process.stderr.write('⚠ Daemon version mismatch detected, restarting...\\n'); try { process.kill(s.pid, 'SIGKILL'); } catch { } const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); fs.appendFileSync(path.join(st, 'restarts.log'), JSON.stringify({ ns, from: s.version, to: MYV, oldPid: s.pid, pid: c.pid }) + '\\n'); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s, pid: c.pid, version: MYV, restart: true }) + '\\n'); writeState({ ...s, pid: c.pid, version: MYV }); } }
 const tabNew = a === 'tab' && b === 'new';
-if (a === 'open' || tabNew) {
-  const url = tabNew ? argv[2] : b;
+const winNew = a === 'window' && b === 'new'; // row B-1202: a new window's tab (0.38.2's answer below: a tab label, no targetId)
+if (a === 'open' || tabNew || winNew) {
+  const url = tabNew || winNew ? argv[2] : b;
   let s = read();
   if (!(s && alive(s.pid))) {
     if (fs.existsSync(path.join(st, prefix.exe ? 'fail-cloak' : 'fail-plain'))) { process.stderr.write('fake: the browser did not start\\n'); process.exit(1); }
@@ -57,9 +58,10 @@ if (a === 'open' || tabNew) {
   }
   const n = (Number((read() || {}).opens) || 0) + 1; const cur = read() || s; cur.opens = n; writeState(cur);
   const targetId = 't-' + ns + '-' + n;
-  fs.appendFileSync(path.join(st, 'opens.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, url, targetId, pinTab: prefix.pinTab, verb: tabNew ? 'tab new' : 'open' }) + '\\n');
+  fs.appendFileSync(path.join(st, 'opens.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, url, targetId, pinTab: prefix.pinTab, verb: tabNew ? 'tab new' : winNew ? 'window new' : 'open' }) + '\\n');
   // the page's title: a suite names it per url in <state>/titles.json (lane browser-propose: the sign-in hint reads url + title)
   let title = ''; try { title = String((JSON.parse(fs.readFileSync(path.join(st, 'titles.json'), 'utf8')) || {})[url] || ''); } catch { title = ''; }
+  if (winNew) { out({ success: true, data: { tabId: 't' + n, total: n } }); process.exit(0); } // 0.38.2's measured answer (int361 cut430 measure-b1202-windows)
   out({ success: true, data: { url, targetId, title } }); process.exit(0);
 }
 // the 2.369.202 integration (lane browser-windows): the keeper binds a holder's new tab in its own window with

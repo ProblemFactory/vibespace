@@ -6493,6 +6493,7 @@ suite is picked right before its bind.
 **Row B-1202 (2026-12-02, 主开发 r7635) — THE VIEW FOLLOWS THE AGENT's TAB, in whatever window it stands.**
 - The cause: the live view and Take over showed the stream's own `active` row. A tab the agent opened by `window new` was never that row, so the view and a takeover stood on its dead first tab while the agent worked in the new window.
 - The CLI now reports `window new`'s resulting tab like `tab new`'s (data/bin/vibespace-browser `isWindowNew` → `tabNewAck`). The audit route records it for the dialog watch (and so for the vault's fill aim) AND hands it to the bridge (`ctx.agentTab` → `noteAgentTab`).
+- THE MEASURE (主开发 r7715; int361 cut430 measure-b1202-windows, agent-browser 0.38.2, headless): a new window's tab comes up at about:blank and IS the driver's active tab, and the stream names it active (the earlier tabs are not). On that driver the rows agree and nothing is moved: the report is recorded only. `window new --json` answers a tab LABEL only (`data.tabId`, no targetId), so `tabNewAck` reads the driver's active tab back for it, as for the text form (test-browser-site-reset, with its red: the JSON road that reads only the answer's targetId reports no tab).
 - PURE `followVerdict` (src/browser-stream.js) judges each report ONCE against the stream's active row:
   - they agree ⇒ nothing is sent;
   - they differ ⇒ the keeper's `agentTabFollow` runs the session's OWN `tab <id>` (the switch a person's chip runs: no second road);

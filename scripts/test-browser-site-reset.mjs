@@ -639,6 +639,19 @@ try {
         const wX2 = await watchedTab(SP, 'S13', 10000, (c, n) => seenX.push({ c: !!c, n }));
         chrome.removeTab(SP, 'S13');
         ok(wX === false && seenX.length === 1 && seenX[0].c === false && /did not in 0\.6 s/.test(seenX[0].n) && wX2 === true, 'ITS RED (r4665): a tab whose enable the watch never got (S13\'s Page.enable held) — watchedTab\'s expiry is a FAILING line (its judge handed one red), and once the hold is let go the same wait is green with no line', { wX, wX2, seenX }); }
+      // row B-1202 (主开发 r7715, the window measure): `window new --json` — the driver answers a tab LABEL only (0.38.2: data.tabId, no
+      // targetId); its tab IS the driver's active tab (measured), so the CLI reads the active tab back and the audit binds THAT tab to B
+      { const o0W = fake.opens().length, b0W = binds.length;
+        rb = await cli(sB, ['window', 'new', 'https://app.bank.test/b-win', '--json'], { bin: binU });
+        const oW = fake.opens().slice(o0W);
+        ok(rb.code === 0 && oW.length === 1 && oW[0].verb === 'window new' && binds.length === b0W + 1 && binds[b0W].id === oW[0].targetId && binds[b0W].bk === sB._browserKey,
+          'row B-1202: `window new --json` (the driver answers a tab label only, as 0.38.2 does) — the CLI reads the active tab back and the audit binds THAT tab to B', { rb: rb.code, err: rb.err.slice(0, 300), out: rb.out.slice(0, 200), oW, binds: binds.slice(b0W) });
+        // ITS RED: the release's JSON road (the answer's targetId, else nothing) — `window new`'s tab is never reported, nothing bound
+        const JSON_ROAD = "  if (wantsJson) { const tid = lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)); if (tid) return Promise.resolve({ targetId: tid, via: 'json' }); }\n";
+        const binW = MUT.write('data/bin/vibespace-browser', editAnchor(editAnchor(cliSrcU, "const tabFenced = r.kind === 'attachment' && !r.mediated;", 'const tabFenced = false;', 'data/bin/vibespace-browser'), JSON_ROAD, "  if (wantsJson) return Promise.resolve(lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)) ? { targetId: lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)), via: 'json' } : null);\n", 'data/bin/vibespace-browser'), 'b1202-json-no-readback', { esm: false });
+        const b1W = binds.length;
+        rb = await cli(sB, ['window', 'new', 'https://app.bank.test/b-win2', '--json'], { bin: binW });
+        ok(rb.code === 0 && binds.length === b1W, 'CONTROL (row B-1202): a CLI that reads only the answer\'s targetId reports no tab for `window new --json` — nothing bound; the row above reddens on it', { rb: rb.code, binds: binds.slice(b1W) }); }
       // lane site-reset-windows: the FENCED path (this shared profile, the shipped CLI) — B's `tab new` is the KEEPER's: ONE tab in B's
       // OWN window over CDP (rung 2 of lane browser-windows on the fake window model), B's session bound to it, navigated; the binary's
       // `tab new` never runs. Born while A's verb is in flight, it is B's (its root + the route's bind of the keeper's ack), never A's

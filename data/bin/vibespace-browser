@@ -349,7 +349,9 @@ function runBinQuiet(bin, args, { env, cwd, ms = 10000 }) {
 function tabNewAck(outText, { bin, env, cwd, wantsJson }) {
   const idOf = (x) => (typeof x === 'string' && /^[0-9A-Za-z_-]{4,64}$/.test(x) ? x : null);
   const lastJson = (text, pick) => { for (const line of String(text || '').split('\n').reverse()) { const l = line.trim(); if (!l.startsWith('{')) continue; try { const v = pick(JSON.parse(l)); if (v) return v; } catch { /* not the result line */ } } return null; };
-  if (wantsJson) return Promise.resolve(lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)) ? { targetId: lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)), via: 'json' } : null);
+  if (wantsJson) { const tid = lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)); if (tid) return Promise.resolve({ targetId: tid, via: 'json' }); }
+  // row B-1202 (主开发 r7715, the window measure): `window new --json` answers a tab LABEL only (0.38.2: data.tabId, no targetId) —
+  // its tab is the driver's ACTIVE tab (measured: the next command reads it), so it is read back as the text form reads it
   return new Promise((resolve) => {
     let out = ''; let c = null;
     try { c = spawn(bin, ['tab', 'list', '--json'], { stdio: ['ignore', 'pipe', 'ignore'], env, cwd }); } catch { return resolve(null); }
