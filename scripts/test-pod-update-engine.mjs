@@ -294,7 +294,7 @@ console.log('law 4: the presses are a person\'s — every refusal by name, none 
   const rr = await redR.get('/api/pod-update', { authorization: 'Bearer ' + 'vsst_' + 'x'.repeat(24) });
   ok(rr.status === 200, 'RED control: a read without its bearer check answers a token caller 200 (the read\'s refusal above bites)', rr);
   const auth = fs.readFileSync(path.join(REPO, 'scripts/test-auth.mjs'), 'utf8');
-  ok(/'src\/server\/pod-update-engine\.js'\]\) ok\(c\.rows\.some\(\(r\) => r\.file === want\)/.test(auth), 'test-auth\'s route census reads this file: both presses are driven through the real sign-in gate there');
+  ok(/'src\/server\/pod-update-engine\.js'\]\) ok\((?:verdictOf\()?c\.rows\.some\(\(r\) => r\.file === want\)/.test(auth), 'test-auth\'s route census reads this file: both presses are driven through the real sign-in gate there');
 }
 
 // ═══ LAWS 5 AND 6 ═════════════════════════════════════════════════════════
