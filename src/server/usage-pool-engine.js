@@ -3586,7 +3586,7 @@ function noteTurnError(session, error, said = null, { final = false, at = null }
 function sessionWallVerdict(session) {
   try {
     const v = quotaVerdictFor(_wallScope(session), { model: sessionModelFor(session), session });
-    return v ? { usable: v.usable, blockedUntil: Number(v.blockedUntil) || 0, reason: v.reason || null } : null;
+    return v ? { usable: v.usable, blockedUntil: Number(v.blockedUntil) || 0, reason: v.reason || null, held: !!v.held } : null;   // held: 主开发 r7761 — the fire's «held and not known usable» half, for the press's off count
   } catch { return null; }
 }
 
@@ -5580,11 +5580,12 @@ function markProofPressPick(key, live, now = Date.now()) {
 }
 /** 主开发 r7397 (2) / r7406 (4): the conversations of a pool listing `key`, on THIS hub, stopped at a limit with nobody's continue owed (their
  *  auto-continue off) — the ones a person can press Continue in here → { n, pool } (pool: the name, when they share one) */
-/** 主开发 r7710 (B): WOULD A PERSON's CONTINUE TAKE THE PROOF AT THIS MOMENT — the Continue's own branch's verdict (beforeAutoResumeFire:
- *  the pool's verdict for the conversation, usable false or a held «cannot tell»), on the readings held now (a press probes nothing): a
- *  usable member of its pool takes the Continue instead, and the mark is never tried */
-function markProofContinueTakes(s, now = Date.now()) {
-  const v = quotaVerdictFor(_wallScope(s), { model: sessionModelFor(s), session: s, now });
+/** 主开发 r7710 (B) / r7761: WOULD A PERSON's CONTINUE TAKE THE PROOF AT THIS MOMENT — it ASKS the conversation's own wall verdict through
+ *  sessionWallVerdict (the declared reader the bulk resume's batch already asks: the pool's verdict on _wallScope, the readings held now — a
+ *  press probes nothing) and applies the Continue branch's own predicate (beforeAutoResumeFire: usable false, or held and not known usable).
+ *  It spends nothing, moves nothing and attributes nothing: a count shown to a person */
+function markProofContinueTakes(s) {
+  const v = sessionWallVerdict(s);
   return !!v && (v.usable === false || (v.held && v.usable !== true));
 }
 /** 主开发 r7710 (smalls): a mark whose start reservations lapsed TWICE is asked no more by the start road — the PERSON is told where the
@@ -5602,7 +5603,7 @@ function markProofOffStopped(key, now = Date.now()) {
     if (!a || a.type !== 'pooled' || !capsOf(a.backend || 'claude').planC || !healthyPoolMembers(a.id).some((m) => m && m.id === key)) continue;
     try { if (ar && typeof ar.enabledFor === 'function' && ar.enabledFor(s)) continue; } catch { }   // armed ones are the pick's
     n++; pools.add(a.name || a.id);
-    try { const pm = markProofAtWall(s, now, key); if (pm && markProofContinueTakes(s, now)) goes++; } catch { }   // r7633 MUST 2 + r7710 (B): the proof's own gates for THIS conversation now, AND the Continue's own precondition (no member usable for it)
+    try { const pm = markProofAtWall(s, now, key); if (pm && markProofContinueTakes(s)) goes++; } catch { }   // r7633 MUST 2 + r7710 (B): the proof's own gates for THIS conversation now, AND the Continue's own precondition (no member usable for it)
   }
   return { n, goes, pool: pools.size === 1 ? [...pools][0] : null };
 }
