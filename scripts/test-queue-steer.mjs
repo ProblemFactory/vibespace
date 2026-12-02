@@ -3580,62 +3580,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
   }
 }
 
-// ⑫ HISTORY HYGIENE (r2 verifier, finding 4). This feature reached master as a
-// cherry-pick chain, and one intermediate pick commit shipped LITERAL CONFLICT
-// MARKERS in docs/kb-file-structure.md: the final tree was clean, so every
-// suite here was green, but `git bisect` / `git show` landing on that commit
-// saw an unresolved file and any per-commit marker scan flagged the branch.
-// A tree-only check cannot see it — the assertion has to ask GIT.
-console.log('— ⑫ no commit on this branch carries conflict markers (a clean final tree hides an unbisectable middle)');
-{
-  const { execFileSync } = await import('node:child_process');
-  const git = (args) => execFileSync('git', args, { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
-  // THE DETECTOR, and its negative control FIRST: a scan that cannot see a
-  // marker would pass this section vacuously on any history at all.
-  const MARKER = /^(<<<<<<< |>>>>>>> )/m;   // `=======` alone is ordinary prose (CHANGELOG rules, setext headings)
-  ok('the detector fires on a conflicted buffer (negative control — without this the whole section is vacuous)',
-    gateOf(MARKER.test('a\n<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> other\nb\n')) && !MARKER.test('a\n=======\nb\n'));
-
-  let baseRef = null;
-  for (const r of ['origin/master', 'master']) {
-    try { git(['rev-parse', '--verify', '--quiet', r + '^{commit}']); baseRef = r; break; } catch { }
-  }
-  if (!baseRef) {
-    console.log('  SKIP: neither origin/master nor master resolves in this checkout — there is no branch range to scan');
-  } else {
-    const head = git(['rev-parse', 'HEAD']).trim();
-    const commits = git(['rev-list', `${baseRef}..HEAD`]).trim().split('\n').filter(Boolean);
-    if (!commits.length) {
-      console.log(`  SKIP: HEAD (${head.slice(0, 8)}) is an ancestor of ${baseRef} — this checkout carries no branch commits to scan`);
-    } else {
-      const dirty = [];
-      for (const c of commits) {
-        // `git grep -I` = text files only; a match at all is a failure, so the
-        // exit status is the whole answer (1 = clean, 0 = markers found).
-        let hits = '';
-        try { hits = git(['grep', '-I', '-l', '-E', '^(<<<<<<< |>>>>>>> )', c, '--', '.']); } catch { hits = ''; }
-        const files = hits.split('\n').filter(Boolean).map((l) => l.slice(l.indexOf(':') + 1)).filter((f) => !/^CHANGELOG\.md$/.test(f));
-        if (files.length) dirty.push(`${c.slice(0, 8)} → ${files.join(', ')}`);
-      }
-      ok(`every one of the ${commits.length} commit(s) in ${baseRef}..HEAD is marker-free, so the chain bisects${dirty.length ? '' : ''}`, dirty.length === 0, dirty);
-    }
-  }
-  // …and the SAME scan against the commit the reviewer named: the defect, reproduced by the shipped detector — on EVERY checkout
-  // (outside the «no branch commits» skip: a depth-1 runner and a pushed HEAD run it too). B-4075 (lane
-  // bl-tests-e): 817550d4 is a lane commit master never held — the leg ran only where that branch was fetched and SKIPPED
-  // everywhere else. Its two marker lines are FROZEN in two pieces each (scripts/fixtures/off-master/817550d4b-kb-markers.json —
-  // no file of the tree carries a marker); joined into a scratch copy of the file, the same `git grep -E` trips on it.
-  {
-    const fx = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/off-master/817550d4b-kb-markers.json'), 'utf8'));
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-qs-markers-')), f = path.join(dir, 'kb-file-structure.md');
-    fs.writeFileSync(f, ['the text above the conflict', ...Object.values(fx.lines).map((pieces) => pieces.join('')), 'the text below it', ''].join('\n'));
-    let hits = '';
-    try { hits = execFileSync('git', ['grep', '--no-index', '-I', '-l', '-E', '^(<<<<<<< |>>>>>>> )', '--', path.basename(f)], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch { hits = ''; }
-    fs.rmSync(dir, { recursive: true, force: true });
-    ok('positive control: the ORIGINAL pick commit 817550d4 does trip this scan (docs/kb-file-structure.md, its two marker lines frozen) — the check is the one that would have caught it',
-      verdictOf(/kb-file-structure\.md/.test(hits)), hits.slice(0, 200));
-  }
-}
+// ⑫ HISTORY HYGIENE (no commit of the branch carries conflict markers — a clean final tree hides an unbisectable middle) — MOVED to the fast scripts/test-branch-markers.mjs — lane bl-chat-c, 主开发 r7328: it judges git history and needs no browser; its range is read from the head's own history (from the cut of the version it stands on), never from a remote ref whose staleness set this suite's seconds
 
 // ⑨ THE STEER-ALL BUBBLES (owner 2026-09-07: "我刚才在那个codex session里全给插入
 // 了，但是我只能看到我最后插入的一条消息"). Twenty-five queued submissions were
