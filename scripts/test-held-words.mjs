@@ -217,6 +217,8 @@ const LEFT_ALONE = [
   ['own', 'B-5f2e (r5720): the vault fill\'s refusal when the frame the field sits in cannot be read as a site — the fill\'s own words (src/browser-login.js REFUSALS; its sentence names the cause and «ask the user to sign in there in the live view»), no list hold', ['login_frame_unreadable']],
   // B-bcf8 (r4256): a still-tab code of the digest's `paint` field — the live view words it in its own line; no route answers it
   ['not', 'a still-tab code of the keeper\'s digest field `paint` (the idle-paint watch: a page that did not answer its wake) — the live view words it in its own line (src/lib/browser-display-words.js paintLineOf); no route answers it, no list hold', ['thaw-unread']],
+  // r7308 (the short-read law, lane card-door-in-chat): a usage walk's own drop word
+  ['not', 'a usage walk dropped because a shard\'s tail could not be read whole on the cold ledger — the walk\'s own result word (src/usage-history.js scan `dropped`, beside cursors-reloaded), walked again at the next scan; no route answers it, no list hold', ['tail-unread']],
 ];
 const LEFT = new Map(LEFT_ALONE.flatMap(([kind, why, codes]) => codes.map((c) => [c, { kind, why }])));
 function endingsOf(sources, pattern) {

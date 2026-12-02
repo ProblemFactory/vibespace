@@ -274,7 +274,7 @@ try {
   };
   const gM = await runM(E, 'l4m'), rM = await runM(engineCopy([[MONTH_NOW, MONTH_OLD]], 'release-month-read'), 'l4mr');
   ok(gM.closed && gM.month === null, `L4s the month's tail read short: NO FIGURE (month ${JSON.stringify(gM.month)}), never a smaller sum`, gM);
-  ok(rM.closed && typeof rM.month === 'number' && rM.month < 0.05, `L4s RED CONTROL: the release's month read (its count unread) shows a figure below the journal's 0.05 USD (${rM.month})`, rM);
+  ok(rM.closed && rM.month && typeof rM.month.usd === 'number' && rM.month.usd < 0.05, `L4s RED CONTROL: the release's month read (its count unread) shows a figure below the journal's 0.05 USD (${rM.month && rM.month.usd} USD)`, rM);   // the month is { usd, calls, days } (decision-model monthSpend)
 
   console.log('— L8 MUST 1 (r4121): the counter held at a start, the journal read; its reads placed as failing AFTER the start; the counter lifts');
   const run8 = async (Mod, tag, torn = false) => {

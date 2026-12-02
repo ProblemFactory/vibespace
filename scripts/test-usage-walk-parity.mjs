@@ -825,22 +825,25 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     const v = verdict(sc, await run(sc), once);
     ok(verdictOf(v.good), `B-6ded HUB ${label}: the stopped walk leaves \`_cursors\` as it found it; after the next walk every request is in the ledger${once ? ', once' : ''}`, v.why);
   }
-  // the commit's own failure: an append that throws (December's shard path is a directory) after November's rows landed —
-  // the map as the walk found it; the fault cleared, the next walk appends December and refuses November's re-read
+  // the commit's own failure: an append that throws (December's shard refused AT its append: a stand-in ENOSPC on that path only)
+  // after November's rows landed — the map as the walk found it; the fault cleared, the next walk appends December and refuses
+  // November's re-read. r7308 (lane card-door-in-chat): the fault was a directory at December's path — the cold road reads each
+  // shard's tail BEFORE the commit, and a tail it cannot read (EISDIR) is «not read» now: that walk is dropped before any append
+  // (the r7308 leg below), so the directory never reached the commit; the fault moved to the append itself
   {
     const sc = hubScene(300);
     sc.add(sc.A, S1, 2); await sc.walk();
     sc.add(sc.A, S1, 3, 10); sc.add(sc.A, S1, 3, 11);
-    const dec = path.join(sc.h.dir, 'events-2026-12.ndjson');
-    fs.mkdirSync(dec);
-    const failed = await sc.walk();
+    const dec = path.join(sc.h.dir, 'events-2026-12.ndjson'), realAppend = fs.appendFileSync;
+    let refused = 0;
+    fs.appendFileSync = function (f, ...a) { if (String(f) === dec) { refused++; throw Object.assign(new Error('ENOSPC: no space left on device, write (a stand-in)'), { code: 'ENOSPC' }); } return realAppend.call(this, f, ...a); };
+    let failed; try { failed = await sc.walk(); } finally { fs.appendFileSync = realAppend; }
     const midRows = sc.rows().length;
-    fs.rmdirSync(dec);
     const after = await sc.walk();
     const rows = sc.rows(), miss = sc.missing();
-    ok(gateOf(failed.r) && gateOf(failed.r.error) && gateOf(failed.kept) && midRows === 5 && miss.length === 0 && rows.length === new Set(rows).size && after.r.added === 3 && after.r.reWalked === 3,
+    ok(refused === 1 && failed.r && failed.r.error && failed.kept && midRows === 5 && miss.length === 0 && rows.length === new Set(rows).size && after.r.added === 3 && after.r.reWalked === 3,
       'B-6ded HUB an append that fails AT the commit (one shard written, the next refused): `_cursors` as the walk found it; once the fault clears every request is in the ledger once — the re-read rows refused by the ledger\'s id filter',
-      `error ${failed.r && failed.r.error}, map ${failed.kept ? 'as found' : 'ADVANCED'}, ${midRows} rows mid-way, then added ${after.r.added} reWalked ${after.r.reWalked}, missing ${JSON.stringify(miss)}, ${rows.length} rows / ${new Set(rows).size}`);
+      `December's append refused ${refused}×, error ${failed.r && failed.r.error}, map ${failed.kept ? 'as found' : 'ADVANCED'}, ${midRows} rows mid-way, then added ${after.r.added} reWalked ${after.r.reWalked}, missing ${JSON.stringify(miss)}, ${rows.length} rows / ${new Set(rows).size}`);
   }
 
   // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): ON A COLD LEDGER the commit reads each shard's
@@ -854,14 +857,16 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
       sc.add(sc.A, S1, 2); await sc.walk();            // the killed walk's rows landed …
       sc.h._cursors = before;                          // … and its cursor write was lost
       const cold = !sc.h._evCache;                     // the premise: the ledger is cold (the tail road is the one walked)
-      const shard = path.join(sc.h.dir, 'events-2026-10.ndjson'), realOpen = fs.promises.open;
-      fs.promises.open = async function (f, ...a) { const fh = await realOpen.call(this, f, ...a); if (String(f) === shard) fh.read = async (b) => ({ bytesRead: 0, buffer: b }); return fh; };
+      // the plant: every shard the killed walk wrote (read off the ledger's folder, never a month typed here), its reads counted
+      const shards = new Set(fs.readdirSync(sc.h.dir).filter((f) => /^events-\d{4}-\d{2}\.ndjson$/.test(f)).map((f) => path.join(sc.h.dir, f))), realOpen = fs.promises.open;
+      let planted = 0;
+      fs.promises.open = async function (f, ...a) { const fh = await realOpen.call(this, f, ...a); if (shards.has(String(f))) fh.read = async (b) => { planted++; return { bytesRead: 0, buffer: b }; }; return fh; };
       let cut; try { cut = await sc.walk(); } finally { fs.promises.open = realOpen; }
       const mid = sc.rows(), after = await sc.walk(), rows = sc.rows();
-      return { cold, cut, mid, after, rows, say: `premise cold ${cold}; the cut walk ${JSON.stringify(cut.r && { added: cut.r.added, dropped: cut.r.dropped })}, map ${cut.kept ? 'as found' : 'ADVANCED'}, ${mid.length} rows then; the next walk added ${after.r && after.r.added} reWalked ${after.r && after.r.reWalked}; ${rows.length} rows / ${new Set(rows).size}` };
+      return { cold, planted, cut, mid, after, rows, say: `premise cold ${cold}, ${shards.size} shard(s), ${planted} planted read(s); the cut walk ${JSON.stringify(cut.r && { added: cut.r.added, dropped: cut.r.dropped })}, map ${cut.kept ? 'as found' : 'ADVANCED'}, ${mid.length} rows then; the next walk added ${after.r && after.r.added} reWalked ${after.r && after.r.reWalked}; ${rows.length} rows / ${new Set(rows).size}` };
     };
     const t = await tailLeg(UsageHistory);
-    ok(t.cold && t.cut.r && t.cut.r.dropped === 'tail-unread' && t.cut.r.added === 0 && t.cut.kept && t.mid.length === 2 && t.rows.length === 2 && new Set(t.rows).size === 2 && t.after.r.added === 0,
+    ok(t.cold && t.planted > 0 && t.cut.r && t.cut.r.dropped === 'tail-unread' && t.cut.r.added === 0 && t.cut.kept && t.mid.length === 2 && t.rows.length === 2 && new Set(t.rows).size === 2 && t.after.r.added === 0 && t.after.r.reWalked === 2,
       'r7308 THE COLD LEDGER\'s TAIL READ SHORT: «not read» — the walk appends nothing (dropped `tail-unread`), `_cursors` as it found it; the next walk refuses the two re-read rows: every request once', t.say);
     const src0 = fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf-8');
     const NOW_TAIL = "            const b = Buffer.alloc(n); let got = 0;\n            while (got < n) { const { bytesRead } = await fh.read(b, got, n - got, st.size - n + got); if (!(bytesRead > 0)) break; got += bytesRead; }\n            if (got < n) { tailUnread = `${path.basename(shard)}: ${got} of ${n} bytes`; break; }\n";
@@ -869,8 +874,23 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     const { UsageHistory: Rel } = mutantCopies('walkpar-short-read', REPO).load('src/usage-history.js', editAnchor(src0, NOW_TAIL, OLD_TAIL, 'r7308 the release tail read'), 'release-tail-read');
     class RelLedger extends Rel { constructor(o) { super(o); this.ledgerWindowMs = this.ledgerHotMaxBytes = 1e15; } }
     const r = await tailLeg(RelLedger);
-    ok(r.cut.r && !r.cut.r.dropped && r.rows.length > new Set(r.rows).size,
+    ok(r.planted > 0 && r.cut.r && !r.cut.r.dropped && r.rows.length > new Set(r.rows).size,
       'r7308 RED CONTROL: the release\'s tail read (its count unread) finds no request id in the bytes it did not read — the killed walk\'s rows are appended AGAIN (a request counted twice)', r.say);
+    // any error of the tail read but «no shard yet» is «not read» too: a directory at December's shard path (EISDIR, the fault
+    // the B-6ded leg above used) — the walk appends nothing, the map as found; the fault cleared, every request once
+    {
+      const sc = hubScene(300);
+      sc.add(sc.A, S1, 2); await sc.walk();
+      sc.add(sc.A, S1, 3, 11);
+      const dec = path.join(sc.h.dir, 'events-2026-12.ndjson');
+      fs.mkdirSync(dec);
+      const cut = await sc.walk(), mid = sc.rows().length;
+      fs.rmdirSync(dec);
+      const after = await sc.walk(), rows = sc.rows();
+      ok(cut.r && cut.r.dropped === 'tail-unread' && cut.r.added === 0 && cut.kept && mid === 2 && after.r.added === 3 && rows.length === 5 && new Set(rows).size === 5,
+        'r7308 a shard\'s tail read that answers an error other than «no shard yet» (a directory at the path: EISDIR) is «not read» too: the walk appends nothing, `_cursors` as it found it; the fault cleared, every request once',
+        `the cut walk ${JSON.stringify(cut.r && { added: cut.r.added, dropped: cut.r.dropped, error: cut.r.error })}, map ${cut.kept ? 'as found' : 'ADVANCED'}, ${mid} rows then; the next walk added ${after.r && after.r.added}; ${rows.length} rows / ${new Set(rows).size}`);
+    }
   }
 
   // (c) THE SHIPPED SCANNER: its commit point is a flushed stdout — a dead pipe (the ssh link gone) leaves its cursor file
