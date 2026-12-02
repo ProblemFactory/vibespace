@@ -1574,11 +1574,12 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const args = { display: rec.display, serverPid: rec.pids && rec.pids.x, serverStart: rec.starts && rec.starts.x, root: display.xFilesRoot || XL.X_ROOT };
     if (!args.display || !args.serverPid || args.serverStart == null) return null;
     return XL.removeEndedDisplayFiles(args).then((r) => {
-      // r7369 (3): ONE journal line for every outcome. On the xpra rung the lock names xpra's OWN Xvfb, so «another's lock» is that
-      // rung's ordinary answer until the xpra measure decides: said at the quieter level, ONCE a record (a Stop's second pass is silent)
+      // r7369 (3): ONE journal line for every outcome. «Another's lock» is said at the ordinary level ONCE a record (a Stop's second pass
+      // is silent): on the xpra rung the lock names xpra's OWN Xvfb — that rung's ordinary answer until the xpra measure decides — and
+      // on any rung it only ever keeps (no rung is spelled here: §DB1)
       const words = `${r.socket || ''} ${r.lock || ''}`;
       if (r.removed && r.removed.length) log.log?.(`[desktop] ${rec.id}: ${r.said} (its X server ended without removing them)`);
-      else if (/kept: another's lock/.test(words) && rec.backend === 'xpra') { if (!xpraSaid.has(rec.id)) { xpraSaid.add(rec.id); log.log?.(`[desktop] ${rec.id}: ${r.said} — the xpra rung's own display server holds them`); } }
+      else if (/kept: another's lock/.test(words)) { if (!xpraSaid.has(rec.id)) { xpraSaid.add(rec.id); log.log?.(`[desktop] ${rec.id}: ${r.said} — the display's lock names another process (on the xpra rung: xpra's own display server)`); } }
       else if (/kept: /.test(words) || r.refused) log.warn?.(`[desktop] ${rec.id}: ${r.said}`);
       else log.log?.(`[desktop] ${rec.id}: ${r.said}`);
       return r;

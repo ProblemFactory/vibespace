@@ -150,12 +150,12 @@ try {
     fs.writeFileSync(lockOf(17), String(alive.pid).padStart(10) + '\n');   // :17's lock names the live pid (the recorded server)
     const asAlive = await XL.removeEndedDisplayFiles({ display: ':17', serverPid: alive.pid, serverStart: alive.start, root: R });
     ok(asAlive.socket === 'kept: its server lives' && exists(sockOf(17)) && exists(lockOf(17)), 'its recorded server still that process ⇒ both kept', asAlive);
-    const NOALIVE = mutant('no-alive', [["  if (!(await serverGone({ pid: serverPid, start: serverStart, procRoot }))) return keepBoth('kept: its server lives');\n", ""]]);
+    const NOALIVE = mutant('no-alive', [["  if (state !== 'gone') return keepBoth('kept: its server lives');\n", ""]]);
     const rA = await NOALIVE.removeEndedDisplayFiles({ display: ':17', serverPid: alive.pid, serverStart: alive.start, root: R });
     ok(rA.socket === 'removed', 'RED: with the alive check cut, a live server\'s files are removed', rA);
     const dead2 = await standIn(17, 'clean'); await endOf(dead2, 'SIGKILL');
     fs.writeFileSync(lockOf(17), String(alive.pid).padStart(10) + '\n');
-    const NOSTART = mutant('pid-only', [["return now == null || String(now) !== String(start);", "return now == null;"]]);
+    const NOSTART = mutant('pid-only', [["return now == null || String(now) !== String(start) ? 'gone' : 'alive';", "return now == null ? 'gone' : 'alive';"]]);
     const rS = await NOSTART.removeEndedDisplayFiles({ display: ':17', serverPid: alive.pid, serverStart: '1', root: R });
     ok(rS.socket === 'kept: its server lives', 'RED: a pid-only check takes a recycled pid for the server and keeps', rS);
     const recycled = await XL.removeEndedDisplayFiles({ display: ':17', serverPid: alive.pid, serverStart: '1', root: R });

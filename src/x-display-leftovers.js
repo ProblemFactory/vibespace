@@ -53,7 +53,6 @@ async function serverState({ pid, start, procRoot = '/proc' } = {}) {
   if (now && typeof now === 'object') return `unread:${now.unread}`;
   return now == null || String(now) !== String(start) ? 'gone' : 'alive';
 }
-const serverGone = async (o) => (await serverState(o)) === 'gone';
 
 /** Wait (bounded) until the server is gone → 'gone'; at the bound its last state ('alive' or 'unread:<code>') — an unread table
  *  never ends the wait early. */
@@ -162,4 +161,4 @@ async function removeEndedDisplayFiles({ display, serverPid, serverStart, root =
   return say();
 }
 
-module.exports = { removeEndedDisplayFiles, waitServerGone, serverState, serverGone, startOf, displayNumber, connectTest, X_ROOT, CONNECT_MS, GONE_STEP_MS };
+module.exports = { removeEndedDisplayFiles, waitServerGone, serverState, startOf, displayNumber, connectTest, X_ROOT, CONNECT_MS, GONE_STEP_MS };
