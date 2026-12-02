@@ -416,7 +416,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts 
   async function fullTurnmap(ref, fp) {
     if (isDeviceHandle(fp)) {
       const viaDev = await tryDevice(norm(ref), 'fullTurnmap', {});
-      return viaDev?.turns || [];
+      { const t = viaDev?.turns || []; if (viaDev && viaDev.unjudged) t.unjudged = viaDev.unjudged; return t; }   // E3 r7410 (7): the device's code word kept
     }
     return scanJsonlUserTurnsAsync(fp, norm(ref).backend, require('./sent-provenance.js').rowsOf(norm(ref).sessionId));   // B-9a2e: the conversation's own record, as data (the PURE source: the hub's store on the hub, none on a device)
   }
@@ -525,15 +525,18 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts 
   // reader is E4): q.kind 'turnsIn' {from, to} (a range's seed), 'cutsIn' {from}, 'status'. A paired machine's are asked of its agent ONLY
   // when its hello names 'transcript-folds' — checked HERE, before tryDevice: an older agent is never sent the method; the answer then
   // says why it has none (`unavailable`), and its reader decides (the hub's own copy, or the cause said)
+  // r7410 (7): 'yes' | 'older' (its hello names no such word) | 'unreachable' (no hello read: the machine did not answer) — never «older» for a
+  // machine that merely did not answer
   async function agentNames(r, word) {
-    if (!r.host || !hosts?.deviceBounded) return false;
-    try { const dm = await hosts.deviceBounded(r.host, 6000); const caps = (await dm?.connect?.())?.info?.capabilities; return !!(caps && typeof caps.includes === 'function' && caps.includes(word)); }
-    catch { return false; }
+    if (!r.host || !hosts?.deviceBounded) return 'unreachable';
+    try { const dm = await hosts.deviceBounded(r.host, 6000); const caps = (await dm?.connect?.())?.info?.capabilities; if (!caps || typeof caps.includes !== 'function') return 'unreachable'; return caps.includes(word) ? 'yes' : 'older'; }
+    catch { return 'unreachable'; }
   }
   async function folds(ref, q = {}) {
     const r = norm(ref);
     if (r.host) {
-      if (!(await agentNames(r, 'transcript-folds'))) return { unavailable: 'agent-older' };
+      const named = await agentNames(r, 'transcript-folds');
+      if (named !== 'yes') return { unavailable: named === 'older' ? 'agent-older' : 'unreachable' };
       const viaDev = await tryDevice(r, 'folds', { q });
       return viaDev || { unavailable: 'device' };
     }

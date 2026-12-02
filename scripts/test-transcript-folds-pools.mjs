@@ -9,10 +9,15 @@
 //   F8 THE HUNG PAGE: a page past its deadline is the storage's, said at once, the memory unwritten, asked no more; RED a driver that asks again
 //   F9 THE SHOWN READ (law 5): answered while another conversation's scan pages in its lane, never «busy»; RED the scan one op
 //   F10 ONE WORKER A FILE (law 2), on the reader's own pool; RED the release's least-busy pick (built on both workers)
+//   F17 THE MUST (主开发 r7410): a range of two 96 MiB lines of Chinese text answered on the file's fold lane, as the release answered it
+//      on the general workers; RED the fold lanes capped at 96 MB (4a7bd1078), in a child process: the worker's heap limit ends the
+//      WHOLE process (SIGABRT, measured at 2f48a4de8)
+//   F18 THE HUNG MEMORY (r7410 (3), (6)): a call asked noHung (the long line's judge on the general pool) never writes it; the fold lanes
+//      never add to it; each with its red
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
 import { scratch, anchored } from './scratch.mjs';
 
 const require = createRequire(import.meta.url);
@@ -47,13 +52,6 @@ const runnerOf = (X, { inPlace = false, foldLine = null, seen = [] } = {}) => ({
   return (payload && payload.page && !payload.__paged ? X.pagedOp(payload, run) : run(payload)).result;
 } });
 
-// THE RELEASE's OWN FUNCTIONS (2.369.427), its index exported
-const RELEASE = '43d89403101d924d0495a9ff27769a1da6822078';
-let R = null;
-try {
-  const src = execFileSync('git', ['show', `${RELEASE}:src/adapters/codex.js`], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 });
-  R = loadAt(CX_PATH, anchored(src, 'module.exports = { codexTranscriptIndex,', 'module.exports = { getJsonlLineIndex, codexTranscriptIndex,', "the release's index exported"));
-} catch (e) { console.log(`  - SKIP the release's own functions are not readable here (git show ${RELEASE.slice(0, 9)}: ${String((e && e.message) || e).slice(0, 100)}) — the parity legs below judge against a whole build only`); }
 const sameIdx = (a, b) => !!a && !!b && a.totalLines === b.totalLines && a.size === b.size && a.offsets.length === b.offsets.length && Array.from(a.offsets).every((v, i) => v === b.offsets[i]);
 
 // ── the made-up transcripts ──
@@ -99,10 +97,10 @@ FOLDS._setForTest({ chunk: 16 * KiB });   // this thread's folds read in 16 KiB 
 // worker that is starting again, THIS keeps the suite's own process alive (the kit read an unsettled await without it)
 const keepAlive = setInterval(() => { }, 1000);
 const TWP = path.join(REPO, 'src/transcript-worker.js');
-const FOLD_LANE = { resourceLimits: { maxOldGenerationSizeMb: 96 }, hungMs: 0 };
-ok(CX_SRC.includes("laneFor: (op, p) => (FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null),") && CX_SRC.includes('laneOpts: { fold: FOLD_LANE, fold2: FOLD_LANE, history: {') && CX_SRC.includes("const FOLD_LANE = { resourceLimits: { maxOldGenerationSizeMb: 96 }, hungMs: 0 };"),
+const FOLD_LANE = { hungMs: 0 };
+ok(CX_SRC.includes("laneFor: (op, p) => (FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null),") && CX_SRC.includes('laneOpts: { fold: FOLD_LANE, fold2: FOLD_LANE, history: {') && CX_SRC.includes("const FOLD_LANE = { hungMs: 0 };"),
   'the pools below are built as the reader builds its own: the fold ops by their file\'s lane, the two fold lanes\' options');
-const mkPool = (Mod, name, timeouts, { lanes = true } = {}) => new Mod.SafeFs({ workerPath: TWP, name, poolSize: 2, pathKeys: ['fp'], climb: false, ...(lanes ? { laneFor: (op, p) => (FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null), laneOpts: { fold: FOLD_LANE, fold2: FOLD_LANE } } : {}), timeouts: { default: 10000, ...timeouts } });
+const mkPool = (Mod, name, timeouts, { lanes = true, foldLane = FOLD_LANE } = {}) => new Mod.SafeFs({ workerPath: TWP, name, poolSize: 2, pathKeys: ['fp'], climb: false, ...(lanes ? { laneFor: (op, p) => (FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null), laneOpts: { fold: foldLane, fold2: foldLane } } : {}), timeouts: { default: 10000, ...timeouts } });
 const counted = (P, seen) => { const call = P.call.bind(P); P.call = (op, payload, opts) => { seen.push({ op, fp: payload && payload.fp, page: !!(opts && opts.page) }); return call(op, payload, opts); }; return P; };
 
 // ── F7 THE HONEST LONG PASS (law 1) ──
@@ -207,6 +205,82 @@ console.log('F10 one worker a file');
   free = await hold(w1); await Q.call('lineRange', { fp: fq, startLine: 0, endLine: 1 }); await free();
   const on = await Promise.all([w0, w1].map((w) => Q._send(w, 'folds', { fp: fq, backend: 'claude', q: { kind: 'status' } }, 5000)));
   ok(on.every((s) => s.known === true), 'F10 RED (the release\'s least-busy pick): the same file\'s table built on BOTH workers');
+  Q.close();
+}
+
+// ── F17 THE MUST (主开发 r7410): a range of a few LARGE lines answered on the file's fold lane ──
+console.log('F17 a range of large lines');
+{
+  // MEASURED at 15583c55d (run 15583c55d-20261202053123h-box): a range of three 32 MiB lines of ASCII did NOT end a 96 MB-capped worker —
+  // the runtime keeps a large ASCII decode outside the worker's heap and the parsed values are slices of it. A range of NON-ASCII text (a
+  // conversation in Chinese: three bytes a character, two in the heap) decodes INTO the heap: two lines of 96 MiB of CJK text are a
+  // 128 MiB string there. Written in pieces (no such string on this thread before the answer)
+  const LINE = 96 * 1048576, CHARS = LINE / 3, fp = path.join(DIR, 'large-lines.jsonl');
+  { const fd = fs.openSync(fp, 'w'); try {
+      const fill = Buffer.alloc(LINE, Buffer.from('中'));
+      for (let i = 0; i < 2; i++) {
+        fs.writeSync(fd, `{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_${i}","type":"tool_result","content":"`);
+        fs.writeSync(fd, fill);
+        fs.writeSync(fd, `"}]},"uuid":"${uid(70000 + i)}","timestamp":"${iso(i)}"}\n`);
+      }
+      fs.writeSync(fd, claudeText(0, 3));
+    } finally { fs.closeSync(fd); } }
+  const read = async (P) => {
+    C._setTranscriptPoolForTest(P);
+    try { const r = await C.readJsonlLineRangeAsync(fp, 0, 2); return { n: r.length, whole: r.every((x) => x.message.content[0].content.length === CHARS && x.message.content[0].content.charCodeAt(CHARS - 1) === 0x4e2d) }; }
+    catch (e) { return { e }; }
+    finally { C._setTranscriptPoolForTest(null); }
+  };
+  const P = mkPool(SF, 'folds-f17', { lineRange: 60000, gapInfo: 60000 });
+  const got = await read(P), restarts = P.lane(FOLDS.laneOf(fp)).stats().restarts; P.close();
+  ok(!got.e && got.n === 2 && got.whole && restarts === 0, `F17 THE MUST: a range of two lines of ${LINE / 1048576} MiB of Chinese text each, read on the file's fold lane with the reader's own lane options (${J(FOLD_LANE)}): answered whole, no worker ended${got.e ? ` — ${got.e.code}: ${got.e.message}` : ''}`);
+  // RED CONTROL in a CHILD process (MEASURED at 2f48a4de8, run 2f48a4de8-20261202074023h-box: in this process the capped worker's heap
+  // limit ended the WHOLE process — «FATAL ERROR: Reached heap limit Allocation failed», SIGABRT — four times of four): the same range
+  // through a pool whose fold lanes carry 4a7bd1078's cap; its core dumps off, its cwd the scratch folder (an abort leaves no file)
+  const childRed = path.join(HOME, 'f17-capped.cjs');
+  fs.writeFileSync(childRed, `'use strict';
+const path = require('path');
+const [repo, fp] = process.argv.slice(2);
+const SF = require(path.join(repo, 'src/safe-fs.js')), C = require(path.join(repo, 'src/adapters/codex.js')), FOLDS = require(path.join(repo, 'src/transcript-folds.js'));
+const CAP = { resourceLimits: { maxOldGenerationSizeMb: 96 }, hungMs: 0 };
+const Q = new SF.SafeFs({ workerPath: path.join(repo, 'src/transcript-worker.js'), name: 'folds-f17-red', poolSize: 2, pathKeys: ['fp'], climb: false,
+  laneFor: (op, p) => (FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null), laneOpts: { fold: CAP, fold2: CAP }, timeouts: { default: 10000, lineRange: 60000, gapInfo: 60000 } });
+C._setTranscriptPoolForTest(Q);
+const keep = setInterval(() => { }, 1000);
+C.readJsonlLineRangeAsync(fp, 0, 2).then((r) => console.log('ANSWERED ' + r.length),
+  (e) => console.log('REFUSED ' + JSON.stringify({ code: e && e.code, restarts: Q.lane(FOLDS.laneOf(fp)).stats().restarts })))
+  .finally(() => { clearInterval(keep); Q.close(); setTimeout(() => process.exit(0), 50); });
+`);
+  const red = await new Promise((res) => {
+    const c = spawn('sh', ['-c', 'ulimit -c 0; exec "$0" "$@"', process.execPath, childRed, REPO, fp], { cwd: HOME, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
+    c.on('exit', (code, signal) => res({ code, signal, out, err }));
+  });
+  const aborted = red.signal === 'SIGABRT' && /Reached heap limit|heap out of memory/.test(red.err);
+  const refused = /^REFUSED .*transcript_reader_restarting/m.test(red.out);
+  ok(aborted || refused, `F17 RED CONTROL — the fold lanes capped at 96 MB (4a7bd1078), the same range in a child process: ${aborted ? "the WHOLE PROCESS ended by the worker's heap limit (SIGABRT, «" + (red.err.match(/FATAL ERROR[^\n]*/) || [''])[0] + "»)" : refused ? 'the worker ended, the read refused' : 'ANSWERED (' + red.out.trim().slice(0, 160) + ' · exit ' + red.code + ' ' + red.signal + ')'}`);
+  fs.rmSync(fp, { force: true });
+}
+
+// ── F18 THE HUNG MEMORY (r7410 (3), (6)) ──
+console.log('F18 the hung memory');
+{
+  // (3) a call asked noHung — the long line's judge on the general pool (codex.js judgeLongLines; the fast suite pins that it is so asked)
+  // — that runs out its deadline leaves the memory unwritten; RED CONTROL: the same call without it
+  const P = mkPool(SF, 'folds-f18', { __hold: 300 }), fa = fileOf(claudeText(0, 3)), fb = fileOf(claudeText(0, 3));
+  const e1 = await P.call('__hold', { fp: fa, sab: new SharedArrayBuffer(4), ms: 3000 }, { noHung: true }).then(() => null, (e) => e);
+  const e2 = await P.call('__hold', { fp: fb, sab: new SharedArrayBuffer(4), ms: 3000 }).then(() => null, (e) => e);
+  ok(!!e1 && e1.deadline === true && !P._hungOf({ fp: fa }, 'jsonlTail', 0) && !!e2 && e2.deadline === true && !!P._hungOf({ fp: fb }, 'jsonlTail', 0),
+    `F18 (3) a held call asked noHung ran out its deadline on the general pool: its file NOT remembered hung; RED CONTROL — the same call without noHung: its file remembered (${!!P._hungOf({ fp: fb }, 'jsonlTail', 0)})`);
+  P.close();
+  // (6) the fold lanes never add to it (their rows' noteHung: false and the lane option's hungMs 0 — F8's green); RED CONTROL: both taken off
+  const SF_PATH = path.join(REPO, 'src/safe-fs.js');
+  const SFR = loadAt(SF_PATH, anchored(anchored(fs.readFileSync(SF_PATH, 'utf8'), "  fold: { poolSize: 1, noteHung: false, busy:", '  fold: { poolSize: 1, busy:', 'the fold lane adds'), "  fold2: { poolSize: 1, noteHung: false, busy:", '  fold2: { poolSize: 1, busy:', 'the second fold lane adds'));
+  const Q = mkPool(SFR, 'folds-f18-red', { lineRange: 600 }, { foldLane: {} }), fq = fileOf(claudeText(0, 30));
+  C._setTranscriptPoolForTest(Q); C._setPageForTest({ bytes: 16 * KiB, ms: 60000, chunk: 16 * KiB, holdMs: 1500 });
+  try { await C.readJsonlLineRangeAsync(fq, 0, 5); } catch { }
+  C._setPageForTest(null); C._setTranscriptPoolForTest(null);
+  ok(!!Q._hungOf({ fp: fq }, 'jsonlTail', 0), 'F18 (6) RED CONTROL — the fold lanes adding to the hung memory (the rows\' noteHung and the option\'s hungMs taken off): the hung page\'s file is remembered hung (F8 reads it unwritten)');
   Q.close();
 }
 

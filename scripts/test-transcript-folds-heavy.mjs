@@ -8,11 +8,10 @@
 //       refused
 //   (c) THE DEVICE ROAD (in place, the agent's own loop): the claude pass's longest loop turn under 250 ms; its turns equal the lanes'
 //   (d) each fold worker under its 64 MB bound (its heap with the folds' counted bytes) after the passes
-//   RED: the release's in-place road (2.369.427's own scan, git show) on the same file holds the loop for one turn of seconds
+//   RED: the release's in-place road (2.369.427's own scan, frozen under scripts/fixtures) on the same file holds the loop for one turn of seconds
 // No real CLI, no billed turn, no load made: the size is the test.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
@@ -102,9 +101,13 @@ C._setTranscriptPoolForTest({ inPlace: true, call: async (op, payload) => (await
   ok(maxMs < 250 && J(turns) === J(workerTurns), `(c) in place (a device agent's own loop): the 1 GiB claude pass in ${Math.round(ms / 1000)} s, its longest loop turn ${Math.round(maxMs)} ms (under 250 ms); its turns equal the lanes'`);
 }
 // RED: the release's in-place road (its scan, one synchronous call) on the same file
-let R = null;
-try { R = loadAt(CX_PATH, execFileSync('git', ['show', '43d89403101d924d0495a9ff27769a1da6822078:src/adapters/codex.js'], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 })); } catch (e) { console.log(`  - SKIP the release's own scan is not readable here (${String((e && e.message) || e).slice(0, 100)}): its red is not judged`); }
-if (R) {
+// THE RELEASE's OWN TWO READERS (2.369.427), FROZEN in the tree (主开发 r7410 REQUIRED): their bytes pinned HERE by their digest — a
+// suite's reading never depends on how deep a clone is; a reference changed or unread is a RED (never a skip)
+const RELF = require(path.join(REPO, 'scripts/fixtures/release-427-transcript-readers.cjs'));
+const RELEASE_READERS_SHA256 = '924ba4b4b6912296a51fc0a6500dbe305dc591886500184cafb21b198f4991fa';
+ok(RELF.digestOf(RELF.SOURCE) === RELEASE_READERS_SHA256 && RELF.SOURCE_SHA256 === RELEASE_READERS_SHA256, `the release's two readers, frozen under scripts/fixtures (from ${RELF.RELEASE.slice(0, 9)}), read whole: their bytes are the pinned digest`);
+const R = RELF.load();
+{
   const h = monitorEventLoopDelay({ resolution: 10 }); h.enable();
   await new Promise((r) => setTimeout(r, 20));
   const turns = R.scanJsonlUserTurns(FC, 'claude');

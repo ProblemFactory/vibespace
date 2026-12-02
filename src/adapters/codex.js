@@ -797,10 +797,12 @@ function _noteParseOnLoop(threadId, fp, why) {
 }
 
 let _transcriptPool = null, _workerScript = null, _inPlace = null;
-// E3 (主开发 r7106 (E), (2)): THE TWO FOLD LANES' workers — the hung memory asked, never added to (hungMs 0: a page's deadline is said by
-// its caller as the storage's); a heap backstop above the stated bound (src/transcript-folds.js BOUND, the worker's own check at each
-// op's end — the bound under every start: a parent heap flag replaces a worker's resourceLimits unless the hub clears it at its start)
-const FOLD_LANE = { resourceLimits: { maxOldGenerationSizeMb: 96 }, hungMs: 0 };
+// E3 (主开发 r7106 (E), (2); r7410 THE MUST): THE TWO FOLD LANES' workers — the hung memory asked, never added to (hungMs 0: a page's
+// deadline is said by its caller as the storage's). NO HEAP CAP OF THEIR OWN: the line-range read (a gap slab a person scrolls into, a
+// teleport's whole read) runs here, and the release answered it on the general workers under the runtime's own limit — a slice-sized cap
+// ended the worker on a large slab and every Retry rebuilt and ended again. The folds' own bound is the worker's check at each op's end
+// (src/transcript-folds.js BOUND: evicting, least recently used first)
+const FOLD_LANE = { hungMs: 0 };
 // B-f64b cure (主开发 11:47Z): a pool whose construction failed is tried again — every POOL_RETRY_MS, POOL_RETRY_MAX times in all,
 // each failure said with its try — never «inline for good» after one failure (every codex row would read «still checking» until a restart)
 const POOL_RETRY_MS = 60000, POOL_RETRY_MAX = 5;
@@ -849,33 +851,48 @@ function _transcriptPoolGet() {
 let _pageForTest = null;
 /** tests only (test-transcript-folds): the driver's page handed small, with its seams (chunk, long, a placed hold); null restores */
 function _setPageForTest(p) { _pageForTest = p || null; }
+// r7410 (4): THE DRIVER's STATED BOUND — at most FOLD_ASKS_MAX asks a call (64 MiB a page: 256 GiB), past it refused by name; r7410 (5):
+// a SECOND short read says what happened (the file changed while it was read) — the reader's refusal by name, its own words and cause
+const FOLD_ASKS_MAX = 4096;
+const readerRefusedAs = (message, readerCause, why) => Object.assign(new Error(message), { code: 'transcript_reader_restarting', readerCause, why, storageHung: false, readerGone: false, retryAt: Date.now() + 2000 });
 async function foldedCall(pool, op, payload, opts) {
   const page = _pageForTest || (pool.inPlace ? FOLDS.DEVICE_PAGE : FOLDS.PAGE);
   let put = null, shortOnce = false;
   for (let n = 0; ; n++) {
+    if (n >= FOLD_ASKS_MAX) throw readerRefusedAs(`the transcript could not be read to its end within ${FOLD_ASKS_MAX} pages — try again in a moment`, 'busy', 'fold-pages-bound');
     let r;
-    try { r = await pool.call(op, { ...payload, page, ...(put ? { put } : {}) }, n ? { ...(opts || {}), page: true } : opts); }
-    catch (e) {
+    try {
+      r = await pool.call(op, { ...payload, page, ...(put ? { put } : {}) }, n ? { ...(opts || {}), page: true } : opts);
+      put = null;
+      if (r && Array.isArray(r.__turns)) { const t = r.__turns; t.unjudged = r.unjudged; return t; }   // the map's code word rides the list, in-process
+      const more = r && r.__foldMore;
+      if (!more) return r;
+      if (opts && opts.signal && opts.signal.aborted) throw Object.assign(new Error('the request was closed before its turn'), { status: 499, code: 'request_gone' });
+      // r7410 (3): the long lines are judged INSIDE the driver — a short read there is asked once more like any other fold call's
+      if (Array.isArray(more.long) && more.long.length) put = await judgeLongLines(pool, payload, more.long);
+    } catch (e) {
       if (e && e.deadline === true) { e.foldPage = true; throw e; }   // never asked again after a deadline: the next try is a caller's own
-      // r7299 (1): a short read is «not read» — asked once more (the file changed while it was read), then refused by name (the reader's
-      // refusal, poolRead), never an empty answer
+      // r7299 (1): a short read is «not read» — asked once more (the file changed while it was read), then refused by name, never an
+      // empty answer; r7410 (5): with its own words, never «the reader is restarting»
       if (e && e.code === FOLDS.SHORT && !shortOnce) { shortOnce = true; put = null; continue; }
-      if (e && e.code === FOLDS.SHORT) e.status = 503;
+      if (e && e.code === FOLDS.SHORT) throw readerRefusedAs('the transcript changed while it was read — try again in a moment', 'changed', FOLDS.SHORT);
       throw e;
     }
-    put = null;
-    if (r && Array.isArray(r.__turns)) { const t = r.__turns; t.unjudged = r.unjudged; return t; }   // the map's code word rides the list, in-process
-    const more = r && r.__foldMore;
-    if (!more) return r;
-    if (opts && opts.signal && opts.signal.aborted) throw Object.assign(new Error('the request was closed before its turn'), { status: 499, code: 'request_gone' });
-    if (Array.isArray(more.long) && more.long.length) put = await judgeLongLines(pool, payload, more.long);
     if (pool.inPlace) await new Promise((res) => setImmediate(res));   // law 4: the agent's own loop turns between pages
   }
 }
 async function judgeLongLines(pool, payload, long) {
   const out = [];
   for (const L of long.slice(0, 64)) {
-    out.push(await pool.call('foldLine', { fp: payload.fp, backend: payload.backend || null, sent: payload.sent || null, line: L.line, start: L.start, end: L.end, kind: L.kind }));
+    // r7410 (3): the release's own road for one line — the general pool, asked so that its deadline (one slow parse) is never written to
+    // the hung-path memory and never said as the storage's; r7410 (2): in place on a device a line past the device's own bound is not
+    // parsed on the agent's loop (UNJUDGED, said)
+    // r7410 (3): a short read goes back to the driver (asked once more, then refused by name); a DEADLINE (one slow parse) leaves THIS line
+    // unjudged, said by the code word in the answer the route sends — never the whole map refused at every Retry, never an empty list
+    let a;
+    try { a = await pool.call('foldLine', { fp: payload.fp, backend: payload.backend || null, sent: payload.sent || null, line: L.line, start: L.start, end: L.end, kind: L.kind, ...(pool.inPlace ? { maxLen: FOLDS.DEVICE_LONG } : {}) }, { noHung: true }); }
+    catch (e) { if (!(e && e.deadline === true && e.code !== FOLDS.SHORT)) throw e; a = { line: L.line, kind: L.kind, unjudged: FOLDS.UNJUDGED, why: 'deadline' }; }
+    out.push(a);
     if (pool.inPlace) await new Promise((res) => setImmediate(res));
   }
   return out;
@@ -889,9 +906,10 @@ function pagedOp(payload, run) {
 /** THE RELEASE's OWN ROAD FOR ONE LONG LINE (r7106 (C)): its bytes read and parsed HERE (the general pool; in place on a device), judged
  *  by the scan's own judges (a turn under the conversation's rows) or by the cuts' facts → its answer, kept by the fold by line; a line
  *  no string can hold answers UNJUDGED (the code word the map's reader is told) */
-function foldLineJudged({ fp, backend = null, sent = null, line, start, end, kind } = {}) {
+function foldLineJudged({ fp, backend = null, sent = null, line, start, end, kind, maxLen = 0 } = {}) {
   fp = plainJsonlPath(fp);
   const from = Number(start) || 0, len = Math.max(0, (Number(end) || 0) - from);
+  if (Number(maxLen) > 0 && len > Number(maxLen)) return { line, kind, unjudged: FOLDS.UNJUDGED };   // r7410 (2): never on a device's loop past its bound
   let text;
   try {
     const fd = fs.openSync(fp, 'r');

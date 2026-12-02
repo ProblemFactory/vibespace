@@ -538,7 +538,7 @@ class SafeFs {
     // still in the hand-out — a call that looks takes its worker out of the hand-out, and the last one would leave every other call
     // refused for its bound. None ⇒ refused at once as busy, never sent
     if (opts.keepOne && !(this._workers || []).some((r) => r !== rec && r.alive && r.worker && !r.looking)) return Promise.reject(noIdleRefusal(this._words));
-    const sent = this._send(rec, op, payload, timeoutMs, !!opts.attended, !!opts.look);
+    const sent = this._send(rec, op, payload, timeoutMs, !!opts.attended, !!opts.look, !!opts.noHung);
     if (held.length) { const off = () => { for (const x of held) if (this._trying && this._trying.get(x.path) === sent) this._trying.delete(x.path); }; for (const x of held) (this._trying = this._trying || new Map()).set(x.path, sent); sent.then(off, off); }
     return sent;
   }
@@ -593,13 +593,13 @@ class SafeFs {
     }
   }
 
-  _send(rec, op, payload, timeoutMs, attended = false, look = false) {
+  _send(rec, op, payload, timeoutMs, attended = false, look = false, noHung = false) {
     const id = this._seq++;
     this._ran = true;   // a worker of this pool TOOK a call — sticky: a killed worker's respawn wait is never «no worker» (the sessions sweep's -cure, its read's M1)
     const p = new Promise((resolve, reject) => {
       const timer = setTimeout(() => this._onTimeout(rec, id), timeoutMs);
       timer.unref?.();
-      rec.inflight.set(id, { resolve, reject, timer, op, payload, timeoutMs, sentAt: monoNow(), attended });   // B-23e5: its paths are remembered if it ends at its deadline
+      rec.inflight.set(id, { resolve, reject, timer, op, payload, timeoutMs, sentAt: monoNow(), attended, noHung });   // B-23e5: its paths are remembered if it ends at its deadline — E3 r7410 (3): unless the call says `noHung` (one long line's parse: a slow parse, never a dead path)
       if (look) rec.looking = id;   // r1442 (E): this worker takes no other call while its look is out
       try {
         rec.worker.postMessage({ id, op, payload });
@@ -635,7 +635,7 @@ class SafeFs {
     e.deadline = true;   // the call RAN in a worker and overran its deadline (never a missing worker)
     // B-23e5: ONE DEAD THING, ONE CALL — the op the worker was RUNNING is the one that hung (a call queued behind it ran out its own,
     // shorter, deadline while it waited: its path is not the dead one); its paths are not asked again until their bound
-    if (running) this._noteHung(running.payload, running.op, running !== call ? Math.max(call.timeoutMs || 0, monoNow() - (running.sentAt || monoNow())) : Math.min(running.timeoutMs || Infinity, monoNow() - (running.sentAt || monoNow())), { early: running !== call });   // the time since it was sent without an answer; ended EARLY by a queued call ⇒ only that long
+    if (running && !running.noHung) this._noteHung(running.payload, running.op, running !== call ? Math.max(call.timeoutMs || 0, monoNow() - (running.sentAt || monoNow())) : Math.min(running.timeoutMs || Infinity, monoNow() - (running.sentAt || monoNow())), { early: running !== call });   // the time since it was sent without an answer; ended EARLY by a queued call ⇒ only that long
     // r275: a person's press (attended) that ends its worker too hears the renewed memory's own words — tried, and not asked again for N s
     const told = call.attended && running === call ? this._hungOf(call.payload, call.op, 0) : null;
     const w = rec.worker;

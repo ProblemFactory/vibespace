@@ -174,7 +174,7 @@ console.log('① asked K times, a dead path ends ONE worker; the rest are refuse
 await told(sideOne);
 async function sideOne(ok, console) {   // B-4b9a: started beside the other pool scenes (above), told here
   const src = fs.readFileSync(path.join(REPO, 'src/safe-fs.js'), 'utf8');
-  const NOTE = '    if (running) this._noteHung(running.payload, running.op, running !== call ? Math.max(call.timeoutMs || 0, monoNow() - (running.sentAt || monoNow())) : Math.min(running.timeoutMs || Infinity, monoNow() - (running.sentAt || monoNow())), { early: running !== call });   // the time since it was sent without an answer; ended EARLY by a queued call ⇒ only that long\n';
+  const NOTE = '    if (running && !running.noHung) this._noteHung(running.payload, running.op, running !== call ? Math.max(call.timeoutMs || 0, monoNow() - (running.sentAt || monoNow())) : Math.min(running.timeoutMs || Infinity, monoNow() - (running.sentAt || monoNow())), { early: running !== call });   // the time since it was sent without an answer; ended EARLY by a queued call ⇒ only that long\n';
   const Rel = src.split(NOTE).length === 2 ? mutantCopies('safe-fs-path-memory', REPO).load('src/safe-fs.js', anchored(src, NOTE, '', 'release-no-memory'), 'release-no-memory') : null;
   const RK = 3;   // the release's road needs no more asks to show itself
   const redP = Rel ? scene(Rel, 'release', RK).catch((e) => ({ ends: -1, answers: [String(e && e.message)] })) : null;   // the release's road runs beside the leg (its own pool); a throw is a red, never an unhandled rejection
@@ -344,7 +344,7 @@ async function sideD(ok, console) {   // B-4b9a: started beside the other pool s
   };
   const nowP = run(SF);
   const src = fs.readFileSync(path.join(REPO, 'src/safe-fs.js'), 'utf8');
-  const RUN = '    if (running) this._noteHung(running.payload, running.op, running !== call ? Math.max(call.timeoutMs || 0, monoNow() - (running.sentAt || monoNow())) : Math.min(running.timeoutMs || Infinity, monoNow() - (running.sentAt || monoNow())), { early: running !== call });   // the time since it was sent without an answer; ended EARLY by a queued call ⇒ only that long\n';
+  const RUN = '    if (running && !running.noHung) this._noteHung(running.payload, running.op, running !== call ? Math.max(call.timeoutMs || 0, monoNow() - (running.sentAt || monoNow())) : Math.min(running.timeoutMs || Infinity, monoNow() - (running.sentAt || monoNow())), { early: running !== call });   // the time since it was sent without an answer; ended EARLY by a queued call ⇒ only that long\n';
   const Q = src.split(RUN).length === 2 ? mutantCopies('safe-fs-path-memory-q', REPO).load('src/safe-fs.js', anchored(src, RUN, '    this._noteHung(call.payload, call.op, call.timeoutMs);\n', 'blame-the-queued'), 'blame-the-queued') : null;
   const [now, red] = await Promise.all([nowP, Q ? run(Q) : null]);
   ok(now.dead && !now.healthy && !now.patientRefused, `the queued call's deadline ended the worker; the RUNNING call's path is remembered (${now.dead}), the queued one's is not (${now.healthy}); ended early after ${now.bound && Math.round(now.bound)} ms, a ${now.probe} ms caller is asked again (${!now.patientRefused})`, now);

@@ -2800,7 +2800,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
               }
               else if (m === 'fullTurnmap') {
                 const g = await svc.gapInfo(ref);
-                result = { turns: g.fp ? await svc.fullTurnmap(ref, g.fp) : [], ...(g.gap || {}) };
+                { const t = g.fp ? await svc.fullTurnmap(ref, g.fp) : []; result = { turns: t, ...(t && t.unjudged ? { unjudged: t.unjudged } : {}), ...(g.gap || {}) }; }   // E3 r7410 (7): the code word crosses the text reply
               }
               // lane chat-attachments-persist (the cut): a picture read from the record it came in, by the SAME reader the hub
               // runs (src/transcript-picture.js); the hub asks only an agent whose hello-ack names 'transcript-picture'
