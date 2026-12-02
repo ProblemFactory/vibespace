@@ -13,9 +13,13 @@
 //     real Input events, in no address; then the first card opened again from its link: CLOSED, it says the end its record met (Saved)
 //     with its own lines, never «paste it below» (主开发 r6520, THE MUST)
 //   ④ EVERY AGENT CREDENTIAL REFUSED at the card's read and at its press, on the real routes
+//   ⑤ 主开发 r7913 — a user name is never masked: a request for a USER NAME draws its box SHOWN (its note said), every other kind's
+//     hidden as before; RED: the page as it was (card-was.html, its own script hash); its pictures (shots): a user name and a password side
+//     by side, zh at a phone's width and en at a desktop's (r7923)
 // Run: node scripts/test-one-card-vault-chrome.mjs   (SKIPs without chrome)
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -37,16 +41,26 @@ const SIGN_IN = 'one-card-vault-sign-in-4';
 const VPW = ['vault-', 'second-', String(process.pid)].join('');   // made up, built at runtime
 const VALUE = ['tok', '-', String(Date.now() % 100003)].join('');
 const P = require(path.join(repo, 'src/vault-paste.js'));
-const item = (id, rid, label) => { const c = P.cardOf({ who: 'Builder', words: 'the deploy token', purpose: 'ship the release', target: { kind: 'entry', entryKind: 'password', label, hosts: ['api.example.com'] }, grant: { hosts: ['api.example.com'] } });
+const item = (id, rid, label, kind = 'password') => { const c = P.cardOf({ who: 'Builder', words: kind === 'user-name' ? 'the deploy user name' : 'the deploy token', purpose: 'ship the release', target: { kind: 'entry', entryKind: kind, label, hosts: ['api.example.com'] }, grant: { hosts: ['api.example.com'] } });
   return { id, sessionKey: 'claude:vault-asker', origin: 'vault', kind: 'action', urgency: 'high', by: 'agent', sessionName: 'Builder', text: c.text, detail: c.detail, i18n: c.i18n, status: 'open', createdAt: Date.now(),
-    action: { type: 'secret-request', requestId: rid, into: P.intoOf({ kind: 'entry', entryKind: 'password', label }), kind: 'password', conv: 'vault-asker', scope: 'vault-asker', grant: true } }; };
+    action: { type: 'secret-request', requestId: rid, into: P.intoOf({ kind: 'entry', entryKind: kind, label }), kind, conv: 'vault-asker', scope: 'vault-asker', grant: true } }; };
 const ID1 = 'ut-0d0d0d0d01', RID1 = 'sr-0a0b0c0d0e01', ID2 = 'ut-0d0d0d0d02', RID2 = 'sr-0a0b0c0d0e02';
+const ID3 = 'ut-0d0d0d0d03', RID3 = 'sr-0a0b0c0d0e03', ID4 = 'ut-0d0d0d0d04', RID4 = 'sr-0a0b0c0d0e04';   // ⑤ (r7913): a user name asked, and a password beside it
 
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
 for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
-fs.writeFileSync(path.join(wt, 'data', 'user-todos.json'), JSON.stringify({ items: [item(ID1, RID1, 'deploy token'), item(ID2, RID2, 'build token')] }));
+{ // ⑤'s RED (主开发 r7913): the page AS IT WAS — a user name's box hidden like every other — with its own script hash, so it runs
+  const pg = fs.readFileSync(path.join(wt, 'public', 'card.html'), 'utf8');
+  const from = "if (unAsk()) { vbox.type = 'text'; vbox.placeholder = w('va_userName'); } else { vbox.type = 'password'; vbox.placeholder = w('va_value'); }";
+  if (pg.split(from).length !== 2) throw new Error('ANCHOR GONE: the was-page control in public/card.html (move it with the product line)');
+  let was = pg.replace(from, "vbox.type = 'password'; vbox.placeholder = w('va_value');");
+  const sc = (was.match(/<script>([\s\S]*?)<\/script>/) || [])[1] || '';
+  was = was.replace(/script-src 'sha256-[A-Za-z0-9+/=]+'/, `script-src 'sha256-${crypto.createHash('sha256').update(sc, 'utf8').digest('base64')}'`);
+  fs.writeFileSync(path.join(wt, 'public', 'card-was.html'), was);
+}
+fs.writeFileSync(path.join(wt, 'data', 'user-todos.json'), JSON.stringify({ items: [item(ID1, RID1, 'deploy token'), item(ID2, RID2, 'build token'), item(ID3, RID3, 'deploy login name', 'user-name'), item(ID4, RID4, 'release token')] }));
 { const v = require(path.join(wt, 'src/server/vault-engine.js')).create({ dataDir: path.join(wt, 'data'), log: { log() { }, warn() { } }, idleTimer: false, register: false }); await v.setup(VPW); }   // set up BEFORE the start: the hub comes up LOCKED (no auto-unlock), the requests open — a lock act would withdraw them
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: SIGN_IN } });
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic',
@@ -138,6 +152,31 @@ try {
   const reads = []; for (const c of creds) reads.push(await evalJs(`fetch('/api/user-todos/${ID2}', { headers: { Authorization: ${JSON.stringify(c)} } }).then((r) => r.status)`));
   const presses = []; for (const c of creds) presses.push(await post(`/api/vault/secret-requests/${RID2}/answer`, { answer: 'deny' }, c));
   ok(reads.every((s) => s === 403 || s === 401) && presses.every((r) => r.status >= 400 && r.body.ok !== true && (r.body.code === 'human_only' || r.status === 401)), 'a conversation\'s, a job\'s and an automation key\'s credential: refused at the card\'s read and at its press', { reads, presses: presses.map((r) => [r.status, r.body.code]) });
+
+  console.log('⑤ 主开发 r7913 — a user name is never masked: its box SHOWN on this page, every other kind\'s hidden as before');
+  const boxOf = async (page, id) => { await cdp('Page.navigate', { url: 'about:blank' }); await sleep(100); await cdp('Page.navigate', { url: `${URL_}/${page}#foryou/${id}` });
+    return until(`(() => { const b = document.querySelector('input.secret:not(.pw)'); if (!b) return null; const n = [...document.querySelectorAll('p.note')].map((p) => p.textContent); const at = (k) => b.getAttribute(k); return { type: b.type, placeholder: b.placeholder, note: n.includes('A user name — it is shown, not hidden'), notes: n.length, keep: [at('autocomplete'), at('autocapitalize'), at('autocorrect'), at('data-lpignore'), at('data-1p-ignore'), at('data-bwignore'), at('data-form-type'), at('enterkeyhint')].join('|') }; })()`, { timeout: 15000 }); };
+  const un = await boxOf('card.html', ID3), pw = await boxOf('card.html', ID4), was = await boxOf('card-was.html', ID3);
+  ok(!!un && un.type === 'text' && un.placeholder === 'Type the user name here' && un.note === true && !!pw && pw.type === 'password' && pw.note === false,
+    '⑤ a request for a USER NAME draws its box SHOWN («Type the user name here», its note «A user name — it is shown, not hidden»); a password\'s box stays hidden text, with no such note', { un, pw });
+  ok(!!un && !!pw && un.keep === pw.keep && /^off\|off\|off\|true\|true\|true\|other\|done$/.test(un.keep), '⑤ the SHOWN box asks the browser what the hidden one asks — nothing kept or suggested (autocomplete, autocapitalize, autocorrect off; the three password managers\' ignore marks; the form type «other»; the enter hint)', { un: un && un.keep, pw: pw && pw.keep });
+  ok(!!was && was.type === 'password', 'RED (the page as it was — card-was.html, its own script hash): the user name\'s box is hidden text — the leg above reads the field\'s type', was);
+  if (process.env.VS_UI_SHOTS_DIR) {   // r7913 / r7923: its pictures — a user name asked and a password beside it, in zh at a phone's width and in en at a desktop's
+    const PICS = path.join(process.env.VS_UI_SHOTS_DIR, 'test-one-card-vault-chrome'); fs.mkdirSync(PICS, { recursive: true });
+    const VIEWS = [['zh', 'phone', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }], ['en', 'desktop', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }]];
+    for (const [lang, where, metrics] of VIEWS) {
+      await cdp('Emulation.setDeviceMetricsOverride', metrics);
+      await evalJs(`localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); true`);
+      for (const [kind, id, want] of [['user-name', ID3, 'text'], ['password', ID4, 'password']]) {
+        const b = await boxOf('card.html', id);
+        await sleep(300);
+        let shot = false; try { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PICS, `one-card-${kind}-${lang}-${where}.png`), Buffer.from(r.data, 'base64')); shot = true; } catch { shot = false; }
+        ok(!!b && b.type === want && shot, `⑤ picture — the one-card page, ${kind === 'user-name' ? 'a user name asked: its box shown' : 'a password asked beside it: its box hidden'} (${lang}, a ${where}'s width)`, b);
+      }
+    }
+    await cdp('Emulation.clearDeviceMetricsOverride');
+    await evalJs(`localStorage.removeItem('vibespace.lang'); true`);
+  }
 } catch (e) {
   ok(false, 'the run threw', String((e && e.stack) || e));
 }

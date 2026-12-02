@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-31OpZ2wqgxjcJWfjVFgp/yF9l6SUdEQUMixFaUiMRY8='; style-src 'sha256-pKK+5KLFSV4Kylj5q0JNmP5SPBcDOcZXOjf5G9L//J8='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Yy34Erp1t0VILgJOEd9yPb49DU+nHOethx2t13XL7ZM='; style-src 'sha256-pKK+5KLFSV4Kylj5q0JNmP5SPBcDOcZXOjf5G9L//J8='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -242,6 +242,8 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     va_refuse: { en: 'Refuse', zh: '拒绝', ja: '拒否' },
     va_storeLabel: { en: 'What to store', zh: '要存入的内容', ja: '保存する内容' },
     va_value: { en: 'Paste it here', zh: '在这里粘贴', ja: 'ここに貼り付け' },
+    va_userName: { en: "Type the user name here", zh: "在此输入用户名", ja: "ここにユーザー名を入力" },   // row B-0b6d (主开发 r7913): a user name is never masked — its box is SHOWN
+    va_userNameNote: { en: "A user name — it is shown, not hidden", zh: "用户名 — 直接显示，不会隐藏", ja: "ユーザー名 — 隠されずに表示されます" },
     va_wrongNote: { en: 'Wrong name or kind? Refuse — the agent can ask again with the right one.', zh: '名称或类型不对？拒绝即可 — agent 可以用正确的名称再次请求。', ja: '名前や種類が違いますか？拒否してください — エージェントは正しい名前で再度依頼できます。' },
     va_saved: { en: 'Saved to the vault — the agent is told it is there, never the value', zh: '已存入保险库——agent 只知道它在那里，看不到值', ja: '保管庫に保存しました — エージェントには保存されたことだけが伝わり、値は伝わりません' },
     va_refused: { en: 'Refused — the agent is told on its next turn', zh: '已拒绝——agent 会在下一轮得知', ja: '拒否しました — エージェントには次のターンで伝わります' },
@@ -527,8 +529,11 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   try { window.addEventListener('pagehide', vforget); } catch { }
   const attrs = (i, list) => { for (const [k, x] of list) i.setAttribute(k, x); return i; };
   const mark = (i, also) => { attrs(i, [...NOT_SIGN_IN, ...also]); i.spellcheck = false; return i; };
+  // row B-0b6d (主开发 r7913 — the owner's rule: a user name is never masked): a request for a USER NAME draws its box SHOWN, as the app's
+  // card does (src/lib/vault-paste-box.js isUserNameAsk — the item's action kind), with its note; every other kind's box stays hidden text
+  const unAsk = () => { const a = (cur && cur.item && cur.item.action) || {}; return a.type === 'secret-request' && a.kind === 'user-name'; };
   const secretBox = () => { const k = id + ':' + ((cur && cur.vault && cur.vault.id) || ''); if (vbox && vboxKey === k) return vbox;
-    vbox = mark(el('input', 'secret'), [['enterkeyhint', 'done']]); vbox.type = 'password'; vbox.placeholder = w('va_value'); vboxKey = k; return vbox; };
+    vbox = mark(el('input', 'secret'), [['enterkeyhint', 'done']]); if (unAsk()) { vbox.type = 'text'; vbox.placeholder = w('va_userName'); } else { vbox.type = 'password'; vbox.placeholder = w('va_value'); } vboxKey = k; return vbox; };
   const pwForm = () => { // the vault's own form: its account-name field of one fixed value (hidden, read-only) and the second password (B-b589)
     const f = el('form', 'vault-secret-form'); f.noValidate = true; f.addEventListener('submit', (e) => e.preventDefault());
     const who = el('input', 'vault-secret-account'); who.type = 'text'; who.name = 'username'; who.autocomplete = 'username'; who.value = VAULT_ACCOUNT; who.readOnly = true; who.hidden = true; who.tabIndex = -1; attrs(who, [['aria-hidden', 'true']]);
@@ -549,6 +554,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     if (vseen !== cur) { vseen = cur; if (typeof vc.locked === 'boolean') vask = vc.locked ? 'unlock' : null; }   // r6531 D: a locked vault is known when the card opens
     const parts = headOf(it, null, hold ? [VPASTE, ''] : vask ? [VPASTE, w('va_pasteLocked')] : null);   // r6703 L3: a HOLD draws no instruction (its buttons are not there)   // r6531 G: the head of every draw; EVERY line (item 20), translated — locked: the instruction names the card's one button (r6578 (1))
     parts.push(el('p', 'who', w('va_storeLabel')), secretBox());
+    if (unAsk()) parts.push(el('p', 'note', w('va_userNameNote')));   // r7913: the shown box says what it is
     if (vask && !hold) parts.push(el('p', 'note', w('vault_locked')), pwForm()); else { if (vpw) vpw.value = ''; vpw = null; }   // r6578 (5): a hold offers «Read it again» and nothing else — r6634 (5) the state only, (6) a dropped second word emptied first
     const row = el('div', 'row act');   // r6578 (2): the answer line and the action row, in view (sticky at the screen's lower edge)
     row.append(el('p', err ? 'answer err' : 'answer', note || ''));   // r6531 E: the answer to a press stands directly above the buttons, in the card's type
