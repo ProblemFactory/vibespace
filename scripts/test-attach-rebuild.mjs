@@ -888,7 +888,11 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   ok(rRunRed.list.length === 70 && stored(rRunRed) > 2 * NR.RING_BYTES, 'C1 RED CONTROL (the release\'s count: text and sender only): all 70 kept — more than twice the bound stored', J({ kept: rRunRed.list.length, stored: stored(rRunRed) }));
   // a single card larger than the WHOLE bound is refused by name, never kept whole
   const huge = NR.addNotice(null, { card: { fromName: 'VibeSpace', text: 'y'.repeat(300 * 1024) }, at: 1 });
-  ok(huge.refused === 'too_large' && huge.ring.list.length === 0 && huge.ring.bytes === 0 && huge.size > NR.RING_BYTES, 'C1 (r7351): a single card larger than the whole bound is REFUSED by name (too_large) — never kept whole', J({ refused: huge.refused, size: huge.size }));
+  ok(huge.refused === 'too_large' && huge.ring.list.length === 0 && huge.ring.bytes === 0 && huge.size > NR.RING_BYTES && huge.droppedNow === 1 && huge.ring.dropped === 1 && !huge.ring.droppedAt,
+    'C1 (r7351, r7387 (1)): a single card larger than the whole bound is REFUSED by name (too_large) — never kept whole — and COUNTED in the one line (which keeps its place: the earlier notices the bound dropped)', J({ refused: huge.refused, size: huge.size, dropped: huge.ring.dropped }));
+  const NRsilent = MC1.load('src/notice-ring.js', anchored(nrSrc, "    return { ring: r, droppedNow: 1, refused: 'too_large', size };\n", "    r.dropped -= 1; return { ring: r, droppedNow: 0, refused: 'too_large', size };\n", 'C1 red: a refusal not counted'), 'refusal-uncounted');
+  const hugeRed = NRsilent.addNotice(null, { card: { fromName: 'VibeSpace', text: 'y'.repeat(300 * 1024) }, at: 1 });
+  ok(hugeRed.refused === 'too_large' && hugeRed.ring.dropped === 0, 'C1 RED CONTROL (r7387 (1) — the cure\'s refusal, uncounted): the refused card is in no count a person sees', J({ dropped: hugeRed.ring.dropped }));
   // r7351 S3: THE WAITING SET IS BOUNDED — an offer that draws no button does not wait; only the WAITING_MAX newest open offers wait
   const offerOf2 = (i, available = 1) => ({ card: { fromName: 'VibeSpace', text: 'offer ' + i, resetCredit: { available, mode: 'ask', accountKey: 'acc-w' + i } }, at: 100 + i });
   const wSize = NR.entryBytes(offerOf2(1)), pSize = NR.entryBytes({ card: { fromName: 'VibeSpace', text: 'plain 6' } });
@@ -1051,8 +1055,12 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     const ring = s._noticeCards;
     const said = []; const origLog = console.log; console.log = (...x) => said.push(x.join(' '));
     try { NZ.feedPeerCard(s, { fromName: 'VibeSpace', kind: 'notification', text: 'z'.repeat(300 * 1024) }); } finally { console.log = origLog; }
-    ok(!!ring && ring.list.length < 70 && ring.bytes <= NR.RING_BYTES && ring.list.every((e) => e.card.exitRun && e.card.exitRun.stdout.length === 8192) && s._noticeCards.list.length === ring.list.length && said.some((l) => /larger than its ring's whole bound .*refused: too_large/.test(l)),
-      'C1 (r7351 THE MUST, the real normalizer): 70 «Machines» cards with their run blocks — the ring holds no more than its 256 KiB of what it stores, run blocks counted; a 300 KiB notice is refused by name in the journal, the ring unchanged', J({ kept: ring && ring.list.length, bytes: ring && ring.bytes, said: said.slice(0, 1) }));
+    const keptN = ring.list.length;
+    await NZ.rebuildHistory(s, 'c1m', recs(0, 1, T0), {});
+    const lineM = s._normalizer.messages.find((m) => m.noticeKind === 'notices-dropped');
+    ok(!!ring && keptN < 70 && ring.bytes <= NR.RING_BYTES && ring.list.every((e) => e.card.exitRun && e.card.exitRun.stdout.length === 8192) && s._noticeCards.list.length === keptN && said.some((l) => /larger than its ring's whole bound .*refused: too_large/.test(l))
+      && ring.dropped === 70 - keptN + 1 && !!lineM && lineM.content[0].noticesDropped === ring.dropped,
+      'C1 (r7351 THE MUST, the real normalizer; r7387 (1)): 70 «Machines» cards with their run blocks — the ring holds no more than its 256 KiB of what it stores, run blocks counted; a 300 KiB notice is refused by name in the journal, nothing of it kept, and the line a person sees after the rebuild COUNTS it', J({ kept: keptN, bytes: ring && ring.bytes, dropped: ring && ring.dropped, line: lineM && lineM.content[0].noticesDropped, said: said.slice(0, 1) }));
   }
   // ⑪ r7351 S1: A CREDIT OFFER ANSWERED WHILE A REBUILD IS IN FLIGHT STAYS ANSWERED — the resolution lands in the rebuild's wait (the new
   // manager in place, its offers not placed yet); RED: the manager's own resolve alone (the release's road) — placed OPEN, its button live

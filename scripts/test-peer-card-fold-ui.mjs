@@ -324,8 +324,10 @@ try {
   // ── ⑦ C1 of stage C (主开发 r7351): VIBESPACE's OWN NOTICES KEPT ON THE CONVERSATION, DRAWN BY THE REAL PAGE — the tree's own normalizer
   // builds the conversation (a notice fed after the load, an open credit offer and an answered one, the conversation going on, then a
   // rebuild: each notice placed at its own time; and a ring past its bound: the counted line), and the page's own ChatView draws those
-  // cards in a clean view window, in English, Chinese and Japanese. The ring for the counted line is built at a SMALL bound so the
-  // picture holds a few notices (the 256 KiB bound itself: scripts/test-attach-rebuild.mjs §C1). Pictures: PCF_SHOTS or the kit's
+  // cards in a clean view window, in English, Chinese and Japanese. THREE PLANTS, said as plants (r7387 (5)): the cards reach the page by
+  // a direct call of its ChatView's own create handler (v._onCreateMessage), not over the WS road; each view window is opened on a
+  // one-line transcript this section writes into the fake home; the ring for the counted line is built at a SMALL bound so the picture
+  // holds a few notices (the 256 KiB bound itself: scripts/test-attach-rebuild.mjs §C1). Pictures: PCF_SHOTS or the kit's
   // VS_UI_SHOTS_DIR (<dir>/peer-card-fold), c1-*.png
   console.log('⑦ C1: VibeSpace\'s own notices kept on the conversation, drawn by the real page (en / zh / ja)');
   {

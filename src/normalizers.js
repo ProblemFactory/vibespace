@@ -164,7 +164,7 @@ function ringNotice(session, card, msg, at = null) {
   // `at` — a notice queued while a rebuild ran keeps the instant it ARRIVED (r7351 S2), never the drain's
   const { ring, droppedNow, refused, size } = NR.addNotice(session._noticeCards, { card: kept, at: Number(at) || Number(msg.ts) || Date.now(), msg });
   session._noticeCards = ring;
-  if (refused) { console.log(`[normalizer] a VibeSpace notice of ${session.name || session.claudeSessionId || session.backendSessionId || '?'} is larger than its ring's whole bound (${size} bytes stored > ${NR.RING_BYTES}): not kept — it stays in this view until the next rebuild, as before C1 (refused: ${refused})`); return false; }
+  if (refused) { console.log(`[normalizer] a VibeSpace notice of ${session.name || session.claudeSessionId || session.backendSessionId || '?'} is larger than its ring's whole bound (${size} bytes stored > ${NR.RING_BYTES}): not kept — it stays in this view until the next rebuild, then the counted line covers it (refused: ${refused})`); return false; }
   // the journal: at the first drop, then once each hundred (a storm never floods it)
   if (droppedNow && (ring.dropped === droppedNow || Math.floor(ring.dropped / 100) > Math.floor((ring.dropped - droppedNow) / 100))) console.log(`[normalizer] VibeSpace notices of ${session.name || session.claudeSessionId || session.backendSessionId || '?'}: the bound (${NR.RING_BYTES} bytes) dropped the oldest — ${ring.dropped} not kept so far (an open credit offer is never dropped); the chat says it in one line`);
   return true;

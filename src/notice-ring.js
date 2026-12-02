@@ -28,8 +28,9 @@ const { resetCreditCardView } = require('./reset-credit.js');
 
 const RING_BYTES = 256 * 1024;   // all an entry stores, a conversation (r7067: bytes only; r7351: everything counted)
 const ENTRY_BYTES = 1024;        // the entry object and its share of the message it drew (about 0.5–1 KB of fields), counted with each
-const WAITING_MAX = 64;          // the newest open offers that stay past the bound: the manager's own list of open offers holds 64
-                                 // (message-manager _rcOffers); an offer pushed out of it can no longer be answered, so it no longer waits
+const WAITING_MAX = 64;          // THE RING's OWN LIMIT on the open offers that stay past the bound (the same number as the manager's
+                                 // list of open offers). An offer past it is still ANSWERED (normalizers resolveOffersOf reads the ring);
+                                 // it only stops being protected from the bound (r7387 (2))
 
 /** The UTF-8 length of a string. */
 function utf8Len(text) {
@@ -62,12 +63,16 @@ function isWaiting(entry) {
 }
 
 /** Add `entry` to the ring (made when `ring` is none) and apply the bound: the OLDEST go first, the WAITING_MAX newest waiting notices
- *  are passed over, the newest is never dropped. A card larger than the whole bound is REFUSED (`refused: 'too_large'`, nothing kept).
+ *  are passed over, the newest is never dropped. A card larger than the whole bound is REFUSED (`refused: 'too_large'`, nothing kept) —
+ *  and COUNTED with the dropped ones (r7387 (1)), so the one line a person sees after a rebuild covers it.
  *  The ring is changed IN PLACE (a running total; it is the session's own). → { ring, droppedNow, refused?, size } */
 function addNotice(ring, entry, { bytes = RING_BYTES, waiting = isWaiting, waitingMax = WAITING_MAX } = {}) {
   const r = ring && Array.isArray(ring.list) ? ring : { list: [], dropped: 0, bytes: 0, droppedAt: 0, droppedSeq: 0, seq: 0 };
   const size = entryBytes(entry);
-  if (size > bytes) return { ring: r, droppedNow: 0, refused: 'too_large', size };
+  if (size > bytes) {   // refused — and COUNTED in the one line; the line keeps its place (the «earlier» notices the bound dropped)
+    r.dropped = (Number(r.dropped) || 0) + 1;
+    return { ring: r, droppedNow: 1, refused: 'too_large', size };
+  }
   r.seq = (Number(r.seq) || 0) + 1;
   r.list.push({ ...entry, seq: r.seq, size });
   r.bytes = (Number(r.bytes) || 0) + size;
