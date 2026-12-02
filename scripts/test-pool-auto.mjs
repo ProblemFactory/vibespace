@@ -4409,7 +4409,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   const MB_HOLDERS = new Map();   // 主开发 r7105 (B3): the fixture store's holders by a conversation's own files (unset: it answers none)
   if (!H.has(MBID)) H.register({
     id: MBID, label: 'Member-bound fixture', kind: 'terminal', caps: { pool: true, accountBound: true, hotSwitch: 'unverified' },
-    Adapter: MbAdapter, adapterConfig: () => ({}), wrapper: null, Normalizer: null, store: { accountBound: true, holders: async (id) => (MB_HOLDERS.has(id) ? MB_HOLDERS.get(id) : null) }, resume: null,
+    Adapter: MbAdapter, adapterConfig: () => ({}), wrapper: null, Normalizer: null, store: { accountBound: true, holders: async (id) => { const v = MB_HOLDERS.get(id); return typeof v === 'function' ? v(id) : (MB_HOLDERS.has(id) ? v : null); } }, resume: null,
     quota: { ...NULL_QUOTA, predict: { none: 'a fixture harness' }, limitIdOf: (x) => (/^g-/.test(String(x)) ? G : /^c-/.test(String(x)) ? Cg : null) },
     creds: { subsDirName: 'mbx-subs', idPrefix: 'mbx', spawnForm: 'isolated-home', loginLabel: 'Fixture', defaultIdField: 'defaultMbxAccountId', localOnly: true, files: [], authFile: SIGN,
       bumpFile: null, longLivedToken: false, supportsApiKeys: false, remoteSymlinks: {}, ensureTargets: [], probe: null, keychainSensitive: false, hostFactsKey: 'mbx', ledgerType: 'mbx-subscription', keyEnvVars: [],
@@ -4617,6 +4617,34 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       const red5 = MW.load('src/ws-create.js', an(wsrc, /            if \(fp && accounts\.memberBoundPool\(fp\)\) \{[^\n]*\n/, '', 'no fork refusal'), 'ws-no-fork');
       const u5r = await run({ fork: true, resume: true, resumeId: C1, accountId: SP }, red5);
       ck('unit B cure RED ⑮: without it the fork is not refused by name (it goes on to the pool\'s pick)', !(u5r.err && u5r.err.code === 'pool_fork_member'), u5r.err);
+      // 主开发 r7488 (required): WHAT COULD NOT BE READ IS «NOT READ», NEVER «NONE» — THE REAL LOOKUP (src/agy-discover.js holdersOf) over a
+      // scratch data folder: root agy-aaaaaa holds the conversation's own file, root agy-bbbbbb's stat fails by a planted error (EIO); the
+      // fixture's store maps those two roots onto Home and Work
+      {
+        const AGY = require(path.resolve('src/agy-discover.js'));
+        const agySrc = fsx.readFileSync(path.resolve('src/agy-discover.js'), 'utf8');
+        const Jx = JSON.stringify, dd = fsx.mkdtempSync(path.join(sw0.dataDir, 'holders-')), CR = '00000000-0000-4000-8000-0000000000d5';
+        const put = (n, has) => { const d = path.join(dd, 'agy-subs', n, '.gemini', 'antigravity-cli', 'conversations'); fsx.mkdirSync(d, { recursive: true }); if (has) fsx.writeFileSync(path.join(d, CR + '.db'), ''); };
+        put('agy-aaaaaa', true); put('agy-bbbbbb', false);
+        const map = { 'agy-aaaaaa': sH, 'agy-bbbbbb': sW };
+        const viaLookup = (look) => async (id) => { const r = await look(id, dd); return r && { ...r, holders: r.holders.map((h) => map[h] || h), unread: r.unread.map((h) => map[h] || h) }; };
+        const realStat = fsx.promises.stat, BAD = `${path.sep}agy-bbbbbb${path.sep}`;
+        fsx.promises.stat = async (p, ...a) => { if (String(p).includes(BAD)) throw Object.assign(new Error('EIO: planted — this store cannot be read'), { code: 'EIO' }); return realStat.call(fsx.promises, p, ...a); };
+        try {
+          const direct = await AGY.holdersOf(CR, dd);
+          MB_HOLDERS.set(CR, viaLookup(AGY.holdersOf));
+          const r1 = await run({ resume: true, resumeId: CR, accountId: SP });
+          ck(`unit B small cure (主开发 r7488) THE REAL LOOKUP: a root whose stat fails by a planted error beside a root that holds a copy answers that root UNREAD (${Jx(direct)}), and the bound resume is REFUSED BY NAME (resume-holder-unknown, «cannot be told yet»), nothing spawns — never the other root's copy`,
+            !!direct && Jx(direct.holders) === Jx(['agy-aaaaaa']) && Jx(direct.unread) === Jx(['agy-bbbbbb']) && !!r1.err && r1.err.code === 'resume-holder-unknown' && /cannot be told yet/.test(r1.err.message) && r1.spawned.length === 0, r1.err);
+          const swallow = MW.load('src/agy-discover.js', an(agySrc, /      catch \(e\) \{ if \(!missing\(e\)\) unread\.push\(r\.accountId\); \}[^\n]*\n/, '      catch { }\n', 'stat swallowed'), 'agy-swallow');
+          MB_HOLDERS.set(CR, viaLookup(swallow.holdersOf));
+          const r1r = await run({ resume: true, resumeId: CR, accountId: SP });
+          ck('unit B small cure RED (r7488): a lookup that swallows the failed stat as «no copy» lands the resume on the other root\'s copy (Home) — a stale history resumed and billed', !r1r.err && r1r.spawned.length === 1 && !!r1r.live[0] && r1r.live[0]._accountId === sH, { err: r1r.err && r1r.err.code });
+          fsx.promises.stat = (p, ...a) => (String(p).includes(BAD) ? new Promise(() => { }) : realStat.call(fsx.promises, p, ...a));   // a home that never answers
+          const t0 = Date.now(), hung = await AGY.holdersOf(CR, dd, { boundMs: 80 });
+          ck(`unit B small cure (r7488) the lookup is BOUNDED: a home that never answers ends at its bound, unread (${Jx(hung)} in ${Date.now() - t0} ms) — the create's reply is never held for ever`, !!hung && hung.timedOut === true && hung.unread.length >= 1 && Date.now() - t0 < 2000);
+        } finally { fsx.promises.stat = realStat; MB_HOLDERS.delete(CR); }
+      }
       MB_HOLDERS.clear(); SESS._noteSweptRows([]);
     }
     // ── 主开发 r7105 leg must (1): THE MARK's WRITE AT THE ID's ADOPTION — the REAL acp-events reader fed the CLI's first frame ──

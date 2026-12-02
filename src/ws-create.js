@@ -446,7 +446,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           delete data._poolMarkOf;
           // 主开发 r7105 (B3): A RESUME THAT STATES A MEMBER-BOUND POOL OR CARRIES A MARK (`boundResume`) LANDS ONLY ON THE ONE ACCOUNT TOLD
           // TO HOLD IT: the conversation's OWN files in each account's store (the harness's `store.holders` — the r6946 measure: never the
-          // shared index), else the seam's stopped row. «Not known» and «two accounts each hold a copy» are REFUSED BY NAME, nothing spawns
+          // shared index); the seam's stopped row is asked ONLY when that lookup gives no reply (no hook, or it threw — 主开发 r7488), and a
+          // store it could not read refuses. «Not known» and «two accounts each hold a copy» are REFUSED BY NAME, nothing spawns
           // — never the machine's own login (whose store does not hold it), never «the first that matches» (a stale copy is two histories)
           let boundResume = null;
           if (data.fork && data.accountId && !data.hostId && capsOf(backend).memberBound === true) {   // (b) a FORK that states such a pool
@@ -462,7 +463,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             let stated = null; try { stated = data.accountId ? accounts.get(data.accountId) : null; } catch { stated = null; }
             if (stated && accounts.memberBoundPool(stated)) { data.accountId = null; boundResume = stated.id; }   // no account to resume on: the holder answers below
             if (boundResume && !data.accountId) {
-              let hs = null; try { const st = harnessOf(backend)?.store; hs = st && typeof st.holders === 'function' ? await st.holders(String(data.resumeId)) : null; } catch { hs = null; }
+              let hr = null; try { const st = harnessOf(backend)?.store; hr = st && typeof st.holders === 'function' ? await st.holders(String(data.resumeId)) : null; } catch { hr = null; }
+              const hs = Array.isArray(hr) ? hr : hr && Array.isArray(hr.holders) ? hr.holders : null;
+              // 主开发 r7488: a store that could NOT BE READ (a stat failed, the accounts' folder unlisted, the lookup past its bound) leaves the holder untold — REFUSED BY NAME, nothing spawns (never the other root's stale copy, never the machine's own login)
+              if (hr && Array.isArray(hr.unread) && hr.unread.length) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-holder-unknown', resumeId: data.resumeId, pool: boundResume, unread: hr.unread.length, message: `the account that holds this conversation cannot be told yet — ${hr.timedOut ? 'the account stores did not answer in time' : `${hr.unread.length} account store(s) could not be read`}; nothing was started` })); break; }
               if (Array.isArray(hs) && hs.length > 1) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-two-holders', resumeId: data.resumeId, accounts: hs.map((x) => x || 'subscription'), message: `${hs.length} accounts each hold a copy of this conversation (${hs.map((x) => { let a = null; try { a = x ? accounts.get(x) : null; } catch { a = null; } return (a && a.name) || x || 'this machine\'s own login'; }).join(', ')}) — it is not resumed on any of them: a conversation of this pool lives under one account at a time` })); break; }
               if (Array.isArray(hs) && hs.length === 1) data.accountId = hs[0] || 'subscription';   // its own files name its one holder (null: this machine's own login)
               if (Array.isArray(hs) && hs.length === 0) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-holder-unknown', resumeId: data.resumeId, pool: boundResume, message: 'no account\'s store on this machine holds this conversation — it is not resumed on another account' })); break; }

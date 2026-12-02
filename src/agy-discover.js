@@ -87,14 +87,32 @@ async function discover({ activeSessions, harnessId, dataDir = DATA_DIR, now = D
 }
 
 /** 主开发 r7105 (B3) — THE ACCOUNTS THAT HOLD conversation `id`, told by its OWN file in each account root (conversations/<id>.db — the
- *  r6946 measure: a conversation owns exactly that file and brain/<id>/; the shared index and presence/ are no listing) → [accountId |
- *  null (this machine's own login)] | null (not a conversation id). One stat a root, off the loop; nothing is opened. */
-async function holdersOf(id, dataDir = DATA_DIR) {
+ *  r6946 measure: a conversation owns exactly that file and brain/<id>/; the shared index and presence/ are no listing). One stat a
+ *  root, off the loop; nothing is opened.
+ *  主开发 r7488 (THE LAW: what could not be READ is «not read», never «none»): a stat that fails other than «no such file» makes that
+ *  root UNREAD, and a listing of the accounts' folder that fails makes every account root unread ('list'); the lookup is BOUNDED in time
+ *  (a hung home never holds a create's reply for ever: `timedOut`). The create refuses a bound resume by name while any root is unread.
+ *  → { holders: [accountId | null (this machine's own login)], unread: [accountId | null | 'list' | 'bound'], timedOut? } | null (not a
+ *  conversation id) */
+const HOLDERS_BOUND_MS = 5000;
+async function holdersOf(id, dataDir = DATA_DIR, { boundMs = HOLDERS_BOUND_MS } = {}) {
   const p = AS.storePaths(String(id || ''));
   if (!p) return null;
-  const out = [];
-  for (const r of await rootsOf(dataDir)) { try { if ((await fs.promises.stat(path.join(r.home, '.gemini', 'antigravity-cli', p.db))).isFile()) out.push(r.accountId); } catch { } }
-  return out;
+  const missing = (e) => !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR');
+  const look = (async () => {
+    const holders = [], unread = [];
+    let names = [];
+    try { names = await fs.promises.readdir(path.join(dataDir, 'agy-subs')); } catch (e) { names = []; if (!missing(e)) unread.push('list'); }   // no folder: no account roots; a folder not read: unread
+    const roots = [{ accountId: null, home: os.homedir() }, ...names.filter((n) => /^agy-[0-9a-f]{6,32}$/.test(n)).sort().map((n) => ({ accountId: n, home: path.join(dataDir, 'agy-subs', n) }))];
+    for (const r of roots) {
+      try { if ((await fs.promises.stat(path.join(r.home, '.gemini', 'antigravity-cli', p.db))).isFile()) holders.push(r.accountId); }
+      catch (e) { if (!missing(e)) unread.push(r.accountId); }   // «no such file»: this root holds no copy; any other failure: NOT READ
+    }
+    return { holders, unread };
+  })();
+  let timer = null;
+  const bound = new Promise((res) => { timer = setTimeout(() => res({ holders: [], unread: ['bound'], timedOut: true }), boundMs); if (timer && timer.unref) timer.unref(); });
+  try { return await Promise.race([look, bound]); } finally { clearTimeout(timer); }
 }
 
 module.exports = { discover, rootsOf, holdersOf, runIndexChild, useStarter, CHECK_MS, _cache: cache };
