@@ -795,8 +795,10 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   const wsSrc = read('src/lib/ws.js'), slSrc = read('src/lib/session-lifecycle.js'), layoutSrc = read('src/lib/layout.js'), cvSrc = read('src/lib/chat-view.js'), hubSrc = read('src/ws-handler.js');
   ok('⑦ STAGE B (wiring): the page\'s caps word is the hub\'s — every attach carries it at the wire',
     /const ATTACH_CAPS = \['op-seq', 'history-on-show'\];/.test(wsSrc) && hubSrc.includes("const HISTORY_ON_SHOW = 'history-on-show';"));
-  ok('⑦ STAGE B (wiring): the restore\'s alive branch asks restoredHidden of the saved entry; the first attach says shown:false only then',
-    /shown: !restoredHidden\(ws, \{ arrangement: arrangementFor\(layers, ws\), windows: \(state && state\.windows\) \|\| \[\] \}\)/.test(layoutSrc)
+  const rowsSrc = read('src/lib/window-layout-rows.js');   // B-cfe6 slice 2 (2.369.429): the chat's restore is its row's — the restore hands it the page's facts
+  ok('⑦ STAGE B (wiring): the restore asks restoredHidden of the saved entry (its facts\' shownOf) and the chat row\'s alive attach carries it; the first attach says shown:false only then',
+    /shownOf: \(w\) => !restoredHidden\(w, \{ arrangement: arrangementFor\(layers, w\), windows: \(state && state\.windows\) \|\| \[\] \}\)/.test(layoutSrc)
+    && rowsSrc.includes('backendSessionId || undefined, ...(ctx.shownOf ? { shown: ctx.shownOf(ws) } : {}) }')
     && slSrc.includes('slab: attachSlab({ inFlight: this.ws.attachesInFlight?.() ?? 0 }), ...(shown === false ? { shown: false } : {}) }'));
   ok('⑦ STAGE B (wiring): a suspended view\'s re-attach says shown:false — and clears the asked mark (the next show asks again)',
     cvSrc.includes("const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId, ...(this._suspended ? { shown: false } : {}) };")

@@ -86,7 +86,7 @@ function conversationRestore(kind) {
       const customName = app.sidebar?.getCustomName(backendSessionId || alive.backendSessionId || alive.claudeSessionId);
       // the attach CARRIES the conversation id: the window's openSpec names it before the attach answers
       const winInfo = app.attachSession(alive.id, customName || alive.name, alive.cwd, kind === 'chat'
-        ? { mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined, shown: ctx.shownOf ? ctx.shownOf(ws) : true }   // STAGE B: the restore's word (layout.js restoreCtx.shownOf)
+        ? { mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined, ...(ctx.shownOf ? { shown: ctx.shownOf(ws) } : {}) }   // STAGE B: the restore's word (layout.js restoreCtx.shownOf)
         : { backend: alive.backend || backend, mode: alive.mode || 'terminal', machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined });
       place(winInfo, ws);
       // a terminal's split-pane editor reopened if it was active (Ctrl+G)
