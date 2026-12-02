@@ -260,6 +260,10 @@ ok(fA0.length === 1 && fB0.length === 1, `each invitee's stub CLI recorded exact
 ok(verdictOf([fA0[0], fB0[0]].every((f) => f && /You were just added to this group/.test(f.message.content) && f.message.content.includes(CONTEXT))), 'the invite frame carries the lead line AND the opening context — the invitee\'s first content', JSON.stringify(fA0[0] && fA0[0].message.content.slice(0, 200)));
 
 // ── ④ alpha → always (the detail dialog), beta stays next-turn; the owner sends ──
+// THE PREMISE of the preview's legs (主开发 r7797: a leg that reads before its premise is no reading): the page HOLDS alpha's new mode —
+// a listener added now runs AFTER the group window's own (registered at its open), so once it sees the broadcast carrying alpha's
+// «always», the window's row already holds it (a fact, never a time; the first try at 8be5de852 read the preview before it)
+await p1.evaljs(`(() => { window.__alphaAlways = false; window.app.ws.onGlobal((m) => { const g = m && Array.isArray(m.groups) ? m.groups.find((x) => x && x.id === '${gid}') : null; const a = g && Array.isArray(g.members) ? g.members.find((x) => x && x.member === '${AGENTS[0].cid}') : null; if (a && a.notify === 'always') window.__alphaAlways = true; }); return 1; })()`);
 const setMode = await p1.evaljs(`(async () => {
   const w = [...window.app.wm.windows.values()].find((x) => x._openSpec && x._openSpec.convId === '${gid}');
   w.content.querySelector('[data-group-members]').click();
@@ -275,6 +279,8 @@ const setMode = await p1.evaljs(`(async () => {
 ok(setMode[0].member === 'user' && setMode[0].name === 'You (observer)' && setMode[0].notify === null && verdictOf(setMode.slice(1).every((r) => r.notify === 'next-turn')), 'the detail lists the owner FIRST as "You (observer)" (no mode), every member on the default next-turn', JSON.stringify(setMode));
 const g1 = (await api('GET', '/api/channel-groups')).body.groups.find((g) => g.id === gid);
 ok(g1.members.find((m) => m.member === AGENTS[0].cid).notify === 'always' && g1.members.find((m) => m.member === AGENTS[1].cid).notify === 'next-turn', 'the owner changed ANOTHER member\'s mode from the select (alpha → always; beta untouched)');
+const alphaHeld = await until('window.__alphaAlways === true');
+ok(alphaHeld === true, 'PREMISE (a fact): the page holds alpha\'s new mode — the broadcast carrying «always» reached the group window before its preview is read', JSON.stringify({ alphaHeld }));
 const SEND = (text, { mention = null } = {}) => `(async () => {
   const w = [...window.app.wm.windows.values()].find((x) => x._openSpec && x._openSpec.convId === '${gid}');
   const ta = w.content.querySelector('.chan-group-composer textarea');
