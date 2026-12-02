@@ -592,7 +592,11 @@ function leftRecord(l) {
   // round 8; round 9: ONE SOURCE — the wrapper's count, kept whenever it said one (round 8 kept it only beside force: the job's log
   // said «2 processes got less than the full grace», the card, the journal and show/poll said nothing)
   const short = (cleared || !l.kept) && Number.isInteger(l.short) && l.short > 0 ? Math.min(l.short, n) : 0;
-  return { n, ...(l.hubMain && !l.kept ? { hubMain: true } : l.kept ? { kept: true } : l.force ? { force: true } : {}), ...(escaped ? { escaped } : {}), ...(outside ? { outside } : {}), ...(pids.length ? { pids, boot: typeof l.boot === 'string' ? clip(l.boot, 64) : '' } : {}), ...(recorded ? { recorded } : {}), ...(cleared ? { cleared } : {}), ...(gone ? { gone } : {}), ...(short ? { short } : {}) };
+  // B-e212: of what it left, how many were what a process that heard the stop started — left to finish within the grace (never more
+  // than it left), and of those how many the hard end met at the grace's close (never more than were spared)
+  const spared = (cleared || !l.kept) && Number.isInteger(l.spared) && l.spared > 0 ? Math.min(l.spared, n) : 0;
+  const sparedEnded = spared && Number.isInteger(l.sparedEnded) && l.sparedEnded > 0 ? Math.min(l.sparedEnded, spared) : 0;
+  return { n, ...(l.hubMain && !l.kept ? { hubMain: true } : l.kept ? { kept: true } : l.force ? { force: true } : {}), ...(escaped ? { escaped } : {}), ...(outside ? { outside } : {}), ...(pids.length ? { pids, boot: typeof l.boot === 'string' ? clip(l.boot, 64) : '' } : {}), ...(recorded ? { recorded } : {}), ...(cleared ? { cleared } : {}), ...(gone ? { gone } : {}), ...(short ? { short } : {}), ...(spared ? { spared } : {}), ...(sparedEnded ? { sparedEnded } : {}) };
 }
 /** round 10c: THE RECORD'S COUNTS ARE SETS — of what a job left, how many got less than the full grace is never more than it
  *  left (`short` ≤ `n`); a record that says more is a bug in its writer, named for the hub's log ('' = sound). leftRecord clamps
@@ -633,14 +637,15 @@ function leftWords(l) {
   const n = l.n || 0, es = (k) => (k === 1 ? '' : 'es');
   const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const sh = l.short ? ` (${l.short} process${es(l.short)} got less than the full grace)` : ''; // round 12: killed without its grace
-  if (l.cleared) return `it left ${n} process${es(n)} running — stopped at ${hhmm(l.cleared)}${sh}`;
+  const sp = l.spared ? ` (${l.spared} left to finish within the grace${l.sparedEnded ? `; ${l.sparedEnded} ended at its close` : ''})` : '';   // B-e212: what a process that heard the stop started, its own work in the grace
+  if (l.cleared) return `it left ${n} process${es(n)} running — stopped at ${hhmm(l.cleared)}${sh}${sp}`;
   if (l.gone) return `it left ${n} process${es(n)} running — ${n === 1 ? 'it' : 'they'} had already ended by ${hhmm(l.gone)}`;
   if (l.hubMain) return `its main process was the VibeSpace hub — the ${n} process${es(n)} it left ${n === 1 ? 'is' : 'are'} the hub's (its conversations and helpers): left running, never stopped by this job`;
   if (l.kept) return `it left ${n} process${es(n)} running — kept: a service's own until it is stopped or started again${l.escaped ? ` (${l.escaped} outside its group)` : ''}${l.recorded ? ` (${l.recorded} of ${n} recorded)` : ''}`;
   const esc = l.escaped ? `${l.escaped} process${es(l.escaped)} left its group — not stopped` : '';
   if (!n) return `${esc}; run it as a service job`;
   const out = l.outside ? ` (${l.outside} outside its group)` : '';   // B-7ca1: a task's stop ended what left its group too
-  return `the job left ${n} process${es(n)} running — ${n === 1 ? 'it was' : 'they were'} stopped${l.force ? ' by force' : ''}${out}${sh}${esc ? `; ${esc}; run it as a service job` : '; to keep a daemon, run it as a service job'}`;
+  return `the job left ${n} process${es(n)} running — ${n === 1 ? 'it was' : 'they were'} stopped${l.force ? ' by force' : ''}${out}${sh}${sp}${esc ? `; ${esc}; run it as a service job` : '; to keep a daemon, run it as a service job'}`;
 }
 /** what a run's end says beyond its cause (the journal, `show` / `poll`): what its job left (round 6: and when the engine
  *  stopped what it kept), else a kill we made */

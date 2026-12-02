@@ -10,6 +10,8 @@
 //            and a Set that changes nothing writes nothing); THE INSTANCE'S CAP (round 3) and WHICH limit (round 4); the
 //            RECORD's words (round 5) and what a run LEFT — a task's stopped, a service's kept; round 6: what LEFT the group
 //            (said, not stopped), what the record names past its bound, and WHEN what a service kept was stopped
+//   §1c PURE B-e212: what a process that heard the stop started is spared by the drain's own listing (sparedOf, each law
+//            with its red copy); `spared` / `sparedEnded` in the record, the words (twins, the card, zh / ja)
 //   §1b PURE the wrapper's judges (data/bin/job-wrapper.js, required with no ctl dir): an allocation refused at the bound,
 //            keyed on the CODE first, then the words of every node the hub runs; the manager's version; a scope's end
 //   §2 PURE  THE PARK LAW and THE BOOT'S JUDGE (and the base's arithmetic as the control)
@@ -270,6 +272,51 @@ console.log('§1b PURE — the wrapper\'s judges: a refused allocation (the CODE
     'what a scope SHARES with the hub: the common ancestors (app.slice up to «/») — never the hub\'s own unit');
   const byEvents = WF('scopeEventsEnd'), e = (oom, oomKill) => ({ oom, oomKill, oomGroupKill: 0 });
   ok(byEvents(e(0, 0), e(1, 1)).cause === 'oom-bound' && gateOf(/memory\.events/.test(byEvents(e(0, 0), e(1, 1)).how || '')) && byEvents(e(0, 0), e(0, 1)).cause === 'oom' && JSON.stringify(byEvents(e(0, 0), e(3, 0))) === '{}' && JSON.stringify(byEvents(null, e(1, 1))) === '{}', 'a scope < 253: its own memory.events — oom_kill with its own oom ⇒ oom-bound; oom_kill alone ⇒ the host\'s; no kill or nothing read ⇒ nothing');
+}
+
+console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that heard the stop started is its own work in the grace — spared by the drain\'s own listing, never by a time; the record and the words');
+{
+  const NP = 2 ** 22, MU = (k) => NP + 5000 + k;   // made-up numbers (2^22 and above, never a process): rows of a listing
+  const [W1, M1, D1, Q1, X1, Y1, Z1] = [1, 2, 3, 4, 5, 6, 7].map(MU);
+  const row = (pid, start = 900) => [pid, start], key = (r) => `${r[0]}:${r[1]}`;
+  // the drain's listing: the member M (it HEARD the stop: landed in the table), its cleanup D (listed under M), D's own command Q
+  // (listed under D); X there before the stop and never reached, its child Y; Z whose starter is gone (listed under init)
+  const ROWS = [row(M1), row(D1), row(Q1), row(X1), row(Y1), row(Z1)];
+  const PARENT = new Map([[M1, W1], [D1, M1], [Q1, D1], [X1, W1], [Y1, X1], [Z1, 1]]);
+  const spare = (f, rows = ROWS, parent = PARENT, heard = new Set([key(row(M1))])) => (typeof f === 'function' ? f(rows, { parentOf: parent, heard: (k) => heard.has(k) }) : new Set());
+  const names = (s) => [['M', M1], ['D', D1], ['Q', Q1], ['X', X1], ['Y', Y1], ['Z', Z1]].filter(([, p]) => [...s].some((k) => k.startsWith(`${p}:`))).map(([n]) => n).join(',') || 'none';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-e212-'));
+  try {
+    const copy = (anchor, to, tag) => {
+      if (WRAPPER_SRC.split(anchor).length !== 2) return null;   // the anchor once, or no copy (its leg reads red)
+      const f = path.join(dir, tag, 'bin', 'job-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, WRAPPER_SRC.split(anchor).join(to));
+      const argv = process.argv.splice(2); try { return require(f).sparedOf; } finally { process.argv.push(...argv); }
+    };
+    const s = spare(JW.sparedOf);
+    ok(names(s) === 'D,Q', `B-e212: SPARED — D, listed under the member that heard the stop, and Q, listed under the spared D (a cleanup script's own command); never M (it heard the stop itself), X (there before the stop and never reached), Y (born of X) or Z (its starter gone: listed under init) — they keep the release's rule: spared ${names(s)}`);
+    const noPass = spare(copy('      if (heard(pk) || spared.has(pk)) { spared.add(k); grew = true; }', '      if (heard(pk)) { spared.add(k); grew = true; }', 'nopass'));
+    ok(names(noPass) === 'D', `RED (no passing down): the cleanup's own command Q is signalled in the grace — spared ${names(noPass)} (the law above bites)`);
+    const anyParent = spare(copy('      if (heard(pk) || spared.has(pk)) { spared.add(k); grew = true; }', '      if (true) { spared.add(k); grew = true; }', 'anyparent'));
+    ok(anyParent.has(key(row(Y1))), `RED (spared by any listed parent): Y, born of X that never heard the stop, is spared — spared ${names(anyParent)} (the law above bites)`);
+    const orphan = spare(copy('      if (!pr) continue;\n', '      if (!pr) { spared.add(k); grew = true; continue; }\n', 'orphan'));
+    ok(orphan.has(key(row(Z1))), `RED (a row whose parent is not in the listing taken as spared): Z is spared — spared ${names(orphan)} (the law above bites)`);
+    const self = spare(copy('      if (spared.has(k) || heard(k)) continue;\n', '      if (spared.has(k)) continue;\n', 'self'), ROWS, new Map([...PARENT, [M1, D1]]));
+    ok(!spare(JW.sparedOf, ROWS, new Map([...PARENT, [M1, D1]])).has(key(row(M1))) && self.has(key(row(M1))), 'a row that HEARD the stop is never «spared», whatever its listed parent; RED: a copy without that test counts it spared (the law above bites)');
+    // identity: the parent's pid in the table with ANOTHER start (a recycled pid) is not the one that heard
+    ok(names(spare(JW.sparedOf, [row(M1, 901), row(D1)], new Map([[D1, M1]]))) === 'none', 'the listed parent is the one that heard only by pid AND start: the same pid with another start (a recycled pid) spares nothing');
+  } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } }
+  // THE RECORD and THE WORDS (iii): true when the hard end met a spared one at the close
+  const lw = fn('leftWords'), lr = fn('leftRecord'), rlw = LF('runLeftWords'), t = (k, p) => (p ? k.replace(/\{(\w+)\}/g, (_, x) => p[x]) : k);
+  const at = new Date(2026, 9, 27, 14, 5).getTime(), a = { n: 2, force: true, spared: 2, sparedEnded: 1 }, b = { n: 1, kept: true, cleared: at, spared: 1 };
+  ok(lw(a) === 'the job left 2 processes running — they were stopped by force (2 left to finish within the grace; 1 ended at its close); to keep a daemon, run it as a service job'
+    && lw(b) === 'it left 1 process running — stopped at 14:05 (1 left to finish within the grace)'
+    && rlw({ left: a }, t) === 'left 2 running — stopped by force; to keep a daemon, run it as a service job · 2 left to finish within the grace · 1 ended at its close'
+    && rlw({ left: b }, t) === 'left 1 running — stopped at 14:05 · 1 left to finish within the grace',
+    'B-e212 words: «… (2 left to finish within the grace; 1 ended at its close)» in show / poll and the job\'s log, «· 2 left to finish within the grace · 1 ended at its close» on the card', [lw(a), lw(b), rlw({ left: a }, t)]);
+  ok(typeof JW.leftWords === 'function' && verdictOf([a, b, { n: 3, short: 1, spared: 1 }].every((l) => WF('leftWords')(l) === lw(l))), 'B-e212: the job\'s own log line says it in the SAME words (the wrapper\'s twin, pinned)');
+  ok(JSON.stringify(lr({ n: 2, spared: 5, sparedEnded: 9 })) === '{"n":2,"spared":2,"sparedEnded":2}' && !('spared' in (lr({ n: 1, kept: true, pids: [[2, 1]], spared: 1 }) || {})) && !('sparedEnded' in (lr({ n: 2, sparedEnded: 1 }) || {})) && (lr({ n: 2, kept: true, pids: [[2, 1]], cleared: at, spared: 1 }) || {}).spared === 1,
+    'B-e212: exit.json `left` keeps `spared` ≤ n and `sparedEnded` ≤ spared, a stop\'s end only (never on a kept record before its clear), never alone');
+  for (const lang of ['zh', 'ja']) { const src = read(`src/lib/i18n-${lang}.js`), miss = ['{n} left to finish within the grace', '{n} ended at its close'].filter((k) => !src.includes(JSON.stringify(k) + ':')); ok(!miss.length, `B-e212: the card's new words have their ${lang} rows`, miss); }
 }
 
 console.log('§2 PURE — THE PARK LAW, THE BOOT\'S JUDGE (and the base\'s arithmetic as the control)');

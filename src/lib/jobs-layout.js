@@ -332,15 +332,17 @@ export function runLeftWords(run, t, stamp = null) {
   // page-time: a PURE module's fallback when no stamp is handed in
   const hhmm = typeof stamp === 'function' ? stamp : (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const sh = l.short > 0 ? ` · ${t('{n} got less than the full grace', { n: l.short })}` : ''; // round 8: first seen after the stop
-  if (l.cleared) return t('left {n} running — stopped at {time}', { n: l.n, time: hhmm(l.cleared) }) + sh;
+  // B-e212 (主开发 r8008): what a process that heard the stop started — its own work in the grace — and of those, what its close ended
+  const sp = l.spared > 0 ? ` · ${t('{n} left to finish within the grace', { n: l.spared })}${l.sparedEnded > 0 ? ` · ${t('{n} ended at its close', { n: l.sparedEnded })}` : ''}` : '';
+  if (l.cleared) return t('left {n} running — stopped at {time}', { n: l.n, time: hhmm(l.cleared) }) + sh + sp;
   if (l.gone) return t('left {n} running — had already ended by {time}', { n: l.n, time: hhmm(l.gone) }); // round 7: nothing was stopped
   if (l.kept) return t('left {n} running — kept: the service’s until it stops or starts again', { n: l.n });
   const esc = l.escaped > 0 ? t('{n} left its group — not stopped; run it as a service job', { n: l.escaped }) : '';
   if (!(l.n > 0)) return esc;
   // round 7: the advice once — beside what left its group, the stopped ones are said plain
   const out = l.outside > 0 ? ` · ${t('{n} of them outside its group', { n: l.outside })}` : '';   // B-7ca1: a task's stop ended what left its group too
-  if (esc) return `${l.force ? t('left {n} running — stopped by force', { n: l.n }) : t('left {n} running — stopped', { n: l.n })}${out}${sh} · ${esc}`;
-  return (l.force ? t('left {n} running — stopped by force; to keep a daemon, run it as a service job', { n: l.n }) : t('left {n} running — stopped; to keep a daemon, run it as a service job', { n: l.n })) + out + sh;
+  if (esc) return `${l.force ? t('left {n} running — stopped by force', { n: l.n }) : t('left {n} running — stopped', { n: l.n })}${out}${sh}${sp} · ${esc}`;
+  return (l.force ? t('left {n} running — stopped by force; to keep a daemon, run it as a service job', { n: l.n }) : t('left {n} running — stopped; to keep a daemon, run it as a service job', { n: l.n })) + out + sh + sp;
 }
 /** B-1217 (主开发 r5932 (c)): WHAT A RUN's STOP COULD NOT LOOK AT — one sentence a cause, on the run's own line (never an alarm): a
  *  record past its rows or a walk cut at its bound — «could not look at N processes it started»; the machine's last look cut — «could

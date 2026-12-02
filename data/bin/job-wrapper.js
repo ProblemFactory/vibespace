@@ -87,14 +87,15 @@ function leftWords(l) {
   const n = l.n || 0, es = (k) => (k === 1 ? '' : 'es');
   const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const sh = l.short ? ` (${l.short} process${es(l.short)} got less than the full grace)` : ''; // round 12: killed without its grace
-  if (l.cleared) return `it left ${n} process${es(n)} running — stopped at ${hhmm(l.cleared)}${sh}`;
+  const sp = l.spared ? ` (${l.spared} left to finish within the grace${l.sparedEnded ? `; ${l.sparedEnded} ended at its close` : ''})` : '';   // B-e212: what a process that heard the stop started, its own work in the grace
+  if (l.cleared) return `it left ${n} process${es(n)} running — stopped at ${hhmm(l.cleared)}${sh}${sp}`;
   if (l.gone) return `it left ${n} process${es(n)} running — ${n === 1 ? 'it' : 'they'} had already ended by ${hhmm(l.gone)}`;
   if (l.hubMain) return `its main process was the VibeSpace hub — the ${n} process${es(n)} it left ${n === 1 ? 'is' : 'are'} the hub's (its conversations and helpers): left running, never stopped by this job`;
   if (l.kept) return `it left ${n} process${es(n)} running — kept: a service's own until it is stopped or started again${l.escaped ? ` (${l.escaped} outside its group)` : ''}${l.recorded ? ` (${l.recorded} of ${n} recorded)` : ''}`;
   const esc = l.escaped ? `${l.escaped} process${es(l.escaped)} left its group — not stopped` : '';
   if (!n) return `${esc}; run it as a service job`;
   const out = l.outside ? ` (${l.outside} outside its group)` : '';   // B-7ca1: a task's stop ended what left its group too
-  return `the job left ${n} process${es(n)} running — ${n === 1 ? 'it was' : 'they were'} stopped${l.force ? ' by force' : ''}${out}${sh}${esc ? `; ${esc}; run it as a service job` : '; to keep a daemon, run it as a service job'}`;
+  return `the job left ${n} process${es(n)} running — ${n === 1 ? 'it was' : 'they were'} stopped${l.force ? ' by force' : ''}${out}${sh}${sp}${esc ? `; ${esc}; run it as a service job` : '; to keep a daemon, run it as a service job'}`;
 }
 /** PURE (B-f494): a LOWERED job's scope property — `-p CPUWeight=<w>` when the server asked one (1–10000) AND cpu is ENABLED
  *  among the scope's siblings (the cgroup.subtree_control of its parent: app.slice under the user systemd, or the manager's own
@@ -109,7 +110,7 @@ function siblingsSubtreeOf(root, cg) {
   let parent = own; try { if (fs.statSync(app).isDirectory()) parent = app; } catch { }
   try { return fs.readFileSync(path.join(parent, 'cgroup.subtree_control'), 'utf8'); } catch { return ''; }
 }
-if (!process.argv[2] && require.main !== module) { module.exports = { allocationRefused, systemdMajor, scopeResultEnd, scopeEventsEnd, capOf, sharedAncestors, leftWords, cpuWeightArgs, siblingsSubtreeOf, recordKeepOf }; return; }
+if (!process.argv[2] && require.main !== module) { module.exports = { allocationRefused, systemdMajor, scopeResultEnd, scopeEventsEnd, capOf, sharedAncestors, leftWords, cpuWeightArgs, siblingsSubtreeOf, recordKeepOf, sparedOf }; return; }
 
 const ctlDir = process.argv[2];
 const specPath = process.argv[3];
@@ -1144,12 +1145,13 @@ async function drainScope() {
 const statOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' '); } catch { return null; } };
 function groupLeft() {
   const out = [], kept = keptTest();   // B-2c5c: a hub started by hand inside the job may sit in its process group — never a row
+  out.parents = new Map();   // B-e212: each row's parent, read in the same stat read that listed it (sparedOf)
   let ents = [];
   try { ents = fs.readdirSync('/proc'); } catch { return out; }
   for (const e of ents) {
     if (!/^\d+$/.test(e) || Number(e) === process.pid) continue;
     const r = statOf(e);
-    if (r && Number(r[2]) === process.pid && r[0] !== 'Z' && !(kept && kept(e))) out.push([Number(e), Number(r[19])]);
+    if (r && Number(r[2]) === process.pid && r[0] !== 'Z' && !(kept && kept(e))) { out.push([Number(e), Number(r[19])]); out.parents.set(Number(e), Number(r[1])); }
   }
   return out;
 }
@@ -1220,6 +1222,29 @@ function recordWalk() {
  *  the signals' own second read compares the start handed here) — each with its group as it is now */
 function recordNow() { const out = []; for (const r of RECORD.rows.values()) { const now = rowOf(r[0]); if (now && now[1] === r[1]) out.push([now[0], now[1], now[2], r[3]]); } return out; }
 { const t = setInterval(recordWalk, RECORD.paceMs); t.unref?.(); }
+/** B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD THE STOP STARTS IS ITS OWN WORK IN THE GRACE — judged from the drain's own
+ *  listing, never by a time. A row whose listed parent (`parentOf`: read in the same stat read that listed the row) is a row of this
+ *  listing whose identity (pid AND start) the stop's table holds as LANDED (`heard`) is SPARED: it is not signalled before the
+ *  grace's close. A row whose listed parent is itself spared is spared too (a cleanup script's own commands). A row that heard the
+ *  stop itself is never «spared»; a row whose parent is not in the listing (its starter gone: re-parented) keeps the release's rule
+ *  (its first SIGTERM when it is found). Everything spared meets the hard end at the grace's close, as everything left.
+ *  → Set of the spared rows' identities (`pid:start`) */
+function sparedOf(rows, { parentOf, heard }) {
+  const byPid = new Map(), spared = new Set();
+  for (const r of rows || []) byPid.set(Number(r[0]), r);
+  for (let grew = true, pass = 0; grew && pass <= byPid.size; pass++) {
+    grew = false;
+    for (const r of byPid.values()) {
+      const k = `${r[0]}:${r[1]}`;
+      if (spared.has(k) || heard(k)) continue;
+      const pr = byPid.get(Number(parentOf.get(Number(r[0]))));
+      if (!pr) continue;
+      const pk = `${pr[0]}:${pr[1]}`;
+      if (heard(pk) || spared.has(pk)) { spared.add(k); grew = true; }
+    }
+  }
+  return spared;
+}
 /** B-7ca1 (its read r2, S1): the PARENT CHAIN above each kept-out root — a hub's launcher (a task that restarted the hub with
  *  `(setsid ./run.sh &)`: run.sh carries the run's mark, re-parented, not under the hub) is never an escapee; as the engine's
  *  _hubAncestors, bounded (64 hops) */
@@ -1230,6 +1255,7 @@ function keptAncestors() {   // r1263 (b): read through THE ONE RECOGNISER (hubC
 }
 function escapedOf() { // started after us, outside our group, carrying the job's mark — never us (our own env carries it too); bounded (B-7ca1: it runs at every stop)
   const out = [], kept = keptTest(), anc = keptAncestors();   // B-2c5c: a hub started inside the job carries the job's mark — never an escapee
+  out.parents = new Map();   // B-e212: each row's parent, the same stat read (sparedOf)
   let ents = [];
   if (!MARK) return out;
   const tl = Date.now();   // B-1217 (主开发 r5932 (e)): what a CUT scan cost the stop — the machine's listing, its stat reads, its wall — is said with its cut
@@ -1242,7 +1268,7 @@ function escapedOf() { // started after us, outside our group, carrying the job'
   // process: EACCES) is skipped as before — not this job's to judge, and on a shared machine every stop would say it
   const look = (e, r, second) => {
     const v = envOf('/proc', e, r);
-    if (v.env) { if (v.env.includes(MARK)) out.push([Number(e), Number(r[19]), !!MARK_RUN && v.env.includes(MARK_RUN)]); return; }
+    if (v.env) { if (v.env.includes(MARK)) { out.push([Number(e), Number(r[19]), !!MARK_RUN && v.env.includes(MARK_RUN)]); out.parents.set(Number(e), Number(r[1])); } return; }   // B-e212: its listed parent, the same stat read
     if (v.ending) { if (second) out.ending = (out.ending || 0) + 1; else { endingSeen.add(e); again.push(e); } return; }   // r4302: the kernel says it is ending — never «could not read»; standing at the last look ⇒ counted
     if (v.unread && !v.final) { if (second) out.unread = (out.unread || 0) + 1; else again.push(e); }
   };
@@ -1263,8 +1289,9 @@ function escapedOf() { // started after us, outside our group, carrying the job'
 }
 async function drainGroup() {
   if (mainWasHub) { const n = groupLeft().length; return n ? { left: { n, hubMain: true } } : {}; }   // B-2c5c unit 1: the hub's — counted, never signalled
-  const left = groupLeft();
+  const left = groupLeft(), parents = new Map(left.parents);   // B-e212: the parent each row of this drain's listing was listed under (sparedOf)
   const out = escapedOf(), mine = keeps && stopping; // a service STOPPED: what it kept is its own, stopped with it — outside its group too
+  for (const [c, pp] of out.parents || []) parents.set(c, pp);   // B-e212
   // B-7ca1 (its round's should 5): a cut scan is said, as the engine's; B-d8f4 (10, its read's S2): a listing that failed too — for EVERY scan of
   // this drain (the late stop's rescan, the kill pass), each said once
   let saidCut = false, saidNone = false, saidUnread = false, saidEnding = false;
@@ -1308,7 +1335,11 @@ async function drainGroup() {
   // killed in it, recorded 'kill'; with grace left, 'drain' — and a wait always follows it (one nap at least: never a 'drain'
   // SIGTERM with its SIGKILL straight after)
   const late = !!stopping && (graceUp || Date.now() >= stopAt + stopMs);
-  for (const p of left) termOnce(p, late ? 'kill' : 'drain');
+  // B-e212 (主开发 r8001 / r8008): what a process that heard the stop started is its own work in the grace — never signalled before
+  // its close (the kill pass below is its hard end, as for everything left); judged from this listing (sparedOf); one line, a count
+  const spared = stopping ? sparedOf(left, { parentOf: parents, heard: landed }) : new Set();
+  if (spared.size && !late) sayOwn(`[job-wrapper] stop: ${spared.size} process${spared.size === 1 ? '' : 'es'} started by what heard the stop ${spared.size === 1 ? 'is' : 'are'} left to finish within the grace\n`);
+  for (const p of left) if (late || !spared.has(termKey(p))) termOnce(p, late ? 'kill' : 'drain');
   const deadline = stopping ? stopAt + stopMs : Math.max(0, ...left.map((p) => termed.get(termKey(p))?.at || 0)) + stopMs;
   let live = left.filter(same);
   if (!late && live.length) do { await nap(25); live = live.filter(same); } while (live.length && Date.now() < deadline);
@@ -1327,7 +1358,9 @@ async function drainGroup() {
     const rawE = mine || taskStop ? escapedOf() : []; sayScan(rawE);
     const esc = mine ? rawE : taskStop ? rawE.filter(ours) : [];
     if (taskStop) for (const p of esc) outKeys.add(termKey(p));   // B-d8f4 (7): …and one the kill pass finds first
-    const more = [...groupLeft(), ...esc, ...(stopping ? stopTree.filter(same) : [])].filter((p) => !killed.has(termKey(p)));
+    const gl = groupLeft(), pk = new Map([...(gl.parents || []), ...(rawE.parents || [])]);   // B-e212: the kill pass's listing names its parents too
+    const more = [...gl, ...esc, ...(stopping ? stopTree.filter(same) : [])].filter((p) => !killed.has(termKey(p)));
+    if (stopping) for (const k of sparedOf(more, { parentOf: pk, heard: (q) => landed(q) || spared.has(q) })) spared.add(k);   // B-e212: met by the hard end, spared until it
     if (!more.length) break;
     for (const p of more) if (killNow(p)) killed.add(termKey(p));
   }
@@ -1346,9 +1379,12 @@ async function drainGroup() {
   // it or not — never counted (r10c counted it: «1 process got less than the full grace» on a stop that cut nothing). Round 12:
   // KILLED WITHOUT ITS GRACE — never termed, or termed in the KILL pass (its SIGTERM and SIGKILL together); one termed in an
   // earlier pass (the stop step's, the drain's with grace left) had its grace. A state the table holds — no clock in the count
-  const short = stopping ? [...killed].filter((k) => { const t = termed.get(k); return !t || t.pass === 'kill'; }).length : 0;
-  if (mine) return { left: { n: all, ...kept, ...(all > kept.pids.length && !kept.recorded ? { recorded: kept.pids.length } : {}), cleared: Date.now(), ...(short ? { short } : {}) } }; // recorded the way an end records them — and stopped with it
-  return { left: { n: all, ...(still ? { force: true } : {}), ...(taskStop ? (() => { const sk = new Set(runStopped.map(termKey)), not = outside.filter((p) => !sk.has(termKey(p)) && same(p)).length;   /* its round's should 6: one that ended by itself is not «not stopped» */ return { ...(outsideReached ? { outside: outsideReached } : {}), ...(not ? { escaped: not } : {}) }; })() : outside.length ? { escaped: outside.length } : {}), ...(short ? { short } : {}) } };   // B-7ca1: a stop's are STOPPED (outside), a natural end's said (escaped)
+  const short = stopping ? [...killed].filter((k) => { if (spared.has(k)) return false; const t = termed.get(k); return !t || t.pass === 'kill'; }).length : 0;   // B-e212: a spared one HAD the grace, as its parent's own work
+  // B-e212: of what it left, the spared (what a process that heard the stop started), and of those the hard end met at the close
+  const sp = stopping ? [...spared].filter((k) => counted.has(k)).length : 0, spEnd = sp ? [...spared].filter((k) => counted.has(k) && killed.has(k)).length : 0;
+  const sparedRec = sp ? { spared: sp, ...(spEnd ? { sparedEnded: spEnd } : {}) } : {};
+  if (mine) return { left: { n: all, ...kept, ...(all > kept.pids.length && !kept.recorded ? { recorded: kept.pids.length } : {}), cleared: Date.now(), ...(short ? { short } : {}), ...sparedRec } }; // recorded the way an end records them — and stopped with it
+  return { left: { n: all, ...(still ? { force: true } : {}), ...(taskStop ? (() => { const sk = new Set(runStopped.map(termKey)), not = outside.filter((p) => !sk.has(termKey(p)) && same(p)).length;   /* its round's should 6: one that ended by itself is not «not stopped» */ return { ...(outsideReached ? { outside: outsideReached } : {}), ...(not ? { escaped: not } : {}) }; })() : outside.length ? { escaped: outside.length } : {}), ...(short ? { short } : {}), ...sparedRec } };   // B-7ca1: a stop's are STOPPED (outside), a natural end's said (escaped)
 }
 
 async function ended(code, signal) {
