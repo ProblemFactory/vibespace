@@ -405,33 +405,17 @@ router.patch('/api/browser/profiles/:id', async (req, res) => {
       if (!p0) return res.status(404).json({ error: `no profile ${req.params.id}`, code: 'not-found' });
       const bv = B.useBaseVerdict(p0, patch.base);
       if (!bv.ok) return res.status(STATUS[bv.code] || 409).json({ error: bv.error, code: bv.code, added: bv.added || [], removed: bv.removed || [] });
-      const rows = [];
-      for (const r of sv.rows) {
-        if (r.kind === 'session' && r.session !== undefined) {
-          const kr = typeof ctx?.keyForPickedSession === 'function' ? await ctx.keyForPickedSession(r.session) : { ok: false, code: 'no_browser_key', error: 'picked sessions cannot be resolved on this server' };
-          if (!kr || !kr.ok) return res.status(STATUS[kr && kr.code] || 409).json({ error: (kr && kr.error) || 'that conversation could not be added', code: (kr && kr.code) || 'no_browser_key', session: r.session, name: (kr && kr.name) || null, ...(kr && kr.why ? { why: kr.why } : {}) });
-          rows.push({ kind: 'session', key: kr.key }); knownKeys.push(kr.key);
-        } else if (r.kind === 'session') {
-          // a `key` row carried by a live session on ANOTHER machine is refused like a picked one (the Agent browser runs
-          // on this machine only; the picker never offers it — a request naming its key is answered the same way)
-          const rs = remoteHolderOf(r.key);
-          if (rs) return res.status(STATUS.no_browser_key).json({ error: `"${rs.name}" runs on another machine — the Agent browser runs on this machine only`, code: 'no_browser_key', why: 'remote', key: r.key, name: rs.name });
-          rows.push({ kind: 'session', key: r.key });
-        } else rows.push({ kind: 'task', id: r.id, ...(r.only === true || r.only === false ? { only: r.only } : {}) });   // lane lg-group-parents (the U5b read, BLOCKER 1): the dialog's PATCH is THIS route — «仅本组» rides
-      }
-      // lane grants-unify — «除了»: a member left out is named by its conversation (`cid:<key>`), never given a browser key
-      const except = [];
-      for (const r of sv.except || []) {
-        if (r.kind === 'session' && r.session !== undefined) {
-          const xr = typeof ctx?.exceptKeyForPicked === 'function' ? ctx.exceptKeyForPicked(r.session) : { ok: false, code: 'session-gone', error: 'picked sessions cannot be resolved on this server' };
-          if (!xr || !xr.ok) return res.status(STATUS[xr && xr.code] || 409).json({ error: (xr && xr.error) || 'that conversation could not be left out', code: (xr && xr.code) || 'session-gone', session: r.session });
-          except.push({ kind: 'session', key: xr.key }); knownKeys.push(xr.key);
-        } else if (r.kind === 'session') except.push({ kind: 'session', key: r.key });
-        else except.push({ kind: 'task', id: r.id });
-      }
-      const ex = except.length ? { except } : {};
-      // ALL AGENTS beside picked rows (lane everyone-principal): the rows ride along, kept for when All is taken away
-      patch.use = sv.mode === 'all' ? (rows.length ? { mode: 'all', who: rows, ...ex } : { mode: 'all', ...ex }) : { mode: 'only', who: rows, ...ex };
+      // 主开发 r7703: THE ONE RESOLVER (src/server/who-rows.js) — this door and src/routes/browser.js's walk the rows through ONE function,
+      // over every kind the model names (the picture tree's find: this door's own loop sent a linked VibeSpace's row to the task branch);
+      // its facts are this door's: the picked live session's key, a left-out conversation's key, a key held on another machine
+      const wr = await require('../server/who-rows.js').resolveWhoRows(sv, {
+        keyForPickedSession: typeof ctx?.keyForPickedSession === 'function' ? ctx.keyForPickedSession : null,
+        exceptKeyForPicked: typeof ctx?.exceptKeyForPicked === 'function' ? ctx.exceptKeyForPicked : null,
+        remoteHolderOf, status: STATUS,
+      });
+      if (!wr.ok) return res.status(wr.status).json(wr.body);
+      knownKeys.push(...wr.knownKeys);
+      patch.use = wr.use;
     }
     const r = k.updateProfile(req.params.id, patch, { knownKeys });
     // a narrowing's detached conversations each hear it on their next message (layer ②, zero billed turns)

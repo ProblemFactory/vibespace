@@ -1665,7 +1665,7 @@ function ephemeralDirOf(pairs, { configProfile = null } = {}) {
 /** What a WRITE may produce (the pre-list single shapes `session` / `task` are still READ — see whoMayUse). */
 const OWNER_KINDS = Object.freeze(['only', 'instance']);
 /** The closed set of row kinds of an "only these" list. */
-const WHO_KINDS = Object.freeze(['session', 'task']);
+const WHO_KINDS = Object.freeze(['session', 'task', 'peer']);   // 主开发 r7703: the model names every kind a «who may use it» row takes (row B-98ea: a linked VibeSpace, {kind:'peer', peer, of:'everyone'}) — every door resolves each through src/server/who-rows.js
 /** At most this many rows in one list (a PATCH over it is refused `too_many`). */
 const WHO_MAX = 64;
 const TASK_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;

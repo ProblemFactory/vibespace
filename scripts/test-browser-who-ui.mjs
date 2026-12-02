@@ -680,27 +680,36 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       for (const f of BIN_FILES) { const to = path.join(T2, f); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(repo, f), to); fs.chmodSync(to, fs.statSync(path.join(repo, f)).mode); }
       fs.symlinkSync(path.join(repo, 'node_modules'), path.join(T2, 'node_modules'));
 
-      // THE LANE-B FACT (the coordinator's condition): S2b and S5 run when the tree this hub runs holds lane B's two commits —
-      // src/routes/browser.js EXPORTS dialogAnswerFor / dialogTargetFor / endVerb / foreignOf as functions (src/server/browser-peer-door.js
-      // answers peer_unavailable without the four) AND its resolveUseRows passes a {kind:'peer'} row (without it the Save's tick is not
-      // written). Read here from the tree, never a flag or an env word: at the train's tip, where lane B stands, the two scenes run
+      // THE FACTS THAT LIFT THE TWO SCENES (the coordinator's condition, r7416: by a FACT read from the tree, never a flag; 主开发 r7703 (4):
+      // each fact reads the road its scene really uses):
+      //   S2b (the tick SAVED) — the who-dialog's OWN Save door (src/routes/browser-trace.js) hands its rows to the one resolver
+      //     (src/server/who-rows.js) and that resolver passes a linked VibeSpace's row whole (walked here, a row of the model's own shape);
+      //   S5 (a holder's newest commands) — lane B: src/routes/browser.js EXPORTS dialogAnswerFor / dialogTargetFor / endVerb / foreignOf
+      //     as functions (src/server/browser-peer-door.js answers peer_unavailable without the four); and it needs S2b's grant
       const ROUTES2 = path.join(T2, 'src', 'routes', 'browser.js');
+      const roadS2b = await (async () => {
+        const missing = [];
+        let text = ''; try { text = fs.readFileSync(path.join(T2, 'src', 'routes', 'browser-trace.js'), 'utf8'); } catch { text = ''; }
+        if (!text.includes('resolveWhoRows(')) missing.push('the who-dialog\'s Save door (src/routes/browser-trace.js) does not hand its rows to resolveWhoRows');
+        try {
+          const W = require(path.join(T2, 'src', 'server', 'who-rows.js')), B2 = require(path.join(T2, 'src', 'browser-profiles.js'));
+          const sv = B2.useShapeVerdict({ mode: 'only', who: [{ kind: 'peer', peer: 'pl-0a1b2c3d', of: 'everyone' }] });
+          const r = sv.ok ? await W.resolveWhoRows(sv, {}) : null;
+          if (!(r && r.ok && r.use.who[0] && r.use.who[0].kind === 'peer')) missing.push(`the one resolver does not pass a linked VibeSpace's row whole (${JSON.stringify(sv.ok ? r : sv)})`);
+        } catch (e) { missing.push(`src/server/who-rows.js does not load in the suite (${String((e && e.message) || e).slice(0, 80)})`); }
+        return { runs: !missing.length, missing };
+      })();
       const laneB = (() => {
         const missing = [];
         let r = null; try { r = require(ROUTES2); } catch (e) { missing.push(`src/routes/browser.js does not load in the suite (${String((e && e.message) || e).slice(0, 80)})`); }
         const absent = r ? ['dialogAnswerFor', 'dialogTargetFor', 'endVerb', 'foreignOf'].filter((n) => typeof r[n] !== 'function') : [];
         if (absent.length) missing.push(`src/routes/browser.js exports no ${absent.join(' / ')} as a function`);
-        let text = ''; try { text = fs.readFileSync(ROUTES2, 'utf8'); } catch { text = ''; }
-        const at = text.indexOf('async function resolveUseRows(');
-        const body = at < 0 ? '' : text.slice(at, (text.indexOf('\n}\n', at) + 1) || text.length);
-        if (!(/\.kind\s*===\s*'peer'/.test(body) && /\bkind:\s*'peer'/.test(body))) missing.push(at < 0 ? 'src/routes/browser.js has no resolveUseRows' : "resolveUseRows passes no {kind:'peer'} row");
+        if (!roadS2b.runs) missing.push('S2b\'s grant (its road, above)');
         return { runs: !missing.length, missing };
       })();
-      if (laneB.runs) console.log('  · ⑪ lane B stands in this tree (the four helpers exported, resolveUseRows passes a peer row): S2b and S5 run');
-      else {
-        skip(`⑪ S2b, the tick SAVED and read back (zh + en, 21b-*-linked-tick-saved) — it needs lane B of row B-98ea, not in this tree: ${laneB.missing.join('; ')}`);
-        skip(`⑪ S5, a holder's newest commands in «Linked VibeSpaces» (zh + en, 23-*-linked-holder-commands) — it needs lane B of row B-98ea, not in this tree: ${laneB.missing.join('; ')}`);
-      }
+      console.log(`  · ⑪ the scenes' facts: S2b ${roadS2b.runs ? 'RUNS (the dialog\'s Save door hands a linked VibeSpace\'s row to the one resolver, which passes it whole)' : 'skipped'}; S5 ${laneB.runs ? 'RUNS (lane B stands: the four helpers exported)' : 'skipped'}`);
+      if (!roadS2b.runs) skip(`⑪ S2b, the tick SAVED and read back (zh + en, 21b-*-linked-tick-saved) — its road is not in this tree: ${roadS2b.missing.join('; ')}`);
+      if (!laneB.runs) skip(`⑪ S5, a holder's newest commands in «Linked VibeSpaces» (zh + en, 23-*-linked-holder-commands) — it needs lane B of row B-98ea, not in this tree: ${laneB.missing.join('; ')}`);
 
       // ── the second hub: sign-in ON (a made-up password — the linked doors refuse a hub without one: open_instance) ──
       const SIGN_IN2 = 'who-linked-sign-in-7';
@@ -780,7 +789,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       const spare = {};
       for (const lang of ['zh', 'en']) {
         const L = LINKED[lang], w = (k, p) => tr(lang, k, p);
-        console.log(`— ⑪ ${lang}: S1 the mint, S2 the tick${laneB.runs ? ' (S2b saved, S5 the holder)' : ''}, S3 End link`);
+        console.log(`— ⑪ ${lang}: S1 the mint, S2 the tick${roadS2b.runs ? (laneB.runs ? ' (S2b saved, S5 the holder)' : ' (S2b saved)') : ''}, S3 End link`);
         await p3.load(lang, 1280, 800);
         ok(linkedVerdict(await openPanel2(`${ROW2} .bprof-who-change`)), `⑪ ${lang}: the second hub's Agent browser panel shows the row "work"`);
 
@@ -815,8 +824,8 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         ok(linkedVerdict(s2 && s2.checked && s2.shown && s2.under && s2.text === hand), `⑪ S2 ${lang}: the box is checked and the hand-over sentence stands under it ("${s2 && String(s2.text).slice(0, 70)}…")`, { s2, want: hand });
         await p3.shot(`21-${lang}-linked-tick-handover`, DLG);
 
-        if (laneB.runs) {
-          // ── S2b (lane B): the tick SAVED — ONE PATCH, the server's list holds it, the dialog opened again draws it checked ──
+        if (roadS2b.runs) {
+          // ── S2b (the dialog's own Save door): the tick SAVED — ONE PATCH, the server's list holds it, the dialog opened again draws it checked ──
           const n2 = await nAnswers();
           ok(linkedVerdict(await p3.click(`${DLG} .bwho-footer .mounts-btn-primary`)), `⑪ S2b ${lang}: «${w('Save')}» pressed`);
           await until(() => p3.ev(`!document.getElementById('browser-who-dialog')`), 8000, 80);
@@ -834,7 +843,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         await p3.ev(`document.getElementById('browser-who-dialog')?.remove()`);
 
         if (laneB.runs) {
-          // ── S5 (lane B): three asks of the linked conversation «Planner»; «Linked VibeSpaces» draws the holder's newest commands ──
+          // ── S5 (lane B; after S2b's grant): three asks of the linked conversation «Planner»; «Linked VibeSpaces» draws the holder's newest commands ──
           const asks = [];
           for (let i = 0; i < 3; i++) asks.push(await askRun(pr.link, P2));
           ok(linkedVerdict(asks.every((a) => a.status === 200 && a.ok)), `⑪ S5 ${lang}: three asks of the linked conversation «Planner» (POST /api/peer-link/ask with its link's secret: browser.run get title, on "work") answered 200`, asks);

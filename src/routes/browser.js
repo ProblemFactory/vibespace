@@ -603,38 +603,14 @@ function exceptKeyForPicked(webuiId) {
   const cid = require('../claude-lock-capture.js').addressableId(f.session);
   return { ok: true, key: `cid:${cid ? String(cid) : `webui:${f.sessionId}`}` };
 }
-async function resolveExceptRows(list) {
-  const out = [], knownKeys = [];
-  for (const r of Array.isArray(list) ? list : []) {
-    if (r.kind === 'session' && r.session !== undefined) {
-      const kr = exceptKeyForPicked(r.session);
-      if (!kr.ok) return { ok: false, status: STATUS[kr.code] || 409, body: { error: kr.error, code: kr.code, session: r.session } };
-      out.push({ kind: 'session', key: kr.key }); knownKeys.push(kr.key);
-    } else if (r.kind === 'session') out.push({ kind: 'session', key: r.key });
-    else out.push({ kind: 'task', id: r.id });
-  }
-  return { ok: true, rows: out, knownKeys };
-}
 async function resolveUseRows(use) {
   if (use === undefined || use === null) return { ok: true, use: null, knownKeys: [] };
   const B = require('../browser-profiles.js');
   const sv = B.useShapeVerdict(use);
   if (!sv.ok) return { ok: false, status: STATUS[sv.code] || 400, body: { error: sv.error, code: sv.code } };
-  const xr = await resolveExceptRows(sv.except);
-  if (!xr.ok) return xr;
-  const ex = xr.rows.length ? { except: xr.rows } : {};
-  if (sv.mode === 'all' && !sv.rows.length) return { ok: true, use: { mode: 'all', ...ex }, knownKeys: xr.knownKeys };
-  const rows = [], knownKeys = [...xr.knownKeys];
-  for (const r of sv.rows) {
-    if (r.kind === 'session' && r.session !== undefined) {
-      const kr = await keyForPickedSession(r.session);
-      if (!kr || !kr.ok) return { ok: false, status: STATUS[kr && kr.code] || 409, body: { error: (kr && kr.error) || 'that conversation could not be added', code: (kr && kr.code) || 'no_browser_key', session: r.session, name: (kr && kr.name) || null, ...(kr && kr.why ? { why: kr.why } : {}) } };
-      rows.push({ kind: 'session', key: kr.key }); knownKeys.push(kr.key);
-    } else if (r.kind === 'session') rows.push({ kind: 'session', key: r.key });
-    else if (r.kind === 'peer') rows.push({ kind: 'peer', peer: r.peer, of: r.of });   // row B-98ea (lane A's ask): a linked VibeSpace's row passes whole — useShapeVerdict and the store's own write verdict judge it
-    else rows.push({ kind: 'task', id: r.id, ...(r.only === true || r.only === false ? { only: r.only } : {}) });   // lane lg-group-parents U5b: «仅本组» rides
-  }
-  return { ok: true, use: { mode: sv.mode, who: rows, ...ex }, knownKeys };
+  // 主开发 r7703: THE ONE RESOLVER (src/server/who-rows.js) — this door and the who-dialog's (src/routes/browser-trace.js) walk the rows
+  // through ONE function, over every kind the model names; the store's own write judges each row after it
+  return require('../server/who-rows.js').resolveWhoRows(sv, { keyForPickedSession, exceptKeyForPicked, status: STATUS });
 }
 router.post('/api/browser/profiles', async (req, res) => {
   // P4: on a CREATE, `host` is the PAIRED MACHINE the browser runs on (D5
