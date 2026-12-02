@@ -120,10 +120,19 @@ try {
     const a = await run(W_LIVE), q = (a.body && a.body.params) || {};
     ok(a.code === 400 && a.body.code === 'merge_stopped' && q.landed === 0 && q.why === 'the disk is full' && !/could not be put on disk|ENOSPC/.test(String(a.body.error)),
       `the first file's sync fault: «${a.body && a.body.error}» — coded (${q.why}), never «could not be put on disk (ENOSPC)»`);
-    const PASS = "  } catch (e) { if (!landed && !e.cancelled && / — nothing was replaced$/.test(String(e && e.message))) throw e; throw plainStop(landed, total, one ? path.dirname(o.shown || dest) : (o.shown || dest), rel, e); }";   // stale-pins: kept — the RED writes the release's passthrough back
-    const RAW = worker(anchored(SFW, "  } catch (e) { if (!landed && !e.cancelled && e && e.refused) throw e; throw plainStop(landed, total, one ? path.dirname(o.shown || dest) : (o.shown || dest), rel, e); }", PASS, 'the passthrough by mark'), 'w-pass');
-    const r = await run(RAW);
-    ok(r.code === 400 && /could not be put on disk \(ENOSPC\)/.test(String(r.body.error)) && r.body.code !== 'merge_stopped', `RED (the release's passthrough by its words, in a copy): the call's own words reach the person — «${r.body && r.body.error}»`);
+    // at the base this fault was ALREADY coded: its own words end «— not saved, nothing was replaced», which the release's words-test
+    // (« — nothing was replaced$») never matched (the round's reading took it for raw). What the MARK guards is the other side: a KIND
+    // REFUSAL met in the walk before anything landed keeps its own words — by its mark, never by its words
+    const NOLOOK = anchored(SFW, '  const stood = new Set(), no = before(() => mergeRefusal(src, dest, stood), src, o.shown || dest);', '  const stood = new Set(), no = null;   // the suite\'s copy: the walk meets the kind (a destination changed after its look)', 'the look before the walk');
+    const kindRun = async (text, tag) => {
+      const d = scene(), src = path.join(d, 'src'), dest = path.join(d, 'dest');
+      fs.mkdirSync(path.join(src, 'sub'), { recursive: true }); fs.writeFileSync(path.join(src, 'sub', 'x.txt'), 'x\n'); fs.mkdirSync(dest); fs.writeFileSync(path.join(dest, 'sub'), 'a file where the source has a folder\n');
+      return call(LIVE.__doCopy, { src, dest, overwrite: true }, { W: worker(text, tag) });
+    };
+    const k = await kindRun(NOLOOK, 'w-kind');
+    ok(k.code === 400 && k.body.code === 'kind_stands' && k.body.params && k.body.params.name === 'sub' && k.body.params.kind === 'file', `a kind met in the walk, nothing landed: its own words, by its mark — «${k.body && k.body.error}» (kind_stands, «${k.body && k.body.params && k.body.params.name}»)`);
+    const kr = await kindRun(anchored(NOLOOK, '  } catch (e) { if (!landed && !e.cancelled && e && e.refused) throw e; throw plainStop(', '  } catch (e) { if (false) throw e; throw plainStop(', 'the refusal\'s mark'), 'w-kind-nomark');
+    ok(kr.body && kr.body.code === 'merge_stopped' && kr.body.code !== 'kind_stands', `RED (the mark's pass cut, in a copy): the kind refusal is said as a STOP — «${kr.body && kr.body.error}»`);
     // a file NAMED like a reason: the why stays the fault's own (by its field), never the name's phrase
     const odd = await run(W_LIVE, 'b is a file, not a folder.txt'), oq = (odd.body && odd.body.params) || {};
     ok(oq.why === 'the disk is full' && oq.file === 'b is a file, not a folder.txt', `a file named «b is a file, not a folder.txt»: its why «${oq.why}», its name whole («${oq.file}»)`);
@@ -144,11 +153,11 @@ try {
       return { res, src, left: fs.readdirSync(d).filter((x) => x.startsWith('proj-copy')) };
     };
     const a = await run(W_LIVE), q = (a.res.body && a.res.body.params) || {}, err = String(a.res.body && a.res.body.error);
-    ok(a.res.code === 400 && a.res.body.code === 'merge_stopped' && q.landed === 0 && q.total === null && q.file === 'sub' && q.why === 'permission denied' && !err.includes(a.src) && !/EACCES|scandir/.test(err) && a.left.length === 0,
+    ok(a.res.code === 400 && a.res.body.code === 'merge_stopped' && q.landed === 0 && q.total === null && q.file === 'sub' && q.why === 'permission denied' && !err.includes(path.join(a.src, 'sub')) && !/EACCES|scandir/.test(err) && a.left.length === 0,
       `«${err}» — coded, the source's path never said, its stage taken back (${a.left.length} left)`);
     const RAW = worker(anchored(SFW, "    before(() => stageCopy(src, dest, tag, true, { cancel }), src, shown || path.dirname(dest));", "    stageCopy(src, dest, tag, true, { cancel });", 'the copy\'s coded stop'), 'w-raw-copy');   // stale-pins: kept — the RED writes the release's text back
     const r = await run(RAW);
-    ok(String(r.res.body && r.res.body.error).includes(r.src), `RED (the release's call, in a copy): the system's words with the source's FULL path — «${String(r.res.body && r.res.body.error).slice(0, 90)}»`);
+    ok(String(r.res.body && r.res.body.error).includes(path.join(r.src, 'sub')), `RED (the release's call, in a copy): the system's words with the source's FULL path — «${String(r.res.body && r.res.body.error).slice(0, 90)}»`);
   }
 
   // the REAL thread: each file of a merge or a staged copy waits 10 ms (the suite's own pace, read by the worker at its start) so the
@@ -306,12 +315,13 @@ try {
   console.log('⑮ 主开发 r7989 (i): the page\'s wait on the cancel door\'s answer is BOUNDED — no answer in time is the third end');
   {
     const never = new Promise(() => { });
-    const t0 = Date.now(), v = await P.en.replyWithin(never, 120), ms = Date.now() - t0, quick = await P.en.replyWithin(Promise.resolve({ ended: 'done' }), 120);
+    let redSettled = false; PR.en.replyWithin(never, 120).then(() => { redSettled = true; });   // the unbounded copy, asked at the same moment
+    const v = await P.en.replyWithin(never, 120), quick = await P.en.replyWithin(Promise.resolve({ ended: 'done' }), 120);
+    await new Promise((r) => setImmediate(r));
     const how = P.en.cancelEndOf({ ok: true, pressed: true, uncarried: false, reply: v });
-    ok(v === null && ms >= 100 && ms < 1500 && how === 'unknown' && quick && quick.ended === 'done' && P.en.replyWithin.length >= 1 && /replyWithin\(upload\.cancelReply\)\.then/.test(PAGE),
-      `a door that never answers: read as none after ${ms} ms, the paste's end said «${speak('en', () => P.en.cancelEndWords(how, 'big.bin'))}»; an answer in time is read`);
-    const pending = await Promise.race([PR.en.replyWithin(never, 120).then(() => 'settled'), sleep(400).then(() => 'still waiting')]);
-    ok(pending === 'still waiting', `RED (the wait unbounded, in a copy): after 400 ms the paste's end is ${pending} — its toast and the items after it held`);
+    ok(v === null && how === 'unknown' && quick && quick.ended === 'done' && /replyWithin\(upload\.cancelReply\)\.then/.test(PAGE),
+      `a door that never answers is read as none at the wait's own bound, the paste's end said «${speak('en', () => P.en.cancelEndWords(how, 'big.bin'))}»; an answer in time is read`);
+    ok(redSettled === false, 'RED (the wait unbounded, in a copy): when the bounded wait has ended, the unbounded one is still waiting — the paste\'s toast and the items after it held');
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {

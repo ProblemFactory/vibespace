@@ -119,7 +119,7 @@ function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-parti
       try { fd = fs.openSync(p, 'r'); } catch (oe) { fault = oe; }   // the open its own try: only the sync's answer may read «no sync» (r4634)
       if (fd != null) { try { fs.fsyncSync(fd); } catch (se) { if (!FC.syncUnsupportedLands(se, 'a copy across devices', (l) => console.warn(`[safe-fs] ${l}`))) fault = se; } }
       if (fd != null) { try { fs.closeSync(fd); } catch (ce) { if (!fault) fault = ce; } }
-      if (fault) throw Object.assign(new Error(`${path.basename(dest)} could not be put on disk (${(fault && fault.code) || 'failed'}) — not saved, nothing was replaced`), { code: (fault && fault.code) || 'EIO' });
+      if (fault) throw Object.assign(new Error(`${path.basename(dest)} could not be put on disk (${(fault && fault.code) || 'failed'}) — not saved, nothing was replaced`), { code: (fault && fault.code) || 'EIO', path: path.join(src, path.relative(part, p)) });   // r7975 (1): the file it failed at, by its SOURCE path (a coded stop names it, never the partial)
     }
     return part;
   } catch (e) { try { fs.rmSync(part, { recursive: true, force: true }); } catch {} throw e; }
