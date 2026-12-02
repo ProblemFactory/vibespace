@@ -703,9 +703,12 @@ console.log('— ⑨ r7593: a person watches a tab hidden in its window on the X
   // front) answered by a screencast frame, and how soon after its answer does a HIDDEN tab's (the green one's) frame come — the window a
   // capture's claim on one frame stands (src/browser-windows.js CAPTURE_FRAME_MS) rests on it. Over this suite's own CDP socket to each
   // tab (an oracle beside the hub's): a screencast started, the tab quiet for 1 s (bounded 8 s), ONE capture, its frames counted 2 s.
-  const captureFrameOf = async (urlPart) => {
-    const Q = DIR ? await agentPage(DIR, urlPart) : null;
-    if (!Q) return null;
+  // r7790: the tab is found BY ITS ID where the suite holds one (the green tab's address moved in ⑧ — the first form looked it up by
+  // «/blk» and found none); a half that did not form says so by name, apart from YES and NO
+  const captureFrameOf = async (pick, what) => {
+    let port = null; try { port = DIR ? Number(fs.readFileSync(path.join(DIR, 'DevToolsActivePort'), 'utf8').split('\n')[0]) || null : null; } catch { port = null; }
+    const Q = port ? await cdpPage(port, pick) : null;
+    if (!Q) return { formed: false, why: `no tab of the agent's Chrome was found for ${what} (port ${port})` };
     const frames = []; let acks = 900000;
     Q.ws.on('message', (d) => { let m9 = null; try { m9 = JSON.parse(String(d)); } catch { return; } if (m9 && m9.method === 'Page.screencastFrame' && m9.params) { frames.push(Date.now()); try { Q.ws.send(JSON.stringify({ id: ++acks, method: 'Page.screencastFrameAck', params: { sessionId: m9.params.sessionId } })); } catch { /* closed */ } } });
     await Q.call('Page.enable');
@@ -718,14 +721,16 @@ console.log('— ⑨ r7593: a person watches a tab hidden in its window on the X
     await sleep(2000);
     const after = frames.slice(before);
     await Q.call('Page.stopScreencast'); Q.close();
-    return { quiet, answered: !!(r && r.result && typeof r.result.data === 'string'), answerMs: answeredAt - sentAt, frames: after.length, firstAfterAnswerMs: after.length ? after[0] - answeredAt : null };
+    const answered = !!(r && r.result && typeof r.result.data === 'string');
+    const m9 = { tab: String(Q.target.id || '').slice(0, 8), url: String(Q.target.url || '').replace(/^https?:\/\/[^/]+/, ''), quiet, answered, answerMs: answeredAt - sentAt, frames: after.length, firstAfterAnswerMs: after.length ? after[0] - answeredAt : null };
+    return { ...m9, formed: quiet && answered, ...(quiet ? {} : { why: 'the tab never went quiet for 1 s within 8 s' }), ...(answered ? {} : { why: 'the capture was not answered' }) };
   };
-  const visible9 = await captureFrameOf('/red');
-  const hidden9 = await captureFrameOf('/blk');
-  const yes = (m) => (m && m.frames > 0 ? 'YES' : 'NO');
+  const visible9 = await captureFrameOf((x) => String(x.url || '').includes('/red'), 'the visible red tab («/red»)');
+  const hidden9 = greenId ? await captureFrameOf((x) => String(x.id || '') === greenId, `the hidden green tab (id ${greenId.slice(0, 8)})`) : { formed: false, why: 'the suite holds no id of the green tab' };
+  const yes = (m) => (!m || !m.formed ? `NOT FORMED (${(m && m.why) || 'no reading'})` : m.frames > 0 ? 'YES' : 'NO');
   console.log(`  · ⑨ MEASURE (r7762): a capture of a VISIBLE, still tab answered by a frame: ${yes(visible9)} ${JSON.stringify(visible9)}; of a HIDDEN tab: ${yes(hidden9)} ${JSON.stringify(hidden9)} (CAPTURE_FRAME_MS ${PIC_W.CAPTURE_FRAME_MS})`);
-  ok(!!visible9 && !!hidden9 && visible9.quiet === true && hidden9.quiet === true && visible9.answered === true && hidden9.answered === true,
-    `⑨ THE MEASURE is read (r7762): a capture of a visible still tab answered by a frame — ${yes(visible9)}; of a hidden tab — ${yes(hidden9)}${hidden9 && hidden9.firstAfterAnswerMs !== null ? `, its frame ${hidden9.firstAfterAnswerMs} ms after the capture's answer (a claim stands ${PIC_W.CAPTURE_FRAME_MS} ms)` : ''}`, JSON.stringify({ visible9, hidden9 }));
+  ok(visible9.formed === true && hidden9.formed === true,
+    `⑨ THE MEASURE is read (r7762): a capture of a visible still tab answered by a frame — ${yes(visible9)}; of a hidden tab — ${yes(hidden9)}${hidden9.formed === true && hidden9.firstAfterAnswerMs != null ? `, its frame ${hidden9.firstAfterAnswerMs} ms after the capture's answer (a claim stands ${PIC_W.CAPTURE_FRAME_MS} ms)` : ''}`, JSON.stringify({ visible9, hidden9 }));
   const watchAndHold = async (V, holdMs) => {
     // r7637: the chip is WAITED FOR (the second viewer's row draws after its own hello and the replayed owners) — never a press before it stands
     const clicked = greenId ? !!(await until(() => chipOn(V, greenId), 15000, 200)) : false;
