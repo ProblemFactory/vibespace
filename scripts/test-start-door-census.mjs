@@ -89,6 +89,10 @@ const PINS = [
   ['src/server/mounts-plugins-wiring.js', "mounts.onBack = (m, how) => storageBackToJobs.tell(", 'the storage\'s ONE back signal re-judges the waiting runs'],
   ['src/mounts.js', "if (why === 'back') { try { this.onBack?.(m, 'back'); } catch { } }", 'a parked storage back by itself is the back signal'],
   ['src/mounts.js', "if (first && m.desired === 'mounted' && !m.parked) { try { this.onBack?.(m, 'answered'); } catch { } }", 'a mounted storage\'s first answer is the back signal'],
+  // the box's read of the pictures suite at a5d700780: a press refused for its storage reached the page WITHOUT the storage (the act route
+  // named only error / code / stopped / budget / version), so the page fell to the hub's English sentence with no door
+  ['src/server/jobs-wiring.js', '...(r.storage ? { storage: r.storage } : {}),', 'a press refused for its storage carries that storage through the act route'],
+  ['src/lib/jobs-panel.js', "if (r?.error && r.code === 'storage_down' && r.storage) {", 'the page words that refusal by its code and its storage, with the storage\'s door'],
 ];
 const pinned = (patch = {}) => PINS.map(([f, needle, why]) => { const t = patch[f] !== undefined ? patch[f] : fs.readFileSync(path.join(ROOT, f), 'utf8'); return { f, why, n: t.split(needle).length - 1 }; });
 const P1 = pinned();
@@ -96,6 +100,9 @@ ok(P1.every((p) => p.n === 1), `② every door asks, ONE site each: ${P1.map((p)
 const JOBS_SRC = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
 const cut = pinned({ 'src/jobs.js': anchored(JOBS_SRC, '    if (this._storageGate(job, trigger, fire) === false) return;\n', '', 'the run\'s gate') });
 ok(cut.some((p) => p.f === 'src/jobs.js' && p.n === 0), '② RED: the job\'s gate cut (a copy) is named by its pin', cut.filter((p) => p.n !== 1));
+const WIRING_SRC = fs.readFileSync(path.join(ROOT, 'src/server/jobs-wiring.js'), 'utf8');
+const dropped = pinned({ 'src/server/jobs-wiring.js': anchored(WIRING_SRC, '...(r.storage ? { storage: r.storage } : {}), ', '', 'the route\'s storage') });
+ok(dropped.some((p) => p.f === 'src/server/jobs-wiring.js' && p.n === 0), '② RED: the act route dropping the refusal\'s storage (the release\'s answer, in a copy) is named by its pin', dropped.filter((p) => p.n !== 1));
 
 // ── ③ THE ONE VERDICT ──
 console.log('③ the one verdict: askNow / ask / doorWords');
