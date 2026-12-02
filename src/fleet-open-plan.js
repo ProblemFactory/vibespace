@@ -225,6 +225,11 @@ const recordMap = ({ serviceNs, text, resourceVersion = null }) => ({ apiVersion
 function recordPausedIn(configMap) {
   try { const r = K4.recordOf(String(configMap.data[K4.RECORD_KEY])); return r.ok ? r.record.paused === true : null; } catch { return null; }
 }
+/** 主开发 r7873: the record's END (actUntil, ms) — the end of the window in which the service releases (the quiet road included);
+ *  null when none is set; undefined when the record does not read */
+function recordEndIn(configMap) {
+  try { const r = K4.recordOf(String(configMap.data[K4.RECORD_KEY])); return r.ok ? r.record.actUntil : undefined; } catch { return undefined; }
+}
 /** r7627: WHAT IS IN FLIGHT for a target, from the facts already read: released on it and still rebuilding, staged and held */
 function inFlightOf(facts, id) {
   const releasing = [], held = [];
@@ -351,7 +356,10 @@ function limitsOf({ ceiling, endDays, deadline }) {
   }
   const lines = [
     rate ? `  the ceiling: at most ${rate.n} release(s) in ${rate.minutes} minute(s) — a press over it is told «held» and asks again` : '  the ceiling: NONE — every press goes at once (--ceiling <releases>/<minutes> sets one)',
-    actUntil ? `  the end: ${new Date(actUntil).toISOString().replace(/\.\d{3}Z$/, 'Z')} (the deadline + ${endDays} day(s)) — past it the service releases nothing and logs «past the end: close me»; the right itself ends only at close` : '  the end: NONE — the service acts until you close it (--end-days <n> sets one, whole days after the deadline)',
+    actUntil ? `  the end: ${new Date(actUntil).toISOString().replace(/\.\d{3}Z$/, 'Z')} (the deadline + ${endDays} day(s)) — the window in which the service releases, the quiet road included; past it the service releases nothing and logs «past the end: close me», the rest is your hand; the right itself ends only at close` : '  the end: NONE — the service acts until you close it (--end-days <n> sets one, whole days after the deadline); the quiet road runs as long',
+    // 主开发 r7873 (the owner's own words, 2026-11-30): past the deadline a QUIET pod updates by itself, through the same release —
+    // the pod's quiet rule (unit U7); a pod never quiet is never forced, and the status names it
+    ...(MODEL.deadlineOk(deadline) ? [`  the deadline: ${deadline} — from it (or 48 hours after a pod first showed the notice, whichever is later) a pod that stays quiet by its own rule updates by itself through the same release; a pod never quiet is never forced: the status says «overdue, never quiet»`] : []),
   ];
   return { ok: true, rate, actUntil, lines };
 }
@@ -393,6 +401,6 @@ function serviceLogOf(text, { shown = LOG_SHOWN } = {}) {
 
 module.exports = { ROLE: K4.ROLE, RECORD_KEY: K4.RECORD_KEY, RECORD_MAP, CODE_MAP, SERVICE, ACCOUNT, CODE_FILES, PRESETS_KEY, FLAG_PATH, CONTAINER, OUTSIDE, identityOf,
   rowsOf, recordObjects, codeObject, listText, proofsOf, answerOf, oneRuleOf, proofVerdict, targetOf, presetsWith, targetIn,
-  agreedOf, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, openPlanLines, closePlanLines,
+  agreedOf, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, recordEndIn, openPlanLines, closePlanLines,
   targetFrom, targetKept, DAYS_MAX, REASON_FILE_MAX, TARGET_FILE_MAX, serviceLogOf, logArgv, LOG_TAIL, LOG_BYTES, LOG_SHOWN, limitsOf, END_DAYS_MAX,
   USERS_NS, SERVICE_NS, PRESETS_NAME, POLICY, KIT_READS_FIRST };

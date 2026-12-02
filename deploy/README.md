@@ -612,7 +612,13 @@ NOW» is read again and printed.
   SERVICE's LOG: one bounded read (`kubectl logs deployment/releaser -c releaser --tail=200 --limit-bytes=65536`), its lines judged
   against the service's own closed words (the last 20 printed, a count a word); a line in other words is counted, never printed.
   «still stopping»: an old pod whose stop was asked still stands (a lost node) — no new pod starts while it does; a force delete
-  is your own decision, never a command's. Read-only.
+  is your own decision, never a command's. THE WINDOW is printed by its dates: the target's deadline and the record's end.
+  A release staged and held says what its pod is told:
+  - «not asked»: no target is open;
+  - «staged and held»: asked, waiting for its person's press;
+  - «overdue, never quiet»: past the deadline and still held. After the deadline a QUIET pod updates by itself through the same
+    release (the pod's own quiet rule); a pod that is never quiet is never forced;
+  - past the end as well, the window has ended and the rest is your hand. Read-only.
 - `deploy/fleet-release/check-rights.sh` — what the service's account may do (kinds, verbs, names); each ask bounded (30 s); a
   refused ask (your rights may not impersonate that account), no answer or kubectl absent ends in one plain line. Read-only.
 The commands read every release. helm 3 (its source at v3.17.0, cmd/helm/list.go): «By default, it lists only releases that are
@@ -634,9 +640,12 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   proves nothing), the service to 1, and the target LAST (one field of the cluster presets). A failed proof takes the rule and
   its binding back by exact name and sets nothing. The target file is read by the pod's own reader first. The real server's
   way with these impersonated dry runs is your acceptance step, once, with a real token.
-  `--ceiling 5/5` lets at most 5 releases go in 5 minutes (a press over it is told «held» and asks again); `--end-days 7`: past
-  the target's deadline + 7 days the service releases nothing and logs «past the end: close me» (the right itself ends only at
-  close). Neither given: no ceiling and no end — the plan says so.
+  `--ceiling 5/5` lets at most 5 releases go in 5 minutes (a press over it is told «held» and asks again). `--end-days 7` sets
+  the end of the window: past the target's deadline + 7 days the service releases nothing, the quiet road included, and logs
+  «past the end: close me». The right itself ends only at close, and the rest is your hand. Neither given: no ceiling and no
+  end — the plan says so. The plan also prints the deadline by its date: from it (or 48 hours after a pod first showed the
+  notice, whichever is later) a pod that stays quiet updates by itself through the same release; a pod never quiet is never
+  forced.
 - `deploy/fleet-release/close.mjs [--clear] [--yes]` — the service to zero, the rule and its binding deleted by exact name,
   with `--clear` the target removed.
 - `deploy/fleet-release/hand.mjs` — the by-hand verbs, each printing its plan first: `--pause` / `--resume --id <target>`,

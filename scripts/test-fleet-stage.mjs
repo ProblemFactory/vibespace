@@ -370,7 +370,8 @@ console.log('§7 the record and the live object part (主开发 r7262): outcomes
 
 // ===================== PART R2 (主开发 r7254 / r7422): THE OPEN, THE CLOSE, THE BY-HAND VERBS =====================
 const T_ID = '2026-12-a';
-const OP = (await import(pathToFileURL(path.join(ROOT, 'src/fleet-open-plan.js')).href)).default;   // the presets key and the flag's path from the module itself (no suite names them)
+const OP = (await import(pathToFileURL(path.join(ROOT, 'src/fleet-open-plan.js')).href)).default;
+const WIRE = (await import(pathToFileURL(path.join(ROOT, 'src/pod-release-wire.js')).href)).default;   // r7873: a record row's public half, made at run time   // the presets key and the flag's path from the module itself (no suite names them)
 /** a release STAGED AND HELD for the target (the pending template carries the id, nothing rebuilt) */
 const STAGED = (user, o = {}) => { const r = REL(user, o); r.values.podUpdate = { generation: T_ID }; r.deployment.spec.paused = true; r.deployment.spec.template.metadata.annotations[TREE.builtFor] = T_ID; r.deployment.status.updatedReplicas = 0; return r; };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
@@ -407,6 +408,22 @@ console.log('§8 the open: the record, the access rule, the proofs as the servic
   ok(ce.code === 0 && /^ {2}the ceiling: at most 5 release\(s\) in 5 minute\(s\)/m.test(ce.out) && /^ {2}the end: 2027-01-07T00:00:00Z \(the deadline \+ 7 day\(s\)\)/m.test(ce.out) && JSON.stringify(crec.rate) === '{"n":5,"minutes":5}' && crec.actUntil === Date.parse('2027-01-07T00:00:00Z'), 'the ceiling and the end (the owner\'s decisions 3 and 6): printed in the plan and written into the record the service reads', ce.out.split('\n').filter((l) => /ceiling|the end/.test(l)));
   const cb = cmd(CE, 'open.mjs', [...OPEN(CE), '--ceiling', '5', '--yes']);
   ok(cb.code === 1 && /REFUSED --ceiling: <releases>\/<minutes>/.test(cb.out) && /NOTHING WRITTEN/.test(cb.out), 'a ceiling of no form is refused in the plan: nothing written', cb.out.split('\n').filter((l) => /REFUSED|NOTHING/.test(l)));
+  // r7873: THE WINDOW in the status — a held release said apart by what its pod is told
+  const isoAt = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z'), PUB = WIRE.publicOfSeed(seed(), crypto);
+  const winWorld = (deadline, endMs) => {
+    const W2 = openWorld({ 'u-ada': STAGED('ada') }), st = stateOf(W2);
+    st.standing.secrets[`fleet-users/${TREE.presetsSecret}`].data[TREE.fleetKey] = Buffer.from(JSON.stringify({ relayUrl: 'https://relay.made-up.example/', podUpdate: { id: T_ID, reason: { en: 'a made-up update' }, deadline, paused: false } })).toString('base64');
+    if (endMs !== undefined) st.standing.configmaps['rollout-system/release-record'] = OP.recordObjects({ id: T_ID, ns: 'fleet-users', rows: [{ who: 'ada', deployment: `${TREE.prefix}ada`, pub: PUB }], serviceNs: 'rollout-system', actUntil: endMs }).record.data;
+    fs.writeFileSync(path.join(W2.fake, 'state.json'), JSON.stringify(st)); return W2;
+  };
+  const ended = winWorld(isoAt(Date.now() - 9 * 86400000), Date.now() - 2 * 86400000), en = cmd(ended, 'status.mjs', ['--id', T_ID]);
+  scene('the status: overdue, the window ended', en);
+  const inWin = cmd(winWorld(isoAt(Date.now() - 2 * 86400000), Date.now() + 5 * 86400000), 'status.mjs', ['--id', T_ID]), before = cmd(winWorld(isoAt(Date.now() + 3 * 86400000)), 'status.mjs', ['--id', T_ID]), shut = cmd(openWorld({ 'u-ada': STAGED('ada') }), 'status.mjs', ['--id', T_ID]);
+  ok(/^ {2}u-ada: overdue, never quiet — the window has ended: your hand \(hand\.mjs --release\)$/m.test(en.out) && /^THE WINDOW: the deadline \S+Z — from it a quiet pod updates by itself through the same release, a pod never quiet is never forced · the end \S+Z — the service releases nothing after it, the quiet road included; the rest is your hand$/m.test(en.out) && /^ {2}u-ada: overdue, never quiet \(past the deadline/m.test(inWin.out) && /^ {2}u-ada: staged and held$/m.test(before.out) && /· the end none set/.test(before.out) && /^ {2}u-ada: staged and held — not asked \(no target open\)$/m.test(shut.out) && /^THE WINDOW: no target open — no pod is asked$/m.test(shut.out), 'r7873: the status says the window by its dates, and a held release apart by what its pod is told — «not asked», «staged and held», «overdue, never quiet», and past the end the owner\'s hand', [en, inWin, before, shut].map((r) => r.out.split('\n').filter((l) => /u-ada|WINDOW/.test(l))));
+  const NW2 = winWorld(isoAt(Date.now() - 9 * 86400000), Date.now() - 2 * 86400000);
+  fs.copyFileSync(path.join(ROOT, 'deploy/fleet-release/status.mjs'), path.join(NW2.tree, 'deploy/fleet-release/status.mjs'));
+  { const p2 = path.join(NW2.tree, 'deploy/fleet-release/status.mjs'), t2 = fs.readFileSync(p2, 'utf8'), from = '  const s = M.windowWord(M.statusOf(f, o.id, { unread: P.unreadOf, revision: P.revisionWords }), { now, ...win });'; if (t2.split(from).length !== 2) throw new Error('the window red\'s anchor is not in status.mjs once'); fs.writeFileSync(p2, t2.replace(from, '  const s = M.statusOf(f, o.id, { unread: P.unreadOf, revision: P.revisionWords });')); }
+  ok(/^ {2}u-ada: staged and held$/m.test(cmd(NW2, 'status.mjs', ['--id', T_ID]).out), 'RED: a status without the window says «staged and held» of a pod past the deadline AND the end (the law above bites)');
   // r7760 (1c): THE OPEN TAKES THE FILE THE STAGE WROTE (§1's), as written — nobody wrote it by hand
   const OS = openWorld({ 'u-ada': STAGED('ada'), 'u-bo': STAGED('bo') }), stf = path.join(A.w, 'target-2026-12-a.json'), os = cmd(OS, 'open.mjs', ['--id', T_ID, '--target-file', stf, '--yes']);
   ok(os.code === 0 && /OPEN for 2026-12-a/.test(os.out) && JSON.stringify(presetsOf(OS).podUpdate) === JSON.stringify(JSON.parse(fs.readFileSync(stf, 'utf8'))), 'r7760 (1c): the open takes the target file the STAGE wrote and sets it as written', os.out.split('\n').slice(-2));

@@ -200,5 +200,26 @@ function releasingWord(pods, now, wordsOf) {
   return `not back (${minutes(notReady.map((p) => meta(p).creationTimestamp))}${reason ? `, the kubelet says ${reason}` : ''})`;
 }
 
-module.exports = { digestOf, docsOf, objectOf, manifestObjects, storedSecretRefs, secretKeysOf, secretRefsOf, factsOf, statusOf, releasingWord,
+/** 主开发 r7873: A HELD RELEASE's WORD AGAINST THE WINDOW. «staged and held» is said apart by what the pod is told: no target open —
+ *  «not asked»; the target open and its deadline passed — «overdue, never quiet» (no press, and never quiet long enough for the
+ *  quiet road: a pod never quiet is never forced); past the window's END too — the window has ended, the rest is the owner's hand.
+ *  `open` true / false / null (unread: the word stays as it is, never a guess). → { word, loud } */
+function windowWord(s, { now, open, deadline = null, end = null }) {
+  if (!s || s.word !== 'staged and held') return s;
+  if (open === false) return { word: 'staged and held — not asked (no target open)', loud: false };
+  if (open !== true || !Number.isFinite(deadline) || now <= deadline) return s;
+  if (Number.isFinite(end) && now > end) return { word: 'overdue, never quiet — the window has ended: your hand (hand.mjs --release)', loud: true };
+  return { word: 'overdue, never quiet (past the deadline, still held: no press, and never quiet long enough for the quiet road)', loud: false };
+}
+const isoOf = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+/** the status's line of THE WINDOW — the deadline and the end by their dates */
+function windowLine({ open, deadline = null, end }) {   // no default for `end`: undefined (the record not read) is said apart from null (none set)
+  if (open === null) return 'THE WINDOW: not read (the presets were not read)';
+  if (open === false) return 'THE WINDOW: no target open — no pod is asked';
+  const d = Number.isFinite(deadline) ? isoOf(deadline) : 'not read';
+  const e = end === undefined ? 'not read (the record does not read)' : Number.isFinite(end) ? `${isoOf(end)} — the service releases nothing after it, the quiet road included; the rest is your hand` : 'none set — the service, and the quiet road, act until you close it';
+  return `THE WINDOW: the deadline ${d} — from it a quiet pod updates by itself through the same release, a pod never quiet is never forced · the end ${e}`;
+}
+
+module.exports = { digestOf, docsOf, objectOf, manifestObjects, storedSecretRefs, secretKeysOf, secretRefsOf, factsOf, statusOf, releasingWord, windowWord, windowLine,
   DEPLOYMENT_PREFIX, INSTANCE_LABEL, BUILT_FOR };
