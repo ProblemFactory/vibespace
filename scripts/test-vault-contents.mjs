@@ -26,6 +26,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
+import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const express = require(path.join(REPO, 'node_modules/express'));
@@ -33,7 +34,7 @@ const { Auth } = require(path.join(REPO, 'src/auth.js'));
 const VE = require(path.join(REPO, 'src/server/vault-engine.js'));
 const { MountManager } = require(path.join(REPO, 'src/mounts.js'));
 let pass = 0, fail = 0;
-const ok = (c, n, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? '\n    ' + String(typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 700) : '')); } };
+const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? '\n    ' + String(typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 700) : '')); } };
 const ROOT = scratch('vault-contents');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 const LOGS = [];
@@ -216,7 +217,7 @@ console.log('① ② ③ ④ ⑤ ⑥ the shipped doors');
   const red = await judge(H);
   ok(red.length === 0, 'people only (human_only ×4 doors × 3 agent forms, cross_site, 401); the list masked; the window THIS PAGE\'s (a second tab / another sign-in refused), fixed 5 min, ended by a lock and by reveal-end (only with its secret); ONE value per answer; 20 a minute; the account key + the mount config through the window; the audit without a value', red);
   const audit = fs.readFileSync(path.join(H.dataDir, VE.AUDIT_FILE), 'utf8');
-  ok(/"event":"vault-reveal-window"/.test(audit) && /"event":"vault-reveal-refused".*"code":"wrong_password"/.test(audit) && /"event":"vault-reveal-paced"/.test(audit), 'the audit also says: the window opened, the refused password, the pace');
+  ok(gateOf(/"event":"vault-reveal-window"/.test(audit)) && gateOf(/"event":"vault-reveal-refused".*"code":"wrong_password"/.test(audit)) && verdictOf(/"event":"vault-reveal-paced"/.test(audit)), 'the audit also says: the window opened, the refused password, the pace');
   console.log('⑤b the sensitive export');
   const EXP = (body, headers) => H.hit('/api/config/export', { headers: headers || H.page(), body: { sections: ['settings'], passphrase: 'abcd', ...body } });
   const plain = await EXP({});
@@ -228,13 +229,13 @@ console.log('① ② ③ ④ ⑤ ⑥ the shipped doors');
   const agentExp = await EXP({ includeSensitive: ['accounts'], secondPassword: PW }, { ...H.page(), authorization: 'Bearer ' + H.SESSION_TOKEN });
   ok(agentExp.status === 403 && agentExp.json.code === 'human_only', 'an agent token ⇒ 403 human_only (even with the right second password)', agentExp.json);
   const rightPw = await EXP({ includeSensitive: ['accounts'], secondPassword: PW });
-  ok(rightPw.status === 200 && rightPw.json.sensitive && JSON.stringify(rightPw.json.sensitive.manifest) === '["accounts"]' && !rightPw.raw.includes(PW), 'the right second password ⇒ the export, its shape unchanged (the manifest + the passphrase cipher)', Object.keys(rightPw.json));
-  ok(/"event":"vault-export-sensitive"/.test(fs.readFileSync(path.join(H.dataDir, VE.AUDIT_FILE), 'utf8')), 'audited vault-export-sensitive (who / ip — never a password)');
+  ok(rightPw.status === 200 && gateOf(rightPw.json.sensitive) && JSON.stringify(rightPw.json.sensitive.manifest) === '["accounts"]' && !rightPw.raw.includes(PW), 'the right second password ⇒ the export, its shape unchanged (the manifest + the passphrase cipher)', Object.keys(rightPw.json));
+  ok(verdictOf(/"event":"vault-export-sensitive"/.test(fs.readFileSync(path.join(H.dataDir, VE.AUDIT_FILE), 'utf8'))), 'audited vault-export-sensitive (who / ip — never a password)');
   await H.hit('/api/vault/lock');
   const lockedExp = await EXP({ includeSensitive: ['accounts'], secondPassword: PW });
   ok(lockedExp.status === 423 && lockedExp.json.code === 'vault_locked', 'a LOCKED vault ⇒ 423 vault_locked', lockedExp.json);
   const info = await H.hit('/api/config/export-info', { method: 'GET' });
-  ok(info.json.sensitive && info.json.sensitive.secondPassword === true, 'export-info tells the dialog to ask for the second password', info.json.sensitive);
+  ok(gateOf(info.json.sensitive) && info.json.sensitive.secondPassword === true, 'export-info tells the dialog to ask for the second password', info.json.sensitive);
   H.close();
 }
 
@@ -243,7 +244,7 @@ console.log('⑦ a hub with NO sign-in');
   const H = await hub('nosignin', { signIn: false });
   const owner = H.page('');
   const rs = await H.hit('/api/vault/reveal-session', { headers: owner, body: { password: PW } });
-  ok(rs.status === 200 && /^[0-9a-f]{32}$/.test(String(rs.json.page)), 'the owner\'s page opens its window (its page secret in the answer)', rs.json);
+  ok(rs.status === 200 && verdictOf(/^[0-9a-f]{32}$/.test(String(rs.json.page))), 'the owner\'s page opens its window (its page secret in the answer)', rs.json);
   const proc = { 'sec-fetch-site': 'same-origin' };   // a headerless local process forging the page's one header
   const p1 = await H.hit('/api/vault/reveal', { headers: proc, body: { id: ID('a') } });
   const p2 = await H.hit('/api/vault/reveal', { headers: proc, body: { id: ID('a'), page: crypto.randomBytes(16).toString('hex') } });
@@ -279,7 +280,7 @@ console.log('⑧ MUTANTS — each RED');
     const H = await hub('m-' + name.replace(/\W+/g, '-'), m);
     const red = await judge(H);
     H.close();
-    ok(applied && red.length > 0, `RED: ${name} (${applied ? red[0] || 'NOT CAUGHT' : 'the mutant did not apply'})`);
+    ok(gateOf(applied) && red.length > 0, `RED: ${name} (${applied ? red[0] || 'NOT CAUGHT' : 'the mutant did not apply'})`);
   }
 }
 
@@ -291,15 +292,15 @@ console.log('⑳ THE OWNER\'S DOWNLOAD (lane lg-vault-file, B-0830): a FILE is n
   const VCm = require(path.join(REPO, 'src/server/vault-contents.js'));
   const c = VCm.create({ vault: v, sources: { secrets: () => VCm.secretSource({ vault: v }) } });
   const BYTES = Buffer.concat([Buffer.from([0, 255, 0]), crypto.randomBytes(300)]);
-  ok((await v.filePut('keyfile:0a1b2c3d4e', BYTES, { filename: 'licence.lic', prov: 'uploaded', label: 'Licence' })).ok && (await v.agentFilePut('agent:conv-1/deploy-key', BYTES, { filename: 'id_ed25519', actor: 'Lane X' })).ok, 'two files: the owner\'s and an agent\'s');
+  ok(gateOf((await v.filePut('keyfile:0a1b2c3d4e', BYTES, { filename: 'licence.lic', prov: 'uploaded', label: 'Licence' })).ok) && verdictOf((await v.agentFilePut('agent:conv-1/deploy-key', BYTES, { filename: 'id_ed25519', actor: 'Lane X' })).ok), 'two files: the owner\'s and an agent\'s');
   const id = 'secrets:keyfile:0a1b2c3d4e#file';
   const before = await c.reveal('owner', null, id);
   ok(!before.ok && before.code === 'reveal_needs_password' && !('bytes' in before), 'without the window ⇒ reveal_needs_password, no byte');
   const w = await c.startReveal('owner', PW);
   const got = await c.reveal('owner', w.page, id);   // the U1a cure: a file's download answers a promise (read off the main loop)
-  ok(got.ok && typeof got.bytes === 'string' && Buffer.from(got.bytes, 'base64').equals(BYTES) && got.file.name === 'licence.lic' && !('value' in got), 'inside the window ⇒ { file: {name, size, kind}, bytes (base64) } — the file whole, ONCE; never `value`', { code: got.code });
+  ok(gateOf(got.ok) && typeof got.bytes === 'string' && gateOf(Buffer.from(got.bytes, 'base64').equals(BYTES)) && got.file.name === 'licence.lic' && !('value' in got), 'inside the window ⇒ { file: {name, size, kind}, bytes (base64) } — the file whole, ONCE; never `value`', { code: got.code });
   const ag = await c.reveal('owner', w.page, 'secrets:agent:conv-1/deploy-key#secret');
-  ok(ag.ok && Buffer.from(ag.bytes, 'base64').equals(BYTES) && ag.file.name === 'id_ed25519', 'an agent\'s file downloads the same way (the owner\'s door — an agent never reads it back)');
+  ok(gateOf(ag.ok) && gateOf(Buffer.from(ag.bytes, 'base64').equals(BYTES)) && ag.file.name === 'id_ed25519', 'an agent\'s file downloads the same way (the owner\'s door — an agent never reads it back)');
   const audit = fs.readFileSync(path.join(d, VE.AUDIT_FILE), 'utf8');
   ok((audit.match(/"event":"vault-download"/g) || []).length === 2 && !audit.includes(BYTES.toString('base64').slice(0, 24)), 'each download is ONE audit line (vault-download: who, the entry, the size) — no byte');
   v.lock('door');
@@ -327,34 +328,34 @@ console.log('㉑ THE RUN FIT ON THE FILE ROW (主开发 r4378 (a)(b), B-0830 U1b
     const runLineOf = (row) => { const x = FR.fileExtras(row); return (x.box && x.box.children.find((c) => c.className === 'vw-file-run')) || null; };
     const big = rowOf(max + 4096, 470), small = rowOf(max, 400), noLines = rowOf(max + 1, null);
     const m = runLineOf(big), m0 = runLineOf(small), m2 = runLineOf(noLines);
-    ok(big.file.forRun && big.file.forRun.fits === false && small.file.forRun.fits === true, `the hub's facts say it (forRun: ${max + 4096} B does not fit, ${max} B fits)`, [big.file.forRun, small.file.forRun]);
-    ok(m && m.dataset.state === 'too-large-for-a-run' && /^Too large for a run \(470 lines, 28 KB\)/.test(m.textContent) && /up to 24 KB in all/.test(m.textContent) && /you can download it/.test(m.textContent) && /an agent can still ask you for it/.test(m.textContent),
+    ok(gateOf(big.file.forRun) && big.file.forRun.fits === false && small.file.forRun.fits === true, `the hub's facts say it (forRun: ${max + 4096} B does not fit, ${max} B fits)`, [big.file.forRun, small.file.forRun]);
+    ok(gateOf(m) && m.dataset.state === 'too-large-for-a-run' && gateOf(/^Too large for a run \(470 lines, 28 KB\)/.test(m.textContent)) && gateOf(/up to 24 KB in all/.test(m.textContent)) && gateOf(/you can download it/.test(m.textContent)) && verdictOf(/an agent can still ask you for it/.test(m.textContent)),
       'a file past the figure: its ROW says it at once — its lines, its size, the figure, and what still works (download; an agent\'s ask)', m && m.textContent);
     ok(m0 === null, 'CONTROL: a file AT the figure fits — its row says nothing of it (the mark follows the hub\'s fact, not the kind)', m0 && m0.textContent);
-    ok(m2 && /^Too large for a run \(24 KB\)/.test(m2.textContent), 'a file whose lines are not known says its size alone', m2 && m2.textContent);
+    ok(gateOf(m2) && verdictOf(/^Too large for a run \(24 KB\)/.test(m2.textContent)), 'a file whose lines are not known says its size alone', m2 && m2.textContent);
     const doors = FR.fileExtras(big).doors;
-    ok(doors.length === 1 && doors[0].disabled === false && /Download/.test(doors[0].textContent), 'a plain MARK: the row\'s Download stays a live door — nothing is greyed by it (r1423)', doors.map((d) => [d.textContent, d.disabled]));
+    ok(doors.length === 1 && doors[0].disabled === false && verdictOf(/Download/.test(doors[0].textContent)), 'a plain MARK: the row\'s Download stays a live door — nothing is greyed by it (r1423)', doors.map((d) => [d.textContent, d.disabled]));
     // 主开发 r5885: an entry stored BEFORE U3a (a key or PEM file with no facts) says why it shows none and how they come; one stored
     // since carries its facts or «not derivable» and says nothing of it (an unlock derives nothing)
     const oldRow = { id: 'secrets/keyfile:0c0c0c0c0c/file', store: 'secrets', entry: 'keyfile:0c0c0c0c0c', file: { name: 'id_rsa', size: 400, kind: 'ssh-key', encrypted: false, lines: 10, forRun: { fits: true, size: 400, lines: 10, max: 24576 } } };
     const oldOf = (row) => { const b = FR.fileExtras(row).box; return (b && b.children.find((c) => /vw-file-old/.test(String(c.className || '')))) || null; };
     const o1 = oldOf(oldRow), o2 = oldOf({ ...oldRow, file: { ...oldRow.file, derived: { derivable: false } } }), o3 = oldOf({ ...oldRow, file: { ...oldRow.file, kind: 'generic' } });
-    ok(o1 && /Stored before the vault read a key's public facts — they show once it is stored again/.test(o1.textContent) && !o2 && !o3,
+    ok(gateOf(o1) && gateOf(/Stored before the vault read a key's public facts — they show once it is stored again/.test(o1.textContent)) && !o2 && !o3,
       'r5885: an OLD key entry (no public facts) says why it shows none and that they come at its next store; one stored since (facts or «not derivable») and a plain file say nothing of it', { o1: o1 && o1.textContent, o2: !!o2, o3: !!o3 });
     // r6082 (b): the convert-it-yourself recipe only for a file KNOWN not to be OpenSSH — an encrypted key stored before slice (a) (no
     // facts) keeps the hint it has; one read «not derivable» gets the recipe
     const recipeOf = (row) => { const b = FR.fileExtras(row).box; return !!(b && b.children.find((c) => /vw-file-recipe/.test(String(c.className || '')))); };
     const encOld = { ...oldRow, file: { ...oldRow.file, encrypted: true } }, encPem = { ...encOld, file: { ...encOld.file, kind: 'pem', derived: { derivable: false } } };
-    ok(!recipeOf(encOld) && recipeOf(encPem), 'r6082 (b): an encrypted key stored BEFORE slice (a) shows no convert recipe (it may be OpenSSH); one KNOWN not to be OpenSSH does', { old: recipeOf(encOld), pem: recipeOf(encPem) });
+    ok(!recipeOf(encOld) && verdictOf(recipeOf(encPem)), 'r6082 (b): an encrypted key stored BEFORE slice (a) shows no convert recipe (it may be OpenSSH); one KNOWN not to be OpenSSH does', { old: recipeOf(encOld), pem: recipeOf(encPem) });
   } finally {
     for (const [k, v] of Object.entries(had)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
   }
   const FRS = fs.readFileSync(path.join(REPO, 'src/lib/vault-file-row.js'), 'utf8');
-  ok(/onPick: \(p\) => \{ picked = p; sayRunFit\(p\);/.test(FRS) && /const over = !!p && p\.size > RUN_FILE_BYTES_MAX;/.test(FRS) && /body\.append\(help, field\(t\('File'\), pick\.el\), runNote, /.test(FRS),
+  ok(gateOf(/onPick: \(p\) => \{ picked = p; sayRunFit\(p\);/.test(FRS)) && gateOf(/const over = !!p && p\.size > RUN_FILE_BYTES_MAX;/.test(FRS)) && verdictOf(/body\.append\(help, field\(t\('File'\), pick\.el\), runNote, /.test(FRS)),
     'the upload door says it at the PICK (sayRunFit on every pick and clear, the note under the file box) — the save stays a save');
   const ZH = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), JA = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
   const words = ['Too large for a run ({lines} lines, {size})', 'Too large for a run ({size})', 'Larger than a run can carry ({max} in all)'];
-  ok(words.every((w) => ZH.includes(JSON.stringify(w).slice(0, -1)) && JA.includes(JSON.stringify(w).slice(0, -1))), 'its words in zh and ja beside the English (the row\'s two forms and the door\'s note)');
+  ok(verdictOf(words.every((w) => ZH.includes(JSON.stringify(w).slice(0, -1)) && JA.includes(JSON.stringify(w).slice(0, -1)))), 'its words in zh and ja beside the English (the row\'s two forms and the door\'s note)');
 }
 
 console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an octet-stream SAVE through a download link, a name with markup is drawn as text, a read error clears the pick — each with its red copy');
@@ -397,7 +398,7 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
     const pressDownload = async (M) => { made.length = 0; html.length = 0; clicks.length = 0; blobs.length = 0; toasts.length = 0; await M.downloadFile(row, null); const b = blobs[0]; const text = made.map((e) => e.textContent).join('\n') + toasts.join('\n'); return { type: b && b.type, size: b && b.size, click: clicks[0] || null, html: html.length, toasts: toasts.slice(), bytesShown: text.includes(BYTES.toString().slice(30, 50)) || text.includes(BYTES.toString('base64').slice(10, 40)) }; };
     const REAL = await rowOf(SRC);
     const d0 = await pressDownload(REAL);
-    ok(d0.type === 'application/octet-stream' && d0.size === BYTES.length && d0.click && d0.click.tag === 'A' && d0.click.download === MARK && /^blob:/.test(d0.click.href) && !d0.bytesShown,
+    ok(d0.type === 'application/octet-stream' && d0.size === BYTES.length && gateOf(d0.click) && d0.click.tag === 'A' && d0.click.download === MARK && gateOf(/^blob:/.test(d0.click.href)) && !d0.bytesShown,
       '(b) Download SAVES the bytes: a Blob of type application/octet-stream behind a link WITH the download attribute (the file\'s name), pressed once — no byte in any element\'s text or toast', d0);
     const asHtml = await pressDownload(await rowOf(cut(SRC, "new Blob([bytes], { type: 'application/octet-stream' })", "new Blob([bytes], { type: 'text/html' })", 'the file\'s own type')));
     ok(asHtml.type !== 'application/octet-stream', `red control: «the Blob typed text/html» is RED (type ${asHtml.type})`, asHtml);
@@ -406,9 +407,9 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
     // (c) a name with markup lands as TEXT on the row (and in the download's link and toast above); red: a copy that draws it as HTML
     const drawRow = (M) => { made.length = 0; html.length = 0; const x = M.fileExtras(row); const name = x.box && x.box.children.find((c) => c.className === 'vw-file-name'); return { text: name && name.textContent, html: html.slice() }; };
     const r0 = drawRow(REAL);
-    ok(r0.text === MARK && r0.html.length === 0 && d0.html === 0 && d0.toasts.join(' ').includes(MARK), '(c) a file name holding markup is drawn as TEXT on its row, in the download link and its toast — nothing is written as HTML', r0);
+    ok(r0.text === MARK && r0.html.length === 0 && d0.html === 0 && verdictOf(d0.toasts.join(' ').includes(MARK)), '(c) a file name holding markup is drawn as TEXT on its row, in the download link and its toast — nothing is written as HTML', r0);
     const asMarkup = drawRow(await rowOf(cut(SRC, "box.append(mk('span', 'vw-file-name', f.name), ", "box.append(Object.assign(mk('span', 'vw-file-name'), { innerHTML: f.name }), ", 'the name drawn as HTML')));
-    ok(asMarkup.html.includes(MARK), 'red control: «the name drawn as HTML» is RED (the markup reached innerHTML)', asMarkup);
+    ok(verdictOf(asMarkup.html.includes(MARK)), 'red control: «the name drawn as HTML» is RED (the markup reached innerHTML)', asMarkup);
     // (d) a READ ERROR of the picked file clears the pick and its label (as the too-large branch does); red: the old branch
     const readError = async (M) => {
       globalThis.FileReader = class { readAsArrayBuffer() { setTimeout(() => this.onerror && this.onerror(new Error('a read error')), 0); } };
@@ -419,7 +420,7 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
       return { lastPick: picks.length ? picks[picks.length - 1] : 'none', label: label.textContent, err: errs.filter(Boolean).pop() || null };
     };
     const e0 = await readError(REAL);
-    ok(e0.lastPick === null && e0.label === 'or drop it here' && /could not be read/.test(e0.err || ''), '(d) a read error clears the pick (onPick(null)) and its label, and says it — no old file is left to save', e0);
+    ok(e0.lastPick === null && e0.label === 'or drop it here' && verdictOf(/could not be read/.test(e0.err || '')), '(d) a read error clears the pick (onPick(null)) and its label, and says it — no old file is left to save', e0);
     const e1 = await readError(await rowOf(cut(SRC, "rd.onerror = () => { onPick(null); label.textContent = t('or drop it here'); onError(t('That file could not be read')); };", "rd.onerror = () => onError(t('That file could not be read'));", 'the old read-error branch')));
     ok(e1.lastPick !== null || e1.label !== 'or drop it here', 'red control: «the old read-error branch» keeps the old pick\'s label (a save would send the earlier file)', e1);
     // 主开发 r5048 — «Replace file…»: the OWNER's file row carries the door; its dialog passes the entry's name as TEXT (the shell draws its
@@ -445,14 +446,14 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
       return { door: !!rp, noDoor, title: opts && opts.title, html: html.slice(), help: help && help.textContent, post: posts[0] || null, nb: NB };
     };
     const rl = await replaceLeg(REAL);
-    ok(rl.door && rl.noDoor === 1 && rl.title === `Replace «${MARK}»` && rl.html.length === 0
+    ok(gateOf(rl.door) && rl.noDoor === 1 && rl.title === `Replace «${MARK}»` && rl.html.length === 0
       && rl.help === 'Runs and agents that may use this file get the new file from their next run on; its name, its description and who may use it stay as they are.'
-      && rl.post && rl.post.u === '/api/vault/files/0a0b0c0d0e/replace' && rl.post.body.filename === 'chain-2027.pem' && rl.post.body.size === rl.nb.length && Buffer.from(rl.post.body.bytes, 'base64').equals(rl.nb),
+      && gateOf(rl.post) && rl.post.u === '/api/vault/files/0a0b0c0d0e/replace' && rl.post.body.filename === 'chain-2027.pem' && rl.post.body.size === rl.nb.length && verdictOf(Buffer.from(rl.post.body.bytes, 'base64').equals(rl.nb)),
       '«Replace file…» (r5048): on the OWNER\'s file row only; its dialog takes the name with markup as TEXT (no HTML written), says the one sentence, and posts the picked file to the entry\'s own replace route', { door: rl.door, noDoor: rl.noDoor, title: rl.title, html: rl.html, post: rl.post && rl.post.u });
     const rlHtml = await replaceLeg(await rowOf(cut(SRC, "  if (raised) return null;\n  const err = mk('div', 'vault-secret-error'); err.setAttribute('role', 'status');\n  const runNote = mk('div', 'vault-file-run-note'); runNote.setAttribute('role', 'status'); runNote.hidden = true;\n  const sayFit",
       "  if (raised) return null;\n  dialog.innerHTML = name;\n  const err = mk('div', 'vault-secret-error'); err.setAttribute('role', 'status');\n  const runNote = mk('div', 'vault-file-run-note'); runNote.setAttribute('role', 'status'); runNote.hidden = true;\n  const sayFit", 'the replace dialog writing the name as HTML')));
-    ok(rlHtml.html.includes(MARK), 'red control: «the replace dialog writes the name as HTML» is RED', rlHtml.html);
-    ok(/h3\.textContent = title;/.test(fs.readFileSync(path.join(REPO, 'src/lib/utils.js'), 'utf8')), 'the shell draws a dialog\'s title as TEXT (utils buildShell: h3.textContent = title) — the name the replace dialog hands it is never HTML');
+    ok(verdictOf(rlHtml.html.includes(MARK)), 'red control: «the replace dialog writes the name as HTML» is RED', rlHtml.html);
+    ok(verdictOf(/h3\.textContent = title;/.test(fs.readFileSync(path.join(REPO, 'src/lib/utils.js'), 'utf8'))), 'the shell draws a dialog\'s title as TEXT (utils buildShell: h3.textContent = title) — the name the replace dialog hands it is never HTML');
     // U1c (主开发 r4774 B): «Remove them…» — 验证是你 FIRST when the page has no window, then a confirm that lists sizes and dates
     // ONLY and says once that it cannot be undone, then ONE POST with the page's window; nothing is sent when either is refused
     {
@@ -464,9 +465,9 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
       globalThis.__vfr.askPw = async () => { seen.askPw++; return true; };
       const r1 = await REAL.removeKeptFiles(kept, { refresh: () => seen.refreshed++ });
       const items = (seen.confirm && seen.confirm.items) || [];
-      ok(r1 === true && items.length === 2 && items.every((x) => /bytes|KB/.test(x) && /at 17/.test(x)) && /cannot be undone/.test((seen.confirm && seen.confirm.message) || '') && seen.posts.length === 1 && seen.posts[0].u === '/api/vault/files/kept/remove' && seen.posts[0].o.headers['X-Vault-Page'] === 'pg' && seen.refreshed === 1,
+      ok(r1 === true && items.length === 2 && gateOf(items.every((x) => /bytes|KB/.test(x) && /at 17/.test(x))) && gateOf(/cannot be undone/.test((seen.confirm && seen.confirm.message) || '')) && seen.posts.length === 1 && seen.posts[0].u === '/api/vault/files/kept/remove' && seen.posts[0].o.headers['X-Vault-Page'] === 'pg' && seen.refreshed === 1,
         'U1c: then a confirm that lists each file\'s size and date ONLY and says once that removal cannot be undone; ONE POST with the page\'s window; the window refreshed', { items, message: seen.confirm && seen.confirm.message, posts: seen.posts.map((p) => p.u) });
-      ok(REAL.keptLineWords(2).startsWith('2 sealed files are kept') && /Put the right vault record back to open them, or remove them\.$/.test(REAL.keptLineWords(2)) && /open it, or remove it\.$/.test(REAL.keptLineWords(1)),
+      ok(gateOf(REAL.keptLineWords(2).startsWith('2 sealed files are kept')) && gateOf(/Put the right vault record back to open them, or remove them\.$/.test(REAL.keptLineWords(2))) && verdictOf(/open it, or remove it\.$/.test(REAL.keptLineWords(1))),
         'U1c: the line names the gentler road FIRST — «Put the right vault record back to open them, or remove them»', REAL.keptLineWords(2));
       // 主开发 r5497 (6): the busy guard — two presses before the first resolves: the second is ignored at once, ONE POST
       let release = null; const held = new Promise((res) => { release = res; });
@@ -482,7 +483,7 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
       globalThis.__vfr = { toast: () => {}, leftMs: () => 1000, askPw: async () => true, confirm: async (o) => { seenItems = o.items; return false; }, headers: () => ({}), fetch: async () => ({ ok: true }) };
       await REAL.removeKeptFiles(many, {});
       const listRule = (fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8').match(/^\.dialog-list \{[^}]*\}/m) || [''])[0];
-      ok(Array.isArray(seenItems) && seenItems.length === 300 && !seenItems.some((x) => /more/i.test(x)) && /max-height:\s*[^;]+;/.test(listRule) && /overflow-y:\s*auto/.test(listRule),
+      ok(gateOf(Array.isArray(seenItems)) && seenItems.length === 300 && !seenItems.some((x) => /more/i.test(x)) && gateOf(/max-height:\s*[^;]+;/.test(listRule)) && verdictOf(/overflow-y:\s*auto/.test(listRule)),
         'U1c follow (r5497 (5)): a long kept list — all 300 files are rows of the confirm (no «show more»), and the confirm\'s list scrolls inside the dialog (.dialog-list: max-height, overflow-y auto)', JSON.stringify({ n: seenItems && seenItems.length, listRule }));
     }
     // B-0830 U3a (b), 主开发 r6120: «Decrypt and store…» says ONLY what is durable and true — the STANDING holders by name (the hub's
@@ -493,9 +494,9 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
     const W0 = REAL.whoMayUseWords({ ok: true, standing: [], sig: '', open: false });
     const WU = REAL.whoMayUseWords({ ok: true, unknown: true, standing: [], sig: 'unknown' }), WN = REAL.whoMayUseWords(null);
     const W40 = REAL.whoMayUseWords({ ok: true, standing: Array.from({ length: 40 }, (_, k) => ({ key: `conversation:c${k}`, kind: 'conversation', name: `Lane ${k}` })), sig: 'y', open: false });
-    ok(W2.length === 3 && W2[0] === '3 may use it with no passphrase after this — its standing grants: Deploy helper, Ops crew, every agent' && /Usable by agent runs/.test(W2[1]) && W2[2] === ENDS
-      && W0.length === 2 && W0[0] === 'No standing grant names it.' && W0[1] === ENDS && WU.length === 1 && /cannot tell you who/.test(WU[0]) && WN.length === 1 && /cannot tell you who/.test(WN[0])
-      && /^40 may use it/.test(W40[0]) && W40[0].includes('Lane 0, ') && W40[0].includes('Lane 39'),
+    ok(W2.length === 3 && W2[0] === '3 may use it with no passphrase after this — its standing grants: Deploy helper, Ops crew, every agent' && gateOf(/Usable by agent runs/.test(W2[1])) && W2[2] === ENDS
+      && W0.length === 2 && W0[0] === 'No standing grant names it.' && W0[1] === ENDS && WU.length === 1 && gateOf(/cannot tell you who/.test(WU[0])) && WN.length === 1 && gateOf(/cannot tell you who/.test(WN[0]))
+      && gateOf(/^40 may use it/.test(W40[0])) && gateOf(W40[0].includes('Lane 0, ')) && verdictOf(W40[0].includes('Lane 39')),
       'r6120: the dialog names the STANDING holders (every agent said as itself) and the run switch when on, or says «No standing grant names it.»; ONE sentence that approvals for a few hours or one command END NOW; grants the vault cannot read ⇒ «cannot tell», never «Nobody»; a list of 40 said whole (no cut)', { W2, W0, WU, WN, w40: W40[0].length });
     const WSRC = fs.readFileSync(path.join(REPO, 'src/lib/vault-file-words.js'), 'utf8');   // B-0830 U3b: the words' own module (the row's dialog and the agent's card read it)
     const WFN = WSRC.slice(WSRC.indexOf('function whoMayUseWords('), WSRC.indexOf('function fileRefusalWords('));
@@ -523,8 +524,8 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
       return { holdersRead: (calls[0] || {}).u || null, drawn1, drawn2, err2, sigs: calls.slice(1).map((c) => (c.body ? c.body.sig : null)), closed: !!els.closed, emptied: pass.value === '' };
     };
     const D = await dialogRun(REAL);
-    ok(D.holdersRead === '/api/vault/files/0a0b0c0d0e/holders' && /^1 may use it/.test(D.drawn1[0]) && D.drawn1[1] === ENDS && D.sigs[0] === 'conversation:c1'
-      && /^2 may use it/.test(D.drawn2[0]) && D.drawn2[0].includes('Ops crew') && /changed while this dialog was open/.test(D.err2) && D.sigs[1] === 'conversation:c1|group:g1' && D.closed && D.emptied,
+    ok(D.holdersRead === '/api/vault/files/0a0b0c0d0e/holders' && gateOf(/^1 may use it/.test(D.drawn1[0])) && D.drawn1[1] === ENDS && D.sigs[0] === 'conversation:c1'
+      && gateOf(/^2 may use it/.test(D.drawn2[0])) && gateOf(D.drawn2[0].includes('Ops crew')) && gateOf(/changed while this dialog was open/.test(D.err2)) && D.sigs[1] === 'conversation:c1|group:g1' && gateOf(D.closed) && verdictOf(D.emptied),
       'r6120: the dialog reads the standing list at its open; the press carries the list it showed; «changed in between» ⇒ nothing stored, the new list drawn once and said so — the next press carries THAT list (stored, closed)', D);
     const DR1 = await dialogRun(await rowOf(cut(SRC, 'JSON.stringify({ id, passphrase: p, sig })', 'JSON.stringify({ id, passphrase: p })', 'the press without the list it showed')));
     ok(DR1.sigs[0] == null, 'red control: a press that does not carry the list it showed — the hub cannot tell the list changed', DR1.sigs);
@@ -536,7 +537,7 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
   }
   // (a) the Download door's words say the reveal's own rule; (e) a file's row says its kind once (the window's kind word is not added)
   const FRS = fs.readFileSync(path.join(REPO, 'src/lib/vault-file-row.js'), 'utf8'), VWS = fs.readFileSync(path.join(REPO, 'src/lib/vault-window.js'), 'utf8');
-  ok(FRS.includes("asks for the second password unless this page verified it in the last 5 minutes") && /if \(!row\.file\) meta\.push\(kindWord\(row\.kind\)\);/.test(VWS),
+  ok(gateOf(FRS.includes("asks for the second password unless this page verified it in the last 5 minutes")) && verdictOf(/if \(!row\.file\) meta\.push\(kindWord\(row\.kind\)\);/.test(VWS)),
     '(a) the Download door says it asks for the second password unless this page verified it in the last 5 minutes; (e) a file row\'s kind is said once, on its file line');
 }
 
@@ -551,13 +552,13 @@ console.log('㉓ THE KEPT FILES\' DOOR (lane lg-vault-file, B-0830 U1c, 主开�
   const VCm = require(path.join(REPO, 'src/server/vault-contents.js'));
   const c = VCm.create({ vault: v, sources: { secrets: () => VCm.secretSource({ vault: v }) } });
   const l = c.list();
-  ok(l.kept && l.kept.count === 1 && l.kept.files.length === 1 && l.kept.files[0].size === 40 && l.kept.files[0].at > 0 && !JSON.stringify(l).includes('00000000c1'),
+  ok(gateOf(l.kept) && l.kept.count === 1 && l.kept.files.length === 1 && l.kept.files[0].size === 40 && l.kept.files[0].at > 0 && !JSON.stringify(l).includes('00000000c1'),
     'the contents list carries the kept files\' line — the count, the size, the date; never the id', l.kept);
   const no = await c.removeKept('owner', null);
-  ok(!no.ok && no.code === 'reveal_needs_password' && fs.existsSync(planted), 'the removal WITHOUT the window (验证是你) ⇒ reveal_needs_password — the file stays', no);
+  ok(!no.ok && no.code === 'reveal_needs_password' && verdictOf(fs.existsSync(planted)), 'the removal WITHOUT the window (验证是你) ⇒ reveal_needs_password — the file stays', no);
   const w = await c.startReveal('owner', PW);
   const yes = await c.removeKept('owner', w.page);
-  ok(yes.ok && yes.removed === 1 && yes.left === 0 && !fs.existsSync(planted) && !('kept' in c.list()), 'inside the window ⇒ the hub removes it and the line goes (the list carries no kept facts)', yes);
+  ok(gateOf(yes.ok) && yes.removed === 1 && yes.left === 0 && !fs.existsSync(planted) && !('kept' in c.list()), 'inside the window ⇒ the hub removes it and the line goes (the list carries no kept facts)', yes);
   v.close();
 }
 
@@ -589,7 +590,7 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       const mk = () => VE.create({ dataDir: d, kdf: { N: 1024, r: 8, p: 1 }, log, idleTimer: false, register: false, bcast: (m) => frames.push(JSON.stringify(m)) });
       const v = mk(); await v.setup(PW); await v.filesSettled();
       const put = await v.filePut('keyfile:0d0d0d0d0d', ENC, { filename: 'id_ed25519', prov: 'uploaded', label: 'Deploy key', note: 'the deploy key', noteShared: true });
-      ok(put.ok && put.file.encrypted === true && put.file.derived && put.file.derived.publicKey, 'the key made by ssh-keygen at run time is stored encrypted, its public facts read from its header', put.file);
+      ok(gateOf(put.ok) && put.file.encrypted === true && gateOf(put.file.derived) && verdictOf(put.file.derived.publicKey), 'the key made by ssh-keygen at run time is stored encrypted, its public facts read from its header', put.file);
       const VCm = require(path.join(REPO, 'src/server/vault-contents.js'));
       const forgot = [];   // r6120: the run door's forget, asked by the contents door once a store LANDED (a spy here; the table in test-vault-run-file drives the real door)
       const c = VCm.create({ vault: v, sources: { secrets: () => VCm.secretSource({ vault: v }) }, forgetApprovals: (id) => { forgot.push(id); return { ok: true, dropped: 0 }; } });
@@ -598,7 +599,7 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       delete process.env.XDG_RUNTIME_DIR;
       const w = await c.startReveal('owner', PW);
       const noPlace = await c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS, sig: sigOf('0d0d0d0d0d') });
-      ok(!noPlace.ok && noPlace.code === 'decrypt_no_memory_place' && /XDG_RUNTIME_DIR/.test(String(noPlace.why || '')) && /ssh-keygen -p -N/.test(String(noPlace.words || '')), 'r5838 (1): with NO memory place the decrypt refuses by name, says why, and teaches the recipe — the plain copy never goes elsewhere', noPlace);
+      ok(!noPlace.ok && noPlace.code === 'decrypt_no_memory_place' && gateOf(/XDG_RUNTIME_DIR/.test(String(noPlace.why || ''))) && verdictOf(/ssh-keygen -p -N/.test(String(noPlace.words || ''))), 'r5838 (1): with NO memory place the decrypt refuses by name, says why, and teaches the recipe — the plain copy never goes elsewhere', noPlace);
       process.env.XDG_RUNTIME_DIR = shm;
       const outside = await c.decryptFile('owner', null, { id: '0d0d0d0d0d', passphrase: PASS, sig: sigOf('0d0d0d0d0d') });
       ok(!outside.ok && outside.code === 'reveal_needs_password', 'the decrypt WITHOUT the page\'s window (验证是你) ⇒ reveal_needs_password', outside);
@@ -606,15 +607,15 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       const wrong = await c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS + 'x', sig: sigOf('0d0d0d0d0d') });
       const after = await v.fileOpen('keyfile:0d0d0d0d0d');
       const actsLeft = () => { try { return fs.readdirSync(shm).flatMap((n) => fs.readdirSync(path.join(shm, n)).map((x) => `${n}/${x}`)); } catch { return []; } };
-      ok(!wrong.ok && wrong.code === 'wrong_passphrase' && before.ok && after.ok && after.bytes.equals(before.bytes) && actsLeft().length === 0, 'a WRONG passphrase ⇒ wrong_passphrase, the file unchanged, the act\'s folder gone from the memory place', { wrong, acts: actsLeft() });
+      ok(!wrong.ok && wrong.code === 'wrong_passphrase' && gateOf(before.ok) && gateOf(after.ok) && gateOf(after.bytes.equals(before.bytes)) && actsLeft().length === 0, 'a WRONG passphrase ⇒ wrong_passphrase, the file unchanged, the act\'s folder gone from the memory place', { wrong, acts: actsLeft() });
       const forgotBefore = forgot.length;
       const both = await Promise.all([c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS, sig: sigOf('0d0d0d0d0d') }), c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS, sig: sigOf('0d0d0d0d0d') })]);
       const done = both.find((r) => r.ok), busy = both.find((r) => !r.ok);
-      ok(done && busy && busy.code === 'decrypt_busy', 'ONE act per entry: a second press while the first decrypts ⇒ decrypt_busy', both);
+      ok(gateOf(done) && gateOf(busy) && busy.code === 'decrypt_busy', 'ONE act per entry: a second press while the first decrypts ⇒ decrypt_busy', both);
       ok(forgotBefore === 0 && forgot.length === 1 && forgot[0] === 'secrets:keyfile:0d0d0d0d0d#file', 'r6120: the run door\'s forget is asked ONCE, for this entry, after the store LANDED — never after no memory place, a wrong passphrase or the busy press', { forgotBefore, forgot });
       const plain = await v.fileOpen('keyfile:0d0d0d0d0d');
       const sn = v.secretNames().find((x) => x.name === 'keyfile:0d0d0d0d0d');
-      ok(plain.ok && !VFm.encryptedOf(plain.bytes) && VFm.opensshPublicOf(plain.bytes).publicBlob === VFm.opensshPublicOf(ENC).publicBlob && sn.label === 'Deploy key' && sn.note === 'the deploy key' && sn.file.encrypted === false && actsLeft().length === 0,
+      ok(gateOf(plain.ok) && !VFm.encryptedOf(plain.bytes) && VFm.opensshPublicOf(plain.bytes).publicBlob === VFm.opensshPublicOf(ENC).publicBlob && sn.label === 'Deploy key' && sn.note === 'the deploy key' && sn.file.encrypted === false && actsLeft().length === 0,
         'the RIGHT passphrase ⇒ the SAME key stored again in place with no passphrase — its name and description kept, its row no longer «needs its passphrase», no act left in the memory place', { file: sn && sn.file, acts: actsLeft() });
       const again = await c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS, sig: sigOf('0d0d0d0d0d') });
       ok(!again.ok && again.code === 'not_encrypted', 'the plain key again ⇒ not_encrypted (nothing to decrypt)', again);
@@ -634,15 +635,15 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       const rec = fs.readFileSync(path.join(d, 'vault.json'), 'utf8');
       const texts = [['the answers', JSON.stringify([noPlace, wrong, ...both, again])], ['the audit', audit], ['the record', rec], ...frames.map((f, i) => [`frame ${i}`, f]), ...LOGS.map((l, i) => [`log ${i}`, l]), ['the memory place', actsLeft().join('\n')]];
       const leaks = texts.filter(([, t]) => leakOf(String(t))).map(([n]) => n);
-      ok(!!seed && leaks.length === 0 && /vault-file-decrypted/.test(audit), 'the passphrase and the key\'s SECRET (its seed: raw, and its base64 at every alignment) are in NO answer, frame, audit line, log line or record, nor left in the memory place — the audit says the act', { seed: !!seed, leaks });
-      ok(seed && [`x${seedForms[1].slice(8, 40)}`, `raw ${seed.toString('latin1')}`, `"${PASS}"`].every((t) => leakOf(t)), 'CONTROL: the same search finds each when it IS there (a base64 piece of the seed, its raw bytes, the passphrase)');
+      ok(!!seed && leaks.length === 0 && verdictOf(/vault-file-decrypted/.test(audit)), 'the passphrase and the key\'s SECRET (its seed: raw, and its base64 at every alignment) are in NO answer, frame, audit line, log line or record, nor left in the memory place — the audit says the act', { seed: !!seed, leaks });
+      ok(gateOf(seed) && verdictOf([`x${seedForms[1].slice(8, 40)}`, `raw ${seed.toString('latin1')}`, `"${PASS}"`].every((t) => leakOf(t))), 'CONTROL: the same search finds each when it IS there (a base64 piece of the seed, its raw bytes, the passphrase)');
       if (seed) seed.fill(0);
       if (before.bytes) before.bytes.fill(0); if (after.bytes) after.bytes.fill(0); if (plain.bytes) plain.bytes.fill(0);
       // a format the door does not decrypt ⇒ the recipe
       const PEM = Buffer.from([['-----BEGIN', 'RSA', 'PRIVATE', 'KEY-----'].join(' '), 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-128-CBC,' + crypto.randomBytes(16).toString('hex').toUpperCase(), '', crypto.randomBytes(300).toString('base64'), ['-----END', 'RSA', 'PRIVATE', 'KEY-----'].join(' '), ''].join('\n'));
       const pp = await v.filePut('keyfile:0e0e0e0e0e', PEM, { filename: 'legacy.pem', prov: 'uploaded', label: 'Legacy key' });
       const un = await c.decryptFile('owner', w.page, { id: '0e0e0e0e0e', passphrase: PASS, sig: sigOf('0e0e0e0e0e') });
-      ok(pp.ok && pp.file.encrypted === true && !un.ok && un.code === 'decrypt_unsupported' && /ssh-keygen -p -N "" -f/.test(String(un.words || '')), 'r5838 (4): an encrypted PEM key ⇒ decrypt_unsupported, its words the one command that converts it on the person\'s machine', un);
+      ok(gateOf(pp.ok) && pp.file.encrypted === true && !un.ok && un.code === 'decrypt_unsupported' && verdictOf(/ssh-keygen -p -N "" -f/.test(String(un.words || ''))), 'r5838 (4): an encrypted PEM key ⇒ decrypt_unsupported, its words the one command that converts it on the person\'s machine', un);
       v.close();
       // THE START SWEEP removes the door's OWN folder by its exact path — a sibling (another hub's) stays
       const own = fs.readdirSync(shm).find((n) => n.startsWith('vs-vault-decrypt-')) || null;
@@ -650,7 +651,7 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       fs.mkdirSync(path.join(mine, 'act-dead'), { recursive: true }); fs.writeFileSync(path.join(mine, 'act-dead', 'key'), 'x');
       const sib = path.join(shm, 'vs-vault-decrypt-0123456789ab'); fs.mkdirSync(sib, { recursive: true });
       const v2 = mk(); await v2.unlock(PW); await v2.filesSettled();
-      ok(!!own && !fs.existsSync(mine) && fs.existsSync(sib), 'the start sweep removes the door\'s OWN folder (a dead act in it) by its exact path, and leaves another hub\'s beside it', { own, mineGone: !fs.existsSync(mine), sibling: fs.existsSync(sib) });
+      ok(!!own && !fs.existsSync(mine) && verdictOf(fs.existsSync(sib)), 'the start sweep removes the door\'s OWN folder (a dead act in it) by its exact path, and leaves another hub\'s beside it', { own, mineGone: !fs.existsSync(mine), sibling: fs.existsSync(sib) });
       v2.close();
       // 主开发 r6082 (a) + (g): THE ROADS, each with its red. The strip is held or answered by a stand-in on the ONE ssh-key module (the
       // engine's vault-files and its mutant copies share it); every red is a copy with ONE named edit
@@ -685,18 +686,18 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       };
       const replaceDuring = async (v3) => { await v3.filePut('keyfile:0f0f0f0f0f', ENC2, { filename: 'id_ed25519', keepWords: true }); };
       const rep = await roadOf(VE, replaceDuring);
-      ok(rep.code === 'file_moved' && rep.isEnc2, 'r6082 (a): a REPLACE while the strip runs ⇒ file_moved, and the NEWER file is untouched (it still opens as the replaced one)', rep);
+      ok(rep.code === 'file_moved' && verdictOf(rep.isEnc2), 'r6082 (a): a REPLACE while the strip runs ⇒ file_moved, and the NEWER file is untouched (it still opens as the replaced one)', rep);
       const repR = await roadOf(engineCut('    if (expect && expect.fileId != null) {', '    if (false) {', 'the file expectation'), replaceDuring);
-      ok(repR.code === 'ok' && !repR.isEnc2 && repR.plain, 'RED control: without the file expectation the decrypt overwrites the newer file with the older key, plain', repR);
+      ok(repR.code === 'ok' && !repR.isEnc2 && verdictOf(repR.plain), 'RED control: without the file expectation the decrypt overwrites the newer file with the older key, plain', repR);
       const lockDuring = async (v3) => { v3.lock('test'); await v3.unlock(PW); };
       const lk = await roadOf(VE, lockDuring);
-      ok(/vault_locked/.test(String(lk.code)) && lk.isEnc, 'r6082 (g): a LOCK (then an unlock) in the middle ⇒ the lock\'s refusal, nothing stored (the file still the encrypted one)', lk);
+      ok(gateOf(/vault_locked/.test(String(lk.code))) && verdictOf(lk.isEnc), 'r6082 (g): a LOCK (then an unlock) in the middle ⇒ the lock\'s refusal, nothing stored (the file still the encrypted one)', lk);
       const lkR = await roadOf(engineCut('    if (expect && expect.epoch != null && epoch !== expect.epoch) {', '    if (false) {', 'the epoch expectation'), lockDuring);
-      ok(lkR.code === 'ok' && lkR.plain, 'RED control: without the unlock\'s expectation the strip stores across another unlock', lkR);
+      ok(lkR.code === 'ok' && verdictOf(lkR.plain), 'RED control: without the unlock\'s expectation the strip stores across another unlock', lkR);
       // r6082 (e): typed words with a LINE BREAK are refused by name (ssh-keygen's own read stops at one: a true refusal, never a wrong-words answer)
       const lineBreak = async (E) => { const d5 = path.join(ROOT, `file-decrypt-nl-${++n3}`); fs.mkdirSync(d5, { recursive: true }); const v5 = E.create({ dataDir: d5, kdf: { N: 1024, r: 8, p: 1 }, log, idleTimer: false, register: false }); await v5.setup(PW); await v5.filePut('keyfile:0a1b2c3d4e', ENC, { filename: 'id_ed25519', prov: 'uploaded', label: 'NL key' }); let calls = 0; SKm.stripPassphrase = async (...x) => { calls++; return realStrip(...x); }; let r; try { r = await v5.fileDecrypt('keyfile:0a1b2c3d4e', PASS + '\nmore', { who: 'owner' }); } finally { SKm.stripPassphrase = realStrip; } v5.close(); return { code: r && (r.ok ? 'ok' : r.code), calls }; };
       const nl = await lineBreak(VE);
-      ok(nl.code === 'passphrase_bad' && nl.calls === 0 && /line break/.test(VFm.WORDS.passphrase_bad), 'r6082 (e): a passphrase with a LINE BREAK ⇒ passphrase_bad by name, before any child runs', nl);
+      ok(nl.code === 'passphrase_bad' && nl.calls === 0 && verdictOf(/line break/.test(VFm.WORDS.passphrase_bad)), 'r6082 (e): a passphrase with a LINE BREAK ⇒ passphrase_bad by name, before any child runs', nl);
       const nlR = await lineBreak(engineCut("|| /[\\0\\r\\n]/.test(passphrase))", "|| /[\\0]/.test(passphrase))", 'the line-break refusal'));
       ok(nlR.code !== 'passphrase_bad' && nlR.calls === 1, 'RED control: without it the strip runs on words the tool reads only up to the break', nlR);
       // (g) the roads of the strip itself, through vault-files' decrypt (its act's folder in the memory place, its codes and words)
@@ -723,12 +724,12 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       ok(judgeR.code === 'ok', 'RED control: without the public half\'s judge another key would be stored under this entry', judgeR);
       const noTool = async () => { throw new SKm.KeyError('key-no-ssh-keygen', 'ssh-keygen is not available on this server'); };
       const nt = await stripRoad(VFSreal, noTool);
-      ok(nt.code === 'decrypt_no_tool' && /openssh-client/.test(nt.words) && nt.acts === 0, 'r6082 (g): NO ssh-keygen ⇒ decrypt_no_tool, its words name what to install (the openssh-client package)', nt);
+      ok(nt.code === 'decrypt_no_tool' && gateOf(/openssh-client/.test(nt.words)) && nt.acts === 0, 'r6082 (g): NO ssh-keygen ⇒ decrypt_no_tool, its words name what to install (the openssh-client package)', nt);
       const ntR = await stripRoad(filesCut("c === 'key-no-ssh-keygen' ? 'decrypt_no_tool' : ", '', 'the no-tool word'), noTool);
       ok(ntR.code === 'decrypt_failed' && !/openssh-client/.test(ntR.words), 'RED control: without its own code the missing tool reads «could not be decrypted» — nothing to install said', ntR);
       const noExec = async () => { throw new SKm.KeyError('key-unlock-unavailable', 'Could not run the passphrase helper on this server'); };
       const ne = await stripRoad(VFSreal, noExec);
-      ok(ne.code === 'decrypt_helper_blocked' && /ssh-keygen -p -N/.test(ne.words) && ne.acts === 0, 'r6082 (g): a place that may NOT RUN the helper (noexec) ⇒ decrypt_helper_blocked, with the recipe', ne);
+      ok(ne.code === 'decrypt_helper_blocked' && gateOf(/ssh-keygen -p -N/.test(ne.words)) && ne.acts === 0, 'r6082 (g): a place that may NOT RUN the helper (noexec) ⇒ decrypt_helper_blocked, with the recipe', ne);
       const neR = await stripRoad(filesCut("c === 'key-unlock-unavailable' ? 'decrypt_helper_blocked' : ", '', 'the noexec word'), noExec);
       ok(neR.code === 'decrypt_failed', 'RED control: without its own code the noexec place reads «could not be decrypted» — no recipe', neR);
       // (g) a RUNTIME FOLDER ON A DISK is no memory place: refused by name before anything is made there
@@ -736,7 +737,7 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       if (diskType === 0x01021994 || diskType === 0x858458f6) console.log('  ⊘ SKIP T the disk-folder leg: this checkout itself is on a memory file system');
       else {
         const dp = await VFSreal.create({ dataDir: dir4, log }).decryptPlace({ root: diskRoot });
-        ok(!dp.ok && dp.code === 'decrypt_no_memory_place' && /not a memory file system/.test(String(dp.why || '')), 'r6082 (g): a runtime folder ON A DISK ⇒ decrypt_no_memory_place, «not a memory file system»', dp);
+        ok(!dp.ok && dp.code === 'decrypt_no_memory_place' && verdictOf(/not a memory file system/.test(String(dp.why || ''))), 'r6082 (g): a runtime folder ON A DISK ⇒ decrypt_no_memory_place, «not a memory file system»', dp);
         const dpR = await filesCut('    if (!MEM_MAGIC.has(Number(st.type))) return', '    if (false) return', 'the memory place\'s judge').create({ dataDir: dir4, log }).decryptPlace({ root: diskRoot });
         ok(dpR.ok === true, 'RED control: without the memory judge a disk folder would hold the plain copy', dpR);
       }
@@ -755,7 +756,7 @@ console.log('T2 B-0830 U3a (b), 主开发 r6120: the standing list read fresh at
   const d = path.join(ROOT, 'file-holders'); fs.mkdirSync(d, { recursive: true });
   const v = VE.create({ dataDir: d, kdf: { N: 1024, r: 8, p: 1 }, log, idleTimer: false, register: false });
   await v.setup(PW); await v.filesSettled();
-  ok((await v.filePut('keyfile:0c0c0c0c0c', Buffer.from('a stand-in file of the owner\n'.repeat(4)), { filename: 'k', prov: 'uploaded', label: 'Stand-in' })).ok, 'T2 the owner\'s file is sealed');
+  ok(verdictOf((await v.filePut('keyfile:0c0c0c0c0c', Buffer.from('a stand-in file of the owner\n'.repeat(4)), { filename: 'k', prov: 'uploaded', label: 'Stand-in' })).ok), 'T2 the owner\'s file is sealed');
   const VCm = require(path.join(REPO, 'src/server/vault-contents.js')), CSRC = fs.readFileSync(path.join(REPO, 'src/server/vault-contents.js'), 'utf8');
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const MCh = mutantCopies('vault-contents-u3ab-holders', REPO);
@@ -779,7 +780,7 @@ console.log('T2 B-0830 U3a (b), 主开发 r6120: the standing list read fresh at
   const failed = await scene(VCm, { answer: { ok: false, code: 'file_moved' } });
   ok(failed.code === 'file_moved' && failed.stores === 1 && failed.forgot.length === 0, 'r6120: a store that FAILED forgets nothing', failed);
   const changed = await scene(VCm, { change: true });
-  ok(changed.code === 'holders_changed' && changed.stores === 0 && changed.forgot.length === 0 && changed.newNames.join() === 'Deploy helper,Ops crew' && changed.newSig && changed.newSig !== changed.sig0,
+  ok(changed.code === 'holders_changed' && changed.stores === 0 && changed.forgot.length === 0 && changed.newNames.join() === 'Deploy helper,Ops crew' && gateOf(changed.newSig) && changed.newSig !== changed.sig0,
     'r6120: the standing list CHANGED between the dialog\'s open and its press ⇒ holders_changed: NOTHING stored, nothing forgotten, the new list answered for the dialog to draw', changed);
   const noSig = await scene(VCm, { sig: null });
   ok(noSig.code === 'holders_changed' && noSig.stores === 0, 'r6120: a press that carries no list is answered the list (never stored blind)', noSig);

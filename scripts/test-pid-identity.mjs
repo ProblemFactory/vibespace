@@ -16,11 +16,11 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-
+import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
-const ok = (c, n) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
+const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -96,7 +96,7 @@ const src = fs.readFileSync(path.join(REPO, 'src/proc-identity.js'), 'utf8');
 const mut = editAnchor(src, "if (verdict !== 'same') {", "if (false) {", "src/proc-identity.js");
 fs.writeFileSync(path.join(tmp, 'proc-identity-mutant.js'), mut);
 const m = table(require(path.join(tmp, 'proc-identity-mutant.js')), 'mutant');
-ok(mut !== src && m.bad.some(([n]) => n === 'signal recycled') && m.bad.some(([n]) => n === 'signals sent'), `CONTROL: a copy that kills on a bare pid is RED (${m.bad.map(([n]) => n).join(', ')})`);
+ok(mut !== src && gateOf(m.bad.some(([n]) => n === 'signal recycled')) && verdictOf(m.bad.some(([n]) => n === 'signals sent')), `CONTROL: a copy that kills on a bare pid is RED (${m.bad.map(([n]) => n).join(', ')})`);
 // RED: the release's procfs read in the judge (statRest swallows every error as «no such process»): a refused read is «gone» — the
 // record a door clears on it (the helper server's), a second serve started over one that may still run
 const relJudge = editAnchor(src, `    const r = statOf(rec.pid, opts);
@@ -112,23 +112,23 @@ const relJudge = editAnchor(src, `    const r = statOf(rec.pid, opts);
   "    return { verdict: r[0] === 'Z' ? 'zombie' : 'same', cur };"].join('\n'), 'src/proc-identity.js');
 fs.writeFileSync(path.join(tmp, 'proc-identity-release-judge.js'), relJudge);
 const rj = table(require(path.join(tmp, 'proc-identity-release-judge.js')), 'release-judge');
-ok(rj.bad.some(([n, got]) => n.startsWith('a refused read of its stat') && got === 'gone'), `CONTROL: the release's judge reads a refused stat as «gone» — RED (${rj.bad.map(([n, g]) => n + ' → ' + g).join('; ')})`);
+ok(verdictOf(rj.bad.some(([n, got]) => n.startsWith('a refused read of its stat') && got === 'gone')), `CONTROL: the release's judge reads a refused stat as «gone» — RED (${rj.bad.map(([n, g]) => n + ' → ' + g).join('; ')})`);
 
 // REAL: a live scratch sleep, its record stored with a WRONG starttime ⇒ no signal, one line; the right one ⇒ signalled
 const child = spawn('sleep', ['30'], { stdio: 'ignore' });
 const exited = new Promise((r) => child.on('exit', (code, s) => r(s)));
 await new Promise((r) => setTimeout(r, 50));
 const real = PI.identityOf(child.pid);
-ok(real && real.starttime > 0 && real.bootId.length > 8, `identityOf a real sleep (pid ${child.pid}) → starttime ${real && real.starttime}, bootId ${real && real.bootId.slice(0, 8)}…`);
+ok(gateOf(real) && real.starttime > 0 && real.bootId.length > 8, `identityOf a real sleep (pid ${child.pid}) → starttime ${real && real.starttime}, bootId ${real && real.bootId.slice(0, 8)}…`);
 const said = [];
 const wrong = PI.signalIdentity({ ...real, starttime: real.starttime - 1 }, 'SIGTERM', { say: (l) => said.push(l), what: 'scratch sleep' });
 const older = PI.signalIdentity({ pid: real.pid }, 'SIGTERM', { say: (l) => said.push(l), what: 'scratch sleep' });
 let alive = true; try { process.kill(child.pid, 0); } catch { alive = false; }
-ok(wrong.why === 'pid-recycled' && older.why === 'unknown-identity' && alive, `a recycled-pid record and an older (no starttime) record: NOT signalled, the sleep lives (${wrong.why}, ${older.why}, alive=${alive})`);
+ok(wrong.why === 'pid-recycled' && older.why === 'unknown-identity' && verdictOf(alive), `a recycled-pid record and an older (no starttime) record: NOT signalled, the sleep lives (${wrong.why}, ${older.why}, alive=${alive})`);
 console.log('    ' + said.join('\n    '));
-ok(said.length === 2 && /pid-recycled, not signalled/.test(said[0]), 'the journal hears both refusals once');
+ok(said.length === 2 && verdictOf(/pid-recycled, not signalled/.test(said[0])), 'the journal hears both refusals once');
 const right = PI.signalIdentity(real, 'SIGTERM');
-ok(right.ok && (await exited) === 'SIGTERM', `the true record is signalled and the sleep ends by SIGTERM (${JSON.stringify(right)})`);
+ok(gateOf(right.ok) && (await exited) === 'SIGTERM', `the true record is signalled and the sleep ends by SIGTERM (${JSON.stringify(right)})`);
 ok(PI.signalIdentity(real, 'SIGTERM').ok === false, 'the same record after the exit: gone, nothing sent');
 
 // ── B-5ee1: THE SH TWIN on a REAL scratch sleep (true token ⇒ 0, wrong ⇒ 1 pid-recycled, gone ⇒ 1 gone, none ⇒ unknown-identity)
@@ -162,9 +162,9 @@ for (const sh of shells) {
   const t2 = PI.startToken(S2.c.pid), present = !pidAbsent(S2.c.pid);
   const reads = [...shells.map((sh) => shSame(sh, S2.c.pid, tok)), PI.tokenVerdict(S2.c.pid, tok)];
   try { S2.c.kill('SIGKILL'); } catch { } await S2.gone;
-  ok(present && t2 && t2 !== tok && reads.slice(0, -1).every((r) => r === '1 pid-recycled') && reads[reads.length - 1] === 'pid-recycled', `FORMED AT WILL: a live stranger in the gone pid's place reads pid-recycled under ${shells.join(', ')} and the JS twin (the gate's reading: ${reads.join(' | ')}) — its witness says present, a premise not met`); }
+  ok(gateOf(present) && gateOf(t2) && t2 !== tok && gateOf(reads.slice(0, -1).every((r) => r === '1 pid-recycled')) && reads[reads.length - 1] === 'pid-recycled', `FORMED AT WILL: a live stranger in the gone pid's place reads pid-recycled under ${shells.join(', ')} and the JS twin (the gate's reading: ${reads.join(' | ')}) — its witness says present, a premise not met`); }
 // CONTROL (主开发 r6219): a scene not formed at its last try is red by its own name, never a pass
-ok(/^THE SCENE «x» DID NOT FORM in 4 tries .*: the suite's own red, its last reading \(7 → 1 pid-recycled\)$/.test(unformed({ tries: 4, pid: 7, got: '1 pid-recycled' }, 'x')), 'CONTROL (主开发 r6219): a gone-pid scene not formed at its last try is judged RED by its own name — the scene, the tries, the last reading');
+ok(verdictOf(/^THE SCENE «x» DID NOT FORM in 4 tries .*: the suite's own red, its last reading \(7 → 1 pid-recycled\)$/.test(unformed({ tries: 4, pid: 7, got: '1 pid-recycled' }, 'x'))), 'CONTROL (主开发 r6219): a gone-pid scene not formed at its last try is judged RED by its own name — the scene, the tries, the last reading');
 ok(PI.judge(PI.identityFromToken(S1.c.pid, tok, PI.bootToken())).verdict === 'same' && PI.judge(PI.identityFromToken(S1.c.pid, 'l1')).verdict === 'pid-recycled' && PI.judge(PI.identityFromToken(S1.c.pid, '')).verdict === 'unknown-identity', 'identityFromToken: a recorded token reads through judge() (same / pid-recycled / birth-less = unknown-identity)');
 
 // ── THE KEEPER'S SHIPPED TWIN: byte-identical to the marked section of src/proc-identity.js (a drifted copy ⇒ red)
@@ -172,7 +172,7 @@ const KEEPER = path.join(REPO, 'data/bin/vibespace-remote-keeper');
 const twinOf = (t) => { const b = t.indexOf('// ── SHIPPED TWIN BEGIN'), e = t.indexOf('// ── SHIPPED TWIN END ──'); return b >= 0 && e > b ? t.slice(b, e) : null; };
 const twinSame = (a, b) => twinOf(a) != null && twinOf(a) === twinOf(b);
 const keeperSrc = fs.readFileSync(KEEPER, 'utf8');
-ok(twinSame(src, keeperSrc) && /function tokenVerdict\(pid, token, bootId, io\)/.test(twinOf(keeperSrc)), `the keeper carries the SHIPPED TWIN byte-for-byte (${(twinOf(src) || '').length} chars: startToken, bootToken, tokenVerdict)`);
+ok(gateOf(twinSame(src, keeperSrc)) && verdictOf(/function tokenVerdict\(pid, token, bootId, io\)/.test(twinOf(keeperSrc))), `the keeper carries the SHIPPED TWIN byte-for-byte (${(twinOf(src) || '').length} chars: startToken, bootToken, tokenVerdict)`);
 ok(!twinSame(src, keeperSrc.replace("if (cur !== String(token)) return 'pid-recycled';", "if (cur != String(token)) return 'pid-recycled';")), 'CONTROL: a keeper copy whose twin drifted by one character is RED');
 
 // ── THE REAL KEEPER's stop over a stub child (a scratch sleep standing in for claude): a meta per case, `stop <sid>`
@@ -205,10 +205,10 @@ const mutKeeper = (name, from, to) => { const t = keeperSrc.replace(from, to); i
 const mNoCompare = mutKeeper('keeper-no-compare', "    if (v === 'same') return true;", '    return true;');
 const mUnprovable = mutKeeper('keeper-unprovable', "  const ok = role === 'child' ? isOurChildPid(pid, m) : isKeeperPid(pid);", '  const ok = true;');
 const [KT, MT1, MT2] = await Promise.all([keeperTable(KEEPER), mNoCompare && keeperTable(mNoCompare), mUnprovable && keeperTable(mUnprovable)]); // stop waits 2.5 s — the 12 stops run at once
-ok(!KT.trueBirth.lived && /stopped/.test(KT.trueBirth.out), `keeper stop, the TRUE birth: the child is signalled (${JSON.stringify(KT.trueBirth.out.trim())})`);
-ok(KT.wrongBirth.lived && new RegExp(`^REFUSED:${KT.wrongBirth.pid}:pid-recycled$`, 'm').test(KT.wrongBirth.out) && /now belongs to another process — pid-recycled, not signalled/.test(KT.wrongBirth.err), `keeper stop, a WRONG birth: never signalled, refused BY NAME on stdout (REFUSED:<pid>:pid-recycled) + its journal line (${JSON.stringify(KT.wrongBirth.out.trim())})`);
-ok(!KT.legacyOurs.lived && /legacy pid record, cmdline-only — re-recorded at its next start/.test(KT.legacyOurs.err) && (KT.legacyOurs.err.match(/legacy pid record/g) || []).length === 1, 'keeper stop, a LEGACY (birth-less) meta whose argv0 matches: today\'s cmdline rung signals it, said ONCE');
-ok(KT.legacyStranger.lived && !/legacy pid record/.test(KT.legacyStranger.err), 'keeper stop, a legacy meta whose argv0 does not match: not signalled (today\'s rung refuses as before)');
+ok(!KT.trueBirth.lived && verdictOf(/stopped/.test(KT.trueBirth.out)), `keeper stop, the TRUE birth: the child is signalled (${JSON.stringify(KT.trueBirth.out.trim())})`);
+ok(gateOf(KT.wrongBirth.lived) && gateOf(new RegExp(`^REFUSED:${KT.wrongBirth.pid}:pid-recycled$`, 'm').test(KT.wrongBirth.out)) && verdictOf(/now belongs to another process — pid-recycled, not signalled/.test(KT.wrongBirth.err)), `keeper stop, a WRONG birth: never signalled, refused BY NAME on stdout (REFUSED:<pid>:pid-recycled) + its journal line (${JSON.stringify(KT.wrongBirth.out.trim())})`);
+ok(!KT.legacyOurs.lived && gateOf(/legacy pid record, cmdline-only — re-recorded at its next start/.test(KT.legacyOurs.err)) && (KT.legacyOurs.err.match(/legacy pid record/g) || []).length === 1, 'keeper stop, a LEGACY (birth-less) meta whose argv0 matches: today\'s cmdline rung signals it, said ONCE');
+ok(gateOf(KT.legacyStranger.lived) && !/legacy pid record/.test(KT.legacyStranger.err), 'keeper stop, a legacy meta whose argv0 does not match: not signalled (today\'s rung refuses as before)');
 ok(!!MT1 && !MT1.wrongBirth.lived, 'CONTROL: a keeper copy that compares nothing SIGTERMs the wrong-birth child — the wrong-birth leg above is RED on it');
 ok(!!MT2 && !MT2.legacyStranger.lived, 'CONTROL: a keeper copy that signals an unprovable (birth-less, cmdline-mismatched) record kills the stranger — the legacy-stranger leg is RED on it');
 
@@ -229,10 +229,10 @@ ok(!!MT2 && !MT2.legacyStranger.lived, 'CONTROL: a keeper copy that signals an u
   await new Promise((r) => setTimeout(r, 700));
   try { att.kill('SIGKILL'); } catch { }
   const re = JSON.parse(fs.readFileSync(metaP, 'utf8'));
-  ok(re.childStart === born.childStart && re.keeperStart === born.keeperStart && /legacy pid record, cmdline-only/.test(attErr), `the first run on a birth-less meta re-records both births (the legacy rung said once: ${JSON.stringify((attErr.match(/legacy pid record[^\n]*/) || [''])[0])})`);
+  ok(re.childStart === born.childStart && re.keeperStart === born.keeperStart && verdictOf(/legacy pid record, cmdline-only/.test(attErr)), `the first run on a birth-less meta re-records both births (the legacy rung said once: ${JSON.stringify((attErr.match(/legacy pid record[^\n]*/) || [''])[0])})`);
   const st = await keeperRun(KEEPER, dir, ['stop', sid]);
   await new Promise((r) => setTimeout(r, 400));
-  ok(/stopped/.test(st.out) && !isAlive(born.childPid) && !isAlive(d.pid) && !/legacy pid record/.test(st.err), 'stop then signals the child and the daemon BY BIRTH (no legacy line any more)');
+  ok(gateOf(/stopped/.test(st.out)) && !isAlive(born.childPid) && !isAlive(d.pid) && !/legacy pid record/.test(st.err), 'stop then signals the child and the daemon BY BIRTH (no legacy line any more)');
   for (const pid of [born.childPid, d.pid]) { try { process.kill(pid, 'SIGKILL'); } catch { } }
 }
 
@@ -255,7 +255,7 @@ ok(!!MT2 && !MT2.legacyStranger.lived, 'CONTROL: a keeper copy that signals an u
   ok(a.sent.length === 1 && a.sent[0][0] === a.pid && a.sent[0][1] === 'SIGTERM', 'serve record, the TRUE birth: stop({killRecorded}) signals it (through signalIdentity)');
   ok(b.sent.length === 0, `serve record, a WRONG birth: never signalled, whatever its cmdline says (${JSON.stringify(b.warned.slice(-1))})`);
   // B-0bd4 U1: a serve record with NO birth is NEVER signalled at any door — the stop answers «NOT stopped» by name and keeps the record
-  ok(c.sent.length === 0 && c.rec && c.warned.some((l) => /pid \d+ \(serve stop\): its record holds no birth — not signalled/.test(l)) && c.warned.some((l) => /was NOT stopped: its record holds no birth, or its start could not be read — if it still runs, end it on that machine/.test(l)),
+  ok(c.sent.length === 0 && gateOf(c.rec) && gateOf(c.warned.some((l) => /pid \d+ \(serve stop\): its record holds no birth — not signalled/.test(l))) && verdictOf(c.warned.some((l) => /was NOT stopped: its record holds no birth, or its start could not be read — if it still runs, end it on that machine/.test(l))),
     `serve record with no birth: never signalled, «not stopped» said, its record kept (${JSON.stringify(c.warned.slice(-1))})`);
   // RED: the release's birth-less rung planted back (the cmdline+uid verdict decides, a bare signal) — it SIGNALS
   const { mutantCopies } = await import('./mutant-copy.mjs');
@@ -286,14 +286,14 @@ ok(!!MT2 && !MT2.legacyStranger.lived, 'CONTROL: a keeper copy that signals an u
   const births = { true: (pid) => ({ startTime: PI.startToken(pid) }), wrong: () => ({ startTime: 'l1' }), none: () => ({}) };
   const runs = await Promise.all(['sweep', 'ssh'].flatMap((k) => Object.entries(births).map(async ([b, f]) => [k + ':' + b, await shCase(k, f)])));
   const R = Object.fromEntries(runs);
-  ok(!!tm && /vs_same_proc "\$P" "\$T"/.test(sshKill) && sshKill.startsWith('vs_same_proc() {'), 'the ssh kill embeds the sh twin and compares before both of its signals (template read off src/ws-handler.js)');
+  ok(!!tm && gateOf(/vs_same_proc "\$P" "\$T"/.test(sshKill)) && verdictOf(sshKill.startsWith('vs_same_proc() {')), 'the ssh kill embeds the sh twin and compares before both of its signals (template read off src/ws-handler.js)');
   ok(!R['sweep:true'].lived && R['sweep:true'].out === `SWEPT:${R['sweep:true'].pid}`, `writer sweep, the TRUE startTime: SWEPT (${R['sweep:true'].out})`);
-  ok(R['sweep:wrong'].lived && R['sweep:wrong'].out === `REFUSED:${R['sweep:wrong'].pid}:pid-recycled`, `writer sweep, a WRONG startTime: REFUSED by name, the sleep lives (${R['sweep:wrong'].out})`);
+  ok(gateOf(R['sweep:wrong'].lived) && R['sweep:wrong'].out === `REFUSED:${R['sweep:wrong'].pid}:pid-recycled`, `writer sweep, a WRONG startTime: REFUSED by name, the sleep lives (${R['sweep:wrong'].out})`);
   // B-0bd4 U1: a birth-less meta whose pid answers is UNPROVEN — never signalled, and the resume it guards is refused by name
-  ok(R['sweep:none'].lived && R['sweep:none'].out === `UNPROVEN:${R['sweep:none'].pid}`, `writer sweep, a birth-less meta: UNPROVEN, nothing signalled, the sleep lives (${JSON.stringify(R['sweep:none'].out)})`);
+  ok(gateOf(R['sweep:none'].lived) && R['sweep:none'].out === `UNPROVEN:${R['sweep:none'].pid}`, `writer sweep, a birth-less meta: UNPROVEN, nothing signalled, the sleep lives (${JSON.stringify(R['sweep:none'].out)})`);
   ok(!R['ssh:true'].lived && R['ssh:true'].out === '', 'ssh kill, the TRUE startTime: the CLI is signalled');
-  ok(R['ssh:wrong'].lived && R['ssh:wrong'].out === `REFUSED:${R['ssh:wrong'].pid}:pid-recycled`, `ssh kill, a WRONG startTime: REFUSED by name, nothing signalled (${R['ssh:wrong'].out})`);
-  ok(R['ssh:none'].lived && R['ssh:none'].out === `UNPROVEN:${R['ssh:none'].pid}`, `ssh kill, a birth-less meta: UNPROVEN, nothing signalled, the sleep lives (${R['ssh:none'].out})`);
+  ok(gateOf(R['ssh:wrong'].lived) && R['ssh:wrong'].out === `REFUSED:${R['ssh:wrong'].pid}:pid-recycled`, `ssh kill, a WRONG startTime: REFUSED by name, nothing signalled (${R['ssh:wrong'].out})`);
+  ok(gateOf(R['ssh:none'].lived) && R['ssh:none'].out === `UNPROVEN:${R['ssh:none'].pid}`, `ssh kill, a birth-less meta: UNPROVEN, nothing signalled, the sleep lives (${R['ssh:none'].out})`);
   // RED: the release's LEGACY rung planted back into each shell — it signals the birth-less sleep
   const relSweep = `RID=rid-777\n${editAnchor(WS.sweepSharedLegs(), 'kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"', 'echo "LEGACY:$cpid"; kill -TERM "$cpid" 2>/dev/null && echo "SWEPT:$cpid"', 'src/writer-sweep.js')}`;
   const relSsh = editAnchor(sshKill, 'if [ -n "$P" ] && [ -z "$T" ]; then kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"; P=; fi;', '[ -n "$P" ] && [ -z "$T" ] && echo "LEGACY:$P";', 'src/ws-handler.js');   // stale-pins: kept
@@ -304,10 +304,10 @@ ok(!!MT2 && !MT2.legacyStranger.lived, 'CONTROL: a keeper copy that signals an u
   // r6722 (i): THE RESUME IS REFUSED, answerable where it appears — an unproven writer, or a birth not read now; a recycled pid is not ours
   const b1 = WS.sweepBlock({ swept: [], refused: [], unproven: ['33'] }, 'box-a'), b2 = WS.sweepBlock({ swept: [], refused: [{ pid: '44', why: 'unknown' }], unproven: [] }, 'box-a');
   const b3 = WS.sweepBlock({ swept: ['1'], refused: [{ pid: '22', why: 'pid-recycled' }], unproven: [] }, 'box-a');
-  ok(b1 && b1.code === 'resume-writer-unproven' && b1.message === "Not resumed: pid 33 on box-a may still be writing this conversation — if that pid is this conversation's agent CLI, end it, then press Resume again." && b1.i18n.key === WS.SWEEP_BLOCK_KEY && b2 && b2.i18n.params.pid === '44' && b3 === null,
+  ok(gateOf(b1) && b1.code === 'resume-writer-unproven' && b1.message === "Not resumed: pid 33 on box-a may still be writing this conversation — if that pid is this conversation's agent CLI, end it, then press Resume again." && b1.i18n.key === WS.SWEEP_BLOCK_KEY && gateOf(b2) && b2.i18n.params.pid === '44' && b3 === null,
     `the sweep's refusal names the machine, the pid and what to do; a recycled pid or a swept writer refuses nothing (${b1 && b1.message})`);
 }
-ok(PI.legacyOnce('door-x', 77, () => { }) && PI.legacyOnce('door-x', 77, () => { }) === null, 'legacyOnce: ONE line per (door, pid)');
+ok(gateOf(PI.legacyOnce('door-x', 77, () => { })) && PI.legacyOnce('door-x', 77, () => { }) === null, 'legacyOnce: ONE line per (door, pid)');
 const ww = PI.withheldWords('Alpha', 4321, '2026-10-08 19:00 UTC');
 ok(ww.text === "Alpha's process was not stopped: pid 4321 now belongs to another process (recorded 2026-10-08 19:00 UTC) — nothing of VibeSpace's is running" && ww.i18n.key === PI.WITHHELD_KEY, 'the withheld-signal words (en; zh/ja keyed by the English)');
 try { S1.c.kill('SIGKILL'); } catch { }
@@ -333,7 +333,7 @@ console.log('— the kill law in a suite: by pid AND start time, read again at t
     `a recorded pid whose start time is not the process's (the stand-in of a recycled pid) is NEVER signalled: «${r9 ? r9.why : 'no record'}» — the sleep (pid ${S9.c.pid}) lives on, its start unchanged`);
   const t9 = E.endId(id9, 'SIGKILL');
   const sig9 = await Promise.race([S9.gone, new Promise((r) => setTimeout(() => r('timeout'), 3000))]);
-  ok(t9.ok && sig9 === 'SIGKILL', `CONTROL: its TRUE identity is signalled — the sleep ends by SIGKILL (${sig9})`);
+  ok(gateOf(t9.ok) && sig9 === 'SIGKILL', `CONTROL: its TRUE identity is signalled — the sleep ends by SIGKILL (${sig9})`);
   const h9 = E.endChild(S9.c, 'SIGKILL');
   ok(h9.ok === false && h9.why === 'gone', 'a held ChildProcess whose exit is in: endChild signals nothing (its pid is not ours any more)');
   ok(E.endId({ pid: S9.c.pid }, 'SIGKILL').ok === false && E.endId(null, 'SIGKILL').ok === false, 'a record with no start time (or none at all) is never signalled');
@@ -345,7 +345,7 @@ console.log('— the kill law in a suite: by pid AND start time, read again at t
   const C = E.killLawCensus(files, DEBT);
   const NINE = ['stderr-pipe-real', 'mediation-chrome', 'live', 'human-ui', 'live-fit', 'passkey-chrome', 'profiles-ui', 'resources'].map((n) => `scripts/test-browser-${n}.mjs`).concat(['scripts/test-tailnet-reach-chrome.mjs']);
   const held = Object.values(DEBT).reduce((x, y) => x + y, 0), now9 = Object.values(C.counts).reduce((x, y) => x + y, 0);
-  ok(C.ring.length >= 27 && NINE.every((f) => C.ring.includes(f)), `the census reads the ring — every suite that starts the real driver (${C.ring.length}), the nine of r5980 among them`);
+  ok(C.ring.length >= 27 && verdictOf(NINE.every((f) => C.ring.includes(f))), `the census reads the ring — every suite that starts the real driver (${C.ring.length}), the nine of r5980 among them`);
   ok(C.ringSites.length === 0, `THE RING: no suite that starts the real driver signals a number (a pid read from a file, a listing, a port or a record) (${C.ringSites.length ? C.ringSites.join(' · ') : 'none'})`);
   ok(C.over.length === 0, `THE RATCHET, outside the ring: no suite signals more numbers than its row holds — a new site is red unless it goes through an identity end (${C.over.length ? C.over.join(' · ') : 'none new'})`);
   ok(C.under.length === 0, `…and the ratchet only falls: a suite cured below its row lowers it (${C.under.length ? C.under.join(' · ') : 'none below'}) — held ${held} site(s) in ${Object.keys(DEBT).length} suite(s), read ${now9}`);
@@ -353,7 +353,7 @@ console.log('— the kill law in a suite: by pid AND start time, read again at t
   ok(E.killLawCensus([['scripts/test-planted-real.mjs', P.ringBare]]).ringSites.length === 1, 'CONTROL: a planted ring suite that signals a recorded pid by the number alone is named — RED');
   ok(E.killLawCensus([['scripts/test-planted-real.mjs', P.ringCured]]).ringSites.length === 0, 'the same ring suite through endId (and an existence probe, signal 0) passes');
   ok(E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideNew]], {}).over.length === 1 && E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideNew]], { 'scripts/test-planted-new.mjs': 1 }).over.length === 0, 'CONTROL: outside the ring, a NEW number signal (a pid read from a file) is red; held by its row it is not');
-  ok(E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideHandle]], {}).over.length === 0 && E.signalSites(P.outsideHandle).every((x) => x.cls === 'handle'), 'a signal through the suite\'s own spawn handle (its pid off the handle, or child.kill) is not the law\'s class');
+  ok(E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideHandle]], {}).over.length === 0 && verdictOf(E.signalSites(P.outsideHandle).every((x) => x.cls === 'handle')), 'a signal through the suite\'s own spawn handle (its pid off the handle, or child.kill) is not the law\'s class');
   ok(E.killLawCensus([['scripts/test-planted-new.mjs', '']], { 'scripts/test-planted-new.mjs': 2 }).under.length === 1, 'CONTROL: a suite cured below its row is red until the row is lowered (the ratchet only falls)');
   // 主开发 r6091 M1: THE LAW'S CLASS WHATEVER ITS SHAPE — one argument (SIGTERM by default), a pid read inline through nested calls, a tool
   // started to end processes; each in a ring suite is RED
@@ -377,23 +377,23 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   const f1 = fed(FT + '\r\n');
   const r1 = PI.winBirthOf(NOPID, { run: f1.run });
   const a1 = f1.seen[0] || { args: [] }, cmd1 = String(a1.args[a1.args.length - 1] || '');
-  ok(r1.ran === true && r1.filetime === FT && r1.gone === false && f1.seen.length === 1 && a1.cmd === 'powershell.exe' && a1.args.includes('-NoProfile') && a1.args.includes('-NonInteractive')
-    && cmd1.includes(`Get-Process -Id ${NOPID} `) && cmd1.includes('$p.StartTime.ToFileTimeUtc()') && !/Cim|Win32_Process|wmic/i.test(cmd1) && a1.o.timeout === PI.WIN_BIRTH_MS && a1.o.windowsHide === true,
+  ok(r1.ran === true && r1.filetime === FT && r1.gone === false && f1.seen.length === 1 && a1.cmd === 'powershell.exe' && gateOf(a1.args.includes('-NoProfile')) && gateOf(a1.args.includes('-NonInteractive'))
+    && gateOf(cmd1.includes(`Get-Process -Id ${NOPID} `)) && gateOf(cmd1.includes('$p.StartTime.ToFileTimeUtc()')) && !/Cim|Win32_Process|wmic/i.test(cmd1) && a1.o.timeout === PI.WIN_BIRTH_MS && a1.o.windowsHide === true,
     `ONE powershell read: Get-Process -Id <pid> StartTime as a UTC FILETIME (never the CIM road, two ticks lower), bounded ${PI.WIN_BIRTH_MS} ms → ${JSON.stringify(r1)}`);
   // (2) its answers: 'gone' → gone; a failed run, a timeout, any other words → NOT READ (never «gone»: it may be ours and live)
   const asGone = PI.winBirthOf(NOPID, { run: fed('gone\r\n').run });
   const notRead = [['exit 1', fed('', 1)], ['a timeout', fed('', null, Object.assign(new Error('spawnSync powershell.exe ETIMEDOUT'), { code: 'ETIMEDOUT' }))],
     ['no powershell', fed('', null, Object.assign(new Error('spawnSync powershell.exe ENOENT'), { code: 'ENOENT' }))], ['words', fed('Get-Process : Access is denied\r\n')], ['nothing', fed('')]]
     .map(([n, f]) => [n, PI.winBirthOf(NOPID, { run: f.run }), f.seen.length]);
-  ok(asGone.ran && asGone.gone && asGone.filetime === null, `'gone' → gone (${JSON.stringify(asGone)})`);
-  ok(notRead.every(([, r, runs]) => r.ran === false && r.gone === false && r.filetime === null && runs === 1), `a failed run, a timeout, no powershell, words, nothing → NOT READ, never gone — ONE run each, no second road (${notRead.map(([n, r]) => n + ':' + (r.ran ? 'ran' : 'unread')).join(', ')})`);
+  ok(gateOf(asGone.ran) && gateOf(asGone.gone) && asGone.filetime === null, `'gone' → gone (${JSON.stringify(asGone)})`);
+  ok(verdictOf(notRead.every(([, r, runs]) => r.ran === false && r.gone === false && r.filetime === null && runs === 1)), `a failed run, a timeout, no powershell, words, nothing → NOT READ, never gone — ONE run each, no second road (${notRead.map(([n, r]) => n + ':' + (r.ran ? 'ran' : 'unread')).join(', ')})`);
   // (3) birthToken — the writer's and the signal's one road: win32 → 'w'+FILETIME in ONE read; gone / unread → '' (no guess); elsewhere startToken's
   let reads = 0;
   const birthOf = (map) => (pid) => { reads++; const v = map[pid]; return v === undefined ? { ran: true, filetime: null, gone: true } : v === null ? { ran: false, filetime: null, gone: false } : { ran: true, filetime: v, gone: false }; };
   reads = 0; const tokW = PI.birthToken(NOPID, { ...W, winBirth: birthOf({ [NOPID]: FT }) });
   ok(tokW === 'w' + FT && reads === 1, `win32: the birth is 'w' + its FILETIME, ONE read (${tokW}, ${reads} read)`);
   ok(PI.birthToken(NOPID, { ...W, winBirth: birthOf({}) }) === '' && PI.birthToken(NOPID, { ...W, winBirth: birthOf({ [NOPID]: null }) }) === '', 'win32: gone or not read → no birth (\'\'): the writer records none, never a guess');
-  ok(PI.birthToken(process.pid) === PI.startToken(process.pid) && /^l\d+$/.test(PI.birthToken(process.pid)), `elsewhere it is startToken's, unchanged (this process: ${PI.birthToken(process.pid)})`);
+  ok(PI.birthToken(process.pid) === PI.startToken(process.pid) && verdictOf(/^l\d+$/.test(PI.birthToken(process.pid))), `elsewhere it is startToken's, unchanged (this process: ${PI.birthToken(process.pid)})`);
   // (4) identityFromToken: a 'w' token → a FILETIME identity; a malformed one stays birthless (never signalled)
   const idW = PI.identityFromToken(NOPID, 'w' + FT), idBad = PI.identityFromToken(NOPID, 'w12ab');
   ok(idW.filetime === FT && idW.starttime === null && !idBad.filetime && idBad.starttime === null && !idBad.lstart, `'w'+FILETIME → {filetime}; 'w12ab' → birthless (${JSON.stringify(idW)} / ${JSON.stringify(idBad)})`);
@@ -403,28 +403,28 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   const sigW = (map) => { reads = 0; const r = PI.signalIdentity(idW, 'SIGTERM', { winBirth: birthOf(map), kill: (p, sg) => sentW.push(`${p}:${sg}`), say: (l) => saidW.push(l), what: 'a Windows child' }); return `${r.ok ? 'sent' : r.why}/${reads}`; };
   const vW = [sigW({ [NOPID]: FT }), sigW({ [NOPID]: FT2 }), sigW({}), sigW({ [NOPID]: null })];
   ok(vW.join() === 'sent/1,pid-recycled/1,gone/1,unknown/1' && sentW.join() === `${NOPID}:SIGTERM`, `same → signalled · another birth → pid-recycled · gone · not read → unknown, each ONE read (${vW.join(' · ')}; sent ${sentW.join()})`);
-  ok(saidW.length === 2 && saidW[0].includes(`start ${FT2} ≠ recorded ${FT}`) && /not signalled$/.test(saidW[1]), `the journal names the two births of a recycled pid, and the unread one (${saidW.length} lines)`);
+  ok(saidW.length === 2 && gateOf(saidW[0].includes(`start ${FT2} ≠ recorded ${FT}`)) && verdictOf(/not signalled$/.test(saidW[1])), `the journal names the two births of a recycled pid, and the unread one (${saidW.length} lines)`);
   // (6) the kill's ANSWER → what the person who pressed is told (the hub's dial Terminate reads it): a refused birthless record is
   // NEVER «stopped»; an unread birth, no answer, a lost link may run on; an older agent answers nothing (as before)
   const ANS = [[{ ok: true }, 'stopped'], [{ ok: null }, 'stopped'], [undefined, 'stopped'], [{ ok: false, why: 'gone' }, 'stopped'], [{ ok: false, why: 'recycled', pid: 7 }, 'stopped'], [{ ok: false, why: 'no-session' }, 'stopped'],
     [{ ok: false, why: 'unprovable', pid: 7 }, 'no-birth'], [{ ok: false, why: 'unread', pid: 7 }, 'unconfirmed'], [{ ok: false, why: 'error' }, 'unconfirmed'], [{ ok: null, why: 'no-answer' }, 'unconfirmed'], [{ ok: null, why: 'link-lost' }, 'unconfirmed']];
   const gotA = ANS.map(([r]) => PI.killAnswerOutcome(r));
-  ok(gotA.every((g, i) => g === ANS[i][1]), `every kill answer → its outcome (${ANS.map(([r], i) => `${r ? (r.why || r.ok) : 'none'}→${gotA[i]}`).join(', ')})`);
+  ok(verdictOf(gotA.every((g, i) => g === ANS[i][1])), `every kill answer → its outcome (${ANS.map(([r], i) => `${r ? (r.why || r.ok) : 'none'}→${gotA[i]}`).join(', ')})`);
   const nb = PI.noBirthWords('fix the parser', 'build-box');
   const dictOf = async (f) => (await import(pathToFileURL(path.join(REPO, 'src/lib', f)).href)).default || {};
   const zh = (await dictOf('i18n-zh.js'))[nb.i18n.key], ja = (await dictOf('i18n-ja.js'))[nb.i18n.key];
-  ok(nb.text === 'No stop was sent to «fix the parser» on build-box: its start was never recorded — if it still runs there, end it on that machine.' && nb.i18n.params.machine === 'build-box' && typeof zh === 'string' && zh.includes('{name}') && zh.includes('{machine}') && typeof ja === 'string' && ja.includes('{name}') && ja.includes('{machine}'),
+  ok(nb.text === 'No stop was sent to «fix the parser» on build-box: its start was never recorded — if it still runs there, end it on that machine.' && nb.i18n.params.machine === 'build-box' && typeof zh === 'string' && gateOf(zh.includes('{name}')) && gateOf(zh.includes('{machine}')) && typeof ja === 'string' && gateOf(ja.includes('{name}')) && verdictOf(ja.includes('{machine}')),
     `the words: what was not done, why, the one thing to do — and its zh / ja rows (${nb.text} | ${zh} | ${ja})`);
   // (7) THE HUB'S DOOR reads that outcome: no-birth → the named words; anything not stopped → the unconfirmed words
   const WSH = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
   const dialOf = (w) => w.slice(w.indexOf("hosts.deviceBounded(session.host, 8000).then(async (dm) => {"), w.indexOf("}).catch((e) => { console.warn('[dial] terminate teardown unreachable:'"));
   const doorPin = (w) => { const dial = dialOf(w); return dial.includes('outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe));') && /if \(outcome === 'no-birth'\) \{[^\n]*notifyKillNoBirth\(session\.name \|\| sidSafe, h\.name\); \}\n\s*else if \(outcome !== 'stopped'\) notifyKillUnconfirmed\(h\.name\);/.test(dial)
     && /const notifyKillNoBirth = \(name, hostName\) => \{\n\s*const w = PI\.noBirthWords\(name, hostName\);/.test(w); };
-  ok(doorPin(WSH), 'the dial Terminate reads the answer: no-birth → «no stop was sent … if it still runs there, end it on that machine» by name; not stopped → the unconfirmed words');
+  ok(verdictOf(doorPin(WSH)), 'the dial Terminate reads the answer: no-birth → «no stop was sent … if it still runs there, end it on that machine» by name; not stopped → the unconfirmed words');
   // r6796 (1): EVERY refusal is said — neither notice is kept (a kept key silences the second Terminate of that conversation for the hub's life)
   const noticeBody = (name) => { const i = WSH.indexOf(`const ${name} = (`); return i < 0 ? '' : WSH.slice(i, WSH.indexOf('\n  };', i)); };
   const noBirthSaid = (b) => /serverNotice\?\.\(`kill-no-birth:[^\n]*, keep: false \}\)/.test(b), unconfSaid = (b) => /\{ level: 'warn', keep: false \}\)/.test(b);
-  ok(noBirthSaid(noticeBody('notifyKillNoBirth')) && unconfSaid(noticeBody('notifyKillUnconfirmed')), 'the no-birth and the unconfirmed notices are said at EVERY Terminate (keep: false — never a key kept for the hub\'s life)');
+  ok(gateOf(noBirthSaid(noticeBody('notifyKillNoBirth'))) && verdictOf(unconfSaid(noticeBody('notifyKillUnconfirmed'))), 'the no-birth and the unconfirmed notices are said at EVERY Terminate (keep: false — never a key kept for the hub\'s life)');
   ok(!noBirthSaid(noticeBody('notifyKillNoBirth').replace(', keep: false })', ' })')) && !unconfSaid(noticeBody('notifyKillUnconfirmed').replace("{ level: 'warn', keep: false }", "{ level: 'warn' }")), 'CONTROL: either notice without keep: false (the release\'s kept key) fails the pin above');
 
   // RED CONTROLS (the release's roads): (a) its reader — no Windows branch: a LIVE Windows process gets no birth (startToken: no
@@ -455,7 +455,7 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   // (c) only a PLAIN integer reaches a run
   const odd = ['12; calc', '0x10', '1e3', -5, 1.5, '', null, '0', 1];
   const oddRuns = odd.map((x) => { const f = fed(FT + '\r\n'); const r = PI.winBirthOf(x, { run: f.run }), tok = PI.birthToken(x, { platform: 'win32', run: f.run }); return [x, f.seen.length, r.filetime, tok]; });
-  ok(oddRuns.every(([, runs, ft, tok]) => runs === 0 && ft === null && tok === ''), `a pid that is not a plain integer never reaches a run (${oddRuns.map(([x, n]) => JSON.stringify(x) + ':' + n).join(', ')})`);
+  ok(verdictOf(oddRuns.every(([, runs, ft, tok]) => runs === 0 && ft === null && tok === '')), `a pid that is not a plain integer never reaches a run (${oddRuns.map(([x, n]) => JSON.stringify(x) + ':' + n).join(', ')})`);
   // r6796 (3): the program by the system root's own path; the bare name only with no root named
   const PSP = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
   const fR = fed(FT + '\r\n'); PI.winBirthOf(NOPID, { run: fR.run, env: { SystemRoot: 'C:\\Windows' } });
@@ -465,13 +465,13 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   // started, the birth reads «not read»; a trailing separator on a true root is dropped
   const fT = fed(FT + '\r\n'); const rT = PI.winBirthOf(NOPID, { run: fT.run, env: { SystemRoot: 'C:\\Windows\\' } });
   const untrusted = ['Windows', '..\\Windows', '\\\\', '/', '.'].map((root) => { const f = fed(FT + '\r\n'); const r = PI.winBirthOf(NOPID, { run: f.run, env: { SystemRoot: root } }); return [root, f.seen.length, r.ran, r.gone]; });
-  ok(fT.seen.length === 1 && fT.seen[0].cmd === PSP && rT.filetime === FT && untrusted.every(([, n, ran, gone]) => n === 0 && ran === false && gone === false),
+  ok(fT.seen.length === 1 && fT.seen[0].cmd === PSP && rT.filetime === FT && verdictOf(untrusted.every(([, n, ran, gone]) => n === 0 && ran === false && gone === false)),
     `a trailing separator is dropped (${fT.seen[0] && fT.seen[0].cmd}); a root that is not absolute starts NOTHING and reads «not read» (${untrusted.map(([r, n]) => JSON.stringify(r) + ':' + n).join(', ')})`);
   // r6859 (2): a pid that is not PLAIN (a leading zero, a decimal point, an exponent, a space) reads «NOT READ», never «gone» — a damaged
   // record is exactly where the answer must be the careful one (the judge then answers unknown, never gone)
   const damaged = ['012', '1.5', '1e3', ' 12', '12 '].map((x) => { const f = fed(FT + '\r\n'); const r = PI.winBirthOf(x, { run: f.run }); return [x, f.seen.length, r.ran, r.gone]; });
   const jDam = PI.judge({ pid: '012', filetime: FT }, { winBirth: undefined, run: fed(FT).run }).verdict;
-  ok(damaged.every(([, n, ran, gone]) => n === 0 && ran === false && gone === false) && jDam === 'unknown', `a damaged pid: no run, NOT READ — never gone (${damaged.map(([x]) => JSON.stringify(x)).join(', ')}; judge: ${jDam})`);
+  ok(gateOf(damaged.every(([, n, ran, gone]) => n === 0 && ran === false && gone === false)) && jDam === 'unknown', `a damaged pid: no run, NOT READ — never gone (${damaged.map(([x]) => JSON.stringify(x)).join(', ')}; judge: ${jDam})`);
   const damSrc = editAnchor(src, "  if (!plainPid(pid)) return { ran: false, filetime: null, gone: false };", "  if (!plainPid(pid)) return { ran: true, filetime: null, gone: true };", 'src/proc-identity.js');   // stale-pins: kept
   fs.writeFileSync(path.join(tmp, 'proc-identity-damaged-gone.js'), damSrc);
   const DAM = require(path.join(tmp, 'proc-identity-damaged-gone.js'));
@@ -488,7 +488,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   // (1) procfs: ENOENT is gone (one read); a refused read is tried again — three reads — then UNREAD, never gone; a read that comes back gives the birth
   const g1 = readSeq(errOf('ENOENT')), u1 = readSeq(errOf('EMFILE')), b1 = readSeq(errOf('EMFILE'), STAT(777));
   const rg = PI.startTokenOf(4242, { read: g1, procfs: true }), ru = PI.startTokenOf(4242, { read: u1, procfs: true }), rb = PI.startTokenOf(4242, { read: b1, procfs: true });
-  ok(rg.token === '' && !rg.unread && g1.count() === 1 && ru.token === '' && ru.unread && u1.count() === 3 && rb.token === 'l777' && b1.count() === 2,
+  ok(rg.token === '' && !rg.unread && g1.count() === 1 && ru.token === '' && gateOf(ru.unread) && u1.count() === 3 && rb.token === 'l777' && b1.count() === 2,
     `procfs: ENOENT → gone (1 read) · EMFILE ×3 → UNREAD (3 reads) · EMFILE then the line → its birth (${JSON.stringify([rg, ru, rb])})`);
   // RED: the release's rule (any error read as gone) answers the refused read «gone»
   const goneSrc = editAnchor(src, "    if (code === 'ENOENT' || code === 'ESRCH') break;", '    break;', 'src/proc-identity.js');
@@ -505,7 +505,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   psSeen.length = 0; const rta = PI.startTokenOf(4242, { read: readSeq(errOf('ENOENT')), procfs: false, ps: psOut('', null, errOf('ETIMEDOUT')) }); const nTimeout = psSeen.length;
   psSeen.length = 0; const rea = PI.startTokenOf(4242, { read: readSeq(errOf('ENOENT')), procfs: false, ps: psOut('', null, errOf('EAGAIN')) }); const nAgain = psSeen.length;
   ok(ru2.token === 'uMon Nov 30 23:04:51 2026' && JSON.stringify(Object.keys(e0.env).sort()) === JSON.stringify(['LANG', 'LC_ALL', 'PATH', 'TZ']) && e0.env.LC_ALL === 'C' && e0.env.LANG === 'C' && e0.env.TZ === 'UTC0'
-    && rgone.token === '' && !rgone.unread && rta.unread && nTimeout === 1 && rea.unread && nAgain === 2,
+    && rgone.token === '' && !rgone.unread && gateOf(rta.unread) && nTimeout === 1 && gateOf(rea.unread) && nAgain === 2,
     `ps: read in the C locale and UTC (PATH, LC_ALL, LANG, TZ only) → 'u' + its words; none found → gone; a timeout → unread (1 run); a fork refused → unread (2 runs) (${ru2.token})`);
   // (3) a 'u' text compared with a 'u' text: another process when it differs; an older 'p' text cannot be compared — unknown, never recycled
   const noproc2 = path.join(tmp, 'noproc-u1'); fs.mkdirSync(noproc2, { recursive: true });
@@ -543,7 +543,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   fs.writeFileSync(path.join(st3, 'agentd.pid'), String(A2.c.pid));
   const e1 = E.endAgent(st1, 'SIGKILL'), e2 = E.endAgent(st2, 'SIGKILL'), e3 = E.endAgent(st3, 'SIGKILL');
   const sig1 = await Promise.race([A1.gone, new Promise((r) => setTimeout(() => r('timeout'), 3000))]);
-  ok(e1.ok && sig1 === 'SIGKILL' && !e2.ok && e2.why === 'no-birth' && !e3.ok && e3.why === 'no-birth-record' && isAlive(A2.c.pid),
+  ok(gateOf(e1.ok) && sig1 === 'SIGKILL' && !e2.ok && e2.why === 'no-birth' && !e3.ok && e3.why === 'no-birth-record' && verdictOf(isAlive(A2.c.pid)),
     `endAgent: its birth record proves it → ended (${sig1}); a record with no birth, or none at all → nothing sent (${e2.why}, ${e3.why}), the other lives`);
   E.endChild(A2.c, 'SIGKILL');
   // (5) THE DOORS, read off their own text: the Terminate asks the agent FIRST (before the dial bridge closes) and an answered refusal
@@ -556,11 +556,11 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   const onePress = (b) => b.includes('const asker = !pre._killAsk;') && b.includes('if (asker) pre._killAsk = (async () => {') && b.includes('try { ans = await asking; } finally { if (pre._killAsk === asking) pre._killAsk = null; }')
     && /if \(!asker\) \{[^}]*\}\n\s*else if \(ans\.why === 'unprovable'\) notifyKillNoBirth\(nm, where\);/.test(b);
   const twoAsks = body.replace('const asker = !pre._killAsk;', 'const asker = true;').replace(/if \(!asker\) \{[^}]*\}\n\s*else if/, 'if');   // stale-pins: kept — the U1 tip's road: an ask and a notice per frame
-  ok(onePress(body) && !onePress(twoAsks), 'the two frames of one press share ONE ask of the agent and say a refusal ONCE (its asker); CONTROL: an ask and a notice per frame fails the pin');
+  ok(gateOf(onePress(body)) && !onePress(twoAsks), 'the two frames of one press share ONE ask of the agent and say a refusal ONCE (its asker); CONTROL: an ask and a notice per frame fails the pin');
   const intr = CC.slice(CC.indexOf('  postInterrupt(session, sessionId, opts = {})'), CC.indexOf('  formatPermissionResponse('));
-  ok(intr.includes("if (session._childIdentity) PI.signalIdentity(") && intr.includes('else if (!session._secondStepSaid) {') && !/process\.kill\(/.test(intr) && intr.includes('opts.say(w)'), 'the interrupt: a birth signals by proof; no birth → no SIGINT at all, the withheld step said once');
+  ok(gateOf(intr.includes("if (session._childIdentity) PI.signalIdentity(")) && gateOf(intr.includes('else if (!session._secondStepSaid) {')) && !/process\.kill\(/.test(intr) && verdictOf(intr.includes('opts.say(w)')), 'the interrupt: a birth signals by proof; no birth → no SIGINT at all, the withheld step said once');
   const ccRel = CC.replace('else if (!session._secondStepSaid) {', "else if (require('../cli-identity').isCliProcess(session._childPid, 'claude')) { try { " + 'process.kill' + "(session._childPid, 'SIGINT'); } catch { }");
-  ok(ccRel !== CC && /process\.kill\(/.test(ccRel.slice(ccRel.indexOf('  postInterrupt('), ccRel.indexOf('  formatPermissionResponse('))), 'CONTROL: the release\'s cmdline rung planted back is a signal in the interrupt — the pin above is RED for it');
+  ok(ccRel !== CC && verdictOf(/process\.kill\(/.test(ccRel.slice(ccRel.indexOf('  postInterrupt('), ccRel.indexOf('  formatPermissionResponse(')))), 'CONTROL: the release\'s cmdline rung planted back is a signal in the interrupt — the pin above is RED for it');
   // THE SAID-ONCE FLAG, DRIVEN (U1 cure, the round's should): the adapter's REAL postInterrupt on a birthless record still streaming at
   // its 2 s look (the timer run at once): a stop no person pressed (the fallback stop: no `say`) says nothing and leaves the flag; the
   // person's Stop then says its sentence ONCE; a second Stop says nothing. RED: the U1 tip's flag set before the say is looked for
@@ -586,7 +586,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   const nRel = await interrupts(relPath);
   ok(nSaid === 1 && relFlag !== CC && nRel === 0, `the withheld second step: a fallback stop (no say) says nothing and leaves the flag; the person's Stop then says it ONCE (${nSaid}); RED: the U1 tip's flag set by the fallback stop — the person's Stop is never told (${nRel})`);
   const lad = ['dial', 'ssh', 'local'].map((n) => [n, fs.readFileSync(path.join(REPO, `src/spawn/${n}.js`), 'utf8')]);
-  ok(lad.every(([n, t]) => t.includes('sweepBlock(r, ') && /if \(sweepRefused\) \{[^\n]*ws\.send\(JSON\.stringify\(\{ type: 'error', reqId: data\.reqId, sessionId: (c\.)?id, \.\.\.sweepRefused \}\)\); return( null)?; \}/.test(t)), 'each spawn ladder (dial, ssh, local) refuses a resume beside an unproven writer by name, and starts nothing');
+  ok(verdictOf(lad.every(([n, t]) => t.includes('sweepBlock(r, ') && /if \(sweepRefused\) \{[^\n]*ws\.send\(JSON\.stringify\(\{ type: 'error', reqId: data\.reqId, sessionId: (c\.)?id, \.\.\.sweepRefused \}\)\); return( null)?; \}/.test(t))), 'each spawn ladder (dial, ssh, local) refuses a resume beside an unproven writer by name, and starts nothing');
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

@@ -29,11 +29,11 @@ import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-
+import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
-const ok = (c, msg, detail) => { if (c) { pass++; console.log(`  ✓ ${msg}`); } else { fail++; console.log(`  ✗ ${msg}${detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 500) : ''}`); } };
+const ok = (c, msg, detail) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${msg}`); } else { fail++; console.log(`  ✗ ${msg}${detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 500) : ''}`); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -60,7 +60,7 @@ console.log('— ① THE ROWS: each chat harness declares its own effort levels 
   ok(row('antigravity').effortLevels === AGY.AGY_EFFORTS && J(row('antigravity').effortLevels) === J(FIVE) && !row('antigravity').effortExtras,
     'antigravity: ui.effortLevels IS the adapter\'s AGY_EFFORTS (one array: low|medium|high|xhigh|max), no effortExtras', row('antigravity').effortLevels);
   const wrapperList = (read('data/bin/agy-wrapper.js').match(/const EFFORTS = Object\.freeze\((\[[^\]]*\])\)/) || [])[1];
-  ok(wrapperList && J(JSON.parse(wrapperList.replace(/'/g, '"'))) === J(['', ...FIVE]), 'the agy wrapper\'s own list (a standalone file) is the same five + agy\'s default', wrapperList);
+  ok(gateOf(wrapperList) && J(JSON.parse(wrapperList.replace(/'/g, '"'))) === J(['', ...FIVE]), 'the agy wrapper\'s own list (a standalone file) is the same five + agy\'s default', wrapperList);
   ok(row('claude').effortLevels === 'cli-help' && J((row('claude').effortExtras || []).map((x) => x.value)) === '["ultracode"]',
     'claude: \'cli-help\' (the CLI\'s parsed --effort levels) + its own ultracode extra');
   ok(row('codex').effortLevels === 'model-catalog' && !row('codex').effortExtras, 'codex: \'model-catalog\' (per model), no extras');
@@ -98,7 +98,7 @@ function judgeAnswers(fn) {
   const noXhigh = E.sessionOptionsAnswer({ backend: 'claude' }, { harnessOf: (id) => H.get(id), cliLevels: ['low', 'medium', 'high', 'max'] });
   ok(noXhigh.effortExtras.length === 0, 'claude whose CLI parsed no xhigh ⇒ ultracode is absent by name (the effort-ultracode gate, unchanged)');
   const route = read('server.js').match(/app\.get\('\/api\/session-options'[\s\S]*?\n\}\);/)?.[0] || '';
-  ok(/sessionOptionsAnswer\(req\.query, \{ harnessOf: [^}]*cliLevels: EFFORT_LEVELS, permissionModes: PERMISSION_MODES, catalog: AVAILABLE_MODELS \}\)/.test(route) && !/EFFORT_EXTRAS/.test(read('server.js')),
+  ok(gateOf(/sessionOptionsAnswer\(req\.query, \{ harnessOf: [^}]*cliLevels: EFFORT_LEVELS, permissionModes: PERMISSION_MODES, catalog: AVAILABLE_MODELS \}\)/.test(route)) && !/EFFORT_EXTRAS/.test(read('server.js')),
     'the route answers sessionOptionsAnswer(req.query, …) — no claude-only EFFORT_EXTRAS left in server.js', route.slice(0, 300));
 }
 
@@ -108,16 +108,16 @@ console.log('— ③ THE CLIENT BUILDER per backend: effortOptions(backend, the 
   const rows = (be) => { const a = answer(E.sessionOptionsAnswer, be); return am.effortOptions(be, a.effortLevels, a.effortExtras, { head, capitalize: false }).map((r) => r.value); };
   ok(J(rows('antigravity')) === J(['', ...FIVE]), 'antigravity: Default + low … max — no ultracode', rows('antigravity'));
   ok(J(rows('claude')) === J(['', ...FIVE, 'ultracode']), 'claude: Default + low … max + ultracode', rows('claude'));
-  ok(am.hasEffortMenu('antigravity') && am.hasEffortMenu('claude') && am.hasEffortMenu('codex') && !am.hasEffortMenu('opencode') && !am.hasEffortMenu('no-such-harness'),
+  ok(gateOf(am.hasEffortMenu('antigravity')) && gateOf(am.hasEffortMenu('claude')) && gateOf(am.hasEffortMenu('codex')) && !am.hasEffortMenu('opencode') && !am.hasEffortMenu('no-such-harness'),
     'hasEffortMenu = the declared row: antigravity / claude / codex yes, opencode / an unknown harness no');
   ok(J(am.effortSeedLevels('antigravity')) === J(FIVE) && J(am.effortSeedLevels('claude')) === J(FIVE) && J(am.effortSeedLevels('opencode')) === '[]',
     'the seed (before / without an answer): the declared list (antigravity), the classic five (claude\'s --help), none (opencode)');
   const caps = ['claude', 'codex', 'shell', 'opencode', 'antigravity'].filter((id) => 'effort' in (am.BACKEND_META[id].caps || {}));
   ok(caps.length === 0, 'the client-only caps.effort flag is gone (it said false for antigravity while the bar offered claude\'s ladder) — one fact, the declared row', caps);
   const app = read('src/lib/app.js'), props = read('src/lib/session-props.js');
-  ok(app.includes("['row-effort', isShell || !hasEffortMenu(backend)]") && props.includes("if (hasEffortMenu(s.backend || 'claude'))")
-    && app.includes("efforts: effortOptions('antigravity', uiRow('antigravity').effortLevels, uiRow('antigravity').effortExtras,")
-    && app.includes("fetchJson('/api/session-options?backend=claude')"),
+  ok(gateOf(app.includes("['row-effort', isShell || !hasEffortMenu(backend)]")) && gateOf(props.includes("if (hasEffortMenu(s.backend || 'claude'))"))
+    && gateOf(app.includes("efforts: effortOptions('antigravity', uiRow('antigravity').effortLevels, uiRow('antigravity').effortExtras,"))
+    && verdictOf(app.includes("fetchJson('/api/session-options?backend=claude')")),
     'the New Session dialog\'s effort row and Session Properties\' follow hasEffortMenu; the dialog\'s antigravity rows are its declared levels; claude\'s fetch asks for claude');
 }
 
@@ -159,22 +159,22 @@ class FakeEl {
   // RESTATED (lane lg-providers, 主开发 r5749 — law 9: the old case was «the chip is the effort asked at start» for every agy model):
   // agy's slugs carry their level, so a model whose slug fixes its effort shows THAT level as a fact, asked or not
   const asked = chip('antigravity', { model: 'gemini-4-argon-high', effort: 'max' });
-  ok(asked && asked.text === 'High' && asked.raw === 'high' && /^Set by the model: gemini-4-argon-high carries its own effort \(high\) — there is no second choice$/.test(asked.title),
+  ok(gateOf(asked) && asked.text === 'High' && asked.raw === 'high' && verdictOf(/^Set by the model: gemini-4-argon-high carries its own effort \(high\) — there is no second choice$/.test(asked.title)),
     'antigravity on gemini-4-argon-high (its slug fixes «high»), «max» asked: the face is the MODEL\'s level «High» (raw «high»), its title «Set by the model» naming it — never the asked «max» (r5749)', asked);
   const asked0 = chip('antigravity', { model: '', effort: 'high' });
-  ok(asked0 && asked0.text === 'High' && asked0.raw === 'high' && /^high — Reasoning effort as asked at start/.test(asked0.title),
+  ok(gateOf(asked0) && asked0.text === 'High' && asked0.raw === 'high' && verdictOf(/^high — Reasoning effort as asked at start/.test(asked0.title)),
     'antigravity on its own default model (no level in a slug — 主开发 r5979 (a), the release\'s road): the COMMANDED effort «High», «as asked at start»', asked0);
   const fixedLow = chip('antigravity', { model: 'gemini-4-argon-low' });
-  ok(fixedLow && fixedLow.text === 'Low' && fixedLow.raw === 'low', 'antigravity on gemini-4-argon-low, nothing asked: the model\'s own «Low» (its slug), not «not reported»', fixedLow);
+  ok(gateOf(fixedLow) && fixedLow.text === 'Low' && fixedLow.raw === 'low', 'antigravity on gemini-4-argon-low, nothing asked: the model\'s own «Low» (its slug), not «not reported»', fixedLow);
   const none = chip('claude', { model: 'claude-fable-5-1' });
-  ok(none && none.text === 'effort: not reported' && /^Reasoning effort not set\/reported/.test(none.title),
+  ok(gateOf(none) && none.text === 'effort: not reported' && verdictOf(/^Reasoning effort not set\/reported/.test(none.title)),
     'claude, nothing asked: «effort: not reported» (was «?», lane ui-language) — its title says the effort is not set or reported (agy\'s nothing-asked face moved to its model\'s own effort, r5749)', none);
   ok(chip('opencode', { model: 'm' }) === null, 'opencode (no effort levels): NO effort chip — not a «?» that opens claude\'s ladder');
   const cl = chip('claude', { model: 'claude-fable-5-1', effort: 'xhigh' }), cx = chip('codex', { model: 'gpt-a', effort: 'high' });
-  ok(cl && /as last commanded/.test(cl.title) && cx && /as reported per turn/.test(cx.title), 'claude (commanded) and codex (per turn) keep their own titles', [cl?.title, cx?.title]);
+  ok(gateOf(cl) && gateOf(/as last commanded/.test(cl.title)) && gateOf(cx) && verdictOf(/as reported per turn/.test(cx.title)), 'claude (commanded) and codex (per turn) keep their own titles', [cl?.title, cx?.title]);
   const bar = read('src/lib/chat-status-bar.js');
-  ok(bar.includes("fetch(`/api/session-options?backend=${encodeURIComponent(this._backend || 'claude')}`)") && !bar.includes("fetch('/api/session-options')")
-    && bar.includes('addItems(ladder(effortSeedLevels(this._backend)));'),
+  ok(gateOf(bar.includes("fetch(`/api/session-options?backend=${encodeURIComponent(this._backend || 'claude')}`)")) && !bar.includes("fetch('/api/session-options')")
+    && verdictOf(bar.includes('addItems(ladder(effortSeedLevels(this._backend)));')),
     'the bar\'s menu asks /api/session-options WITH its backend; a failed ask falls back to THIS harness\'s seed (never claude\'s five + ultracode)');
 }
 
@@ -184,7 +184,7 @@ console.log('— ④c THE ⚙ DEFAULT-MODEL SELECT (the reader\'s F7): the serve
   const mk = (x, p) => '‹' + String(x).replace(/\{(\w+)\}/g, (m, k) => (p && k in p ? p[k] : m)) + '›';
   const opts = typeof VW.modelOptions === 'function' ? VW.modelOptions([{ id: '', label: 'Default' }, { id: 'opus', label: 'opus (latest, 200k)' }, { id: 'gpt-x' }], mk) : null;
   const appSrc = read('src/lib/app.js');
-  ok(!!opts && opts[0].value === '' && opts[0].label === '‹Default›' && opts[1].label.startsWith('opus') && opts[2].label === 'gpt-x' && /const toSchemaOptions = \(models\) => modelOptions\(models, t\);/.test(appSrc),
+  ok(!!opts && opts[0].value === '' && opts[0].label === '‹Default›' && gateOf(opts[1].label.startsWith('opus')) && opts[2].label === 'gpt-x' && verdictOf(/const toSchemaOptions = \(models\) => modelOptions\(models, t\);/.test(appSrc)),
     'the settings select\'s served model rows go through value-words modelOptions: the default row is worded (‹Default›), a model keeps its name; app.js reads it', opts);
 }
 console.log('— ④d THE PHONE PERMISSION MENU (the reader\'s F3): its decision words are never squeezed to one character per line');
@@ -195,8 +195,8 @@ console.log('— ④d THE PHONE PERMISSION MENU (the reader\'s F3): its decision
   const rule = (sel) => { const m = new RegExp('(?:^|\\n)' + sel.replace(/[.]/g, '\\.') + '\\s*\\{([^}]*)\\}').exec(css); return m ? m[1] : ''; };
   const item = rule('.chat-status-perm-item'), value = rule('.chat-status-perm-value'), words = rule('.chat-status-perm-words');
   const bar = read('src/lib/chat-status-bar.js');
-  ok(/flex-wrap:\s*wrap/.test(item) && /min-width:\s*min\(\d+(\.\d+)?em,\s*100%\)/.test(words) && /flex:\s*1 1 auto/.test(words) && /flex:\s*0 1 auto/.test(value) && /min-width:\s*0/.test(value)
-    && /val\.className = 'chat-status-perm-value';/.test(bar) && /words\.className = 'chat-status-perm-words';/.test(bar),
+  ok(gateOf(/flex-wrap:\s*wrap/.test(item)) && gateOf(/min-width:\s*min\(\d+(\.\d+)?em,\s*100%\)/.test(words)) && gateOf(/flex:\s*1 1 auto/.test(words)) && gateOf(/flex:\s*0 1 auto/.test(value)) && gateOf(/min-width:\s*0/.test(value))
+    && gateOf(/val\.className = 'chat-status-perm-value';/.test(bar)) && verdictOf(/words\.className = 'chat-status-perm-words';/.test(bar)),
     'the permission menu row WRAPS: the mode VERBATIM shrinks, its words take the rest with a min-width and drop under it on a narrow menu (no one-character column on a phone)', { item, value, words });
 }
 console.log('— ④a THE READER\'S MUST (pick 4): a POOL auto-continue wait with a cause is DRAWN — its lines name the reset in the page\'s one format');
@@ -212,7 +212,7 @@ console.log('— ④a THE READER\'S MUST (pick 4): a POOL auto-continue wait wit
     const el = bar.element.children.find((c) => c.getAttribute('data-chip') === 'autoresume');
     title = el ? el.title : '(no chip)';
   } catch (e) { threw = String(e && e.message); }
-  ok(!threw && /Earliest usable account: B-Stack Max \(7d resets at [^)]*\d[^)]*\)/.test(title) && /userP: 5h resets at [^.]*\d/.test(title),
+  ok(!threw && gateOf(/Earliest usable account: B-Stack Max \(7d resets at [^)]*\d[^)]*\)/.test(title)) && verdictOf(/userP: 5h resets at [^.]*\d/.test(title)),
     'a pool auto-continue wait with a cause draws its chip: the rejector\'s reset and the soonest account\'s reset, each a time (no TypeError — the reader\'s F1)', threw || title);
 }
 console.log('— ④b THE PERMISSION CHIP OPENS THE HARNESS\'S MODES: a status naming no modes (`[]`) keeps the declared list');
@@ -240,7 +240,7 @@ async function permMenu(mod, backend, status) {
   const mod = await import(pathToFileURL(path.join(REPO, 'src/lib/chat-status-bar.js')).href);
   const FOUR = am.BACKEND_META.antigravity.permissionModes;
   const cut = await permMenu(mod, 'antigravity', { model: 'gemini-4-argon-high', permissionMode: 'bypassPermissions', permissionModes: [] });
-  ok(!!cut && J(FOUR) === J(['accept-edits', 'auto', 'plan', 'bypassPermissions']) && J(cut.items) === J(FOUR) && J(cut.active) === J(['bypassPermissions']) && cut.raw === 'bypassPermissions' && /Allow all$/.test(cut.label),
+  ok(!!cut && J(FOUR) === J(['accept-edits', 'auto', 'plan', 'bypassPermissions']) && J(cut.items) === J(FOUR) && J(cut.active) === J(['bypassPermissions']) && cut.raw === 'bypassPermissions' && verdictOf(/Allow all$/.test(cut.label)),
     'antigravity, a status with permissionModes [] (its journal head cut): the chip still holds bypassPermissions (its data-raw; its FACE «Allow all» — the cure of 644a67ec2) and its click opens agy\'s FOUR declared modes, the current one marked', cut);
   const told = await permMenu(mod, 'antigravity', { permissionMode: 'plan', permissionModes: ['plan', 'auto'] });
   ok(!!told && J(told.items) === J(['plan', 'auto']) && J(told.list) === J(['plan', 'auto']), 'a status that NAMES modes still replaces the seed (the live list wins)', told);
@@ -256,7 +256,7 @@ const registry = () => createAdapterRegistry({
 const caught = (fn) => { try { fn(); return null; } catch (e) { return e; } };
 {
   const e1 = caught(() => AGY.agyFlags({ effort: 'ultracode' }));
-  ok(e1?.code === 'effort_not_supported' && J(e1.levels) === J(FIVE) && /Antigravity has no reasoning effort "ultracode" — agy --effort takes low, medium, high, xhigh, max/.test(e1.message),
+  ok(e1?.code === 'effort_not_supported' && J(e1.levels) === J(FIVE) && verdictOf(/Antigravity has no reasoning effort "ultracode" — agy --effort takes low, medium, high, xhigh, max/.test(e1.message)),
     'agyFlags({effort: ultracode}) THROWS effort_not_supported naming agy\'s five (was: silently no --effort)', e1?.message);
   ok(J(AGY.agyFlags({ effort: 'max' })) === '["--effort","max"]' && J(AGY.agyFlags({ effort: '' })) === '[]', 'a level agy has rides --effort; Default (\'\') rides nothing');
   const agy = registry().get('antigravity');
@@ -265,7 +265,7 @@ const caught = (fn) => { try { fn(); return null; } catch (e) { return e; } };
   ok(agy.buildSessionArgs({ mode: 'chat', effort: 'xhigh' }).env.AGY_WEBUI_EFFORT === 'xhigh' && JSON.parse(agy.formatSetEffort('low')).effort === 'low',
     'a level agy has: AGY_WEBUI_EFFORT carries it; the pick is the ACP set-effort frame');
   const ws = read('src/ws-handler.js');
-  ok(/try \{ effortLine = adapter\.formatSetEffort\(data\.effort\); \}\s*catch \(e\) \{\s*if \(e\?\.code === 'effort_not_supported'\) \{ try \{ ws\.send\(JSON\.stringify\(\{ type: 'error', code: e\.code, scope: 'action', sessionId: data\.sessionId, effort: e\.effort, levels: e\.levels/.test(ws)
+  ok(gateOf(/try \{ effortLine = adapter\.formatSetEffort\(data\.effort\); \}\s*catch \(e\) \{\s*if \(e\?\.code === 'effort_not_supported'\) \{ try \{ ws\.send\(JSON\.stringify\(\{ type: 'error', code: e\.code, scope: 'action', sessionId: data\.sessionId, effort: e\.effort, levels: e\.levels/.test(ws))
     && ws.indexOf('effortLine = adapter.formatSetEffort') < ws.indexOf('session._effort = data.effort || null;'),
     'ws set-effort: a refused pick answers the client by name BEFORE anything is written or remembered as the session\'s effort');
 }
@@ -303,7 +303,7 @@ const wsCreate = require(path.join(REPO, 'src/ws-create.js'));
 {
   const nx = [];
   const x = await drive(wsCreate, { backend: 'antigravity', effort: 'ultracode' }, registry(), nx);
-  ok(/^SPAWNED \(AGY_WEBUI_EFFORT=""\)/.test(refusedByName(x)) && nx.some((n) => /^effort-verdict-/.test(n.key) && /«ultracode» is not one of/.test(n.words)),
+  ok(gateOf(/^SPAWNED \(AGY_WEBUI_EFFORT=""\)/.test(refusedByName(x))) && verdictOf(nx.some((n) => /^effort-verdict-/.test(n.key) && /«ultracode» is not one of/.test(n.words))),
     'the REAL ws-create (主开发 r5979 (c), RESTATED — was: refused by name): an antigravity create asking ultracode (a word agy has none for — a stored pair of an older release) starts at agy\'s default with the word DROPPED and SAID; the verdict judges it before the word fence', { x: refusedByName(x), said: nx.map((n) => n.words) });
   // RESTATED (r5749, law 9 — the old case: «an antigravity create asking high carries --effort high» for any model): a model that
   // carries its own level rides NO --effort (the CLI refused a second one); the level it has is the model's own
@@ -314,7 +314,7 @@ const wsCreate = require(path.join(REPO, 'src/ws-create.js'));
   ok(z.spawned.length === 1 && !z.sent.some((m) => m.type === 'error'), 'claude asking ultracode still starts (it IS claude\'s own extra) — the refusal is per harness');  // r5979 (e): the effort REACHES the spawn on the roads the verdict leaves alone (claude's levels and extra; a codex model with no held row)
   const zm = await drive(wsCreate, { backend: 'claude', effort: 'max' }), cx = await drive(wsCreate, { backend: 'codex', model: 'gpt-typed-by-hand', effort: 'ultra' });
   const carries = (sp, v) => !!sp && (JSON.stringify(sp.args || []).includes(v) || JSON.stringify(sp.env || {}).includes(`"${v}"`));
-  ok(carries(z.spawned[0], 'ultracode') && carries(zm.spawned[0], 'max') && cx.spawned.length === 1 && carries(cx.spawned[0], 'ultra') && !cx.sent.some((m) => m.type === 'error'),
+  ok(gateOf(carries(z.spawned[0], 'ultracode')) && gateOf(carries(zm.spawned[0], 'max')) && cx.spawned.length === 1 && gateOf(carries(cx.spawned[0], 'ultra')) && !cx.sent.some((m) => m.type === 'error'),
     'the effort REACHES the spawn where the verdict judges nothing: claude «ultracode» and «max», a codex model with no held row «ultra» (the server never drops a codex effort)', { z: z.spawned[0] && (z.spawned[0].args || []).join(' ').slice(0, 200), cx: cx.spawned.length });
 }
 
@@ -327,7 +327,7 @@ const agyUi = H.get('antigravity').ui;
 const vOf = (ui, model, effort, extra = {}) => EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model, effort, ...extra });
 {
   const a1 = vOf(agyUi, 'gemini-4-carbon-high', 'max');
-  ok(a1.kind === 'fixed' && a1.fixed === 'high' && a1.effort === '' && a1.changed && a1.why === 'fixed',
+  ok(a1.kind === 'fixed' && a1.fixed === 'high' && a1.effort === '' && gateOf(a1.changed) && a1.why === 'fixed',
     'the owner\'s pair, gemini-4-carbon-high + «max»: FIXED «high» (the slug\'s level, one of agy\'s own --effort words) — nothing sent, a CHANGE to say', a1);
   const a2 = vOf(agyUi, 'gemini-4-carbon-high', 'high');
   ok(a2.kind === 'fixed' && !a2.changed && a2.effort === '', 'the same model asked its own level: fixed, no change to say, still no second --effort', a2);
@@ -335,32 +335,32 @@ const vOf = (ui, model, effort, extra = {}) => EV.effortVerdict({ ui, levels: EV
   ok(a3.kind === 'choose' && !a3.changed && a3.effort === 'high' && J(a3.offer) === J(FIVE) && a4.kind === 'choose' && a4.effort === 'low' && !a4.changed,
     'agy\'s own default (no slug) and a typed slug with no level KEEP THE RELEASE\'S ROAD (主开发 r5979 (a): no capture shows the CLI refusing an effort there): its five levels offered, the effort SENT', [a3.kind, a3.effort, a4.kind, a4.effort]);
   const rows = H.get('antigravity').models().filter((m) => m.id);
-  ok(rows.length >= 14 && rows.every((m) => vOf(agyUi, m.id, '').kind === 'fixed'),
+  ok(rows.length >= 14 && verdictOf(rows.every((m) => vOf(agyUi, m.id, '').kind === 'fixed')),
     `every shipped agy row (${rows.length}: agy models 1.5.5 measured + the docs' slugs) carries its level in its slug: each is FIXED — no second effort control on agy`, rows.filter((m) => vOf(agyUi, m.id, '').kind !== 'fixed').map((m) => m.id));
   const cxUi = H.get('codex').ui;
   const c1 = EV.effortVerdict({ ui: cxUi, model: 'gpt-a', row: CATALOG.codex[0], effort: 'max' }), c2 = EV.effortVerdict({ ui: cxUi, model: 'gpt-a', row: CATALOG.codex[0], effort: 'xhigh' });
-  ok(c1.kind === 'choose' && J(c1.offer) === J(['low', 'medium', 'high', 'xhigh']) && c1.changed && c1.why === 'not-offered' && c2.effort === 'xhigh' && !c2.changed,
+  ok(c1.kind === 'choose' && J(c1.offer) === J(['low', 'medium', 'high', 'xhigh']) && gateOf(c1.changed) && c1.why === 'not-offered' && c2.effort === 'xhigh' && !c2.changed,
     'codex (a stand-in catalogue): the MODEL\'s own levels — «max» is not gpt-a\'s ⇒ falls to automatic; «xhigh» is', [c1.why, c2.effort]);
   const k1 = vOf(H.get('claude').ui, 'claude-fable-5-1', 'max'), o1 = vOf(H.get('opencode').ui, 'm', 'high');
-  ok(k1.kind === 'choose' && k1.effort === 'max' && !k1.changed && o1.kind === 'none' && o1.changed,
+  ok(k1.kind === 'choose' && k1.effort === 'max' && !k1.changed && o1.kind === 'none' && verdictOf(o1.changed),
     'claude (its levels are its CLI\'s --help parse, a menu\'s fact): a server door judges the model axis only — «max» kept; opencode (no effort menu): none', [k1.kind, o1.kind]);
   const said = EV.effortSaid(a1, { model: 'gemini-4-carbon-high' }), no = EV.effortRefusal(a1, { model: 'gemini-4-carbon-high' });
-  ok(said && said.words === 'In This conversation, gemini-4-carbon-high sets its own effort (high), so «max» was not sent: it runs at the model\'s own level.' && said.key === EV.EFFORT_WORDS.fixed && said.params.was === 'max'
-    && no && no.code === 'effort_not_for_model' && no.message === 'Effort not changed: gemini-4-carbon-high sets its own effort (high). Pick another model for another level.',
+  ok(gateOf(said) && said.words === 'In This conversation, gemini-4-carbon-high sets its own effort (high), so «max» was not sent: it runs at the model\'s own level.' && said.key === EV.EFFORT_WORDS.fixed && said.params.was === 'max'
+    && gateOf(no) && no.code === 'effort_not_for_model' && no.message === 'Effort not changed: gemini-4-carbon-high sets its own effort (high). Pick another model for another level.',
     'the words: said once (the model, its level, the value not sent) and the refusal by name — no path, no account', [said?.words, no?.message]);
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const keys = [...Object.values(EV.EFFORT_WORDS), ...Object.values(EV.REFUSAL_WORDS), '{level} — set by the model', 'Set by the model', 'Set by the model: {model} carries its own effort ({level}) — there is no second choice'];
-  ok(keys.every((k) => zh.includes(JSON.stringify(k) + ':') && ja.includes(JSON.stringify(k) + ':')), 'every sentence of the verdict has its zh and ja row', keys.filter((k) => !zh.includes(JSON.stringify(k) + ':') || !ja.includes(JSON.stringify(k) + ':')));
+  ok(verdictOf(keys.every((k) => zh.includes(JSON.stringify(k) + ':') && ja.includes(JSON.stringify(k) + ':'))), 'every sentence of the verdict has its zh and ja row', keys.filter((k) => !zh.includes(JSON.stringify(k) + ':') || !ja.includes(JSON.stringify(k) + ':')));
 }
 {
   const notices = [];
   const s1 = await drive(wsCreate, { backend: 'antigravity', model: 'gemini-4-carbon-high', effort: 'max' }, registry(), notices);
   const n1 = notices.filter((n) => /^effort-verdict-/.test(n.key));
   ok(s1.spawned.length === 1 && s1.spawned[0].env.AGY_WEBUI_EFFORT === '' && s1.spawned[0].env.AGY_WEBUI_MODEL === 'gemini-4-carbon-high' && !s1.sent.some((m) => m.type === 'error')
-    && n1.length === 1 && /^In .+, gemini-4-carbon-high sets its own effort \(high\), so «max» was not sent/.test(n1[0].words) && n1[0].i18n?.key === EV.EFFORT_WORDS.fixed,
+    && n1.length === 1 && gateOf(/^In .+, gemini-4-carbon-high sets its own effort \(high\), so «max» was not sent/.test(n1[0].words)) && n1[0].i18n?.key === EV.EFFORT_WORDS.fixed,
     'THE STORED PAIR STARTS (r5749 (5)): the REAL ws-create given the owner\'s pair (what a resume re-sends) STARTS — the model rides, «max» does NOT — and SAYS once, by name, what it changed', { env: s1.spawned[0]?.env?.AGY_WEBUI_EFFORT, notices: n1 });
   const cr = s1.sent.find((m) => m.type === 'created');
-  ok(!!cr && cr.effort === null && cr.effortSent === '' && cr.effortDropped === 'max' && /^In /.test(n1[0]?.words || '') && /^effort-verdict-antigravity:/.test(n1[0]?.key || ''),
+  ok(!!cr && cr.effort === null && cr.effortSent === '' && cr.effortDropped === 'max' && gateOf(/^In /.test(n1[0]?.words || '')) && verdictOf(/^effort-verdict-antigravity:/.test(n1[0]?.key || '')),
     'its reply says it SENT no effort (effortSent \'\', so the creator\'s chip never falls back to «max») and names the value not sent (the creator mends the saved pair); the notice names the conversation and is keyed by it, not by the start', { effort: cr?.effort, dropped: cr?.effortDropped, key: n1[0]?.key });
   const notices2 = [];
   const s2 = await drive(wsCreate, { backend: 'antigravity', effort: 'high' }, registry(), notices2);
@@ -369,7 +369,7 @@ const vOf = (ui, model, effort, extra = {}) => EV.effortVerdict({ ui, levels: EV
   // r5979 (c): a STORED word of an older release on a harness whose models carry their level — dropped and said, never a refusal by name
   const notices3 = [];
   const s3 = await drive(wsCreate, { backend: 'antigravity', model: 'gemini-4-carbon-high', effort: 'ultracode' }, registry(), notices3);
-  ok(s3.spawned.length === 1 && s3.spawned[0].env.AGY_WEBUI_EFFORT === '' && !s3.sent.some((m) => m.type === 'error') && notices3.some((n) => /^effort-verdict-/.test(n.key) && /«ultracode» was not sent/.test(n.words)),
+  ok(s3.spawned.length === 1 && s3.spawned[0].env.AGY_WEBUI_EFFORT === '' && !s3.sent.some((m) => m.type === 'error') && verdictOf(notices3.some((n) => /^effort-verdict-/.test(n.key) && /«ultracode» was not sent/.test(n.words))),
     'A STORED WORD agy has none for («ultracode», an older release\'s) beside a levelled model: the start runs at the model\'s level and SAYS it — never a refusal by name (the verdict runs before the word fence there)', { spawned: s3.spawned.length, sent: s3.sent.map((m) => m.type), notices: notices3.map((n) => n.words) });
 }
 {
@@ -378,14 +378,14 @@ const vOf = (ui, model, effort, extra = {}) => EV.effortVerdict({ ui, levels: EV
   const r1 = CS.openSpecVerdict({ backend: 'antigravity', cwd: '/w', model: 'gemini-4-carbon-high', effort: 'max' }, T);
   const r2 = CS.openSpecVerdict({ backend: 'antigravity', cwd: '/w', model: 'gemini-4-carbon-high' }, T), r3 = CS.openSpecVerdict({ backend: 'claude', cwd: '/w', effort: 'max' }, T);
   const r5 = CS.openSpecVerdict({ backend: 'antigravity', cwd: '/w', model: 'gemini-4-carbon-high', effort: 'high' }, T), r6 = CS.openSpecVerdict({ backend: 'antigravity', cwd: '/w', effort: 'medium' }, T);
-  ok(r1.ok === false && r1.code === 'effort_not_for_model' && /^gemini-4-carbon-high sets its own effort \(high\)/.test(r1.why) && r2.ok === true && r3.ok === true && r5.ok === true && r6.ok === true && T.byBackend.antigravity?.ui?.modelEffort === 'slug-suffix',
+  ok(r1.ok === false && r1.code === 'effort_not_for_model' && gateOf(/^gemini-4-carbon-high sets its own effort \(high\)/.test(r1.why)) && r2.ok === true && r3.ok === true && r5.ok === true && r6.ok === true && T.byBackend.antigravity?.ui?.modelEffort === 'slug-suffix',
     'THE AUTOMATION ROAD (vibespace-api conversations open), its effort row kept (r5979 (b)): the owner\'s pair is refused BY THE VERDICT (effortPair, the model\'s level named); the model\'s own level, the model alone, agy\'s default with «medium» and claude\'s «max» open', [r1, r2.ok, r3.ok, r5.ok, r6.ok]);
   const fx = T.effortPair('antigravity', 'gemini-4-carbon-high', 'max');
-  ok(fx && fx.code === 'effort_not_for_model' && fx.fixed === 'high' && T.effortPair('antigravity', 'gemini-4-carbon-high', 'high') === null, 'the real tables hand the open spec THE verdict (effortPair): the owner\'s pair refused with the model\'s level; its own level lawful', fx);
+  ok(gateOf(fx) && fx.code === 'effort_not_for_model' && fx.fixed === 'high' && T.effortPair('antigravity', 'gemini-4-carbon-high', 'high') === null, 'the real tables hand the open spec THE verdict (effortPair): the owner\'s pair refused with the model\'s level; its own level lawful', fx);
   const STAND = { backends: ['stand'], byBackend: { stand: { models: [], modelFree: true, efforts: FIVE, effortFree: false, permissionModes: [], ui: agyUi } },
     effortPair: (b, m, e) => EV.effortRefusal(EV.effortVerdict({ ui: agyUi, levels: EV.declaredLevelsOf(agyUi), model: m, effort: e }), { model: m || 'stand' }) };
   const r4 = CS.openSpecVerdict({ backend: 'stand', cwd: '/w', model: 'gemini-4-carbon-high', effort: 'max' }, STAND);
-  ok(r4.ok === false && r4.code === 'effort_not_for_model' && /^gemini-4-carbon-high sets its own effort \(high\)/.test(r4.why), 'a harness that still OFFERS levels (a stand-in table) whose model carries its own: the PURE open spec refuses the pair by name, the verdict handed in by its tables', r4);
+  ok(r4.ok === false && r4.code === 'effort_not_for_model' && verdictOf(/^gemini-4-carbon-high sets its own effort \(high\)/.test(r4.why)), 'a harness that still OFFERS levels (a stand-in table) whose model carries its own: the PURE open spec refuses the pair by name, the verdict handed in by its tables', r4);
   globalThis.__effortStand = STAND;
 }
 {
@@ -394,7 +394,7 @@ const vOf = (ui, model, effort, extra = {}) => EV.effortVerdict({ ui, levels: EV
   const bar = new ChatStatusBar({ send() {} }, 'sid-fixed', { backend: 'antigravity', getToolMsg: () => null, openSubagentViewer() {}, openInTempEditor() {} });
   bar.applyStatus({ model: 'gemini-4-carbon-medium' });
   const m = bar.element.children.find((c) => c.getAttribute('data-chip') === 'model');
-  ok(!!m && /data-door-part="effort" data-raw="medium" title="Set by the model: gemini-4-carbon-medium carries its own effort \(medium\)/.test(m.innerHTML), 'THE REAL BAR: on gemini-4-carbon-medium the effort part is the model\'s «medium», said as the model\'s', m?.innerHTML?.slice(0, 200));
+  ok(!!m && verdictOf(/data-door-part="effort" data-raw="medium" title="Set by the model: gemini-4-carbon-medium carries its own effort \(medium\)/.test(m.innerHTML)), 'THE REAL BAR: on gemini-4-carbon-medium the effort part is the model\'s «medium», said as the model\'s', m?.innerHTML?.slice(0, 200));
 }
 
 console.log('— ⑥ MUTANTS: each restores the base shape in a copy ⇒ the leg goes RED');
@@ -405,7 +405,7 @@ console.log('— ⑥ MUTANTS: each restores the base shape in a copy ⇒ the leg
   ok(src.split(A).length === 2, 'setup: the answer is ONE identifiable statement in src/harness-efforts.js');
   const base = M.load('src/harness-efforts.js', editAnchor(src, A, "  return { backend, ...effortAnswerFor(harnessOf('claude'), { cliLevels }), permissionModes: permissionModes || [] }; // the base: claude's answer to every backend\n", "src/harness-efforts.js"), 'claude-for-all');
   const v = judgeAnswers(base.sessionOptionsAnswer);
-  ok(/^antigravity: \[\["low","medium","high","xhigh","max"\],\["ultracode"\]\]/.test(v[0]) && /^opencode: /.test(v[5]),
+  ok(gateOf(/^antigravity: \[\["low","medium","high","xhigh","max"\],\["ultracode"\]\]/.test(v[0])) && verdictOf(/^opencode: /.test(v[5])),
     'MUTANT the route answering claude\'s rows to every backend (2.369.336) ⇒ ② RED: antigravity gets ultracode, opencode a ladder', v.filter(Boolean));
   const asrc = read('src/adapters/agy.js');
   const R = "  if (!v || AGY_EFFORTS.includes(v)) return null;\n";
@@ -414,7 +414,7 @@ console.log('— ⑥ MUTANTS: each restores the base shape in a copy ⇒ the leg
   const reg = registry(), real = reg.get('antigravity');
   const mutAgy = new mut.AgyAdapter(real.config);
   const mutE = caught(() => mutAgy.buildSessionArgs({ mode: 'chat', effort: 'ultracode' })), realE = caught(() => real.buildSessionArgs({ mode: 'chat', effort: 'ultracode' }));
-  ok(!mutE && realE && realE.code === 'effort_not_supported', 'MUTANT the agy adapter dropping instead of refusing (2.369.336) ⇒ the spawn spec\'s refusal leg RED: the copy builds a spec for «ultracode» without a word (ws-create now drops and says it before the adapter — r5979 (c))', { mut: mutE && mutE.code, real: realE && realE.code });
+  ok(!mutE && gateOf(realE) && realE.code === 'effort_not_supported', 'MUTANT the agy adapter dropping instead of refusing (2.369.336) ⇒ the spawn spec\'s refusal leg RED: the copy builds a spec for «ultracode» without a word (ws-create now drops and says it before the adapter — r5979 (c))', { mut: mutE && mutE.code, real: realE && realE.code });
   const bsrc = read('src/lib/chat-status-bar.js');
   const G1 = '    if (status.permissionModes?.length) this._permissionModes = status.permissionModes;\n';
   const G2 = "    const modes = this._permissionModes?.length ? this._permissionModes : ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'auto'];\n";
@@ -422,7 +422,7 @@ console.log('— ⑥ MUTANTS: each restores the base shape in a copy ⇒ the leg
   const baseBar = await import(pathToFileURL(M.write('src/lib/chat-status-bar.js', editAnchor(editAnchor(bsrc, G1, '    if (status.permissionModes) this._permissionModes = status.permissionModes;\n', "src/lib/chat-status-bar.js"),
     G2, "    const modes = this._permissionModes || ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'auto'];\n", "src/lib/chat-status-bar.js"), 'perm-empty', { esm: true })).href);
   const e = await permMenu(baseBar, 'antigravity', { model: 'gemini-4-argon-high', permissionMode: 'bypassPermissions', permissionModes: [] });
-  ok(!!e && Array.isArray(e.items) && e.items.length === 0 && J(e.list) === '[]', 'MUTANT the base guards (2.369.353: `[]` is truthy) ⇒ ④b RED: the status\'s [] replaced the declared list and the chip opens an EMPTY menu', e);
+  ok(!!e && gateOf(Array.isArray(e.items)) && e.items.length === 0 && J(e.list) === '[]', 'MUTANT the base guards (2.369.353: `[]` is truthy) ⇒ ④b RED: the status\'s [] replaced the declared list and the chip opens an EMPTY menu', e);
 }
 {
   // THE CLIENT DOORS' ONE VIEW (src/effort-verdict.js effortDoorView, read by New Session and the parameters popover through
@@ -438,11 +438,11 @@ console.log('— ⑥ MUTANTS: each restores the base shape in a copy ⇒ the leg
   const d3 = EV.effortDoorView({ ui: H.get('claude').ui, options: [{ value: '' }, { value: 'low' }], model: 'claude-fable-5-1', effort: 'xhigh' });
   ok(d3.value === 'xhigh' && !d3.note && d3.offered.length === 2, 'claude (its levels the LOCAL --help parse — a paired machine\'s CLI may know more): never judged «not offered», a saved «xhigh» kept', d3);
   const app = read('src/lib/app.js'), card = read('src/lib/session-card.js'), bar = read('src/lib/chat-status-bar.js');
-  ok(app.includes('const dv = effortDoorViewFor(be, { options: cfg.efforts, model, row: catRow, effort: was });') && app.includes("effortSel.dispatchEvent(new Event('change'))")
-    && card.includes('const dv = effortPopoverRow(backend, {') && card.includes("const noCustom = key === 'effort' && !!uiRow(backend).modelEffort;")
-    && app.includes("let effort = this.settings.get(`${prefix}.defaultEffort`) ?? '';") && !app.includes('uiRow(backend).modelEffort ? \'\''),
+  ok(gateOf(app.includes('const dv = effortDoorViewFor(be, { options: cfg.efforts, model, row: catRow, effort: was });')) && gateOf(app.includes("effortSel.dispatchEvent(new Event('change'))"))
+    && gateOf(card.includes('const dv = effortPopoverRow(backend, {')) && gateOf(card.includes("const noCustom = key === 'effort' && !!uiRow(backend).modelEffort;"))
+    && gateOf(app.includes("let effort = this.settings.get(`${prefix}.defaultEffort`) ?? '';")) && !app.includes('uiRow(backend).modelEffort ? \'\''),
     'the wiring: New Session and the popover draw THAT view (the footer told by a change event; Custom… effort gone only where a harness\'s models carry their own); the harness\'s default effort STAYS (r5979 (b)) and the view judges it');
-  ok(bar.includes("const reEffort = this._statusEffort ? effortVerdictFor(this._backend, { model, effort: this._statusEffort, asHub: true }) : null;") && read('src/lib/session-lifecycle.js').includes('msg.effortDropped'),
+  ok(gateOf(bar.includes("const reEffort = this._statusEffort ? effortVerdictFor(this._backend, { model, effort: this._statusEffort, asHub: true }) : null;")) && verdictOf(read('src/lib/session-lifecycle.js').includes('msg.effortDropped')),
     'the bar\'s model pick judges the saved effort again; the creator mends the conversation\'s saved pair when the start names a dropped value');
 }
 {
@@ -468,13 +468,13 @@ console.log('— ⑥ MUTANTS: each restores the base shape in a copy ⇒ the leg
   globalThis.__effortScene = scene;
   const WSH = require(path.join(REPO, 'src/ws-handler.js'));
   const m1 = await scene(WSH, { model: 'gemini-4-carbon-high', effort: 'max', frame: { type: 'set-model', model: 'gemini-4-carbon-medium', reqId: 'r1' } });
-  ok(J(m1.kinds) === J(['set-effort:', 'set-model:gemini-4-carbon-medium']) && m1.session._effort === null && m1.metas.some((m) => m.effort === null) && m1.notes.some((n) => /^effort-verdict:/.test(n.k) && /«max» was not sent/.test(n.w)),
+  ok(J(m1.kinds) === J(['set-effort:', 'set-model:gemini-4-carbon-medium']) && m1.session._effort === null && gateOf(m1.metas.some((m) => m.effort === null)) && verdictOf(m1.notes.some((n) => /^effort-verdict:/.test(n.k) && /«max» was not sent/.test(n.w))),
     'SET-MODEL, DRIVEN (r5749 (3)): a stored «max», the model changed to gemini-4-carbon-medium — the effort is set back (set-effort \'\') BEFORE the model reaches the CLI, remembered as none, SAID', { kinds: m1.kinds, effort: m1.session._effort, notes: m1.notes });
   const m2 = await scene(WSH, { model: 'gemini-4-carbon-high', effort: 'medium', frame: { type: 'set-model', model: 'gemini-4-carbon-medium', reqId: 'r2' } });
   ok(J(m2.kinds) === J(['set-effort:', 'set-model:gemini-4-carbon-medium']) && !m2.notes.some((n) => /^effort-verdict:/.test(n.k)),
     '…the new model\'s OWN level held («medium» beside gemini-4-carbon-medium): still set back — never a second --effort beside a model that fixes its own — and nothing to say', m2.kinds);
   const e1 = await scene(WSH, { model: 'gemini-4-carbon-high', effort: '', frame: { type: 'set-effort', effort: 'max' } });
-  ok(e1.kinds.length === 0 && e1.frames.some((f) => f.type === 'error' && f.code === 'effort_not_for_model' && f.fixed === 'high' && /sets its own effort \(high\)/.test(f.message)),
+  ok(e1.kinds.length === 0 && verdictOf(e1.frames.some((f) => f.type === 'error' && f.code === 'effort_not_for_model' && f.fixed === 'high' && /sets its own effort \(high\)/.test(f.message))),
     'SET-EFFORT, DRIVEN: «max» on gemini-4-carbon-high is REFUSED BY NAME (effort_not_for_model, the model\'s level), nothing written', { kinds: e1.kinds, frames: e1.frames.map((f) => f.code) });
   const e2 = await scene(WSH, { model: 'gemini-4-carbon-high', effort: '', frame: { type: 'set-effort', effort: 'high' } });
   ok(e2.kinds.length === 0 && !e2.frames.some((f) => f.type === 'error'), '…its own «high» asked: nothing to send (no second --effort), no refusal', e2.kinds);
@@ -490,7 +490,7 @@ console.log('— ⑦b 主开发 r5979: a page\'s list judges nothing; a saved ch
   const dvRow = MAm.effortDoorViewFor('codex', { options: pageList, model: 'gpt-x', row: { id: 'gpt-x', efforts: ['low', 'medium'] }, effort: 'ultra' });
   ok(dvRow.value === '' && dvRow.note === 'not-offered', '…a model whose OWN held row lacks it is judged «not offered» (the row decides)', { value: dvRow.value, note: dvRow.note });
   const card = read('src/lib/session-card.js');
-  ok(card.includes("        if (dv.write) { overrides.effort = dv.value; persistOverrides(); }") && card.includes("el.addEventListener('change', () => { if (personPut(el)) judgeEffort(true); });")   /* B-b589 (r6227, law 9): a fill's change of the custom box writes nothing */ && card.includes('judgeEffort(false);') && card.includes('const dv = effortPopoverRow(backend, {'),
+  ok(gateOf(card.includes("        if (dv.write) { overrides.effort = dv.value; persistOverrides(); }")) && gateOf(card.includes("el.addEventListener('change', () => { if (personPut(el)) judgeEffort(true); });"))   /* B-b589 (r6227, law 9): a fill's change of the custom box writes nothing */ && gateOf(card.includes('judgeEffort(false);')) && verdictOf(card.includes('const dv = effortPopoverRow(backend, {')),
     'M1: the parameters popover draws THROUGH effortPopoverRow and writes only what it says to write (a press)');
   // r6090 (3): THE POPOVER OPENED AND CLOSED WITH NOTHING PRESSED — the row's own decision driven, the saved effort read back
   const held = [{ id: 'gpt-x', efforts: ['low', 'medium'] }];
@@ -499,15 +499,15 @@ console.log('— ⑦b 主开发 r5979: a page\'s list judges nothing; a saved ch
   const saved = { model: 'gpt-x', effort: 'ultra' };
   const opened = MAm.effortPopoverRow('codex', { options: pageList2, model: saved.model, effort: saved.effort, press: false });
   if (opened.write) saved.effort = opened.value;   // the popover's own rule: it writes only what the row says to write
-  ok(saved.effort === 'ultra' && opened.value === 'ultra' && opened.note === null && opened.offered.some((o) => o.value === 'ultra') && !opened.write,
+  ok(saved.effort === 'ultra' && opened.value === 'ultra' && opened.note === null && gateOf(opened.offered.some((o) => o.value === 'ultra')) && !opened.write,
     'r6090 (3) M1 DRIVEN: a Codex popover opened and closed with nothing pressed — the saved «ultra» is read back UNCHANGED, drawn as SAVED (the select on it), no «back to automatic» sentence', JSON.stringify({ saved, opened: { value: opened.value, note: opened.note } }));
   const pressed = MAm.effortPopoverRow('codex', { options: pageList2, model: 'gpt-x', effort: 'ultra', press: true });
   ok(!pressed.write && pressed.value === 'ultra', 'r6090 (2): a Codex level the held row lacks is drawn as the START WILL SEND IT, even after a press (the hub judges no catalogue — the next start sends «ultra»)', JSON.stringify(pressed));
   const agyDraw = MAm.effortPopoverRow('antigravity', { options: [{ value: '' }, ...FIVE.map((v) => ({ value: v }))], model: 'gemini-4-carbon-high', effort: 'max', press: false });
   const agyPress = MAm.effortPopoverRow('antigravity', { options: [{ value: '' }, ...FIVE.map((v) => ({ value: v }))], model: 'gemini-4-carbon-high', effort: 'max', press: true });
-  ok(agyDraw.note === 'fixed' && agyDraw.value === '' && !agyDraw.write && agyPress.write && agyPress.value === '', '…the sentence is said only where the HUB will drop the level (agy beside a levelled model): drawn so, written only on a press', JSON.stringify({ agyDraw: [agyDraw.note, agyDraw.write], agyPress: agyPress.write }));
+  ok(agyDraw.note === 'fixed' && agyDraw.value === '' && !agyDraw.write && gateOf(agyPress.write) && agyPress.value === '', '…the sentence is said only where the HUB will drop the level (agy beside a levelled model): drawn so, written only on a press', JSON.stringify({ agyDraw: [agyDraw.note, agyDraw.write], agyPress: agyPress.write }));
   const app = read('src/lib/app.js');
-  ok(app.includes('this._nsEffortBe = be;') && app.includes('this._judgeSessionEffort(this._nsEffortBe, { person: true })') && !app.includes('this._judgeSessionEffort(be, { person: true }); } }); }'),
+  ok(gateOf(app.includes('this._nsEffortBe = be;')) && gateOf(app.includes('this._judgeSessionEffort(this._nsEffortBe, { person: true })')) && !app.includes('this._judgeSessionEffort(be, { person: true }); } }); }'),
     'M2: New Session\'s ONE effort listener judges a pick as the harness the dialog holds NOW (driven in the heavy test-new-session-dialog: fill as Claude, switch to Codex, pick)');
   // (d) the Codex switch: the hub never resets a Codex effort (no declared list, no held row there) — the bar keeps the chip too
   const hubV = require(path.join(REPO, 'src/effort-verdict.js')).effortVerdict({ ui: H.get('codex').ui, levels: require(path.join(REPO, 'src/effort-verdict.js')).declaredLevelsOf(H.get('codex').ui), model: 'gpt-x', effort: 'ultra' });
@@ -547,10 +547,10 @@ console.log('— ⑦ RED CONTROLS: the release\'s shape restored in a copy ⇒ t
   ok(pj.value === '' && pj.note === 'not-offered', 'RED CONTROL M1 (02a929e5f: the page\'s list judges a Codex model with no row): the saved «ultra» is judged «not offered» — the draw would erase it', { value: pj.value, note: pj.note });
   const noneSlug = M.load('src/effort-verdict.js', editAnchor(vsrc, "  if (fixed) return out('fixed', { fixed, changed: !!was && was !== fixed, why: was && was !== fixed ? 'fixed' : null });\n", "  if (fixed) return out('fixed', { fixed, changed: !!was && was !== fixed, why: was && was !== fixed ? 'fixed' : null });\n  if (ui && ui.modelEffort === 'slug-suffix') return out('none', { changed: !!was, why: was ? 'none' : null });\n", 'src/effort-verdict.js'), 'none-for-no-level');
   const nn = noneSlug.effortVerdict({ ui: agyUi, levels: FIVE, model: '', effort: 'high' });
-  ok(nn.kind === 'none' && nn.changed, 'RED CONTROL (a) (02a929e5f: a slug naming no level takes NONE): agy\'s default asked «high» drops it — the release sent it', nn);
+  ok(nn.kind === 'none' && verdictOf(nn.changed), 'RED CONTROL (a) (02a929e5f: a slug naming no level takes NONE): agy\'s default asked «high» drops it — the release sent it', nn);
   const relEv = M.load('src/effort-verdict.js', editAnchor(vsrc, "  const offered = options.filter((o) => o && (!o.value || (v.kind === 'choose' && (!v.offer || v.offer.includes(String(o.value))))));", '  const offered = options.filter(Boolean);', 'src/effort-verdict.js'), 'ev-no-filter');
   const rd = relEv.effortDoorView({ ui: agyUi, options: [{ value: '' }, ...FIVE.map((v) => ({ value: v }))], model: 'gemini-4-carbon-high', effort: 'max' });
-  ok(rd.offered.some((o) => o.value === 'max'), 'RED CONTROL (a door that filters nothing): «max» is OFFERED beside gemini-4-carbon-high — the owner\'s pair, pickable', rd.offered.map((o) => o.value));
+  ok(verdictOf(rd.offered.some((o) => o.value === 'max')), 'RED CONTROL (a door that filters nothing): «max» is OFFERED beside gemini-4-carbon-high — the owner\'s pair, pickable', rd.offered.map((o) => o.value));
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

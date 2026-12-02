@@ -37,6 +37,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, evalInBlankTab, cspReportLines, takeProbeCspReport, probeVerdictFault, CHROME_STORE, CHROME_QUIET, chromeNames } from './scratch.mjs';
+import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WebSocket = require(path.join(repo, 'node_modules', 'ws'));
@@ -45,7 +46,7 @@ const ZH = (await import(pathToFileURL(path.join(repo, 'src/lib/i18n-zh.js')).hr
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome for the client'); process.exit(0); }
 let failed = 0;
-const check = (n, c, e) => { if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 1400) : ''}`); } };
+const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 1400) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 30000, step = 200) => { const t = Date.now() + ms; while (Date.now() < t) { let v = null; try { v = await fn(); } catch { } if (v) return v; await sleep(step); } return null; };
 const PNG_DIR = process.env.VIBESPACE_CMM_PNG_DIR || null;
@@ -77,7 +78,7 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 const tBuild = Date.now();
 try { execSync('npm run build:bundles', { cwd: wt, stdio: 'pipe' }); } catch (e) { console.error(String(e.stdout || '').split('\n').filter((l) => /✗|FAIL|rror/.test(l)).slice(0, 8).join('\n')); throw e; }
 const MERMAID_JS = path.join(wt, 'public', 'mermaid.js');
-check(`the build made public/mermaid.js (${Math.round((Date.now() - tBuild) / 1000)} s build)`, fs.existsSync(MERMAID_JS));
+check(`the build made public/mermaid.js (${Math.round((Date.now() - tBuild) / 1000)} s build)`, verdictOf(fs.existsSync(MERMAID_JS)));
 const rawBytes = fs.statSync(MERMAID_JS).size, gzBytes = require('node:zlib').gzipSync(fs.readFileSync(MERMAID_JS), { level: 9 }).length;
 console.log(`  · public/mermaid.js ${rawBytes} bytes raw · ${gzBytes} bytes gzip -9 · public/bundle.js ${fs.statSync(path.join(wt, 'public', 'bundle.js')).size} bytes`);
 fs.writeFileSync(path.join(wt, 'public', 'vs-cmm-flow.md'), '# Flow\n\n' + fence(FLOW) + '\n');
@@ -202,26 +203,26 @@ try {
   const HIST = `(() => { const w = ${WIN}; return w ? [...w.element.querySelectorAll('.chat-msg .chat-text .chat-diagram')][0] || null : null; })()`;
   const f1 = await until(async () => { const f = await facts(HIST); return f && f.state === 'ok' ? f : null; }, 60000);
   check('the reply\'s fence is a .chat-diagram card INSIDE the message (.chat-msg .chat-text), drawn', !!f1, await facts(HIST));
-  check(`an <svg> of ≥ 6 node groups (${f1 && f1.nodes}) with every label as text`, !!f1 && f1.nodes >= 6 && LABELS.every((l) => f1.labels.includes(l)), f1 && { nodes: f1.nodes, labels: f1.labels });
+  check(`an <svg> of ≥ 6 node groups (${f1 && f1.nodes}) with every label as text`, !!f1 && f1.nodes >= 6 && verdictOf(LABELS.every((l) => f1.labels.includes(l))), f1 && { nodes: f1.nodes, labels: f1.labels });
   check('no foreignObject, no on* attribute, no javascript:, no <a> in the picture', !!f1 && f1.fo === 0 && !f1.onAttrs.length && !f1.jsAttrs.length && f1.anchors === 0, f1);
-  check(`every id is the picture's own scope (${f1 && f1.scope}), every class mmd-, every CSS rule (${f1 && f1.rules}) starts at #scope`, !!f1 && /^vsd/.test(f1.scope) && !f1.idsOff.length && !f1.classesOff.length && f1.rules > 10 && !f1.rulesOff.length, f1 && { idsOff: f1.idsOff, classesOff: f1.classesOff, rulesOff: f1.rulesOff, rules: f1.rules });
-  check('the toolbar says 图 · 源码 · 复制 · 放大, the picture is shown and the source hidden', !!f1 && JSON.stringify(f1.btns) === '["图","源码","复制","放大"]' && f1.view === 'diagram' && f1.figVisible && !f1.srcVisible, f1 && { btns: f1.btns, view: f1.view });
-  check('the dark page draws the dark diagram, at a readable size', !!f1 && f1.theme === 'dark' && f1.svgSize && f1.svgSize.w >= 200 && f1.svgSize.h >= 400, f1 && { theme: f1.theme, svgSize: f1.svgSize });
+  check(`every id is the picture's own scope (${f1 && f1.scope}), every class mmd-, every CSS rule (${f1 && f1.rules}) starts at #scope`, !!f1 && gateOf(/^vsd/.test(f1.scope)) && !f1.idsOff.length && !f1.classesOff.length && f1.rules > 10 && !f1.rulesOff.length, f1 && { idsOff: f1.idsOff, classesOff: f1.classesOff, rulesOff: f1.rulesOff, rules: f1.rules });
+  check('the toolbar says 图 · 源码 · 复制 · 放大, the picture is shown and the source hidden', !!f1 && JSON.stringify(f1.btns) === '["图","源码","复制","放大"]' && f1.view === 'diagram' && gateOf(f1.figVisible) && !f1.srcVisible, f1 && { btns: f1.btns, view: f1.view });
+  check('the dark page draws the dark diagram, at a readable size', !!f1 && f1.theme === 'dark' && gateOf(f1.svgSize) && f1.svgSize.w >= 200 && f1.svgSize.h >= 400, f1 && { theme: f1.theme, svgSize: f1.svgSize });
   const timing = await ev(`(() => { const d = window.__drawn[0]; const res = performance.getEntriesByType('resource').filter((e) => /\\/mermaid\\.js/.test(e.name)); return { first: d ? Math.round(d.t - window.__t0) : null, renderMs: d ? d.ms : null, res: res.map((e) => ({ name: e.name.replace(location.origin, ''), ms: Math.round(e.duration), transfer: e.transferSize, body: e.encodedBodySize, decoded: e.decodedBodySize })) }; })()`);
   console.log(`  · first render: ${timing && timing.first} ms from opening the conversation to the drawn card (mermaid.js fetch ${timing && timing.res[0] && timing.res[0].ms} ms, its first render ${timing && timing.renderMs} ms incl. initialize) · ${JSON.stringify(timing && timing.res)}`);
-  check('the library came from THIS origin, stamped ?v=<mtime> (index.html\'s link), once', !!timing && timing.res.length === 1 && /^\/mermaid\.js\?v=\d+$/.test(timing.res[0].name), timing);
+  check('the library came from THIS origin, stamped ?v=<mtime> (index.html\'s link), once', !!timing && timing.res.length === 1 && verdictOf(/^\/mermaid\.js\?v=\d+$/.test(timing.res[0].name)), timing);
   if (f1) await shot('chat-dark.png', f1.rect);
 
   // ════ ② 源码 / 图 ════
   console.log('── ② 源码 shows the source ──');
   await press(`${HIST}.querySelector('[data-v="source"]')`);
   const f2 = await until(async () => { const f = await facts(HIST); return f && f.view === 'source' ? f : null; }, 5000);
-  check('源码: the source shows, the picture hides', !!f2 && f2.srcVisible && !f2.figVisible, f2);
+  check('源码: the source shows, the picture hides', !!f2 && gateOf(f2.srcVisible) && !f2.figVisible, f2);
   check('the source shown is the diagram as written', !!f2 && f2.lines.join('\n') === FLOW, f2 && f2.lines);
   if (f2) await shot('chat-source.png', f2.rect);
   await press(`${HIST}.querySelector('[data-v="diagram"]')`);
   const f2b = await until(async () => { const f = await facts(HIST); return f && f.view === 'diagram' ? f : null; }, 5000);
-  check('图 brings the picture back', !!f2b && f2b.figVisible && !f2b.srcVisible, f2b);
+  check('图 brings the picture back', !!f2b && gateOf(f2b.figVisible) && !f2b.srcVisible, f2b);
 
   // ════ ③ 复制 ════
   console.log('── ③ 复制 copies the source ──');
@@ -237,7 +238,7 @@ try {
   const ZW = `[...app.wm.windows.values()].find((w) => w._openSpec && w._openSpec.action === 'openDiagram')`;
   const zoom = await until(() => ev(`(() => { const w = ${ZW}; const img = w && w.element.querySelector('.file-viewer-diagram img.media-image'); if (!img || !img.complete || !img.naturalWidth) return null;
     return { type: w.type, code: w._openSpec.code, src: img.src.slice(0, 5), nw: img.naturalWidth, nh: img.naturalHeight, tools: [...w.element.querySelectorAll('.media-toolbar button')].map((b) => b.textContent), rect: (() => { const r = w.element.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; })() }; })()`), 20000);
-  check('a viewer window shows the picture as an image (blob:, natural size ≥ the drawn one) with zoom + pan tools', !!zoom && zoom.type === 'viewer' && zoom.src === 'blob:' && zoom.nw >= 230 && zoom.nh >= 600 && zoom.tools.includes('+') && zoom.tools.includes('1:1'), zoom);
+  check('a viewer window shows the picture as an image (blob:, natural size ≥ the drawn one) with zoom + pan tools', !!zoom && zoom.type === 'viewer' && zoom.src === 'blob:' && zoom.nw >= 230 && zoom.nh >= 600 && gateOf(zoom.tools.includes('+')) && verdictOf(zoom.tools.includes('1:1')), zoom);
   check('its openSpec carries the SOURCE (a reload / another client re-draws it through the one door)', !!zoom && zoom.code === FLOW);
   if (zoom) await shot('zoom-window.png', zoom.rect);
   await ev(`(() => { const w = ${ZW}; if (w) app.wm.closeWindow(w.id); return true; })()`);
@@ -246,8 +247,8 @@ try {
   console.log('── ⑤ a broken diagram shows its source and the line ──');
   await ev(liveMsg('cmm-bad', fence(BAD, 'This one is broken:')));
   const f5 = await until(async () => { const f = await facts(cardIn(msgSel('cmm-bad'))); return f && f.state === 'failed' ? f : null; }, 30000);
-  check('the card did not draw — it shows the SOURCE by itself (no picture, no bomb)', !!f5 && f5.view === 'source' && f5.srcVisible && !f5.figVisible && !f5.svg, f5);
-  check('it says 「渲染失败 · 第 3 行」 + mermaid\'s own words', !!f5 && /^渲染失败 · 第 3 行 — Parse error on line 3/.test(f5.err) && /Expecting/.test(f5.err), f5 && f5.err);
+  check('the card did not draw — it shows the SOURCE by itself (no picture, no bomb)', !!f5 && f5.view === 'source' && gateOf(f5.srcVisible) && !f5.figVisible && !f5.svg, f5);
+  check('it says 「渲染失败 · 第 3 行」 + mermaid\'s own words', !!f5 && gateOf(/^渲染失败 · 第 3 行 — Parse error on line 3/.test(f5.err)) && verdictOf(/Expecting/.test(f5.err)), f5 && f5.err);
   check('line 3 of the source is the marked one', !!f5 && JSON.stringify(f5.bad) === JSON.stringify(['  B --> [oops']) && f5.lines.join('\n') === BAD, f5 && f5.bad);
   if (f5) await shot('chat-failed.png', f5.rect);
 
@@ -257,11 +258,11 @@ try {
   await ev(liveMsg('cmm-stream', OPEN, 'streaming'));
   await ev(`(${VIEW}._onEditMessage('cmm-stream', { content: [{ type: 'text', text: ${JSON.stringify(OPEN + '\n  B --> C[Ship]')} }] }), true)`);
   const open6 = await until(() => ev(`(() => { const w = ${WIN}; const m = w && w.element.querySelector('${msgSel('cmm-stream')}'); if (!m) return null; const pre = m.querySelector('pre[data-fence-open]'); return pre && /Ship/.test(pre.textContent) ? { card: !!m.querySelector('.chat-diagram'), pre: true } : null; })()`), 5000, 100);
-  check('mid-stream, the OPEN fence is a code block (marked data-fence-open), no card', !!open6 && open6.pre && !open6.card, open6);
+  check('mid-stream, the OPEN fence is a code block (marked data-fence-open), no card', !!open6 && gateOf(open6.pre) && !open6.card, open6);
   const CLOSED = OPEN + '\n  B --> C[Ship]\n```\n\nStill typing';
   await ev(`(${VIEW}._onEditMessage('cmm-stream', { content: [{ type: 'text', text: ${JSON.stringify(CLOSED)} }] }), true)`);
   const f6 = await until(async () => { const f = await facts(cardIn(msgSel('cmm-stream'))); return f && f.state === 'ok' ? f : null; }, 30000);
-  check('the frame the fence closes in draws it — while the reply is still streaming', !!f6 && ['Plan', 'Build', 'Ship'].every((l) => f6.labels.includes(l)) && (await ev(`${VIEW}._messages.find((m) => m.id === 'cmm-stream').status`)) === 'streaming', f6);
+  check('the frame the fence closes in draws it — while the reply is still streaming', !!f6 && gateOf(['Plan', 'Build', 'Ship'].every((l) => f6.labels.includes(l))) && (await ev(`${VIEW}._messages.find((m) => m.id === 'cmm-stream').status`)) === 'streaming', f6);
   await ev(`(${VIEW}._onEditMessage('cmm-stream', { status: 'complete', content: [{ type: 'text', text: ${JSON.stringify(CLOSED.replace('Still typing', 'Done.'))} }] }), true)`);
   const f6b = await until(async () => { const f = await facts(cardIn(msgSel('cmm-stream'))); return f && f.state === 'ok' && f.labels.includes('Ship') ? f : null; }, 15000);
   check('the finished message keeps the diagram', !!f6b);
@@ -277,7 +278,7 @@ try {
   const f7 = await until(async () => { const f = await facts(cardIn(msgSel('cmm-xss'))); return f && f.state !== 'loading' ? f : null; }, 30000);
   await sleep(800);
   const pwned = await ev('window.__pwned === undefined ? null : window.__pwned');
-  check('the probe draws (3 nodes) and its hostile label survives as TEXT (mermaid\'s strict pass already shows `<img src="x">` without its handler; no element of it exists)', !!f7 && f7.state === 'ok' && f7.nodes === 3 && f7.labels.some((l) => /^<img src="x">$/.test(l)) && (await ev(`!${cardIn(msgSel('cmm-xss'))}.querySelector('img, foreignObject, a, script')`)) === true, f7);
+  check('the probe draws (3 nodes) and its hostile label survives as TEXT (mermaid\'s strict pass already shows `<img src="x">` without its handler; no element of it exists)', !!f7 && f7.state === 'ok' && f7.nodes === 3 && gateOf(f7.labels.some((l) => /^<img src="x">$/.test(l))) && (await ev(`!${cardIn(msgSel('cmm-xss'))}.querySelector('img, foreignObject, a, script')`)) === true, f7);
   check('no on* attribute, no javascript: value, no <a>, no foreignObject (the %%{init}%% htmlLabels door stayed shut)', !!f7 && !f7.onAttrs.length && !f7.jsAttrs.length && f7.anchors === 0 && f7.fo === 0, f7);
   check('no handler ran (window.__pwned never set) and the page is still visible (themeCSS body{display:none} refused)', pwned === null && (await ev('getComputedStyle(document.body).display')) !== 'none', pwned);
   // CONTROL (a): the same label through marked.parse + RAW insertion carries the attribute and runs (a blank tab — no app CSP)
@@ -315,10 +316,10 @@ try {
     await new Promise((r) => setTimeout(r, 300));
     return { mine, plain, ran: window.__pwned === undefined ? null : window.__pwned }; })()`);
   const mine = ctlC && ctlC.mine, plain = ctlC && ctlC.plain;
-  check('the wall keeps the picture: its labels as text, the scoped rule (classes mmd-), the gradient and marker references re-pointed', !!mine && JSON.stringify(mine.texts) === '["Start label","link label"]' && mine.ruleKept && mine.gradRef && mine.stroke === `url(#${SC}-grad)` && mine.marker === `url(#${SC}_arrow)` && mine.cls === 'mmd-node mmd-chat-agent-view-btn', mine);
+  check('the wall keeps the picture: its labels as text, the scoped rule (classes mmd-), the gradient and marker references re-pointed', !!mine && JSON.stringify(mine.texts) === '["Start label","link label"]' && gateOf(mine.ruleKept) && gateOf(mine.gradRef) && mine.stroke === `url(#${SC}-grad)` && mine.marker === `url(#${SC}_arrow)` && mine.cls === 'mmd-node mmd-chat-agent-view-btn', mine);
   check('…and drops every door: no on*, no javascript:, nothing from example.invalid, no foreignObject / a / image / use / animate / set / script, no data-id, no tabindex', !!mine && !mine.on.length && !mine.js && !mine.external && !mine.tags.some((x) => /^(foreignObject|a|image|use|animate|set|script)$/i.test(x)) && !mine.dataId && !mine.tab && !mine.html, mine);
-  check('…its CSS: no body rule, no sibling selector, no @font-face / @keyframes; ids scoped (actor0 → scope-actor0, grad → scope-grad); style= keeps fill, loses the url()', !!mine && !mine.bodyRule && !mine.sibling && !mine.fontFace && !mine.keyframes && mine.ids.includes(`${SC}-actor0`) && mine.ids.includes(`${SC}-grad`) && mine.ids.includes(SC) && /fill/.test(mine.rectStyle || '') && !/url/.test(mine.rectStyle || ''), mine);
-  check('CONTROL (c): DOMPurify\'s plain SVG profile KEEPS the body rule, the off-picture url()s, the product class and the bare ids — the hooks and the config are the wall', !!plain && plain.bodyRule && plain.external && /chat-agent-view-btn/.test(plain.cls || '') && plain.ids.includes('actor0') && plain.dataId, plain);
+  check('…its CSS: no body rule, no sibling selector, no @font-face / @keyframes; ids scoped (actor0 → scope-actor0, grad → scope-grad); style= keeps fill, loses the url()', !!mine && !mine.bodyRule && !mine.sibling && !mine.fontFace && !mine.keyframes && gateOf(mine.ids.includes(`${SC}-actor0`)) && gateOf(mine.ids.includes(`${SC}-grad`)) && gateOf(mine.ids.includes(SC)) && gateOf(/fill/.test(mine.rectStyle || '')) && !/url/.test(mine.rectStyle || ''), mine);
+  check('CONTROL (c): DOMPurify\'s plain SVG profile KEEPS the body rule, the off-picture url()s, the product class and the bare ids — the hooks and the config are the wall', !!plain && gateOf(plain.bodyRule) && gateOf(plain.external) && gateOf(/chat-agent-view-btn/.test(plain.cls || '')) && gateOf(plain.ids.includes('actor0')) && verdictOf(plain.dataId), plain);
   check('no handler ran in the control tab either (the sanitizers parse inertly)', !!ctlC && ctlC.ran === null, ctlC && ctlC.ran);
 
   // ════ ⑧ the editor's preview ════
@@ -331,7 +332,7 @@ try {
   await press(`[...(${EW}).element.querySelectorAll('button')].find((x) => x.textContent === '预览')`);
   const EC = `(() => { const w = ${EW}; return w ? w.element.querySelector('.markdown-preview .chat-diagram') : null; })()`;
   const f8 = await until(async () => { const f = await facts(EC); return f && f.state === 'ok' ? f : null; }, 30000);
-  check('the preview draws the same flowchart (≥ 6 nodes, every label) through the one door — no CDN script', !!f8 && f8.nodes >= 6 && LABELS.every((l) => f8.labels.includes(l)) && !f8.onAttrs.length && f8.fo === 0, f8 || await facts(EC));
+  check('the preview draws the same flowchart (≥ 6 nodes, every label) through the one door — no CDN script', !!f8 && f8.nodes >= 6 && gateOf(LABELS.every((l) => f8.labels.includes(l))) && !f8.onAttrs.length && f8.fo === 0, f8 || await facts(EC));
   if (f8) await shot('editor-preview.png', await ev(`(() => { const r = (${EW}).element.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; })()`));
   await ev(`(() => { const w = ${EW}; if (w) app.wm.closeWindow(w.id); return true; })()`);
 
@@ -358,16 +359,16 @@ try {
   const got13 = f13 || await picFacts();
   const painted = (want) => got13 && got13.imgs.find((i) => i.local && i.path === want && i.complete && i.nw > 0);
   const want13 = { beside: path.join(CWD, 'pic.png'), parent: PICS.parent, absolute: PICS.absolute, tilde: '~/pics/d.png' };
-  check('⑬ the preview PAINTS each local picture — beside the file, a parent folder, absolute, under the tilde — through /api/file/raw', !!got13 && Object.values(want13).every((p) => painted(p)) && got13.imgs.filter((i) => i.local).every((i) => /^\/api\/file\/raw\?path=/.test(i.src)), got13);
-  check('⑬ each at its own size, the 3000 px wide one SIZED TO THE PANE (never wider)', !!got13 && painted(want13.beside) && painted(want13.beside).nw === 3000 && painted(want13.beside).w <= got13.paneW && (painted(want13.parent) || {}).nw === 120 && (painted(want13.tilde) || {}).nw === 64, got13 && { paneW: got13.paneW, imgs: got13.imgs });
+  check('⑬ the preview PAINTS each local picture — beside the file, a parent folder, absolute, under the tilde — through /api/file/raw', !!got13 && gateOf(Object.values(want13).every((p) => painted(p))) && verdictOf(got13.imgs.filter((i) => i.local).every((i) => /^\/api\/file\/raw\?path=/.test(i.src))), got13);
+  check('⑬ each at its own size, the 3000 px wide one SIZED TO THE PANE (never wider)', !!got13 && gateOf(painted(want13.beside)) && painted(want13.beside).nw === 3000 && painted(want13.beside).w <= got13.paneW && (painted(want13.parent) || {}).nw === 120 && (painted(want13.tilde) || {}).nw === 64, got13 && { paneW: got13.paneW, imgs: got13.imgs });
   const gone = path.join(CWD, 'gone.png'), txt = path.join(CWD, 'notes.txt');
-  check('⑬ a missing file and a non-picture each SAY WHY in place (the path named) — no broken icon', !!got13 && got13.notes.some((n) => n.includes(gone) && n.includes(ZH['no such file'])) && got13.notes.some((n) => n.includes(txt) && n.includes(ZH['that file is not a picture'])) && !got13.imgs.some((i) => i.local && i.complete && i.nw === 0), got13 && got13.notes);
+  check('⑬ a missing file and a non-picture each SAY WHY in place (the path named) — no broken icon', !!got13 && gateOf(got13.notes.some((n) => n.includes(gone) && n.includes(ZH['no such file']))) && gateOf(got13.notes.some((n) => n.includes(txt) && n.includes(ZH['that file is not a picture']))) && !got13.imgs.some((i) => i.local && i.complete && i.nw === 0), got13 && got13.notes);
   // r5841 (1): the real road — marked writes «C:%5Cshots%5Ca.png», the one sanitizer sets it aside, the resolver reads a drive
   // path and the route is asked for it (this Linux machine has none: «no such file», the drive path named — never «it names no picture»)
-  check('⑬ a Windows drive\'s picture reaches the resolver through the parser and the sanitizer — its note names «C:\\shots\\a.png» and the route\'s answer', !!got13 && got13.notes.some((n) => n.includes('C:\\shots\\a.png') && n.includes(ZH['no such file'])) && !got13.notes.some((n) => n.includes(ZH['it names no picture'])), got13 && got13.notes);
+  check('⑬ a Windows drive\'s picture reaches the resolver through the parser and the sanitizer — its note names «C:\\shots\\a.png» and the route\'s answer', !!got13 && gateOf(got13.notes.some((n) => n.includes('C:\\shots\\a.png') && n.includes(ZH['no such file']))) && !got13.notes.some((n) => n.includes(ZH['it names no picture'])), got13 && got13.notes);
   const raw13 = (name) => asked.slice(askedBefore).filter((r) => r.url.includes('/api/file/raw?path=') && decodeURIComponent(r.url).includes(name));
   const heads = { gone: raw13(gone), txt: raw13(txt) };
-  check('⑬ a picture that failed is asked WHY by the HEAD of its address — one GET, one HEAD, never a second GET', ['gone', 'txt'].every((k) => heads[k].filter((r) => r.method === 'GET').length === 1 && heads[k].filter((r) => r.method === 'HEAD').length === 1), heads);
+  check('⑬ a picture that failed is asked WHY by the HEAD of its address — one GET, one HEAD, never a second GET', verdictOf(['gone', 'txt'].every((k) => heads[k].filter((r) => r.method === 'GET').length === 1 && heads[k].filter((r) => r.method === 'HEAD').length === 1)), heads);
   const rel = requests.slice(reqBefore).filter((u) => /\/(pic\.png|gone\.png|notes\.txt)(\?|$)/.test(u) && !/\/api\/file\/raw\?/.test(u));
   check('⑬ nothing was asked at the page\'s own address (a local source is never written into markup)', rel.length === 0, rel);
   // r5841 (2): THE BOUNDS OF AN OPEN — the picture 400 paragraphs below is not asked for at the open; it is once it is in view
@@ -390,14 +391,14 @@ try {
   const FORGED = '<img src="pic.png" data-md-src="C:\\evil1.png" alt="a"> <span data-md-src="C:\\evil2.png">t</span> <img src="https://x.test/a.png" data-md-src="C:\\evil3.png" alt="r"> <img src="C:\\real\\b.png" data-md-src="C:\\evil4.png" alt="b"> <img src="C:\\a<b.png" alt="c"> <img src="/api/cmm-route-probe" data-md-drive="C:\\evil5.png" alt="d">';
   const forged = await ev(`${VIEW}._renderers.renderMarkdown(${JSON.stringify(FORGED)})`);
   const noted = [...String(forged || '').matchAll(/data-md-src="([^"]*)"/g)].map((m) => m[1]);
-  check('⑬ THE REAL SANITIZER: an author\'s own data-md-src (on an image, on a span) and the old data-md-drive come out without it; the only copies are the sanitizer\'s, of each local source; a remote source keeps its src; a source with «<» is never noted', typeof forged === 'string' && J(noted) === J(['pic.png', 'C:\\real\\b.png', '/api/cmm-route-probe']) && !/evil|data-md-drive/.test(forged) && /src="https:\/\/x\.test\/a\.png"/.test(forged) && !/\ssrc="(pic\.png|C:|\/api)/.test(forged) && /<span[^>]*>t<\/span>/.test(forged), { noted, forged: String(forged || '').slice(0, 700) });
+  check('⑬ THE REAL SANITIZER: an author\'s own data-md-src (on an image, on a span) and the old data-md-drive come out without it; the only copies are the sanitizer\'s, of each local source; a remote source keeps its src; a source with «<» is never noted', typeof forged === 'string' && J(noted) === J(['pic.png', 'C:\\real\\b.png', '/api/cmm-route-probe']) && !/evil|data-md-drive/.test(forged) && gateOf(/src="https:\/\/x\.test\/a\.png"/.test(forged)) && !/\ssrc="(pic\.png|C:|\/api)/.test(forged) && verdictOf(/<span[^>]*>t<\/span>/.test(forged)), { noted, forged: String(forged || '').slice(0, 700) });
 
   // ════ ⑭ the file viewer's markdown by URL draws none from a disk ════
   console.log('── ⑭ a markdown file served by URL draws no picture from a disk ──');
   const reqB14 = requests.length;
   await ev(`(app.openFile({ rawUrl: '/vs-cmm-pics.md', fileName: 'pics.md', title: 'pics.md' }), true)`);
   const f14 = await until(() => ev(`(() => { const b = document.querySelector('.file-viewer-md'); if (!b) return null; const notes = [...b.querySelectorAll('.md-image-note')].map((n) => n.textContent); return notes.length >= 2 ? { notes, imgs: b.querySelectorAll('img').length } : null; })()`), 20000);
-  check('⑭ each local picture says why in place (served by URL: no machine, no folder) and none is drawn', !!f14 && f14.imgs === 0 && f14.notes.every((n) => n.includes(ZH['this file was opened from an address, not from a machine, so no picture on a disk is looked for'])), f14);
+  check('⑭ each local picture says why in place (served by URL: no machine, no folder) and none is drawn', !!f14 && f14.imgs === 0 && verdictOf(f14.notes.every((n) => n.includes(ZH['this file was opened from an address, not from a machine, so no picture on a disk is looked for']))), f14);
   check('⑭ …and nothing was asked of the files route for it', !requests.slice(reqB14).some((u) => /\/api\/file\/raw/.test(u)), requests.slice(reqB14));
   await ev(`(() => { for (const w of [...app.wm.windows.values()]) if (w._openSpec && w._openSpec.action === 'openFile') app.wm.closeWindow(w.id); return true; })()`);
 
@@ -405,13 +406,13 @@ try {
   console.log('── ⑮ the Doc window draws a picture under the tilde ──');
   await ev(`(app.openDoc({ path: ${JSON.stringify(PMD)} }), true)`);
   const f15 = await until(() => ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'doc' && x._filePath === ${JSON.stringify(PMD)}); const figs = w ? [...w.element.querySelectorAll('figure.doc-fig')] : []; const t = figs.find((f) => f.querySelector('img') && f.querySelector('img').alt === 'tilde'); if (!t) return null; const i = t.querySelector('img'); return i.complete && i.naturalWidth > 0 ? { nw: i.naturalWidth, src: i.getAttribute('src'), broken: t.classList.contains('doc-img-broken') } : null; })()`), 30000);
-  check('⑮ the Doc window PAINTS «~/pics/d.png» (the release read it as a folder named ~ beside the file: a dashed box)', !!f15 && f15.nw === 64 && !f15.broken && /path=~%2Fpics%2Fd\.png/.test(f15.src), f15);
+  check('⑮ the Doc window PAINTS «~/pics/d.png» (the release read it as a folder named ~ beside the file: a dashed box)', !!f15 && f15.nw === 64 && !f15.broken && verdictOf(/path=~%2Fpics%2Fd\.png/.test(f15.src)), f15);
   // r5841 (1): the Doc window's figure resolves FIRST (safeImageSrc read «C:\\…» as a scheme and refused it): the drive's figure asks the route
   const f15d = await ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'doc' && x._filePath === ${JSON.stringify(PMD)}); const f = w && [...w.element.querySelectorAll('figure.doc-fig')].find((x) => x.querySelector('img') && x.querySelector('img').alt === 'drive'); return f ? { src: f.querySelector('img').getAttribute('src') || '', loading: f.querySelector('img').loading } : null; })()`);
-  check('⑮ the Doc window\'s drive figure is asked of the files route (the one resolver, not the dashed box at once), at the open — never lazily (r6016)', !!f15d && /^\/api\/file\/raw\?path=C%3A%5Cshots%5Ca\.png$/.test(f15d.src) && f15d.loading !== 'lazy', f15d);
+  check('⑮ the Doc window\'s drive figure is asked of the files route (the one resolver, not the dashed box at once), at the open — never lazily (r6016)', !!f15d && gateOf(/^\/api\/file\/raw\?path=C%3A%5Cshots%5Ca\.png$/.test(f15d.src)) && f15d.loading !== 'lazy', f15d);
   // r5948 (2): THE DOC WINDOW SAYS WHY TOO — the same reasons as the preview, in the figure (never a dashed box with no words)
   const f15w = await until(() => ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'doc' && x._filePath === ${JSON.stringify(PMD)}); const whys = w ? [...w.element.querySelectorAll('figure.doc-fig .doc-img-why')].map((n) => n.textContent) : []; return whys.length >= 3 ? whys : null; })()`), 20000);
-  check('⑮ the Doc window SAYS WHY too: a missing file, a text file and the drive\'s picture each name their path and the reason in their figure', !!f15w && f15w.some((x) => x.includes('gone.png') && x.includes(ZH['no such file'])) && f15w.some((x) => x.includes('notes.txt') && x.includes(ZH['that file is not a picture'])) && f15w.some((x) => x.includes('C:\\shots\\a.png') && x.includes(ZH['no such file'])), f15w);
+  check('⑮ the Doc window SAYS WHY too: a missing file, a text file and the drive\'s picture each name their path and the reason in their figure', !!f15w && gateOf(f15w.some((x) => x.includes('gone.png') && x.includes(ZH['no such file']))) && gateOf(f15w.some((x) => x.includes('notes.txt') && x.includes(ZH['that file is not a picture']))) && verdictOf(f15w.some((x) => x.includes('C:\\shots\\a.png') && x.includes(ZH['no such file']))), f15w);
   await ev(`(() => { for (const w of [...app.wm.windows.values()]) if (w.type === 'doc') app.wm.closeWindow(w.id); return true; })()`);
 
   // ════ ⑯ the chat's Markdown shows its pictures (r5721 unit two, 主开发 r5882) ════
@@ -422,18 +423,18 @@ try {
   const chatFacts = (id) => ev(`(() => { const w = ${WIN}; const m = w && w.element.querySelector('${msgSel(id)}'); if (!m) return null; return { imgs: [...m.querySelectorAll('img.md-local-img')].map((i) => ({ path: i.dataset.mdPath, nw: i.naturalWidth, complete: i.complete, src: i.getAttribute('src'), h: Math.round(i.getBoundingClientRect().height) })), notes: [...m.querySelectorAll('.md-image-note')].map((n) => n.textContent), capped: m.querySelectorAll('.md-image-capped').length, raw: m.querySelectorAll('img[data-md-src]').length }; })()`);
   const f16 = await until(async () => { const f = await chatFacts('cmm-pics'); return f && f.imgs.filter((i) => i.complete && i.nw > 0).length >= 2 && f.notes.length >= 4 ? f : null; }, 30000);
   const got16 = f16 || await chatFacts('cmm-pics');
-  check('⑯ a reply\'s pictures are drawn from the CONVERSATION\'s folder (its record) — beside it and under the tilde — through /api/file/raw', !!got16 && got16.imgs.some((i) => i.path === path.join(CWD, 'pic.png') && i.nw === 3000) && got16.imgs.some((i) => i.path === '~/pics/d.png' && i.nw === 64), got16);
+  check('⑯ a reply\'s pictures are drawn from the CONVERSATION\'s folder (its record) — beside it and under the tilde — through /api/file/raw', !!got16 && gateOf(got16.imgs.some((i) => i.path === path.join(CWD, 'pic.png') && i.nw === 3000)) && verdictOf(got16.imgs.some((i) => i.path === '~/pics/d.png' && i.nw === 64)), got16);
   const NAME_WORDS = ZH["its name does not end as a picture's does (png, jpg, gif, webp, bmp, avif)"];
   const hubAsked = asked.slice(askedB16).filter((r) => /\/api\/cmm-route-probe|cmm-probe-https/.test(r.url.split('?')[0]) || /path=%2Fetc%2Fhostname/.test(r.url) || /\/api\/file\/raw\?path=[^&]*notes\.txt/.test(r.url));
   // the route-shaped picture (a disk path the files route answers «no such file») is lazy in its held box below the fold since
   // the cure's (c): brought into view, its note is read
   await ev(`(() => { const m = (${WIN}).element.querySelector('${msgSel('cmm-pics')}'); const i = m && m.querySelector('img.md-local-img[data-md-path$="cmm-route-probe.png"]'); if (i) i.scrollIntoView({ block: 'center' }); return true; })()`);
   const got16b = (await until(async () => { const f = await chatFacts('cmm-pics'); return f && f.notes.some((n) => n.includes('cmm-route-probe.png')) ? f : null; }, 10000)) || await chatFacts('cmm-pics');
-  check('⑯ THE LAW: a picture naming one of the hub\'s own routes, or a text file, asks NOTHING by itself — its name and one reason in place', !!got16 && hubAsked.length === 0 && got16.notes.filter((n) => n.includes(NAME_WORDS)).length === 3 && got16b.notes.some((n) => n.includes('cmm-route-probe.png') && n.includes(ZH['no such file'])) && got16.raw === 0, { hubAsked, notes: got16 && got16.notes });
+  check('⑯ THE LAW: a picture naming one of the hub\'s own routes, or a text file, asks NOTHING by itself — its name and one reason in place', !!got16 && hubAsked.length === 0 && got16.notes.filter((n) => n.includes(NAME_WORDS)).length === 3 && gateOf(got16b.notes.some((n) => n.includes('cmm-route-probe.png') && n.includes(ZH['no such file']))) && got16.raw === 0, { hubAsked, notes: got16 && got16.notes });
   // r5882 cure (M1, M2): the legacy background, a poster, a source set, and a scheme with NO pair of slashes ask NOTHING
   check('⑯ THE LAW, the cure: a table\'s background, a video\'s poster, a source set and «http:/…» / «https:x.png» (resolved against the hub) ask nothing — the two schemes name no path, said', !!got16 && hubAsked.length === 0 && got16.notes.filter((n) => n.includes(ZH['its address names neither a file nor a picture on another site'])).length === 2, { hubAsked, notes: got16 && got16.notes });
   // r5882 cure (c): A LATE PICTURE MOVES NOTHING — every drawn chat picture holds the same box, loaded or not
-  check('⑯ a chat picture holds a fixed box before and after it loads (200 px: a late picture moves nothing)', !!got16 && got16.imgs.length >= 3 && got16.imgs.every((i) => i.h === 200), got16 && got16.imgs);
+  check('⑯ a chat picture holds a fixed box before and after it loads (200 px: a late picture moves nothing)', !!got16 && got16.imgs.length >= 3 && verdictOf(got16.imgs.every((i) => i.h === 200)), got16 && got16.imgs);
   // r6161 (5): THE BOX IS HELD BEFORE THE PICTURE LOADS — the moment the law is about: a picture's request HELD (Fetch, this
   // suite's own browser), its box measured while asked, then let go and measured again
   const heldIds = []; const onHeld = (d) => { const m = JSON.parse(d); if (m.method === 'Fetch.requestPaused') heldIds.push(m.params.requestId); };
@@ -453,7 +454,7 @@ try {
   const MANY = Array.from({ length: 13 }, (_, i) => `![p${i + 1}](many/p${i + 1}.png)`).join('\n\n');
   await ev(liveMsg('cmm-many', MANY));
   const f16b = await until(async () => { const f = await chatFacts('cmm-many'); return f && f.capped === 1 && f.imgs.length === 12 ? f : null; }, 20000);
-  check('⑯ at most 12 pictures a message; the 13th names itself and one reason (no control reveals «the rest»)', !!f16b && f16b.notes.some((n) => n.includes('p13.png') && n.includes(ZH['more pictures than one message draws (12): press to open it'])), f16b || await chatFacts('cmm-many'));
+  check('⑯ at most 12 pictures a message; the 13th names itself and one reason (no control reveals «the rest»)', !!f16b && verdictOf(f16b.notes.some((n) => n.includes('p13.png') && n.includes(ZH['more pictures than one message draws (12): press to open it']))), f16b || await chatFacts('cmm-many'));
   await press(`(${WIN}).element.querySelector('${msgSel('cmm-many')} .md-image-capped')`);
   const P13 = path.join(CWD, 'many', 'p13.png');
   const v16 = await until(() => ev(`[...app.wm.windows.values()].some((w) => w._openSpec && w._openSpec.path === ${JSON.stringify(P13)})`), 15000);
@@ -461,12 +462,12 @@ try {
   await ev(`(() => { for (const w of [...app.wm.windows.values()]) if (w._openSpec && w._openSpec.path === ${JSON.stringify(P13)}) app.wm.closeWindow(w.id); return true; })()`);
   await ev(`(${VIEW}._onCreateMessage({ id: 'cmm-peer', role: 'user', originKind: 'peer-message', peerFrom: 'lane probe', status: 'complete', content: [{ type: 'text', text: 'A peer wrote:\\n\\n![peerpic](pic.png)' }], ts: Date.now() }), true)`);
   const f16c = await until(async () => { const f = await chatFacts('cmm-peer'); return f && f.notes.length >= 1 ? f : null; }, 15000);
-  check('⑯ a peer\'s message draws none and says why (its folder is not the text\'s to name)', !!f16c && f16c.imgs.length === 0 && f16c.notes.some((n) => n.includes(ZH["pictures on a disk are shown only in this conversation's agent's own messages"])), f16c || await chatFacts('cmm-peer'));
+  check('⑯ a peer\'s message draws none and says why (its folder is not the text\'s to name)', !!f16c && f16c.imgs.length === 0 && verdictOf(f16c.notes.some((n) => n.includes(ZH["pictures on a disk are shown only in this conversation's agent's own messages"]))), f16c || await chatFacts('cmm-peer'));
   // r5882 cure (b): ONLY THE CONVERSATION's OWN AGENT's TEXT MOUNTS — a mail body on the person's side, a job's output
   await ev(`(${VIEW}._onCreateMessage({ id: 'cmm-mail', role: 'user', status: 'complete', content: [{ type: 'text', text: 'A mail you were sent:\\n\\n![m](pic.png)' }], ts: Date.now() }), true)`);
   await ev(`(${VIEW}._onCreateMessage({ id: 'cmm-job', role: 'user', originKind: 'peer-message', peerFrom: 'VibeSpace', status: 'complete', content: [{ type: 'text', text: 'A background job ended; its output:\\n\\n![j](pic.png)' }], ts: Date.now() }), true)`);
   const f16m = await until(async () => { const a = await chatFacts('cmm-mail'), b = await chatFacts('cmm-job'); return a && b && a.notes.length && b.notes.length ? { a, b } : null; }, 15000);
-  check('⑯ a mail body on the person\'s side and a job\'s output draw no picture and say why (only the agent\'s own text mounts — the cure\'s (b))', !!f16m && f16m.a.imgs.length === 0 && f16m.b.imgs.length === 0 && f16m.a.notes.some((n) => n.includes(ZH["pictures on a disk are shown only in this conversation's agent's own messages"])) && f16m.b.notes.some((n) => n.includes(ZH["pictures on a disk are shown only in this conversation's agent's own messages"])), f16m || { a: await chatFacts('cmm-mail'), b: await chatFacts('cmm-job') });
+  check('⑯ a mail body on the person\'s side and a job\'s output draw no picture and say why (only the agent\'s own text mounts — the cure\'s (b))', !!f16m && f16m.a.imgs.length === 0 && f16m.b.imgs.length === 0 && gateOf(f16m.a.notes.some((n) => n.includes(ZH["pictures on a disk are shown only in this conversation's agent's own messages"]))) && verdictOf(f16m.b.notes.some((n) => n.includes(ZH["pictures on a disk are shown only in this conversation's agent's own messages"]))), f16m || { a: await chatFacts('cmm-mail'), b: await chatFacts('cmm-job') });
   // r5882 (5): a source that may be half written is never asked for — a path that grows across frames: ONE request, the whole path
   const askedG = asked.length, growP = path.join(CWD, 'shots', 'grow.png');
   await ev(liveMsg('cmm-grow', 'Look: ![g](sho', 'streaming'));
@@ -481,7 +482,7 @@ try {
   await ev(`(${VIEW}._onEditMessage('cmm-grow', { status: 'complete', content: [{ type: 'text', text: 'Look: ![g](shots/grow.png) and done.' }] }), true)`);
   const g16 = await until(async () => { const f = await chatFacts('cmm-grow'); return f && f.imgs.some((i) => i.complete && i.nw === 30) ? f : null; }, 15000);
   const ga = growAsked();
-  check('⑯ while a turn\'s text is still arriving nothing is asked; at the closed frame ONE request, for the whole path', whileStreaming === 0 && !!g16 && ga.length === 1 && decodeURIComponent(ga[0].url).includes(growP), { whileStreaming, asked: ga, g16 });
+  check('⑯ while a turn\'s text is still arriving nothing is asked; at the closed frame ONE request, for the whole path', whileStreaming === 0 && !!g16 && ga.length === 1 && verdictOf(decodeURIComponent(ga[0].url).includes(growP)), { whileStreaming, asked: ga, g16 });
 
   // ════ ⑩ the light theme ════
   console.log('── ⑩ the light theme ──');
@@ -497,7 +498,7 @@ try {
   await ev(liveMsg('cmm-pic', fence(PICTURE, 'With a picture:')));
   const f11 = await until(async () => { const f = await facts(cardIn(msgSel('cmm-pic'))); return f && f.state === 'failed' ? f : null; }, 20000);
   await sleep(500);
-  check('it is NOT drawn: the source shows with the reason (VibeSpace draws nothing from outside)', !!f11 && f11.view === 'source' && /pictures\.example\.invalid/.test(f11.err) && /不从外部加载/.test(f11.err), f11);
+  check('it is NOT drawn: the source shows with the reason (VibeSpace draws nothing from outside)', !!f11 && f11.view === 'source' && gateOf(/pictures\.example\.invalid/.test(f11.err)) && verdictOf(/不从外部加载/.test(f11.err)), f11);
   check('…and nothing was requested for it', !requests.slice(before).some((u) => /example\.invalid/.test(u)), requests.slice(before));
 
   // ════ ⑫ the network ════
@@ -505,7 +506,7 @@ try {
   const off = requests.filter((u) => !(u.startsWith(ORIGIN + '/') || u.startsWith('data:') || u.startsWith('blob:') || u.startsWith('ws://127.0.0.1:' + PORT)));
   const mjs = requests.filter((u) => /\/mermaid\.js(\?|$)/.test(u));
   check(`all ${requests.length} requests the page made went to the scratch hub (data:/blob: aside)`, off.length === 0, off.slice(0, 8));
-  check('mermaid.js was requested ONCE, at its stamped address', mjs.length === 1 && /\/mermaid\.js\?v=\d+$/.test(mjs[0]), mjs);
+  check('mermaid.js was requested ONCE, at its stamped address', mjs.length === 1 && verdictOf(/\/mermaid\.js\?v=\d+$/.test(mjs[0])), mjs);
   // ⑦'S OWN PROBE IS NOT THE APP'S (lane ci-mirror-hygiene, 2.369.362 — the mirror's Chrome 156 ran this suite red on
   // 2.369.361, both tries): mermaid's sanitizer parses the probe's label in an inert document, and since Chrome 156 the
   // handler it drops is reported when its attribute is SET — nothing ran (⑦ «no handler ran»). That ONE report is
@@ -521,7 +522,7 @@ try {
   const probe = await takeProbeCspReport({ directive: 'script-src-attr', blocked: 'inline', sample: PROBE_HANDLER.slice(0, 40), source: `${ORIGIN}/mermaid.js`, document: `${ORIGIN}/` });
   const p0 = probe.taken[0];
   const fault = probeVerdictFault(probe, { major, forYou: Array.isArray(forYou) ? forYou : [{ text: `For you unread: ${JSON.stringify(forYou).slice(0, 200)}` }], count: { before: cspBefore, after: cspAfter } });
-  check(`⑦'s own probe: ${browser} ${p0 ? `reported its dropped handler — EXPECTED, taken (script-src-attr inline «${p0.sample}», set by ${p0.source} at ${p0.line}:${p0.column}); THE HUB'S VERDICT: ${probe.kind ? `kind ${probe.kind}` : 'the app page\'s'}, ${probe.noticed ? 'filed as a notice' : 'no notice'}, For you ${forYou && forYou.length ? `${forYou.length} page-security notice(s)` : 'empty'}, Diagnostics' sanitizer count +${(cspAfter?.sanitizer?.lines ?? NaN) - (cspBefore?.sanitizer?.lines ?? NaN)}` : `reported nothing for it (it reports no dropped handler; Diagnostics' sanitizer count +${(cspAfter?.sanitizer?.lines ?? NaN) - (cspBefore?.sanitizer?.lines ?? NaN)})`}`, probe.ok && !fault, fault || probe.taken);
+  check(`⑦'s own probe: ${browser} ${p0 ? `reported its dropped handler — EXPECTED, taken (script-src-attr inline «${p0.sample}», set by ${p0.source} at ${p0.line}:${p0.column}); THE HUB'S VERDICT: ${probe.kind ? `kind ${probe.kind}` : 'the app page\'s'}, ${probe.noticed ? 'filed as a notice' : 'no notice'}, For you ${forYou && forYou.length ? `${forYou.length} page-security notice(s)` : 'empty'}, Diagnostics' sanitizer count +${(cspAfter?.sanitizer?.lines ?? NaN) - (cspBefore?.sanitizer?.lines ?? NaN)}` : `reported nothing for it (it reports no dropped handler; Diagnostics' sanitizer count +${(cspAfter?.sanitizer?.lines ?? NaN) - (cspBefore?.sanitizer?.lines ?? NaN)})`}`, gateOf(probe.ok) && !fault, fault || probe.taken);
   const csp = cspReportLines(); // this suite's report lines less what it took (scratch.mjs — the take never rewrites the hub's file, B-c327)
   check('the app page reported nothing ELSE to its CSP (script-src \'self\': every script came from this origin)', csp.length === 0, csp.slice(0, 4));
   check('no uncaught page error', pageErrors.length === 0, pageErrors.slice(0, 3));

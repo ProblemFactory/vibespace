@@ -27,7 +27,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { endDaemonsAndWait } from './scratch.mjs';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
-
+import { verdictOf, gateOf } from './lib/check.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-agentd-rob-'));
@@ -36,7 +36,7 @@ process.env.VIBESPACE_AGENTD_ROOT = AGENTD_ROOT;
 const dataDir = path.join(tmp, 'data'); fs.mkdirSync(dataDir, { recursive: true });
 
 let failed = 0;
-const check = (n, c, e) => { if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e ? '\n    ' + e : ''}`); } };
+const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e ? '\n    ' + e : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const version = require('../package.json').version;
@@ -181,7 +181,7 @@ console.log('— 3. NETWORK JITTER: 5 mid-stream drops, offset reattach, zero lo
   const nums = lines.map((l) => Number(l.slice(1)));
   let contiguous = true, firstBad = -1;
   for (let i = 0; i < nums.length; i++) if (nums[i] !== i) { contiguous = false; firstBad = i; break; }
-  check(`stream reassembled contiguous 0..${N - 1} across ≥5 drops (no loss, no dup)`, contiguous && nums.length === N && sawSentinel, `got ${nums.length}/${N} lines, contiguous=${contiguous}, firstBad=${firstBad}, sentinel=${sawSentinel}`);
+  check(`stream reassembled contiguous 0..${N - 1} across ≥5 drops (no loss, no dup)`, gateOf(contiguous) && nums.length === N && verdictOf(sawSentinel), `got ${nums.length}/${N} lines, contiguous=${contiguous}, firstBad=${firstBad}, sentinel=${sawSentinel}`);
 }
 
 console.log('— 4. IO LATENCY: 120ms/chunk transport delay, offsets exact, no deadlock —');
@@ -195,7 +195,7 @@ console.log('— 4. IO LATENCY: 120ms/chunk transport delay, offsets exact, no d
   const lines = h.buf.toString().split('\n').filter((l) => /X{500}\d+$/.test(l));
   const nums = lines.map((l) => Number(l.replace(/^X+/, '')));
   const contiguous = nums.every((v, i) => v === i);
-  check('all 50 latency-delayed chunks delivered in order (flow control alive)', nums.length === 50 && contiguous, `${nums.length} lines contiguous=${contiguous}`);
+  check('all 50 latency-delayed chunks delivered in order (flow control alive)', nums.length === 50 && verdictOf(contiguous), `${nums.length} lines contiguous=${contiguous}`);
   conn.mux.destroy();
 }
 
@@ -213,7 +213,7 @@ console.log('— 5. CONCURRENCY: fat transfer on one session must not starve ano
   await sleep(1500);
   const bPings = [...b.buf.toString().matchAll(/P(\d+)/g)].map((m) => Number(m[1]));
   const bContig = bPings.every((v, i) => v === i);
-  check('session B kept flowing while A flooded 2MB (no starvation)', bPings.length === 10 && bContig, `B got ${bPings.length} pings, A got ${a.buf.length} bytes`);
+  check('session B kept flowing while A flooded 2MB (no starvation)', bPings.length === 10 && verdictOf(bContig), `B got ${bPings.length} pings, A got ${a.buf.length} bytes`);
   check('session A also delivered its fat payload', a.buf.length > 1000000, `${a.buf.length} bytes`);
   conn.mux.destroy();
 }
@@ -232,10 +232,10 @@ console.log('— 6. ATTACH AT ITS FILE\'S END (B-5a4d, 主开发 r5757): only wh
   a.write('three\n');
   await waitFor(() => late.buf.toString().includes('SAID:three'));
   await sleep(150);
-  check(`an attach at 'end' on the REAL daemon gets ONLY what is said after it (${JSON.stringify(late.buf.toString())}); the first attach has all three`, late.buf.toString() === 'SAID:three\n' && /SAID:one\nSAID:two\nSAID:three\n/.test(a.buf.toString()) && lr.existing === true, JSON.stringify({ late: late.buf.toString(), first: a.buf.toString() }));
+  check(`an attach at 'end' on the REAL daemon gets ONLY what is said after it (${JSON.stringify(late.buf.toString())}); the first attach has all three`, late.buf.toString() === 'SAID:three\n' && gateOf(/SAID:one\nSAID:two\nSAID:three\n/.test(a.buf.toString())) && lr.existing === true, JSON.stringify({ late: late.buf.toString(), first: a.buf.toString() }));
   const zero = openPipe(conn, { sid: 'end-1', offset: 0 });
   await zero.ready; await waitFor(() => zero.buf.toString().includes('SAID:three'));
-  check('…its control: an attach at 0 (what an older agent made of «end») replays all three', /SAID:one\nSAID:two\nSAID:three\n/.test(zero.buf.toString()), JSON.stringify(zero.buf.toString()));
+  check('…its control: an attach at 0 (what an older agent made of «end») replays all three', verdictOf(/SAID:one\nSAID:two\nSAID:three\n/.test(zero.buf.toString())), JSON.stringify(zero.buf.toString()));
   // an ENDED session: its child said its line and exited; an attach at its end answers its exit in the open — and nothing more comes
   const e = openPipe(conn, { sid: 'end-2', cmd: process.execPath, args: ['-e', 'console.log("BYE")'] });
   await e.ready;
@@ -253,7 +253,7 @@ console.log('— 6. ATTACH AT ITS FILE\'S END (B-5a4d, 主开发 r5757): only wh
   bad.ready.then(() => { opened = true; }, (err) => { refused = String(err && err.message); });
   await waitFor(() => opened || refused !== null, 3000);
   fs.unlinkSync(out1); fs.renameSync(kept, out1);
-  check(`an END that cannot be read: refused BY NAME before any open (${refused}) — never an open handle with no tail and no word`, !opened && /the end of its output could not be read \(ELOOP\)/.test(refused || ''), JSON.stringify({ opened, refused }));
+  check(`an END that cannot be read: refused BY NAME before any open (${refused}) — never an open handle with no tail and no word`, !opened && verdictOf(/the end of its output could not be read \(ELOOP\)/.test(refused || '')), JSON.stringify({ opened, refused }));
   for (const sid of ['end-1', 'end-2']) { try { conn.mux.control({ op: 'kill-pipe-session', sid }); } catch { } }
   await sleep(200);
   conn.mux.destroy();

@@ -41,11 +41,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-
+import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
-const ok = (c, name, detail) => { if (c) { pass++; console.log('  ✓ ' + name); } else { fail++; console.log('  ✗ ' + name + (detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 1200) : '')); } return !!c; };
+const ok = (c, name, detail) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + name); } else { fail++; console.log('  ✗ ' + name + (detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 1200) : '')); } return !!c; };
 const S = JSON.stringify;
 // B-5d6c (§8d's page leg): the renderer's hold-line slice and its two forms of heldLines — now, and the release's (the red copy)
 const HL_FROM = 'const stopHeldLine = (f) => ', HL_TO = 'const addLine = (el, text, cls) => ';
@@ -72,13 +72,13 @@ const mirror = AM.getBackendMeta('claude').caps.inputModes;
 ok(S(mirror) === S(cl), 'the client mirror carries the SAME row (enterDoor included — test-harness-contract deep-compares the rest)', { mirror, cl });
 // the live intersection chat-view's _queueCaps() builds: the harness row ∧ the verbs the RUNNING wrapper named
 const live = (row, served) => { const verbs = (row.queueVerbs || []).filter((v) => !served || served.includes(v)); return { queue: !!row.queue, steer: verbs.includes('steer'), queueOps: verbs.length > 0, queueVerbs: verbs, ...(row.enterDoor === 'steer' ? { enterDoor: 'steer' } : {}) }; };
-ok((/\.\.\.\(row\.enterDoor === 'steer' \? \{ enterDoor: 'steer' \} : \{\}\)/.test(read('src/lib/chat-view.js')) || (/const caps = doorCapsOf\(row, served\);/.test(read('src/lib/chat-view.js')) && /\.\.\.\(row\.enterDoor === 'steer' \? \{ enterDoor: 'steer' \} : \{\}\)/.test(read('src/backend-caps.js')))) && /caps\.enterDoor === 'steer' \? \{ enterDoor: 'steer' \} : \{\}/.test(read('src/lib/chat-input.js')), 'chat-view\'s _queueCaps() and ChatInput.setQueue carry the row\'s door (the intersection above is theirs)');
+ok((gateOf(/\.\.\.\(row\.enterDoor === 'steer' \? \{ enterDoor: 'steer' \} : \{\}\)/.test(read('src/lib/chat-view.js'))) || (gateOf(/const caps = doorCapsOf\(row, served\);/.test(read('src/lib/chat-view.js'))) && gateOf(/\.\.\.\(row\.enterDoor === 'steer' \? \{ enterDoor: 'steer' \} : \{\}\)/.test(read('src/backend-caps.js'))))) && verdictOf(/caps\.enterDoor === 'steer' \? \{ enterDoor: 'steer' \} : \{\}/.test(read('src/lib/chat-input.js'))), 'chat-view\'s _queueCaps() and ChatInput.setQueue carry the row\'s door (the intersection above is theirs)');
 const m = (row, served, o) => AM.composerSendModes(live(row, served), o);
 const NEW = ['remove', 'steer', 'steer-all', 'reorder', 'edit'], W354 = ['remove', 'reorder', 'edit'];
 const cNew = m(cl, NEW);
 ok(cNew.enterDoor === 'steer' && cNew.altDoor === 'queue' && cNew.steerOnEnter === true && cNew.allowHoldChord === true && cNew.allowSteerChord === false && cNew.showHint === true, 'claude on a 2.369.361 wrapper: Enter hands it to the running turn, Alt+Enter HOLDS it (the hold chord, not the steer one)', cNew);
 const c354 = m(cl, W354);
-ok(c354.enterDoor === 'queue' && c354.altDoor === null && c354.steerOnEnter === false && c354.allowHoldChord === false && c354.allowSteerChord === false && c354.queueSegment && !c354.steerSegment, 'OLD WRAPPER (2.369.354, names no steer): Enter keeps the door it really serves — «Enter queues» alone, no chord, no stamp', c354);
+ok(c354.enterDoor === 'queue' && c354.altDoor === null && c354.steerOnEnter === false && c354.allowHoldChord === false && c354.allowSteerChord === false && gateOf(c354.queueSegment) && !c354.steerSegment, 'OLD WRAPPER (2.369.354, names no steer): Enter keeps the door it really serves — «Enter queues» alone, no chord, no stamp', c354);
 const cOld = AM.composerSendModes({ queue: false, steer: false, queueOps: false, queueVerbs: [] });
 ok(cOld.showHint === false && cOld.enterDoor === null && cOld.steerOnEnter === false, 'a wrapper from before the queue (no advert at all): no hint, no chord, no stamp', cOld);
 const cx = m(capsOf('codex').inputModes, null);
@@ -130,23 +130,23 @@ await guard('§2 the composer', () => {
   const key = () => { const ev = { key: 'Enter', altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, prevented: false }; ev.preventDefault = () => { ev.prevented = true; }; return ev; };
   const chord = (over) => { const c = mkCI(live(cl, NEW), { _enterGuard: new EnterGuard(), _getTouchEnterSends: () => false, _showImeHint() { }, ...over }); const ev = key(); const did = c.ci._altEnter(ev); return { did, prevented: ev.prevented, frames: c.frames, value: c.ci._textarea.value, events: c.ci._textarea.events || [] }; };
   const run = chord({ _isStreaming: true }), runX = chord({ _isStreaming: true, _expanded: true, _textarea: { value: 'words for the agent', style: {}, classList: { remove() { } }, parentElement: null }, _shortcutHint: {} });
-  ok(run.did === 'hold' && run.prevented && run.frames.length === 1 && !('steer' in run.frames[0]) && runX.did === 'hold' && runX.frames.length === 1, 'Alt+Enter while a turn runs HOLDS — in the expanded composer too (an unstamped frame the wrapper keeps)', { run, runX });
+  ok(run.did === 'hold' && gateOf(run.prevented) && run.frames.length === 1 && !('steer' in run.frames[0]) && runX.did === 'hold' && runX.frames.length === 1, 'Alt+Enter while a turn runs HOLDS — in the expanded composer too (an unstamped frame the wrapper keeps)', { run, runX });
   // r5: a newline TYPED — Chrome inserts nothing for Alt+Enter (the reviewers' bare textarea; the product's composer in
   // test-claude-steer-chrome ⑲), so leaving it to the textarea's default made it a dead key
   const ab = () => ({ value: 'ab', selectionStart: 1, selectionEnd: 1, style: {}, events: [], dispatchEvent(e) { this.events.push(e.type); return true; } });
   const idleX = chord({ _isStreaming: false, _expanded: true, _textarea: ab() }), idleOff = chord({ _isStreaming: false, _getEnterSends: () => false, _textarea: ab() });
-  ok(idleX.did === 'newline' && idleX.prevented && idleX.frames.length === 0 && idleX.value === 'a\nb' && idleX.events.join() === 'input'
-    && idleOff.did === 'newline' && idleOff.prevented && idleOff.frames.length === 0 && idleOff.value === 'a\nb', 'Alt+Enter at IDLE in the expanded composer / with chat.enterSends off: a NEWLINE TYPED at the caret (+ an input event) — nothing sent, never a dead key', { idleX, idleOff });
+  ok(idleX.did === 'newline' && gateOf(idleX.prevented) && idleX.frames.length === 0 && idleX.value === 'a\nb' && idleX.events.join() === 'input'
+    && idleOff.did === 'newline' && gateOf(idleOff.prevented) && idleOff.frames.length === 0 && idleOff.value === 'a\nb', 'Alt+Enter at IDLE in the expanded composer / with chat.enterSends off: a NEWLINE TYPED at the caret (+ an input event) — nothing sent, never a dead key', { idleX, idleOff });
   const idle = chord({ _isStreaming: false });
-  ok(idle.did === 'send' && idle.prevented && idle.frames.length === 1 && !('steer' in idle.frames[0]), 'Alt+Enter at idle where Enter sends: a send, UNSTAMPED — so a tab whose flag lags behind a running turn still has it HELD by the wrapper (r2)', idle);
+  ok(idle.did === 'send' && gateOf(idle.prevented) && idle.frames.length === 1 && !('steer' in idle.frames[0]), 'Alt+Enter at idle where Enter sends: a send, UNSTAMPED — so a tab whose flag lags behind a running turn still has it HELD by the wrapper (r2)', idle);
   ok(mkCI(live(cl, NEW), { _isStreaming: false }).ci.holdChordActs === false && mkCI(live(cl, NEW)).ci.holdChordActs === true && mkCI(live(cl, W354)).ci.holdChordActs === false, 'holdChordActs = the door exists AND a turn runs');
   const att = mkCI(live(cl, NEW), { _attachments: [{ mediaType: 'image/png', base64: 'iVBORw0KGgo=' }], _renderAttachments() { } }); att.ci._send();
-  ok(att.frames[0].steer === true && /"type":"image"/.test(att.frames[0].text), 'attachments ride a stamped frame as on a plain send (one frame: the image blocks + the words)', att.frames);
+  ok(att.frames[0].steer === true && verdictOf(/"type":"image"/.test(att.frames[0].text)), 'attachments ride a stamped frame as on a plain send (one frame: the image blocks + the words)', att.frames);
 });
 const ciSrc = read('src/lib/chat-input.js'), cvSrc = read('src/lib/chat-view.js');
-ok(/e\.key === 'Enter' && e\.altKey && !e\.ctrlKey && !e\.metaKey && !e\.shiftKey && \(this\.steerChordAllowed \|\| this\.holdChordAllowed\)\) \{ this\._altEnter\(e\); return; \}/.test(ciSrc) && (ciSrc.match(/e\.key === 'Enter' && e\.altKey/g) || []).length === 1 && /_altEnter\(e\) \{\n\s+if \(this\.steerChordAllowed\) \{ e\.preventDefault\(\); if \(this\._onSteerChord\) this\._onSteerChord\(\); else this\.steerNow\(\); return 'steer'; \}\n\s+if \(this\.holdChordActs\) \{ e\.preventDefault\(\); if \(this\._onHoldChord\) this\._onHoldChord\(\); else this\.holdNow\(\); return 'hold'; \}/.test(ciSrc) && /_canHoldComposer\(\) \{ return !!this\._chatInput\?\.holdChordActs; \}/.test(cvSrc), 'ONE Alt+Enter chord, the session\'s second door: steer (chat.steerNow) or — here — HOLD (chat.holdNow); still the only chord');
-ok(/export const HOLD_NOW_COMMAND = 'chat\.holdNow';/.test(cvSrc) && /command: HOLD_NOW_COMMAND,\n\s+when: \(ctx\) => steerTargetView\(ctx\) === this && this\._canHoldComposer\(\),/.test(cvSrc) && /onHoldChord: \(\) => runCommand\(HOLD_NOW_COMMAND, \{ view: this \}\)/.test(cvSrc) && /this\._holdKeyDispose\?\.\(\)/.test(cvSrc), 'chat.holdNow: registered once, keybound per view with its own `when` (mutually exclusive with chat.steerNow on the one chord), disposed with the view');
-ok(/this\._holdBtn\.classList\.toggle\('hidden', !modes\.allowHoldChord\)/.test(ciSrc) && /get holdChordAllowed\(\) \{ return !!this\._sendModes\(\)\.allowHoldChord; \}/.test(ciSrc) && /this\._holdBtn\.innerHTML = UI_ICONS\.clock;/.test(ciSrc) && /\.chat-hold-btn:not\(\.hidden\)/.test(read('public/chat.css')), '≤ 768 px: the hold button beside Send (Send itself hands the message over), shown on the capability alone like the chord (r2), placed by CSS');
+ok(gateOf(/e\.key === 'Enter' && e\.altKey && !e\.ctrlKey && !e\.metaKey && !e\.shiftKey && \(this\.steerChordAllowed \|\| this\.holdChordAllowed\)\) \{ this\._altEnter\(e\); return; \}/.test(ciSrc)) && (ciSrc.match(/e\.key === 'Enter' && e\.altKey/g) || []).length === 1 && gateOf(/_altEnter\(e\) \{\n\s+if \(this\.steerChordAllowed\) \{ e\.preventDefault\(\); if \(this\._onSteerChord\) this\._onSteerChord\(\); else this\.steerNow\(\); return 'steer'; \}\n\s+if \(this\.holdChordActs\) \{ e\.preventDefault\(\); if \(this\._onHoldChord\) this\._onHoldChord\(\); else this\.holdNow\(\); return 'hold'; \}/.test(ciSrc)) && verdictOf(/_canHoldComposer\(\) \{ return !!this\._chatInput\?\.holdChordActs; \}/.test(cvSrc)), 'ONE Alt+Enter chord, the session\'s second door: steer (chat.steerNow) or — here — HOLD (chat.holdNow); still the only chord');
+ok(gateOf(/export const HOLD_NOW_COMMAND = 'chat\.holdNow';/.test(cvSrc)) && gateOf(/command: HOLD_NOW_COMMAND,\n\s+when: \(ctx\) => steerTargetView\(ctx\) === this && this\._canHoldComposer\(\),/.test(cvSrc)) && gateOf(/onHoldChord: \(\) => runCommand\(HOLD_NOW_COMMAND, \{ view: this \}\)/.test(cvSrc)) && verdictOf(/this\._holdKeyDispose\?\.\(\)/.test(cvSrc)), 'chat.holdNow: registered once, keybound per view with its own `when` (mutually exclusive with chat.steerNow on the one chord), disposed with the view');
+ok(gateOf(/this\._holdBtn\.classList\.toggle\('hidden', !modes\.allowHoldChord\)/.test(ciSrc)) && gateOf(/get holdChordAllowed\(\) \{ return !!this\._sendModes\(\)\.allowHoldChord; \}/.test(ciSrc)) && gateOf(/this\._holdBtn\.innerHTML = UI_ICONS\.clock;/.test(ciSrc)) && verdictOf(/\.chat-hold-btn:not\(\.hidden\)/.test(read('public/chat.css'))), '≤ 768 px: the hold button beside Send (Send itself hands the message over), shown on the capability alone like the chord (r2), placed by CSS');
 
 // ── §3 THE ADAPTER + THE TYPING PATH ──
 console.log('§3 the adapter and the typing path');
@@ -159,7 +159,7 @@ const fimg = fr(ad.formatChatInput(img, 'm3', { steer: true }));
 ok(fimg.webui_steer === true && fimg.message.content[0].type === 'image', 'an image paste is spliced with the stamp, its blocks untouched');
 ok(ad.formatQueueOp({ op: 'steer', id: 'q1' }) === S({ type: 'queue-op', op: 'steer', id: 'q1' }) && ad.formatQueueOp({ op: 'steer-all' }) === S({ type: 'queue-op', op: 'steer-all', id: null }), 'claude steer / steer-all → the codex frame shapes (was: refused «takes no input into a running turn» — measured false on 2.1.308)');
 let runNowErr = ''; try { ad.formatQueueOp({ op: 'run-now', id: 'q1' }); } catch (e) { runNowErr = e.message; }
-ok(/as soon as the current turn ends/.test(runNowErr), 'run-now stays refused with its honest words', runNowErr);
+ok(verdictOf(/as soon as the current turn ends/.test(runNowErr)), 'run-now stays refused with its honest words', runNowErr);
 });
 await guard('§3 the typing path', () => {
   const { createUserInputSender } = require(path.join(REPO, 'src/server/user-input.js'));
@@ -170,7 +170,7 @@ await guard('§3 the typing path', () => {
   send('w1', 'held', { msgId: 'mq', origin: 'ws' });
   send('w1', '/compact', { msgId: 'md', origin: 'dispatch', steer: true });
   ok(lines[0].webui_steer === true && !('webui_steer' in lines[1]) && !('webui_steer' in lines[2]) && lines[2].webui_origin === 'dispatch', 'THE ONE typing path: the person\'s door rides to the wrapper; a dispatch never hands over', lines);
-  ok(/sendUserInput\(data\.sessionId, data\.text, \{ msgId: data\.msgId, origin: 'ws', steer: data\.steer === true \}\)/.test(read('src/ws-handler.js')), 'ws `chat-input`: only `steer: true` counts');
+  ok(verdictOf(/sendUserInput\(data\.sessionId, data\.text, \{ msgId: data\.msgId, origin: 'ws', steer: data\.steer === true \}\)/.test(read('src/ws-handler.js'))), 'ws `chat-input`: only `steer: true` counts');
 });
 
 // ── §4 THE NORMALIZER ──
@@ -190,9 +190,9 @@ await guard('§4 the normalizer', () => {
   ok(S(handed) === S(['handed', 'handed', 'handed']), 'handed: the bubble reads «Handed to the turn» (the agent reads it at its next tool call)', handed);
   ok(chip('m-b') === 'steered' && !chip('m-c') && chip('m-d') === 'kept' && !chip('m-e'), 'landed ⇒ «Steered» where it sits · own-turn ⇒ an ordinary message (no chip) · kept ⇒ «Unread when stopped — goes with your next message» (lane midturn-order) · an unknown state changes nothing', ['m-b', 'm-c', 'm-d', 'm-e'].map(chip));
   ok(ops.filter((o) => o.op === 'edit' && o.fields && 'queueState' in o.fields).length === 6 && !mm.messages.some((x) => x.noticeKind === 'unknown-record'), 'one edit op per change, live to every client; no unknown-record card');
-  ok(/'input_handover',/.test(read('server.js')), 'server.js CLAUDE_STREAM_TYPES knows the record (the unhandled-type breadcrumb stays quiet)');
+  ok(verdictOf(/'input_handover',/.test(read('server.js'))), 'server.js CLAUDE_STREAM_TYPES knows the record (the unhandled-type breadcrumb stays quiet)');
   const rend = read('src/lib/chat-renderers.js');
-  ok(/state === 'handed' \? t\('Handed to the turn'\)/.test(rend) && /state === 'kept' \? t\('Unread when stopped — goes with your next message'\)/.test(rend) && /&& state !== 'handed' && state !== 'kept' && state !== 'undelivered' && state !== 'unconfirmed' && state !== 'resent' && state !== 'dismissed'\) return null;/.test(rend), 'the chip renderer draws both new states, each with its own words');
+  ok(gateOf(/state === 'handed' \? t\('Handed to the turn'\)/.test(rend)) && gateOf(/state === 'kept' \? t\('Unread when stopped — goes with your next message'\)/.test(rend)) && verdictOf(/&& state !== 'handed' && state !== 'kept' && state !== 'undelivered' && state !== 'unconfirmed' && state !== 'resent' && state !== 'dismissed'\) return null;/.test(rend)), 'the chip renderer draws both new states, each with its own words');
 });
 
 // ── §5 STOP'S PUT-BACK COUNTS WHAT STAYS ──
@@ -200,7 +200,7 @@ console.log('§5 Stop: what was handed stays with the turn — counted, never pu
 await guard('§5 the put-back count', async () => {
   const PB = require(path.join(REPO, 'src/queue-putback.js'));
   const d = PB.queueDroppedOf({ type: 'queue_dropped', dropId: '9-1', by: 'stop', turnId: null, items: [], omitted: 0, kept: 2 });
-  ok(d && d.kept === 2 && d.items.length === 0, 'queueDroppedOf reads `kept` (a record may carry it and no rows at all)', d);
+  ok(gateOf(d) && d.kept === 2 && d.items.length === 0, 'queueDroppedOf reads `kept` (a record may carry it and no rows at all)', d);
   ok(S(PB.putbackNotice(d)) === S({ n: 0, images: 0, others: 0, cut: 0, omitted: 0, started: 0, kept: 2 }) && !('kept' in PB.putbackNotice(PB.queueDroppedOf({ type: 'queue_dropped', dropId: '9-2', items: [] }))), 'the toast\'s facts carry it — and only when there is one (every other harness\'s shape is unchanged)');
   const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
   const mm = createMessageManager('claude', 'steer-kept');
@@ -208,10 +208,10 @@ await guard('§5 the put-back count', async () => {
   mm.processLive({ type: 'queue_dropped', dropId: '9-1', by: 'stop', turnId: null, items: [], omitted: 0, kept: 1 });
   const meta = ops.filter((o) => o.op === 'meta' && o.subtype === 'queue-putback');
   ok(meta.length === 1 && meta[0].kept === 1 && meta[0].n === 0, 'a Stop that put nothing back but ends a turn holding a handed message still says ONE toast', meta);
-  ok(/if \(op\.kept > 0\) parts\.push\(t\('\{k\} message\(s\) unread when stopped — they go with your next message', \{ k: op\.kept \}\)\);/.test(cvSrc), 'the toast\'s words: «{k} message(s) unread when stopped — they go with your next message» (lane midturn-order r2 m5)');
+  ok(verdictOf(/if \(op\.kept > 0\) parts\.push\(t\('\{k\} message\(s\) unread when stopped — they go with your next message', \{ k: op\.kept \}\)\);/.test(cvSrc)), 'the toast\'s words: «{k} message(s) unread when stopped — they go with your next message» (lane midturn-order r2 m5)');
   // r2: ONE record says EACH frame's fate, and the chips are drawn from it
   const d2 = PB.queueDroppedOf({ type: 'queue_dropped', dropId: '9-3', items: [{ id: 'q1', msgId: 'm-p', text: 'put back' }], kept: 1, keptIds: ['m-k'], landed: 1, landedIds: ['m-l'] });
-  ok(d2 && S(d2.keptIds) === S(['m-k']) && S(d2.landedIds) === S(['m-l']) && d2.landed === 1 && S(PB.putbackNotice(d2)) === S({ n: 1, images: 0, others: 0, cut: 0, omitted: 0, started: 0, kept: 1, landed: 1 }), 'queueDroppedOf names each handed frame (keptIds / landedIds) and the toast\'s facts count both', { d2, facts: PB.putbackNotice(d2) });
+  ok(gateOf(d2) && S(d2.keptIds) === S(['m-k']) && S(d2.landedIds) === S(['m-l']) && d2.landed === 1 && S(PB.putbackNotice(d2)) === S({ n: 1, images: 0, others: 0, cut: 0, omitted: 0, started: 0, kept: 1, landed: 1 }), 'queueDroppedOf names each handed frame (keptIds / landedIds) and the toast\'s facts count both', { d2, facts: PB.putbackNotice(d2) });
   const mm2 = createMessageManager('claude', 'steer-fates');
   const ops2 = []; mm2.onOp((o) => ops2.push(o));
   for (const id of ['m-p', 'm-k', 'm-l']) mm2.processLive(ad.formatChatInput('words ' + id, id, { steer: id !== 'm-p' }).userMsg);
@@ -220,7 +220,7 @@ await guard('§5 the put-back count', async () => {
   const chip2 = (id) => mm2.messages.find((x) => x.webuiMsgId === id)?.queueState;
   const meta2 = ops2.filter((o) => o.op === 'meta' && o.subtype === 'queue-putback');
   ok(chip2('m-p') === 'removed' && chip2('m-k') === 'kept' && chip2('m-l') === 'steered' && meta2.length === 1 && meta2[0].kept === 1 && meta2[0].landed === 1, 'the chips come from THE record: put back «Removed», kept «Unread when stopped — goes with your next message», read «Steered» — and ONE toast', { chips: ['m-p', 'm-k', 'm-l'].map(chip2), meta2 });
-  ok(/if \(op\.landed > 0\) parts\.push\(t\('\{k\} message\(s\) you sent into the turn had already reached the agent', \{ k: op\.landed \}\)\);/.test(cvSrc), 'the toast names a read one in its own words — never «stays with it»: «{k} message(s) you sent into the turn had already reached the agent»');
+  ok(verdictOf(/if \(op\.landed > 0\) parts\.push\(t\('\{k\} message\(s\) you sent into the turn had already reached the agent', \{ k: op\.landed \}\)\);/.test(cvSrc)), 'the toast names a read one in its own words — never «stays with it»: «{k} message(s) you sent into the turn had already reached the agent»');
   const ja = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default || {};
   ok(!!zh['{k} message(s) you sent into the turn had already reached the agent'] && !!ja['{k} message(s) you sent into the turn had already reached the agent'], '…in zh and ja too');
 });
@@ -292,9 +292,9 @@ await guard('§6 the buffer copy', () => {
   e.processLive({ type: 'queue_dropped', dropId: '9-9', by: 'stop', turnId: null, items: [{ id: 'q', msgId: 'm-e', text: 'E put back' }], omitted: 0 });
   e.processLive({ type: 'user', uuid: U(12), promptSource: 'sdk', message: { role: 'user', content: [{ type: 'text', text: 'E put back' }] } });
   ok(users(e, 'E put back').length === 2 && users(e, 'E put back')[0].queueState === 'removed', 'a frame Stop PUT BACK never ran: the person\'s resend of the same words is its own bubble (the copy keeps «Removed»)', users(e, 'E put back').map((m) => m.queueState || null));
-  ok(/if \(msg\._fromWebui && msg\.timestamp && !msg\.webui_copy\) \{/.test(read('src/session-store.js')), 'the history merge keeps a copy whatever user record follows it (a tool_result is one) — src/session-store.js');
+  ok(verdictOf(/if \(msg\._fromWebui && msg\.timestamp && !msg\.webui_copy\) \{/.test(read('src/session-store.js'))), 'the history merge keeps a copy whatever user record follows it (a tool_result is one) — src/session-store.js');
   const wr = read('data/bin/chat-wrapper.js');
-  ok(/if \(!origin && msgId && !isCommandFrame\(o\)\) \{\n\s+const st = stampFrame\(line, o\);\n\s+line = st\.line;\n\s+if \(recordPersonFrame\(o, msgId, st\.uuid\)\) buffered = false;\n\s+\}/.test(wr) && /return JSON\.stringify\(\{ type: 'user', message: \{ role: 'user', content \}, msgId, cliUuid, handNo, _fromWebui: true, webui_copy: true, timestamp: ts \}\);/.test(wr) && /buffer \+= line \+ '\\n';\n\s+copies\.set\(msgId, \{ line, ts, cliUuid, handNo: 0, settled: false \}\);/.test(wr) && /rewriteCopy\(entry\.msgId, o\);/.test(wr), 'the wrapper writes the copy into its HISTORY BUFFER only (never stdout — the live view drew it at send), for the person\'s mid-turn frames (never a slash command — the CLI records the command it runs its own way)');
+  ok(gateOf(/if \(!origin && msgId && !isCommandFrame\(o\)\) \{\n\s+const st = stampFrame\(line, o\);\n\s+line = st\.line;\n\s+if \(recordPersonFrame\(o, msgId, st\.uuid\)\) buffered = false;\n\s+\}/.test(wr)) && gateOf(/return JSON\.stringify\(\{ type: 'user', message: \{ role: 'user', content \}, msgId, cliUuid, handNo, _fromWebui: true, webui_copy: true, timestamp: ts \}\);/.test(wr)) && gateOf(/buffer \+= line \+ '\\n';\n\s+copies\.set\(msgId, \{ line, ts, cliUuid, handNo: 0, settled: false \}\);/.test(wr)) && verdictOf(/rewriteCopy\(entry\.msgId, o\);/.test(wr)), 'the wrapper writes the copy into its HISTORY BUFFER only (never stdout — the live view drew it at send), for the person\'s mid-turn frames (never a slash command — the CLI records the command it runs its own way)');
 });
 
 // ── §7 THE STRIP AND THE REFUSALS (r2) ──
@@ -305,10 +305,10 @@ await guard('§7 the strip', () => {
   const steers = (html.match(/data-queue-op="steer" data-queue-id="([^"]+)"/g) || []).map((s) => s.replace(/.*data-queue-id="([^"]+)"/, '$1'));
   ok(S(steers) === S(['q1']) && !/data-queue-op="steer-all"/.test(html), 'a row marked `steerable: false` (a command, a frame VibeSpace typed) has no ⚡, and «Steer all» counts only rows that may join (one ⇒ none drawn)', steers);
   const html2 = ChatInput.queueStripHtml([{ id: 'q1', msgId: 'm1', preview: 'a', kind: 'user' }, { id: 'q2', msgId: 'm2', preview: 'b', kind: 'user' }], caps);
-  ok((html2.match(/data-queue-op="steer"/g) || []).length === 2 && /data-queue-op="steer-all"/.test(html2), 'CONTROL: rows that say nothing keep their ⚡ (codex / agy / acp unchanged)');
+  ok((html2.match(/data-queue-op="steer"/g) || []).length === 2 && verdictOf(/data-queue-op="steer-all"/.test(html2)), 'CONTROL: rows that say nothing keep their ⚡ (codex / agy / acp unchanged)');
   const MM = require(path.join(REPO, 'src/message-manager.js'));
   const txt = (why) => (MM.MessageManager || MM).queueOpFailureText({ reason: 'not-steerable', ...(why ? { why } : {}) });
-  ok(/^VibeSpace's own message runs between turns/.test(txt('origin')) && /^The turn is being stopped/.test(txt('stopping')) && /^This agent has not shown yet/.test(txt('unproven')) && /^A command runs between turns/.test(txt('command')) && /^A command runs between turns/.test(txt()), 'not-steerable says WHY: VibeSpace\'s own message / the stop settling / an unproven CLI / a command (no why = a command, an older wrapper)', ['origin', 'stopping', 'unproven', 'command', null].map(txt));
+  ok(gateOf(/^VibeSpace's own message runs between turns/.test(txt('origin'))) && gateOf(/^The turn is being stopped/.test(txt('stopping'))) && gateOf(/^This agent has not shown yet/.test(txt('unproven'))) && gateOf(/^A command runs between turns/.test(txt('command'))) && verdictOf(/^A command runs between turns/.test(txt())), 'not-steerable says WHY: VibeSpace\'s own message / the stop settling / an unproven CLI / a command (no why = a command, an older wrapper)', ['origin', 'stopping', 'unproven', 'command', null].map(txt));
 });
 
 await guard('§r6 the settle chip tells the truth', () => {
@@ -323,9 +323,9 @@ await guard('§r6 the settle chip tells the truth', () => {
   const running = c()?.settling;
   ok(!!settling && settling.why === 'handover' && Number(settling.now) > 0 && Number(settling.until) > settling.now && !!running && running.running === true && !running.until, '(r6) the owed turn\'s init ENDS the settle: «settling» (its why, the hub\'s now + until) → «running» with no deadline — a countdown only while a timer exists', { settling, running });
   const cv = read('src/lib/chat-view.js'), cr = read('src/lib/chat-renderers.js');
-  ok(/localUntil: Date\.now\(\) \+ \(Number\(fields\.settling\.until\) - Number\(fields\.settling\.now\)\)/.test(cv) && /Number\(settling\.localUntil\) > 0 \? Number\(settling\.localUntil\)/.test(cr) && !/Number\(settling\.until\) > 0 \? Number\(settling\.until\)/.test(cr), '(r6) the hub-clock law: the browser counts down to `until − now` from the moment the edit arrived (never the hub\'s epoch against its own clock); a restored page shows no seconds');
+  ok(gateOf(/localUntil: Date\.now\(\) \+ \(Number\(fields\.settling\.until\) - Number\(fields\.settling\.now\)\)/.test(cv)) && gateOf(/Number\(settling\.localUntil\) > 0 \? Number\(settling\.localUntil\)/.test(cr)) && !/Number\(settling\.until\) > 0 \? Number\(settling\.until\)/.test(cr), '(r6) the hub-clock law: the browser counts down to `until − now` from the moment the edit arrived (never the hub\'s epoch against its own clock); a restored page shows no seconds');
   const w = read('data/bin/chat-wrapper.js');
-  ok(/record\('queue_settle', \{ state: 'running', why: 'handover' \}\)/.test(w) && /why: stopping \? 'stop' : 'handover'/.test(w), '(r6) the wrapper says «running» at the owed turn\'s init and names WHY a window holds (a Stop or a hand-over)');
+  ok(gateOf(/record\('queue_settle', \{ state: 'running', why: 'handover' \}\)/.test(w)) && verdictOf(/why: stopping \? 'stop' : 'handover'/.test(w)), '(r6) the wrapper says «running» at the owed turn\'s init and names WHY a window holds (a Stop or a hand-over)');
 });
 await guard('§r7 the hook bound is two facts: which hooks the CLI loads AND how many it said started', () => {
   // the wrapper's own census + bound, run over scratch settings (never the box's): HOME / cwd / argv / env are stubs
@@ -345,13 +345,13 @@ await guard('§r7 the hook bound is two facts: which hooks the CLI loads AND how
   try {
     const flag = path.join(root, 'mine.json'); fs.writeFileSync(flag, hooksOf({ type: 'command', command: 'sleep 100', timeout: 120 }));
     const lone = run({ settings: hooksOf(PRODUCT) });
-    ok(lone.ms === 15000 && /the product's hook/.test(lone.why), '(r7) the product-only control: one hook started, the settings name only the product\'s (this install\'s path, timeout 10) ⇒ 15 s', lone);
+    ok(lone.ms === 15000 && verdictOf(/the product's hook/.test(lone.why)), '(r7) the product-only control: one hook started, the settings name only the product\'s (this install\'s path, timeout 10) ⇒ 15 s', lone);
     const two = run({ settings: hooksOf(PRODUCT), started: 2 });
-    ok(two.ms === 605000 && /2 hook\(s\) said started/.test(two.why), '(r7) TWO hooks started, the settings name one ⇒ the unseen one fails closed: 605 s (r6: 15 s ⇒ the kept frame answered after Stop)', two);
+    ok(two.ms === 605000 && verdictOf(/2 hook\(s\) said started/.test(two.why)), '(r7) TWO hooks started, the settings name one ⇒ the unseen one fails closed: 605 s (r6: 15 s ⇒ the kept frame answered after Stop)', two);
     const remote = run({ settings: hooksOf(PRODUCT), env: { VIBESPACE_REMOTE_SID: 'r-1' } });
-    ok(remote.ms === 605000 && /remote session/.test(remote.why), '(r7) a REMOTE session (its CLI loads the device\'s settings) ⇒ unknown ⇒ 605 s', remote);
+    ok(remote.ms === 605000 && verdictOf(/remote session/.test(remote.why)), '(r7) a REMOTE session (its CLI loads the device\'s settings) ⇒ unknown ⇒ 605 s', remote);
     const flagged = run({ settings: hooksOf(PRODUCT), argv: ['--settings', flag], started: 2 });
-    ok(flagged.ms === 125000 && /not the product's: its timeout 120 s/.test(flagged.why), '(r7) a `--settings <file>` in the CLI\'s arguments is READ: its 120 s hook attributed ⇒ 125 s', flagged);
+    ok(flagged.ms === 125000 && verdictOf(/not the product's: its timeout 120 s/.test(flagged.why)), '(r7) a `--settings <file>` in the CLI\'s arguments is READ: its 120 s hook attributed ⇒ 125 s', flagged);
     const inline = run({ settings: hooksOf(PRODUCT), argv: ['--settings=' + hooksOf({ type: 'command', command: 'sleep 1', timeout: 40 })], started: 2 });
     ok(inline.ms === 45000, '(r7) an inline `--settings=<json>` is read too ⇒ its 40 s hook + 5 s', inline);
     const named = run({ settings: hooksOf({ type: 'command', command: 'sleep 125 # vibespace-hook.mjs' }) });
@@ -363,8 +363,8 @@ await guard('§r7 the hook bound is two facts: which hooks the CLI loads AND how
     const plugin = run({ settings: hooksOf(PRODUCT), argv: ['--plugin-dir', root] });
     ok(plugin.ms === 605000, '(r7) a `--plugin-dir` (its hooks are its own) ⇒ 605 s', plugin);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
-  ok(/const b = promptHookBound\(hooksStarted\);/.test(w) && /promptHooks\.add\(hid\); hooksStarted\+\+;/.test(w), '(r7) the wrapper arms the bound with the count the CLI said started (r6 read the census alone)');
-  ok(/function settleStopCopies\(why\) \{\n\s+landRiding\(why\);[\s\S]{0,200}settleCopies\(kept\); settleCopies\(rode\);/.test(w) && (w.match(/settleStopCopies\(/g) || []).length === 3, '(r7) every frame a Stop touched settles once — kept AND riding (the follow-up took it), at the settle and at the backstop');
+  ok(gateOf(/const b = promptHookBound\(hooksStarted\);/.test(w)) && verdictOf(/promptHooks\.add\(hid\); hooksStarted\+\+;/.test(w)), '(r7) the wrapper arms the bound with the count the CLI said started (r6 read the census alone)');
+  ok(gateOf(/function settleStopCopies\(why\) \{\n\s+landRiding\(why\);[\s\S]{0,200}settleCopies\(kept\); settleCopies\(rode\);/.test(w)) && (w.match(/settleStopCopies\(/g) || []).length === 3, '(r7) every frame a Stop touched settles once — kept AND riding (the follow-up took it), at the settle and at the backstop');
 });
 // ── §8 THE STOP THAT CAME LATE (B-28b1 — the same row as B-1c04; the coordinator's ruling 2026-11-18 «TELL, DO NOT PRETEND») ──
 // A frame the CLI still held at Stop runs as a follow-up the wrapper interrupts on its init; on a loaded machine the CLI read that
@@ -503,20 +503,20 @@ await guard('§8', async () => {
   // (the two RED controls read the release's way, byOrder 'off' by design; a step they MISSED is named here like every run's)
   const offOrder = Object.entries({ L, A, E, O, C, T2, M2, V, G, GS, K2, K4, K1, K3 }).filter(([k, x]) => x.byOrder !== (k === 'K1' || k === 'K3' ? 'off' : 'read')).map(([k, x]) => k + ': ' + x.byOrder);
   ok(offOrder.length === 0, '§8 BY ORDER (r2323): every step of every run came (r3297: each waited on its fact, none named missed) and every run read the record it waits for — the result carrying the late mark, else the line the window settled at (none met the deadline)', offOrder);
-  ok(K2.held === true && K2.settled && K2.lateLines === 1 && K2.late.length === 1 && K2.late[0].how === 'billed', '§8 THE RECORD BY ORDER (r2320): the SAY of the record that carries the late fact HELD (a stall placed between the logged fact and the said record) — the run still reads the fact off the record', S8(K2));
-  ok(K1.held === true && K1.settled && K1.lateLines === 1 && K1.late.length === 0, '§8 RED CONTROL: the same stall read the release\'s way (20 ms after the log\'s settle) misses the record — «late: [] · lateLines: 1», the hosted gates\' symptom made at will', S8(K1));
-  ok(K4.held === true && K4.settled && K4.lateLines === 0 && K4.late.length === 0 && K4.results >= 2, '§8 THE SETTLE\'S LINE BY ORDER (r2323): nothing late, the SAY of the follow-up\'s result HELD — the run reads past it (the CLI\'s idle word comes after it) before «nothing late» is judged', S8(K4));
-  ok(K3.held === true && K3.settled && K3.lateLines === 0 && K3.results === 1, '§8 RED CONTROL: the same stall read the release\'s way — «nothing late» judged before the follow-up\'s result was read', S8(K3));
+  ok(K2.held === true && gateOf(K2.settled) && K2.lateLines === 1 && K2.late.length === 1 && K2.late[0].how === 'billed', '§8 THE RECORD BY ORDER (r2320): the SAY of the record that carries the late fact HELD (a stall placed between the logged fact and the said record) — the run still reads the fact off the record', S8(K2));
+  ok(K1.held === true && gateOf(K1.settled) && K1.lateLines === 1 && K1.late.length === 0, '§8 RED CONTROL: the same stall read the release\'s way (20 ms after the log\'s settle) misses the record — «late: [] · lateLines: 1», the hosted gates\' symptom made at will', S8(K1));
+  ok(K4.held === true && gateOf(K4.settled) && K4.lateLines === 0 && K4.late.length === 0 && K4.results >= 2, '§8 THE SETTLE\'S LINE BY ORDER (r2323): nothing late, the SAY of the follow-up\'s result HELD — the run reads past it (the CLI\'s idle word comes after it) before «nothing late» is judged', S8(K4));
+  ok(K3.held === true && gateOf(K3.settled) && K3.lateLines === 0 && K3.results === 1, '§8 RED CONTROL: the same stall read the release\'s way — «nothing late» judged before the follow-up\'s result was read', S8(K3));
   console.log(`    §8 agent tokens only — ${G.late.length} told (the since-last copy: ${GS.late.length})`);
   console.log(`    §8 leaked follow-ups (told) — late ${L.requests} (${L.late.length}) · answered ${A.requests} (${A.late.length}) · ran ${E.requests} (${E.late.length}) · on time ${O.requests} (${O.late.length}) · blind ${C.requests} (${C.late.length}) · second Stop ${T2.requests} (${T2.late.length}) · drops ${M2.requests} (${M2.late.length}) · 2.1.308 ${V.requests} (${V.late.length})`);
-  ok(L.settled && L.requests === 1 && L.late.length === 1 && L.late[0].follow === 1 && L.late[0].how === 'billed' && L.late[0].cut === true && L.late[0].tokens > 0 && L.lateLines === 1,
+  ok(gateOf(L.settled) && L.requests === 1 && L.late.length === 1 && L.late[0].follow === 1 && L.late[0].how === 'billed' && L.late[0].cut === true && L.late[0].tokens > 0 && L.lateLines === 1,
     '§8 the follow-up\'s request LEFT, THEN the CLI read the second interrupt (the stall placed by order) ⇒ the stop-late fact rides ITS result (billed, cut off), one log line', S8(L));
   ok(A.requests === 1 && A.late.length === 1 && A.late[0].how === 'answered' && A.late[0].cut === true, '§8 …the model answered before the interrupt was read ⇒ the fact says answered (cut off)', S8(A));
   ok(E.requests === 1 && E.late.length === 1 && E.late[0].how === 'answered' && E.late[0].cut === false, '§8 …the follow-up RAN TO ITS END before the interrupt was read ⇒ the fact says so (not cut off)', S8(E));
-  ok(O.settled && O.requests === 0 && O.late.length === 0 && O.lateLines === 0, '§8 the other way (the follow-up sends no request at all; the interrupt is read first and ends it): nothing reached the model and NOTHING is told — no false alarm', S8(O));
-  ok(C.settled && C.requests === 1 && C.late.length === 0 && C.lateLines === 0, '§8 RED CONTROL: the wrapper that never looks (the release\'s) — the same leaked request, and it reports a clean stop', S8(C));
-  ok(T2.settled && T2.secondBeforeResult && T2.requests === 1 && T2.late.length === 1 && T2.late[0].how === 'billed', '§8 a SECOND Stop pressed while the follow-up runs (the wrapper saw it before the result — the stand-in held by count) rebuilds the window — the follow-up is still judged at its result and told', { ...S8(T2), secondBeforeResult: T2.secondBeforeResult });
-  ok(M2.secondBeforeResult && M2.requests === 1 && M2.late.length === 0, '§8 RED CONTROL: a rebuild that drops the follow-up\'s mark — the second Stop (seen before the result) loses the fact', { ...S8(M2), secondBeforeResult: M2.secondBeforeResult });
+  ok(gateOf(O.settled) && O.requests === 0 && O.late.length === 0 && O.lateLines === 0, '§8 the other way (the follow-up sends no request at all; the interrupt is read first and ends it): nothing reached the model and NOTHING is told — no false alarm', S8(O));
+  ok(gateOf(C.settled) && C.requests === 1 && C.late.length === 0 && C.lateLines === 0, '§8 RED CONTROL: the wrapper that never looks (the release\'s) — the same leaked request, and it reports a clean stop', S8(C));
+  ok(gateOf(T2.settled) && gateOf(T2.secondBeforeResult) && T2.requests === 1 && T2.late.length === 1 && T2.late[0].how === 'billed', '§8 a SECOND Stop pressed while the follow-up runs (the wrapper saw it before the result — the stand-in held by count) rebuilds the window — the follow-up is still judged at its result and told', { ...S8(T2), secondBeforeResult: T2.secondBeforeResult });
+  ok(gateOf(M2.secondBeforeResult) && M2.requests === 1 && M2.late.length === 0, '§8 RED CONTROL: a rebuild that drops the follow-up\'s mark — the second Stop (seen before the result) loses the fact', { ...S8(M2), secondBeforeResult: M2.secondBeforeResult });
   ok(V.requests === 1 && V.late.length === 1 && V.late[0].how === 'billed' && V.late[0].tokens > 0, '§8 a CLI before the per-result count (2.1.308): its result\'s own usage says it, as on every version', S8(V));
   ok(G.requests === 0 && G.late.length === 0 && G.lateLines === 0, '§8 an agent\'s tokens in the since-last count (the follow-up itself sent nothing) tell NOTHING — the follow-up\'s own usage is empty', S8(G));
   ok(GS.requests === 0 && GS.late.length === 1, '§8 RED CONTROL: a wrapper that reads the since-last count tells «billed» for a follow-up that sent nothing', S8(GS));
@@ -533,17 +533,17 @@ await guard('§8', async () => {
   mmT.convertHistory([{ type: 'assistant', message: { id: 'msg_t1', role: 'assistant', content: [{ type: 'text', text: 'the answer' }] } }, { type: 'result', subtype: 'success', is_error: false, session_id: 'x', webui_stop_late: { follow: 1, how: 'answered', cut: false } }, { type: 'system', subtype: 'turn_duration', duration_ms: 1234, message_count: 2 }]);
   const metaOn = mmT.messages.filter((m) => m.meta && m.meta.turn).map((m) => (m.content?.[0]?.stopLate ? 'late-row' : m.role));
   ok(JSON.stringify(metaOn) === JSON.stringify(['assistant']), '§8 the turn\'s meta (its duration) rides the follow-up\'s answer, never the Stop\'s own late row — the skip reads the mark on the record', metaOn);
-  ok(read('src/lib/chat-renderers.js').includes("if (late && late.own) { const lel = this.appendSystem(stopLateLine(late));"), '§8 WIRING: the renderer draws the own row\'s words keyed on the record\'s `own` mark (the stored row holds none)');
+  ok(verdictOf(read('src/lib/chat-renderers.js').includes("if (late && late.own) { const lel = this.appendSystem(stopLateLine(late));")), '§8 WIRING: the renderer draws the own row\'s words keyed on the record\'s `own` mark (the stored row holds none)');
   const noSub = lone({ is_error: false, webui_stop_late: { follow: 1, how: 'billed', cut: true, tokens: 9 } }), errOk = lone({ subtype: 'success', is_error: true, webui_stop_late: { follow: 1, how: 'answered', cut: false } });
   ok(noSub.length === 1 && noSub[0].late.own === true && noSub[0].text === '' && errOk.length === 1 && !errOk[0].late.own && errOk[0].status === 'error', '§8 a result with NO subtype carrying the fact gets its own row (it draws none); a success with is_error says it once, on its error row', { noSub, errOk });
   ok(rowsOf(O.recs, false).length === 0 && rowsOf(C.recs, false).length === 0, '§8 …and nothing is drawn where nothing was told');
   const CR = read('src/lib/chat-renderers.js'), ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
   const CUT = 'The Stop arrived after the message handed in earlier had already gone to the model — it was cut off at once, and it may be billed';
   const RAN = 'The Stop arrived after the message handed in earlier had already gone to the model — it was answered before the Stop reached it, and it is billed';
-  ok(CR.includes(`t('${CUT}')`) && CR.includes(`t('${RAN}')`) && CR.includes("if (late) { const line = document.createElement('div'); line.className = 'chat-system chat-stop-late'; line.textContent = stopLateLine(late); el.appendChild(line); }"),
+  ok(gateOf(CR.includes(`t('${CUT}')`)) && gateOf(CR.includes(`t('${RAN}')`)) && verdictOf(CR.includes("if (late) { const line = document.createElement('div'); line.className = 'chat-system chat-stop-late'; line.textContent = stopLateLine(late); el.appendChild(line); }")),
     '§8 WIRING: the renderer says the fact through t() beside «Interrupted» (or as its own line) — never a toast, never a For-you item');
-  ok([ZH, JA].every((D) => D.includes(`  "${CUT}": "`) && D.includes(`  "${RAN}": "`)), '§8 …in zh and ja');
-  ok(cwSrc.includes("msg.message?.model !== '<synthetic>') stopping.followRun.answered = true;") && cwSrc.includes("const tokens = sum(result && result.usage, ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']);") && !/stopLateOf[\s\S]{0,1200}model_usage_since_last_result\s*;/.test(cwSrc),
+  ok(verdictOf([ZH, JA].every((D) => D.includes(`  "${CUT}": "`) && D.includes(`  "${RAN}": "`))), '§8 …in zh and ja');
+  ok(gateOf(cwSrc.includes("msg.message?.model !== '<synthetic>') stopping.followRun.answered = true;")) && gateOf(cwSrc.includes("const tokens = sum(result && result.usage, ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens']);")) && !/stopLateOf[\s\S]{0,1200}model_usage_since_last_result\s*;/.test(cwSrc),
     '§8 WIRING: the follow-up\'s OWN tokens only — its result\'s usage (a background agent\'s calls are in the since-last count, never in it), and a <synthetic> record is no answer');
 });
 await guard('§8 (B-fcd6) once this CLI has named a frame, a follow-up init without the names took NONE — the rider the model read lands', () => {
@@ -570,7 +570,7 @@ await guard('§8 (B-fcd6) once this CLI has named a frame, a follow-up init with
     // the reader's should: a recording that lost its naming init would make every expected value «null» and still agree — the
     // stamped recordings MUST witness and then omit (the post-witness «[]» half on real data); the frames recording names nothing
     const proves = v.endsWith('-stamped') ? first >= 0 && read2.slice(first + 1).includes('[]') : first === -1 && read2.every((x) => x === 'null');
-    ok(proves && inits.length >= 2 && inits.every((r) => !Array.isArray(r.user_message_uuids) || r.user_message_uuids.length > 0) && S(read2) === S(want),
+    ok(gateOf(proves) && inits.length >= 2 && gateOf(inits.every((r) => !Array.isArray(r.user_message_uuids) || r.user_message_uuids.length > 0)) && S(read2) === S(want),
       `${v} (the real CLI, recorded): no init writes an empty list; read in order, an omission before the first naming init cannot say, after it says «none» (${read2.join(' ')})`, { read2, want });
   }
   const PURE = [[{}, false, 'null'], [{}, true, '[]'], [{ user_message_uuids: ['u-1', 2] }, false, '["u-1","2"]'], [{ user_message_uuids: [] }, false, '[]'], [{ claude_code_version: '2.1.312' }, false, 'null']];
@@ -609,9 +609,9 @@ await guard('§8 (B-fcd6) once this CLI has named a frame, a follow-up init with
   // THE WIRING: every init line feeds the witness; the Stop window's follow-up branch asks noteFollowUpNames(msg) — the ONE
   // writer of namesSaid (dropHeldForStop only carries the flag over into a second Stop's window)
   const branch = cut('      if (stopping && stopping.held > 0) {', '      } else if (cliOwesTurn) {', 'the follow-up branch');
-  ok(/\n\s+noteFollowUpNames\(msg\);/.test(branch) && (w.match(/noteFollowUpNames\(msg\);/g) || []).length === 1 && (w.match(/stopping\.namesSaid = true/g) || []).length === 1
+  ok(gateOf(/\n\s+noteFollowUpNames\(msg\);/.test(branch)) && (w.match(/noteFollowUpNames\(msg\);/g) || []).length === 1 && (w.match(/stopping\.namesSaid = true/g) || []).length === 1
     && (w.match(/namesSaid = /g) || []).length === 1 && (w.match(/if \(msg\.type === 'system' && msg\.subtype === 'init'\) noteInitNames\(msg\);/g) || []).length === 1
-    && w.includes("    if (stopping && (msg.type === 'user' || msg.type === 'attachment')) noteWindowRecord(msg);") && /function startChild\(\) \{\n  reconnectTimer = null;\n  if \(!OFFSET_MODE\) initNamesSeen = false;/.test(w),
+    && gateOf(w.includes("    if (stopping && (msg.type === 'user' || msg.type === 'attachment')) noteWindowRecord(msg);")) && verdictOf(/function startChild\(\) \{\n  reconnectTimer = null;\n  if \(!OFFSET_MODE\) initNamesSeen = false;/.test(w)),
     'the wiring: every init feeds the witness; the follow-up branch (inside the Stop window, before the owed-turn branch) calls noteFollowUpNames(msg), the ONE writer of namesSaid');
 });
 // ── §8b THE STOP REACHES THE CLI FIRST (主开发 r5172; test-claude-steer-chrome §A ③'s hosted red, rows B-1217 / B-28b1) — and
@@ -720,7 +720,7 @@ await guard('§8b', async () => {
   const cwSrc = read('data/bin/chat-wrapper.js');
   const FIRST = "          handedAfterStop = true;\n          try { dropHeldForStop(); } finally { handedAfterStop = false; }\n          sendChild(line);\n";
   const LOGL = "  owedOnStop(() => log(dropWords));", KEPTL = "  owedOnStop(() => KC.dropFiles(KEPT_DIR, unnamedNow(names)));", RCPT = "if (receipt) writeReceipt(ack, stop);";
-  ok([FIRST, LOGL, KEPTL, RCPT].every((a) => cwSrc.split(a).length === 2), '§8b ANCHORS: the Stop\'s branch, the drop\'s owed log line, the owed unlink, the owed receipt — each spelled once (a missing anchor builds no control: RED by name)');
+  ok(verdictOf([FIRST, LOGL, KEPTL, RCPT].every((a) => cwSrc.split(a).length === 2)), '§8b ANCHORS: the Stop\'s branch, the drop\'s owed log line, the owed unlink, the owed receipt — each spelled once (a missing anchor builds no control: RED by name)');
   const copyOf = (tag, src) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-stop-sync-ctl-' + tag + '-')); own.push(d);
     fs.mkdirSync(path.join(d, 'data', 'bin'), { recursive: true });
@@ -746,11 +746,11 @@ await guard('§8b', async () => {
   placedRun.catch(() => { });
   const judgeFirst = (runs) => { for (const [i, kind] of KINDS.entries()) {
     const cur = runs[2 * i], red = runs[2 * i + 1];
-    ok(!cur.missed && FILE[kind].test(String(cur.heldFile || '')), `§8b WITNESS (${kind}): the hold was in force on the Stop's own call — ${WORDS[kind]}, the file it held named`, cur);
+    ok(!cur.missed && verdictOf(FILE[kind].test(String(cur.heldFile || ''))), `§8b WITNESS (${kind}): the hold was in force on the Stop's own call — ${WORDS[kind]}, the file it held named`, cur);
     ok(!cur.missed && cur.interruptWhileHeld === true && cur.carriedWhileHeld === false && cur.carried.length === 0
       && (kind !== 'kept' || cur.keptLeft === 0) && (kind !== 'receipt' || cur.receipt === true) && (kind !== 'droplog' || cur.dropLine === true),
       `§8b THE STOP REACHES THE CLI FIRST (${kind}): with ${WORDS[kind]} held, the CLI read the interrupt and nothing carried the handed frame to the model — and the owed call was MADE after it`, cur);
-    ok(!red.missed && FILE[kind].test(String(red.heldFile || '')) && red.interruptWhileHeld === false && red.carriedWhileHeld === true,
+    ok(!red.missed && gateOf(FILE[kind].test(String(red.heldFile || ''))) && red.interruptWhileHeld === false && red.carriedWhileHeld === true,
       `§8b RED CONTROL (${kind}: ${WORDS[kind]} where 2.369.420 had it, in a copy): held there, the interrupt does NOT reach the CLI and the tool's result carries the handed frame to the model before the Stop`, red);
   } };
   // THE SAME CHUNK (主开发 r5457 (1)): a frame HELD with a picture, then ONE stdin write holding the Stop AND a new held frame with the
@@ -827,15 +827,15 @@ await guard('§8b', async () => {
   const [runs, [cur2, red2], [cur3, red3]] = await Promise.all([firstRoad, Promise.all([second(path.join(REPO, 'data/bin/chat-wrapper.js'), 'tip-second'), second(RED2, 'release-second')]), chunkRoad]);
   judgeFirst(runs);
   const placed = await placedRun;
-  ok(placed.firstSight === null && !placed.missed && FILE.droplog.test(String(placed.heldFile || '')) && placed.interruptWhileHeld === true && placed.carriedWhileHeld === false && placed.dropLine === true,
+  ok(placed.firstSight === null && !placed.missed && gateOf(FILE.droplog.test(String(placed.heldFile || ''))) && placed.interruptWhileHeld === true && placed.carriedWhileHeld === false && placed.dropLine === true,
     '§8b PLACED (r6272): a stall between the hold mark\'s creation and its name — read ONCE at its first sight (the release\'s witness) the mark names NO file: the hosted first try, formed at will; read where it stands (a mark that names its file, waited for) it names the drop\'s log — and every product fact stands (the interrupt read while held, nothing carried, the drop line written)', placed);
-  ok(!cur3.missed && cur3.oneChunk === true && /chat-wrapper\.log$/.test(String(cur3.heldFile || '')) && cur3.bytes < 4096 && cur3.standsAtHold === true,
+  ok(!cur3.missed && cur3.oneChunk === true && gateOf(/chat-wrapper\.log$/.test(String(cur3.heldFile || ''))) && cur3.bytes < 4096 && cur3.standsAtHold === true,
     '§8b THE SAME CHUNK (r5457 (1)): a Stop and a frame with the same picture in ONE stdin chunk (the preload\'s witness) — at the batch\'s end, after the owed unlink ran, the kept file the new held copy names still stands', cur3);
   ok(!red3.missed && red3.oneChunk === true && red3.standsAtHold === false,
     '§8b RED CONTROL (the owed unlink not filtered again, in a copy): the same chunk, and the file the new held copy names is removed', red3);
-  ok(!cur2.missed && /chat-wrapper\.log$/.test(String(cur2.heldFile || '')) && cur2.heldRoad === true && cur2.heldSaidFirst === true && cur2.interrupts >= 2,
+  ok(!cur2.missed && gateOf(/chat-wrapper\.log$/.test(String(cur2.heldFile || ''))) && cur2.heldRoad === true && cur2.heldSaidFirst === true && cur2.interrupts >= 2,
     '§8b THE SECOND STOP\'s ROAD: held in the window (its own words said first), its drop line made at the batch\'s end, and the held Stop reaches the CLI on the follow-up\'s init', cur2);
-  ok(!red2.missed && /chat-wrapper\.log$/.test(String(red2.heldFile || '')) && red2.heldRoad === true && red2.heldSaidFirst === false,
+  ok(!red2.missed && gateOf(/chat-wrapper\.log$/.test(String(red2.heldFile || ''))) && red2.heldRoad === true && red2.heldSaidFirst === false,
     '§8b RED CONTROL (the second Stop\'s drop outside the rule, in a copy): its drop line is written INSIDE the drop — the hold is reached before the held road said anything', red2);
 });
 // ── §8c THE OWED MARK OUTLIVES A THROW (主开发 r5357 (2): the owed records write, made safe against a throw, carries a mark ANOTHER
@@ -878,10 +878,10 @@ await guard('§8c', async () => {
   const at = (r, e) => r.ev.indexOf(e), SAID = 'said the batch\'s line';
   const tip = run(src, false), tip2 = run(src, true);
   ok(!tip.threw && !tip.threw2 && tip.markAfterThrow === true && tip.markAfterNext === false && tip.writes === 2
-    && tip.ev.some((e) => /^log handed records: the owed write threw \(placed\) — still owed/.test(e))
+    && gateOf(tip.ev.some((e) => /^log handed records: the owed write threw \(placed\) — still owed/.test(e)))
     && at(tip, 'owed call') > at(tip, 'write 1') && at(tip, SAID) > at(tip, 'owed call') && tip.ev[tip.ev.length - 1] === 'write 2',
     '§8c THE MARK OUTLIVES A THROW: the owed records write threw (placed, its log line the witness) — the mark another road set stays owed, the batch\'s owed call runs and its line is said, and the next batch\'s end writes the records', tip);
-  ok(!tip2.threw && tip2.ev.some((e) => /^log a Stop's owed file call threw \(placed owed\)/.test(e)) && at(tip2, 'owed call') > -1 && at(tip2, SAID) > at(tip2, 'owed call'),
+  ok(!tip2.threw && gateOf(tip2.ev.some((e) => /^log a Stop's owed file call threw \(placed owed\)/.test(e))) && at(tip2, 'owed call') > -1 && at(tip2, SAID) > at(tip2, 'owed call'),
     '§8c ONE OWED CALL THAT THROWS SKIPS NONE: it is logged, the next owed call runs, the batch\'s line is said', tip2);
   const RED_MARK = anchored(src, /  if \(handedDue\) \{ let wrote = false;[^\n]*\n/, '  if (handedDue) { handedDue = false; writeRecords(); }\n', 'the guarded owed records write');
   const RED_LOOP = anchored(src, /  for \(const f of stopOwed\.splice\(0\)\) \{ try \{ f\(\); \}[^\n]*\n/, '  for (const f of stopOwed.splice(0)) f();\n', 'the guarded owed calls');
@@ -914,7 +914,7 @@ await guard('§8c', async () => {
     return { atStop, atNext, files };
   };
   const rt = runR(src), rr = runR(anchored(src, RLINE, 'if (receipt) { if (stop) stopOwed.push(() => writeReceipt(ack)); else writeReceipt(ack); }', 'the receipt pushed whole'));   // stale-pins: kept — 60320367c's line, the red copy's planted text (not a pin)
-  ok(src.split(RLINE).length === 2 && rt.atStop.stamp === true && rt.atStop.ring === 'm-stop' && rt.atStop.files === 0 && rt.atNext.ring === 'm-stop,m-next' && rt.files.length === 2 && rt.files.every((x) => x === 'm-stop,m-next'),
+  ok(src.split(RLINE).length === 2 && rt.atStop.stamp === true && rt.atStop.ring === 'm-stop' && rt.atStop.files === 0 && rt.atNext.ring === 'm-stop,m-next' && rt.files.length === 2 && verdictOf(rt.files.every((x) => x === 'm-stop,m-next')),
     '§8c THE RECEIPT AT THE PUSH (r5457 (2)): the Stop line\'s receipt is stamped and placed in the ring at its line (in line order) and its file is not written there; the batch\'s files hold both, in order', rt);
   ok(rr.atStop.stamp === false && rr.atNext.ring === 'm-next',
     '§8c RED CONTROL (60320367c\'s line, in a copy): the Stop\'s stamp and ring place wait for the batch\'s end — a later line\'s receipt comes first', rr);
@@ -1082,7 +1082,7 @@ await guard('§8d', async () => {
   const rowsOf = (r, b) => { const mm = createMessageManager('claude', 'hold-rows'); for (const x of r.recs.slice(0, b)) if (x.type === 'result') mm.processLive(x); return mm.messages.filter((m) => m.role === 'system'); };
   const rows = (r, b) => rowsOf(r, b).filter((m) => m.content?.[0]?.stopHeld).map((m) => ({ text: m.content[0].text, ...m.content[0].stopHeld }));
   const scenes = [C, Q, LT, RX, FB, NR, NRX, LF, LFX, GL, GLX, OR, ORX, PR, PRX, AF, TW, ...(RC ? [RC] : [])];
-  ok(scenes.every((r) => !r.missed) && !!TASK && !!TASK2, `§8d every scene stood on its facts (${scenes.map((r) => `${r.label}: ${r.missed || 'formed'}`).join(' · ')}) and the recording names its background task («${TASK}»; the second scene's «${TASK2}»)`, scenes.filter((r) => r.missed).map((r) => r.label + ': ' + r.missed));
+  ok(gateOf(scenes.every((r) => !r.missed)) && !!TASK && !!TASK2, `§8d every scene stood on its facts (${scenes.map((r) => `${r.label}: ${r.missed || 'formed'}`).join(' · ')}) and the recording names its background task («${TASK}»; the second scene's «${TASK2}»)`, scenes.filter((r) => r.missed).map((r) => r.label + ': ' + r.missed));
   // ── the recording through this wrapper ──
   ok(S(kinds(C)) === S(['person', 'follow', 'hold']) && holdAt(C) >= 0 && holdAt(C) < goAt(C),
     '§8d (r5807\'s first law) THE HOLD: the turn the CLI began by itself after the Stop — the background task\'s notification, after the window had settled at its idle — is INTERRUPTED on its init, in that tick (the CLI read it before the leg\'s word): the person\'s Stop, the follow-up\'s, the hold\'s', { kinds: kinds(C), holdAt: holdAt(C), goAt: goAt(C) });
@@ -1096,9 +1096,9 @@ await guard('§8d', async () => {
   ok(chipOf(C.beforeNext.buf) === 'kept' && chipOf(C.buf) === 'read' && readAt(C) >= C.beforeNext.n,
     '§8d (r5807\'s third law) THE CHIP IS TRUE: R is «Unread when stopped» while no answered request carried it, and «read» once the person\'s next message was answered (it rode that request: it is in the CLI\'s conversation)', { beforeNext: chipOf(C.beforeNext.buf), after: chipOf(C.buf), readAt: readAt(C), next: C.beforeNext.n });
   ok(C.got.filter((f) => f.type === 'user' && S(f).includes('MARK-R a rider')).length === 1, '§8d …NEVER SENT AGAIN: the CLI got R once — kept means it stays in the conversation, nothing re-sends it');
-  ok(/the Stop's hold ended: the person's message reached the CLI \(1 turn\(s\) the CLI began by itself were interrupted while it stood\)/.test(C.log) && saidIn(C, C.beforeNext.n).includes('reply MARK-R MARK-N2') && kinds(C).length === 3,
+  ok(gateOf(/the Stop's hold ended: the person's message reached the CLI \(1 turn\(s\) the CLI began by itself were interrupted while it stood\)/.test(C.log)) && gateOf(saidIn(C, C.beforeNext.n).includes('reply MARK-R MARK-N2')) && kinds(C).length === 3,
     '§8d (r5807\'s fifth law) THE HOLD ENDS AT THE PERSON\'S NEXT OWN MESSAGE: said once, and that message\'s turn runs and is answered (no fourth interrupt)', { log: C.log.split('\n').filter((l) => /hold/.test(l)) });
-  ok(/the Stop's frames: judged on the CLI's own words/.test(C.log) && /the Stop's frames: the CLI said nothing of what it holds — judged on the inits, as before/.test(Q.log)
+  ok(gateOf(/the Stop's frames: judged on the CLI's own words/.test(C.log)) && gateOf(/the Stop's frames: the CLI said nothing of what it holds — judged on the inits, as before/.test(Q.log))
     && !Q.recs.some((x) => x.type === 'command_lifecycle' || (x.type === 'control_response' && x.response && x.response.response && 'still_queued' in x.response.response)),
     '§8d (r5807\'s fourth law) THE CLI\'S OWN WORDS: where it states its queue (2.1.332: the interrupts\' still_queued, its command lifecycle) the riders are judged on them, said; an older CLI\'s shape (the same recording without those lines — the witness: none reached the wrapper) is judged as before, said');
   ok(S(kinds(Q)) === S(['person', 'follow', 'hold']) && S(holds(Q, Q.beforeNext.n)) === S(cHolds) && chipOf(Q.beforeNext.buf) === 'kept' && chipOf(Q.buf) === 'read' && saidIn(Q, Q.atStop, Q.beforeNext.n).length === 0,
@@ -1109,12 +1109,12 @@ await guard('§8d', async () => {
     '§8d …A REQUEST ALREADY GONE IS SAID AS IT IS: the CLI read the hold\'s interrupt after the turn\'s request had left (placed: the replay answers first) — its answer stands, the word says it went to the model and was answered (its own row: the result drew none), and R is READ at once (that answered request carried it)', { lHolds, lRows, readAt: readAt(LT) });
   // ── r5988 (a): WHAT STOPPED THE TURN is said — the person's Stop, or the product's own stop on a model fallback ──
   const fbStop = FB.got.find((f) => f.type === 'control_request' && f.request && f.request.subtype === 'interrupt' && !/^vs-stop-/.test(String(f.request_id || '')));
-  ok(S(holds(FB, FB.beforeNext.n)) === S([{ by: 'held', stop: 'fallback' }, { by: 'task', tasks: [{ description: TASK, status: 'completed' }], stop: 'fallback' }]) && rows(FB, FB.beforeNext.n).every((x) => x.stop === 'fallback')
+  ok(S(holds(FB, FB.beforeNext.n)) === S([{ by: 'held', stop: 'fallback' }, { by: 'task', tasks: [{ description: TASK, status: 'completed' }], stop: 'fallback' }]) && gateOf(rows(FB, FB.beforeNext.n).every((x) => x.stop === 'fallback'))
     && !!fbStop && !('webui_origin' in fbStop) && !cHolds.some((h) => 'stop' in h),
     '§8d (r5988 (a)) the product\'s OWN stop (the pool\'s, on a model fallback the person\'s setting forbids) names itself on the interrupt: the hold\'s words say VibeSpace stopped the turn, never «your Stop» — and the name is taken off the line before the CLI reads it (a person\'s Stop carries none)', { fb: holds(FB, FB.beforeNext.n), fbStop });
   // ── r5988 (c): a held turn that ENDED WITH NO RESULT leaves no word for the person's own next turn ──
   const nrNext = NR.recs.slice(NR.beforeNext.n).filter((x) => x.type === 'result'), nrxNext = NRX.recs.slice(NRX.beforeNext.n).filter((x) => x.type === 'result');
-  ok(S(kinds(NR)) === S(['person', 'follow', 'hold']) && nrNext.length === 1 && !nrNext[0].webui_stop_hold && /ended with no result record — its word is not carried onto the next turn/.test(NR.log),
+  ok(S(kinds(NR)) === S(['person', 'follow', 'hold']) && nrNext.length === 1 && !nrNext[0].webui_stop_hold && verdictOf(/ended with no result record — its word is not carried onto the next turn/.test(NR.log)),
     '§8d (r5988 (c)) a held turn that ended with NO result record (placed: the replay answers the hold\'s interrupt with its marker and idle alone): the person\'s next turn carries no hold word — the stale mark is cleared at the next start, said', { nrNext: nrNext.map((x) => x.webui_stop_hold || null) });
   ok(nrxNext.length === 1 && !!nrxNext[0].webui_stop_hold, '§8d RED CONTROL (r5988 (c)) a wrapper that clears the mark only at a result: the person\'s own next turn is drawn «started by itself» (and, answered, «billed»)', nrxNext.map((x) => x.webui_stop_hold || null));
   // ── r5988 M2: the window's follow-up that WENT OUT LATE is said by its late fact alone ──
@@ -1124,26 +1124,26 @@ await guard('§8d', async () => {
     '§8d (r5988 M2) the window\'s follow-up that WENT OUT LATE (placed: the replay answers it before its interrupt is read): its result carries the late fact ALONE — the page says «had already gone to the model», never «did not run… goes with your next message» beside it, and R\'s chip says read', { late: lf1 && lf1.webui_stop_late, hold: lf1 && lf1.webui_stop_hold, rows: lfRow(LF, LF.beforeNext.n) });
   ok(!!lfx1 && !!lfx1.webui_stop_late && !!lfx1.webui_stop_hold, '§8d RED CONTROL (r5988 M2) the first form (the «held» word on every follow-up): the late follow-up is told both — answered and billed, AND «not run, goes with your next message»', lfx1 && { late: lfx1.webui_stop_late, hold: lfx1.webui_stop_hold });
   // ── r5988 M1: a goal clear the HUB writes by itself leaves the hold standing ──
-  ok(S(kinds(GL)) === S(['person', 'follow', 'hold']) && saidIn(GL, GL.atStop, GL.beforeNext.n).length === 0 && /a goal clear of the hub's own \(goal-sync\) while a Stop holds: the meta written, the CLI not asked, the hold stands/.test(GL.log)
+  ok(S(kinds(GL)) === S(['person', 'follow', 'hold']) && saidIn(GL, GL.atStop, GL.beforeNext.n).length === 0 && gateOf(/a goal clear of the hub's own \(goal-sync\) while a Stop holds: the meta written, the CLI not asked, the hold stands/.test(GL.log))
     && !GL.got.some((f) => f.type === 'user' && S(f).includes('/goal clear')),
     '§8d (r5988 M1) a goal clear the HUB writes by itself (goal-sync names its origin) after the Stop: the hold stands, the CLI is not asked (its «/goal clear» would arm the turn gate and let the next turn through as ours), and the task\'s turn after it is interrupted', { kinds: kinds(GL) });
-  ok(S(kinds(GLX)) === S(['person', 'follow']) && saidIn(GLX, GLX.atStop, GLX.beforeNext.n).includes('done after the tool MARK-R'), '§8d RED CONTROL (r5988 M1) the first form (every goal frame ends the hold): the hub\'s own clear ends it, and the task\'s turn answers R after the person\'s Stop', { kinds: kinds(GLX), said: saidIn(GLX, GLX.atStop, GLX.beforeNext.n) });
+  ok(S(kinds(GLX)) === S(['person', 'follow']) && verdictOf(saidIn(GLX, GLX.atStop, GLX.beforeNext.n).includes('done after the tool MARK-R')), '§8d RED CONTROL (r5988 M1) the first form (every goal frame ends the hold): the hub\'s own clear ends it, and the task\'s turn answers R after the person\'s Stop', { kinds: kinds(GLX), said: saidIn(GLX, GLX.atStop, GLX.beforeNext.n) });
   // ── r5988 (d) / (e): a frame nobody pressed vs a press; a task that ends after the person speaks; two tasks in one hold ──
   ok(S(kinds(OR)) === S(['person', 'follow', 'hold']) && S(saidIn(OR, OR.atStop, OR.beforeNext.n)) === S(['reply MARK-C1']),
     '§8d (r5988 (d)) a frame VibeSpace writes after the Stop (an automatic continue, nobody pressed): its own turn runs — and the hold STANDS, so the task\'s turn after it is interrupted', { kinds: kinds(OR), said: saidIn(OR, OR.atStop, OR.beforeNext.n) });
-  ok(S(kinds(ORX)) === S(['person', 'follow']) && saidIn(ORX, ORX.atStop, ORX.beforeNext.n).includes('done after the tool MARK-R'), '§8d RED CONTROL (r5988 (d)) the origin term taken out of the person\'s test: the automatic continue ends the hold, and the task\'s turn answers R', { kinds: kinds(ORX) });
-  ok(S(kinds(PR)) === S(['person', 'follow']) && S(saidIn(PR, PR.atStop, PR.beforeNext.n)) === S(['reply MARK-C2', 'done after the tool MARK-R']) && /the Stop's hold ended: the person's message reached the CLI/.test(PR.log),
+  ok(S(kinds(ORX)) === S(['person', 'follow']) && verdictOf(saidIn(ORX, ORX.atStop, ORX.beforeNext.n).includes('done after the tool MARK-R')), '§8d RED CONTROL (r5988 (d)) the origin term taken out of the person\'s test: the automatic continue ends the hold, and the task\'s turn answers R', { kinds: kinds(ORX) });
+  ok(S(kinds(PR)) === S(['person', 'follow']) && S(saidIn(PR, PR.atStop, PR.beforeNext.n)) === S(['reply MARK-C2', 'done after the tool MARK-R']) && verdictOf(/the Stop's hold ended: the person's message reached the CLI/.test(PR.log)),
     '§8d (r5988 (e)) a PRESS that sends a frame (a pressed continue: its origin, and the press\'s own mark) is the person speaking: it ends the hold, and the task\'s turn after it runs as at the release', { kinds: kinds(PR), said: saidIn(PR, PR.atStop, PR.beforeNext.n) });
   ok(S(kinds(PRX)) === S(['person', 'follow', 'hold']), '§8d RED CONTROL (r5988 (e)) the press\'s mark unread: a pressed continue leaves the hold standing, and the task\'s turn after the person\'s press is interrupted', kinds(PRX));
-  ok(S(kinds(AF)) === S(['person', 'follow']) && saidIn(AF, AF.beforeNext.n).includes('done after the tool MARK-R') && S(holds(AF, AF.recs.length)) === S([{ by: 'held' }]),
+  ok(S(kinds(AF)) === S(['person', 'follow']) && gateOf(saidIn(AF, AF.beforeNext.n).includes('done after the tool MARK-R')) && S(holds(AF, AF.recs.length)) === S([{ by: 'held' }]),
     '§8d (r5988 (d)) a task that ends AFTER the person\'s next message: its turn runs as at the release (the hold ended with that message)', { kinds: kinds(AF), said: saidIn(AF, AF.beforeNext.n) });
   ok(S(kinds(TW)) === S(['person', 'follow', 'hold', 'hold']) && S(holds(TW, TW.beforeNext.n)) === S([{ by: 'held' }, { by: 'task', tasks: [{ description: TASK, status: 'completed' }] }, { by: 'task', tasks: [{ description: TASK2, status: 'completed' }] }]) && saidIn(TW, TW.atStop, TW.beforeNext.n).length === 0,
     '§8d (r5988 (d)) TWO task ends inside one hold: each turn interrupted and said ONCE, each by its own task\'s words — no third interrupt, no loop, nothing answered', { kinds: kinds(TW), holds: holds(TW, TW.beforeNext.n) });
   // ── RED: the release ──
-  if (RC) ok(ints(RC).length === 2 && saidIn(RC, RC.atStop, RC.beforeNext.n).includes('done after the tool MARK-R') && holds(RC, RC.beforeNext.n).length === 0 && chipOf(RC.buf) === 'kept',
+  if (RC) ok(ints(RC).length === 2 && gateOf(saidIn(RC, RC.atStop, RC.beforeNext.n).includes('done after the tool MARK-R')) && holds(RC, RC.beforeNext.n).length === 0 && chipOf(RC.buf) === 'kept',
     '§8d RED CONTROL the release\'s wrapper (2.369.423) over the same recording: the notification\'s turn runs and ANSWERS R after the person\'s Stop, nothing says so, and R stays «Unread when stopped» after the next message read it', { ints: ints(RC), said: saidIn(RC, RC.atStop, RC.beforeNext.n) });
   else console.log(`  ⊘ SKIP §8d the release's wrapper as a red — ${relWhy}`);
-  ok(ints(RX).length === 2 && saidIn(RX, RX.atStop, RX.beforeNext.n).includes('done after the tool MARK-R'), '§8d RED CONTROL this wrapper with the hold\'s branch cut (a copy): the notification\'s turn runs and answers R after the Stop', { ints: ints(RX), said: saidIn(RX, RX.atStop, RX.beforeNext.n) });
+  ok(ints(RX).length === 2 && verdictOf(saidIn(RX, RX.atStop, RX.beforeNext.n).includes('done after the tool MARK-R')), '§8d RED CONTROL this wrapper with the hold\'s branch cut (a copy): the notification\'s turn runs and answers R after the Stop', { ints: ints(RX), said: saidIn(RX, RX.atStop, RX.beforeNext.n) });
   // ── PURE: the fourth law over the window's own helpers (the slice §8 reads), a rider that rode the tool result, no follow-up ──
   const cut = (from, to) => { const a = src.indexOf(from), b = a < 0 ? -1 : src.indexOf(to, a); if (a < 0 || b < 0) throw new Error(`the anchor «${from.slice(0, 40)}» is not in the source`); return src.slice(a, b); };
   const SLICE = cut('let initNamesSeen = false;', '/** EVERY FRAME A STOP TOUCHED SETTLES ONCE');
@@ -1158,7 +1158,7 @@ await guard('§8d', async () => {
   const SQ = (ids) => ({ type: 'control_response', response: { subtype: 'success', request_id: 'x', response: { still_queued: ids } } });
   const LC = (state) => ({ type: 'command_lifecycle', command_uuid: 'u-b', state });
   ok(S(judge(SLICE, []).landed) === '["m-b"]' && S(judge(SLICE, [SQ(['u-b'])]).landed) === '[]' && S(judge(SLICE, [LC('started')]).landed) === '[]' && S(judge(SLICE, [LC('queued')]).landed) === '[]'
-    && S(judge(SLICE, [LC('cancelled')]).landed) === '["m-b"]' && S(judge(SLICE, [SQ([])]).landed) === '["m-b"]' && judge(SLICE, [SQ([])]).said && !judge(SLICE, []).said,
+    && S(judge(SLICE, [LC('cancelled')]).landed) === '["m-b"]' && S(judge(SLICE, [SQ([])]).landed) === '["m-b"]' && gateOf(judge(SLICE, [SQ([])]).said) && !judge(SLICE, []).said,
     '§8d (the fourth law, PURE over the window\'s helpers) a rider that rode the tool result, no follow-up: it lands as before — unless the CLI LISTS it in an interrupt\'s still_queued, or names it queued / started in its lifecycle: then it is still the CLI\'s, kept (a cancelled line names nothing it holds); an empty list is the CLI stating its queue');
   const BLIND = '  for (const u of ids) if (typeof u === \'string\' && u) { stopping.named.add(u); stopping.cliSaid = true; }\n';
   ok(SLICE.split(BLIND).length === 2 && S(judge(anchored(SLICE, BLIND, '', 'a window deaf to the CLI\'s words'), [SQ(['u-b'])]).landed) === '["m-b"]', '§8d RED CONTROL a window deaf to the CLI\'s words lands the rider the CLI said it still held');
@@ -1168,20 +1168,20 @@ await guard('§8d', async () => {
   // the hold is set in the interrupt's own tick, right after its write (r5172's three lines unchanged: the drop, then the interrupt) —
   // nothing the CLI says is read before it
   const STOP_ROAD = "          try { dropHeldForStop(); } finally { handedAfterStop = false; }\n          sendChild(line);\n          noteStopBy(stopBy);";
-  ok(chainOk && /holdTurn\(msg\);/.test(src.slice(src.indexOf(BRANCH), src.indexOf('      } else if (cliOwesTurn) {', src.indexOf(BRANCH))))
-    && !/setTimeout|setImmediate|await |\.then\(/.test(fnBody('function holdTurn(msg) {')) && /sendChild\(JSON\.stringify\(\{ type: 'control_request', request_id: `vs-stop-hold-/.test(fnBody('function holdTurn(msg) {'))
-    && src.split(STOP_ROAD).length === 2 && /if \(!stopHold\) stopHold = \{ at: Date\.now\(\), stop \};/.test(fnBody('function noteStopBy(by) {')),
+  ok(gateOf(chainOk) && gateOf(/holdTurn\(msg\);/.test(src.slice(src.indexOf(BRANCH), src.indexOf('      } else if (cliOwesTurn) {', src.indexOf(BRANCH)))))
+    && !/setTimeout|setImmediate|await |\.then\(/.test(fnBody('function holdTurn(msg) {')) && gateOf(/sendChild\(JSON\.stringify\(\{ type: 'control_request', request_id: `vs-stop-hold-/.test(fnBody('function holdTurn(msg) {')))
+    && src.split(STOP_ROAD).length === 2 && verdictOf(/if \(!stopHold\) stopHold = \{ at: Date\.now\(\), stop \};/.test(fnBody('function noteStopBy(by) {'))),
     '§8d WIRING: the hold\'s branch sits in the init\'s chain after the window\'s and before the owed turn\'s; it interrupts in that tick (no timer, no await); the hold starts at the Stop, in memory, in the interrupt\'s own tick (no line of the CLI is read before it), naming who stopped it');
   const ends = (src.match(/endStopHold\(/g) || []).length, holdLines = src.split('\n').filter((l) => /\bstopHold\b/.test(l));
-  ok(ends === 4 && /if \(stopHold && personSpoke\(o\)\) endStopHold\(/.test(fnBody('function forwardUser(line, o, buffered) {')) && /endStopHold\(/.test(fnBody('function handOver(')) && src.includes("if (stopHold) endStopHold('the person set a goal');")
-    && holdLines.every((l) => !/setTimeout|boundTimer|armBound|settleStop\(/.test(l)) && !/stopHold/.test(fnBody('function settleStop(why) {')) && !/stopHold/.test(fnBody('function armBound() {')) && !/stopHold/.test(fnBody('function startChild() {')),
+  ok(ends === 4 && gateOf(/if \(stopHold && personSpoke\(o\)\) endStopHold\(/.test(fnBody('function forwardUser(line, o, buffered) {'))) && gateOf(/endStopHold\(/.test(fnBody('function handOver('))) && gateOf(src.includes("if (stopHold) endStopHold('the person set a goal');"))
+    && gateOf(holdLines.every((l) => !/setTimeout|boundTimer|armBound|settleStop\(/.test(l))) && !/stopHold/.test(fnBody('function settleStop(why) {')) && !/stopHold/.test(fnBody('function armBound() {')) && !/stopHold/.test(fnBody('function startChild() {')),
     '§8d (the fifth law) WIRING: the hold ends ONLY where the person\'s own frame reaches the CLI (sent or drained, handed over, a goal the person set) — no clock, no settle, no bound, no CLI restart names it', { ends, holdLines: holdLines.length });
-  ok(src.includes("    if (stopping && (msg.type === 'control_response' || msg.type === 'command_lifecycle')) noteCliQueueWords(msg);") && (src.match(/noteCliQueueWords\(msg\)/g) || []).length === 2,
+  ok(gateOf(src.includes("    if (stopping && (msg.type === 'control_response' || msg.type === 'command_lifecycle')) noteCliQueueWords(msg);")) && (src.match(/noteCliQueueWords\(msg\)/g) || []).length === 2,
     '§8d WIRING: the CLI\'s queue words are read inside the Stop window only (one call, beside the window\'s records)');
   // the hub's own doors name what they are: goal-sync's clear an origin, the pool's fallback stop its origin, a pressed continue its press
   const GS = read('src/server/goal-sync.js'), UPE = read('src/server/usage-pool-engine.js'), ARS = read('src/server/auto-resume.js'), SRV = read('server.js'), CC = read('src/adapters/claude-code.js');
-  ok(GS.includes("JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' })") && UPE.includes("adapter.formatInterrupt({ webuiOrigin: 'fallback-stop' })")
-    && ARS.includes('sendToSession(e.id, s2, text, { ...carried, byPress: isPress(pressed) }))') && ARS.includes('sendToSession(id, s2, text, { ...carried, byPress: !!pressPaid }))') && SRV.includes("{ origin: 'auto-resume', byPress: !!(carried && carried.byPress) }")
+  ok(gateOf(GS.includes("JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' })")) && gateOf(UPE.includes("adapter.formatInterrupt({ webuiOrigin: 'fallback-stop' })"))
+    && gateOf(ARS.includes('sendToSession(e.id, s2, text, { ...carried, byPress: isPress(pressed) }))')) && gateOf(ARS.includes('sendToSession(id, s2, text, { ...carried, byPress: !!pressPaid }))')) && gateOf(SRV.includes("{ origin: 'auto-resume', byPress: !!(carried && carried.byPress) }"))
     && JSON.parse(ad.formatChatInput('x', 'm', { origin: 'auto-resume', byPress: true }).stdinPayload).webui_pressed === true
     && ![undefined, null, false, 1, 'yes', { by: 'a press' }].some((p) => 'webui_pressed' in JSON.parse(ad.formatChatInput('x', 'm', { origin: 'auto-resume', byPress: p }).stdinPayload))
     && JSON.parse(ad.formatInterrupt({ webuiOrigin: 'fallback-stop' })).webui_origin === 'fallback-stop' && !('webui_origin' in JSON.parse(ad.formatInterrupt())) && !('webui_origin' in JSON.parse(ad.formatInterrupt({ origin: 'x', backend: 'claude' }))),
@@ -1216,10 +1216,10 @@ await guard('§8d', async () => {
     FB_PRE + 'a background task finished ({name}) — no turn was run for it; its notice goes with your next message', FB_PRE + 'a background task finished — no turn was run for it; its notice goes with your next message',
     FB_PRE + 'the agent did not run the message it still held — it goes with your next message', FB_PRE + 'the agent started a turn by itself — it was stopped; nothing goes to the model until your next message',
     ...WOKE, ...WOKE.map((x) => x.replace('After your Stop, ', FB_PRE))];
-  ok(KEYS.every((k) => CR.includes(`t('${k}'`)) && [ZH, JA].every((D) => KEYS.every((k) => D.includes(`  "${k}": "`))), `§8d the page says each word through t(), in en, zh and ja (${KEYS.length} of them: the person's Stop and VibeSpace's own, a turn not yet gone and one already gone)`, KEYS.filter((k) => !CR.includes(`t('${k}'`) || !ZH.includes(`  "${k}": "`) || !JA.includes(`  "${k}": "`)));
-  ok(CR.includes("const addLine = (el, text, cls) => { const line = document.createElement('div'); line.className = `chat-system ${cls}`; line.textContent = text; el.appendChild(line); };") && CR.includes("if (held && held.own) { const [first, ...more] = heldLines(held);")
-    && CR.includes(HL_NOW)
-    && CR.includes("state === 'read' ? t('Read after the Stop — it went with a later message')") && /state !== 'read' && state !== 'handed'/.test(CR) && QC.QUEUE_CHIPS.read && QC.QUEUE_CHIPS.read.place === 'next-turn' && QC.QUEUE_CHIPS.read.inTurn === true,
+  ok(gateOf(KEYS.every((k) => CR.includes(`t('${k}'`))) && verdictOf([ZH, JA].every((D) => KEYS.every((k) => D.includes(`  "${k}": "`)))), `§8d the page says each word through t(), in en, zh and ja (${KEYS.length} of them: the person's Stop and VibeSpace's own, a turn not yet gone and one already gone)`, KEYS.filter((k) => !CR.includes(`t('${k}'`) || !ZH.includes(`  "${k}": "`) || !JA.includes(`  "${k}": "`)));
+  ok(gateOf(CR.includes("const addLine = (el, text, cls) => { const line = document.createElement('div'); line.className = `chat-system ${cls}`; line.textContent = text; el.appendChild(line); };")) && gateOf(CR.includes("if (held && held.own) { const [first, ...more] = heldLines(held);"))
+    && gateOf(CR.includes(HL_NOW))
+    && gateOf(CR.includes("state === 'read' ? t('Read after the Stop — it went with a later message')")) && gateOf(/state !== 'read' && state !== 'handed'/.test(CR)) && gateOf(QC.QUEUE_CHIPS.read) && QC.QUEUE_CHIPS.read.place === 'next-turn' && QC.QUEUE_CHIPS.read.inTurn === true,
     '§8d WIRING: the hold\'s word beside its row (as text — a background task\'s words are the agent\'s), or its own row; a turn whose request had already gone says what woke it and its late fact, never «no turn was run» (the same shape as r5988 M2); the «read» chip is drawn, a row of the chip table (where «kept» drew it)');
   // B-5d6c (主开发 r6369 / r6394): THE TWO WAYS, ON THE PAGE — the renderer's OWN hold-line functions (its slice from stopHeldLine to addLine:
   // pure, t() aside) over the rows this replay's records drew. A turn with a late fact (an answer, its own tokens) says what woke it and
@@ -1236,21 +1236,21 @@ await guard('§8d', async () => {
   const fbRows = rows(FB, FB.beforeNext.n), lateDrawn = drawn(HLN, lRows.filter((x) => x.late)) || [], deafDrawn = drawn(HLD, lRows.filter((x) => x.late)) || [];
   ok(S(drawn(HLN, cRows)) === S([['After your Stop, the agent began a turn for the message it still held', UNK], [`After your Stop, a background task finished (${TASK}) and the agent began a turn for it`, UNK]])
     && S(drawn(HLN, fbRows)) === S([[FB_PRE + 'the agent began a turn for the message it still held', UNK], [FB_PRE + `a background task finished (${TASK}) and the agent began a turn for it`, UNK]])
-    && lateDrawn.length === 1 && lateDrawn[0].length === 2 && /^After your Stop, a background task finished/.test(lateDrawn[0][0]) && lateDrawn[0][1] === 'Its request had already gone to the model before the Stop reached it — it was answered, and it is billed'
+    && lateDrawn.length === 1 && lateDrawn[0].length === 2 && gateOf(/^After your Stop, a background task finished/.test(lateDrawn[0][0])) && lateDrawn[0][1] === 'Its request had already gone to the model before the Stop reached it — it was answered, and it is billed'
     && S(drawn(HLR, cRows)) === S([['After your Stop, the agent did not run the message it still held — it goes with your next message'], [`After your Stop, a background task finished (${TASK}) — no turn was run for it; its notice goes with your next message`]])
     && deafDrawn.length === 1 && deafDrawn[0].length === 2 && deafDrawn[0][1] === UNK,
     '§8d (B-5d6c) THE TWO WAYS, ON THE PAGE (the renderer\'s own functions over the rows this replay drew): KNOWN GONE says what woke the turn and its late fact, as the release says it; every other held turn says what woke it and NEITHER known («stopped as it began; its request may already have reached the model») — the person\'s Stop and VibeSpace\'s own alike. RED CONTROLS (copies): the release\'s heldLines gives the two recorded turns the calm words («did not run», «no turn was run»); a heldLines deaf to the late fact gives the gone turn «neither known» instead of «answered, and it is billed»',
     { now: drawn(HLN, cRows), fallback: drawn(HLN, fbRows), late: lateDrawn, release: drawn(HLR, cRows), deaf: deafDrawn });
   const OLDT = ['a notice that wakes it', 'after a Stop the agent starts no turn of its own before yours'];   // stale-pins: kept — an absence check: the retired titles' words stay gone
-  ok(![CR, ZH, JA].some((t) => OLDT.some((o) => t.includes(o))) && CR.includes("t('Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again')"),
+  ok(![CR, ZH, JA].some((t) => OLDT.some((o) => t.includes(o))) && verdictOf(CR.includes("t('Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again')")),
     '§8d (r5988 (b)) the «kept» chip\'s title promises no more than the code does: the next request the agent sends carries it (yours, a frame VibeSpace writes, or a CLI that states no turn word) — the two retired titles left the renderer and both dictionaries');
   // ── THE CENSUS (the row's hold 4): once the recording is a fixture, the «unmeasured» sentence is gone from where it stood ──
   const OLD1 = 'ONE SHAPE IS UNRECORDED', OLD2 = 'unmeasured: read it at the next recording';   // stale-pins: kept — the census: these words stay gone
   const T2 = ['data/bin/chat-wrapper.js', 'docs/kb-file-structure.md'].map((f) => [f, read(f)]);
   const stale = T2.filter(([, t]) => t.includes(OLD1) || t.includes(OLD2) || !t.includes('2.1.332-stop-rider-notification')).map(([f]) => f);
-  ok(fs.existsSync(FIX) && !stale.length && read('docs/changelog-engineering.md').includes('2.1.332-stop-rider-notification'),
+  ok(gateOf(fs.existsSync(FIX)) && !stale.length && verdictOf(read('docs/changelog-engineering.md').includes('2.1.332-stop-rider-notification')),
     '§8d THE CENSUS: the recording is a fixture, so the «unmeasured» sentence is gone from the wrapper and the kb\'s follow-ups paragraph — each names the recording instead — and the engineering log records it (its shipped 2.369.412 section keeps its words: a shipped section never changes)', stale);
-  ok(!/\/tmp\/vs-|claude-\d{3,}\/|(?<!\/w)\/home\/|Linux \d|\bsk-ant|cc-socks\/\d{3,}/.test(FT) && FX.version === '2.1.332' && FX.scenes.recorded.length === 8 && /scrubbed/.test(FT) && /constructed/.test(FT),
+  ok(!/\/tmp\/vs-|claude-\d{3,}\/|(?<!\/w)\/home\/|Linux \d|\bsk-ant|cc-socks\/\d{3,}/.test(FT) && FX.version === '2.1.332' && FX.scenes.recorded.length === 8 && gateOf(/scrubbed/.test(FT)) && verdictOf(/constructed/.test(FT)),
     '§8d the fixture carries none of the box: no scratch folder, no temp or home folder, no kernel line, no key — the scrub said in the file, and which groups are recorded and which made from them');
 });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

@@ -120,10 +120,11 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
+import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
-const ok = (c, n, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e === undefined ? '' : ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 700))); } };
+const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e === undefined ? '' : ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 700))); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -276,10 +277,10 @@ const P = await pod('main', { boot: { relayUrl: '', browserEngine: engineAt(shaA
 const b1 = await P.ED.bootFleet();
 ok(typeof BM.fleetPluginWords === 'function', 'the words model has the cluster\'s plugin words (fleetPluginWords: the row\'s fact, the panel\'s line)');
 const fact1 = fpw(P.row(), P.ED.fleetView(), tW).fact;
-ok(b1.ok && b1.outcome === 'installed' && P.row().trustedBy === 'fleet' && P.row().enabled && P.row().install.sha === shaA && P.receiptSha() === KSHA.k1 && hits.filter((h) => h === '/k1.tar.zst').length === 1,
+ok(gateOf(b1.ok) && b1.outcome === 'installed' && P.row().trustedBy === 'fleet' && gateOf(P.row().enabled) && P.row().install.sha === shaA && P.receiptSha() === KSHA.k1 && hits.filter((h) => h === '/k1.tar.zst').length === 1,
   'boot: the plugin at the cluster\'s full sha is installed and trusted by the cluster; preinstall ⇒ its kernel downloaded once (the receipt\'s sha256 = the fleet\'s)', { b1, row: P.row() && P.row().install, receipt: P.receiptSha() });
 ok(fact1 === `Installed and trusted by the cluster · ${short(shaA)}`, `the row reads «${fact1}»`);
-ok(P.journal.some((l) => l.includes(`fleet plugin: cluster pins ${short(shaA)} — installing ${EID}`)) && P.journal.some((l) => /fleet plugin: vibespace\.custom-browser's kernel 150\.0\.1\.1-fx \(1 MB\) — downloading/.test(l)),
+ok(gateOf(P.journal.some((l) => l.includes(`fleet plugin: cluster pins ${short(shaA)} — installing ${EID}`))) && verdictOf(P.journal.some((l) => /fleet plugin: vibespace\.custom-browser's kernel 150\.0\.1\.1-fx \(1 MB\) — downloading/.test(l))),
   'every step journaled by name: «fleet plugin: cluster pins <sha> — installing …», «… kernel <version> (<size>) — downloading»', P.journal.filter((l) => /fleet plugin/.test(l)));
 
 console.log('— ② the admin pins shaB in fleet.json ⇒ the WATCH runs the job: ONE update, trusted at shaB, no restart');
@@ -288,7 +289,7 @@ const release2 = P.holdGit();
 P.writeFleet({ relayUrl: '', browserEngine: engineAt(shaB) });
 const held = await until(() => P.gate.inflight === 1);
 const oldUntrusted = !!held && P.row().install.sha === shaA && P.row().trusted === false && P.row().trustedBy === null;
-ok(oldUntrusted, 'the moment the cluster\'s pin moved (the update held at its git step), the installed package at the OLD sha is no longer trusted by the cluster', { held, row: P.row() && { sha: P.row().install.sha, trusted: P.row().trusted } });
+ok(verdictOf(oldUntrusted), 'the moment the cluster\'s pin moved (the update held at its git step), the installed package at the OLD sha is no longer trusted by the cluster', { held, row: P.row() && { sha: P.row().install.sha, trusted: P.row().trusted } });
 release2();
 const up = await until(() => P.ED.fleetView().outcome === 'updated' && P.ED.fleetView().to === shaB && !P.gate.inflight);
 await settled(P); // the outcome is set before the run's kernel step — the step's words are read once the run ended
@@ -296,9 +297,9 @@ const fact2 = fpw(P.row(), P.ED.fleetView(), tW, () => 'WHEN').fact;
 ok(!!up && P.gate.refs.length === refs0 + 1 && fetches().length === f0 + 1 && fetches().at(-1).argv.at(-1) === shaB && P.row().version === '0.1.2' && P.row().trustedBy === 'fleet' && P.regFile().trust[EID].sha === shaB && P.row().install.prevSha === shaA,
   'the presets watch ran the job: ONE git fetch of the new sha, the package at shaB installed and trusted by the cluster at shaB (no bootFleet, no restart)', { view: P.ED.fleetView(), refs: P.gate.refs.slice(refs0) });
 ok(fact2 === `Updated by the cluster · ${short(shaA)} → ${short(shaB)} · WHEN`, `the row reads «${fact2}»`);
-ok(P.ED.fleetView().kernel && P.ED.fleetView().kernel?.state === 'due' && P.ED.fleetView().kernel?.version === VER.k2 && !hits.includes('/k2.tar.zst') && P.receiptSha() === KSHA.k1,
+ok(gateOf(P.ED.fleetView().kernel) && P.ED.fleetView().kernel?.state === 'due' && P.ED.fleetView().kernel?.version === VER.k2 && !hits.includes('/k2.tar.zst') && P.receiptSha() === KSHA.k1,
   'shaB\'s kernel.json names K2 and preinstall is off ⇒ the kernel is DUE (the next browser start downloads it) — nothing fetched, K1 stays in its place', P.ED.fleetView().kernel);
-ok(P.journal.some((l) => /\[presets\] changed .*browser engine changed/.test(l)) && P.journal.some((l) => l.includes(`fleet plugin: cluster pins ${short(shaB)} — updating ${EID} from ${short(shaA)}`)) && P.journal.some((l) => l.includes(`trusted by the cluster at ${short(shaB)}`)),
+ok(gateOf(P.journal.some((l) => /\[presets\] changed .*browser engine changed/.test(l))) && gateOf(P.journal.some((l) => l.includes(`fleet plugin: cluster pins ${short(shaB)} — updating ${EID} from ${short(shaA)}`))) && verdictOf(P.journal.some((l) => l.includes(`trusted by the cluster at ${short(shaB)}`))),
   'journaled: «[presets] changed …: browser engine changed», «fleet plugin: cluster pins <new> — updating … from <old>», «… trusted by the cluster at <new>»');
 await settled(P);
 const f2 = fetches().length;
@@ -326,11 +327,11 @@ const f4 = fetches().length, t4 = P.todos.length;
 P.writeFleet({ relayUrl: '', browserEngine: engineAt(shaA) });
 const failed = await until(() => P.ED.fleetView().outcome === 'failed');
 await settled(P); await sleep(150); // a loop would ask git again within milliseconds — the settle (the failed run and any run it queued ended), THEN the 150 ms window to see NOTHING: a retry on a short timer or a backoff shows inside it (r5406: a wait to see nothing stays)
-ok(!!failed && fetches().length === f4 + 1 && P.todos.length === t4 + 1 && /the cluster's plugin could not be installed/.test(P.todos.at(-1).text) && /cluster's next change of the plugin \(or the next restart\)/.test(P.todos.at(-1).detail) && P.row().install.sha === shaB
-  && P.journal.some((l) => l.includes(`fleet plugin: ${EID} could not be updated [`) && l.includes("tried again at the cluster's next change or the next restart")),
+ok(!!failed && fetches().length === f4 + 1 && P.todos.length === t4 + 1 && gateOf(/the cluster's plugin could not be installed/.test(P.todos.at(-1).text)) && gateOf(/cluster's next change of the plugin \(or the next restart\)/.test(P.todos.at(-1).detail)) && P.row().install.sha === shaB
+  && verdictOf(P.journal.some((l) => l.includes(`fleet plugin: ${EID} could not be updated [`) && l.includes("tried again at the cluster's next change or the next restart"))),
   'git refused ⇒ the run says it by name (journal + ONE For-you notice), the installed package stays; NO retry by itself (one fetch in 0.15 s)', { view: P.ED.fleetView(), fetches: fetches().length - f4 });
 const failLine = fpw(null, P.ED.fleetView(), tW).line;
-ok(/^The cluster's plugin vibespace\.custom-browser could not be installed: .*\[plugin_git_/.test(failLine || ''), `the panel line reads «${String(failLine).slice(0, 120)}…»`);
+ok(verdictOf(/^The cluster's plugin vibespace\.custom-browser could not be installed: .*\[plugin_git_/.test(failLine || '')), `the panel line reads «${String(failLine).slice(0, 120)}…»`);
 FX.setMode(null);
 P.writeFleet({ relayUrl: 'https://relay2.fleet.test/relay/', browserEngine: engineAt(shaA) });
 const retried = await until(() => P.ED.fleetView().outcome === 'updated' && P.row().install.sha === shaA);
@@ -344,18 +345,18 @@ ok(P.receiptSha() === KSHA.k1 && P.row().trustedBy === 'fleet', 'before: K1 in i
 P.writeFleet({ relayUrl: '', browserEngine: engineAt('v0.1.2', { preinstall: true }) });
 await until(() => P.ED.fleetView().outcome === 'unpinned' && P.ED.fleetView().kernel); await settled(P);
 const tagLine = fpw(null, P.ED.fleetView(), tW).line, tagFact = fpw(P.row(), P.ED.fleetView(), tW).fact;
-ok(P.ED.fleetView().outcome === 'unpinned' && P.ED.fleetView().code === 'fleet_ref_not_sha' && !P.row().trusted && P.row().consentRequired && P.row().install.ref === 'v0.1.2'
-  && P.journal.some((l) => l.includes('cluster pins «v0.1.2» — not a commit sha, so never trusted by the cluster')),
+ok(P.ED.fleetView().outcome === 'unpinned' && P.ED.fleetView().code === 'fleet_ref_not_sha' && !P.row().trusted && gateOf(P.row().consentRequired) && P.row().install.ref === 'v0.1.2'
+  && verdictOf(P.journal.some((l) => l.includes('cluster pins «v0.1.2» — not a commit sha, so never trusted by the cluster'))),
   'a tag pinned by the cluster ⇒ the package is installed but never trusted (the owner is asked), journaled by name', P.ED.fleetView());
 const j5s = P.journal.slice(j5);
 ok(k2hits() === h5 && P.receiptSha() === KSHA.k1 && P.ED.kernelFact(EID).sha256 === KSHA.k1 && JSON.stringify(P.ED._record().engines[EID].measured) === m5 && !j5s.some((l) => /kernel says|— downloading|is installed \(sha256/.test(l))
-  && j5s.some((l) => l.includes(`fleet plugin: ${EID} is waiting for your consent — its kernel is not fetched`)) && P.ED.fleetView().kernel?.state === 'untrusted',
+  && gateOf(j5s.some((l) => l.includes(`fleet plugin: ${EID} is waiting for your consent — its kernel is not fetched`))) && P.ED.fleetView().kernel?.state === 'untrusted',
   'preinstall on + the untrusted package\'s kernel.json naming K2 ⇒ fetched nothing (/k2 not asked), K1 stays in its place and in the record, no binary run (the measure untouched) — journaled «… is waiting for your consent — its kernel is not fetched»', { fetched: k2hits() - h5, receipt: P.receiptSha() === KSHA.k1 ? 'K1' : P.receiptSha(), lines: j5s.filter((l) => /kernel|consent/.test(l)) });
 ok(tagLine === 'The cluster names vibespace.custom-browser at «v0.1.2» — not a full commit sha, so the cluster does not trust it; review it, then turn vibespace.custom-browser on in this list · waiting for your consent — its kernel is not fetched', `the panel line reads «${tagLine}» (r3: the door by name)`);
 ok(tagFact === 'waiting for your consent — its kernel is not fetched; turning it on fetches it', `the row reads «${tagFact}» (r3: the door — lane ui-needs-a-button pick 5: the row's own switch, no menu path)`);
 const due5 = await P.ED.kernelDue?.(EID);
 let refused5 = null; try { await P.ED.installKernel(EID, { by: 'user' }); } catch (e) { refused5 = e; }
-ok(due5?.due === false && due5?.untrusted === true && refused5 && refused5.code === 'engine_untrusted' && /waiting for your consent/.test(refused5.message) && k2hits() === h5 && P.receiptSha() === KSHA.k1,
+ok(due5?.due === false && due5?.untrusted === true && gateOf(refused5) && refused5.code === 'engine_untrusted' && gateOf(/waiting for your consent/.test(refused5.message)) && k2hits() === h5 && P.receiptSha() === KSHA.k1,
   'every other door too: the kernel step\'s due check reads no plan for it, a «Download kernel» is refused by name (engine_untrusted) — nothing fetched', { due5, refused: refused5 && refused5.code });
 const snapA = snapshot(P, 'tag'); // M5's fixture: the tag installed, K1 in its place
 P.writeFleet({ relayUrl: '', browserEngine: engineAt(shaB) });
@@ -369,7 +370,7 @@ ok(pol.value === `plugin:${EID}` && pol.source === 'fleet' && polOwn.value === '
 const h6 = hits.length;
 await until(() => P.ED.fleetView().kernel && P.ED.fleetView().kernel?.state === 'due');
 const dueLine = fpw(null, P.ED.fleetView(), tW).line;
-ok(P.ED.fleetView().kernel?.state === 'due' && P.ED.fleetView().kernel?.version === VER.k2 && hits.length === h6 && P.receiptSha() === KSHA.k1 && P.journal.some((l) => l.includes(`kernel ${VER.k2} (1 MB) is named — downloaded at the next browser start`)),
+ok(P.ED.fleetView().kernel?.state === 'due' && P.ED.fleetView().kernel?.version === VER.k2 && hits.length === h6 && P.receiptSha() === KSHA.k1 && verdictOf(P.journal.some((l) => l.includes(`kernel ${VER.k2} (1 MB) is named — downloaded at the next browser start`))),
   'a new kernel with preinstall false ⇒ DUE: nothing fetched now, the place keeps K1 (the next browser start downloads it)', P.ED.fleetView().kernel);
 ok(dueLine === `The cluster's plugin ${EID}: new kernel ${VER.k2} — downloaded at the next browser start, which still runs the current one`, `the panel line reads «${dueLine}»`);
 P.writeFleet({ relayUrl: '', browserEngine: engineAt(shaB, { default: true, preinstall: true }) });
@@ -384,8 +385,8 @@ await until(() => P.ED.kernelFact(EID).next); await settled(P);
 const kf7 = P.ED.kernelFact(EID), nextDir = P.plan().nextDir;
 const stagedLine = fpw(null, P.ED.fleetView(), tW).line;
 const card = BM.engineNote({ id: EID, label: 'Fixture Browser Engine', installed: true, executable: true, measuredVersion: VER.k2, kernel: kf7 }, tW);
-ok(kf7.state === 'installed' && kf7.sha256 === KSHA.k2 && kf7.next && kf7.next.sha256 === KSHA.k3 && P.receiptSha() === KSHA.k2 && fs.existsSync(path.join(nextDir, 'chrome')) && P.ED.fleetView().kernel?.state === 'staged'
-  && P.journal.some((l) => l.includes('a browser runs the current kernel, so the new one waits beside it and serves the next browser start')),
+ok(kf7.state === 'installed' && kf7.sha256 === KSHA.k2 && gateOf(kf7.next) && kf7.next.sha256 === KSHA.k3 && P.receiptSha() === KSHA.k2 && gateOf(fs.existsSync(path.join(nextDir, 'chrome'))) && P.ED.fleetView().kernel?.state === 'staged'
+  && verdictOf(P.journal.some((l) => l.includes('a browser runs the current kernel, so the new one waits beside it and serves the next browser start'))),
   'downloaded while a browser runs K2 ⇒ the place is untouched (its receipt still K2), K3 waits at .next-<tag> (the record\'s `next`)', { kf7, next: fs.existsSync(nextDir) });
 ok(stagedLine === `The cluster's plugin ${EID}: new kernel ${VER.k3} downloaded — a browser running the current kernel keeps it; the next browser start uses the new one`, `the panel line reads «${stagedLine}»`);
 ok(card === `Fixture Browser Engine · measured ${VER.k2} · new kernel ${VER.k3} downloaded — it serves the next browser start`, `the engine card reads «${card}»`);
@@ -410,13 +411,13 @@ P.writeFleet({ relayUrl: '', browserEngine: engineAt(shaC, { default: true, prei
 await until(() => P.gate.inflight === 1);
 P.use.now = false;
 const early8 = await P.ED.landNext?.(EID); // a browser start while the cluster's pin back is being installed
-ok(early8 === false && P.receiptSha() === KSHA.k3 && P.ED.kernelFact(EID).next && P.ED.kernelFact(EID).next?.sha256 === KSHA.k2,
+ok(early8 === false && P.receiptSha() === KSHA.k3 && gateOf(P.ED.kernelFact(EID).next) && P.ED.kernelFact(EID).next?.sha256 === KSHA.k2,
   'a start while the cluster\'s pin moved back (the package at shaB no longer trusted, shaC not yet installed) ⇒ the withdrawn K2 does NOT land');
 rel8();
 await until(() => P.ED.fleetView().to === shaC && !P.ED.kernelFact(EID).next); await settled(P);
 const later8 = await P.ED.landNext?.(EID);
 ok(!P.ED.kernelFact(EID).next && !fs.existsSync(P.plan().nextDir) && later8 === false && P.receiptSha() === KSHA.k3 && P.ED.kernelFact(EID).sha256 === KSHA.k3 && k2hits() === h8 + 1 && hits.filter((h) => h === '/k3.tar.zst').length === 1
-  && P.journal.some((l) => l.includes(`waiting kernel ${VER.k2} is no longer the cluster's — discarded`)) && !fpw(null, P.ED.fleetView(), tW).line,
+  && gateOf(P.journal.some((l) => l.includes(`waiting kernel ${VER.k2} is no longer the cluster's — discarded`))) && !fpw(null, P.ED.fleetView(), tW).line,
   'the run at shaC ⇒ the waiting K2 is discarded (the record cleared, .next-<tag> removed, «… is no longer the cluster\'s — discarded»); the next start lands nothing, K3 stays, nothing downloaded again, the panel says nothing', { kf: P.ED.kernelFact(EID), lines: P.journal.filter((l) => /waiting kernel/.test(l)) });
 
 console.log('— ⑫ (r3 N1) the install road is judged AT ITS LANDING — the real fleet road: a pin, then a rollback while its kernel downloads');
@@ -465,17 +466,17 @@ const untrust = (L) => { L.row.trusted = false; L.row.trustedBy = null; }; // th
 const replan = (L) => fs.writeFileSync(path.join(L.R, 'plugins', EID, 'kernel.json'), JSON.stringify(kernelJson('k3'))); // the plan moved to K3, trust kept
 await leg('⑫ trust withdrawn mid-download', async () => {
   const x = await inFlight(undefined, untrust);
-  ok(x.held && x.dueMid?.untrusted === true && x.r.discarded === 'untrusted' && x.place === 'K3' && x.kernel === VER.k3 && x.measured === 'untouched' && !x.next && !x.nextDir && !x.partials
-    && x.lines.length === 1 && x.lines[0].includes(`kernel ${VER.k2} was downloaded for a package no longer trusted — discarded, never landed`),
+  ok(gateOf(x.held) && x.dueMid?.untrusted === true && x.r.discarded === 'untrusted' && x.place === 'K3' && x.kernel === VER.k3 && x.measured === 'untouched' && !x.next && !x.nextDir && !x.partials
+    && x.lines.length === 1 && verdictOf(x.lines[0].includes(`kernel ${VER.k2} was downloaded for a package no longer trusted — discarded, never landed`)),
     'the package\'s trust withdrawn while K2 downloads ⇒ K2 is discarded at its landing: K3 stays in its place and in the record, nothing measured (no binary run), nothing staged, the partials gone — «… downloaded for a package no longer trusted — discarded, never landed»', x);
 });
 await leg('⑫ the plan moved mid-download', async () => {
   const x = await inFlight(undefined, replan);
-  ok(x.held && x.r.discarded === 'stale' && x.place === 'K3' && x.kernel === VER.k3 && x.measured === 'untouched' && !x.next && !x.nextDir && !x.partials
-    && x.lines.length === 1 && x.lines[0].includes(`kernel ${VER.k2} was downloaded for a plan the cluster has moved away from (the kernel planned now is ${VER.k3}) — discarded, never landed`),
+  ok(gateOf(x.held) && x.r.discarded === 'stale' && x.place === 'K3' && x.kernel === VER.k3 && x.measured === 'untouched' && !x.next && !x.nextDir && !x.partials
+    && x.lines.length === 1 && verdictOf(x.lines[0].includes(`kernel ${VER.k2} was downloaded for a plan the cluster has moved away from (the kernel planned now is ${VER.k3}) — discarded, never landed`)),
     'the plan moved while K2 downloads (the package still trusted) ⇒ K2 is discarded at its landing — never landed, never measured: «… downloaded for a plan the cluster has moved away from (the kernel planned now is …) — discarded, never landed»', x);
   const y = await inFlight(undefined, replan, { inUse: () => true });
-  ok(y.held && y.r.discarded === 'stale' && !y.r.staged && y.place === 'K3' && !y.next && !y.nextDir && !y.partials && y.lines.length === 1,
+  ok(gateOf(y.held) && y.r.discarded === 'stale' && !y.r.staged && y.place === 'K3' && !y.next && !y.nextDir && !y.partials && y.lines.length === 1,
     'the same with a browser running K3 ⇒ the stale K2 is never STAGED either (no .next-<tag>, no record of it) — the one judge runs before the landing AND the staging', y);
 });
 
@@ -504,23 +505,23 @@ const replanTo = (k) => (L) => fs.writeFileSync(path.join(L.R, 'plugins', EID, '
 const neverRan = (x) => x.measured === 'untouched' && !x.lines.some((l) => /kernel says|took its place|is installed \(sha256/.test(l));
 await leg('⑫ r4 install road: inside the scan', async () => {
   const a = await inSection(undefined, 'install', untrust), b = await inSection(undefined, 'install', replanTo('k3'));
-  ok(a.fired && a.r.discarded === 'untrusted' && a.place === 'K3' && a.kernel === VER.k3 && neverRan(a) && !a.next && !a.partials && !a.aside && a.lines.length === 1 && a.lines[0].includes(`kernel ${VER.k2} was downloaded for a package no longer trusted — discarded, never landed`),
+  ok(gateOf(a.fired) && a.r.discarded === 'untrusted' && a.place === 'K3' && a.kernel === VER.k3 && gateOf(neverRan(a)) && !a.next && !a.partials && !a.aside && a.lines.length === 1 && verdictOf(a.lines[0].includes(`kernel ${VER.k2} was downloaded for a package no longer trusted — discarded, never landed`)),
     'THE ACCEPTANCE\'S PROBE, the install road: the trust withdrawn INSIDE the in-use scan (after the judge before it) ⇒ K2 is NOT landed and NOT run (the judge asked again last, inside the section) — K3 stays, discarded, one line', a);
-  ok(b.fired && b.r.discarded === 'stale' && b.place === 'K3' && neverRan(b) && !b.next && !b.partials && b.lines.length === 1 && b.lines[0].includes(`(the kernel planned now is ${VER.k3}) — discarded, never landed`),
+  ok(gateOf(b.fired) && b.r.discarded === 'stale' && b.place === 'K3' && gateOf(neverRan(b)) && !b.next && !b.partials && b.lines.length === 1 && verdictOf(b.lines[0].includes(`(the kernel planned now is ${VER.k3}) — discarded, never landed`)),
     'the plan moved INSIDE the scan (kernel.json now names K3) ⇒ the same: not landed, not run, discarded, one line', b);
 });
 await leg('⑫ r4 waiting road: inside the scan', async () => {
   const a = await inSection(undefined, 'wait', untrust), b = await inSection(undefined, 'wait', replanTo('k1'));
-  ok(a.fired && a.r.landed === false && a.place === 'K2' && a.kernel === VER.k2 && neverRan(a) && a.next === VER.k3 && a.nextDir && a.lines.length === 1 && a.lines[0].includes(`waiting kernel ${VER.k3} did not take its place — its package is no longer trusted; nothing ran, it waits`),
+  ok(gateOf(a.fired) && a.r.landed === false && a.place === 'K2' && a.kernel === VER.k2 && gateOf(neverRan(a)) && a.next === VER.k3 && gateOf(a.nextDir) && a.lines.length === 1 && verdictOf(a.lines[0].includes(`waiting kernel ${VER.k3} did not take its place — its package is no longer trusted; nothing ran, it waits`)),
     'THE ACCEPTANCE\'S PROBE, the waiting road (a start\'s beforeStart, the trust withdrawn during the 2nd in-use call — onPlace\'s): K3 is NOT landed and NOT run, K2 stays; the verified K3 keeps waiting (r2: a lapsed trust deletes nothing — a trusted run judges it), one line', a);
-  ok(b.fired && b.r.landed === false && b.place === 'K2' && neverRan(b) && !b.next && !b.nextDir && b.lines.length === 1 && b.lines[0].includes(`waiting kernel ${VER.k3} is no longer the cluster's — discarded (the kernel planned now is ${VER.k1}; never landed)`),
+  ok(gateOf(b.fired) && b.r.landed === false && b.place === 'K2' && gateOf(neverRan(b)) && !b.next && !b.nextDir && b.lines.length === 1 && verdictOf(b.lines[0].includes(`waiting kernel ${VER.k3} is no longer the cluster's — discarded (the kernel planned now is ${VER.k1}; never landed)`)),
     'the plan moved INSIDE the scan (kernel.json now names K1) ⇒ not landed, not run, the waiting K3 discarded with its folder, one line', b);
 });
 await leg('⑫ r4 at the first rename', async () => {
   const a = await inSection(undefined, 'install', untrust, { at: 'rename' }), b = await inSection(undefined, 'install', replanTo('k3'), { at: 'rename' });
-  ok(a.fired && a.r.discarded === 'untrusted' && a.place === 'K3' && a.kernel === VER.k3 && !a.aside && neverRan(a) && !a.partials && a.lines.length === 1,
+  ok(gateOf(a.fired) && a.r.discarded === 'untrusted' && a.place === 'K3' && a.kernel === VER.k3 && !a.aside && gateOf(neverRan(a)) && !a.partials && a.lines.length === 1,
     'the trust withdrawn AT THE FIRST RENAME (K3 already moved aside) ⇒ the judge asked LAST — between the renames, its sync half in the rename\'s own turn — refuses: K3 goes back in its place, K2 never lands, nothing runs, one line', a);
-  ok(b.fired && b.r.discarded === 'stale' && b.place === 'K3' && !b.aside && neverRan(b) && b.lines.length === 1, 'the plan moved at the first rename ⇒ the same (K3 back, K2 discarded, one line)', b);
+  ok(gateOf(b.fired) && b.r.discarded === 'stale' && b.place === 'K3' && !b.aside && gateOf(neverRan(b)) && b.lines.length === 1, 'the plan moved at the first rename ⇒ the same (K3 back, K2 discarded, one line)', b);
 });
 async function measureUntrusted(EDM) {
   const L = light(snapC, { EDM });
@@ -566,7 +567,7 @@ await leg('⑨ a start meeting a landing', async () => { // a start meeting a la
   const B = (async () => { const st = await startOf(L.ED); const r = L.receipt(); st.release(); return { l: st.landed, r, ms: Date.now() - t0, since: Date.now() - slow.at }; })();
   const C = L.ED.measure(EID);
   const [a, b, c] = await Promise.all([A, B, C]);
-  ok(a === true && b.l === false && b.r === KSHA.k3 && b.since >= slow.ms / 2 && L.receipt() === KSHA.k3 && c.ok && c.version === VER.k3 && !L.rec().aside && !L.todos.length && !L.journal.some((l) => /set aside|could not be put back/.test(l)),
+  ok(a === true && b.l === false && b.r === KSHA.k3 && b.since >= slow.ms / 2 && L.receipt() === KSHA.k3 && gateOf(c.ok) && c.version === VER.k3 && !L.rec().aside && !L.todos.length && !L.journal.some((l) => /set aside|could not be put back/.test(l)),
     'a second start during the landing WAITS for it (no false at once) and its place holds K3; a measure in the same window puts nothing back (no false «set aside» notice) and measures K3', { b, c: c && c.version, aside: L.rec().aside, todos: L.todos.length });
 });
 await leg('⑨ a start holding the place', async () => { // a start between its in-use check and its spawn HOLDS the place: no landing meanwhile; it spawned ⇒ the new kernel keeps waiting
@@ -578,12 +579,12 @@ await leg('⑨ a start holding the place', async () => { // a start between its 
   const during = L.receipt();
   used = true; rel(); // the start spawned — a browser runs K2 now
   const l = await land;
-  ok(during === KSHA.k2 && l === false && L.receipt() === KSHA.k2 && L.rec().next && L.rec().next.sha256 === KSHA.k3, 'a landing never starts while a start holds the place; once it spawned on K2 the landing sees it and K3 keeps waiting', { during, l });
+  ok(during === KSHA.k2 && l === false && L.receipt() === KSHA.k2 && gateOf(L.rec().next) && L.rec().next.sha256 === KSHA.k3, 'a landing never starts while a start holds the place; once it spawned on K2 the landing sees it and K3 keeps waiting', { during, l });
   // r3 (N2): a landing never WAITS for a start — a held place (a browser starting ⇒ its kernel in use) ⇒ «not now» at once, no line
   const L2 = light(snapC, { opts: { holdWaitMs: LAND_WAIT_MS / 30 } }); // holdWaitMs: the r2 tree's own bound (it waited for holds), short so its RED run ends
   await L2.ED.holdPlace(EID, { leaseMs: 0 }); // a start that never reports its spawn
   const l2 = await Promise.race([L2.ED.landNext(EID), sleep(LAND_WAIT_MS / 60).then(() => 'still waiting for the start')]);
-  ok(l2 === false && L2.receipt() === KSHA.k2 && L2.rec().next && !L2.journal.length,
+  ok(l2 === false && L2.receipt() === KSHA.k2 && gateOf(L2.rec().next) && !L2.journal.length,
     'a landing never WAITS for a start: a place a start holds ⇒ the waiting kernel does not land, answered at once, no journal line (it lands at a start with no browser on the old kernel)', { l2, lines: L2.journal });
 });
 
@@ -660,8 +661,8 @@ async function orphanScenes(EDM) {
     bLeft: ['.next-linux-x64', '.unpack-linux-x64', 'linux-x64.part'].filter((n) => fs.existsSync(path.join(B.plan.root, n))), bLines: B.journal.filter((l) => l.includes('leftover kernel files the record does not name were removed')), bPlace: B.receipt() };
 }
 const o11 = await orphanScenes().catch((e) => ({ threw: String(e && e.message) }));
-ok(o11.la === false && !o11.aNext && !o11.aDir && o11.aLine, 'a waiting kernel whose folder\'s receipt is not the recorded one ⇒ discarded: the record cleared AND .next-<tag> removed (whoever clears rec.next removes the dir)', o11);
-ok(o11.bLeft && !o11.bLeft.length && o11.bLines.length === 1 && o11.bLines[0].includes('.next-linux-x64') && o11.bLines[0].includes('.unpack-linux-x64') && o11.bLines[0].includes('linux-x64.part') && o11.bPlace === KSHA.k2,
+ok(o11.la === false && !o11.aNext && !o11.aDir && verdictOf(o11.aLine), 'a waiting kernel whose folder\'s receipt is not the recorded one ⇒ discarded: the record cleared AND .next-<tag> removed (whoever clears rec.next removes the dir)', o11);
+ok(gateOf(o11.bLeft) && !o11.bLeft.length && o11.bLines.length === 1 && gateOf(o11.bLines[0].includes('.next-linux-x64')) && gateOf(o11.bLines[0].includes('.unpack-linux-x64')) && gateOf(o11.bLines[0].includes('linux-x64.part')) && o11.bPlace === KSHA.k2,
   'a .next-<tag> the record does not name (a stop between stageNext\'s rename and its save) + a cut install\'s .unpack-<tag> and .part ⇒ swept at boot, ONE journal line; the kernel in its place untouched', o11);
 
 console.log('— ⑬ (r3 N2) a start never waits for a landing that cannot happen');
@@ -676,7 +677,7 @@ async function startsBeside(EDM) {
 }
 await leg('⑬ starts beside a running browser', async () => {
   const x = await startsBeside(undefined);
-  ok(x.b.landed === false && x.c.landed === false && x.b.ms < LAND_WAIT_MS / 60 && x.c.ms < LAND_WAIT_MS / 60 && !x.lines.length && x.place === 'K2' && x.next,
+  ok(x.b.landed === false && x.c.landed === false && x.b.ms < LAND_WAIT_MS / 60 && x.c.ms < LAND_WAIT_MS / 60 && !x.lines.length && x.place === 'K2' && verdictOf(x.next),
     `starts B and C beside a waiting kernel while a browser runs the old one and start A holds the place ⇒ each answered at once (${x.b.ms} / ${x.c.ms} ms — the bound is ${LAND_WAIT_MS / 1000} s), no journal line, nothing lands (K2 in its place, K3 waiting)`, x);
 });
 const slowNext = () => { const slow = { ms: 0, at: 0 }; return { slow, io: { rename: async (a, b) => { if (slow.ms && a.endsWith('/.next-linux-x64')) { slow.at = Date.now(); await sleep(slow.ms); } return fs.promises.rename(a, b); } } }; };
@@ -707,7 +708,7 @@ async function landingScene(KM = KM0) {
 }
 await leg('⑬ a start during a landing', async () => {
   const x = await landingScene();
-  ok(x.a === true && x.B.landed === false && x.B.since >= x.slowMs / 2 && x.B.ms < LAND_WAIT_MS && x.place === 'K3' && x.waiting && x.during && x.during.waitS === 30 && x.said === 1 && !x.after
+  ok(x.a === true && x.B.landed === false && x.B.since >= x.slowMs / 2 && x.B.ms < LAND_WAIT_MS && x.place === 'K3' && gateOf(x.waiting) && gateOf(x.during) && x.during.waitS === 30 && x.said === 1 && !x.after
     && x.card === `Fixture Browser Engine · measured ${VER.k2} · waiting for the new kernel to land (≤ 30 s)`,
     `a start during a landing in progress WAITS for it (${x.B.ms} ms) and runs what landed (K3), SAID: «… a browser start waits for the new kernel to land (≤ 30 s)» once — r4 (N2): the engine card read THROUGH THE KEEPER's engines view (GET /api/browser/engines, Change build…, New profile…) says «${x.card}» meanwhile`, x);
 });
@@ -734,7 +735,7 @@ await leg('⑬ one bound for the whole ask', async () => {
   const B = await startOf(L.ED).then((x) => { x.release(); return { ...x, ms: Date.now() - t0 }; }, (e) => ({ threw: e && e.code, msg: String(e && e.message), ms: Date.now() - t0, empty: !fs.existsSync(L.plan.targetDir) }));
   later.push(A); // the slowed landing ends in the background (awaited before the suite ends)
   const late = L.journal.filter((l) => l.includes('still taking its place after 0.2 s')), said = L.journal.filter((l) => l.includes('a browser start waits for the new kernel to land (≤ 0.2 s)'));
-  ok(B.threw === 'engine_kernel_landing' && B.msg.startsWith('the kernel is being replaced — try again in a moment') && B.empty && B.ms >= BOUND / 2 && B.ms < 2 * BOUND && late.length === 1 && said.length === 1,
+  ok(B.threw === 'engine_kernel_landing' && gateOf(B.msg.startsWith('the kernel is being replaced — try again in a moment')) && gateOf(B.empty) && B.ms >= BOUND / 2 && B.ms < 2 * BOUND && late.length === 1 && said.length === 1,
     `ONE bound for a start's whole ask (its landing's queue AND its hold — never per stage): a landing slowed past it ⇒ the start ends after ${B.ms} ms (the bound is ${BOUND} ms), said once («… still taking its place after 0.2 s») — r4: REFUSED BY NAME («${String(B.msg).slice(0, 60)}…»), never going on beside the half-landed place`, { B, lines: L.journal });
 });
 
@@ -752,7 +753,7 @@ async function unreadable(EDM) {
 }
 await leg('⑭ an unreadable receipt', async () => {
   const x = await unreadable(undefined);
-  ok(x.l1 === false && x.l1b === false && x.next && x.dir && x.said === 1 && !x.gone && x.l2 === true && x.place === 'K3',
+  ok(x.l1 === false && x.l1b === false && gateOf(x.next) && gateOf(x.dir) && x.said === 1 && !x.gone && x.l2 === true && x.place === 'K3',
     'a waiting kernel whose receipt answers EACCES (standing for EIO / ESTALE / EMFILE on a PVC) is KEPT — its record and its folder — said ONCE over two starts; once it reads again it lands (no download again)', x);
 });
 
@@ -771,7 +772,7 @@ await leg('⑮ another plugin id', async () => {
   const x = await otherScene(undefined);
   ok(x.outcome === 'other-id' && x.got === OTHER && !x.kernel && x.fetched === 0 && x.place === 'K2' && x.line === OTHER_WORDS && x.fact === OTHER_WORDS && x.factOther === OTHER_WORDS
     && x.boot === `[plugins] the fleet's engine plugin ${EID}: other-id · kernel none — the cluster's repository holds another plugin («${OTHER}»), not ${EID}; there is nothing to consent to`
-    && x.said.length === 1 && x.said[0].includes(`the cluster's repository holds another plugin («${OTHER}»), not ${EID}`) && ![x.line, x.fact, x.boot, ...x.said].some((w) => /waiting for your consent|waits for your consent/.test(String(w))),
+    && x.said.length === 1 && gateOf(x.said[0].includes(`the cluster's repository holds another plugin («${OTHER}»), not ${EID}`)) && ![x.line, x.fact, x.boot, ...x.said].some((w) => /waiting for your consent|waits for your consent/.test(String(w))),
     `the cluster's repository holds «${OTHER}», not ${EID} ⇒ the panel, both rows, the boot line and the journal say THAT — «${OTHER_WORDS}» — never «waiting for your consent» (nothing of ${EID} to consent to); nothing fetched`, x);
 });
 
@@ -808,7 +809,7 @@ async function unreadPlan(EDM) {
 }
 await leg('⑰ an unreadable plan at the landing', async () => {
   const x = await unreadPlan(undefined);
-  ok(x.denied && x.kept === 1 && x.discarded === 0 && x.landed === 1 && x.place === 'K2' && x.kernel === VER.k2 && !x.next && !x.nextDir && x.fetched === 1,
+  ok(gateOf(x.denied) && x.kept === 1 && x.discarded === 0 && x.landed === 1 && x.place === 'K2' && x.kernel === VER.k2 && !x.next && !x.nextDir && x.fetched === 1,
     'kernel.json answering EIO at the landing (a transient — only ENOENT is a fact) KEEPS the verified K2 beside the place, said ONCE («… KEPT beside its place, never landed»); the fleet\'s ONE queued re-run judges it again and lands it — downloaded once', x);
 });
 
@@ -820,10 +821,10 @@ async function discardTrace(EDM) {
 }
 await leg('⑱ a discard leaves a trace', async () => {
   const x = await discardTrace(undefined), f = x.fleet, u = x.user;
-  ok(f.rec && f.rec.why === 'untrusted' && f.rec.version === VER.k2 && f.fact && f.fact.why === 'untrusted' && f.todos.length === 1 && f.todos[0].endsWith(': its new browser kernel was discarded')
+  ok(gateOf(f.rec) && f.rec.why === 'untrusted' && f.rec.version === VER.k2 && gateOf(f.fact) && f.fact.why === 'untrusted' && f.todos.length === 1 && gateOf(f.todos[0].endsWith(': its new browser kernel was discarded'))
     && f.card === `Fixture Browser Engine · measured ${VER.k3} · its new kernel ${VER.k2} was discarded — its package was no longer trusted when it arrived`,
     `the cluster's download discarded (nobody watched) ⇒ the record keeps the outcome, the engine card (through the keeper) says «${f.card}», ONE For-you notice («${f.todos[0]}»)`, f);
-  ok(u.rec && u.rec.why === 'stale' && u.rec.by === 'user' && !u.todos.length && u.card === `Fixture Browser Engine · measured ${VER.k3} · its new kernel ${VER.k2} was discarded — the cluster moved its pin while it downloaded`,
+  ok(gateOf(u.rec) && u.rec.why === 'stale' && u.rec.by === 'user' && !u.todos.length && u.card === `Fixture Browser Engine · measured ${VER.k3} · its new kernel ${VER.k2} was discarded — the cluster moved its pin while it downloaded`,
     `a person's own «Download kernel» discarded (the cluster moved its pin) ⇒ the card says why («${u.card}»); no For-you notice (they watched)`, u);
 });
 
@@ -841,7 +842,7 @@ const bootWords = (EDM) => SHAPES.map(([k]) => (typeof EDM.bootLine === 'functio
 await leg('⑲ the boot line\'s words', async () => {
   const got = bootWords(require('../src/server/engine-distribution.js'));
   const bad = SHAPES.map(([, w], i) => (got[i] === `[plugins] the fleet's engine plugin ${EID}: same · ${w}` ? null : got[i])).filter((g) => g !== null);
-  ok(!bad.length && got.slice(0, 4).every((l) => !/kernel ready/.test(l)),
+  ok(!bad.length && verdictOf(got.slice(0, 4).every((l) => !/kernel ready/.test(l))),
     'the boot line: due ⇒ «kernel download due», waiting ⇒ «new kernel waiting beside the place», discarded ⇒ «kernel discarded (why)», trusted by the owner only ⇒ «kernel follows your consent» — «kernel ready» ONLY for a kernel in its place', bad);
 });
 
@@ -871,8 +872,8 @@ async function halfLanded(EDM) {
 }
 await leg('⑳ a half-landed place', async () => {
   const x = await halfLanded(undefined);
-  ok(x.B.threw === 'engine_kernel_landing' && x.B.msg.startsWith('the kernel is being replaced — try again in a moment') && x.B.msg.includes('taking its place for more than 0.2 s') && x.B.empty
-    && x.a === false && x.asideLeft && x.putBack === 1 && x.landed && x.place === 'K3' && !x.aside,
+  ok(x.B.threw === 'engine_kernel_landing' && gateOf(x.B.msg.startsWith('the kernel is being replaced — try again in a moment')) && gateOf(x.B.msg.includes('taking its place for more than 0.2 s')) && gateOf(x.B.empty)
+    && x.a === false && gateOf(x.asideLeft) && x.putBack === 1 && gateOf(x.landed) && x.place === 'K3' && !x.aside,
     `a start whose bound passes while the landing hangs between its renames (the place EMPTY) is REFUSED BY NAME («${String(x.B.msg).slice(0, 70)}…», ${x.B.ms} ms) — never spawned beside it; the landing failed with K2 set aside; the NEXT RUN put K2 back (one line) and landed K3`, x);
 });
 
@@ -894,9 +895,9 @@ async function movingPlan(EDM, road) {
 }
 await leg('㉑ judgeNow: moved', async () => {
   const a = await movingPlan(undefined, 'install'), b = await movingPlan(undefined, 'wait');
-  ok(a.r.discarded === 'moved' && a.place === 'K3' && a.measured === 'untouched' && a.lines.length === 1 && a.lines[0].includes(`kernel ${VER.k2} was downloaded for a plan that changed as it landed — discarded, never landed`),
+  ok(a.r.discarded === 'moved' && a.place === 'K3' && a.measured === 'untouched' && a.lines.length === 1 && verdictOf(a.lines[0].includes(`kernel ${VER.k2} was downloaded for a plan that changed as it landed — discarded, never landed`)),
     'the install road: a plan whose inputs moved at every read ⇒ judgeNow answers \'moved\' in the rename\'s own turn — K2 never lands (judged afresh beside the place, moved again ⇒ discarded), nothing runs, one line', a);
-  ok(b.r.landed === false && b.place === 'K2' && b.next === VER.k3 && b.measured === 'untouched' && b.lines.length === 1 && b.lines[0].includes(`waiting kernel ${VER.k3} did not take its place — its plan changed as it landed; nothing ran, it waits`),
+  ok(b.r.landed === false && b.place === 'K2' && b.next === VER.k3 && b.measured === 'untouched' && b.lines.length === 1 && verdictOf(b.lines[0].includes(`waiting kernel ${VER.k3} did not take its place — its plan changed as it landed; nothing ran, it waits`)),
     'the waiting road: the same ⇒ K3 does not land, nothing runs, it keeps waiting, one line', b);
 });
 
@@ -923,9 +924,9 @@ async function refusedStaging(EDM, at = 'scan') {
 const KEPT_CARD = `Fixture Browser Engine · measured ${VER.k2} · new kernel ${VER.k3} downloaded — it serves the next browser start · a second download of it was discarded — its package was no longer trusted when it arrived`; // r6 (n4): one version, one sentence
 await leg('㉒ a refused staging keeps what waits', async () => {
   const a = await refusedStaging(undefined, 'scan'), b = await refusedStaging(undefined, 'aside');
-  ok(a.fired && a.r.discarded === 'untrusted' && a.n0 === VER.k3 && a.next === VER.k3 && a.kept && a.place === 'K2' && !a.prev && !a.partials && a.trace && a.trace.why === 'untrusted' && a.trace.by === 'user' && !a.todos && a.card === KEPT_CARD,
+  ok(gateOf(a.fired) && a.r.discarded === 'untrusted' && a.n0 === VER.k3 && a.next === VER.k3 && gateOf(a.kept) && a.place === 'K2' && !a.prev && !a.partials && gateOf(a.trace) && a.trace.why === 'untrusted' && a.trace.by === 'user' && !a.todos && a.card === KEPT_CARD,
     `the trust withdrawn INSIDE the in-use scan (a browser on K2 — the download can only wait beside it) ⇒ the judge, asked FIRST, refuses before anything beside the place is touched: the K3 already waiting stays byte for byte with its record (r2: a lapsed trust deletes nothing), only the new download is discarded — the card says both, naming the version once (r6 n4): «${a.card}»`, a);
-  ok(b.fired && b.r.discarded === 'untrusted' && b.next === VER.k3 && b.kept && b.place === 'K2' && !b.prev && !b.partials && b.trace && b.trace.why === 'untrusted' && b.card === KEPT_CARD,
+  ok(gateOf(b.fired) && b.r.discarded === 'untrusted' && b.next === VER.k3 && gateOf(b.kept) && b.place === 'K2' && !b.prev && !b.partials && gateOf(b.trace) && b.trace.why === 'untrusted' && b.card === KEPT_CARD,
     'the trust withdrawn AS the waiting K3 is moved aside (between the staging\'s two asks) ⇒ the last ask refuses in the rename\'s own turn and K3 comes BACK beside the place, byte for byte, its record kept; nothing left aside', b);
 });
 
@@ -960,9 +961,9 @@ async function heldScene(EDM) {
 }
 await leg('㉓ the place not whole', async () => {
   const x = await cleanupScene(undefined), y = await heldScene(undefined);
-  ok(x.inCleanup && x.B.proceeded && x.B.at === 'K3' && x.B.ms >= x.bound / 2 && x.a === true && x.place === 'K3' && !x.removing && !x.refused,
+  ok(gateOf(x.inCleanup) && gateOf(x.B.proceeded) && x.B.at === 'K3' && x.B.ms >= x.bound / 2 && x.a === true && x.place === 'K3' && !x.removing && !x.refused,
     `a start whose bound (${x.bound} ms) passes while the landing DELETES the previous kernel (K3 already whole in its place) goes on — on K3 (${x.B.ms} ms), never «being replaced»; the clean-up ends after it`, x);
-  ok(y.held && y.B.proceeded && y.B.at === 'K2' && y.a === false && y.under === 'K2' && y.next === VER.k3 && y.nextDir && !y.aside,
+  ok(gateOf(y.held) && gateOf(y.B.proceeded) && y.B.at === 'K2' && y.a === false && y.under === 'K2' && y.next === VER.k3 && gateOf(y.nextDir) && !y.aside,
     'a start whose bound passes BEFORE the landing moved anything goes on, holding K2 whole; the landing — asked in the turn that would move the place — moves nothing a start holds: K2 stays under it, K3 keeps waiting (a landing never moves a held place)', y);
 });
 
@@ -986,7 +987,7 @@ async function cloneScene(EDM) {
 }
 await leg('㉔ never behind a git clone', async () => {
   const x = await cloneScene(undefined);
-  ok(x.scanned && x.l === false && x.ms < x.bound && !x.card && x.during === 'K2' && !x.said.length,
+  ok(gateOf(x.scanned) && x.l === false && x.ms < x.bound && !x.card && x.during === 'K2' && !x.said.length,
     `the cluster's install of the package (a git clone) begins DURING a start's in-use scan ⇒ the start is «not now» at once (${x.ms} ms — its bound is ${x.bound} ms): no wait in the writer queue, no «waiting for the new kernel to land» on the card, no journal line; nothing lands under the plan write`, x);
 });
 
@@ -1040,11 +1041,11 @@ async function stepsAside(EDM, only = null) {
 }
 await leg('㉕ every step-aside', async () => {
   const x = await stepsAside(undefined);
-  ok(x.torn && x.stillTorn && x.m.ok === false && x.m.code === 'engine_kernel_landing' && !x.m.threw && x.ran === 0 && x.measured === 'untouched',
+  ok(gateOf(x.torn) && gateOf(x.stillTorn) && x.m.ok === false && x.m.code === 'engine_kernel_landing' && !x.m.threw && x.ran === 0 && x.measured === 'untouched',
     'a forced MEASURE past its bound beside the half-landed place is ANSWERED (engine_kernel_landing, ok false) — never thrown, nothing run, the record untouched', x);
-  ok(x.torn && !x.b.threw && !x.b.hung && secondBack(x) && !x.b.out.some((o) => o.startsWith(EID)),
+  ok(gateOf(x.torn) && !x.b.threw && !x.b.hung && gateOf(secondBack(x)) && !x.b.out.some((o) => o.startsWith(EID)),
     `the BOOT's restore past its bound beside it SKIPS that engine (asked again at the next run) and GOES ON — the next engine's aside kernel is put back (${JSON.stringify(x.b.out)})`, x.b);
-  ok(x.torn && x.i.threw === 'engine_kernel_landing' && !x.failure && !x.todos && !x.failedLine && x.a === true && x.place === 'K3',
+  ok(gateOf(x.torn) && x.i.threw === 'engine_kernel_landing' && !x.failure && !x.todos && !x.failedLine && x.a === true && x.place === 'K3',
     'a DOWNLOAD asked beside it (the fleet\'s) is refused by name and records NO failure — no failure on the card, no For-you notice, no «download failed» line; the landing then ends with K3 in its place', { i: x.i, failure: x.failure, todos: x.todos, failedLine: x.failedLine, a: x.a, place: x.place });
 });
 
@@ -1082,13 +1083,13 @@ async function busyWords(EDM, how) {
 }
 await leg('㉖ the whole question before the first rename', async () => {
   const x = await droppedScene(undefined, 'after'), y = await droppedScene(undefined, 'scan');
-  ok(x.held && x.B && x.B.proceeded && x.startAt === 'K2' && x.a === false && x.place === 'K2' && x.next === VER.k3 && x.nextDir && !x.aside && !x.landedLine,
+  ok(gateOf(x.held) && gateOf(x.B) && gateOf(x.B.proceeded) && x.startAt === 'K2' && x.a === false && x.place === 'K2' && x.next === VER.k3 && gateOf(x.nextDir) && !x.aside && !x.landedLine,
     'a start past its bound before anything moved SPAWNS from K2 and drops its hold before the landing\'s last await ends (the acceptance\'s probe) ⇒ the landing, asking onPlace\'s whole question in the turn it would move, sees the running browser: held — K2 stays in its place under it, K3 keeps waiting, no «took its place» line', x);
-  ok(y.held && y.B && y.B.proceeded && y.startAt === 'K2' && y.a === false && y.place === 'K2' && y.next === VER.k3 && y.nextDir && !y.aside && !y.landedLine,
+  ok(gateOf(y.held) && gateOf(y.B) && gateOf(y.B.proceeded) && y.startAt === 'K2' && y.a === false && y.place === 'K2' && y.next === VER.k3 && gateOf(y.nextDir) && !y.aside && !y.landedLine,
     'a start that spawns and drops its hold DURING the landing\'s own in-use scan (a scan that listed /proc before the spawn) ⇒ the hold TAKEN meanwhile counts: held — K2 stays, K3 keeps waiting', y);
   const h = await busyWords(undefined, 'start'), r = await busyWords(undefined, 'running');
-  ok(h.staged && h.place === 'K2' && String(h.line).includes('— a browser start holds the current kernel, so the new one waits beside it') && !String(h.line).includes('a browser runs')
-    && r.staged && r.place === 'K2' && String(r.line).includes('— a browser runs the current kernel, so the new one waits beside it'),
+  ok(gateOf(h.staged) && h.place === 'K2' && gateOf(String(h.line).includes('— a browser start holds the current kernel, so the new one waits beside it')) && !String(h.line).includes('a browser runs')
+    && gateOf(r.staged) && r.place === 'K2' && verdictOf(String(r.line).includes('— a browser runs the current kernel, so the new one waits beside it')),
     `(n5) the staging's line says WHICH: a start's hold «${String(h.line).replace(/^.*— /, '')}» — a running browser «${String(r.line).replace(/^.*— /, '')}»`, { h, r });
 });
 
@@ -1135,13 +1136,13 @@ async function putBackScene(EDM, only = null, { hold = 'rename', holdSecond = fa
 }
 await leg('㉗ the put-back is a rename of the place', async () => {
   const x = await putBackScene(undefined);
-  ok(x.inPutBack && x.stillEmpty && x.s && x.s.threw === 'engine_kernel_landing' && x.s.msg.startsWith('the kernel is being replaced') && x.s.ms >= 50,
+  ok(gateOf(x.inPutBack) && gateOf(x.stillEmpty) && gateOf(x.s) && x.s.threw === 'engine_kernel_landing' && gateOf(x.s.msg.startsWith('the kernel is being replaced')) && x.s.ms >= 50,
     `a START past its bound (0.1 s) while the landing puts K2 back into the EMPTY place is refused by name (${x.s && x.s.ms} ms) — never beside the empty place`, x.s);
-  ok(x.inPutBack && x.m && x.m.ok === false && x.m.code === 'engine_kernel_landing' && !x.m.hung && x.ran === 0 && x.measured === 'untouched',
+  ok(gateOf(x.inPutBack) && gateOf(x.m) && x.m.ok === false && x.m.code === 'engine_kernel_landing' && !x.m.hung && x.ran === 0 && x.measured === 'untouched',
     'a forced MEASURE beside the put-back is ANSWERED (engine_kernel_landing) — never left waiting on the put-back, nothing run', x.m);
-  ok(x.inPutBack && !x.b.threw && !x.b.hung && secondBack(x) && !x.b.out.some((o) => o.startsWith(EID)),
+  ok(gateOf(x.inPutBack) && !x.b.threw && !x.b.hung && gateOf(secondBack(x)) && !x.b.out.some((o) => o.startsWith(EID)),
     `the BOOT skips that engine and GOES ON — the next engine's aside kernel is put back (${JSON.stringify(x.b.out)})`, x.b);
-  ok(x.inPutBack && x.i && x.i.threw === 'engine_kernel_landing' && !x.failure && !x.todos && !x.failedLine && x.a === true && x.place === 'K3',
+  ok(gateOf(x.inPutBack) && gateOf(x.i) && x.i.threw === 'engine_kernel_landing' && !x.failure && !x.todos && !x.failedLine && x.a === true && x.place === 'K3',
     'a DOWNLOAD by the fleet beside it is refused by name and records NO failure; once the put-back ends the landing lands K3', { i: x.i, failure: x.failure, todos: x.todos, a: x.a, place: x.place });
 });
 
@@ -1179,13 +1180,13 @@ await leg('㉘ the only copy is never swept', async () => {
   const waits = `new kernel ${VER.k3} downloaded — it serves the next browser start`;
   for (const at of ['aside', 'back', 'new']) {
     const x = await crashScene(undefined, at);
-    ok(x.halted && !x.left.next && x.left.prev && x.next === VER.k3 && x.kept && !x.prev && x.place === 'K2' && x.due.staged && !x.discarded
-      && x.lines.some((l) => l.includes(`waiting kernel ${VER.k3} was put back beside its place`)) && String(x.card).endsWith(waits),
+    ok(gateOf(x.halted) && !x.left.next && gateOf(x.left.prev) && x.next === VER.k3 && gateOf(x.kept) && !x.prev && x.place === 'K2' && gateOf(x.due.staged) && !x.discarded
+      && gateOf(x.lines.some((l) => l.includes(`waiting kernel ${VER.k3} was put back beside its place`))) && verdictOf(String(x.card).endsWith(waits)),
       `VibeSpace stops at «${at}» (K3 only as .next-<tag>.prev, the record still naming it) ⇒ the next boot puts K3 BACK at .next-<tag> byte for byte — never swept as a leftover; the record, kernelDue (staged) and the card agree: it waits`, x);
   }
   const y = await crashScene(undefined, 'aside', { failBack: true });
-  ok(y.halted && y.next === null && !y.kept && !y.prev && y.discarded === 'lost' && y.due.due === true && y.due.sha === 'K3' && y.place === 'K2' && y.todos === (y.by === 'user' ? 0 : 1)
-    && y.lines.some((l) => l.includes(`waiting kernel ${VER.k3} was lost`)) && !String(y.card).includes('serves the next browser start') && String(y.card).endsWith(`its new kernel ${VER.k3} was discarded — VibeSpace stopped while setting it beside its place`),
+  ok(gateOf(y.halted) && y.next === null && !y.kept && !y.prev && y.discarded === 'lost' && y.due.due === true && y.due.sha === 'K3' && y.place === 'K2' && y.todos === (y.by === 'user' ? 0 : 1)
+    && gateOf(y.lines.some((l) => l.includes(`waiting kernel ${VER.k3} was lost`))) && !String(y.card).includes('serves the next browser start') && verdictOf(String(y.card).endsWith(`its new kernel ${VER.k3} was discarded — VibeSpace stopped while setting it beside its place`)),
     `…and when that put-back FAILS the record stops naming it in the same run — rec.next cleared, the discard recorded (the card: «${String(y.card).replace(/^.* · its/, 'its')}»), kernelDue due again — never a record naming a folder that is gone`, y);
 });
 
@@ -1237,11 +1238,11 @@ await leg('㉚ unreadable is a third answer', async () => {
   U = await Promise.all(['sweep', 'land', 'stage-fleet', 'stage'].map((road) => unreadAside(undefined, road)));
   const [a, b, c] = U;
   const still = (x) => x.halted && x.eios >= 1 && x.prev === 'byte for byte' && x.next === `${VER.k3}:K3` && !x.discarded && !x.failure && !x.todos && x.place === 'K2' && x.said === 1 && !x.acted.length;
-  ok(still(a) && a.due.staged && !a.r.some((o) => o.includes('.next-linux-x64.prev')) && a.healed,
+  ok(gateOf(still(a)) && gateOf(a.due.staged) && !a.r.some((o) => o.includes('.next-linux-x64.prev')) && verdictOf(a.healed),
     `the BOOT's sweep beside a .next-<tag>.prev whose receipt answers EIO keeps it byte for byte (swept only ${JSON.stringify(a.r)}) — rec.next untouched, kernelDue staged, ONE line; the next boot that reads it puts K3 back`, a);
-  ok(still(b) && b.r === false && b.due.staged && b.healed,
+  ok(gateOf(still(b)) && b.r === false && gateOf(b.due.staged) && verdictOf(b.healed),
     'a START\'s landNext (no browser runs) meeting it lands nothing and drops nothing — rec.next untouched (never «not beside its place any more»), kernelDue staged, ONE line; the start goes on with K2; the next boot puts K3 back', b);
-  ok(still(c) && c.due.staged && c.r && c.r.staged === false && c.r.kept === 'EIO' && !c.r.discarded && c.unpack && !c.nextDir,
+  ok(gateOf(still(c)) && gateOf(c.due.staged) && gateOf(c.r) && c.r.staged === false && c.r.kept === 'EIO' && !c.r.discarded && gateOf(c.unpack) && !c.nextDir,
     'the CLUSTER\'s DOWNLOAD of K3 again beside the running browser stages nothing over it — the .prev never removed, the new download left where it is (.unpack-<tag>), nothing moved aside, nothing discarded or recorded, ONE line (r8: a person\'s download is ㉞\'s)', c);
 });
 
@@ -1249,10 +1250,10 @@ console.log('— ㉛ (r7 p2) the not-whole window opens when the put-back is ASK
 await leg('㉛ the put-back\'s stats are inside the window', async () => {
   const xs = await Promise.all(['removing', 'place'].map((hold) => putBackScene(undefined, null, { hold })));
   for (const x of xs) {
-    ok(x.inPutBack && x.stillEmpty && x.s && x.s.threw === 'engine_kernel_landing' && x.s.msg.startsWith('the kernel is being replaced')
-      && x.m && x.m.ok === false && x.m.code === 'engine_kernel_landing' && x.ran === 0 && x.measured === 'untouched'
-      && !x.b.threw && !x.b.hung && secondBack(x) && !x.b.out.some((o) => o.startsWith(EID))
-      && x.i && x.i.threw === 'engine_kernel_landing' && !x.failure && !x.todos && !x.failedLine && x.a === true && x.place === 'K3',
+    ok(gateOf(x.inPutBack) && gateOf(x.stillEmpty) && gateOf(x.s) && x.s.threw === 'engine_kernel_landing' && gateOf(x.s.msg.startsWith('the kernel is being replaced'))
+      && gateOf(x.m) && x.m.ok === false && x.m.code === 'engine_kernel_landing' && x.ran === 0 && x.measured === 'untouched'
+      && !x.b.threw && !x.b.hung && gateOf(secondBack(x)) && !x.b.out.some((o) => o.startsWith(EID))
+      && gateOf(x.i) && x.i.threw === 'engine_kernel_landing' && !x.failure && !x.todos && !x.failedLine && x.a === true && x.place === 'K3',
       `the landing's put-back HANGS at its ${x.hold === 'removing' ? 'first stat (.removing-<tag>)' : 'second stat (the EMPTY place)'} ⇒ a start past its bound is refused by name (${x.s && x.s.ms} ms), the measure answers engine_kernel_landing (nothing run), the boot skips the id and puts the second engine back (${JSON.stringify(x.b.out)}${x.saidRunsOn ? ' — past its own bound: said «the put-back runs on», and it landed' : ''}), the fleet's download is refused with no failure recorded; once it answers K3 lands`, x);
   }
 });
@@ -1260,7 +1261,7 @@ await leg('㉛ the put-back\'s stats are inside the window', async () => {
 await leg('㉛b the second engine\'s put-back held past the boot\'s bound', async () => { // B-7e49 (主开发 r5662): the hosted run 46112560133's first-try red, PLACED
   const x = await putBackScene(undefined, null, { hold: 'removing', holdSecond: true });
   const oldJudge = Array.isArray(x.b.out) && x.b.out.includes(`${SECOND}:restored`) && x.backNow; // the judgment before this commit, at its moment
-  ok(x.inPutBack && secondBack(x) && !x.b.out.includes(`${SECOND}:restored`) && x.saidRunsOn && !x.b.out.some((o) => o.startsWith(EID)) && x.a === true && x.place === 'K3',
+  ok(gateOf(x.inPutBack) && gateOf(secondBack(x)) && !x.b.out.includes(`${SECOND}:restored`) && gateOf(x.saidRunsOn) && !x.b.out.some((o) => o.startsWith(EID)) && x.a === true && x.place === 'K3',
     'the second engine\'s put-back HELD past the boot\'s bound (a placed hold, let go once the boot answered — never load): the boot says by name «the put-back runs on», records nothing for it, and it lands by itself; K3 lands', x);
   ok(!oldJudge, 'RED AT WILL: on this placed scene the judgment before this commit (a «restored» entry, read at once) reads RED — the first-try red of the hosted run 46112560133, placed; the one judge above reads green', { oldJudge, out: x.b.out, backNow: x.backNow });
 });
@@ -1315,15 +1316,15 @@ async function landingTailScene() {
 await leg('㉜ the put-back\'s three answers on the landing road', async () => {
   const xs = await Promise.all([['eio', 2], ['untrust', 1], ['stale', 1]].map(([how, eios]) => unreadPlace(undefined, how, { eios })));
   for (const x of xs) {
-    ok(x.stats === x.eios && x.r.every((v) => v === false) && x.aside === 'byte for byte' && x.place === null && x.rec.kernel === null && x.rec.aside === 'K2' && x.rec.next === VER.k3 && x.said === 1 && !x.acted.length
-      && x.then.place === 'K2' && x.then.kernel === 'K2' && !x.then.aside && !x.then.removing && x.then.back,
+    ok(x.stats === x.eios && gateOf(x.r.every((v) => v === false)) && x.aside === 'byte for byte' && x.place === null && x.rec.kernel === null && x.rec.aside === 'K2' && x.rec.next === VER.k3 && x.said === 1 && !x.acted.length
+      && x.then.place === 'K2' && x.then.kernel === 'K2' && !x.then.aside && !x.then.removing && verdictOf(x.then.back),
       `the landing's put-back cannot read the EMPTY place (EIO${x.eios > 1 ? ` at ${x.eios} starts` : ''}${x.how === 'untrust' ? ', the trust withdrawn in that stat' : x.how === 'stale' ? ', the plan moved to K2 in that stat' : ''}) ⇒ NOTHING lands, moves or is deleted — .removing-<tag> byte for byte, rec.aside K2, rec.next ${VER.k3}, ONE line; the next readable run (a measure) puts K2 back`, x);
   }
 });
 console.log('— ㉜b (r6337) a landing\'s tail is past its place being whole — its answer is the fact');
 await leg('㉜b the landing\'s answer is waited for as the fact', async () => {
   const x = await tail32b;
-  ok(x.asked && !!x.old && x.old.hung === true && x.placeAtOld === 'K3', 'RED AT WILL (r6337): the landing\'s delete of the previous kernel HELD after its place is whole ⇒ the old judgment (its answer within the scenes\' 1 s) reads {hung:true} while K3 already stands in its place, the kit\'s box-zone signature', { asked: x.asked, old: x.old, placeAtOld: x.placeAtOld });
+  ok(gateOf(x.asked) && !!x.old && x.old.hung === true && x.placeAtOld === 'K3', 'RED AT WILL (r6337): the landing\'s delete of the previous kernel HELD after its place is whole ⇒ the old judgment (its answer within the scenes\' 1 s) reads {hung:true} while K3 already stands in its place, the kit\'s box-zone signature', { asked: x.asked, old: x.old, placeAtOld: x.placeAtOld });
   ok(x.a === true && x.place === 'K3', 'the cure: the landing\'s ANSWER waited for as the fact under the product\'s own landing bound, true once the delete is let go, K3 in its place', { a: x.a, place: x.place });
 });
 
@@ -1341,9 +1342,9 @@ async function dupAside(EDM, { eio = false } = {}) {
 }
 await leg('㉝ the sweep\'s keep-list is healAside\'s answer', async () => {
   const [a, b] = await Promise.all([dupAside(undefined), dupAside(undefined, { eio: true })]);
-  ok(a.swept.length === 1 && a.swept[0] === '.next-linux-x64.prev' && a.prev === 'gone' && a.next === 'whole' && a.rec === VER.k3 && a.place === 'K2' && a.lines.length === 1 && a.lines[0].includes('leftover kernel files the record does not name were removed (.next-linux-x64.prev)'),
+  ok(a.swept.length === 1 && a.swept[0] === '.next-linux-x64.prev' && a.prev === 'gone' && a.next === 'whole' && a.rec === VER.k3 && a.place === 'K2' && a.lines.length === 1 && verdictOf(a.lines[0].includes('leftover kernel files the record does not name were removed (.next-linux-x64.prev)')),
     'a copy left as .next-<tag>.prev beside the named K3 WHOLE at .next-<tag> (its receipt read) is a duplicate ⇒ the boot\'s sweep removes it, ONE line — K3 and the record untouched', a);
-  ok(!b.swept.length && b.prev === 'kept' && b.next === 'whole' && b.rec === VER.k3 && b.lines.length === 1 && b.lines[0].includes(`waiting kernel ${VER.k3} could not be read beside its place now (EIO)`),
+  ok(!b.swept.length && b.prev === 'kept' && b.next === 'whole' && b.rec === VER.k3 && b.lines.length === 1 && verdictOf(b.lines[0].includes(`waiting kernel ${VER.k3} could not be read beside its place now (EIO)`)),
     '…the same with .next-<tag>\'s receipt answering EIO ⇒ healAside cannot tell — BOTH names kept, ONE line', b);
 });
 
@@ -1351,13 +1352,13 @@ console.log('— ㉞ (r8 s3) an unknown is said where the person looks — the c
 await leg('㉞ the card says it; the person\'s download fetches it again', async () => {
   const [a, b, c, d] = U;
   const unreadWords = `the waiting kernel ${VER.k3} could not be read (EIO) — it is kept beside its place and asked again at the next start`;
-  ok([a, b, c].every((x) => x.unread === 'EIO' && String(x.card).endsWith(` · ${unreadWords}`) && !String(x.card).includes('serves the next browser start')),
+  ok(verdictOf([a, b, c].every((x) => x.unread === 'EIO' && String(x.card).endsWith(` · ${unreadWords}`) && !String(x.card).includes('serves the next browser start'))),
     `under ㉚'s unknown (the boot's sweep · a start · the cluster's download) the engine card read through the keeper says «${unreadWords}» — never «it serves the next browser start» while every start runs K2`, [a, b, c].map((x) => ({ road: x.road, unread: x.unread, card: x.card })));
   const fl = a.fleet || {};
-  ok(fl.run === 'same' && fl.view && fl.view.state === 'staged' && fl.view.unread === 'EIO' && fl.said === 1 && fl.line === `The cluster's plugin ${EID}: its waiting kernel ${VER.k3} could not be read (EIO) — it is kept beside its place and asked again at the next start`,
+  ok(fl.run === 'same' && gateOf(fl.view) && fl.view.state === 'staged' && fl.view.unread === 'EIO' && fl.said === 1 && fl.line === `The cluster's plugin ${EID}: its waiting kernel ${VER.k3} could not be read (EIO) — it is kept beside its place and asked again at the next start`,
     'the cluster\'s run over the same unknown (its own sweep asks again — still ONE line): the Plugins panel\'s fleet line (fleetView → fleetPluginWords) says the same of the cluster\'s waiting kernel', fl);
-  ok(d.halted && d.said === 1 && d.r && d.r.staged === true && !d.r.kept && d.prev === 'byte for byte' && d.nextDir && d.nextSha === 'K3' && !d.unpack && d.next === `${VER.k3}:K3` && d.by === 'user'
-    && !d.discarded && !d.failure && d.due.staged && !d.unread && String(d.card).endsWith(`new kernel ${VER.k3} downloaded — it serves the next browser start`)
+  ok(gateOf(d.halted) && d.said === 1 && gateOf(d.r) && d.r.staged === true && !d.r.kept && d.prev === 'byte for byte' && gateOf(d.nextDir) && d.nextSha === 'K3' && !d.unpack && d.next === `${VER.k3}:K3` && d.by === 'user'
+    && !d.discarded && !d.failure && gateOf(d.due.staged) && !d.unread && gateOf(String(d.card).endsWith(`new kernel ${VER.k3} downloaded — it serves the next browser start`))
     && d.after.swept.length === 1 && d.after.swept[0] === '.next-linux-x64.prev' && !d.after.prev && d.after.nextSha === 'K3' && d.after.next === VER.k3 && d.after.lines.length === 2,
     'a PERSON\'s «Download kernel» under that unknown is set in the free slot — the unread .prev untouched (byte for byte), rec.next the new K3, the card says it waits again; the next sweep, the .prev STILL unreadable, removes it as a duplicate of K3 whole at .next-<tag>', d);
 });
@@ -1369,7 +1370,7 @@ await leg('㉙ the refusal\'s words', async () => {
   const tOf = (d) => (s, p) => tW(d && Object.prototype.hasOwnProperty.call(d, s) ? d[s] : s, p);
   const want = { en: 'The browser kernel is being replaced — try again in a moment.', zh: '浏览器内核正在替换——请稍后再试。', ja: 'ブラウザのカーネルを置き換え中です。しばらくしてからもう一度お試しください。' };
   const got = Object.fromEntries(Object.keys(want).map((l) => [l, { human: HB.humanRefusalText('engine_kernel_landing', {}, tOf(dict[l])), build: BM.buildRefusalWords({ code: 'engine_kernel_landing' }, tOf(dict[l])) }]));
-  ok(Object.keys(want).every((l) => got[l].human === want[l] && got[l].build === want[l]),
+  ok(verdictOf(Object.keys(want).every((l) => got[l].human === want[l] && got[l].build === want[l])),
     'engine_kernel_landing worded on the client by code — humanRefusalText (Browse yourself) and buildRefusalWords (Change build…, New profile…) — in en / zh / ja', got);
 });
 
@@ -1384,9 +1385,9 @@ console.log('§T the heavy twin holds the RED CONTROLS');
   const here = fs.readFileSync(new URL(import.meta.url), 'utf8');
   const MOVED = ["await leg('M1', async () => { // M1 — the trust kept at the old sha", "const MC = mutantCopies('engine-distribution', REPO);", "await leg('M28', async () => {", "const H4 = await holdScenes().catch((e) => ({ threw: String(e && e.stack || e) }));"];
   const holds = (t) => MOVED.every((h) => t.split(h).length === 2);
-  ok(holds(twin) && MOVED.every((h) => here.split(h).length === 2), '§T the heavy twin holds the RED CONTROLS — M1, the copies\' set, M28, B-574d 4/8 — and this file runs none of them',
+  ok(gateOf(holds(twin)) && verdictOf(MOVED.every((h) => here.split(h).length === 2)), '§T the heavy twin holds the RED CONTROLS — M1, the copies\' set, M28, B-574d 4/8 — and this file runs none of them',
     MOVED.map((h) => `${twin.split(h).length - 1} in the twin, ${here.split(h).length - 1} here: ${h.slice(0, 50)}`).join(' | '));
-  ok(/\{ name: 'test-engine-distribution-reds', tier: 'heavy',/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8')), '§T the twin is a HEAVY row of the tier');
+  ok(verdictOf(/\{ name: 'test-engine-distribution-reds', tier: 'heavy',/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8'))), '§T the twin is a HEAVY row of the tier');
   const planted = twin.replace(MOVED[2], '');   // RED CONTROL, judged on its witness (r5135 law 1): the plant is in force only if it took the line out
   if (planted === twin) ok(false, '§T RED CONTROL: its plant took M28 out of the twin', 'the plant was not in force — the twin holds no such line; nothing judged');
   else ok(!holds(planted), 'RED CONTROL — a twin without M28 is no longer the moved section: §T goes red');

@@ -17,11 +17,12 @@ import net from 'node:net';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { endDaemonsAndWait } from './scratch.mjs';
+import { verdictOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 
 let pass = 0, fail = 0;
-const ok = (c, n) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
+const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-r2w-'));
 const dataDir = path.join(tmp, 'data'); fs.mkdirSync(dataDir);
@@ -59,7 +60,7 @@ ok(fs.readFileSync(p2, 'utf8') === 'during-hang', 'OTHER fs ops complete mid-han
 
 await hungOp;
 const took = Date.now() - t0;
-ok(!!hangErr && /deadline/.test(hangErr.message), `the wedged op surfaces as a DEADLINE error (${hangErr && hangErr.message})`);
+ok(!!hangErr && verdictOf(/deadline/.test(hangErr.message)), `the wedged op surfaces as a DEADLINE error (${hangErr && hangErr.message})`);
 ok(took < 25000, `deadline fired in bounded time (${(took / 1000).toFixed(1)}s), not a 30s+ transport timeout`);
 
 // ── self-heal: the terminated worker respawns; fs ops keep working ──

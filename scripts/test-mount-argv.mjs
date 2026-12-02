@@ -42,10 +42,11 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { mutantCopies } from './mutant-copy.mjs';
+import { verdictOf as verdictOfGuard, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
-const ok = (c, n, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
+const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -105,7 +106,7 @@ try {
   });
   ok(census(PROV.rows).length === 0, `② every rclone row declares dirCache, poll < ttl, poll only on a ChangeNotify row (${PROV.rows.length} rows)`, census(PROV.rows).join('; '));
   ok(JSON.stringify(PROV.byId.onedrive.dirCache) === '{"ttl":"1h","poll":"1m"}' && JSON.stringify(PROV.byId.drive.dirCache) === '{"ttl":"5m","poll":"1m"}', '② onedrive = {1h, 1m} (B-edbe, the owner\'s word); drive = {5m, 1m} (rclone\'s own defaults for a polling backend — unchanged)');
-  ok(PROV.rows.filter((r) => r.rclone !== false && !['onedrive', 'drive'].includes(r.id)).every((r) => JSON.stringify(r.dirCache) === '{"ttl":"30s"}'), '② every other rclone row = {ttl: 30s}, no poll');
+  ok(verdictOfGuard(PROV.rows.filter((r) => r.rclone !== false && !['onedrive', 'drive'].includes(r.id)).every((r) => JSON.stringify(r.dirCache) === '{"ttl":"30s"}')), '② every other rclone row = {ttl: 30s}, no poll');
   for (const [id, ttl, poll] of [['od', '1h', '1m'], ['gd', '5m', '1m'], ['s3p', '30s', null], ['rlo', '30s', null], ['ro', '30s', null]]) {
     const a = argvOf(mgr, id);
     ok(cell(a, '--dir-cache-time') === ttl && cell(a, '--poll-interval') === poll, `② ${id}: --dir-cache-time ${ttl}${poll ? ' --poll-interval ' + poll : ', no --poll-interval'}`, JSON.stringify(a));
@@ -121,26 +122,26 @@ try {
   const WANT = Object.fromEntries(PROV.rows.filter((r) => r.rclone !== false).map((r) => [r.id, r.id === 'onedrive' ? ['1h', '1m', '2', '20'] : r.id === 'drive' ? ['5m', '1m', null, null] : ['30s', null, null, null]]));
   const T = tableOf(A, PROV.rows);
   ok(JSON.stringify(T) === JSON.stringify(WANT) && Object.keys(WANT).length >= 6, `②b THE TABLE (${Object.keys(WANT).length} rclone rows): onedrive 1h · 1m · 2 · 20; drive 5m · 1m, no cap; every other row 30s, no poll, no cap — no other row moved`, JSON.stringify(T));
-  ok(JSON.stringify(PROV.byId.onedrive.rate) === '{"tps":2,"burst":20}' && PROV.rows.filter((r) => r.id !== 'onedrive').every((r) => r.rate === undefined), '②b ONE place: the onedrive row\'s `rate: {tps: 2, burst: 20}`; no other row declares one');
+  ok(JSON.stringify(PROV.byId.onedrive.rate) === '{"tps":2,"burst":20}' && verdictOfGuard(PROV.rows.filter((r) => r.id !== 'onedrive').every((r) => r.rate === undefined)), '②b ONE place: the onedrive row\'s `rate: {tps: 2, burst: 20}`; no other row declares one');
   // every road of a OneDrive mount carries both cells: the hub's MountManager._mountArgv → rcloneMountArgs (its cached-mount branch)
   // for the storage itself, a CHILD (the manager hands it its PARENT's row) and a read-only one
   const rateCells = (a) => [cell(a, '--tpslimit'), cell(a, '--tpslimit-burst'), cell(a, '--dir-cache-time'), cell(a, '--poll-interval')].join(' ');
   const roads = { od: argvOf(mgr, 'od'), odc: argvOf(mgr, 'odc'), odro: argvOf(mgr, 'odro') };
-  ok(Object.values(roads).every((a) => rateCells(a) === '2 20 1h 1m') && roads.odro.includes('--read-only') && !roads.od.includes('--read-only'),
+  ok(gateOf(Object.values(roads).every((a) => rateCells(a) === '2 20 1h 1m')) && gateOf(roads.odro.includes('--read-only')) && !roads.od.includes('--read-only'),
     '②b every road of a OneDrive mount carries the cap and the cache — the storage, its CHILD (parentId, no type: its parent\'s row) and a READ-ONLY one, each through MountManager._mountArgv → rcloneMountArgs', JSON.stringify(Object.fromEntries(Object.entries(roads).map(([k, a]) => [k, rateCells(a)]))));
-  ok(['gd', 'gdc', 's3p', 'rlo', 'ro'].every((id) => !argvOf(mgr, id).includes('--tpslimit')), '②b no cap on Google Drive, its child, s3, a raw rclone record or webdav');
+  ok(verdictOfGuard(['gd', 'gdc', 's3p', 'rlo', 'ro'].every((id) => !argvOf(mgr, id).includes('--tpslimit'))), '②b no cap on Google Drive, its child, s3, a raw rclone record or webdav');
   ok(A.rateOf({}) === null && A.rateOf({ rate: { tps: 0, burst: 20 } }).ok === false && A.rateOf({ rate: { tps: 2, burst: 1.5 } }).ok === false && A.rateArgs({ rate: { tps: -1, burst: 20 } }).length === 0 && A.rateArgs({ rate: { tps: 0.5, burst: 1 } }).join(' ') === '--tpslimit 0.5 --tpslimit-burst 1',
     '②b the judge: no cell ⇒ no cap; a tps ≤ 0 or a burst not a whole number ≥ 1 ⇒ refused and nothing written; a sound cell ⇒ its two flags');
 
   console.log('③ the s3 flag only on an s3 backend; a child builds from its parent\'s row');
   for (const id of ['od', 'gd', 'rlo', 'ro']) ok(!argvOf(mgr, id).includes(S3F), `③ ${id}: no s3 flag`);
-  ok(argvOf(mgr, 's3p').includes(S3F) && argvOf(mgr, 'rs3').includes(S3F), '③ s3 row + a raw rclone s3 record: the s3 flag');
+  ok(gateOf(argvOf(mgr, 's3p').includes(S3F)) && verdictOfGuard(argvOf(mgr, 'rs3').includes(S3F)), '③ s3 row + a raw rclone s3 record: the s3 flag');
   const nos3 = makeMgr(MountManager, 'nos3', [{ id: 's', name: 's', type: 's3' }], ['vfs-fast-fingerprint']);
   ok(!argvOf(nos3, 's').includes(S3F), '③ an rclone without the flag never gets it (hasFlag gates)');
   const gdc = argvOf(mgr, 'gdc');
   ok(!gdc.includes(S3F) && cell(gdc, '--dir-cache-time') === '5m' && cell(gdc, '--poll-interval') === '1m', '③ a drive CHILD (parentId, no type): no s3 flag, its parent\'s 5m / 1m (/mnt/gdrive_39ai_shared)', JSON.stringify(gdc));
-  ok(argvOf(mgr, 's3c').includes(S3F), '③ an s3 child keeps the s3 flag');
-  ok(argvOf(mgr, 'ro').includes('--read-only') && !argvOf(mgr, 'od').includes('--read-only'), '③ mode ro ⇒ --read-only, rw ⇒ none');
+  ok(verdictOfGuard(argvOf(mgr, 's3c').includes(S3F)), '③ an s3 child keeps the s3 flag');
+  ok(gateOf(argvOf(mgr, 'ro').includes('--read-only')) && !argvOf(mgr, 'od').includes('--read-only'), '③ mode ro ⇒ --read-only, rw ⇒ none');
 
   console.log('④ the rc socket');
   const run = path.join(D, 'run'); fs.mkdirSync(run, { mode: 0o700 });
@@ -149,9 +150,9 @@ try {
   const under = A.rcSocketPath({ id: 'od', dataDir: '/srv/data', xdgRuntimeDir: '/srv/data/run', uid: 1000, tmpBase: '/tmp' });
   ok(under.path === '/tmp/vs-mounts-1000/od.sock' && under.via === 'tmp', '④ a runtime dir under the data dir is skipped (the tmp rung)', JSON.stringify(under));
   const netfs = A.rcSocketPath({ id: 'od', dataDir: '/d', xdgRuntimeDir: '/run/user/1', uid: 1, network: () => true });
-  ok(netfs.path === null && /network filesystem/.test(netfs.why), '④ every rung on a network filesystem ⇒ no socket, refused by name', netfs.why);
+  ok(netfs.path === null && verdictOfGuard(/network filesystem/.test(netfs.why)), '④ every rung on a network filesystem ⇒ no socket, refused by name', netfs.why);
   const both = A.rcSocketPath({ id: 'od', dataDir: '/tmp', xdgRuntimeDir: '', uid: 1, tmpBase: '/tmp' });
-  ok(both.path === null && /under the data dir/.test(both.why), '④ nothing outside the data dir ⇒ no socket', both.why);
+  ok(both.path === null && verdictOfGuard(/under the data dir/.test(both.why)), '④ nothing outside the data dir ⇒ no socket', both.why);
   ok(A.rcSocketPath({ id: 'od', xdgRuntimeDir: '/' + 'x'.repeat(100), uid: 1 }).via === 'tmp' && A.rcSocketPath({ id: '../od' }).path === null, '④ the 107-byte sun_path bound skips a long rung; an id that is not a file name has no socket');
   for (const [name, o, want] of [['hasFlag', { rcSocket: '/r/x.sock' }, true], ['no rc-addr flag', { rcSocket: '/r/x.sock', hasFlag: () => false }, false], ['under dataDir', { rcSocket: '/d/x.sock', dataDir: '/d' }, false]]) {
     const a = A.rcloneMountArgs({ row: PROV.byId.onedrive, remote: 'VS:', mountpoint: '/m', cacheDir: '/c', hasFlag: (f) => RCLONE_1693.includes(f), ...o });
@@ -175,7 +176,7 @@ try {
   console.log('⑤ the twin: hub and device call the ONE builder');
   ok(JSON.stringify(DM.pullMountArgs('/m')) === JSON.stringify(['mount', 'vsdev:', '/m', '--read-only', '--dir-cache-time', '5s', '--vfs-cache-mode', 'minimal', '--timeout', '30s', '--contimeout', '10s', '--attr-timeout', '1s'])
     && JSON.stringify(DM.pullMountArgs('/m', '/c').slice(-2)) === '["--cache-dir","/c"]', '⑤ the device pull argv is today\'s, token for token (+ --cache-dir when given)');
-  ok(A.dirCacheOf(DM.PULL_ROW).ok && !DM.PULL_ROW.dirCache.poll && census([{ ...DM.PULL_ROW, rcloneType: 'webdav' }]).length === 0, '⑤ the pull row passes the census (webdav: no poll; 5 s = the held-file tick)');
+  ok(gateOf(A.dirCacheOf(DM.PULL_ROW).ok) && !DM.PULL_ROW.dirCache.poll && census([{ ...DM.PULL_ROW, rcloneType: 'webdav' }]).length === 0, '⑤ the pull row passes the census (webdav: no poll; 5 s = the held-file tick)');
   const CELLS = ['--dir-cache-time', '--poll-interval', '--rc-addr'];
   const drift = [...PROV.rows.filter((r) => r.rclone !== false), DM.PULL_ROW].filter((r) => {
     const o = { remote: 'VS:', mountpoint: '/m', cacheDir: '/c', hasFlag: () => true, rcSocket: '/r/s.sock' };
@@ -187,20 +188,20 @@ try {
   const codeOf = (f) => fs.readFileSync(path.join(REPO, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
   const strays = ['src/mounts.js', 'src/device-mount.js'].flatMap((f) => FLAGS.filter((fl) => codeOf(f).includes(`'${fl}'`)).map((fl) => `${f} ${fl}`));
   ok(strays.length === 0, '⑤ no mount flag literal in src/mounts.js or src/device-mount.js — only src/mount-argv.js writes them', strays.join(', '));
-  ok(FLAGS.filter((fl) => fl !== '--attr-timeout').every((fl) => codeOf('src/mount-argv.js').includes(`'${fl}'`)), '⑤ (census scope: the builder holds every one of them)');
+  ok(verdictOfGuard(FLAGS.filter((fl) => fl !== '--attr-timeout').every((fl) => codeOf('src/mount-argv.js').includes(`'${fl}'`))), '⑤ (census scope: the builder holds every one of them)');
 
   console.log('⑥ the log survives a remount');
   const logOf = (g, id) => fs.readFileSync(path.join(g._logDir, id + '.log'), 'utf8');
   const say = (g, id, line) => { const fd = g._openMountLog(id); fs.writeSync(fd, line + '\n'); fs.closeSync(fd); };
   say(mgr, 'od', 'CRITICAL: daemon 1 last words'); say(mgr, 'od', 'NOTICE: daemon 2 up');
-  ok(/daemon 1 last words[\s\S]*daemon 2 up/.test(logOf(mgr, 'od')), '⑥ the previous daemon\'s last line is still in the log after a remount');
+  ok(verdictOfGuard(/daemon 1 last words[\s\S]*daemon 2 up/.test(logOf(mgr, 'od'))), '⑥ the previous daemon\'s last line is still in the log after a remount');
   ok(mgr.tailMountLog('od', 2, { current: true }).join('|') === 'NOTICE: daemon 2 up', '⑥ tail {current}: the newest daemon\'s lines only (the start verdict reads this)', mgr.tailMountLog('od', 2, { current: true }).join('|'));
-  ok(mgr.tailMountLog('od', 3).some((l) => l.includes('daemon 1 last words')) && mgr.tailMountLog('od', 3).some((l) => l.startsWith(MountManager.LOG_MARK)), '⑥ tail: the dead daemon\'s last words + the spawn marker');
+  ok(gateOf(mgr.tailMountLog('od', 3).some((l) => l.includes('daemon 1 last words'))) && verdictOfGuard(mgr.tailMountLog('od', 3).some((l) => l.startsWith(MountManager.LOG_MARK))), '⑥ tail: the dead daemon\'s last words + the spawn marker');
   fs.appendFileSync(path.join(mgr._logDir, 'od.log'), ('x'.repeat(99) + '\n').repeat(11000));
   const t0 = mgr.tailMountLog('od', 4);
-  ok(t0.length === 4 && t0.every((l) => l === 'x'.repeat(99)), '⑥ the tail is a bounded read of a 1 MB log');
+  ok(t0.length === 4 && verdictOfGuard(t0.every((l) => l === 'x'.repeat(99))), '⑥ the tail is a bounded read of a 1 MB log');
   say(mgr, 'od', 'NOTICE: daemon 3 up');
-  ok(fs.statSync(path.join(mgr._logDir, 'od.log.1')).size > A.LOG_ROTATE_BYTES && /daemon 1 last words/.test(fs.readFileSync(path.join(mgr._logDir, 'od.log.1'), 'utf8')) && logOf(mgr, 'od').split('\n').length === 3, '⑥ past 1 MB the log rotates to <id>.log.1 before the spawn (nothing of it lost)');
+  ok(fs.statSync(path.join(mgr._logDir, 'od.log.1')).size > A.LOG_ROTATE_BYTES && gateOf(/daemon 1 last words/.test(fs.readFileSync(path.join(mgr._logDir, 'od.log.1'), 'utf8'))) && logOf(mgr, 'od').split('\n').length === 3, '⑥ past 1 MB the log rotates to <id>.log.1 before the spawn (nothing of it lost)');
   ok(mgr.tailMountLog('nope', 5).length === 0, '⑥ no log ⇒ []');
 
   console.log('⑦ _rcStats over a fake rclone');
@@ -210,7 +211,7 @@ try {
   mgr.rcloneBin = () => FAKE;
   process.env.XDG_RUNTIME_DIR = run;
   try {
-    ok(/no rc socket/.test((await mgr._rcStats(mgr._get('od'))).error || ''), '⑦ no socket ⇒ {error}, no child');
+    ok(verdictOfGuard(/no rc socket/.test((await mgr._rcStats(mgr._get('od'))).error || '')), '⑦ no socket ⇒ {error}, no child');
     const sp = mgr._rcSocketPick(mgr._get('od')).path;
     const srv = net.createServer(); await new Promise((r) => srv.listen(sp, r));
     try {
@@ -220,7 +221,7 @@ try {
       const t1 = Date.now(), h = await mgr._rcStats(mgr._get('od'), 300);
       // the bound's own word (lane wall-clock-ratchet-down: `< 2500 ms` judged the machine): the 300 ms kill answered —
       // the fake left to run would print its stats after 5 s, no error; the ms are information
-      ok(/no answer in 300 ms/.test(h.error || '') && !h.stats, '⑦ a daemon that does not answer ⇒ {error} from the bound\'s own kill', `${h.error} ${Date.now() - t1} ms`);
+      ok(gateOf(/no answer in 300 ms/.test(h.error || '')) && !h.stats, '⑦ a daemon that does not answer ⇒ {error} from the bound\'s own kill', `${h.error} ${Date.now() - t1} ms`);
       fs.rmSync(path.join(D, 'hang'), { force: true });
     } finally { srv.close(); }
   } finally { if (env0 === undefined) delete process.env.XDG_RUNTIME_DIR; else process.env.XDG_RUNTIME_DIR = env0; }
@@ -237,11 +238,11 @@ try {
   const RATE_CALL = '...dirCacheArgs(row), ...rateArgs(row),';
   const capAll = require(MC.write('src/mount-argv.js', editAnchor(argvSrc, RATE_CALL, "...dirCacheArgs(row), '--tpslimit', '2', '--tpslimit-burst', '20',", 'src/mount-argv.js'), 'capall'));
   const Tall = tableOf(capAll, PROV.rows);
-  ok(JSON.stringify(Tall) !== JSON.stringify(WANT) && Tall.drive && Tall.drive[2] === '2', '⑧ NEGATIVE CONTROL: the cap written on every row (a copy of the builder) ⇒ the pinned table is red (drive gets 2 · 20)', JSON.stringify(Tall.drive));
+  ok(JSON.stringify(Tall) !== JSON.stringify(WANT) && gateOf(Tall.drive) && Tall.drive[2] === '2', '⑧ NEGATIVE CONTROL: the cap written on every row (a copy of the builder) ⇒ the pinned table is red (drive gets 2 · 20)', JSON.stringify(Tall.drive));
   const RATE_CELL = '  rate: { tps: 2, burst: 20 },\n';
   const noCap = require(MC.write('src/mount-providers/onedrive.js', editAnchor(odSrc, RATE_CELL, '', 'src/mount-providers/onedrive.js'), 'nocap'));
   const Tno = tableOf(A, [noCap]);
-  ok(Tno.onedrive && Tno.onedrive[2] === null && JSON.stringify(Tno.onedrive) !== JSON.stringify(WANT.onedrive), '⑧ NEGATIVE CONTROL: the onedrive row without its cap (a copy) ⇒ its argv lacks --tpslimit — the table is red', JSON.stringify(Tno.onedrive));
+  ok(gateOf(Tno.onedrive) && Tno.onedrive[2] === null && JSON.stringify(Tno.onedrive) !== JSON.stringify(WANT.onedrive), '⑧ NEGATIVE CONTROL: the onedrive row without its cap (a copy) ⇒ its argv lacks --tpslimit — the table is red', JSON.stringify(Tno.onedrive));
   const mSrc = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
   const EFF = 'const conn = this._connOf(m), row = rowFor(this, m);';
   const OPEN = "const fd = fs.openSync(f, 'a');";
@@ -249,7 +250,7 @@ try {
   const childMut = makeMgr(require(MC.write('src/mounts.js', editAnchor(mSrc, EFF, 'const conn = this._connOf(m), row = rowOf(m);', "src/mounts.js"), 'child')).MountManager, 'mutc',
     [{ id: 'gd', name: 'gd', type: 'drive' }, { id: 'gdc', name: 'gdc', parentId: 'gd' }]);
   const gm = argvOf(childMut, 'gdc');
-  ok(gm.includes(S3F) && cell(gm, '--dir-cache-time') === '30s', '⑧ NEGATIVE CONTROL: a child built from rowOf(child) gets the s3 flag and the s3 row\'s 30 s (red)', JSON.stringify(gm));
+  ok(gateOf(gm.includes(S3F)) && cell(gm, '--dir-cache-time') === '30s', '⑧ NEGATIVE CONTROL: a child built from rowOf(child) gets the s3 flag and the s3 row\'s 30 s (red)', JSON.stringify(gm));
   const logMut = makeMgr(require(MC.write('src/mounts.js', editAnchor(mSrc, OPEN, "const fd = fs.openSync(f, 'w');", "src/mounts.js"), 'w')).MountManager, 'mutw', []);
   say(logMut, 'L', 'daemon 1 last words'); say(logMut, 'L', 'daemon 2 up');
   ok(!/daemon 1 last words/.test(logOf(logMut, 'L')), '⑧ NEGATIVE CONTROL: the log opened \'w\' again ⇒ the dead daemon\'s last words are gone (red)');
@@ -270,9 +271,9 @@ try {
   ok(JSON.stringify(hostArgs({ via: 'nfs', hostOs: 'macos', folderName: "Bob's notes/ü", readOnly: true })) === JSON.stringify(['nfsmount', 'vsdav:', '/m', '--daemon', '--log-file', '/L', '--log-level', 'NOTICE',
     '--volname', 'VibeSpace Bobs notes', '--vfs-cache-mode', 'off', '--read-only', '--dir-cache-time', '10s', '--timeout', '30s', '--contimeout', '10s']), '⑩ macOS ro over the nfs rung: nfsmount, the folder-named volume (only [\\w .-] kept), cache off + --read-only', JSON.stringify(hostArgs({ via: 'nfs', hostOs: 'macos', folderName: "Bob's notes/ü", readOnly: true })));
   const throws = (f) => { try { f(); return ''; } catch (e) { return String(e.message); } };
-  ok(/no "sshfs" rung/.test(throws(() => hostArgs({ via: 'sshfs' }))) && /onedrive row has no "nfs" rung/.test(throws(() => A.rcloneMountArgs({ row: PROV.byId.onedrive, remote: 'VS:', mountpoint: '/m', cacheDir: '/c', via: 'nfs' }))),
+  ok(gateOf(/no "sshfs" rung/.test(throws(() => hostArgs({ via: 'sshfs' })))) && verdictOfGuard(/onedrive row has no "nfs" rung/.test(throws(() => A.rcloneMountArgs({ row: PROV.byId.onedrive, remote: 'VS:', mountpoint: '/m', cacheDir: '/c', via: 'nfs' })))),
     '⑩ a rung a row does not declare is refused by name (the hub rows: FUSE mount only)');
-  ok(/needs its log file/.test(throws(() => hostArgs({ logFile: null }))), '⑩ a --daemon row without its log file is refused (--daemon detaches stderr: the reason would be lost, inc-mtl78uhs)');
+  ok(verdictOfGuard(/needs its log file/.test(throws(() => hostArgs({ logFile: null })))), '⑩ a --daemon row without its log file is refused (--daemon detaches stderr: the reason would be lost, inc-mtl78uhs)');
   ok(census([{ ...H, rcloneType: 'webdav' }]).length === 0 && JSON.stringify(H.dirCache) === '{"ttl":"10s"}', '⑩ the row passes the dirCache census (webdav: a ttl, no poll)');
   const WORDS = ['plain', 'two words', "Bob's", "''", '$HOME', '`id`', '"dq"', 'back\\slash', '', '*', '-n', 'a\nb', 'ü 名'];
   const splitBySh = (line) => execFileSync('sh', ['-c', `printf '%s\\0' ${line}`], { env: { PATH: '/usr/bin:/bin' } }).toString().split('\0').slice(0, -1);
@@ -325,12 +326,12 @@ try {
     const p = await pushOnce(c), tag = `${c.osKind} ${c.mode} ${p.sub} "${c.folder}"`;
     const nw = p.lines[0] || '', a = runSeen(p.old), b = runSeen(nw, p.inputs[0]);
     ok(p.lines.length === 1 && p.r.method === (c.nfs ? 'rclone-nfs' : 'rclone-webdav'), `⑪ ${tag}: one sh line, rung ${p.r.method}`, JSON.stringify(p.lines));
-    ok(nw.startsWith(`${READ_IN} ${ENV_IN} ${SETSID} '${RCLONE}' '${p.sub}' 'vsdav:' `) && nw.endsWith(` </dev/null >/dev/null 2>>'${p.logf}'`) && p.old.startsWith(`${ENV} ${SETSID} `),
+    ok(gateOf(nw.startsWith(`${READ_IN} ${ENV_IN} ${SETSID} '${RCLONE}' '${p.sub}' 'vsdav:' `)) && gateOf(nw.endsWith(` </dev/null >/dev/null 2>>'${p.logf}'`)) && verdictOfGuard(p.old.startsWith(`${ENV} ${SETSID} `)),
       `⑪ ${tag}: the caller composes only the pass's read + env + the setsid prefix + shellWords + the fd redirect`, nw);
     ok(!nw.includes('vsmt_TOKEN') && p.inputs[0] === 'vsmt_TOKEN\n', `⑪ ${tag}: B-1754 the line holds no pass — it rides the run's input`, JSON.stringify(p.inputs));
-    ok(a.code === 0 && b.code === 0 && JSON.stringify(a.argv) === JSON.stringify(b.argv) && JSON.stringify(a.env) === JSON.stringify(b.env) && a.argv.includes(p.mp),
+    ok(a.code === 0 && b.code === 0 && JSON.stringify(a.argv) === JSON.stringify(b.argv) && JSON.stringify(a.env) === JSON.stringify(b.env) && verdictOfGuard(a.argv.includes(p.mp)),
       `⑪ ${tag}: sh hands rclone the SAME words in the SAME order + the same env (${(b.argv || []).length} words)`, `old ${JSON.stringify(a.argv)} ${a.why || ''} new ${JSON.stringify(b.argv)} ${b.why || ''}`);
-    ok(c.osKind === 'macos' ? (b.argv || []).join(' ').includes(`--volname VibeSpace ${c.folder.replace(/[^\w .-]/g, '')} `) : !(b.argv || []).includes('--volname'), `⑪ ${tag}: ${c.osKind === 'macos' ? 'the folder-named volume' : 'no --volname'}`);
+    ok(c.osKind === 'macos' ? verdictOfGuard((b.argv || []).join(' ').includes(`--volname VibeSpace ${c.folder.replace(/[^\w .-]/g, '')} `)) : !(b.argv || []).includes('--volname'), `⑪ ${tag}: ${c.osKind === 'macos' ? 'the folder-named volume' : 'no --volname'}`);
   }
   const q = await pushOnce({ osKind: 'linux', mode: 'rw', folder: "Bob's notes" });
   const qa = runSeen(q.old), qb = runSeen(q.lines[0] || '', q.inputs[0]);
@@ -383,21 +384,21 @@ try {
   const files = all.filter((f) => CAN_HIT.test(f.src));
   const real = judge(all), agentd = scope.filter((f) => f.startsWith('src/agentd/')).length;
   ok(real.red.length === 0, `⑫ twin-sets = 0: ${scope.length} src/ modules walked (${agentd} under src/agentd), ${files.length} spell rclone or a mount flag, ${real.tokens} string tokens judged — no mount argv outside the builder`, real.red.join('; '));
-  ok(agentd > 0 && files.some((f) => f.rel.startsWith('src/agentd/')) && real.excused >= 1 && files.some((f) => f.rel === 'src/machine-mounts.js'), '⑫ (the scope is derived and live: the daemon\'s modules walked + judged, xpra\'s --daemon=no seen and excused, machine-mounts.js judged)', `${agentd} agentd, ${real.excused} excused`);
+  ok(agentd > 0 && gateOf(files.some((f) => f.rel.startsWith('src/agentd/'))) && real.excused >= 1 && verdictOfGuard(files.some((f) => f.rel === 'src/machine-mounts.js')), '⑫ (the scope is derived and live: the daemon\'s modules walked + judged, xpra\'s --daemon=no seen and excused, machine-mounts.js judged)', `${agentd} agentd, ${real.excused} excused`);
   const plant = (rel, extra) => { if (!scope.includes(rel)) throw new Error(`control target ${rel} is not in the scope`); return judge(all.map((f) => (f.rel === rel ? { rel, src: f.src + '\n' + extra + '\n' } : f))).red; };
   // the base's own line (ff33cdf1e machine-mounts.js:353), planted back VERBATIM
   const BASE_353 = "const rcloneCmd = (sub) => `${env} $(command -v setsid >/dev/null 2>&1 && echo setsid) \"${rclone}\" ${sub} vsdav: '${mp}' --daemon --log-file '${logf}' --log-level NOTICE ${volname} --vfs-cache-mode ${mode === 'rw' ? 'writes' : 'off'} ${roFlag} --dir-cache-time 10s --timeout 30s --contimeout 10s </dev/null >/dev/null 2>>'${logf}'`;";
   const c1 = plant('src/machine-mounts.js', BASE_353);
-  ok(c1.length === 3 && c1.every((x) => x.startsWith('src/machine-mounts.js:')), '⑫ CONTROL: the base\'s hand-built line planted back ⇒ red (its --daemon, --vfs-cache-mode, --dir-cache-time cells)', c1.join('; '));
+  ok(c1.length === 3 && verdictOfGuard(c1.every((x) => x.startsWith('src/machine-mounts.js:'))), '⑫ CONTROL: the base\'s hand-built line planted back ⇒ red (its --daemon, --vfs-cache-mode, --dir-cache-time cells)', c1.join('; '));
   const c2 = plant('src/mounts.js', "execFile(this.rcloneBin(), ['mount', remote, mp, '--read-only']);");
-  ok(c2.length === 1 && /"mount" subcommand cell/.test(c2[0]), '⑫ CONTROL: a hand-built argv array (the subcommand cell beside rclone, no mount flag) ⇒ red', c2.join('; '));
+  ok(c2.length === 1 && verdictOfGuard(/"mount" subcommand cell/.test(c2[0])), '⑫ CONTROL: a hand-built argv array (the subcommand cell beside rclone, no mount flag) ⇒ red', c2.join('; '));
   ok(!files.some((f) => f.rel === 'src/agentd/mux.js'), '⑫ (control target: src/agentd/mux.js spells neither rclone nor a mount flag today — the prefilter skips it)');
   const c3 = plant('src/agentd/mux.js', 'const line = `rclone mount vsdav: ${mp}`;');
-  ok(c3.length === 1 && /^src\/agentd\/mux\.js:\d+ shell/.test(c3[0]), '⑫ CONTROL: a literal `rclone mount` shell line planted in a daemon module the prefilter skipped ⇒ red (the filter reads the planted text)', c3.join('; '));
+  ok(c3.length === 1 && verdictOfGuard(/^src\/agentd\/mux\.js:\d+ shell/.test(c3[0])), '⑫ CONTROL: a literal `rclone mount` shell line planted in a daemon module the prefilter skipped ⇒ red (the filter reads the planted text)', c3.join('; '));
   const c4 = plant('src/lib/sidebar-mounts.js', "tr('Then: rclone mount {name}: /mnt/x');");
-  ok(c4.length === 1 && /prose row .*6 sites, declared 5/.test(c4[0]), '⑫ CONTROL: a sixth copy of the declared prose ⇒ red (the row counts its sites)', c4.join('; '));
+  ok(c4.length === 1 && verdictOfGuard(/prose row .*6 sites, declared 5/.test(c4[0])), '⑫ CONTROL: a sixth copy of the declared prose ⇒ red (the row counts its sites)', c4.join('; '));
   const c5 = plant('src/desktop-display.js', "spawn(rcloneBin, [mountWord, remote, mp, '--daemon']);");
-  ok(c5.length === 1 && /mount flag "--daemon"/.test(c5[0]), '⑫ CONTROL: a bare rclone --daemon beside the excused xpra --daemon=no ⇒ red', c5.join('; '));
+  ok(c5.length === 1 && verdictOfGuard(/mount flag "--daemon"/.test(c5[0])), '⑫ CONTROL: a bare rclone --daemon beside the excused xpra --daemon=no ⇒ red', c5.join('; '));
 
   console.log('⑬ B-1754: the push mount\'s share pass rides the run\'s INPUT — in no argument list of any process (the hub\'s ssh client, the machine\'s sh, rclone), received by rclone / mount_webdav');
   {
@@ -467,12 +468,12 @@ try {
       ok(!mx.err && mx.r.method === 'mount_webdav' && JSON.stringify(mx.holding) === '["mount_webdav"]' && mx.webdav.length === 1 && mx.webdav[0] === URL13 && mx.rclone.length === 1 && mx.rclone[0] === PASS && mx.inputs.length === 2,
         `⑬ ${road}, macOS (nfs refused ⇒ mount_webdav): the pass in mount_webdav's own words alone (its URL, put together on the machine — the named row), received there and by the refused rclone; never the hub's words`, JSON.stringify({ err: mx.err && mx.err.message, method: mx.r && mx.r.method, holding: mx.holding, webdav: mx.webdav.length, inputs: mx.inputs.length }));
       echo13 = true; const ef = await push13(MachineMounts, hosts, 'macos', 'mac13e'); echo13 = false;
-      ok(!!ef.err && /mount_webdav failed: mount_webdav: cannot reach https:\/\/vibespace:…@hub\.example\.test\/dav/.test(String(ef.err.message)) && !String(ef.err.message).includes(PASS),
+      ok(!!ef.err && gateOf(/mount_webdav failed: mount_webdav: cannot reach https:\/\/vibespace:…@hub\.example\.test\/dav/.test(String(ef.err.message))) && !String(ef.err.message).includes(PASS),
         `⑬ ${road}, macOS: every rung failed and mount_webdav echoed its URL — the failure's words carry the URL with the pass cut out (S3)`, String(ef.err && ef.err.message).slice(0, 300));
     }
     // WINDOWS: the device road hands the pass in cmd's env (net use's own words take it on the machine — the named row)
     const wx = await push13(MachineMounts, devHosts, 'windows', 'win13');
-    ok(!wx.err && wx.r.method === 'net-use' && wx.holding.length === 0 && wx.envPass.length === 1 && wx.envPass[0].includes(' /user:vibespace %VS_PASS% ') && wx.inputs.length === 0,
+    ok(!wx.err && wx.r.method === 'net-use' && wx.holding.length === 0 && wx.envPass.length === 1 && gateOf(wx.envPass[0].includes(' /user:vibespace %VS_PASS% ')) && wx.inputs.length === 0,
       '⑬ the device road, Windows: the pass in NO word the hub hands — cmd is handed it in its env (VS_PASS) and puts it into net use\'s words (%VS_PASS%)', JSON.stringify({ err: wx.err && wx.err.message, holding: wx.holding, envPass: wx.envPass }));
     revoked13 = 0;
     const ws = await push13(MachineMounts, sshHosts, 'windows', 'win13s');
@@ -500,9 +501,9 @@ try {
     for (const [road, hosts] of [['the ssh road', sshHosts], ['the device road', devHosts]]) {
       const lr = await push13(MMrel, hosts, null, 'lin13r'), mr = await push13(MMrel, hosts, 'macos', 'mac13r'), wr = await push13(MMrel, hosts, 'windows', 'win13r');
       echo13 = true; const er = await push13(MMrel, hosts, 'macos', 'mac13re'); echo13 = false;
-      ok(!!er.err && String(er.err.message).includes(PASS), `⑬ RED ${road}: the release's failure words planted back ⇒ mount_webdav's echo carries the pass into the push's error`, String(er.err && er.err.message).slice(0, 120).split(PASS).join('<PASS>'));
+      ok(!!er.err && verdictOfGuard(String(er.err.message).includes(PASS)), `⑬ RED ${road}: the release's failure words planted back ⇒ mount_webdav's echo carries the pass into the push's error`, String(er.err && er.err.message).slice(0, 120).split(PASS).join('<PASS>'));
       const at = road === 'the ssh road' ? 'ssh' : 'device:sh', atW = road === 'the ssh road' ? 'ssh' : 'device:mount_webdav', atN = road === 'the ssh road' ? 'ssh' : 'device:cmd';
-      ok(!lr.err && lr.holding.includes(at) && !mr.err && mr.holding.includes(atW) && wr.holding.includes(atN) && lr.inputs.length === 0 && wr.envPass.length === 0,
+      ok(!lr.err && gateOf(lr.holding.includes(at)) && !mr.err && gateOf(mr.holding.includes(atW)) && gateOf(wr.holding.includes(atN)) && lr.inputs.length === 0 && wr.envPass.length === 0,
         `⑬ RED ${road}: the release's lines planted back ⇒ the pass rides the hub's own words (${at} for rclone, ${atW} for mount_webdav, ${atN} for net use), no input or env carries it`, JSON.stringify({ lin: lr.holding, mac: mr.holding, win: wr.holding, err: (lr.err || mr.err || {}).message }));
     }
 
@@ -550,7 +551,7 @@ try {
     ok(g13.code === 'hub_act_denied' && !g13.unconfirmed && g13.revoked === 1, '⑬b a refusal before the send (the ask\'s gate answered «never»): said as itself, nothing kept — the pass revoked, no «may be mapped» row', JSON.stringify(g13));
     const MMg = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "          if (MachineMounts.mayHaveRun(e)) throw silent(true);\n          throw e;\n", "          throw silent(true);\n", 'src/machine-mounts.js'), 'b1754-asked').MachineMounts;
     const g13r = await gate13(MMg);
-    ok(g13r.unconfirmed && g13r.revoked === 0, '⑬b RED: «asked» once the link answered (any failure after it) ⇒ the gate\'s refusal leaves a live pass and a false «may be mapped» row', JSON.stringify(g13r));
+    ok(gateOf(g13r.unconfirmed) && g13r.revoked === 0, '⑬b RED: «asked» once the link answered (any failure after it) ⇒ the gate\'s refusal leaves a live pass and a false «may be mapped» row', JSON.stringify(g13r));
     // reds for the paired machine's words and for the kept pass
     const MMpair = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "    if (!(hw && (hw.transport === 'dial' || hw.deviceId))) return MW.refusal('push_windows_needs_device');\n", "    return MW.refusal('push_windows_needs_device');\n", 'src/machine-mounts.js'), 'b1754-paired').MachineMounts;
     const psr = await push13(MMpair, pairedSilent, 'windows', 'win13pr');
@@ -588,7 +589,7 @@ try {
     const pageUses = fs.readFileSync(path.join(REPO, 'src/lib/mounts-dialog.js'), 'utf8').includes('if (answerFailed(res, d)) {');
     const MMerr = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "...(pushSaid ? { unconfirmed: true, said: { code: pushSaid.code, params: pushSaid.params } } : method === 'net-use' && !drive ? { said: { code: 'push_drive_unknown', params: {} } } : {}) };", "...(pushSaid ? { unconfirmed: true, errorCode: pushSaid.code, errorParams: pushSaid.params, error: MW.wordsFor(pushSaid.code, pushSaid.params) } : {}) };", 'src/machine-mounts.js'), 'b1754-errbody').MachineMounts;   // stale-pins: kept — the cure's own first form, planted back as the red
     const de = await push13(MMerr, dropHosts, 'windows', 'win13e');
-    ok(pageUses && !!dd.r && dd.r.unconfirmed === true && !('error' in dd.r) && verdictOf(dd.r) === false && !!de.r && verdictOf(de.r) === true,
+    ok(gateOf(pageUses) && !!dd.r && dd.r.unconfirmed === true && !('error' in dd.r) && verdictOf(dd.r) === false && !!de.r && verdictOf(de.r) === true,
       '⑬b r5954 THE MUST: an unconfirmed mount\'s answer names no failure — the page\'s own verdict (mounts-dialog api → answerFailed) reads it as the success it is: the dialog closes, the state is said, no second Mount — RED: the answer carrying `error` reads as a failure', JSON.stringify({ pageUses, real: verdictOf(dd.r), red: de.r ? verdictOf(de.r) : null }));
     // (a) the unconfirmed mark is ON THE RECORD: a restart reads it, the card draws it (never «on machine»)
     const restart13 = (MMx, mm0) => new MMx({ dataDir: mm0.dataDir, hosts: dropHosts, mountTokens: { mint: () => ({}), revoke: () => {} } });
@@ -603,7 +604,7 @@ try {
     const dm2 = await push13(MMmem, dropHosts, 'windows', 'win13a');
     const beforeR = dm2.r ? dm2.mm.list().find((x) => x.id === dm2.r.id) || null : null;
     const afterR = dm2.r ? restart13(MMmem, dm2.mm).list().find((x) => x.id === dm2.r.id) || null : null;
-    ok(!!after && after.unconfirmed === true && !!after.said && after.said.code === 'push_unconfirmed' && PV.pushRowState(after) === 'unconfirmed' && PV.pushRowState(after, { down: true }) === 'unconfirmed' && drawn
+    ok(!!after && after.unconfirmed === true && !!after.said && after.said.code === 'push_unconfirmed' && PV.pushRowState(after) === 'unconfirmed' && PV.pushRowState(after, { down: true }) === 'unconfirmed' && gateOf(drawn)
       && !!beforeR && !!beforeR.said && beforeR.said.code === 'push_unconfirmed' && !!afterR && PV.pushRowState(afterR) === 'up',
       '⑬b r5954 (a): the unconfirmed mark is on the RECORD — after a restart the row is still «asked, not confirmed» (online or not: its badge never «on machine») — RED: the mark kept in memory says it until the restart, then reads «up»', JSON.stringify({ after: after && [after.unconfirmed, after.said], state: after && [PV.pushRowState(after), PV.pushRowState(after, { down: true })], drawn, red: [beforeR && beforeR.said && beforeR.said.code, afterR && PV.pushRowState(afterR)] }));
     // (b) «it left and no answer came» by CODE on both shapes: the client's timeout now has its own
@@ -613,7 +614,7 @@ try {
     revoked13 = 0; const tt = await push13(MachineMounts, toHosts, 'windows', 'win13t'); const ttRev = revoked13;
     const MMto = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "  static mayHaveRun(e) { return !!e && !e.stage && (e.code === 'link_lost' || e.code === 'request-timeout'); }", "  static mayHaveRun(e) { return !!e && !e.stage && e.code === 'link_lost'; }", 'src/machine-mounts.js'), 'b1754-timeout').MachineMounts;
     revoked13 = 0; const ttr = await push13(MMto, toHosts, 'windows', 'win13tr');
-    ok(clientCoded && !tt.err && tt.r.unconfirmed === true && ttRev === 0 && !!ttr.err && revoked13 === 1,
+    ok(gateOf(clientCoded) && !tt.err && tt.r.unconfirmed === true && ttRev === 0 && !!ttr.err && revoked13 === 1,
       '⑬b r5954 (b): a request whose answer timed out (the client\'s own code, request-timeout) keeps the pass and says the state — RED: a timeout read as a refusal revokes the pass under a drive that may be mapped', JSON.stringify({ clientCoded, unconfirmed: tt.r && tt.r.unconfirmed, kept: ttRev === 0, red: ttr.err && ttr.err.code }));
     // (c) the device road carries «timed out»: a name read the device killed at its cap is «no answer», never Windows
     const capDevice = { runCmd: async (cmd, args, o = {}) => (cmd === 'uname' ? { code: 1, stdout: '', stderr: '', timedOut: true, signal: 'SIGTERM' } : device.runCmd(cmd, args, o)) };
@@ -642,7 +643,7 @@ try {
     let lateRE = null;
     if (lateR.r) { lateR.mm._davBase = async () => { throw MWX.refusal('no_dav_path'); }; await quiet(async () => { try { await lateR.mm.remount(lateR.r.id); } catch (x) { lateRE = x; } }); }
     const zhLate = lateE ? MWX.wordsFor(lateE.code, lateE.params || {}, { t: (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? p[k] : m)), lang: 'zh' }) : '';
-    ok(!!lateE && lateE.code === 'push_remount_lost' && /no path for the remote to reach this instance/.test(String(lateE.params && lateE.params.detail)) && /its row is gone/.test(String(lateE.message)) && lateE.params.detailCode === 'no_dav_path'
+    ok(!!lateE && lateE.code === 'push_remount_lost' && gateOf(/no path for the remote to reach this instance/.test(String(lateE.params && lateE.params.detail))) && gateOf(/its row is gone/.test(String(lateE.message))) && lateE.params.detailCode === 'no_dav_path'
       && !!lateRE && lateRE.code === 'no_dav_path',
       '⑬b r5954 (d): a failure only AFTER the undo (the address read) names the loss — push_remount_lost, its own cause inside, worded by its code in the reader\'s language — RED: the follow\'s three-code wrap lets that failure pass as itself, the loss unsaid', JSON.stringify({ code: lateE && lateE.code, cause: lateE && lateE.params && lateE.params.detailCode, red: lateRE && lateRE.code, zh: String(zhLate).slice(0, 60) }));
     // (e) a REFUSED undo stops the re-mount: never two rows, two passes
@@ -705,9 +706,9 @@ try {
     const woU = woNow && wo.r ? await unmount13(woNow, wo.r.id) : null;
     const wo2 = await push13(MMold, devHosts, 'windows', 'win13o2'), woRU = wo2.r ? await unmount13(wo2.mm, wo2.r.id) : null;
     const sbDf = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');
-    ok(!!woRow && /^\//.test(String(woRow.mountpoint)) && !!woRow.said && woRow.said.code === 'push_drive_unknown' && !!woU && woU.side === 'drive-unknown' && woU.del.length === 0
-      && sbDf.includes("r && r.machineSide === 'drive-unknown' ? tr('") && sbDf.includes("? '(' + tr('a drive whose letter is not known here') + ')' : m.mountpoint")
-      && !!woRU && !woRU.side && woRU.del.length === 1 && /net use \/.+ \/delete/.test(woRU.del[0]),
+    ok(!!woRow && gateOf(/^\//.test(String(woRow.mountpoint))) && !!woRow.said && woRow.said.code === 'push_drive_unknown' && !!woU && woU.side === 'drive-unknown' && woU.del.length === 0
+      && gateOf(sbDf.includes("r && r.machineSide === 'drive-unknown' ? tr('")) && gateOf(sbDf.includes("? '(' + tr('a drive whose letter is not known here') + ')' : m.mountpoint"))
+      && !!woRU && !woRU.side && woRU.del.length === 1 && verdictOfGuard(/net use \/.+ \/delete/.test(woRU.del[0])),
       '⑬c a release-made Windows record (its mount point a posix path) read by this hub: the row says the letter is unknown, the card never shows that path, Unmount runs nothing there and says the drive stays — RED: the release\'s Unmount runs net use <a path> /delete, removes nothing and says «Unmounted»', JSON.stringify({ row: woRow && [woRow.mountpoint, woRow.said], unmount: woU, red: woRU }));
 
     // its read's S1: the letter is another mapping's now (dropped at a logoff, taken again) — left alone, said; RED: the release deletes it
@@ -834,8 +835,8 @@ try {
     const er13 = fs.readFileSync(path.join(REPO, 'src/server/exit-routes.js'), 'utf8'), dp13 = fs.readFileSync(path.join(REPO, 'src/server/dial-pairing.js'), 'utf8');
     ok(!!tRU && tRU.side === 'drive-port' && tRU.drive === 'Z:' && tRU.asked === 1 && tRU.del.length === 0 && !!tR2U && JSON.stringify(tR2U.del) === D1
       && JSON.stringify(ups) === JSON.stringify([{ side: 'drive-port', drive: 'Z:' }]) && JSON.stringify(ups2) === '[]'
-      && dp13.includes('  return { machineSides };\n}\n') && er13.includes('  return machineSides;\n}\n') && er13.includes('res.json({ success: true, ...(machineSides && machineSides.length ? { machineSides } : {}) });')
-      && fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8').includes('const fates = ((gone && gone.machineSides) || []).map((x) => driveFateText(x.side, x.drive, tr)).filter(Boolean);'),
+      && gateOf(dp13.includes('  return { machineSides };\n}\n')) && gateOf(er13.includes('  return machineSides;\n}\n')) && gateOf(er13.includes('res.json({ success: true, ...(machineSides && machineSides.length ? { machineSides } : {}) });'))
+      && verdictOfGuard(fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8').includes('const fates = ((gone && gone.machineSides) || []).map((x) => driveFateText(x.side, x.drive, tr)).filter(Boolean);')),
       '⑬c its fresh read (S2, S3): after a hub restart this mount\'s tunnel port is not held — the letter naming its address is left and said (drive-port), never removed; the Unpair answers each mount\'s machine side (machineSides) and its toast words each — REDs: without the port check the drive is removed; the release\'s Unpair throws every answer away', JSON.stringify({ tRU, red: tR2U, ups, ups2 }));
     // its fresh read's S4: a push on the public road whose net use is out (its row not written yet) holds the same address — an Unmount meanwhile cannot tell whose the letter is
     // r6271 (the train's first-try red, PLACED and cured): the scene's premise is awaited as a FACT — the stand-in machine's own receipt
@@ -884,20 +885,20 @@ try {
     const PVX = await import(require('url').pathToFileURL(pvRed).href);
     const rmsTr = rmsR ? PVX.remountToastText(rmsR, { t: tId, saidText: said13 }) : '';
     const sb13 = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');
-    ok(!!rmsR && !!rmsR.said && rmsR.said.code === 'push_drive_unknown' && rmsR.undoSide === 'drive-unknown' && rmsT.startsWith('SAID:push_drive_unknown ') && rmsT.includes('did not know which drive on that machine was the removed mount’s')
-      && !!rmdR && rmdR.mountpoint === 'Z:' && rmdR.undoSide === 'drive-other' && rmdR.undoDrive === 'Z:' && rmdT.startsWith('Mounted again. Drive Z: on that machine did not name')
-      && PV.remountToastText({ mountpoint: 'Z:', undoSide: 'not-reached' }, { t: tId, saidText: said13 }).startsWith('Mounted again. That machine did not answer') && PV.remountToastText({ mountpoint: 'Z:' }, { t: tId, saidText: said13 }) === 'Mounted'
+    ok(!!rmsR && !!rmsR.said && rmsR.said.code === 'push_drive_unknown' && rmsR.undoSide === 'drive-unknown' && gateOf(rmsT.startsWith('SAID:push_drive_unknown ')) && gateOf(rmsT.includes('did not know which drive on that machine was the removed mount’s'))
+      && !!rmdR && rmdR.mountpoint === 'Z:' && rmdR.undoSide === 'drive-other' && rmdR.undoDrive === 'Z:' && gateOf(rmdT.startsWith('Mounted again. Drive Z: on that machine did not name'))
+      && gateOf(PV.remountToastText({ mountpoint: 'Z:', undoSide: 'not-reached' }, { t: tId, saidText: said13 }).startsWith('Mounted again. That machine did not answer')) && PV.remountToastText({ mountpoint: 'Z:' }, { t: tId, saidText: said13 }) === 'Mounted'
       && sb13.split('showToast(remountToastText(r, { t: tr, saidText: pushSaidText }), r && r.unconfirmed ? { type: \'error\' } : undefined);').length - 1 === 3
       && rmsTr === 'SAID:push_drive_unknown',
       '⑬c r6092 (d): a re-mount says the new mount\'s own sentence AND the removed mount\'s drive (unknown; another\'s, with its letter; not reached) — all three ↻ doors — RED: d54c971ad\'s page said the new mount\'s sentence alone', JSON.stringify({ rms: rmsT.slice(0, 120), rmd: rmdT.slice(0, 80), red: rmsTr }));
     const FATES = ['drive-unknown', 'drive-newer', 'drive-other', 'drive-shared', 'drive-port', 'drive-not-said', 'drive-left', 'not-reached'].map((s) => PV.driveFateText(s, 'Z:', tId));
-    ok(FATES.every((x) => x && !x.includes('{drive}')) && FATES.slice(1, 7).every((x) => x.includes('Z:')) && PV.driveFateText('not-listed', 'Z:', tId) === '' && PV.driveFateText(undefined, 'Z:', tId) === ''
-      && sb13.includes("r && driveFateText(r.machineSide, r.drive, tr) ? `${tr('Unmounted here.')} ${driveFateText(r.machineSide, r.drive, tr)}`"),
+    ok(gateOf(FATES.every((x) => x && !x.includes('{drive}'))) && gateOf(FATES.slice(1, 7).every((x) => x.includes('Z:'))) && PV.driveFateText('not-listed', 'Z:', tId) === '' && PV.driveFateText(undefined, 'Z:', tId) === ''
+      && verdictOfGuard(sb13.includes("r && driveFateText(r.machineSide, r.drive, tr) ? `${tr('Unmounted here.')} ${driveFateText(r.machineSide, r.drive, tr)}`")),
       '⑬c r6092 (a)–(c): every fate of the drive has its sentence, its letter in it, on the Unmount toast too', JSON.stringify(FATES.map((x) => x.slice(0, 40))));
     // (e) the delete closes the files open on that drive: the kb says it, and the dial Unpair's confirm (the one Unmount that asks) names the drives it removes
     const kb13 = fs.readFileSync(path.join(REPO, 'docs/kb-file-structure.md'), 'utf8');
-    ok(kb13.includes('the delete closes every file open on that drive') && sb13.includes("tr('The drives this hub mapped on it ({drives}) are removed there only where that machine still names this hub’s exact address for them — any file open on them is closed; any other drive is left, and the toast after the Unpair says so.', { drives: winDrives.join(', ') })")
-      && sb13.includes("x.hostId === h.id && x.dir === 'push' && x.method === 'net-use'"),
+    ok(gateOf(kb13.includes('the delete closes every file open on that drive')) && gateOf(sb13.includes("tr('The drives this hub mapped on it ({drives}) are removed there only where that machine still names this hub’s exact address for them — any file open on them is closed; any other drive is left, and the toast after the Unpair says so.', { drives: winDrives.join(', ') })"))
+      && verdictOfGuard(sb13.includes("x.hostId === h.id && x.dir === 'push' && x.method === 'net-use'")),
       '⑬c r6092 (e): the kb says the delete closes every file open on that drive; the Unpair confirm names a Windows machine\'s drives and says so');
     // (f) an answer naming two letters, a lower-case letter, a full-width colon: no letter guessed — said; the row's line has no leading space
     const f3 = [];
@@ -907,7 +908,7 @@ try {
     }
     const f2r = MMd54.driveOf('Drive Z: is now connected to https://hub.example.test/dav.\r\nDrive Y: is now connected to https://hub.example.test/dav.\r\n');
     ok(JSON.stringify(f3) === JSON.stringify([[null, 'push_drive_unknown'], [null, 'push_drive_unknown'], [null, 'push_drive_unknown']]) && f2r === 'Z:'
-      && !sb13.includes("' ' + tr('a drive whose letter is not known here')") && sb13.includes("? '(' + tr('a drive whose letter is not known here') + ')' : m.mountpoint"),   // stale-pins: kept — the old leading space's ABSENCE, checked (r6092 (f))
+      && !sb13.includes("' ' + tr('a drive whose letter is not known here')") && verdictOfGuard(sb13.includes("? '(' + tr('a drive whose letter is not known here') + ')' : m.mountpoint")),   // stale-pins: kept — the old leading space's ABSENCE, checked (r6092 (f))
       '⑬c r6092 (f): an answer naming two letters, a lower-case letter or a full-width colon names no drive — the mount says so (push_drive_unknown), never a letter guessed; the row\'s line has no leading space — RED: d54c971ad\'s driveOf took the first of two letters', JSON.stringify({ f3, red: f2r }));
     // ITS CURE ROUND (found at its line): a Windows tunnel NOT held is owned again by the sweep — a re-own that failed at the link's start is
     // retried, never left until the next link — and no sh is asked of a Windows machine (no mount table, no curl probe)
@@ -974,7 +975,7 @@ try {
     const UNX = MC13.load('src/ui-needs.js', editAnchor(fs.readFileSync(UNR, 'utf8'), 'match: oneOf(DRIVE_FATES) },', 'match: /^Removing drive \\{drive\\} on that machine failed, so it stays mapped; / },', 'src/ui-needs.js'), 'b-dfaf-needs');   // stale-pins: kept — ab3c33ced's one row
     const unclaimed = tpl13.filter((s) => !UN13.notNeedOf(s)), unclaimedR = tpl13.filter((s) => !UNX.notNeedOf(s));
     const sbF = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');
-    ok(tpl13.length === 9 && tpl13.every((s) => s && !/^\s*$/.test(s)) && unclaimed.length === 0 && unclaimedR.length === 8 && sbF.includes("tr('" + UPTPL + "', { drives: winDrives.join(', ') })"),
+    ok(tpl13.length === 9 && gateOf(tpl13.every((s) => s && !/^\s*$/.test(s))) && unclaimed.length === 0 && unclaimedR.length === 8 && verdictOfGuard(sbF.includes("tr('" + UPTPL + "', { drives: winDrives.join(', ') })")),
       '⑬c r6198 (2), (3): every fate sentence of a Windows drive and the Unpair confirm\'s are claimed by the page\'s needs table (a non-need: an outcome, its way out inside it); the confirm says a drive goes only where the machine names this hub\'s exact address, the others left and said — RED: ab3c33ced\'s table claimed one of them', JSON.stringify({ unclaimed, red: unclaimedR.length }));
     // (5) the failure words of EVERY road hold no pass: rclone's log tail, net use's own words
     const fail13 = async (MMx) => {
@@ -983,27 +984,27 @@ try {
       return { rf: String((rf.err && rf.err.message) || ''), nf: String((nf.err && nf.err.message) || ''), nfCode: nf.err && nf.err.code };
     };
     const f13 = await fail13(MachineMounts);
-    ok(/rclone mount failed: rclone: the bearer … was refused/.test(f13.rf) && !f13.rf.includes(PASS) && f13.nfCode === 'net_use_failed' && /the password … is not valid/.test(f13.nf) && !f13.nf.includes(PASS),
+    ok(gateOf(/rclone mount failed: rclone: the bearer … was refused/.test(f13.rf)) && !f13.rf.includes(PASS) && f13.nfCode === 'net_use_failed' && gateOf(/the password … is not valid/.test(f13.nf)) && !f13.nf.includes(PASS),
       '⑬b rclone failing with its token in its log, net use failing with its password in its words: each failure says its words with the pass cut out', JSON.stringify({ rf: f13.rf.slice(0, 160).split(PASS).join('<PASS>'), nf: f13.nf.slice(0, 160).split(PASS).join('<PASS>') }));
     const MMsc = MC13.load('src/machine-mounts.js', [
       ["const detail = scrub((r.stderr || r.stdout || '').trim() || (tail.stdout || '').trim() || `no output — see ${logf} on the machine`);", "const detail = ((r.stderr || r.stdout || '').trim() || (tail.stdout || '').trim() || `no output — see ${logf} on the machine`);"],   // stale-pins: kept — the release's failure words
       ["throw MW.refusal('net_use_failed', { detail: scrub(r.stderr || r.stdout).slice(0, 200) });", "throw MW.refusal('net_use_failed', { detail: (r.stderr || r.stdout).slice(0, 200) });"],   // stale-pins: kept — the release's failure words
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b1754-scrub').MachineMounts;
     const f13r = await fail13(MMsc);
-    ok(f13r.rf.includes(PASS) && f13r.nf.includes(PASS), '⑬b RED: the release\'s failure words planted back ⇒ rclone\'s log tail and net use\'s words carry the pass into the push\'s error', JSON.stringify({ rf: f13r.rf.includes(PASS), nf: f13r.nf.includes(PASS) }));
+    ok(gateOf(f13r.rf.includes(PASS)) && verdictOfGuard(f13r.nf.includes(PASS)), '⑬b RED: the release\'s failure words planted back ⇒ rclone\'s log tail and net use\'s words carry the pass into the push\'s error', JSON.stringify({ rf: f13r.rf.includes(PASS), nf: f13r.nf.includes(PASS) }));
     // (5) the device's act line for a run names its words and its input's SIZE — never its env (the env road rests on it)
     const DAR = path.join(REPO, 'src/device-acts.js'), DA13 = require(DAR);
     const ask13 = { op: 'run-cmd', cmd: 'cmd', args: ['/c', 'net use * https://hub.example.test/dav /user:vibespace %VS_PASS% /persistent:no'], env: { VS_PASS: PASS }, stdin64: Buffer.from(PASS + '\n').toString('base64'), by: 'system:machine-mounts' };
     const s13 = String(DA13.summaryOf(ask13));
     const DAX = MC13.load('src/device-acts.js', editAnchor(fs.readFileSync(DAR, 'utf8'), "case 'run-cmd': return clean(x.shell != null ? `shell: ${x.shell}` : argvOf(x.cmd, x.args)) + (x.stdin64 ? ` · stdin ${size(b64len(x.stdin64))}` : '');", "case 'run-cmd': return clean(x.shell != null ? `shell: ${x.shell}` : argvOf(x.cmd, x.args)) + (x.stdin64 ? ` · stdin ${size(b64len(x.stdin64))}` : '') + (x.env ? ' · env ' + Object.values(x.env).join(',') : '');", 'src/device-acts.js'), 'b1754-actenv');
     const s13x = String(DAX.summaryOf(ask13));
-    ok(!s13.includes(PASS) && s13.includes('net use') && /stdin \d+ B/.test(s13) && s13x.includes(PASS),
+    ok(!s13.includes(PASS) && gateOf(s13.includes('net use')) && gateOf(/stdin \d+ B/.test(s13)) && verdictOfGuard(s13x.includes(PASS)),
       '⑬b the device\'s act line for a run names its words and its input\'s size, never its env — RED: an act line that prints the env carries the pass', JSON.stringify({ line: s13.slice(0, 160), red: s13x.includes(PASS) }));
     // (5) the run's door itself: a copy without it starts the process with the secret in its words
     const MMdoor = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), '    if (secret && [cmd, ...(args || [])].some(', '    if (false && [cmd, ...(args || [])].some(', 'src/machine-mounts.js'), 'b1754-door').MachineMounts;
     clear(); let eDoor = null;
     try { await mk(MMdoor, sshHosts, 'linux')._run('h13', 'sh', ['-c', 'echo ' + PASS], { input: PASS + '\n', secret: PASS }); } catch (e) { eDoor = e; }
-    ok(!eDoor && recs().some((r) => r.prog === 'ssh' && r.kind === 'argv' && r.t.includes(PASS)), '⑬b RED: the run\'s door taken away ⇒ the ssh client is started with the secret in its words', eDoor ? eDoor.message : 'started');
+    ok(!eDoor && verdictOfGuard(recs().some((r) => r.prog === 'ssh' && r.kind === 'argv' && r.t.includes(PASS))), '⑬b RED: the run\'s door taken away ⇒ the ssh client is started with the secret in its words', eDoor ? eDoor.message : 'started');
     // (6) the machine kind: a run that did not answer is UNKNOWN (asked again, then refused by name) — never «Windows»
     const os13 = async (MMx, answers) => {
       const m0 = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: sshHosts, mountTokens: { mint: () => ({}), revoke: () => {} } });

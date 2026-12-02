@@ -24,10 +24,11 @@ import { scratch } from './scratch.mjs';
 const ownRows = (eng, key) => (eng.reachView(eng.store.index.peek(key)) || { entries: [] }).entries.filter((g) => g.scope && g.scope.kind === 'conversation' && !g.derived);
 
 import { engineSource } from './channels-engine-src.mjs';   // lane dc-channels-seams: the engine + its three family files as one text
+import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
-const ok = (c, n, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? '\n    ' + e : '')); } };
+const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? '\n    ' + e : '')); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -65,7 +66,7 @@ console.log('§1 channel-acl (PURE)');
   ok(ACL.effective({ kind: 'agent', id: 'a2', groups: [] }, target, [gGroup, gAgentWide]).level === 'hidden', 'a grant names ITS principal only — a stranger stays hidden');
   const gAdapter = { principal: { kind: 'agent', id: 'a1' }, scope: { kind: 'adapter', id: 'lark' }, level: 'visible', origin: 'user' };
   ok(ACL.effective(ctx, { key: 'lark/other', adapterId: 'lark' }, [gAdapter]).level === 'visible' && ACL.effective(ctx, { key: 'gmail/x', adapterId: 'gmail' }, [gAdapter]).level === 'hidden', 'an adapter-scoped grant covers every conversation of that adapter and no other');
-  ok(!ACL.validateGrant({ ...gGroup, origin: undefined }).ok && /origin/.test(ACL.validateGrant({ ...gGroup, origin: undefined }).error), 'every grant MUST say who wrote it (origin)');
+  ok(!ACL.validateGrant({ ...gGroup, origin: undefined }).ok && verdictOf(/origin/.test(ACL.validateGrant({ ...gGroup, origin: undefined }).error)), 'every grant MUST say who wrote it (origin)');
   ok(!ACL.validateGrant({ ...gGroup, level: 'super' }).ok && !ACL.validateGrant({ ...gGroup, principal: { kind: 'robot', id: 'x' } }).ok, 'unknown levels / principal kinds are refused');
   // one row per (principal, scope, origin)
   let grants = ACL.applyGrant([], gGroup);
@@ -84,9 +85,9 @@ console.log('§1 channel-acl (PURE)');
   const again = ACL.approveRequest(g2, { principal: { kind: 'agent', id: 'a9' }, scope: { kind: 'conversation', id: 'lark/c1' }, at: 8, by: 'user' });
   ok(again.grants.length === g2.length, 'approving twice is still one row');
   ok(ACL.notFound().code === 'not-found' && ACL.notFound().error === ACL.NOT_FOUND_TEXT && JSON.stringify(ACL.notFound()) === JSON.stringify(ACL.notFound()), 'the not-found answer is ONE constant (hidden === nonexistent)');
-  ok(ACL.canSee('visible') && !ACL.canSee('requestable') && ACL.canRequest('requestable') && !ACL.canRequest('visible') && !ACL.canRequest('hidden'), 'canSee / canRequest are exact');
+  ok(gateOf(ACL.canSee('visible')) && !ACL.canSee('requestable') && gateOf(ACL.canRequest('requestable')) && !ACL.canRequest('visible') && !ACL.canRequest('hidden'), 'canSee / canRequest are exact');
   ok(ACL.fromMsgLevel('none') === 'hidden' && ACL.fromMsgLevel('visible') === 'visible' && ACL.fromMsgLevel('messageable') === 'visible', 'the msg-acl crosswalk: none → hidden, visible|messageable → visible (send authority is another axis)');
-  ok(ACL.grantsFor(target, g2).every((g) => g.id && g.origin) && ACL.grantsFor({ key: 'gmail/z', adapterId: 'gmail' }, g2).length === 0, 'grantsFor lists this target\'s rows with ids and origins');
+  ok(gateOf(ACL.grantsFor(target, g2).every((g) => g.id && g.origin)) && ACL.grantsFor({ key: 'gmail/z', adapterId: 'gmail' }, g2).length === 0, 'grantsFor lists this target\'s rows with ids and origins');
 }
 
 // ── §1c 完全信任 (lane api-tier-write-all, 2026-10-13): the API tier is widen-only up to write-all; everyone NEVER holds it ──
@@ -111,7 +112,7 @@ console.log('§1c the API tier: widen-only none → read → write-ask → write
       ["const api = g.api === API_NAMED_ONLY && g.principal.kind !== 'agent' ? 'write-auto' : g.api;", "const api = g.api === API_NAMED_ONLY && g.principal.kind === 'everyone' ? 'write-auto' : g.api;"]],
   ];
   for (const [name, judge, [a, b]] of legs) {
-    ok(judge(ACL), name);
+    ok(verdictOf(judge(ACL)), name);
     let red; try { red = !judge(load(mutate(SRC, a, b))); } catch (e) { red = `threw: ${e.message}`; }
     ok(red === true, `CONTROL: ${name} — without its rule the leg goes red`, red);
   }
@@ -134,7 +135,7 @@ console.log('§1b the three homes of a grant (2026-09-26: account + pattern scop
   ok(all.length === 3 && ACL.effective(ctx, lark, all).level === 'visible', 'the three homes MAX together (widen only)');
   const left = ACL.removeGrant([userRow, acct], { principal: acct.principal, scope: acct.scope, origin: 'access' });
   ok(left.length === 1 && left[0] === userRow, 'removing that access removes ONLY its own origin:access row — the user row stays');
-  ok(ACL.GRANT_ORIGINS.includes('access') && ACL.GRANT_ORIGINS.includes('assignment'), 'origin `access` is declared; the pre-R4 `assignment` is still honoured as a row (the migration renames it)');
+  ok(gateOf(ACL.GRANT_ORIGINS.includes('access')) && verdictOf(ACL.GRANT_ORIGINS.includes('assignment')), 'origin `access` is declared; the pre-R4 `assignment` is still honoured as a row (the migration renames it)');
   ok(ACL.effective(ctx, lark, ACL.grantsForConversation(lark, { entries: [userRow] })).level === 'requestable', '…so the agent falls back to what the user granted by hand');
 }
 
@@ -148,7 +149,7 @@ const A = 'fake-poll', C = 'fake-poll-ops', KEY = `${A}/${C}`;
   // 2026-09-26: no track step — a forced pass discovers AND ingests every conversation
   await eng.pass(A, { force: true });
   // hidden by default: absent from list, read = not-found, and IDENTICAL to a nonexistent id
-  ok(eng.listFor(AG).conversations.every((c) => c.adapterId !== A), 'a fresh conversation is absent from the agent\'s list');
+  ok(verdictOf(eng.listFor(AG).conversations.every((c) => c.adapterId !== A)), 'a fresh conversation is absent from the agent\'s list');
   const hidden = eng.readFor(AG, A, C, {});
   const nowhere = eng.readFor(AG, A, 'no-such-conversation', {});
   ok(JSON.stringify(hidden) === JSON.stringify(nowhere) && hidden.code === 'not-found', 'a HIDDEN conversation and a NONEXISTENT one give byte-identical answers');
@@ -158,12 +159,12 @@ const A = 'fake-poll', C = 'fake-poll-ops', KEY = `${A}/${C}`;
   const userBefore = JSON.stringify(userRow());
   await eng.setAssignment(A, C, { principal: { kind: 'agent', id: 'agent-1', name: 'Worker' }, mode: 'all' });
   const rows = ownRows(eng, KEY);
-  ok(rows.length === 2 && rows.some((g) => g.origin === 'access') && rows.some((g) => g.origin === 'user'), 'access (the compatibility write) adds ITS OWN row beside the user\'s');
+  ok(rows.length === 2 && gateOf(rows.some((g) => g.origin === 'access')) && verdictOf(rows.some((g) => g.origin === 'user')), 'access (the compatibility write) adds ITS OWN row beside the user\'s');
   await eng.setAssignment(A, C, null);
   const rowsAfter = ownRows(eng, KEY);
   ok(rowsAfter.length === 1 && JSON.stringify(rowsAfter[0]) === userBefore, 'NEGATIVE CONTROL: removing the access removes ONLY its own row — the user grant is byte-identical');
   ok(eng.reachFor(AG, eng.adapterRecords().adapters.find((r) => r.id === A), eng.store.index.snapshot().conversations[KEY]).level === 'visible', '…and the agent still sees the conversation');
-  ok(eng.listFor(AG).conversations.some((c) => c.key === KEY && c.level === 'visible') && eng.readFor(AG, A, C, {}).ok, 'now listed and readable');
+  ok(gateOf(eng.listFor(AG).conversations.some((c) => c.key === KEY && c.level === 'visible')) && verdictOf(eng.readFor(AG, A, C, {}).ok), 'now listed and readable');
   const audit = eng.store.auditTail().filter((l) => l.kind === 'acl').map((l) => [l.op, l.origin]);
   ok(JSON.stringify(audit) === JSON.stringify([['grant', 'user'], ['grant', 'access'], ['revoke', 'access']]), 'every grant change is an audit line with who/why', JSON.stringify(audit));
   // R4: TWO principals with access — removing ONE takes exactly its own row
@@ -188,19 +189,19 @@ const A = 'fake-poll', C = 'fake-poll-ops', KEY = `${A}/${C}`;
   await eng.setAgentDirectory(A, { groups: true });
   await eng.setReach(A, C, { principal: { kind: 'group', id: 'g1', name: 'Ops' }, level: 'requestable' });
   const groupBefore = JSON.stringify(ownRows(eng, KEY));
-  ok(eng.listFor(AG).conversations.some((c) => c.key === KEY && c.level === 'requestable') && eng.readFor(AG, A, C, {}).code === 'not-found', 'requestable: listed as such, still not readable');
+  ok(gateOf(eng.listFor(AG).conversations.some((c) => c.key === KEY && c.level === 'requestable')) && eng.readFor(AG, A, C, {}).code === 'not-found', 'requestable: listed as such, still not readable');
   const rq = await eng.request(AG, A, C, 'I need to see the ops room to answer the alert');
-  ok(rq.ok && rq.request.status === 'open' && rq.request.todoId, 'the request is filed with a For-you item');
+  ok(gateOf(rq.ok) && rq.request.status === 'open' && verdictOf(rq.request.todoId), 'the request is filed with a For-you item');
   const item = userTodos.get(rq.request.todoId);
-  ok(item && /Worker requests access to Ops room/.test(item.text) && /answer the alert/.test(item.detail), 'the item names the agent, the conversation and the stated reason');
+  ok(gateOf(item) && gateOf(/Worker requests access to Ops room/.test(item.text)) && verdictOf(/answer the alert/.test(item.detail)), 'the item names the agent, the conversation and the stated reason');
   const rq2 = await eng.request(AG, A, C, 'again');
-  ok(rq2.ok && rq2.already === true && rq2.request.id === rq.request.id, 'a second request from the same agent is the same open request (no spam)');
+  ok(gateOf(rq2.ok) && rq2.already === true && rq2.request.id === rq.request.id, 'a second request from the same agent is the same open request (no spam)');
   const dec = await eng.decideRequest(rq.request.id, true);
   const rowsNow = ownRows(eng, KEY);
-  ok(dec.ok && dec.grant && dec.grant.origin === 'request' && dec.grant.level === 'visible' && dec.grant.principal.id === 'agent-1', 'approval writes EXACTLY ONE visible grant for (that agent, that conversation) with origin request');
+  ok(gateOf(dec.ok) && gateOf(dec.grant) && dec.grant.origin === 'request' && dec.grant.level === 'visible' && dec.grant.principal.id === 'agent-1', 'approval writes EXACTLY ONE visible grant for (that agent, that conversation) with origin request');
   ok(rowsNow.length === 2 && JSON.stringify(rowsNow.filter((g) => g.origin !== 'request')) === groupBefore, 'NEGATIVE CONTROL: the group\'s requestable default is byte-identical after the approval');
   ok(userTodos.get(rq.request.todoId).status === 'done' && userTodos.get(rq.request.todoId).resolvedBy === 'allowed', 'the request\'s For-you item is resolved by the producer — `allowed` (lane chat-needs-you-card: the card\'s record says «approved»)');
-  ok(eng.readFor(AG, A, C, {}).ok && eng.listFor(AG).conversations.find((c) => c.key === KEY).level === 'visible', 'the agent now reads it');
+  ok(gateOf(eng.readFor(AG, A, C, {}).ok) && eng.listFor(AG).conversations.find((c) => c.key === KEY).level === 'visible', 'the agent now reads it');
   ok(eng.listFor({ ...AG, id: 'agent-2' }).conversations.find((c) => c.key === KEY).level === 'requestable', 'another member of the group is still only requestable (the approval touched no default)');
   ok(!(await eng.decideRequest(rq.request.id, true)).ok, 'deciding twice is refused');
   // verify-r6 Q1: two decisions IN FLIGHT at once (Deny in one window, Approve in another) — both used to pass the
@@ -212,7 +213,7 @@ const A = 'fake-poll', C = 'fake-poll-ops', KEY = `${A}/${C}`;
     const [dx, dy] = await Promise.all([eng.decideRequest(rq3.request.id, false), eng.decideRequest(rq3.request.id, true)]);
     const lvl = eng.listFor(AG2).conversations.find((c) => c.key === KEY).level;
     const stored = eng.store.index.snapshot().conversations[KEY].reachRequests.find((r) => r.id === rq3.request.id);
-    ok(rq3.ok && dx.ok === true && dy.ok === false && dy.code === 'bad-state' && stored.status === 'denied' && lvl === 'requestable', 'verify-r6 Q1: Deny and Approve in flight at once ⇒ ONE lands (the first: denied), the other is bad-state, NO grant (pre-fix: both ok, the approval overwrote the denial)', { dx: dx.ok, dy: dy.code, status: stored && stored.status, lvl });
+    ok(gateOf(rq3.ok) && dx.ok === true && dy.ok === false && dy.code === 'bad-state' && stored.status === 'denied' && lvl === 'requestable', 'verify-r6 Q1: Deny and Approve in flight at once ⇒ ONE lands (the first: denied), the other is bad-state, NO grant (pre-fix: both ok, the approval overwrote the denial)', { dx: dx.ok, dy: dy.code, status: stored && stored.status, lvl });
   }
   eng.stop();
 }
@@ -225,10 +226,10 @@ console.log('§2b account + pattern grants through the REAL engine');
   const W = { kind: 'agent', id: 'agent-1', name: 'Worker' };
   ok(eng.listFor(AG).conversations.filter((c) => c.adapterId === A).length === 0, 'before any assignment the agent sees nothing of the account');
   const r1 = await eng.setScopeAssignment(A, { kind: 'account' }, { principal: W, mode: 'all' });
-  ok(r1.ok, 'an ACCOUNT assignment is accepted', JSON.stringify(r1));
+  ok(verdictOf(r1.ok), 'an ACCOUNT assignment is accepted', JSON.stringify(r1));
   const seen = eng.listFor(AG).conversations.filter((c) => c.adapterId === A);
-  ok(seen.length === 2 && seen.every((c) => c.level === 'visible'), 'the account grant makes EVERY conversation of the account visible (both fake rooms)', JSON.stringify(seen.map((c) => c.key)));
-  ok(eng.listFor(AG).conversations.every((c) => c.adapterId === A), 'NEGATIVE CONTROL: …and nothing of any OTHER account', JSON.stringify(eng.listFor(AG).conversations.map((c) => c.key)));
+  ok(seen.length === 2 && verdictOf(seen.every((c) => c.level === 'visible')), 'the account grant makes EVERY conversation of the account visible (both fake rooms)', JSON.stringify(seen.map((c) => c.key)));
+  ok(verdictOf(eng.listFor(AG).conversations.every((c) => c.adapterId === A)), 'NEGATIVE CONTROL: …and nothing of any OTHER account', JSON.stringify(eng.listFor(AG).conversations.map((c) => c.key)));
   await eng.setReach(A, C, { principal: W, level: 'visible' });
   const userBefore = JSON.stringify(ownRows(eng, KEY));
   await eng.setScopeAssignment(A, { kind: 'account' }, null);
@@ -236,7 +237,7 @@ console.log('§2b account + pattern grants through the REAL engine');
   ok(JSON.stringify(ownRows(eng, KEY)) === userBefore, '…byte-identical');
   await eng.setReach(A, C, { principal: W, level: null });
   const pr = await eng.setScopeAssignment(A, { kind: 'pattern' }, { principal: W, mode: 'all', pattern: { match: 'any', rules: [{ kind: 'title', value: 'announce' }] } });
-  ok(pr.ok && pr.assignment && pr.assignment.scope && pr.assignment.scope.kind === 'pattern', 'a PATTERN assignment is accepted', JSON.stringify(pr));
+  ok(gateOf(pr.ok) && gateOf(pr.assignment) && gateOf(pr.assignment.scope) && pr.assignment.scope.kind === 'pattern', 'a PATTERN assignment is accepted', JSON.stringify(pr));
   const pseen = eng.listFor(AG).conversations.filter((c) => c.adapterId === A).map((c) => c.key);
   ok(pseen.join() === `${A}/fake-poll-announce`, 'the pattern grant reaches EXACTLY the matching conversation (Announcements), not the Ops room', JSON.stringify(pseen));
   ok(!ownRows(eng, `${A}/fake-poll-announce`).length, 'the pattern grant is DERIVED at read — no row was written to the conversation');
@@ -260,15 +261,15 @@ console.log('§2d the New Session form\'s create-time access row (the same store
   const GRP = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: ['T-ir'], msgLevelFor: () => 'none' };
   const grain = () => eng.adapterView(eng.adapterRecords().adapters.find((r) => r.id === A)).accountGrain;
   const g0 = await eng.setAccess(A, { kind: 'account' }, [{ principal: { kind: 'group', id: 'T-ir', name: 'IR' }, authority: 'draft' }]);
-  ok(g0.ok && eng.listFor(GRP).conversations.some((c) => c.adapterId === A) && !eng.listFor(NEW).conversations.some((c) => c.adapterId === A), 'before the tick: the group\'s member reaches the account, the new conversation does not (everything defaults to hidden)');
+  ok(gateOf(g0.ok) && gateOf(eng.listFor(GRP).conversations.some((c) => c.adapterId === A)) && !eng.listFor(NEW).conversations.some((c) => c.adapterId === A), 'before the tick: the group\'s member reaches the account, the new conversation does not (everything defaults to hidden)');
   const before = grain();
   const list = S.withCreateAccess(before.access, 'cid-new');
   const w = await eng.setAccess(A, { kind: 'account' }, list, { base: F.grainStamp({ access: before.access, watchers: before.watchers }) });
-  ok(w.ok, 'the tick\'s whole list (the stored rows + ONE agent row) is accepted by the access write, the stamp it read as `base`', JSON.stringify(w));
+  ok(verdictOf(w.ok), 'the tick\'s whole list (the stored rows + ONE agent row) is accepted by the access write, the stamp it read as `base`', JSON.stringify(w));
   const after = grain().access;
-  ok(after.length === 2 && after.some((r) => r.principal.kind === 'group' && r.principal.id === 'T-ir' && r.authority === 'draft') && after.some((r) => r.principal.kind === 'agent' && r.principal.id === 'cid-new' && r.authority === 'draft'), 'the grain now holds the group\'s row untouched beside the conversation\'s draft row', JSON.stringify(after));
+  ok(after.length === 2 && gateOf(after.some((r) => r.principal.kind === 'group' && r.principal.id === 'T-ir' && r.authority === 'draft')) && verdictOf(after.some((r) => r.principal.kind === 'agent' && r.principal.id === 'cid-new' && r.authority === 'draft')), 'the grain now holds the group\'s row untouched beside the conversation\'s draft row', JSON.stringify(after));
   const seen = eng.listFor(NEW).conversations.filter((c) => c.adapterId === A);
-  ok(seen.length > 0 && seen.every((c) => c.level === 'visible'), 'the new conversation now sees the account\'s conversations — channel-acl\'s own verdict, through its own row', JSON.stringify(seen.map((c) => c.key)));
+  ok(seen.length > 0 && verdictOf(seen.every((c) => c.level === 'visible')), 'the new conversation now sees the account\'s conversations — channel-acl\'s own verdict, through its own row', JSON.stringify(seen.map((c) => c.key)));
   ok(S.withCreateAccess(grain().access, 'cid-new') === null, 'a second tick writes nothing (the conversation already holds its row)');
   const stale = await eng.setAccess(A, { kind: 'account' }, S.withCreateAccess(before.access, 'cid-other'), { base: F.grainStamp({ access: before.access, watchers: before.watchers }) });
   ok(!stale.ok && stale.code === 'grain-changed', 'CONTROL: a tick built on a list that moved since its read is refused BY NAME (the page reads again once) — never written over', JSON.stringify(stale));
@@ -317,7 +318,7 @@ console.log('§2c agents never receive HTML: the agent route census + every agen
     withdrawWatchRequest: 'the asker\'s OWN open wake request taken back: {id, status: withdrawn, decidedAt} — another agent, or a decided request, = refused by name; no record of a conversation',
     collectReceipt: 'the drafting agent reads its OWN direct send\'s receipt inline (receiptText = the rendered block; marks receipt.road:\'inline\') — a caller who is not the drafter = the uniform not-found',
   };
-  ok(handlers.length >= 9 && called.every((k) => k in JUDGED) && Object.keys(JUDGED).every((k) => called.includes(k)), `THE ROUTE CENSUS: every engine method the ${handlers.length} agent channel handlers call is judged for what it hands an agent (${called.join(', ')})`, JSON.stringify({ called, unjudged: called.filter((k) => !(k in JUDGED)), dead: Object.keys(JUDGED).filter((k) => !called.includes(k)) }));
+  ok(handlers.length >= 9 && gateOf(called.every((k) => k in JUDGED)) && verdictOf(Object.keys(JUDGED).every((k) => called.includes(k))), `THE ROUTE CENSUS: every engine method the ${handlers.length} agent channel handlers call is judged for what it hands an agent (${called.join(', ')})`, JSON.stringify({ called, unjudged: called.filter((k) => !(k in JUDGED)), dead: Object.keys(JUDGED).filter((k) => !called.includes(k)) }));
   // the fake world's mail room is read from process.env by the adapter (the server's own seam)
   const SEAMS = { VIBESPACE_CHANNELS_FAKE_MAIL: '2', VIBESPACE_CHANNELS_FAKE_BEACON: 'http://127.0.0.1:9' };
   const prevEnv = Object.fromEntries(Object.keys(SEAMS).map((k) => [k, process.env[k]]));
@@ -355,7 +356,7 @@ console.log('§2c agents never receive HTML: the agent route census + every agen
   const real = await drive(ENG, 'real');
   ok(real.ownerBodies >= 6 && real.convs >= 3 && real.mailRecords >= 8 && real.searchHits > 0, `FIXTURE: the owner's read carries ${real.ownerBodies} formatted bodies; the agent (account access) sees ${real.convs} conversations, reads ${real.mailRecords} mails of the mail room, finds ${real.searchHits} search hits`, JSON.stringify(real));
   ok(!real.leaks.length, 'every agent answer — list, read of every conversation, search, status, access, an attachment — carries no body attachment, no text/html, no render tree, no markup', real.leaks.join('; '));
-  ok(real.bodyCached && real.bodyAnswer && real.bodyAnswer.code === 'not-found', `the ATTACHMENT verb (lane channel-attach-read): a mail's formatted body the owner's window cached is the agent's not-found (${JSON.stringify(real.bodyAnswer && real.bodyAnswer.code)})`, JSON.stringify(real.bodyAnswer));
+  ok(gateOf(real.bodyCached) && gateOf(real.bodyAnswer) && real.bodyAnswer.code === 'not-found', `the ATTACHMENT verb (lane channel-attach-read): a mail's formatted body the owner's window cached is the agent's not-found (${JSON.stringify(real.bodyAnswer && real.bodyAnswer.code)})`, JSON.stringify(real.bodyAnswer));
   // CONTROL: the same drive on an engine whose readFor forgets withoutBlocks
   const { mutantCopies, copiesCensus } = await import('./mutant-copy.mjs');
   const M = mutantCopies('chan-acl-html', REPO);
@@ -363,13 +364,13 @@ console.log('§2c agents never receive HTML: the agent route census + every agen
   // the .197 integration: the agent's copy is withView's agent branch (viewsOf → agentCopy, which calls withoutBlocks) — the control drops that strip
   const noStrip = engSrc.replace('const base = agent ? viewsOf(rec, records).map(agentCopy) : withBlocks(rec, records);', 'const base = agent ? viewsOf(rec, records) : withBlocks(rec, records);');
   const bad = await drive(M.load('src/server/channels-engine.js', noStrip, 'read-keeps-body'), 'control');
-  ok(noStrip !== engSrc && bad.leaks.some((l) => /^read:fake-push-mail: ("role":"body"|text\/html)$/.test(l)), 'CONTROL: an engine whose readFor forgets withoutBlocks hands the mail\'s text/html body attachment to the agent (the census above would be red)', bad.leaks.join('; '));
+  ok(noStrip !== engSrc && verdictOf(bad.leaks.some((l) => /^read:fake-push-mail: ("role":"body"|text\/html)$/.test(l))), 'CONTROL: an engine whose readFor forgets withoutBlocks hands the mail\'s text/html body attachment to the agent (the census above would be red)', bad.leaks.join('; '));
   // CONTROL (lane channel-attach-read): an engine whose agent attachment serves a role:body part hands the agent the text/html body
   const BODY_GATE = "if (!part || part.role === 'body') return";
   const bodyOpen = engSrc.replace(BODY_GATE, 'if (!part) return');
   const badBody = await drive(M.load('src/server/channels-engine.js', bodyOpen, 'agent-body-part'), 'control-body');
-  ok(engSrc.split(BODY_GATE).length === 2 && badBody.leaks.some((l) => /^attachmentBody: text\/html$/.test(l)), 'CONTROL: an engine whose agent attachment serves the role:body part hands the agent the mail\'s text/html body (the leak census above would be red)', badBody.leaks.join('; '));
-  for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 2 })) ok(c.pass, c.name, c.detail);
+  ok(engSrc.split(BODY_GATE).length === 2 && verdictOf(badBody.leaks.some((l) => /^attachmentBody: text\/html$/.test(l))), 'CONTROL: an engine whose agent attachment serves the role:body part hands the agent the mail\'s text/html body (the leak census above would be red)', badBody.leaks.join('; '));
+  for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 2 })) ok(verdictOf(c.pass), c.name, c.detail);
   for (const [k, v] of Object.entries(prevEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 }
 
@@ -403,10 +404,10 @@ console.log('§3 agent groups: invite reach = msg-acl (widen-only)');
   ok(lone.code === ghost.code && lone.error.replace('lone', '?') === ghost.error.replace('no-such-session', '?'), 'an unreachable session and a nonexistent one get the SAME refusal (no existence oracle)');
   ok(Object.keys(store.groups.live().groups).length === 0, 'NEGATIVE CONTROL: every refused create wrote nothing');
   const good = await eng.create({ by: 'c-alpha', name: 'x', members: ['beta', 'open', 'grp'], quiet: true });
-  ok(good.ok && good.group.members.length === 4, 'the override and the open group are invitable');
+  ok(gateOf(good.ok) && good.group.members.length === 4, 'the override and the open group are invitable');
   const byOpen = await eng.invite({ by: 'c-open', group: good.group.id, members: ['vis'] });
-  ok(byOpen.ok && byOpen.added.join() === 'vis', 'reach is judged from the INVITER: open shares vis\'s Task Group and brings it in — the same session alpha could not invite', JSON.stringify(byOpen));
-  ok(byOpen.refused.length === 1 && /no delivery ladder/.test(byOpen.refused[0].reason), '…and a wake with no ladder wired is an honest refusal, never a silent drop');
+  ok(gateOf(byOpen.ok) && byOpen.added.join() === 'vis', 'reach is judged from the INVITER: open shares vis\'s Task Group and brings it in — the same session alpha could not invite', JSON.stringify(byOpen));
+  ok(byOpen.refused.length === 1 && verdictOf(/no delivery ladder/.test(byOpen.refused[0].reason)), '…and a wake with no ladder wired is an honest refusal, never a silent drop');
   store.close();
 }
 
@@ -516,8 +517,8 @@ console.log('§P accessFor reads a conversation\'s grain only when a row of its 
   const ENGKEPT = MP.load('src/server/channels-engine.js', editAnchor(engSrcP, "require('./channels-access.js')", `require(${JSON.stringify(accKeptPath)})`, 'src/server/channels-engine.js'), 'kept-set-engine');
   const bn = await between(ENG, 'new'), br = await between(ENGREL, 'release'), bk = await between(ENGKEPT, 'kept');
   const lostAndGained = (b) => b.writes.every(Boolean) && b.t1.includes('Thread 6') && !b.t1.includes('Thread 8') && !b.t2.includes('Thread 6') && b.t2.includes('Thread 8');
-  ok(lostAndGained(bn) && JSON.stringify(bn.first) === JSON.stringify(br.first) && JSON.stringify(bn.second) === JSON.stringify(br.second), `§P A REVOKE AND A GRANT BETWEEN TWO CALLS ON ONE ENGINE: the first answer holds «Thread 6», the second has LOST it and holds «Thread 8» (granted between the calls: a line only a rebuilt own-keys set names) — both roads equal on both calls`, { new: [bn.t1, bn.t2], release: [br.t1, br.t2], writes: bn.writes });
-  ok(bk.writes.every(Boolean) && !bk.t2.includes('Thread 8'), `§P RED CONTROL: an own-keys set kept across calls — the second answer MISSES «Thread 8» (${JSON.stringify(bk.t2)}) — the leg above would be red by name`, { second: bk.t2 });
+  ok(gateOf(lostAndGained(bn)) && JSON.stringify(bn.first) === JSON.stringify(br.first) && JSON.stringify(bn.second) === JSON.stringify(br.second), `§P A REVOKE AND A GRANT BETWEEN TWO CALLS ON ONE ENGINE: the first answer holds «Thread 6», the second has LOST it and holds «Thread 8» (granted between the calls: a line only a rebuilt own-keys set names) — both roads equal on both calls`, { new: [bn.t1, bn.t2], release: [br.t1, br.t2], writes: bn.writes });
+  ok(gateOf(bk.writes.every(Boolean)) && !bk.t2.includes('Thread 8'), `§P RED CONTROL: an own-keys set kept across calls — the second answer MISSES «Thread 8» (${JSON.stringify(bk.t2)}) — the leg above would be red by name`, { second: bk.t2 });
 }
 
 // ── row B-5ab4 unit one (主开发 r6561): AN AGENT PAGES BACKWARDS THROUGH EVERYTHING STORED — the read takes a boundary (a stored
@@ -561,7 +562,7 @@ const MU = mutantU('chan-acl-u5', REPO);
   ok(!!st0 && Number(st0.upTo) === tailMax && tailMax > 0 && !!st1 && Number(st1.upTo) === tailMax && oldestPageMax !== tailMax,
     '§U «read up to» right after the walk is the TAIL page\'s newest time, and one more older page leaves it there — a page of older records never stamps', JSON.stringify({ st0: st0 && st0.upTo, st1: st1 && st1.upTo, tailMax, oldestPageMax }));
   const dup = seen.length - new Set(seen).size, missing = stored.filter((v) => !seen.includes(v));
-  ok(stored.length >= 1000 && pages.length >= 6 && pages.every((p) => p.n <= 200) && dup === 0 && missing.length === 0 && seen.length === stored.length && pages[pages.length - 1].older === 0 && !pages[pages.length - 1].next
+  ok(stored.length >= 1000 && pages.length >= 6 && gateOf(pages.every((p) => p.n <= 200)) && dup === 0 && missing.length === 0 && seen.length === stored.length && pages[pages.length - 1].older === 0 && !pages[pages.length - 1].next
     && pages[0].older === stored.length - pages[0].n,
     `§U the agent walks the conversation (${stored.length} stored records) from its newest to its first by pages of at most 200: no record twice, none missing; each page says how many older records stand on disk and the id that asks the next`, { pages: pages.length, first: pages[0], last: pages[pages.length - 1], dup, missing: missing.length });
   const RED = []; const rel = eng.readFor(AG, A, C, { limit: 200 }); RED.push(...(rel.records || []).map((r) => r.vendorId));
@@ -570,9 +571,9 @@ const MU = mutantU('chan-acl-u5', REPO);
   const AG2 = { kind: 'agent', id: 'agent-9', name: 'Stranger', groups: [], msgLevelFor: () => 'none' };
   const nowhere = JSON.stringify(await eng.readForAsync(AG2, A, 'no-such-conversation', { limit: 200 }));
   const refusals = await Promise.all([null, ...pages.map((p) => p.next).filter(Boolean)].map((b) => eng.readForAsync(AG2, A, C, { limit: 200, before: b })));
-  ok(refusals.length === pages.length && refusals.every((r) => JSON.stringify(r) === nowhere && r.code === 'not-found'), '§U a conversation the agent may not read is refused at EVERY page, byte for byte the answer of no conversation (no oracle of its pages)', refusals.map((r) => r.code));
+  ok(refusals.length === pages.length && verdictOf(refusals.every((r) => JSON.stringify(r) === nowhere && r.code === 'not-found')), '§U a conversation the agent may not read is refused at EVERY page, byte for byte the answer of no conversation (no oracle of its pages)', refusals.map((r) => r.code));
   const nf = await eng.readForAsync(AG, A, C, { limit: 200, before: 'u5-no-such-id' }), bt = await eng.readForAsync(AG, A, C, { limit: 3, beforeAt: T0 + 3000 });
-  ok(nf.ok === false && nf.code === 'before-not-found' && bt.ok && bt.records.map((r) => r.vendorId).join() === 'u5-0000,u5-0001,u5-0002'.split(',').filter((v) => stored.includes(v)).join() && bt.older === stored.indexOf('u5-0000'),
+  ok(nf.ok === false && nf.code === 'before-not-found' && gateOf(bt.ok) && bt.records.map((r) => r.vendorId).join() === 'u5-0000,u5-0001,u5-0002'.split(',').filter((v) => stored.includes(v)).join() && bt.older === stored.indexOf('u5-0000'),
     '§U a boundary the log does not hold is refused by name (before-not-found); --before-at reads the records stored before that time', { nf: nf.code, bt: bt.records && bt.records.map((r) => r.vendorId), older: bt.older });
   const uCtx = uCtxs[uCtxs.length - 1];
   // R6's red: a copy whose every page stamps — after the walk the stamp is the OLDEST page's
@@ -593,7 +594,7 @@ const MU = mutantU('chan-acl-u5', REPO);
   const REASK = "    const c = convFor(adapterId, convId);   // the grants again, after the await — before EVERY reply, «unreadable» too (follow r6617 R5)\n    if (!c.en || !c.rec || c.rec.enabled === false) return ACL.notFound();\n    if (!ACL.canSee(reachFor(ctx, c.rec, c.en).level)) return ACL.notFound();\n";
   const NOREASK = MU.load('src/server/channels-access.js', editAnchor(ASRC_U, REASK, '    const c = convFor(adapterId, convId);\n', 'src/server/channels-access.js'), 'no-reask').create(uCtx);
   const rr = await revokeDuring(NOREASK);
-  ok(rr.ok === true && Array.isArray(rr.records) && rr.records.length > 0, 'RED CONTROL (R5): a read with no reach asked after its await ANSWERS the page to an agent whose grant was taken away during it — the leg above is red on it', JSON.stringify(rr).slice(0, 160));
+  ok(rr.ok === true && gateOf(Array.isArray(rr.records)) && rr.records.length > 0, 'RED CONTROL (R5): a read with no reach asked after its await ANSWERS the page to an agent whose grant was taken away during it — the leg above is red on it', JSON.stringify(rr).slice(0, 160));
   const sb = await eng.readForAsync(AG2, A, C, { limit: 5, before: 'u5-no-such-id' });
   ok(JSON.stringify(sb) === nowhere, '§U R5: a stranger with a boundary the log does not hold is answered not-found (the reach first), never «before-not-found»', JSON.stringify(sb).slice(0, 160));
   // THE LIST pages the same way: a boundary key lists what comes after it in the list's own order; a key the agent may not see is not-found
@@ -601,13 +602,13 @@ const MU = mutantU('chan-acl-u5', REPO);
   const after = full.length ? eng.listFor(AG, { before: full[0] }) : null;
   const hiddenKey = eng.store.index.live() ? Object.keys(eng.store.index.live()).find((k) => !full.includes(k)) : null;
   const hb = hiddenKey ? eng.listFor(AG, { before: hiddenKey }) : null;
-  ok(full.length >= 1 && after && after.ok && after.conversations.map((c) => c.key).join() === full.slice(1).join() && !!hiddenKey && !!hb && hb.code === 'not-found',
+  ok(full.length >= 1 && gateOf(after) && gateOf(after.ok) && after.conversations.map((c) => c.key).join() === full.slice(1).join() && !!hiddenKey && !!hb && hb.code === 'not-found',
     '§U list --before <conv>: the conversations listed after it, in the list\'s own order; a conversation the agent may not see is no boundary (not-found)', { full, after: after && after.conversations.map((c) => c.key), hb: hb.code });
   // OFF THE LOOP: the page reader reads through a FileHandle — no synchronous call against the data folder
   const CS = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
   const fnBody = (name) => { const i = CS.indexOf(name); return i < 0 ? '' : CS.slice(i, CS.indexOf('\n  }\n', i)); };
   const body = fnBody('  async function readPageNow(') + fnBody('  async function keptNewlines(');
-  ok(body.length > 200 && !/Sync\(/.test(body) && /fs\.promises\.open\(fp, 'r'\)/.test(body), '§U the page reader (and its kept count) makes no synchronous call against the data folder (a FileHandle, window by window)');
+  ok(body.length > 200 && !/Sync\(/.test(body) && verdictOf(/fs\.promises\.open\(fp, 'r'\)/.test(body)), '§U the page reader (and its kept count) makes no synchronous call against the data folder (a FileHandle, window by window)');
 }
 
 // ── row B-5ab4 unit one follow (主开发 r6617 R6): THE LIST's PAGES over many granted conversations with tied and distinct times ──
@@ -626,11 +627,11 @@ console.log('§U-list the list pages: page one + page two through «next» = the
   const k1 = (p1.conversations || []).map((c) => c.key), k2 = ((p2 && p2.conversations) || []).map((c) => c.key);
   const all = [...k1, ...k2], times = [...(p1.conversations || []), ...((p2 && p2.conversations) || [])].map((c) => Number(c.lastAt) || 0);
   const live = Object.values(eng.store.index.live()).filter((e) => e.adapterId === A).length;
-  ok(k1.length === 200 && p1.more > 0 && !!p1.next && !!p2 && p2.ok && k2.length === p1.more && !p2.next && new Set(all).size === all.length && all.length === 200 + p1.more && times.every((t, i) => i === 0 || t <= times[i - 1]) && all.length >= 230 && live >= 230,
+  ok(k1.length === 200 && p1.more > 0 && !!p1.next && !!p2 && gateOf(p2.ok) && k2.length === p1.more && !p2.next && new Set(all).size === all.length && all.length === 200 + p1.more && gateOf(times.every((t, i) => i === 0 || t <= times[i - 1])) && all.length >= 230 && live >= 230,
     `§U-list page one (${k1.length}) + page two through «next» (${k2.length}) = the whole order (${all.length}): no row twice, none missing, newest first — the boundary inside a tie of 7`, { k1: k1.length, more: p1.more, k2: k2.length, unique: new Set(all).size });
   const L = T1 - 30 * 1000;
   const bt = eng.listFor(AG, { beforeAt: L });
-  ok(bt && bt.ok && (bt.conversations || []).length > 0 && bt.conversations.every((c) => Number(c.lastAt) < L) && bt.conversations.length + (bt.more || 0) === all.filter((k, i) => times[i] < L).length,
+  ok(gateOf(bt) && gateOf(bt.ok) && (bt.conversations || []).length > 0 && gateOf(bt.conversations.every((c) => Number(c.lastAt) < L)) && bt.conversations.length + (bt.more || 0) === all.filter((k, i) => times[i] < L).length,
     '§U-list a page by time (--before-at): only conversations last active before that instant, every one of them listed or counted', { n: bt && bt.conversations && bt.conversations.length, more: bt && bt.more });
   const TIE = '          if (at > after.L || (at === after.L && (after.strict || !after.met))) continue;';
   const NOTIE = MU.load('src/server/channels-access.js', editAnchor(ASRC_U, TIE, '          if (at > after.L) continue;   // RED: the tie rule skipped', 'src/server/channels-access.js'), 'no-tie-rule').create(lctx);
@@ -662,13 +663,13 @@ console.log('§U-store the page reader across windows of a few KiB: every record
   const seenU = pages.flatMap((p) => p.records.map((r) => r.vendorId));
   const exact = pages.every((p) => p.records.length > 0 && p.older === fileIds.indexOf(p.records[0].vendorId) && p.records.map((r) => r.vendorId).join() === fileIds.slice(p.older, p.older + p.records.length).join());
   const edgeRec = pages.flatMap((p) => p.records).find((r) => r.vendorId === 'w-0990'), longRec = pages.flatMap((p) => p.records).find((r) => r.vendorId === 'w-0500');
-  ok(W > 200 && W < 4096 && 6000 > W && fileIds.length === 1000 && exact && seenU.length === 1000 && new Set(seenU).size === 1000 && pages[pages.length - 1].older === 0 && !!edgeRec && edgeRec.text.includes('\u{1F642}') && !!longRec && longRec.text.length === 6000,
+  ok(W > 200 && W < 4096 && 6000 > W && fileIds.length === 1000 && gateOf(exact) && seenU.length === 1000 && new Set(seenU).size === 1000 && pages[pages.length - 1].older === 0 && !!edgeRec && gateOf(edgeRec.text.includes('\u{1F642}')) && !!longRec && longRec.text.length === 6000,
     `§U-store R1 + R2: 1 000 records walked by pages of 37 with a window of ${W} bytes (an edge inside a four-byte character, one record longer than a window): every record once, in the log's order, «older» exact at every page, falling to 0`, { pages: pages.length, exact, seen: seenU.length });
   // R1: records dated out of order are answered once, where they are stored
   const ooo = mkStore('ooo');
   ooo.st.appendRecords(A2, C2, Array.from({ length: 60 }, (_, i) => ({ vendorId: `o-${i}`, at: i === 10 ? TT + 9e9 : i === 50 ? TT - 9e9 : TT + i * 1000, text: `o ${i}`, author: { id: 'p1', name: 'P' } })));
   const op = await walk(ooo.st, { limit: 7, windowBytes: 256 }), oseen = op.flatMap((p) => p.records.map((r) => r.vendorId));
-  ok(oseen.length === 60 && new Set(oseen).size === 60 && oseen.includes('o-10') && oseen.includes('o-50'), '§U-store R1: a record dated in the future and one dated far back are each answered ONCE across the pages, where they are stored', { n: oseen.length });
+  ok(oseen.length === 60 && new Set(oseen).size === 60 && gateOf(oseen.includes('o-10')) && verdictOf(oseen.includes('o-50')), '§U-store R1: a record dated in the future and one dated far back are each answered ONCE across the pages, where they are stored', { n: oseen.length });
   // R2's fault: a time page whose last window begins EXACTLY on the newline that ends the line before it
   let nlq = size - 1; for (let k = 0; k < 21; k++) nlq = bytes.lastIndexOf(0x0a, nlq - 1);
   const tp = await base.st.readPageAsync(A2, C2, { limit: 5, before: TT + 9e12, windowBytes: size - nlq });
@@ -728,10 +729,10 @@ console.log('§U-store the page reader across windows of a few KiB: every record
   const t5 = mkStore('tail-red', RTAIL, base.dir), p5 = mkStore('page-red', RPAGE, base.dir);
   let w7 = watch(path.join(t5.dir, 'msgs', A2, path.basename(fp)), { short: true }); const tr = await t5.st.readTailAsync(A2, C2, { limit: 50, windowBytes: 4096 }); w7.restore();
   w7 = watch(path.join(p5.dir, 'msgs', A2, path.basename(fp)), { short: true }); let pr = null; try { pr = await p5.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }); } catch { pr = null; } w7.restore();
-  ok((tr.records || []).some((r) => r.vendorId === 'ghost') && !!pr && (pr.records || []).some((r) => r.vendorId === 'ghost'), 'RED CONTROL (R4): readers that ignore the read\'s own count parse the bytes past it — a «ghost» record answered by both — the leg above is red on them');
+  ok(gateOf((tr.records || []).some((r) => r.vendorId === 'ghost')) && !!pr && verdictOf((pr.records || []).some((r) => r.vendorId === 'ghost')), 'RED CONTROL (R4): readers that ignore the read\'s own count parse the bytes past it — a «ghost» record answered by both — the leg above is red on them');
   for (const x of [base, ooo, ob, s3, nk, nc, s4, t5, p5]) { try { x.st.close(); } catch { } }
 }
-for (const x of copiesU(MU.files, MU.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit one follow ' })) ok(x.pass, x.name, x.pass ? undefined : x.detail);
+for (const x of copiesU(MU.files, MU.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit one follow ' })) ok(verdictOf(x.pass), x.name, x.pass ? undefined : x.detail);
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

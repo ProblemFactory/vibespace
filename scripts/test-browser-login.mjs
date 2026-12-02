@@ -19,7 +19,7 @@ import { runR28LoginNails } from './fixtures/r28-login-nails.mjs';
 import { runR29LoginNails } from './fixtures/r29-login-nails.mjs';
 import { runR30LoginNails } from './fixtures/r30-login-nails.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';
-
+import { verdictOf, gateOf } from './lib/check.mjs';
 // B-21cc (the coordinator's r2491): a vault fill acts on the session's CURRENT tab, which the keeper reads from the session's own
 // `tab list` (the row marked active). These worlds have no driver session, so each watch made here gets a keeper whose
 // `currentTabOf` answers the tab that watch's scene made current (`noteActiveTab`, on the watch or through the route), and refuses
@@ -68,7 +68,7 @@ const Rm = require(path.join(REPO, 'src/routes/browser.js'));
 const VRm = require(path.join(REPO, 'src/routes/vault.js'));
 
 let pass = 0, fail = 0;
-const ok = (c, label, detail) => {
+const ok = (c, label, detail) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`);
   if (c) { pass++; console.log('  ✓ ' + label); }
   else { fail++; console.error('  ✗ ' + label + (detail !== undefined ? '\n      ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) : '')); }
   return !!c;
@@ -170,21 +170,21 @@ console.log('① PURE src/browser-login.js: names, origins, --vault <entry>/<fie
   eq(BL.parseName('web-login:https://shop.example.test:8443#alice'), { origin: 'https://shop.example.test:8443', user: 'alice' }, 'parseName keeps non-default port');
   const dynPortA = await deadPort();
   const dynPortB = await deadPort();
-  ok(BL.secureOrigin('https://shop.example.test') && BL.secureOrigin(`http://127.0.0.1:${dynPortA}`) && BL.secureOrigin(`http://localhost:${dynPortB}`) && !BL.secureOrigin('http://shop.example.test'), 'secureOrigin admits https and localhost http only');
+  ok(gateOf(BL.secureOrigin('https://shop.example.test')) && gateOf(BL.secureOrigin(`http://127.0.0.1:${dynPortA}`)) && gateOf(BL.secureOrigin(`http://localhost:${dynPortB}`)) && !BL.secureOrigin('http://shop.example.test'), 'secureOrigin admits https and localhost http only');
 
-  const hasSpecParser = ok(typeof BL.parseVaultFillSpec === 'function' && Array.isArray(BL.VAULT_FIELDS), 'r22 exports parseVaultFillSpec + VAULT_FIELDS');
+  const hasSpecParser = ok(typeof BL.parseVaultFillSpec === 'function' && verdictOf(Array.isArray(BL.VAULT_FIELDS)), 'r22 exports parseVaultFillSpec + VAULT_FIELDS');
   if (hasSpecParser) {
     eq(BL.VAULT_FIELDS, ['user', 'password', 'previous', 'pending', 'otp'], 'VAULT_FIELDS = [user, password, previous, pending, otp]');
     const s1 = BL.parseVaultFillSpec('shop.example.test#alice/password');
-    ok(s1.ok && !s1.isNew && s1.origin === 'https://shop.example.test' && s1.user === 'alice' && s1.field === 'password', 'parseVaultFillSpec parses <site>#<user>/password', s1);
+    ok(gateOf(s1.ok) && !s1.isNew && s1.origin === 'https://shop.example.test' && s1.user === 'alice' && s1.field === 'password', 'parseVaultFillSpec parses <site>#<user>/password', s1);
     const s2 = BL.parseVaultFillSpec('new:shop.example.test#bob/password', { generate: true });
-    ok(s2.ok && s2.isNew && s2.origin === 'https://shop.example.test' && s2.user === 'bob' && s2.generate === true, 'parseVaultFillSpec parses new:<site>#<user>/password --generate', s2);
+    ok(gateOf(s2.ok) && gateOf(s2.isNew) && s2.origin === 'https://shop.example.test' && s2.user === 'bob' && s2.generate === true, 'parseVaultFillSpec parses new:<site>#<user>/password --generate', s2);
     const s3 = BL.parseVaultFillSpec('new:shop.example.test/password', { generate: true, user: 'carol' });
-    ok(s3.ok && s3.isNew && s3.user === 'carol', 'parseVaultFillSpec accepts --user <name> with new:<site>/password --generate', s3);
+    ok(gateOf(s3.ok) && gateOf(s3.isNew) && s3.user === 'carol', 'parseVaultFillSpec accepts --user <name> with new:<site>/password --generate', s3);
     const badField = BL.parseVaultFillSpec('shop.example.test/secret');
     ok(!badField.ok && badField.code === 'bad_request', 'unknown field refused bad_request', badField);
     const newNoGen = BL.parseVaultFillSpec('new:shop.example.test#bob/password', { generate: false });
-    ok(!newNoGen.ok && /vibespace-vault request/.test(newNoGen.error), 'new: without --generate refuses and points to vibespace-vault request', newNoGen);
+    ok(!newNoGen.ok && verdictOf(/vibespace-vault request/.test(newNoGen.error)), 'new: without --generate refuses and points to vibespace-vault request', newNoGen);
     const genUser = BL.parseVaultFillSpec('shop.example.test#alice/user', { generate: true });
     ok(!genUser.ok && genUser.code === 'bad_request', '--generate on /user refused bad_request', genUser);
 
@@ -199,11 +199,11 @@ console.log('① PURE src/browser-login.js: names, origins, --vault <entry>/<fie
     const mailBad = BL.parseVaultFillSpec('mailto:bob@example.com#bob/password', { tabOrigin: lhTab });
     const ftpBad = BL.parseVaultFillSpec('ftp://files.example.test#bob/password', { tabOrigin: lhTab });
     const ftpOrigin = BL.originOf('ftp://files.example.test/pub');
-    ok(lh1.ok && lh1.origin === lhTab
-      && lh2.ok && lh2.isNew && lh2.origin === lhTab
-      && lh3.ok && lh3.origin === `https://localhost:${dynPortB}`
-      && lhSub.ok && lhSub.origin === `http://app.localhost:${dynPortB}`
-      && hpHttps.ok && hpHttps.origin === 'https://shop.example.test:8443'
+    ok(gateOf(lh1.ok) && lh1.origin === lhTab
+      && gateOf(lh2.ok) && gateOf(lh2.isNew) && lh2.origin === lhTab
+      && gateOf(lh3.ok) && lh3.origin === `https://localhost:${dynPortB}`
+      && gateOf(lhSub.ok) && lhSub.origin === `http://app.localhost:${dynPortB}`
+      && gateOf(hpHttps.ok) && hpHttps.origin === 'https://shop.example.test:8443'
       && !jsBad.ok && jsBad.code === 'login_bad_origin'
       && !mailBad.ok && mailBad.code === 'login_bad_origin'
       && !ftpBad.ok && ftpBad.code === 'login_bad_origin' && ftpOrigin === null,
@@ -232,21 +232,21 @@ console.log('① PURE src/browser-login.js: names, origins, --vault <entry>/<fie
     const ambUngranted = BL.fillVerdict({ tabOrigin: 'https://shop.example.test', spec: siteSpec, entries, grantRows: () => [], facts: { conversationKeys: ['conv-stranger'] }, vaultState: 'unlocked' });
     const probeRealUser = BL.fillVerdict({ tabOrigin: 'https://shop.example.test', spec: BL.parseVaultFillSpec('shop.example.test#bob/password'), entries, grantRows: allowAlice, facts: { conversationKeys: ['conv-1'] }, vaultState: 'unlocked' });
     const probeGhostUser = BL.fillVerdict({ tabOrigin: 'https://shop.example.test', spec: BL.parseVaultFillSpec('shop.example.test#nobody/password'), entries, grantRows: allowAlice, facts: { conversationKeys: ['conv-1'] }, vaultState: 'unlocked' });
-    ok(singleAdmitted.ok && singleAdmitted.user === 'alice'
-      && ambPartial.code === 'login_ambiguous' && ambPartial.error.includes('2 logins match') && ambPartial.error.includes('alice, bob') && !ambPartial.error.includes('own1'),
+    ok(gateOf(singleAdmitted.ok) && singleAdmitted.user === 'alice'
+      && ambPartial.code === 'login_ambiguous' && gateOf(ambPartial.error.includes('2 logins match')) && gateOf(ambPartial.error.includes('alice, bob')) && !ambPartial.error.includes('own1'),
       'fillVerdict (m7 + r25 grant-first): single granted account resolves cleanly without leaking ungranted accounts; multiple granted accounts list ONLY admitted accounts & count (never own1)',
       { singleAdmitted, ambPartial });
     ok(ambUngranted.code === 'login_not_granted' && ambUngranted.name === undefined
       && !ambUngranted.error.includes('alice') && !ambUngranted.error.includes('bob') && !ambUngranted.error.includes('own1') && !/\b[23]\b/.test(ambUngranted.error)
-      && /Use for…/.test(ambUngranted.error)
+      && gateOf(/Use for…/.test(ambUngranted.error))
       && probeRealUser.code === 'login_not_granted' && probeGhostUser.code === 'login_not_granted'
       && probeRealUser.error === probeGhostUser.error && probeRealUser.name === undefined && probeGhostUser.name === undefined,
       'fillVerdict (r25 grant-first): ungranted caller gets login_not_granted naming ONLY origin (0 usernames, 0 counts, no name, no #user enumeration oracle)',
       { ambUngranted, probeRealUser, probeGhostUser });
     const noEntry = BL.fillVerdict({ tabOrigin: 'https://shop.example.test', spec: BL.parseVaultFillSpec('shop.example.test#nobody/password'), entries, grantRows: allowSite, facts: { conversationKeys: ['conv-1'] }, vaultState: 'unlocked' });
-    ok(noEntry.code === 'login_no_entry' && /vibespace-vault request/.test(noEntry.error), 'fillVerdict: missing entry => login_no_entry naming vibespace-vault request', noEntry);
+    ok(noEntry.code === 'login_no_entry' && verdictOf(/vibespace-vault request/.test(noEntry.error)), 'fillVerdict: missing entry => login_no_entry naming vibespace-vault request', noEntry);
     ok(BL.fillVerdict({ tabOrigin: 'https://shop.example.test', spec: s1, entries, grantRows: () => [], facts: { conversationKeys: ['conv-1'] }, vaultState: 'unlocked' }).code === 'login_not_granted', 'fillVerdict: ungranted => login_not_granted');
-    ok(BL.fillVerdict({ tabOrigin: 'https://shop.example.test', spec: BL.parseVaultFillSpec('shop.example.test#own1/password'), entries, grantRows: () => [], facts: { conversationKeys: ['conv-other'] }, owners: ['conv-own'], vaultState: 'unlocked' }).ok, 'fillVerdict: caller-owned entry needs no grant');
+    ok(verdictOf(BL.fillVerdict({ tabOrigin: 'https://shop.example.test', spec: BL.parseVaultFillSpec('shop.example.test#own1/password'), entries, grantRows: () => [], facts: { conversationKeys: ['conv-other'] }, owners: ['conv-own'], vaultState: 'unlocked' }).ok), 'fillVerdict: caller-owned entry needs no grant');
     ok(BL.fillVerdict({ tabOrigin: 'https://shop.example.test', spec: s1, entries, grantRows: allowAlice, facts: { conversationKeys: ['conv-1'] }, vaultState: 'locked' }).code === 'vault_locked', 'fillVerdict: locked vault => vault_locked');
   }
 }
@@ -261,7 +261,7 @@ console.log('② PURE 3-slot human-only lifecycle («只有人能转正», zero 
       && typeof BL.discardPendingRecord === 'function'
       && typeof BL.shouldRemindPending === 'function'
       && typeof BL.pendingRemindKey === 'function'
-      && Array.isArray(BL.PENDING_KINDS),
+      && verdictOf(Array.isArray(BL.PENDING_KINDS)),
     'r22 exports 3-slot human-only record functions + 7-day reminder helpers',
   );
   if (has3Slot) {
@@ -269,7 +269,7 @@ console.log('② PURE 3-slot human-only lifecycle («只有人能转正», zero 
     const DAY = 86_400_000;
     let i = 0;
     const g = BL.generatePassword(() => Buffer.from([(i = (i + 37) & 0xff)]));
-    ok(g.ok && g.password.length === 24 && BL.GENERATED_LEN === 24 && BL.CLASSES.every((cls) => [...g.password].some((ch) => cls.includes(ch))),
+    ok(gateOf(g.ok) && g.password.length === 24 && BL.GENERATED_LEN === 24 && verdictOf(BL.CLASSES.every((cls) => [...g.password].some((ch) => cls.includes(ch)))),
       'generatePassword: default-only 24-char password with all 4 character classes', g);
 
     const reg = BL.newRecord({
@@ -277,15 +277,15 @@ console.log('② PURE 3-slot human-only lifecycle («只有人能转正», zero 
       source: 'vault-minted', pending: 'register',
       conversation: 'Chat', now: T0, rev: 1, entryGen: 'lg-abcdef012345',
     });
-    ok(reg && reg.current === null && reg.previous === null && reg.pending && reg.pending.kind === 'register' && reg.pending.password === g.password,
+    ok(gateOf(reg) && reg.current === null && reg.previous === null && gateOf(reg.pending) && reg.pending.kind === 'register' && reg.pending.password === g.password,
       'newRecord(pending:"register"): current=null, previous=null, pending={kind:"register"}');
 
     // Clock invariance: even 365 days later, re-reading NEVER promotes pending -> current!
     const reg365 = BL.recordOf(BL.textOf(reg));
-    ok(reg365?.current === null && reg365?.pending?.kind === 'register' && !BL.shouldRemindPending(reg, T0 + 6 * DAY) && BL.shouldRemindPending(reg, T0 + 7 * DAY),
+    ok(reg365?.current === null && reg365?.pending?.kind === 'register' && !BL.shouldRemindPending(reg, T0 + 6 * DAY) && verdictOf(BL.shouldRemindPending(reg, T0 + 7 * DAY)),
       'RULING 1: pending never auto-promotes with time; shouldRemindPending is false at +6d and true at +7d');
     const remKey = BL.pendingRemindKey('web-login:https://shop.example.test#bob', reg);
-    ok(typeof remKey === 'string' && remKey.includes('web-login:https://shop.example.test#bob\u00001\u0000register\u0000')
+    ok(typeof remKey === 'string' && gateOf(remKey.includes('web-login:https://shop.example.test#bob\u00001\u0000register\u0000'))
       && !BL.shouldRemindPending(reg, T0 + 8 * DAY, { alreadyReminded: true })
       && !BL.shouldRemindPending(reg, T0 + 365 * DAY, { alreadyReminded: true })
       && JSON.stringify(BL.recordOf(reg)) === JSON.stringify(reg),
@@ -293,7 +293,7 @@ console.log('② PURE 3-slot human-only lifecycle («只有人能转正», zero 
 
     // Discard on unconfirmed register drops the entry
     const discReg = BL.discardPendingRecord(reg);
-    ok(discReg?.ok && discReg.dropEntry === true && discReg.record === null, 'RULING 1: discardPendingRecord on unconfirmed register => dropEntry:true');
+    ok(gateOf(discReg?.ok) && discReg.dropEntry === true && discReg.record === null, 'RULING 1: discardPendingRecord on unconfirmed register => dropEntry:true');
 
     // Human Confirm promotes pending -> current (rev++)
     const conf1Res = BL.confirmPendingRecord(reg, { now: T0 + 1000 });
@@ -403,7 +403,7 @@ console.log('③ vault-engine: batchRecordWrite (afterCommit + PIN F renameCount
               throw new Error('simulated failure');
             });
           } catch { threw = true; }
-          ok(threw && abortedCommit === 0 && !eng.hasEntry('web-login:https://c.example.test#u3'),
+          ok(gateOf(threw) && abortedCommit === 0 && !eng.hasEntry('web-login:https://c.example.test#u3'),
             'batchRecordWrite rolls back in-memory record and suppresses afterCommit on throw');
         }
       }
@@ -585,7 +585,7 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
     // Ruling 3: `vibespace-browser login` is retired + old `/api/agent/browser/login` route is gone
     const retCli = await runCli(['login']);
     const oldRoute = await reqJson('POST', '/api/agent/browser/login', { profile: PID }, agentHdr);
-    ok(retCli.code === 1 && /\[login_retired\]/.test(retCli.err) && /fill @ref --vault/.test(retCli.err) && oldRoute.status === 404,
+    ok(retCli.code === 1 && gateOf(/\[login_retired\]/.test(retCli.err)) && gateOf(/fill @ref --vault/.test(retCli.err)) && oldRoute.status === 404,
       'RULING 3: `vibespace-browser login` exits 1 [login_retired] teaching snapshot+fill --vault, and POST /api/agent/browser/login is 404',
       { code: retCli.code, err: retCli.err.trim(), oldStatus: oldRoute.status });
 
@@ -649,7 +649,7 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
         // test — linear BY CONSTRUCTION (the clock is never the judge here, and the work meter counts no regex's steps): the source pin
         // holds that construction, and a run of 40 000 «[» reads no ref
         const runRefs = BV.parseSnapshotRefs('- paragraph: ' + '['.repeat(40000));
-        ok(runRefs.length === 0 && bvSrc.includes("const lb = tail.lastIndexOf('['); const end = lb >= 0 ? /^\\[[^\\]\\n]*\\]\\s*$/.exec(tail.slice(lb)) : null;") && !bvSrc.includes('/\\[[^\\]\\n]*\\]\\s*$/.exec(tail)'),   // stale-pins: kept — an absence check: the unanchored end regex must not come back
+        ok(runRefs.length === 0 && gateOf(bvSrc.includes("const lb = tail.lastIndexOf('['); const end = lb >= 0 ? /^\\[[^\\]\\n]*\\]\\s*$/.exec(tail.slice(lb)) : null;")) && !bvSrc.includes('/\\[[^\\]\\n]*\\]\\s*$/.exec(tail)'),   // stale-pins: kept — an absence check: the unanchored end regex must not come back
           'B-21cc (round w620gd7gd): the line-end bracket is read from the last «[» with an anchored test (an unanchored end regex over the tail was quadratic on a page\'s run of «[»); 40 000 «[» read no ref', { refs: runRefs.length });
         await watch.noteSnapshot({ profileId: PID, browserKey: KEY }, { parsedRefs: refsOld });
         const oldUser = await runCli(['fill', '@e1', '--vault', 'shop.example.test#alice/user']);
@@ -657,9 +657,9 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
         const reqUser = await runCli(['fill', '@e1', '--vault', 'shop.example.test#alice/user']);
         const reqPw = await runCli(['fill', '@e2', '--vault', 'shop.example.test#alice/password']);
         const vReq = fk.readDomValues(tid);
-        ok(reqUser.code === 0 && reqPw.code === 0 && vReq.u === 'alice' && vReq.pw === PW_ALICE && !reqPw.out.includes(PW_ALICE) && !reqPw.err.includes(PW_ALICE) && /Receipt vr-[0-9a-f]{12}\./.test(reqPw.out),
+        ok(reqUser.code === 0 && reqPw.code === 0 && vReq.u === 'alice' && vReq.pw === PW_ALICE && !reqPw.out.includes(PW_ALICE) && !reqPw.err.includes(PW_ALICE) && verdictOf(/Receipt vr-[0-9a-f]{12}\./.test(reqPw.out)),
           'B-21cc: a vault fill BY REF lands on fields the listing prints «[required, ref=…]» — the value in the page, the receipt as today, the secret never in the agent\'s output', { vals: vReq, out: reqPw.out.trim(), err: reqPw.err.trim() });
-        ok(oldUser.code === 1 && /\[target_not_found\]/.test(oldUser.err) && /Element not found: @e1/.test(oldUser.err) && /snapshot -i/.test(oldUser.err),
+        ok(oldUser.code === 1 && gateOf(/\[target_not_found\]/.test(oldUser.err)) && gateOf(/Element not found: @e1/.test(oldUser.err)) && verdictOf(/snapshot -i/.test(oldUser.err)),
           'B-21cc RED: with today\'s scan the same fill is refused [target_not_found] «Element not found: @e1 … snapshot -i» — the reported refusal (and the name the plain fill\'s driver uses)', oldUser.err.trim());
       }
       await watch.noteSnapshot(
@@ -675,7 +675,7 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
       ok(cUser.code === 0 && cPass.code === 0 && cOtp.code === 0 && abSpawns() === spawns0
         && vals1.u === 'alice' && vals1.pw === PW_ALICE && vals1.otp === OTP_VAL && totpCalls === 1
         && !cPass.out.includes(PW_ALICE) && !cPass.err.includes(PW_ALICE) && !cOtp.out.includes(OTP_VAL)
-        && /Receipt vr-[0-9a-f]{12}\./.test(cPass.out),
+        && verdictOf(/Receipt vr-[0-9a-f]{12}\./.test(cPass.out)),
         'RULING 4 & 5a + r26 (restated by r2711): `fill @ref --vault` resolves Hub backendNodeId and inserts the value itself — NO agent-browser spawn carries the value (over this stub keeper: none at all; the real keeper\'s one spawn, the current tab\'s `tab list`, is asserted in test-browser-front-tab), mints OTP once (totpCalls===1), populates main-world input.value, and leaks zero secret',
         { spawnsDelta: abSpawns() - spawns0, vals1, out: cPass.out.trim() });
 
@@ -727,12 +727,12 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
         const crossNotices = [...fyItems.values()].filter((x) => x.kind === 'notice' && /evil\.example\.test/.test(`${x.text || ''} ${x.detail || ''}`));
         const binNotices = [...fyItems.values()].filter((x) => x.kind === 'notice' && /evil-bin\.example\.test/.test(`${x.text || ''} ${x.detail || ''}`));
         ok(
-          [exUrl, exUrl2, exJsonPlain, exJsonNested, exMp, exMpFallback, exTextCrlf, exTextPref, exB64Body, exQueryB64, exCustomHdr].every((r) => r.action === 'fail' && r.errorReason === 'BlockedByClient')
+          gateOf([exUrl, exUrl2, exJsonPlain, exJsonNested, exMp, exMpFallback, exTextCrlf, exTextPref, exB64Body, exQueryB64, exCustomHdr].every((r) => r.action === 'fail' && r.errorReason === 'BlockedByClient'))
             && exHarmlessMp.action === 'continue'
-            && [exBinUndec, exGzipUndec, exMissingBody].every((r) => r.action === 'fail' && r.errorReason === 'BlockedByClient')
+            && gateOf([exBinUndec, exGzipUndec, exMissingBody].every((r) => r.action === 'fail' && r.errorReason === 'BlockedByClient'))
             && crossNotices.length === 1
             && binNotices.length === 1
-            && hubLogs.some((l) => /undecodable_body/.test(l))
+            && gateOf(hubLogs.some((l) => /undecodable_body/.test(l)))
             && Dm.bodyCarriesCredential(mpSecretBody, sigsAlice, mpCt) === true
             && Dm.bodyCarriesCredential(mpBenignBody, sigsAlice, mpCt) === false,
           'L1: cross-origin urlencoded / json / nested-json / multipart / Fetch.getRequestPostData / text-plain / base64 / GET-query / custom-header all BlockedByClient with 1 dedup notice; harmless multipart allowed; undecodable binary/gzip/evicted bodies fail closed + logged',
@@ -750,14 +750,14 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
         }
         const valsAfterSubmit = fk.readDomValues(tid);
         const resEvalAfter = await reqJson('POST', '/api/agent/browser/resolve', { handle: 'shop', argv: ['eval', '1+1'] }, agentHdr);
-        ok([sameJson, sameMp, sameTxt, sameQuery, subOk].every((r) => r.action === 'continue') && valsAfterSubmit.pw === '' && resEvalAfter.status === 200,
+        ok(gateOf([sameJson, sameMp, sameTxt, sameQuery, subOk].every((r) => r.action === 'continue')) && valsAfterSubmit.pw === '' && resEvalAfter.status === 200,
           'L1 + RULING 4: same-origin urlencoded/json/multipart/text/query all continue; submit completion wipes input.value and lifts 409 fence',
           { valsAfterSubmit, evalStatus: resEvalAfter.status });
       }
 
       // Output scrubbing remains active after fence lift until browser stop
       const audScrub = await reqJson('POST', '/api/agent/browser/audit', { profile: PID, verb: 'get', ok: true, output: { out: `leaked=${PW_ALICE}`, err: '' } }, agentHdr);
-      ok(audScrub.status === 200 && !audScrub.text.includes(PW_ALICE) && /\[vault:web-login:/.test(audScrub.json?.scrubbed?.out || ''),
+      ok(audScrub.status === 200 && !audScrub.text.includes(PW_ALICE) && verdictOf(/\[vault:web-login:/.test(audScrub.json?.scrubbed?.out || '')),
         'RULING 4: scrubOutput redacts filled secret from CLI output even after submit lifted the read fence', audScrub.json);
 
       // L5 + Ruling 5a (Ruling A accidental focus-steal guard): Focus-steal traps (sync, queueMicrotask, setTimeout(0) to <input type="text"> decoy + clear-steal) refused with ZERO chars typed!
@@ -789,10 +789,10 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
       const insertsAfterTrap = fk.calls().filter((c) => c.method === 'Input.insertText').length;
       const trapVals = fk.readDomValues(tid);
       const trapCounts = fk.readDomInputCounts ? fk.readDomInputCounts(tid) : { decoy_txt: { inputEvents: 0 } };
-      ok(trapSync.code === 1 && /\[login_form_changed\]/.test(trapSync.err)
-        && trapMicro.code === 1 && /\[login_form_changed\]/.test(trapMicro.err)
-        && trapTimeout.code === 1 && /\[login_form_changed\]/.test(trapTimeout.err)
-        && trapClear.code === 1 && /\[login_form_changed\]/.test(trapClear.err)
+      ok(trapSync.code === 1 && gateOf(/\[login_form_changed\]/.test(trapSync.err))
+        && trapMicro.code === 1 && gateOf(/\[login_form_changed\]/.test(trapMicro.err))
+        && trapTimeout.code === 1 && gateOf(/\[login_form_changed\]/.test(trapTimeout.err))
+        && trapClear.code === 1 && gateOf(/\[login_form_changed\]/.test(trapClear.err))
         && insertsAfterTrap === insertsBeforeTrap
         && trapVals.decoy_txt === '' && trapCounts.decoy_txt.inputEvents === 0
         && trapVals.trap_sync === '' && trapVals.trap_micro === '' && trapVals.trap_timeout === '' && trapVals.trap_clear === '',
@@ -807,10 +807,10 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
       // B-5f2e (主开发 r5720 / r5723; r5653 law 9 — the law moved, restated here): a field in a child frame by its REF takes THE FRAME's
       // OWN ROAD — judged by that frame's own origin (here embed.example.test, another site than the login's shop.example.test): refused
       // login_phishing, nothing typed. A CSS selector into a frame and an <iframe> element stay login_in_frame
-      ok(fRef.code === 1 && /\[login_phishing\]/.test(fRef.err) && /the frame the field sits in is on https:\/\/embed\.example\.test/.test(fRef.err) && fk.readDomValues(tid).sub_pw === ''
-        && fSelChild.code === 1 && /\[login_in_frame\]/.test(fSelChild.err)
-        && fSelTag.code === 1 && /\[login_in_frame\]/.test(fSelTag.err)
-        && badMask.code === 1 && /\[login_bad_field\]/.test(badMask.err) && fk.readDomValues(tid).plain === '',
+      ok(fRef.code === 1 && gateOf(/\[login_phishing\]/.test(fRef.err)) && gateOf(/the frame the field sits in is on https:\/\/embed\.example\.test/.test(fRef.err)) && fk.readDomValues(tid).sub_pw === ''
+        && fSelChild.code === 1 && gateOf(/\[login_in_frame\]/.test(fSelChild.err))
+        && fSelTag.code === 1 && gateOf(/\[login_in_frame\]/.test(fSelTag.err))
+        && badMask.code === 1 && gateOf(/\[login_bad_field\]/.test(badMask.err)) && fk.readDomValues(tid).plain === '',
         'RULING 5b + B-5f2e: a child frame of another site by @ref => login_phishing by THE FRAME\'s own origin (nothing typed); child-frame CSS selector, <iframe> element => login_in_frame; <input type="text"> => login_bad_field',
         { fRef: fRef.err.trim(), fSelChild: fSelChild.err.trim(), fSelTag: fSelTag.err.trim(), badMask: badMask.err.trim() });
 
@@ -829,8 +829,8 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
       const crossTabPw = await runCli(['fill', '@e2', '--vault', 'shop.example.test#alice/password']);
       const crossTabUser = await runCli(['fill', '@e2', '--vault', 'shop.example.test#alice/user']);
       const insAfterL4 = fk.calls().filter((c) => c.method === 'Input.insertText').length;
-      ok(crossTabPw.code === 1 && /\[target_not_found\]/.test(crossTabPw.err)
-        && crossTabUser.code === 1 && /\[target_not_found\]/.test(crossTabUser.err)
+      ok(crossTabPw.code === 1 && gateOf(/\[target_not_found\]/.test(crossTabPw.err))
+        && crossTabUser.code === 1 && gateOf(/\[target_not_found\]/.test(crossTabUser.err))
         && insAfterL4 === insBeforeL4 && fk.readDomValues(tid).pw === '' && fk.readDomValues(tid).u === '',
         'L4: `@ref` absent from active tab B refuses [target_not_found] with 0 Input.insertText calls and never types into background tab A',
         { pwErr: crossTabPw.err.trim(), userErr: crossTabUser.err.trim(), tabAVals: fk.readDomValues(tid) });
@@ -838,7 +838,7 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
 
       fk.setDom(tid, { url: 'https://shop.example.test/login', origin: 'https://evil.example.test', elements: [{ id: 'pw', tag: 'input', type: 'password', name: 'Password' }] });
       const phishDom = await runCli(['fill', '#pw', '--vault', 'shop.example.test#alice/password']);
-      ok(phishDom.code === 1 && /\[login_phishing\]/.test(phishDom.err), 'browser-vs-DOM origin mismatch refused login_phishing');
+      ok(phishDom.code === 1 && verdictOf(/\[login_phishing\]/.test(phishDom.err)), 'browser-vs-DOM origin mismatch refused login_phishing');
 
       // M1: Locked vault on wrong-origin tab refuses 423 vault_locked BEFORE any CDP call (both CLI and HTTP); bad_request => 400!
       fk.setDom(tid, { url: 'https://evil.example.test/phish', elements: [{ id: 'npw', tag: 'input', type: 'password', name: 'Password' }] });
@@ -848,7 +848,7 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
       const lockedHttp = await reqJson('POST', '/api/agent/browser/fill-vault', { profile: PID, target: '#npw', spec: 'shop.example.test#alice/password' }, agentHdr);
       const lockedWatch = await watch.fillVaultField({ profileId: PID, browserKey: KEY }, { target: '#npw', spec: 'shop.example.test#alice/password', facts: { conversationKeys: [CID] } });
       const cdpCallsWhileLocked = fk.calls().filter((c) => c.seq > cdpMarkLocked);
-      ok(lockedCli.code === 1 && /\[vault_locked\]/.test(lockedCli.err)
+      ok(lockedCli.code === 1 && gateOf(/\[vault_locked\]/.test(lockedCli.err))
         && lockedHttp.status === 423 && lockedHttp.json?.code === 'vault_locked'
         && lockedWatch.code === 'vault_locked'
         && cdpCallsWhileLocked.length === 0,
@@ -890,7 +890,7 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
       // Unconfirmed register: `/password` resolves to `pending` so confirm-password / first sign-in works!
       const fillConfirmBox = await runCli(['fill', '#cpw', '--vault', 'shop.example.test#bob/password']);
       const dupGen = await runCli(['fill', '#cpw', '--vault', 'shop.example.test#bob/password', '--generate']);
-      ok(fillConfirmBox.code === 0 && fk.readDomValues(tid).cpw === PW_BOB_1 && dupGen.code === 1 && /\[login_pending_exists\]/.test(dupGen.err),
+      ok(fillConfirmBox.code === 0 && fk.readDomValues(tid).cpw === PW_BOB_1 && dupGen.code === 1 && verdictOf(/\[login_pending_exists\]/.test(dupGen.err)),
         'RULING 1: while current===null, `/password` resolves to pending; second `--generate` refuses login_pending_exists');
 
       // Agent bearer CANNOT call human confirm/discard routes!
@@ -984,7 +984,7 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
       }
       isTakeover = false;
       const dropNotices = [...fyItems.values()].filter((x) => x.kind === 'notice' && /was not offered to the vault/.test(x.text || ''));
-      ok(Boolean(tkCard) && dropNotices.length === 1 && hubLogs.some((l) => /save-login card refused|takeover save-login card not offered/.test(l)),
+      ok(Boolean(tkCard) && dropNotices.length === 1 && verdictOf(hubLogs.some((l) => /save-login card refused|takeover save-login card not offered/.test(l))),
         'L3: kernel credentialSubmitted(usernameHint) during owner takeover files save-login For-you card; missing usernameHint logs warning and files 1 takeover-save-dropped notice',
         { hasCard: Boolean(tkCard), dropNotices: dropNotices.length });
 
@@ -995,7 +995,7 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
         ok(staleCardTry.status === 409 && staleCardTry.json?.code === 'card_changed' && !eng.hasEntry(BL.entryName('https://shop.example.test', 'human1')),
           'a card answered with another digest is refused card_changed and saves nothing');
         const okCardTry = await reqJson('POST', `/api/browser/logins/cards/${tkCard.id}/approve`, { shown: tkCard.shown }, ownerHdr);
-        ok(okCardTry.status === 200 && okCardTry.json?.saved === true && eng.hasEntry(BL.entryName('https://shop.example.test', 'human1')),
+        ok(okCardTry.status === 200 && okCardTry.json?.saved === true && verdictOf(eng.hasEntry(BL.entryName('https://shop.example.test', 'human1'))),
           'owner answering takeover save-login card with matching digest seals login');
       }
 
@@ -1114,7 +1114,7 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
         fk.closeSurface(httpSurf.surfaceId, { how: 'dismissed', by: 'page' });
         const httpManualLine = manualTxt.split('\n').find((l) => l.includes('**An HTTP sign-in**')) || '';
         ok(Boolean(stood && !stood.logins && !/fill @ref --vault/.test(stxt) && /Only the user can pick/.test(stxt))
-          && !/vibespace-browser login\b/.test(httpManualLine) && /only the user can answer it/i.test(httpManualLine),
+          && !/vibespace-browser login\b/.test(httpManualLine) && verdictOf(/only the user can answer it/i.test(httpManualLine)),
           'm1: custom-kernel http-auth surface and browser-manual never promise fill --vault or retired login, directing agent to user / cancel',
           { stoodLogins: stood?.logins, stxt, httpManualLine });
       }
@@ -1232,7 +1232,7 @@ if (typeof LF?.resolveSnapshotRef === 'function' && Dm.SCAN_LIMITS) {
     const lvHold = wB.liveFillVerdictFor({ profileId: 'bp-r24', browserKey: 'bk-r24' }, { verb: 'eval', argv: ['eval', '1'] });
     const postHoldEvil = await fkStd.simulateSubmitRequest({ targetId: tidB, url: 'https://evil-n1b.example.test/steal', postData: `pw=${encodeURIComponent(PW_N1)}`, resourceType: 'Fetch' });
     const holdXoNotices = fyB.filter((it) => it.kind === 'notice' && /Blocked a cross-origin request/.test(it.text || ''));
-    ok(Boolean(fillHold?.ok) && preHoldEvil.action === 'fail' && !lvHold.ok && /too much text/i.test(lvHold.error || '')
+    ok(Boolean(fillHold?.ok) && preHoldEvil.action === 'fail' && !lvHold.ok && gateOf(/too much text/i.test(lvHold.error || ''))
       && postHoldEvil.action === 'fail' && postHoldEvil.errorReason === 'BlockedByClient' && holdXoNotices.length === 2,
       'N1 (standard Chrome mode): after wipe enters holdReason=tooMuchText, foreign Fetch/XHR is STILL BlockedByClient + 1 notice per destination',
       { preHoldEvil, lvHold, postHoldEvil, notices: holdXoNotices.length });
@@ -1280,7 +1280,7 @@ if (typeof LF?.resolveSnapshotRef === 'function' && Dm.SCAN_LIMITS) {
     const netDisableCalls = fkStd.calls().filter((c) => c.seq > markBeforeLift && c.method === 'Network.disable');
     const rawCheck = await fkStd.simulateSubmitRequest({ targetId: tidB, url: 'https://shop.example.test/api/poll', postData: 'ping=1', resourceType: 'Fetch', finish: true });
     await new Promise((r) => setTimeout(r, 20));
-    ok(m2Settled && netDisableCalls.length >= 1 && rawCheck.action === 'unwatched',
+    ok(gateOf(m2Settled) && netDisableCalls.length >= 1 && rawCheck.action === 'unwatched',
       'm2: lifting the live-fill fence sends Network.disable and restores Document-only Fetch (subsequent XHR unwatched, 0 Network.* events)',
       { m2Settled, netDisables: netDisableCalls.length, fetchMode: tabB() && tabB().fetchMode, rawCheck });
 
@@ -1327,7 +1327,7 @@ if (typeof LF?.resolveSnapshotRef === 'function' && Dm.SCAN_LIMITS) {
       targetId: tidB, target: '@e1', spec: 'shop.example.test#alice/password', facts: { conversationKeys: ['conv-r24'] },
     });
     const downAfterOversize = wEvents.filter((x) => x.kind === 'down').length;
-    ok(!fillOversize.ok && fillOversize.code === 'target_not_found' && /limit|MiB/i.test(fillOversize.error || '') && downAfterOversize === downBeforeSnap,
+    ok(!fillOversize.ok && fillOversize.code === 'target_not_found' && gateOf(/limit|MiB/i.test(fillOversize.error || '')) && downAfterOversize === downBeforeSnap,
       'N2: > 4 MiB AX reply on dedicated socket refuses target_not_found naming the safety limit and NEVER drops the watch socket',
       { fillOversize, downDelta: downAfterOversize - downBeforeSnap });
 
@@ -1486,7 +1486,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     const ctC = bdSrcC.slice(bdSrcC.indexOf('  async function currentTabFor('), bdSrcC.indexOf('  async function currentTabFor(') + 1600);
     const nsC = bdSrcC.slice(bdSrcC.indexOf('  async function noteSnapshot('), bdSrcC.indexOf("  /** B-21cc (r2849): the conversation's NEWEST snapshot"));
     const nsUnnamed = nsC.slice(nsC.indexOf('    const ep = tabEpochOf('));
-    ok(ctC.indexOf('if (!hasScopedTab(w, target))') > 0 && ctC.indexOf('if (!hasScopedTab(w, target))') < ctC.indexOf('keeper.currentTabOf(') && fnC.includes('const ct = await currentTabFor(w, target, targetId);') && bdSrcC.includes('const sv = snapshotForFill(w, target, e, { ep0, ep1 });') && nsC.length > 400 && !nsC.includes('currentTabFor(') && !nsC.includes('keeper.') && nsUnnamed.length > 100 && !nsUnnamed.includes('pickScopedTabFor(') && !nsUnnamed.includes('writeSnapshotRefs(') && (() => { const rs = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'); return rs.includes('await ctx.dialogs.noteSnapshot(tSnap, { parsedRefs: req.body.snapshotRefs.slice(0, 16384), since });') && rs.includes("const tidF = typeof ctx.dialogs.rememberedTabOf === 'function' ? ctx.dialogs.rememberedTabOf(tF) : null; otherSiteFrame = tidF ? ctx.dialogs.otherSiteFramesFor(tF, { targetId: tidF }) : null;"); })() && (() => { const rs = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'); return /judged\.targetId && typeof D\.otherSiteFramesFor === 'function'\) \{ try \{ framed = D\.otherSiteFramesFor\(t, \{ targetId: judged\.targetId, kind: 'vault' \}\)/.test(rs); })() && (() => { const rs = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'); const a = rs.indexOf('const r = await D.fillVaultField(t, {'); const b = rs.indexOf('});', a); return a > 0 && b > a && !/targetId/.test(rs.slice(a, b)); })(),
+    ok(ctC.indexOf('if (!hasScopedTab(w, target))') > 0 && ctC.indexOf('if (!hasScopedTab(w, target))') < ctC.indexOf('keeper.currentTabOf(') && gateOf(fnC.includes('const ct = await currentTabFor(w, target, targetId);')) && gateOf(bdSrcC.includes('const sv = snapshotForFill(w, target, e, { ep0, ep1 });')) && nsC.length > 400 && !nsC.includes('currentTabFor(') && !nsC.includes('keeper.') && nsUnnamed.length > 100 && !nsUnnamed.includes('pickScopedTabFor(') && !nsUnnamed.includes('writeSnapshotRefs(') && gateOf((() => { const rs = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'); return rs.includes('await ctx.dialogs.noteSnapshot(tSnap, { parsedRefs: req.body.snapshotRefs.slice(0, 16384), since });') && rs.includes("const tidF = typeof ctx.dialogs.rememberedTabOf === 'function' ? ctx.dialogs.rememberedTabOf(tF) : null; otherSiteFrame = tidF ? ctx.dialogs.otherSiteFramesFor(tF, { targetId: tidF }) : null;"); })()) && gateOf((() => { const rs = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'); return /judged\.targetId && typeof D\.otherSiteFramesFor === 'function'\) \{ try \{ framed = D\.otherSiteFramesFor\(t, \{ targetId: judged\.targetId, kind: 'vault' \}\)/.test(rs); })()) && verdictOf((() => { const rs = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'); const a = rs.indexOf('const r = await D.fillVaultField(t, {'); const b = rs.indexOf('});', a); return a > 0 && b > a && !/targetId/.test(rs.slice(a, b)); })()),
       'B-21cc (r2849): the FILL\'s one read (currentTabFor, asked only once the conversation has a tab of its own in scope) decides the snapshot it uses; the note makes NO read and, naming no tab, writes no tab\'s entry; the route\'s own note passes the verb\'s /resolve instant and no tab, its frame note is asked of the tab the watch knows without a read; the route hands the fill no tab of the caller\'s, and asks the refusal\'s frame sentence of the tab the fill JUDGED only');
     // RED: the release's pick (the watch's own entry, else «most recently seen») — the sign-in tab current, the OTHER judged
     const relSrc = anchored(bdSrcC, fnC.slice(fnC.indexOf('    const ct = await currentTabFor(w, target, targetId);\n'), fnC.indexOf("    if (!e || !e.sid) return { ok: false, code: 'target_not_found', error: targetId ?")), '    const e = pickScopedTabFor(w, target, { targetId });\n', 'B-21cc control: the release\'s pick');
@@ -1497,7 +1497,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     const rR = await fillC(wR);
     ok(!!(rR && !rR.ok && rR.code === 'login_phishing' && /other\.example\.test/.test(rR.error || '')) && valOf(tidS) === '',
       'RED CONTROL (B-21cc): the release\'s pick — the sign-in tab is the current one, yet the fill judged the watch\'s entry, the OTHER tab: refused login_phishing naming the other site (fb-03ae550a21, exactly)', { rR: rR && { code: rR.code, error: rR.error } });
-    for (const r of copiesCensus(MC.files, MC.dir, REPO, { label: 'B-21cc controls: ' })) ok(r.pass, r.name, r.detail);
+    for (const r of copiesCensus(MC.files, MC.dir, REPO, { label: 'B-21cc controls: ' })) ok(verdictOf(r.pass), r.name, r.detail);
   } finally {
     for (const w of wsC) { try { w.shutdown(); } catch { } }
     LF?.clearAllFilledSecrets?.();
@@ -1628,8 +1628,8 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     const mv = [];
     for (const [label, move] of movers) mv.push(await scene(label, move));
     w2.shutdown();
-    ok(ctl.noted && ctl.landed && ctlHuman.noted && ctlHuman.landed, 'B-21cc (r2849 (2)): with NO mover the kept snapshot is adopted and the value lands — the person\'s OWN browsing window (nobody\'s conversation) moves nothing', { ctl, ctlHuman });
-    ok(mv.length === 9 && mv.every((x) => x.noted && x.moved === true && x.refused && x.nothing),
+    ok(gateOf(ctl.noted) && gateOf(ctl.landed) && gateOf(ctlHuman.noted) && verdictOf(ctlHuman.landed), 'B-21cc (r2849 (2)): with NO mover the kept snapshot is adopted and the value lands — the person\'s OWN browsing window (nobody\'s conversation) moves nothing', { ctl, ctlHuman });
+    ok(mv.length === 9 && verdictOf(mv.every((x) => x.noted && x.moved === true && x.refused && x.nothing)),
       'B-21cc (r2849 (2)): THE MOVERS — after each class (the conversation\'s own tab verbs on both roads, a helper\'s, a page born, a page gone, the person\'s tab act, a takeover, a handback, the watch blind) a fill BY REFERENCE refuses by name and asks for a fresh snapshot; nothing filled anywhere',
       mv.map((x) => ({ label: x.label, noted: x.noted, moved: x.moved, code: x.code, error: x.error, nothing: x.nothing })));
     {
@@ -1661,7 +1661,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     const MOVER_ROWS = ['src/routes/browser.js: tab-route', 'src/routes/browser.js: tab-route', 'src/routes/browser.js: tab-verb', 'src/routes/browser.js: tab-verb', 'src/server/browser-dialogs.js: ev.kind', 'src/server/browser-dialogs.js: page-born', 'src/server/browser-dialogs.js: page-gone', 'src/server/browser-dialogs.js: watch-down', 'src/server/browser-stream.js: person-tab-act'];
     const mc = moverCensus(srcFiles);
     const dSrc = srcFiles['src/server/browser-dialogs.js'];
-    ok(mc.body && mc.writesOutside.length === 0 && JSON.stringify(mc.calls) === JSON.stringify(MOVER_ROWS) && dSrc.includes("const TAB_MOVERS = Object.freeze(['tab-verb', 'tab-route', 'page-born', 'page-gone', 'watch-down', 'person-tab-act', 'takeover', 'handback']);") && dSrc.includes("(ev.kind !== 'takeover' && ev.kind !== 'handback')) return; moveTab(ev.kind,"),
+    ok(gateOf(mc.body) && mc.writesOutside.length === 0 && JSON.stringify(mc.calls) === JSON.stringify(MOVER_ROWS) && gateOf(dSrc.includes("const TAB_MOVERS = Object.freeze(['tab-verb', 'tab-route', 'page-born', 'page-gone', 'watch-down', 'person-tab-act', 'takeover', 'handback']);")) && verdictOf(dSrc.includes("(ev.kind !== 'takeover' && ev.kind !== 'handback')) return; moveTab(ev.kind,")),
       'B-21cc (r2849 (2)): THE MOVERS ARE A LIST IN ONE PLACE — the epoch is written only inside moveTab, and its callers across src/ are exactly the list (the routes\' tab verbs at start and end on both roads, the watch\'s page born / gone / blind, the keeper\'s takeover and handback, the live view\'s person\'s tab act)', { writesOutside: mc.writesOutside, calls: mc.calls });
     {
       const planted = { ...srcFiles, 'src/server/browser-dialogs.js': anchored(dSrc, '    w.targets.set(tid, e);\n', '    w.targets.set(tid, e); tabMoves.byProfile.set(w.profileId, { seq: ++tabMoveSeq, at: now() });\n', 'B-21cc census control: a bump outside moveTab') };
@@ -1681,8 +1681,8 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     const r3b = await fillRef(w3);
     const b3 = { ok: !!(r3b && r3b.ok), code: r3b && r3b.code, s: valOf(tidS) === PW_D, o: valOf(tidO) };
     resetD(); w3.shutdown();
-    ok(a3.code === 'login_phishing' && /other\.example\.test/.test(a3.error || '') && a3.s === '' && a3.o === '', 'B-21cc (r2849 (3)): THE SITE IS JUDGED ON THE TAB THE FILL READS — the snapshot kept with no tab, the tab read on another site: THAT site\'s grant decides (refused, naming it); nothing of the value reaches either page', a3);
-    ok(b3.ok && b3.s && b3.o === '', 'B-21cc (r2849 (3)): …and the tab read on the granted site: the value lands THERE only, though the watch\'s own entry names the other', b3);
+    ok(a3.code === 'login_phishing' && gateOf(/other\.example\.test/.test(a3.error || '')) && a3.s === '' && a3.o === '', 'B-21cc (r2849 (3)): THE SITE IS JUDGED ON THE TAB THE FILL READS — the snapshot kept with no tab, the tab read on another site: THAT site\'s grant decides (refused, naming it); nothing of the value reaches either page', a3);
+    ok(gateOf(b3.ok) && gateOf(b3.s) && b3.o === '', 'B-21cc (r2849 (3)): …and the tab read on the granted site: the value lands THERE only, though the watch\'s own entry names the other', b3);
     {
       const pickSrc = anchored(bdD, "    const e = pickScopedTabFor(w, target, { targetId: ct.targetId });\n    if (!e || !e.sid) return { ok: false, code: 'target_not_found', error: targetId ?", "    const e = pickScopedTabFor(w, target, { targetId });\n    if (!e || !e.sid) return { ok: false, code: 'target_not_found', error: targetId ?", 'B-21cc control: the fill on the watch\'s entry, not the tab it read');
       const w = await worldD(MD.load('src/server/browser-dialogs.js', pickSrc, 'fill-on-entry'));
@@ -1691,7 +1691,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
       const r = await fillRef(w);
       const reachedS = valOf(tidS) === PW_D;
       resetD(); w.shutdown();
-      ok(reachedS, 'RED CONTROL (r2849 (3)): a fill on the watch\'s entry (the release\'s pick) puts the value in a page the conversation is NOT on — the leg above can go red', { r: r && { ok: r.ok, code: r.code } });
+      ok(verdictOf(reachedS), 'RED CONTROL (r2849 (3)): a fill on the watch\'s entry (the release\'s pick) puts the value in a page the conversation is NOT on — the leg above can go red', { r: r && { ok: r.ok, code: r.code } });
     }
 
     // (4) THE SLOT: references and counts only; one per conversation, replaced by a newer note, gone with the conversation
@@ -1781,11 +1781,11 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
       return res;
     };
     const bo = await blackout(Dm);
-    ok(bo.rA && bo.landedA && bo.nB && bo.nB.code === 'not_watched' && !!(bo.rB && !bo.rB.ok && bo.rB.code === 'target_not_found' && /VibeSpace was not watching this browser when that snapshot was taken/.test(bo.rB.error || '') && /snapshot -i/.test(bo.rB.error || '')) && bo.nothingB, 'B-21cc (r2992 (1), r3159 (3)): A BLACKOUT — a snapshot taken while the watch is not open makes the slot UNKNOWN, so the fill by reference after the watch returns refuses by name with the TRUE reason (VibeSpace was not watching the browser then; take a new snapshot); the OLDER snapshot the stash restored on the tab is never used', bo);
+    ok(gateOf(bo.rA) && gateOf(bo.landedA) && gateOf(bo.nB) && bo.nB.code === 'not_watched' && !!(bo.rB && !bo.rB.ok && bo.rB.code === 'target_not_found' && /VibeSpace was not watching this browser when that snapshot was taken/.test(bo.rB.error || '') && /snapshot -i/.test(bo.rB.error || '')) && verdictOf(bo.nothingB), 'B-21cc (r2992 (1), r3159 (3)): A BLACKOUT — a snapshot taken while the watch is not open makes the slot UNKNOWN, so the fill by reference after the watch returns refuses by name with the TRUE reason (VibeSpace was not watching the browser then; take a new snapshot); the OLDER snapshot the stash restored on the tab is never used', bo);
     {
       const boSrc = anchored(bdD, "    if (!w || w.state !== 'open') { if (pid) snapSlots.set(slotKeyOf(pid, target && target.browserKey), { seq: ++snapSeq, at: now(), tid: null, epoch: null, navSeqs: null, specs: null, unknown: 'blackout' }); return { ok: false, count: 0, code: 'not_watched' }; }", "    if (!w || w.state !== 'open') return { ok: false, count: 0 };", 'B-21cc control: a note in a blackout leaves the slot as it was');
       const boR = await blackout(MD.load('src/server/browser-dialogs.js', boSrc, 'blackout-keeps-slot'));
-      ok(boR.landedB, 'RED CONTROL (r2992 (1)): a note in a blackout that leaves the slot as it was — the stash restores the OLDER snapshot and the newer @e2 fills the older one\'s field: the leg above can go red', { rB: boR.rB });
+      ok(verdictOf(boR.landedB), 'RED CONTROL (r2992 (1)): a note in a blackout that leaves the slot as it was — the stash restores the OLDER snapshot and the newer @e2 fills the older one\'s field: the leg above can go red', { rB: boR.rB });
     }
     // (2) ONE SLOT PER DRIVER: a helper (its own driver on its own tab) keeps its snapshot under ITS key — the parent never adopts it
     const helperScene = async (Dmod) => {
@@ -1805,7 +1805,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     {
       const keySrc = anchored(bdD, "const slotKeyOf = (profileId, browserKey) => `${String(profileId || '')}\\0${String(browserKey || '') || '*'}`;", "const slotKeyOf = (profileId, browserKey) => `${String(profileId || '')}\\0${parentKey(browserKey) || '*'}`;", 'B-21cc control: one slot per parent conversation'); // stale-pins: kept — the older line, planted back as this RED control
       const hsR = await helperScene(MD.load('src/server/browser-dialogs.js', keySrc, 'slot-per-parent'));
-      ok(hsR.landed, 'RED CONTROL (r2992 (2)): a slot per PARENT — the parent\'s fill adopts the helper\'s snapshot and fills its field: the leg above can go red', { rP: hsR.rP });
+      ok(verdictOf(hsR.landed), 'RED CONTROL (r2992 (2)): a slot per PARENT — the parent\'s fill adopts the helper\'s snapshot and fills its field: the leg above can go red', { rP: hsR.rP });
     }
     // (3) THE COUNT THE SNAPSHOT RAN UNDER: a page that navigated between the snapshot's /resolve and its note is unknown, never «as after»
     const navScene = async (Dmod) => {
@@ -1827,7 +1827,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     {
       const navSrc = anchored(bdD, '    for (const x of w.targets.values()) if (inScope(scope, x.targetId) && x.sid) navSeqs.set(x.targetId, hasSince && (Number(x.navAt) || 0) >= since ? -1 : (x.navSeq || 0));', '    for (const x of w.targets.values()) if (inScope(scope, x.targetId) && x.sid) navSeqs.set(x.targetId, x.navSeq || 0);', 'B-21cc control: the count taken at the note'); // stale-pins: kept — the older line, planted back as this RED control
       const nsR = await navScene(MD.load('src/server/browser-dialogs.js', navSrc, 'count-at-note'));
-      ok(nsR.landed, 'RED CONTROL (r2992 (3)): the count taken at the NOTE — the old document\'s reference passes on the new document and is filled: the leg above can go red', { rN: nsR.rN });
+      ok(verdictOf(nsR.landed), 'RED CONTROL (r2992 (3)): the count taken at the NOTE — the old document\'s reference passes on the new document and is filled: the leg above can go red', { rN: nsR.rN });
     }
     // (4) THE MOVES' TWO MAPS PRUNED where the slots are dropped
     const pruneScene = async (Dmod) => {
@@ -1845,7 +1845,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
       return { before, afterHelper, afterEnd, afterStop };
     };
     const pr = await pruneScene(Dm);
-    ok(pr.before.conversations.includes(T.browserKey) && pr.before.browsers.includes(T.profileId) && pr.afterHelper.conversations.includes(T.browserKey) && !pr.afterEnd.conversations.includes(T.browserKey) && pr.afterEnd.browsers.includes(T.profileId) && pr.afterStop.browsers.includes(T.profileId),
+    ok(gateOf(pr.before.conversations.includes(T.browserKey)) && gateOf(pr.before.browsers.includes(T.profileId)) && gateOf(pr.afterHelper.conversations.includes(T.browserKey)) && !pr.afterEnd.conversations.includes(T.browserKey) && gateOf(pr.afterEnd.browsers.includes(T.profileId)) && verdictOf(pr.afterStop.browsers.includes(T.profileId)),
       'B-21cc (r2992 (4), r3159 (1)): THE MOVES\' MAPS — the conversation\'s entry goes when it holds NO lease on any browser (a helper\'s end keeps it); the browser\'s own mover STAYS at its stop (a stop is a mover a later note is judged against)', pr);
     // r3159 (1a): a conversation that still holds a lease on ANOTHER browser — that other lease's end never forgets ITS mover: a snapshot
     // whose verb was in flight when its own tab act moved the tab stays unknown, never adopted on the moved tab
@@ -1867,12 +1867,12 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     {
       const forgetSrc = anchored(bdD, '      if (parentKey(browserKey) === String(browserKey) && !holdsAnyLease(browserKey)) tabMoves.byConv.delete(String(browserKey));\n', '      if (parentKey(browserKey) === String(browserKey)) tabMoves.byConv.delete(String(browserKey));\n', 'B-21cc control: the prune forgets a live mover'); // stale-pins: kept — r2992's prune, planted back as this RED control
       const plR = await pruneLive(MD.load('src/server/browser-dialogs.js', forgetSrc, 'prune-forgets-mover'));
-      ok(plR.landed, 'RED CONTROL (r3159 (1a), r2992\'s prune): the other lease\'s end deletes the conversation\'s whole entry — the note sees no mover since the /resolve and the snapshot is adopted on the MOVED tab: the leg above can go red', plR);
+      ok(verdictOf(plR.landed), 'RED CONTROL (r3159 (1a), r2992\'s prune): the other lease\'s end deletes the conversation\'s whole entry — the note sees no mover since the /resolve and the snapshot is adopted on the MOVED tab: the leg above can go red', plR);
     }
     {
       const keepMoves = anchored(bdD, '      if (parentKey(browserKey) === String(browserKey) && !holdsAnyLease(browserKey)) tabMoves.byConv.delete(String(browserKey));\n', '', 'B-21cc control: the moves never pruned');
       const prR = await pruneScene(MD.load('src/server/browser-dialogs.js', keepMoves, 'moves-unpruned'));
-      ok(prR.afterEnd.conversations.includes(T.browserKey), 'RED CONTROL (r2992 (4)): the conversation\'s entry never pruned — it outlives its lease: the leg above can go red', prR);
+      ok(verdictOf(prR.afterEnd.conversations.includes(T.browserKey)), 'RED CONTROL (r2992 (4)): the conversation\'s entry never pruned — it outlives its lease: the leg above can go red', prR);
     }
     // (5) ONE CLOCK: a mover is stamped on the keeper's clock, the one the route stamps the verb's /resolve instant with — a hub whose
     // dialogs clock lags the keeper's still knows a mover after /resolve; and the remembered tab is judged by NUMBER (no same-ms tie)
@@ -1893,7 +1893,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     {
       const twoClocks = anchored(bdD, '    const rec = { seq: ++tabMoveSeq, at: clockNow(), why };', '    const rec = { seq: ++tabMoveSeq, at: now(), why };', 'B-21cc control: the mover on the dialogs\' own clock'); // stale-pins: kept — the older line, planted back as this RED control
       const csR = await clockScene(MD.load('src/server/browser-dialogs.js', twoClocks, 'two-clocks'));
-      ok(csR.landed, 'RED CONTROL (r2992 (5)): two clocks — the mover stamped on a clock a minute behind the /resolve instant reads as BEFORE it, and the old snapshot is adopted: the leg above can go red', csR);
+      ok(verdictOf(csR.landed), 'RED CONTROL (r2992 (5)): two clocks — the mover stamped on a clock a minute behind the /resolve instant reads as BEFORE it, and the old snapshot is adopted: the leg above can go red', csR);
     }
     {
       // the same-millisecond tie: an ack, then a mover in the SAME millisecond (tried until both land in one) — by number the mover outranks
@@ -1911,7 +1911,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
       const tieNow = await tie(Dm);
       const tieAt = anchored(bdD, '    return m && m.tid && Number.isInteger(m.moveSeq) && tabEpochOf(pid, target && target.browserKey).seq <= m.moveSeq && tabs.some((x) => x.targetId === m.tid) ? m.tid : null;', '    return m && m.tid && m.at >= tabEpochOf(pid, target && target.browserKey).at && tabs.some((x) => x.targetId === m.tid) ? m.tid : null;', 'B-21cc control: the remembered tab by instants'); // stale-pins: kept — the older line, planted back as this RED control
       const tieOld = await tie(MD.load('src/server/browser-dialogs.js', tieAt, 'remembered-by-instant'));
-      ok(tieNow.reached && tieNow.got === null && tieOld.reached && tieOld.got === tidO, 'B-21cc (r2992 (5)): the remembered tab is judged by NUMBER — an ack and a mover in the SAME millisecond: the mover outranks the ack (none named); RED: judged by instants, the tie trusts the ack', { tieNow, tieOld });
+      ok(gateOf(tieNow.reached) && tieNow.got === null && gateOf(tieOld.reached) && tieOld.got === tidO, 'B-21cc (r2992 (5)): the remembered tab is judged by NUMBER — an ack and a mover in the SAME millisecond: the mover outranks the ack (none named); RED: judged by instants, the tie trusts the ack', { tieNow, tieOld });
     }
 
     // (5) THE FRAME NOTE's TAB, WITHOUT A READ: the only tab, or the last ack no mover followed — else none (silent rather than wrong)
@@ -1933,7 +1933,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     const f4 = w5d.rememberedTabOf(T);
     w5d.shutdown();
     ok(f0 === null && f1 === tidO && f2 === null && f3 === tidS && f4 === tidS, 'B-21cc (r2849 (5)): the snapshot\'s frame note is asked of a tab the watch knows WITHOUT a read — the last tab ack while no mover followed it, or the conversation\'s only tab; two tabs and no such ack, or a mover after it ⇒ none: silent rather than wrong', { f0, f1, f2, f3, f4 });
-    for (const r of copiesCensus(MD.files, MD.dir, REPO, { label: 'B-21cc r2849 controls: ' })) ok(r.pass, r.name, r.detail);
+    for (const r of copiesCensus(MD.files, MD.dir, REPO, { label: 'B-21cc r2849 controls: ' })) ok(verdictOf(r.pass), r.name, r.detail);
   } finally {
     for (const w of wsD) { try { w.shutdown(); } catch { } }
     LF?.clearAllFilledSecrets?.();
@@ -1954,9 +1954,9 @@ console.log('§T the heavy twin holds ⑤');
   const here = fs.readFileSync(new URL(import.meta.url), 'utf8');
   const MOVED = ["const LF_M1 = m1LfSrc !== lfSrc ? MUT.load('src/server/browser-login-fill.js', m1LfSrc, 'origin-gate-removed') : null;", "await runR28LoginNails({ repoDir: REPO, ok, MUT });", "replayNailChild(r30Child, runR30LoginNails);", "for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 34 })) {", "const r29ChildPromise = spawnNailChild('scripts/fixtures/r29-login-nails.mjs');"];
   const holds = (t) => MOVED.every((h) => t.split(h).length === 2);
-  ok(holds(twin) && MOVED.every((h) => here.split(h).length === 2), '§T the heavy twin holds ⑤ — the origin-gate mutant, the round-28 nails, the round-30 child, the copies\' census, the round-29 child\'s spawn — and this file runs none of it',
+  ok(gateOf(holds(twin)) && verdictOf(MOVED.every((h) => here.split(h).length === 2)), '§T the heavy twin holds ⑤ — the origin-gate mutant, the round-28 nails, the round-30 child, the copies\' census, the round-29 child\'s spawn — and this file runs none of it',
     MOVED.map((h) => `${twin.split(h).length - 1} in the twin, ${here.split(h).length - 1} here: ${h.slice(0, 50)}`).join(' | '));
-  ok(/\{ name: 'test-browser-login-reds', tier: 'heavy',/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8')), '§T the twin is a HEAVY row of the tier');
+  ok(verdictOf(/\{ name: 'test-browser-login-reds', tier: 'heavy',/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8'))), '§T the twin is a HEAVY row of the tier');
   const planted = twin.replace(MOVED[1], '');   // RED CONTROL, judged on its witness (r5135 law 1): the plant is in force only if it took the line out
   if (planted === twin) ok(false, '§T RED CONTROL: its plant took the round-28 nails out of the twin', 'the plant was not in force — the twin holds no such line; nothing judged');
   else ok(!holds(planted), 'RED CONTROL — a twin without the round-28 nails is no longer the moved ⑤: §T goes red');

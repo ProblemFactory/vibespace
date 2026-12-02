@@ -12,20 +12,21 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { mutantCopies } from './mutant-copy.mjs';
+import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const EF = require('../src/egress-fence.js');
 let pass = 0, fail = 0;
-const ok = (c, n, d) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (d !== undefined ? '\n    ' + JSON.stringify(d).slice(0, 500) : '')); } };
+const ok = (c, n, d) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (d !== undefined ? '\n    ' + JSON.stringify(d).slice(0, 500) : '')); } };
 
 console.log('§1 the address verdict — every class');
 const PUBLIC = ['8.8.8.8', '1.1.1.1', '93.184.216.34', '2606:4700:4700::1111', '2a00:1450:4001::1'];
 const PRIVATE = ['0.0.0.0', '10.1.2.3', '100.64.0.1', '127.0.0.1', '169.254.169.254', '172.16.5.4', '192.0.0.8', '192.0.2.1', '192.168.1.1', '198.18.0.1', '198.51.100.7', '203.0.113.9', '224.0.0.1', '240.0.0.1', '255.255.255.255',
   '::', '::1', 'fc00::1', 'fd12::3', 'fe80::1', 'ff02::1', '2001:db8::1', '::ffff:127.0.0.1', '::ffff:10.0.0.1', '64:ff9b::a9fe:a9fe', '64:ff9b::7f00:1'];
-ok(PUBLIC.every((a) => EF.addressVerdict(a) === null), 'a public IPv4 / IPv6 address passes (control)', PUBLIC.filter((a) => EF.addressVerdict(a) !== null));
-ok(PRIVATE.every((a) => typeof EF.addressVerdict(a) === 'string'), `every private / loopback / link-local (the metadata 169.254.169.254) / shared / documentation / multicast / reserved address is refused — IPv4-mapped and NAT64 judged as their IPv4 (${PRIVATE.length})`, PRIVATE.filter((a) => EF.addressVerdict(a) === null));
+ok(verdictOf(PUBLIC.every((a) => EF.addressVerdict(a) === null)), 'a public IPv4 / IPv6 address passes (control)', PUBLIC.filter((a) => EF.addressVerdict(a) !== null));
+ok(verdictOf(PRIVATE.every((a) => typeof EF.addressVerdict(a) === 'string')), `every private / loopback / link-local (the metadata 169.254.169.254) / shared / documentation / multicast / reserved address is refused — IPv4-mapped and NAT64 judged as their IPv4 (${PRIVATE.length})`, PRIVATE.filter((a) => EF.addressVerdict(a) === null));
 ok(EF.addressVerdict('not-an-ip') !== null, 'a name is not an address (refused)');
 console.log('§2 the URL');
-ok(EF.urlVerdict('http://example.com/x').code === 'bad-url' && EF.urlVerdict('http://example.com/x', { allowPrivate: true }).ok && EF.urlVerdict('https://example.com/x').ok, 'https only — http only beside the private-address switch');
+ok(EF.urlVerdict('http://example.com/x').code === 'bad-url' && gateOf(EF.urlVerdict('http://example.com/x', { allowPrivate: true }).ok) && verdictOf(EF.urlVerdict('https://example.com/x').ok), 'https only — http only beside the private-address switch');
 ok(EF.urlVerdict('https://u:p@example.com/').code === 'bad-url' && EF.urlVerdict('ftp://example.com/').code === 'bad-url' && EF.urlVerdict('file:///etc/passwd').code === 'bad-url' && EF.urlVerdict('/relative').code === 'bad-url', 'no credentials in the address; no ftp / file / relative address');
 
 console.log('§3 the fetch (loopback stubs, allowPrivate where they need it)');
@@ -42,7 +43,7 @@ try {
   let asked = 0;
   const rebind = (name, o) => { asked++; return Promise.resolve(asked === 1 ? [{ address: '127.0.0.1', family: 4 }] : [{ address: '10.255.255.1', family: 4 }]); };
   const r1 = await EF.fenceFetch(`http://rebind.test:${P(okSrv)}/a`, { allowPrivate: true, lookup: rebind, body: '{}' });
-  ok(r1.ok && r1.body === 'fine' && r1.address === '127.0.0.1' && asked === 1, `a REBINDING resolver is asked ONCE and the socket connects to the address judged (${asked} lookup, ${r1.address})`, r1);
+  ok(gateOf(r1.ok) && r1.body === 'fine' && r1.address === '127.0.0.1' && asked === 1, `a REBINDING resolver is asked ONCE and the socket connects to the address judged (${asked} lookup, ${r1.address})`, r1);
   let asked2 = 0;
   const mixed = () => { asked2++; return Promise.resolve([{ address: '93.184.216.34', family: 4 }, { address: '169.254.169.254', family: 4 }]); };
   const before = hits.length;
@@ -57,12 +58,12 @@ try {
   const r5 = await EF.fenceFetch(`http://127.0.0.1:${P(silent)}/`, { allowPrivate: true, timeoutMs: 400, body: 'x' });
   // the 400 ms handed ended it (lane wall-clock-ratchet-down: `< 3000 ms` judged the machine): the timer's own sentence
   // rounds the bound it was given — `within 0 s`, where the 10 s default says `within 10 s`; the ms are information
-  ok(!r5.ok && r5.code === 'lost' && r5.sent === true && /no answer within 0 s/.test(r5.error || ''), `a request that LEFT and got no answer is \`lost\` (sent: true — the receiver may have acted: the outbox says unknown) — ended by the timer handed (${Date.now() - t0} ms)`, r5);
+  ok(!r5.ok && r5.code === 'lost' && r5.sent === true && verdictOf(/no answer within 0 s/.test(r5.error || '')), `a request that LEFT and got no answer is \`lost\` (sent: true — the receiver may have acted: the outbox says unknown) — ended by the timer handed (${Date.now() - t0} ms)`, r5);
   const dead = http.createServer(); await new Promise((r) => dead.listen(0, '127.0.0.1', r)); const dp = P(dead); await new Promise((r) => dead.close(r));
   const r6 = await EF.fenceFetch(`http://127.0.0.1:${dp}/`, { allowPrivate: true, body: 'x' });
   ok(!r6.ok && r6.code === 'refused' && r6.sent === false, 'a connection refused is `refused` (sent: false — nothing left: the outbox says failed)', r6);
   const r7 = await EF.fenceFetch(`http://127.0.0.1:${P(huge)}/`, { allowPrivate: true });
-  ok(r7.ok && r7.cut === true && Buffer.byteLength(r7.body) === EF.FENCE_MAX_BYTES, 'the response is read to 64 KiB and no further (cut: true)', { cut: r7.cut, len: r7.body && r7.body.length });
+  ok(gateOf(r7.ok) && r7.cut === true && Buffer.byteLength(r7.body) === EF.FENCE_MAX_BYTES, 'the response is read to 64 KiB and no further (cut: true)', { cut: r7.cut, len: r7.body && r7.body.length });
   const r8 = await EF.fenceFetch(`http://127.0.0.1:${P(notFound)}/`, { allowPrivate: true });
   ok(!r8.ok && r8.status === 404 && r8.sent === true, 'a 4xx is an answer, not ok (the reply is `failed`)');
   ok(EF.FENCE_TIMEOUT_MS === 10000, 'one deadline: 10 s');
@@ -74,7 +75,7 @@ try {
   ok(JSON.stringify(sets) === JSON.stringify([{ maxBytes: 65536, timeoutMs: 10000 }, { maxBytes: 524288, timeoutMs: 75000 }, { maxBytes: 524288, timeoutMs: 75000 }, { maxBytes: 1024, timeoutMs: 5000 }]) && EF.boundsOf({ bounds: 'nope' }) === null,
     'row B-98ea: the named sets — reply 10 s / 64 KiB, command 75 s / 512 KiB, chosen by name; an option never raises a set, only lowers it; an unknown name is no set', sets);
   const rC = await EF.fenceFetch(`http://127.0.0.1:${P(huge)}/`, { allowPrivate: true, bounds: 'command' });
-  ok(rC.ok && rC.cut !== true && Buffer.byteLength(rC.body) === 200 * 1024, 'row B-98ea: under `command` a 200 KiB answer is read whole (past the reply set\'s 64 KiB, under 512 KiB)', { cut: rC.cut, len: rC.body && rC.body.length });
+  ok(gateOf(rC.ok) && rC.cut !== true && Buffer.byteLength(rC.body) === 200 * 1024, 'row B-98ea: under `command` a 200 KiB answer is read whole (past the reply set\'s 64 KiB, under 512 KiB)', { cut: rC.cut, len: rC.body && rC.body.length });
   const rN = await EF.fenceFetch(`http://127.0.0.1:${P(okSrv)}/`, { allowPrivate: true, bounds: 'nope' });
   ok(!rN.ok && rN.code === 'bad-bounds' && rN.sent === false && !rN.address, 'row B-98ea: an unknown bound set is refused before anything resolves or leaves', rN);
   { const REPO = path.resolve(new URL('..', import.meta.url).pathname), MC = mutantCopies('egress-fence', REPO);
@@ -89,7 +90,7 @@ try {
     const rMeta = await EF.resolveOnce('svc.example.test', { allowPrivate: 'network', lookup: lk('169.254.169.254') });
     const rLan = await EF.resolveOnce('svc.example.test', { allowPrivate: 'network', lookup: lk('10.1.2.3') });
     const rOff = await EF.resolveOnce('svc.example.test', { lookup: lk('10.1.2.3') });
-    ok(mv.every((x) => typeof x === 'string') && pv.every((x) => x === null) && !rLoop.ok && rLoop.code === 'private-address' && !rMeta.ok && rLan.ok === true && rLan.address === '10.1.2.3' && !rOff.ok,
+    ok(gateOf(mv.every((x) => typeof x === 'string')) && gateOf(pv.every((x) => x === null)) && !rLoop.ok && rLoop.code === 'private-address' && !rMeta.ok && rLan.ok === true && rLan.address === '10.1.2.3' && !rOff.ok,
       'row B-98ea (r7199 (e)): «network» admits a private network (10/8, 192.168/16, 172.16/12, a unique-local, a shared address) but never this machine (loopback, unspecified) or its link (169.254/16, fe80::/10, mapped forms too); «off» admits neither', { mv, pv, rLoop, rMeta, rLan, rOff });
     const REPO2 = path.resolve(new URL('..', import.meta.url).pathname), MC2 = mutantCopies('egress-fence-network', REPO2);
     const src2 = fs.readFileSync(path.join(REPO2, 'src/egress-fence.js'), 'utf8');
@@ -98,7 +99,7 @@ try {
     // 主开发 r7306 (1): the families addressVerdict unwraps — 6to4, Teredo (server and client), the local-use translator's prefix (whole)
     const fam = ['64:ff9b:1::a9fe:a9fe', '2002:a9fe:a9fe::1', '2002:7f00:1::1', '2001:0:a9fe:a9fe::1', '2001:0:4136:e378:8000:63bf:80ff:fffe'].map((a) => EF.machineVerdict(a));
     const famOk = ['2002:c633:6401::1', '2001:0:4136:e378:8000:63bf:3fff:fdd2'].map((a) => EF.machineVerdict(a));
-    ok(fam.every((x) => typeof x === 'string') && famOk.every((x) => x === null), 'r7306 (1): «network» judges what the 6to4, Teredo and local-use translator forms carry — this machine or its link inside one is refused; a public one is not', { fam, famOk });
+    ok(gateOf(fam.every((x) => typeof x === 'string')) && verdictOf(famOk.every((x) => x === null)), 'r7306 (1): «network» judges what the 6to4, Teredo and local-use translator forms carry — this machine or its link inside one is refused; a public one is not', { fam, famOk });
     const src3 = fs.readFileSync(path.join(REPO2, 'src/egress-fence.js'), 'utf8');
     const mut3 = MC2.load('src/egress-fence.js', anchored(src3, "  if (g[0] === 0x2002) return machineVerdict(v4(g[1], g[2]));\n", '', 'no-6to4'), 'no-6to4');
     ok(mut3.machineVerdict('2002:a9fe:a9fe::1') === null, 'RED: a copy that does not unwrap 6to4 admits a link-local address inside it (the leg above can fail)'); }

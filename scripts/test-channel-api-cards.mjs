@@ -12,11 +12,12 @@ import os from 'os';
 import path from 'path';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
+import { verdictOf, gateOf as gateOfGuard } from './lib/check.mjs';
 const waitUntil = async (pred, ms, what) => { for (let k = 0, n = Math.ceil(ms / 2); k <= n; k++) { if (pred()) return true; await new Promise((r) => setTimeout(r, 2)); } console.log(`  … waited ${ms} ms of turns for ${what} — it never came`); return null; };   // B-1217 member 17: bounded by a COUNT of turns, says what never came
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
-const ok = (c, name, info) => { if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); if (info !== undefined) console.log('    ', JSON.stringify(info).slice(0, 600)); } };
+const ok = (c, name, info) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); if (info !== undefined) console.log('    ', JSON.stringify(info).slice(0, 600)); } };
 const H = 3600 * 1000, T0 = Date.UTC(2026, 9, 4, 12);
 const base = (o = {}) => ({ id: 'api-aaaaaaaaaaaa', status: 'pending', cred: 'lark-1', credLabel: 'Lark · ops', at: T0, conv: 'agent-1', principal: { kind: 'agent', id: 'agent-1', name: 'Builder' }, method: 'POST', host: 'open.feishu.cn', path: '/open-apis/im/v1/messages', query: [['receive_id_type', 'chat_id']], digest: 'd'.repeat(64), sensitive: null, offersAlways: true, body: '{"x":1}', bodyBytes: 7, bodySha: 'e'.repeat(64), headers: { 'Content-Type': 'application/json' }, tier: 'write-ask', shape: 'POST open.feishu.cn/open-apis/im/v1/messages', ...o });
 
@@ -46,7 +47,7 @@ const WORDS = { pending: 'a pending card: Approve-able, says when it expires', f
 console.log('① PURE card model (src/channel-api-card.js)');
 const C = require(path.join(ROOT, 'src/channel-api-card.js'));
 const R = pureRows(C);
-for (const k of Object.keys(WORDS)) ok(R[k], WORDS[k]);
+for (const k of Object.keys(WORDS)) ok(verdictOf(R[k]), WORDS[k]);
 
 // ── ORCH over fakes ──
 function harness(cardsPath = path.join(ROOT, 'src/server/channel-api-cards.js'), opts = {}) {
@@ -119,7 +120,7 @@ async function orchRows(h) {
 const OWORDS = { markStaysOnFailedWrite: 'r3988 (A): a lift whose write FAILED clears nothing — the API receipt keeps «not on disk» (its entry in memory only)', takenMarked: 'r3919: an API receipt TAKEN while the list of waiting messages is unread carries «not on disk» on its record (how stashed)', markLeavesAtLift: 'r3919 / r3988 (A): when a write LANDS holding it (the stash\'s own word) — the mark leaves', objectNamed: 'a call\'s chat is NAMED from the channel store (+ the conversation it opens); an unknown one keeps its 8-char id chip', oneItem: 'a pending proposal files ONE For-you item (key/origin channels), never twice', record: 'the record carries the frozen headers, the body sha256, the tier, the shape', decisionResolves: 'a decision answers the For-you item WITH the outcome (one record, three surfaces)', receipt: 'the agent is told on its next turn — no wake, spendReason channel-receipt', receiptOnce: 'the receipt is handed once', expired: '24 h unanswered ⇒ expired: nothing ran, item answered, the receipt stashed when the ladder refuses', withdrawnTier: 'the tier withdrawn ⇒ withdrawn by name, the agent told', withdrawnAccount: 'the account removed ⇒ withdrawn "the account was removed"', persisted: 'the item / receipt bookkeeping survives a restart (api-cards.json)' };
 console.log('② ORCH over fakes (src/server/channel-api-cards.js)');
 const O = await orchRows(harness());
-for (const k of Object.keys(OWORDS)) ok(O[k], OWORDS[k], O);
+for (const k of Object.keys(OWORDS)) ok(verdictOf(O[k]), OWORDS[k], O);
 
 // ── ④ lane inline-receipts-compose-api: the CLI that waits on a proposal reads its outcome INLINE ──
 const MIN = 60 * 1000;
@@ -167,7 +168,7 @@ const IWORDS = {
 };
 console.log('④ lane inline-receipts-compose-api: a proposal its CLI waits on is read inline — no second receipt message');
 const IR = await inlineRows(harness());
-for (const k of Object.keys(IWORDS)) ok(IR[k], IWORDS[k], IR);
+for (const k of Object.keys(IWORDS)) ok(verdictOf(IR[k]), IWORDS[k], IR);
 {
   // the fallback's own timer (a real clock, a 60 ms window): nobody syncs — the receipt still goes once the window ends
   const h = harness(undefined, { collectWindowMs: 60 });
@@ -176,7 +177,7 @@ for (const k of Object.keys(IWORDS)) ok(IR[k], IWORDS[k], IR);
   const held = h.delivered.length === 0;
   h.setClock(Date.now() + 100); await waitUntil(() => h.delivered.length >= 1, 5000, 'the fallback timer\'s receipt');   // (B-1217 member 17, unit 2) the verdict waits for the receipt, never a 300 ms hope
   await new Promise((z) => setTimeout(z, 300));   // …then the old 300 ms as an ABSENCE window: a second receipt (nothing to wait for) would still be seen — nothing loosened
-  ok(held && h.delivered.length === 1 && /api-t1/.test(h.delivered[0].text), 'the fallback is its OWN one-shot timer — a held receipt whose CLI never reads it goes as a message after the window, with no other sync', JSON.stringify(h.delivered.map((d) => d.text.slice(0, 40))));
+  ok(gateOfGuard(held) && h.delivered.length === 1 && verdictOf(/api-t1/.test(h.delivered[0].text)), 'the fallback is its OWN one-shot timer — a held receipt whose CLI never reads it goes as a message after the window, with no other sync', JSON.stringify(h.delivered.map((d) => d.text.slice(0, 40))));
   h.cards.stop();
 }
 
@@ -262,9 +263,9 @@ await om("todoId: (state.items[p.id] || {}).todoId || null, receipt: (state.item
   ok(e2.length === 0, 'r3059 (2) THE API CARDS\' SWEEP with the grants unread: the pending proposal stays pending — nothing withdrawn', e2);
   const NoWallCards = MUTG.load('src/server/channel-api-cards.js', anchored(CARDS_SRC, CWALL, '      // (r3059 red: no wall)', 'the api cards\' sweep without its grants wall'), 'cards-no-wall');
   const e2r = await sweep(NoWallCards, true);
-  ok(e2r.length === 1 && /withdrawn/.test(e2r[0].reason || ''), 'r3059 (2) RED without the wall (today): the unread grants read «API access … was withdrawn» — the proposal is ended', e2r);
+  ok(e2r.length === 1 && verdictOf(/withdrawn/.test(e2r[0].reason || '')), 'r3059 (2) RED without the wall (today): the unread grants read «API access … was withdrawn» — the proposal is ended', e2r);
   const WIRING = fs.readFileSync(path.join(ROOT, 'src/server/channels-wiring.js'), 'utf8'), ENG_SRC = fs.readFileSync(path.join(ROOT, 'src/server/channels-engine.js'), 'utf8');
-  ok(WIRING.includes("grantsUnread: () => (typeof channels.grantsUnread === 'function' ? channels.grantsUnread() : false)") && ENG_SRC.includes('    grantsUnread: () => CG.unread(),'),
+  ok(gateOfGuard(WIRING.includes("grantsUnread: () => (typeof channels.grantsUnread === 'function' ? channels.grantsUnread() : false)")) && verdictOf(ENG_SRC.includes('    grantsUnread: () => CG.unread(),')),
     'r3059 PIN: the hub wires the sweep to the engine\'s grants reader (channels-wiring → channels.grantsUnread → CG.unread)');
 }
 
@@ -289,7 +290,7 @@ console.log('⑥ B-574d the cards\' state through the store writer');
     return { loop: loop.join(' '), handed, again: w.calls.length - handed, name: last.name, makeDir: last.makeDir, holds: !!last.bytes && JSON.parse(last.bytes).items['api-w1'] !== undefined, file: last.file === path.join(h.dir, 'channels', 'api-cards.json') };
   };
   const g = await cardsOf(undefined);
-  ok(g.loop === '' && g.handed >= 1 && g.name === 'channel-api-cards.write' && g.makeDir && g.holds && g.file, '⑥ a sweep\'s save HANDS the cards\' file to the store writer under its row (channel-api-cards.write) — the bytes made at the write hold the new proposal\'s item; nothing is written on the hub\'s loop', g);
+  ok(g.loop === '' && g.handed >= 1 && g.name === 'channel-api-cards.write' && gateOfGuard(g.makeDir) && gateOfGuard(g.holds) && verdictOf(g.file), '⑥ a sweep\'s save HANDS the cards\' file to the store writer under its row (channel-api-cards.write) — the bytes made at the write hold the new proposal\'s item; nothing is written on the hub\'s loop', g);
   ok(g.again === 0, '⑥ …a sweep that changed nothing hands nothing (no write when nothing changed)', g);
   let threw = null; const hr = harness(undefined, { writer: recWriter({ refuse: true }) });
   try { hr.add({ id: 'api-w2', at: T0 }); await hr.cards.sync(); } catch (e) { threw = e.message; }
@@ -309,10 +310,10 @@ console.log('⑥ B-574d the cards\' state through the store writer');
     return { rec: !!rec, file: fs.existsSync(pf), headers: rec ? rec.headers : null, sha: rec ? rec.bodySha : null };
   };
   const ow = await memOf(undefined);
-  ok(ow.rec && ow.file === false && !!ow.headers && ow.headers['Content-Type'] === 'application/json' && /^[0-9a-f]{64}$/.test(ow.sha || ''), '⑥ the cards\' frozen facts come from the orchestrator\'s MEMORY: no proposals\' file on disk at all, the card shows its headers and its sha256', ow);
+  ok(gateOfGuard(ow.rec) && ow.file === false && !!ow.headers && ow.headers['Content-Type'] === 'application/json' && verdictOf(/^[0-9a-f]{64}$/.test(ow.sha || '')), '⑥ the cards\' frozen facts come from the orchestrator\'s MEMORY: no proposals\' file on disk at all, the card shows its headers and its sha256', ow);
   const owr = await memOf(mutant6("      const f = fz(p.id);\n", "      const f0 = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'api-proposals.json'), 'utf8')).proposals || {}; } catch { return {}; } })()[p.id], f = f0 && f0.frozen ? { headers: f0.frozen.headers || {}, bodySha: null } : null;   /* MUTANT: the release's reader */\n"));
-  ok(owr.rec && (!owr.headers || owr.headers['Content-Type'] !== 'application/json'), 'RED ⑥ the release\'s reader (the proposals\' file) in a copy: the card is there, and with no file on disk it shows no headers', owr);
-  ok(/write/.test(r.loop) && /rename/.test(r.loop) && r.handed === 0, 'RED ⑥ the release\'s save: the cards\' file written and renamed ON the hub\'s loop at every sweep that changed it, nothing handed to the writer', r);
+  ok(gateOfGuard(owr.rec) && (!owr.headers || owr.headers['Content-Type'] !== 'application/json'), 'RED ⑥ the release\'s reader (the proposals\' file) in a copy: the card is there, and with no file on disk it shows no headers', owr);
+  ok(gateOfGuard(/write/.test(r.loop)) && gateOfGuard(/rename/.test(r.loop)) && r.handed === 0, 'RED ⑥ the release\'s save: the cards\' file written and renamed ON the hub\'s loop at every sweep that changed it, nothing handed to the writer', r);
 }
 
 // ── ⑦ r5729 (lane hub-loop-stalls — the owner's incident: a dozen pending upload cards, every Approve lagging, the hub stuttering; measured
@@ -389,7 +390,7 @@ const SLACK = 4;
   const relShownOf = (size) => toAgentText(bodyOf(0, true, size).toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX });   // the release's own text: the whole body as a string, then cut
   const shaOf = (size) => require('crypto').createHash('sha256').update(bodyOf(1, false, size)).digest('hex');
   const relShown = relShownOf(MB), sha1 = shaOf(MB);
-  ok(cur.n === 12 && cur.up && cur.up.body === null && cur.up.kind === 'multipart/form-data' && cur.up.bytes === SMALL && cur.tx && cur.tx.shown === relShownOf(SMALL) && cur.tx.kind === null && cur.tx.bytes === bodyOf(0, true, SMALL).length && cur.rec && cur.rec.sha === shaOf(SMALL) && cur.rec.ct === 'multipart/form-data; boundary=zz7',
+  ok(cur.n === 12 && gateOfGuard(cur.up) && cur.up.body === null && cur.up.kind === 'multipart/form-data' && cur.up.bytes === SMALL && gateOfGuard(cur.tx) && cur.tx.shown === relShownOf(SMALL) && cur.tx.kind === null && cur.tx.bytes === bodyOf(0, true, SMALL).length && gateOfGuard(cur.rec) && cur.rec.sha === shaOf(SMALL) && cur.rec.ct === 'multipart/form-data; boundary=zz7',
     '⑦ a body that is not text (an upload, multipart) is its KIND and SIZE — no shown text made; a text body shows the release\'s very text (a prefix decoded, cut to the same length); the card\'s sha256 and headers are the frozen request\'s', { up: cur.up, tx: cur.tx && { ...cur.tx, shown: String(cur.tx.shown).slice(0, 40) }, rec: cur.rec });
   ok(cur.decoded === 0 && cur.fileReads === 0, `⑦ once made, a dozen proposals' views decode NOTHING at the owner's list or a card's draw (decoded ${cur.decoded} base64 characters), and the cards read the proposals' file ${cur.fileReads} times — the frozen facts come from the orchestrator's memory`, { decoded: cur.decoded, fileReads: cur.fileReads });
   // RED: the release's view (the WHOLE body decoded and made a string before the cut, every view) and the cards' release reader (the
@@ -401,7 +402,7 @@ const SLACK = 4;
     "    const frozen = fz;   /* the OLDER record's shape (the release's filing): the body inside it */\n", 'r5729 the older record'), "      if (req.body && req.body.length) {\n        filing.add(nid);", "      if (false) {   /* the release wrote no body file */\n        filing.add(nid);", 'r5729 no body file');
   const InlineOrch = MUT7.load('src/server/channel-api.js', INLINE, 'orch-older-record');
   const inl = await judge(InlineOrch, CARDS7);
-  ok(inl.n === 12 && inl.up && inl.up.body === null && inl.up.kind === 'multipart/form-data' && inl.up.bytes === MB && inl.tx && inl.tx.shown === relShown && inl.tx.bytes === bodyOf(0, true).length && inl.rec && inl.rec.sha === sha1
+  ok(inl.n === 12 && gateOfGuard(inl.up) && inl.up.body === null && inl.up.kind === 'multipart/form-data' && inl.up.bytes === MB && gateOfGuard(inl.tx) && inl.tx.shown === relShown && inl.tx.bytes === bodyOf(0, true).length && gateOfGuard(inl.rec) && inl.rec.sha === sha1
     && inl.decoded === 0 && inl.fileReads === 0,
     `⑦ an OLDER RECORD (its bodies inside it): the same facts from its base64 — the size by its length, the release's very text from a prefix, the sha256 once; then NOTHING decoded at a list or a draw, and the list holds ${inl.listMs.toFixed(1)} ms / a draw ${inl.drawMs.toFixed(1)} ms`, { up: inl.up, decoded: inl.decoded, listMs: inl.listMs, drawMs: inl.drawMs });
   const RelOrch = MUT7.load('src/server/channel-api.js', anchored(INLINE, "      body: bf ? bf.shown : null, bodyBytes: bf ? bf.bytes : 0, ...(bf && bf.kind ? { bodyKind: bf.kind } : {}),\n",
@@ -412,7 +413,7 @@ const SLACK = 4;
   ok(rel.decoded > 12 * MB && rel.fileReads >= 1,
     `CONTROL ⑦ (the release's view and the cards' release reader, in a copy): every listing decodes the bodies again (${(rel.decoded / MB).toFixed(1)} MB of base64 in a listing and a draw), the cards read the proposals' file ${rel.fileReads} times, and the list holds ${rel.listMs.toFixed(1)} ms / a draw ${rel.drawMs.toFixed(1)} ms — red`, { listMs: rel.listMs, drawMs: rel.drawMs, decoded: rel.decoded, fileReads: rel.fileReads });
   const under = (x) => x.listMs * SLACK < rel.listMs && x.drawMs * SLACK < rel.drawMs;
-  ok(under(cur) && under(inl), `⑦ a dozen bodies pending (the older record's 1 MiB each; the tip's own files 64 KiB — its views never read them): the owner's list holds the loop ${cur.listMs.toFixed(1)} ms (the older record ${inl.listMs.toFixed(1)}) and a card's draw ${cur.drawMs.toFixed(1)} ms (${inl.drawMs.toFixed(1)}) — each under a ${SLACK}th of the release's own code measured in this run (${rel.listMs.toFixed(1)} / ${rel.drawMs.toFixed(1)} ms; the probe read the release 151–223 / 104–122 ms on machine 2)`, { cur: [cur.listMs, cur.drawMs], inl: [inl.listMs, inl.drawMs], rel: [rel.listMs, rel.drawMs] });
+  ok(gateOfGuard(under(cur)) && verdictOf(under(inl)), `⑦ a dozen bodies pending (the older record's 1 MiB each; the tip's own files 64 KiB — its views never read them): the owner's list holds the loop ${cur.listMs.toFixed(1)} ms (the older record ${inl.listMs.toFixed(1)}) and a card's draw ${cur.drawMs.toFixed(1)} ms (${inl.drawMs.toFixed(1)}) — each under a ${SLACK}th of the release's own code measured in this run (${rel.listMs.toFixed(1)} / ${rel.drawMs.toFixed(1)} ms; the probe read the release 151–223 / 104–122 ms on machine 2)`, { cur: [cur.listMs, cur.drawMs], inl: [inl.listMs, inl.drawMs], rel: [rel.listMs, rel.drawMs] });
   for (const x of [cur, inl, rel]) { try { x.W.api.close(); x.W.cards.stop(); } catch { } }
 }
 
@@ -471,7 +472,7 @@ const CWORDS = {
   lostList: 'a list that names none of the card\'s calls (a torn record set aside) drops the link row only: the person\'s item stays open, never closed on it',
 };
 const CI = await cardItemRows(path.join(ROOT, 'src/server/channel-api-cards.js'));
-for (const k of Object.keys(CWORDS)) ok(CI[k], CWORDS[k], CI);
+for (const k of Object.keys(CWORDS)) ok(verdictOf(CI[k]), CWORDS[k], CI);
 const cm = async (from, to, row) => { const f = mutant('src/server/channel-api-cards.js', from, to); ok(!!f && (await cardItemRows(f))[row] === false, `CONTROL ⑧: ${row} red without its rule`); };
 await cm('if (onCard.has(String(p.id))) {', 'if (false) {', 'oneCard');
 await cm("      if (cards.has(k)) continue;\n", '      continue;\n', 'shrinks');
