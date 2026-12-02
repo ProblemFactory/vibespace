@@ -31,13 +31,31 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
 const S = fs.realpathSync(scratchDir('fleet-stage'));
 process.on('exit', () => { try { removeOwnTree(S); } catch { } });
+// 主开发 r7771, THE CLASS: the stand-in took its shapes from the module it tests, so it agreed with the module and never with the
+// chart (R2 wrote the presets under a key no pod mounts, and this suite was green). Its names now come from the TREE — the chart, the
+// service's manifests — read here and planted in every world: a runner that names another object than the tree meets «not found».
+const TREE = (() => {
+  const rd = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8'), chart = rd('deploy/helm/vibespace-user/templates/main.yaml'), helpers = rd('deploy/helm/vibespace-user/templates/_helpers.tpl');
+  const items = (rel) => { const d = JSON.parse(rd(rel)); return d.items || [d]; }, adm = items('deploy/fleet-release/admission.yaml'), svc = items('deploy/fleet-release/releaser.yaml').find((x) => x.kind === 'Deployment');
+  const at = chart.indexOf('name: {{ $presets.clusterSecret'), src = chart.slice(at, chart.indexOf('-preset-override', at)), labels = helpers.slice(helpers.indexOf('define "vs.labels"'));
+  return {
+    prefix: (/define "vs\.name" -\}\}([a-z0-9-]*)\{\{ \.Values\.user \}\}/.exec(helpers) || [])[1],
+    label: (/\n([a-z0-9./-]+): \{\{ \.Values\.user \}\}/.exec(labels) || [])[1],
+    builtFor: (/\n\s+([a-z0-9-]+): \{\{ \$gen \| quote \}\}/.exec(chart) || [])[1],
+    presetsSecret: (/name: \{\{ \$presets\.clusterSecret \| default "([a-z0-9-]+)" \}\}/.exec(chart) || [])[1],
+    fleetKey: (/\{ key: ([A-Za-z0-9._-]+), path: fleet\.json \}/.exec(src) || [])[1],
+    service: svc.metadata.name, serviceContainer: svc.spec.template.spec.containers[0].name,
+    policy: adm.find((x) => x.kind === 'ValidatingAdmissionPolicy').metadata.name, policyBinding: adm.find((x) => x.kind === 'ValidatingAdmissionPolicyBinding').metadata.name,
+  };
+})();
+if (Object.values(TREE).some((v) => typeof v !== 'string' || !v)) throw new Error(`the tree's names could not be read: ${JSON.stringify(TREE)}`);
 const FORBIDDEN = ['--atomic', '--force', '--install', '--wait', '--wait-for-jobs', '--recreate-pods', '--reset-values', '--cleanup-on-fail', '--rollback-on-failure'];
 const ALLOW = new Set(['PATH', 'HOME', 'KUBECONFIG', 'USER', 'LOGNAME', 'TZ', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'all_proxy', 'LANG', 'LANGUAGE', 'LC_ALL']);
 const ORIGIN = 'http://releaser.rollout-system.svc:8080';   // made up
 const seed = () => crypto.randomBytes(32).toString('base64');
 const REL = (user, o = {}) => ({ status: 'deployed', revision: 3, stuck: !!o.stuck,
   values: { user, presets: { volume: !o.byHand }, podUpdate: { generation: '2026-11-a' }, ...(o.claim ? { storage: { existingClaim: o.claim } } : {}), ...(o.opslog ? { opslog: { enabled: true } } : {}), ...(o.adopted === false ? {} : { rollout: { hold: true }, podRelease: { url: ORIGIN, key: seed() } }) },
-  deployment: { kind: 'Deployment', metadata: { name: `vibespace-${user}`, generation: 3 }, spec: { replicas: 1, paused: !(o.adopted === false || o.midRollout), template: { metadata: { annotations: { 'vibespace-built-for': '2026-11-a' } }, spec: { containers: [{ name: 'vibespace' }] } } }, status: { observedGeneration: o.midRollout ? 2 : 3, updatedReplicas: 1 } } });
+  deployment: { kind: 'Deployment', metadata: { name: `${TREE.prefix}${user}`, generation: 3 }, spec: { replicas: 1, paused: !(o.adopted === false || o.midRollout), template: { metadata: { annotations: { [TREE.builtFor]: '2026-11-a' } }, spec: { containers: [{ name: 'vibespace' }] } } }, status: { observedGeneration: o.midRollout ? 2 : 3, updatedReplicas: 1 } } });
 let n = 0;
 /** a fresh world: a copy of the runner tree (a mutant when asked), the fakes, the fleet, a runtime folder of the user's own */
 function world(releases, { mutate = null, extra = {} } = {}) {
@@ -49,7 +67,7 @@ function world(releases, { mutate = null, extra = {} } = {}) {
   for (const [rel, from, to] of mutate ? (Array.isArray(mutate[0]) ? mutate : [mutate]) : []) { const p = path.join(W.tree, rel), t = fs.readFileSync(p, 'utf8'); if (t.split(from).length !== 2) throw new Error(`a mutant's anchor is not in ${rel} once: ${from.slice(0, 60)}`); fs.writeFileSync(p, t.replace(from, to)); }
   fs.copyFileSync(path.join(ROOT, 'scripts/fixtures/fleet-stage/fake-cluster.cjs'), path.join(W.fake, 'fake-cluster.cjs'));
   for (const p of ['helm', 'kubectl']) fs.writeFileSync(path.join(W.fake, 'bin', p), `#!${process.execPath}\nrequire('../fake-cluster.cjs')(${JSON.stringify(p)}, process.argv.slice(2));\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(W.fake, 'state.json'), JSON.stringify({ releases, pods: {}, ...extra }));
+  fs.writeFileSync(path.join(W.fake, 'state.json'), JSON.stringify({ releases, pods: {}, names: TREE, ...extra }));
   return W;
 }
 // the world's OWN temp folder (the cure's scenes: without it the command looked in the machine's real one and named this suite's
@@ -89,7 +107,7 @@ const A = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') });
   scene('a clean stage', s);
   const w = writes(acts(A).slice(before)), st = stateOf(A);
   ok(s.code === 0 && /STAGED for 2026-12-a: the proving release\(s\) u-ada released and rebuilt on it; every other listed release HELD/.test(s.out) && w.map((a) => `${a.prog} ${a.argv[0]} ${a.argv[1] === 'deployment' ? a.argv[2] : a.argv[1]}`).join() === 'helm upgrade u-ada,kubectl patch vibespace-ada,helm upgrade u-bo', 'with --yes: the proving release staged, released by the owner\'s own patch and back first; then the rest staged HELD', w.map((a) => a.argv.slice(0, 3).join(' ')));
-  ok(st.releases['u-ada'].deployment.spec.paused === false && st.pods.ada[0].metadata.annotations['vibespace-built-for'] === '2026-12-a' && st.releases['u-bo'].deployment.spec.paused === true && st.releases['u-bo'].deployment.status.updatedReplicas === 0 && /u-bo: held; template for 2026-12-a/.test(s.out), 'what stands: the proving pod rebuilt on the target, the rest HELD with the target pending (the closing block reads it again)');
+  ok(st.releases['u-ada'].deployment.spec.paused === false && st.pods.ada[0].metadata.annotations[TREE.builtFor] === '2026-12-a' && st.releases['u-bo'].deployment.spec.paused === true && st.releases['u-bo'].deployment.status.updatedReplicas === 0 && /u-bo: held; template for 2026-12-a/.test(s.out), 'what stands: the proving pod rebuilt on the target, the rest HELD with the target pending (the closing block reads it again)');
   ok(holdLaw(acts(A)) && cleanLaw(acts(A)) && acts(A).filter((a) => a.argv[0] === 'upgrade').every((a) => a.argv.includes('--reuse-values')), 'every upgrade carries the hold and --reuse-values; never --atomic, --force, --install, --wait; never rollout status or restart');
   const b2 = acts(A).length, again = cmd(A, 'stage.mjs', [...STAGE, '--yes']);
   ok(again.code === 0 && writes(acts(A).slice(b2)).length === 0 && /skip u-ada \(already released on this id: never held again\)/.test(again.out) && /skip u-bo \(already staged for this id\)/.test(again.out), 'a re-run writes NOTHING: the released proving release is never held again, the staged one is skipped', again.out);
@@ -354,13 +372,14 @@ console.log('§7 the record and the live object part (主开发 r7262): outcomes
 const T_ID = '2026-12-a';
 const OP = (await import(pathToFileURL(path.join(ROOT, 'src/fleet-open-plan.js')).href)).default;   // the presets key and the flag's path from the module itself (no suite names them)
 /** a release STAGED AND HELD for the target (the pending template carries the id, nothing rebuilt) */
-const STAGED = (user, o = {}) => { const r = REL(user, o); r.values.podUpdate = { generation: T_ID }; r.deployment.spec.paused = true; r.deployment.spec.template.metadata.annotations['vibespace-built-for'] = T_ID; r.deployment.status.updatedReplicas = 0; return r; };
+const STAGED = (user, o = {}) => { const r = REL(user, o); r.values.podUpdate = { generation: T_ID }; r.deployment.spec.paused = true; r.deployment.spec.template.metadata.annotations[TREE.builtFor] = T_ID; r.deployment.status.updatedReplicas = 0; return r; };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
-const STANDING = (o = {}) => ({ standing: { policy: true, policyBinding: true, service: { replicas: 0 }, configmaps: {}, roles: {}, bindings: {}, secrets: { 'fleet-users/vibespace-cluster-presets': { rv: 1, data: { [OP.PRESETS_KEY]: b64({ relayUrl: 'https://relay.made-up.example/' }), gdriveClients: 'Zw==' } } }, ...o } });
+const STANDING = (o = {}) => ({ standing: { policy: true, policyBinding: true, service: { replicas: 0 }, configmaps: {}, roles: {}, bindings: {}, secrets: { [`fleet-users/${TREE.presetsSecret}`]: { rv: 1, data: { [TREE.fleetKey]: b64({ relayUrl: 'https://relay.made-up.example/' }), gdriveClients: 'Zw==' } } }, ...o } });
 const TARGET = { id: T_ID, reason: { en: 'a made-up update' }, deadline: '2026-12-31T00:00:00Z', paused: false, aLaterField: 'a field a later unit adds' };   // r7627 (6): kept as written
 const openWorld = (releases, extra = {}, mutate = null) => { const W2 = world(releases, { extra: { ...STANDING(), ...extra }, mutate }); fs.writeFileSync(path.join(W2.w, 'target.json'), JSON.stringify(TARGET)); return W2; };
 const OPEN = (W2) => ['--id', T_ID, '--target-file', path.join(W2.w, 'target.json')];
-const presetsOf = (W2) => JSON.parse(Buffer.from(stateOf(W2).standing.secrets['fleet-users/vibespace-cluster-presets'].data[OP.PRESETS_KEY], 'base64').toString());
+// the presets as the PODS read them: the chart's projected key (r7771: the law of the read back — never the key the runner wrote)
+const presetsOf = (W2) => JSON.parse(Buffer.from(stateOf(W2).standing.secrets[`fleet-users/${TREE.presetsSecret}`].data[TREE.fleetKey] || 'e30=', 'base64').toString());
 const seedsOf = (W2) => Object.values(stateOf(W2).releases).map((x) => (x.values.podRelease || {}).key).filter(Boolean);
 const kubeWrites = (as) => as.filter((a) => a.prog === 'kubectl' && ['apply', 'replace', 'scale', 'delete', 'patch'].includes(a.argv[0]) && !a.argv.includes('--dry-run=server'));
 
@@ -379,6 +398,10 @@ console.log('§8 the open: the record, the access rule, the proofs as the servic
   ok(presetsOf(OW).podUpdate.aLaterField === 'a field a later unit adds', 'r7627 (6): the target written AS THE OWNER WROTE IT — a field a later unit adds is kept');
   ok(seedsOf(OW).every((k) => !(p.out + r.out + JSON.stringify(acts(OW))).includes(k)) && Object.keys(st.standing.configmaps['rollout-system/releaser-code']).sort().join() === 'fleet-release-plan.js,pod-release-wire.js,releaser.mjs', 'the seed in no argument and no output (the record carries public halves only); the service\'s code is its three files');
   OW.done = true;
+  // r7771 RED, THE CLASS: R2's old key — the open says «set» from the key it wrote itself; the key the PODS read (the chart's) holds none
+  const OK2 = openWorld({ 'u-ada': STAGED('ada') }, {}, ['src/fleet-open-plan.js', "const PRESETS_KEY = 'fleet';\n", `const PRESETS_KEY = '${['fleet', 'json'].join('.')}';\n`]);
+  const ok2 = cmd(OK2, 'open.mjs', [...OPEN(OK2), '--yes']);
+  ok(ok2.code === 0 && /OPEN for 2026-12-a/.test(ok2.out) && presetsOf(OK2).podUpdate === undefined, 'RED: with R2\'s old key the open says the target SET while the key the pods read holds none — the stand-in, its names from the chart, sees what an echo of the module could not (the law above bites)', ok2.out.split('\n').slice(-2));
   ok(/^ {2}the ceiling: NONE — every press goes at once/m.test(p.out) && /^ {2}the end: NONE — the service acts until you close it/m.test(p.out) && rec.rate === undefined && rec.actUntil === undefined, 'no ceiling and no end given: both SAID in the plan, neither in the record');
   const CE = openWorld({ 'u-ada': STAGED('ada') }), ce = cmd(CE, 'open.mjs', [...OPEN(CE), '--ceiling', '5/5', '--end-days', '7', '--yes']), crec = JSON.parse(stateOf(CE).standing.configmaps['rollout-system/release-record']['record.json']);
   ok(ce.code === 0 && /^ {2}the ceiling: at most 5 release\(s\) in 5 minute\(s\)/m.test(ce.out) && /^ {2}the end: 2027-01-07T00:00:00Z \(the deadline \+ 7 day\(s\)\)/m.test(ce.out) && JSON.stringify(crec.rate) === '{"n":5,"minutes":5}' && crec.actUntil === Date.parse('2027-01-07T00:00:00Z'), 'the ceiling and the end (the owner\'s decisions 3 and 6): printed in the plan and written into the record the service reads', ce.out.split('\n').filter((l) => /ceiling|the end/.test(l)));
@@ -435,7 +458,7 @@ console.log('§8 the open: the record, the access rule, the proofs as the servic
 
   console.log('§10 the by-hand verbs');
   const HW = openWorld({ 'u-ada': STAGED('ada'), 'u-bo': STAGED('bo'), 'u-cy': STAGED('cy'), 'u-di': STAGED('di') }, { flags: { ada: JSON.stringify({ v: 1, targetId: T_ID, firstShownAt: 1700000000000, wish: { by: 'person', at: 1700000100000 } }), bo: JSON.stringify({ v: 1, targetId: T_ID, firstShownAt: 1700000000000, wish: null }), cy: '{"v":1,"targetId":"' + T_ID + '","x":' + '9'.repeat(1100) + '}', di: JSON.stringify({ v: 1, targetId: T_ID, firstShownAt: 1700000000000, wish: { by: 'quiet', at: 1700000100000 } }) },
-    pods: Object.fromEntries(['ada', 'bo', 'cy', 'di'].map((u) => [u, [{ metadata: { name: `vibespace-${u}-p`, annotations: { 'vibespace-built-for': '2026-11-a' } }, status: { containerStatuses: [{ ready: true, state: { running: {} } }] } }]])) });
+    pods: Object.fromEntries(['ada', 'bo', 'cy', 'di'].map((u) => [u, [{ metadata: { name: `vibespace-${u}-p`, annotations: { [TREE.builtFor]: '2026-11-a' } }, status: { containerStatuses: [{ ready: true, state: { running: {} } }] } }]])) });
   cmd(HW, 'open.mjs', [...OPEN(HW), '--yes']);
   const pa = cmd(HW, 'hand.mjs', ['--pause', '--id', T_ID, '--yes']), recP = JSON.parse(stateOf(HW).standing.configmaps['rollout-system/release-record']['record.json']);
   const re = cmd(HW, 'hand.mjs', ['--resume', '--id', T_ID, '--yes']), recR = JSON.parse(stateOf(HW).standing.configmaps['rollout-system/release-record']['record.json']);
@@ -457,7 +480,7 @@ console.log('§8 the open: the record, the access rule, the proofs as the servic
   const rk0 = seedsOf(HW), rk = cmd(HW, 'hand.mjs', ['--rekey', 'u-cy', '--chart', './made-up-chart.tgz', '--url', ORIGIN, '--yes']), rkRec = JSON.parse(stateOf(HW).standing.configmaps['rollout-system/release-record']['record.json']);
   const newKey = stateOf(HW).releases['u-cy'].values.podRelease.key;
   ok(rk.code === 0 && /REKEYED u-cy, its record row following/.test(rk.out) && !rk0.includes(newKey) && rkRec.rows.find((x) => x.deployment === 'vibespace-cy').pub === (await import(pathToFileURL(path.join(ROOT, 'src/pod-release-wire.js')).href)).default.publicOfSeed(newKey, crypto) && !(rk.out + JSON.stringify(acts(HW))).includes(newKey) && leftIn(HW).length === 0, '--rekey <release>: a new seed by a private file (in no argument, no output, its folder gone), held, read back; the record\'s row follows with the new public half', rk.out);
-  const BK = world({ 'u-ada': (() => { const r = REL('ada', { stuck: true }); r.fixedBy = '1.0.1'; r.values.podUpdate = { generation: T_ID }; r.deployment.spec.paused = false; r.deployment.spec.template.metadata.annotations['vibespace-built-for'] = T_ID; return r; })() });
+  const BK = world({ 'u-ada': (() => { const r = REL('ada', { stuck: true }); r.fixedBy = '1.0.1'; r.values.podUpdate = { generation: T_ID }; r.deployment.spec.paused = false; r.deployment.spec.template.metadata.annotations[TREE.builtFor] = T_ID; return r; })() });
   const bk = cmd(BK, 'hand.mjs', ['--back', 'u-ada', '--id', T_ID, '--chart', './made-up-chart.tgz', '--set', 'image.tag=1.0.1', '--yes']);
   ok(bk.code === 0 && /read back u-ada: staged and held/.test(bk.out) && /BACK: u-ada on its corrected template/.test(bk.out), '--back <release>: the corrected template staged HELD, read back, then released by the owner\'s hand — its pod back', bk.out);
 }

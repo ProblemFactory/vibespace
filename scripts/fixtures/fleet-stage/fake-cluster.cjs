@@ -14,6 +14,10 @@ const path = require('path');
 module.exports = function fake(prog, argv) {
   const root = __dirname, stateFile = path.join(root, 'state.json');   // the suite copies this file into its scratch root, the programs into bin/ beside it
   const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  // 主开发 r7771: THE TREE's NAMES (the chart's Deployment prefix, pod label and annotation; the service's Deployment; the fence's
+  // names), read by the suite from the chart and the manifests and planted here — the stand-in never takes a shape from the module
+  // it tests, so a runner that names another object than the tree does meets «not found», never its own echo
+  const N = state.names || {}, userOfDep = (d) => (String(d).startsWith(N.prefix) ? String(d).slice(N.prefix.length) : null);
   fs.appendFileSync(path.join(root, 'acts.jsonl'), JSON.stringify({ prog, argv, env: Object.keys(process.env).sort() }) + '\n');
   const save = () => fs.writeFileSync(stateFile, JSON.stringify(state, null, 1));
   const say = (t) => process.stdout.write(t);
@@ -48,7 +52,7 @@ module.exports = function fake(prog, argv) {
     }
     if (argv[0] === 'get' && argv[1] === 'manifest') {
       if ([].concat(state.failManifest || []).includes(argv[2])) fail('Error: Kubernetes cluster unreachable: the server did not answer');
-      const r = state.releases[argv[2]]; return r ? say(render(r.values)) : fail('Error: release: not found');
+      const r = state.releases[argv[2]]; return r ? say(render(r.values, N)) : fail('Error: release: not found');
     }
     if (argv[0] === 'upgrade') {
       const r = state.releases[argv[1]]; if (!r) fail('Error: release not found');
@@ -64,7 +68,7 @@ module.exports = function fake(prog, argv) {
       }
       if (argv.includes('--dry-run=server')) {
         if (state.slowDry) { fs.writeFileSync(path.join(root, 'inflight-dry'), argv[1]); sleep(state.slowDry); }
-        return say(JSON.stringify({ name: argv[1], manifest: render(values), config: values }));
+        return say(JSON.stringify({ name: argv[1], manifest: render(values, N), config: values }));
       }
       if (state.slow) { fs.writeFileSync(path.join(root, 'inflight'), argv[1]); sleep(state.slow); }
       // THE TOOL's RECORD AND THE LIVE OBJECT ARE TWO THINGS (r7262 (3)): the new revision is STORED first (pending), applied after
@@ -77,9 +81,9 @@ module.exports = function fake(prog, argv) {
       if (state.silentDrop === argv[1]) { save(); return say('Release "' + argv[1] + '" has been upgraded.\n'); }    // taken, the fields dropped: the live object never moves
       // the patch lands on the LIVE object: the template changes when the live one's built-for id or image differs from the new
       const d = r.deployment, newGen = String((values.podUpdate || {}).generation || ''), hold = values.rollout && values.rollout.hold === true;
-      const tplChanged = d.spec.template.metadata.annotations['vibespace-built-for'] !== newGen || liveImage !== (values.image || {}).tag;
+      const tplChanged = d.spec.template.metadata.annotations[N.builtFor] !== newGen || liveImage !== (values.image || {}).tag;
       d.metadata.generation += 1; d.status.observedGeneration = d.metadata.generation; d.spec.paused = hold;
-      d.spec.template.metadata.annotations['vibespace-built-for'] = newGen;
+      d.spec.template.metadata.annotations[N.builtFor] = newGen;
       if (tplChanged) { if (hold) d.status.updatedReplicas = 0; else rollOut(state, values.user, r); }
       save(); return say('Release "' + argv[1] + '" has been upgraded.\n');
     }
@@ -117,15 +121,15 @@ module.exports = function fake(prog, argv) {
       if (!m[key(argv[2])]) fail(`Error from server (NotFound): ${argv[1]}s.rbac.authorization.k8s.io "${argv[2]}" not found`);
       delete m[key(argv[2])]; save(); return say(`${argv[1]}.rbac.authorization.k8s.io "${argv[2]}" deleted\n`);
     }
-    if (argv[0] === 'scale' && argv[2] === 'releaser') {
+    if (argv[0] === 'scale' && argv[2] === N.service) {
       if (!sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
       sd.service.replicas = Number(String(flag('--replicas') || (argv.find((x) => x.startsWith('--replicas=')) || '').slice(11))); save(); return say('deployment.apps/releaser scaled\n');
     }
-    if (argv[0] === 'get' && argv[1] === 'deployment' && argv[2] === 'releaser') {
+    if (argv[0] === 'get' && argv[1] === 'deployment' && argv[2] === N.service) {
       if (!sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
-      return say(JSON.stringify({ kind: 'Deployment', metadata: { name: 'releaser' }, spec: { replicas: sd.service.replicas }, status: { readyReplicas: state.serviceStuck ? 0 : sd.service.replicas } }));
+      return say(JSON.stringify({ kind: 'Deployment', metadata: { name: N.service }, spec: { replicas: sd.service.replicas }, status: { readyReplicas: state.serviceStuck ? 0 : sd.service.replicas } }));
     }
-    if (argv[0] === 'logs' && argv[1] === 'deployment/releaser') {   // r7760 (1b): the service's log — the last --tail lines, then --limit-bytes from their start
+    if (argv[0] === 'logs' && argv[1] === `deployment/${N.service}` && argv[argv.indexOf('-c') + 1] === N.serviceContainer) {   // r7760 (1b): the service's log — the last --tail lines, then --limit-bytes from their start
       if (!sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
       if (!sd.service.replicas) fail('error: no running pod of deployment/releaser');
       const num = (pre, d) => Number((argv.find((x) => x.startsWith(pre)) || pre + d).slice(pre.length)), tail = num('--tail=', '-1'), lim = num('--limit-bytes=', '0');
@@ -134,8 +138,8 @@ module.exports = function fake(prog, argv) {
     }
     if (argv[0] === 'get' && argv[1] === 'configmap' && sd.configmaps[key(argv[2])]) return say(flag('-o') === 'name' ? `configmap/${argv[2]}\n` : JSON.stringify({ kind: 'ConfigMap', metadata: { name: argv[2], namespace: ns, resourceVersion: String((sd.cmrv || {})[key(argv[2])] || 1) }, data: sd.configmaps[key(argv[2])] }));
     if (argv[0] === 'get' && (argv[1] === 'role' || argv[1] === 'rolebinding') && (argv[1] === 'role' ? sd.roles : sd.bindings)[key(argv[2])]) return say(`${argv[1]}.rbac.authorization.k8s.io/${argv[2]}\n`);
-    if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicy' && sd.policy) return say(`validatingadmissionpolicy.admissionregistration.k8s.io/${argv[2]}\n`);
-    if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicybinding' && sd.policyBinding) return say(`validatingadmissionpolicybinding.admissionregistration.k8s.io/${argv[2]}\n`);
+    if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicy' && sd.policy && argv[2] === N.policy) return say(`validatingadmissionpolicy.admissionregistration.k8s.io/${argv[2]}\n`);
+    if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicybinding' && sd.policyBinding && argv[2] === N.policyBinding) return say(`validatingadmissionpolicybinding.admissionregistration.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])] && flag('-o') === 'name') return say(`secret/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])]) { const x = sd.secrets[key(argv[2])]; return say(JSON.stringify({ apiVersion: 'v1', kind: 'Secret', metadata: { name: argv[2], namespace: ns, resourceVersion: String(x.rv), labels: { made: 'up' } }, type: 'Opaque', data: x.data })); }
     if (argv[0] === 'replace') {
@@ -159,11 +163,11 @@ module.exports = function fake(prog, argv) {
       return say(String(text).slice(0, Number(argv[argv.indexOf('head') + 2])));   // head's own -c (the read's byte bound)
     }
     if (argv[0] === 'patch' && argv.includes('--dry-run=server') && as) {
-      const dep = argv[2], ops = JSON.parse(flag('-p')), r = relOfUser(String(dep).replace(/^vibespace-/, ''));
+      const dep = argv[2], ops = JSON.parse(flag('-p')), r = relOfUser(userOfDep(dep));
       const allowed = Object.entries(sd.bindings).some(([k, b]) => k.startsWith(`${ns}/`) && b.subjects.some((x) => `system:serviceaccount:${x.namespace}:${x.name}` === as) && ((sd.roles[`${ns}/${b.roleRef.name}`] || {}).rules || []).some((rule) => rule.resourceNames.includes(dep) && rule.verbs.includes('patch')));
       if (!allowed) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: User "${as}" cannot patch resource "deployments" in API group "apps" in the namespace "${ns}"`);
       const flip = ops.length === 3 && ops[0].op === 'test' && ops[0].path === '/spec/paused' && ops[1].op === 'test' && /annotations/.test(ops[1].path) && ops[2].op === 'replace' && ops[2].path === '/spec/paused' && ops[2].value === false;
-      if (sd.policy && sd.policyBinding && !state.policyOff && !flip) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: ValidatingAdmissionPolicy 'fleet-release-only' with binding 'fleet-release-only' denied request: only the release service's three-operation flip`);
+      if (sd.policy && sd.policyBinding && !state.policyOff && !flip) fail(`Error from server (Forbidden): deployments.apps "${dep}" is forbidden: ValidatingAdmissionPolicy '${N.policy}' with binding '${N.policyBinding}' denied request: only the release service's three-operation flip`);
       if (!r || r.deployment.spec.paused !== true) fail('The request is invalid: the test of /spec/paused failed');
       return say(`deployment.apps/${dep} patched (server dry run)\n`);
     }
@@ -172,19 +176,19 @@ module.exports = function fake(prog, argv) {
       return say('Resources   Non-Resource URLs   Resource Names   Verbs\nselfsubjectreviews.authentication.k8s.io   []   []   [create]\n');
     }
     if (argv[0] === 'get' && argv[1] === 'deployment') {
-      const r = relOfUser(String(argv[2]).replace(/^vibespace-/, ''));
+      const r = relOfUser(userOfDep(argv[2]));
       if (!r || ns !== 'fleet-users') fail('Error from server (NotFound): deployments.apps "' + argv[2] + '" not found');
       return say(JSON.stringify(r.deployment));
     }
-    if (argv[0] === 'get' && argv[1] === 'pods') { const user = String(flag('-l')).replace('app.kubernetes.io/instance=', ''); return say(JSON.stringify({ items: state.pods[user] || [] })); }
+    if (argv[0] === 'get' && argv[1] === 'pods') { const sel = String(flag('-l')), user = sel.startsWith(`${N.label}=`) ? sel.slice(N.label.length + 1) : null; return say(JSON.stringify({ items: state.pods[user] || [] })); }
     if (argv[0] === 'get' && [].concat(state.forbid || []).includes(argv[1])) fail('Error from server (Forbidden): ' + argv[1] + ' "' + argv[2] + '" is forbidden: User "made-up-owner" cannot get resource "' + argv[1] + '"');   // a read REFUSED: «not read», never «absent»
     if (argv[0] === 'get') fail('Error from server (NotFound): ' + argv[1] + ' "' + argv[2] + '" not found');
     if (argv[0] === 'patch' && argv[1] === 'deployment') {
-      const r = relOfUser(String(argv[2]).replace(/^vibespace-/, '')); if (!r) fail('Error from server (NotFound)');
+      const r = relOfUser(userOfDep(argv[2])); if (!r) fail('Error from server (NotFound)');
       const ops = JSON.parse(flag('-p')), d = r.deployment;
       for (const op of ops) {
         if (op.op === 'test' && op.path === '/spec/paused' && d.spec.paused !== op.value) fail('The request is invalid: the test of /spec/paused failed');
-        if (op.op === 'test' && /annotations/.test(op.path) && d.spec.template.metadata.annotations['vibespace-built-for'] !== op.value) fail('The request is invalid: the test of the annotation failed');
+        if (op.op === 'test' && /annotations/.test(op.path) && (op.path !== `/spec/template/metadata/annotations/${N.builtFor}` || d.spec.template.metadata.annotations[N.builtFor] !== op.value)) fail('The request is invalid: the test of the annotation failed');
       }
       d.spec.paused = false; d.metadata.generation += 1; d.status.observedGeneration = d.metadata.generation;
       rollOut(state, r.values.user, r); save(); return say('deployment.apps/' + argv[2] + ' patched\n');
@@ -194,19 +198,19 @@ module.exports = function fake(prog, argv) {
 };
 function setPath(o, k, v) { const ks = k.split('.'); let x = o; for (const p of ks.slice(0, -1)) x = x[p] = x[p] && typeof x[p] === 'object' ? x[p] : {}; x[ks[ks.length - 1]] = v === 'true' ? true : v === 'false' ? false : v; }
 function rollOut(state, user, r) {
-  const id = r.deployment.spec.template.metadata.annotations['vibespace-built-for'];
+  const N = state.names || {}, id = r.deployment.spec.template.metadata.annotations[N.builtFor];
   r.deployment.status.updatedReplicas = r.deployment.spec.replicas;
-  state.pods[user] = [{ metadata: { name: 'vibespace-' + user + '-p', creationTimestamp: new Date().toISOString(), annotations: { 'vibespace-built-for': id } },
+  state.pods[user] = [{ metadata: { name: 'vibespace-' + user + '-p', creationTimestamp: new Date().toISOString(), annotations: { [N.builtFor]: id } },
     status: { containerStatuses: [r.stuck && !(r.fixedBy && (r.values.image || {}).tag === r.fixedBy) ? { ready: false, state: { waiting: { reason: 'ImagePullBackOff' } } } : { ready: true, state: { running: {} } }] } }];   // R2's --back: a corrected image (fixedBy) comes back
 }
-function render(values) {
-  const dep = 'vibespace-' + values.user, gen = (values.podUpdate || {}).generation || '', hold = values.rollout && values.rollout.hold === true;
+function render(values, N) {
+  const dep = N.prefix + values.user, gen = (values.podUpdate || {}).generation || '', hold = values.rollout && values.rollout.hold === true;
   const fleet = JSON.stringify({ podStaged: gen || undefined, podRelease: values.podRelease ? { url: values.podRelease.url, key: values.podRelease.key } : undefined });   // the seed AS HANDED (r7313 S7)
   const claim = (values.storage || {}).existingClaim || dep, osl = values.opslog && values.opslog.enabled === true ? `u-${values.user}-opslog` : null;
   return ['---', '# Source: vibespace-user/templates/main.yaml', 'apiVersion: v1', 'kind: Secret', 'metadata:', '  name: ' + dep, 'type: Opaque', 'data:', '  password: cHc=',
     '---', 'apiVersion: v1', 'kind: Secret', 'metadata:', '  name: ' + dep + '-preset-override', 'stringData: { road.json: ' + JSON.stringify(fleet) + ' }',
     '---', 'apiVersion: apps/v1', 'kind: Deployment', 'metadata:', '  name: ' + dep, 'spec:', '  replicas: 1', ...(hold ? ['  paused: true'] : []), '  strategy: { type: Recreate }',
-    '  template:', '    metadata:', '      annotations:', '        vibespace-built-for: "' + gen + '"', '    spec:', '      containers:', '        - name: vibespace',
+    '  template:', '    metadata:', '      annotations:', '        ' + N.builtFor + ': "' + gen + '"', '    spec:', '      containers:', '        - name: vibespace',
     '          image: "vibespace:' + ((values.image || {}).tag || '1.0.0') + '"', '          env:', '            - name: VIBESPACE_PASSWORD', '              valueFrom: { secretKeyRef: { name: ' + dep + ', key: password } }',
     ...(osl ? ['mons', 'fsName', 'client', 'key', 'path'].flatMap((k) => ['            - name: VIBESPACE_OPSLOG_' + k.toUpperCase(), '              valueFrom: { secretKeyRef: { name: ' + osl + ', key: ' + k + ' } }']) : []),
     '      volumes:', '        - name: home', '          persistentVolumeClaim: { claimName: ' + claim + ' }',

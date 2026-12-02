@@ -14,7 +14,7 @@ const USAGE = `usage: close.mjs [--clear] [--yes]
   --presets-secret <name> (default vibespace-cluster-presets) · --pass-env <NAME> · --timeout-seconds <n> (default 120)
   --yes                       the second word: run the WRITE acts the printed plan lists`;
 function parse(argv) {
-  const o = { namespace: 'fleet-users', serviceNs: 'rollout-system', presetsName: 'vibespace-cluster-presets', pass: [], timeoutSeconds: 120, clear: false, yes: false };
+  const o = { namespace: O.USERS_NS, serviceNs: O.SERVICE_NS, presetsName: O.PRESETS_NAME, pass: [], timeoutSeconds: 120, clear: false, yes: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], val = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${a} needs a value`); return v; };
     if (a === '--clear') o.clear = true; else if (a === '--yes') o.yes = true;

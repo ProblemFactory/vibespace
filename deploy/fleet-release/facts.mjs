@@ -59,7 +59,7 @@ export function readReleases(run, namespace, { page = LIST_PAGE } = {}) {
 export function readFacts(run, namespace, row) {
   const values = json(run('helm', ['get', 'values', row.name, '-n', namespace, '-o', 'json'], { act: `read ${row.name}'s stored values` }));
   const user = values && typeof values.user === 'string' && /^[a-z0-9][a-z0-9-]{0,50}$/.test(values.user) ? values.user : null;
-  const deployment = user ? json(run('kubectl', ['get', 'deployment', `vibespace-${user}`, '-n', namespace, '-o', 'json'], { act: `read ${row.name}'s Deployment` })) : null;
+  const deployment = user ? json(run('kubectl', ['get', 'deployment', `${M.DEPLOYMENT_PREFIX}${user}`, '-n', namespace, '-o', 'json'], { act: `read ${row.name}'s Deployment` })) : null;
   return M.factsOf({ row, namespace, values, deployment }, P.classOf, (seed) => W.publicOfSeed(seed, crypto));   // the PUBLIC half only leaves (R2's record rows)
 }
 /** the whole fleet → { ok, facts: [...], words } */
@@ -69,7 +69,7 @@ export function readFleet(run, namespace) {
 }
 /** the pods of one release (by the chart's own instance label — a READ; nothing is ever removed by a label) */
 export function readPods(run, namespace, user) {
-  const list = json(run('kubectl', ['get', 'pods', '-n', namespace, '-l', `app.kubernetes.io/instance=${user}`, '-o', 'json'], { act: `read ${user}'s pods` }));
+  const list = json(run('kubectl', ['get', 'pods', '-n', namespace, '-l', `${M.INSTANCE_LABEL}=${user}`, '-o', 'json'], { act: `read ${user}'s pods` }));
   return list && Array.isArray(list.items) ? list.items : null;
 }
 /** a pod's own words: ready, its built-for id (a word judged by the model's form), the kubelet's waiting reason (a closed word) */
@@ -78,7 +78,7 @@ export function podWords(pod) {
   const cs = Array.isArray(st.containerStatuses) ? st.containerStatuses : [];
   const ready = cs.length > 0 && cs.every((c) => c && c.ready === true);
   const waiting = cs.map((c) => c && c.state && c.state.waiting && c.state.waiting.reason).find((x) => typeof x === 'string');
-  const builtFor = typeof ann['vibespace-built-for'] === 'string' && P.ID_RE.test(ann['vibespace-built-for']) ? ann['vibespace-built-for'] : null;
+  const builtFor = typeof ann[M.BUILT_FOR] === 'string' && P.ID_RE.test(ann[M.BUILT_FOR]) ? ann[M.BUILT_FOR] : null;
   return { ready, builtFor, reason: waiting && /^[A-Za-z]{1,40}$/.test(waiting) ? waiting : null };
 }
 /** R2: THE TARGET's PRESENCE — the field podUpdate in the presets Secret's key «fleet», the pods' fleet.json (its data stays in memory, never printed):
@@ -90,16 +90,16 @@ export function targetPresence(run, namespace, presetsName) {
   return sec ? O.targetIn(sec) !== null : null;
 }
 /** what stands outside the releases, PRESENCE only (R2's objects: read, never written here) — true / false / null (unread) */
-export function readStanding(run, { namespace, serviceNs = 'rollout-system', presetsName = null }) {
+export function readStanding(run, { namespace, serviceNs = O.SERVICE_NS, presetsName = null }) {
   const has = (args, act) => { const r = run('kubectl', [...args, '-o', 'name'], { act, timeoutMs: 30000 }); if (r.ok) return true; return /not ?found/i.test(r.stderr) ? false : null; };
-  const svcRead = run('kubectl', ['get', 'deployment', 'releaser', '-n', serviceNs, '-o', 'json'], { act: 'read the service', timeoutMs: 30000 }), svc = json(svcRead);
+  const svcRead = run('kubectl', ['get', 'deployment', O.SERVICE, '-n', serviceNs, '-o', 'json'], { act: 'read the service', timeoutMs: 30000 }), svc = json(svcRead);
   return {
-    record: has(['get', 'configmap', 'release-record', '-n', serviceNs], 'read the record'),
-    code: has(['get', 'configmap', 'releaser-code', '-n', serviceNs], 'read the code'),
-    role: has(['get', 'role', 'fleet-release', '-n', namespace], 'read the access rule'),
-    binding: has(['get', 'rolebinding', 'fleet-release', '-n', namespace], 'read its binding'),
-    policy: has(['get', 'validatingadmissionpolicy', 'fleet-release-only'], 'read the fence'),
-    policyBinding: has(['get', 'validatingadmissionpolicybinding', 'fleet-release-only'], 'read the fence\'s binding'),
+    record: has(['get', 'configmap', O.RECORD_MAP, '-n', serviceNs], 'read the record'),
+    code: has(['get', 'configmap', O.CODE_MAP, '-n', serviceNs], 'read the code'),
+    role: has(['get', 'role', O.ROLE, '-n', namespace], 'read the access rule'),
+    binding: has(['get', 'rolebinding', O.ROLE, '-n', namespace], 'read its binding'),
+    policy: has(['get', 'validatingadmissionpolicy', O.POLICY], 'read the fence'),
+    policyBinding: has(['get', 'validatingadmissionpolicybinding', O.POLICY], 'read the fence\'s binding'),
     // the service's PRESENCE told apart as every other one (the R1 cure's scenes): «not found» is absent, a failed read is unread
     service: svc ? true : !svcRead.ok && /not ?found/i.test(svcRead.stderr) ? false : null,
     serviceReplicas: svc && svc.spec && Number.isInteger(svc.spec.replicas) ? svc.spec.replicas : null,

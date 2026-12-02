@@ -30,7 +30,7 @@ minutes, contact, callerKey). The proofs run AS THE SERVICE's ACCOUNT (impersona
 — a refusal of that is said as such and proves nothing.`;
 
 function parse(argv) {
-  const o = { namespace: 'fleet-users', serviceNs: 'rollout-system', presetsName: 'vibespace-cluster-presets', pass: [], timeoutSeconds: 120, serviceWaitMinutes: 3, yes: false };
+  const o = { namespace: O.USERS_NS, serviceNs: O.SERVICE_NS, presetsName: O.PRESETS_NAME, pass: [], timeoutSeconds: 120, serviceWaitMinutes: 3, yes: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], val = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${a} needs a value`); return v; };
     if (a === '--id') o.id = val(); else if (a === '--target-file') o.targetFile = val(); else if (a === '--prove-on') o.proveOn = val();
@@ -63,7 +63,8 @@ async function main() {
   // the ceiling and the end (r7760 (3)): the owner's two decisions, written into the record; neither given is SAID in the plan
   const lim = O.limitsOf({ ceiling: o.ceiling, endDays: o.endDays, deadline: t && t.ok ? t.target.deadline : null });
   if (!lim.ok) refused.push(lim.why);
-  const files = {}; for (const [name, p] of [['releaser.mjs', path.join(HERE, 'releaser.mjs')], ['fleet-release-plan.js', path.join(HERE, '..', '..', 'src', 'fleet-release-plan.js')], ['pod-release-wire.js', path.join(HERE, '..', '..', 'src', 'pod-release-wire.js')]]) { try { files[name] = fs.readFileSync(p, 'utf8'); } catch { /* named by codeObject */ } }
+  // the service's code: O.CODE_FILES (pinned to releaser.yaml's command and releaser.mjs's own loads) — the script beside this file, the modules in src/
+  const files = {}; for (const name of O.CODE_FILES) { const p = name.endsWith('.mjs') ? path.join(HERE, name) : path.join(HERE, '..', '..', 'src', name); try { files[name] = fs.readFileSync(p, 'utf8'); } catch { /* named by codeObject */ } }
   const code = O.codeObject({ serviceNs: o.serviceNs, files });
   if (!code.ok) refused.push(code.why);
   const fleet = readFleet(run, o.namespace);
@@ -71,7 +72,7 @@ async function main() {
   if (!fleet.ok) F.finish(1, `the releases could not be read${fleet.words ? ` — ${fleet.words}` : ''}`);
   const st = readStanding(run, { namespace: o.namespace, serviceNs: o.serviceNs, presetsName: o.presetsName });
   const word = (b) => (b === false ? 'absent' : 'not read');
-  if (st.policy !== true || st.policyBinding !== true) refused.push(`the fence is ${st.policy !== true ? word(st.policy) : word(st.policyBinding)} (ValidatingAdmissionPolicy and its binding fleet-release-only): apply deploy/fleet-release/admission.yaml by hand first`);
+  if (st.policy !== true || st.policyBinding !== true) refused.push(`the fence is ${st.policy !== true ? word(st.policy) : word(st.policyBinding)} (ValidatingAdmissionPolicy and its binding ${O.POLICY}): apply deploy/fleet-release/admission.yaml by hand first`);
   if (st.service !== true) refused.push(`the service (Deployment ${O.SERVICE}) is ${word(st.service)}: apply deploy/fleet-release/releaser.yaml by hand first`);
   else if (st.serviceReplicas !== 0) refused.push(`the service is not at zero (${Number.isInteger(st.serviceReplicas) ? `${st.serviceReplicas} replica(s)` : 'not read'}): an open starts from a closed service — run close.mjs first`);
   if (st.target === null) refused.push(`the presets Secret ${P.shown(o.presetsName)} could not be read (its target is set LAST)`);

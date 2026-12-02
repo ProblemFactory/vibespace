@@ -37,7 +37,7 @@ The seed of --adopt is written only into a private folder (the user's runtime fo
 start, never removed by this command.`;
 
 function parse(argv) {
-  const o = { namespace: 'fleet-users', sets: [], prove: [], pass: [], podWaitMinutes: 10, timeoutSeconds: 120, yes: false, adopt: false, reviewed: false };
+  const o = { namespace: O.USERS_NS, sets: [], prove: [], pass: [], podWaitMinutes: 10, timeoutSeconds: 120, yes: false, adopt: false, reviewed: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], val = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${a} needs a value`); return v; };
     if (a === '--id') o.id = val(); else if (a === '--chart') o.chart = val(); else if (a === '--namespace') o.namespace = val();
@@ -169,7 +169,7 @@ async function stage(o, run, fleet) {
   const byName = new Map(fleet.facts.map((f) => [f.release, f]));
   for (const a of acts) {
     await beforeWrite();   // a signal that came during the last act (or the reads before the first) is handled before the next act
-    const f = byName.get(a.release), user = f.deployment.replace(/^vibespace-/, '');
+    const f = byName.get(a.release), user = f.who;   // the release's user (its values): the chart names its pods by it
     if (a.act === 'skip') { out(`  skip ${P.shown(a.release)} (${a.why})`); continue; }
     if (a.act === 'stage' || a.act === 'release') {
       const prog = a.act === 'stage' ? 'helm' : 'kubectl', r = run(prog, a.argv, { act: `${a.act} ${a.release}` });

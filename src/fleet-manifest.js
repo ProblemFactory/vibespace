@@ -13,6 +13,12 @@
 
 const OFFSET = 0xcbf29ce484222325n, PRIME = 0x100000001b3n, MASK = 0xffffffffffffffffn;
 /** FNV-1a 64 of a text — change detection only, never a secret's hash for anyone to read */
+/** THE CHART's NAMES this reader relies on (主开发 r7771: each pinned to the chart's OWN text by test-fleet-open-plan §8 — a
+ *  stand-in that takes its shapes from this module proves nothing about the chart) */
+const DEPLOYMENT_PREFIX = 'vibespace-';             // the chart's vs.name: vibespace-<user> (templates/_helpers.tpl)
+const INSTANCE_LABEL = 'app.kubernetes.io/instance'; // the chart's pod label whose value is the release's user (templates/main.yaml)
+const BUILT_FOR = 'vibespace-built-for';             // the chart's pod-template annotation: the target the template was built for
+
 function digestOf(text) {
   let h = OFFSET;
   for (const ch of Buffer.from(String(text), 'utf8')) { h ^= BigInt(ch); h = (h * PRIME) & MASK; }
@@ -130,7 +136,7 @@ function factsOf({ row, namespace, values, deployment }, classOf, pubOf = null) 
   const spec = (d && d.spec) || {}, status = (d && d.status) || {}, meta = (d && d.metadata) || {};
   const tpl = spec.template || {}, ann = ((tpl.metadata || {}).annotations) || {};
   const f = {
-    release: row && row.name, namespace, deployment: user ? `vibespace-${user}` : null,
+    release: row && row.name, namespace, deployment: user ? `${DEPLOYMENT_PREFIX}${user}` : null,
     revisionStatus: row && typeof row.status === 'string' ? row.status : undefined,
     // r7313 M1: a presence that was NOT read is null — never «not adopted», «an override file», «no key»: the plan refuses it by name
     adopted: read ? ro.hold === true : null,
@@ -147,7 +153,7 @@ function factsOf({ row, namespace, values, deployment }, classOf, pubOf = null) 
     Object.assign(f, {
       kind: d.kind, paused: spec.paused === true, generation: meta.generation, observedGeneration: status.observedGeneration,
       replicas, updatedReplicas: updated, pendingTemplate: spec.paused === true && updated < replicas,
-      builtFor: typeof ann['vibespace-built-for'] === 'string' ? ann['vibespace-built-for'] : null,
+      builtFor: typeof ann[BUILT_FOR] === 'string' ? ann[BUILT_FOR] : null,
       templateClass: tpl.spec ? classOf(tpl.spec) : undefined,
     });
   }
@@ -194,4 +200,5 @@ function releasingWord(pods, now, wordsOf) {
   return `not back (${minutes(notReady.map((p) => meta(p).creationTimestamp))}${reason ? `, the kubelet says ${reason}` : ''})`;
 }
 
-module.exports = { digestOf, docsOf, objectOf, manifestObjects, storedSecretRefs, secretKeysOf, secretRefsOf, factsOf, statusOf, releasingWord };
+module.exports = { digestOf, docsOf, objectOf, manifestObjects, storedSecretRefs, secretKeysOf, secretRefsOf, factsOf, statusOf, releasingWord,
+  DEPLOYMENT_PREFIX, INSTANCE_LABEL, BUILT_FOR };

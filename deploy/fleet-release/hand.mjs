@@ -20,7 +20,7 @@ const USAGE = `usage: hand.mjs --pause|--resume --id <id> | --release <release> 
   --namespace <ns> (default fleet-users) · --service-namespace <ns> (default rollout-system) · --presets-secret <name>
   --pass-env <NAME> · --timeout-seconds <n> (default 120) · --pod-wait-minutes <n> (default 10) · --yes (the second word)`;
 function parse(argv) {
-  const o = { namespace: 'fleet-users', serviceNs: 'rollout-system', presetsName: 'vibespace-cluster-presets', sets: [], pass: [], timeoutSeconds: 120, podWaitMinutes: 10, yes: false };
+  const o = { namespace: O.USERS_NS, serviceNs: O.SERVICE_NS, presetsName: O.PRESETS_NAME, sets: [], pass: [], timeoutSeconds: 120, podWaitMinutes: 10, yes: false };
   const verb = (v, r = null) => { if (o.verb) throw new Error('one verb at a time'); o.verb = v; o.release = r; };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], val = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${a} needs a value`); return v; };
@@ -56,7 +56,7 @@ async function main() {
   const byName = new Map(fleet.facts.map((f) => [f.release, f]));
   const one = o.release === null ? null : byName.get(o.release);
   if (o.release !== null && !one) F.finish(2, `${P.shown(o.release)}: not a release of ${P.shown(o.namespace)}`);
-  const user = (f) => String(f.deployment || '').replace(/^vibespace-/, '');
+  const user = (f) => String(f.who || '');   // the release's user, read from its values (the chart names its pods by it)
   const second = () => { if (!o.yes) F.finish(0, 'NOTHING WRITTEN: add --yes to run the WRITE acts above'); };
   /** the owner's own release of one Deployment, read back from the live object; with a pod wait when asked */
   const releaseOne = async (f, { waitPod }) => {

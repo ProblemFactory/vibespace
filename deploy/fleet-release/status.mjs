@@ -12,7 +12,7 @@ import { P, M, O, readFleet, readPods, podWords, readStanding } from './facts.mj
 
 const USAGE = `usage: status.mjs --id <target id> [--namespace <ns>] [--service-namespace <ns>] [--pass-env <NAME>] [--timeout-seconds <n>]   (read-only)`;
 function parse(argv) {
-  const o = { namespace: 'fleet-users', serviceNs: 'rollout-system', pass: [], timeoutSeconds: 60 };
+  const o = { namespace: O.USERS_NS, serviceNs: O.SERVICE_NS, pass: [], timeoutSeconds: 60 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], val = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${a} needs a value`); return v; };
     if (a === '--id') o.id = val(); else if (a === '--namespace') o.namespace = val(); else if (a === '--pass-env') o.pass.push(val());
@@ -35,7 +35,7 @@ if (!fleet.ok) { out(`the releases could not be read${fleet.words ? ` — ${flee
 const now = Date.now(), lines = fleet.facts.map((f) => {
   const s = M.statusOf(f, o.id, { unread: P.unreadOf, revision: P.revisionWords });   // r7313 S5: a pending or failed newest revision is LOUD, with the next step
   // a releasing release: its pods say whether an old pod still stands after its stop (FIRST), or a new one is not back (r7760 (1a))
-  const word = s.word === 'releasing' && f.deployment ? M.releasingWord(readPods(run, o.namespace, f.deployment.replace(/^vibespace-/, '')), now, podWords) : s.word;
+  const word = s.word === 'releasing' && f.deployment ? M.releasingWord(readPods(run, o.namespace, f.who), now, podWords) : s.word;
   return { loud: s.loud, text: `  ${P.shown(f.release)}: ${word}` };
 });
 out(`target ${P.shown(o.id, 40)}: ${fleet.facts.length} release(s) in ${P.shown(o.namespace)}`);

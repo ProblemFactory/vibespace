@@ -35,6 +35,25 @@ const FLAG_PATH = '/home/vibe/vibespace/data/pod-update.json';
 const CONTAINER = 'vibespace';   // deploy/helm/vibespace-user/templates/main.yaml:196
 /** a Deployment no access rule names: P5's dry run (an access rule refuses before any object is looked at) */
 const OUTSIDE = 'vs-proof-outside-the-rule';
+/** THE DEFAULT NAMES the owner's commands take (each a flag) and the fence's name (主开发 r7771: pinned in test-fleet-open-plan §8 —
+ *  the service's namespace to deploy/fleet-release/namespace.yaml and releaser.yaml, the presets Secret to the chart's default, the
+ *  fence to admission.yaml; the users' namespace has NO counterpart in the tree: it is on KIT_READS_FIRST) */
+const USERS_NS = 'fleet-users', SERVICE_NS = 'rollout-system', PRESETS_NAME = 'vibespace-cluster-presets', POLICY = 'fleet-release-only';
+/** THE NAMES AND WORDS WITH NO COUNTERPART IN THE TREE (主开发 r7771): only a real server, or the real tools, settle them. The
+ *  acceptance kit reads EVERY row FIRST, read-only, before any write, and prints each «as the tree says» or «differs», word for
+ *  word. The one row a read cannot reach before the access rule stands (the fence's own refusal) is read by the open's proofs,
+ *  which take the rule back on a wrong word, and says so. */
+const KIT_READS_FIRST = Object.freeze([
+  { name: 'the users\' namespace', assumed: `${USERS_NS} by default, or the owner's --namespace`, read: 'that it exists and holds the releases the list names', when: 'before any write' },
+  { name: 'the access rule\'s refusal', assumed: `User "${'<the service>'}" cannot patch resource "deployments"`, read: 'an impersonated server-side dry run on a Deployment while no rule names it', when: 'before any write' },
+  { name: 'the impersonation refusal', assumed: '«cannot impersonate» when your rights may not act as the service', read: 'the can-i list as the service: answered, or refused with these words', when: 'before any write' },
+  { name: 'the can-i table', assumed: 'its header «Resources  Non-Resource URLs  Resource Names  Verbs» and the platform\'s default rows only', read: 'the can-i list as the service before any rule', when: 'before any write' },
+  { name: 'an absent object', assumed: '«not found» in a get\'s refusal', read: `a get of ConfigMap ${RECORD_MAP} before the open`, when: 'before any write' },
+  { name: 'a changed object', assumed: '«conflict» or «has been modified» when a replace carries an older resourceVersion', read: 'a server-side dry-run replace of the presets with an older resourceVersion', when: 'before any write' },
+  { name: 'the release tool\'s list', assumed: 'the six status flags, --max and --offset; JSON rows with name and status', read: 'the tool\'s own list help, and one list as JSON', when: 'before any write' },
+  { name: 'the log read', assumed: 'logs deployment/<name> with -c, --tail and --limit-bytes', read: 'the command-line tool\'s own logs help', when: 'before any write' },
+  { name: 'the fence\'s refusal', assumed: `ValidatingAdmissionPolicy '${POLICY}' named in the refusal`, read: 'the proofs P2–P4 as the service', when: 'inside the open\'s own proofs (the access rule must stand; a wrong word takes it back)' },
+]);
 const NS_RE = /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/;
 const NAME_RE = /^[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?$/;
 const identityOf = (serviceNs) => `system:serviceaccount:${serviceNs}:${ACCOUNT}`;
@@ -375,4 +394,5 @@ function serviceLogOf(text, { shown = LOG_SHOWN } = {}) {
 module.exports = { ROLE: K4.ROLE, RECORD_KEY: K4.RECORD_KEY, RECORD_MAP, CODE_MAP, SERVICE, ACCOUNT, CODE_FILES, PRESETS_KEY, FLAG_PATH, CONTAINER, OUTSIDE, identityOf,
   rowsOf, recordObjects, codeObject, listText, proofsOf, answerOf, oneRuleOf, proofVerdict, targetOf, presetsWith, targetIn,
   agreedOf, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, openPlanLines, closePlanLines,
-  targetFrom, targetKept, DAYS_MAX, REASON_FILE_MAX, TARGET_FILE_MAX, serviceLogOf, logArgv, LOG_TAIL, LOG_BYTES, LOG_SHOWN, limitsOf, END_DAYS_MAX };
+  targetFrom, targetKept, DAYS_MAX, REASON_FILE_MAX, TARGET_FILE_MAX, serviceLogOf, logArgv, LOG_TAIL, LOG_BYTES, LOG_SHOWN, limitsOf, END_DAYS_MAX,
+  USERS_NS, SERVICE_NS, PRESETS_NAME, POLICY, KIT_READS_FIRST };

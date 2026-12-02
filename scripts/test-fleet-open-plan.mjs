@@ -10,6 +10,9 @@
 //      writes is the key the CHART projects to the pods' fleet.json (and the README makes) — read from them, never re-typed
 //   §5 the agreed flag: hostile input, a closed word; its one fixed read
 //   §6 the record changed in one thing; the printed plans name what they write and what a failed proof removes, by exact name
+//   §8 (主开发 r7771) THE NAMES CENSUS: every name and key the runners use in a cluster, pinned to its counterpart's OWN text (the
+//      service's manifests, the chart, the README, the Dockerfile, the entrypoint, the product's readers); the names no tree text
+//      settles are on KIT_READS_FIRST; no runner spells a pinned name itself
 //   §7 (主开发 r7760) the target builder: the owner's days, minutes and reason file make the target the pod's own reader takes; a
 //      file that stands is kept only with the same words; the service's log judged against its own closed words, other lines counted
 import path from 'node:path';
@@ -177,6 +180,90 @@ console.log('§7 the target builder (主开发 r7760 (1c)); the service\'s log i
   ok(withLim.ok && JSON.stringify(withLim.record.rate) === '{"n":5,"minutes":5}' && withLim.record.actUntil === lim.actUntil && K4.recordOf(O.recordObjects({ id: ID, ns: NS, rows: lr, serviceNs: SVC }).record.data['record.json']).record.rate === null, 'the record the SERVICE reads carries the ceiling and the end when given, neither when not');
   const dropped = mutant(', ...(rate ? { rate } : {}), ...(actUntil ? { actUntil } : {}) }, { serviceNs, account: ACCOUNT });', ' }, { serviceNs, account: ACCOUNT });', 'the ceiling and the end not written');
   ok(K4.recordOf(dropped.recordObjects({ id: ID, ns: NS, rows: lr, serviceNs: SVC, rate: lim.rate, actUntil: lim.actUntil }).record.data['record.json']).record.rate === null, 'RED: an open that does not hand them on writes a record with no ceiling while the plan said one (the law above bites)');
+}
+
+console.log('§8 the names census (主开发 r7771): every name and key the runners use in a cluster, pinned to its counterpart\'s OWN text');
+{
+  // THE CLASS: the stand-in took its shapes from the module it tests, so the suite agreed with the module, never with the chart.
+  // Here every name and key the runners read or write in a cluster is set beside its COUNTERPART's own text in the tree.
+  const M = require(path.join(ROOT, 'src/fleet-manifest.js')), S = require(path.join(ROOT, 'src/fleet-stage-plan.js')), K4 = require(path.join(ROOT, 'src/fleet-release-plan.js'));
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const m1 = (re, t) => { const m = re.exec(t); return m ? m[1] : null; };
+  const itemsOf = (rel) => { const d = JSON.parse(read(rel)); return d.items || [d]; }, kindOf = (rel, k) => itemsOf(rel).filter((x) => x.kind === k);
+  const RY = 'deploy/fleet-release/releaser.yaml', AY = 'deploy/fleet-release/admission.yaml';
+  const dep = kindOf(RY, 'Deployment')[0], pod = dep.spec.template.spec, ctr = pod.containers[0];
+  const vol = (n) => (pod.volumes || []).find((v) => v.name === n) || {}, mnt = (n) => (ctr.volumeMounts || []).find((x) => x.name === n) || {};
+  const vap = kindOf(AY, 'ValidatingAdmissionPolicy')[0], vapb = kindOf(AY, 'ValidatingAdmissionPolicyBinding')[0], adm = read(AY);
+  const chart = read('deploy/helm/vibespace-user/templates/main.yaml'), helpers = read('deploy/helm/vibespace-user/templates/_helpers.tpl'), readme = read('deploy/README.md');
+  const rights = read('deploy/fleet-release/check-rights.sh'), relMjs = read('deploy/fleet-release/releaser.mjs');
+  const docker = read('deploy/docker/Dockerfile'), entry = read('deploy/docker/entrypoint.sh'), server = read('server.js'), engine = read('src/server/pod-update-engine.js'), layers = read('src/preset-layers.js');
+  const rightsDefault = (k) => m1(new RegExp(`(?:^|\\s)${k}=([a-z0-9-]+)`, 'm'), rights);
+  const labels = helpers.slice(helpers.indexOf('define "vs.labels"'), helpers.indexOf('{{- end', helpers.indexOf('define "vs.labels"')));
+  const clusterSrc = chart.slice(chart.indexOf('name: {{ $presets.clusterSecret'), chart.indexOf('-preset-override', chart.indexOf('name: {{ $presets.clusterSecret')));
+  const SEED = crypto.randomBytes(32).toString('base64'), ROAD = 'http://made-up.example:8080';
+  const fleetFields = (m1(/const FLEET_FIELDS = Object\.freeze\(\[([^\]]*)\]\)/, layers) || '').split(',').map((x) => x.trim().replace(/^'|'$/g, ''));
+  /** the census over the modules handed in (a mutant copy is handed in for the reds): [name, ours, [counterparts' own values], where] */
+  const census = (O2, M2) => {
+    const facts = (values) => M2.factsOf({ row: { name: 'u-ada', status: 'deployed' }, namespace: NS, values, deployment: null }, S.classOf, () => null);
+    const setKeys = S.stageArgv({ release: 'u-ada', namespace: NS, chart: './c.tgz', id: ID, sets: [] }).filter((x, i, a) => a[i - 1] === '--set').map((x) => x.split('=')[0]);
+    const la = O2.logArgv(O2.SERVICE_NS), sec = { kind: 'Secret', metadata: { name: O2.PRESETS_NAME, resourceVersion: '1' }, data: { [O2.PRESETS_KEY]: Buffer.from('{}').toString('base64') } };
+    const written = (() => { try { return Object.keys(JSON.parse(Buffer.from(O2.presetsWith(sec, { id: ID, reason: { en: 'x' }, deadline: '2026-12-31T00:00:00Z', paused: false }).object.data[O2.PRESETS_KEY], 'base64').toString())); } catch { return []; } })();
+    const prChart = [...new Set([...chart.matchAll(/\$pr\.([a-z]+) \| default/g)].map((x) => x[1]))];
+    return [
+      ['the service\'s namespace', O2.SERVICE_NS, [kindOf('deploy/fleet-release/namespace.yaml', 'Namespace')[0].metadata.name, ...new Set(itemsOf(RY).map((x) => x.metadata.namespace)), m1(/system:serviceaccounts:([a-z0-9-]+)/, adm), rightsDefault('SVC_NS')], 'namespace.yaml, releaser.yaml, admission.yaml (the match), check-rights.sh'],
+      ['the service\'s Deployment', O2.SERVICE, [dep.metadata.name], 'releaser.yaml'],
+      ['the service\'s account', O2.ACCOUNT, [kindOf(RY, 'ServiceAccount')[0].metadata.name, pod.serviceAccountName, rightsDefault('ACCOUNT')], 'releaser.yaml (the account, the pod\'s serviceAccountName), check-rights.sh'],
+      ['the service\'s identity (the proofs\' --as)', O2.identityOf(O2.SERVICE_NS), [m1(/(system:serviceaccount:[a-z0-9-]+:[a-z0-9-]+)/, adm)], 'admission.yaml (the match\'s username)'],
+      ['the service\'s container (the log read)', la[la.indexOf('-c') + 1], [ctr.name], 'releaser.yaml'],
+      ['the record ConfigMap', O2.RECORD_MAP, [vol('record').configMap && vol('record').configMap.name], 'releaser.yaml (its volume)'],
+      ['the record\'s file (mounted whole: the key is the file)', `${mnt('record').mountPath}/${K4.RECORD_KEY}`, [`${m1(/record: `([^`$]+)\$\{P\.RECORD_KEY\}`/, relMjs) || '?/'}${(vol('record').configMap || {}).items ? '(items: not whole)' : K4.RECORD_KEY}`.replace(/\/\//, '/')], 'releaser.yaml (the mount) and releaser.mjs (the path it reads)'],
+      ['the code ConfigMap', O2.CODE_MAP, [vol('code').configMap && vol('code').configMap.name], 'releaser.yaml (its volume)'],
+      ['the code\'s files', [...O2.CODE_FILES].sort().join(','), [[path.basename(ctr.command[1]), ...[...relMjs.matchAll(/load\('([a-z0-9.-]+\.js)'\)/g)].map((x) => x[1])].sort().join(',')], 'releaser.yaml (the command) and releaser.mjs (its own loads)'],
+      ['the code\'s folder', mnt('code').mountPath, [path.dirname(ctr.command[1])], 'releaser.yaml (the mount and the command)'],
+      ['the fence', O2.POLICY, [vap.metadata.name, vapb.metadata.name, vapb.spec.policyName], 'admission.yaml (the policy, its binding, the binding\'s policyName)'],
+      ['the fence\'s refusal judged by the tree\'s name', 'policy', [O2.answerOf({ ok: false, stderr: `admission webhook: ValidatingAdmissionPolicy '${vap.metadata.name}' with binding '${vapb.metadata.name}' denied request: made-up` }, O2.SERVICE_NS)], 'admission.yaml\'s names fed to the judge'],
+      ['a user\'s Deployment', `${M2.DEPLOYMENT_PREFIX}{{ .Values.user }}`, [m1(/define "vs\.name" -\}\}(.*?)\{\{- end/, helpers)], 'the chart\'s vs.name (templates/_helpers.tpl)'],
+      ['the values key of the user', facts({ user: 'ada' }).who === 'ada' ? 'user' : 'not read', [m1(/\.Values\.(user) \}\}\{\{- end/, helpers)], 'the chart\'s vs.name'],
+      ['the pods\' label of a release', M2.INSTANCE_LABEL, [m1(/\n([a-z0-9./-]+): \{\{ \.Values\.user \}\}/, labels)], 'the chart\'s vs.labels'],
+      ['the pod template takes those labels', 'vs.labels', [m1(/\n {6}labels: \{\{- include "([a-z.]+)" \. \| nindent 8 \}\}/, chart)], 'templates/main.yaml'],
+      ['the built-for annotation', M2.BUILT_FOR, [S.BUILT_FOR, K4.BUILT_FOR, m1(/\n\s+([a-z0-9-]+): \{\{ \$gen \| quote \}\}/, chart)], 'the stage plan, the service\'s plan, templates/main.yaml'],
+      ['the values key of the staged id', setKeys.find((k) => /generation/.test(k)) || 'none', [`${m1(/\$pu := \.Values\.([a-zA-Z]+) /, chart)}.${m1(/\$gen := toString \(\$pu\.([a-zA-Z]+) /, chart)}`], 'templates/main.yaml'],
+      ['the values key of the hold', facts({ user: 'ada', rollout: { hold: true } }).adopted === true ? setKeys.find((k) => /hold/.test(k)) || 'none' : 'not read', [`${m1(/\$ro := \.Values\.([a-zA-Z]+) /, chart)}.${m1(/\$ro\.([a-zA-Z]+) \.Release\.IsUpgrade/, chart)}`], 'templates/main.yaml'],
+      ['the values keys of the road', facts({ user: 'ada', podRelease: { key: SEED } }).hasKey === true ? `podRelease:${Object.keys(JSON.parse(S.seedValuesText({ url: ROAD, key: SEED })).podRelease).sort().join(',')}` : 'not read', [`${m1(/\$pr := \.Values\.([a-zA-Z]+) /, chart)}:${['key', 'url'].filter((k) => prChart.includes(k)).join(',')}`], 'templates/main.yaml'],
+      ['the values key of the override file', facts({ user: 'ada', presets: { volume: false } }).overrideFile === false ? 'presets.volume' : 'not read', [`${m1(/\$presets := \.Values\.([a-zA-Z]+) /, chart)}.${m1(/index \$presets "([a-zA-Z]+)"/, chart)}`], 'templates/main.yaml'],
+      ['the pod\'s container (the flag\'s read)', O2.CONTAINER, [m1(/\n {6}containers:\s*\n {8}- name: ([a-z0-9-]+)/, chart)], 'templates/main.yaml'],
+      ['the cluster presets Secret', O2.PRESETS_NAME, [m1(/name: \{\{ \$presets\.clusterSecret \| default "([a-z0-9-]+)" \}\}/, chart), ...new Set([...readme.matchAll(/create secret generic ([a-z0-9-]+) \\\s*\n\s*--from-file=gdriveClients/g)].map((x) => x[1]))], 'templates/main.yaml (its default), deploy/README.md'],
+      ['the presets key of fleet.json', O2.PRESETS_KEY, [...clusterSrc.matchAll(/\{ key: ([A-Za-z0-9._-]+), path: fleet\.json \}/g)].map((x) => x[1]).concat([...new Set([...readme.matchAll(/--from-file=([A-Za-z0-9._-]+)=fleet\.json/g)].map((x) => x[1]))]), 'templates/main.yaml (the projection), deploy/README.md'],
+      ['the target\'s field', written.join(','), [fleetFields.includes(written[0]) ? written[0] : `not among ${fleetFields.join(',')}`], 'src/preset-layers.js FLEET_FIELDS (the product\'s reader)'],
+      ['the flag file', O2.FLAG_PATH, [`${m1(/ENV HOME=(\S+)/, docker)}/${m1(/^APP="\$HOME\/([a-z0-9._-]+)"/m, entry)}/${m1(/integrations-wiring\.js'\)\.create\(\{\s*app, dataDir: path\.join\(__dirname, '([a-z]+)'\)/, server)}/${m1(/const FILE_NAME = '([a-z0-9.-]+)'/, engine)}`], 'the Dockerfile\'s HOME, the entrypoint\'s APP, server.js\'s data folder, the engine\'s FILE_NAME'],
+      ['the users\' namespace (a default; its truth is on KIT_READS_FIRST)', O2.USERS_NS, [rightsDefault('NS')], 'check-rights.sh (the one other spelling)'],
+    ];
+  };
+  const rows = census(O, M), wrong = rows.filter(([, ours, theirs]) => !theirs.length || theirs.some((t) => t !== ours));
+  for (const [name, ours, , where] of rows) console.log(`  pinned · ${name}: ${ours}  ⇐ ${where}`);
+  ok(rows.length === 27 && wrong.length === 0, `the census: ${rows.length} names and keys, each equal to its counterpart's own text`, wrong.map(([n, o, t]) => `${n}: ours ${o}, the tree ${t.join(' | ')}`));
+  const mNs = mutant("const USERS_NS = 'fleet-users', SERVICE_NS = 'rollout-system', ", "const USERS_NS = 'fleet-users', SERVICE_NS = 'release-system', ", 'a service namespace no manifest names');
+  const mKey = mutant("const PRESETS_KEY = 'fleet';\n", `const PRESETS_KEY = '${['fleet', 'json'].join('.')}';\n`, 'the key no pod mounts (census)');
+  const badNs = census(mNs, M).filter(([, o, t]) => t.some((x) => x !== o)).map(([n]) => n), badKey = census(mKey, M).filter(([, o, t]) => t.some((x) => x !== o)).map(([n]) => n);
+  ok(badNs.includes('the service\'s namespace') && badNs.includes('the service\'s identity (the proofs\' --as)') && JSON.stringify(badKey) === JSON.stringify(['the presets key of fleet.json']), 'RED: a copy whose service namespace no manifest names, or whose presets key no pod mounts, is named by the census row that owns it (the law above bites)', { badNs, badKey });
+  // NO RUNNER SPELLS A PINNED NAME ITSELF: in code (comments aside), each pinned name is quoted at its ONE definition only
+  const RUNNERS = [...fs.readdirSync(path.join(ROOT, 'deploy/fleet-release')).filter((f) => f.endsWith('.mjs')).map((f) => `deploy/fleet-release/${f}`), 'src/fleet-stage-plan.js', 'src/fleet-manifest.js', 'src/fleet-open-plan.js', 'src/fleet-release-plan.js'];
+  const codeOf = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+  const spellings = (texts) => {
+    const out = {};
+    for (const v of [O.SERVICE_NS, O.USERS_NS, O.PRESETS_NAME, O.SERVICE, O.RECORD_MAP, O.CODE_MAP, O.POLICY, O.ROLE, M.BUILT_FOR, M.INSTANCE_LABEL, M.DEPLOYMENT_PREFIX, O.CONTAINER, O.PRESETS_KEY, K4.RECORD_KEY, O.FLAG_PATH]) {
+      out[v] = Object.entries(texts).flatMap(([f, t]) => [...codeOf(t).matchAll(new RegExp(`(['"\`])${v.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\1`, 'g'))].map(() => path.basename(f))).sort().join(',');
+    }
+    return out;
+  };
+  const texts = Object.fromEntries(RUNNERS.map((f) => [f, read(f)])), sp = spellings(texts);
+  const ONE = { 'rollout-system': 'fleet-open-plan.js', 'fleet-users': 'fleet-open-plan.js', 'vibespace-cluster-presets': 'fleet-open-plan.js', releaser: 'fleet-open-plan.js,fleet-open-plan.js', 'release-record': 'fleet-open-plan.js', 'releaser-code': 'fleet-open-plan.js', 'fleet-release-only': 'fleet-open-plan.js', 'fleet-release': 'fleet-release-plan.js', 'vibespace-built-for': 'fleet-manifest.js,fleet-release-plan.js,fleet-stage-plan.js', 'app.kubernetes.io/instance': 'fleet-manifest.js', 'vibespace-': 'fleet-manifest.js', vibespace: 'fleet-open-plan.js', fleet: 'fleet-open-plan.js', 'record.json': 'fleet-release-plan.js', [O.FLAG_PATH]: 'fleet-open-plan.js' };
+  ok(JSON.stringify(sp) === JSON.stringify(ONE), 'no runner spells a pinned name itself: each is quoted at its one definition (the service\'s own plan and the stage plan keep their own built-for, each pinned above)', Object.entries(sp).filter(([k, v]) => ONE[k] !== v));
+  const stray = spellings({ ...texts, 'deploy/fleet-release/facts.mjs': texts['deploy/fleet-release/facts.mjs'].replace("['get', 'configmap', O.RECORD_MAP,", "['get', 'configmap', 'release-record',") });
+  ok(stray['release-record'] === 'facts.mjs,fleet-open-plan.js', 'RED: a runner that spells the record\'s name itself again is seen (the law above bites)', stray['release-record']);
+  // THE NAMES NO TREE TEXT SETTLES: on the list the acceptance kit reads FIRST, read-only
+  ok(O.KIT_READS_FIRST.length === 9 && O.KIT_READS_FIRST.every((r) => r.name && r.assumed && r.read && r.when) && O.KIT_READS_FIRST.filter((r) => r.when !== 'before any write').map((r) => r.name).join() === 'the fence\'s refusal' && O.KIT_READS_FIRST.some((r) => r.assumed.includes(O.USERS_NS)), 'the names and words no tree text settles (9) are on the kit\'s read-first list, each with what is assumed and how it is read; only the fence\'s own refusal waits for the open\'s proofs');
+  console.log(`  COUNTS: ${rows.length} pinned to a counterpart in the tree · ${O.KIT_READS_FIRST.length} on the kit's read-first list · 2 the runners' own (${O.ROLE}, ${O.OUTSIDE}: written and read by the runners alone)`);
 }
 
 report();
