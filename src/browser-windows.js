@@ -186,9 +186,10 @@ function watchFrameVerdict({ mode = 'screencast', captureBetween = false } = {})
 }
 /** B-4de8 (主开发 r7762): A FRAME IS A CAPTURE's OWN ONLY WHEN A CAPTURE STANDS CLOSE BEFORE IT. Each capture the hub makes of a watched
  *  tab is a CLAIM on one frame from its note until CAPTURE_FRAME_MS after its answer; a failed capture is forgotten at once, one never
- *  answered after CAPTURE_CLAIM_MAX_MS. A claim no frame paid is forgotten: it never swallows a later paint. The window stands on the
- *  measure of a hidden tab's capture (its frame follows its answer — the box row's fact) and stays under one poll (WATCH_POLL_MS), so
- *  a watch's own polls never stack claims; the outer bound is the captures' own (READ_MS 2.5 s) with room. */
+ *  answered after CAPTURE_CLAIM_MAX_MS. A claim no frame paid is forgotten: it never swallows a later paint. MEASURED on the box (主开发
+ *  r7803, test-browser-x-picture ⑨, row 2251): a capture's frame comes BEFORE its own reply — a visible still tab's 5 ms, a hidden tab's
+ *  8 ms before it. So the claim standing from its NOTE is what catches it; the window after the reply is room, not the rule. It stays
+ *  under one poll (WATCH_POLL_MS), so a watch's own polls never stack claims; the outer bound is the captures' own (READ_MS 2.5 s). */
 const CAPTURE_FRAME_MS = 400;
 const CAPTURE_CLAIM_MAX_MS = 5000;
 
