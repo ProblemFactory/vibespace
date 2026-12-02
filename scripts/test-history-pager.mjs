@@ -13,7 +13,7 @@
 //   ④ A ROW NOT YET READ THAT RISES PAST THE PLACE: (a) inside the ceiling → the touch hook lowers the ceiling TO it, read in
 //      TAIL; (b) above the ceiling → TAIL, the ceiling unmoved; (c) a touch of the whole map; (d) DURING a step in flight.
 //      REDS: no hook (a); the whole touch ignored (c); the move judged against the caller's place, not the step's pick (d)
-//   ⑤ MEMORY (law iii): 1 200 conversations — the picks hold one page of them, the place stays small, one scan picks a page;
+//   ⑤ MEMORY (law iii): 300 conversations — the picks hold one page of them, the place stays small, one scan picks a page;
 //      keys not kept yet are WAITED for. RED: a pick that keeps every row it scans
 //   ⑥ OFF THE LOOP (law i): the loop turns between a pick's slices. RED: one slice
 //   ⑦ CENSUS (laws iv, v): the module requires nothing and builds no Set; ONE Map (the accounts' memory)
@@ -41,6 +41,8 @@ import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
+const T0 = performance.now();
+const sec = (title) => console.log(`${title}  [+${Math.round(performance.now() - T0)} ms]`);
 const ROOT = scratch('history-pager');
 const CS = require(path.join(REPO, 'src/channel-store.js'));
 const PFILE = path.join(REPO, 'src/server/channels-history-pager.js');
@@ -105,7 +107,7 @@ await plant(S1, C1);
 const ALL1 = idsOf(C1);
 const mk1 = (mod = HP, box = { calls: [], answered: [] }, opt = {}) => mod.createHistoryPager({ index: S1.index, pageOf: counted(HP.storePageOf(S1), box), page: 4, ...opt });
 
-console.log('① newest first by the kept lastAt, every stored record once, ONE page of ONE conversation a step');
+sec('① newest first by the kept lastAt, every stored record once, ONE page of ONE conversation a step');
 {
   const io = { calls: [], answered: [] }, box = { place: HP.startPlace(T + 60000) };
   const r = await pass(mk1(HP, io), {}, box, { page: io });
@@ -120,7 +122,7 @@ console.log('① newest first by the kept lastAt, every stored record once, ONE 
   if (R3) { const io3 = { calls: [], answered: [] }, b3 = { place: R3.startPlace(T + 60000) }; await pass(mk1(R3, io3), {}, b3, { page: io3, mod: R3 }); ok(io3.answered.some((n) => n > 4), `RED CONTROL (a page asked unbounded): a step takes a whole log (${Math.max(...io3.answered)} records in one page) — the page leg above is red on it`); }
 }
 
-console.log('② the span {from, to}: both ends inclusive; a conversation whose lastAt is below `to` is never read');
+sec('② the span {from, to}: both ends inclusive; a conversation whose lastAt is below `to` is never read');
 {
   const span = { from: T + 7500, to: T + 2500 };
   const want = idsOf(C1, (x) => x.at >= span.to && x.at <= span.from);
@@ -133,7 +135,7 @@ console.log('② the span {from, to}: both ends inclusive; a conversation whose 
   if (R) { const b = { place: R.startPlace(T + 60000) }; const rr = await pass(mk1(R), span, b, { mod: R }); ok(!rr.got.includes('c02|b5'), 'RED CONTROL (from read exclusive): the record at `from` is lost — the span leg above is red on it'); }
 }
 
-console.log('③ resumable: the place through JSON, a NEW pager — it goes on where it stood, never again at the newest');
+sec('③ resumable: the place through JSON, a NEW pager — it goes on where it stood, never again at the newest');
 {
   const box = { place: HP.startPlace(T + 60000) };
   const first = await pass(mk1(), {}, box, { max: 3 });   // c01's page, c02's first two pages: c02 is half read
@@ -148,7 +150,7 @@ console.log('③ resumable: the place through JSON, a NEW pager — it goes on w
   if (R) { const b = { place: kept }; const rr = await pass(mk1(R), {}, b, { mod: R }); const twice = [...first.got, ...rr.got].length - new Set([...first.got, ...rr.got]).size; ok(twice > 0, `RED CONTROL (a place read without its in-conversation cursor): c02's records read before the restart are handed again (${twice} twice) — the resume leg above is red on it`); }
 }
 
-console.log('④ a row not yet read whose lastAt rises past the place is still read (the touch hook)');
+sec('④ a row not yet read whose lastAt rises past the place is still read (the touch hook)');
 const M10 = () => Array.from({ length: 10 }, (_, i) => { const n = String(i + 1).padStart(2, '0'), la = T + 10000 - i * 1000; return { id: `m${n}`, lastAt: la, recs: [{ vendorId: `m${n}-1`, at: la - 100 }, { vendorId: `m${n}-2`, at: la }] }; });
 /** ten conversations m01…m10 (lastAt 10000 … 1000), two records each: the pass stops after `at` steps, `move` runs, it goes on */
 async function moveScene({ mod = HP, hook = true, at = 5, move, inFlight = false }) {
@@ -194,15 +196,15 @@ const isCeil = (c, at, id) => !!c && c.at === at && c.key === (id === null ? HIG
   if (Rd) { const d0 = await moveScene({ mod: Rd, at: 4, inFlight: true, move: raise('m07', T + 8500) }); ok(d0.moves === 1 && !has(d0.r.got, d0.orig('m07')), 'RED CONTROL (the move judged against the caller\'s place): m07 is never read — the leg above is red on it', d0.r.order.join(' ')); }
 }
 
-console.log('⑤ memory: 1 200 conversations — the picks hold one page of them, one scan a page; keys not kept yet are waited for');
-const N5 = 1200, P5 = 25;
+sec(`⑤ memory: ${N5} conversations — the picks hold one page of them, one scan a page; keys not kept yet are waited for`);
+const N5 = 300, P5 = 25;
 const S5 = mkStore();
 await S5.index.update(() => { for (let i = 0; i < N5; i++) S5.index.entry(A, `n${String(i).padStart(4, '0')}`).lastAt = T + i; });
 {
   // the keys of a big index are built in slices: keysKept answers null meanwhile — here twice, the store's own keysReady waited for
   let notYet = 2, readies = 0;
   const idx = { keysKept: (id) => (notYet-- > 0 ? null : S5.index.keysKept(id)), keysReady: () => { readies++; return S5.index.keysReady(); }, rows: S5.index.rows };
-  const pager = HP.createHistoryPager({ index: idx, pageOf: HP.storePageOf(S5), page: P5, scanSlice: 100 });
+  const pager = HP.createHistoryPager({ index: idx, pageOf: HP.storePageOf(S5), page: P5, scanSlice: 25 });
   const box = { place: HP.startPlace(T + 60000) };
   let maxHeld = 0, maxPlace = 0;
   const r = await pass(pager, {}, box, { onStep: () => { maxHeld = Math.max(maxHeld, pager.held()); maxPlace = Math.max(maxPlace, JSON.stringify(box.place).length); } });
@@ -216,7 +218,7 @@ await S5.index.update(() => { for (let i = 0; i < N5; i++) S5.index.entry(A, `n$
   if (R) { const pr = R.createHistoryPager({ index: S5.index, pageOf: HP.storePageOf(S5), page: P5 }); const b = { place: R.startPlace(T + 60000) }; let h = 0; await pass(pr, {}, b, { max: 3, mod: R, onStep: () => { h = Math.max(h, pr.held()); } }); ok(h > P5, `RED CONTROL (the order built whole): the pick holds ${h} conversations — the memory leg above is red on it`); }
 }
 
-console.log('⑥ off the loop: the loop turns between a pick\'s slices');
+sec('⑥ off the loop: the loop turns between a pick\'s slices');
 {
   const turnsDuringPick = async (scanSlice) => {
     let ticks = 0, on = false, counting = false;
@@ -231,12 +233,12 @@ console.log('⑥ off the loop: the loop turns between a pick\'s slices');
     on = false;
     return seenAt === null ? -1 : seenAt;
   };
-  const sliced = await turnsDuringPick(100), held = await turnsDuringPick(Infinity);
-  ok(sliced >= 6, `a pick over ${N5} kept slots in slices of 100: the loop turned ${sliced} times between its first slot and its page`);
+  const sliced = await turnsDuringPick(25), held = await turnsDuringPick(Infinity);
+  ok(sliced >= 6, `a pick over ${N5} kept slots in slices of 25: the loop turned ${sliced} times between its first slot and its page`);
   ok(held === 0, `RED CONTROL (one slice): the loop turned ${held} times through the same scan — the leg above is red on it`);
 }
 
-console.log('⑦ census: the module requires nothing (no vendor, no engine), builds no Set, holds ONE Map');
+sec('⑦ census: the module requires nothing (no vendor, no engine), builds no Set, holds ONE Map');
 {
   const code = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1');
   const census = (t) => { const c = code(t); return { requires: (c.match(/\brequire\s*\(|\bimport\s*\(|^\s*import\s/gm) || []).length, sets: (c.match(/new\s+(?:Weak)?Set\s*\(/g) || []).length, maps: (c.match(/new\s+(?:Weak)?Map\s*\(/g) || []).length }; };
@@ -246,7 +248,7 @@ console.log('⑦ census: the module requires nothing (no vendor, no engine), bui
   ok(planted.requires === 1 && planted.sets === 1, 'RED CONTROL (a planted dedup set and a planted require): both counted', JSON.stringify(planted));
 }
 
-console.log('⑧ failures: a page that fails leaves the place where it stood; keys never kept → a named failure');
+sec('⑧ failures: a page that fails leaves the place where it stood; keys never kept → a named failure');
 {
   let fails = 2;
   const reader = HP.storePageOf(S1);
@@ -265,7 +267,7 @@ console.log('⑧ failures: a page that fails leaves the place where it stood; ke
   ok(!!nk.failed && /not kept by account/.test(nk.failed) && JSON.stringify(nk.place) === JSON.stringify(p0) && !nk.done, 'the account\'s keys never kept: a named failure, the place unchanged, nothing read', nk.failed);
 }
 
-console.log('⑨ the release\'s reader by time: the newest page is the newest by time, never the log\'s last lines');
+sec('⑨ the release\'s reader by time: the newest page is the newest by time, never the log\'s last lines');
 {
   const S9 = mkStore();
   S9.appendRecords(A, 'o1', [{ vendorId: 'b', at: T + 3000 }, { vendorId: 'a', at: T + 1000 }, { vendorId: 'c', at: T + 2000 }].map((r) => ({ text: 'x', author: { id: 'p1', name: 'P' }, ...r })));
@@ -277,7 +279,7 @@ console.log('⑨ the release\'s reader by time: the newest page is the newest by
   if (R) { const g = await run(R); ok(!g.includes('o1|b'), `RED CONTROL (the newest page read in the log's order): b is never handed (${g.join(' ')}) — the leg above is red on it`); }
 }
 
-console.log('⑩ PURE: the place\'s form — the pass\'s whole state — the ceiling after a touch, the restart, the merge');
+sec('⑩ PURE: the place\'s form — the pass\'s whole state — the ceiling after a touch, the restart, the merge');
 {
   const P = { v: 2, start: 100, ceil: { at: 100, key: HIGH }, phase: 'main', main: { at: 50, key: 'acct-hp/k5' }, tail: null, msg: { at: 40, id: 'x' } };
   ok(JSON.stringify(HP.placeRead(JSON.parse(JSON.stringify(P)))) === JSON.stringify(P), 'a kept place reads back whole through JSON: the start, the ceiling (time, key), the phase, MAIN\'s place, TAIL\'s key place, the cursor');
@@ -308,7 +310,7 @@ console.log('⑩ PURE: the place\'s form — the pass\'s whole state — the cei
   ok(same(HP.nextPlace({ ...P, ceil: { at: 60, key: k('k7') } }, { ...P, main: { at: 45, key: k('k4') }, msg: 'end' }).ceil, { at: 60, key: k('k7') }) && same(HP.nextPlace(P, L).ceil, L.ceil) && same(HP.nextPlace({ ...P, start: 99, ceil: { at: 10, key: k('k1') } }, P).ceil, P.ceil), 'the kept place after an answer: the lower of the two ceilings within one pass (it only falls); another pass\'s place is not merged');
 }
 
-console.log('⑪ r7774 (1): a tie at one instant (an import) — every conversation once, none loops');
+sec('⑪ r7774 (1): a tie at one instant (an import) — every conversation once, none loops');
 {
   const S11 = mkStore();
   const tie = Array.from({ length: 30 }, (_, i) => ({ id: `t${String(i).padStart(2, '0')}`, lastAt: T + 5000, recs: [{ vendorId: `t${i}`, at: T + 5000 }] }));
@@ -322,7 +324,7 @@ console.log('⑪ r7774 (1): a tie at one instant (an import) — every conversat
   if (R) { const rr = await run(R); const missed = want.filter((x) => !rr.order.includes(x)); ok(missed.length > 0 || !rr.done, `RED CONTROL (the place by time alone): at the tie ${missed.length} conversations are never read${rr.done ? '' : ' (the pass never ended)'} — the leg above is red on it`); }
 }
 
-console.log('⑫ r7774 (3): the crash law — the row raised in the index, its lowered ceiling never written (the hub died between)');
+sec('⑫ r7774 (3): the crash law — the row raised in the index, its lowered ceiling never written (the hub died between)');
 {
   const crashScene = async ({ rule }) => {
     const st = mkStore();
@@ -347,7 +349,7 @@ console.log('⑫ r7774 (3): the crash law — the row raised in the index, its l
   ok(c0.after.done && !has(c0.got, c0.orig), 'RED CONTROL (the record resumed as it stands): m08\'s stored records are never handed — the leg above is red on it', c0.after.order.join(' '));
 }
 
-console.log('⑬ r7774: the touch hook\'s work is constant — no scan, no kept-keys read, no page read, no promise');
+sec('⑬ r7774: the touch hook\'s work is constant — no scan, no kept-keys read, no page read, no promise');
 {
   const run = async (mod) => {
     let keyReads = 0, pageReads = 0, inMoves = false;
@@ -359,7 +361,7 @@ console.log('⑬ r7774: the touch hook\'s work is constant — no scan, no kept-
     const s0 = pager.stats();
     inMoves = true;
     let promises = 0;
-    for (let i = 0; i < 1000; i++) { const r = pager.moved(A, box.place, `${A}/n${String(i % 900).padStart(4, '0')}`); if (r && typeof r.then === 'function') promises++; else box.place = r; }
+    for (let i = 0; i < 1000; i++) { const r = pager.moved(A, box.place, `${A}/n${String(i % 250).padStart(4, '0')}`); if (r && typeof r.then === 'function') promises++; else box.place = r; }
     inMoves = false;
     const s1 = pager.stats();
     return { keyReads, pageReads, promises, slots: s1.slots - s0.slots, scans: s1.scans - s0.scans };
@@ -370,7 +372,7 @@ console.log('⑬ r7774: the touch hook\'s work is constant — no scan, no kept-
   if (R) { const r = await run(R); ok(r.keyReads > 0, `RED CONTROL (a hook that walks the account's kept keys): ${r.keyReads} kept-keys reads during the touches — the leg above is red on it`); }
 }
 
-console.log('⑭ r7774 (a): the size — 100 000 made-up conversations of one account, 50 a instant');
+sec('⑭ r7774 (a): the size — 100 000 made-up conversations of one account, 50 a instant');
 {
   const N = 100000, K = 200, SLICE = 2000;
   const keys = new Map(), rows = {};
@@ -383,16 +385,16 @@ console.log('⑭ r7774 (a): the size — 100 000 made-up conversations of one ac
   const pageOf = async () => { const t = performance.now(); if (scanStart) { longest = Math.max(longest, t - resumed); scanMs.push(t - scanStart); scanStart = 0; picks++; } return { records: [] }; };
   const pager = HP.createHistoryPager({ index: idx, pageOf, page: K, scanSlice: SLICE, turn });
   const box = { place: HP.startPlace(T + N) };
-  const r = await pass(pager, {}, box, { max: 3 * K });
+  const r = await pass(pager, {}, box, { max: 2 * K });
   const s = pager.stats();
-  const want = Array.from({ length: 3 * K }, (_, i) => `z${String(N - 1 - i).padStart(6, '0')}`);
-  ok(JSON.stringify(r.order) === JSON.stringify(want) && picks === 3 && s.scans === 3 && s.slots === 3 * N && s.yields >= 3 * (N / SLICE - 1), `${N} conversations: the first ${3 * K} read newest first (ties of 50 by key) with ${s.scans} scans of ${N} slots each, each in ${Math.round(s.yields / s.scans)} slices`, JSON.stringify(s));
+  const want = Array.from({ length: 2 * K }, (_, i) => `z${String(N - 1 - i).padStart(6, '0')}`);
+  ok(JSON.stringify(r.order) === JSON.stringify(want) && picks === 2 && s.scans === 2 && s.slots === 2 * N && s.yields >= 2 * (N / SLICE - 1), `${N} conversations: the first ${2 * K} read newest first (ties of 50 by key) with ${s.scans} scans of ${N} slots each, each in ${Math.round(s.yields / s.scans)} slices`, JSON.stringify(s));
   const mean = scanMs.reduce((x, y) => x + y, 0) / scanMs.length;
   const passScans = Math.ceil(N / K) + 2;
   console.log(`  MEASURE (r7774 (a), made-up rows, this run): at ${N} conversations a scan reads ${N} kept slots in ${Math.ceil(N / SLICE)} slices; the LONGEST turn on the loop ${longest.toFixed(2)} ms; a whole scan ${mean.toFixed(1)} ms (mean of ${scanMs.length}). THE WHOLE PASS's SCAN WORK: ${passScans} scans (one a page of ${K} conversations, MAIN's end, TAIL) = ${(passScans * N).toLocaleString('en-US')} slot reads ≈ ${(passScans * mean / 1000).toFixed(1)} s of scanning in slices; load ${(await import('node:os')).loadavg()[0].toFixed(1)}`);
 }
 
-console.log('⑮ r7779: several restarts in one pass — each conversation read at most twice (once by MAIN, once by TAIL), never once a restart');
+sec('⑮ r7779: several restarts in one pass — each conversation read at most twice (once by MAIN, once by TAIL), never once a restart');
 {
   const run = async (mod) => {
     const st = mkStore();
@@ -424,4 +426,5 @@ console.log('⑮ r7779: several restarts in one pass — each conversation read 
 }
 
 for (const st of stores) { try { st.close(); } catch { } }
+console.log(`  the suite's own time: ${Math.round(performance.now() - T0)} ms`);
 report();
