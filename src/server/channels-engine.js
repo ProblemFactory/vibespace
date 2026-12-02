@@ -3940,6 +3940,7 @@ function create(deps = {}) {
   function addFacts(f, sign, byMap = rowKept.by) {   // B-dfa4 cut 4: `byMap` = the warm-up's own sums
     if (!f) return;
     let tot = byMap.get(f.a);
+    if (!tot && sign < 0) return;   // 主开发 r7461: a removed account's sums were dropped — its rows' old facts subtract from nothing (never a negative entry re-made)
     if (!tot) { tot = Object.fromEntries(FACTS.map((k) => [k, 0])); byMap.set(f.a, tot); }
     for (const k of FACTS) if (f[k]) tot[k] += sign * f[k];
   }
@@ -5694,6 +5695,7 @@ function create(deps = {}) {
     // account — a disconnect or a removal forgets it, file and all (a later sign-in may be someone else)
     if (why === 'disconnected' || why === 'removed') { forgetSearchMemo(id); forgetFeedMemo(id); }   // lane lark-search-miss: the miss memo too
     if (why === 'removed') { dueRestarts.delete(id); dueFailed.delete(id); dueMerging.delete(id); dueIx.delete(id); dueBuilding.delete(id); censusIx.delete(id); try { dueRechecking.delete(id); } catch { } }   // B-dfa4 cut 3c: the due index's per-account maps
+    if (why === 'removed') { firstKept.heads.delete(id); rowKept.by.delete(id); }   // 主开发 r7461 (lane bl-ci's r7458 table, rows 4 and 5): the first screen's kept heads and the per-account sums of a removed account go too — read over live accounts only, never kept
     if (why === 'removed') for (const [kid, kr] of keptRows) if (kr.id === id) keptRows.delete(kid);   // 2.369.429 (主开发 r7449 (B)): a removed account's kept sets go with its other per-account maps (since B-f37d A3 its removal touches the index by key, never the whole map)
     const e = live.get(id);
     if (!e) return;
@@ -11036,6 +11038,7 @@ function create(deps = {}) {
     rows: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (rowsWalk pages an index read channels-engine.js:3269; held ⇒ an empty page)'],
     digestStats: ['refused', 'sync', 'refused while paused (no allow row): view counters channels-engine.js:9628'],
     liveMemSizes: ['refused', 'sync', 'refused while paused (no allow row): counts the live entrys memories channels-engine.js:9630'],
+    keptAccountsOf: ['refused', 'sync', 'refused while paused (no allow row): reads whether one account has a kept heads entry and sums (a look for the gates, 主开发 r7461) channels-engine.js:11294'],
     LIVE_MEM_KEEP_MS: ['allow', 'const', 'a constant — answers the same held or not'],
     connect: ['refused', 'async', 'refused while paused (no allow row): writes the account record adapters.json only — its pass and its push lanes are paused INSIDE the pass / push-lane guards; a one-time sign-in code is never thrown a'],
     reauthorize: ['refused', 'async', 'refused while paused (no allow row): writes the account record adapters.json only — its pass and its push lanes are paused INSIDE the pass / push-lane guards; a one-time sign-in code is never thrown a'],
@@ -11289,6 +11292,7 @@ function create(deps = {}) {
     // design 008: the paged read + the first read's view counter (the scale suite's bound)
     rows, digestStats: () => ({ ...viewStats }),
     // verify r3: a READ-ONLY count of the per-account memories on the table above (the census leg + a diagnostic)
+    keptAccountsOf: (adapterId) => ({ heads: firstKept.heads.has(adapterId), sums: rowKept.by.has(adapterId), negative: !!(rowKept.by.get(adapterId) && Object.values(rowKept.by.get(adapterId)).some((v) => v < 0)) }),   // r7461: a READ-ONLY look for the gates
     liveMemSizes: (adapterId) => { const e = live.get(adapterId); if (!e) return null; const out = {}; for (const [name, spec] of Object.entries(LIVE_MEMS)) { const top = e[name]; let n = 0; if (top) { if (spec.nested) { for (const m of top.values()) n += m.size; } else n = top.size; } out[name] = n; } for (const k of ['feedSeen', 'feedGroups', 'feedUnlisted']) if (e[k] && typeof e[k].size === 'number') out[k] = e[k].size; return out; },   // verify r2: + the change feed's bounded memories
     LIVE_MEM_KEEP_MS,
     connect, reauthorize, finishAuth, cancelAuth, narrowAuth, oauthNarrow, disconnect, setEnabled, setOptions, adapterView,

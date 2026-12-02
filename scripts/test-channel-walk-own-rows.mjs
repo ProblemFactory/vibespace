@@ -241,10 +241,16 @@ async function pricedRun(E, tag) {
   // (verdict) a removed account drops its kept sets — they go with its other per-account maps at dropLive's «removed» (since
   // B-f37d A3 a removal touches the index by key, never the whole map; 2.369.429, 主开发 r7449 (B))
   const keptBefore = cost().kept;
+  // 主开发 r7461: the first screen's kept heads and the per-account sums are built (a digest) before the removal, read again after it
+  const look = () => (e.keptAccountsOf ? e.keptAccountsOf(A) : null);
+  try { e.digest(); } catch { }
+  const accBefore = look();
   let removed = null; try { removed = await e.remove(A); } catch (err) { removed = String(err && err.message || err); }
   const keptAfter = cost().kept;
+  try { e.digest(); } catch { }   // the next read re-reads the removed rows (the store touched them by key)
+  const accAfter = look();
   try { await e.stop(); } catch { }
-  return { turns, wrong, revRows, revRows2, revErr, listing, N, FRESH, freshObjects, keptBefore, keptAfter, removed };
+  return { turns, wrong, revRows, revRows2, revErr, listing, N, FRESH, freshObjects, keptBefore, keptAfter, removed, accBefore, accAfter };
 }
 {
   const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
@@ -257,6 +263,20 @@ async function pricedRun(E, tag) {
   ok(!p.wrong.length, `every one of the ${p.turns.length} answers equals the PURE verdict over all the account's rows at that instant — incl. a row that became a candidate by a write, a row the clock took out, and a clock that went back`, p.wrong.slice(0, 3));
   ok(p.revRows === p.FRESH && p.revRows2 === p.FRESH + 1, `the revisions recheck of a pass reads the ${p.FRESH} rows fresh within 24 h, not the account's ${p.N + p.FRESH + 1} (read ${p.revRows}); a write that makes a row fresh brings it in (${p.revRows2})`, p);
   ok(gateOf(p.freshObjects) && gateOf(!!(p.removed && p.removed.ok === true)) && p.keptBefore >= 2 && p.keptAfter === 0, `a caller editing the recheck list leaves the kept answer whole; the removal answered ok and drops the account's kept sets (${p.keptBefore} → ${p.keptAfter})`, { freshObjects: p.freshObjects, removed: p.removed, keptBefore: p.keptBefore, keptAfter: p.keptAfter });
+  // 主开发 r7461 (lane bl-ci's r7458 table, rows 4 and 5): a removed account leaves neither its kept heads entry nor its sums — and
+  // its rows read again after the removal make no entry anew (never a negative sum)
+  ok(!!(p.removed && p.removed.ok === true) && !!(p.accBefore && p.accBefore.heads && p.accBefore.sums) && !!(p.accAfter && !p.accAfter.heads && !p.accAfter.sums && !p.accAfter.negative), `the removal answered ok; the account's kept heads entry and its sums, built before it (${JSON.stringify(p.accBefore)}), are gone after it and after the next read (${JSON.stringify(p.accAfter)})`, { before: p.accBefore, after: p.accAfter });
+  { // RED CONTROL (r7461): a copy without the two drops keeps an emptied heads entry and a zero sums entry for the removed account
+    const DROP = "    if (why === 'removed') { firstKept.heads.delete(id); rowKept.by.delete(id); }";
+    const SRC1 = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+    const dk = await pricedRun(MC.load('src/server/channels-engine.js', editAnchor(SRC1, DROP, '    // (the mutant: a removal keeps the kept heads and the sums)', 'src/server/channels-engine.js'), 'acc-stay'), 'acc-stay');
+    // (a removal of this many rows dirties more than an eighth of the kept heads: the next read rebuilds them whole, so the heads entry may
+    //  go by that road; the sums are re-read key by key and keep their zero entry — either kept turns the leg red)
+    ok(!!(dk.accAfter && (dk.accAfter.heads || dk.accAfter.sums)), `RED CONTROL: a copy whose removal keeps them reads heads ${dk.accAfter && dk.accAfter.heads}, sums ${dk.accAfter && dk.accAfter.sums} after it — the leg above would go red`, dk.accAfter);
+    const GUARD = "    if (!tot && sign < 0) return;";
+    const ng = await pricedRun(MC.load('src/server/channels-engine.js', editAnchor(SRC1, GUARD, '    // (the mutant: a subtraction from a dropped account makes it anew)', 'src/server/channels-engine.js'), 'acc-negative'), 'acc-negative');
+    ok(!!(ng.accAfter && ng.accAfter.sums && ng.accAfter.negative), `RED CONTROL: a copy whose sums subtract from a dropped account makes it anew, negative (${JSON.stringify(ng.accAfter)}) — the leg above would go red`, ng.accAfter);
+  }
   { // RED CONTROL (r7449 (B)): a copy without the «removed» branch's kept-sets line keeps a removed account's kept sets
     const KEPTGO = "    if (why === 'removed') for (const [kid, kr] of keptRows) if (kr.id === id) keptRows.delete(kid);";
     const SRC0 = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
