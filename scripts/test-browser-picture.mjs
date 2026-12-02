@@ -24,6 +24,9 @@
 //      none; the X picture's ticket; seats: a stranger / no pane 'watch', the ruling pane 'size' (+ its `x-seat` record), a
 //      smaller pane 'watch', the driver 'active', the handback back to 'size', a closed viewer's ticket dead
 //   §9 THE WIRING (source pins): the keeper's three doors, /resolve's `native`, the CLI's stand, the server's one line, the view
+//   §11 r7593 (the owner's incident 2026-12-02): a watch's flip takes the same settle as a background clear — the page's own
+//      steps over the real PURE functions: a flipping watch opens the X stream at most once; RED the copy without the settle;
+//      DEGRADATION: each cure alone ends the loop; pins on the page's «watching» case
 // Run: node scripts/test-browser-picture.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -700,6 +703,70 @@ console.log('§10 the picture the view says it shows, in ONE window (the owner\'
     && verdictOf(live.includes("renderPicture(); // its read's S3: a watch moves the picture's verdict")),
     'PIN: the blanks said through the width fold; no late ticket mounts the window; no verdict outlives its socket or its browser; a watch re-judges the picture');
   ok(gateOf(live.includes('if (!m.grouped && m.blanks > 0) {')) && verdictOf(live.includes("const txt = t('+{n} blank', { n: m.blanks })")), 'PIN: a one-window tab row says the blank tabs it folds (the lease held three tabs, the row showed one chip)');
+}
+
+console.log('§11 r7593 (the owner\'s incident of 2026-12-02): a watch\'s flip takes the settle — a flipping watch opens the X stream at most once');
+{
+  // THE PAGE's OWN STEPS over the real PURE functions: the X road's verdict (a plant: the record the digest carries), a watch of a HIDDEN
+  // tab whose «watching» records arrive every 1.2 s (the hub's journal: 1.1–1.4 s), the 'watching' case as browser-live-window.js runs it
+  // (pinned below: watchSettleStep, the same settle timer as a background clear), and every picture verdict after it. An «open» is the
+  // view going from no X picture to the X picture — a new ticket, a new bridge viewer: the incident's megabytes a second.
+  const X = (P) => P.pictureSourceOf({ launch: 'attach', state: 'ready', displaySession: { id: 'ds-1' } });
+  const pageRun = (P, records, stepMs = 1200) => {
+    const st = { watch: null, shownWhy: 'attach', bgClearedAt: 0, byWatch: false, timerAt: null }, src = X(P);
+    let xOn = true, opens = 0, closes = 0, now = 0;
+    const render = () => {
+      const bg = st.watch ? (st.watch.mode === 'polling' ? { targetId: st.watch.targetId, state: 'hidden' } : null) : null;
+      const v = P.pictureForView(src, { bg, driving: false, shownWhy: st.shownWhy, clearedAt: st.bgClearedAt || 0, now });
+      st.shownWhy = v.why;
+      if (v.source === P.PICTURE_X && !xOn) { xOn = true; opens++; } else if (v.source !== P.PICTURE_X && xOn) { xOn = false; closes++; }
+    };
+    const q = records.map((r, i) => ({ at: (i + 1) * stepMs, r }));
+    while (q.length || st.timerAt != null) {
+      const nextRec = q.length ? q[0].at : Infinity, nextTimer = st.timerAt != null ? st.timerAt : Infinity;
+      if (nextTimer <= nextRec) { now = nextTimer; st.timerAt = null; render(); continue; }
+      const { at, r } = q.shift(); now = at;
+      const step = P.watchSettleStep({ was: st.watch, next: r, now });
+      if (step.clearedAt) { st.bgClearedAt = step.clearedAt; st.byWatch = true; st.timerAt = now + P.BG_SETTLE_MS + 50; }
+      else if (step.clearedAt === 0 && st.byWatch) { st.bgClearedAt = 0; st.byWatch = false; st.timerAt = null; }
+      st.watch = r.targetId ? { targetId: r.targetId, mode: r.mode === 'polling' ? 'polling' : 'screencast' } : null;
+      render();
+    }
+    return { opens, closes };
+  };
+  const W = 'E8E08108' + 'D'.repeat(24);
+  const start = [{ targetId: W, mode: 'screencast', pending: true }];
+  const flips = start.concat(Array.from({ length: 12 }, (_, i) => ({ targetId: W, mode: i % 2 === 0 ? 'polling' : 'screencast' })));   // the hub before its cure
+  const steady = start.concat([{ targetId: W, mode: 'polling' }]);   // the hub after its cure (test-browser-tab-watch ⑦: polling once, then nothing)
+  const back = flips.concat([{ targetId: null }]);   // the person follows the agent's tab again
+  const cured = pageRun(PIC, flips), cureBack = pageRun(PIC, back);
+  const st0 = PIC.watchSettleStep({ was: null, next: { targetId: W, mode: 'polling' }, now: 5 }), st1 = PIC.watchSettleStep({ was: { targetId: W, mode: 'polling' }, next: { targetId: W, mode: 'screencast' }, now: 5 });
+  const st2 = PIC.watchSettleStep({ was: { targetId: W, mode: 'screencast' }, next: { targetId: W, mode: 'polling' }, now: 5 }), st3 = PIC.watchSettleStep({ was: { targetId: W, mode: 'polling' }, next: { targetId: 'OTHER', mode: 'screencast' }, now: 5 });
+  const st4 = PIC.watchSettleStep({ was: { targetId: W, mode: 'polling' }, next: { targetId: null }, now: 5 });
+  ok(st0.clearedAt === 0 && st1.clearedAt === 5 && st2.clearedAt === null && st3.clearedAt === 0 && st4.clearedAt === 0,
+    '§11 PURE watchSettleStep: a polling watch whose next record for the SAME tab says screencast is a clear (its moment kept); polling stands as it is; a new watch, another tab or the watch\'s end carries no settle', { st0, st1, st2, st3, st4 });
+  ok(cured.opens <= 1 && cureBack.opens <= 1,
+    `§11 a watch of a hidden tab whose mode flips every 1.2 s (the hub before its cure): the X stream opens at most once (${cured.opens}; ${cured.closes} close) — the window's picture returns only after a held clear (BG_SETTLE_MS); back on the agent's tab: ${cureBack.opens}`, { cured, cureBack });
+  // RED: the copy whose step never settles (the flip line cut, found once) — the incident's loop, one open per flip
+  const psrc11 = fs.readFileSync(path.join(REPO, 'src/browser-picture.js'), 'utf8');
+  const FLIP = "  if (was.mode === 'polling' && nextMode !== 'polling') return { clearedAt: now };\n";
+  const MC11 = mutantCopies('picture-watch-settle', REPO);
+  const PICn = MC11.load('src/browser-picture.js', anchored(psrc11, FLIP, '', 'r7593 the watch flip settle'), 'no-watch-settle');
+  const red = pageRun(PICn, flips);
+  ok(psrc11.split(FLIP).length === 2 && red.opens >= 5, `§11 RED (the copy without the watch's settle): the X stream opens on every flip back (${red.opens} opens in ${flips.length - 1} records) — the owner's flicker`, red);
+  // DEGRADATION (主开发 r7593's bound): each cure ALONE ends the loop — an older page beside the newer hub, and the reverse
+  const oldPageNewHub = pageRun(PICn, steady), newPageOldHub = cured, oldPageOldHub = red;
+  ok(oldPageNewHub.opens === 0 && newPageOldHub.opens <= 1 && oldPageOldHub.opens >= 5,
+    `§11 DEGRADATION: the older page beside the newer hub (it says polling once): ${oldPageNewHub.opens} opens; the newer page beside the older hub (flips): ${newPageOldHub.opens}; only both old loop (${oldPageOldHub.opens})`, { oldPageNewHub, newPageOldHub, oldPageOldHub });
+  // THE PAGE's WIRING (pins): the 'watching' case runs the step and arms the SAME settle timer; a background verdict's moment is its own
+  const lv11 = fs.readFileSync(path.join(REPO, 'src/lib/browser-live-window.js'), 'utf8');
+  ok(gateOf(lv11.includes("import { watchSettleStep } from '../browser-picture.js'; // r7593"))
+    && gateOf(lv11.includes("{ const step = watchSettleStep({ was: st.watch, next: m, now: Date.now() });"))
+    && gateOf(lv11.includes("if (step.clearedAt) { st.bgClearedAt = step.clearedAt; st.bgClearedByWatch = true; clearTimeout(st.bgSettleTimer); st.bgSettleTimer = setTimeout(() => renderPicture(), BG_SETTLE_MS + 50); }"))
+    && gateOf(lv11.includes("else if (step.clearedAt === 0 && st.bgClearedByWatch) { st.bgClearedAt = 0; st.bgClearedByWatch = false; clearTimeout(st.bgSettleTimer); } }"))
+    && gateOf(lv11.indexOf('{ const step = watchSettleStep(') < lv11.indexOf("if (m.targetId) st.watch = { targetId: String(m.targetId), mode: m.mode === 'polling' ? 'polling' : 'screencast'"))
+    && verdictOf(lv11.includes("st.bgClearedByWatch = false; // r7593: the moment below is the tab on show's own verdict, never a watch's")),
+    'PIN §11: the page\'s «watching» case runs watchSettleStep on the watch it held BEFORE the record, keeps the clear\'s moment in the same settle as a background clear (its timer re-judges after BG_SETTLE_MS), drops only a watch\'s own; a background verdict\'s moment stays its own');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

@@ -378,6 +378,9 @@ async function watchTarget(cdpUrl, targetId, { onFrame = () => {}, onMode = () =
   const opened = await new Promise((resolve) => { const t = setTimeout(() => resolve(false), timeoutMs); ws.once('open', () => { clearTimeout(t); resolve(true); }); ws.once('error', () => { clearTimeout(t); resolve(false); }); });
   if (!opened) { try { ws.terminate(); } catch { /* */ } return { ok: false, code: 'unreachable', error: 'the tab could not be reached' }; }
   let id = 100, ended = false, mode = 'screencast', lastFrameAt = 0, pollTimer = null, busy = false;
+  // r7593: the captures this watch made, and their count at the frame before — a frame with a capture between is that capture's own
+  let captures = 0, capturesAtFrame = 0;
+  const frameVerdict = require('../browser-windows.js').watchFrameVerdict;
   const startedAt = Date.now();
   const waiting = new Map();
   const call = (method, params = {}) => new Promise((resolve) => { const i = ++id; waiting.set(i, resolve); try { ws.send(JSON.stringify({ id: i, method, params })); } catch { waiting.delete(i); resolve({ error: { message: 'closed' } }); } setTimeout(() => { if (waiting.has(i)) { waiting.delete(i); resolve({ error: { message: `${method} timed out` } }); } }, timeoutMs); });
@@ -388,6 +391,8 @@ async function watchTarget(cdpUrl, targetId, { onFrame = () => {}, onMode = () =
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); return; }
     if (m.method === 'Page.screencastFrame' && m.params) {
       try { ws.send(JSON.stringify({ id: ++id, method: 'Page.screencastFrameAck', params: { sessionId: m.params.sessionId } })); } catch { /* */ }
+      const captureBetween = captures !== capturesAtFrame; capturesAtFrame = captures;
+      if (!frameVerdict({ mode, captureBetween }).paints) return; // r7593: the capture's own frame — the mode, its clock and the picture stay the poll's
       lastFrameAt = Date.now(); setMode('screencast');
       try { onFrame({ data: m.params.data, metadata: m.params.metadata || {} }); } catch { /* */ }
     } else if (m.method === 'Inspector.detached' || m.method === 'Inspector.targetCrashed') end('the tab is gone');
@@ -405,6 +410,7 @@ async function watchTarget(cdpUrl, targetId, { onFrame = () => {}, onMode = () =
     if (v.mode !== 'polling') return;
     setMode('polling');
     busy = true;
+    captures++; // r7593: the frame this capture makes the tab produce is the capture's, never «paints again»
     const r = await call('Page.captureScreenshot', { format: 'jpeg', quality: 70, fromSurface: true, captureBeyondViewport: false });
     const lm = await call('Page.getLayoutMetrics');
     busy = false;

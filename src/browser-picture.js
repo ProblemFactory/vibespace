@@ -83,6 +83,19 @@ const BG_SETTLE_MS = 4000;
 /** The live-picture follow-up, its read 4 (S2): a clear the hub says came from a SWITCH (`cause`: the agent's tab is another tab now)
  *  never settles — the settle holds ONE tab's picture against its own flap, never one tab's last picture under another's name. PURE. */
 const settlesOnClear = (m) => !(m && m.cause === 'switch');
+/** r7593 (the owner's incident of 2026-12-02, the belt — the hub's own cure is browser-windows watchFrameVerdict): A WATCH's FLIP
+ *  TAKES THE SAME SETTLE AS A BACKGROUND CLEAR. A watch the hub says is «polling» (a hidden tab: its own polled picture) whose next
+ *  record for the SAME tab says «screencast» is a clear: its moment is kept and the window's picture returns only once it has held
+ *  (BG_SETTLE_MS, the view's settle timer) — so a polling watch never unmounts and remounts the X view more than once a held change.
+ *  A new watch, another tab or the watch's end carries no settle. PURE: (the watch held, the record) → `{clearedAt}`: a moment to
+ *  keep, 0 to drop the settle, or null to leave it as it stands. */
+function watchSettleStep({ was = null, next = null, now = Date.now() } = {}) {
+  const tid = next && next.targetId ? String(next.targetId) : '';
+  if (!tid || !was || String(was.targetId || '') !== tid) return { clearedAt: 0 };
+  const nextMode = next.mode === 'polling' ? 'polling' : 'screencast';
+  if (was.mode === 'polling' && nextMode !== 'polling') return { clearedAt: now };
+  return { clearedAt: null };
+}
 function pictureForView(v, { bg = null, driving = false, shownWhy = null, clearedAt = 0, now = Date.now(), settleMs = BG_SETTLE_MS } = {}) {
   if (!isX(v) || driving) return v;
   if (bg && bg.state === 'hidden' && bg.targetId) return { source: PICTURE_SCREENCAST, why: 'background-tab', words: SOURCE_WORDS['background-tab'], displaySession: null };
@@ -290,6 +303,6 @@ function deskDoorOf({ source = null, xShown = false, stuck = null, human = false
 
 module.exports = {
   PICTURE_X, PICTURE_SCREENCAST, NO_XPRA_WHY_HEAD, SOURCE_WORDS, DIALOG_MIN_W, DIALOG_MIN_H, X_TICKET_RE, DESK_DOOR_WORDS,
-  pictureSourceOf, pictureForView, BG_SETTLE_MS, settlesOnClear, isX, isBrowserRow, xWindowOf, nativeDialogsOf, nativeDialogOwner, dialogsOver, nativeDialogFact, nativeDialogText, deskSeat, deskSeatWhy, xSeatRootOf, xScopeOf, deskDoorAct, deskDoorOf, deskDoorStuck,
+  pictureSourceOf, pictureForView, BG_SETTLE_MS, settlesOnClear, watchSettleStep /* r7593 */, isX, isBrowserRow, xWindowOf, nativeDialogsOf, nativeDialogOwner, dialogsOver, nativeDialogFact, nativeDialogText, deskSeat, deskSeatWhy, xSeatRootOf, xScopeOf, deskDoorAct, deskDoorOf, deskDoorStuck,
   xShownTarget, xWindowLookups, xTicketMoved, xFollowVerdict, // hotfix 2026-11-17: the picture shows the tab the view says it shows (+ cure r2: moved by the CDP window)
 };

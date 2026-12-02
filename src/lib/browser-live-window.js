@@ -178,6 +178,7 @@ import { passkeyWords, retryReplyWords } from '../browser-passkey.js'; // lane b
 import { displayFactOf, displayFactText, stoppedText, displayMarkOf, runLineVerdict, paintLineOf /* B-bcf8 (r4256) */ } from './browser-display-words.js'; // lane headless-fallback: a headless browser (no desktop session) says so under the bar
 import { enterSubmits } from './chat-enter-keys.js';
 import { pictureSourceOf, pictureForView, BG_SETTLE_MS } from '../browser-picture.js'; // lane browser-x-in-window (B2): THE picture source verdict (PURE — the keeper's own)
+import { watchSettleStep } from '../browser-picture.js'; // r7593 (the owner's incident 2026-12-02): a watch's flip takes the background settle
 import { deskDoorOf, deskDoorStuck, settlesOnClear } from '../browser-picture.js'; // lane desktop-x-seat-browser: the raw fallback's door (PURE); deskDoorStuck = the .367 seam
 import { createXpraView, keyInputOf, workerUrlFor, streamUrl as xStreamUrl } from './xpra-view.js'; // lane browser-x-in-window: the desktop app window's view draws the browser's OWN window
 import { bufferRefresh as xBufferRefresh, focusPacket as xFocusPacket } from './xpra-proto.js'; // lane browser-x-in-window: a repaint after a resize, the window's focus at a takeover
@@ -2511,6 +2512,11 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       case 'watching': {
         // live-watch-polish G5: a refusal is said by its code, in the device's words (never the server's English sentence)
         if (m.refused) { const why = watchRefusalWords({ refused: m.refused, why: m.why, error: m.error }, t); showToast(t('Could not show that tab: {why}', { why }), { type: 'error' }); }
+        // r7593 (the owner's incident 2026-12-02): a watch's flip back from «polling» takes the SAME settle as a background clear —
+        // the window's picture returns only once it has held, so a flipping watch never closes and opens the X view each second
+        { const step = watchSettleStep({ was: st.watch, next: m, now: Date.now() });
+          if (step.clearedAt) { st.bgClearedAt = step.clearedAt; st.bgClearedByWatch = true; clearTimeout(st.bgSettleTimer); st.bgSettleTimer = setTimeout(() => renderPicture(), BG_SETTLE_MS + 50); }
+          else if (step.clearedAt === 0 && st.bgClearedByWatch) { st.bgClearedAt = 0; st.bgClearedByWatch = false; clearTimeout(st.bgSettleTimer); } }
         if (m.targetId) st.watch = { targetId: String(m.targetId), mode: m.mode === 'polling' ? 'polling' : 'screencast', pending: !!m.pending, title: st.watch && st.watch.targetId === String(m.targetId) ? st.watch.title : '', live: m.live === true, capped: Number.isInteger(m.capped) ? m.capped : null }; // r4689: the kernel's draw / its cap
         else { if (st.watch && m.ended) showToast(t('Back on the agent’s tab — the tab you watched is gone'), { duration: 3000 }); st.watch = null; }
         renderTabRow(); renderWatchLine(); renderPicture(); // its read's S3: a watch moves the picture's verdict
@@ -2519,6 +2525,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       // lane browser-windows (U0b): the tab on show paints nothing (a background tab of its window) — or it does again
       case 'tab-background':
         // 主开发's law (1): the clear's moment is kept — the window returns only once it has held (BG_SETTLE_MS, no flap)
+        st.bgClearedByWatch = false; // r7593: the moment below is the tab on show's own verdict, never a watch's
         if (m.targetId) st.bgClearedAt = 0; else if (!settlesOnClear(m)) st.bgClearedAt = 0; else if (st.bg && (st.bg.state === 'hidden' || st.bg.state === 'unresponsive')) { st.bgClearedAt = Date.now(); clearTimeout(st.bgSettleTimer); st.bgSettleTimer = setTimeout(() => renderPicture(), BG_SETTLE_MS + 50); }
         st.bg = m.targetId ? { targetId: String(m.targetId), since: Number(m.since) || Date.now(), state: m.state === 'unresponsive' ? 'unresponsive' : 'hidden', polled: m.polled === true, own: m.own === true } : null; // B-d635: or a tab that never answers
         renderWatchLine(); renderPicture(); // the owner's report 2026-11-19: the picture follows the verdict (the tab's own, while hidden)

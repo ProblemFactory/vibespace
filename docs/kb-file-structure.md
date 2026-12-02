@@ -4711,6 +4711,13 @@ On a machine with xpra the keeper spawns a profile's Google Chrome ITSELF on a d
 
 ### src/browser-picture.js — THE PICTURE SWITCH (lane browser-x-in-window, 2026-10-23; design q-026 r1 §2.1 / §3 row B2)
 
+**HOTFIX 2026-12-02 (主开发 r7593, the owner's inc-mx5ydf35 — the live view flickered while the owner watched a tab the agent was not on)**:
+- THE LOOP: the hub's watch of a HIDDEN tab (src/server/browser-viewport.js `watchTarget`) flipped polling ↔ screencast once a poll cycle, because its own `Page.captureScreenshot` makes the tab produce one screencast frame and that frame was read as «paints again».
+  - Every flip was a «watching» record. The page re-judged its picture on each one with no settle: polling dropped the X view, screencast asked a new ticket and mounted a new bridge viewer. That was every 1.1–1.4 s, megabytes each.
+- THE ROOT (hub): PURE `watchFrameVerdict` (src/browser-windows.js). While polling, a frame with a capture between it and the frame before is that capture's own: the mode, its clock and the picture stay the poll's.
+- THE BELT (page): PURE `watchSettleStep` here. A polling watch whose next record for the SAME tab says screencast is a clear, kept in the SAME settle as a background clear (`st.bgClearedAt` + its timer, BG_SETTLE_MS). A new watch, another tab or the watch's end drops only a watch's own settle.
+- Each cure alone ends the loop (test-browser-picture §11's degradation leg); the keeper's own leg is test-browser-tab-watch ⑦. A real-display leg is owed to the box.
+
 **HOTFIX 2026-11-17 — THE PICTURE SHOWS THE TAB THE VIEW SAYS IT SHOWS** (the owner's inc-mwl4yeom: two tabs in the row, the second marked as the agent's and selected, its address on the line — and the FIRST tab's window in the picture).
 - Every tab VibeSpace opens for a holder opens in a window of its own (src/browser-windows.js), so «the holder's window» is not one window.
 - The release minted a viewer's ticket for ONE window: the keeper's `holderWindowOf` read the lease's OWN window first. Nothing re-issued that ticket when the tab on show moved, so the picture stayed on the first window until a new viewer attached (a switch of browsers in the strip).
@@ -6437,6 +6444,8 @@ test-browser-live (heavy, real http server + fake upstream + one real chromium).
 **BROWSE YOURSELF (B-6ae8, 2026-09-28):** the third query shape `?browse=<hu-key>&fresh=<token>` (relay `human:<key>`, no tab anchor, take / claim / watch by `humanAttach`, the `claim` verb, `human-ended` status) and their ACTS to the taps only ⇒ the **src/browser-human.js + BROWSE YOURSELF** section at the end of this file.
 
 ### src/server/browser-viewport.js
+**HOTFIX 2026-12-02 (r7593):** `watchTarget` counts its own captures. A screencast frame that follows a capture with no frame between is that capture's (PURE `watchFrameVerdict`, src/browser-windows.js), never «paints again». A hidden tab's watch goes to polling once and stays, and the capture pace stands. A tab that really paints again (frames with no capture between) returns to the screencast. Leg: test-browser-tab-watch ⑦, red = today's line.
+
 **Lane live-input (2026-09-27): `watchCopies(cdpUrl, {targetId, activeUrl, onCopy, onEnd, nonce})`** — one PERSISTENT page socket on the stream's active tab (by targetId): `Runtime.enable`, `Page.enable`, `Runtime.addBinding({name:'__vsCopy_<nonce>', executionContextName:'vs-copy-<nonce>'})`, `Page.addScriptToEvaluateOnNewDocument({worldName, runImmediately})` + `Page.createIsolatedWorld` + evaluate for every frame already there (`copyWatchSource`: capture copy / cut listeners reading the focused field's selection — never a password field, which fires no copy anyway — else the document selection, through same-origin frames; ≤ `COPY_TEXT_MAX` 200 000). The page's own scripts see neither the world nor the binding; a per-arm name means an old world's listener calls a binding that is gone (guarded — nothing thrown into the page). Reading AT the page's own copy event keeps the order the stream gives (a selection read beside the stream would race the keys queued before it) and covers the page's own "Copy" button. MEASURED on Chromium 151: paragraph, input after Ctrl+A, textarea cut (read before the text leaves), same-origin frame, a navigation (the world re-made); a cross-origin frame's copy is not seen (the view says nothing was copied). Gates: test-live-input §7 (fast, a fake CDP endpoint) + test-browser-live-input ① (heavy, the real page).
 
 

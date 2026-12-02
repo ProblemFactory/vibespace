@@ -20,6 +20,9 @@
 //   ④ the page watch's setTabWatch over a stand-in browser that models the command (ON, the fifth refused by its code, OFF) and the
 //      freeze: a watched tab is never put frozen, the others are; RED: the freeze without that rule.
 //   ⑤ the bridge's watching record: `live` / `capped` ride the record on that road; on stock the record is today's.
+//   ⑦ r7593 (the owner's incident 2026-12-02): the REAL watchTarget over a stand-in page whose every capture makes one screencast
+//      frame — a hidden tab's watch goes to polling once and stays (the capture's own frame never «paints again»), the pace stands;
+//      a tab that paints again returns to the screencast. RED: today's line (the guard cut) flips once a poll cycle.
 // Run: node scripts/test-browser-tab-watch.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -512,6 +515,62 @@ console.log('— ⑤ the bridge: `live` / `capped` ride the watching record on t
     ok(early.settled && early.told.some((x) => x.mode === 'polling' && x.live === true), 'r4808: a TOLD answer that lands before the watch\'s own result stands — the result\'s older snapshot does not clear it (the next record still says «live»)', early.told);
     if (cEarly) ok(cEarly.settled && cEarly.told.some((x) => x.mode === 'polling') && !cEarly.told.some((x) => x.mode === 'polling' && x.live === true), 'CONTROL (the result written over a told answer): the older snapshot clears «live» silently — the next record drops it — RED', cEarly.told);
   }
+}
+// ═══ ⑦ r7593 THE CAPTURE's OWN FRAME (the owner's incident of 2026-12-02: the live view's X picture closed and opened every second) ═══
+console.log('— ⑦ r7593: the REAL watchTarget over a stand-in page — a frame that follows the watch\'s own capture never «paints again»');
+{
+  const VP = require('../src/server/browser-viewport.js');
+  const { WebSocketServer } = require('ws');
+  ok(J(WIN.watchFrameVerdict({ mode: 'polling', captureBetween: true })) === J({ paints: false, why: 'the-capture-own-frame' })
+    && WIN.watchFrameVerdict({ mode: 'polling', captureBetween: false }).paints === true
+    && WIN.watchFrameVerdict({ mode: 'screencast', captureBetween: true }).paints === true && WIN.watchFrameVerdict({}).paints === true,
+    '⑦ PURE watchFrameVerdict: while polling, a frame with a capture between it and the frame before is that capture\'s own (never a paint); every other frame paints');
+  // THE STAND-IN PAGE (a plant): a hidden tab — its screencast draws nothing; each Page.captureScreenshot answers its picture AND makes the
+  // tab produce ONE screencast frame (the placed cause); `paintFrom` = from that capture on, the tab paints again (frames, no capture between)
+  const TID = T(0x7593);
+  const standIn = async ({ paintFrom = Infinity } = {}) => {
+    const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' }); servers.push(wss); await new Promise((r) => wss.on('listening', r));
+    const seen = { captures: 0, paths: [] };
+    wss.on('connection', (sock, req) => {
+      seen.paths.push(req.url);
+      let sid = 0, painting = null;
+      const frame = () => { try { sock.send(J({ method: 'Page.screencastFrame', params: { data: 'AAAA', metadata: { deviceWidth: 800, deviceHeight: 600 }, sessionId: ++sid } })); } catch { /* closed */ } };
+      sock.on('message', (d) => {
+        let m = null; try { m = JSON.parse(String(d)); } catch { return; }
+        if (!m || !m.id) return;
+        if (m.method === 'Page.captureScreenshot') {
+          seen.captures++;
+          sock.send(J({ id: m.id, result: { data: 'BBBB' } }));
+          setTimeout(frame, 5); // the capture's own frame
+          if (seen.captures >= paintFrom && !painting) painting = setInterval(frame, 30); // the tab paints again
+          return;
+        }
+        if (m.method === 'Page.getLayoutMetrics') { sock.send(J({ id: m.id, result: { cssLayoutViewport: { clientWidth: 800, clientHeight: 600 } } })); return; }
+        sock.send(J({ id: m.id, result: {} }));
+      });
+      sock.on('close', () => { if (painting) clearInterval(painting); });
+    });
+    return { cdp: `ws://127.0.0.1:${wss.address().port}/devtools/browser/standin`, seen, close: () => new Promise((r) => { try { for (const c of wss.clients) c.terminate(); wss.close(() => r()); } catch { r(); } }) };
+  };
+  const run = async (mod, opts, ms) => {
+    const s = await standIn(opts); const modes = [], frames = [];
+    const w = await mod.watchTarget(s.cdp, TID, { onMode: (m) => modes.push(m), onFrame: (f) => frames.push(f.data), onEnd: () => {}, firstFrameMs: 150, pollMs: 100, timeoutMs: 2000 });
+    await sleep(ms); if (w && w.ok) w.close(); await s.close();
+    return { ok: !!(w && w.ok), modes, polled: frames.filter((d) => d === 'BBBB').length, cast: frames.filter((d) => d === 'AAAA').length, captures: s.seen.captures, path: s.seen.paths[0] || null };
+  };
+  const hidden = await run(VP, {}, 1400);
+  ok(hidden.ok && hidden.path === `/devtools/page/${TID}` && J(hidden.modes) === J(['polling']) && hidden.captures >= 5 && hidden.polled >= 5 && hidden.cast === 0,
+    '⑦ a HIDDEN tab watched: the mode goes to polling ONCE and stays — every capture\'s own frame is the capture\'s, never «paints again» (no record more to the page); the pace stands (a capture each poll tick, each picture delivered)', hidden);
+  const back = await run(VP, { paintFrom: 3 }, 1400);
+  ok(back.ok && J(back.modes) === J(['polling', 'screencast']) && back.cast > 0,
+    '⑦ …and a tab that PAINTS AGAIN (frames with no capture between) returns to the screencast — the watch still follows a tab that moves', back);
+  // RED: today's line — every frame «paints again» (the guard cut out of a copy, found once)
+  const vsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-viewport.js'), 'utf8');
+  const GUARD = "      if (!frameVerdict({ mode, captureBetween }).paints) return; // r7593: the capture's own frame — the mode, its clock and the picture stay the poll's\n";
+  const VPred = M.load('src/server/browser-viewport.js', anchored(vsrc, GUARD, '', 'r7593 the capture-frame guard'), 'tw-capture-frame');
+  const red = await run(VPred, {}, 1400);
+  ok(red.ok && red.modes.length >= 4 && red.modes.filter((m) => m === 'screencast').length >= 2,
+    '⑦ RED (today\'s line: every frame «paints again»): the same hidden tab flips polling ↔ screencast once a poll cycle — each flip a «watching» record to the page (the incident\'s loop)', red);
 }
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 3, label: '⑥ ' })) ok(r.pass, r.name, r.detail);
 console.log(`\n${fail ? '✗' : '✓'} test-browser-tab-watch: ${pass} passed, ${fail} failed`);

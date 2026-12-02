@@ -169,6 +169,14 @@ function watchModeVerdict({ framesSeen = 0, waitedMs = 0, firstFrameMs = WATCH_F
   if (Number(framesSeen) > 0) return { mode: 'screencast' };
   return Number(waitedMs) >= Number(firstFrameMs) ? { mode: 'polling' } : { mode: 'screencast', waiting: true };
 }
+/** r7593 (the owner's incident of 2026-12-02: the live view's X picture closed and opened again every second while the owner watched a
+ *  hidden tab): A FRAME THAT FOLLOWS THE WATCH's OWN CAPTURE IS THAT CAPTURE's — never «paints again». The polled tab's
+ *  `Page.captureScreenshot` makes it produce one screencast frame; read as a paint it set the screencast again, a second later
+ *  the polling again, each flip said to the page. While polling, a frame moves the mode back to the screencast only when NO
+ *  capture stands between it and the frame before it (no clock of its own). PURE → `{paints}` (+ `why` when it does not). */
+function watchFrameVerdict({ mode = 'screencast', captureBetween = false } = {}) {
+  return mode === 'polling' && captureBetween === true ? { paints: false, why: 'the-capture-own-frame' } : { paints: true };
+}
 
 /**
  * WHAT A CLICK ON A TAB CHIP DOES (U3 + U0b) — `{act, why}`:
@@ -514,7 +522,7 @@ const CREATE_SITE_RE = /Target\.createTarget'|['"]tab['"], ?['"]new['"]|window\.
 module.exports = {
   WINDOWS_PROOF, ownWindowParams, windowCreateParams, instanceOf, hasOwnWindow, windowMates,
   TAB_LABELS_MAX, withTabLabel, labelTargetOf, withLabelsOnRows,
-  stuckPolledVerdict, broughtFrontVerdict, ownPictureVerdict, WATCH_FIRST_FRAME_MS, WATCH_POLL_MS, watchModeVerdict, TAB_CLICK_ACTS, tabClickVerdict, currentTabFront /* r4412 */, BACKGROUND_SILENCE_MS, UNRESPONSIVE_MS,
+  stuckPolledVerdict, broughtFrontVerdict, ownPictureVerdict, WATCH_FIRST_FRAME_MS, WATCH_POLL_MS, watchModeVerdict, watchFrameVerdict /* r7593 */, TAB_CLICK_ACTS, tabClickVerdict, currentTabFront /* r4412 */, BACKGROUND_SILENCE_MS, UNRESPONSIVE_MS,
   ONE_WINDOW_PER_HOLDER, OPENER_ANCHORS_MAX, OPENER_PROOF, BACKGROUND_PAINT_PROOF, windowIdOf, windowCensus, multiWindowHolders,
   ANCHOR_PROBE_MS, RUNG2_TRIES, STRAYS_NOTE, RUNG2_CREATE, rung2Plan, strayWindowsOf, // verify r4: the plan takes {viewers, driven}; the create is a background one // verify r3: the anchor probe, rung 2's tries + plan (the window-state cycle off a real display), the strays said once // verify r1 T2 ⑧ + r2 T1: one window per holder, the measured opener table, the census of the red cell
   DRIVE_ENDED_NOTICE_KIND, driveEndedNotice, driveEndedText, renderDriveEndedNotice, // verify r5 ②: the refused holders told, free, when the user's drive ends
