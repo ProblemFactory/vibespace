@@ -381,6 +381,8 @@ const OPT_INS = {
   'incident-recorder: report id': 'the incident id a person reads out (all)',
   'session-lifecycle: error panel': 'a failed window\'s error text',
   'sidebar-mounts: dav url': 'a WebDAV URL a person pastes elsewhere (all)',
+  '.conn-signin-said': 'a connection\'s sign-in dialog: the tool\'s own words — where the declared reader took no link and no code they are the person\'s only road to the code, read and copied (row B-2565 «Connections», 主开发 r7388 F1)',
+  '.conn-signin-code, .conn-signin-link': 'a connection\'s sign-in dialog: the code and the approval address a person copies into the vendor\'s page (row B-2565 «Connections» U2)',
   'doc-window-ui: raw block source': 'a document\'s raw block (HTML / front matter kept as source) — a selection inside it is a comment\'s quote (lane doc-comment-raw-block; classified at the 2.369.258 integration)',
 };
 const CHROME_TOKENS = ['context-menu', 'popover', 'toast', 'overlap-switcher', 'chooser', 'tab-item', 'msg-meta-pop', 'dropdown', 'menu'];

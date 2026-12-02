@@ -121,6 +121,14 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     after_failed: 'signed in, but after-sign-in command {step} of {total} failed (exit {exitCode})' });
   const setWhy = (l, code, params = {}) => { l.whyCode = code; l.whyParams = params; l.why = WHY[code].replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined && params[k] !== null ? String(params[k]) : '—')); };
 
+  // r7388 F2: where the login shell did not find the tool (or did not answer), the sign-in dialog SAYS so: a live entry of its own,
+  // memory only — phase «not-found», its reason by code — replaced by the next sign-in, dropped by a reading that finds the tool or an edit
+  function notFound(row, at) {
+    live.set(row.id, { row, child: null, phase: 'not-found', verb: null, startedAt: now(), lines: [], link: null, code: null, refusal: at.refusal, exitCode: null, signal: null, why: at.why, whyCode: at.refusal, whyParams: { command: row.command }, after: null, stopped: false });
+    show(row.id);
+  }
+  const foundAgain = (id) => { const l = live.get(id); if (l && l.phase === 'not-found') { live.delete(id); show(id); } };
+
   // ── A STATUS READ (an event only; one in flight a connection — `fresh`: never one that began before, r6944) ──
   function read(id, why = 'person', { fresh = false } = {}) {
     if (!on()) return Promise.resolve(refused('connections_off', 'Connections are off'));
@@ -132,7 +140,8 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const changed = () => refused('connection_changed', 'the connection changed or was removed while VibeSpace read it: nothing was kept');
     const p = before.then(() => locate(row)).then(async (at) => {
       if (!sameRow(row)) return changed();
-      if (at.refusal) { card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell'); return refused(at.refusal, at.why); }
+      if (at.refusal) { notFound(row, at); card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell'); return refused(at.refusal, at.why); }
+      foundAgain(row.id);
       const r = await capturedRun(at.path, row.verbs.status, row, at.shellPath);
       if (!sameRow(row)) return changed();
       const s = r && !r.unknown && !r.timedOut && !r.overflow ? CM.readStatus(row, { exit: r.code, stdout: r.stdout }) : { signedIn: 'unknown', expiresAt: null, account: null, why: r && r.timedOut ? 'the status read passed its bound' : r && r.overflow ? 'the status answer passed its bound' : 'the status read gave no answer' };
@@ -161,7 +170,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
       if (live.get(row.id) === l) { live.delete(row.id); show(row.id); }
       return refused('connection_changed', 'the connection changed or was removed before its sign-in started: nothing was started');
     }
-    if (at.refusal) { live.delete(row.id); show(row.id); card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell'); return refused(at.refusal, at.why); }
+    if (at.refusal) { notFound(row, at); card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell'); return refused(at.refusal, at.why); }
     let child;
     // THE ONE DIRECT START (scripts/start-triggers.mjs, a 'press' row): the person's press, its env built here by the lawful builder
     try { child = childProcess.spawn(at.path, row.verbs[verbName], { env: serviceEnv(env, { egress: true, keep: keepOf(row), add: at.shellPath ? { PATH: at.shellPath } : {} }), cwd: homeOf(), stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { l.phase = 'ended'; setWhy(l, 'not_started', { code: (e && e.code) || 'error' }); show(row.id); card(row, 'ended'); return refused('not_started', l.why); }
@@ -255,6 +264,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   function afterEdit(id, was) {
     if (!storeReads()) return;   // r7075: an unread store says nothing
     const l = was && live.get(was.id), now0 = was && store.get(was.id);
+    if (l && now0 && l.phase === 'not-found') { live.delete(was.id); show(was.id); return; }   // r7388 F2: an edit may have corrected the command
     if (!l || !now0 || !(l.child || l.phase === 'starting' || ALIVE.includes(l.phase))) return;
     if (!CM.readingKept(was, now0)) { l.stopped = true; setWhy(l, 'edited'); endEntry(l); }
   }

@@ -17113,4 +17113,8 @@ export default {
   "VibeSpace could not save that yet — it tries again by itself.": "VibeSpace 还没能保存——它会自己再试。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
   "Renew the sign-in…": "续期…",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
   "VibeSpace could not do that now ({code}).": "VibeSpace 现在无法完成这个操作（{code}）。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "signed in": "已登录",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
+  "«{command}» was not found by your login shell.": "你的登录 shell 找不到「{command}」。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
+  "Your login shell did not answer.": "你的登录 shell 没有回应。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
+  "Nothing was started — check again.": "没有启动任何东西——请再查看一次。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
 };

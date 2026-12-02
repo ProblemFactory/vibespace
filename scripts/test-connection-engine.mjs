@@ -120,6 +120,13 @@ console.log('① the login shell finds the command · ② a status read rides th
   const N = rig({ store, ask: { kind: 'none' } }); rm('env-standin-state.json');
   const rN = await N.E.read(id), sN = await N.E.signIn(id);
   ok(!!(!rN.ok && rN.code === 'tool_not_found' && !sN.ok && sN.code === 'tool_not_found' && N.runs.length === 0 && N.starts.length === 0 && !fs.existsSync(shelf('env-standin-state.json')) && /was not found by your login shell/.test((card(N.todos) || {}).text || '')), '① nothing found by the login shell: tool_not_found with the card, and NOTHING started (no run, no child)', { rN, sN, runs: N.runs.length, starts: N.starts.length });
+  // r7388 F2: the tool not found is the sign-in dialog's STATE — kept in the live part (memory only), its reason by code, the command;
+  // an edit drops it (the command may have been corrected)
+  const nl = N.E.live(id);
+  ok(!!(nl && nl.phase === 'not-found' && nl.whyCode === 'tool_not_found' && nl.whyParams && nl.whyParams.command === store.get(id).command && !nl.link && !nl.code && N.starts.length === 0),
+    'r7388 F2: the tool not found is the dialog\'s state — phase «not-found», its reason by code and the command, in memory; nothing started', nl);
+  N.E.afterEdit(id, store.get(id));
+  ok(N.E.live(id) === null, 'r7388 F2: an edit drops the «not found» state (the person may have corrected the command)', N.E.live(id));
   const bare = rig({ store, mod: mutant("      if (a && a.kind === 'none') return { refusal: 'tool_not_found',", "      if (a && a.kind === 'none') return { path: row.command, shellPath: null }; if (false) return { refusal: 'tool_not_found',", 'bare-word'), ask: { kind: 'none' } });
   await bare.E.signIn(id);
   ok(bare.starts.length === 1 && bare.starts[0][0] === 'vs-standin-gate', '① RED: a copy that starts the bare command word when the shell found nothing starts it (the leg above can fail)', bare.starts.map((s) => s[0]));
@@ -511,9 +518,23 @@ console.log('⑨ r6944: an edit / a remove ends what runs · approved is never t
     const CODES = ['connections_off', 'no_such_connection', 'connection_changed', 'sign_in_running', 'no_sign_in', 'tool_not_found', 'shell_unanswered', 'not_started', 'not_written'];
     const rows = [...DLG.matchAll(/^  (\w+): \(\) => t\('([^']+)'\),$/gm)].map((m) => [m[1], m[2]]);
     const worded = CODES.every((c) => rows.some(([k, s]) => k === c && !!valOf(ZH, s) && !!valOf(JA, s)));
-    const toastOk = (t) => t.includes("if (!r || !r.ok) showToast(refusalWords(r), { type: 'error', ...(r && r.code === 'connections_off' ? { action: settingsDoor(app, 'connections.cliLogins') } : {}) });") && !t.includes('showToast((r && r.error)');
+    const toastOk = (t) => t.includes("if (!r || !r.ok) showToast(refusalWords(r), { type: 'error', ...(r && r.code === 'connections_off' ? { action: stepAside(settingsDoor(app, 'connections.cliLogins')) } : {}) });") && !t.includes('showToast((r && r.error)');
     ok(worded && toastOk(DLG) && !toastOk(edit(DLG, "if (!r || !r.ok) showToast(refusalWords(r), { type: 'error',", "if (!r || !r.ok) showToast((r && r.error) || t('VibeSpace could not do that now.'), { type: 'error',", 'src/lib/connection-sign-in.js')),
       'r7170: a refused press is said by its CODE in the page\'s language — every code the three presses are answered with has its sentence in zh and ja, never the hub\'s raw words; the switch off carries its «Open in Settings…» door (RED: a copy that shows `error` raw)', rows); }
+  // r7388: the walk's finds in the dialog (its source; the drawn boxes are test-connection-sign-in-chrome's)
+  { const pinsOk = (t) => t.includes("if (!running && s && s.phase === 'not-found') acts.appendChild(btn(t('Check now'), () => press('check')));\n    else if (!running) {")
+      && /if \(s\.phase === 'not-found'\) return s\.whyCode === 'shell_unanswered' \? t\('Your login shell did not answer\.'\) : t\('«\{command\}» was not found by your login shell\.'/.test(t)
+      && t.includes("saidHead.style.display = 'none'; vendor.style.display = 'none'; afterList.textContent = ''; acts.replaceChildren(); return; }")
+      && t.includes("const stepAside = (d) => (d ? { ...d, run: () => { try { shell.close(); } catch { } d.run(); } } : null);");
+    ok(pinsOk(DLG) && !pinsOk(edit(DLG, "if (!running && s && s.phase === 'not-found') acts.appendChild(btn(t('Check now'), () => press('check')));\n    else if (!running) {", 'if (!running) {', 'src/lib/connection-sign-in.js'))
+      && !pinsOk(edit(DLG, "saidHead.style.display = 'none'; vendor.style.display = 'none'; afterList.textContent = '';", "saidHead.style.display = 'none';", 'src/lib/connection-sign-in.js')),
+      'r7388 F2 / F3 / F5: the tool not found says its state and offers only «Check now»; a removed row hides the vendor\'s line and the after list; the toast\'s door steps the sheet aside (RED: a copy that offers «Renew» to a tool never found; one that leaves the vendor\'s line)');
+    const FA = require(path.join(REPO, 'src/foryou-actions.js'));
+    const ends = (FA.ROW_OF['connection-sign-in'] || {}).endWords || {};
+    const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+    const has = (txt, k) => txt.includes(`\n  "${k}": `);
+    ok(JSON.stringify(Object.keys(ends).sort()) === JSON.stringify(['gone', 'signed-in']) && Object.values(ends).every((w) => has(ZH, w) && has(JA, w)) && ENGINE0.includes("const RESOLVED_SIGNED_IN = 'signed-in';") && ENGINE0.includes("const RESOLVED_GONE = 'gone';"),
+      'r7388 F4: the card\'s two ends (signed in; the connection removed) carry their own words in zh and ja — the tray never says a raw «gone»', ends); }
   clean(); }
 
 // ── ⑧ THE LAWS ──
@@ -534,6 +555,20 @@ console.log('⑧ the laws: memory only · no fetch · only the held handle is si
   rig({ store, todos: T });
   const it = T.items[0];
   ok(!!(it.status === 'open' && it.action.phase === 'notSeen' && /its end was not seen/.test(it.text)), 'r6825 (iii): after a restart, a card whose child was alive says its end was NOT SEEN (the orphan is never signalled: the new engine holds no handle of it)', { phase: it.action.phase, text: it.text }); }
+
+// ── ⑩ THE REAL-RUN SUITE's FAST TWIN (主开发 r7403 (2)) — test-connection-sign-in-chrome's premises, read here from the same module ──
+console.log('⑩ the real-run suite\'s fast twin: its declaration, its tool\'s two lines, the dialog\'s elements and words');
+{ const FX = await import(new URL('./fixtures/connection-standin.mjs', import.meta.url).href);
+  const CMx = require(path.join(REPO, 'src/connection-model.js'));
+  const v = CMx.validateDeclaration(FX.decl('Standin tool', 'vs-standin-cli')), m = CMx.validateDeclaration(FX.decl('Missing tool', 'vs-standin-missing'));
+  const a = v.ok ? CMx.approvalOf(FX.FORM_LINE, v.row) : null, b = v.ok ? CMx.approvalOf(FX.LONG_LINE, v.row) : 'no row';
+  ok(!!(v.ok && m.ok && a && a.link === FX.LINK && a.code === FX.CODE && b === null),
+    '⑩ the real run\'s premises: both declarations validate; its FORM line gives the link and the code; its LONG line gives neither (the tool\'s words are then the only road)', { v: v.ok || v, m: m.ok || m, a, b });
+  const DLGx = read('src/lib/connection-sign-in.js'), ZHx = read('src/lib/i18n-zh.js'), NL = read('src/lib/need-line.js');
+  const said = (k, w) => (k === 'settings' ? NL.includes(`t('${w}')`) : DLGx.includes(`t('${w}')`));
+  const missing = [...FX.CLASSES.filter((c) => !DLGx.includes(c)).map((c) => `class ${c}`),
+    ...Object.entries(FX.WORDS.en).filter(([k, w]) => !said(k, w) || !ZHx.includes(`\n  "${w}": "${FX.WORDS.zh[k]}"`)).map(([k, w]) => `word ${k} «${w}»`)];
+  ok(missing.length === 0, '⑩ the dialog has every element the real run reads, and every word it presses is the product\'s own key with the Chinese row the run presses in zh', missing); }
 
 for (const c of CHILDREN) { try { if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL'); } catch { } }
 report();

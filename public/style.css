@@ -8921,6 +8921,10 @@ label.chan-cap-row { cursor: default; }
 .bprof-who-nobody > span:not(.chan-ic) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the dialog (src/lib/browser-who-dialog.js): two answers, the principal picker under "Only these", the "will lose it" line */
 .dialog.bwho-dialog { width: min(520px, calc(92vw / var(--ui-scale, 1))); }
+/* row B-2565 «Connections» (主开发 r7388 F1): the sign-in dialog's tool words WRAP — where the reader took no link and no code they are the
+   person's only road to the code — so the dialog never scrolls sideways; the words, the code and the link can be selected */
+.conn-signin-said { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; margin: 4px 0 0; user-select: text; -webkit-user-select: text; }
+.conn-signin-code, .conn-signin-link { overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .bwho-body { display: flex; flex-direction: column; gap: 8px; }
 .bwho-dialog .pp-list { max-height: 220px; }
 .bwho-pick { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

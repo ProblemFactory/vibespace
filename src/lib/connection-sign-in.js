@@ -60,6 +60,7 @@ const phaseWords = (s) => {
   if (s.phase === 'reading') return t('Reading the connection…');
   if (s.phase === 'after') return t('Signed in — running the commands declared for after a sign-in…');
   if (s.phase === 'signed-in') return t('Signed in.');
+  if (s.phase === 'not-found') return s.whyCode === 'shell_unanswered' ? t('Your login shell did not answer.') : t('«{command}» was not found by your login shell.', { command: (s.whyParams && s.whyParams.command) || '' });   // r7388 F2
   if (s.phase === 'ended') return t('This sign-in ended: {why}', { why: whyWords(s) });
   return '';
 };
@@ -83,13 +84,16 @@ export async function openConnectionSignIn(app, id) {
   const acts = el('div', 'conn-signin-acts', '');
   const afterList = el('div', 'bnew-hint conn-signin-after', '');
   body.append(state, linkRow, code, vendor, afterList, saidHead, said, acts);
+  // r7388 F5: the toast's door to the Settings switch — the sheet steps aside at that press (on a phone it covers Settings)
+  const stepAside = (d) => (d ? { ...d, run: () => { try { shell.close(); } catch { } d.run(); } } : null);
   const press = async (path) => {
     const r = await post(`/api/connections/${encodeURIComponent(id)}/${path}`);   // fetchJson: the answer's body, or null when nothing came back
     // the switch off: the toast carries its door — «Open in Settings…» on the Connections switch (src/ui-needs.js row connections-off)
-    if (!r || !r.ok) showToast(refusalWords(r), { type: 'error', ...(r && r.code === 'connections_off' ? { action: settingsDoor(app, 'connections.cliLogins') } : {}) });
+    if (!r || !r.ok) showToast(refusalWords(r), { type: 'error', ...(r && r.code === 'connections_off' ? { action: stepAside(settingsDoor(app, 'connections.cliLogins')) } : {}) });
   };
   function draw() {
-    if (!row) { state.textContent = t('This connection was removed.'); linkRow.replaceChildren(); code.textContent = ''; said.textContent = ''; saidHead.style.display = 'none'; acts.replaceChildren(); return; }
+    // r7388 F3: what belonged to the sign-in goes with it — the vendor's line and the after-sign-in list too
+    if (!row) { state.textContent = t('This connection was removed.'); linkRow.replaceChildren(); code.textContent = ''; said.textContent = ''; saidHead.style.display = 'none'; vendor.style.display = 'none'; afterList.textContent = ''; acts.replaceChildren(); return; }
     const s = row.signIn || null, running = !!(s && RUNNING.includes(s.phase));
     state.textContent = s ? phaseWords(s) : row.lastReading && row.lastReading.signedIn === false ? t('Its last reading says it is signed out.') : '';
     linkRow.replaceChildren();
@@ -102,11 +106,15 @@ export async function openConnectionSignIn(app, id) {
     code.textContent = s && s.code ? t('Code: {code}', { code: s.code }) : '';
     vendor.style.display = s && s.phase === 'waiting' ? '' : 'none';
     afterList.textContent = s && Array.isArray(s.after) ? s.after.map(afterWords).join('\n') : '';
+    // r7388 F2: the tool not found — under the card's own sentence, its hint (never an after-sign-in list there)
+    if (s && s.phase === 'not-found') afterList.textContent = s.whyCode === 'shell_unanswered' ? t('Nothing was started — check again.') : t('Nothing was started. Install the tool, or correct the command in the connection.');
     said.textContent = s && Array.isArray(s.lines) ? s.lines.join('\n') : '';
     saidHead.style.display = said.textContent ? '' : 'none';
     acts.replaceChildren();
     if (s && s.phase === 'waiting') acts.appendChild(btn(t('Stop this sign-in'), () => press('sign-in/stop')));
-    if (!running) {
+    // r7388 F2: ask the shell again — never «Renew» a tool never found
+    if (!running && s && s.phase === 'not-found') acts.appendChild(btn(t('Check now'), () => press('check')));
+    else if (!running) {
       // r6944: «Renew…» only where a renew verb is declared and the reading does not say signed out — the engine's own rule
       const renews = !!(row.verbs && row.verbs.renew) && !(row.lastReading && row.lastReading.signedIn === false);
       acts.appendChild(btn(renews ? t('Renew the sign-in…') : t('Sign in…'), () => press('sign-in')));   // r7170: the card's word (its own key: the vault window's «Renew…» keeps its own)
