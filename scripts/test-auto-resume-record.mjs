@@ -472,12 +472,17 @@ for (const W of lives) { try { W.stop(); } catch { } }
 console.log('T. r6130 (主开发): ONE TICK HOLDS THE LOOP FOR STORAGE AT MOST ONE BOUND, WHATEVER IT LANDS');
 {
   // THE PLACED CLOCK (never a run's timing): the writer's flush is the real one, and each landing is PLACED at 80 ms on the writer's own
-  // clock (flushDeadline reads it) — so a 200 ms bound holds two landings and the third is past it; the release (no tick bound) lands all
+  // clock (flushDeadline reads it) — so a 200 ms bound holds two landings and the third is past it; the release (no tick bound) lands all.
+  // r7512: THE REAL WRITE UNDER A PLACED CLOCK WAITS FOR ITS OWN END (the writer's exit form, deadline: Infinity) — never the real
+  // writer's own wall-clock bound (a third of the grace, 200 ms): a loaded machine overran it once (TB on the second machine: the tick's
+  // first landing on free storage left by the real bound, the lane held, every landing after refused «storage-busy»). Only the
+  // PLACED clock judges a landing; a write whose bound is the leg's subject (TC's cut, held by a PLACED hold) keeps the real bound
+  const ownEnd = (o = {}) => ({ ...o, budgetMs: undefined, deadline: Infinity });
   const tickRun = async (Mod) => {
     plantWindow(); const d = dirOf(Mod === AR ? 't' : 'tx'), W = mkW({ graceMs: 600 });   // the bound: 200 ms
     let clock = 0, flushes = 0; const realFlush = W.flushSync.bind(W);
     W.flushDeadline = (b = 200) => clock + b;
-    W.flushSync = (files, o = {}) => { flushes++; const r = realFlush(files, { ...o, budgetMs: undefined }); if (o.budgetMs != null && 80 > o.budgetMs) { clock += o.budgetMs; return { written: [], left: (files || []).map((f) => ({ file: f, why: 'the bound' })) }; } clock += 80; return r; };
+    W.flushSync = (files, o = {}) => { flushes++; const r = realFlush(files, ownEnd(o)); if (o.budgetMs != null && 80 > o.budgetMs) { clock += o.budgetMs; return { written: [], left: (files || []).map((f) => ({ file: f, why: 'the bound' })) }; } clock += 80; return r; };
     const sent = [], auth = [], rel = [], logs = [];
     const sessions = new Map(['t1', 't2', 't3'].map((k) => [k, sess()]));
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
@@ -509,6 +514,9 @@ console.log('T. r6130 (主开发): ONE TICK HOLDS THE LOOP FOR STORAGE AT MOST O
   // form refused it and asked the gate — a vendor read — again every tick)
   const asyncRun = async (Mod) => {
     const d = dirOf(Mod === AR ? 'ta' : 'tax'), W = mkW({ graceMs: 600 }), sent = []; let gates = 0;
+    let clock = 0; const realFlush = W.flushSync.bind(W);   // r7512: the placed clock, as T and TB — the landing judged by it alone
+    W.flushDeadline = (b = 200) => clock + b;
+    W.flushSync = (files, o = {}) => { const r = realFlush(files, ownEnd(o)); if (o.budgetMs != null && 80 > o.budgetMs) { clock += o.budgetMs; return { written: [], left: (files || []).map((f) => ({ file: f, why: 'the bound' })) }; } clock += 80; return r; };
     const sessions = new Map([['g1', sess()]]);
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
       sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W,
@@ -531,7 +539,7 @@ console.log('T. r6130 (主开发): ONE TICK HOLDS THE LOOP FOR STORAGE AT MOST O
     const d = dirOf(Mod === AR ? 'tb' : 'tbx'), W = mkW({ graceMs: 600 });
     let clock = 0; const realFlush = W.flushSync.bind(W);
     W.flushDeadline = (b = 200) => clock + b;
-    W.flushSync = (files, o = {}) => { const r = realFlush(files, { ...o, budgetMs: undefined }); if (o.budgetMs != null && 80 > o.budgetMs) { clock += o.budgetMs; return { written: [], left: (files || []).map((f) => ({ file: f, why: 'the bound' })) }; } clock += 80; return r; };
+    W.flushSync = (files, o = {}) => { const r = realFlush(files, ownEnd(o)); if (o.budgetMs != null && 80 > o.budgetMs) { clock += o.budgetMs; return { written: [], left: (files || []).map((f) => ({ file: f, why: 'the bound' })) }; } clock += 80; return r; };
     const sent = [], taken = [];
     const stopped = (name) => ({ backend: 'claude', mode: 'chat', pty: {}, name, _slot: 'A', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } });
     const sessions = new Map([...['t1', 't2', 't3', 'p1'].map((k) => [k, sess()]), ['b1', stopped('B1')], ['b2', stopped('B2')]]);
@@ -565,7 +573,7 @@ console.log('T. r6130 (主开发): ONE TICK HOLDS THE LOOP FOR STORAGE AT MOST O
     const d = dirOf(Mod === AR ? 'tc' : 'tcx'), W = mkW({ graceMs: 600 });   // the bound: 200 ms
     let clock = 0, n = 0; const realFlush = W.flushSync.bind(W);
     W.flushDeadline = (b = 200) => clock + b;
-    W.flushSync = (files, o = {}) => { n++; if (n === 1) { clock += 160; return realFlush(files, { ...o, budgetMs: undefined }); } const r = realFlush(files, o); clock += o.budgetMs != null ? o.budgetMs : 200; return r; };
+    W.flushSync = (files, o = {}) => { n++; if (n === 1) { clock += 160; return realFlush(files, ownEnd(o)); } const r = realFlush(files, o.budgetMs != null ? o : ownEnd(o)); clock += o.budgetMs != null ? o.budgetMs : 200; return r; };   // r7512: the cut (a budget: the tick's 40 ms against the PLACED 140 ms hold) keeps the real bound; a fire's or a bulk row's landing (its own whole bound) waits for its write's own end
     const sent = [], taken = [];
     const stopped = (name) => ({ backend: 'claude', mode: 'chat', pty: {}, name, _slot: 'A', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } });
     const sessions = new Map([...['t1', 't2', 't3', 'p1'].map((k) => [k, sess()]), ['b1', stopped('B1')], ['b2', stopped('B2')]]);
