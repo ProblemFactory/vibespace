@@ -136,7 +136,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // mark not on disk starts nothing (the message waits); a start that did not happen takes the mark back
     const once = g.rule === 'after-error-once';
     const markStart = (on) => Promise.resolve(typeof seams.markAfterErrorStart === 'function' ? seams.markAfterErrorStart(key, on) : require('./boot-restore.js').markAfterErrorStart(key, on));
-    const unmark = () => { if (once) markStart(false).then((ok) => { if (!ok) log(`[delivery-wake] ${cid}: its record's start mark was not taken back — the next delivery reads «stopped again» (resume it yourself)`); }, () => { }); };
+    // the take-back is AWAITED before the answer (fresh read 8): a wake judged next must not read the mark of a start that never happened
+    const unmark = async () => { if (!once) return; let ok = false; try { ok = (await markStart(false)) === true; } catch { ok = false; } if (!ok) log(`[delivery-wake] ${cid}: its record's start mark was not written back on disk — this hub reads it unmarked; after a restart its row says «started once» (resume it yourself)`); };
     if (once) {
       let marked = false;
       try { marked = (await markStart(true)) === true; } catch { marked = false; }
@@ -147,11 +148,11 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     catch (e) { r = { ok: false, why: (e && e.message) || String(e) }; }
     // the stores chain's two roads (主开发 02:59Z): a wake refused ONLY because the re-adoption of the machines' left-running conversations
     // has not settled STAYS OWED (outcome 'waits'): the park keeps it and runs it once the re-adoption settles — never ended, never on a timer
-    if (r && r.ok === false && r.code === 'readopt-pending') { unmark(); sh.releaseWake(cid, claim); return { ok: false, outcome: 'waits', code: 'readopt-pending', why: 'it runs on a paired machine and waits for VibeSpace to re-adopt the conversations left running there (its record of the paired machines could not be read until now) — it goes by itself then' }; }
-    if (!r || !r.ok) { unmark(); sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', why: (r && r.why) || 'the conversation did not start' }; }
+    if (r && r.ok === false && r.code === 'readopt-pending') { await unmark(); sh.releaseWake(cid, claim); return { ok: false, outcome: 'waits', code: 'readopt-pending', why: 'it runs on a paired machine and waits for VibeSpace to re-adopt the conversations left running there (its record of the paired machines could not be read until now) — it goes by itself then' }; }
+    if (!r || !r.ok) { await unmark(); sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', why: (r && r.why) || 'the conversation did not start' }; }
     // MUST 3 (主开发 12:46Z): it was ALREADY running (a page resumed it under another id) — no hand-over, no «had been ended»
     // sentence into a live agent, no resumed mark: the claim goes back and the words ride the live roads
-    if (r.already === true) { unmark(); sh.releaseWake(cid, claim); return { ok: true, outcome: 'running', sessionId: r.sessionId, already: true, why: 'it was already running — the words ride its next turn' }; }
+    if (r.already === true) { await unmark(); sh.releaseWake(cid, claim); return { ok: true, outcome: 'running', sessionId: r.sessionId, already: true, why: 'it was already running — the words ride its next turn' }; }
     // THE LINE'S PLACE ENDS AT THE REOPEN (place-8, 主开发 2026-11-20 03:44Z, condition 1): the wait for THAT session's inbox and the
     // hand-over run OFF the line (handOverResumed) — a slow CLI on one machine never holds another conversation's resume by the bound.
     // A CLAIM TAKEN IS ALWAYS ENDED (主开发 04:07Z, the must): the rest STARTS HERE, whoever hears this answer — a start that answers after

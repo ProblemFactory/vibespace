@@ -103,6 +103,7 @@ export function refusalWords(code, x = null) {   // `x` = the answer's own facts
   return code === 'ended_on_purpose' ? t('it was ended on purpose, and none of them may resume it')
     : code === 'ended_unknown' ? t('how it ended is not known')
       : code === 'stopped_again' ? t('it stopped again before any turn of it ended well, after the vendor\'s error had stopped it — resume it yourself')   // B-882d
+      : code === 'after_error_started' ? t('it was started once after the vendor\'s error — nothing waiting starts it again; resume it yourself if it is not running')   // B-882d r7701
       : code === 'spend' ? t('the spend ceiling refused')
         : code === 'identity' ? t('the account it would bill cannot be named')
           : code === 'limit_unread' ? t('its account\u2019s limit could not be read')

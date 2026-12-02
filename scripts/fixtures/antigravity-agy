@@ -37,6 +37,8 @@
 //       text naming `notfound`    → B-882d: an AGY_ERROR NOT_FOUND (404) line, result ERROR, then agy EXITS 3 300 ms later (exit $AGY_STUB_NOTFOUND_EXIT,
 //                                   the wait $AGY_STUB_NOTFOUND_DELAY_MS; $AGY_STUB_NOTFOUND_SIGNAL: it ends by that signal instead)
 //       text naming `notfoundtail`  → r7701: the same, the result line its LAST stdout bytes with NO newline, then exit 3 at once
+//       text naming `notfoundheld`  → r7701: agy exits 3 AT ONCE while another process still holds its stdout and writes the result 300 ms
+//                                   later (stderr already ended) — the exit comes before the result is read
 //     $AGY_STUB_EOF_EXIT_CODE: the code it exits with at stdin's end (default 0) — r7701's shutdown leg
 //       text naming `fail`        → result ERROR + an AGY_ERROR line on stderr · `slow` → the turn takes $AGY_STUB_SLOW_MS
 //       text naming `faillate`    → the same two, the result FIRST and the AGY_ERROR line only once the file $AGY_STUB_ERR_GATE
@@ -258,6 +260,12 @@ async function turn(text) {
     process.stderr.write(last); fs.closeSync(2); await gateWait(process.env.AGY_STUB_EXIT_GATE || ''); process.exit(1);
   }
   if (/\bfaillate\b/.test(text)) { await gateWait(process.env.AGY_STUB_RESULT_GATE || ''); out({ event: 'result', result: { conversation_id: cid, status: 'ERROR', response: '', error: 'model unavailable', duration_seconds: 0.1, num_turns: turns, usage: usage(turns) } }); const gate = process.env.AGY_STUB_ERR_GATE || ''; for (let k = 0; gate && k < 400 && !fs.existsSync(gate); k++) await sleep(20); const line = `AGY_ERROR: {"short_error":${JSON.stringify(process.env.AGY_STUB_ERR_SHORT || 'model unavailable')},"status":"UNAVAILABLE","code":503,"retryable":true}\n`; if (process.env.AGY_STUB_LATE_RELEASE) { const g = require('child_process').spawn(process.execPath, ['-e', "const [f, l] = process.argv.slice(1); const t = setInterval(() => { if (require('fs').existsSync(f)) { clearInterval(t); process.stderr.write(l); process.exit(0); } }, 20); setTimeout(() => process.exit(0), 15000);", process.env.AGY_STUB_LATE_RELEASE, line], { stdio: ['ignore', 'ignore', 'inherit'] }); logLine({ holder: g.pid }); return; } process.stderr.write(process.env.AGY_STUB_ERR_TWICE === '1' ? line + line : line); return; }
+  if (/\bnotfoundheld\b/.test(text)) {   // r7701 (fresh read 9): the exit BEFORE the result — a held stdout, stderr already ended
+    process.stderr.write('AGY_ERROR: {"short_error":"NOT_FOUND (code 404): Requested entity was not found.","status":"NOT_FOUND","code":404,"retryable":false}\n');
+    const line = JSON.stringify({ event: 'result', result: { conversation_id: cid, status: 'ERROR', response: '', error: 'NOT_FOUND (code 404): Requested entity was not found.', duration_seconds: 0.1, num_turns: turns, usage: usage(turns) } }) + '\n';
+    require('child_process').spawn(process.execPath, ['-e', `setTimeout(() => process.stdout.write(${JSON.stringify(line)}), 300)`], { stdio: ['ignore', 'inherit', 'ignore'], detached: true }).unref();
+    process.exit(3);
+  }
   if (/\bnotfoundtail\b/.test(text)) {   // r7701 (5): the result line is agy's LAST stdout bytes, with no newline — then it exits 3 at once
     process.stderr.write('AGY_ERROR: {"short_error":"NOT_FOUND (code 404): Requested entity was not found.","status":"NOT_FOUND","code":404,"retryable":false}\n');
     process.stdout.write(JSON.stringify({ event: 'result', result: { conversation_id: cid, status: 'ERROR', response: '', error: 'NOT_FOUND (code 404): Requested entity was not found.', duration_seconds: 0.1, num_turns: turns, usage: usage(turns) } }));

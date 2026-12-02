@@ -1387,8 +1387,15 @@ console.log('— ⑳ B-882d: agy ends by itself after the vendor\'s error ended 
   const NO_TAIL = cut('notail', "  child.stdout.on('end', () => { outEnded = true; const rest = outBuf.toString('utf8').trim(); outBuf = Buffer.alloc(0); if (rest) { if (!childSpokeAt) childSpokeAt = Date.now(); handleEvent(rest, mine); } });",
     "  child.stdout.on('end', () => { outEnded = true; outBuf = Buffer.alloc(0); });");
   const SIG = { env: { AGY_STUB_NOTFOUND_SIGNAL: 'SIGTERM' } }, TAIL = { text: 'notfoundtail please' };
+  // fresh read 9: the exit BEFORE the result is read (another process holds agy's stdout and writes it 300 ms after the exit; stderr ended) —
+  // RED: the release's wait, on stderr alone
+  const HELD = { text: 'notfoundheld please', env: { AGY_WEBUI_ERR_TAIL_MS: '4000' } };
+  const ONE_WAIT = path.join(MUTBIN, 'agy-wrapper-b882d-onewait.js');
+  fs.writeFileSync(ONE_WAIT, anchored(anchored(srcW, '    if (errEnded && outEnded) { childExited(code, signal); return; }', '    if (errEnded) { childExited(code, signal); return; }', 'B-882d one wait (the check)'),   // stale-pins: kept — the release's wait on stderr alone, the RED's text (gone from the product on purpose)
+    '    const both = () => { if (errEnded && outEnded) go(); };', '    const both = () => { if (errEnded) go(); };', 'B-882d one wait (the wait)'));
   const [two, twoR, sig, sigR, down, downR, tail, tailR] = await Promise.all([scene(WRAPPER, 2), scene(NO_TWO, 2), scene(WRAPPER, 3, SIG), scene(NO_SIGNAL, 3, SIG),
     scene(WRAPPER, 3, { how: 'shutdown' }), scene(NO_SHUTDOWN, 3, { how: 'shutdown' }), scene(WRAPPER, 3, TAIL), scene(NO_TAIL, 3, TAIL)]);
+  const [held, heldR] = await Promise.all([scene(WRAPPER, 3, HELD), scene(ONE_WAIT, 3, HELD)]);
   ok('EXIT 2 after the error (its own words: a message it does not take) is no vendor\'s end: no fact, the exit-2 notice — RED (a copy without «code !== 2»): the fact is written',
     !two.meta && two.after.length === 0 && two.exit2.length === 1 && !!twoR.meta && twoR.after.length === 1, { two, twoR });
   ok('a SIGNAL after the error (an outside kill) is no vendor\'s end: no fact — RED (a copy without the signal clause): the fact is written',
@@ -1397,6 +1404,8 @@ console.log('— ⑳ B-882d: agy ends by itself after the vendor\'s error ended 
     down.code !== null && !down.meta && down.after.length === 0 && !!downR.meta && downR.after.length === 1, { down, downR });
   ok('the RESULT as agy\'s LAST stdout bytes with no newline, then exit 3 at once: the fact is written (the end judged after BOTH streams ended, the last line handed on) — RED (a copy whose stdout end hands nothing on): no fact',
     tail.code === 3 && !!tail.meta && /NOT_FOUND/.test(tail.meta.error) && tail.after.length === 1 && !tailR.meta && tailR.after.length === 0, { tail, tailR });
+  ok('the EXIT BEFORE THE RESULT was read (agy\'s stdout held by another process, the result 300 ms after the exit, stderr ended): the wrapper waits for BOTH streams and writes the fact — RED (the release\'s wait on stderr alone, a copy): no fact',
+    held.code === 3 && !!held.meta && /NOT_FOUND/.test(held.meta.error) && held.after.length === 1 && !heldR.meta && heldR.after.length === 0, { held, heldR });
 }
 
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');

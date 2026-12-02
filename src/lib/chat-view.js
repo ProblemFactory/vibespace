@@ -8054,7 +8054,7 @@ class ChatView {
    *  _mergeAndRender). The same two lines as the bar's own (stoppedWhyFor, endedWaitLine); written only when they changed */
   _refreshResumeNote() {
     const note = this._resumeBar && !this._subagentView ? this._resumeBar.querySelector('.chat-resume-note') : null;
-    if (!note) return;
+    if (!note || note.dataset.sig === undefined) return;   // ONLY the note _showResumeBar drew (the retry, login and account bars keep their own words)
     const spec = this.winInfo?._openSpec || {}, rows = this.app?.sidebar?._allSessions;
     const why = stoppedWhyFor(spec.backend, spec.backendSessionId, rows);
     const waits = endedWaitLine(spec.backend, spec.backendSessionId, rows, when);

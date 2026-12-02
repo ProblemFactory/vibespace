@@ -16345,6 +16345,8 @@ export default {
   "Antigravity stopped after the vendor's error: «{error}». Resume it to continue.": "Antigravity はベンダーのエラーのあと停止しました：「{error}」。再開すれば続けられます。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
   "Stopped after the vendor's error: «{error}». A message waiting for it may start it once.": "ベンダーのエラーのあと停止しました：「{error}」。待っているメッセージで一度だけ起動することがあります。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
   "Stopped again after the vendor's error before any turn of it ended well — only your Resume starts it.": "ベンダーのエラーのあと、うまく終わったターンがないまま再び停止しました——起動できるのはあなたの「再開」だけです。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
+  "Started once after the vendor's error; how that run ended is not known — only your Resume starts it.": "ベンダーのエラーのあと一度起動しました。その実行がどう終わったかは分かりません——起動できるのはあなたの「再開」だけです。", // B-882d (lane nl-mounts, r7701 fresh read 6)
+  "it was started once after the vendor's error — nothing waiting starts it again; resume it yourself if it is not running": "ベンダーのエラーのあと一度起動しました——待っているメッセージで再び起動することはありません。動いていなければ自分で再開してください", // B-882d (lane nl-mounts, r7701 fresh read 6)
   "Stopped after the vendor's error: «{error}». Resume it to continue.": "ベンダーのエラーのあと停止しました：「{error}」。再開すれば続けられます。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
   "Started {when} after the vendor's error to deliver: {what} — once; if it stops the same way again, only your Resume starts it": "{when} にベンダーのエラーのあと配信のため起動しました：{what} — 一度だけです。同じように再び停止した場合は、あなたの「再開」でのみ起動します", // B-882d (lane nl-mounts, r7552)
   "it stopped again before any turn of it ended well, after the vendor's error had stopped it — resume it yourself": "ベンダーのエラーで停止したあと、正常に終わったターンがないまま再び停止しました——ご自身で再開してください", // B-882d (lane nl-mounts, r7552)

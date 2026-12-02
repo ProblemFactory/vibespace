@@ -27,7 +27,8 @@ export function stoppedWhyText(reason, row = null) {
   if (reason === 'exited-after-error') {
     const a = row && row.afterError && typeof row.afterError === 'object' ? row.afterError : null;
     const error = String((a && a.error) || '').slice(0, 300);
-    if (a && (a.started === true || (Number.isInteger(a.count) && a.count >= 2))) return t('Stopped again after the vendor\'s error before any turn of it ended well — only your Resume starts it.');
+    if (a && Number.isInteger(a.count) && a.count >= 2) return t('Stopped again after the vendor\'s error before any turn of it ended well — only your Resume starts it.');
+    if (a && a.started === true) return t('Started once after the vendor\'s error; how that run ended is not known — only your Resume starts it.');   // r7701 fresh read 6: marked, its end not seen
     if (a && a.count === 1) return t('Stopped after the vendor\'s error: «{error}». A message waiting for it may start it once.', { error });
     return t('Stopped after the vendor\'s error: «{error}». Resume it to continue.', { error });
   }

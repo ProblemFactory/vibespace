@@ -16346,6 +16346,8 @@ export default {
   "Antigravity stopped after the vendor's error: «{error}». Resume it to continue.": "Antigravity 在服务方报错后停止了：「{error}」。恢复它即可继续。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
   "Stopped after the vendor's error: «{error}». A message waiting for it may start it once.": "在服务方报错后停止：「{error}」。等着它的消息可能会让它启动一次。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
   "Stopped again after the vendor's error before any turn of it ended well — only your Resume starts it.": "在服务方报错后再次停止，此前没有一轮顺利结束——只有你点「恢复」才会启动它。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
+  "Started once after the vendor's error; how that run ended is not known — only your Resume starts it.": "在服务方报错后已启动过一次；那次运行如何结束不得而知——只有你点「恢复」才会启动它。", // B-882d (lane nl-mounts, r7701 fresh read 6)
+  "it was started once after the vendor's error — nothing waiting starts it again; resume it yourself if it is not running": "它在服务方报错后已启动过一次——等着它的消息不会再启动它；如果它没在运行，请自己恢复它", // B-882d (lane nl-mounts, r7701 fresh read 6)
   "Stopped after the vendor's error: «{error}». Resume it to continue.": "在服务方报错后停止：「{error}」。恢复它即可继续。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
   "Started {when} after the vendor's error to deliver: {what} — once; if it stops the same way again, only your Resume starts it": "{when}在服务方报错后为投递而启动：{what} — 仅此一次；若它再次这样停止，只有你点“恢复”才会启动它", // B-882d (lane nl-mounts, r7552)
   "it stopped again before any turn of it ended well, after the vendor's error had stopped it — resume it yourself": "它在服务方报错停止后又再次停止，期间没有一个回合正常结束——请自己恢复它", // B-882d (lane nl-mounts, r7552)

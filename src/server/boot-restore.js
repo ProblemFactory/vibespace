@@ -632,20 +632,26 @@ const outranks = (a, b) => keepRank(a) > keepRank(b) && !(endRank(a) === 1 && po
  *  carries the other's count, raised, written through the store writer (said when it cannot be) */
 function carryAfterError(winner, otherMeta) {
   const a = winner && winner.meta && winner.meta.afterError;
-  if (!a || a.dead !== true || a.carried === true || !otherMeta || otherMeta.stopReason !== STOP_EXITED_AFTER_ERROR) return;
+  if (!a || a.dead !== true || a.carried === true || !otherMeta || otherMeta.stopReason !== STOP_EXITED_AFTER_ERROR) return null;
   const carried = afterErrorCarried(winner.meta, otherMeta);
   winner.meta = carried;
-  try { keepCopy(keptFile(winner.sockFile), carried, (why) => console.warn(`    ↳ ${winner.sockFile}: its record's count, carried from the earlier one, is not written yet (${why})`)); }
-  catch (e) { console.warn(`    ↳ ${winner.sockFile}: its record's count, carried from the earlier one, could not be written (${e.message})`); }
+  try { return keepCopy(keptFile(winner.sockFile), carried, (why) => console.warn(`    ↳ ${winner.sockFile}: its record's count, carried from the earlier one, is not written yet (${why}) — the earlier record stays until it lands`)); }
+  catch (e) { console.warn(`    ↳ ${winner.sockFile}: its record's count, carried from the earlier one, could not be written (${e.message}) — the earlier record stays`); return { afterLanding: () => Promise.resolve() }; }
+}
+/** r7701 (fresh read 5): the LOSER of a meeting goes — at once, or (a count carried from it) only once the carried copy LANDED: a crash between
+ *  never leaves the dead run's first copy (count 1) alone on disk */
+function dropLoser(carriedW, winnerSock, loserSock) {
+  if (!carriedW) { unlinkKept(loserSock, keptFile(loserSock)); return; }
+  try { carriedW.afterLanding(keptFile(winnerSock), () => unlinkKept(loserSock, keptFile(loserSock)), { what: 'the earlier record of the same conversation, removed once the count carried from it landed', timeoutMs: null }); }
+  catch { /* the earlier record stays: a later boot's meeting carries again (the mark `carried` is on the winner only once it landed) */ }
 }
 function keepStopped(sockFile, meta, id) {
   const k = keptKey(sockFile, meta, id), was = keptStopped.get(k);
   if (was && was.sockFile !== sockFile) {
     // (主开发 r6083 (b)) …in BOTH orders: the pool's record already kept stays over an OLDER person's copy read after it
-    if (outranks(was.meta, meta) || (poolStop(was.meta) && endRank(meta) === 1 && newerStop(was.meta, meta)) || (keepRank(was.meta) === keepRank(meta) && newerStop(was.meta, meta))) { carryAfterError(was, meta); unlinkKept(sockFile, keptFile(sockFile)); return sockFile; }
-    unlinkKept(was.sockFile, keptFile(was.sockFile));
+    if (outranks(was.meta, meta) || (poolStop(was.meta) && endRank(meta) === 1 && newerStop(was.meta, meta)) || (keepRank(was.meta) === keepRank(meta) && newerStop(was.meta, meta))) { dropLoser(carryAfterError(was, meta), was.sockFile, sockFile); return sockFile; }
     const won = { sockFile, meta, id };
-    carryAfterError(won, was.meta);
+    dropLoser(carryAfterError(won, was.meta), sockFile, was.sockFile);
     keptStopped.set(k, won);
     return was.sockFile;
   }
@@ -732,6 +738,7 @@ async function markAfterErrorStart(key, on = true) {
   const e = keptStopped.get(String(key || ''));
   if (!e || !e.meta || e.meta.stopReason !== STOP_EXITED_AFTER_ERROR) return false;
   const marked = afterErrorMarked(e.meta, on);
+  if (!on) e.meta = marked;   // the take-back is THIS hub's answer at once (a wake judged before it lands must not read a mark of a start that never happened)
   const file = keptFile(e.sockFile);
   let why = null, landed = false;
   try { landed = (await keepCopy(file, marked, (w) => { why = w; }).durable(file)) === true; } catch (err) { why = err.message; }

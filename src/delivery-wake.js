@@ -138,6 +138,9 @@ function endedRule(how, deliveries = []) {
   // B-882d: ONE start by a waiting delivery after the vendor's error; it ended the same way again before a turn of it ended well ⇒ none
   if (h.kind === 'after_error') {
     if (h.count === 1 && !h.started) return { ok: true, rule: 'after-error-once', jobs: [] };
+    // r7701 fresh read 6/7: MARKED but not seen ending again — how its run ended is NOT KNOWN (a hub that was down, a start that never ran,
+    // or it runs now under another window): its own words, true in each case — never «it stopped again»
+    if (h.count === 1 && h.started) return { ok: false, code: 'after_error_started', why: 'it was started once after the vendor\'s error — nothing waiting starts it again; resume it yourself if it is not running' };
     // r7701 (4): words toward an AGENT (the sender's refusal, the job's journal) carry the code's sentence, never the vendor's own words
     return { ok: false, code: 'stopped_again', why: 'it stopped again before any turn of it ended well, after the vendor\'s error had stopped it — resume it yourself; nothing waiting starts it again' };
   }

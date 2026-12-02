@@ -444,8 +444,9 @@ try {
     liveWs.send(JSON.stringify({ type: 'chat-input', sessionId: sid, text: 'notfound please' }));
     const NOTICE = say(lang, 'notice', { error: NF });
     const got = await waitFor(`(() => { const v = ${viewOf(sv)}; if (!v) return null; const t = [...v._messageList.querySelectorAll('.chat-harness-notice .chat-system-text')].map((x) => x.textContent.trim()); return t.find((x) => x === ${JSON.stringify(NOTICE)}) || null; })()`, 25000);
+    const notices = await evalJs(`(() => { const v = ${viewOf(sv)}; return v ? [...v._messageList.querySelectorAll('.chat-harness-notice .chat-system-text')].filter((x) => x.textContent.trim() === ${JSON.stringify(NOTICE)}).length : -1; })()`);
     const logWords = await evalJs(`(() => { const v = ${viewOf(sv)}; return !!v && [...v._messageList.querySelectorAll('.chat-msg')].some((e) => /agy-wrapper\\.log/.test(e.textContent)); })()`);
-    check(`⑦ ${lang}: REAL — the vendor's NOT_FOUND ended the turn and agy exited 3 by itself: ONE notice, worded by the page from the wrapper's facts: 「${NOTICE}」 — no promise of a start, no «see agy-wrapper.log»`, got === NOTICE && logWords === false, { got, logWords });
+    check(`⑦ ${lang}: REAL — the vendor's NOT_FOUND ended the turn and agy exited 3 by itself: ONE notice, worded by the page from the wrapper's facts: 「${NOTICE}」 — no promise of a start, no «see agy-wrapper.log»`, got === NOTICE && notices === 1 && logWords === false, { got, notices, logWords });
     const bsid = await evalJs(`(() => { try { return ${viewOf(sv)}._getSessionIds().backendSessionId || null; } catch { return null; } })()`);
     let rec = null; for (let i = 0; i < 100 && !rec; i++) { rec = bsid ? recordOf(bsid) : null; if (!rec) await sleep(100); }
     check(`⑦ ${lang}: REAL — the hub kept its record on disk (exited-after-error, the vendor's words, count 1, not started)`, !!rec && rec.afterError && rec.afterError.count === 1 && !rec.afterError.startedAt && /NOT_FOUND/.test(rec.afterError.error), rec && rec.afterError);
@@ -453,9 +454,9 @@ try {
     const note = await waitFor(`(() => { const v = ${viewOf(sv)}; const n = v && v._resumeBar && v._resumeBar.querySelector('.chat-resume-note'); return n && n.textContent.startsWith(${JSON.stringify(ONCE)}) ? n.textContent : null; })()`, 25000);
     check(`⑦ ${lang}: REAL — the stopped row reached the page and the window's bar says its ONE sentence from the record: 「${ONCE}」`, typeof note === 'string' && note.startsWith(ONCE), note);
     await shotView(sv, `agy-after-error-${lang}.png`);
-    // PLANT (said): the hub's facts after the one start and a second stop — the row MARKED started, ONE message waiting refused «stopped again»
+    // PLANT (said): the hub's facts after the one start and a second stop SEEN by its teardown — the row's count 2, ONE message waiting refused «stopped again»
     const AGAIN = say(lang, 'again'), WAIT = say(lang, 'waiting', { n: 1, why: say(lang, 'refused') });
-    const planted = await evalJs(`(() => { const v = ${viewOf(sv)}; const r = (app.sidebar._allSessions || []).find((x) => x && x.backend === 'antigravity' && x.backendSessionId === ${JSON.stringify(bsid)} && x.status === 'stopped'); if (!v || !r) return null; r.afterError = { ...(r.afterError || {}), started: true }; r.waiting = { n: 1, code: 'stopped_again' }; v._refreshResumeNote(); const n = v._resumeBar.querySelector('.chat-resume-note'); const w = n.querySelector('.chat-resume-waiting'); return { head: n.firstChild ? n.firstChild.nodeValue : '', wait: w ? w.textContent : null }; })()`);
+    const planted = await evalJs(`(() => { const v = ${viewOf(sv)}; const r = (app.sidebar._allSessions || []).find((x) => x && x.backend === 'antigravity' && x.backendSessionId === ${JSON.stringify(bsid)} && x.status === 'stopped'); if (!v || !r) return null; r.afterError = { ...(r.afterError || {}), count: 2 }; r.waiting = { n: 1, code: 'stopped_again' }; v._refreshResumeNote(); const n = v._resumeBar.querySelector('.chat-resume-note'); const w = n.querySelector('.chat-resume-waiting'); return { head: n.firstChild ? n.firstChild.nodeValue : '', wait: w ? w.textContent : null }; })()`);
     check(`⑦ ${lang}: PLANT — the wake row, drawn by the page's own bar from the hub's facts: 「${AGAIN}」 and 「${WAIT}」`, !!planted && planted.head.startsWith(AGAIN) && planted.wait === WAIT, planted);
     await shotView(sv, `agy-stopped-again-${lang}.png`);
     // PLANT (said): the one start's line on a live conversation's composer — the hub's line shape handed to its own setResumedBy
