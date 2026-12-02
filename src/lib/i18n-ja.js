@@ -17988,4 +17988,11 @@ export default {
   "A conversation on another machine has no pool here.": "別のマシンの会話には、ここでのプールはありません。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
   "The pool could not be set — nothing was changed.": "プールを設定できませんでした——何も変更していません。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
   "{pool} — the account with the most room": "{pool} — 残りが最も多いアカウント",   // lane bl-accounts, B-4373 unit C: the New Session form's member-bound pool option (主开发 r7362)
+  "Started on {member}: {pct} % left for {group} (read {age} ago).": "{member} で開始しました：{group} の残りは {pct}%（{age}前に読み取り）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Started on {member}: {pct} % left (read {age} ago).": "{member} で開始しました：残りは {pct}%（{age}前に読み取り）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Started on {member}: no usage reading for it yet.": "{member} で開始しました：まだ使用量の読み取りがありません。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Started on {member}: judged by its tightest limit.": "{member} で開始しました：最も厳しい上限で判断しました。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Started on {member}: its limit has lifted since its last reading (not read since).": "{member} で開始しました：前回の読み取りの後に上限が解除されています（その後は未読み取り）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Every account of {pool} is at its limit for {group}. Started on {member}: its limit lifts first, at {time}.": "{pool} のすべてのアカウントが {group} の上限です。{member} で開始しました：その上限が最初に解除されます（{time}）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Every account of {pool} is at its limit. Started on {member}: its limit lifts first, at {time}.": "{pool} のすべてのアカウントが上限です。{member} で開始しました：その上限が最初に解除されます（{time}）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
 };

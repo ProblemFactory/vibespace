@@ -17989,4 +17989,11 @@ export default {
   "A conversation on another machine has no pool here.": "别的机器上的会话在这里没有池。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
   "The pool could not be set — nothing was changed.": "池设置不了——什么都没有改。",   // lane bl-accounts, B-4373 unit C: Session Properties › Billing › Pool (主开发 r7362)
   "{pool} — the account with the most room": "{pool} — 用量余量最多的账号",   // lane bl-accounts, B-4373 unit C: the New Session form's member-bound pool option (主开发 r7362)
+  "Started on {member}: {pct} % left for {group} (read {age} ago).": "从 {member} 开始：{group} 还剩 {pct}%（{age}前读取）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Started on {member}: {pct} % left (read {age} ago).": "从 {member} 开始：还剩 {pct}%（{age}前读取）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Started on {member}: no usage reading for it yet.": "从 {member} 开始：它还没有用量读数。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Started on {member}: judged by its tightest limit.": "从 {member} 开始：按它最紧的那个上限判断。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Started on {member}: its limit has lifted since its last reading (not read since).": "从 {member} 开始：它的上限在上次读取之后已解除（之后未再读取）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Every account of {pool} is at its limit for {group}. Started on {member}: its limit lifts first, at {time}.": "{pool} 的每个账号的 {group} 都已到上限。从 {member} 开始：它的上限最早解除，在 {time}。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Every account of {pool} is at its limit. Started on {member}: its limit lifts first, at {time}.": "{pool} 的每个账号都已到上限。从 {member} 开始：它的上限最早解除，在 {time}。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
 };

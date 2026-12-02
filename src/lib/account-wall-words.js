@@ -368,3 +368,27 @@ export function poolMarkRefusalWords(r, { t = id } = {}) {
     : c === 'remote_session' ? t('A conversation on another machine has no pool here.')
     : t('The pool could not be set — nothing was changed.');
 }
+
+/** B-4373 unit C (主开发 r7362): THE LINE AFTER A CREATE on a member-bound pool — which account was picked, on what reading and how old —
+ *  one sentence by the pick's basis (read / unread / tightest / lifted-unread / all-at-limit); the toast and Session Properties › Billing ›
+ *  This run say the same. `pick` = created.billing.pick (or the billing identity's); `member` / `pool` = names; `now` for the age. */
+export function boundPickWords(pick, { t = id, when = clockOf, member = '', pool = '', now = Date.now() } = {}) {
+  if (!pick || typeof pick !== 'object') return '';
+  const m = String(member || '').slice(0, 80), p = String(pool || '').slice(0, 80), group = pick.group ? String(pick.group).slice(0, 60) : '';
+  switch (pick.basis) {
+    case 'read': {
+      const pct = Math.max(0, Math.round(Number(pick.pct) || 0)), age = Number(pick.readAt) > 0 ? durationMark(Math.max(0, now - Number(pick.readAt))) : '';
+      return group ? t('Started on {member}: {pct} % left for {group} (read {age} ago).', { member: m, pct, group, age }) : t('Started on {member}: {pct} % left (read {age} ago).', { member: m, pct, age });
+    }
+    case 'unread': return t('Started on {member}: no usage reading for it yet.', { member: m });
+    case 'tightest': return t('Started on {member}: judged by its tightest limit.', { member: m });
+    case 'lifted-unread': return t('Started on {member}: its limit has lifted since its last reading (not read since).', { member: m });
+    case 'all-at-limit': {
+      const at = Number(pick.liftsAt) > 0 ? when(Number(pick.liftsAt) * (Number(pick.liftsAt) < 1e12 ? 1000 : 1)) : '';
+      return group ? t('Every account of {pool} is at its limit for {group}. Started on {member}: its limit lifts first, at {time}.', { pool: p, group, member: m, time: at })
+        : t('Every account of {pool} is at its limit. Started on {member}: its limit lifts first, at {time}.', { pool: p, member: m, time: at });
+    }
+    default: return '';
+  }
+}
+

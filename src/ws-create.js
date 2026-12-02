@@ -1327,6 +1327,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // B-4373 unit B: the pool mark's MIRROR (its one home: src/server/pool-marks.js) — a new start on a member-bound pool (written
             // to the home when the conversation's id is first known: src/server/stdout/acp-events.js), or the mark its resume read
             _poolMark: spawnAccount && spawnAccount.pool && spawnAccount.pool.id ? { pool: spawnAccount.pool.id } : (data._poolMarkOf ? { pool: data._poolMarkOf } : null),
+            _poolPick: spawnAccount && spawnAccount.pool && spawnAccount.pool.pick ? { basis: spawnAccount.pool.pick.basis, pct: spawnAccount.pool.pick.pct, readAt: spawnAccount.pool.pick.readAt, liftsAt: spawnAccount.pool.pick.liftsAt, group: spawnAccount.pool.pick.group || null } : null,   // B-4373 unit C (r7362): the line after the create, kept for Billing › This run
             _poolFallback: poolFallbackRec, // B-d578 F2 cure: the fallback move's record, in the create's FIRST meta write (poolFallback)
             _heldPoolMember: heldPoolMember, // the pool member this (non-hot) process bills for its life — src/server/usage-pool-engine.js heldPoolMemberFor
             _oatRoad: oatEnvRoad ? 'env' : (spawnAccount && !data.hostId ? 'file' : null), // src/server/usage-pool-engine.js tokenGenOf
@@ -2349,7 +2350,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // B-4373 unit B: a conversation of a member-bound pool names its pool beside the member (accountId above) — and a NEW start the
               // pick's basis, its room, the age of the reading it rests on and when a limit lifts (the line after the create says them)
               ...(session._poolMark ? { pool: { id: session._poolMark.pool, name: (() => { try { return accounts?.get?.(session._poolMark.pool)?.name || null; } catch { return null; } })() },
-                ...(spawnAccount && spawnAccount.pool && spawnAccount.pool.pick ? { pick: { basis: spawnAccount.pool.pick.basis, pct: spawnAccount.pool.pick.pct, readAt: spawnAccount.pool.pick.readAt, liftsAt: spawnAccount.pool.pick.liftsAt } } : {}) } : {}),
+                ...(spawnAccount && spawnAccount.pool && spawnAccount.pool.pick ? { pick: { basis: spawnAccount.pool.pick.basis, pct: spawnAccount.pool.pick.pct, readAt: spawnAccount.pool.pick.readAt, liftsAt: spawnAccount.pool.pick.liftsAt, group: spawnAccount.pool.pick.group || null } } : {}) } : {}),
               ...(() => { try { const pf = markProofStartBind?.(session, { startProofId: data._startProofId || null, sent: !!data.initialPrompt }); return pf ? { proof: pf } : {}; } catch { return {}; } })(),   // 主开发 r7397 (3): a new conversation placed as a reset mark's proof — said on the page
             },
             // The CREATOR never gets an 'attached' payload, so the live style /

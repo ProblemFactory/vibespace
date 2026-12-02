@@ -12,7 +12,7 @@ import { needLine, needDoorButton, settingsDoor } from './need-line.js'; // lane
 import { techFold } from './plain-words.js'; // lane ui-plain-words: the mechanics under ONE fold
 import { maskedNoteOf } from './foryou-links.js'; // lane mask-value-shape: a link a belt masked inside says so (THE note, one rule with For you)
 import { placementNote } from './pool-priority-model.js'; // 2026-09-28 (PURE)
-import { poolMarkRefusalWords } from './account-wall-words.js'; // B-4373 unit C: the Pool row's refusals (PURE)
+import { poolMarkRefusalWords, boundPickWords } from './account-wall-words.js'; // B-4373 unit C: the Pool row's refusals (PURE)
 import { registerOpenAction } from './window-types.js';
 import { metaChanged } from '../task-delta.js'; // PURE (lane task-group-fanout): did a tasks-updated delta move anything but a log
 import { ownedJobsView } from '../job-model.js'; // B-70f9 ② (PURE): the jobs this conversation owns, attention first
@@ -352,6 +352,8 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     // THE CONVERSATION'S POOL PIN (2026-09-28): said in words — the pin holds until the member
     // cannot serve, then the pool's own rules run until it can again
     if (a && a.source === 'pooled' && s.poolPin && s.poolPin.name) row(bilSec, t('Pool pin'), escHtml(t('Pinned to {name} (automatic otherwise)', { name: s.poolPin.name })));
+    // B-4373 unit C (主开发 r7362): the line after the create, drawn again under «This run» (desktop and phone — a phone has no hover)
+    if (a && a.source === 'login-account' && a.pool && a.pick) { const w = boundPickWords(a.pick, { t, member: a.name || '', pool: a.pool }); if (w) row(bilSec, '', escHtml(w)); }
     // B-4373 unit C (主开发 r7362): THE CONVERSATION's POOL — a member-bound pool's conversation (Antigravity) is put IN a pool that lists its
     // account, or OUT («Stay on this account»: never offered a move, never moved), by the mark's person-only route; its refusals in words
     {
