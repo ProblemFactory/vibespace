@@ -19,9 +19,9 @@
 //      actions carry "第 k 次会话" dividers;
 //   ⑦ the phone (390×844): the list above the picture, every target ≥ 44 px, nothing sideways;
 //   ⑧ the rect census in zh / ja / en (the chat cards, the replay window); ⑨ no sessions / the trace off.
-//   ③d / ⑥b B-2449 (the owner, 2026-12-02: «this picture cannot be enlarged»): a press on a step's picture opens it LARGE in the
-//      window's own viewer — the replay window (③d) and the step dialog «浏览器操作» from the Actions pane (⑥b): fit inside the
-//      window, the same frame, its click drawn; ← → step it with the window; Esc closes it by the float protocol (the window /
+//   ③d / ⑥b B-2449 (the owner, 2026-12-02: «this picture cannot be enlarged»; r7619): a press on a step's picture opens it as LARGE
+//      as the PAGE allows — from the replay window (③d) and the step dialog «浏览器操作» from the Actions pane (⑥b): over the whole
+//      page, never stretched past its own pixels, the same frame, its click drawn; ← → step it with the window; Esc closes it by the float protocol (the window /
 //      the dialog stays; a second Esc then closes the dialog); a second press on it closes it. RED CONTROL each: the picture with
 //      its press taken off (2.369.429) opens nothing. Pictures: 03d-zh-replay-large, 06c-zh-step-large, 08-en-replay-large.
 // Artifacts: PNG + JSON per leg under /tmp/vibespace-lanes/browser-dialog/shots/replay/run-<pid>-<time>/ (VIBESPACE_REPLAY_SHOTS
@@ -362,9 +362,10 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     ok(verdictOf(await p1.click(`.chat-msg.chat-browser-session[data-browser-session="${S2}"][data-phase="end"] .chat-browser-session-replay`)), '③ 回放 on the 6-action session\'s end card (a real mouse)');
     const RP = '.window .brp';
     const rs = () => p1.ev(`(() => { for (const [, w] of window.app.wm.windows) if (w.type === 'browser-replay' && w._browserReplay) return { ...w._browserReplay.state(), title: w.title, wins: [...window.app.wm.windows.values()].filter((x) => x.type === 'browser-replay').length }; return null; })()`);
-    // B-2449: the large picture of a window (`host`: the replay window's root, the step dialog) — open, which, its frame, its size
-    // against the small one's, inside the host, its click drawn, the focus in it
-    const LG = (host) => p1.ev(`(() => { const h = document.querySelector(${J(host)}); if (!h) return { host: false }; const small = h.querySelector('.brp-img, .browser-trace-dialog-pane:nth-child(2) .browser-trace-dialog-img'); const smallSrc = small ? small.getAttribute('src') : null; const smallEmpty = !!(small && small.closest('.browser-trace-dialog-box.empty')); const v = h.querySelector(':scope > .browser-trace-viewer'); if (!v) return { host: true, open: false, smallSrc, smallEmpty }; const img = v.querySelector('img'); const ib = img.getBoundingClientRect(), hb = h.getBoundingClientRect(), sb = small ? small.getBoundingClientRect() : null; return { host: true, open: true, which: v.dataset.which, src: img.getAttribute('src'), smallSrc, smallEmpty, w: Math.round(ib.width), h: Math.round(ib.height), smallW: sb ? Math.round(sb.width) : 0, inside: ib.width > 0 && ib.left >= hb.left - 1 && ib.top >= hb.top - 1 && ib.right <= hb.right + 1 && ib.bottom <= hb.bottom + 1, dot: !!v.querySelector('.browser-trace-overlay'), focused: v.contains(document.activeElement) }; })()`);
+    // B-2449 (r7619): the large picture over the PAGE (body > .browser-trace-viewer) for a window (`host`: the replay window's root, the
+    // step dialog — its small picture compared) — open, which, its frame, its drawn size against the small one's and the page's, its OWN
+    // pixels (never stretched past them: a frame smaller than the page drawn at its own size), inside the page, its click drawn, the focus
+    const LG = (host) => p1.ev(`(() => { const h = document.querySelector(${J(host)}); if (!h) return { host: false }; const small = h.querySelector('.brp-img, .browser-trace-dialog-pane:nth-child(2) .browser-trace-dialog-img'); const smallSrc = small ? small.getAttribute('src') : null; const smallEmpty = !!(small && small.closest('.browser-trace-dialog-box.empty')); const v = document.querySelector('body > .browser-trace-viewer'); if (!v) return { host: true, open: false, smallSrc, smallEmpty }; const img = v.querySelector('img'); const ib = img.getBoundingClientRect(), sb = small ? small.getBoundingClientRect() : null; const vw = innerWidth, vh = innerHeight, nw = img.naturalWidth, nh = img.naturalHeight, w = Math.round(ib.width), hh = Math.round(ib.height); const fits = nw <= vw - 16 && nh <= vh - 16; const pageFit = !!nw && (fits ? Math.abs(w - nw) <= 1 && Math.abs(hh - nh) <= 1 : (w >= vw - 18 || hh >= vh - 18) && w <= nw + 1); return { host: true, open: true, which: v.dataset.which, src: img.getAttribute('src'), smallSrc, smallEmpty, w, h: hh, nw, nh, vw, vh, ownPixels: fits, pageFit, smallW: sb ? Math.round(sb.width) : 0, inside: ib.width > 0 && ib.left >= -1 && ib.top >= -1 && ib.right <= vw + 1 && ib.bottom <= vh + 1, dot: !!v.querySelector('.browser-trace-overlay'), focused: v.contains(document.activeElement) }; })()`);
     const r0 = await until(async () => { const s = await rs(); return s && s.chosen === S2 && s.n === 6 ? s : null; }, 10000, 120);
     ok(gateOf(r0) && r0.sessions === 3 && r0.index === 0 && r0.which === 'after' && r0.empty === null, `③ the replay window opened on THAT session: 3 sessions listed, its 6 actions, the first action's after-frame (${J(r0)})`);
     ok(gateOf(r0) && verdictOf(/浏览回放 · 网店巡检/.test(String(r0.title || ''))), `③ its title: "${r0 && r0.title}"`);
@@ -418,12 +419,12 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     await p1.key('Home', 'Home', 36);
     ok(verdictOf(await p1.click(`${RP} .brp-pic`)), '③d a real press on the picture');
     const L0 = await until(async () => { const l = await LG(RP); return l && l.open && /tr-5e55a0020000\/frame\/after$/.test(l.src) ? l : null; }, 4000, 80);
-    ok(gateOf(L0) && L0.w > L0.smallW && gateOf(L0.inside) && gateOf(L0.dot) && verdictOf(L0.focused), `③d …opens it LARGE in this window (${L0 && L0.w} px wide against the small ${L0 && L0.smallW}), fit inside it, its click drawn, the focus in it`, L0);
+    ok(gateOf(L0) && L0.w > L0.smallW && gateOf(L0.pageFit) && gateOf(L0.inside) && gateOf(L0.dot) && verdictOf(L0.focused), `③d …opens it as large as the PAGE allows (${L0 && L0.w}×${L0 && L0.h} on a ${L0 && L0.vw}×${L0 && L0.vh} page against the small ${L0 && L0.smallW}; its own ${L0 && L0.nw}×${L0 && L0.nh}${L0 && L0.ownPixels ? ' — smaller than the page: drawn at its own pixels, never stretched' : ''}), its click drawn, the focus in it`, L0);
     ok(((await rs()) || {}).large === 'after', '③d the window\'s state says its large picture (after)');
     await p1.key('ArrowRight', 'ArrowRight', 39);
     const L1 = await until(async () => { const s = await rs(); const l = await LG(RP); return s && s.index === 1 && l && l.open && /0001\/frame\/after$/.test(l.src) ? l : null; }, 4000, 80);
     ok(gateOf(L1) && verdictOf(L1.src === L1.smallSrc), '③d → steps the large picture with the window (the next action\'s after-frame)', L1);
-    await p1.shot('03d-zh-replay-large', RP);
+    await p1.shot('03d-zh-replay-large');   // the whole page (r7619)
     await p1.key('Escape', 'Escape', 27);
     const E1 = await until(async () => { const l = await LG(RP); return l && l.host && !l.open ? l : null; }, 3000, 80);
     const sE = await rs();
@@ -431,7 +432,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     await p1.key('ArrowRight', 'ArrowRight', 39);
     ok(verdictOf(!!(await until(async () => { const s = await rs(); return s && s.index === 2 ? s : null; }, 3000, 80))), '③d …the focus came back to the window: → steps it again');
     ok(verdictOf(await p1.click(`${RP} .brp-pic`)) && gateOf(await until(async () => { const l = await LG(RP); return l && l.open ? l : null; }, 3000, 80)), '③d pressed again: large');
-    ok(verdictOf(await p1.click(`${RP} > .browser-trace-viewer`)) && gateOf(await until(async () => { const l = await LG(RP); return l && l.host && !l.open ? l : null; }, 3000, 80)), '③d a second press ON it closes it');
+    ok(verdictOf(await p1.click('body > .browser-trace-viewer')) && gateOf(await until(async () => { const l = await LG(RP); return l && l.host && !l.open ? l : null; }, 3000, 80)), '③d a second press ON it closes it');
     // RED CONTROL (2.369.429, the owner's report): the same press on the picture with its press taken off opens nothing
     const red3d = await p1.ev(`(() => { const p = document.querySelector('${RP} .brp-pic'); if (!p) return false; const dead = p.cloneNode(true); p.replaceWith(dead); window.__b2449 = { p, dead }; return true; })()`);
     await p1.click(`${RP} .brp-pic`);
@@ -533,13 +534,13 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     ok(gateOf(await dialogUp()), '⑥b …opens the step dialog with its two pictures');
     ok(verdictOf(await p1.click(`${DG} .browser-trace-dialog-pane:nth-child(2) .browser-trace-dialog-box.has-frame`)), '⑥b a real press on the 之后 picture');
     const D1 = await until(async () => { const l = await LG(DG); return l && l.open && l.which === 'after' ? l : null; }, 4000, 80);
-    ok(gateOf(D1) && D1.src === D1.smallSrc && D1.w > D1.smallW && gateOf(D1.inside) && verdictOf(D1.focused), `⑥b …opens it LARGE in the dialog (${D1 && D1.w} px wide against the small ${D1 && D1.smallW}), fit inside it, the same frame, the focus in it`, D1);
+    ok(gateOf(D1) && D1.src === D1.smallSrc && D1.w > D1.smallW && gateOf(D1.pageFit) && gateOf(D1.inside) && verdictOf(D1.focused), `⑥b …opens it as large as the PAGE allows, never the dialog's box (${D1 && D1.w}×${D1 && D1.h} on a ${D1 && D1.vw}×${D1 && D1.vh} page against the small ${D1 && D1.smallW}; its own ${D1 && D1.nw}×${D1 && D1.nh}${D1 && D1.ownPixels ? ' — drawn at its own pixels, never stretched' : ''}), the same frame, the focus in it`, D1);
     await p1.key('ArrowRight', 'ArrowRight', 39);
     const D2 = await until(async () => { const l = await LG(DG); return l && ((l.open && l.src !== D1.src && l.src === l.smallSrc) || (!l.open && l.smallEmpty && l.smallSrc !== D1.src)) ? l : null; }, 4000, 80);
     ok(gateOf(D2), '⑥b → steps the dialog AND its large picture (the next step\'s after-frame; closed only where that step has none)', D2);
-    await p1.shot('06c-zh-step-large', DG);
+    await p1.shot('06c-zh-step-large');   // the whole page (r7619)
     await p1.key('Escape', 'Escape', 27);
-    ok(gateOf(await until(async () => { const l = await LG(DG); return l && l.host && !l.open ? l : null; }, 3000, 80)), '⑥b Esc closes the large picture by the float protocol — the dialog stays');
+    ok(gateOf(await until(async () => { const l = await LG(DG); return l && l.host && !l.open ? l : null; }, 3000, 80)), '⑥b Esc closes the large picture by the float protocol — the dialog stays (given back)');
     await p1.key('Escape', 'Escape', 27);
     ok(verdictOf(!!(await until(async () => ((await LG(DG)).host === false ? true : null), 3000, 80))), '⑥b …and a second Esc closes the dialog (the focus came back into it)');
     // RED CONTROL (2.369.429, the owner's report): the same real press on a picture with no press of its own opens nothing
@@ -581,7 +582,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       await p1.shot(`08-${lang}-replay`, '.window:has(.brp)');
       if (lang === 'en') {   // B-2449: the large picture in English
         ok(verdictOf(await p1.click(`${RP} .brp-pic`)) && gateOf(await until(async () => { const l = await LG(RP); return l && l.open ? l : null; }, 4000, 80)), '⑧ en: the picture pressed — large in the window (B-2449)');
-        await p1.shot('08-en-replay-large', '.window:has(.brp)');
+        await p1.shot('08-en-replay-large');   // the whole page (r7619)
         await p1.key('Escape', 'Escape', 27);
       }
     }
@@ -598,6 +599,14 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     ok(pr.problems.length === 0, `⑦ every target ≥ 44 px, nothing past its list or the screen, nothing sideways (${pr.n} parts)`, pr.problems);
     ok(gateOf(await p1.tap('.brp-bar .brp-next')) && (verdictOf(await until(async () => { const s = await rs(); return s && s.index === 1; }, 3000, 80))), '⑦ a tap on 下一步 steps (a touch, not a click)');
     await p1.shot('07-zh-phone-replay');
+    // ⑦d B-2449 (r7619): on the phone the frame (its own 800 px) is BIGGER than the page — a tap shows it as large as the page allows
+    // (capped by the screen, the whole picture in view), never the window's box; Esc gives the window back
+    ok(gateOf(await p1.tap(`${RP} .brp-pic`)), '⑦d a tap on the picture (a touch)');
+    const L7 = await until(async () => { const l = await LG(RP); return l && l.open ? l : null; }, 4000, 80);
+    ok(gateOf(L7) && !L7.ownPixels && gateOf(L7.pageFit) && gateOf(L7.inside) && verdictOf(L7.dot), `⑦d …as large as the PAGE allows, capped by it (${L7 && L7.w}×${L7 && L7.h} on a ${L7 && L7.vw}×${L7 && L7.vh} screen; its own ${L7 && L7.nw}×${L7 && L7.nh}), the whole picture in view, its click drawn`, L7);
+    await p1.shot('07d-zh-phone-large');
+    await p1.key('Escape', 'Escape', 27);
+    ok(verdictOf(!!(await until(async () => { const l = await LG(RP); return l && l.host && !l.open ? l : null; }, 3000, 80))), '⑦d Esc gives the window back');
     // ⑦b (the naive-user verifier, 2026-09-28): the chosen session's row is IN VIEW of its list — the oldest one opened
     // from its card sat below the newest three, and the actions shown belonged to a row the user could not see
     const seenRow = () => p1.ev(`(() => { const l = document.querySelector('.brp-sessions'); const a = l && l.querySelector('.brp-session.active'); if (!a) return null; const lb = l.getBoundingClientRect(), ab = a.getBoundingClientRect(); return { s: a.dataset.session, inView: ab.top >= lb.top - 1 && ab.bottom <= lb.bottom + 1, scrolled: l.scrollTop, rows: l.querySelectorAll('.brp-session').length, overflows: l.scrollHeight > l.clientHeight + 1 }; })()`);

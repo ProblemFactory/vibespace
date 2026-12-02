@@ -187,15 +187,18 @@ export function drawOverlay(pane, img, entry, which) {
   if (img.complete && img.naturalWidth) place(); else img.addEventListener('load', place, { once: true });
 }
 /**
- * B-2449 (the owner, 2026-12-02: «this picture cannot be enlarged»): A STEP's PICTURE LARGE, IN THE WINDOW's OWN VIEWER.
- * `host` = the window's own box (the entry dialog, the replay window's root — positioned): the frame fit to it whole, its
- * click point drawn as on the small one (drawOverlay). A second press on it closes it, and so does Escape by the app's ONE
- * float protocol (data-popover: the floats go first, the dialog stays); the keys ← / → keep stepping (it takes the focus
- * inside the window, so they reach the window's own handler) and the caller shows the new step in it. The image is set by
- * its src property — never markup — at the frame's own address (no new route). Its removal by the protocol hands the focus
- * back to what held it. → { show(entry, which, url), close(), isOpen(), which() }
+ * B-2449 (the owner, 2026-12-02: «this picture cannot be enlarged»; 主开发 r7619: «as large as the PAGE allows»): A STEP's
+ * PICTURE LARGE, OVER THE WHOLE PAGE. `host` = the page (document.body): the frame as large as the page allows — fixed over
+ * it, capped by the viewport and NEVER stretched past its own pixels (max-width / max-height only: a frame smaller than the
+ * page is shown at its own size) —, its click point drawn as on the small one (drawOverlay). The app's own picture overlay
+ * (utils.js showImageOverlay) carries no click point and no keys, so this viewer stands beside it with the same reach. A
+ * second press on it closes it, and so does Escape by the app's ONE float protocol (data-popover: the floats go first, the
+ * dialog stays). It takes the focus; `onKey(key)` → true = handled: the window's own steps (← / →, the replay's Home / End /
+ * Space) are handed to the window that opened it, which shows the new step in it. The image is set by its src property —
+ * never markup — at the frame's own address (no new route). Its removal (either road) hands the focus back to the picture
+ * the person pressed. → { show(entry, which, url), close(), isOpen(), which() }
  */
-export function frameViewer(host) {
+export function frameViewer(host, { onKey = null } = {}) {
   let v = null, which = null, before = null, mo = null;
   const gone = () => {
     if (mo) { mo.disconnect(); mo = null; }
@@ -217,6 +220,7 @@ export function frameViewer(host) {
       const img = el('img', 'browser-trace-viewer-img'); img.alt = ''; img.draggable = false;
       box.appendChild(img); v.appendChild(box);
       v.addEventListener('click', (ev) => { ev.stopPropagation(); close(); });   // the second press
+      v.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' || typeof onKey !== 'function') return; if (onKey(ev.key)) { ev.preventDefault(); ev.stopPropagation(); } });   // the window's steps, handed back to it (Escape: the app's float protocol)
       host.appendChild(v);
       if (typeof MutationObserver === 'function') { mo = new MutationObserver(() => { if (v && !v.isConnected) gone(); }); mo.observe(host, { childList: true }); }
       try { v.focus({ preventScroll: true }); } catch { /* */ }
@@ -241,10 +245,12 @@ function pressable(node, open) {
 export function openTraceEntryDialog(app, entry, list = null) {
   const entries = Array.isArray(list) && list.length ? list : [entry];
   let index = Math.max(0, entries.findIndex((e) => e && e.id === entry.id));
-  const shell = createModalShell({ id: 'browser-trace-entry-dialog', key: entry && entry.id, title: t('Browser action'), dialogClass: 'browser-trace-dialog', minWidth: '520px', escapeToClose: true, kind: 'form' });
+  let viewer = null;   // B-2449: the large picture lives on the page — it goes with the dialog
+  const shell = createModalShell({ id: 'browser-trace-entry-dialog', key: entry && entry.id, title: t('Browser action'), dialogClass: 'browser-trace-dialog', minWidth: '520px', escapeToClose: true, kind: 'form', onClose: () => { if (viewer) viewer.close(); } });
   if (shell.raised) return null;   // raised: the same subject's form, as it was
   const { body, overlay, close } = shell;
-  const viewer = frameViewer(shell.dialog);   // B-2449: either picture, pressed, large in this dialog
+  // B-2449 (r7619): either picture, pressed, as large as the PAGE allows; ← / → still step this dialog (handed back by the viewer)
+  viewer = frameViewer(document.body, { onKey: (k) => (k === 'ArrowLeft' ? (show(index - 1), true) : k === 'ArrowRight' ? (show(index + 1), true) : false) });
   const head = el('div', 'browser-trace-dialog-head');
   const prev = el('button', 'file-tool-btn', '←'); prev.title = t('Previous action');
   const next = el('button', 'file-tool-btn', '→'); next.title = t('Next action');

@@ -121,9 +121,10 @@ export function openBrowserReplayWindow(app, opts = {}) {
   const pic = el('div', 'brp-pic');
   const img = el('img', 'brp-img'); img.alt = ''; img.draggable = false;
   pic.appendChild(img);
-  // B-2449 (the owner, 2026-12-02: «this picture cannot be enlarged»): the step's picture, pressed, large in THIS window's own
-  // viewer (browser-trace-view.js frameViewer: fit to the window, a second press or Escape closes it, ← / → still step)
-  const viewer = frameViewer(root);
+  // B-2449 (the owner, 2026-12-02: «this picture cannot be enlarged»; r7619): the step's picture, pressed, as large as the PAGE
+  // allows (browser-trace-view.js frameViewer over the page: a second press or Escape closes it; the window's own keys — ← / →,
+  // Home / End, Space — are handed back to this window, which shows the new step in it)
+  const viewer = frameViewer(document.body, { onKey: (k) => { const key = k === 'Spacebar' ? ' ' : k; if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', ' '].includes(key)) return false; applyKey(key); return true; } });
   pic.setAttribute('role', 'button'); pic.tabIndex = 0; pic.title = t('Show this picture large');
   const openLarge = () => { const e = st.steps[st.index]; if (e && pic.style.display !== 'none' && frameState(e, st.which) === 'frame') viewer.show(e, st.which, frameSrc(e, st.which)); };
   pic.addEventListener('click', (ev) => { ev.stopPropagation(); openLarge(); });
@@ -377,7 +378,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
   let ro = null;
   if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => applyNarrow()); ro.observe(root); }
   winInfo.onResize = applyNarrow;
-  winInfo.onClose = () => { st.closed = true; stop(); if (st.reloadTimer) clearTimeout(st.reloadTimer); try { app.ws?.offGlobal?.(onGlobal); } catch { /* optional */ } try { ro && ro.disconnect(); } catch { /* */ } };
+  winInfo.onClose = () => { st.closed = true; stop(); viewer.close(); if (st.reloadTimer) clearTimeout(st.reloadTimer); try { app.ws?.offGlobal?.(onGlobal); } catch { /* optional */ } try { ro && ro.disconnect(); } catch { /* */ } };
   winInfo._browserReplay = {
     target: () => st.tg, select, load, key: applyKey,
     state: () => ({ large: viewer.isOpen() ? viewer.which() : null, sessions: st.sessions.length, chosen: st.chosen, index: st.index, n: st.steps.length, entries: st.entries.length, ticks: actList.querySelectorAll('.brp-tick').length, showFits: showFitsPref(), total: st.entriesTotal, which: st.which, playing: st.playing, traceOn: st.traceOn, empty: empty.style.display === 'none' ? null : empty.dataset.kind || null, error: st.error, limit: st.limit }),
