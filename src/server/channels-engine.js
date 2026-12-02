@@ -135,6 +135,7 @@ const DiskFree = require('../disk-free.js');   // B-5ab4 step 3A: the by-itself 
 const WalkStep = require('../walk-step.js');   // B-5ab4 step 3A (主开发 r7394 / r7395): the earlier-messages walk's ONE writer, PURE
 const Budget = require('../channel-budget.js');   // lane gmail-quota-share: the per-account vendor budget is LEARNED from the vendor's refusals (AIMD, PURE)
 const AA = require('../attachment-auto.js');   // B-5ab4 part B unit 2 (lane bl-vault): a stored message's files fetched by themselves — PURE judgement
+const HP = require('./channels-history-pager.js');   // B-5ab4 unit 2's form (主开发 r7755 / r7774 / r7779): the keep pass's account-wide reader of stored history, one conversation's page a step
 const ChannelSettings = require('../channel-settings.js');   // B-df40 part 3: the vendor budget / pace rows SETTING_BOUNDS derives
 // R3 (2026-09-26, "lark图像不能预览吗？"): THE ONE ORDER an attachment request is
 // judged in — cache first, a remembered refusal, ours only, fetchable, enabled,
@@ -506,13 +507,15 @@ function create(deps = {}) {
     deliver = null,
     // The setting reader (`channels.pushCoalesceSeconds`, fence 12).
     serverSetting = () => undefined,
-    // B-5ab4 part B unit 2 (主开发 r6691): the fetch-by-itself's SEAMS while their readers are not in this base — each HOLDS by default
-    // (nothing is fetched by itself); the form wires the real ones (lane lg-providers' disk floor and background share, lane lg-rewind's
-    // backwards pager). A suite hands stand-ins.
+    // B-5ab4 part B unit 2 (主开发 r6691): the fetch-by-itself's SEAMS — `floorHold({need})`, `share(rec, e)`, `openHold()` and the keep
+    // pass's per-conversation reader `pageOf(adapterId, convId, {before, beforeId, limit})`. Each HOLDS by default (nothing is fetched by
+    // itself, the keep pass stays owed) unless `autoReal` (below) wires the real ones; a suite hands stand-ins.
     autoSeams = {},
     // THE FORM (B-5ab4 unit 2 on the walk's form): the channels' wiring (src/server/channels-wiring.js) asks the REAL readers — the walk's
     // disk reader as the floor and the open floor, the ONE background share, the walk's door; a suite's engine without it HOLDS (unit 2's base)
     autoReal = false,
+    // the keep pass's PAGE: the records a step reads and the records handed between two writes of its place (r7774 (c)); a suite shortens it
+    autoKeepPage = 200,
     // B-eca3: the collect window of a direct send's receipt (channel-policy COLLECT_WINDOW_MS) — a CONSTANT, never a setting
     // (no schema row ever named it); a suite shortens it here (null ⇒ the constant).
     collectWindowMs = null,
@@ -6501,7 +6504,14 @@ function create(deps = {}) {
   // THE SEAMS (r6691): until their readers are in this base each HOLDS — nothing is fetched by itself and the keep pass stays owed
   const seamFloor = typeof autoSeams.floorHold === 'function' ? autoSeams.floorHold : autoReal ? async ({ need = 0 } = {}) => autoFloorOf(await walkDiskRead(), need) : async () => ({ why: 'unread' });   // THE FORM: the walk's disk reader (lane lg-providers' src/disk-free.js) asked with the file's need: null | { why: 'unread' } | { why: 'low', free, floor[, need] }
   const seamShare = typeof autoSeams.share === 'function' ? autoSeams.share : autoReal ? (rec, e) => backgroundShareRefusal(rec, e) : () => ({ ok: false, code: 'background-share', error: 'the account\'s background share is not read in this build — nothing is fetched by itself', retryAfterSec: null });   // THE FORM (主开发 r7808 (1)): the ONE background share
-  const seamOlder = typeof autoSeams.olderPage === 'function' ? autoSeams.olderPage : null;   // lane lg-rewind's backwards pager (the keep pass's reader): { before } INCLUSIVE
+  // THE KEEP PASS's READER (the form; 主开发 r7755 / r7774 / r7779): the account-wide pager (src/server/channels-history-pager.js) over
+  // ONE conversation's page a step, read COLD (lane lg-rewind's door: no place patch, no count kept — a pass touches every conversation
+  // and warms nothing the poll holds); on with the channels' wiring (`autoReal`) or a suite's own reader; without either the pass stays owed
+  const keepPageOf = typeof autoSeams.pageOf === 'function' ? autoSeams.pageOf : async (a, c, o) => { const r = await store.readTailSettled(a, c, { ...o, cold: true }); return r && !r.stale && Array.isArray(r.records) ? { records: r.records } : { failed: true, error: 'ECHANGED' }; };
+  const keepPager = autoReal || typeof autoSeams.pageOf === 'function' ? HP.createHistoryPager({ index: store.index, pageOf: keepPageOf, page: autoKeepPage }) : null;
+  const keepLive = new Map();     // adapterId → the running pass's place AS IT STANDS (ahead of the record by at most a page; the touch hook lowers its ceiling)
+  const keepHanded = new Map();   // adapterId → the records handed since the place was last written
+  const keepFailSaid = new Set();
   const seamOpenHold = typeof autoSeams.openHold === 'function' ? autoSeams.openHold : autoReal ? async () => openFloorOf(await walkDiskRead()) : null;   // THE FORM: lane lg-providers' OPEN floor, read FRESH at each ask (a «not read» is never remembered: src/disk-free.js) — null | { why: 'unread' } | { why: 'low', free, floor }
   /** the floor's answer for a fetch by itself: the walk's hold over the read, and room above the floor for the file's NEED (its stated size,
    *  or what a low disk's cut received + 1) — the need is asked before the first byte, the bare floor every 64 MiB of the body after it */
@@ -6657,24 +6667,45 @@ function create(deps = {}) {
    *  runs, and after EVERY page asks the state again — the reducer moves only its own place; what was owed meanwhile stays owed and is
    *  taken next (owed means run: at the hub's start, an arrival, an overflow, the queue under half its bound). Never a timer. */
   let keepBusy = false;
-  function autoKeepKick() { if (keepBusy || !seamOlder || stopped) return; keepBusy = true; setImmediate(() => { autoKeep().catch((e0) => log.warn(`[channels] the keep pass stopped: ${e0 && e0.message}`)).finally(() => { keepBusy = false; }); }); }
+  function autoKeepKick() { if (keepBusy || !keepPager || stopped) return; keepBusy = true; setImmediate(() => { autoKeep().catch((e0) => log.warn(`[channels] the keep pass stopped: ${e0 && e0.message}`)).finally(() => { keepBusy = false; }); }); }
   async function autoKeep() {
     for (const rec of adapterRecords().adapters) {
       for (;;) {
         if (stopped || autoQOf(rec.id).length >= autoQMax / 2) break;   // behind live work: the queue's shadow asks again under half (a pass never hands into a full queue)
         let st = AA.keepRead(rec.autoKeep);
-        if (!st || !st.pass) st = keepEvent(rec, { t: 'take' });
+        if (!st || !st.pass) { st = keepEvent(rec, { t: 'take', place: HP.startPlace(now()) }); if (st && st.pass && st.pass.place) { keepLive.set(rec.id, st.pass.place); keepHanded.set(rec.id, 0); keepPager.forget(rec.id); } }
         if (!st || !st.pass) break;
-        const before = st.pass.from;
-        const pg = await seamOlder(rec.id, { before, limit: 200 });
-        const recs = pg && Array.isArray(pg.records) ? pg.records : [];
-        const byConv = new Map();
-        for (const g of recs) { if (!byConv.has(g.convId)) byConv.set(g.convId, []); byConv.get(g.convId).push(g.record); }
-        for (const [convId, rs] of byConv) attachmentsAuto(rec.id, convId, rs, { by: 'keep' });
-        keepEvent(rec, { t: 'page', before, olderThan: pg ? pg.olderThan : null, done: !!(pg && pg.done) || !recs.length });
+        // the place as it stands: this pass's live one (ahead of the record by at most a page), else the record's (a place this pager
+        // cannot read starts the pass's span over, in memory: nothing is lost by a start)
+        const kept = HP.placeRead(st.pass.place), live = keepLive.get(rec.id);
+        const place = kept && live && live.start === kept.start ? HP.nextPlace(kept, live) : kept || HP.startPlace(now());
+        keepLive.set(rec.id, place);
+        const r = await keepPager.step(rec.id, { from: st.pass.from, to: st.pass.to }, place);
+        if (stopped) break;
+        const lowered = keepLive.get(rec.id);   // a touch during the step lowered its ceiling
+        const next = HP.nextPlace(lowered && lowered.start === place.start ? lowered : place, r.place);
+        keepLive.set(rec.id, next);
+        if (r.failed) { if (!keepFailSaid.has(rec.id)) { keepFailSaid.add(rec.id); log.warn(`[channels] ${rec.id}: the keep pass could not read a page (${r.failed}) — its place stands; it goes on at its next kick`); } break; }
+        keepFailSaid.delete(rec.id);
+        if (r.records.length) { attachmentsAuto(rec.id, r.convId, r.records, { by: 'keep' }); keepHanded.set(rec.id, (keepHanded.get(rec.id) || 0) + r.records.length); }
+        if (r.done || (keepHanded.get(rec.id) || 0) >= autoKeepPage) {   // r7774 (c): the place written once a page of records handed, and at the end
+          keepHanded.set(rec.id, 0);
+          keepEvent(rec, { t: 'page', place: next, done: !!r.done });
+          if (r.done) { keepLive.delete(rec.id); keepHanded.delete(rec.id); keepPager.forget(rec.id); }
+        }
       }
     }
   }
+  // r7774: THE TOUCH HOOK — a row of an account whose pass runs that rose past the place lowers the pass's ceiling IN MEMORY (written
+  // with the next page). Constant work on the loop: a lookup, compares, one place replaced — never a scan, never a write it waits for
+  if (keepPager) store.index.onTouch((k) => {
+    if (!keepLive.size) return;
+    if (k === null || k === undefined) { for (const [id, p] of keepLive) keepLive.set(id, keepPager.moved(id, p, null)); return; }
+    const en = store.index.rows()[k];
+    if (!en) return;
+    const id = String(en.adapterId), p = keepLive.get(id);
+    if (p) keepLive.set(id, keepPager.moved(id, p, k));
+  });
   /** What the account card says (en / zh / ja on the client): paused (the floor's two numbers), waiting (the vendor's «slow down»). */
   // the account's KEPT TALLY (r6592's card line «Attachments kept: N files · X GB»): unit 1's files.tallyOf — walked ONCE off the loop at
   // its first ask, then kept current by unit 1's own landings, moves and removals. It is ASKED ONLY where this engine changes kept files
@@ -11674,7 +11705,7 @@ function create(deps = {}) {
     if (timer.unref) timer.unref();
     // B-5ab4 unit 2 (r7197 MUST 2): OWED MEANS RUN — at the hub's start every account's owed keep pass (a pass cut by the restart, the
     // queue's shadow the restart lost, a retry owed) is started, behind live work; nothing here waits
-    for (const rec of adapterRecords().adapters) if (rec && rec.autoKeep != null) { const ks = keepEvent(rec, { t: 'start' }); if (ks && ks.pass) autoKeepKick(); }
+    for (const rec of adapterRecords().adapters) if (rec && rec.autoKeep != null) { const k0 = AA.keepRead(rec.autoKeep), p0 = k0 && k0.pass ? HP.placeRead(k0.pass.place) : null; const ks = keepEvent(rec, { t: 'start', place: p0 ? HP.restartPlace(p0) : null }); if (ks && ks.pass) { if (ks.pass.place) keepLive.set(rec.id, ks.pass.place); autoKeepKick(); } }   // r7779: THE RESTART RULE — a running pass's ceiling to MAIN's place
     // lane lg-group-parents (B-526c): an Access-dialog act the stop cut short (on disk in the grants rows, its index copy still in the pace) is completed FIRST — queued on the index before anything this boot reads a grain through it; a boot that owes any part sweeps after it (every other boot sweeps in this turn, as before)
     const owedAtBoot = grainActsOwedNow(), completing = completeGrainActs(owedAtBoot).catch((err) => log.warn(`[channels] boot: the grain completion failed: ${(err && err.message) || err}`));
     track(completing);

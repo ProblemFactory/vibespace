@@ -87,32 +87,37 @@ console.log('④b THE KEEP\'s ONE WRITER (主开发 r7334 / r7336): the PURE red
 {
   // r7336 (1): a state of another version — or a broken one — is NO RECORD: the whole history owed once
   ok(A.keepRead({ owed: true, from: null, done: false }) === null && A.keepRead({ v: 1 }) === null && A.keepRead(null) === null
-    && A.keepRead({ v: 2, pass: null, owed: null, queued: null, retry: null, round: -1 }) === null && A.keepRead({ v: 2, pass: { from: 'x' }, owed: null, queued: null, retry: null, round: 0 }) === null,
+    && A.keepRead({ v: 3, pass: null, owed: null, queued: null, retry: null, round: -1 }) === null && A.keepRead({ v: 3, pass: { from: 'x' }, owed: null, queued: null, retry: null, round: 0 }) === null
+    && A.keepRead({ v: 3, pass: { from: null, place: [1] }, owed: null, queued: null, retry: null, round: 0 }) === null && A.keepRead({ v: 2, pass: null, owed: null, queued: null, retry: null, round: 0 }) === null,
     'r7336 (1): a state of another version (or of a broken shape) reads as NO RECORD — never a guess at its fields');
   const first = A.keepStep(A.keepRead({ owed: true, from: 5 }), { t: 'raise', mb: 200 });
-  ok(first.state.v === 2 && first.state.owed && first.state.owed.from === null && first.state.owed.to === undefined && first.state.by === 'update' && first.asks.take === true,
+  ok(first.state.v === 3 && first.state.owed && first.state.owed.from === null && first.state.owed.to === undefined && first.state.by === 'update' && first.asks.take === true,
     '…and NO RECORD owes the WHOLE history once, its pass asked at once (owed means run)', first.state);
-  // N1: a span owed WHILE a pass runs is never touched by that pass's pages
-  let s = A.keepStep(first.state, { t: 'take' }).state;
-  s = A.keepStep(s, { t: 'page', before: null, olderThan: 400, done: false }).state;
+  // N1: a span owed WHILE a pass runs is never touched by that pass's pages (the form: a page carries the pager's PLACE, opaque here —
+  // `start` names its pass, `c` stands for where it stands)
+  const P = (start, c) => ({ start, c });
+  let s = A.keepStep(first.state, { t: 'take', place: P(1, null) }).state;
+  s = A.keepStep(s, { t: 'page', place: P(1, 400), done: false }).state;
   s = A.keepStep(s, { t: 'overflow', from: 900, to: 800 }).state;
   s = A.keepStep(s, { t: 'fail', at: 700 }).state;
-  s = A.keepStep(s, { t: 'page', before: 400, olderThan: 100, done: false }).state;
-  s = A.keepStep(s, { t: 'page', before: 100, olderThan: null, done: true }).state;
-  const tk = A.keepStep(s, { t: 'take' });
-  ok(s.pass === null && s.owed.from === 900 && s.owed.to === 800 && s.retry.from === 700 && tk.state.pass.from === 900 && tk.state.pass.to === 800 && tk.state.owed === null,
+  s = A.keepStep(s, { t: 'page', place: P(1, 100), done: false }).state;
+  s = A.keepStep(s, { t: 'page', place: P(1, 50), done: true }).state;
+  const tk = A.keepStep(s, { t: 'take', place: P(2, null) });
+  ok(s.pass === null && s.owed.from === 900 && s.owed.to === 800 && s.retry.from === 700 && tk.state.pass.from === 900 && tk.state.pass.to === 800 && tk.state.pass.place.start === 2 && tk.state.owed === null,
     'r7334 N1: the overflow owed WHILE a pass ran stays owed through its pages and its end — the next TAKE takes it; the retry waits apart', s);
-  const stale = A.keepStep({ ...tk.state }, { t: 'page', before: 12345, olderThan: 1, done: false }).state;
+  const stale = A.keepStep({ ...tk.state }, { t: 'page', place: P(1, 7), done: false }).state;
   ok(JSON.stringify(stale) === JSON.stringify(tk.state), 'a page of a pass that is no longer the running one moves NOTHING (its place is asked again after every wait)');
   // N2: the retry folds ONLY at an arrival
   const ar = A.keepStep(tk.state, { t: 'arrival' }).state;
   ok(tk.state.retry.from === 700 && ar.retry === null && ar.owed.from === 700 && ar.round === tk.state.round + 1, 'r7334 N2: the retry folds into what is owed ONLY at a fresh ARRIVAL (its round raised); no other event folds it', ar);
   // the stuck page ENDS the pass, said once
-  const st0 = A.keepStep(A.keepStep(first.state, { t: 'take' }).state, { t: 'page', before: null, olderThan: 50, done: false }).state;
-  const stk = A.keepStep(st0, { t: 'page', before: 50, olderThan: 50, done: false });
-  ok(stk.state.pass === null && stk.state.ended === 'pager-stuck' && stk.said === 'stuck', 'a page that neither moved the place nor said done ENDS the pass, said once', stk);
-  const RS = MUT.load('src/attachment-auto.js', anchored(SRC, "      if (!Number.isFinite(older) || (s.pass.from !== null && !(older < s.pass.from))) { s.pass = null; s.ended = 'pager-stuck'; said = 'stuck'; break; }   // neither moved nor done: ENDS, said once\n", '', 'no end at a stuck page'), 'stuck');
-  ok(RS.keepStep(st0, { t: 'page', before: 50, olderThan: 50, done: false }).state.pass !== null, 'RED: a reducer that does not judge the pager\'s place keeps the pass on the same page for ever');
+  const st0 = A.keepStep(A.keepStep(first.state, { t: 'take', place: P(3, null) }).state, { t: 'page', place: P(3, 50), done: false }).state;
+  const stk = A.keepStep(st0, { t: 'page', place: { ...P(3, 50), ceil: { at: 1, key: 'k' } }, done: false });
+  ok(stk.state.pass === null && stk.state.ended === 'pager-stuck' && stk.said === 'stuck', 'a page that neither moved the place nor said done ENDS the pass, said once (a lowered ceiling alone is no move)', stk);
+  const sr = A.keepStep(st0, { t: 'start', place: P(3, 42) }).state;
+  ok(sr.pass && sr.pass.place.c === 42 && sr.pass.from === st0.pass.from, 'the hub\'s START: the running pass takes the place the engine\'s restart rule gave it (r7779), its span unchanged', sr.pass);
+  const RS = MUT.load('src/attachment-auto.js', anchored(SRC, "      if (!placeMoved(s.pass.place, e.place)) { s.pass = null; s.ended = 'pager-stuck'; said = 'stuck'; break; }   // neither moved nor done: ENDS, said once\n", '', 'the stuck page kept'), 'stuck-kept');
+  ok(RS.keepStep(st0, { t: 'page', place: P(3, 50), done: false }).state.pass !== null, 'RED: a reducer that does not judge the pager\'s place keeps the pass on the same page for ever');
   // THE FINDS of r7334: failures counted (3), a low disk's cut (one more try), each lifted by a raise, the round judged
   const f1 = A.failFind(null, 4, 200 * MB, 1), f3 = A.failFind(A.failFind(f1.over, 5, 200 * MB, 2).over, 6, 200 * MB, 3);
   ok(f1.over.n === 1 && !f1.over.stopped && f3.over.n === 3 && f3.over.stopped && A.FAIL_MAX === 3, 'r7334 N2: a failure by itself is COUNTED on the file\'s record — at the THIRD it is a find (stopped)');
@@ -161,7 +166,7 @@ console.log('④b THE KEEP\'s ONE WRITER (主开发 r7334 / r7336): the PURE red
   const lawOf = (M2) => {
     let m = null;
     const file = () => ({ rec: {}, failArr: -1, failRaise: -1, stopRaise: -1 });
-    const ev = (e) => { const r = M2.keepStep(m.keep, e); m.keep = r.state; if (r.asks.take) m.keep = M2.keepStep(m.keep, { t: 'take' }).state; };   // the engine starts an owed pass at once
+    const ev = (e) => { const r = M2.keepStep(m.keep, e); m.keep = r.state; if (r.asks.take) m.keep = M2.keepStep(m.keep, { t: 'take', place: { start: ++m.takes, c: null } }).state; };   // the engine starts an owed pass at once
     const holds = () => [m.q.map(it), m.aside.map(it), m.fly != null ? it(m.fly) : null];
     const shadow = () => { const [q, a, f] = holds(); ev({ t: 'shadow', span: M2.shadowOf(q, a, f) }); };   // the engine's autoShadow
     const enq = (ts) => { const qi = m.q.map(it), r = M2.enqueueInto(qi, ts.map(it), 3); m.q = qi.map((x) => x.msgAt); if (r.dropped) ev({ t: 'overflow', from: r.owedFrom, to: r.owedTo }); shadow(); };
@@ -187,29 +192,31 @@ console.log('④b THE KEEP\'s ONE WRITER (主开发 r7334 / r7336): the PURE red
       m.fly = null; shadow();   // its END folded: the shadow written once
     };
     const acts = {
-      page: () => {
-        const p = m.keep.pass; if (!p) return;
-        const before = p.from, avail = m.stored.filter((t) => before === null || t <= before).sort((a, b) => b - a), pg = avail.slice(0, 2);
+      page: () => {   // the pager's page: the records of the pass's span strictly before the one read last (its place's `c`), pages of 2
+        const p = m.keep.pass; if (!p || !p.place) return;
+        const c = p.place.c, from = c !== null ? c - 1 : p.from;
+        const avail = m.stored.filter((t) => (from === null || t <= from) && (p.to === undefined || t >= p.to)).sort((a, b) => b - a), pg = avail.slice(0, 2);
         if (pg.length) enq(pg);
-        ev({ t: 'page', before, olderThan: pg.length ? pg[pg.length - 1] - 1 : null, done: pg.length >= avail.length });
+        ev({ t: 'page', place: { start: p.place.start, c: pg.length ? pg[pg.length - 1] : c }, done: pg.length >= avail.length });
       },
       pick, ok: () => end('ok'), fail: () => end('fail'), disk: () => end('disk'),
       arrival: () => { if (m.next > 7) return; const t = m.next++; m.stored.push(t); m.f[t] = file(); ev({ t: 'raise', mb: m.mb }); m.arrivals++; ev({ t: 'arrival' }); enq([t]); },   // the engine's autoStarts(fresh) then its door
       sync: () => ev({ t: 'raise', mb: m.mb }),   // a history page of the timed sync with no fresh record: the engine's autoStarts, no fold, nothing handed
       start: () => { m.q = []; m.aside = []; m.fly = null; ev({ t: 'start' }); },   // the restart lost the queue, the aside AND the fetch in flight
       raise: () => { m.mb += 100; m.raises++; ev({ t: 'raise', mb: m.mb }); },   // the REAL verdict lifts a find found under a smaller size
-      take: () => ev({ t: 'take' }),
+      take: () => ev({ t: 'take', place: { start: ++m.takes, c: null } }),
     };
     const cov = (sp, t) => !!sp && (sp.from === null || t <= sp.from) && (sp.to === undefined || t >= sp.to);
+    const covP = (p, t) => cov(p, t) && (!p.place || p.place.c === null || t < p.place.c);   // the pass: its span, less what it has read
     const check = (k) => {
       const [q, a, f] = holds(), want = JSON.stringify(M2.spanOfItems(q, a, f ? [f] : []) ?? null), got = JSON.stringify(m.keep.queued ?? null);
       if (want !== got) return `(Q) after ${k}: the shadow ${got} is not the span of what the queue, the aside and the flight hold ${want}`;
-      for (const t of m.stored) { const x = m.f[t]; if (x.rec.kept || (x.rec.over && x.rec.over.stopped) || m.q.includes(t) || m.aside.includes(t) || m.fly === t || cov(m.keep.pass, t) || cov(m.keep.owed, t) || cov(m.keep.retry, t)) continue; return `(L1) after ${k}: file ${t} is in nothing`; }
+      for (const t of m.stored) { const x = m.f[t]; if (x.rec.kept || (x.rec.over && x.rec.over.stopped) || m.q.includes(t) || m.aside.includes(t) || m.fly === t || covP(m.keep.pass, t) || cov(m.keep.owed, t) || cov(m.keep.retry, t)) continue; return `(L1) after ${k}: file ${t} is in nothing`; }
       return m.bad;
     };
     const copy = (x) => { const f = {}; for (const t of Object.keys(x.f)) f[t] = { ...x.f[t] }; return { ...x, stored: x.stored.slice(), q: x.q.slice(), aside: x.aside.slice(), f }; };
     return (n) => {
-      m = { keep: null, stored: [1, 2, 3, 4, 5], next: 6, q: [], aside: [], fly: null, f: {}, arrivals: 0, raises: 0, mb: 200, bad: null };
+      m = { keep: null, stored: [1, 2, 3, 4, 5], next: 6, q: [], aside: [], fly: null, f: {}, arrivals: 0, raises: 0, mb: 200, bad: null, takes: 0 };
       for (const t of m.stored) m.f[t] = file();
       ev({ t: 'raise', mb: 200 });
       let leaves = 0;
@@ -231,7 +238,7 @@ console.log('④b THE KEEP\'s ONE WRITER (主开发 r7334 / r7336): the PURE red
   const exhaust = (M2) => lawOf(M2)(5);
   const t0 = Date.now(), own = exhaust(A);
   ok(own.bad === null && own.n === 100000, `r7336 / r7437: EVERY sequence of five of the ten actions (${own.n}) keeps the laws — the shadow holds the queue, the aside and the flight; no file is in nothing; the real verdict puts nothing in flight at its bound or within its round (${Date.now() - t0} ms)`, own);
-  const RO = MUT.load('src/attachment-auto.js', anchored(SRC, "      s.pass = s.pass.to === undefined ? { from: older } : { from: older, to: s.pass.to };\n", "      s.pass = s.pass.to === undefined ? { from: older } : { from: older, to: s.pass.to }; s.owed = null;\n", 'the page overwrites what was owed'), 'overwrite');
+  const RO = MUT.load('src/attachment-auto.js', anchored(SRC, "      s.pass = { ...s.pass, place: e.place };\n", "      s.pass = { ...s.pass, place: e.place }; s.owed = null;\n", 'the overwrite'), 'overwrite');
   const red = exhaust(RO);
   ok(red.bad !== null && /\(L1\)/.test(red.bad), 'RED (r7334\'s overwrite: a pass\'s page clears what was owed while it ran): the search finds a file in nothing', red.bad);
   const RF = MUT.load('src/attachment-auto.js', anchored(SRC, "const shadowOf = (queue, aside, inflight = null) => spanOfItems(queue || [], aside || [], inflight ? [inflight] : []);\n", "const shadowOf = (queue, aside, inflight = null) => spanOfItems(queue || [], aside || []);\n", 'the shadow without the flight'), 'no-flight');
@@ -312,18 +319,18 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     },
   });
   const MB = 1024 * 1024;
-  /** THE PAGER's stand-in (lane lg-rewind's seam): the stored records of the room, newest first, `before` INCLUSIVE (null = the newest);
-   *  `olderThan` = one under the page's oldest; `stuck` answers the same place for ever (a page that neither moves nor says done) */
-  const pagerOf = (W, eng, { stuck = false, limit0 = 2, holdAt = 0, hold = null } = {}) => async (id, { before = null, limit = 200 } = {}) => {
+  /** THE KEEP PASS's READER's stand-in (the form: the account-wide pager reads ONE conversation's page a step through it; lane lg-rewind's
+   *  cold door in the product): the stored log of a conversation, the `limit` newest strictly before the boundary (before, beforeId),
+   *  oldest first — read from the store's own sync reader, a page yielding the loop as I/O does; `hold` holds the `holdAt`-th page */
+  const pagerOf = (W, eng, { holdAt = 0, hold = null } = {}) => async (a, c, { before = null, beforeId = null, limit = 200 } = {}) => {
     W.pages++;
     if (hold && W.pages === holdAt) await hold;   // a page held until the leg releases it (r7334 N1: what is owed meanwhile)
-    await new Promise((r) => setImmediate(r));   // a page is I/O: it yields the loop (a stand-in that answered in the same tick starved every timer — the stuck red's loop ran out of memory)
-    const all = eng().store.readTail(id, 'room', { limit: 5000 }).filter((r) => r && (before === null || Number(r.at) <= Number(before))).sort((x, y) => y.at - x.at);
-    const page = all.slice(0, Math.min(limit, limit0));
-    if (stuck) return { records: page.map((record) => ({ convId: 'room', record })), olderThan: before === null ? (page.length ? page[0].at : null) : before, done: false };
-    return { records: page.map((record) => ({ convId: 'room', record })), olderThan: page.length ? page[page.length - 1].at - 1 : null, done: page.length >= all.length };
+    await new Promise((r) => setImmediate(r));   // a page is I/O: it yields the loop
+    const all = eng().store.readTail(a, c, { limit: 5000 });
+    const ob = (r) => before === null || Number(r.at) < Number(before) || (Number(r.at) === Number(before) && beforeId !== null && String(r.vendorId || '') < String(beforeId));
+    return { records: all.filter(ob).slice(-limit) };
   };
-  async function rig(name, files, { mb = 200, seams = {}, E0 = ENG, streamed = false, reuse = false, autoKeep = undefined, pass = true, start = false, pager = null, onWorld = null, clock = null, warns = null, real = false, disk = null, budget = null, ss = null } = {}) {
+  async function rig(name, files, { mb = 200, seams = {}, E0 = ENG, streamed = false, reuse = false, autoKeep = undefined, pass = true, start = false, pager = null, onWorld = null, clock = null, warns = null, real = false, disk = null, budget = null, ss = null, realDisk = false } = {}) {
     const W = worldOf(files), registry = CH.createChannelRegistry();
     if (budget) W.budget = budget;   // the form's share leg: a small minute (no pace is declared by the stand-in: nothing waits on a per-second bucket)
     if (typeof onWorld === 'function') onWorld(W);   // a leg's stand-ins that watch the vendor's calls
@@ -335,9 +342,9 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     if (autoKeep !== undefined) { const j = JSON.parse(fs.readFileSync(adaptersFile, 'utf8')); j.adapters[0].autoKeep = autoKeep; fs.writeFileSync(adaptersFile, JSON.stringify(j)); }
     const bc = [];   // what the engine pushed to the clients
     let eng = null;
-    const sm = pager ? { ...seams, olderPage: pagerOf(W, () => eng, pager) } : seams;
+    const sm = pager ? { ...seams, pageOf: pagerOf(W, () => eng, pager) } : seams;
     const logOf = warns ? { ...quiet, warn: (x) => warns.push(String(x)) } : quiet;
-    eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now() + (clock ? clock.skew : 0), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? mb : ss && k in ss ? ss[k] : undefined), liveSessions: () => [], log: logOf, autoSeams: sm, autoReal: real, diskRead: () => (typeof disk === 'function' ? disk() : disk) });   // the form: `real` = the channels' wiring's readers; the disk read is the leg's
+    eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now() + (clock ? clock.skew : 0), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? (typeof mb === 'function' ? mb() : mb) : ss && k in ss ? ss[k] : undefined), liveSessions: () => [], log: logOf, autoSeams: sm, autoKeepPage: pager ? (pager.limit0 || 2) : undefined, autoReal: real, ...(realDisk ? {} : { diskRead: () => (typeof disk === 'function' ? disk() : disk) }) });   // the form: `real` = the channels' wiring's readers; the disk read is the leg's
     if (pass) await eng.pass('pics', { force: true });
     if (start) eng.start();
     const keepOf = () => (JSON.parse(fs.readFileSync(adaptersFile, 'utf8')).adapters.find((x) => x.id === 'pics') || {}).autoKeep;
@@ -396,11 +403,11 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
  'the DOOR answers at once — a count, never a promise, given back before its worker asks the floor (a floor read that never answers stops nothing of the door)', { a, before, during });
   }
   {
-    const R = await rig('keep', files, { seams: { ...OPEN, olderPage: async () => ({ records: [], done: true }) } });
+    const R = await rig('keep', files, { seams: OPEN, pager: {} });   // the form: the keep pass reads through the account-wide pager (the suite's per-conversation reader)
     const rec = () => JSON.parse(fs.readFileSync(path.join(R.dataDir, 'channels', 'adapters.json'), 'utf8')).adapters.find((x) => x.id === 'pics');
-    await settle(() => { const k = rec() && rec().autoKeep; return !!(k && k.v === 2 && k.pass === null && k.owed === null); });
+    await settle(() => { const k = rec() && rec().autoKeep; return !!(k && k.v === 3 && k.pass === null && k.owed === null); });
     const k1 = rec().autoKeep;
-    ok(k1 && k1.v === 2 && k1.by === 'update' && k1.pass === null && k1.owed === null && k1.mb === 200, 'F2: the update\'s ONE start — the keep pass ran once for the account, recorded on its record (it never starts again by itself)', k1);
+    ok(k1 && k1.v === 3 && k1.by === 'update' && k1.pass === null && k1.owed === null && k1.mb === 200, 'F2: the update\'s ONE start — the keep pass ran once for the account, recorded on its record (it never starts again by itself)', k1);
   }
   // ── r7197 / r7334 / r7336: THE MUSTS ON THE REAL ENGINE, each with a copy of it (or of its reducer) as its RED ──
   const ENGSRC = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
@@ -418,7 +425,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const stop = (R) => { try { R.eng.stop(); } catch { /* stopped */ } };
   const SPEC0 = { account: 'pics', kind: 'pics', conv: 'room', msg: 'm0', msgAt: Date.UTC(2026, 10, 30, 12, 0, 0), att: 'f0' };
   const specOf = (i) => ({ ...SPEC0, msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` });
-  const DONE = { v: 2, pass: null, owed: null, queued: null, retry: null, round: 0, mb: 200, by: 'update' };   // an account whose update pass ran already
+  const DONE = { v: 3, pass: null, owed: null, queued: null, retry: null, round: 0, mb: 200, by: 'update' };   // an account whose update pass ran already
   const keepNow = (R) => R.eng.autoView('pics').keep;   // the keep state as the engine holds it NOW (the file is written after)
   const OPENW = { ...OPEN, openHold: async () => null };   // the open floor WIRED (the form's): a person's open unbounded, stopped only by it
   const CC0 = require(path.join(REPO, 'src/channel-caps.js'));
@@ -493,7 +500,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   };
   const b1 = await restart(ENG, 'own');
   ok(b1.started === 1 && JSON.stringify(b1.calls) === '["f0","f1"]' && b1.pages >= 1 && b1.keep && b1.keep.pass === null && b1.keep.owed === null, 'r7197 MUST 2 / r7334: a queue the restart LOST is run at the hub\'s START — its shadow folds into what is owed, the pass hands both messages again, both fetched', b1);
-  const b2 = await restart(copyOf([["    for (const rec of adapterRecords().adapters) if (rec && rec.autoKeep != null) { const ks = keepEvent(rec, { t: 'start' }); if (ks && ks.pass) autoKeepKick(); }\n", '']], 'no run at the start'), 'red');
+  const b2 = await restart(copyOf([["    for (const rec of adapterRecords().adapters) if (rec && rec.autoKeep != null) { const k0 = AA.keepRead(rec.autoKeep), p0 = k0 && k0.pass ? HP.placeRead(k0.pass.place) : null; const ks = keepEvent(rec, { t: 'start', place: p0 ? HP.restartPlace(p0) : null }); if (ks && ks.pass) { if (ks.pass.place) keepLive.set(rec.id, ks.pass.place); autoKeepKick(); } }   // r7779: THE RESTART RULE — a running pass's ceiling to MAIN's place\n", '']], 'no run at the start'), 'red');
   ok(b2.started === 1 && b2.calls.length === 0 && b2.pages === 0, 'RED: a start that sends no event — the two files the restart took out of the queue are never fetched', b2);
   // MUST 2 (b) — THE OVERFLOW IS OWED AND RUN: the queue's bound at three (a copy changing that one number), six files
   const QB = ['  const autoQMax = AA.QUEUE_MAX;', '  const autoQMax = 3;'];   // the queue's ONE bound at three (what it holds and where the pass yields)
@@ -952,6 +959,39 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const DFR = MUT.load('src/disk-free.js', anchored(DFSRC, 'm.at = v ? Date.now() : 0;', 'm.at = Date.now();', 'a «not read» remembered'), 'df-remembered');
   const drR = await askTwice(DFR, 'red');
   ok(drR.b === null && drR.calls === 1, 'RED (a «not read» remembered 60 s): the second ask answers «not read» without asking the disk', drR);
+  // (r7822 (3)) NO SUITE's ENGINE FETCHES BY ITSELF ON THE BOX's REAL DISK: the real readers are the channels' wiring's alone (`autoReal`);
+  // an engine without it — every suite's — reads the machine's real disk under its data folder and still asks NOTHING by itself
+  const realDiskScene = async (E0, tag) => {
+    const R = await rig(`form-realdisk-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 16 }, { name: 'b.pdf', stated: 2 * MB, real: 16 }], { E0, realDisk: true });
+    await settle(() => { const v = R.eng.autoView('pics'); return R.W.calls.length >= 1 || !!(v.paused && v.queued >= 1); });
+    await new Promise((r) => setTimeout(r, 40));
+    const out = { calls: R.W.calls.length, paused: R.eng.autoView('pics').paused };
+    stop(R);
+    return out;
+  };
+  const rd = await realDiskScene(ENG, 'own');
+  ok(rd.calls === 0 && rd.paused && rd.paused.why === 'unread', 'r7822 (3): a SUITE\'s engine (no `autoReal`: only the channels\' wiring hands it over), on the box\'s REAL disk — nothing is fetched by itself; the floor\'s seam holds without reading the disk', rd);
+  const rdR = await realDiskScene(copyOf([['    autoReal = false,\n', '    autoReal = true,\n']], 'the real readers by default'), 'red');
+  ok(rdR.calls >= 1 || !!(rdR.paused && rdR.paused.why === 'low' && Number.isFinite(rdR.paused.free)), 'RED (the real readers ON by default): the same suite engine READS the box\'s real disk — it fetches by itself, or pauses on the real floor with the real numbers — the leg above is red on it', rdR);
+  // (r7755) THE KEEP PASS ON THE REAL PAGER: the product's reader (the store's settled read, `cold`), no stand-in — files stored while the
+  // size was Off were never handed live; a RAISE owes the whole history, and the pass finds them conversation by conversation
+  const keepRealScene = async (E0, tag) => {
+    const box = { mb: 0 };
+    const R = await rig(`form-keep-${tag}`, [{ name: 'k0.pdf', stated: 1 * MB, real: 16 }, { name: 'k1.pdf', stated: 1 * MB, real: 16 }, { name: 'k2.pdf', stated: 1 * MB, real: 16 }], { E0, mb: () => box.mb, real: true, disk: { free: 600 * GBf, total: 1000 * GBf } });
+    await new Promise((r) => setTimeout(r, 40));
+    const off = R.W.calls.length;
+    box.mb = 200;
+    await R.eng.pass('pics', { force: true });   // the live sync reads the size again: a RAISE (Off → 200 MB) owes the whole history
+    await settle(() => R.W.calls.length >= 3, 1500);
+    const k = R.keepOf();
+    const out = { off, calls: R.W.calls.slice().sort(), keep: k && { v: k.v, pass: k.pass, owed: k.owed, by: k.by } };
+    stop(R);
+    return out;
+  };
+  const kr = await keepRealScene(ENG, 'own');
+  ok(kr.off === 0 && JSON.stringify(kr.calls) === '["f0","f1","f2"]' && kr.keep && kr.keep.v === 3, 'THE KEEP PASS ON THE REAL PAGER (r7755): stored while Off, nothing fetched; the raise owes the whole history and the pass — the account-wide pager over the store\'s own reader — fetches all three', kr);
+  const krR = await keepRealScene(copyOf([['  const keepPager = autoReal || typeof autoSeams.pageOf === \'function\' ? HP.createHistoryPager(', '  const keepPager = false ? HP.createHistoryPager(']], 'no pager'), 'red');
+  ok(krR.calls.length === 0, 'RED (no pager: the keep pass never runs): the files stored while Off are never fetched — the leg above is red on it', krR);
 }
 
 console.log('⑦ THE ACCOUNT CARD\'s LINE (r6592 F1 / A8): said only while the fetch by itself is HELD, in en / zh / ja');

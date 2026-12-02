@@ -100,43 +100,53 @@ function mergeSpan(span, from = null, to = undefined) {
 /* ══ r7334 / r7336: THE KEEP's STATE BY ONE WRITER ══════════════════════════════════════════════════════════════════════════════════
  * The account's keep state (rec.autoKeep) changes ONLY here: `keepStep(state, event)` → { state, asks, said }. The engine reads the
  * state at the moment of each event and writes back what this answers — no caller keeps a copy across a wait. The state:
- *   pass   — the RUNNING pass's own span { from, to? } (from: its place, null = the newest; to: where it ends): only PAGE moves it;
+ *   pass   — the RUNNING pass: its span { from, to? } (from: the newest time it reads, null = the newest; to: where it ends) and its
+ *            PLACE — the account-wide pager's (src/server/channels-history-pager.js: the conversation, the record read last, the
+ *            ceiling, the phase), OPAQUE here: the engine hands it at the TAKE, at a PAGE and at the hub's START (the restart rule);
+ *            only a page of the same pass (its `start`) moves it, and a page that did not move it ENDS the pass (said once);
  *   owed   — a span owed and NOT yet taken: what is owed while a pass runs lands HERE, never in the pass, and the next TAKE takes it;
  *   queued — the queue's SHADOW: the span of what the account's one queue object (and its aside) holds, at every change of it;
  *   retry  — what failed by itself, folded into `owed` only at a FRESH ARRIVAL (never at a history page of the timed sync, never at
  *            a wake); round — raised at each fresh arrival (a file that failed in this round is not asked again before the next).
  * A state of another version, or a broken one, reads as NO RECORD: the whole history owed once (the engine says so, once). */
-const KEEP_V = 2, FAIL_MAX = 3, DISK_TRIES = 2, ASIDE_MAX = 32;
+const KEEP_V = 3, FAIL_MAX = 3, DISK_TRIES = 2, ASIDE_MAX = 32;   // v 3 (the form): the pass carries the pager's place
 const spanOk = (x) => !!x && typeof x === 'object' && (x.from === null || Number.isFinite(x.from)) && (x.to === undefined || Number.isFinite(x.to));
 const cloneSpan = (x) => (x ? (x.to === undefined ? { from: x.from } : { from: x.from, to: x.to }) : null);
+const placeOk = (p) => p === null || p === undefined || (typeof p === 'object' && !Array.isArray(p));
+const clonePass = (x) => (x ? { ...cloneSpan(x), place: x.place && typeof x.place === 'object' ? JSON.parse(JSON.stringify(x.place)) : null } : null);
+/** the same pass: its place's `start` (the take's instant); the place moved: anything but its ceiling changed (a ceiling only falls) */
+const samePass = (a, b) => !!a && !!b && a.start !== undefined && a.start === b.start;
+const placeMoved = (a, b) => JSON.stringify({ ...a, ceil: undefined }) !== JSON.stringify({ ...b, ceil: undefined });
 function keepRead(raw) {
   if (!raw || typeof raw !== 'object' || raw.v !== KEEP_V) return null;
   for (const f of ['pass', 'owed', 'queued', 'retry']) if (!(raw[f] === null || spanOk(raw[f]))) return null;
+  if (raw.pass && !placeOk(raw.pass.place)) return null;
   if (!Number.isInteger(raw.round) || raw.round < 0) return null;
-  const out = { v: KEEP_V, pass: cloneSpan(raw.pass), owed: cloneSpan(raw.owed), queued: cloneSpan(raw.queued), retry: cloneSpan(raw.retry), round: raw.round, mb: raw.mb ?? null, by: raw.by ?? null };
+  const out = { v: KEEP_V, pass: clonePass(raw.pass), owed: cloneSpan(raw.owed), queued: cloneSpan(raw.queued), retry: cloneSpan(raw.retry), round: raw.round, mb: raw.mb ?? null, by: raw.by ?? null };
   if (raw.ended) out.ended = String(raw.ended);
   return out;
 }
 const mergeInto = (a, b) => (b ? mergeSpan(a, b.from, b.to) : a);
-const samePlace = (a, b) => (a === null || a === undefined ? b === null || b === undefined : Number(a) === Number(b));
 function keepStep(state, ev = {}) {
   const e = ev && typeof ev === 'object' ? ev : {};
   const s = state ? { ...state } : { v: KEEP_V, pass: null, owed: { from: null }, queued: null, retry: null, round: 0, mb: e.mb ?? null, by: 'update' };   // NO RECORD: the whole history owed once
   let said = null;
   switch (e.t) {
     case 'raise': if (isRaise(s.mb, e.mb)) { s.owed = mergeInto(s.owed, { from: null }); s.by = 'raise'; } s.mb = e.mb ?? s.mb; break;   // a lowering is remembered, nothing owed
-    case 'start': if (s.queued) { s.owed = mergeInto(s.owed, s.queued); s.queued = null; } break;   // the restart lost the queue: its shadow is owed
+    case 'start':   // the restart lost the queue: its shadow is owed; the running pass takes the place the restart rule gave it (r7779)
+      if (s.queued) { s.owed = mergeInto(s.owed, s.queued); s.queued = null; }
+      if (s.pass && e.place && typeof e.place === 'object') s.pass = { ...s.pass, place: e.place };
+      break;
     case 'arrival': if (s.retry) { s.owed = mergeInto(s.owed, s.retry); s.retry = null; } s.round += 1; break;
     case 'shadow': s.queued = e.span && spanOk(e.span) ? cloneSpan(e.span) : null; break;
     case 'overflow': s.owed = mergeInto(s.owed, { from: e.from ?? null, to: e.to }); break;
     case 'fail': if (e.at != null && Number.isFinite(Number(e.at))) s.retry = mergeSpan(s.retry, Number(e.at), Number(e.at)); break;   // r7437 (6): a failure owes ITS file's place — one with no time owes nothing (its find counts it), never the whole history
-    case 'take': if (!s.pass && s.owed) { s.pass = s.owed; s.owed = null; delete s.ended; } break;
+    case 'take': if (!s.pass && s.owed) { s.pass = { ...s.owed, place: e.place && typeof e.place === 'object' ? e.place : null }; s.owed = null; delete s.ended; } break;
     case 'page': {
-      if (!s.pass || !samePlace(s.pass.from, e.before)) break;   // a page of a pass that is no longer the running one moves nothing
-      const older = e.olderThan === null || e.olderThan === undefined ? NaN : Number(e.olderThan);
-      if (e.done || (Number.isFinite(older) && s.pass.to !== undefined && older < s.pass.to)) { s.pass = null; break; }   // its span walked
-      if (!Number.isFinite(older) || (s.pass.from !== null && !(older < s.pass.from))) { s.pass = null; s.ended = 'pager-stuck'; said = 'stuck'; break; }   // neither moved nor done: ENDS, said once
-      s.pass = s.pass.to === undefined ? { from: older } : { from: older, to: s.pass.to };
+      if (!s.pass || !s.pass.place || !e.place || !samePass(s.pass.place, e.place)) break;   // a page of a pass that is no longer the running one moves nothing
+      if (e.done) { s.pass = null; break; }   // its span walked
+      if (!placeMoved(s.pass.place, e.place)) { s.pass = null; s.ended = 'pager-stuck'; said = 'stuck'; break; }   // neither moved nor done: ENDS, said once
+      s.pass = { ...s.pass, place: e.place };
       break;
     }
     default: break;
