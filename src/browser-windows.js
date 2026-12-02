@@ -165,6 +165,16 @@ const WATCH_POLL_MS = 500;
  *  missed the first ask and answered the next (measured on a real Chrome) — and was told "not responding". */
 const UNRESPONSIVE_MS = 8000;
 /** `{mode}` — the screencast while it delivers; `polling` once it stayed silent `firstFrameMs` (a hidden tab: 0 fps). */
+/** row B-1202 (主开发 r7650 (5)): THE ADDRESS BESIDE A PICTURE IS THAT PICTURE's TAB's — PURE. While a person watches another tab, the
+ *  watched tab's own address (off the stream's tabs record); with none known yet, the agent's, `marked` as the agent's (never shown
+ *  bare under another tab's picture). With no watch, the agent's address as it always was. → {url, marked} */
+function shownAddress({ watch = null, tabs = [], agentUrl = '' } = {}) {
+  if (!watch || !watch.targetId) return { url: String(agentUrl || ''), marked: false };
+  const id = String(watch.targetId).toUpperCase();
+  const w = (Array.isArray(tabs) ? tabs : []).find((x) => x && String(x.targetId || '').toUpperCase() === id);
+  if (w && w.url) return { url: String(w.url), marked: false };
+  return { url: String(agentUrl || ''), marked: !!agentUrl };
+}
 function watchModeVerdict({ framesSeen = 0, waitedMs = 0, firstFrameMs = WATCH_FIRST_FRAME_MS } = {}) {
   if (Number(framesSeen) > 0) return { mode: 'screencast' };
   return Number(waitedMs) >= Number(firstFrameMs) ? { mode: 'polling' } : { mode: 'screencast', waiting: true };
@@ -538,7 +548,7 @@ module.exports = {
   CAPTURE_FRAME_MS, CAPTURE_CLAIM_MAX_MS, // B-4de8 (主开发 r7762): a capture's claim on one frame, bounded
   WINDOWS_PROOF, ownWindowParams, windowCreateParams, instanceOf, hasOwnWindow, windowMates,
   TAB_LABELS_MAX, withTabLabel, labelTargetOf, withLabelsOnRows,
-  stuckPolledVerdict, broughtFrontVerdict, ownPictureVerdict, WATCH_FIRST_FRAME_MS, WATCH_POLL_MS, watchModeVerdict, watchFrameVerdict /* r7593 */, TAB_CLICK_ACTS, tabClickVerdict, currentTabFront /* r4412 */, BACKGROUND_SILENCE_MS, UNRESPONSIVE_MS,
+  stuckPolledVerdict, broughtFrontVerdict, ownPictureVerdict, WATCH_FIRST_FRAME_MS, WATCH_POLL_MS, watchModeVerdict, watchFrameVerdict /* r7593 */, shownAddress /* row B-1202 */, TAB_CLICK_ACTS, tabClickVerdict, currentTabFront /* r4412 */, BACKGROUND_SILENCE_MS, UNRESPONSIVE_MS,
   ONE_WINDOW_PER_HOLDER, OPENER_ANCHORS_MAX, OPENER_PROOF, BACKGROUND_PAINT_PROOF, windowIdOf, windowCensus, multiWindowHolders,
   ANCHOR_PROBE_MS, RUNG2_TRIES, STRAYS_NOTE, RUNG2_CREATE, rung2Plan, strayWindowsOf, // verify r4: the plan takes {viewers, driven}; the create is a background one // verify r3: the anchor probe, rung 2's tries + plan (the window-state cycle off a real display), the strays said once // verify r1 T2 ⑧ + r2 T1: one window per holder, the measured opener table, the census of the red cell
   DRIVE_ENDED_NOTICE_KIND, driveEndedNotice, driveEndedText, renderDriveEndedNotice, // verify r5 ②: the refused holders told, free, when the user's drive ends

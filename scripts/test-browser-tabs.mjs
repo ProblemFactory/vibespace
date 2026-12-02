@@ -1328,6 +1328,26 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
   const dm = await bridgeRun(B0, deadScene(true)), dn = await bridgeRun(B0, deadScene(false));
   ok(dm.code === 'tab_moving' && J(dm.follows) === J([A2]) && dn.code === 'tab_unresponsive' && dn.follows.length === 0,
     '③e a takeover asked on the agent\'s tab that does not answer: with the agent\'s live tab standing the view moves there first and the press is refused by name (tab_moving); with none, refused by name (tab_unresponsive) — never a dead tab handed to drive', { dm, dn });
+  // r7650 (5): THE ADDRESS BESIDE A PICTURE is that picture's tab's — PURE shownAddress, its red, and the page's wiring
+  const WINx = require('../src/browser-windows.js');
+  const tabsA = [{ targetId: A1, url: 'about:blank', active: true }, { targetId: A2, url: 'https://signin.example/', active: false }];
+  const sa = (W) => ({ none: W.shownAddress({ watch: null, tabs: tabsA, agentUrl: 'about:blank' }), watched: W.shownAddress({ watch: { targetId: A2 }, tabs: tabsA, agentUrl: 'about:blank' }), unknown: W.shownAddress({ watch: { targetId: A3 }, tabs: tabsA, agentUrl: 'about:blank' }) });
+  const a0 = sa(WINx);
+  ok(a0.none.url === 'about:blank' && a0.none.marked === false && a0.watched.url === 'https://signin.example/' && a0.watched.marked === false && a0.unknown.url === 'about:blank' && a0.unknown.marked === true,
+    '③e PURE shownAddress: no watch ⇒ the agent\'s address; a watched tab ⇒ ITS address (off the tabs record); a watched tab with no address known yet ⇒ the agent\'s, marked as the agent\'s', a0);
+  const wsrc = fs.readFileSync(path.join(REPO, 'src/browser-windows.js'), 'utf8');
+  const WAcut = "  if (w && w.url) return { url: String(w.url), marked: false };\n";
+  const WAred = M.load('src/browser-windows.js', editAnchor(wsrc, WAcut, '', 'src/browser-windows.js'), 'b1202-address');
+  const ar = sa(WAred);
+  ok(ar.watched.url === 'about:blank', '③e RED (a copy that never takes the watched tab\'s address): the agent\'s address shows under the watched tab\'s picture', ar);
+  const lw = fs.readFileSync(path.join(REPO, 'src/lib/browser-live-window.js'), 'utf8');
+  ok(gateOf(lw.includes("  const shownUrl = () => shownAddress({ watch: st.watch, tabs: st.tabs, agentUrl: st.url }).url;"))
+    && gateOf(lw.includes("urlEl.textContent = a.marked ? t('The agent’s tab: {url}', { url: a.url }) : a.url;"))
+    && gateOf(lw.includes("  openBtn.onclick = () => { const u = shownUrl(); if (u) app.openBrowser(u); };"))
+    && gateOf(lw.includes("        renderUrl(); // row B-1202 (5): the address follows the picture on show\n"))
+    && gateOf(lw.includes("        if (st.watch) renderUrl(); // row B-1202 (5): a watched tab's address comes off this record\n"))
+    && verdictOf(lw.includes("renderTabRow(); renderWatchLine(); renderUrl(); // row B-1202 (5)")),
+    '③e PIN (the page): the address line, its open button and the folded menu read shownAddress; it is redrawn when a watch starts or moves and when the tabs record lands');
   // RED: today's bridge — the follow cut out of a copy (both of its calls, each found once)
   const bsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8');
   const cut1 = "      judgeFollow(r, 'the CLI reported the agent\\'s tab');\n", cut2 = "      judgeFollow(relay, 'the stream named its tab');\n";

@@ -17233,4 +17233,5 @@ export default {
   "The view moved to the tab the agent works in": "画面已转到智能体正在使用的标签页",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
   "This tab does not answer — the view is moving to the tab the agent works in; take over again in a moment": "这个标签页没有响应——画面正在转到智能体正在使用的标签页；请稍后再接管",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
   "The agent’s tab does not answer and it has no other live tab — there is nothing to take over until it answers": "智能体的标签页没有响应，也没有其他可用的标签页——在它响应之前无法接管",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
+  "The agent’s tab: {url}": "智能体的标签页：{url}",   // row B-1202 (lane bl-tests-chrome, 主开发 r7650 (5)): the address beside a watched picture, the agent's marked as such
 };

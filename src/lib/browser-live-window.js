@@ -142,6 +142,7 @@ import { tabRowModel, tabRefusalText, tabGroups, tabsCountText, tabsStaleStep, t
 /** B-e674 follow (r694 (3)): a handback's own words, then what stays with the conversation (one sentence after the other). */
 const withStays = (text, stays) => (stays ? t('{first}. {second}', { first: text, second: stays }) : text);
 import { tabClickVerdict, watchLineWords, foldMenuRows, watchRefusalWords } from '../browser-windows.js'; // lane browser-windows (U3/U0b): what a chip click does — bring forward / switch (driving) · watch / follow (watching) // lane browser-resume C (§3.9, ruling 3): whose tab it is and what this viewer may do to it (PURE)
+import { shownAddress } from '../browser-windows.js'; // row B-1202 (主开发 r7650 (5)): the address beside a picture is that picture's tab's
 import { avatarOf } from './channel-avatar.js'; // lane browser-resume C (D3): a tab's badge = the host's initial on a stable hue (no network — never a favicon fetch)
 import { UI_ICONS } from './icons.js';
 import { STREAM_PATH, MAX_FPS_DEFAULT, EPHEMERAL_REF, promptAckWords, pointerToDevice, deviceToViewport, drawnRect, liveTitle, mouseRecord, wheelRecord, keyRecord, touchRecord, modifiersOf, liveViewPlan, viewTargetRunning, browserListFor, clickCountNext } from '../browser-stream.js';
@@ -1426,7 +1427,10 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     else showToast(r && r.restarted ? t('The browser was restarted — its tabs open fresh') : t('The browser was stopped — the agent’s next browser command starts it fresh'), { duration: 4000 });
   }
   const renderViewers = () => { viewersEl.textContent = t('{n} viewer(s)', { n: st.viewers || 1 }); viewersEl.title = t('Windows watching this browser right now (on every client)'); };
-  const renderUrl = () => { urlEl.textContent = st.url || ''; urlEl.title = st.url || ''; openBtn.disabled = !st.url; if (H && document.activeElement !== addrInput && addrInput.value !== (st.url || '')) addrInput.value = st.url && st.url !== 'about:blank' ? st.url : ''; };
+  // row B-1202 (主开发 r7650 (5)): the address beside a picture is THAT picture's tab's — while a person watches another tab, the watched
+  // tab's own address (off the stream's tabs record); with none known yet, the agent's, plainly marked as the agent's
+  const shownUrl = () => shownAddress({ watch: st.watch, tabs: st.tabs, agentUrl: st.url }).url;
+  const renderUrl = () => { const a = shownAddress({ watch: st.watch, tabs: st.tabs, agentUrl: st.url }); urlEl.textContent = a.marked ? t('The agent’s tab: {url}', { url: a.url }) : a.url; urlEl.title = urlEl.textContent; openBtn.disabled = !a.url; if (H && document.activeElement !== addrInput && addrInput.value !== (st.url || '')) addrInput.value = st.url && st.url !== 'about:blank' ? st.url : ''; };
   // lane browser-tabs-by-window (the owner, 2026-10-08): the holders' windows in this client's words (the sidebar's name
   // first, as the tab row's names) — the row and the pane group by the SAME facts
   const tabLeasesNow = () => (st.tabLeases || []).map((l) => ({ windowId: l.windowId, holder: { word: l.word, name: (l.sessionId ? nameOfSession(String(l.sessionId)) : '') || l.name || '' } }));
@@ -1693,7 +1697,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     if (!st.ws || st.ws.readyState !== 1) { showToast(t('Could not switch tabs: {why}', { why: t('the live view is not connected') }), { type: 'error' }); return; }
     st.watch = row ? { targetId: row.targetId, mode: 'screencast', pending: true, title: row.title } : null;
     send({ type: 'watch-tab', targetId: row ? row.targetId : null });
-    renderTabRow(); renderWatchLine();
+    renderTabRow(); renderWatchLine(); renderUrl(); // row B-1202 (5)
   }
   /** The watch line: the tab this view watches (with the way back), else the tab on show that paints nothing (U0b — the
    *  user never clicks a frozen picture in silence), else nothing. Patched in place. */
@@ -2251,8 +2255,8 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       else if (key === 'continue') rows.push({ label: contBtn.textContent, title: contBtn.title, action: () => contBtn.onclick() }); // lane browser-resume B: the between-turns hand-back, folded
       else if (key === 'quit') rows.push({ label: quitBtn.textContent, title: quitBtn.title, action: () => quitBtn.onclick() }); // BROWSE YOURSELF: "Quit the whole browser", folded on a narrow bar (Close never folds)
       else if (key === 'bind') rows.push({ label: bindLabel(), title: bindTitle(), action: () => toggleBind() });
-      else if (key === 'url') rows.push({ label: st.url ? (st.url.length > 90 ? st.url.slice(0, 89) + '…' : st.url) : t('Open this URL in a web view'), title: t('Open this URL in a web view'), disabled: !st.url, action: () => openBtn.onclick() });
-      else if (key === 'open') { if (!out.includes('url')) rows.push({ label: t('Open this URL in a web view'), disabled: !st.url, action: () => openBtn.onclick() }); }
+      else if (key === 'url') rows.push({ label: shownUrl() ? (shownUrl().length > 90 ? shownUrl().slice(0, 89) + '…' : shownUrl()) : t('Open this URL in a web view'), title: t('Open this URL in a web view'), disabled: !shownUrl(), action: () => openBtn.onclick() });
+      else if (key === 'open') { if (!out.includes('url')) rows.push({ label: t('Open this URL in a web view'), disabled: !shownUrl(), action: () => openBtn.onclick() }); }
       else if (key === 'viewers') rows.push({ caption: viewersEl.textContent, title: viewersEl.title });
       else if (key === 'rec') rows.push({ label: recEl.textContent, title: recEl.title, action: () => recEl.onclick() });
       else if (key === 'fit') { const c = fitChipNow(); rows.push(c.act ? { label: fitChip.textContent, title: fitChip.title, action: () => fitChip.onclick() } : { caption: fitChip.textContent, title: fitChip.title }); } // lane S4; builder r2: folded, the row keeps the chip's own words (WHY the page looks small AND what a click does — "Fit the page to this window" alone lost the why at 360 px)
@@ -2521,6 +2525,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
         if (m.targetId) st.watch = { targetId: String(m.targetId), mode: m.mode === 'polling' ? 'polling' : 'screencast', pending: !!m.pending, title: st.watch && st.watch.targetId === String(m.targetId) ? st.watch.title : '', live: m.live === true, capped: Number.isInteger(m.capped) ? m.capped : null }; // r4689: the kernel's draw / its cap
         else { if (st.watch && m.ended) showToast(t('Back on the agent’s tab — the tab you watched is gone'), { duration: 3000 }); st.watch = null; }
         renderTabRow(); renderWatchLine(); renderPicture(); // its read's S3: a watch moves the picture's verdict
+        renderUrl(); // row B-1202 (5): the address follows the picture on show
         break;
       }
       // lane browser-windows (U0b): the tab on show paints nothing (a background tab of its window) — or it does again
@@ -2534,6 +2539,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       case 'tabs':
         st.tabsStale = tabsStaleStep(st.tabsStale, 'tabs'); // B-26bb: the new run's own tabs end the stopped run's
         st.tabs = Array.isArray(m.tabs) ? m.tabs.map((x) => ({ tabId: String(x.tabId || ''), targetId: String(x.targetId || ''), title: String(x.title || ''), url: String(x.url || ''), active: !!x.active })) : [];
+        if (st.watch) renderUrl(); // row B-1202 (5): a watched tab's address comes off this record
         if (H) { const act = st.tabs.find((x) => x.active); if (act && act.url && act.url !== st.url) { st.url = act.url; renderUrl(); } } // his tab switched (a popup he opened): the address row follows
         { const act = st.tabs.find((x) => x.active); if (act && act.url && !st.url) { st.url = act.url; renderUrl(); } }
         renderTabs(); renderTabRow(); // lane browser-resume C: the row follows the browser's tabs
@@ -2722,7 +2728,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   }
 
   // ── chrome actions ──
-  openBtn.onclick = () => { if (st.url) app.openBrowser(st.url); };
+  openBtn.onclick = () => { const u = shownUrl(); if (u) app.openBrowser(u); }; // row B-1202 (5): the address on show — the watched tab's while watching
   // lane S2 (naive study 2, T4: "Reconnect does nothing"): Reconnect RE-RESOLVES the target — a view whose browser is
   // gone (a stale refusal) moves to the browser in use now; otherwise it reconnects as before
   // ── BROWSE YOURSELF (B-6ae8): his window's acts ──
