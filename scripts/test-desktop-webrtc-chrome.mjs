@@ -771,6 +771,43 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
     if (mode === 'regrant-ok') { if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-give.png', WIN); await wordShots(p, 'mac-regrant-give', { notice: false, toast: false, note: true }); }
     await p.close();
   }
+  // 主开发 r7339 (B-cef0, the owner's correction): A NOTICE AND ITS DOOR ARE NEVER CUT — the strip was one sideways-scrolling row and a
+  // long notice ran past the window's edge with its button out of view. THE DRAWN ELEMENTS, at the desktop window (1100 px) and at a
+  // phone's (375 px), in Chinese and English: the door's box lies inside the window's box and the strip's, the sentence's LAST
+  // character is drawn inside them, the strip scrolls nothing sideways; the give note's last character too. RED: the release's one
+  // row (its style planted back) — the door's box outside.
+  const RELEASE_ROW = '.desktop-strip { flex-wrap: nowrap !important; } .desktop-strip > .desktop-strip-tcc, .desktop-strip > .desktop-strip-note { flex: 0 0 auto !important; white-space: nowrap !important; } .desktop-strip > .desktop-strip-tcc > * { flex: 0 0 auto !important; }';
+  const DRAWN = (sel) => `(() => { const w = document.querySelector('${WIN}'), st = document.querySelector('${WIN} .desktop-strip'), e = document.querySelector('${WIN} ' + ${JSON.stringify(sel)});
+    if (!w || !st || !e || e.hidden) return null;
+    const W = w.getBoundingClientRect(), S = st.getBoundingClientRect();
+    const inside = (r) => !!r && r.width > 0 && r.left >= Math.max(W.left, S.left) - 0.5 && r.right <= Math.min(W.right, S.right) + 0.5 && r.top >= W.top - 0.5 && r.bottom <= W.bottom + 0.5;
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let last = null; for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.parentElement && !n.parentElement.closest('button') && n.textContent.trim()) last = n;
+    let lastBox = null; if (last) { const t = last.textContent.trimEnd(); const rg = document.createRange(); rg.setStart(last, t.length - 1); rg.setEnd(last, t.length); lastBox = rg.getBoundingClientRect(); }
+    const btn = e.querySelector('.desktop-strip-tcc-open');
+    return { door: btn ? inside(btn.getBoundingClientRect()) : null, last: inside(lastBox), noScroll: st.scrollWidth <= st.clientWidth + 1, lines: lastBox && e.getBoundingClientRect().height > 2 * lastBox.height ? 'wrapped' : 'one' };
+  })()`;
+  const drawnScene = async (mode, lang, phone, planted = null) => {
+    const pp = phone ? await page(375, 667, PHONE, { touch: true, lang }) : await page(1280, 800, DESK, { lang });
+    if (planted) await pp.ev(`(() => { const st = document.createElement('style'); st.textContent = ${JSON.stringify(planted)}; document.head.append(st); return true; })()`);
+    await pp.ev(WRAP); await pp.ev(`window.__macMode = ${JSON.stringify(mode)}`);
+    await pp.ev(`window.__open(${JSON.stringify(MM)})`);
+    await pp.until(`(() => { const e = document.querySelector('${WIN} .desktop-strip-tcc'); return !!e && !e.hidden; })()`, 10000);
+    const notice = await pp.ev(DRAWN('.desktop-strip-tcc:not([hidden])'));
+    let note = null, gave = false;
+    if (mode === 'regrant-ok') {
+      const give = await pp.until(`(() => { const e = document.querySelector('${WIN} .desktop-strip-handover-give'); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()`, 5000);
+      if (give) { gave = true; await pp.ev(`document.querySelector('${WIN} .desktop-strip-handover-give').click()`); }
+      if (await pp.until(`!!((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '').trim()`, 3000)) note = await pp.ev(DRAWN('.desktop-strip-note'));
+    }
+    await pp.close();
+    return { mode, lang, at: phone ? 375 : 1100, notice, gave, note };
+  };
+  const drawn = [];
+  for (const mode of ['regrant-ok', 'tcc-ok']) for (const lang of ['zh', 'en']) for (const phone of [false, true]) drawn.push(await drawnScene(mode, lang, phone));
+  const whole = (d) => !!d.notice && d.notice.door === true && d.notice.last === true && d.notice.noScroll === true && (d.mode !== 'regrant-ok' || !d.gave || (!!d.note && d.note.last === true && d.note.noScroll === true));
+  ok(drawn.length === 8 && drawn.every(whole) && drawn.filter((d) => d.gave).length >= 2, 'r7339: a notice and its door are never cut — the re-grant notice and the settings door\'s, at 1100 px and at 375 px, in Chinese and English: the door\'s box inside the window and the strip, the sentence\'s last character drawn inside, no sideways scroll; the give note\'s last character too', JSON.stringify(drawn));
+  const drawnRed = await drawnScene('regrant-ok', 'zh', false, RELEASE_ROW);
+  ok(!!drawnRed.notice && drawnRed.notice.door === false, 'r7339 RED CONTROL (the release\'s one row planted back): the door «打开设置和访达» lies outside the window', JSON.stringify(drawnRed));
   // 主开发 r7278: THE SAME FOUR SCENES IN ENGLISH — pictures only (the legs above read the Chinese words), taken only with --shots
   if (SHOTS) {
     for (const mode of ['tcc-ok', 'regrant-ok', 'regrant-old']) {

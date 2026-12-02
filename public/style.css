@@ -9800,6 +9800,15 @@ button.mounts-exit-door.mounts-exit-door-open { border-color: var(--accent); }
 .file-tool-btn.desktop-strip-fw-copy { width: auto; height: auto; min-height: 20px; padding: 0 8px; border-radius: 8px; white-space: nowrap; } /* own classes (0,2,0): src/lib/stream-stats.js makes it for the whole screen's strip AND a window's stream (lane stream-window-fixes) */
 .desktop-strip-tcc { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 1px 2px 1px 7px; border-radius: 9px; background: var(--bg-input); color: var(--text); border: 1px solid var(--warning, #d9822b); white-space: nowrap; } /* lane stream-p3m-build: a Mac's permission switch */
 .desktop-strip-tcc[hidden] { display: none; }
+/* 主开发 r7339 (B-cef0, the owner's correction «open the Finder window for me»): A NOTICE AND ITS DOOR ARE NEVER CUT. The strip is one
+   sideways-scrolling row, so a long notice ran past the window's edge and its button («打开设置和访达») was not in view. While a
+   Mac permission / FFmpeg notice or the strip's note shows, the strip wraps: the notice takes a row of its own, its words wrap beside
+   the door, and the door stays at that row's end inside the window — no sideways scroll, nothing cut. Without a notice the strip
+   stays one row (it scrolls sideways when it must); the true-full-screen pill keeps its own rows (.is-pill, below). */
+.desktop-strip:not(.is-pill):has(> .desktop-strip-tcc:not([hidden]), > .desktop-strip-note:not([hidden])) { flex-wrap: wrap; row-gap: 4px; }
+.desktop-strip:not(.is-pill) > .desktop-strip-tcc, .desktop-strip:not(.is-pill) > .desktop-strip-note { flex: 1 1 100%; min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere; }
+.desktop-strip:not(.is-pill) > .desktop-strip-tcc > :first-child { flex: 1 1 0; min-width: 0; }
+.desktop-strip:not(.is-pill) > .desktop-strip-tcc > .desktop-strip-tcc-open { flex: 0 0 auto; }
 /* lane desktop-handover: 「交给 agent」 and the lease's words on the strip (src/lib/machine-desktop-handover.js) — a .file-tool-btn is a
    24 px icon box with display:flex (it beats [hidden]): these carry words, so their own width and their own hidden rule */
 .desktop-strip-handover { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 1px 2px 1px 7px; border-radius: 9px; background: var(--bg-input); color: var(--text); border: 1px solid var(--accent); white-space: nowrap; }
