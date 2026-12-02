@@ -353,7 +353,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     // cannot serve, then the pool's own rules run until it can again
     if (a && a.source === 'pooled' && s.poolPin && s.poolPin.name) row(bilSec, t('Pool pin'), escHtml(t('Pinned to {name} (automatic otherwise)', { name: s.poolPin.name })));
     // B-4373 unit C (主开发 r7362): the line after the create, drawn again under «This run» (desktop and phone — a phone has no hover)
-    if (a && a.source === 'login-account' && a.pool && a.pick) { const w = boundPickWords(a.pick, { t, member: a.name || '', pool: a.pool }); if (w) row(bilSec, '', escHtml(w)); }
+    if (a && a.source === 'login-account' && a.pool && a.pick) { const w = boundPickWords(a.pick, { t, member: a.name || '', pool: a.pool }); if (w) row(bilSec, '', escHtml(w), { wrap: true }); }   // a sentence a person must read wraps — never cut at the window's edge (主开发 r7877 (4), the same law)
     // B-4373 unit C (主开发 r7362): THE CONVERSATION's POOL — a member-bound pool's conversation (Antigravity) is put IN a pool that lists its
     // account, or OUT («Stay on this account»: never offered a move, never moved), by the mark's person-only route; its refusals in words
     {
