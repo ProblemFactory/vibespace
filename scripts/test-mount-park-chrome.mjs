@@ -125,12 +125,15 @@ try {
       ok(typeof row === 'string' && row.includes(WORDS[lang].parked) && pageSays(row) && row.startsWith(WORDS[lang].head),
         `① ${tag}: the parked row reads its words by code with the next try in the PAGE's zone, named (${AT_HUB} UTC, never the device's ${AT}) — «${row}»`);
       console.log(`② the For-you item in two zones (${tag})`);
-      await evalJs(`(() => { const b = document.querySelector(${JSON.stringify(form === 'phone' ? '#mobile-nav-todos' : '#taskbar-user-todos')}); if (b) b.click(); return !!b; })()`);
+      // the PHONE's own door: while the Remote column covers the bar, its first row «For you · N» (#drawer-foryou) is what a person presses —
+      // it closes the column and shows the phone's first screen (or the sheet); the bar's badge only where it is drawn (its first read
+      // pressed the covered badge: nothing opened, «null» — 5a5b07050-20261202070832h-box)
+      await evalJs(`(() => { const seen = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'; const b = ${JSON.stringify(form)} === 'phone' ? [document.getElementById('drawer-foryou'), document.getElementById('mobile-nav-todos')].find(seen) : document.getElementById('taskbar-user-todos'); if (b) b.click(); return !!b; })()`);
       const item = await until(`(() => { const t = [...document.querySelectorAll('#user-todos-popup .ut-item .ut-text, #phone-home .ut-item .ut-text, .ut-item .ut-text')].map((x) => x.textContent).find((x) => x.includes('OneDrive')); return t || null; })()`, { timeout: 15000 });   // the phone's tray stands in #phone-home
       await shot(`2-foryou-two-zones.${tag}.png`);
       ok(typeof item === 'string' && item.includes(WORDS[lang].foryou) && pageSays(item),
         `② ${tag}: the item names the SAME time as the row — the page's zone, named (${AT_HUB} UTC), never the device's ${AT} — «${item}»`);
-      await evalJs(`(() => { document.querySelectorAll('#user-todos-popup, .context-menu').forEach((e) => { try { e.remove(); } catch {} }); return true; })()`);
+      await evalJs(`(() => { try { app.phoneHome && app.phoneHome.hide && app.phoneHome.hide(); } catch {} document.querySelectorAll('#user-todos-popup, .context-menu').forEach((e) => { try { e.remove(); } catch {} }); return true; })()`);   // the phone's first screen put away before ③
       console.log(`③ the Files window at the parked storage's folder (${tag})`);
       await evalJs(`(() => { app.openFileExplorer(${JSON.stringify(FOLDER)}); return true; })()`);
       const hint = await until(`(() => { const h = [...document.querySelectorAll('.file-list .empty-hint')].map((x) => x.textContent).find((x) => x.includes('OneDrive')); return h || null; })()`, { timeout: 15000 });
