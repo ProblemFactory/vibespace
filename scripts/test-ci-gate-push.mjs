@@ -383,6 +383,14 @@ console.log('\n§4 the pre-push hook, end to end');
     // other path outside docs/ is code to the hook already. (r3: test-frps-plugin
     // spelled `path.join(DIR, 'README.md')`, derived as the ROOT README.md, and a
     // push of the plugin README alone skipped the gate.)
+    // A folder literal stands for EVERY .md under the folder, even where its suite reads only named files out of it
+    // (test-fleet-stage copies eleven named scripts out of deploy/fleet-release): stricter is the safe side for a push
+    // gate, and it stays so (主开发 r7940).
+    // THE COMMENT STRIP (主开发 r7919 / r7940, lane bl-ci): LINE comments first, then BLOCK comments. With block comments
+    // first, a «/*» inside a line comment's prose (a glob: test-fleet-release-rights' header names «deploy/fleet-release/
+    // *.yaml») opened a «comment» to the next «*/», 31 lines on, and the suite's folder literal went unseen from 2.369.429
+    // — its read of admission-proofs.md was no gate input until a train suite named the same folder in clean code.
+    // { lineFirst: false } keeps the old order for the red control and the count before / after below.
     // BOTH TIERS, on purpose: a docs-only push exits before the heavy LAUNCH
     // too, so a heavy suite's doc input is exactly as unguarded.
     const LIT = /(['"`])((?:\\.|(?!\1)[^\\])*)\1/g;
@@ -403,9 +411,12 @@ console.log('\n§4 the pre-push hook, end to end');
       walk(dir);
       return out;
     };
-    const docLiterals = (src, root = REPO) => {
+    const stripComments = (src, lineFirst = true) => (lineFirst
+      ? src.split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '$1')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '').split('\n')
+      : src.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '$1')));
+    const docLiterals = (src, root = REPO, { lineFirst = true } = {}) => {
       const out = [];
-      const code = src.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '$1'));
+      const code = stripComments(src, lineFirst);
       for (const line of code) {
         for (const m of line.matchAll(LIT)) {
           const w = WHOLE.exec(m[2]);
@@ -444,6 +455,7 @@ console.log('\n§4 the pre-push hook, end to end');
     const buildScripts = [...new Set([...String(buildCmd).matchAll(/scripts\/([A-Za-z0-9._-]+)\.mjs/g)].map((m) => m[1]))];
     ok(buildScripts.length >= 4 && buildScripts.includes('test-architecture'),
       `\`npm run build\`'s own chained scripts are in the scan set (${buildScripts.length}: ${buildScripts.join(', ')}) — the fast tier is build + suites`);
+    const oldOrder = new Map();   // r7940: the same scan with the old strip order (block comments first) — the count that moved
     for (const name of [...SUITES.map((s) => s.name), ...buildScripts]) {
       if (name === SELF) continue;
       let src; try { src = fs.readFileSync(path.join(REPO, 'scripts', name + '.mjs'), 'utf-8'); } catch { continue; }
@@ -451,18 +463,26 @@ console.log('\n§4 the pre-push hook, end to end');
         if (!h.p.includes('/') && !h.reads) continue;
         noteInput(h.p, name);
       }
+      for (const h of docLiterals(src, REPO, { lineFirst: false })) if (h.p.includes('/') || h.reads) { if (!oldOrder.has(h.p)) oldOrder.set(h.p, new Set()); oldOrder.get(h.p).add(name); }
     }
     // …plus the agent manuals, which are RUNTIME PRODUCT DATA: src/agent-routes.js
     // serves them from the running checkout (`GET /api/agent/docs/:topic`) — the
     // topics are the rows of src/agent-cli-registry.js (PURE) since lane cli-registry.
     const REGISTRY = createRequire(import.meta.url)(path.join(REPO, 'src', 'agent-cli-registry.js'));
     const manuals = [...new Set(REGISTRY.ROWS.flatMap((r) => [].concat(r.manual)))].map((f) => 'docs/agent/' + f);
-    for (const p of manuals) if (fs.existsSync(path.join(REPO, p))) noteInput(p, 'src/agent-cli-registry.js AGENT_DOC_TOPICS');
+    for (const p of manuals) if (fs.existsSync(path.join(REPO, p))) { noteInput(p, 'src/agent-cli-registry.js AGENT_DOC_TOPICS'); if (!oldOrder.has(p)) oldOrder.set(p, new Set()); oldOrder.get(p).add('src/agent-cli-registry.js AGENT_DOC_TOPICS'); }   // the registry reads in both orders
     ok(manuals.length >= 5 && manuals.includes('docs/agent/msg-manual.md'),
       `AGENT_DOC_TOPICS read off src/agent-cli-registry.js (${manuals.length} manuals — the read is non-vacuous)`);
 
     const derived = [...gateInputs.keys()].sort();
     console.log(`     derived gate inputs (${derived.length}): ${derived.join(' ')}`);
+    // THE COUNT BEFORE AND AFTER (主开发 r7940): the old strip order's derivation beside the new one's, at this tree — a hole of the
+    // old kind shows as a number that moved (a path only the new order derives, with the suite it hid in); a path the new order
+    // LOSES (a « // » inside a block comment cutting its «*/») is red by name
+    const onlyNew = derived.filter((p) => !oldOrder.has(p)), lostNow = [...oldOrder.keys()].filter((p) => !gateInputs.has(p)).sort();
+    const hidden = [...new Set([...gateInputs].flatMap(([p, who]) => [...who].filter((s) => !(oldOrder.get(p) || new Set()).has(s)).map((s) => `${s} → ${p}`)))].sort();
+    console.log(`     the strip order (r7940): ${oldOrder.size} path(s) derived with block comments first, ${derived.length} with line comments first; ${onlyNew.length} path(s) only the new order derives${onlyNew.length ? ': ' + onlyNew.join(', ') : ''}; reads the old order hid in their suites: ${hidden.join('; ') || 'none'}`);
+    ok(!lostNow.length, `THE STRIP ORDER (r7940): line comments first derives every path block comments first did — ${oldOrder.size} → ${derived.length}${lostNow.length ? ' — LOST: ' + lostNow.join(', ') : ''}`);
     // NON-VACUITY: the derivation really did find the paths the incident named,
     // attributed to the suites that read them. A derivation that quietly stops
     // finding anything would make every assert below pass.
@@ -526,6 +546,14 @@ console.log('\n§4 the pre-push hook, end to end');
       const plv = [...classifyWith(shipped, planted), ...classifyWith(attributed, planted)];
       ok(planted.join() === 'zz-planted/notes/README.md' && plv.join() === 'DOCS,CODE',
         `a README planted in a directory no rule names (zz-planted/notes/README.md, read by a scratch suite) is derived by its path${planted.length ? ` and is ${plv[0]} to the shipped hook until it is attributed, then ${plv[1]}` : ' — NOT derived'}`);
+      // r7940: a PROSE GLOB in a line comment before a folder literal (test-fleet-release-rights' shape, planted): derived with line
+      // comments first; RED at the old order — the glob's «/*» opens a «comment» to the next «*/» and eats the literal
+      fs.mkdirSync(path.join(plant, 'zz-planted/folder'), { recursive: true });
+      fs.writeFileSync(path.join(plant, 'zz-planted/folder/proofs.md'), '# planted proofs\n');
+      const globSrc = ['// the standing files (zz-planted/folder/' + '*.yaml) are read as JSON', "const DIR = path.join(REPO, 'zz-planted/folder');", 'const later = 1; /' + '* a block comment *' + '/'].join('\n');
+      const byLine = docLiterals(globSrc, plant).map((h) => h.p), byBlock = docLiterals(globSrc, plant, { lineFirst: false }).map((h) => h.p);
+      ok(byLine.join() === 'zz-planted/folder/proofs.md' && byBlock.length === 0,
+        `a prose glob in a line comment before a folder literal (a planted suite): line comments first derive the folder's doc (${byLine.join() || 'NOTHING'}); RED at the old order (block comments first): ${byBlock.length ? 'derived ' + byBlock.join() : 'nothing derived — the glob\'s slash and star opened a comment that ate the literal'}`);
       // NEGATIVE CONTROL — the pre-round-5 classifier, verbatim: every one of
       // those gate inputs was documentation to it, which is the defect.
       const preFix = 'is_code_path() {\n  case "$1" in\n    docs/*|*.md) return 1 ;;\n  esac\n  return 0\n}\n';
