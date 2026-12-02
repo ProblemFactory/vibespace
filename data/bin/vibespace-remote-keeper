@@ -54,7 +54,8 @@
 //   {"type":"_remote_exit","code":N} sentinel line to the buffer — the
 //   wrapper sees it through any attach and finalizes the session (run never
 //   restarts an exited session: meta.exited guards it). Files under
-//   ~/.vibespace/run/ ; a best-effort sweep removes leftovers older than 7d.
+//   ~/.vibespace/run/ ; a sweep removes an ENDED conversation's files 7d after its end, and a
+//   file no record owns and no living process holds 7d after its last change (B-a2b0).
 // COMPATIBILITY: the buffer-offset attach contract is the stable surface —
 // never change the sentinel shape or the raw-bytes-only stdout rule.
 const fs = require('fs');
@@ -202,13 +203,68 @@ function rerecord(m) {
   return n;
 }
 
-function sweepOld() { // best-effort hygiene: dead sessions' files, 7d+
+// ── B-a2b0 (主开发 r7811 / r7820; the device agent's own sweep is its precedent, src/agentd/agentd.js sweep()): THE AGE SWEEP's LAW.
+// A conversation's files go ONLY once its record says it ENDED, and by age after that: the newest of its end, its start and the
+// record's own time. A recorded child that may still run is never touched, whatever its record says. A file that belongs to no
+// record goes only when it is older than seven days AND the keeper reads every holder there is (/proc) and none holds it. So a
+// socket, a pipe, a record or a buffer of a conversation that may live is NEVER removed for its age. (The release removed every
+// file older than seven days by its time alone, at every run: the socket and the record of a conversation that had run eight days
+// went at the next run of ANY conversation on the machine, and its next attach started a second agent beside it, or said it missing.)
+const SWEEP_AGE_MS = 7 * 864e5;
+const SID_FILE = /^([\w-]+)\.(sock|out|in|json|err|attach)$/;
+/** a recorded child that may still run: its pid answers and is not proven another's (its birth names it, or none to compare) */
+function childMayRun(m) {
+  if (!m || !m.childPid || !pidAlive(m.childPid)) return false;
+  if (!m.childStart) return true;
+  const v = tokenVerdict(m.childPid, m.childStart, m.bootId);
+  return v === 'same' || v === 'unknown' || v === 'unknown-identity';
+}
+/** the files of the run folder a LIVING process holds: its open files (/proc/<pid>/fd) and its bound sockets (/proc/net/unix), by
+ *  the folder's real path; null where they cannot be read (no /proc: nothing stray is removed there) */
+function heldInRunDir() {
+  if (!fs.existsSync('/proc/self/fd')) return null;
+  const given = path.resolve(RUN_DIR); let real = given; try { real = fs.realpathSync(RUN_DIR); } catch { }
+  const pres = [...new Set([given + path.sep, real + path.sep])], held = new Set();   // a socket is listed by the path it was BOUND by, a descriptor by its real one
+  const add = (p) => { for (const pre of pres) if (p.startsWith(pre)) held.add(p.slice(pre.length)); };
   try {
-    const cutoff = Date.now() - 7 * 864e5;
-    for (const f of fs.readdirSync(RUN_DIR)) {
-      const fp = path.join(RUN_DIR, f);
-      try { if (fs.statSync(fp).mtimeMs < cutoff) fs.unlinkSync(fp); } catch { }
+    for (const line of fs.readFileSync('/proc/net/unix', 'utf-8').split('\n')) { const f = line.trim().split(/\s+/); if (f.length >= 8) add(f.slice(7).join(' ')); }
+  } catch { return null; }
+  let pids; try { pids = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)); } catch { return null; }
+  for (const pid of pids) {
+    let fds; try { fds = fs.readdirSync('/proc/' + pid + '/fd'); } catch { continue; }   // another user's process, or gone
+    for (const fd of fds) { try { add(fs.readlinkSync('/proc/' + pid + '/fd/' + fd)); } catch { } }
+  }
+  return held;
+}
+function sweepOld() {
+  try {
+    const cutoff = Date.now() - SWEEP_AGE_MS;
+    const names = fs.readdirSync(RUN_DIR);
+    const mtimeOf = (f) => { try { const st = fs.lstatSync(path.join(RUN_DIR, f)); return st.isDirectory() ? null : st.mtimeMs; } catch { return null; } };
+    const recs = new Map();   // sid → its record; null = unreadable, kept (it may be a live conversation's)
+    for (const f of names) {
+      const x = SID_FILE.exec(f);
+      if (!x || x[2] !== 'json') continue;
+      let m = null; try { m = JSON.parse(fs.readFileSync(path.join(RUN_DIR, f), 'utf-8')); } catch { }
+      recs.set(x[1], m && typeof m === 'object' ? m : null);
     }
+    const gone = new Set();
+    for (const [s, m] of recs) {   // A RECORD: its files go once it says it ENDED, by age after that, never while its child may run
+      if (!m || m.exited === undefined || childMayRun(m)) continue;
+      if (Math.max(Number(m.exitedAt) || 0, Number(m.startedAt) || 0, mtimeOf(s + '.json') || 0) > cutoff) continue;
+      for (const f of names) { const x = SID_FILE.exec(f); if (x && x[1] === s) gone.add(f); }
+    }
+    let held;   // read once, and only when a stray file is old enough to be judged
+    for (const f of names) {   // NO RECORD: older than seven days, and held by no living process the keeper can read
+      const x = SID_FILE.exec(f);
+      if (gone.has(f) || (x && recs.has(x[1]))) continue;
+      const mt = mtimeOf(f);
+      if (mt === null || mt > cutoff) continue;
+      if (held === undefined) held = heldInRunDir();
+      if (!held || held.has(f)) continue;
+      gone.add(f);
+    }
+    for (const f of gone) { try { fs.unlinkSync(path.join(RUN_DIR, f)); } catch { } }
   } catch { }
 }
 

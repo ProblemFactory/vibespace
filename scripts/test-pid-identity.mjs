@@ -537,6 +537,33 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   ok(verdictOf(lad.every(([n, t]) => t.includes('sweepBlock(r, ') && /if \(sweepRefused\) \{[^\n]*ws\.send\(JSON\.stringify\(\{ type: 'error', reqId: data\.reqId, sessionId: (c\.)?id, \.\.\.sweepRefused \}\)\); return( null)?; \}/.test(t))), 'each spawn ladder (dial, ssh, local) refuses a resume beside an unproven writer by name, and starts nothing');
 }
 
+// ── B-a2b0 (主开发 r7811 / r7820), r7403 (2): THE FAST TWIN OF test-remote-keeper's AGE-SWEEP SETUP. That heavy suite runs rarely; the
+//    premises its legs and the law stand on are read HERE at every gate: a pipe's and a bound socket's times can be set back (the legs'
+//    eighth day); this host lists a socket by the path it was bound by (/proc/net/unix) and an open file by its path (/proc/self/fd)
+//    (the stray rule's holder reads); and the keeper's sweep holds the law's two gates. RED: the release's sweep holds neither.
+{
+  const net = await import('node:net');
+  const d = fs.mkdtempSync(path.join(tmp, 'age-twin-'));
+  const fifo = path.join(d, 'x.in'), sock = path.join(d, 'x.sock'), file = path.join(d, 'x.out');
+  const mk = spawnSync('mkfifo', ['-m', '600', fifo]).status === 0;
+  const srv = net.createServer(); await new Promise((r) => srv.listen(sock, r));
+  const fd = fs.openSync(file, 'a');
+  const back = (Date.now() - 8 * 864e5) / 1000;
+  const setBack = (f) => { try { fs.utimesSync(f, back, back); return fs.lstatSync(f).mtimeMs < Date.now() - 7 * 864e5; } catch { return false; } };
+  ok(mk && setBack(fifo) && setBack(sock), 'FAST TWIN (B-a2b0): a pipe\'s and a bound socket\'s times are set back eight days on this host (the heavy legs\' plant)');
+  const hasProc = fs.existsSync('/proc/self/fd');
+  const unixListed = (() => { try { return fs.readFileSync('/proc/net/unix', 'utf8').split('\n').some((l) => l.trim().split(/\s+/).slice(7).join(' ') === sock); } catch { return false; } })();
+  const fdListed = (() => { try { return fs.readdirSync('/proc/self/fd').some((x) => { try { return fs.readlinkSync('/proc/self/fd/' + x) === fs.realpathSync(file); } catch { return false; } }); } catch { return false; } })();
+  ok(!hasProc || (unixListed && fdListed), `FAST TWIN (B-a2b0): this host lists a socket by the path it was bound by and an open file by its path — the holder reads the stray rule stands on (${hasProc ? `unix ${unixListed}, fd ${fdListed}` : 'no /proc here: the keeper removes nothing stray'})`);
+  fs.closeSync(fd); await new Promise((r) => srv.close(() => r()));
+  const sweepOf = (src) => { const b = src.indexOf('function sweepOld() {'); const e = b < 0 ? -1 : src.indexOf('\n}\n', b); return b < 0 || e < 0 ? '' : src.slice(b, e); };
+  const GATES = ["if (!m || m.exited === undefined || childMayRun(m)) continue;", "if (!held || held.has(f)) continue;"];
+  const lawOf = (src) => GATES.every((g) => sweepOf(src).includes(g));
+  ok(lawOf(keeperSrc), 'FAST TWIN (B-a2b0): the keeper\'s sweep takes a record\'s files only once it says it ENDED and its child may not run, and a stray file only when the holders were read and none holds it');
+  const RELEASE = "function sweepOld() { // best-effort hygiene: dead sessions' files, 7d+\n  try {\n    const cutoff = Date.now() - 7 * 864e5;\n    for (const f of fs.readdirSync(RUN_DIR)) {\n      const fp = path.join(RUN_DIR, f);\n      try { if (fs.statSync(fp).mtimeMs < cutoff) fs.unlinkSync(fp); } catch { }\n    }\n  } catch { }\n}\n";   // stale-pins: kept (the red plants the release's sweep back)
+  ok(!lawOf(RELEASE), 'RED: the release\'s sweep (every file older than seven days, by its time alone) holds neither gate');
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
