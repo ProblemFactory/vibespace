@@ -31,6 +31,24 @@ const ZH = (await import(pathToFileURL(path.join(ROOT, 'src/lib/i18n-zh.js')).hr
 const JA = (await import(pathToFileURL(path.join(ROOT, 'src/lib/i18n-ja.js')).href)).default;
 const D = scratch('stop-record'); fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(D, { recursive: true });
 process.on('exit', () => { try { fs.rmSync(D, { recursive: true, force: true }); } catch { } });
+// THE STAND-IN FOR THE MACHINE's PROCESS TABLE (主开发 r7673): this suite walks NO machine table and opens nothing it did not make. The
+// suite's own process (the engine runs here), each wrapper copy (its header, in run()) and the engine's marked-walk child (this
+// environment) read /proc through scripts/fixtures/stop-record/standin-proc.cjs: OUR processes for real (the trees of this suite and of
+// each wrapper, and the table's `own`: what the scenes started and set free), two made-up STRANGERS from the table, nothing else
+const STANDIN = path.join(ROOT, 'scripts/fixtures/stop-record/standin-proc.cjs'), TABLE = path.join(D, 'standin-table.json'), READS = path.join(D, 'standin-reads.log');
+const STAT = (pid, comm) => `${pid} (${comm}) S 1 ${pid} ${pid} 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 ${2 ** 40} 0 0`;   // made up: a start past every real one
+const STRANGERS = [
+  { pid: 4194301, files: { stat: STAT(4194301, 'made-up-a'), environ: 'PATH=/usr/bin\0VIBESPACE_JOB_ID=jb-made-up-other\0', cmdline: 'sleep\0' + '300\0' } },
+  { pid: 4194302, files: { stat: STAT(4194302, 'made-up-b'), environ: 'HOME=/nowhere\0', cmdline: 'made-up\0' } },
+];
+const OWN = new Set();
+const addOwn = (...pids) => { let more = false; for (const p of pids) if (Number(p) > 1 && !OWN.has(Number(p))) { OWN.add(Number(p)); more = true; } if (more || !fs.existsSync(TABLE)) fs.writeFileSync(TABLE, JSON.stringify({ own: [...OWN], strangers: STRANGERS })); };
+addOwn();
+Object.assign(process.env, { VS_STANDIN_TABLE: TABLE, VS_STANDIN_ROOT: String(process.pid), VS_STANDIN_LOG: READS, NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --require ${STANDIN}`.trim() });
+const SI = require(STANDIN);   // installed here too (the env above): the engine's own reads in this process go through it
+/** a wrapper copy with the stand-in at its head (the engine builds the wrapper's environment from an allowlist: it is told here) */
+const STANDIN_HEAD = `process.env.VS_STANDIN_TABLE = ${JSON.stringify(TABLE)}; process.env.VS_STANDIN_ROOT = ${JSON.stringify(String(process.pid))} + ',' + process.pid; process.env.VS_STANDIN_LOG = ${JSON.stringify(READS)}; require(${JSON.stringify(STANDIN)});   /* the suite's stand-in for the machine's process table (主开发 r7673) */\n`;
+const standInCopy = (src) => anchored(src, "const fs = require('fs');\n", "const fs = require('fs');\n" + STANDIN_HEAD, 'the stand-in table at the copy\'s head');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(20); } return !!(await fn()); };
 const WRAP = read('data/bin/job-wrapper.js');
@@ -43,13 +61,13 @@ process.on('exit', () => { for (const id of ours) { try { endId(id, 'SIGKILL'); 
 /** one task on the real engine over the wrapper `src`: started, READY, stopped, its run judged — what it left and what it said */
 async function run(src, tag, script, ready) {
   const dd = path.join(D, tag); fs.mkdirSync(path.join(dd, 'bin'), { recursive: true });
-  fs.writeFileSync(path.join(dd, 'bin', 'job-wrapper.js'), src);
+  fs.writeFileSync(path.join(dd, 'bin', 'job-wrapper.js'), standInCopy(src));
   const logs = [];
   const J = new JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [] });
   J.init();
   const r = J.create({ kind: 'task', name: 'rec-' + tag, cmd: { argv: ['sh', '-c', script] }, owner }, caller);
   const job = J.jobs.get(r.job.id);
-  const up = await until(async () => { await J._sweep(); const st = J._readStamp(job); return !!st && J._verifyAlive(st) && fs.existsSync(ready); });
+  const up = await until(async () => { await J._sweep(); const st = J._readStamp(job); if (st && st.pid) addOwn(st.pid); return !!st && J._verifyAlive(st) && fs.existsSync(ready); });   // the wrapper: ours (the table), wherever the engine started it
   const before = Date.now();
   J.stop(job);
   const ended = await until(async () => { await J._sweep(); const run0 = job.runs[job.runs.length - 1]; return !!(run0 && run0.endedAt); }, 15000);
@@ -66,7 +84,7 @@ console.log('§1 the record — what left the tree after one pace, without the j
 // record rows at its stop — A's pid with ANOTHER start (a stranger that took a recorded member's number), B's pid with its TRUE start
 // a witness is NOT this suite's child: the engine runs in this process, so this process is «the hub», and what runs under the hub is
 // never a stop's (its keep-out, rightly) — a shell starts it in its own session in the background and ends: re-parented away from here
-const witness = () => { const out = spawnSync('/bin/sh', ['-c', `setsid "${process.execPath}" -e 'setInterval(() => {}, 1e6)' </dev/null >/dev/null 2>&1 & echo $!`], { encoding: 'utf8' }); const pid = Number(String(out.stdout || '').trim()); const st = pid > 1 ? Number(PI.starttimeOf(pid)) : 0; const id = { pid, starttime: st, bootId: PI.bootIdOf() }; if (pid > 1) ours.push(id); return id; };
+const witness = () => { const out = spawnSync('/bin/sh', ['-c', `setsid "${process.execPath}" -e 'setInterval(() => {}, 1e6)' </dev/null >/dev/null 2>&1 & echo $!`], { encoding: 'utf8' }); const pid = Number(String(out.stdout || '').trim()); if (pid > 1) addOwn(pid); const st = pid > 1 ? Number(PI.starttimeOf(pid)) : 0; const id = { pid, starttime: st, bootId: PI.bootIdOf() }; if (pid > 1) ours.push(id); return id; };
 const plant = (src, a, b) => anchored(src, '  for (const r of recordNow()) if (r[2] !== process.pid', `  RECORD.rows.set('plant-a', [${a.pid}, ${a.starttime + 1}, ${a.pid}, 'witness-a']); RECORD.rows.set('plant-b', [${b.pid}, ${b.starttime}, ${b.pid}, 'witness-b']);   /* PLANTED: a stranger with another start; one with its own */\n  for (const r of recordNow()) if (r[2] !== process.pid`, 'the planted record rows');
 // THE HUB's SHAPE (r6110 (a)): `node <checkout>/server.js` — the copy's checkout is this suite's scratch folder; the stand-in starts H
 // (its own session, no environment) and ends after 0.5 s, so H's chain no longer reaches a hub at the stop
@@ -80,6 +98,7 @@ const recordScene = async (srcOf, tag) => {
   const script = `"${process.execPath}" "${path.join(D, 'server.js')}" "${H}" & ( setsid env -i /bin/sh -c 'echo $$ > ${G}; exec sleep 300' & sleep 0.5 ); sleep 0.2; : > ${READY}; while :; do sleep 0.1; done`;
   const p = run(srcOf(A, B), tag, script, READY);
   await until(() => fs.existsSync(G) && fs.existsSync(H), 8000);
+  addOwn(Number(fs.readFileSync(G, 'utf8').trim()) || 0, Number(fs.readFileSync(H, 'utf8').trim()) || 0);   // ours before they leave the tree
   const g = idOf(G), h = idOf(H);
   const r = await p;
   await sleep(150);
@@ -120,7 +139,9 @@ const wordsScene = async (src, tag, life = 1, { ignoreTerm = false } = {}) => {
   // each member: its own session, no environment (so the machine's scan has no mark either), started by a subshell that ends after the
   // job's life — then the members are re-parented OUT of the tree; `trap` (when asked) makes a member outlive the stop's SIGTERM
   const member = (f) => `setsid env -i /bin/sh -c '${ignoreTerm ? 'trap "" TERM; ' : ''}echo $$ > ${f}; exec sleep 300'`;
+  const watch = setInterval(() => { const a = pidIn(S1), b = pidIn(S2); if (a > 1 && b > 1) { addOwn(a, b); clearInterval(watch); } }, 10);   // ours before they leave the tree
   const r = await run(seen, tag, `( ${member(S1)} & ${member(S2)} & sleep ${life} ); sleep 0.3; : > ${READY}; while :; do sleep 0.1; done`, READY);
+  clearInterval(watch);
   for (const f of [S1, S2]) idOf(f);   // ours: ended by identity at the suite's end
   let w = { past: [], cut: false }; try { w = JSON.parse(fs.readFileSync(PAST, 'utf8')); } catch { }
   const members = [pidIn(S1), pidIn(S2)].filter((n) => n > 1);
@@ -174,4 +195,34 @@ const KEYS = ['its stop could not look at 1 process it started — it may still 
 ok(L.runReachWords({ reach: { unseen: 2, lookCut: true } }, tEn) === 'its stop could not look at 2 processes it started — they may still be running · its stop could not check the whole machine for a process that left it at once' && L.runReachWords({ reach: { unseen: 1 } }, tEn) === 'its stop could not look at 1 process it started — it may still be running' && L.runReachWords({ reach: { walkCut: true } }, tEn) === KEYS[2] && L.runReachWords({}, tEn) === '', 'the run\'s own line (the panel): one sentence a cause — one process, two processes (r6110 (d))');
 ok((read('src/lib/jobs-panel.js').match(/runReachWords\(run, t\)/g) || []).length === 2, 'the panel WIRES it: the state line and the run\'s row each call runReachWords (a cut call is red here)');
 ok(KEYS.every((k) => typeof ZH[k] === 'string' && ZH[k] !== k && typeof JA[k] === 'string' && JA[k] !== k) && ZH[KEYS[1]].includes('{n}') && JA[KEYS[1]].includes('{n}'), 'each sentence has its zh and ja', KEYS.map((k) => [ZH[k], JA[k]]));
+
+// ════════ §4 THE STAND-IN — the suite walked no machine table and opened nothing it did not make (主开发 r7673) ════════
+console.log('§4 the stand-in for the machine\'s process table: what this suite read of the machine');
+{
+  const rows = (() => { try { return fs.readFileSync(READS, 'utf8').split('\n').filter(Boolean).map((l) => l.split(' ')); } catch { return []; } })();
+  const by = (w) => rows.filter((r) => r[1] === w), readers = new Set(rows.map((r) => r[0]));
+  const parent = process.ppid;   // a real process this suite did not make
+  ok(rows.length > 0 && by('list').length > 0 && !rows.some((r) => r[1] === 'list' && r[2] === 'machine') && !by('read').some((r) => Number(r[2]) === parent || Number(r[2]) === 1), `every listing of /proc was the stand-in's (${by('list').length}), no read opened a process this suite did not make — its own parent (${parent}) and init never; ${by('refused').length} read(s) refused (asked, never opened)`, { lists: by('list').length, reads: by('read').length, refused: [...new Set(by('refused').map((r) => r[2]))].slice(0, 12) });
+  ok(by('table').some((r) => Number(r[2]) === STRANGERS[0].pid) && by('table').every((r) => STRANGERS.some((x) => x.pid === Number(r[2]))), 'the made-up strangers were looked at — answered by the table, never by /proc', { table: by('table').length });
+  ok(readers.size >= 2 && [...readers].some((r) => Number(r) !== process.pid), `the stand-in answered beyond this process — the wrapper copies (and the engine's walk child when it ran): ${readers.size} reader(s)`, [...readers].slice(0, 6));
+  // THE REAL READER's SHAPE, on OUR OWN child only (by pid and start): the fields the wrapper reads stand in the real line as in the table's
+  const own = witness(), real = String(fs.readFileSync(`/proc/${own.pid}/stat`, 'utf8')), cut = (t) => t.slice(t.lastIndexOf(')') + 2).split(' ');
+  const r = cut(real), t = cut(STRANGERS[0].files.stat);
+  ok(Number(r[19]) === Number(own.starttime) && Number(r[19]) === Number(PI.starttimeOf(own.pid)) && /^[A-Z]$/.test(r[0]) && Number.isInteger(Number(r[2])) && /^[A-Z]$/.test(t[0]) && Number.isInteger(Number(t[2])) && Number(t[19]) > 0, 'the real reader\'s SHAPE read honestly on our own child (pid and start): state, group and start where the wrapper reads them — the table\'s strangers in the same shape', { real: [r[0], r[2], r[19]], table: [t[0], t[2], t[19]] });
+  // RED, reading nothing: the stand-in's own decision, asked about a real process this suite did not make — its parent
+  const judge = SI.makeJudge({ state: () => ({ own: new Set([process.pid]), strangers: new Map() }) });
+  let said = 'opened'; try { judge(`/proc/${parent}/stat`); } catch (e) { said = e.code; }
+  const MUT = path.join(D, 'standin-mutant.cjs');
+  fs.writeFileSync(MUT, anchored(fs.readFileSync(STANDIN, 'utf8'), '    if (s.own.has(pid)) { log(\'read\', pid, file); return { real: true }; }', '    if (true) { log(\'read\', pid, file); return { real: true }; }', 'a stand-in that opens anything'));
+  const loose = require(MUT).makeJudge({ state: () => ({ own: new Set([process.pid]), strangers: new Map() }) });
+  ok(said === 'ENOENT' && loose(`/proc/${parent}/stat`).real === true, 'RED (reading nothing): the stand-in REFUSES a process this suite did not make; a copy without its «own» test would open it (the law above bites)', { said });
+  // THE CACHE's MOMENT (the gate's first try, both zones): a child born since the last walk is asked FRESH once, never refused —
+  // judged by a state whose cached moment lacks the child and whose fresh walk has it (reading nothing)
+  const born = 4194299, moment = (fresh) => ({ own: new Set(fresh ? [process.pid, born] : [process.pid]), strangers: new Map() });
+  let bornSaid = 'refused'; try { bornSaid = SI.makeJudge({ state: moment })(`/proc/${born}/stat`).real === true ? 'read' : 'other'; } catch { bornSaid = 'refused'; }
+  const STALE = path.join(D, 'standin-stale.cjs');
+  fs.writeFileSync(STALE, anchored(fs.readFileSync(STANDIN, 'utf8'), '    if (!st && !s.own.has(pid)) { s = state(true); st = s.strangers.get(pid); }\n', '', 'a stand-in that trusts its cached moment'));
+  let staleSaid = 'read'; try { require(STALE).makeJudge({ state: moment })(`/proc/${born}/stat`); } catch (e) { staleSaid = e.code; }
+  ok(bornSaid === 'read' && staleSaid === 'ENOENT', 'a child born inside the cache\'s moment is asked fresh and read as OUR OWN; RED: a copy that trusts its cached moment refuses it — the first try\'s «H not alive» and its crash (the law above bites)', { bornSaid, staleSaid });
+}
 report();

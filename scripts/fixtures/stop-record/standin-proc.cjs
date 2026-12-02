@@ -1,0 +1,59 @@
+'use strict';
+// THE SUITE's STAND-IN FOR THE MACHINE's PROCESS TABLE (scripts/test-stop-record.mjs; lane bl-jobs; 主开发 r7673): a suite walks no
+// machine table and opens nothing it did not make. Installed in EVERY node process of the suite's scenes that reads /proc: the suite
+// itself (a plain require — the engine runs there), each copy of the job wrapper (a header the suite writes into the copy: the engine
+// builds the wrapper's environment from an allowlist, src/jobs.js wrapperEnv) and the engine's marked-walk child (NODE_OPTIONS in the
+// suite's environment: src/server/marked-walk.js passes the whole environment). It answers the machine's /proc:
+//   · the LISTING of /proc → the suite's OWN processes (the process trees of VS_STANDIN_ROOT's pids, walked through their own children
+//     files, and of the table's `own`: what the scenes' jobs started and set free) and the table's made-up STRANGERS;
+//   · a read of /proc/<pid>/… → OWN: the real read, LOGGED; a STRANGER: its made-up file from the table; ANYTHING ELSE: «no such file»
+//     (the reader already takes an unreadable process as gone and a chain as ended), LOGGED as refused — never opened.
+// Inert without VS_STANDIN_TABLE and VS_STANDIN_ROOT. Made-up values only; a stranger is never a real process.
+const fs = require('fs');
+const PID_RE = /^\/proc\/(\d+)(?:\/(.*))?$/;
+const gone = (p) => Object.assign(new Error(`ENOENT: no such file or directory, open '${p}'`), { code: 'ENOENT', errno: -2, syscall: 'open', path: p });
+/** THE DECISION for one path — reads nothing itself: → { real: true } (read it) | { text } (the table's) | throws «no such file» */
+function makeJudge({ state, log = () => {} }) {
+  return (p) => {
+    const m = typeof p === 'string' && PID_RE.exec(p);
+    if (!m) return { real: true };
+    const pid = Number(m[1]), file = m[2] || '';
+    let s = state(), st = s.strangers.get(pid);
+    // a pid the cached moment does not know — a child born since the last walk — is asked FRESH once before it is refused (the
+    // gate's first try: the witness a scene had just started was refused inside the cache's 40 ms); the fresh look reads only the
+    // table and the children files of our own processes, never a stranger's
+    if (!st && !s.own.has(pid)) { s = state(true); st = s.strangers.get(pid); }
+    if (st) { log('table', pid, file); const v = (st.files || {})[file]; if (v === undefined) throw gone(p); return { text: String(v) }; }
+    if (s.own.has(pid)) { log('read', pid, file); return { real: true }; }
+    log('refused', pid, file); throw gone(p);
+  };
+}
+function install({ table: tablePath, roots, logPath }) {
+  if (fs.__vsStandin) return;
+  fs.__vsStandin = true;
+  const rf = fs.readFileSync, rl = fs.readlinkSync, rd = fs.readdirSync, prf = fs.promises.readFile, prd = fs.promises.readdir;
+  let cache = null, cacheAt = 0;
+  const table = () => { try { return JSON.parse(rf.call(fs, tablePath, 'utf8')); } catch { return { own: [], strangers: [] }; } };
+  const kids = (p) => { try { return String(rf.call(fs, `/proc/${p}/task/${p}/children`, 'utf8')).trim().split(/\s+/).filter(Boolean).map(Number); } catch { return []; } };
+  const tree = (root, into) => { const q = [root]; into.add(root); while (q.length && into.size < 4096) { const p = q.shift(); for (const c of kids(p)) if (!into.has(c)) { into.add(c); q.push(c); } } return into; };
+  const state = (fresh = false) => {   // own and strangers, cached a moment (a walk reads many files); `fresh` walks again
+    if (!fresh && cache && Date.now() - cacheAt < 40) return cache;
+    const t = table(), own = new Set([process.pid]);
+    for (const r of [...roots, ...(t.own || [])]) if (Number(r) > 1) tree(Number(r), own);
+    cache = { own, strangers: new Map((t.strangers || []).map((s) => [Number(s.pid), s])) }; cacheAt = Date.now();
+    return cache;
+  };
+  const log = (what, pid, file) => { if (logPath) try { fs.appendFileSync(logPath, `${process.pid} ${what} ${pid} ${file || ''}\n`); } catch { } };
+  const judge = makeJudge({ state, log });
+  const listing = (opts) => { const s = state(), names = [...new Set([...s.own, ...s.strangers.keys()])].map(String); log('list', names.length); return opts && opts.withFileTypes ? names.map((name) => ({ name, isDirectory: () => true, isFile: () => false, isSymbolicLink: () => false })) : names; };
+  const isProc = (p) => p === '/proc' || p === '/proc/';
+  const asText = (t, a) => ((a[0] === 'utf8' || a[0] === 'utf-8' || a[0] === 'latin1' || (a[0] && a[0].encoding)) ? t : Buffer.from(t, 'latin1'));
+  fs.readdirSync = function (p, ...a) { if (isProc(p)) return listing(a[0]); const j = judge(p); return j.real ? rd.call(fs, p, ...a) : []; };
+  fs.readFileSync = function (p, ...a) { const j = judge(p); return j.real ? rf.call(fs, p, ...a) : asText(j.text, a); };
+  fs.readlinkSync = function (p, ...a) { const j = judge(p); return j.real ? rl.call(fs, p, ...a) : j.text; };
+  fs.promises.readdir = async function (p, ...a) { if (isProc(p)) return listing(a[0]); const j = judge(p); return j.real ? prd.call(fs.promises, p, ...a) : []; };
+  fs.promises.readFile = async function (p, ...a) { const j = judge(p); return j.real ? prf.call(fs.promises, p, ...a) : asText(j.text, a); };
+}
+const E = process.env;
+if (E.VS_STANDIN_TABLE && E.VS_STANDIN_ROOT) install({ table: E.VS_STANDIN_TABLE, roots: String(E.VS_STANDIN_ROOT).split(',').map(Number).filter((n) => n > 1), logPath: E.VS_STANDIN_LOG || '' });
+module.exports = { makeJudge, install, PID_RE };
