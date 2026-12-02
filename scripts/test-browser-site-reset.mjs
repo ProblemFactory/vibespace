@@ -640,23 +640,30 @@ try {
         chrome.removeTab(SP, 'S13');
         ok(wX === false && seenX.length === 1 && seenX[0].c === false && /did not in 0\.6 s/.test(seenX[0].n) && wX2 === true, 'ITS RED (r4665): a tab whose enable the watch never got (S13\'s Page.enable held) — watchedTab\'s expiry is a FAILING line (its judge handed one red), and once the hold is let go the same wait is green with no line', { wX, wX2, seenX }); }
       // row B-1202 (主开发 r7715, the window measure): `window new --json` — the driver answers a tab LABEL only (0.38.2: data.tabId, no
-      // targetId); its tab IS the driver's active tab (measured), so the CLI reads the active tab back and the audit binds THAT tab to B
-      { const o0W = fake.opens().length, b0W = binds.length;
-        // the facts its reading names (8a5c3f7f5's heavy read: nothing bound): the tabs the route was told (a spy on the watch's note) and
-        // what the driver's own `tab list --json` answers for THAT session right after (the CLI's read-back asks the same)
-        const notedW = []; const noteW0 = W.dialogs.noteActiveTab; W.dialogs.noteActiveTab = (t, id) => { notedW.push(String(id)); return noteW0.call(W.dialogs, t, id); };
+      // targetId); its tab IS the driver's active tab (measured), so the CLI reads the active tab back, and the audit RECORDS it as the
+      // conversation's tab (the dialog watch's note: the vault fill's aim) and BINDS it to B. Each call has spies of its own (the block
+      // above put its bind spy back at its end — 8a5c3f7f5's read saw nothing for that reason, ac92ef94a's facts placed it)
+      { const spyW = () => {
+          const seen = { binds: [], noted: [] }; const b0 = W.dialogs.bindTab, n0 = W.dialogs.noteActiveTab;
+          W.dialogs.bindTab = (t, id) => { seen.binds.push({ bk: t.browserKey, id: String(id) }); return b0.call(W.dialogs, t, id); };
+          W.dialogs.noteActiveTab = (t, id) => { seen.noted.push(String(id)); return n0.call(W.dialogs, t, id); };
+          return { seen, done: () => { W.dialogs.bindTab = b0; W.dialogs.noteActiveTab = n0; } };
+        };
+        const o0W = fake.opens().length; const s1 = spyW();
         rb = await cli(sB, ['window', 'new', 'https://app.bank.test/b-win', '--json'], { bin: binU });
-        W.dialogs.noteActiveTab = noteW0;
+        s1.done();
         const oW = fake.opens().slice(o0W);
-        const listW = oW[0] ? await new Promise((resolve) => { let o = ''; let c = null; try { c = spawn(path.join(BIN, 'agent-browser'), ['tab', 'list', '--json'], { env: { PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, AGENT_BROWSER_NAMESPACE: oW[0].ns, ...(oW[0].session ? { AGENT_BROWSER_SESSION: oW[0].session } : {}) } }); } catch (e) { resolve('spawn: ' + e.message); return; } c.stdout.on('data', (d) => { o += d; }); c.on('error', (e) => resolve('spawn: ' + e.message)); c.on('exit', () => resolve(o.trim().slice(-500))); }) : null;
-        ok(rb.code === 0 && oW.length === 1 && oW[0].verb === 'window new' && binds.length === b0W + 1 && binds[b0W].id === oW[0].targetId && binds[b0W].bk === sB._browserKey,
-          'row B-1202: `window new --json` (the driver answers a tab label only, as 0.38.2 does) — the CLI reads the active tab back and the audit binds THAT tab to B', { rb: rb.code, err: rb.err.slice(0, 300), out: rb.out.slice(0, 200), oW, binds: binds.slice(b0W), notedW, listW });
-        // ITS RED: the release's JSON road (the answer's targetId, else nothing) — `window new`'s tab is never reported, nothing bound
+        ok(rb.code === 0 && oW.length === 1 && oW[0].verb === 'window new' && s1.seen.noted.length === 1 && s1.seen.noted[0] === oW[0].targetId && s1.seen.binds.length === 1 && s1.seen.binds[0].id === oW[0].targetId && s1.seen.binds[0].bk === sB._browserKey,
+          'row B-1202: `window new --json` (the driver answers a tab label only, as 0.38.2 does) — the CLI reads the active tab back; the audit records THAT tab as the conversation\'s (the vault fill\'s aim) and binds it to B', { rb: rb.code, err: rb.err.slice(0, 300), out: rb.out.slice(0, 200), oW, seen: s1.seen });
+        // ITS RED: the release's JSON road (the answer's targetId, else nothing) — `window new`'s tab is never reported: nothing recorded, nothing bound
         const JSON_ROAD = "  if (wantsJson) { const tid = lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)); if (tid) return Promise.resolve({ targetId: tid, via: 'json' }); }\n";
         const binW = MUT.write('data/bin/vibespace-browser', editAnchor(editAnchor(cliSrcU, "const tabFenced = r.kind === 'attachment' && !r.mediated;", 'const tabFenced = false;', 'data/bin/vibespace-browser'), JSON_ROAD, "  if (wantsJson) return Promise.resolve(lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)) ? { targetId: lastJson(outText, (j) => idOf(j && j.data && j.data.targetId)), via: 'json' } : null);\n", 'data/bin/vibespace-browser'), 'b1202-json-no-readback', { esm: false });
-        const b1W = binds.length;
+        const o1W = fake.opens().length; const s2 = spyW();
         rb = await cli(sB, ['window', 'new', 'https://app.bank.test/b-win2', '--json'], { bin: binW });
-        ok(rb.code === 0 && binds.length === b1W, 'CONTROL (row B-1202): a CLI that reads only the answer\'s targetId reports no tab for `window new --json` — nothing bound; the row above reddens on it', { rb: rb.code, binds: binds.slice(b1W) }); }
+        s2.done();
+        const oW2 = fake.opens().slice(o1W);
+        ok(rb.code === 0 && oW2.length === 1 && oW2[0].verb === 'window new' && s2.seen.noted.length === 0 && s2.seen.binds.length === 0,
+          'CONTROL (row B-1202): a CLI that reads only the answer\'s targetId reports no tab for `window new --json` (the driver DID open it) — nothing recorded, nothing bound; the row above reddens on it', { rb: rb.code, oW2, seen: s2.seen }); }
       // lane site-reset-windows: the FENCED path (this shared profile, the shipped CLI) — B's `tab new` is the KEEPER's: ONE tab in B's
       // OWN window over CDP (rung 2 of lane browser-windows on the fake window model), B's session bound to it, navigated; the binary's
       // `tab new` never runs. Born while A's verb is in flight, it is B's (its root + the route's bind of the keeper's ack), never A's
