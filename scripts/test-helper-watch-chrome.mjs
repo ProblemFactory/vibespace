@@ -122,6 +122,12 @@ const openPage = async (lang = 'en') => {
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)})}catch{}` });
   await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
   await evalJs('new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 20000) return rej(new Error("no app after 20s")); setTimeout(w, 200); })(); })');
+  // what the page is told about the helper — said beside a red leg: each helper view's attach answer (its records, the sentence's
+  // field), and the parent's helper records with the re-arm mark's running total (present only while the hub holds the mark)
+  await evalJs(`(() => { window.__hw = { attached: [], records: 0, last: null }; app.ws.onGlobal((m) => { try {
+    if (m && m.type === 'attached' && String(m.sessionId || '').startsWith('sub-') && window.__hw.attached.length < 8) window.__hw.attached.push({ sid: m.sessionId, n: Array.isArray(m.messages) ? m.messages.length : null, total: m.totalCount == null ? null : m.totalCount, earlierNotShown: m.earlierNotShown || null });
+    else if (m && m.type === 'subagent-message') { window.__hw.records++; window.__hw.last = { uuid: (m.message && m.message.uuid) || null, total: m.total == null ? null : m.total, partial: m.partial == null ? null : m.partial }; }
+  } catch {} }); return true; })()`);
   await sleep(800);
 };
 const attach = async (sid) => {
@@ -141,12 +147,13 @@ const viewLog = async (lang, SENTENCE) => {
   const pressed = await RCK('.chat-view .chat-agent-view-btn', { scroll: 'center' });
   const opened = await waitFor(`!!${HEAD} && ${SENTENCE}.test(${HEAD}.textContent)`, 30000);
   const first = await viewerRead();
+  const told = await evalJs(`({ ...(window.__hw || {}), drawn: [...document.querySelectorAll('.chat-msg')].map((m) => (/helper step (\\d+)/.exec(m.textContent) || [])[1]).filter(Boolean).map(Number).slice(-40) })`);
   const last0 = first.steps && first.steps.length ? first.steps[first.steps.length - 1] : 0;
   const grew = await waitFor(`(() => { const h = ${HEAD}; const l = h && h.nextElementSibling; const s = l ? [...l.querySelectorAll('.chat-msg')].map((m) => (/helper step (\\d+)/.exec(m.textContent) || [])[1]).filter(Boolean).map(Number) : []; return s.length && s[s.length - 1] > ${last0}; })()`, 20000);
   await sleep(300);
   const after = await viewerRead();
   const file = await shot(`helper-viewer-head-${lang}.png`);
-  return { pressed, opened, grew, first, after, file };
+  return { pressed, opened, grew, first, after, file, told };
 };
 
 try {
@@ -185,7 +192,7 @@ try {
   check('③ the conversation reattaches after the restart with its running helper card', await attach(sid));
   const EN = /^Earlier records of this helper's log are not shown — open it again after it finishes\.$/;
   const en = await viewLog('en', String(EN));
-  check(`③ the viewer's HEAD LINE is the sentence «${en.first && en.first.head}», outside the record list (the element just before it)`, en.pressed === true && en.opened === true && !!en.first.head && EN.test(en.first.head) && en.first.listIsNext && !en.first.inside, en.first);
+  check(`③ the viewer's HEAD LINE is the sentence «${en.first && en.first.head}», outside the record list (the element just before it)`, en.pressed === true && en.opened === true && !!en.first.head && EN.test(en.first.head) && en.first.listIsNext && !en.first.inside, { ...en.first, pressed: en.pressed, told: en.told });
   check(`③ a record that arrived while the viewer was open is drawn LAST, the earlier ones above it in order (steps ${JSON.stringify(en.after.steps)}), the head line still first`, en.grew === true && ordered(en.after), en.after);
 
   console.log('④ the same in Chinese');
@@ -193,7 +200,7 @@ try {
   check('④ the conversation reattaches with the page in Chinese', await attach(sid));
   const ZH = /^这个助手日志的较早记录没有显示——等它结束后再打开一次。$/;
   const zh = await viewLog('zh', String(ZH));
-  check(`④ 中文: the head line «${zh.first && zh.first.head}» outside the list; a newer record drawn last (steps ${JSON.stringify(zh.after.steps)})`, zh.pressed === true && zh.opened === true && !!zh.first.head && ZH.test(zh.first.head) && zh.grew === true && ordered(zh.after), { first: zh.first, after: zh.after });
+  check(`④ 中文: the head line «${zh.first && zh.first.head}» outside the list; a newer record drawn last (steps ${JSON.stringify(zh.after.steps)})`, zh.pressed === true && zh.opened === true && !!zh.first.head && ZH.test(zh.first.head) && zh.grew === true && ordered(zh.after), { first: zh.first, after: zh.after, told: zh.told });
 
   { // CONTROL: the sentence put INSIDE the record list by hand — the order read says so
     await evalJs(`(() => { const h = ${HEAD}; const l = h && h.nextElementSibling; if (!l) return false; const e = document.createElement('div'); e.className = 'chat-msg chat-msg-system'; e.id = 'hw-ctl'; e.textContent = h.textContent; l.appendChild(e); return true; })()`);
@@ -207,6 +214,7 @@ try {
   failed++;
   console.error('✗ the suite threw: ' + (e && e.stack || e));
 }
+if (failed) { try { const L = hub.log().split('\n').filter((l) => /restore|re-arm|helper|subagent|tu-hw|a7c0ffee/i.test(l)); console.error(`the hub's log since its last start: ${L.length} lines on the restore and the helper (the last 30)\n${L.slice(-30).map((l) => '    ' + l.slice(0, 300)).join('\n')}`); } catch {} }
 if (SHOTS) console.log(`\nshots: ${SHOTS}`);
 console.log(`\n${failed ? `${failed} FAILED (${passed} passed)` : `ALL PASS (${passed})`}`);
 process.exit(failed ? 1 : 0);
