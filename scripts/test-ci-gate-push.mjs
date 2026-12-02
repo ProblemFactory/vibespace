@@ -846,12 +846,12 @@ console.log('\n§5 the detached child\'s git environment');
     const viaForms = [...reach(['test-zz-planted.mjs'], (r) => (r in TREE2 ? TREE2[r] : null))].flatMap(([f, src]) => whole(nameOf(f), src));
     ok(Object.values(more).every((t) => whole('x', t).length === 1) && Object.values(clean).every((t) => whole('x', t).length === 0) && JSON.stringify(viaForms) === JSON.stringify(['scripts/zz-req.cjs']),
       `(2) CONTROL: a ; in a string and a long options object hide no cwd; a later statement's cwd, a comment and a cd into the tree's own root are clean; a bare import and a require are followed, a commented import is not (${viaForms.join(', ') || 'none'})`);
-    // (3) EACH TIER RUNS THE FOUR CHECKS ONCE, BY NAME: ci.mjs runBuild spawns the whole `npm run build`; the fast gate and the heavy gate
-    // each call it once on their tree (the hosted jobs run those gates)
+    // (3) EACH TIER RUNS THE FOUR CHECKS ONCE, BY NAME: ci.mjs runBuild (and since r7553 runBuildAsync, the heavy gate's async child)
+    // spawns the whole `npm run build`; the fast gate calls runBuild once and the heavy gate runBuildAsync once, on their tree
     const CI = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
     ok(CI.includes("const r = spawnSync('npm', ['run', " + "'build'], { cwd,") &&   // (the anchor in two pieces: this file's own census reads no call in it)
-       (CI.match(/\brunBuild\(\{ cwd: runRoot\b/g) || []).length === 2 && !CI.includes('build:bundles'),
-      '(3) EACH TIER RUNS THE FOUR CHECKS ONCE: runBuild spawns the whole «npm run build» (its chain ends in the four checks), the fast and the heavy gate each call it on their tree, and the gate never asks build:bundles');
+       (CI.match(/\brunBuild\(\{ cwd: runRoot\b/g) || []).length === 1 && (CI.match(/\brunBuildAsync\(\{ cwd: runRoot\b/g) || []).length === 1 && !CI.includes('build:bundles'),
+      '(3) EACH TIER RUNS THE FOUR CHECKS ONCE: runBuild / runBuildAsync spawn the whole «npm run build» (its chain ends in the four checks), the fast gate calls runBuild and the heavy gate runBuildAsync once each on their tree, and the gate never asks build:bundles');
   }
 } finally {
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }

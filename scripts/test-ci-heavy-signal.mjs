@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // A SIGNAL THE HEAVY GATE CAN SEE (B-1217 member 3, the coordinator's r1401 / r1427, 2026-11-21 — lane bl-ci). test-ci-heavy-launch's
-// leg «…on SIGTERM it removes that checkout» went red then green on hosted runners. PLACED BY READING: everything heavyGate does between
-// the scratch checkout and the build's spawnSync is synchronous, so a SIGTERM that lands there is only QUEUED; the question asked before
+// leg «…on SIGTERM it removes that checkout» went red then green on hosted runners. PLACED BY READING (11-21): everything heavyGate did between
+// the scratch checkout and the build's spawnSync was synchronous, so a SIGTERM that landed there was only QUEUED (the build is an async
+// child in the run's own `inflight` since r7553 — ③ below); the question asked before
 // the build (`abandoned()`) could not see it, the build — spawned after the signal, outside the group that got it — ran to its end, and
 // the checkout went only after it (past the leg's bound). The same at the build's own start: the question after the build was blind
 // too, and a lane started a suite before the handler ran. The cure: scripts/ci.mjs `loopTurn()` (one whole turn of the event loop)
@@ -223,7 +224,20 @@ console.log('⑦ the build\'s async road on its own (r7553)');
   const seen = inflight.size, r1 = await p1;
   ok(seen === 1 && inflight.size === 0 && r1.ok === true, '⑦ the build is held in the run\'s own inflight while it runs and leaves it at its end (a 300 ms stand-in, green)', { seen, after: inflight.size, r1 });
   const t0 = Date.now(), r2 = await runBuildAsync({ cwd, log: () => {}, inflight, timeoutMs: 300, spawnImpl: fakeNpm('setTimeout(() => {}, 20000)') });
-  ok(r2.ok === false && inflight.size === 0 && Date.now() - t0 < 5000, '⑦ its own bound ends its own child (the SIGTERM spawnSync\'s timeout sends) — not green, out of inflight, far inside the stand-in\'s 20 s', { r2, ms: Date.now() - t0 });
+  ok(r2.ok === false && r2.killedFromOutside === false && inflight.size === 0 && Date.now() - t0 < 5000, '⑦ its own bound ends its own child (as spawnSync\'s timeout did) — a RED of the build, never an abort from outside (killedFromOutside false), out of inflight, far inside the stand-in\'s 20 s', { r2, ms: Date.now() - t0 });
+  // the wait ends 250 ms after the build's own exit when a grandchild still holds its pipes (a chain that does not pass a signal on)
+  const t1 = Date.now(), r3 = await runBuildAsync({ cwd, log: () => {}, inflight, spawnImpl: fakeNpm("require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 3000)'], { stdio: 'inherit' }).unref(); process.exit(0)") });
+  ok(r3.ok === true && Date.now() - t1 < 2000, '⑦ a grandchild that holds the build\'s pipes does not hold the run: the wait ends after the build\'s own exit (not the grandchild\'s 3 s)', { r3, ms: Date.now() - t1 });
+  // THE BUILD's OWN GROUP: the run's kill (through inflight, as the handler sends it) reaches a grandchild of the chain too
+  const pidFile = path.join(cwd, 'grandchild.pid');
+  const inner = "require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 20000)";   // node -e: argv[1] is its first argument
+  const p4 = runBuildAsync({ cwd, log: () => {}, inflight, spawnImpl: fakeNpm(`require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(inner)}, ${JSON.stringify(pidFile)}], { stdio: 'inherit' }); setTimeout(() => {}, 20000)`) });
+  const born = await until(() => fs.existsSync(pidFile), 5000);
+  const gpid = born ? Number(fs.readFileSync(pidFile, 'utf8')) : 0;
+  for (const c of inflight) { try { c.kill('SIGTERM'); } catch { } }   // the handler's own loop, as heavyGate runs it
+  const r4 = await p4;
+  const gone = await until(() => { try { process.kill(gpid, 0); return false; } catch { return true; } }, 3000);   // signal 0: a look at our own grandchild, nothing sent
+  ok(born && gpid > 0 && gone && r4.ok === false && inflight.size === 0, '⑦ the run\'s kill goes to the build\'s own process group: the chain\'s grandchild ends with it (the group its own detached spawn made)', { born, gpid, gone, r4 });
 }
 
 console.log('⑥ the wiring');

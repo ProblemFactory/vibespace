@@ -414,7 +414,7 @@ fs.appendFileSync(${JSON.stringify(path.join(R, '..', 'builds-' + TAG))},'1\\n')
   ok(/not the top level of its own git tree/.test(String(cw)), `a copy nested in an ignored directory of a built repo builds — it would read the PARENT's git dir and stamp (${cw})`);
   fs.rmSync(path.join(R, 'copies'), { recursive: true, force: true });
   const SRC8 = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
-  ok(/noteChildResult\(runBuild\(\{ cwd: runRoot, reuse: !isolate \}\)\)/.test(SRC8), 'WIRING: the heavy gate asks reuse only for an IN-PLACE tree; an --isolate checkout is fresh (no stamp asked, nothing hashed)');
+  ok(/noteChildResult\(await runBuildAsync\(\{ cwd: runRoot, reuse: !isolate, inflight \}\)\)/.test(SRC8), 'WIRING: the heavy gate asks reuse only for an IN-PLACE tree; an --isolate checkout is fresh (no stamp asked, nothing hashed) — its build an async child since r7553, the same stamp road (buildPrep / buildEnd)');
   // a tree WITHOUT a stamp is answered without reading its inputs (the .389 mirror: the hash ran before the stamp check, in every
   // isolated run, and a SIGTERM landing in it waited for the hash and the build — test-ci-heavy-launch's supersede leg red ×2)
   const Rn = scratch('nostamp'); spawnSync('git', ['-C', Rn, 'init', '-q']); fs.writeFileSync(path.join(Rn, 'a.txt'), 'a\n');

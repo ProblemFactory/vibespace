@@ -3682,17 +3682,26 @@ export function runBuildAsync({ cwd = repo, log = console.log, reuse = false, en
   const prep = buildPrep({ cwd, log, reuse });
   if (prep.skip) return Promise.resolve(prep.skip);
   return new Promise((resolve) => {
+    // THE BUILD's OWN GROUP (the read of r7553): `npm run build` is a chain (sh, then its bundle step through npm again, then its checks) — a SIGTERM
+    // to npm alone would leave the chain's inner steps writing into a checkout the cleanup removes. The build runs in its OWN process
+    // group (detached), and every signal the run sends it goes to THAT group: the group its own detached spawn made — never a lookup,
+    // never a walk (the kill law). Its handle is what `inflight` holds; the handler and cleanup call its kill as they call a suite's.
     let child;
-    try { child = spawnImpl('npm', ['run', 'build'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: buildEnvOf(env, prep.npmDir) }); }
+    try { child = spawnImpl('npm', ['run', 'build'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: buildEnvOf(env, prep.npmDir), detached: true }); }
     catch (e) { resolve(buildEnd({ status: null, signal: null, error: e, stdout: '', stderr: String((e && e.message) || e) }, { cwd, log, reuse, ...prep })); return; }
-    if (inflight) inflight.add(child);
+    let ended = false;
+    const handle = { kill: (sig) => { ended = true; try { process.kill(-child.pid, sig); } catch { try { child.kill(sig); } catch { } } } };
+    if (inflight) inflight.add(handle);
     let stdout = '', stderr = '', timedOut = false, done = false;
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
     child.stdout.on('data', (d) => { stdout = (stdout + d).slice(-262144); });
     child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-262144); });
-    const timer = setTimeout(() => { timedOut = true; try { child.kill('SIGTERM'); } catch { } }, timeoutMs);
+    const timer = setTimeout(() => { timedOut = true; handle.kill('SIGTERM'); }, timeoutMs);
     const end = (status, signal, error) => {
-      if (done) return; done = true; clearTimeout(timer); if (inflight) inflight.delete(child);
-      resolve(buildEnd({ status, signal, error: timedOut ? { code: 'ETIMEDOUT' } : error, stdout, stderr }, { cwd, log, reuse, ...prep }));
+      if (done) return; done = true; clearTimeout(timer); if (inflight) inflight.delete(handle);
+      if (ended) { try { process.kill(-child.pid, 'SIGKILL'); } catch { } }   // the run ended it: no member of its own group outlives it
+      try { resolve(buildEnd({ status, signal, error: timedOut ? { code: 'ETIMEDOUT' } : error, stdout, stderr }, { cwd, log, reuse, ...prep })); }
+      catch (e) { resolve({ ok: false, ms: Date.now() - prep.t, error: String((e && e.message) || e) }); }
     };
     child.on('error', (e) => end(null, null, e));
     child.on('close', (code, signal) => end(code, signal, null));
