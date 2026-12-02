@@ -347,9 +347,9 @@ console.log('⑤ negative controls');
 }
 
 // ── ⑥ B-4373 UNIT C: THE POOL's PAGES (lane bl-accounts, 主开发 r7362). An Antigravity pool on the REAL store and the REAL
-// isolated-home roster over the fake document. The harness's caps say no pool until unit C's LAST commit (the flip), so this
-// section turns its `pool` (and the derived memberBound) on IN THIS PROCESS for its legs and back after — the page reads the
-// served row, never the name. Legs: the add control where the caps say pool (none where they do not); the pool's row by its own
+// isolated-home roster over the fake document. The section sets the harness's `pool` (and the derived memberBound) BOTH WAYS in this
+// process — off for the «no add control» leg, on for the rest — and puts the row back after: the page reads the served row, never
+// the name, and the legs hold on either side of unit C's last commit (the flip). Legs: the add control where the caps say pool (none where they do not); the pool's row by its own
 // branch (what it does, never «no target», each member's reading in its cell); the pools' ⋯ block without a hot item; «Exclude
 // from pool» on an account's ⋯ in the member-bound words; the Members dialog's parts; the create line and body. Each with its RED.
 console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
@@ -385,8 +385,9 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
   };
   let pool = null;
   try {
+    cap.pool = false; cap.memberBound = false;
     const off = await draw(MA);
-    ok('caps say NO pool (today\'s Antigravity row): no «+ Add pooled account…» on its roster', !off.buttons.includes(ADD) && off.buttons.length === 1, off.buttons.join(' | '));
+    ok('caps say NO pool: no «+ Add pooled account…» on its roster', !off.buttons.includes(ADD) && off.buttons.length === 1, off.buttons.join(' | '));
     cap.pool = true; cap.memberBound = true;
     pool = am.createPool({ name: 'Team', backend: 'antigravity' });
     const L = await poolLegs(MA, pool.id);
@@ -418,8 +419,8 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
     ok('RED: the pools\' block without the member-bound return draws a hot switch for a pool with no link ⇒ the ⋯ leg is red', hot.menu.join() !== 'Members & placement…' && /Hot switch/.test(hot.menu.join()), hot.menu.join(' | '));
     const partsAll = await imp(editAnchor(SRC, '  return bound ? { placement: false, keys: false, memberActs: false } : { placement: true, keys: true, memberActs: true };', '  return { placement: true, keys: true, memberActs: true };', 'src/lib/manage-agents.js'), 'parts-all');
     ok('RED: parts that ignore the served row draw the placement radio and the keys section for a member-bound pool ⇒ the dialog leg is red', partsAll.poolDialogParts({ bound: true }).placement && partsAll.poolDialogParts({ bound: true }).keys);
-    am.remove(pool.id); pool = null;   // removed while its caps still say pool (the store's own road), then the caps go back
-    cap.pool = was.pool; cap.memberBound = was.memberBound;
+    am.remove(pool.id); pool = null;   // removed while its caps still say pool (the store's own road), then the caps say no pool
+    cap.pool = false; cap.memberBound = false;
     const gateless = await draw(await imp(editAnchor(SRC, '    if (poolCapable(be) && list.some(', '    if (list.some(', 'src/lib/manage-agents.js'), 'no-caps-gate'));
     ok('RED: the add control without its caps gate is drawn where the caps say no pool ⇒ the «no add control» leg is red', gateless.buttons.includes(ADD), gateless.buttons.join(' | '));
     for (const r of copiesCensus(RM.files, RM.dir, REPO, { minCopies: 4 })) ok(r.name, r.pass, r.detail);
@@ -434,6 +435,44 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
     'None of the selected members is signed in — the pool could start no conversation. Sign one in first.', 'All {login} accounts', 'Every {login} account is in the pool, including ones you add later', 'Pool set to all {login} accounts (incl. future ones)'];
   const missing = KEYS.filter((k) => !zh.includes(`\n  ${JSON.stringify(k)}:`) || !ja.includes(`\n  ${JSON.stringify(k)}:`));
   ok(`the pages' ${KEYS.length} new sentences each have a zh and a ja row`, missing.length === 0, missing.join(' | '));
+}
+
+// ── ⑦ THE PICTURES SUITE's SETUP, WALKED FAST (主开发 r7403 (2): a real-run suite has a fast twin of its setup). test-agy-pool-pages-chrome
+// (heavy: a real hub and Chrome) plants scripts/agy-pool-plant.mjs into its hub's data folder and hands each scene's envelope to the hub
+// through the usage door. Here the SAME plant in a scratch data folder, and the SAME fields read: the pool's row (member-bound, both
+// accounts offered), each scene's envelope through agy's own judge (src/harnesses/antigravity-usage.js — the door's), and the pick
+// each scene must give (src/account-pool-auto.js decideBoundStart, the limit by the descriptor's modelGroupOf) — so a wrong premise
+// (an envelope the judge refuses, a scene that would pick another account) is red in the lane's own gate, never first on the box.
+console.log('⑦ the pictures suite\'s plant, walked fast (test-agy-pool-pages-chrome\'s setup)');
+{
+  const BC = require(path.join(REPO, 'src/backend-caps.js'));
+  const cap = BC.capsOf('antigravity'), was = { pool: cap.pool, memberBound: cap.memberBound };
+  try {
+    cap.pool = true; cap.memberBound = true;   // as the chrome suite runs it (it SKIPs by name while the caps say no pool)
+    const PL = await import(pathToFileURL(path.join(REPO, 'scripts/agy-pool-plant.mjs')).href);
+    const { am: pam, ids } = await PL.plantAccounts(path.join(ROOT, 'plant-data'));
+    const row = pam.list().accounts.find((x) => x.id === ids.pool);
+    ok('the plant: a MEMBER-BOUND pool «Team» offering both signed-in Google accounts, made by the product\'s own AccountManager',
+      !!row && row.memberBound === true && row.name === PL.POOL_NAME && (row.memberOptions || []).map((m) => m.id).sort().join() === [ids.P, ids.W].sort().join() && PL.MEMBERS.every((m) => pam.list().accounts.some((x) => x.id === ids[m.key] && x.loggedIn)), JSON.stringify(row && { mb: row.memberBound, opts: row.memberOptions }));
+    const U = require(path.join(REPO, 'src/harnesses/antigravity-usage.js')), WALL = require(path.join(REPO, 'src/harnesses/antigravity-wall.js')), AUTO = require(path.join(REPO, 'src/account-pool-auto.js'));
+    const now = Date.now();
+    for (const sc of PL.SCENES) {
+      const judged = {};
+      const members = PL.MEMBERS.map((m) => {
+        const spec = sc.readings && sc.readings[m.key];
+        if (!spec) return { id: ids[m.key], limits: [] };
+        const j = U.judgeUsageAnswer({ code: 0, stdout: JSON.stringify(PL.envelope(spec, now)), stderr: '', measuredAt: now });
+        judged[m.key] = j.verdict;
+        return { id: ids[m.key], limits: j.verdict === 'reading' ? j.reading.limits : null };
+      });
+      const d = AUTO.decideBoundStart({ members, limitId: sc.model ? WALL.modelGroupOf(sc.model) : null, walls: [], left: [], nowSec: Math.floor(now / 1000) });
+      ok(`scene «${sc.key}»: each envelope is a READING to agy's own judge, and the pick is «${sc.want.basis}» on ${sc.want.member}${sc.want.pct != null ? ` (${sc.want.pct} % left)` : ''}`,
+        members.every((m) => m.limits !== null) && !!d && d.basis === sc.want.basis && d.member === ids[sc.want.member] && (sc.want.pct == null || Math.round(Number(d.pct)) === sc.want.pct), JSON.stringify({ judged, d }));
+    }
+    ok('the suite\'s row in ci.mjs is heavy and names its fast twin', /\{ name: 'test-agy-pool-pages-chrome', tier: 'heavy',[^\n]*test-manage-agents ⑦/.test(read('scripts/ci.mjs')));
+  } finally {
+    cap.pool = was.pool; cap.memberBound = was.memberBound;
+  }
 }
 
 console.log(`\n${fail ? fail + ' FAILED (' + pass + ' passed)' : 'ALL PASS (' + pass + ')'}`);

@@ -1,0 +1,329 @@
+#!/usr/bin/env node
+// test-agy-pool-pages-chrome — B-4373 unit C (lane bl-accounts, 主开发 r7362 (b), r7403): THE ANTIGRAVITY POOL's PAGES, PICTURED BY THE
+// UNIT's OWN SUITE. A scratch hub (scripts/hub-boot.mjs startHub: its own tree, data folder and HOME) holding two Google accounts and a
+// pool «Team» planted by THE PLANT (scripts/agy-pool-plant.mjs — the same recipe its fast twin, test-manage-agents ⑦, walks in-process).
+// Each scene's readings reach the hub through the product's OWN door: the fake agy (scripts/fixtures/antigravity-agy, AGY_STUB_USAGE =
+// file:<the scene's envelope>) answers `-p /usage`, and a person's press on the page (POST /api/accounts/home-subscription/:id/usage —
+// the ⋯ Re-check road) reads it. No vendor, no real login, no turn. Headless Chrome over CDP; English and Chinese; 1280 px and a 390 px phone.
+//   ① THE LINE AFTER A CREATE, its five variants, each by a real create on the pool through the page's own road (app.createSession, the
+//      New Session form's): unread (nothing read yet) · read (Gemini 70 % / 40 % left) · tightest (no model named) · lifted-unread (a reset
+//      that passed) · all-at-limit (both spent: the first to lift) — the toast says it in the page's words
+//   ② the conversation's Session Properties › Billing: «This run» says «{login} — Team → {member}», the same line under it; the «Pool»
+//      row selects Team, «Stay on this account» beside it
+//   ③ the chips: the title chip «Team → Personal Ultra» (and «Team → Work» for the conversation started on Work), the status bar's pill
+//   ④ the roster: Manage agents › Antigravity CLI — «+ Add pooled account…», the pool's row (what it does — never «no target» — and each
+//      member's reading in its cell)
+//   ⑤ «Members & placement…»: the members alone (no placement radio, no keys section, no per-member move), «All Google accounts»
+//   ⑥ the New Session form: the pool's option «Team — the account with the most room»
+//   then Chinese at 1280 (④ ⑤ ⑥ ② ③) and the phone in Chinese and English (② ③).
+// A SKIP by name while Antigravity's caps say no pool (src/backend-caps.js — the unit's last commit turns it on). PNGs only into
+// $VS_UI_SHOTS_DIR — THE SHOTS FLAG (r7403 (1)): the kit's `tb gate … --heavy-own test-agy-pool-pages-chrome --shots` hands it, a folder
+// of the run's own carried back (主开发 r7094); one PNG per scene, language and width.
+import { spawn, execSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { armWatchdog } from './suite-watchdog.mjs';
+import { mintRoot, startHub } from './hub-boot.mjs';   // THE SUITES' ONE HUB BOOT (§57c): the tree and the home live in its root
+const require = createRequire(import.meta.url);
+const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+if (!require(path.join(repo, 'src/backend-caps.js')).capsOf('antigravity').pool) { console.log('⊘ SKIP: Antigravity\'s caps say no pool (src/backend-caps.js) — there is no pool page to picture'); process.exit(0); }
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
+if (!CHROME) { console.log('⊘ SKIP: no chrome for the client'); process.exit(0); }
+const WebSocket = require(path.join(repo, 'node_modules', 'ws'));
+const PL = await import(pathToFileURL(path.join(repo, 'scripts/agy-pool-plant.mjs')).href);
+const WW = await import(pathToFileURL(path.join(repo, 'src/lib/account-wall-words.js')).href);
+const ZH = (await import(pathToFileURL(path.join(repo, 'src/lib/i18n-zh.js')).href)).default;
+const tOf = (dict) => (k, p) => { let s = (dict && Object.prototype.hasOwnProperty.call(dict, k) && dict[k]) || k; if (p) s = s.replace(/\{(\w+)\}/g, (m, x) => (p[x] !== undefined ? String(p[x]) : m)); return s; };
+const tEn = tOf(null), tZh = tOf(ZH);
+let failed = 0, passed = 0;
+const check = (n, c, e) => { if (typeof n !== 'string') throw new Error('check(name, cond): the name comes first'); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 900) : ''}`); } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (fn, ms = 30000, step = 250) => { const t = Date.now() + ms; while (Date.now() < t) { let v = null; try { v = await fn(); } catch { } if (v) return v; await sleep(step); } return null; };
+const SHOTS = process.env.VS_UI_SHOTS_DIR || null;   // THE SHOTS FLAG (the kit's own name, remote/heavy-run.sh)
+const [PORT, CDP_PORT] = await freePorts(2);
+const VNC_ENV = await vncEnv();
+const root = mintRoot('agy-pool-pages');   // at exit the helper ends the hub and everything rooted here, removes the worktree, then the root
+const wt = path.join(root, 't');
+const fakeHome = path.join(root, 'home');
+for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(fakeHome, d), { recursive: true });
+const RUNTIME = path.join(fakeHome, 'run'); fs.mkdirSync(RUNTIME, { recursive: true }); fs.chmodSync(RUNTIME, 0o700);
+const { fixtureLitter } = require(path.join(repo, 'src/fixture-guard.js'));
+const REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
+const realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
+const T0 = Date.now();
+const tPlus = () => `(t+${Math.round((Date.now() - T0) / 1000)} s)`;
+
+execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
+for (const f of ['src', 'public', 'server.js']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
+fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+const DATA = path.join(wt, 'data');
+// THE PLANT (named, the product's own AccountManager), under the HOME the hub runs with
+process.env.HOME = fakeHome;
+const { am: plantAm, ids } = await PL.plantAccounts(DATA);
+try { plantAm.close(); } catch { }   // its writes are on disk (persisted); from here the hub's own AccountManager is the one writer of that folder
+const nameOf = (key) => PL.MEMBERS.find((m) => m.key === key).name;
+
+// the stand-in CLIs: the fake agy (its usage answer = the scene's envelope file) and a claude that only answers its version
+const FAKE_BIN = path.join(fakeHome, 'fake-bin'); fs.mkdirSync(FAKE_BIN, { recursive: true });
+const AGY = path.join(FAKE_BIN, 'agy');
+fs.writeFileSync(AGY, `#!${process.execPath}\nrequire(${JSON.stringify(path.join(repo, 'scripts/fixtures/antigravity-agy'))});\n`, { mode: 0o755 });
+const CLAUDE = path.join(FAKE_BIN, 'claude');
+fs.writeFileSync(CLAUDE, `#!${process.execPath}\nif (process.argv.includes('--version')) { console.log('2.1.300 (Claude Code) stand-in'); process.exit(0); }\nprocess.exit(1);\n`, { mode: 0o755 });
+const ENVELOPE = path.join(fakeHome, 'usage-envelope.json');
+fs.writeFileSync(ENVELOPE, JSON.stringify(PL.envelope({}, Date.now())));
+const CWD = path.join(fakeHome, 'work', 'pool'); fs.mkdirSync(CWD, { recursive: true });
+
+const baseEnv = { ...process.env }; delete baseEnv.DISPLAY; delete baseEnv.WAYLAND_DISPLAY; delete baseEnv.DBUS_SESSION_BUS_ADDRESS; delete baseEnv.ANTHROPIC_API_KEY;
+const srvEnv = { ...baseEnv, ...VNC_ENV, HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', CLAUDE_CMD: CLAUDE, ANTIGRAVITY_CMD: AGY, AGY_STUB_USAGE: 'file:' + ENVELOPE, PATH: FAKE_BIN + ':' + (process.env.PATH || '') };
+const hub = startHub({ root, tree: wt, port: PORT, env: { ...srvEnv, HOME: fakeHome }, log: 'agy-pool-hub' });   // the HOME named in startHub's own env (test-fixture-isolation)
+const client = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1280,860', `--user-data-dir=${scratch('agy-pool-client')}`, 'about:blank'], { stdio: 'ignore', detached: true, env: { ...process.env, HOME: fakeHome } });
+let cleaned = false;
+const cleanup = () => {
+  if (cleaned) return; cleaned = true;
+  try { process.kill(-client.pid, 'SIGKILL'); } catch { }
+  try { hub.stop(); } catch { }   // the root itself (tree, home, worktree) goes with the helper's own exit hook
+};
+process.on('exit', cleanup);
+const CDP_WAITING = new Map();
+const WD = armWatchdog({ exit: (code) => { cleanup(); process.exit(code); }, pending: () => [...CDP_WAITING.values()].map((w) => `CDP ${w.method} (${((Date.now() - w.at) / 1000).toFixed(1)} s)`) });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
+
+try {
+  const up = await until(async () => { if (hub.child.exitCode !== null) return 'dead'; await fetch(`http://127.0.0.1:${PORT}/api/home`); return 'up'; }, 120000, 250);
+  check('the scratch hub answers, the plant in its data folder (two Google accounts signed in, the pool «Team»)', up === 'up', hub.log().slice(-600));
+  if (up !== 'up') throw new Error('no server');
+  const ver = await until(async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(), 30000);
+  const cdp = new WebSocket(ver.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
+  await new Promise((r, e) => { cdp.on('open', r); cdp.on('error', e); });
+  let seq = 0; const pend = new Map(); const pageErrors = [];
+  cdp.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method === 'Runtime.exceptionThrown') pageErrors.push(JSON.stringify(m.params.exceptionDetails).slice(0, 400)); });
+  const CDP_MS = 60000;
+  const send = (method, params = {}, sessionId) => new Promise((r, rej) => { const id = ++seq; const t = setTimeout(() => { pend.delete(id); CDP_WAITING.delete(id); rej(new Error(`the debugging door: ${method} got no answer in ${CDP_MS / 1000} s ${tPlus()}`)); }, CDP_MS); CDP_WAITING.set(id, { method, at: Date.now() }); pend.set(id, (m) => { clearTimeout(t); CDP_WAITING.delete(id); r(m); }); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  const TOASTS = `(() => { window.__toasts = []; new MutationObserver((ms) => { for (const r of ms) for (const n of r.addedNodes) if (n.nodeType === 1 && /global-toast/.test(n.className || '')) window.__toasts.push(n); }).observe(document, { childList: true, subtree: true }); window.__toastTexts = () => window.__toasts.map((n) => ((n.querySelector('.global-toast-body') || n).textContent || '').replace(/\\s+/g, ' ').trim()); })()`;
+  async function newPage(w, h, mobile, lang) {
+    const tg = await send('Target.createTarget', { url: 'about:blank', newWindow: true });
+    const a = await send('Target.attachToTarget', { targetId: tg.result.targetId, flatten: true });
+    const s = a.result.sessionId; const S = (m, p) => send(m, p, s);
+    await S('Page.enable'); await S('Runtime.enable');
+    await S('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
+    if (mobile) await S('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await S('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+    await S('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); localStorage.setItem('vibespace.agentsTab', 'accounts'); } catch {}` });
+    await S('Page.addScriptToEvaluateOnNewDocument', { source: TOASTS });
+    await S('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
+    const ev = async (expr) => { const r = await S('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result && r.result.exceptionDetails) return { __err: JSON.stringify(r.result.exceptionDetails).slice(0, 500) }; return r.result && r.result.result ? r.result.result.value : null; };
+    const ready = await until(() => ev("!!(window.app && window.app.wm && app.ws && app.sidebar) && !document.getElementById('loading-screen')"), 60000, 300);
+    return { S, ev, ready, lang, mobile };
+  }
+  const shot = async (pg, f) => { if (!SHOTS) return null; const r = await pg.S('Page.captureScreenshot', { format: 'png' }); if (!r.result) return null; fs.mkdirSync(SHOTS, { recursive: true }); const out = path.join(SHOTS, f); fs.writeFileSync(out, Buffer.from(r.result.data, 'base64')); return out; };
+  const shots = [];
+  const keep = (p) => { if (p) shots.push(path.basename(p)); };
+
+  // a scene's readings, through the product's door: the envelope file the fake agy answers, then a person's press on the page per member
+  const readScene = async (pg, sc) => {
+    const out = {};
+    for (const m of PL.MEMBERS) {
+      const spec = sc.readings && sc.readings[m.key];
+      if (!spec) continue;
+      fs.writeFileSync(ENVELOPE, JSON.stringify(PL.envelope(spec, Date.now())));
+      out[m.key] = await pg.ev(`fetch('/api/accounts/home-subscription/' + encodeURIComponent(${JSON.stringify(ids[m.key])}) + '/usage', { method: 'POST' }).then((r) => r.json()).catch((e) => ({ error: String(e) }))`);
+    }
+    return out;
+  };
+  // a create on the pool through the page's own road; → the new conversation's server id
+  const createOn = async (pg, name, model) => {
+    const before = await pg.ev(`[...app.sessions.values()].filter((v) => v && v._messageList).map((v) => v.sessionId)`);
+    await pg.ev(`(document.querySelectorAll('.global-toast').forEach((n) => n.remove()), window.__toasts && (window.__toasts.length = 0), app.createSession(${JSON.stringify({ cwd: CWD, name, mode: 'chat', backend: 'antigravity', accountId: ids.pool, ...(model ? { model } : {}) })}), true)`);
+    return until(() => pg.ev(`(() => { const b = ${JSON.stringify(before)}; const v = [...app.sessions.values()].find((x) => x && x._messageList && !b.includes(x.sessionId)); return v ? v.sessionId : null; })()`), 30000, 250);
+  };
+  const lineToast = (pg) => until(() => pg.ev(`(window.__toastTexts ? window.__toastTexts() : []).find((s) => /^(Started on|Every account of)|^从 |的每个账号/.test(s)) || null`), 20000, 200);
+  // the sentence a toast must say — THE REAL words function (account-wall-words boundPickWords) over the page's dictionary, its age and
+  // its clock left free (they move with the run): the dictionary's template with those two words as wildcards
+  const wantLine = (sc, t, { member, pool = PL.POOL_NAME } = {}) => {
+    const fake = { basis: sc.want.basis, pct: sc.want.pct, readAt: Date.now(), group: sc.model ? PL.GEMINI : null, liftsAt: Math.floor(Date.now() / 1000) + 1800 };
+    const tt = (k, p) => t(k, p ? { ...p, ...('age' in p ? { age: '\u0001' } : {}), ...('time' in p ? { time: '\u0002' } : {}) } : p);
+    return WW.boundPickWords(fake, { t: tt, member, pool, now: Date.now() });
+  };
+  const lineRe = (sc, t, member) => new RegExp('^' + wantLine(sc, t, { member }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[\u0001\u0002]/g, '.+?') + '$');
+
+  // ── the desktop page, English ──────────────────────────────────────────────────────────────────────────────────────────────────────
+  const D = await newPage(1280, 860, false, 'en');
+  check('the page is up (1280 px, English)', !!D.ready);
+  WD.section?.('① the line after a create');
+  console.log('① THE LINE AFTER A CREATE — five variants, each a real create on the pool (the New Session form\'s road)');
+  const convs = {};
+  for (const sc of PL.SCENES) {
+    const r = await readScene(D, sc);
+    const readOk = Object.values(r).every((x) => x && x.ok === true);
+    if (sc.readings) check(`«${sc.key}»: the readings reached the hub through the product's door (a person's press, the fake agy's envelope)`, readOk, r);
+    const sid = await createOn(D, 'pool-' + sc.key, sc.model);
+    convs[sc.key] = sid;
+    const toast = sid ? await lineToast(D) : null;
+    const member = nameOf(sc.want.member);
+    check(`«${sc.key}»: the create starts on ${member} and the toast says it — «${toast || '(none)'}»`, !!sid && !!toast && lineRe(sc, tEn, member).test(toast), { sid, toast, want: wantLine(sc, tEn, { member }) });
+    keep(await shot(D, `line-${sc.key}-en-1280.png`));
+  }
+
+  WD.section?.('② Session Properties › Billing');
+  console.log('② SESSION PROPERTIES › BILLING — «This run», the line under it, the «Pool» row');
+  const billing = (pg, sid) => pg.ev(`(async () => {
+    app.openSessionProps(${JSON.stringify(sid)});
+    for (let i = 0; i < 80; i++) {
+      const roots = [...document.querySelectorAll('.session-props')];
+      const r = roots[roots.length - 1];
+      const rows = r ? [...r.querySelectorAll('.session-detail-row')] : [];
+      const at = rows.findIndex((x) => /^(This run|本次运行)$/.test(((x.querySelector('.session-detail-label') || {}).textContent || '').trim()));
+      if (at >= 0) {
+        const txt = (x) => (x ? x.textContent.replace(/\\s+/g, ' ').trim() : null);
+        const pool = rows.find((x) => /^(Pool|池)$/.test(((x.querySelector('.session-detail-label') || {}).textContent || '').trim()));
+        const sel = pool ? pool.querySelector('select') : null;
+        rows[at].scrollIntoView({ block: 'center' });
+        return { run: txt(rows[at]), next: txt(rows[at + 1]), pool: sel ? { value: sel.value, options: [...sel.options].map((o) => o.textContent) } : null };
+      }
+      await new Promise((x) => setTimeout(x, 150));
+    }
+    return null;
+  })()`);
+  {
+    const b = await billing(D, convs.read);
+    const member = nameOf('P');
+    check('«This run» says the pool and the account it is bound to — «… Team → Personal Ultra»', !!b && !!b.run && b.run.includes('Team → ' + member), b);
+    check('…the line after the create stands under it (a phone has no hover, r7362 (2))', !!b && lineRe(PL.SCENES[1], tEn, member).test(String(b.next || '').trim()), b && b.next);
+    check('the «Pool» row selects Team, «Stay on this account» beside it', !!b && !!b.pool && b.pool.value === ids.pool && b.pool.options.join('|') === PL.POOL_NAME + '|Stay on this account', b && b.pool);
+    keep(await shot(D, 'props-billing-en-1280.png'));
+  }
+
+  WD.section?.('③ the chips');
+  console.log('③ THE CHIPS — the title chip and the status bar\'s pill say «Team → member»');
+  const chips = (pg) => pg.ev(`(() => ({ titles: [...document.querySelectorAll('.win-auth-badge')].map((e) => ((e.querySelector('.wab-name') || {}).textContent || '') + ((e.querySelector('.wab-pool-tgt') || {}).textContent || '')),
+    pills: [...app.sessions.values()].filter((v) => v && v._statusBar && v._statusBar.element).map((v) => v._statusBar.element.textContent.replace(/\\s+/g, ' ')) }))()`);
+  {
+    const c = await until(async () => { const x = await chips(D); return x && x.titles.some((s) => s === 'Team → Personal Ultra') ? x : null; }, 15000);
+    check('a title chip says «Team → Personal Ultra», the all-at-limit conversation\'s «Team → Work»', !!c && c.titles.includes('Team → Personal Ultra') && c.titles.includes('Team → Work'), c);
+    check('…and the status bar\'s pill «⣿ Team → Personal Ultra»', !!c && c.pills.some((s) => s.includes('⣿ Team → Personal Ultra')), c && c.pills.slice(0, 3));
+    keep(await shot(D, 'chips-en-1280.png'));
+  }
+
+  WD.section?.('④ the roster');
+  console.log('④ THE ROSTER — Manage agents › Antigravity CLI: the add control, the pool\'s row');
+  const roster = (pg) => pg.ev(`(async () => {
+    app._showAgentsDialog();
+    for (let i = 0; i < 100; i++) {
+      const row = document.querySelector('.acct-key-row[data-pooled="1"][data-id=${JSON.stringify(JSON.stringify(ids.pool)).slice(1, -1)}]');
+      if (row) {
+        row.scrollIntoView({ block: 'center' });
+        const head = row.closest('.ob-backend') && row.closest('.ob-backend').querySelector('.acct-roster-head');
+        return { text: row.textContent.replace(/\\s+/g, ' ').trim(), cells: [...row.querySelectorAll('.acct-pool-mem-use')].map((u) => ({ name: (u.querySelector('.acct-pool-mem-name') || {}).textContent, key: (u.querySelector('.acct-usage-cell') || { dataset: {} }).dataset.usageKey, drawn: !!(u.querySelector('.acct-usage-cell') || {}).innerHTML })),
+          buttons: head ? [...head.querySelectorAll('button')].map((b) => b.textContent.trim()) : [] };
+      }
+      await new Promise((x) => setTimeout(x, 200));
+    }
+    return null;
+  })()`);
+  {
+    const ro = await roster(D);
+    check('the roster draws «+ Add pooled account…» beside «+ Add Google account…»', !!ro && ro.buttons.includes('+ Add pooled account…') && ro.buttons.some((s) => /Add Google account/.test(s)), ro && ro.buttons);
+    check('the pool\'s row says what it does — «starts each conversation on the account with the most room» — never «no target»', !!ro && ro.text.includes('starts each conversation on the account with the most room') && !/no target/.test(ro.text), ro && ro.text);
+    check('…its usage cell lists each member by name, each its own cell (the member\'s key), both read', !!ro && ro.cells.length === 2 && ro.cells.map((x) => x.name).join('|') === nameOf('P') + '|' + nameOf('W') && ro.cells.every((x, i) => x.key === ids[PL.MEMBERS[i].key] && x.drawn), ro && ro.cells);
+    keep(await shot(D, 'roster-en-1280.png'));
+  }
+
+  WD.section?.('⑤ Members & placement…');
+  console.log('⑤ «MEMBERS & PLACEMENT…» — the members alone');
+  const members = (pg) => pg.ev(`(async () => {
+    const a = (app._accounts && app._accounts.accounts || []).find((x) => x.id === ${JSON.stringify(ids.pool)});
+    app._poolMembersDialog(${JSON.stringify(ids.pool)}, a, () => {});
+    for (let i = 0; i < 80; i++) {
+      const d = [...document.querySelectorAll('[id^="pool-members-dialog"]')].pop();
+      if (d && d.querySelector('.pool-mem-list')) return { radio: !!d.querySelector('.pool-place-row'), keys: !!d.querySelector('.pool-fb-section'), all: ((d.querySelector('.pool-mem-all b') || {}).textContent || '').trim(),
+        rows: [...d.querySelectorAll('.pool-prio-row')].map((r) => r.textContent.replace(/\\s+/g, ' ').trim()), menus: d.querySelectorAll('.pool-prio-menu').length, head: ((d.querySelector('.usage-note') || {}).textContent || '').trim() };
+      await new Promise((x) => setTimeout(x, 150));
+    }
+    return null;
+  })()`);
+  const closeMembers = (pg) => pg.ev(`(() => { const d = [...document.querySelectorAll('[id^="pool-members-dialog"]')].pop(); const x = d && (d.querySelector('.dialog-close') || (d.parentElement && d.parentElement.querySelector('.dialog-close'))); if (x) x.click(); return !!x; })()`);
+  {
+    const m = await members(D);
+    check('no placement radio, no keys section, no per-member ⋯ (gather / pin) — the members alone', !!m && !m.radio && !m.keys && m.menus === 0, m);
+    check('«All Google accounts» and both members, each signed in («logged in»)', !!m && m.all === 'All Google accounts' && m.rows.length === 2 && m.rows.every((s) => /logged in/.test(s)), m);
+    check('…its head says how the pool behaves (r7362 (a))', !!m && m.head === 'A new conversation starts on whichever of your Google accounts has the most room; each conversation stays on the account it started on.', m && m.head);
+    keep(await shot(D, 'members-en-1280.png'));
+    await closeMembers(D);
+  }
+
+  WD.section?.('⑥ the New Session form');
+  console.log('⑥ THE NEW SESSION FORM — the pool\'s option');
+  const form = (pg) => pg.ev(`(async () => {
+    app.showNewSessionDialog({ cwd: ${JSON.stringify(CWD)}, backend: 'antigravity' });
+    for (let i = 0; i < 80; i++) {
+      const sel = document.getElementById('input-account');
+      const o = sel ? [...sel.options].find((x) => x.value === ${JSON.stringify(ids.pool)}) : null;
+      if (o) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return { text: o.textContent, chosen: sel.value }; }
+      await new Promise((x) => setTimeout(x, 150));
+    }
+    return null;
+  })()`);
+  const closeForm = (pg) => pg.ev(`((document.querySelector('#dialog-new-session .btn-cancel') || { click() {} }).click(), true)`);
+  {
+    const f = await form(D);
+    check('the account field offers «Team — the account with the most room» (Create picks the member)', !!f && f.text === 'Team — the account with the most room' && f.chosen === ids.pool, f);
+    keep(await shot(D, 'form-en-1280.png'));
+    await closeForm(D);
+  }
+
+  // ── Chinese at 1280, and the phone (390) in Chinese and English ────────────────────────────────────────────────────────────────────
+  WD.section?.('the Chinese page');
+  console.log('⑦ CHINESE AT 1280 — the roster, the members, the form, Billing and the chips in the page\'s words');
+  const Z = await newPage(1280, 860, false, 'zh');
+  check('the page is up (1280 px, Chinese)', !!Z.ready);
+  {
+    const ro = await roster(Z);
+    check('zh: the pool\'s row says what it does in Chinese', !!ro && ro.text.includes(tZh('starts each conversation on the account with the most room')) && ro.buttons.includes('+ ' + tZh('Add pooled account…')), ro);
+    keep(await shot(Z, 'roster-zh-1280.png'));
+    const m = await members(Z);
+    check('zh: «所有 Google 账号», the members alone', !!m && m.all === tZh('All {login} accounts', { login: tZh('Google') }) && !m.radio && !m.keys && m.menus === 0, m);
+    keep(await shot(Z, 'members-zh-1280.png'));
+    await closeMembers(Z);
+    const f = await form(Z);
+    check('zh: the form\'s option in Chinese', !!f && f.text === tZh('{pool} — the account with the most room', { pool: PL.POOL_NAME }), f);
+    keep(await shot(Z, 'form-zh-1280.png'));
+    await closeForm(Z);
+    await Z.ev(`(app.attachSession(${JSON.stringify(convs.read)}, 'pool-read', ${JSON.stringify(CWD)}, { mode: 'chat', backend: 'antigravity' }), true)`);
+    const b = await billing(Z, convs.read);
+    check('zh: Billing › 本次运行 says the pool and the member, the line under it in Chinese', !!b && String(b.run).includes('Team → ' + nameOf('P')) && lineRe(PL.SCENES[1], tZh, nameOf('P')).test(String(b.next || '').trim()), b);
+    keep(await shot(Z, 'props-billing-zh-1280.png'));
+  }
+  for (const lang of ['zh', 'en']) {
+    WD.section?.('the phone ' + lang);
+    console.log(`⑧ THE PHONE (390 px, ${lang}) — Billing and the chip, where a phone has no hover`);
+    const M = await newPage(390, 844, true, lang);
+    check(`the phone page is up (${lang})`, !!M.ready);
+    await M.ev(`(app.attachSession(${JSON.stringify(convs.read)}, 'pool-read', ${JSON.stringify(CWD)}, { mode: 'chat', backend: 'antigravity' }), true)`);
+    const c = await until(async () => { const x = await chips(M); return x && (x.titles.includes('Team → Personal Ultra') || x.pills.some((s) => s.includes('Team → Personal Ultra'))) ? x : null; }, 15000);
+    check(`phone ${lang}: the conversation's chip names «Team → Personal Ultra»`, !!c, await chips(M));
+    keep(await shot(M, `chips-${lang}-390.png`));
+    const b = await billing(M, convs.read);
+    const t = lang === 'zh' ? tZh : tEn;
+    check(`phone ${lang}: Billing says the pool and the member, the line after the create under it`, !!b && String(b.run).includes('Team → ' + nameOf('P')) && lineRe(PL.SCENES[1], t, nameOf('P')).test(String(b.next || '').trim()), b);
+    keep(await shot(M, `props-billing-${lang}-390.png`));
+  }
+  check('no page threw', pageErrors.length === 0, pageErrors.slice(0, 3));
+  if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);
+} catch (e) {
+  failed++; console.error('  ✗ the suite threw: ' + (e && e.stack || e));
+} finally {
+  if (failed) console.error(hub.log().slice(-2500));
+  cleanup();
+}
+{
+  const after = (() => { try { return fs.readdirSync(REAL_PROJECTS, { withFileTypes: true }); } catch { return []; } })();
+  const added = after.filter((d) => !realBefore.has(d.name)).map((d) => ({ name: d.name, mtimeMs: (() => { try { return fs.statSync(path.join(REAL_PROJECTS, d.name)).mtimeMs; } catch { return Date.now(); } })() }));
+  const lit = fixtureLitter(added);
+  check(`the real ~/.claude/projects gained no fixture entry (${added.length} new from concurrent real sessions, 0 fixtures)`, lit.offenders.length === 0, JSON.stringify(lit.offenders.slice(0, 3)));
+}
+console.log(failed ? `\n${failed} FAILED (${passed} passed)` : `\nALL PASS (${passed})`);
+process.exit(failed ? 1 : 0);
