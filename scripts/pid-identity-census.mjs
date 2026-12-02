@@ -9,9 +9,8 @@
 //   self      — process.pid
 //   probe     — an existence probe whose answer never feeds a signal (display / a liveness wait)
 //   user      — the owner named the pid in the process panel (his explicit kill)
-//   legacy    — a RECORDED pid proven by its recorded birth, whose birth-LESS record (an older build wrote it) still
-//               falls to today's cmdline rung, said once (B-5ee1 rung 3); `guard` = the proof on the page, the why
-//               names the retire date (`retire YYYY-MM-DD`)
+//   legacy    — RETIRED (B-0bd4 U2, 主开发 r6722 / r6855): a birth-LESS record is never signalled anywhere (the keeper's last cmdline
+//               rung left with U2) — a row of this kind is RED, dated or not
 //   unknown   — RETIRED (B-5ee1, lane pid-identity-close): a recorded pid with no proof at all — a row of this kind is RED
 import fs from 'fs';
 import path from 'path';
@@ -21,20 +20,17 @@ import { gitEnvFrom } from './git-env.mjs';
 export const SITE = /process\.kill\(|\bkill -(?:[0-9A-Z]|\$\{?)|\bkill \$\{?[A-Za-z_]|\bkill "\$\{?[A-Za-z_]|\bpkill\b|\bkillall\b|tail --pid|\['kill'|\('kill'/;   // B-0bd4 U1 (F): + the DASHLESS `kill $P` (a TERM by default) the ssh kill hid behind
 const COMMENT = /^\s*(\/\/|\/?\*|#)/;
 const OP = 'data/bin/vibespace-opencode-op', RK = 'data/bin/vibespace-remote-keeper', CI = 'scripts/ci.mjs', AG = 'src/agentd/agentd.js', IN = 'scripts/vibespace-agentd-install.sh';
-const RETIRE = 'retire 2026-12-01';
-const RKWHY = `the meta's childStart/keeperStart (+bootId) via the keeper's SHIPPED TWIN tokenVerdict (proven()); a birth-less meta an older keeper wrote falls to isOurChildPid / isKeeperPid once, said, and is re-recorded (rerecord) — ${RETIRE}`;
-const SHWHY = `a remote agentd meta childPid read off disk in a shell — vs_same_proc against the meta's startTime; a birth-less meta prints LEGACY:<pid> and keeps today's rung — ${RETIRE}`;
 // [file, needle, kind, guard|why, signals, win = 12 lines above, sites = 1]
 export const ROWS = [
   [OP, "process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'", 'probe', 'existence half of the serve verdict (cmdline + uid read beside it)', 'nothing'],
   [OP, "process.kill(pid, 'SIGTERM')", 'scan', 'v\\.verdict', 'a recorded opencode serve, after a cmdline+uid verdict read in the same call', 14],
   [OP, "process.kill(child.pid, 'SIGTERM')", 'handle', 'child.pid', 'its own spawned serve'],
   [RK, 'function pidAlive(pid) { try { process.kill(pid, 0)', 'probe', 'liveness polls of the keeper\'s child', 'nothing'],
-  [RK, "process.kill(m.childPid, 'SIGTERM')", 'legacy', "proven\\(m, 'child'\\)", 'a pipe-mode orphan claude', 14, 1, RKWHY],
-  [RK, "process.kill(m.childPid, 'SIGKILL')", 'legacy', "proven\\(m, 'child'\\)", 'the same, 3 s later (re-proven)', 12, 1, RKWHY],
-  [RK, "process.kill(childPid, 'SIGTERM')", 'legacy', 'proven\\(\\{ childPid, childStart, bootId \\}', 'a takeover-adopted claude on the daemon\'s SIGTERM (its own spawn: directChild.kill, the handle)', 12, 1, RKWHY],
-  [RK, "for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM')", 'legacy', 'proven\\(m, role\\)', 'stop: the child + the keeper', 12, 1, RKWHY],
-  [RK, "&& proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGKILL')", 'legacy', 'proven\\(m, role\\)', 'stop: the survivors 2.5 s later (re-proven)', 12, 1, RKWHY],
+  [RK, "process.kill(m.childPid, 'SIGTERM')", 'identity', "proven\\(m, 'child'\\)", 'a pipe-mode orphan claude, by its recorded birth alone (B-0bd4 U2: a birth-less one is never signalled — the may-run mark)', 14],
+  [RK, "process.kill(m.childPid, 'SIGKILL')", 'identity', "proven\\(m, 'child'\\)", 'the same, 3 s later (re-proven)', 12],
+  [RK, "process.kill(childPid, 'SIGTERM')", 'identity', 'proven\\(\\{ childPid, childStart, bootId \\}', 'a takeover-adopted claude on the daemon\'s SIGTERM (its own spawn: directChild.kill, the handle)', 12],
+  [RK, "for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM')", 'identity', 'proven\\(m, role\\)', 'stop: the child + the keeper, by their recorded births alone (U2: nothing signalled ⇒ «not stopped», nothing written)', 12],
+  [RK, "&& proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGKILL')", 'identity', 'proven\\(m, role\\)', 'stop: the survivors 2.5 s later (re-proven)', 12],
   ['deploy/docker/entrypoint.sh', 'kill -TERM "$child"', 'handle', '"$child"', 'the entrypoint\'s own $! child'],
   // 主开发 r8020: THE DEVICE INSTALLER the hub serves (/agentd-install.sh) and every paired machine runs — its lock holds a bare pid, so
   // a signal reaches only the process the check saw: its start read at the check and again (vs_same_proc) at every signal
@@ -165,7 +161,7 @@ export const RECORDS = [
   ['xpra install slot', 'src/install-slot.js', '<pid> <starttime> <lock>', 'pid+starttime (shell)'],
   ['ci heavy lock / reaper rows', CI, 'looksLikeHeavyRun(', 'cmdline now (lock) · starttime (reaper rows)'],
   ['session-meta wrapper/pty pids', 'src/claude-lock-capture.js', 'wrapperPidOf(', 'never signalled (ppid depth only)'],
-  ['remote keeper meta childPid/keeperPid', RK, 'keeperStart: startToken(process.pid), childStart, bootId', 'start token + bootId (legacy: cmdline, re-recorded)'],
+  ['remote keeper meta childPid/keeperPid', RK, 'keeperStart: startToken(process.pid), childStart, bootId', 'start token + bootId (a birth-less meta: never signalled, never re-recorded — B-0bd4 U2)'],
   ['opencode serve record', 'src/opencode-serve.js', 'start: state.start, bootId: state.bootId', 'start token + bootId (legacy: cmdline+uid)'],
   ['chat-wrapper meta childPid (the interrupt)', 'data/bin/chat-wrapper.js', 'meta.childStart = ', 'start token + bootId (B-0bd4 U1: no birth — the second step withheld, said once; an unread one said in the meta, childBirth)'],
 ];
@@ -186,7 +182,7 @@ export function judgeCensus(files, rows = ROWS) {
       used.set(r, (used.get(r) || 0) + 1);
       let proven = true;
       if (kind === 'unknown') red.push(`${f}:${i + 1} UNKNOWN ROW (B-5ee1: no recorded pid is signalled without its proof): ${line.trim().slice(0, 100)}`);
-      if (kind === 'legacy' && !/retire \d{4}-\d{2}-\d{2}/.test(legacyWhy || '')) red.push(`${f}:${i + 1} LEGACY ROW WITHOUT A RETIRE DATE: ${line.trim().slice(0, 100)}`);
+      if (kind === 'legacy') red.push(`${f}:${i + 1} LEGACY ROW (B-0bd4 U2: the kind is retired — a birth-less record is never signalled): ${line.trim().slice(0, 100)}`);
       if (kind === 'identity' || kind === 'starttime' || kind === 'scan' || kind === 'legacy') proven = new RegExp(g).test(lines.slice(Math.max(0, i - win), i + 1).join('\n'));
       else if (kind === 'handle' || kind === 'self') proven = line.includes(g);
       if (!proven) red.push(`${f}:${i + 1} PROOF MISSING (${kind}: ${g}): ${line.trim().slice(0, 100)}`);

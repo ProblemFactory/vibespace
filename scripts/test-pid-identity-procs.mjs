@@ -2,9 +2,12 @@
 // test-pid-identity-procs — test-pid-identity's REAL-PROCESS legs, MOVED VERBATIM (B-0bd4 U1 follow, lane bl-chat-c, 主开发 r7364 and the
 // tier rule's named-debt bound of three: test-pid-identity read 13.1 s alone, and these legs took 10.8 s of it — each stops or
 // signals real processes, and a keeper's stop waits its own 2.5 s before its second signal by design). Here: THE REAL KEEPER's stop
-// over stub children (a true / a wrong / two legacy births; two mutant keepers RED), THE LEGACY WINDOW CLOSING BY ITSELF (a real
-// keeper daemon re-records its births at its first run, then stops by them), and THE TWO SH KILLS over a local sh (the writer sweep's
-// shared legs and the ssh kill's template, each with the release's legacy rung planted back RED). Their in-process neighbours (the
+// over stub children (a true / a wrong birth / two birth-less records — never signalled since B-0bd4 U2; two mutant keepers RED: one
+// that compares nothing, one with the release's command-line rung), A BIRTH-LESS META STAYING BIRTH-LESS (a real older-shaped daemon:
+// a run attaches to it by its liveness and writes no birth, a stop signals neither; RED: U2's first liveness), THE MAY-RUN MARK
+// (B-0bd4 U2 (b), 主开发 r7574 / r7640: the mark for a reader that said --caps mayrun, the degradation for one that did not, the way out
+// through stop; each with its RED), and THE TWO SH KILLS over a local sh (the writer sweep's shared legs and the ssh kill's template,
+// each with the release's legacy rung planted back RED). Their in-process neighbours (the
 // keeper's SHIPPED TWIN pin, the sweep's parse and words) stay in the fast scripts/test-pid-identity.mjs.
 // Heavy: real processes, a 2.5 s grace per stop; no browser, no hub. Run: node scripts/test-pid-identity-procs.mjs
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of its code
@@ -36,7 +39,7 @@ const KEEPER = path.join(REPO, 'data/bin/vibespace-remote-keeper');
 const keeperSrc = fs.readFileSync(KEEPER, 'utf8');
 const sleeper = () => { const c = spawn('sleep', ['30'], { stdio: 'ignore' }); return { c, gone: new Promise((r) => c.on('exit', (code, sg) => r(sg))) }; };
 
-console.log('— the real keeper\'s stop, the legacy window, the two sh kills (real processes; moved from test-pid-identity)');
+console.log('— the real keeper\'s stop, a birth-less meta, the may-run mark, the two sh kills (real processes)');
 // ── THE REAL KEEPER's stop over a stub child (a scratch sleep standing in for claude): a meta per case, `stop <sid>`
 const keeperRun = (file, dir, args, opt = {}) => new Promise((res) => {
   const k = spawn(process.execPath, [file, ...args], { env: { ...process.env, VIBESPACE_KEEPER_DIR: dir }, stdio: ['ignore', 'pipe', 'pipe'], ...opt });
@@ -52,52 +55,121 @@ const stopCase = async (file, meta, tag) => {
   const r = await keeperRun(file, dir, ['stop', sid]);
   await new Promise((rr) => setTimeout(rr, 100));
   const lived = isAlive(S.c.pid);
+  const after = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, sid + '.json'), 'utf8')); } catch { return null; } })();
   try { S.c.kill('SIGKILL'); } catch { }
-  return { ...r, lived, pid: S.c.pid };
+  return { ...r, lived, pid: S.c.pid, after };
 };
 const CASES = {
   trueBirth: (pid) => ({ childPid: pid, childStart: PI.startToken(pid), bootId: PI.bootToken(), cmd: ['sleep', '30'], mode: 'fifo', startedAt: Date.now() }),
   wrongBirth: (pid) => ({ childPid: pid, childStart: 'l1', bootId: PI.bootToken(), cmd: ['sleep', '30'], mode: 'fifo', startedAt: Date.now() }),
-  legacyOurs: (pid) => ({ childPid: pid, cmd: ['sleep', '30'], mode: 'fifo', startedAt: Date.now() }),       // an older keeper's meta: no birth, argv0 matches
-  legacyStranger: (pid) => ({ childPid: pid, cmd: ['claude', '-p'], mode: 'fifo', startedAt: Date.now() }), // no birth, argv0 does NOT match
+  birthlessOurs: (pid) => ({ childPid: pid, cmd: ['sleep', '30'], mode: 'fifo', startedAt: Date.now() }),       // an older keeper's meta: no birth, argv0 matches
+  birthlessStranger: (pid) => ({ childPid: pid, cmd: ['claude', '-p'], mode: 'fifo', startedAt: Date.now() }), // no birth, argv0 does NOT match
 };
 const keeperTable = async (file) => Object.fromEntries(await Promise.all(Object.entries(CASES).map(async ([k, f]) => [k, await stopCase(file, f, k + '-' + path.basename(file))])));
-// mutants on the same table: a copy that compares nothing, and a copy that signals an unprovable (birth-less) record
+// mutants on the same table: a copy that compares nothing, and a copy with the release's command-line rung planted back
 const mutKeeper = (name, from, to) => { const t = keeperSrc.replace(from, to); if (t === keeperSrc) throw new Error(`ANCHOR GONE ${JSON.stringify(String(from).slice(0, 80))} — the control's anchor is not in the source — move it with the product line (B-0d3e)`); const f = path.join(tmp, name); fs.writeFileSync(f, t); return f; };
-const mNoCompare = mutKeeper('keeper-no-compare', "    if (v === 'same') return true;", '    return true;');
-const mUnprovable = mutKeeper('keeper-unprovable', "  const ok = role === 'child' ? isOurChildPid(pid, m) : isKeeperPid(pid);", '  const ok = true;');
-const [KT, MT1, MT2] = await Promise.all([keeperTable(KEEPER), mNoCompare && keeperTable(mNoCompare), mUnprovable && keeperTable(mUnprovable)]); // stop waits 2.5 s — the 12 stops run at once
+const mNoCompare = mutKeeper('keeper-no-compare', "  if (v === 'same') return true;", '  return true;');
+// B-0bd4 U2: THE RELEASE's RUNG — a birth-less record proven by its command line (the child by its argv0, the keeper by its own path and session)
+const mCmdline = mutKeeper('keeper-cmdline-rung', "  if (!tok) {   // B-0bd4 U2", "  if (!tok) { const c = pidCmdline(pid); return pidAlive(pid) && (role === 'child' ? (c === '' || (!!(m.cmd && m.cmd[0]) && c.includes(path.basename(String(m.cmd[0]))))) : isKeeperPid(pid));   // RED: the release's rung —");
+const [KT, MT1, MT2] = await Promise.all([keeperTable(KEEPER), keeperTable(mNoCompare), keeperTable(mCmdline)]); // stop waits 2.5 s — the 12 stops run at once
 ok(!KT.trueBirth.lived && /stopped/.test(KT.trueBirth.out), `keeper stop, the TRUE birth: the child is signalled (${JSON.stringify(KT.trueBirth.out.trim())})`);
 ok(KT.wrongBirth.lived && new RegExp(`^REFUSED:${KT.wrongBirth.pid}:pid-recycled$`, 'm').test(KT.wrongBirth.out) && /now belongs to another process — pid-recycled, not signalled/.test(KT.wrongBirth.err), `keeper stop, a WRONG birth: never signalled, refused BY NAME on stdout (REFUSED:<pid>:pid-recycled) + its journal line (${JSON.stringify(KT.wrongBirth.out.trim())})`);
-ok(!KT.legacyOurs.lived && /legacy pid record, cmdline-only — re-recorded at its next start/.test(KT.legacyOurs.err) && (KT.legacyOurs.err.match(/legacy pid record/g) || []).length === 1, 'keeper stop, a LEGACY (birth-less) meta whose argv0 matches: today\'s cmdline rung signals it, said ONCE');
-ok(KT.legacyStranger.lived && !/legacy pid record/.test(KT.legacyStranger.err), 'keeper stop, a legacy meta whose argv0 does not match: not signalled (today\'s rung refuses as before)');
+const BO = KT.birthlessOurs;
+ok(BO.lived && new RegExp(`^UNPROVEN:${BO.pid}$`, 'm').test(BO.out) && /^not stopped$/m.test(BO.out) && !/^stopped$/m.test(BO.out) && !!BO.after && BO.after.exited === undefined && (BO.err.match(/its record holds no birth — not signalled/g) || []).length === 1,
+  `keeper stop, a BIRTH-LESS meta whose argv0 matches (an older keeper wrote it): NEVER signalled (B-0bd4 U2) — UNPROVEN and «not stopped», nothing written as ended, said once (${JSON.stringify(BO.out.trim())})`);
+ok(KT.birthlessStranger.lived && /^not stopped$/m.test(KT.birthlessStranger.out) && !!KT.birthlessStranger.after && KT.birthlessStranger.after.exited === undefined, 'keeper stop, a birth-less meta whose argv0 does not match: not signalled either, «not stopped»');
 ok(!!MT1 && !MT1.wrongBirth.lived, 'CONTROL: a keeper copy that compares nothing SIGTERMs the wrong-birth child — the wrong-birth leg above is RED on it');
-ok(!!MT2 && !MT2.legacyStranger.lived, 'CONTROL: a keeper copy that signals an unprovable (birth-less, cmdline-mismatched) record kills the stranger — the legacy-stranger leg is RED on it');
+ok(!!MT2 && !MT2.birthlessOurs.lived && /^stopped$/m.test(MT2.birthlessOurs.out) && MT2.birthlessStranger.lived, 'RED: the release\'s command-line rung planted back signals the birth-less record whose argv0 matches and writes it «stopped» — the birth-less leg above is RED on it');
 
-// ── THE LEGACY WINDOW CLOSES BY ITSELF: a real keeper daemon, its meta stripped of the births (an older keeper's shape),
-//    then one `run` (the first wake after the update) writes them back; `stop` then signals both by birth
-{
-  const dir = fs.mkdtempSync(path.join(tmp, 'run-')); const sid = 'pid-close-rerecord';
+// ── A BIRTH-LESS META STAYS BIRTH-LESS (B-0bd4 U2: nothing re-records a birth; the release wrote both back here): a real keeper daemon,
+//    its meta stripped of the births (an older keeper's shape). A `run` ATTACHES to the live daemon — its liveness by its command line
+//    (alive()), never a second daemon — writes no birth and says so once; `stop` then signals NEITHER (UNPROVEN for both, «not stopped»,
+//    nothing written). RED: the liveness by the birth alone (U2's first form) reads the live older daemon as dead and starts an
+//    output-only takeover daemon beside it.
+const birthlessDaemon = async (tag) => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'run-')); const sid = 'pid-birthless-' + tag;
   const d = spawn(process.execPath, [KEEPER, 'daemon', sid, '--', 'sleep', '30'], { env: { ...process.env, VIBESPACE_KEEPER_DIR: dir }, stdio: 'ignore', detached: true });
   const metaP = path.join(dir, sid + '.json');
   const until = Date.now() + 5000;
   while (Date.now() < until && !(fs.existsSync(path.join(dir, sid + '.sock')) && fs.existsSync(metaP))) await new Promise((r) => setTimeout(r, 50));
   const born = JSON.parse(fs.readFileSync(metaP, 'utf8'));
-  ok(born.childStart === PI.startToken(born.childPid) && born.keeperStart === PI.startToken(d.pid) && born.bootId === PI.bootToken(), `a new keeper daemon records each pid WITH its birth in the same write (childStart ${born.childStart}, keeperStart ${born.keeperStart})`);
-  const { childStart, keeperStart, bootId, ...legacy } = born;
-  fs.writeFileSync(metaP, JSON.stringify(legacy));
-  const att = spawn(process.execPath, [KEEPER, 'run', sid, '0'], { env: { ...process.env, VIBESPACE_KEEPER_DIR: dir }, stdio: ['pipe', 'ignore', 'pipe'] });
-  let attErr = ''; att.stderr.on('data', (x) => { attErr += x; });
+  const { childStart, keeperStart, bootId, ...older } = born;
+  fs.writeFileSync(metaP, JSON.stringify(older));
+  return { dir, sid, d, metaP, born };
+};
+const runOnce = async (file, B) => {
+  const att = spawn(process.execPath, [file, 'run', B.sid, '0'], { env: { ...process.env, VIBESPACE_KEEPER_DIR: B.dir }, stdio: ['pipe', 'ignore', 'pipe'] });
+  let e = ''; att.stderr.on('data', (x) => { e += x; });
   await new Promise((r) => setTimeout(r, 700));
   try { att.kill('SIGKILL'); } catch { }
-  const re = JSON.parse(fs.readFileSync(metaP, 'utf8'));
-  ok(re.childStart === born.childStart && re.keeperStart === born.keeperStart && /legacy pid record, cmdline-only/.test(attErr), `the first run on a birth-less meta re-records both births (the legacy rung said once: ${JSON.stringify((attErr.match(/legacy pid record[^\n]*/) || [''])[0])})`);
-  const st = await keeperRun(KEEPER, dir, ['stop', sid]);
+  return e;
+};
+// the belt: the keeper's child by ITS RECORDED BIRTH, the daemon through the handle this suite holds — never a bare number (the kill
+// law: scripts/lib/ends-by-identity.mjs)
+const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid), String(B.born.childStart), String(B.born.bootId || '')), 'SIGKILL'); E.endChild(B.d, 'SIGKILL'); };
+{
+  const [B, BX] = await Promise.all([birthlessDaemon('real'), birthlessDaemon('red')]);
+  ok(B.born.childStart === PI.startToken(B.born.childPid) && B.born.keeperStart === PI.startToken(B.d.pid) && B.born.bootId === PI.bootToken(), `a new keeper daemon records each pid WITH its birth in the same write (childStart ${B.born.childStart}, keeperStart ${B.born.keeperStart})`);
+  const mLive = mutKeeper('keeper-liveness-by-birth', "  if (!(m.keeperStart ? proven(m, 'keeper') : isKeeperPid(m.keeperPid))) return false;", "  if (!proven(m, 'keeper')) return false;");
+  const [attErr, redErr] = await Promise.all([runOnce(KEEPER, B), runOnce(mLive, BX)]);
+  const re = JSON.parse(fs.readFileSync(B.metaP, 'utf8'));
+  ok(re.childStart === undefined && re.keeperStart === undefined && re.keeperPid === B.born.keeperPid && /this meta holds no recorded birth for its child and its keeper — nothing is re-recorded, nothing of it is signalled/.test(attErr) && !/takeover/.test(attErr),
+    `a run on a birth-less meta ATTACHES to the live older daemon (its liveness by its command line), writes no birth, says it once (${JSON.stringify((attErr.match(/this meta holds no recorded birth[^\n]*/) || [''])[0])})`);
+  ok(/a takeover for its output only/.test(redErr), 'RED: the liveness by the birth alone (U2\'s first form) reads the live older daemon as dead and starts an output-only takeover daemon beside it');
+  // the RED's takeover daemon (the copy's own spawn) ends by ITS recorded birth when it wrote one — never a bare number
+  const rx = (() => { try { return JSON.parse(fs.readFileSync(BX.metaP, 'utf8')); } catch { return {}; } })();
+  if (rx.keeperPid && rx.keeperStart && rx.keeperPid !== BX.born.keeperPid) E.endId(PI.identityFromToken(Number(rx.keeperPid), String(rx.keeperStart), String(rx.bootId || '')), 'SIGKILL');
+  const st = await keeperRun(KEEPER, B.dir, ['stop', B.sid]);
   await new Promise((r) => setTimeout(r, 400));
-  ok(/stopped/.test(st.out) && !isAlive(born.childPid) && !isAlive(d.pid) && !/legacy pid record/.test(st.err), 'stop then signals the child and the daemon BY BIRTH (no legacy line any more)');
-  // the belt after the stop (both are gone by now): the keeper's child by ITS RECORDED BIRTH, the daemon through the handle this suite
-  // holds — never a bare number (the kill law: scripts/lib/ends-by-identity.mjs)
-  E.endId(PI.identityFromToken(Number(born.childPid), String(born.childStart), String(born.bootId || '')), 'SIGKILL'); E.endChild(d, 'SIGKILL');
+  const after = JSON.parse(fs.readFileSync(B.metaP, 'utf8'));
+  ok(/^not stopped$/m.test(st.out) && new RegExp(`^UNPROVEN:${B.born.childPid}$`, 'm').test(st.out) && new RegExp(`^UNPROVEN:${B.born.keeperPid}$`, 'm').test(st.out) && isAlive(B.born.childPid) && isAlive(B.d.pid) && after.exited === undefined,
+    `stop then signals NEITHER (UNPROVEN for the child and the keeper, «not stopped», nothing written as ended): ${JSON.stringify(st.out.trim())}`);
+  endDaemon(B); endDaemon(BX);
+}
+
+// ── THE MAY-RUN MARK (B-0bd4 U2 (b), 主开发 r7574 / r7640): a PIPE-mode orphan — its daemon gone, its claude (this suite's scratch sleep)
+//    still answering, its record with no birth. `run --caps mayrun` (a reader that said it reads the word): the meta gets the mark
+//    {pid, why no-birth}, the buffer the sentinel {type _remote_mayrun, pid, why}, NOTHING ended and nothing signalled; the attach
+//    drains it and ends. THE DEGRADATION (an older reader, no --caps): today's form unchanged — the crash written (143) with its
+//    _remote_exit sentinel, the process still not signalled. THE WAY OUT: stop while it answers — UNPROVEN, «not stopped», nothing
+//    written; once it is gone (this suite ends its own sleep) the same stop writes the end (exited 130) and says «stopped».
+//    REDS: a keeper without the mark's branch writes the crash for a reader that reads the mark; a keeper without the «not stopped»
+//    guard writes «stopped» (exited 130) over a process that still answers.
+{
+  const orphan = async (tag) => {
+    const dir = fs.mkdtempSync(path.join(tmp, 'run-')); const sid = 'pid-mayrun-' + tag;
+    const S = sleeper(); await new Promise((r) => setTimeout(r, 50));
+    fs.writeFileSync(path.join(dir, sid + '.json'), JSON.stringify({ childPid: S.c.pid, cmd: ['sleep', '30'], mode: 'pipe', startedAt: Date.now() }));
+    fs.writeFileSync(path.join(dir, sid + '.out'), '');
+    return { dir, sid, S, meta: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, sid + '.json'), 'utf8')); } catch { return null; } }, out: () => { try { return fs.readFileSync(path.join(dir, sid + '.out'), 'utf8'); } catch { return ''; } } };
+  };
+  const mNoMark = mutKeeper('keeper-no-mark', "  } else if (m && mayLive(m) && caps.includes('mayrun')) {", '  } else if (false) {');
+  const mNoGuard = mutKeeper('keeper-stopped-over-it', "      if (!sent && (REFUSED.length || UNPROVEN.length)) { console.log('not stopped'); process.exit(0); }", '      void sent;');
+  const [A, D, RM, W, RW] = await Promise.all(['mark', 'older', 'red-mark', 'way', 'red-way'].map(orphan));
+  const CAPS = ['--caps', 'mayrun'];
+  const [a, dd] = await Promise.all([keeperRun(KEEPER, A.dir, ['run', A.sid, '0', ...CAPS]), keeperRun(KEEPER, D.dir, ['run', D.sid, '0']), keeperRun(mNoMark, RM.dir, ['run', RM.sid, '0', ...CAPS]),
+    keeperRun(KEEPER, W.dir, ['run', W.sid, '0', ...CAPS]), keeperRun(KEEPER, RW.dir, ['run', RW.sid, '0', ...CAPS])]);
+  const am = A.meta();
+  ok(a.out.includes(JSON.stringify({ type: '_remote_mayrun', pid: A.S.c.pid, why: 'no-birth' })) && !!am && !!am.mayRun && am.mayRun.pid === A.S.c.pid && am.mayRun.why === 'no-birth' && am.exited === undefined && !A.out().includes('_remote_exit') && isAlive(A.S.c.pid) && /may still run \(no-birth\) — not stopped, nothing written as ended/.test(a.err),
+    `THE MARK (a reader that said --caps mayrun): the meta names the pid and why, the sentinel reaches the attach (${JSON.stringify(a.out.trim())}), NOTHING ended, nothing signalled`);
+  const dm = D.meta();
+  ok(!!dm && dm.exited === 143 && dm.crashed === true && !dm.mayRun && D.out().includes('"type":"_remote_exit","code":143') && !D.out().includes('_remote_mayrun') && !dd.out.includes('_remote_mayrun') && isAlive(D.S.c.pid),
+    'THE DEGRADATION (an older reader, no --caps): today\'s form unchanged — the crash written (143) with its _remote_exit sentinel, never the new word; the process still not signalled');
+  const rmm = RM.meta();
+  ok(!!rmm && rmm.exited === 143 && !rmm.mayRun, 'RED: a keeper without the mark\'s branch writes the crash over a process that may still run, even for a reader that reads the mark');
+  // THE WAY OUT (r7574 (3)): stop while it answers — refused, nothing written; once it is gone, the same stop writes the end
+  const [w1, rw1] = await Promise.all([keeperRun(KEEPER, W.dir, ['stop', W.sid]), keeperRun(mNoGuard, RW.dir, ['stop', RW.sid])]);
+  const wm1 = W.meta() || {}, rwm = RW.meta() || {};
+  ok(/^not stopped$/m.test(w1.out) && new RegExp(`^UNPROVEN:${W.S.c.pid}$`, 'm').test(w1.out) && wm1.exited === undefined && !!wm1.mayRun && isAlive(W.S.c.pid),
+    `the way out, while the pid answers: stop refuses (UNPROVEN, «not stopped»), the mark and the record stay (${JSON.stringify(w1.out.trim())})`);
+  ok(rwm.exited === 130 && /^stopped$/m.test(rw1.out) && isAlive(RW.S.c.pid), 'RED: a keeper without the «not stopped» guard writes «stopped» (exited 130) over a process that still answers — a Resume would be admitted beside it');
+  try { W.S.c.kill('SIGKILL'); } catch { }
+  await W.S.gone;
+  const w2 = await keeperRun(KEEPER, W.dir, ['stop', W.sid]);
+  const wm2 = W.meta() || {};
+  ok(/^stopped$/m.test(w2.out) && !/UNPROVEN/.test(w2.out) && wm2.exited === 130 && W.out().includes('"type":"_remote_exit","code":130'),
+    `the way out, once the pid is gone: the same stop reads it again and writes the end (exited 130, its sentinel) — the mark falls by that read, never a timer (${JSON.stringify(w2.out.trim())})`);
+  for (const o of [A, D, RM, RW]) { try { o.S.c.kill('SIGKILL'); } catch { } }
 }
 
 // ── THE TWO SH KILLS, executed over a local `sh` with a fake HOME (no ssh): an agentd session meta naming a REAL sleep with

@@ -218,7 +218,12 @@ const isAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
   ok(!!tmT && sshKillT.startsWith('vs_same_proc() {') && /vs_same_proc "\$P" "\$T"/.test(sshKillT) && sshKillT.includes('kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"'), 'FAST TWIN (r7403): the ssh kill template test-pid-identity-procs runs is found by its own reading, embeds the sh twin, compares before its signals and says UNPROVEN for a birthless record');
   const legsT = require(path.join(REPO, 'src/writer-sweep.js')).sweepSharedLegs();
   ok(/SWEPT:/.test(legsT) && /REFUSED:/.test(legsT) && legsT.includes('kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"') && /\$RID/.test(legsT), 'FAST TWIN (r7403): the writer sweep\'s shared legs the heavy suite runs over a local sh print SWEPT / REFUSED / UNPROVEN and read $RID (the plant\'s line is the one its legacy control replaces)');
-  ok(['childStart', 'keeperStart', 'bootId', 'VIBESPACE_KEEPER_DIR', "mode === 'stop'", 'legacy pid record, cmdline-only'].every((w) => keeperSrc.includes(w)), 'FAST TWIN (r7403): the keeper records childStart / keeperStart / bootId, reads VIBESPACE_KEEPER_DIR, has its stop and says its legacy line — the fields and words the heavy suite\'s keeper legs read');
+  // B-0bd4 U2: the words the heavy suite's restated keeper legs read (a birth-less record never signalled, the may-run mark, its way out)
+  const twinWords = ['childStart', 'keeperStart', 'bootId', 'VIBESPACE_KEEPER_DIR', "mode === 'stop'", "' (the ' + role + ' this meta recorded): its record holds no birth — not signalled'",
+    "' — nothing is re-recorded, nothing of it is signalled'", "console.log('not stopped')", "type: '_remote_mayrun', pid: m.childPid, why", "') may still run (' + why + ') — not stopped, nothing written as ended'",
+    "'daemon dead, claude pid ' + m.childPid + ' may live (its birth is not proven) — a takeover for its output only'", "if (!(m.keeperStart ? proven(m, 'keeper') : isKeeperPid(m.keeperPid))) return false;"];
+  const twinGone = twinWords.filter((w) => !keeperSrc.includes(w));
+  ok(twinGone.length === 0, `FAST TWIN (r7403): the keeper records childStart / keeperStart / bootId, reads VIBESPACE_KEEPER_DIR, has its stop, and says the ${twinWords.length - 5} words and lines the heavy suite's keeper legs read (a birth-less record, the may-run mark, the liveness of an older daemon)${twinGone.length ? ' — GONE: ' + twinGone.join(' | ') : ''}`);
 }
 // ── the writer sweep's parse and refusal words (in-process; the two sh kills that print them are in test-pid-identity-procs)
 {

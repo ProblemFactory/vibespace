@@ -160,17 +160,10 @@ function isKeeperPid(pid) {
   // hardcoded filename broke under any other install/test path (AIDev catch)
   return c === '' ? true : (c.includes(__filename) && c.includes(sid));
 }
-function isOurChildPid(pid, m) {
-  if (!pid || !pidAlive(pid)) return false;
-  const c = pidCmdline(pid);
-  if (c === '') return true; // cannot verify — assume (non-Linux)
-  const argv0 = path.basename(String((m && m.cmd && m.cmd[0]) || ''));
-  return argv0 ? c.includes(argv0) : false;
-}
 
 // ── THE KEEPER'S PROOF (B-5ee1): a meta pid is signalled only while its recorded birth names it now
-// (tokenVerdict 'same'). A birth-less meta (an older keeper wrote it) falls to the cmdline rung above —
-// the LEGACY rung, said once per pid, retire 2026-12-01 — and rerecord() writes the birth on this wake. ──
+// (tokenVerdict 'same'). A birth-less meta (an older keeper wrote it) is NEVER signalled (B-0bd4 U2, 主开发 r6722 / r6855): the
+// command-line classifier above (isKeeperPid) is liveness only (alive(): an attach to a live older daemon), and nothing re-records a birth. ──
 const said = new Set();
 const sayOnce = (k, line) => { if (said.has(k)) return; said.add(k); log(line); };
 const REFUSED = []; // 'pid:why' — `stop` prints them (REFUSED:<pid>:<why>) so the hub can say it by name
@@ -275,10 +268,13 @@ function sweepOld() {
   } catch { }
 }
 
-function alive() { // daemon liveness = socket exists + VERIFIED keeper pid
+function alive() { // daemon liveness = socket exists + its keeper pid: by its recorded birth; a birth-less one (an older keeper's
+  // meta) by kill 0 and its command line naming this keeper and this session — LIVENESS for an attach to its socket only, never a
+  // proof to signal (B-0bd4 U2: proven() is the birth alone; without this a live older daemon read as dead and a run started a
+  // second, output-only daemon beside it)
   const m = readMeta();
   if (!m || !m.keeperPid || m.exited !== undefined) return false;
-  if (!proven(m, 'keeper')) return false;
+  if (!(m.keeperStart ? proven(m, 'keeper') : isKeeperPid(m.keeperPid))) return false;
   return fs.existsSync(P.sock);
 }
 
