@@ -29,12 +29,17 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
   const gate = WA.createIpGate();
   const K = () => (typeof keeper === 'function' ? keeper() : keeper);
   const G = () => (typeof grants === 'function' ? grants() : grants);
-  /** 主开发 r7319 M2: an ended link's {kind:'peer'} entry leaves EVERY profile's row, through the grants store's ONE writer, in ONE write
-   *  (all or nothing) — so no row keeps a link that no longer stands (the store would refuse every later Save of it) */
+  /** 主开发 r7319 M2 / r7386 (2): the ended link's {kind:'peer'} entry — and in the SAME write EVERY linked entry whose link no longer
+   *  stands (one left by an earlier drop that did not land would make this whole write refused) — leaves every profile's row, through
+   *  the grants store's ONE writer, in ONE write (all or nothing). A store that cannot be read, or a write that did not land, is SAID */
   function dropLinkRows(linkId) {
     const g = G();
     if (!g || typeof g.rowsOfDoor !== 'function' || typeof g.setMany !== 'function') return { ok: true, rows: 0 };
-    const isIt = (x) => !!x && x.kind === 'peer' && x.peer === linkId;
+    let readable = true; try { readable = typeof g.health !== 'function' || g.health().readable !== false; } catch { readable = false; }
+    if (!readable) return { ok: false, rows: 0, code: 'store_unreadable', error: 'the grants store could not be read' };
+    const standing = new Set((() => { try { return typeof engine.standingIds === 'function' ? engine.standingIds() || [] : []; } catch { return []; } })());
+    standing.delete(linkId);
+    const isIt = (x) => !!x && x.kind === 'peer' && !standing.has(x.peer);
     const list = [];
     for (const r of g.rowsOfDoor('browser-profile') || []) {
       const to = Array.isArray(r && r.to) ? r.to : [];
@@ -83,7 +88,10 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     // 主开发 r7319 (should): a write that did not land is SAID, as the mint and the pair do — ended here; the record is written again
     // with the next change, and a restart before that would bring the link back
     if (!landed) return res.status(503).json({ ok: false, code: 'not_written', ended: req.params.id, detached, rows: rows.rows, error: 'the link is ended in this VibeSpace, but its file could not be written yet — it is written with the next change; if this VibeSpace restarts first, end it again' });
-    res.json({ ok: true, ended: req.params.id, detached, rows: rows.rows, ...(rows.ok ? {} : { rowsError: rows.error }) });
+    // 主开发 r7386 (2b): rows that could not be read or written are SAID (never ok with nothing shown): the link IS ended and its entries
+    // admit nothing, but a profile's list keeps them until its «Who can use it» is saved again
+    if (!rows.ok) return res.status(503).json({ ok: false, code: 'not_written', ended: req.params.id, detached, rows: 0, error: `the link is ended, but its entries could not be removed from the profiles' «Who can use it» lists (${rows.error}) — they let nobody in; open each list and save it` });
+    res.json({ ok: true, ended: req.params.id, detached, rows: rows.rows });
   });
 
   // ── a linked VibeSpace's two doors ──

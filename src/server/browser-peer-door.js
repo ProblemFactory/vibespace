@@ -106,6 +106,10 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       if (!t || !t.ok || !dw || typeof dw.scrubOutput !== 'function') return no('scrub_unchecked');
       let sc = null; try { sc = await dw.scrubOutput(t, { out: String((x && x.stdout) || ''), err: '' }); } catch { sc = null; }
       if (!sc || sc.refused || typeof sc.out !== 'string') return no(sc && sc.tooLarge ? 'scrub_too_large' : 'scrub_unchecked');
+      // 主开发 r7386 (1): THE THIRD WINDOW — the scrub of a reply over 64 KiB waits on its worker and the loop turns: an End link
+      // pressed in that wait ends nothing else. So both checks again AFTER THE LAST WAIT: from here to the answer, synchronous code only
+      if (!(k.leasesFor(bk) || []).some((l) => l && l.profileId === profileId)) return no('grant_ended');
+      if (!stands()) return ended();
       let out = sc.out;
       const total = Buffer.byteLength(out, 'utf8'), cut = total > OUT_MAX;
       if (cut) out = cutAt(out, OUT_MAX);

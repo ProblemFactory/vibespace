@@ -194,20 +194,22 @@ async function mediatedTab(Kmod, tag) {
 
 console.log('⑦ the scope road in the REAL keeper (主开发 r7319 M6): a linked holder is handed the scoped address only');
 /** ONE keeper with a mediating proxy stand-in and three profiles a link's row admits: on this computer, instance-shared, paired */
-async function scopeWorld(Kmod, tag) {
+async function scopeWorld(Kmod, tag, { grantsSeen = null } = {}) {
   const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
   const rtEnv = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME };
   const rt0 = F.createBrowserRuntime({ env: rtEnv }), calls = [];
   const rt = { ...rt0, exec: async (ns, argv, opts) => { calls.push({ ns, argv: [...argv], env: (opts && opts.extraEnv) || {}, timeout: opts && opts.timeout }); return rt0.exec(ns, argv, opts); } };
   const peerHolders = { held: (bk) => bk === HOLDER, live: (bk, f) => bk === HOLDER && !!f && f.link === LINK };
   const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
-    liveKeys: () => new Set([LOCAL]), runtime: rt, facts: F.createBrowserFacts({ env: rtEnv }), log: quiet, now, install: false, mediator: mediatorStandIn(), peerHolders,
+    liveKeys: () => new Set([LOCAL]), runtime: rt, facts: F.createBrowserFacts({ env: rtEnv }), log: quiet, now, install: false, peerHolders,
+    mediator: grantsSeen ? new Proxy(mediatorStandIn(), { get: (t, k) => (k === 'grantFor' ? async (o) => { grantsSeen.push({ browserKey: o.browserKey, targetIds: [...(o.targetIds || [])] }); return t.grantFor(o); } : t[k]) }) : mediatorStandIn(),
     taskIdsForKey: (bk) => (bk === LOCAL ? { ids: [], live: true } : { ids: [], live: false }) });
-  const mk = (label, id, extra) => { k.createProfile({ label }, { id, legacy: true }); const p = k.profile(id); Object.assign(p, extra || {}); p.grantUse = rowAsRead(`${tag}-${id}`, id, [{ kind: 'peer', peer: LINK, of: 'everyone' }]); return p; };
+  const mk = (label, id, extra, to = [{ kind: 'peer', peer: LINK, of: 'everyone' }]) => { k.createProfile({ label }, { id, legacy: true }); const p = k.profile(id); Object.assign(p, extra || {}); p.grantUse = rowAsRead(`${tag}-${id}`, id, to); return p; };
   const local = mk('On this computer', 'bp-0000a011');
+  const both = mk('Here and linked', 'bp-0000a014', {}, [{ kind: 'everyone' }, { kind: 'peer', peer: LINK, of: 'everyone' }]);
   const shared = mk('Shared with every conversation', 'bp-0000a012', { legacy: false, sharing: 'instance' });
   const paired = mk('On a paired machine', 'bp-0000a013', { host: 'h-paired01' });
-  return { k, local, shared, paired, calls };
+  return { k, local, shared, paired, both, calls };
 }
 {
   const w = await scopeWorld(K, 'scope');
@@ -224,6 +226,38 @@ async function scopeWorld(Kmod, tag) {
   const rm = wr.k.peerRoadOf(wr.shared.id, 'bk-00000000'), rp = wr.k.peerRoadOf(wr.paired.id, 'bk-00000000');
   ok(rm.ok === true && rp.ok === true, 'RED (a road verdict that admits every road): the mediated and the paired profiles are handed to a linked holder', { rm, rp });
   wr.k.shutdown();
+  // 主开发 r7386 (4): the lease's executor never hands the RAW endpoint — RED a keeper whose execForLease does
+  const RAW = anchored(KSRC, "    const o = await leaseCliOpts(String(profileId || ''), String(browserKey || ''));\n", "    const o = { extraEnv: { AGENT_BROWSER_CDP: (reg.browsers[String(profileId)] || {}).cdpUrl } };\n", 'the raw hand-out');
+  const wx = await scopeWorld(M.load('src/server/browser-keeper.js', RAW, 'raw-exec'), 'scope-raw');
+  const ax = await tryAttach(wx.k, { profileId: wx.local.id, browserKey: HOLDER, peer: FACTS });
+  wx.calls.length = 0;
+  await wx.k.execForLease(wx.local.id, HOLDER, ['get', 'title'], { timeout: 4321 });
+  const cx = wx.calls[0] || null;
+  ok(ax.ok && !!cx && cx.env.AGENT_BROWSER_CDP !== GRANT && /^ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\//.test(String(cx.env.AGENT_BROWSER_CDP)), 'RED (an executor that hands the raw endpoint): the driver call runs over the browser\'s OWN endpoint, outside any view', cx);
+  wx.k.shutdown();
+  // 主开发 r7386 (4): A TAB OUTSIDE THE HOLDER's VIEW — the linked holder's grant is handed ITS OWN tabs only, never another lease's
+  const seen = [];
+  const wv = await scopeWorld(K, 'scope-view', { grantsSeen: seen });
+  const al = await tryAttach(wv.k, { profileId: wv.both.id, browserKey: LOCAL, sessionId: 'sess-view' });
+  const lease = wv.k._reg().leases.find((l) => l && l.profileId === wv.both.id && l.browserKey === LOCAL);
+  if (lease) { lease.targetId = 'T-conversation-here'; lease.tabs = ['T-conversation-here']; }
+  seen.length = 0;
+  const ah = await tryAttach(wv.k, { profileId: wv.both.id, browserKey: HOLDER, peer: FACTS });
+  await wv.k.execForLease(wv.both.id, HOLDER, ['get', 'title'], { timeout: 4321 });   // the scope road's grant is minted at the call (leaseUrlFor)
+  const hv = seen.filter((g) => g.browserKey === HOLDER);
+  ok(al.ok && !!lease && ah.ok && hv.length >= 1 && hv.every((g) => !g.targetIds.includes('T-conversation-here')), 'A TAB OUTSIDE THE HOLDER\'s VIEW: the linked holder\'s grant is handed its OWN tabs only — a conversation\'s tab on the same browser is never in its view (the proxy refuses every tab outside it)', { hv });
+  wv.k.shutdown();
+  const ALL = anchored(KSRC, "    for (const l of reg.leases) if (l && l.profileId === pid && String(l.browserKey) === bk) {", "    for (const l of reg.leases) if (l && l.profileId === pid) {", 'every lease\'s tabs');
+  const seenR = [];
+  const wr2 = await scopeWorld(M.load('src/server/browser-keeper.js', ALL, 'all-tabs'), 'scope-view-red', { grantsSeen: seenR });
+  await tryAttach(wr2.k, { profileId: wr2.both.id, browserKey: LOCAL, sessionId: 'sess-view' });
+  const lr2 = wr2.k._reg().leases.find((l) => l && l.profileId === wr2.both.id && l.browserKey === LOCAL);
+  if (lr2) { lr2.targetId = 'T-conversation-here'; lr2.tabs = ['T-conversation-here']; }
+  seenR.length = 0;
+  await tryAttach(wr2.k, { profileId: wr2.both.id, browserKey: HOLDER, peer: FACTS });
+  await wr2.k.execForLease(wr2.both.id, HOLDER, ['get', 'title'], { timeout: 4321 });
+  ok(seenR.filter((g) => g.browserKey === HOLDER).some((g) => g.targetIds.includes('T-conversation-here')), 'RED (a view built from every lease\'s tabs): the conversation\'s tab is handed into the linked holder\'s view', seenR);
+  wr2.k.shutdown();
 }
 
 console.log('⑧ the linked door over the REAL keeper (主开发 r7319 M1): browser.profiles, and every keeper member the door calls is an export');

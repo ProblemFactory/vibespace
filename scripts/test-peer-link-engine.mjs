@@ -256,6 +256,40 @@ console.log('⑨ End link: ended in memory BEFORE anything is awaited — its le
   ok(nw.status === 503 && nw.body.code === 'not_written' && nw.body.ok === false, `End link whose write did not land answers not_written by name (${nw.body.code})`, nw);
   const r1 = w.e.end('pl-0000dead');
   ok(typeof r1.then !== 'function' && r1.code === 'not-found', 'End link is SYNCHRONOUS up to its write (its answer is no promise)');
+  // 主开发 r7386 (2): OVER THE REAL GRANTS STORE (its plan, its one writer): End drops EVERY linked entry whose link no longer stands
+  // (one left by an earlier drop that did not land), so the row can be saved again and a person's «use in this conversation» lands
+  const GS = require('../src/server/grants-store.js');
+  const realWorld = async (tag, Rmod = R) => {
+    const { e } = await mk(tag);
+    const G = GS.create({ dataDir: dirOf(tag + '-grants') }); G.setStandingLinks(() => e.standingIds());
+    const linkOf = async (n) => { const m = await e.mint({ address: ADDR, name: 'Studio A' }); return (await e.pair({ body: { v: 1, nonce: nonceOf(m.code), proof: sha(secretOf(n)), name: 'Desk B' } })).link; };
+    const L = await linkOf(40 + tag.length), X = await linkOf(60 + tag.length);
+    const seeded = G.set('browser-profile', 'bp-0000b101', { to: [{ kind: 'everyone' }, { kind: 'peer', peer: L, of: 'everyone' }, { kind: 'peer', peer: X, of: 'everyone' }], except: [] }, 'user');
+    e.end(X);   // an earlier End whose row drop did not land: X's entry stays in the row, its link no longer stands
+    const app = express(); app.use(Rmod.create({ engine: e, door: { rate: () => null }, keeper: { leasesFor: () => [] }, grants: G, authEnabled: () => true, address: () => ADDR, now }).router);
+    const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const res = await fetch(`http://127.0.0.1:${srv.address().port}/api/peer-link/links/${L}/end`, { method: 'POST' }).then(async (x) => ({ status: x.status, body: await x.json() }));
+    srv.close();
+    const row = (G.rowsFor('browser-profile', 'bp-0000b101')[0]) || { to: [], except: [] };
+    const again = G.set('browser-profile', 'bp-0000b101', { to: row.to, except: row.except }, 'user');
+    const press = G.set('browser-profile', 'bp-0000b101', { to: [...row.to, { kind: 'conversation', key: 'conv-here-1' }], except: row.except }, 'user');
+    return { seeded, res, row, again, press };
+  };
+  const rw = await realWorld('real');
+  ok(rw.seeded.ok === true && rw.res.status === 200 && rw.res.body.rows === 1 && rw.row.to.length === 1 && rw.row.to[0].kind === 'everyone', 'END LINK over the real grants store: the ended link AND an earlier dead entry leave the row in ONE write', rw);
+  ok(rw.again.ok === true && rw.press.ok === true, 'then the row is SAVED again, and a person\'s «use in this conversation» lands on it (both through the store\'s own plan)', { again: rw.again, press: rw.press });
+  const ONLY = anchored(RSRC, "    const isIt = (x) => !!x && x.kind === 'peer' && !standing.has(x.peer);\n", "    const isIt = (x) => !!x && x.kind === 'peer' && x.peer === linkId;\n", 'the ended link only');   // stale-pins: kept (the release's text planted back as the RED)
+  const rr = await realWorld('red', M.load('src/routes/peer-link.js', ONLY, 'only-the-ended'));
+  ok(rr.res.status === 503 && rr.res.body.code === 'not_written' && rr.press.ok === false, 'RED (the ended link alone dropped): the earlier dead entry makes the whole drop refused — End says not_written, and the person\'s press stays refused', { res: rr.res, press: rr.press });
+  // a store that cannot be read: End says so (never ok with nothing shown)
+  const ud = dirOf('unreadable-grants'); fs.writeFileSync(path.join(ud, 'grants.json'), '{ not json');
+  const { e: eu } = await mk('unreadable-end');
+  const mu = await eu.mint({ address: ADDR, name: 'Studio A' }); const pu = await eu.pair({ body: { v: 1, nonce: nonceOf(mu.code), proof: sha(secretOf(70)), name: 'Desk B' } });
+  const appU = express(); appU.use(R.create({ engine: eu, door: { rate: () => null }, keeper: { leasesFor: () => [] }, grants: GS.create({ dataDir: ud }), authEnabled: () => true, now }).router);
+  const sU = http.createServer(appU); await new Promise((r) => sU.listen(0, '127.0.0.1', r));
+  const ur = await fetch(`http://127.0.0.1:${sU.address().port}/api/peer-link/links/${pu.link}/end`, { method: 'POST' }).then(async (x) => ({ status: x.status, body: await x.json() }));
+  sU.close();
+  ok(ur.status === 503 && ur.body.code === 'not_written' && /could not be removed/.test(ur.body.error) && !!(eu.linkOf(secretOf(70)) || {}).ended, 'a grants store that cannot be read: the link IS ended, and End says its rows could not be cleared (not_written, named) — never ok with nothing shown', ur);
 }
 
 console.log('⑩ a stranger\'s body is bounded BEFORE any parse, the gate asked first; a held store answers as an unknown credential (主开发 r7319 M7)');

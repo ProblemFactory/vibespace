@@ -31,12 +31,12 @@ const PID = 'bp-0000c001', OTHER = 'bp-0000c002';
 const quiet = { log() { }, warn() { }, error() { } };
 
 /** a stand-in world: the row admits LINK on PID only; `opts` places what each leg needs */
-function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
+function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, scrubGate = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
   const asked = { holders: 0, attach: [], exec: [], audit: [], dialog: [], tell: 0, ended: 0, detached: [] };
   const leases = new Map();
   // the facts a leg awaits (never a sleep): the attach and the driver call ENTERED
   const fact = () => { let r = null; const p = new Promise((x) => { r = x; }); return { p, r }; };
-  const entered = { attach: fact(), exec: fact() };
+  const entered = { attach: fact(), exec: fact(), scrub: fact() };
   let standing = true;   // the link and its holder stand (End link pressed ⇒ false)
   const profile = (id) => (id === PID || id === OTHER ? { id, label: id === PID ? 'Shop' : 'Other', grantUse: { to: id === PID ? [{ kind: 'peer', peer: LINK.id, of: 'everyone' }] : [{ kind: 'everyone' }], except: [] } } : null);
   const keeper = {
@@ -50,7 +50,7 @@ function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = 
     auditPeer: (o) => { asked.audit.push(o); }, noteLeaseUrl: () => { }, awaitInterruptionSettled: async () => { }, interruptionFor: () => null,
     leasesFor: (bk) => leases.get(bk) || [],
   };
-  const dialogs = { scrubOutput: async (t, o) => (scrubRefused ? { refused: 'worker down' } : { out: o.out.replace('a-vault-value', '•••'), err: '', changed: false }) };
+  const dialogs = { scrubOutput: async (t, o) => { entered.scrub.r(); if (scrubGate) await scrubGate; return scrubRefused ? { refused: 'worker down' } : { out: o.out.replace('a-vault-value', '•••'), err: '', changed: false }; } };
   const engine = { holderFor: async (f) => { asked.holders++; return { ok: true, browserKey: 'bk-5eed0001', created: true }; }, holderOf: (bk) => (standing && bk === 'bk-5eed0001' ? { link: LINK.id, key: CONV.key } : null) };
   const br = bracket ? {
     dialogAnswerFor: async (k, f, pid, o) => { asked.dialog.push(o); return o.arm ? { dialog: { watched: true, ...(prompt ? { prompt: { kind: 'native' } } : {}) } } : {}; },
@@ -101,7 +101,7 @@ console.log('④ the lease read again');
   const a = await doorOf(w).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   ok(!a.ok && a.code === 'grant_ended' && a.out === undefined && w.asked.exec.length === 1, 'UNTICKED WHILE IT RAN: grant_ended and NO output', a);
   const SRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
-  const RED = anchored(SRC, "      if (!(k.leasesFor(bk) || []).some((l) => l && l.profileId === profileId)) return no('grant_ended');\n", '', 'no second read of the lease');
+  const RED = anchored(SRC, "      if (!(k.leasesFor(bk) || []).some((l) => l && l.profileId === profileId)) return no('grant_ended');\n", '', 'no second read of the lease', { count: 2 });
   const wr = world({ leaseGoneAfterRun: true });
   const r = await doorOf(wr, M.load('src/server/browser-peer-door.js', RED, 'no-reread')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   ok(r.ok && typeof r.out === 'string' && r.out.length > 0, 'RED (a door that does not read the lease again): the page\'s output crosses after the untick', r);
@@ -154,7 +154,7 @@ console.log('⑪ End link mid-command, both windows (主开发 r7319 M4): nothin
   await wb.entered.exec.p; wb.end(); openB();
   const b = await pb;
   ok(!b.ok && b.code === 'grant_ended' && b.out === undefined && wb.asked.exec.length === 1 && wb.asked.detached.length === 1, 'END LINK WHILE THE COMMAND RUNS, its lease still standing: grant_ended with NO output, the lease detached', { b, asked: wb.asked });
-  const NOSTAND = anchored(SRC, '      if (!stands()) return ended();\n', '', 'the two stand checks', { count: 2 });   // the release: the lease alone read again
+  const NOSTAND = anchored(SRC, '      if (!stands()) return ended();\n', '', 'the three stand checks', { count: 3 });   // the release: the lease alone read again
   let openR = null; const gr = new Promise((r) => { openR = r; });
   const wr = world({ attachGate: gr });
   const pr = doorOf(wr, M.load('src/server/browser-peer-door.js', NOSTAND, 'no-stand')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
@@ -167,6 +167,24 @@ console.log('⑪ End link mid-command, both windows (主开发 r7319 M4): nothin
   await ws.entered.exec.p; ws.end(); openS();
   const r2 = await ps;
   ok(r2.ok === true && typeof r2.out === 'string' && r2.out.length > 0, 'RED (the same): End link while the command ran, its lease still standing — the output crosses', r2);
+  // (c) 主开发 r7386 (1): THE THIRD WINDOW — End link pressed while the reply's scrub waits on its worker (a reply over 64 KiB)
+  let openC = null; const gc = new Promise((x) => { openC = x; });
+  const wc = world({ scrubGate: gc });
+  const pc = doorOf(wc).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  await wc.entered.scrub.p; wc.end(); openC();
+  const c = await pc;
+  ok(!c.ok && c.code === 'grant_ended' && c.out === undefined && wc.asked.detached.length === 1, 'END LINK WHILE THE REPLY IS SCRUBBED (the loop turned): grant_ended with NO output, the lease detached — both checks come after the last wait', { c, asked: wc.asked });
+  const BEFORE = anchored(SRC, `      // 主开发 r7386 (1): THE THIRD WINDOW — the scrub of a reply over 64 KiB waits on its worker and the loop turns: an End link
+      // pressed in that wait ends nothing else. So both checks again AFTER THE LAST WAIT: from here to the answer, synchronous code only
+      if (!(k.leasesFor(bk) || []).some((l) => l && l.profileId === profileId)) return no('grant_ended');
+      if (!stands()) return ended();
+`, '', 'the checks after the scrub');
+  let openD = null; const gd = new Promise((x) => { openD = x; });
+  const wd = world({ scrubGate: gd });
+  const pd = doorOf(wd, M.load('src/server/browser-peer-door.js', BEFORE, 'checks-before-scrub')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  await wd.entered.scrub.p; wd.end(); openD();
+  const d = await pd;
+  ok(d.ok === true && typeof d.out === 'string' && d.out.length > 0, 'RED (the checks left before the scrub): End link pressed while the reply is scrubbed — one reply crosses to the ended link', d);
 }
 
 console.log('⑫ the PURE verb table again (this side never trusts the door\'s check)');

@@ -108,6 +108,7 @@ const PIC = require('../browser-picture.js'); // lane browser-x-in-window (B2): 
 
 const STORE_FILE = 'browser-profiles.json';
 const AUDIT_FILE = 'browser-audit.jsonl';
+const AUDIT_PEER_FILE = 'browser-peer-audit.jsonl';   // row B-98ea lane A (主开发 r7386 (3)): a linked VibeSpace's command lines — ONE writer a file: the store writer's append, never the loop's
 const TICK_MS = 5000;
 const STOP_GRACE_MS = 3000;
 /** Lane H: the longest a verb waits for the lease seam's listeners (the action-trace recorder arming its tap). */
@@ -8170,14 +8171,15 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     catch (e) { log.warn?.(`[browser] audit line not written: ${e.message}`); }
     return line;
   }
-  // row B-98ea lane A (主开发 r7319, should): A LINKED VibeSpace's command — its audit line is appended through THE STORE WRITER (an
-  // append job off the main thread), never the loop's own append: a stranger's door drives it, up to 120 a minute a link. The
-  // conversations' own lines keep audit() above. → the line
+  // row B-98ea lane A (主开发 r7319, should; r7386 (3)): A LINKED VibeSpace's command — its audit line is appended through THE STORE
+  // WRITER (an append job off the main thread), never the loop's own append: a stranger's door drives it, up to 120 a minute a link.
+  // ITS OWN FILE (data/browser-peer-audit.jsonl): one writer a file — the conversations' lines keep audit() above, a synchronous
+  // append to browser-audit.jsonl, and the writer never cuts back a line it did not write. → the line
   let auditOwed = '';
   function auditPeer({ browserKey = null, profileId = null, verb = null, ok = true, peer = null, conversation = null } = {}) {
     const line = B.auditLine({ at: now(), sessionId: null, browserKey, profileId, verb: B.auditVerbOf(Array.isArray(verb) ? verb : [verb]), ok, peer, conversation });
     auditOwed += line + '\n';
-    const auditFile = path.join(dataDir, AUDIT_FILE);
+    const auditFile = path.join(dataDir, AUDIT_PEER_FILE);
     try { writerOf().dirty(auditFile, { name: 'browser-audit.write', mode: FILE_MODE, makeDir: true, produce: () => { if (!auditOwed) return null; const b = auditOwed; auditOwed = ''; return { append: b }; } }); }
     catch (e) { log.warn?.(`[browser] a linked command's audit line not written: ${e && e.message}`); }
     return line;
