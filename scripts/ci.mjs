@@ -5284,10 +5284,10 @@ export const selfSkipBody = (names) => `(${names.length}):${names.length ? ' ' +
 /** B-737b (主开发 r372): THE VERDICT'S SUCCESS LINE, PURE — the cut is decided where it is read, so it names the suites that
  *  skipped themselves on the runner («these N ran no leg there: prove them elsewhere»), never only how many the mirror vouches for.
  *  r7572: each name follows with its ROAD — its row's field (handedClassOf), or «NO ROAD FIELD» (a door the table lacks). The table is
- *  the JUDGED commit's: the verdict runs only with that commit's own ci.mjs, byte for byte (judgeMirrorRun refuses another). */
+ *  the JUDGED commit's: the verdict runs only with that commit's own ci.mjs, byte for byte (hostedHeavyNamesAt refuses another, read by heavyVerdict). */
 export function heavyVerdictSaid(rec, runId, file, ranEarlier = [], suites = SUITES) {
-  const r = rec || {}, sk = Array.isArray(r.skippedOnRunner) ? r.skippedOnRunner : [], pl = heavyPlacedOf(r);
-  const rowOf = new Map((suites || []).map((s) => [s.name, s])), roadOf = (n) => (rowOf.has(n) && handedClassOf(rowOf.get(n))) || 'NO ROAD FIELD';   // U2 L4: never «green» bare when a job used placed lines
+  const r = rec || {}, sk = Array.isArray(r.skippedOnRunner) ? r.skippedOnRunner : [], pl = heavyPlacedOf(r);   // U2 L4: never «green» bare when a job used placed lines
+  const rowOf = new Map((suites || []).map((s) => [s.name, s])), roadOf = (n) => (rowOf.has(n) && handedClassOf(rowOf.get(n))) || 'NO ROAD FIELD';
   return `✓ heavy verdict: CI mirror run ${runId} (attempt ${r.attempt}) ${pl.length ? 'PASSED WITH PLACED LINES (not a green of those suites)' : 'is green'} for ${r.sha} — the HOSTED half: ${(r.selected || []).length} heavy suites (${(r.jobs || []).join(', ')})`
     + (pl.length ? ` — PLACED ${pl.reduce((a, x) => a + x.n, 0)} line(s) on the runner: ${pl.map((x) => `${x.name} (${x.n}, ${x.job})`).join(', ')}` : '')
     + (sk.length ? ` — these ${sk.length} ran no leg there: prove them elsewhere: ${sk.join(', ')} — their roads: ${sk.map((n) => `${n} ${roadOf(n)}`).join(', ')}` : ' — every hosted heavy suite ran a leg there')
