@@ -25,7 +25,8 @@
  * conversations a key may act on; how far a group shows its members to outside agents) — «who may reach it», a later unit.
  *
  * viewOf({ facts, answers, accounts }) → { facts, kinds: [{ kind, rows, more, moreRequest, moreOut, moreClosed }] } in THE OWNER'S ORDER
- * (KINDS: sessions, channels first among the resources, browser, vault, keys, exits, windows, the built-ins last). A list
+ * (KINDS: sessions, channels first among the resources, browser, vault, keys, exits, windows, the sign-in notice's «SSH keys» — only
+ * where the notice applies or a row of it stands, B-5b8a —, the built-ins last). A list
  * that can run to hundreds shows NAMED_MAX rows of each standing by name — what it may use, what it may ask for, what a
  * 「除了」 takes out or cannot be judged (cure r1, SHOULD e: a row left out is SAID even when three granted rows come
  * first) — and the COUNT of the rest of each (`more` / `moreRequest` / `moreOut`), the door to the resource's own window
@@ -118,6 +119,7 @@ function viewOf({ facts = {}, answers = [], accounts = [] } = {}) {
   const of = (kind) => rows.filter((r) => DOOR_KIND[r.door] === kind);
   const f = {
     live: !!facts.live, noAgent: !!facts.noAgent, remote: !!facts.remote, groupsUnknown: !!facts.groupsUnreadable, cid: str(facts.cid) || null, host: str(facts.host) || null,
+    signInNotice: !!facts.signInNotice,
     groups: (Array.isArray(facts.groups) ? facts.groups : []).filter((g) => g && g.id).map((g) => ({ id: str(g.id), name: str(g.name) || str(g.id) })),
   };
   const kinds = [];
@@ -125,6 +127,9 @@ function viewOf({ facts = {}, answers = [], accounts = [] } = {}) {
     if (kind === 'sessions' || kind === 'builtins') { kinds.push({ kind }); continue; }   // drawn from the facts and the form's own words
     if (f.noAgent) continue;   // a Terminal with no agent: the form's one sentence, no resource lists
     if (kind === 'channels') { kinds.push({ kind, ...channelsOf(rows, accounts) }); continue; }
+    // B-5b8a (主开发 r7479): the sign-in notice's «SSH keys» kind only where the notice APPLIES (facts.signInNotice: this machine, a
+    // harness carrying its hook) OR a row of it stands for this conversation (granted, excepted or unknown — said, with its Take back)
+    if (kind === 'signin' && !f.signInNotice && !of('signin').length) continue;
     if (kind === 'browser') {
       const all = of('browser').filter((r) => r.door === 'browser-profile');
       const profiles = bounded(all);

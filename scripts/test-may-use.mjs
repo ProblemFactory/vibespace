@@ -32,6 +32,10 @@
 //      ㉑ the asked scroll lands after the answer is drawn — the flag held until then, the section's paint asks again (RED each)
 //   ⑭ THE RESTACK ONTO 2.369.410: the key lister reads the door's LIVE grants (a once-grant from before a restart is not
 //      listed; RED: a lister over the raw store) — the release's B-3190 follow-up made the key door read them
+//   ㉒ B-5b8a (主开发 r7479 / r7558): the sign-in notice's «SSH keys» kind is in the view ONLY where the notice applies (the facts'
+//      signInNotice: not remote AND the backend's harness declares the notice's PreToolUse local hook — the REAL harness registry)
+//      or a sign-in row stands for the conversation: a Codex conversation, a paired machine's Claude one and a Terminal draw none,
+//      a local Claude one draws it (its empty words), a Codex one a row names draws it with that row (RED: each clause cut)
 //   ⑧ THE FORM'S ROWS BYTE FOR BYTE: src/lib/may-use-rows.js renders what the released form's closures rendered (a frozen copy of
 //      2.369.407's, scripts/fixtures/may-use/) over the same rows — the lift changed no byte
 import path from 'node:path';
@@ -62,13 +66,13 @@ const ChannelsAccess = require(path.join(REPO, 'src/server/channels-access.js'))
 const A = (door, resource, extra) => ({ door, resource, name: resource, ...extra });
 console.log('— ① THE MODEL: the owner\'s order, by what, the two target doors not shown, a long list bounded');
 {
-  const v = M.viewOf({ facts: { live: true, groups: [{ id: 'g1', name: 'Lane' }] }, answers: [
+  const v = M.viewOf({ facts: { live: true, signInNotice: true, groups: [{ id: 'g1', name: 'Lane' }] }, answers: [
     A('exit', 'h1:use', { ok: true, via: 'session' }), A('window', 'w1', { ok: true, via: 'self-open' }), A('browser-profile', 'p1', { ok: true, via: 'task', groupId: 'g1' }),
     A('browser-profile', 'p2', { ok: true, via: 'all' }), A('automation-key-use', 'k1', { ok: false, code: 'excepted', except: { kind: 'group', id: 'g1' } }),
     A('automation-key-use', 'k2', { ok: false, code: 'not_granted' }), A('automation-key-reach', 'r1', { ok: true, via: 'everyone' }), A('group-visibility', 'g1', { ok: true, via: 'everyone' }),
     A('vault-use', 'v:a#value', { ok: false, code: 'groups_unreadable' }), A('window', 'w2', { ok: true, via: 'a-word-nobody-knows' }),
   ] });
-  ok(JSON.stringify(v.kinds.map((k) => k.kind)) === JSON.stringify(['sessions', 'channels', 'browser', 'vault', 'keys', 'exits', 'windows', 'signin', 'builtins']), '① the kinds in THE OWNER\'S ORDER: sessions, channels first among the resources, browser, vault, keys, exits, windows, the sign-in notice\'s «Always» (B-1bdf cure r6943), the built-ins last', v.kinds.map((k) => k.kind));
+  ok(JSON.stringify(v.kinds.map((k) => k.kind)) === JSON.stringify(['sessions', 'channels', 'browser', 'vault', 'keys', 'exits', 'windows', 'signin', 'builtins']), '① the kinds in THE OWNER\'S ORDER: sessions, channels first among the resources, browser, vault, keys, exits, windows, the sign-in notice\'s «Always» (B-1bdf cure r6943 — for a conversation that can meet the notice, B-5b8a: ㉒), the built-ins last', v.kinds.map((k) => k.kind));
   const all = JSON.stringify(v);
   ok(!all.includes('"r1"') && !all.includes('group-visibility') && M.NOT_SHOWN['automation-key-reach'] && M.NOT_SHOWN['group-visibility'], '① the two TARGET doors (a key acting ON it, its group shown to outsiders) are not shown — named in NOT_SHOWN');
   const br = v.kinds.find((k) => k.kind === 'browser');
@@ -113,7 +117,7 @@ function omitted(model) {
   for (const r of copiesCensus(MC.files, MC.dir, REPO, { minCopies: 1, label: '② ' })) ok(r.pass, r.name, r.detail);
 }
 
-function rig({ sessions = [], stored = [], groupsThrow = false, doors = {}, noAgent = () => false, onGroups = null, mod = MU } = {}) {
+function rig({ sessions = [], stored = [], groupsThrow = false, doors = {}, noAgent = () => false, onGroups = null, mod = MU, grants = null } = {}) {
   const activeSessions = new Map(sessions.map((s) => [s.id, s]));
   const seen = [];
   const mk = (name) => ({ [name === 'browser' ? 'admitsFor' : 'mayUseFor']: (f) => { seen.push({ name, f }); return []; } });
@@ -122,7 +126,7 @@ function rig({ sessions = [], stored = [], groupsThrow = false, doors = {}, noAg
     activeSessions, sessionKeyOf: (s, id) => (s.backendSessionId ? `${s.backend}:${s.backendSessionId}` : `webui:${id}`), addressableId: (s) => s.backendSessionId || null,
     storedRow: async (key) => stored.find((r) => r.sessionKey === key) || null,
     groupsOf: (q) => { if (onGroups) onGroups(q); if (groupsThrow) throw new Error('tasks.json unreadable'); return q.sessionKey === 'codex:c1' || q.cwd === '/w/lane' ? [{ id: 'g1', title: 'Lane' }] : []; },
-    noAgentOf: noAgent, browserKeyOf: (cid) => (cid === 'c9' ? 'bk-0000beef' : ''), grants: null, doors: D, log: () => { },
+    noAgentOf: noAgent, browserKeyOf: (cid) => (cid === 'c9' ? 'bk-0000beef' : ''), grants, doors: D, log: () => { },
   });
   return { mu, seen };
 }
@@ -607,6 +611,54 @@ console.log('— ㉑ the asked scroll lands AFTER the answer is drawn: the flag 
   const planted = anchored(SP, HOLD, 'winInfo._mayUseFocus = false;', 'clear-at-scroll');
   ok(!!planted && !planted.includes(HOLD), '㉑ CONTROL plant: the held clear stands once, and the copy clears the flag at the first scroll');
   ok(!!planted && after(planted, SEC) === false, '㉑ RED CONTROL: a flag cleared at the first scroll (before the answer is drawn: the box run, the section 63 px down) is caught');
+}
+
+// ── ㉒ B-5b8a (主开发 r7479 / r7558): THE «SSH KEYS» KIND ONLY WHERE THE SIGN-IN NOTICE APPLIES, OR A ROW OF IT STANDS ──
+console.log('— ㉒ B-5b8a: the sign-in notice\'s «SSH keys» kind only where the notice applies (this machine, a harness carrying its hook) or a row of it stands');
+{
+  const ORDER_ALL = ['sessions', 'channels', 'browser', 'vault', 'keys', 'exits', 'windows', 'signin', 'builtins'];
+  const ORDER_NONE = ['sessions', 'channels', 'browser', 'vault', 'keys', 'exits', 'windows', 'builtins'];   // the same list, 'signin' taken out BY NAME
+  const SIGNED = A('sign-in-place', 'ssh', { ok: true, via: 'conversation' });
+  const EXCEPTED = A('sign-in-place', 'ssh', { ok: false, code: 'excepted', except: { kind: 'group', id: 'g1' } });
+  const kindsOf = (Mod, facts, answers = []) => Mod.viewOf({ facts, answers }).kinds.map((k) => k.kind);
+  const model = (Mod) => ({ none: kindsOf(Mod, { live: true }), applies: kindsOf(Mod, { live: true, signInNotice: true }),
+    granted: kindsOf(Mod, { live: true }, [SIGNED]), excepted: kindsOf(Mod, { live: true }, [EXCEPTED]) });
+  const m = model(M);
+  ok(JSON.stringify(m.none) === JSON.stringify(ORDER_NONE) && JSON.stringify(m.applies) === JSON.stringify(ORDER_ALL),
+    '㉒ the model: a conversation that cannot meet the notice, no row of it: NO «SSH keys» kind (the order otherwise the owner\'s); one that can: the kind in its place, before the built-ins', m);
+  ok(JSON.stringify(m.granted) === JSON.stringify(ORDER_ALL) && JSON.stringify(m.excepted) === JSON.stringify(ORDER_ALL),
+    '㉒ the model: a sign-in row that stands for it (granted, or one a 「除了」 takes out — said) draws the kind where the notice does not apply', m);
+  // the REAL harness registry decides «can meet the notice»: the facts through the real may-use.js, the backends by their own ids
+  const S22 = [{ id: 's-cl', backend: 'claude', backendSessionId: 'cl22', cwd: '/x' }, { id: 's-cx', backend: 'codex', backendSessionId: 'cx22', cwd: '/x' },
+    { id: 's-cr', backend: 'claude', backendSessionId: 'cr22', cwd: '/x', host: 'm-2' }, { id: 's-sh', backend: 'shell', cwd: '/x' }];
+  const ROW22 = { door: 'sign-in-place', resource: 'ssh', to: [{ kind: 'conversation', key: 'cx22' }], except: [] };   // a row naming the CODEX conversation
+  const served = async (mod, grantRows = []) => {
+    const R22 = rig({ sessions: S22, noAgent: (b) => b === 'shell', mod, grants: () => ({ rowsOfDoor: (d) => (d === 'sign-in-place' ? grantRows : []) }) });
+    const out = {};
+    for (const [k, key] of [['local', 'claude:cl22'], ['codex', 'codex:cx22'], ['remote', 'claude:cr22'], ['terminal', 'webui:s-sh']]) {
+      const f = (await R22.mu.factsOf(key)).facts, v = (await R22.mu.viewFor(key)).view, sk = v.kinds.find((x) => x.kind === 'signin');
+      out[k] = { notice: f.signInNotice, drawn: !!sk, rows: sk ? sk.rows.map((r) => `${r.resource}:${r.state}`) : null };
+    }
+    return out;
+  };
+  const sv = await served(MU), sg = await served(MU, [ROW22]);
+  ok(sv.local.notice === true && sv.local.drawn && sv.local.rows.length === 0 && sv.codex.notice === false && !sv.codex.drawn && sv.remote.notice === false && !sv.remote.drawn && !sv.terminal.drawn,
+    '㉒ through the real may-use.js and the REAL harness registry: a local Claude conversation can meet the notice (the kind drawn, its empty words); a Codex one, a paired machine\'s Claude one and a Terminal cannot (no kind)', sv);
+  ok(sg.codex.notice === false && sg.codex.drawn && JSON.stringify(sg.codex.rows) === '["ssh:ok"]' && !sg.remote.drawn,
+    '㉒ a sign-in row that names the Codex conversation: drawn there with that row (its Take back), though the notice cannot reach it; the others unchanged', sg);
+  // RED CONTROLS: each clause cut once, in its own copy
+  const MSRC = fs.readFileSync(path.join(REPO, 'src/may-use-model.js'), 'utf8'), USRC = fs.readFileSync(path.join(REPO, 'src/server/may-use.js'), 'utf8');
+  const MC22 = mutantCopies('may-use-signin', REPO);
+  const always = MC22.load('src/may-use-model.js', editAnchor(MSRC, "    if (kind === 'signin' && !f.signInNotice && !of('signin').length) continue;\n", '', 'src/may-use-model.js'), 'signin-always');
+  const ra = model(always);
+  ok(JSON.stringify(ra.none) === JSON.stringify(ORDER_ALL), '㉒ RED CONTROL (the kind always pushed — the release\'s form): a conversation that cannot meet the notice draws the «SSH keys» card with its empty words — red', ra);
+  const noGrant = MC22.load('src/may-use-model.js', editAnchor(MSRC, "&& !f.signInNotice && !of('signin').length) continue;", '&& !f.signInNotice) continue;', 'src/may-use-model.js'), 'signin-no-grant');
+  const rg = model(noGrant);
+  ok(JSON.stringify(rg.granted) === JSON.stringify(ORDER_NONE), '㉒ RED CONTROL (the row clause cut): a standing «Always» on a conversation the notice cannot reach is hidden — nothing to take it back by — red', rg);
+  const noRemote = MC22.load('src/server/may-use.js', editAnchor(USRC, 'signInNotice: !(s.hostId || s.host) && (', 'signInNotice: (', 'src/server/may-use.js'), 'signin-any-machine');
+  const rr = await served(noRemote);
+  ok(rr.remote.notice === true && rr.remote.drawn, '㉒ RED CONTROL (the machine clause cut): a paired machine\'s Claude conversation — whose plan never carries the hook — is said to meet the notice — red', rr);
+  for (const r of copiesCensus(MC22.files, MC22.dir, REPO, { minCopies: 3, label: '㉒ ' })) ok(r.pass, r.name, r.detail);
 }
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);

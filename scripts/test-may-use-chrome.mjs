@@ -5,7 +5,8 @@
 // channel accounts (VIBESPACE_CHANNELS_FAKE=1). The fast twin is scripts/test-may-use.mjs (the doors, the cost, the route).
 //   ① the conversation's card menu has «What it may use…»; it opens Session Properties AT that section (scrolled into view)
 //   ② the section in THE OWNER'S ORDER (sessions, channels first among the resources, browser, vault, keys, exits, windows, the
-//      sign-in notice's «Always» (SSH keys — B-1bdf unit 1), the built-ins last); its Task Group named; an account the group grants ticked and LOCKED, «through Task Group …»
+//      sign-in notice's «Always» (SSH keys — B-1bdf unit 1; drawn because this live Claude conversation on the hub's own machine
+//      can meet the notice — B-5b8a: a conversation that cannot draws no such card, proved by the fast twin's ㉒), the built-ins last); its Task Group named; an account the group grants ticked and LOCKED, «through Task Group …»
 //   ③ the channel tick is the form's own: ticking an account writes THIS conversation's access row (the same PUT the New
 //      Session form writes — read back from the hub), unticking takes it back
 //   ④ LIVE: a grant changed elsewhere (every agent given a third account, through the API) redraws the section — no reopen
@@ -13,6 +14,8 @@
 //      section never overflows its window; no greyed control except the locked ticks a Task Group gives
 //   ⑥ every name escaped: a Task Group titled with markup is drawn as text
 //   ⑦ the route refuses an agent's own session token (human_only) — the real hub, the stub's own vsst_
+//   ㉒ B-5b8a: the «SSH keys» card of THIS conversation (it can meet the notice), drawn with its empty words — en, then zh (the
+//      page loaded again in zh); pictures may-use-signin-en.png / -zh.png (MU_SHOTS, or the kit's --shots: VS_UI_SHOTS_DIR)
 // Heavy (a hub + a browser). Written and READ by the lane; run by the integrator at lining (the train's heavy pre-check).
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -32,7 +35,7 @@ const [PORT, CDP_PORT] = await freePorts(2);
 const BASE = `http://127.0.0.1:${PORT}`;
 const root = mintRoot('may-use-chrome');
 const wt = path.join(root, 't'), fakeHome = path.join(root, 'home'), stubDir = path.join(root, 'stub'), CWD = path.join(root, 'cwd'), chromeDir = path.join(root, 'chrome');
-const SHOTS = process.env.MU_SHOTS ? path.resolve(process.env.MU_SHOTS) : '';
+const SHOTS = process.env.MU_SHOTS ? path.resolve(process.env.MU_SHOTS) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-may-use-chrome') : '';   // B-5b8a: the kit's --shots (VS_UI_SHOTS_DIR) too
 for (const d of [fakeHome, stubDir, CWD, chromeDir, ...(SHOTS ? [SHOTS] : [])]) fs.mkdirSync(d, { recursive: true });
 let failed = 0, passed = 0;
 const check = (n, c, e) => { if (typeof n !== 'string') throw new TypeError(`check(name, cond): the name is a ${typeof n} — the arguments are swapped`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 900) : ''}`); } };
@@ -129,7 +132,7 @@ const SHAPE = `(() => { const s = document.querySelector(${JSON.stringify(SEC)})
 const sizeTo = async (W) => { const id = await evalJs(`(() => { for (const [id, w] of app.wm.windows) if (w._sessionPropsKey) return id; return null; })()`); await evalJs(`(() => { const w = app.wm.windows.get(${JSON.stringify(id)}); w.element.style.width = '${W}px'; return true; })()`); return until(`(() => { const m = ${SHAPE}; return !!m && (m.w < 400 ? m.acc && !m.cards : m.cards && !m.acc) ? m : null; })()`, 5000); };
 const wide = await sizeTo(900);
 const order = await evalJs(`[...document.querySelectorAll(${JSON.stringify(SEC + ' .ns-card[data-card="vibespace"] > [data-row], ' + SEC + ' .ns-card[data-card="vibespace"] > [data-fact], ' + SEC + ' .ns-builtin')})].map((e) => e.classList.contains('ns-builtin') ? 'builtins' : (e.dataset.row || e.dataset.fact))`);
-check('the kinds in THE OWNER\'S ORDER: sessions, channels, browser, vault, keys, exits, windows, the sign-in notice\'s «Always» (SSH keys) — the built-ins last (read on the cards, the window 900 px)', !!wide && wide.cards && JSON.stringify(order) === JSON.stringify(['sessions', 'chan', 'bprof', 'vault', 'keys', 'exits', 'windows', 'signin', 'builtins']), { order, shape: wide });
+check('the kinds in THE OWNER\'S ORDER: sessions, channels, browser, vault, keys, exits, windows, the sign-in notice\'s «Always» (SSH keys — drawn because THIS conversation can meet the notice: a Claude Code conversation on the hub\'s own machine, B-5b8a; where it cannot, the kind is not in the view: the fast twin\'s ㉒) — the built-ins last (read on the cards, the window 900 px)', !!wide && wide.cards && JSON.stringify(order) === JSON.stringify(['sessions', 'chan', 'bprof', 'vault', 'keys', 'exits', 'windows', 'signin', 'builtins']), { order, shape: wide });
 await sizeTo(440);
 const g1row = await until(`(() => { const r = document.querySelector(${JSON.stringify(SEC + ' .ns-acc.granted[data-acc-row="' + A1.id + '"]')}); if (!r) return null; const i = r.querySelector('input'); return { checked: i && i.checked, disabled: i && i.disabled, text: r.textContent }; })()`, 15000);
 check(`«${A1.label}»: ticked and locked, «through Task Group …» naming the group, can send`, g1row && g1row.checked && g1row.disabled && g1row.text.includes('Through Task Group') && g1row.text.includes(TITLE) && g1row.text.includes('can send'), g1row);
@@ -222,6 +225,26 @@ const agent = await j('GET', `/api/may-use?key=${encodeURIComponent(KEY)}`, null
 check('GET /api/may-use with the conversation\'s own vsst_: 403 human_only, the token never echoed', agent.status === 403 && agent.json && agent.json.code === 'human_only' && !JSON.stringify(agent.json).includes(token), agent);
 const page = await evalJs(`fetch('/api/may-use?key=' + encodeURIComponent(${JSON.stringify(KEY)})).then((r) => r.status)`);
 check('the same read from the page itself (the cookie): 200', page === 200, page);
+
+// ── ㉒ B-5b8a (主开发 r7479 / r7558): THE «SSH KEYS» CARD OF THIS conversation (it can meet the notice), drawn — en, then zh ──
+console.log('— ㉒ B-5b8a: the «SSH keys» card of this conversation (a Claude Code conversation on the hub\'s own machine), en and zh');
+{
+  const ROW = `${SEC} .ns-card[data-card="vibespace"] > [data-row="signin"]`;
+  const cardOf = async () => { await sizeTo(900); return until(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); if (!r) return null; r.scrollIntoView({ block: 'center' }); return { text: (r.textContent || '').replace(/\s+/g, ' ').trim() }; })()`, 10000); };
+  const en = await cardOf();
+  check('㉒ en: the «SSH keys» card is drawn for this conversation, its empty words its own (nothing allowed yet)', !!en && en.text.includes('SSH keys') && en.text.includes('Nothing allowed'), en);
+  await shot('may-use-signin-en.png');
+  // zh: the page's own language word (localStorage vibespace.lang, read at boot), the page loaded again, Properties opened at the
+  // section by the menu's own command (session.mayUse → app.openSessionProps(s, { section: 'may-use' }))
+  await evalJs(`(() => { localStorage.setItem('vibespace.lang', 'zh'); return true; })()`);
+  await cdp('Page.navigate', { url: `${BASE}/` });
+  const back = !!(await until(`!!(window.app && window.app.ready)`, 30000)) && (await evalJs('app.ready.then(() => true)')) && !!(await until(`!document.getElementById('loading-screen')`, 30000));
+  const opened = back && (await until(`(() => { const s = (app.sidebar?._allSessions || []).find((x) => x.webuiId === ${JSON.stringify(wid)}); if (!s) return null; app.openSessionProps(s, { section: 'may-use' }); return true; })()`, 20000));
+  const zh = opened ? await cardOf() : null;
+  check('㉒ zh: the same card in Chinese (「SSH 密钥」), the page loaded again in zh and the section opened by the menu\'s own command', !!zh && zh.text.includes('SSH 密钥'), { back, opened, zh });
+  await shot('may-use-signin-zh.png');
+  await evalJs(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
+}
 
 try { ws.close(); } catch { }
 console.log(`\n${failed ? 'FAILED' : 'ALL PASS'} (${passed} passed, ${failed} failed)`);

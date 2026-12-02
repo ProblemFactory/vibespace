@@ -27,6 +27,19 @@
 const M = require('../may-use-model.js');
 const VJ = require('../vault-job.js');
 const BUDGET_MS = 50;
+/** B-5b8a (主开发 r7479): CAN THIS CONVERSATION MEET THE SIGN-IN NOTICE AT ALL — its backend's harness declares the notice's hook
+ *  (inject.localHooks, a PreToolUse hook: B-1bdf unit 1's, the one local hook the hub registers in its OWN machine's settings;
+ *  src/server/harness-config-sync.js thisMachine). Read from the harness registry by the backend's id — never a spelled backend;
+ *  an id it does not know, or a registry that throws, ⇒ false. A remote conversation is decided by the caller (the hook is the
+ *  hub's own machine's; the plan shipped to a paired machine never carries it). */
+function harnessSignInNotice(backend) {
+  try {
+    const H = require('../harnesses');
+    const h = H.has(backend) ? H.get(backend) : null;
+    const hooks = h && h.inject && Array.isArray(h.inject.localHooks) ? h.inject.localHooks : [];
+    return hooks.some((x) => !!x && x.event === 'PreToolUse');
+  } catch { return false; }
+}
 const str = (v) => (v === undefined || v === null ? '' : String(v));
 const ms = (t0) => Number(process.hrtime.bigint() - t0) / 1e6;
 
@@ -34,6 +47,7 @@ function create({
   activeSessions = new Map(), sessionKeyOf = () => '', addressableId = () => null, storedRow = async () => null, groupsOf = () => [],
   groupName = (g) => (g && (g.title || g.name)) || str(g && g.id), noAgentOf = () => false, browserKeyOf = () => '', grants = null,
   doors = {}, log = () => { }, lineageOf = null,   // lane lg-group-parents: the Task Group store's ONE lineage reader (ids → ancestors)
+  signInNoticeOf = harnessSignInNotice,   // B-5b8a: backend → can its conversations meet the sign-in notice here (the harness's own declaration)
 } = {}) {
   /** A live session for this key (its webui id when the page gave it, else the one whose status key it is). */
   function liveOf(key, webuiId) {
@@ -69,7 +83,9 @@ function create({
     let inheritedGroupIds = [];
     if (!groupsUnreadable && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groups.map((g) => g.id)) || []).map(str); } catch (e) { groupsUnreadable = true; log(`[may-use] ${key}: the Task Groups' parents could not be read (${e && e.message}) — group grants said «unknown»`); } }
     return { ok: true, ms: swept ? null : ms(t0), swept, facts: { key, live: !!live, webuiId: live ? live.id : null, cid, browserKey: bk, conversationKeys, sessionKeys, groups, groupIds: groups.map((g) => g.id), inheritedGroupIds, groupsUnreadable,
-      remote: !!(s.hostId || s.host), host: str(s.hostId || s.host) || null, noAgent: !!noAgentOf(backend), backend } };
+      remote: !!(s.hostId || s.host), host: str(s.hostId || s.host) || null, noAgent: !!noAgentOf(backend), backend,
+      // B-5b8a: the «SSH keys» row is drawn where the notice applies — this hub's own machine AND a harness carrying its hook
+      signInNotice: !(s.hostId || s.host) && (() => { try { return !!signInNoticeOf(backend); } catch { return false; } })() } };
   }
 
   /** Every door's answer for these facts, each part timed; a door that throws answers ONE unknown row naming itself. */
