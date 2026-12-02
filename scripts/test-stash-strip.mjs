@@ -1430,7 +1430,15 @@ function producerCensus(src) {
   srv.close();
   ok(JSON.stringify(seen) === JSON.stringify([['/api/agent/task-context', 'SessionStart'], ['/api/agent/prompt-context', 'UserPromptSubmit']]), 'the REAL hook script names its event on both calls (X-VibeSpace-Hook-Event)', seen);
   const gen = read('src/server/agent-tool-generators.js'); const i0 = gen.indexOf('const script = `#!/usr/bin/env node\n// vibespace-hook'); const i1 = gen.indexOf('`;\n  fs.writeFileSync(HOOK_CMD, script', i0);
-  ok(i0 > 0 && i1 > i0 && gen.slice(i0 + 'const script = `'.length, i1) === read('data/bin/vibespace-hook.mjs'), 'the generator\'s template IS the tracked hook script, byte for byte (it is regenerated at every boot)');
+  // 主开发 r7447 (B), the 2.369.429 hosted proof: since B-1bdf unit 1 the template holds ONE interpolation — the matcher's file text
+  // (${SSH_NOTICE_TEXT}, read by the generator's own line) — so the tracked file equals the template EVALUATED. Exactly one placeholder,
+  // no other interpolation, no escape (the source then differs from the written string in that one place only); the placeholder a
+  // quoted string and the replacer a function (the matcher's own $-patterns are never expanded). A second interpolation or an escape
+  // added later is RED here, never a silent pass; a template or a matcher change without a regenerated hook is RED as before.
+  const tpl = gen.slice(i0 + 'const script = `'.length, i1), PH = '${SSH_NOTICE_TEXT}';
+  ok(i0 > 0 && i1 > i0 && tpl.split(PH).length === 2 && !gateOf(tpl.replace(PH, '').includes('${')) && !gateOf(tpl.includes('\\'))
+    && gateOf(gen.includes("const SSH_NOTICE_TEXT = fs.readFileSync(path.join(__dirname, '..', 'ssh-key-notice.js'), 'utf8')"))
+    && tpl.replace(PH, () => read('src/ssh-key-notice.js')) === read('data/bin/vibespace-hook.mjs'), 'the generator\'s template, EVALUATED (its one placeholder the matcher\'s file text), IS the tracked hook script, byte for byte (it is regenerated at every boot)');
 }
 {
   // ── 5. THE ORDER (r7 vs r5): the sections stand where they always stood; where the fit decisions coincide the bytes are identical ──
