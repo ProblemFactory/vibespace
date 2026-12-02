@@ -338,7 +338,7 @@ console.log('§10 the window\'s own load of a transcript that cannot be read (�
   const U = { readerCause: 'unreadable' }, LINE = "This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at {time}.", ASK = "This conversation's saved history could not be read — try again in a moment.";
   ok(RW.readerKindOf(U) === 'unreadable' && RW.readerLineWords(U, '12:00:00') === LINE.replace('{time}', '12:00:00') && RW.readerAskWords(U, null) === ASK, `the line and the ask say the cause: «${RW.readerLineWords(U, '12:00:00')}» · «${RW.readerAskWords(U, null)}»`);
   ok(RW.readerKindOf({ ...U, storageHung: true }) === 'storage' && RW.readerKindOf({ ...U, readerGone: true }) === 'gone', 'the storage\'s and a gone reader\'s causes outrank it');
-  const dict = (f) => { const t = read(f); const out = new Map(); for (const x of t.matchAll(/^ {2}("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),$/gm)) out.set(JSON.parse(x[1]), JSON.parse(x[2])); return out; };
+  const dict = (f) => { const t = read(f); const out = new Map(); for (const x of t.matchAll(/^ {2}("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),$/gm)) out.set(JSON.parse(x[1].replace(/\\'/g, "'")), JSON.parse(x[2].replace(/\\'/g, "'"))); return out; };   // a JS escape (\') read as §8 reads it
   const ZH = dict('src/lib/i18n-zh.js'), JA = dict('src/lib/i18n-ja.js');
   ok([LINE, ASK].every((w) => ZH.has(w) && JA.has(w)) && [ZH, JA].every((d) => d.get(LINE).includes('{time}')), 'both sentences whole in zh and ja (the line keeps its time)');
   // THE PROBE ON THAT ROAD: every road that says «not loaded» draws its line through _sayHistoryNotLoaded, which probes once it is drawn
