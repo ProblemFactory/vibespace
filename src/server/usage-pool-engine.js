@@ -95,7 +95,7 @@ const codexResetHelper = require('../codex-reset-helper.js'); // lane reset-path
 const { wrapperCaps } = require('./wrapper-files.js'); // the running wrapper's own advert (resetCreditKey: it sends the key AND reports the send)
 const { agentEnv: sanitizedSpawnEnv } = require('../agent-env.js'); // the helper child gets the agent env, never raw process.env
 const { agentCredentialEnvNames } = require('../harness-env.js'); // B-6be2: …minus every account selector the descriptors declare
-const { feedPeerCard } = require('../normalizers'); // the rebuild-gated chat-card writer (the wall card that names the credits)
+const { feedPeerCard, resolveOffersOf } = require('../normalizers'); // the rebuild-gated chat-card writer (the wall card that names the credits); resolveOffersOf — the view's offers AND the session's ring (C1, r7351 S1)
 // THE ONE READER of `cache.overage` (design §1.4: it was written by
 // rate-limit-capture and read by nobody). PURE; the spend authorizer and
 // the two panels ask the same function.
@@ -7580,7 +7580,7 @@ function resolveResetCreditCards(key, ev) {
   try { for (const id of usageIdentityAccountIds(key) || []) keys.add(id); } catch { }
   let n = 0;
   for (const [, s] of activeSessions) {
-    try { if (s && s._normalizer && typeof s._normalizer.resolveResetCreditOffers === 'function') n += s._normalizer.resolveResetCreditOffers([...keys], ev) || 0; } catch { }
+    try { if (s && s._normalizer) n += resolveOffersOf(s, [...keys], ev) || 0; } catch { }   // C1 r7351 S1: a rebuild in flight's ring copy too
   }
   if (n) console.log(`[reset-credit] ${nameOf(key)}: ${n} card${n === 1 ? '' : 's'} offering a reset credit resolved (${ev.kind === 'used' ? 'the credit was used' : 'a later reading answered the wall'})`);
   return n;

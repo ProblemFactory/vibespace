@@ -24,6 +24,9 @@
 //      head's ▸/▾ is the switch (a real press on ▸ opens, on the head's empty end closes); open leaves no empty row and
 //      no Show/Hide pill; every row on the card's padding; the card's left line its own colour at the role bar's width,
 //      on the same x as the assistant's bar (pre-fix: a 3 px TRANSPARENT left border, 0 px padding). PCF_SHOTS=<dir> (+ PCF_TAG)
+//   ⑦ C1 of stage C (主开发 r7351): VibeSpace's own notices kept on the conversation, DRAWN by the real page from the tree's own normalizer
+//      — a notice at its own time after a rebuild, an open credit offer (its button) and an answered one (its outcome), the counted line
+//      in en / zh / ja right above the oldest notice kept. Its pictures: PCF_SHOTS or the kit's VS_UI_SHOTS_DIR (<dir>/peer-card-fold)
 // Requires google-chrome (SKIP without). Scratch: /tmp/vs-pcf-* only. Run: node scripts/test-peer-card-fold-ui.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -317,6 +320,110 @@ try {
     g = await evalJs(GCEN);
     const wasHead = !!(endAt && endAt.isHead);
     check('⑥ a real press on the head\'s empty stretch closes it again (the whole head row is the switch)', gateOf(wasHead) && gateOf(g) && !g.open && gateOf(g.arrow) && g.arrow.text === '▸' && g.rows.length === 2 && g.rows[1].row === 'chat-peer-fold-summary', g && { open: g.open, rows: g.rows });
+  }
+  // ── ⑦ C1 of stage C (主开发 r7351): VIBESPACE's OWN NOTICES KEPT ON THE CONVERSATION, DRAWN BY THE REAL PAGE — the tree's own normalizer
+  // builds the conversation (a notice fed after the load, an open credit offer and an answered one, the conversation going on, then a
+  // rebuild: each notice placed at its own time; and a ring past its bound: the counted line), and the page's own ChatView draws those
+  // cards in a clean view window, in English, Chinese and Japanese. The ring for the counted line is built at a SMALL bound so the
+  // picture holds a few notices (the 256 KiB bound itself: scripts/test-attach-rebuild.mjs §C1). Pictures: PCF_SHOTS or the kit's
+  // VS_UI_SHOTS_DIR (<dir>/peer-card-fold), c1-*.png
+  console.log('⑦ C1: VibeSpace\'s own notices kept on the conversation, drawn by the real page (en / zh / ja)');
+  {
+    const SH = process.env.PCF_SHOTS || (process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'peer-card-fold') : '');
+    const shotEl = async (name, sel) => {
+      if (!SH) return;
+      fs.mkdirSync(SH, { recursive: true });
+      const box = sel ? await evalJs(`(() => { const e = window.__c1list && window.__c1list.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`) : null;
+      if (sel && !box) return;
+      const clip = box ? { x: Math.max(0, box[0] - 8), y: Math.max(0, box[1] - 8), width: box[2] + 16, height: box[3] + 16, scale: 1 } : undefined;
+      const r = await cdp('Page.captureScreenshot', { format: 'png', ...(clip ? { clip } : {}) });
+      fs.writeFileSync(path.join(SH, name + '.png'), Buffer.from(r.data, 'base64'));
+      console.log(`    (PNG ${path.join(SH, name + '.png')})`);
+    };
+    const NZ = require(path.join(repo, 'src/normalizers.js'));
+    const NR = require(path.join(repo, 'src/notice-ring.js'));
+    const mk = (sid) => ({ backend: 'claude', name: sid, claudeSessionId: 'c-' + sid, cwd: CWD, clients: new Map(), _normalizer: NZ.createMessageManager('claude', sid), _historyLoaded: false });
+    const T0 = Date.now() - 3600000;
+    const turn = (i, base) => [
+      { type: 'user', uuid: 'c1u' + i, timestamp: new Date(base).toISOString(), message: { role: 'user', content: `Step ${i}: check the build` } },
+      { type: 'assistant', uuid: 'c1a' + i, timestamp: new Date(base + 1000).toISOString(), message: { id: 'c1msg_' + i, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: `Step ${i} done — the build is green.` }] } },
+      { type: 'result', subtype: 'success', timestamp: new Date(base + 2000).toISOString(), duration_ms: 1, total_cost_usd: 0 },
+    ];
+    // scene A: notices before and after a rebuild, an open offer and an answered one
+    const sa = mk('c1-page-a');
+    const before = [...turn(1, T0), ...turn(2, T0 + 60000)];
+    await NZ.rebuildHistory(sa, 'c1-page-a', before, {});
+    NZ.feedPeerCard(sa, { fromName: 'VibeSpace', kind: 'notification', text: 'The user took over the shared window of the "Work" browser; 1 operation was interrupted: fill.' });
+    NZ.feedPeerCard(sa, { fromName: 'VibeSpace', kind: 'notification', text: 'Usage limit hit on Team A — 1 stored reset credit available.', resetCredit: { available: 1, mode: 'ask', accountKey: 'acc-team-a' } });
+    NZ.feedPeerCard(sa, { fromName: 'VibeSpace', kind: 'notification', text: 'Usage limit hit on Team B — 1 stored reset credit available.', resetCredit: { available: 1, mode: 'ask', accountKey: 'acc-team-b' } });
+    NZ.resolveOffersOf(sa, ['acc-team-b'], { kind: 'used', at: Date.now() + 5, untilSec: Math.floor(Date.now() / 1000) + 5 * 3600 });
+    const after = turn(3, Date.now() + 2000);
+    await NZ.rebuildHistory(sa, 'c1-page-a', [...before, ...after], {});
+    const msgsA = JSON.parse(JSON.stringify(sa._normalizer.messages));
+    // scene B: a ring past its (small) bound — the counted line where the dropped ones were
+    const sb = mk('c1-page-b');
+    let ring = null;
+    for (let i = 1; i <= 6; i++) ring = NR.addNotice(ring, { card: { fromName: 'VibeSpace', kind: 'notification', text: `Bridge reconnected (notice ${i} of 6)` }, at: T0 + 30000 + i * 1000 }, { bytes: 4 * NR.entryBytes({ card: { fromName: 'VibeSpace', kind: 'notification', text: 'Bridge reconnected (notice 1 of 6)' } }) }).ring;
+    sb._noticeCards = ring;
+    await NZ.rebuildHistory(sb, 'c1-page-b', [...turn(1, T0), ...turn(2, T0 + 60000)], {});
+    const msgsB = JSON.parse(JSON.stringify(sb._normalizer.messages));
+    const zhDict = fs.readFileSync(path.join(repo, 'src/lib/i18n-zh.js'), 'utf8'), jaDict = fs.readFileSync(path.join(repo, 'src/lib/i18n-ja.js'), 'utf8');
+    const dictWord = (dict, key) => { const m = dict.match(new RegExp('"' + key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '":\\s*"([^"]*)"')); return m ? m[1] : null; };
+    const KEY = '{n} earlier VibeSpace notices of this conversation were not kept';
+    const want = { en: '2 earlier VibeSpace notices of this conversation were not kept', zh: (dictWord(zhDict, KEY) || '').replace('{n}', '2'), ja: (dictWord(jaDict, KEY) || '').replace('{n}', '2') };
+    // each scene of each language opens its OWN clean view window (a planted one-line transcript): a view of a conversation already
+    // open would be raised, not drawn afresh
+    let planted = 0;
+    const plant = () => {
+      planted++;
+      const sid = '5c3a0000-0000-4000-8000-0000000000' + String(planted).padStart(2, '0'), cwd = path.join(fakeHome, 'c1-notices-' + planted);
+      fs.mkdirSync(cwd, { recursive: true });
+      const vdir = path.join(fakeHome, '.claude', 'projects', cwd.replace(/[/._]/g, '-'));
+      fs.mkdirSync(vdir, { recursive: true });
+      fs.writeFileSync(path.join(vdir, sid + '.jsonl'), JSON.stringify({ type: 'user', uuid: 'c1-head-' + planted, sessionId: sid, cwd, timestamp: new Date(T0 - 60000).toISOString(), message: { role: 'user', content: 'VibeSpace notices (C1)' } }) + '\n');
+      return { sid, cwd };
+    };
+    const drawIn = (msgs) => { const { sid: V_SID, cwd: V_CWD } = plant(); return evalJs(`(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const before = new Set(document.querySelectorAll('.chat-message-list'));
+      window.app.viewSession(${JSON.stringify(V_SID)}, ${JSON.stringify(V_CWD)}, 'VibeSpace notices');
+      let list = null;
+      for (let i = 0; i < 100 && !list; i++) { list = [...document.querySelectorAll('.chat-message-list')].find((l) => !before.has(l)); if (!list) await sleep(200); }
+      if (!list) return false;
+      await sleep(800);
+      const v = [...(window.app.sessions?.values?.() || [])].find((x) => x && x._messageList === list);
+      if (!v) return false;
+      for (const m of ${JSON.stringify(msgs)}) v._onCreateMessage(m);
+      window.__c1list = list;
+      await sleep(600);
+      return true;
+    })()`); };
+    const READ = `(() => { const list = window.__c1list; if (!list) return null;
+      const cards = [...list.querySelectorAll(':scope > .chat-msg')];
+      const idx = (re) => cards.findIndex((e) => re.test(e.innerText || ''));
+      const card = (re) => cards[idx(re)] || null;
+      const vis = (e) => !!e && e.checkVisibility();
+      const a = card(/Team A/), b = card(/Team B/), line = list.querySelector('.chat-msg-notices-dropped');
+      return { takeover: idx(/shared window of the "Work" browser/), step2: idx(/Step 2 done/), step3: idx(/Step 3: check/),
+        openBtn: vis(a && a.querySelector('.chat-reset-credit-btn')), openResolved: !!(a && a.querySelector('.chat-reset-credit-resolved')),
+        answeredBtn: !!(b && b.querySelector('.chat-reset-credit-btn')), answered: vis(b && b.querySelector('.chat-reset-credit-resolved')),
+        line: line ? line.innerText.trim() : null, lineShown: vis(line), lineBeforeKept: !!line && !!line.nextElementSibling && /notice 3 of 6/.test(line.nextElementSibling.innerText || '') }; })()`;
+    for (const lang of ['en', 'zh', 'ja']) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+      await evalJs(`(() => { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); return true; })()`);
+      await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
+      await sleep(500); await waitApp(); await sleep(800);
+      const okA = await drawIn(msgsA);
+      const ra = okA ? await evalJs(READ) : null;
+      await shotEl(`c1-notices-${lang}`, null);
+      await shotEl(`c1-offers-${lang}`, '.chat-msg:has(.chat-reset-credit-btn)');
+      check(`⑦ ${lang}: the notice fed after the load stands at its own time after a rebuild — after step 2's answer, before step 3 — once`, !!ra && ra.takeover >= 0 && ra.step2 >= 0 && ra.step2 < ra.takeover && ra.takeover < ra.step3, ra);
+      check(`⑦ ${lang}: the open credit offer draws its button; the one answered before the rebuild draws its outcome and no button`, !!ra && ra.openBtn && !ra.openResolved && ra.answered && !ra.answeredBtn, ra);
+      const okB = await drawIn(msgsB);
+      const rb = okB ? await evalJs(READ) : null;
+      await shotEl(`c1-counted-line-${lang}`, '.chat-msg-notices-dropped');
+      check(`⑦ ${lang}: the counted line is DRAWN by the real renderer in its language («${want[lang]}»), right above the oldest notice kept`, !!rb && rb.lineShown && rb.line === want[lang] && rb.lineBeforeKept && !!want[lang] && !/\{n\}/.test(want[lang]), { rb, want: want[lang] });
+    }
   }
   check('no page exception', pageErrors.length === 0, pageErrors.slice(0, 3));
   liveWs.close();

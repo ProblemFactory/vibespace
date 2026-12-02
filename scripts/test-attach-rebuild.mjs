@@ -848,13 +848,13 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const threeBig = (NRx, first, opts) => { let w = NRx.addNotice(null, first, opts).ring; for (let i = 1; i < 3; i++) w = NRx.addNotice(w, { card: { text: big }, at: 10 + i }, opts).ring; return w; };
   const rb = threeBig(NR, { card: { text: big }, at: 10 });
   const rInf = threeBig(NR, { card: { text: big }, at: 10 }, { bytes: Infinity });
-  ok(r.list.length === 70 && r.dropped === 0 && rb.list.length === 2 && rb.dropped === 1 && rb.droppedAt === 10 && rb.list[0].at === 11 && NR.cardBytes({ text: 'é漢' }) === 5
+  ok(r.list.length === 70 && r.dropped === 0 && rb.list.length === 2 && rb.dropped === 1 && rb.droppedAt === 10 && rb.list[0].at === 11 && NR.utf8Len('é漢') === 5 && NR.cardBytes({ text: 'é漢' }) === NR.utf8Len('{"text":"é漢"}') && NR.entryBytes({ card: { text: 'é漢' } }) === NR.cardBytes({ text: 'é漢' }) + NR.ENTRY_BYTES
     && NR.isOwnNotice({ text: 'a' }) && !NR.isOwnNotice({ text: 'a', msgId: 'm1' }) && !NR.isOwnNotice({ text: 'a', recorded: 'x' })
     && NR.droppedText(1) === '1 earlier VibeSpace notice of this conversation was not kept' && NR.droppedText(6) === '6 earlier VibeSpace notices of this conversation were not kept'
     && NR.byTime({ list: [{ at: 5, k: 1 }, { at: 1 }, { at: 5, k: 2 }] }).map((e) => `${e.at}${e.k || ''}`).join(',') === '1,51,52',
     'C1 (PURE, r7067 — bytes only): 70 small notices are ALL kept (no count of cards); 256 KiB of text keeps 2 of three 100 KiB cards (the oldest dropped and counted, its time kept for the line); an own notice has no msgId and no `recorded`; the counted line\'s words; by time, equal times in order', J({ r: r.list.length, rb: rb.list.length, droppedAt: rb.droppedAt }));
   ok(rInf.list.length === 3 && rInf.dropped === 0, 'C1 RED CONTROL (a bound of Infinity planted): the third 100 KiB card is kept and nothing is counted');
-  const NR64 = MC1.load('src/notice-ring.js', anchored(nrSrc, 'for (let i = 0; total > bytes && i < list.length - 1;) {', 'for (let i = 0; (total > bytes || list.length > 64) && i < list.length - 1;) {', 'C1 red: count-64'), 'count-64');
+  const NR64 = MC1.load('src/notice-ring.js', anchored(anchored(nrSrc, '  if (r.bytes > bytes) {', '  if (r.bytes > bytes || r.list.length > 64) {', 'C1 red: count-64 (the gate)'), 'for (let i = 0; r.bytes > bytes && i < r.list.length - 1;) {', 'for (let i = 0; (r.bytes > bytes || r.list.length > 64) && i < r.list.length - 1;) {', 'C1 red: count-64 (the loop)'), 'count-64');
   let r64 = { list: [], dropped: 0, bytes: 0 };
   for (let i = 0; i < 70; i++) r64 = NR64.addNotice(r64, { card: { fromName: 'VibeSpace', text: 'notice ' + i }, at: 1000 + i, msg: null }).ring;
   ok(r64.list.length === 64 && r64.dropped === 6, 'C1 RED CONTROL (r7067 — the count of 64 planted back): 6 of 70 small notices dropped', J({ kept: r64.list.length }));
@@ -874,6 +874,30 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     'C1 (PURE): notices of ONE millisecond keep their order of arrival — the counted line stands after the open offer that came before the dropped one and before the notice that came after it', J({ seqs: NR.byTime(wEq).map((e) => e.seq), at: NR.lineIndex(wEq) }));
   const NRtime = MC1.load('src/notice-ring.js', anchored(nrSrc, '(Number(e.at) || 0) > at || ((Number(e.at) || 0) === at && (Number(e.seq) || 0) > sq)', '(Number(e.at) || 0) >= at', 'C1 red: line-by-time-only'), 'line-by-time-only');
   ok(NRtime.lineIndex(wEq) === 0, 'C1 RED CONTROL (the line placed by time alone): it stands ABOVE the open offer of the same millisecond', J({ at: NRtime.lineIndex(wEq) }));
+  // r7351 THE MUST: THE BOUND COUNTS EVERYTHING AN ENTRY STORES — a «Machines» card's run block (its command and output heads, up to
+  // about 12 KiB) was stored and never counted. 70 such cards with 8 KiB heads: the ring holds no more than its 256 KiB of what it
+  // stores; RED: the release's count (text and sender only, no entry) keeps all 70 (about 0.6 MiB stored)
+  const runCard = (i) => ({ fromName: 'Machines · box1', kind: 'notification', text: `ran step ${i} on box1 (C1)`, exitRun: { cmd: 'bash step.sh ' + i, code: 0, stdout: 'o'.repeat(8192), stderr: '' } });
+  let rRun = null; for (let i = 0; i < 70; i++) rRun = NR.addNotice(rRun, { card: runCard(i), at: 2000 + i }).ring;
+  const stored = (ring) => ring.list.reduce((m, e) => m + NR.cardBytes(e.card), 0);
+  const NRtext = MC1.load('src/notice-ring.js', anchored(anchored(nrSrc, "const cardBytes = (card) => { try { return utf8Len(JSON.stringify(card || {})); } catch { return utf8Len(String(card && card.text)); } };", "const cardBytes = (card) => utf8Len(`${(card && card.text) || ''}${(card && card.fromName) || ''}`);", 'C1 red: text-only count'), 'const ENTRY_BYTES = 1024;', 'const ENTRY_BYTES = 0;', 'C1 red: no entry counted'), 'text-only-count');
+  let rRunRed = null; for (let i = 0; i < 70; i++) rRunRed = NRtext.addNotice(rRunRed, { card: runCard(i), at: 2000 + i }).ring;
+  ok(rRun.list.length < 70 && rRun.dropped === 70 - rRun.list.length && rRun.bytes <= NR.RING_BYTES && stored(rRun) + rRun.list.length * NR.ENTRY_BYTES === rRun.bytes,
+    'C1 (r7351 THE MUST): the bound counts EVERYTHING an entry stores — 70 «Machines» cards with 8 KiB run blocks: the ring keeps what fits in 256 KiB of what it stores (cards and entries), the rest counted', J({ kept: rRun.list.length, bytes: rRun.bytes, stored: stored(rRun) }));
+  ok(rRunRed.list.length === 70 && stored(rRunRed) > 2 * NR.RING_BYTES, 'C1 RED CONTROL (the release\'s count: text and sender only): all 70 kept — more than twice the bound stored', J({ kept: rRunRed.list.length, stored: stored(rRunRed) }));
+  // a single card larger than the WHOLE bound is refused by name, never kept whole
+  const huge = NR.addNotice(null, { card: { fromName: 'VibeSpace', text: 'y'.repeat(300 * 1024) }, at: 1 });
+  ok(huge.refused === 'too_large' && huge.ring.list.length === 0 && huge.ring.bytes === 0 && huge.size > NR.RING_BYTES, 'C1 (r7351): a single card larger than the whole bound is REFUSED by name (too_large) — never kept whole', J({ refused: huge.refused, size: huge.size }));
+  // r7351 S3: THE WAITING SET IS BOUNDED — an offer that draws no button does not wait; only the WAITING_MAX newest open offers wait
+  const offerOf2 = (i, available = 1) => ({ card: { fromName: 'VibeSpace', text: 'offer ' + i, resetCredit: { available, mode: 'ask', accountKey: 'acc-w' + i } }, at: 100 + i });
+  const wSize = NR.entryBytes(offerOf2(1)), pSize = NR.entryBytes({ card: { fromName: 'VibeSpace', text: 'plain 6' } });
+  let wb = null; for (let i = 1; i <= 5; i++) wb = NR.addNotice(wb, offerOf2(i), { bytes: 3 * wSize + pSize, waitingMax: 3 }).ring;
+  wb = NR.addNotice(wb, { card: { fromName: 'VibeSpace', text: 'plain 6' }, at: 106 }, { bytes: 3 * wSize + pSize, waitingMax: 3 }).ring;
+  ok(NR.WAITING_MAX === 64 && !NR.isWaiting(offerOf2(9, 0)) && NR.isWaiting(offerOf2(9, 1)) && wb.list.map((e) => e.seq).join(',') === '3,4,5,6' && wb.dropped === 2,
+    'C1 (r7351 S3): the waiting set is bounded — an offer with nothing to offer (no button) does not wait; only the newest WAITING_MAX (64 — the manager\'s own list of open offers) wait: past 3 here, the two oldest open offers went', J({ seqs: wb.list.map((e) => e.seq), dropped: wb.dropped }));
+  // r7351 S5: ONE ADD IS CHEAP — the ring changes in place with a running total
+  const r0 = { list: [], dropped: 0, bytes: 0 }, r0b = NR.addNotice(r0, { card: { text: 'a' }, at: 1 }).ring;
+  ok(r0b === r0 && r0.list.length === 1 && r0.bytes === NR.entryBytes({ card: { text: 'a' } }), 'C1 (r7351 S5): an add changes the session\'s ring in place (no copy of the list), its total running');
 
   // the scenes: the REAL rebuildHistory over planted records stamped around now
   const T0 = Date.now() - 600000;
@@ -955,7 +979,8 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   ok(upRed.upgraded && upRed.bashCards === 1 && upRed.noticeCards === 1, 'C1 RED CONTROL (an upgrade ringed): the rebuild drew the call AND a second card for its notice', J(upRed));
   // ⑥ THE BOUND IN A REBUILD (bytes only): 70 notices of 4 KiB ⇒ the newest 64 placed (256 KiB) and ONE counted line where the dropped ones
   // were; 70 small notices ⇒ all 70 placed and no line
-  const padded = (i) => { const head = `bound notice ${i} (C1) `; return head + 'n'.repeat(4096 - 'VibeSpace'.length - head.length); };
+  const OVER = NR.entryBytes({ card: { fromName: 'VibeSpace', text: '', kind: 'notification' } });   // r7351: an entry counts its whole card and itself
+  const padded = (i) => { const head = `bound notice ${i} (C1) `; return head + 'n'.repeat(4096 - OVER - head.length); };   // each entry exactly 4 KiB
   {
     const sid = 'c1b', s = mkSession(NZ, sid);
     const before = recs(0, 1, T0); await NZ.rebuildHistory(s, sid, before, {});
@@ -1013,10 +1038,135 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     return { offers: offers.length, open: !!(offers[0] && offers[0].resetCredit && !offers[0].resetCredit.resolved), iOffer: msgs.indexOf(offers[0]), iLine: msgs.indexOf(line), dropped: line ? line.content[0].noticesDropped : 0, kept: msgs.filter((m) => /bound notice \d+ \(C1\)/.test(textOf(m))).length };
   };
   const wt = await waitScene(NZ, 'wait');
-  const wtRed = await waitScene(nzCopy('offer-not-waiting', 'const { ring, droppedNow } = NR.addNotice(session._noticeCards, { card: kept, at: Number(msg.ts) || Date.now(), msg });', 'const { ring, droppedNow } = NR.addNotice(session._noticeCards, { card: kept, at: Number(msg.ts) || Date.now(), msg }, { waiting: () => false });'), 'wait-red');
+  const wtRed = await waitScene(nzCopy('offer-not-waiting', 'const { ring, droppedNow, refused, size } = NR.addNotice(session._noticeCards, { card: kept, at: Number(at) || Number(msg.ts) || Date.now(), msg });', 'const { ring, droppedNow, refused, size } = NR.addNotice(session._noticeCards, { card: kept, at: Number(at) || Number(msg.ts) || Date.now(), msg }, { waiting: () => false });'), 'wait-red');
   ok(wt.offers === 1 && wt.open && wt.iOffer >= 0 && wt.iOffer < wt.iLine && wt.dropped === 7 && wt.kept === 63,
     'C1 (r7067 (c)): a wall card whose credit offer is still OPEN stays past the bound — drawn once and open after the rebuild, before the counted line («7 earlier…»); the 63 newest notices of 4 KiB fill the rest of the 256 KiB', J(wt));
   ok(wtRed.offers === 0, 'C1 RED CONTROL (r7067 (c) — nothing waits): the open offer was dropped by the bound', J(wtRed));
+  // ⑩ r7351 THE MUST IN THE NORMALIZER: «Machines» cards that find no host call are ringed — the ring holds no more than its bound of what
+  // it stores; a card larger than the whole bound is refused by name in the journal (never kept whole)
+  {
+    const s = mkSession(NZ, 'c1m'); await NZ.rebuildHistory(s, 'c1m', recs(0, 1, T0), {});
+    for (let i = 0; i < 70; i++) NZ.feedPeerCard(s, { fromName: 'Machines · box1', kind: 'notification', text: `ran step ${i} on box1 (C1 m)`, exitRun: { cmd: 'bash step.sh ' + i, code: 0, stdout: 'o'.repeat(8192), stderr: '' } });
+    const ring = s._noticeCards;
+    const said = []; const origLog = console.log; console.log = (...x) => said.push(x.join(' '));
+    try { NZ.feedPeerCard(s, { fromName: 'VibeSpace', kind: 'notification', text: 'z'.repeat(300 * 1024) }); } finally { console.log = origLog; }
+    ok(!!ring && ring.list.length < 70 && ring.bytes <= NR.RING_BYTES && ring.list.every((e) => e.card.exitRun && e.card.exitRun.stdout.length === 8192) && s._noticeCards.list.length === ring.list.length && said.some((l) => /larger than its ring's whole bound .*refused: too_large/.test(l)),
+      'C1 (r7351 THE MUST, the real normalizer): 70 «Machines» cards with their run blocks — the ring holds no more than its 256 KiB of what it stores, run blocks counted; a 300 KiB notice is refused by name in the journal, the ring unchanged', J({ kept: ring && ring.list.length, bytes: ring && ring.bytes, said: said.slice(0, 1) }));
+  }
+  // ⑪ r7351 S1: A CREDIT OFFER ANSWERED WHILE A REBUILD IS IN FLIGHT STAYS ANSWERED — the resolution lands in the rebuild's wait (the new
+  // manager in place, its offers not placed yet); RED: the manager's own resolve alone (the release's road) — placed OPEN, its button live
+  const inFlight = async (tag, resolve) => {
+    const sid = 'c1s1-' + tag, s = mkSession(NZ, sid);
+    const before = recs(0, 2, T0); await NZ.rebuildHistory(s, sid, before, {});
+    NZ.feedPeerCard(s, { fromName: 'VibeSpace', text: 'Usage limit reached (C1 s1)', kind: 'notification', resetCredit: { available: 1, mode: 'ask', accountKey: 'acc-s1' } });
+    const ev = { kind: 'used', at: Date.now() + 5, untilSec: 60 };
+    const pending = NZ.rebuildHistory(s, sid, before, {});
+    const n = resolve(s, ev);
+    await pending;
+    const m = s._normalizer.messages.find((x) => /Usage limit reached \(C1 s1\)/.test(textOf(x)));
+    return { n, found: !!m, resolved: !!(m && m.resetCredit && m.resetCredit.resolved), open: (s._normalizer._rcOffers || []).length };
+  };
+  const s1 = await inFlight('green', (s, ev) => NZ.resolveOffersOf(s, ['acc-s1'], ev));
+  const s1Red = await inFlight('red', (s, ev) => s._normalizer.resolveResetCreditOffers(['acc-s1'], ev));
+  ok(s1.n === 1 && s1.found && s1.resolved && s1.open === 0, 'C1 (r7351 S1): a credit offer answered while a rebuild is in flight (the resolution in its wait) is placed ANSWERED — the ring\'s copy resolved too (resolveOffersOf, the pool engine\'s call)', J(s1));
+  ok(s1Red.found && !s1Red.resolved && s1Red.open === 1, 'C1 RED CONTROL (the manager\'s own resolve alone — the release\'s road): the new manager held no offer yet; the card placed OPEN, its button live', J(s1Red));
+  const engSrc = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8');
+  ok(/n \+= resolveOffersOf\(s, \[\.\.\.keys\], ev\)/.test(engSrc) && !/s\._normalizer\.resolveResetCreditOffers\(/.test(engSrc), 'C1 (r7351 S1): the pool engine resolves every conversation\'s offers through resolveOffersOf (the view and the ring), never the manager alone');   // stale-pins: kept — the leg asserts the release's call is GONE
+  // ⑫ r7351 S2: A NOTICE THAT ARRIVES DURING A REBUILD KEEPS ITS ARRIVAL TIME — queued while the rebuild runs, drained a minute later (a
+  // planted clock); the next rebuild places it BEFORE a turn recorded after it arrived; RED: the drain's time (the release's road)
+  const arrived = async (NZx, tag) => {
+    const realNow = Date.now; let fake = realNow();
+    Date.now = () => fake;
+    try {
+      const sid = 'c1s2-' + tag, s = mkSession(NZx, sid);
+      const before = recs(0, 2, T0); await NZx.rebuildHistory(s, sid, before, {});
+      const pending = NZx.rebuildHistory(s, sid, before, {});
+      const at = fake;
+      NZx.feedPeerCard(s, { fromName: 'VibeSpace', text: 'arrived during a rebuild (C1 s2)', kind: 'notification' });
+      fake += 60000;   // the drain comes a minute later
+      await pending;
+      const after = recs(2, 1, at + 30000);   // a turn recorded after the notice arrived, before the drain
+      await NZx.rebuildHistory(s, sid, [...before, ...after], {});
+      const msgs = s._normalizer.messages;
+      return { at, ringAt: s._noticeCards && s._noticeCards.list[0] ? s._noticeCards.list[0].at : null, iNotice: msgs.findIndex((m) => /arrived during a rebuild/.test(textOf(m))), iQ2: msgs.findIndex((m) => /question 2/.test(textOf(m))) };
+    } finally { Date.now = realNow; }
+  };
+  const s2 = await arrived(NZ, 'green');
+  const s2Red = await arrived(nzCopy('drain-time', 'ringNotice(session, e.card, mm.injectPeerCard(asOwn(e.card)), e.at)', 'ringNotice(session, e.card, mm.injectPeerCard(asOwn(e.card)))'), 'red');   // stale-pins: kept — the red's replacement (the release's drain), not an anchor
+  ok(s2.ringAt === s2.at && s2.iNotice >= 0 && s2.iQ2 > s2.iNotice, 'C1 (r7351 S2): a notice queued while a rebuild ran keeps its ARRIVAL time — the next rebuild places it before the turn recorded after it arrived', J(s2));
+  ok(s2Red.ringAt === s2Red.at + 60000 && s2Red.iNotice > s2Red.iQ2, 'C1 RED CONTROL (the drain\'s time): the notice lands a minute late, after that turn', J(s2Red));
+  // ⑬ r7351 S4: THE RE-POINT — an offer resolved AFTER a first rebuild (on the card that rebuild drew) stays resolved at the next one;
+  // RED: no re-point — the ring still holds the first card, open
+  const repoint = async (NZx, tag) => {
+    const sid = 'c1rp-' + tag, s = mkSession(NZx, sid);
+    const before = recs(0, 2, T0); await NZx.rebuildHistory(s, sid, before, {});
+    NZx.feedPeerCard(s, { fromName: 'VibeSpace', text: 'Usage limit reached (C1 rp)', kind: 'notification', resetCredit: { available: 1, mode: 'ask', accountKey: 'acc-rp' } });
+    await NZx.rebuildHistory(s, sid, before, {});
+    const n = s._normalizer.resolveResetCreditOffers(['acc-rp'], { kind: 'used', at: Date.now() + 5, untilSec: 60 });
+    await NZx.rebuildHistory(s, sid, before, {});
+    const m = s._normalizer.messages.find((x) => /Usage limit reached \(C1 rp\)/.test(textOf(x)));
+    return { n, resolved: !!(m && m.resetCredit && m.resetCredit.resolved) };
+  };
+  const rp = await repoint(NZ, 'green');
+  const rpRed = await repoint(nzCopy('no-repoint', '    e.msg = m;   // re-pointed: a later fact (a credit used) edits the card this view shows now\n', ''), 'red');
+  ok(rp.n === 1 && rp.resolved, 'C1 (r7351 S4): the ring\'s entry is re-pointed at the card each rebuild draws — an offer resolved after the first rebuild is still answered after the next', J(rp));
+  ok(rpRed.n === 1 && !rpRed.resolved, 'C1 RED CONTROL (no re-point): the next rebuild draws the first card again — OPEN', J(rpRed));
+  // ⑭ r7351 S4: A NOTICE INSIDE A RUNNING TURN carries that turn's number and keeps its own row; the prompt keeps its row (no consumer keys a
+  // row by turn number: the page's minimap keys its markers by the turn object, a jump goes by startIdx); RED: turnMap without the rule
+  {
+    const s = mkSession(NZ, 'c1mt'); await NZ.rebuildHistory(s, 'c1mt', recs(0, 1, T0), {});
+    const t = Date.now();
+    NZ.feedLive(s, { type: 'user', uuid: 'cu-mt', timestamp: new Date(t).toISOString(), message: { role: 'user', content: 'question mid-turn (C1)' } });
+    NZ.feedPeerCard(s, { fromName: 'VibeSpace', text: 'a notice inside the running turn (C1 mt)', kind: 'notification' });
+    NZ.feedLive(s, { type: 'assistant', uuid: 'ca-mt', timestamp: new Date(t + 10).toISOString(), message: { id: 'cmsg_mt', role: 'assistant', model: 'claude-x', content: [{ type: 'text', text: 'answer mid-turn' }] } });
+    const msgs = s._normalizer.messages, q = msgs.find((m) => /question mid-turn/.test(textOf(m))), nt = msgs.find((m) => /inside the running turn/.test(textOf(m)));
+    const rowsOf = (tm) => tm.filter((x) => x.role === 'user').map((x) => String(x.preview || '').slice(0, 40));
+    const rows = rowsOf(s._normalizer.turnMap());
+    const mwSrc = fs.readFileSync(path.join(REPO, 'src/message-window.js'), 'utf8');
+    const MWred = MC1.load('src/message-window.js', anchored(mwSrc, 'if (turnIndex === lastTurn && !m.ownNotice) continue;', 'if (turnIndex === lastTurn) continue;', 'C1 red: turnMap without the notice rule'), 'turnmap-red');
+    const rowsRed = rowsOf(MWred.MessageWindow.prototype.turnMap.call(s._normalizer));
+    ok(!!q && !!nt && nt.turnIndex === q.turnIndex && rows.some((x) => /question mid-turn/.test(x)) && rows.some((x) => /inside the running turn/.test(x)),
+      'C1 (r7351 S4): a notice INSIDE a running turn carries that turn\'s number and keeps its own row; the prompt\'s row stays', J({ q: q && q.turnIndex, n: nt && nt.turnIndex, rows: rows.slice(-3) }));
+    ok(rowsRed.some((x) => /question mid-turn/.test(x)) && !rowsRed.some((x) => /inside the running turn/.test(x)), 'C1 RED CONTROL (turnMap without the notice rule): the notice\'s row is gone', J(rowsRed.slice(-3)));
+  }
+  // ⑮ r7351 S4: THE CODEX AND ACP MANAGERS' OWN NOTICE — it moves no turn number; a placement takes its own instant and says no op;
+  // RED: the codex manager that counts it (its release line planted back)
+  {
+    const { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
+    const { AcpMessageManager } = require(path.join(REPO, 'src/acp-message-manager.js'));
+    const probe = (mm) => {
+      const ops = []; mm.onOp((op) => ops.push(op));
+      const t0 = mm.turnIndex;
+      const own = mm.injectPeerCard({ fromName: 'VibeSpace', text: 'own notice (C1 x)', kind: 'notification', ownNotice: true });
+      const t1 = mm.turnIndex;
+      mm.injectPeerCard({ fromName: 'peer-x', text: 'a peer card (C1 x)', kind: 'peer' });
+      const t2 = mm.turnIndex, ops2 = ops.length;
+      const placed = mm.injectPeerCard({ fromName: 'VibeSpace', text: 'placed notice (C1 x)', kind: 'notification', ownNotice: true, at: 1234567 });
+      return { moved: t1 - t0, peerMoved: t2 - t1, own: !!(own && own.ownNotice), placedTs: placed && placed.ts, placedOps: ops.length - ops2 };
+    };
+    const cx = probe(new CodexMessageManager('c1-cx')), acp = probe(new AcpMessageManager('c1-acp'));
+    const cxSrc = fs.readFileSync(path.join(REPO, 'src/codex-message-manager.js'), 'utf8');
+    const CXred = MC1.load('src/codex-message-manager.js', anchored(cxSrc, '    if (!ownNotice) this.turnIndex++;   // r7067 (b): an own notice (the ring\'s card) takes the turn it fell in, never one of its own\n', '    this.turnIndex++;\n', 'C1 red: codex counts the notice'), 'codex-red');
+    const cxRed = probe(new CXred.CodexMessageManager('c1-cx-red'));
+    const good = (x) => x.moved === 0 && x.peerMoved === 1 && x.own && x.placedTs === 1234567 && x.placedOps === 0;
+    ok(good(cx) && good(acp), 'C1 (r7351 S4): the codex and the ACP managers\' own notice moves no turn number (a peer card still does); a placement takes its own instant and says no op', J({ cx, acp }));
+    ok(cxRed.moved === 1, 'C1 RED CONTROL (the codex manager that counts it): the turn number moved', J(cxRed));
+  }
+  // ⑯ r7351: A NOTICE A REWIND MARKED keeps its mark at a rebuild (the cut's kind, carried from the card it was); RED: no carry
+  const rewoundScene = async (NZx, tag) => {
+    const sid = 'c1rw-' + tag, s = mkSession(NZx, sid);
+    const before = recs(0, 2, T0); await NZx.rebuildHistory(s, sid, before, {});
+    NZx.feedPeerCard(s, { fromName: 'VibeSpace', text: 'a notice the rewind took back (C1 rw)', kind: 'notification' });
+    const live = s._normalizer.messages.find((m) => /the rewind took back/.test(textOf(m)));
+    if (live) live.rewound = 'rollback';   // as rewind-ops applyRewound marks it
+    await NZx.rebuildHistory(s, sid, before, {});
+    const m = s._normalizer.messages.find((x) => /the rewind took back/.test(textOf(x)));
+    return { found: !!m, rewound: m ? m.rewound || null : null };
+  };
+  const rw = await rewoundScene(NZ, 'green');
+  const rwRed = await rewoundScene(nzCopy('no-rewound-carry', '    if (was && was.rewound && !m.rewound) m.rewound = was.rewound;\n', ''), 'red');
+  ok(rw.found && rw.rewound === 'rollback', 'C1 (r7351): a notice a rewind marked keeps its mark at the next rebuild (the cut\'s kind)', J(rw));
+  ok(rwRed.found && rwRed.rewound === null, 'C1 RED CONTROL (no carry): the notice comes back unmarked', J(rwRed));
   // ⑦ the page draws the counted line in its language (the rewind notice's contract) — its branch, read from the renderer
   const rend = fs.readFileSync(path.join(REPO, 'src/lib/chat-renderers.js'), 'utf8');
   const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');

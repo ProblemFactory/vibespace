@@ -2231,7 +2231,7 @@ class ChatRenderers {
       el.innerHTML = `<span class="chat-system-text">${escHtml(t('⚠ Model auto-fallback: {from} → {to} (the harness switched models, e.g. capacity/overload; /model or the badge menu sets it back)', { from: b.fallbackFrom || '?', to: b.fallbackTo || '?' }))}</span>`;
       return { el, sideEffect: null };
     }
-    // C1 (stage C, 主开发 r7047): VibeSpace's own notices kept on the conversation are bounded (256 KiB, bytes only — r7067): past it ONE line
+    // C1 (stage C, 主开发 r7047): VibeSpace's own notices kept on the conversation are bounded (256 KiB of all they store, bytes only — r7067 / r7351): past it ONE line
     // stands where the oldest were — the normalizer bakes English and carries the number, the sentence is this device's language
     if (msg.noticeKind === 'notices-dropped' && msg.content?.[0] && Number.isFinite(msg.content[0].noticesDropped)) {
       const n = Number(msg.content[0].noticesDropped) || 0;

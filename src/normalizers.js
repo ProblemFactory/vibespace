@@ -155,13 +155,16 @@ function notifyAsks(session) {
 // them) live in ONE bounded ring on the session (src/notice-ring.js), the history loaded or not, and every rebuild places them BY THEIR
 // OWN TIME; past the bound one counted line stands where the oldest were. The held list keeps only the `recorded` cards.
 const NR = require('./notice-ring.js');
+const { offerResolution } = require('./reset-credit.js');   // r7351 S1: the ring's copy of an offer resolved by the same rule
 /** The card injectPeerCard answered goes to the ring — unless it is not a NEW card: a «Machines» notice that UPGRADED its running Bash
  *  card in place answers that card (the skeptic's must: ringed, a rebuild would draw it a second time). */
-function ringNotice(session, card, msg) {
+function ringNotice(session, card, msg, at = null) {
   if (!session || !msg || msg.originKind !== 'peer-message') return false;
   const kept = { ...card }; delete kept.belongsTo; delete kept.at;
-  const { ring, droppedNow } = NR.addNotice(session._noticeCards, { card: kept, at: Number(msg.ts) || Date.now(), msg });
+  // `at` — a notice queued while a rebuild ran keeps the instant it ARRIVED (r7351 S2), never the drain's
+  const { ring, droppedNow, refused, size } = NR.addNotice(session._noticeCards, { card: kept, at: Number(at) || Number(msg.ts) || Date.now(), msg });
   session._noticeCards = ring;
+  if (refused) { console.log(`[normalizer] a VibeSpace notice of ${session.name || session.claudeSessionId || session.backendSessionId || '?'} is larger than its ring's whole bound (${size} bytes stored > ${NR.RING_BYTES}): not kept — it stays in this view until the next rebuild, as before C1 (refused: ${refused})`); return false; }
   // the journal: at the first drop, then once each hundred (a storm never floods it)
   if (droppedNow && (ring.dropped === droppedNow || Math.floor(ring.dropped / 100) > Math.floor((ring.dropped - droppedNow) / 100))) console.log(`[normalizer] VibeSpace notices of ${session.name || session.claudeSessionId || session.backendSessionId || '?'}: the bound (${NR.RING_BYTES} bytes) dropped the oldest — ${ring.dropped} not kept so far (an open credit offer is never dropped); the chat says it in one line`);
   return true;
@@ -176,7 +179,7 @@ function feedPeerCard(session, card) {
 }
 function feedPeerCardNow(session, card) {
   if (!session?._normalizer?.injectPeerCard) return false;
-  if (session._rebuildQueue) { session._rebuildQueue.push({ kind: 'peer', card }); return true; }
+  if (session._rebuildQueue) { session._rebuildQueue.push({ kind: 'peer', card, at: Date.now() }); return true; }   // r7351 S2: its arrival, for the ring
   // verify r5 (S2): a server-injected card (no msgId — a takeover / auto-resume / jobs notice, a stash drain; never in the
   // transcript) fed BEFORE the first attach lived only in the normalizer the attach rebuild discards — held here, bounded,
   // and replayed after the rebuild (a harness-delivered message carries a msgId and its JSONL record; the transcript renders it)
@@ -514,8 +517,33 @@ function placeNoticeDue(mm, c) {
   }
   const e = c.entry, was = e.msg;
   const m = mm.injectPeerCard(asOwn({ ...e.card, belongsTo: null, resetCredit: (was && was.resetCredit) || e.card.resetCredit || null, at: Number(e.at) || 1 }));
-  if (m) e.msg = m;   // re-pointed: a later fact (a credit used) edits the card this view shows now
+  if (m) {
+    // r7351: a notice a REWIND marked keeps its mark (the cut's kind) — the conversion marks only what its own rows reach
+    if (was && was.rewound && !m.rewound) m.rewound = was.rewound;
+    e.msg = m;   // re-pointed: a later fact (a credit used) edits the card this view shows now
+  }
   return m;
+}
+/** r7351 S1: A CREDIT OFFER ANSWERED WHILE A REBUILD IS IN FLIGHT STAYS ANSWERED. A later fact about accounts `keys` (a credit used, a
+ *  reading) resolves the open offers of the view (the manager's own list), AND of the session's ring — whose entry may point at a card
+ *  of the manager the rebuild just replaced (its new one holds no offer yet): the ring's copy is resolved too, so the rebuild places it
+ *  answered. A ring card the view still shows but its manager no longer lists gets its edit op. → how many cards it resolved */
+function resolveOffersOf(session, keys, ev) {
+  const mm = session && session._normalizer;
+  let n = 0;
+  try { if (mm && typeof mm.resolveResetCreditOffers === 'function') n += mm.resolveResetCreditOffers(keys, ev) || 0; } catch { }
+  const list = session && session._noticeCards && Array.isArray(session._noticeCards.list) ? session._noticeCards.list : [];
+  const ks = new Set((Array.isArray(keys) ? keys : [keys]).filter(Boolean).map(String));
+  for (const e of list) {
+    const m = e && e.msg, rc = m && m.resetCredit;
+    if (!rc || rc.resolved || !ks.has(String(rc.accountKey || ''))) continue;
+    const res = offerResolution(rc, m.ts, ev);
+    if (!res) continue;
+    m.resetCredit = { ...rc, resolved: res };
+    n++;
+    try { if (mm && mm.messageIndex && mm.messageIndex.get(m.id) === m && typeof mm._emit === 'function') mm._emit({ op: 'edit', id: m.id, fields: { resetCredit: m.resetCredit } }); } catch { }
+  }
+  return n;
 }
 /** The ring's markers for a rebuild: the counted line first (at the time of the newest notice the bound dropped — where the dropped
  *  ones were, after an open offer kept from before them), then each notice at its own time. */
@@ -664,7 +692,7 @@ function drainQueue(session, mm, ctx = null) {
   while (session._rebuildQueue?.length) {
     const e = session._rebuildQueue.shift();
     try {
-      if (e.kind === 'peer') { if (mm.injectPeerCard) { if (NR.isOwnNotice(e.card)) ringNotice(session, e.card, mm.injectPeerCard(asOwn(e.card))); else replayCard(mm, e.card, ctx); } }   // C1: an own notice fed while the rebuild ran is ringed
+      if (e.kind === 'peer') { if (mm.injectPeerCard) { if (NR.isOwnNotice(e.card)) ringNotice(session, e.card, mm.injectPeerCard(asOwn(e.card)), e.at); else replayCard(mm, e.card, ctx); } }   // C1: an own notice fed while the rebuild ran is ringed — at its ARRIVAL (r7351 S2)
       else if (e.kind === 'bcard') placeBrowserCard(mm, e.card, { emit: true }); // a card the rebuild's markers already held is the same id — never twice
       else if (e.kind === 'gcard') placeGroupCard(mm, e.card, { emit: true }); // lane group-report-card: the ring's card is the same id — never twice
       else if (e.kind === 'acard') { if (!patchArtifactCard(mm, e.card)) placeArtifactCard(mm, e.card, { emit: true, rebuilt: true }); } // lane artifacts-model: the rebuild's card is the same id — patched, never twice
@@ -784,4 +812,4 @@ module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, re
   setBrowserCardSource, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard,
   setProposalCardSource, placeProposalCard, patchProposalCard, feedProposalCard, setWritesLostSource,
   placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card
-  setGroupCardPersist, feedGroupCard, placeGroupCard, upgradeWakeCards, redactGroupCards };
+  setGroupCardPersist, feedGroupCard, placeGroupCard, upgradeWakeCards, redactGroupCards, resolveOffersOf };

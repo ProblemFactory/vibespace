@@ -14,18 +14,26 @@
  *   (b) A RING CARD NEVER MOVES A TURN NUMBER — it takes the number of the turn it fell in, live and placed (the normalizers'
  *       `ownNotice`), so the turns carry the transcript's own numbers whether the notice is drawn or not.
  *   (c) A NOTICE THAT STILL WAITS FOR THE PERSON's ACT stays past the bound (isWaiting: an open reset-credit offer).
- * THE BOUND IS BYTES ONLY: RING_BYTES a conversation, no count of cards.
+ * THE BOUND IS BYTES ONLY: RING_BYTES a conversation, no count of cards — and it counts EVERYTHING an entry stores (主开发 r7351, the
+ * round's must): every field of the card it keeps (a «Machines» card's run block — its command and its output heads — included) plus
+ * ENTRY_BYTES for the entry itself. A single card larger than the bound is REFUSED by name (never kept whole). The waiting set is
+ * bounded: only an offer that draws its button waits, and only the WAITING_MAX newest of them.
  *
- * PURE: no file, no clock, no I/O. An entry is { card, at, msg } — `msg` is the message injectPeerCard returned (the live card a later
+ * PURE (it reads the PURE src/reset-credit.js): no file, no clock, no I/O. An entry is { card, at, msg } — `msg` is the message injectPeerCard returned (the live card a later
  * fact may edit: a reset-credit resolution is read from it at the next rebuild). The ring object: { list, dropped, bytes, droppedAt,
- * droppedSeq, seq } — each entry gets the ring's next `seq` (its order of arrival: notices of one millisecond keep their order);
+ * droppedSeq, seq } — CHANGED IN PLACE with a running total (it is the session's own; r7351 S5) — each entry gets the ring's next `seq` (its order of arrival: notices of one millisecond keep their order);
  * `droppedAt` / `droppedSeq` = the time and the order of the newest notice the bound dropped (where the counted line stands).
  */
-const RING_BYTES = 256 * 1024;   // of the cards' text, a conversation (r7067: bytes only)
+const { resetCreditCardView } = require('./reset-credit.js');
 
-/** The UTF-8 length of a card's words (its text and its sender's name). */
-function cardBytes(card) {
-  const s = `${(card && card.text) || ''}${(card && card.fromName) || ''}`;
+const RING_BYTES = 256 * 1024;   // all an entry stores, a conversation (r7067: bytes only; r7351: everything counted)
+const ENTRY_BYTES = 1024;        // the entry object and its share of the message it drew (about 0.5–1 KB of fields), counted with each
+const WAITING_MAX = 64;          // the newest open offers that stay past the bound: the manager's own list of open offers holds 64
+                                 // (message-manager _rcOffers); an offer pushed out of it can no longer be answered, so it no longer waits
+
+/** The UTF-8 length of a string. */
+function utf8Len(text) {
+  const s = String(text == null ? '' : text);
   let n = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
@@ -34,34 +42,50 @@ function cardBytes(card) {
   return n;
 }
 
+/** Every byte the ring keeps of a card: the UTF-8 length of the card as stored (every field — words, sender, a run block, a channel,
+ *  a group, an offer). */
+const cardBytes = (card) => { try { return utf8Len(JSON.stringify(card || {})); } catch { return utf8Len(String(card && card.text)); } };
+/** What one entry costs the ring: its card plus the entry itself. */
+const entryBytes = (entry) => cardBytes(entry && entry.card) + ENTRY_BYTES;
+
 /** Is this card one of VibeSpace's own notices (kept here)? A card with a msgId (the harness delivered it) or `recorded` text (the
  *  CLI's transcript holds its record) has its own source and is not. */
 const isOwnNotice = (card) => !!card && typeof card === 'object' && !card.msgId && !(typeof card.recorded === 'string' && card.recorded.trim());
 
-/** (c) Does this notice still wait for the person's act? An OPEN reset-credit offer (the wall card, the auto-resume arm card) — the
- *  one own notice that carries an act (src/lib/chat-renderers.js draws its button). Read off the card the view shows (a later fact
- *  resolves it THERE: message-manager resolveResetCreditOffers), else off the card as fed. */
+/** (c) Does this notice still wait for the person's act? An OPEN reset-credit offer that DRAWS ITS BUTTON (an account to spend on and a
+ *  credit to spend — src/reset-credit.js resetCreditCardView; the one own notice with an act). Read off the card the view shows (a
+ *  later fact resolves it THERE: message-manager resolveResetCreditOffers), else off the card as fed. */
 function isWaiting(entry) {
   const rc = entry && (entry.msg ? entry.msg.resetCredit : entry.card && entry.card.resetCredit);
-  return !!(rc && typeof rc === 'object' && !rc.resolved);
+  if (!rc || typeof rc !== 'object' || rc.resolved) return false;
+  try { return resetCreditCardView(rc).button === true; } catch { return false; }
 }
 
-/** The ring with `entry` added and the bound applied: the OLDEST go first, a notice that still waits (`waiting`) is passed over, the
- *  newest is never dropped. → { ring, droppedNow } — a new ring, never a mutation. */
-function addNotice(ring, entry, { bytes = RING_BYTES, waiting = isWaiting } = {}) {
-  const was = ring && Array.isArray(ring.list) ? ring : { list: [], dropped: 0, bytes: 0, droppedAt: 0, droppedSeq: 0, seq: 0 };
-  const seq = (Number(was.seq) || 0) + 1;
-  const list = [...was.list, { ...entry, seq }];
-  let total = (Number(was.bytes) || 0) + cardBytes(entry && entry.card);
-  let droppedNow = 0, droppedAt = Number(was.droppedAt) || 0, droppedSeq = Number(was.droppedSeq) || 0;
-  for (let i = 0; total > bytes && i < list.length - 1;) {
-    if (waiting(list[i])) { i++; continue; }
-    const [gone] = list.splice(i, 1);
-    total -= cardBytes(gone && gone.card); droppedNow++;
-    droppedAt = Math.max(droppedAt, Number(gone && gone.at) || 0);
-    droppedSeq = Math.max(droppedSeq, Number(gone && gone.seq) || 0);
+/** Add `entry` to the ring (made when `ring` is none) and apply the bound: the OLDEST go first, the WAITING_MAX newest waiting notices
+ *  are passed over, the newest is never dropped. A card larger than the whole bound is REFUSED (`refused: 'too_large'`, nothing kept).
+ *  The ring is changed IN PLACE (a running total; it is the session's own). → { ring, droppedNow, refused?, size } */
+function addNotice(ring, entry, { bytes = RING_BYTES, waiting = isWaiting, waitingMax = WAITING_MAX } = {}) {
+  const r = ring && Array.isArray(ring.list) ? ring : { list: [], dropped: 0, bytes: 0, droppedAt: 0, droppedSeq: 0, seq: 0 };
+  const size = entryBytes(entry);
+  if (size > bytes) return { ring: r, droppedNow: 0, refused: 'too_large', size };
+  r.seq = (Number(r.seq) || 0) + 1;
+  r.list.push({ ...entry, seq: r.seq, size });
+  r.bytes = (Number(r.bytes) || 0) + size;
+  let droppedNow = 0;
+  if (r.bytes > bytes) {
+    const exempt = new Set();
+    for (let i = r.list.length - 1; i >= 0 && exempt.size < waitingMax; i--) if (waiting(r.list[i])) exempt.add(r.list[i]);
+    for (let i = 0; r.bytes > bytes && i < r.list.length - 1;) {
+      if (exempt.has(r.list[i])) { i++; continue; }
+      const [gone] = r.list.splice(i, 1);
+      r.bytes -= Number(gone && gone.size) || entryBytes(gone); droppedNow++;
+      r.droppedAt = Math.max(Number(r.droppedAt) || 0, Number(gone && gone.at) || 0);
+      r.droppedSeq = Math.max(Number(r.droppedSeq) || 0, Number(gone && gone.seq) || 0);
+    }
+    r.dropped = (Number(r.dropped) || 0) + droppedNow;
   }
-  return { ring: { list, dropped: (Number(was.dropped) || 0) + droppedNow, bytes: Math.max(0, total), droppedAt, droppedSeq, seq }, droppedNow };
+  r.bytes = Math.max(0, r.bytes);
+  return { ring: r, droppedNow, size };
 }
 
 /** The ring's cards in the order a rebuild places them (by their own time; equal times by their order of arrival). */
@@ -80,4 +104,4 @@ function lineIndex(ring, list = byTime(ring)) {
  *  language — the rewind notice's contract). */
 const droppedText = (n) => (Number(n) === 1 ? '1 earlier VibeSpace notice of this conversation was not kept' : `${Number(n) || 0} earlier VibeSpace notices of this conversation were not kept`);
 
-module.exports = { RING_BYTES, cardBytes, isOwnNotice, isWaiting, addNotice, byTime, lineIndex, droppedText };
+module.exports = { RING_BYTES, ENTRY_BYTES, WAITING_MAX, utf8Len, cardBytes, entryBytes, isOwnNotice, isWaiting, addNotice, byTime, lineIndex, droppedText };
