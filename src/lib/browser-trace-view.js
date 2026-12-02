@@ -911,7 +911,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     for (const l of links) {
       const row = el('div', 'bprof-linked-row');
       row.append(el('span', 'bprof-linked-name', String(l.name || '')), el('span', 'chat-status-dim', ' · ' + t('added from {from} at {time} · the name is its own', { from: String(l.from || '?'), time: stampAt(Number(l.at) || 0, { words: true }) }) + ' · ' + (l.lastUsedAt ? t('last used {time}', { time: stampAt(Number(l.lastUsedAt), { words: true }) }) : t('never used'))));
-      const end = el('button', 'file-tool-btn bprof-btn', t('End link'));
+      const end = btn(t('End link'), null, 'bprof-linked-end');   // 主开发 r7695 (2): a button at rest, as the row's «Change…» (the house button)
       end.onclick = async () => {
         const n = (Array.isArray(l.holders) ? l.holders : []).reduce((a, h) => a + (Array.isArray(h.profiles) ? h.profiles.length : 0), 0);
         if (!(await showConfirmDialog({ title: t('End link'), message: t('{name} loses the use of {n} profile(s) here', { name: String(l.name || ''), n }), confirmText: t('End link'), danger: true }))) return;
@@ -922,7 +922,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
       linkedRows.append(row);
       for (const h of Array.isArray(l.holders) ? l.holders : []) for (const p of Array.isArray(h.profiles) ? h.profiles : []) {
         const hr = el('div', 'bprof-linked-holder chat-status-dim', t('in use by {who} of {name} · {label}', { who: String(h.name || '?'), name: String(l.name || ''), label: String(p.label || p.profileId || '') }));
-        const close = el('button', 'file-tool-btn bprof-btn', t('Close its tab'));
+        const close = btn(t('Close its tab'), null, 'bprof-linked-close');   // r7695 (2): the same house button
         close.onclick = async () => { await act(`/api/peer-link/holders/${encodeURIComponent(h.browserKey)}/close`, jsonInit('POST', { profileId: p.profileId }), t('Close its tab')); loadLinked(); load(); };
         hr.append(close);
         linkedRows.append(hr);
