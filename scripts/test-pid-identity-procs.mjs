@@ -70,7 +70,15 @@ const keeperTable = async (file) => Object.fromEntries(await Promise.all(Object.
 const mutKeeper = (name, from, to) => { const t = keeperSrc.replace(from, to); if (t === keeperSrc) throw new Error(`ANCHOR GONE ${JSON.stringify(String(from).slice(0, 80))} — the control's anchor is not in the source — move it with the product line (B-0d3e)`); const f = path.join(tmp, name); fs.writeFileSync(f, t); return f; };
 const mNoCompare = mutKeeper('keeper-no-compare', "  if (v === 'same') return true;", '  return true;');
 // B-0bd4 U2: THE RELEASE's RUNG — a birth-less record proven by its command line (the child by its argv0, the keeper by its own path and session)
-const mCmdline = mutKeeper('keeper-cmdline-rung', "  if (!tok) {   // B-0bd4 U2", "  if (!tok) { const c = pidCmdline(pid); return pidAlive(pid) && (role === 'child' ? (c === '' || (!!(m.cmd && m.cmd[0]) && c.includes(path.basename(String(m.cmd[0]))))) : isKeeperPid(pid));   // RED: the release's rung —");
+// …and the release's STOP with it (主开发 r7811 (A)): the stop's hold over a child that may still be ours would refuse that record before
+// any rung is asked, so the control plants the release's stop whole — the rung AND the targets taken with no hold
+const STOP_HOLD = "    const holdChild = mayLive(m);\n    if (holdChild) { proven(m, 'child'); proven(m, 'keeper'); }   // their refusal lines only (UNPROVEN / REFUSED): nothing signalled\n    const targets = holdChild ? [] : ['child', 'keeper'].filter((role) => proven(m, role));\n";
+const mCmdline = (() => {
+  const f = mutKeeper('keeper-cmdline-rung', "  if (!tok) {   // B-0bd4 U2", "  if (!tok) { const c = pidCmdline(pid); return pidAlive(pid) && (role === 'child' ? (c === '' || (!!(m.cmd && m.cmd[0]) && c.includes(path.basename(String(m.cmd[0]))))) : isKeeperPid(pid));   // RED: the release's rung —");
+  const t = fs.readFileSync(f, 'utf8'), u = t.replace(STOP_HOLD, "    const targets = ['child', 'keeper'].filter((role) => proven(m, role));\n");   // stale-pins: kept (the release's stop line, planted back)
+  if (u === t) throw new Error('ANCHOR GONE: the stop\'s hold — move the control\'s anchor with the product line (B-0d3e)');
+  fs.writeFileSync(f, u); return f;
+})();
 const [KT, MT1, MT2] = await Promise.all([keeperTable(KEEPER), keeperTable(mNoCompare), keeperTable(mCmdline)]); // stop waits 2.5 s — the 12 stops run at once
 ok(!KT.trueBirth.lived && /stopped/.test(KT.trueBirth.out), `keeper stop, the TRUE birth: the child is signalled (${JSON.stringify(KT.trueBirth.out.trim())})`);
 ok(KT.wrongBirth.lived && new RegExp(`^REFUSED:${KT.wrongBirth.pid}:pid-recycled$`, 'm').test(KT.wrongBirth.out) && /now belongs to another process — pid-recycled, not signalled/.test(KT.wrongBirth.err), `keeper stop, a WRONG birth: never signalled, refused BY NAME on stdout (REFUSED:<pid>:pid-recycled) + its journal line (${JSON.stringify(KT.wrongBirth.out.trim())})`);
