@@ -202,6 +202,14 @@ function rerecord(m) {
   return m;
 }
 
+/** B-0bd4 U2 (主开发 r6855 (a)/(b)): a recorded child that MAY still be ours — its pid answers, and its birth is absent or cannot be
+ *  compared now ('unknown'): never signalled, never written as ended. (Another process holding the pid, 'pid-recycled', is not ours.) */
+function mayLive(m) {
+  if (!m || !m.childPid || !pidAlive(m.childPid)) return false;
+  if (!m.childStart) return true;
+  return tokenVerdict(m.childPid, m.childStart, m.bootId) === 'unknown';
+}
+
 // ── B-a2b0 (主开发 r7811 / r7820; the device agent's own sweep is its precedent, src/agentd/agentd.js sweep()): THE AGE SWEEP's LAW.
 // A conversation's files go ONLY once its record says it ENDED, and by age after that: the newest of its end, its start and the
 // record's own time. A recorded child that may still run is never touched, whatever its record says. A file that belongs to no
@@ -384,6 +392,11 @@ if (mode === 'run') {
         attach(offset);
       }, 3000);
     }
+  } else if (m && m.mode === 'fifo' && mayLive(m)) {
+    // B-0bd4 U2 (主开发 r6855 (a)): daemon dead, a fifo claude that MAY live with no proven birth — TAKE OVER FOR ITS OUTPUT ONLY:
+    // the output is relayed as before; it is never signalled, and nothing is written as ended while it may live
+    log('daemon dead, claude pid ' + m.childPid + ' may live (its birth is not proven) — a takeover for its output only');
+    startDaemon(['--takeover'], () => attach(offset), () => { log('takeover failed (see ' + P.err + ')'); process.exit(6); });
   } else if (m && bufExists) {
     // daemon dead + claude dead + NO sentinel: a crash. Never rerun the
     // original argv (that silently minted a BLANK new claude — B-0343).
@@ -410,18 +423,22 @@ if (mode === 'run') {
   if (!takeover && !cmd.length) process.exit(2);
 
   const outFd = fs.openSync(P.out, 'a');
-  let childPid = null, childStart = '', bootId = '';
+  let childPid = null, childStart = '', bootId = '', takeoverOutputOnly = false;
   let inFd = null; // daemon's write handle into the fifo (fifo mode)
   let fifoMode = false;
 
   if (takeover) {
     const m = readMeta();
-    if (!m || m.mode !== 'fifo' || !proven(m, 'child')) { log('takeover: nothing to adopt'); process.exit(2); }
-    childPid = m.childPid; childStart = m.childStart || startToken(childPid); bootId = m.bootId || bootToken();
+    // B-0bd4 U2 (主开发 r6855 (a)): a fifo child whose birth is proven is adopted as before; one that MAY live (no birth, or a birth
+    // not comparable now) is adopted FOR ITS OUTPUT ONLY — never signalled, its birth never minted
+    const outputOnly = !!m && m.mode === 'fifo' && !proven(m, 'child') && mayLive(m);
+    if (!m || m.mode !== 'fifo' || (!outputOnly && !proven(m, 'child'))) { log('takeover: nothing to adopt'); process.exit(2); }
+    childPid = m.childPid; childStart = m.childStart || ''; bootId = m.bootId || bootToken();
+    takeoverOutputOnly = outputOnly;
     fifoMode = true;
     try { inFd = fs.openSync(P.in, 'r+'); } catch (e) { log('takeover: fifo gone: ' + e.message); process.exit(2); }
-    writeMeta({ ...m, keeperPid: process.pid, keeperStart: startToken(process.pid), childStart, bootId, takenOverAt: Date.now() });
-    log('takeover: adopted claude pid ' + childPid);
+    writeMeta({ ...m, keeperPid: process.pid, keeperStart: startToken(process.pid), childStart, bootId, takenOverAt: Date.now(), ...(outputOnly ? { outputOnly: true } : {}) });
+    log('takeover: adopted claude pid ' + childPid + (outputOnly ? ' FOR ITS OUTPUT ONLY (its birth is not proven: never signalled)' : ''));
   } else {
     // 2.138.0: claude gets DIRECT fds (stdout→buffer file, stdin←fifo O_RDWR,
     // stderr→err file) + setsid detach — a daemon death touches none of them.
@@ -499,6 +516,8 @@ if (mode === 'run') {
     // its own spawn: the handle IS the identity; an adopted child: its recorded birth
     if (typeof directChild !== 'undefined') { try { directChild.kill('SIGTERM'); } catch { } }
     else if (proven({ childPid, childStart, bootId }, 'child')) { try { process.kill(childPid, 'SIGTERM'); } catch { } }
+    // B-0bd4 U2: a child adopted for its output only was not signalled — while it may live nothing is written as ended
+    else if (takeoverOutputOnly && pidAlive(childPid)) { log('stopped watching pid ' + childPid + ': not stopped — it may still run'); process.exit(0); }
     setTimeout(() => finalize(143), 3000);
   });
 } else if (mode === 'stop') {
