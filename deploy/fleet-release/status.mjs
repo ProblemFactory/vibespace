@@ -4,20 +4,25 @@
 // lines first («pending template, NOT held», a fact unread, a newest revision pending or failed, held for another target), a release coming back with the minutes and
 // the kubelet's own reason word, and the fence's policy and binding and the grant (the access rule and its binding) each printed
 // present, absent or not read. Nothing is written; no value of a release is printed.
+// 主开发 r7760 (1a)/(1b): a release whose old pod still stands after its stop was asked says «still stopping» (src/fleet-manifest.js
+// releasingWord), and the SERVICE's LOG is read once, bounded (the last lines, a byte cap), and judged against its own closed words
+// (src/fleet-open-plan.js serviceLogOf): a line in other words is counted, never printed.
 import { childEnv, makeRun } from './runner.mjs';
-import { P, M, readFleet, readPods, podWords, readStanding } from './facts.mjs';
+import { P, M, O, readFleet, readPods, podWords, readStanding } from './facts.mjs';
 
-const USAGE = `usage: status.mjs --id <target id> [--namespace <ns>] [--pass-env <NAME>] [--timeout-seconds <n>]   (read-only)`;
+const USAGE = `usage: status.mjs --id <target id> [--namespace <ns>] [--service-namespace <ns>] [--pass-env <NAME>] [--timeout-seconds <n>]   (read-only)`;
 function parse(argv) {
-  const o = { namespace: 'fleet-users', pass: [], timeoutSeconds: 60 };
+  const o = { namespace: 'fleet-users', serviceNs: 'rollout-system', pass: [], timeoutSeconds: 60 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], val = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${a} needs a value`); return v; };
     if (a === '--id') o.id = val(); else if (a === '--namespace') o.namespace = val(); else if (a === '--pass-env') o.pass.push(val());
+    else if (a === '--service-namespace') o.serviceNs = val();
     else if (a === '--timeout-seconds') o.timeoutSeconds = Number(val()); else if (a === '--help' || a === '-h') o.help = true;
     else throw new Error(`${P.shown(a)}: not a flag of this command`);
   }
   if (!P.ID_RE.test(String(o.id || ''))) throw new Error('--id: the target\'s id (the model\'s own form)');
   if (!(o.timeoutSeconds > 0 && o.timeoutSeconds <= 600)) throw new Error('--timeout-seconds out of its range');
+  for (const n of [o.namespace, o.serviceNs]) if (!/^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/.test(String(n))) throw new Error(`${P.shown(n)}: not a name`);
   return o;
 }
 const out = (l) => process.stdout.write(l + '\n');
@@ -29,17 +34,27 @@ const fleet = readFleet(run, o.namespace);
 if (!fleet.ok) { out(`the releases could not be read${fleet.words ? ` — ${fleet.words}` : ''}`); for (const n of run.notes) out(n); process.exit(1); }
 const now = Date.now(), lines = fleet.facts.map((f) => {
   const s = M.statusOf(f, o.id, { unread: P.unreadOf, revision: P.revisionWords });   // r7313 S5: a pending or failed newest revision is LOUD, with the next step
-  let word = s.word;
-  if (word === 'releasing' && f.deployment) {
-    const pods = readPods(run, o.namespace, f.deployment.replace(/^vibespace-/, '')) || [];
-    const notReady = pods.filter((p) => !podWords(p).ready), oldest = notReady.map((p) => Date.parse((p.metadata || {}).creationTimestamp)).filter(Number.isFinite).sort()[0];
-    if (notReady.length) word = `not back (${Number.isFinite(oldest) ? Math.max(0, Math.round((now - oldest) / 60000)) : '?'} min${(notReady.map(podWords).find((x) => x.reason) || {}).reason ? `, the kubelet says ${(notReady.map(podWords).find((x) => x.reason)).reason}` : ''})`;
-  }
+  // a releasing release: its pods say whether an old pod still stands after its stop (FIRST), or a new one is not back (r7760 (1a))
+  const word = s.word === 'releasing' && f.deployment ? M.releasingWord(readPods(run, o.namespace, f.deployment.replace(/^vibespace-/, '')), now, podWords) : s.word;
   return { loud: s.loud, text: `  ${P.shown(f.release)}: ${word}` };
 });
 out(`target ${P.shown(o.id, 40)}: ${fleet.facts.length} release(s) in ${P.shown(o.namespace)}`);
 for (const l of [...lines.filter((x) => x.loud), ...lines.filter((x) => !x.loud)]) out(l.text);
-const st = readStanding(run, { namespace: o.namespace }), w = (b) => (b === true ? 'present' : b === false ? 'absent' : 'not read');
+const st = readStanding(run, { namespace: o.namespace, serviceNs: o.serviceNs }), w = (b) => (b === true ? 'present' : b === false ? 'absent' : 'not read');
 out(`THE FENCE: its policy ${w(st.policy)} · its binding ${w(st.policyBinding)}`);
 out(`THE GRANT: the access rule ${w(st.role)} · its binding ${w(st.binding)} · the service ${P.serviceWords(st)}`);
+// THE SERVICE's LOG (r7760 (1b)): one bounded read, judged against the service's own closed words; at 0 there is no running pod
+if (st.service === false) out('THE SERVICE\'s LOG: the service is absent — no log');
+else if (st.serviceReplicas === 0) out('THE SERVICE\'s LOG: the service is at 0 — no running pod, no log to read');
+else if (st.serviceReplicas === null) out('THE SERVICE\'s LOG: not read (the service itself was not read)');
+else {
+  const lg = run('kubectl', O.logArgv(o.serviceNs), { act: 'read the service\'s log', timeoutMs: 30000 });
+  if (!lg.ok) out(`THE SERVICE's LOG: not read${lg.words ? ` — ${lg.words}` : ''}`);
+  else {
+    const v = O.serviceLogOf(lg.stdout), cut = Buffer.byteLength(lg.stdout) >= O.LOG_BYTES, words = Object.entries(v.counts).map(([k, n]) => `${k} ${n}`).join(' · ');
+    out(`THE SERVICE's LOG (its last ${O.LOG_TAIL} lines read, at most ${O.LOG_BYTES} bytes${cut ? ' — the read reached its bound' : ''}): ${v.lines.length ? words : 'no line in its words yet'}`);
+    for (const l of v.lines) out(`    ${l}`);
+    if (v.other) out(`  ${v.other} line(s) in other words — not the service's own, not shown`);
+  }
+}
 for (const n of run.notes) out(n);

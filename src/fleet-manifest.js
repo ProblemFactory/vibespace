@@ -174,4 +174,24 @@ function statusOf(f, id, { unread = () => [], revision = (st) => (st === 'deploy
   return { word: 'not staged', loud: false };
 }
 
-module.exports = { digestOf, docsOf, objectOf, manifestObjects, storedSecretRefs, secretKeysOf, secretRefsOf, factsOf, statusOf };
+/** 主开发 r7760 (1a): A RELEASING RELEASE's WORD from its pods — the facts the status already reads for it. A pod whose stop was
+ *  asked and that still stands comes FIRST, «still stopping» (memo-3 «failureAndWayBack»: an old pod stuck terminating on a lost
+ *  node — no replacement is made while its object exists; a force delete is the owner's own decision and never a command's);
+ *  else a pod not ready, «not back», with the minutes since the oldest of them was made and the kubelet's own reason word; else
+ *  «releasing». `wordsOf` is the runner's reading of one pod ({ ready, reason }); pods null = their read failed, said. → string */
+function releasingWord(pods, now, wordsOf) {
+  if (!Array.isArray(pods)) return 'releasing (its pods not read)';
+  const minutes = (stamps) => {
+    const t = stamps.map((x) => Date.parse(x)).filter(Number.isFinite).sort((a, b) => a - b)[0];
+    return Number.isFinite(t) ? `${Math.max(0, Math.round((now - t) / 60000))} min` : '? min';
+  };
+  const meta = (p) => (p && p.metadata) || {};
+  const stopping = pods.filter((p) => typeof meta(p).deletionTimestamp === 'string');
+  if (stopping.length) return `still stopping (${minutes(stopping.map((p) => meta(p).deletionTimestamp))} since its stop was asked: no new pod starts while it stands — a force delete is your own decision)`;
+  const notReady = pods.filter((p) => !wordsOf(p).ready);
+  if (!notReady.length) return 'releasing';
+  const reason = (notReady.map(wordsOf).find((x) => x.reason) || {}).reason;
+  return `not back (${minutes(notReady.map((p) => meta(p).creationTimestamp))}${reason ? `, the kubelet says ${reason}` : ''})`;
+}
+
+module.exports = { digestOf, docsOf, objectOf, manifestObjects, storedSecretRefs, secretKeysOf, secretRefsOf, factsOf, statusOf, releasingWord };

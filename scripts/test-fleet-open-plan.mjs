@@ -10,6 +10,8 @@
 //      writes is the key the CHART projects to the pods' fleet.json (and the README makes) — read from them, never re-typed
 //   §5 the agreed flag: hostile input, a closed word; its one fixed read
 //   §6 the record changed in one thing; the printed plans name what they write and what a failed proof removes, by exact name
+//   §7 (主开发 r7760) the target builder: the owner's days, minutes and reason file make the target the pod's own reader takes; a
+//      file that stands is kept only with the same words; the service's log judged against its own closed words, other lines counted
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -137,4 +139,44 @@ console.log('§6 the record changed in one thing; the printed plans');
   ok(lines.some((l) => /if a proof fails: WRITE delete RoleBinding fleet-release, then Role fleet-release in fleet-users \(by exact name; «not found» is a pass\)/.test(l)) && /the target LAST/.test(lines.join('\n')) && lines.some((l) => /left out u-cy: already released/.test(l)), 'r7254 (4): the open\'s printed plan names what a failed proof removes BY EXACT NAME, and sets the target LAST', lines);
   ok(O.closePlanLines({ ns: NS, serviceNs: SVC, clear: true, presetsName: 'vibespace-cluster-presets' }).join('\n').includes('WRITE delete RoleBinding fleet-release, then Role fleet-release in fleet-users (by exact name'), 'the close names its deletions by exact name too');
 }
+console.log('§7 the target builder (主开发 r7760 (1c)); the service\'s log in its own words (r7760 (1b))');
+{
+  const MODEL = require(path.join(ROOT, 'src/pod-update-model.js'));
+  const NOW = Date.UTC(2026, 11, 2, 17, 0, 30, 500);
+  const R = JSON.stringify({ en: 'A made-up reason.', zh: '一个虚构的原因。', ja: '架空の理由。' });
+  const b = O.targetFrom({ id: ID, days: 7, minutes: 4, reasonText: R, now: NOW }), back = b.ok ? MODEL.parseTarget(JSON.parse(b.text)) : null;
+  ok(b.ok && back && back.id === ID && back.deadline === '2026-12-09T17:00:30Z' && back.minutes === 4 && back.paused === false && back.reason.zh === '一个虚构的原因。' && back.reason.ja === '架空の理由。' && b.text.endsWith('\n') && JSON.stringify(JSON.parse(b.text)) === JSON.stringify(back), 'the builder: the days, the minutes and the reason file make the target the pod\'s OWN reader takes — the deadline 7 whole days on, to the second; paused false; the file is what the pod reads');
+  const why = (o) => O.targetFrom({ id: ID, days: 7, reasonText: R, now: NOW, ...o }).why || '';
+  ok(/the reason file names jp: not a language of the page \(en, zh, ja\)/.test(why({ reasonText: JSON.stringify({ en: 'x', jp: 'y' }) })) && /no «en»/.test(why({ reasonText: JSON.stringify({ zh: 'x' }) })) && /not JSON/.test(why({ reasonText: '{' })) && /not an object/.test(why({ reasonText: '["x"]' })), 'the reason file: a key that is not a language of the page is REFUSED by name, «en» is required, JSON of an object only');
+  ok([0, 61, 1.5, NaN].every((days) => /--deadline-days: a whole number of days, 1 to 60/.test(why({ days }))) && [0, 121, 2.5].every((minutes) => /--minutes: a whole number of minutes, 1 to 120/.test(why({ minutes }))) && /--id/.test(why({ id: 'Not An Id' })), 'the days and the minutes: whole numbers in their bounds; the id the model\'s own form');
+  ok(/the reason's «en»: words of at most 300 characters/.test(why({ reasonText: JSON.stringify({ en: 'x'.repeat(301) }) })) && /the reason's «zh»/.test(why({ reasonText: JSON.stringify({ en: 'x', zh: 'a\u0007b' }) })) && /--contact: words of at most 120/.test(why({ contact: 'c'.repeat(121) })) && /--app-floor/.test(why({ appFloor: 'latest' })) && O.targetFrom({ id: ID, days: 7, reasonText: R, now: NOW, contact: 'the made-up desk', appFloor: '2.369.0' }).target.appFloor === '2.369.0', 'a field the pod\'s reader refuses is NAMED with its bound; the contact and the floor carried when given');
+  const loose = mutant("  if (extra.length) return bad(`the reason file names ${extra.map((k) => S.shown(k, 20)).join(', ')}: not a language of the page (${MODEL.LANGS.join(', ')})`);\n", '', 'an unknown language dropped in silence');
+  const lb = loose.targetFrom({ id: ID, days: 7, reasonText: JSON.stringify({ en: 'x', jp: 'y' }), now: NOW });
+  ok(lb.ok === true && !lb.text.includes('jp'), 'RED: a builder that drops an unknown language in silence writes a target with no Japanese words and says nothing (the law above bites)');
+  const older = O.targetFrom({ id: ID, days: 7, minutes: 4, reasonText: R, now: NOW - 3600000 });
+  const k = O.targetKept(older.text, b.target);
+  ok(k.ok && k.target.deadline === '2026-12-09T16:00:30Z' && k.text === older.text, 'a file that stands with the SAME words is kept as it stands — its deadline stays the first run\'s');
+  ok(/other words/.test(O.targetKept(O.targetFrom({ id: ID, days: 7, minutes: 5, reasonText: R, now: NOW }).text, b.target).why) && /another target \(2026-11-a\)/.test(O.targetKept(O.targetFrom({ id: '2026-11-a', days: 7, minutes: 4, reasonText: R, now: NOW }).text, b.target).why) && /not a target the pod reads/.test(O.targetKept('{"id":"x"}', b.target).why) && /not a target the pod reads/.test(O.targetKept(null, b.target).why), 'a file with other words, of another target, or not a target at all: REFUSED by name (never overwritten)');
+  const blind = mutant('  if (words(v) !== words(built)) return bad(', '  if (false) return bad(', 'a standing file kept whatever its words');
+  ok(blind.targetKept(O.targetFrom({ id: ID, days: 7, minutes: 5, reasonText: R, now: NOW }).text, b.target).ok === true, 'RED: a re-run that keeps any file of the id opens with the OLD words while the owner typed new ones (the law above bites)');
+  const LOG = ['2026-12-02T10:00:00.000Z started', '2026-12-02T10:01:00.000Z released ada 2026-12-a', '2026-12-02T10:02:00.000Z refused a minute 3', '2026-12-02T10:03:00.000Z released again 1', '2026-12-02T10:04:00.000Z past the end: close me 2',
+    'a pod said \u001b[31m hello', '2026-12-02T10:05:00.000Z released ada 2026-12-a and more', '2026-12-02T10:06:00.000Z delivered ada 2026-12-a', '2026-12-02T10:07:00.000Z released Ada 2026-12-a'].join('\n') + '\n';
+  const v = O.serviceLogOf(LOG);
+  ok(v.lines.length === 5 && v.other === 4 && v.counts.started === 1 && v.counts.released === 1 && v.counts['refused a minute'] === 3 && v.counts['released again'] === 1 && v.counts['past the end: close me'] === 2 && !/hello|\u001b|delivered|more|Ada/.test(v.lines.join('\n')), 'the service\'s log: every line judged against its OWN closed words (an act, a count, a state) — «released again 1» is the counted word, never a row named «again»; a line in other words is COUNTED, never printed');
+  ok(O.serviceLogOf(Array.from({ length: 25 }, (_, i) => `2026-12-02T10:${String(i).padStart(2, '0')}:00.000Z held ada ${ID}`).join('\n')).lines.length === 20 && O.serviceLogOf('').lines.length === 0 && O.serviceLogOf(null).other === 0, 'the last 20 lines printed; an empty or unread text says nothing');
+  const raw = mutant('    if (!word) { other++; continue; }\n', '    if (!word) { lines.push(raw); continue; }\n', 'a foreign line printed');
+  ok(/hello/.test(raw.serviceLogOf(LOG).lines.join('\n')), 'RED: a reader that prints a line in other words hands a pod\'s text to the owner\'s screen (the law above bites)');
+  ok(JSON.stringify(O.logArgv(SVC)) === JSON.stringify(['logs', 'deployment/releaser', '-n', SVC, '-c', 'releaser', '--tail=200', '--limit-bytes=65536']) && /not a name/.test(threw(() => O.logArgv('-x')) || ''), 'the read is ONE fixed argument array: the service\'s container, the last 200 lines, at most 64 KiB');
+  // the ceiling and the end (found writing the step-one decisions): the open writes the owner's two choices into the record
+  const none = O.limitsOf({}), DL = '2026-12-09T17:00:30Z', lim = O.limitsOf({ ceiling: '5/5', endDays: 7, deadline: DL });
+  ok(none.ok && none.rate === null && none.actUntil === null && /the ceiling: NONE — every press goes at once/.test(none.lines[0]) && /the end: NONE — the service acts until you close it/.test(none.lines[1]), 'neither given: no ceiling and no end, both SAID in the plan');
+  ok(lim.ok && JSON.stringify(lim.rate) === '{"n":5,"minutes":5}' && lim.actUntil === Date.parse(DL) + 7 * 86400000 && /at most 5 release\(s\) in 5 minute\(s\)/.test(lim.lines[0]) && /the end: 2026-12-16T17:00:30Z \(the deadline \+ 7 day\(s\)\)/.test(lim.lines[1]), 'the ceiling n/minutes and the end whole days after the deadline, said in the plan');
+  ok(['0/5', '5/0', '1001/5', '5/1441', '5', 'x/y', ' 5/5'].every((c) => /--ceiling: <releases>\/<minutes>/.test(O.limitsOf({ ceiling: c }).why || '')) && [-1, 61, 1.5, NaN].every((d) => /--end-days: whole days after the deadline, 0 to 60/.test(O.limitsOf({ endDays: d, deadline: DL }).why || '')) && /no deadline to count from/.test(O.limitsOf({ endDays: 7, deadline: null }).why || ''), 'out of their bounds, or an end with no deadline: refused by name');
+  const K4 = require(path.join(ROOT, 'src/fleet-release-plan.js')), lr = O.rowsOf([fact('u-ada')], ID).rows;
+  const withLim = K4.recordOf(O.recordObjects({ id: ID, ns: NS, rows: lr, serviceNs: SVC, rate: lim.rate, actUntil: lim.actUntil }).record.data['record.json']);
+  ok(withLim.ok && JSON.stringify(withLim.record.rate) === '{"n":5,"minutes":5}' && withLim.record.actUntil === lim.actUntil && K4.recordOf(O.recordObjects({ id: ID, ns: NS, rows: lr, serviceNs: SVC }).record.data['record.json']).record.rate === null, 'the record the SERVICE reads carries the ceiling and the end when given, neither when not');
+  const dropped = mutant(', ...(rate ? { rate } : {}), ...(actUntil ? { actUntil } : {}) }, { serviceNs, account: ACCOUNT });', ' }, { serviceNs, account: ACCOUNT });', 'the ceiling and the end not written');
+  ok(K4.recordOf(dropped.recordObjects({ id: ID, ns: NS, rows: lr, serviceNs: SVC, rate: lim.rate, actUntil: lim.actUntil }).record.data['record.json']).record.rate === null, 'RED: an open that does not hand them on writes a record with no ceiling while the plan said one (the law above bites)');
+}
+
 report();

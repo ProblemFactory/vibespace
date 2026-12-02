@@ -133,4 +133,16 @@ console.log('§4 the cure round (主开发 r7313)');
   ok(/^a fact unread/.test(unreadFirst.statusOf({ release: 'u-ada', revisionStatus: 'pending-install' }, '2026-12-a', { unread: P.unreadOf, revision: P.revisionWords }).word), 'RED: a status that judges the unread facts first says «a fact unread» where the stage says the revision (the law above bites)');
   ok(loud.loud && /failed and is left behind .*roll it back/.test(loud.word) && M.statusOf({ ...st, revisionStatus: 'pending-upgrade' }, '2026-12-a', { revision: P.revisionWords }).loud && M.statusOf({ ...st, revisionStatus: 'deployed' }, '2026-12-a', { revision: P.revisionWords }).word === 'at the target', 'S5: a newest revision pending or failed is a LOUD status line with the owner\'s next step — never «at the target» over a revision left behind', loud);
 }
+console.log('§5 a releasing release\'s word from its pods (主开发 r7760 (1a))');
+{
+  const NOW = Date.UTC(2026, 11, 2, 17, 0, 0), at = (min) => new Date(NOW - min * 60000).toISOString();
+  const words = (p) => ({ ready: p.ready === true, reason: p.reason || null });
+  const pod = (o) => ({ metadata: { creationTimestamp: at(o.made || 0), ...(o.stop !== undefined ? { deletionTimestamp: at(o.stop) } : {}) }, ready: o.ready, reason: o.reason });
+  const stuck = M.releasingWord([pod({ ready: true, made: 900, stop: 12 }), pod({ ready: false, made: 1 })], NOW, words);
+  ok(/^still stopping \(12 min since its stop was asked: no new pod starts while it stands — a force delete is your own decision\)$/.test(stuck), 'an old pod whose stop was asked and that still stands (a lost node) says «still stopping» with its minutes — FIRST, whatever its containers last said');
+  ok(M.releasingWord([pod({ ready: false, made: 3, reason: 'ImagePullBackOff' })], NOW, words) === 'not back (3 min, the kubelet says ImagePullBackOff)' && M.releasingWord([pod({ ready: false, made: 9 }), pod({ ready: false, made: 2 })], NOW, words) === 'not back (9 min)' && M.releasingWord([pod({ ready: true })], NOW, words) === 'releasing' && M.releasingWord([], NOW, words) === 'releasing' && M.releasingWord(null, NOW, words) === 'releasing (its pods not read)', 'else a pod not ready is «not back» (the oldest one\'s minutes, the kubelet\'s word); a release whose pods were not read says so');
+  const blind = mutant('  if (stopping.length) return `still stopping (', '  if (false) return `still stopping (', 'a stuck pod not said');
+  ok(blind.releasingWord([pod({ ready: true, made: 900, stop: 12 })], NOW, words) === 'releasing', 'RED: without the word, a pod stuck on a lost node whose containers last said ready reads «releasing» for ever (the law above bites)');
+}
+
 report();

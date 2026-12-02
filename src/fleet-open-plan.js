@@ -57,8 +57,8 @@ function rowsOf(facts, id) {
 }
 /** the record (ConfigMap `release-record`), the access rule and its binding from K4's ONE renderer over ONE list (the open writes a
  *  FRESH record for its target: a by-hand verb's change to an older target's record is replaced by design) */
-function recordObjects({ id, ns, rows, paused = false, serviceNs }) {
-  const r = K4.rightsOf({ id, ns, rows: (rows || []).map(({ who, deployment, pub }) => ({ who, deployment, pub })), paused }, { serviceNs, account: ACCOUNT });
+function recordObjects({ id, ns, rows, paused = false, serviceNs, rate = null, actUntil = null }) {
+  const r = K4.rightsOf({ id, ns, rows: (rows || []).map(({ who, deployment, pub }) => ({ who, deployment, pub })), paused, ...(rate ? { rate } : {}), ...(actUntil ? { actUntil } : {}) }, { serviceNs, account: ACCOUNT });
   if (!r.ok) return bad(r.why);
   const record = { apiVersion: 'v1', kind: 'ConfigMap', metadata: { name: RECORD_MAP, namespace: serviceNs }, data: { [K4.RECORD_KEY]: r.recordText } };
   return { ok: true, record, role: r.role, binding: r.binding };
@@ -260,6 +260,119 @@ function closePlanLines({ ns, serviceNs, clear, presetsName }) {
     'afterwards: no press reaches the service; a pod still behind keeps its notice with the by-hand words'];
 }
 
+// ── THE TARGET BUILDER (主开发 r7760 (1c)): the owner types the days, the minutes and a reason file; the stage WRITES the target file
+// and prints it for the owner to read; the open takes that file as written. Nobody writes the target by hand.
+const DAYS_MAX = 60;
+/** the reason file's bound in bytes (three languages of REASON_MAX code points each, JSON-escaped, fit with room) */
+const REASON_FILE_MAX = 8192;
+/** a target file read back at a re-run: its bound in bytes */
+const TARGET_FILE_MAX = 65536;
+/** the owner's words → the target the pod's OWN reader takes (src/pod-update-model.js parseTarget) → { ok: true, target, text } |
+ *  { ok: false, why }. The deadline is `days` whole days from `now` (UTC, to the second); paused false. The reason file is JSON
+ *  { "en": …, "zh": …, "ja": … } with «en» required — a key that is not a language of the page is REFUSED by name (a «jp» dropped
+ *  in silence would leave a page without its words). A field the pod's reader refuses is named with its bound. */
+function targetFrom({ id, days, minutes, reasonText, contact, appFloor, now }) {
+  if (typeof id !== 'string' || !MODEL.ID_RE.test(id)) return bad('--id: the target\'s id (the model\'s own form)');
+  if (!Number.isInteger(days) || days < 1 || days > DAYS_MAX) return bad(`--deadline-days: a whole number of days, 1 to ${DAYS_MAX}`);
+  if (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 1 || minutes > MODEL.MINUTES_MAX)) return bad(`--minutes: a whole number of minutes, 1 to ${MODEL.MINUTES_MAX}`);
+  if (typeof reasonText !== 'string' || reasonText.length > REASON_FILE_MAX) return bad(`the reason file: unread, or over ${REASON_FILE_MAX} bytes`);
+  let reason = null;
+  try { reason = JSON.parse(reasonText); } catch { return bad('the reason file is not JSON (it is { "en": "…", "zh": "…", "ja": "…" })'); }
+  if (!reason || typeof reason !== 'object' || Array.isArray(reason)) return bad('the reason file is not an object of languages ({ "en": "…", "zh": "…", "ja": "…" })');
+  const extra = Object.keys(reason).filter((k) => !MODEL.LANGS.includes(k));
+  if (extra.length) return bad(`the reason file names ${extra.map((k) => S.shown(k, 20)).join(', ')}: not a language of the page (${MODEL.LANGS.join(', ')})`);
+  if (reason.en === undefined) return bad('the reason file has no «en»: the English words are required');
+  if (!Number.isFinite(now)) return bad('no clock');
+  const deadline = new Date(Math.floor(now / 1000) * 1000 + days * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const base = { id, reason: { en: 'x' }, deadline, paused: false };
+  const t = { id, reason: {}, deadline, paused: false };
+  for (const l of MODEL.LANGS) if (reason[l] !== undefined) t.reason[l] = reason[l];
+  if (minutes !== undefined) t.minutes = minutes;
+  if (contact !== undefined) t.contact = contact;
+  if (appFloor !== undefined) t.appFloor = appFloor;
+  const v = MODEL.parseTarget(t);
+  if (!v) {
+    for (const l of MODEL.LANGS) if (reason[l] !== undefined && !MODEL.parseTarget({ ...base, reason: { en: 'x', [l]: reason[l] } })) return bad(`the reason's «${l}»: words of at most ${MODEL.REASON_MAX} characters, no control character`);
+    if (contact !== undefined && !MODEL.parseTarget({ ...base, contact })) return bad(`--contact: words of at most ${MODEL.CONTACT_MAX} characters, no control character`);
+    if (appFloor !== undefined && !MODEL.parseTarget({ ...base, appFloor })) return bad('--app-floor: an application version (major.minor.patch)');
+    return bad('the pod\'s own reader refuses the target');
+  }
+  return { ok: true, target: v, text: JSON.stringify(v, null, 2) + '\n' };
+}
+/** A TARGET FILE THAT ALREADY STANDS (a re-run of the stage) → KEPT as it stands when the pod's reader takes it for this id with the
+ *  same words (the reason in every language, the minutes, the contact, the floor, the image, the pause) — its deadline stays the
+ *  first run's — else REFUSED by name: a target file is never overwritten. → { ok: true, target, text } | { ok: false, why } */
+function targetKept(existingText, built) {
+  let v = null;
+  try { v = typeof existingText === 'string' && existingText.length <= TARGET_FILE_MAX ? MODEL.parseTarget(JSON.parse(existingText)) : null; } catch { v = null; }
+  if (!v) return bad('it stands and is not a target the pod reads');
+  if (v.id !== built.id) return bad(`it stands for another target (${S.shown(v.id, 40)})`);
+  const words = (x) => JSON.stringify([MODEL.LANGS.map((l) => (x.reason[l] === undefined ? null : x.reason[l])), x.minutes, x.contact, x.appFloor, x.image, x.paused].map((y) => (y === undefined ? null : y)));
+  if (words(v) !== words(built)) return bad('it stands with other words for this target (the reason, the minutes, the contact, the floor, the image or the pause)');
+  return { ok: true, target: v, text: existingText };
+}
+
+// ── THE CEILING AND THE END (found writing the step-one decisions, r7760 (3)): K4's record and the service take both (`rate`,
+// `actUntil`); the open wrote neither, so two of the owner's seven decisions could not be carried out. The open's two flags:
+const END_DAYS_MAX = 60;
+/** `--ceiling <n>/<minutes>` and `--end-days <n>` (whole days after the target's deadline) → { ok, rate, actUntil, lines } | { ok:
+ *  false, why }. Neither given: no ceiling and no end — both SAID in the plan, never silent. */
+function limitsOf({ ceiling, endDays, deadline }) {
+  let rate = null, actUntil = null;
+  if (ceiling !== undefined) {
+    const m = /^([0-9]{1,4})\/([0-9]{1,4})$/.exec(String(ceiling)), n = m ? Number(m[1]) : 0, minutes = m ? Number(m[2]) : 0;
+    if (!m || n < 1 || n > 1000 || minutes < 1 || minutes > 1440) return bad('--ceiling: <releases>/<minutes> — 1 to 1000 releases in 1 to 1440 minutes');
+    rate = { n, minutes };
+  }
+  if (endDays !== undefined) {
+    const at = Date.parse(String(deadline));
+    if (!Number.isInteger(endDays) || endDays < 0 || endDays > END_DAYS_MAX) return bad(`--end-days: whole days after the deadline, 0 to ${END_DAYS_MAX}`);
+    if (!MODEL.deadlineOk(deadline) || !Number.isFinite(at)) return bad('--end-days: the target has no deadline to count from');
+    actUntil = at + endDays * 86400000;
+  }
+  const lines = [
+    rate ? `  the ceiling: at most ${rate.n} release(s) in ${rate.minutes} minute(s) — a press over it is told «held» and asks again` : '  the ceiling: NONE — every press goes at once (--ceiling <releases>/<minutes> sets one)',
+    actUntil ? `  the end: ${new Date(actUntil).toISOString().replace(/\.\d{3}Z$/, 'Z')} (the deadline + ${endDays} day(s)) — past it the service releases nothing and logs «past the end: close me»; the right itself ends only at close` : '  the end: NONE — the service acts until you close it (--end-days <n> sets one, whole days after the deadline)',
+  ];
+  return { ok: true, rate, actUntil, lines };
+}
+
+// ── THE SERVICE's LOG IN THE STATUS (主开发 r7760 (1b); memo-3 «ownerStepsEachUpdate» 3: «Plus the service's log of closed words»)
+/** the bounded read: the last LOG_TAIL lines, at most LOG_BYTES bytes (a line of the service's own is under 200 bytes, so the bound
+ *  never cuts the service's own lines — it bounds a log that is not the service's); LOG_SHOWN of them printed */
+const LOG_TAIL = 200, LOG_BYTES = 65536, LOG_SHOWN = 20;
+const logArgv = (serviceNs) => {
+  if (!NS_RE.test(String(serviceNs))) throw new Error(`${S.shown(serviceNs)}: not a name`);
+  return ['logs', `deployment/${SERVICE}`, '-n', serviceNs, '-c', SERVICE, `--tail=${LOG_TAIL}`, `--limit-bytes=${LOG_BYTES}`];
+};
+const LOG_LINE_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) (.+)$/;
+const LOG_WORDS_LONGEST = [...K4.LOG_WORDS].sort((a, b) => b.length - a.length);
+/** the service's log text → { lines: [the last LOG_SHOWN lines in its own closed words], counts: { word: n }, other: n }
+ *  (the runner says whether the read reached its bound) — every line is judged against the service's OWN words (K4's LOG_WORDS; `<time> <word>`, `<time> <word> <count>` for a word
+ *  counted a minute, `<time> <word> <row> <target>` for an act). A line in any other words is COUNTED and never printed: nothing
+ *  but the service's closed words reaches the owner's screen through this read. A printed line is rebuilt from its judged parts. */
+function serviceLogOf(text, { shown = LOG_SHOWN } = {}) {
+  const lines = [], counts = {};
+  let other = 0;
+  const all = typeof text === 'string' ? text.split('\n') : [];
+  if (all.length && all[all.length - 1] === '') all.pop();
+  for (const raw of all) {
+    const m = LOG_LINE_RE.exec(raw);
+    const word = m ? LOG_WORDS_LONGEST.find((w) => m[2] === w || m[2].startsWith(`${w} `)) : undefined;
+    if (!word) { other++; continue; }
+    const rest = m[2].slice(word.length).trim(), parts = rest ? rest.split(' ') : [];
+    let n = 1, tail = '';
+    if (parts.length === 0) tail = '';
+    else if (parts.length === 1 && /^[0-9]{1,9}$/.test(parts[0])) { n = Number(parts[0]); tail = ` ${n}`; }
+    else if (parts.length === 2 && W.WHO_RE.test(parts[0]) && MODEL.ID_RE.test(parts[1])) tail = ` ${parts[0]} ${parts[1]}`;
+    else { other++; continue; }
+    counts[word] = (counts[word] || 0) + n;
+    lines.push(`${m[1]} ${word}${tail}`);
+  }
+  return { lines: lines.slice(-shown), counts, other };
+}
+
 module.exports = { ROLE: K4.ROLE, RECORD_KEY: K4.RECORD_KEY, RECORD_MAP, CODE_MAP, SERVICE, ACCOUNT, CODE_FILES, PRESETS_KEY, FLAG_PATH, CONTAINER, OUTSIDE, identityOf,
   rowsOf, recordObjects, codeObject, listText, proofsOf, answerOf, oneRuleOf, proofVerdict, targetOf, presetsWith, targetIn,
-  agreedOf, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, openPlanLines, closePlanLines };
+  agreedOf, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, openPlanLines, closePlanLines,
+  targetFrom, targetKept, DAYS_MAX, REASON_FILE_MAX, TARGET_FILE_MAX, serviceLogOf, logArgv, LOG_TAIL, LOG_BYTES, LOG_SHOWN, limitsOf, END_DAYS_MAX };

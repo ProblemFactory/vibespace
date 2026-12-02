@@ -10,17 +10,28 @@
 // THE CURE ROUND (主开发 r7313): the seed's folder goes on EVERY exit (the process's own exit event too, an uncaught error and a
 // closed output included); a tick and a stop check before every write that follows reads; the adopt judges every release's facts
 // (an unread one refuses), dry run and difference BEFORE its first write, and reads its outcome from the LIVE workload.
+// THE TARGET BUILDER (主开发 r7760 (1c)): a stage takes the target's words — the days to the deadline, the minutes, a reason file —
+// builds the target the pod's own reader takes (src/fleet-open-plan.js targetFrom), prints it in the plan and WRITES its file once
+// the staging is done; the open takes that file as written. A file that already stands is kept when its words are the same (a
+// re-run: its deadline stays), else refused before anything is read: a target file is never overwritten, nobody writes it by hand.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { childEnv, makeRun, makeScratch, leftovers, waitUntilAsync, tick } from './runner.mjs';
-import { P, M, readFleet, readFacts, readPods, podWords, readStanding } from './facts.mjs';
+import { P, M, O, readFleet, readFacts, readPods, podWords, readStanding } from './facts.mjs';
 
-const USAGE = `usage: stage.mjs --id <target id> --chart <path> [--set key=value …] --prove <release>[,<release>…] [--side-objects-reviewed] [--yes]
+const USAGE = `usage: stage.mjs --id <target id> --chart <path> [--set key=value …] --prove <release>[,<release>…]
+                --deadline-days <n> --reason-file <reason.json> [--minutes <n>] [--contact <words>] [--app-floor <x.y.z>]
+                [--target-out <file>] [--side-objects-reviewed] [--yes]
        stage.mjs --adopt --chart <path> --url <the release service's origin> [--yes]
   --namespace <ns>          the users' namespace (default fleet-users)
   --pass-env <NAME>         pass one more environment NAME to helm and kubectl (names only; they run with a SHORT list)
   --pod-wait-minutes <n>    how long a proving pod may take to come back (default 10)
   --timeout-seconds <n>     each helm or kubectl call's own limit (default 120)
   --yes                     the second word: run the WRITE acts the printed plan lists (without it nothing is written)
+THE TARGET the open takes is WRITTEN by the stage once its staging is done (default target-<id>.json in this folder; printed in
+the plan first): the deadline --deadline-days whole days from now, the reason file JSON { "en": …, "zh": …, "ja": … } («en»
+required), --minutes the outage the page names. A file that already stands is kept when its words are the same, else refused.
 The seed of --adopt is written only into a private folder (the user's runtime folder, else the temp folder; mode 0700, the file
 0600), handed to helm by -f and removed at every exit; a folder of this command's prefix left by a hard stop is NAMED at the next
 start, never removed by this command.`;
@@ -34,10 +45,31 @@ function parse(argv) {
     else if (a === '--pass-env') o.pass.push(val()); else if (a === '--url') o.url = val();
     else if (a === '--pod-wait-minutes') o.podWaitMinutes = Number(val()); else if (a === '--timeout-seconds') o.timeoutSeconds = Number(val());
     else if (a === '--side-objects-reviewed') o.reviewed = true; else if (a === '--adopt') o.adopt = true; else if (a === '--yes') o.yes = true;
+    else if (a === '--deadline-days') o.days = Number(val()); else if (a === '--minutes') o.minutes = Number(val()); else if (a === '--reason-file') o.reasonFile = val();
+    else if (a === '--contact') o.contact = val(); else if (a === '--app-floor') o.appFloor = val(); else if (a === '--target-out') o.targetOut = val();
     else if (a === '--help' || a === '-h') o.help = true; else throw new Error(`${P.shown(a)}: not a flag of this command`);
   }
   if (!(o.podWaitMinutes > 0 && o.podWaitMinutes <= 120) || !(o.timeoutSeconds > 0 && o.timeoutSeconds <= 1800)) throw new Error('a wait or a timeout out of its range');
+  if (!o.adopt && !o.help && (o.days === undefined || !o.reasonFile)) throw new Error('--deadline-days and --reason-file: the stage writes the target the open takes (nobody writes it by hand)');
   return o;
+}
+/** a file's first `max` bytes + 1 (a file over its bound is said so, never read whole) → text, or null when it cannot be read */
+function readBounded(file, max) {
+  let fd = null;
+  try { fd = fs.openSync(file, 'r'); const b = Buffer.alloc(max + 1), n = fs.readSync(fd, b, 0, max + 1, 0); return b.subarray(0, n).toString('utf8'); } catch { return null; } finally { if (fd !== null) fs.closeSync(fd); }
+}
+/** THE TARGET (r7760 (1c)), built BEFORE anything is read from the cluster: { text, file, kept } — or the run ends here, said */
+function targetOf(o) {
+  const reasonText = readBounded(o.reasonFile, O.REASON_FILE_MAX);
+  if (reasonText === null) return { why: `the reason file ${P.shown(o.reasonFile, 120)} could not be read` };
+  if (Buffer.byteLength(reasonText) > O.REASON_FILE_MAX) return { why: `the reason file is over ${O.REASON_FILE_MAX} bytes` };
+  const b = O.targetFrom({ id: o.id, days: o.days, minutes: o.minutes, reasonText, contact: o.contact, appFloor: o.appFloor, now: Date.now() });
+  if (!b.ok) return { why: b.why };
+  const file = path.resolve(o.targetOut || `target-${o.id}.json`);
+  if (!fs.existsSync(file)) return { text: b.text, file, kept: false };
+  const k = O.targetKept(readBounded(file, O.TARGET_FILE_MAX), b.target);
+  // a KEPT file is printed as the pod's own reader reads it (its judged fields: no control character reaches the screen)
+  return k.ok ? { text: JSON.stringify(k.target, null, 2) + '\n', file, kept: true } : { why: `the target file ${P.shown(file, 160)}: ${k.why} — read it, then remove it or name another with --target-out (it is never overwritten)` };
 }
 
 // THE OUTPUT (r7313 M3): an output closed under the command (a pager quit, `| head`) is no crash past the closing — the rest, the
@@ -72,6 +104,7 @@ async function main() {
   try { o = parse(process.argv.slice(2)); } catch (e) { out(String(e.message)); out(USAGE); process.exit(2); }
   if (o.help) { out(USAGE); process.exit(0); }
   for (const d of leftovers()) out(`a private folder of an earlier run, left by a hard stop: ${d} (not removed by this command — look, then remove it by hand)`);
+  if (!o.adopt) { o.target = targetOf(o); if (o.target.why) { out(`the target: ${o.target.why}`); out('NOTHING READ, NOTHING WRITTEN'); process.exit(2); } }
   const run = makeRun({ env: childEnv(process.env, o.pass), defaultTimeoutMs: o.timeoutSeconds * 1000, onAct: (a) => { inFlight = a; } });
   ctx = { run, o };
   const fleet = readFleet(run, o.namespace);
@@ -128,6 +161,8 @@ async function stage(o, run, fleet) {
   }
   try { acts = P.stageActs({ id: o.id, releases: fleet.facts.filter((x) => staged.has(x.release) && !diffRefused.includes(x.release)), proving: pre.proving.filter((p) => !diffRefused.includes(p)), chart: o.chart, sets: o.sets }); } catch (e) { finish(2, String(e.message)); }
   for (const l of [...P.planLines({ id: o.id, pre, acts }), ...lines]) out(l);
+  out(`THE TARGET the open takes — read it: ${o.target.file} (${o.target.kept ? 'KEPT as it stands: a re-run, its deadline stays' : 'WRITTEN once the staging is done'})`);
+  for (const l of o.target.text.trimEnd().split('\n')) out(`    ${l}`);
   await tick();
   if (!pre.ok || diffRefused.length) finish(1, 'NOTHING WRITTEN: the plan above has a refusal');
   if (!o.yes) finish(0, 'NOTHING WRITTEN: add --yes to run the WRITE acts above');
@@ -158,7 +193,12 @@ async function stage(o, run, fleet) {
   }
   // r7313 S5: the closing word is TRUE for the proving releases — released and rebuilt on the target, not held
   const proved = pre.proving.filter((p) => !diffRefused.includes(p));
-  finish(0, `STAGED for ${P.shown(o.id, 40)}: ${proved.length ? `the proving release(s) ${proved.map((p) => P.shown(p)).join(', ')} released and rebuilt on it; ` : ''}every other listed release HELD; nothing opened yet (the open is the next command)`);
+  // THE TARGET's FILE, written once the staging is done (r7760 (1c)) — exclusive: a file that came meanwhile is never overwritten
+  let wrote = 'kept as it stood';
+  if (!o.target.kept) {
+    try { fs.writeFileSync(o.target.file, o.target.text, { flag: 'wx', mode: 0o644 }); wrote = 'written'; } catch (e) { finish(1, `STAGED for ${P.shown(o.id, 40)}, but the target file ${o.target.file} was NOT written (${P.shown(e && e.code, 20)}) — run the stage again: the staged releases are skipped`); }
+  }
+  finish(0, `STAGED for ${P.shown(o.id, 40)}: ${proved.length ? `the proving release(s) ${proved.map((p) => P.shown(p)).join(', ')} released and rebuilt on it; ` : ''}every other listed release HELD; nothing opened yet. The target ${wrote}: ${o.target.file} — the open is the next command: open.mjs --id ${P.shown(o.id, 40)} --target-file ${o.target.file}`);
 }
 
 async function adopt(o, run, fleet) {

@@ -125,6 +125,13 @@ module.exports = function fake(prog, argv) {
       if (!sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
       return say(JSON.stringify({ kind: 'Deployment', metadata: { name: 'releaser' }, spec: { replicas: sd.service.replicas }, status: { readyReplicas: state.serviceStuck ? 0 : sd.service.replicas } }));
     }
+    if (argv[0] === 'logs' && argv[1] === 'deployment/releaser') {   // r7760 (1b): the service's log — the last --tail lines, then --limit-bytes from their start
+      if (!sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
+      if (!sd.service.replicas) fail('error: no running pod of deployment/releaser');
+      const num = (pre, d) => Number((argv.find((x) => x.startsWith(pre)) || pre + d).slice(pre.length)), tail = num('--tail=', '-1'), lim = num('--limit-bytes=', '0');
+      const lines = [].concat(state.serviceLog || []), kept = tail >= 0 ? lines.slice(Math.max(0, lines.length - tail)) : lines, text = kept.map((l) => l + '\n').join('');
+      return say(lim > 0 ? Buffer.from(text).subarray(0, lim).toString('utf8') : text);
+    }
     if (argv[0] === 'get' && argv[1] === 'configmap' && sd.configmaps[key(argv[2])]) return say(flag('-o') === 'name' ? `configmap/${argv[2]}\n` : JSON.stringify({ kind: 'ConfigMap', metadata: { name: argv[2], namespace: ns, resourceVersion: String((sd.cmrv || {})[key(argv[2])] || 1) }, data: sd.configmaps[key(argv[2])] }));
     if (argv[0] === 'get' && (argv[1] === 'role' || argv[1] === 'rolebinding') && (argv[1] === 'role' ? sd.roles : sd.bindings)[key(argv[2])]) return say(`${argv[1]}.rbac.authorization.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicy' && sd.policy) return say(`validatingadmissionpolicy.admissionregistration.k8s.io/${argv[2]}\n`);

@@ -22,6 +22,8 @@ const USAGE = `usage: open.mjs --id <target id> --target-file <the target, JSON>
   --pass-env <NAME>           pass one more environment NAME to kubectl (names only)
   --timeout-seconds <n>       each kubectl call's own limit (default 120)
   --service-wait-minutes <n>  how long the service may take to come up (default 3)
+  --ceiling <n>/<minutes>     at most n releases in so many minutes (default: none — said in the plan)
+  --end-days <n>              the service releases nothing past the target's deadline + n days (default: none — said)
   --yes                       the second word: run the WRITE acts the printed plan lists
 The target file is read by the pod's OWN reader (its fields: id, reason { en … }, deadline, paused; optional image, appFloor,
 minutes, contact, callerKey). The proofs run AS THE SERVICE's ACCOUNT (impersonation): your own rights must allow acting as it
@@ -35,6 +37,7 @@ function parse(argv) {
     else if (a === '--namespace') o.namespace = val(); else if (a === '--service-namespace') o.serviceNs = val(); else if (a === '--presets-secret') o.presetsName = val();
     else if (a === '--pass-env') o.pass.push(val()); else if (a === '--timeout-seconds') o.timeoutSeconds = Number(val());
     else if (a === '--service-wait-minutes') o.serviceWaitMinutes = Number(val()); else if (a === '--yes') o.yes = true;
+    else if (a === '--ceiling') o.ceiling = val(); else if (a === '--end-days') o.endDays = Number(val());
     else if (a === '--help' || a === '-h') o.help = true; else throw new Error(`${P.shown(a)}: not a flag of this command`);
   }
   if (o.help) return o;
@@ -57,6 +60,9 @@ async function main() {
   let targetText = null; try { targetText = fs.readFileSync(o.targetFile, 'utf8'); } catch { refused.push('the target file could not be read'); }
   const t = targetText === null ? null : O.targetOf(targetText, o.id);
   if (t && !t.ok) refused.push(`the target file: ${t.why}`);
+  // the ceiling and the end (r7760 (3)): the owner's two decisions, written into the record; neither given is SAID in the plan
+  const lim = O.limitsOf({ ceiling: o.ceiling, endDays: o.endDays, deadline: t && t.ok ? t.target.deadline : null });
+  if (!lim.ok) refused.push(lim.why);
   const files = {}; for (const [name, p] of [['releaser.mjs', path.join(HERE, 'releaser.mjs')], ['fleet-release-plan.js', path.join(HERE, '..', '..', 'src', 'fleet-release-plan.js')], ['pod-release-wire.js', path.join(HERE, '..', '..', 'src', 'pod-release-wire.js')]]) { try { files[name] = fs.readFileSync(p, 'utf8'); } catch { /* named by codeObject */ } }
   const code = O.codeObject({ serviceNs: o.serviceNs, files });
   if (!code.ok) refused.push(code.why);
@@ -79,9 +85,10 @@ async function main() {
   const held = o.proveOn ? rows.find((r) => r.release === o.proveOn) : rows[0];
   if (!rows.length) refused.push('zero releases staged and held for this target: an access rule with zero names is refused');
   else if (!held) refused.push(`${P.shown(o.proveOn)}: not a release in the record (the proofs run on one release staged and held)`);
-  const objs = rows.length ? O.recordObjects({ id: o.id, ns: o.namespace, rows, serviceNs: o.serviceNs }) : null;
+  const objs = rows.length ? O.recordObjects({ id: o.id, ns: o.namespace, rows, serviceNs: o.serviceNs, rate: lim.ok ? lim.rate : null, actUntil: lim.ok ? lim.actUntil : null }) : null;
   if (objs && !objs.ok) refused.push(`the record: ${objs.why}`);
   for (const l of O.openPlanLines({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, rows, left, held: held ? held.deployment : '-', presetsName: o.presetsName })) F.out(l);
+  if (lim.ok) for (const l of lim.lines) F.out(l);
   for (const r of refused) F.out(`  REFUSED ${r}`);
   if (refused.length) F.finish(1, 'NOTHING WRITTEN: the plan above has a refusal');
   if (!o.yes) F.finish(0, 'NOTHING WRITTEN: add --yes to run the WRITE acts above');

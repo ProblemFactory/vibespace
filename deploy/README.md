@@ -595,15 +595,24 @@ NOW» is read again and printed.
   next start, never removed by the command. Every release's facts are read whole first — a release whose stored values could
   not be read is refused by name, never adopted anew over a standing seed — and every dry run is judged before the first write;
   what stands after each write is read from the live workload.
-- `deploy/fleet-release/stage.mjs --id <target> --chart <chart> [--set key=value …] --prove <release>[,…] [--side-objects-reviewed] [--yes]`
+- `deploy/fleet-release/stage.mjs --id <target> --chart <chart> [--set key=value …] --prove <release>[,…] --deadline-days <n> --reason-file <reason.json> [--minutes <n>] [--contact <words>] [--app-floor <x.y.z>] [--target-out <file>] [--side-objects-reviewed] [--yes]`
   — the preflight and the diff for every release (refusals by name; a person's volume — a claim document, or the claim the
   workload mounts — or the workload's kind is never staged; a Secret the release does not render, minted by hand, is named
   «outside the release» and left as it stands),
   then each proving release staged held, released by the owner's own patch and read back on its pod (a bounded wait: it never
   runs `kubectl rollout status`), then every other release staged HELD. A re-run writes nothing it already wrote.
-- `deploy/fleet-release/status.mjs --id <target>` — one line a release (at the target · staged and held · releasing · not back ·
-  not staged · no road · a fact unread · a newest revision pending or failed, with the next step), the loud lines first, the
-  fence and the grant present, absent or not read (a read that failed or was refused is never «absent»). Read-only.
+  THE TARGET the open takes is built from your words — the deadline `--deadline-days` whole days from now, the minutes the page
+  names, a reason file `{ "en": …, "zh": …, "ja": … }` («en» required; a key that is not a language of the page is refused) —
+  judged by the pod's own reader, PRINTED in the plan, and WRITTEN (default `target-<id>.json` in the current folder) once the
+  staging is done. Nobody writes it by hand. A file that already stands is kept when its words are the same (a re-run: its
+  deadline stays), else the stage is refused before anything is read — the file is never overwritten.
+- `deploy/fleet-release/status.mjs --id <target>` — one line a release (at the target · staged and held · releasing · still
+  stopping · not back · not staged · no road · a fact unread · a newest revision pending or failed, with the next step), the loud
+  lines first, the fence and the grant present, absent or not read (a read that failed or was refused is never «absent»), and the
+  SERVICE's LOG: one bounded read (`kubectl logs deployment/releaser -c releaser --tail=200 --limit-bytes=65536`), its lines judged
+  against the service's own closed words (the last 20 printed, a count a word); a line in other words is counted, never printed.
+  «still stopping»: an old pod whose stop was asked still stands (a lost node) — no new pod starts while it does; a force delete
+  is your own decision, never a command's. Read-only.
 - `deploy/fleet-release/check-rights.sh` — what the service's account may do (kinds, verbs, names); each ask bounded (30 s); a
   refused ask (your rights may not impersonate that account), no answer or kubectl absent ends in one plain line. Read-only.
 The commands read every release. helm 3 (its source at v3.17.0, cmd/helm/list.go): «By default, it lists only releases that are
@@ -619,12 +628,15 @@ said on the error stream.
 helm and kubectl run with a SHORT environment (PATH, HOME, KUBECONFIG, the proxy and locale names, XDG_* and HELM_*): a sign-in
 helper your cluster's config starts may need one more NAME — pass it with `--pass-env NAME`. The open (the record, the access
 rule, the proofs, the service, the target), close and the by-hand verbs are the commands' second part:
-- `deploy/fleet-release/open.mjs --id <target> --target-file <target.json> [--prove-on <release>] [--yes]` — with the service at
+- `deploy/fleet-release/open.mjs --id <target> --target-file <the file the stage wrote> [--prove-on <release>] [--ceiling <n>/<minutes>] [--end-days <n>] [--yes]` — with the service at
   zero: the record and the service's code, the access rule and its binding from ONE list (the releases staged and held for the
   target), the proofs P1–P7 AS THE SERVICE's account (your own rights must allow acting as it: a refusal of that is said and
   proves nothing), the service to 1, and the target LAST (one field of the cluster presets). A failed proof takes the rule and
   its binding back by exact name and sets nothing. The target file is read by the pod's own reader first. The real server's
   way with these impersonated dry runs is your acceptance step, once, with a real token.
+  `--ceiling 5/5` lets at most 5 releases go in 5 minutes (a press over it is told «held» and asks again); `--end-days 7`: past
+  the target's deadline + 7 days the service releases nothing and logs «past the end: close me» (the right itself ends only at
+  close). Neither given: no ceiling and no end — the plan says so.
 - `deploy/fleet-release/close.mjs [--clear] [--yes]` — the service to zero, the rule and its binding deleted by exact name,
   with `--clear` the target removed.
 - `deploy/fleet-release/hand.mjs` — the by-hand verbs, each printing its plan first: `--pause` / `--resume --id <target>`,

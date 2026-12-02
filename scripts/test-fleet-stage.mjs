@@ -55,10 +55,10 @@ function world(releases, { mutate = null, extra = {} } = {}) {
 // the world's OWN temp folder (the cure's scenes: without it the command looked in the machine's real one and named this suite's
 // own scratch root — the same prefix — as a leftover of an earlier run)
 const envOf = (W, extra = {}) => ({ PATH: `${path.join(W.fake, 'bin')}:${path.dirname(process.execPath)}`, HOME: W.home, XDG_RUNTIME_DIR: W.run, TMPDIR: W.tmp, KUBECONFIG: path.join(W.home, 'made-up-kubeconfig'), LANG: 'C.UTF-8', ...extra });
-/** a command as the owner types it */
+/** a command as the owner types it, in the world's own folder (r7760 (1c): the stage writes its target file there by default) */
 function cmd(W, script, args, { extra = {}, timeoutMs = 120000 } = {}) {
   const prog = script.endsWith('.sh') ? '/bin/bash' : process.execPath, t0 = Date.now();
-  const r = spawnSync(prog, [path.join(W.tree, 'deploy/fleet-release', script), ...args], { env: envOf(W, extra), encoding: 'utf8', timeout: timeoutMs });
+  const r = spawnSync(prog, [path.join(W.tree, 'deploy/fleet-release', script), ...args], { cwd: W.w, env: envOf(W, extra), encoding: 'utf8', timeout: timeoutMs });
   return { code: r.status, out: String(r.stdout || '') + String(r.stderr || ''), ms: Date.now() - t0 };
 }
 const acts = (W) => { try { return fs.readFileSync(path.join(W.fake, 'acts.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
@@ -70,13 +70,18 @@ const leftIn = (W) => fs.readdirSync(W.run).filter((x) => x.startsWith('vs-fleet
 /** every seed the stand-in was handed by a values file (r7393 (6): the «in no output» check over ANY text, a refusal's too) */
 const seenKeys = (W) => { try { return [...new Set(fs.readFileSync(path.join(W.fake, 'seen-keys.txt'), 'utf8').split('\n').filter(Boolean))]; } catch { return []; } };
 const scene = (title, r) => console.log(`\n----- SCENE: ${title} (exit ${r.code}) -----\n${r.out.trimEnd()}\n----- END OF SCENE -----\n`);
-const STAGE = ['--id', '2026-12-a', '--chart', './made-up-chart.tgz', '--prove', 'u-ada'];
+// r7760 (1c): a stage takes the target's words — the days, the minutes, a reason file (made up) — and writes the target the open takes
+const REASON = path.join(S, 'reason.json');
+fs.writeFileSync(REASON, JSON.stringify({ en: 'A made-up reason for a made-up update.', zh: '虚构更新的虚构原因。', ja: '架空の更新の架空の理由。' }));
+const MODEL = (await import(pathToFileURL(path.join(ROOT, 'src/pod-update-model.js')).href)).default;   // the pod's OWN reader of a target
+const STAGE = ['--id', '2026-12-a', '--chart', './made-up-chart.tgz', '--prove', 'u-ada', '--deadline-days', '7', '--minutes', '4', '--reason-file', REASON];
 const ADOPT = ['--adopt', '--chart', './made-up-chart.tgz', '--url', ORIGIN];
 
 console.log('§1 the stage: the plan first, the second word, the proving release first, a re-run, the laws');
 const A = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') });
 {
-  const r = cmd(A, 'stage.mjs', STAGE);
+  const TF = path.join(A.w, 'target-2026-12-a.json');
+  const r = cmd(A, 'stage.mjs', STAGE), tfAfterPlan = fs.existsSync(TF);
   scene('the printed plan, nothing written (no --yes)', r);
   ok(r.code === 0 && /NOTHING WRITTEN: add --yes/.test(r.out) && /WRITE stage u-ada/.test(r.out) && /WRITE release u-ada/.test(r.out) && /WHAT STANDS NOW:/.test(r.out) && writes(acts(A)).length === 0, 'without the second word the plan is printed and NOTHING is written (only reads and server dry runs)', r.out);
   ok(!/a private folder of an earlier run/.test(r.out) && /the service absent/.test(r.out), 'the follow: a world with its own temp folder names no leftover that is not one; the release service the cluster answered «not found» is ABSENT in the closing block, never «not read»', r.out.split('\n').filter((l) => /private folder|the service/.test(l)));
@@ -88,6 +93,25 @@ const A = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') });
   ok(holdLaw(acts(A)) && cleanLaw(acts(A)) && acts(A).filter((a) => a.argv[0] === 'upgrade').every((a) => a.argv.includes('--reuse-values')), 'every upgrade carries the hold and --reuse-values; never --atomic, --force, --install, --wait; never rollout status or restart');
   const b2 = acts(A).length, again = cmd(A, 'stage.mjs', [...STAGE, '--yes']);
   ok(again.code === 0 && writes(acts(A).slice(b2)).length === 0 && /skip u-ada \(already released on this id: never held again\)/.test(again.out) && /skip u-bo \(already staged for this id\)/.test(again.out), 'a re-run writes NOTHING: the released proving release is never held again, the staged one is skipped', again.out);
+  // r7760 (1c): THE TARGET the open takes is WRITTEN by the stage once its staging is done, printed in the plan first — never by hand
+  const tf = fs.existsSync(TF) ? fs.readFileSync(TF, 'utf8') : '', tv = (() => { try { return MODEL.parseTarget(JSON.parse(tf)); } catch { return null; } })();
+  const days = tv ? (Date.parse(tv.deadline) - Date.now()) / 86400000 : 0;
+  ok(!tfAfterPlan && /THE TARGET the open takes — read it: \S*target-2026-12-a\.json \(WRITTEN once the staging is done\)/.test(r.out) && /^ {6}"minutes": 4,?$/m.test(r.out) && /^ {6}"deadline": "/m.test(r.out), 'r7760 (1c): the plan PRINTS the target for the owner to read and writes no file without the second word', r.out.split('\n').filter((l) => /TARGET|^ {4}/.test(l)));
+  ok(tv && tv.id === '2026-12-a' && tv.minutes === 4 && tv.paused === false && /made-up reason/.test(tv.reason.en) && tv.reason.zh === '虚构更新的虚构原因。' && days > 6.99 && days <= 7 && s.out.includes(`The target written: ${TF} — the open is the next command: open.mjs --id 2026-12-a --target-file ${TF}`), 'r7760 (1c): with --yes the staging done WRITES the target file — the pod\'s own reader takes it (the id, 7 days on, the minutes, the reason in its languages, not paused) — and names the open\'s command', { tf, tail: s.out.split('\n').slice(-3) });
+  ok(/KEPT as it stands: a re-run, its deadline stays/.test(again.out) && /The target kept as it stood/.test(again.out) && fs.readFileSync(TF, 'utf8') === tf, 'r7760 (1c): a re-run with the same words KEEPS the file byte for byte (its deadline stays the first run\'s)', again.out.split('\n').filter((l) => /TARGET|target/.test(l)));
+  const TW = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }), twf = path.join(TW.w, 'target-2026-12-a.json'), other = JSON.stringify({ id: '2026-12-a', reason: { en: 'older words' }, deadline: '2026-12-31T00:00:00Z', paused: false, minutes: 5 });
+  fs.writeFileSync(twf, other);
+  const tw = cmd(TW, 'stage.mjs', [...STAGE, '--yes']);
+  scene('a target file that stands with other words', tw);
+  ok(tw.code === 2 && /^the target: the target file \S+target-2026-12-a\.json: it stands with other words for this target .* \(it is never overwritten\)$/m.test(tw.out) && /NOTHING READ, NOTHING WRITTEN/.test(tw.out) && acts(TW).length === 0 && fs.readFileSync(twf, 'utf8') === other, 'r7760 (1c): a target file that stands with OTHER words is refused BEFORE anything is read — never overwritten', tw.out);
+  const TWM = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }, { mutate: ['deploy/fleet-release/stage.mjs', '  if (!fs.existsSync(file)) return { text: b.text, file, kept: false };', '  if (true) return { text: b.text, file, kept: false };'] });
+  fs.writeFileSync(path.join(TWM.w, 'target-2026-12-a.json'), other);
+  const twm = cmd(TWM, 'stage.mjs', [...STAGE, '--yes']);
+  ok(twm.code !== 2 && writes(acts(TWM)).length > 0, 'RED: a stage that does not look at a standing file stages the fleet and only then meets the old words (the law above bites)', twm.out.split('\n').slice(-4));
+  const BADR = path.join(TW.w, 'reason-jp.json'); fs.writeFileSync(BADR, JSON.stringify({ en: 'x', jp: 'y' }));
+  const jp = cmd(TW, 'stage.mjs', ['--id', '2026-12-a', '--chart', './made-up-chart.tgz', '--prove', 'u-ada', '--deadline-days', '7', '--reason-file', BADR, '--target-out', path.join(TW.w, 'jp.json'), '--yes']);
+  const nr = cmd(TW, 'stage.mjs', ['--id', '2026-12-a', '--chart', './made-up-chart.tgz', '--prove', 'u-ada', '--yes']);
+  ok(jp.code === 2 && /the reason file names jp: not a language of the page \(en, zh, ja\)/.test(jp.out) && !fs.existsSync(path.join(TW.w, 'jp.json')) && nr.code === 2 && /--deadline-days and --reason-file: the stage writes the target the open takes \(nobody writes it by hand\)/.test(nr.out) && acts(TW).length === 0, 'r7760 (1c): a reason file in a language the page does not have, or a stage without the target\'s words: refused by name, nothing read, no file', { jp: jp.out.split('\n')[0], nr: nr.out.split('\n')[0] });
   const M = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }, { mutate: ['src/fleet-stage-plan.js', "'--set', 'rollout.hold=true', '--set', `podUpdate.generation=${id}`", "'--set', `podUpdate.generation=${id}`"] });
   cmd(M, 'stage.mjs', [...STAGE, '--yes']);
   ok(writes(acts(M)).length > 0 && !holdLaw(acts(M)), 'RED: a copy whose stage drops the hold stages unheld — the hold law over the fakes\' log bites');
@@ -242,6 +266,26 @@ console.log('§6 the status lines and the rights read');
   ok(nk.code === 1 && nk.out.trimEnd() === 'kubectl is not on PATH: the rights could not be read (nothing was asked)', 'S6: kubectl absent ends in ONE plain line', { code: nk.code, lines: nk.out.trimEnd().split('\n') });
   const FB = world({ 'u-ada': REL('ada') }, { extra: { forbid: ['validatingadmissionpolicy'] } }), fb = cmd(FB, 'status.mjs', ['--id', '2026-12-a']);
   ok(/THE FENCE: its policy not read · its binding absent/.test(fb.out), 'a get the cluster REFUSES reads «not read» in the status — never «absent»', fb.out);
+  // r7760 (1a): an old pod stuck terminating on a lost node: its stop asked 7 min ago, its containers' last word «ready»
+  const gone = REL('ada'); gone.deployment.spec.paused = false; gone.deployment.status.updatedReplicas = 0;
+  const OLDPOD = { metadata: { name: 'vibespace-ada-old', creationTimestamp: new Date(Date.now() - 86400000).toISOString(), deletionTimestamp: new Date(Date.now() - 7 * 60000).toISOString() }, status: { containerStatuses: [{ ready: true, state: { running: {} } }] } };
+  const SS = world({ 'u-ada': gone }, { extra: { pods: { ada: [OLDPOD] } } }), ss = cmd(SS, 'status.mjs', ['--id', '2026-12-a']);
+  scene('the status: an old pod still stopping', ss);
+  ok(ss.code === 0 && /^ {2}u-ada: still stopping \(7 min since its stop was asked: no new pod starts while it stands — a force delete is your own decision\)$/m.test(ss.out) && acts(SS).some((a) => a.prog === 'kubectl' && a.argv.slice(0, 2).join(' ') === 'get pods'), 'r7760 (1a): a release whose old pod still stands after its stop says «still stopping» with its minutes, from the pods the status already reads', ss.out);
+  const SSM = world({ 'u-ada': gone }, { extra: { pods: { ada: [OLDPOD] } }, mutate: ['src/fleet-manifest.js', '  if (stopping.length) return `still stopping (', '  if (false) return `still stopping ('] }), ssm = cmd(SSM, 'status.mjs', ['--id', '2026-12-a']);
+  ok(/^ {2}u-ada: releasing$/m.test(ssm.out), 'RED: without the word the stuck pod reads «releasing» for ever (the law above bites)', ssm.out.split('\n').filter((l) => /u-ada/.test(l)));
+  // r7760 (1b): the service's log, read once and bounded, judged against its own closed words
+  const LOGW = (extra) => world({ 'u-ada': REL('ada') }, { extra: { standing: { policy: true, policyBinding: true, service: { replicas: 1 }, configmaps: {}, roles: {}, bindings: {}, secrets: {} }, ...extra } });
+  const LG = LOGW({ serviceLog: ['2026-12-02T10:00:00.000Z started', '2026-12-02T10:01:00.000Z released ada 2026-12-a', 'a pod said: hello from a made-up pod', '2026-12-02T10:02:00.000Z refused a minute 3'] }), lg = cmd(LG, 'status.mjs', ['--id', '2026-12-a']);
+  scene('the status: the service\'s log in its own words', lg);
+  const la = acts(LG).find((a) => a.argv[0] === 'logs');
+  ok(lg.code === 0 && /^THE SERVICE's LOG \(its last 200 lines read, at most 65536 bytes\): started 1 · released 1 · refused a minute 3$/m.test(lg.out) && /^ {4}2026-12-02T10:01:00\.000Z released ada 2026-12-a$/m.test(lg.out) && /^ {2}1 line\(s\) in other words — not the service's own, not shown$/m.test(lg.out) && !/hello/.test(lg.out) && la && la.argv.join(' ') === 'logs deployment/releaser -n rollout-system -c releaser --tail=200 --limit-bytes=65536', 'r7760 (1b): the service\'s log read ONCE with its bounds, its closed lines printed with their counts; a line in other words counted, never printed', lg.out);
+  const big = LOGW({ serviceLog: Array.from({ length: 300 }, (_, i) => `2026-12-02T1${Math.floor(i / 60)}:${String(i % 60).padStart(2, '0')}:00.000Z held ada 2026-12-a`) }), bg = cmd(big, 'status.mjs', ['--id', '2026-12-a']);
+  ok(/: held 200$/m.test(bg.out) && bg.out.split('\n').filter((l) => /^ {4}2026-12-02T\S+ held ada 2026-12-a$/.test(l)).length === 20, 'the read is bounded by the tool (the last 200 lines) and the screen shows the last 20', bg.out.split('\n').filter((l) => /LOG/.test(l)));
+  const z = LOGW({ standing: { policy: true, policyBinding: true, service: { replicas: 0 }, configmaps: {}, roles: {}, bindings: {}, secrets: {} } }), zr = cmd(z, 'status.mjs', ['--id', '2026-12-a']);
+  ok(/^THE SERVICE's LOG: the service is at 0 — no running pod, no log to read$/m.test(zr.out) && !acts(z).some((a) => a.argv[0] === 'logs') && /^THE SERVICE's LOG: the service is absent — no log$/m.test(s.out), 'at 0 or absent the status says so and asks no log', zr.out.split('\n').filter((l) => /LOG/.test(l)));
+  const LGM = world({ 'u-ada': REL('ada') }, { extra: { standing: { policy: true, policyBinding: true, service: { replicas: 1 }, configmaps: {}, roles: {}, bindings: {}, secrets: {} }, serviceLog: ['2026-12-02T10:00:00.000Z started', 'a pod said: hello from a made-up pod'] }, mutate: ['deploy/fleet-release/status.mjs', '    for (const l of v.lines) out(`    ${l}`);', "    for (const l of lg.stdout.split('\\n')) out(`    ${l}`);"] }), lgm = cmd(LGM, 'status.mjs', ['--id', '2026-12-a']);
+  ok(/hello from a made-up pod/.test(lgm.out), 'RED: a status that prints the log as it came hands a pod\'s text to the owner\'s screen (the law above bites)', lgm.out.split('\n').filter((l) => /LOG|^ {4}/.test(l)));
 }
 console.log('§7 the record and the live object part (主开发 r7262): outcomes from the LIVE object; a cut or a refused act named');
 {
@@ -335,6 +379,14 @@ console.log('§8 the open: the record, the access rule, the proofs as the servic
   ok(presetsOf(OW).podUpdate.aLaterField === 'a field a later unit adds', 'r7627 (6): the target written AS THE OWNER WROTE IT — a field a later unit adds is kept');
   ok(seedsOf(OW).every((k) => !(p.out + r.out + JSON.stringify(acts(OW))).includes(k)) && Object.keys(st.standing.configmaps['rollout-system/releaser-code']).sort().join() === 'fleet-release-plan.js,pod-release-wire.js,releaser.mjs', 'the seed in no argument and no output (the record carries public halves only); the service\'s code is its three files');
   OW.done = true;
+  ok(/^ {2}the ceiling: NONE — every press goes at once/m.test(p.out) && /^ {2}the end: NONE — the service acts until you close it/m.test(p.out) && rec.rate === undefined && rec.actUntil === undefined, 'no ceiling and no end given: both SAID in the plan, neither in the record');
+  const CE = openWorld({ 'u-ada': STAGED('ada') }), ce = cmd(CE, 'open.mjs', [...OPEN(CE), '--ceiling', '5/5', '--end-days', '7', '--yes']), crec = JSON.parse(stateOf(CE).standing.configmaps['rollout-system/release-record']['record.json']);
+  ok(ce.code === 0 && /^ {2}the ceiling: at most 5 release\(s\) in 5 minute\(s\)/m.test(ce.out) && /^ {2}the end: 2027-01-07T00:00:00Z \(the deadline \+ 7 day\(s\)\)/m.test(ce.out) && JSON.stringify(crec.rate) === '{"n":5,"minutes":5}' && crec.actUntil === Date.parse('2027-01-07T00:00:00Z'), 'the ceiling and the end (the owner\'s decisions 3 and 6): printed in the plan and written into the record the service reads', ce.out.split('\n').filter((l) => /ceiling|the end/.test(l)));
+  const cb = cmd(CE, 'open.mjs', [...OPEN(CE), '--ceiling', '5', '--yes']);
+  ok(cb.code === 1 && /REFUSED --ceiling: <releases>\/<minutes>/.test(cb.out) && /NOTHING WRITTEN/.test(cb.out), 'a ceiling of no form is refused in the plan: nothing written', cb.out.split('\n').filter((l) => /REFUSED|NOTHING/.test(l)));
+  // r7760 (1c): THE OPEN TAKES THE FILE THE STAGE WROTE (§1's), as written — nobody wrote it by hand
+  const OS = openWorld({ 'u-ada': STAGED('ada'), 'u-bo': STAGED('bo') }), stf = path.join(A.w, 'target-2026-12-a.json'), os = cmd(OS, 'open.mjs', ['--id', T_ID, '--target-file', stf, '--yes']);
+  ok(os.code === 0 && /OPEN for 2026-12-a/.test(os.out) && JSON.stringify(presetsOf(OS).podUpdate) === JSON.stringify(JSON.parse(fs.readFileSync(stf, 'utf8'))), 'r7760 (1c): the open takes the target file the STAGE wrote and sets it as written', os.out.split('\n').slice(-2));
   // a FAILED PROOF: the fence skips (P2 admitted) — the rule and its binding taken back by exact name, the service at 0, no target
   const FP = openWorld({ 'u-ada': STAGED('ada'), 'u-bo': STAGED('bo') }, { policyOff: true });
   const f = cmd(FP, 'open.mjs', [...OPEN(FP), '--yes']);
