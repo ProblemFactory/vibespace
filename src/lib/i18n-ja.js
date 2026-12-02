@@ -17302,6 +17302,8 @@ export default {
   "that tab is not the agent’s": "そのタブはエージェントのものではありません",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
   "its browser is not running on this machine": "そのブラウザーはこのマシンで動いていません",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
   "the browser did not answer": "ブラウザーが応答しませんでした",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "a row this version cannot read": "このバージョンでは読めない行",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7996): a row this version cannot read
+  "VibeSpace cannot read this row of the list — it may let someone use the profile; choose Change… to set the list again": "VibeSpace はこの一覧の行を読めません。この行で誰かがプロファイルを使える可能性があります。「変更…」で一覧を設定し直してください",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7996): a row this version cannot read
   "all its conversations": "そのすべての会話",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7853): a linked chip's reach words
   "a linked VibeSpace": "リンクされた VibeSpace",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7853): a linked grant drawn on its row; the tray's kept linked row
   "A linked VibeSpace: its agents drive this browser on this machine and can open what this machine can reach": "リンクされた VibeSpace：そのエージェントはこのマシン上でこのブラウザを操作し、このマシンから到達できるアドレスを開けます",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7853): a linked grant drawn on its row; the tray's kept linked row

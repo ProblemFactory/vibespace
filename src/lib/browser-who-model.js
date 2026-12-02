@@ -83,7 +83,10 @@ export function whoChips(use, { t = (s) => s, nameOfConversation = () => '', tas
     return { key: chipKeyOf(w), kind: 'task', cls: 'is-group', glyph: 'users', name: title || String(w.id), live: false, dead: archived, archived, amber: archived, only: w.only === true,
       tooltip: archived ? t('Task Group — archived: its conversations can’t use this now') : w.only === true ? t('Task Group — only the conversations in this group itself, now or later (its child groups are not included)') : t('Task Group — every conversation in it and in its child groups, now or later') };
   });
-  const chips = [...pickerChips, ...linkedOf(u.who)];   // 主开发 r7853: a linked grant is a chip of its own, counted
+  // 主开发 r7996 (4): a row of a kind this version does not read (THE ONE MAP's section «none») is a chip of its own, amber — counted, so
+  // the list never reads «Nobody can use it now» beside a deleted group while that row may let someone use the profile
+  const unreadOf = (list) => listOf(list).filter((w) => whoRowAs(w, 'section') === 'none').map((w) => ({ key: whoRowAs(w, 'key'), kind: 'unknown', cls: 'is-group', glyph: 'users', name: t('a row this version cannot read'), live: false, dead: false, amber: true, tooltip: t('VibeSpace cannot read this row of the list — it may let someone use the profile; choose Change… to set the list again') }));
+  const chips = [...pickerChips, ...linkedOf(u.who), ...unreadOf(u.who)];   // 主开发 r7853: a linked grant is a chip of its own, counted
   // NOBODY, said by name (never "everyone"): every row is a Task Group that can no longer admit anyone. A stopped
   // conversation is NOT attrition — it resumes under the same key.
   let nobody = '';
@@ -103,7 +106,8 @@ function linkedChip(w, { t = (s) => s, linkNameOf = () => null } = {}) {
   let n = null;
   try { n = linkNameOf(w.peer); } catch { n = null; }
   const name = typeof n === 'string' && n ? n : t('a linked VibeSpace');
-  return { key: whoRowAs(w, 'key'), kind: 'peer', cls: 'is-linked', glyph: 'link', name, reach: t('all its conversations'), live: false, dead: false, amber: false,
+  // line 2 (主开发 r7996): a linked chip has a line of its own in the cell, so «All agents» and the picker's chips keep their words beside it
+  return { key: whoRowAs(w, 'key'), kind: 'peer', cls: 'is-linked', glyph: 'link', name, reach: t('all its conversations'), line: 2, live: false, dead: false, amber: false,
     tooltip: t('A linked VibeSpace: its agents drive this browser on this machine and can open what this machine can reach') };
 }
 

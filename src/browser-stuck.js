@@ -787,6 +787,18 @@ function pageAnswerVerdict(ask) {
  *  a same-site one waits as before), while `screenshot` timed out at 30 s, `back` took 15.6 s and `reload` 14.7 s. */
 const PAGE_BUSY_PASS_VERBS = Object.freeze(['stop', 'site-reset', 'tab', 'close', 'dialog', 'open', 'goto', 'navigate', 'nav']);
 function busyPasses(verb) { return PAGE_BUSY_PASS_VERBS.includes(str(verb)); }
+/** 主开发 r7996: THE ONE RULE OF WHAT RUNS WHILE A FACT STANDS — the person's command line (data/bin/vibespace-browser) and the linked
+ *  door (src/server/browser-peer-door.js) both ask it: a page dialog open lets its ways out through (answer it, leave the tab, close);
+ *  a navigation loop its ways out (loopPasses) and, on a readable loop, the reading verbs (loopReads); a page that answers nothing, or
+ *  Chrome's own dialog window, the busy page's ways out (busyPasses) */
+const DIALOG_PASS_VERBS = Object.freeze(['dialog', 'tab', 'close', 'answer', 'surfaces']);
+function dialogPasses(verb) { return DIALOG_PASS_VERBS.includes(str(verb)); }
+function standingPasses(fact, verb, { readable = false } = {}) {
+  if (fact === 'dialog_open') return dialogPasses(verb);
+  if (fact === 'page_loop') return loopPasses(verb) || (!!readable && loopReads(verb));
+  if (fact === 'page_busy' || fact === 'native_dialog') return busyPasses(verb);
+  return false;
+}
 const tabRow = (x) => ({ targetId: str(x && x.targetId).slice(0, 64), url: pageText(x && x.url, URL_MAX), title: pageText(x && x.title, 120) });
 /**
  * THE PAGE-BUSY VERDICT (PURE): the watch's bounded ask of the tab(s) a verb acts on → `null` (the verb runs) or
@@ -1187,7 +1199,7 @@ module.exports = {
   // lane browser-unresponsive: the WHOLE browser that does not answer (one verdict, every surface reads it)
   UNRESPONSIVE_AFTER_MS, UNRESPONSIVE_MIN_ASKS, ANSWER_ASK_MS, browserAnswerVerdict, unresponsiveFact, utcClock, minutesSince, restartAdmission,
   PAGE_ANSWER_MS, pageAnswerVerdict, answeringText, restartWhyText, // lane browser-daemon-survives-update: a restart judges the page's answers, never the helper's
-  PAGE_BUSY_PASS_VERBS, busyPasses, pageBusyVerdict, pageBusyText, busyCloseText, closePendingText, // lane browser-shared-profile-freeze: a silent page is answered by name before the driver gets the verb
+  PAGE_BUSY_PASS_VERBS, busyPasses, DIALOG_PASS_VERBS, dialogPasses, standingPasses /* 主开发 r7996: the one rule */, pageBusyVerdict, pageBusyText, busyCloseText, closePendingText, // lane browser-shared-profile-freeze: a silent page is answered by name before the driver gets the verb
   restartedCardText, unresponsiveLine, answeredAgainLine, unresponsiveNotice, unresponsiveWords,
   // lane browser-ui-prompts: the browser's own prompts (a file chooser, an HTTP sign-in) — one record, one sentence, one bar
   PROMPT_TYPES, PROMPT_ASK_MS, AUTH_HOLD_MAX_MS, promptFromCdp, promptText, promptBlock, promptAnsweredNote, promptWords, personPromptLines /* B-b56d */, nativeSheetText /* lane browser-x-in-window */,

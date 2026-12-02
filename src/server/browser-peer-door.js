@@ -11,21 +11,39 @@
 const B = require('../browser-profiles.js');
 const PV = require('../browser-peer-verbs.js');
 const PK = require('../browser-passkey.js');   // 主开发 r7813: a passkey judged by its standing states
+const ST = require('../browser-stuck.js');   // 主开发 r7996: THE ONE RULE of what runs while a fact stands (the person's command line asks it too)
 
-/** 主开发 r7853 (1): the standing fact a linked command waits out — its name — or null: the same facts the person's own command line
- *  refuses on, from the same dialog answer: the vault's fill fence on this holder's tab (`checkActiveTabFence`: a fenced tab of this
- *  holder's browser that the verb may not act on; the door cannot tell which tab is current, so it refuses whenever one stands), a
- *  page dialog open, a navigation loop, a page that answers nothing, Chrome's own dialog window */
-function standingFence(a) {
+/** 主开发 r7853 (1) / r7996: the standing fact a linked command waits out — its name — or null. The facts the person's own command line
+ *  refuses on, from the same dialog answer, JUDGED WITH THE VERB by the same pass rules (src/browser-stuck.js standingPasses — the one
+ *  rule the command line asks too): a page dialog open on this holder's OWN tab (its ways out pass; `dialog accept|dismiss` is answered
+ *  through the watch in run()), a navigation loop (open, back, reload… pass; on a readable loop the reading verbs too), a page that
+ *  answers nothing, Chrome's own dialog window (the busy page's ways out pass). The vault's fill fence is the person's road's own verdict
+ *  (fillFenced, below) */
+function standingFence(a, verb = '') {
   const d = (a && a.dialog) || {};
-  if (a && a.checkActiveTabFence) return 'fill_fence';
-  if (d.open) return 'dialog_open';
-  if (d.loop && typeof d.loop === 'object') return 'page_loop';
-  if (d.pageBusy && typeof d.pageBusy === 'object') return 'page_busy';
-  if (d.native && typeof d.native === 'object') return 'native_dialog';
+  if (d.open && !ST.standingPasses('dialog_open', verb)) return 'dialog_open';
+  if (d.loop && typeof d.loop === 'object' && !ST.standingPasses('page_loop', verb, { readable: !!d.loop.readable })) return 'page_loop';
+  if (d.pageBusy && typeof d.pageBusy === 'object' && !ST.standingPasses('page_busy', verb)) return 'page_busy';
+  if (d.native && typeof d.native === 'object' && !ST.standingPasses('native_dialog', verb)) return 'native_dialog';
   return null;
 }
 const FENCES = Object.freeze(['fill_fence', 'dialog_open', 'page_loop', 'page_busy', 'native_dialog']);
+/** 主开发 r7996 (1): THE VAULT's FILL FENCE BY THE PERSON's ROAD's OWN VERDICT (src/routes/browser.js liveFillRefusal): the re-check after a
+ *  lift, then the live fill's verdict with the verb, its arguments and the fill's frame — reading verbs refused while a fill stands, acting
+ *  verbs as the person's road has them (a wait for a text refused, a click inside a fill's frame refused). → true when it refuses */
+async function fillFenced(t, dw, verb, argv) {
+  if (!t || !t.ok || !dw) return false;
+  if (typeof dw.recheckPostLiftFor === 'function') {
+    let rc = null; try { rc = await dw.recheckPostLiftFor(t, { verb, argv, batchVerbs: null, targetId: null }); } catch { rc = { ok: false, checkFailed: true }; }
+    if (rc && rc.checkFailed) return true;
+  }
+  if (typeof dw.liveFillVerdictFor !== 'function') return false;
+  let lv = null; try { lv = dw.liveFillVerdictFor(t, { verb, argv, batchVerbs: null, targetId: null }); } catch { lv = { ok: false }; }
+  return !!lv && !lv.ok;
+}
+/** 主开发 r7996 (2): the verbs of the linked table that only READ — a dialog answer that could not be read refuses every other */
+const READING_VERBS = Object.freeze(['snapshot', 'read', 'get', 'is', 'wait']);
+const readsOnly = (argv) => READING_VERBS.includes(String((argv && argv[0]) || '')) || (!!argv && argv[0] === 'tab' && argv[1] === 'list');
 
 const OUT_MAX = 256 * 1024;      // the answer's output bound (said when cut: `cut`, `total`)
 const COMMAND_MS = 60 * 1000;    // 主开发 r6995 (6): a command's deadline
@@ -114,11 +132,28 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       // store refused it: it ended) — and the linked verb table refuses `passkey` by name, so a linked asker never presses a ceremony
       const pkStands = !!(d.passkey && [PK.PASSKEY_OPEN_CODE, PK.PASSKEY_ASK_CODE].includes(d.passkey.state));
       if (pkStands || d.prompt) return no('peer_needs_owner', { why: pkStands ? 'passkey' : 'prompt' });
-      // 主开发 r7853 (1): THE FENCES THE PERSON's OWN COMMAND LINE HONOURS (data/bin/vibespace-browser), read from the SAME answer — each
-      // refused by name (`why`), nothing run. The command line lets a few verbs pass some of them (answer the dialog, leave the tab);
-      // a linked asker answers no dialog of the person's and leaves no tab of the person's, so none pass here
-      const fence = standingFence(dlg);
+      // 主开发 r7996 (2): «NOT READ» IS NOT «NONE» FOR A LINKED ASKER — a dialog answer with no frame (no watch, no target, a read that
+      // threw) runs no verb that acts; the reading verbs still run (the person's own agent keeps its rule: its own command line)
+      if ((!dlg || !dlg.dialog) && !readsOnly(argv)) return no('peer_needs_owner', { why: 'not_read' });
+      // 主开发 r7853 (1) / r7996: THE FENCES THE PERSON's OWN COMMAND LINE HONOURS, read from the SAME answer and judged WITH THE VERB
+      // by the same pass rules — each refused by name (`why`), nothing run; its ways out run as they run there
+      const fence = standingFence(dlg, argv[0]);
       if (fence) return no('peer_needs_owner', { why: fence });
+      const ft = r.dialogTargetFor(k, f, profileId), fw = D();
+      if (await fillFenced(ft, fw, verb, argv)) return no('peer_needs_owner', { why: 'fill_fence' });
+      // 主开发 r7996: a page dialog STANDING on this holder's own tab, and its `dialog accept|dismiss` — answered THROUGH THE WATCH, as the
+      // person's command line does (the driver's own verb would queue behind the navigation the dialog holds); the answer names what was
+      // answered, never the page's own words
+      if (argv[0] === 'dialog' && dlg && dlg.dialog && dlg.dialog.open && ft && ft.ok && fw && typeof fw.answer === 'function') {
+        const accept = argv[1] === 'accept';
+        let ans = null; try { ans = await fw.answer(ft, { accept, text: accept && typeof argv[2] === 'string' ? argv[2].slice(0, 2000) : null, by: 'agent' }); } catch { ans = null; }
+        try { k.auditPeer({ browserKey: bk, profileId, verb, ok: !!(ans && ans.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }
+        try { if (typeof engine.noteCommand === 'function') engine.noteCommand(bk, { verb, at, ok: !!(ans && ans.ok) }); } catch { /* its row's last commands */ }
+        if (!ans || !ans.ok) return no('peer_needs_owner', { why: 'dialog_unanswered' });
+        if (!stands()) return ended();
+        const out = JSON.stringify({ success: true, data: { answered: accept ? 'accepted' : 'dismissed', type: (ans.dialog && ans.dialog.type) || null }, error: null });
+        return B.agentAnswerView({ ok: true, v: 1, exit: 0, out, lease: h.created ? 'new' : 'kept', at }, { me: bk, foreign: r.foreignOf(f) });
+      }
       const x = await k.execForLease(profileId, bk, argv, { timeout: COMMAND_MS });
       // 主开发 r7319 (should): the audit line of a linked command goes through THE STORE WRITER, off the loop (a stranger's door drives it)
       try { k.auditPeer({ browserKey: bk, profileId, verb, ok: !!(x && x.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }
@@ -153,4 +188,4 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   return { rate, profiles, run, cutAt, _busy: busy };
 }
 
-module.exports = { create, OUT_MAX, COMMAND_MS, ASKS_PER_MINUTE, BRACKET, standingFence, FENCES };
+module.exports = { create, OUT_MAX, COMMAND_MS, ASKS_PER_MINUTE, BRACKET, standingFence, FENCES, READING_VERBS };

@@ -8929,6 +8929,9 @@ label.chan-cap-row { cursor: default; }
 .bprof-who-chip.is-amber { color: var(--warn-text); border-color: color-mix(in srgb, var(--warn-text) 45%, var(--border)); background: transparent; }
 .bprof-who-more { flex: 0 0 auto; white-space: nowrap; color: var(--text-secondary); cursor: default; }
 .mounts-btn.bprof-who-change { white-space: nowrap; flex: 0 0 auto; }
+/* 主开发 r7996: a linked VibeSpace's chips on a line of their own in the «Who can use it» cell (B-98ea lane A) */
+.bprof-who-linked { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; min-width: 0; }
+.bprof-who-linked .bprof-who-chip { max-width: 100%; }
 .bprof-who-nobody { gap: 4px; color: var(--warn-text); }
 .bprof-who-nobody > span:not(.chan-ic) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the dialog (src/lib/browser-who-dialog.js): two answers, the principal picker under "Only these", the "will lose it" line */

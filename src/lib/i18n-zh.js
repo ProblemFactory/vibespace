@@ -17303,6 +17303,8 @@ export default {
   "that tab is not the agent’s": "那个标签页不是智能体的",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
   "its browser is not running on this machine": "它的浏览器不在这台机器上运行",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
   "the browser did not answer": "浏览器没有应答",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "a row this version cannot read": "一行此版本读不懂的条目",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7996): a row this version cannot read
+  "VibeSpace cannot read this row of the list — it may let someone use the profile; choose Change… to set the list again": "VibeSpace 读不懂名单里的这一行——它可能让某人能使用这个配置；请选「更改…」重新设定名单",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7996): a row this version cannot read
   "all its conversations": "它的所有对话",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7853): a linked chip's reach words
   "a linked VibeSpace": "一个关联的 VibeSpace",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7853): a linked grant drawn on its row; the tray's kept linked row
   "A linked VibeSpace: its agents drive this browser on this machine and can open what this machine can reach": "关联的 VibeSpace：它的 agent 在这台机器上操控这个浏览器，可以打开这台机器能访问的地址",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7853): a linked grant drawn on its row; the tray's kept linked row

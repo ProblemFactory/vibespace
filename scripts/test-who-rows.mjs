@@ -277,14 +277,22 @@ console.log('⑥ whoever may use a profile is drawn on its row: a linked grant i
     `a deleted Task Group AND a linked VibeSpace: NO «nobody» — the linked grant is a chip of its own, «${r.la[0] && r.la[0].name}» with its reach words «${r.la[0] && r.la[0].reach}», named by its tooltip`, r.a);
   ok(verdictOf(r.lb.length === 1 && r.lb[0].name === 'a linked VibeSpace' && r.b.chips.length === 1 && r.b.linked === 1), `a profile granted ONLY to a linked VibeSpace draws its chip (the links' list not read: «${r.lb[0] && r.lb[0].name}»)`, r.b);
   ok(verdictOf(r.c.mode === 'all' && r.c.kept === 0 && r.lc.length === 1 && r.c.allText === 'All agents'), 'under «All agents» the linked grant stands BESIDE that chip (All admits no linked holder) — never counted as a row kept beside All', r.c);
+  ok(verdictOf(r.la[0].line === 2 && r.lc[0].line === 2 && r.a.chips.filter((x) => x.kind !== 'peer').every((x) => x.line !== 2)), '主开发 r7996: a linked chip is drawn on a line of its own in the cell (line 2), so «All agents» and the picker\'s chips keep their words beside it', r.a.chips);
   // RED: TODAY's FILTER (131ebf1e9: the picker's rows only — a linked grant drawn nowhere)
   const MM = mutantCopies('who-chips-red', REPO);
   const src = read('src/lib/browser-who-model.js');
-  let today = anchored(src, '  const chips = [...pickerChips, ...linkedOf(u.who)];', '  const chips = pickerChips;', 'today\'s chips');
+  let today = anchored(src, '  const chips = [...pickerChips, ...linkedOf(u.who), ...unreadOf(u.who)];', '  const chips = pickerChips;', 'today\'s chips');
   today = anchored(today, "chips: linkedOf(u.who), nobody: ''", "chips: [], nobody: ''", 'today\'s All');
   const TODAY = await import('file://' + MM.write('src/lib/browser-who-model.js', today, 'chips-today'));
   const rr = judge(TODAY);
   ok(verdictOf(rr.la.length === 0 && /^Nobody can use it now/.test(rr.a.nobody) && rr.b.chips.length === 0 && rr.lc.length === 0), `RED as it must be: TODAY's FILTER draws the linked grant nowhere — «${rr.a.nobody}»; a profile granted only to it, an empty cell`, rr);
+  // 主开发 r7996 (4): a row of a kind this version cannot read is a chip of its own, amber — never «nobody» beside a deleted group
+  const UNK = { kind: 'grant-bot', id: 'x' };
+  const ru = BWM.whoChips({ mode: 'only', who: [DEAD, UNK] }, { t, taskOf: () => null });
+  ok(verdictOf(ru.nobody === '' && ru.chips.some((x) => x.kind === 'unknown' && x.amber && /cannot read/.test(x.name))), 'a deleted Task Group and a row of a kind this version cannot read: NO «Nobody can use it now» — the row is an amber chip of its own', ru);
+  const UNREAD_NONE = await import('file://' + MM.write('src/lib/browser-who-model.js', anchored(src, '  const chips = [...pickerChips, ...linkedOf(u.who), ...unreadOf(u.who)];', '  const chips = [...pickerChips, ...linkedOf(u.who)];', 'an unread row drawn nowhere'), 'unread-none'));
+  const ruRed = UNREAD_NONE.whoChips({ mode: 'only', who: [DEAD, UNK] }, { t, taskOf: () => null });
+  ok(verdictOf(/^Nobody can use it now/.test(ruRed.nobody)), `RED as it must be (an unread row drawn nowhere): «${ruRed.nobody}» beside a row that may let someone use it`, ruRed);
 }
 
 console.log('⑦ the tray\'s press, a kept linked row whose link no longer stands: to the dialog (主开发 r7853 (5))');
@@ -293,6 +301,10 @@ console.log('⑦ the tray\'s press, a kept linked row whose link no longer stand
   const plain = AG.grantUseBody({ use: { mode: 'only', who: [{ kind: 'task', id: 'tg-team' }] }, base: 'b0' }, 'sess-zed');
   const refused = { error: 'the linked VibeSpace pl-0a1b2c3d is not linked now — nothing was written', code: 'bad_principal' };
   const UT = read('src/lib/user-todos-actions.js'), GMT = read('src/grant-model.js');
+  // 主开发 r7996 (3): told apart by ITS OWN REASON — another entry's bad row, or another link's, never sends the person to untick this one
+  const otherWhy = { error: '{"kind":"group","id":""} is not one of: everyone, a Task Group {kind:\'group\', id}, a conversation', code: 'bad_principal' };
+  const otherLink = { error: 'the linked VibeSpace pl-99990000 is not linked now — nothing was written', code: 'bad_principal' };
+  ok(verdictOf(!AG.keptLinkRefused(otherWhy, plan) && !AG.keptLinkRefused(otherLink, plan)), 'the tray\'s words come only for ITS OWN REASON: a bad row of another entry, or another link not linked now, beside the kept linked row — no words to untick it', { otherWhy, otherLink });
   ok(verdictOf(AG.keptLinkRefused(refused, plan) && !AG.keptLinkRefused(refused, plain) && !AG.keptLinkRefused({ code: 'list-changed' }, plan)
     && UT.includes('if (keptLinkRefused(r, plan))') && UT.includes('untick it, then press again') && GMT.includes("if (why) return no('bad_principal', why);") && GMT.includes('is not linked now — nothing was written')),
     'the tray\'s press refused because the list it wrote back keeps a linked VibeSpace whose link no longer stands (the store\'s `bad_principal`): the words send the person to the dialog to untick it — never for another refusal, never for a list with no linked row', { plan });

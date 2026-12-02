@@ -87,8 +87,12 @@ function grantUseBody(view, sessionId) {
  *  refusal: the page then sends the person to the dialog to untick it. */
 function keptLinkRefused(r, plan) {
   if (!r || r.code !== 'bad_principal') return false;
+  // 主开发 r7996 (3): told apart by ITS OWN REASON — the grant model's sentence names the link that is not linked now, and that link is a
+  // row the plan keeps (another entry's bad row never sends the person to untick a linked VibeSpace)
+  const m = /the linked VibeSpace (pl-[0-9a-f]{8}) is not linked now/.exec(String(r.error || ''));
+  if (!m) return false;
   const who = plan && plan.use && Array.isArray(plan.use.who) ? plan.use.who : [];
-  return who.some((w) => w && WR.whoRowAs(w, 'section') === 'linked');
+  return who.some((w) => w && WR.whoRowAs(w, 'section') === 'linked' && w.peer === m[1]);
 }
 
 /** THE ANSWER the agent reads (agent-facing, English — the reply road quotes the item above it): the grant that ran

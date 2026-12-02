@@ -766,7 +766,9 @@ export function whoCell(app, { onChange = null, linkNameOf = () => null } = {}) 
   note.appendChild(chromeIcon('alert', 11));
   const noteText = chromeEl('span', '');
   note.appendChild(noteText);
-  root.append(line, note);
+  // 主开发 r7996: the linked chips' own line (a tight row keeps «All agents» and every chip readable — both names, never one cut to nothing)
+  const linkedLine = chromeEl('div', 'bprof-l2 bprof-who-linked');
+  root.append(line, linkedLine, note);
   const nodes = new Map();   // chip key → node
   const setText = (n, v) => { if (n.textContent !== v) n.textContent = v; };
   function chipNode(c) {
@@ -791,7 +793,8 @@ export function whoCell(app, { onChange = null, linkNameOf = () => null } = {}) 
     rowNow = r;
     const h = nameHelpers(app);
     const m = whoChips(r && r.use, { t, nameOfConversation: h.nameOfConversation, taskOf: h.taskOf, linkNameOf });
-    const f = foldChips(m.chips, CHIPS_WIDE, { t }); // CHIPS_WIDE is the upper bound; the cell's WIDTH folds the rest (fit)
+    const firstLine = m.chips.filter((c) => c.line !== 2), second = m.chips.filter((c) => c.line === 2);   // 主开发 r7996: the model's line
+    const f = foldChips(firstLine, CHIPS_WIDE, { t }); // CHIPS_WIDE is the upper bound; the cell's WIDTH folds the rest (fit)
     allText.style.display = m.mode === 'all' ? '' : 'none';
     setText(allWords, m.mode === 'all' ? (m.allText || t('All agents')) : '');
     allText.title = allWords.textContent; // design 015: a narrow column ellipsizes the one value before Change… is cut
@@ -799,9 +802,13 @@ export function whoCell(app, { onChange = null, linkNameOf = () => null } = {}) 
     const kids = chips.childNodes;
     for (let i = 0; i < out.length; i++) if (kids[i] !== out[i]) chips.insertBefore(out[i], kids[i] || null);
     while (kids.length > out.length) chips.removeChild(kids[kids.length - 1]);
+    const out2 = second.map(chipNode), kids2 = linkedLine.childNodes;
+    for (let i = 0; i < out2.length; i++) if (kids2[i] !== out2[i]) linkedLine.insertBefore(out2[i], kids2[i] || null);
+    while (kids2.length > out2.length) linkedLine.removeChild(kids2[kids2.length - 1]);
+    linkedLine.style.display = out2.length ? '' : 'none';
     for (const k of [...nodes.keys()]) if (!m.chips.some((c) => c.key === k)) nodes.delete(k);
     chips.style.display = out.length ? '' : 'none';
-    countRest = m.chips.slice(f.shown.length);
+    countRest = firstLine.slice(f.shown.length);
     setText(noteText, m.nobody || '');
     note.style.display = m.nobody ? '' : 'none';
     // BROWSE YOURSELF (B-6ae8): the list names conversations and Task Groups — never the user, who may always browse it

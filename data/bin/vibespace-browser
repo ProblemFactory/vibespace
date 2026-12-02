@@ -324,6 +324,9 @@ const NAV_VERBS = new Set(['open', 'goto', 'navigate', 'nav']);
 const LOOP_PASS_FALLBACK = new Set(['stop', 'site-reset', 'tab', 'close', 'screenshot', 'dialog', 'open', 'goto', 'navigate', 'nav', 'back', 'forward', 'reload']);
 /** verify r4 #4: the READING verbs (src/browser-stuck.js LOOP_READ_VERBS, pinned equal) — they run on a loop whose pages load between hops. */
 const LOOP_READ_FALLBACK = new Set(['snapshot', 'get', 'is', 'console', 'errors']);
+/** 主开发 r7996: what runs while a page dialog stands, where the rules file beside this one predates the one rule (the same list as
+ *  src/browser-stuck.js DIALOG_PASS_VERBS — pinned equal by test-browser-peer-door): answer it, leave the tab, close */
+const DIALOG_PASS_FALLBACK = new Set(['dialog', 'tab', 'close', 'answer', 'surfaces']);
 const LOOP_SHOT_MS = 4000;
 /** A real 403/429 in a navigation's output yields a HINT that names its source — worded so it cannot be read as a detection (§7.6 rule 5). */
 function navHint(text) {
@@ -927,7 +930,7 @@ async function runPage(c) {
   const words0 = cls.argv.filter((x) => !x.startsWith('-'));
   const wantsJson = cls.argv.includes('--json');
   const dialogVerb = words0[0] === 'dialog';
-  const DIALOG_PASS = new Set(['dialog', 'tab', 'close', 'answer', 'surfaces']); // what may run while a dialog holds the page (answer it, leave the tab, close) — lane browser-surfaces: + a kernel prompt's own answer / list
+  const DIALOG_PASS = { has: (v) => (DS && typeof DS.dialogPasses === 'function' ? DS.dialogPasses(v) : DIALOG_PASS_FALLBACK.has(v)) }; // what may run while a dialog holds the page (answer it, leave the tab, close) — lane browser-surfaces: + a kernel prompt's own answer / list; 主开发 r7996: THE ONE RULE (src/browser-stuck.js dialogPasses), the linked door asks the same
   const head = [];   // the lines a page verb prints before its output — held until the verdict (a dialog's sentence goes FIRST)
   for (const n of (dlg && Array.isArray(dlg.notes) ? dlg.notes : [])) head.push(`note: ${n} [page_dialog]`);
   // verify r1 A7: the resolve-time verdict is said only when the verb's own audit cannot say the verdict AFTER it (a verb

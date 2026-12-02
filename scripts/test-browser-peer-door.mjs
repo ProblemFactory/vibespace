@@ -48,8 +48,8 @@ function dialogFact({ prompt = false, passkey = 'none', facts = {} } = {}) {
     open: facts.open || null, text: '', notes: [], stuck: null, blind: false, unattributed: false, loading: null, loop: facts.loop || null, loopShared: false,
     ...(facts.pageBusy ? { pageBusy: facts.pageBusy } : {}), ...(facts.native ? { native: facts.native } : {}) };
 }
-function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, passkey = 'none', facts = {}, paused = null, scrubTooLarge = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, scrubGate = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
-  const asked = { holders: 0, attach: [], exec: [], audit: [], dialog: [], tell: 0, ended: 0, detached: [] };
+function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, passkey = 'none', facts = {}, unread = false, fillRefused = false, paused = null, scrubTooLarge = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, scrubGate = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
+  const asked = { holders: 0, attach: [], exec: [], audit: [], dialog: [], tell: 0, ended: 0, detached: [], answered: [], fill: [] };
   const leases = new Map();
   // the facts a leg awaits (never a sleep): the attach and the driver call ENTERED
   const fact = () => { let r = null; const p = new Promise((x) => { r = x; }); return { p, r }; };
@@ -68,10 +68,14 @@ function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = 
     auditPeer: (o) => { asked.audit.push(o); }, noteLeaseUrl: () => { }, awaitInterruptionSettled: async () => { }, interruptionFor: () => null,
     leasesFor: (bk) => leases.get(bk) || [],
   };
-  const dialogs = { scrubOutput: async (t, o) => { entered.scrub.r(); if (scrubGate) await scrubGate; return scrubTooLarge ? { refused: 'over the scrub bound', tooLarge: true, cap: 4, sizes: {} } : scrubRefused ? { refused: 'worker down', sizes: {} } : { out: o.out.replace('a-vault-value', '•••'), err: '', changed: false }; } };
+  // 主开发 r7996: the watch's answer to a page dialog, the live fill's verdict and the re-check after a lift (each pinned both ways in ⑮)
+  const dialogs = { answer: async (t, o) => { asked.answered.push(o); return { ok: true, dialog: { type: 'confirm', message: 'Delete the draft?' }, text: o.accept ? 'the page dialog was accepted' : 'the page dialog was dismissed' }; },
+    liveFillVerdictFor: (t, o) => { asked.fill.push(o); return fillRefused ? { ok: false, code: 'login_fill_running', error: 'a sign-in is being filled on this tab — reading it waits until the fill ends' } : { ok: true }; },
+    recheckPostLiftFor: async () => ({ ok: true, refilled: false }),
+    scrubOutput: async (t, o) => { entered.scrub.r(); if (scrubGate) await scrubGate; return scrubTooLarge ? { refused: 'over the scrub bound', tooLarge: true, cap: 4, sizes: {} } : scrubRefused ? { refused: 'worker down', sizes: {} } : { out: o.out.replace('a-vault-value', '•••'), err: '', changed: false }; } };
   const engine = { holderFor: async (f) => { asked.holders++; return { ok: true, browserKey: 'bk-5eed0001', created: true }; }, holderOf: (bk) => (standing && bk === 'bk-5eed0001' ? { link: LINK.id, key: CONV.key, name: CONV.name, at: clock, lastUsedAt: clock } : null) };
   const br = bracket ? {
-    dialogAnswerFor: async (k, f, pid, o) => { asked.dialog.push(o); return o.arm ? { ...(facts.checkActiveTabFence ? { checkActiveTabFence: true } : {}), dialog: dialogFact({ prompt, passkey, facts }) } : {}; },
+    dialogAnswerFor: async (k, f, pid, o) => { asked.dialog.push(o); return o.arm && !unread ? { ...(facts.checkActiveTabFence ? { checkActiveTabFence: true } : {}), dialog: dialogFact({ prompt, passkey, facts }) } : {}; },   // r7996: `unread` — the real answer when no watch, no target or a throw
     dialogTargetFor: () => ({ ok: true, profileId: PID, ephemeral: false, sessionId: null, browserKey: 'bk-5eed0001' }), endVerb: () => { asked.ended++; },
     foreignOf: () => ({ ids: new Set(['sess-local-9']), pids: new Set() }),
   } : null;
@@ -175,26 +179,64 @@ console.log('⑤ busy; ⑥ the rate; ⑦ the scrub; ⑧ a prompt; ⑨ no bracket
   const wtl = world({ scrubTooLarge: true });
   const tl = await doorOf(wtl).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   ok(!tl.ok && tl.code === 'scrub_too_large' && tl.out === undefined, 'a reply over the scrub\'s bound (the real answer: refused, tooLarge, cap, sizes): scrub_too_large by name, no output crosses', tl);
-  // ⑧b 主开发 r7853 (1): THE FENCES THE PERSON's OWN COMMAND LINE HONOURS (data/bin/vibespace-browser), read from the same answer —
-  // each refused BY NAME (peer_needs_owner, its why), nothing run; RED for each: today's door (the passkey and the paused facts only) RUNS it
+  // ⑧b 主开发 r7853 (1) / r7996: THE FENCES THE PERSON's OWN COMMAND LINE HONOURS, read from the same answer and judged WITH THE VERB —
+  // each refused by name (peer_needs_owner, its why), nothing run, the watch ended; RED for each: a door without the fences RUNS it
   const PLANTS = {
-    fill_fence: { checkActiveTabFence: true },
-    dialog_open: { open: { type: 'alert', message: 'Saved', url: 'https://shop.example/' } },
-    page_loop: { loop: { text: 'the page reloads itself', since: clock } },
-    page_busy: { pageBusy: { silent: ['T-1'], popups: [], boundMs: 3000, text: 'the page answers nothing' } },
-    native_dialog: { native: { kind: 'window', title: 'Sign in', text: 'Chrome asks for a sign-in' } },
+    fill_fence: { fillRefused: true },
+    dialog_open: { facts: { open: { type: 'alert', message: 'Saved', url: 'https://shop.example/' } } },
+    page_loop: { facts: { loop: { text: 'the page reloads itself', since: clock } } },
+    page_busy: { facts: { pageBusy: { silent: ['T-1'], popups: [], boundMs: 3000, text: 'the page answers nothing' } } },
+    native_dialog: { facts: { native: { kind: 'window', title: 'Sign in', text: 'Chrome asks for a sign-in' } } },
   };
-  const NOFENCE = anchored(SRC8, "      const fence = standingFence(dlg);\n      if (fence) return no('peer_needs_owner', { why: fence });\n", '', 'today\'s door: no fence read');
+  let NOFENCE = anchored(SRC8, "      const fence = standingFence(dlg, argv[0]);\n      if (fence) return no('peer_needs_owner', { why: fence });\n", '', 'a door without the fences');
+  NOFENCE = anchored(NOFENCE, "      if (await fillFenced(ft, fw, verb, argv)) return no('peer_needs_owner', { why: 'fill_fence' });\n", '', 'a door without the fill fence');
   const TODAYF = M.load('src/server/browser-peer-door.js', NOFENCE, 'no-fences');
   const fenced = [];
-  for (const [why, facts] of Object.entries(PLANTS)) {
-    const wq = world({ facts }); const q = await doorOf(wq).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
-    const wz = world({ facts }); const z = await doorOf(wz, TODAYF).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  for (const [why, opts] of Object.entries(PLANTS)) {
+    const wq = world(opts); const q = await doorOf(wq).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+    const wz = world(opts); const z = await doorOf(wz, TODAYF).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
     fenced.push({ why, refused: !q.ok && q.code === 'peer_needs_owner' && q.why === why && wq.asked.exec.length === 0 && wq.asked.ended === 1, red: z.ok && wz.asked.exec.length === 1, q, z });
   }
-  for (const x of fenced) ok(x.refused, `the door refuses a linked command while «${x.why}» stands — peer_needs_owner, why «${x.why}», nothing run, the watch ended`, x.q);
-  for (const x of fenced) ok(x.red, `RED as it must be (today's door, the passkey and the paused facts only): «${x.why}» standing, the linked command RUNS`, x.z);
+  for (const x of fenced) ok(x.refused, `the door refuses «${ARGV.join(' ')}» while «${x.why}» stands — peer_needs_owner, why «${x.why}», nothing run, the watch ended`, x.q);
+  for (const x of fenced) ok(x.red, `RED as it must be (a door without the fences): «${x.why}» standing, the linked command RUNS`, x.z);
   ok(JSON.stringify([...PD.FENCES].sort()) === JSON.stringify(Object.keys(PLANTS).sort()), `every fence the door names has its leg (${PD.FENCES.join(', ')})`);
+  // ⑧c 主开发 r7996: THE WAYS OUT THE PERSON's COMMAND LINE LETS THROUGH RUN AT THE DOOR TOO — the same rule in one place
+  // (src/browser-stuck.js standingPasses); RED for each: the door as it stood at ee9d3a3df (each fence judged whatever the verb)
+  const VERBLESS = M.load('src/server/browser-peer-door.js', anchored(SRC8, '      const fence = standingFence(dlg, argv[0]);\n', '      const fence = standingFence(dlg);\n', 'the fences judged whatever the verb'), 'verbless');
+  const wd = world(PLANTS.dialog_open); const da = await doorOf(wd).run({ link: LINK, conversation: CONV, profile: PID, argv: ['dialog', 'accept'] });
+  ok(da.ok && wd.asked.answered.length === 1 && wd.asked.answered[0].accept === true && wd.asked.exec.length === 0 && /"answered":"accepted"/.test(da.out) && !/Delete the draft/.test(da.out),
+    'a page dialog STANDING on the holder\'s own tab and its «dialog accept»: answered THROUGH THE WATCH (as the person\'s command line does — never the driver\'s own verb), the answer names what was answered, never the page\'s words', { da, answered: wd.asked.answered });
+  const wd2 = world(PLANTS.dialog_open); const dd = await doorOf(wd2).run({ link: LINK, conversation: CONV, profile: PID, argv: ['dialog', 'dismiss'] });
+  ok(dd.ok && wd2.asked.answered.length === 1 && wd2.asked.answered[0].accept === false, '…and «dialog dismiss» dismisses it the same way', dd);
+  const wdr = world(PLANTS.dialog_open); const dr = await doorOf(wdr, VERBLESS).run({ link: LINK, conversation: CONV, profile: PID, argv: ['dialog', 'accept'] });
+  ok(!dr.ok && dr.why === 'dialog_open' && wdr.asked.answered.length === 0, 'RED as it must be (the door as it stood): «dialog accept» refused while the very dialog it answers stands — the tab stuck', dr);
+  const OPEN = ['open', 'https://elsewhere.example/'];
+  const wl = world(PLANTS.page_loop); const lo = await doorOf(wl).run({ link: LINK, conversation: CONV, profile: PID, argv: OPEN });
+  ok(lo.ok && wl.asked.exec.length === 1, 'a navigation LOOP standing and «open …» elsewhere: it RUNS (a loop\'s way out, as the command line lets it)', lo);
+  const wlr = world(PLANTS.page_loop); const lr = await doorOf(wlr, VERBLESS).run({ link: LINK, conversation: CONV, profile: PID, argv: OPEN });
+  ok(!lr.ok && lr.why === 'page_loop' && wlr.asked.exec.length === 0, 'RED as it must be (the door as it stood): «open» refused under the loop it would leave', lr);
+  const wn = world(PLANTS.native_dialog); const no2 = await doorOf(wn).run({ link: LINK, conversation: CONV, profile: PID, argv: OPEN });
+  ok(no2.ok && wn.asked.exec.length === 1, 'Chrome\'s own dialog window standing and «open …»: the busy page\'s way out RUNS', no2);
+  const wrl = world({ facts: { loop: { text: 'the page reloads itself', since: clock, readable: true } } }); const rl = await doorOf(wrl).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(rl.ok && wrl.asked.exec.length === 1, 'a READABLE loop and a reading verb («get title»): it runs, as the command line lets it', rl);
+  // THE ONE RULE: the door asks src/browser-stuck.js, and the person's command line asks the same (its fallback, pinned equal)
+  const CLI = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-browser'), 'utf8');
+  const fb = /const DIALOG_PASS_FALLBACK = new Set\((\[[^\]]*\])\)/.exec(CLI);
+  const fbList = fb ? JSON.parse(fb[1].replace(/'/g, '"')) : null;
+  ok(SRC8.includes('ST.standingPasses(') && CLI.includes("DS.dialogPasses(v)") && CLI.includes("DS.loopPasses(v)") && JSON.stringify(fbList) === JSON.stringify([...ST.DIALOG_PASS_VERBS]),
+    'ONE RULE IN ONE PLACE: the door asks src/browser-stuck.js standingPasses, the command line asks the same module (dialogPasses, loopPasses), its fallback for an older rules file pinned equal', { fbList });
+  // ⑧d 主开发 r7996 (2): «NOT READ» IS NOT «NONE» — an answer with no dialog frame refuses every verb that acts; the reading ones run
+  const wu = world({ unread: true }); const uc = await doorOf(wu).run({ link: LINK, conversation: CONV, profile: PID, argv: ['click', '@e7'] });
+  const wu2 = world({ unread: true }); const ug = await doorOf(wu2).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(!uc.ok && uc.code === 'peer_needs_owner' && uc.why === 'not_read' && wu.asked.exec.length === 0 && ug.ok && wu2.asked.exec.length === 1, 'the dialog facts NOT READ (no watch, no target, a throw): «click» refused «not_read», nothing run; «get title» (it only reads) runs', { uc, ug });
+  const NOREAD = M.load('src/server/browser-peer-door.js', anchored(SRC8, "      if ((!dlg || !dlg.dialog) && !readsOnly(argv)) return no('peer_needs_owner', { why: 'not_read' });\n", '', 'not read read as none'), 'unread-none');
+  const wur = world({ unread: true }); const ur = await doorOf(wur, NOREAD).run({ link: LINK, conversation: CONV, profile: PID, argv: ['click', '@e7'] });
+  ok(ur.ok && wur.asked.exec.length === 1, 'RED as it must be («not read» read as «none»): the click runs on facts nobody read', ur);
+  // ⑧e 主开发 r7996 (1): THE FILL FENCE BY THE PERSON's ROAD's OWN VERDICT — asked with the verb AND its arguments (a wait for a text, a click
+  // inside a fill's frame are the verdict's to judge, as on the person's road)
+  const wf = world(); await doorOf(wf).run({ link: LINK, conversation: CONV, profile: PID, argv: ['wait', '--text', 'Welcome'] });
+  ok(wf.asked.fill.length === 1 && JSON.stringify(wf.asked.fill[0].argv) === JSON.stringify(['wait', '--text', 'Welcome']) && wf.asked.fill[0].verb === 'wait',
+    'the door asks the live fill\'s OWN verdict with the verb and its arguments (liveFillVerdictFor, as src/routes/browser.js liveFillRefusal does) — never the verb alone', wf.asked.fill);
   const nb = await PD.create({ keeper: world().keeper, engine: world().engine, bracket: {}, now, log: quiet }).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   ok(!nb.ok && nb.code === 'peer_unavailable', `no whole bracket (the browser route's four helpers): ${nb.code}`);
   const r1 = await doorOf(world({ attachCode: 'not_owner' })).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
@@ -305,6 +347,10 @@ console.log('⑮ the stand-ins answer in the real shape, both ways (主开发 r7
     { what: 'bracket.dialogAnswerFor (its frame)', file: R, at: 'async function dialogAnswerFor(', answer: frame && frame.dialog, required: ['watched', 'profileId', 'passkey', 'prompt', 'open', 'text', 'notes', 'stuck', 'blind', 'unattributed', 'loading', 'loop', 'loopShared'] },
     { what: 'bracket.dialogTargetFor', file: R, at: 'function dialogTargetFor(k, f, profileId) {', answer: w.bracket.dialogTargetFor(), required: ['ok', 'profileId', 'ephemeral', 'sessionId', 'browserKey'] },
     { what: 'bracket.foreignOf', file: R, at: 'function foreignOf(f) {', answer: w.bracket.foreignOf(), required: ['ids', 'pids'] },
+    { what: 'dialogs.answer (a page dialog answered)', file: DW, at: '  async function answer({ profileId, browserKey = \'\',', answer: await w.dialogs.answer(null, { accept: true }), required: ['ok', 'dialog', 'text'] },
+    { what: 'dialogs.liveFillVerdictFor (no fill)', file: DW, at: '  function liveFillVerdictFor(target, {', answer: w.dialogs.liveFillVerdictFor(null, {}), required: ['ok'] },
+    { what: 'dialogs.liveFillVerdictFor (a fill stands)', file: DW, at: '  function liveFillVerdictFor(target, {', answer: world({ fillRefused: true }).dialogs.liveFillVerdictFor(null, {}), required: ['ok', 'code', 'error'] },
+    { what: 'dialogs.recheckPostLiftFor', file: DW, at: '  async function recheckPostLiftFor(target, {', answer: await w.dialogs.recheckPostLiftFor(null, {}), required: ['ok', 'refilled'] },
   ];
   const p = standInTwins(REPO, TW);
   ok(p.length === 0, `THE STAND-INS' TWINS, BOTH WAYS: ${TW.length} answers typed by hand, each field named in its real function's text and every field the real answer always carries carried (${TW.map((x) => x.what).join(' · ')}); 3 more made by their makers (the grant, the paused answer, the dialog answer's blocks)`, p);
