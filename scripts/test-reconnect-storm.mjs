@@ -775,6 +775,8 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
       if (!SHOTS) return null;
       const r = await ev(`(() => { const app = window.app; for (const [id, w] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(sid)} && w.element) { const b = w.element.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; } } return null; })()`);
       if (!r || !(r.w > 0)) { console.log(`    (no picture ${file}: the window is not drawn)`); return null; }
+      const onTop = await until(async () => !!(await ev(`(() => { const app = window.app; for (const [id, w] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(sid)} && w.element) { const b = w.element.getBoundingClientRect(), e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!(e && w.element.contains(e)); } } return false; })()`)), 3000, 100);
+      if (!onTop) { console.log(`    (no picture ${file}: another window is drawn over this one at its centre — a picture of it would show the other)`); return null; }
       const pic = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: r.x, y: r.y, width: r.w, height: r.h, scale: 1 } });
       if (!pic.result || !pic.result.data) return null;
       fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, file), Buffer.from(pic.result.data, 'base64')); console.log(`    (PNG ${path.join(SHOTS, file)})`);
@@ -831,7 +833,7 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     const Z = tabHosts[0];
     await holdAnswer(ids[Z] || '');
     const tZ = Date.now();
-    await ev(`(() => { const app = window.app; for (const [id, w] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(ids[Z] || '')}) { const ch = w._tabChain || (window.app.wm.windows.get(w._tabHostId || '') || {})._tabChain; if (ch) app.wm.switchTab(ch, ch.tabs.map(String).indexOf(String(id))); return true; } } return false; })()`);
+    await ev(`(() => { const app = window.app; for (const [id, w] of app.wm.windows) { const v = app.sessions.get(id); if (v && v.sessionId === ${JSON.stringify(ids[Z] || '')}) { const ch = w._tabChain || (window.app.wm.windows.get(w._tabHostId || '') || {})._tabChain; if (ch) app.wm.switchTab(ch, ch.tabs.map(String).indexOf(String(id))); try { app.wm.focusWindow(id); } catch { } return true; } } return false; })()`);   // raised too: the box's pictures at efe35052c showed window 14 over the host
     const lineZ = await lineSeen(ids[Z] || '');
     await shotOf('stage-b-shown-line-zh.png', ids[Z]);
     const loadedZ = await until(async () => { const f = await ev(viewOf(ids[Z] || '')); return !!f && !f.notShown && f.n > 0; }, 60000, 250);
