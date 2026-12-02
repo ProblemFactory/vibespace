@@ -22,6 +22,7 @@ import { createRequire } from 'node:module';
 import { scratch, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endChild } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own processes ended SIGTERM first, by their handles
 const require = createRequire(import.meta.url);
 const D = require('../src/desktop-display.js'), WT = require('../src/window-targets.js'), R = require('../src/window-reach.js'), M = require('../src/desktop-apps.js');
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -59,6 +60,8 @@ const env0 = { ...process.env, XAUTHORITY: authFile }; delete env0.DISPLAY;
 const x = await D.startXpra({ binPath: bin('xpra'), port, dir: S, env: env0, logFd: fs.openSync(path.join(S, 'xpra.log'), 'a') }).catch((e) => ({ error: e.message }));
 if (x.error) { skip(`xpra did not start: ${x.error}`); done(); }
 kids.add(x.child);
+const XL = require('../src/x-display-leftovers.js');
+const xStart = await XL.startOf(x.child.pid);   // r7311: xpra's identity, recorded at its start
 await D.waitForListen('http', port, { deadlineMs: 15000 });
 const xenv = D.x11Env(process.env, { display: x.display, authFile });
 const bins = { xdotool: bin('xdotool') };
@@ -337,4 +340,11 @@ const alive = members.filter((p) => D.pidAlive(p) && comm(p) !== 'zombie');
 const um = await D.unmountUnder(path.join(S, 'app1', 'portal'));
 ok(alive.length === 0, `③ the companion dies with its session (${members.length} pids, ${alive.length} alive; FUSE mounts unmounted: ${um.length})`, alive.map((p) => `${p}:${comm(p)}`));
 try { process.kill(-f1.c.pid, 'SIGTERM'); } catch { }
+// r7304 / r7311 (lane bl-windows — the dead display sockets): its own processes end SIGTERM first (xpra ends its own Xvfb, which then
+// removes its socket and lock), a bounded wait, the hard end only after — the exit hook's cleanup stays the last resort; then xpra's
+// display files judged by the number and identity recorded at its start (kept while its Xvfb's own lock names a live server)
+for (const c of kids) endChild(c, 'SIGTERM', { group: true });
+{ const t = Date.now() + 5000; while (Date.now() < t && [...kids].some((c) => c.exitCode === null && c.signalCode === null)) await sleep(100); }
+for (const c of kids) endChild(c, 'SIGKILL', { group: true });
+{ const r = await XL.removeEndedDisplayFiles({ display: x.display, serverPid: x.child.pid, serverStart: xStart }); if (r.removed && r.removed.length) console.log(`  · ${r.said}`); }
 done();

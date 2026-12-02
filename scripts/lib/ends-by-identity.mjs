@@ -37,6 +37,21 @@ export function endAgent(stateDir, signal = 'SIGKILL') {
 }
 export const endIds = (ids, signal = 'SIGKILL', opts = {}) => (ids || []).map((id) => endId(id, signal, opts)).filter((r) => r.ok).map((r) => r.target);
 
+/** THE GRACE BEFORE THE HARD END, synchronous — for an exit hook (lane bl-windows, 主开发 r7304 / r7311 — the dead display sockets): an
+ *  X server ended by SIGKILL leaves its socket and lock behind, one ended by SIGTERM removes them. SIGTERM to each identity, a bounded
+ *  SYNCHRONOUS wait (Atomics.wait — an exit hook cannot await) that ENDS the moment every one is gone — no pid, another start time, or
+ *  a zombie (a child of this very process nothing reaps inside the hook) — then the hard signal to what still lives, each only while
+ *  it is still that process. → the identities that needed the hard signal. */
+export function endIdsGraced(ids, { graceMs = 2000, group = false } = {}) {
+  const list = (ids || []).filter((id) => endId(id, 'SIGTERM', { group }).ok);
+  const alive = (id) => { const now = idOf(id.pid); if (!now || String(now.starttime) !== String(id.starttime)) return false; try { const st = require('node:fs').readFileSync(`/proc/${id.pid}/stat`, 'latin1'); return st.slice(st.lastIndexOf(')') + 2)[0] !== 'Z'; } catch { return false; } };
+  let live = list;
+  const until = Date.now() + Math.max(0, graceMs);
+  while (live.length && Date.now() < until) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { break; } live = live.filter(alive); }
+  for (const id of live) endId(id, 'SIGKILL', { group });
+  return live;
+}
+
 /** A ChildProcess this suite spawned and still holds — signalled through what the handle proves (see the head). */
 export function endChild(child, signal = 'SIGKILL', { group = false } = {}) {
   if (!child || !Number.isInteger(child.pid) || child.exitCode !== null || child.signalCode !== null) return { ok: false, why: 'gone' };

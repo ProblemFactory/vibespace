@@ -1507,6 +1507,7 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
   const hit = [];
   let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return hit; }
   const PI = rootedEndJudge('endRootedProcesses'); // 主开发 r5980: A SUITE SIGNALS A PROCESS ONLY BY ITS PID AND ITS START TIME, READ AGAIN AT THE SIGNAL
+  const ids = [];   // r7311 (lane bl-windows): the rooted identities, judged first — then signalled (graced when the signal is the hard one)
   for (const pid of pids) {
     if (skip.has(pid)) continue;
     const id = PI.identityOf(pid, { procRoot }); // its start time, read BEFORE the judgment below
@@ -1516,10 +1517,25 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
     if (!rooted) try { rooted = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split(/[\0\s]+/).some((t) => under(t) || t.split('=').slice(1).some((v) => under(v))); } catch { }
     if (!rooted) try { const env = fs.readFileSync(`${procRoot}/${pid}/environ`, 'utf8').split('\0'); rooted = ['HOME', ...DAEMON_ROOT_ENV].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { }
     if (!rooted) continue;
-    if (PI.signalIdentity(id, signal, { procRoot }).ok) hit.push(pid); // only while it is still the process judged (signal 0: listed)
+    ids.push(id);
   }
+  // THE GRACE BEFORE THE HARD END (主开发 r7304 / r7311 — the dead display sockets): an X server ended by SIGKILL leaves its socket and
+  // lock behind. With the hard signal: SIGTERM to every identity, a SYNCHRONOUS bounded wait (ROOTED_GRACE_MS, Atomics.wait — this end
+  // runs in exit hooks) that ends the moment every one is gone (no pid, another start time, or a zombie of this process), then the hard
+  // signal to what still lives — each only while it is still the process judged. Any other signal (signal 0: listed) as before.
+  if (signal === 'SIGKILL' && ids.length) {
+    for (const id of ids) if (PI.signalIdentity(id, 'SIGTERM', { procRoot }).ok) hit.push(id.pid);
+    const aliveAs = (id) => { try { const st = fs.readFileSync(`${procRoot}/${id.pid}/stat`, 'latin1'); const f = st.slice(st.lastIndexOf(')') + 2).split(' '); return String(f[19]) === String(id.starttime) && f[0] !== 'Z'; } catch { return false; } };
+    let live = ids.filter((id) => hit.includes(id.pid));
+    const until = Date.now() + ROOTED_GRACE_MS;
+    while (live.length && Date.now() < until) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { break; } live = live.filter(aliveAs); }
+    for (const id of live) PI.signalIdentity(id, signal, { procRoot });
+    return hit;
+  }
+  for (const id of ids) if (PI.signalIdentity(id, signal, { procRoot }).ok) hit.push(id.pid); // only while it is still the process judged (signal 0: listed)
   return hit;
 }
+export const ROOTED_GRACE_MS = 2000;   // r7311: endRootedProcesses' wait between SIGTERM and the hard end (ends early when all are gone)
 
 /** The env names a vibespace-device daemon takes its root from (src/agentd/agentd.js ROOT: VIBESPACE_DEVICE_ROOT, else
  *  VIBESPACE_AGENTD_ROOT, else ~/.vibespace/agentd under HOME) — both kept by agent-env.js daemonEnv across a re-exec. */

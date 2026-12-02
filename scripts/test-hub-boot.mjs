@@ -231,7 +231,7 @@ const readsOf = (fn) => { const seen = [], r0 = fs.readFileSync, l0 = fs.readlin
   fs.readdirSync = (f, ...a) => { seen.push('readdir ' + String(f)); return d0(f, ...a); }; fs.rmSync = (f, ...a) => { seen.push('rm ' + String(f)); return m0(f, ...a); };
   let out; try { out = fn(); } finally { fs.readFileSync = r0; fs.readlinkSync = l0; fs.readdirSync = d0; fs.rmSync = m0; } return { out, seen }; };
 const rec8 = [];
-const { out: b8, seen: seen8 } = readsOf(() => saidDuring(() => HB.endRooted(R, { procRoot: FAKE3, kill: (pid) => rec8.push(pid) })));
+const { out: b8, seen: seen8 } = readsOf(() => saidDuring(() => HB.endRooted(R, { procRoot: FAKE3, graceMs: 0, kill: (pid) => rec8.push(pid) })));
 ok(!rec8.includes(5101) && gateOf(b8.out.left.some((x) => x.pid === 5101 && x.why === 'in an uninterruptible wait')) && !seen8.some((f) => /\/5101\/(environ|cwd|cmdline)$/.test(f)),
   'MUST B: a process in state D is never read (not its environ, cwd or argv) and never signalled — it is retried by the next passes and left', { rec8, seen: seen8.filter((f) => f.includes('/5101/')) });
 ok(gateOf(b8.said.some((s) => s.startsWith('hub-boot: left pid 5101 (?) unjudged — it is in an uninterruptible wait (state D'))) && b8.said.filter((s) => s.includes(' 5101 ')).length === 1, 'and SAID once, after the last pass', b8.said);
@@ -266,12 +266,12 @@ ok(!rec.includes(5010) && gateOf(r7.left.some((x) => x.pid === 5010 && x.why ===
 const FAKE2 = scratchDir('hb-fake2'), fake2 = fakeIn(FAKE2);
 fake2(6001, { env: { HOME: path.join(R, 'h') } });
 const rec2 = [];
-const r7b = HB.endRooted(R, { procRoot: FAKE2, kill: (pid) => { rec2.push(pid); if (pid === 6001) fake2(6002, { env: { HOME: path.join(R, 'h') } }); } });
+const r7b = HB.endRooted(R, { procRoot: FAKE2, graceMs: 0, kill: (pid) => { rec2.push(pid); if (pid === 6001) fake2(6002, { env: { HOME: path.join(R, 'h') } }); } });
 ok(JSON.stringify(rec2) === '[6001,6002]' && r7b.signalled.length === 2, 'the re-list: a process forked between the first list and its signal (6002) is ended by the next pass', rec2);
 const r7c = HB.endByIdentity([{ pid: 6001, starttime: 1000 }], { procRoot: FAKE2, kill: () => { const e = new Error('denied'); e.code = 'EPERM'; throw e; } });
 ok(r7c.left.length === 1 && r7c.left[0].why === 'not ours to signal' && !r7c.signalled.length, 'a signal the kernel refuses is answered «not ours to signal»', r7c);
 const rec3 = [];
-const r7d = HB.endHub({ pid: 6001, starttime: null, root: R, hubOnly: true, procRoot: FAKE2, kill: (pid) => rec3.push(pid) });
+const r7d = HB.endHub({ pid: 6001, starttime: null, root: R, hubOnly: true, procRoot: FAKE2, graceMs: 0, kill: (pid) => rec3.push(pid) });
 ok(!rec3.length && r7d.left.length === 1 && r7d.left[0].why === 'no start time recorded at its spawn', 'a hub with no start time recorded at its spawn is never signalled by its pid', r7d);
 // 主开发 r7011 / r7012 (lane lg-store-writes — a hosted red of test-deliveries-resume-hub placed): A HUB MID-EXIT IS NOT «LEFT». endHub signals
 // the hub, then endRooted lists the root; SIGKILLed, a process's memory goes before its files, so its environ reads EMPTY while its cwd
@@ -431,8 +431,35 @@ const mutant = async (tag, src) => import(pathToFileURL(mutantFile(tag, src)).hr
   ok(rowsOf() === null, 'RED «the writer cut»: the same left processes, and no row reaches the runner');
 }
 const hubA = { pid: a1.hub.pid, starttime: a1.hub.starttime, root: A };
-const endedOver = (H) => { const got = new Set(); saidDuring(() => H.endHub({ ...hubA, procRoot: SNAP, kill: (pid) => got.add(pid) })); return got; };
+const endedOver = (H) => { const got = new Set(); saidDuring(() => H.endHub({ ...hubA, procRoot: SNAP, graceMs: 0, kill: (pid) => got.add(pid) })); return got; };
 const same = (s) => s.size === aSet.size && [...aSet].every((p) => s.has(p));
+// ── ⑫b r7311 (lane bl-windows, 主开发 r7304 / r7311 — the dead display sockets): THE GRACE BEFORE THE HARD END. An X server ended by
+// SIGKILL leaves its socket and lock; the hard end therefore sends SIGTERM first, waits synchronously (bounded, ending early), and
+// sends the hard signal only to what still lives. Over fake /proc entries: one dies on SIGTERM, one is stubborn, one turns zombie.
+{
+  console.log('⑫b r7311: the grace before the hard end');
+  const FG = scratchDir('hb-grace'), fg = fakeIn(FG), HOMEG = path.join(R, 'h');
+  fg(7001, { env: { HOME: HOMEG } }); fg(7002, { env: { HOME: HOMEG } }); fg(7003, { env: { HOME: HOMEG } });
+  const sigG = [];
+  const killG = (pid, s) => { sigG.push([pid, s]); if (s === 'SIGTERM' && pid === 7001) fs.rmSync(path.join(FG, '7001'), { recursive: true, force: true }); if (s === 'SIGTERM' && pid === 7003) fg(7003, { env: { HOME: HOMEG }, state: 'Z' }); };
+  saidDuring(() => HB.endRooted(R, { procRoot: FG, kill: killG, graceMs: 80 }));
+  const terms = sigG.filter(([, s]) => s === 'SIGTERM').map(([p]) => p).sort(), kills = sigG.filter(([, s]) => s === 'SIGKILL').map(([p]) => p);
+  const lastTerm = sigG.map(([, s]) => s).lastIndexOf('SIGTERM'), firstKill = sigG.map(([, s]) => s).indexOf('SIGKILL');
+  ok(terms.join() === '7001,7002,7003' && kills.join() === '7002' && firstKill > lastTerm, 'SIGTERM to every rooted identity first; the hard signal ONLY to the one still alive after the grace (not the one gone, not the zombie)', sigG);
+  const FE = scratchDir('hb-grace-early'), fe = fakeIn(FE); fe(7101, { env: { HOME: HOMEG } });
+  const sigE = [];
+  saidDuring(() => HB.endRooted(R, { procRoot: FE, graceMs: 60000, kill: (pid, s) => { sigE.push(s); if (s === 'SIGTERM') fs.rmSync(path.join(FE, '7101'), { recursive: true, force: true }); } }));
+  ok(sigE.join(' ') === 'SIGTERM', 'r7311 (4): the wait ENDS EARLY when everything is gone — a sixty-second grace returns at once, no hard signal (a wait that ran its bound would hold this suite for a minute)', sigE);
+  const FH = scratchDir('hb-grace-hub'), fh = fakeIn(FH); fh(7201, { env: { HOME: HOMEG } });
+  const sigH = [];
+  saidDuring(() => HB.endHub({ pid: 7201, starttime: 1000, root: R, hubOnly: true, procRoot: FH, graceMs: 80, kill: (pid, s) => { sigH.push(s); if (s === 'SIGTERM') fh(7201, { env: { HOME: HOMEG }, state: 'Z' }); } }));
+  ok(sigH.join(' ') === 'SIGTERM', 'the hub itself: SIGTERM first, and a hub that is a zombie of this process (nothing reaps it inside the exit hook) is GONE — never waited for, never killed again', sigH);
+  const NOGRACE = await mutant('no-grace', patch("  if (signal !== 'SIGKILL') return endByIdentity(list, { signal, procRoot, kill });", "  return endByIdentity(list, { signal, procRoot, kill });"));
+  const FN = scratchDir('hb-grace-red'), fn = fakeIn(FN); fn(7301, { env: { HOME: HOMEG } });
+  const sigN = [];
+  saidDuring(() => NOGRACE.endRooted(R, { procRoot: FN, graceMs: 80, kill: (pid, s) => sigN.push(s) }));
+  ok(sigN.join(' ') === 'SIGKILL', 'RED: with the grace cut the first signal is the hard one (an X server ended so leaves its socket and lock)', sigN);
+}
 ok(verdictOf(same(endedOver(HB))), 'THE HELPER over the snapshot: exactly A\'s four (the hub, g1, g2, g3), never the outsider — the snapshot controls are judged against this');
 const NEAR = await mutant('near-unfiltered', patch("      if (done.has(`${n.pid}:${n.starttime}`)) continue;\n", ''));
 const m9x = hubMidExit(NEAR, 'midexit-red');
@@ -443,7 +470,7 @@ ok(gateOf(sC.has(O.pid)) && '5001' in jF(CWD).sel, 'CONTROL (snapshot) a cwd sel
 const PAT = await mutant('pattern', patch('  let env = null; try {', "  try { if (fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\\0').includes('server.js')) return { via: 'argv', near: null }; } catch { /* control */ }\n  let env = null; try {"));
 const sP = endedOver(PAT);
 ok(!same(sP) && verdictOf(sP.has(b1.hub.pid)), 'CONTROL (snapshot) a pattern stop (argv names server.js) — RED: it reaches the look-alike hub in B', [...sP]);
-const PPID = await mutant('ppid', patch('  const rest = endRooted(root, { signal, procRoot, kill, done: new Set([`${pid}:${starttime}`]) });', "  const kids = []; for (const d of fs.readdirSync(procRoot).filter((x) => /^\\d+$/.test(x))) { try { const st = fs.readFileSync(`${procRoot}/${d}/stat`, 'latin1'); if (Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]) === pid) kids.push({ pid: Number(d), starttime: starttimeOf(Number(d), procRoot) }); } catch { /* control */ } }\n  const rest = endByIdentity(kids, { signal, procRoot, kill });"));
+const PPID = await mutant('ppid', patch('  const rest = endRooted(root, { signal, procRoot, kill, graceMs, done: new Set([`${pid}:${starttime}`]) });', "  const kids = []; for (const d of fs.readdirSync(procRoot).filter((x) => /^\\d+$/.test(x))) { try { const st = fs.readFileSync(`${procRoot}/${d}/stat`, 'latin1'); if (Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]) === pid) kids.push({ pid: Number(d), starttime: starttimeOf(Number(d), procRoot) }); } catch { /* control */ } }\n  const rest = endByIdentity(kids, { signal, procRoot, kill });"));
 const sQ = endedOver(PPID);
 ok(!same(sQ) && !sQ.has(a1.kids.g1.pid), 'CONTROL (snapshot) a parent-id stop — RED: the detached grandchild g1 is missed', [...sQ]);
 const ARGVSEL = await mutant('argv-selects', patch("return { via: null, near: 'argv' };", "return { via: 'argv', near: null };"));

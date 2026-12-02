@@ -28,6 +28,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { endIdsGraced, idOf } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): the apps' display processes end SIGTERM first
 import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, chromeNames, chromeNamesProgram } from './scratch.mjs';
 import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1: the device agent ended by its own birth record
 
@@ -173,7 +174,7 @@ export async function bootXpraWindow(part) {
     const hit = [];
     if (!needles.length) return hit;
     for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d) || Number(d) === process.pid) continue; if (needles.some((n) => D.environHas(Number(d), n))) hit.push(Number(d)); }
-    for (const p of hit) { try { process.kill(p, 'SIGKILL'); } catch {} }
+    endIdsGraced(hit.map((p) => idOf(p)).filter(Boolean));   // r7311: SIGTERM first, a bounded synchronous wait, the hard end after
     return hit;
   };
   const xclipKids = [];
@@ -182,7 +183,7 @@ export async function bootXpraWindow(part) {
     try { chrome.kill('SIGKILL'); } catch {}
     try { srv?.kill('SIGKILL'); } catch {}
     for (const c of ctlServers) { try { c.kill('SIGKILL'); } catch {} }
-    for (const p of recordedPids()) { try { process.kill(p, 'SIGKILL'); } catch {} }
+    endIdsGraced(recordedPids().map((p) => idOf(p)).filter(Boolean));   // r7311 (lane bl-windows — the dead display sockets): xpra and the X servers end SIGTERM first (an X server ended so removes its socket and lock)
     const swept = markerSweep();
     if (swept.length) console.log(`  (exit sweep reaped ${swept.length} process(es) still carrying this run's marker: ${swept.join(', ')})`);
     // §5's agent session (dtach + the wrapper + the fake claude): by EVIDENCE — its token in the environ / argv, or this worktree's socket dir in the argv

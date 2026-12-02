@@ -47,6 +47,7 @@ import { scratch, freePort } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs'; // the flake census r2: a wait that runs out SAYS so
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endIdsGraced, idOf } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its display processes end SIGTERM first
 const require = createRequire(import.meta.url);
 
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -149,9 +150,9 @@ const cleanup = () => {
   for (const k of keepers) { try { k.shutdown(); } catch {} }
   for (const c of children) { try { c.kill('SIGKILL'); } catch {} }
   // reap anything still on a display of ours (a failed leg must not leave an X server) — by the RULE above
-  try { for (const p of sweepTargets(readStoreAll())) { try { process.kill(p, 'SIGKILL'); } catch {} } } catch {}
+  try { endIdsGraced(sweepTargets(readStoreAll()).map((p) => idOf(p)).filter(Boolean)); } catch {}   // r7311 (lane bl-windows — the dead display sockets): SIGTERM first, a bounded synchronous wait, the hard end after
   try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
-  try { const o = xvfbOrphans(); for (const p of o) { try { process.kill(p, 'SIGKILL'); } catch {} } if (o.length) console.log(`  (exit sweep reaped ${o.length} orphaned Xvfb-for-Xpra process(es) by evidence: ${o.join(', ')})`); } catch {}
+  try { const o = xvfbOrphans(); endIdsGraced(o.map((p) => idOf(p)).filter(Boolean)); if (o.length) console.log(`  (exit sweep reaped ${o.length} orphaned Xvfb-for-Xpra process(es) by evidence: ${o.join(', ')})`); } catch {}
 };
 /** A PATCHED COPY of the real keeper (outside the tree, its relative requires
  *  re-bound to the real path), each replacement asserted to hit exactly once —

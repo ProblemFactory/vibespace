@@ -42,6 +42,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, gtkRow, CHROME_STORE, CHROME_QUIET, chromeNames } from './scratch.mjs';
 import { windowLiveMode, windowModeBadge, leaseTransition, newViewerId } from '../src/lib/window-live-mode.js';
+import { endChild } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own kids ended by their handles, SIGTERM first
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 /** The accessibility env a shell may carry into a launch — Chromium reads the first three at start-up (any set ⇒ its
@@ -394,8 +395,19 @@ async function laneE() {
   const dataDir = path.join(HOME, 'data'); fs.mkdirSync(dataDir, { recursive: true });
   const base = { ...process.env }; delete base.WAYLAND_DISPLAY; delete base.DISPLAY;
   const kids = [];
-  const kill = () => { for (const k of kids) { try { process.kill(-k.pid, 'SIGKILL'); } catch { try { k.kill('SIGKILL'); } catch { } } } };
+  const kill = () => { for (const k of kids) endChild(k, 'SIGKILL', { group: true }); };   // the exit hook's last resort (synchronous)
   process.on('exit', kill);
+  // r7304 / r7311 (lane bl-windows — the dead display sockets): the lane's OWN end — SIGTERM to every kid's group first (an X server
+  // ended so removes its socket and lock), a bounded wait that ends when all are gone, the hard end only after; then the viewer's
+  // display files by the number and identity it recorded at its start (src/x-display-leftovers.js — only if it died without them)
+  const XL = require('../src/x-display-leftovers.js');
+  let viewerId = null;   // { pid, start, display } of the viewer's X server, recorded at its start
+  const endKids = async () => {
+    for (const k of kids) endChild(k, 'SIGTERM', { group: true });
+    await until(() => kids.every((k) => k.exitCode !== null || k.signalCode !== null), 3000, 50);
+    for (const k of kids) endChild(k, 'SIGKILL', { group: true });
+    if (viewerId) { const r = await XL.removeEndedDisplayFiles({ display: viewerId.display, serverPid: viewerId.pid, serverStart: viewerId.start }); if (r.removed && r.removed.length) console.log(`  · the viewer's ${r.said}`); }
+  };
   const K = require('../src/server/desktop-app-keeper.js');
   const RE = require('../src/window-reach.js');
   const chromeBin = D.binOnPath('google-chrome', { env: base });
@@ -434,7 +446,9 @@ async function laneE() {
   const viewer = async (id) => {
     if (!cdisp) {
       cdisp = ':' + (300 + (process.pid % 400));
-      kids.push(spawn('Xvfb', [cdisp, '-screen', '0', '1920x1200x24', '-nolisten', 'tcp'], { detached: true, stdio: 'ignore' }));
+      const vx = spawn('Xvfb', [cdisp, '-screen', '0', '1920x1200x24', '-nolisten', 'tcp'], { detached: true, stdio: 'ignore' });
+      kids.push(vx);
+      viewerId = { pid: vx.pid, start: await XL.startOf(vx.pid), display: cdisp };   // r7311: recorded at its start
       await until(async () => !(await run('xdpyinfo', ['-display', cdisp], base, 3000)).err, 10000, 200);
     }
     const cenv = { ...base, DISPLAY: cdisp, GDK_BACKEND: 'x11', XDG_SESSION_TYPE: 'x11' }; delete cenv.XAUTHORITY;
@@ -611,7 +625,7 @@ async function laneE() {
     }
   } catch (e) { ok(false, `lane E threw: ${e && e.stack}`); }
   finally {
-    kill();
+    await endKids();   // r7311: SIGTERM first, then the viewer's own display files
     for (const r of keeper.listApps()) { try { await keeper.stop(r.id); } catch { } }
     try { wired.shutdown(); } catch { }
     keeper.shutdown();

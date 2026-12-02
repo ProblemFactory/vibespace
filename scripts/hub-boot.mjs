@@ -299,10 +299,34 @@ export function endByIdentity(list, { signal = 'SIGKILL', procRoot = '/proc', ki
 
 const settle = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* no wait */ } };
 
+/** THE GRACE BEFORE THE HARD END (lane bl-windows, 主开发 r7304 / r7311 — the dead display sockets): a process ended by SIGKILL leaves
+ *  what only it would have removed (an X server: its socket and lock). An end whose signal is the hard one therefore sends SIGTERM to
+ *  every identity first, waits SYNCHRONOUSLY (the exit hook stays synchronous: Atomics.wait in GRACE_STEP_MS steps) until every one
+ *  is gone — the wait ENDS EARLY the moment nothing lives (r7311 (4)) — or GRACE_MS passed (on a signal's road: no more than what is
+ *  left of the end's one 5 s budget, less a margin for the rest), then sends the hard signal to what still lives, each by identity
+ *  read again. GONE = no such pid, another start time, or a ZOMBIE (state Z — a child of this very process, which nothing reaps
+ *  inside an exit hook: never waited for). Any other signal (a TERM asked for, signal 0) is sent as before. → endByIdentity's
+ *  { signalled, left } + `hard`: the identities that needed the hard signal. */
+export const GRACE_MS = 2000, GRACE_STEP_MS = 20;
+const aliveAs = (x, procRoot) => { const f = statFields(x.pid, procRoot); return !!f && f.starttime === x.starttime && f.state !== 'Z'; };
+export function endGraced(list, { signal = 'SIGKILL', procRoot = '/proc', kill, graceMs = GRACE_MS } = {}) {
+  if (signal !== 'SIGKILL') return endByIdentity(list, { signal, procRoot, kill });
+  const room = bySignal ? Math.max(0, budgetEnd - Date.now() - 1500) : Infinity;   // the signal's road: the rest of the end keeps 1.5 s
+  const grace = Math.min(Math.max(0, graceMs), room);
+  if (!grace) return { ...endByIdentity(list, { signal, procRoot, kill }), hard: [] };
+  const soft = endByIdentity(list, { signal: 'SIGTERM', procRoot, kill });
+  const sent = new Set(soft.signalled.map((s) => s.pid));
+  let live = list.filter((x) => sent.has(x.pid));
+  const until = Date.now() + grace;
+  while (live.length && Date.now() < until) { settle(GRACE_STEP_MS); live = live.filter((x) => aliveAs(x, procRoot)); }
+  const hard = live.length ? endByIdentity(live, { signal, procRoot, kill }) : { signalled: [], left: [] };
+  return { signalled: soft.signalled, left: [...soft.left, ...hard.left.filter((h) => h.why !== 'gone')], hard: hard.signalled };
+}
+
 /** Everything rooted in `root`, ended by identity, pass after pass (≤ 3) until a pass lists nothing NEW — a process forked
  *  between a list and its signals shows in the next. `done` = the identities already ended (pid:starttime). A cwd-only or
  *  argv-only match is SAID once and left. */
-export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, done = new Set(), uid, held = procRoot === '/proc' ? process.env : null } = {}) {   // held (r7531): the env whose hang report the held rows go beside — a fake /proc hands nothing unless a leg names one
+export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, done = new Set(), uid, held = procRoot === '/proc' ? process.env : null, graceMs = GRACE_MS } = {}) {   // held (r7531): the env whose hang report the held rows go beside — a fake /proc hands nothing unless a leg names one
   root = endsRoot(root, 'endRooted');   // before a single read or signal
   const signalled = [], left = [], said = new Set();
   let stuck = [];
@@ -323,7 +347,7 @@ export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, 
     }
     if (!fresh.length && !stuck.length) break;   // a pass that found a process in an uninterruptible wait looks again
     for (const x of fresh) done.add(`${x.pid}:${x.starttime}`);
-    const r = endByIdentity(fresh, { signal, procRoot, kill });
+    const r = endGraced(fresh, { signal, procRoot, kill, graceMs });   // r7311: SIGTERM first, a bounded synchronous wait, the hard end after
     signalled.push(...r.signalled); left.push(...r.left);
   }
   for (const x of stuck) {
@@ -348,12 +372,12 @@ export function heldNote(stuck, { procRoot = '/proc', env = process.env } = {}) 
 
 /** THE STOP, pure over `procRoot` / `kill`: the hub by the identity recorded at its spawn, then (unless hubOnly) everything
  *  rooted in its root. → { signalled: [{pid, via}], left: [{pid, why}] } */
-export function endHub({ pid, starttime, root, hubOnly = false, signal = 'SIGKILL', procRoot = '/proc', kill } = {}) {
+export function endHub({ pid, starttime, root, hubOnly = false, signal = 'SIGKILL', procRoot = '/proc', kill, graceMs = GRACE_MS } = {}) {
   root = endsRoot(root, 'endHub');   // before a single read or signal — the hub's own too
   const own = starttime == null ? { signalled: [], left: [{ pid, why: 'no start time recorded at its spawn' }] }
-    : endByIdentity([{ pid, starttime, via: 'the hub' }], { signal, procRoot, kill });
+    : endGraced([{ pid, starttime, via: 'the hub' }], { signal, procRoot, kill, graceMs });   // r7311: the hub too — SIGTERM first
   if (hubOnly) return own;
-  const rest = endRooted(root, { signal, procRoot, kill, done: new Set([`${pid}:${starttime}`]) });
+  const rest = endRooted(root, { signal, procRoot, kill, graceMs, done: new Set([`${pid}:${starttime}`]) });
   return { signalled: [...own.signalled, ...rest.signalled], left: [...own.left, ...rest.left] };
 }
 

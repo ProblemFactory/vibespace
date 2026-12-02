@@ -23,6 +23,8 @@
 //   ⑩ WIRING desktop-serve: the keeper's Stop of an app whose display part dies without its files ⇒ its two files gone after
 //      the teardown, the person's Stop answered first (RED: the call cut — the files stay)
 //   ⑪ WIRING vnc.js: stop() of the Desktop's server that dies without its files ⇒ afterStop removes them (RED: the call cut)
+//   ⑫ THE STANDING GUARD (unit B, r7311 (7)): every file under scripts/ that STARTS a display server itself is a ledger row naming its
+//      SIGTERM-first end (an anchor its text must hold); a new start with no row, or a row whose anchor is gone, is RED (planted reds)
 // Run: node scripts/test-x-display-leftovers.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -363,6 +365,35 @@ try {
     try { fs.unlinkSync(sockOf(41)); fs.unlinkSync(lockOf(41)); } catch { }
     const green = await scene('green');
     ok(green.premise && green.stopped === true && green.r && green.r.socket === 'removed' && green.r.lock === 'removed' && !exists(sockOf(41)) && !exists(lockOf(41)), 'stop() → its server gone → its OWN socket and lock removed by the number it took', green);
+  }
+  console.log('⑫ the standing guard: every start of a display server under scripts/ ends SIGTERM first');
+  {
+    // the servers' names built here, never spelled whole in this suite's code (the tier rule reads a suite's program names)
+    const XN = ['X' + 'vfb', 'X' + 'vnc', 'X' + 'tigervnc'];
+    const START = new RegExp(`\\b(?:spawn|spawnDetached|execFile)\\(\\s*['"](?:${XN.join('|')})['"]|\\.start(?:XServer|Xpra)\\(|spawnDetached\\(facts\\.bins\\.(?:${XN.join('|')})\\b`, 'g');
+    // THE LEDGER: file → the anchor of its SIGTERM-first end (an X server ended so removes its own socket and lock)
+    const LEDGER = Object.freeze({
+      'scripts/capture-evdev-keymap.mjs': "xv.kill('SIGTERM')",
+      'scripts/test-app-display-a11y-bus-tree.mjs': "k.kill('SIGTERM')",
+      'scripts/test-app-display-secrets-chrome.mjs': "XVFB.kill('SIGTERM')",   // B-e5d3
+      'scripts/test-browser-live.mjs': "endChild(c, 'SIGTERM', { group: true })",
+      'scripts/test-desktop-display.mjs': 'async function endOwnX(',   // r7311: its three hard ends
+      'scripts/test-remoteapp-launch.mjs': "endChild(c, 'SIGTERM', { group: true })",   // r7311
+      'scripts/test-window-dialog.mjs': "endChild(c, 'SIGTERM', { group: true })",   // r7311
+      'scripts/test-window-target.mjs': "endChild(k, 'SIGTERM', { group: true })",   // r7311: lane E's viewer
+    });
+    const codeOf = (t) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    const judge = (files, ledger) => {
+      const starts = files.filter(([, t]) => (codeOf(t).match(START) || []).length).map(([f]) => f);
+      return { unrowed: starts.filter((f) => !(f in ledger)), stale: Object.keys(ledger).filter((f) => !starts.includes(f)), noAnchor: Object.entries(ledger).filter(([f, a]) => { const e = files.find(([g]) => g === f); return e && !e[1].includes(a); }).map(([f]) => f), starts };
+    };
+    const files = fs.readdirSync(path.join(repo, 'scripts')).filter((n) => n.endsWith('.mjs')).map((n) => [`scripts/${n}`, fs.readFileSync(path.join(repo, 'scripts', n), 'utf8')]);
+    const j = judge(files, LEDGER);
+    ok(j.starts.length >= 8 && !j.unrowed.length && !j.stale.length && !j.noAnchor.length, `every one of the ${j.starts.length} files that start a display server ends it SIGTERM first (a ledger row and its anchor), none new, none stale`, j);
+    const planted = [...files, ['scripts/test-planted-x.mjs', `const x = spawn('${XN[0]}', [':9']);\nprocess.on('exit', () => x.kill('SIGKILL'));\n`]];
+    ok(judge(planted, LEDGER).unrowed.join() === 'scripts/test-planted-x.mjs', 'RED: a planted suite that starts a display server with no row is named');
+    const gone = files.map(([f, t]) => [f, f === 'scripts/test-window-target.mjs' ? t.split("endChild(k, 'SIGTERM', { group: true })").join("endChild(k, 'SIGKILL', { group: true })") : t]);
+    ok(judge(gone, LEDGER).noAnchor.join() === 'scripts/test-window-target.mjs', 'RED: a row whose SIGTERM-first end is gone (the hard end alone) is named');
   }
 } catch (e) {
   ok(false, 'the suite ran to its end', (e && e.stack) || String(e));

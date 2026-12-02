@@ -354,6 +354,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   const logRoot = path.join(dataDir, LOG_DIR);
   const sampleEvery = guardSampleMs || limits.GUARD_SAMPLE_MS;
   const H = hooks && typeof hooks === 'object' ? hooks : {};
+  const xpraSaid = new Set();   // r7369 (3): the records whose xpra display's «another's lock» was said once (r7372: dropped with its record)
   // lane apps-dialog-fast: the open never waits for the witness walk — a listing that LANDS is pushed as its result (the
   // registry's own witnessed rows, decorated as an open's answer is) through `hooks.onWitness`
   if (typeof apps.onWitness === 'function') apps.onWitness((witness) => { facts().then(async (f) => { await landExecs(); return H.onWitness?.({ witness, rows: registry(f).filter((r) => r.witnessed) }); }).catch((e) => log.warn?.(`[apps] the witness push failed: ${e.message}`)); });
@@ -473,7 +474,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   }
   function refuseUnlanded(id, what) {
     const seat = rdpSeats.get(id); if (seat) { rdpSeats.delete(id); try { seat.close?.(); } catch { /* its own words */ } }
-    delete store.apps[id]; commit();
+    delete store.apps[id]; xpraSaid.delete(id); commit();   // r7372: its xpra line's mark goes with the record
     throw namedError('desktop_apps_not_on_disk', `${what} was refused: its record is not on disk yet (the storage is slow or failing) — nothing was started`);
   }
   /** The machine's own view of a record: the stored facts + the rung's TABLE facts. The hub lays its policy rows
@@ -1585,7 +1586,6 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       return r;
     }, (e) => { log.warn?.(`[desktop] ${rec.id}: its display's own files could not be judged (${e.message})`); return null; }).catch(() => null);   // a logger that throws loses nothing
   }
-  const xpraSaid = new Set();   // r7369 (3): the records whose xpra display's «another's lock» was said once
   /** app → picture server → WM → X, each session verified empty (ONE fresh
    *  session-table read for the whole pass), THEN whatever still carries the
    *  session marker (rule 10 — the members the sid table lost). Every
@@ -2056,7 +2056,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   function pruneHistory() {
     const t = now();
     const done = Object.values(store.apps).filter((r) => !M.isLiveState(r.state)).sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
-    done.forEach((r, i) => { if (i >= HISTORY_KEEP || t - (r.endedAt || r.startedAt) > HISTORY_MAX_AGE_MS) delete store.apps[r.id]; });
+    done.forEach((r, i) => { if (i >= HISTORY_KEEP || t - (r.endedAt || r.startedAt) > HISTORY_MAX_AGE_MS) delete store.apps[r.id]; xpraSaid.delete(r.id); });   // r7372: the marks go with their records
   }
 
   // ── the tick: liveness (adopted sessions have no child handles), the hub's idle verdict, the belt, the resource SAMPLE ──

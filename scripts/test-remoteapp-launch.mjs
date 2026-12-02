@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endChild } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own viewer X server ended SIGTERM first
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const D = require(path.join(repo, 'src/desktop-display.js'));
@@ -115,6 +116,7 @@ if (SHOTS && w) {
       // private Xvfb, and save that display — the window as a person's client draws it
       const xv = D.spawnDetached('Xvfb', ['-displayfd', '3', '-nolisten', 'tcp', '-screen', '0', '640x300x24'], { env: process.env, extraStdio: 'pipe' });
       const xc = await xv.spawned;
+      const xcStart = await require(path.join(repo, 'src/x-display-leftovers.js')).startOf(xc.pid);   // r7311: recorded at its start
       const vdisp = await new Promise((r) => { let b = ''; xc.stdio[3].on('data', (d) => { b += d; if (b.includes('\n')) r(':' + b.trim()); }); setTimeout(() => r(null), 5000); });
       const cenv = { ...process.env, DISPLAY: vdisp, HOME: home, XDG_RUNTIME_DIR: run };
       delete cenv.WAYLAND_DISPLAY;
@@ -122,7 +124,12 @@ if (SHOTS && w) {
       const cc = cl ? await cl.spawned.catch(() => null) : null;
       await sleep(5000);
       try { execFileSync('import', ['-window', 'root', '-crop', '440x200+0+0', out], { env: cenv, timeout: 15000 }); best = fs.statSync(out).size; } catch { /* below */ }
-      for (const c of [cc, xc]) { try { process.kill(-c.pid, 'SIGKILL'); } catch { /* gone */ } }
+      // r7304 / r7311 (lane bl-windows — the dead display sockets): SIGTERM first (an X server ended so removes its own socket and lock),
+      // a bounded wait, the hard end only after; then the viewer display's own files by the number and identity recorded at its start
+      for (const c of [cc, xc]) if (c) endChild(c, 'SIGTERM', { group: true });
+      { const t = Date.now() + 3000; while (Date.now() < t && [cc, xc].some((c) => c && c.exitCode === null && c.signalCode === null)) await sleep(100); }
+      for (const c of [cc, xc]) if (c) endChild(c, 'SIGKILL', { group: true });
+      if (vdisp) await require(path.join(repo, 'src/x-display-leftovers.js')).removeEndedDisplayFiles({ display: vdisp, serverPid: xc.pid, serverStart: xcStart });
     }
     if (best > 1000) ok(true, `the RAIL stand-in window saved (a real xpra client attached to the record's port, on a second private Xvfb): ${out} (${best} bytes)`);
     else skip(`no picture of the Notepad window (${ids.length} id(s) on ${r1.display}; an attached client drew nothing) — the window census above stands`);

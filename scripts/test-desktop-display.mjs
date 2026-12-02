@@ -20,8 +20,21 @@ import { scratch } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs'; // the flake census r2: a wait that runs out SAYS so
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endChild, endId, idOf } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own X servers ended SIGTERM first, by identity
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+// r7304 / r7311 (lane bl-windows — the dead display sockets): every X server this suite starts ends SIGTERM first (it removes its own
+// socket and lock), a bounded wait, the hard end only after — then its display files judged by the number and identity recorded at
+// its start (src/x-display-leftovers.js: removed only when it died without them; xpra's own Xvfb holds its lock under ITS pid: kept)
+const XL = require(path.join(repo, 'src/x-display-leftovers.js'));
+const aliveId = (id) => { const now = id && idOf(id.pid); return !!now && String(now.starttime) === String(id.starttime); };
+async function endOwnX(id, display, { members = [] } = {}) {
+  if (!id) return null;
+  endId(id, 'SIGTERM', { group: true }); for (const m of members) endId(m, 'SIGTERM');
+  const t = Date.now() + 3000; while (Date.now() < t && [id, ...members].some(aliveId)) await sleep(100);
+  endId(id, 'SIGKILL', { group: true }); for (const m of members) endId(m, 'SIGKILL');
+  return display ? XL.removeEndedDisplayFiles({ display, serverPid: id.pid, serverStart: id.starttime }) : null;
+}
 // §5 (f)'s pre-fix recipe is a patched copy written OUTSIDE the tree
 // (scripts/mutant-copy.mjs, `require` re-bound to the real path; it used to be
 // src/vs-dd-mut-<pid>-life.js); the tree census at the end measures that.
@@ -490,10 +503,11 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
         const sAuth = path.join(sdir, 'Xauthority'); const sLog = fs.openSync(path.join(sdir, 'app.log'), 'a');
         const sparts = [];
         const sctx = { ...ctx, dir: sdir, authFile: sAuth, logFd: sLog, cookie: D.newCookie(), x11Env: (disp) => D.x11Env(base, { display: disp, authFile: sAuth }), onPart: (part, child) => sparts.push(child.pid) };
-        let pid = null;
+        let pid = null, u = null, xid = null;
         try {
-          const u = await mod.RECIPES['xpra-seamless'](sctx);
+          u = await mod.RECIPES['xpra-seamless'](sctx);
           pid = sparts[0];
+          xid = pid ? idOf(pid) : null;   // r7311: xpra's identity, recorded at its start
           const w = await D.waitForListen('http', u.port, { deadlineMs: 15000 });
           if (!w.ok) return { error: w.why };
           const ws = new WebSocket(`ws://127.0.0.1:${u.port}/`, ['binary']);
@@ -505,7 +519,7 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
           try { ws.close(); } catch {}
           return { alive: D.pidAlive(pid), words };
         } finally {
-          if (pid) { try { process.kill(-pid, 'SIGKILL'); } catch {} try { process.kill(pid, 'SIGKILL'); } catch {} await sleep(300); for (const q of D.sessionCensus([pid], { fresh: true })) { try { process.kill(q, 'SIGKILL'); } catch {} } }
+          if (xid) await endOwnX(xid, u && u.display, { members: D.sessionCensus([pid], { fresh: true }).filter((q) => q !== pid).map((q) => idOf(q)).filter(Boolean) });   // r7311: SIGTERM first, then the session's members, the hard end after
           try { fs.closeSync(sLog); } catch {}
         }
       };
@@ -647,6 +661,7 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
   else {
     const cookie = D.newCookie(); const auth = path.join(dir, 'Xauthority-fit'); D.writeXauthority(auth, [{ display: '0', cookieHex: cookie }]);
     const x = await D.startXServer({ bin: 'Xvfb', binPath: facts.bins.Xvfb, authFile: auth, geometry: '1024x700', env: D.x11Env(base, { display: ':0', authFile: auth }) });
+    const xId = idOf(x.pid);   // r7311: recorded at its start
     let app = null;
     try {
       D.writeXauthority(auth, [{ display: '0', cookieHex: cookie }, { display: x.display, cookieHex: cookie }]);
@@ -684,7 +699,7 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
         ok(gateOf(/name in unsupported encoding COMPOUND_TEXT/.test(rawCt.stdout)) && !!rowCt && rowCt.name === null && rowCt.depth === 1 && rowCt.w === 1024, `a COMPOUND_TEXT WM_NAME (xterm's own encoding for a non-Latin-1 title) is "unsupported" to xwininfo — the window is STILL a row (name null, ${rowCt && `${rowCt.w}x${rowCt.h}`})`, rowCt);
         ok(M.appFitPlan(enCt.windows, { w: size.w, h: size.h }, { applied: { wid: plan.main.id } }).main?.id === plan.main.id && M.windowTitleOf(rowCt && rowCt.name) === null, '…so the fit still names it as the main, and its title is null (the window keeps the label)');
       }
-    } finally { try { app?.kill('SIGKILL'); } catch {} try { process.kill(-x.pid, 'SIGKILL'); } catch {} try { x.child.kill('SIGKILL'); } catch {} }
+    } finally { try { app?.kill('SIGKILL'); } catch {} await endOwnX(xId, x.display); }   // r7311: SIGTERM first, then its own display files
   }
   // THE MEASUREMENT AS A GATE: Xvnc with the keeper's exact argv follows a client's SetDesktopSize; the =0 control refuses it
   if (!facts.bins.Xvnc || !facts.bins.xdpyinfo) skip(`the SetDesktopSize follow needs Xvnc (${!!facts.bins.Xvnc}) + xdpyinfo (${!!facts.bins.xdpyinfo})`);
@@ -712,6 +727,7 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
       const env0 = D.x11Env(base, { display: ':0', authFile: auth });
       const { child, spawned } = D.spawnDetached(facts.bins.Xvnc, args, { env: env0, extraStdio: 'pipe', name: 'Xvnc' });
       await spawned;
+      const vncId = idOf(child.pid);   // r7311: recorded at its start
       const display = await new Promise((r) => { let b = ''; child.stdio[3].on('data', (d) => { b += d; const m = /^\s*(\d+)\s*\n/.exec(b); if (m) r(`:${m[1]}`); }); setTimeout(() => r(null), 8000); });
       try {
         ok(!!display, `Xvnc (${control ? 'CONTROL: -AcceptSetDesktopSize=0 appended' : 'the keeper\'s exact argv'}) reported ${display}`);
@@ -723,7 +739,7 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
         const after = await dims(env);
         if (!control) ok(before === '1280x800' && r.enc === -308 && r.status === 0 && r.w === 900 && r.h === 600 && after === '900x600' && r.ms < 2000, `SetDesktopSize 900x600 ⇒ an ExtendedDesktopSize rect (status 0) in ${r.ms} ms and xdpyinfo reads 900x600 (was ${before}) — the framebuffer FOLLOWS the client`, r);
         else ok(before === '1280x800' && after === '1280x800' && (r.status === 1 || verdictOf(r.timeout) || r.status === undefined), `CONTROL: with -AcceptSetDesktopSize=0 the framebuffer stays 1280x800 (reply ${JSON.stringify({ status: r.status, timeout: r.timeout })}) — that flag is the lever, nothing else in the argv`);
-      } finally { try { process.kill(-child.pid, 'SIGKILL'); } catch {} try { child.kill('SIGKILL'); } catch {} await sleep(200); }
+      } finally { await endOwnX(vncId, display); }   // r7311: SIGTERM first, then its own display files
     }
   }
 }
