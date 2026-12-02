@@ -533,6 +533,9 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     return recs.filter((r) => r.ts >= fromWall && r.ts <= toWall).map((r) => r.value);
   };
   const telemetryGaps = (fromWall, toWall) => telemetryMetric('srv-loop-gap-ms', fromWall, toWall);
+  // r7927 (stage B's round): the ledger read after ITS OWN FLUSH, never after a sleep — the hub's Diagnostics summary door flushes the
+  // ledger first (server.js /api/telemetry/summary: telemetry.flush() before it reads), so every row stamped before the ask is on disk
+  const ledgerFlushed = async () => { try { await fetch(`http://127.0.0.1:${PORT}/api/telemetry/summary?days=1`, { signal: AbortSignal.timeout(30000) }); } catch { } };
   const telemetryEvents = (name, fromWall, toWall) => {
     const dir = path.join(wt, 'data', 'telemetry'); const recs = [];
     try { for (const f of fs.readdirSync(dir)) if (/^events-.*\.ndjson$/.test(f)) for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) { if (!l) continue; try { const r = JSON.parse(l); if (r.name === name && r.ts >= fromWall && r.ts <= toWall) recs.push(r); } catch { } } } catch { }
@@ -585,7 +588,8 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
   try { fs.writeFileSync(wholeOff, String(Date.now())); } catch { }   // the measured storm is over: the whole-attach meter disarms at the next receipt
   if (s1.error) throw new Error(`${variant}: ${s1.error}`);
   // the heartbeat ticks every 30 s: wait until the round(s) covering the storm are recorded + flushed
-  await sleep(Math.max(0, s1.endWall + 33000 - Date.now()));
+  await sleep(Math.max(0, s1.endWall + 33000 - Date.now()));   // the measured span (its loop gaps), not a wait for the ledger
+  await ledgerFlushed();   // r7927: the span's last rows flushed by the ledger's own door before they are read
   const gaps = telemetryGaps(s1.dropWall - 200, s1.endWall + 33000);
   const sum = (xs) => Math.round(xs.reduce((a, b) => a + b, 0) * 10) / 10;
   const result = { leftover, storm: s1, gapMax: gaps.length ? Math.max(...gaps) : 0, gaps, loopMax: loopDelay(s1.dropWall, s1.endWall), work: attachWork(s1), whole: wholeWork(s1),
@@ -765,7 +769,7 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     const tUp = Date.now();
     const layAfter = await hubLayouts();
     const back = await until(async () => (await ev(`new Set(window.__storm.b.attached.map((a) => a.i)).size`)) === ids.length, 90000, 500);
-    await sleep(2500);   // the ledger flushes within 2 s of a record
+    await ledgerFlushed();   // r7927: the ledger flushed by its own door before it is read (was a 2.5 s sleep)
     const got = await ev(`(() => { const S = window.__storm.b, first = {}, sent = {}; for (const a of S.attached) if (!(a.i in first)) first[a.i] = a; for (const s of S.sends) if (!(s.i in sent)) sent[s.i] = s; return { first, sent }; })()`);
     const tBack = Date.now();
     const parsedBack = sum(telemetryMetric('srv-jsonl-parse-bytes', tStop, tBack));
@@ -793,7 +797,7 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     const lineU = await lineSeen(ids[U]);
     await shotOf('stage-b-shown-line-en.png', ids[U]);
     const loadedU = await until(async () => ev(`(() => { const v = window.app.sessions.get(window.__stormWins[${U}]); const a = window.__storm.b.attached.filter((x) => x.i === ${U}); return !!v && a.length >= 2 && !a[a.length - 1].cause && v._historyNotShown === false && (v._messages || []).length > 0; })()`), 60000, 250);
-    await sleep(2500);
+    await ledgerFlushed();   // r7927: as above (was a 2.5 s sleep)
     const uB = await ev(`(() => { const S = window.__storm.b; return { sends: S.sends.filter((s) => s.i === ${U} && s.t >= ${tU}).map((s) => s.shown), attached: S.attached.filter((a) => a.i === ${U}).map((a) => a.cause) }; })()`);
     await shotOf('stage-b-shown-loaded-en.png', ids[U]);
     const parsedU = sum(telemetryMetric('srv-jsonl-parse-bytes', tU, Date.now()));

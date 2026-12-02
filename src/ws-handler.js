@@ -1908,7 +1908,17 @@ function registerWsHandler(wss, ctx) {
               // Remote session: pull its transcript into the local cache BEFORE
               // the first history load, so pre-resume history renders and the
               // pagination/search machinery has a real file to work on.
-              const hidden = notShownAttach(data, session);   // STAGE B: a window not on screen, its history not loaded — the ring alone
+              let hidden = notShownAttach(data, session);   // STAGE B: a window not on screen, its history not loaded — the ring alone
+              // STAGE B, THE LAW (主开发 r7927 (1)): an attach's answer is built only from a SETTLED history — every attach, hidden or shown,
+              // joins a rebuild of its conversation in flight before it reads anything of it (another page's full rebuild swaps its new
+              // normalizer and epoch in at once and converts later: a hidden attach answered from it kept a half-built piece as the whole);
+              // after the join a hidden attach whose joined rebuild loaded the history is answered with it (hidden is read again)
+              if (session._rebuildPromise) {
+                try { await session._rebuildPromise; } catch { }
+                if (ws.readyState !== WS_OPEN) break;
+                if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
+                hidden = notShownAttach(data, session);
+              }
               if (session.host && hosts && !session._historyLoaded && !hidden && (session.claudeSessionId || session.backendSessionId)) {
                 try {
                   const rid = session.claudeSessionId || session.backendSessionId;
@@ -1924,7 +1934,7 @@ function registerWsHandler(wss, ctx) {
               // the first attach of a conversation a paced «Resume all» created reads in the hub's BULK line, behind every person's
               // window (lane resume-all-paced L3 cure); every later attach is a person's
               const bulkRead = BULK.isBulk(session);   // read through the one place; consumed when this attach REPLIES (its door, below)
-              if (hidden && session._historyNotLoaded !== 'not_shown') {
+              if (hidden && !session._historyNotLoaded) {   // r7927: only when no cause stands — another page's cause (a storage code, its retry time) is kept
                 // STAGE B: the conversation drawn from its OUTPUT RING ALONE (no line, no warm, no transcript read) by the «not loaded»
                 // road with its own cause; a later hidden attach finds it so and rebuilds nothing; the first SHOWN attach loads it below
                 await sm.rawAsync();   // the reader's door, as every read of a reader takes it (test-transcript-door's census): a ring-only reader warms and reads no transcript
@@ -1972,7 +1982,13 @@ function registerWsHandler(wss, ctx) {
                   await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });   // r6974 belt: a socket gone (or a session replaced) while its read waited reads nothing
                   if (ws.readyState !== WS_OPEN) break;   // r6974 belt: no rebuild started for a socket that is gone (nor its records parsed on the loop by raw())
                   if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }   // r7039 (1): stopped or replaced while its read waited — no read ON THE LOOP (raw()), no rebuild of a dead history; the release's own answer
-                  await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
+                  // STAGE B, THE LAW (r7927 (2)): a SHOWN attach is never answered by a RING rebuild — one another page's hidden attach began
+                  // while this read waited is joined first (rebuildHistory would hand this attach ITS promise and drop these records), then
+                  // this attach rebuilds from its own records when the history is still not loaded
+                  for (let j = 0; session._rebuildPromise && j < 8; j++) { try { await session._rebuildPromise; } catch { } }
+                  if (ws.readyState !== WS_OPEN) break;
+                  if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
+                  if (!session._historyLoaded) await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
                 }
                 finally { clearInterval(progressTimer); if (loadTicket) loadTicket.leave(); }   // r6974: the slot leaves at «rebuild settled» (or at a throw in it)
                 // A kill / CLI exit can land during the (now non-blocking)
@@ -2083,7 +2099,8 @@ function registerWsHandler(wss, ctx) {
               chatStatus.modelLocked = !!session._modelLocked;
               chatStatus.lockedModel = session._lockedModel || null;
               chatStatus.lockedContext = session._lockedContext || null;   // B-6c55: the person's context ask beside the target
-              session._transcriptModel = chatStatus.lastAsked || chatStatus.model || null;   // the model the conversation would continue with — the record's LAST (round 11; else the attach's) — a Lock's target when nothing else is known (round 9)
+              if (!(hidden && !session._historyLoaded)) session._transcriptModel = chatStatus.lastAsked || chatStatus.model || null;   // r7927: never from a ring slab (the chip and the Lock's target keep what the hub held until a shown load)
+                // the model the conversation would continue with — the record's LAST (round 11; else the attach's) — a Lock's target when nothing else is known (round 9)
               // THE MODEL FACTS (lane fable-52-cli-321 r4): the ask (the lock, else the pick, else the spawn model), the lock and the
               // served model, each numbered from the conversation's one counter — the chip shows these and nothing a client draws
               { const MA = require('./server/model-ask.js'); if (MA.declares(session)) Object.assign(chatStatus, MA.modelFacts(session)); }   // DECLARED on the harness's capability row (r5) — never inferred from a key

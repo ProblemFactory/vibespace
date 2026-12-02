@@ -713,12 +713,12 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
   const tEnd = Date.now();
   await asksAnswered(tag, tEnd);
   {   // STAGE B: the answers' causes, and the transcript the hub parsed over the page's return (its own ledger: srv-jsonl-parse-bytes,
-      // stamped at every parse — in the transcript worker or on the loop — and flushed within 2 s)
+      // stamped at every parse — in the transcript worker or on the loop — and flushed by the ledger's own door before it is read)
     const mbSum = (role) => bySize.filter((id) => roleOf.get(id) === role).reduce((n, id) => n + (mbOf.get(id) || 0), 0);
     const hid = (att || []).filter((a) => roleOf.get(a.id) === 'hidden'), seen = (att || []).filter((a) => roleOf.get(a.id) !== 'hidden');
     check(`${label}: STAGE B — every window this page holds off-screen (${hid.length}) was answered «not loaded: not_shown» from its ring; every displayed one and every older page's hidden one (${seen.length}) with its history (${seen.filter((a) => a.cause).length} with a cause)`,
       hid.length > 0 && hid.every((a) => a.type === 'attached' && a.cause === 'not_shown') && seen.length === D_SHOWN + O_OLD && seen.every((a) => a.type === 'attached' && !a.cause), S(hid.filter((a) => a.cause !== 'not_shown').slice(0, 3)));
-    await sleep(3000);
+    await getJson('/api/telemetry/summary?days=1');   // r7927: the ledger read after ITS OWN FLUSH (the Diagnostics summary door flushes it before it reads), never after a sleep
     let parsed = 0, n = 0;
     try { const dir = path.join(wt, 'data', 'telemetry'); for (const f of fs.readdirSync(dir)) if (/^events-.*\.ndjson$/.test(f)) for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) { if (!l) continue; try { const r = JSON.parse(l); if (r.name === 'srv-jsonl-parse-bytes' && r.ts >= tA && r.ts <= tEnd + 2500) { parsed += Number(r.value) || 0; n++; } } catch { } } } catch { }
     const MBx = (b) => (b / 1e6).toFixed(1) + ' MB', shownB = (mbSum('shown') + mbSum('old')) * 1e6, oldB = mbSum('old') * 1e6;

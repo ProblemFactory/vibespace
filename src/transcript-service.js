@@ -250,12 +250,19 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       return { mm: session._normalizer, session };
     }
     if (r.memo && r.memo.view) return r.memo.view;   // this request converted it already (one request, one read)
-    const fk = `view:${r.host || ''}:${r.backend || 'claude'}:${r.sessionId}`;
+    // r7927 (stage B's round, REQUIRED): the view road and the attach road enter the hub's load line under ONE name a conversation —
+    // a LIVE conversation's hub session id (the attach's key), else its own view key — so «one flight a conversation» holds across both:
+    // a view behind an attach's read joins that slot and, the history loaded by it, reads nothing (an asker that hung up keeps its slot
+    // only until the read ends, bounded by the line's slot deadline)
+    let liveId = null;
+    if (session) for (const [id, s] of activeSessions) if (s === session) { liveId = id; break; }
+    const fk = liveId || `view:${r.host || ''}:${r.backend || 'claude'}:${r.sessionId}`;
     const flying = flights.get(fk);
     if (flying) { const v = await flying; if (r.memo) r.memo.view = v; return v; }   // STAGE B: one flight a conversation — this request joins it
     const run = (async () => {
-      const ticket = loadLine && typeof loadLine.enter === 'function' ? await loadLine.enter(fk, { bulk: !!bulkOf(r) }) : null;   // STAGE B: its turn in the hub's line
+      const ticket = loadLine && typeof loadLine.enter === 'function' ? await loadLine.enter(fk, { bulk: !!bulkOf(r), loaded: () => !!(session && session._historyLoaded) }) : null;   // STAGE B: its turn in the hub's line
       try {
+        if (session && session._historyLoaded && session._normalizer && session._normalizer.total > 0) return { mm: session._normalizer, session };   // r7927: the joined attach loaded it — read nothing
         try { const warm = harnessOf(r.backend || 'claude').store?.warmTranscript; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, ...(live ? { session: live } : {}), bulk: bulkOf(r) }); } catch { }   // r1035: in its slot now (the warm IS the whole-tail read)
         return await readView(r, session);
       } finally { if (ticket && typeof ticket.leave === 'function') ticket.leave(); }   // STAGE B: the slot leaves when the conversion ends (or at a throw)

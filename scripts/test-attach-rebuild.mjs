@@ -944,6 +944,258 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     ok(vNoFlight.reads === 20 && vNoFlight.answered === 20, `RED CONTROL (a copy without the flight): the second request of each conversation read its tail again — ${vNoFlight.reads} reads for 10 conversations`, JSON.stringify({ reads: vNoFlight.reads }));
   }
 
+  // ── STAGE B's ROUND (主开发 r7927): THE SEAM BETWEEN A RING REBUILD AND A FULL ONE WHILE ONE OF THEM IS IN FLIGHT ──────────────────
+  // THE LAW: (1) an attach's answer is built only from a SETTLED history — every attach, hidden or shown, joins a rebuild of its
+  // conversation in flight before it reads anything of it; (2) a SHOWN attach is never answered by a RING rebuild — after the join, one
+  // whose conversation is still not loaded loads it (its own read, its own rebuild). Each scene is formed by a hold PLACED IN THE
+  // REBUILD CHAIN (the plant holds ONE named rebuild's conversion: its turn of the hub's one chain, every rebuild behind it waits) or by
+  // a held read — never by load, never by a sleep; a join is SEEN by a witness on the conversation's rebuild promise (each await of it
+  // counted). The page is its frames as src/lib/chat-view.js folds them: an `attached` slab replaces the window, `slab:'held'` keeps it
+  // and applies the replay, a `msg` create adds one card; a shown re-attach sends `sinceSeq` / `sinceEpoch` from what it holds. REDS: the
+  // attach as a3f787d25 had it (a copy of src/ws-handler.js with the cure's lines taken out), and each piece alone.
+  {
+    const H = require(path.join(REPO, 'src/harnesses')).get('claude');
+    const realWarm = { t: H.store.warmTranscript, s: H.store.warmTaskState };
+    H.store.warmTranscript = async () => true; H.store.warmTaskState = async () => true;
+    const { MessageWindow } = require(path.join(REPO, 'src/message-window.js'));
+    const realConvert = MessageWindow.prototype.convertHistoryAsync;
+    const kinds = new WeakMap();   // a records array the stand-in reader handed → 'ring' | 'full'
+    let hold = null; const holds = [];
+    const placeHold = (kind) => { let r; const p = new Promise((x) => { r = x; }); hold = { kind, entered: false, p, open: () => r() }; holds.push(hold); return hold; };
+    const openAll = () => { hold = null; for (const h of holds.splice(0)) h.open(); };
+    MessageWindow.prototype.convertHistoryAsync = async function (records, opts) {   // THE PLANT: the named rebuild's conversion waits on its hold
+      const h = hold;
+      if (h && !h.entered && kinds.get(records) === h.kind) { h.entered = true; await h.p; }
+      return realConvert.call(this, records, opts);
+    };
+    const SHOW_CAPS = ['op-seq', 'history-on-show'];
+    const { createSessionBroadcast } = require(path.join(REPO, 'src/server/session-broadcast.js'));
+    const seamRec = (k) => ({ type: 'assistant', uuid: `seam-${k}`, timestamp: new Date(1788700000000 + k * 1000).toISOString(), message: { id: `msg_seam_${k}`, role: 'assistant', model: 'claude-x', content: [{ type: 'text', text: `seam message ${k}` }] } });
+    const rigS = (WSHx, tag) => {
+      const sid = `seam-${tag}`, transcript = makeRecords(6), RING = 10, cnt = { ring: 0, full: 0, reads: 0, ringRaws: 0 };
+      let readGate = null;
+      const handed = (arr, kind) => { kinds.set(arr, kind); return arr; };
+      const reader = (s0, id, opts) => {
+        const ringOnly = !!(opts && opts.ringOnly === true);
+        if (ringOnly) cnt.ring++; else cnt.full++;
+        return { _read: false,
+          raw() { if (ringOnly) { cnt.ringRaws++; return handed(transcript.slice(-RING), 'ring'); } return handed(transcript.slice(), 'full'); },   // the ring: the newest records alone
+          async rawAsync() { if (ringOnly || this._read) return []; cnt.reads++; this._read = true; const g = readGate; if (g) { g.entered = true; await g.p; } return []; },
+          chatStatus: () => ({ model: ringOnly ? 'model-of-the-ring' : 'model-of-the-transcript' }), wrapperMeta: () => ({}), activePendingPermissions: () => ({}), taskState: () => null, isStreaming: false, notLoaded: null, fromStart: true };
+      };
+      const sessions = new Map(), BC = createSessionBroadcast({ event() { }, log: { warn() { } } });
+      const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, BUFFERS_DIR: scratchDir, SOCKETS_DIR: scratchDir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
+        broadcastActiveSessions() { }, broadcastToSession: BC.broadcastToSession, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: reader }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+      const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
+      WSHx.registerWsHandler(wss, ctx);
+      const session = { backend: 'claude', mode: 'chat', claudeSessionId: 'cl-' + sid, cwd: '/srv/stand-in', buffer: '', name: sid, clients: new Map(), _normalizer: createMessageManager('claude', sid), _historyLoaded: false, _normEpoch: 1 };
+      session._normalizer.onOp((op) => BC.broadcastToSession(session, sid, { type: 'msg', sessionId: sid, ...op }));   // as boot-restore wires it (the rebuild carries the listener over)
+      sessions.set(sid, session);
+      const say = (rec) => { transcript.push(rec); feedLive(session, rec); };   // the CLI writes it to the transcript AND the hub takes it live
+      const connect = () => { const h = {}, frames = []; const sock = { readyState: 1, bufferedAmount: 0, send: (t) => frames.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } }; wss.clients.add(sock); on.connection(sock); return { sock, h, frames }; };
+      let aid = 0;
+      const attach = (c, { shown = true, since = null } = {}) => { const id = ++aid; c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: id, caps: SHOW_CAPS, ...(shown ? {} : { shown: false }), ...(since ? { sinceSeq: since.seq, sinceEpoch: since.epoch } : {}) })); return id; };
+      const answer = (c, id) => c.frames.find((f) => f.type === 'attached' && f.sessionId === sid && f.attachId === id) || null;
+      const gateRead = () => { let r; const p = new Promise((x) => { r = x; }); const g = { entered: false, p, open: () => { if (readGate === g) readGate = null; r(); } }; readGate = g; return g; };
+      const witness = () => { const real = session._rebuildPromise, w = { joins: 0 }; if (real) session._rebuildPromise = { then: (a, b) => { w.joins++; return real.then(a, b); } }; return w; };
+      const page = (c) => {   // the window as the page folds its frames
+        let view = null, seq = null, epoch = null, cause = null; const twice = [];
+        const add = (f) => { if (f.op === 'create' && f.message && view) { if (view.some((m) => m.id === f.message.id)) twice.push(f.message.id); else view.push(f.message); } if (typeof f.seq === 'number') seq = f.seq; };
+        for (const f of c.frames) {
+          if (f.sessionId !== sid) continue;
+          if (f.type === 'attached') { if (f.slab === 'held') { for (const x of f.replay || []) add(x); } else view = (f.messages || []).slice(); seq = f.opSeq; epoch = f.normEpoch; cause = f.historyNotLoaded || null; }
+          else if (f.type === 'msg') add(f);
+        }
+        const ids = (view || []).map((m) => m.id), at = (k) => (view || []).map((m, i) => (JSON.stringify(m.content || '').includes(`seam message ${k}`) ? i : -1)).filter((i) => i >= 0);
+        return { ids, n: ids.length, seq, epoch, cause, twice, at };
+      };
+      const whole = () => session._normalizer.messages.map((m) => m.id);
+      const settled = () => until(() => !session._rebuildPromise, 8000);
+      return { sid, session, sessions, cnt, say, connect, attach, answer, gateRead, witness, page, whole, settled, RING };
+    };
+    const seamOk = (pg) => [1, 2, 3].every((k) => pg.at(k).length === 1) && pg.at(1)[0] < pg.at(2)[0] && pg.at(2)[0] < pg.at(3)[0] && pg.twice.length === 0;
+    const wshText = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
+    const TOP = ['              if (session._rebuildPromise) {', '              if (false) {   // RED: no join at the top'];
+    const LOOP = [['for (let j = 0; session._rebuildPromise && j < 8; j++)', 'for (let j = 0; false; j++)   /* RED: no join at the rebuild call */'], ['if (!session._historyLoaded) await rebuildHistory(session, data.sessionId, sm.raw(),', 'await rebuildHistory(session, data.sessionId, sm.raw(),']];
+    const CAUSE = ['if (hidden && !session._historyNotLoaded) {', "if (hidden && session._historyNotLoaded !== 'not_shown') {   // RED: the ring rebuild over another page's cause"];
+    const MODEL = ['if (!(hidden && !session._historyLoaded)) session._transcriptModel =', 'session._transcriptModel =   /* RED: the ring writes the model */'];
+    const a3f = copy('stage-b-a3f787d25', [TOP, ...LOOP, CAUSE, MODEL]), noTop = copy('stage-b-no-top-join', [TOP]), noLoop = copy('stage-b-no-call-join', LOOP);
+
+    // M1 — TWO PAGES: page C's window off-screen (its ring rebuild, not_shown); page A SHOWS it (a full rebuild, HELD in the chain); page
+    // B attaches it hidden during the hold. The law: B joins and is answered from the settled history; B's LATER SHOW (its cheap ask,
+    // then its shown re-attach from its own seq and epoch) holds the whole history, once, in order.
+    const m1 = async (WSHx, tag) => {
+      LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+      const R = rigS(WSHx, tag), C = R.connect(), A = R.connect(), B = R.connect();
+      try {
+        const c1 = R.attach(C, { shown: false });
+        const cOk = await until(() => !!R.answer(C, c1));
+        const h = placeHold('full');
+        const a1 = R.attach(A);
+        const held = await until(() => h.entered);
+        const W = R.witness();
+        const b1 = R.attach(B, { shown: false });
+        const formed = held && await until(() => !!R.answer(B, b1) || W.joins >= 1);
+        const bDuring = !!R.answer(B, b1);
+        h.open();
+        const done = await until(() => !!R.answer(A, a1) && !!R.answer(B, b1));
+        const bf = R.answer(B, b1) || {};
+        B.h.message(JSON.stringify({ type: 'history-ask', sessionId: R.sid }));
+        const ready = await until(() => B.frames.some((f) => f.type === 'history-ready' && f.sessionId === R.sid));
+        const before = R.page(B);
+        const b2 = R.attach(B, { since: { seq: before.seq, epoch: before.epoch } });
+        const shown = await until(() => !!R.answer(B, b2));
+        const b2f = R.answer(B, b2) || {}, pg = R.page(B), wh = R.whole();
+        return { cOk, formed, joins: W.joins, bDuring, done, ready, shown, first: { cause: bf.historyNotLoaded || null, n: (bf.messages || []).length, epoch: bf.normEpoch }, second: { held: b2f.slab === 'held', cause: b2f.historyNotLoaded || null }, page: { n: pg.n, cause: pg.cause, twice: pg.twice.length }, same: JSON.stringify(pg.ids) === JSON.stringify(wh), whole: wh.length, epoch: R.session._normEpoch, reads: R.cnt.reads };
+      } finally { openAll(); await R.settled(); }
+    };
+    // M2 + THE SEAM — a SHOWN ask behind a RING rebuild in flight, (top) the ring rebuild already running when the shown attach
+    // arrives (its own page's window had been off-screen), (call) another page's hidden attach starting it while the shown attach's own
+    // read waits (a held read): the shown attach meets it at its rebuild call. A message arrives between the hidden attach and the shown
+    // load, a turn streams while the load is held, and one more after the answer: the window ends LOADED (no cause), the whole history,
+    // each message exactly once and in order.
+    const m2 = async (WSHx, tag, at) => {
+      LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+      const R = rigS(WSHx, tag), P = R.connect(), Q = R.connect();
+      try {
+        let ringHold, W, s1, ringIn;
+        if (at === 'top') {
+          ringHold = placeHold('ring');
+          R.attach(P, { shown: false });
+          ringIn = await until(() => ringHold.entered);
+          W = R.witness();
+          R.say(seamRec(1));
+          s1 = R.attach(P);
+        } else {
+          const g = R.gateRead();
+          s1 = R.attach(P);
+          const readIn = await until(() => g.entered);
+          ringHold = placeHold('ring');
+          R.attach(Q, { shown: false });
+          ringIn = readIn && await until(() => ringHold.entered);
+          W = R.witness();
+          R.say(seamRec(1));
+          g.open();
+        }
+        const fullHold = placeHold('full');
+        const formed = ringIn && await until(() => W.joins >= 1);
+        ringHold.open();
+        const fullIn = await until(() => fullHold.entered || !!R.answer(P, s1));
+        R.say(seamRec(2));
+        fullHold.open();
+        const answered = await until(() => !!R.answer(P, s1));
+        R.say(seamRec(3));
+        await until(() => R.page(P).at(3).length >= 1);
+        const sf = R.answer(P, s1) || {}, pg = R.page(P), wh = R.whole();
+        return { formed, joins: W.joins, fullIn: fullIn && fullHold.entered, answered, cause: sf.historyNotLoaded || null, n: pg.n, whole: wh.length, same: JSON.stringify(pg.ids) === JSON.stringify(wh), seam: seamOk(pg), at: [1, 2, 3].map((k) => pg.at(k)), twice: pg.twice.length, loaded: !!R.session._historyLoaded, reads: R.cnt.reads, ring: R.RING };
+      } finally { openAll(); await R.settled(); }
+    };
+    // THE SMALLS: (model) a hidden attach writes no transcript model from the ring's status; (cause) a hidden attach's ring rebuild
+    // never replaces a cause another page waits on (its code and its retry time)
+    const smalls = async (WSHx, tag) => {
+      LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+      const R = rigS(WSHx, tag + '-m'), P = R.connect();
+      R.session._transcriptModel = 'model-held-before';
+      const p1 = R.attach(P, { shown: false });
+      await until(() => !!R.answer(P, p1));
+      const hiddenModel = R.session._transcriptModel;
+      const p2 = R.attach(P);
+      await until(() => !!R.answer(P, p2));
+      const shownModel = R.session._transcriptModel;
+      await R.settled();
+      const S = rigS(WSHx, tag + '-c'), Q = S.connect(), info = { storageHung: false, retryAt: 1788800000000, readerGone: false, readerCause: 'restarting', notKnownYet: false };
+      S.session._historyNotLoaded = 'transcript_reader_restarting'; S.session._historyNotLoadedInfo = info;
+      const q1 = S.attach(Q, { shown: false });
+      await until(() => !!S.answer(Q, q1));
+      const qa = S.answer(Q, q1) || {};
+      await S.settled();
+      return { hiddenModel, shownModel, cause: qa.historyNotLoaded || null, kept: S.session._historyNotLoaded, infoKept: S.session._historyNotLoadedInfo === info, ringRaws: S.cnt.ringRaws };
+    };
+    try {
+      const g1 = await m1(WSH, 'm1'), r1 = await m1(a3f, 'm1-a3f'), r1p = await m1(noTop, 'm1-no-top');
+      ok(g1.cOk && g1.formed && g1.joins >= 1 && !g1.bDuring && g1.done && g1.first.cause === null && g1.first.n === g1.whole && g1.ready && g1.shown && g1.second.held && g1.page.cause === null && g1.same && g1.page.twice === 0 && g1.whole > 10,
+        `STAGE B M1 (two pages, a full rebuild HELD in the chain): the hidden attach of page B JOINED it (${g1.joins} join) and was answered from the settled history (${g1.first.n} of ${g1.whole} messages, no cause); B's later show (its ask, then its re-attach by seq) holds the whole history, once, in order`, JSON.stringify(g1));
+      ok(r1.formed && r1.bDuring && r1.first.cause === 'not_shown' && r1.first.n < r1.whole && r1.first.epoch === r1.epoch && r1.second.held && r1.page.cause === null && r1.page.n < r1.whole
+        && r1p.formed && r1p.bDuring && r1p.page.n < r1p.whole && r1p.page.cause === null,
+        `RED (the attach as a3f787d25 had it; and a copy without the join at the top alone): page B was answered DURING the hold from the half-built history under the NEW epoch (${r1.first.n} messages, not_shown); its later show resumed by seq («held», no slab) — ${r1.page.n} of ${r1.whole} messages, the line gone: short and unmarked`, JSON.stringify({ r1, r1p }));
+      const g2 = await m2(WSH, 'm2-top', 'top'), r2 = await m2(a3f, 'm2-top-a3f', 'top');
+      ok(g2.formed && g2.joins >= 1 && g2.fullIn && g2.answered && g2.cause === null && g2.loaded && g2.same && g2.whole > g2.ring && g2.seam,
+        `STAGE B M2 (top) + THE SEAM: a SHOWN attach arriving while its window's RING rebuild is held in the chain joined it, then loaded the history itself (its own read and rebuild, held in its turn) — answered with no cause, the whole history (${g2.n} of ${g2.whole}); the message between the hidden attach and the shown load, the turn streamed during the load and the one after it each drawn ONCE, in order (at ${JSON.stringify(g2.at)})`, JSON.stringify(g2));
+      ok(r2.formed && r2.answered && r2.cause === 'not_shown' && r2.n < g2.whole && !r2.loaded && r2.reads === 1,
+        `RED (the attach as a3f787d25 had it): the shown attach read the transcript, then its rebuild call handed it the RING rebuild's promise — its records dropped, answered not_shown with the ring (${r2.n} of the ${g2.whole} messages), the history not loaded`, JSON.stringify(r2));
+      const g3 = await m2(WSH, 'm2-call', 'call'), r3 = await m2(a3f, 'm2-call-a3f', 'call'), r3p = await m2(noLoop, 'm2-call-no-call-join', 'call');
+      ok(g3.formed && g3.joins >= 1 && g3.fullIn && g3.answered && g3.cause === null && g3.loaded && g3.same && g3.whole > g3.ring && g3.seam && g3.reads === 1,
+        `STAGE B M2 (at the rebuild call) + THE SEAM: the shown attach's read held while another page's hidden attach started a RING rebuild — it joined that rebuild at its own rebuild call, then rebuilt from its own records (1 read): answered with no cause, the whole history (${g3.n} of ${g3.whole}), each message once and in order (at ${JSON.stringify(g3.at)})`, JSON.stringify(g3));
+      ok(r3.formed && r3.cause === 'not_shown' && !r3.loaded && r3.n < g3.whole && r3p.formed && r3p.cause === 'not_shown' && !r3p.loaded && r3p.n < g3.whole,
+        `RED (a3f787d25's attach; and a copy without the join at the rebuild call alone): the shown attach was answered by the ring rebuild — not_shown, the history not loaded (${r3.n} / ${r3p.n} of the ${g3.whole} messages)`, JSON.stringify({ r3, r3p }));
+      const sm = await smalls(WSH, 'smalls'), rsm = await smalls(a3f, 'smalls-a3f');
+      ok(sm.hiddenModel === 'model-held-before' && sm.shownModel === 'model-of-the-transcript',
+        `STAGE B (r7927, required): a hidden attach writes no transcript model from the ring's status — the hub's «${sm.hiddenModel}» stands until the shown load writes «${sm.shownModel}»`, JSON.stringify(sm));
+      ok(sm.cause === 'transcript_reader_restarting' && sm.kept === 'transcript_reader_restarting' && sm.infoKept && sm.ringRaws === 0,
+        'STAGE B (r7927, required): a hidden attach of a conversation whose cause another page waits on (the reader restarting, its retry time) makes no ring rebuild over it — answered with that cause, the cause and its time kept', JSON.stringify(sm));
+      ok(rsm.hiddenModel === 'model-of-the-ring' && rsm.cause === 'not_shown' && rsm.kept === 'not_shown' && rsm.ringRaws === 1,
+        `RED (a3f787d25's attach): the ring wrote the model («${rsm.hiddenModel}») and the ring rebuild put not_shown over the reader's cause`, JSON.stringify(rsm));
+    } finally { openAll(); MessageWindow.prototype.convertHistoryAsync = realConvert; H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
+
+    // ONE NAME A CONVERSATION (r7927, required): the view road (src/transcript-service.js view()) enters the hub's load line under the
+    // LIVE conversation's own key — the attach's — so a view asked while the attach's read holds the slot JOINS it and, the history
+    // loaded by it, reads nothing. REDS: a copy with the view's own key (a second slot, a second read) and one without the loaded pass
+    {
+      const TSsrc = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf8');
+      const TS = require(path.join(REPO, 'src/transcript-service.js'));
+      const ownKey = MC.load('src/transcript-service.js', anchored(TSsrc, 'const fk = liveId || `view:', 'const fk = `view:', 'r7927 red: the view\'s own key'), 'view-own-key');
+      const noPass = MC.load('src/transcript-service.js', anchored(TSsrc, '        if (session && session._historyLoaded && session._normalizer && session._normalizer.total > 0) return { mm: session._normalizer, session };', '        // RED: no loaded pass', 'r7927 red: no loaded pass'), 'view-no-pass');
+      H.store.warmTranscript = async () => true; H.store.warmTaskState = async () => true;
+      const oneName = async (TSx, tag) => {
+        LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+        const R = rigS(WSH, tag), P = R.connect(), g = R.gateRead();
+        try {
+          const s1 = R.attach(P);
+          const formed = await until(() => g.entered);
+          const v = { reads: 0, done: false };
+          const svc = TSx.createTranscriptService({ activeSessions: R.sessions, hosts: null, loadLine: LLQ, createSessionMessages: () => ({ raw: () => [], async rawAsync() { v.reads++; } }) });
+          const vp = svc.page({ backend: 'claude', sessionId: 'cl-' + R.sid, cwd: '/srv/stand-in' }, { offset: 0, limit: 5 }).then((x) => { v.done = true; return x; }, (e) => { v.done = true; return { error: String((e && e.message) || e) }; });
+          await until(() => LLQ.stats().joined >= 1 || LLQ.stats().inMaking >= 2 || v.reads >= 1);
+          const during = { joined: LLQ.stats().joined, inMaking: LLQ.stats().inMaking, viewReads: v.reads };
+          g.open();
+          const both = await until(() => !!R.answer(P, s1) && v.done);
+          const out = await vp;
+          return { formed, during, both, viewReads: v.reads, attachReads: R.cnt.reads, messages: out && Array.isArray(out.messages) ? out.messages.length : null, after: LLQ.stats().slots };
+        } finally { g.open(); await R.settled(); }
+      };
+      try {
+        const o = await oneName(TS, 'one-name'), ok1 = await oneName(ownKey, 'own-key'), np = await oneName(noPass, 'no-pass');
+        ok(o.formed && o.during.joined === 1 && o.during.inMaking === 1 && o.both && o.viewReads === 0 && o.attachReads === 1 && o.messages === 5 && o.after === 0,
+          'STAGE B (r7927, required), ONE NAME A CONVERSATION: a view asked while the attach\'s read holds the conversation\'s slot JOINED that slot (one in the making) and, the history loaded by the attach, read nothing — its page answered from the loaded history', JSON.stringify(o));
+        ok(ok1.formed && ok1.during.inMaking === 2 && ok1.viewReads === 1 && np.formed && np.during.joined === 1 && np.viewReads === 1,
+          `RED (a copy with the view's own key: a second slot, ${ok1.viewReads} read beside the attach's; a copy without the loaded pass: joined, then read the tail again — ${np.viewReads})`, JSON.stringify({ ownKey: ok1, noPass: np }));
+      } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
+    }
+
+    // THE STORE's RING-ONLY LAW (r7927, required — deleting it stayed green in every fast suite): src/session-store.js SessionMessages
+    // built { ringOnly: true } never names the conversation's transcript — neither its warm (rawAsync) nor its parse (raw); the reader's
+    // reads of the session's transcript ids are counted on a witness over the session. Control: the full reader names it. REDS: a copy
+    // without the law at the parse, and one without it at the warm
+    {
+      const SSsrc = fs.readFileSync(path.join(REPO, 'src/session-store.js'), 'utf8');
+      const SS = require(path.join(REPO, 'src/session-store.js'));
+      const noParse = MC.load('src/session-store.js', anchored(SSsrc, 'const historySessionId = this._ringOnly ? null : getHistorySessionId(session);', 'const historySessionId = getHistorySessionId(session);   // RED: the parse names the transcript', 'r7927 red: ring-only parse'), 'ring-only-parse');
+      const noWarm = MC.load('src/session-store.js', anchored(SSsrc, 'const id = this._ringOnly ? null : getHistorySessionId(this._session);', 'const id = getHistorySessionId(this._session);   // RED: the warm names the transcript', 'r7927 red: ring-only warm'), 'ring-only-warm');
+      const named = (SSx, ringOnly, road) => {
+        const seen = [];
+        const s = new Proxy({ backend: 'claude', mode: 'chat', claudeSessionId: '00000000-0000-4000-8000-0000000b5a1e', cwd: path.join(scratchDir, 'no-such-project'), buffer: '', name: 'stand-in' }, { get: (t, k) => { if (k === 'claudeSessionId' || k === 'backendSessionId') seen.push(k); return t[k]; } });
+        const sm = new SSx.SessionMessages(s, 'sess-ring-law', { buffersDir: scratchDir, ...(ringOnly ? { ringOnly: true } : {}) });
+        try { if (road === 'warm') { const p = sm.rawAsync(); if (p && typeof p.catch === 'function') p.catch(() => { }); }   // the warm's naming is synchronous: counted at its first step (no warm awaited here)
+        else sm.raw(); } catch { }   // a read of no file may refuse: the naming came before it
+        return seen.length;
+      };
+      const law = { warm: named(SS, true, 'warm'), parse: named(SS, true, 'parse'), full: named(SS, false, 'parse'), redParse: named(noParse, true, 'parse'), redWarm: named(noWarm, true, 'warm') };
+      ok(law.warm === 0 && law.parse === 0 && law.full >= 1,
+        `STAGE B (r7927, required), THE STORE's RING-ONLY LAW: a reader built { ringOnly: true } named no transcript at its warm (${law.warm}) nor its parse (${law.parse}); the full reader named it (${law.full})`, JSON.stringify(law));
+      ok(law.redParse >= 1 && law.redWarm >= 1, `RED (a copy without the law at the parse: ${law.redParse} names; one without it at the warm: ${law.redWarm})`, JSON.stringify(law));
+    }
+  }
+
   LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
   try { fs.rmSync(scratchDir, { recursive: true, force: true }); } catch { }
 }

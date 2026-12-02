@@ -821,13 +821,15 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
     const shown = { asks: v._asks, lines: [...v._lines] };
     const line = v._historyNotLoadedEl;
     v._sayHistoryNotLoaded('not_shown'); await tick();
-    const again = { asks: v._asks, removed: !!(line && line.removed) };
+    const again = { asks: v._asks, removed: !!(line && line.removed), reask: v._reask ? { code: v._reask.code, due: v._reask.due > 0 } : null, words: v._lines[v._lines.length - 1] };
+    clearTimeout(v._historyReaskTimer); v._historyReaskTimer = null;   // the armed re-ask, said and stopped (the scene ends)
     return { hidden, shown, again };
   };
   const S = await scene(ChatView.prototype);
   ok('⑦ STAGE B: a view answered not_shown while it is HIDDEN asks nothing and draws no line', S.hidden.asks === 0 && S.hidden.lines === 0, JSON.stringify(S.hidden));
   ok('⑦ STAGE B: SHOWN, it asks ONCE (a shown attach) and says «Loading its saved history…»', S.shown.asks === 1 && S.shown.lines.length === 1 && S.shown.lines[0] === 'Loading its saved history…', JSON.stringify(S.shown));
-  ok('⑦ STAGE B: a not_shown answer after its ask, on screen, asks nothing more and leaves no line standing (no loop)', S.again.asks === 1 && S.again.removed === true, JSON.stringify(S.again));
+  ok('⑦ STAGE B (r7927 (3)): a not_shown answer after its ask, ON SCREEN, is never a silent end — no second shown attach at once (no loop), its line STAYS in the words of when, and the re-ask decision is armed (its back-off, the cheap ask)',
+    S.again.asks === 1 && S.again.removed === false && !!S.again.reask && S.again.reask.code === 'not_shown' && S.again.reask.due === true && /not loaded yet/.test(S.again.words || ''), JSON.stringify(S.again));
   const D = stageView(ChatView.prototype);
   D._sayHistoryNotLoaded('not_shown'); await tick(); await tick();
   ok('⑦ STAGE B: a view ON SCREEN answered not_shown (the window showed before the answer) asks at once — one ask', D._asks === 1, JSON.stringify({ asks: D._asks }));
@@ -861,6 +863,46 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   try { ({ ChatView: RCV } = await import(mutantCopies('stage-b-show', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '      if (this._historyNotShown) this._showHistoryNow();', '      /* STAGE B RED: no ask at the show */', 'stage-b-no-show-ask'), 'stage-b-no-show-ask', { esm: true }))); } catch (e) { redErr = String(e && e.message || e); }
   if (!RCV) ok('⑦ STAGE B RED control: the copy could not be built — the control is not the control it says', false, redErr);
   else { const R = await scene(RCV.prototype); ok(`⑦ STAGE B RED control (a copy whose un-hide does not ask): the view shown stays without its history (${R.shown.asks} asks)`, R.shown.asks === 0, JSON.stringify(R.shown)); }
+  // r7927 (3): the RED of the line kept — the release's form (the asked view answered not_shown removed its line and stopped for good)
+  let SCV = null, silentErr = null;
+  try { ({ ChatView: SCV } = await import(mutantCopies('stage-b-silent', REPO).write('src/lib/chat-view.js', anchored(cvSrc, "        if (this._suspended) return;\n        const at = this._reaskEvent({ type: 'not-loaded', code, info }).due;", "        try { this._historyNotLoadedEl?.remove(); } catch { } this._historyNotLoadedEl = null; return;   /* STAGE B RED: the silent end */\n        const at = 0;", 'stage-b-silent'), 'stage-b-silent'))); } catch (e) { silentErr = String(e && e.message || e); }
+  if (!SCV) ok('⑦ STAGE B RED control (the silent end): the copy could not be built — the control is not the control it says', false, silentErr);
+  else { const R = await scene(SCV.prototype); ok(`⑦ STAGE B RED control (the release's silent end): the asked window answered not_shown again loses its line and asks nothing more (removed ${R.again.removed}, re-ask ${JSON.stringify(R.again.reask)})`, R.again.removed === true && !(R.again.reask && R.again.reask.code === 'not_shown'), JSON.stringify(R.again)); }
+  // r7927 (4): a window kept back «not shown» that is HIDDEN AGAIN asks the hub nothing that reads its transcript — the cheap ask's
+  // timer, due while it is hidden, cancels and clears the asked mark (its show asks again). RED: a copy without that guard asks
+  const hiddenAsk = (proto) => {
+    const v = stageView(proto); let reqs = 0;
+    v.ws = { request: () => { reqs++; return () => { }; } };
+    v._historyNotShown = true; v._historyShowAsked = true;
+    v._reask = { code: 'not_shown', tries: 0, due: Date.now() + 2000, owed: false, reloadAt: 0 };
+    v.setHidden('minimized', true);
+    v._askHistory();
+    clearTimeout(v._historyReaskTimer); v._historyReaskTimer = null;
+    return { reqs, asked: v._historyShowAsked, code: v._reask ? v._reask.code : null };
+  };
+  const HA = hiddenAsk(ChatView.prototype);
+  ok('⑦ STAGE B (r7927 (4)): a window kept back «not shown» and hidden again asks the hub NOTHING when its re-ask comes due (the cheap ask reads the transcript): the re-ask is cancelled and its show asks again', HA.reqs === 0 && HA.asked === false && !HA.code, JSON.stringify(HA));
+  let HCV = null, hidErr = null;
+  try { ({ ChatView: HCV } = await import(mutantCopies('stage-b-hidden-ask', REPO).write('src/lib/chat-view.js', anchored(cvSrc, "    if (this._reask && this._reask.code === 'not_shown' && this._suspended) { this._historyShowAsked = false; this._reaskEvent({ type: 'loaded' }); return; }\n", "    /* STAGE B RED: a hidden window's cheap ask */\n", 'stage-b-hidden-ask'), 'stage-b-hidden-ask'))); } catch (e) { hidErr = String(e && e.message || e); }
+  if (!HCV) ok('⑦ STAGE B RED control (the hidden ask): the copy could not be built — the control is not the control it says', false, hidErr);
+  else { const R = hiddenAsk(HCV.prototype); ok(`⑦ STAGE B RED control (a copy without the guard): the hidden window's re-ask reads its transcript (${R.reqs} ask)`, R.reqs === 1, JSON.stringify(R)); }
+  // r7927 (4), M3: a RING slab (`historyNotLoaded: 'not_shown'`) asks no turn map and starts no gap probe — a whole-file index and turn
+  // scan, or a whole pull of a remote conversation, for a window nobody sees; the full slab of the show's answer asks each ONCE.
+  // RED: a copy without the ring-slab check probes the hidden window
+  const probes = (proto, meta) => {
+    const got = { fetches: [], gaps: 0, renders: 0 };
+    const v = { _total: 60, _canPaginate: true, _chatMinimap: { render() { got.renders++; } }, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'cl-m3', cwd: '/w', host: '' }), _initGapMinimap() { got.gaps++; } };
+    const f0 = globalThis.fetch;
+    globalThis.fetch = (u) => { got.fetches.push(String(u).split('?')[0]); return Promise.resolve({ json: () => Promise.resolve({}) }); };
+    try { proto._probeTurns.call(v, meta); } finally { globalThis.fetch = f0; }
+    return got;
+  };
+  const M3h = probes(ChatView.prototype, { historyNotLoaded: 'not_shown' }), M3s = probes(ChatView.prototype, { chatStatus: {} });
+  ok('⑦ STAGE B (r7927 (4), M3): a hidden window\'s RING slab asks no turn map and starts no gap probe; the full slab of its show asks each once', M3h.fetches.length === 0 && M3h.gaps === 0 && M3s.fetches.length === 1 && M3s.fetches[0] === '/api/session-messages' && M3s.gaps === 1, JSON.stringify({ hidden: M3h, shown: M3s }));
+  let PCV = null, probeErr = null;
+  try { ({ ChatView: PCV } = await import(mutantCopies('stage-b-probe', REPO).write('src/lib/chat-view.js', anchored(cvSrc, "    const ringSlab = meta?.historyNotLoaded === 'not_shown';\n", "    const ringSlab = false;   /* STAGE B RED: the ring slab probed */\n", 'stage-b-probe'), 'stage-b-probe'))); } catch (e) { probeErr = String(e && e.message || e); }
+  if (!PCV) ok('⑦ STAGE B RED control (M3): the copy could not be built — the control is not the control it says', false, probeErr);
+  else { const R = probes(PCV.prototype, { historyNotLoaded: 'not_shown' }); ok(`⑦ STAGE B RED control (M3, a copy without the ring-slab check): the hidden window asks the turn map and the gap probe (${R.fetches.length} fetch, ${R.gaps} probe)`, R.fetches.length === 1 && R.gaps === 1, JSON.stringify(R)); }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

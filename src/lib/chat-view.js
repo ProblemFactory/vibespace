@@ -1599,6 +1599,34 @@ class ChatView {
     this._keptHeight?.();
   }
 
+  /** The minimap's turn data (the attach's turn map, else the fetch fallback) and the huge conversation's gap probe — STAGE B, THE LAW
+   *  (主开发 r7927 (4)): a RING slab (`historyNotLoaded: 'not_shown'`, the hub kept the history back) asks the hub NOTHING that reads
+   *  the transcript; the full slab of the show's answer runs both. → nothing */
+  _probeTurns(meta) {
+    // Render minimap from turn data (attach payload or async fetch fallback)
+    // STAGE B, THE LAW (主开发 r7927 (4)): a RING slab (the hub kept the history back: «not_shown») asks the hub nothing that reads the
+    // transcript — neither the turn map's fallback nor the gap probe below (a whole-file index and turn scan in the worker, or a whole
+    // pull of a remote conversation); the full slab the show's answer brings runs both, as before
+    const ringSlab = meta?.historyNotLoaded === 'not_shown';
+    if (meta?.turnMap?.length) {
+      this._chatMinimap.render(meta.turnMap);
+    } else if (this._total > 50 && this._canPaginate && !ringSlab) {
+      // Fallback: fetch turn map via API. _canPaginate excludes sub- viewers:
+      // _getSessionIds() falls back to the PARENT's identity there (the
+      // openSpec carries it for the disk lookup), so this fetch would render
+      // the PARENT conversation's turn markers into the agent's minimap.
+      const { backend, backendSessionId, cwd, host } = this._getSessionIds();
+      if (backendSessionId) {
+        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}`)
+          .then(r => r.json()).then(d => { if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // row B-422c: never a minimap of a history the reader refused
+      }
+    }
+    // Huge (elided) session? Switch the minimap to whole-conversation view up
+    // front, so the scrollbar reflects the full timeline without waiting for
+    // the user to scroll up to the seam marker. (info probe is free for normal
+    // sessions — jsonlGapInfo returns null without building an index.)
+    if (this._total > 50 && this._canPaginate && !ringSlab) this._initGapMinimap();
+  }
   loadHistory(messages, totalCount, isStreaming, meta) {
     const _t0 = performance.now();
     // RECONNECT NO-OP (inc-mtd2pg6x "刚刚又卡死了", 2.369.2): a ws reconnect
@@ -1689,25 +1717,7 @@ class ChatView {
     // against _total, which is stale (0) until setViewport runs, stretching
     // first-render markers toward 100%
     this._chatMinimap.setViewport(this._windowStart, this._windowEnd, this._total);
-    // Render minimap from turn data (attach payload or async fetch fallback)
-    if (meta?.turnMap?.length) {
-      this._chatMinimap.render(meta.turnMap);
-    } else if (this._total > 50 && this._canPaginate) {
-      // Fallback: fetch turn map via API. _canPaginate excludes sub- viewers:
-      // _getSessionIds() falls back to the PARENT's identity there (the
-      // openSpec carries it for the disk lookup), so this fetch would render
-      // the PARENT conversation's turn markers into the agent's minimap.
-      const { backend, backendSessionId, cwd, host } = this._getSessionIds();
-      if (backendSessionId) {
-        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}`)
-          .then(r => r.json()).then(d => { if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // row B-422c: never a minimap of a history the reader refused
-      }
-    }
-    // Huge (elided) session? Switch the minimap to whole-conversation view up
-    // front, so the scrollbar reflects the full timeline without waiting for
-    // the user to scroll up to the seam marker. (info probe is free for normal
-    // sessions — jsonlGapInfo returns null without building an index.)
-    if (this._total > 50 && this._canPaginate) this._initGapMinimap();
+    this._probeTurns(meta);   // the minimap's turn data and the gap probe (STAGE B, r7927 (4): none for a ring slab)
 
     this._applyLiveMeta(meta);
     if (isStreaming) this._onServerStreamLabel(meta?.streamingLabel || t('thinking...'), meta?.streamingKind || null);
@@ -3906,7 +3916,17 @@ class ChatView {
     if (!code) return;
     if (code === 'not_shown') {   // STAGE B (r7043): the hub kept the history back for a window not on screen — no line, no re-ask while hidden
       this._historyNotShown = true;
-      if (this._historyShowAsked) { try { this._historyNotLoadedEl?.remove(); } catch { } this._historyNotLoadedEl = null; return; }   // asked shown, answered not_shown again: nothing more (no loop, no promise left standing)
+      if (this._historyShowAsked) {
+        // r7927 (3): «not shown» to a window that ASKED is never a silent end — displayed, it asks again by the re-ask decision (its
+        // back-off; the cheap ask; the reload when the hub says readable) and its line STAYS, in the words of when (a line is never
+        // removed while an ask is out: the attach's answer, then the reset's `again`, both land here); hidden again, the show asks
+        if (this._suspended) return;
+        const at = this._reaskEvent({ type: 'not-loaded', code, info }).due;
+        const words = readerLineWords(info, this._clockOf(at));
+        const el = this._historyNotLoadedEl, inner = el && el.isConnected ? el.querySelector('.chat-system') : null;
+        if (inner) inner.textContent = words; else this._historyNotLoadedEl = this._renderers.appendSystem(words);
+        return;
+      }
       if (!this._suspended) {   // displayed: ONE ask — after the hiders this frame applies; for a window the restore held off-screen, after the
         // restore's chain step too (a tab's hider stands only then: layout.js restoreChainsQueued; _showHistoryNow asks nothing of a suspended view)
         const ask = () => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => this._showHistoryNow()); else this._showHistoryNow(); };
@@ -3971,6 +3991,9 @@ class ChatView {
    *  line's words changes; `history-ready` ⇒ the reload. ITS OWN answer only (one socket carries every window's frames) */
   _askHistory() {
     if (this._disposed || !this.ws?.request) return;
+    // r7927 (4): the cheap ask READS the transcript — a window kept back «not shown» that is hidden again asks nothing: the re-ask is
+    // cancelled and its show asks again (_applySuspend → _showHistoryNow)
+    if (this._reask && this._reask.code === 'not_shown' && this._suspended) { this._historyShowAsked = false; this._reaskEvent({ type: 'loaded' }); return; }
     const spec = this._viewSpecNow();
     if (this._readOnly && !spec) return;
     const ask = spec
