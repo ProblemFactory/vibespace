@@ -26,6 +26,8 @@
 //      opens Chrome's popup (an override-redirect window: no name, no class, no transient-for) and his click there picks an option;
 //      r5: an agent's window mapped over his resting pointer (on top in X, drawn under his) — his press, no move, is raised in X
 //      first and lands in HIS page (the X stack read before and after, by xwininfo: the raise read off X, never assumed).
+//   ⑨ r7593 (the owner's incident 2026-12-02): a person's watch of a tab HIDDEN in its window on the X view draws that tab's own polled
+//      picture with its words and HOLDS it — the X stream never closes and opens again; pictures en + zh (the plants said in the scene).
 // SKIPs (with the reason) without dtach, the real agent-browser at the attach road's own minimum (src/browser-attach.js
 // ATTACH_MIN_DRIVER, r2876), Google Chrome, xpra / xauth, or when the server
 // took the driver road. Scratch only (/tmp/vs-xpicture-<pid>): never ~/.agent-browser, never the owner's display or bus,
@@ -209,13 +211,13 @@ const bver = await (await fetch(`http://127.0.0.1:${outer.port}/json/version`)).
 const bws = new WebSocket(bver.webSocketDebuggerUrl); await new Promise((r, e) => { bws.on('open', r); bws.on('error', e); });
 let bid = 0; const bpend = new Map(); bws.on('message', (d) => { const m = JSON.parse(d); if (m.id && bpend.has(m.id)) { bpend.get(m.id)(m); bpend.delete(m.id); } });
 const bcall = (method, params = {}) => new Promise((r) => { const i = ++bid; bpend.set(i, r); bws.send(JSON.stringify({ id: i, method, params })); });
-async function viewerPage({ size = [1600, 960] } = {}) {
+async function viewerPage({ size = [1600, 960], lang = 'en' } = {}) {   // r7593 ⑨: a second viewer in Chinese for its pictures
   const createdId = (await bcall('Target.createTarget', { url: 'about:blank', newWindow: true })).result.targetId;
   const P = await cdpPage(outer.port, (x) => x.id === createdId);
   await P.call('Page.enable'); await P.call('Runtime.enable');
   await P.call('Emulation.setFocusEmulationEnabled', { enabled: true });
   await P.call('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-  await P.call('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', 'en'); } catch {}` });
+  await P.call('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {}` });
   await P.call('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false });
   await P.call('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
   P.ready = await until(async () => { try { return await P.ev('!!(window.app && window.app.wm && window.app.sidebar)'); } catch { return false; } }, 60000, 250);
@@ -662,6 +664,57 @@ console.log('— ⑧ one window: the tab on show behind another tab of its windo
   const settled = xBack && settleAt != null ? Date.now() - settleAt : null;
   ok(!!xBack && settleAt != null && settled >= PIC.BG_SETTLE_MS - 300, `brought to the front again: the settle shown (${settleAt != null}), then the X picture is the view's again ${settled} ms after it (its settle ${PIC.BG_SETTLE_MS} ms — no flap between the two pictures)`, JSON.stringify(await view()));
   if (R) R.close();
+}
+
+// ═══ ⑨ r7593 (the owner's incident inc-mx5ydf35, 2026-12-02: the live view flickered while the owner watched a tab the agent was not on): a
+//     PERSON's watch of a tab HIDDEN in its window — ⑧'s first tab (its GREEN block) behind the agent's red tab — on the X view: the view
+//     draws THAT tab's own polled picture with its words and HOLDS it: the X stream never closes and opens again (the hub reads no frame of
+//     its own capture as «paints again»; a flip back takes the background settle). PICTURES en + zh (VS_UI_SHOTS_DIR/test-browser-x-picture,
+//     else VIBESPACE_XPIC_PNG_DIR). THE PLANTS, said: the green and red pages are this suite's own local pages, the agent's tab set by its
+//     own `tab` verb, the watched tab's colour this suite's. WRITTEN BY READING (主开发 r7596): its first run is the box row's.
+console.log('— ⑨ r7593: a person watches a tab hidden in its window on the X view ⇒ its own polled picture, held — the X stream never re-opens');
+{
+  const geomOf = (Q) => Q.ev(`(() => { const b = document.getElementById('blk').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`).then((r) => (r && r.result && r.result.result ? r.result.result.value : r));
+  const imgPx = (V, cx, cy) => V.l(`const im = L.img(); const G = L.geometry(); if (!im || !im.naturalWidth || !G || !G.cssW) return null; const k = im.naturalWidth / G.cssW; const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(Math.round(${cx} * k), Math.round(${cy} * k), 1, 1).data; return [d[0], d[1], d[2]];`);
+  const view = async (V) => { const x = await V.l('return L.x();'); const url = await V.l("const e = L.el().querySelector('.browser-live-url'); return e ? e.textContent : '';"); const tip = await V.l("const e = L.el().querySelector('.browser-live-mode'); return e ? e.title : '';"); const chip = await V.l("const c = L.el().querySelector('.browser-live-tabchip.active'); return c ? c.dataset.target : '';"); return { mounted: !!(x && x.mounted), why: x && x.source && x.source.why, wid: x && x.wid, url: String(url || ''), tip: String(tip || ''), chip: String(chip || '') }; };
+  const SHOTS9 = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-browser-x-picture') : PNG0;
+  if (SHOTS9) fs.mkdirSync(SHOTS9, { recursive: true });
+  const shot9 = async (V, name) => { if (!SHOTS9) return; const s9 = await V.call('Page.captureScreenshot', { format: 'png' }); if (s9 && s9.result) fs.writeFileSync(path.join(SHOTS9, name + '.png'), Buffer.from(s9.result.data, 'base64')); };
+  const EN9 = "the tab's own picture, a new one every half second — its window shows another tab in front";
+  const zhRow = (() => { try { const z = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'); const i = z.indexOf(JSON.stringify(EN9) + ': "'); if (i < 0) return null; const a = i + JSON.stringify(EN9).length + 3; return z.slice(a, z.indexOf('"', a)); } catch { return null; } })();
+  const greenId = A && A.target ? String(A.target.id) : null;
+  const gG = A ? await geomOf(A) : null;
+  const chipOn = (V, id) => V.l(`const c = L.el().querySelector('.browser-live-tabchip[data-target="${id}"]'); if (c) c.click(); return !!c;`);
+  // the watch, then its HOLD: 8 s sampled every 100 ms (the hub's flip was 1.1–1.4 s) — every X mount counted
+  const watchAndHold = async (V, holdMs) => {
+    const clicked = greenId ? await chipOn(V, greenId) : false;
+    const own = clicked && gG ? await until(async () => { const q = await view(V); if (q.mounted || q.why !== 'background-tab') return null; const px = await imgPx(V, gG.x, gG.y); return px && near(px, BLOCK, 40) ? { ...q, px } : null; }, 20000, 200) : null;
+    let mounts = 0, wasOn = false, samples = 0, whys = new Set(), off = 0;
+    const t0 = Date.now();
+    while (own && Date.now() - t0 < holdMs) { const q = await view(V); samples++; whys.add(q.why); if (q.mounted && !wasOn) mounts++; if (!q.mounted) off++; wasOn = q.mounted; await sleep(100); }
+    const pxEnd = own && gG ? await imgPx(V, gG.x, gG.y) : null;
+    return { clicked, own, mounts, samples, off, whys: [...whys], pxEnd };
+  };
+  const en = await watchAndHold(P, 8000);
+  await shot9(P, 'en-x9-watched-hidden-tab');
+  ok(!!en.own && en.mounts === 0 && en.off === en.samples && !!en.pxEnd && near(en.pxEnd, BLOCK, 40) && gateOf(en.own.tip.includes(EN9)),
+    `⑨ en — the person's chip on the GREEN tab hidden behind the agent's red one: the view draws the green tab's OWN polled picture (${JSON.stringify(en.own && en.own.px)}) with its words, and HOLDS it 8 s: ${en.mounts} X mounts in ${en.samples} samples (the incident: one every 1.1–1.4 s), still green at the end (${JSON.stringify(en.pxEnd)})`, JSON.stringify({ ...en, own: en.own && { why: en.own.why, tip: en.own.tip, chip: en.own.chip } }));
+  // the same scene in CHINESE: a second viewer page in zh (its own socket, its own watch of the same tab)
+  const P2 = await viewerPage({ lang: 'zh' });
+  let zh = null;
+  if (P2.ready) {
+    await P2.ev(`window.app.openBrowserLive({ sessionId: ${JSON.stringify(S1.sessionId)}, profileId: ${JSON.stringify(PID)} })`);
+    await until(() => P2.l('app.wm.focusWindow(w.id); w.element.style.left = "20px"; w.element.style.top = "10px"; w.element.style.width = "1300px"; w.element.style.height = "920px"; if (w.onResize) w.onResize(); return true;'), 15000, 200);
+    await until(async () => { const x = await P2.l('return L.x();'); return x && x.mounted && x.status === 'connected' ? x : null; }, 45000, 200);
+    zh = await watchAndHold(P2, 6000);
+    await shot9(P2, 'zh-x9-watched-hidden-tab');
+  }
+  ok(!!P2.ready && !!zh && !!zh.own && zh.mounts === 0 && zh.off === zh.samples && !!zhRow && gateOf(zh.own.tip.includes(zhRow)),
+    `⑨ zh — the same watch in Chinese: the tab's own picture held (${zh ? zh.mounts : '–'} X mounts in ${zh ? zh.samples : '–'} samples), its words the zh row («${zhRow}»)`, JSON.stringify(zh && { mounts: zh.mounts, samples: zh.samples, tip: zh.own && zh.own.tip }));
+  // back on the agent's tab (its chip): the X picture returns to the agent's window
+  const redChip = await P.l("const c = [...L.el().querySelectorAll('.browser-live-tabchip')].find((x) => x.dataset.target && x.dataset.target !== " + JSON.stringify(greenId || '') + "); if (c) c.click(); return c ? c.dataset.target : null;");
+  const xAgain = redChip ? await until(async () => { const q = await view(P); return q.mounted ? q : null; }, 20000, 250) : null;
+  ok(!!xAgain, `⑨ following the agent's tab again (its chip ${String(redChip || '').slice(0, 8)}): the X picture is the view's again`, JSON.stringify(await view(P)));
 }
 
 await done();
