@@ -69,7 +69,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     am.setPoolTarget(P, X); am.updatePool(P, { auto: true, hot: !codex });
     const cacheDir = path.join(dataDir, 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true });
     const put = (id, c) => fs.writeFileSync(path.join(cacheDir, id + '.json'), JSON.stringify(c));
-    put(X, reading({ days: 3 })); put(M, readM); put(Y, reading({ days: 4 }));
+    put(X, reading({ days: 3 })); put(M, readM); put(Y, readY);
     // the person's mark, as the claim route stores it (src/usage-reset-claim.js), a minute old
     if (mark) fs.writeFileSync(path.join(dataDir, 'usage-reset-claims.json'), JSON.stringify({ v: 1, claims: { [M]: { lanes: Object.fromEntries(Object.entries(mark).map(([l, b]) => [l, { at: Date.now() - 60000, by: 'person', before: b, ...(l.startsWith('model:') ? { name: l.slice(6).replace(/^./, (c) => c.toUpperCase()) } : {}) }])) } }, outcomes: {}, seen: {} }));
     let links = 0; const realLink = am.ensureSessionPoolLink.bind(am); am.ensureSessionPoolLink = (...a) => { links++; return realLink(...a); };

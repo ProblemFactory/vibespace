@@ -17356,4 +17356,5 @@ export default {
   "its last commands: {list}": "最近的命令：{list}",   // row B-98ea lane A (lane hub-loop-stalls, r7022): a linked holder's newest commands on its row
   "This VibeSpace's name, as the other one will see it": "这个 VibeSpace 的名字（另一个 VibeSpace 会看到它）",   // row B-98ea lane A (lane hub-loop-stalls, r7319 M5): the mint's name, typed and seen by the owner
   "Type the name the other VibeSpace will see for this one first (at most 64 characters)": "请先输入另一个 VibeSpace 会看到的这个 VibeSpace 的名字（最多 64 个字符）",   // row B-98ea lane A (lane hub-loop-stalls, r7319 M5): the mint's name, typed and seen by the owner
+  "new conversations no longer test this mark: press it again or wait for a reading": "新会话不再试这个标记：再按一次，或等待一次读取",   // lane bl-accounts: a reset mark the start road asks no more (主开发 r7710)
 };

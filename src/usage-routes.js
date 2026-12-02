@@ -194,7 +194,7 @@ function getOAuthToken(callback) {
   return token;
 }
 
-function setupUsage({ app, accounts, hosts, spendGuard = null, claimPressTest = null, markTryRowFor = null, markTryWithdrawn = null, heldFiveHourFor = null, usageHistory, activeSessions, serverSetting, ensureDir, USAGE_CACHE_FILE, USAGE_CACHE_DIR, CODEX_SESSIONS_DIR, META_DIR, AVAILABLE_MODELS, BUFFERS_DIR, apiDerivedWindow, establishedWindows, repairIdentityAnchors, probeUsageForAccountKey, onMemberReadingFresh, CLAUDE_CMD, cliCmds = null }) {
+function setupUsage({ app, accounts, hosts, spendGuard = null, claimPressTest = null, markTryRowFor = null, markTryWithdrawn = null, heldFiveHourFor = null, markRestsOf = null, usageHistory, activeSessions, serverSetting, ensureDir, USAGE_CACHE_FILE, USAGE_CACHE_DIR, CODEX_SESSIONS_DIR, META_DIR, AVAILABLE_MODELS, BUFFERS_DIR, apiDerivedWindow, establishedWindows, repairIdentityAnchors, probeUsageForAccountKey, onMemberReadingFresh, CLAUDE_CMD, cliCmds = null }) {
 const https = require('https');
 function readUsageCache() {
   try {
@@ -1981,6 +1981,8 @@ function usageAnswer(req, res) {
     let h = null; try { h = typeof heldFiveHourFor === 'function' ? heldFiveHourFor(id) : null; } catch { h = null; }
     if (h) accountsOut[id] = { ...(accountsOut[id] && typeof accountsOut[id] === 'object' ? accountsOut[id] : {}), heldFiveHour: { u: h.u, resetsAt: h.resetsAt, from: h.from || null, fromName: h.fromName || null, ...(h.side === 'left' ? { side: 'left' } : {}), at: h.at, by: 'stream' } };
   }
+  // 主开发 r7710: a reset mark the start road asks no more (its reservations lapsed twice) — the row's mark line says so (the engine's memory, no file read)
+  if (typeof markRestsOf === 'function') for (const id of Object.keys(accountsOut)) { let rests = false; try { rests = markRestsOf(id) === true; } catch { rests = false; } if (rests && accountsOut[id] && typeof accountsOut[id] === 'object') accountsOut[id] = { ...accountsOut[id], markRests: true }; }
   const globalOut = lanesAt.__global__ && viewedGlobal && typeof viewedGlobal === 'object' ? { ...viewedGlobal, lanesReadAt: lanesAt.__global__ } : viewedGlobal;
   res.json({
     usageFolder: usageFolder.state(),   // B-360d U3: { asOf, ageMs, held, since, error } — a held folder's readings are its last reply's

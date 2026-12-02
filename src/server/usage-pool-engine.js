@@ -5127,6 +5127,10 @@ function markProofDelivered(id, ok, why = null, now = Date.now()) {
   const p = id ? _markProofs.get(id) : null;
   if (!p || p.sentAt) return;
   if (ok) { p.sentAt = now; console.log(`[pool] ${id}: the reset mark's proof — its continue was delivered on ${p.member} (one turn tells)`); return; }
+  // 主开发 r7710 (A): THE BATCH's SKIP (a `why`: it passed this conversation over) ends ONLY a person's Continue placed as the proof — a
+  // press's or a wall's proof whose OWN continue is in flight (its gate still on its probe: the batch's «running») is never touched by it;
+  // its own delivery answers for it (the two delivery sites pass no why)
+  if (why && p.cause !== 'continue') return;
   if (why) console.log(`[pool] ${id}: the reset mark's proof on ${p.member} — its continue was passed over (${String(why).slice(0, 80)}): ended now, never at its hold (主开发 r7633 (1))`);
   markProofEnded(id, p, 'not-delivered');
 }
@@ -5576,6 +5580,19 @@ function markProofPressPick(key, live, now = Date.now()) {
 }
 /** 主开发 r7397 (2) / r7406 (4): the conversations of a pool listing `key`, on THIS hub, stopped at a limit with nobody's continue owed (their
  *  auto-continue off) — the ones a person can press Continue in here → { n, pool } (pool: the name, when they share one) */
+/** 主开发 r7710 (B): WOULD A PERSON's CONTINUE TAKE THE PROOF AT THIS MOMENT — the Continue's own branch's verdict (beforeAutoResumeFire:
+ *  the pool's verdict for the conversation, usable false or a held «cannot tell»), on the readings held now (a press probes nothing): a
+ *  usable member of its pool takes the Continue instead, and the mark is never tried */
+function markProofContinueTakes(s, now = Date.now()) {
+  const v = quotaVerdictFor(_wallScope(s), { model: sessionModelFor(s), session: s, now });
+  return !!v && (v.usable === false || (v.held && v.usable !== true));
+}
+/** 主开发 r7710 (smalls): a mark whose start reservations lapsed TWICE is asked no more by the start road — the PERSON is told where the
+ *  mark is shown (/api/usage's `markRests`, the page's line under «marked reset by you»): press it again or wait for a reading */
+function markProofRests(member) {
+  const k = standingPlanMark(member);
+  return !!k && (_markProofLapses.get(k.join(',')) || 0) >= 2;
+}
 function markProofOffStopped(key, now = Date.now()) {
   const ar = getAutoResume();
   let n = 0, goes = 0; const pools = new Set();
@@ -5585,7 +5602,7 @@ function markProofOffStopped(key, now = Date.now()) {
     if (!a || a.type !== 'pooled' || !capsOf(a.backend || 'claude').planC || !healthyPoolMembers(a.id).some((m) => m && m.id === key)) continue;
     try { if (ar && typeof ar.enabledFor === 'function' && ar.enabledFor(s)) continue; } catch { }   // armed ones are the pick's
     n++; pools.add(a.name || a.id);
-    try { const pm = markProofAtWall(s, now, key); if (pm) goes++; } catch { }   // r7633 MUST 2: the proof's own gates for THIS conversation, now (paying, a cap-only mark, a proof out)
+    try { const pm = markProofAtWall(s, now, key); if (pm && markProofContinueTakes(s, now)) goes++; } catch { }   // r7633 MUST 2 + r7710 (B): the proof's own gates for THIS conversation now, AND the Continue's own precondition (no member usable for it)
   }
   return { n, goes, pool: pools.size === 1 ? [...pools][0] : null };
 }
@@ -11790,7 +11807,7 @@ function maybeStopOnFallback(session, id, from, to) {
     _memberWakeAt, _loginReadAt, MEMBER_WAKE_FLOOR_MS, MEMBER_READING_FRESH_MS, LOGIN_READ_FLOOR_MS, // the wake's floors are WALL-CLOCK: a suite winds them back instead of sleeping through them (same seam as _poolAutoLast)
     maybeRepinLockedModel, maybeStopOnFallback, modelsMatch, noteServedModel, noteModelFallback, servedDefinesModel, projectionFamilyFor, rerouteAnnouncedBy, // the two stdout-fed model facts + the fallback predicate + the PROJECTION family + THE REROUTE THIS RECORD ANNOUNCES (2026-09-13: one implementation for the parse AND the device feed; r2: one rule for "which cap can refuse this turn"; r4: the fact is placed BEFORE its readers, at both feeds)
     poolChooserForModel, poolReadCache, probeUsageForAccountKey,
-    noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire, markProofDelivered, markProofStartBind,
+    noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire, markProofDelivered, markProofStartBind, markProofRests,
     _offerIdle: () => !_offerBusy && !_offerQueue.length && !_offerWalkTimer.size,   // r6432 (2): the one queue's own empty mark (a leg waits on the fact that it drained) — r6466 (c): an offer walk waiting out its floor counts too
     noteStoppedBy, clearStoppedBy, noteTurnRunning, noteTurnStart, noteTurnError, sessionWallVerdict, // lane auto-resume-bulk: WHY a session stopped — the fact's writer/clearer, the turn-start + typed-error hooks the stdout consumers call, and the pool's live answer the bulk resume skips by
     noteStreamRecord, recordIsLate, liveFactVerdict, // a LATE record is not a live fact (lane-hot-switch): both feeds show every record to noteStreamRecord first

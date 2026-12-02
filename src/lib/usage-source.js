@@ -267,7 +267,8 @@ export function resetInstantText(ms, nowMs = Date.now(), { locale = undefined } 
 export function unconfirmedText(view, { t = fillParams, nowMs = Date.now(), locale = undefined } = {}) {
   if (!view || !view.unconfirmed) return '';
   const claimedAt = Number((view.reading && view.reading.claimedAt) || view.claimedAt) || 0;
-  if (claimedAt > 0) return t('marked reset by you at {time} — the next refresh confirms or corrects it', { time: resetInstantText(claimedAt, nowMs, { locale }) });
+  if (claimedAt > 0) return t('marked reset by you at {time} — the next refresh confirms or corrects it', { time: resetInstantText(claimedAt, nowMs, { locale }) })
+    + ((view.reading && view.reading.markRests) || view.markRests ? ' · ' + t('new conversations no longer test this mark: press it again or wait for a reading') : '');   // 主开发 r7710: its start reservations lapsed twice
   return t('reset {time} · unconfirmed — confirms when a session uses it', { time: resetInstantText(view.display.resetAt, nowMs, { locale }) });
 }
 

@@ -17355,4 +17355,5 @@ export default {
   "its last commands: {list}": "最近のコマンド：{list}",   // row B-98ea lane A (lane hub-loop-stalls, r7022): a linked holder's newest commands on its row
   "This VibeSpace's name, as the other one will see it": "この VibeSpace の名前（相手の VibeSpace に表示されます）",   // row B-98ea lane A (lane hub-loop-stalls, r7319 M5): the mint's name, typed and seen by the owner
   "Type the name the other VibeSpace will see for this one first (at most 64 characters)": "先に、相手の VibeSpace に表示されるこの VibeSpace の名前を入力してください（64 文字まで）",   // row B-98ea lane A (lane hub-loop-stalls, r7319 M5): the mint's name, typed and seen by the owner
+  "new conversations no longer test this mark: press it again or wait for a reading": "新しい会話はもうこの印を試しません：もう一度押すか、読み取りを待ってください",   // lane bl-accounts: a reset mark the start road asks no more (主开发 r7710)
 };
