@@ -15844,6 +15844,7 @@ export default {
   "rerun after an update": "更新後に再実行",
   "after you approved its secret": "シークレットを承認した後",
   "after the vault was unlocked": "保管庫のロック解除後",
+  "after its storage came back": "ストレージが戻った後",
   "created this key": "この鍵を作成",
   "revoked this key": "この鍵を失効",
   "granted this key": "この鍵を付与",

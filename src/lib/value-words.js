@@ -37,6 +37,7 @@ export const VALUE_SETS = Object.freeze({
   'job-trigger': Object.freeze({
     manual: i18nKey('started by hand'), boot: i18nKey('started at boot'), schedule: i18nKey('on its schedule'), 'restart-policy': i18nKey('restarted by its policy'),
     'update-rerun': i18nKey('rerun after an update'), 'vault-approved': i18nKey('after you approved its secret'), 'vault-unlocked': i18nKey('after the vault was unlocked'),
+    'storage-back': i18nKey('after its storage came back'),   // 主开发 r7317 (5): a run that waited on its folder's storage
   }),
   // an owner's act on an automation key (src/server/automation-engine.js) — the audit's verb column
   'vault-act': Object.freeze({

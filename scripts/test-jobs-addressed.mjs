@@ -419,8 +419,10 @@ const CLASS = {
   '_spawn#1': 'alarm', '_cronTick#2': 'alarm',
   // B-b14a (the instance's memory budget for running jobs): a start the budget refused is an EVENT (the job did not end); its
   // failures raise the alarm — a service parked by its ladder, a schedule's fire skipped; a ladder's retry is an event
-  '_budgetRefusal#1': 'event', '_budgetLadder#1': 'alarm', '_budgetLadder#2': 'event', '_fireCron#2': 'alarm',
-  '_fireCron#3': 'event',   // round wh9e7xe8i: ONE alarm a stretch of skipped fires — the first; the later ones are events
+  '_budgetRefusal#1': 'event', '_budgetLadder#1': 'alarm', '_budgetLadder#2': 'event',
+  '_fireCron#2': 'alarm', '_fireCron#3': 'event',   // 主开发 r7317 (5): a fire whose folder's storage is down — skipped and said, ONE alarm a stretch
+  '_fireCron#4': 'alarm',
+  '_fireCron#5': 'event',   // round wh9e7xe8i: ONE alarm a stretch of skipped fires — the first; the later ones are events
   // B-8228 (lane bl-jobs; round r5814): a due fire NOT delivered is said — a fire that FAILED raises the alarm, as a missed time does;
   // a skip the job's own setting asks for (one run at a time), a fire that waits (the held slot) or one folded into the same reminder
   // is a plain event; a skipped slot's catch-up at a start is an event (its fire, or «not caught up» under catch-up none)
@@ -525,14 +527,30 @@ const DRIVERS = {
   '_budgetRefusal#1': async () => { const j = task('drv-budget-refused'); jm._budgetRefusal(j, BUDGET_V(), 'manual'); return j; },
   '_budgetLadder#1': async () => { const j = svc('drv-budget-park'); j.desiredUp = true; j.supervise = { consecutiveFails: M.SUPERVISE.failCap - 1, parkedAt: null }; jm._budgetLadder(j, BUDGET_E()); return j; },
   '_budgetLadder#2': async () => { const j = svc('drv-budget-retry'); j.desiredUp = true; j.supervise = { consecutiveFails: 0, parkedAt: null }; jm._budgetLadder(j, BUDGET_E()); j.desiredUp = false; return j; },   // its retry timer then finds nothing to start
+  // 主开发 r7317 (5): the start door skips a fire whose folder's storage is down — said on its row, ONE alarm a stretch
   '_fireCron#2': async () => {
+    const j = mkJob(jm, { kind: 'cron', name: 'drv-fire-storage', schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['sh', '-c', 'true'] } } } });
+    const un = stub(jm, { _spawn: () => { throw Object.assign(new Error('the folder /st/x is on OneDrive, which is not mounted right now — this fire was skipped (a stand-in)'), { code: 'storage-skip' }); } });
+    try { jm._fireCron(j, 'cron'); } finally { un(); }
+    for (const k of [...jm.jobs.values()]) if (k.cronParent === j.id) jm.jobs.delete(k.id);
+    return j;
+  },
+  '_fireCron#3': async () => {
+    const j = mkJob(jm, { kind: 'cron', name: 'drv-fire-storage-again', schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['sh', '-c', 'true'] } } } });
+    j._storageSkips = 1;   // a stretch already begun: this skip is its second
+    const un = stub(jm, { _spawn: () => { throw Object.assign(new Error('the folder /st/x is on OneDrive, which is not mounted right now — this fire was skipped (a stand-in)'), { code: 'storage-skip' }); } });
+    try { jm._fireCron(j, 'cron'); } finally { un(); }
+    for (const k of [...jm.jobs.values()]) if (k.cronParent === j.id) jm.jobs.delete(k.id);
+    return j;
+  },
+  '_fireCron#4': async () => {
     const j = mkJob(jm, { kind: 'cron', name: 'drv-fire-budget', schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['sh', '-c', 'true'] } } } });
     const un = stub(jm, { _spawn: () => { throw BUDGET_E(); } });
     try { jm._fireCron(j, 'cron'); } finally { un(); }
     for (const k of [...jm.jobs.values()]) if (k.cronParent === j.id) jm.jobs.delete(k.id);   // the fire's child never started: nothing of it stays
     return j;
   },
-  '_fireCron#3': async () => {
+  '_fireCron#5': async () => {
     const j = mkJob(jm, { kind: 'cron', name: 'drv-fire-budget-again', schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['sh', '-c', 'true'] } } } });
     j._budgetSkips = 1;   // a stretch already begun: this skip is its second
     const un = stub(jm, { _spawn: () => { throw BUDGET_E(); } });

@@ -23,8 +23,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
-import { checker } from './lib/check.mjs';
 import { scratch, anchored } from './scratch.mjs';
+import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -86,7 +86,9 @@ const PINS = [
   ['src/server/vault-run-door.js', 'w = await CW.ask(String(cwd)); if (w) { note(\'storage_blocked\');', 'a vault run asks before its spawn'],
   ['src/server/desktop-app-keeper.js', 'o.cwdGate = async (cwd) => { const CW = require(\'./cwd-wait.js\'), w = await CW.ask(String(cwd));', 'this machine\'s launch hands the one verdict'],
   ['src/desktop-serve.js', 'if (cwd && opts && typeof opts.cwdGate === \'function\') { const no = await opts.cwdGate(cwd); if (no) throw namedError(\'storage_blocked\', no); }', 'the shared launch asks the gate it is handed'],
-  ['src/server/mounts-plugins-wiring.js', "if (why === 'back') jobsBack('a storage came back');", 'the storage\'s ONE back signal re-judges the waiting runs'],
+  ['src/server/mounts-plugins-wiring.js', "mounts.onBack = (m, how) => storageBackToJobs.tell(", 'the storage\'s ONE back signal re-judges the waiting runs'],
+  ['src/mounts.js', "if (why === 'back') { try { this.onBack?.(m, 'back'); } catch { } }", 'a parked storage back by itself is the back signal'],
+  ['src/mounts.js', "if (first && m.desired === 'mounted' && !m.parked) { try { this.onBack?.(m, 'answered'); } catch { } }", 'a mounted storage\'s first answer is the back signal'],
 ];
 const pinned = (patch = {}) => PINS.map(([f, needle, why]) => { const t = patch[f] !== undefined ? patch[f] : fs.readFileSync(path.join(ROOT, f), 'utf8'); return { f, why, n: t.split(needle).length - 1 }; });
 const P1 = pinned();

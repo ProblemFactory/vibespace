@@ -135,7 +135,7 @@ const doorWords = (w, cwd, tail = null) => (!w ? ''
   : w.parked ? `${require('../mount-door.js').parkedSentence(w.name, { nextAt: w.parked.at, trying: w.parked.trying, stopped: w.parked.stopped })} (${tail || `nothing was started in ${cwd}`})`   // B-edbe: the door's own sentence
   : w.held ? `the folder ${cwd} may be on a mount: ${w.name} — ${tail || 'nothing was started'} and nothing was made there (an empty folder would hide the mount); resume once it reads`   // r3360: «may be»
   : `the folder ${cwd} is on ${w.name}, which is not mounted right now — ${tail || 'nothing was started'} and nothing was made there (an empty folder would hide the mount); resume once it is back`);
-const lockedWords = (cwd, w) => doorWords(w, cwd);
-const downWords = (cwd, w) => doorWords(w, cwd);
+const lockedWords = (cwd, w) => doorWords({ ...(w || {}), why: 'vault_locked' }, cwd);
+const downWords = (cwd, w) => doorWords({ ...(w || {}), why: 'mount_down' }, cwd);
 
 module.exports = { register, verdict, whenBack, missingAt, ask, askNow, doorWords, lockedWords, downWords, HEAL_MS, BACK_MS };

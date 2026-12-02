@@ -2149,6 +2149,7 @@ class MountManager {
       // a hub before this one filed (r1 #9: the said-set lives in memory)
       const first = !(this._answeredOnce = this._answeredOnce || new Set()).has(m.id);
       if (first || this._killedSaid?.has(m.id)) { this._answeredOnce.add(m.id); this._killedSaid?.delete(m.id); try { this.onAnswered?.(m); } catch { } }
+      if (first && m.desired === 'mounted' && !m.parked) { try { this.onBack?.(m, 'answered'); } catch { } }   // 主开发 r7317 (5): THE storage's back — its first answer once mounted
       return v;
     }
     if (!(v.verdict === 'limited' && was === 'limited')) console.warn(LIVENESS.verdictLine(m.id, v, w));   // the record id, never its name (the journal ring outlives a clear); «limited» once an episode
@@ -2461,6 +2462,7 @@ class MountManager {
     if (this._errors.get(m.id) === this._parkedWordsFor(m.id)) this._errors.delete(m.id);
     console.warn(`[mounts] ${m.id} park ended (${why})`);
     try { this.onUnpark?.(m, why); } catch (e) { console.warn(`[mounts] ${m.id}: the parked notice was not resolved: ${e.message}`); }
+    if (why === 'back') { try { this.onBack?.(m, 'back'); } catch { } }   // 主开发 r7317 (5): THE storage's back — a parked storage back by itself
   }
   /** B-af94: a row's words with their code — recorded beside `_errors` (a code is shown only while ITS words are the row's;
    *  a paramless sentence of ours is found by its words, src/mount-error-words.js codeOfWords). → the words */

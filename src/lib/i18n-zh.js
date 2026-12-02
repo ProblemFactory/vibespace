@@ -15845,6 +15845,7 @@ export default {
   "rerun after an update": "更新后重跑",
   "after you approved its secret": "在你批准它的密钥之后",
   "after the vault was unlocked": "在保险库解锁之后",
+  "after its storage came back": "在它的存储恢复之后",
   "created this key": "创建了这把密钥",
   "revoked this key": "吊销了这把密钥",
   "granted this key": "授权了这把密钥",

@@ -127,7 +127,7 @@ export const ROWS = Object.freeze([
   ['src/usage-routes.js', 'bin', 'timer', 1, 'auto-cli\'s 60 s tick (opt-in) — KEPT by 主开发 r5690 (the vendor law): the automatic usage read\'s identity (three CLAUDE_ names, one a sign-in value) stays on the road it has, straight from the hub to its child; the starter\'s belt refuses every CLAUDE_ name, with no marks set for anyone; no move touches when, how or as whom the vendor\'s program is asked (r5516); whether its cost harms anyone is measured first, on row B-91aa'],
   ['src/vnc.js', 'xvnc', 'long', 1, 'the Desktop\'s Xvnc'], ['src/vnc.js', 'c', 'long', 1, 'the Desktop\'s session'],
   ['src/window-targets.js', 'python', 'press', 2, 'an agent\'s window verbs'], ['src/window-targets.js', 'bin', 'press', 2, 'an agent\'s window verbs'],
-  ['src/ws-create.js', "'test'", 'start', 1, 'a local create with an explicit folder'], ['src/ws-create.js', "'mkdir'", 'press', 1, 'a create that remakes a missing folder'],
+  ['src/server/cwd-wait.js', "'test'", 'start', 1, 'the ONE folder probe of every start door (主开发 r7317, moved from src/ws-create.js): a local create with an explicit folder, a vault run, a desktop app'], ['src/ws-create.js', "'mkdir'", 'press', 1, 'a create that remakes a missing folder'],
   ['src/ws-create.js', "'git'", 'start', 1, 'a local create with a worktree'], ['src/ws-create.js', 'DTACH_CMD', 'long', 1, 'a local conversation\'s dtach master'],
   ['src/ws-handler.js', 'cmd', 'start', 1, 'a create on an ssh machine (its tools shipped)'], ['src/ws-handler.js', "'ssh'", 'press', 1, 'Terminate of a remote chat'],
   ['src/ws-handler.js', "'tmux'", 'long', 1, 'a tmux attach'],

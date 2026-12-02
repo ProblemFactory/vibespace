@@ -82,6 +82,9 @@ require('./file-checkpoint-chains.js').install({ dataDir: path.join(rootDir, 'da
 require('./writes-lost.js').install({ dataDir: path.join(rootDir, 'data') }); // lane cli-2-1-319-records r2: a lost write's warning, kept past its process
 const feedback = require('./feedback-store.js').create({ dataDir: path.join(rootDir, 'data'), wss, log: (...a) => console.warn(...a), onNew: (row) => feedbackForward.enqueue(row), tell: feedbackTell });
 if (syncStores) syncStores.feedback = feedback.sync;
+// 主开发 r7317 (5): THE STORAGE's BACK → the job runs that WAIT on a storage (src/jobs.js storageBack) — set on the mounts' onBack where
+// the manager stands, below; defined HERE, before the first route (the text between two routes is read as the first one's handler)
+const storageBackToJobs = { tell(why) { try { const jm = getJobs && getJobs(); if (jm && typeof jm.storageBack === 'function') jm.storageBack(why); } catch (e) { console.warn('[mounts] a storage back → the waiting job runs:', e.message); } } };
 require('../routes/feedback.js').registerFeedbackRoutes(app, {
   store: feedback, activeSessions, getJobs,
   groupOf: (s, id) => {
@@ -969,13 +972,7 @@ try { onMountsUpdated?.(); } catch (e) { console.warn('[mounts] boot ctx resync 
 // CephFS) came up `desired: unmounted` on its very first boot.
 mounts.pathGuard = (p) => { mountTokens.refuseIfHeld('renaming this storage'); return mountTokens.list().some((t) => String(t.root || '').startsWith(p)); };   // B-f276 family unit 1: tokens held ⇒ whether a link points here is unknown — refused by name
 { const fy = require('./mount-for-you.js').create({ getUserTodos: () => userTodos, mountCount: () => mounts._state.mounts.length, log: (l) => console.warn(l), onReopen: () => { mounts.clientSwapCheck().catch(() => { }); } }); Object.assign(mounts, { onPark: (m, info) => fy.park(m, info), onUnpark: (m) => fy.unpark(m), onKilled: (m, info) => fy.killed(m, info), onAnswered: (m) => fy.answered(m), onStranded: (m, info) => fy.stranded(m, info), onRemoved: (m) => fy.removed(m), onClientSwaps: (g, memos) => fy.clientSwaps(g, memos) }); try { require('./cluster-presets.js').sharedPresets().onChange(() => { mounts.clientSwapCheck().catch(() => { }); }); } catch (e) { console.warn(`[mounts] the client-swap notice follows no presets reload: ${e.message}`); } mounts.clientSwapCheck().catch(() => { }); } // B-e40d: a replaced preset client is said (the boot + every reload). B-5ce7: the mounts' For-you items (a parked mount + its Reconnect door; B-f230: a stopped process, stranded files)
-// 主开发 r7317 (5): THE STORAGE's BACK — its ONE signal re-judges every job run that WAITS on a storage (src/jobs.js storageBack): a parked
-// storage come back (onUnpark 'back'), a storage's first answer once mounted (onAnswered of a record that is mounted and not parked);
-// chained beside the For-you hooks above (single slots), never a poll
-{ const back0 = mounts.onUnpark, ans0 = mounts.onAnswered;
-  const jobsBack = (why) => { try { const jm = getJobs && getJobs(); if (jm && typeof jm.storageBack === 'function') jm.storageBack(why); } catch (e) { console.warn('[mounts] a storage back → the waiting job runs:', e.message); } };
-  mounts.onUnpark = (m, why) => { if (back0) back0(m, why); if (why === 'back') jobsBack('a storage came back'); };
-  mounts.onAnswered = (m) => { if (ans0) ans0(m); if (m && m.desired === 'mounted' && !m.parked && mounts._state.mounts.includes(m)) jobsBack('a storage answered'); }; }
+mounts.onBack = (m, how) => storageBackToJobs.tell(`${(m && m.name) || 'a storage'} ${how === 'back' ? 'came back' : 'answered'}`);   // 主开发 r7317 (5): THE storage's ONE back signal (src/mounts.js onBack) re-judges the job runs that wait on a storage — never a poll
 setTimeout(() => mounts.restore().catch(e => console.error('[mounts] restore:', e.message)), 2000);
 vault.onUnlock(() => mounts.restore().catch((e) => console.error('[mounts] restore after the vault unlocked:', e.message))); // lane vault-e2e-password: a boot over a LOCKED vault could not open a mount's secret — the unlock re-mounts what is desired
 vault.onUnlock(() => { try { instanceUrl?.restore?.({ ifFailed: true }); } catch (e) { console.error('[instance-url] restore after the vault unlocked:', e.message); } }); // lane fleet-instance-publish: a desired instance URL whose restore FAILED tries again once the vault opens — one cycle per unlock
