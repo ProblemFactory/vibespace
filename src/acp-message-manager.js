@@ -156,6 +156,12 @@ function afterErrorOfNotice(rec) {
   if (!a) return null;
   return { error: String(a.error || '').slice(0, 300), code: a.code == null ? null : String(a.code).slice(0, 20) };
 }
+/** B-4373 unit C (主开发 r7362): a conversation's pool mark not saved (noticeKind 'pool-mark-unsaved') carries its why, so the page words it
+ *  in its own language (src/lib/notice-words.js poolMarkUnsavedWords). Bounded. */
+function poolMarkOfNotice(rec) {
+  const p = rec && rec.noticeKind === 'pool-mark-unsaved' && rec.poolMark && typeof rec.poolMark === 'object' ? rec.poolMark : null;
+  return p ? { why: String(p.why || '').slice(0, 80) } : null;
+}
 /** A USAGE WALL's room sentence (lane agy-wall-signal: src/server/stream-wall.js read it from the account's reading),
  *  carried by whichever record carried the wall first — the facts only (a name, a whole percent); the client says the
  *  sentence in the UI's language. Anything malformed ⇒ null. */
@@ -508,7 +514,8 @@ class AcpMessageManager extends MessageWindow {
     const wallRoom = wallRoomOf(rec);
     const sandbox = sandboxOfNotice(rec);   // lane lg-providers (r6384): the sandbox card's structure, worded by the page in its own language
     const afterError = afterErrorOfNotice(rec);   // B-882d: the «stopped after the vendor's error» facts, worded by the page
-    const msg = this._create({ role: 'system', status: isErr ? 'error' : 'complete', content: [{ type: 'system_info', text: isErr ? `Error: ${text}` : text, ...(wallRoom ? { wallRoom } : {}), ...(sandbox ? { sandbox } : {}), ...(afterError ? { afterError } : {}) }], noticeKind: rec.noticeKind || 'notice' });
+    const poolMark = poolMarkOfNotice(rec);   // B-4373 unit C: a pool mark not saved, worded by the page in its own language
+    const msg = this._create({ role: 'system', status: isErr ? 'error' : 'complete', content: [{ type: 'system_info', text: isErr ? `Error: ${text}` : text, ...(wallRoom ? { wallRoom } : {}), ...(sandbox ? { sandbox } : {}), ...(afterError ? { afterError } : {}), ...(poolMark ? { poolMark } : {}) }], noticeKind: rec.noticeKind || 'notice' });
     if (emit) this._emit({ op: 'create', message: msg });
   }
 

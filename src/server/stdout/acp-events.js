@@ -22,6 +22,16 @@ function sayHandBackNotOnDisk(deliverRef, id, cid, n) {
   const h = cid ? deliverRef?.stashHealth?.() : null;
   if (h && h.durable === false) console.warn(`[deliver] ${id}: the frame the wrapper handed back (${n} chars, for ${cid}) is not on disk — ${h.held ? 'the list of messages waiting for conversations could not be read: lost if VibeSpace restarts before it reads again, unless that conversation\'s next turn takes it first' : `the stash could not be written (${h.code || (h.owed ? 'a write is owed' : 'its write failed')}): lost if VibeSpace restarts before it is written, unless that conversation's next turn takes it first`}`);
 }
+/** B-4373 unit C (主开发 r7362 — left by unit B): a conversation's pool mark NOT SAVED at its CLI's first frame (the marks' home held, or the
+ *  write refused) is SAID in its chat as a notice — the page words it in the reader's language from `poolMark` (src/lib/notice-words.js
+ *  poolMarkUnsavedWords); this English text is the same (test-pool-auto pins the two equal). */
+const POOL_MARK_TAIL = 'It keeps its pool while it runs; to keep it in its pool when it is resumed, choose the pool again in Session properties › Billing › Pool.';
+function poolMarkUnsavedNotice(why) {
+  const w = String(why || 'refused').slice(0, 80);
+  return { type: 'acp', kind: 'notice', level: 'warning', noticeKind: 'pool-mark-unsaved', ts: new Date().toISOString(), poolMark: { why: w },
+    text: w === 'store_unread' ? `The pool of this conversation was not saved — the list of pool marks could not be read. ${POOL_MARK_TAIL}` : `The pool of this conversation was not saved (${w}). ${POOL_MARK_TAIL}` };
+}
+
 function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
   // sessionModelFor: the session's OWN model (lane agy-wall-signal r2 — the wall's group; server.js's literal must carry
   // every name destructured here: test-fable-cap-pool-storm §10)
@@ -119,7 +129,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
               // B-4373 unit B (主开发 r6902): a conversation of a member-bound pool — its id is known now, so its pool mark goes to its ONE home
               // (src/server/pool-marks.js; a start never writes over a standing entry). A write refused (its store held) is said; the
               // live row keeps its mirror, and the conversation's next resume reads the home (held ⇒ refused by name, never a default)
-              if (session._poolMark && session._poolMark.pool) { try { const PM = require('../pool-marks.js').shared(); if (PM) PM.setMark(session.backend, msg.sessionId, session._poolMark.pool, { by: 'start' }); } catch (e) { console.warn(`[pool-marks] ${id}: the conversation's pool mark was not written (${(e && e.code) || (e && e.message) || 'refused'}) — its mirror stays on the live row`); } }
+              if (session._poolMark && session._poolMark.pool) { try { const PM = require('../pool-marks.js').shared(); if (PM) PM.setMark(session.backend, msg.sessionId, session._poolMark.pool, { by: 'start' }); } catch (e) { console.warn(`[pool-marks] ${id}: the conversation's pool mark was not written (${(e && e.code) || (e && e.message) || 'refused'}) — its mirror stays on the live row`); try { feedLive(session, poolMarkUnsavedNotice((e && e.code) || (e && e.message) || 'refused')); } catch { } } }   // B-4373 unit C: said in its chat
               try { deliverRef?.noteAttached?.(session); } catch (e) { console.warn(`[deliver] ${id}: queue re-ask failed: ${e.message}`); }   // the id is known now (queued-is-not-woke)
             }
             if (msg.sessionId) require('../sent-record.js').adoptFor(session);   // B-9a2e part 2: an id report (new or the same) — the sends made before the first one follow it
