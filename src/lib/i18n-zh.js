@@ -15302,6 +15302,7 @@ export default {
   "Press Continue in one: it goes to this account first, as your mark's one try.": "在其中一个里按「继续」：它会先到这个账号上，作为你这个标记的那一次尝试。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
   "Press Continue there: it goes to this account first, as your mark's one try.": "在那里按「继续」：它会先到这个账号上，作为你这个标记的那一次尝试。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
   "A new conversation of the pool also starts on this account.": "池里的新会话也会从这个账号开始。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
+  "Started on {name}: you marked it reset, not yet confirmed — its first turn tells.": "从 {name} 开始：你标记它已重置，尚未确认——它的第一轮就能说明。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 (3)): the start's proof said on the page
   "Nothing was sent: another limit of this account is still used up.": "没有发送任何内容：这个账号的另一项限额仍已用完。",
   "Nothing was sent: {why}.": "没有发送任何内容：{why}。",
   "its sign-in cannot serve a request right now": "它的登录现在无法处理请求",

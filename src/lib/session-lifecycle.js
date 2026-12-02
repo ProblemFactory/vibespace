@@ -489,6 +489,8 @@ export function installSessionLifecycle(App, ctx = {}) {
         // laggy host — the resume proceeded, but the user must know a double-
         // write is possible so they don't mistake duplicated messages for a bug.
         if (msg.warning) { try { showToast(msg.warning, { type: 'error', duration: 9000 }); } catch { } }
+        // 主开发 r7397 (3): a new conversation placed on an account a person marked reset, as that mark's one proof — said where it starts
+        if (msg.billing && msg.billing.proof) { try { showToast(t('Started on {name}: you marked it reset, not yet confirmed — its first turn tells.', { name: String(msg.billing.proof.name || '').slice(0, 80) }), { duration: 9000 }); } catch { } }
         // The pre-resume sweep STOPPED another process that was writing this
         // conversation (2.276.0). That is destructive by design — say it, so a
         // terminal that just died elsewhere is explained rather than mysterious.

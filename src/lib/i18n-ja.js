@@ -15301,6 +15301,7 @@ export default {
   "Press Continue in one: it goes to this account first, as your mark's one try.": "どれか 1 件で「続行」を押すと、その会話がまずこのアカウントへ移り、このマークの 1 回の試しになります。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
   "Press Continue there: it goes to this account first, as your mark's one try.": "そこで「続行」を押すと、その会話がまずこのアカウントへ移り、このマークの 1 回の試しになります。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
   "A new conversation of the pool also starts on this account.": "プールの新しい会話もこのアカウントで始まります。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
+  "Started on {name}: you marked it reset, not yet confirmed — its first turn tells.": "{name} で開始しました：あなたがリセット済みとマークしたアカウントで、まだ確認されていません。最初のターンで分かります。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 (3)): the start's proof said on the page
   "Nothing was sent: another limit of this account is still used up.": "何も送信していません: このアカウントの別の上限がまだ使い切られています。",
   "Nothing was sent: {why}.": "何も送信していません: {why}。",
   "its sign-in cannot serve a request right now": "そのサインインはいまリクエストを処理できません",
