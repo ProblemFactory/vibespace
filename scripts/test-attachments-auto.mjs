@@ -290,7 +290,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   })();
   const moduleOf = (W, { streamed = false } = {}) => ({
     kind: 'pics',
-    caps: { ...fake.fakePoll.caps, receive: 'poll', attachments: 'fetch', ...(streamed ? { attachmentsStreamed: true } : {}), olderHistory: 'page', budget: { unit: 'request', default: 600, settingKey: null, metered: true } },
+    caps: { ...fake.fakePoll.caps, receive: 'poll', attachments: 'fetch', ...(streamed ? { attachmentsStreamed: true } : {}), olderHistory: 'page', budget: { unit: 'request', default: W.budget || 600, settingKey: null, metered: true } },
     create(record, deps) {
       const meter = deps.meter || (() => {});
       const rec = (m) => REC.makeRecord({ adapterId: record.id, convId: 'room', vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: m.attachments, threadKey: 'room', raw: {} });
@@ -323,8 +323,9 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     if (stuck) return { records: page.map((record) => ({ convId: 'room', record })), olderThan: before === null ? (page.length ? page[0].at : null) : before, done: false };
     return { records: page.map((record) => ({ convId: 'room', record })), olderThan: page.length ? page[page.length - 1].at - 1 : null, done: page.length >= all.length };
   };
-  async function rig(name, files, { mb = 200, seams = {}, E0 = ENG, streamed = false, reuse = false, autoKeep = undefined, pass = true, start = false, pager = null, onWorld = null, clock = null, warns = null } = {}) {
+  async function rig(name, files, { mb = 200, seams = {}, E0 = ENG, streamed = false, reuse = false, autoKeep = undefined, pass = true, start = false, pager = null, onWorld = null, clock = null, warns = null, real = false, disk = null, budget = null, ss = null } = {}) {
     const W = worldOf(files), registry = CH.createChannelRegistry();
+    if (budget) W.budget = budget;   // the form's share leg: a small minute (no pace is declared by the stand-in: nothing waits on a per-second bucket)
     if (typeof onWorld === 'function') onWorld(W);   // a leg's stand-ins that watch the vendor's calls
     registry.register(moduleOf(W, { streamed }));
     const dataDir = path.join(ROOT, name);
@@ -336,7 +337,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     let eng = null;
     const sm = pager ? { ...seams, olderPage: pagerOf(W, () => eng, pager) } : seams;
     const logOf = warns ? { ...quiet, warn: (x) => warns.push(String(x)) } : quiet;
-    eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now() + (clock ? clock.skew : 0), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? mb : undefined), liveSessions: () => [], log: logOf, autoSeams: sm });
+    eng = E0.create({ dataDir, registry, env: {}, now: () => Date.now() + (clock ? clock.skew : 0), broadcast: (m) => bc.push(m), serverSetting: (k) => (k === 'channels.attachmentAutoMB' ? mb : ss && k in ss ? ss[k] : undefined), liveSessions: () => [], log: logOf, autoSeams: sm, autoReal: real, diskRead: () => (typeof disk === 'function' ? disk() : disk) });   // the form: `real` = the channels' wiring's readers; the disk read is the leg's
     if (pass) await eng.pass('pics', { force: true });
     if (start) eng.start();
     const keepOf = () => (JSON.parse(fs.readFileSync(adaptersFile, 'utf8')).adapters.find((x) => x.id === 'pics') || {}).autoKeep;
@@ -862,6 +863,95 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const pr = await pausePushed(NOPUSH, 'red');
   ok(pp.paused && pp.paused.why === 'low' && pp.pushed >= 1, 'the card\'s PAUSED line is PUSHED when it changes (the floor turned low between two stored messages): every client draws it — never a digest field no push said', pp);
   ok(pr.paused && pr.paused.why === 'low' && pr.pushed === 0, 'RED: a copy that sets the pause without a push leaves every other client\'s card unpaused', pr);
+
+  // ── THE FORM (B-5ab4 unit 2 on the walk's form, 主开发 r7801 / r7808): THE REAL READERS — the channels' wiring passes `autoReal`
+  // (src/server/channels-wiring.js): the walk's disk reader as the floor and the open floor, the ONE background share. A suite's engine
+  // without it HOLDS (every leg above). Each leg on the real engine, its disk reading the leg's own; each with its red.
+  console.log('⑥ THE FORM: the real readers (r7808) — the floor with its numbers, «no limit» stopped by the floor alone, the ONE background share, a person\'s open with the disk not read');
+  const GBf = 1073741824;
+  const CCf = require(path.join(REPO, 'src/channel-caps.js'));
+  const cardOf = (R) => CCf.autoFetchText(R.eng.autoView('pics'), { t: (k, p) => (p ? k.replace(/\{(\w+)\}/g, (m, x) => (p[x] !== undefined ? String(p[x]) : m)) : k), vendor: 'Lark' });
+  // (1) THE FLOOR: a low disk pauses with its two numbers; under «no limit» the floor ALONE stops a 300 MB file; with room, it lands
+  const floorScene = async (E0, tag) => {
+    const clock = { skew: 0 }, box = { disk: { free: 3 * GBf, total: 100 * GBf } };
+    const R = await rig(`form-floor-${tag}`, [{ name: 'big.bin', stated: 300 * MB, said: 300 * MB, real: 64 }], { E0, mb: -1, streamed: true, real: true, disk: () => box.disk, clock });
+    await settle(() => { const v = R.eng.autoView('pics'); return !!(v.paused && v.queued === 1); });
+    const low = { paused: R.eng.autoView('pics').paused, card: cardOf(R), calls: R.W.calls.length };
+    box.disk = { free: 60 * GBf, total: 100 * GBf };
+    await R.eng.setEnabled('pics', false); clock.skew += 3600e3; await R.eng.setEnabled('pics', true);   // the re-enable kicks the worker (r7503 (3))
+    await settle(() => R.W.calls.length >= 1, 600);   // a kick fetches at once when there is room; the red's never-read floor waits out this bound
+    const r0 = R.W.calls.length ? await recordOf0(R, 0) : null;
+    const out = { low, calls: R.W.calls.length, kept: !!(r0 && r0.kept) };
+    stop(R);
+    return out;
+  };
+  const fl = await floorScene(ENG, 'own');
+  ok(fl.low.calls === 0 && fl.low.paused && fl.low.paused.why === 'low' && fl.low.paused.free === 3 * GBf && fl.low.paused.floor === 5 * GBf && /^Automatic attachment download: paused — the disk is low \(3(\.0)? GB free; it pauses below 5 GB\)$/.test(fl.low.card),
+    'THE FLOOR, REAL (the walk\'s disk reader): 3 GB free of 100 GB — paused with its two numbers on the card, nothing asked', fl.low);
+  ok(fl.calls === 1 && fl.kept, '«NO LIMIT» is stopped by the floor ALONE: with 60 GB free the same 300 MB file is fetched by itself and kept', fl);
+  const flR = await floorScene(copyOf([["autoReal ? async ({ need = 0 } = {}) => autoFloorOf(await walkDiskRead(), need) : async () => ({ why: 'unread' })", "async () => ({ why: 'unread' })"]], 'the floor never read'), 'red');
+  ok(!!(flR.low.paused && flR.low.paused.why === 'unread' && flR.calls === 0), 'RED (the floor\'s reader not wired at the form): «could not be read», no numbers, and nothing ever fetched', flR);
+  // (2) THE ONE BACKGROUND SHARE (r7808 (1)): 25 % of a 40-request minute = 10 for the walk and the fetches TOGETHER — the fetches by
+  // themselves stop at it and wait by name; a person's own open is never held by it
+  const shareScene = async (E0, tag) => {
+    const files = Array.from({ length: 14 }, (_, i) => ({ name: `s${i}.pdf`, stated: 1 * MB, real: 16 }));
+    const R = await rig(`form-share-${tag}`, files, { E0, real: true, disk: { free: 600 * GBf, total: 1000 * GBf }, budget: 40 });
+    await settle(() => { const v = R.eng.autoView('pics'); return R.W.calls.length >= 14 || !!(v.waiting && v.waiting.code === 'background-share'); }, 3000);
+    await new Promise((r) => setTimeout(r, 60));   // nothing more is asked once it waits (a late fetch would show here)
+    const b = R.eng.budgetOf('pics'), v = R.eng.autoView('pics');
+    const fetched = R.W.calls.length;
+    const left = files.map((_, i) => `f${i}`).find((id) => !R.W.calls.includes(id));
+    const pr = left ? await R.eng.attachment('pics', 'room', left, { msg: `m${left.slice(1)}` }) : null;
+    const out = { fetched, share: Math.floor((b.limit * 25) / 100), auto: b.spentBy.auto, walk: b.spentBy.walk, waiting: v.waiting && v.waiting.code, card: cardOf(R), person: pr ? !!pr.ok : null, personCode: pr && pr.code };
+    stop(R);
+    return out;
+  };
+  const sh = await shareScene(ENG, 'own');
+  ok(sh.share === 10 && sh.auto + sh.walk <= sh.share && sh.fetched === sh.auto && sh.fetched >= 1 && sh.waiting === 'background-share' && /background share of Lark's minute is spent/.test(sh.card),
+    'THE ONE BACKGROUND SHARE: the fetches by themselves are COUNTED in the walk\'s share and stop at it — the walk\'s and the fetches\' spending together never past 10 of the 40-request minute; the card says why it waits', sh);
+  ok(sh.person === true, 'a PERSON\'s own open while the background share is spent: fetched — never held by it (r7808 (1))', sh);
+  const shR = await shareScene(copyOf([["    const spent = backgroundSpent(w);", "    const spent = Number(w.by && w.by.walk) || 0;"]], 'the fetches uncounted'), 'red');
+  ok(shR.auto > shR.share, `RED (the fetches by themselves uncounted — the walk's own share alone): ${shR.auto} fetched by themselves, past the share of ${shR.share}`, shR);
+  const shP = await shareScene(copyOf([["    if (typeof gate === 'function') { const g = gate(rec, e); if (g) return g; }", "    { const g = (typeof gate === 'function' ? gate : (r1, e1) => seamShare(r1, e1))(rec, e); if (g) return g; }"]], 'every open on the share'), 'red2');
+  ok(shP.person === false && shP.personCode === 'background-share', 'RED (a person\'s open put on the background share): refused while the share is spent — the leg above is red on it', shP);
+  // (3) A PERSON's OPEN WITH THE DISK NOT READ (r7808 (2)): that open keeps the release's 100 MB bound — a 10 MB file opens; a 300 MB one
+  // is refused BY ITS CAUSE (another try may pass), nothing of it kept; the fetches by themselves stay paused; once the disk reads again
+  // the next open has no bound but the floor
+  const unreadScene = async (E0, tag) => {
+    const box = { disk: null };
+    const R = await rig(`form-unread-${tag}`, [{ name: 'small.pdf', stated: 10 * MB, said: 10 * MB, real: 64 }, { name: 'big.mp4', stated: 300 * MB, said: 300 * MB, real: 64 }], { E0, streamed: true, real: true, disk: () => box.disk });
+    await settle(() => { const v = R.eng.autoView('pics'); return !!(v.paused && v.paused.why === 'unread'); });
+    const small = await R.eng.attachment('pics', 'room', 'f0', { msg: 'm0' });
+    const big1 = await R.eng.attachment('pics', 'room', 'f1', { msg: 'm1' });
+    const g1 = await R.eng.store.files.get(specOf(1));
+    const paused = R.eng.autoView('pics').paused;
+    box.disk = { free: 600 * GBf, total: 1000 * GBf };
+    const big2 = await R.eng.attachment('pics', 'room', 'f1', { msg: 'm1' });
+    const out = { small: !!(small && small.ok), big1: { ok: !!(big1 && big1.ok), code: big1 && big1.code, error: big1 && big1.error }, keptBig1: !!(g1 && g1.file), paused: paused && paused.why, big2: !!(big2 && big2.ok), calls: R.W.calls.slice() };
+    stop(R);
+    return out;
+  };
+  const ur = await unreadScene(ENG, 'own');
+  ok(ur.small && ur.paused === 'unread', 'r7808 (2): the disk NOT read — a person\'s 10 MB open lands on the release\'s bound; the fetches by themselves stay paused (unread)', ur);
+  ok(!ur.big1.ok && ur.big1.code === 'disk-unread' && /could not be read just now/.test(ur.big1.error) && /another try may pass/.test(ur.big1.error) && !ur.keptBig1,
+    'r7808 (2a): a 300 MB open over that bound is refused BY ITS CAUSE («the disk\'s free space could not be read just now … another try may pass»), never «too large», and nothing of it is kept', ur.big1);
+  ok(ur.big2, 'r7808 (2b): «not read» is not remembered — the next open, the disk read again, has no bound but the open floor: the 300 MB file lands', ur);
+  const urR = await unreadScene(copyOf([["if (h0 && h0.why === 'unread') { openUnread = true; bound = ATTACHMENT_MAX_BYTES; }", "if (h0 && h0.why === 'unread') { openUnread = true; }"]], 'an unread disk unbounded'), 'red');
+  ok(urR.big1.ok, 'RED (an open with the disk NOT read left unbounded): the 300 MB file streams with nothing to stop it — the leg above is red on it', urR.big1);
+  // (2b) THE READER itself (lane lg-providers' src/disk-free.js): a «not read» is never remembered — the next ask reads again
+  const DFp = path.join(REPO, 'src/disk-free.js'), DFSRC = fs.readFileSync(DFp, 'utf8');
+  const askTwice = async (DF, tag) => {
+    let calls = 0;
+    const statfs = async () => { calls++; if (calls === 1) throw Object.assign(new Error('a dead read'), { code: 'EIO' }); return { bavail: 10, bsize: 1024, blocks: 100 }; };
+    const dir = path.join(ROOT, `df-unread-${tag}`); fs.mkdirSync(dir, { recursive: true });
+    const a = await DF.diskFree(dir, { statfs }), b = await DF.diskFree(dir, { statfs });
+    return { a, b, calls };
+  };
+  const dfr = await askTwice(require(DFp), 'own');
+  ok(dfr.a === null && dfr.b && dfr.b.free === 10240 && dfr.calls === 2, 'r7808 (2b): the disk reader remembers a READING, never a «not read» — the second ask reads again and answers', dfr);
+  const DFR = MUT.load('src/disk-free.js', anchored(DFSRC, 'm.at = v ? Date.now() : 0;', 'm.at = Date.now();', 'a «not read» remembered'), 'df-remembered');
+  const drR = await askTwice(DFR, 'red');
+  ok(drR.b === null && drR.calls === 1, 'RED (a «not read» remembered 60 s): the second ask answers «not read» without asking the disk', drR);
 }
 
 console.log('⑦ THE ACCOUNT CARD\'s LINE (r6592 F1 / A8): said only while the fetch by itself is HELD, in en / zh / ja');

@@ -36,18 +36,19 @@ async function readOnce(dir, statfs) {
   return null;
 }
 
-/** THE READER: `{free, total}` or null — remembered 60 s, one read in flight a folder, the wait bounded (null at the bound). */
+/** THE READER: `{free, total}` or null — a READING remembered 60 s (a «not read» never: the next ask reads again, 主开发 r7808 (2b)),
+ *  one read in flight a folder, the wait bounded (null at the bound). */
 function diskFree(dir, { deadlineMs = 5000, statfs = null } = {}) {
   const key = path.resolve(String(dir || '.'));
   let m = memo.get(key);
   if (!m) { m = { at: 0, v: null, out: null }; memo.set(key, m); }
   if (m.at && Date.now() - m.at < MEMO_MS) return Promise.resolve(m.v);
   const sf = statfs || (fs.promises && typeof fs.promises.statfs === 'function' ? fs.promises.statfs : null);
-  if (!sf) { m.at = Date.now(); m.v = null; return Promise.resolve(null); }
+  if (!sf) { m.at = 0; m.v = null; return Promise.resolve(null); }   // 主开发 r7808 (2b): «not read» is never remembered as a state of the disk
   // 主开发 r7267 (D): ONE read in flight however long it stands (a dead mount holds one pool thread, not one a minute); meanwhile each
   // caller's answer is null at its bound — «unread», which the walk's hold says on its record
   if (!m.out) {
-    const p = readOnce(key, sf).then((v) => v, () => null).then((v) => { if (m.out === p) { m.v = v; m.at = Date.now(); m.out = null; } return v; });
+    const p = readOnce(key, sf).then((v) => v, () => null).then((v) => { if (m.out === p) { m.v = v; m.at = v ? Date.now() : 0; m.out = null; } return v; });   // r7808 (2b): a reading is remembered 60 s, a «not read» never (the next ask reads again)
     m.out = p;
   }
   let timer = null;

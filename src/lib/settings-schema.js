@@ -1339,8 +1339,8 @@ const SETTINGS_SCHEMA = {
   // B-5ab4 step 3A (lane lg-providers): the background walk of all earlier messages — its share of each account's minute
   'channels.walkBudgetSharePct': {
     type: 'number', default: 25, min: 5, max: 50, step: 5,
-    label: t('Fetching earlier messages may use at most (% of an account\'s requests per minute)'),
-    description: t('Fetching all earlier messages runs slowly in the background and uses at most this share of each account\'s per-minute limit, so new messages and your own reading always come first.'),
+    label: t('Fetching earlier messages and attachments by themselves may use at most (% of an account\'s requests per minute)'),
+    description: t('Fetching all earlier messages and fetching attachments by themselves run slowly in the background; together they use at most this share of each account\'s per-minute limit, so new messages and your own reading always come first.'),
     tier: 'advanced',
     category: t('Channels'), liveApply: true,
   },

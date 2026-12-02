@@ -510,6 +510,9 @@ function create(deps = {}) {
     // (nothing is fetched by itself); the form wires the real ones (lane lg-providers' disk floor and background share, lane lg-rewind's
     // backwards pager). A suite hands stand-ins.
     autoSeams = {},
+    // THE FORM (B-5ab4 unit 2 on the walk's form): the channels' wiring (src/server/channels-wiring.js) asks the REAL readers — the walk's
+    // disk reader as the floor and the open floor, the ONE background share, the walk's door; a suite's engine without it HOLDS (unit 2's base)
+    autoReal = false,
     // B-eca3: the collect window of a direct send's receipt (channel-policy COLLECT_WINDOW_MS) — a CONSTANT, never a setting
     // (no schema row ever named it); a suite shortens it here (null ⇒ the constant).
     collectWindowMs = null,
@@ -1327,7 +1330,7 @@ function create(deps = {}) {
     const pd = paceDecl(rec);   // lane R5: the per-second figure the budget sentence names beside the minute's
     // verify r3 (T2 ②): the minute's meter is a FIXED window; the per-second bucket (`burst` at once, then `perSec`) is what
     // bounds a SLIDING minute — at most limit + burst (the day walk measured 64 under 60 + 5): the card names the burst
-    return { unit: b.unit, limit: b.limit, spent: Math.round(w.spent), spentBy: { timer: Math.round(by.timer || 0), agent: Math.round(by.agent || 0), owner: Math.round(by.owner || 0), walk: Math.round(by.walk || 0) }, exhausted, waiting: exhausted ? (e.waiting || 0) : 0, resetInSeconds: exhausted ? Math.max(0, Math.ceil((w.at + 60e3 - t) / 1000)) : 0, setting: b.setting, learned: learnedView(rec, b, t), settingKey: b.settingKey, perSec: pd ? Math.round(pd.unitsPerSec * 100) / 100 : null, burst: pd ? Math.round(pd.burst * 100) / 100 : null };
+    return { unit: b.unit, limit: b.limit, spent: Math.round(w.spent), spentBy: { timer: Math.round(by.timer || 0), agent: Math.round(by.agent || 0), owner: Math.round(by.owner || 0), walk: Math.round(by.walk || 0), auto: Math.round(by.auto || 0) }, exhausted, waiting: exhausted ? (e.waiting || 0) : 0, resetInSeconds: exhausted ? Math.max(0, Math.ceil((w.at + 60e3 - t) / 1000)) : 0, setting: b.setting, learned: learnedView(rec, b, t), settingKey: b.settingKey, perSec: pd ? Math.round(pd.unitsPerSec * 100) / 100 : null, burst: pd ? Math.round(pd.burst * 100) / 100 : null };
   }
   /** lane gmail-quota-share: the learned ceiling as the card words it (null = polling at the setting). */
   function learnedView(rec, b, t = now()) {
@@ -5998,7 +6001,7 @@ function create(deps = {}) {
   /** THE SEAM (r6571 (3)): lane nl-mounts' ONE door for a landed record's files — that lane's unit 2 sets it to its
    *  `attachmentsAuto(adapterId, convId, records, {by})` (null until then: the walk lands descriptions only, and the keep pass
    *  takes the files later). */
-  let attachmentsDoor = null;
+  let attachmentsDoor = autoReal ? attachmentsAuto : null;   // the form (B-5ab4 unit 2 on the walk's form): the walk's landed records' files go to the fetch by itself's door
   // THE WALK's HANDLES (B-5ab4 step 3A, 主开发 r7394 / r7395): none of them is the walk's STATE — the state is the account record's
   // `walk` (v: 2), written by src/walk-step.js walkNext alone, through walkPump; these are only what this process holds while it acts
   const walkTimers = new Map();   // adapterId -> the next look (ONE an account)
@@ -6028,13 +6031,17 @@ function create(deps = {}) {
   /** The disk's free bytes under the data folder — the STORE's read (fs.promises.statfs off the loop, bounded, remembered 60 s);
    *  null (unread, past its bound, a platform without statfs) HOLDS, never read as enough. */
   const walkDiskRead = () => (diskReadImpl ? Promise.resolve(diskReadImpl()) : DiskFree.diskFree(path.join(dataDir, 'channels')));
+  /** THE ONE BACKGROUND SHARE (主开发 r7808 (1)): the walk's spending and the fetches by themselves' (`'walk'` + `'auto'`) count TOGETHER
+   *  against `channels.walkBudgetSharePct` — two background roads never take twice what the person was told; a person's own act is never
+   *  counted in it nor held by it. */
+  const backgroundSpent = (w) => (Number(w.by && w.by.walk) || 0) + (Number(w.by && w.by.auto) || 0);
   /** THE WALK'S SHARE of the account's minute (`channels.walkBudgetSharePct`): null = within it, else the refusal with its wait. */
   function walkShareRefusal(rec, e) {
     const pct = walkBudgetSharePct();
     const b = budgetDecl(rec);
     const w = win(e);
     const share = Math.max(1, Math.floor((b.limit * pct) / 100));
-    const spent = Number(w.by && w.by.walk) || 0;
+    const spent = backgroundSpent(w);   // 主开发 r7808 (1): the walk's AND the fetches by themselves' spending, TOGETHER
     if (spent < share) return null;
     const s = Math.max(1, Math.ceil((w.at + 60e3 - now()) / 1000));
     return { ok: false, code: 'vendor-budget', retryAfterSec: s, share: { pct, limit: share, spent: Math.round(spent), of: b.limit, unit: b.unit } };
@@ -6492,10 +6499,30 @@ function create(deps = {}) {
     return setting('channels.attachmentAutoMB');
   };
   // THE SEAMS (r6691): until their readers are in this base each HOLDS — nothing is fetched by itself and the keep pass stays owed
-  const seamFloor = typeof autoSeams.floorHold === 'function' ? autoSeams.floorHold : async () => ({ why: 'unread' });   // lane lg-providers' byItselfHold(await diskFree(dir)) asked { need }: null | { why: 'unread' } | { why: 'low', free, floor }
-  const seamShare = typeof autoSeams.share === 'function' ? autoSeams.share : () => ({ ok: false, code: 'background-share', error: 'the account\'s background share is not read in this build — nothing is fetched by itself', retryAfterSec: null });
+  const seamFloor = typeof autoSeams.floorHold === 'function' ? autoSeams.floorHold : autoReal ? async ({ need = 0 } = {}) => autoFloorOf(await walkDiskRead(), need) : async () => ({ why: 'unread' });   // THE FORM: the walk's disk reader (lane lg-providers' src/disk-free.js) asked with the file's need: null | { why: 'unread' } | { why: 'low', free, floor[, need] }
+  const seamShare = typeof autoSeams.share === 'function' ? autoSeams.share : autoReal ? (rec, e) => backgroundShareRefusal(rec, e) : () => ({ ok: false, code: 'background-share', error: 'the account\'s background share is not read in this build — nothing is fetched by itself', retryAfterSec: null });   // THE FORM (主开发 r7808 (1)): the ONE background share
   const seamOlder = typeof autoSeams.olderPage === 'function' ? autoSeams.olderPage : null;   // lane lg-rewind's backwards pager (the keep pass's reader): { before } INCLUSIVE
-  const seamOpenHold = typeof autoSeams.openHold === 'function' ? autoSeams.openHold : null;   // lane lg-providers' OPEN floor: with it a person's open on the streamed road has no size bound (r6592 A1); WITHOUT it the release's bound stays
+  const seamOpenHold = typeof autoSeams.openHold === 'function' ? autoSeams.openHold : autoReal ? async () => openFloorOf(await walkDiskRead()) : null;   // THE FORM: lane lg-providers' OPEN floor, read FRESH at each ask (a «not read» is never remembered: src/disk-free.js) — null | { why: 'unread' } | { why: 'low', free, floor }
+  /** the floor's answer for a fetch by itself: the walk's hold over the read, and room above the floor for the file's NEED (its stated size,
+   *  or what a low disk's cut received + 1) — the need is asked before the first byte, the bare floor every 64 MiB of the body after it */
+  function autoFloorOf(read, need) {
+    const h = DiskFree.byItselfHold(read);
+    if (h) return h;
+    const floor = DiskFree.byItselfFloor(read.total), n = Math.max(0, Number(need) || 0);
+    return n > 0 && Number(read.free) - floor < n ? { why: 'low', free: Number(read.free), floor, need: n } : null;
+  }
+  /** the OPEN floor's answer for a person's open (r6592 A1): `{why: 'unread'}` when the disk was not read, held under the open floor */
+  function openFloorOf(read) {
+    if (!read || !(Number(read.total) > 0) || !Number.isFinite(Number(read.free))) return { why: 'unread' };
+    const floor = DiskFree.openFloor(read.total);
+    return Number(read.free) < floor ? { why: 'low', free: Number(read.free), floor } : null;
+  }
+  /** THE ONE BACKGROUND SHARE as the fetch by itself's gate: null = room, else the refusal the card words («the background share of the
+   *  account's minute is spent (N s)»), its wait the window's end */
+  function backgroundShareRefusal(rec, e) {
+    const sh = walkShareRefusal(rec, e);
+    return sh ? { ok: false, code: 'background-share', error: `the account's background share of the minute is spent (${sh.share.spent} of ${sh.share.limit}) — fetched by itself in ${sh.retryAfterSec} s`, retryAfterSec: sh.retryAfterSec, share: sh.share } : null;
+  }
   /** THE DOOR: queue a stored message's files; answers at once (never awaits a vendor). */
   function attachmentsAuto(adapterId, convId, records, { by = 'live' } = {}) {
     if (AA.boundOf(autoSetting()) === 0) return { queued: 0, dropped: 0 };   // Off: nothing by itself
@@ -6778,7 +6805,7 @@ function create(deps = {}) {
     // B-5ab4 unit 2 (r7197 MUST 3, r6592 A1): a PERSON's open on the streamed road has NO size bound — only the hub's own disk floor stops
     // it (the open floor's seam: without it the release's bound stays, r7336); an agent's fetch keeps the release's bound; a fetch by itself
     // names its own (the size). The road that is not streamed keeps the release's MEMORY bound for every caller (below).
-    const bound = boundAsked != null ? boundAsked : (by === 'owner' && seamOpenHold ? Infinity : ATTACHMENT_MAX_BYTES);   // r7336: unbounded ONLY with the open floor wired
+    let bound = boundAsked != null ? boundAsked : (by === 'owner' && seamOpenHold ? Infinity : ATTACHMENT_MAX_BYTES);   // r7336: unbounded ONLY with the open floor wired
     // lane channel-attach-read (B-d6b9): AN AGENT'S FETCH is the read route's reach FIRST — a conversation it may not
     // read (hidden, requestable, a disabled account, none at all) is the uniform not-found, before the cache is asked
     const agent = by === 'agent';
@@ -6809,6 +6836,12 @@ function create(deps = {}) {
     const kept = keptSpec ? await store.files.get(keptSpec) : null;
     if (kept && kept.file) noteOpened(kept.file);
     if (kept && kept.file) return answer({ ok: true, file: kept.file, meta: { id: String(attId), msg: scope, name: kept.record.name, mime: kept.record.mime, bytes: kept.record.kept && kept.record.kept.bytes, at: kept.record.at }, cached: true, kept: true });
+    // 主开发 r7808 (2): A PERSON's OPEN asks the disk FRESH here (a «not read» is never remembered as a state of the disk): read, it has no
+    // bound but the open floor; NOT read, that one open keeps the release's bound — a file over it is refused by its cause and kept nowhere,
+    // and a fetch by itself stays paused (its own floor holds on «unread»)
+    let openUnread = false;
+    if (boundAsked == null && by === 'owner' && seamOpenHold) { const h0 = await seamOpenHold(); if (h0 && h0.why === 'unread') { openUnread = true; bound = ATTACHMENT_MAX_BYTES; } }
+    const unreadRefusal = (b) => ({ ok: false, code: 'disk-unread', error: `the disk's free space could not be read just now — a file over ${Math.round(b / 1048576)} MB is not fetched until it can be; another try may pass` });
     // the door's answers, worded as this route's (a cut by the caller's bound; a held room — the disk; a purge meanwhile; a name of another)
     let openHeld = null;   // the open floor's last answer (its two numbers, said in the refusal)
     let got = 0;   // r7334 N4: the bytes a fetch BY ITSELF received before a low disk cut it
@@ -6841,6 +6874,7 @@ function create(deps = {}) {
         return { ok: false, code: 'store-error', error: `the attachment could not be kept on this hub (${(err && err.code) || 'error'})` };
       }
       if (L.gone) return { ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' };
+      if (L.cut && openUnread) return unreadRefusal(L.cut.bound);   // r7808 (2a): the cut of an unread disk's open — its cause, never «too large», never remembered
       if (L.cut) return { ok: false, code: 'too-large', cut: L.cut, error: `the attachment is larger than ${Math.round(L.cut.bound / 1048576)} MB — nothing was kept` };
       if (L.held) return { ok: false, code: 'disk-low', received: got, error: openHeld && Number.isFinite(Number(openHeld.free)) && Number.isFinite(Number(openHeld.floor)) ? `the disk is nearly full (${(Number(openHeld.free) / 1073741824).toFixed(1)} GB free; it keeps ${(Number(openHeld.floor) / 1073741824).toFixed(1)} GB free) — the attachment was not kept` : 'the disk is nearly full — the attachment was not kept' };
       if (L.stands) return { ok: false, code: 'kept-name-stands', error: 'another file holds this attachment\'s place — nothing was replaced' };
@@ -6952,11 +6986,12 @@ function create(deps = {}) {
         if (!fspec || (Number.isFinite(said) && said > bound)) {
           drop();
           if (!fspec) return { ok: false, code: 'vendor-error', error: 'the adapter answered a stream where bytes were asked — nothing was kept' };
+          if (openUnread) return unreadRefusal(bound);   // r7808 (2a): said over the bound of an unread disk's open — refused before a byte, by its cause
           tooLarge();
           return { ok: false, code: 'too-large', cut: { by: 'length', bound, bytes: said }, error: `the attachment is ${Math.round(said / 1048576)} MB — larger than ${Math.round(bound / 1048576)} MB` };
         }
         const out = await keepInto({ ...fspec, name: fspec.name || peerName(r.name, 256) || null, mime: r.mime || fspec.mime || null }, r.stream, owner.shown ? 'vendor' : 'archive');
-        if (out && out.code === 'too-large') tooLarge();
+        if (out && out.code === 'too-large' && !openUnread) tooLarge();
         return out;
       }
       const data = r && Buffer.isBuffer(r.data) ? r.data : Buffer.from((r && r.data) || '');

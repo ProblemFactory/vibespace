@@ -621,6 +621,8 @@ question about another machine is the failure the rule exists to stop.
     **B-5ab4 unit 1 (2026-11-30):** a file KEPT FOR GOOD (src/channel-files.js) is served
     first; a fetched body streams into the kept layout (`too-large` by the said length before
     a byte, or by the count; `transport` for a body broken mid-way; `disk-low`;
+    `disk-unread` (503: a person's open with the disk not read, over the release's 100 MB bound —
+    by its cause, never remembered; B-5ab4 unit 2's form, r7808);
     `kept-name-stands`); the vendor's not-found is remembered on the file's record.
     **R3 (2026-09-26, design §23.1):** the steps are PURE `fetchVerdict`
     (cache first · a remembered vendor refusal · ours only — `msg` looked up

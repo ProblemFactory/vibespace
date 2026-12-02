@@ -6643,8 +6643,8 @@ export default {
   "a page came but could not be saved on this computer — waiting before trying again": "ページは届きましたが、このコンピューターに保存できませんでした。しばらく待ってから再試行します",
   "the walk met an error — it looks again in a minute": "取得中にエラーが発生しました。1分後に再試行します",
   "the hub holds it for now — it looks again by itself": "ハブがいったん止めています。自動でもう一度確認します",
-  "Fetching earlier messages may use at most (% of an account's requests per minute)": "過去のメッセージの取得に使える上限（アカウントの 1 分あたりのリクエスト上限に対する %）",
-  "Fetching all earlier messages runs slowly in the background and uses at most this share of each account's per-minute limit, so new messages and your own reading always come first.": "過去のメッセージをすべてバックグラウンドでゆっくり取得します。各アカウントの 1 分あたりの上限のうちこの割合までしか使わないため、新しいメッセージとあなた自身の閲覧が常に優先されます。",
+  "Fetching earlier messages and attachments by themselves may use at most (% of an account's requests per minute)": "過去のメッセージの取得と添付ファイルの自動取得に合計で使える上限（アカウントの 1 分あたりのリクエスト上限に対する %）",   // 主开发 r7808 (1): the ONE background share — the walk and the fetches by themselves together
+  "Fetching all earlier messages and fetching attachments by themselves run slowly in the background; together they use at most this share of each account's per-minute limit, so new messages and your own reading always come first.": "過去のメッセージのすべての取得と添付ファイルの自動取得をバックグラウンドでゆっくり行います。両方の合計で各アカウントの 1 分あたりの上限のうちこの割合までしか使わないため、新しいメッセージとあなた自身の閲覧が常に優先されます。",   // 主开发 r7808 (1): the ONE background share — the walk and the fetches by themselves together
   "Agent refreshes may use at most (% of an account's vendor budget per minute)": "エージェントの更新が使える上限（アカウントの 1 分あたりベンダー予算に対する %）",
   "Every \"vibespace-channels refresh\" counts against the account's vendor budget. Agents together may spend at most this share of each minute, so the conversations you watch keep their refresh cadence; past it an agent's refresh is refused with the wait. 100 = no separate limit.": "「vibespace-channels refresh」は毎回アカウントのベンダー予算に計上されます。エージェント全体で各 1 分のうちこの割合までしか使えないため、あなたが見ている会話の更新間隔は保たれます。超えるとエージェントの更新は待ち時間付きで拒否されます。100 = 個別の上限なし。",
   "{label}: kept at the maximum, {value}": "{label}：上限の {value} で保存しました",

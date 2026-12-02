@@ -6644,8 +6644,8 @@ export default {
   "a page came but could not be saved on this computer — waiting before trying again": "有一页已抓到，但无法保存在这台电脑上——稍后再试",
   "the walk met an error — it looks again in a minute": "抓取时出错了——一分钟后再试",
   "the hub holds it for now — it looks again by itself": "本实例暂时让它等着——会自己再看",
-  "Fetching earlier messages may use at most (% of an account's requests per minute)": "后台抓取更早消息最多可用（占账号每分钟请求额度的 %）",
-  "Fetching all earlier messages runs slowly in the background and uses at most this share of each account's per-minute limit, so new messages and your own reading always come first.": "在后台慢慢抓取全部更早的消息，每分钟最多用账号额度的这个比例，新消息和你自己的浏览始终优先。",
+  "Fetching earlier messages and attachments by themselves may use at most (% of an account's requests per minute)": "后台抓取更早消息和自动下载附件，合计最多可用（占账号每分钟请求额度的 %）",   // 主开发 r7808 (1): the ONE background share — the walk and the fetches by themselves together
+  "Fetching all earlier messages and fetching attachments by themselves run slowly in the background; together they use at most this share of each account's per-minute limit, so new messages and your own reading always come first.": "在后台慢慢抓取全部更早的消息、自动下载附件，两者合计每分钟最多用账号额度的这个比例，新消息和你自己的浏览始终优先。",   // 主开发 r7808 (1): the ONE background share — the walk and the fetches by themselves together
   "Agent refreshes may use at most (% of an account's vendor budget per minute)": "agent 主动刷新最多可用（占账号每分钟平台额度的 %）",
   "Every \"vibespace-channels refresh\" counts against the account's vendor budget. Agents together may spend at most this share of each minute, so the conversations you watch keep their refresh cadence; past it an agent's refresh is refused with the wait. 100 = no separate limit.": "每次「vibespace-channels refresh」都计入账号的平台额度。所有 agent 加起来每分钟最多用掉这个比例，保证你正在看的会话按原节奏刷新；超过后 agent 的刷新会被拒绝并告知要等多久。100 = 不单独限制。",
   "{label}: kept at the maximum, {value}": "{label}：已按最大值 {value} 保存",
