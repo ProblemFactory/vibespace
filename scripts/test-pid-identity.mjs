@@ -225,7 +225,7 @@ const isAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
   // B-0bd4 U2: the words the heavy suite's restated keeper legs read (a birth-less record never signalled, the may-run mark, its way out)
   const twinWords = ['childStart', 'keeperStart', 'bootId', 'VIBESPACE_KEEPER_DIR', "mode === 'stop'", "' (the ' + role + ' this meta recorded): its record holds no birth — not signalled'",
     "' — nothing is re-recorded, nothing of it is signalled'", "console.log('not stopped')", "type: '_remote_mayrun', pid: m.childPid, why", "') may still run (' + why + ') — not stopped, nothing written as ended'",
-    "'daemon dead, claude pid ' + m.childPid + ' may live (its birth is not proven) — a takeover for its output only'", "if (!(m.keeperStart ? proven(m, 'keeper') : isKeeperPid(m.keeperPid))) return false;"];
+    "'daemon dead, claude pid ' + m.childPid + ' may live (its birth is not proven) — a takeover for its output only'", "    const holdChild = mayLive(m);\n    if (holdChild) { proven(m, 'child'); proven(m, 'keeper'); }", "if (!(m.keeperStart ? proven(m, 'keeper') : isKeeperPid(m.keeperPid))) return false;"];
   const twinGone = twinWords.filter((w) => !keeperSrc.includes(w));
   ok(twinGone.length === 0, `FAST TWIN (r7403): the keeper records childStart / keeperStart / bootId, reads VIBESPACE_KEEPER_DIR, has its stop, and says the ${twinWords.length - 5} words and lines the heavy suite's keeper legs read (a birth-less record, the may-run mark, the liveness of an older daemon)${twinGone.length ? ' — GONE: ' + twinGone.join(' | ') : ''}`);
   // 主开发 r7806 (box row 2252): the takeover daemon opens the record's FIFO (<sid>.in) BEFORE it writes its record, so the heavy suite's
@@ -238,6 +238,14 @@ const isAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
   const plantsFifo = (src) => { const b = src.indexOf('const fifoOrphan = async'); const e = src.indexOf('return { dir, sid, S, fifo', b); return b > 0 && e > b && src.slice(b, e).includes(PLANT); };
   ok(fifoFirst && plantsFifo(procsSrcT), 'FAST TWIN (r7806): the takeover daemon opens the record\'s FIFO before its record, and test-pid-identity-procs plants that FIFO beside its fifo record');
   ok(!plantsFifo(procsSrcT.split(PLANT).join("void (['-m', '600', path.join(dir, sid + '.in')]")), 'RED: the plant without its FIFO (as it stood at 42e4195e7) is read as missing');
+  // 主开发 r7811 (b): at a stop's end the END is written FIRST, then the socket and the pipe go (the daemon's own end's order): a stop
+  // that dies between them leaves the end written, never a pipe gone from a record that says nothing ended. RED: the order as it stood
+  const UNL = "      try { fs.unlinkSync(P.sock); } catch { }\n      try { fs.unlinkSync(P.in); } catch { }\n";
+  const stopBlockOf = (src) => { const b = src.indexOf("} else if (mode === 'stop') {"); return b >= 0 ? src.slice(b) : ''; };
+  const endFirst = (src) => { const blk = stopBlockOf(src), e = blk.indexOf('exited: 130, exitedAt'), u = blk.indexOf(UNL); return e > 0 && u > 0 && e < u; };
+  const asItStood = (() => { const b = keeperSrc.indexOf("} else if (mode === 'stop') {"), blk = stopBlockOf(keeperSrc), x = blk.indexOf('      if (m.exited === undefined) {'), cut = blk.replace(UNL, ''); return b < 0 || x < 0 ? '' : keeperSrc.slice(0, b) + cut.slice(0, x) + UNL + cut.slice(x); })();
+  ok(endFirst(keeperSrc), 'FAST TWIN (r7811 (b)): the keeper\'s stop writes the end (130, its sentinel) BEFORE it removes the socket and the pipe');
+  ok(asItStood !== '' && !endFirst(asItStood), 'RED: the stop\'s order as it stood (the pipe removed first) is read as wrong');
 }
 // ── the writer sweep's parse and refusal words (in-process; the two sh kills that print them are in test-pid-identity-procs)
 {

@@ -531,7 +531,13 @@ if (mode === 'run') {
   const m = readMeta();
   if (m) {
     // identity-verified kills only — a recycled pid must never take a hit (B-5ee1: its recorded birth)
-    const targets = ['child', 'keeper'].filter((role) => proven(m, role));
+    // B-0bd4 U2 (主开发 r7809 / r7811 (a)): a recorded CHILD that may still be ours (its pid answers; no birth, or one not comparable
+    // now) ends the stop BEFORE any signal: nothing is signalled, not even its daemon (an output-only takeover goes on serving the
+    // output); its refusal lines and «not stopped», every file kept. (Its daemon alone, signalled, counted as «sent»: the end was
+    // written and the pipe removed over a child that may still run, and the next Resume was admitted beside it.)
+    const holdChild = mayLive(m);
+    if (holdChild) { proven(m, 'child'); proven(m, 'keeper'); }   // their refusal lines only (UNPROVEN / REFUSED): nothing signalled
+    const targets = holdChild ? [] : ['child', 'keeper'].filter((role) => proven(m, role));
     let sent = 0;   // B-0bd4 U2: «stopped» is said, and an end written, only for what was SIGNALLED
     for (const role of targets) { if (proven(m, role)) { try { process.kill(m[role + 'Pid'], 'SIGTERM'); sent++; } catch { } } }
     setTimeout(() => {
@@ -542,8 +548,8 @@ if (mode === 'run') {
       for (const p of UNPROVEN) console.log('UNPROVEN:' + p);
       // B-0bd4 U2: nothing signalled while a recorded pid may still be ours — nothing written as ended, its files kept, «not stopped»
       if (!sent && (REFUSED.length || UNPROVEN.length)) { console.log('not stopped'); process.exit(0); }
-      try { fs.unlinkSync(P.sock); } catch { }
-      try { fs.unlinkSync(P.in); } catch { }
+      // B-0bd4 U2 (主开发 r7811 (b)): the END is written FIRST, then the socket and the pipe go — the daemon's own end's order
+      // (finalize): a stop that dies between the two leaves the end written, never a pipe gone from a record that says nothing ended
       if (m.exited === undefined) {
         // the daemon (if alive) writes the sentinel itself on SIGTERM; when we
         // killed a daemon-less orphan the buffer would stay sentinel-less and a
@@ -551,6 +557,8 @@ if (mode === 'run') {
         try { fs.appendFileSync(P.out, JSON.stringify({ type: '_remote_exit', code: 130 }) + '\n'); } catch { }
         writeMeta({ ...readMeta(), exited: 130, exitedAt: Date.now(), stopped: true });
       }
+      try { fs.unlinkSync(P.sock); } catch { }
+      try { fs.unlinkSync(P.in); } catch { }
       console.log('stopped');
       process.exit(0);
     }, 2500);

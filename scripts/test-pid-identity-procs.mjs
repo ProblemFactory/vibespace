@@ -132,8 +132,8 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
 //    outputOnly and never mints the child's; its SIGTERM leaves the child alone and writes nothing ended. RED: a takeover whose SIGTERM
 //    has no output-only branch writes the crash (143) over a child that may still run.
 {
-  const fifoOrphan = async (tag) => {
-    const dir = fs.mkdtempSync(path.join(tmp, 'run-')); const sid = 'pid-takeover-' + tag;
+  const fifoOrphan = async (tag, inDir = null) => {   // inDir: a run folder under a scratch home (the stop's legs below)
+    const dir = inDir ? (fs.mkdirSync(inDir, { recursive: true }), inDir) : fs.mkdtempSync(path.join(tmp, 'run-')); const sid = 'pid-takeover-' + tag;
     const S = sleeper(); await new Promise((r) => setTimeout(r, 50));
     fs.writeFileSync(path.join(dir, sid + '.json'), JSON.stringify({ childPid: S.c.pid, cmd: ['sleep', '30'], mode: 'fifo', startedAt: Date.now() }));
     fs.writeFileSync(path.join(dir, sid + '.out'), '');
@@ -178,6 +178,50 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
   }
   for (const x of [t, tr]) { const id = daemonId(x); if (id) E.endId(id, 'SIGKILL'); }
   for (const o of [T, TR]) { try { o.S.c.kill('SIGKILL'); } catch { } }
+
+  // ── 主开发 r7809 / r7811 (a): a STOP over a LIVE output-only takeover. Its record holds the takeover daemon's birth (proven) and none
+  //    for the child (UNPROVEN). The stop ends BEFORE any signal: «not stopped», the daemon still serving, the pipe and the record kept,
+  //    nothing written as ended; and the NEXT Resume (U1's writer sweep over the same record) is refused again: the second writer never
+  //    comes. RED: the stop as it stood signals the daemon and counts it «sent»: it writes the end (130) over the child, removes the
+  //    pipe, and the next sweep skips the ended record, so the Resume is admitted beside a child that may still run.
+  {
+    const WSx = require(path.join(REPO, 'src/writer-sweep.js'));
+    const HOLD = "    const holdChild = mayLive(m);\n    if (holdChild) { proven(m, 'child'); proven(m, 'keeper'); }   // their refusal lines only (UNPROVEN / REFUSED): nothing signalled\n    const targets = holdChild ? [] : ['child', 'keeper'].filter((role) => proven(m, role));\n";
+    const mStopRel = mutKeeper('keeper-stop-counts-its-daemon', HOLD, "    const targets = ['child', 'keeper'].filter((role) => proven(m, role));\n");   // stale-pins: kept (the RED plants the stop's line as it stood)
+    const stopScene = async (stopFile, tag) => {
+      const home = fs.mkdtempSync(path.join(tmp, 'home-stop-'));
+      const O = await fifoOrphan('stop-' + tag, path.join(home, '.vibespace', 'run'));
+      const rf = path.join(O.dir, O.sid + '.json');
+      fs.writeFileSync(rf, JSON.stringify({ ...JSON.parse(fs.readFileSync(rf, 'utf8')), claudeSessionId: 'rid-777' }));   // the conversation's id, as the keeper's sniff records it (the sweep finds its record by it)
+      const r = await runUntilRecorded(KEEPER, O);
+      const res = { O, r, formed: r.formed };
+      if (!r.formed) return res;
+      fs.mkdirSync(path.join(home, '.vibespace', 'bin'), { recursive: true });
+      fs.copyFileSync(stopFile, path.join(home, '.vibespace', 'bin', 'vibespace-remote-keeper'));
+      const env = { ...process.env, HOME: home }; delete env.VIBESPACE_KEEPER_DIR;   // the run folder by the home, as on a machine
+      const sh = (script) => new Promise((done) => { const k = spawn('sh', ['-c', script], { env, stdio: ['ignore', 'pipe', 'ignore'] }); let o = ''; k.stdout.on('data', (d) => { o += d; }); k.on('exit', () => done(o.trim())); });
+      res.stop = await sh(`node "$HOME/.vibespace/bin/vibespace-remote-keeper" stop ${O.sid}`);   // the Terminate's road (ws-handler runs this line)
+      res.sweep = await sh(`RID=rid-777\n${WSx.sweepSharedLegs()}`);   // the NEXT Resume's road: U1's writer sweep over the same record
+      const m = O.meta() || {};
+      let out = ''; try { out = fs.readFileSync(path.join(O.dir, O.sid + '.out'), 'utf8'); } catch { }
+      res.after = { exited: m.exited, pipe: fs.existsSync(path.join(O.dir, O.sid + '.in')), daemonLives: !!(r.m.keeperPid && isAlive(r.m.keeperPid)), childLives: isAlive(O.S.c.pid), endInBuffer: /_remote_exit/.test(out) };
+      return res;
+    };
+    const [sr, srR] = await Promise.all([stopScene(KEEPER, 'real'), stopScene(mStopRel, 'red')]);
+    if (!sr.formed || !srR.formed) {
+      ok(false, `NOT FORMED: the takeover the stop is asked over wrote no record within ${TAKEOVER_EXPIRY_MS / 1000} s (the real scene ${sr.formed}, the red ${srR.formed}) — nothing of the stop is judged; what it saw: ${JSON.stringify({ real: sr.r.saw, red: srR.r.saw })}`);
+    } else {
+      const cp = sr.O.S.c.pid, a = sr.after;
+      ok(sr.stop === `UNPROVEN:${cp}\nnot stopped` && a.daemonLives && a.pipe && a.exited === undefined && !a.endInBuffer && a.childLives,
+        `a STOP over a live output-only takeover signals NOTHING, not its daemon either: «UNPROVEN» and «not stopped», the daemon still serving, the pipe and the record kept, nothing written as ended (${JSON.stringify({ stop: sr.stop, after: a })})`);
+      ok(sr.sweep === `UNPROVEN:${cp}`, `…and the NEXT Resume (U1's writer sweep over the same record) is refused again: the second writer never comes (${JSON.stringify(sr.sweep)})`);
+      const b = srR.after;
+      ok(/^UNPROVEN:\d+\nstopped$/.test(srR.stop) && b.exited === 130 && b.endInBuffer && !b.pipe && srR.sweep === '',
+        `RED: the stop as it stood signals the daemon, counts it «sent», writes the end (130) over the child and removes the pipe; the next sweep skips the ended record, so the Resume is admitted beside a child that may still run (${JSON.stringify({ stop: srR.stop, sweep: srR.sweep, after: b })})`);
+    }
+    for (const x of [sr, srR]) { const id = x.r && daemonId(x.r); if (id) E.endId(id, 'SIGKILL'); }   // the takeover daemons, by THEIR recorded births (the kill law)
+    for (const x of [sr, srR]) { try { x.O.S.c.kill('SIGKILL'); } catch { } }
+  }
 }
 
 // ── THE MAY-RUN MARK (B-0bd4 U2 (b), 主开发 r7574 / r7640): a PIPE-mode orphan — its daemon gone, its claude (this suite's scratch sleep)
