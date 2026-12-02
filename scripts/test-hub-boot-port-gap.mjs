@@ -17,6 +17,7 @@ import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import './scratch.mjs';   // THE ORDER (r1857): scratch.mjs is the first import after node's own
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import * as HB from './hub-boot.mjs';
