@@ -848,8 +848,8 @@ await leg('⑲ the boot line\'s words', async () => {
 
 console.log('— ⑳ (r4, 主开发\'s ruling on r3 (b)) nothing proceeds beside a half-landed place; the aside kernel is put back by the next run');
 /** The fleet's run lands K3 (snapC); its SECOND rename hangs (K2 aside, the place EMPTY), then fails, and the put-back fails too (K2
- *  stays aside). A start meanwhile (bound 0.2 s) ⇒ refused BY NAME, never beside the empty place; the next run (bootRestore) puts
- *  K2 back, then lands K3. */
+ *  stays aside). A start meanwhile (bound 0.2 s) ⇒ refused BY NAME, never beside the empty place; the next run (bootRestore, a fresh
+ *  distribution over the same data with the product's own bound) puts K2 back, then lands K3. */
 async function halfLanded(EDM) {
   const BOUND = 200, st = { held: false, failBack: true };
   let hang = null; const gate = new Promise((r) => { hang = r; });
@@ -866,9 +866,12 @@ async function halfLanded(EDM) {
   const B = await startOf(L.ED).then((x) => { x.release(); return { proceeded: true, ms: Date.now() - t0, empty: !fs.existsSync(L.plan.targetDir) }; }, (e) => ({ threw: e && e.code, msg: String(e && e.message), ms: Date.now() - t0, empty: !fs.existsSync(L.plan.targetDir) }));
   hang(); const a = await A; // the hung rename fails; its put-back fails too ⇒ K2 aside, nothing in its place
   const asideLeft = fs.existsSync(L.plan.removingDir) && !fs.existsSync(L.plan.targetDir);
-  const r = await L.ED.bootRestore(); // THE NEXT RUN: the aside kernel back first, then the waiting kernel lands
+  // THE NEXT RUN, as a boot meets it: a fresh distribution over the data this one left, with the product's OWN bound. The 0.2 s is
+  // the START's alone: handed to the next run too, its put-back stepped aside under load (主开发 r7799). It is judged by its facts.
+  const N = light(snapC, { EDM, dir: L.R }); await N.ED.ready;
+  const r = await N.ED.bootRestore(); // the aside kernel back first, then the waiting kernel lands
   const at = L.receipt();
-  return { bound: BOUND, B, a, asideLeft, putBack: L.journal.filter((l) => l.includes('previous kernel was put back in its place')).length, place: at === KSHA.k3 ? 'K3' : at === KSHA.k2 ? 'K2' : at, aside: fs.existsSync(L.plan.removingDir), landed: r.some((x) => x.landed) };
+  return { bound: BOUND, B, a, asideLeft, putBack: N.journal.filter((l) => l.includes('previous kernel was put back in its place')).length, place: at === KSHA.k3 ? 'K3' : at === KSHA.k2 ? 'K2' : at, aside: fs.existsSync(L.plan.removingDir), landed: r.some((x) => x.landed) };
 }
 await leg('⑳ a half-landed place', async () => {
   const x = await halfLanded(undefined);
