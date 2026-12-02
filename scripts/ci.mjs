@@ -156,6 +156,14 @@
 //                                        machine-wide sweep lock as every tier (exit 3 = could not take it);
 //                                        --reap --dry-run prints the verdict per candidate (victims, the
 //                                        spared and why, the processes naming no root) and signals nothing
+//                                        A HEAVY RUN's BUILD runs in its OWN process group (r7553): a SIGTERM,
+//                                        SIGINT or SIGHUP to the run ends it; a SIGKILL to the run's group does
+//                                        NOT reach it, and a build step that outlives npm is not followed by the
+//                                        run. Such a step's cwd is the run's scratch checkout: the next sweep
+//                                        (every heavy launch, the tiers between suites, --reap) lists it by that
+//                                        cwd — rule dir-gone once the checkout is removed, owner-gone while it
+//                                        stands — and reaps it once it is older than the 10 min stale floor. An
+//                                        in-place run's build (no scratch checkout) is no sweep's: end it by hand.
 // Ops flags: --markers=<dir> (where heavy results live), --head=<sha> (which
 // commit the verdict is about), --only=a,b (a subset of the heavy tier, e.g.
 // re-running one suite after a fix; an unknown name is a loud exit 2),
@@ -3703,27 +3711,33 @@ export function runBuildAsync({ cwd = repo, log = console.log, reuse = false, en
       catch (e2) { resolve({ ok: false, ms: Date.now() - prep.t, error: String((e2 && e2.message) || e2) }); }
       return;
     }
-    const handle = { kill: (sig) => { if (!child.pid || child.exitCode !== null || child.signalCode !== null) return; try { process.kill(-child.pid, sig); } catch { try { child.kill(sig); } catch { } } } };
+    const handle = { kill: (sig) => { if (!child.pid || child.exitCode !== null || child.signalCode !== null) return; try { process.kill(-child.pid, sig); } catch { } } };   // ONE road (r7653): while npm is unreaped its group stands
     if (inflight) inflight.add(handle);
     let stdout = '', stderr = '', timedOut = false, done = false;
     child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
     child.stdout.on('data', (d) => { stdout = (stdout + d).slice(-262144); });
     child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-262144); });
     const timer = setTimeout(() => { timedOut = true; handle.kill('SIGTERM'); }, timeoutMs);
-    const end = (status, signal, error) => {
+    const end = (status, signal, error, closed) => {
       if (done) return; done = true; clearTimeout(timer); if (inflight) inflight.delete(handle);
-      try { resolve(buildEnd({ status, signal, error: timedOut ? { code: 'ETIMEDOUT' } : error, stdout, stderr }, { cwd, log, reuse, ...prep })); }
+      try { resolve(buildEnd({ status, signal, error: timedOut ? { code: 'ETIMEDOUT' } : error, stdout, stderr }, { cwd, log, reuse, ...prep, stamp: closed })); }
       catch (e) { resolve({ ok: false, ms: Date.now() - prep.t, error: String((e && e.message) || e) }); }
     };
-    child.on('error', (e) => end(null, null, e));
-    child.on('close', (code, signal) => end(code, signal, null));
+    child.on('error', (e) => end(null, null, e, true));
+    child.on('close', (code, signal) => end(code, signal, null, true));
     // the build's own exit ends the wait even when a grandchild still holds its pipes (a script that does not pass the signal on)
-    child.on('exit', (code, signal) => { setTimeout(() => end(code, signal, null), 250).unref(); });
+    // …and such an end writes NO build stamp (r7653): a step that still holds the pipes may still be writing the outputs
+    child.on('exit', (code, signal) => { setTimeout(() => end(code, signal, null, false), 250).unref(); });
   });
 }
-function buildEnd(r, { cwd, log, reuse, before, t, npmDir }) {
+function buildEnd(r, { cwd, log, reuse, before, t, npmDir, stamp = true }) {
   const ms = Date.now() - t;
-  if (r.status === 0) { try { fs.rmSync(npmDir, { recursive: true, force: true }); } catch { } if (reuse) writeBuildStamp(cwd, { before }); log(`  ✓ npm run build (${ms}ms)`); return { ok: true, ms }; }   // a stamp only where one will be asked
+  if (r.status === 0) {
+    try { fs.rmSync(npmDir, { recursive: true, force: true }); } catch { }
+    if (reuse && stamp) writeBuildStamp(cwd, { before });   // a stamp only where one will be asked
+    else if (reuse) { try { const p = buildStampPathOf(cwd); if (p) fs.unlinkSync(p); } catch { } log('  · npm run build: a step still held its pipes at its end — NO build stamp (the next run builds again)'); }
+    log(`  ✓ npm run build (${ms}ms)`); return { ok: true, ms };
+  }
   try { const p = buildStampPathOf(cwd); if (p) fs.unlinkSync(p); } catch { }
   log(`  (npm's own logs of this build: ${npmDir}/logs)`);
   log(`\n✗ npm run build FAILED (${ms}ms${r.signal ? ', ' + r.signal : ''})`);

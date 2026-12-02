@@ -237,25 +237,37 @@ console.log('⑦ the build\'s async road on its own (r7553)');
   const held3 = gpid3 > 0 && (() => { try { process.kill(gpid3, 0); return true; } catch { return false; } })();   // signal 0: it still held the pipes when the wait ended
   fs.writeFileSync(stop3, 'stop');
   const gone3 = gpid3 > 0 && await until(() => { try { process.kill(gpid3, 0); return false; } catch { return true; } }, 5000);
+  // r7653 (1): THE STAMP ONLY ON THE CLOSE ROAD — the same pipe-holding stand-in with reuse says it writes NO build stamp; a build whose
+  // pipes closed (the 300 ms stand-in, reuse) never says it
+  const said = (lines) => lines.some((l) => /NO build stamp/.test(l));
+  const log5 = [], stop5 = path.join(cwd, 'pipes5.stop'), pid5 = path.join(cwd, 'pipes5.pid');
+  const r5 = await runBuildAsync({ cwd, log: (l) => log5.push(l), reuse: true, inflight, spawnImpl: fakeNpm(`require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(inner3)}, ${JSON.stringify(pid5)}, ${JSON.stringify(stop5)}], { stdio: 'inherit' }).unref(); process.exit(0)`) });
+  const born5 = await until(() => { try { return /^[0-9]+$/.test(fs.readFileSync(pid5, 'utf8')); } catch { return false; } }, 5000), gpid5 = born5 ? Number(fs.readFileSync(pid5, 'utf8')) : 0;
+  fs.writeFileSync(stop5, 'stop');
+  const gone5 = gpid5 > 0 && await until(() => { try { process.kill(gpid5, 0); return false; } catch { return true; } }, 5000);
+  const log6 = [], r6 = await runBuildAsync({ cwd, log: (l) => log6.push(l), reuse: true, inflight, spawnImpl: fakeNpm('setTimeout(() => {}, 300)') });
+  ok(r5.ok === true && said(log5) && gone5 && r6.ok === true && !said(log6), '⑦ (r7653) an exit-only end (a step still holds the pipes) writes NO build stamp and says so; the same build whose pipes closed never says it', { log5, log6, gone5 });
   ok(r3.ok === true && held3 && gone3, '⑦ a grandchild that holds the build\'s pipes does not hold the run: the wait ended after the build\'s own exit while the grandchild still lived (it ends only at the leg\'s own mark)', { r3, held3, gone3 });
   // THE BUILD's OWN GROUP: the run's kill (through inflight, as the handler sends it) reaches a grandchild of the chain too. The grandchild
   // writes a mark on its own SIGTERM (the run's kill reached it), and without one ends by itself a moment after its parent is gone (a
   // kill that reached only the build's own child): the leg tells which kill ended it, and leaves nothing running either way.
   const inner = "const fs = require('fs'), [pf, mf] = process.argv.slice(1), p0 = process.ppid; process.on('SIGTERM', () => { fs.writeFileSync(mf, 'SIGTERM'); process.exit(0); }); setInterval(() => { if (process.ppid !== p0) setTimeout(() => process.exit(0), 300); }, 50); setTimeout(() => process.exit(0), 20000); fs.writeFileSync(pf + '.t', String(process.pid)); fs.renameSync(pf + '.t', pf)";   // node -e: argv[1] and argv[2] are its two arguments
-  const groupLeg = async (tag, spawnImpl) => {
+  const groupLeg = async (tag, spawnImpl, after = () => {}) => {
     const pidFile = path.join(cwd, tag + '.pid'), markFile = path.join(cwd, tag + '.term'), own = new Set();
     const p = runBuildAsync({ cwd, log: () => {}, inflight: own, spawnImpl: spawnImpl(`require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(inner)}, ${JSON.stringify(pidFile)}, ${JSON.stringify(markFile)}], { stdio: 'inherit' }); setTimeout(() => {}, 20000)`) });
     const born = await until(() => { try { return /^[0-9]+$/.test(fs.readFileSync(pidFile, 'utf8')); } catch { return false; } }, 5000);   // written whole (a rename)
     const gpid = born ? Number(fs.readFileSync(pidFile, 'utf8')) : 0, held = own.size;
     for (const c of own) { try { c.kill('SIGTERM'); } catch { } }   // the handler's own loop, as heavyGate runs it
+    after();
     const r = await p;
     const gone = gpid > 0 && await until(() => { try { process.kill(gpid, 0); return false; } catch { return true; } }, 5000);   // signal 0: a look at our own grandchild, nothing sent
     return { born, gpid, held, gone, term: fs.existsSync(markFile), ok: r.ok, after: own.size };
   };
   const g4 = await groupLeg('group', fakeNpm);
   ok(g4.born && g4.gone && g4.term && g4.ok === false && g4.held === 1 && g4.after === 0, '⑦ the run\'s kill goes to the build\'s own process group: the chain\'s grandchild gets the SIGTERM itself (its mark) — the group its own detached spawn made', g4);
-  const g4r = await groupLeg('nogroup', (script) => (cmd, args, opts) => spawn(process.execPath, ['-e', script], { ...opts, detached: false }));
-  ok(g4r.born && g4r.gone && !g4r.term && g4r.ok === false, '⑦ RED CONTROL (the same build without its own group: the stand-in cuts `detached`): the kill reaches the build\'s own child only — the grandchild never gets the SIGTERM (no mark; it ends by itself after its parent)', g4r);
+  let npmAlone = null;
+  const g4r = await groupLeg('nogroup', (script) => (cmd, args, opts) => (npmAlone = spawn(process.execPath, ['-e', script], { ...opts, detached: false })), () => { try { npmAlone.kill('SIGTERM'); } catch { } });
+  ok(g4r.born && g4r.gone && !g4r.term && g4r.ok === false, '⑦ RED CONTROL (the same build without its own group, ended through its own child\'s handle — npm alone, as a kill without the group reaches it): the grandchild never gets the SIGTERM (no mark; it ends by itself after its parent)', g4r);
 }
 
 console.log('⑥ the wiring');
