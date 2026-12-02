@@ -55,6 +55,10 @@ fs.writeFileSync(path.join(FOLDER, 'notes.md'), 'the person\'s notes\n');
 // the stand-in mount program: it answers its version (the pinned one: no install, no upgrade) and refuses everything else
 fs.writeFileSync(path.join(DATA, 'bin', 'rclone'), `#!/bin/sh\ncase "$1" in version) echo "rclone ${PIN}";; *) echo "the stand-in mount program runs nothing" >&2; exit 1;; esac\n`); fs.chmodSync(path.join(DATA, 'bin', 'rclone'), 0o755);
 fs.writeFileSync(path.join(BIN, 'claude'), '#!/bin/sh\nexit 0\n'); fs.chmodSync(path.join(BIN, 'claude'), 0o755);   // no agent CLI is run: the start is refused before it
+// the scratch hub's Background Work lists the jobs «outside the registry» from `crontab -l` and the user's systemd units: on a test
+// machine those are the MACHINE's own (its user's paths would stand in ⑧'s pictures) — two stand-ins that answer none, first on its PATH
+const SYSBIN = path.join(root, 'sysbin'); fs.mkdirSync(SYSBIN, { recursive: true });
+for (const n of ['crontab', 'systemctl']) { fs.writeFileSync(path.join(SYSBIN, n), '#!/bin/sh\nexit 0\n'); fs.chmodSync(path.join(SYSBIN, n), 0o755); }
 const NOW = Date.now(), NEXT = NOW + 50 * 60e3, FIRST = NOW - 3 * 3600e3, ID = 'od';
 fs.writeFileSync(path.join(DATA, 'mounts.json'), JSON.stringify({ mounts: [{ id: ID, name: 'OneDrive', type: 'onedrive', desired: 'mounted', customPath: MP,
   parked: { at: NOW - 10 * 60e3, verdict: 'wedged', reason: 'the listing hung 2 sweeps in a row while the backend answered each time', strikes: 2, provider: 'OneDrive', mp: MP, n: 6, nextAt: NEXT, firstAt: FIRST } }], shares: [] }, null, 2));
@@ -64,7 +68,7 @@ fs.writeFileSync(path.join(DATA, 'user-todos.json'), JSON.stringify({ items: [{ 
 // the start (⑧ presses its Start)
 fs.writeFileSync(path.join(DATA, 'jobs.json'), JSON.stringify([{ id: 'jb-parkdoor1', kind: 'task', name: 'nightly export', state: 'down', desiredUp: false, owner: {}, access: { conversations: [] }, cmd: { argv: ['sh', '-c', 'true'], cwd: FOLDER }, runs: [], createdAt: NOW - 3600e3 }]));
 
-const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, TZ: 'UTC', VIBESPACE_SKIP_AGENT_HOOKS: '1', CLAUDE_CMD: path.join(BIN, 'claude') } });
+const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, TZ: 'UTC', VIBESPACE_SKIP_AGENT_HOOKS: '1', CLAUDE_CMD: path.join(BIN, 'claude'), PATH: `${SYSBIN}:${process.env.PATH || ''}` } });
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic',
   '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-mount-park-chrome' });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });   // the tree, the home and the profile go with hub-boot.mjs's root
@@ -174,7 +178,13 @@ try {
       // 主开发 r7317 (5): a person's press on a JOB whose folder is on it — refused at once, in the reader's language, with the storage's door
       console.log(`⑧ a job's Start pressed in that folder (${tag})`);
       await evalJs(`(() => { document.querySelectorAll('#global-toasts > .global-toast').forEach((e) => e.remove()); const s = app.sidebar; if (typeof s._railGo === 'function') s._railGo('jobs'); return true; })()`);
-      const pressed = await until(`(() => { const c = [...document.querySelectorAll('.jobs-card')].find((x) => x.textContent.includes('nightly export')); const b = c && c.querySelector('.jobs-btn.jobs-btn-ok'); if (!b) return null; b.click(); return true; })()`, { timeout: 15000 });
+      // the panel draws a job inside two folds — its session's («created by you») and its family's («nightly export ×1»), folded by default
+      // and kept per person: each fold drawn closed is opened ONCE (a mark on that element: a poll that comes before the redraw never
+      // closes it again), then the card's own Start is pressed (the box's row 2298: the card was never drawn, every read null)
+      const pressed = await until(`(() => { const once = (x) => { if (!x.dataset.vsOpened) { x.dataset.vsOpened = '1'; x.click(); } return null; };
+        const sh = [...document.querySelectorAll('.jobs-sess-head')].find((x) => x.getAttribute('aria-expanded') !== 'true'); if (sh) return once(sh);
+        const g = [...document.querySelectorAll('.jobs-group')].find((x) => (x.querySelector('.jobs-group-name') || {}).textContent === 'nightly export'); if (g && g.getAttribute('aria-expanded') !== 'true') return once(g);
+        const c = [...document.querySelectorAll('.jobs-card')].find((x) => x.textContent.includes('nightly export')); const b = c && c.querySelector('.jobs-btn.jobs-btn-ok'); if (!b) return null; b.click(); return true; })()`, { timeout: 15000 });
       const jt = await until(`(() => { const t = [...document.querySelectorAll('#global-toasts .global-toast.global-toast-error')].map((x) => ({ body: (x.querySelector('.global-toast-body') || x).textContent, door: (x.querySelector('.global-toast-action') || {}).textContent || '' })).find((x) => x.body.includes('OneDrive') && x.body.includes(${JSON.stringify(WORDS[lang].job)})); return t || null; })()`, { timeout: 15000 });
       await shot(`8-job-press-refused.${tag}.png`);
       ok(!!pressed && !!jt && !!jt.door && (!WORDS[lang].show || jt.door.includes(WORDS[lang].show)) && fs.readdirSync(FOLDER).join() === 'notes.md',
